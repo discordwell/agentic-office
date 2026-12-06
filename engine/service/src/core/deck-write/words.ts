@@ -1,0 +1,249 @@
+// The word regions of a replace written into one paragraph's runs. A run the edit does not reach keeps its bytes.
+// New words take the a:rPr of the run they replace, else of the run before them at an insertion point, else of the
+// run after them at the paragraph's start, else the paragraph's a:endParaRPr; so no property the paragraph did not
+// have is added. A linked run's link goes with its words: words that replace linked words keep it, and words only
+// inserted beside a link take the look and not the link (inferred). Proofing marks dirty and err leave every run the
+// edit writes. Marked new text shows exactly its marks; the rest of its look is the base run's.
+import type { Mark } from "@agentic-office/contracts";
+import { A } from "../pml/xml.ts";
+import type { NewRun, Region } from "../ops/diff.ts";
+import { words } from "../ops/words.ts";
+import { newEl, RPR_ATTRS, RPR_KIDS, withAttr, withKid, writeEl, type El } from "./el.ts";
+import type { Item, Para } from "./para.ts";
+
+/** The six marks a run shows, for the base run of new text. */
+export type MarksOf = (index: number | null) => readonly Mark[];
+
+type Seg =
+  | { readonly k: "keep"; readonly item: number; readonly from: number; readonly to: number }
+  | {
+      readonly k: "new";
+      readonly base: number | null;
+      readonly text: string;
+      readonly marks: readonly Mark[] | null;
+      readonly unlink: boolean;
+    };
+
+interface Spot {
+  readonly item: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+function spots(p: Para): Spot[] {
+  let at = 0;
+  return p.items.map((x, item) => {
+    const s = { item, from: at, to: at + x.text.length };
+    at = s.to;
+    return s;
+  });
+}
+
+const isRun = (p: Para, k: number): boolean => p.items[k]?.kind === "run";
+
+/** The run whose look new text at `from` takes, and whether it takes only its look and not its link. */
+function baseOf(p: Para, at: readonly Spot[], r: Region): { base: number | null; unlink: boolean } {
+  const holding = (o: number): number | undefined => at.find((s) => s.from <= o && o < s.to)?.item;
+  if (r.to > r.from) {
+    const k = holding(r.from);
+    if (k !== undefined && isRun(p, k)) return { base: k, unlink: false };
+  }
+  const before = r.from > 0 ? holding(r.from - 1) : undefined;
+  const after = holding(r.from);
+  if (before !== undefined && isRun(p, before)) return { base: before, unlink: after !== before };
+  if (after !== undefined && isRun(p, after)) return { base: after, unlink: true };
+  for (let k = (before ?? p.items.length) - 1; k >= 0; k--)
+    if (isRun(p, k)) return { base: k, unlink: true };
+  for (let k = 0; k < p.items.length; k++) if (isRun(p, k)) return { base: k, unlink: true };
+  return { base: null, unlink: true };
+}
+
+function segments(p: Para, regions: readonly Region[]): Seg[] {
+  const at = spots(p);
+  const out: Seg[] = [];
+  let pos = 0;
+  const keep = (from: number, to: number): void => {
+    for (const s of at) {
+      const a = Math.max(from, s.from);
+      const b = Math.min(to, s.to);
+      if (a < b || (s.from === s.to && s.from >= from && s.from < to))
+        out.push({ k: "keep", item: s.item, from: a - s.from, to: b - s.from });
+    }
+  };
+  for (const r of regions) {
+    keep(pos, r.from);
+    const { base, unlink } = baseOf(p, at, r);
+    const runs: readonly NewRun[] = r.runs ?? [{ text: r.text, marks: null }];
+    for (const n of runs)
+      if (n.text !== "") out.push({ k: "new", base, text: n.text, marks: n.marks, unlink });
+    pos = r.to;
+  }
+  keep(pos, at.at(-1)?.to ?? 0);
+  return out;
+}
+
+/** a:rPr with dirty and err removed: PowerPoint's proofing marks, dropped from a run the edit writes. */
+export function proofed(rPr: El | null): El | null {
+  if (rPr === null) return null;
+  return withAttr(withAttr(rPr, "dirty", null, RPR_ATTRS), "err", null, RPR_ATTRS);
+}
+
+const MARK_ATTR: readonly (readonly [Mark, string, string, string])[] = [
+  ["b", "b", "1", "0"],
+  ["i", "i", "1", "0"],
+  ["u", "u", "sng", "none"],
+  ["s", "strike", "sngStrike", "noStrike"],
+];
+
+/** rPr turned to show exactly `want` where the base run shows `have`; every other property kept. */
+export function withMarks(rPr: El, want: readonly Mark[], have: readonly Mark[]): El {
+  let out = rPr;
+  for (const [m, name, on, off] of MARK_ATTR)
+    if (want.includes(m) !== have.includes(m))
+      out = withAttr(out, name, want.includes(m) ? on : off, RPR_ATTRS);
+  const script = (ms: readonly Mark[]): string =>
+    ms.includes("sup") ? "30000" : ms.includes("sub") ? "-25000" : "0";
+  if (script(want) !== script(have)) out = withAttr(out, "baseline", script(want), RPR_ATTRS);
+  return out;
+}
+
+const unlinked = (rPr: El): El =>
+  withKid(withKid(rPr, ["hlinkClick"], A, null, RPR_KIDS), ["hlinkMouseOver"], A, null, RPR_KIDS);
+
+/** The a:rPr of new text on base `k`: its proofed copy, the link dropped where it only stands beside one. */
+function rPrFor(p: Para, s: Extract<Seg, { k: "new" }>, marksOf: MarksOf): El | null {
+  const base = s.base === null ? null : p.items[s.base];
+  let rPr: El | null;
+  if (base?.kind === "run") rPr = proofed(base.rPr);
+  else rPr = p.end === null ? null : proofed({ ...p.end, qname: `${p.pfx}rPr` });
+  if (rPr !== null && s.unlink) rPr = unlinked(rPr);
+  if (s.marks === null) return rPr;
+  const index = base?.kind === "run" ? base.index : null;
+  return withMarks(rPr ?? newEl(`${p.pfx}rPr`), s.marks, marksOf(index));
+}
+
+interface Group {
+  readonly key: string;
+  readonly rPr: El | null;
+  text: string;
+  /** The item a group that only keeps it whole stands for, written back as it was. */
+  whole: number | null;
+  readonly index: number | null;
+}
+
+/** Adds text to the last group when it has the same key, else opens a group. */
+function grow(order: (Group | Item)[], key: string, text: string, open: () => Group): void {
+  const last = order.at(-1);
+  if (last !== undefined && "key" in last && last.key === key) {
+    last.text += text;
+    last.whole = null;
+  } else order.push(open());
+}
+
+/** One kept segment: an atom once, or a run's kept characters in the group of its run. */
+function keep(
+  p: Para,
+  order: (Group | Item)[],
+  seen: Set<number>,
+  s: Extract<Seg, { k: "keep" }>,
+): void {
+  const x = p.items[s.item];
+  if (x === undefined) return;
+  if (x.kind === "atom") {
+    if (!seen.has(s.item)) order.push(x);
+    seen.add(s.item);
+    return;
+  }
+  const text = x.text.slice(s.from, s.to);
+  const whole = s.from === 0 && s.to === x.text.length ? s.item : null;
+  grow(order, `keep:${s.item}`, text, () => ({
+    key: `keep:${s.item}`,
+    rPr: proofed(x.rPr),
+    text,
+    whole,
+    index: x.index,
+  }));
+}
+
+/** The items of the groups: a run kept whole as it was, the others written from their properties. */
+function itemsOf(p: Para, order: readonly (Group | Item)[]): Item[] {
+  const items: Item[] = [];
+  for (const x of order) {
+    if (!("key" in x)) items.push(x);
+    else if (x.whole !== null)
+      items.push(
+        p.items[x.whole] ?? { kind: "run", rPr: x.rPr, text: x.text, raw: null, index: x.index },
+      );
+    else if (x.text !== "") items.push(...withBreaks(p.pfx, x.rPr, x.text, x.index));
+  }
+  return items;
+}
+
+/** The paragraph with the regions written into its runs; regions are sorted, do not overlap, and spare atoms. */
+export function rewriteRuns(p: Para, regions: readonly Region[], marksOf: MarksOf): Para {
+  if (regions.length === 0) return p;
+  const seen = new Set<number>();
+  const order: (Group | Item)[] = [];
+  for (const s of segments(p, regions)) {
+    if (s.k === "keep") {
+      keep(p, order, seen, s);
+      continue;
+    }
+    const rPr = rPrFor(p, s, marksOf);
+    const key =
+      s.marks === null && !s.unlink && s.base !== null
+        ? `keep:${s.base}`
+        : `new:${JSON.stringify(rPr)}`;
+    grow(order, key, s.text, () => ({ key, rPr, text: s.text, whole: null, index: null }));
+  }
+  const items = itemsOf(p, order);
+  const end = items.some((x) => x.kind === "run") || p.end !== null ? p.end : lastRunEnd(p);
+  return { ...p, items, end };
+}
+
+/** A run's text with each ↵ written as an a:br in the run's look, as the line view prints a break. */
+export function withBreaks(
+  pfx: string,
+  rPr: El | null,
+  text: string,
+  index: number | null,
+): Item[] {
+  const parts = text.split("↵");
+  const out: Item[] = [];
+  parts.forEach((t, k) => {
+    if (k > 0) {
+      const props = rPr === null ? "" : writeEl(rPr);
+      out.push({
+        kind: "atom",
+        what: "break",
+        text: "↵",
+        raw: props === "" ? `<${pfx}br/>` : `<${pfx}br>${props}</${pfx}br>`,
+        index: null,
+      });
+    }
+    if (t !== "") out.push({ kind: "run", rPr, text: t, raw: null, index: k === 0 ? index : null });
+  });
+  return out;
+}
+
+/** A paragraph left with no run keeps an end mark in the look of its last run, as PowerPoint writes one (inferred). */
+function lastRunEnd(p: Para): El | null {
+  const last = [...p.items].reverse().find((x) => x.kind === "run");
+  if (last?.kind !== "run" || last.rPr === null) return null;
+  const rPr = proofed(last.rPr);
+  return rPr === null ? null : unlinked({ ...rPr, qname: `${p.pfx}endParaRPr` });
+}
+
+/** The words a region set inserts and deletes, as the receipt counts them. */
+export function wordCounts(
+  before: string,
+  regions: readonly Region[],
+): { inserted: number; deleted: number } {
+  let inserted = 0;
+  let deleted = 0;
+  for (const r of regions) {
+    inserted += words(r.text).length;
+    deleted += words(before.slice(r.from, r.to)).length;
+  }
+  return { inserted, deleted };
+}

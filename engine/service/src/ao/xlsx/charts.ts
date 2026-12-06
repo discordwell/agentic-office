@@ -1,0 +1,213 @@
+// A workbook's charts.md: per sheet, a chart a line in its parts, `chart 1: column "Q3 by depot" · at J3:Q17 ·
+// categories A4:A9 · series C4:C9 named C3 · axes "Depot" / "Deliveries"`. A changed line is an edit of that chart, a
+// removed one deletes it, and a `chart:` line with no number adds one. A chart the writer cannot change is a line of
+// its own kind, kept as it is. A legend and the category labels' place are parts in Excel's words: sheet.chart's wire
+// has neither, so a save lays them on the parsed op (diff-charts.ts, edits.ts).
+import { formatA1, type ChartLegendAt, type ChartTickLabels } from "@agentic-office/types";
+import type { ChartModel, WorkbookModel } from "../../core/sml/index.ts";
+
+export interface ChartSeries {
+  readonly values: string;
+  readonly name: string | null;
+}
+export interface ChartParts {
+  readonly kind: string;
+  readonly title: string | null;
+  readonly at: string | null;
+  readonly categories: string | null;
+  readonly series: readonly ChartSeries[];
+  readonly axes: { readonly categories: string | null; readonly values: string | null } | null;
+  /** The value axis's number format, when a line names one. */
+  readonly numberFormat: string | null;
+  /** Where the legend sits; null: none, or a new chart's default. */
+  readonly legend: ChartLegendAt | "none" | null;
+  /** Where the category axis's labels sit; null: not written, next to the axis or a new chart's default. */
+  readonly labels: ChartTickLabels | null;
+}
+export interface ChartLine {
+  readonly sheet: string;
+  readonly n: number;
+  readonly key: string;
+  readonly line: number;
+  readonly text: string;
+  /** null: a chart the writer keeps as it is. */
+  readonly parts: ChartParts | null;
+}
+export interface ChartsLayout {
+  readonly text: string;
+  readonly lines: ReadonlyMap<string, ChartLine>;
+}
+
+export const CHARTS_HEAD: readonly string[] = [
+  "# The charts of each sheet, a chart a line, under its sheet's ## heading. Change a line's parts to change its chart,",
+  '# remove the line to delete it, or add `chart: column "Title" · at H2:N18 · categories A2:A9 · series B2:B9 named B1`',
+  "# (kinds: column, bar, line, pie, area, and scatter, whose categories are its x values) to add one. Other parts:",
+  '# `axes "Month" / "Sales"`, `values as $#,##0`, `legend bottom` (top, left, right, top right, none), and `labels low`',
+  "# (where the category axis's labels sit: low, high, none, next to axis).",
+];
+
+/** Excel's words for a legend's place and an axis's label position, by the values the file holds. */
+const LEGEND_WORDS: Readonly<Record<ChartLegendAt, string>> = {
+  r: "right",
+  t: "top",
+  l: "left",
+  b: "bottom",
+  tr: "top right",
+};
+const LABEL_WORDS: Readonly<Record<ChartTickLabels, string>> = {
+  nextTo: "next to axis",
+  low: "low",
+  high: "high",
+  none: "none",
+};
+const keyOf = <K extends string>(words: Readonly<Record<K, string>>, word: string): K | undefined =>
+  (Object.keys(words) as K[]).find((k) => words[k] === word);
+
+/** A reference as stored, its "$" dropped: "Summary!C4:C10". */
+const plain = (ref: string | null): string | null =>
+  ref === null ? null : ref.replaceAll("$", "");
+const quoted = (s: string | null): string => (s === null ? "none" : `"${s.replaceAll('"', "'")}"`);
+
+export function chartText(n: number | null, p: ChartParts): string {
+  const head = `chart${n === null ? "" : ` ${n}`}: ${p.kind} ${p.title === null ? "untitled" : quoted(p.title)}`;
+  const legend = p.legend === "none" ? "none" : p.legend === null ? null : LEGEND_WORDS[p.legend];
+  return [
+    head,
+    ...(p.at === null ? [] : [`at ${p.at}`]),
+    ...(p.categories === null ? [] : [`categories ${p.categories}`]),
+    ...p.series.map((s) => `series ${s.values}${s.name === null ? "" : ` named ${s.name}`}`),
+    ...(p.axes === null ? [] : [`axes ${quoted(p.axes.categories)} / ${quoted(p.axes.values)}`]),
+    ...(p.numberFormat === null ? [] : [`values as ${p.numberFormat}`]),
+    ...(legend === null ? [] : [`legend ${legend}`]),
+    ...(p.labels === null ? [] : [`labels ${LABEL_WORDS[p.labels]}`]),
+  ].join(" · ");
+}
+
+const legendOf = (v: string | null): ChartLegendAt | null =>
+  v !== null && v in LEGEND_WORDS ? (v as ChartLegendAt) : null;
+/** Labels next to the axis are Excel's default, which a line need not show. */
+const labelsOf = (v: string | null): ChartTickLabels | null =>
+  v !== null && v !== "nextTo" && v in LABEL_WORDS ? (v as ChartTickLabels) : null;
+
+function partsOf(c: ChartModel): ChartParts | null {
+  if (c.kind === null) return null;
+  return {
+    kind: c.kind,
+    title: c.title,
+    at: c.at === null ? null : formatA1(c.at, null),
+    categories: plain(c.series[0]?.categories ?? null),
+    series: c.series.flatMap((s) =>
+      s.values === null ? [] : [{ values: plain(s.values) ?? "", name: plain(s.name) }],
+    ),
+    axes: c.axes,
+    numberFormat: null,
+    legend: legendOf(c.legend),
+    labels: labelsOf(c.tickLabels),
+  };
+}
+
+export function chartsLayout(model: WorkbookModel): ChartsLayout {
+  const lines: string[] = [...CHARTS_HEAD];
+  const entries: ChartLine[] = [];
+  for (const sheet of model.sheets) {
+    if (sheet.charts.length === 0) continue;
+    lines.push(`## ${sheet.name}`);
+    for (const c of sheet.charts) {
+      const parts = partsOf(c);
+      const text =
+        parts === null
+          ? `chart ${c.n}: kept as it is (${c.plots.join(", ")}): ${c.why ?? "the chart writer cannot change it"}`
+          : chartText(c.n, parts);
+      lines.push(text);
+      entries.push({
+        sheet: sheet.name,
+        n: c.n,
+        key: `${sheet.name}!${c.n}`,
+        line: lines.length,
+        text,
+        parts,
+      });
+    }
+  }
+  if (entries.length === 0) lines.push("(no charts)");
+  return { text: `${lines.join("\n")}\n`, lines: new Map(entries.map((e) => [e.key, e] as const)) };
+}
+
+/** The line's parts split on ` · ` outside quotes. */
+function segments(line: string): string[] {
+  const out: string[] = [];
+  let [quotedNow, start] = [false, 0];
+  for (let k = 0; k < line.length; k++) {
+    if (line[k] === '"') quotedNow = !quotedNow;
+    else if (!quotedNow && line.startsWith(" · ", k)) {
+      out.push(line.slice(start, k));
+      start = k + 3;
+      k += 2;
+    }
+  }
+  return [...out, line.slice(start)];
+}
+
+const unquoted = (s: string): string | null => {
+  const t = s.trim();
+  if (t === "none" || t === "untitled") return null;
+  return t.startsWith('"') && t.endsWith('"') && t.length >= 2 ? t.slice(1, -1) : t;
+};
+
+/** A chart line's number (null for a new one) and parts, or why it reads as none. */
+export function parseChart(line: string): { n: number | null; parts: ChartParts } | string {
+  const m = /^chart(?: (\d+))?: (\S+)(?: (.*))?$/u.exec(line.trim());
+  if (m === null) return 'a chart line starts `chart N: <kind> "Title"`';
+  const [first = "", ...rest] = segments(m[3] ?? "");
+  const parts: { -readonly [K in keyof ChartParts]: ChartParts[K] } = {
+    kind: m[2] ?? "",
+    title: unquoted(first),
+    at: null,
+    categories: null,
+    series: [],
+    axes: null,
+    numberFormat: null,
+    legend: null,
+    labels: null,
+  };
+  for (const seg of rest) {
+    const [word = "", ...tail] = seg.trim().split(" ");
+    const value = tail.join(" ").trim();
+    const look = lookPart(word, value);
+    if (typeof look === "string") return look;
+    if (look !== null) Object.assign(parts, look);
+    else if (word === "at") parts.at = value;
+    else if (word === "categories") parts.categories = unquoted(value);
+    else if (word === "series") {
+      const [values = "", name] = value.split(" named ");
+      parts.series = [
+        ...parts.series,
+        { values: values.trim(), name: name === undefined ? null : name.trim() },
+      ];
+    } else if (word === "axes") {
+      const [cat = "", val = ""] = value.split(" / ");
+      parts.axes = { categories: unquoted(cat), values: unquoted(val) };
+    } else if (word === "values" && tail[0] === "as") parts.numberFormat = tail.slice(1).join(" ");
+    else
+      return `"${seg.trim()}" is no part of a chart line: at, categories, series, axes, values as, legend, labels`;
+  }
+  return { n: m[1] === undefined ? null : Number(m[1]), parts };
+}
+
+/** A `legend` or `labels` part's value, why it reads as none, or null for another part. */
+function lookPart(
+  word: string,
+  value: string,
+): Pick<ChartParts, "legend"> | Pick<ChartParts, "labels"> | string | null {
+  if (word === "legend") {
+    const at = value === "none" ? "none" : keyOf(LEGEND_WORDS, value);
+    return at === undefined
+      ? `"legend ${value}": a legend sits ${Object.values(LEGEND_WORDS).join(", ")}, or none`
+      : { legend: at };
+  }
+  if (word !== "labels") return null;
+  const at = keyOf(LABEL_WORDS, value);
+  return at === undefined
+    ? `"labels ${value}": the category axis's labels sit ${Object.values(LABEL_WORDS).join(", ")}`
+    : { labels: at };
+}

@@ -1,0 +1,324 @@
+// One block's text against its base: v1's word diff over the match texts, each atom a word. A kept word keeps the
+// document's characters, so look-alikes in it fold back and are counted; a changed stretch that types, changes or
+// moves an atom is refused, and one that only leaves atoms out deletes them; marks and links moved on kept
+// words are format operations; new words take the core's marks, the first run they replace or the run on their left
+// (revisions/write/paragraph.ts), noted.
+import type { FoldKind, InlineToken, Mark } from "@agentic-office/contracts";
+import { foldChar, foldMap } from "@agentic-office/contracts/fold";
+import { boxState } from "@agentic-office/contracts/marks";
+import type { FolderNote, LineAt } from "@agentic-office/contracts/folder";
+import type { AnchorId, DocOp, MarkSpan } from "@agentic-office/types";
+import { spanOps, type Kept } from "./marks.ts";
+import { atomRefusal, formatRefusal, type Refusal } from "./problems.ts";
+import {
+  align,
+  textOf,
+  tokensOfUnits,
+  unitsOf,
+  unitsOfWord,
+  type Alignment,
+  type Stretch,
+  type Unit,
+} from "./units.ts";
+
+export interface TextDiff {
+  /** null: the text is the base's. */
+  readonly text: { readonly after: string; readonly exact: boolean } | null;
+  /** format_runs and set_link on kept words, in the order of their spans. */
+  readonly ops: readonly DocOp[];
+  /** The spans of the text's new words with the marks the line gives them, where those differ from the core's. */
+  readonly marks: readonly MarkSpan[];
+  readonly refused: readonly Refusal[];
+  readonly notes: readonly FolderNote[];
+  /** The agent's text with every refused part as the base had it. */
+  readonly instead: readonly InlineToken[];
+}
+export interface TextInput {
+  readonly anchor: AnchorId;
+  readonly at: LineAt;
+  readonly base: readonly InlineToken[];
+  readonly now: readonly InlineToken[];
+  readonly expressible: ReadonlySet<DocOp["op"]>;
+  /** Atoms the agent's lines hold as often as the base's (atomRefusal). */
+  readonly elsewhere: ReadonlySet<string>;
+  /** The block's content controls by tag, in order, where a save can fill one; empty where it cannot. */
+  readonly controls: readonly string[];
+  /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
+  readonly typedMarks: boolean;
+}
+
+function nfcToken(t: InlineToken): InlineToken {
+  if (t.t === "text") return { ...t, text: t.text.normalize("NFC") };
+  if (t.t === "link") return { ...t, children: t.children.map(nfcToken) };
+  return t;
+}
+
+/** The agent's text in the base's Unicode form, with trailing spaces the base lacks taken off. */
+function normalized(base: readonly Unit[], now: readonly InlineToken[]): Unit[] {
+  const text = textOf(base);
+  const out = unitsOf(text === text.normalize("NFC") ? now.map(nfcToken) : now);
+  const keepsSpace = base.at(-1)?.ch === " ";
+  while (!keepsSpace && out.at(-1)?.ch === " ") out.pop();
+  return out;
+}
+
+/**
+ * A changed text with the block's own trailing spaces on it that its line does not show (`shown`, the base line's
+ * text): a file is read with each line's trailing spaces off (read.ts), so an edit of a line that ends in a space
+ * would otherwise delete it. A space the line shows, as [ ]{highlight yellow}, is the agent's to keep or delete (and
+ * the receipt said it changed).
+ */
+export const withTrail = (before: string, after: string, shown = ""): string => {
+  if (after === "") return "";
+  const hidden = (/ +$/u.exec(before)?.[0].length ?? 0) - (/ +$/u.exec(shown)?.[0].length ?? 0);
+  return hidden <= 0 ? after : `${after.replace(/ +$/u, "")}${" ".repeat(hidden)}`;
+};
+
+const isWord = (u: Unit): boolean => u.kind === "text" && !/^\s$/u.test(u.ch);
+const sameMarks = (a: readonly Mark[], b: readonly Mark[]): boolean =>
+  a.length === b.length && a.every((m) => b.includes(m));
+/** A new tab underlined otherwise than the run the core copies for it. */
+const tabDiffers = (u: Unit, marks: readonly Mark[]): boolean =>
+  u.kind === "tab" && u.marks.includes("u") !== marks.includes("u");
+
+/** The marks and link the core gives words that replace units from..to, or go in at `from` (paragraph.ts). */
+function given(units: readonly Unit[], from: number, to: number): Unit | null {
+  const replaced = units.slice(from, to).filter((u) => u.kind === "text");
+  const first = replaced[0];
+  if (first !== undefined) return { ...first, link: replaced.at(-1)?.link ?? null };
+  const left = units[from - 1];
+  if (left?.kind === "text") return left;
+  const right = units[from];
+  return right?.kind === "text" ? right : null;
+}
+
+/** Look-alike characters the agent typed in a kept word, which the document's own replace. */
+class Folds {
+  count = 0;
+  readonly kinds = new Set<FoldKind>();
+
+  add(b: readonly Unit[], n: readonly Unit[]): void {
+    if (textOf(b) === textOf(n)) return;
+    if (b.length !== n.length) {
+      this.count++;
+      for (const u of [...b, ...n]) {
+        const k = foldChar(u.ch)?.kind;
+        if (k !== undefined) this.kinds.add(k);
+      }
+      return;
+    }
+    b.forEach((u, i) => {
+      const t = n[i]?.ch ?? "";
+      if (u.ch === t) return;
+      this.count++;
+      const k = foldChar(u.ch)?.kind ?? foldChar(t)?.kind;
+      if (k !== undefined) this.kinds.add(k);
+    });
+  }
+}
+
+const CONTROL = /^⟦control "(.*)"⟧$/u;
+const isControl = (u: Unit): boolean => u.kind === "atom" && CONTROL.test(u.ch);
+const isBox = (u: Unit): boolean => u.kind === "atom" && boxState(u.ch) !== null;
+
+/** Each run of text and tab units with one set of marks, plain ones too, by offset in the text from `at`. */
+function spansOf(units: readonly Unit[], at: number): MarkSpan[] {
+  const out: MarkSpan[] = [];
+  let pos = at;
+  for (const u of units) {
+    const last = out.at(-1);
+    const marks = u.kind === "text" || u.kind === "tab" ? [...u.marks].sort() : null;
+    if (marks !== null && last !== undefined && last.to === pos && sameMarks(last.marks, marks))
+      out[out.length - 1] = { ...last, to: pos + u.ch.length };
+    else if (marks !== null) out.push({ from: pos, to: pos + u.ch.length, marks });
+    pos += u.ch.length;
+  }
+  return out;
+}
+
+class TextWalk {
+  readonly fills: DocOp[] = [];
+  readonly spans: MarkSpan[] = [];
+  readonly refused: Refusal[] = [];
+  readonly notes: FolderNote[] = [];
+  readonly kept: Kept[] = [];
+  readonly after: Unit[] = [];
+  readonly instead: Unit[] = [];
+  readonly folds = new Folds();
+  private readonly a: Alignment;
+  private readonly input: TextInput;
+
+  constructor(a: Alignment, input: TextInput) {
+    this.a = a;
+    this.input = input;
+  }
+
+  private span(s: Stretch): {
+    readonly was: Unit[];
+    readonly typed: Unit[];
+    readonly from: number;
+  } {
+    const b = this.a.base;
+    const n = this.a.now;
+    const from = b.from[s.b0] ?? b.units.length;
+    return {
+      was: b.units.slice(from, b.from[s.b1] ?? b.units.length),
+      typed: n.units.slice(n.from[s.n0] ?? n.units.length, n.from[s.n1] ?? n.units.length),
+      from,
+    };
+  }
+
+  /**
+   * A stretch whose only change among its atoms is a content control's words: each such control filled by its tag
+   * (fill_slot), and the stretch's text with the controls as the file has them, which the fill then writes. null when
+   * it is no fill.
+   */
+  private filled(was: readonly Unit[], typed: readonly Unit[], from: number): Unit[] | null {
+    const w = was.filter((u) => u.kind === "atom");
+    const t = typed.filter((u) => u.kind === "atom");
+    if (w.length !== t.length) return null;
+    const changed = w.flatMap((u, i) => (t[i]?.ch === u.ch ? [] : [i]));
+    const fills = (i: number): boolean =>
+      this.input.controls.length > 0 && isControl(w[i] as Unit) && isControl(t[i] as Unit);
+    const ticks = (i: number): boolean =>
+      this.input.expressible.has("set_check") && isBox(w[i] as Unit) && isBox(t[i] as Unit);
+    if (changed.length === 0 || changed.some((i) => !fills(i) && !ticks(i))) return null;
+    const before = this.a.base.units.slice(0, from);
+    const ops: DocOp[] = [];
+    for (const i of changed) {
+      const now = (t[i] as Unit).ch;
+      if (ticks(i)) {
+        const box = before.filter(isBox).length + w.slice(0, i).filter(isBox).length + 1;
+        ops.push({
+          op: "set_check",
+          anchor: this.input.anchor,
+          box,
+          checked: boxState(now) === true,
+        });
+        continue;
+      }
+      const name =
+        this.input.controls[
+          before.filter(isControl).length + w.slice(0, i).filter(isControl).length
+        ];
+      if (name === undefined) return null;
+      ops.push({ op: "fill_slot", by: "control", name, text: CONTROL.exec(now)?.[1] ?? "" });
+    }
+    this.fills.push(...ops);
+    return typed.map((u) => (u.kind === "atom" ? (w[t.indexOf(u)] ?? u) : u));
+  }
+
+  stretch(s: Stretch): void {
+    const { was, typed: asTyped, from } = this.span(s);
+    const filled = this.filled(was, asTyped, from);
+    const atoms =
+      filled === null
+        ? atomRefusal(
+            was.filter((u) => u.kind === "atom").map((u) => u.ch),
+            asTyped.filter((u) => u.kind === "atom").map((u) => u.ch),
+            this.input.elsewhere,
+          )
+        : null;
+    if (atoms !== null) {
+      this.refused.push(atoms);
+      this.instead.push(...was);
+      return;
+    }
+    const typed = filled ?? asTyped;
+    const core = given(this.a.base.units, from, from + was.length);
+    const marks = core?.marks ?? [];
+    const words = typed.filter(isWord);
+    const differ =
+      words.some((u) => !sameMarks(u.marks, marks)) || typed.some((u) => tabDiffers(u, marks));
+    // A rewritten line's bold lands on its new words too, not only on the few characters the rewrite kept.
+    if (differ && this.input.typedMarks)
+      this.spans.push(...spansOf(typed, textOf(this.after).length));
+    this.fresh(typed, core);
+    this.instead.push(...asTyped);
+    this.after.push(...typed);
+    if (differ && !this.input.typedMarks)
+      this.notes.push({
+        note: "marks_given",
+        at: this.input.at,
+        words: textOf(typed).trim(),
+        marks,
+      });
+    if (words.some((u) => u.link !== null && u.link !== (core?.link ?? null)))
+      this.refused.push(formatRefusal(`"${textOf(typed).trim()}" was given a link.`));
+  }
+
+  /**
+   * New words take the face their line gives them: each character is compared with the run the core copies for
+   * it, so a filled placeholder loses the highlight its line no longer shows.
+   */
+  private fresh(typed: readonly Unit[], core: Unit | null): void {
+    const at = this.after.length;
+    const slot = this.instead.length;
+    const look = core?.look === undefined ? {} : { look: core.look };
+    typed.forEach((u, i) => {
+      if (u.kind !== "text" && u.kind !== "tab") return;
+      const { look: _drop, ...plain } = u;
+      this.kept.push({
+        at: at + i,
+        slot: slot + i,
+        base: { ...plain, ...look },
+        now: u,
+        fresh: true,
+      });
+    });
+  }
+
+  pair(bk: number, nk: number): void {
+    const bu = unitsOfWord(this.a.base, bk);
+    const nu = unitsOfWord(this.a.now, nk);
+    this.folds.add(bu, nu);
+    bu.forEach((u, i) => {
+      const typed = nu[Math.min(i, nu.length - 1)] ?? u;
+      this.kept.push({ at: this.after.length, slot: this.instead.length, base: u, now: typed });
+      this.after.push({ ...typed, ch: u.ch });
+      this.instead.push({ ...typed, ch: u.ch });
+    });
+  }
+}
+
+export function diffText(input: TextInput): TextDiff {
+  const base = unitsOf(input.base);
+  const now = normalized(base, input.now);
+  const bT = textOf(base);
+  const nT = textOf(now);
+  const a = align(base, now);
+  const w = new TextWalk(a, input);
+  const stretches = [...a.stretches];
+  const flush = (upTo: number): void => {
+    while (stretches.length > 0 && (stretches[0]?.n0 ?? 0) <= upTo) {
+      const s = stretches.shift();
+      if (s !== undefined) w.stretch(s);
+    }
+  };
+  for (const [bk, nk] of a.pairs) {
+    flush(nk);
+    w.pair(bk, nk);
+  }
+  flush(Number.POSITIVE_INFINITY);
+  const exact = bT !== nT && foldMap(bT).folded === foldMap(nT).folded;
+  const spans = spanOps(input.anchor, w.after, w.kept, input.expressible);
+  const instead = [...w.instead];
+  for (const r of spans.revert) instead[r.slot] = { ...(instead[r.slot] as Unit), ...r.to };
+  const notes = [...w.notes];
+  if (!exact && w.folds.count > 0)
+    notes.push({
+      note: "folded",
+      at: input.at,
+      count: w.folds.count,
+      kinds: [...w.folds.kinds].sort(),
+    });
+  const after = exact ? nT : textOf(w.after);
+  return {
+    text: after === bT ? null : { after, exact },
+    ops: [...spans.ops, ...w.fills],
+    marks: exact ? [] : w.spans,
+    refused: [...w.refused, ...spans.refused],
+    notes,
+    instead: tokensOfUnits(instead),
+  };
+}

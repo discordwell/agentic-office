@@ -1,0 +1,220 @@
+// A sheet's facts in its folder file, each a `#` line a save does not write: its drop-down lists with their choices,
+// merged blocks, conditional formats, a table and what feeds it, its filter, hidden rows and columns, protection, and
+// what else it holds that ao keeps as it is. A model that cannot see a list types values off it, and one that cannot
+// see a merge writes into it.
+import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
+import { narrowColumns } from "../../core/regions/index.ts";
+import type { SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
+import { cellText } from "./text.ts";
+
+/** A list's choices shown; past this many the rest are counted. */
+const CHOICES = 30;
+/** Merged blocks named one by one; past this many the rest are counted. */
+const MERGES = 40;
+
+const a1 = (r: Area): string => formatA1(r, null);
+const counted = (xs: readonly string[], most: number): string =>
+  xs.length <= most
+    ? xs.join(", ")
+    : `${xs.slice(0, most).join(", ")} and ${xs.length - most} more`;
+
+/** The cells a list's formula names: a defined name's, or a range on this sheet or another. */
+function listCells(model: WorkbookModel, sheet: SheetModel, formula: string): string[] | null {
+  const text = formula.replace(/^=/u, "");
+  const name = model.names.find((n) => n.name.toLowerCase() === text.toLowerCase());
+  const ref = name?.refs[0];
+  let target: { sheet: SheetModel | undefined; area: Area } | null = null;
+  if (ref !== undefined && (ref.kind === "cell" || ref.kind === "range"))
+    target = { sheet: model.sheets.find((s) => s.key === ref.sheet) ?? sheet, area: ref.range };
+  else {
+    const p = parseA1(text);
+    if (p.ok)
+      target = {
+        sheet: p.sheet === null ? sheet : model.sheets.find((s) => s.name === p.sheet),
+        area: p.range,
+      };
+  }
+  if (target === null || target.sheet === undefined) return null;
+  const out: string[] = [];
+  for (let row = target.area.top; row <= target.area.bottom && row <= target.area.top + 500; row++)
+    for (let col = target.area.left; col <= target.area.right; col++) {
+      const c = target.sheet.cells.get(row, col);
+      const t = c === undefined ? "" : cellText(c, model).replace(/^'/u, "");
+      if (t !== "") out.push(t.includes(" → ") ? t.slice(t.indexOf(" → ") + 3) : t);
+    }
+  return out;
+}
+
+const OPERATORS: Readonly<Record<string, string>> = {
+  between: "between",
+  notBetween: "not between",
+  equal: "equal to",
+  notEqual: "not equal to",
+  greaterThan: "greater than",
+  lessThan: "less than",
+  greaterThanOrEqual: "at least",
+  lessThanOrEqual: "at most",
+};
+
+/** A list's choices: those typed into its rule, or what the cells it reads hold; null when those do not read. */
+export const listChoices = (
+  model: WorkbookModel,
+  sheet: SheetModel,
+  v: Validation,
+): readonly string[] | null => v.listValues ?? listCells(model, sheet, v.formula1);
+
+/**
+ * What a validation lets its cells take, "takes one of: Yes, No"; null for one that takes anything. A list typed into
+ * its rule shows every choice, so its line can be written back whole: Excel holds it to 255 characters.
+ */
+export function validationWords(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  v: Validation,
+): string | null {
+  if (v.type === "any") return null;
+  if (v.type === "list") {
+    const choices = listChoices(model, sheet, v);
+    const from = v.listValues === null ? ` (from ${v.formula1.replace(/^=/u, "")})` : "";
+    const most = v.listValues === null ? CHOICES : Infinity;
+    return choices === null
+      ? `takes a choice from the list ${v.formula1}`
+      : `takes one of: ${counted(choices, most)}${from}`;
+  }
+  const op = OPERATORS[v.operator ?? "between"] ?? v.operator ?? "";
+  const bounds = v.formula2 === null ? v.formula1 : `${v.formula1} and ${v.formula2}`;
+  return `takes a ${v.type === "textLength" ? "text whose length is" : v.type} ${op} ${bounds}`.replaceAll(
+    "  ",
+    " ",
+  );
+}
+
+function validationLine(model: WorkbookModel, sheet: SheetModel, v: Validation): string | null {
+  const words = validationWords(model, sheet, v);
+  return words === null ? null : `# ${v.at.map(a1).join(" ")} ${words}`;
+}
+
+/** "12, 14 to 16" for the hidden lines of one axis. */
+function hiddenLines(
+  lines: ReadonlyMap<number, { readonly hidden: boolean }>,
+  name: (n: number) => string,
+): string | null {
+  const hidden = [...lines]
+    .filter(([, p]) => p.hidden)
+    .map(([n]) => n)
+    .toSorted((a, b) => a - b);
+  if (hidden.length === 0) return null;
+  const runs: string[] = [];
+  let start = hidden[0] ?? 0;
+  for (let k = 1; k <= hidden.length; k++) {
+    const [prev, n] = [hidden[k - 1] ?? 0, hidden[k]];
+    if (n === prev + 1) continue;
+    runs.push(start === prev ? name(start) : `${name(start)} to ${name(prev)}`);
+    start = n ?? 0;
+  }
+  return counted(runs, 20);
+}
+
+function tableLines(model: WorkbookModel, sheet: SheetModel): string[] {
+  return sheet.tables.map((t) => {
+    const query =
+      t.query === null
+        ? ""
+        : `, filled by a query: rows inserted inside it go with it, and its name ${t.query} follows`;
+    return `# table ${t.name} on ${a1(t.range)}${t.totals ? ", with a totals row" : ""}${query}`;
+  });
+}
+
+function keptLines(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  drawings: ReadonlyMap<string, string>,
+): string[] {
+  return model.kept
+    .filter(
+      (k) =>
+        k.sheet === sheet.key && k.kind !== "chart" && k.kind !== "comments" && k.kind !== "vml",
+    )
+    .map((k) => {
+      const holds = drawings.get(String(k.part));
+      return `# kept as it is: ${k.description}${holds === undefined ? "" : ` (${holds})`}`;
+    });
+}
+
+/** Columns too narrow for what they show, as Excel prints them: "B: 3 cells show ### (width 9, needs 12)". */
+function narrowLine(model: WorkbookModel, sheet: SheetModel): string[] {
+  const narrow = narrowColumns(model, sheet).map((n) => {
+    const what = [
+      ...(n.cells > 0 ? [`${n.cells} show ###`] : []),
+      ...(n.cut > 0 ? [`${n.cut} texts cut off by the next cell`] : []),
+    ].join(", ");
+    return `${columnLetters(n.col)} ${what} (width ${Math.round(n.width * 10) / 10}, needs ${n.needs})`;
+  });
+  return narrow.length === 0 ? [] : [`# too narrow in print: ${counted(narrow, 12)}`];
+}
+
+/** What to write in place of a changed `#` line, by what the line says. */
+const WAYS: readonly (readonly [RegExp, string])[] = [
+  [
+    /^conditional format on /u,
+    "a conditional format is moved, grown or removed on its `conditional` line in format.md",
+  ],
+  [
+    /^[A-Z0-9:$ ]+ takes /u,
+    "a validation is moved, grown or removed, and a list given other choices, on its `validation` line in format.md",
+  ],
+  [
+    /^table /u,
+    "a table grows with the rows written inside it, and `table` on a look line of format.md makes one",
+  ],
+  [/^filter buttons /u, "no line sets, moves or removes filter buttons"],
+  [/^hidden (rows|columns): /u, "no line hides or shows rows or columns"],
+  [/^charts: /u, "a chart is changed on its line in charts.md"],
+  [
+    /^too narrow in print: /u,
+    "widen the column on its sheet's `widths` line in format.md, or give its cells `wrap`",
+  ],
+  [/^protected: /u, "the sheet is protected, and ao writes nothing on it"],
+  [/^kept as it is: /u, "ao keeps that part as it is and writes nothing on it"],
+  // Last, so a fact above whose words hold "merge" keeps its own way: any other line that names a merge or a split,
+  // as `# merged A19:G19` or `# merge A1:C1` that a model writes as often as the fact's own form.
+  [
+    /\b(?:un)?merg|\bsplit/iu,
+    "no line merges or splits cells: write a block's text in its first cell",
+  ],
+];
+
+/** Why a changed `#` line is not written, and what to write in its place. */
+export function factRefusal(text: string): string {
+  const t = text.replace(/^#+\s*/u, "");
+  const way =
+    WAYS.find(([re]) => re.test(t))?.[1] ??
+    "it says what the file holds, and a save lays it out anew";
+  return `a # line is not written: ${way}`;
+}
+
+/** The sheet's `#` lines after its first, in a fixed order; `drawings` says what each kept drawing holds. */
+export function factLines(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  drawings: ReadonlyMap<string, string>,
+): string[] {
+  const rows = hiddenLines(sheet.rows, String);
+  const cols = hiddenLines(sheet.cols, columnLetters);
+  if (sheet.kind !== "worksheet") return [];
+  return [
+    ...(sheet.protected ? ["# protected: ao writes nothing on this sheet"] : []),
+    ...tableLines(model, sheet),
+    ...(sheet.autoFilter === null ? [] : [`# filter buttons on ${a1(sheet.autoFilter)}`]),
+    ...sheet.validations.flatMap((v) => validationLine(model, sheet, v) ?? []),
+    ...(sheet.merges.length === 0 ? [] : [`# merged: ${counted(sheet.merges.map(a1), MERGES)}`]),
+    ...sheet.conditional.map(
+      (c) => `# conditional format on ${c.at.map(a1).join(" ")}: ${c.summary}`,
+    ),
+    ...(rows === null ? [] : [`# hidden rows: ${rows}`]),
+    ...(cols === null ? [] : [`# hidden columns: ${cols}`]),
+    ...(sheet.charts.length === 0 ? [] : [`# charts: ${sheet.charts.length}, in charts.md`]),
+    ...narrowLine(model, sheet),
+    ...keptLines(model, sheet, drawings),
+  ];
+}

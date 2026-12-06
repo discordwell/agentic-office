@@ -1,0 +1,7 @@
+REFUSED pdf.fill · nothing was written · draft stays 0
+signature_forbids: the certification by "Marlow County Records Office (test)" (DocMDP level 1) allows no change to this file.
+Any write would make every validator report the certified document as changed.
+Tell the user the file is certified against all changes. Do not copy its content into a new file to work around it.
+next: ask_user
+turn so far: 0 changes landed · 1 refused call open: call 2, pdf.fill on {0jx0kr}
+END refused · nothing written · draft 0

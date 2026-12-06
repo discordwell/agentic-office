@@ -1,0 +1,247 @@
+// set_section: a section's page setup, Word's Layout > Page Setup, written in its w:sectPr and tracked as Word tracks
+// a section's change (w:sectPrChange, ECMA-376 17.13.5.32). Linking its headers and footers to the section before
+// takes out its own references, which no tracked change can record, so that alone is not tracked.
+import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
+import type { AnchorId, InsertBlocks, OpId, PartName, SetSection } from "@agentic-office/types";
+import { ownStamp } from "@agentic-office/types";
+import type { ViewBlock } from "../projection/model.ts";
+import { endsContainer } from "../revisions/write/blocks.ts";
+import { changeProperties } from "../revisions/write/props.ts";
+import { wAt } from "../revisions/write/xml.ts";
+import {
+  attr,
+  child,
+  children,
+  referencesOf,
+  sectionProps,
+  setupOf,
+  type Named,
+  type WDoc,
+} from "../wml/index.ts";
+import { elementRange, type XmlSplice } from "../xml/index.ts";
+import { pageOf, roomProblem, setupChildren } from "./section-markup.ts";
+import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
+import { partOf, type Writer } from "./writer.ts";
+
+export interface SectionPlan {
+  readonly k: "section";
+  readonly index: number;
+  readonly op: OpId;
+  readonly anchor: AnchorId;
+  readonly part: PartName;
+  /** The w:sectPr. */
+  readonly sect: number;
+  /** Its new setup children, or null when the setup stays. */
+  readonly props: string | null;
+  /** The references a link to the section before takes out. */
+  readonly unlink: readonly number[];
+  /** The section mark of the break that ends the section; null for the body's last section. */
+  readonly mark: AnchorId | null;
+  readonly notes: readonly ReceiptNote[];
+}
+
+/** A refusal of op `index` in its own words: a section has no refusal code of its own. */
+export const sectionRefusal = (
+  index: number,
+  problem: string,
+  expected: string,
+): RefusalReason => ({
+  code: "invalid_input",
+  issues: [{ path: `ops[${index}]`, problem, expected, didYouMean: null }],
+});
+
+/** The token a block's source starts at. */
+export function sourceAt(b: ViewBlock): number {
+  const s = b.source;
+  if (s.k === "tbl") return s.table.at;
+  if (s.k === "row") return s.cell?.at ?? s.row.at;
+  if (s.k === "sdt") return s.sdt.at;
+  return s.para.at;
+}
+
+/** The body's child element that holds token `at`, or -1 when no w:body holds it. */
+export function bodyChild(n: Named, at: number): number {
+  let x = at;
+  while (x >= 0 && n.name[n.t.parent[x] ?? -1] !== "w:body") x = n.t.parent[x] ?? -1;
+  return x;
+}
+
+/**
+ * The section properties that end the section body child `x` is in, or that follows it (`after`): a paragraph's own
+ * w:sectPr from `x` on, else the body's; -1 for none.
+ */
+export function sectionFrom(n: Named, x: number, after = false): number {
+  for (const s of children(n, n.t.parent[x] ?? -1)) {
+    if (s < x || (after && s === x)) continue;
+    if (n.name[s] === "w:sectPr") return s;
+    const pPr = n.name[s] === "w:p" ? child(n, s, "w:pPr") : -1;
+    const sect = pPr < 0 ? -1 : child(n, pPr, "w:sectPr");
+    if (sect >= 0) return sect;
+  }
+  return -1;
+}
+
+/**
+ * The section a batch's new section break goes into (section-breaks.ts): its properties and its mark. Refused inside a
+ * table, a control, a header or a note, with words, and at the body's end, where it would leave an empty last section
+ * that Word prints as a blank page.
+ */
+export function breaksAt(
+  c: Context,
+  op: InsertBlocks,
+  index: number,
+  t: Target,
+  element: number,
+): Found<{ readonly sect: number; readonly mark: AnchorId | null }> {
+  const no = (problem: string): Found<{ sect: number; mark: AnchorId | null }> =>
+    refuse(
+      sectionRefusal(
+        index,
+        problem,
+        "a section break between two paragraphs or tables of the body",
+      ),
+    );
+  const story = c.wdoc.stories.find((s) => s.scope === "body");
+  if (story === undefined || t.block.scope !== "body")
+    return no("a section break goes only in the body");
+  const n = story.named;
+  if (n.name[n.t.parent[element] ?? -1] !== "w:body")
+    return no(`{${t.anchor}} is inside a table or a control, where no section can end`);
+  const worded = (b: InsertBlocks["blocks"][number]): boolean =>
+    (b.text ?? "") !== "" || b.links !== undefined;
+  if (op.blocks.some((b) => b.section !== undefined && worded(b)))
+    return no("a section break holds no words");
+  const sect = sectionFrom(n, element, op.where === "after");
+  if (sect < 0) return no(`no section of the body follows {${t.anchor}}`);
+  const last = op.blocks.at(-1);
+  if (op.where === "after" && last?.section !== undefined && endsContainer(n, element))
+    return no("a section break at the end of the document leaves an empty last section");
+  return found({ sect, mark: markOf(c, sect) });
+}
+
+/** The anchor of the section mark that shows `sect`, or null for the body's own section properties. */
+function markOf(c: Context, sect: number): AnchorId | null {
+  for (const s of c.bound.stories)
+    for (const [i, b] of s.story.blocks.entries())
+      if (b.source.k === "sect" && b.source.para.sect === sect) return s.anchors[i] ?? null;
+  return null;
+}
+
+/** Another author's pending change of the section's properties, which a write may not record over. */
+function foreignChange(c: Context, n: Named, sect: number): boolean {
+  const change = child(n, sect, "w:sectPrChange");
+  return (
+    change >= 0 && !ownStamp(c.stamp, attr(n, change, "w", "author"), attr(n, change, "w", "date"))
+  );
+}
+
+/** The body's story and the section properties of the section that holds the target, or null. */
+function sectionOf(
+  c: Context,
+  b: ViewBlock,
+): { readonly n: Named; readonly part: PartName; readonly sect: number } | null {
+  const story = c.wdoc.stories.find((s) => s.scope === "body");
+  if (story === undefined || b.scope !== "body") return null;
+  const x = bodyChild(story.named, sourceAt(b));
+  const sect = x < 0 ? -1 : sectionFrom(story.named, x);
+  return sect < 0 ? null : { n: story.named, part: story.part, sect };
+}
+
+/** Why a section cannot take this change, as a problem and what to send instead; null when it can. */
+function setupProblem(
+  c: Context,
+  at: { readonly n: Named; readonly sect: number },
+  room: string | null,
+  unlink: readonly number[],
+  tracked: boolean,
+): readonly [string, string] | null {
+  if (foreignChange(c, at.n, at.sect))
+    return [
+      "another author's pending change of this section's page setup stands",
+      "that change accepted or rejected first",
+    ];
+  if (room !== null) return [`the page would leave no room for text: ${room}`, "smaller margins"];
+  if (unlink.length === 0) return null;
+  if (sectionProps(at.n)[0] === at.sect)
+    return ["the first section has no section before it to follow", "its own header and footer"];
+  return tracked
+    ? [
+        "Word tracks no change of a section's headers and footers, so linking them cannot be tracked",
+        "the headers and footers as they are, or a save without tracking",
+      ]
+    : null;
+}
+
+export function resolveSection(
+  c: Context,
+  op: SetSection,
+  index: number,
+  id: OpId,
+  tracked: boolean,
+): Found<SectionPlan> {
+  const t = locateTarget(c, op.anchor);
+  if (!t.ok) return t;
+  const at = sectionOf(c, t.value.block);
+  if (at === null)
+    return refuse(
+      sectionRefusal(index, `{${op.anchor}} is in no section of the body`, "a block of the body"),
+    );
+  const was = setupOf(at.n, at.sect);
+  const page = pageOf(was, op);
+  const unlink = op.linked === true ? referencesOf(at.n, at.sect) : [];
+  const problem = setupProblem(c, at, roomProblem(page), unlink, tracked);
+  if (problem !== null) return refuse(sectionRefusal(index, ...problem));
+  const same =
+    page.width === was.width &&
+    page.height === was.height &&
+    page.columns === was.columns &&
+    JSON.stringify(page.margins) === JSON.stringify(was.margins);
+  if (same && unlink.length === 0)
+    return refuse({ code: "no_change", index, why: "already_formatted" });
+  return found({
+    k: "section",
+    index,
+    op: id,
+    anchor: op.anchor,
+    part: at.part,
+    sect: at.sect,
+    props: same ? null : setupChildren(at.n, at.sect, page, was.start, wAt(at.n.t, at.sect)),
+    unlink,
+    mark: markOf(c, at.sect),
+    notes: [],
+  });
+}
+
+const sourceOf = (n: Named, el: number): string => {
+  const r = elementRange(n.t, el);
+  return n.t.source.slice(r.from, r.to);
+};
+
+/**
+ * Section properties `sect` with these setup children (null: as they are), tracked as a section change, and the
+ * references `drop` names taken out.
+ */
+export function sectionSplice(
+  w: Writer,
+  n: Named,
+  sect: number,
+  props: string | null,
+  drop: readonly number[],
+): XmlSplice {
+  let splice: XmlSplice = { ...elementRange(n.t, sect), text: sourceOf(n, sect) };
+  if (props !== null) {
+    const r = changeProperties(n, sect, "w:sectPr", props, w.ids, w.ctx.stamp);
+    if (!r.ok) throw new RangeError(`section properties: ${r.why}`);
+    splice = r.splice;
+  }
+  let text = splice.text;
+  for (const ref of drop) text = text.replace(sourceOf(n, ref), "");
+  return { ...splice, text };
+}
+
+export function writeSection(w: Writer, wdoc: WDoc, plan: SectionPlan): void {
+  const part = partOf(w, wdoc, plan.part);
+  part.splices.push(sectionSplice(w, part.n, plan.sect, plan.props, plan.unlink));
+  if (plan.mark !== null)
+    w.effect.changed.push({ op: plan.op, anchor: plan.mark, before: "", after: "" });
+}

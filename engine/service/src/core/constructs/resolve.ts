@@ -1,0 +1,64 @@
+// The construct ops resolved against a draft: fills, notes, links, controls and custom XML entries, a check box's
+// tick and the file's properties, and a bookmark around words.
+import type {
+  AddBookmark,
+  FillSlot,
+  InsertNote,
+  OpId,
+  SetCheck,
+  SetControl,
+  SetCustomXml,
+  SetLink,
+  SetProperties,
+} from "@agentic-office/types";
+import type { Context, Found } from "../ops/targets.ts";
+import { resolveBookmark, type BookmarkPlan } from "./bookmarks.ts";
+import { resolveCheck, type CheckPlan } from "./check.ts";
+import { resolveEntry, type EntryPlan } from "./entry.ts";
+import { resolveFill, type FillPlan } from "./fill.ts";
+import { resolveNote, type NotePlan } from "./note.ts";
+import { resolveProperties, type PropertiesPlan } from "./properties.ts";
+import { resolveWrap, type WrapPlan } from "./wrap.ts";
+
+export type ConstructOp =
+  | FillSlot
+  | InsertNote
+  | SetLink
+  | SetControl
+  | AddBookmark
+  | SetCustomXml
+  | SetCheck
+  | SetProperties;
+export type ConstructPlan =
+  | FillPlan
+  | NotePlan
+  | WrapPlan
+  | BookmarkPlan
+  | EntryPlan
+  | CheckPlan
+  | PropertiesPlan;
+
+export function resolveConstruct(
+  c: Context,
+  op: ConstructOp,
+  index: number,
+  id: OpId,
+): Found<ConstructPlan> {
+  switch (op.op) {
+    case "fill_slot":
+      return resolveFill(c, op, index, id);
+    case "insert_note":
+      return resolveNote(c, op, index, id);
+    case "set_link":
+    case "set_control":
+      return resolveWrap(c, op, index, id);
+    case "add_bookmark":
+      return resolveBookmark(c, op, index, id);
+    case "set_custom_xml":
+      return resolveEntry(c, op, index, id);
+    case "set_check":
+      return resolveCheck(c, op, index, id);
+    case "set_properties":
+      return resolveProperties(c, op, index, id);
+  }
+}

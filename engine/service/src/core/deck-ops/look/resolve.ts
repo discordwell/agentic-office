@@ -1,0 +1,192 @@
+// Colours and faces as a look write sends them. A slot or a mapped name is written as sent. A hex that is a theme
+// colour on the target's slide is written as a reference: the mapped name the target's class uses when it draws
+// that colour there, else the slot; any other hex is off_theme unless departure is true. The theme's heading or
+// body face is written as +mj-lt or +mn-lt; a face the deck does not use is font_not_in_deck unless fontAsked is
+// true, and then the receipt says what draws it here.
+import type { FontShown, RefusalReason } from "@agentic-office/contracts";
+import type { AnchorId, ColorRef, ThemeSlot } from "@agentic-office/types";
+import { declaredFaces } from "../../pieces/faces.ts";
+import { layoutOf, masterOf, type SlideModel } from "../../pml/index.ts";
+import type { Paint } from "./sets.ts";
+import type { LookWork } from "./work.ts";
+
+type CorrectedCall = Extract<RefusalReason, { code: "would_depart" }>["options"][number];
+export type Resolved<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly reason: RefusalReason };
+
+export const SLOTS: readonly ThemeSlot[] = [
+  "dk1",
+  "lt1",
+  "dk2",
+  "lt2",
+  "accent1",
+  "accent2",
+  "accent3",
+  "accent4",
+  "accent5",
+  "accent6",
+  "hlink",
+  "folHlink",
+];
+const MAPPED: ReadonlySet<string> = new Set(["tx1", "bg1", "tx2", "bg2"]);
+const HEX = /^#?[0-9a-fA-F]{6}$/u;
+
+export const invalid = (field: string, problem: string, expected: string): RefusalReason => ({
+  code: "invalid_input",
+  issues: [{ path: field, problem, expected, didYouMean: null }],
+});
+
+function distance(a: string, b: string): number {
+  const c = (h: string, k: number): number => Number.parseInt(h.slice(k, k + 2), 16);
+  return [0, 2, 4].reduce((s, k) => s + (c(a, k) - c(b, k)) ** 2, 0);
+}
+
+/** The slot each mapped name draws on the slide: its own map, else its layout's, else its master's. */
+function mapOf(w: LookWork, slide: SlideModel): Readonly<Record<string, ThemeSlot>> {
+  const master = masterOf(w.state.deck, slide);
+  return slide.clrMapOvr ?? layoutOf(w.state.deck, slide)?.clrMapOvr ?? master?.clrMap ?? {};
+}
+
+export interface ColourAsk {
+  readonly sent: string;
+  readonly field: string;
+  readonly slide: SlideModel;
+  readonly anchor: AnchorId | null;
+  readonly what: "color" | "fill";
+  /** The reference the target's class writes its colour as, which a hex that draws it becomes. */
+  readonly classRef: ColorRef | null;
+  readonly departure: boolean;
+  /** The op again with this colour, or with departure: true. */
+  readonly call: (colour: string | null) => CorrectedCall;
+}
+
+export function resolveColour(w: LookWork, a: ColourAsk): Resolved<Paint> {
+  if ((SLOTS as readonly string[]).includes(a.sent) || MAPPED.has(a.sent))
+    return { ok: true, value: { ref: a.sent } };
+  if (!HEX.test(a.sent))
+    return {
+      ok: false,
+      reason: invalid(
+        a.field,
+        `"${a.sent}" is neither a theme slot nor six hex digits`,
+        "a theme slot such as accent1, or hex such as 1F4E79",
+      ),
+    };
+  const rgb = a.sent.replace("#", "").toUpperCase();
+  if (!w.ctx.classes) return { ok: true, value: { rgb } };
+  const theme = masterOf(w.state.deck, a.slide)?.theme.colors;
+  const map = mapOf(w, a.slide);
+  const viaClass = a.classRef !== null && MAPPED.has(a.classRef) ? a.classRef : null;
+  const slot =
+    (viaClass !== null && theme?.[map[viaClass] ?? "dk1"]?.toUpperCase() === rgb
+      ? viaClass
+      : null) ??
+    SLOTS.find((s) => theme?.[s]?.toUpperCase() === rgb) ??
+    null;
+  if (slot !== null) {
+    w.facts.notes.push({
+      note: "deck_repaired",
+      rule: "color_as_slot",
+      field: a.field,
+      from: a.sent,
+      to: slot,
+      anchor: a.anchor,
+    });
+    return { ok: true, value: { ref: slot } };
+  }
+  if (a.departure) return { ok: true, value: { rgb } };
+  const nearest = SLOTS.map((s) => ({ slot: s, rgb: theme?.[s] ?? "000000" }))
+    .sort((x, y) => distance(x.rgb, rgb) - distance(y.rgb, rgb))
+    .slice(0, 3);
+  return {
+    ok: false,
+    reason: {
+      code: "off_theme",
+      anchor: a.anchor,
+      what: a.what,
+      sent: a.sent,
+      nearest,
+      options: [...nearest.map((n) => a.call(n.slot)), a.call(null)],
+    },
+  };
+}
+
+/** Every face the deck names or draws text in, lower case. */
+export function deckFaces(w: LookWork): ReadonlySet<string> {
+  const out = new Set(declaredFaces(w.state.deck));
+  for (const look of w.d.classes.looks.values())
+    if (look.face !== undefined) out.add(look.face.toLowerCase());
+  return out;
+}
+
+export interface FontAsk {
+  readonly sent: string;
+  readonly field: string;
+  readonly slide: SlideModel;
+  readonly anchor: AnchorId | null;
+  readonly fontAsked: boolean;
+  /** The op again with this face, or with fontAsked: true. */
+  readonly call: (face: string | null) => CorrectedCall;
+}
+
+/** The face as written: +mj-lt or +mn-lt for the theme's, else the name. */
+export function resolveFont(w: LookWork, a: FontAsk): Resolved<string> {
+  if (a.sent === "+heading") return { ok: true, value: "+mj-lt" };
+  if (a.sent === "+body") return { ok: true, value: "+mn-lt" };
+  const fonts = masterOf(w.state.deck, a.slide)?.theme.fonts;
+  const lower = a.sent.toLowerCase();
+  const theme =
+    fonts?.major.latin?.toLowerCase() === lower
+      ? "+mj-lt"
+      : fonts?.minor.latin?.toLowerCase() === lower
+        ? "+mn-lt"
+        : null;
+  if (theme !== null && w.ctx.classes) {
+    w.facts.notes.push({
+      note: "deck_repaired",
+      rule: "font_as_theme",
+      field: a.field,
+      from: a.sent,
+      to: theme,
+      anchor: a.anchor,
+    });
+    return { ok: true, value: theme };
+  }
+  return checkFace(w, a.sent, a.fontAsked, a.call, ["+heading", "+body"]);
+}
+
+/**
+ * A face the deck uses, or one the person asked for by name; else font_not_in_deck, whose options are a call for each
+ * face of `offer` and the call with fontAsked. A run takes "+heading" and "+body"; a theme slot takes a face by name.
+ */
+export function checkFace(
+  w: LookWork,
+  sent: string,
+  fontAsked: boolean,
+  call: (face: string | null) => CorrectedCall,
+  offer: readonly string[],
+): Resolved<string> {
+  const faces = deckFaces(w);
+  if (faces.has(sent.toLowerCase()) || !w.ctx.classes) return { ok: true, value: sent };
+  const drawn = w.ctx.fonts.face(sent, false, false, null);
+  if (fontAsked) {
+    w.facts.said.push(
+      `${sent} is drawn here with ${drawn.drawnWith}; PowerPoint draws it only where it is installed`,
+    );
+    return { ok: true, value: sent };
+  }
+  const shown: FontShown[] = [...faces].slice(0, 6).map((f) => {
+    const d = w.ctx.fonts.face(f, false, false, null);
+    return { name: f, drawnWith: d.drawnWith, status: d.status };
+  });
+  return {
+    ok: false,
+    reason: {
+      code: "font_not_in_deck",
+      sent,
+      deckFaces: shown,
+      options: [...offer.map((f) => call(f)), call(null)],
+    },
+  };
+}

@@ -1,0 +1,157 @@
+// What doc_save's result reports, before it is text: each change by file, line and anchor, what a save proved
+// unchanged, the claim, and the lines it rewrote. results.ts renders it.
+import type { ChangeCard } from "../change-card.ts";
+import type { ClaimMismatch } from "../checks.ts";
+import type { ReceiptNote } from "../receipt-notes.ts";
+import type { AnchorId, ChangeMode, DocOp } from "@agentic-office/types";
+import type { FolderNote, FolderProblem, LineAt } from "./types.ts";
+
+/** "under "2. How to appeal"", or a cell's place in its table. */
+export type Where =
+  | { readonly under: string }
+  | { readonly row: number; readonly column: number }
+  | null;
+export type ChangeLine =
+  | {
+      readonly k: "text";
+      readonly at: LineAt;
+      readonly anchor: AnchorId;
+      readonly where: Where;
+      /** Each change in the line, its words before and now: two changes parted by unchanged words are two spans. */
+      readonly spans: readonly { readonly was: string; readonly now: string }[];
+      readonly landed: Landed | null;
+      readonly kept: readonly string[];
+      /** The objects the change deleted, as a receipt names them: "⟦picture⟧". */
+      readonly objects: readonly string[];
+    }
+  | {
+      readonly k: "deleted";
+      readonly at: LineAt;
+      readonly anchor: AnchorId;
+      readonly text: string;
+      readonly objects: readonly string[];
+      /** Its words went and its paragraph stays, empty: a cell, note or story keeps its last. */
+      readonly emptied?: true;
+    }
+  | {
+      readonly k: "inserted";
+      readonly at: LineAt;
+      readonly anchors: readonly AnchorId[];
+      /** "after the table", "after {x}", "before {x}". */
+      readonly place: string;
+      readonly text: string;
+      readonly style: string | null;
+      readonly like: AnchorId | null;
+      /** The direct look it took, the one most lines of its style have, in words. */
+      readonly look: readonly string[];
+      /** What the insert landed as, on its last new line; null on the others. */
+      readonly landed: Landed | null;
+    }
+  | {
+      /** A row, a column or a format change, in words. */
+      readonly k: "op";
+      readonly at: LineAt;
+      readonly anchor: AnchorId | null;
+      readonly words: string;
+      /** A decision's words, when it took or brought back some; null for any other op. */
+      readonly landed: Landed | null;
+    };
+/** The words a change deleted and inserted, as its receipt counts them. */
+export interface Landed {
+  readonly deleted: number;
+  readonly inserted: number;
+}
+export interface Unchanged {
+  readonly everyOtherBlock: boolean;
+  readonly headersFooters: boolean;
+  readonly footnotes: number;
+  readonly endnotes: number;
+  /** Threads on blocks the save did not change, and every thread of the document. */
+  readonly comments: { readonly kept: number; readonly of: number };
+  readonly parts: number;
+}
+/** A line a mismatch names: what a claim of it may quote, its text now and the ↳ lines this turn wrote under it. */
+export interface ClaimedLine {
+  readonly anchor: string;
+  /** The line's text now, a row's as its cells; null for a line with none, as a deleted one. */
+  readonly text: string | null;
+  /** Each ↳ line this turn wrote or turned under it, as typed after "↳ ". */
+  readonly attached: readonly string[];
+}
+export type ClaimReport =
+  | { readonly k: "accepted"; readonly version: string | null }
+  | {
+      readonly k: "mismatch";
+      readonly attemptsLeft: 0 | 1;
+      /** What the claim's changes name: anchors, and "+" for a new block. */
+      readonly named: readonly string[];
+      readonly mismatches: readonly ClaimMismatch[];
+      readonly lines: readonly ClaimedLine[];
+    }
+  | {
+      /** The last attempt did not match, so the turn closed and its changes were saved as they pass. */
+      readonly k: "closed";
+      /** The version the turn saved; null: nothing was, because the changes failed the checks or there were none. */
+      readonly version: string | null;
+      readonly failedChecks: boolean;
+      readonly named: readonly string[];
+      readonly mismatches: readonly ClaimMismatch[];
+      readonly lines: readonly ClaimedLine[];
+    };
+export interface Rewritten {
+  readonly file: string;
+  readonly lines: readonly (
+    | { readonly line: number; readonly reads: string }
+    | { readonly line: number; readonly starts: AnchorId }
+  )[];
+}
+/** A change not saved with the refused lines: by its line, a deletion by its anchor. */
+export type Held = { readonly at: LineAt } | { readonly deleted: readonly AnchorId[] };
+export type SaveReport =
+  | {
+      readonly outcome: "applied";
+      readonly replayed: boolean;
+      readonly changes: number;
+      readonly draft: { readonly before: number; readonly after: number };
+      readonly mode: ChangeMode;
+      readonly author: string;
+      /** The kind of each operation the save wrote, which the first line's "tracked as" or "written as" follows. */
+      readonly kinds: readonly DocOp["op"][];
+      readonly lines: readonly ChangeLine[];
+      readonly marks: readonly Extract<FolderNote, { note: "marks_given" }>[];
+      readonly notes: readonly FolderNote[];
+      /** What the core noted of a new table's look, a style's spacing and removed spacer lines. */
+      readonly looks?: readonly ReceiptNote[];
+      readonly claim: ClaimReport;
+      readonly rewritten: readonly Rewritten[];
+      readonly unchanged: Unchanged | null;
+      /** The turn's card for this document once the claim closed the turn; null while it is open. */
+      readonly card: ChangeCard | null;
+      /** Each deleted line's claim whose `now` said so in words, which the save read as "": the anchor as written. */
+      readonly repaired: readonly { readonly anchor: string; readonly now: string }[];
+      /** A built closing save's record (built.ts): its body as doc.finish prints it, and the head of an open turn. */
+      readonly built?: { readonly body: readonly string[]; readonly open: string | null };
+    }
+  | {
+      /** The valid changes applied and the refused lines left in the folder; no claim judged. */
+      readonly outcome: "partial";
+      readonly changes: number;
+      readonly draft: { readonly before: number; readonly after: number };
+      readonly mode: ChangeMode;
+      readonly author: string;
+      readonly kinds: readonly DocOp["op"][];
+      readonly lines: readonly ChangeLine[];
+      readonly notes: readonly FolderNote[];
+      readonly rewritten: readonly Rewritten[];
+      readonly problems: readonly FolderProblem[];
+      readonly held: readonly Held[];
+      /** pages.md's notes this turn made, which held a save with no refused line open. */
+      readonly pages?: readonly string[];
+    }
+  | {
+      readonly outcome: "refused";
+      readonly problems: readonly FolderProblem[];
+      /** The changes that would save, by line; a deletion by its anchor. */
+      readonly held: readonly Held[];
+      readonly marks: readonly Extract<FolderNote, { note: "marks_given" }>[];
+    };

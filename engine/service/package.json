@@ -1,0 +1,22 @@
+{
+  "name": "@agentic-office/service",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*/index.ts"
+  },
+  "dependencies": {
+    "@agentic-office/contracts": "workspace:*",
+    "@agentic-office/crypto": "workspace:*",
+    "@agentic-office/ids": "workspace:*",
+    "@agentic-office/tools-citations": "workspace:*",
+    "@agentic-office/types": "workspace:*",
+    "@cantoo/pdf-lib": "catalog:",
+    "fflate": "catalog:"
+  },
+  "devDependencies": {
+    "fast-check": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,0 +1,399 @@
+// The receipt's line for each change, from the base, the diff and v1's receipts: the words that changed with a word on
+// each side when they are short, what the change landed as, and what its block kept.
+import type {
+  Applied,
+  AskedChange,
+  ProjectedBlock,
+  RowBlock,
+  TextBlock,
+} from "@agentic-office/contracts";
+import type {
+  ChangeLine,
+  FolderBase,
+  FolderChange,
+  Landed,
+  LineAt,
+  Where,
+} from "@agentic-office/contracts/folder";
+import { decisionLine } from "@agentic-office/contracts/results";
+import type {
+  AnchorId,
+  CommentOp,
+  DocOp,
+  FormatOp,
+  NewBlock,
+  SetLink,
+  SetParagraph,
+  SetSection,
+} from "@agentic-office/types";
+import { setupSaid, startSaid } from "../docx/diff/section-words.ts";
+import { propertiesLine } from "../docx/render/properties.ts";
+import { spacingWords, styledWords, tableLookWords, tableWords } from "./spacing.ts";
+import { atomText } from "@agentic-office/contracts/marks";
+import { commentWords, isCommentOp } from "./comment-words.ts";
+import { excerpts } from "./excerpts.ts";
+import { faceSaid, shortWords } from "./face-words.ts";
+
+/** A section's page setup changed, in a receipt's words; a turned page's margins turn with it. */
+function sectionWords(op: SetSection): string {
+  const turned = op.orientation !== undefined && op.margins === undefined;
+  return `page setup of its section: ${setupSaid(op)}${turned ? ", the margins turned with the page" : ""}`;
+}
+
+/** A new section break in a receipt's words: what moved to another page, and the setup of the section it ends. */
+function breakWords(s: NonNullable<NewBlock["section"]>, at: LineAt): string {
+  const setup = s.setup === undefined ? "" : setupSaid(s.setup);
+  const above = setup === "" ? "" : `; the section it ends: ${setup}`;
+  return `section break added: from line ${at.line + 1} on, the lines start on ${startSaid(s.start)}${above}`;
+}
+
+/** An atom as a receipt names it: a note reference as the folder writes it, any other by its kind's words. */
+export function atomName(token: string): string {
+  const note = atomText(token);
+  if (note !== token) return note;
+  const cut = token.search(/:| "|,/u);
+  return cut < 0 ? token : `${token.slice(0, cut)}⟧`;
+}
+
+const byAuthor = (authors: readonly string[], one: string, many: string): string[] => {
+  const n = new Map<string, number>();
+  for (const a of authors)
+    n.set(a === "" ? "no author" : a, (n.get(a === "" ? "no author" : a) ?? 0) + 1);
+  return [...n].map(([who, k]) => `${k} ${k === 1 ? one : many} by ${who}`);
+};
+
+const atomsIn = (text: string): string[] => [...text.matchAll(/⟦[^⟦⟧]*⟧/gu)].map((m) => m[0]);
+
+/** The objects a text lost, as a receipt names them: each atom `after` holds fewer times than `before`. */
+function objectsDeleted(before: string, after: string): string[] {
+  const left = atomsIn(after);
+  return atomsIn(before).flatMap((a) => {
+    const k = left.indexOf(a);
+    if (k < 0) return [atomName(a)];
+    left.splice(k, 1);
+    return [];
+  });
+}
+
+/** What a text change's block kept: its atoms in place, other authors' pending changes, comments. */
+export function keptOf(block: TextBlock, after: string): string[] {
+  const atoms = atomsIn(after).map((a) => `${atomName(a)} in place`);
+  return [
+    ...atoms,
+    ...byAuthor(
+      block.pending.filter((p) => !p.yours).map((p) => p.author),
+      "pending change",
+      "pending changes",
+    ),
+    ...byAuthor(
+      block.comments.filter((c) => c.replyTo === null).map((c) => c.author),
+      "comment",
+      "comments",
+    ),
+  ];
+}
+
+/** The row a cell paragraph is in, and its place there. */
+function rowOf(
+  base: FolderBase,
+  cell: AnchorId,
+): { readonly row: RowBlock; readonly place: number } | null {
+  for (const { block } of base.blocks.values()) {
+    if (block.kind !== "row") continue;
+    const place = block.cells.findIndex((c) => c.includes(cell));
+    if (place >= 0) return { row: block, place };
+  }
+  return null;
+}
+
+const rowNumber = (base: FolderBase, row: RowBlock): number =>
+  [...base.blocks.values()]
+    .filter((b) => b.block.kind === "row" && b.block.table === row.table)
+    .findIndex((b) => b.block.anchor === row.anchor) + 1;
+
+type Worded = Exclude<FormatOp, SetParagraph> | CommentOp | SetLink;
+const WORDED: ReadonlySet<DocOp["op"]> = new Set([
+  "set_style",
+  "set_list",
+  "format_runs",
+  "set_link",
+  "add_comment",
+  "reply_comment",
+  "resolve_comment",
+  "delete_comment",
+]);
+
+/** A format, link, comment or review operation as its receipt line says it; any other by its kind. */
+function opWords(op: DocOp, receipt: Applied | undefined): string {
+  if (op.op === "review_revisions") {
+    const mine = op.select.by === "keys" ? new Set<string>(op.select.keys) : null; // reviews share a batch
+    const own = (receipt?.decisions ?? []).filter((d) => mine === null || mine.has(d.key));
+    return own.map(decisionLine).join("; ") || `${op.choice}ed`;
+  }
+  if (op.op === "set_paragraph") return spacingWords(op);
+  if (op.op === "set_table") return tableWords(op);
+  if (op.op === "fill_slot") return `form field filled: "${op.text ?? ""}"`;
+  if (op.op === "set_check") return `check box ${op.box} ${op.checked ? "ticked" : "cleared"}`;
+  if (op.op === "set_properties") return propertiesLine(op) ?? op.op;
+  if (op.op === "set_section") return sectionWords(op);
+  return WORDED.has(op.op) ? wordsOf(op as Worded) : op.op;
+}
+
+/** The lines a decision changed as they read after it; `own`, one review's blocks of several (docx/reviews.ts). */
+export function decidedLines(
+  receipt: Applied | undefined,
+  after: (anchor: AnchorId) => string | null,
+  own?: readonly AnchorId[],
+): { readonly anchor: AnchorId; readonly now: string }[] {
+  if (receipt?.asked.some((a) => a.kind === "review_revisions") !== true) return [];
+  const several = receipt.asked.filter((a) => a.kind === "review_revisions").length > 1;
+  return receipt.changed.flatMap((u) => {
+    if (several && own !== undefined && !own.includes(u.anchor)) return [];
+    const now = u.change === "text" ? after(u.anchor) : null;
+    return now === null ? [] : [{ anchor: u.anchor, now }];
+  });
+}
+
+function wordsOf(op: Worded): string {
+  if (isCommentOp(op)) return commentWords(op);
+  switch (op.op) {
+    case "set_style":
+      return `style set to ${op.style}${op.clear === true ? ", its hand-set paragraph formatting cleared" : ""}`;
+    case "set_list":
+      return op.remove === true
+        ? "taken out of its list"
+        : op.kind !== undefined
+          ? `made the first item of a new ${op.kind === "number" ? "numbered" : "bulleted"} list`
+          : op.like !== undefined
+            ? `joined the list of {${op.like}}`
+            : `list level set to ${(op.level ?? 0) + 1}`;
+    case "format_runs": {
+      if (op.clear === true && op.expect === undefined)
+        return "hand-set fonts, sizes and colours cleared";
+      const set = (["bold", "italic", "underline", "strike"] as const).flatMap((m) =>
+        op[m] === undefined ? [] : [`${op[m] ? "" : "not "}${m}`],
+      );
+      const face = faceSaid(op);
+      const words = [...set, ...(op.script === undefined ? [] : [op.script]), ...face];
+      // A face set on a line's words names them in part: a whole line's words would fill the receipt.
+      const what = face.length === 0 ? op.expect : shortWords(op.expect);
+      return `${what === undefined ? "the line" : `"${what}"`} made ${words.join(", ")}`;
+    }
+    case "set_link":
+      return op.target === null
+        ? `link taken off "${op.expect}"`
+        : `link on "${op.expect}" set to ${"url" in op.target ? op.target.url : `#${op.target.bookmark}`}`;
+  }
+}
+
+export interface LineFacts {
+  readonly base: FolderBase;
+  /** Each change's ops' receipts entries and their batch's receipt, by the change's index. */
+  readonly asked: (
+    c: number,
+  ) => readonly { readonly asked: AskedChange; readonly receipt: Applied }[];
+  /** The line a block starts after the save, its anchor taken off; null when no line starts with it. */
+  readonly after: (anchor: AnchorId) => string | null;
+}
+
+const where = (block: ProjectedBlock | undefined): Where =>
+  block === undefined || block.place.under === null ? null : { under: block.place.under };
+
+function textLine(f: LineFacts, c: Extract<FolderChange, { c: "text" }>, k: number): ChangeLine {
+  const block = f.base.blocks.get(c.anchor)?.block;
+  const cell =
+    block !== undefined && "text" in block && block.inCell !== null
+      ? rowOf(f.base, c.anchor)
+      : null;
+  const evidence = f.asked(k)[0]?.asked.evidence;
+  const after = evidence?.after ?? c.after;
+
+  // A line's [other formatting] is runs the text does not show: the new words copy the first run they replace, or
+  // the run they are put in (revisions/write/paragraph.ts, newRuns), and the words left keep their own.
+  const other =
+    block !== undefined &&
+    "text" in block &&
+    (block.facts.includes("other_formatting") || block.facts.includes("mixed_formatting")) &&
+    evidence !== undefined
+      ? [
+          `other formatting, which the new words took from the words ${evidence.landedAs.deletedWords > 0 ? "they replaced" : "beside them"}`,
+        ]
+      : [];
+  return {
+    k: "text",
+    at: c.at,
+    anchor: cell?.row.anchor ?? c.anchor,
+    where:
+      cell === null ? where(block) : { row: rowNumber(f.base, cell.row), column: cell.place + 1 },
+    spans: excerpts(c.before, c.after),
+    landed:
+      evidence === undefined
+        ? null
+        : { deleted: evidence.landedAs.deletedWords, inserted: evidence.landedAs.insertedWords },
+    kept: [...(block !== undefined && "text" in block ? keptOf(block, after) : []), ...other],
+    objects: objectsDeleted(c.before, after),
+  };
+}
+
+function placeWords(base: FolderBase, c: Extract<FolderChange, { c: "inserted" }>): string {
+  if (c.after === null) return c.before === null ? "" : `before {${c.before}}`;
+  const b = base.blocks.get(c.after)?.block;
+  if (b?.kind === "table") return "after the table";
+  return b !== undefined && "text" in b && b.inCell !== null
+    ? "in the same cell"
+    : `after {${c.after}}`;
+}
+
+/** What the receipts say a change's ops landed as, summed; null when they name no words. */
+function landedOf(asked: ReturnType<LineFacts["asked"]>): Landed | null {
+  if (asked.length === 0) return null;
+  const sum = (key: "deletedWords" | "insertedWords"): number =>
+    asked.reduce((n, a) => n + a.asked.evidence.landedAs[key], 0);
+  return { deleted: sum("deletedWords"), inserted: sum("insertedWords") };
+}
+
+function insertedLines(
+  f: LineFacts,
+  c: Extract<FolderChange, { c: "inserted" }>,
+  k: number,
+): ChangeLine[] {
+  const minted = f.asked(k).flatMap((a) => a.asked.anchors);
+  const at = (i: number): LineAt => c.at[i] ?? c.at[0] ?? ({ file: "", line: 1 } satisfies LineAt);
+  // A new section break says what moved to another page.
+  return c.blocks.map((b, i) =>
+    b.section === undefined
+      ? newLineOf(f, c, k, i, minted)
+      : {
+          k: "op",
+          at: at(i),
+          anchor: minted[i] ?? null,
+          words: breakWords(b.section, at(i)),
+          landed: null,
+        },
+  );
+}
+
+/** A new line of an insert, in a receipt's words: its text, its style and the look it took. */
+function newLineOf(
+  f: LineFacts,
+  c: Extract<FolderChange, { c: "inserted" }>,
+  k: number,
+  i: number,
+  minted: readonly AnchorId[],
+): ChangeLine {
+  const notes = f.asked(k).flatMap((a) => a.receipt.notes);
+  const b: NewBlock = c.blocks[i] ?? {};
+  const like = b.like ?? null;
+  const model = like === null ? undefined : f.base.blocks.get(like)?.block;
+  const took = notes.find(
+    (n) => (n.note === "style_inherited" || n.note === "next_style") && n.from === like,
+  );
+  // A style the save then gives the new block is its style, not its like's, or a [Title] line would read "(Normal)".
+  const set = c.formats?.find((o) => o.op === "set_style" && o.anchor === `@${i}`);
+  return {
+    k: "inserted",
+    at: c.at[i] ?? c.at[0] ?? ({ file: "", line: 1 } satisfies LineAt),
+    anchors: minted[i] === undefined ? [] : [minted[i]],
+    place: placeWords(f.base, c),
+    text: b.text ?? (b.rows ?? []).map((r) => r.join(" | ")).join(" ¶ "),
+    style:
+      set?.op === "set_style"
+        ? set.style
+        : model !== undefined && "style" in model
+          ? model.style
+          : null,
+    like,
+    look: set === undefined && took !== undefined && "look" in took ? (took.look ?? []) : [],
+    landed: i === c.blocks.length - 1 ? landedOf(f.asked(k)) : null,
+  };
+}
+
+function deletedText(base: FolderBase, a: AnchorId): string {
+  const b = base.blocks.get(a)?.block;
+  if (b === undefined) return "";
+  if ("text" in b) return b.text;
+  if (b.kind === "table") return "the table";
+  if (b.kind === "row")
+    return b.cells
+      .flat()
+      .map((x) => {
+        const t = base.blocks.get(x)?.block;
+        return t !== undefined && "text" in t ? t.text : "";
+      })
+      .join(" | ");
+  if (b.kind === "section_mark") return `the section break (${b.facts})`;
+  return b.kind === "opaque" ? `the ${b.description}` : "";
+}
+
+/** The receipt's lines of one change. */
+export function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
+  switch (c.c) {
+    case "text":
+      return [textLine(f, c, k)];
+    case "inserted":
+      return insertedLines(f, c, k);
+    case "deleted": {
+      const emptied = new Set(
+        f
+          .asked(k)
+          .flatMap((a) =>
+            a.receipt.notes.flatMap((n) => (n.note === "paragraph_emptied" ? [n.anchor] : [])),
+          ),
+      );
+      return c.anchors.map((anchor, i) => {
+        const text = deletedText(f.base, anchor);
+        const at = c.was[i] ?? c.was[0] ?? { file: "", line: 1 };
+        const kept = emptied.has(anchor) ? { emptied: true as const } : {};
+        return { k: "deleted", at, anchor, text, objects: objectsDeleted(text, ""), ...kept };
+      });
+    }
+    case "rows": {
+      const minted = f.asked(k).flatMap((a) => a.asked.anchors)[0] ?? null;
+      return [
+        {
+          k: "op",
+          at: c.at,
+          anchor: minted,
+          words: `new row of the table: "${c.cells.join(" | ")}"`,
+          landed: null,
+        },
+      ];
+    }
+    case "column":
+      return [
+        {
+          k: "op",
+          at: c.at,
+          anchor: c.table,
+          words: `column ${c.index + 1} ${c.change === "added" ? "added to" : "deleted from"} the table`,
+          landed: null,
+        },
+      ];
+    case "format": {
+      const table = tableLookWords(f.base, c);
+      if (table !== null)
+        return [{ k: "op", at: c.at, anchor: c.anchor, words: table, landed: null }];
+      return c.ops.map((op, i) => {
+        const asked = f.asked(k)[i];
+        const now = decidedLines(asked?.receipt, f.after, asked?.asked.anchors).map((l) =>
+          l.anchor === c.anchor ? l.now : `{${l.anchor}} ${l.now}`,
+        );
+        // A decision says the words it took or brought back, as the typed review does; a format says none.
+        const landed =
+          op.op === "review_revisions" && asked !== undefined ? landedOf([asked]) : null;
+        const styled = styledWords(f.base, c, op);
+        if (styled !== null)
+          return { k: "op", at: c.at, anchor: null, words: styled, landed: null };
+        return {
+          k: "op",
+          at: c.at,
+          anchor: "anchor" in op ? op.anchor : c.anchor,
+          words: `${opWords(op, asked?.receipt)}${now.map((l) => ` · now: ${l}`).join("")}`,
+          landed: landed !== null && landed.deleted + landed.inserted > 0 ? landed : null,
+        };
+      });
+    }
+    case "moved":
+      return [];
+  }
+}

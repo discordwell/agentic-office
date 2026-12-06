@@ -1,0 +1,221 @@
+// Where a chart's data sits in its workbook, read from the references of its series: one block of categories down a
+// column and one column per series with its name above, as PowerPoint lays it out, or the same block turned on its
+// side. A change lays the block out again from its first cell, so its references follow and the cells it left are
+// cleared; any other shape of references is not a block, and its data is not rewritten.
+import { columnLetters, parseA1, quoteSheet, type Area } from "@agentic-office/types";
+import type { WorkbookModel } from "../sml/index.ts";
+import type { BookCell } from "./book-write.ts";
+import type { BlockMove } from "./book-tables.ts";
+import type { ChartRead } from "./model.ts";
+
+export interface Block {
+  readonly sheet: string;
+  /** columns: points run down the rows, one column per series; rows: turned on its side. */
+  readonly orient: "columns" | "rows";
+  /** The row (columns) or column (rows) of the series' names; null when no name is a cell. */
+  readonly head: number | null;
+  /** The column (columns) or row (rows) of the categories; null when they are no cells. */
+  readonly cats: number | null;
+  /** Where the points start along the block. */
+  readonly start: number;
+  /** Each series' column (columns) or row (rows), in the chart's order. */
+  readonly lines: readonly number[];
+  /** The old count of points. */
+  readonly count: number;
+}
+
+type Spot = { readonly sheet: string; readonly area: Area };
+
+function spot(ref: string | null): Spot | null {
+  if (ref === null) return null;
+  const p = parseA1(ref);
+  return p.ok && p.sheet !== null ? { sheet: p.sheet, area: p.range } : null;
+}
+
+/** A one-line range's orientation, its line and where it starts; null for a block of several lines. */
+function lineOf(
+  a: Area,
+): { orient: "columns" | "rows"; line: number; start: number; end: number } | null {
+  if (a.left === a.right) return { orient: "columns", line: a.left, start: a.top, end: a.bottom };
+  if (a.top === a.bottom) return { orient: "rows", line: a.top, start: a.left, end: a.right };
+  return null;
+}
+
+type Line = NonNullable<ReturnType<typeof lineOf>>;
+interface Values {
+  readonly sheet: string;
+  readonly orient: "columns" | "rows";
+  readonly lines: readonly Line[];
+  readonly first: Line;
+}
+
+/** The series' values as lines of one sheet, all starting and ending together and running one way. */
+function valuesOf(read: ChartRead): Values | string {
+  const vals = read.series.map((s) => spot(s.values.ref));
+  const sheet = vals[0]?.sheet ?? "";
+  const lines: Line[] = [];
+  for (const v of vals) {
+    const l = v === null ? null : lineOf(v.area);
+    if (v === null || l === null) return "a series' values are not one line of cells";
+    lines.push(l);
+  }
+  const first = lines[0];
+  if (first === undefined) return "a series' values are not cells";
+  const apart = lines.some(
+    (l, i) => vals[i]?.sheet !== sheet || l.start !== first.start || l.end !== first.end,
+  );
+  if (apart) return "the series' values are not one block";
+  if (first.start !== first.end && lines.some((l) => l.orient !== first.orient))
+    return "the series run two ways";
+  return { sheet, orient: first.orient, lines, first };
+}
+
+/** The line of the categories beside the values, null when they are no cells. */
+function catsOf(read: ChartRead, v: Values): number | null | string {
+  const cat = spot(read.series[0]?.categories.ref ?? null);
+  if (cat === null) return null;
+  const l = lineOf(cat.area);
+  return l === null || cat.sheet !== v.sheet || l.start !== v.first.start
+    ? "the categories are not beside the series"
+    : l.line;
+}
+
+/** The line of the series' names above their values, null when no name is a cell. */
+function headOf(read: ChartRead, v: Values): number | null | string {
+  const heads = new Set<number>();
+  for (const [i, s] of read.series.entries()) {
+    const n = s.name?.from === "cell" ? spot(s.name.ref) : null;
+    if (n === null) continue;
+    const at = v.orient === "columns" ? n.area.left : n.area.top;
+    if (n.sheet !== v.sheet || at !== v.lines[i]?.line)
+      return "a series' name is not at the head of its values";
+    heads.add(v.orient === "columns" ? n.area.top : n.area.left);
+  }
+  return heads.size > 1 ? "the series' names are not on one line" : ([...heads][0] ?? null);
+}
+
+/** The block a chart's references make, or why they make none. */
+export function blockOf(read: ChartRead): Block | string {
+  const v = valuesOf(read);
+  if (typeof v === "string") return v;
+  const cats = catsOf(read, v);
+  if (typeof cats === "string") return cats;
+  const head = headOf(read, v);
+  if (typeof head === "string") return head;
+  return {
+    sheet: v.sheet,
+    orient: v.orient,
+    head,
+    cats,
+    start: v.first.start,
+    lines: v.lines.map((l) => l.line),
+    count: v.first.end - v.first.start + 1,
+  };
+}
+
+const cell = (b: Block, line: number, along: number): { row: number; col: number } =>
+  b.orient === "columns" ? { row: along, col: line } : { row: line, col: along };
+
+const at = (b: Block, line: number, along: number): string => {
+  const c = cell(b, line, along);
+  return `${quoteSheet(b.sheet)}!$${columnLetters(c.col)}$${c.row}`;
+};
+
+function range(b: Block, line: number, n: number): string {
+  const from = at(b, line, b.start);
+  const to = cell(b, line, b.start + Math.max(0, n - 1));
+  return n <= 1 ? from : `${from}:$${columnLetters(to.col)}$${to.row}`;
+}
+
+/** The references after a change to `n` points and `k` series: the categories', and each series' name and values. */
+export interface Refs {
+  readonly categories: string | null;
+  readonly series: readonly { readonly name: string | null; readonly values: string }[];
+}
+
+/** The first column (or row) a series takes: where the chart's first series sat. */
+const firstLine = (b: Block): number => Math.min(...b.lines, Number.MAX_SAFE_INTEGER);
+
+export function refsAfter(b: Block, n: number, k: number): Refs {
+  const first = firstLine(b);
+  return {
+    categories: b.cats === null ? null : range(b, b.cats, n),
+    series: Array.from({ length: k }, (_, i) => ({
+      name: b.head === null ? null : at(b, first + i, b.head),
+      values: range(b, first + i, n),
+    })),
+  };
+}
+
+/** The style a new cell of a role takes: the first old cell of that role's. */
+function xfAt(
+  book: WorkbookModel | null,
+  b: Block,
+  c: { row: number; col: number },
+): number | undefined {
+  const s = book?.sheets.find((x) => x.name.toLowerCase() === b.sheet.toLowerCase());
+  return s?.cells.get(c.row, c.col)?.xf;
+}
+
+export interface BlockWrite {
+  readonly cells: BookCell[];
+  readonly moves: BlockMove[];
+}
+
+/**
+ * The cells of the block laid out again: each category, each series' name and values, and an empty cell where the old
+ * block held something the new one does not. A table over the old block takes the new one's range.
+ */
+export function blockCells(
+  b: Block,
+  book: WorkbookModel | null,
+  categories: readonly string[],
+  series: readonly { readonly name: string; readonly values: readonly (number | null)[] }[],
+): BlockWrite {
+  const n = categories.length;
+  const first = firstLine(b);
+  const out = new Map<string, BookCell>();
+  const put = (
+    line: number,
+    along: number,
+    value: string | number | null,
+    like: { row: number; col: number },
+  ) => {
+    const c = cell(b, line, along);
+    const xf = xfAt(book, b, like);
+    out.set(`${c.row}|${c.col}`, {
+      ref: at(b, line, along),
+      index: 0,
+      value,
+      ...(xf === undefined ? {} : { xf }),
+    });
+  };
+  const blank = (line: number, along: number): void => {
+    const c = cell(b, line, along);
+    if (!out.has(`${c.row}|${c.col}`))
+      out.set(`${c.row}|${c.col}`, { ref: at(b, line, along), index: 0, value: null });
+  };
+  // What the old block held, cleared first; the new block's cells then take their places.
+  for (const line of [...(b.cats === null ? [] : [b.cats]), ...b.lines])
+    for (let j = 0; j < b.count; j++) blank(line, b.start + j);
+  if (b.head !== null) for (const line of b.lines) blank(line, b.head);
+  const firstOld = b.lines[0] ?? first;
+  if (b.cats !== null)
+    categories.forEach((c, j) => put(b.cats ?? 0, b.start + j, c, cell(b, b.cats ?? 0, b.start)));
+  series.forEach((s, i) => {
+    if (b.head !== null) put(first + i, b.head, s.name, cell(b, firstOld, b.head));
+    s.values.forEach((v, j) => put(first + i, b.start + j, v, cell(b, firstOld, b.start)));
+  });
+  const bounds = (count: number, lines: number): Area => {
+    const top = b.head ?? b.start;
+    const left = b.cats ?? first;
+    const end = cell(b, first + Math.max(0, lines - 1), b.start + Math.max(0, count - 1));
+    const corner = b.orient === "columns" ? { row: top, col: left } : { row: left, col: top };
+    return { top: corner.row, left: corner.col, bottom: end.row, right: end.col };
+  };
+  const lastOld = Math.max(...b.lines) - first + 1;
+  return {
+    cells: [...out.values()],
+    moves: [{ sheet: b.sheet, from: bounds(b.count, lastOld), to: bounds(n, series.length) }],
+  };
+}

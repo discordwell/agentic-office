@@ -1,0 +1,130 @@
+// The diff's problems: each names its line, says in one sentence what cannot be saved and why, and gives the line to
+// write. A line's refused parts share one `instead`, the agent's line with every refused part as the base had it, so
+// one paste fixes the line.
+import type { AtomKind, Capability } from "@agentic-office/contracts";
+import type {
+  FolderProblem,
+  FolderProblemCode,
+  LineAt,
+} from "@agentic-office/contracts/folder";
+import { atomKindOfToken, atomText } from "@agentic-office/contracts/marks";
+
+/** A part of a line the save refuses, before the line's `instead` is known. */
+export interface Refusal {
+  readonly code: FolderProblemCode;
+  readonly capability: Capability | null;
+  readonly said: string;
+}
+
+/** A new line with no text: an empty paragraph typed to space the text, which the folder spaces by look words. */
+export const SPACER: Refusal = {
+  code: "not_expressible",
+  capability: "format_change",
+  said: "An empty line spaces nothing in the document, so it was not written: delete it, and give the next line its space as [12 pt before], or space its style on its line in styles.md.",
+};
+
+export function problem(
+  r: Refusal,
+  at: LineAt | null,
+  wrote: string | null,
+  instead: string | null,
+): FolderProblem {
+  return {
+    code: r.code,
+    at,
+    reason: null,
+    capability: r.capability,
+    said: r.said,
+    wrote,
+    instead,
+  };
+}
+
+const NOUN: Readonly<Record<AtomKind, string>> = {
+  field: "A field",
+  note_ref: "A note reference",
+  picture: "A picture",
+  hidden: "Hidden text",
+  page_break: "A break",
+  control: "A content control",
+  symbol: "A symbol",
+};
+
+/**
+ * What a token is, in its own first words where no kind names it: the scan reads every other ⟦…⟧ as a control, so a
+ * typed ⟦section break · next page⟧ would be refused as "A content control".
+ */
+function nounOf(token: string): string {
+  const kind = atomKindOfToken(token);
+  if (kind !== "control" || /^⟦control[ "]/u.test(token)) return NOUN[kind];
+  const name = (token.slice(1, -1).split(/ · |"/u)[0] ?? "")
+    .replace(/[^\p{L}\p{N} ]+$/u, "")
+    .trim();
+  if (name === "") return "An object";
+  return `${/^[aeiou]/iu.test(name) ? "An" : "A"} ${name}`;
+}
+
+/**
+ * What changed among a stretch's atoms: one sentence for the first atom the agent typed, changed or moved. A stretch
+ * that only leaves atoms out is none, since the core deletes them, unless one is in `elsewhere`:
+ * atoms the agent's lines hold as often as the base's, so one gone from here went to another place.
+ */
+export function atomRefusal(
+  was: readonly string[],
+  now: readonly string[],
+  elsewhere: ReadonlySet<string> = new Set(),
+): Refusal | null {
+  const gone = was.filter((a) => !now.includes(a));
+  const moved = gone.find((a) => elsewhere.has(a));
+  if (now.length === 0 && moved === undefined) return null;
+  const missing = gone[0];
+  const typed = now.find((a) => !was.includes(a));
+  const says = (token: string, rest: string): Refusal => ({
+    code: "read_only_changed",
+    capability: null,
+    said: `${atomText(token)} ${rest.replace("NOUN", nounOf(token))}`,
+  });
+  if (missing !== undefined && typed !== undefined)
+    return says(missing, `was changed to ${atomText(typed)}. NOUN is not text; keep it as it was.`);
+  // A refusal names a way through, not only a no.
+  if (typed !== undefined && atomKindOfToken(typed) === "note_ref")
+    return says(
+      typed,
+      "is not in the document here: a save cannot add a note yet. Write its words in the line itself, and say in your reply that the note is not added.",
+    );
+  // A new page is a paragraph's look.
+  if (typed !== undefined && atomKindOfToken(typed) === "page_break")
+    return says(
+      typed,
+      "is not in the document here, and a save cannot add a break. To start a line on a new page, write page break before in its [ ], as [page break before].",
+    );
+  if (typed !== undefined)
+    return says(typed, "is not in the document here. NOUN is not text, and a save cannot add one.");
+  if (moved === undefined && missing !== undefined)
+    return says(missing, "is missing. NOUN is not text; keep it where it was.");
+  return says(moved ?? (was[0] as string), "was moved. NOUN is not text; keep it where it was.");
+}
+
+export const formatRefusal = (what: string): Refusal => ({
+  code: "not_expressible",
+  capability: "format_change",
+  said: `${what} A save cannot change formatting here; keep it as it was.`,
+});
+
+export const readOnly = (said: string): Refusal => ({
+  code: "read_only_changed",
+  capability: null,
+  said,
+});
+
+export const tableShape = (said: string): Refusal => ({
+  code: "table_shape",
+  capability: null,
+  said,
+});
+
+/** A row's line written as another kind; with [ ] before its cells, where a look goes instead. */
+export const rowLineSaid = (anchor: string, meta: readonly string[]): string =>
+  meta.length === 0
+    ? `{${anchor}} is a table row: its line keeps its cells between | signs.`
+    : `{${anchor}} is a table row: its line keeps its cells between | signs, with no [ ] before them. A save cannot shade or space one row: [cells ${meta.join(" · cells ")}] on the table's ⟦table⟧ line does every cell's paragraph.`;

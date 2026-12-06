@@ -1,0 +1,291 @@
+// A save's writes: the folder's changes as the typed tools' calls in the turn the save runs, one call a tool (one a
+// change for doc.insert and deck.place), in TOOL_ORDER; then the new slides' follow-ups, each with the anchor its
+// slide's add gave. A refused call drops the change its reason names and goes again; a reason that names none holds
+// for every change of the call.
+import type { DeckApplied, Refused, RefusalReason } from "@agentic-office/contracts";
+import { renderRefusal } from "@agentic-office/contracts/results";
+import { OPS_KEY, TOOL_ORDER, type Change } from "./change.ts";
+import type { DeckTool, DeckTurn } from "./engine.ts";
+import { newToken } from "./new-slide.ts";
+
+/** Ops a call sends at most: a deck call holds up to 400. */
+const CHUNK = 300;
+
+export interface Sent {
+  readonly written: readonly Change[];
+  /** Ops the engine said the draft already held: the save reads each back from the file all the same. */
+  readonly unchanged: readonly Change[];
+  readonly refused: readonly { readonly change: Change; readonly why: string }[];
+  readonly applied: readonly DeckApplied[];
+  /** Each new slide's file, with the anchor its add gave. */
+  readonly made: ReadonlyMap<string, string>;
+}
+
+/** What the folder writes instead, where the engine's reason names a tool's call. */
+const INSTEAD: readonly (readonly [RegExp, string])[] = [
+  [
+    /marks it is given differ/u,
+    "a line's **…** and *…* are its words' bold and italic: keep them as they are on the words you keep",
+  ],
+  [
+    /^outside_group_box/u,
+    "a member stays inside its group's box: keep it inside, or add a piece to a row of members with a new line among them (the row keeps its span); moving or sizing the group's line moves and scales every member with it",
+  ],
+  [/^expected_text_mismatch/u, "the file holds other words there than the folder showed"],
+  [
+    /^markup_in_text/u,
+    "its words hold a tag in angle brackets other than the marks <u>, <sup> and <sub>, which a slide's text does not carry: write the words without it",
+  ],
+  [
+    /^ambiguous_occurrence/u,
+    "the words occur more than once in this piece, counting its text the folder does not show, so the save cannot tell which to change",
+  ],
+];
+
+/** A sentence that names a typed tool or its call, which a folder's user has neither of. */
+const TOOL_WORDS = /\b(?:deck|doc|sheet|pdf)_[a-z]+\b|\bSend match text only\b/u;
+
+/**
+ * The engine's reason in the folder's words: the lines after its head, up to the call it would send instead, the
+ * turn's ledger and the END line, which name the typed tools, less any other sentence that names one; then what to
+ * write in the folder, where known.
+ */
+function reasonOf(t: DeckTurn, tool: DeckTool, r: Refused): string {
+  const lines = renderRefusal(r, tool, 4_000, t.render).split("\n").slice(1);
+  const kept: string[] = [];
+  for (const l of lines) {
+    if (/^\s*(?:next:|turn so far|END\b|Send instead|displaced|changed since)/u.test(l)) break;
+    kept.push(l.split(/ Send instead:| next: /u)[0] ?? "");
+  }
+  const why = kept
+    .join(" ")
+    .replace(/\s+/gu, " ")
+    .replace(/\bitem \d+ of the call\b/gu, "the line")
+    // The folder has no tool for marks; the save keeps them.
+    .replace(
+      /doc\.format changes the marks of words that stay/gu,
+      "a save sets no marks on words that stay",
+    )
+    // A typed call's input paths name nothing in the folder: the line is the input.
+    .replace(/^invalid_input: \d+ problems? with the input\.\s*/u, "")
+    .replace(/\bops\[\d+\](?:\.[\w[\]]+)*: /gu, "")
+    .split(/(?<=\.) /u)
+    .filter((s) => !TOOL_WORDS.test(s))
+    .join(" ")
+    .trim();
+  const instead = INSTEAD.find(([re]) => re.test(why))?.[1];
+  // A reason all in the typed calls' words still says what refused it.
+  if (why === "") return r.reason.code.replaceAll("_", " ");
+  return instead === undefined ? why : `${why}; ${instead}`;
+}
+
+/** Every string a reason holds, at any depth. */
+function strings(x: unknown, out: string[] = []): string[] {
+  if (typeof x === "string") out.push(x);
+  else if (Array.isArray(x)) for (const y of x) strings(y, out);
+  else if (typeof x === "object" && x !== null) for (const y of Object.values(x)) strings(y, out);
+  return out;
+}
+
+/** The op a refusal names: by its index, by an issue's path, or by an anchor only one change names. */
+export function namedOp(r: RefusalReason, changes: readonly Change[]): number | null {
+  const n = changes.length;
+  const rec = r as unknown as Record<string, unknown>;
+  if (r.code === "batch_overlap") return r.second < n ? r.second : null;
+  if (typeof rec.index === "number" && rec.index < n) return rec.index;
+  for (const s of strings(rec)) {
+    const m = /\b(?:ops|edits|targets|blocks)\.?\[?(\d+)\]?/u.exec(s);
+    if (m !== null && Number(m[1]) < n) return Number(m[1]);
+  }
+  const named = new Set(strings(rec));
+  const hits = changes.flatMap((c, i) => (c.anchors.some((a) => named.has(a)) ? [i] : []));
+  return hits.length >= 1 ? (hits[0] ?? null) : null;
+}
+
+/** A text with each new slide's token put to the anchor its add gave; null when a token's add gave none. */
+function resolvedText(text: string, made: ReadonlyMap<string, string>): string | null {
+  let out = text;
+  for (const [file, anchor] of made) out = out.replaceAll(newToken(file), anchor);
+  return out.includes(newToken("")) ? null : out;
+}
+
+interface State {
+  draft: number;
+  readonly written: Change[];
+  readonly unchanged: Change[];
+  readonly refused: { change: Change; why: string }[];
+  readonly applied: DeckApplied[];
+  readonly made: Map<string, string>;
+}
+
+/** The slides a deck.slides call added, each new file with its anchor, in the order of the adds it sent. */
+function noteAdds(out: DeckApplied, sent: readonly Change[], made: Map<string, string>): void {
+  const adds = sent.filter((c) => "add" in c.op || "duplicate" in c.op);
+  const slides = out.slides.filter((s) => s.change === "added" || s.change === "duplicated");
+  adds.forEach((c, i) => {
+    const s = slides[i];
+    const file = c.at.file;
+    if (s !== undefined) made.set(file, s.anchor);
+  });
+}
+
+/**
+ * A slide op names its slide by the anchor the layout gave it; its title is only the engine's guard. When the engine
+ * holds another title for that slide than the folder computed, the op goes again with the engine's own, once.
+ */
+function slideTitleFixed(
+  tool: DeckTool,
+  r: RefusalReason,
+  left: readonly Change[],
+): Change[] | null {
+  if (tool !== "deck.slides" || r.code !== "expected_text_mismatch") return null;
+  const k = left.findIndex(
+    (c) =>
+      c.anchors.includes(r.anchor) &&
+      typeof c.op.expect === "string" &&
+      c.op.expect !== r.blockText,
+  );
+  const hit = left[k];
+  if (hit === undefined || r.expect !== hit.op.expect) return null;
+  return left.map((c, i) => (i === k ? { ...c, op: { ...c.op, expect: r.blockText } } : c));
+}
+
+/** A new picture: deck.picture's `add`, where its other ops are `targets`. */
+const isPictureAdd = (c: Change): boolean =>
+  c.tool === "deck.picture" && "image" in c.op && "slide" in c.op;
+
+/** deck.style's file op, which the engine takes only in a call of its own, beside no op that changes text. */
+const isFileOp = (c: Change): boolean => c.tool === "deck.style" && "file" in c.op;
+/** A theme op goes first, so a piece's colour written as the theme's new one is held as that theme colour. */
+const isThemeOp = (c: Change): boolean => c.tool === "deck.style" && "theme" in c.op;
+
+async function call(
+  t: DeckTurn,
+  st: State,
+  tool: DeckTool,
+  changes: readonly Change[],
+): Promise<void> {
+  const key = changes[0] !== undefined && isPictureAdd(changes[0]) ? "add" : OPS_KEY[tool];
+  let left = [...changes];
+  while (left.length > 0) {
+    const input =
+      key === null
+        ? { base: st.draft, ...left[0]?.op }
+        : { base: st.draft, [key]: left.map((c) => c.op) };
+    const out = await t.write(tool, input);
+    if (out.outcome === "applied") {
+      st.draft = out.draft.after;
+      st.applied.push(out);
+      st.written.push(...left);
+      if (tool === "deck.slides") noteAdds(out, left, st.made);
+      return;
+    }
+    const fixed = slideTitleFixed(tool, out.reason, left);
+    if (fixed !== null) {
+      left = fixed;
+      continue;
+    }
+    const why = reasonOf(t, tool, out);
+    const k = left.length === 1 ? 0 : namedOp(out.reason, left);
+    // A line the engine finds already as it asks: its op goes, to be read back from the file, and the rest is sent again.
+    if (out.reason.code === "no_change" && k !== null) {
+      const hit = left[k];
+      if (hit !== undefined) st.unchanged.push(hit);
+      left = left.filter((_, i) => i !== k);
+      continue;
+    }
+    // A reason that names no op of several: each goes alone, so only the ones at fault are named.
+    if (k === null && left.length > 1) {
+      for (const c of left) await call(t, st, tool, [c]);
+      return;
+    }
+    if (k === null) {
+      st.refused.push(...left.map((change) => ({ change, why })));
+      return;
+    }
+    const hit = left[k];
+    if (hit !== undefined) st.refused.push({ change: hit, why });
+    left = left.filter((_, i) => i !== k);
+  }
+}
+
+/**
+ * Changes in rounds where no two name the same target, since a call refuses two ops on one unit; a change goes after
+ * the last round that names one of its units, so a line moved after another that moves goes once that one has.
+ */
+function rounds(changes: readonly Change[]): Change[][] {
+  const out: { changes: Change[]; targets: Set<string> }[] = [];
+  for (const c of changes) {
+    // Every unit an op names counts: a bullet moved after another and that other's level are two ops on it.
+    const names = c.anchors.filter((a) => a !== "");
+    const last = out.findLastIndex((x) => names.some((a) => x.targets.has(a)));
+    let r = out[last + 1];
+    if (r === undefined) {
+      r = { changes: [], targets: new Set() };
+      out.push(r);
+    }
+    r.changes.push(c);
+    for (const a of names) r.targets.add(a);
+  }
+  return out.map((r) => r.changes);
+}
+
+async function byTool(t: DeckTurn, st: State, changes: readonly Change[]): Promise<void> {
+  for (const tool of TOOL_ORDER) {
+    const all = changes.filter((c) => c.tool === tool);
+    if (all.length === 0) continue;
+    if (OPS_KEY[tool] === null) for (const c of all) await call(t, st, tool, [c]);
+    else
+      for (const mine of [
+        all.filter(isThemeOp),
+        all.filter((c) => !isPictureAdd(c) && !isFileOp(c) && !isThemeOp(c)),
+        all.filter(isFileOp),
+        all.filter(isPictureAdd),
+      ])
+        for (const round of rounds(mine))
+          for (let i = 0; i < round.length; i += CHUNK)
+            await call(t, st, tool, round.slice(i, i + CHUNK));
+  }
+}
+
+export async function sendAll(
+  t: DeckTurn,
+  changes: readonly Change[],
+  deleted: ReadonlySet<string>,
+  draft: number,
+): Promise<Sent> {
+  const st: State = {
+    draft,
+    written: [],
+    unchanged: [],
+    refused: [],
+    applied: [],
+    made: new Map(),
+  };
+  const live = changes.filter((c) => c.slide === null || !deleted.has(c.slide) || "delete" in c.op);
+  // A copy is made of the slide as the base holds it, as the copy's file was, before the save changes the original.
+  const copies = live.filter((c) => c.tool === "deck.slides" && "duplicate" in c.op);
+  await byTool(t, st, copies);
+  await byTool(
+    t,
+    st,
+    live.filter((c) => c.after === null && !copies.includes(c)),
+  );
+  // After the slides are in place: a new slide's own ops, and the sections, which `after` "" marks.
+  const follow: Change[] = [];
+  for (const c of live.filter((x) => x.after !== null)) {
+    const op = resolvedText(JSON.stringify(c.op), st.made);
+    const anchors = c.anchors.map((a) => resolvedText(a, st.made) ?? a);
+    if (op === null)
+      st.refused.push({ change: c, why: "its slide was not added, so this was not written" });
+    else
+      follow.push({
+        ...c,
+        op: JSON.parse(op) as Record<string, unknown>,
+        anchors,
+        slide: st.made.get(c.after ?? "") ?? c.slide,
+      });
+  }
+  await byTool(t, st, follow);
+  return st;
+}

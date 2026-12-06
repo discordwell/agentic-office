@@ -1,0 +1,8 @@
+APPLIED sheet.delete · 2 rows · draft 0 → 1 · kept at once
+Lines rows 160 to 161 deleted ("Old Mill pump station, power" and "Old Mill pump station, repairs"), in region A4:F210
+moved: rows 162 to 212 are now 160 to 210. The total row is 210
+references rewritten: 4 in the total row (C210 =SUM(C5:C209) and 3 more) · H2 =COUNTA(B5:B209) · conditional format F5:F209 · validation A5:A209
+recalculated: 5 cells changed · C210 (row 210 "Total", column C "FY26 actual") $4,812,300 → $4,735,100 · D210 (row 210 "Total", column D "FY27 request") $5,104,950 → $5,023,250 · E210 (row 210 "Total", column E "Change") $292,650 → $288,150 · F210 (row 210 "Total", column F "Change %") 6.1% → 6.1% · H2 (row 2 "Draft for council, 14 October 2026", column H) 207 → 205
+new errors: none · not computed: none
+turn so far: 1 change landed · no refused calls open
+END applied · draft 1 · rows at and below 160 moved up 2 · use base 1 and the new addresses

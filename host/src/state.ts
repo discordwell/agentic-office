@@ -1,0 +1,139 @@
+// Where ao keeps a document's folder and its hidden state: the folder `<file>.ao/` beside the file, and
+// `<file>.ao/.state/` for what the session's doors hold between commands. Every state file is written to a
+// temporary name beside it and renamed, so a reader or a kill sees the old file or the new one.
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { FileIdSchema, VersionIdSchema } from "@agentic-office/contracts";
+import type { Layout } from "@agentic-office/service/folder";
+import type { AnchorId, FileId, SessionId, VersionId } from "@agentic-office/types";
+import { SessionIdSchema, type Schema } from "@agentic-office/tools";
+import { z } from "zod";
+
+/** The folder's hidden state, which the folder store and every listing pass by. */
+export const STATE_DIR = ".state";
+
+export interface Paths {
+  /** The document, absolute. */
+  readonly file: string;
+  /** Its name, as the session and the folder name it. */
+  readonly name: string;
+  readonly folder: string;
+  readonly state: string;
+  /** One file a version the door keeps, named by its version. */
+  readonly versions: string;
+  readonly host: string;
+  readonly sidecar: string;
+}
+
+export function pathsOf(file: string): Paths {
+  const abs = resolve(file);
+  const folder = `${abs}.ao`;
+  const state = join(folder, STATE_DIR);
+  return {
+    file: abs,
+    name: basename(abs),
+    folder,
+    state,
+    versions: join(state, "versions"),
+    host: join(state, "host.json"),
+    sidecar: join(state, "sidecar.json"),
+  };
+}
+
+/**
+ * What names the document's session between commands. `turns`: the turns run so far; each command is one. `track`:
+ * --track was given, so edits are tracked even in a file that does not track; `author`: the name tracked edits carry.
+ */
+export interface HostRecord {
+  readonly file: FileId;
+  readonly session: SessionId;
+  readonly turns: number;
+  readonly track: boolean;
+  readonly author: string;
+}
+
+const HostSchema = z.strictObject({
+  schema: z.literal(1),
+  file: FileIdSchema,
+  session: SessionIdSchema,
+  turns: z.number().int().min(0),
+  track: z.boolean(),
+  author: z.string().min(1),
+});
+
+let temps = 0;
+
+/** The whole file, through a temporary name in its own directory and a rename. */
+export function writeAtomic(path: string, data: string | Uint8Array): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const temp = join(dirname(path), `.${basename(path)}.${process.pid}-${++temps}.tmp`);
+  writeFileSync(temp, data);
+  try {
+    renameSync(temp, path);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
+}
+
+/** The JSON a state file holds, parsed by `schema`; null when the file is not there. A file that does not parse throws. */
+export function readJson<T>(path: string, schema: Schema<T>): T | null {
+  if (!existsSync(path)) return null;
+  const parsed = z.safeParse(schema, JSON.parse(readFileSync(path, "utf8")));
+  if (!parsed.success)
+    throw new Error(`${path} is not ao's state: ${z.prettifyError(parsed.error)}`);
+  return parsed.data;
+}
+
+export function readHost(p: Paths): HostRecord | null {
+  const h = readJson(p.host, HostSchema);
+  return h === null
+    ? null
+    : { file: h.file, session: h.session, turns: h.turns, track: h.track, author: h.author };
+}
+
+export function writeHost(p: Paths, h: HostRecord): void {
+  writeAtomic(p.host, `${JSON.stringify({ schema: 1, ...h }, null, 1)}\n`);
+}
+
+/**
+ * The body files the session laid out, in order, and the file each anchor's line is in: later turns keep them, as a
+ * save that moved the body past a file's size laid it out anew and the agent's next command found no file.
+ */
+const LayoutSchema = z.strictObject({
+  paths: z.array(z.string()),
+  fileOf: z.record(z.string(), z.string()),
+});
+const layoutPath = (p: Paths): string => join(p.state, "layout.json");
+
+export function readLayout(p: Paths): Layout | null {
+  const l = readJson(layoutPath(p), LayoutSchema);
+  return l === null
+    ? null
+    : { paths: l.paths, fileOf: new Map(Object.entries(l.fileOf) as [AnchorId, string][]) };
+}
+
+export function writeLayout(p: Paths, l: Layout): void {
+  const fileOf = Object.fromEntries(l.fileOf);
+  writeAtomic(layoutPath(p), `${JSON.stringify({ paths: l.paths, fileOf })}\n`);
+}
+
+/** The next turn lays the body out anew: ao open --fresh. */
+export const forgetLayout = (p: Paths): void => rmSync(layoutPath(p), { force: true });
+
+/** A save ao undo can take back: the version on disk before it, and the one it wrote. */
+export interface Undo {
+  readonly before: VersionId;
+  readonly after: VersionId;
+}
+const UndoSchema = z.array(z.strictObject({ before: VersionIdSchema, after: VersionIdSchema }));
+/** The most saves ao undo keeps, so the kept versions stay few. */
+const UNDOS = 10;
+const undoPath = (p: Paths): string => join(p.state, "undo.json");
+
+/** The saves of this folder ao undo can take back, oldest first. */
+export const readUndos = (p: Paths): Undo[] => readJson(undoPath(p), UndoSchema) ?? [];
+
+export function writeUndos(p: Paths, undos: readonly Undo[]): void {
+  writeAtomic(undoPath(p), `${JSON.stringify(undos.slice(-UNDOS))}\n`);
+}

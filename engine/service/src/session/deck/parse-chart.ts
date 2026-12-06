@@ -1,0 +1,128 @@
+// deck.chart's input as deck ops: an op with `chart` changes that chart's data, or with `sizes` and
+// `seriesColours` its look; one with `add` makes a new chart on `slide`, in its empty placeholder `into` or at
+// `x` `y` `w` `h` in inches. A category sent as a number is its text.
+import type { DeckChartInput } from "@agentic-office/contracts";
+import type { Box, DeckChartOp } from "@agentic-office/types";
+import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
+
+type Item = DeckChartInput["ops"][number];
+
+function boxOf(k: ParseKit, o: Item, i: number): Box | null {
+  const given = [o.x, o.y, o.w, o.h].filter((v) => v !== undefined).length;
+  if (given === 0) return null;
+  if (given < 4)
+    throw issue(`ops[${i}]`, "a place needs all of x, y, w and h", "x, y, w and h in inches");
+  return {
+    x: lengthAt(k, o.x ?? 0, `ops[${i}].x`),
+    y: lengthAt(k, o.y ?? 0, `ops[${i}].y`),
+    w: lengthAt(k, o.w ?? 0, `ops[${i}].w`),
+    h: lengthAt(k, o.h ?? 0, `ops[${i}].h`),
+  };
+}
+
+function addOp(k: ParseKit, o: Item, i: number, kind: NonNullable<Item["add"]>): DeckChartOp {
+  const box = boxOf(k, o, i);
+  if (o.colours !== undefined)
+    throw issue(`ops[${i}].colours`, "colours with add", "a new chart takes the deck's colours");
+  if (box !== null && o.into !== undefined)
+    throw issue(`ops[${i}].into`, "both into and a place", "into, or x, y, w and h");
+  return {
+    op: "add_chart",
+    kind,
+    slide: anchorOf(k, need(o.slide, `ops[${i}].slide`, "the slide's anchor")),
+    into: o.into ?? null,
+    box,
+    title: o.title ?? null,
+    categories: need(o.categories, `ops[${i}].categories`, "the chart's categories").map((c) =>
+      String(c),
+    ),
+    series: need(o.series, `ops[${i}].series`, 'one or more {"name":…,"values":[…]}'),
+    alt: o.alt ?? null,
+    numberFormat: o.numberFormat ?? null,
+  };
+}
+
+/** ST_TextFontSize (ECMA-376 Part 1): 1 to 4000 points. */
+const POINTS = { min: 1, max: 4000 };
+const COLOUR = /^(?:[0-9A-Fa-f]{6}|[dl]k[12]|lt[12]|tx[12]|bg[12]|accent[1-6]|hlink|folHlink)$/u;
+
+/** A chart's look: its texts' sizes and its series' colours, never beside a change of its data. */
+function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
+  const stray = (
+    ["slide", "into", "x", "y", "w", "h", "title", "alt", "categories", "series", "remove"] as const
+  ).find((f) => o[f] !== undefined);
+  if (stray !== undefined || o.colours !== undefined || o.numberFormat !== undefined)
+    throw issue(
+      `ops[${i}].${stray ?? (o.colours === undefined ? "numberFormat" : "colours")}`,
+      "a chart's data beside its look",
+      "sizes and seriesColours in an op of their own",
+    );
+  const sizes = o.sizes ?? [];
+  sizes.forEach((s, j) => {
+    if (!(s.pt >= POINTS.min && s.pt <= POINTS.max))
+      throw issue(`ops[${i}].sizes[${j}].pt`, String(s.pt), "a size of 1 to 4000 points");
+  });
+  const colours = (o.seriesColours ?? []).map((c, j) => {
+    if (!COLOUR.test(c.colour))
+      throw issue(
+        `ops[${i}].seriesColours[${j}].colour`,
+        `"${c.colour}"`,
+        "six hex digits, or a theme colour such as accent1",
+      );
+    return {
+      series: c.series,
+      colour: /^[0-9A-Fa-f]{6}$/u.test(c.colour) ? c.colour.toUpperCase() : c.colour,
+    };
+  });
+  return {
+    op: "chart_look",
+    anchor: anchorOf(k, chart),
+    expect: need(o.expect, `ops[${i}].expect`, "the chart's title as a read shows it"),
+    sizes: sizes.map((s) => ({ part: s.part, pt: Math.round(s.pt * 100) / 100 })),
+    colours,
+  };
+}
+
+function dataOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
+  const stray = (["slide", "into", "x", "y", "w", "h", "title", "alt"] as const).find(
+    (f) => o[f] !== undefined,
+  );
+  if (stray !== undefined)
+    throw issue(
+      `ops[${i}].${stray}`,
+      `${stray} with chart`,
+      "categories, series and remove; a chart's title and alt text change with doc.edit",
+    );
+  if (
+    o.categories === undefined &&
+    o.series === undefined &&
+    o.remove === undefined &&
+    o.numberFormat === undefined
+  )
+    throw issue(`ops[${i}]`, "nothing to change", "series, categories, remove or numberFormat");
+  return {
+    op: "chart_data",
+    anchor: anchorOf(k, chart),
+    expect: need(o.expect, `ops[${i}].expect`, "the chart's title as a read shows it"),
+    ...(o.categories === undefined ? {} : { categories: o.categories.map((c) => String(c)) }),
+    series: o.series ?? [],
+    remove: o.remove ?? [],
+    ...(o.colours === undefined ? {} : { colours: o.colours }),
+    ...(o.numberFormat === undefined ? {} : { numberFormat: o.numberFormat }),
+  };
+}
+
+export function chartOps(k: ParseKit, input: DeckChartInput): DeckChartOp[] {
+  return input.ops.map((o, i) => {
+    if ((o.chart === undefined) === (o.add === undefined))
+      throw issue(
+        `ops[${i}]`,
+        "an op is exactly one of chart and add",
+        '{"chart":…} or {"add":"column",…}',
+      );
+    if (o.add !== undefined) return addOp(k, o, i, o.add);
+    return o.sizes !== undefined || o.seriesColours !== undefined
+      ? lookOp(k, o, i, o.chart ?? "")
+      : dataOp(k, o, i, o.chart ?? "");
+  });
+}

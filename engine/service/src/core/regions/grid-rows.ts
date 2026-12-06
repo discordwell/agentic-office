@@ -1,0 +1,82 @@
+// A sheet's filled cells by row, as detection scans them, with the kind each cell has for typing a column.
+// Statistical tables mark a suppressed or missing value with a symbol, and often store numbers as text, so for
+// typing a mark counts as no value and a number's text as a number (inferred from published government tables).
+import type { CellModel, SheetModel, StyleTable } from "../sml/model.ts";
+import { isFilled, isHeading, kindOf, numericText, textOf, type CellKind } from "./grid.ts";
+
+export type TypingKind = CellKind | "missing";
+
+// Marks published government tables use, among them x and – (Statistics Canada), - and NIL (Queensland), n/a (CRTC).
+const MISSING = /^(?:x|X|–|—|-|\.\.|\.\.\.|…|n\/a|N\/A|n\.a\.|NA|na|NIL|nil|np|nd|\*)$/u;
+export function typingKind(c: CellModel, styles: StyleTable): TypingKind {
+  const text = textOf(c);
+  if (text === null) return kindOf(c, styles);
+  if (MISSING.test(text)) return "missing";
+  return numericText(text) ? "number" : "text";
+}
+
+export interface Grid {
+  readonly sheet: SheetModel;
+  readonly styles: StyleTable;
+  /** Rows that hold a filled cell, ascending. */
+  readonly rows: readonly number[];
+  /** The row's filled cells in column order. */
+  filled(row: number): readonly CellModel[];
+  /** Whether a cell lies under a merge whose top-left cell is filled. */
+  merged(row: number, col: number): boolean;
+}
+
+class SheetGrid implements Grid {
+  readonly sheet: SheetModel;
+  readonly styles: StyleTable;
+  readonly rows: readonly number[];
+  readonly #filled = new Map<number, readonly CellModel[]>();
+
+  constructor(sheet: SheetModel, styles: StyleTable) {
+    this.sheet = sheet;
+    this.styles = styles;
+    const rows: number[] = [];
+    for (const r of sheet.cells.rowNumbers()) {
+      const cells = sheet.cells.row(r).filter(isFilled);
+      if (cells.length === 0) continue;
+      rows.push(r);
+      this.#filled.set(r, cells);
+    }
+    this.rows = rows;
+  }
+
+  filled(row: number): readonly CellModel[] {
+    return this.#filled.get(row) ?? [];
+  }
+
+  merged(row: number, col: number): boolean {
+    return this.sheet.merges.some(
+      (m) =>
+        row >= m.top &&
+        row <= m.bottom &&
+        col >= m.left &&
+        col <= m.right &&
+        isFilled(this.sheet.cells.get(m.top, m.left)),
+    );
+  }
+}
+
+const grids = new WeakMap<SheetModel, Grid>();
+export function gridOf(sheet: SheetModel, styles: StyleTable): Grid {
+  let g = grids.get(sheet);
+  if (g === undefined) {
+    g = new SheetGrid(sheet, styles);
+    grids.set(sheet, g);
+  }
+  return g;
+}
+
+/** Every filled cell can head a column, and there are at least `min` of them. */
+export function allHeadings(g: Grid, cells: readonly CellModel[], min: number): boolean {
+  return cells.length >= min && cells.every((c) => isHeading(c, g.styles));
+}
+
+/** A row whose one filled cell is text: a section heading, a title or a note. */
+export function labelOnly(cells: readonly CellModel[]): boolean {
+  return cells.length === 1 && textOf(cells[0]) !== null;
+}

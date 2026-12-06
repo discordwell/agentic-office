@@ -1,0 +1,118 @@
+// What a save's receipt says of text drawn over another piece on the slides the save changed: each overlap the slide's
+// files show, the engine's ⚑ between two pieces and the folder's words over what the layout or master draws (over.ts),
+// with the move or size that clears it. Each is a fault to clear, one the file had before the save too: only a new one
+// is marked, since "already so" reads as leave it, and one the save made worse, with how much. Words just above a
+// drawing's ink are the same fault as words over it, keyed by the drawing alone.
+import type { DeckBase, Layout } from "./folder.ts";
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+/** A fault a slide file shows: the piece it is on, a key that stays while the fault does, and its line. */
+export interface Overlap {
+  readonly piece: string;
+  readonly key: string;
+  readonly text: string;
+  readonly line: number;
+}
+
+const PIECE = /^ *(\{([a-z0-9]+)\} .*?) · x ([\d.-]+) y ([\d.-]+) w ([\d.-]+) h ([\d.-]+)/u;
+/** Words over a drawing, or within PowerPoint's margin above its ink (over.ts). */
+const OVER = /^words (?:over |\d+\.\d\d in above )/u;
+/** One fault, whatever its distance and the stretch of ink it names: the drawing and its frame. */
+const overKey = (fact: string): string =>
+  fact.replace(/^words \d+\.\d\d in above /u, "words over ").split(/ \(|, /u)[0] ?? fact;
+
+const IN_FRONT =
+  /^ *⚑ (in front of .*\{([a-z0-9]+)\}, overlapping it by ([\d.]+) × ([\d.]+) in.*)$/u;
+
+/** The move a fault's words name to clear it, in inches; null when they name none. */
+export const reachOf = (text: string): number | null => {
+  const m = /\b(?:up|down|left|right) (\d+\.\d\d) in clears it/u.exec(text);
+  return m === null ? null : Number(m[1]);
+};
+
+/**
+ * A fault's mark in a receipt, against the move that cleared it before the save (`was`, undefined when the file did
+ * not have it): new with this save, worse with it by how much, or none when the save left it as it was.
+ */
+export function sinceSave(was: number | null | undefined, text: string): string {
+  if (was === undefined) return " (new with this save)";
+  const now = reachOf(text);
+  if (was === null || now === null || now - was < 0.01) return "";
+  return ` (this save made it ${(now - was).toFixed(2)} in worse: ${was.toFixed(2)} in cleared it before)`;
+}
+
+/** Each fault of a slide file before the save, by its key, with the move that cleared it. */
+export const reachByKey = <T extends { readonly key: string; readonly text: string }>(
+  faults: readonly T[],
+): Map<string, number | null> => new Map(faults.map((f) => [f.key, reachOf(f.text)]));
+
+/** The move of the front piece that clears an overlap of w × h inches, toward the side the other leaves free. */
+function moveOf(front: Box | undefined, other: Box | undefined, w: string, h: string): string {
+  if (front === undefined || other === undefined) return "";
+  const mid = (b: Box, k: "x" | "y"): number => b[k] + (k === "x" ? b.w : b.h) / 2;
+  const vertical = Number(h) <= Number(w);
+  const side = vertical
+    ? mid(front, "y") < mid(other, "y")
+      ? "up"
+      : "down"
+    : mid(front, "x") < mid(other, "x")
+      ? "left"
+      : "right";
+  return `; moving it ${side} ${vertical ? h : w} in clears it`;
+}
+
+/** Each overlap a slide file shows, by the piece it is on. */
+export function overlapsIn(text: string): Overlap[] {
+  const boxes = new Map<string, Box>();
+  for (const l of text.split("\n")) {
+    const m = PIECE.exec(l);
+    if (m !== null)
+      boxes.set(m[2] ?? "", { x: Number(m[3]), y: Number(m[4]), w: Number(m[5]), h: Number(m[6]) });
+  }
+  const out: Overlap[] = [];
+  let piece: { readonly head: string; readonly anchor: string } | null = null;
+  for (const [i, l] of text.split("\n").entries()) {
+    const m = PIECE.exec(l);
+    if (m !== null) {
+      piece = { head: m[1] ?? "", anchor: m[2] ?? "" };
+      // A piece's own words follow its facts after ": ", which no fact holds.
+      const facts = l.split(": ")[0]?.split(" · ") ?? [];
+      for (const f of facts.filter((x) => OVER.test(x)))
+        out.push({ piece: piece.head, key: `${piece.anchor}>${overKey(f)}`, text: f, line: i + 1 });
+      continue;
+    }
+    const f = IN_FRONT.exec(l);
+    if (f === null || piece === null) continue;
+    const [, said = "", other = "", w = "", h = ""] = f;
+    const move = moveOf(boxes.get(piece.anchor), boxes.get(other), w, h);
+    out.push({
+      piece: piece.head,
+      key: `${piece.anchor}>${other}`,
+      text: `${said}${move}`,
+      line: i + 1,
+    });
+  }
+  return out;
+}
+
+/** The receipt's lines for the overlaps on the touched slides, each marked when this save made it or made it worse. */
+export function overlapLines(
+  base: DeckBase,
+  layout: Layout,
+  touched: ReadonlySet<string>,
+): string[] {
+  return layout.base.slides
+    .filter((s) => touched.has(s.anchor))
+    .flatMap((s) => {
+      const was = base.slides.find((b) => b.anchor === s.anchor)?.file;
+      const had = reachByKey(overlapsIn(was === undefined ? "" : (base.files[was] ?? "")));
+      return overlapsIn(layout.files.get(s.file)?.text ?? "").map(
+        (o) => `- ${s.file} ${o.piece}: ${o.text}${sinceSave(had.get(o.key), o.text)}`,
+      );
+    });
+}

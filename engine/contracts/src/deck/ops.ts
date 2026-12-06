@@ -1,0 +1,362 @@
+// A deck batch and the schemas of DeckOp, whose types are in @agentic-office/types (types/src/deck.ts). One
+// call is one batch, applied all or none, in fixed phases.
+import { z } from "zod";
+import { CallIdSchema, type Schema } from "@agentic-office/tools";
+import type {
+  CallId,
+  DeckOp,
+  DraftRev,
+  IdempotencyKey,
+  NewParagraph,
+  OpId,
+  ProposalId,
+} from "@agentic-office/types";
+import { keyOfNormalized } from "../idempotency.ts";
+import { ScriptSchema } from "../ops.ts";
+import { AnchorIdSchema, DraftRevSchema, FileIdSchema, opt, OpIdSchema } from "../schemas.ts";
+import { AddChartSchema, chartFill, ChartDataSchema, ChartLookSchema } from "./chart-ops.ts";
+import { ShapesOpSchema } from "./compose-ops.ts";
+import { ClassIdSchema, EmuSchema } from "./model-values.ts";
+
+/** ThemeSlot's twelve, as a record's keys. */
+const THEME_SLOTS = [
+  "dk1",
+  "dk2",
+  "lt1",
+  "lt2",
+  "hlink",
+  "folHlink",
+  "accent1",
+  "accent2",
+  "accent3",
+  "accent4",
+  "accent5",
+  "accent6",
+] as const;
+
+/** 1 to 400 ops. All or none. Every anchor and expect names draft `base`. */
+export interface DeckBatch {
+  readonly base: DraftRev;
+  readonly ops: readonly DeckOp[];
+  readonly note?: string;
+}
+/** A deck op as the proposal records it, with the base it was read at, so replay and doc.revert apply it again. */
+export interface DeckSource {
+  readonly deck: DeckOp;
+  readonly base: DraftRev;
+}
+export interface DeckProposalEntry {
+  readonly op: OpId;
+  readonly call: CallId;
+  readonly source: DeckSource;
+  readonly state: "live" | "reverted" | "displaced";
+}
+
+/** A deck call holds up to 400 ops: a deck-wide rename is often more than 100 edits. */
+const MAX_OPS = 400;
+
+/** Keys sorted and absent optionals left out, so two spellings of one operation hash alike. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => [k, canonical(v)]),
+  );
+}
+
+/** As for Word: over the normalized operations; base and note left out. */
+export function deriveDeckIdempotencyKey(proposal: ProposalId, batch: DeckBatch): IdempotencyKey {
+  return keyOfNormalized(proposal, batch.ops.map(canonical));
+}
+
+const level = z.number().int().min(1).max(9);
+const target = z.strictObject({ anchor: AnchorIdSchema, expect: z.string() });
+const targets = z.array(target).min(1);
+const color = z.string().min(1);
+const NewParagraphSchema: Schema<NewParagraph> = z.strictObject({
+  text: z.string(),
+  level: opt(level),
+  like: opt(AnchorIdSchema),
+});
+const swap = z.strictObject({ expect: z.string(), to: z.string() });
+const lookProps = z.strictObject({
+  font: opt(z.string().min(1)),
+  sizePt: opt(z.number().positive()),
+  bold: opt(z.boolean()),
+  italic: opt(z.boolean()),
+  underline: opt(z.boolean()),
+  color: opt(color),
+  fill: opt(z.nullable(color)),
+  align: opt(z.enum(["left", "center", "right", "justify"])),
+  bullet: opt(z.string()),
+});
+const slideAfter = z.union([AnchorIdSchema, z.literal("start")]);
+
+const TextOpSchemas = [
+  z.strictObject({
+    op: z.literal("replace_words"),
+    anchor: z.nullable(AnchorIdSchema),
+    slide: opt(z.number().int().min(1)),
+    expect: z.string(),
+    replace: z.string(),
+    occurrence: opt(z.number().int().min(1)),
+    exact: opt(z.boolean()),
+  }),
+  z.strictObject({
+    op: z.literal("insert_paragraphs"),
+    anchor: AnchorIdSchema,
+    where: z.enum(["before", "after", "start", "end"]),
+    paragraphs: z.array(NewParagraphSchema).min(1),
+    box: opt(
+      z.strictObject({
+        x: EmuSchema,
+        y: EmuSchema,
+        w: z.nullable(EmuSchema),
+        h: z.nullable(EmuSchema),
+        like: z.nullable(AnchorIdSchema),
+      }),
+    ),
+  }),
+  z.strictObject({ op: z.literal("delete_units"), targets }),
+  z.strictObject({
+    op: z.literal("deck_format_runs"),
+    anchor: AnchorIdSchema,
+    expect: opt(z.string()),
+    occurrence: opt(z.number().int().min(1)),
+    exact: opt(z.boolean()),
+    bold: opt(z.boolean()),
+    italic: opt(z.boolean()),
+    underline: opt(z.boolean()),
+    strike: opt(z.boolean()),
+    script: opt(ScriptSchema),
+    color: opt(color),
+    departure: z.boolean(),
+  }),
+  z.strictObject({
+    op: z.literal("set_level"),
+    items: z
+      .array(
+        z.strictObject({
+          anchor: AnchorIdSchema,
+          expect: z.string(),
+          level: z.number().int(),
+          alone: z.boolean(),
+        }),
+      )
+      .min(1),
+  }),
+  z.strictObject({
+    op: z.literal("move_bullets"),
+    items: targets,
+    where: z.enum(["before", "after", "into"]),
+    to: AnchorIdSchema,
+  }),
+] as const;
+const NewTableFields = {
+  rows: z.array(z.array(z.string()).min(1)).min(1),
+  header: z.boolean(),
+  widths: z.nullable(z.array(EmuSchema).min(1)),
+  sizePt: z.nullable(z.number().positive()),
+};
+/** What every edit_table op names: a table or a cell of it, and its text. */
+const EditTable = { op: z.literal("edit_table"), anchor: AnchorIdSchema, expect: z.string() };
+const TableOpSchemas = [
+  z.strictObject({
+    op: z.literal("add_table"),
+    anchor: AnchorIdSchema,
+    box: z.nullable(z.strictObject({ x: EmuSchema, y: EmuSchema, w: EmuSchema, h: EmuSchema })),
+    ...NewTableFields,
+  }),
+  z.strictObject({
+    ...EditTable,
+    edit: z.enum(["add_row", "add_column"]),
+    where: z.enum(["before", "after"]),
+    cells: z.array(z.string()).min(1),
+  }),
+  z.strictObject({
+    ...EditTable,
+    edit: z.enum(["delete_row", "delete_column"]),
+  }),
+  z.strictObject({
+    ...EditTable,
+    edit: z.literal("size_columns"),
+    width: z.nullable(z.union([EmuSchema, z.literal("content")])),
+    widths: z.nullable(z.array(EmuSchema).min(1)),
+  }),
+  z.strictObject({ ...EditTable, edit: z.literal("mark_header"), header: z.boolean() }),
+] as const;
+const BoxShape = z.strictObject({ x: EmuSchema, y: EmuSchema, w: EmuSchema, h: EmuSchema });
+const PictureAddSchema = z.strictObject({
+  op: z.literal("add_picture"),
+  anchor: AnchorIdSchema,
+  image: FileIdSchema,
+  alt: z.string().min(1),
+  box: z.nullable(BoxShape),
+});
+const LookOpSchemas = [
+  z.strictObject({
+    op: z.literal("place"),
+    targets,
+    member: z.boolean(),
+    move: opt(
+      z.union([
+        z.strictObject({ dx: EmuSchema, dy: EmuSchema }),
+        z.strictObject({ x: z.nullable(EmuSchema), y: z.nullable(EmuSchema) }),
+      ]),
+    ),
+    size: opt(
+      z.strictObject({
+        w: z.nullable(EmuSchema),
+        h: z.nullable(EmuSchema),
+        keepAspect: z.boolean(),
+      }),
+    ),
+    align: opt(
+      z.strictObject({
+        edge: z.enum(["left", "center", "right", "top", "middle", "bottom"]),
+        to: z.enum(["selection", "slide"]),
+      }),
+    ),
+    distribute: opt(z.enum(["horizontal", "vertical"])),
+    order: opt(z.enum(["front", "back", "forward", "backward"])),
+    row: opt(z.strictObject({ add: z.array(z.string()).min(1) })),
+    copy: opt(
+      z.strictObject({
+        x: EmuSchema,
+        y: EmuSchema,
+        w: EmuSchema,
+        h: EmuSchema,
+        text: z.nullable(z.string()),
+      }),
+    ),
+  }),
+  z.strictObject({
+    op: z.literal("replace_picture"),
+    targets: z
+      .array(
+        z.strictObject({
+          anchor: AnchorIdSchema,
+          expect: z.string(),
+          image: z.nullable(FileIdSchema),
+          fit: z.enum(["fill", "fit"]),
+          alt: z.string(),
+          altTitle: opt(z.string()),
+          aspect: opt(z.enum(["fit", "fill"])),
+        }),
+      )
+      .min(1),
+  }),
+  z.strictObject({
+    op: z.literal("set_look"),
+    set: lookProps,
+    departure: z.boolean(),
+    fontAsked: z.boolean(),
+    targets: z.array(z.union([z.strictObject({ class: ClassIdSchema }), target])).min(1),
+  }),
+  z.strictObject({
+    op: z.literal("match"),
+    scope: z.union([z.array(AnchorIdSchema).min(1), z.literal("deck")]),
+  }),
+  z.strictObject({
+    op: z.literal("set_theme"),
+    colors: z.partialRecord(z.enum(THEME_SLOTS), swap),
+    fonts: z.strictObject({ heading: opt(swap), body: opt(swap) }),
+    fontAsked: z.boolean(),
+    master: opt(z.string()),
+  }),
+  z.strictObject({
+    op: z.literal("set_file"),
+    title: opt(z.string()),
+    author: opt(z.string()),
+    language: opt(z.string()),
+    size: opt(z.strictObject({ cx: z.number().int(), cy: z.number().int() })),
+  }),
+] as const;
+const SlideOpSchemas = [
+  z.strictObject({
+    op: z.literal("add_slide"),
+    layout: z.string(),
+    after: slideAfter,
+    master: opt(z.string()),
+    fill: z.record(
+      z.string(),
+      z.union([
+        z.string(),
+        z.array(z.union([z.string(), NewParagraphSchema])),
+        z.strictObject({ table: z.strictObject(NewTableFields) }),
+        chartFill,
+      ]),
+    ),
+    notes: z.nullable(z.string()),
+    section: opt(z.string()),
+  }),
+  z.strictObject({
+    op: z.literal("duplicate_slide"),
+    slide: AnchorIdSchema,
+    expect: z.string(),
+    after: z.nullable(AnchorIdSchema),
+    replace: z.array(z.strictObject({ expect: z.string().min(1), replace: z.string() })),
+  }),
+  z.strictObject({
+    op: z.literal("move_slide"),
+    slide: AnchorIdSchema,
+    expect: z.string(),
+    after: slideAfter,
+    section: opt(z.string()),
+  }),
+  z.strictObject({
+    op: z.literal("delete_slide"),
+    slide: AnchorIdSchema,
+    expect: z.string(),
+    links: z.enum(["refuse", "remove"]),
+  }),
+  z.strictObject({
+    op: z.enum(["hide_slide", "unhide_slide"]),
+    slide: AnchorIdSchema,
+    expect: z.string(),
+  }),
+  z.strictObject({
+    op: z.literal("section_start"),
+    name: z.string().min(1),
+    slide: AnchorIdSchema,
+    expect: z.string(),
+  }),
+  z.strictObject({ op: z.literal("section_rename"), name: z.string(), to: z.string().min(1) }),
+  z.strictObject({ op: z.literal("section_delete"), name: z.string() }),
+  z.strictObject({
+    op: z.literal("apply_layout"),
+    slide: AnchorIdSchema,
+    expect: z.string(),
+    layout: z.string(),
+    put: z.record(z.string(), z.string()),
+  }),
+] as const;
+export const DeckOpSchema: Schema<DeckOp> = z.union([
+  ...TextOpSchemas,
+  ...TableOpSchemas,
+  ShapesOpSchema,
+  PictureAddSchema,
+  ...LookOpSchemas,
+  ChartDataSchema,
+  AddChartSchema,
+  ChartLookSchema,
+  ...SlideOpSchemas,
+]);
+export const DeckBatchSchema: Schema<DeckBatch> = z.strictObject({
+  base: DraftRevSchema,
+  ops: z.array(DeckOpSchema).min(1).max(MAX_OPS),
+  note: opt(z.string()),
+});
+export const DeckSourceSchema: Schema<DeckSource> = z.strictObject({
+  deck: DeckOpSchema,
+  base: DraftRevSchema,
+});
+export const DeckProposalEntrySchema: Schema<DeckProposalEntry> = z.strictObject({
+  op: OpIdSchema,
+  call: CallIdSchema,
+  source: DeckSourceSchema,
+  state: z.enum(["live", "reverted", "displaced"]),
+});

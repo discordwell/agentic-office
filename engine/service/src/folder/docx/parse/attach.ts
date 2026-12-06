@@ -1,0 +1,90 @@
+// A ↳ line read as what it says, so the diff can tell a pending line turned to "accept" or "reject", a comment turned
+// to "resolved", a new "reply #3:" line or a new "comment on" line from one left as it was.
+export type AttachFact =
+  | {
+      readonly k: "pending";
+      /** "pending" as written; "accept" or "reject" when the agent turned it. */
+      readonly verb: "pending" | "accept" | "reject";
+      readonly yours: boolean;
+      readonly kind: string;
+      readonly author: string | null;
+      readonly date: string;
+      readonly text: string | null;
+    }
+  | {
+      readonly k: "comment";
+      readonly state: "comment" | "resolved";
+      readonly id: string;
+      readonly author: string;
+      readonly quote: string | null;
+      readonly text: string;
+    }
+  | {
+      readonly k: "reply";
+      readonly to: string;
+      readonly author: string | null;
+      readonly text: string;
+    }
+  | { readonly k: "new_comment"; readonly quote: string; readonly text: string }
+  | { readonly k: "other"; readonly raw: string };
+
+type Verb = "pending" | "accept" | "reject";
+type Groups = readonly (string | undefined)[];
+
+const FORMS: readonly (readonly [RegExp, (g: Groups) => AttachFact])[] = [
+  [
+    /^(pending|accept|reject) (.+?) by (.+), (\d{4}-\d{2}-\d{2}|no date)(?:: "([\s\S]*)")?$/u,
+    (g) => pending((g[1] ?? "pending") as Verb, false, g[2], g[3] ?? null, g[4], g[5]),
+  ],
+  [
+    /^your (pending|accept|reject) (.+?), (\d{4}-\d{2}-\d{2}|no date)(?:: "([\s\S]*)")?$/u,
+    (g) => pending((g[1] ?? "pending") as Verb, true, g[2], null, g[3], g[4]),
+  ],
+  [
+    /^comment on "([\s\S]*?)": ([\s\S]*)$/u,
+    (g) => ({ k: "new_comment", quote: g[1] ?? "", text: g[2] ?? "" }),
+  ],
+  [
+    /^(comment|resolved) #(\S+) by (.+?)(?: on "([\s\S]*?)")?: ([\s\S]*)$/u,
+    (g) => ({
+      k: "comment",
+      state: g[1] === "resolved" ? "resolved" : "comment",
+      id: g[2] ?? "",
+      author: g[3] ?? "",
+      quote: g[4] ?? null,
+      text: g[5] ?? "",
+    }),
+  ],
+  [
+    /^reply #(\S+)(?: by (.+?))?: ([\s\S]*)$/u,
+    (g) => ({ k: "reply", to: g[1] ?? "", author: g[2] ?? null, text: g[3] ?? "" }),
+  ],
+];
+
+function pending(
+  verb: Verb,
+  yours: boolean,
+  kind: string | undefined,
+  author: string | null,
+  date: string | undefined,
+  text: string | undefined,
+): AttachFact {
+  return {
+    k: "pending",
+    verb,
+    yours,
+    kind: kind ?? "",
+    author,
+    date: date ?? "",
+    text: text ?? null,
+  };
+}
+
+/** The words after "↳ " as a fact. A line that matches no form is "other", and the diff compares it whole. */
+export function readAttach(raw: string): AttachFact {
+  for (const [form, fact] of FORMS) {
+    const m = form.exec(raw);
+    if (m !== null) return fact(m);
+  }
+  return { k: "other", raw };
+}

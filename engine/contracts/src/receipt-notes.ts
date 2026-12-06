@@ -1,0 +1,276 @@
+// What a receipt notes beside its changes: a repaired input, an older base, folded look-alikes, an inherited style, a
+// block found by its text, atoms a format kept, and notes a new note renumbered.
+import { z } from "zod";
+import type { Schema } from "@agentic-office/tools";
+import type { AnchorId, DraftRev } from "@agentic-office/types";
+import { FoldKindSchema, type FoldKind } from "./ops.ts";
+import { ParaFactsSchema, type ParaFacts } from "./para-facts.ts";
+import { PlaceSchema, type Place } from "./projection.ts";
+import { AnchorIdSchema, DraftRevSchema, opt } from "./schemas.ts";
+
+export type ReceiptNote =
+  | {
+      readonly note: "input_repaired";
+      readonly field: string;
+      readonly from: string;
+      readonly to: string;
+      readonly rule:
+        | "anchor_braces"
+        | "field_alias"
+        | "trailing_whitespace"
+        | "occurrence_unneeded"
+        | "single_for_array"
+        /** doc.finish takes no `doc`: with one document in the session, one that names it is dropped. */
+        | "one_document"
+        /** A deck session's edited or no_change claim takes no `text`: the note is dropped and said. */
+        | "note_dropped"
+        /** Not written: leaving out `doc` in a one-document session is no repair. It stays so stored receipts parse. */
+        | "doc_defaulted";
+    }
+  | {
+      readonly note: "older_base_accepted";
+      readonly given: DraftRev;
+      readonly current: DraftRev;
+      /** The blocks targeted changed since only by this turn's own ops, and each quote still holds. */
+      readonly own?: true;
+      /** `given` is an earlier turn's draft: what was checked runs from this turn's first draft. */
+      readonly turnStart?: DraftRev;
+    }
+  | { readonly note: "folded"; readonly count: number; readonly kinds: readonly FoldKind[] }
+  /** `look`: the direct look it took, the one most of the style's paragraphs carry, in words. */
+  | {
+      readonly note: "style_inherited";
+      readonly style: string;
+      readonly from: AnchorId;
+      readonly look?: readonly string[];
+    }
+  /** A block inserted after `from` with no `like` took the style Word gives the paragraph after it. */
+  | {
+      readonly note: "next_style";
+      readonly style: string;
+      readonly from: AnchorId;
+      readonly look?: readonly string[];
+    }
+  /** A definition Word has no tracked form for, written directly: a new list's, or a built-in style's. */
+  | { readonly note: "definition_added"; readonly what: "list" | "style"; readonly name: string }
+  /** T1: an edit with no anchor found its block by `expect`. */
+  | {
+      readonly note: "found_by_text";
+      readonly expect: string;
+      readonly anchor: AnchorId;
+      readonly place: Place;
+    }
+  /** A run format's span held atoms, whose runs were kept as they were. */
+  | {
+      readonly note: "atoms_unformatted";
+      readonly anchor: AnchorId;
+      readonly atoms: readonly string[];
+    }
+  /** Notes a write renumbered, as a new note renumbers those after it: each one's number before and after. */
+  | { readonly note: "notes_renumbered"; readonly notes: readonly RenumberedNote[] }
+  /** A write changed the numbers: the fields it could not refresh, "the table of contents", "page numbers". */
+  | { readonly note: "fields_left"; readonly fields: readonly string[] }
+  /** The next item of an inserted list item's list, at its level, whose number the insert changed. */
+  | { readonly note: "item_renumbered"; readonly anchor: AnchorId; readonly label: string }
+  /** A delete emptied the last paragraph of its container, which keeps one paragraph. */
+  | { readonly note: "paragraph_emptied"; readonly anchor: AnchorId }
+  /**
+   * A reply's thread held only deleted words, which Word does not draw: it now starts at these kept words, or with
+   * `ends`, ends at them, the kept words after it.
+   */
+  | {
+      readonly note: "thread_moved";
+      readonly anchor: AnchorId;
+      readonly words: string;
+      readonly ends?: true;
+    }
+  /** An accepted workbook claim of a range gave no value for these cells, so they were not checked. */
+  | { readonly note: "claim_cells_unchecked"; readonly anchor: string; readonly cells: string }
+  /** A paragraph style's spacing changed, which its paragraphs follow; written directly, as Word tracks no style. */
+  | {
+      readonly note: "style_changed";
+      readonly style: string;
+      readonly before: ParaFacts;
+      readonly after: ParaFacts;
+      /** The paragraphs of the style in the body. */
+      readonly paragraphs: number;
+      /**
+       * Its face before and after, as "Calibri 11 pt", when the format set one; and how many of its paragraphs keep a
+       * font or size of their own (one font).
+       */
+      readonly face?: { readonly before: string; readonly after: string };
+      readonly own?: number;
+    }
+  /**
+   * A style no paragraph of the document had, first given to `anchor`: what it draws as, and what the paragraph
+   * drew as before, in words such as "Calibri Light 16 pt colour 2F5496".
+   */
+  | {
+      readonly note: "style_first_use";
+      readonly style: string;
+      readonly anchor: AnchorId;
+      readonly draws: string;
+      readonly was: string;
+      /** The alignment its paragraphs agreed on before, when the style draws another. */
+      readonly align?: "left" | "center" | "right" | "justify";
+    }
+  /** Empty paragraphs a delete took, which spaced the text: the spacing they gave is gone. */
+  | { readonly note: "spacers_removed"; readonly count: number; readonly anchor: AnchorId }
+  /** An existing table's look as a table format left it: its style, and its borders in words. */
+  | {
+      readonly note: "table_styled";
+      readonly anchor: AnchorId;
+      readonly style: string | null;
+      readonly borders: string;
+      /** The rows a format let or stopped breaking across pages. */
+      readonly rows?: { readonly count: number; readonly whole: boolean };
+      /** The first row made to repeat at the top of each page, or made not to. */
+      readonly header?: boolean;
+    }
+  /** A new table's look as written: its style, its borders in words, its cells' style, face and size. */
+  | {
+      readonly note: "table_look";
+      /** The insert's anchor, and which side of it the table went. */
+      readonly anchor: AnchorId;
+      readonly where: "before" | "after";
+      readonly style: string | null;
+      readonly borders: string;
+      readonly cells: string;
+      readonly face: string | null;
+      readonly points: number;
+      /** The table whose look the new one follows. */
+      readonly like: AnchorId | null;
+      /** Points the columns' longest words need past the text width, which the widest columns break. */
+      readonly over?: number;
+    };
+export interface RenumberedNote {
+  readonly kind: "fn" | "en";
+  readonly was: number;
+  readonly now: number;
+}
+export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
+  z.strictObject({
+    note: z.literal("input_repaired"),
+    field: z.string(),
+    from: z.string(),
+    to: z.string(),
+    rule: z.enum([
+      "anchor_braces",
+      "field_alias",
+      "trailing_whitespace",
+      "occurrence_unneeded",
+      "single_for_array",
+      "one_document",
+      "note_dropped",
+      "doc_defaulted",
+    ]),
+  }),
+  z.strictObject({
+    note: z.literal("older_base_accepted"),
+    given: DraftRevSchema,
+    current: DraftRevSchema,
+    own: opt(z.literal(true)),
+    turnStart: opt(DraftRevSchema),
+  }),
+  z.strictObject({
+    note: z.literal("folded"),
+    count: z.number().int().min(1),
+    kinds: z.array(FoldKindSchema),
+  }),
+  z.strictObject({
+    note: z.literal("style_inherited"),
+    style: z.string(),
+    from: AnchorIdSchema,
+    look: opt(z.array(z.string())),
+  }),
+  z.strictObject({
+    note: z.literal("next_style"),
+    style: z.string(),
+    from: AnchorIdSchema,
+    look: opt(z.array(z.string())),
+  }),
+  z.strictObject({
+    note: z.literal("definition_added"),
+    what: z.enum(["list", "style"]),
+    name: z.string(),
+  }),
+  z.strictObject({
+    note: z.literal("found_by_text"),
+    expect: z.string(),
+    anchor: AnchorIdSchema,
+    place: PlaceSchema,
+  }),
+  z.strictObject({
+    note: z.literal("atoms_unformatted"),
+    anchor: AnchorIdSchema,
+    atoms: z.array(z.string()),
+  }),
+  z.strictObject({
+    note: z.literal("notes_renumbered"),
+    notes: z
+      .array(
+        z.strictObject({
+          kind: z.enum(["fn", "en"]),
+          was: z.number().int().min(1),
+          now: z.number().int().min(1),
+        }),
+      )
+      .min(1),
+  }),
+  z.strictObject({ note: z.literal("fields_left"), fields: z.array(z.string()).min(1) }),
+  z.strictObject({ note: z.literal("paragraph_emptied"), anchor: AnchorIdSchema }),
+  z.strictObject({
+    note: z.literal("thread_moved"),
+    anchor: AnchorIdSchema,
+    words: z.string(),
+    ends: opt(z.literal(true)),
+  }),
+  z.strictObject({ note: z.literal("item_renumbered"), anchor: AnchorIdSchema, label: z.string() }),
+  z.strictObject({
+    note: z.literal("claim_cells_unchecked"),
+    anchor: z.string(),
+    cells: z.string(),
+  }),
+  z.strictObject({
+    note: z.literal("style_changed"),
+    style: z.string(),
+    before: ParaFactsSchema,
+    after: ParaFactsSchema,
+    paragraphs: z.number().int().min(0),
+    face: opt(z.strictObject({ before: z.string(), after: z.string() })),
+    own: opt(z.number().int().min(0)),
+  }),
+  z.strictObject({
+    note: z.literal("style_first_use"),
+    style: z.string(),
+    anchor: AnchorIdSchema,
+    draws: z.string(),
+    was: z.string(),
+    align: opt(z.enum(["left", "center", "right", "justify"])),
+  }),
+  z.strictObject({
+    note: z.literal("spacers_removed"),
+    count: z.number().int().min(1),
+    anchor: AnchorIdSchema,
+  }),
+  z.strictObject({
+    note: z.literal("table_styled"),
+    anchor: AnchorIdSchema,
+    style: z.string().nullable(),
+    borders: z.string(),
+    rows: opt(z.strictObject({ count: z.number().int().min(1), whole: z.boolean() })),
+    header: opt(z.boolean()),
+  }),
+  z.strictObject({
+    note: z.literal("table_look"),
+    anchor: AnchorIdSchema,
+    where: z.enum(["before", "after"]),
+    style: z.string().nullable(),
+    borders: z.string(),
+    cells: z.string(),
+    face: z.string().nullable(),
+    points: z.number(),
+    like: z.union([AnchorIdSchema, z.null()]),
+    over: opt(z.number()),
+  }),
+]);

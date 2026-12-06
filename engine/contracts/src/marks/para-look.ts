@@ -1,0 +1,107 @@
+// A paragraph's own indent and tab stops as look words: "indent 36 pt", "right indent 18 pt", "first line 18 pt",
+// "hanging 18 pt" and "tabs 36 pt, 432 pt right dotted", in a line's [ ] or a cell paragraph's, so an agent need not
+// read them from the file's XML.
+import type { ParaIndent, TabStop } from "@agentic-office/types";
+
+/** What look words say of a paragraph's own indent and tab stops; a field absent was not said. */
+export interface ParaLook {
+  indent?: { left?: number; right?: number; first?: number };
+  tabs?: TabStop[];
+}
+
+const NUMBER = "(-?\\d+(?:\\.\\d+)?)";
+const INDENT = new RegExp(`^(indent|right indent|first line|hanging) ${NUMBER} pt$`, "u");
+const ALIGNS = ["center", "right", "decimal", "bar"] as const;
+const LEADERS: Readonly<Record<string, NonNullable<TabStop["leader"]>>> = {
+  dotted: "dot",
+  dashed: "hyphen",
+  underlined: "underscore",
+  heavy: "heavy",
+  "middle dots": "middleDot",
+};
+const LEADER_WORDS = Object.fromEntries(Object.entries(LEADERS).map(([w, l]) => [l, w]));
+const TAB = new RegExp(
+  `^${NUMBER} pt(?: (center|right|decimal|bar))?(?: (${Object.keys(LEADERS).join("|")}))?$`,
+  "u",
+);
+
+function tabOf(text: string): TabStop | null {
+  const m = TAB.exec(text.trim());
+  if (m === null) return null;
+  const align = ALIGNS.find((a) => a === m[2]);
+  const leader = m[3] === undefined ? undefined : LEADERS[m[3]];
+  return {
+    pos: Number(m[1]),
+    ...(align === undefined ? {} : { align }),
+    ...(leader === undefined ? {} : { leader }),
+  };
+}
+
+/** One look word read into `out`; false when it says no indent or tab stops. */
+export function paraLookWord(word: string, out: ParaLook): boolean {
+  const ind = INDENT.exec(word);
+  if (ind !== null) {
+    const v = Number(ind[2]);
+    const indent = { ...out.indent };
+    if (ind[1] === "indent") indent.left = v;
+    else if (ind[1] === "right indent") indent.right = v;
+    else indent.first = ind[1] === "hanging" ? -v : v;
+    out.indent = indent;
+    return true;
+  }
+  if (!word.startsWith("tabs ")) return false;
+  const tabs = word.slice(5).split(",").map(tabOf);
+  if (tabs.some((t) => t === null)) return false;
+  out.tabs = tabs.filter((t): t is TabStop => t !== null);
+  return true;
+}
+
+export const isParaLookWord = (word: string): boolean => paraLookWord(word, {});
+
+/**
+ * A word that starts as an indent or tab stops do and reads as neither. Read as nothing, a guessed word would take a
+ * line's tab stops off.
+ */
+export const unreadParaWord = (word: string): boolean =>
+  /^(?:tabs|indent|right indent|first line|hanging) /u.test(word) && !isParaLookWord(word);
+
+/** How an indent and tab stops are written, from the words the reader takes. */
+export const PARA_LOOK_FORMS: string = `tab stops as tabs 36 pt, 432 pt right dotted: each stop's points, then ${ALIGNS.join(", ")} or nothing for left, then ${Object.keys(LEADERS).join(", ")} or nothing; an indent as indent 36 pt, right indent 18 pt, first line 18 pt or hanging 18 pt`;
+
+/** Points as the folder writes them: at most two decimals. */
+const pt = (v: number): string => `${Math.round(v * 100) / 100} pt`;
+
+/** A paragraph's own indent and tab stops as look words, in a fixed order; none for none. */
+export function paraLookWords(indent: ParaIndent | null, tabs: readonly TabStop[]): string[] {
+  const out: string[] = [];
+  if (indent?.left !== undefined && indent.left !== 0) out.push(`indent ${pt(indent.left)}`);
+  if (indent?.right !== undefined && indent.right !== 0)
+    out.push(`right indent ${pt(indent.right)}`);
+  if (indent?.first !== undefined && indent.first !== 0)
+    out.push(indent.first < 0 ? `hanging ${pt(-indent.first)}` : `first line ${pt(indent.first)}`);
+  if (tabs.length > 0) {
+    const said = tabs.map((t) =>
+      [pt(t.pos), t.align, t.leader === undefined ? undefined : LEADER_WORDS[t.leader]]
+        .filter((w) => w !== undefined)
+        .join(" "),
+    );
+    out.push(`tabs ${said.join(", ")}`);
+  }
+  return out;
+}
+
+const WIDTH = /^(\d+(?:\.\d+)?) pt$/u;
+
+/** A table line's "widths 120 pt, 216 pt" as points, its grid columns left to right; null for any other word. */
+export function widthsOf(word: string): number[] | null {
+  if (!word.startsWith("widths ")) return null;
+  const all = word
+    .slice(7)
+    .split(",")
+    .map((x) => WIDTH.exec(x.trim()));
+  return all.every((m) => m !== null) ? all.map((m) => Number(m?.[1])) : null;
+}
+
+/** A table's grid column widths in points as its line's word. */
+export const widthsWord = (points: readonly number[]): string =>
+  `widths ${points.map(pt).join(", ")}`;

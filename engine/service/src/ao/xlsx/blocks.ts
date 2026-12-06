@@ -1,0 +1,120 @@
+// Where a sheet's folder file reads a row a line: the rows of each data region the workbook engine finds
+// (core/regions), a table or a header over typed columns, joined where they share rows and widened to every column
+// those rows fill, so a row line holds its whole row. Each column's formula that two or more data rows share is
+// written once, as a range line, and its cells read `→ value`. Everything else is a cell a line.
+import { regionsOf } from "../../core/regions/index.ts";
+import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+
+/** A column's formula, shared by data rows of a block: its range line's rows and the formula of its first cell. */
+export interface ColumnFormula {
+  readonly col: number;
+  readonly first: number;
+  readonly last: number;
+  readonly formula: string;
+  /** The R1C1 form the cells share, and the rows that hold it. */
+  readonly relative: string;
+  readonly rows: ReadonlySet<number>;
+}
+
+export interface Block {
+  readonly top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+  /** The header row, when a region names one; its line is a row line too. */
+  readonly header: number | null;
+  /** The table that covers the block, by name. */
+  readonly table: string | null;
+  readonly formulas: readonly ColumnFormula[];
+}
+
+/** At least this many data rows make a region a block: fewer read as well a cell a line. */
+const ROWS = 2;
+
+/** A cell that holds an input or a cached value. */
+export const filled = (c: CellModel): boolean => c.input.kind !== "empty" || c.cached !== null;
+
+interface Span {
+  top: number;
+  bottom: number;
+  header: number | null;
+  data: { first: number; last: number };
+  table: string | null;
+}
+
+function spansOf(sheet: SheetModel, model: WorkbookModel): Span[] {
+  const spans: Span[] = [];
+  const regions = regionsOf(sheet, model)
+    .filter((r) => r.source !== "form" && r.confidence === "high")
+    .filter((r) => r.data.last - r.data.first + 1 >= ROWS && r.range.right > r.range.left)
+    .toSorted((a, b) => a.range.top - b.range.top);
+  for (const r of regions) {
+    const top = r.headerRow ?? r.data.first;
+    const bottom = r.totalRow ?? r.data.last;
+    const table = r.source === "excel_table" ? String(r.id) : null;
+    const last = spans.at(-1);
+    if (last !== undefined && top <= last.bottom) {
+      last.bottom = Math.max(last.bottom, bottom);
+      last.data.last = Math.max(last.data.last, r.data.last);
+      last.table ??= table;
+    } else spans.push({ top, bottom, header: r.headerRow, data: { ...r.data }, table });
+  }
+  return spans;
+}
+
+/** The formula most data rows of the column share, when two or more do. */
+function columnFormula(sheet: SheetModel, col: number, span: Span): ColumnFormula | null {
+  const byForm = new Map<string, CellModel[]>();
+  for (let row = span.data.first; row <= span.data.last; row++) {
+    const c = sheet.cells.get(row, col);
+    const f = c?.formula;
+    if (c === undefined || f === null || f === undefined || c.role !== "own") continue;
+    if (f.storage === "array" || f.storage === "dynamic_array" || f.storage === "data_table")
+      continue;
+    byForm.set(f.relative, [...(byForm.get(f.relative) ?? []), c]);
+  }
+  const [relative, cells] = [...byForm].toSorted((a, b) => b[1].length - a[1].length)[0] ?? [];
+  const head = cells?.[0];
+  if (relative === undefined || cells === undefined || head === undefined || cells.length < 2)
+    return null;
+  const input = head.input;
+  return {
+    col,
+    first: head.at.row,
+    last: cells.at(-1)?.at.row ?? head.at.row,
+    formula: input.kind === "formula" ? input.text : "",
+    relative,
+    rows: new Set(cells.map((c) => c.at.row)),
+  };
+}
+
+export const blockOf = (blocks: readonly Block[], row: number): Block | undefined =>
+  blocks.find((b) => row >= b.top && row <= b.bottom);
+
+/** The sheet's blocks, top to bottom; their rows hold no line of another form. */
+export function blocksOf(sheet: SheetModel, model: WorkbookModel): Block[] {
+  if (sheet.kind !== "worksheet") return [];
+  return spansOf(sheet, model).flatMap((span) => {
+    let [left, right] = [Number.MAX_SAFE_INTEGER, 0];
+    for (let row = span.top; row <= span.bottom; row++)
+      for (const c of sheet.cells.row(row))
+        if (filled(c)) [left, right] = [Math.min(left, c.at.col), Math.max(right, c.at.col)];
+    if (right === 0) return [];
+    const formulas: ColumnFormula[] = [];
+    for (let col = left; col <= right; col++) {
+      const f = columnFormula(sheet, col, span);
+      if (f !== null) formulas.push(f);
+    }
+    return [
+      {
+        top: span.top,
+        bottom: span.bottom,
+        left,
+        right,
+        header: span.header,
+        table: span.table,
+        formulas,
+      },
+    ];
+  });
+}

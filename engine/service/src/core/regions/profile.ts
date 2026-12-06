@@ -1,0 +1,170 @@
+// Column profiles: one per column of a region, over its data rows. Its header, type, role, formula group, class and
+// dominant xf, validation, how many cells are filled and which are blank, a text column's values when at most 8,
+// whether it holds codes, its total, and its departures. A formula column is one whose group covers at least half
+// the data rows.
+import type { ColumnType } from "@agentic-office/contracts";
+import type { StyleClassId, XfIndex } from "@agentic-office/types";
+import type { CellModel, ColumnProfile, SheetModel, StyleTable, Validation } from "../sml/model.ts";
+import { columnDepartures } from "./departures.ts";
+import type { RegionShape } from "./detect.ts";
+import { isFilled, kindOf, textOf } from "./grid.ts";
+import { columnGroup } from "./groups.ts";
+
+const SHARE = 0.8;
+const LISTED_VALUES = 8;
+const LISTED_BLANKS = 5;
+
+export interface ProfileContext {
+  readonly sheet: SheetModel;
+  readonly styles: StyleTable;
+  readonly shape: RegionShape;
+  /** Rows of the data whose only filled cell in the region is one label: section headings, never blanks. */
+  readonly sections: ReadonlySet<number>;
+  /** Data rows that hold something in the region and are no section heading. */
+  readonly entries: ReadonlySet<number>;
+  /** Its formulas run across, one series per row, as a model's do: a column holds no one kind of value. */
+  readonly across: boolean;
+}
+
+/** The data cells of a column, top to bottom, and the data rows that leave it empty. */
+function cellsOf(ctx: ProfileContext, col: number): { cells: CellModel[]; empty: number[] } {
+  const cells: CellModel[] = [];
+  const empty: number[] = [];
+  for (let r = ctx.shape.data.first; r <= ctx.shape.data.last; r++) {
+    const c = ctx.sheet.cells.get(r, col);
+    if (isFilled(c)) cells.push(c);
+    else if (!ctx.sections.has(r) && ctx.sheet.cells.row(r).some(isFilled)) empty.push(r);
+  }
+  return { cells, empty };
+}
+
+function typeOf(cells: readonly CellModel[], styles: StyleTable): ColumnType {
+  const n = new Map<string, number>();
+  for (const c of cells) {
+    const k = kindOf(c, styles);
+    if (k !== "error") n.set(k, (n.get(k) ?? 0) + 1);
+  }
+  const all = [...n.values()].reduce((a, b) => a + b, 0);
+  if (all === 0) return "empty";
+  const [kind, most] = [...n.entries()].sort((a, b) => b[1] - a[1])[0] ?? ["mixed", 0];
+  return most >= SHARE * all ? (kind as ColumnType) : "mixed";
+}
+
+/** The most used xf of the cells, else of every cell in the data rows, else 0. */
+export function dominantXf(cells: readonly CellModel[]): XfIndex {
+  const n = new Map<XfIndex, number>();
+  for (const c of cells) n.set(c.xf, (n.get(c.xf) ?? 0) + 1);
+  let best = 0 as XfIndex;
+  let most = 0;
+  for (const [xf, k] of n)
+    if (k > most) {
+      best = xf;
+      most = k;
+    }
+  return best;
+}
+
+function valuesOf(cells: readonly CellModel[]): ColumnProfile["values"] {
+  const counts = new Map<string, number>();
+  for (const c of cells) {
+    const t = textOf(c);
+    if (t !== null) counts.set(t, (counts.get(t) ?? 0) + 1);
+  }
+  if (counts.size === 0 || counts.size > LISTED_VALUES) return null;
+  return { distinct: counts.size, top: [...counts].map(([text, rows]) => ({ text, rows })) };
+}
+
+function codesIn(cells: readonly CellModel[]): boolean {
+  const texts = cells.flatMap((c) => textOf(c) ?? []);
+  const digits = texts.filter((t) => /^\d+$/u.test(t));
+  return (
+    digits.some((t) => t.startsWith("0") && t.length > 1) && digits.length >= SHARE * texts.length
+  );
+}
+
+function validationOf(
+  sheet: SheetModel,
+  col: number,
+  first: number,
+  last: number,
+): Validation | null {
+  const half = (last - first + 1) / 2;
+  return (
+    sheet.validations.find((v) =>
+      v.at.some(
+        (a) =>
+          a.left <= col &&
+          a.right >= col &&
+          Math.min(a.bottom, last) - Math.max(a.top, first) + 1 >= half,
+      ),
+    ) ?? null
+  );
+}
+
+/** What a total's formula covers of the column's data rows. */
+function covers(
+  c: CellModel,
+  col: number,
+  data: { first: number; last: number },
+): "all_data_rows" | "partial" | "other" {
+  for (const ref of c.formula?.refs ?? []) {
+    if (ref.kind === "structured") return "all_data_rows";
+    if (
+      (ref.kind !== "range" && ref.kind !== "cell") ||
+      (ref.sheet !== null && ref.sheet !== c.at.sheet)
+    )
+      continue;
+    const r = ref.range;
+    if (r.left !== col || r.right !== col) continue;
+    if (r.top === data.first && r.bottom === data.last) return "all_data_rows";
+    if (r.top >= data.first && r.bottom <= data.last && r.bottom > r.top) return "partial";
+  }
+  return "other";
+}
+
+function totalOf(ctx: ProfileContext, col: number): ColumnProfile["total"] {
+  const row = ctx.shape.totals?.first;
+  const c = row === undefined ? undefined : ctx.sheet.cells.get(row, col);
+  if (c === undefined || c.input.kind !== "formula") return null;
+  return { at: c.at, formula: c.input.text, covers: covers(c, col, ctx.shape.data) };
+}
+
+/** A cell a formula fills: its own formula, or a member of a spill or legacy array. */
+const computed = (c: CellModel): boolean => c.input.kind === "formula" || c.role !== "own";
+
+export function profileOf(ctx: ProfileContext, col: number, header: string | null): ColumnProfile {
+  const { sheet, styles, shape } = ctx;
+  const { cells, empty } = cellsOf(ctx, col);
+  const rows = shape.data.last - shape.data.first + 1;
+  const group = columnGroup(sheet.key, sheet.cells, col, shape.data, ctx.entries);
+  const type = typeOf(cells, styles);
+  // A column most of whose cells a formula fills is a formula column even with no one pattern: a formula per row, or a
+  // spill. Only a shared pattern is its group.
+  const shared = group !== null && group.cells * 2 >= rows;
+  const role =
+    shared || cells.filter(computed).length * 2 >= rows
+      ? "formula"
+      : type === "text"
+        ? "label"
+        : "input";
+  const xf = dominantXf(cells);
+  const base = {
+    col,
+    header,
+    type,
+    role,
+    group: shared ? group : null,
+    style: styles.classOf(xf)?.id ?? ("S1" as StyleClassId),
+    dominantXf: xf,
+    validation: validationOf(sheet, col, shape.data.first, shape.data.last),
+    filled: cells.length,
+    blanks: {
+      rows: empty.slice(0, LISTED_BLANKS),
+      more: Math.max(0, empty.length - LISTED_BLANKS),
+    },
+    values: type === "text" ? valuesOf(cells) : null,
+    codes: codesIn(cells),
+    total: totalOf(ctx, col),
+  } satisfies Omit<ColumnProfile, "departures">;
+  return { ...base, departures: columnDepartures(ctx, base, cells, empty) };
+}

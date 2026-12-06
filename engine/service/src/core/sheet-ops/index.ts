@@ -1,0 +1,9 @@
+// core/sheet-ops: set_cells, fill and format, and adding, hiding and unhiding sheets, each planned against the draft
+// and refused or written by its guards; then recalculation and the calculation chain. A whole save runs these with
+// the operations of core/refs and tabs/ (session/sheet/phases.ts), and the kernel calls verifySheetEffect
+// (core/sheet-write) on the reopened draft.
+export { applySheetOps, type CellFact, type SheetOpsOutcome } from "./apply.ts";
+export { departuresAt } from "./departures.ts";
+export { dateSerial, numberFromText } from "./values.ts";
+export type { SheetTabOp } from "./sheets.ts";
+export type { CellOp, SheetCellOp, SheetDraft, SheetOpsContext } from "./types.ts";

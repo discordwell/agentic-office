@@ -1,0 +1,302 @@
+// What the folder shows of a piece where it departs from the deck, read from the file's own model beside the
+// projection: its runs' language where it is not the deck's, the text size set on the piece itself, a text inset other
+// than the default, a table's cells (cells.ts) and style, a shape that draws nothing, where it is drawn when that is
+// near a slide's edge (drawn.ts), and its words' colours and what is behind them where those are not the usual ones
+// (behind.ts), and a wordless shape's fill. Each is a fact on the piece's line; `text N pt`, a table's `widths` and
+// cell colours, `words X on Y` and `fill X` are written by a save (diff-piece.ts, diff-colours.ts, diff-cells.ts), the
+// others are shown only and a save reads them as nothing. A chart's text sizes and its series' colours go on its own
+// lines (ao/deck chart-look.ts), which a save writes too (diff-chart-look.ts).
+import type { DeckProjection, OpenDocument, PieceView } from "@agentic-office/contracts";
+import {
+  DEFAULT_LIMITS,
+  openPackage,
+  packageParts,
+  partBytes,
+} from "@agentic-office/service/core";
+import {
+  drawColor,
+  layoutOf,
+  masterOf,
+  readDeck,
+  type ColorContext,
+  type DeckModel,
+  type PieceModel,
+  type TextBody,
+} from "@agentic-office/service/core/pml";
+import {
+  cellFacts,
+  chartLookOf,
+  runFacts,
+  type ChartLook,
+} from "@agentic-office/service/ao/deck";
+import { colorFacts, type BehindCtx } from "./behind.ts";
+import { drawnFacts, slideFit } from "./drawn.ts";
+import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
+import { jpegMeans } from "./jpeg.ts";
+import { langsOf, languagesLine } from "./languages.ts";
+
+export const TEXT_SIZE: RegExp = /^text (\d+(?:\.\d+)?) pt$/u;
+export const WIDTHS: RegExp = /^widths (\d+(?:\.\d+)?(?:, \d+(?:\.\d+)?)*) in$/u;
+
+type Xml = (part: string) => string;
+
+function runsOf(body: TextBody | null): TextBody["paragraphs"][number]["runs"] {
+  return body?.paragraphs.flatMap((x) => x.runs) ?? [];
+}
+
+/** A table's style by its name in the file, set beside its header-row mark: what marking the header draws. */
+function styleFact(deck: DeckModel, p: PieceModel): string | null {
+  if (p.table === null) return null;
+  const id = p.table.style;
+  if (id === null) return "no table style";
+  const name = deck.tableStyles.styles.get(id.toUpperCase())?.name ?? "";
+  return name === "" ? `table style ${id}` : `table style "${name}"`;
+}
+
+const inch = (emu: number): string => (emu / 914_400).toFixed(2);
+const DEFAULT_INSET = { l: 91_440, r: 91_440, t: 45_720, b: 45_720 } as const;
+
+function textFacts(p: PieceModel): string[] {
+  const sizes = [
+    ...new Set(
+      runsOf(p.text).flatMap((r) =>
+        r.kind === "math" || r.props.size === undefined ? [] : [r.props.size / 100],
+      ),
+    ),
+  ].sort((a, b) => a - b);
+  const size =
+    sizes.length === 0
+      ? []
+      : [`text ${sizes.length === 1 ? sizes[0] : `${sizes[0]}–${sizes.at(-1)}`} pt`];
+  const ins = p.text?.bodyPr.insets;
+  const own =
+    ins === undefined
+      ? []
+      : (["l", "t", "r", "b"] as const).filter(
+          (k) => ins[k] !== null && ins[k] !== DEFAULT_INSET[k],
+        );
+  const inset =
+    ins === undefined || own.length === 0
+      ? []
+      : [
+          `inset ${(["l", "t", "r", "b"] as const).map((k) => `${k} ${inch(ins[k] ?? DEFAULT_INSET[k])}`).join(" ")} in`,
+        ];
+  return [...size, ...inset];
+}
+
+/** A shape a reader sees nothing of, though a screen reader reads it: no words, no fill and no outline. */
+function drawsNothing(p: PieceModel, xml: Xml): string[] {
+  if (p.placeholder !== null || (p.kind !== "shape" && p.kind !== "text")) return [];
+  const filled = p.fill !== "none" && (p.fill !== "inherited" || (p.style?.fill ?? null) !== null);
+  if (hasWords(p) || filled) return [];
+  const el = xml(p.src.part).slice(p.src.from, p.src.to);
+  const ln = /<(?:\w+:)?ln\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?ln>)/u.exec(el);
+  const lnRef = /<(?:\w+:)?lnRef idx="(\d+)"/u.exec(el)?.[1] ?? "0";
+  const line =
+    ln === null || !/Fill\b/u.test(ln[1] ?? "")
+      ? lnRef !== "0"
+      : !/<(?:\w+:)?noFill\b/u.test(ln[1] ?? "");
+  return line ? [] : ["draws nothing (no words, fill or outline)"];
+}
+
+const hasWords = (p: PieceModel): boolean =>
+  p.text?.paragraphs.some((x) => x.runs.some((r) => r.kind === "text" && r.text.trim() !== "")) ===
+  true;
+
+/** A shape with no words and a solid fill: `fill RRGGBB` as drawn, which a save sets when it changes. */
+function fillFact(p: PieceModel, ctx: ColorContext | null): string[] {
+  if (ctx === null || (p.kind !== "shape" && p.kind !== "text") || hasWords(p)) return [];
+  const fill = p.fill === "inherited" ? (p.style?.fill ?? null) : p.fill;
+  if (fill === null || typeof fill === "string") return [];
+  return [`fill ${drawColor(fill, ctx).rgb}`];
+}
+
+/** The view's pieces paired with the model's, by their shape id in order. */
+function paired(
+  views: readonly PieceView[],
+  models: readonly PieceModel[],
+  ctx: ColorContext | null,
+  out: Pair[],
+): void {
+  const left = [...models];
+  for (const v of views) {
+    const k = left.findIndex((m) => m.fileId === v.file.id);
+    const m = left[k];
+    if (m === undefined) continue;
+    left.splice(k, 1);
+    out.push([v, m, ctx]);
+    paired(v.children, m.children, ctx, out);
+  }
+}
+
+type Pair = [PieceView, PieceModel, ColorContext | null];
+
+/** The colours slide i draws with: its master's theme, through its colour map. */
+function colorsOf(deck: DeckModel, i: number): ColorContext | null {
+  const slide = deck.slides[i];
+  const master = slide === undefined ? null : masterOf(deck, slide);
+  if (slide === undefined || master === null) return null;
+  const map = slide.clrMapOvr ?? layoutOf(deck, slide)?.clrMapOvr ?? master.clrMap;
+  return { theme: master.theme.colors, map };
+}
+
+/** Each piece of the file's model with the view the folder lays it out from. */
+export function viewsOf(x: DeckProjection, deck: DeckModel): Map<PieceModel, PieceView> {
+  const pairs: Pair[] = [];
+  x.slides.forEach((s, i) => paired(s.pieces, deck.slides[i]?.pieces ?? [], null, pairs));
+  return new Map(pairs.map(([v, m]) => [m, v] as const));
+}
+
+/** An image part's ink by column, read once a deck: a master's picture is drawn behind every slide. */
+export function inksOf(doc: OpenDocument): (part: string) => Columns | null {
+  const inks = new Map<string, Columns | null>();
+  return (part) => {
+    if (!inks.has(part)) {
+      const b = partBytes(doc, part);
+      inks.set(part, b?.ok === true ? inkColumns(b.bytes) : null);
+    }
+    return inks.get(part) ?? null;
+  };
+}
+
+/** The projection with each piece's departures added to its facts, and deck.md's lines of the deck's own. */
+export interface Departed {
+  readonly x: DeckProjection;
+  /** The text's languages and where, and the words' usual colours, which lines name only where they differ. */
+  readonly deckLines: readonly string[];
+}
+
+/** The words' colours most text pieces have, which only the other pieces' lines name. */
+function usualColors(colors: ReadonlyMap<PieceModel, string>): string | null {
+  const counts = new Map<string, number>();
+  for (const c of colors.values()) counts.set(c, (counts.get(c) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+interface LineCtx {
+  readonly xml: Xml;
+  /** The file's language, else the one most runs are marked in. */
+  readonly deckLang: string | null;
+  readonly drawn: ReadonlyMap<PieceModel, readonly string[]>;
+  readonly colors: ReadonlyMap<PieceModel, string>;
+  readonly usual: string | null;
+  readonly runs: ReadonlyMap<PieceModel, readonly string[]>;
+}
+
+/** The facts the folder adds to one piece's line. */
+function lineFacts(c: LineCtx, v: PieceView, m: PieceModel, ctx: ColorContext | null): string[] {
+  const langs = [...new Set(langsOf(m, c.xml))].sort();
+  const lang = langs.some((l) => l !== c.deckLang)
+    ? [`language${langs.length > 1 ? "s" : ""} ${langs.join(", ")}`]
+    : [];
+  const color = c.colors.get(m);
+  return [
+    ...lang,
+    ...textFacts(m),
+    ...(c.runs.get(m) ?? []),
+    ...(color === undefined || color === c.usual ? [] : [color]),
+    ...cellFacts(m, v, c.xml, ctx),
+    ...fillFact(m, ctx),
+    ...drawsNothing(m, c.xml),
+    ...(c.drawn.get(m) ?? []),
+  ];
+}
+
+/** A piece's facts with its table style set right after its header-row mark. */
+function withStyle(facts: readonly string[], style: string | undefined): string[] {
+  if (style === undefined) return [...facts];
+  const at = facts.indexOf("no header row marked");
+  return at < 0 ? [style, ...facts] : [...facts.slice(0, at + 1), style, ...facts.slice(at + 1)];
+}
+
+export function withDepartures(x: DeckProjection, bytes: Uint8Array): Departed {
+  const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
+  if (!opened.ok) return { x, deckLines: [] };
+  const deck = readDeck(opened.doc);
+  if (!deck.ok) return { x, deckLines: [] };
+  const texts = new Map(
+    packageParts(opened.doc).map((part) => [part.name as string, part.xml?.text ?? ""] as const),
+  );
+  const xml: Xml = (part) => texts.get(part) ?? "";
+  const pairs: Pair[] = [];
+  x.slides.forEach((s, i) =>
+    paired(s.pieces, deck.model.slides[i]?.pieces ?? [], colorsOf(deck.model, i), pairs),
+  );
+  const all = pairs.flatMap(([, m]) => langsOf(m, xml));
+  const counts = new Map<string, number>();
+  for (const l of all) counts.set(l, (counts.get(l) ?? 0) + 1);
+  const named = x.header.properties?.language ?? "";
+  const deckLang = named !== "" ? named : ([...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null);
+  const ink = inksOf(opened.doc);
+  const anchors = new Map(pairs.map(([v, m]) => [m, v.anchor] as const));
+  const anchorOf = (m: PieceModel): string | null => anchors.get(m) ?? null;
+  const fits = x.slides.map((_, i) => slideFit(deck.model, i));
+  const drawn = new Map(
+    fits.flatMap((sf) => (sf === null ? [] : [...drawnFacts(deck.model, sf, ink, anchorOf)])),
+  );
+  const behind: BehindCtx = {
+    deck: deck.model,
+    doc: opened.doc,
+    xml,
+    pixels: pixelsIn(opened.doc),
+  };
+  const colors = new Map(
+    fits.flatMap((sf, i) =>
+      sf === null ? [] : [...colorFacts(behind, sf, colorsOf(deck.model, i))],
+    ),
+  );
+  const usual = usualColors(colors);
+  const c: LineCtx = {
+    xml,
+    deckLang,
+    drawn,
+    colors,
+    usual,
+    runs: new Map(x.slides.flatMap((_, i) => [...runFacts(deck.model, i)])),
+  };
+  const facts = new Map<PieceView, string[]>();
+  const styles = new Map<PieceView, string>();
+  const titles = new Map<PieceView, string>();
+  const looks = new Map<PieceView, ChartLook>();
+  for (const [v, m, ctx] of pairs) {
+    if ((m.altTitle ?? "") !== "") titles.set(v, m.altTitle ?? "");
+    const look = v.chart === null ? null : chartLookOf(opened.doc, m);
+    if (look !== null) looks.set(v, look);
+    const style = styleFact(deck.model, m);
+    if (style !== null) styles.set(v, style);
+    const more = lineFacts(c, v, m, ctx);
+    if (more.length > 0) facts.set(v, more);
+  }
+  // The alt title and a chart's look are ao's: the projection the typed tools read has no field for them (render.ts).
+  const grown = (v: PieceView): PieceView => ({
+    ...v,
+    facts: [...withStyle(v.facts, styles.get(v)), ...(facts.get(v) ?? [])],
+    children: v.children.map(grown),
+    ...(titles.has(v) ? { altTitle: titles.get(v) } : {}),
+    ...(looks.has(v) ? { chartLook: looks.get(v) } : {}),
+  });
+  const deckLines = [
+    languagesLine(deck.model, xml),
+    ...(usual === null
+      ? []
+      : [
+          `A text piece's ${usual.replace(/^words /u, "words are ")}, unless its line names other colours.`,
+        ]),
+  ];
+  return {
+    x: { ...x, slides: x.slides.map((s) => ({ ...s, pieces: s.pieces.map(grown) })) },
+    deckLines,
+  };
+}
+
+/** An image part, a PNG or a JPEG, read once a deck for its mean colours: a master's picture is behind every slide. */
+function pixelsIn(doc: OpenDocument): (part: string) => MeanColour | null {
+  const seen = new Map<string, MeanColour | null>();
+  return (part) => {
+    if (!seen.has(part)) {
+      const b = partBytes(doc, part);
+      seen.set(part, b?.ok === true ? (pixelsOf(b.bytes) ?? jpegMeans(b.bytes)) : null);
+    }
+    return seen.get(part) ?? null;
+  };
+}

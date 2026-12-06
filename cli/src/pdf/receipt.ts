@@ -1,0 +1,408 @@
+// A PDF save's receipt in the folder's words: each line written, by file and line, with what the form made of it (its
+// format, a total worked out again, a box of one choice unticked with it, a copy, a box that cannot show the whole
+// value); each line not written with its whole reason; the signatures kept; what is proven unchanged; and, read last,
+// what a viewer still draws wrong, with its fix. No anchor, draft, call or claim.
+import type { PdfApplied } from "@agentic-office/contracts";
+import { annotatedRevision, ONE_LAYER } from "@agentic-office/contracts/pdf-view";
+import {
+  reasonWords,
+  type FieldEntry,
+  type Fill,
+  type NoteChange,
+  type Problem,
+} from "@agentic-office/service/ao/pdf";
+import type { Sent } from "./send.ts";
+
+export interface SaveFacts {
+  readonly name: string;
+  readonly fills: Sent<Fill>;
+  readonly notes: Sent<NoteChange>;
+  readonly problems: readonly Problem[];
+  /** Field lines the agent's fields.md no longer holds. */
+  readonly gone: number;
+  readonly entries: readonly FieldEntry[];
+  /** A field's line in fields.md as the agent left it. */
+  readonly lineOf: (anchor: string) => number | null;
+  /** The name new notes carry; "" for none. */
+  readonly author: string;
+}
+
+const short = (s: string): string => (s.length <= 48 ? s : `${s.slice(0, 47).trimEnd()}…`);
+/** A shown value in the folder's words: text in quotes, a box as its word. */
+const shown = (v: string): string =>
+  v === "empty" || v === "none chosen" ? '""' : v === "not checked" ? "unchecked" : v;
+
+function named(f: SaveFacts, anchor: string): string {
+  const e = f.entries.find((x) => x.anchor === anchor);
+  const line = f.lineOf(anchor);
+  return `${line === null ? "fields.md" : `fields.md line ${line}`} ${short(e?.name ?? anchor)}`;
+}
+
+const nameOf = (f: SaveFacts) => (anchor: string) => named(f, anchor);
+
+/** The repairs that change how a value reads: a choice's word or a box's word is the value as written. */
+const RESHAPED: ReadonlySet<string> = new Set(["format_applied", "mask_applied", "comb_stripped"]);
+
+const TELL = "say so in your reply";
+
+/** What the form made of one written field: a repair of the value, a cut, a smaller size. */
+function fieldNotes(a: PdfApplied, anchor: string): string[] {
+  const repaired = a.notes.flatMap((n) =>
+    "note" in n &&
+    n.note === "pdf_repaired" &&
+    RESHAPED.has(n.rule) &&
+    n.target.replace(/^\{|\}$/gu, "") === anchor
+      ? [`written as the form takes it, from "${n.sent}"`]
+      : [],
+  );
+  const cut = a.cut.filter((c) => c.anchor === anchor).map((c) => c.what);
+  const every = cut.length === 0 ? " in every viewer" : "";
+  // A change beyond the value asked for, such as a box set to wrap, is the user's to know, so each one is said. A value
+  // a point or more under the text printed level with it says why.
+  const beside = a.belowPrinted.find((b) => b.anchor === anchor);
+  const why =
+    beside === undefined
+      ? ""
+      : `, under the ${beside.printed} pt text printed beside it: its box, ${beside.width.toFixed(1)} by ${beside.height.toFixed(1)} pt, shows no larger size whole in every viewer`;
+  const resized = a.resized
+    .filter((r) => r.anchor === anchor)
+    .map((r) => `drawn at ${r.to} pt to fit, smaller than the form sets it${why}: ${TELL}`);
+  const formSize =
+    beside === undefined || resized.length > 0
+      ? []
+      : [
+          `drawn at ${beside.size} pt as the form sets it, under the ${beside.printed} pt text printed beside it`,
+        ];
+  const wrapped = a.wrapped
+    .filter((r) => r.anchor === anchor)
+    .map(
+      (r) =>
+        `a box of one line that no readable size showed it in, now set to wrap: ${r.lines} lines at ${r.size} pt${every}, a change to the form itself: ${TELL}`,
+    );
+  const widened = a.widened
+    .filter((r) => r.anchor === anchor)
+    .map((r) => {
+      const wide =
+        r.to > r.from + 0.05 ? `from ${r.from.toFixed(1)} to ${r.to.toFixed(1)} pt wide` : "";
+      const tall =
+        r.toHeight > r.fromHeight + 0.05
+          ? `from ${r.fromHeight.toFixed(1)} to ${r.toHeight.toFixed(1)} pt tall`
+          : "";
+      const how = [wide, tall].filter((x) => x !== "").join(" and ");
+      return `its box ${wide === "" ? "grown" : "widened"} within the printed cell it sits in, ${how}, so it shows${every === "" ? " more of it" : every}, a change to the form itself: ${TELL}`;
+    });
+  // PDFKit (Preview) lays a several-line value out itself from the box's top, whatever the appearance draws; only a
+  // value that starts with a line break starts below the words there.
+  const under = a.underPrint.some((x) => x === anchor)
+    ? [
+        "drawn below the words printed in its box; a viewer that lays the value out itself from the box's top, as Preview does, sets its first line over them unless the value starts with \\n",
+      ]
+    : [];
+  const ruled = a.overRules.some((x) => x === anchor)
+    ? [
+        "drawn between the rules printed across its box; Preview lays the value out itself from the box's top and draws a line of it over one of those rules; a value that starts with \\n starts a line lower there",
+      ]
+    : [];
+  return [...repaired, ...widened, ...resized, ...formSize, ...wrapped, ...under, ...ruled, ...cut];
+}
+
+function fillLines(f: SaveFacts, a: PdfApplied): string[] {
+  const out: string[] = [];
+  for (const x of a.fields) {
+    if (x.skipped) continue;
+    const notes = fieldNotes(a, x.anchor);
+    out.push(
+      `${named(f, x.anchor)}: ${shown(x.before)} → ${shown(x.after)}${notes.length === 0 ? "" : `; ${notes.join("; ")}`}`,
+    );
+    const base = new Map(f.entries.map((e) => [e.anchor, e.value] as const));
+    for (const s of a.shared.filter((y) => y.of === x.anchor)) {
+      const after = shown(s.after);
+      if (s.readOnly) out.push(`  the form copies it to ${named(f, s.anchor)} on page ${s.page}`);
+      else if (after.replace(/^"|"$/gu, "") !== (base.get(s.anchor) ?? ""))
+        out.push(`  with it, ${named(f, s.anchor)} is now ${after}`);
+    }
+  }
+  for (const c of a.computed)
+    out.push(`${named(f, c.anchor)}, computed again: ${c.before} → ${c.after}`);
+  for (const c of a.notComputed)
+    out.push(
+      `${named(f, c.anchor)}: the form computes it with a script, which this save did not run: a viewer that runs the form's scripts fills it in, and one that does not shows ${shown(c.shown) === '""' ? "it blank" : shown(c.shown)}`,
+    );
+  const listed = new Set<string>(a.shared.map((s) => s.anchor));
+  for (const x of f.fills.folded.filter((y) => !listed.has(y.item.entry.anchor)))
+    out.push(
+      `${named(f, x.item.entry.anchor)}: unticked by the tick of fields.md line ${x.with.line}, one choice`,
+    );
+  const alone = aloneOf(f, a);
+  if (alone.length > 0)
+    out.push(
+      `Kept only in the form's AcroForm layer, since its XFA data has no place for them: ${alone.map((x) => named(f, x)).join("; ")}. A viewer that draws this form from its XFA layer may show them blank.`,
+    );
+  return out;
+}
+
+/** The written fields a hybrid form's XFA data has no place for. */
+const aloneOf = (f: SaveFacts, a: PdfApplied): string[] =>
+  a.fields.flatMap((x) =>
+    !x.skipped && f.entries.find((e) => e.anchor === x.anchor)?.prefix.includes(ONE_LAYER) === true
+      ? [x.anchor]
+      : [],
+  );
+
+const CHANGE = {
+  added: "added",
+  replied: "added as a reply",
+  changed: "changed",
+  removed: "removed",
+} as const;
+
+/**
+ * What the saved file keeps of the values and notes of ours this save replaced: a value replaced stays readable in
+ * its own earlier revision, and the user is to know which values those are.
+ */
+function historyLines(f: SaveFacts, last: PdfApplied): string[] {
+  if (last.withdrawn === null) return [];
+  if (last.withdrawn === "dropped")
+    return [
+      "History: the file is what came in plus one revision of yours, so no earlier value or note text of yours can be read from it.",
+    ];
+  const replaced = [...(f.fills.applied?.replaced ?? []), ...(f.notes.applied?.replaced ?? [])];
+  const notes = (f.notes.applied?.annotations ?? []).some(
+    (n) => n.change === "changed" || n.change === "removed",
+  );
+  const what = [
+    ...(replaced.length === 0
+      ? []
+      : [`the earlier values of ${[...new Set(replaced)].map((a) => named(f, a)).join("; ")}`]),
+    ...(notes ? ["the earlier text of the notes you changed or removed"] : []),
+  ].join(", and ");
+  const why =
+    last.withdrawn === "kept_signed"
+      ? "the file is signed, and a signature covers its earlier revisions"
+      : "a revision not written by ao follows your earlier save";
+  return [`History: ${why}, so ${what} can still be read from the file: say so in your reply.`];
+}
+
+/**
+ * The line each note the save wrote answers: a value in a printed place by the place's anchor, a change or a removal
+ * by the note's, a new note or reply in its turn. The notes come back in the file's order, not the lines'.
+ */
+function sentFor(f: SaveFacts, a: PdfApplied): (NoteChange | undefined)[] {
+  const sent = f.notes.sent;
+  const fresh = sent.filter(
+    (s) => s.place === null && s.item.note !== undefined && s.item.change === undefined,
+  );
+  let k = 0;
+  return a.annotations.map((n) => {
+    const on = /^\{([^}\s]+)\}/u.exec(n.on ?? "")?.[1];
+    const byPlace = on === undefined ? undefined : sent.find((s) => s.place === on);
+    const byNote = sent.find((s) => s.item.change === n.anchor || s.item.remove === n.anchor);
+    const added = n.change === "added" || n.change === "replied";
+    return byPlace ?? byNote ?? (added ? fresh[k++] : undefined);
+  });
+}
+
+function noteLines(f: SaveFacts, a: PdfApplied): string[] {
+  const sents = sentFor(f, a);
+  const added = a.annotations.some(
+    (n, i) => (n.change === "added" || n.change === "replied") && sents[i]?.place === null,
+  );
+  const signed = !added
+    ? []
+    : [
+        f.author === ""
+          ? "The new notes carry no author's name; a save's --author \"<name>\" signs them."
+          : `The new notes are signed "${f.author}".`,
+      ];
+  return [
+    ...a.annotations.map((n, i) => {
+      const sent = sents[i];
+      const line = sent?.line ?? null;
+      const place = n.place === null ? "" : `; ${n.place}`;
+      if (sent?.place !== null && sent?.place !== undefined)
+        return `${named(f, sent.place)}: ${placeValues(f, sent.place, n)}${place}`;
+      const where = n.on === null ? `on page ${n.page}` : `on page ${n.page}, on ${short(n.on)}`;
+      return `notes.md${line === null ? "" : ` line ${line}`}: a ${n.kind} ${CHANGE[n.change]} ${where}${place}`;
+    }),
+    ...signed,
+  ];
+}
+
+/** A printed place's value before and after a save wrote, changed or took out the note written in it. */
+function placeValues(f: SaveFacts, anchor: string, n: PdfApplied["annotations"][number]): string {
+  const e = f.entries.find((x) => x.anchor === anchor);
+  const box = e?.kind === "box";
+  const was = box ? (e.value === "" ? "unchecked" : e.value) : `"${short(e?.value ?? "")}"`;
+  const now =
+    n.change === "removed"
+      ? box
+        ? "unchecked"
+        : '""'
+      : box
+        ? "checked"
+        : `"${short(n.text ?? "")}"`;
+  return `${was} → ${now}`;
+}
+
+function problemLines(f: SaveFacts): string[] {
+  const refused = [
+    ...f.fills.refused.map((r) => ({
+      where: named(f, r.item.entry.anchor),
+      why: reasonWords(r.reason, nameOf(f), r.engine),
+    })),
+    ...f.notes.refused.map((r) => ({
+      where: `${r.item.file}${r.item.line === null ? "" : ` line ${r.item.line}`} ${r.item.name}`,
+      why: reasonWords(r.reason, nameOf(f), r.engine),
+    })),
+  ];
+  const lines = [
+    ...f.problems.map((p) => ({
+      where: `${p.file}${p.line === null ? "" : ` line ${p.line}`} ${p.name}`,
+      why: p.why,
+    })),
+    ...refused,
+  ];
+  return lines.length === 0 ? [] : ["Not written:", ...lines.map((x) => `  ${x.where}: ${x.why}.`)];
+}
+
+const KIND: Readonly<Record<string, string>> = {
+  approval: "approval signature",
+  certification: "certification",
+  doc_timestamp: "document timestamp",
+  usage_rights: "usage rights signature",
+};
+
+/** `open`: lines the save did not write, or values left to fix, after which nothing is said to be done. */
+function keptLines(a: PdfApplied, alone: number, open: boolean): string[] {
+  const sigs = a.signatures.map((s) => {
+    const by = s.signer === null ? "" : ` by "${s.signer}"`;
+    const state =
+      s.state === "bytes_unchanged" ? "its signed bytes are unchanged" : "it is not in the copy";
+    const lock = s.locks
+      ? " No field its lock names changed; a strict validator such as pyHanko 0.38 still rates any revision added after a field lock as a change beyond form filling."
+      : "";
+    const noted = s.annotated ? annotatedRevision(s.kind) : null;
+    const strict = noted === null ? "" : ` But ${noted}.`;
+    return `The ${KIND[s.kind] ?? s.kind}${by} allows this, and ${state}.${lock}${strict}`;
+  });
+  const layer =
+    a.secondLayer.state !== "in_step"
+      ? ""
+      : alone === 0
+        ? " The form's second (XFA) layer is kept in step."
+        : a.secondLayer.fields > 0
+          ? " The form's second (XFA) layer is kept in step for the other fields."
+          : "";
+  const all = a.readBack.pdfium === a.readBack.of && a.readBack.pdfjs === a.readBack.of;
+  // A form that computes fields this save did not is not whole, whatever the read-back says.
+  const whole = !all
+    ? ""
+    : a.notComputed.length > 0
+      ? ", as written; the fields above that the form computes are not"
+      : open
+        ? ", as written"
+        : ", as written: the file shows these values, and nothing more needs checking";
+  const read =
+    a.readBack.of === 0
+      ? []
+      : [
+          `Read back by PDFium and PDF.js: ${a.readBack.pdfium} and ${a.readBack.pdfjs} of ${a.readBack.of}${whole}.${layer}`,
+        ];
+  const pages = a.surfaces.some((s) => "page" in s.surface && s.state === "proven_unchanged");
+  const named = a.surfaces.flatMap((s) =>
+    "named" in s.surface && s.state === "proven_unchanged"
+      ? [
+          s.surface.named === "fields"
+            ? `the ${s.surface.count ?? "other"} fields not named`
+            : `the ${s.surface.named.replace("_", " ")}`,
+        ]
+      : [],
+  );
+  const same = [...(pages ? ["the pages' content"] : []), ...named];
+  return [
+    ...sigs,
+    ...read,
+    ...(same.length === 0 ? [] : [`Proven unchanged: ${same.join(", ")}.`]),
+  ];
+}
+
+const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** The receipt's first line: what was saved and where it went in the file, or why nothing was. */
+function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): string {
+  if (last === undefined)
+    return asked
+      ? `Not saved: no line of ${f.name}'s folder could be written, and the file is as it was.`
+      : `Nothing was written: no line of ${f.name}'s folder asks for a change.`;
+  const fields = f.fills.applied?.fields.filter((x) => !x.skipped).length ?? 0;
+  const all = f.notes.applied?.annotations.length ?? 0;
+  const places = f.notes.sent.slice(0, all).filter((s) => s.place !== null).length;
+  const what =
+    [
+      fields > 0 ? counted(fields, "field") : "",
+      places > 0 ? counted(places, "printed place") : "",
+      all > places ? counted(all - places, "note") : "",
+    ]
+      .filter((x) => x !== "")
+      .join(" and ") || "nothing new";
+  // A save that folds the earlier saves of ours keeps the file as it came in, not the file it started from.
+  const where = last.folded
+    ? "with your earlier saves in one revision after the file as it came in, which is unchanged"
+    : `in one revision added after the file's first ${last.written?.prefixBytes.toLocaleString("en-US") ?? "?"} bytes, which are unchanged`;
+  return `Saved ${f.name}: ${what}, ${where}.`;
+}
+
+/**
+ * What a viewer still draws wrong in the saved file, each field by its line, with the fix the folder can make, fields
+ * an earlier save wrote included: a receipt that says nothing more needs checking ends the work.
+ */
+function leftLines(f: SaveFacts, a: PdfApplied): string[] {
+  const preview = [
+    ...a.overRules.map((x) => `${named(f, x)} (a line of it over a rule printed across the box)`),
+    ...a.underPrint.map((x) => `${named(f, x)} (its first line over the words printed in the box)`),
+  ];
+  const cut = [...new Set(a.cut.map((c) => c.anchor))].map((x) => named(f, x));
+  return [
+    ...(preview.length === 0
+      ? []
+      : [
+          `Left to fix in Preview, which lays a several-line value out itself from the top of its box: ${preview.join("; ")}. In fields.md write each value again starting with \\n, with \\n at each line break and not " / ", and save: Preview then starts it a line lower.`,
+        ]),
+    ...(cut.length === 0
+      ? []
+      : [
+          `Left to fix: ${cut.join("; ")}: its box does not show the whole value, as its line above says. Write it shorter in fields.md and save, or say in your reply what is cut off.`,
+        ]),
+  ];
+}
+
+export interface PdfReceipt {
+  readonly text: string;
+  /** What a viewer still draws wrong, with its fix: printed after all else the save says, so it is read last. */
+  readonly left: readonly string[];
+}
+
+export function pdfReceipt(f: SaveFacts): PdfReceipt {
+  const applied = [f.fills.applied, f.notes.applied].filter((a) => a !== null);
+  const last = applied.at(-1);
+  const asked = f.problems.length + f.fills.refused.length + f.notes.refused.length > 0;
+  const left = last === undefined ? [] : leftLines(f, last);
+  const head = headLine(f, last, asked);
+  const gone =
+    f.gone === 0
+      ? []
+      : [
+          `${counted(f.gone, "field line")} gone from fields.md changed nothing; the folder holds them again.`,
+        ];
+  const alone = f.fills.applied === null ? 0 : aloneOf(f, f.fills.applied).length;
+  const text = [
+    head,
+    ...(f.fills.applied === null ? [] : fillLines(f, f.fills.applied)),
+    ...(f.notes.applied === null ? [] : noteLines(f, f.notes.applied)),
+    ...(last === undefined ? [] : historyLines(f, last)),
+    ...problemLines(f),
+    ...gone,
+    ...(last === undefined ? [] : keptLines(last, alone, asked || left.length > 0)),
+  ].join("\n");
+  return { text, left };
+}

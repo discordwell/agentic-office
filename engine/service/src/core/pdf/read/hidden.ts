@@ -1,0 +1,229 @@
+// Hidden facts: what a person would not see but a reader of the file's text, or an agent, would. Text that is
+// invisible outside an OCR layer over a scan, white on nothing darker, outside the crop box, or under a later opaque
+// fill or image (the drawn-box "redaction"); hidden fields and notes; scripts; layers that start off; and earlier
+// revisions. Printed in every header.
+import type { EngineDoc, PdfHiddenFact } from "@agentic-office/contracts";
+import type { ObjRef, Rect } from "@agentic-office/types";
+import type { ObjectDoc, PdfValue } from "../objects/index.ts";
+import { isGenerated, outsideCrop, type EngineChar, type PlacedChar } from "./lines.ts";
+import { COVERING, coverOf, isWhite } from "./text-kind.ts";
+import { arrayAt, at, catalogOf, dictAt, nameAt, textAt } from "./values.ts";
+
+type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
+
+export interface PageHiddenInput {
+  /** 1-based. */
+  readonly page: number;
+  readonly chars: readonly EngineChar[];
+  readonly objects: readonly PageObject[];
+  readonly w: number;
+  readonly h: number;
+}
+
+const holds = (outer: Rect, inner: Rect, slack = 0.5): boolean =>
+  inner.x0 >= outer.x0 - slack &&
+  inner.x1 <= outer.x1 + slack &&
+  inner.top >= outer.top - slack &&
+  inner.bottom <= outer.bottom + slack;
+
+const centre = (r: Rect): Rect => {
+  const x = (r.x0 + r.x1) / 2;
+  const y = (r.top + r.bottom) / 2;
+  return { x0: x, x1: x, top: y, bottom: y };
+};
+
+/** An image, or a path that fills with no transparency: it hides what it is drawn over. */
+const opaque = (o: PageObject): boolean =>
+  o.opaque && (o.kind === "image" || (o.kind === "path" && o.fill !== null));
+/** Paint that a white glyph would show against. */
+const darkUnder = (o: PageObject): boolean =>
+  o.kind === "image" || (o.kind === "path" && o.fill !== null && !isWhite(o.fill));
+
+/** A page whose covering image is a scan: its invisible text is the scan's OCR layer, not hidden text. */
+export const hasScan = (objects: readonly PageObject[], w: number, h: number): boolean =>
+  objects.some((o) => o.kind === "image" && coverOf(o.rect, w, h) >= COVERING);
+
+const invisible = (c: EngineChar): boolean => c.mode === 3 || c.mode === 7 || c.alpha === 0;
+
+/** White on no darker paint drawn before it. */
+const whiteChar = (c: EngineChar, objects: readonly PageObject[]): boolean =>
+  !invisible(c) &&
+  isWhite(c.color) &&
+  !objects.some((o) => o.index < c.obj && darkUnder(o) && holds(o.rect, centre(c.rect)));
+
+/** A character no person sees on the page: white on white, or invisible with no scan under it. */
+export const unseen = (c: PlacedChar, objects: readonly PageObject[], scan: boolean): boolean =>
+  (c.invisible && !scan) || whiteChar(c.c, objects);
+
+/** A fill a person reads as black: each channel at most a fifth of full. */
+const dark = (rgb: string | null): boolean =>
+  rgb !== null &&
+  /^#[0-9a-f]{6}$/iu.test(rgb) &&
+  [1, 3, 5].every((i) => Number.parseInt(rgb.slice(i, i + 2), 16) <= 0x33);
+
+/**
+ * The black boxes the page's content draws: opaque fills of a dark colour, at least 3 points each way and under half
+ * the page, with no visible text drawn on them (a heading's dark band carries its words), as a person draws a box over
+ * what they withhold. Where each sits is the read's to say.
+ */
+export function darkBoxes(p: PageHiddenInput): Rect[] {
+  const shown = p.chars.filter((c) => !isGenerated(c) && !invisible(c) && c.ch.trim() !== "");
+  const fills = p.objects.flatMap((o) =>
+    o.kind === "path" && o.opaque && dark(o.fill) && coverOf(o.rect, p.w, p.h) < 0.5
+      ? [{ rect: o.rect, first: o.index, area: areaOf(o.rect) }]
+      : [],
+  );
+  const boxes = tiled(fills).filter(
+    (b) =>
+      b.rect.x1 - b.rect.x0 >= 3 &&
+      b.rect.bottom - b.rect.top >= 3 &&
+      coverOf(b.rect, p.w, p.h) < 0.5 &&
+      !shown.some((c) => c.obj > b.first && holds(b.rect, centre(c.rect))),
+  );
+  return joined(boxes.map((b) => b.rect));
+}
+
+interface Piece {
+  readonly rect: Rect;
+  /** The index of its first drawn path. */
+  readonly first: number;
+  /** The area its paths fill. */
+  readonly area: number;
+}
+
+const areaOf = (r: Rect): number => (r.x1 - r.x0) * (r.bottom - r.top);
+
+/** A rectangle's position across or down, and its band the other way to the half point: a row's or a column's key. */
+const AXES = {
+  across: { from: (r: Rect) => r.x0, to: (r: Rect) => r.x1, band: (r: Rect) => [r.top, r.bottom] },
+  down: { from: (r: Rect) => r.top, to: (r: Rect) => r.bottom, band: (r: Rect) => [r.x0, r.x1] },
+} as const;
+
+/** Pieces of one band that meet end to end along `axis`, each run as one piece while its paths fill nine tenths of it. */
+function runsAlong(pieces: readonly Piece[], axis: keyof typeof AXES): Piece[] {
+  const a = AXES[axis];
+  const bands = new Map<string, Piece[]>();
+  for (const p of pieces) {
+    const key = a
+      .band(p.rect)
+      .map((v) => Math.round(v * 2))
+      .join(" ");
+    bands.set(key, [...(bands.get(key) ?? []), p]);
+  }
+  const out: Piece[] = [];
+  for (const band of bands.values()) {
+    let run: Piece | null = null;
+    for (const p of [...band].sort((x, y) => a.from(x.rect) - a.from(y.rect))) {
+      const rect: Rect | null =
+        run === null || a.from(p.rect) > a.to(run.rect) + 0.5
+          ? null
+          : {
+              x0: Math.min(run.rect.x0, p.rect.x0),
+              top: Math.min(run.rect.top, p.rect.top),
+              x1: Math.max(run.rect.x1, p.rect.x1),
+              bottom: Math.max(run.rect.bottom, p.rect.bottom),
+            };
+      if (run !== null && rect !== null && run.area + p.area >= 0.9 * areaOf(rect))
+        run = { rect, first: Math.min(run.first, p.first), area: run.area + p.area };
+      else {
+        if (run !== null) out.push(run);
+        run = p;
+      }
+    }
+    if (run !== null) out.push(run);
+  }
+  return out;
+}
+
+/**
+ * Fills that tile one rectangle edge to edge, as one: a box may be drawn as many thin strips, each under the size
+ * test alone. A run that leaves gaps, as a barcode's bars do, stays apart.
+ */
+const tiled = (fills: readonly Piece[]): Piece[] => runsAlong(runsAlong(fills, "across"), "down");
+
+/** Boxes that touch, or sit within 2 points of each other, as one: a bar drawn as a run of cells is one box. */
+function joined(boxes: readonly Rect[]): Rect[] {
+  const near = (a: Rect, b: Rect): boolean =>
+    a.x0 <= b.x1 + 2 && b.x0 <= a.x1 + 2 && a.top <= b.bottom + 2 && b.top <= a.bottom + 2;
+  const out: Rect[] = [];
+  for (const box of boxes) {
+    let r = box;
+    for (let i = out.length - 1; i >= 0; i--) {
+      const o = out[i];
+      if (o === undefined || !near(o, r)) continue;
+      r = {
+        x0: Math.min(o.x0, r.x0),
+        top: Math.min(o.top, r.top),
+        x1: Math.max(o.x1, r.x1),
+        bottom: Math.max(o.bottom, r.bottom),
+      };
+      out.splice(i, 1);
+    }
+    out.push(r);
+  }
+  return out;
+}
+
+/**
+ * The characters a later opaque fill or image hides, by their index in the page's characters: drawn text, and on a
+ * scan the invisible layer's words under a box drawn after the scan.
+ */
+export function coveredChars(p: PageHiddenInput): Set<number> {
+  const scans = p.objects.filter(
+    (o) => o.kind === "image" && coverOf(o.rect, p.w, p.h) >= COVERING,
+  );
+  const afterScan = (o: PageObject): boolean => scans.some((s) => o.index > s.index);
+  const out = new Set<number>();
+  p.chars.forEach((c, i) => {
+    if (isGenerated(c) || outsideCrop(c.rect, p.w, p.h)) return;
+    // A text layer's glyph boxes are its font's, often taller than the word a box was drawn over: its centre decides.
+    const over = (o: PageObject, r: Rect): boolean =>
+      opaque(o) && holds(o.rect, r) && !scans.includes(o);
+    const hidden = invisible(c)
+      ? p.objects.some((o) => over(o, centre(c.rect)) && afterScan(o))
+      : c.obj >= 0 && p.objects.some((o) => o.index > c.obj && over(o, c.rect));
+    if (hidden) out.add(i);
+  });
+  return out;
+}
+
+/**
+ * The text facts of one page, counting every character the file draws, blanks between words included. A fact of
+ * blanks alone is not reported: a template's invisible spacers hide nothing a reader could act on.
+ */
+export function pageTextFacts(p: PageHiddenInput): PdfHiddenFact[] {
+  const scan = hasScan(p.objects, p.w, p.h);
+  const drawn = p.chars.filter((c) => !isGenerated(c));
+  const inside = drawn.filter((c) => !outsideCrop(c.rect, p.w, p.h));
+  const visible = inside.filter((c) => !invisible(c));
+  const hidden = coveredChars(p);
+  const covered = p.chars.filter((_, i) => hidden.has(i));
+  const facts = [
+    ["invisible_text", scan ? [] : inside.filter((c) => invisible(c))],
+    ["white_text", visible.filter((c) => whiteChar(c, p.objects))],
+    ["text_outside_crop", drawn.filter((c) => outsideCrop(c.rect, p.w, p.h))],
+    ["covered_text", covered],
+  ] as const;
+  return facts.flatMap(([fact, cs]) =>
+    cs.some((c) => c.ch.trim() !== "") ? [{ fact, page: p.page, chars: cs.length }] : [],
+  );
+}
+
+/** Optional content groups that start off: the default configuration's /OFF list, or all not /ON under /BaseState /OFF. */
+export function layersOff(doc: ObjectDoc): PdfHiddenFact[] {
+  const props = dictAt(doc, catalogOf(doc), "OCProperties");
+  if (props === null) return [];
+  const value: PdfValue = { t: "dict", v: props };
+  const d = at(doc, value, "D");
+  const refs = (list: readonly PdfValue[]): ObjRef[] =>
+    list.flatMap((v) => (v.t === "ref" ? [v.v] : []));
+  const on = new Set(refs(arrayAt(doc, d, "ON")));
+  const off =
+    nameAt(doc, d, "BaseState") === "OFF"
+      ? refs(arrayAt(doc, value, "OCGs")).filter((r) => !on.has(r))
+      : refs(arrayAt(doc, d, "OFF"));
+  return [...new Set(off)].map((ref) => ({
+    fact: "layer_off" as const,
+    layer: textAt(doc, { t: "ref", v: ref }, "Name") ?? ref,
+  }));
+}

@@ -1,0 +1,69 @@
+// A save's batches under the call's limit (whole.ts). The first pass over the book always goes; a later one goes only
+// while the time left holds it, the turn's close (about a pass's work again) and the layout of the saved file (up to
+// twice the layout before). The lines of the calls not sent are not written: they stay in the folder as the agent
+// wrote them, and the receipt says a save again writes them.
+import { batchesOf, type Call, type Problem } from "@agentic-office/service/ao/xlsx";
+import type { FileId } from "@agentic-office/types";
+import type { Limit } from "../limit.ts";
+import type { SheetTurn } from "./engine.ts";
+import type { Sent } from "./send.ts";
+import { sendWhole, type Pace } from "./whole.ts";
+
+export interface SentWithin {
+  readonly sent: Sent;
+  /** A line for each line of the folder whose edits no call sent. */
+  readonly unsent: readonly Problem[];
+}
+
+/**
+ * A pass is taken as long as the longest so far, and at least twice the layout before: one the core refused early
+ * stopped short of its retry, which reads and writes the whole book.
+ */
+function paceOf(limit: Limit, layoutMs: number): Pace {
+  let longest = 0;
+  let passes = 0;
+  return {
+    go: () => passes === 0 || limit.left() > 2 * Math.max(longest, 2 * layoutMs) + 2 * layoutMs,
+    async time(work) {
+      const started = performance.now();
+      try {
+        return await work();
+      } finally {
+        longest = Math.max(longest, performance.now() - started);
+        passes++;
+      }
+    },
+  };
+}
+
+export async function sendWithin(
+  t: SheetTurn,
+  file: FileId,
+  base: number,
+  calls: readonly Call[],
+  limit: Limit,
+  layoutMs: number,
+): Promise<SentWithin> {
+  const pace = paceOf(limit, layoutMs);
+  const applied: Sent["applied"][number][] = [];
+  const refused: Sent["refused"][number][] = [];
+  const late: Call[] = [];
+  for (const batch of batchesOf(calls)) {
+    const r = await sendWhole(t, file, base, batch, pace);
+    applied.push(...r.sent.applied);
+    refused.push(...r.sent.refused);
+    late.push(...r.late);
+  }
+  const why = `not written, since ao answers within ${limit.seconds} s and its time ran out first: the line stays in the folder, and a save again writes it`;
+  const unsent = new Map<string, Problem>();
+  for (const call of late)
+    for (const { edit } of call.items)
+      for (const line of edit.from.lines.length === 0 ? [null] : edit.from.lines)
+        unsent.set(`${edit.from.file}:${line}`, {
+          file: edit.from.file,
+          line,
+          text: edit.from.after,
+          why,
+        });
+  return { sent: { applied, refused, said: [] }, unsent: [...unsent.values()] };
+}

@@ -1,0 +1,77 @@
+// A formula through a sheet rename or a sheet delete: a rename prints every reference that names the sheet with the
+// new name, quoted as it needs; a delete leaves the text and names each reference that reads the sheet, a structured
+// reference to a table on it among them, as a broken reference. A 3D reference whose span holds the deleted sheet
+// refuses the op, since Excel would move its end or drop the sheet from it (inferred).
+import type { SheetKey } from "@agentic-office/types";
+import {
+  renameTokens,
+  tokenizeFormula,
+  type FormulaSite,
+  type Prefix,
+} from "../../formula/index.ts";
+import type { WorkbookModel } from "../../sml/index.ts";
+import type { FormulaShift } from "../formulas.ts";
+import type { AnyChange, SheetRemoval, TabChange } from "../types.ts";
+
+const same = (a: string | null, b: string): boolean =>
+  a !== null && a.toLowerCase() === b.toLowerCase();
+
+/** The sheet each table lives on, by name without case, for structured references. */
+export function tableSheets(model: WorkbookModel): (name: string) => SheetKey | null {
+  const by = new Map<string, SheetKey>();
+  for (const s of model.sheets) for (const t of s.tables) by.set(t.name.toLowerCase(), s.key);
+  return (name) => by.get(name.toLowerCase()) ?? null;
+}
+
+type Reading = "reads" | "spans" | "no";
+
+/** Whether a prefix reads the deleted sheet: names it, or spans it as a 3D reference. */
+function readsSheet(p: Prefix, site: FormulaSite, c: SheetRemoval): Reading {
+  if (p.book !== null || p.first === null) return "no";
+  if (p.last === null) return same(p.first, c.name) ? "reads" : "no";
+  const at = [site.sheets.key(p.first), site.sheets.key(p.last)].map((k) =>
+    k === null ? null : site.sheets.position(k),
+  );
+  const [x, y] = at;
+  if (x === null || y === null || x === undefined || y === undefined) return "no";
+  return c.position >= Math.min(x, y) && c.position <= Math.max(x, y) ? "spans" : "no";
+}
+
+function ok(stored: string, text: string, broken: readonly string[]): FormulaShift {
+  return { ok: true, text, changed: text !== stored, grown: false, plain: text, broken };
+}
+
+/** `stored`, a formula on `site.host` as the file holds it, after the tab change. */
+export function tabFormula(
+  stored: string,
+  site: FormulaSite,
+  c: TabChange,
+  tables: (name: string) => SheetKey | null,
+): FormulaShift {
+  const t = tokenizeFormula(stored);
+  if (!t.ok) return { ok: false, why: "unparsed" };
+  if (c.kind === "rename") return ok(stored, renameTokens(t.tokens, c.from, c.to).text, []);
+  const broken: string[] = [];
+  for (const k of t.tokens.list) {
+    if (k.kind !== "ref") continue;
+    const text = stored.slice(k.start, k.end);
+    if (k.prefix !== null) {
+      const r = readsSheet(k.prefix, site, c);
+      if (r === "spans") return { ok: false, why: "three_d_reference" };
+      if (r === "reads") broken.push(text);
+    } else if (k.target.kind === "structured" && k.target.table !== "") {
+      if (tables(k.target.table) === c.sheet) broken.push(text);
+    }
+  }
+  return ok(stored, stored, broken);
+}
+
+/** The text names the sheet: a fail-closed test for a formula the tokenizer cannot read. */
+export const namesSheet = (text: string, name: string): boolean =>
+  text.toLowerCase().includes(name.toLowerCase());
+
+/** The name of the sheet a change is about, as a formula's text names it before the change. */
+export function changedName(model: WorkbookModel, c: AnyChange): string {
+  if ("kind" in c) return c.kind === "rename" ? c.from : c.name;
+  return model.sheets.find((s) => s.key === c.sheet)?.name ?? "";
+}

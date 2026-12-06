@@ -1,0 +1,138 @@
+# agentic-office
+
+`ao` lets an AI agent edit Word files, workbooks, decks and PDFs that already exist, with the agent's own file tools.
+`ao open` lays a file out as a folder of plain text files beside it. The agent edits those files. `ao save` writes
+the edits into the file, keeps everything the agent did not change, and prints a receipt of what changed.
+
+The repository holds `ao`, the skill that tells an agent how to use it, and a Claude Code plugin that carries both.
+"agentic-office" is a working name.
+
+## What it does with each format
+
+| Format         | What a save does                                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Word (`.docx`) | Writes the edits as tracked changes when the file tracks changes or `--track` is given, else directly.                                   |
+| Workbook       | Writes cells, rows, sheets, formulas and charts, then works out every formula again.                                                     |
+| Deck (`.pptx`) | Writes slides with their text, tables, charts and notes, and draws the slides it changed where LibreOffice is installed.                 |
+| PDF            | Fills form fields and writes notes, as one revision added after the file's own bytes, so the bytes a signature covers stay as they were. |
+
+Tracked changes carry the name `--author` gives, "Agent" when none. `ao new` makes a new Word file (plain, or in
+another file's styles), a workbook or a deck. A PDF cannot be made from nothing, and a PDF's printed text is not
+changed.
+
+## The verbs
+
+| Command                                             | What it does                                                                                                |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `ao open <file> [--fresh] [--track] [--author <n>]` | Lays the file out as the folder `<file>.ao/` beside it, and prints the folder's guide.                      |
+| `ao save <file> [--track] [--author <n>] [--close]` | Writes the folder's edits into the file, and prints the receipt.                                            |
+| `ao new <file> [--like <other.docx>]`               | Makes a new `.docx`, `.xlsx` or `.pptx`, and lays it out as `open` does.                                    |
+| `ao undo <file>`                                    | Puts the file back as it was before the folder's last save.                                                 |
+| `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed.                   |
+| `ao find <file.pptx> <words>`                       | Names every place a deck holds the words, its charts' data and properties too.                              |
+| `ao close <file> [--discard]`                       | Removes the folder. It refuses while the folder holds edits that no save took.                              |
+| `ao mcp`                                            | Serves `open`, `new`, `save`, `undo`, `look`, `find` and `close` as MCP tools on standard input and output. |
+
+`ao` with no arguments prints every option.
+
+## What a save tells you
+
+Each save prints a receipt. It says what changed, in the words a reader of the document would use. It names each
+edited line it could not write, with why and what to write instead; the rest of the edits are written. It names
+the parts of the file it proved unchanged. A PDF's receipt also says that the signatures are kept and how many of
+the file's first bytes are as they were. `ao undo` takes a save back.
+
+## Install
+
+The plugin's launcher takes the executable for macOS or Linux, on arm64 or x64. A release also has one for Windows
+on x64, to run by hand; it is not yet tested on Windows.
+
+### As a Claude Code plugin
+
+```sh
+claude plugin marketplace add discordwell/agentic-office
+claude plugin install office@agentic-office
+```
+
+The plugin brings the skill, `ao` on the Bash tool's PATH, and `ao mcp` as an MCP server. The first time it runs,
+its launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the machine from this repository's
+release of the plugin's version. It checks the file's SHA-256 against the table that the plugin itself carries
+(`plugin/skills/office/scripts/release.txt`), never against one it downloads, and runs nothing whose SHA-256
+differs. It keeps the executable in the plugin's data folder, else in `~/.cache/agentic-office`, else in a folder of
+its own under the temporary folder, whichever it can write.
+
+### As an MCP server for another client
+
+Install the executable as below, then add it to the client's MCP settings:
+
+```json
+{ "mcpServers": { "ao": { "command": "/path/to/ao", "args": ["mcp"] } } }
+```
+
+The client edits the folder's files with its own file tools.
+
+### As an executable
+
+Each release has one executable a platform: `ao-darwin-arm64`, `ao-darwin-x64`, `ao-linux-arm64`, `ao-linux-x64`
+and `ao-win32-x64.exe`, with `SHA256SUMS`. It needs no Node.js. On Linux on x64, for example:
+
+```sh
+v=https://github.com/discordwell/agentic-office/releases/download/v0.1.0
+curl -fL -O "$v/ao-linux-x64" -O "$v/SHA256SUMS"
+grep ' ao-linux-x64$' SHA256SUMS | sha256sum -c
+chmod +x ao-linux-x64 && mv ao-linux-x64 ~/.local/bin/ao
+```
+
+On macOS, check it with `shasum -a 256 -c` in place of `sha256sum -c`. The macOS executables are signed ad hoc, so
+macOS runs one that `curl` downloaded; a file a browser downloaded is quarantined, and macOS opens it only after
+`xattr -d com.apple.quarantine <file>`.
+
+### With Codex, by hand
+
+Install the executable as `ao` on the PATH, as above. Then copy `plugin/skills/office/` into the project's
+`.agents/skills/office/`. Codex finds the skill there. Without `ao` on the PATH, the skill runs its launcher, which
+needs the network once to download the executable.
+
+### What else it uses
+
+`ao look`, and the drawing of a deck's changed slides, need LibreOffice for Word files, workbooks and decks. Set
+`SOFFICE` to its `soffice` when it is not on the PATH. Without it, `ao` edits and saves and says that it drew
+nothing.
+
+## Build from source
+
+You need pnpm, at the version that `packageManager` in `package.json` names. pnpm installs the Node.js version that
+`devEngines` names.
+
+| Command                  | What it does                                                                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/check.sh`       | Installs from the lockfile as it is, then runs the type check, the tests and the build. It is the repository's own check.          |
+| `scripts/build-local.sh` | Builds `ao` for this machine into `dist/` and writes its path and SHA-256 into this platform's line of the plugin's `release.txt`. |
+| `scripts/release.sh`     | Builds a release into `release/v<version>/` and writes the plugin's table of its URLs and SHA-256s.                                |
+
+After `scripts/build-local.sh`, install the plugin from this folder: `claude plugin marketplace add <this folder>`,
+then `claude plugin install office@agentic-office`.
+
+`pnpm run build` builds `ao` for this machine and for macOS on arm64 into `dist/`. Each build for another platform
+starts from Node.js's own binary of the same version, which it downloads from nodejs.org and checks against the
+SHA-256 in `pnpm-lock.yaml`. `scripts/release.sh` builds all five that way, and signs the two macOS ones ad hoc:
+with `codesign` on macOS, else with `rcodesign`, which it downloads and checks against the SHA-256 the script pins.
+
+## Layout
+
+| Folder            | What it holds                                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `kernel/`         | The small shared parts the engine is built on: ids, the tool contract, the worker host, hashing.                             |
+| `engine/`         | The four format engines, the session, the save and the folder mapping, as a library.                                         |
+| `host/`           | The file on disk as the engine's version door, and the side store beside the file.                                           |
+| `cli/`            | `ao` itself, and its build into one executable.                                                                              |
+| `plugin/`         | The Claude Code plugin: its manifest, its MCP server entry, and `skills/office/`, the skill with the launcher and its table. |
+| `bench/`          | The generators that make the decks and workbooks `ao`'s tests run on, and the task files those tests open.                   |
+| `.claude-plugin/` | The marketplace entry that lists the plugin.                                                                                 |
+| `scripts/`        | The check, the local build and the release build.                                                                            |
+
+## Licence
+
+Apache-2.0. See `LICENSE`. `NOTICE` lists the licences of the packages that `ao` is built with, the works the
+engine's data is taken from, and the source and licence of the files that are not code. A release carries
+`LICENSE`, `NOTICE`, Node.js's licence and IronCalc's third-party notices beside the executables.

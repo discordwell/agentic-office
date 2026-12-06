@@ -1,0 +1,122 @@
+// The engines ao's typed sessions run on, one of each a process, each started when the first file that needs it opens:
+// IronCalc for workbooks, PDFium and PDF.js for PDFs, the font metrics for decks. Where the host has a converter
+// (host.ts), it converts too: PDFium draws its pages and a deck's slides, and doc.render is served.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  NO_ATTACHMENTS,
+  NO_CALCULATOR,
+  NO_FONTS,
+  NO_PDFIUM,
+  NO_PDFJS,
+  NO_RENDERER,
+  type DocSessionDeps,
+  type SessionAttachments,
+} from "@agentic-office/contracts";
+import type { FileId } from "@agentic-office/types";
+import { ironCalc, ironCalcHost } from "@agentic-office/runtime/calc";
+import { slideRenderer } from "@agentic-office/runtime/deck";
+import {
+  pdfiumEngine,
+  pdfiumHost,
+  pdfjsHost,
+  pdfjsReader,
+  type PdfiumEngine,
+  type PdfjsReader,
+} from "@agentic-office/runtime/pdf";
+import { packMetrics } from "@agentic-office/service/core/fit";
+import { officeConverter, type OfficeConverter } from "@agentic-office/service/render";
+import type { WorkerHost } from "@agentic-office/tools/worker-host";
+import { limitedCalc, type LimitedCalc } from "./calc-limit.ts";
+import { aoHost } from "@agentic-office/host/host";
+import { limitedHost, type Limit } from "./limit.ts";
+
+export type TypedFormat = "xlsx" | "pptx" | "pdf";
+type Engines = Pick<
+  DocSessionDeps,
+  "calculator" | "fonts" | "renderer" | "attachments" | "pdfium" | "pdfjs" | "converter"
+>;
+
+export interface Ports {
+  /** The engines a session of this format is given. */
+  of(format: TypedFormat): Engines;
+  /** Ends every worker started. */
+  close(): Promise<void>;
+}
+
+const IMAGE = /\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf)$/iu;
+
+/** The image files in `dir`, each a file a deck's picture can be made from, by its name. */
+function imagesIn(dir: string): SessionAttachments {
+  const names = (): string[] => readdirSync(dir).filter((n) => IMAGE.test(n));
+  const fileOf = (name: string): FileId => `image:${name}` as FileId;
+  return {
+    list: () => names().map((name) => ({ name, file: fileOf(name) })),
+    read: (name) => {
+      const hit = names().find((n) => n === name);
+      return Promise.resolve(
+        hit === undefined
+          ? null
+          : { file: fileOf(hit), bytes: new Uint8Array(readFileSync(join(dir, hit))) },
+      );
+    },
+  };
+}
+
+/**
+ * `images`: the folder whose image files a deck's new pictures are made from; null for none. `limit`: the call's, by
+ * which every conversion ends, and every engine call of work raced against it: none works on after the call's
+ * answer.
+ */
+export function aoPorts(
+  env: NodeJS.ProcessEnv,
+  images: string | null = null,
+  limit: Limit | null = null,
+): Ports {
+  const transport = aoHost().converter(env, limit);
+  const converter: OfficeConverter | null = transport === null ? null : officeConverter(transport);
+  const bounded = <I, O>(host: WorkerHost<I, O>): WorkerHost<I, O> =>
+    limit === null ? host : limitedHost(host);
+  let calc: LimitedCalc | null = null;
+  const calculator = (): LimitedCalc => {
+    if (calc !== null) return calc;
+    const engine = ironCalc(bounded(ironCalcHost()));
+    calc =
+      limit === null
+        ? { calculator: engine, close: () => engine.close() }
+        : limitedCalc(engine, limit);
+    return calc;
+  };
+  let pdfium: PdfiumEngine | null = null;
+  let pdfjs: PdfjsReader | null = null;
+  // The deck renderer's own PDFium worker, ended with the ports.
+  let slides: ReturnType<typeof pdfiumHost> | null = null;
+  const drawer = (): PdfiumEngine => (pdfium ??= pdfiumEngine(bounded(pdfiumHost())));
+  const base: Engines = {
+    calculator: NO_CALCULATOR,
+    fonts: NO_FONTS,
+    renderer: NO_RENDERER,
+    attachments: NO_ATTACHMENTS,
+    pdfium: converter === null ? NO_PDFIUM : drawer(),
+    pdfjs: NO_PDFJS,
+    ...(converter === null ? {} : { converter }),
+  };
+  return {
+    of(format) {
+      if (format === "xlsx") return { ...base, calculator: calculator().calculator };
+      if (format === "pdf")
+        return { ...base, pdfium: drawer(), pdfjs: (pdfjs ??= pdfjsReader(bounded(pdfjsHost()))) };
+      const fonts = packMetrics();
+      const host = (slides ??= bounded(pdfiumHost()));
+      const renderer = converter === null ? NO_RENDERER : slideRenderer({ converter, fonts, host });
+      const attachments = images === null ? NO_ATTACHMENTS : imagesIn(images);
+      return { ...base, fonts, renderer, attachments };
+    },
+    async close() {
+      await calc?.close();
+      await pdfium?.close();
+      await pdfjs?.close();
+      await slides?.close();
+    },
+  };
+}

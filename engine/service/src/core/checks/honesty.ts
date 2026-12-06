@@ -1,0 +1,277 @@
+// The honesty check: rejecting the turn's own revisions gives the base with the turn's review decisions applied,
+// in text and in the properties, rows, cells and sections of every story; accepting them gives the texts the receipts
+// declared; and every other author's revision the turn did not decide is unchanged, while each it decided is gone.
+// Every revision kind is decided, so the check is silent for none. In tracked mode a change the turn left untracked
+// fails reject_differs. In either mode every new revision carries the turn's stamp (wrong_author): undo finds a turn's
+// revisions by it after an outside save renumbers their ids. A session that counts its earlier turns' changes as its
+// own (TurnStamp.earlier) may write over them, so those are rejected on both sides: the base's, after its decisions,
+// and the draft's, with the turn's own.
+import type {
+  CheckContext,
+  CheckResult,
+  CheckStatement,
+  DocState,
+  ReviewDecision,
+} from "@agentic-office/contracts";
+import { ownStamp, type AnchorId, type OpId, type RevisionKey } from "@agentic-office/types";
+import { blockIndex } from "../revisions/registry/blocks.ts";
+import { newRevisions, revisionsOf } from "../revisions/registry/index.ts";
+import { decideRevisions } from "../revisions/write/index.ts";
+import { bindAnchors } from "../anchors/bind.ts";
+import { viewOf } from "../projection/view.ts";
+import { byAnchor, keyedStories, shownStories, type Shown } from "./blocks.ts";
+import { constructStatements } from "./constructs.ts";
+import { commentFacts, type CommentFact } from "../comments/threads.ts";
+import { commentStatements, rootIn } from "./comments.ts";
+import { storyPrints, type Print } from "./structure.ts";
+import { attr, readDocument } from "../wml/index.ts";
+
+/** The first block of each story where the two drafts' texts part, and the stories where they do. */
+function firstDifferences(
+  base: readonly (readonly Shown[])[],
+  got: readonly (readonly Shown[])[],
+): { statements: CheckStatement[]; stories: Set<string> } {
+  const statements: CheckStatement[] = [];
+  const stories = new Set<string>();
+  base.forEach((story, s) => {
+    const other = got.find((g) => g[0]?.scope === story[0]?.scope) ?? got[s] ?? [];
+    const n = Math.max(story.length, other.length);
+    for (let i = 0; i < n; i++) {
+      const b = story[i];
+      const g = other[i];
+      if (b?.text === g?.text) continue;
+      const anchor = b?.anchor ?? g?.anchor;
+      stories.add(b?.scope ?? g?.scope ?? "");
+      if (anchor !== undefined)
+        statements.push({
+          kind: "honesty.reject_differs",
+          anchor,
+          base: b?.text ?? "",
+          got: g?.text ?? "",
+        });
+      return;
+    }
+  });
+  return { statements, stories };
+}
+
+const SHOWN = 160;
+const cut = (s: string): string => (s.length > SHOWN ? `${s.slice(0, SHOWN)}…` : s);
+
+/** The first print where two lists of a story's prints part, as a statement. */
+function firstPrintDifference(
+  want: readonly Print[],
+  have: readonly Print[],
+  anchorOf: (p: Print) => AnchorId | null,
+): CheckStatement | null {
+  for (let i = 0; i < Math.max(want.length, have.length); i++) {
+    const w = want[i];
+    const h = have[i];
+    if (w?.what === h?.what && w?.text === h?.text) continue;
+    return {
+      kind: "honesty.properties_differ",
+      anchor: w === undefined ? null : anchorOf(w),
+      what: w?.what ?? h?.what ?? "paragraph",
+      base: cut(w?.text ?? ""),
+      got: cut(h?.text ?? ""),
+    };
+  }
+  return null;
+}
+
+/** Each story whose text did not already differ, but comments: where the two drafts' structures first part. */
+function structureDifferences(
+  expected: DocState,
+  got: DocState,
+  skip: ReadonlySet<string>,
+  fresh: ReadonlySet<string>,
+): CheckStatement[] {
+  const have = storyPrints(got, fresh, true);
+  const index = blockIndex(bindAnchors(viewOf(expected.doc), expected.anchors));
+  return storyPrints(expected, fresh, true).flatMap((story) => {
+    if (skip.has(story.scope) || story.scope === "cmt") return [];
+    const other = have.find((h) => h.scope === story.scope)?.prints ?? [];
+    const d = firstPrintDifference(story.prints, other, (p) => index.anchorAt(story.part, p.at));
+    return d === null ? [] : [d];
+  });
+}
+
+/** The base with the turn's decisions applied, op by op, as the review ops made them. */
+export function withDecisions(base: DocState, decisions: readonly ReviewDecision[]): DocState {
+  const byOp = new Map<OpId, ReviewDecision[]>();
+  for (const d of decisions) byOp.set(d.op, [...(byOp.get(d.op) ?? []), d]);
+  let state = base;
+  for (const group of byOp.values()) {
+    const r = decideRevisions(
+      state,
+      group.map((d) => d.key),
+      group[0]?.choice ?? "accept",
+    );
+    if (r.ok) state = r.state;
+  }
+  return state;
+}
+
+/** The changes of the session's earlier own turns that a state holds (ownStamp less the turn's own date). */
+const earlierOwn = (s: DocState, ctx: CheckContext): RevisionKey[] =>
+  revisionsOf(s.doc)
+    .entries.filter((r) => r.date !== ctx.stamp.date && ownStamp(ctx.stamp, r.author, r.date))
+    .map((r) => r.key);
+
+function foreignChanged(base: DocState, draft: DocState, ctx: CheckContext): CheckStatement[] {
+  const decided = new Set(ctx.decisions.flatMap((d) => [d.key, ...d.with]));
+  const now = revisionsOf(draft.doc).byKey;
+  const out: CheckStatement[] = [];
+  for (const r of revisionsOf(base.doc).entries) {
+    if (ownStamp(ctx.stamp, r.author, r.date)) continue;
+    const later = now.get(r.key);
+    if (decided.has(r.key)) {
+      if (later !== undefined) out.push({ kind: "honesty.decision_missing", rev: r.key });
+      continue;
+    }
+    const same =
+      later !== undefined &&
+      later.kind === r.kind &&
+      later.author === r.author &&
+      later.date === r.date &&
+      later.text === r.text;
+    if (!same) out.push({ kind: "honesty.foreign_revision_changed", rev: r.key });
+  }
+  return out;
+}
+
+/**
+ * The receipts' texts as the accepted draft holds them. The line shows a block whose mark the turn's own pending
+ * deletion removes apart from the next one (projection/flatten.ts, joinsNext); Accept joins them into the next
+ * block's element, which keeps its anchor (merges.ts, remap.ts), so the first's text leads the next's and its anchor
+ * goes.
+ */
+function acceptedTexts(draft: DocState, ctx: CheckContext): Map<AnchorId, string | null> | null {
+  const want = new Map(ctx.declared.map((d) => [d.anchor, d.text]));
+  const stories = shownStories(draft);
+  if (stories === null) return null;
+  const shown = byAnchor(stories);
+  const own = (r: { readonly author: string | null; readonly date: string | null }): boolean =>
+    r.author === ctx.stamp.author && r.date === ctx.stamp.date;
+  const text = (a: AnchorId): string => (want.has(a) ? want.get(a) : shown.get(a)?.text) ?? "";
+  for (const s of bindAnchors(viewOf(draft.doc), draft.anchors).stories)
+    s.story.blocks.forEach((b, i) => {
+      const [anchor, next] = [s.anchors[i], s.anchors[i + 1]];
+      const mark = b.source.k === "p" ? b.source.para.mark : null;
+      if (anchor === undefined || next === undefined || mark?.kind !== "del" || !own(mark)) return;
+      want.set(next, `${text(anchor)}${text(next)}`);
+      want.set(anchor, null);
+    });
+  return want;
+}
+
+function acceptDiffers(
+  accepted: DocState,
+  draft: DocState,
+  ctx: CheckContext,
+): CheckStatement[] | null {
+  const stories = shownStories(accepted);
+  const want = acceptedTexts(draft, ctx);
+  if (stories === null || want === null) return null;
+  const now = byAnchor(stories);
+  const out: CheckStatement[] = [];
+  for (const [anchor, text] of want) {
+    const got = now.get(anchor)?.text;
+    if (text === null ? got === undefined : got === text) continue;
+    out.push({ kind: "honesty.accept_differs", anchor, receipt: text ?? "", got: got ?? "" });
+  }
+  return out;
+}
+
+/**
+ * The w:ids of comments the draft holds and the base does not, and of the threads they reply to: a reply may move its
+ * thread's range to kept words, where Word shows it (comments/visible.ts). Also those the base holds and the draft
+ * does not, a deleted thread's (delete_comment), whose markers went with it; comments.ts judges each as a thread.
+ */
+function freshComments(base: DocState, draft: DocState): Set<string> {
+  const was = commentFacts(base);
+  const now = commentFacts(draft) ?? new Map<string, CommentFact>();
+  const fresh = [...now.keys()].filter((id) => was?.has(id) !== true);
+  const threads = new Set(fresh.map((id) => rootIn(now, id)));
+  const gone = [...(was?.keys() ?? [])].filter((id) => !now.has(id));
+  return new Set([...[...now.keys()].filter((id) => threads.has(rootIn(now, id))), ...gone]);
+}
+
+/**
+ * "bookmark <w:id>" of each bookmark of the draft whose name a live op of the turn declared (add_bookmark): no
+ * revision records one, so Reject keeps it, and it changes no text.
+ */
+function ownBookmarks(draft: DocState, ctx: CheckContext): string[] {
+  const names = new Set(
+    (ctx.constructs ?? []).flatMap((c) => (c.kind === "bookmark" ? [c.key] : [])),
+  );
+  const out: string[] = [];
+  if (names.size === 0) return out;
+  for (const { named: n } of readDocument(draft.doc).stories)
+    for (let i = 0; i < n.t.count; i++)
+      if (n.name[i] === "w:bookmarkStart" && names.has(attr(n, i, "w", "name") ?? ""))
+        out.push(`bookmark ${attr(n, i, "w", "id") ?? ""}`);
+  return out;
+}
+
+/** The stories but the comments story, which is compared as threads (comments.ts). */
+const texts = (stories: readonly (readonly Shown[])[]): (readonly Shown[])[] =>
+  stories.filter((s) => s[0]?.scope !== "cmt");
+
+const result = (statements: CheckStatement[]): CheckResult => ({
+  check: "honesty",
+  state: statements.length === 0 ? "pass" : "fail",
+  statements,
+});
+
+export function checkHonesty(base: DocState, draft: DocState, ctx: CheckContext): CheckResult {
+  const own = newRevisions(base.doc, draft.doc);
+  const stamped: CheckStatement[] = own
+    .filter((r) => r.author !== ctx.stamp.author || r.date !== ctx.stamp.date)
+    .map((r) => ({ kind: "honesty.wrong_author", rev: r.key, author: r.author }));
+  const unsafe = own.filter((e) => e.shape !== null);
+  if (unsafe.length > 0)
+    return result([
+      ...stamped,
+      ...unsafe.map((e): CheckStatement => ({
+        kind: "honesty.own_revision_unsafe",
+        rev: e.key,
+        shape: e.shape ?? "malformed_markup",
+      })),
+    ]);
+  const keys = own.map((e) => e.key);
+  const rejected = decideRevisions(draft, [...keys, ...earlierOwn(draft, ctx)], "reject");
+  const accepted = decideRevisions(draft, keys, "accept");
+  const expected = withDecisions(base, ctx.decisions);
+  const prior = decideRevisions(expected, earlierOwn(expected, ctx), "reject");
+  if (!rejected.ok || !accepted.ok || !prior.ok)
+    return { check: "honesty", state: "silent", statements: [] };
+  const want = keyedStories(prior.state);
+  const back = keyedStories(rejected.state);
+  const accept = acceptDiffers(accepted.state, draft, ctx);
+  const comments = commentStatements(base, draft, ctx, expected);
+  if (want === null || back === null || accept === null || comments === null)
+    return { check: "honesty", state: "silent", statements: [] };
+  const text =
+    ctx.mode === "tracked"
+      ? firstDifferences(texts(want), texts(back))
+      : { statements: [], stories: new Set<string>() };
+  const structure =
+    ctx.mode === "tracked"
+      ? structureDifferences(
+          prior.state,
+          rejected.state,
+          text.stories,
+          new Set([...freshComments(base, draft), ...ownBookmarks(draft, ctx)]),
+        )
+      : [];
+  return result([
+    ...stamped,
+    ...text.statements,
+    ...structure,
+    ...accept,
+    ...foreignChanged(base, draft, ctx),
+    ...comments,
+    ...constructStatements(base, draft, ctx),
+  ]);
+}

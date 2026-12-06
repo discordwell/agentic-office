@@ -1,0 +1,122 @@
+// A paragraph format as a result line says it, and a styles.md line's, which names its style.
+import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
+import type { DocOp, SetParagraph, SetTable } from "@agentic-office/types";
+import { paraLookWords } from "@agentic-office/contracts/marks";
+import { STYLES_FILE } from "../docx/diff/index.ts";
+import { BORDER_WORDS } from "../docx/render/look-words.ts";
+
+/** "Georgia, 14 pt, colour 1F3864, bold": a style's face as a result line says it. */
+function faceWords(op: SetParagraph): (string | null)[] {
+  const on = (v: boolean | undefined, word: string): string | null =>
+    v === undefined ? null : v ? word : `not ${word}`;
+  return [
+    op.font ?? null,
+    op.size === undefined ? null : `${op.size} pt`,
+    op.color === undefined ? null : `colour ${op.color}`,
+    on(op.bold, "bold"),
+    on(op.italic, "italic"),
+  ];
+}
+
+/** A paragraph's own indent and tab stops set or taken off, in the line's words. */
+function ownWords(op: SetParagraph): string[] {
+  const indent =
+    op.indent === undefined ? [] : op.indent === null ? ["its own indent taken off"] : [];
+  const tabs =
+    op.tabs === undefined ? [] : (op.tabs ?? []).length === 0 ? ["its tab stops taken off"] : [];
+  // An indent set to none prints no look word: say it.
+  const none =
+    op.indent !== undefined && op.indent !== null && paraLookWords(op.indent, []).length === 0
+      ? ["no indent"]
+      : [];
+  return [...indent, ...tabs, ...none, ...paraLookWords(op.indent ?? null, op.tabs ?? [])];
+}
+
+/** "style spaced: 8 pt after, line 1.15": a paragraph format as a result line says it. */
+export function spacingWords(op: SetParagraph): string {
+  const face = faceWords(op).filter((w): w is string => w !== null);
+  const said = [
+    ...face,
+    op.spaceBefore === undefined ? null : `${op.spaceBefore} pt before`,
+    op.spaceAfter === undefined ? null : `${op.spaceAfter} pt after`,
+    op.lineSpacing === undefined ? null : `line ${op.lineSpacing}`,
+    op.keepWithNext === undefined
+      ? null
+      : op.keepWithNext
+        ? "keep with next"
+        : "not kept with next",
+    op.align === undefined ? null : `aligned ${op.align}`,
+    op.pageBreakBefore === undefined
+      ? null
+      : op.pageBreakBefore
+        ? "page break before"
+        : "no page break before",
+    op.border === undefined
+      ? null
+      : `${BORDER_WORDS[op.border] ?? "no border"}${op.borderColor === undefined ? "" : ` in ${op.borderColor}`}`,
+    op.shade === undefined ? null : op.shade === "none" ? "no shading" : `shaded ${op.shade}`,
+    ...ownWords(op),
+  ].filter((w): w is string => w !== null);
+  const head = face.length > 0 ? "style changed" : "style spaced";
+  return `${op.toStyle === true ? `${head}, for all its paragraphs` : "spaced"}: ${said.join(", ")}`;
+}
+
+/**
+ * A styles.md line spaces its style through one of its paragraphs (diff/styles.ts), so its words name the style, not
+ * that paragraph; null for any other change.
+ */
+export function styledWords(
+  base: FolderBase,
+  c: Extract<FolderChange, { c: "format" }>,
+  op: DocOp,
+): string | null {
+  if (c.at.file !== STYLES_FILE || op.op !== "set_paragraph") return null;
+  const b = base.blocks.get(c.anchor)?.block;
+  return b !== undefined && "style" in b ? `the ${b.style} ${spacingWords(op)}` : null;
+}
+
+/** A table's own look: its style, its rows kept whole, its borders. */
+export function tableWords(op: SetTable): string {
+  const said = [
+    op.tableStyle === undefined ? null : `table style ${op.tableStyle}`,
+    op.breakAcrossPages === undefined
+      ? null
+      : op.breakAcrossPages
+        ? "rows may split across pages"
+        : "rows not split",
+    op.borders === undefined ? null : `${op.borders} borders`,
+    op.headerRow === undefined
+      ? null
+      : op.headerRow
+        ? "first row repeats at the top of each page"
+        : "first row no longer repeats",
+    op.widths === undefined
+      ? null
+      : `column widths ${op.widths.map((x) => (x === null ? "kept" : `${x} pt`)).join(", ")}`,
+  ].filter((w): w is string => w !== null);
+  return `table set: ${said.join(", ")}`;
+}
+
+/**
+ * A table's look (diff/looks.ts) as one line, not a line per cell: its own look, its rows kept on one page and its
+ * cells spaced; null for any other change.
+ */
+export function tableLookWords(
+  base: FolderBase,
+  c: Extract<FolderChange, { c: "format" }>,
+): string | null {
+  const ops = c.ops.flatMap((op) => (op.op === "set_paragraph" ? [op] : []));
+  const own = c.ops.flatMap((op) => (op.op === "set_table" ? [op] : []));
+  if (base.blocks.get(c.anchor)?.block.kind !== "table" || ops.length + own.length !== c.ops.length)
+    return null;
+  const sample = ops.find((op) => op.keepWithNext !== true) ?? ops[0];
+  const { keepWithNext: _kept, ...cells } = sample ?? { op: "set_paragraph", anchor: c.anchor };
+  const said = [
+    ...own.map(tableWords),
+    ops.some((op) => op.keepWithNext === true)
+      ? "kept on one page: each row but the last kept with the next"
+      : null,
+    Object.keys(cells).length > 2 ? `cells ${spacingWords(cells)}` : null,
+  ].filter((w): w is string => w !== null);
+  return said.length === 0 ? null : said.join("; ");
+}

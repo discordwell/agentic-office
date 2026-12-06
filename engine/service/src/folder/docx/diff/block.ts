@@ -1,0 +1,247 @@
+// A paired block line against its base line: its [META], marker and label, then its text. A style tag, a heading
+// level or a list change is a format operation; a fact in [META] or a computed label is the document's and is
+// refused when changed. A line with a refused part saves nothing, and every problem of the line carries one line
+// to write.
+import type { TextBlock } from "@agentic-office/contracts";
+import type {
+  FolderChange,
+  FolderNote,
+  FolderProblem,
+  LineFaces,
+} from "@agentic-office/contracts/folder";
+import {
+  isFaceWord,
+  isParaLookWord,
+  tokensMatchText,
+  type FaceOf,
+} from "@agentic-office/contracts/marks";
+import type { AnchorId, DocOp, SetList } from "@agentic-office/types";
+import { LIKE, metaFace, printFace, restoredOps, shownFaces } from "./faces.ts";
+import { blockText, type BlockLine, type BlockParts } from "./line.ts";
+import { formatRefusal, problem, readOnly, type Refusal } from "./problems.ts";
+import { spacingWord } from "./styles.ts";
+import { diffText, withTrail, type TextDiff } from "./text.ts";
+
+/** What set_list is told beside its anchor: a list to join, or a new list's kind, at a level. */
+export type ListFields = Pick<SetList, "like" | "kind" | "level">;
+
+/** The words [META] holds that are facts the folder shows, not a style. */
+export const FACTS: ReadonlySet<string> = new Set(["all hidden", "other formatting"]);
+const OTHER = "other formatting";
+
+export interface BlockContext {
+  readonly expressible: ReadonlySet<DocOp["op"]>;
+  /** The style a line of this marker key has with no tag. */
+  readonly defaultStyle: (key: string) => string | undefined;
+  /** The style the document's headings of a level have. */
+  readonly headingStyle: (level: number) => string;
+  /** How a paragraph turned into an item of `level` joins a list; null when it cannot. */
+  readonly listOf: (level: number) => ListFields | null;
+  /** Atoms the agent's lines hold as often as the base's (atomRefusal). */
+  readonly elsewhere: ReadonlySet<string>;
+  /** A block's content controls by tag, in order, where a save can fill one. */
+  readonly controls: (anchor: AnchorId) => readonly string[];
+  /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
+  readonly typedMarks: boolean;
+  /** A block's faces where the folder shows them (render/faces.ts). */
+  readonly faces?: (anchor: AnchorId) => LineFaces | undefined;
+}
+export interface Outcome {
+  readonly changes: FolderChange[];
+  readonly problems: FolderProblem[];
+  readonly notes: FolderNote[];
+}
+
+/** A line's style tag: the first word of its [ ] that is no fact, face word, look word, or like. */
+export const tagOf = (meta: readonly string[]): string | null =>
+  meta.find(
+    (m) =>
+      !FACTS.has(m) && !isFaceWord(m) && !isParaLookWord(m) && !spacingWord(m, {}) && !LIKE.test(m),
+  ) ?? null;
+const factsOf = (meta: readonly string[]): string => meta.filter((m) => FACTS.has(m)).join(" · ");
+const keyOf = (p: BlockParts): string =>
+  p.marker === null ? "" : p.marker.m === "heading" ? "#".repeat(p.marker.level) : "-";
+
+function styleOf(p: BlockParts, ctx: BlockContext): string | undefined {
+  const tag = tagOf(p.meta) ?? ctx.defaultStyle(keyOf(p));
+  if (tag !== undefined) return tag;
+  return p.marker?.m === "heading" ? ctx.headingStyle(p.marker.level) : undefined;
+}
+
+/** The operations a changed tag or marker asks for: a style, then the list. */
+function partOps(a: AnchorId, was: BlockParts, now: BlockParts, ctx: BlockContext): DocOp[] | null {
+  const ops: DocOp[] = [];
+  const wasItem = was.marker?.m === "item" ? was.marker.level : null;
+  const isItem = now.marker?.m === "item" ? now.marker.level : null;
+  const style = styleOf(now, ctx);
+  // A paragraph made an item with no tag takes the look set_list gives it, as Word's list buttons do.
+  const listLook = wasItem === null && isItem !== null && tagOf(now.meta) === null;
+  if (style !== styleOf(was, ctx) && !(style === undefined && listLook)) {
+    if (style === undefined) return null;
+    ops.push({ op: "set_style", anchor: a, style });
+  }
+  if (wasItem !== null && isItem === null) ops.push({ op: "set_list", anchor: a, remove: true });
+  else if (wasItem === null && isItem !== null) {
+    const list = ctx.listOf(isItem);
+    if (list === null) return null;
+    ops.push({ op: "set_list", anchor: a, ...list });
+  } else if (wasItem !== null && isItem !== null && wasItem !== isItem)
+    ops.push({ op: "set_list", anchor: a, level: isItem - 1 });
+  return ops;
+}
+
+function partWords(was: BlockParts, now: BlockParts): string {
+  if (tagOf(was.meta) !== tagOf(now.meta))
+    return `The style tag was changed from [${tagOf(was.meta) ?? "none"}] to [${tagOf(now.meta) ?? "none"}].`;
+  if (was.marker?.m === "heading" && now.marker?.m === "heading")
+    return `The heading level was changed from ${was.marker.level} to ${now.marker.level}.`;
+  return "The line's marker was changed.";
+}
+
+export function diffBlock(
+  b: TextBlock,
+  was: BlockLine,
+  now: BlockLine,
+  ctx: BlockContext,
+): Outcome {
+  const a = b.anchor;
+  const clears = clearsLook(was, now) && ctx.expressible.has("format_runs");
+  const { refused, fix } = partChecks(was, now, clears);
+  const asked = partOps(a, was, { ...now, meta: fix.meta }, ctx);
+  let ops = asked ?? [];
+  if (asked === null || ops.some((o) => !ctx.expressible.has(o.op))) {
+    refused.push(formatRefusal(partWords(was, now)));
+    fix.meta = was.meta;
+    fix.marker = was.marker;
+    fix.label = was.label;
+    ops = [];
+  }
+  const { text, print } = faceText(a, was, now, ctx);
+  refused.push(...text.refused);
+  // An emptied hidden paragraph would read back without its [all hidden] fact; its line goes whole.
+  const emptied = was.meta.includes("all hidden") && text.text?.after === "";
+  if (emptied)
+    refused.push(readOnly("A hidden paragraph is not emptied; delete its line to delete it."));
+  if (refused.length > 0) {
+    const kept = emptied ? { ...fix, text: was.text } : { ...fix, text: text.instead };
+    const instead = blockText(a, kept, emptied ? undefined : print);
+    const wrote = blockText(a, now);
+    return {
+      changes: [],
+      problems: refused.map((r) => problem(r, now.at, wrote, instead)),
+      notes: [],
+    };
+  }
+  const changes: FolderChange[] = [];
+  const after =
+    text.text === null ? b.text : withTrail(b.text, text.text.after, tokensMatchText(was.text));
+  if (text.text !== null && after !== b.text)
+    changes.push({
+      c: "text",
+      anchor: a,
+      at: now.at,
+      before: b.text,
+      after,
+      exact: text.text.exact,
+      ...(text.marks.length === 0 ? {} : { marks: text.marks }),
+    });
+  const all = clears
+    ? [...clearOps(a, ops, now), ...text.ops.filter((o) => o.op !== "format_runs")]
+    : [...ops, ...text.ops];
+  if (all.length > 0) changes.push({ c: "format", anchor: a, at: now.at, ops: all });
+  return { changes, problems: [], notes: [...text.notes] };
+}
+
+/**
+ * A line whose hand-set look is taken off clears its runs' own properties, then the marks it shows go back:
+ * [other formatting] taken off, or every face word of its [ ], as a whole line's look is cleared in Word, so a
+ * style it takes gives its own bold and size.
+ */
+function clearsLook(was: BlockLine, now: BlockLine): boolean {
+  const faced = (meta: readonly string[]): boolean => meta.some(isFaceWord);
+  const other = was.meta.includes(OTHER) && !now.meta.includes(OTHER);
+  return other || (faced(was.meta) && !faced(now.meta));
+}
+
+/**
+ * A line's text against its base, each text with the face it shows (diff/faces.ts): its line's own face words under
+ * its span's, so a face changed on the line or on its words is a format of those words. `print` writes a refused
+ * line's text back with its spans.
+ */
+function faceText(
+  a: AnchorId,
+  was: BlockLine,
+  now: BlockLine,
+  ctx: BlockContext,
+): { readonly text: TextDiff; readonly print: FaceOf } {
+  const style = ctx.faces?.(a)?.style ?? {};
+  const own = metaFace(now.meta);
+  const text = diffText({
+    anchor: a,
+    at: now.at,
+    base: shownFaces(was.text, metaFace(was.meta), style),
+    now: shownFaces(now.text, own, style),
+    expressible: ctx.expressible,
+    elsewhere: ctx.elsewhere,
+    controls: ctx.controls(a),
+    typedMarks: ctx.typedMarks,
+  });
+  return { text, print: printFace(own, style) };
+}
+
+/**
+ * A line's operations once its hand-set formatting is cleared: a new style takes the paragraph's own properties
+ * off too, its runs' own properties are taken off, then the marks and faces the line shows are put back, since
+ * clearing takes them too. A style set again unchanged would be the core's no_change, so a line that keeps its style
+ * keeps its paragraph's own spacing.
+ */
+function clearOps(a: AnchorId, ops: readonly DocOp[], now: BlockLine): DocOp[] {
+  return [
+    ...ops.map((o) => (o.op === "set_style" ? { ...o, clear: true } : o)),
+    { op: "format_runs", anchor: a, clear: true },
+    ...restoredOps(a, now.meta, now.text),
+  ];
+}
+
+/** A line's parts as the line to write gives them. */
+interface Fix {
+  meta: readonly string[];
+  marker: BlockLine["marker"];
+  label: string | null;
+}
+
+/** The facts in [ ] and the computed label of a line, checked: what is refused, and the line's parts to write. */
+function partChecks(
+  was: BlockLine,
+  now: BlockLine,
+  clears: boolean,
+): { readonly refused: Refusal[]; readonly fix: Fix } {
+  const refused: Refusal[] = [];
+  const fix: Fix = { meta: now.meta, marker: now.marker, label: now.label };
+  const kept = clears ? was.meta.filter((m) => m !== OTHER) : was.meta;
+  if (factsOf(kept) !== factsOf(now.meta)) {
+    refused.push(readOnly(factWords(was.meta, now.meta)));
+    fix.meta = [
+      ...(tagOf(now.meta) === null ? [] : [tagOf(now.meta) as string]),
+      ...was.meta.filter((m) => FACTS.has(m)),
+      ...now.meta.filter((m) => isFaceWord(m) || isParaLookWord(m) || spacingWord(m, {})),
+    ];
+  }
+  const sameMarker = JSON.stringify(was.marker) === JSON.stringify(now.marker);
+  // A label left out is the document's to compute, so it is read as kept; one typed in its place is a change.
+  if (sameMarker && now.label !== null && was.label !== now.label) {
+    refused.push(readOnly(`⟨${was.label ?? ""}⟩ is computed by the document; keep it as it was.`));
+    fix.label = was.label;
+  }
+  return { refused, fix };
+}
+
+/** What a changed fact in [ ] says: what to write instead. */
+function factWords(was: readonly string[], now: readonly string[]): string {
+  const added = now.filter((m) => FACTS.has(m) && !was.includes(m));
+  if (added.includes(OTHER))
+    return "[other formatting] cannot be added: a save sets no hand-set font. Write the line without it.";
+  if (was.includes("all hidden") && !now.includes("all hidden"))
+    return "[all hidden] says the paragraph is hidden; keep it, or delete the line to delete the paragraph.";
+  return `[${factsOf(was)}] is a fact of the document the folder shows; keep it as it was.`;
+}

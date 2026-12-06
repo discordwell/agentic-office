@@ -1,0 +1,283 @@
+// A PDF write or revert as the kernel lands it: the reopened draft, the history entry the older- base rule reads
+// (each field a write changed, its sharers and its totals with it, by op), and the receipt once the kernel has moved
+// the draft. A revert's receipt names each field whose value came back, read from both drafts, and each total the
+// tools computed again as computed.
+import type {
+  DraftHistory,
+  FormatApply,
+  Landing,
+  PdfApplied,
+  PdfViewSwitches,
+} from "@agentic-office/contracts";
+import type { OpId } from "@agentic-office/types";
+import { storedOf, storedText } from "../../core/pdf/fill/index.ts";
+import { BESIDE, noteChanges, type MarkSaid } from "../../core/pdf/notes/index.ts";
+import { shownValue } from "../../core/pdf/projection/index.ts";
+import type { PdfModel } from "../../core/pdf/read/index.ts";
+import { pageOf, pdfApplied, sharedFields, shownFields } from "./receipt.ts";
+import type { PdfDraft, PdfView } from "./types.ts";
+
+type History = Omit<DraftHistory<string>, "draft">;
+type ReadBack = PdfApplied["readBack"];
+
+/** Each field a write's update changed, by the op that named it: a sharer and a total go with their op. */
+function changedBy(after: PdfDraft, firstOp: OpId): History["changed"] {
+  const facts = after.facts;
+  if (facts === null) return [];
+  const out = new Map<string, OpId>();
+  for (const f of facts.fill.fields) {
+    if (f.skipped) continue;
+    out.set(f.anchor, f.op);
+    for (const s of f.xfaShared) out.set(s, f.op);
+  }
+  for (const c of facts.fill.computed) {
+    const by = facts.fill.fields.find((f) => c.of.includes(f.anchor))?.op ?? firstOp;
+    out.set(c.anchor, by);
+  }
+  return [...out].map(([target, op]) => ({ target, by: { kind: "your_op" as const, op } }));
+}
+
+/** The notes this write added, changed or removed, as the draft before it and the draft after it read. */
+function annotationsOf(
+  prev: PdfModel,
+  now: PdfModel,
+  facts: NonNullable<PdfDraft["facts"]>,
+  arm: PdfViewSwitches,
+  firstOp: OpId,
+): PdfApplied["annotations"] {
+  return noteChanges(prev, now, arm).map((c) => {
+    const made =
+      facts.noted.find((n) => n.ref === c.ref) ?? facts.moved.find((n) => n.ref === c.ref);
+    const replies = now.notes.find((n) => n.ref === c.ref)?.replyTo ?? null;
+    return {
+      op:
+        made?.op ??
+        facts.sentNotes.find(
+          (s) =>
+            (s.note.op === "edit_note" || s.note.op === "remove_note") && s.note.note === c.anchor,
+        )?.op ??
+        firstOp,
+      anchor: c.anchor,
+      page: c.page,
+      kind: c.kind === "free_text" ? "printed note" : "note",
+      // A reply is about the note it answers, which its place names, not what its icon covers.
+      on: replies === null ? c.on : null,
+      change: c.change === "added" && replies !== null ? "replied" : c.change,
+      text: c.text,
+      place: made === undefined ? null : placeWords(made, c.kind === "free_text"),
+    };
+  });
+}
+
+const INCH = 72;
+
+/**
+ * Where a note's mark went, in words a reader of the page can check: what it covers, how far it is when away, and the
+ * line it sits by. A printed note beside what it is about says so; an icon there says nothing. A receipt silent
+ * about a box that covers part of what it notes lets a reply call the note beside it.
+ */
+function placeWords(made: MarkSaid, printed: boolean): string | null {
+  const said = whereWords(made, printed);
+  if (!made.after || made.where === "after") return said;
+  return `it marks the place just after those words${said === null ? ", with its icon beside it" : `; ${said}`}`;
+}
+
+/**
+ * The page's row a printed box's first line is level with, and the rows its height reaches beside: a box beside a
+ * table's row that runs several rows down reads as about the rows under it, so "beside it" alone says too little.
+ */
+function levelWords(made: MarkSaid): string {
+  const l = made.level;
+  if (l === null || l.row === null) return "";
+  const n = l.beside.length;
+  const last = l.beside.at(-1);
+  const reach =
+    last === undefined
+      ? ""
+      : `, and runs down beside ${n === 1 ? "one more row" : `${n} more rows`}, to "${last}"`;
+  return `, level with "${l.row}"${reach}`;
+}
+
+function whereWords(made: MarkSaid, printed: boolean): string | null {
+  const mark = printed ? "its box" : "its icon";
+  const away = `${(made.gap / INCH).toFixed(1)} in away`;
+  const list = made.touches.join(", ").replace(/, ([^,]*)$/u, " and $1");
+  const covers = made.touches.length === 0 ? "" : `, and covers ${list}`;
+  const level = printed ? levelWords(made) : "";
+  // The row a printed box is level with is named after the distance, so the place says only where it is.
+  const where = {
+    words: "at the end of their line",
+    margin: level === "" ? "in the margin level with it" : "in the margin",
+    beside: level === "" ? "level with it" : "on its row",
+  } as const;
+  switch (made.where) {
+    case "words":
+    case "margin":
+    case "beside":
+      if (made.gap > BESIDE) return `${mark} is ${where[made.where]}, ${away}${level}${covers}`;
+      if (covers !== "") return `${mark} is beside it${level}${covers}`;
+      return printed ? `${mark} is beside it${level}` : null;
+    case "after":
+      return `it marks the place just after those words, with its icon there${covers}`;
+    // Preview and PDFium draw each note by itself, so a reply over its parent's icon would show nothing new.
+    case "reply":
+      return `its icon is drawn as a reply, ${made.gap < 4 ? "next to" : `${away} from`} the note it answers and not over it${covers}; a viewer that threads comments also shows it in that note's thread`;
+    case "near":
+      return `there is no room level with it, so ${mark} is in the nearest free space, ${away}${made.by === null ? "" : `, by "${made.by}"`}${covers}`;
+    case "as_icon":
+      return `no free space near it holds its text in a box, so it is a note with an icon instead${covers}`;
+    case "over":
+      return `the page has no free space for ${mark}: it covers part of the page at its left edge${covers}`;
+    case "inside":
+      return insideWords(made.inside);
+  }
+}
+
+/** Where a printed note written in a place the page prints for an answer went, and at what size. */
+function insideWords(s: MarkSaid["inside"]): string {
+  if (s === null) return "it is written inside its printed place";
+  if (s.kind === "square") return "a cross is drawn inside its printed square, with no border";
+  if (s.kind === "boxes")
+    return `it is written one character to a box in its ${s.boxes} printed boxes, at ${s.size} pt, with no border`;
+  const lines = s.lines === 1 ? "on one line" : `on ${s.lines} lines`;
+  return `it is written inside its printed box ${lines} at ${s.size} pt, with no border`;
+}
+
+export interface WriteLanding {
+  /** The model of the draft the call was sent to. */
+  readonly prev: PdfModel;
+  readonly after: PdfDraft;
+  readonly applied: FormatApply<PdfDraft, "pdf"> & { readonly ok: true };
+  readonly firstOp: OpId;
+  readonly readBack: ReadBack;
+  readonly arm: PdfViewSwitches;
+}
+
+export function landPdfWrite(w: WriteLanding): Landing<PdfDraft, string, "pdf"> {
+  const { after } = w;
+  return {
+    state: after,
+    history: { changed: changedBy(after, w.firstOp), coordinates: null },
+    notes: w.applied.notes,
+    receipt: (envelope) => {
+      const facts = after.facts;
+      if (facts === null) throw new Error("a PDF write landed with no facts for its receipt");
+      const fields = shownFields(w.prev, after.model, facts.fill.fields, w.arm);
+      const shared = sharedFields(after.model, fields, w.arm);
+      return pdfApplied(
+        { ...facts, fill: { ...facts.fill, fields } },
+        shared,
+        w.readBack,
+        envelope,
+        annotationsOf(w.prev, after.model, facts, w.arm, w.firstOp),
+      );
+    },
+  };
+}
+
+type Back = Pick<PdfApplied, "fields" | "computed">;
+
+/** Each field whose value the revert brought back, as both drafts show it; a total the tools compute is `computed`. */
+function backFields(view: PdfView, after: PdfDraft, op: OpId, arm: PdfViewSwitches): Back {
+  const was = new Map((view.state.model.form?.fields ?? []).map((f) => [f.anchor, f]));
+  const out: {
+    fields: PdfApplied["fields"][number][];
+    computed: PdfApplied["computed"][number][];
+  } = { fields: [], computed: [] };
+  for (const f of after.model.form?.fields ?? []) {
+    const old = was.get(f.anchor);
+    if (old === undefined) continue;
+    const before = shownValue(old, view.state.model, arm);
+    const now = shownValue(f, after.model, arm);
+    if (before === now) continue;
+    const named = {
+      anchor: f.anchor,
+      label: arm.view === "plain" ? null : f.label.text,
+      fullName: f.fullName,
+    };
+    if (f.calc?.kind === "simple") {
+      out.computed.push({
+        ...named,
+        before,
+        after: now,
+        stored: storedText(storedOf(f)),
+        of: f.calc.of,
+      });
+      continue;
+    }
+    out.fields.push({
+      op,
+      ...named,
+      page: pageOf(after.model, f),
+      before,
+      after: now,
+      stored: storedText(storedOf(f)),
+      repaired: null,
+      skipped: false,
+      guard: "empty" as const,
+      xfaShared: [],
+    });
+  }
+  return out;
+}
+
+export interface RevertLanding {
+  readonly view: PdfView;
+  readonly after: PdfDraft;
+  readonly op: OpId;
+  readonly reverting: readonly OpId[];
+  readonly readBack: ReadBack;
+  /** The kept update's objects; null when nothing is kept and the draft is the base again. */
+  readonly written: PdfApplied["written"];
+  readonly arm: PdfViewSwitches;
+}
+
+/** A revert as op `op`: the base with the kept fills, and the fields whose value came back as its history. */
+export function landPdfRevert(r: RevertLanding): Landing<PdfDraft, string, "pdf"> {
+  const { fields, computed } = backFields(r.view, r.after, r.op, r.arm);
+  const kept = r.written !== null;
+  return {
+    state: r.after,
+    history: {
+      changed: [...fields, ...computed].map((f) => ({
+        target: f.anchor as string,
+        by: { kind: "your_op" as const, op: r.op },
+      })),
+      coordinates: null,
+    },
+    notes: [],
+    receipt: (envelope) => ({
+      ...envelope,
+      format: "pdf",
+      mode: "direct",
+      write: kept ? "appended" : "review_only",
+      asked: [
+        { op: r.op, kind: "revert_ops", target: r.reverting.map((n) => `op ${n}`).join(", ") },
+      ],
+      fields,
+      shared: [],
+      computed,
+      notComputed: [],
+      secondLayer: { state: "none", fields: 0 },
+      annotations: [],
+      pages: null,
+      marks: [],
+      marksElsewhere: [],
+      readBack: r.readBack,
+      written: r.written,
+      signatures: [],
+      drawnIn: [],
+      cut: [],
+      resized: [],
+      wrapped: [],
+      widened: [],
+      belowPrinted: [],
+      underPrint: [],
+      overRules: [],
+      withdrawn: null,
+      replaced: [],
+      folded: false,
+      surfaces: [],
+    }),
+  };
+}

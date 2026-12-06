@@ -1,0 +1,349 @@
+// Whole paragraphs as tracked changes: a new paragraph is its runs inside a w:ins and its mark marked inserted; a
+// deleted one has every run inside a w:del and its mark marked deleted (ECMA-376 17.13.5). Accepting either is what
+// direct mode writes (revisions/write/review.ts).
+import type { TurnStamp } from "@agentic-office/types";
+import { child, children, type Named } from "../../wml/index.ts";
+import { firstRun, tabRunLooks } from "../../ops/usual.ts";
+import { NOT_COPIED_LOOK, nextRunProps, withFormat, type RunFormat } from "./format.ts";
+import {
+  elementRange,
+  escapeAttribute,
+  spliceXml,
+  TOKEN,
+  tokenText,
+  type XmlSplice,
+} from "../../xml/index.ts";
+import type { RevisionIds } from "./ids.ts";
+import {
+  closeRevision,
+  markRevision,
+  openRevision,
+  runContent,
+  wAt,
+  type RevisionTag,
+  type W,
+} from "./xml.ts";
+
+const MARK_REVISIONS = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo", "w:rPrChange"]);
+const NOT_COPIED = new Set(["w:rPr", "w:sectPr", "w:pPrChange"]);
+const REMOVING = new Set(["w:del", "w:moveFrom"]);
+
+/**
+ * What a new paragraph takes its properties from: a w:p, none, or a paragraph style (null: the default) with the
+ * direct look most of its paragraphs carry (ops/usual.ts): pPr children after w:pStyle, and its runs' properties.
+ */
+export type ParagraphLike =
+  | number
+  | null
+  | {
+      readonly style: string | null;
+      readonly look?: {
+        readonly pPr: string;
+        readonly run: readonly { readonly name: string; readonly xml: string }[];
+        /** Each tab's own run look (ops/usual.ts tabLook). */
+        readonly tab?: readonly { readonly name: string; readonly xml: string }[];
+      };
+    };
+interface Copied {
+  readonly pPr: string;
+  readonly mark: string;
+  /** The text's run properties: a copied paragraph's first text run's look, else its mark's. */
+  readonly run: string;
+}
+
+/**
+ * Paragraph p's first text run's own look, less its revision records and the marks a line writes (and a copied line
+ * came out in the style's font); null with none.
+ */
+function textLook(n: Named, p: number): string | null {
+  const run = firstRun(n, p);
+  if (run < 0) return null;
+  const rPr = child(n, run, "w:rPr");
+  return (rPr < 0 ? [] : children(n, rPr))
+    .filter((c) => !MARK_REVISIONS.has(n.name[c] ?? "") && !NOT_COPIED_LOOK.has(n.name[c] ?? ""))
+    .filter((c) => n.name[c] !== "w:rPrChange")
+    .map((c) => source(n, c))
+    .join("");
+}
+
+function source(n: Named, el: number): string {
+  const r = elementRange(n.t, el);
+  return n.t.source.slice(r.from, r.to);
+}
+
+/** The paragraph properties a new paragraph copies from `like`, and its mark's run properties, as markup. */
+function copiedProps(n: Named, like: ParagraphLike, w: W): Copied {
+  if (like !== null && typeof like === "object") {
+    const style = like.style;
+    const pStyle =
+      style === null ? "" : `<${w.el("pStyle")} ${w.el("val")}="${escapeAttribute(style)}"/>`;
+    const look = like.look;
+    const mark = look?.run.map((x) => x.xml).join("") ?? "";
+    return { pPr: `${pStyle}${look?.pPr ?? ""}`, mark, run: mark };
+  }
+  if (like === null) return { pPr: "", mark: "", run: "" };
+  const pPr = child(n, like, "w:pPr");
+  const kept = pPr < 0 ? [] : children(n, pPr).filter((c) => !NOT_COPIED.has(n.name[c] ?? ""));
+  const rPr = pPr < 0 ? -1 : child(n, pPr, "w:rPr");
+  const mark = rPr < 0 ? [] : children(n, rPr).filter((c) => !MARK_REVISIONS.has(n.name[c] ?? ""));
+  const marked = mark.map((c) => source(n, c)).join("");
+  // A list item's sibling, which may be of another kind, keeps its mark's look as before; a copied line takes its text's.
+  const listed = pPr >= 0 && child(n, pPr, "w:numPr") >= 0;
+  return {
+    pPr: kept.map((c) => source(n, c)).join(""),
+    mark: marked,
+    run: listed ? marked : (textLook(n, like) ?? marked),
+  };
+}
+
+/** A new paragraph's text as the pieces the agent marked: what each sets on the mark's properties, null for none. */
+export type MarkedPieces = readonly { readonly text: string; readonly format: RunFormat | null }[];
+
+/**
+ * The properties of a new last paragraph, which holds the old last paragraph's mark: `now`, with a w:rPrChange and a
+ * w:pPrChange that record the old mark's where they differ, so Reject gives the old paragraph back.
+ */
+function endProps(w: W, old: Copied, now: Copied, ids: RevisionIds, stamp: TurnStamp): string {
+  const recorded = (change: string, props: string, inner: string): string =>
+    `<${w.el(change)}${w.revision(ids.next(), stamp)}><${w.el(props)}>${inner}</${w.el(props)}></${w.el(change)}>`;
+  const mark = `${now.mark}${now.mark === old.mark ? "" : recorded("rPrChange", "rPr", old.mark)}`;
+  const pPrChange = now.pPr === old.pPr ? "" : recorded("pPrChange", "pPr", old.pPr);
+  return `${now.pPr}${mark === "" ? "" : `<${w.el("rPr")}>${mark}</${w.el("rPr")}>`}${pPrChange}`;
+}
+
+type Look = readonly { readonly name: string; readonly xml: string }[];
+
+/**
+ * The looks a new paragraph's tabs take from `like`: a copied paragraph's own tabs', as a style's usual look gives its
+ * tab's.
+ */
+const tabLooksOf = (n: Named, like: ParagraphLike): readonly Look[] | undefined =>
+  typeof like === "number"
+    ? tabRunLooks(n, like)
+    : like?.look?.tab === undefined
+      ? undefined
+      : [like.look.tab];
+
+/**
+ * A new paragraph's runs of some words: one run, or with `tabs` (the like line's tabs' own looks, ops/usual.ts tabLook
+ * and tabRunLooks) each tab in a run of the next look, the last for any more, with the piece's format on it, as a
+ * write-on line's underlined blank.
+ */
+function runsWith(
+  w: W,
+  tabs: readonly Look[] | undefined,
+): (rPr: string, words: string, format: RunFormat | null) => string {
+  const one = (rPr: string, words: string): string =>
+    `<${w.el("r")}>${rPr}${runContent(w, words)}</${w.el("r")}>`;
+  if (tabs === undefined || tabs.length === 0) return one;
+  let next = 0;
+  const tabPr = (format: RunFormat | null): string => {
+    const inner = withFormat(w, tabs[Math.min(next++, tabs.length - 1)] ?? [], format ?? {});
+    return inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
+  };
+  return (rPr, words, format) =>
+    words
+      .split(/(⇥)/u)
+      .filter((s) => s !== "")
+      .map((s) => one(s === "⇥" ? tabPr(format) : rPr, s))
+      .join("");
+}
+
+/**
+ * New paragraphs placed beside element `at`, each taking the paragraph properties of `like` (a w:p, a style alone, or
+ * null for none) and the run properties of its mark, as tracked insertions; a piece of `marked` takes them with its
+ * format applied. With `endOf` (the last w:p of a container, which the new paragraphs follow), the last new paragraph
+ * keeps that paragraph's mark unmarked, with its own properties recorded (endProps), and the writer marks the old
+ * paragraph's mark inserted instead: Word cannot reject an inserted mark that ends a cell or a story, so a new last
+ * paragraph is written as the old one split.
+ */
+export function newParagraphs(
+  n: Named,
+  at: number,
+  likes: readonly ParagraphLike[],
+  texts: readonly string[],
+  ids: RevisionIds,
+  stamp: TurnStamp,
+  endOf: number | null = null,
+  marked: readonly (MarkedPieces | undefined)[] = [],
+): string {
+  const w = wAt(n.t, at);
+  return texts
+    .map((text, k) => {
+      const like = likes[k] ?? null;
+      const runOf = runsWith(w, tabLooksOf(n, like));
+      const props = copiedProps(n, like, w);
+      const markProps = (): string => {
+        const inner = `${markRevision(w, "ins", ids, stamp)}${props.mark}`;
+        return `${props.pPr}<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
+      };
+      const pPrInner =
+        endOf !== null && k === texts.length - 1
+          ? endProps(w, copiedProps(n, endOf, w), props, ids, stamp)
+          : markProps();
+      const pPr = pPrInner === "" ? "" : `<${w.el("pPr")}>${pPrInner}</${w.el("pPr")}>`;
+      const rPr = props.run === "" ? "" : `<${w.el("rPr")}>${props.run}</${w.el("rPr")}>`;
+      const base =
+        typeof like !== "number"
+          ? at
+          : child(n, like, "w:pPr") >= 0
+            ? child(n, like, "w:pPr")
+            : like;
+      const styled = like !== null && typeof like === "object" ? (like.look?.run ?? []) : null;
+      const runs = (marked[k] ?? [{ text, format: null }]).map((piece) => {
+        if (piece.format === null) return runOf(rPr, piece.text, null);
+        const inner =
+          styled === null
+            ? nextRunProps(n, base, piece.format)
+            : withFormat(w, piece.format.clear === true ? [] : styled, piece.format);
+        const pieceRPr = inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
+        return runOf(pieceRPr, piece.text, piece.format);
+      });
+      const run =
+        text === ""
+          ? ""
+          : `${openRevision(w, "ins", ids, stamp)}${runs.join("")}${closeRevision(w, "ins")}`;
+      return `<${w.el("p")}>${pPr}${run}</${w.el("p")}>`;
+    })
+    .join("");
+}
+
+/** True when paragraph p ends its container: no w:p follows it there. */
+export function endsContainer(n: Named, p: number): boolean {
+  return !children(n, n.t.parent[p] ?? -1).some((c) => c > p && n.name[c] === "w:p");
+}
+
+/** The properties a new paragraph would copy from p, as markup: equal for two paragraphs that would give the same. */
+export function propsOf(n: Named, p: ParagraphLike): string {
+  const props = copiedProps(n, p, wAt(n.t, typeof p === "number" ? p : n.t.root));
+  return `${props.pPr}|${props.mark}`;
+}
+
+/** The splice that marks paragraph `p`'s mark inserted, deleted or both, creating its pPr and rPr where it has none. */
+export function markSplice(
+  n: Named,
+  p: number,
+  tags: readonly RevisionTag[],
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): XmlSplice {
+  const t = n.t;
+  const w = wAt(t, p);
+  const mark = tags.map((tag) => markRevision(w, tag, ids, stamp)).join("");
+  const rPrWith = `<${w.el("rPr")}>${mark}</${w.el("rPr")}>`;
+  const pPrWith = `<${w.el("pPr")}>${rPrWith}</${w.el("pPr")}>`;
+  const replace = (el: number, open: string, inner: string, close: string): XmlSplice => {
+    const r = elementRange(t, el);
+    return { from: r.from, to: r.to, text: `${open}${inner}${close}` };
+  };
+  const opened = (el: number): string => {
+    const tag = tokenText(t, el);
+    return `${tag.slice(0, tag.length - 2).trimEnd()}>`;
+  };
+  if (t.kind[p] === TOKEN.empty) return replace(p, opened(p), pPrWith, `</${w.el("p")}>`);
+  const pPr = child(n, p, "w:pPr");
+  const after = (offset: number, text: string): XmlSplice => ({ from: offset, to: offset, text });
+  if (pPr < 0) return after(t.start[p + 1] ?? 0, pPrWith);
+  if (t.kind[pPr] === TOKEN.empty) return replace(pPr, opened(pPr), rPrWith, `</${w.el("pPr")}>`);
+  const rPr = child(n, pPr, "w:rPr");
+  if (rPr < 0) {
+    const tail = children(n, pPr).find(
+      (c) => n.name[c] === "w:sectPr" || n.name[c] === "w:pPrChange",
+    );
+    return after(t.start[tail ?? t.pair[pPr] ?? pPr] ?? 0, rPrWith);
+  }
+  if (t.kind[rPr] === TOKEN.empty) return replace(rPr, opened(rPr), mark, `</${w.el("rPr")}>`);
+  // CT_ParaRPr orders a mark's revisions ins, del, moveFrom, moveTo.
+  const ins = child(n, rPr, "w:ins");
+  return after(ins >= 0 ? elementRange(t, ins).to : (t.start[rPr + 1] ?? 0), mark);
+}
+
+/**
+ * A batch's splices with paragraph `p`'s mark marked, first at its offset (markSplice). A `<w:p/>` the batch also fills
+ * is replaced whole by its filling, so the mark goes inside that splice: a second splice over the tag would overlap it.
+ */
+export function withMark(
+  n: Named,
+  p: number,
+  tags: readonly RevisionTag[],
+  ids: RevisionIds,
+  stamp: TurnStamp,
+  splices: readonly XmlSplice[],
+): XmlSplice[] {
+  const range = elementRange(n.t, p);
+  const k =
+    n.t.kind[p] === TOKEN.empty
+      ? splices.findIndex((s) => s.from === range.from && s.to === range.to)
+      : -1;
+  const filled = splices[k];
+  if (filled === undefined) return [markSplice(n, p, tags, ids, stamp), ...splices];
+  // Its filling writes runs only: a format of the same paragraph is refused in a batch that inserts after it.
+  const w = wAt(n.t, p);
+  const mark = tags.map((tag) => markRevision(w, tag, ids, stamp)).join("");
+  const pPr = `<${w.el("pPr")}><${w.el("rPr")}>${mark}</${w.el("rPr")}></${w.el("pPr")}>`;
+  const tag = tokenText(n.t, p);
+  const open = `${tag.slice(0, tag.length - 2).trimEnd()}>`;
+  const text = `${open}${pPr}${filled.text.slice(open.length)}`;
+  return splices.map((s, i) => (i === k ? { ...s, text } : s));
+}
+
+function removed(n: Named, el: number, stop: number): boolean {
+  for (let a = n.t.parent[el] ?? -1; a !== -1 && a !== stop; a = n.t.parent[a] ?? -1)
+    if (REMOVING.has(n.name[a] ?? "") || n.name[a] === "w:r") return true;
+  return false;
+}
+
+/** One run deleted: inside a w:del, with its w:t and w:instrText renamed as deleted text. */
+export function deletedRun(n: Named, run: number, ids: RevisionIds, stamp: TurnStamp): string {
+  const t = n.t;
+  const w = wAt(t, run);
+  const range = elementRange(t, run);
+  const renames: XmlSplice[] = [];
+  for (const c of children(n, run)) {
+    const to =
+      n.name[c] === "w:t" ? "delText" : n.name[c] === "w:instrText" ? "delInstrText" : null;
+    if (to === null) continue;
+    const tags = t.kind[c] === TOKEN.start ? [c, t.pair[c] ?? c] : [c];
+    for (const tag of tags) {
+      const from = (t.start[tag] ?? 0) + (tag === c ? 1 : 2) - range.from;
+      renames.push({ from, to: (t.nameEnd[tag] ?? 0) - range.from, text: w.el(to) });
+    }
+  }
+  const body = spliceXml(t.source.slice(range.from, range.to), renames);
+  return `${openRevision(w, "del", ids, stamp)}${body}${closeRevision(w, "del")}`;
+}
+
+/** The splices that delete every run paragraph `p` shows, as a tracked change; its mark is the caller's (markSplice). */
+export function deletedRuns(n: Named, p: number, ids: RevisionIds, stamp: TurnStamp): XmlSplice[] {
+  const t = n.t;
+  const out: XmlSplice[] = [];
+  const end = t.pair[p] ?? p;
+  for (let i = p + 1; i < end; i++) {
+    if (n.name[i] !== "w:r" || t.kind[i] !== TOKEN.start || removed(n, i, p)) continue;
+    const range = elementRange(t, i);
+    out.push({ from: range.from, to: range.to, text: deletedRun(n, i, ids, stamp) });
+  }
+  return out;
+}
+
+const TRACKED = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo", "w:r"]);
+
+/** The splices that mark every run of paragraph `p` that no revision holds yet inserted; its mark is the caller's. */
+export function insertedRuns(n: Named, p: number, ids: RevisionIds, stamp: TurnStamp): XmlSplice[] {
+  const t = n.t;
+  const w = wAt(t, p);
+  const out: XmlSplice[] = [];
+  for (let i = p + 1; i < (t.pair[p] ?? p); i++) {
+    if (n.name[i] !== "w:r" || t.kind[i] !== TOKEN.start) continue;
+    let a = t.parent[i] ?? -1;
+    while (a !== -1 && a !== p && !TRACKED.has(n.name[a] ?? "")) a = t.parent[a] ?? -1;
+    if (a !== p) continue;
+    const range = elementRange(t, i);
+    const run = t.source.slice(range.from, range.to);
+    out.push({
+      ...range,
+      text: `${openRevision(w, "ins", ids, stamp)}${run}${closeRevision(w, "ins")}`,
+    });
+  }
+  return out;
+}

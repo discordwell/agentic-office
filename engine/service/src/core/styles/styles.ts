@@ -1,0 +1,232 @@
+// The style chain (ECMA-376 17.7): each style's own properties, basedOn up to the root, the document defaults
+// beneath them all, the latent styles, the theme's fonts, and the names a reader sees in the style gallery. A run's
+// effective properties are resolve.ts'.
+import { attr, child, children, intAttr, wVal, type Named } from "../wml/names.ts";
+import { readBorders, type Borders } from "./borders.ts";
+import { NO_LATENT, readLatentStyles, type LatentStyles } from "./latent.ts";
+import { mergePara, readParaProps, type ParaProps } from "./para.ts";
+import { NO_PROPS, readRunProps, type RunProps } from "./props.ts";
+import { NO_FONT_LANG, type ThemeFontLang, type ThemeFontScheme } from "./theme.ts";
+
+export interface NumRef {
+  readonly numId: number | null;
+  readonly ilvl: number | null;
+}
+export interface StyleDef {
+  readonly id: string;
+  readonly type: string;
+  readonly name: string | null;
+  readonly basedOn: string | null;
+  /** w:next: the style of the paragraph Enter makes after this one. */
+  readonly next: string | null;
+  readonly rPr: RunProps;
+  readonly outlineLvl: number | null;
+  readonly numPr: NumRef | null;
+  /** A table style's conditional run properties, by w:type, such as "firstRow". */
+  readonly conditional: ReadonlyMap<string, RunProps>;
+  /** Its spacing, keep with next and indent (para.ts). */
+  readonly para: ParaProps;
+  /** A table style's own borders (borders.ts). */
+  readonly borders: Borders;
+}
+export interface StyleSheet {
+  readonly byId: ReadonlyMap<string, StyleDef>;
+  readonly defaults: RunProps;
+  /** w:pPrDefault's paragraph properties. */
+  readonly paraDefaults: ParaProps;
+  readonly defaultParagraph: string | null;
+  readonly defaultTable: string | null;
+  readonly latent: LatentStyles;
+  /** The theme part's fonts, or null when the package has none. */
+  readonly theme: ThemeFontScheme | null;
+  readonly fontLang: ThemeFontLang;
+}
+
+export const EMPTY_SHEET: StyleSheet = {
+  byId: new Map(),
+  defaults: NO_PROPS,
+  paraDefaults: {},
+  defaultParagraph: null,
+  defaultTable: null,
+  latent: NO_LATENT,
+  theme: null,
+  fontLang: NO_FONT_LANG,
+};
+
+/** A w:numPr: its numId and ilvl, each null when absent. */
+export function readNumPr(n: Named, numPr: number): NumRef | null {
+  if (numPr < 0) return null;
+  const id = child(n, numPr, "w:numId");
+  const lvl = child(n, numPr, "w:ilvl");
+  return {
+    numId: id < 0 ? null : intAttr(n, id, "w", "val"),
+    ilvl: lvl < 0 ? null : intAttr(n, lvl, "w", "val"),
+  };
+}
+
+function conditionalOf(n: Named, s: number): Map<string, RunProps> {
+  const out = new Map<string, RunProps>();
+  for (const c of children(n, s)) {
+    if (n.name[c] !== "w:tblStylePr") continue;
+    const type = attr(n, c, "w", "type");
+    if (type !== undefined && !out.has(type))
+      out.set(type, readRunProps(n, child(n, c, "w:rPr")).props);
+  }
+  return out;
+}
+
+function readStyle(n: Named, s: number): StyleDef | null {
+  const id = attr(n, s, "w", "styleId");
+  if (id === undefined) return null;
+  const name = child(n, s, "w:name");
+  const basedOn = child(n, s, "w:basedOn");
+  const next = child(n, s, "w:next");
+  const pPr = child(n, s, "w:pPr");
+  const outline = pPr < 0 ? -1 : child(n, pPr, "w:outlineLvl");
+  return {
+    conditional: conditionalOf(n, s),
+    id,
+    type: attr(n, s, "w", "type") ?? "paragraph",
+    name: name < 0 ? null : (wVal(n, name) ?? null),
+    basedOn: basedOn < 0 ? null : (wVal(n, basedOn) ?? null),
+    next: next < 0 ? null : (wVal(n, next) ?? null),
+    rPr: readRunProps(n, child(n, s, "w:rPr")).props,
+    outlineLvl: outline < 0 ? null : intAttr(n, outline, "w", "val"),
+    numPr: pPr < 0 ? null : readNumPr(n, child(n, pPr, "w:numPr")),
+    para: readParaProps(n, pPr),
+    borders: readBorders(n, child(n, child(n, s, "w:tblPr"), "w:tblBorders")),
+  };
+}
+
+/** The styles part, with the theme's fonts and settings' theme font languages the sheet resolves fonts with. */
+export function readStyles(
+  n: Named | null,
+  theme: ThemeFontScheme | null = null,
+  fontLang: ThemeFontLang = NO_FONT_LANG,
+): StyleSheet {
+  if (n === null || n.name[n.t.root] !== "w:styles") return { ...EMPTY_SHEET, theme, fontLang };
+  const byId = new Map<string, StyleDef>();
+  let defaults = NO_PROPS;
+  let paraDefaults: ParaProps = {};
+  let defaultParagraph: string | null = null;
+  let defaultTable: string | null = null;
+  let latent = NO_LATENT;
+  for (const c of children(n, n.t.root)) {
+    if (n.name[c] === "w:latentStyles") latent = readLatentStyles(n, c);
+    if (n.name[c] === "w:docDefaults") {
+      const rd = child(n, c, "w:rPrDefault");
+      if (rd >= 0) defaults = readRunProps(n, child(n, rd, "w:rPr")).props;
+      const pd = child(n, c, "w:pPrDefault");
+      if (pd >= 0) paraDefaults = readParaProps(n, child(n, pd, "w:pPr"));
+      continue;
+    }
+    if (n.name[c] !== "w:style") continue;
+    const s = readStyle(n, c);
+    if (s === null || byId.has(s.id)) continue;
+    byId.set(s.id, s);
+    const isDefault = attr(n, c, "w", "default");
+    if (isDefault === "1" || isDefault === "true") {
+      if (s.type === "paragraph") defaultParagraph ??= s.id;
+      if (s.type === "table") defaultTable ??= s.id;
+    }
+  }
+  return { byId, defaults, paraDefaults, defaultParagraph, defaultTable, latent, theme, fontLang };
+}
+
+/** The style and its ancestors, the root first. A cycle or a missing parent ends the chain. */
+export function styleChain(sheet: StyleSheet, id: string | null): readonly StyleDef[] {
+  const out: StyleDef[] = [];
+  const seen = new Set<string>();
+  for (let at = id; at !== null && !seen.has(at) && out.length < 32;) {
+    seen.add(at);
+    const s = sheet.byId.get(at);
+    if (s === undefined) break;
+    out.push(s);
+    at = s.basedOn;
+  }
+  return out.reverse();
+}
+
+/** A paragraph style's properties: the document defaults, then its chain from the root (null: the default style). */
+export function styleParaProps(sheet: StyleSheet, id: string | null): ParaProps {
+  return styleChain(sheet, id ?? sheet.defaultParagraph).reduce(
+    (acc, s) => mergePara(acc, s.para),
+    sheet.paraDefaults,
+  );
+}
+
+/** A table style's borders: each side as the last style of its chain that states it. */
+export function styleBorders(sheet: StyleSheet, id: string | null): Borders {
+  return styleChain(sheet, id ?? sheet.defaultTable).reduce<Borders>(
+    (acc, s) => ({ ...acc, ...s.borders }),
+    {},
+  );
+}
+
+/** The heading level, 1 to 9, from the direct outline level, the style chain's, or a built-in heading style. */
+export function headingLevel(
+  sheet: StyleSheet,
+  pStyle: string | null,
+  directOutline: number | null,
+): number | null {
+  const valid = (v: number | null): v is number => v !== null && v >= 0 && v <= 8;
+  if (valid(directOutline)) return directOutline + 1;
+  const chain = styleChain(sheet, pStyle);
+  for (let k = chain.length - 1; k >= 0; k--) {
+    const lvl = chain[k]?.outlineLvl ?? null;
+    if (valid(lvl)) return lvl + 1;
+  }
+  const own = chain.at(-1);
+  const m = /^heading ([1-9])$/i.exec(own?.name ?? "") ?? /^Heading([1-9])$/.exec(pStyle ?? "");
+  return m === null ? null : Number(m[1]);
+}
+
+/**
+ * The paragraph style Word gives the paragraph Enter makes after one of style `id`: its w:next, when that names
+ * another paragraph style the sheet defines; null when the new paragraph keeps the old one's properties.
+ */
+export function nextStyle(sheet: StyleSheet, id: string | null): string | null {
+  const own = id ?? sheet.defaultParagraph;
+  const next = own === null ? null : (sheet.byId.get(own)?.next ?? null);
+  if (next === null || next === own) return null;
+  return sheet.byId.get(next)?.type === "paragraph" ? next : null;
+}
+
+/** The nearest numPr along the paragraph style's chain. */
+export function styleNumbering(sheet: StyleSheet, pStyle: string | null): NumRef | null {
+  const chain = styleChain(sheet, pStyle);
+  for (let k = chain.length - 1; k >= 0; k--) {
+    const num = chain[k]?.numPr ?? null;
+    if (num !== null && num.numId !== null) return num;
+  }
+  return null;
+}
+
+// Word stores built-in names in lower case and shows them otherwise (ECMA-376 17.7.4.9 lists the built-ins).
+const SHOWN: Readonly<Record<string, string>> = {
+  "annotation text": "Comment Text",
+  "annotation reference": "Comment Reference",
+  "annotation subject": "Comment Subject",
+};
+
+/** The name a reader sees for a style id, or the id itself when the sheet does not name it. */
+export function displayName(sheet: StyleSheet, id: string | null, fallback: string): string {
+  if (id === null) return fallback;
+  const name = sheet.byId.get(id)?.name ?? null;
+  if (name === null || name === "") return id;
+  const shown = SHOWN[name];
+  if (shown !== undefined) return shown;
+  if (/^toc \d$/.test(name)) return name.toUpperCase();
+  if (name !== name.toLowerCase()) return name;
+  return name.replace(/(^|\s)(\p{Ll})/gu, (_, space: string, c: string) => space + c.toUpperCase());
+}
+
+/** The name of the paragraph style a paragraph has: its own, or the default paragraph style. */
+export function paragraphStyleName(sheet: StyleSheet, id: string | null): string {
+  return displayName(sheet, id ?? sheet.defaultParagraph, "Normal");
+}
+
+/** The name of a table's style: its own, or the default table style. */
+export function tableStyleName(sheet: StyleSheet, id: string | null): string {
+  return displayName(sheet, id ?? sheet.defaultTable, "Normal Table");
+}

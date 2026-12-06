@@ -1,0 +1,235 @@
+// A chart piece as a reader sees it: its type, title, axis titles, legend, categories and each series' values as
+// the chart draws them, read from the chart part's caches through core/charts, and whether those points are what
+// its embedded workbook holds. Capped at CHART_POINTS points and CHART_SERIES series, the cap said.
+import {
+  CHART_POINTS,
+  CHART_SERIES,
+  type ChartDataView,
+  type ChartView,
+  type OpenDocument,
+} from "@agentic-office/contracts";
+import type { DeckNodeKind, PartName } from "@agentic-office/types";
+import {
+  cacheDifferences,
+  chartSource,
+  chartTextItems,
+  idxOf,
+  LINE_PLOTS,
+  openEmbedded,
+  paletteOf,
+  perPoint,
+  readChart,
+  seriesColours,
+  type CacheDifference,
+  type ChartPoints,
+  type ChartRead,
+} from "../charts/index.ts";
+import { partXml } from "../opc/index.ts";
+import { generalText, renderNumber } from "../sml/index.ts";
+import type { PieceModel, SlideModel } from "../pml/index.ts";
+import type { LookFlag } from "./look.ts";
+import type { DeckState } from "./state.ts";
+
+const LEGEND: Readonly<Record<string, string>> = {
+  b: "bottom",
+  t: "top",
+  l: "left",
+  r: "right",
+  tr: "top right",
+};
+
+/** A point as the chart's number format draws it; "" for an empty point. */
+export function pointText(
+  v: string | number | null,
+  formatCode: string | null,
+  date1904: boolean,
+): string {
+  if (v === null) return "";
+  if (typeof v === "string") return v;
+  if (formatCode === null || formatCode === "General") return generalText(v);
+  const r = renderNumber({ kind: "number", n: v }, formatCode, date1904);
+  return "shown" in r ? r.shown.trim() : generalText(v);
+}
+
+const shownPoints = (p: ChartPoints, date1904: boolean): string[] =>
+  p.points.slice(0, CHART_POINTS).map((v) => pointText(v, p.formatCode, date1904));
+
+/** A difference in words: "series 2 point 3: the chart shows 10.1, the workbook holds 10.4". */
+function differenceWords(d: CacheDifference, read: ChartRead): string {
+  const at = `series ${d.series + 1}`;
+  const s = read.series[d.series];
+  const f = (v: string | number | null): string =>
+    v === null ? "nothing" : `"${pointText(v, s?.values.formatCode ?? null, read.date1904)}"`;
+  if (d.what === "count")
+    return `${at}: the chart has ${String(d.shown)} points, its cells ${String(d.holds)}`;
+  if (d.what === "name")
+    return `${at}'s name: the chart shows ${f(d.shown)}, the workbook holds ${f(d.holds)}`;
+  const which = d.what === "category" ? "category" : "point";
+  return `${at} ${which} ${(d.point ?? 0) + 1}: the chart shows ${f(d.shown)}, the workbook holds ${f(d.holds)}`;
+}
+
+/** At most this many differences are named; the rest are counted. */
+const DIFFERENCES = 3;
+
+function dataOf(doc: OpenDocument, part: PartName, read: ChartRead): ChartDataView {
+  const src = chartSource(doc, part, read);
+  if (src.kind === "none") return { from: "none" };
+  if (src.kind === "linked") return { from: "linked", target: src.target };
+  const book = openEmbedded(doc, src.part);
+  if (typeof book === "string") return { from: "unreadable", why: book };
+  const diffs = cacheDifferences(read, book.model);
+  const named = diffs.slice(0, DIFFERENCES).map((d) => differenceWords(d, read));
+  const more = diffs.length - named.length;
+  return { from: "embedded", differs: more > 0 ? [...named, `${more} more`] : named };
+}
+
+/** Why the tools leave a chart as it is; null when they read it whole. */
+function readOnlyOf(read: ChartRead): string | null {
+  if (read.ex) return "a chart type of Office 2016 or later, which this version does not read";
+  if (read.plots.length === 0) return "its part does not read as a chart";
+  return null;
+}
+
+/** Every series draws each point's value as its label. */
+const labelledOf = (read: ChartRead): { labelled?: true } =>
+  read.series.length > 0 && read.series.every((s) => s.showsValues) ? { labelled: true } : {};
+
+/** The chart a chart piece draws, or null for a piece that is not one or whose part does not read. */
+export function chartView(doc: OpenDocument, p: PieceModel): ChartView | null {
+  const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
+  const x = part === undefined ? undefined : partXml(doc, part);
+  if (part === undefined || x?.ok !== true) return null;
+  const read = readChart(x.xml.tokens);
+  const readOnly = readOnlyOf(read);
+  const first = read.series[0];
+  const categories = first?.categories ?? null;
+  return {
+    type: read.plots.map((q) => q.words).join(" and ") || "chart",
+    title: read.titleDeleted ? null : (read.title?.text ?? null),
+    axes: read.axes
+      .filter((a) => !a.deleted)
+      .map((a) => ({ axis: a.kind, title: a.title?.text ?? null })),
+    legend: read.legend === null ? null : (LEGEND[read.legend] ?? read.legend),
+    categories: categories === null ? [] : shownPoints(categories, read.date1904),
+    categoryCount: categories?.count ?? 0,
+    series: read.series.slice(0, CHART_SERIES).map((s) => ({
+      name: s.name?.text ?? null,
+      values: shownPoints(s.values, read.date1904),
+      count: s.values.count,
+      labels: s.labels.map((l) => ({ point: l.point + 1, text: l.text.text })),
+    })),
+    moreSeries: Math.max(0, read.series.length - CHART_SERIES),
+    ...labelledOf(read),
+    data: readOnly === null ? dataOf(doc, part, read) : { from: "none" },
+    readOnly,
+  };
+}
+
+/** A chart's words and points as one line, for the effect guard: what it draws, never what its workbook holds. */
+export function chartKey(doc: OpenDocument, p: PieceModel): string | null {
+  const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
+  const x = part === undefined ? undefined : partXml(doc, part);
+  if (part === undefined || x?.ok !== true) return null;
+  const r = readChart(x.xml.tokens);
+  return JSON.stringify([
+    r.plots.map((q) => q.words),
+    r.titleDeleted ? null : (r.title?.text ?? null),
+    r.axes.map((a) => a.title?.text ?? null),
+    r.series.map((s) => [
+      s.name?.text ?? null,
+      s.categories.points,
+      s.values.points,
+      s.labels.map((l) => [l.point, l.text.text]),
+    ]),
+  ]);
+}
+
+/** A chart's words by place, its alt text last; null for a chart this version does not read. */
+export function chartTexts(
+  doc: OpenDocument,
+  p: PieceModel,
+): { readonly place: string; readonly text: string }[] | null {
+  const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
+  const x = part === undefined ? undefined : partXml(doc, part);
+  if (part === undefined || x?.ok !== true) return null;
+  const r = readChart(x.xml.tokens);
+  if (r.ex || r.plots.length === 0) return null;
+  const items = chartTextItems(x.xml.tokens, r).map((i) => ({ place: i.place, text: i.text }));
+  return p.alt === null || p.alt === "" ? items : [...items, { place: "alt text", text: p.alt }];
+}
+
+/** Each series' colour by its theme name ("accent2") as the chart draws it, the first CHART_SERIES; null: no chart. */
+export function chartColours(doc: OpenDocument, p: PieceModel): string[] | null {
+  const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
+  const x = part === undefined ? undefined : partXml(doc, part);
+  if (part === undefined || x?.ok !== true) return null;
+  const t = x.xml.tokens;
+  const r = readChart(t);
+  const plot = r.plots[0];
+  if (plot === undefined || r.plots.length !== 1) return null;
+  const sers = r.series
+    .slice(0, CHART_SERIES)
+    .map((s, i) => ({ el: s.el, idx: idxOf(t, s.el, i) }));
+  if (perPoint(t, plot.el, r.series.length)) return sers.map(() => "a colour per point");
+  const line = LINE_PLOTS.has(plot.local);
+  return seriesColours(t, sers, line, paletteOf(doc, part, t)).map((c) => c.name);
+}
+
+export interface ChartAt {
+  readonly kind: DeckNodeKind;
+  readonly path: readonly number[];
+  readonly texts: readonly { readonly place: string; readonly text: string }[];
+}
+
+/** The slide's charts whose words this reads, members of groups among them, in tree order. */
+export function chartsOfSlide(state: DeckState, slide: SlideModel): ChartAt[] {
+  const out: ChartAt[] = [];
+  const walk = (ps: readonly PieceModel[], base: readonly number[]): void =>
+    ps.forEach((p, i) => {
+      const path = [...base, i];
+      const texts = p.kind === "chart" ? chartTexts(state.doc, p) : null;
+      if (texts !== null) out.push({ kind: base.length > 0 ? "member" : "piece", path, texts });
+      walk(p.children, path);
+    });
+  walk(slide.pieces, []);
+  return out;
+}
+
+/** A code that draws a number with no separator and no sign: General, 0, 0.0. */
+const BARE = /^(General|0(\.0+)?)$/iu;
+/** A number this large drawn bare reads as unfinished. */
+const FIVE_DIGITS = 10_000;
+
+/** A chart whose value axis draws its numbers bare at five digits or more; null for any other piece. */
+function bareAxis(doc: OpenDocument, p: PieceModel): LookFlag | null {
+  const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
+  const x = part === undefined ? undefined : partXml(doc, part);
+  if (part === undefined || x?.ok !== true) return null;
+  const read = readChart(x.xml.tokens);
+  const axis = read.axes.find((a) => a.kind === "value" && !a.deleted);
+  if (axis === undefined) return null;
+  const own = read.series[0]?.values.formatCode ?? null;
+  const code = axis.format === null || axis.format.linked ? (own ?? "General") : axis.format.code;
+  if (!BARE.test(code.trim())) return null;
+  const values = read.series.flatMap((s) =>
+    s.values.points.map((v) => (typeof v === "number" ? Math.abs(v) : 0)),
+  );
+  const largest = Math.max(0, ...values);
+  return largest < FIVE_DIGITS
+    ? null
+    : { flag: "bare_axis", shows: pointText(largest, code, read.date1904) };
+}
+
+/** Each chart of the slide, a group's member among them, whose value axis draws bare numbers, by its path ("2.1"). */
+export function bareAxes(doc: OpenDocument, slide: SlideModel): ReadonlyMap<string, LookFlag> {
+  const out = new Map<string, LookFlag>();
+  const walk = (ps: readonly PieceModel[], base: readonly number[]): void =>
+    ps.forEach((p, i) => {
+      const path = [...base, i];
+      const f = bareAxis(doc, p);
+      if (f !== null) out.set(path.join("."), f);
+      walk(p.children, path);
+    });
+  walk(slide.pieces, []);
+  return out;
+}

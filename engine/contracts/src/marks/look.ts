@@ -1,0 +1,70 @@
+// A hand-set face in the folder's words: "Times New Roman 12 pt", "colour FF0000", "highlight yellow", joined by "
+// · " in a line's [ ] and in a span's braces, [words]{colour FF0000}. Read and written here alone.
+import { HIGHLIGHTS } from "@agentic-office/types";
+import type { RunLook } from "../projection.ts";
+import { isParaLookWord, widthsOf } from "./para-look.ts";
+
+const FACE = /^(.+\S) (\d+(?:\.\d+)?) pt$/u;
+const SIZE = /^(\d+(?:\.\d+)?) pt$/u;
+const FONT = /^font (.+\S)$/u;
+const INK = /^colou?r (auto|[0-9A-Fa-f]{6})$/u;
+const MARKER = /^highlight (\S+)$/u;
+const MARKERS = new Map<string, string>(
+  [...HIGHLIGHTS, "none"].map((h) => [h.toLowerCase(), h] as const),
+);
+
+/** One face word read into `out`, or false when it is none. */
+export function faceWord(
+  item: string,
+  out: { -readonly [K in keyof RunLook]: RunLook[K] },
+): boolean {
+  // "indent 18 pt" reads as a font and a size: an indent word is no face word, nor a table's widths.
+  if (isParaLookWord(item) || widthsOf(item) !== null) return false;
+  const face = FACE.exec(item);
+  if (face !== null) {
+    out.font = face[1] ?? "";
+    out.size = Number(face[2]);
+    return true;
+  }
+  const size = SIZE.exec(item);
+  if (size !== null) out.size = Number(size[1]);
+  const font = FONT.exec(item);
+  if (font !== null) out.font = font[1] ?? "";
+  const ink = (INK.exec(item)?.[1] ?? "").toUpperCase();
+  if (ink !== "") out.color = ink === "AUTO" ? "auto" : ink;
+  const marker = MARKERS.get((MARKER.exec(item)?.[1] ?? "").toLowerCase());
+  if (marker !== undefined) out.highlight = marker;
+  return size !== null || font !== null || ink !== "" || marker !== undefined;
+}
+
+/** True when an item of a line's [ ] is a face word. */
+export const isFaceWord = (item: string): boolean => faceWord(item, {});
+
+/** A span's words read as a face, or null when one of them is no face word. */
+export function readFace(words: string): RunLook | null {
+  const out: { -readonly [K in keyof RunLook]: RunLook[K] } = {};
+  const items = words.split("·").map((w) => w.trim());
+  return items.every((w) => faceWord(w, out)) ? out : null;
+}
+
+/**
+ * A face as its words, in a fixed order. The font goes with a size, so `fill` gives the one missing: its styles'
+ * value, which a reader takes back as no change.
+ */
+export function faceWords(look: RunLook, fill: RunLook = {}): string[] {
+  const out: string[] = [];
+  const font = look.font ?? (look.size === undefined ? undefined : fill.font);
+  const size = look.size ?? (look.font === undefined ? undefined : fill.size);
+  if (font !== undefined && size !== undefined) out.push(`${font} ${String(size)} pt`);
+  else if (size !== undefined) out.push(`${String(size)} pt`);
+  else if (font !== undefined) out.push(`font ${font}`);
+  if (look.color !== undefined) out.push(`colour ${look.color}`);
+  if (look.highlight !== undefined) out.push(`highlight ${look.highlight}`);
+  return out;
+}
+
+/** One key per face: two faces with one key show alike. */
+export const faceKey = (look: RunLook | null | undefined): string =>
+  look === null || look === undefined
+    ? ""
+    : [look.font?.toLowerCase(), look.size, look.color, look.highlight].join("|");

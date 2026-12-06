@@ -1,0 +1,13 @@
+// The folder method's contracts: @agentic-office/contracts/folder.
+export * from "./types.ts";
+export * from "./failed-edit.ts";
+export * from "./pointing.ts";
+export * from "./session.ts";
+export type * from "./store.ts";
+export type * from "./switches.ts";
+export * from "./ops-by-tool.ts";
+export * from "./tool.ts";
+export type * from "./report.ts";
+export * from "./results.ts";
+export * from "./restored.ts";
+export * from "./find.ts";

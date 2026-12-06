@@ -1,0 +1,289 @@
+// A new text box: insert_paragraphs with `box` on a slide anchor. It copies `like`'s body properties, list style and
+// first paragraph's look, and its size unless `w` and `h` are sent; with no `like` it takes the deck's text class where
+// that is a habit, else the presentation's default text style, and needs `w` and `h`. It is refused beside an empty
+// placeholder of a text role, unless `like` names a text box, with the call that fills the placeholder. It goes in
+// front of every piece, as PowerPoint adds one, named "TextBox N" for id N + 1.
+import type { RefusalReason } from "@agentic-office/contracts";
+import type { AnchorId, Emu, InsertParagraphs, OpId, PartName } from "@agentic-office/types";
+import { markupIn } from "../ops/text.ts";
+import { kid, A, P } from "../pml/xml.ts";
+import { prefixFor } from "../deck-refs/run-rels.ts";
+import { elementRange } from "../xml/access.ts";
+import { newParagraph, type LookSource } from "./newpara.ts";
+import { written } from "./marks.ts";
+import { paraText, readPara, writePara, type Para } from "./para.ts";
+import { wrongUnit } from "./target.ts";
+import { nameOf, unitAt, type Unit } from "./units.ts";
+import type { DeckWork } from "./work.ts";
+
+const TEXT_ROLES = new Set(["title", "ctrTitle", "subTitle", "body", "obj"]);
+
+function emptyPlaceholder(
+  w: DeckWork,
+  slide: Extract<Unit, { kind: "slide" }>,
+): RefusalReason | null {
+  const empty = slide.slide.pieces
+    .map((p, i) => ({ p, i }))
+    .filter(
+      ({ p }) =>
+        p.placeholder !== null &&
+        TEXT_ROLES.has(p.placeholder.type) &&
+        // A content placeholder that holds a chart, a table or a picture has no text, and is full.
+        (p.kind === "text" || p.kind === "shape") &&
+        (p.text === null ||
+          p.text.paragraphs.every((x) =>
+            x.runs.every((r) => r.kind === "text" && r.text.trim() === ""),
+          )),
+    );
+  const pick =
+    empty.find(({ p }) => p.placeholder?.type === "body" || p.placeholder?.type === "obj") ??
+    empty[0];
+  if (pick === undefined) return null;
+  const anchor = w.bound.anchorOf(slide.slide.key, "piece", [pick.i]);
+  const name = nameOf(w.bound, slide.slide, pick.p);
+  if (anchor === null || name === null) return null;
+  return { code: "empty_placeholder", slide: slide.anchor, placeholder: anchor, name };
+}
+
+interface Like {
+  readonly bodyPr: string;
+  readonly lstStyle: string;
+  readonly first: Para | null;
+  readonly w: Emu;
+  readonly h: Emu;
+  readonly part: PartName;
+}
+
+function likeOf(
+  w: DeckWork,
+  anchor: AnchorId,
+): { ok: true; like: Like } | { ok: false; reason: RefusalReason } {
+  const r = unitAt(w.bound, anchor);
+  if (!r.ok) return r;
+  const u = r.value;
+  if (
+    (u.kind !== "piece" && u.kind !== "member") ||
+    u.piece.kind !== "text" ||
+    u.piece.placeholder !== null ||
+    u.piece.text === null
+  )
+    return { ok: false, reason: wrongUnit(u, "a text box to copy", null) };
+  const t = w.plan.tokens(u.slide.part);
+  const tx = u.piece.text.src.token;
+  const raw = (i: number | undefined, fallback: string): string => {
+    if (i === undefined) return fallback;
+    const g = elementRange(t, i);
+    return t.source.slice(g.from, g.to);
+  };
+  const first = u.piece.text.paragraphs[0];
+  return {
+    ok: true,
+    like: {
+      bodyPr: raw(kid(t, tx, "bodyPr", A), "<a:bodyPr/>"),
+      lstStyle: raw(kid(t, tx, "lstStyle", A), "<a:lstStyle/>"),
+      first: first === undefined ? null : readPara(t, first.src.token),
+      w: u.piece.box.w,
+      h: u.piece.box.h,
+      part: u.slide.part,
+    },
+  };
+}
+
+const invalid = (
+  index: number,
+  field: string,
+  problem: string,
+  expected: string,
+): RefusalReason => ({
+  code: "invalid_input",
+  issues: [{ path: `ops[${index}].box.${field}`, problem, expected, didYouMean: null }],
+});
+
+type Slide = Extract<Unit, { kind: "slide" }>;
+type Checked = { readonly slide: Slide; readonly like: Like | null } | RefusalReason;
+
+/** The slide and the text box to copy, or the refusal a new text box earns before anything is written. */
+function checked(
+  w: DeckWork,
+  op: InsertParagraphs,
+  box: NonNullable<InsertParagraphs["box"]>,
+  index: number,
+): Checked {
+  const r = unitAt(w.bound, op.anchor);
+  if (!r.ok) return r.reason;
+  const slide = r.value;
+  if (slide.kind !== "slide") return wrongUnit(slide, "a slide, for a new text box", null);
+  if (box.like === null) {
+    const placeholder = emptyPlaceholder(w, slide);
+    if (placeholder !== null) return placeholder;
+    if (box.w === null || box.h === null)
+      return invalid(
+        index,
+        box.w === null ? "w" : "h",
+        "missing",
+        "w and h in inches, or like naming a text box whose size it copies",
+      );
+    return { slide, like: null };
+  }
+  const like = likeOf(w, box.like);
+  if (!like.ok) return like.reason;
+  const t = w.plan.tokens(slide.slide.part);
+  if (
+    like.like.part !== slide.slide.part &&
+    prefixFor(t, A) !== prefixFor(w.plan.tokens(like.like.part), A)
+  )
+    return invalid(
+      index,
+      "like",
+      "a text box on a slide whose part names DrawingML differently",
+      "a text box on this slide",
+    );
+  return { slide, like: like.like };
+}
+
+/** Each new paragraph in the box's look, or the refusal its level or text earns. */
+function paragraphsOf(
+  w: DeckWork,
+  op: InsertParagraphs,
+  index: number,
+  a: string,
+  src: LookSource,
+): Para[] | RefusalReason {
+  const paras: Para[] = [];
+  for (const [j, np] of op.paragraphs.entries()) {
+    const path = `ops[${index}].paragraphs[${j}].text`;
+    const level = np.level ?? 1;
+    if (!Number.isInteger(level) || level < 1 || level > 9)
+      return { code: "level_out_of_range", anchor: op.anchor, level, max: 9 };
+    const markup = markupIn(np.text, index, path, true, "");
+    if (markup !== null) return markup;
+    const nw = written(np.text, path, null);
+    if (!nw.ok) return nw.reason;
+    paras.push(newParagraph(w, `${a}:`, nw.value.text, nw.value.marks, level, src));
+  }
+  return paras;
+}
+
+function lookOf(w: DeckWork, slide: Slide, like: Like | null, a: string): LookSource {
+  if (like !== null)
+    return {
+      kind: "like",
+      para: like.first ?? {
+        pfx: `${a}:`,
+        open: `<${a}:p>`,
+        pPr: null,
+        items: [],
+        end: null,
+        tail: [],
+      },
+    };
+  if (!w.ctx.classes) return { kind: "copy", para: null };
+  const where = {
+    slide: slide.slide,
+    index: slide.index,
+    at: { piece: [slide.slide.pieces.length] },
+    role: "text" as const,
+  };
+  return { kind: "class", where, free: false, neighbour: null };
+}
+
+interface Shape {
+  readonly id: number;
+  readonly p: string;
+  readonly a: string;
+  readonly box: { readonly x: Emu; readonly y: Emu; readonly w: Emu; readonly h: Emu };
+}
+
+function shapeXml(s: Shape, like: Like | null, paras: readonly Para[]): string {
+  const { p, a, box } = s;
+  const bodyPr =
+    like?.bodyPr ?? `<${a}:bodyPr wrap="square" rtlCol="0"><${a}:spAutoFit/></${a}:bodyPr>`;
+  const lstStyle = like?.lstStyle ?? `<${a}:lstStyle/>`;
+  return (
+    `<${p}:sp><${p}:nvSpPr><${p}:cNvPr id="${s.id}" name="TextBox ${s.id - 1}"/><${p}:cNvSpPr txBox="1"/><${p}:nvPr/></${p}:nvSpPr>` +
+    `<${p}:spPr><${a}:xfrm><${a}:off x="${box.x}" y="${box.y}"/><${a}:ext cx="${box.w}" cy="${box.h}"/></${a}:xfrm>` +
+    `<${a}:prstGeom prst="rect"><${a}:avLst/></${a}:prstGeom><${a}:noFill/></${p}:spPr>` +
+    `<${p}:txBody>${bodyPr}${lstStyle}${paras.map(writePara).join("")}</${p}:txBody></${p}:sp>`
+  );
+}
+
+/** The receipt's made units and the effect's declared ones: the box, and its paragraphs when it holds several. */
+function record(
+  w: DeckWork,
+  id: OpId,
+  slide: Slide,
+  anchor: AnchorId,
+  box: Shape["box"],
+  paras: readonly Para[],
+  paragraphs: readonly AnchorId[],
+): void {
+  const n = w.slideNumber(slide.slide);
+  w.facts.made.push({ op: id, anchor, kind: "piece", slide: n, label: "text box", from: null });
+  const only = paras.length === 1 ? paras[0] : undefined;
+  w.declare({
+    op: id,
+    anchor,
+    kind: "piece",
+    text: only === undefined ? null : paraText(only),
+    box,
+  });
+  paras.forEach((para, k) => {
+    const pa = paragraphs[k];
+    if (pa === undefined) return;
+    w.facts.made.push({
+      op: id,
+      anchor: pa,
+      kind: "paragraph",
+      slide: n,
+      label: paraText(para),
+      from: null,
+    });
+    w.declare({ op: id, anchor: pa, kind: "paragraph", text: paraText(para), box: null });
+  });
+}
+
+export function planTextBox(
+  w: DeckWork,
+  op: InsertParagraphs,
+  index: number,
+  id: OpId,
+): RefusalReason | null {
+  const box = op.box;
+  if (box === undefined) return null;
+  const c = checked(w, op, box, index);
+  if ("code" in c) return c;
+  const t = w.plan.tokens(c.slide.slide.part);
+  const p = prefixFor(t, P);
+  const a = prefixFor(t, A);
+  if (p === null || a === null)
+    return {
+      code: "core_fault",
+      guard: "post_write_check",
+      id: `prefixes of ${c.slide.slide.part}`,
+    };
+  const paras = paragraphsOf(w, op, index, a, lookOf(w, c.slide, c.like, a));
+  if (!Array.isArray(paras)) return paras;
+  const shape: Shape = {
+    id: w.shapeIds.next(c.slide.slide.part, t),
+    p,
+    a,
+    box: {
+      x: box.x,
+      y: box.y,
+      w: box.w ?? c.like?.w ?? (0 as Emu),
+      h: box.h ?? c.like?.h ?? (0 as Emu),
+    },
+  };
+  const anchor = w.mint(id);
+  const paragraphs = paras.length > 1 ? paras.map(() => w.mint(id)) : [];
+  w.pieces.push({
+    op: id,
+    slide: c.slide.slide,
+    xml: shapeXml(shape, c.like, paras),
+    anchor,
+    paragraphs,
+    id: shape.id,
+  });
+  record(w, id, c.slide, anchor, shape.box, paras, paragraphs);
+  return null;
+}

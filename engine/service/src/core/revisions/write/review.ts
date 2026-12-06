@@ -1,0 +1,255 @@
+// Deciding revisions by key: direct mode accepts its own batch's revisions, the honesty check rejects a turn's own,
+// and doc.review decides other authors'. Every kind is decided, in every story: a first pass of splices per part
+// (decide.ts), then the paragraphs whose mark went, then each property rewrite in its own pass, then the links and
+// controls the decision emptied, the notes whose reference went and the comments whose reference or markers went
+// (notes.ts), and last the halves of a split revision that it left side by side (rejoin.ts).
+import type { DocState, OpenDocument, RevisionShape } from "@agentic-office/contracts";
+import type { PartName, RevisionKey } from "@agentic-office/types";
+import { packagePart, replaceParts } from "../../opc/index.ts";
+import { revisionsOf, type RawEntry } from "../registry/index.ts";
+import { nameElements, type Named } from "../../wml/index.ts";
+import { spliceXml } from "../../xml/index.ts";
+import { decidePart, type ReviewChoice, type Target } from "./decide.ts";
+import { mergeParagraph, type Merge } from "./merges.ts";
+import { rejoinSplices } from "./rejoin.ts";
+import { remap } from "./remap.ts";
+import { rewriteSplice } from "./restore.ts";
+import {
+  commentPass,
+  commentsBefore,
+  emptied,
+  notePass,
+  referencedNotes,
+  wrapperPass,
+  type Emptied,
+} from "./notes.ts";
+import { ordinals, Survivors } from "./survivors.ts";
+
+function named(doc: OpenDocument, part: PartName): Named {
+  const xml = packagePart(doc, part)?.xml;
+  if (xml === null || xml === undefined) throw new Error(`review: ${part} is not an XML part`);
+  return nameElements(xml.tokens);
+}
+
+function write(doc: OpenDocument, part: PartName, text: string): OpenDocument {
+  const r = replaceParts(doc, [{ part, text }]);
+  if (!r.ok) throw new Error(`review: ${part} no longer reads: ${r.refusal.detail}`);
+  return r.doc;
+}
+
+export type Decided =
+  | {
+      readonly ok: true;
+      readonly state: DocState;
+      /** The entries decided, in document order. */
+      readonly decided: readonly RawEntry[];
+      /** By a decided entry's key: the revisions that went with it, such as a deletion inside a rejected insertion. */
+      readonly taken: ReadonlyMap<RevisionKey, readonly RevisionKey[]>;
+    }
+  | { readonly ok: false; readonly key: RevisionKey; readonly shape: RevisionShape };
+
+interface Pass {
+  doc: OpenDocument;
+  readonly survivors: Map<PartName, Survivors>;
+}
+
+function firstPass(
+  pass: Pass,
+  part: PartName,
+  targets: readonly Target[],
+  emptiedBy: Map<PartName, Emptied>,
+): readonly string[] {
+  const n = named(pass.doc, part);
+  const d = decidePart(n, targets);
+  emptiedBy.set(part, emptied(n, d.removed));
+  const s = new Survivors(n);
+  s.remove(n, d.removed);
+  pass.survivors.set(part, s);
+  const pOrd = ordinals(n, "w:p");
+  const merges = d.merges.map((p) => pOrd.get(p) ?? -1).filter((o) => o >= 0);
+  pass.doc = write(pass.doc, part, spliceXml(n.t.source, d.splices));
+  mergePass(
+    pass,
+    part,
+    s,
+    [...new Set(merges)].sort((a, b) => b - a),
+  );
+  return d.rewrites.map((r) => JSON.stringify([r.name, r.id, r.choice]));
+}
+
+/** True when no two joins share a receiving paragraph or touch each other's source: then one rewrite does them all. */
+function apart(joins: readonly Merge[]): boolean {
+  const into = joins.flatMap((m) => (m.into === null ? [] : [m.into]));
+  if (new Set(into).size < into.length) return false;
+  const splices = joins.flatMap((m) => m.splices).sort((a, b) => a.from - b.from || a.to - b.to);
+  return splices.every((x, i) => i === 0 || x.from >= (splices[i - 1]?.to ?? 0));
+}
+
+/**
+ * The paragraphs whose mark went (old ordinals, last first), each joined to its neighbour: in one rewrite of the part
+ * when the joins are apart, so a decision's time grows with its joins and not with joins times the part's length.
+ */
+function mergePass(pass: Pass, part: PartName, s: Survivors, olds: readonly number[]): void {
+  if (olds.length === 0) return;
+  const n = named(pass.doc, part);
+  const token = new Map([...ordinals(n, "w:p")].map(([t, o]) => [o, t] as const));
+  const joins = olds.flatMap((old) => {
+    const p = token.get(s.now("w:p", old));
+    const m = p === undefined ? null : mergeParagraph(n, p);
+    return m === null ? [] : [m];
+  });
+  if (apart(joins)) {
+    s.remove(
+      n,
+      joins.flatMap((m) => m.removed),
+    );
+    pass.doc = write(
+      pass.doc,
+      part,
+      spliceXml(
+        n.t.source,
+        joins.flatMap((m) => m.splices),
+      ),
+    );
+    return;
+  }
+  for (const old of olds) {
+    const m2 = named(pass.doc, part);
+    const at = [...ordinals(m2, "w:p").entries()].find(([, o]) => o === s.now("w:p", old))?.[0];
+    const m = at === undefined ? null : mergeParagraph(m2, at);
+    if (m === null) continue;
+    s.remove(m2, m.removed);
+    pass.doc = write(pass.doc, part, spliceXml(m2.t.source, m.splices));
+  }
+}
+
+function rewritePass(pass: Pass, part: PartName, rewrite: string): void {
+  const [name, id, choice] = JSON.parse(rewrite) as [string, string, ReviewChoice];
+  const n = named(pass.doc, part);
+  const splice = rewriteSplice(n, name, id, choice);
+  if (splice !== null) pass.doc = write(pass.doc, part, spliceXml(n.t.source, [splice]));
+}
+
+/**
+ * A part's property rewrites: in one rewrite of the part when no two meet, so a decision of many format changes reads
+ * the part once; else each in its own pass, as before.
+ */
+function rewritesPass(pass: Pass, part: PartName, rewrites: readonly string[]): void {
+  if (rewrites.length === 0) return;
+  const n = named(pass.doc, part);
+  const splices = rewrites.flatMap((r) => {
+    const [name, id, choice] = JSON.parse(r) as [string, string, ReviewChoice];
+    const s = rewriteSplice(n, name, id, choice);
+    return s === null ? [] : [s];
+  });
+  const sorted = [...splices].sort((a, b) => a.from - b.from || a.to - b.to);
+  if (sorted.every((x, i) => i === 0 || x.from >= (sorted[i - 1]?.to ?? 0))) {
+    if (sorted.length > 0) pass.doc = write(pass.doc, part, spliceXml(n.t.source, sorted));
+    return;
+  }
+  for (const r of rewrites) rewritePass(pass, part, r);
+}
+
+/** Revisions gone after the decision that it did not name, each under the decided entry it sat in. */
+function takenBy(
+  before: OpenDocument,
+  after: OpenDocument,
+  decided: readonly RawEntry[],
+): Map<RevisionKey, RevisionKey[]> {
+  const named = new Set(decided.map((e) => e.key));
+  const still = revisionsOf(after).byKey;
+  const raw = revisionsOf(before);
+  const out = new Map<RevisionKey, RevisionKey[]>();
+  for (const e of raw.entries) {
+    if (named.has(e.key) || still.has(e.key)) continue;
+    const n = raw.named.get(e.part);
+    const el = e.elements[0]?.el ?? -1;
+    const holder =
+      decided.find(
+        (d) =>
+          d.part === e.part && n !== undefined && d.elements.some((x) => encloses(n, x.el, el)),
+      ) ?? decided[0];
+    if (holder !== undefined) out.set(holder.key, [...(out.get(holder.key) ?? []), e.key]);
+  }
+  return out;
+}
+
+/** True when element `outer`, or the row or cell its mark belongs to, holds token `inner`. */
+function encloses(n: Named, outer: number, inner: number): boolean {
+  let box = outer;
+  const up = n.name[n.t.parent[outer] ?? -1] ?? "";
+  if (up === "w:trPr" || up === "w:tcPr") box = n.t.parent[n.t.parent[outer] ?? -1] ?? outer;
+  for (let a = n.t.parent[inner] ?? -1; a !== -1; a = n.t.parent[a] ?? -1)
+    if (a === box) return true;
+  return false;
+}
+
+/** Joins the halves of each undecided split revision that the decision left side by side (rejoin.ts). */
+function rejoinPass(pass: Pass, entries: readonly RawEntry[]): void {
+  for (const part of new Set(entries.filter((e) => e.elements.length > 1).map((e) => e.part))) {
+    const n = named(pass.doc, part);
+    const splices = rejoinSplices(
+      n,
+      entries.filter((e) => e.part === part),
+    );
+    if (splices.length > 0) pass.doc = write(pass.doc, part, spliceXml(n.t.source, splices));
+  }
+}
+
+/**
+ * Decides the revisions these keys name, in every story. A key the document does not hold is left out. A revision
+ * whose shape no decision may touch is refused, typed, and nothing is written.
+ */
+export function decideRevisions(
+  state: DocState,
+  keys: readonly RevisionKey[],
+  choice: ReviewChoice,
+): Decided {
+  const raw = revisionsOf(state.doc);
+  const decided = [...new Set(keys.flatMap((k) => raw.byKey.get(k) ?? []))].sort(
+    (a, b) => raw.entries.indexOf(a) - raw.entries.indexOf(b),
+  );
+  const shaped = decided.find((e) => e.shape !== null);
+  if (shaped !== undefined && shaped.shape !== null)
+    return { ok: false, key: shaped.key, shape: shaped.shape };
+  if (decided.length === 0) return { ok: true, state, decided, taken: new Map() };
+  const pass: Pass = { doc: state.doc, survivors: new Map() };
+  const byPart = new Map<PartName, Target[]>();
+  for (const e of decided)
+    byPart.set(e.part, [
+      ...(byPart.get(e.part) ?? []),
+      ...e.elements.map((found) => ({ found, choice })),
+    ]);
+  const rewrites = new Map<PartName, readonly string[]>();
+  const refs = referencedNotes(state.doc);
+  const comments = commentsBefore(state.doc);
+  const emptiedBy = new Map<PartName, Emptied>();
+  for (const [part, targets] of byPart)
+    rewrites.set(part, firstPass(pass, part, targets, emptiedBy));
+  for (const [part, list] of rewrites) rewritesPass(pass, part, list);
+  for (const [part, flags] of emptiedBy) wrapperPass(pass, part, flags, write);
+  notePass(pass, refs, write);
+  commentPass(pass, comments, write);
+  rejoinPass(
+    pass,
+    raw.entries.filter((e) => !decided.includes(e)),
+  );
+  const label = `review:${choice}:${decided.map((e) => e.key).join(",")}`;
+  const next = { doc: pass.doc, anchors: remap(state, pass.doc, pass.survivors, label) };
+  return { ok: true, state: next, decided, taken: takenBy(state.doc, pass.doc, decided) };
+}
+
+/**
+ * Accepts the revisions with these keys, in every story. Keys the document does not hold are ignored, and so is the
+ * whole call when one names a revision whose shape no decision may touch: decideRevisions says which.
+ */
+export function acceptRevisions(state: DocState, keys: readonly RevisionKey[]): DocState {
+  const d = decideRevisions(state, keys, "accept");
+  return d.ok ? d.state : state;
+}
+
+/** Rejects the revisions with these keys, in every story, as acceptRevisions accepts them. */
+export function rejectRevisions(state: DocState, keys: readonly RevisionKey[]): DocState {
+  const d = decideRevisions(state, keys, "reject");
+  return d.ok ? d.state : state;
+}

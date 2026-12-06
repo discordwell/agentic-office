@@ -1,0 +1,397 @@
+import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
+import type { InlineToken } from "@agentic-office/contracts";
+import type { FolderSwitches } from "@agentic-office/contracts/folder";
+import { tokensMatchText } from "@agentic-office/contracts/marks";
+import { carried } from "./attach.ts";
+import { deletions } from "./deletions.ts";
+import { lookChange, newLookOps } from "./looks.ts";
+import type { BaseEntry, BaseView } from "./base.ts";
+import { diffBlock, FACTS, tagOf, type BlockContext, type ListFields } from "./block.ts";
+import { copied } from "./faces.ts";
+import type { Collect } from "./collect.ts";
+import { kindsIn, likeOf, listPlan, tableLike } from "./like.ts";
+import { kindOfLabel, withoutTypedLabel } from "./lists.ts";
+import { markSpans } from "./marks.ts";
+import { blockText, type BlockLine } from "./line.ts";
+import { isSectionLine, newBreak, sectionSetups } from "./section-lines.ts";
+import { refusedNew } from "./new-refusal.ts";
+import { atomRefusal, problem, readOnly, SPACER, tableShape, type Refusal } from "./problems.ts";
+import { replacements, replaceTable, type Beside } from "./replace.ts";
+import { diffTable, newTable, type TableRun } from "./rows.ts";
+import { placeOf } from "./place.ts";
+import type { Entry, Seq } from "./seq.ts";
+import { withTrail } from "./text.ts";
+
+/** A moved line's block text, whose trailing spaces its new block keeps (read.ts drops them); null if not moved. */
+const movedText = (e: Entry | undefined, moved: AnchorId | null): string | null =>
+  moved !== null && e?.from !== undefined && "text" in e.from.block ? e.from.block.text : null;
+
+const isTableLine = (e: Entry): boolean =>
+  e.line.kind === "row" || (e.line.kind === "fixed" && e.base?.block.kind === "table");
+
+class SeqWalk {
+  private readonly view: BaseView;
+  private readonly seq: Seq;
+  private readonly sw: FolderSwitches;
+  private readonly elsewhere: ReadonlySet<string>;
+  private readonly out: Collect;
+  /** The tables whose rows no longer fit them, which this save replaces. */
+  private replacing: ReadonlyMap<AnchorId, Beside> = new Map();
+
+  constructor(
+    view: BaseView,
+    seq: Seq,
+    sw: FolderSwitches,
+    elsewhere: ReadonlySet<string>,
+    out: Collect,
+  ) {
+    this.view = view;
+    this.seq = seq;
+    this.sw = sw;
+    this.elsewhere = elsewhere;
+    this.out = out;
+  }
+
+  ctx(k: number): BlockContext {
+    return {
+      expressible: this.sw.expressible,
+      elsewhere: this.elsewhere,
+      controls: (anchor) => this.view.base.slots?.get(anchor) ?? [],
+      typedMarks: this.sw.newWordMarks === "typed",
+      faces: (anchor) => this.view.base.faces?.get(anchor),
+      defaultStyle: (key) => this.view.defaults.get(key),
+      headingStyle: (level) => {
+        for (const { block } of this.view.base.blocks.values())
+          if (block.kind === "heading" && block.headingLevel === level) return block.style;
+        return `Heading ${level}`;
+      },
+      listOf: (level) => {
+        const p = listPlan(this.seq.entries, k, level);
+        if ("like" in p) return { like: p.like };
+        if ("start" in p) return { kind: p.start, level: level - 1 };
+        const starter = this.seq.entries[p.after]?.base?.anchor;
+        return starter === undefined ? null : { like: starter, level: level - 1 };
+      },
+    };
+  }
+
+  /**
+   * A new item line's list: NewBlock's `like` when it joins a list the document has; else the plain paragraph it
+   * copies and the set_list its new block takes once it exists, by "@" and its block's index (`slot`, by entry).
+   */
+  private newItem(
+    k: number,
+    level: number,
+    slot: ReadonlyMap<number, number>,
+  ): { readonly like: AnchorId | null; readonly set: ListFields | null } {
+    const p = listPlan(this.seq.entries, k, level, true);
+    if ("like" in p) return { like: p.like, set: null };
+    const plain = likeOf(this.seq.entries, k, { meta: [], marker: null, label: null, text: [] });
+    if ("start" in p) return { like: plain, set: { kind: p.start, level: level - 1 } };
+    const starter = this.seq.entries[p.after]?.base?.anchor;
+    const j = slot.get(p.after);
+    const like = starter ?? (j === undefined ? undefined : (`@${j}` as AnchorId));
+    const kind = this.seq.entries[k]?.kind ?? "bullet";
+    return like === undefined
+      ? { like: plain, set: { kind, level: level - 1 } }
+      : { like: plain, set: { like, level: level - 1 } };
+  }
+
+  /** The end of the run of entries from `k` that `same` holds for. */
+  private runEnd(k: number, same: (e: Entry) => boolean): number {
+    let end = k;
+    while (end < this.seq.entries.length && same(this.seq.entries[end] as Entry)) end++;
+    return end;
+  }
+
+  /** The table runs of every stretch of table lines, before a look is read off their lines. */
+  private allRuns(): (TableRun & { readonly first: number })[] {
+    const out: (TableRun & { readonly first: number })[] = [];
+    let k = 0;
+    while (k < this.seq.entries.length) {
+      if (!isTableLine(this.seq.entries[k] as Entry)) {
+        k++;
+        continue;
+      }
+      const end = this.runEnd(k, isTableLine);
+      out.push(...this.runsIn(k, end));
+      k = end;
+    }
+    return out;
+  }
+
+  run(): void {
+    this.replacing = replacements(this.view, this.seq, this.allRuns());
+    for (const e of this.seq.entries) {
+      const b = e.base?.block;
+      if (b?.kind === "table" && this.replacing.has(b.anchor)) continue;
+      // A section break's [ ] is its page setup (sections.ts).
+      if (b?.kind === "section_mark" && isSectionLine(e.line)) continue;
+      const look = e.refused ? null : lookChange(this.view, e);
+      if (look !== null) this.out.change(this.out.key(e.line.at), look);
+    }
+    sectionSetups(this.view, this.seq, this.sw, this.out);
+    const isNew = (e: Entry): boolean => !isTableLine(e) && e.base === null && !e.refused;
+    let k = 0;
+    while (k < this.seq.entries.length) {
+      const e = this.seq.entries[k] as Entry;
+      const tables = isTableLine(e);
+      if (tables || isNew(e)) {
+        const end = this.runEnd(k, tables ? isTableLine : isNew);
+        if (tables) this.tables(k, end);
+        else this.inserts(k, end);
+        k = end;
+        continue;
+      }
+      this.block(e, k);
+      k++;
+    }
+  }
+
+  /** A paired text block's line against its base line. */
+  private block(e: Entry, k: number): void {
+    const b = e.base?.block;
+    if (e.refused || e.line.kind !== "block" || e.base?.line.kind !== "block") return;
+    if (b === undefined || !("text" in b)) return;
+    const o = diffBlock(b, e.base.line, e.line, this.ctx(k));
+    for (const c of o.changes) this.out.change(this.out.key(e.line.at), c);
+    this.out.problems.push(...o.problems);
+    this.out.notes.push(...o.notes);
+  }
+
+  private runsIn(
+    from: number,
+    to: number,
+  ): { table: AnchorId | null; rows: Entry[]; first: number }[] {
+    const runs: { table: AnchorId | null; rows: Entry[]; first: number }[] = [];
+    for (let k = from; k < to; k++) {
+      const e = this.seq.entries[k] as Entry;
+      const b = e.base?.block;
+      const table = b?.kind === "table" ? b.anchor : b?.kind === "row" ? b.table : undefined;
+      const cur = runs.at(-1);
+      if (table !== undefined && (cur === undefined || cur.table !== table))
+        runs.push({ table, rows: [], first: k });
+      else if (cur === undefined) runs.push({ table: null, rows: [], first: k });
+      if (e.line.kind === "row") (runs.at(-1) as { rows: Entry[] }).rows.push(e);
+    }
+    return runs;
+  }
+
+  private tables(from: number, to: number): void {
+    for (const r of this.runsIn(from, to)) {
+      const beside = r.table === null ? undefined : this.replacing.get(r.table);
+      if (beside !== undefined) {
+        const head = this.seq.entries[r.first];
+        const own = head?.base?.block.kind === "table" ? head : undefined;
+        replaceTable(this.view, this.seq.group, r, own, beside, this.out);
+        continue;
+      }
+      if (r.table !== null) {
+        diffTable(this.view, this.seq.group, r, this.ctx(r.first), this.out);
+        continue;
+      }
+      const made = newTable(r, this.out);
+      if (made === null) continue;
+      const where = placeOf(this.view, this.seq, r.first, r.first + r.rows.length);
+      const like = tableLike(this.seq.entries, r.first);
+      this.out.change(this.out.key(r.rows[0]?.line.at ?? null), {
+        c: "inserted",
+        at: r.rows.map((e) => e.line.at),
+        ...where,
+        blocks: [{ ...made, ...(like === null ? {} : { like }) }],
+      });
+    }
+  }
+
+  /**
+   * A moved line's own block, which its new block copies, so it keeps its list, style and look; null when the line
+   * changed its kind, which then picks as a new line.
+   */
+  private keptFrom(k: number, line: BlockLine): AnchorId | null {
+    const e = this.seq.entries[k];
+    const was = e?.from?.line;
+    if (e?.from === undefined || was?.kind !== "block") return null;
+    if (JSON.stringify(was.marker) !== JSON.stringify(line.marker)) return null;
+    if (tagOf(was.meta) !== tagOf(line.meta)) return null;
+    const b = e.from.block;
+    const kind = "list" in b ? kindOfLabel(b.list?.label ?? null) : null;
+    return e.kind === undefined || kind === null || e.kind === kind ? e.from.anchor : null;
+  }
+
+  /** The problems of one new text line, before its `like` is known. */
+  private newProblems(line: BlockLine): Refusal[] {
+    const out: Refusal[] = [];
+    if (line.meta.some((m) => FACTS.has(m)))
+      out.push(
+        readOnly(
+          "A fact in [ ] belongs to a line ao wrote; write the new line without [all hidden] or [other formatting].",
+        ),
+      );
+    const atoms = line.text.flatMap((t) => (t.t === "atom" ? [t.token] : []));
+    const atom = atomRefusal([], atoms);
+    if (atom !== null) out.push(atom);
+    if (line.text.some((t) => t.t === "link"))
+      out.push({
+        code: "not_expressible",
+        capability: "format_change",
+        said: "A new line cannot carry a link yet: write its words plain, and say in your reply that the link is not added.",
+      });
+    return out;
+  }
+
+  /** A new line's text; a typed label is dropped, and noted, where the block it copies has a computed one. */
+  private newTokens(line: BlockLine, like: AnchorId | null): InlineToken[] {
+    const model = like === null ? undefined : this.view.entries.get(like)?.block;
+    const computed = model !== undefined && "list" in model && (model.list?.label ?? "") !== "";
+    const typed = line.marker === null ? null : withoutTypedLabel(line.text);
+    if (computed && (line.label !== null || typed !== null)) {
+      this.out.notes.push({ note: "label_dropped", at: line.at });
+      return typed?.text ?? [...line.text];
+    }
+    // An item's ⟨label⟩ is the one its list computes, shown on a line moved from its list: the new item gets its own.
+    const label: InlineToken[] =
+      line.label === null || line.marker?.m === "item"
+        ? []
+        : [{ t: "text", text: `⟨${line.label}⟩ `, marks: [] }];
+    return [...label, ...line.text];
+  }
+
+  /**
+   * The style a new heading or tagged line takes once its block is made, when no line of the document has its kind
+   * to copy: it copies a plain paragraph, then set_style gives it the heading's or the tag's style. A plain line
+   * with no tag takes Normal, which every document defines: a new file's lines (ao new) have no paragraph to copy.
+   */
+  private newStyle(k: number, line: BlockLine): string | null {
+    if (line.marker?.m === "heading") return this.ctx(k).headingStyle(line.marker.level);
+    return tagOf(line.meta) ?? (line.marker === null ? "Normal" : null);
+  }
+
+  /** The table of the table lines next to entry k, walking by `step` past new rows; null when k is no table line. */
+  private tableNear(k: number, step: 1 | -1): AnchorId | null {
+    for (let j = k; j >= 0 && j < this.seq.entries.length; j += step) {
+      const e = this.seq.entries[j] as Entry;
+      if (!isTableLine(e)) return null;
+      const b = e.base?.block;
+      if (b !== undefined) return b.kind === "row" ? b.table : b.anchor;
+    }
+    return null;
+  }
+
+  private refuseNew(line: BlockLine, refused: readonly Refusal[], plain: boolean): void {
+    this.out.problems.push(...refusedNew(line, refused, plain));
+  }
+
+  /**
+   * One new text line as a block, and the operations its block takes once made, by "@j", its index `j` in the insert;
+   * null when it is refused (its problems told).
+   */
+  private newBlock(
+    k: number,
+    line: BlockLine,
+    slot: ReadonlyMap<number, number>,
+    j: number,
+  ): { readonly block: NewBlock; readonly formats: readonly DocOp[] } | null {
+    const self = `@${j}` as AnchorId;
+    if (line.text.every((t) => t.t === "text" && t.text.trim() === "")) {
+      this.out.problems.push(problem(SPACER, line.at, blockText(null, line), null));
+      return null;
+    }
+    const refused = this.newProblems(line);
+    const moved = this.keptFrom(k, line);
+    const own = moved ?? likeOf(this.seq.entries, k, line);
+    const list =
+      own === null && line.marker?.m === "item" ? this.newItem(k, line.marker.level, slot) : null;
+    const style = own === null && list === null ? this.newStyle(k, line) : null;
+    const plain = () =>
+      likeOf(this.seq.entries, k, { meta: [], marker: null, label: null, text: [] });
+    const like = list?.like ?? own ?? (style === null ? null : plain());
+    const set = list?.set ?? null;
+    const formats: DocOp[] = [
+      ...(set === null ? [] : [{ op: "set_list" as const, anchor: self, ...set }]),
+      ...(style === null ? [] : [{ op: "set_style" as const, anchor: self, style }]),
+    ];
+    if (like === null && formats.length === 0)
+      refused.push({
+        code: "no_model_block",
+        capability: null,
+        said: `No line of the document has this line's kind to copy, and no style can give it one. It has: ${kindsIn(this.seq.entries).join(", ")}. Write the line as one of those.`,
+      });
+    if (refused.length > 0) {
+      this.refuseNew(line, refused, like === null && formats.length === 0);
+      return null;
+    }
+    return { block: this.made(line, like, movedText(this.seq.entries[k], moved)), formats };
+  }
+
+  /** A new line's block, copying `like`; a moved one keeps its block's trailing spaces (read.ts drops them). */
+  private made(line: BlockLine, like: AnchorId | null, moved: string | null = null): NewBlock {
+    const tokens = this.newTokens(line, like);
+    const marks = markSpans(tokens);
+    const words = tokensMatchText(tokens);
+    return {
+      text: moved === null ? words : withTrail(moved, words),
+      ...(like === null ? {} : { like }),
+      ...(marks.length === 0 ? {} : { marks }),
+      ...copied(like, moved, line.meta),
+    };
+  }
+
+  private inserts(from: number, to: number): void {
+    // A line between two rows would land after the table's last row: refused, a table is never cut.
+    const split = this.tableNear(from - 1, -1);
+    if (split !== null && split === this.tableNear(to, 1)) {
+      const said = "A line cannot split a table; write it after the table's last row.";
+      for (const e of this.seq.entries.slice(from, to)) {
+        if (e.line.kind !== "block") continue;
+        const wrote = blockText(null, e.line);
+        this.out.problems.push(problem(tableShape(said), e.line.at, wrote, wrote));
+      }
+      return;
+    }
+    const blocks: NewBlock[] = [];
+    const formats: DocOp[] = [];
+    const slot = new Map<number, number>();
+    const at = [];
+    for (let k = from; k < to; k++) {
+      const e = this.seq.entries[k] as Entry;
+      if (isSectionLine(e.line)) {
+        const made = newBreak(this.seq, k, e.line, this.sw, this.out);
+        if (made === null) continue;
+        blocks.push(made);
+        slot.set(k, blocks.length - 1);
+        at.push(e.line.at);
+        continue;
+      }
+      if (e.line.kind !== "block") continue;
+      const made = this.newBlock(k, e.line, slot, blocks.length);
+      if (made === null) continue;
+      const text = made.block.text ?? "";
+      const next = this.seq.entries[k + 1]?.line.at;
+      const comments = carried(this.seq, e, blocks.length, text, this.sw.expressible, next);
+      formats.push(...made.formats, ...newLookOps(e, blocks.length), ...comments);
+      blocks.push(made.block);
+      slot.set(k, blocks.length - 1);
+      at.push(e.line.at);
+    }
+    if (blocks.length === 0) return;
+    this.out.change(this.out.key(at[0] ?? null), {
+      c: "inserted",
+      at,
+      ...placeOf(this.view, this.seq, from, to),
+      blocks,
+      ...(formats.length === 0 ? {} : { formats }),
+    });
+  }
+}
+
+export function walkSeq(
+  view: BaseView,
+  seq: Seq,
+  deleted: readonly BaseEntry[],
+  sw: FolderSwitches,
+  elsewhere: ReadonlySet<string>,
+  out: Collect,
+): void {
+  new SeqWalk(view, seq, sw, elsewhere, out).run();
+  deletions(view, seq, deleted, out);
+}

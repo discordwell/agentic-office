@@ -1,0 +1,170 @@
+// The text of each receipt note, for a write's result and a finish's: one line, "note: " and what it says.
+import type { ReceiptNote } from "../receipt-notes.ts";
+import type { ParaFacts } from "../para-facts.ts";
+import { plural } from "../view/lines.ts";
+import { placeText } from "./text.ts";
+
+/** "Calc!B7:F7 (the claim of Calc!A7:F7 gave no value for them)": cells an accepted claim did not check. */
+export const uncheckedText = (n: Extract<ReceiptNote, { note: "claim_cells_unchecked" }>): string =>
+  `not checked: ${n.cells} (the claim of ${n.anchor} gave no value for them)`;
+
+/** "the new table after {x} has table style "Grid Table Light" and...; its cells are "Normal", Arial, 10 pt". */
+function tableLookText(n: Extract<ReceiptNote, { note: "table_look" }>): string {
+  const style = n.style === null ? "no table style" : `table style "${n.style}"`;
+  const face = n.face === null ? "" : `, ${n.face}`;
+  const like = n.like === null ? "" : `, as in table {${n.like}}`;
+  const over =
+    n.over === undefined
+      ? ""
+      : `; its columns' longest words need ${n.over} pt more than the text width, so its widest columns break them`;
+  return `the new table ${n.where} {${n.anchor}} has ${style} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${over}`;
+}
+
+const fields = (p: ParaFacts): readonly (readonly [string, string])[] => [
+  ["space before", `${p.spaceBefore} pt`],
+  ["space after", `${p.spaceAfter} pt`],
+  ["line spacing", p.lineSpacing],
+  ["keep with next", p.keepWithNext ? "on" : "off"],
+  ["alignment", p.align],
+  ["border", p.border ?? "none"],
+  ["shading", p.shade ?? "none"],
+];
+
+/** A reply's thread moved off deleted words, to start or, with none kept before them, end at kept words. */
+/** The look a new block took from its style's paragraphs, after its style. */
+const usualText = (look: readonly string[] | undefined): string =>
+  look === undefined || look.length === 0
+    ? ""
+    : `, with the look most of its paragraphs have: ${look.join(" · ")}`;
+
+const threadMovedText = (n: Extract<ReceiptNote, { note: "thread_moved" }>): string =>
+  `note: the thread in {${n.anchor}} was on deleted words only, which Word does not show, so it now ${n.ends === true ? "ends" : "starts"} at the kept words "${n.words}"`;
+
+/** "space after 0 pt → 8 pt, keep with next off → on": the facts that differ. */
+export function paraChanges(before: ParaFacts, after: ParaFacts): string {
+  const now = fields(after);
+  return fields(before)
+    .flatMap(([words, was], k) => {
+      const is = now[k]?.[1];
+      return is === undefined || is === was ? [] : [`${words} ${was} → ${is}`];
+    })
+    .join(", ");
+}
+
+type LookNote = Extract<
+  ReceiptNote,
+  { note: "table_look" | "table_styled" | "style_changed" | "spacers_removed" | "style_first_use" }
+>;
+const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
+  "table_look",
+  "table_styled",
+  "style_changed",
+  "spacers_removed",
+  "style_first_use",
+]);
+
+const ALIGNED = {
+  left: "left-aligned",
+  center: "centred",
+  right: "right-aligned",
+  justify: "justified",
+};
+
+/** A style's first use, with `how` its look is set where the reader edits. */
+export const firstUseText = (
+  n: Extract<ReceiptNote, { note: "style_first_use" }>,
+  how: string,
+): string =>
+  `note: ${n.style} is new to this document: ${n.draws}; {${n.anchor}} was ${n.was}${n.align === undefined ? "" : `, ${ALIGNED[n.align]}`}; ${how}`;
+const isLook = (n: ReceiptNote): n is LookNote => LOOKS.has(n.note);
+
+/** A note on the look a write gave: a new table's, a table's, a style's, or the space spacers gave. */
+function lookText(n: LookNote): string {
+  switch (n.note) {
+    case "table_look":
+      return `note: ${tableLookText(n)}`;
+    case "table_styled": {
+      const rows =
+        n.rows === undefined
+          ? ""
+          : `; ${plural(n.rows.count, "row")} ${n.rows.whole ? "kept whole on a page" : "free to break across pages"}`;
+      const header =
+        n.header === undefined
+          ? ""
+          : n.header
+            ? "; its first row repeats at the top of each page"
+            : "; its first row no longer repeats";
+      return `note: table {${n.anchor}} now has ${n.style === null ? "no table style" : `table style "${n.style}"`} and ${n.borders}${rows}${header}`;
+    }
+    case "style_changed": {
+      const changes = [
+        ...(n.face === undefined ? [] : [`face ${n.face.before} → ${n.face.after}`]),
+        ...(paraChanges(n.before, n.after) === "" ? [] : [paraChanges(n.before, n.after)]),
+      ].join(", ");
+      const own =
+        n.own === undefined || n.own === 0
+          ? "except where one sets its own"
+          : `except the ${plural(n.own, "paragraph")} that set a font or size of their own, which keep it (doc.format "run" with \`clear\` takes it off)`;
+      return `note: style "${n.style}": ${changes}; its ${plural(n.paragraphs, "paragraph")} in the body follow, ${own}. Word has no tracked form for a style, so this was written directly`;
+    }
+    case "style_first_use":
+      return firstUseText(
+        n,
+        `to give it another look, doc.format {"action": "paragraph", "anchor": "${n.anchor}", "toStyle": true} with font, size, color (six hex digits), bold, italic or align, which every paragraph of it takes`,
+      );
+    case "spacers_removed":
+      return `note: ${plural(n.count, "empty paragraph")} that spaced the text went, and the space they gave with them; to keep it, set the space in the style: doc.format {"action": "paragraph", "anchor": "${n.anchor}", "toStyle": true, "spaceAfter": 8}`;
+  }
+}
+
+function repairedText(n: Extract<ReceiptNote, { note: "input_repaired" }>): string {
+  if (n.rule === "note_dropped")
+    return `note: text was dropped, as outcome "${n.to}" takes none; say it to the user in your reply`;
+  const to = n.rule === "one_document" ? "was dropped" : `was read as "${n.to}"`;
+  return `note: ${n.field} was repaired (${n.rule.replaceAll("_", " ")}): "${n.from}" ${to}`;
+}
+
+function olderBaseText(n: Extract<ReceiptNote, { note: "older_base_accepted" }>): string {
+  const since =
+    n.turnStart === undefined
+      ? `your base ${n.given} is older than draft ${n.current}`
+      : `your base ${n.given} is from an earlier turn, and this turn started at draft ${n.turnStart}`;
+  const then = n.turnStart === undefined ? "since" : "since then";
+  return n.own === true
+    ? `note: ${since}; only your own writes changed the blocks you targeted ${then}, and what you quoted still holds, so it was accepted`
+    : `note: ${since}; the blocks you targeted had not changed ${then}, so it was accepted`;
+}
+
+export function noteText(n: ReceiptNote): string {
+  if (isLook(n)) return lookText(n);
+  switch (n.note) {
+    case "input_repaired":
+      return repairedText(n);
+    case "older_base_accepted":
+      return olderBaseText(n);
+    case "folded":
+      return `note: ${plural(n.count, "look-alike character")} matched after folding (${n.kinds.join(", ")}); the document's own characters were kept`;
+    case "style_inherited":
+      return `note: the new block took style "${n.style}" from {${n.from}}${usualText(n.look)}`;
+    case "next_style":
+      return `note: the new block took style "${n.style}", which Word gives a paragraph made after {${n.from}}${usualText(n.look)}`;
+    case "definition_added":
+      return `note: the ${n.what} definition "${n.name}" was added directly: Word has no tracked form for it, and rejecting the change leaves it unused`;
+    case "found_by_text":
+      return `note: "${n.expect}" was found once, in {${n.anchor}} (${placeText(n.place)})`;
+    case "atoms_unformatted":
+      return `note: in {${n.anchor}} ${n.atoms.join(", ")} kept the formatting they had`;
+    case "fields_left":
+      return `note: the numbers changed: cross-references to them now show the new ones; the old stay in ${n.fields.join(" and ")} until Word updates its fields`;
+    case "notes_renumbered":
+      return `note: notes renumbered: ${n.notes.map((x) => `⟦${x.kind} ${x.was}⟧ is now ⟦${x.kind} ${x.now}⟧`).join(", ")}`;
+    case "item_renumbered":
+      return `note: the next item {${n.anchor}} now reads "${n.label}"`;
+    case "paragraph_emptied":
+      return `note: {${n.anchor}} was emptied, not deleted: its text was deleted and its paragraph stays, because a cell, note, header, footer or body always holds one paragraph`;
+    case "claim_cells_unchecked":
+      return `note: ${uncheckedText(n)}`;
+    case "thread_moved":
+      return threadMovedText(n);
+  }
+}

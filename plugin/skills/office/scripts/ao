@@ -1,0 +1,56 @@
+#!/bin/sh
+# The agentic office's launcher: runs the ao executable for this machine. The first run takes it from where
+# release.txt names (an https URL of a release, or the path of a local build), checks its SHA-256 against the value
+# there, never one it downloads, and keeps it in ao's folder, which it passes to ao as AO_DATA so both keep their
+# files in one place. A file whose SHA-256 differs is not run.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) platform=linux-x64 ;;
+  Linux-aarch64 | Linux-arm64) platform=linux-arm64 ;;
+  Darwin-arm64) platform=darwin-arm64 ;;
+  Darwin-x86_64) platform=darwin-x64 ;;
+  *) echo "ao: no build for $(uname -s) $(uname -m)" >&2; exit 2 ;;
+esac
+line=$(awk -v p="$platform" '$1 == p { print $2, $3; exit }' "$here/release.txt")
+[ -n "$line" ] || { echo "ao: release.txt names no build for $platform" >&2; exit 2; }
+sha=${line%% *}
+from=${line#* }
+# A client's sandbox may refuse writes outside its workspace and the temporary folder, so a folder that cannot be
+# made and written is passed by. One another user owns is too: in a shared /tmp it could hold a planted program.
+usable() {
+  [ -n "$1" ] && (umask 077 && mkdir -p "$1") 2> /dev/null && [ -O "$1" ] \
+    && (: > "$1/.ao-probe.$$") 2> /dev/null && rm -f "$1/.ao-probe.$$"
+}
+cache=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
+data=
+for d in "${CLAUDE_PLUGIN_DATA:-}" "${cache:+$cache/agentic-office}" "${TMPDIR:-/tmp}/agentic-office-$(id -u)"; do
+  if usable "$d"; then data=$d; break; fi
+done
+[ -n "$data" ] || { echo "ao: no folder to keep the program in could be written" >&2; exit 2; }
+exe="$data/$sha/ao"
+if [ ! -x "$exe" ]; then
+  mkdir -p "$data/$sha"
+  tmp="$data/$sha/.ao.$$"
+  case "$from" in
+    https://*)
+      if command -v curl > /dev/null 2>&1; then curl -fsSL --proto =https -o "$tmp" "$from"
+      else wget -q --https-only -O "$tmp" "$from"; fi || {
+        rm -f "$tmp"
+        echo "ao: $from could not be downloaded: not run" >&2
+        exit 2
+      } ;;
+    *) cp "$from" "$tmp" ;;
+  esac
+  got=$( (sha256sum "$tmp" 2> /dev/null || shasum -a 256 "$tmp") | cut -d' ' -f1)
+  if [ "$got" != "$sha" ]; then
+    rm -f "$tmp"
+    echo "ao: $from has SHA-256 $got, not the $sha release.txt names: not run" >&2
+    exit 2
+  fi
+  chmod 755 "$tmp"
+  mv "$tmp" "$exe"
+fi
+AO_DATA=$data
+export AO_DATA
+exec "$exe" "$@"

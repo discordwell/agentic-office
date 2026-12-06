@@ -1,0 +1,20 @@
+// A format's face fields as a receipt says them: a value set, or its style's where one is taken off.
+import type { FormatRuns } from "@agentic-office/types";
+
+/** Words cut to 60 characters, at a space, with "…". */
+export function shortWords(words: string | undefined): string | undefined {
+  if (words === undefined || words.length <= 60) return words;
+  const cut = words.slice(0, 60);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)).trimEnd()}…`;
+}
+
+export function faceSaid(op: FormatRuns): string[] {
+  const out: string[] = [];
+  if (op.font !== undefined) out.push(op.font === null ? "its style's font" : op.font);
+  if (op.size !== undefined) out.push(op.size === null ? "its style's size" : `${op.size} pt`);
+  if (op.color !== undefined)
+    out.push(op.color === null ? "its style's colour" : `colour ${op.color}`);
+  if (op.highlight !== undefined)
+    out.push(op.highlight === null ? "no highlight" : `highlight ${op.highlight}`);
+  return out;
+}

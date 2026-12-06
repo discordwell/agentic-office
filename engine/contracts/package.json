@@ -1,0 +1,19 @@
+{
+  "name": "@agentic-office/contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*/index.ts"
+  },
+  "dependencies": {
+    "@agentic-office/files": "workspace:*",
+    "@agentic-office/ids": "workspace:*",
+    "@agentic-office/tools": "workspace:*",
+    "@agentic-office/types": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "vitest": "catalog:"
+  }
+}

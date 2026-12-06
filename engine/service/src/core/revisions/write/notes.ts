@@ -1,0 +1,284 @@
+// The passes after a decision. A footnote or endnote whose last reference the decision removed goes with it: rejecting
+// an inserted reference removes its note, and so does accepting a deleted one (Word's reading). A comment whose
+// reference went goes too, as Word deletes a comment with its mark, and so does one whose every marker went: with its
+// range markers, its thread entries and its replies. A link or a content control the decision left empty goes:
+// nothing shows it.
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
+import { mainDocumentPart, packagePart, relationshipsOf } from "../../opc/index.ts";
+import {
+  attr,
+  children,
+  nameElements,
+  NOTE_PARTS,
+  readDocument,
+  related,
+  type Named,
+} from "../../wml/index.ts";
+import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../../xml/index.ts";
+import { Survivors } from "./survivors.ts";
+
+type Refs = { readonly fn: Set<string>; readonly en: Set<string> };
+
+const REFERENCE: Readonly<Record<string, "fn" | "en">> = {
+  "w:footnoteReference": "fn",
+  "w:endnoteReference": "en",
+};
+
+/** The note ids every story part but the notes parts refers to. */
+export function referencedNotes(doc: OpenDocument): Refs {
+  const out: Refs = { fn: new Set(), en: new Set() };
+  const main = mainDocumentPart(doc);
+  const parts = [
+    main,
+    ...relationshipsOf(doc, main).flatMap((r) =>
+      r.part !== null && /\/(header|footer)$/u.test(r.type) ? [r.part] : [],
+    ),
+  ];
+  for (const part of parts) {
+    const xml = packagePart(doc, part)?.xml;
+    if (xml === null || xml === undefined) continue;
+    const n = nameElements(xml.tokens);
+    for (let i = 0; i < n.t.count; i++) {
+      const kind = REFERENCE[n.name[i] ?? ""];
+      if (kind !== undefined) out[kind].add(attr(n, i, "w", "id") ?? "");
+    }
+  }
+  return out;
+}
+
+export interface Pass {
+  doc: OpenDocument;
+  readonly survivors: Map<PartName, Survivors>;
+}
+/** Writes a part's new text, as review.ts does. */
+export type PartWriter = (doc: OpenDocument, part: PartName, text: string) => OpenDocument;
+
+function named(doc: OpenDocument, part: PartName): Named | null {
+  const xml = packagePart(doc, part)?.xml;
+  return xml === null || xml === undefined ? null : nameElements(xml.tokens);
+}
+
+/** Removes elements whole, keeping the survivors of the part in step. */
+function removeAll(
+  pass: Pass,
+  part: PartName,
+  n: Named,
+  splices: readonly XmlSplice[],
+  w: PartWriter,
+): void {
+  if (splices.length === 0) return;
+  const s = pass.survivors.get(part) ?? new Survivors(n);
+  s.remove(n, splices);
+  pass.survivors.set(part, s);
+  pass.doc = w(pass.doc, part, spliceXml(n.t.source, splices));
+}
+
+/** Removes each normal note whose every reference the decision removed. */
+export function notePass(pass: Pass, before: Refs, w: PartWriter): void {
+  const after = referencedNotes(pass.doc);
+  const main = mainDocumentPart(pass.doc);
+  for (const kind of ["fn", "en"] as const) {
+    const gone = [...before[kind]].filter((id) => !after[kind].has(id));
+    if (gone.length === 0) continue;
+    const k = NOTE_PARTS[kind];
+    const part = related(relationshipsOf(pass.doc, main), k.rel);
+    const n = part === null ? null : named(pass.doc, part);
+    if (part === null || n === null) continue;
+    const splices = children(n, n.t.root)
+      .filter(
+        (c) => n.name[c] === `w:${k.note}` && (attr(n, c, "w", "type") ?? "normal") === "normal",
+      )
+      .filter((c) => gone.includes(attr(n, c, "w", "id") ?? ""))
+      .map((c) => ({ ...elementRange(n.t, c), text: "" }));
+    removeAll(pass, part, n, splices, w);
+  }
+}
+
+const COMMENT_MARKS = new Set(["w:commentRangeStart", "w:commentRangeEnd", "w:commentReference"]);
+const RANGE_MARKS = new Set(["w:commentRangeStart", "w:commentRangeEnd"]);
+const REFERENCES = new Set(["w:commentReference"]);
+
+/** The main part, its headers and footers, and its notes: the parts a comment's markers sit in. */
+function commentStories(doc: OpenDocument): PartName[] {
+  const main = mainDocumentPart(doc);
+  const stories = /\/(header|footer|footnotes|endnotes)$/u;
+  return [
+    main,
+    ...relationshipsOf(doc, main).flatMap((r) =>
+      r.part !== null && stories.test(r.type) ? [r.part] : [],
+    ),
+  ];
+}
+
+/** The comment ids the elements named `names` carry in the story parts. */
+function commentIds(doc: OpenDocument, names: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>();
+  for (const part of commentStories(doc)) {
+    const n = named(doc, part);
+    if (n === null) continue;
+    for (let i = 0; i < n.t.count; i++)
+      if (names.has(n.name[i] ?? "")) out.add(attr(n, i, "w", "id") ?? "");
+  }
+  return out;
+}
+
+/** The comment ids a marker or a reference names in the main part, its headers and footers, and its notes. */
+export const referredComments = (doc: OpenDocument): Set<string> => commentIds(doc, COMMENT_MARKS);
+
+/** What a decision's comment pass compares with: the comments named before it, and those with a reference. */
+export interface CommentsBefore {
+  readonly named: ReadonlySet<string>;
+  readonly referenced: ReadonlySet<string>;
+}
+export const commentsBefore = (doc: OpenDocument): CommentsBefore => ({
+  named: referredComments(doc),
+  referenced: commentIds(doc, REFERENCES),
+});
+
+/** The comments whose reference, or whose last marker, the decision removed, each with the replies under it. */
+function droppedComments(doc: OpenDocument, before: CommentsBefore): Set<string> {
+  const after = referredComments(doc);
+  const refs = commentIds(doc, REFERENCES);
+  const gone = new Set(
+    [...before.named].filter(
+      (id) => !after.has(id) || (before.referenced.has(id) && !refs.has(id)),
+    ),
+  );
+  // Replies go only with a comment that went; with none, reading the whole document for them is wasted.
+  if (gone.size === 0) return gone;
+  const comments = readDocument(doc).comments;
+  for (let grew = gone.size > 0; grew;) {
+    grew = false;
+    for (const c of comments.values())
+      if (c.replyTo !== null && gone.has(c.replyTo) && !gone.has(c.id) && !after.has(c.id)) {
+        gone.add(c.id);
+        grew = true;
+      }
+  }
+  return gone;
+}
+
+/** Removes the range markers the dropped comments left, so no block lists a comment that is gone. */
+function rangePass(pass: Pass, gone: ReadonlySet<string>, w: PartWriter): void {
+  for (const part of commentStories(pass.doc)) {
+    const n = named(pass.doc, part);
+    if (n === null) continue;
+    const splices: XmlSplice[] = [];
+    for (let i = 0; i < n.t.count; i++)
+      if (RANGE_MARKS.has(n.name[i] ?? "") && gone.has(attr(n, i, "w", "id") ?? ""))
+        splices.push({ ...elementRange(n.t, i), text: "" });
+    removeAll(pass, part, n, splices, w);
+  }
+}
+
+/** Removes each dropped comment, its range markers, and its commentsExtended, Ids and Extensible entries. */
+export function commentPass(pass: Pass, before: CommentsBefore, w: PartWriter): void {
+  const gone = droppedComments(pass.doc, before);
+  if (gone.size === 0) return;
+  rangePass(pass, gone, w);
+  const infos = [...readDocument(pass.doc).comments.values()].filter((c) => gone.has(c.id));
+  const paraIds = new Set(infos.map((c) => c.paraId).filter((p) => p !== ""));
+  const durable = new Set(infos.flatMap((c) => (c.durableId === null ? [] : [c.durableId])));
+  const rels = relationshipsOf(pass.doc, mainDocumentPart(pass.doc));
+  const entries = [
+    ["comments", "w:comment", (n: Named, c: number) => gone.has(attr(n, c, "w", "id") ?? "")],
+    ["commentsExtended", "w15:commentEx", (n: Named, c: number) => has(paraIds, n, c, "w15")],
+    ["commentsIds", "w16cid:commentId", (n: Named, c: number) => has(paraIds, n, c, "w16cid")],
+    [
+      "commentsExtensible",
+      "w16cex:commentExtensible",
+      (n: Named, c: number) => durable.has(attr(n, c, "w16cex", "durableId") ?? ""),
+    ],
+  ] as const;
+  for (const [kind, name, goes] of entries) {
+    const part = related(rels, kind);
+    const n = part === null ? null : named(pass.doc, part);
+    if (part === null || n === null) continue;
+    const splices = children(n, n.t.root)
+      .filter((c) => n.name[c] === name && goes(n, c))
+      .map((c) => ({ ...elementRange(n.t, c), text: "" }));
+    removeAll(pass, part, n, splices, w);
+  }
+}
+
+const has = (ids: ReadonlySet<string>, n: Named, c: number, prefix: "w15" | "w16cid"): boolean =>
+  ids.has((attr(n, c, prefix, "paraId") ?? "").toUpperCase());
+
+interface Wrapper {
+  readonly el: number;
+  readonly content: number[];
+  /** A control outside every paragraph, of paragraphs, rows or cells. */
+  readonly block: boolean;
+}
+
+function inParagraph(n: Named, i: number): boolean {
+  for (let a = n.t.parent[i] ?? -1; a >= 0; a = n.t.parent[a] ?? -1)
+    if (n.name[a] === "w:p") return true;
+  return false;
+}
+
+/** A link, or a control: the wrappers a decision can empty. */
+function wrappers(n: Named): Wrapper[] {
+  const out: Wrapper[] = [];
+  for (let i = 0; i < n.t.count; i++) {
+    if (n.t.kind[i] !== TOKEN.start) continue;
+    if (n.name[i] === "w:hyperlink") out.push({ el: i, content: children(n, i), block: false });
+    else if (n.name[i] === "w:sdt") {
+      const body = children(n, i).find((c) => n.name[c] === "w:sdtContent");
+      const content = body === undefined ? [] : children(n, body);
+      out.push({ el: i, content, block: !inParagraph(n, i) });
+    }
+  }
+  return out;
+}
+
+/** Each wrapper outside the first pass's removed ranges, by kind in order: whether it may be left empty. */
+export interface Emptied {
+  readonly inline: readonly boolean[];
+  readonly block: readonly boolean[];
+}
+
+/**
+ * Before a part's first pass: a link or an inline control the removals empty. A control of blocks is emptied by the
+ * merges that take its paragraphs, after the first pass, so each that holds any is judged after every pass. The kinds
+ * are matched apart, since a paragraph that goes whole takes its links along.
+ */
+export function emptied(n: Named, removed: readonly { from: number; to: number }[]): Emptied {
+  const inside = (i: number): boolean => {
+    const at = n.t.start[i] ?? 0;
+    return removed.some((r) => at >= r.from && at < r.to);
+  };
+  const kept = wrappers(n).filter((w) => !inside(w.el));
+  return {
+    inline: kept
+      .filter((w) => !w.block)
+      .map((w) => w.content.length > 0 && w.content.every(inside)),
+    block: kept.filter((w) => w.block).map((w) => w.content.length > 0),
+  };
+}
+
+/** After every pass: removes the wrappers `before` marked emptied that are empty now, each kind matched by order. */
+export function wrapperPass(pass: Pass, part: PartName, before: Emptied, w: PartWriter): void {
+  if (!before.inline.includes(true) && !before.block.includes(true)) return;
+  const n = named(pass.doc, part);
+  if (n === null) return;
+  const now = wrappers(n);
+  const gone = (xs: readonly Wrapper[], flags: readonly boolean[]): Wrapper[] =>
+    xs.length !== flags.length
+      ? []
+      : xs.filter((x, k) => flags[k] === true && x.content.length === 0);
+  const splices = [
+    ...gone(
+      now.filter((x) => !x.block),
+      before.inline,
+    ),
+    ...gone(
+      now.filter((x) => x.block),
+      before.block,
+    ),
+  ]
+    .map((x) => ({ ...elementRange(n.t, x.el), text: "" }))
+    .sort((a, b) => a.from - b.from);
+  removeAll(pass, part, n, splices, w);
+}

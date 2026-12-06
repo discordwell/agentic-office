@@ -1,0 +1,43 @@
+// What a block carries beside its text: its pending changes and the comments on it.
+import { z } from "zod";
+import type { Schema } from "@agentic-office/tools";
+import type { CommentKey, RevisionKey } from "@agentic-office/types";
+import { RevisionKindSchema, type RevisionKind } from "./revisions.ts";
+import { CommentKeySchema, opt, RevisionKeySchema } from "./schemas.ts";
+
+export interface PendingChange {
+  readonly key: RevisionKey;
+  readonly kind: RevisionKind;
+  readonly author: string;
+  /** w:date as stored. */
+  readonly date: string;
+  readonly yours: boolean;
+  readonly text: string;
+  /** The first revision of the tracked change this one is part of, when that is another. */
+  readonly change?: RevisionKey;
+}
+export interface ProjectedComment {
+  readonly key: CommentKey;
+  readonly author: string;
+  readonly quote: string;
+  readonly text: string;
+  readonly replyTo: CommentKey | null;
+  readonly resolved: boolean;
+}
+export const PendingChangeSchema: Schema<PendingChange> = z.strictObject({
+  key: RevisionKeySchema,
+  kind: RevisionKindSchema,
+  author: z.string(),
+  date: z.string(),
+  yours: z.boolean(),
+  text: z.string(),
+  change: opt(RevisionKeySchema),
+});
+export const ProjectedCommentSchema: Schema<ProjectedComment> = z.strictObject({
+  key: CommentKeySchema,
+  author: z.string(),
+  quote: z.string(),
+  text: z.string(),
+  replyTo: z.nullable(CommentKeySchema),
+  resolved: z.boolean(),
+});

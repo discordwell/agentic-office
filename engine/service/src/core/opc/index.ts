@@ -1,0 +1,57 @@
+export { CONTENT_TYPES_PART, contentTypeOf, type ContentTypes } from "./content-types.ts";
+export { crc32 } from "./crc32.ts";
+export {
+  appendToRoot,
+  freeName,
+  registryEdits,
+  relationshipsEdit,
+  relativeTarget,
+  RelationshipIds,
+  XML_DECLARATION,
+  type FreshPart,
+  type NewRelationship,
+  type PartText,
+  type Registry as PartRegistry,
+} from "./edits.ts";
+export type { EntryBytes } from "./inflate.ts";
+export { DEFAULT_LIMITS } from "./limits.ts";
+export { transitionalType, type Conformance, type PackageKind } from "./kind.ts";
+export {
+  changedParts,
+  isXmlPart,
+  mainDocumentPart,
+  openPackage,
+  packageConformance,
+  packageKind,
+  packagePart,
+  packageParts,
+  partBytes,
+  partXml,
+  relationshipsOf,
+  savePackage,
+  type PackagePart,
+  type PackageResult,
+  type PartEdit,
+  type XmlPart,
+} from "./package.ts";
+export {
+  itemNameOf,
+  partKey,
+  partNameOf,
+  relationshipsPartOf,
+  relationshipsSource,
+  resolveTarget,
+} from "./part-name.ts";
+export {
+  APP_PROPS_PART,
+  CORE_PROPS_PART,
+  FILE_PROPERTIES,
+  fileProperties,
+  NEW_PROPERTY_PART,
+  PROPERTY_AT,
+  propertySplice,
+  type FileProperty,
+} from "./properties.ts";
+export type { Relationship } from "./relationships.ts";
+export { replaceParts, withoutParts } from "./replace.ts";
+export type { XmlRead } from "./xml-part.ts";

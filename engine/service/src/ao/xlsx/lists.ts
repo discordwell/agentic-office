@@ -1,0 +1,101 @@
+// A drop-down list's choices on its format.md line: `validation B2:B9: takes one of: Yes, No` holds the choices typed
+// into the rule, and `takes one of: Base, Low (from $D$6:$E$6)` the cells it reads. A save writes new choices typed
+// in, or a new range in `(from …)`, as the list's formula1, as Excel writes it; and its receipt names each cell of the
+// list that holds a value the list no longer offers.
+import { shownText, takes, validationAt, valueOf } from "../../core/regions/index.ts";
+import type { CellModel, WorkbookModel } from "../../core/sml/index.ts";
+import { formatA1 } from "@agentic-office/types";
+import type { SheetEdit } from "./edits.ts";
+
+/** A list rule as the file holds it. */
+export interface ListOf {
+  /** Its formula1, with no "=". */
+  readonly formula: string;
+  readonly typed: boolean;
+  /** The choices its line shows; null when the cells it reads do not read. */
+  readonly choices: readonly string[] | null;
+}
+
+export type ListChange =
+  | { readonly kind: "write"; readonly formula: string }
+  | { readonly kind: "same" }
+  | { readonly kind: "refused"; readonly why: string };
+
+/** Excel's limit on a list typed into its rule (core/sheet-ops/rule-list.ts). */
+const TYPED_MOST = 255;
+/** Cells of a list named one by one in the receipt; past this many the rest are counted. */
+const NAMED = 6;
+
+const LINE = /^takes one of: (.*?)(?: \(from ([^()]+)\))?$/u;
+const sameRef = (a: string, b: string): boolean =>
+  a.replaceAll("$", "").toLowerCase() === b.replaceAll("$", "").toLowerCase();
+const sameChoices = (a: readonly string[], b: readonly string[] | null): boolean =>
+  b !== null && a.length === b.length && a.every((x, i) => x === b[i]?.trim());
+const refused = (why: string): ListChange => ({ kind: "refused", why });
+
+/** The choices typed after `takes one of:` as the list's formula1. */
+function typedList(base: ListOf, text: string): ListChange {
+  if (/ and \d+ more$/u.test(text))
+    return refused(
+      "the line shows only part of the list's choices: write every choice, or keep `(from …)` with the cells it reads",
+    );
+  const choices = text.split(",").map((c) => c.trim());
+  if (choices.some((c) => c === ""))
+    return refused("a choice is empty: write the choices between commas, `takes one of: Yes, No`");
+  if (base.typed && sameChoices(choices, base.choices)) return { kind: "same" };
+  const formula = `"${choices.map((c) => c.replaceAll('"', '""')).join(",")}"`;
+  return formula.length - 2 > TYPED_MOST
+    ? refused(
+        `a list typed into its rule holds at most ${TYPED_MOST} characters: put the choices in cells, one row or one column, and write that range as \`(from A1:A20)\``,
+      )
+    : { kind: "write", formula };
+}
+
+/** What the line's words ask of the list; null when they are no list's words. */
+export function listChange(base: ListOf, words: string): ListChange | null {
+  const m = LINE.exec(words.trim());
+  if (m === null) return null;
+  const [text, from] = [m[1] ?? "", m[2]?.trim().replace(/^=/u, "")];
+  if (from === undefined) return typedList(base, text);
+  if (!sameRef(from, base.formula)) return { kind: "write", formula: from };
+  const choices = text.split(",").map((c) => c.trim());
+  return sameChoices(choices, base.choices) || base.typed
+    ? { kind: "same" }
+    : refused(
+        `its choices are what the cells of ${from} hold: write a new choice in a cell next to them and widen the range in \`(from …)\` to take it, or drop \`(from …)\` to type the choices into the rule`,
+      );
+}
+
+const sentOf = (c: CellModel) => {
+  const v = valueOf(c);
+  return v === null || v.kind === "error" || (v.kind === "text" && v.s === "") ? null : v;
+};
+
+/** "the drop-down list of Inputs!C3 does not offer what C3 holds: C3 "Late"", for one list edit; null when all fit. */
+function offList(after: WorkbookModel, e: Extract<SheetEdit, { kind: "rule" }>): string | null {
+  const sheet = after.sheets.find((s) => s.name === e.sheet);
+  const first = e.rule.to[0];
+  const v =
+    sheet === undefined || first === undefined ? null : validationAt(sheet, first.top, first.left);
+  if (sheet === undefined || v === null || v.type !== "list") return null;
+  const off: string[] = [];
+  for (const a of e.rule.to)
+    for (let row = a.top; row <= Math.min(a.bottom, a.top + 5000); row++)
+      for (let col = a.left; col <= a.right; col++) {
+        const c = sheet.cells.get(row, col);
+        const sent = c === undefined ? null : sentOf(c);
+        if (c === undefined || sent === null || takes(after, sheet, v, sent) !== false) continue;
+        const at = formatA1({ top: row, left: col, bottom: row, right: col }, null);
+        off.push(`${at} "${shownText(c, after).shown}"`);
+      }
+  if (off.length === 0) return null;
+  const at = e.rule.to.map((a) => formatA1(a, null)).join(" ");
+  const more = off.length > NAMED ? ` and ${off.length - NAMED} more` : "";
+  return `the drop-down list of ${e.sheet}!${at} does not offer what ${off.length === 1 ? "this cell holds" : `${off.length} of its cells hold`}: ${off.slice(0, NAMED).join(", ")}${more}. Write one of its choices there, or give the list that choice`;
+}
+
+/** Each list a save gave other choices whose cells hold a value it no longer offers, as the saved workbook holds them. */
+export const offListLines = (after: WorkbookModel, written: readonly SheetEdit[]): string[] =>
+  written.flatMap((e) =>
+    e.kind === "rule" && e.rule.list !== undefined ? (offList(after, e) ?? []) : [],
+  );

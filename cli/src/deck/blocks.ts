@@ -1,0 +1,299 @@
+// New pieces written as lines with no anchor: a text box (doc.insert with a box), a table (deck.table add), a chart
+// (deck.chart add), a picture from an image file beside the deck (deck.picture add) and a block of composed pieces
+// (deck.shapes), on a slide that exists or on a new slide once it is added. Each maps to the typed tool's own wire
+// form.
+import {
+  plainOf,
+  type ChartNode,
+  type ItemNode,
+  type PieceNode,
+} from "@agentic-office/service/ao/deck";
+import { change, q, type Change, type Problem } from "./change.ts";
+import { WIDTHS } from "./departs.ts";
+import { valueOf } from "./diff-chart.ts";
+
+/** Where the blocks go: a slide's anchor, or a new slide's file whose anchor the slide's add gives. */
+export interface BlockCtx {
+  readonly file: string;
+  readonly slide: string;
+  /** The new slide's file the slide anchor stands for, or null on a slide that exists. */
+  readonly after: string | null;
+}
+
+const KINDS = ["bar", "column", "line", "pie"] as const;
+
+/** A new chart's kind, title, categories and series from its lines, or why they cannot be written. */
+export function chartFill(
+  label: string,
+  c: ChartNode | null,
+): { readonly fill: Record<string, unknown> } | { readonly why: string } {
+  const kind = KINDS.find((k) => new RegExp(`\\b${k}\\b`, "u").test(label));
+  if (kind === undefined)
+    return {
+      why: "a new chart names its kind: `chart column`, `chart bar`, `chart line` or `chart pie`",
+    };
+  if (c?.categories == null || c.series.length === 0)
+    return { why: 'a new chart needs a `categories:` line and at least one `series "Name":` line' };
+  const series: { name: string; values: (number | null)[] }[] = [];
+  for (const s of c.series) {
+    const values = s.values.map((v) => valueOf(v, true));
+    const bad = values.findIndex((v) => v === undefined);
+    if (bad >= 0) return { why: `${q(s.values[bad] ?? "")} in series "${s.name}" is not a number` };
+    series.push({ name: plainOf(s.name), values: values.map((v) => v ?? null) });
+  }
+  return {
+    fill: {
+      chart: kind,
+      ...(c.title === null || c.title.text === "" ? {} : { title: plainOf(c.title.text) }),
+      categories: c.categories.list.map(plainOf),
+      series,
+    },
+  };
+}
+
+/** Why a new piece's `alt:` line waits, where the save that makes it takes none. */
+export const LATER_ALT =
+  "the save that makes this piece takes no alt text for it: once it is made, write the words on its own alt: line and save again";
+
+/** The lines under a new chart that no save writes, each named with why; its title, data and alt text are written. */
+export function chartUnsent(file: string, c: ChartNode | null, problems: Problem[]): void {
+  const named = (line: number, why: string): void => {
+    problems.push({ at: { file, line }, why });
+  };
+  for (const a of c?.axes ?? [])
+    named(a.line, "a new chart is made with no axis titles, and a save adds none to a chart");
+  for (const l of c?.labels ?? [])
+    named(l.line, "a new chart's data labels show its values; a save gives a label no words");
+  if (c?.legend != null)
+    named(
+      c.legend.line,
+      "a save sets no chart's legend: a new chart's legend is its look's, which its line shows after the save",
+    );
+  const later =
+    "a new chart is made in the deck's look: once it is made, change this on its line and save again";
+  if (c?.sizes != null) named(c.sizes.line, later);
+  for (const s of c?.series ?? []) if (s.colour !== null) named(s.line, later);
+}
+
+const field = (it: ItemNode, key: string): string | undefined =>
+  it.fields.find((f) => f.key === key)?.value;
+
+/** A bar's values: `3 Now · 5 Target`, or `42 of 120`. */
+function barOf(s: string): Record<string, unknown> | null {
+  const of = /^(-?[\d.]+)\s+of\s+(-?[\d.]+)$/u.exec(s.trim());
+  if (of !== null) return { values: [Number(of[1])], of: Number(of[2]) };
+  const parts = s.split(" · ").map((p) => /^(-?[\d.]+)\s*(.*)$/u.exec(p.trim()));
+  if (parts.some((m) => m === null)) return null;
+  return {
+    values: parts.map((m) => Number(m?.[1])),
+    labels: parts.map((m) => (m?.[2] ?? "").trim()),
+  };
+}
+
+const KEYS = ["label", "stat", "heading", "icon", "number", "badge", "chip", "tone"] as const;
+
+/** One composed piece in deck.shapes' wire form, or why it cannot be. */
+function shapeOf(it: ItemNode): Record<string, unknown> | string {
+  const out: Record<string, unknown> = {};
+  for (const k of KEYS) {
+    const v = field(it, k);
+    if (v !== undefined) out[k] = v;
+  }
+  const texts = it.fields.filter((f) => f.key === "text").map((f) => f.value);
+  if (texts.length > 0) out.text = texts;
+  const bar = field(it, "bar");
+  if (bar !== undefined) {
+    const b = barOf(bar);
+    if (b === null)
+      return `bar: ${q(bar)} is not values: write \`bar: 3 Now · 5 Target\` or \`bar: 42 of 120\``;
+    out.bar = b;
+  }
+  const unknown = it.fields.find((f) => !["text", "bar", ...KEYS].includes(f.key));
+  if (unknown !== undefined)
+    return `\`${unknown.key}:\` is not a piece's key: use label, stat, heading, text, icon, number, badge, chip, tone or bar`;
+  return out;
+}
+
+/** A pieces block's options: `pieces · timeline · join arrow · grid 3 · share 2 · title Words`. */
+function partOf(p: PieceNode): Record<string, unknown> {
+  const opts = [...p.label.split(" · ").slice(1), ...p.facts]
+    .map((x) => x.trim())
+    .filter((x) => x !== "");
+  const part: Record<string, unknown> = {};
+  for (const o of opts) {
+    const grid = /^grid(?: (\d+))?$/u.exec(o);
+    if (grid !== null) {
+      part.arrange = "grid";
+      if (grid[1] !== undefined) part.columns = Number(grid[1]);
+    } else if (o === "row" || o === "column" || o === "timeline") part.arrange = o;
+    else if (o === "join arrow") part.join = "arrow";
+    else if (o.startsWith("join ")) part.join = o.slice(5).split(/\s+/u);
+    else if (o.startsWith("share ")) part.share = Number(o.slice(6));
+    else if (o.startsWith("title ")) part.title = o.slice(6);
+  }
+  return part;
+}
+
+/** Consecutive pieces blocks as one deck.shapes op: each block a row, a block marked `beside` a part of the row above. */
+export function shapesOp(
+  c: BlockCtx,
+  blocks: readonly PieceNode[],
+  problems: Problem[],
+): Change | null {
+  const rows: { parts: Record<string, unknown>[] }[] = [];
+  for (const b of blocks) {
+    const shapes = b.items.map(shapeOf);
+    const bad = shapes.findIndex((s) => typeof s === "string");
+    const why = shapes[bad];
+    if (typeof why === "string") {
+      problems.push({ at: { file: c.file, line: b.items[bad]?.line ?? b.line }, why });
+      return null;
+    }
+    const part = { ...partOf(b), shapes };
+    const beside = b.facts.includes("beside") || /\bbeside\b/u.test(b.label);
+    const last = rows.at(-1);
+    if (beside && last !== undefined) last.parts.push(part);
+    else rows.push({ parts: [part] });
+  }
+  if (rows.length === 0) return null;
+  const count = blocks.reduce((n, b) => n + b.items.length, 0);
+  return change(
+    { file: c.file, line: blocks[0]?.line ?? null },
+    `${count} pieces composed on the slide`,
+    "deck.shapes",
+    { add: c.slide, rows },
+    [c.slide],
+    c.slide,
+    c.after,
+  );
+}
+
+const boxOf = (p: PieceNode): Record<string, number> | null =>
+  p.box === null ? null : { x: p.box.x, y: p.box.y, w: p.box.w, h: p.box.h };
+
+/** One new block that is not a pieces block: a text box, a table or a chart. */
+export function blockChange(c: BlockCtx, p: PieceNode, problems: Problem[]): Change | null {
+  const at = { file: c.file, line: p.line };
+  const box = boxOf(p);
+  if (p.kind === "text box") {
+    if (box === null) {
+      problems.push({
+        at,
+        why: "a new text box gives its box: `text box · x 1.00 y 6.40 w 11.00 h 0.50: words`",
+      });
+      return null;
+    }
+    const texts =
+      p.text !== null ? [p.text, ...p.paras.map((x) => x.text)] : p.paras.map((x) => x.text);
+    return change(
+      at,
+      `a text box added: ${q(texts.join(" / "))}`,
+      "doc.insert",
+      { anchor: c.slide, where: "end", blocks: texts.map((text) => ({ text })), box },
+      [c.slide],
+      c.slide,
+      c.after,
+    );
+  }
+  if (p.kind === "table") {
+    const rows = p.rows.map((r) => r.cells.map((x) => x.text));
+    if (rows.length === 0) {
+      problems.push({ at, why: "a new table gives its rows under its line: `| Name | Cost |`" });
+      return null;
+    }
+    if (p.alt !== null && p.alt.text !== "")
+      problems.push({ at: { file: c.file, line: p.alt.line }, why: LATER_ALT });
+    const header = !p.facts.some((f) => /no header/u.test(f));
+    const set = p.facts.map((f) => WIDTHS.exec(f)?.[1]).find((w) => w !== undefined);
+    const widths = set === undefined ? {} : { widths: set.split(", ").map(Number) };
+    return change(
+      at,
+      `a table of ${rows.length} rows added`,
+      "deck.table",
+      { add: c.slide, rows, header, ...(box === null ? {} : { at: box }), ...widths },
+      [c.slide],
+      c.slide,
+      c.after,
+    );
+  }
+  if (p.kind === "chart") {
+    const f = chartFill(p.label, p.chart);
+    if ("why" in f) {
+      problems.push({ at, why: f.why });
+      return null;
+    }
+    chartUnsent(c.file, p.chart, problems);
+    const { chart, ...rest } = f.fill;
+    // With no box the engine takes the slide's empty content placeholder, else where its layout has one.
+    const place = box ?? {};
+    const alt = p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) };
+    return change(
+      at,
+      `a ${String(chart)} chart added`,
+      "deck.chart",
+      { add: chart, slide: c.slide, ...place, ...rest, ...alt },
+      [c.slide],
+      c.slide,
+      c.after,
+    );
+  }
+  if (p.kind === "picture") return pictureChange(c, p, box, problems);
+  problems.push({
+    at,
+    why: `${q(p.label)} is no form a slide takes here: a new piece is a text box, a table, a chart, a picture or pieces (the guide's forms)`,
+  });
+  return null;
+}
+
+/** A new picture from an image file beside the deck: `picture · x … y … w … h …: <file>`, with its `alt:` under it. */
+function pictureChange(
+  c: BlockCtx,
+  p: PieceNode,
+  box: Record<string, number> | null,
+  problems: Problem[],
+): Change | null {
+  const at = { file: c.file, line: p.line };
+  const image = (p.text ?? "").trim();
+  if (box === null || image === "") {
+    problems.push({
+      at,
+      why: "a new picture gives its box and the image file beside the deck: `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png`, then `alt:` under it",
+    });
+    return null;
+  }
+  const alt = plainOf(p.alt?.text ?? "");
+  return change(
+    at,
+    `a picture added from ${image}`,
+    "deck.picture",
+    { slide: c.slide, image, alt, at: box },
+    [c.slide],
+    c.slide,
+    c.after,
+  );
+}
+
+/** The new blocks of a slide, in order: runs of pieces blocks as one deck.shapes op each. */
+export function newBlocks(
+  c: BlockCtx,
+  blocks: readonly PieceNode[],
+  problems: Problem[],
+): Change[] {
+  const out: Change[] = [];
+  let run: PieceNode[] = [];
+  const flush = (): void => {
+    const s = shapesOp(c, run, problems);
+    if (s !== null) out.push(s);
+    run = [];
+  };
+  for (const b of blocks) {
+    if (b.kind === "pieces") run.push(b);
+    else {
+      flush();
+      const x = blockChange(c, b, problems);
+      if (x !== null) out.push(x);
+    }
+  }
+  flush();
+  return out;
+}

@@ -1,0 +1,10 @@
+// The operations: replace_text with the word-level diff, insert_blocks and delete_blocks, and doc.format's set_style,
+// set_list and format_runs, in tracked and direct mode.
+export { applyNumbered, applyOps, type NumberedOutcome } from "./apply.ts";
+export { applyRegions, tokenize, wordRegions, type Region } from "./diff.ts";
+export { layoutOf, type Layout, type Segment } from "./layout.ts";
+export { MAX_OPS, type Numbered } from "./plan.ts";
+export { expectSpans } from "./replace.ts";
+export { MAX_TEXT } from "./text.ts";
+export { formatFactsOf } from "./format-facts.ts";
+export { declaredMarks } from "./format-runs.ts";

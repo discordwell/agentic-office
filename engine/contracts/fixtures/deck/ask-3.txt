@@ -1,0 +1,7 @@
+APPLIED doc.edit · 3 changes · draft 1 → 2 · kept at once
+op 2 · {v20ryb} slide 5, left, bullet 3: "New rate takes effect 1 April 2027, after the second reading and the thirty-day notice period" → "New rate takes effect 1 April 2027" · 10 words removed
+op 3 · {pb2ntt} bullet 4: "Appeals open for 30 days after the first bill" → "Appeals open 30 days after the first bill" · 1 word removed
+op 4 · {jyrv5h} bullet 5: "Report to council on revenue after six months" → "Revenue report at six months" · 6 words removed, 3 inserted
+box {g0k1mz}: 5 bullets · now fits, 0.31 in free (was 0.38 in over) · its build still shows one bullet at a time
+turn so far: 4 changes landed · no refused calls open
+END applied · draft 2 · use base 2 for your next write

@@ -1,0 +1,59 @@
+// The document model (OpenDocument's reading): every story's blocks and pieces, read once per document.
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { WDoc } from "./model.ts";
+import { readStories } from "./stories.ts";
+
+export type {
+  CommentInfo,
+  Counted,
+  ObjectPiece,
+  Piece,
+  Revision,
+  ShapeProblem,
+  Story,
+  WBlock,
+  WCell,
+  WDoc,
+  WPara,
+  WRow,
+  WSdtBlock,
+  WTable,
+} from "./model.ts";
+export { allPieces, noteKeyed } from "./notes.ts";
+export { fieldName } from "./fields.ts";
+export { attr, child, children, nameElements, relTypeIs, wVal, type Named } from "./names.ts";
+export { namedPart, related } from "./stories.ts";
+export { tracksRevisions } from "./sections.ts";
+export {
+  referencesOf,
+  sectionProps,
+  setupOf,
+  type Margins,
+  type SectionSetup,
+} from "./page-setup.ts";
+export { cellWidth, gridWidths, rowWidth, type FixedWidth, type WidthUnit } from "./widths.ts";
+
+const read = new WeakMap<OpenDocument, WDoc>();
+
+/** The document model of an open package. A document is a value, so its model is read once and kept. */
+export function readDocument(doc: OpenDocument): WDoc {
+  const hit = read.get(doc);
+  if (hit !== undefined) return hit;
+  const model = readStories(doc);
+  read.set(doc, model);
+  return model;
+}
+export { controlProps, type ControlKind, type ControlProps, type DateControl } from "./controls.ts";
+export {
+  CUSTOM_XML_PROPS_REL,
+  CUSTOM_XML_PROPS_TYPE,
+  CUSTOM_XML_REL,
+  customXmlPartIn,
+  customXmlParts,
+  DATASTORE_NS,
+  entriesOf,
+  itemIdOf,
+  type CustomXmlPart,
+  type Entry,
+} from "./custom-xml.ts";
+export { NOTE_PARTS, noteIdsIn, noteStyles, type NotePartKind } from "./note-parts.ts";

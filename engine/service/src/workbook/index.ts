@@ -1,0 +1,9 @@
+// @agentic-office/service/workbook: the workbook reader and writer for tables, over the core's package layer, its
+// workbook reader (core/sml), the starter and the cell writer.
+import type { WorkbookReader, WorkbookWriter } from "@agentic-office/contracts";
+import { openWorkbook } from "./read.ts";
+import { writeWorkbook } from "./write.ts";
+
+export const workbookReader: WorkbookReader = { open: openWorkbook };
+export const workbookWriter: WorkbookWriter = { write: writeWorkbook };
+export { openWorkbook, writeWorkbook };

@@ -1,0 +1,40 @@
+// The inline notation, one home for the line view and the folder: its reader, its renderer and its escapes, the
+// line's text with its marks, and the agent's quotes and new text read back.
+export { BOX_OFF, BOX_ON, boxLabel, boxState } from "./box.ts";
+export { minimalEscapes } from "./escape.ts";
+export { escapedForm, quoteOf, writtenOf, type Given, type Written } from "./given.ts";
+export { dropOf, lineSlice, lineText, markedText, sliceTokens } from "./line.ts";
+export { faceKey, faceWord, faceWords, isFaceWord, readFace } from "./look.ts";
+export {
+  isParaLookWord,
+  PARA_LOOK_FORMS,
+  paraLookWord,
+  paraLookWords,
+  unreadParaWord,
+  widthsOf,
+  widthsWord,
+  type ParaLook,
+} from "./para-look.ts";
+export {
+  MARK_ORDER,
+  matchText,
+  parseInline,
+  readInline,
+  tokensMatchText,
+  type InlineParse,
+  type InlineRead,
+  type Unclosed,
+} from "./parse.ts";
+export { atomText, escapeAll, renderMarked, type FaceOf } from "./render.ts";
+export {
+  atomEnd,
+  atomKindOfToken,
+  breaksOf,
+  ESCAPABLE,
+  NBSP,
+  PARAGRAPH_BREAK,
+  scanInline,
+  TAGS,
+  type Scanned,
+  type Tag,
+} from "./scan.ts";

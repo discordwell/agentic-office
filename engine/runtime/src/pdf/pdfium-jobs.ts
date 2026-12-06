@@ -1,0 +1,63 @@
+// What the main thread asks PDFium's worker (pdfium-worker.ts) and what it answers. Pages are 0-based, as PDFium
+// counts them. An open document lives in the worker under the id its open gave it; a worker started again after a
+// deadline or a crash holds none, and answers `gone` so the caller opens the document again.
+import type { EngineDoc } from "@agentic-office/contracts";
+import type { Rect } from "@agentic-office/types";
+
+/** The deck renderer's job: pages drawn inside a pixel box, keeping their shape. */
+export interface DrawJob {
+  readonly pdf: Uint8Array;
+  /** Page indexes from 0. */
+  readonly pages: readonly number[];
+  readonly maxWidth: number;
+  readonly maxHeight: number;
+}
+export type DrawReply =
+  | {
+      readonly ok: true;
+      readonly pages: readonly {
+        readonly page: number;
+        readonly png: Uint8Array;
+        readonly width: number;
+        readonly height: number;
+        /** The base names of the fonts the page draws with, subset tags kept. */
+        readonly fonts: readonly string[];
+      }[];
+    }
+  | { readonly ok: false; readonly detail: string };
+
+export type CharsAnswer = Awaited<ReturnType<EngineDoc["chars"]>>;
+export type ObjectsAnswer = Awaited<ReturnType<EngineDoc["objects"]>>;
+export type FieldsAnswer = Awaited<ReturnType<EngineDoc["formFields"]>>;
+export type AnnotsAnswer = Awaited<ReturnType<EngineDoc["annots"]>>;
+
+export type PdfiumJob =
+  | ({ readonly kind: "draw" } & DrawJob)
+  | { readonly kind: "open"; readonly id: number; readonly pdf: Uint8Array }
+  | { readonly kind: "chars" | "objects" | "annots"; readonly id: number; readonly page: number }
+  | { readonly kind: "fields"; readonly id: number }
+  | {
+      readonly kind: "render";
+      readonly id: number;
+      readonly page: number;
+      readonly longSidePx: number;
+      readonly clip: Rect | null;
+      readonly withForms: boolean;
+    }
+  | { readonly kind: "close"; readonly id: number }
+  /** The names of the functions the WebAssembly build exports, for pdfium_calls. */
+  | { readonly kind: "exports" };
+
+export type PdfiumReply =
+  | { readonly kind: "drawn"; readonly reply: DrawReply }
+  | { readonly kind: "opened"; readonly pageCount: number }
+  | { readonly kind: "refused"; readonly error: number }
+  | { readonly kind: "gone" }
+  | { readonly kind: "chars"; readonly chars: CharsAnswer }
+  | { readonly kind: "objects"; readonly objects: ObjectsAnswer }
+  | { readonly kind: "annots"; readonly annots: AnnotsAnswer }
+  | { readonly kind: "fields"; readonly fields: FieldsAnswer }
+  | { readonly kind: "png"; readonly png: Uint8Array }
+  | { readonly kind: "closed" }
+  | { readonly kind: "exports"; readonly names: readonly string[] }
+  | { readonly kind: "no_page"; readonly page: number; readonly pageCount: number };

@@ -1,0 +1,268 @@
+// The first pass of the inline notation: a text as nodes. Escapes, atoms, note references, links, the tags and
+// the signs ⍽ ⇥ ↵ are read here; runs of * and ~ stay delimiters for parse.ts to pair. The renderer escapes by
+// the same reading, so the two cannot drift.
+import type { AtomKind } from "../projection.ts";
+
+/**
+ * A backslash before one of these makes it literal; before any other character the backslash is text. ^ is one so a
+ * link whose words start "^1" reads as a link, not an unclosed note reference: [\^1aa](…).
+ */
+export const ESCAPABLE: ReadonlySet<string> = new Set("\\*~[]<⟦⟨⍽⇥↵#-|¶{^");
+/**
+ * The paragraph break a bare ¶ names in doc.edit's expect and replace, as the core's match text holds
+ * it: U+FFFF, which XML 1.0 forbids, so no w:t holds it and a pilcrow (\¶ in a line) is always text.
+ */
+export const PARAGRAPH_BREAK = "￿";
+/** The text with each ¶ that no backslash makes literal as PARAGRAPH_BREAK; every escape stays for the reader. */
+export function breaksOf(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] ?? "";
+    if (ch === "\\" && ESCAPABLE.has(text[i + 1] ?? "")) out += ch + (text[++i] ?? "");
+    else out += ch === "¶" ? PARAGRAPH_BREAK : ch;
+  }
+  return out;
+}
+/** U+00A0, the no-break space the folder writes as ⍽. */
+export const NBSP: string = String.fromCharCode(0xa0);
+/** u, sup and sub have no Markdown form; b, i and s stand in for **, * and ~~ where those would pair wrongly. */
+export const TAGS = ["u", "sup", "sub", "b", "i", "s"] as const;
+export type Tag = (typeof TAGS)[number];
+
+export type Node =
+  | { readonly k: "text"; readonly text: string }
+  | { readonly k: "tab" }
+  | { readonly k: "break" }
+  | { readonly k: "atom"; readonly atom: AtomKind; readonly token: string }
+  | {
+      readonly k: "link";
+      readonly target: string;
+      readonly inner: readonly Node[];
+    }
+  /** [words]{face words}: a hand-set face on its words, read only where the caller asks. */
+  | { readonly k: "look"; readonly words: string; readonly inner: readonly Node[] }
+  /** at, here and on a delim: the offset in the text the first scan was given. */
+  | { readonly k: "tag"; readonly tag: Tag; readonly open: boolean; readonly at: number }
+  | {
+      readonly k: "delim";
+      readonly ch: "*" | "~";
+      readonly length: number;
+      readonly canOpen: boolean;
+      readonly canClose: boolean;
+      readonly at: number;
+    };
+
+export interface Scanned {
+  readonly nodes: readonly Node[];
+  /** The first construct left open: "⟦", "[^", "](", or a tag such as "<u>". */
+  readonly unclosed: string | null;
+  /** Where that construct starts: its ⟦ or its [. */
+  readonly unclosedAt: number | null;
+}
+
+const isSpace = (ch: string | undefined): boolean => ch === undefined || /\s/u.test(ch);
+
+/** The atom a token's words name, as core/projection spells each kind. */
+export function atomKindOfToken(token: string): AtomKind {
+  const label = token.slice(1, -1);
+  if (/^(fn|en) \S+$/u.test(label)) return "note_ref";
+  if (label.startsWith("field ")) return "field";
+  if (label.startsWith("picture") || label.startsWith("embedded object")) return "picture";
+  if (label.startsWith("hidden text")) return "hidden";
+  if (label === "page break" || label === "column break") return "page_break";
+  if (label.startsWith("symbol ") || label === "equation") return "symbol";
+  return "control";
+}
+
+/** The index just past the ⟦…⟧ that opens at `from`, or -1. Nested ⟦ ⟧ in quoted words count; failing that, the first ⟧. */
+export function atomEnd(text: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === "⟦") depth++;
+    else if (text[i] === "⟧" && --depth === 0) return i + 1;
+  }
+  const first = text.indexOf("⟧", from);
+  return first < 0 ? -1 : first + 1;
+}
+
+/** The index of the ] that closes the [ at `from`, skipping escapes and atoms, or -1. */
+function bracketEnd(text: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\\" && ESCAPABLE.has(text[i + 1] ?? "")) i++;
+    else if (ch === "⟦") {
+      const end = atomEnd(text, i);
+      if (end < 0) return -1;
+      i = end - 1;
+    } else if (ch === "[") depth++;
+    else if (ch === "]" && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** The target that starts at `from`, just after "](": `<…>` or balanced parentheses up to ")". */
+function targetAt(
+  text: string,
+  from: number,
+): { readonly target: string; readonly end: number } | null {
+  if (text[from] === "<") {
+    const close = text.indexOf(">)", from);
+    return close < 0 ? null : { target: text.slice(from + 1, close), end: close + 2 };
+  }
+  let depth = 0;
+  for (let i = from; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") {
+      if (depth === 0) return { target: text.slice(from, i), end: i + 1 };
+      depth--;
+    }
+  }
+  return null;
+}
+
+const NOTE = /^\[\^(e?)([0-9]+|new)\]/u;
+const TAG = /^<(\/?)(u|sup|sub|b|i|s)>/u;
+
+class Scanner {
+  private readonly text: string;
+  /** This text's offset in the text the first scan was given: a link's words are scanned apart. */
+  private readonly base: number;
+  /** [words]{face words} is a span (the folder); elsewhere its signs are text. */
+  private readonly looks: boolean;
+  private at = 0;
+  private buffer = "";
+  readonly nodes: Node[] = [];
+  unclosed: string | null = null;
+  unclosedAt: number | null = null;
+
+  constructor(text: string, base: number, looks: boolean) {
+    this.text = text;
+    this.base = base;
+    this.looks = looks;
+  }
+
+  private flush(): void {
+    if (this.buffer === "") return;
+    this.nodes.push({ k: "text", text: this.buffer });
+    this.buffer = "";
+  }
+
+  private push(node: Node, length: number): void {
+    this.flush();
+    this.nodes.push(node);
+    this.at += length;
+  }
+
+  private open(what: string, at: number = this.base + this.at): void {
+    if (this.unclosed !== null) return;
+    this.unclosed = what;
+    this.unclosedAt = at;
+  }
+
+  run(): Scanned {
+    while (this.at < this.text.length) this.step();
+    this.flush();
+    return { nodes: this.nodes, unclosed: this.unclosed, unclosedAt: this.unclosedAt };
+  }
+
+  private step(): void {
+    const ch = this.text[this.at] ?? "";
+    const rest = this.text.slice(this.at);
+    if (ch === "\\" && ESCAPABLE.has(rest[1] ?? "")) {
+      this.buffer += rest[1] ?? "";
+      this.at += 2;
+    } else if (ch === "⟦") this.atom();
+    else if (ch === "[") this.bracket(rest);
+    else if (ch === "<" && TAG.test(rest)) {
+      const m = TAG.exec(rest);
+      const tag = (m?.[2] ?? "u") as Tag;
+      const at = this.base + this.at;
+      this.push({ k: "tag", tag, open: m?.[1] !== "/", at }, m?.[0].length ?? 1);
+    } else if (ch === "*" || ch === "~") this.delim(ch);
+    else if (ch === "⇥") this.push({ k: "tab" }, 1);
+    else if (ch === "↵") this.push({ k: "break" }, 1);
+    else {
+      this.buffer += ch === "⍽" ? NBSP : ch;
+      this.at += 1;
+    }
+  }
+
+  private atom(): void {
+    const end = atomEnd(this.text, this.at);
+    if (end < 0) {
+      this.open("⟦");
+      this.buffer += "⟦";
+      this.at += 1;
+      return;
+    }
+    const token = this.text.slice(this.at, end);
+    this.push({ k: "atom", atom: atomKindOfToken(token), token }, end - this.at);
+  }
+
+  private bracket(rest: string): void {
+    const note = NOTE.exec(rest);
+    if (note !== null) {
+      const token = `⟦${note[1] === "e" ? "en" : "fn"} ${note[2] ?? ""}⟧`;
+      this.push({ k: "atom", atom: "note_ref", token }, note[0].length);
+      return;
+    }
+    if (/^\[\^e?[0-9]+(?![0-9\]])/u.test(rest)) this.open("[^");
+    const close = bracketEnd(this.text, this.at);
+    if (this.looks && close >= 0 && this.text[close + 1] === "{" && this.look(close)) return;
+    if (close < 0 || this.text[close + 1] !== "(") {
+      this.buffer += "[";
+      this.at += 1;
+      return;
+    }
+    const target = targetAt(this.text, close + 2);
+    if (target === null) {
+      this.open("](");
+      this.buffer += "[";
+      this.at += 1;
+      return;
+    }
+    const words = this.text.slice(this.at + 1, close);
+    const inner = scanInline(words, this.base + this.at + 1, this.looks);
+    if (inner.unclosed !== null) this.open(inner.unclosed, inner.unclosedAt ?? undefined);
+    this.push({ k: "link", target: target.target, inner: inner.nodes }, target.end - this.at);
+  }
+
+  /** A look span whose words close at `close`, its braces after; false when the braces never close. */
+  private look(close: number): boolean {
+    const end = this.text.indexOf("}", close + 2);
+    if (end < 0) return false;
+    const inner = scanInline(this.text.slice(this.at + 1, close), this.base + this.at + 1, true);
+    if (inner.unclosed !== null) this.open(inner.unclosed, inner.unclosedAt ?? undefined);
+    const words = this.text.slice(close + 2, end);
+    this.push({ k: "look", words, inner: inner.nodes }, end + 1 - this.at);
+    return true;
+  }
+
+  private delim(ch: "*" | "~"): void {
+    let end = this.at;
+    while (this.text[end] === ch) end++;
+    const before = this.text[this.at - 1];
+    const after = this.text[end];
+    this.push(
+      {
+        k: "delim",
+        ch,
+        length: end - this.at,
+        canOpen: !isSpace(after),
+        canClose: !isSpace(before),
+        at: this.base + this.at,
+      },
+      end - this.at,
+    );
+  }
+}
+
+/**
+ * A text as nodes, before emphasis is paired. `base`: the text's offset in the one first scanned. `looks`: read
+ * [words]{face words} as a span (the folder's lines).
+ */
+export function scanInline(text: string, base = 0, looks = false): Scanned {
+  return new Scanner(text, base, looks).run();
+}

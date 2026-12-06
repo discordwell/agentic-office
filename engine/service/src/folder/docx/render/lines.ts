@@ -1,0 +1,208 @@
+// One block as the lines of a body file: a block line after its anchor with its style tag, facts, marker and computed
+// label; a row by grid place, its cells' anchors kept in the base map; a fixed line for a table's head, an opaque
+// unit or a section break; and the `more` lines of a long one.
+import type {
+  GridCell,
+  InlineToken,
+  Mark,
+  OpaqueBlock,
+  ProjectedBlock,
+  RowBlock,
+  SectionMark,
+  TableBlock,
+  TextBlock,
+} from "@agentic-office/contracts";
+import { plural } from "@agentic-office/contracts/view";
+import type { AnchorId } from "@agentic-office/types";
+import type { LineFaces } from "@agentic-office/contracts/folder";
+import { readContent } from "../parse/line.ts";
+import { minimalEscapes, renderMarked, type FaceOf } from "@agentic-office/contracts/marks";
+import { cutMore } from "./escape.ts";
+import { ownWords, spanOf } from "./faces.ts";
+import type { SectionLines } from "./sections.ts";
+
+/** What a line needs besides its block: the style marks the folder leaves unprinted, and each marker's style. */
+export interface LineContext {
+  readonly styleMarks: ReadonlyMap<AnchorId, readonly Mark[]>;
+  /** The default style of each marker key (markerKey), which needs no tag. */
+  readonly defaults: ReadonlyMap<string, string>;
+  readonly byAnchor: ReadonlyMap<AnchorId, ProjectedBlock>;
+  /** Each table's look words its line shows (table-look.ts); absent: none shown. */
+  readonly tableLooks?: ReadonlyMap<AnchorId, readonly string[]>;
+  /** Each text block's and table's faces, where lines show hand-set faces (faces.ts). */
+  readonly faces?: ReadonlyMap<AnchorId, LineFaces>;
+  /**
+   * Each text block's own indent and tab words, where lines show them; with it, a row shows each cell paragraph's
+   * anchor but its cell's first, and its words in [ ].
+   */
+  readonly paraLooks?: ReadonlyMap<AnchorId, readonly string[]>;
+  /** Each section's page setup on the line where it ends, where a save can set it (sections.ts). */
+  readonly sections?: SectionLines;
+}
+
+/** What a text's face prints in a span on its line, where the folder shows faces. */
+const spanFor = (ctx: LineContext, anchor: AnchorId): FaceOf | undefined => {
+  const f = ctx.faces?.get(anchor);
+  return f === undefined ? undefined : spanOf(f);
+};
+
+/** "" for a plain line, "#" to "#########" for a heading, "-" for a list item of any level. */
+export function markerKey(b: TextBlock): string {
+  if (b.kind === "heading") return "#".repeat(b.headingLevel ?? 1);
+  return b.kind === "list_item" ? "-" : "";
+}
+
+function markerText(b: TextBlock): string | null {
+  if (b.kind === "heading") return "#".repeat(b.headingLevel ?? 1);
+  if (b.kind === "list_item") return `${"  ".repeat(b.list?.level ?? 0)}-`;
+  return null;
+}
+
+const lacks = (tokens: readonly InlineToken[], styleMarks: readonly Mark[]): boolean =>
+  tokens.some((t) =>
+    t.t === "link"
+      ? lacks(t.children, styleMarks)
+      : t.t === "text" && t.text.trim() !== "" && styleMarks.some((m) => !t.marks.includes(m)),
+  );
+
+/**
+ * The facts a line's [META] carries: the folder's words for v1's block facts, then a mark the style gives but a word
+ * lacks. `faced`: the line shows its fonts, sizes, colours and highlights, so only a lacking mark is other formatting.
+ */
+export function factsOf(b: TextBlock, styleMarks: readonly Mark[], faced = false): string[] {
+  const out: string[] = [];
+  if (b.facts.includes("all_hidden")) out.push("all hidden");
+  const lacking = lacks(b.inline, styleMarks);
+  const hand = b.facts.includes("other_formatting") || b.facts.includes("mixed_formatting");
+  if ((hand && !faced) || lacking) out.push("other formatting");
+  return out;
+}
+
+/** A tag when the line's style is not its marker's default, then its facts and its own face. `lead`: words in place of the tag. */
+export function metaOf(
+  b: TextBlock,
+  ctx: LineContext,
+  lead: readonly string[] | null = null,
+): string[] {
+  const tag = lead ?? (ctx.defaults.get(markerKey(b)) !== b.style ? [b.style] : []);
+  const faces = ctx.faces?.get(b.anchor);
+  const own = faces === undefined || b.inCell !== null ? [] : ownWords(faces);
+  const looks = ctx.paraLooks?.get(b.anchor) ?? [];
+  return [
+    ...tag,
+    ...factsOf(b, ctx.styleMarks.get(b.anchor) ?? [], faces !== undefined),
+    ...own,
+    ...looks,
+  ];
+}
+
+const readBlock = (anchored: boolean) => (content: string) =>
+  JSON.stringify(readContent(content, anchored));
+
+/** A text block's content: [META], marker, ⟨label⟩ and text, escaped as little as the parser allows. */
+export function blockContent(
+  b: TextBlock,
+  ctx: LineContext,
+  lead: readonly string[] | null = null,
+): string {
+  const meta = metaOf(b, ctx, lead);
+  const label = b.list?.label ?? null;
+  const pieces = [
+    meta.length === 0 ? null : `[${meta.join(" · ")}]`,
+    markerText(b),
+    label === null || label === "" ? null : `⟨${label}⟩`,
+  ].filter((p): p is string => p !== null);
+  const text = renderMarked(b.inline, ctx.styleMarks.get(b.anchor) ?? [], spanFor(ctx, b.anchor));
+  return minimalEscapes([...pieces, text].join(" "), readBlock(true));
+}
+
+/** The lines of one logical line: the anchored line and its `more` lines. */
+export function anchoredLines(anchor: AnchorId, content: string): string[] {
+  const [first = "", ...rest] = cutMore(content);
+  return [
+    first === "" ? `{${anchor}}` : `{${anchor}} ${first}`,
+    ...rest.map((p) => `{${anchor}}+ ${p}`),
+  ];
+}
+
+function tableWords(t: TableBlock, nested: boolean): string {
+  const parts = [`${plural(t.rows, "row")} × ${plural(t.columns, "column")}`];
+  if (t.headerRow) parts.push("header row");
+  if (t.merged) parts.push("merged cells");
+  return nested
+    ? `⟦nested table · ${parts.join(" · ")} · kept as is⟧`
+    : `⟦table · ${parts.join(" · ")} · ${t.style}⟧`;
+}
+
+function opaqueWords(o: OpaqueBlock): string {
+  const alt =
+    o.altText === "present"
+      ? " · alt text present"
+      : o.altText === "absent"
+        ? " · no alt text"
+        : "";
+  return `⟦${o.description}${alt} · kept as is⟧`;
+}
+
+/** A fixed line's content: a table's head, an opaque unit or a section break, read only. */
+export function fixedContent(b: TableBlock | OpaqueBlock | SectionMark): string {
+  if (b.kind === "table") return tableWords(b, false);
+  if (b.kind === "opaque") return opaqueWords(b);
+  return `⟦section break · ${b.facts}⟧`;
+}
+
+const MERGED = "⟨merged⟩";
+
+/** One grid place's text and the anchors it shows: a cell's paragraphs joined by " ¶ ", or ⟨merged⟩. */
+function placeOf(
+  row: RowBlock,
+  k: number,
+  ctx: LineContext,
+): { readonly text: string; readonly anchors: AnchorId[] } {
+  const anchors = row.cells[k] ?? [];
+  const parts = anchors.flatMap((a): (readonly [AnchorId, string])[] => {
+    const b = ctx.byAnchor.get(a);
+    if (b === undefined) return [];
+    if ("text" in b)
+      return [[a, renderMarked(b.inline, ctx.styleMarks.get(a) ?? [], spanFor(ctx, a))]];
+    if (b.kind === "table") return [[a, tableWords(b, true)]];
+    return b.kind === "opaque" ? [[a, opaqueWords(b)]] : [];
+  });
+  const cell: GridCell | undefined = row.grid[k];
+  const continues = cell !== undefined && cell.continues !== null;
+  if (continues && parts.every(([, s]) => s === "")) return { text: MERGED, anchors: [] };
+  const shown = parts.map(([a, t], i) =>
+    ctx.paraLooks === undefined ? t : partHead(a, i, t, ctx),
+  );
+  return { text: shown.join(" ¶ "), anchors: [...anchors] };
+}
+
+/** A cell paragraph after its cell's first behind its {anchor}, and its own indent and tab words in [ ]. */
+function partHead(anchor: AnchorId, i: number, text: string, ctx: LineContext): string {
+  const looks = ctx.paraLooks?.get(anchor) ?? [];
+  const head = [
+    i === 0 ? null : `{${anchor}}`,
+    looks.length === 0 ? null : `[${looks.join(" · ")}]`,
+  ].filter((x): x is string => x !== null);
+  return [...head, text].filter((x) => x !== "").join(" ");
+}
+
+/** A row's content by grid place, and the cell paragraph anchors each place shows, for the base map. */
+export function rowContent(
+  row: RowBlock,
+  ctx: LineContext,
+): { readonly content: string; readonly cells: readonly (readonly AnchorId[])[] } {
+  const texts: string[] = [];
+  const cells: AnchorId[][] = [];
+  row.grid.forEach((g, k) => {
+    const place = placeOf(row, k, ctx);
+    texts.push(place.text);
+    cells.push(place.anchors);
+    for (let s = 1; s < g.span; s++) {
+      texts.push(MERGED);
+      cells.push([]);
+    }
+  });
+  const content = `| ${texts.join(" | ")} |`;
+  return { content: minimalEscapes(content, readBlock(true)), cells };
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ao": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/skills/office/scripts/ao",
+      "args": ["mcp"]
+    }
+  }
+}

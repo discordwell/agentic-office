@@ -1,0 +1,263 @@
+// A fill batch from plan to bytes: planned on the turn's base after the turn's live fills, then written as the
+// turn's one update, with the facts a receipt prints. Each value is what a reader shows: a field's before and after
+// as the form view prints them, a total's result as its format shows it, a script's field with the value it still
+// shows. The session adds the envelope and the read-back from verifyPdfEffect.
+import type {
+  FieldModel,
+  PdfApplied,
+  PdfEffect,
+  PdfReceiptNote,
+} from "@agentic-office/contracts";
+import type { AnchorId } from "@agentic-office/types";
+import { noteLineOf, shownValue } from "../projection/index.ts";
+import type { PdfModel } from "../read/index.ts";
+import { overflowOf } from "../notes/inside.ts";
+import { buildNotes, type NotesBuilt, type NoteStep } from "../notes/write.ts";
+import { buildUpdate, type Built, type MoreChanges } from "./build.ts";
+import { fieldValue, storedOf } from "./expect.ts";
+import { planFill, type FillContext, type FillPlan } from "./plan.ts";
+import { earlierOver } from "./preview.ts";
+import { refused, storedText, type FillRefused, type FillStep, type Stored } from "./types.ts";
+
+/** The receipt's facts the core knows; readBack is verifyPdfEffect's. */
+export type PdfFillFacts = Pick<
+  PdfApplied,
+  | "fields"
+  | "computed"
+  | "notComputed"
+  | "secondLayer"
+  | "written"
+  | "signatures"
+  | "drawnIn"
+  | "cut"
+  | "resized"
+  | "wrapped"
+  | "widened"
+  | "belowPrinted"
+  | "underPrint"
+  | "overRules"
+  | "withdrawn"
+  | "replaced"
+  | "folded"
+  | "surfaces"
+>;
+export interface FillApplied {
+  readonly ok: true;
+  /** The turn's base followed by its one update. */
+  readonly bytes: Uint8Array;
+  readonly effect: PdfEffect;
+  readonly facts: PdfFillFacts;
+  readonly notes: readonly PdfReceiptNote[];
+  readonly plan: FillPlan;
+  readonly built: Built;
+  /** The new annotation each note the turn added is, by its op. */
+  readonly noted: NotesBuilt["added"];
+  /** Each changed printed note placed again, and where it went. */
+  readonly moved: NotesBuilt["moved"];
+}
+
+const pageOf = (model: PdfModel, f: FieldModel): number =>
+  Math.max(1, model.pages.findIndex((p) => p.key === f.widgets[0]?.page) + 1);
+
+function shown(cx: FillContext, f: FieldModel, s: Stored): string {
+  return shownValue({ ...f, value: fieldValue(s) }, cx.base.model, cx.view);
+}
+
+const labelOf = (cx: FillContext, f: FieldModel): string | null =>
+  cx.view.view === "plain" ? null : f.label.text;
+
+function fieldsOf(cx: FillContext, plan: FillPlan): PdfApplied["fields"] {
+  return plan.items.map((p) => {
+    const shared = p.field.xfaNode.kind === "bound" && !p.skipped ? p.field.xfaNode.shared : [];
+    return {
+      op: p.step.op,
+      anchor: p.field.anchor,
+      label: labelOf(cx, p.field),
+      fullName: p.field.fullName,
+      page: pageOf(cx.base.model, p.field),
+      before: shown(cx, p.field, p.before),
+      after: shown(cx, p.field, p.value.stored),
+      stored: storedText(p.value.stored),
+      repaired: p.value.repaired?.rule ?? null,
+      skipped: p.skipped,
+      guard: p.step.fill.expect === null ? "empty" : "expect",
+      xfaShared: shared.filter((a) => plan.writes.has(a)),
+    };
+  });
+}
+
+function surfacesOf(cx: FillContext, plan: FillPlan, built: Built): PdfApplied["surfaces"] {
+  const { model } = cx.base;
+  const touched = new Set(built.changes.flatMap((c) => (c.ref === "new" ? [] : [c.ref])));
+  const pages = model.pages.map((p, i) => {
+    const kept = !touched.has(p.ref) && p.content.streams.every((s) => !touched.has(s));
+    return kept
+      ? ({ surface: { page: i + 1 }, state: "proven_unchanged", proof: "bytes_equal" } as const)
+      : ({ surface: { page: i + 1 }, state: "not_proven" } as const);
+  });
+  const others = (model.form?.fields.length ?? 0) - plan.writes.size;
+  const notes = model.notes.every((n) => !touched.has(n.ref));
+  return [
+    ...pages,
+    {
+      surface: { named: "fields", count: Math.max(0, others) },
+      state: "proven_unchanged",
+      proof: "values_equal",
+    },
+    ...(model.notes.length === 0
+      ? []
+      : [
+          notes
+            ? ({
+                surface: { named: "notes", count: model.notes.length },
+                state: "proven_unchanged",
+                proof: "bytes_equal",
+              } as const)
+            : ({
+                surface: { named: "notes", count: model.notes.length },
+                state: "not_proven",
+              } as const),
+        ]),
+  ];
+}
+
+/** The notes the batch sent decide the family a signature's line names; any note in the update, `annotated`. */
+function factsOf(
+  cx: FillContext,
+  plan: FillPlan,
+  built: Built,
+  notes: { readonly all: number; readonly sent: number },
+): PdfFillFacts {
+  const { model } = cx.base;
+  const bound = [...plan.writes.values()].filter((w) => w.field.xfaNode.kind === "bound").length;
+  const earlier = earlierOver(cx.base, plan.writes);
+  return {
+    fields: fieldsOf(cx, plan),
+    computed: plan.computed.map((c) => ({
+      anchor: c.field.anchor,
+      label: labelOf(cx, c.field),
+      fullName: c.field.fullName,
+      before: shown(cx, c.field, c.before),
+      after: shown(cx, c.field, { k: "text", text: c.text }),
+      stored: c.text,
+      of: c.of,
+    })),
+    notComputed: plan.notComputed.map((f) => ({
+      anchor: f.anchor,
+      label: labelOf(cx, f),
+      fullName: f.fullName,
+      shown: shown(cx, f, storedOf(f)),
+      reads:
+        f.calc?.kind === "script"
+          ? f.calc.mentions.filter((m: AnchorId) => plan.writes.has(m))
+          : [],
+    })),
+    secondLayer: { state: plan.x.read.layer.kind === "hybrid" ? "in_step" : "none", fields: bound },
+    written: { prefixBytes: cx.base.doc.bytes.length, objects: built.changes.length },
+    signatures: model.signatures.map((s) => ({
+      sig: s.key,
+      kind: s.kind,
+      signer: s.signer,
+      state: "bytes_unchanged" as const,
+      family: notes.sent > 0 && plan.items.length === 0 ? ("annotate" as const) : ("fill" as const),
+      locks: s.lock !== null,
+      annotated: notes.all > 0,
+    })),
+    drawnIn: built.drawnIn,
+    cut: built.cut,
+    resized: built.resized,
+    wrapped: built.wrapped,
+    widened: built.widened,
+    belowPrinted: built.belowPrinted,
+    underPrint: [...built.underPrint, ...earlier.underPrint],
+    overRules: [...built.overRules, ...earlier.overRules],
+    withdrawn: null,
+    replaced: [],
+    folded: false,
+    surfaces: surfacesOf(cx, plan, built),
+  };
+}
+
+/** A change to another author's note: refused, with the call that adds a note of ours in its place instead. */
+function foreignEdit(cx: FillContext, sent: readonly NoteStep[]): FillRefused | null {
+  for (const [i, s] of sent.entries()) {
+    if (s.note.op !== "edit_note") continue;
+    const id = s.note.note;
+    const n = cx.base.model.notes.find((x) => x.anchor === id);
+    // A note of ours is told by its /NM, whatever name it is signed with and whoever the session works for, so our
+    // own unsigned notes, reopened after a close, are not refused as another's.
+    if (n === undefined || n.ours) continue;
+    const line = noteLineOf(cx.base.model, n, cx.view);
+    const place =
+      line.field !== null
+        ? { field: line.field.anchor }
+        : { at: { text: line.on ?? "", page: String(line.page) } };
+    const reply = {
+      tool: "pdf.annotate" as const,
+      input: { base: cx.call.base, items: [{ note: s.note.text, ...place }] },
+    };
+    return refused({ code: "foreign_note", note: n.anchor, author: n.author, reply }, i);
+  }
+  return null;
+}
+
+/** A printed note whose text does not fit inside the place it is written in: refused with how much fits. */
+function overflowing(cx: FillContext, sent: readonly NoteStep[]): FillRefused | null {
+  for (const [i, s] of sent.entries()) {
+    const over = overflowOf(cx.base.doc, cx.base.model, s.note);
+    if (over !== null) return refused(over, i);
+  }
+  return null;
+}
+
+/**
+ * A batch on the turn's base after its live fills and notes: the new bytes and their facts, or the first refusal.
+ * `notes` are the turn's note ops, its live ones then the batch's; `sent` the batch's.
+ */
+export function fillPdf(
+  cx: FillContext,
+  live: readonly FillStep[],
+  batch: readonly FillStep[],
+  notes: { readonly all: readonly NoteStep[]; readonly sent: readonly NoteStep[] } = {
+    all: [],
+    sent: [],
+  },
+): FillApplied | FillRefused {
+  let plan: FillPlan | FillRefused;
+  let built: Built | FillRefused;
+  let noted: FillApplied["noted"] = [];
+  let moved: FillApplied["moved"] = [];
+  const more: MoreChanges | null =
+    notes.all.length === 0
+      ? null
+      : (k) => {
+          const r = buildNotes(cx.base.doc, cx.base.model, notes.all, k);
+          if (typeof r === "string") return r;
+          noted = r.added;
+          moved = r.moved;
+          return { changes: r.changes, notes: r.effect };
+        };
+  const forbidden = foreignEdit(cx, notes.sent) ?? overflowing(cx, notes.sent);
+  if (forbidden !== null) return forbidden;
+  try {
+    plan = planFill(cx, live, batch);
+    if (!plan.ok) return plan;
+    built = buildUpdate(cx.base, plan, more);
+  } catch (error) {
+    // A file the readers took may still hold what the writer cannot: the call is refused, never thrown.
+    const id = `fill: ${error instanceof Error ? error.message : String(error)}`;
+    return refused({ code: "core_fault", guard: "post_write_check", id });
+  }
+  if (!built.ok) return built;
+  return {
+    ok: true,
+    bytes: built.bytes,
+    effect: built.effect,
+    facts: factsOf(cx, plan, built, { all: notes.all.length, sent: notes.sent.length }),
+    notes: plan.notes,
+    plan,
+    built,
+    noted,
+    moved,
+  };
+}

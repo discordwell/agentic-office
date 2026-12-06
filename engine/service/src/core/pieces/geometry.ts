@@ -1,0 +1,216 @@
+// What a slide's fit and geometry say about each piece: its text body's FitFact, and the flags for overflow,
+// overlap with the piece behind it, a place off the slide, and an empty placeholder. A face drawn with a
+// substitute makes the fit approximate, and an approximate fit never overflows. A text piece whose chain gives
+// no box has no layout from core/fit; it reads not_computed, "no box".
+import type {
+  DeckFlag,
+  FitFact,
+  FontMetricsSource,
+  FontShown,
+} from "@agentic-office/contracts";
+import type { AnchorId, Emu } from "@agentic-office/types";
+import { fitSlide, intersect, type BodyFit, type PieceExtent } from "../fit/index.ts";
+import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
+import { pictureAside } from "./aside.ts";
+import { wideColumn } from "./columns.ts";
+import { densePieces } from "./dense.ts";
+import { halfEmpty, smallType, titleBreak } from "./look.ts";
+import { hasText } from "./members.ts";
+import { sparseBox } from "./sparse.ts";
+import { smallShrink } from "./shrink.ts";
+
+export interface PieceGeometry {
+  readonly fit: FitFact | null;
+  readonly flags: readonly DeckFlag[];
+}
+
+/** "Carlito 1.103" reads "Carlito": the view names the face, the bundle its version. */
+export const faceShown = (f: FontShown): FontShown => ({
+  ...f,
+  drawnWith: f.drawnWith.replace(/\s+[\d.]+$/u, ""),
+});
+
+const key = (path: readonly number[]): string => path.join(".");
+
+const hasTextBody = (p: PieceModel): boolean => p.text?.paragraphs.some(hasText) ?? false;
+
+function extents(level: readonly PieceExtent[], out = new Map<string, PieceExtent>()) {
+  for (const p of level) {
+    out.set(key(p.path), p);
+    extents(p.members, out);
+  }
+  return out;
+}
+
+function factOf(
+  b: BodyFit | undefined,
+  anchor: AnchorId,
+  slide: number,
+  piece: PieceModel,
+): FitFact {
+  if (b === undefined)
+    return {
+      anchor,
+      slide,
+      status: "not_computed",
+      needs: null,
+      has: piece.box.h,
+      lines: null,
+      before: null,
+      metrics: "approximate",
+      faces: [],
+      autofit: "none",
+      overlaps: [],
+      offSlide: null,
+      why: "no box",
+    };
+  const l = b.layout;
+  return {
+    anchor,
+    slide,
+    status: l.status,
+    needs: l.status === "not_computed" ? null : l.needs,
+    has: l.has,
+    lines: l.status === "not_computed" ? null : l.lines.reduce((s, n) => s + n, 0),
+    before: null,
+    metrics: l.metrics,
+    faces: l.faces.map(faceShown),
+    autofit: b.autofit,
+    overlaps: [],
+    offSlide: null,
+    why: l.why,
+  };
+}
+
+function fitFlags(f: FitFact): DeckFlag[] {
+  const over = f.needs === null ? null : ((f.needs - f.has) as Emu);
+  if (f.status === "overflows" && f.needs !== null && over !== null)
+    return [{ flag: "overflows", by: over, needs: f.needs }];
+  if (f.status === "may_overflow")
+    return [
+      {
+        flag: "may_overflow",
+        by: over !== null && over > 0 ? over : null,
+        why: f.metrics === "approximate" ? "approximate" : "near_edge",
+      },
+    ];
+  return [];
+}
+
+/** A distortion a reader sees: the frame's aspect against the shown part of the image, past 4% (inferred). */
+const STRETCH = 1.04;
+
+/** A picture drawn at another aspect than the part of its image it shows. */
+function stretched(p: PieceModel): DeckFlag[] {
+  const px = p.picture?.pixels;
+  if (p.kind !== "picture" || px == null || p.box.w <= 0 || p.box.h <= 0) return [];
+  const c = p.picture?.crop ?? { l: 0, t: 0, r: 0, b: 0 };
+  const w = px.w * (1 - (c.l + c.r) / 100_000);
+  const h = px.h * (1 - (c.t + c.b) / 100_000);
+  if (w <= 0 || h <= 0) return [];
+  const turned = Math.round(p.rotation / 90) % 2 !== 0;
+  const ratio = (turned ? p.box.h / p.box.w : p.box.w / p.box.h) / (w / h);
+  if (ratio < STRETCH && 1 / ratio < STRETCH) return [];
+  // An image that does not change along the way it is stretched draws as it would at its own aspect.
+  const even = p.picture?.even ?? null;
+  if (even === "both" || even === (ratio > 1 ? "across" : "down")) return [];
+  const by = Math.round(Math.max(ratio, 1 / ratio) * 100) / 100;
+  return [{ flag: "stretched", by, wide: ratio > 1 }];
+}
+
+/**
+ * The look flags of one slide's pieces (look.ts): a title's break, where its content ends, small type, a lone picture
+ * off its area's middle, a table's wide column of short text, a box its words leave half empty (a group's member too),
+ * and composed pieces whose words are small.
+ */
+function lookFlags(
+  deck: DeckModel,
+  slide: SlideModel,
+  fonts: FontMetricsSource,
+  bodies: ReadonlyMap<string, BodyFit>,
+  out: ReadonlyMap<string, { flags: DeckFlag[] }>,
+): void {
+  for (const [i, p] of slide.pieces.entries()) {
+    const t = titleBreak(deck, slide, p, [i], bodies.get(key([i])), fonts);
+    if (t !== null) out.get(key([i]))?.flags.push(t);
+  }
+  const empty = halfEmpty(deck, slide, bodies);
+  if (empty !== null) out.get(key([empty.index]))?.flags.push(empty.flag);
+  const small = smallType(deck, slide, bodies);
+  if (small !== null) out.get(key([small.index]))?.flags.push(small.flag);
+  const aside = pictureAside(deck, slide);
+  if (aside !== null) out.get(key([aside.index]))?.flags.push(aside.flag);
+  for (const [i, p] of slide.pieces.entries()) {
+    const wide = p.table === null ? null : wideColumn({ deck, slide, path: [i] }, fonts);
+    if (wide !== null) out.get(key([i]))?.flags.push(wide);
+  }
+  const sparse = sparseBox(slide, bodies);
+  if (sparse !== null) out.get(key(sparse.path))?.flags.push(sparse.flag);
+  const dense = densePieces(slide);
+  if (dense !== null) out.get(key([dense.index]))?.flags.push(dense.flag);
+}
+
+/** Each piece's fit and geometry flags on one slide, by spTree path, with the anchors the deck's map gives. */
+export function slideGeometry(
+  deck: DeckModel,
+  slide: SlideModel,
+  number: number,
+  fonts: FontMetricsSource,
+  anchorOf: (path: readonly number[]) => AnchorId | null,
+): ReadonlyMap<string, PieceGeometry> {
+  const fit = fitSlide(deck, slide, fonts);
+  const byPath = extents(fit.pieces);
+  const bodies = new Map(
+    fit.bodies.filter((b) => b.cell === undefined).map((b) => [key(b.path), b]),
+  );
+  const out = new Map<string, { fit: FitFact | null; flags: DeckFlag[] }>();
+  const walk = (pieces: readonly PieceModel[], base: readonly number[]): void =>
+    pieces.forEach((p, i) => {
+      const path = [...base, i];
+      const anchor = anchorOf(path);
+      const flags: DeckFlag[] = [];
+      let fact: FitFact | null = null;
+      if (anchor !== null && p.text !== null && hasTextBody(p)) {
+        fact = factOf(bodies.get(key(path)), anchor, number, p);
+        flags.push(...fitFlags(fact));
+      }
+      if (p.placeholder !== null && p.kind === "text" && !hasTextBody(p))
+        flags.push({ flag: "empty_placeholder" });
+      flags.push(...stretched(p));
+      const shrunk = smallShrink(deck, slide, p, path);
+      if (shrunk !== null) flags.push({ flag: "shrunk_small", ...shrunk });
+      out.set(key(path), { fit: fact, flags });
+      walk(p.children, path);
+    });
+  walk(slide.pieces, []);
+  for (const o of fit.overlaps) {
+    const front = out.get(key(o.front));
+    const other = anchorOf(o.back);
+    const a = byPath.get(key(o.front))?.extent;
+    const b = byPath.get(key(o.back))?.extent;
+    const i = a == null || b == null ? null : intersect(a, b);
+    if (front === undefined || other === null || i === null) continue;
+    front.flags.push({ flag: "overlaps", other, w: i.w, h: i.h, covers: o.covers });
+    if (front.fit !== null)
+      front.fit = {
+        ...front.fit,
+        overlaps: [...front.fit.overlaps, { other, covers: o.covers, added: false }],
+      };
+  }
+  lookFlags(deck, slide, fonts, bodies, out);
+  for (const s of fit.offSlide) {
+    const g = out.get(key(s.path));
+    const far = [...s.sides].sort((x, y) => y.by - x.by)[0];
+    if (g === undefined || far === undefined) continue;
+    // A viewer never sees text wholly off the slide, so whether it fits says nothing.
+    if (s.wholly)
+      g.flags = g.flags.filter((f) => f.flag !== "overflows" && f.flag !== "may_overflow");
+    g.flags.push({ flag: "off_slide", side: far.side, by: far.by, wholly: s.wholly });
+    if (s.wholly) g.fit = null;
+    else if (g.fit !== null)
+      g.fit = { ...g.fit, offSlide: { by: far.by, side: far.side, added: false } };
+  }
+  return out;
+}
+
+export const geometryKey: (path: readonly number[]) => string = key;

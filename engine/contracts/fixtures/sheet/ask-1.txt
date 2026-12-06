@@ -1,0 +1,7 @@
+APPLIED sheet.set · 1 cell · draft 0 → 1 · kept at once
+Lines!D6 (row 6 "Hydrant flushing", column D "FY27 request"): $91,500 → $95,000 · class S3 kept
+recalculated: 5 cells changed · E6 (row 6 "Hydrant flushing", column E "Change") $3,500 → $7,000 · F6 (row 6 "Hydrant flushing", column F "Change %") 4.0% → 8.0% · D212 (row 212 "Total", column D "FY27 request") $5,104,950 → $5,108,450 · E212 (row 212 "Total", column E "Change") $292,650 → $296,150 · F212 (row 212 "Total", column F "Change %") 6.1% → 6.2%
+new errors: none · not computed: none
+proven unchanged: sheet Rates, the chart, styles, names, and 9 other parts of the file
+turn so far: 1 change landed · no refused calls open
+END applied · draft 1 · use base 1 for your next write

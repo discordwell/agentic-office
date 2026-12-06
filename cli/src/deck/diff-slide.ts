@@ -1,0 +1,232 @@
+// One slide that stays, its file compared with the base: each piece that stays (pieceChanges), each piece gone from the
+// whole folder (doc.delete), new blocks (blocks.ts), the order of its pieces' lines (the slide's reading order,
+// deck.place order), its notes, and a new layout with where its placeholders go.
+import { allPieces, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { change, q, type Change, type Problem } from "./change.ts";
+import { newBlocks } from "./blocks.ts";
+import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
+import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
+
+export interface SlideCtx extends PieceCtx {
+  /** Where each piece is now, by anchor: the file it is in. */
+  readonly piecesNow: ReadonlyMap<string, string>;
+  readonly title: string | null;
+  readonly layouts: Readonly<Record<string, readonly string[]>>;
+}
+
+/**
+ * Each piece on no line of the folder now; a group's members go with it, so only a staying group's are named. A piece
+ * whose paragraphs moved to another goes after the slides' other ops, since its delete takes its paragraphs with it.
+ */
+function deletions(c: SlideCtx, base: SlideDoc, problems: Problem[]): Change[] {
+  const out: Change[] = [];
+  const visit = (ps: readonly PieceNode[]): void => {
+    for (const p of ps) {
+      const a = p.anchor ?? "";
+      const where = c.piecesNow.get(a);
+      if (where !== undefined && where !== c.file)
+        problems.push({
+          at: { file: where, line: null },
+          why: `{${a}} is a piece of ${c.file}: a piece does not move to another slide; write a new one there and delete this one`,
+        });
+      const moved = allPieces([p]).some((x) =>
+        x.paras.some((r) => r.anchor !== null && !c.gone.has(r.anchor)),
+      );
+      if (where === undefined)
+        out.push(
+          change(
+            { file: c.file, line: p.line },
+            `{${a}} ${p.label} deleted`,
+            "doc.delete",
+            { anchor: a, expect: c.names.get(a) ?? p.label },
+            [a],
+            c.slide,
+            moved ? "" : null,
+          ),
+        );
+      else visit(p.members);
+    }
+  };
+  visit(base.pieces);
+  return out;
+}
+
+/** Each top-level piece whose line moved, sent to the front in the new order from the first that moved. */
+function readingOrder(c: SlideCtx, base: SlideDoc, now: SlideDoc): Change[] {
+  const nowOrder = now.pieces.flatMap((p) => (p.anchor === null ? [] : [p.anchor]));
+  const baseIndex = new Map(base.pieces.map((p, i) => [p.anchor ?? "", i] as const));
+  const staying = nowOrder.filter((a) => baseIndex.has(a));
+  const kept = keptInOrder(staying.map((a) => baseIndex.get(a) ?? 0));
+  if (kept.size === staying.length) return [];
+  const firstMoved = staying.findIndex((_, i) => !kept.has(i));
+  return staying
+    .slice(firstMoved)
+    .map((a) =>
+      change(
+        { file: c.file, line: now.pieces.find((p) => p.anchor === a)?.line ?? null },
+        `{${a}} now read after the pieces above it`,
+        "deck.place",
+        { targets: [{ anchor: a, expect: c.names.get(a) ?? "" }], order: "front" },
+        [a],
+        c.slide,
+      ),
+    );
+}
+
+/** A new layout, with each placeholder piece whose name changed put in the placeholder it now names. */
+function relayout(c: SlideCtx, base: SlideDoc, now: SlideDoc, problems: Problem[]): Change[] {
+  const to = now.head?.layout ?? null;
+  if (to === null || to === base.head?.layout) return [];
+  const at = { file: c.file, line: 1 };
+  const places = c.layouts[to];
+  if (places === undefined) {
+    problems.push({ at, why: `no layout is named "${to}": theme.md lists the layouts` });
+    return [];
+  }
+  const put: Record<string, string> = {};
+  for (const p of now.pieces) {
+    const b = base.pieces.find((x) => x.anchor === p.anchor);
+    const [was, is] = [b?.label.split(" · ")[0], p.label.split(" · ")[0]];
+    if (p.anchor !== null && is !== undefined && was !== is && places.includes(is))
+      put[p.anchor] = is;
+  }
+  const where = Object.entries(put)
+    .map(([a, ph]) => `{${a}} to ${ph}`)
+    .join(", ");
+  return [
+    change(
+      at,
+      `layout "${base.head?.layout ?? ""}" → "${to}"${where === "" ? "" : `, ${where}`}`,
+      "deck.slides",
+      { layout: c.slide, expect: titleIn(now, base, c.title), to, put },
+      [c.slide],
+      c.slide,
+    ),
+  ];
+}
+
+function notesChanges(c: SlideCtx, base: SlideDoc, now: SlideDoc, problems: Problem[]): Change[] {
+  const box = base.notes?.anchor ?? null;
+  if (box === null) return [];
+  const ctx = { file: c.file, slide: c.slide, box, paras: c.paras, gone: c.gone, whole: false };
+  return boxChanges(ctx, base.notes?.paras ?? [], now.notes?.paras ?? [], problems);
+}
+
+/** The base's empty placeholder that a line `label: words` with no anchor fills. */
+function emptySlot(base: SlideDoc, label: string): PieceNode | undefined {
+  return base.pieces.find(
+    (b) =>
+      b.anchor !== null &&
+      b.label.split(" · ")[0] === label &&
+      (b.text ?? "") === "" &&
+      b.paras.every((x) => x.text === "") &&
+      b.rows.length === 0 &&
+      b.chart === null,
+  );
+}
+
+/**
+ * A new line `title: words` on a slide that stays: the words of the slide's empty placeholder of that name, as a new
+ * slide's line gives them. A slide with no such empty placeholder names the line; when the head line's new layout has
+ * one, the relayout adds it empty, so the line is written by the next save.
+ */
+function placeholderFill(
+  c: SlideCtx,
+  base: SlideDoc,
+  now: SlideDoc,
+  p: PieceNode,
+  problems: Problem[],
+): Change[] {
+  const at = { file: c.file, line: p.line };
+  const slot = emptySlot(base, p.label);
+  const texts = [
+    ...(p.text === null || p.text === "" ? [] : [p.text]),
+    ...p.paras.map((x) => x.text),
+  ];
+  if (slot?.anchor == null || texts.length === 0) {
+    const to = now.head?.layout ?? null;
+    const later = to !== base.head?.layout && (c.layouts[to ?? ""] ?? []).includes(p.label);
+    problems.push({
+      at,
+      why: later
+        ? `the slide's new layout "${to ?? ""}" adds an empty ${p.label} placeholder once this save writes it: save again and this line fills it`
+        : `this slide has no empty ${p.label} placeholder to take the words: write them on the line of the piece that holds them, change the slide's layout on its head line, or write a text box`,
+    });
+    return [];
+  }
+  const blocks = [
+    ...(p.text === null || p.text === "" ? [] : [{ text: p.text, level: 1 }]),
+    ...p.paras.map((x) => ({ text: x.text, level: x.level })),
+  ];
+  return [
+    change(
+      at,
+      `{${slot.anchor}} ${p.label}: ${q(texts.join(" / "))}`,
+      "doc.insert",
+      { anchor: slot.anchor, where: "start", blocks },
+      [slot.anchor],
+      c.slide,
+    ),
+  ];
+}
+
+export function slideChanges(
+  c: SlideCtx,
+  base: SlideDoc,
+  now: SlideDoc,
+  problems: Problem[],
+): Change[] {
+  const nowPieces = new Map(allPieces(now.pieces).map((p) => [p.anchor ?? "", p] as const));
+  const staying = allPieces(base.pieces).flatMap((b) => {
+    const n = nowPieces.get(b.anchor ?? "");
+    return n === undefined ? [] : [[b, n] as const];
+  });
+  const fresh = now.pieces.filter((p) => p.anchor === null && p.kind !== "placeholder");
+  const named = now.pieces.filter((p) => p.anchor === null && p.kind === "placeholder");
+  for (const s of now.strays) problems.push({ at: { file: c.file, line: s.line }, why: s.why });
+  return [
+    ...staying.flatMap(([b, n]) => pieceChanges(c, b, n, problems)),
+    ...deletions(c, base, problems),
+    ...notesChanges(c, base, now, problems),
+    ...named.flatMap((p) => placeholderFill(c, base, now, p, problems)),
+    ...newBlocks({ file: c.file, slide: c.slide, after: null }, fresh, problems),
+    ...readingOrder(c, base, now),
+    ...relayout(c, base, now, problems),
+  ];
+}
+
+/**
+ * The slide's title as its file holds it now, which a slide op's expect names since the op runs after the save's word
+ * edits and fills: its title piece's words, or a `title:` line's that fills `was`'s empty title placeholder; "untitled"
+ * for an empty title piece; `base`, the base's title, for a slide with no title piece.
+ */
+export function titleIn(doc: SlideDoc, was: SlideDoc | undefined, base: string | null): string {
+  const piece = doc.pieces.find((p) => p.anchor !== null && p.label.split(" · ")[0] === "title");
+  const fills = was !== undefined && emptySlot(was, "title") !== undefined;
+  const fill = doc.pieces.find(
+    (p) => fills && p.anchor === null && p.kind === "placeholder" && p.label === "title",
+  );
+  // A title of its own paragraph prints that paragraph under the title's line, not after its colon.
+  const words = [piece?.text, piece?.paras[0]?.text, fill?.text, fill?.paras[0]?.text].find(
+    (t) => t != null && t !== "",
+  );
+  if (words != null) return words;
+  return piece === undefined ? (base ?? "untitled") : "untitled";
+}
+
+/** Every anchored paragraph of the base, by anchor, from the base's slide files. */
+export function parasOf(
+  docs: ReadonlyMap<string, { readonly slide: string; readonly doc: SlideDoc }>,
+): Map<string, ParaBase> {
+  const out = new Map<string, ParaBase>();
+  for (const { slide, doc } of docs.values()) {
+    const add = (box: string, paras: readonly PieceNode["paras"][number][]): void =>
+      paras.forEach((x, index) => {
+        if (x.anchor !== null)
+          out.set(x.anchor, { box, slide, text: x.text, level: x.level, index });
+      });
+    for (const p of allPieces(doc.pieces)) add(p.anchor ?? "", p.paras);
+    if (doc.notes?.anchor != null) add(doc.notes.anchor, doc.notes.paras);
+  }
+  return out;
+}

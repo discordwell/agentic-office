@@ -1,0 +1,36 @@
+// Display space to a page's user space, for what a note writes: the inverse of read's toDisplayPoint, through the crop
+// box and /Rotate.
+import type { PdfBox, Rect } from "@agentic-office/types";
+import type { PageModel } from "../read/index.ts";
+
+/** The page's point of a display point. */
+function userPoint(page: PageModel, x: number, top: number): readonly [number, number] {
+  const [x0, y0, x1, y1] = page.boxes.crop;
+  switch (page.rotate) {
+    case 0:
+      return [x + x0, y1 - top];
+    case 90:
+      return [top + x0, x + y0];
+    case 180:
+      return [x1 - x, top + y0];
+    case 270:
+      return [x1 - top, y1 - x];
+  }
+}
+
+/** A display rectangle as the page's user-space box. */
+export function userBox(page: PageModel, r: Rect): PdfBox {
+  const [ax, ay] = userPoint(page, r.x0, r.top);
+  const [bx, by] = userPoint(page, r.x1, r.bottom);
+  return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+}
+
+/** Each display rectangle as a quadrilateral of /QuadPoints: its top left, top right, bottom left, bottom right. */
+export function userQuads(page: PageModel, rects: readonly Rect[]): number[] {
+  return rects.flatMap((r) => [
+    ...userPoint(page, r.x0, r.top),
+    ...userPoint(page, r.x1, r.top),
+    ...userPoint(page, r.x0, r.bottom),
+    ...userPoint(page, r.x1, r.bottom),
+  ]);
+}

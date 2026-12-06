@@ -1,0 +1,393 @@
+// The folder's types: a document laid out as text files that the agent edits with its own file tools, and the save
+// that turns what changed into the core's operations. Values that cross a process have schemas: doc_save's result
+// over the socket (the failed edits the driver reports: failed-edit.ts).
+import { z } from "zod";
+import type { Schema } from "@agentic-office/tools";
+import type {
+  AnchorId,
+  DocOp,
+  DraftRev,
+  FileId,
+  MarkSpan,
+  NewBlock,
+  OpId,
+  Sha256,
+} from "@agentic-office/types";
+import { FinishResultSchema, type FinishResult } from "../claim.ts";
+import { FoldKindSchema, type FoldKind } from "../ops.ts";
+import {
+  MarkSchema,
+  type InlineToken,
+  type Mark,
+  type ProjectedBlock,
+  type RunLook,
+} from "../projection.ts";
+import { AppliedSchema, type Applied } from "../receipt.ts";
+import {
+  CapabilitySchema,
+  RefusalReasonSchema,
+  type Capability,
+  type RefusalReason,
+} from "../refusal.ts";
+import { AnchorIdSchema, OpIdSchema, opt } from "../schemas.ts";
+import { POINTING_KINDS, type FieldSpan, type Pointing } from "./pointing.ts";
+
+/** person: the document as a person reads it. parts: the package's own XML parts, as a control. */
+export type FolderShape = "person" | "parts";
+/** "body.md" or "body/03-appeals.md", and a line from 1 as Read numbers it. */
+export interface LineAt {
+  readonly file: string;
+  readonly line: number;
+}
+/** UTF-8 text with "\n" line ends and a final newline. */
+export interface FolderFile {
+  readonly path: string;
+  readonly editable: boolean;
+  /** Why the agent may not change it: the reason README.md, the file's first line and the hook give. */
+  readonly why: string | null;
+  /**
+   * A file of no lines the agent may still write, which a save reads on its own: styles.md when a save can space a
+   * style. The hook and the fence pass it by.
+   */
+  readonly writable?: true;
+  readonly text: string;
+  readonly sha256: Sha256;
+}
+/** One block the base rendered. cells: a row's cell paragraph anchors by grid place; ao prints all but a cell's first. */
+export interface FolderBaseBlock {
+  readonly at: LineAt;
+  readonly block: ProjectedBlock;
+  readonly cells: readonly (readonly AnchorId[])[] | null;
+}
+/**
+ * A text block's faces: what its paragraph style gives, and its line's own hand-set face, which its [ ] shows; a
+ * cell's own is its table's, shown on the ⟦table⟧ line. A span shows where a word's face differs from own.
+ */
+export interface LineFaces {
+  readonly style: RunLook;
+  readonly own: RunLook;
+}
+/** What the host rendered at the turn's start or the last save. Kept by the host, never on the agent's disk. */
+export interface FolderBase {
+  readonly doc: FileId;
+  readonly draft: DraftRev;
+  readonly shape: FolderShape;
+  readonly files: readonly FolderFile[];
+  readonly blocks: ReadonlyMap<AnchorId, FolderBaseBlock>;
+  /** Each block's content controls by tag, in order, where a save can fill one (fill_slot expressible). */
+  readonly slots?: ReadonlyMap<AnchorId, readonly string[]>;
+  /** Each caption directly above a table that does not keep with it, for a save that keeps it (ao, diff/captions.ts). */
+  readonly captions?: readonly AnchorId[];
+  /** Each text block's and table's faces, where the folder shows hand-set faces (ao). */
+  readonly faces?: ReadonlyMap<AnchorId, LineFaces>;
+  /** The lines that point at nothing: a field whose bookmark the file lacks, a break before a blank page (ao). */
+  readonly pointing?: readonly Pointing[];
+  /** The body's fields over more than one paragraph, each by the blocks it spans (ao). */
+  readonly spans?: readonly FieldSpan[];
+}
+/** One parsed line of a body file. anchor "new": a line with no anchor. */
+export type FolderLine =
+  | {
+      readonly kind: "block";
+      readonly at: LineAt;
+      readonly anchor: AnchorId | "new";
+      readonly meta: readonly string[];
+      readonly marker: { readonly m: "heading" | "item"; readonly level: number } | null;
+      readonly label: string | null;
+      readonly text: readonly InlineToken[];
+    }
+  | {
+      readonly kind: "row";
+      readonly at: LineAt;
+      readonly anchor: AnchorId | "new";
+      /** By grid place, then the cell's paragraphs; as `cells`, each one's {anchor} and [indent and tab words]. */
+      readonly cells: readonly (readonly (readonly InlineToken[])[])[];
+      readonly ids?: readonly (readonly (AnchorId | null)[])[];
+      readonly looks?: readonly (readonly (readonly string[])[])[];
+    }
+  | {
+      readonly kind: "fixed";
+      readonly at: LineAt;
+      /** "new": a section break typed as a new line, or the body's last line, which holds no block. */
+      readonly anchor: AnchorId | "new";
+      readonly raw: string;
+      /** The words in [ ] before a table's or a section's line: its look, or its page setup. */
+      readonly meta?: readonly string[];
+    }
+  | {
+      readonly kind: "attach";
+      readonly at: LineAt;
+      readonly owner: AnchorId | null;
+      readonly raw: string;
+    };
+/** One difference between the base and the agent's folder. format: only when expressible holds it. */
+export type FolderChange =
+  | {
+      readonly c: "text";
+      readonly anchor: AnchorId;
+      readonly at: LineAt;
+      readonly before: string;
+      readonly after: string;
+      readonly exact: boolean;
+      /** The spans of `after` written with the marks the line gives them (FolderSwitches.newWordMarks). */
+      readonly marks?: readonly MarkSpan[];
+    }
+  | {
+      readonly c: "inserted";
+      readonly at: readonly LineAt[];
+      readonly after: AnchorId | null;
+      readonly before: AnchorId | null;
+      readonly blocks: readonly NewBlock[];
+      /**
+       * Format operations on the new blocks once they exist: a block's anchor is "@" and its index in `blocks`,
+       * which the save fills with the anchor the core mints for it.
+       */
+      readonly formats?: readonly DocOp[];
+    }
+  | {
+      readonly c: "deleted";
+      readonly anchors: readonly AnchorId[];
+      readonly was: readonly LineAt[];
+    }
+  | {
+      readonly c: "rows" | "column";
+      readonly table: AnchorId;
+      readonly at: LineAt;
+      readonly change: "added" | "deleted";
+      readonly index: number;
+      readonly cells: readonly string[];
+      /** A new row's marked spans, cell by cell, as NewBlock.cellMarks. */
+      readonly marks?: readonly (readonly MarkSpan[])[];
+    }
+  | {
+      readonly c: "moved";
+      readonly anchor: AnchorId;
+      readonly at: LineAt;
+      readonly wasAfter: AnchorId | null;
+      readonly nowAfter: AnchorId | null;
+    }
+  | {
+      readonly c: "format";
+      readonly anchor: AnchorId;
+      readonly at: LineAt;
+      readonly ops: readonly DocOp[];
+    };
+
+export const FOLDER_PROBLEM_CODES = [
+  "line_unparsed",
+  "anchor_unknown",
+  "anchor_twice",
+  "anchor_dropped",
+  "moved",
+  "read_only_changed",
+  "not_expressible",
+  "markup_unclosed",
+  "table_shape",
+  "no_model_block",
+  "outcome_with_changes",
+  "edit_failed_open",
+  "reapply_displaced",
+  "folder_unchanged",
+  "claim_invalid",
+  "displaced",
+  "turn_saved",
+  "core",
+] as const;
+export type FolderProblemCode = (typeof FOLDER_PROBLEM_CODES)[number];
+export interface FolderProblem {
+  readonly code: FolderProblemCode;
+  readonly at: LineAt | null;
+  /** core: the core's refusal reason, mapped to the line it came from. */
+  readonly reason: RefusalReason | null;
+  /** not_expressible: the core's capability, so both arms count under one code. */
+  readonly capability: Capability | null;
+  /** One sentence: what cannot be saved and why. */
+  readonly said: string;
+  /** The line as the agent wrote it. */
+  readonly wrote: string | null;
+  /**
+   * The line to write: the agent's line with only the refused part as the base had it; for an atom inside a
+   * deleted span, the whole span as the base had it. null only when no line fits, as for a header edit.
+   */
+  readonly instead: string | null;
+}
+/** Each change of a refused or partial save: applied, refused by problems[problem], or held with a line it goes with. */
+export type ChangeOutcome =
+  | { readonly change: number; readonly state: "applied"; readonly ops: readonly OpId[] }
+  | { readonly change: number; readonly state: "refused"; readonly problem: number }
+  | { readonly change: number; readonly state: "held" };
+export type FolderNote =
+  | {
+      readonly note: "folded";
+      readonly at: LineAt;
+      readonly count: number;
+      readonly kinds: readonly FoldKind[];
+    }
+  /** A ↳ line put back: the document's line as body.md prints it, or null for one the agent wrote in no form. */
+  | { readonly note: "attach_restored"; readonly at: LineAt; readonly was: string | null }
+  | {
+      readonly note:
+        | "anchor_restored"
+        | "anchor_twice_repaired"
+        | "label_dropped"
+        | "anchor_braces"
+        | "moved_as_delete_insert"
+        | "row_from_line"
+        | "read_only_restored"
+        | "last_kept"
+        | "table_replaced"
+        | "table_look_unset"
+        | "table_comments_lost"
+        | "caption_kept"
+        | "table_face_kept"
+        /** The line's new words had straight quotes the save wrote curly (diff/quotes.ts). */
+        | "quotes_typed";
+      readonly at: LineAt;
+    }
+  /** New words took the core's marks. */
+  | {
+      readonly note: "marks_given";
+      readonly at: LineAt;
+      readonly words: string;
+      readonly marks: readonly Mark[];
+    }
+  /** A line this save left pointing at nothing (pointing.ts), where it is now. */
+  | (Pointing & { readonly note: "left_pointing"; readonly at: LineAt })
+  /** A new line's look words it shows and did not write, where it is now (session/read-lines.ts noteTaken). */
+  | { readonly note: "look_taken"; readonly at: LineAt; readonly words: readonly string[] };
+/** Where an operation's line is. A list, not a map, because the result crosses the socket as JSON. */
+export interface OpLine {
+  readonly op: OpId;
+  readonly at: LineAt;
+}
+/**
+ * doc_save's answer. receipts: the core's, one per batch applied. A refusal writes nothing and uses no attempt. A
+ * partial save applied the changes that were valid, refused the lines that were not, and judged no claim; one that
+ * refused none was held open by the layout notes its pages show, `pages`.
+ */
+export type SaveResult =
+  | {
+      readonly outcome: "applied";
+      readonly replayed: boolean;
+      readonly receipts: readonly Applied[];
+      readonly lines: readonly OpLine[];
+      readonly finish: FinishResult;
+      readonly notes: readonly FolderNote[];
+      readonly rewritten: readonly LineAt[];
+    }
+  | {
+      readonly outcome: "partial";
+      readonly receipts: readonly Applied[];
+      readonly lines: readonly OpLine[];
+      /** Every change of the save: applied, refused by problems[problem], or held with a refused line it goes with. */
+      readonly changes: readonly ChangeOutcome[];
+      readonly problems: readonly FolderProblem[];
+      readonly notes: readonly FolderNote[];
+      readonly rewritten: readonly LineAt[];
+      readonly attemptUsed: false;
+      /** pages.md's notes this turn made, which held the save open. */
+      readonly pages?: readonly string[];
+    }
+  | {
+      readonly outcome: "refused";
+      readonly written: false;
+      readonly changes: readonly ChangeOutcome[];
+      readonly problems: readonly FolderProblem[];
+      readonly attemptUsed: false;
+    };
+export const LineAtSchema: Schema<LineAt> = z.strictObject({
+  file: z.string(),
+  line: z.number().int().min(1),
+});
+export const FolderProblemCodeSchema: Schema<FolderProblemCode> = z.enum(FOLDER_PROBLEM_CODES);
+export const FolderProblemSchema: Schema<FolderProblem> = z.strictObject({
+  code: FolderProblemCodeSchema,
+  at: z.nullable(LineAtSchema),
+  reason: z.nullable(RefusalReasonSchema),
+  capability: z.nullable(CapabilitySchema),
+  said: z.string(),
+  wrote: z.nullable(z.string()),
+  instead: z.nullable(z.string()),
+});
+const change = z.number().int().min(0);
+export const ChangeOutcomeSchema: Schema<ChangeOutcome> = z.union([
+  z.strictObject({ change, state: z.literal("applied"), ops: z.array(OpIdSchema) }),
+  z.strictObject({ change, state: z.literal("refused"), problem: z.number().int().min(0) }),
+  z.strictObject({ change, state: z.literal("held") }),
+]);
+export const FolderNoteSchema: Schema<FolderNote> = z.union([
+  z.strictObject({
+    note: z.literal("folded"),
+    at: LineAtSchema,
+    count: z.number().int().min(1),
+    kinds: z.array(FoldKindSchema),
+  }),
+  z.strictObject({
+    note: z.literal("attach_restored"),
+    at: LineAtSchema,
+    was: z.nullable(z.string()),
+  }),
+  z.strictObject({
+    note: z.enum([
+      "anchor_restored",
+      "anchor_twice_repaired",
+      "label_dropped",
+      "anchor_braces",
+      "moved_as_delete_insert",
+      "row_from_line",
+      "read_only_restored",
+      "last_kept",
+      "table_replaced",
+      "table_look_unset",
+      "table_comments_lost",
+      "caption_kept",
+      "table_face_kept",
+      "quotes_typed",
+    ]),
+    at: LineAtSchema,
+  }),
+  z.strictObject({
+    note: z.literal("marks_given"),
+    at: LineAtSchema,
+    words: z.string(),
+    marks: z.array(MarkSchema),
+  }),
+  z.strictObject({
+    note: z.literal("left_pointing"),
+    at: LineAtSchema,
+    anchor: AnchorIdSchema,
+    what: z.enum(POINTING_KINDS),
+    count: z.number().int().min(1),
+    of: z.number().int().min(1),
+  }),
+  z.strictObject({ note: z.literal("look_taken"), at: LineAtSchema, words: z.array(z.string()) }),
+]);
+export const SaveResultSchema: Schema<SaveResult> = z.union([
+  z.strictObject({
+    outcome: z.literal("applied"),
+    replayed: z.boolean(),
+    receipts: z.array(AppliedSchema),
+    lines: z.array(z.strictObject({ op: OpIdSchema, at: LineAtSchema })),
+    finish: FinishResultSchema,
+    notes: z.array(FolderNoteSchema),
+    rewritten: z.array(LineAtSchema),
+  }),
+  z.strictObject({
+    outcome: z.literal("partial"),
+    receipts: z.array(AppliedSchema),
+    lines: z.array(z.strictObject({ op: OpIdSchema, at: LineAtSchema })),
+    changes: z.array(ChangeOutcomeSchema),
+    problems: z.array(FolderProblemSchema),
+    notes: z.array(FolderNoteSchema),
+    rewritten: z.array(LineAtSchema),
+    attemptUsed: z.literal(false),
+    pages: opt(z.array(z.string())),
+  }),
+  z.strictObject({
+    outcome: z.literal("refused"),
+    written: z.literal(false),
+    changes: z.array(ChangeOutcomeSchema),
+    problems: z.array(FolderProblemSchema),
+    attemptUsed: z.literal(false),
+  }),
+]);

@@ -1,0 +1,21 @@
+// The core, the ./core subpath: pure functions, bytes and values in, bytes and values out.
+export * from "./opc/index.ts";
+export * from "./xml/index.ts";
+export * from "./wml/index.ts";
+export * from "./styles/index.ts";
+export * from "./revisions/read/index.ts";
+export * from "./anchors/index.ts";
+export * from "./projection/index.ts";
+export * from "./revisions/write/index.ts";
+export * from "./revisions/registry/index.ts";
+export * from "./ops/index.ts";
+export * from "./guard/index.ts";
+export * from "./replay/index.ts";
+export * from "./rebase/index.ts";
+export * from "./compare/index.ts";
+export * from "./checks/index.ts";
+export * from "./card/index.ts";
+export { docxStarter } from "./starters/docx.ts";
+export { pptxStarter } from "./starters/pptx.ts";
+export { docxLike } from "./starters/like.ts";
+export { xlsxStarter } from "./starters/xlsx.ts";

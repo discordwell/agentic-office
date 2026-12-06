@@ -1,0 +1,153 @@
+// A sheet's charts (ECMA-376 Part 1): each chart frame of the sheet's drawing, in the drawing's order, with the cells
+// its anchor spans, its plot, its title, each series' references, its legend and where its category labels sit. The
+// core edits a chart with one plot of bars, columns, lines, areas, a pie or a scatter whose every series takes its
+// values from cells; any other chart is read and kept as it is, with the reason. The chart part itself stays a kept
+// part (kept.ts).
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { Area, ChartKind, PartName } from "@agentic-office/types";
+// read.ts and model.ts, not the index: core/charts/data.ts reads workbooks through sml/index.ts.
+import type { ChartPoints, ChartRead, ChartText } from "../charts/model.ts";
+import { readChart } from "../charts/read.ts";
+import { partXml, relationshipsOf } from "../opc/index.ts";
+import { childElements, localName, tagName, textContent } from "../xml/access.ts";
+import type { XmlTokens } from "../xml/tokenize.ts";
+import { relOfType } from "./book-parts.ts";
+import type { ChartModel, ChartSeriesModel } from "./chart-model.ts";
+import { CHART, XDR } from "./strict.ts";
+import { attr, descendants, int, isEl, kid, relId } from "./xml.ts";
+
+const ANCHORS = ["twoCellAnchor", "oneCellAnchor", "absoluteAnchor"];
+const EDITABLE: Readonly<Record<string, ChartKind | undefined>> = {
+  lineChart: "line",
+  pieChart: "pie",
+  areaChart: "area",
+  scatterChart: "scatter",
+};
+
+function tokens(doc: OpenDocument, part: PartName): XmlTokens | null {
+  const r = partXml(doc, part);
+  return r?.ok === true ? r.xml.tokens : null;
+}
+
+function corner(t: XmlTokens, el: number | undefined): { row: number; col: number } | null {
+  const col = el === undefined ? undefined : kid(t, el, "col", XDR);
+  const row = el === undefined ? undefined : kid(t, el, "row", XDR);
+  const c = col === undefined ? null : int(textContent(t, col));
+  const r = row === undefined ? null : int(textContent(t, row));
+  return c === null || r === null ? null : { row: r + 1, col: c + 1 };
+}
+
+function areaOf(t: XmlTokens, anchor: number): Area | null {
+  const from = corner(t, kid(t, anchor, "from", XDR));
+  const to = isEl(t, anchor, "twoCellAnchor", XDR) ? corner(t, kid(t, anchor, "to", XDR)) : from;
+  return from === null || to === null
+    ? null
+    : { top: from.row, left: from.col, bottom: to.row, right: to.col };
+}
+
+/** A text's cell reference, else its typed text in quotes; null for none. */
+const textRef = (x: ChartText | null): string | null =>
+  x === null ? null : (x.ref ?? `"${x.text}"`);
+/** Points' cell reference, else the first typed point in quotes; null for none. */
+const pointsRef = (p: ChartPoints): string | null =>
+  p.ref ?? (p.literal ? `"${String(p.points[0] ?? "")}"` : null);
+
+function kindOf(t: XmlTokens, plot: number): ChartKind | null {
+  const local = localName(tagName(t, plot));
+  if (local === "barChart") {
+    const dir = kid(t, plot, "barDir", CHART);
+    return (dir === undefined ? undefined : attr(t, dir, "val")) === "bar" ? "bar" : "column";
+  }
+  return EDITABLE[local] ?? null;
+}
+
+/** "scatterChart" as "scatter chart", "bar3DChart" as "3-D bar chart". */
+const spoken = (plot: string): string => {
+  const name = plot.replace(/Chart$/u, "");
+  return name.endsWith("3D") ? `3-D ${name.slice(0, -2)} chart` : `${name} chart`;
+};
+
+/** Why the core keeps a chart as it is; null when it edits it. */
+function keptWhy(
+  plots: readonly string[],
+  kind: ChartKind | null,
+  series: readonly ChartSeriesModel[],
+): string | null {
+  if (plots.length === 0) return "it has no plot this version reads";
+  if (plots.length > 1) return `it combines ${plots.length} chart types`;
+  if (kind === null)
+    return `this version edits bar, column, line, area, pie and scatter charts, not a ${spoken(plots[0] ?? "")}`;
+  if (series.some((s) => s.values === null || s.values.startsWith('"')))
+    return "a series holds typed values, not cells";
+  return null;
+}
+
+type Frame = Pick<ChartModel, "n" | "drawing" | "rid" | "at">;
+
+/** The chart's part read through core/charts, the one chart reader, and whether the core edits it. */
+function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
+  const t = tokens(doc, part);
+  const c = t === null ? null : readChart(t);
+  if (t === null || c === null || c.ex)
+    return {
+      ...frame,
+      part,
+      plots: [],
+      kind: null,
+      why: "its part does not read as a chart",
+      title: null,
+      series: [],
+      axes: null,
+      legend: null,
+      tickLabels: null,
+    };
+  const names = c.plots.map((x) => x.local);
+  const [only, more] = c.plots;
+  const kind = only !== undefined && more === undefined ? kindOf(t, only.el) : null;
+  const series = c.series.map((x) => ({
+    name: textRef(x.name),
+    categories: pointsRef(x.categories),
+    values: pointsRef(x.values),
+  }));
+  const title = c.title === null ? null : c.title.from === "rich" ? c.title.text : textRef(c.title);
+  const axisTitle = (k: readonly string[]): string | null =>
+    c.axes.find((a) => k.includes(a.kind))?.title?.text ?? null;
+  const [across, up] = [axisTitle(["category", "date"]), axisTitle(["value"])];
+  const axes = across === null && up === null ? null : { categories: across, values: up };
+  const why = keptWhy(names, kind, series);
+  const [legend, tickLabels] = [c.legend, labelsOf(t, c.axes)];
+  return { ...frame, part, plots: names, kind, why, title, series, axes, legend, tickLabels };
+}
+
+/** Where the labels of the axis across sit: the category or date axis, else a scatter's x axis. */
+function labelsOf(t: XmlTokens, axes: ChartRead["axes"]): string | null {
+  const pos = (el: number): string | undefined => {
+    const p = kid(t, el, "axPos", CHART);
+    return p === undefined ? undefined : attr(t, p, "val");
+  };
+  const across =
+    axes.find((a) => a.kind === "category" || a.kind === "date") ??
+    axes.find((a) => a.kind === "value" && (pos(a.el) === "b" || pos(a.el) === "t"));
+  if (across === undefined) return null;
+  const lbl = kid(t, across.el, "tickLblPos", CHART);
+  return (lbl === undefined ? undefined : attr(t, lbl, "val")) ?? "nextTo";
+}
+
+/** Every chart frame of the sheet part's drawing, numbered from 1 in the drawing's order. */
+export function readCharts(doc: OpenDocument, sheetPart: PartName): ChartModel[] {
+  const drawing = relOfType(relationshipsOf(doc, sheetPart), "drawing")?.part;
+  const t = drawing == null ? null : tokens(doc, drawing);
+  if (drawing == null || t === null) return [];
+  const rels = relationshipsOf(doc, drawing);
+  const out: ChartModel[] = [];
+  for (const i of childElements(t, t.root)) {
+    const local = localName(tagName(t, i));
+    if (!ANCHORS.includes(local) || !isEl(t, i, local, XDR)) continue;
+    const ref = descendants(t, i, "chart", CHART)[0];
+    const rid = ref === undefined ? undefined : relId(t, ref);
+    const part = rid === undefined ? undefined : rels.find((r) => r.id === rid)?.part;
+    if (part == null || rid === undefined) continue;
+    out.push(chartOf(doc, part, { n: out.length + 1, drawing, rid, at: areaOf(t, i) }));
+  }
+  return out;
+}

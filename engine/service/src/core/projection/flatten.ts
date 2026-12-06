@@ -1,0 +1,348 @@
+// From the document model to the view: each story's blocks in reading order. A table counts one block and each
+// row one more; a cell (table-view.ts), its blocks and a nested table share their row's ordinal. A unit or section
+// mark held by a paragraph shares the paragraph's ordinal. A paragraph that a pending change deletes whole is not shown, and its
+// changes are listed under the next text block shown, or the last one when none follows; so is a table every row of
+// which a pending change deletes. A deleted row of a table that keeps a row stays at its place on the rows
+// (table-view.ts). A row's or a cell's pending insertion, and a cell's deletion, are listed under the next text block,
+// the cell kept; a cell merge is counted as a format change. A block content control is one opaque block, and its
+// list items still count; one whose every paragraph a pending change deletes whole is not shown, as Accept takes it.
+// A note whose every reference a pending change deletes is not shown, as Accept takes it.
+import type { Editability, Place } from "@agentic-office/contracts";
+import type { BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
+import { removes } from "../revisions/read/shape.ts";
+import { ListCounter, paragraphStyleName, tableStyleName } from "../styles/index.ts";
+import {
+  allPieces,
+  attr,
+  fieldName,
+  type ObjectPiece,
+  type Piece,
+  type Revision,
+  type Story,
+  type WBlock,
+  type WDoc,
+  type WPara,
+  type WSdtBlock,
+  type WTable,
+} from "../wml/index.ts";
+import { headingOf, listOf, sectionFacts } from "./describe.ts";
+import { storyLock } from "./lock.ts";
+import type { StoryView, ViewBlock, ViewBody, ViewSource, ViewText } from "./model.ts";
+import { pendingOf, present, type Presented, type RawPending } from "./present.ts";
+import { rowDeleted, viewTable, type CellContext, type TableHost } from "./table-view.ts";
+
+/** Every story but the comments' is edited as text; policy may then protect a header or footer (policy.ts). */
+export function storyEditability(scope: StoryScope): Editability {
+  return scope === "cmt" ? { edit: false, why: "read_only_scope" } : { edit: true };
+}
+
+class Flattener implements TableHost {
+  readonly blocks: ViewBlock[] = [];
+  private ordinal = 0;
+  private heading: { readonly under: string; readonly ordinal: number } | null = null;
+  private carried: RawPending[] = [];
+  private readonly attached = new Set<string>();
+  private readonly counter: ListCounter;
+  private readonly story: Story;
+  readonly wdoc: WDoc;
+  private readonly editable: Editability;
+  /** In a notes story: the notes left out, as "fn:<w:id>" or "en:<w:id>". */
+  private readonly hidden: ReadonlySet<string>;
+
+  constructor(story: Story, wdoc: WDoc) {
+    this.story = story;
+    this.wdoc = wdoc;
+    this.counter = new ListCounter(wdoc.numbering, wdoc.sheet);
+    this.editable = storyEditability(story.scope);
+    this.hidden = story.scope === "fn" || story.scope === "en" ? deletedNotes(wdoc) : new Set();
+  }
+
+  get total(): number {
+    return this.ordinal;
+  }
+
+  placeOf(ordinal: number): Place {
+    const h = this.heading;
+    return h === null
+      ? { under: null, nth: ordinal }
+      : { under: h.under, nth: ordinal - h.ordinal + 1 };
+  }
+
+  add(
+    path: BlockPath,
+    kind: BlockKind,
+    ordinal: number,
+    place: Place,
+    body: ViewBody,
+    source: ViewSource,
+    editable: Editability,
+  ): number {
+    this.blocks.push({
+      scope: this.story.scope,
+      path,
+      kind,
+      ordinal,
+      place,
+      editable,
+      body,
+      source,
+    });
+    return this.blocks.length - 1;
+  }
+
+  structural(why: "structural" | "opaque" | "protected_part"): Editability {
+    return this.editable.edit ? { edit: false, why } : this.editable;
+  }
+
+  /** The blocks of a container. Returns the view indexes of its direct blocks: a table's own, not its rows'. */
+  container(blocks: readonly WBlock[], prefix: BlockPath, cell: CellContext | null): number[] {
+    const direct: number[] = [];
+    let j = 0;
+    for (const b of blocks) {
+      const path = [...prefix, j];
+      if (
+        this.hidden.size > 0 &&
+        prefix.length === 0 &&
+        this.hidden.has(noteAt(this.story, b.at) ?? "")
+      )
+        continue;
+      const shown =
+        b.k === "p"
+          ? this.paragraph(b, path, cell)
+          : b.k === "tbl"
+            ? this.table(b, path, cell)
+            : this.sdt(b, path, cell);
+      if (shown.length === 0) continue;
+      direct.push(...shown);
+      j++;
+    }
+    return direct;
+  }
+
+  /** Lists the changes of a paragraph deleted whole that no text block follows under the last text block shown. */
+  settleCarry(): void {
+    const at = this.blocks.findLastIndex((b) => b.body.k === "text");
+    const last = this.blocks[at];
+    if (this.carried.length === 0 || last?.body.k !== "text") return;
+    const pending = [...last.body.pending, ...this.carried];
+    this.blocks[at] = { ...last, body: { ...last.body, pending } };
+    this.carried = [];
+  }
+
+  nextOrdinal(cell: CellContext | null): number {
+    if (cell !== null) return cell.ordinal;
+    this.ordinal += 1;
+    return this.ordinal;
+  }
+
+  private paragraph(p: WPara, path: BlockPath, cell: CellContext | null): number[] {
+    const pres = present(p.pieces, this.wdoc);
+    const markPending =
+      p.mark === null ? [] : [{ ...pendingOf(p.mark, ""), kind: markKind(p.mark.kind) }];
+    if (deletedWhole(p, pres)) {
+      this.carried.push(...pres.pending, ...markPending);
+      return [];
+    }
+    const ordinal = this.nextOrdinal(cell);
+    const pStyle = p.styleId ?? this.wdoc.sheet.defaultParagraph;
+    const level = cell === null ? headingOf(this.wdoc.sheet, p, pStyle) : null;
+    const list = joinsNext(p) ? null : listOf(this.wdoc, this.counter, p, pStyle);
+    if (level !== null) {
+      const label = list?.label ?? null;
+      this.heading = { under: label === null ? pres.text : `${label} ${pres.text}`, ordinal };
+    }
+    const at = { path, ordinal, place: cell?.place ?? this.placeOf(ordinal) };
+    const out: number[] = [];
+    if (pres.content || (pres.units.length === 0 && p.sect < 0)) {
+      const body = this.textBody(p, pres, cell, level, list, markPending);
+      const kind = level !== null ? "heading" : list !== null ? "list_item" : "paragraph";
+      out.push(this.add(path, kind, ordinal, at.place, body, { k: "p", para: p }, this.editable));
+    }
+    pres.units.forEach((unit, m) => out.push(this.unit(unit, p, [...path, m], ordinal, at.place)));
+    if (p.sect >= 0) out.push(this.sectionMark(p, [...path, pres.units.length], ordinal, at.place));
+    return out;
+  }
+
+  private textBody(
+    p: WPara,
+    pres: Presented,
+    cell: CellContext | null,
+    level: number | null,
+    list: ViewText["list"],
+    markPending: readonly RawPending[],
+  ): ViewText {
+    const body: ViewText = {
+      k: "text",
+      text: pres.text,
+      inline: pres.inline,
+      style: cell?.style ?? paragraphStyleName(this.wdoc.sheet, p.styleId),
+      headingLevel: level,
+      list,
+      cell: cell === null ? null : { table: cell.table, row: cell.row, column: cell.column },
+      facts: cell?.merged === true ? [...pres.facts, "in_merged_cell"] : pres.facts,
+      pending: [...this.carried, ...pres.pending, ...markPending],
+      comments: pres.comments.filter((c) => this.attach(c.id)),
+    };
+    this.carried = [];
+    return body;
+  }
+
+  private sectionMark(p: WPara, path: BlockPath, ordinal: number, place: Place): number {
+    const body: ViewBody = { k: "section_mark", facts: sectionFacts(this.story.named, p.sect) };
+    const source: ViewSource = { k: "sect", para: p };
+    return this.add(
+      path,
+      "section_mark",
+      ordinal,
+      place,
+      body,
+      source,
+      this.structural("protected_part"),
+    );
+  }
+
+  private attach(id: string): boolean {
+    if (this.attached.has(id)) return false;
+    this.attached.add(id);
+    return true;
+  }
+
+  private unit(u: ObjectPiece, p: WPara, path: BlockPath, ordinal: number, place: Place): number {
+    const body: ViewBody = {
+      k: "opaque",
+      construct: u.construct,
+      description: u.label,
+      altText: u.alt,
+    };
+    const source: ViewSource = { k: "object", piece: u, para: p };
+    return this.add(path, "opaque", ordinal, place, body, source, this.structural("opaque"));
+  }
+
+  /** Advances the list counter through blocks shown as one opaque unit, so the items after them keep their numbers. */
+  private countLists(blocks: readonly WBlock[]): void {
+    for (const b of blocks) {
+      if (b.k === "sdt") this.countLists(b.blocks);
+      else if (b.k === "tbl") {
+        for (const row of b.rows)
+          if (!rowDeleted(row)) for (const c of row.cells) this.countLists(c.blocks);
+      } else if (!deletedWhole(b, present(b.pieces, this.wdoc)) && !joinsNext(b))
+        listOf(this.wdoc, this.counter, b, b.styleId ?? this.wdoc.sheet.defaultParagraph);
+    }
+  }
+
+  private sdt(s: WSdtBlock, path: BlockPath, cell: CellContext | null): number[] {
+    if (goneWhole(s, this.wdoc)) {
+      for (const b of s.blocks) if (b.k === "p") this.paragraph(b, path, cell);
+      return [];
+    }
+    this.countLists(s.blocks);
+    const ordinal = this.nextOrdinal(cell);
+    const place = cell?.place ?? this.placeOf(ordinal);
+    const description = holdsContents(s)
+      ? "table of contents"
+      : `block content control${s.tag === "" ? "" : ` "${s.tag}"`}`;
+    const body: ViewBody = { k: "opaque", construct: "control.block", description, altText: "n/a" };
+    return [
+      this.add(
+        path,
+        "opaque",
+        ordinal,
+        place,
+        body,
+        { k: "sdt", sdt: s },
+        this.structural("opaque"),
+      ),
+    ];
+  }
+
+  /** A table: its block, its rows' and its cells' (table-view.ts). */
+  private table(t: WTable, path: BlockPath, cell: CellContext | null): number[] {
+    return viewTable(this, t, path, cell, tableStyleName(this.wdoc.sheet, t.styleId));
+  }
+
+  carry(pending: readonly RawPending[]): void {
+    this.carried.push(...pending);
+  }
+
+  setBody(at: number, body: ViewBody): void {
+    const b = this.blocks[at];
+    if (b !== undefined) this.blocks[at] = { ...b, body };
+  }
+}
+
+/**
+ * A paragraph whose mark a pending change removes: accepted, its text joins the next paragraph, which keeps its own
+ * properties (revisions/write/merges.ts), so it is no list item of its own and its label is not counted.
+ */
+function joinsNext(p: WPara): boolean {
+  return p.mark !== null && removes([p.mark]);
+}
+
+/** A paragraph a pending change deletes whole: its mark and all it shows. */
+function deletedWhole(p: WPara, pres: Presented): boolean {
+  return p.mark !== null && removes([p.mark]) && !pres.content && pres.units.length === 0;
+}
+
+/** A control every paragraph of which a pending change deletes whole: Accept takes it with them. */
+const goneWhole = (s: WSdtBlock, wdoc: WDoc): boolean =>
+  s.blocks.length > 0 &&
+  s.blocks.every((b) => b.k === "p" && deletedWhole(b, present(b.pieces, wdoc)));
+
+const tocIn = (pieces: readonly Piece[]): boolean =>
+  pieces.some((p) =>
+    p.k === "field"
+      ? fieldName(p.instr) === "TOC"
+      : (p.k === "link" || p.k === "control") && tocIn(p.children),
+  );
+
+/** A control that holds a TOC field: Word's table of contents. */
+const holdsContents = (s: WSdtBlock): boolean =>
+  s.blocks.some((b) => (b.k === "p" ? tocIn(b.pieces) : b.k === "sdt" && holdsContents(b)));
+
+/** The note a token of a notes story lies in, as "fn:<w:id>" or "en:<w:id>", or null. */
+export function noteAt(story: Story, token: number): string | null {
+  const n = story.named;
+  for (let a = token; a >= 0; a = n.t.parent[a] ?? -1)
+    if (n.name[a] === "w:footnote" || n.name[a] === "w:endnote")
+      return `${story.scope}:${attr(n, a, "w", "id") ?? ""}`;
+  return null;
+}
+
+/**
+ * The notes a reader of the accepted view leaves out: each whose every reference in the body, the headers and the
+ * footers sits in a pending deletion. Accept takes them (revisions/write/notes.ts), so the accepted file has none.
+ */
+export function deletedNotes(wdoc: WDoc): Set<string> {
+  const live = new Set<string>();
+  const gone = new Set<string>();
+  for (const s of wdoc.stories) {
+    if (s.scope === "fn" || s.scope === "en" || s.scope === "cmt") continue;
+    for (const p of allPieces(s.blocks))
+      if (p.k === "object" && p.note !== null && !p.note.own)
+        (removes(p.revs) ? gone : live).add(`${p.note.kind}:${p.note.id}`);
+  }
+  return new Set([...gone].filter((k) => !live.has(k)));
+}
+
+function markKind(kind: Revision["kind"]): RawPending["kind"] {
+  if (kind === "ins") return "para_mark_insertion";
+  if (kind === "del") return "para_mark_deletion";
+  return "move";
+}
+
+export function flattenStory(story: Story, wdoc: WDoc): StoryView {
+  const f = new Flattener(story, wdoc);
+  f.container(story.blocks, [], null);
+  f.settleCarry();
+  const lock = storyLock(story.scope, wdoc, f.blocks);
+  const closed: Editability = { edit: false, why: "protected_part" };
+  return {
+    scope: story.scope,
+    part: story.part,
+    blocks: lock === null ? f.blocks : f.blocks.map((b) => ({ ...b, editable: closed })),
+    total: f.total,
+    editable: lock === null ? storyEditability(story.scope) : closed,
+    lock,
+    ...(story.shows === undefined ? {} : { shows: story.shows }),
+  };
+}

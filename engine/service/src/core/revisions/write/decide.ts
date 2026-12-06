@@ -1,0 +1,308 @@
+// Accepting or rejecting revision elements inside one part, as splices, in the first of the review's passes: a w:ins or
+// w:del around runs keeps its content or goes with it, a move's halves go as one, a paragraph mark's revision is dropped
+// or takes its paragraph with it (merges.ts), a row or cell goes or stays, and an accepted property change is dropped.
+// A rejected property change and a cell merge rewrite their properties element, each in a later pass (restore.ts).
+import type { ReviewDecision } from "@agentic-office/contracts";
+import type { Named } from "../../wml/index.ts";
+import { attr, children } from "../../wml/index.ts";
+import { elementRange, TOKEN, type XmlSplice } from "../../xml/index.ts";
+import type { Found } from "../registry/walk.ts";
+
+export type ReviewChoice = ReviewDecision["choice"];
+
+const INSERT_LIKE = new Set(["w:ins", "w:moveTo"]);
+const REMOVING = new Set(["w:del", "w:moveFrom"]);
+const DELETED_TEXT: Readonly<Record<string, string>> = {
+  "w:delText": "t",
+  "w:delInstrText": "instrText",
+};
+const MOVE_RANGE_NAMES = new Set([
+  "w:moveFromRangeStart",
+  "w:moveFromRangeEnd",
+  "w:moveToRangeStart",
+  "w:moveToRangeEnd",
+]);
+
+export interface Target {
+  readonly found: Found;
+  readonly choice: ReviewChoice;
+}
+export interface PartDecision {
+  readonly splices: XmlSplice[];
+  /** Source ranges removed whole, for the survivors. */
+  readonly removed: { readonly from: number; readonly to: number }[];
+  /** Paragraphs (w:p token indexes) whose mark goes: each merges into its neighbour. */
+  readonly merges: number[];
+  /** Properties to rewrite in later passes: a rejected property change, a cell merge, by element name and w:id. */
+  readonly rewrites: {
+    readonly name: string;
+    readonly id: string;
+    readonly choice: ReviewChoice;
+  }[];
+}
+
+function tokenRange(n: Named, i: number): { from: number; to: number } {
+  return { from: n.t.start[i] ?? 0, to: n.t.start[i + 1] ?? 0 };
+}
+
+function removalAround(n: Named, i: number): number {
+  let a = n.t.parent[i] ?? -1;
+  while (a !== -1 && !REMOVING.has(n.name[a] ?? "")) a = n.t.parent[a] ?? -1;
+  return a;
+}
+
+/** The deleted-text renames that restore a rejected deletion: delText under `el` and under no other removal. */
+function restoreText(n: Named, el: number): XmlSplice[] {
+  const t = n.t;
+  const q = t.source.slice((t.start[el] ?? 0) + 1, t.nameEnd[el] ?? 0);
+  const w = q.includes(":") ? (q.split(":")[0] ?? "") : "";
+  const out: XmlSplice[] = [];
+  for (let i = el + 1; i < (t.pair[el] ?? el); i++) {
+    const to = DELETED_TEXT[n.name[i] ?? ""];
+    if (to === undefined || (t.kind[i] !== TOKEN.start && t.kind[i] !== TOKEN.empty)) continue;
+    if (removalAround(n, i) !== el) continue;
+    const name = w === "" ? to : `${w}:${to}`;
+    out.push({ from: (t.start[i] ?? 0) + 1, to: t.nameEnd[i] ?? 0, text: name });
+    if (t.kind[i] === TOKEN.start) {
+      const end = t.pair[i] ?? i;
+      out.push({ from: (t.start[end] ?? 0) + 2, to: t.nameEnd[end] ?? 0, text: name });
+    }
+  }
+  return out;
+}
+
+const RANGE_MARKERS = new Set([
+  "w:bookmarkStart",
+  "w:bookmarkEnd",
+  "w:commentRangeStart",
+  "w:commentRangeEnd",
+  "w:permStart",
+  "w:permEnd",
+]);
+
+/**
+ * A row, a cell, a table or a decided change of runs goes whole, but the range markers in it whose other end is
+ * outside it stay where it was, as Word writes them between rows and cells, so no range is left open (and the
+ * file's package check refused the save).
+ */
+function removeStructure(n: Named, el: number, out: PartDecision): void {
+  const key = (i: number): string =>
+    `${(n.name[i] ?? "").replace(/(Start|End)$/u, "")}|${attr(n, i, "w", "id") ?? ""}`;
+  const markers: number[] = [];
+  for (let i = el + 1; i < (n.t.pair[el] ?? el); i++)
+    if (RANGE_MARKERS.has(n.name[i] ?? "") && n.t.kind[i] !== TOKEN.end) markers.push(i);
+  const open = markers.filter((m) => markers.filter((o) => key(o) === key(m)).length === 1);
+  const range = elementRange(n.t, el);
+  const text = open.map((m) =>
+    n.t.source.slice(elementRange(n.t, m).from, elementRange(n.t, m).to),
+  );
+  out.splices.push({ ...range, text: text.join("") });
+  out.removed.push(range);
+}
+
+function unwrap(n: Named, el: number, out: PartDecision): void {
+  if (n.t.kind[el] === TOKEN.empty) {
+    out.splices.push({ ...elementRange(n.t, el), text: "" });
+    return;
+  }
+  out.splices.push(
+    { ...tokenRange(n, el), text: "" },
+    { ...tokenRange(n, n.t.pair[el] ?? el), text: "" },
+  );
+}
+
+/** A run-level w:del rejected: its tags gone and its deleted text shown again. */
+export function rejectedDeletion(n: Named, el: number): XmlSplice[] {
+  const out: PartDecision = { splices: [], removed: [], merges: [], rewrites: [] };
+  unwrap(n, el, out);
+  return [...out.splices, ...restoreText(n, el)];
+}
+
+function decideRunLevel(n: Named, el: number, choice: ReviewChoice, out: PartDecision): void {
+  const name = n.name[el] ?? "";
+  if (INSERT_LIKE.has(name) !== (choice === "accept") || n.t.kind[el] === TOKEN.empty) {
+    removeStructure(n, el, out);
+    return;
+  }
+  unwrap(n, el, out);
+  if (name === "w:del") out.splices.push(...restoreText(n, el));
+}
+
+/** A row goes whole, and its table with it when no row of the table is left. */
+function removeRow(n: Named, tr: number, gone: ReadonlySet<number>, out: PartDecision): void {
+  const tbl = n.t.parent[tr] ?? -1;
+  const rows = children(n, tbl).filter((c) => n.name[c] === "w:tr");
+  removeStructure(n, rows.every((r) => gone.has(r)) ? tbl : tr, out);
+}
+
+const ancestor = (n: Named, el: number, name: string): number => {
+  for (let a = n.t.parent[el] ?? -1; a !== -1; a = n.t.parent[a] ?? -1)
+    if (n.name[a] === name) return a;
+  return -1;
+};
+
+/** Rows and cells a decision removes: a rejected insertion, an accepted deletion. */
+function structureGone(
+  n: Named,
+  targets: readonly Target[],
+): { rows: Set<number>; cells: Set<number> } {
+  const rows = new Set<number>();
+  const cells = new Set<number>();
+  for (const { found: f, choice } of targets) {
+    const goes =
+      (f.kind.endsWith("insertion") && choice === "reject") ||
+      (f.kind.endsWith("deletion") && choice === "accept");
+    if (!goes) continue;
+    if (f.kind === "row_insertion" || f.kind === "row_deletion")
+      rows.add(ancestor(n, f.el, "w:tr"));
+    if (f.kind === "cell_insertion" || f.kind === "cell_deletion")
+      cells.add(ancestor(n, f.el, "w:tc"));
+  }
+  for (const tc of cells) {
+    const tr = n.t.parent[tc] ?? -1;
+    if (
+      children(n, tr)
+        .filter((c) => n.name[c] === "w:tc")
+        .every((c) => cells.has(c))
+    )
+      rows.add(tr);
+  }
+  return { rows, cells };
+}
+
+/** The props element of a dropped mark, dropped too when nothing else is left in it (and its pPr likewise). */
+function dropMarks(
+  n: Named,
+  byProps: ReadonlyMap<number, readonly number[]>,
+  out: PartDecision,
+): void {
+  for (const [props, marks] of byProps) {
+    const left = children(n, props).filter((c) => !marks.includes(c));
+    if (left.length > 0) {
+      for (const m of marks) out.splices.push({ ...elementRange(n.t, m), text: "" });
+      continue;
+    }
+    const up = n.t.parent[props] ?? -1;
+    const upLeft = n.name[up] === "w:pPr" ? children(n, up).filter((c) => c !== props) : [0];
+    out.splices.push({ ...elementRange(n.t, upLeft.length > 0 ? props : up), text: "" });
+  }
+}
+
+function decideMark(
+  n: Named,
+  t: Target,
+  marks: Map<number, number[]>,
+  gone: ReadonlySet<number>,
+  out: PartDecision,
+): void {
+  const el = t.found.el;
+  const props = n.t.parent[el] ?? -1;
+  const keep = INSERT_LIKE.has(n.name[el] ?? "") === (t.choice === "accept");
+  if (n.name[props] === "w:trPr") {
+    if (!keep) return;
+    marks.set(props, [...(marks.get(props) ?? []), el]);
+    return;
+  }
+  if (keep) marks.set(props, [...(marks.get(props) ?? []), el]);
+  else if (!gone.has(ancestor(n, el, "w:tr"))) out.merges.push(ancestor(n, el, "w:p"));
+}
+
+function decideProperty(
+  n: Named,
+  t: Target,
+  marks: Map<number, number[]>,
+  out: PartDecision,
+): void {
+  const f = t.found;
+  const el = f.el;
+  if (f.kind === "cell_insertion" || f.kind === "cell_deletion") {
+    const keep = (f.kind === "cell_insertion") === (t.choice === "accept");
+    if (keep) marks.set(n.t.parent[el] ?? -1, [...(marks.get(n.t.parent[el] ?? -1) ?? []), el]);
+    return;
+  }
+  if (f.kind === "numbering" && f.name === "w:ins") {
+    if (t.choice === "accept") out.splices.push({ ...elementRange(n.t, el), text: "" });
+    else {
+      // Rejected numbering takes its w:numPr, and the paragraph's w:pPr when nothing else is left in it.
+      const numPr = n.t.parent[el] ?? el;
+      const pPr = n.t.parent[numPr] ?? -1;
+      const alone = children(n, pPr).length === 1 && n.name[pPr] === "w:pPr";
+      out.splices.push({ ...elementRange(n.t, alone ? pPr : numPr), text: "" });
+    }
+    return;
+  }
+  if (f.name === "w:numberingChange" || (t.choice === "accept" && f.kind !== "cell_merge")) {
+    out.splices.push({ ...elementRange(n.t, el), text: "" });
+    return;
+  }
+  out.rewrites.push({ name: f.name, id: attr(n, el, "w", "id") ?? "", choice: t.choice });
+}
+
+/** The range markers of the moves decided: both halves' starts by name, and their ends by id. */
+function moveMarkers(n: Named, names: ReadonlySet<string>, out: PartDecision): void {
+  if (names.size === 0) return;
+  const ids = new Set<string>();
+  for (let i = 0; i < n.t.count; i++) {
+    const name = n.name[i] ?? "";
+    if (!MOVE_RANGE_NAMES.has(name) || n.t.kind[i] === TOKEN.end) continue;
+    const start = name.endsWith("Start");
+    const id = `${name.includes("From") ? "f" : "t"}|${attr(n, i, "w", "id") ?? ""}`;
+    if (start && names.has(attr(n, i, "w", "name") ?? "")) ids.add(id);
+    if (ids.has(id)) out.splices.push({ ...elementRange(n.t, i), text: "" });
+  }
+}
+
+const within = (n: Named, i: number, ranges: readonly { from: number; to: number }[]): boolean => {
+  const at = n.t.start[i] ?? 0;
+  return ranges.some((r) => at >= r.from && at < r.to);
+};
+
+/** The first pass of a review of these elements of one part. */
+export function decidePart(n: Named, targets: readonly Target[]): PartDecision {
+  const out: PartDecision = { splices: [], removed: [], merges: [], rewrites: [] };
+  const marks = new Map<number, number[]>();
+  const gone = structureGone(n, targets);
+  for (const tr of gone.rows) if (!within(n, tr, out.removed)) removeRow(n, tr, gone.rows, out);
+  for (const tc of gone.cells) if (!within(n, tc, out.removed)) removeStructure(n, tc, out);
+  moveMarkers(
+    n,
+    new Set(targets.flatMap((t) => (t.found.moveName === null ? [] : [t.found.moveName]))),
+    out,
+  );
+  const ordered = [...targets].sort((a, b) => a.found.el - b.found.el);
+  for (const t of ordered) {
+    if (within(n, t.found.el, out.removed)) continue;
+    const p = t.found.placement.k;
+    if (p === "run") decideRunLevel(n, t.found.el, t.choice, out);
+    else if (p === "mark") decideMark(n, t, marks, gone.rows, out);
+    else if (p === "property") decideProperty(n, t, marks, out);
+  }
+  // An insertion left holding nothing, such as one whose words another author deleted and the deletion was accepted,
+  // goes with what it held, as Word removes it.
+  for (const t of ordered) {
+    const up = n.t.parent[t.found.el] ?? -1;
+    if (t.found.placement.k !== "run" || n.name[up] !== "w:ins" || within(n, up, out.removed))
+      continue;
+    if (children(n, up).every((c) => within(n, c, out.removed))) removeStructure(n, up, out);
+  }
+  dropMarks(n, marks, out);
+  const inside = (s: XmlSplice): boolean =>
+    out.removed.some(
+      (r) => r.from <= s.from && s.to <= r.to && (r.from !== s.from || r.to !== s.to),
+    );
+  return {
+    ...out,
+    splices: dedupe(out.splices.filter((s) => !inside(s))),
+    merges: out.merges.filter((p) => p >= 0),
+  };
+}
+
+function dedupe(splices: readonly XmlSplice[]): XmlSplice[] {
+  const seen = new Set<string>();
+  return splices.filter((s) => {
+    const key = `${s.from}:${s.to}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

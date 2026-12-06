@@ -1,0 +1,109 @@
+// The cut rules for the agent's save. A batch of the core's operations takes them all or none, and the core
+// refuses some groupings: a comment write beside text (`mixed`, core/ops/plan.ts), a review beside anything but reviews
+// (core/ops/apply.ts), a construct beside a format of its block (`formatOverlap`). So: a save's text operations in one
+// batch, then its format operations in line order, then its links and other constructs, then its comment writes, then
+// its reviews together; a saved line put back is its own batch first, since apply routes a batch by its first
+// operation. At most MAX_OPS operations go in one batch. Batch k's base is the folder's draft plus k, the draft the
+// batches before it leave: on the folder's draft itself, a later batch that touches a block an earlier one changed is
+// refused stale_target by your_op.
+import type { OpBatch } from "@agentic-office/contracts";
+import type { DocOp, DraftRev } from "@agentic-office/types";
+import { PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
+import { MAX_OPS } from "../../../core/ops/plan.ts";
+
+export type Cut =
+  | "revert"
+  | "text"
+  | "join"
+  | "start"
+  | "format"
+  | "construct"
+  | "comment"
+  | "review";
+
+/**
+ * The batches' order. A new list's start, a line's cleared formatting and a style's spacing go in a batch of their own,
+ * since the core judges each operation of a batch on the draft before it: a set_list that joins the new list, the
+ * marks put back on the cleared line, and a paragraph's own spacing, judged against its style's new spacing (such as
+ * a table's cells set to 0 pt after in a save that spaces Normal), go in the next. A join across a paragraph break
+ * (cells.ts) goes after the text batch, which deletes the paragraphs between the two it joins.
+ */
+export const CUTS: readonly Cut[] = [
+  "revert",
+  "text",
+  "join",
+  "start",
+  "format",
+  "construct",
+  "comment",
+  "review",
+];
+
+const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
+  revert_ops: "revert",
+  replace_text: "text",
+  insert_blocks: "text",
+  delete_blocks: "text",
+  set_style: "format",
+  set_list: "format",
+  format_runs: "format",
+  set_paragraph: "format",
+  set_table: "format",
+  set_section: "format",
+  set_link: "construct",
+  insert_note: "construct",
+  fill_slot: "construct",
+  set_control: "construct",
+  add_bookmark: "construct",
+  set_custom_xml: "construct",
+  set_check: "construct",
+  set_properties: "construct",
+  add_comment: "comment",
+  reply_comment: "comment",
+  resolve_comment: "comment",
+  delete_comment: "comment",
+  review_revisions: "review",
+};
+
+export function cutOf(op: DocOp): Cut {
+  if (op.op === "replace_text" && op.expect.includes(PARAGRAPH_BREAK)) return "join";
+  const start =
+    (op.op === "set_list" && op.kind !== undefined) ||
+    (op.op === "format_runs" && op.clear === true && op.expect === undefined) ||
+    (op.op === "set_paragraph" && op.toStyle === true);
+  return start ? "start" : CUT_OF[op.op];
+}
+
+/**
+ * One batch alone for each of these: apply reads a revert as the batch's only operation. Reviews share batches of
+ * MAX_OPS, which the core decides in one pass each, since a review alone in each batch is slow on a long document.
+ */
+const ALONE: ReadonlySet<Cut> = new Set(["revert"]);
+
+/**
+ * The ops cut into batches in CUTS' order, each on the draft the batches before it leave, and where each input op
+ * went, as its index in the batches flattened.
+ */
+export function cutBatches(
+  ops: readonly DocOp[],
+  draft: DraftRev,
+): { readonly batches: readonly OpBatch[]; readonly placed: readonly number[] } {
+  const batches: OpBatch[] = [];
+  const placed: number[] = Array.from({ length: ops.length }, () => -1);
+  let flat = 0;
+  for (const cut of CUTS) {
+    const mine = ops.flatMap((op, i) => (cutOf(op) === cut ? [i] : []));
+    // No batch past MAX_OPS: the session journals each batch, and OpBatch holds at most that many, so a larger batch
+    // would leave a state ao cannot read again. A decision an earlier batch took is done (trial.ts).
+    const size = ALONE.has(cut) ? 1 : MAX_OPS;
+    for (let from = 0; from < mine.length; from += size) {
+      const chunk = mine.slice(from, from + size);
+      batches.push({
+        base: (draft + batches.length) as DraftRev,
+        ops: chunk.map((i) => ops[i] as DocOp),
+      });
+      for (const i of chunk) placed[i] = flat++;
+    }
+  }
+  return { batches, placed };
+}

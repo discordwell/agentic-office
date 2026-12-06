@@ -1,0 +1,272 @@
+// One sheet as its folder file: `#` fact lines, then its lines in row order. A block of a data region reads a row a
+// line, `12 | Ann Lee | Finance | → 46,350`, under its heading, its header row and its column formulas as range
+// lines; every other cell is a cell line `B7: =SUM(B2:B6) → 1,234`, and a formula one row or one column of cells
+// share is one range line `C5:N5: =B5*1.02 → 1,020 | 1,040`. A cell's note is a line under its cell's or row's line.
+// Each line a save can change carries a key: the address, the range, `row 12`, `note C12`.
+import { columnLetters, formatA1, type Area } from "@agentic-office/types";
+import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { blocksOf, filled, type Block } from "./blocks.ts";
+import { factLines } from "./facts.ts";
+import { ARROW, cellText, escaped } from "./text.ts";
+
+export type SheetEntry =
+  | { readonly kind: "cell"; readonly row: number; readonly col: number; readonly text: string }
+  | {
+      readonly kind: "range";
+      readonly area: Area;
+      readonly formula: string;
+      /** A block's column formula, whose values its row lines show. */
+      readonly column: boolean;
+    }
+  | {
+      readonly kind: "row";
+      readonly row: number;
+      readonly left: number;
+      readonly cells: readonly string[];
+    }
+  | {
+      readonly kind: "note";
+      readonly row: number;
+      readonly col: number;
+      readonly author: string;
+      readonly text: string;
+    };
+
+/** An entry with its key and its line in the file, from 1. */
+export type Placed = SheetEntry & { readonly key: string; readonly line: number };
+
+export interface SheetLayout {
+  readonly name: string;
+  readonly text: string;
+  readonly entries: ReadonlyMap<string, Placed>;
+  readonly blocks: readonly Block[];
+  /** The `#` lines, which a save leaves as they are. */
+  readonly facts: readonly string[];
+}
+
+export const cellKey = (row: number, col: number): string => `${columnLetters(col)}${row}`;
+export const noteKey = (row: number, col: number): string => `note ${cellKey(row, col)}`;
+export const rowKey = (row: number): string => `row ${row}`;
+const a1 = (r: Area): string => formatA1(r, null);
+
+/** A row line's cell text: its bars escaped, so ` | ` only parts cells. */
+export const barred = (text: string): string => text.replaceAll("|", "\\|");
+
+interface Out {
+  readonly lines: string[];
+  readonly entries: Placed[];
+}
+const put = (o: Out, text: string, entry: SheetEntry | null, key = ""): void => {
+  o.lines.push(text);
+  if (entry !== null) o.entries.push({ ...entry, key, line: o.lines.length });
+};
+
+/** The text a cell shows in its line: a member of another cell's array reads `→ value`. */
+function textOf(c: CellModel, model: WorkbookModel): string {
+  const t = cellText(c, model);
+  if (c.role === "own" || c.role === "spill_anchor" || c.role === "array_master") return t;
+  return `→ ${t.replace(/^'/u, "")}`;
+}
+
+function noteLines(o: Out, sheet: SheetModel, row: number, cols: readonly number[]): void {
+  for (const n of sheet.notes)
+    if (n.at.row === row && cols.includes(n.at.col)) {
+      const by = n.author.trim() === "" ? "" : ` by ${n.author.trim()}`;
+      const entry = {
+        kind: "note",
+        row,
+        col: n.at.col,
+        author: n.author,
+        text: escaped(n.text),
+      } as const;
+      put(
+        o,
+        `  note on ${cellKey(row, n.at.col)}${by}: ${escaped(n.text)}`,
+        entry,
+        noteKey(row, n.at.col),
+      );
+    }
+}
+
+function blockLines(o: Out, model: WorkbookModel, sheet: SheetModel, b: Block): void {
+  const span = a1({ top: b.top, left: b.left, bottom: b.bottom, right: b.right });
+  const facts = [
+    ...(b.table === null ? [] : [`table ${b.table}`]),
+    ...(b.header === null ? [] : [`header row ${b.header}`]),
+  ];
+  put(
+    o,
+    `## ${span}: a row a line, its cells in columns ${columnLetters(b.left)} to ${columnLetters(b.right)}${facts.map((f) => ` · ${f}`).join("")}`,
+    null,
+  );
+  const byCol = new Map(b.formulas.map((f) => [f.col, f] as const));
+  const formulaLines = (): void => {
+    for (const f of b.formulas) {
+      const area = { top: f.first, left: f.col, bottom: f.last, right: f.col };
+      put(
+        o,
+        `${a1(area)}: ${escaped(f.formula)}`,
+        { kind: "range", area, formula: escaped(f.formula), column: true },
+        a1(area),
+      );
+    }
+  };
+  if (b.header === null) formulaLines();
+  for (let row = b.top; row <= b.bottom; row++) {
+    const cells: string[] = [];
+    for (let col = b.left; col <= b.right; col++) {
+      const c = sheet.cells.get(row, col);
+      const f = byCol.get(col);
+      if (c === undefined || !filled(c)) cells.push("");
+      else if (f?.rows.has(row) === true && c.formula?.relative === f.relative)
+        cells.push(`→ ${barred(cellText(c, model).split(ARROW).slice(1).join(ARROW))}`.trimEnd());
+      else cells.push(barred(textOf(c, model)));
+    }
+    while (cells.at(-1) === "") cells.pop();
+    const notes = sheet.notes.some(
+      (n) => n.at.row === row && n.at.col >= b.left && n.at.col <= b.right,
+    );
+    if (cells.length > 0 || notes)
+      put(
+        o,
+        `${row} |${cells.map((t) => ` ${t}`).join(" |")}`,
+        { kind: "row", row, left: b.left, cells },
+        rowKey(row),
+      );
+    noteLines(o, sheet, row, range(b.left, b.right));
+    if (row === b.header) formulaLines();
+  }
+}
+
+const range = (from: number, to: number): number[] =>
+  Array.from({ length: to - from + 1 }, (_, k) => from + k);
+
+/** A formula cell that may share a range line: its own, plainly stored. */
+const groupable = (c: CellModel): boolean =>
+  c.role === "own" &&
+  c.formula !== null &&
+  (c.formula.storage === "plain" || c.formula.storage.startsWith("shared"));
+
+/** Runs of one formula along a row, then down a column for the cells left, among the cells outside blocks. */
+function runsOf(
+  sheet: SheetModel,
+  inRows: ReadonlySet<number>,
+  rows: readonly number[],
+): Map<string, Area> {
+  const runs = new Map<string, Area>();
+  const taken = new Set<string>();
+  const same = (a: CellModel, row: number, col: number): boolean => {
+    const b = sheet.cells.get(row, col);
+    return (
+      b !== undefined &&
+      groupable(b) &&
+      b.formula?.relative === a.formula?.relative &&
+      !taken.has(cellKey(row, col))
+    );
+  };
+  for (const row of rows)
+    for (const c of sheet.cells.row(row)) {
+      if (!groupable(c) || taken.has(cellKey(row, c.at.col))) continue;
+      let right = c.at.col;
+      while (same(c, row, right + 1)) right++;
+      let bottom = row;
+      if (right === c.at.col)
+        while (inRows.has(bottom + 1) && same(c, bottom + 1, c.at.col)) bottom++;
+      if (right === c.at.col && bottom === row) continue;
+      for (let r = row; r <= bottom; r++)
+        for (let k = c.at.col; k <= right; k++) taken.add(cellKey(r, k));
+      runs.set(cellKey(row, c.at.col), { top: row, left: c.at.col, bottom, right });
+    }
+  return runs;
+}
+
+function looseLines(
+  o: Out,
+  model: WorkbookModel,
+  sheet: SheetModel,
+  rows: readonly number[],
+): void {
+  const runs = runsOf(sheet, new Set(rows), rows);
+  const inRun = new Set<string>();
+  for (const a of runs.values())
+    for (let r = a.top; r <= a.bottom; r++)
+      for (let k = a.left; k <= a.right; k++) inRun.add(cellKey(r, k));
+  for (const row of rows) {
+    const cols: number[] = [];
+    for (const c of sheet.cells.row(row)) {
+      const key = cellKey(row, c.at.col);
+      const run = runs.get(key);
+      if (run !== undefined) {
+        const values: string[] = [];
+        for (let r = run.top; r <= run.bottom; r++)
+          for (let k = run.left; k <= run.right; k++) {
+            const m = sheet.cells.get(r, k);
+            values.push(
+              m === undefined ? "" : barred(cellText(m, model).split(ARROW).slice(1).join(ARROW)),
+            );
+          }
+        const formula = escaped(c.input.kind === "formula" ? c.input.text : "");
+        put(
+          o,
+          `${a1(run)}: ${formula}${ARROW}${values.join(" | ")}`.trimEnd(),
+          { kind: "range", area: run, formula, column: false },
+          a1(run),
+        );
+      } else if (!inRun.has(key) && filled(c)) {
+        const text = textOf(c, model);
+        const line = text.startsWith("'") ? `${key}: ${text}` : `${key}: ${text}`.trimEnd();
+        put(o, line, { kind: "cell", row, col: c.at.col, text }, key);
+      }
+      cols.push(c.at.col);
+    }
+    const noted = sheet.notes
+      .filter((n) => n.at.row === row && !cols.includes(n.at.col))
+      .map((n) => n.at.col);
+    noteLines(o, sheet, row, [...cols, ...noted]);
+  }
+}
+
+/** The sheet's head line: what it holds. */
+function headLine(sheet: SheetModel): string {
+  if (sheet.kind !== "worksheet")
+    return `# ${sheet.name}: a ${sheet.kind.replace("sheet", " sheet")}, which ao shows and writes nothing on`;
+  const count = sheet.cells
+    .rowNumbers()
+    .reduce((n, r) => n + sheet.cells.row(r).filter(filled).length, 0);
+  const used = sheet.used === null ? "empty" : `${a1(sheet.used)}, ${count} cells with content`;
+  return `# ${sheet.name}: ${used}`;
+}
+
+export function sheetLayout(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  drawings: ReadonlyMap<string, string>,
+): SheetLayout {
+  const blocks = blocksOf(sheet, model);
+  const facts = [headLine(sheet), ...factLines(model, sheet, drawings)];
+  const o: Out = { lines: [...facts], entries: [] };
+  const rows = sheet.kind === "worksheet" ? sheet.cells.rowNumbers() : [];
+  const noteRows = sheet.notes.map((n) => n.at.row);
+  const all = [...new Set([...rows, ...noteRows])].toSorted((a, b) => a - b);
+  let loose: number[] = [];
+  const flush = (): void => {
+    looseLines(o, model, sheet, loose);
+    loose = [];
+  };
+  let k = 0;
+  for (const b of blocks) {
+    while (k < all.length && (all[k] ?? 0) < b.top) loose.push(all[k++] ?? 0);
+    flush();
+    blockLines(o, model, sheet, b);
+    while (k < all.length && (all[k] ?? 0) <= b.bottom) k++;
+  }
+  loose.push(...all.slice(k));
+  flush();
+  return {
+    name: sheet.name,
+    text: `${o.lines.join("\n")}\n`,
+    entries: new Map(o.entries.map((e) => [e.key, e] as const)),
+    blocks,
+    facts,
+  };
+}

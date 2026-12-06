@@ -1,0 +1,109 @@
+// The construct writes a proposal's live ops declare, as the checks take them: a link or a control on the block an
+// op names, a link on a new block that holds one, an entry by its namespace and key, a file property or a bookmark
+// by its name. Fills and notes are tracked, so they are not declared here.
+import type {
+  DeclaredConstruct,
+  DocState,
+  OpEffect,
+  ProposalEntry,
+  ReceiptNote,
+  RenumberedNote,
+} from "@agentic-office/contracts";
+import type { AnchorId, OpId, StoryScope } from "@agentic-office/types";
+import { byAnchor, shownStories } from "../../core/checks/index.ts";
+import { FILE_PROPERTIES, packagePart, packageParts, partBytes } from "../../core/opc/index.ts";
+import { readDocument } from "../../core/wml/index.ts";
+
+export function declaredConstructs(
+  entries: readonly ProposalEntry[],
+  created: ReadonlyMap<OpId, readonly AnchorId[]>,
+  state: DocState,
+): DeclaredConstruct[] {
+  // A new block that a later op deleted took its link with it, so nothing is declared on it.
+  const live = new Set(state.anchors.entries.map((a) => a.anchor));
+  return entries.flatMap((e): DeclaredConstruct[] => {
+    if (e.state !== "live") return [];
+    const op = e.source;
+    if (op.op === "set_link") return [{ kind: "link", on: op.anchor, key: "" }];
+    if (op.op === "set_control" || op.op === "set_check")
+      return [{ kind: "control", on: op.anchor, key: "" }];
+    if (op.op === "add_bookmark") return [{ kind: "bookmark", on: op.anchor, key: op.name }];
+    if (op.op === "set_custom_xml")
+      return [{ kind: "entry", on: null, key: `${op.namespace} ${op.key}` }];
+    if (op.op === "set_properties")
+      return FILE_PROPERTIES.flatMap((key) =>
+        op[key] === undefined ? [] : [{ kind: "property" as const, on: null, key }],
+      );
+    if (op.op === "insert_blocks" || op.op === "insert_note") {
+      // made[k] is block k only because an op with links writes one paragraph per block: the core refuses links on
+      // a table, row or cell block and a table beside a paragraph (blocksProblem), and a note of cells (textBlocks).
+      const made = created.get(e.op) ?? [];
+      return op.blocks.flatMap((b, k): DeclaredConstruct[] => {
+        const on = made[k];
+        return on === undefined || !live.has(on) || (b.links ?? []).length === 0
+          ? []
+          : [{ kind: "link", on, key: "" }];
+      });
+    }
+    return [];
+  });
+}
+
+/** True when some part's content differs between the two states, or one holds a part the other lacks. */
+export function partsDiffer(a: DocState, b: DocState): boolean {
+  const names = new Set([...packageParts(a.doc), ...packageParts(b.doc)].map((p) => p.name));
+  for (const name of names) {
+    const x = packagePart(a.doc, name);
+    const y = packagePart(b.doc, name);
+    if (x === undefined || y === undefined) return true;
+    const tx = x.xml?.text;
+    const ty = y.xml?.text;
+    if (tx !== undefined || ty !== undefined) {
+      if (tx !== ty) return true;
+      continue;
+    }
+    const bx = partBytes(a.doc, name);
+    const by = partBytes(b.doc, name);
+    if (
+      !(
+        bx?.ok === true &&
+        by?.ok === true &&
+        bx.bytes.length === by.bytes.length &&
+        bx.bytes.every((v, i) => v === by.bytes[i])
+      )
+    )
+      return true;
+  }
+  return false;
+}
+
+/** The blocks a batch's construct writes are on, with their scope and text now: declared even when no text changed. */
+export function constructBlocks(
+  effect: OpEffect,
+  after: DocState,
+): {
+  readonly anchor: AnchorId;
+  readonly op: OpId;
+  readonly scope: StoryScope;
+  readonly text: string;
+}[] {
+  const now = byAnchor(shownStories(after) ?? []);
+  return effect.constructs.flatMap((c) => {
+    const block = c.on === null ? undefined : now.get(c.on);
+    return c.on === null || block === undefined
+      ? []
+      : [{ anchor: c.on, op: c.op, scope: block.scope, text: block.text }];
+  });
+}
+
+/** The notes whose number a write changed, each by its id's number before and after, as the receipt names them. */
+export function renumberedNotes(before: DocState, after: DocState): ReceiptNote[] {
+  const was = readDocument(before.doc).noteNumbers;
+  const notes = [...readDocument(after.doc).noteNumbers].flatMap(([key, now]): RenumberedNote[] => {
+    const old = was.get(key);
+    return old === undefined || old === now
+      ? []
+      : [{ kind: key.startsWith("fn:") ? "fn" : "en", was: old, now }];
+  });
+  return notes.length === 0 ? [] : [{ note: "notes_renumbered", notes }];
+}

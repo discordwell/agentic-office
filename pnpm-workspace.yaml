@@ -1,0 +1,43 @@
+packages:
+  - "bench"
+  - "cli"
+  - "engine/contracts"
+  - "engine/runtime"
+  - "engine/service"
+  - "engine/testing"
+  - "engine/types"
+  - "host"
+  - "kernel/crypto"
+  - "kernel/files"
+  - "kernel/ids"
+  - "kernel/tools"
+  - "kernel/tools-citations"
+  - "kernel/tools-types"
+
+catalogMode: strict
+catalog:
+  "@cantoo/pdf-lib": 2.11.1
+  "@embedpdf/pdfium": 2.15.1
+  "@ironcalc/wasm-xlsx": 0.9.1
+  "@modelcontextprotocol/sdk": 1.32.2
+  "@types/node": 26.6.6
+  "@types/yauzl": 3.4.0
+  "fast-check": 4.10.2
+  "fflate": 0.8.3
+  "pdfjs-dist": 6.5.438
+  "saxes": 6.0.0
+  "typescript": 7.0.2
+  "vite": 8.3.8
+  "vitest": 5.1.0
+  "yauzl": 3.4.0
+  "zod": 4.6.7
+
+minimumReleaseAge: 10080
+strictDepBuilds: true
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
+savePrefix: ""
+engineStrict: true
+hoistWorkspacePackages: false
+allowBuilds:
+  "esbuild": false

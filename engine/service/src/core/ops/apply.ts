@@ -1,0 +1,292 @@
+// applyOps: a batch on a draft, all or none. Tracked mode writes every change as a revision under the turn's
+// stamp; direct mode writes the same revisions and accepts them, so one code path writes both modes.
+import type {
+  ApplyContext,
+  ApplyOutcome,
+  DocState,
+  OpBatch,
+  OpEffect,
+  FoldKind,
+  OpenDocument,
+  ReceiptNote,
+  RefusalReason,
+  ReviewDecision,
+} from "@agentic-office/contracts";
+import type { AnchorId, OpId, PartName, RevisionKey } from "@agentic-office/types";
+import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
+import { inheritAnchors } from "../anchors/inherit.ts";
+import { packagePart, packageParts } from "../opc/index.ts";
+import { deletedNotes, noteAt } from "../projection/flatten.ts";
+import type { ViewBlock } from "../projection/model.ts";
+import { applyParts } from "../projection/policy.ts";
+import { viewOf } from "../projection/view.ts";
+import { acceptRevisions } from "../revisions/write/index.ts";
+import { allPieces, readDocument } from "../wml/index.ts";
+import { planBatch, type Numbered, type Plan } from "./plan.ts";
+import { withRefs } from "./refs.ts";
+import { applyReviews } from "./review.ts";
+import { writePlans } from "./write.ts";
+
+export interface NumberedOutcome {
+  readonly outcome: ApplyOutcome;
+  /** The revisions each operation wrote, in tracked mode; empty lists in direct mode. */
+  readonly perOp: ReadonlyMap<OpId, readonly RevisionKey[]>;
+  /** What each review_revisions operation decided. */
+  readonly decisions: ReadonlyMap<OpId, readonly ReviewDecision[]>;
+}
+
+const NOTHING: OpEffect = {
+  changed: [],
+  inserted: [],
+  deleted: [],
+  revisions: [],
+  comments: [],
+  formatted: [],
+  constructs: [],
+  parts: [],
+};
+
+const fault = (id: string): RefusalReason => ({
+  code: "core_fault",
+  guard: "post_write_check",
+  id,
+});
+const refused = (reason: RefusalReason, index: number | null): NumberedOutcome => ({
+  outcome: { ok: false, reason, index },
+  perOp: new Map(),
+  decisions: new Map(),
+});
+
+function notesOf(plans: readonly Plan[]): ReceiptNote[] {
+  const out: ReceiptNote[] = [];
+  for (const p of plans) {
+    if (p.k === "delete" || p.k === "tablefmt") out.push(...(p.notes ?? []));
+    if (p.k === "tablefmt") continue;
+    if (p.k === "delete" || p.k === "rows" || p.k === "columns") continue;
+    // A style's first use is said once a batch, at its first paragraph, with an alignment only when every
+    // paragraph that takes it agreed on one.
+    for (const n of p.notes) {
+      const k = out.findIndex(
+        (o) => n.note === "style_first_use" && o.note === "style_first_use" && o.style === n.style,
+      );
+      const o = out[k];
+      if (o === undefined) out.push(n);
+      else if (o.note === "style_first_use" && n.note === "style_first_use" && o.align !== n.align)
+        out[k] = { note: o.note, style: o.style, anchor: o.anchor, draws: o.draws, was: o.was };
+    }
+    if (p.k === "replace" && p.folds.length > 0) {
+      const kinds: FoldKind[] = [...new Set(p.folds.map((f) => f.kind))];
+      out.push({ note: "folded", count: p.folds.length, kinds });
+    }
+  }
+  return out;
+}
+
+/** The state binds: every block it shows has one anchor. A write that breaks that is a core fault. */
+function binds(state: DocState): boolean {
+  try {
+    bindAnchors(viewOf(state.doc), state.anchors);
+    return true;
+  } catch (error) {
+    if (error instanceof AnchorMapMismatch) return false;
+    throw error;
+  }
+}
+
+/** The token a view block's source starts at. */
+function tokenOf(b: ViewBlock): number {
+  const s = b.source;
+  switch (s.k) {
+    case "p":
+    case "object":
+    case "sect":
+      return s.para.at;
+    case "tbl":
+      return s.table.at;
+    case "row":
+      return s.cell?.at ?? s.row.at;
+    case "sdt":
+      return s.sdt.at;
+  }
+}
+
+/**
+ * The blocks of each note whose last live reference the write deleted, which the line leaves out until Accept takes
+ * the note (projection/flatten.ts, deletedNotes): each declared deleted by the op that wrote the reference's block.
+ */
+function takenNotes(bound: BoundDoc, doc: OpenDocument, effect: OpEffect): OpEffect["deleted"] {
+  const before = deletedNotes(bound.view.wdoc);
+  const going = new Set([...deletedNotes(readDocument(doc))].filter((k) => !before.has(k)));
+  if (going.size === 0) return [];
+  const opOf = new Map([...effect.changed, ...effect.deleted].map((e) => [e.anchor, e.op]));
+  const by = new Map<string, OpId>();
+  for (const s of bound.stories)
+    s.story.blocks.forEach((b, i) => {
+      const op = opOf.get(s.anchors[i] ?? ("" as AnchorId));
+      if (b.source.k !== "p" || op === undefined) return;
+      for (const p of allPieces([b.source.para]))
+        if (p.k === "object" && p.note !== null && !p.note.own)
+          by.set(`${p.note.kind}:${p.note.id}`, op);
+    });
+  const first = effect.changed[0]?.op ?? effect.deleted[0]?.op;
+  return bound.stories.flatMap((s) => {
+    const story = bound.view.wdoc.stories.find((x) => x.scope === s.story.scope);
+    if (story === undefined || (story.scope !== "fn" && story.scope !== "en")) return [];
+    return s.story.blocks.flatMap((b, i) => {
+      const key = noteAt(story, tokenOf(b)) ?? "";
+      const op = by.get(key) ?? first;
+      const anchor = s.anchors[i];
+      if (!going.has(key) || op === undefined || anchor === undefined) return [];
+      return [{ op, anchor, text: b.body.k === "text" ? b.body.text : "" }];
+    });
+  });
+}
+
+/** The comment blocks of `tracked` whose comment the acceptance took with its last marker (notes.ts commentPass). */
+function takenComments(tracked: DocState, accepted: DocState, op: OpId): OpEffect["deleted"] {
+  const now = readDocument(accepted.doc).comments;
+  const bound = bindAnchors(viewOf(tracked.doc), tracked.anchors);
+  const goes = new Set<number>();
+  for (const c of bound.view.wdoc.comments.values())
+    if (!now.has(c.id)) for (const p of c.blocks) goes.add(p.at);
+  if (goes.size === 0) return [];
+  return bound.stories.flatMap((s) =>
+    s.story.blocks.flatMap((b, i) => {
+      const anchor = s.anchors[i];
+      if (b.scope !== "cmt" || b.source.k !== "p" || !goes.has(b.source.para.at)) return [];
+      return anchor === undefined
+        ? []
+        : [{ op, anchor, text: b.body.k === "text" ? b.body.text : "" }];
+    }),
+  );
+}
+
+/** The parts the acceptance itself rewrote, as its passes remove a note or a comment. */
+function rewritten(
+  tracked: DocState,
+  accepted: DocState,
+  written: readonly PartName[],
+): PartName[] {
+  return packageParts(accepted.doc)
+    .filter((p) => !written.includes(p.name) && p.xml !== null)
+    .filter((p) => packagePart(tracked.doc, p.name)?.xml?.text !== p.xml?.text)
+    .map((p) => p.name);
+}
+
+/** A batch of review_revisions ops, which go in a call of their own: their decisions, as a write's outcome. */
+function reviewed(
+  base: DocState,
+  ops: readonly Numbered[],
+  ctx: ApplyContext,
+): NumberedOutcome | null {
+  const reviews = ops.flatMap((o) =>
+    o.op.op === "review_revisions" ? [{ op: o.op, id: o.id }] : [],
+  );
+  if (reviews.length === 0) return null;
+  const at = ops.findIndex((o) => o.op.op !== "review_revisions");
+  if (at >= 0)
+    return refused(
+      {
+        code: "invalid_input",
+        issues: [
+          {
+            path: `ops[${at}].op`,
+            problem: "reviews go in a call of their own",
+            expected: "review_revisions ops only, or edits without them",
+            didYouMean: null,
+          },
+        ],
+      },
+      at,
+    );
+  const r = applyReviews(base, reviews, ctx);
+  if (!r.ok) return refused(r.reason, r.index);
+  if (!binds(r.next)) return refused(fault("the reviewed draft and its anchors differ"), null);
+  return {
+    outcome: { ok: true, next: r.next, effect: r.effect, notes: [] },
+    perOp: new Map(reviews.map((o) => [o.id, []])),
+    decisions: new Map(r.decisions),
+  };
+}
+
+/** applyOps with each operation's id given, as a replay of a proposal gives them. */
+export function applyNumbered(
+  base: DocState,
+  ops: readonly Numbered[],
+  ctx: ApplyContext,
+): NumberedOutcome {
+  const review = reviewed(base, ops, ctx);
+  if (review !== null) return review;
+  let bound;
+  try {
+    bound = bindAnchors(viewOf(base.doc), base.anchors);
+  } catch (error) {
+    if (error instanceof AnchorMapMismatch)
+      return refused(fault(`base anchors: ${error.message}`), null);
+    throw error;
+  }
+  const c = {
+    state: base,
+    bound,
+    wdoc: bound.view.wdoc,
+    stamp: ctx.stamp,
+    parts: applyParts(ctx),
+    literal: ctx.policy.literalText === true,
+    drops: ctx.policy.dropBlocks === true,
+  };
+  const planned = planBatch(c, ops, ctx);
+  if (!planned.ok) return refused(planned.reason, planned.index);
+  const done = writePlans(base, c.wdoc, planned.plans, ctx);
+  if (!done.ok) return refused(done.reason, null);
+  const notesGo = takenNotes(bound, done.doc, done.effect);
+  const first = {
+    ...done,
+    effect: { ...done.effect, deleted: [...done.effect.deleted, ...notesGo] },
+  };
+  let anchors;
+  try {
+    anchors = inheritAnchors(base.anchors, first.effect, ctx.draft);
+  } catch (error) {
+    if (error instanceof AnchorMapMismatch)
+      return refused(fault(`anchors: ${error.message}`), null);
+    throw error;
+  }
+  const drafted: DocState = { doc: first.doc, anchors };
+  if (!binds(drafted)) return refused(fault("the written draft and its anchors differ"), null);
+  const refs = withRefs(base, drafted, first, ops[0]?.id ?? ctx.firstOp, ctx.stamp);
+  if (refs === null) return refused(fault("the cross-references' part no longer reads"), null);
+  const tracked = refs.state;
+  const written = { ...first, effect: refs.effect, perOp: refs.perOp };
+  const notes = [...notesOf(planned.plans), ...refs.notes];
+  if (ctx.mode === "tracked")
+    return {
+      outcome: { ok: true, next: tracked, effect: written.effect, notes },
+      perOp: written.perOp,
+      decisions: new Map(),
+    };
+  // The tracked draft already shows the accepted one's blocks but a deleted column's cells and the comments the
+  // acceptance takes, so its anchors carry over exactly, each retired by the op that deleted its block.
+  const accepted = acceptRevisions(tracked, written.effect.revisions);
+  const by = written.effect.deleted[0]?.op ?? ops[0]?.id ?? ctx.firstOp;
+  const gone = [...(written.directDeleted ?? []), ...takenComments(tracked, accepted, by)];
+  const kept =
+    gone.length === 0
+      ? tracked.anchors
+      : inheritAnchors(tracked.anchors, { ...NOTHING, deleted: gone }, ctx.draft);
+  const next: DocState = { doc: accepted.doc, anchors: kept };
+  if (!binds(next)) return refused(fault("the accepted draft and its anchors differ"), null);
+  const effect: OpEffect = {
+    ...written.effect,
+    revisions: [],
+    deleted: [...written.effect.deleted, ...gone],
+    parts: [...written.effect.parts, ...rewritten(tracked, accepted, written.effect.parts)],
+  };
+  const perOp = new Map([...written.perOp.keys()].map((k): [OpId, RevisionKey[]] => [k, []]));
+  return { outcome: { ok: true, next, effect, notes }, perOp, decisions: new Map() };
+}
+
+/** Applies a batch to a draft. Operation k of the batch has id ctx.firstOp + k. */
+export function applyOps(base: DocState, batch: OpBatch, ctx: ApplyContext): ApplyOutcome {
+  const ops = batch.ops.map((op, k): Numbered => ({ op, id: (ctx.firstOp + k) as OpId }));
+  return applyNumbered(base, ops, ctx).outcome;
+}

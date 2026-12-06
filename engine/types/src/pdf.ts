@@ -1,0 +1,204 @@
+// PDF units, coordinates and operations, beside DocOp, SheetOp and DeckOp so any package reaches them with the other
+// types. Every type a PdfOp names lives here; the schemas are in engine/contracts/src/pdf/ops.ts. The deck owns the
+// name Box, so a PDF's stored rectangle is PdfBox, and a page place PagePlace.
+import type { Brand } from "@agentic-office/ids";
+import type { AnchorId, DraftRev, FileId } from "./ids.ts";
+
+/** "o12": the page dictionary's object number in the version the session opened; "n3": a page this turn inserted. Never on the wire. */
+export type PageKey = Brand<string, "PageKey">;
+/** "12 0": an object's number and generation. */
+export type ObjRef = Brand<string, "ObjRef">;
+/** A signature dictionary's object number, or "ur3" for usage rights. */
+export type SigKey = Brand<string, "SigKey">;
+/** User space as the file stores it, [x0, y0, x1, y1]: what the writer writes. */
+export type PdfBox = readonly [number, number, number, number];
+/** Display space in points: the crop box with /Rotate applied, origin at the top left, y growing down. */
+export interface Rect {
+  readonly x0: number;
+  readonly top: number;
+  readonly x1: number;
+  readonly bottom: number;
+}
+/** 1-based positions in one draft. */
+export interface PageSpan {
+  readonly first: number;
+  readonly last: number;
+}
+/** `normalized`: the text as the spans print it, so the caller can tell a repaired "p3" from "3". */
+export type ParsedPages =
+  | { readonly ok: true; readonly spans: readonly PageSpan[]; readonly normalized: string }
+  | {
+      readonly ok: false;
+      readonly given: string;
+      readonly why: "syntax" | "beyond_document" | "reversed" | "empty";
+      readonly didYouMean: string | null;
+    };
+
+const PAGE_WORD = /^(?:pages?|pp?\.?)\s*/iu;
+const RANGE = /^(\d+)\s*(?:-|–|—|to|\.\.)\s*(?:(?:pages?|pp?\.?)\s*)?(\d+)$/iu;
+
+/** One part of a list: "3", "3-5", or "page 3", "p3" and "pages 3 to 5", repaired. */
+function spanOf(part: string): PageSpan | null {
+  const text = part.trim().replace(PAGE_WORD, "");
+  if (/^\d+$/u.test(text)) return { first: Number(text), last: Number(text) };
+  const m = RANGE.exec(text);
+  return m === null ? null : { first: Number(m[1]), last: Number(m[2]) };
+}
+const printed = (s: PageSpan): string =>
+  s.first === s.last ? `${s.first}` : `${s.first}-${s.last}`;
+
+/** "3", "3-5", "1,4,7-9" in a draft of `count` pages; page words and "to" are repaired, never guessed past. */
+export function parsePages(text: string, count: number): ParsedPages {
+  const given = text;
+  if (text.trim() === "") return { ok: false, given, why: "empty", didYouMean: null };
+  const spans = text.split(",").map(spanOf);
+  if (spans.some((s) => s === null || s.first < 1))
+    return { ok: false, given, why: "syntax", didYouMean: null };
+  const found = spans as readonly PageSpan[];
+  if (found.some((s) => s.first > s.last)) {
+    const fixed = found.map((s) =>
+      printed({ first: Math.min(s.first, s.last), last: Math.max(s.first, s.last) }),
+    );
+    return { ok: false, given, why: "reversed", didYouMean: fixed.join(",") };
+  }
+  if (found.some((s) => s.last > count)) {
+    const inside = found
+      .filter((s) => s.first <= count)
+      .map((s) => printed({ ...s, last: Math.min(s.last, count) }));
+    return {
+      ok: false,
+      given,
+      why: "beyond_document",
+      didYouMean: inside.length === 0 ? null : inside.join(","),
+    };
+  }
+  return { ok: true, spans: found, normalized: found.map(printed).join(",") };
+}
+
+/**
+ * Words named by quoting them: `page` and `quote`, with `occurrence` when the quote occurs there more than once, or
+ * `every`; `block` narrows it. With no page the whole file is searched and the quote must match once.
+ */
+export interface QuoteRef {
+  readonly page: number | null;
+  readonly block: AnchorId | null;
+  readonly quote: string;
+  readonly occurrence: number | null;
+  readonly every: boolean;
+}
+
+export type FillValue =
+  | { readonly t: "text"; readonly text: string }
+  | { readonly t: "check"; readonly on: boolean }
+  | { readonly t: "choose"; readonly exports: readonly string[] }
+  | { readonly t: "clear" };
+/** PDFium character indexes on one page in draft `base`. */
+export interface CharRun {
+  readonly page: PageKey;
+  readonly first: number;
+  readonly count: number;
+}
+/** Where moved or inserted pages go, named by base pages. */
+export type PagePlace =
+  | { readonly before: PageKey }
+  | { readonly after: PageKey }
+  | "start"
+  | "end";
+export type MarkTarget =
+  | { readonly text: readonly CharRun[]; readonly quoted: string }
+  | { readonly area: { readonly page: PageKey; readonly rect: Rect } }
+  | { readonly field: AnchorId }
+  | { readonly note: AnchorId }
+  | { readonly page: PageKey }
+  | { readonly property: string }
+  | { readonly attachment: string };
+
+/**
+ * What a new note is about: a field, or quoted words on a page, in display points from the page's top left: where the
+ * words start, and their box on each line they cross.
+ */
+export type NotePlace =
+  | { readonly field: AnchorId }
+  | {
+      readonly page: PageKey;
+      readonly x: number;
+      readonly top: number;
+      readonly words: readonly Rect[];
+      readonly quoted: string;
+      /** A black box the note is about, by its place among the page's boxes: no quads, so what it hides is not read. */
+      readonly box?: number;
+      /** A place the page prints for an answer, by its order among the page's places: a printed note goes inside it. */
+      readonly place?: number;
+      /** The note marks the place just after the words, where words were taken out or go in. */
+      readonly after?: boolean;
+    };
+
+/**
+ * One operation in the core's terms: pages are keys, fields, notes, bookmarks and marks are anchors, and a quote is
+ * resolved to character runs of draft `base`.
+ */
+export type PdfOp =
+  | {
+      readonly op: "fill";
+      readonly field: AnchorId;
+      readonly value: FillValue;
+      readonly expect: string | boolean | null;
+    }
+  | {
+      readonly op: "markup";
+      readonly kind: "note" | "highlight" | "underline" | "strikeout";
+      readonly at: readonly CharRun[];
+      readonly text: string | null;
+    }
+  | { readonly op: "reply"; readonly to: AnchorId; readonly text: string; readonly expect: string }
+  | { readonly op: "remove_note"; readonly note: AnchorId; readonly expect: string }
+  /**
+   * A sticky note with its popup, or with `printed` its text in a box on the page: `note` adds one, `edit_note`
+   * changes the text of one of ours.
+   */
+  | {
+      readonly op: "note";
+      readonly on: NotePlace;
+      readonly text: string;
+      readonly printed: boolean;
+    }
+  | {
+      readonly op: "edit_note";
+      readonly note: AnchorId;
+      readonly text: string;
+      readonly expect: string;
+    }
+  | { readonly op: "rotate"; readonly pages: readonly PageKey[]; readonly by: 90 | 180 | 270 }
+  | { readonly op: "move"; readonly pages: readonly PageKey[]; readonly place: PagePlace }
+  | {
+      readonly op: "delete_pages";
+      readonly pages: readonly { readonly key: PageKey; readonly expect: string }[];
+    }
+  | {
+      readonly op: "insert";
+      readonly from: FileId;
+      readonly fromDraft: DraftRev;
+      readonly pages: readonly PageSpan[] | "all";
+      readonly place: PagePlace;
+      readonly prefix: string | null;
+    }
+  | {
+      readonly op: "bookmark";
+      readonly change:
+        | { readonly add: string; readonly page: PageKey }
+        | { readonly rename: AnchorId; readonly to: string; readonly expect: string }
+        | { readonly remove: AnchorId; readonly expect: string };
+    }
+  | { readonly op: "mark"; readonly target: MarkTarget; readonly reason: string | null }
+  | { readonly op: "withdraw_mark"; readonly mark: AnchorId }
+  | { readonly op: "fix_text"; readonly at: CharRun; readonly to: string };
+
+export interface AssembleRequest {
+  readonly to: string;
+  readonly from: readonly {
+    readonly file: FileId;
+    readonly draft: DraftRev;
+    readonly pages: readonly PageSpan[] | "all";
+    readonly prefix: string | null;
+  }[];
+}

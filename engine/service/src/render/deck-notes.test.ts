@@ -1,0 +1,100 @@
+// Where the drawing and core/fit's measure disagree: a box measured to fit whose text is drawn past it is noted; one
+// measured to overflow whose whole text is drawn inside it is not, as the page shows no fault. The drawn lines are
+// laid out by hand here.
+import { describe, expect, test } from "vitest";
+import type { DeckPiece } from "./deck-types.ts";
+import { deckNotes } from "./deck-notes.ts";
+import type { DrawnLine, DrawnPage } from "./facts.ts";
+import { normal } from "./pages.ts";
+import { place } from "./place.ts";
+
+/** Each character of the text at an equal share of x0 to x1, as DrawnLine's xs holds it. */
+const spread = (text: string, x0: number, x1: number): number[] => {
+  const n = normal(text).length;
+  return Array.from({ length: n }, (_, k) => [
+    x0 + ((x1 - x0) * k) / n,
+    x0 + ((x1 - x0) * (k + 1)) / n,
+  ]).flat();
+};
+
+const line = (text: string, top: number, order: number): DrawnLine => ({
+  text,
+  rect: { x0: 72, top, x1: 300, bottom: top + 14 },
+  base: top + 11,
+  order,
+  size: 14,
+  xs: Float32Array.from(spread(text, 72, 300)),
+});
+
+function slideWith(
+  piece: Omit<DeckPiece, "anchor" | "text" | "grows" | "footer">,
+  tops: readonly number[],
+) {
+  const lines = tops.map((t, i) => line(`The box's words, line ${i + 1}`, t, i));
+  const page: DrawnPage = { page: 1, w: 960, h: 540, lines, objects: [], cut: [] };
+  const p: DeckPiece = {
+    ...piece,
+    anchor: "b0x01",
+    text: lines.map((l) => l.text).join(" "),
+    grows: false,
+    footer: false,
+  };
+  const slide = { anchor: "s0001", number: 1, hidden: false, pieces: [p], anchors: ["b0x01"] };
+  return deckNotes([{ page, slide, lines, placed: place([lines], [p]) }]);
+}
+
+const BOX = { x0: 60, top: 60, x1: 400, bottom: 120 };
+
+describe("the drawing against core/fit", () => {
+  test("a box measured to overflow, its whole text drawn inside, prints no note: the page shows no fault", () => {
+    expect(slideWith({ box: BOX, fit: "overflows" }, [64, 80, 96])).toEqual([]);
+  });
+
+  test("a box measured to fit, its text drawn past it, says so with the length", () => {
+    const [note] = slideWith({ box: BOX, fit: "fits" }, [64, 80, 96, 112, 128]);
+    expect(note?.kind).toBe("text_outside_box");
+    expect(note?.text).toMatch(
+      /below its box as drawn; the measurement said it fits, so the two disagree$/u,
+    );
+  });
+
+  test("a measure the drawing bears out says nothing of a disagreement", () => {
+    expect(slideWith({ box: BOX, fit: "fits" }, [64, 80, 96])).toEqual([]);
+  });
+});
+
+describe("two pieces whose words the converter draws on one line", () => {
+  // Side by side on one baseline, the reader joins their words into one line from x 72 to 690.
+  const piece = (anchor: string, text: string, x0: number, x1: number): DeckPiece => ({
+    anchor,
+    text,
+    box: { x0, top: 60, x1, bottom: 120 },
+    fit: "fits",
+    grows: false,
+    footer: false,
+  });
+  const left = piece("l0001", "Words of the left box", 60, 300);
+  const right = piece("r0001", "Words of the right box, drawn level", 400, 700);
+  const joined: DrawnLine = {
+    text: `${left.text} ${right.text}`,
+    rect: { x0: 72, top: 64, x1: 690, bottom: 78 },
+    base: 75,
+    order: 0,
+    size: 14,
+    xs: Float32Array.from([...spread(left.text, 72, 280), ...spread(right.text, 410, 690)]),
+  };
+  // A slide no taller than its pieces need, so its lower part is not empty.
+  const page: DrawnPage = { page: 1, w: 960, h: 140, lines: [joined], objects: [], cut: [] };
+  const slide = {
+    anchor: "s0001",
+    number: 1,
+    hidden: false,
+    pieces: [left, right],
+    anchors: ["l0001", "r0001"],
+  };
+
+  test("takes each piece's text as its own words, each inside its box: no note", () => {
+    const placed = place([[joined]], [left, right]);
+    expect(deckNotes([{ page, slide, lines: [joined], placed }])).toEqual([]);
+  });
+});

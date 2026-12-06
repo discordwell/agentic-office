@@ -1,0 +1,12 @@
+{
+  "name": "@agentic-office/crypto",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./keyless": "./src/keyless.ts",
+    "./pdf-standard": "./src/pdf-standard.ts"
+  },
+  "devDependencies": {
+    "vitest": "catalog:"
+  }
+}

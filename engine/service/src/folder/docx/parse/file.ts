@@ -1,0 +1,246 @@
+// parseFolderFile: a file of the folder as FolderLines, with the problems a line alone shows (line_unparsed,
+// markup_unclosed, a malformed anchor) and the repairs with one reading (braces left off or {+}, a typed
+// tab). Comparing a line with its base is the diff's, so a changed marker, tag, level, link or ↳ line is read as
+// what it says, and is no problem here.
+import type { InlineToken } from "@agentic-office/contracts";
+import type {
+  FolderFile,
+  FolderLine,
+  FolderNote,
+  FolderProblem,
+  LineAt,
+} from "@agentic-office/contracts/folder";
+import type { AnchorId } from "@agentic-office/types";
+import { breaksOf, parseInline } from "@agentic-office/contracts/marks";
+import { lineForm, readContent, type Content, type Slip } from "./line.ts";
+
+export interface FolderParse {
+  readonly lines: readonly FolderLine[];
+  readonly problems: readonly FolderProblem[];
+  readonly notes: readonly FolderNote[];
+}
+
+/** The files that describe the folder and hold no block. */
+export const DESCRIPTIONS: ReadonlySet<string> = new Set(["README.md", "styles.md"]);
+export const NOTES_FILE = "notes.md";
+export const HEADER_FOOTER_FILE = "header-footer.md";
+
+/** The anchors a file's lines start with. */
+export function anchorsIn(text: string): Set<AnchorId> {
+  return new Set([...text.matchAll(/^\{([0-9a-z]{6})\}/gmu)].map((m) => m[1] as AnchorId));
+}
+
+/**
+ * Another anchor of the file inside a line's words, where one line ran into the next (and the save wrote the second's
+ * anchor and tags as words); null for none.
+ */
+function anchorInside(
+  content: string,
+  own: AnchorId | "new",
+  issued: ReadonlySet<AnchorId>,
+): AnchorId | null {
+  for (const m of content.matchAll(/(?<!\\|like )\{([0-9a-z]{6})\}(?= )/gu))
+    if (m[1] !== own && issued.has(m[1] as AnchorId)) return m[1] as AnchorId;
+  return null;
+}
+
+const insideSlip = (anchor: AnchorId): Slip => ({
+  code: "line_unparsed",
+  said: `{${anchor}} stands inside this line's words, so two lines ran into one: put {${anchor}} and the words after it on a line of their own.`,
+  instead: null,
+});
+
+function problem(slip: Slip, at: LineAt, wrote: string): FolderProblem {
+  return {
+    code: slip.code,
+    at,
+    reason: null,
+    capability: null,
+    said: slip.said,
+    wrote,
+    instead: slip.instead,
+  };
+}
+
+interface Pending {
+  readonly anchor: AnchorId | "new";
+  content: string;
+  readonly at: LineAt;
+  readonly wrote: string;
+}
+
+/** Reads a file of anchored lines; `read` turns one logical line's content into a FolderLine's fields. */
+class Reader {
+  readonly lines: FolderLine[] = [];
+  readonly problems: FolderProblem[] = [];
+  readonly notes: FolderNote[] = [];
+  private pending: Pending | null = null;
+  private owner: AnchorId | null = null;
+  private readonly path: string;
+  private readonly read: (content: string, anchored: boolean) => ReturnType<typeof readContent>;
+
+  constructor(
+    path: string,
+    read: (content: string, anchored: boolean) => ReturnType<typeof readContent>,
+  ) {
+    this.path = path;
+    this.read = read;
+  }
+
+  run(text: string, issued: ReadonlySet<AnchorId>): FolderParse {
+    const physical = text.split("\n");
+    if (physical.at(-1) === "") physical.pop();
+    physical.forEach((raw, i) => this.line(raw, { file: this.path, line: i + 1 }, issued));
+    this.settle();
+    return { lines: this.lines, problems: this.problems, notes: this.notes };
+  }
+
+  private line(raw: string, at: LineAt, issued: ReadonlySet<AnchorId>): void {
+    const { form, slip: read, braces } = lineForm(raw, issued);
+    const inside = form?.k === "line" ? anchorInside(form.content, form.anchor, issued) : null;
+    const slip = read ?? (inside === null ? null : insideSlip(inside));
+    if (braces) this.notes.push({ note: "anchor_braces", at });
+    if (slip !== null || form === null) {
+      this.settle();
+      if (slip !== null) this.problems.push(problem(slip, at, raw));
+      return;
+    }
+    if (form.k === "blank") return;
+    if (form.k === "more") {
+      if (this.pending?.anchor === form.anchor) this.pending.content += ` ${form.rest}`;
+      else {
+        this.settle();
+        const said = `A {${form.anchor}}+ line continues its block, so it follows that block's line.`;
+        const instead = `{${form.anchor}} ${form.rest}`;
+        this.problems.push(problem({ code: "line_unparsed", said, instead }, at, raw));
+      }
+      return;
+    }
+    this.settle();
+    if (form.k === "attach")
+      this.lines.push({ kind: "attach", at, owner: this.owner, raw: form.raw });
+    else this.pending = { anchor: form.anchor, content: form.content, at, wrote: raw };
+  }
+
+  /** Reads the logical line gathered so far: its block line and every + line after it. */
+  private settle(): void {
+    const p = this.pending;
+    if (p === null) return;
+    this.pending = null;
+    const tabs = p.content.split("\t").length - 1;
+    if (tabs > 0) this.notes.push({ note: "folded", at: p.at, count: tabs, kinds: ["space"] });
+    const { content, slip } = this.read(p.content.replaceAll("\t", "⇥"), p.anchor !== "new");
+    if (slip !== null) this.problems.push(problem(slip, p.at, p.wrote));
+    this.owner = p.anchor === "new" ? null : p.anchor;
+    if (content !== null) this.lines.push(lineOf(content, p.anchor, p.at));
+  }
+}
+
+function lineOf(content: Content, anchor: AnchorId | "new", at: LineAt): FolderLine {
+  if (content.k === "row") {
+    const { ids, looks } = content;
+    const named = ids?.some((c) => c.some((id) => id !== null)) === true;
+    const looked = looks?.some((c) => c.some((l) => l.length > 0)) === true;
+    return {
+      kind: "row",
+      at,
+      anchor,
+      cells: content.cells,
+      ...(named && ids !== undefined ? { ids } : {}),
+      ...(looked && looks !== undefined ? { looks } : {}),
+    };
+  }
+  if (content.k === "fixed")
+    return {
+      kind: "fixed",
+      at,
+      anchor,
+      raw: content.raw,
+      ...(content.meta === undefined ? {} : { meta: content.meta }),
+    };
+  return {
+    kind: "block",
+    at,
+    anchor,
+    meta: content.meta,
+    marker: content.marker,
+    label: content.label,
+    text: content.text,
+  };
+}
+
+const NOTE_LINE = /^(?:\[([^\]^][^\]]*)\] )?\[\^(e?)([0-9]+)\](:| |$)/u;
+
+/** notes.md's line: [^n]: and the note's first paragraph after its own number, or [^n] and a later paragraph. */
+export function readNote(content: string): ReturnType<typeof readContent> {
+  const m = NOTE_LINE.exec(content);
+  if (m === null) {
+    const said = "A line of notes.md starts with its note's [^n].";
+    return { content: null, slip: { code: "line_unparsed", said, instead: null } };
+  }
+  const text = parseInline(breaksOf(content.slice(m[0].length)));
+  const own: InlineToken[] =
+    m[4] === ":"
+      ? [{ t: "atom", atom: "note_ref", token: `⟦${m[2] === "e" ? "en" : "fn"} ${m[3] ?? ""}⟧` }]
+      : [];
+  const block: Content = {
+    k: "block",
+    meta: m[1] === undefined ? [] : m[1].split(" · "),
+    marker: null,
+    label: null,
+    text: [...own, ...text.tokens],
+  };
+  const slip: Slip | null =
+    text.unclosed === null
+      ? null
+      : {
+          code: "markup_unclosed",
+          said: `${text.unclosed} is opened and never closed.`,
+          instead: null,
+        };
+  return { content: block, slip };
+}
+
+/** header-footer.md under protection: its title, then one "section n · kind: text" line per paragraph. */
+function readProtected(file: FolderFile, text: string): FolderParse {
+  const lines: FolderLine[] = [];
+  const problems: FolderProblem[] = [];
+  text
+    .split("\n")
+    .slice(1)
+    .forEach((raw, i) => {
+      const at = { file: file.path, line: i + 2 };
+      if (raw.trim() === "") return;
+      const attach = /^\s*↳ ?(.*)$/u.exec(raw);
+      if (attach !== null) {
+        lines.push({ kind: "attach", at, owner: null, raw: attach[1] ?? "" });
+        return;
+      }
+      const cut = raw.indexOf(": ");
+      if (cut < 0) {
+        const said = "A line of header-footer.md names its section and kind, then ': '.";
+        problems.push(problem({ code: "line_unparsed", said, instead: null }, at, raw));
+        return;
+      }
+      const read = parseInline(breaksOf(raw.slice(cut + 2)));
+      const meta = [raw.slice(0, cut)];
+      lines.push({
+        kind: "block",
+        at,
+        anchor: "new",
+        meta,
+        marker: null,
+        label: null,
+        text: read.tokens,
+      });
+    });
+  return { lines, problems, notes: [] };
+}
+
+/** README.md and styles.md hold no block. */
+export function parseFolderFile(file: FolderFile, text: string): FolderParse {
+  if (DESCRIPTIONS.has(file.path)) return { lines: [], problems: [], notes: [] };
+  if (file.path === HEADER_FOOTER_FILE && !file.editable) return readProtected(file, text);
+  const read = file.path === NOTES_FILE ? readNote : readContent;
+  return new Reader(file.path, read).run(text, anchorsIn(file.text));
+}

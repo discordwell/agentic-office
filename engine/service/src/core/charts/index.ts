@@ -1,0 +1,65 @@
+// core/charts: DrawingML charts for every format that holds one (a deck's chart piece, a worksheet's chart): the one
+// reader of a chart part, and where its data lives.
+export type * from "./model.ts";
+export { A, CHART, CHART_EX, readChart, textOf } from "./read.ts";
+export {
+  cacheDifferences,
+  cellPoint,
+  chartSource,
+  openEmbedded,
+  refCells,
+  type CacheDifference,
+  type ChartSource,
+  type EmbeddedBook,
+  type RefCells,
+} from "./data.ts";
+export { writtenBook, type BookCell, type BookWritten } from "./book-write.ts";
+export {
+  chartTextItems,
+  innerText,
+  itemSplices,
+  pointV,
+  type ChartTextItem,
+  type TextCell,
+  type TextWrite,
+} from "./texts.ts";
+export { type BlockMove } from "./book-tables.ts";
+export {
+  blockCells,
+  blockOf,
+  refsAfter,
+  type Block,
+  type BlockWrite,
+  type Refs,
+} from "./layout.ts";
+export { dataSplices, type DataOut, type SeriesOut } from "./write.ts";
+export { axisFormatSplice } from "./format.ts";
+export {
+  boundPrefix,
+  paletteOf,
+  seriesColours,
+  LINE_PLOTS,
+  type Colour,
+  type Palette,
+} from "./colours.ts";
+export { idxOf, keptColour, perPoint } from "./series-look.ts";
+export { chartTextSizes, textSizeSplices, type ChartTextSize } from "./text-sizes.ts";
+export {
+  newChartXml,
+  newRefs,
+  NEW_SHEET,
+  seriesXml,
+  axisTitleXml,
+  paintOf,
+  type Paint,
+  nameXml,
+  catXml,
+  valXml,
+  xValXml,
+  yValXml,
+  type NewCategories,
+  type NewChart,
+  type NewKind,
+  type NewPoints,
+  type NewSeries,
+} from "./new.ts";

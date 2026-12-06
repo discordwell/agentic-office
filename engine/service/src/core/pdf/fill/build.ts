@@ -1,0 +1,396 @@
+// The turn's one update: rebuilt from the turn's base with every write the plan holds. A field gets /V (a list /I too,
+// and a combo that has one); a box or radio each widget's /AS, its own appearances kept but a second on look that draws
+// nothing, which is named Off (states.ts); a text, combo or list widget a new normal appearance, a new version of its
+// old /AP /N stream when that stream is its own, else a new object its /AP names; the datasets stream its spliced
+// packet; a widget whose fixed size was drawn smaller, or whose automatic multiline size PDFKit would cut, the size
+// drawn in its own /DA; a box that cuts its value or draws it under the form's size, on an unsigned form with no XFA
+// layer, a /Rect grown within its printed cell, or a one-line box the multi-line flag (fit.ts). Nothing else: no /DR,
+// /MK, other flags, /Info, XMP or /NeedAppearances. Strings are ASCII bytes when every character is ASCII, else
+// UTF-16BE with a byte order mark.
+import type { ChangeWhy, PdfApplied, PdfEffect, WidgetModel } from "@agentic-office/contracts";
+import type { AnchorId, ObjRef } from "@agentic-office/types";
+import { daBytes, onStatesOf } from "../form/widgets.ts";
+import {
+  dictOf,
+  newRef,
+  pdfArray,
+  pdfName,
+  pdfNum,
+  pdfRef,
+  pdfStr,
+  refOf,
+  withDaSize,
+  type ObjectChange,
+  type ObjectDoc,
+  type PdfValue,
+} from "../objects/index.ts";
+import { at, catalogOf, terminalFields, type PdfModel } from "../read/index.ts";
+import { appearance, withNormal, wrapping } from "./appearance.ts";
+import { AS_IS, drawnAs, fitOf, printedBeside, type Fit } from "./fit.ts";
+import { drawFont } from "./fonts.ts";
+import { pdfkitOver, startsLower } from "./layout.ts";
+import { printIn, rulesIn } from "./obstacles.ts";
+import type { FillPlan } from "./plan.ts";
+import {
+  isEmpty,
+  refused,
+  storedText,
+  type FieldWrite,
+  type FillBase,
+  type FillRefused,
+} from "./types.ts";
+import { blankLooksOff } from "./states.ts";
+import { textBytes } from "./text-bytes.ts";
+import { splicedDatasets } from "./xfa.ts";
+
+export interface Built {
+  readonly ok: true;
+  /** The base followed by the update. */
+  readonly bytes: Uint8Array;
+  readonly changes: readonly ObjectChange[];
+  /** The numbers append gave the new objects. */
+  readonly added: readonly ObjRef[];
+  readonly effect: PdfEffect;
+  /** Each font and size a value was drawn in, "Helv 10". */
+  readonly drawnIn: readonly string[];
+  /** Each field whose drawn value its box does not show whole, with what is left out. */
+  readonly cut: PdfApplied["cut"];
+  /** Each field whose /DA size was set to the size its whole value was drawn at: from 0 when it was automatic. */
+  readonly resized: PdfApplied["resized"];
+  /** Each one-line box set to wrap, with the lines and size its value is drawn in. */
+  readonly wrapped: PdfApplied["wrapped"];
+  /** Each box grown within its printed cell, with its width and height before and after. */
+  readonly widened: PdfApplied["widened"];
+  /** Each value drawn a point or more under the text printed level with its box. */
+  readonly belowPrinted: PdfApplied["belowPrinted"];
+  readonly underPrint: PdfApplied["underPrint"];
+  readonly overRules: PdfApplied["overRules"];
+}
+
+/** Key edits gathered per object, then applied to its base value in one change. */
+class Edits {
+  private readonly byRef = new Map<
+    ObjRef,
+    { why: ChangeWhy; sets: Map<string, PdfValue | null> }
+  >();
+
+  set(ref: ObjRef, why: ChangeWhy, key: string, value: PdfValue | null): void {
+    const e = this.byRef.get(ref) ?? { why, sets: new Map<string, PdfValue | null>() };
+    if (why === "fill") e.why = "fill";
+    e.sets.set(key, value);
+    this.byRef.set(ref, e);
+  }
+
+  changes(doc: ObjectDoc): ObjectChange[] {
+    return [...this.byRef].flatMap(([ref, e]) => {
+      const base = doc.get(ref);
+      const dict = dictOf(base);
+      if (base === null || dict === null) return [];
+      const next = new Map(dict);
+      for (const [k, v] of e.sets) {
+        if (v === null) next.delete(k);
+        else next.set(k, v);
+      }
+      const value: PdfValue =
+        base.t === "stream"
+          ? { t: "stream", v: { dict: next, raw: base.v.raw } }
+          : { t: "dict", v: next };
+      return [{ ref, value, why: e.why }];
+    });
+  }
+}
+
+/**
+ * /V, and /I on a list or on a combo that holds one: PDF.js reads the chosen option from /I before /V, so a combo
+ * whose /I still names its old option reads as that option (USCIS I-134's states, /I [0]).
+ */
+function valueEdits(doc: ObjectDoc, edits: Edits, w: FieldWrite): void {
+  const ref = w.field.ref;
+  const s = w.stored;
+  if (s.k === "state") {
+    edits.set(ref, w.why, "V", pdfName(s.state.slice(1)));
+    return;
+  }
+  const chosen = s.k === "text" ? [s.text] : s.exports;
+  if (s.k === "text") edits.set(ref, w.why, "V", pdfStr(textBytes(s.text)));
+  else {
+    const strs = s.exports.map((e) => pdfStr(textBytes(e)));
+    edits.set(
+      ref,
+      w.why,
+      "V",
+      strs.length === 0 ? null : strs.length === 1 ? (strs[0] ?? null) : pdfArray(strs),
+    );
+  }
+  const choice = w.field.kind === "combo" || w.field.kind === "list";
+  if (!choice || (w.field.kind === "combo" && dictOf(doc.get(ref))?.get("I") === undefined)) return;
+  const ix = chosen
+    .map((e) => w.field.choices.findIndex((c) => c.export === e))
+    .filter((i) => i >= 0)
+    .sort((a, b) => a - b);
+  edits.set(ref, w.why, "I", ix.length === 0 ? null : pdfArray(ix.map(pdfNum)));
+}
+
+function stateEdits(doc: ObjectDoc, edits: Edits, w: FieldWrite, widgets: readonly ObjRef[]): void {
+  if (w.stored.k !== "state") return;
+  const state = w.stored.state;
+  for (const ref of widgets) {
+    const on = onStatesOf(doc, ref).map((s) => `/${s}`);
+    edits.set(ref, w.why, "AS", pdfName(on.includes(state) ? state.slice(1) : "Off"));
+    for (const s of blankLooksOff(doc, ref)) edits.set(s.ref, w.why, s.key, s.value);
+  }
+}
+
+interface Drawn {
+  readonly changes: ObjectChange[];
+  readonly fonts: Set<string>;
+  readonly cut: Map<AnchorId, string>;
+  readonly resized: Map<AnchorId, { readonly from: number; readonly to: number }>;
+  readonly wrapped: Map<AnchorId, { readonly lines: number; readonly size: number }>;
+  readonly widened: Map<AnchorId, Omit<PdfApplied["widened"][number], "anchor">>;
+  readonly belowPrinted: Map<AnchorId, Omit<PdfApplied["belowPrinted"][number], "anchor">>;
+  readonly underPrint: Set<AnchorId>;
+  readonly overRules: Set<AnchorId>;
+}
+
+/** /AP /N refs and how many widgets name each: a stream one widget names alone is redrawn in place. */
+function normalUses(doc: ObjectDoc, widgets: readonly ObjRef[]): Map<ObjRef, number> {
+  const out = new Map<ObjRef, number>();
+  for (const w of widgets) {
+    const n = refOf(dictOf(at(doc, { t: "ref", v: w }, "AP"))?.get("N"));
+    if (n !== null) out.set(n, (out.get(n) ?? 0) + 1);
+  }
+  return out;
+}
+
+/**
+ * The size a value is drawn at so every viewer shows it whole, written into the widget's own /DA, never a parent's or
+ * the form's, which other fields read: PDFKit lays /V out itself at /DA's size, or at 12 pt for an automatic one, and
+ * there it cut.
+ */
+function sizeEdit(
+  doc: ObjectDoc,
+  edits: Edits,
+  w: FieldWrite,
+  widget: WidgetModel,
+  size: number,
+): { readonly from: number; readonly to: number } | null {
+  if (w.field.lockedBy.length > 0) return null;
+  const da = daBytes(doc, widget.ref, w.field.ref, at(doc, catalogOf(doc), "AcroForm"));
+  const next = da === null ? null : withDaSize(da, size);
+  if (next === null) return null;
+  edits.set(widget.ref, w.why, "DA", pdfStr(next));
+  return { from: widget.look.size, to: size };
+}
+
+/** Bit 13 of /Ff: the field's text wraps over several lines. */
+const MULTILINE = 1 << 12;
+
+/** How `w`'s value is made whole (fit.ts): /Ff gains the multi-line bit, a grown widget its new /Rect. */
+function fitEdits(
+  doc: ObjectDoc,
+  model: PdfModel,
+  edits: Edits,
+  drawn: Drawn,
+  w: FieldWrite,
+  c: { readonly may: boolean; readonly flags: number },
+): Fit {
+  const first = w.field.widgets[0];
+  const font = first === undefined ? null : drawFont(doc, first.look.fontName);
+  if (w.drawing === null || first === undefined || font === null) return AS_IS;
+  const fit = fitOf(model, font, w.field, w.drawing, c.may);
+  if (fit.wraps) edits.set(w.field.ref, w.why, "Ff", pdfNum(c.flags | MULTILINE));
+  if (fit.widened === null) return fit;
+  edits.set(fit.widened.ref, w.why, "Rect", pdfArray(fit.widened.box.map(pdfNum)));
+  const [a, b] = [first.rect, fit.widened.rect];
+  const [from, to, fromHeight] = [a.x1 - a.x0, b.x1 - b.x0, a.bottom - a.top];
+  drawn.widened.set(w.field.anchor, { from, to, fromHeight, toHeight: b.bottom - b.top });
+  return fit;
+}
+
+/** What a widget's drawing tells the receipt: wrap, font, size, cut, rules, a stored size, a larger size beside it. */
+function recordDrawn(
+  drawn: Drawn,
+  anchor: AnchorId,
+  d: {
+    readonly wraps: boolean;
+    readonly ruledOver: boolean;
+    readonly font: string;
+    readonly size: number;
+    readonly lines: number;
+    readonly cut: string | null;
+    readonly resized: { readonly from: number; readonly to: number } | null;
+    readonly printed: number | null;
+    readonly viewed: number;
+    readonly box: { readonly w: number; readonly h: number };
+  },
+): void {
+  if (d.wraps && !drawn.wrapped.has(anchor))
+    drawn.wrapped.set(anchor, { lines: d.lines, size: d.size });
+  // A line PDFKit, laying /V out itself from the box's top, runs over a rule printed across the box.
+  if (d.ruledOver) drawn.overRules.add(anchor);
+  drawn.fonts.add(`${d.font} ${Math.round(d.size * 10) / 10}`);
+  if (d.cut !== null && !drawn.cut.has(anchor)) drawn.cut.set(anchor, d.cut);
+  if (d.resized !== null && !drawn.resized.has(anchor)) drawn.resized.set(anchor, d.resized);
+  if (d.printed !== null && !drawn.belowPrinted.has(anchor)) {
+    const { w: width, h: height } = d.box;
+    drawn.belowPrinted.set(anchor, { size: d.viewed, printed: d.printed, width, height });
+  }
+}
+
+function drawEdits(
+  doc: ObjectDoc,
+  edits: Edits,
+  w: FieldWrite,
+  uses: ReadonlyMap<ObjRef, number>,
+  drawn: Drawn,
+  fit: Fit,
+  model: PdfModel,
+): void {
+  const d = w.drawing;
+  if (d === null) return;
+  const field = fit.wraps ? wrapping(w.field) : w.field;
+  for (const widget of w.field.widgets) {
+    const font = drawFont(doc, widget.look.fontName);
+    if (font === null) continue;
+    const value: PdfValue = { t: "ref", v: widget.ref };
+    const as = drawnAs(widget, fit);
+    const print = field.flags.multiline ? printIn(model, as) : [];
+    const ruled = rulesIn(model, as);
+    const rules = [...ruled, ...print];
+    if (print.length > 0 && !(d.kind === "text" && startsLower(d.text)))
+      drawn.underPrint.add(w.field.anchor);
+    const laid = appearance(doc, value, field, as, font, d, rules);
+    const { stream, size, cut, lines, box } = laid;
+    // A size under the floor is written whatever the form's was; viewers lay /V out at what /DA then holds.
+    const store = laid.store || fit.below !== null;
+    const viewed = store || widget.look.size <= 0 ? size : widget.look.size;
+    const ruledOver =
+      field.flags.multiline &&
+      d.kind === "text" &&
+      pdfkitOver(font, box, d.text, widget.look.size, { size, store }, ruled).length > 0;
+    recordDrawn(drawn, w.field.anchor, {
+      wraps: fit.wraps,
+      ruledOver,
+      font: font.name,
+      size,
+      lines,
+      cut,
+      resized: store ? sizeEdit(doc, edits, w, widget, size) : null,
+      printed: printedBeside(model, as, viewed),
+      viewed,
+      box,
+    });
+    const n = refOf(dictOf(at(doc, value, "AP"))?.get("N"));
+    if (n !== null && uses.get(n) === 1 && doc.get(n)?.t === "stream") {
+      drawn.changes.push({ ref: n, value: stream, why: w.why });
+      continue;
+    }
+    const k = drawn.changes.filter((c) => c.ref === "new").length;
+    drawn.changes.push({ ref: "new", value: stream, why: w.why });
+    edits.set(widget.ref, w.why, "AP", withNormal(doc, value, pdfRef(newRef(doc, k))));
+  }
+}
+
+const shownOf = (w: FieldWrite): string => {
+  const d = w.drawing;
+  if (d?.kind === "text") return d.text;
+  if (d?.kind === "rows") return d.chosen.map((i) => d.rows[i] ?? "").join("\n");
+  return w.stored.k === "state" && w.stored.state !== "/Off" ? "checked" : "not checked";
+};
+
+function effectOf(base: FillBase, plan: FillPlan, changes: readonly ObjectChange[]): PdfEffect {
+  return {
+    format: "pdf",
+    prefixBytes: base.doc.bytes.length,
+    objects: changes.map((c) => ({ ref: c.ref, why: c.why })),
+    fields: [...plan.writes.values()].map((w) => ({
+      op: w.op,
+      anchor: w.field.anchor,
+      // A list's exports one a line, as `shown` holds its rows; the readers read the first.
+      stored: isEmpty(w.stored)
+        ? null
+        : w.stored.k === "chosen"
+          ? w.stored.exports.join("\n")
+          : storedText(w.stored),
+      shown: shownOf(w),
+    })),
+    nodes: plan.nodes.map((n) => ({ anchor: n.anchor, path: n.path, value: n.value })),
+    notes: [],
+    pageOrder: base.model.pages.map((p) => p.key),
+    rotations: base.model.pages.map((p) => ({ page: p.key, rotate: p.rotate })),
+  };
+}
+
+/** Changes another part of the turn adds after the fill's, given how many new objects the fill's make. */
+export type MoreChanges = (
+  newObjects: number,
+) => { readonly changes: readonly ObjectChange[]; readonly notes: PdfEffect["notes"] } | string;
+
+/** The turn's update on its base, or why it cannot be written. */
+export function buildUpdate(
+  base: FillBase,
+  plan: FillPlan,
+  more: MoreChanges | null = null,
+): Built | FillRefused {
+  const { doc } = base;
+  const terminals = terminalFields(doc);
+  const widgets = new Map(terminals.map((t) => [t.ref, t.widgets]));
+  const flags = new Map(terminals.map((t) => [t.ref, t.flags]));
+  // A form a signature covers or an XFA layer draws keeps its fields' flags: only a plain form's box is set to wrap.
+  const mayWrap = base.model.signatures.length === 0 && plan.x.read.layer.kind === "none";
+  const uses = normalUses(doc, [...widgets.values()].flat());
+  const edits = new Edits();
+  const drawn: Drawn = {
+    changes: [],
+    fonts: new Set(),
+    cut: new Map(),
+    resized: new Map(),
+    wrapped: new Map(),
+    widened: new Map(),
+    belowPrinted: new Map(),
+    underPrint: new Set(),
+    overRules: new Set(),
+  };
+  for (const w of plan.writes.values()) {
+    valueEdits(doc, edits, w);
+    stateEdits(doc, edits, w, widgets.get(w.field.ref) ?? []);
+    const may = { may: mayWrap, flags: flags.get(w.field.ref) ?? 0 };
+    const fit = fitEdits(doc, base.model, edits, drawn, w, may);
+    drawEdits(doc, edits, w, uses, drawn, fit, base.model);
+  }
+  const datasets = splicedDatasets(doc, plan.x, plan.nodes);
+  if (datasets !== null && "failed" in datasets)
+    return refused({
+      code: "xfa_unbound",
+      fields: plan.nodes.map((n) => n.anchor),
+      why: datasets.failed,
+    });
+  const own = [
+    ...drawn.changes,
+    ...edits.changes(doc),
+    ...(datasets === null
+      ? []
+      : [{ ref: datasets.ref, value: datasets.value, why: "datasets" as const }]),
+  ];
+  const extra = more?.(own.filter((c) => c.ref === "new").length) ?? { changes: [], notes: [] };
+  if (typeof extra === "string")
+    return refused({ code: "core_fault", guard: "post_write_check", id: `notes: ${extra}` });
+  const changes = [...own, ...extra.changes];
+  const { bytes, added } = doc.append(changes);
+  return {
+    ok: true,
+    bytes,
+    changes,
+    added,
+    effect: { ...effectOf(base, plan, changes), notes: extra.notes },
+    drawnIn: [...drawn.fonts],
+    cut: [...drawn.cut].map(([anchor, what]) => ({ anchor, what })),
+    resized: [...drawn.resized].map(([anchor, r]) => ({ anchor, ...r })),
+    wrapped: [...drawn.wrapped].map(([anchor, r]) => ({ anchor, ...r })),
+    widened: [...drawn.widened].map(([anchor, r]) => ({ anchor, ...r })),
+    belowPrinted: [...drawn.belowPrinted].map(([anchor, r]) => ({ anchor, ...r })),
+    underPrint: [...drawn.underPrint],
+    overRules: [...drawn.overRules],
+  };
+}

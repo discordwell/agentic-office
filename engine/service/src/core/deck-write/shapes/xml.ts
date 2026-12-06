@@ -1,0 +1,158 @@
+// A new shape's markup (ECMA-376 Part 1), as PowerPoint writes an inserted shape: p:sp with its preset geometry,
+// fill and line in theme colours, and its text centred in it or, for a card, from its top with its own insets; a
+// text box; a line or arrow as p:cxnSp joined to nothing; a group whose child space is its own box, so its members
+// keep their slide places. A composed piece may carry an icon's custom geometry, a line drawn with round caps,
+// spaced capitals and a lighter theme colour.
+import type { Box } from "@agentic-office/types";
+import { escapeAttribute, escapeText } from "../../xml/escape.ts";
+import type { Paint } from "./paint.ts";
+
+/** The slide's prefixes with their colons, and the language its text is in. */
+export interface Px {
+  readonly p: string;
+  readonly a: string;
+  readonly lang: string;
+}
+export interface Para {
+  readonly text: string;
+  readonly sizePt: number | null;
+  readonly bold: boolean;
+  readonly color: Paint;
+  readonly align: "l" | "ctr" | "r";
+  /** Space after, in hundredths of a point; absent: the paragraph's own. */
+  readonly after?: number;
+  /** Space before, in hundredths of a point; absent: the paragraph's own. */
+  readonly before?: number;
+  /**
+   * Capitals, with this spacing in hundredths of a point: 0 for a badge, since added spacing breaks a page's text into
+   * letters for a reader of its PDF.
+   */
+  readonly caps?: number;
+  /** The run's face: "+mj-lt" for the theme's heading face; absent: the theme's body face. */
+  readonly font?: string;
+}
+export interface Insets {
+  readonly l: number;
+  readonly t: number;
+  readonly r: number;
+  readonly b: number;
+}
+
+const xfrm = (a: string, b: Box, child: boolean): string =>
+  `<${a}xfrm><${a}off x="${b.x}" y="${b.y}"/><${a}ext cx="${b.w}" cy="${b.h}"/>` +
+  (child ? `<${a}chOff x="${b.x}" y="${b.y}"/><${a}chExt cx="${b.w}" cy="${b.h}"/>` : "") +
+  `</${a}xfrm>`;
+
+/** lumMod and lumOff of a lighter colour: muted text at two thirds, a faint hairline at a fifth. */
+const MODS = { muted: [65_000, 35_000], faint: [20_000, 80_000] } as const;
+
+export function fillXml(a: string, p: Paint): string {
+  if (p === "none") return `<${a}noFill/>`;
+  const m = p.mod === undefined ? null : MODS[p.mod];
+  const mods = m === null ? "" : `<${a}lumMod val="${m[0]}"/><${a}lumOff val="${m[1]}"/>`;
+  return mods === ""
+    ? `<${a}solidFill><${a}schemeClr val="${p.ref}"/></${a}solidFill>`
+    : `<${a}solidFill><${a}schemeClr val="${p.ref}">${mods}</${a}schemeClr></${a}solidFill>`;
+}
+
+function lineXml(a: string, p: Paint | null, w: number, arrow: boolean, round = false): string {
+  if (p === null) return "";
+  if (p === "none") return `<${a}ln><${a}noFill/></${a}ln>`;
+  const cap = round ? ' cap="rnd"' : "";
+  const join = round ? `<${a}round/>` : "";
+  return `<${a}ln w="${w}"${cap}>${fillXml(a, p)}${join}${arrow ? `<${a}tailEnd type="triangle"/>` : ""}</${a}ln>`;
+}
+
+function paraXml(x: Px, para: Para): string {
+  const { a } = x;
+  const sz = para.sizePt === null ? "" : ` sz="${Math.round(para.sizePt * 100)}"`;
+  const b = para.bold ? ' b="1"' : "";
+  const caps = para.caps === undefined ? "" : ` cap="all" spc="${para.caps}"`;
+  const props = `lang="${escapeAttribute(x.lang)}"${sz}${b}${caps} dirty="0"`;
+  const face = para.font === undefined ? "" : `<${a}latin typeface="${para.font}"/>`;
+  const run =
+    para.text === ""
+      ? `<${a}endParaRPr ${props}/>`
+      : `<${a}r><${a}rPr ${props}>${fillXml(a, para.color)}${face}</${a}rPr><${a}t>${escapeText(para.text)}</${a}t></${a}r>`;
+  const space = (el: string, v: number | undefined): string =>
+    v === undefined ? "" : `<${a}${el}><${a}spcPts val="${v}"/></${a}${el}>`;
+  const inner = `${space("spcBef", para.before)}${space("spcAft", para.after)}`;
+  const pPr =
+    inner === ""
+      ? `<${a}pPr algn="${para.align}"/>`
+      : `<${a}pPr algn="${para.align}">${inner}</${a}pPr>`;
+  return `<${a}p>${pPr}${run}</${a}p>`;
+}
+
+function bodyXml(x: Px, s: SpSpec): string {
+  if (s.paras.length === 0) return "";
+  const { p, a } = x;
+  const i = s.insets;
+  const ins = i === undefined ? "" : ` lIns="${i.l}" tIns="${i.t}" rIns="${i.r}" bIns="${i.b}"`;
+  return (
+    `<${p}txBody><${a}bodyPr wrap="square"${ins} rtlCol="0" anchor="${s.anchor}"><${a}noAutofit/></${a}bodyPr><${a}lstStyle/>` +
+    `${s.paras.map((q) => paraXml(x, q)).join("")}</${p}txBody>`
+  );
+}
+
+export interface SpSpec {
+  readonly id: number;
+  readonly name: string;
+  readonly prst: string;
+  readonly box: Box;
+  readonly fill: Paint;
+  readonly line: Paint | null;
+  readonly paras: readonly Para[];
+  readonly anchor: "t" | "ctr" | "b";
+  readonly textBox: boolean;
+  /** In EMU; absent: PowerPoint's default insets. */
+  readonly insets?: Insets;
+  /** The preset's adjust value; absent: its default. */
+  readonly adj?: number;
+  /** An icon's a:custGeom in place of the preset, drawn by its line alone. */
+  readonly geom?: string;
+  /** The line's width in EMU; absent: 1 pt. Round caps and joins when `geom` is set. */
+  readonly lineW?: number;
+  /** p:cNvPr descr, a picture-like piece's description. */
+  readonly descr?: string;
+}
+
+const avXml = (a: string, adj: number | undefined): string =>
+  adj === undefined
+    ? `<${a}avLst/>`
+    : `<${a}avLst><${a}gd name="adj" fmla="val ${adj}"/></${a}avLst>`;
+
+export function spXml(x: Px, s: SpSpec): string {
+  const { p, a } = x;
+  const descr = s.descr === undefined ? "" : ` descr="${escapeAttribute(s.descr)}"`;
+  const geometry = s.geom ?? `<${a}prstGeom prst="${s.prst}">${avXml(a, s.adj)}</${a}prstGeom>`;
+  const line = lineXml(a, s.line, s.lineW ?? 12_700, false, s.geom !== undefined);
+  return (
+    `<${p}sp><${p}nvSpPr><${p}cNvPr id="${s.id}" name="${escapeAttribute(s.name)}"${descr}/><${p}cNvSpPr${s.textBox ? ' txBox="1"' : ""}/><${p}nvPr/></${p}nvSpPr>` +
+    `<${p}spPr>${xfrm(a, s.box, false)}${geometry}${fillXml(a, s.fill)}${line}</${p}spPr>` +
+    `${bodyXml(x, s)}</${p}sp>`
+  );
+}
+
+/** A line or arrow from the box's top left to its bottom right, joined to no piece; 2 pt unless `w` says. */
+export function cxnXml(
+  x: Px,
+  s: { id: number; name: string; box: Box; line: Paint; arrow: boolean; w?: number },
+): string {
+  const { p, a } = x;
+  return (
+    `<${p}cxnSp><${p}nvCxnSpPr><${p}cNvPr id="${s.id}" name="${escapeAttribute(s.name)}"/><${p}cNvCxnSpPr/><${p}nvPr/></${p}nvCxnSpPr>` +
+    `<${p}spPr>${xfrm(a, s.box, false)}<${a}prstGeom prst="${s.arrow ? "straightConnector1" : "line"}"><${a}avLst/></${a}prstGeom>${lineXml(a, s.line, s.w ?? 25_400, s.arrow)}</${p}spPr></${p}cxnSp>`
+  );
+}
+
+export function groupXml(
+  x: Px,
+  g: { id: number; name: string; box: Box; members: string },
+): string {
+  const { p, a } = x;
+  return (
+    `<${p}grpSp><${p}nvGrpSpPr><${p}cNvPr id="${g.id}" name="${escapeAttribute(g.name)}"/><${p}cNvGrpSpPr/><${p}nvPr/></${p}nvGrpSpPr>` +
+    `<${p}grpSpPr>${xfrm(a, g.box, true)}</${p}grpSpPr>${g.members}</${p}grpSp>`
+  );
+}

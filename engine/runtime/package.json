@@ -1,0 +1,22 @@
+{
+  "name": "@agentic-office/runtime",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*/index.ts"
+  },
+  "dependencies": {
+    "@agentic-office/contracts": "workspace:*",
+    "@agentic-office/files": "workspace:*",
+    "@agentic-office/ids": "workspace:*",
+    "@agentic-office/service": "workspace:*",
+    "@agentic-office/tools": "workspace:*",
+    "@agentic-office/types": "workspace:*",
+    "@embedpdf/pdfium": "catalog:",
+    "@ironcalc/wasm-xlsx": "catalog:",
+    "fflate": "catalog:",
+    "pdfjs-dist": "catalog:",
+    "zod": "catalog:"
+  }
+}

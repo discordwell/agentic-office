@@ -1,0 +1,85 @@
+// A look written on one paragraph of a slide: every text run's a:rPr and the paragraph's a:pPr, through deck-write's
+// BodyWork, so a body is spliced once whatever the batch writes in it. A value is stated, or dropped (null) so the
+// paragraph takes its class's value from the chain. Proofing marks go from the runs a write rewrites, as deck-write's
+// writes drop them.
+import type { AnchorId, DeckNodeKind, OpId } from "@agentic-office/types";
+import { newEl, writeEl } from "../../deck-write/el.ts";
+import type { Item, Para } from "../../deck-write/para.ts";
+import { paragraphAnchor, type BodyLoc } from "../../deck-write/units.ts";
+import { proofed } from "../../deck-write/words.ts";
+import { setPara, setRun, type LookSet } from "./sets.ts";
+import type { LookWork } from "./work.ts";
+
+/** The paragraph with the set applied, or null when it already reads so. */
+export function withSet(para: Para, set: LookSet): Para | null {
+  const pfx = para.pfx;
+  let changed = false;
+  const items = para.items.map((x): Item => {
+    if (x.kind !== "run" || Object.keys(set.run).length === 0) return x;
+    const before = x.rPr ?? newEl(`${pfx}rPr`);
+    const after = setRun(before, set.run, pfx);
+    if (writeEl(after) === writeEl(before)) return x;
+    changed = true;
+    const rPr = proofed(after);
+    return {
+      ...x,
+      rPr: rPr !== null && rPr.attrs.length === 0 && rPr.kids.length === 0 ? null : rPr,
+      raw: null,
+    };
+  });
+  let pPr = para.pPr;
+  if (Object.keys(set.para).length > 0) {
+    const before = pPr ?? newEl(`${pfx}pPr`);
+    const after = setPara(before, set.para, pfx);
+    if (writeEl(after) !== writeEl(before)) {
+      changed = true;
+      pPr = after.attrs.length === 0 && after.kids.length === 0 && para.pPr === null ? null : after;
+    }
+  }
+  return changed ? { ...para, items, pPr } : null;
+}
+
+/** The unit that stands for a body's paragraph: its own anchor, or its piece's, cell's or notes'. */
+export function paragraphUnit(
+  w: LookWork,
+  loc: BodyLoc,
+  p: number,
+): { anchor: AnchorId; kind: DeckNodeKind } {
+  const anchor = paragraphAnchor(w.d.bound, loc, p);
+  if (anchor !== loc.holder) return { anchor, kind: "paragraph" };
+  const kind: DeckNodeKind =
+    loc.path[0] === -1
+      ? "notes"
+      : loc.cell !== null
+        ? "cell"
+        : loc.path.length > 1
+          ? "member"
+          : "piece";
+  return { anchor, kind };
+}
+
+/** Writes the set on paragraph p of the body for op `id`; false when the paragraph already reads so. */
+export function writeParagraph(
+  w: LookWork,
+  loc: BodyLoc,
+  p: number,
+  set: LookSet,
+  id: OpId,
+): boolean {
+  const body = w.d.body(loc);
+  const slot = body.at(p);
+  const next = withSet(slot.para, set);
+  if (next === null) return false;
+  body.write(slot, next, id);
+  const u = paragraphUnit(w, loc, p);
+  w.d.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
+  if (loc.piece !== null) {
+    const top = w.d.bound.anchorOf(
+      loc.slide.key,
+      loc.path.length > 1 ? "member" : "piece",
+      loc.path,
+    );
+    w.changed(loc.slide, top);
+  }
+  return true;
+}

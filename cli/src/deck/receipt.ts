@@ -1,0 +1,130 @@
+// A deck save's receipt in the folder's words: each line written, each line not written with the engine's whole
+// reason, the ⚑ lines new on the slides the save changed, and what the engine proved unchanged.
+import type { DeckApplied } from "@agentic-office/contracts";
+import type { At, Problem } from "./change.ts";
+import type { Sent } from "./send.ts";
+
+/** At most this many written lines are listed; the rest are counted. */
+const LISTED = 30;
+
+const where = (at: At): string => (at.line === null ? at.file : `${at.file} line ${at.line}`);
+
+/** The ⚑ lines of a slide file, with the piece line each sits under. */
+function flagsOf(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  let piece = "";
+  text.split("\n").forEach((l, i) => {
+    const s = l.trim();
+    if (/^\{[a-z0-9]+\} /u.test(s) && / · x [\d.-]+ y /u.test(s)) piece = s.split(" · ")[0] ?? "";
+    if (s.startsWith("⚑")) out.set(`${piece} ${s}`, `line ${i + 1} ${piece}: ${s}`);
+  });
+  return out;
+}
+
+/**
+ * The ⚑ lines on the touched slides' new files that their files before the save did not hold; an overlap is named
+ * with the others on its slide (overlaps.ts).
+ */
+export function newFlags(
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, { readonly file: string; readonly text: string }>,
+): string[] {
+  const out: string[] = [];
+  for (const [slide, now] of after) {
+    const had = flagsOf(before.get(slide) ?? "");
+    for (const [key, line] of flagsOf(now.text))
+      if (!had.has(key) && !line.includes(": ⚑ in front of ")) out.push(`- ${now.file} ${line}`);
+  }
+  return out;
+}
+
+/** What the applied writes proved: the slides and the deck's shared parts no write changed. */
+function proven(applied: readonly DeckApplied[], slides: number, touched: number): string | null {
+  const facts = applied.flatMap((a) => a.surfaces);
+  if (facts.length === 0) return null;
+  const named = facts.filter((f) => "named" in f.surface);
+  const sharedChanged = named.some((f) => f.state !== "proven_unchanged");
+  const others = Math.max(0, slides - touched);
+  const parts = [
+    ...(others > 0 ? [`the other ${others} slide${others === 1 ? "" : "s"}`] : []),
+    ...(sharedChanged ? [] : ["the layouts, the masters and the theme"]),
+  ];
+  return parts.length === 0 ? null : `Proven unchanged: ${parts.join(", ")}.`;
+}
+
+export interface ReceiptOf {
+  readonly name: string;
+  /** Its written lines are those the file read back holds; its refused ones every line it does not. */
+  readonly sent: Sent;
+  readonly problems: readonly Problem[];
+  readonly flags: readonly string[];
+  readonly slides: number;
+  readonly touched: number;
+  /** The checks of the file that the deck this save made failed, so nothing was written; empty when it was. */
+  readonly failed: readonly string[];
+  /** What the save's checks could not confirm, a fault the file held before this save among them. */
+  readonly unconfirmed: readonly string[];
+  /** Written lines the file spells with no-break spaces where the line has spaces, or the other way. */
+  readonly respelled: readonly { readonly at: At; readonly now: string }[];
+}
+
+function headOf(x: ReceiptOf, notWritten: number): string[] {
+  const n = x.sent.written.filter((c) => c.quiet !== true).length;
+  if (x.failed.length > 0)
+    return [
+      `Not saved: ${x.name} is as it was. The deck this save made fails a check of the file, so the save wrote nothing:`,
+      ...x.failed.map((f) => `- ${f}`),
+      "Change what the check names, or the line that caused it, and save again.",
+    ];
+  if (n === 0 && notWritten === 0)
+    return [`Nothing to write: ${x.name} already holds what each changed line asks.`];
+  if (n === 0) return [`Not saved: no line of the folder was written to ${x.name}.`];
+  return [
+    `Saved ${x.name}: ${n} change${n === 1 ? "" : "s"} written${notWritten === 0 ? "" : `, ${notWritten} not`}.`,
+  ];
+}
+
+export function deckReceipt(x: ReceiptOf): string {
+  const { sent } = x;
+  const notWritten = sent.refused.length + x.problems.length;
+  const head = headOf(x, notWritten);
+  const written = sent.written
+    .filter((c) => c.quiet !== true)
+    .map((c) => `- ${where(c.at)}: ${c.what}`);
+  const shown =
+    written.length > LISTED
+      ? [
+          ...written.slice(0, LISTED),
+          `- and ${written.length - LISTED} more, each as the folder now shows it`,
+        ]
+      : written;
+  const refused = [
+    ...sent.refused.map((r) => `- ${where(r.change.at)}: ${r.change.what}. Not written: ${r.why}`),
+    ...x.problems.map((p) => `- ${where(p.at)}: not written: ${p.why}`),
+  ];
+  const proof =
+    x.failed.length > 0 || sent.written.length === 0
+      ? null
+      : proven(sent.applied, x.slides, x.touched);
+  return [
+    ...head,
+    ...shown,
+    ...(refused.length === 0
+      ? []
+      : [
+          "Not written, to fix and save again (a line you wrote stays as you wrote it; a line you deleted is back):",
+          ...refused,
+        ]),
+    ...(x.respelled.length === 0
+      ? []
+      : [
+          "Written, with the file's own spacing (⍽ a no-break space):",
+          ...x.respelled.map((r) => `- ${where(r.at)}: ${JSON.stringify(r.now)}`),
+        ]),
+    ...(x.flags.length === 0 ? [] : ["New ⚑ on the slides this save changed:", ...x.flags]),
+    ...(x.unconfirmed.length === 0
+      ? []
+      : ["Not confirmed by the save's checks:", ...x.unconfirmed.map((u) => `- ${u}`)]),
+    ...(proof === null ? [] : [proof]),
+  ].join("\n");
+}

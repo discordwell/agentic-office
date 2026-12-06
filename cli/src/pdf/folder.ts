@@ -1,0 +1,133 @@
+// A PDF's folder on disk: README.md, fields.md, notes.md and pages/NN.md laid out from the projection, each written
+// under a temporary name and renamed, the read-only ones with mode 0444. The layout is kept as the base in the state
+// folder: the version it was laid out from, each field and note entry, and each file's text, so a save knows what
+// the agent changed and an open after a person's change knows what to carry over.
+import { join } from "node:path";
+import type { PdfProjection } from "@agentic-office/contracts";
+import { marked } from "@agentic-office/contracts/pdf-view";
+import {
+  fieldsFile,
+  notesFile,
+  pdfGuide,
+  type FieldEntry,
+  type NoteEntry,
+} from "@agentic-office/service/ao/pdf";
+import { z } from "zod";
+import { changedFiles, textIn, writeFiles } from "../laid.ts";
+import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
+
+/** The files the agent may change. */
+export const EDITABLE = ["fields.md", "notes.md"] as const;
+
+export interface PdfBase {
+  readonly version: string;
+  readonly fields: readonly FieldEntry[];
+  readonly notes: readonly NoteEntry[];
+  /** Each laid-out file's text, by path. */
+  readonly files: Readonly<Record<string, string>>;
+}
+
+const FieldEntrySchema = z.strictObject({
+  anchor: z.string(),
+  fullName: z.string(),
+  name: z.string(),
+  page: z.number(),
+  prefix: z.string(),
+  value: z.string(),
+  kind: z.enum(["text", "box", "one", "several", "fixed"]),
+  expect: z.union([z.string(), z.boolean(), z.null()]),
+  why: z.nullable(z.string()),
+  place: z.exactOptional(z.strictObject({ note: z.nullable(z.string()), text: z.string() })),
+});
+const NoteEntrySchema = z.strictObject({
+  anchor: z.string(),
+  page: z.number(),
+  prefix: z.string(),
+  text: z.string(),
+  mine: z.boolean(),
+});
+const BaseSchema = z.strictObject({
+  schema: z.literal(1),
+  version: z.string(),
+  fields: z.array(FieldEntrySchema),
+  notes: z.array(NoteEntrySchema),
+  files: z.record(z.string(), z.string()),
+});
+
+const basePath = (p: Paths): string => join(p.state, "pdf-base.json");
+
+export function readBase(p: Paths): PdfBase | null {
+  return readJson(basePath(p), BaseSchema);
+}
+
+const pageFile = (page: number, of: number): string =>
+  `pages/${String(page).padStart(Math.max(2, String(of).length), "0")}.md`;
+
+/**
+ * One page's text blocks, one a line: a heading after `# `, the form's area as a pointer to fields.md, words a box
+ * covers marked where they stand; after the head, each black box the page's own content draws.
+ */
+function pageText(name: string, page: PdfProjection["pages"][number], of: number): string {
+  const head = `# Page ${page.page} of ${of} of ${name}${page.label === null ? "" : ` (labelled ${page.label})`}, read only`;
+  const boxes = page.boxes.map(
+    (b) => `{${b.anchor}} (a black box drawn in the page's content, not a note: ${b.words})`,
+  );
+  const blocks = page.blocks.map((b) => {
+    if (b.kind === "form_area") return `(the form's ${b.fields} fields here are in fields.md)`;
+    return b.kind === "heading" ? `# ${marked(b)}` : marked(b);
+  });
+  const none =
+    page.text === "scanned"
+      ? ["(a scan: no text to read)"]
+      : blocks.length === 0
+        ? ["(no text)"]
+        : [];
+  return `${[head, ...boxes, ...blocks, ...none].join("\n")}\n`;
+}
+
+export interface Layout {
+  readonly base: PdfBase;
+  /** Path to text, and whether the agent may change it. */
+  readonly files: ReadonlyMap<string, { readonly text: string; readonly editable: boolean }>;
+}
+
+export function layoutOf(name: string, version: string, x: PdfProjection): Layout {
+  const fields = fieldsFile(name, x);
+  const notes = notesFile(name, x);
+  const files = new Map<string, { text: string; editable: boolean }>([
+    ["README.md", { text: `${pdfGuide(x)}\n`, editable: false }],
+    ["fields.md", { text: fields.text, editable: true }],
+    ["notes.md", { text: notes.text, editable: true }],
+    ...x.pages.map(
+      (pg) =>
+        [
+          pageFile(pg.page, x.facts.pageCount),
+          { text: pageText(name, pg, x.facts.pageCount), editable: false },
+        ] as const,
+    ),
+  ]);
+  const texts = Object.fromEntries([...files].map(([path, f]) => [path, f.text]));
+  const base = { version, fields: fields.entries, notes: notes.entries, files: texts };
+  return { base, files };
+}
+
+/**
+ * The layout written: every file, but an editable one `keep` holds, which gets that text; a file no longer laid out
+ * is removed. Then the base, the layout's own texts.
+ */
+export function writeLayout(
+  p: Paths,
+  layout: Layout,
+  keep: ReadonlyMap<string, string> = new Map(),
+): void {
+  writeFiles(p.folder, layout.files, keep);
+  writeAtomic(basePath(p), `${JSON.stringify({ schema: 1, ...layout.base })}\n`);
+}
+
+/** The editable files whose text is not the base's, and the files the layout did not write. */
+export const unsavedOf = (p: Paths, base: PdfBase): string[] =>
+  changedFiles(p.folder, base.files, (path) => (EDITABLE as readonly string[]).includes(path));
+
+/** An editable file as the agent left it; the base's text when it is gone. */
+export const folderText = (p: Paths, base: PdfBase, path: (typeof EDITABLE)[number]): string =>
+  textIn(p.folder, path) ?? base.files[path] ?? "";

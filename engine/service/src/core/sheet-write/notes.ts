@@ -1,0 +1,218 @@
+// Cell notes written (ECMA-376 Part 1): each note a <comment> of the sheet's comments part, its author in <authors>,
+// and a VML shape Excel draws it with (its x:Row and x:Column from 0, hidden until hovered), all through the one
+// package writer. A sheet with no notes gets both parts, their relationships and <legacyDrawing>. VML is read and
+// spliced as text, as core/refs does: it need not be well formed. A note's text replaces the old one; a deleted
+// note's comment and shape go.
+import { columnLetters, type PartName } from "@agentic-office/types";
+import { relType, type PartPlan } from "../deck-write/parts.ts";
+import { nextPartName, XML_DECLARATION } from "../opc/edits.ts";
+import { packageParts, partBytes, relationshipsOf } from "../opc/index.ts";
+import { childNamed, childrenNamed, removal } from "../refs/sheet-xml.ts";
+import type { SheetModel } from "../sml/index.ts";
+import { relOfType } from "../sml/book-parts.ts";
+import { attributesOf, elementRange, escapeText, type XmlSplice } from "../xml/index.ts";
+import { textContent } from "../xml/access.ts";
+import type { XmlTokens } from "../xml/tokenize.ts";
+import { cellPrefix } from "./rows.ts";
+
+const SML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const COMMENTS_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml";
+const VML_TYPE = "application/vnd.openxmlformats-officedocument.vmlDrawing";
+/** CT_Worksheet's children after <legacyDrawing>. */
+const AFTER_LEGACY = [
+  "legacyDrawingHF",
+  "drawingHF",
+  "picture",
+  "oleObjects",
+  "controls",
+  "webPublishItems",
+  "tableParts",
+  "extLst",
+];
+const SHAPE = /<(?:[\w.-]+:)?shape\b[\s\S]*?<\/(?:[\w.-]+:)?shape>/gu;
+
+export interface NoteWrite {
+  readonly row: number;
+  readonly col: number;
+  /** null deletes the cell's note. */
+  readonly text: string | null;
+}
+
+const refOf = (n: NoteWrite): string => `${columnLetters(n.col)}${n.row}`;
+const commentXml = (p: string, n: NoteWrite, author: number | string): string =>
+  `<${p}comment ref="${refOf(n)}" authorId="${author}"><${p}text><${p}t xml:space="preserve">${escapeText(n.text ?? "")}</${p}t></${p}text></${p}comment>`;
+
+function shapeXml(id: number, n: NoteWrite): string {
+  const [r0, c0] = [n.row - 1, n.col - 1];
+  const anchor = `${c0 + 1}, 15, ${Math.max(r0 - 1, 0)}, 10, ${c0 + 3}, 15, ${r0 + 3}, 4`;
+  return (
+    `<v:shape id="_x0000_s${id}" type="#_x0000_t202" style="position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:108pt;height:59.25pt;z-index:${id};visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">` +
+    `<v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox>` +
+    `<x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>${anchor}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>${r0}</x:Row><x:Column>${c0}</x:Column></x:ClientData></v:shape>`
+  );
+}
+
+const vmlText = (data: number, shapes: string): string =>
+  `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">` +
+  `<o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="${data}"/></o:shapelayout>` +
+  `<v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>${shapes}</xml>`;
+
+const textOfPart = (plan: PartPlan, part: PartName): string => {
+  const b = partBytes(plan.doc, part);
+  return b?.ok === true ? new TextDecoder("utf-8").decode(b.bytes) : "";
+};
+
+/** The next free VML block: one above every idmap a VML part of the package names. */
+function nextBlock(plan: PartPlan): number {
+  let top = 0;
+  for (const p of packageParts(plan.doc))
+    if (p.name.toLowerCase().endsWith(".vml"))
+      for (const m of textOfPart(plan, p.name).matchAll(/idmap\b[^>]*\bdata="([\d,]+)"/gu))
+        for (const d of (m[1] ?? "").split(",")) top = Math.max(top, Number(d) || 0);
+  return top + 1;
+}
+
+/** The VML text with each write's shape added after id `first`, or taken off; a changed note keeps its shape. */
+function vmlAfter(
+  text: string,
+  writes: readonly NoteWrite[],
+  had: ReadonlySet<string>,
+  first: number,
+): string {
+  const at = (s: string) => {
+    const row = /<(?:[\w.-]+:)?Row>(\d+)</u.exec(s)?.[1];
+    const col = /<(?:[\w.-]+:)?Column>(\d+)</u.exec(s)?.[1];
+    return row === undefined || col === undefined ? "" : `${Number(row) + 1},${Number(col) + 1}`;
+  };
+  const gone = new Set(writes.filter((w) => w.text === null).map((w) => `${w.row},${w.col}`));
+  let out = text.replace(SHAPE, (s) => (/ObjectType="Note"/u.test(s) && gone.has(at(s)) ? "" : s));
+  let id = Math.max(first, ...[...out.matchAll(/_x0000_s(\d+)/gu)].map((m) => Number(m[1])));
+  const added = writes
+    .filter((w) => w.text !== null && !had.has(`${w.row},${w.col}`))
+    .map((w) => shapeXml(++id, w))
+    .join("");
+  const end = out.lastIndexOf("</xml>");
+  if (added !== "")
+    out = end < 0 ? `${out}${added}` : `${out.slice(0, end)}${added}${out.slice(end)}`;
+  return out;
+}
+
+/** The author a comment names, which a replaced comment keeps; `id` when it names none. */
+const authorIdOf = (t: XmlTokens, el: number, id: number): string =>
+  attributesOf(t, el).find((a) => a.name === "authorId")?.raw ?? String(id);
+
+/** <author> added at the end of <authors>. */
+function authorSplice(t: XmlTokens, authors: number, p: string, author: string): XmlSplice {
+  const end = t.start[t.pair[authors] ?? authors] ?? 0;
+  return { from: end, to: end, text: `<${p}author>${escapeText(author)}</${p}author>` };
+}
+
+/**
+ * The comments part's edits: each write's comment replaced, removed or appended. A replaced comment keeps its
+ * author; only an appended one takes `author`, added once to <authors>.
+ */
+function commentsSplices(
+  plan: PartPlan,
+  part: PartName,
+  writes: readonly NoteWrite[],
+  author: string,
+): void {
+  const t: XmlTokens = plan.tokens(part);
+  const p = cellPrefix(t);
+  const authors = childNamed(t, t.root, "authors");
+  const names = authors === undefined ? [] : childrenNamed(t, authors, "author");
+  const known = names.findIndex((a) => textContent(t, a) === author);
+  const id = known >= 0 ? known : names.length;
+  const list = childNamed(t, t.root, "commentList");
+  const comments = list === undefined ? [] : childrenNamed(t, list, "comment");
+  const fresh: string[] = [];
+  for (const w of writes) {
+    const el = comments.find(
+      (c) => attributesOf(t, c).find((a) => a.name === "ref")?.raw === refOf(w),
+    );
+    if (el !== undefined)
+      plan.splice(
+        part,
+        w.text === null
+          ? removal(t, el)
+          : { ...elementRange(t, el), text: commentXml(p, w, authorIdOf(t, el, id)) },
+      );
+    else if (w.text !== null) fresh.push(commentXml(p, w, id));
+  }
+  if (fresh.length === 0) return;
+  if (known < 0 && authors !== undefined) plan.splice(part, authorSplice(t, authors, p, author));
+  const at =
+    list === undefined
+      ? (t.start[t.pair[t.root] ?? t.root] ?? 0)
+      : (t.start[t.pair[list] ?? list] ?? 0);
+  const text =
+    list === undefined ? `<${p}commentList>${fresh.join("")}</${p}commentList>` : fresh.join("");
+  plan.splice(part, { from: at, to: at, text });
+}
+
+/** A new comments part and VML part for a sheet that has neither, with their relationships and <legacyDrawing>. */
+function freshParts(
+  plan: PartPlan,
+  sheet: SheetModel & { readonly part: PartName },
+  writes: readonly NoteWrite[],
+  author: string,
+  used: string[],
+): void {
+  const comments = nextPartName(plan.doc, "/xl/", "comments", "xml", used);
+  used.push(comments);
+  const list = writes
+    .filter((w) => w.text !== null)
+    .map((w) => commentXml("", w, 0))
+    .join("");
+  plan.add(
+    comments,
+    `${XML_DECLARATION}<comments xmlns="${SML}"><authors><author>${escapeText(author)}</author></authors><commentList>${list}</commentList></comments>`,
+    COMMENTS_TYPE,
+  );
+  plan.relate(sheet.part, relType("comments"), { part: comments });
+  const vml = relOfType(relationshipsOf(plan.doc, sheet.part), "vmlDrawing")?.part;
+  if (vml != null) {
+    const text = vmlAfter(textOfPart(plan, vml), writes, new Set(), 1024);
+    plan.copy(vml, new TextEncoder().encode(text), null);
+    return;
+  }
+  const name = nextPartName(plan.doc, "/xl/drawings/", "vmlDrawing", "vml", used);
+  used.push(name);
+  const block = nextBlock(plan);
+  plan.add(name, vmlText(block, vmlAfter("", writes, new Set(), block * 1024)), VML_TYPE);
+  const rid = plan.relate(sheet.part, relType("vmlDrawing"), { part: name });
+  const t = plan.tokens(sheet.part);
+  const next = AFTER_LEGACY.map((n) => childNamed(t, t.root, n)).find((el) => el !== undefined);
+  const at =
+    next === undefined ? (t.start[t.pair[t.root] ?? t.root] ?? 0) : elementRange(t, next).from;
+  plan.splice(sheet.part, {
+    from: at,
+    to: at,
+    text: `<${cellPrefix(t)}legacyDrawing xmlns:r="${R}" r:id="${rid}"/>`,
+  });
+}
+
+/** The sheet's notes as `writes` say, by `author`; `had` holds the cells that held a note, "row,col". */
+export function writeNotes(
+  plan: PartPlan,
+  sheet: SheetModel,
+  writes: readonly NoteWrite[],
+  author: string,
+  had: ReadonlySet<string>,
+  used: string[],
+): void {
+  if (sheet.part === null) throw new RangeError(`sheet ${sheet.name} has no part`);
+  const rels = relationshipsOf(plan.doc, sheet.part);
+  const comments = relOfType(rels, "comments")?.part;
+  if (comments == null) {
+    freshParts(plan, { ...sheet, part: sheet.part }, writes, author, used);
+    return;
+  }
+  commentsSplices(plan, comments, writes, author);
+  const vml = relOfType(rels, "vmlDrawing")?.part;
+  if (vml != null) {
+    const text = vmlAfter(textOfPart(plan, vml), writes, had, 1024);
+    plan.copy(vml, new TextEncoder().encode(text), null);
+  }
+}

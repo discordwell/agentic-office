@@ -1,0 +1,34 @@
+// core/pml: the PresentationML reader and the deck model, placeholder matching and names, the inheritance
+// resolver, the kept-unit scanner and hidden facts.
+export type * from "./model.ts";
+export { drawColor, type ColorContext } from "./color.ts";
+export {
+  declaredPara,
+  declaredRun,
+  effectiveBody,
+  effectiveBox,
+  effectivePara,
+  effectiveRun,
+  faceOf,
+  pieceAt,
+  type DeclaredFrom,
+  type EffectivePara,
+  type EffectiveRun,
+  type LookSource,
+  type TextAt,
+} from "./inherit.ts";
+export { bandsOf } from "./inherit-chain.ts";
+export {
+  layoutMatch,
+  layoutOf,
+  masterMatch,
+  masterOf,
+  masterType,
+  matchPlaceholder,
+  placeholderName,
+  unmatchedPlaceholders,
+  type Matched,
+  type PhRef,
+} from "./match.ts";
+export { placeholderNames, type Placed } from "./names.ts";
+export { readDeck, type DeckRead } from "./read.ts";

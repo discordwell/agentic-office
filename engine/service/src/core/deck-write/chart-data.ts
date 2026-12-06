@@ -1,0 +1,249 @@
+// chart_data: a chart's series set, added or taken out and its categories given again, written to its embedded
+// workbook through the workbook core and to the chart part's references and caches, so PowerPoint and LibreOffice
+// draw the same points as the workbook holds. A chart whose data is a workbook outside the file that the application
+// reloads is refused; one with no workbook, or a linked one it does not reload, is edited in its caches, which is
+// all a viewer reads. A numberFormat sets the value axis's format and the caches'.
+import type { ChartKeptWhy, RefusalReason } from "@agentic-office/contracts";
+import type { DeckChartOp, DeckChartSeriesIn, OpId, PartName } from "@agentic-office/types";
+import {
+  axisFormatSplice,
+  blockCells,
+  blockOf,
+  chartSource,
+  dataSplices,
+  openEmbedded,
+  paletteOf,
+  refsAfter,
+  type Block,
+  type ChartRead,
+  type DataOut,
+  type Refs,
+} from "../charts/index.ts";
+import { generalText } from "../sml/index.ts";
+import { drawable } from "./chart-look.ts";
+import { chartClash, chartOf, chartUnit } from "./chart-words.ts";
+import { mismatch, pieceExpectOk, pieceLabels } from "./expect.ts";
+import { wrongUnit } from "./target.ts";
+import { unitAt } from "./units.ts";
+import type { DeckWork } from "./work.ts";
+
+type DataOp = Extract<DeckChartOp, { op: "chart_data" }>;
+type Table = {
+  readonly categories: readonly string[];
+  readonly series: readonly (DeckChartSeriesIn & { readonly from: number | null })[];
+};
+
+/** The plots whose data deck.chart writes: one series of points per category. */
+const DATA_PLOTS = new Set([
+  "barChart",
+  "bar3DChart",
+  "lineChart",
+  "line3DChart",
+  "pieChart",
+  "pie3DChart",
+  "doughnutChart",
+  "areaChart",
+  "area3DChart",
+  "radarChart",
+]);
+const PIES = new Set(["pieChart", "pie3DChart", "doughnutChart"]);
+
+const kept = (anchor: DataOp["anchor"], why: ChartKeptWhy, detail: string): RefusalReason => ({
+  code: "chart_not_editable",
+  anchor,
+  why,
+  detail,
+});
+const invalid = (path: string, problem: string, expected: string): RefusalReason => ({
+  code: "invalid_input",
+  issues: [{ path, problem, expected, didYouMean: null }],
+});
+
+const nameOf = (r: ChartRead, i: number): string => r.series[i]?.name?.text ?? `series ${i + 1}`;
+const pointText = (v: string | number | null): string =>
+  v === null ? "" : typeof v === "number" ? generalText(v) : v;
+
+/** The chart's table after the op, or the refusal: kept series first in their order, then new ones as sent. */
+function tableAfter(op: DataOp, read: ChartRead, index: number): Table | RefusalReason {
+  const was = (read.series[0]?.categories.points ?? []).map(pointText);
+  const cats = op.categories ?? was;
+  const at = `ops[${index}]`;
+  const names = read.series.map((_, i) => nameOf(read, i));
+  const unknown = op.remove.filter((n) => !names.includes(n));
+  if (unknown.length > 0)
+    return invalid(
+      `${at}.remove`,
+      `no series "${unknown.join('", "')}"`,
+      `one of: "${names.join('", "')}"`,
+    );
+  const sent = new Map(op.series.map((s) => [s.name, s]));
+  for (const s of op.series)
+    if (s.values.length !== cats.length)
+      return invalid(
+        `${at}.series`,
+        `"${s.name}" has ${s.values.length} values for ${cats.length} categories`,
+        `one value per category, in order: ${cats.join(", ")}`,
+      );
+  const series: Table["series"][number][] = [];
+  for (const [i, name] of names.entries()) {
+    if (op.remove.includes(name)) continue;
+    const given = sent.get(name);
+    if (given !== undefined) {
+      series.push({ ...given, from: i });
+      continue;
+    }
+    const old = read.series[i]?.values.points ?? [];
+    const values: (number | null)[] = [];
+    for (const c of cats) {
+      const j = was.indexOf(c);
+      if (j < 0)
+        return invalid(
+          `${at}.series`,
+          `"${name}" has no value for the new category "${c}"`,
+          `"${name}" in series with one value per category`,
+        );
+      const v = old[j] ?? null;
+      values.push(typeof v === "number" ? v : null);
+    }
+    series.push({ name, values, from: i });
+  }
+  for (const s of op.series) if (!names.includes(s.name)) series.push({ ...s, from: null });
+  return { categories: cats, series };
+}
+
+type Booked =
+  | { block: Block | null; book: Parameters<typeof blockCells>[1]; to: PartName | null }
+  | RefusalReason;
+/** Where the data goes: the block its workbook holds, or none for a chart edited in its caches alone. */
+function blockFor(
+  w: DeckWork,
+  op: DataOp,
+  part: Parameters<typeof chartSource>[1],
+  read: ChartRead,
+): Booked {
+  const src = chartSource(w.state.doc, part, read);
+  if (src.kind === "linked" && read.autoUpdate)
+    return kept(
+      op.anchor,
+      "linked",
+      `its data is linked to ${src.target}, which PowerPoint reloads`,
+    );
+  const block = blockOf(read);
+  if (src.kind !== "embedded")
+    return { block: typeof block === "string" ? null : block, book: null, to: null };
+  if (typeof block === "string") return kept(op.anchor, "layout", block);
+  const book = openEmbedded(w.state.doc, src.part);
+  if (typeof book === "string") return kept(op.anchor, "workbook", `its workbook: ${book}`);
+  return { block, book: book.model, to: src.part };
+}
+
+type PieceUnit = NonNullable<ReturnType<typeof chartUnit>>;
+interface Target {
+  readonly u: PieceUnit;
+  readonly part: PartName;
+  readonly read: ChartRead;
+  readonly pie: string | null;
+}
+
+/** The chart the op names, read, of a kind whose data deck.chart writes; else the refusal. */
+function targetOf(w: DeckWork, op: DataOp): Target | RefusalReason {
+  const r = unitAt(w.bound, op.anchor);
+  if (!r.ok) return r.reason;
+  const u = chartUnit(r.value);
+  if (u === null) return wrongUnit(r.value, "a chart", null);
+  if (!pieceExpectOk(w.bound, u, op.expect))
+    return mismatch(w.bound, u.anchor, op.expect, pieceLabels(w.bound, u)[0] ?? "");
+  const chart = chartOf(w, u);
+  if (chart === null)
+    return kept(op.anchor, "kind", "it is a chart type this version does not read");
+  const plot = chart.read.plots[0];
+  if (chart.read.plots.length > 1)
+    return kept(op.anchor, "plots", `it combines ${chart.read.plots.length} chart types`);
+  if (plot === undefined || !DATA_PLOTS.has(plot.local))
+    return kept(op.anchor, "kind", `it is a ${plot?.words ?? "chart"} chart`);
+  return { u, ...chart, pie: PIES.has(plot.local) ? plot.words : null };
+}
+
+/** The read with every series' values in `code`, so the caches written again carry it. */
+const inFormat = (read: ChartRead, code: string | undefined): ChartRead =>
+  code === undefined
+    ? read
+    : {
+        ...read,
+        series: read.series.map((s) => ({ ...s, values: { ...s.values, formatCode: code } })),
+      };
+
+/** What the chart part is written to hold: the table, with the references the block gives or the ones it had. */
+function dataOut(op: DataOp, read: ChartRead, table: Table, refs: Refs | null): DataOut {
+  return {
+    colours: op.colours ?? "position",
+    categories: table.categories,
+    categoriesRef: refs?.categories ?? read.series[0]?.categories.ref ?? null,
+    series: table.series.map((s, i) => {
+      const was = s.from === null ? undefined : read.series[s.from];
+      return {
+        from: s.from,
+        name: s.name,
+        nameRef: refs?.series[i]?.name ?? was?.name?.ref ?? null,
+        values: s.values,
+        valuesRef: refs?.series[i]?.values ?? was?.values.ref ?? null,
+      };
+    }),
+  };
+}
+
+/** The table into the chart's workbook, when the op changes its data and the chart has one. */
+function writeBook(
+  w: DeckWork,
+  op: DataOp,
+  at: Exclude<Booked, RefusalReason>,
+  table: Table,
+): void {
+  if (op.series.length === 0 && op.remove.length === 0 && op.categories === undefined) return;
+  if (at.block === null || at.to === null) return;
+  const cells = blockCells(at.block, at.book, table.categories, table.series);
+  w.chartBook(at.to, op.anchor, cells.cells, cells.moves);
+}
+
+export function planChartData(
+  w: DeckWork,
+  op: DataOp,
+  index: number,
+  id: OpId,
+): RefusalReason | null {
+  const t = targetOf(w, op);
+  if ("code" in t) return t;
+  const { u, part, read } = t;
+  const fmt = op.numberFormat;
+  if (fmt !== undefined && !drawable(fmt))
+    return invalid(
+      `ops[${index}].numberFormat`,
+      `"${fmt}"`,
+      'an Excel code: "#,##0", "$#,##0" or "0.0%"',
+    );
+  const table = tableAfter(op, read, index);
+  if ("code" in table) return table;
+  if (t.pie !== null && table.series.length > 1)
+    return kept(
+      op.anchor,
+      "pie",
+      `a ${t.pie} chart draws one series, and this would give it ${table.series.length}`,
+    );
+  const at = blockFor(w, op, part, read);
+  if ("code" in at) return at;
+  const refs =
+    at.block === null ? null : refsAfter(at.block, table.categories.length, table.series.length);
+  const tokens = w.plan.tokens(part);
+  const palette = paletteOf(w.state.doc, part, tokens);
+  const splices = dataSplices(tokens, inFormat(read, fmt), dataOut(op, read, table, refs), palette);
+  if (typeof splices === "string") return kept(op.anchor, "plots", splices);
+  const clash = chartClash(w, part, "data", index, op.anchor);
+  if (clash !== null) return clash;
+  writeBook(w, op, at, table);
+  for (const s of splices) w.plan.splice(part, s);
+  const axis = read.axes.find((a) => a.kind === "value");
+  if (fmt !== undefined && axis !== undefined)
+    w.plan.splice(part, axisFormatSplice(tokens, axis.el, fmt));
+  w.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
+  return null;
+}

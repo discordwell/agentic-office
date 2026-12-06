@@ -1,0 +1,112 @@
+// Hand-set faces as a save reads them: a line's own face words in its [ ], over which each span's words lay, give
+// each text the face it will show; its style's values come off, so a face the style gives is no face. A field that
+// changed is set on its words, or taken off with null so their styles' shows.
+import type { InlineToken, RunLook } from "@agentic-office/contracts";
+import type { FolderLine, LineFaces } from "@agentic-office/contracts/folder";
+import {
+  faceWord,
+  isFaceWord,
+  isParaLookWord,
+  type FaceOf,
+} from "@agentic-office/contracts/marks";
+import type { AnchorId, DocOp } from "@agentic-office/types";
+import { plainFace, spanOf } from "../render/faces.ts";
+import { spanOps, type Kept } from "./marks.ts";
+import { unitsOf } from "./units.ts";
+
+/** The face words of a line's [ ], read as one face. */
+export function metaFace(meta: readonly string[]): RunLook {
+  const out: { -readonly [K in keyof RunLook]: RunLook[K] } = {};
+  for (const m of meta) faceWord(m, out);
+  return out;
+}
+
+/**
+ * A table line's face words, a reading of its cells' own face that a save never writes, changed or left out: the
+ * rest of the line is written and the save notes where fonts are set.
+ */
+export const tableFaceChanged = (line: FolderLine, was: FolderLine): boolean =>
+  line.kind === "fixed" &&
+  was.kind === "fixed" &&
+  (line.meta ?? []).filter(isFaceWord).join(" · ") !==
+    (was.meta ?? []).filter(isFaceWord).join(" · ");
+
+/** The like {anchor} a new line's [ ] may hold: the line it copies (diff/like.ts). */
+export const LIKE: RegExp = /^like \{([0-9a-z]{6})\}$/u;
+
+/**
+ * A new block copies its like whole, its paragraph's own look and its mark's run look (NewBlock.copy), when its line
+ * names it with [like {anchor}] or is a moved line, whose block keeps its indent, tabs and spacing.
+ */
+export const copied = (
+  like: AnchorId | null,
+  moved: string | null,
+  meta: readonly string[],
+): { readonly copy?: true } =>
+  like !== null && (moved !== null || meta.some((m) => LIKE.test(m))) ? { copy: true } : {};
+
+/** A line's [ ] without its face words, its indent and tab words, and its like: a rendering's looks and a copy. */
+export const withoutFaces = (meta: readonly string[]): string[] =>
+  meta.filter((m) => !isFaceWord(m) && !LIKE.test(m) && !isParaLookWord(m));
+
+/** Each text and tab with the face it will show: `own` under its span's words, its style's values taken off. */
+export function shownFaces(
+  tokens: readonly InlineToken[],
+  own: RunLook,
+  style: RunLook,
+): InlineToken[] {
+  return tokens.map((t): InlineToken => {
+    if (t.t === "link") return { ...t, children: shownFaces(t.children, own, style) };
+    if (t.t !== "text" && t.t !== "tab") return t;
+    const look = plainFace({ ...own, ...t.look }, style);
+    const faced = look === undefined ? {} : { look };
+    return t.t === "tab"
+      ? { t: "tab", ...faced, ...(t.marks === undefined ? {} : { marks: t.marks }) }
+      : { t: "text", text: t.text, marks: t.marks, ...faced };
+  });
+}
+
+/**
+ * The formats a new line's block takes once made, by "@j": each stretch of its words whose face, its own face words
+ * under its spans', is not plain. A line that names no face keeps the one its insert copies from the line it is like.
+ * A face the block already has is the core's no_change, which a save leaves out.
+ */
+export function newFaceOps(
+  meta: readonly string[],
+  tokens: readonly InlineToken[],
+  j: number,
+): DocOp[] {
+  const units = unitsOf(shownFaces(tokens, metaFace(meta), {}));
+  if (units.every((u) => u.look === undefined)) return [];
+  const kept: Kept[] = units.flatMap((u, i) => {
+    if (u.kind !== "text" && u.kind !== "tab") return [];
+    const { look: _drop, ...plain } = u;
+    return [{ at: i, slot: i, base: plain, now: u, fresh: true as const }];
+  });
+  return [...spanOps(`@${j}` as AnchorId, units, kept, FORMATS).ops];
+}
+const FORMATS: ReadonlySet<DocOp["op"]> = new Set(["format_runs"]);
+
+/**
+ * The format_runs that put a line's marks and faces back after its runs' own properties are cleared: each
+ * stretch of its words with one set of marks and one face, as the line shows them, in one operation, so no two
+ * formats of one batch meet on a run.
+ */
+export function restoredOps(
+  anchor: AnchorId,
+  meta: readonly string[],
+  tokens: readonly InlineToken[],
+): DocOp[] {
+  const units = unitsOf(shownFaces(tokens, metaFace(meta), {}));
+  const kept: Kept[] = units.flatMap((u, i) => {
+    if (u.kind !== "text" && u.kind !== "tab") return [];
+    const { look: _drop, ...plain } = u;
+    return [{ at: i, slot: i, base: { ...plain, marks: [] }, now: u }];
+  });
+  return [...spanOps(anchor, units, kept, FORMATS).ops];
+}
+
+/** How texts whose faces were made shown print again in a line with this own face. */
+export function printFace(own: RunLook, style: RunLook): FaceOf {
+  return spanOf({ style, own: plainFace(own, style) ?? {} } satisfies LineFaces);
+}

@@ -1,0 +1,82 @@
+// What a new chart on a slide shows without being asked: its values in a number format with thousands separators,
+// and the currency or percent sign when its title, series names or categories say which; a bar or column chart of a
+// few bars labels each bar and drops the value axis and its gridlines; and a title's "($)" goes when the labels say
+// it.
+import type { NewChartKind } from "@agentic-office/types";
+import { renderNumber } from "../sml/index.ts";
+
+export interface ChartLook {
+  /** The values' format code, which the value axis, the labels and the caches show. */
+  readonly format: string;
+  /** Each bar labelled with its value, with no value axis and no gridlines. */
+  readonly labelled: boolean;
+  /** The title, without a unit the labels and the axis now show. */
+  readonly title: string | null;
+}
+interface ChartIn {
+  readonly kind: NewChartKind;
+  readonly title: string | null;
+  readonly categories: readonly string[];
+  readonly series: readonly {
+    readonly name: string;
+    readonly values: readonly (number | null)[];
+  }[];
+  readonly numberFormat: string | null;
+}
+
+/** At most this many bars, in at most MOST_CATEGORIES groups, are labelled one by one. */
+const MOST_BARS = 12;
+const MOST_CATEGORIES = 8;
+const CURRENCY = /[$€£¥]/u;
+const PERCENT = /%|\bper ?cent\b/iu;
+/** A title's last words that only name the unit: "($)", "(in $)", "(%)". */
+const UNIT = /\s*\((?:in\s+)?(?:[$€£¥]|%|per ?cent)\)\s*$/iu;
+
+/** How many decimals the values carry, at most two. */
+function decimals(values: readonly number[]): number {
+  let most = 0;
+  for (const v of values) {
+    const frac = String(Math.abs(v)).split(".")[1] ?? "";
+    if (/e/iu.test(frac)) return 2;
+    most = Math.max(most, frac.length);
+  }
+  return Math.min(most, 2);
+}
+
+/** The unit the call's words name, when they name one kind only. */
+function unitOf(c: ChartIn): string | null {
+  const words = [c.title ?? "", ...c.series.map((s) => s.name), ...c.categories];
+  const money = words.map((w) => CURRENCY.exec(w)?.[0]).find((s) => s !== undefined) ?? null;
+  const percent = words.some((w) => PERCENT.test(w));
+  if (money !== null && percent) return null;
+  return percent ? "%" : money;
+}
+
+/** The format the values take: separators always, the sign their words name, the decimals they carry. */
+function formatOf(c: ChartIn): string {
+  const values = c.series.flatMap((s) => s.values.filter((v): v is number => v !== null));
+  const unit = unitOf(c);
+  const fraction = unit === "%" && values.every((v) => Math.abs(v) <= 1);
+  const d = decimals(fraction ? values.map((v) => Math.round(v * 1e6) / 1e4) : values);
+  const digits = d === 0 ? "#,##0" : `#,##0.${"0".repeat(d)}`;
+  if (unit === "%") return fraction ? `${digits.replace("#,##", "")}%` : `${digits}"%"`;
+  if (unit === "$") return `$${digits}`;
+  return unit === null ? digits : `"${unit}"${digits}`;
+}
+
+/** A format code the reads can draw, so the read shows the chart's values as a viewer sees them. */
+export const drawable = (code: string): boolean =>
+  "shown" in renderNumber({ kind: "number", n: -1234.5 }, code, false);
+
+export function chartLook(c: ChartIn): ChartLook {
+  const format = c.numberFormat ?? formatOf(c);
+  const bars = c.categories.length * c.series.length;
+  const labelled =
+    (c.kind === "bar" || c.kind === "column") &&
+    c.categories.length <= MOST_CATEGORIES &&
+    bars <= MOST_BARS;
+  const shows = /[$€£¥%]/u.test(format.replaceAll(/\[[^\]]*\]/gu, ""));
+  const cut = c.title?.replace(UNIT, "") ?? null;
+  const title = shows && cut !== null && cut !== "" ? cut : c.title;
+  return { format, labelled, title };
+}

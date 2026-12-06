@@ -1,0 +1,257 @@
+// format.md against its layout: a look line's added and removed words as one sheet.format target, a new line's words
+// as another, a changed width as a width target. Words a target cannot set are named, but for those a line states as
+// its cells have them already.
+import type { FormatTargetInput } from "@agentic-office/contracts";
+import { parseA1, type Area } from "@agentic-office/types";
+import type { WorkbookModel } from "../../core/sml/index.ts";
+import type { Problem, SheetEdit } from "./edits.ts";
+import type { LookLine, LooksLayout } from "./looks.ts";
+import { readRule, ruleEdits, type RuleLine } from "./rules.ts";
+import { shownLooks, type ShownLooks } from "./shown.ts";
+
+const PATH = "format.md";
+const SHOWN_ONLY =
+  /^(border|underlined|struck through|size \S+|font .+|indent \d+|align (?!left$|center$|right$)\S+)$/u;
+const HEX = /^[0-9A-Fa-f]{6}$/u;
+
+type Props = { -readonly [K in keyof FormatTargetInput]?: FormatTargetInput[K] };
+
+/** A word's prop as set, or as taken off; a string says why the word sets none. Shown words are the caller's. */
+function propOf(word: string, on: boolean, props: Props): string | null {
+  const [head = "", ...rest] = word.split(" ");
+  const value = rest.join(" ");
+  if (word === "bold" || word === "italic" || word === "wrap") props[word] = on;
+  else if (head === "number") props.numberFormat = on ? value : "General";
+  else if (head === "color" || head === "fill") {
+    if (on && !HEX.test(value)) return `"${word}" needs a colour as six hex digits, ${head} 1F4E78`;
+    props[head] = on ? value.toUpperCase() : null;
+  } else if (head === "align") {
+    if (!on)
+      return "an alignment is changed to another (align left, center or right), not taken off";
+    props.align = value as "left" | "center" | "right";
+  } else if (head === "like" && on) props.like = value;
+  else if (head === "table" && on) props.table = tableOf(rest);
+  else
+    return `"${word}" is no word of a look: number, bold, italic, color, fill, align, wrap, like, table`;
+  return null;
+}
+
+/** `table` alone, or `table <name> [<style>]`. */
+const tableOf = (rest: readonly string[]): NonNullable<Props["table"]> =>
+  rest.join(" ") === ""
+    ? true
+    : { name: rest[0] ?? "", ...(rest[1] === undefined ? {} : { style: rest[1] }) };
+
+interface Read {
+  readonly sheet: string;
+  readonly line: number;
+  readonly range: string;
+  readonly words: string[];
+  readonly text: string;
+}
+
+function linesOf(text: string, problems: Problem[], rules: RuleLine[]): Read[] {
+  const out: Read[] = [];
+  let sheet: string | null = null;
+  for (const [k, raw] of text.replace(/\n$/u, "").split("\n").entries()) {
+    const t = raw.trim();
+    if (t.startsWith("## ")) sheet = t.slice(3).trim();
+    if (t === "" || t.startsWith("#")) continue;
+    const rule = sheet === null ? null : readRule(sheet, k + 1, t);
+    if (typeof rule === "string") problems.push({ file: PATH, line: k + 1, text: t, why: rule });
+    if (rule !== null) {
+      if (typeof rule !== "string") rules.push(rule);
+      continue;
+    }
+    const m = /^(widths(?=[: ])|[A-Za-z]{1,3}\d*(?::[A-Za-z]{1,3}\d*)?):?\s+(.*)$/u.exec(t);
+    if (m === null || sheet === null) {
+      problems.push({
+        file: PATH,
+        line: k + 1,
+        text: t,
+        why:
+          sheet === null
+            ? "a look line goes under its sheet's ## heading"
+            : "a look line is `A4:H4: bold · fill 1F4E78`",
+      });
+      continue;
+    }
+    const range = m[1] === "widths" ? "widths" : (m[1] ?? "").toUpperCase();
+    out.push({
+      sheet,
+      line: k + 1,
+      range,
+      words: (m[2] ?? "")
+        .split(" · ")
+        .map((w) => w.trim())
+        .filter((w) => w !== ""),
+      text: t,
+    });
+  }
+  return out;
+}
+
+/** "B:D 12" as the columns and the width; null when the word is none. */
+function widthOf(word: string): { cols: string; width: number | "fit" } | null {
+  const m = /^([A-Z]{1,3}(?::[A-Z]{1,3})?) (fit|\d+(?:\.\d+)?)$/iu.exec(word);
+  if (m === null) return null;
+  // A width target sets its range's columns. A number needs row 1 alone to name them, as a whole column counts every
+  // row's cell against a call's limit; fit measures the cells, so it takes the whole columns.
+  const [a = "A", z = a] = (m[1] ?? "").toUpperCase().split(":");
+  const fit = m[2] === "fit";
+  return { cols: fit ? `${a}:${z}` : `${a}1:${z}1`, width: fit ? "fit" : Number(m[2]) };
+}
+
+function widthEdits(
+  r: Read,
+  before: readonly string[],
+  edits: SheetEdit[],
+  problems: Problem[],
+): void {
+  const was = new Set(before);
+  for (const w of r.words) {
+    if (was.has(w)) continue;
+    const width = widthOf(w);
+    if (width === null) {
+      problems.push({
+        file: PATH,
+        line: r.line,
+        text: w,
+        why: "a width is a column and a number of characters, `C 14`, `C:E 12` or `C fit`",
+      });
+      continue;
+    }
+    const target: FormatTargetInput = { range: width.cols, width: width.width };
+    edits.push({
+      kind: "look",
+      sheet: r.sheet,
+      target,
+      from: { file: PATH, lines: [r.line], before: before.join(" · "), after: w },
+    });
+  }
+}
+
+/** The parts of `a` outside `r`. */
+function minus(a: Area, r: Area): Area[] {
+  if (r.right < a.left || r.left > a.right || r.bottom < a.top || r.top > a.bottom) return [a];
+  const [top, bottom] = [Math.max(a.top, r.top), Math.min(a.bottom, r.bottom)];
+  return [
+    ...(a.top < r.top ? [{ ...a, bottom: r.top - 1 }] : []),
+    ...(a.bottom > r.bottom ? [{ ...a, top: r.bottom + 1 }] : []),
+    ...(a.left < r.left ? [{ top, bottom, left: a.left, right: r.left - 1 }] : []),
+    ...(a.right > r.right ? [{ top, bottom, left: r.right + 1, right: a.right }] : []),
+  ];
+}
+
+/** Whether the lines now in the file state `word` over every cell of a removed line's range. */
+function restated(l: LookLine, word: string, reads: readonly Read[]): boolean {
+  const a = parseA1(l.range);
+  if (!a.ok) return false;
+  let left = [a.range];
+  for (const r of reads) {
+    const b = r.sheet === l.sheet && r.words.includes(word) ? parseA1(r.range) : null;
+    if (b?.ok === true) left = left.flatMap((x) => minus(x, b.range));
+  }
+  return left.length === 0;
+}
+
+/**
+ * The line's words as props, with a problem for each word no target sets. A shown word a line adds that every cell of
+ * its range has already asks for nothing; one it adds or drops otherwise is named once, with where it can be set.
+ */
+function wordsAsProps(
+  r: Read,
+  words: { readonly added: readonly string[]; readonly removed: readonly string[] },
+  shown: ShownLooks,
+  problems: Problem[],
+): Props {
+  const props: Props = {};
+  const why: string[] = [];
+  const turned = (list: readonly string[], on: boolean): void => {
+    const unset = list.filter(
+      (w) => SHOWN_ONLY.test(w) && (!on || !shown.every(r.sheet, r.range, w)),
+    );
+    if (unset.length > 0) why.push(shown.why(r.sheet, r.range, unset, r.words, on));
+    for (const w of list.filter((x) => !SHOWN_ONLY.test(x))) {
+      const y = propOf(w, on, props);
+      if (y !== null) why.push(y);
+    }
+  };
+  turned(words.added, true);
+  turned(words.removed, false);
+  for (const y of why) problems.push({ file: PATH, line: r.line, text: r.text, why: y });
+  return props;
+}
+
+/** A look line gone from the file whose words a line over a larger range now holds was replaced, not removed. */
+function replaced(l: LookLine, reads: readonly Read[]): boolean {
+  const a = parseA1(l.range);
+  return (
+    a.ok &&
+    reads.some((r) => {
+      const b = r.sheet === l.sheet ? parseA1(r.range) : null;
+      return (
+        b?.ok === true &&
+        a.range.top >= b.range.top &&
+        a.range.bottom <= b.range.bottom &&
+        a.range.left >= b.range.left &&
+        a.range.right <= b.range.right &&
+        l.words.every((w) => r.words.includes(w))
+      );
+    })
+  );
+}
+
+export function looksEdits(
+  base: LooksLayout,
+  text: string,
+  model: WorkbookModel,
+): { readonly edits: SheetEdit[]; readonly problems: Problem[] } {
+  const problems: Problem[] = [];
+  const edits: SheetEdit[] = [];
+  const seen = new Set<string>();
+  const rules: RuleLine[] = [];
+  const shown = shownLooks(model);
+  const reads = linesOf(text, problems, rules);
+  ruleEdits(base.rules, rules, edits, problems);
+  for (const r of reads) {
+    const key = `${r.sheet}!${r.range}`;
+    seen.add(key);
+    const was = base.lines.get(key)?.words ?? [];
+    if (r.range === "widths") {
+      widthEdits(r, was, edits, problems);
+      continue;
+    }
+    const added = r.words.filter((w) => !was.includes(w));
+    // A line that becomes `like B12` alone gives the range that cell's whole look: the words it replaces are not taken
+    // off as well, or `B13: like B12` over `B13: number yyyy-mm-dd` would send a like and a number in one target.
+    const likeAlone = r.words.length === 1 && added[0]?.startsWith("like ") === true;
+    const removed = likeAlone ? [] : was.filter((w) => !r.words.includes(w));
+    const props = wordsAsProps(r, { added, removed }, shown, problems);
+    if (Object.keys(props).length === 0) continue;
+    edits.push({
+      kind: "look",
+      sheet: r.sheet,
+      target: { range: r.range, ...props },
+      from: { file: PATH, lines: [r.line], before: was.join(" · "), after: r.words.join(" · ") },
+    });
+  }
+  // A look line removed clears its look from its range; a narrower line on part of it sets that part again after.
+  const clears: SheetEdit[] = [];
+  for (const [key, l] of base.lines) {
+    if (seen.has(key) || l.range === "widths" || replaced(l, reads)) continue;
+    const text = `${l.range}: ${l.words.join(" · ")}`;
+    const gone: Read = { sheet: l.sheet, line: l.line, range: l.range, words: [], text };
+    // A shown word that the file's lines state again over the whole range is kept, not taken off.
+    const removed = l.words.filter((w) => !SHOWN_ONLY.test(w) || !restated(l, w, reads));
+    const props = wordsAsProps(gone, { added: [], removed }, shown, problems);
+    if (Object.keys(props).length > 0)
+      clears.push({
+        kind: "look",
+        sheet: l.sheet,
+        target: { range: l.range, ...props },
+        from: { file: PATH, lines: [l.line], before: l.words.join(" · "), after: "" },
+      });
+  }
+  return { edits: [...clears, ...edits], problems };
+}

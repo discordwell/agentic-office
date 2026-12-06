@@ -1,0 +1,169 @@
+// A workbook's format.md: per sheet, its column widths on one line, then its cells' looks, a range a line with the
+// look in words, `A4:H4: bold · color FFFFFF · fill 1F4E78 · border`. Cells of the workbook's default look are left
+// out. A save writes a changed or added line as a sheet.format target; words a format target cannot set (border,
+// underlined, size, font) are shown and named when changed.
+import { columnLetters, formatA1, type Area, type XfIndex } from "@agentic-office/types";
+import type { SheetModel, StyleClass, WorkbookModel } from "../../core/sml/index.ts";
+import { ruleText, sheetRules, type RuleLine } from "./rules.ts";
+
+export interface LookLine {
+  readonly sheet: string;
+  readonly key: string;
+  readonly line: number;
+  /** "widths", or the range. */
+  readonly range: string;
+  readonly words: readonly string[];
+}
+
+export interface LooksLayout {
+  readonly text: string;
+  /** By "<sheet>!<range>" and "<sheet>!widths". */
+  readonly lines: ReadonlyMap<string, LookLine>;
+  /** The conditional formats and validations, a line each. */
+  readonly rules: readonly RuleLine[];
+}
+
+/** Look lines a sheet shows; past this many the rest are counted. */
+const MOST = 150;
+
+export const HEAD: readonly string[] = [
+  "# The look of each sheet's cells, a range a line. Change a line's words, or add a line, to give a range a look:",
+  "# number <format code> · bold · italic · color RRGGBB · fill RRGGBB · align left|center|right · wrap, or like B5 (B5's whole look; like Sheet2!B5 for another sheet's cell).",
+  "# `widths: A 24 · B:D 12 · E fit` sets columns' widths in characters, or fits them to their cells; `table` (or `table Name`) makes the range an Excel table.",
+  "# border, underlined, struck through, size, font and indent are shown, and a save sets them only with a cell's whole look, through `like`.",
+  "# `conditional Q2:Q412: …` and `validation B2:B40: …` are rules: change the range to move one, add ranges to grow it, remove its line to remove it; change a list's choices, or the range in its `(from …)`, to change what it offers. A save makes no new rule.",
+];
+
+/** The class's look in words, against the workbook's default font. */
+export function wordsOfClass(c: StyleClass, base: StyleClass | undefined): string[] {
+  const f = c.font;
+  const h = c.align.horizontal;
+  return [
+    ...(c.numberFormat.code === "General" ? [] : [`number ${c.numberFormat.code}`]),
+    ...(f.bold ? ["bold"] : []),
+    ...(f.italic ? ["italic"] : []),
+    ...(f.underline === null ? [] : ["underlined"]),
+    ...(f.strike ? ["struck through"] : []),
+    ...(f.color === null || f.color === "000000" ? [] : [`color ${f.color}`]),
+    ...(c.fill === null ? [] : [`fill ${c.fill}`]),
+    ...(c.border ? ["border"] : []),
+    ...(h === null || h === "general" ? [] : [`align ${h}`]),
+    ...(c.align.wrap ? ["wrap"] : []),
+    ...(c.align.indent > 0 ? [`indent ${c.align.indent}`] : []),
+    ...(base !== undefined && f.size !== base.font.size ? [`size ${f.size}`] : []),
+    ...(base !== undefined && f.name !== base.font.name ? [`font ${f.name}`] : []),
+  ];
+}
+
+interface Rect {
+  readonly id: string;
+  area: Area;
+}
+
+/** The cells of each class but the default's, as rectangles: runs along each row, joined down where they match. */
+function rectangles(sheet: SheetModel, model: WorkbookModel): Rect[] {
+  const plain = model.styles.classOf(0 as XfIndex)?.id;
+  const done: Rect[] = [];
+  let open = new Map<string, Rect>();
+  for (const row of sheet.cells.rowNumbers()) {
+    const runs: Rect[] = [];
+    for (const c of sheet.cells.row(row)) {
+      const id = model.styles.classOf(c.xf)?.id;
+      if (id === undefined || id === plain) continue;
+      const last = runs.at(-1);
+      if (last?.id === id && last.area.right === c.at.col - 1)
+        last.area = { ...last.area, right: c.at.col };
+      else runs.push({ id, area: { top: row, left: c.at.col, bottom: row, right: c.at.col } });
+    }
+    const next = new Map<string, Rect>();
+    for (const r of runs) {
+      const key = `${r.id}|${r.area.left}|${r.area.right}`;
+      const above = open.get(key);
+      if (above?.area.bottom === row - 1) {
+        open.delete(key);
+        next.set(key, { id: r.id, area: { ...above.area, bottom: row } });
+      } else next.set(key, r);
+    }
+    done.push(...open.values());
+    open = next;
+  }
+  return [...done, ...open.values()];
+}
+
+/** "A 24 · B:D 12": each column with a width of its own, equal neighbours joined. */
+export function widthsOf(sheet: SheetModel): string[] {
+  const out: { from: number; to: number; size: number }[] = [];
+  for (const [col, p] of [...sheet.cols].toSorted((a, b) => a[0] - b[0])) {
+    if (p.size === null) continue;
+    const size = Math.round(p.size * 100) / 100;
+    const last = out.at(-1);
+    if (last?.size === size && last.to === col - 1) last.to = col;
+    else out.push({ from: col, to: col, size });
+  }
+  return out.map((w) =>
+    w.from === w.to
+      ? `${columnLetters(w.from)} ${w.size}`
+      : `${columnLetters(w.from)}:${columnLetters(w.to)} ${w.size}`,
+  );
+}
+
+export function looksLayout(model: WorkbookModel): LooksLayout {
+  const lines: string[] = [...HEAD];
+  const entries: LookLine[] = [];
+  const rules: RuleLine[] = [];
+  const base = model.styles.classOf(0 as XfIndex);
+  const byId = new Map(model.styles.classes.map((c) => [String(c.id), c] as const));
+  for (const sheet of model.sheets) {
+    if (sheet.kind !== "worksheet") continue;
+    lines.push(`## ${sheet.name}`);
+    for (const r of sheetRules(model, sheet)) {
+      lines.push(ruleText(r));
+      rules.push({ ...r, line: lines.length });
+    }
+    const widths = widthsOf(sheet);
+    if (widths.length > 0) {
+      lines.push(`widths: ${widths.join(" · ")}`);
+      entries.push({
+        sheet: sheet.name,
+        key: `${sheet.name}!widths`,
+        line: lines.length,
+        range: "widths",
+        words: widths,
+      });
+    }
+    const rects = rectangles(sheet, model).toSorted(
+      (a, b) => a.area.top - b.area.top || a.area.left - b.area.left,
+    );
+    // Past MOST, the first and the last halves show and the middle is counted: rows a save adds at a sheet's end
+    // keep their lines, so a search for the new rows' look finds them.
+    const half = MOST / 2;
+    const folded = rects.length > MOST ? rects.slice(half, rects.length - half) : [];
+    const shown = (r: Rect): void => {
+      const c = byId.get(r.id);
+      const words = c === undefined ? [] : wordsOfClass(c, base);
+      if (words.length === 0) return;
+      const range = formatA1(r.area, null);
+      lines.push(`${range}: ${words.join(" · ")}`);
+      entries.push({
+        sheet: sheet.name,
+        key: `${sheet.name}!${range}`,
+        line: lines.length,
+        range,
+        words,
+      });
+    };
+    for (const r of folded.length === 0 ? rects : rects.slice(0, half)) shown(r);
+    if (folded.length > 0) {
+      const [a, z] = [folded[0]?.area.top ?? 0, Math.max(...folded.map((r) => r.area.bottom))];
+      lines.push(
+        `# and ${folded.length} more ranges with a look of their own in rows ${a} to ${z}`,
+      );
+      for (const r of rects.slice(rects.length - half)) shown(r);
+    }
+  }
+  return {
+    text: `${lines.join("\n")}\n`,
+    lines: new Map(entries.map((e) => [e.key, e] as const)),
+    rules,
+  };
+}

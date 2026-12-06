@@ -1,0 +1,97 @@
+// A composed slide: pieces with named parts (a label, a heading, a big figure, text, an icon or number in a circle, a
+// badge, a bar, a chip) laid out by a small grid inside the slide's content area: rows stacked down the area, each
+// row's parts side by side, each part's pieces in a row, a column, a grid or a timeline, joined by arrows or operators.
+// The core sizes the pieces' type to the area and their boxes to their words. A part may instead hold a table, one
+// column or row emphasised, or a native chart.
+
+/** How a card is drawn: tint the theme's light fill (bg2), plain white with a hairline, dark the title colour (tx2)
+ * with light text, accent accent1 with light text, none no box at all (a line of text or an icon row on the slide). */
+export type PieceTone = "tint" | "plain" | "dark" | "accent" | "none";
+
+/** Bars on one scale: each value a bar with its label; with `of`, one value filled in a track of that whole. */
+export interface PieceBar {
+  readonly values: readonly number[];
+  readonly of: number | null;
+  readonly labels: readonly string[];
+}
+
+/** A piece's named parts, each null when not sent. Drawn in this order inside the card: label, heading, stat, text. */
+export interface PieceSlots {
+  readonly label: string | null;
+  readonly heading: string | null;
+  readonly stat: string | null;
+  /** A Lucide icon's name or a word for one, resolved at plan. */
+  readonly icon: string | null;
+  readonly number: string | null;
+  readonly badge: string | null;
+  readonly chip: string | null;
+  readonly tone: PieceTone | null;
+  readonly bar: PieceBar | null;
+}
+
+/** What stands between a part's pieces: an arrow, or one operator each, such as "+", "=" or "−". */
+export type PieceJoin = "arrow" | readonly string[];
+
+export type PartArrange = "row" | "column" | "grid" | "timeline";
+
+/** A chart's series as the agent gives them: one value per category, null for an empty point. */
+export interface DeckChartSeriesIn {
+  readonly name: string;
+  readonly values: readonly (number | null)[];
+}
+/** A new chart for a slide's content placeholder, or for a composed part. */
+export interface ChartFill {
+  readonly chart: NewChartKind;
+  readonly title?: string;
+  readonly categories: readonly string[];
+  readonly series: readonly DeckChartSeriesIn[];
+  /** The values' format code, "$#,##0"; absent: separators, and the sign the chart's words name. */
+  readonly numberFormat?: string;
+}
+/** The chart types deck.chart makes. A scatter's categories are its x values, numbers as text. */
+export type NewChartKind = "bar" | "column" | "line" | "pie" | "scatter";
+
+/** A chart's text a size is set on: its title, an axis's labels or title, its data labels, its legend. */
+export type ChartTextPart =
+  | "title"
+  | "category axis"
+  | "value axis"
+  | "date axis"
+  | "series axis"
+  | "category axis title"
+  | "value axis title"
+  | "date axis title"
+  | "series axis title"
+  | "data labels"
+  | "legend";
+
+/** A comparison table in a part: its rows, the first its header, and the column or row emphasised with a badge. */
+export interface PartTable {
+  readonly rows: readonly (readonly string[])[];
+  /** A header cell's text, which emphasises its column, or a first column cell's, its row; null for none. */
+  readonly emphasis: string | null;
+  /** The words over the emphasised column's or row's first cell, such as "Recommended". */
+  readonly badge: string | null;
+}
+
+/** One part of a row: the next `count` pieces of the op's shapes, laid out by `arrange`, over a `title` line. */
+export interface ShapePart {
+  /** Its share of the row's width; null: an equal share. */
+  readonly share: number | null;
+  readonly title: string | null;
+  readonly arrange: PartArrange | null;
+  readonly columns: number | null;
+  readonly join: PieceJoin | null;
+  readonly count: number;
+  /** A table or a chart in the part's place, its count 0. */
+  readonly table: PartTable | null;
+  readonly chart: ChartFill | null;
+}
+
+/** One row of a composed slide, its parts side by side. */
+export interface ShapeRow {
+  /** Its share of the height left once every row has what it needs; null: in proportion to that need. */
+  readonly share: number | null;
+  readonly title: string | null;
+  readonly parts: readonly ShapePart[];
+}

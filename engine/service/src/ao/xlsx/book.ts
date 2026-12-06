@@ -1,0 +1,103 @@
+// A workbook's book.md and names.md. book.md is the sheets in tab order, a line each with its number, its name and
+// how it shows and prints: `2. Staff · frozen at A5 · prints row 4 atop each page · one page wide · landscape`. A
+// save renames, moves, adds, hides and removes sheets, and sets panes and printing, from it. names.md is the defined
+// names with what each refers to and shows, read only: no operation writes a name.
+import { formatA1, type Area } from "@agentic-office/types";
+import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { cellKey } from "./sheet.ts";
+import { cellText } from "./text.ts";
+
+export interface SheetLine {
+  /** Its place in tab order at the layout, from 1: the line's key. */
+  readonly n: number;
+  readonly name: string;
+  readonly hidden: boolean;
+  /** The top-left cell of the scrolling pane, "A5"; null when nothing is frozen. */
+  readonly frozen: string | null;
+  readonly titleRows: { readonly first: number; readonly last: number } | null;
+  readonly fitWidth: boolean;
+  readonly landscape: boolean;
+}
+
+/** The used range a delete of the sheet names, "A1:H40", or "" for an empty sheet. */
+export const usedOf = (sheet: SheetModel): string =>
+  sheet.used === null ? "" : formatA1(sheet.used, null);
+
+export const sheetLineOf = (sheet: SheetModel, n: number): SheetLine => ({
+  n,
+  name: sheet.name,
+  hidden: sheet.state !== "visible",
+  frozen:
+    sheet.frozen === null || (sheet.frozen.rows === 0 && sheet.frozen.cols === 0)
+      ? null
+      : cellKey(sheet.frozen.rows + 1, sheet.frozen.cols + 1),
+  titleRows: sheet.print.titleRows,
+  fitWidth: sheet.print.fitWidth,
+  landscape: sheet.print.landscape,
+});
+
+/** The words after a sheet's name: how it shows and prints. */
+export function wordsOf(s: Omit<SheetLine, "n" | "name">): string[] {
+  const t = s.titleRows;
+  return [
+    ...(s.hidden ? ["hidden"] : []),
+    ...(s.frozen === null ? [] : [`frozen at ${s.frozen}`]),
+    ...(t === null
+      ? []
+      : [
+          `prints ${t.first === t.last ? `row ${t.first}` : `rows ${t.first} to ${t.last}`} atop each page`,
+        ]),
+    ...(s.fitWidth ? ["one page wide"] : []),
+    ...(s.landscape ? ["landscape"] : []),
+  ];
+}
+
+export const bookLine = (s: SheetLine): string => [`${s.n}. ${s.name}`, ...wordsOf(s)].join(" · ");
+
+export function bookText(name: string, sheets: readonly SheetLine[]): string {
+  return [
+    `# The sheets of ${name} in tab order, one a line: each sheet's cells are in sheets/<its name>.md.`,
+    ...sheets.map(bookLine),
+    "",
+  ].join("\n");
+}
+
+const a1 = (r: Area): string => formatA1(r, null);
+
+/** What a name shows when it names one cell. */
+function shows(model: WorkbookModel, sheet: SheetModel | undefined, r: Area): string {
+  if (sheet === undefined || r.top !== r.bottom || r.left !== r.right) return "";
+  const c = sheet.cells.get(r.top, r.left);
+  const t = c === undefined ? "" : cellText(c, model);
+  const value = t.startsWith("=") ? t.slice(t.indexOf(" → ") + 3) : t;
+  return value === "" ? "" : ` → ${value}`;
+}
+
+export function namesText(model: WorkbookModel): string {
+  const names = model.names.filter(
+    (n) => n.builtin !== "filter_database" && n.builtin !== "print_titles",
+  );
+  const lines = names.map((n) => {
+    const ref = n.refs.length === 1 ? n.refs[0] : undefined;
+    const cells = ref !== undefined && (ref.kind === "cell" || ref.kind === "range") ? ref : null;
+    const sheet = model.sheets.find((s) => s.key === cells?.sheet);
+    const value = cells === null ? "" : shows(model, sheet, cells.range);
+    const scope =
+      n.scope === null
+        ? ""
+        : ` (on ${model.sheets.find((s) => s.key === n.scope)?.name ?? "one sheet"})`;
+    return `${n.name}${scope}${n.hidden ? " (hidden)" : ""}: ${n.formula}${value}`;
+  });
+  const tables = model.sheets.flatMap((s) =>
+    s.tables.map(
+      (t) =>
+        `table ${t.name}: ${s.name}!${a1(t.range)}${t.query === null ? "" : `, filled by a query whose name is ${t.query}`}`,
+    ),
+  );
+  return [
+    "# The workbook's defined names and tables, read only: a save writes no name. A formula can use each by its name.",
+    ...(lines.length === 0 ? ["(no names)"] : lines),
+    ...tables,
+    "",
+  ].join("\n");
+}

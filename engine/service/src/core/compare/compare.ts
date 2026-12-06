@@ -1,0 +1,98 @@
+// compareDocs: the change list between two versions, each read in its accepted view. A version
+// whose revision markup the reader refuses gives a refusal, never a list.
+import type {
+  ChangeList,
+  ChangeTotals,
+  CompareOutcome,
+  CompareRefusal,
+  CompareSide,
+  DocChange,
+  OpenLimits,
+  Unwritable,
+} from "@agentic-office/contracts";
+import type { AnchorMap } from "@agentic-office/types";
+import { openPackage } from "../opc/index.ts";
+import { readSide, type Side } from "./sides.ts";
+import { compareStories, type StoryCompare } from "./steps.ts";
+import { structureDiffs } from "./structure.ts";
+import { classify, type Write } from "./writable.ts";
+
+export interface Compared {
+  readonly a: Side;
+  readonly b: Side;
+  readonly stories: readonly StoryCompare[];
+  readonly list: ChangeList;
+  /** By story, in step order: what a redline writes. */
+  readonly writes: readonly (readonly Write[])[];
+}
+
+function totalsOf(changes: readonly DocChange[]): ChangeTotals {
+  const count = (kind: DocChange["kind"]): number => changes.filter((c) => c.kind === kind).length;
+  return {
+    changed: count("changed"),
+    rewritten: count("rewritten"),
+    inserted: count("inserted"),
+    deleted: count("deleted"),
+    formatted: count("formatted"),
+    wordsInserted: changes.reduce((n, c) => n + c.wordsInserted, 0),
+    wordsDeleted: changes.reduce((n, c) => n + c.wordsDeleted, 0),
+  };
+}
+
+/** The compare with what a redline would write, for redline.ts and the scope check. */
+export function compareSides(
+  before: CompareSide,
+  after: CompareSide,
+):
+  | { readonly ok: true; readonly compared: Compared }
+  | { readonly ok: false; readonly refusal: CompareRefusal } {
+  const ra = readSide("before", before.doc, before.anchors);
+  if (!ra.ok) return ra;
+  const rb = readSide("after", after.doc, after.anchors);
+  if (!rb.ok) return rb;
+  const [a, b] = [ra.side, rb.side];
+  const stories = compareStories(a, b);
+  const classified = stories.map((s) => classify(s, a, b));
+  const changes = stories.flatMap((s) =>
+    s.steps.flatMap((step) => (step.change === null ? [] : [step.change])),
+  );
+  const unwritable: Unwritable[] = [
+    ...classified.flatMap((c) => c.unwritable),
+    ...structureDiffs(a, b),
+  ];
+  const tokenPairs = stories.reduce(
+    (n, s) =>
+      n +
+      s.steps.reduce((m, step) => m + (step.k === "pair" ? (step.diff?.tokenPairs ?? 0) : 0), 0),
+    0,
+  );
+  const count = (side: Side): number => side.stories.reduce((n, s) => n + s.items.length, 0);
+  const list: ChangeList = {
+    changes,
+    totals: totalsOf(changes),
+    unwritable,
+    measure: { blocksBefore: count(a), blocksAfter: count(b), tokenPairs },
+  };
+  return { ok: true, compared: { a, b, stories, list, writes: classified.map((c) => c.writes) } };
+}
+
+/** The change list from `a` to `b`, or why there is none. */
+export function compareDocs(a: CompareSide, b: CompareSide): CompareOutcome {
+  const r = compareSides(a, b);
+  return r.ok ? { ok: true, list: r.compared.list } : r;
+}
+
+/** A version given as bytes, opened for the compare: its package and its anchors, or the package's refusal. */
+export function openSide(
+  name: "before" | "after",
+  bytes: Uint8Array,
+  anchors: AnchorMap | null,
+  limits: OpenLimits,
+):
+  | { readonly ok: true; readonly side: CompareSide }
+  | { readonly ok: false; readonly refusal: CompareRefusal } {
+  const opened = openPackage(bytes, limits);
+  return opened.ok
+    ? { ok: true, side: { doc: opened.doc, anchors } }
+    : { ok: false, refusal: { code: "package_refused", side: name, refusal: opened.refusal } };
+}

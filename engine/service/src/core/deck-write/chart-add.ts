@@ -1,0 +1,313 @@
+// add_chart: a new bar, column, line, pie or scatter chart on a slide, in an empty placeholder of the slide (which it
+// takes the place of, as PowerPoint puts a chart into a content placeholder) or at a box. Its part comes from
+// core/charts' new chart, in the theme's accents and body face; its workbook is the workbook core's starter with the
+// categories and series written by the cell writer. A text placeholder that is not a content one gives only its box.
+// Its number format, its labels and its title's unit follow chart-look.ts.
+import type { RefusalReason } from "@agentic-office/contracts";
+import {
+  columnLetters,
+  type Box,
+  type DeckChartOp,
+  type Emu,
+  type OpId,
+  type PartName,
+} from "@agentic-office/types";
+import { newChartXml, newRefs, NEW_SHEET, writtenBook, type BookCell } from "../charts/index.ts";
+import { prefixFor } from "../deck-refs/run-rels.ts";
+import { nextPartName } from "../opc/edits.ts";
+import { DEFAULT_LIMITS, openPackage } from "../opc/index.ts";
+import { masterOf } from "../pml/index.ts";
+import { A, P } from "../pml/xml.ts";
+import { readWorkbook } from "../sml/index.ts";
+import { xlsxStarter } from "../starters/xlsx.ts";
+import { escapeAttribute } from "../xml/escape.ts";
+import { likeChart, type LikeChart } from "./chart-like.ts";
+import { chartLook, drawable, type ChartLook } from "./chart-look.ts";
+import { deletePiece } from "./delete.ts";
+import { relType } from "./parts.ts";
+import { wrongUnit } from "./target.ts";
+import { nameOf, unitAt, type Unit } from "./units.ts";
+import type { DeckWork } from "./work.ts";
+
+type AddOp = Extract<DeckChartOp, { op: "add_chart" }>;
+type SlideUnit = Extract<Unit, { kind: "slide" }>;
+
+const CHART_TYPE = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
+const BOOK_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const CHART_URI = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+/** The placeholder types a chart takes the place of, keeping their p:ph; any other gives its box alone. */
+const CONTENT = new Set(["obj", "chart"]);
+/** The layout's placeholders whose place a chart may take when the slide no longer holds them. */
+const ROOM = new Set(["obj", "chart", "body", "tbl"]);
+const WORDS = {
+  bar: "bar",
+  column: "column",
+  line: "line",
+  pie: "pie",
+  scatter: "scatter",
+} as const;
+/** A scatter's category as the x number it names; null for one that names none. */
+const xOf = (c: string): number | null => {
+  const n = c.trim() === "" ? Number.NaN : Number(c);
+  return Number.isFinite(n) ? n : null;
+};
+
+const invalid = (
+  index: number,
+  field: string,
+  problem: string,
+  expected: string,
+): RefusalReason => ({
+  code: "invalid_input",
+  issues: [{ path: `ops[${index}].${field}`, problem, expected, didYouMean: null }],
+});
+
+const isEmpty = (p: SlideUnit["slide"]["pieces"][number]): boolean =>
+  p.text === null ||
+  p.text.paragraphs.every((x) => x.runs.every((r) => r.kind === "text" && r.text.trim() === ""));
+
+interface Place {
+  readonly box: Box;
+  /** The placeholder it takes the place of, with its index on the slide; -1 for the layout's, which the slide lacks. */
+  readonly ph: { readonly i: number; readonly type: string; readonly idx: number } | null;
+}
+
+/**
+ * Where the chart goes: the empty placeholder named, else the box, else the slide's first empty content placeholder,
+ * else a content placeholder of the layout the slide lacks, else the middle of the slide.
+ */
+function placeOf(w: DeckWork, slide: SlideUnit, op: AddOp): Place | RefusalReason {
+  const empties = slide.slide.pieces
+    .map((p, i) => ({ p, i, name: nameOf(w.bound, slide.slide, p) }))
+    .filter((x) => x.p.placeholder !== null && x.p.kind === "text" && isEmpty(x.p));
+  const pick =
+    op.into !== null
+      ? empties.find((x) => x.name === op.into)
+      : op.box === null
+        ? empties.find((x) => CONTENT.has(x.p.placeholder?.type ?? ""))
+        : undefined;
+  if (op.into !== null && pick === undefined) {
+    const layout = w.state.deck.masters
+      .flatMap((m) => m.layouts)
+      .find((l) => l.part === slide.slide.layout);
+    return {
+      code: "placeholder_not_found",
+      layout: layout?.name ?? "",
+      name: op.into,
+      placeholders: empties.flatMap((x) => (x.name === null ? [] : [x.name])),
+    };
+  }
+  if (pick !== undefined && pick.p.placeholder !== null)
+    return {
+      box: pick.p.box,
+      ph: { i: pick.i, type: pick.p.placeholder.type, idx: pick.p.placeholder.idx },
+    };
+  if (op.box !== null) return { box: op.box, ph: null };
+  // A content placeholder of the layout that the slide no longer holds (its piece was deleted) is where it has room.
+  const layout = w.state.deck.masters
+    .flatMap((m) => m.layouts)
+    .find((l) => l.part === slide.slide.layout);
+  const held = new Set(slide.slide.pieces.map((p) => p.placeholder?.idx));
+  const free = layout?.placeholders.find((x) => ROOM.has(x.type) && !held.has(x.idx));
+  // A layout's placeholder with no box of its own takes its master's body placeholder's.
+  const room =
+    free?.box ??
+    masterOf(w.state.deck, slide.slide)?.placeholders.find((p) => p.type === "body")?.box;
+  if (free !== undefined && room != null)
+    return { box: room, ph: { i: -1, type: free.type, idx: free.idx } };
+  const s = w.state.deck.size;
+  return {
+    box: {
+      x: Math.round(s.cx * 0.1) as Emu,
+      y: Math.round(s.cy * 0.25) as Emu,
+      w: Math.round(s.cx * 0.8) as Emu,
+      h: Math.round(s.cy * 0.62) as Emu,
+    },
+    ph: null,
+  };
+}
+
+/** The new workbook: the starter with the block's cells written by the workbook core. */
+function bookOf(op: AddOp): Uint8Array | string {
+  const pkg = openPackage(xlsxStarter(), DEFAULT_LIMITS, ["spreadsheet"]);
+  const read = pkg.ok ? readWorkbook(pkg.doc) : null;
+  if (!pkg.ok || read?.ok !== true) return "the starter workbook does not open";
+  const cell = (col: number, row: number, value: string | number | null): BookCell => ({
+    ref: `${NEW_SHEET}!$${columnLetters(col)}$${row}`,
+    index: 0,
+    value,
+  });
+  const cells = [
+    ...op.categories.map((c, j) => cell(1, j + 2, op.kind === "scatter" ? xOf(c) : c)),
+    ...op.series.flatMap((s, i) => [
+      cell(i + 2, 1, s.name),
+      ...s.values.map((v, j) => cell(i + 2, j + 2, v)),
+    ]),
+  ];
+  const r = writtenBook({ doc: pkg.doc, model: read.model }, cells);
+  return r.ok ? r.bytes : r.why;
+}
+
+function frameXml(
+  w: DeckWork,
+  part: PartName,
+  place: Place,
+  at: { readonly id: number; readonly rid: string; readonly alt: string },
+): string | null {
+  const t = w.plan.tokens(part);
+  const p = prefixFor(t, P);
+  const a = prefixFor(t, A);
+  if (p === null || a === null) return null;
+  const ph =
+    place.ph === null || !CONTENT.has(place.ph.type)
+      ? `<${p}:nvPr/>`
+      : `<${p}:nvPr><${p}:ph${place.ph.type === "obj" ? "" : ` type="${place.ph.type}"`} idx="${place.ph.idx}"/></${p}:nvPr>`;
+  const b = place.box;
+  return (
+    `<${p}:graphicFrame><${p}:nvGraphicFramePr><${p}:cNvPr id="${at.id}" name="Chart ${at.id - 1}" descr="${escapeAttribute(at.alt, '"')}"/>` +
+    `<${p}:cNvGraphicFramePr><${a}:graphicFrameLocks noGrp="1"/></${p}:cNvGraphicFramePr>${ph}</${p}:nvGraphicFramePr>` +
+    `<${p}:xfrm><${a}:off x="${b.x}" y="${b.y}"/><${a}:ext cx="${b.w}" cy="${b.h}"/></${p}:xfrm>` +
+    `<${a}:graphic><${a}:graphicData uri="${CHART_URI}"><c:chart xmlns:c="${CHART_URI}" xmlns:r="${R}" r:id="${at.rid}"/></${a}:graphicData></${a}:graphic></${p}:graphicFrame>`
+  );
+}
+
+/**
+ * The chart part, reading the block its own workbook holds, in its look; a deck always has a theme. A chart the deck
+ * holds gives its legend and, when it draws one, its value axis (chart-like.ts).
+ */
+function chartXml(
+  op: AddOp,
+  look: ChartLook,
+  height: number,
+  book: string,
+  like: LikeChart | null,
+): string {
+  const refs = newRefs(op.categories.length, op.series.length);
+  const labelled = like?.valueAxis === true ? false : look.labelled;
+  return newChartXml({
+    kind: op.kind,
+    title: look.title,
+    categories:
+      op.kind === "scatter"
+        ? { ref: refs.cats, points: op.categories.map((c) => xOf(c)) }
+        : { ref: refs.cats, points: op.categories },
+    series: op.series.map((s, i) => ({
+      name: { ref: refs.names[i] ?? null, text: s.name },
+      values: { ref: refs.values[i] ?? "", points: s.values, formatCode: look.format },
+    })),
+    height,
+    book,
+    themed: true,
+    numberFormat: look.format,
+    labels: labelled,
+    onLabels: labelled,
+    ...(like?.legend == null ? {} : { legendAt: like.legend }),
+  });
+}
+
+function checkData(op: AddOp, index: number): RefusalReason | null {
+  if (op.categories.length === 0)
+    return invalid(
+      index,
+      "categories",
+      "empty",
+      "the chart's categories, such as its regions or years",
+    );
+  if (op.series.length === 0)
+    return invalid(index, "series", "empty", 'one or more {"name":…,"values":[…]}');
+  const notX = op.kind === "scatter" ? op.categories.find((c) => xOf(c) === null) : undefined;
+  if (notX !== undefined)
+    return invalid(
+      index,
+      "categories",
+      `"${notX}" in a scatter`,
+      "a scatter's categories are its x values: numbers, such as [5, 20, 65]",
+    );
+  if (op.kind === "pie" && op.series.length > 1)
+    return invalid(
+      index,
+      "series",
+      `${op.series.length} series in a pie`,
+      "one series: a pie draws one",
+    );
+  const bad = op.series.find((s) => s.values.length !== op.categories.length);
+  if (bad !== undefined)
+    return invalid(
+      index,
+      "series",
+      `"${bad.name}" has ${bad.values.length} values for ${op.categories.length} categories`,
+      "one value per category, in order",
+    );
+  return op.numberFormat === null || drawable(op.numberFormat)
+    ? null
+    : invalid(
+        index,
+        "numberFormat",
+        `"${op.numberFormat}"`,
+        'an Excel code: "#,##0", "$#,##0" or "0.0%"',
+      );
+}
+
+export function planAddChart(
+  w: DeckWork,
+  op: AddOp,
+  index: number,
+  id: OpId,
+): RefusalReason | null {
+  const r = unitAt(w.bound, op.slide);
+  if (!r.ok) return r.reason;
+  if (r.value.kind !== "slide") return wrongUnit(r.value, "a slide, for a new chart", null);
+  const slide = r.value;
+  const data = checkData(op, index);
+  if (data !== null) return data;
+  const place = placeOf(w, slide, op);
+  if ("code" in place) return place;
+  const book = bookOf(op);
+  if (typeof book === "string") return { code: "core_fault", guard: "post_write_check", id: book };
+  const used = [...w.ctx.usedParts, ...w.newNames];
+  const chartPart = nextPartName(w.state.doc, "/ppt/charts/", "chart", "xml", used);
+  const bookPart = nextPartName(
+    w.state.doc,
+    "/ppt/embeddings/",
+    "Microsoft_Excel_Worksheet",
+    "xlsx",
+    used,
+  );
+  w.newNames.push(chartPart, bookPart);
+  const part = slide.slide.part;
+  const shapeId = w.shapeIds.next(part, w.plan.tokens(part));
+  const rid = w.plan.relate(part, relType("chart"), { part: chartPart });
+  const bookRid = w.plan.relate(chartPart, relType("package"), { part: bookPart });
+  const words = WORDS[op.kind];
+  const look = chartLook(op);
+  const alt =
+    op.alt ??
+    `${words[0]?.toUpperCase() ?? ""}${words.slice(1)} chart${look.title === null ? "" : ` of ${look.title}`}`;
+  const xml = frameXml(w, part, place, { id: shapeId, rid, alt });
+  if (xml === null)
+    return { code: "core_fault", guard: "post_write_check", id: `prefixes of ${part}` };
+  if (place.ph !== null && place.ph.i >= 0) {
+    const a = w.bound.anchorOf(slide.slide.key, "piece", [place.ph.i]);
+    const ph = a === null ? null : unitAt(w.bound, a);
+    if (ph?.ok === true && ph.value.kind === "piece") {
+      const gone = deletePiece(w, ph.value, index, id);
+      if (gone !== null) return gone;
+    }
+  }
+  const like = likeChart(w, slide.slide, words);
+  w.plan.add(chartPart, chartXml(op, look, place.box.h, bookRid, like), CHART_TYPE);
+  w.plan.copy(bookPart, book, BOOK_TYPE);
+  const anchor = w.mint(id);
+  w.pieces.push({ op: id, slide: slide.slide, xml, anchor, paragraphs: [], id: shapeId });
+  w.facts.made.push({
+    op: id,
+    anchor,
+    kind: "piece",
+    slide: w.slideNumber(slide.slide),
+    label: `chart, ${words}${look.title === null ? "" : `, "${look.title}"`}`,
+    from: null,
+  });
+  w.declare({ op: id, anchor, kind: "piece", text: null, box: place.box });
+  return null;
+}

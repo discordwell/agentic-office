@@ -1,0 +1,334 @@
+// Phase 5 of a batch: what the new lines hold. Each new cell takes the xf of the cell before it, the row above or
+// the column to the left, as a plain insert does in every arm. Inside a region, a new row's formula columns fill
+// from their groups, translated to the row, and a new column takes its header, its formula filled down the data
+// rows, and its number format. The values an insert carries go through core/sheet-ops' set planning, so they meet its
+// guards and its classes; a value for a formula column is refused unless it is sent as a departure.
+import type { CellInput, RefusalReason } from "@agentic-office/contracts";
+import {
+  columnLetters,
+  type CellAt,
+  type DraftRev,
+  type InsertLines,
+  type OpId,
+  type SetCells,
+  type ValueInput,
+  type XfIndex,
+} from "@agentic-office/types";
+import { shownFormula, translateFormula } from "../formula/index.ts";
+import type { Region, SheetModel } from "../sml/index.ts";
+import type { CellChange } from "../sheet-write/index.ts";
+import { StyleWriter } from "../sheet-write/index.ts";
+import { addressAt, type CellWrite, type PlanContext } from "../sheet-ops/context.ts";
+import { planSet } from "../sheet-ops/set.ts";
+import { shiftStored, siteOf } from "./formulas.ts";
+import { invalid } from "./guards.ts";
+import type { HolderBook } from "./types.ts";
+
+/** An insert's new lines, in the coordinates the whole batch leaves. */
+export interface Block {
+  readonly op: OpId;
+  readonly index: number;
+  readonly insert: InsertLines;
+  readonly first: number;
+  readonly last: number;
+  /** The line before them: the row above or the column to the left; null at line 1. */
+  readonly before: number | null;
+  readonly region: Region | null;
+  /** The base column or row as the batch leaves it, for a line the region names. */
+  readonly place: (line: number) => number | null;
+  /** A base cell as the batch leaves it. */
+  readonly cell: (at: CellAt) => CellAt | null;
+  /** The insert's own formula text, shifted by the batch, for a new column. */
+  readonly formula: string | null;
+}
+
+export interface NewCell {
+  readonly op: OpId;
+  readonly at: CellAt;
+  readonly xf: XfIndex;
+  readonly input: CellInput;
+  readonly change: CellChange;
+  readonly how: "styled" | "filled";
+}
+
+const EMPTY: CellInput = { kind: "empty" };
+
+function sheetOf(book: HolderBook, b: Block): SheetModel {
+  const s = book.model.sheets.find((x) => x.key === b.insert.sheet);
+  if (s === undefined) throw new RangeError(`sheet ${String(b.insert.sheet)} left the workbook`);
+  return s;
+}
+
+/** Style-only cells: each new line takes the xf of the line before it, cell by cell. */
+function styled(book: HolderBook, b: Block, styles: StyleWriter, out: Map<string, NewCell>): void {
+  const sheet = sheetOf(book, b);
+  const rows = b.insert.axis === "rows";
+  const fmt = rows ? undefined : b.insert.numberFormat;
+  const put = (row: number, col: number, from: XfIndex): void => {
+    const xf = fmt === undefined ? from : styles.withProps(from, { numberFormat: fmt });
+    if (xf === 0) return;
+    const at = { sheet: sheet.key, row, col };
+    out.set(`${row},${col}`, { op: b.op, at, xf, input: EMPTY, change: { at, xf }, how: "styled" });
+  };
+  if (rows) {
+    if (b.before === null) return;
+    for (const c of sheet.cells.row(b.before)) {
+      const empty = c.input.kind === "empty" && c.role === "own";
+      const xf = empty ? columnLook(b, c.at.col, c.xf, styles) : c.xf;
+      for (let r = b.first; r <= b.last; r++) put(r, c.at.col, xf);
+    }
+    return;
+  }
+  const dataRows = dataRowsOf(b);
+  for (const r of new Set([...sheet.cells.rowNumbers(), ...dataRows])) {
+    const xf =
+      b.before === null ? (0 as XfIndex) : (sheet.cells.get(r, b.before)?.xf ?? (0 as XfIndex));
+    if (xf === 0 && !(fmt !== undefined && dataRows.includes(r))) continue;
+    for (let col = b.first; col <= b.last; col++) put(r, col, xf);
+  }
+}
+
+/**
+ * A new row's look under a cell that holds no value. That cell shows only its fill and border, so the number format,
+ * font and alignment a value typed below it shows come from the column's most used look among its values.
+ */
+function columnLook(b: Block, col: number, above: XfIndex, styles: StyleWriter): XfIndex {
+  const p = b.region?.columns.find((x) => b.place(x.col) === col);
+  if (p === undefined || p.filled === 0 || p.dominantXf === above) return above;
+  return styles.withFrameOf(p.dominantXf, above);
+}
+
+function dataRowsOf(b: Block): number[] {
+  const r = b.region;
+  if (r === null) return [];
+  const out: number[] = [];
+  for (let row = r.data.first; row <= r.data.last; row++) {
+    const at = b.cell({ sheet: r.sheet, row, col: r.range.left });
+    if (at !== null) out.push(at.row);
+  }
+  return out;
+}
+
+type Profile = Region["columns"][number];
+
+/** A formula column's group's first formula, translated to a new row's cell, as stored. */
+function fillText(book: HolderBook, b: Block, p: Profile, row: number): string | undefined {
+  const from = p.group === null ? null : b.cell(p.group.first);
+  const col = b.place(p.col);
+  const stored =
+    from === null ? undefined : sheetOf(book, b).cells.get(from.row, from.col)?.formula?.stored;
+  if (from === null || col === null || stored === undefined) return undefined;
+  return translateFormula(stored, from, { row, col })?.text;
+}
+
+/** A new row's formula columns, each its group's first formula translated to the row. */
+function filled(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
+  if (b.insert.axis !== "rows" || b.region === null) return;
+  const sheet = sheetOf(book, b);
+  // Rows a table did not take, after its last data row where rule 6 did not grow it, are no table rows to fill.
+  const table = sheet.tables.find((t) => t.name === b.region?.id);
+  if (b.region.source === "excel_table" && (table === undefined || table.range.bottom < b.last))
+    return;
+  for (const p of b.region.columns) {
+    const col = b.place(p.col);
+    if (p.role !== "formula" || p.group === null || col === null) continue;
+    for (let row = b.first; row <= b.last; row++) {
+      const text = fillText(book, b, p, row);
+      if (text === undefined) continue;
+      const at = { sheet: sheet.key, row, col };
+      const xf = out.get(`${row},${col}`)?.xf ?? p.dominantXf;
+      const content = { kind: "formula", stored: text } as const;
+      out.set(`${row},${col}`, {
+        op: b.op,
+        at,
+        xf,
+        input: { kind: "formula", text: `=${shownFormula(text)}` },
+        change: { at, xf, content },
+        how: "filled",
+      });
+    }
+  }
+}
+
+/** A column inserted inside a table: each new column's header cell holds the name its <tableColumn> took in phase 4
+ * (parts/table-columns.ts), so the header row and the column list agree. A table's header cell is read-only to a
+ * set, so the payload never writes it. */
+function headed(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
+  if (b.insert.axis !== "cols") return;
+  for (const t of sheetOf(book, b).tables) {
+    if (!t.header) continue;
+    for (let col = Math.max(b.first, t.range.left); col <= Math.min(b.last, t.range.right); col++) {
+      const name = t.columns[col - t.range.left]?.name;
+      if (name === undefined) continue;
+      const at = { sheet: b.insert.sheet, row: t.range.top, col };
+      const xf = out.get(`${at.row},${col}`)?.xf ?? (0 as XfIndex);
+      const content = { kind: "text", s: name } as const;
+      out.set(`${at.row},${col}`, {
+        op: b.op,
+        at,
+        xf,
+        input: content,
+        change: { at, xf, content },
+        how: "filled",
+      });
+    }
+  }
+}
+
+/** The cells phase 5's first write places: style-only cells, the formula columns' fills and a table's headers. */
+export function newLineCells(
+  book: HolderBook,
+  blocks: readonly Block[],
+  styles: StyleWriter,
+): NewCell[] {
+  const out = new Map<string, NewCell>();
+  for (const b of blocks) {
+    styled(book, b, styles, out);
+    filled(book, b, out);
+    headed(book, b, out);
+  }
+  return [...out.values()];
+}
+
+/** The region's formula column at a base column, which the region fills. */
+const formulaProfile = (b: Block, key: number): Profile | undefined =>
+  b.region?.columns.find((p) => p.col === key && p.role === "formula" && p.group !== null);
+
+/** The base column a value names, in the coordinates the batch leaves, and whether the region fills it. */
+function valueColumn(b: Block, key: number): { col: number | null; formula: boolean } {
+  return { col: b.place(key), formula: formulaProfile(b, key) !== undefined };
+}
+
+/** The drafts formula_column's two calls name: the call's base, and the draft the insert would make. */
+interface Drafts {
+  readonly base: DraftRev;
+  readonly next: DraftRev;
+}
+
+/**
+ * formula_column for an insert's value: the same insert with the values its formula columns fill left out, and the
+ * set that types them anyway, with departure, on the draft that insert makes. The new rows exist in no earlier draft,
+ * so no call at base can name them.
+ */
+function formulaColumn(book: HolderBook, b: Block, at: CellAt, d: Drafts): RefusalReason {
+  const p = b.region?.columns.find((x) => b.place(x.col) === at.col);
+  const sheet = sheetOf(book, b);
+  const kept: Record<string, ValueInput>[] = [];
+  const typed: Record<string, unknown>[] = [];
+  for (const [i, record] of (b.insert.values ?? []).entries()) {
+    const left: Record<string, ValueInput> = {};
+    for (const [key, value] of Object.entries(record)) {
+      const profile = value === null ? undefined : formulaProfile(b, Number(key));
+      const col = b.place(Number(key));
+      if (profile === undefined || col === null) {
+        left[columnLetters(Number(key))] = value;
+        continue;
+      }
+      const now = fillText(book, b, profile, b.first + i);
+      typed.push({
+        at: `${columnLetters(col)}${b.first + i}`,
+        ...(now === undefined ? {} : { expect: `=${shownFormula(now)}` }),
+        value,
+        departure: true,
+      });
+    }
+    kept.push(left);
+  }
+  const rows = {
+    before: b.insert.before,
+    count: b.insert.count,
+    ...(kept.some((r) => Object.keys(r).length > 0) ? { values: kept } : {}),
+  };
+  return {
+    code: "formula_column",
+    at: addressAt(book.model, at),
+    column: p?.header ?? columnLetters(at.col),
+    formula: p?.group?.firstFormula ?? "",
+    options: [
+      { tool: "sheet.insert", input: { base: d.base, sheet: sheet.name, rows } },
+      { tool: "sheet.set", input: { base: d.next, sheet: sheet.name, cells: typed } },
+    ],
+  };
+}
+
+/** The set items an insert's payload makes: values of new rows, and a new column's header and formula. */
+function payloadItems(book: HolderBook, b: Block, d: Drafts): SetCells["items"] | RefusalReason {
+  const sheet = sheetOf(book, b);
+  const items: SetCells["items"][number][] = [];
+  const one = (row: number, col: number, value: ValueInput) => {
+    const at = { sheet: sheet.key, top: row, left: col, bottom: row, right: col };
+    items.push({ at, value });
+  };
+  const values = b.insert.values ?? [];
+  if (values.length > b.insert.count || (values.length > 0 && b.insert.axis !== "rows"))
+    return invalid(
+      `ops[${b.index}].values`,
+      `${values.length} records`,
+      "at most one per new row, for rows only",
+    );
+  for (const [i, record] of values.entries())
+    for (const [key, value] of Object.entries(record)) {
+      const v = valueColumn(b, Number(key));
+      if (v.col === null)
+        return invalid(`ops[${b.index}].values[${i}]`, `column ${key}`, "a column of the sheet");
+      const at = { sheet: sheet.key, row: b.first + i, col: v.col };
+      if (v.formula && value !== null) return formulaColumn(book, b, at, d);
+      one(b.first + i, v.col, value);
+    }
+  if (b.insert.axis === "cols") columnItems(b, one);
+  return items;
+}
+
+function columnItems(b: Block, one: (row: number, col: number, value: ValueInput) => void): void {
+  const r = b.region;
+  if (r === null) return;
+  const header =
+    r.headerRow === null ? null : b.cell({ sheet: r.sheet, row: r.headerRow, col: r.range.left });
+  for (let col = b.first; col <= b.last; col++) {
+    if (b.insert.header !== undefined && header !== null && r.source !== "excel_table")
+      one(header.row, col, { text: b.insert.header });
+    const f = b.formula;
+    const rows = dataRowsOf(b);
+    const top = rows[0];
+    if (f === null || top === undefined) continue;
+    for (const row of rows) {
+      const text = translateFormula(f, { row: top, col: b.first }, { row, col })?.text;
+      if (text !== undefined) one(row, col, `=${shownFormula(text)}`);
+    }
+  }
+}
+
+/** The insert's payload planned by sheet-ops' set_cells on the draft that holds the new lines' styles and fills. */
+export function planPayload(
+  pc: PlanContext,
+  book: HolderBook,
+  blocks: readonly Block[],
+  next: DraftRev,
+): CellWrite[] | { readonly refused: RefusalReason; readonly index: number } {
+  const out: CellWrite[] = [];
+  for (const b of blocks) {
+    const items = payloadItems(book, b, { base: pc.base, next });
+    if (!Array.isArray(items)) return { refused: items as RefusalReason, index: b.index };
+    if (items.length === 0) continue;
+    const p = planSet(pc, { op: "set_cells", items }, b.op);
+    if (!p.ok) return { refused: p.reason, index: b.index };
+    out.push(...p.writes);
+  }
+  return out;
+}
+
+/** The insert's own formula for a new column, as the agent wrote it in base, through each later change. */
+export function columnFormula(
+  book: HolderBook,
+  insert: InsertLines,
+  changes: readonly Parameters<typeof shiftStored>[2][],
+): string | null {
+  if (insert.axis !== "cols" || insert.formula === undefined) return null;
+  let text = insert.formula.replace(/^=/u, "");
+  const site = siteOf(book.model, insert.sheet);
+  for (const c of changes) {
+    const r = shiftStored(text, site, c);
+    if (r.ok) text = r.text;
+  }
+  return text;
+}

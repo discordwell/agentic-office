@@ -1,0 +1,163 @@
+// A composed timeline: a numbered marker per step on a line, each step's date under its marker at the one size at which
+// every date stays on one line, and what happens under the date, every step's text from one top, so the dates sit level
+// and none breaks (and bands of white sat above and below). A step is a piece: its heading, label or first line is the
+// date, the rest its text; `icon` or `number` fills its marker, else its place in order.
+import type { Box, Emu } from "@agentic-office/types";
+import type { BodyLayout } from "../../../fit/index.ts";
+import { fitted, measured, type LineKit } from "../line-up.ts";
+import type { Item } from "../told.ts";
+import { cxnXml, spXml, type Para, type SpSpec } from "../xml.ts";
+import { markerSize } from "./card.ts";
+import { decorOf, type DecorKit } from "./decor.ts";
+import { box } from "./grid.ts";
+import { BASE, GAP, IN, pt } from "./looks.ts";
+import type { PartAt } from "./needs.ts";
+import type { Piece } from "./pieces.ts";
+import { oneLineSize } from "./widths.ts";
+
+const UNDER = Math.round(0.14 * IN);
+
+export interface StepsSized {
+  readonly at: PartAt;
+  readonly pieces: readonly Piece[];
+  readonly k: number;
+  readonly datePt: number;
+  readonly marker: number;
+  /** Every step's text box's height, the tallest's. */
+  readonly text: number;
+  readonly natural: number;
+}
+
+/** A step's date and its text, from its named parts or its lines. */
+function wordsOf(p: Piece): { readonly date: string; readonly rest: readonly string[] } {
+  const lines = p.s.paragraphs.map((q) => q.text);
+  const named = p.slots.heading ?? p.slots.label;
+  if (named !== null) return { date: named, rest: lines };
+  return { date: lines[0] ?? "", rest: lines.slice(1) };
+}
+
+const column = (at: PartAt, n: number): number => at.w / n;
+
+function stepSpec(p: Piece, k: number, datePt: number, b: Box, id: number): SpSpec {
+  const { date, rest } = wordsOf(p);
+  const paras: Para[] = [
+    { text: date, sizePt: datePt, bold: true, color: p.tone.strong, align: "ctr" },
+    ...rest.map((text): Para => ({
+      text,
+      sizePt: Math.min(pt(BASE.text - 1, k), datePt),
+      bold: false,
+      color: p.tone.text,
+      align: "ctr",
+      before: Math.round(pt(4, k) * 100),
+    })),
+  ];
+  return {
+    id,
+    name: `TextBox ${id - 1}`,
+    prst: "rect",
+    box: b,
+    fill: "none",
+    line: null,
+    paras,
+    anchor: "t",
+    textBox: true,
+    insets: { l: 0, t: 0, r: 0, b: 0 },
+  };
+}
+
+/** The timeline part at scale k, its texts measured; or why they could not be. */
+export function stepsNeeds(
+  kit: LineKit,
+  at: PartAt,
+  pieces: readonly Piece[],
+  k: number,
+  face: string,
+): StepsSized | string {
+  const n = pieces.length;
+  const width = column(at, n) - GAP;
+  const datePt = oneLineSize(
+    face,
+    pieces.map((p) => wordsOf(p).date),
+    width,
+    true,
+    pt(BASE.step, k),
+  );
+  const b = box(0, 0, width, 4 * IN);
+  const specs = pieces.map((p, i) => stepSpec(p, k, datePt, b, 2 + i));
+  const ls = measured(kit, specs);
+  if (typeof ls === "string") return ls;
+  const text = Math.max(...ls.map((l: BodyLayout) => fitted(l)));
+  const marker = markerSize(k);
+  return { at, pieces, k, datePt, marker, text, natural: marker + UNDER + text };
+}
+
+/** The timeline drawn at `top`: lines between the markers, the markers, then each step's text box. */
+export function stepsItems(
+  s: StepsSized,
+  top: number,
+  kit: Omit<DecorKit, "icon">,
+  icons: readonly (string | null)[],
+): Item[] {
+  const n = s.pieces.length;
+  const col = column(s.at, n);
+  const centre = (i: number): number => s.at.x + col * i + col / 2;
+  const half = s.marker / 2;
+  const lines: Item[] = [];
+  for (let i = 0; i + 1 < n; i++) {
+    const from = centre(i) + half + 0.08 * IN;
+    const b = { ...box(from, top + half, centre(i + 1) - half - 0.08 * IN - from, 0), h: 0 as Emu };
+    const id = kit.id();
+    const xml = cxnXml(kit.x, {
+      id,
+      name: `Straight Connector ${id - 1}`,
+      box: b,
+      line: { ref: "accent1", mod: "muted" },
+      arrow: false,
+      w: 19_050,
+    });
+    lines.push({ xml, box: b, label: "line", texts: [], id });
+  }
+  const markers = s.pieces.flatMap((p, i) => {
+    const slots = {
+      ...p.slots,
+      number: p.slots.icon === null ? (p.slots.number ?? String(i + 1)) : null,
+    };
+    const tone = p.s.fill === null ? p.tone : { ...p.tone, marker: p.fill };
+    const look = {
+      k: s.k,
+      statPt: 0,
+      tone,
+      fill: p.fill,
+      colors: [],
+      markerLeft: false,
+      list: false,
+      side: 0,
+    };
+    const card = box(centre(i) - half, top, s.marker, s.marker);
+    const frame = {
+      pad: 0,
+      vpad: 0,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      marker: s.marker,
+      bars: 0,
+    };
+    const own = { ...slots, badge: null, bar: null };
+    return decorOf({ ...kit, icon: icons[i] ?? null }, own, look, card, frame);
+  });
+  const texts = s.pieces.map((p, i) => {
+    const b = box(centre(i) - (col - GAP) / 2, top + s.marker + UNDER, col - GAP, s.text);
+    const sp = stepSpec(p, s.k, s.datePt, b, kit.id());
+    return {
+      xml: spXml(kit.x, sp),
+      box: b,
+      label: "text box",
+      texts: sp.paras.map((q) => q.text),
+      id: sp.id,
+      sp,
+    };
+  });
+  return [...lines, ...markers, ...texts];
+}

@@ -1,0 +1,203 @@
+// A date picker's date (ECMA-376 Part 1 17.5.2.7 and 17.5.2.18): words read as a date, and the date shown in the
+// control's own format, the picture of a date field: d dd ddd dddd, M MM MMM MMMM, y yy yyyy, h H m s and am/pm, and
+// 'quoted' text. Month and day names are English for an English or unnamed language, else the language's.
+import type { DateControl } from "../wml/index.ts";
+
+interface Day {
+  readonly y: number;
+  readonly m: number;
+  readonly d: number;
+}
+interface Names {
+  readonly months: readonly string[];
+  readonly short: readonly string[];
+  readonly days: readonly string[];
+  readonly shortDays: readonly string[];
+}
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const ENGLISH: Names = {
+  months: MONTHS,
+  short: MONTHS.map((m) => m.slice(0, 3)),
+  days: DAYS,
+  shortDays: DAYS.map((d) => d.slice(0, 3)),
+};
+
+/** One name of each month or weekday in the language, as a date writes it ("января", not "январь"). */
+function intlNames(lid: string): Names {
+  const part = (opts: Intl.DateTimeFormatOptions, at: number, type: string): string =>
+    new Intl.DateTimeFormat(lid, { ...opts, timeZone: "UTC" })
+      .formatToParts(at)
+      .find((p) => p.type === type)?.value ?? "";
+  const month = (style: "long" | "short") => (k: number) =>
+    part({ day: "numeric", month: style }, Date.UTC(2001, k, 15), "month");
+  // 2001-04-01 was a Sunday.
+  const day = (style: "long" | "short") => (k: number) =>
+    part({ weekday: style }, Date.UTC(2001, 3, 1 + k), "weekday");
+  const twelve = [...Array(12).keys()];
+  const seven = [...Array(7).keys()];
+  return {
+    months: twelve.map(month("long")),
+    short: twelve.map(month("short")),
+    days: seven.map(day("long")),
+    shortDays: seven.map(day("short")),
+  };
+}
+
+function namesOf(lid: string | null): Names {
+  if (lid === null || /^en(?:-|$)/iu.test(lid)) return ENGLISH;
+  try {
+    return intlNames(lid);
+  } catch {
+    // A language tag the runtime cannot read (the file's own w:lid).
+    return ENGLISH;
+  }
+}
+
+/** The format's pieces: 'quoted' text, am/pm, a run of one field letter, or other text. Case tells M from m. */
+function piecesOf(format: string): string[] {
+  return format.match(/'[^']*'|[aA][mM]\/[pP][mM]|([dMyhHms])\1*|[^'dMyhHmsaA]+|./gsu) ?? [];
+}
+
+const pad = (n: number): string => String(n).padStart(2, "0");
+const weekday = (day: Day): number => new Date(Date.UTC(day.y, day.m - 1, day.d)).getUTCDay();
+
+/** d or M by its run's length: the number, two digits, then the short name and the long one. */
+const numberOrName = (
+  n: number,
+  value: number,
+  names: readonly [readonly string[], readonly string[]],
+  k: number,
+): string =>
+  n === 1 ? String(value) : n === 2 ? pad(value) : ((n === 3 ? names[0] : names[1])[k] ?? "");
+
+function shownPiece(p: string, day: Day, names: Names): string {
+  if (p.startsWith("'")) return p.slice(1, -1);
+  if (/^am\/pm$/iu.test(p)) return p.startsWith("A") ? "AM" : "am";
+  const n = p.length;
+  const f = p.charAt(0);
+  if (f === "d") return numberOrName(n, day.d, [names.shortDays, names.days], weekday(day));
+  if (f === "M") return numberOrName(n, day.m, [names.short, names.months], day.m - 1);
+  if (f === "y") return n <= 2 ? pad(day.y % 100) : String(day.y).padStart(4, "0");
+  if (f === "h") return "12";
+  return f === "H" || f === "m" || f === "s" ? (n === 1 ? "0" : "00") : p;
+}
+
+/** A date as the control shows it: its pieces, a picked date's time being midnight. */
+function shownAs(day: Day, format: string, names: Names): string {
+  return piecesOf(format)
+    .map((p) => shownPiece(p, day, names))
+    .join("");
+}
+
+const daysIn = (y: number, m: number): number => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const yearOf = (digits: string): number | null =>
+  digits.length === 4 ? Number(digits) : digits.length <= 2 ? 2000 + Number(digits) : null;
+
+/** The month a word names, by its whole name or its first three letters or more; 0 for none. */
+function monthNamed(word: string, names: Names): number {
+  const w = word.toLowerCase();
+  const all = [names.months, names.short, ENGLISH.months];
+  for (const list of all) {
+    const k = list.findIndex(
+      (m) =>
+        m.toLowerCase().replace(/\.$/u, "") === w ||
+        (w.length >= 3 && m.toLowerCase().startsWith(w)),
+    );
+    if (k >= 0) return k + 1;
+  }
+  return 0;
+}
+
+const isDayName = (word: string, names: Names): boolean =>
+  [...names.days, ...names.shortDays, ...ENGLISH.days].some((d) =>
+    d.toLowerCase().startsWith(word.toLowerCase()),
+  ) && word.length >= 3;
+
+/** A word a date may hold beside its numbers: an ordinal's ending, "of", a weekday, am or pm. */
+const spare = (word: string, before: string, names: Names): boolean =>
+  (/^(st|nd|rd|th)$/iu.test(word) && /^\d+$/u.test(before)) ||
+  /^(of|am|pm)$/iu.test(word) ||
+  isDayName(word, names);
+
+/** The numbers and the named month a date's words hold; null when a word is no part of a date. */
+function wordsOf(text: string, names: Names): { month: number; numbers: string[] } | null {
+  const parts = text.match(/\p{L}+|\d+/gu) ?? [];
+  let month = 0;
+  const numbers: string[] = [];
+  for (const [k, p] of parts.entries()) {
+    if (/^\d+$/u.test(p)) numbers.push(p);
+    else if (month === 0 && monthNamed(p, names) > 0) month = monthNamed(p, names);
+    else if (!spare(p, parts[k - 1] ?? "", names)) return null;
+  }
+  return { month, numbers };
+}
+
+const dayOf = (y: number | null, m: number, d: number): Day | null =>
+  y === null || m < 1 || m > 12 || d < 1 || d > daysIn(y, m) ? null : { y, m, d };
+
+type Field = "d" | "M" | "y";
+/** The order of the format's day, month and year; a weekday's name is no day. */
+function fieldsOf(format: string): Field[] {
+  const out: Field[] = [];
+  for (const p of piecesOf(format)) {
+    const f = p[0];
+    if ((f === "d" && p.length <= 2) || f === "M" || f === "y") if (!out.includes(f)) out.push(f);
+  }
+  return out;
+}
+
+/** The day, month and year words name, read in the format's order where only numbers give them; null for none. */
+function readDay(text: string, format: string, names: Names): Day | null {
+  const words = wordsOf(text, names);
+  if (words === null) return null;
+  const { month, numbers } = words;
+  const order: readonly Field[] =
+    numbers[0]?.length === 4 && month === 0
+      ? ["y", "M", "d"]
+      : fieldsOf(format).filter((f) => !(f === "M" && month > 0));
+  // A time the format shows follows the date: a picked date's is midnight, which the shown text then checks.
+  const timed = /[hHs]/u.test(format.replaceAll(/'[^']*'/gu, ""));
+  if (numbers.length < order.length || (numbers.length > order.length && !timed)) return null;
+  const date = numbers.slice(0, order.length);
+  const got = new Map(order.map((f, k) => [f, date[k] ?? ""]));
+  // A year of four digits is the year wherever it stands ("January 22, 2027" in a d MMMM yyyy field).
+  const four = date.filter((n) => n.length === 4);
+  if (month > 0 && four.length === 1) {
+    got.set("y", four[0] ?? "");
+    got.set("d", date.find((n) => n !== four[0]) ?? "1");
+  }
+  const m = month > 0 ? month : Number(got.get("M") ?? "1");
+  return dayOf(yearOf(got.get("y") ?? ""), m, Number(got.get("d") ?? "1"));
+}
+
+/**
+ * The date `text` names, as a save writes it into the control: the stored date (w:fullDate) and the text the control
+ * shows in its format. null when the words name no date.
+ */
+export function dateOf(
+  text: string,
+  control: DateControl & { readonly format: string },
+): { readonly full: string; readonly shown: string } | null {
+  const names = namesOf(control.lid);
+  const day = readDay(text, control.format, names);
+  if (day === null) return null;
+  return {
+    full: `${String(day.y).padStart(4, "0")}-${pad(day.m)}-${pad(day.d)}T00:00:00Z`,
+    shown: shownAs(day, control.format, names),
+  };
+}

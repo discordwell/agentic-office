@@ -1,0 +1,272 @@
+// doc_save's result as text: the facts of a SaveResult put in the report the folder's renderer prints
+// (contracts/src/folder/results.ts), from the base, the diff's changes and notes, the plan's map from changes to
+// operations, the claim the save carried, and the folder the save left.
+import type {
+  Applied,
+  FinishInput,
+  ReceiptNote,
+  TurnStatement,
+} from "@agentic-office/contracts";
+import {
+  renderSaveReport,
+  type ClaimedLine,
+  type ChangeOutcome,
+  type ClaimReport,
+  type FolderBase,
+  type FolderChange,
+  type FolderFile,
+  type FolderNote,
+  type Held,
+  type LineAt,
+  type Rewritten,
+  type SaveReport,
+  type SaveResult,
+} from "@agentic-office/contracts/folder";
+import { foldMap } from "@agentic-office/contracts/fold";
+import { builtBody, differLine, openText, recordedAs } from "@agentic-office/contracts/results";
+import type { AnchorId, ChangeMode } from "@agentic-office/types";
+import { lineOf } from "../docx/plan/lines.ts";
+import { changeLines, decidedLines, type LineFacts } from "./lines.ts";
+import { unchangedOf } from "./unchanged.ts";
+
+export { atomName, keptOf } from "./lines.ts";
+export { excerpts } from "./excerpts.ts";
+
+export interface SaveFacts {
+  readonly result: SaveResult;
+  readonly base: FolderBase;
+  /** The diff's changes and notes, and planFolder's byChange for an applied save. */
+  readonly changes: readonly FolderChange[];
+  readonly notes: readonly FolderNote[];
+  readonly byChange: readonly (readonly number[])[];
+  /** The claim the save carried, as parseClaim read it. */
+  readonly claim: FinishInput | null;
+  /** The folder the save left, which the rewritten lines are read from, and each file as the agent left it. */
+  readonly after: readonly FolderFile[];
+  readonly agent: ReadonlyMap<string, string>;
+  /** The committed version as the agent reads it, "2" for a document's second version; the door knows it. */
+  readonly version: string | null;
+  /** How the session writes, from the document's view: what a save with no receipt is tracked as. */
+  readonly mode: ChangeMode;
+  readonly author: string;
+  /**
+   * This document's part of the turn's statement, once this save's claim closed the turn: accepted, or at its last
+   * attempt, when the kernel saves what passes the checks. Null while the turn is open.
+   */
+  readonly closed: TurnStatement["documents"][number] | null;
+  /** Each deleted line's claim that said so in words, read as the deletion's "". */
+  readonly repaired: readonly { readonly anchor: string; readonly now: string }[];
+  /** The lines a mismatch names, with what a claim of each may quote. */
+  readonly claimed: readonly ClaimedLine[];
+}
+
+function claimOf(f: SaveFacts, result: Extract<SaveResult, { outcome: "applied" }>): ClaimReport {
+  const finish = result.finish;
+  const committed = f.closed?.committed ?? null;
+  const version = committed === null ? null : (f.version ?? committed);
+  if (finish.accepted) return { k: "accepted", version };
+  const named = f.claim?.outcome === "edited" ? (f.claim.changes ?? []).map((c) => c.anchor) : [];
+  const mismatches = "mismatches" in finish ? finish.mismatches : [];
+  const lines = f.claimed;
+  if (f.closed !== null)
+    return {
+      k: "closed",
+      version,
+      failedChecks: f.closed.applied === "failed_checks",
+      named,
+      mismatches,
+      lines,
+    };
+  return { k: "mismatch", attemptsLeft: finish.attemptsLeft, named, mismatches, lines };
+}
+
+/** The words of a rewritten line that differ from the agent's, look-alikes aside: what the agent should read again. */
+function changedWords(was: string, now: string): string {
+  const a = was.split(" ");
+  const b = now.split(" ");
+  const same = (x: string | undefined, y: string | undefined): boolean =>
+    foldMap(x ?? "").folded === foldMap(y ?? "").folded;
+  let h = 0;
+  while (h < a.length && h < b.length && same(a[h], b[h])) h++;
+  let t = 0;
+  while (t < a.length - h && t < b.length - h && same(a[a.length - 1 - t], b[b.length - 1 - t]))
+    t++;
+  const words = b.slice(h, b.length - t);
+  return words.length === 0 ? now : words.join(" ");
+}
+
+const lineIn = (text: string | undefined, n: number): string => text?.split("\n")[n - 1] ?? "";
+
+const ANCHOR = /^\{([0-9a-z]{6})\}/u;
+
+/**
+ * Each rewritten line, numbered as the agent's file has it: a new line by the anchor the save minted for it, in order;
+ * any other by the words its block's new line holds that the agent's does not. A decided line's change line shows it.
+ */
+function rewrittenOf(
+  f: SaveFacts,
+  at: readonly LineAt[],
+  minted: readonly AnchorId[],
+  decided: ReadonlySet<string>,
+): Rewritten[] {
+  const files = new Map<string, Rewritten["lines"][number][]>();
+  const fresh = [...minted];
+  for (const l of [...at].sort((a, b) => a.line - b.line)) {
+    const wrote = lineIn(f.agent.get(l.file), l.line);
+    const anchor = ANCHOR.exec(wrote)?.[1];
+    if (anchor !== undefined && decided.has(anchor)) continue;
+    const after = (f.after.find((x) => x.path === l.file)?.text ?? "").split("\n");
+    const now = anchor === undefined ? undefined : after.find((x) => x.startsWith(`{${anchor}}`));
+    // A moved line, or one made a row, left its anchor with the block it was: it starts with a minted one now.
+    const next = now === undefined ? fresh.shift() : undefined;
+    const line =
+      next !== undefined
+        ? { line: l.line, starts: next }
+        : { line: l.line, reads: changedWords(wrote, now ?? wrote) };
+    files.set(l.file, [...(files.get(l.file) ?? []), line]);
+  }
+  return [...files].map(([file, lines]) => ({ file, lines }));
+}
+
+/** A format change on a block whose text also changed is one change of the line. */
+function counted(changes: readonly FolderChange[]): number {
+  const texts = new Set(changes.flatMap((c) => (c.c === "text" ? [c.anchor] : [])));
+  return changes.filter((c) => !(c.c === "format" && texts.has(c.anchor))).length;
+}
+
+/** What a save that wrote receipts says of its lines: each change's line, and the lines the folder now writes otherwise. */
+function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly LineAt[]) {
+  const flat = receipts.flatMap((receipt) => receipt.asked.map((asked) => ({ asked, receipt })));
+  const after = (a: AnchorId): string | null => {
+    for (const x of f.after)
+      for (const l of x.text.split("\n")) if (l.startsWith(`{${a}} `)) return l.slice(9);
+    return null;
+  };
+  const facts: LineFacts = {
+    base: f.base,
+    asked: (c) => (f.byChange[c] ?? []).flatMap((k) => (flat[k] === undefined ? [] : [flat[k]])),
+    after,
+  };
+  const decided = new Set(receipts.flatMap((x) => decidedLines(x, after).map((l) => l.anchor)));
+  const starts = new Set(
+    f.after.flatMap((x) => [...x.text.matchAll(/^\{([0-9a-z]{6})\}/gmu)].map((m) => m[1])),
+  );
+  // A new table's head line is the core's: the agent wrote only its rows.
+  const heads = new Set(
+    f.after.flatMap((x) =>
+      [...x.text.matchAll(/^\{([0-9a-z]{6})\} ⟦table · /gmu)].map((m) => m[1]),
+    ),
+  );
+  const minted = flat.flatMap((x) =>
+    x.asked.kind === "insert_blocks"
+      ? x.asked.anchors.filter((a) => starts.has(a) && !heads.has(a))
+      : [],
+  );
+  const first = receipts[0];
+  const last = receipts.at(-1);
+  return {
+    facts,
+    kinds: flat.map((x) => x.asked.kind),
+    rewritten: rewrittenOf(f, at, minted, decided),
+    // A save that carries only a claim has no receipt: it is at the folder's draft, written as the view says.
+    draft: {
+      before: first?.draft.before ?? f.base.draft,
+      after: last?.draft.after ?? f.base.draft,
+    },
+    mode: first?.mode ?? f.mode,
+    author: first?.actor.author ?? f.author,
+  };
+}
+
+/** The receipt notes a folder save says: what the core noted of the look it wrote, and stale fields. */
+const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
+  "table_look",
+  "style_changed",
+  "spacers_removed",
+  "paragraph_emptied",
+  "style_first_use",
+  "fields_left",
+]);
+
+/** A built closing save's record (built.ts), as doc.finish prints its body. */
+function builtOf(finish: Extract<SaveResult, { outcome: "applied" }>["finish"]) {
+  if ("invalid" in finish || "notJudged" in finish || finish.built === undefined) return {};
+  const statement = finish.statement;
+  const said = statement === undefined ? null : recordedAs(finish.built, statement);
+  const body = [
+    ...(said === null ? [] : [`outcome: ${said}`]),
+    ...differLine(finish.built).map((l) => l.text),
+    ...builtBody(finish, finish.built, (t) => t).map((l) => l.text),
+  ];
+  const open = finish.accepted || statement !== undefined ? null : openText(finish);
+  return { built: { body, open } };
+}
+
+function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied" }>): SaveReport {
+  const w = writtenParts(f, r.receipts, r.rewritten);
+  return {
+    outcome: "applied",
+    replayed: r.replayed,
+    changes: counted(f.changes),
+    draft: w.draft,
+    mode: w.mode,
+    author: w.author,
+    kinds: w.kinds,
+    lines: f.changes.flatMap((c, k) => changeLines(w.facts, c, k)),
+    marks: r.notes.flatMap((n) => (n.note === "marks_given" ? [n] : [])),
+    notes: r.notes,
+    looks: r.receipts.flatMap((x) => x.notes.filter((n) => LOOKS.has(n.note))),
+    claim: claimOf(f, r),
+    rewritten: w.rewritten,
+    unchanged: unchangedOf(f.base, f.changes, r.receipts),
+    card: f.closed?.card ?? null,
+    repaired: f.repaired,
+    ...builtOf(r.finish),
+  };
+}
+
+/** The changes not saved with a refused line, by line; a deletion by its anchor. */
+function heldOf(f: SaveFacts, outcomes: readonly ChangeOutcome[]): Held[] {
+  return outcomes.flatMap((o) => {
+    const c = f.changes[o.change];
+    if (o.state !== "held" || c === undefined) return [];
+    return [c.c === "deleted" ? { deleted: c.anchors } : { at: lineOf(c) }];
+  });
+}
+
+function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial" }>): SaveReport {
+  const w = writtenParts(f, r.receipts, r.rewritten);
+  const done = new Set(r.changes.flatMap((o) => (o.state === "applied" ? [o.change] : [])));
+  return {
+    outcome: "partial",
+    changes: counted(f.changes.filter((_, k) => done.has(k))),
+    draft: w.draft,
+    mode: w.mode,
+    author: w.author,
+    kinds: w.kinds,
+    lines: f.changes.flatMap((c, k) => (done.has(k) ? changeLines(w.facts, c, k) : [])),
+    notes: r.notes,
+    rewritten: w.rewritten,
+    problems: r.problems,
+    held: heldOf(f, r.changes),
+    ...(r.pages === undefined ? {} : { pages: r.pages }),
+  };
+}
+
+function refusedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "refused" }>): SaveReport {
+  return {
+    outcome: "refused",
+    problems: r.problems,
+    held: heldOf(f, r.changes),
+    marks: f.notes.flatMap((n) => (n.note === "marks_given" ? [n] : [])),
+  };
+}
+
+export function saveReport(f: SaveFacts): SaveReport {
+  if (f.result.outcome === "applied") return appliedReport(f, f.result);
+  return f.result.outcome === "partial" ? partialReport(f, f.result) : refusedReport(f, f.result);
+}
+
+export function renderSave(f: SaveFacts, budgetChars: number): string {
+  return renderSaveReport(saveReport(f), budgetChars);
+}

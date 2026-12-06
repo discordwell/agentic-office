@@ -1,0 +1,398 @@
+// pdf.annotate's items as note ops: a new note goes on a field, named as pdf.fill names one, or at quoted words of a
+// page, at the words' start; a change or a removal names a note by its anchor, with `expect`, the start of its text, so
+// a wrong note is refused, not changed. Only a note the turn's base holds is changed or removed here: one this turn
+// added is taken back with doc.revert of its op.
+import type {
+  NoteModel,
+  PdfAnnotateInput,
+  PdfAnnotateItem,
+  PdfReceiptNote,
+  PdfViewSwitches,
+  QuoteInput,
+  RefusalReason,
+} from "@agentic-office/contracts";
+import { PDF_MAX_OPS } from "@agentic-office/contracts";
+import { foldLookalikes } from "@agentic-office/contracts/fold";
+import { checkAnchor, type NotePlace, type PdfOp, type Rect } from "@agentic-office/types";
+import { forbiddenFor } from "../fill/plan.ts";
+import { byField } from "../fill/resolve.ts";
+import type { PageModel, PdfModel, TextLine } from "../read/index.ts";
+import { placeAnchored } from "./inside.ts";
+import { unprintable } from "./printed.ts";
+
+export type NotesResolved =
+  | {
+      readonly ok: true;
+      readonly ops: readonly PdfOp[];
+      readonly notes: readonly PdfReceiptNote[];
+    }
+  | { readonly ok: false; readonly reason: RefusalReason };
+
+const issue = (i: number, key: string, problem: string, expected: string): RefusalReason => ({
+  code: "invalid_input",
+  issues: [
+    { path: `items[${i}]${key === "" ? "" : `.${key}`}`, problem, expected, didYouMean: null },
+  ],
+});
+
+const flat = (s: string): string => foldLookalikes(s).folded.replace(/\s+/gu, " ").trim();
+
+/** A note the base holds, by its anchor; a note this turn added is not one. */
+function noteNamed(model: PdfModel, given: string): NoteModel | RefusalReason {
+  const parsed = checkAnchor(given);
+  const hit = parsed.ok ? model.notes.find((n) => n.anchor === parsed.anchor) : undefined;
+  if (hit !== undefined) return hit;
+  return {
+    code: "anchor_not_found",
+    anchor: given,
+    fate: { fate: "never_issued", nearest: [] },
+    candidates: model.notes.slice(0, 5).map((n) => ({
+      anchor: n.anchor,
+      text: (n.text ?? "").slice(0, 60),
+      why: "nearby" as const,
+    })),
+  };
+}
+
+/** `expect` holds the start of the note's text, blanks and look-alikes folded. */
+function expectHolds(n: NoteModel, expect: string, i: number): RefusalReason | null {
+  if (n.kind !== "note" && n.kind !== "free_text")
+    return { code: "not_a_note", note: n.anchor, kind: n.kind };
+  const text = n.text ?? "";
+  if (flat(text).startsWith(flat(expect))) return null;
+  if (expect.trim() === "")
+    return issue(i, "expect", "is empty", "the start of the note's text, as pdf_read prints it");
+  return {
+    code: "expected_text_mismatch",
+    anchor: n.anchor,
+    expect,
+    blockText: text,
+    closest: null,
+    elsewhere: [],
+  };
+}
+
+interface Hit {
+  readonly page: PageModel;
+  readonly line: number;
+  readonly x: number;
+  readonly top: number;
+  /** The quoted words' box on each line they cross. */
+  readonly words: readonly Rect[];
+}
+
+/** Where on a line its folded text's character `at` sits: its span's left edge moved by the share of the span before it. */
+function xOn(line: TextLine, at: number): number {
+  let seen = 0;
+  for (const s of line.spans) {
+    const n = flat(s.text).length;
+    if (at <= seen + n) {
+      const share = n === 0 ? 0 : (at - seen) / n;
+      return s.rect.x0 + (s.rect.x1 - s.rect.x0) * share;
+    }
+    seen += n + 1;
+  }
+  return line.rect.x0;
+}
+
+/**
+ * The box of `length` folded characters from character `from` of the run's line `i`, one a line they cross: a block
+ * joins its lines by one space, which no line holds. A character's place is its span's share, so each end reaches half
+ * a character further, inside the line: the read takes the characters whose centres the box holds.
+ */
+function wordsOn(
+  page: PageModel,
+  run: readonly number[],
+  i: number,
+  from: number,
+  length: number,
+): Rect[] {
+  const out: Rect[] = [];
+  let [k, start, left] = [i, from, length];
+  while (left > 0 && k < run.length) {
+    const line = page.lines[run[k] ?? -1];
+    if (line === undefined) break;
+    const chars = flat(line.text).length;
+    const end = Math.min(chars, start + left);
+    const half = (line.rect.x1 - line.rect.x0) / Math.max(1, chars) / 2;
+    const x0 = Math.max(line.rect.x0, xOn(line, start) - half);
+    const x1 = Math.min(line.rect.x1, xOn(line, end) + half);
+    if (end > start) out.push({ x0, top: line.rect.top, x1, bottom: line.rect.bottom });
+    left -= end - start + 1;
+    [k, start] = [k + 1, 0];
+  }
+  return out;
+}
+
+/** The runs of lines a quote may cross: each block's lines, and each line no block holds, alone. */
+function runsOf(page: PageModel): (readonly number[])[] {
+  const held = new Set(page.blocks.flatMap((b) => b.lines));
+  return [
+    ...page.blocks.map((b) => b.lines),
+    ...page.lines.flatMap((_, k) => (held.has(k) ? [] : [[k]])),
+  ];
+}
+
+/**
+ * Where the quote starts, once a line, in line order. A block is searched as its lines joined by one space, as
+ * pdf_read prints it, so a quote over a line break is found on the line where it starts.
+ */
+function hitsOn(page: PageModel, quote: string): Hit[] {
+  const want = flat(quote);
+  const hits = new Map<number, Hit>();
+  for (const run of want === "" ? [] : runsOf(page)) {
+    const texts = run.map((k) => flat(page.lines[k]?.text ?? ""));
+    const joined = texts.join(" ");
+    for (let at = joined.indexOf(want); at >= 0; at = joined.indexOf(want, at + 1)) {
+      let [i, start] = [0, 0];
+      while (i < texts.length - 1 && at > start + (texts[i]?.length ?? 0))
+        start += (texts[i++]?.length ?? 0) + 1;
+      const k = run[i];
+      const line = k === undefined ? undefined : page.lines[k];
+      if (k !== undefined && line !== undefined && !hits.has(k))
+        hits.set(k, {
+          page,
+          line: k,
+          x: xOn(line, at - start),
+          top: line.rect.top,
+          words: wordsOn(page, run, i, at - start, want.length),
+        });
+    }
+  }
+  return [...hits.values()].sort((a, b) => a.line - b.line);
+}
+
+function quoted(model: PdfModel, q: QuoteInput): Hit | RefusalReason {
+  const n = q.page === undefined ? null : Number.parseInt(q.page, 10);
+  const pages = n === null ? model.pages : model.pages.filter((_, k) => k + 1 === n);
+  const hits = pages.flatMap((p) => hitsOn(p, q.text));
+  const pick = q.occurrence === undefined ? undefined : hits[q.occurrence - 1];
+  if (pick !== undefined) return pick;
+  if (hits.length === 1 && hits[0] !== undefined) return hits[0];
+  if (hits.length === 0)
+    return { code: "quote_not_found", quote: q.text, page: n, closest: [], onPages: [] };
+  return {
+    code: "quote_ambiguous",
+    quote: q.text,
+    matches: hits.flatMap((h, k) => {
+      const block = h.page.blocks.find((b) => b.lines.includes(h.line));
+      return block === undefined
+        ? []
+        : [
+            {
+              page: model.pages.indexOf(h.page) + 1,
+              block: block.anchor,
+              occurrence: k + 1,
+              context: h.page.lines[h.line]?.text ?? "",
+            },
+          ];
+    }),
+  };
+}
+
+type ItemOp = { op: PdfOp; note: PdfReceiptNote | null } | RefusalReason;
+
+/** A change or a removal of a note the turn's base holds, named by its anchor, its text's start as `expect`. */
+function changeOrRemove(model: PdfModel, base: PdfModel, item: PdfAnnotateItem, i: number): ItemOp {
+  const n = noteNamed(model, (item.remove ?? item.change ?? "").replace(/^\{|\}$/gu, ""));
+  if ("code" in n) return n;
+  if (!base.notes.some((b) => b.ref === n.ref))
+    return issue(
+      i,
+      item.remove === undefined ? "change" : "remove",
+      "names a note this turn added",
+      "doc_revert of the op that added it, then a new note",
+    );
+  const bad = expectHolds(n, item.expect ?? "", i);
+  if (bad !== null) return bad;
+  const expect = item.expect ?? "";
+  if (item.remove !== undefined)
+    return { op: { op: "remove_note", note: n.anchor, expect }, note: null };
+  if (item.note === undefined) return issue(i, "note", "is missing", "the note's new text");
+  const unfit = n.kind === "free_text" ? printable(model, item.note, i) : null;
+  if (unfit !== null) return unfit;
+  return { op: { op: "edit_note", note: n.anchor, text: item.note, expect }, note: null };
+}
+
+/**
+ * A printed note's text is drawn in Helvetica, which every viewer has and no file need embed; a file that declares
+ * PDF/A must embed every font it draws with, so it takes no printed note.
+ */
+function printable(model: PdfModel, text: string, i: number): RefusalReason | null {
+  if (model.meta.pdfa !== null)
+    return issue(
+      i,
+      "printed",
+      `cannot be used: the file declares PDF/A-${model.meta.pdfa}, which requires every font in it embedded, and a printed note's font is not`,
+      "a note without printed: an icon whose text opens on screen",
+    );
+  const missing = unprintable(text);
+  if (missing.length === 0) return null;
+  return issue(
+    i,
+    "note",
+    `holds ${missing.map((c) => `"${c}"`).join(", ")}, which a printed note's font cannot draw`,
+    "the text without those characters, or a note without printed",
+  );
+}
+
+/** By an anchor: beside a note (at its words, else its mark), on a black box, or in a place for an answer. */
+function besideNote(model: PdfModel, given: string): NotePlace | null {
+  const parsed = checkAnchor(given.replace(/^\{|\}$/gu, ""));
+  if (!parsed.ok) return null;
+  const place = placeAnchored(model, parsed.anchor);
+  if (place !== null) return place;
+  for (const page of model.pages) {
+    const box = page.darkBoxes.findIndex((b) => b.anchor === parsed.anchor);
+    const rect = page.darkBoxes[box]?.rect;
+    if (rect !== undefined)
+      return { page: page.key, x: rect.x0, top: rect.top, words: [], quoted: "", box };
+  }
+  const n = model.notes.find((x) => x.anchor === parsed.anchor);
+  if (n === undefined) return null;
+  const first = n.on?.quads[0] ?? n.rect;
+  return {
+    page: n.page,
+    x: first.x0,
+    top: first.top,
+    words: n.on?.quads ?? [],
+    quoted: n.on?.quoted ?? "",
+  };
+}
+
+/**
+ * A place on a page with no words to quote: `down` of the way from its top, near its right edge, where the mark then
+ * goes in the nearest free space as any note's does.
+ */
+function spotOn(
+  model: PdfModel,
+  spot: NonNullable<PdfAnnotateItem["spot"]>,
+  i: number,
+): NotePlace | RefusalReason {
+  const page = model.pages[Number.parseInt(spot.page, 10) - 1];
+  if (page === undefined)
+    return issue(
+      i,
+      "spot.page",
+      "is not a page of the file",
+      `a page from 1 to ${model.pages.length}`,
+    );
+  const [x0, y0, x1, y1] = page.boxes.crop;
+  const turned = page.rotate === 90 || page.rotate === 270;
+  const [w, h] = turned ? [y1 - y0, x1 - x0] : [x1 - x0, y1 - y0];
+  // A mark at the very top or foot would cross the page's edge: the place keeps an icon's height clear of both.
+  const top = Math.min(h - 48, Math.max(24, spot.down * h));
+  return { page: page.key, x: Math.max(0, w - 44), top, words: [], quoted: "" };
+}
+
+/** A new note on a field or beside another note, named by anchor, at quoted words of a page, or at a spot of one. */
+function added(model: PdfModel, item: PdfAnnotateItem, i: number, view: PdfViewSwitches): ItemOp {
+  if (item.note === undefined) return issue(i, "note", "is missing", "the note's text");
+  const printed = item.printed === true;
+  const unfit = printed ? printable(model, item.note, i) : null;
+  if (unfit !== null) return unfit;
+  const beside = item.field === undefined ? null : besideNote(model, item.field);
+  if (beside !== null)
+    return { op: { op: "note", on: beside, text: item.note, printed }, note: null };
+  if (item.spot !== undefined) {
+    const on = spotOn(model, item.spot, i);
+    return "code" in on ? on : { op: { op: "note", on, text: item.note, printed }, note: null };
+  }
+  if (item.field !== undefined) {
+    const f = byField(model.form?.fields ?? [], item.field, view);
+    if ("code" in f) return f;
+    const op = { op: "note", on: { field: f.field.anchor }, text: item.note, printed } as const;
+    return { op, note: f.note };
+  }
+  const hit = quoted(model, item.at ?? { text: "" });
+  if ("code" in hit) return hit;
+  const on = {
+    page: hit.page.key,
+    x: hit.x,
+    top: hit.top,
+    words: hit.words,
+    quoted: item.at?.text ?? "",
+    ...(item.after === true ? { after: true } : {}),
+  };
+  return { op: { op: "note", on, text: item.note, printed }, note: null };
+}
+
+function itemOp(
+  model: PdfModel,
+  base: PdfModel,
+  item: PdfAnnotateItem,
+  i: number,
+  view: PdfViewSwitches,
+): ItemOp {
+  const verbs = [item.field ?? item.at ?? item.spot, item.change, item.remove, item.reply].filter(
+    (v) => v !== undefined,
+  );
+  const places = [item.field, item.at, item.spot].filter((v) => v !== undefined).length;
+  if (verbs.length !== 1 || places > 1 || (item.after === true && item.at === undefined))
+    return issue(
+      i,
+      "",
+      "names no note, or more than one, or after with no at",
+      'one of {"note","field"}, {"note","at"} with "after" or not, {"note","spot"}, {"reply","note"}, {"change","note","expect"} or {"remove","expect"}',
+    );
+  if (item.reply !== undefined) return replyTo(model, base, item, item.reply, i);
+  return item.remove !== undefined || item.change !== undefined
+    ? changeOrRemove(model, base, item, i)
+    : added(model, item, i, view);
+}
+
+/** A reply to a note the turn's base holds, of any author, with its text. */
+function replyTo(
+  model: PdfModel,
+  base: PdfModel,
+  item: PdfAnnotateItem,
+  given: string,
+  i: number,
+): ItemOp {
+  const n = noteNamed(model, given.replace(/^\{|\}$/gu, ""));
+  if ("code" in n) return n;
+  if (!base.notes.some((b) => b.ref === n.ref))
+    return issue(
+      i,
+      "reply",
+      "names a note this turn added",
+      "a note the file held before the turn",
+    );
+  if (item.note === undefined || item.note.trim() === "")
+    return issue(i, "note", "is missing", "the reply's text");
+  const expect = (n.text ?? "").slice(0, 40);
+  return { op: { op: "reply", to: n.anchor, text: item.note, expect }, note: null };
+}
+
+/** `model` is the draft the call names; `base` the turn's base, whose notes alone a call changes or removes. */
+export function resolveNotes(
+  model: PdfModel,
+  base: PdfModel,
+  input: PdfAnnotateInput,
+  view: PdfViewSwitches,
+): NotesResolved {
+  if (input.items.length > PDF_MAX_OPS)
+    return {
+      ok: false,
+      reason: {
+        code: "limit_exceeded",
+        limit: "ops_per_call",
+        max: PDF_MAX_OPS,
+        got: input.items.length,
+      },
+    };
+  // The rights gate comes before any item is read: a file that takes no notes refuses them all.
+  if (!base.writable.ok)
+    return { ok: false, reason: { code: "file_read_only", why: base.writable.why } };
+  const forbidden = forbiddenFor(base, "annotate");
+  if (forbidden !== null) return { ok: false, reason: forbidden };
+  const ops: PdfOp[] = [];
+  const notes: PdfReceiptNote[] = [];
+  for (const [i, item] of input.items.entries()) {
+    const r = itemOp(model, base, item, i, view);
+    if ("code" in r) return { ok: false, reason: r };
+    ops.push(r.op);
+    if (r.note !== null) notes.push(r.note);
+  }
+  return { ok: true, ops, notes };
+}

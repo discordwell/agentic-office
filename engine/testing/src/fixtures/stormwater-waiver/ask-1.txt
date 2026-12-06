@@ -1,0 +1,20 @@
+APPLIED pdf.fill · 10 fields · draft 0 → 1 · one revision added; the file's first 23,165 bytes are unchanged
+{cae4zw} "1. Property owner name": empty → "Dana Whitfield"
+{sfe3n5} "2. Mailing address": empty → "418 Alder Way / Marlow, OR 97301" (2 lines)
+{knhxxt} "3. Parcel number": empty → "12-345-678" (mask_applied: sent "12345678")
+{g6xtcs} "4. ZIP code": empty → "97301", in 5 boxes
+{mkgds4} "5. Daytime phone": empty → "(503) 555-0142" (format_applied: sent "503-555-0142")
+{hyy7x1} "7a. Wages": empty → "$1,240.00" (format_applied: sent "1240"; stored 1240.00, as viewers without form scripts show it)
+{19paha} "7b. Benefits": empty → "$600.00" (format_applied: sent "600"; stored 600.00, as viewers without form scripts show it)
+{xxe706} "8. Reason for waiver": none chosen → Low income [LI]
+{96m670} "9. Waiver percent": empty → 50%
+{mfzr3f} "Date": empty → "12/01/2026" (format_applied: sent "2026-12-01")
+computed: {frhb2y} "7c. Total (add lines 7a and 7b)": $0.00 → $1,840.00 (stored 1840.00, as viewers without form scripts show it)
+not computed: {05vjqn} "Waiver amount" reads {96m670} and {frhb2y}; its script was not run here and it still shows $0.00. List it in doc_finish's unverified.
+second layer: XFA data kept in step for 11 of 11 changed fields
+read back: PDFium 11 of 11 · PDF.js 11 of 11 · each drawn in its field's own font, Helv 10
+signature: the certification by "Marlow County Clerk (test)" allows filling; its signed bytes are unchanged
+proven unchanged: the pages' content, the 6 fields you did not name, the note, the bookmarks, the metadata
+turn so far: 10 changes landed · no refused calls open
+the form now shows these values: nothing more to verify by reading
+END applied · draft 1 · use base 1 for your next write

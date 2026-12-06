@@ -1,0 +1,344 @@
+// Where the notes a turn adds put their marks: what each is about, its mark placed clear of the page's content and of
+// the marks placed before it on its page, and how the receipt words where it went. write.ts writes the objects at
+// these places.
+import type {
+  AnchorId,
+  ObjRef,
+  OpId,
+  PageKey,
+  PdfOp,
+  Rect,
+  TurnStamp,
+} from "@agentic-office/types";
+import type { PdfEffect } from "@agentic-office/contracts";
+import { dictOf, refOf, type ObjectDoc } from "../objects/index.ts";
+import type { PageModel, PagePlace, PdfModel } from "../read/index.ts";
+import { insideLayout, type InsideLayout } from "./inside.ts";
+import { levelOf, quoted } from "./level.ts";
+import {
+  atPlace,
+  atWords,
+  besideMark,
+  drawnNote,
+  FOOT,
+  gapTo,
+  placeMark,
+  type MarkPlace,
+  type MarkWhere,
+} from "./place.ts";
+import { placePrinted, type PrintedLayout } from "./printed.ts";
+import { answeredBox, replyMark } from "./reply.ts";
+
+export type NoteOp = Extract<
+  PdfOp,
+  { readonly op: "note" | "edit_note" | "remove_note" | "reply" }
+>;
+/** One note op of the turn, with the stamp of the turn that sent it: its author and date. */
+export interface NoteStep {
+  readonly op: OpId;
+  readonly note: NoteOp;
+  readonly by: TurnStamp;
+}
+export type AddStep = NoteStep & { readonly note: Extract<NoteOp, { op: "note" }> };
+export type ReplyStep = NoteStep & { readonly note: Extract<NoteOp, { op: "reply" }> };
+
+/** A reply is about the note it answers: its icon, or another kind's box (reply.ts). */
+function replyTarget(model: PdfModel, to: AnchorId): Target | null {
+  const parent = model.notes.find((n) => n.anchor === to);
+  const page = model.pages.find((p) => p.key === parent?.page);
+  if (parent === undefined || page === undefined) return null;
+  const box = answeredBox(parent.kind, parent.rect);
+  return { page, target: box, words: [], about: [box], after: false, place: null };
+}
+
+/**
+ * What a note is about, in display space: its field's first widget, a black box, or its quoted words' first line; a
+ * note that marks the place after its words is about that place, a point at their end (afterPoint).
+ */
+function targetOf(model: PdfModel, n: AddStep["note"]): Target | null {
+  const on = n.on;
+  if ("field" in on) {
+    const w = model.form?.fields.find((x) => x.anchor === on.field)?.widgets[0];
+    const page = model.pages.find((p) => p.key === w?.page);
+    if (w === undefined || page === undefined) return null;
+    return { page, target: w.rect, words: [], about: [w.rect], after: false, place: null };
+  }
+  const page = model.pages.find((p) => p.key === on.page);
+  if (page === undefined) return null;
+  const point = on.after === true ? afterPoint(page, on.words) : null;
+  if (point !== null)
+    return { page, target: point, words: on.words, about: [point], after: true, place: null };
+  const place = on.place === undefined ? undefined : page.places[on.place];
+  if (place !== undefined)
+    return { page, target: place.rect, words: [], about: [place.rect], after: false, place };
+  const box = on.box === undefined ? undefined : page.darkBoxes[on.box]?.rect;
+  const first = box ?? on.words[0] ?? { x0: on.x, top: on.top, x1: on.x + 1, bottom: on.top + 10 };
+  const about = on.words.length > 0 ? on.words : [first];
+  return { page, target: first, words: on.words, about, after: false, place: null };
+}
+
+/**
+ * The place just after quoted words, as a thin box 2 points high: at their end on their line, or between their line
+ * and the next when nothing follows them on it.
+ */
+function afterPoint(page: PageModel, words: readonly Rect[]): Rect | null {
+  const last = words.at(-1);
+  if (last === undefined) return null;
+  const line =
+    page.lines.find((l) => l.rect.top < last.bottom && last.top < l.rect.bottom)?.rect ?? last;
+  const ends = line.x1 - last.x1 < 3;
+  const next = page.lines
+    .map((l) => l.rect)
+    .filter((r) => r.top >= line.bottom - 1 && r.x0 < line.x1 && line.x0 < r.x1)
+    .sort((a, b) => a.top - b.top)[0];
+  const y = !ends
+    ? (line.top + line.bottom) / 2
+    : (line.bottom + (next?.top ?? line.bottom + 4)) / 2;
+  return { x0: last.x1, top: y - 1, x1: last.x1 + 1, bottom: y + 1 };
+}
+
+/** What a mark covers that a reader sees: what it is about, a black box, a drawn line, another note, printed text. */
+export type Touch =
+  | "what it is about"
+  | "a black box"
+  | "a drawn line"
+  | "another note"
+  | "printed text";
+
+/** Where an added note's mark went, as the receipt words it. */
+export interface MarkSaid {
+  readonly where: MarkWhere;
+  /** Points from the mark to the nearest of what it is about. */
+  readonly gap: number;
+  /** The page's line the mark sits nearest. */
+  readonly by: string | null;
+  /** What the mark covers, read from the page after every mark is placed. */
+  readonly touches: readonly Touch[];
+  /** The note marks the place just after its words. */
+  readonly after: boolean;
+  /** A printed note written inside a place the page prints for an answer: the place's kind, size and lines. */
+  readonly inside: InsideSaid | null;
+  /** A printed box's row level with its first line of text, and the other rows it reaches beside (level.ts). */
+  readonly level: { readonly row: string | null; readonly beside: readonly string[] } | null;
+}
+export interface InsideSaid {
+  readonly kind: PagePlace["kind"];
+  readonly size: number;
+  readonly lines: number;
+  readonly boxes: number;
+}
+
+interface Target {
+  readonly page: PageModel;
+  /** What the mark is placed level with. */
+  readonly target: Rect;
+  /** The quoted words, which its /QuadPoints hold. */
+  readonly words: readonly Rect[];
+  /** What its distance is measured from: the words, the box or field, or the place after the words. */
+  readonly about: readonly Rect[];
+  readonly after: boolean;
+  /** The place the page prints for an answer that a printed note goes inside. */
+  readonly place: PagePlace | null;
+}
+
+/** Where one added note goes: what it is about, its mark's place, and a printed note's layout beside or inside. */
+export interface Placed {
+  readonly t: Target;
+  readonly place: MarkPlace;
+  readonly laid: PrintedLayout | null;
+  readonly inside: InsideLayout | null;
+  readonly touches: readonly Touch[];
+}
+
+/** An added note's mark placed clear of `taken`, the marks this update already placed on its page. */
+function placeOne(
+  doc: ObjectDoc,
+  model: PdfModel,
+  s: AddStep | ReplyStep,
+  t: Target,
+  taken: Rect[],
+): Placed {
+  if (s.note.op === "reply") {
+    const p = replyMark(model, t.page, t.target, taken);
+    taken.push(p.box);
+    return { t, place: p, laid: null, inside: null, touches: [] };
+  }
+  const inside =
+    s.note.printed && t.place !== null ? insideLayout(doc, t.place, s.note.text) : null;
+  if (inside !== null && !("max" in inside)) {
+    taken.push(t.target);
+    return {
+      t,
+      place: { page: t.page, box: t.target, where: "inside" },
+      laid: null,
+      inside,
+      touches: [],
+    };
+  }
+  if (s.note.printed) {
+    const p = placePrinted(model, doc, t.page, t.target, s.note.text, taken);
+    // A box no free space holds would cover the page: the note is a sticky note instead, and the receipt says so.
+    if (p.place.where !== "over") {
+      taken.push(p.place.box);
+      return { t, place: p.place, laid: p.laid, inside: null, touches: [] };
+    }
+  }
+  const icon = { w: FOOT, h: FOOT };
+  // At the words, or the end of their line when that is nearer them than the margin: a long line's end can lie inches
+  // from words that begin the line. A note that marks the place after its words has its icon at that place.
+  const at = t.after
+    ? atPlace(model, t.page, t.target, t.words, icon, taken)
+    : atWords(model, t.page, t.words, icon, taken);
+  const near = [
+    s.note.printed ? null : at,
+    besideMark(model, t.page, t.target, icon, taken),
+  ].flatMap((c) => (c === null ? [] : [{ c, gap: gapTo(c.box, t.about) }]));
+  // A place a note marks has its icon there when that is free, however near a margin is.
+  const there = t.after && !s.note.printed ? at : null;
+  const p =
+    there ??
+    near.sort((a, b) => a.gap - b.gap)[0]?.c ??
+    placeMark(model, t.page, t.target, icon, taken);
+  taken.push(p.box);
+  const where = s.note.printed ? { ...p, where: "as_icon" as const } : p;
+  return { t, place: where, laid: null, inside: null, touches: [] };
+}
+
+const overlaps = (a: Rect, b: Rect): boolean =>
+  a.x0 < b.x1 && b.x0 < a.x1 && a.top < b.bottom && b.top < a.bottom;
+
+/** What `p`'s mark covers on its page, beside `others`, the other marks placed there. */
+function touchesOf(model: PdfModel, p: Placed, others: readonly Rect[]): Touch[] {
+  const page = p.t.page;
+  const hit = (rs: readonly Rect[]): boolean => rs.some((r) => overlaps(r, p.place.box));
+  const about = p.t.words.length > 0 ? p.t.words : p.t.about;
+  const boxes = page.darkBoxes.map((b) => b.rect).filter((r) => !about.includes(r));
+  const notes = model.notes.filter((n) => n.page === page.key).map((n) => drawnNote(n.rect));
+  const seen: [Touch, readonly Rect[]][] = [
+    ["what it is about", about],
+    ["a black box", boxes],
+    ["a drawn line", page.strokes],
+    ["another note", [...notes, ...others]],
+    ["printed text", page.lines.map((l) => l.rect)],
+  ];
+  const out = seen.filter(([, rs]) => hit(rs)).map(([t]) => t);
+  // Words a mark is about are printed text too: said once.
+  return out.includes("what it is about") ? out.filter((t) => t !== "printed text") : out;
+}
+
+/** The page's line nearest a mark, its words cut at a word's end: what a reader sees the mark sit by. */
+function lineBy(page: PageModel, box: Rect): string | null {
+  const near = page.lines
+    .filter((l) => !l.invisible && l.text.trim() !== "")
+    .map((l) => ({ l, d: gapTo(l.rect, [box]) }))
+    .sort((a, b) => a.d - b.d)[0]?.l.text;
+  return near === undefined ? null : quoted(near);
+}
+
+/** A printed box's rows: the one level with its first line, the others it reaches beside. */
+function levelSaid(p: Placed): MarkSaid["level"] {
+  if (p.laid === null) return null;
+  const { level, beside } = levelOf(p.t.page, p.place.box);
+  return { row: level, beside };
+}
+
+export const saidOf = (p: Placed): MarkSaid => ({
+  where: p.place.where,
+  gap: gapTo(p.place.box, p.t.about),
+  by: lineBy(p.t.page, p.place.box),
+  touches: p.touches,
+  after: p.t.after,
+  inside:
+    p.inside === null || p.t.place === null
+      ? null
+      : {
+          kind: p.t.place.kind,
+          size: p.inside.size,
+          lines: p.inside.kind === "text" ? p.inside.lines.length : 1,
+          boxes: p.t.place.cells.length,
+        },
+  level: levelSaid(p),
+});
+
+/** Where a changed printed note's box went once laid out again for its new text, as a new note's is said. */
+export function movedSaid(
+  model: PdfModel,
+  page: PageModel,
+  target: Rect,
+  placed: { readonly place: MarkPlace; readonly laid: PrintedLayout },
+): MarkSaid {
+  const t: Target = { page, target, words: [], about: [target], after: false, place: null };
+  const p: Placed = { t, ...placed, inside: null, touches: [] };
+  return saidOf({ ...p, touches: touchesOf(model, p, []) });
+}
+
+/**
+ * Each added note and reply placed, on the model less the notes the turn removes, whose marks no longer hold their room,
+ * in the order of what they are about down each page, so the order of the lines that ask for them moves no mark and
+ * notes taken off and written again land at their boxes, and clear of the marks placed on its own page only.
+ */
+export function placeAll(
+  doc: ObjectDoc,
+  model: PdfModel,
+  adds: readonly (AddStep | ReplyStep)[],
+  removed: ReadonlySet<ObjRef>,
+): Map<OpId, Placed> | string {
+  const others = { ...model, notes: model.notes.filter((n) => !removed.has(n.ref)) };
+  const targets: { s: AddStep | ReplyStep; t: Target; page: number }[] = [];
+  for (const s of adds) {
+    const t = s.note.op === "reply" ? replyTarget(model, s.note.to) : targetOf(model, s.note);
+    if (t === null)
+      return s.note.op === "reply"
+        ? `note {${s.note.to}} is not in the turn's base`
+        : `op ${s.op}'s place is not on a page of the base`;
+    targets.push({ s, t, page: model.pages.indexOf(t.page) });
+  }
+  targets.sort(
+    (a, b) => a.page - b.page || a.t.target.top - b.t.target.top || a.t.target.x0 - b.t.target.x0,
+  );
+  const taken = new Map<PageKey, Rect[]>();
+  const out = new Map<OpId, Placed>();
+  for (const { s, t } of targets) {
+    const own = taken.get(t.page.key) ?? [];
+    taken.set(t.page.key, own);
+    out.set(s.op, placeOne(doc, others, s, t, own));
+  }
+  // What each mark covers, against every other mark of its page: the receipt says it in words.
+  for (const [op, p] of out) {
+    const rest = (taken.get(p.t.page.key) ?? []).filter((r) => r !== p.place.box);
+    // A note inside its place sits within the lines that draw the place, by design.
+    out.set(op, { ...p, touches: p.inside === null ? touchesOf(others, p, rest) : [] });
+  }
+  return out;
+}
+
+/** The notes of the base the turn changes or removes, a removed note's popup with it; the last change of one wins. */
+export function changedOrRemoved(
+  doc: ObjectDoc,
+  model: PdfModel,
+  steps: readonly NoteStep[],
+):
+  | {
+      removed: Set<ObjRef>;
+      edits: Map<ObjRef, NoteStep>;
+      effect: PdfEffect["notes"][number][];
+    }
+  | string {
+  const byAnchor = new Map(model.notes.map((n) => [n.anchor, n]));
+  const removed = new Set<ObjRef>();
+  const edits = new Map<ObjRef, NoteStep>();
+  const effect: PdfEffect["notes"][number][] = [];
+  for (const s of steps) {
+    if (s.note.op === "note" || s.note.op === "reply") continue;
+    const n = byAnchor.get(s.note.note);
+    if (n === undefined) return `note {${s.note.note}} is not in the turn's base`;
+    effect.push({ op: s.op, anchor: n.anchor, removed: s.note.op === "remove_note" });
+    if (s.note.op === "edit_note") edits.set(n.ref, s);
+    else {
+      removed.add(n.ref);
+      const popup = refOf(dictOf(doc.get(n.ref))?.get("Popup"));
+      if (popup !== null) removed.add(popup);
+    }
+  }
+  return { removed, edits, effect };
+}

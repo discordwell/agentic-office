@@ -1,0 +1,16 @@
+{
+  "name": "@agentic-office/bench",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*/index.ts"
+  },
+  "devDependencies": {
+    "@agentic-office/contracts": "workspace:*",
+    "@agentic-office/types": "workspace:*",
+    "@types/yauzl": "catalog:",
+    "fflate": "catalog:",
+    "saxes": "catalog:",
+    "yauzl": "catalog:"
+  }
+}

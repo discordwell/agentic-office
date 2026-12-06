@@ -1,0 +1,233 @@
+// A chart part's data written again (ECMA-376 Part 1): each series it keeps has its name, categories and values
+// rewritten in place with their references and caches, every other child (its look, its labels) kept; a series
+// taken out is cut; a new one copies the look of the series it takes the place of, else of a kept one, and every
+// series draws in the colour of its place (series-look.ts). The caches are what PowerPoint and LibreOffice draw, so
+// they always hold the points the workbook holds.
+import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
+import { escapeText } from "../xml/escape.ts";
+import type { XmlSplice } from "../xml/patch.ts";
+import type { XmlTokens } from "../xml/tokenize.ts";
+import { kid } from "../sml/xml.ts";
+import { boundPrefix, LINE_PLOTS, type Palette } from "./colours.ts";
+import type { ChartRead } from "./model.ts";
+import { A, CHART } from "./read.ts";
+import {
+  colourPlan,
+  newLook,
+  recoloured,
+  type NewLook,
+  type Prefixes,
+  type SeriesColours,
+} from "./series-look.ts";
+
+export interface SeriesOut {
+  /** The series it rewrites, from 0 in ChartRead.series; null for a new one. */
+  readonly from: number | null;
+  readonly name: string;
+  readonly nameRef: string | null;
+  readonly values: readonly (number | null)[];
+  readonly valuesRef: string | null;
+}
+export interface DataOut {
+  readonly categories: readonly string[];
+  readonly categoriesRef: string | null;
+  /** In the order the chart draws them. */
+  readonly series: readonly SeriesOut[];
+  /** Which colour each series draws in after the change (series-look.ts). */
+  readonly colours: SeriesColours;
+}
+
+const prefixOfEl = (t: XmlTokens, el: number): string => {
+  const name = tagName(t, el);
+  return name.slice(0, name.length - localName(name).length);
+};
+
+const x = (s: string): string => escapeText(s);
+
+function pts(p: string, values: readonly (string | number | null)[]): string {
+  const body = values
+    .map((v, i) => (v === null ? "" : `<${p}pt idx="${i}"><${p}v>${x(String(v))}</${p}v></${p}pt>`))
+    .join("");
+  return `<${p}ptCount val="${values.length}"/>${body}`;
+}
+
+function strData(p: string, ref: string | null, values: readonly string[]): string {
+  return ref === null
+    ? `<${p}strLit>${pts(p, values)}</${p}strLit>`
+    : `<${p}strRef><${p}f>${x(ref)}</${p}f><${p}strCache>${pts(p, values)}</${p}strCache></${p}strRef>`;
+}
+
+function numData(
+  p: string,
+  ref: string | null,
+  formatCode: string,
+  values: readonly (number | null)[],
+): string {
+  const fc = `<${p}formatCode>${x(formatCode)}</${p}formatCode>`;
+  return ref === null
+    ? `<${p}numLit>${fc}${pts(p, values)}</${p}numLit>`
+    : `<${p}numRef><${p}f>${x(ref)}</${p}f><${p}numCache>${fc}${pts(p, values)}</${p}numCache></${p}numRef>`;
+}
+
+/** A category list as numbers when the chart's were numbers and every new one reads as one. */
+function catData(p: string, read: ChartRead, out: DataOut): string {
+  const old = read.series[0]?.categories;
+  const nums = out.categories.map((c) => (c.trim() === "" ? Number.NaN : Number(c)));
+  const numeric = old?.kind === "number" && nums.every((n) => Number.isFinite(n));
+  const inner = numeric
+    ? numData(p, out.categoriesRef, old.formatCode ?? "General", nums)
+    : strData(p, out.categoriesRef, out.categories);
+  return `<${p}cat>${inner}</${p}cat>`;
+}
+
+function parts(p: string, read: ChartRead, out: DataOut, s: SeriesOut, fc: string) {
+  const tx =
+    s.nameRef === null
+      ? `<${p}tx><${p}v>${x(s.name)}</${p}v></${p}tx>`
+      : `<${p}tx>${strData(p, s.nameRef, [s.name])}</${p}tx>`;
+  return {
+    tx,
+    cat: catData(p, read, out),
+    val: `<${p}val>${numData(p, s.valuesRef, fc, s.values)}</${p}val>`,
+  };
+}
+
+/** Where a missing child goes: before the first of these that the series holds. */
+const BEFORE: Readonly<Record<string, readonly string[]>> = {
+  tx: [
+    "spPr",
+    "invertIfNegative",
+    "pictureOptions",
+    "marker",
+    "explosion",
+    "dPt",
+    "dLbls",
+    "trendline",
+    "errBars",
+    "cat",
+    "val",
+    "smooth",
+    "shape",
+    "extLst",
+  ],
+  cat: ["val", "smooth", "shape", "extLst"],
+};
+
+function rewriteKept(
+  t: XmlTokens,
+  el: number,
+  p: string,
+  part: ReturnType<typeof parts>,
+  order: number,
+): XmlSplice[] {
+  const kids = childElements(t, el);
+  const out: XmlSplice[] = [];
+  const put = (local: "tx" | "cat" | "val", text: string): void => {
+    const had = kids.find((k) => localName(tagName(t, k)) === local);
+    if (had !== undefined) {
+      out.push({ ...elementRange(t, had), text });
+      return;
+    }
+    const next = kids.find((k) => (BEFORE[local] ?? []).includes(localName(tagName(t, k))));
+    const at = next === undefined ? (t.start[t.pair[el] ?? el] ?? 0) : elementRange(t, next).from;
+    out.push({ from: at, to: at, text });
+  };
+  put("tx", part.tx);
+  put("cat", part.cat);
+  put("val", part.val);
+  const o = kid(t, el, "order", CHART);
+  if (o !== undefined) out.push({ ...elementRange(t, o), text: `<${p}order val="${order}"/>` });
+  return out;
+}
+
+const DROPPED = new Set(["dPt", "dLbls", "trendline", "errBars", "extLst"]);
+const OWN = new Set(["idx", "order", "tx", "spPr", "cat", "val"]);
+
+/**
+ * A new series cut from the template's text in the schema's order: index, order, name, look, the template's other
+ * settings that come before its data (a bar's invertIfNegative, a line's marker), the data, then those after (smooth).
+ */
+function newSeries(
+  t: XmlTokens,
+  n: NewLook,
+  part: ReturnType<typeof parts>,
+  order: number,
+  x: Prefixes & { readonly line: boolean },
+): string {
+  const { p, line } = x;
+  const tpl = n.tpl;
+  const recolour = recoloured(t, n, line);
+  const kids = childElements(t, tpl);
+  const val = kids.findIndex((k) => localName(tagName(t, k)) === "val");
+  const keep = (k: number): boolean => {
+    const local = localName(tagName(t, k));
+    return !DROPPED.has(local) && !OWN.has(local);
+  };
+  const text = (k: number): string => {
+    const r = elementRange(t, k);
+    return recolour(t.source.slice(r.from, r.to));
+  };
+  const before = kids.filter((k, i) => keep(k) && (val < 0 || i < val)).map(text);
+  const after = kids.filter((k, i) => keep(k) && val >= 0 && i > val).map(text);
+  return [
+    `<${p}ser><${p}idx val="${n.idx}"/><${p}order val="${order}"/>`,
+    part.tx,
+    newLook(t, n, line, x),
+    ...before,
+    part.cat,
+    part.val,
+    ...after,
+    `</${p}ser>`,
+  ].join("");
+}
+
+/**
+ * The splices that make the chart draw `out`, or why they cannot: a chart of one plot only. `palette` is the colours
+ * its series draw with by c:idx (colours.ts), which a series that comes or goes leaves on the series that had them.
+ */
+export function dataSplices(
+  t: XmlTokens,
+  read: ChartRead,
+  out: DataOut,
+  palette: Palette,
+): XmlSplice[] | string {
+  const plot = read.plots[0];
+  if (plot === undefined || read.plots.length !== 1) return "it combines chart types";
+  const a = boundPrefix(t, A);
+  const x = {
+    p: prefixOfEl(t, t.root),
+    a: a ?? "a:",
+    bound: a !== null,
+    line: LINE_PLOTS.has(plot.local),
+  };
+  const fc = read.series[0]?.values.formatCode ?? "General";
+  const splices: XmlSplice[] = [];
+  const kept = new Set(out.series.flatMap((s) => (s.from === null ? [] : [s.from])));
+  read.series.forEach((s, i) => {
+    if (!kept.has(i)) splices.push({ ...elementRange(t, s.el), text: "" });
+  });
+  const plan = colourPlan(
+    t,
+    read,
+    out.series.map((s) => s.from),
+    palette,
+    { ...x, by: out.colours },
+  );
+  const looks = [...(plan?.fresh ?? [])];
+  const fresh: string[] = [];
+  out.series.forEach((s, order) => {
+    const part = parts(x.p, read, out, s, read.series[s.from ?? -1]?.values.formatCode ?? fc);
+    const el = s.from === null ? undefined : read.series[s.from]?.el;
+    const n = el === undefined ? looks.shift() : undefined;
+    if (el !== undefined) splices.push(...rewriteKept(t, el, x.p, part, order));
+    else if (n !== undefined) fresh.push(newSeries(t, n, part, order, x));
+  });
+  splices.push(...(plan?.kept ?? []));
+  if (fresh.length > 0) {
+    const last = read.series.at(-1)?.el;
+    if (last === undefined) return "it has no series to copy a new one's look from";
+    const at = elementRange(t, last).to;
+    splices.push({ from: at, to: at, text: fresh.join("") });
+  }
+  return splices;
+}

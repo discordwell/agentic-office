@@ -1,0 +1,68 @@
+// The Word guide's sentences in the agentic office's own words, where they differ from the folder arm's (readme.ts).
+// The guide stays short, so a new rule is paid for by cutting words. Each sentence is general: no kind of document and
+// no case.
+import type { ViewContext } from "@agentic-office/contracts";
+import type { DocOp } from "@agentic-office/types";
+
+/** A long line's continuation lines (marks/scan.ts). */
+export const LINES_AO =
+  "A line is a paragraph, heading, list item or table row after its {anchor}; a long one goes on in {anchor}+ lines, a new one has none.";
+/** A list's bullet. */
+export const LISTS_AO =
+  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; it becomes a list item, a typed number or bullet dropped. A list keeps its own bullet: a save sets no other.";
+/** ao's row lines show each cell paragraph after a cell's first behind its {anchor}. */
+export const TABLES_AO =
+  "A row line is | cell | cell |, ¶ between a cell's paragraphs, each after the first behind its {anchor}. New row lines where no table is make a table, with a ⟦table⟧ line the save adds.";
+/** An operation's words where the guide says the rest in a sentence of its own (SPACING_AO, OWN_LOOK_AO). */
+export const CAN_AO: Partial<Record<DocOp["op"], string>> = {
+  set_paragraph: "space, border and shade paragraphs; keep a table on one page",
+};
+export const TAGS_AO =
+  "A line takes the style named in [ ] at its start, as [Title]; a built-in style the document lacks is added.";
+/**
+ * ao's styles.md shows and takes a style's font, size and colour (diff/styles.ts); its new words show as their line
+ * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy).
+ */
+export const KEEP_LOOK_AO =
+  "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new table like the one above. A style new to the document has Word's own font, size and colour: give it the document's look on its styles.md line.";
+export const SPACING_AO =
+  "Space paragraphs in styles.md, not with empty lines; an empty line deleted takes its space. A style's line there takes a border and a fill too: a divider is a top or bottom rule, never typed characters.";
+/**
+ * ao's lines show a paragraph's own look where it differs from its style's, its indent and tab stops, and a table's
+ * column widths, each set there too.
+ */
+export const OWN_LOOK_AO =
+  "A paragraph's own look shows and is set in its line's [ ], in styles.md's words: [12 pt before · indent 36 pt · hanging 18 pt · tabs 432 pt right dotted]; a table's line takes its style and [kept on one page · rows not split · cells 0 pt after · widths 120 pt, 216 pt].";
+/**
+ * A table cut and pasted is saved as a new table like the old one (diff/replace.ts); a moved paragraph's new block
+ * copies the old one's own look (NewBlock.copy).
+ */
+export const MOVES_AO =
+  "To move a paragraph or a table, cut its lines (a table's ⟦table⟧ line and rows), anchors and all, and paste them where it goes; the save keeps its look.";
+/**
+ * On a document under review, a point said only in the reply is easy to miss; in a finished document going out, a
+ * comment left in it is a fault. So a point goes in a comment only where the document is still being worked on.
+ */
+export const POINT_AO =
+  "When you track your edits, the file has comments or is not final, or comments are asked for, put a point the user or a reviewer must settle in a comment where it applies, even unasked; else in your reply.";
+
+/** The agentic office's save, said once in place of the closing: no claim, no turn. */
+export const AO_SAVE: readonly string[] = [
+  "ao save <file> names each line it cannot write, why, and what to write instead, and writes the rest unless one holds them back; such a line stays as written.",
+  "A save lays the folder out again: read just the files its receipt names, never ao open.",
+  "If the file changed on disk, ao save refuses; ao open <file> brings the changes in, keeping your edits. ao undo <file> takes the last save back; ao look <file> draws the pages.",
+  // Said here, where a model reads it, so a new document made from this one leaves this file as it is.
+  "A new document in this one's look, this file left as it is: ao new <new.docx> --like <file>.",
+  "Your reply is about the document, never about the folder or the save.",
+];
+
+/** What turned tracking on (FolderSwitches.trackedBy). */
+const BY: Readonly<Record<string, string>> = {
+  file: ", as the file's Track Changes setting is",
+  asked: ", as --track asked",
+};
+
+export const aoModeLine = (view: ViewContext, by?: string): string =>
+  view.mode === "tracked"
+    ? `Tracked changes on${BY[by ?? ""] ?? ""}: ao save records your edits as "${view.viewer.author}".`
+    : `Tracked changes off: ao save writes edits directly; --track tracks them, --author "Name" names them.`;

@@ -1,0 +1,223 @@
+// What a text piece's words are drawn in, and on: the words' colours as the slide draws them, and what is drawn behind
+// the words' middle: the piece's own fill, else the nearest piece below it on the slide, else the layout's or master's
+// drawing there, else the slide's, layout's or master's background. A PNG or JPEG picture is read as its mean colour
+// under the words and said to be a sample; any other picture or a gradient is named, its colour not read. So a
+// contrast check needs neither the slide's XML nor a sample of its drawing.
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { Box, Emu, PartName } from "@agentic-office/types";
+import { relationshipsOf } from "@agentic-office/service/core";
+import { colorIn } from "@agentic-office/service/ao/deck";
+import {
+  drawColor,
+  effectiveRun,
+  layoutOf,
+  masterOf,
+  type ColorContext,
+  type DeckModel,
+  type PieceModel,
+  type SlideModel,
+} from "@agentic-office/service/core/pml";
+import { union } from "@agentic-office/service/core/fit";
+import type { SlideFit } from "./drawn.ts";
+import type { MeanColour, Share } from "./ink.ts";
+
+export interface BehindCtx {
+  readonly deck: DeckModel;
+  readonly doc: OpenDocument;
+  readonly xml: (part: string) => string;
+  /** An image part's mean colour over a region, decoded once; null for one that cannot be read. */
+  readonly pixels: (part: string) => MeanColour | null;
+}
+
+/** What is behind words: a colour, with what it was sampled from; or only what is there, its colour not read. */
+interface Paint {
+  readonly rgb: string | null;
+  readonly from: string | null;
+}
+
+const WHITE: Paint = { rgb: "FFFFFF", from: null };
+
+/** The region of `area` inside `frame`, as shares of the frame, through a picture's crop and flips. */
+function shareOf(area: Box, frame: Box, p: PieceModel | null): Share {
+  const f = (v: number, lo: number, n: number): number => Math.min(1, Math.max(0, (v - lo) / n));
+  let [x0, x1] = [f(area.x, frame.x, frame.w), f(area.x + area.w, frame.x, frame.w)];
+  let [y0, y1] = [f(area.y, frame.y, frame.h), f(area.y + area.h, frame.y, frame.h)];
+  if (p?.flipH === true) [x0, x1] = [1 - x1, 1 - x0];
+  if (p?.flipV === true) [y0, y1] = [1 - y1, 1 - y0];
+  const crop = p?.picture?.crop ?? { l: 0, t: 0, r: 0, b: 0 };
+  const along = (v: number, lo: number, hi: number): number =>
+    lo / 100_000 + v * (1 - (lo + hi) / 100_000);
+  return {
+    x0: along(x0, crop.l, crop.r),
+    x1: along(x1, crop.l, crop.r),
+    y0: along(y0, crop.t, crop.b),
+    y1: along(y1, crop.t, crop.b),
+  };
+}
+
+/**
+ * An image part sampled over a share of it, said as from `what`; null where most of that share is see-through, so what
+ * is below shows; its colour not read where the image cannot be read.
+ */
+function sampled(c: BehindCtx, media: string | null, share: Share, what: string): Paint | null {
+  const mean = media === null ? null : c.pixels(media);
+  if (mean === null) return { rgb: null, from: what };
+  const m = mean(share);
+  return m === null || m.cover < 0.5 ? null : { rgb: m.rgb, from: what };
+}
+
+/** What piece q, framed at `box` on the slide, draws under `area`; null where it lets what is below show. */
+function paintOf(
+  c: BehindCtx,
+  q: PieceModel,
+  box: Box,
+  area: Box,
+  colors: ColorContext,
+  whose: string,
+): Paint | null {
+  if (q.kind === "picture")
+    return sampled(
+      c,
+      q.picture?.media ?? null,
+      shareOf(area, box, q),
+      PICTURE_OF[whose] ?? "a picture",
+    );
+  const fill = q.fill === "inherited" ? (q.style?.fill ?? null) : q.fill;
+  if (fill === null || fill === "none") return null;
+  if (fill === "picture" || fill === "gradient" || fill === "pattern")
+    return { rgb: null, from: `${whose} ${fill === "picture" ? "picture fill" : fill}` };
+  return { rgb: drawColor(fill, colors).rgb, from: null };
+}
+
+/** A picture by what draws it; a slide line's own facts name "the master's picture" for the ink its words are near. */
+const PICTURE_OF: Readonly<Record<string, string>> = {
+  "the slide's": "a picture on the slide",
+  "the layout's": "a picture the layout draws",
+  "the master's": "a picture the master draws",
+};
+
+const holds = (b: Box, x: number, y: number): boolean =>
+  x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+
+/** The background a part declares, or null when it declares none. */
+function backgroundOf(
+  c: BehindCtx,
+  part: PartName,
+  area: Box,
+  colors: ColorContext,
+  whose: string,
+): Paint | null {
+  const bg = /<(?:\w+:)?bg>([\s\S]*?)<\/(?:\w+:)?bg>/u.exec(c.xml(part))?.[1];
+  if (bg === undefined) return null;
+  const embed = /<(?:\w+:)?blip\b[^>]*\br:embed="([^"]+)"/u.exec(bg)?.[1];
+  if (embed !== undefined) {
+    const media = relationshipsOf(c.doc, part).find((r) => r.id === embed)?.part ?? null;
+    const { cx, cy } = c.deck.size;
+    const slide: Box = { x: 0 as Emu, y: 0 as Emu, w: cx, h: cy };
+    return sampled(c, media, shareOf(area, slide, null), `${whose} background picture`);
+  }
+  if (/<(?:\w+:)?(?:gradFill|pattFill)\b/u.test(bg))
+    return { rgb: null, from: `${whose} background gradient` };
+  const solid = /<(?:\w+:)?solidFill>\s*([\s\S]*?)<\/(?:\w+:)?solidFill>/u.exec(bg)?.[1];
+  const ref = /<(?:\w+:)?bgRef\b[^>]*>([\s\S]*?)<\/(?:\w+:)?bgRef>/u.exec(bg)?.[1];
+  const color = colorIn(solid ?? ref ?? "");
+  return color === null ? null : { rgb: drawColor(color, colors).rgb, from: null };
+}
+
+/** A piece drawn on the slide with its frame there: a member's frame is its group's child space mapped. */
+type Framed = readonly [PieceModel, Box];
+
+/** What slide `s` draws behind `area` of the piece at `at` of the slide's pieces in drawing order. */
+function behind(
+  c: BehindCtx,
+  s: SlideModel,
+  all: readonly Framed[],
+  at: number,
+  area: Box,
+  colors: ColorContext,
+): Paint {
+  const [x, y] = [area.x + area.w / 2, area.y + area.h / 2];
+  const own = all[at];
+  const mine = own === undefined ? null : paintOf(c, own[0], own[1], area, colors, "its own");
+  if (mine !== null) return mine;
+  const [layout, master] = [layoutOf(c.deck, s), masterOf(c.deck, s)];
+  const framed = (ps: readonly PieceModel[]): Framed[] => [...ps].reverse().map((q) => [q, q.box]);
+  const drawn: [readonly Framed[], string][] = [[all.slice(0, at).reverse(), "the slide's"]];
+  if (s.showMasterShapes) drawn.push([framed(layout?.shapes ?? []), "the layout's"]);
+  if (s.showMasterShapes && layout?.showMasterShapes !== false)
+    drawn.push([framed(master?.shapes ?? []), "the master's"]);
+  for (const [pieces, whose] of drawn)
+    for (const [q, box] of pieces) {
+      // A layout's or master's placeholder draws on no slide; a slide's own may be filled.
+      const prompt = q.placeholder !== null && whose !== "the slide's";
+      if (q.hidden || q.kind === "group" || prompt || !holds(box, x, y)) continue;
+      const paint = paintOf(c, q, box, area, colors, whose);
+      if (paint !== null) return paint;
+    }
+  for (const [part, whose] of [
+    [s.part, "the slide's"],
+    [s.layout, "the layout's"],
+    [s.master, "the master's"],
+  ] as const) {
+    const paint = backgroundOf(c, part, area, colors, whose);
+    if (paint !== null) return paint;
+  }
+  return WHITE;
+}
+
+/** The colours a text piece's words are drawn in, the most used first, at most two. */
+function wordColors(
+  deck: DeckModel,
+  s: SlideModel,
+  path: readonly number[],
+  p: PieceModel,
+): string[] {
+  const counts = new Map<string, number>();
+  p.text?.paragraphs.forEach((para, n) =>
+    para.runs.forEach((r, j) => {
+      if (r.kind !== "text" || r.text.trim() === "") return;
+      try {
+        const rgb = effectiveRun(deck, s, { piece: path }, n, j).color.rgb;
+        counts.set(rgb, (counts.get(rgb) ?? 0) + r.text.length);
+      } catch {
+        // A run the chain cannot reach is left out: its colour is not known here.
+      }
+    }),
+  );
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([rgb]) => rgb);
+}
+
+const paintText = (p: Paint): string =>
+  p.rgb === null
+    ? `${p.from ?? "a picture"} (its colour not read here)`
+    : p.from === null
+      ? p.rgb
+      : `${p.rgb} (a sample of ${p.from})`;
+
+/**
+ * Each text piece of a slide, members included, with `words RRGGBB on RRGGBB`: its words' colours and what is drawn
+ * behind their middle. `colors`: the slide's theme through its colour map.
+ */
+export function colorFacts(
+  c: BehindCtx,
+  sf: SlideFit,
+  colors: ColorContext | null,
+): Map<PieceModel, string> {
+  const out = new Map<PieceModel, string>();
+  if (colors === null) return out;
+  const all: Framed[] = sf.all.map(([p, , e]) => [p, e?.box ?? p.box]);
+  sf.all.forEach(([p, path, e], at) => {
+    if (p.hidden || p.kind === "group" || p.text === null || e === undefined) return;
+    const words = wordColors(c.deck, sf.slide, path, p);
+    const area = union(e.words) ?? e.text ?? e.box;
+    if (words.length === 0) return;
+    out.set(
+      p,
+      `words ${words.join(", ")} on ${paintText(behind(c, sf.slide, all, at, area, colors))}`,
+    );
+  });
+  return out;
+}

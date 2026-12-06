@@ -1,0 +1,5 @@
+REFUSED pdf.fill · nothing was written · draft stays 1
+field_value_mismatch: {19paha} "7b. Benefits" shows $600.00, not $1,240.00. $1,240.00 is in {hyy7x1} "7a. Wages".
+Send instead: pdf_fill {"base":1,"fields":[{"field":"hyy7x1","expect":"$1,240.00","value":"1450"}]}
+turn so far: 10 changes landed · 1 refused call open: call 3, pdf.fill on {19paha}
+END refused · nothing written · draft 1

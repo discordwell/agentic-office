@@ -1,0 +1,169 @@
+// The agent's lines a save's new layout keeps: a cell, range, row or note line of a sheet that the save did not write
+// goes back in place of the fresh line with its key, so the next save takes it again once fixed. A line of no key (a
+// new row, an insert) is not kept: the receipt quotes it, to write again. A kept row line is cut again to its block's
+// columns as the save left them: a block that took in a cell written beside it is wider, and the old line's missing
+// cell would read as emptied.
+import {
+  blockOf,
+  noteKey,
+  parseSheet,
+  rowKey,
+  type Parsed,
+  type Problem,
+  type SheetLayout,
+} from "@agentic-office/service/ao/xlsx";
+import type { Paths } from "@agentic-office/host/state";
+import { nowText } from "./folder.ts";
+import type { WorkbookLayout } from "./layout.ts";
+import type { Sent } from "./send.ts";
+
+const keyOf = (p: Parsed): string | null =>
+  p.kind === "cell" || p.kind === "range"
+    ? p.key
+    : p.kind === "row"
+      ? rowKey(p.row)
+      : p.kind === "note"
+        ? noteKey(p.row, p.col)
+        : null;
+
+/**
+ * Files kept whole: every changed one when the save wrote nothing and refused something (laying the folder out again
+ * would drop a new sheet's file); else a new sheet's file whose sheet was not made, and book.md when none of its lines
+ * was written. A save whose every line asked for what the file holds keeps nothing: the folder is laid out again, and
+ * nothing is left to fix.
+ */
+function keptWhole(
+  p: Paths,
+  after: WorkbookLayout,
+  changed: readonly string[],
+  problems: readonly Problem[],
+  sent: Sent,
+): Map<string, string> {
+  const wrote = sent.applied.flatMap((a) => a.edits);
+  const bookFailed =
+    !wrote.some((e) => e.from.file === "book.md") &&
+    [...problems.map((x) => x.file), ...sent.refused.map((r) => r.edit.from.file)].includes(
+      "book.md",
+    );
+  const failed = problems.length + sent.refused.length > 0;
+  const out = new Map<string, string>();
+  for (const path of changed) {
+    const text = nowText(p, path);
+    if (text === null) continue;
+    const orphan = path.startsWith("sheets/") && !after.files.has(path);
+    if ((wrote.length === 0 && failed) || orphan || (path === "book.md" && bookFailed))
+      out.set(path, text);
+  }
+  return out;
+}
+
+export function keptLines(
+  p: Paths,
+  before: WorkbookLayout,
+  after: WorkbookLayout,
+  changed: readonly string[],
+  problems: readonly Problem[],
+  sent: Sent,
+): Map<string, string> {
+  const whole = keptWhole(p, after, changed, problems, sent);
+  if (sent.applied.length === 0) return whole;
+  const lines = new Map<string, Set<number>>();
+  const note = (file: string, line: number | null): void => {
+    if (line !== null) lines.set(file, new Set([...(lines.get(file) ?? []), line]));
+  };
+  for (const x of problems) note(x.file, x.line);
+  for (const r of sent.refused) for (const l of r.edit.from.lines) note(r.edit.from.file, l);
+  const out = whole;
+  for (const path of changed) {
+    if (out.has(path)) continue;
+    const keep = lines.get(path);
+    const fresh = after.files.get(path)?.text;
+    const now = nowText(p, path);
+    if (keep === undefined || fresh === undefined || now === null || !before.sheets.has(path))
+      continue;
+    const agent = new Map<string, string>();
+    const nowLines = now.replace(/\n$/u, "").split("\n");
+    for (const x of parseSheet(now)) {
+      const key = keyOf(x);
+      if (key !== null && keep.has(x.line)) agent.set(key, nowLines[x.line - 1] ?? "");
+    }
+    if (agent.size === 0) continue;
+    const [was, laid] = [before.sheets.get(path), after.sheets.get(path)];
+    if (was === undefined || laid === undefined) continue;
+    out.set(path, placedLines(fresh, agent, was, laid));
+  }
+  return out;
+}
+
+/** The row a line is about, for placing a kept line by row: a cell's, a range's first, a block heading's first. */
+function rowOf(p: Parsed, text: string): number | null {
+  if (p.kind === "cell" || p.kind === "row" || p.kind === "note") return p.row;
+  if (p.kind === "range") return p.area.top;
+  const heading = /^## [A-Z]+(\d+)/u.exec(text);
+  return heading === null ? null : Number(heading[1]);
+}
+
+/**
+ * The fresh layout with the agent's kept lines in place of the lines of their keys; a kept line whose key the
+ * layout no longer holds, as a cell that a block took in, goes after the last line of its row or above, so the next
+ * save takes it again.
+ */
+function placedLines(
+  fresh: string,
+  agent: ReadonlyMap<string, string>,
+  was: SheetLayout,
+  now: SheetLayout,
+): string {
+  const freshLines = fresh.replace(/\n$/u, "").split("\n");
+  const parsed = parseSheet(fresh);
+  const keys = new Set(parsed.map((x) => keyOf(x) ?? ""));
+  const orphans = [...agent]
+    .filter(([key]) => !keys.has(key))
+    .map(([, text]) => {
+      const p = parseSheet(text)[0];
+      return { text, row: p === undefined ? null : rowOf(p, text) };
+    })
+    .toSorted((a, b) => (a.row ?? Infinity) - (b.row ?? Infinity));
+  const out: string[] = [];
+  for (const x of parsed) {
+    const line = freshLines[x.line - 1] ?? "";
+    const row = rowOf(x, line);
+    while (row !== null && (orphans[0]?.row ?? Infinity) < row)
+      out.push(orphans.shift()?.text ?? "");
+    const mine = agent.get(keyOf(x) ?? "");
+    out.push(mine === undefined ? line : x.kind === "row" ? recut(mine, x.row, was, now) : mine);
+  }
+  out.push(...orphans.map((o) => o.text));
+  return `${out.join("\n")}\n`;
+}
+
+/** A block's columns at a layout for a row: its first and last; null when no block holds the row. */
+function span(l: SheetLayout, row: number): { left: number; right: number } | null {
+  const b = blockOf(l.blocks, row);
+  return b === undefined ? null : { left: b.left, right: b.right };
+}
+
+/**
+ * The agent's row line cut to the row's block as the save left it: the cells of the columns its old block held are
+ * the agent's, every other cell is the fresh layout's. Unchanged when the block kept its columns, or when the agent's
+ * line holds a cell left of the new block, which a row line there cannot say.
+ */
+function recut(mine: string, row: number, was: SheetLayout, now: SheetLayout): string {
+  const [old, fresh] = [span(was, row), span(now, row)];
+  const p = parseSheet(mine)[0];
+  const entry = now.entries.get(rowKey(row));
+  if (old === null || fresh === null || p?.kind !== "row" || entry?.kind !== "row") return mine;
+  if (old.left === fresh.left && old.right === fresh.right) return mine;
+  const last = Math.max(old.right, old.left + p.cells.length - 1);
+  const lost = p.cells.slice(0, Math.max(0, fresh.left - old.left)).some((t) => t !== "");
+  if (lost) return mine;
+  const cells: string[] = [];
+  for (let col = fresh.left; col <= Math.max(fresh.right, last); col++)
+    cells.push(
+      col >= old.left && col <= last
+        ? (p.cells[col - old.left] ?? "")
+        : (entry.cells[col - entry.left] ?? ""),
+    );
+  while (cells.at(-1) === "") cells.pop();
+  return `${row} |${cells.map((t) => ` ${t}`).join(" |")}`;
+}

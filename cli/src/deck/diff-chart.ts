@@ -1,0 +1,323 @@
+// A chart's lines compared with the base: its words (title, an axis title, a category, a series' name) are
+// doc.edit on the chart, as the typed tools change them; its values are deck.chart, each changed series sent
+// whole, a series gone removed, a new one added, a category more or fewer sending the list whole.
+import {
+  EMPTY_POINT,
+  nbsp,
+  type ChartNode,
+  type SeriesNode,
+} from "@agentic-office/service/ao/deck";
+import { beforeAfter, change, q, type Change, type Problem } from "./change.ts";
+
+interface ChartCtx {
+  readonly file: string;
+  readonly slide: string;
+  readonly chart: string;
+  /** What the chart answers to in an op's expect: its name in the file. */
+  readonly expect: string;
+  /** Its alt text before the save, which a chart's word edit counts among its texts, last. */
+  readonly alt: string;
+}
+
+/**
+ * A value as written: separators, spaces and a currency sign dropped, `%` a hundredth when the read showed `%`; null
+ * for a point with no value.
+ */
+export function valueOf(s: string, percent: boolean): number | null | undefined {
+  const t = s.replace(/[\s,⍽$€£¥]/gu, "");
+  if (t === "" || t === EMPTY_POINT) return null;
+  const pct = t.endsWith("%");
+  const n = Number(pct ? t.slice(0, -1) : t);
+  if (!Number.isFinite(n)) return undefined;
+  return pct && percent ? n / 100 : n;
+}
+
+const isPercent = (s: SeriesNode): boolean => s.values.some((v) => v.trim().endsWith("%"));
+
+type Item = "title" | "axis" | "series" | "category" | "label";
+
+const countOf = (text: string, part: string): number => {
+  let n = 0;
+  for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) n++;
+  return n;
+};
+
+/**
+ * Which of the chart's equal words an edit names: doc.edit reads a chart's texts as one text, a line each, in the
+ * view's order (title, axis titles, series names, categories, data labels' own words), then its alt text; absent
+ * when the words occur once.
+ */
+function occurrenceOf(
+  c: ChartCtx,
+  b: ChartNode,
+  kind: Item,
+  index: number,
+  words: string,
+): number | undefined {
+  const items = [
+    ...(b.title === null ? [] : [{ kind: "title", index: 0, text: b.title.text }]),
+    ...b.axes.map((a, i) => ({ kind: "axis", index: i, text: a.text })),
+    ...b.series.map((s, i) => ({ kind: "series", index: i, text: s.name })),
+    ...(b.categories?.list ?? []).map((x, i) => ({ kind: "category", index: i, text: x })),
+    ...b.labels.map((l, i) => ({ kind: "label", index: i, text: l.text })),
+    { kind: "alt", index: 0, text: c.alt },
+  ].filter((x) => x.text !== "");
+  if (countOf(items.map((x) => x.text).join("\n"), words) < 2) return undefined;
+  const k = items.findIndex((x) => x.kind === kind && x.index === index);
+  const before = items
+    .slice(0, Math.max(0, k))
+    .map((x) => `${x.text}\n`)
+    .join("");
+  return countOf(before + words, words);
+}
+
+function wordEdit(
+  c: ChartCtx,
+  line: number,
+  before: string,
+  after: string,
+  what: string,
+  occurrence?: number,
+): Change {
+  return change(
+    { file: c.file, line },
+    `{${c.chart}} ${what}: ${beforeAfter(before, after)}`,
+    "doc.edit",
+    {
+      anchor: c.chart,
+      // A chart's words read ↵ and ⇥ as a paragraph's do, but take ⍽ as written.
+      expect: nbsp(before),
+      replace: nbsp(after),
+      ...(occurrence === undefined ? {} : { occurrence }),
+    },
+    [c.chart],
+    c.slide,
+  );
+}
+
+function words(
+  c: ChartCtx,
+  base: ChartNode,
+  now: ChartNode,
+  out: Change[],
+  problems: Problem[],
+): void {
+  const [bt, nt] = [base.title, now.title];
+  if (bt !== null && nt !== null && bt.text !== nt.text) {
+    if (bt.text === "")
+      problems.push({
+        at: { file: c.file, line: nt.line },
+        why: `{${c.chart}} has no title to change: a chart takes a title when it is made, so leave its line empty or make a new chart with one`,
+      });
+    else
+      out.push(
+        wordEdit(c, nt.line, bt.text, nt.text, "title", occurrenceOf(c, base, "title", 0, bt.text)),
+      );
+  }
+  for (const a of now.axes) {
+    const k = base.axes.findIndex((x) => x.axis === a.axis);
+    const b = base.axes[k];
+    if (b !== undefined && b.text !== a.text)
+      out.push(
+        wordEdit(
+          c,
+          a.line,
+          b.text,
+          a.text,
+          `${a.axis} axis title`,
+          occurrenceOf(c, base, "axis", k, b.text),
+        ),
+      );
+  }
+  const [bc, nc] = [base.categories, now.categories];
+  if (bc !== null && nc !== null && bc.list.length === nc.list.length)
+    bc.list.forEach((x, i) => {
+      const y = nc.list[i];
+      if (y !== undefined && y !== x)
+        out.push(wordEdit(c, nc.line, x, y, "category", occurrenceOf(c, base, "category", i, x)));
+    });
+  labelWords(c, base, now, out, problems);
+  unwritable(c, base, now, problems);
+}
+
+/** A new axis title line or a changed legend line: no save makes either, so each is named. */
+function unwritable(c: ChartCtx, base: ChartNode, now: ChartNode, problems: Problem[]): void {
+  for (const a of now.axes.filter((x) => !base.axes.some((b) => b.axis === x.axis)))
+    problems.push({
+      at: { file: c.file, line: a.line },
+      why: `{${c.chart}} has no ${a.axis} axis title to change, and a save adds none to a chart`,
+    });
+  if ((base.legend?.text ?? null) !== (now.legend?.text ?? null))
+    problems.push({
+      at: { file: c.file, line: now.legend?.line ?? null },
+      why: `a save does not move or remove a chart's legend: {${c.chart}}'s stays as its line was`,
+    });
+}
+
+/** A data label's own words changed on its line; a label line added or gone is named, since no save makes one. */
+function labelWords(
+  c: ChartCtx,
+  base: ChartNode,
+  now: ChartNode,
+  out: Change[],
+  problems: Problem[],
+): void {
+  // A label line names its series as the lines name it now: a series renamed in the same save is the base's.
+  const was = new Map(now.series.map((s, i) => [s.name, pairOf(base, now, s, i)?.name] as const));
+  const key = (l: ChartNode["labels"][number], renamed: boolean): string =>
+    `${(renamed ? was.get(l.series) : undefined) ?? l.series}\u0000${l.point}`;
+  const had = new Map(base.labels.map((l, i) => [key(l, false), { l, i }] as const));
+  const kept = new Set(now.labels.map((l) => key(l, true)));
+  for (const b of base.labels.filter((l) => !kept.has(key(l, false))))
+    problems.push({
+      at: { file: c.file, line: null },
+      why: `{${c.chart}}'s data label "${b.text}" stays: a save changes a label's words and removes no label`,
+    });
+  for (const n of now.labels) {
+    const b = had.get(key(n, true));
+    if (b === undefined)
+      problems.push({
+        at: { file: c.file, line: n.line },
+        why: `a data label's words change on its line; a save adds no label to a chart, so this line names no label of {${c.chart}}`,
+      });
+    else if (b.l.text !== n.text)
+      out.push(
+        wordEdit(
+          c,
+          n.line,
+          b.l.text,
+          n.text,
+          "data label",
+          occurrenceOf(c, base, "label", b.i, b.l.text),
+        ),
+      );
+  }
+}
+
+/** A series' values as numbers, or the first that is not one. */
+function numbers(
+  s: SeriesNode,
+  percent: boolean,
+): { readonly values: (number | null)[] } | { readonly bad: string } {
+  const values: (number | null)[] = [];
+  for (const v of s.values) {
+    const n = valueOf(v, percent);
+    if (n === undefined) return { bad: v };
+    values.push(n);
+  }
+  return { values };
+}
+
+/** The base's series a series line stands for: by place when the count is the same, else by name. */
+function pairOf(base: ChartNode, now: ChartNode, s: SeriesNode, i: number): SeriesNode | undefined {
+  return base.series.length === now.series.length
+    ? base.series[i]
+    : base.series.find((b) => b.name === s.name);
+}
+
+function seriesOps(
+  c: ChartCtx,
+  base: ChartNode,
+  now: ChartNode,
+  out: Change[],
+  problems: Problem[],
+): void {
+  const catsChanged =
+    base.categories !== null &&
+    now.categories !== null &&
+    base.categories.list.length !== now.categories.list.length;
+  const sent: { name: string; values: (number | null)[] }[] = [];
+  now.series.forEach((s, i) => {
+    const b = pairOf(base, now, s, i);
+    if (b !== undefined && b.name !== s.name)
+      out.push(
+        wordEdit(
+          c,
+          s.line,
+          b.name,
+          s.name,
+          "series name",
+          occurrenceOf(c, base, "series", base.series.indexOf(b), b.name),
+        ),
+      );
+    const changed =
+      b === undefined || catsChanged || b.values.join("\u0000") !== s.values.join("\u0000");
+    if (!changed) return;
+    if (s.cut || b?.cut === true) {
+      problems.push({
+        at: { file: c.file, line: s.line },
+        why: `series "${s.name}" has more points than its line shows, so its values cannot be written from it`,
+      });
+      return;
+    }
+    const n = numbers(s, b === undefined ? isPercent(s) : isPercent(b));
+    if ("bad" in n)
+      problems.push({
+        at: { file: c.file, line: s.line },
+        why: `${q(n.bad)} is not a number: write each value as a number, with its sign or separators if you like`,
+      });
+    else sent.push({ name: nbsp(s.name), values: n.values });
+  });
+  const kept = new Set(now.series.map((s, i) => pairOf(base, now, s, i)?.name));
+  const remove = base.series.filter((b) => !kept.has(b.name)).map((b) => nbsp(b.name));
+  if (sent.length === 0 && remove.length === 0) return;
+  const categories = catsChanged ? { categories: now.categories?.list ?? [] } : {};
+  const what = [
+    ...sent.map(
+      (s) =>
+        `series "${s.name}" set to ${s.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}`,
+    ),
+    ...remove.map((r) => `series "${r}" removed`),
+  ].join("; ");
+  out.push(
+    change(
+      { file: c.file, line: now.series[0]?.line ?? now.categories?.line ?? null },
+      `{${c.chart}} ${what}`,
+      "deck.chart",
+      { chart: c.chart, expect: c.expect, series: sent, remove, ...categories },
+      [c.chart],
+      c.slide,
+    ),
+  );
+}
+
+export function chartChanges(
+  c: ChartCtx,
+  base: ChartNode,
+  now: ChartNode,
+  problems: Problem[],
+): Change[] {
+  const out: Change[] = [];
+  words(c, base, now, out, problems);
+  if (
+    base.categories?.cut === true &&
+    now.categories?.list.join("·") !== base.categories.list.join("·")
+  )
+    problems.push({
+      at: { file: c.file, line: now.categories?.line ?? null },
+      why: `{${c.chart}} has more categories than its line shows, so they cannot be written from it`,
+    });
+  else seriesOps(c, base, now, out, problems);
+  return chained(out);
+}
+
+/** Word edits in an order where none writes words a later one expects ("Q2" → "Q3" before "Q1" → "Q2"). */
+function chained(xs: readonly Change[]): Change[] {
+  const left = [...xs];
+  const out: Change[] = [];
+  while (left.length > 0) {
+    const k = left.findIndex(
+      (x) =>
+        !left.some(
+          (y) =>
+            y !== x &&
+            y.tool === "doc.edit" &&
+            x.tool === "doc.edit" &&
+            y.op.expect === x.op.replace,
+        ),
+    );
+    const [next] = left.splice(k < 0 ? 0 : k, 1);
+    if (next !== undefined) out.push(next);
+  }
+  return out;
+}

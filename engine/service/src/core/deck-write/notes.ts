@@ -1,0 +1,118 @@
+// A notes slide for a slide that has none: ppt/notesSlides/notesSlideN.xml with the notes master's slide-image and
+// body placeholders and no local properties, related to the slide and to the notes master, and the slide related to
+// it. N is one above every number the package and the proposal used. A deck with no notes master cannot have notes
+// made.
+import type { RefusalReason } from "@agentic-office/contracts";
+import type { InsertParagraphs, OpId, PartName } from "@agentic-office/types";
+import { nextPartName } from "../opc/edits.ts";
+import { markupIn } from "../ops/text.ts";
+import { written } from "./marks.ts";
+import { newParagraph } from "./newpara.ts";
+import { paraText, writePara } from "./para.ts";
+import { relType } from "./parts.ts";
+import type { Unit } from "./units.ts";
+import type { DeckWork, NewNotes } from "./work.ts";
+
+const NOTES_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml";
+const NS = {
+  a: "http://schemas.openxmlformats.org/drawingml/2006/main",
+  r: "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+  p: "http://schemas.openxmlformats.org/presentationml/2006/main",
+};
+const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n';
+
+function placeholder(id: number, name: string, ph: string, body: string): string {
+  return (
+    `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>` +
+    `<p:nvPr><p:ph ${ph}/></p:nvPr></p:nvSpPr><p:spPr/>${body}</p:sp>`
+  );
+}
+
+/** The notes slide's part text, its body holding the paragraphs' XML. */
+export function notesXml(
+  paragraphs: readonly string[],
+  image: number | null,
+  body: number | null,
+): string {
+  const idx = (n: number | null): string => (n === null || n === 0 ? "" : ` idx="${n}"`);
+  return (
+    `${DECL}<p:notes xmlns:a="${NS.a}" xmlns:r="${NS.r}" xmlns:p="${NS.p}"><p:cSld><p:spTree>` +
+    '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>' +
+    placeholder(2, "Slide Image Placeholder 1", `type="sldImg"${idx(image)}`, "") +
+    placeholder(
+      3,
+      "Notes Placeholder 2",
+      `type="body"${idx(body)}`,
+      `<p:txBody><a:bodyPr/><a:lstStyle/>${paragraphs.join("")}</p:txBody>`,
+    ) +
+    "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>"
+  );
+}
+
+/** Plans the paragraphs of a new notes slide; the part is written when the batch compiles. */
+export function addNotes(
+  w: DeckWork,
+  u: Unit,
+  op: InsertParagraphs,
+  index: number,
+  id: OpId,
+): RefusalReason | null {
+  if (u.kind !== "notes")
+    return { code: "core_fault", guard: "post_write_check", id: `notes of {${u.anchor}}` };
+  if (w.state.deck.notesMaster === null)
+    return { code: "unsupported_in_v1", capability: "notes_master_create", anchor: u.anchor };
+  const had: NewNotes = w.notes.get(u.slide.key) ?? {
+    op: id,
+    slide: u.slide,
+    paragraphs: [],
+    anchors: [],
+  };
+  const xml: string[] = [...had.paragraphs];
+  const anchors = [...had.anchors];
+  for (const [j, np] of op.paragraphs.entries()) {
+    const level = np.level ?? 1;
+    if (!Number.isInteger(level) || level < 1 || level > 9)
+      return { code: "level_out_of_range", anchor: u.anchor, level, max: 9 };
+    const path = `ops[${index}].paragraphs[${j}].text`;
+    const markup = markupIn(np.text, index, path, true, "");
+    if (markup !== null) return markup;
+    const nw = written(np.text, path, null);
+    if (!nw.ok) return nw.reason;
+    const para = newParagraph(w, "a:", nw.value.text, nw.value.marks, level, {
+      kind: "copy",
+      para: null,
+    });
+    xml.push(writePara(para));
+    const anchor = w.mint(id);
+    anchors.push(anchor);
+    w.facts.made.push({
+      op: id,
+      anchor,
+      kind: "paragraph",
+      slide: w.slideNumber(u.slide),
+      label: paraText(para),
+      from: null,
+    });
+    w.declare({ op: id, anchor, kind: "paragraph", text: paraText(para), box: null, level });
+  }
+  w.notes.set(u.slide.key, { op: had.op, slide: u.slide, paragraphs: xml, anchors });
+  return null;
+}
+
+/** Writes a new notes slide into the plan: its part, its relationships both ways, its content type. */
+export function writeNotes(w: DeckWork, n: NewNotes, taken: Set<string>): PartName {
+  const master = w.state.deck.notesMaster;
+  if (master === null) throw new Error("a notes slide planned on a deck with no notes master");
+  const name = nextPartName(w.state.doc, "/ppt/notesSlides/", "notesSlide", "xml", [
+    ...w.ctx.usedParts,
+    ...taken,
+  ]);
+  taken.add(name);
+  const image = master.placeholders.find((p) => p.type === "sldImg")?.idx ?? null;
+  const body = master.placeholders.find((p) => p.type === "body")?.idx ?? null;
+  w.plan.add(name, notesXml(n.paragraphs, image, body), NOTES_TYPE);
+  w.plan.relate(name, relType("notesMaster"), { part: master.part });
+  w.plan.relate(name, relType("slide"), { part: n.slide.part });
+  w.plan.relate(n.slide.part, relType("notesSlide"), { part: name });
+  return name;
+}

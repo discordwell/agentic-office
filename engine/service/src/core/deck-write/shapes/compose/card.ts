@@ -1,0 +1,196 @@
+// A composed piece's own box and text: a card whose text is its named parts in order (label, heading, figure, text),
+// set at the op's scale, with insets that keep its marker, badge and bars clear of the text; or a chip, a pill sized
+// to its words. Everything else a piece draws is decor.ts's, in front of the card in its group, so no overlap flag
+// fires on a piece's own parts (core/fit/overlap.ts never flags an unfilled member in front of its group's shape, nor
+// shapes whose meeting holds no text).
+import type { Box, NewShape, PieceSlots } from "@agentic-office/types";
+import { adjOf, CORNER } from "../line-up.ts";
+import type { Paint } from "../paint.ts";
+import type { Para, SpSpec } from "../xml.ts";
+import { BASE, IN, MARKER, PAD, pt, type Tone } from "./looks.ts";
+
+const ALIGN = { left: "l", center: "ctr", right: "r" } as const;
+
+/** How one piece is drawn at the op's scale: its tone, its figure's size, where its marker sits. */
+export interface Look {
+  readonly k: number;
+  readonly statPt: number;
+  readonly tone: Tone;
+  /** The card's fill: the tone's, or the one the piece sends, resolved against the theme. */
+  readonly fill: Paint;
+  /** Each of the piece's own paragraphs' colour as sent and resolved; null: the tone's text colour. */
+  readonly colors: readonly (Paint | null)[];
+  readonly markerLeft: boolean;
+  /** A card of a column: a list's row, with slimmer padding above and below. */
+  readonly list: boolean;
+  /** A wide list's row sets its heading in a column this wide beside its text (needs.ts); 0: above it. */
+  readonly side: number;
+}
+
+/** A card's insets and what they make room for, in EMU. */
+export interface Frame {
+  readonly pad: number;
+  /** The padding above and below: `pad`, or less in a list's row. */
+  readonly vpad: number;
+  readonly top: number;
+  readonly left: number;
+  readonly right: number;
+  readonly bottom: number;
+  /** The marker's diameter, 0 for none. */
+  readonly marker: number;
+  /** The bars' block at the card's foot, 0 for none. */
+  readonly bars: number;
+}
+
+/**
+ * A list's row pads above and below at this share of a card's padding, so that in a column of four or five the
+ * padding and the gaps do not take half the height and keep the type small.
+ */
+const LIST_PAD = 0.6;
+/** The space between a list row's side heading and its text. */
+export const SIDE_GAP: number = Math.round(0.3 * IN);
+
+export const markerSize = (k: number): number =>
+  Math.round(MARKER * Math.min(Math.max(k, 0.8), 1.3));
+const MARKER_GAP = (k: number): number => Math.round(0.16 * IN * Math.min(k, 1.2));
+/** One bar's label line and bar, at the scale. */
+export const barRow = (k: number): number => Math.round((0.24 + 0.26) * IN * Math.min(k, 1.3));
+
+export function frameOf(slots: PieceSlots, look: Look, width: number, geometry: string): Frame {
+  const { k } = look;
+  const pad = look.tone.bare
+    ? 0
+    : Math.min(Math.round(PAD * Math.min(k, 1.3)), Math.round(width / 10));
+  const vpad = look.list ? Math.round(pad * LIST_PAD) : pad;
+  const corner = geometry === "roundRect" && !look.tone.bare ? CORNER : 0;
+  const marker = slots.icon !== null || slots.number !== null ? markerSize(k) : 0;
+  const room = marker === 0 ? 0 : marker + MARKER_GAP(k);
+  const badge = slots.badge === null ? 0 : Math.round(0.08 * IN);
+  const values = slots.bar === null ? 0 : slots.bar.of === null ? slots.bar.values.length : 1;
+  const bars =
+    values === 0
+      ? 0
+      : values * barRow(k) + (slots.bar?.of === null ? 0 : Math.round(0.28 * IN * k));
+  return {
+    pad,
+    vpad,
+    top: vpad + corner + badge + (look.markerLeft ? 0 : room),
+    left: pad + corner + (look.markerLeft ? room : 0) + look.side,
+    right: pad + corner,
+    bottom: vpad + corner + (bars === 0 ? 0 : bars + MARKER_GAP(k)),
+    marker,
+    bars,
+  };
+}
+
+/** The card's paragraphs: its named parts, then the text it sends, each at the op's scale unless it names a size. */
+export function parasOf(s: NewShape, slots: PieceSlots, look: Look): Para[] {
+  const { k, tone } = look;
+  const align = s.align === null ? "l" : ALIGN[s.align];
+  const out: Para[] = [];
+  const push = (p: Omit<Para, "align" | "before">): void => {
+    out.push({ ...p, align, ...(out.length === 0 ? {} : { before: Math.round(pt(5, k) * 100) }) });
+  };
+  if (slots.label !== null)
+    push({ text: slots.label, sizePt: pt(BASE.label, k), bold: true, color: tone.muted });
+  if (slots.heading !== null && look.side === 0)
+    push({ text: slots.heading, sizePt: pt(BASE.heading, k), bold: true, color: tone.strong });
+  if (slots.stat !== null)
+    push({ text: slots.stat, sizePt: look.statPt, bold: true, color: tone.stat });
+  for (const [i, q] of s.paragraphs.entries())
+    push({
+      text: q.text,
+      sizePt: q.sizePt ?? s.sizePt ?? pt(BASE.text, k),
+      bold: q.bold ?? s.bold ?? false,
+      color: look.colors[i] ?? tone.text,
+    });
+  return out;
+}
+
+/**
+ * The card at its box, its text from the top inside the frame's insets. A frame's insets are measured from the card's
+ * edge; PowerPoint and core/fit set a rounded card's text inside the preset's own text rectangle first, so the card
+ * carries its insets less that rectangle's, measured and written alike. Else the corner counts twice, and PowerPoint
+ * breaks a figure the measure keeps on one line.
+ */
+export function cardSpec(
+  s: NewShape,
+  slots: PieceSlots,
+  look: Look,
+  at: { readonly id: number; readonly box: Box; readonly frame: Frame },
+): SpSpec {
+  const geometry = s.geometry === "rect" || look.tone.bare ? "rect" : "roundRect";
+  const own = geometry === "roundRect" ? CORNER : 0;
+  const f = at.frame;
+  return {
+    id: at.id,
+    name: `Rounded Rectangle ${at.id - 1}`,
+    prst: geometry,
+    box: at.box,
+    fill: look.fill,
+    line: look.tone.line,
+    paras: parasOf(s, slots, look),
+    anchor: "t",
+    textBox: look.tone.bare,
+    insets: { l: f.left - own, t: f.top - own, r: f.right - own, b: f.bottom - own },
+    ...(geometry === "roundRect" ? { adj: adjOf(at.box) } : {}),
+  };
+}
+
+/** A wide list's row's heading in its own column left of the card's text: an unfilled text box in front of the card. */
+export function sideSpec(
+  slots: PieceSlots,
+  look: Look,
+  at: { readonly id: number; readonly box: Box },
+): SpSpec {
+  return {
+    id: at.id,
+    name: `TextBox ${at.id - 1}`,
+    prst: "rect",
+    box: at.box,
+    fill: "none",
+    line: null,
+    paras: [
+      {
+        text: slots.heading ?? "",
+        sizePt: pt(BASE.heading, look.k),
+        bold: true,
+        color: look.tone.strong,
+        align: "l",
+      },
+    ],
+    anchor: "t",
+    textBox: true,
+    insets: { l: 0, t: 0, r: 0, b: 0 },
+  };
+}
+
+/** A chip: a pill with its words, `width` wide, its text centred. */
+export function chipSpec(
+  slots: PieceSlots,
+  look: Look,
+  at: { readonly id: number; readonly box: Box },
+): SpSpec {
+  const pad = Math.round(0.16 * IN * Math.min(look.k, 1.2));
+  return {
+    id: at.id,
+    name: `Rounded Rectangle ${at.id - 1}`,
+    prst: "roundRect",
+    box: at.box,
+    fill: look.tone.bare ? { ref: "bg2" } : look.tone.fill,
+    line: look.tone.line,
+    paras: [
+      {
+        text: slots.chip ?? "",
+        sizePt: pt(BASE.chip, look.k),
+        bold: true,
+        color: look.tone.bare ? { ref: "tx2" } : look.tone.strong,
+        align: "ctr",
+      },
+    ],
+    anchor: "ctr",
+    textBox: false,
+    insets: { l: pad, t: Math.round(pad / 3), r: pad, b: Math.round(pad / 3) },
+    adj: 50_000,
+  };
+}

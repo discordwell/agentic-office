@@ -1,0 +1,245 @@
+// A deck's slides drawn as the typed tools' doc.render draws them: LibreOffice through the session's converter, each
+// slide a PNG 1,000 px on its long side, with the render's layout notes (text past its box or over other text, an empty
+// lower part, text off the slide). `ao look` draws every slide; a save draws every slide it changed, so a look after it
+// is one read. Each drawing's name is known before the call (slidePng), and a call replaces only the drawings of the
+// slides it draws.
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { RENDER_IMAGES } from "@agentic-office/contracts";
+import type { RenderOutput } from "@agentic-office/contracts/render";
+import { beforeLimit, LATE, limitOf, spans, undrawn, type Limit } from "../limit.ts";
+import { aoHost } from "@agentic-office/host/host";
+import { drawnIn } from "../look.ts";
+import { aoPorts } from "../ports.ts";
+import { newHost } from "@agentic-office/host/session";
+import { pathsOf, readHost } from "@agentic-office/host/state";
+import type { Drawings, Said } from "../verbs.ts";
+import { openDeckTurn, type DeckTurn } from "./engine.ts";
+import { clearDrawings, hiddenSlides, slideAnchors, slidePng } from "./look-at.ts";
+
+interface Drawn {
+  readonly paths: string[];
+  readonly lines: string[];
+  readonly notes: string[];
+}
+
+const legendLine = (l: RenderOutput["legend"][number]): string =>
+  `slide ${l.slide?.number ?? l.page}${l.slide?.hidden === true ? " (hidden)" : ""}: ${l.first === null ? "(no text)" : `"${l.first}"`}${l.last === null || l.last === l.first ? "" : ` … "${l.last}"`}`;
+
+/**
+ * One doc.render call's slides written to `dir`; null when nothing could be drawn. One that ends after the limit writes
+ * nothing: the call answered without it. `anchors`: the deck's slides in order, for each drawing's name.
+ */
+async function drawCall(
+  t: DeckTurn,
+  dir: string,
+  input: object,
+  d: Drawn,
+  at: { readonly anchors: readonly string[]; readonly limit: Limit },
+): Promise<string | null> {
+  const { anchors, limit } = at;
+  const out = await t.s.docRender(input, t.call(), { images: true });
+  if ("outcome" in out) return out.reason.code;
+  const o = out.output;
+  if (o.failed !== null) return o.failed.code;
+  if (limit.left() <= 0) return "deadline";
+  mkdirSync(dir, { recursive: true });
+  for (const png of out.pngs) {
+    const legend = o.legend.find((l) => l.page === png.page);
+    // A page is the drawing's, which leaves a hidden slide out: the file is named by its slide.
+    const n = legend?.slide?.number ?? png.page;
+    const path = join(dir, slidePng(anchors[n - 1] ?? `slide-${n}`));
+    writeFileSync(path, png.png);
+    d.paths.push(path);
+    d.lines.push(`${path} · ${legend === undefined ? `slide ${png.page}` : legendLine(legend)}`);
+  }
+  for (const n of o.notes) {
+    const line = `- ${n.page === null || n.text.startsWith("slide ") ? "" : `slide ${n.page}: `}${n.text}${n.turn === "new" ? " (new with this save)" : ""}`;
+    if (!d.notes.includes(line)) d.notes.push(line);
+  }
+  return null;
+}
+
+interface Pass {
+  /** Each slide not drawn for a reason of its own, with why. */
+  readonly failed: string[];
+  /** The slides time ran out for, which the look --pages draws. */
+  readonly late: number[];
+}
+
+/**
+ * Slides drawn into `dir` a call of RENDER_IMAGES at a time, until the call's limit: a call starts only while more time
+ * is left than the last one took, and one the limit cuts is left behind. A call whose conversion passed doc.render's
+ * deadline is asked again whole once, since slide by slide would convert the deck once a slide; one that
+ * fails otherwise is drawn again slide by slide, so one slide that cannot be drawn costs only itself. The drawing
+ * leaves hidden slides out, so a slide is asked for by its page among the shown ones, and a hidden one is named with
+ * the look that draws it.
+ */
+async function drawPages(
+  t: DeckTurn,
+  dir: string,
+  deck: { readonly numbers: readonly number[]; readonly anchors: readonly string[] },
+  hidden: ReadonlySet<number>,
+  d: Drawn,
+  limit: Limit,
+): Promise<Pass> {
+  const { numbers, anchors } = deck;
+  clearDrawings(
+    dir,
+    numbers.map((n) => anchors[n - 1] ?? ""),
+    anchors,
+  );
+  const failed = numbers
+    .filter((n) => hidden.has(n))
+    .map((n) => `slide ${n}: hidden in the deck; ao look --pages ${n} draws it`);
+  const shown = numbers.filter((n) => !hidden.has(n));
+  const page = (n: number): number => n - [...hidden].filter((h) => h < n).length;
+  let took = 0;
+  const call = async (slides: readonly number[]): Promise<string | null | typeof LATE> => {
+    if (limit.left() <= took) return LATE;
+    const started = performance.now();
+    // A call the limit leaves behind adds nothing to what the answer names.
+    const part: Drawn = { paths: [], lines: [], notes: [] };
+    const input = { pages: slides.map(page).join(",") };
+    const why = await beforeLimit(() => drawCall(t, dir, input, part, { anchors, limit }), limit);
+    took = performance.now() - started;
+    if (why === LATE) return LATE;
+    d.paths.push(...part.paths);
+    d.lines.push(...part.lines);
+    d.notes.push(...part.notes.filter((n) => !d.notes.includes(n)));
+    return why;
+  };
+  for (let i = 0; i < shown.length; i += RENDER_IMAGES) {
+    const batch = shown.slice(i, i + RENDER_IMAGES);
+    let why = await call(batch);
+    if (why === "deadline") why = await call(batch);
+    if (why === LATE || why === "deadline") return { failed, late: shown.slice(i) };
+    if (why === null) continue;
+    for (const [k, n] of batch.entries()) {
+      const one = await call([n]);
+      if (one === LATE || one === "deadline")
+        return { failed, late: [...batch.slice(k), ...shown.slice(i + batch.length)] };
+      if (one !== null) failed.push(`slide ${n}: ${one.replaceAll("_", " ")}`);
+    }
+  }
+  return { failed, late: [] };
+}
+
+const notDrawn = (failed: readonly string[]): string[] =>
+  failed.length === 0 ? [] : ["Not drawn:", ...failed.map((f) => `- ${f}`)];
+
+/** The slides not drawn for time, with the one look that draws them all. */
+const undrawnLine = (file: string, late: readonly number[]): string[] =>
+  late.length === 0
+    ? []
+    : [
+        `Also changed, not drawn in time: slides ${late.join(", ")} (ao look "${file}" --pages ${spans(late)} draws them).`,
+      ];
+
+/** The layout notes, or why the drawing that reads them did not run. */
+const notesOf = (d: Drawn): string[] =>
+  d.paths.length === 0
+    ? ["Layout notes: none, since no slide was drawn."]
+    : d.notes.length === 0
+      ? []
+      : ["Layout notes:", ...d.notes];
+
+/** A save's drawings: the lines its receipt ends with, and the files they name. */
+export interface SaveDrawings {
+  readonly lines: readonly string[];
+  readonly drawn: Drawings;
+}
+/** The words of a save's drawings head that ask for a read, which an MCP answer carrying them leaves out. */
+export const READ_ONE = " (read a file to look)";
+export const NO_DRAWINGS: SaveDrawings = { lines: [], drawn: { paths: [], read: READ_ONE } };
+
+/**
+ * The slides a save changed, by anchor, drawn beside the file until the call's limit, with their notes; with no
+ * converter here, the host's words for why.
+ */
+export async function drawSlides(
+  t: DeckTurn,
+  file: string,
+  slides: ReadonlySet<string>,
+  at: { readonly env: NodeJS.ProcessEnv; readonly limit: Limit },
+): Promise<SaveDrawings> {
+  const { env, limit } = at;
+  const dir = `${file}.pages`;
+  const head = await t.s.read({ slides: "1" }, t.call(), t.render);
+  const lines = "outcome" in head || !("projection" in head) ? [] : head.projection.lines;
+  const hidden = hiddenSlides(file);
+  const numbers = lines.filter((l) => slides.has(l.anchor)).map((l) => l.number);
+  if (numbers.length === 0) return NO_DRAWINGS;
+  // With no converter, doc.render answers "unreachable", which is not why.
+  if (aoHost().converter(env, limit) === null)
+    return {
+      ...NO_DRAWINGS,
+      lines: [`The slides could not be drawn: ${aoHost().noConverter()}.`],
+    };
+  const d: Drawn = { paths: [], lines: [], notes: [] };
+  const deck = { numbers, anchors: lines.map((l) => l.anchor) };
+  const { failed, late } = await drawPages(t, dir, deck, hidden, d, limit);
+  // A slide the limit left undrawn is named, so no look is needed to learn which were left out.
+  const more = undrawnLine(file, late);
+  if (d.paths.length === 0 && late.length === 0)
+    return {
+      ...NO_DRAWINGS,
+      lines: [
+        `The slides could not be drawn (${failed[0]?.replace(/^slide \d+: /u, "") ?? "no image"}).`,
+        ...more,
+      ],
+    };
+  const shown =
+    d.paths.length === 0
+      ? []
+      : [`The slides this save changed, as a viewer draws them${READ_ONE}:`, ...d.lines];
+  return {
+    lines: [...shown, ...more, ...notDrawn(failed), ...notesOf(d)],
+    drawn: { paths: d.paths, read: READ_ONE },
+  };
+}
+
+/** Every slide of the deck drawn until the call's limit, through doc.render, with the layout notes. */
+export async function deckLook(
+  file: string,
+  out: string | null,
+  env: NodeJS.ProcessEnv,
+  limit: Limit = limitOf(env),
+): Promise<Said> {
+  const p = pathsOf(file);
+  if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
+  if (aoHost().converter(env, limit) === null)
+    return { exit: 0, text: `ao look: ${aoHost().noConverter()}` };
+  const ports = aoPorts(env, null, limit);
+  try {
+    const t = openDeckTurn(p, readHost(p) ?? newHost(), ports);
+    const anchors = await slideAnchors(t);
+    const count = anchors.length;
+    // The turn writes nothing; closed first, no call waits behind a drawing the limit left behind.
+    await t.close();
+    const d: Drawn = { paths: [], lines: [], notes: [] };
+    const numbers = Array.from({ length: count }, (_, i) => i + 1);
+    const dir = out ?? `${p.file}.pages`;
+    const hidden = hiddenSlides(p.file);
+    const { failed, late } = await drawPages(t, dir, { numbers, anchors }, hidden, d, limit);
+    if (d.paths.length === 0 && late.length === 0) {
+      const why = count === 0 ? "the deck could not be read" : (failed[0] ?? "no image");
+      return { exit: 2, text: `ao look: no slide of ${p.name} could be drawn: ${why}` };
+    }
+    const lost = failed.filter((f) => !hidden.has(Number(/^slide (\d+):/u.exec(f)?.[1] ?? 0)));
+    return {
+      exit: lost.length + late.length === 0 ? 0 : 1,
+      text: [
+        `${d.paths.length} of ${count} slides of ${p.name}, as a viewer draws them:`,
+        ...d.lines,
+        ...notDrawn(failed),
+        ...(late.length === 0 ? [] : [undrawn("slide", late, p.file)]),
+        ...notesOf(d),
+        drawnIn(dir),
+      ].join("\n"),
+      drawn: { paths: d.paths, read: "" },
+    };
+  } finally {
+    await ports.close();
+  }
+}

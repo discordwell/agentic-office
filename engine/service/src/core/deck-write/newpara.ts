@@ -1,0 +1,139 @@
+// A new paragraph's look: nothing explicit where the chain gives its class, and the habit's explicit values where the
+// class value is a habit. `like` copies the named paragraph's explicit look exactly, departures included, and never a
+// link. A free text box or table cell, whose class declares nothing a person sees and keeps no habit, takes its own
+// box's look at that level (inferred: what Enter at the end of its text gives). With classes off a new paragraph
+// copies its neighbour exactly. Marked text shows exactly its marks.
+import type { Mark } from "@agentic-office/contracts";
+import type { MarkSpan } from "@agentic-office/types";
+import { A } from "../pml/xml.ts";
+import { classFor, habits, stateRun, statePara, type ClassWhere } from "./class-look.ts";
+import { attrOf, newEl, PPR_ATTRS, RPR_ATTRS, RPR_KIDS, withAttr, withKid, type El } from "./el.ts";
+import { levelOf, type Item, type Para } from "./para.ts";
+import type { DeckWork } from "./work.ts";
+import { proofed, withBreaks, withMarks } from "./words.ts";
+
+/** Where a new paragraph's look comes from. */
+export type LookSource =
+  | {
+      readonly kind: "class";
+      readonly where: ClassWhere;
+      /** A free text box or table cell, which takes its own box's look where its class keeps no habit. */
+      readonly free: boolean;
+      readonly neighbour: Para | null;
+    }
+  | { readonly kind: "like"; readonly para: Para }
+  | { readonly kind: "copy"; readonly para: Para | null };
+
+const unlinked = (rPr: El): El =>
+  withKid(withKid(rPr, ["hlinkClick"], A, null, RPR_KIDS), ["hlinkMouseOver"], A, null, RPR_KIDS);
+
+function firstRun(p: Para | null): El | null {
+  const r = p?.items.find((x) => x.kind === "run");
+  return r?.kind === "run"
+    ? r.rPr
+    : p?.end === null || p?.end === undefined
+      ? null
+      : { ...p.end, qname: p.end.qname.replace(/endParaRPr$/u, "rPr") };
+}
+
+/** The paragraph's own explicit look: its a:pPr and its first run's a:rPr, with no link and no proofing marks. */
+function ownLook(p: Para | null, pfx: string): { pPr: El | null; rPr: El | null } {
+  const rPr = firstRun(p);
+  return {
+    pPr: p?.pPr ?? null,
+    rPr: rPr === null ? null : unlinked(proofed(rPr) ?? newEl(`${pfx}rPr`)),
+  };
+}
+
+const langOf = (p: Para | null): string | undefined => {
+  const r = firstRun(p);
+  return r === null ? undefined : attrOf(r, "lang");
+};
+
+type Base = { pPr: El | null; rPr: El | null; have: Mark[] };
+
+const on = (rPr: El | null, name: string): boolean =>
+  rPr !== null && ["1", "true"].includes(attrOf(rPr, name) ?? "");
+
+/** A copied paragraph's look: its own explicit values, the marks they show. */
+function copied(para: Para | null, pfx: string): Base {
+  const own = ownLook(para, pfx);
+  const have: Mark[] = [];
+  if (on(own.rPr, "b")) have.push("b");
+  if (on(own.rPr, "i")) have.push("i");
+  return { ...own, have };
+}
+
+/** A class's look: its habits stated, and in a free box with no habit the box's own look at that level. */
+function fromClass(
+  w: DeckWork,
+  src: Extract<LookSource, { kind: "class" }>,
+  pfx: string,
+  level: number,
+): Base {
+  const cls = classFor(w, src.where, level);
+  const look = habits(cls);
+  const same = src.neighbour !== null && levelOf(src.neighbour) === level;
+  const own =
+    src.free && Object.keys(look).length === 0 && same ? ownLook(src.neighbour, pfx) : null;
+  const lang = langOf(src.neighbour);
+  const bare = newEl(`${pfx}rPr`);
+  const rPr = stateRun(
+    own?.rPr ?? (lang === undefined ? bare : withAttr(bare, "lang", lang, RPR_ATTRS)),
+    look,
+    pfx,
+  );
+  const pPr = statePara(own?.pPr ?? newEl(`${pfx}pPr`), look, pfx);
+  const have: Mark[] = [];
+  if (cls?.look.bold === true) have.push("b");
+  if (cls?.look.italic === true) have.push("i");
+  return { pPr, rPr: rPr.attrs.length === 0 && rPr.kids.length === 0 ? null : rPr, have };
+}
+
+/** The a:pPr and a:rPr a new paragraph at `level` starts from, before its marks. */
+function baseLook(w: DeckWork, src: LookSource, pfx: string, level: number): Base {
+  return src.kind === "class" ? fromClass(w, src, pfx, level) : copied(src.para, pfx);
+}
+
+/** The runs of new text: one per marked span, each showing exactly its marks, ↵ written as a break. */
+function runsOf(
+  pfx: string,
+  rPr: El | null,
+  text: string,
+  marks: readonly MarkSpan[],
+  have: readonly Mark[],
+): Item[] {
+  if (marks.length === 0) return withBreaks(pfx, rPr, text, null);
+  return marks.flatMap((s) => {
+    const piece = text.slice(s.from, s.to);
+    if (piece === "") return [];
+    return withBreaks(pfx, withMarks(rPr ?? newEl(`${pfx}rPr`), s.marks, have), piece, null);
+  });
+}
+
+/** A new paragraph of `text` at `level` in the body's prefix, its look from `src`. */
+export function newParagraph(
+  w: DeckWork,
+  pfx: string,
+  text: string,
+  marks: readonly MarkSpan[],
+  level: number,
+  src: LookSource,
+): Para {
+  const base = baseLook(w, src, pfx, level);
+  const pPr = withAttr(
+    base.pPr ?? newEl(`${pfx}pPr`),
+    "lvl",
+    level > 1 ? String(level - 1) : null,
+    PPR_ATTRS,
+  );
+  const empty = pPr.attrs.length === 0 && pPr.kids.length === 0;
+  return {
+    pfx,
+    open: `<${pfx}p>`,
+    pPr: empty ? null : pPr,
+    items: runsOf(pfx, base.rPr, text, marks, base.have),
+    end: null,
+    tail: [],
+  };
+}

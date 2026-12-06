@@ -1,0 +1,139 @@
+// The reference-holder registry: every place that holds coordinates is one holder, so a structural op or a sheet
+// rename or delete asks one registry, and a holder that cannot rewrite refuses the op before anything is written. The
+// worksheet holders are here, the part holders in parts/. parts/kept.ts refuses an op next to what no holder rewrites.
+import type { RefusalReason } from "@agentic-office/contracts";
+import type { CellAt, PartName } from "@agentic-office/types";
+import type { PartEdit } from "../opc/index.ts";
+import { spliceXml, type XmlSplice } from "../xml/index.ts";
+import { cellsHolder } from "./cells.ts";
+import { formulaAttrsHolder } from "./formula-attrs.ts";
+import {
+  hyperlinksHolder,
+  ignoredErrorsHolder,
+  mergesHolder,
+  protectedRangesHolder,
+} from "./lists.ts";
+import { namesHolder } from "./names.ts";
+import { chartSeriesHolder } from "./parts/charts.ts";
+import { drawingsHolder } from "./parts/drawings.ts";
+import { extX14Holder } from "./parts/ext.ts";
+import { keptGuard } from "./parts/kept.ts";
+import { notesHolder, threadedHolder } from "./parts/notes.ts";
+import { tablesHolder } from "./parts/tables.ts";
+import { partSource } from "./parts/xml.ts";
+import { conditionalHolder, validationHolder } from "./rules.ts";
+import {
+  autofilterHolder,
+  breaksHolder,
+  colsHolder,
+  dimensionHolder,
+  viewsHolder,
+} from "./sheet-ranges.ts";
+import {
+  opOf,
+  type AnyChange,
+  type BrokenRef,
+  type HolderBook,
+  type ReferenceHolder,
+  type Rewrite,
+  type RewrittenCell,
+  type Widened,
+} from "./types.ts";
+
+export type {
+  AnyChange,
+  BrokenRef,
+  HolderBook,
+  HolderChange,
+  HolderEdits,
+  HolderKind,
+  HolderOp,
+  HolderResult,
+  ReferenceHolder,
+  Rewrite,
+  RewrittenCell,
+  SheetRemoval,
+  SheetRename,
+  TabChange,
+  Widened,
+} from "./types.ts";
+
+/** One per kind, in the order of HolderKind. */
+export const HOLDERS: readonly ReferenceHolder[] = [
+  cellsHolder,
+  formulaAttrsHolder,
+  namesHolder,
+  mergesHolder,
+  conditionalHolder,
+  validationHolder,
+  hyperlinksHolder,
+  autofilterHolder,
+  tablesHolder,
+  dimensionHolder,
+  viewsHolder,
+  colsHolder,
+  breaksHolder,
+  ignoredErrorsHolder,
+  protectedRangesHolder,
+  extX14Holder,
+  notesHolder,
+  threadedHolder,
+  drawingsHolder,
+  chartSeriesHolder,
+];
+
+/** Every holder's rewrite of one change, merged: the part edits, and what the receipt and the guards need. */
+export interface Rewritten {
+  readonly edits: readonly PartEdit[];
+  readonly removed: readonly string[];
+  readonly broken: readonly BrokenRef[];
+  readonly cells: readonly RewrittenCell[];
+  readonly rewrites: readonly Rewrite[];
+  readonly widened: readonly Widened[];
+  readonly strings: number;
+  readonly declared: readonly CellAt[];
+  /** Rewrites counted by holder, for the receipt's structure facts. */
+  readonly counts: Readonly<Record<string, number>>;
+}
+
+/** Appends without spreading into a call: a large sheet's lists outgrow a call's arguments and overflow the stack. */
+function add<T>(to: T[], from: readonly T[]): void {
+  for (const x of from) to.push(x);
+}
+
+/** Asks every holder that takes this kind of change; the first refusal stops it. Splices on one part are applied
+ * together, so none may overlap. */
+export function rewriteAll(
+  book: HolderBook,
+  c: AnyChange,
+): Rewritten | { readonly refused: RefusalReason } {
+  const kept = keptGuard(book, c);
+  if (kept !== null) return { refused: kept };
+  const op = opOf(c);
+  const byPart = new Map<PartName, XmlSplice[]>();
+  const all = { removed: [] as string[], broken: [] as BrokenRef[], cells: [] as RewrittenCell[] };
+  const rewrites: Rewrite[] = [];
+  const widened: Widened[] = [];
+  const counts: Record<string, number> = {};
+  let strings = 0;
+  const declared: CellAt[] = [];
+  for (const h of HOLDERS) {
+    if (!h.ops.includes(op)) continue;
+    const r = h.rewrite(book, c);
+    if ("refused" in r) return r;
+    for (const p of r.splices) byPart.set(p.part, (byPart.get(p.part) ?? []).concat(p.splices));
+    add(all.removed, r.removed);
+    add(all.broken, r.broken);
+    add(all.cells, r.cells);
+    add(rewrites, r.rewrites);
+    add(widened, r.widened);
+    strings += r.strings;
+    add(declared, r.declared);
+    if (r.rewrites.length > 0) counts[h.kind] = (counts[h.kind] ?? 0) + r.rewrites.length;
+  }
+  const edits = [...byPart].map(([part, splices]) => ({
+    part,
+    text: spliceXml(partSource(book.doc, part), splices),
+  }));
+  return { edits, ...all, rewrites, widened, strings, declared, counts };
+}

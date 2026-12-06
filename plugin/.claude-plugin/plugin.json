@@ -1,0 +1,21 @@
+{
+  "name": "office",
+  "version": "0.1.0",
+  "description": "Edit existing Word files, workbooks, decks and PDFs as folders of plain text: Word saved with tracked changes, workbooks with their formulas worked out again, PDF forms and notes as one added revision, each with a proof of what changed.",
+  "author": { "name": "discordwell" },
+  "homepage": "https://github.com/discordwell/agentic-office",
+  "repository": "https://github.com/discordwell/agentic-office",
+  "license": "Apache-2.0",
+  "network": { "hosts": ["github.com", "release-assets.githubusercontent.com"] },
+  "keywords": [
+    "docx",
+    "word",
+    "xlsx",
+    "excel",
+    "pptx",
+    "pdf",
+    "forms",
+    "documents",
+    "tracked-changes"
+  ]
+}

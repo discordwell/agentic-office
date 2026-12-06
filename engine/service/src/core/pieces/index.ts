@@ -1,0 +1,27 @@
+// core/pieces: bullet groups, classes with the layout rule, place and shape classes, departures, the units an
+// anchor names, the projection with its three switches, deck.read's filters, and doc.search over decks.
+export { textClasses, type ClassInfo, type ClassSet } from "./classes.ts";
+export { deckDepartures, withAnchors, type DepartureAt } from "./departures.ts";
+export { deckFrame, viewEnv, type Frame } from "./frame.ts";
+export { slideGeometry, type PieceGeometry } from "./geometry.ts";
+export {
+  bodyUnits,
+  bulletGroups,
+  isEmptyParagraph,
+  type BodyUnit,
+  type BulletGroup,
+} from "./groups.ts";
+export { classLabel, geometryWord } from "./labels.ts";
+export { memberLook, type Look, type LookProp } from "./looks.ts";
+export { hasText, membersOf, paragraphText, roleOf, type Member } from "./members.ts";
+export { deckNodes, nodeKey, slideNodes, type DeckNode } from "./nodes.ts";
+export { placeClasses, type PlaceInfo, type PlaceSet } from "./places.ts";
+export { readDeckView, type DeckReadResult } from "./project.ts";
+export { searchDeck, type DeckSearchResult } from "./search.ts";
+export { pickSlides, slidesText, type DeckReadRefusal } from "./select.ts";
+export { shapeClasses, type ShapeClass } from "./shapes.ts";
+export type { DeckState, DeckViewContext } from "./state.ts";
+export { fieldAtom, plainText } from "./text.ts";
+export * from "./thresholds.ts";
+export { pieceLabel, slideView, unitOf, type ViewEnv } from "./views.ts";
+export { brokenWords, LOOK_CAP } from "./look.ts";

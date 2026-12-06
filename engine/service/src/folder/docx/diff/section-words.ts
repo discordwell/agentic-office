@@ -1,0 +1,180 @@
+// A section's [ ] words read as a page setup, in the forms render/sections.ts writes and a few more a writer may use:
+// a paper by name or in points, centimetres, millimetres or inches, how it lies, the margins, the text columns, and
+// whether the header and footer are the section's own or the section before's.
+import type { PageSetup } from "@agentic-office/types";
+import { PAPERS } from "../render/sections.ts";
+
+export interface SetupWords extends Omit<PageSetup, "linked"> {
+  /** What its header and footer words say: the section before's, or its own. */
+  readonly link?: "linked" | "own";
+}
+
+const UNITS: Readonly<Record<string, number>> = {
+  pt: 1,
+  cm: 72 / 2.54,
+  mm: 72 / 25.4,
+  in: 72,
+  '"': 72,
+};
+const LENGTH = /^(\d+(?:[.,]\d+)?)\s*(pt|cm|mm|in|")$/iu;
+const SIDES = ["top", "right", "bottom", "left"] as const;
+type Side = (typeof SIDES)[number];
+
+/** A length in points, or null. */
+function points(text: string): number | null {
+  const m = LENGTH.exec(text.trim());
+  if (m === null) return null;
+  return (
+    Math.round(
+      Number((m[1] ?? "0").replace(",", ".")) * (UNITS[(m[2] ?? "pt").toLowerCase()] ?? 1) * 10,
+    ) / 10
+  );
+}
+
+const LIES = /^(?:(.+?)\s+)?(portrait|landscape)$/iu;
+
+/** "A4 landscape", "Letter", "landscape", "612 × 792 pt": a paper and how it lies. */
+function paperOf(word: string): Pick<SetupWords, "paper" | "orientation"> | null {
+  const lies = LIES.exec(word);
+  const size = (lies === null ? word : (lies[1] ?? "")).trim();
+  const orientation = lies?.[2]?.toLowerCase() as SetupWords["orientation"] | undefined;
+  const named = PAPERS.find(([name]) => name.toLowerCase() === size.toLowerCase());
+  const dims = /^(\d+(?:[.,]\d+)?)\s*[×x]\s*(\d+(?:[.,]\d+)?)\s*(pt|cm|mm|in|")$/iu.exec(size);
+  const lay = orientation === undefined ? {} : { orientation };
+  if (size === "") return orientation === undefined ? null : lay;
+  if (named !== undefined) return { paper: [named[1] / 20, named[2] / 20], ...lay };
+  if (dims === null) return null;
+  const w = points(`${dims[1] ?? ""} ${dims[3] ?? ""}`);
+  const h = points(`${dims[2] ?? ""} ${dims[3] ?? ""}`);
+  if (w === null || h === null || w <= 0 || h <= 0) return null;
+  const implied =
+    w === h ? {} : { orientation: w > h ? ("landscape" as const) : ("portrait" as const) };
+  return { paper: [w, h], ...implied, ...lay };
+}
+
+/** "margins 72 pt", "margins 72 pt top, 54 pt right", "margins 2 cm top and bottom": each side named. */
+function marginsOf(word: string): SetupWords["margins"] | null {
+  const m = /^margins?\s+(.+)$/iu.exec(word);
+  if (m === null) return null;
+  const out: { -readonly [K in Side]?: number } = {};
+  for (const part of (m[1] ?? "").split(/\s*,\s*/u)) {
+    const one =
+      /^(.+?)(?:\s+((?:top|right|bottom|left)(?:\s+and\s+(?:top|right|bottom|left))*))?$/iu.exec(
+        part.trim(),
+      );
+    const value = points(one?.[1] ?? "");
+    if (value === null) return null;
+    const sides = one?.[2] === undefined ? SIDES : one[2].toLowerCase().split(/\s+and\s+/u);
+    for (const s of sides) out[s as Side] = value;
+  }
+  return out;
+}
+
+const LINKED: ReadonlySet<string> = new Set([
+  "header and footer as the section before",
+  "header as the section before",
+  "footer as the section before",
+]);
+const OWN: ReadonlySet<string> = new Set(["own header and footer", "own header", "own footer"]);
+
+/** The words a section's [ ] holds as a page setup, and the first word that names none (null: every word reads). */
+export function readSetupWords(meta: readonly string[]): {
+  readonly words: SetupWords;
+  readonly wrong: string | null;
+} {
+  let words: SetupWords = {};
+  const own = meta.some((m) => OWN.has(m.trim().toLowerCase()));
+  for (const raw of meta) {
+    const m = raw.trim();
+    const low = m.toLowerCase();
+    if (LINKED.has(low) || OWN.has(low)) {
+      words = { ...words, link: own ? "own" : "linked" };
+      continue;
+    }
+    const columns = /^(\d+) columns?$|^columns? (\d+)$/iu.exec(m);
+    const paper = columns === null ? paperOf(m) : null;
+    const margins = columns === null && paper === null ? marginsOf(m) : null;
+    if (columns !== null) words = { ...words, columns: Number(columns[1] ?? columns[2]) };
+    else if (paper !== null) words = { ...words, ...paper };
+    else if (margins !== null) words = { ...words, margins: { ...words.margins, ...margins } };
+    else return { words, wrong: m };
+  }
+  return { words, wrong: null };
+}
+
+/** The setup a new section break's words ask for, its link words aside. */
+export function asSetup(w: SetupWords): PageSetup {
+  return {
+    ...(w.orientation === undefined ? {} : { orientation: w.orientation }),
+    ...(w.paper === undefined ? {} : { paper: w.paper }),
+    ...(w.margins === undefined ? {} : { margins: w.margins }),
+    ...(w.columns === undefined ? {} : { columns: w.columns }),
+  };
+}
+
+const samePaper = (a: readonly [number, number], b: readonly [number, number]): boolean => {
+  const [x, y] = [[...a].sort((p, q) => p - q), [...b].sort((p, q) => p - q)];
+  return Math.abs((x[0] ?? 0) - (y[0] ?? 0)) < 0.6 && Math.abs((x[1] ?? 0) - (y[1] ?? 0)) < 0.6;
+};
+
+/** What a section line's words change from its base line's: only the fields the words wrote anew. */
+export function changedSetup(was: SetupWords, now: SetupWords): PageSetup {
+  const margins: { -readonly [K in Side]?: number } = {};
+  for (const s of SIDES) {
+    const v = now.margins?.[s];
+    if (v !== undefined && v !== was.margins?.[s]) margins[s] = v;
+  }
+  return {
+    ...(now.orientation === undefined || now.orientation === was.orientation
+      ? {}
+      : { orientation: now.orientation }),
+    ...(now.paper === undefined || (was.paper !== undefined && samePaper(now.paper, was.paper))
+      ? {}
+      : { paper: now.paper }),
+    ...(Object.keys(margins).length === 0 ? {} : { margins }),
+    ...(now.columns === undefined || now.columns === (was.columns ?? 1)
+      ? {}
+      : { columns: now.columns }),
+    ...(now.link === "linked" && was.link === "own" ? { linked: true as const } : {}),
+  };
+}
+
+const START_SAID: Readonly<Record<string, string>> = {
+  nextPage: "a new page",
+  continuous: "the same page",
+  evenPage: "the next even page",
+  oddPage: "the next odd page",
+};
+
+/** A page setup in the folder's words, for a receipt: "landscape · margins 72 pt". */
+export function setupSaid(s: PageSetup): string {
+  const m = s.margins;
+  const sides =
+    m === undefined ? [] : SIDES.flatMap((k) => (m[k] === undefined ? [] : [`${m[k]} pt ${k}`]));
+  const even = m !== undefined && SIDES.every((k) => m[k] === m.top) ? m.top : undefined;
+  const margins =
+    even !== undefined
+      ? [`margins ${even} pt`]
+      : sides.length === 0
+        ? []
+        : [`margins ${sides.join(", ")}`];
+  return [
+    ...(s.paper === undefined ? [] : [paperSaid(s.paper)]),
+    ...(s.orientation === undefined ? [] : [s.orientation]),
+    ...margins,
+    ...(s.columns === undefined ? [] : [`${s.columns} ${s.columns === 1 ? "column" : "columns"}`]),
+    ...(s.linked === true ? ["header and footer as the section before"] : []),
+  ].join(" · ");
+}
+
+/** A paper by its name where it has one, as the folder's line names it, else its sides in points. */
+function paperSaid(paper: readonly [number, number]): string {
+  const [short, long] = [Math.min(...paper), Math.max(...paper)];
+  const named = PAPERS.find(
+    ([, s, l]) => Math.abs(s / 20 - short) < 1 && Math.abs(l / 20 - long) < 1,
+  );
+  return named === undefined ? `${paper[0]} × ${paper[1]} pt paper` : named[0];
+}
+
+/** Where the lines after a new break go, in a receipt's words. */
+export const startSaid = (start: string): string => START_SAID[start] ?? "a new page";

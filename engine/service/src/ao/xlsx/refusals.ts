@@ -1,0 +1,90 @@
+// Why a workbook save did not write a line, in the folder's words: what is there now and what to write instead, never
+// the typed tools' words (an item of a call, a field, a tool to send). A code this table does not word keeps the
+// engine's own facts, the call's words left out.
+import type { RefusalReason } from "@agentic-office/contracts";
+
+type Of<K extends RefusalReason["code"]> = Extract<RefusalReason, { readonly code: K }>;
+
+const shown = (c: { readonly formula: string | null; readonly shown: string }): string =>
+  c.formula === null ? `"${c.shown}"` : `${c.formula} (${c.shown})`;
+const MOVED =
+  "the workbook changed under this line since the folder was laid out: run ao open to bring the change in";
+
+const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = {
+  formula_invalid: (r) =>
+    r.problem === "implicit_intersection"
+      ? `${r.formula} reads a range where one value is taken, and ao writes no array formula: SUMPRODUCT takes ranges whole, or work the rows out in a column of their own`
+      : `${r.formula} is no formula Excel reads (${r.problem.replaceAll("_", " ")} at character ${r.position})`,
+  function_unknown: (r) =>
+    `Excel has no function ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}`,
+  name_unknown: (r) =>
+    `the workbook defines no name ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}; names.md lists them`,
+  in_merged_cell: (r) =>
+    `${r.range} is inside the merged block ${r.merge}, whose value is in ${r.topLeft}: write it there`,
+  read_only_cell: (r) =>
+    `${r.at} belongs to ${r.owner} (${r.why.replaceAll("_", " ")}), which ao does not write: leave the line as it was`,
+  rich_text_cell: (r) =>
+    `${r.at} holds text in ${r.runs} differently formatted parts, which ao does not edit: leave the line as it was`,
+  protected_sheet: (r) => `the sheet ${r.sheet} is protected: ao writes nothing on it`,
+  read_only_sheet: (r) =>
+    `${r.sheet} is a ${r.kind.replace("sheet", " sheet")}, which ao does not edit`,
+  circular_reference: (r) =>
+    `${r.at} would read itself: ${r.cycle.join(" → ")}; write the formula so it reads other cells`,
+  expected_value_mismatch: (r) =>
+    `${r.at} holds ${shown(r.now)} now, not what the folder showed: ${MOVED}`,
+  stale_cell: (r) => `${r.at} holds ${shown(r.now)} now: ${MOVED}`,
+  fill_would_overwrite: (r) =>
+    `the range holds other content, which a formula over it would replace: ${r.cells
+      .slice(0, 5)
+      .map((c) => `${c.at} ${shown(c)}`)
+      .join(
+        ", ",
+      )}. Empty those cells first, or write the range line over cells that are empty or hold its formula`,
+  would_break_references: (r) =>
+    `formulas read the cells it would delete: ${r.readers
+      .slice(0, 5)
+      .map((x) => `${x.at} ${x.formula}`)
+      .join(", ")}${r.more > 0 ? ` and ${r.more} more` : ""}. Change those formulas first`,
+  would_split_array: (r) => `it would cut through the array formula over ${r.array}`,
+  kept_part_refers: (r) =>
+    `${r.description}, and ao cannot move it${r.free === null ? "" : `: ${r.free} move none of the cells it reads`}`,
+  three_d_reference: () => "it would change the sheets a formula reading across sheets spans",
+  sheet_name_invalid: (r) =>
+    `"${r.name}" cannot name a sheet (${r.why.replaceAll("_", " ")}); "${r.free}" can`,
+  last_visible_sheet: (r) => `${r.sheet} is the last sheet shown: a workbook shows at least one`,
+  sheet_not_found: (r) =>
+    `no sheet ${r.sheet}${r.candidates.length === 0 ? "" : `; the sheets are ${r.candidates.join(", ")}`}`,
+  type_mismatch: (r) =>
+    `column ${r.column} holds ${r.columnType === "codes" ? "codes kept as text: write the value with a leading '" : "numbers"}, and the line gave ${r.sent}`,
+  column_not_found: (r) =>
+    `no column ${r.key}${r.headers.length === 0 ? "" : `; its headers are ${r.headers.join(", ")}`}`,
+  duplicate_header: (r) =>
+    `table ${r.table} already has a column "${r.header}": give the new one another header`,
+  address_malformed: (r) =>
+    `"${r.given}" is no address${r.didYouMean === null ? "" : `: did you mean ${r.didYouMean}`}`,
+  limit_exceeded: (r) =>
+    `it is too big for one save (${r.got} where at most ${r.max} go): save it in parts`,
+  unsupported_in_v1: (r) =>
+    r.capability === "dynamic_array_write"
+      ? "ao writes no formula that spills over cells (FILTER, SORT, SORTBY, UNIQUE, SEQUENCE, LET): write it with INDEX, MATCH, SUMPRODUCT or a helper column, one formula a cell"
+      : `ao does not do this yet (${r.capability.replaceAll("_", " ")})`,
+  // The tools' "expected" names their own fields and descriptions, which the folder does not show.
+  invalid_input: (r) =>
+    r.issues
+      .map((i) =>
+        i.path.endsWith(".expect")
+          ? `${i.problem}: change the line the folder shows for it, in place of adding a second`
+          : /tool|field/iu.test(i.expected)
+            ? i.problem
+            : `${i.problem}; ${i.expected}`,
+      )
+      .join("; "),
+};
+
+/** The whole reason in the folder's words. */
+export function whyNot(r: RefusalReason): string {
+  const word = WORDS[r.code] as ((x: RefusalReason) => string) | undefined;
+  if (word !== undefined) return word(r);
+  const { code, ...facts } = r as { readonly code: string } & Record<string, unknown>;
+  return `${code.replaceAll("_", " ")}: ${JSON.stringify(facts)}`;
+}

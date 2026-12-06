@@ -1,0 +1,6 @@
+APPLIED deck.style · match on slide 4 · draft 0 → 1 · kept at once
+fixed 2 departures: {hhrv5n} title: font Arial → heading font, 40 → 36 pt (2 run properties removed; the master's title style applies again) · {j6915k} table: y 2.60 → its place, y 2.00 (its frame moved there and kept its size)
+left as is: {8vnxnc} wholly off the slide (a place, not a look; move or delete it if the user wants)
+slide 4: the title fits, approximate · no new overlap
+turn so far: 1 change landed · no refused calls open
+END applied · draft 1 · use base 1 for your next write

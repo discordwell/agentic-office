@@ -1,0 +1,225 @@
+// One command's turn: Word's session over the file's door and the state folder's sidecar, and the folder session over
+// it on the folder beside the file. The session runs in this process: no database, socket or broker. A folder laid
+// out before is rebuilt quietly from the version it was laid out from, so the turn knows its base. The door holds the
+// head there until a verb releases it: then a person's newer file is levelled in as in any turn.
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import {
+  CONTROL_DECK_ARM,
+  CONTROL_DECK_VIEW,
+  CONTROL_SHEET_ARM,
+  CONTROL_SHEET_VIEW,
+  CONTROL_SWITCHES,
+  NO_ATTACHMENTS,
+  NO_CALCULATOR,
+  NO_FONTS,
+  NO_PDFIUM,
+  NO_PDFJS,
+  NO_RENDERER,
+  CONTROL_PDF_ARM,
+  CONTROL_PDF_VIEW,
+  surfaceFor,
+  type DocPolicy,
+  type DocSession,
+  type TurnStatement,
+} from "@agentic-office/contracts";
+import { expressibleOver, type FolderSwitches } from "@agentic-office/contracts/folder";
+import { fileTracks } from "@agentic-office/service/ao";
+import { DEFAULT_LIMITS } from "@agentic-office/service/core";
+import {
+  openFolderSession,
+  type Layout,
+  type OpenedFolderSession,
+} from "@agentic-office/service/folder";
+import { openDocSession } from "@agentic-office/service/session";
+import type {
+  AnchorId,
+  ChangeMode,
+  FileId,
+  TurnId,
+  TurnStamp,
+  VersionId,
+} from "@agentic-office/types";
+import { newId, type Clock, type Entropy, type ToolActor } from "@agentic-office/ids";
+import { regexRunner } from "@agentic-office/tools/regex";
+import { DiskVersionDoor } from "./door.ts";
+import { aoHost } from "./host.ts";
+import {
+  readLayout,
+  readUndos,
+  writeHost,
+  writeLayout,
+  type HostRecord,
+  type Paths,
+} from "./state.ts";
+import { DiskFolderStore } from "./store.ts";
+
+/** The name the agent's tracked changes carry when --author names none. */
+export const AO_AUTHOR = "Agent";
+/** The agent as the typed tools' sessions name it. */
+export const AO_ACTOR: ToolActor = { principal: "local", kind: "agent", author: AO_AUTHOR };
+const CLOCK: Clock = { now: () => new Date() };
+const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
+
+/**
+ * What a save may write is what the typed write tools can send, and a save closes the turn with the built closing:
+ * the record is read from the drafts, and no claim is asked for (built.ts). The folder's README.md speaks ao's words.
+ */
+const SWITCHES: FolderSwitches = {
+  shape: "person",
+  fileChars: 12_000,
+  // A form field's line fills it (fill_slot by its tag, which the folder's base carries for this voice); a comment
+  // line taken out deletes its thread (delete_comment), a box's ☐ written ☒ ticks it (set_check), styles.md's
+  // last line sets the file's properties (set_properties), and a section's line its page setup (set_section): no
+  // typed tool sends these.
+  expressible: new Set([
+    ...expressibleOver(surfaceFor(CONTROL_SWITCHES).manifests.map((m) => m.name)),
+    "fill_slot",
+    "delete_comment",
+    "set_check",
+    "set_properties",
+    "set_section",
+  ]),
+  closing: "built",
+  voice: "ao",
+  newWordMarks: "typed",
+  notes: "edit",
+};
+
+/** Edits tracked or direct as `mode` says; no part is protected; the folder's texts are words (literalText). */
+const policyOf = (mode: ChangeMode): DocPolicy => ({
+  modeOf: () => mode,
+  protectedParts: () => [],
+  docArm: () => CONTROL_SWITCHES,
+  sheetView: () => CONTROL_SHEET_VIEW,
+  sheetArm: () => CONTROL_SHEET_ARM,
+  deckView: () => CONTROL_DECK_VIEW,
+  deckArm: () => CONTROL_DECK_ARM,
+  pdfView: () => CONTROL_PDF_VIEW,
+  pdfArm: () => CONTROL_PDF_ARM,
+  maxOpsPerTurn: 1000,
+  closing: "built",
+  literalText: true,
+  dropBlocks: true,
+});
+
+export interface Turn {
+  readonly file: FileId;
+  readonly doc: DocSession;
+  readonly folder: OpenedFolderSession;
+  readonly store: DiskFolderStore;
+  readonly door: DiskVersionDoor;
+  /** The version the folder was laid out from, or null at the first open. */
+  readonly laidOut: VersionId | null;
+  /** The folder as the turn's session rendered it at its start, by path. */
+  readonly base: ReadonlyMap<string, string>;
+  /** Edits are tracked: the file's Track Changes setting is on, or --track asked. */
+  readonly tracked: boolean;
+  /** A stamp for tracked changes this command writes outside the session's own saves: the author and a new date. */
+  stamp(): Promise<TurnStamp>;
+  /**
+   * Closes the turn, and keeps of the versions only the one the next turn goes on from, the file's, the seed, ao undo's,
+   * and `also`.
+   */
+  close(also?: readonly VersionId[]): Promise<TurnStatement>;
+}
+
+export function newHost(): HostRecord {
+  return {
+    file: newId<"file">(CLOCK, ENTROPY),
+    session: newId<"session">(CLOCK, ENTROPY),
+    turns: 0,
+    track: false,
+    author: AO_AUTHOR,
+  };
+}
+
+const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
+
+/** The body files of a folder's files by path, in their order, and the file each anchored line is in. */
+function layoutOf(files: ReadonlyMap<string, string>): Layout {
+  const fileOf = new Map<AnchorId, string>();
+  const paths = [...files.keys()].filter(isBody);
+  for (const path of paths)
+    for (const m of (files.get(path) ?? "").matchAll(/^\{([0-9a-z]{6})\}/gmu))
+      if (m[1] !== undefined && !fileOf.has(m[1] as AnchorId)) fileOf.set(m[1] as AnchorId, path);
+  return { paths, fileOf };
+}
+
+/** What turned tracking on, --track or the file's own Track Changes setting; undefined: edits are direct. */
+const trackedBy = (p: Paths, host: HostRecord): FolderSwitches["trackedBy"] =>
+  host.track ? "asked" : fileTracks(new Uint8Array(readFileSync(p.file))) ? "file" : undefined;
+
+/** A new turn: the folder is written at the first open, and rebuilt without a write after it. */
+export async function openTurn(p: Paths, host: HostRecord): Promise<Turn> {
+  const turns = host.turns + 1;
+  writeHost(p, { ...host, turns });
+  const sidecar = aoHost().sidecar(p.file);
+  const laidOut = (await sidecar.carried(host.session, host.file))?.version ?? null;
+  const door = new DiskVersionDoor(p, host.file, laidOut);
+  const by = trackedBy(p, host);
+  const doc = openDocSession(
+    {
+      door,
+      sidecar,
+      entropy: ENTROPY,
+      clock: CLOCK,
+      policy: policyOf(by === undefined ? "direct" : "tracked"),
+      limits: DEFAULT_LIMITS,
+      regex: regexRunner,
+      calculator: NO_CALCULATOR,
+      fonts: NO_FONTS,
+      renderer: NO_RENDERER,
+      attachments: NO_ATTACHMENTS,
+      pdfium: NO_PDFIUM,
+      pdfjs: NO_PDFJS,
+    },
+    host.session,
+    `turn-${turns}` as TurnId,
+    aoHost().actor(host.author),
+  );
+  const store = new DiskFolderStore(host.file, p.folder);
+  if (laidOut !== null) store.quiet();
+  const kept = laidOut === null ? null : readLayout(p);
+  const layout = kept !== null && kept.paths.length > 0 ? kept : null;
+  const folder = await openFolderSession(
+    doc,
+    store,
+    {
+      ...SWITCHES,
+      ...(by ? { trackedBy: by } : {}),
+      ...(aoHost().citations() === null ? {} : { cites: true as const }),
+    },
+    () => layout,
+  );
+  const base = store.loud();
+  writeLayout(p, layoutOf(store.last()));
+  const close = async (also: readonly VersionId[] = []): Promise<TurnStatement> => {
+    const statement = await doc.closeTurn("end_of_turn");
+    const carried = (await sidecar.carried(host.session, host.file))?.version;
+    // The seed stays for ao look, which counts its pages beside the file's, and each save's versions for ao undo.
+    const seed = door.seed()?.version;
+    const keep = new Set([
+      door.onDisk().version,
+      ...(carried === undefined ? [] : [carried]),
+      ...(seed === undefined ? [] : [seed]),
+      ...readUndos(p).flatMap((u) => [u.before, u.after]),
+      ...also,
+    ]);
+    door.keepOnly(keep);
+    await sidecar.keepOnly(keep);
+    return statement;
+  };
+  const stamp = (): Promise<TurnStamp> =>
+    sidecar.allocateStamp(host.file, aoHost().actor(host.author).author, CLOCK.now());
+  const tracked = by !== undefined;
+  return { file: host.file, doc, folder, store, door, laidOut, base, tracked, stamp, close };
+}
+
+/** The files the agent may change whose text on disk is not the turn's base: edits no save has taken. */
+export async function unsaved(t: Turn): Promise<string[]> {
+  const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
+  return [...t.base]
+    .filter(([path, text]) => t.store.mayChange(path) && now.get(path) !== text)
+    .map(([path]) => path);
+}

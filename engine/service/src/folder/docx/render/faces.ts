@@ -1,0 +1,107 @@
+// Hand-set faces in the folder: a line's own face, the one most of its words show, goes in its [ ] in styles.md's
+// words; a word whose face differs prints in a span, [words]{colour FF0000}. A table's cells share one own face, shown
+// on its ⟦table⟧ line, since a row line has no [ ] per cell. A plain document's lines show none.
+import type { InlineToken, ProjectedBlock, RunLook } from "@agentic-office/contracts";
+import type { LineFaces } from "@agentic-office/contracts/folder";
+import { faceKey, faceWords, type FaceOf } from "@agentic-office/contracts/marks";
+import type { AnchorId } from "@agentic-office/types";
+
+type Face = { -readonly [K in keyof RunLook]: RunLook[K] };
+const FIELDS = ["font", "size", "color", "highlight"] as const;
+
+/**
+ * Each text's face less its highlight, and the characters that show it, a link's words included. A highlight marks
+ * words, never a line: a form's blank stays a span, so the words that fill it are written plain.
+ */
+function weigh(
+  tokens: readonly InlineToken[],
+  into: Map<string, { look: RunLook; n: number }>,
+): void {
+  for (const t of tokens) {
+    if (t.t === "link") weigh(t.children, into);
+    if (t.t !== "text") continue;
+    const face: RunLook = t.look ?? {};
+    const { highlight: _marker, ...look } = face;
+    const key = faceKey(look);
+    const had = into.get(key) ?? { look, n: 0 };
+    into.set(key, { look: had.look, n: had.n + t.text.replace(/\s/gu, "").length });
+  }
+}
+
+/** The face most of the texts' characters show, the first on a tie; {} for none. */
+function mostOf(texts: readonly (readonly InlineToken[])[]): RunLook {
+  const by = new Map<string, { look: RunLook; n: number }>();
+  for (const t of texts) weigh(t, by);
+  let best: { look: RunLook; n: number } | null = null;
+  for (const v of by.values()) if (best === null || v.n > best.n) best = v;
+  return best?.look ?? {};
+}
+
+const inline = (b: ProjectedBlock): readonly InlineToken[] => ("text" in b ? b.inline : []);
+
+/**
+ * Each text block's faces, and each table's under its anchor: a line's own is its words' most common face, a cell's
+ * its table's. `styles`: each text block's paragraph style face (source.ts).
+ */
+export function facesOf(
+  blocks: readonly ProjectedBlock[],
+  styles: ReadonlyMap<AnchorId, RunLook>,
+): Map<AnchorId, LineFaces> {
+  const cells = new Map<AnchorId, (readonly InlineToken[])[]>();
+  const first = new Map<AnchorId, RunLook>();
+  for (const b of blocks)
+    if ("text" in b && b.inCell !== null) {
+      cells.set(b.inCell.table, [...(cells.get(b.inCell.table) ?? []), b.inline]);
+      if (!first.has(b.inCell.table)) first.set(b.inCell.table, styles.get(b.anchor) ?? {});
+    }
+  const tables = new Map([...cells].map(([t, texts]) => [t, mostOf(texts)]));
+  const out = new Map<AnchorId, LineFaces>();
+  for (const [t, own] of tables) out.set(t, { style: first.get(t) ?? {}, own });
+  for (const b of blocks) {
+    if (!("text" in b)) continue;
+    const own = b.inCell === null ? mostOf([inline(b)]) : (tables.get(b.inCell.table) ?? {});
+    out.set(b.anchor, { style: styles.get(b.anchor) ?? {}, own });
+  }
+  return out;
+}
+
+/** What the style gives in place of a field a face does not set: auto for colour, none for highlight. */
+const styleValue = (f: LineFaces, k: (typeof FIELDS)[number]): string | number | undefined =>
+  k === "color" ? (f.style.color ?? "auto") : k === "highlight" ? "none" : f.style[k];
+
+/** A line's own face words for its [ ], its font with a size. */
+export const ownWords = (f: LineFaces): string[] => faceWords(f.own, f.style);
+
+/** The words a text's face prints in its span: each field where it differs from its line's own. */
+export function spanOf(f: LineFaces): FaceOf {
+  return (look) => {
+    const l = look ?? {};
+    const delta: Face = {};
+    for (const k of FIELDS) {
+      const [a, b] = [l[k], f.own[k]];
+      if (
+        typeof a === "string" && typeof b === "string"
+          ? a.toLowerCase() === b.toLowerCase()
+          : a === b
+      )
+        continue;
+      const v = l[k] ?? styleValue(f, k);
+      if (k === "size" && typeof v === "number") delta.size = v;
+      else if (k !== "size" && typeof v === "string") delta[k] = v;
+    }
+    return faceWords(delta, { ...f.style, ...l }).join(" · ");
+  };
+}
+
+/** A face with each field its style gives taken off, so faces that show alike compare alike. */
+export function plainFace(look: RunLook | undefined, style: RunLook): RunLook | undefined {
+  if (look === undefined) return undefined;
+  const out: Face = {};
+  if (look.font !== undefined && look.font.toLowerCase() !== (style.font ?? "").toLowerCase())
+    out.font = look.font;
+  if (look.size !== undefined && look.size !== style.size) out.size = look.size;
+  const ink = (c: string | undefined): string => (c === undefined || c === "000000" ? "auto" : c);
+  if (look.color !== undefined && ink(look.color) !== ink(style.color)) out.color = look.color;
+  if (look.highlight !== undefined && look.highlight !== "none") out.highlight = look.highlight;
+  return Object.keys(out).length === 0 ? undefined : out;
+}

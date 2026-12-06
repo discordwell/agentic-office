@@ -1,0 +1,258 @@
+// What a formula's text says about whether the engine can be trusted with it: a reference into another workbook,
+// something the engine lacks, or a feature where the engine and Excel disagree. The same rules judge a formula at
+// open and a formula the agent writes later.
+import { FUNCTION_CATALOG, type RiskyFeature } from "@agentic-office/contracts";
+import type { SheetKey } from "@agentic-office/types";
+import { soleToken } from "../formula/calls.ts";
+import {
+  callsOf,
+  functionName,
+  tokenizeFormula,
+  type Token,
+  type Tokens,
+} from "../formula/index.ts";
+import { formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
+import { rangeAsOne } from "./array-args.ts";
+import { digitPlaces } from "./text-round.ts";
+
+export interface FormulaFacts {
+  readonly external: boolean;
+  /** What the engine cannot compute here: a function it lacks, a data table, the 1904 date system. */
+  readonly lacks: string | null;
+  readonly risky: { readonly feature: RiskyFeature; readonly what: string } | null;
+  /** NOW, TODAY, RAND or RANDBETWEEN: Excel computes them from its own clock. */
+  readonly environment: boolean;
+}
+/** What every formula of one workbook is judged against. */
+export interface BookFacts {
+  readonly model: WorkbookModel;
+  /** Names that reach another workbook, as "scope|name" in lower case; scope is "" for a workbook name. */
+  readonly externalNames: ReadonlySet<string>;
+}
+
+// IronCalc reads no workbookPr and computes every date in the 1900 system (its xlsx import, read at v0.9.1), so a
+// function that turns serials into calendar dates or back is 1,462 days off in a 1904 workbook.
+const DATE_SYSTEM = new Set([
+  "DATE",
+  "DATEVALUE",
+  "DAY",
+  "MONTH",
+  "YEAR",
+  "WEEKDAY",
+  "WEEKNUM",
+  "ISOWEEKNUM",
+  "EDATE",
+  "EOMONTH",
+  "NETWORKDAYS",
+  "NETWORKDAYS.INTL",
+  "WORKDAY",
+  "WORKDAY.INTL",
+  "TODAY",
+  "NOW",
+  "DATEDIF",
+  "DAYS360",
+  "YEARFRAC",
+  "TEXT",
+  "VALUE",
+  "NUMBERVALUE",
+  "COUPDAYBS",
+  "COUPDAYS",
+  "COUPDAYSNC",
+  "COUPNCD",
+  "COUPNUM",
+  "COUPPCD",
+  "TBILLEQ",
+  "TBILLPRICE",
+  "TBILLYIELD",
+]);
+/** Their first argument, and the second where given, is a date serial. */
+const SERIAL_ARGS: ReadonlyMap<string, number> = new Map([
+  ["DAY", 1],
+  ["MONTH", 1],
+  ["YEAR", 1],
+  ["WEEKDAY", 1],
+  ["WEEKNUM", 1],
+  ["ISOWEEKNUM", 1],
+  ["EDATE", 1],
+  ["EOMONTH", 1],
+  ["TEXT", 1],
+  ["DATEDIF", 2],
+  ["DAYS360", 2],
+  ["YEARFRAC", 2],
+  ["NETWORKDAYS", 2],
+  ["WORKDAY", 1],
+]);
+/** Serial 61 is 1900-03-01: below it Excel counts a 29 February 1900 that never was. */
+const FIRST_TRUE_SERIAL = 61;
+const BUILTIN_CODES: ReadonlySet<string> = new Set(
+  Array.from({ length: 50 }, (_, id) => formatCode(id, new Map()).toLowerCase()),
+);
+
+function nameKey(scope: SheetKey | null, name: string): string {
+  return `${scope === null ? "" : String(scope)}|${name.toLowerCase()}`;
+}
+
+export function bookFacts(model: WorkbookModel): BookFacts {
+  const external = new Set<string>();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const n of model.names) {
+      const key = nameKey(n.scope, n.name);
+      if (external.has(key)) continue;
+      const reaches = n.refs.some(
+        (r) =>
+          r.kind === "external" ||
+          (r.kind === "name" &&
+            (external.has(nameKey(n.scope, r.name)) || external.has(nameKey(null, r.name)))),
+      );
+      if (reaches) {
+        external.add(key);
+        grew = true;
+      }
+    }
+  }
+  return { model, externalNames: external };
+}
+
+function isExternal(f: FormulaInfo, c: CellModel, book: BookFacts): boolean {
+  return f.refs.some(
+    (r) =>
+      r.kind === "external" ||
+      (r.kind === "name" &&
+        (book.externalNames.has(nameKey(r.sheet ?? c.at.sheet, r.name)) ||
+          book.externalNames.has(nameKey(null, r.name)))),
+  );
+}
+
+function lacksOf(f: FormulaInfo, model: WorkbookModel): string | null {
+  if (f.storage === "data_table") return "IronCalc computes no data table";
+  if (f.stored === "") return "the formula's text could not be read";
+  for (const name of f.functions) {
+    const entry = FUNCTION_CATALOG.functions.get(name);
+    if (entry === undefined || !entry.engine) return `IronCalc lacks ${name}`;
+  }
+  if (model.date1904 && f.functions.some((n) => DATE_SYSTEM.has(n)))
+    return "IronCalc computes dates only in the 1900 date system, and this workbook uses 1904";
+  return null;
+}
+
+const text = (t: Tokens, i: number | null): string => {
+  const tok = i === null ? undefined : t.list[i];
+  return tok === undefined ? "" : t.text.slice(tok.start, tok.end);
+};
+const kind = (t: Tokens, i: number | null): Token["kind"] | null =>
+  i === null ? null : (t.list[i]?.kind ?? null);
+
+function textFormat(t: Tokens, range: readonly [number, number] | undefined): boolean {
+  if (range === undefined) return true;
+  const i = soleToken(t.list, range);
+  if (kind(t, i) !== "string") return true;
+  const code = text(t, i).slice(1, -1).replaceAll('""', '"');
+  return !BUILTIN_CODES.has(code.toLowerCase()) && digitPlaces(code) === null;
+}
+
+function earlySerial(t: Tokens, range: readonly [number, number] | undefined): boolean {
+  if (range === undefined) return false;
+  const i = soleToken(t.list, range);
+  return kind(t, i) === "number" && Number(text(t, i)) < FIRST_TRUE_SERIAL;
+}
+
+function callFeature(t: Tokens): FormulaFacts["risky"] {
+  const calls = callsOf(t.list);
+  const one = rangeAsOne(t, calls);
+  if (one !== null) return one;
+  for (const call of calls) {
+    const tok = t.list[call.func];
+    const name = tok?.kind === "func" ? functionName(tok.name) : "";
+    if (name === "TEXT" && textFormat(t, call.args[1]))
+      return { feature: "text_custom_format", what: "TEXT with a custom format code" };
+    if (name === "DATE") {
+      const year = soleToken(t.list, call.args[0] ?? [0, 0]);
+      const month = soleToken(t.list, call.args[1] ?? [0, 0]);
+      const y = kind(t, year) === "number" ? Number(text(t, year)) : null;
+      const m = kind(t, month) === "number" ? Number(text(t, month)) : null;
+      if ((y === 0 || y === 1900) && m !== null && m <= 2)
+        return { feature: "date_before_1900_03_01", what: "a date before 1900-03-01" };
+    }
+    const serials = SERIAL_ARGS.get(name) ?? 0;
+    for (let a = 0; a < serials; a++)
+      if (earlySerial(t, call.args[a]))
+        return { feature: "date_before_1900_03_01", what: "a date before 1900-03-01" };
+  }
+  return null;
+}
+
+/** The union operator (a comma inside parentheses that are not a call's) or the intersection operator (a space). */
+function operators(t: Tokens): boolean {
+  const stack: boolean[] = [];
+  const list = t.list;
+  const near = (from: number, step: 1 | -1): Token | undefined => {
+    for (let i = from; i >= 0 && i < list.length; i += step)
+      if (list[i]?.kind !== "space") return list[i];
+    return undefined;
+  };
+  for (let i = 0; i < list.length; i++) {
+    const tok = list[i];
+    if (tok === undefined) continue;
+    if (tok.kind === "open") stack.push(list[i - 1]?.kind === "func");
+    else if (tok.kind === "close") stack.pop();
+    else if (tok.kind === "comma" && stack.length > 0 && stack.at(-1) === false) return true;
+    else if (tok.kind === "space") {
+      const before = near(i - 1, -1);
+      const after = near(i + 1, 1);
+      const left = before?.kind === "ref" || before?.kind === "close";
+      const right = after?.kind === "ref" || after?.kind === "open" || after?.kind === "func";
+      if (left && right) return true;
+    }
+  }
+  return false;
+}
+
+// Only a formula whose text could hold one of these is tokenized: most formulas are plain arithmetic.
+const MAY_HOLD = /TEXT|DATE|DAY|MONTH|YEAR|WEEK|DAYS360|YEARFRAC|WORKDAY|SUMPRODUCT|\[|[ ,]/iu;
+
+function riskyOf(f: FormulaInfo, model: WorkbookModel): FormulaFacts["risky"] {
+  if (!model.calc.fullPrecision)
+    return {
+      feature: "precision_as_displayed",
+      what: "a workbook that calculates with values as displayed",
+    };
+  if (f.refs.some((r) => r.kind === "three_d"))
+    return { feature: "three_d_reference", what: "a reference across sheets" };
+  if (f.storage === "array")
+    return { feature: "legacy_array", what: "a legacy array formula entered over a range" };
+  if (f.functions.includes("CELL") || f.functions.includes("INFO"))
+    return { feature: "environment_function", what: "CELL or INFO, which describe Excel itself" };
+  if (!MAY_HOLD.test(f.stored)) return null;
+  const tokenized = tokenizeFormula(f.stored);
+  if (!tokenized.ok) return null;
+  const t = tokenized.tokens;
+  if (
+    t.list.some(
+      (k) => k.kind === "ref" && k.target.kind === "structured" && k.target.body.includes("'"),
+    )
+  )
+    return {
+      feature: "structured_reference_escape",
+      what: "a structured reference whose column name holds an escape",
+    };
+  const call = callFeature(t);
+  if (call !== null) return call;
+  if (operators(t))
+    return { feature: "union_or_intersection", what: "the union or intersection operator" };
+  return null;
+}
+
+export function formulaFacts(c: CellModel, book: BookFacts): FormulaFacts | null {
+  const f = c.formula;
+  if (f === null) return null;
+  const environment = f.functions.some(
+    (n) =>
+      FUNCTION_CATALOG.functions.get(n)?.volatile === "environment" && n !== "CELL" && n !== "INFO",
+  );
+  const external = isExternal(f, c, book);
+  const lacks = external ? null : lacksOf(f, book.model);
+  const risky = external || lacks !== null ? null : riskyOf(f, book.model);
+  return { external, lacks, risky, environment };
+}

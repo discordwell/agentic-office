@@ -1,0 +1,18 @@
+{
+  "name": "@agentic-office/host",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@agentic-office/contracts": "workspace:*",
+    "@agentic-office/files": "workspace:*",
+    "@agentic-office/ids": "workspace:*",
+    "@agentic-office/runtime": "workspace:*",
+    "@agentic-office/service": "workspace:*",
+    "@agentic-office/tools": "workspace:*",
+    "@agentic-office/types": "workspace:*",
+    "zod": "catalog:"
+  }
+}

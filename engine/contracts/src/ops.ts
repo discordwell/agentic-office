@@ -1,0 +1,398 @@
+// The operations' schemas.
+import { z } from "zod";
+import { CallIdSchema, type Schema } from "@agentic-office/tools";
+import type {
+  AddBookmark,
+  AddComment,
+  CallId,
+  DeleteBlocks,
+  DocOp,
+  DraftRev,
+  FillSlot,
+  FormatRuns,
+  InsertBlocks,
+  InsertNote,
+  LinkTarget,
+  MarkSpan,
+  NewBlock,
+  NewLink,
+  OpId,
+  ReplaceText,
+  ReplyComment,
+  ResolveComment,
+  DeleteComment,
+  RevertOps,
+  ReviewRevisions,
+  ReviewSelector,
+  RevisionKey,
+  SetControl,
+  SetCustomXml,
+  SetCheck,
+  SetLink,
+  SetList,
+  SetProperties,
+  ParagraphBorder,
+  SetParagraph,
+  SetStyle,
+  SetTable,
+} from "@agentic-office/types";
+import { BOOKMARK_NAME, BOOKMARK_NAME_RULE, HIGHLIGHTS } from "@agentic-office/types";
+import { RevisionKindSchema, type RevisionKind } from "./revisions.ts";
+import { PageSetupSchema, SetSectionSchema } from "./section-ops.ts";
+import { AnchorIdSchema, DraftRevSchema, opt, OpIdSchema, RevisionKeySchema } from "./schemas.ts";
+
+export * from "./fold-kinds.ts";
+export * from "./section-ops.ts";
+
+/** One revision a review decided, as its receipt names it. */
+export interface ReviewDecision {
+  /** The review_revisions op that made it. */
+  readonly op: OpId;
+  readonly key: RevisionKey;
+  readonly kind: RevisionKind;
+  readonly author: string;
+  readonly choice: "accept" | "reject";
+  /** Revisions that went with it: another author's deletion inside a rejected insertion. */
+  readonly with: readonly RevisionKey[];
+}
+export interface OpBatch {
+  /** The draft the model read. */
+  readonly base: DraftRev;
+  /** 1 to 100. All or none. */
+  readonly ops: readonly DocOp[];
+  /** One line for the reviewer. Not evidence. */
+  readonly note?: string;
+}
+export interface ProposalEntry {
+  readonly op: OpId;
+  readonly call: CallId;
+  readonly source: DocOp;
+  readonly state: "live" | "reverted" | "displaced";
+  readonly revisions: readonly RevisionKey[];
+  /** What a review_revisions op decided; absent for every other op. */
+  readonly decisions?: readonly ReviewDecision[];
+}
+export const MarkSpanSchema: Schema<MarkSpan> = z.strictObject({
+  from: z.number().int().min(0),
+  to: z.number().int().min(0),
+  marks: z.array(z.enum(["b", "i", "u", "s", "sup", "sub"])),
+});
+export const ReplaceTextSchema: Schema<ReplaceText> = z.strictObject({
+  op: z.literal("replace_text"),
+  anchor: AnchorIdSchema,
+  expect: z.string(),
+  replace: z.string(),
+  marks: opt(z.array(MarkSpanSchema)),
+  occurrence: opt(z.number().int().min(1)),
+  exact: opt(z.boolean()),
+});
+export const LinkTargetSchema: Schema<LinkTarget> = z.union([
+  z.strictObject({ url: z.string().min(1) }),
+  z.strictObject({ bookmark: z.string().min(1) }),
+]);
+export const NewLinkSchema: Schema<NewLink> = z.strictObject({
+  expect: z.string().min(1),
+  occurrence: opt(z.number().int().min(1)),
+  target: LinkTargetSchema,
+});
+export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
+  text: opt(z.string()),
+  cells: opt(z.array(z.string())),
+  rows: opt(z.array(z.array(z.string()))),
+  like: opt(AnchorIdSchema),
+  links: opt(z.array(NewLinkSchema)),
+  marks: opt(z.array(MarkSpanSchema)),
+  cellMarks: opt(z.array(z.array(MarkSpanSchema))),
+  widths: opt(z.array(z.number().positive())),
+  tableStyle: opt(z.string()),
+  kept: opt(z.literal(true)),
+  cellSpaceAfter: opt(z.number().min(0).max(1584)),
+  copy: opt(z.literal(true)),
+  section: opt(
+    z.strictObject({
+      start: z.enum(["nextPage", "continuous", "evenPage", "oddPage"]),
+      setup: opt(PageSetupSchema),
+    }),
+  ),
+});
+export const InsertBlocksSchema: Schema<InsertBlocks> = z.strictObject({
+  op: z.literal("insert_blocks"),
+  where: z.enum(["before", "after"]),
+  anchor: AnchorIdSchema,
+  blocks: z.array(NewBlockSchema),
+});
+export const DeleteBlocksSchema: Schema<DeleteBlocks> = z.strictObject({
+  op: z.literal("delete_blocks"),
+  targets: z.array(z.strictObject({ anchor: AnchorIdSchema, expect: z.string() })),
+});
+export const RevertOpsSchema: Schema<RevertOps> = z.strictObject({
+  op: z.literal("revert_ops"),
+  ops: z.array(OpIdSchema),
+});
+export const ReviewSelectorSchema: Schema<ReviewSelector> = z.union([
+  z.strictObject({ by: z.literal("keys"), keys: z.array(RevisionKeySchema).min(1) }),
+  z.strictObject({ by: z.literal("author"), author: z.string().min(1) }),
+  z.strictObject({ by: z.literal("turn"), author: z.string().min(1), date: z.string().min(1) }),
+  z.strictObject({ by: z.literal("all") }),
+]);
+export const ReviewChoiceSchema: Schema<ReviewDecision["choice"]> = z.enum(["accept", "reject"]);
+export const ReviewRevisionsSchema: Schema<ReviewRevisions> = z.strictObject({
+  op: z.literal("review_revisions"),
+  choice: ReviewChoiceSchema,
+  select: ReviewSelectorSchema,
+});
+export const ReviewDecisionSchema: Schema<ReviewDecision> = z.strictObject({
+  op: OpIdSchema,
+  key: RevisionKeySchema,
+  kind: RevisionKindSchema,
+  author: z.string(),
+  choice: ReviewChoiceSchema,
+  with: z.array(RevisionKeySchema),
+});
+export const AddCommentSchema: Schema<AddComment> = z.strictObject({
+  op: z.literal("add_comment"),
+  anchor: AnchorIdSchema,
+  expect: z.string(),
+  occurrence: opt(z.number().int().min(1)),
+  exact: opt(z.boolean()),
+  text: z.string(),
+});
+export const ReplyCommentSchema: Schema<ReplyComment> = z.strictObject({
+  op: z.literal("reply_comment"),
+  anchor: AnchorIdSchema,
+  comment: z.string(),
+  occurrence: opt(z.number().int().min(1)),
+  text: z.string(),
+});
+export const ResolveCommentSchema: Schema<ResolveComment> = z.strictObject({
+  op: z.literal("resolve_comment"),
+  anchor: AnchorIdSchema,
+  comment: z.string(),
+  occurrence: opt(z.number().int().min(1)),
+});
+export const DeleteCommentSchema: Schema<DeleteComment> = z.strictObject({
+  op: z.literal("delete_comment"),
+  anchor: AnchorIdSchema,
+  comment: z.string(),
+  occurrence: opt(z.number().int().min(1)),
+});
+const span = {
+  anchor: AnchorIdSchema,
+  expect: z.string(),
+  occurrence: opt(z.number().int().min(1)),
+  exact: opt(z.boolean()),
+};
+export const FillSlotSchema: Schema<FillSlot> = z.strictObject({
+  op: z.literal("fill_slot"),
+  by: z.enum(["control", "merge_field"]),
+  name: z.string().min(1),
+  occurrence: opt(z.number().int().min(1)),
+  text: opt(z.string()),
+  blocks: opt(z.array(NewBlockSchema)),
+});
+export const InsertNoteSchema: Schema<InsertNote> = z.strictObject({
+  op: z.literal("insert_note"),
+  ...span,
+  kind: z.enum(["fn", "en"]),
+  blocks: z.array(NewBlockSchema).min(1),
+});
+export const SetLinkSchema: Schema<SetLink> = z.strictObject({
+  op: z.literal("set_link"),
+  ...span,
+  target: z.union([LinkTargetSchema, z.null()]),
+});
+export const SetControlSchema: Schema<SetControl> = z.strictObject({
+  op: z.literal("set_control"),
+  ...span,
+  control: z.union([z.strictObject({ tag: z.string().min(1), title: opt(z.string()) }), z.null()]),
+});
+export const AddBookmarkSchema: Schema<AddBookmark> = z.strictObject({
+  op: z.literal("add_bookmark"),
+  ...span,
+  name: z.string().regex(BOOKMARK_NAME, BOOKMARK_NAME_RULE),
+});
+export const SetCustomXmlSchema: Schema<SetCustomXml> = z.strictObject({
+  op: z.literal("set_custom_xml"),
+  namespace: z.string().min(1),
+  key: z.string().min(1),
+  value: z.union([z.string(), z.null()]),
+});
+export const SetCheckSchema: Schema<SetCheck> = z.strictObject({
+  op: z.literal("set_check"),
+  anchor: AnchorIdSchema,
+  box: z.number().int().min(1),
+  checked: z.boolean(),
+});
+export const SetPropertiesSchema: Schema<SetProperties> = z.strictObject({
+  op: z.literal("set_properties"),
+  title: opt(z.string()),
+  author: opt(z.string()),
+  lastModifiedBy: opt(z.string()),
+  company: opt(z.string()),
+});
+export const SetStyleSchema: Schema<SetStyle> = z.strictObject({
+  op: z.literal("set_style"),
+  anchor: AnchorIdSchema,
+  style: z.string().min(1),
+  clear: opt(z.boolean()),
+});
+export const SetListSchema: Schema<SetList> = z.strictObject({
+  op: z.literal("set_list"),
+  anchor: AnchorIdSchema,
+  like: opt(AnchorIdSchema),
+  level: opt(z.number().int().min(0).max(8)),
+  remove: opt(z.boolean()),
+  kind: opt(z.enum(["bullet", "number"])),
+});
+export const ScriptSchema: Schema<NonNullable<FormatRuns["script"]>> = z.enum([
+  "superscript",
+  "subscript",
+  "baseline",
+]);
+export const FormatRunsSchema: Schema<FormatRuns> = z.strictObject({
+  op: z.literal("format_runs"),
+  anchor: AnchorIdSchema,
+  expect: opt(z.string()),
+  occurrence: opt(z.number().int().min(1)),
+  exact: opt(z.boolean()),
+  bold: opt(z.boolean()),
+  italic: opt(z.boolean()),
+  underline: opt(z.boolean()),
+  strike: opt(z.boolean()),
+  script: opt(ScriptSchema),
+  characterStyle: opt(z.string().min(1).nullable()),
+  clear: opt(z.boolean()),
+  color: opt(
+    z
+      .string()
+      .regex(/^(?:[0-9A-Fa-f]{6}|auto)$/u)
+      .nullable(),
+  ),
+  highlight: opt(z.enum(HIGHLIGHTS).nullable()),
+  font: opt(z.string().min(1).max(31).nullable()),
+  size: opt(z.number().min(1).max(1638).nullable()),
+});
+/** A paragraph border's kinds. */
+export const ParagraphBorderSchema: Schema<ParagraphBorder> = z.enum([
+  "box",
+  "top",
+  "bottom",
+  "left",
+  "none",
+]);
+/** A colour as six hex digits, as Word writes one. */
+export const HexColorSchema: Schema<string> = z.string().regex(/^[0-9A-Fa-f]{6}$/u);
+/** A fill: six hex digits, or "none". */
+export const ShadeSchema: Schema<string> = z.string().regex(/^(?:[0-9A-Fa-f]{6}|none)$/u);
+export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
+  op: z.literal("set_paragraph"),
+  anchor: AnchorIdSchema,
+  spaceBefore: opt(z.number().min(0).max(1584)),
+  spaceAfter: opt(z.number().min(0).max(1584)),
+  lineSpacing: opt(z.number().min(0.5).max(5)),
+  keepWithNext: opt(z.boolean()),
+  align: opt(z.enum(["left", "center", "right", "justify"])),
+  pageBreakBefore: opt(z.boolean()),
+  toStyle: opt(z.boolean()),
+  font: opt(z.string().min(1).max(64)),
+  size: opt(z.number().min(1).max(1638)),
+  color: opt(HexColorSchema),
+  bold: opt(z.boolean()),
+  italic: opt(z.boolean()),
+  border: opt(ParagraphBorderSchema),
+  borderColor: opt(HexColorSchema),
+  shade: opt(ShadeSchema),
+  indent: opt(
+    z
+      .strictObject({
+        left: opt(z.number().min(-1584).max(1584)),
+        right: opt(z.number().min(-1584).max(1584)),
+        first: opt(z.number().min(-1584).max(1584)),
+      })
+      .nullable(),
+  ),
+  tabs: opt(
+    z
+      .array(
+        z.strictObject({
+          pos: z.number().min(0).max(1584),
+          align: opt(z.enum(["center", "right", "decimal", "bar"])),
+          leader: opt(z.enum(["dot", "hyphen", "underscore", "heavy", "middleDot"])),
+        }),
+      )
+      .max(64)
+      .nullable(),
+  ),
+});
+export const SetTableSchema: Schema<SetTable> = z.strictObject({
+  op: z.literal("set_table"),
+  anchor: AnchorIdSchema,
+  tableStyle: opt(z.string().min(1)),
+  borders: opt(z.enum(["none", "light", "single"])),
+  breakAcrossPages: opt(z.boolean()),
+  widths: opt(z.array(z.number().positive().max(1584).nullable()).min(1).max(63)),
+  headerRow: opt(z.boolean()),
+});
+export const DocOpSchema: Schema<DocOp> = z.union([
+  ReplaceTextSchema,
+  InsertBlocksSchema,
+  DeleteBlocksSchema,
+  RevertOpsSchema,
+  ReviewRevisionsSchema,
+  AddCommentSchema,
+  ReplyCommentSchema,
+  ResolveCommentSchema,
+  DeleteCommentSchema,
+  SetStyleSchema,
+  SetListSchema,
+  FormatRunsSchema,
+  SetParagraphSchema,
+  SetTableSchema,
+  FillSlotSchema,
+  InsertNoteSchema,
+  SetLinkSchema,
+  SetControlSchema,
+  AddBookmarkSchema,
+  SetCustomXmlSchema,
+  SetCheckSchema,
+  SetPropertiesSchema,
+  SetSectionSchema,
+]);
+export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
+  "replace_text",
+  "insert_blocks",
+  "delete_blocks",
+  "revert_ops",
+  "review_revisions",
+  "add_comment",
+  "reply_comment",
+  "resolve_comment",
+  "delete_comment",
+  "set_style",
+  "set_list",
+  "format_runs",
+  "set_paragraph",
+  "set_table",
+  "fill_slot",
+  "insert_note",
+  "set_link",
+  "set_control",
+  "add_bookmark",
+  "set_custom_xml",
+  "set_check",
+  "set_properties",
+  "set_section",
+];
+export const OpBatchSchema: Schema<OpBatch> = z.strictObject({
+  base: DraftRevSchema,
+  ops: z.array(DocOpSchema).min(1).max(100),
+  note: opt(z.string()),
+});
+export const ProposalEntrySchema: Schema<ProposalEntry> = z.strictObject({
+  op: OpIdSchema,
+  call: CallIdSchema,
+  source: DocOpSchema,
+  state: z.enum(["live", "reverted", "displaced"]),
+  revisions: z.array(RevisionKeySchema),
+  decisions: opt(z.array(ReviewDecisionSchema)),
+});

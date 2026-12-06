@@ -1,0 +1,269 @@
+// Block-level content (ECMA-376 17.2 to 17.4): paragraphs with their properties, tables with rows and cells,
+// block-level content controls, and the custom XML that wraps blocks without being one.
+import { controlProps } from "./controls.ts";
+import {
+  CELL_REVISIONS,
+  markProblems,
+  readMark,
+  readRevision,
+  ROW_REVISIONS,
+  RUN_REVISIONS,
+} from "../revisions/read/shape.ts";
+import {
+  NO_PROPS,
+  readNumPr,
+  readRunProps,
+  type CellStyle,
+  type RunProps,
+} from "../styles/index.ts";
+import { readParaProps, type ParaProps as OwnPara } from "../styles/para.ts";
+import { cellConditions, cnfFlags, tableLook, type ConditionFlags } from "../styles/table.ts";
+import type { FieldReader } from "./fields.ts";
+import { InlineReader, type ReadContext } from "./inline.ts";
+import type {
+  Counted,
+  Revision,
+  ShapeProblem,
+  WBlock,
+  WCell,
+  WPara,
+  WRow,
+  WTable,
+} from "./model.ts";
+import { attr, child, children, intAttr, toggleOn, wVal, type Named } from "./names.ts";
+
+export interface BlockReader {
+  readonly n: Named;
+  readonly ctx: ReadContext;
+  /** Counted outside every block. */
+  readonly counted: Counted;
+  /** The w:id of the note being read, for its own reference mark. */
+  note: string | null;
+  /** The problems of the row and cell revisions around what is being read, on every paragraph inside them. */
+  inherited: readonly ShapeProblem[];
+  /** The table style and conditional formats of the cell being read, or null outside every table. */
+  cell: CellStyle | null;
+}
+
+/** Reads what a row or cell holds with its own revision's problems inherited by each paragraph in it. */
+function underMark<T>(r: BlockReader, mark: Revision | null, read: () => T): T {
+  if (mark === null) return read();
+  const outer = r.inherited;
+  r.inherited = [...outer, ...markProblems(mark)];
+  const out = read();
+  r.inherited = outer;
+  return out;
+}
+
+function bump(counted: Counted, key: keyof Counted): void {
+  counted[key] = (counted[key] ?? 0) + 1;
+}
+
+interface ParaProps {
+  readonly styleId: string | null;
+  readonly numPr: WPara["numPr"];
+  readonly outlineLvl: number | null;
+  readonly sect: number;
+  readonly mark: Revision | null;
+  readonly markFormat: Revision | null;
+  readonly markProps: RunProps;
+  readonly para: OwnPara;
+  readonly shapes: readonly ShapeProblem[];
+}
+
+function paraProps(n: Named, pPr: number): ParaProps {
+  if (pPr < 0)
+    return {
+      styleId: null,
+      numPr: null,
+      outlineLvl: null,
+      sect: -1,
+      mark: null,
+      markFormat: null,
+      markProps: NO_PROPS,
+      para: {},
+      shapes: [],
+    };
+  const style = child(n, pPr, "w:pStyle");
+  const outline = child(n, pPr, "w:outlineLvl");
+  const rPr = readRunProps(n, child(n, pPr, "w:rPr"));
+  const shapes: ShapeProblem[] = [];
+  let mark: Revision | null = null;
+  if (rPr.markRevision >= 0) {
+    const kind = RUN_REVISIONS.get(n.name[rPr.markRevision] ?? "") ?? "ins";
+    mark = readRevision(n, rPr.markRevision, kind);
+    shapes.push(...markProblems(mark));
+  }
+  const change = child(n, pPr, "w:pPrChange");
+  const markFormat = change < 0 ? null : readRevision(n, change, "format");
+  if (markFormat !== null) shapes.push(...markProblems(markFormat));
+  return {
+    styleId: style < 0 ? null : (wVal(n, style) ?? null),
+    numPr: readNumPr(n, child(n, pPr, "w:numPr")),
+    outlineLvl: outline < 0 ? null : intAttr(n, outline, "w", "val"),
+    sect: child(n, pPr, "w:sectPr"),
+    mark,
+    markFormat,
+    markProps: rPr.props,
+    para: readParaProps(n, pPr),
+    shapes,
+  };
+}
+
+export function readParagraph(r: BlockReader, p: number): WPara {
+  const props = paraProps(r.n, child(r.n, p, "w:pPr"));
+  const pStyle = props.styleId ?? r.ctx.sheet.defaultParagraph;
+  const inline = new InlineReader(r.ctx, pStyle, r.note, r.cell);
+  inline.content(p);
+  inline.finish();
+  return {
+    k: "p",
+    at: p,
+    styleId: props.styleId,
+    numPr: props.numPr,
+    outlineLvl: props.outlineLvl,
+    sect: props.sect,
+    mark: props.mark,
+    markFormat: props.markFormat,
+    markProps: props.markProps,
+    para: props.para,
+    pieces: inline.pieces,
+    counted: inline.counted,
+    shapes: [...r.inherited, ...props.shapes, ...inline.shapes],
+  };
+}
+
+/** The elements named `name` among `parent`'s children, through custom XML and content controls around them. */
+function collect(n: Named, parent: number, name: string, out: number[] = []): number[] {
+  for (const c of children(n, parent)) {
+    const at = n.name[c];
+    if (at === name) out.push(c);
+    else if (at === "w:customXml" || at === "w:sdt") {
+      const body = at === "w:sdt" ? child(n, c, "w:sdtContent") : c;
+      if (body >= 0) collect(n, body, name, out);
+    }
+  }
+  return out;
+}
+
+interface TableLook {
+  readonly style: string | null;
+  readonly look: ConditionFlags;
+}
+
+function readCell(r: BlockReader, tc: number, cell: CellStyle): WCell {
+  const n = r.n;
+  const pr = child(n, tc, "w:tcPr");
+  const span = pr < 0 ? -1 : child(n, pr, "w:gridSpan");
+  const vm = pr < 0 ? -1 : child(n, pr, "w:vMerge");
+  const vmVal = vm < 0 ? null : (wVal(n, vm) ?? "continue");
+  const mark = readMark(n, pr, CELL_REVISIONS);
+  const outer = r.cell;
+  r.cell = cell;
+  const blocks = underMark(r, mark, () => readBlocks(r, tc));
+  r.cell = outer;
+  return {
+    at: tc,
+    span: span < 0 ? 1 : Math.max(1, intAttr(n, span, "w", "val") ?? 1),
+    vmerge: vmVal === null ? null : vmVal === "restart" ? "restart" : "continue",
+    mark,
+    blocks,
+  };
+}
+
+function readRow(r: BlockReader, tr: number, table: TableLook, row: number, rows: number): WRow {
+  const n = r.n;
+  const pr = child(n, tr, "w:trPr");
+  const flag = pr < 0 ? -1 : child(n, pr, "w:tblHeader");
+  const header = flag >= 0 && toggleOn(n, flag);
+  const cant = pr < 0 ? -1 : child(n, pr, "w:cantSplit");
+  const whole = cant >= 0 && toggleOn(n, cant);
+  const rowCnf = cnfFlags(n, pr);
+  const tcs = collect(n, tr, "w:tc");
+  const mark = readMark(n, pr, ROW_REVISIONS);
+  const cells = underMark(r, mark, () =>
+    tcs.map((tc, col) => {
+      const at = { row, rows, col, cols: tcs.length };
+      const cellCnf = cnfFlags(n, child(n, tc, "w:tcPr"));
+      const conditions = cellConditions(table.look, at, rowCnf, cellCnf);
+      return readCell(r, tc, { style: table.style, conditions });
+    }),
+  );
+  return { at: tr, header, whole, mark, cells };
+}
+
+function readTable(r: BlockReader, tbl: number): WTable {
+  const n = r.n;
+  const pr = child(n, tbl, "w:tblPr");
+  const style = pr < 0 ? -1 : child(n, pr, "w:tblStyle");
+  const styleId = style < 0 ? null : (wVal(n, style) ?? null);
+  const table: TableLook = {
+    style: styleId ?? r.ctx.sheet.defaultTable,
+    look: tableLook(n, pr),
+  };
+  const trs = collect(n, tbl, "w:tr");
+  const rows = trs.map((tr, k) => readRow(r, tr, table, k, trs.length));
+  return { k: "tbl", at: tbl, styleId, rows };
+}
+
+/**
+ * A block-level content control. A check box one around one paragraph reads as that paragraph holding the control,
+ * as an inline check box does, so its state shows and a tick is a change of the paragraph.
+ */
+function readSdtBlock(r: BlockReader, sdt: number): WBlock {
+  const props = controlProps(r.n, sdt);
+  const inner = props.content < 0 ? [] : children(r.n, props.content);
+  const only = inner.length === 1 && r.n.name[inner[0] ?? -1] === "w:p" ? (inner[0] ?? -1) : -1;
+  if (props.box !== null && only >= 0) {
+    const p = readParagraph(r, only);
+    const tag = props.tag ?? props.title ?? "";
+    return { ...p, pieces: [{ k: "control", at: sdt, tag, props, children: p.pieces, revs: [] }] };
+  }
+  return {
+    k: "sdt",
+    at: sdt,
+    tag: props.tag ?? "",
+    props,
+    blocks: props.content < 0 ? [] : readBlocks(r, props.content),
+  };
+}
+
+/** The blocks inside a container: a body, a cell, a note, a comment, a header or a text box. */
+export function readBlocks(r: BlockReader, container: number): WBlock[] {
+  const n = r.n;
+  const out: WBlock[] = [];
+  for (const c of children(n, container)) {
+    const name = n.name[c];
+    if (name === "w:p") out.push(readParagraph(r, c));
+    else if (name === "w:tbl") out.push(readTable(r, c));
+    else if (name === "w:sdt") out.push(readSdtBlock(r, c));
+    else if (name === "w:customXml") {
+      bump(r.counted, "custom_xml");
+      out.push(...readBlocks(r, c));
+    } else if (name === "mc:AlternateContent") {
+      const choice = child(n, c, "mc:Choice");
+      if (choice >= 0) out.push(...readBlocks(r, choice));
+    } else if (name === "w:bookmarkStart" && !(attr(n, c, "w", "name") ?? "").startsWith("_"))
+      bump(r.counted, "bookmark");
+  }
+  return out;
+}
+
+export function blockReader(
+  n: Named,
+  sheet: ReadContext["sheet"],
+  rels: ReadonlyMap<string, string>,
+  fields: FieldReader,
+): BlockReader {
+  const counted: Counted = {};
+  const holder: { r: BlockReader | null } = { r: null };
+  const ctx: ReadContext = {
+    n,
+    sheet,
+    rels,
+    fields,
+    blocks: (container) => (holder.r === null ? [] : readBlocks(holder.r, container)),
+  };
+  holder.r = { n, ctx, counted, note: null, inherited: [], cell: null };
+  return holder.r;
+}

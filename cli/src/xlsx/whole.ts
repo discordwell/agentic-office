@@ -1,0 +1,171 @@
+// A save's calls as one batch of the core. A call sent on its own is a pass over the whole book: the kernel applies
+// it, writes the book, reads it back and checks its effect. So the kernel parses each call as its write tool does,
+// and the ops of all of them go as one batch at the folder's draft: the book is worked out, read back and checked
+// once. The batch is all or none, so a refusal is laid on the line it names, which is refused with its reason, and
+// the rest go again. A call that only clashes with another of the batch (two writes of one cell) goes in the next
+// batch, after the other; one whose refusal names no line is sent alone.
+import type { RefusalReason } from "@agentic-office/contracts";
+import { withLooks, type Call, type Item } from "@agentic-office/service/ao/xlsx";
+import type { DraftRev, FileId, SheetOp } from "@agentic-office/types";
+import type { SheetTurn } from "./engine.ts";
+import { inputOf, itemNamed, sendAll, SPLIT, type Sent } from "./send.ts";
+
+/** When a pass over the book may start, and its time. */
+export interface Pace {
+  go(): boolean;
+  time<T>(work: () => Promise<T>): Promise<T>;
+}
+export const ALWAYS: Pace = { go: () => true, time: (work) => work() };
+
+/** A call as the kernel parsed it: its ops, in the order its items gave them. */
+interface Part {
+  readonly call: Call;
+  readonly ops: readonly SheetOp[];
+}
+
+type Refusals = Sent["refused"][number][];
+
+/** The call's ops. A line whose parse is refused is refused, and the rest of the call parsed again, as sendAll does. */
+async function partsOf(t: SheetTurn, base: number, call: Call, refused: Refusals): Promise<Part[]> {
+  if (call.tool === "batch") return [{ call, ops: call.items.flatMap((i) => i.op ?? []) }];
+  const tool = call.tool;
+  const out: Part[] = [];
+  const queue: Item[][] = [[...call.items]];
+  for (let items = queue.shift(); items !== undefined; items = queue.shift()) {
+    const part = { ...call, items };
+    const b = await t.s.parse(tool, inputOf(part, base), t.call());
+    if (!("outcome" in b)) {
+      out.push({ call: part, ops: withLooks(b.ops, items) });
+      continue;
+    }
+    const k = itemNamed(b.reason, items);
+    if (k !== null) {
+      const gone = items[k];
+      if (gone !== undefined) refused.push({ edit: gone.edit, reason: b.reason });
+      const rest = items.filter((_, j) => j !== k);
+      if (rest.length > 0) queue.unshift(rest);
+    } else if (items.length === 1 || !SPLIT.has(b.reason.code))
+      refused.push(...items.map((i) => ({ edit: i.edit, reason: b.reason })));
+    else {
+      const half = Math.ceil(items.length / 2);
+      queue.unshift(items.slice(0, half), items.slice(half));
+    }
+  }
+  return out;
+}
+
+/** The core's words for a cell two ops of a batch write, or a line written and deleted in one batch. */
+const CLASH = new Set([
+  "each cell written once in a call",
+  "the write and the delete in two calls",
+]);
+const clashes = (r: RefusalReason): boolean =>
+  r.code === "invalid_input" && r.issues.some((i) => CLASH.has(i.expected));
+
+/** The part the refused op came from, and its item the refusal names; null when it names neither. */
+function blamed(
+  r: RefusalReason,
+  op: number | null,
+  parts: readonly Part[],
+): { readonly part: number; readonly item: number | null } | null {
+  let first = 0;
+  for (const [k, p] of parts.entries()) {
+    if (op !== null && op < first + p.ops.length) {
+      const items = p.call.items;
+      if (p.call.tool === "batch") return { part: k, item: op - first };
+      return { part: k, item: items.length === 1 ? 0 : itemNamed(r, items) };
+    }
+    first += p.ops.length;
+  }
+  if (op !== null) return null;
+  // A refusal of the whole batch, a circular formula's: the line whose cell it names.
+  const all = parts.flatMap((p, k) => p.call.items.map((_, i) => ({ part: k, item: i })));
+  const n =
+    all.length === 1
+      ? 0
+      : itemNamed(
+          r,
+          parts.flatMap((p) => p.call.items),
+        );
+  return n === null ? null : (all[n] ?? null);
+}
+
+interface Batch {
+  parts: Part[];
+  readonly carry: Call[];
+  readonly alone: Call[];
+}
+
+/** One refusal laid on the batch: the line refused, or the call moved to the next batch or sent alone. */
+async function laid(
+  t: SheetTurn,
+  base: number,
+  b: Batch,
+  r: { readonly reason: RefusalReason; readonly op: number | null },
+  refused: Refusals,
+): Promise<void> {
+  const at = blamed(r.reason, r.op, b.parts);
+  if (at === null) {
+    b.alone.push(...b.parts.map((p) => p.call));
+    b.parts = [];
+    return;
+  }
+  const part = b.parts[at.part];
+  const [before, after] = [b.parts.slice(0, at.part), b.parts.slice(at.part + 1)];
+  b.parts = [...before, ...after];
+  if (part === undefined || r.reason.code === "no_change") return;
+  if (clashes(r.reason)) b.carry.push(part.call);
+  else if (at.item === null) b.alone.push(part.call);
+  else {
+    const gone = part.call.items[at.item];
+    if (gone !== undefined) refused.push({ edit: gone.edit, reason: r.reason });
+    const rest = part.call.items.filter((_, j) => j !== at.item);
+    // The rest keeps its place: a look of a later call goes onto what this call writes.
+    const again =
+      rest.length === 0 ? [] : await partsOf(t, base, { ...part.call, items: rest }, refused);
+    b.parts = [...before, ...again, ...after];
+  }
+}
+
+/** The calls sent as few batches as they allow, each pass while `pace` lets it go; `late`: the calls it did not. */
+export async function sendWhole(
+  t: SheetTurn,
+  file: FileId,
+  base: number,
+  calls: readonly Call[],
+  pace: Pace,
+): Promise<{ readonly sent: Sent; readonly late: readonly Call[] }> {
+  const applied: Sent["applied"][number][] = [];
+  const refused: Refusals = [];
+  const late: Call[] = [];
+  const alone: Call[] = [];
+  let queue = [...calls];
+  while (queue.length > 0) {
+    const b: Batch = { parts: [], carry: [], alone };
+    for (const c of queue) b.parts.push(...(await partsOf(t, base, c, refused)));
+    while (b.parts.length > 0 && pace.go()) {
+      const ops = b.parts.flatMap((p) => p.ops);
+      const r = await pace.time(() => t.s.apply(file, { base: base as DraftRev, ops }, t.call()));
+      if (r.result.outcome === "applied") {
+        applied.push({
+          edits: b.parts.flatMap((p) => p.call.items.map((i) => i.edit)),
+          result: r.result,
+        });
+        b.parts = [];
+      } else await laid(t, base, b, { reason: r.result.reason, op: r.op }, refused);
+    }
+    const cut = b.parts.length > 0;
+    if (cut) late.push(...b.parts.map((p) => p.call), ...b.carry);
+    queue = cut ? [] : b.carry;
+  }
+  for (const c of alone) {
+    if (!pace.go()) {
+      late.push(c);
+      continue;
+    }
+    const r = await pace.time(() => sendAll(t, file, base, [c]));
+    applied.push(...r.applied);
+    refused.push(...r.refused);
+  }
+  return { sent: { applied, refused, said: [] }, late };
+}

@@ -1,0 +1,12 @@
+{
+  "name": "@agentic-office/testing",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*/index.ts"
+  },
+  "devDependencies": {
+    "@agentic-office/service": "workspace:*",
+    "vitest": "catalog:"
+  }
+}

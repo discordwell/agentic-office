@@ -1,0 +1,387 @@
+// Each line a save sent, against the file read back after it: a receipt says a line was written only when the deck
+// on disk holds it. A line is found by its anchor, or, for a new one, among the units the file holds now that the
+// folder did not before, and compared exactly: words, level, box, cells, the head's facts. Words that differ only
+// where the file holds a no-break space for a space, or the other way, were written: the receipt says how the file
+// spells them. A new or copied slide's file is held when the slide is in the file; its lines are not compared one by
+// one.
+import {
+  allPieces,
+  parseSlide,
+  SIZE_KEY,
+  sizeOf,
+  widthsFact,
+  type InchBox,
+  type PieceNode,
+  type SlideDoc,
+} from "@agentic-office/service/ao/deck";
+import { sameInch, type Change } from "./change.ts";
+import { themesOf } from "./diff-theme.ts";
+import { knownOf, type DeckBase, type Layout } from "./folder.ts";
+import { wordsOf as lineWords } from "./diff-row.ts";
+import { chartLookUnheld, isChartLook } from "./held-look.ts";
+
+/** Where the save's lines are read: the agent's files, the base they were laid out from, the file laid out now. */
+export interface ReadBack {
+  readonly agent: ReadonlyMap<string, string>;
+  readonly base: DeckBase;
+  readonly disk: Layout;
+  /** Each new slide's file, with the anchor its add gave. */
+  readonly made: ReadonlyMap<string, string>;
+}
+
+/** A line the file does not hold, with what it holds instead. */
+export interface Unheld {
+  readonly change: Change;
+  readonly why: string;
+}
+
+/** A line the file holds with no-break spaces where the line has spaces, or the other way round. */
+export interface Respelled {
+  readonly change: Change;
+  readonly now: string;
+}
+
+type Found =
+  | { readonly holds: true; readonly spelled?: string }
+  | { readonly holds: false; readonly now: string | null };
+const HELD: Found = { holds: true };
+const not = (now: string | null): Found => ({ holds: false, now });
+const is = (same: boolean, now: string | null): Found => (same ? HELD : not(now));
+/** U+00A0 and ⍽ are one character; a space and a no-break space are one spacing. */
+const one = (s: string): string => s.replace(/ /gu, "⍽");
+const spacing = (s: string): string => s.replace(/[⍽ ]/gu, " ");
+/** Words compared exactly; words the same but for no-break spaces are written, as the file spells them. */
+const words = (mine: string, now: string | null | undefined): Found => {
+  if (now != null && one(now) === one(mine)) return HELD;
+  if (now != null && spacing(now) === spacing(mine)) return { holds: true, spelled: now };
+  return not(now ?? null);
+};
+
+const anchorsIn = (texts: Iterable<string>): Set<string> =>
+  new Set([...texts].flatMap((t) => [...t.matchAll(/\{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "")));
+
+const boxText = (b: InchBox | null): string =>
+  b === null
+    ? "no box"
+    : `x ${b.x.toFixed(2)} y ${b.y.toFixed(2)} w ${b.w.toFixed(2)} h ${b.h.toFixed(2)}`;
+
+interface Para {
+  readonly box: string | null;
+  readonly anchor: string | null;
+  readonly text: string;
+  readonly level: number;
+}
+
+/** Every paragraph of a slide, with the box it sits in: a piece's anchor or the notes'. */
+const parasOf = (doc: SlideDoc): Para[] => [
+  ...allPieces(doc.pieces).flatMap((p) => p.paras.map((x) => ({ ...x, box: p.anchor }))),
+  ...(doc.notes?.paras ?? []).map((x) => ({ ...x, box: doc.notes?.anchor ?? null })),
+];
+
+interface Sides {
+  readonly mine: SlideDoc;
+  readonly disk: SlideDoc;
+  /** Anchors the base held: a unit of the file without one is new since the folder was laid out. */
+  readonly old: ReadonlySet<string>;
+  /**
+   * The box numbers the change set (a move's x and y, a size's w and h): only these are compared, since a words
+   * change or a row the save rescaled may refit the rest.
+   */
+  readonly place: Readonly<Partial<Record<"x" | "y" | "w" | "h", number>>>;
+  /** The fact a change sets on a piece's line (`text 24 pt`, `widths 2.00 in`), which the line then shows. */
+  readonly fact?: string | undefined;
+  /** The unit the change names first: a cell's words are read back from that cell alone. */
+  readonly target?: string | undefined;
+}
+
+/** The fact a deck.style size or a deck.table widths op sets, as the piece's line shows it. */
+function factSet(c: Change): string | undefined {
+  const { set, widths } = c.op;
+  if (c.tool === "deck.style" && typeof set === "object" && set !== null && "size" in set)
+    return `text ${String(set.size)} pt`;
+  if (c.tool === "deck.table" && Array.isArray(widths)) return widthsFact(widths.map(Number));
+  return undefined;
+}
+
+/** The numbers a deck.place op sets: its move's x and y and its size's w and h, as inches. */
+function placed(op: Readonly<Record<string, unknown>>): Sides["place"] {
+  const out: Partial<Record<"x" | "y" | "w" | "h", number>> = {};
+  for (const part of [op.move, op.size])
+    if (typeof part === "object" && part !== null)
+      for (const [k, v] of Object.entries(part))
+        if ((k === "x" || k === "y" || k === "w" || k === "h") && typeof v === "number") out[k] = v;
+  return out;
+}
+
+const isNew = (s: Sides, a: string | null): boolean => a !== null && !s.old.has(a);
+const wordsOf = (p: PieceNode): string => p.text ?? p.paras[0]?.text ?? "";
+
+/** A piece line: an anchored piece's box and words; a new piece among the pieces the file holds new. */
+function pieceHeld(s: Sides, p: PieceNode): Found {
+  const disk = allPieces(s.disk.pieces);
+  if (p.anchor === null) {
+    // A placeholder's line fills the slide's own placeholder of that name; any other new line makes a piece.
+    const fresh = disk.filter((x) =>
+      p.kind === "placeholder" ? x.label.split(" · ")[0] === p.label : isNew(s, x.anchor),
+    );
+    // A picture's line names its image file, which the file shows as a picture with no words.
+    const words = p.kind === "picture" ? "" : (p.text ?? "");
+    return is(fresh.length > 0 && (words === "" || fresh.some((x) => wordsOf(x) === words)), null);
+  }
+  const d = disk.find((x) => x.anchor === p.anchor);
+  if (d === undefined) return not(null);
+  const box = d.box;
+  const off = Object.entries(s.place).some(([k, v]) => box === null || !sameInch(box[k as "x"], v));
+  if (off) return not(boxText(box));
+  const key = s.fact?.split(" ")[0];
+  const now = d.facts.find((f) => f.startsWith(`${key ?? ""} `));
+  if (s.fact !== undefined && now !== s.fact) return not(now ?? `no ${key ?? ""} of its own`);
+  return p.text === null || p.text === "" ? HELD : words(p.text, wordsOf(d));
+}
+
+/** A paragraph line: an anchored one's words, level and box; a new one among the paragraphs the file holds new. */
+function paraHeld(s: Sides, box: string | null, x: Para): Found {
+  const all = parasOf(s.disk);
+  if (x.anchor === null) {
+    const fresh = all.filter((y) => isNew(s, y.anchor) && (box === null || y.box === box));
+    const hit = fresh.find((y) => spacing(y.text) === spacing(x.text));
+    return hit === undefined ? not(null) : words(x.text, hit.text);
+  }
+  const d = all.find((y) => y.anchor === x.anchor);
+  if (d === undefined) return not(null);
+  const said = words(x.text, d.text);
+  if (!said.holds) return said;
+  if (d.level !== x.level) return not(`level ${d.level}`);
+  return d.box === box ? said : not(`{${x.anchor}} under {${d.box ?? ""}}`);
+}
+
+/** A new line among a group's members: a member the file holds new in that group, with the line's words. */
+function memberHeld(s: Sides, group: PieceNode, line: string): Found {
+  const said = lineWords(line);
+  const d = allPieces(s.disk.pieces).find((x) => x.anchor === group.anchor);
+  const fresh = (d?.members ?? []).filter((m) => isNew(s, m.anchor));
+  return is(
+    fresh.some((m) => spacing(wordsOf(m)) === spacing(said)),
+    null,
+  );
+}
+
+/** A row line: an anchored row's cells by its first cell; a new row among the rows the file holds new. */
+function rowHeld(s: Sides, table: PieceNode, row: PieceNode["rows"][number]): Found {
+  const disk = allPieces(s.disk.pieces);
+  const tables =
+    table.anchor === null
+      ? disk.filter((x) => isNew(s, x.anchor))
+      : disk.filter((x) => x.anchor === table.anchor);
+  const first = row.cells[0]?.anchor ?? null;
+  const rows = tables.flatMap((t) => t.rows);
+  const textOf = (r: PieceNode["rows"][number]): string => r.cells.map((c) => c.text).join(" | ");
+  if (first === null) {
+    const fresh = rows.filter((r) => r.cells.every((c) => isNew(s, c.anchor) || c.anchor === null));
+    const hit = fresh.find((r) => spacing(textOf(r)) === spacing(textOf(row)));
+    return hit === undefined ? not(null) : words(textOf(row), textOf(hit));
+  }
+  // A cell's words are their own change: the cells beside it may be refused.
+  const cell = row.cells.find((x) => x.anchor !== null && x.anchor === s.target);
+  if (cell !== undefined)
+    return words(
+      cell.text,
+      rows.flatMap((r) => r.cells).find((x) => x.anchor === cell.anchor)?.text,
+    );
+  const match = rows.find((r) => r.cells[0]?.anchor === first);
+  return match === undefined ? not(null) : words(textOf(row), textOf(match));
+}
+
+/** A chart's title, categories or axis title line; a series' values are read back by readback.ts. */
+function chartHeld(s: Sides, p: PieceNode, line: number): Found {
+  const mine = p.chart;
+  const disk = allPieces(s.disk.pieces);
+  const d = (
+    p.anchor === null
+      ? disk.find((x) => isNew(s, x.anchor) && x.chart !== null)
+      : disk.find((x) => x.anchor === p.anchor)
+  )?.chart;
+  if (mine === null || d == null) return not(null);
+  if (mine.title?.line === line) return words(mine.title.text, d.title?.text);
+  if (mine.categories?.line === line)
+    return words(mine.categories.list.join(" · "), d.categories?.list.join(" · "));
+  const label = mine.labels.find((l) => l.line === line);
+  if (label !== undefined)
+    return words(
+      label.text,
+      d.labels.find((l) => l.series === label.series && l.point === label.point)?.text,
+    );
+  const axis = mine.axes.find((a) => a.line === line);
+  return axis === undefined
+    ? HELD
+    : words(axis.text, d.axes.find((a) => a.axis === axis.axis)?.text);
+}
+
+/** The head line's facts against the file's; `hidden` left out for a copy, which the save's second pass hides. */
+function headHeld(s: Sides, hidden = true): Found {
+  const [m, d] = [s.mine.head, s.disk.head];
+  if (m === null || d === null) return HELD;
+  const same =
+    (m.layout === null || m.layout === d.layout) &&
+    (m.section === null || m.section === d.section) &&
+    (!hidden || m.hidden === d.hidden);
+  const section = d.section === null ? "" : ` · section "${d.section}"`;
+  return is(same, `layout "${d.layout ?? ""}"${section}${d.hidden ? " · hidden" : ""}`);
+}
+
+const chartLines = (p: PieceNode): (number | undefined)[] =>
+  p.chart === null
+    ? []
+    : [
+        p.chart.title?.line,
+        p.chart.categories?.line,
+        ...p.chart.axes.map((a) => a.line),
+        ...p.chart.series.map((x) => x.line),
+        ...p.chart.labels.map((x) => x.line),
+      ];
+
+/** The unit on line n of the agent's file, compared with the file. */
+function lineHeld(s: Sides, n: number): Found {
+  if (n === 1 && s.mine.head !== null) return headHeld(s);
+  for (const p of allPieces(s.mine.pieces)) {
+    if (p.line === n) return pieceHeld(s, p);
+    const para = p.paras.find((x) => x.line === n);
+    if (para !== undefined && p.members.length > 0) return memberHeld(s, p, para.text);
+    if (para !== undefined) return paraHeld(s, p.anchor, { ...para, box: p.anchor });
+    const row = p.rows.find((r) => r.line === n);
+    if (row !== undefined) return rowHeld(s, p, row);
+    if (p.alt?.line === n) {
+      return words(
+        p.alt.text,
+        allPieces(s.disk.pieces).find((x) => x.anchor === p.anchor)?.alt?.text,
+      );
+    }
+    if (p.altTitle?.line === n)
+      return words(
+        p.altTitle.text,
+        allPieces(s.disk.pieces).find((x) => x.anchor === p.anchor)?.altTitle?.text,
+      );
+    if (chartLines(p).includes(n)) return chartHeld(s, p, n);
+  }
+  const box = s.mine.notes?.anchor ?? null;
+  const note = s.mine.notes?.paras.find((x) => x.line === n);
+  return note === undefined ? HELD : paraHeld(s, box, { ...note, box });
+}
+
+/** A deletion: the anchor it named is on no line of the file now. */
+function goneHeld(r: ReadBack, c: Change): Found {
+  const a = c.anchors[0] ?? "";
+  if (c.tool === "deck.slides") return is(!r.disk.base.slides.some((x) => x.anchor === a), null);
+  return is(!anchorsIn([...r.disk.files.values()].map((f) => f.text)).has(a), null);
+}
+
+/** A slide moved: it follows the slide its op named, or starts the deck. */
+function movedHeld(r: ReadBack, c: Change): Found {
+  const order = r.disk.base.slides.map((x) => x.anchor);
+  const at = order.indexOf(c.anchors[0] ?? "");
+  const after = typeof c.op.after === "string" ? c.op.after : "start";
+  const want = after === "start" ? 0 : order.indexOf(after) + 1;
+  return is(at >= 0 && at === want, at < 0 ? null : `slide ${at + 1}`);
+}
+
+/** deck.md's properties as the agent wrote them, against the file's; a slide size to the hundredth of an inch. */
+function propsHeld(r: ReadBack, line: number): Found {
+  const mine = (r.agent.get("deck.md") ?? "").split("\n")[line - 1] ?? "";
+  const key = /^(title|author|language|slide size):/u.exec(mine)?.[1];
+  if (key === undefined) return HELD;
+  const lines = (r.disk.files.get("deck.md")?.text ?? "").split("\n");
+  const now = lines.find((l) => l.startsWith(`${key}:`)) ?? null;
+  if (key !== SIZE_KEY) return is(now?.trimEnd() === mine.trimEnd(), now);
+  const [a, b] = [sizeOf(mine.slice(key.length + 1)), sizeOf(now?.slice(key.length + 1) ?? "")];
+  return is(a !== null && b !== null && sameInch(a.w, b.w) && sameInch(a.h, b.h), now);
+}
+
+/** A theme's colours as the agent wrote them, against the theme.md the file now lays out. */
+function themeHeld(r: ReadBack, c: Change): Found {
+  const to = typeof c.op.theme === "object" && c.op.theme !== null ? c.op.theme : {};
+  const master = typeof c.op.master === "string" ? c.op.master : null;
+  const disk = themesOf(r.disk.files.get("theme.md")?.text ?? "");
+  const t = disk.find((x) => x.master === master) ?? disk[0];
+  const wrong = Object.entries(to).filter(
+    ([slot, v]) => t?.colours.get(slot)?.toUpperCase() !== String(v),
+  );
+  return is(wrong.length === 0, wrong.map(([s]) => `${s} ${t?.colours.get(s) ?? ""}`).join(" · "));
+}
+
+/** A new or copied slide's line: the slide is in the file, and its head line's facts are the file's. */
+function madeHeld(
+  r: ReadBack,
+  c: Change,
+  made: string,
+  old: ReadonlySet<string>,
+  copy: boolean,
+): Found {
+  const slide = r.disk.base.slides.find((x) => x.anchor === made);
+  const now = slide === undefined ? undefined : r.disk.files.get(slide.file)?.text;
+  if (now === undefined) return not(null);
+  if (c.at.line !== 1) return HELD;
+  const sides: Sides = {
+    mine: parseSlide(r.agent.get(c.at.file) ?? "", knownOf(r.base), r.base.layouts),
+    disk: parseSlide(now, knownOf(r.disk.base), r.disk.base.layouts),
+    old,
+    place: {},
+  };
+  return headHeld(sides, !copy);
+}
+
+function heldOne(
+  r: ReadBack,
+  c: Change,
+  old: ReadonlySet<string>,
+  copies: ReadonlySet<string>,
+): Found {
+  if (c.tool === "doc.delete" || (c.tool === "deck.slides" && "delete" in c.op))
+    return goneHeld(r, c);
+  const made = r.made.get(c.at.file);
+  if (made !== undefined) return madeHeld(r, c, made, old, copies.has(c.at.file));
+  if (c.tool === "deck.slides" && "move" in c.op) return movedHeld(r, c);
+  // A deleted ⚑ line's change names the base's line, where the agent's file holds another unit.
+  if (c.at.line === null || "match" in c.op) return HELD;
+  if (c.at.file === "deck.md") return propsHeld(r, c.at.line);
+  if (c.at.file === "theme.md") return themeHeld(r, c);
+  const text = r.agent.get(c.at.file);
+  if (text === undefined) return HELD;
+  // A section's op names its slide by the file's head line.
+  const anchor = c.slide ?? /^#\s*\{([a-z0-9]+)\}/u.exec(text)?.[1];
+  const slide = r.disk.base.slides.find((x) => x.anchor === anchor);
+  const now = slide === undefined ? undefined : r.disk.files.get(slide.file)?.text;
+  if (now === undefined) return not(null);
+  const sides: Sides = {
+    mine: parseSlide(text, knownOf(r.base), r.base.layouts),
+    disk: parseSlide(now, knownOf(r.disk.base), r.disk.base.layouts),
+    old,
+    place: c.tool === "deck.place" ? placed(c.op) : {},
+    fact: factSet(c),
+    target: c.anchors[0],
+  };
+  const look = isChartLook(c) ? chartLookUnheld(sides.disk, c) : null;
+  if (isChartLook(c)) return is(look === null, look);
+  return lineHeld(sides, c.at.line);
+}
+
+/** The changes the file does not hold, each with what it holds instead. */
+export function unheldOf(
+  r: ReadBack,
+  changes: readonly Change[],
+): { readonly unheld: Unheld[]; readonly respelled: Respelled[] } {
+  const old = anchorsIn(Object.values(r.base.files));
+  const copies = new Set(changes.filter((c) => "duplicate" in c.op).map((c) => c.at.file));
+  const unheld: Unheld[] = [];
+  const respelled: Respelled[] = [];
+  for (const change of changes) {
+    const f = heldOne(r, change, old, copies);
+    if (f.holds && f.spelled !== undefined) respelled.push({ change, now: f.spelled });
+    if (f.holds) continue;
+    const why =
+      f.now === null
+        ? "the file read back after the save does not hold it"
+        : `the file read back after the save holds ${JSON.stringify(f.now)} there`;
+    unheld.push({ change, why });
+  }
+  return { unheld, respelled };
+}

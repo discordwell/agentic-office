@@ -1,0 +1,202 @@
+// Ranges made Excel tables, as Format as Table makes them: the range's first row is the header, each of its cells a
+// distinct name; the table takes the first free name "TableN" unless one is given, and Excel's default style. A
+// range that crosses a table, a merge or the sheet's own filter is refused, never resized.
+import type { RefusalReason, SheetEffect, SheetLayoutFact } from "@agentic-office/contracts";
+import {
+  formatA1,
+  type FormatCells,
+  type PartName,
+  type RangeAt,
+  type TableIn,
+} from "@agentic-office/types";
+import { PartPlan } from "../deck-write/parts.ts";
+import { partXml } from "../opc/index.ts";
+import { shownText } from "../regions/shown.ts";
+import { addTable } from "../sheet-write/tables.ts";
+import { readWorkbook, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { attr } from "../sml/xml.ts";
+import { writableSheet } from "./context.ts";
+import type { SheetDraft } from "./types.ts";
+
+type Declared = NonNullable<SheetEffect["tables"]>[number];
+export interface TablesDone {
+  readonly book: SheetDraft;
+  readonly parts: readonly PartName[];
+  readonly facts: readonly SheetLayoutFact[];
+  readonly declared: readonly Declared[];
+  /** The batch places of the ops that made a table. */
+  readonly made: ReadonlySet<number>;
+}
+type Failed = { readonly reason: RefusalReason; readonly index: number };
+
+const STYLE = /^TableStyle(Light|Medium|Dark)\d{1,2}$/u;
+const NAME = /^[A-Za-z_\\][A-Za-z0-9_.]{0,254}$/u;
+const bad = (index: number, path: string, problem: string, expected: string): Failed => ({
+  reason: { code: "invalid_input", issues: [{ path, problem, expected, didYouMean: null }] },
+  index,
+});
+const overlaps = (a: RangeAt, b: RangeAt): boolean =>
+  a.sheet === b.sheet &&
+  a.top <= b.bottom &&
+  b.top <= a.bottom &&
+  a.left <= b.right &&
+  b.left <= a.right;
+
+/** Every name a table or a defined name holds, folded, and the largest table id. */
+function taken(doc: SheetDraft["doc"], model: WorkbookModel): { names: Set<string>; top: number } {
+  const names = new Set(model.names.map((n) => n.name.toLowerCase()));
+  let top = 0;
+  for (const s of model.sheets)
+    for (const t of s.tables) {
+      names.add(t.name.toLowerCase());
+      const r = partXml(doc, t.part);
+      const id = r?.ok === true ? Number(attr(r.xml.tokens, r.xml.tokens.root, "id") ?? 0) : 0;
+      top = Math.max(top, Number.isFinite(id) ? id : 0);
+    }
+  return { names, top };
+}
+
+/** The header row's names, or why the row cannot head a table. */
+function headers(model: WorkbookModel, sheet: SheetModel, r: RangeAt): string[] | string {
+  const out: string[] = [];
+  for (let col = r.left; col <= r.right; col++) {
+    const c = sheet.cells.get(r.top, col);
+    const text = c === undefined ? "" : shownText(c, model).shown.trim();
+    const at = formatA1({ top: r.top, left: col, bottom: r.top, right: col }, null);
+    if (text === "") return `the header cell ${at} is empty`;
+    if (out.some((x) => x.toLowerCase() === text.toLowerCase()))
+      return `the header "${text}" is in ${at} and before it`;
+    out.push(text);
+  }
+  return out;
+}
+
+function problemOf(sheet: SheetModel, r: RangeAt): string | null {
+  if (r.bottom === r.top) return "a table needs its header row and one row of data at least";
+  const table = sheet.tables.find((t) => overlaps(t.range, r));
+  if (table !== undefined)
+    return `it crosses the table "${table.name}" at ${formatA1(table.range, null)}`;
+  const merge = sheet.merges.find((m) => overlaps(m, r));
+  if (merge !== undefined) return `it crosses the merged cells ${formatA1(merge, null)}`;
+  if (sheet.autoFilter !== null && overlaps(sheet.autoFilter, r))
+    return `it crosses the sheet's filter on ${formatA1(sheet.autoFilter, null)}`;
+  return null;
+}
+
+interface Item {
+  readonly range: RangeAt;
+  readonly k: number;
+  readonly index: number;
+  readonly table: TableIn;
+}
+interface Made {
+  readonly name: string;
+  readonly style: string;
+  readonly columns: readonly string[];
+}
+
+function freeName(names: ReadonlySet<string>): string {
+  for (let n = 1; ; n++) if (!names.has(`table${n}`)) return `Table${n}`;
+}
+
+/** The table `r` makes: its name, style and header names; or why it cannot be one. */
+function tableOf(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  r: RangeAt,
+  item: Item,
+  made: { readonly declared: readonly Declared[]; readonly names: ReadonlySet<string> },
+): Made | Failed {
+  const path = `targets[${item.k}].table`;
+  const problem =
+    problemOf(sheet, r) ??
+    (made.declared.some((d) => d.sheet === r.sheet && overlaps(d.range, r))
+      ? "it crosses a table this call makes"
+      : null);
+  const what = `${formatA1(r, sheet.name)} cannot be a table`;
+  if (problem !== null)
+    return bad(
+      item.index,
+      path,
+      `${what}: ${problem}`,
+      "a range of its own, its first row the headers",
+    );
+  const columns = headers(model, sheet, r);
+  if (typeof columns === "string")
+    return bad(item.index, path, `${what}: ${columns}`, "a header row of distinct names");
+  const name = item.table.name ?? freeName(made.names);
+  if (!NAME.test(name) || /^[A-Za-z]{1,3}\d+$/u.test(name) || made.names.has(name.toLowerCase()))
+    return bad(
+      item.index,
+      `${path}.name`,
+      `"${name}" is taken or is not a table name`,
+      "letters, digits and _ with no space, starting with a letter, unused",
+    );
+  const style = item.table.style ?? "TableStyleMedium2";
+  if (!STYLE.test(style))
+    return bad(
+      item.index,
+      `${path}.style`,
+      `"${style}" is not a table style`,
+      "TableStyleMedium2, TableStyleLight9 or the like",
+    );
+  return { name, style, columns };
+}
+
+/** The package with the tables' parts, read again. */
+function rebuilt(plan: PartPlan, index: number): Pick<TablesDone, "book" | "parts"> | Failed {
+  const fault = (id: string): Failed => ({
+    reason: { code: "core_fault", guard: "post_write_check", id },
+    index,
+  });
+  const built = plan.build();
+  if (!built.ok) return fault(`table_write: ${built.refusal.detail}`);
+  const read = readWorkbook(built.doc);
+  if (!read.ok) return fault(`reread: ${read.refusal.detail}`);
+  return { book: { doc: built.doc, model: read.model }, parts: built.parts };
+}
+
+/** The format ops' table targets made, on `book`, in the order sent; `ops` with their batch places. */
+export function applyTables(
+  book: SheetDraft,
+  ops: readonly { readonly op: FormatCells; readonly index: number }[],
+  place: (r: RangeAt) => RangeAt | null,
+): TablesDone | Failed | null {
+  const items = ops.flatMap(({ op, index }) =>
+    op.targets.flatMap((t, k): Item[] =>
+      t.table === undefined ? [] : [{ range: t.range, k, index, table: t.table }],
+    ),
+  );
+  const first = items[0];
+  if (first === undefined) return null;
+  const plan = new PartPlan(book.doc);
+  const model = book.model;
+  const { names, top } = taken(book.doc, model);
+  const used: string[] = [];
+  const facts: SheetLayoutFact[] = [];
+  const declared: Declared[] = [];
+  let id = top;
+  for (const item of items) {
+    const sheet = writableSheet(model, item.range.sheet);
+    if ("code" in sheet) return { reason: sheet, index: item.index };
+    const r = place(item.range);
+    if (r === null)
+      return bad(
+        item.index,
+        `targets[${item.k}].range`,
+        "the range's lines were deleted",
+        "a range of the draft",
+      );
+    const t = tableOf(model, sheet, r, item, { declared, names });
+    if ("reason" in t) return t;
+    names.add(t.name.toLowerCase());
+    const ref = formatA1(r, null);
+    const spec = { id: ++id, name: t.name, style: t.style, ref, columns: t.columns };
+    const part = addTable(plan, sheet, spec, used);
+    facts.push({ fact: "table", sheet: sheet.name, name: t.name, range: ref, style: t.style });
+    declared.push({ sheet: sheet.key, part, name: t.name, range: r });
+  }
+  const done = rebuilt(plan, first.index);
+  if ("reason" in done) return done;
+  return { ...done, facts, declared, made: new Set(items.map((i) => i.index)) };
+}

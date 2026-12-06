@@ -1,0 +1,199 @@
+// A view block as the contracts' ProjectedBlock: anchors bound, pending changes marked as the viewer's own or not,
+// and comments with their threads.
+import type {
+  GridCell,
+  PendingChange,
+  ProjectedBlock,
+  ProtectedPart,
+  ProjectedComment,
+  TextBlock,
+} from "@agentic-office/contracts";
+import type { AnchorId, CommentKey, ToolActor } from "@agentic-office/types";
+import type { BoundStory } from "../anchors/bind.ts";
+import { styleMarksOf } from "../marks/index.ts";
+import { paneChanges } from "../revisions/registry/index.ts";
+import type { WDoc } from "../wml/index.ts";
+import type { LeftOutRow, ViewText } from "./model.ts";
+import type { RawPending } from "./present.ts";
+import { editabilityOf } from "./policy.ts";
+import { present } from "./present.ts";
+
+const commentTexts = new WeakMap<WDoc, Map<string, string>>();
+
+/** A comment's text as the agent reads it: its paragraphs' match texts, joined by spaces. */
+export function commentText(wdoc: WDoc, id: string): string {
+  let cache = commentTexts.get(wdoc);
+  if (cache === undefined) {
+    cache = new Map();
+    commentTexts.set(wdoc, cache);
+  }
+  const hit = cache.get(id);
+  if (hit !== undefined) return hit;
+  const blocks = wdoc.comments.get(id)?.blocks ?? [];
+  const text = blocks.map((p) => present(p.pieces, wdoc).text).join(" ");
+  cache.set(id, text);
+  return text;
+}
+
+const key = (id: string): CommentKey => `cmt:${id}` as CommentKey;
+
+function commentsOf(wdoc: WDoc, body: ViewText): ProjectedComment[] {
+  return body.comments.map((c) => {
+    const info = wdoc.comments.get(c.id);
+    const parent = info?.replyTo ?? null;
+    return {
+      key: key(c.id),
+      author: info?.author ?? "",
+      quote: c.quote,
+      text: commentText(wdoc, c.id),
+      replyTo: parent === null ? null : key(parent),
+      resolved: info?.resolved ?? false,
+    };
+  });
+}
+
+const yours = (p: RawPending, viewer: ToolActor): PendingChange => ({
+  ...p,
+  yours: p.author === viewer.author,
+});
+
+/** A text block's pending changes, each that is part of another's tracked change naming it, as Word's pane does. */
+function pendingOf(body: ViewText, viewer: ToolActor, wdoc: WDoc): PendingChange[] {
+  const changes = paneChanges(wdoc);
+  return body.pending.map((p) => {
+    const change = changes.get(p.key);
+    return change === undefined || change === p.key
+      ? yours(p, viewer)
+      : { ...yours(p, viewer), change };
+  });
+}
+
+/** Rows left out of the view as RowBlock lists them: each its row_deletion, then the changes it holds. */
+function leftOutOf(rows: readonly LeftOutRow[], viewer: ToolActor): PendingChange[] {
+  return rows.flatMap((r) => [r.deletion, ...r.holds]).map((p) => yours(p, viewer));
+}
+
+/** The cell at view index i as its row's grid names it. */
+function gridCell(bs: BoundStory, i: number, viewer: ToolActor): GridCell {
+  const body = bs.story.blocks[i]?.body;
+  if (body?.k !== "cell") throw new RangeError(`block ${i} is not a cell`);
+  return {
+    anchor: anchorAt(bs, i),
+    column: body.column,
+    span: body.span,
+    continues: body.continues === null ? null : anchorAt(bs, body.continues),
+    pending: body.pending === null ? null : yours(body.pending, viewer),
+  };
+}
+
+function anchorAt(bs: BoundStory, i: number): AnchorId {
+  const a = bs.anchors[i];
+  if (a === undefined) throw new RangeError(`no block ${i} in the ${bs.story.scope} story`);
+  return a;
+}
+
+/** `parts`: what the document's policy protects (policy.ts). `marks`: the line shows marks (lineMarks). */
+export function textBlockOf(
+  bs: BoundStory,
+  i: number,
+  wdoc: WDoc,
+  viewer: ToolActor,
+  parts: readonly ProtectedPart[],
+  marks = false,
+): TextBlock {
+  const b = bs.story.blocks[i];
+  if (b === undefined || b.body.k !== "text") throw new RangeError(`block ${i} is not text`);
+  const body = b.body;
+  const para = b.source.k === "p" ? b.source.para : null;
+  return {
+    anchor: anchorAt(bs, i),
+    scope: b.scope,
+    ordinal: b.ordinal,
+    place: b.place,
+    editable: editabilityOf(b.editable, b.scope, parts),
+    kind: b.kind === "heading" || b.kind === "list_item" ? b.kind : "paragraph",
+    text: body.text,
+    inline: body.inline,
+    ...(marks ? { styleMarks: styleMarksOf(wdoc.sheet, para) } : {}),
+    style: body.style,
+    headingLevel: body.headingLevel,
+    list: body.list,
+    inCell:
+      body.cell === null
+        ? null
+        : { table: anchorAt(bs, body.cell.table), row: body.cell.row, column: body.cell.column },
+    facts: body.facts,
+    pending: pendingOf(body, viewer, wdoc),
+    comments: commentsOf(wdoc, body),
+  };
+}
+
+export function projectedBlock(
+  bs: BoundStory,
+  i: number,
+  wdoc: WDoc,
+  viewer: ToolActor,
+  parts: readonly ProtectedPart[],
+  marks = false,
+): ProjectedBlock {
+  const b = bs.story.blocks[i];
+  if (b === undefined) throw new RangeError(`no block ${i} in the ${bs.story.scope} story`);
+  const base = {
+    anchor: anchorAt(bs, i),
+    scope: b.scope,
+    ordinal: b.ordinal,
+    place: b.place,
+    editable: editabilityOf(b.editable, b.scope, parts),
+  };
+  const body = b.body;
+  switch (body.k) {
+    case "text":
+      return textBlockOf(bs, i, wdoc, viewer, parts, marks);
+    case "table":
+      return {
+        ...base,
+        kind: "table",
+        rows: body.rows,
+        columns: body.columns,
+        headerRow: body.headerRow,
+        merged: body.merged,
+        style: body.style,
+      };
+    case "row": {
+      const after = leftOutOf(body.deletedAfter, viewer);
+      return {
+        ...base,
+        kind: "row",
+        table: anchorAt(bs, body.table),
+        cells: body.cells.map((c) => c.map((k) => anchorAt(bs, k))),
+        grid: body.grid.map((k) => gridCell(bs, k, viewer)),
+        header: body.header,
+        pending: [
+          ...leftOutOf(body.deletedBefore, viewer),
+          ...body.pending.map((p) => yours(p, viewer)),
+        ],
+        ...(after.length === 0 ? {} : { after }),
+      };
+    }
+    case "cell": {
+      const { anchor: _self, ...cell } = gridCell(bs, i, viewer);
+      return {
+        ...base,
+        kind: "cell",
+        table: anchorAt(bs, body.table),
+        row: anchorAt(bs, body.row),
+        ...cell,
+      };
+    }
+    case "opaque":
+      return {
+        ...base,
+        kind: "opaque",
+        construct: body.construct,
+        description: body.description,
+        altText: body.altText,
+      };
+    case "section_mark":
+      return { ...base, kind: "section_mark", facts: body.facts };
+  }
+}

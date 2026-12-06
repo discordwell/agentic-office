@@ -1,0 +1,231 @@
+// One line's own look: styles.md's words written in a line's [ ], read off the line as typed numbers are, and saved
+// as set_paragraph on that paragraph alone, the one write path the typed doc.format takes. A table's line takes a
+// table style, "kept on one page", every row but the last kept with the next, "rows not split", "header row", its
+// first row repeated on each page, and "cells …" words, every cell's paragraph spaced, so a table can be kept whole
+// and spaced from the text around it.
+import type { FolderChange } from "@agentic-office/contracts/folder";
+import type { AnchorId, DocOp, SetParagraph } from "@agentic-office/types";
+import { isFaceWord, widthsOf } from "@agentic-office/contracts/marks";
+import { ownLookFields } from "./own-look.ts";
+import type { BaseView } from "./base.ts";
+import { newFaceOps } from "./faces.ts";
+import { rowsOfTable } from "../plan/ops.ts";
+import { SECTION_LINE } from "../parse/line.ts";
+import { spacingWord, styleSpacing, type Written } from "./styles.ts";
+import type { Entry, Seq } from "./seq.ts";
+
+/** A set_paragraph's fields, those the words wrote. */
+export type LookFields = Omit<SetParagraph, "op" | "anchor" | "toStyle" | "font" | "size">;
+
+/** What a line's look words ask for: its own paragraph's look, or a table's style, rows kept and cells spaced. */
+export interface LineLook {
+  readonly para: LookFields | null;
+  readonly kept: boolean;
+  readonly cells: LookFields | null;
+  /** A table style named on a table's line, as [Table Grid], and its rows kept whole on a page. */
+  readonly style: string | null;
+  readonly whole: boolean;
+  /** "header row": the table's first row repeats at the top of each page it runs onto. */
+  readonly header: boolean;
+  /** A table's grid columns' widths in points, as [widths 120 pt, 216 pt]. */
+  readonly widths: readonly number[] | null;
+  /** The words as written, for the save's result. */
+  readonly words: readonly string[];
+}
+
+export const KEPT = "kept on one page";
+const WHOLE = "rows not split";
+export const HEADER = "header row";
+const CELLS = "cells ";
+
+function fieldsOf(w: Written): LookFields | null {
+  const out: { -readonly [K in keyof LookFields]: LookFields[K] } = {};
+  if (w.before !== undefined) out.spaceBefore = w.before;
+  if (w.after !== undefined) out.spaceAfter = w.after;
+  if (w.line !== undefined) out.lineSpacing = w.line;
+  if (w.keep !== undefined) out.keepWithNext = w.keep;
+  if (w.pageBreak !== undefined) out.pageBreakBefore = w.pageBreak;
+  if (w.align !== undefined) out.align = w.align;
+  if (w.border !== undefined) {
+    out.border = w.border;
+    if (w.border !== "none" && w.color !== undefined && w.color !== "AUTO")
+      out.borderColor = w.color;
+  }
+  if (w.shade !== undefined) out.shade = w.shade;
+  return Object.keys(out).length === 0 ? null : out;
+}
+
+/** The meta of a line less its look words, and the look they ask for; null when it holds none. `table`: a table's line. */
+export function readLook(
+  meta: readonly string[],
+  table: boolean,
+): { readonly meta: readonly string[]; readonly look: LineLook | null } {
+  const own: Written = {};
+  const cells: Written = {};
+  let kept = false;
+  const words: string[] = [];
+  const rest = meta.filter((m) => {
+    const look = table
+      ? m === KEPT ||
+        m === WHOLE ||
+        m === HEADER ||
+        widthsOf(m) !== null ||
+        (m.startsWith(CELLS) && spacingWord(m.slice(CELLS.length), cells))
+      : spacingWord(m, own);
+    if (table && m === KEPT) kept = true;
+    if (look) words.push(m);
+    return !look;
+  });
+  // On a table's line, a word that is no look word names its table style; its cells' face words name none.
+  const style = table ? (rest.filter((m) => !isFaceWord(m)).at(-1) ?? null) : null;
+  if (words.length === 0 && style === null) return { meta, look: null };
+  const whole = table && words.includes(WHOLE);
+  const header = table && words.includes(HEADER);
+  const widths = words.map(widthsOf).find((x) => x !== null) ?? null;
+  const look = {
+    para: fieldsOf(own),
+    kept,
+    cells: fieldsOf(cells),
+    words,
+    style,
+    whole,
+    header,
+    widths,
+  };
+  return { meta: table ? [] : rest, look };
+}
+
+/**
+ * Each line's look words read onto its entry. A table's line is left with none, before any step reads its [ ] as a
+ * style; a text line keeps them, which no style tag reads (block.ts tagOf), so a line to write instead keeps its look.
+ */
+export function readLooks(seq: Seq): void {
+  for (const e of seq.entries) {
+    if (e.refused || (e.line.kind !== "block" && e.line.kind !== "fixed")) continue;
+    // A section break's [ ] is its page setup, which diff/sections.ts reads.
+    if (e.line.kind === "fixed" && SECTION_LINE.test(e.line.raw)) continue;
+    const r = readLook(e.line.meta ?? [], e.line.kind === "fixed");
+    if (r.look === null) continue;
+    if (e.line.kind === "fixed") e.line = { ...e.line, meta: r.meta };
+    e.look = r.look;
+  }
+}
+
+const set = (anchor: AnchorId, f: LookFields): SetParagraph => ({
+  op: "set_paragraph",
+  anchor,
+  ...f,
+});
+
+/** A table's look as operations on its cells' paragraphs: each row but the last kept with the next, cells spaced. */
+function tableOps(view: BaseView, table: AnchorId, look: LineLook): DocOp[] {
+  const rows = rowsOfTable(view.base, table);
+  return rows.flatMap((r, k) =>
+    r.cells.flat().flatMap((a) => {
+      const keep = look.kept && k < rows.length - 1 ? { keepWithNext: true } : {};
+      const f = { ...look.cells, ...keep };
+      return Object.keys(f).length === 0 ? [] : [set(a, f)];
+    }),
+  );
+}
+
+/**
+ * A table line's look words the base line did not show: those its line shows are in effect (render/table-look.ts),
+ * and a style the table has already is no change.
+ */
+function added(e: Entry, look: LineLook): LineLook | null {
+  const base = e.base?.line;
+  const shown = base?.kind === "fixed" ? (readLook(base.meta ?? [], true).look?.words ?? []) : [];
+  const b = e.base?.block;
+  const had = b !== undefined && "style" in b ? b.style.toLowerCase() : null;
+  const style = look.style === null || look.style.toLowerCase() === had ? [] : [look.style];
+  return readLook([...look.words.filter((w) => !shown.includes(w)), ...style], true).look;
+}
+
+const metaOf = (line: Entry["line"] | undefined): readonly string[] =>
+  line?.kind === "block" ? line.meta : [];
+
+/** The widths a table's line asks for, a column its line shows as the base line did kept (null), as set_table takes them. */
+function widthsAsked(e: Entry, fresh: LineLook): { widths?: (number | null)[] } {
+  const now = fresh.widths;
+  if (now === null) return {};
+  const base = e.base?.line;
+  const was = (base?.kind === "fixed" ? readLook(base.meta ?? [], true).look?.widths : null) ?? [];
+  return { widths: now.map((x, k) => (was.length === now.length && was[k] === x ? null : x)) };
+}
+
+/** A paragraph look no word changes: no space, single lines, left, no border, no fill. */
+const PLAIN: Written = {
+  before: 0,
+  after: 0,
+  line: 1,
+  keep: false,
+  pageBreak: false,
+  align: "left",
+  border: "none",
+  shade: "none",
+};
+
+/**
+ * What a text line's look words change from its base line's: a word new or changed sets its value, and a word taken
+ * off gives the paragraph its style's, as styles.md says it, since the line shows only what differs.
+ */
+function paraChange(view: BaseView, e: Entry, style: string): LookFields {
+  const base = readLook(metaOf(e.base?.line), false).look?.para ?? {};
+  const now = e.look?.para ?? {};
+  const off = fieldsOf({ ...PLAIN, ...styleSpacing(view.base, style) }) ?? {};
+  const out: { -readonly [K in keyof LookFields]: LookFields[K] } = {};
+  const keys = new Set([...Object.keys(base), ...Object.keys(now)]) as Set<keyof LookFields>;
+  for (const k of keys) {
+    const value = k in now ? now[k] : off[k];
+    if (value !== undefined && JSON.stringify(value) !== JSON.stringify(base[k]))
+      Object.assign(out, { [k]: value });
+  }
+  return out;
+}
+
+/** The change an entry's look asks for, on the block it is; null for none. A new line's goes on its insert (walk.ts). */
+export function lookChange(view: BaseView, e: Entry): FolderChange | null {
+  const b = e.base?.block;
+  if (b === undefined) return null;
+  if (b.kind !== "table") {
+    const fields = {
+      ...("style" in b ? paraChange(view, e, b.style) : {}),
+      ...ownLookFields(metaOf(e.base?.line), metaOf(e.line)),
+    };
+    if (Object.keys(fields).length === 0) return null;
+    return { c: "format", anchor: b.anchor, at: e.line.at, ops: [set(b.anchor, fields)] };
+  }
+  if (e.look === undefined) return null;
+  const fresh = added(e, e.look);
+  if (fresh === null) return null;
+  // A table whose first row repeats shows it in its ⟦table⟧ line, so the word asks for nothing there.
+  const header = fresh.header && !b.headerRow;
+  const styled: DocOp[] =
+    fresh.style !== null || fresh.whole || header || fresh.widths !== null
+      ? [
+          {
+            op: "set_table",
+            anchor: b.anchor,
+            ...(fresh.style === null ? {} : { tableStyle: fresh.style }),
+            ...(fresh.whole ? { breakAcrossPages: false } : {}),
+            ...(header ? { headerRow: true } : {}),
+            ...widthsAsked(e, fresh),
+          },
+        ]
+      : [];
+  const ops: DocOp[] = [...styled, ...tableOps(view, b.anchor, fresh)];
+  return ops.length === 0 ? null : { c: "format", anchor: b.anchor, at: e.line.at, ops };
+}
+
+/**
+ * A new line's look on the block its insert makes, "@j": its paragraph's, its indent and tab words', then its words'
+ * faces.
+ */
+export function newLookOps(e: Entry, j: number): DocOp[] {
+  const para = { ...e.look?.para, ...ownLookFields([], metaOf(e.line)) };
+  return [
+    ...(Object.keys(para).length === 0 ? [] : [set(`@${j}` as AnchorId, para)]),
+    ...(e.line.kind === "block" ? newFaceOps(e.line.meta, e.line.text, j) : []),
+  ];
+}

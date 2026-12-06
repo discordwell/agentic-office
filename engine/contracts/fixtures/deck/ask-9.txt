@@ -1,0 +1,7 @@
+APPLIED deck.slides · 1 slide duplicated · draft 0 → 1 · kept at once
+slide 5 {mepw51} added: a copy of slide 4 {8t0cqf} "Costs by fund" · slide 5 "Next steps" is now 6
+  on the copy: "FY27" → "FY28" in 1 cell ({025vbx}) · its table, title and text boxes have new anchors: {zcd33z} title, {8c7ten} table, {xfk7y4}, {wzh8pn}
+  copied with it: nothing more; it has no notes slide and no chart to copy
+slide 5 {mepw51}: ⚑ departures as on slide 4: title font Arial 40 pt, the table 0.60 in below its place · ⚑ {wzh8pn} wholly off the slide
+turn so far: 1 change landed · no refused calls open
+END applied · draft 1 · use base 1 for your next write

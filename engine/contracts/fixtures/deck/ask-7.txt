@@ -1,0 +1,7 @@
+APPLIED deck.bullets · 4 bullets moved · draft 0 → 1 · kept at once
+moved from slide 2 {2wn9cs} to slide 3 {p16t22}, before {4n0md3}: {j77x8s} • Pipes installed in the 1960s are failing (with {ee9ynj} ◦ 38 breaks in FY26, up from 21), {52xx5p}, {3e5npe}
+  they take class body.1 and body.2 of the box they joined
+slide 3 {p16t22}: 6 bullets, 1 sub-point · fits, 0.24 in free
+slide 2 {2wn9cs}: ⚑ now an empty placeholder; a viewer sees nothing there, and the editor shows its prompt text
+turn so far: 1 change landed · no refused calls open
+END applied · draft 1 · use base 1 for your next write

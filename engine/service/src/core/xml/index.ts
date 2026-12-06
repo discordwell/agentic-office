@@ -1,0 +1,36 @@
+export {
+  attribute,
+  attributesOf,
+  childElements,
+  elementRange,
+  isElement,
+  localName,
+  namespaceOf,
+  prefixOf,
+  resolvePrefix,
+  tagName,
+  textContent,
+  tokenText,
+  type XmlAttribute,
+} from "./access.ts";
+export {
+  decodeUtf8,
+  decodeXmlBytes,
+  encodeUtf8,
+  encodeXmlText,
+  UTF8,
+  type DecodeResult,
+  type XmlEncoding,
+} from "./codec.ts";
+export { decodeAttribute, decodeText, escapeAttribute, escapeText } from "./escape.ts";
+export { workMeter, type WorkMeter } from "./meter.ts";
+export { replaceTokens, spliceXml, type XmlSplice } from "./patch.ts";
+export {
+  TOKEN,
+  tokenizeXml,
+  XML_NAMESPACE,
+  type TokenKind,
+  type TokenizeResult,
+  type XmlFault,
+  type XmlTokens,
+} from "./tokenize.ts";

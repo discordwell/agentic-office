@@ -1,0 +1,127 @@
+// A slide file read back: the tree parse.ts builds from a slide file's lines, the one shape the save compares, the
+// base's file against the agent's. Line numbers count from 1, as an editor shows them.
+
+/** A box in inches, as a piece line writes it. */
+export interface InchBox {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  /** `x center` or `y middle` written: the piece goes to the slide's centre on that axis. */
+  readonly centred?: { readonly x: boolean; readonly y: boolean };
+}
+
+export interface ParaNode {
+  readonly anchor: string | null;
+  readonly level: number;
+  readonly text: string;
+  readonly line: number;
+}
+
+export interface CellNode {
+  readonly anchor: string | null;
+  readonly text: string;
+}
+
+export interface RowNode {
+  readonly cells: readonly CellNode[];
+  readonly line: number;
+}
+
+export interface SeriesNode {
+  readonly name: string;
+  /** Its `· colour X` as written; null with none. */
+  readonly colour: string | null;
+  readonly values: readonly string[];
+  /** The series' line ends "and N more values": its points past the shown ones are not written. */
+  readonly cut: boolean;
+  readonly line: number;
+}
+
+export interface ChartNode {
+  readonly title: { readonly text: string; readonly line: number } | null;
+  readonly axes: readonly { readonly axis: string; readonly text: string; readonly line: number }[];
+  readonly categories: {
+    readonly list: readonly string[];
+    readonly cut: boolean;
+    readonly line: number;
+  } | null;
+  readonly series: readonly SeriesNode[];
+  /** Data labels that hold words of their own: `label "Series" 2: words`, by series name and point from 1. */
+  readonly labels: readonly {
+    readonly series: string;
+    readonly point: number;
+    readonly text: string;
+    readonly line: number;
+  }[];
+  /** Where the legend sits, as the `legend:` line says; null with no such line. */
+  readonly legend: { readonly text: string; readonly line: number } | null;
+  /** The `text size:` line's value; null with no such line. */
+  readonly sizes: { readonly text: string; readonly line: number } | null;
+}
+
+/** One composed piece of a `pieces` block: its keys as written, `text` possibly several times. */
+export interface ItemNode {
+  readonly fields: readonly { readonly key: string; readonly value: string }[];
+  readonly line: number;
+}
+
+export interface FlagNode {
+  readonly text: string;
+  readonly line: number;
+  /** The anchor of the paragraph the flag sits under, or null for the piece's own. */
+  readonly paragraph: string | null;
+}
+
+/** What a top-level line with no anchor starts: a new piece of one of these kinds, or a placeholder of a new slide. */
+export type NewKind = "text box" | "table" | "chart" | "pieces" | "picture" | "placeholder";
+
+export interface PieceNode {
+  readonly anchor: string | null;
+  /** The words after the anchor up to the box: a placeholder's name first. */
+  readonly label: string;
+  /** For a line with no anchor: what it starts; null for an anchored piece. */
+  readonly kind: NewKind | null;
+  readonly box: InchBox | null;
+  /** The ` · `-parts after the box, the fit among them. */
+  readonly facts: readonly string[];
+  /** A one-paragraph piece's words, after `: `; null when the line holds none. */
+  readonly text: string | null;
+  readonly line: number;
+  readonly depth: number;
+  readonly paras: readonly ParaNode[];
+  readonly rows: readonly RowNode[];
+  readonly chart: ChartNode | null;
+  readonly alt: { readonly text: string; readonly line: number } | null;
+  /** The alt text's title, on its own `alt title:` line where the piece has one. */
+  readonly altTitle: { readonly text: string; readonly line: number } | null;
+  readonly flags: readonly FlagNode[];
+  readonly members: readonly PieceNode[];
+  readonly items: readonly ItemNode[];
+}
+
+export interface HeadNode {
+  readonly anchor: string | null;
+  readonly layout: string | null;
+  readonly section: string | null;
+  readonly hidden: boolean;
+}
+
+export interface SlideDoc {
+  readonly head: HeadNode | null;
+  readonly pieces: readonly PieceNode[];
+  readonly notes: { readonly anchor: string | null; readonly paras: readonly ParaNode[] } | null;
+  /** Lines no form reads, each with why. */
+  readonly strays: readonly { readonly line: number; readonly why: string }[];
+}
+
+/** What the base knows of the anchors a file may name: which are pieces, and each paragraph's drawn bullet. */
+export interface Known {
+  readonly pieces: ReadonlySet<string>;
+  readonly bullets: ReadonlyMap<string, string>;
+}
+
+/** Every piece of a slide, members included, depth first. */
+export function allPieces(ps: readonly PieceNode[]): PieceNode[] {
+  return ps.flatMap((p) => [p, ...allPieces(p.members)]);
+}

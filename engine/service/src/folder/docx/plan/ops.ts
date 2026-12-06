@@ -1,0 +1,154 @@
+// A new row copies the nearest row of its table with no spanning cell; a column goes in beside the first row's cell,
+// as doc.insert adds one; a deletion names each block by its first three words.
+import type { GridCell, RowBlock } from "@agentic-office/contracts";
+import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
+import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
+import { isCounted, tokenize } from "../../../core/ops/diff.ts";
+import { rowLike } from "../diff/like.ts";
+import { pendingIn } from "./pending.ts";
+
+/** What earlier saves of the turn did, for a saved line put back. */
+export interface Saved {
+  /** A block's match text when the turn opened, for each block this turn's saves changed. */
+  readonly start: ReadonlyMap<AnchorId, string>;
+  /** The operations this turn's saves made on each block. */
+  readonly ops: ReadonlyMap<AnchorId, readonly OpId[]>;
+}
+
+/** The first three words of a text, with its own spacing, or the whole text when it is shorter. */
+export function firstWords(text: string): string {
+  const words = tokenize(text.trimStart()).filter((t) => isCounted(t.text));
+  const third = words[2];
+  return third === undefined
+    ? text.trim()
+    : text.trimStart().slice(0, third.at + third.text.length);
+}
+
+const cellTexts = (base: FolderBase, row: RowBlock): string[] =>
+  row.cells.flat().flatMap((a) => {
+    const b = base.blocks.get(a)?.block;
+    return b !== undefined && "text" in b && b.text.trim() !== "" ? [b.text] : [];
+  });
+
+export function rowsOfTable(base: FolderBase, table: AnchorId): RowBlock[] {
+  return [...base.blocks.values()].flatMap(({ block }) =>
+    block.kind === "row" && block.table === table ? [block] : [],
+  );
+}
+
+/** What delete_blocks expects of a block: a paragraph's first words; a row's or a table's cells' first words. */
+export function expectOf(base: FolderBase, anchor: AnchorId): string {
+  const b = base.blocks.get(anchor)?.block;
+  if (b === undefined) return "";
+  if ("text" in b) return firstWords(b.text);
+  if (b.kind === "row") return firstWords(cellTexts(base, b).join(" "));
+  if (b.kind === "table")
+    return firstWords(
+      rowsOfTable(base, anchor)
+        .flatMap((r) => cellTexts(base, r))
+        .join(" "),
+    );
+  return "";
+}
+
+/** The cell of a row that covers grid place `place`, from 0. */
+const cellAt = (row: RowBlock | undefined, place: number): GridCell | undefined =>
+  row?.grid.find((g) => g.column <= place + 1 && place + 1 < g.column + g.span);
+
+function rowsOps(base: FolderBase, c: Extract<FolderChange, { c: "rows" | "column" }>): DocOp[] {
+  const rows = rowsOfTable(base, c.table);
+  if (c.c === "rows") {
+    const like = rowLike(rows, c.index - 1);
+    const block = {
+      cells: c.cells,
+      ...(like === null ? {} : { like }),
+      ...(c.marks === undefined ? {} : { cellMarks: c.marks }),
+    };
+    const at = c.index === 0 ? rows[0] : rows[c.index - 1];
+    if (at === undefined) return [];
+    return [
+      {
+        op: "insert_blocks",
+        where: c.index === 0 ? "before" : "after",
+        anchor: at.anchor,
+        blocks: [block],
+      },
+    ];
+  }
+  if (c.change === "deleted") {
+    const cell = cellAt(rows[0], c.index);
+    return cell === undefined
+      ? []
+      : [
+          {
+            op: "delete_blocks",
+            targets: [{ anchor: cell.anchor, expect: firstWords(c.cells.join(" ")) }],
+          },
+        ];
+  }
+  const cell = cellAt(rows[0], c.index === 0 ? 0 : c.index - 1);
+  if (cell === undefined) return [];
+  return [
+    {
+      op: "insert_blocks",
+      where: c.index === 0 ? "before" : "after",
+      anchor: cell.anchor,
+      blocks: [{ cells: c.cells, ...(c.marks === undefined ? {} : { cellMarks: c.marks }) }],
+    },
+  ];
+}
+
+/** One change's operations, in the order its batches take them. */
+export function opsOf(
+  base: FolderBase,
+  c: FolderChange,
+  saved: Saved | null,
+  revertable: boolean,
+  index = 0,
+): DocOp[] {
+  switch (c.c) {
+    case "text": {
+      const earlier = saved?.ops.get(c.anchor) ?? [];
+      if (revertable && earlier.length > 0 && saved?.start.get(c.anchor) === c.after)
+        return [{ op: "revert_ops", ops: earlier }];
+      return [
+        {
+          op: "replace_text",
+          anchor: c.anchor,
+          expect: c.before,
+          replace: c.after,
+          exact: c.exact,
+          ...(c.marks === undefined ? {} : { marks: c.marks }),
+        },
+      ];
+    }
+    case "inserted": {
+      const anchor = c.after ?? c.before;
+      if (anchor === null) return [];
+      return [
+        {
+          op: "insert_blocks",
+          where: c.after === null ? "before" : "after",
+          anchor,
+          blocks: c.blocks,
+        },
+        ...(c.formats ?? []).map((op) => pendingIn(op, index)),
+      ];
+    }
+    case "deleted":
+      return [
+        {
+          op: "delete_blocks",
+          targets: c.anchors.map((anchor) => ({ anchor, expect: expectOf(base, anchor) })),
+        },
+      ];
+    case "rows":
+    case "column":
+      return rowsOps(base, c);
+    case "format":
+      return [...c.ops];
+    case "moved":
+      // The diff writes a move as a deletion and an insertion; move_blocks waits until both arms can send it.
+      return [];
+  }
+}

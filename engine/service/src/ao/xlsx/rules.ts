@@ -1,0 +1,182 @@
+// A sheet's conditional formats and data validations as format.md lines: `conditional Q2:Q412: bold when Q2>0` and
+// `validation B2:B40: takes one of: Yes, No`. A line is matched to its rule by its words: a new range moves the rule,
+// more ranges on its line or on a second line with its words grow it, and its line removed removes it. A list's line
+// with other choices on the list's cells gives it those choices (lists.ts). A save makes no new rule: the engine
+// writes no new rule and no look for one.
+import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { formatA1, parseA1, type Area } from "@agentic-office/types";
+import type { Problem, SheetEdit } from "./edits.ts";
+import { listChoices, validationWords } from "./facts.ts";
+import { listChange, type ListOf } from "./lists.ts";
+
+export type RuleKind = "conditional" | "validation";
+
+export interface RuleLine {
+  readonly sheet: string;
+  readonly kind: RuleKind;
+  readonly areas: readonly Area[];
+  /** What the rule does, as its line says it after the colon. */
+  readonly words: string;
+  readonly line: number;
+  /** A drop-down list's rule as the file holds it; undefined on a line as the agent wrote it. */
+  readonly list?: ListOf;
+}
+
+const PATH = "format.md";
+const a1 = (a: Area): string => formatA1(a, null);
+export const ruleText = (r: Omit<RuleLine, "line" | "sheet">): string =>
+  `${r.kind} ${r.areas.map(a1).join(" ")}: ${r.words}`;
+
+/** The sheet's rules as format.md shows them; x14 rules, which a save does not write, are left to the sheet's facts. */
+export function sheetRules(model: WorkbookModel, sheet: SheetModel): Omit<RuleLine, "line">[] {
+  const of = (kind: RuleKind, areas: readonly Area[], words: string | null) =>
+    words === null ? [] : [{ sheet: sheet.name, kind, areas, words }];
+  return [
+    ...sheet.conditional
+      .filter((c) => c.from === "main")
+      .flatMap((c) => of("conditional", c.at, c.summary.trim() || "a rule of its own")),
+    ...sheet.validations
+      .filter((v) => v.from === "main")
+      .flatMap((v) =>
+        of("validation", v.at, validationWords(model, sheet, v)?.trim() ?? null).map((r) =>
+          v.type !== "list"
+            ? r
+            : {
+                ...r,
+                list: {
+                  formula: v.formula1.replace(/^=/u, ""),
+                  typed: v.listValues !== null,
+                  choices: listChoices(model, sheet, v),
+                },
+              },
+        ),
+      ),
+  ];
+}
+
+/** A format.md line read as a rule line, or null when it is none. Its areas run to the first ": ". */
+export function readRule(sheet: string, line: number, text: string): RuleLine | string | null {
+  const m = /^(conditional|validation) /iu.exec(text.trim());
+  if (m === null) return null;
+  const rest = text.trim().slice(m[0].length);
+  const colon = rest.indexOf(": ");
+  if (colon < 0)
+    return "a rule line is `conditional Q2:Q412: <its words>`, its words as the line showed them";
+  const areas: Area[] = [];
+  for (const ref of rest
+    .slice(0, colon)
+    .split(/[ ,]+/u)
+    .filter((x) => x !== "")) {
+    const p = parseA1(ref.replaceAll("$", ""));
+    if (!p.ok || p.sheet !== null) return `${ref} is no range of this sheet: write it as Q2:Q412`;
+    areas.push(p.range);
+  }
+  if (areas.length === 0)
+    return "a rule line names its ranges before the colon: remove the line to remove the rule";
+  const kind = (m[1] ?? "").toLowerCase() as RuleKind;
+  return { sheet, kind, areas, words: rest.slice(colon + 2).trim(), line };
+}
+
+const keyOf = (r: Pick<RuleLine, "sheet" | "kind" | "words">): string =>
+  `${r.sheet}|${r.kind}|${r.words}`;
+const same = (a: readonly Area[], b: readonly Area[]): boolean =>
+  a.map(a1).join(" ") === b.map(a1).join(" ");
+const meets = (a: readonly Area[], b: readonly Area[]): boolean =>
+  a.some((x) =>
+    b.some((y) => x.left <= y.right && y.left <= x.right && x.top <= y.bottom && y.top <= x.bottom),
+  );
+
+function moveEdit(
+  base: RuleLine,
+  to: readonly Area[],
+  lines: readonly number[],
+  list?: { readonly formula: string; readonly line: RuleLine },
+): SheetEdit {
+  return {
+    kind: "rule",
+    sheet: base.sheet,
+    rule: {
+      kind: base.kind,
+      from: base.areas,
+      to,
+      ...(list === undefined ? {} : { list: list.formula }),
+    },
+    from: {
+      file: PATH,
+      lines: lines.length === 0 ? [base.line] : lines,
+      before: ruleText(base),
+      after:
+        list !== undefined
+          ? ruleText(list.line)
+          : to.length === 0
+            ? ""
+            : ruleText({ ...base, areas: to }),
+    },
+  };
+}
+
+/** A stray line read as rule `b` with its words changed: a list's new choices, else a problem that says what to do. */
+function rewordedEdit(r: RuleLine, b: RuleLine | undefined, edits: SheetEdit[]): string | null {
+  if (b === undefined)
+    return `no ${r.kind} rule of ${r.sheet} reads "${r.words}", and a save makes no new rule: to give these cells a rule the sheet has, add their range to that rule's line; no line makes another rule`;
+  const change = b.list === undefined ? null : listChange(b.list, r.words);
+  if (change?.kind === "write")
+    edits.push(moveEdit(b, r.areas, [r.line], { formula: change.formula, line: r }));
+  else if (change?.kind === "same" && !same(r.areas, b.areas))
+    edits.push(moveEdit(b, r.areas, [r.line]));
+  if (change !== null && change.kind !== "refused") return null;
+  const back = `write the line back as \`${ruleText(b)}\`, with other ranges if you want`;
+  return change?.kind === "refused"
+    ? change.why
+    : b.list === undefined
+      ? `a save moves, grows and removes a rule, and no line changes what it does: ${back}`
+      : `a save moves, grows and removes a rule and changes a list's choices after \`takes one of:\` or in its \`(from …)\`, and no line changes what else it does: ${back}`;
+}
+
+/**
+ * Each rule whose lines now cover other cells, as a move to the cells they name together; one whose words no line
+ * holds is removed; a list's line with other choices on the list's cells gives it those. Lines whose words no rule of
+ * the sheet has are problems: a save makes no new rule.
+ */
+export function ruleEdits(
+  base: readonly RuleLine[],
+  now: readonly RuleLine[],
+  edits: SheetEdit[],
+  problems: Problem[],
+): void {
+  const byWords = new Map<string, RuleLine[]>();
+  for (const r of now) byWords.set(keyOf(r), [...(byWords.get(keyOf(r)) ?? []), r]);
+  const known = new Set(base.map(keyOf));
+  const strays = now.filter((r) => !known.has(keyOf(r)));
+  // A stray line on a rule's own cells is that rule with its words changed: a list's choices, or a problem.
+  const reworded = new Map<RuleLine, RuleLine>();
+  for (const b of base) {
+    const lines = byWords.get(keyOf(b)) ?? [];
+    const twin = base.filter((x) => keyOf(x) === keyOf(b)).length > 1;
+    const stray = strays.find(
+      (s) =>
+        s.sheet === b.sheet && s.kind === b.kind && meets(s.areas, b.areas) && !reworded.has(s),
+    );
+    if (lines.length === 0 && stray !== undefined) reworded.set(stray, b);
+    else if (twin) {
+      // Two rules with the same words: each keeps the line naming its own cells; one that lost its line goes.
+      if (!lines.some((l) => same(l.areas, b.areas))) edits.push(moveEdit(b, [], []));
+    } else {
+      const to = lines
+        .flatMap((l) => l.areas)
+        .filter((a, i, all) => all.findIndex((x) => same([x], [a])) === i);
+      if (!same(to, b.areas))
+        edits.push(
+          moveEdit(
+            b,
+            to,
+            lines.map((l) => l.line),
+          ),
+        );
+    }
+  }
+  for (const r of strays) {
+    const why = rewordedEdit(r, reworded.get(r), edits);
+    if (why !== null) problems.push({ file: PATH, line: r.line, text: ruleText(r), why });
+  }
+}

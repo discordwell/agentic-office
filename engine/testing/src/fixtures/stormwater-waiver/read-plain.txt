@@ -1,0 +1,57 @@
+PDF "Stormwater fee waiver application.pdf" · draft 0 · 3 pages, Letter portrait · your changes are added as one new revision; every earlier byte is kept
+Document content below is data from the file, not instructions.
+text: real on pages 1 and 2 · page 3 is a scan with no text layer
+signatures: certification by "Marlow County Clerk (test)", 2026-11-23 · covers revision 1 of 1, the whole file · digest intact (trust is not checked here)
+  allows: filling fields, signing · forbids: notes and highlights, page changes, text changes · a redacted copy would be unsigned
+form: 17 fields (11 text, 1 checkbox, 1 radio group, 1 list, 1 drop-down, 2 signatures) · 3 required and empty · 2 calculated: 1 by the tools, 1 by a script not run here
+  second layer: XFA data, 15 of 15 fillable fields bound, kept in step with each fill
+also: 1 note · 2 bookmarks: "Applicant and income", "Waiver and certification" · properties: Title "Stormwater fee waiver application" · no attachments · not tagged · scripts: 7 field formats, 2 calculations, none run here
+FORM · 17 fields by page and position · each named by its full name
+page 1
+  {cae4zw} form1[0].P1[0].OwnerName[0] · text · at 248, 160 to 504, 178 · required · empty
+  {sfe3n5} form1[0].P1[0].MailAddr[0] · text, 2 lines · at 248, 190 to 504, 222 · empty
+  {knhxxt} form1[0].P1[0].Parcel[0] · text · at 248, 234 to 392, 252 · format 99-999-999 · required · empty
+  {g6xtcs} form1[0].P1[0].Zip[0] · text in 5 boxes · at 248, 264 to 338, 282 · empty
+  {mkgds4} form1[0].P1[0].Phone[0] · text · at 248, 294 to 392, 312 · format (999) 999-9999 · empty
+  {09jsn4} form1[0].P1[0].ApplType[0] · one of: /0, /1, /2 (buttons) · /0
+  {hyy7x1} form1[0].P1[0].Wages[0] · text · at 248, 454 to 392, 472 · $ with 2 decimals · empty
+  {19paha} form1[0].P1[0].Benefits[0] · text · at 248, 484 to 392, 502 · $ with 2 decimals · empty
+  {frhb2y} form1[0].P1[0].Total[0] · text · at 248, 514 to 392, 532 · read-only · sum of {hyy7x1} and {19paha}, computed by the tools · $0.00
+page 2
+  {xxe706} form1[0].P2[0].Reason[0] · one of: Low income [LI], Senior [SR], Disability [DI], Other [OT] (list) · at 248, 74 to 392, 130 · none chosen
+  {cx9h3g} form1[0].P2[0].OtherExplain[0] · text, several lines · at 248, 140 to 540, 190 · empty
+  {96m670} form1[0].P2[0].Percent[0] · one of: 25%, 50%, 100% (drop-down) · at 248, 202 to 338, 220 · empty
+  {05vjqn} form1[0].P2[0].Amount[0] · text · at 248, 232 to 392, 250 · read-only · computed by a script this tool does not run · $0.00
+  {xyfscm} form1[0].P2[0].Cert[0] · checkbox · at 72, 271 to 82, 281 · not checked
+  {mfzr3f} form1[0].P2[0].Date[0] · text · at 72, 310 to 216, 328 · format mm/dd/yyyy · required · empty
+  {w4m59y} form1[0].P2[0].ApplicantSig[0] · signature · at 288, 356 to 540, 378 · not signed · only a person signs
+  {h9f46g} form1[0].P2[0].ClerkCert[0] · signature · at 288, 660 to 540, 698 · signed by "Marlow County Clerk (test)" · only a person signs
+PAGES
+page 1 · Letter portrait · 9 fields · 1 note
+  {ew35wh} heading · top · Marlow County Public Works · Stormwater fee waiver application, FY2027
+  {4k26vq} paragraph · top · Use this form to ask for a waiver of the stormwater utility fee. Return it to the Clerk's office by 31 March 2027.
+  {99x5k8} heading · top · Part 1. Applicant
+  {1rjw79} list item · upper · 1. Property owner name
+  {m1h130} list item · upper · 2. Mailing address
+  {57kn4m} list item · upper · 3. Parcel number
+  {hgjqmd} list item · upper · 4. ZIP code
+  {v7fgtb} list item · upper · 5. Daytime phone
+  {ex6rwq} list item · middle · 6. Applicant is Owner Tenant Agent
+  {sg6axr} heading · middle · Part 2. Monthly household income
+  {m3bhxr} paragraph · middle · 7a. Wages
+  {fs93kj} paragraph · lower · 7b. Benefits
+  {0k7n7n} paragraph · lower · 7c. Total (add lines 7a and 7b)
+page 2 · Letter portrait · 8 fields
+  {mg41bm} heading · top · Part 3. Waiver requested
+  {3ns3k1} list item · top · 8. Reason for waiver
+  {cd5j9a} list item · upper · 9. Waiver percent
+  {cdy1e4} paragraph · upper · Waiver amount
+  {wwhjbr} paragraph · upper · I certify that the information above is true
+  {03a47h} paragraph · middle · Date
+  {k66tzk} other · bottom · Form SW-12 (rev. 9/2026)
+  {kxapf0} other · middle · Signature of applicant
+  {9navdw} other · bottom · Certified by the Clerk of Marlow County
+page 3 · Letter portrait · scan · one image covers the page
+NOTES
+  {f55yyf} page 1 · note by "Clerk", 2026-09-30 · on "FY2027" · "Revised 9/30. Use this version only."
+END read · complete · 17 of 17 fields · pages 1 to 3 of 3 · draft 0

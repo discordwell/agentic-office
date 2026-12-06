@@ -1,0 +1,63 @@
+// deck.table's wire schema: one flat object at the root, as every deck tool's.
+import { z } from "zod";
+import type { Schema } from "@agentic-office/tools";
+import { opt } from "../schemas.ts";
+import type { Length } from "./deck-inputs.ts";
+
+/** Exactly one verb field per op: add, addRow, addColumn, deleteRow, deleteColumn or table. */
+export interface DeckTableInput {
+  readonly doc?: string;
+  readonly base: number;
+  readonly ops: readonly {
+    readonly add?: string;
+    readonly rows?: readonly (readonly string[])[];
+    readonly header?: boolean;
+    readonly at?: {
+      readonly x: Length;
+      readonly y: Length;
+      readonly w: Length;
+      readonly h: Length;
+    };
+    readonly widths?: readonly Length[];
+    readonly size?: number;
+    readonly addRow?: readonly string[];
+    readonly addColumn?: readonly string[];
+    readonly deleteRow?: string;
+    readonly deleteColumn?: string;
+    readonly table?: string;
+    readonly fit?: "content";
+    readonly width?: Length;
+    readonly after?: string;
+    readonly before?: string;
+    readonly expect?: string;
+  }[];
+  readonly note?: string;
+}
+
+const length = z.union([z.number(), z.string()]);
+const cellRows = z.array(z.array(z.string()));
+export const DeckTableInputSchema: Schema<DeckTableInput> = z.strictObject({
+  doc: opt(z.string()),
+  base: z.number().int().min(0),
+  ops: z.array(
+    z.strictObject({
+      add: opt(z.string()),
+      rows: opt(cellRows),
+      header: opt(z.boolean()),
+      at: opt(z.strictObject({ x: length, y: length, w: length, h: length })),
+      widths: opt(z.array(length)),
+      size: opt(z.number()),
+      addRow: opt(z.array(z.string())),
+      addColumn: opt(z.array(z.string())),
+      deleteRow: opt(z.string()),
+      deleteColumn: opt(z.string()),
+      table: opt(z.string()),
+      fit: opt(z.literal("content")),
+      width: opt(length),
+      after: opt(z.string()),
+      before: opt(z.string()),
+      expect: opt(z.string()),
+    }),
+  ),
+  note: opt(z.string()),
+});

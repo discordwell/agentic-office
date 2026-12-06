@@ -1,0 +1,71 @@
+// The look words new lines took and their lines did not write, in one line that names each word set's lines, so a
+// receipt that lists its first changes only still says it. New lines whose [ ] name a font and spacing can still take
+// a look, such as a cover's centring. The quotes a save typed as the document's are said once the same way.
+import type { FolderNote, LineAt, SaveReport } from "@agentic-office/contracts/folder";
+
+type Taken = Extract<FolderNote, { note: "look_taken" }>;
+
+/** Line numbers as runs, "4-9, 11". */
+function runs(lines: readonly number[]): string {
+  const out: string[] = [];
+  const sorted = [...new Set(lines)].sort((a, b) => a - b);
+  for (let i = 0; i < sorted.length;) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === (sorted[j] ?? 0) + 1) j++;
+    out.push(j === i ? `${sorted[i]}` : `${sorted[i]}-${sorted[j]}`);
+    i = j + 1;
+  }
+  return out.join(", ");
+}
+
+/** Lines by file, as "body/00-start.md line 4" or "body/00-start.md lines 4-9, 11". */
+function where(ats: readonly LineAt[]): string {
+  const files = [...new Set(ats.map((a) => a.file))];
+  return files
+    .map((f) => {
+      const lines = ats.filter((a) => a.file === f).map((a) => a.line);
+      return `${f} line${lines.length === 1 ? "" : "s"} ${runs(lines)}`;
+    })
+    .join(", ");
+}
+
+/** One note line for the save's look_taken notes, none when there are none. */
+function takenLines(notes: readonly FolderNote[]): string[] {
+  const by = new Map<string, LineAt[]>();
+  for (const n of notes.filter((x): x is Taken => x.note === "look_taken")) {
+    const key = `[${n.words.join(" · ")}]`;
+    by.set(key, [...(by.get(key) ?? []), n.at]);
+  }
+  if (by.size === 0) return [];
+  const said = [...by].map(([words, ats]) => `${words} on ${where(ats)}`).join("; ");
+  return [
+    `- note: new lines took look words you did not write, from the lines beside them: ${said}. Delete a word from a line's [ ] to take it off.`,
+  ];
+}
+
+const atKey = (at: LineAt): string => `${at.file}:${at.line}`;
+
+/** One note line for the lines whose straight quotes the save typed curly (diff/quotes.ts), of those it wrote. */
+function typedLines(r: Exclude<SaveReport, { outcome: "refused" }>): string[] {
+  const left = new Set(
+    r.outcome === "partial"
+      ? [
+          ...r.problems.flatMap((p) => (p.at === null ? [] : [atKey(p.at)])),
+          ...r.held.flatMap((h) => ("at" in h ? [atKey(h.at)] : [])),
+        ]
+      : [],
+  );
+  const ats = r.notes.flatMap((n) =>
+    n.note === "quotes_typed" && !left.has(atKey(n.at)) ? [n.at] : [],
+  );
+  if (ats.length === 0) return [];
+  return [
+    `- note: straight quotes and apostrophes in new words were written curly (“ ” ‘ ’), as the document has them, on ${where(ats)}; a line changed only in its quotes keeps them as you typed them.`,
+  ];
+}
+
+/** The notes a receipt says in one line each, whatever it lists: look words new lines took, quotes typed curly. */
+export const saidOnce = (r: Exclude<SaveReport, { outcome: "refused" }>): string[] => [
+  ...takenLines(r.notes),
+  ...typedLines(r),
+];

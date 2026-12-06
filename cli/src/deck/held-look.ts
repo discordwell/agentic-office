@@ -1,0 +1,39 @@
+// A chart's look the save wrote, against its lines in the file read back: each size the op set, to the hundredth of
+// a point, and each series' colour, as the chart's lines name them now.
+import { allPieces, type SlideDoc } from "@agentic-office/service/ao/deck";
+import type { Change } from "./change.ts";
+import { sizesOf } from "./diff-chart-look.ts";
+
+const listOf = (x: unknown): readonly unknown[] =>
+  Array.isArray(x) ? x.map((e: unknown) => e) : [];
+
+function field(x: unknown, k: string): unknown {
+  if (typeof x !== "object" || x === null) return undefined;
+  const hit: unknown = Object.entries(x).find(([n]) => n === k)?.[1];
+  return hit;
+}
+
+/** Whether a change is a chart's look op. */
+export const isChartLook = (c: Change): boolean => c.tool === "deck.chart" && "sizes" in c.op;
+
+/** null when the file holds each size and colour the op set; else what the chart's lines hold there. */
+export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
+  const chart = allPieces(disk.pieces).find((p) => p.anchor === c.op.chart)?.chart ?? null;
+  if (chart === null) return "no chart";
+  const now = sizesOf(chart.sizes?.text ?? "");
+  const sizes = "bad" in now ? new Map<string, number>() : now;
+  const offSize = listOf(c.op.sizes).some((s) => {
+    const pt = field(s, "pt");
+    const has = sizes.get(String(field(s, "part")));
+    return typeof pt !== "number" || has === undefined || Math.abs(has - pt) > 0.005;
+  });
+  const offColour = listOf(c.op.seriesColours).some((s) => {
+    const series = chart.series.find((x) => x.name === field(s, "series"));
+    return series?.colour?.toUpperCase() !== String(field(s, "colour")).toUpperCase();
+  });
+  if (!offSize && !offColour) return null;
+  return [
+    `text size: ${chart.sizes?.text ?? ""}`,
+    ...chart.series.map((x) => `series "${x.name}" · colour ${x.colour ?? "none named"}`),
+  ].join("; ");
+}

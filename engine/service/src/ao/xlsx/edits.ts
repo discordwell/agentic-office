@@ -1,0 +1,137 @@
+// What a save writes, in the folder's terms: each edit names the file and lines it came from and holds what the
+// workbook tools take, every address as the folder laid it out. send.ts turns them into calls.
+import type {
+  ChartItem,
+  FormatTargetInput,
+  FreezeInput,
+  PrintInput,
+  TabItem,
+} from "@agentic-office/contracts";
+import type { Area, ChartLookIn, Expect, ValueInput } from "@agentic-office/types";
+import { typed } from "./text.ts";
+
+export interface From {
+  readonly file: string;
+  /** The lines of the file it came from, from 1. */
+  readonly lines: readonly number[];
+  /** What the line held at the layout, and what it holds now, as the receipt names a change. */
+  readonly before: string;
+  readonly after: string;
+}
+
+export type SheetEdit =
+  | {
+      readonly kind: "set";
+      readonly sheet: string;
+      readonly at: string;
+      readonly value: ValueInput;
+      readonly expect: Expect | null;
+      readonly departure: boolean;
+      readonly from: From;
+    }
+  | {
+      readonly kind: "fill";
+      readonly sheet: string;
+      readonly range: string;
+      readonly formula: string;
+      readonly expect: string | null;
+      readonly from: From;
+    }
+  | {
+      readonly kind: "note";
+      readonly sheet: string;
+      readonly at: string;
+      readonly text: string | null;
+      readonly expect: string | null;
+      readonly from: From;
+      /** Written under the k-th `+ |` line after laid-out row `after`: the note is that new row's. */
+      readonly under?: { readonly after: number; readonly k: number };
+    }
+  | {
+      readonly kind: "insert";
+      readonly sheet: string;
+      readonly axis: "rows" | "cols";
+      readonly after: number;
+      readonly count: number;
+      readonly values: readonly Readonly<Record<string, ValueInput>>[] | null;
+      readonly header: string | null;
+      readonly formula: string | null;
+      readonly numberFormat: string | null;
+      readonly from: From;
+    }
+  | {
+      readonly kind: "delete";
+      readonly sheet: string;
+      readonly axis: "rows" | "cols";
+      readonly first: number;
+      readonly last: number;
+      readonly from: From;
+    }
+  /** A sheet added, renamed, moved, hidden, shown or deleted: one op of sheet.tabs. */
+  | { readonly kind: "tab"; readonly item: TabItem; readonly from: From }
+  /** A sheet's frozen panes and printing. */
+  | {
+      readonly kind: "view";
+      readonly sheet: string;
+      readonly freeze: FreezeInput | null;
+      readonly print: PrintInput | null;
+      readonly from: From;
+    }
+  /** One look of format.md: a sheet.format target. */
+  | {
+      readonly kind: "look";
+      readonly sheet: string;
+      readonly target: FormatTargetInput;
+      readonly from: From;
+    }
+  /** One chart line: an add, an edit or a delete of sheet.chart, and its legend and labels laid on the op it parses to. */
+  | {
+      readonly kind: "chart";
+      readonly sheet: string;
+      readonly item: ChartItem;
+      readonly look?: ChartLookIn;
+      readonly from: From;
+    }
+  /** A conditional format or a validation moved, grown, removed (`to` empty) or given new choices: format op rules. */
+  | {
+      readonly kind: "rule";
+      readonly sheet: string;
+      readonly rule: {
+        readonly kind: "conditional" | "validation";
+        readonly from: readonly Area[];
+        readonly to: readonly Area[];
+        /** The list's new formula1 (lists.ts). */
+        readonly list?: string;
+      };
+      readonly from: From;
+    };
+
+/** A line the save did not write, with the whole reason and what to write instead. */
+export interface Problem {
+  readonly file: string;
+  readonly line: number | null;
+  readonly text: string;
+  readonly why: string;
+}
+
+/** A file's reading: the edits it asks for, the lines no save writes, and what the receipt says besides. */
+export interface Collected {
+  readonly edits: SheetEdit[];
+  readonly problems: Problem[];
+  readonly notes?: readonly string[];
+}
+
+/** What a cell's laid-out text says it holds, as the tools' expect takes it: the value it shows or its formula. */
+export function expectOf(text: string): Expect | null {
+  if (text === "") return null;
+  const t = text.startsWith("→") ? text.slice(1).trim() : text;
+  if (t.startsWith("=")) {
+    const v = typed(t);
+    return v.kind === "value" && typeof v.value === "string" ? v.value : t;
+  }
+  const v = typed(t);
+  if (v.kind !== "value") return v.kind === "text" ? v.value : t;
+  const x = v.value;
+  if (x === null || typeof x !== "object") return x;
+  return "text" in x ? x.text : x.date;
+}

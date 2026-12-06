@@ -1,0 +1,208 @@
+// What the agent changed in a PDF's folder: each field line whose value differs from its layout, as a fill, or for
+// a place a page prints for an answer as the note item written in it; each note line changed, gone or new, as a
+// note item. A line the save cannot read is a problem with its whole reason and what to write instead; the rest
+// still goes. A field line that is gone changes nothing.
+import type { PdfAnnotateItem, PdfFillValue } from "@agentic-office/contracts";
+import { wireValue, type FieldEntry } from "./fields.ts";
+import { newNote, type NoteEntry } from "./notes.ts";
+
+export type FolderFile = "fields.md" | "notes.md";
+
+/** A line the save did not write: where, what it names, and why with what to write instead. */
+export interface Problem {
+  readonly file: FolderFile;
+  /** null: a line that is gone. */
+  readonly line: number | null;
+  readonly name: string;
+  readonly why: string;
+}
+
+export interface Fill {
+  readonly entry: FieldEntry;
+  readonly line: number;
+  readonly value: PdfFillValue;
+  /** The value as the line holds it. */
+  readonly text: string;
+}
+
+export interface NoteChange {
+  /** null: a removal, whose line is gone. */
+  readonly line: number | null;
+  readonly item: PdfAnnotateItem;
+  /** What a receipt names it by. */
+  readonly name: string;
+  /** The folder's line, kept in the next layout when the save does not write it. */
+  readonly text: string | null;
+  /** The file its line is in: notes.md, or fields.md for a value written in a printed place. */
+  readonly file: FolderFile;
+  /** The anchor of the printed place it is written in; null for a note of notes.md. */
+  readonly place: string | null;
+}
+
+const ANCHORED = /^\{([^}\s]*)\}/u;
+const skipped = (line: string): boolean => line.trim() === "" || line.startsWith("#");
+const short = (s: string): string => (s.length <= 48 ? s : `${s.slice(0, 47).trimEnd()}…`);
+/** A note change whose line is in notes.md. */
+const IN_NOTES = { file: "notes.md", place: null } as const;
+
+/**
+ * A place's new value as the note of ours written in it: added, changed, or taken out when the value is emptied
+ * or the square unticked; a ticked square is a cross, its note's text "X".
+ */
+function placeChange(
+  e: FieldEntry,
+  k: number,
+  now: string,
+  line: string,
+): NoteChange | string | null {
+  const v = wireValue(e.kind, now);
+  if (!v.ok) return `"${now}" is not a box's word: ${v.instead}`;
+  const note = e.place?.note ?? null;
+  const expect = e.place?.text ?? "";
+  const text = v.value === true ? "X" : typeof v.value === "string" ? v.value : null;
+  const base = { line: k, name: e.name, text: line, file: "fields.md" as const, place: e.anchor };
+  if (text === null) return note === null ? null : { ...base, item: { remove: note, expect } };
+  if (note === null) return { ...base, item: { note: text, field: e.anchor, printed: true } };
+  return { ...base, item: { change: note, note: text, expect } };
+}
+
+export function fieldsDiff(
+  text: string,
+  entries: readonly FieldEntry[],
+): {
+  readonly fills: Fill[];
+  readonly places: NoteChange[];
+  readonly problems: Problem[];
+  readonly gone: number;
+} {
+  const byAnchor = new Map(entries.map((e) => [e.anchor, e] as const));
+  const seen = new Map<string, number>();
+  const fills: Fill[] = [];
+  const places: NoteChange[] = [];
+  const problems: Problem[] = [];
+  const problem = (line: number, name: string, why: string): void => {
+    problems.push({ file: "fields.md", line, name, why });
+  };
+  for (const [i, line] of text.split("\n").entries()) {
+    const k = i + 1;
+    if (skipped(line)) continue;
+    const anchor = ANCHORED.exec(line)?.[1];
+    const e = anchor === undefined ? undefined : byAnchor.get(anchor);
+    if (e === undefined) {
+      problem(
+        k,
+        short(line),
+        anchor === undefined
+          ? "a line of fields.md starts with its field's {anchor}: a note goes in notes.md, as `on {anchor}: text`"
+          : `no field has the anchor {${anchor}}: keep each line's anchor as the layout gave it`,
+      );
+      continue;
+    }
+    const twice = seen.get(e.anchor);
+    seen.set(e.anchor, twice ?? k);
+    if (twice !== undefined) {
+      problem(k, e.name, `line ${twice} holds this field too: keep one line a field`);
+      continue;
+    }
+    if (!line.startsWith(e.prefix)) {
+      problem(
+        k,
+        e.name,
+        `the words before its value changed: keep \`${e.prefix}\` and change only what follows it`,
+      );
+      continue;
+    }
+    const now = line.slice(e.prefix.length).trim();
+    if (now === e.value.trim()) continue;
+    if (e.why !== null) {
+      problem(k, e.name, `${e.why}, so it cannot be filled: leave it as it was, and tell the user`);
+      continue;
+    }
+    if (e.place !== undefined) {
+      const c = placeChange(e, k, now, line);
+      if (typeof c === "string") problem(k, e.name, c);
+      else if (c !== null) places.push(c);
+      continue;
+    }
+    const v = wireValue(e.kind, now);
+    if (v.ok) fills.push({ entry: e, line: k, value: v.value, text: now });
+    else problem(k, e.name, `"${now}" is not a box's word: ${v.instead}`);
+  }
+  return { fills, places, problems, gone: entries.filter((e) => !seen.has(e.anchor)).length };
+}
+
+function changed(e: NoteEntry, k: number, now: string, problems: Problem[]): NoteChange | null {
+  const problem = (why: string): null => {
+    problems.push({ file: "notes.md", line: k, name: `{${e.anchor}}`, why });
+    return null;
+  };
+  if (!e.mine)
+    return problem("it is another's, read only: add a note of yours as a new line instead");
+  if (now === "") return problem("a note needs text: delete its line to remove it");
+  return {
+    line: k,
+    item: { change: e.anchor, note: now, expect: e.text },
+    name: `{${e.anchor}}`,
+    text: null,
+    ...IN_NOTES,
+  };
+}
+
+export function notesDiff(
+  text: string,
+  entries: readonly NoteEntry[],
+): { readonly notes: NoteChange[]; readonly problems: Problem[] } {
+  const byAnchor = new Map(entries.map((e) => [e.anchor, e] as const));
+  const seen = new Set<string>();
+  const notes: NoteChange[] = [];
+  const problems: Problem[] = [];
+  const problem = (line: number | null, name: string, why: string): void => {
+    problems.push({ file: "notes.md", line, name, why });
+  };
+  for (const [i, line] of text.split("\n").entries()) {
+    const k = i + 1;
+    if (skipped(line)) continue;
+    const anchor = ANCHORED.exec(line)?.[1];
+    if (anchor === undefined) {
+      const item = newNote(line.trim());
+      if (item === null)
+        problem(
+          k,
+          short(line),
+          'a new note is a line `on {anchor}: text`, `on page 3 "words": text` or `on page 3: text`, any one after `printed ` for text on the page; a reply is `reply on {anchor}: text`',
+        );
+      else notes.push({ line: k, item, name: "new note", text: line, ...IN_NOTES });
+      continue;
+    }
+    const e = byAnchor.get(anchor);
+    if (e === undefined || seen.has(anchor)) {
+      problem(
+        k,
+        short(line),
+        e === undefined ? `no note has the anchor {${anchor}}` : "another line holds this note too",
+      );
+      continue;
+    }
+    seen.add(anchor);
+    if (!line.startsWith(e.prefix)) {
+      problem(k, `{${anchor}}`, `the words before its text changed: keep \`${e.prefix}\``);
+      continue;
+    }
+    const now = line.slice(e.prefix.length).trim();
+    if (now === e.text.trim()) continue;
+    const c = changed(e, k, now, problems);
+    if (c !== null) notes.push(c);
+  }
+  for (const e of entries.filter((x) => !seen.has(x.anchor))) {
+    if (e.mine)
+      notes.push({
+        line: null,
+        item: { remove: e.anchor, expect: e.text },
+        name: `{${e.anchor}}`,
+        text: null,
+        ...IN_NOTES,
+      });
+    else problem(null, `{${e.anchor}}`, "it is another's note, which ao does not remove: it stays");
+  }
+  return { notes, problems };
+}

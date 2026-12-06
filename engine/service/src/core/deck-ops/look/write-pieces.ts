@@ -1,0 +1,197 @@
+// A piece's edits written as splices on its slide part: its own a:off and a:ext in p:spPr's a:xfrm, a group's
+// p:grpSpPr or a graphic frame's p:xfrm, an a:xfrm added to a placeholder that had none and removed to give it its
+// layout's place again; its fill; its alt text, and a copy's id and name, in p:cNvPr; its picture's a:blip, crop and
+// SVG extension. Each element is rewritten from its source with every attribute and child it does not set kept.
+import type { Crop } from "../../pml/index.ts";
+import { A, kid, P, R } from "../../pml/xml.ts";
+import { childElements, elementRange, localName, tagName, attribute } from "../../xml/access.ts";
+import type { XmlSplice } from "../../xml/patch.ts";
+import type { XmlTokens } from "../../xml/tokenize.ts";
+import { readEl, withAttr, withKid, writeEl, newEl, type El } from "../../deck-write/el.ts";
+import { prefixFor } from "../../deck-refs/run-rels.ts";
+import { autofitSplice } from "../../deck-write/autofit.ts";
+import { paintXml } from "./sets.ts";
+import type { PieceEdit } from "./work.ts";
+
+const SPPR_KIDS = [
+  "xfrm",
+  "custGeom",
+  "prstGeom",
+  "noFill",
+  "solidFill",
+  "gradFill",
+  "blipFill",
+  "pattFill",
+  "grpFill",
+  "ln",
+  "effectLst",
+  "effectDag",
+  "scene3d",
+  "sp3d",
+  "extLst",
+];
+const FILLS = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
+const XFRM_KIDS = ["off", "ext", "chOff", "chExt"];
+const CNVPR_ATTRS = ["id", "name", "descr", "hidden", "title"];
+const BLIPFILL_KIDS = ["blip", "srcRect", "tile", "stretch"];
+/** The extension of an a:blip that names the SVG a PNG stands in for (Office's a:ext list, inferred). */
+const SVG_EXT = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
+
+const pfxOf = (t: XmlTokens): string => {
+  const p = prefixFor(t, A);
+  return p === null ? "" : `${p}:`;
+};
+
+const range = (t: XmlTokens, i: number, text: string): XmlSplice => ({
+  ...elementRange(t, i),
+  text,
+});
+
+/** An a:xfrm or p:xfrm with a:off and a:ext set, its rotation, flips and child space kept. */
+function xfrmEl(
+  t: XmlTokens,
+  el: number | undefined,
+  qname: string,
+  v: { x: number; y: number; cx: number; cy: number },
+  pfx: string,
+): El {
+  const base = el === undefined ? newEl(qname) : readEl(t, el);
+  const off = { local: "off", xml: `<${pfx}off x="${v.x}" y="${v.y}"/>` };
+  const ext = { local: "ext", xml: `<${pfx}ext cx="${v.cx}" cy="${v.cy}"/>` };
+  return withKid(withKid(base, ["off"], A, off, XFRM_KIDS), ["ext"], A, ext, XFRM_KIDS);
+}
+
+/** p:spPr or p:grpSpPr with the edit's place and fill. */
+function shapeProps(t: XmlTokens, spPr: number, e: PieceEdit, pfx: string): string {
+  let el = readEl(t, spPr);
+  const x = kid(t, spPr, "xfrm", A);
+  if (e.xfrm === "remove") el = withKid(el, ["xfrm"], A, null, SPPR_KIDS);
+  else if (e.xfrm !== undefined) {
+    const xml = writeEl(xfrmEl(t, x, `${pfx}xfrm`, e.xfrm, pfx));
+    el = withKid(el, ["xfrm"], A, { local: "xfrm", xml }, SPPR_KIDS);
+  }
+  if (e.fill !== undefined) {
+    const xml = e.fill === "none" ? `<${pfx}noFill/>` : paintXml(pfx, e.fill);
+    el = withKid(
+      el,
+      FILLS,
+      A,
+      { local: e.fill === "none" ? "noFill" : "solidFill", xml },
+      SPPR_KIDS,
+    );
+  }
+  return writeEl(el);
+}
+
+function nonVisual(t: XmlTokens, el: number): number | undefined {
+  const nv = childElements(t, el).find((c) => localName(tagName(t, c)).startsWith("nv"));
+  return nv === undefined
+    ? undefined
+    : childElements(t, nv).find((c) => localName(tagName(t, c)) === "cNvPr");
+}
+
+/** p:cNvPr with the edit's id, name, alt text and its title, or null when it sets none. */
+function cNvPrSplice(t: XmlTokens, el: number, e: PieceEdit): XmlSplice | null {
+  const cNvPr = nonVisual(t, el);
+  if (
+    cNvPr === undefined ||
+    (e.alt === undefined && e.altTitle === undefined && e.id === undefined)
+  )
+    return null;
+  let nv = readEl(t, cNvPr);
+  if (e.id !== undefined) nv = withAttr(nv, "id", String(e.id), CNVPR_ATTRS);
+  if (e.name !== undefined) nv = withAttr(nv, "name", e.name, CNVPR_ATTRS);
+  if (e.alt !== undefined) nv = withAttr(nv, "descr", e.alt === "" ? null : e.alt, CNVPR_ATTRS);
+  if (e.altTitle !== undefined)
+    nv = withAttr(nv, "title", e.altTitle === "" ? null : e.altTitle, CNVPR_ATTRS);
+  return range(t, cNvPr, writeEl(nv));
+}
+
+/** The a:blip with its new relationship, and its SVG extension gone with the old image. */
+function blipXml(t: XmlTokens, blip: number, embed: string, rPfx: string): string {
+  let el = withAttr(readEl(t, blip), `${rPfx}:embed`, embed, [
+    `${rPfx}:embed`,
+    `${rPfx}:link`,
+    "cstate",
+  ]);
+  const list = kid(t, blip, "extLst", A);
+  if (list !== undefined) {
+    const kept = childElements(t, list).filter((c) => attribute(t, c, "uri") !== SVG_EXT);
+    const xml = kept
+      .map((c) => t.source.slice(elementRange(t, c).from, elementRange(t, c).to))
+      .join("");
+    const open = tagName(t, list);
+    el = withKid(
+      el,
+      ["extLst"],
+      A,
+      kept.length === 0 ? null : { local: "extLst", xml: `<${open}>${xml}</${open}>` },
+      ["extLst"],
+    );
+  }
+  return writeEl(el);
+}
+
+function cropXml(pfx: string, c: Crop): string {
+  const attrs = (["l", "t", "r", "b"] as const)
+    .filter((k) => c[k] !== 0)
+    .map((k) => ` ${k}="${c[k]}"`)
+    .join("");
+  return `<${pfx}srcRect${attrs}/>`;
+}
+
+function blipFillXml(
+  t: XmlTokens,
+  fill: number,
+  e: NonNullable<PieceEdit["blip"]>,
+  pfx: string,
+): string | null {
+  const blip = kid(t, fill, "blip", A);
+  const rPfx = prefixFor(t, R);
+  if (blip === undefined || rPfx === null) return null;
+  let el = readEl(t, fill);
+  el = withKid(
+    el,
+    ["blip"],
+    A,
+    { local: "blip", xml: blipXml(t, blip, e.embed, rPfx) },
+    BLIPFILL_KIDS,
+  );
+  const crop =
+    e.crop === null || (e.crop.l === 0 && e.crop.t === 0 && e.crop.r === 0 && e.crop.b === 0)
+      ? null
+      : e.crop;
+  el = withKid(
+    el,
+    ["srcRect"],
+    A,
+    crop === null ? null : { local: "srcRect", xml: cropXml(pfx, crop) },
+    BLIPFILL_KIDS,
+  );
+  return writeEl(el);
+}
+
+/** The splices one piece's edit makes in its slide part. */
+export function pieceSplices(t: XmlTokens, e: PieceEdit): XmlSplice[] {
+  const el = e.piece.src.token;
+  const pfx = pfxOf(t);
+  const out: XmlSplice[] = [];
+  const name = localName(tagName(t, el));
+  if (name === "graphicFrame" && e.xfrm !== undefined && e.xfrm !== "remove") {
+    const x = kid(t, el, "xfrm", P);
+    if (x !== undefined) out.push(range(t, x, writeEl(xfrmEl(t, x, tagName(t, x), e.xfrm, pfx))));
+  } else if (e.xfrm !== undefined || e.fill !== undefined) {
+    const sp = kid(t, el, name === "grpSp" ? "grpSpPr" : "spPr", P);
+    if (sp !== undefined) out.push(range(t, sp, shapeProps(t, sp, e, pfx)));
+  }
+  const nv = cNvPrSplice(t, el, e);
+  if (nv !== null) out.push(nv);
+  const fit = e.scale === undefined ? null : autofitSplice(t, el, e.scale);
+  if (fit !== null) out.push(fit);
+  const fill = e.blip === undefined ? undefined : kid(t, el, "blipFill", P);
+  if (e.blip !== undefined && fill !== undefined) {
+    const xml = blipFillXml(t, fill, e.blip, pfx);
+    if (xml !== null) out.push(range(t, fill, xml));
+  }
+  return out;
+}

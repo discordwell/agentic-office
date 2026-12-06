@@ -1,0 +1,187 @@
+// Phases 4 and 5 of a batch: every change on the draft the one before it left, in plan.ts's order, through the
+// guards and every holder; then the new lines' styles and fills, and the payload planned by core/sheet-ops' set_cells
+// on the draft that holds them.
+import type { RefusalReason, SheetReceiptNote, StructureFact } from "@agentic-office/contracts";
+import type { CellAt, InsertLines } from "@agentic-office/types";
+import type { PartEdit } from "../opc/index.ts";
+import type { SheetOpsContext, SheetDraft, SheetOpsOutcome } from "../sheet-ops/index.ts";
+import type { CellWrite, PlanContext } from "../sheet-ops/context.ts";
+import { StringTable, StyleWriter, writeCells, type CellChange } from "../sheet-write/index.ts";
+import { columnFormula, newLineCells, planPayload, type Block, type NewCell } from "./fill.ts";
+import { deleteExpectProblem, insertProblem, lineSheet, splitProblem } from "./guards.ts";
+import { rewriteAll, type Rewritten } from "./holders.ts";
+import { cellThrough, lineThrough, type Planned } from "./plan.ts";
+import { readersOf } from "./readers.ts";
+import type { Change } from "./span.ts";
+import { applyChange, written } from "./step.ts";
+import { structureFact } from "./structure.ts";
+import type { HolderBook, HolderChange } from "./types.ts";
+import { landingOf, notWidenedNotes, type Landing } from "./widen.ts";
+
+export type LineOpsOutcome =
+  | (Extract<SheetOpsOutcome, { ok: true }> & { readonly structure: readonly StructureFact[] })
+  | Extract<SheetOpsOutcome, { ok: false }>;
+
+export const refused = (reason: RefusalReason, index: number | null): LineOpsOutcome => ({
+  ok: false,
+  reason,
+  index,
+});
+
+export interface Done {
+  readonly change: HolderChange;
+  readonly insert: InsertLines | null;
+  /** The formulas whose value the change may move, where the draft before it held them (readers.ts). */
+  readonly readers: readonly CellAt[];
+  readonly rw: Rewritten;
+  readonly edits: readonly PartEdit[];
+  readonly landing: Landing | null;
+  readonly fact: StructureFact;
+}
+
+export interface Phase4 {
+  readonly book: HolderBook;
+  readonly done: Done[];
+  readonly notes: SheetReceiptNote[];
+}
+
+/** The guards of one change that read the draft, then the change itself. */
+function one(
+  book: HolderBook,
+  p: Planned,
+  ctx: SheetOpsContext,
+  notes: SheetReceiptNote[],
+): { book: HolderBook; done: Done } | RefusalReason {
+  const sheet = lineSheet(book.model, p.change);
+  if ("code" in sheet) return sheet;
+  const landing = p.insert === null ? null : landingOf(book.model, sheet, p.insert, ctx.classes);
+  const c: HolderChange = { ...p.change, grow: landing?.grow ?? null };
+  const problem =
+    p.insert !== null
+      ? insertProblem(sheet, c)
+      : deleteExpectProblem(book.model, sheet, c, p.expect ?? []);
+  if (problem !== null) return problem;
+  const split = splitProblem(sheet, c);
+  if (split !== null) return split;
+  const readers = readersOf(book, c);
+  const s = applyChange(book, c);
+  if ("refused" in s) return s.refused;
+  if (landing?.notWidened === true && landing.region.confidence === "low") {
+    const probe = rewriteAll(book, {
+      ...c,
+      grow: { first: landing.region.data.first, last: landing.region.data.last },
+    });
+    if (!("refused" in probe))
+      notes.push(...notWidenedNotes(s.book.model, probe.widened, ctx.draft));
+  }
+  const facts = landing === null ? [] : [`in region ${landing.region.id}`];
+  return {
+    book: s.book,
+    done: {
+      change: c,
+      insert: p.insert,
+      readers,
+      rw: s.rewritten,
+      edits: s.edits,
+      landing,
+      fact: structureFact(sheet, c, s.rewritten, landing?.region ?? null, facts),
+    },
+  };
+}
+
+export function phase4(
+  draft: SheetDraft,
+  planned: readonly Planned[],
+  ctx: SheetOpsContext,
+): Phase4 | LineOpsOutcome {
+  let book: HolderBook = draft;
+  const done: Done[] = [];
+  const notes: SheetReceiptNote[] = [];
+  for (const p of planned) {
+    const r = one(book, p, ctx, notes);
+    if ("code" in r) return refused(r, p.change.index);
+    book = r.book;
+    done.push(r.done);
+  }
+  return { book, done, notes };
+}
+
+/** Each insert's new lines in the coordinates the batch leaves, with what fills them. */
+export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
+  const changes: Change[] = done.map((d) => d.change);
+  return done.flatMap((d, k): Block[] => {
+    const ins = d.change;
+    const insert = d.insert;
+    if (insert === null) return [];
+    const later = changes.slice(k + 1);
+    const line = (n: number): number | null => lineThrough(n, ins.sheet, ins.axis, later);
+    const first = line(ins.at);
+    const last = line(ins.at + ins.delta - 1);
+    if (first === null || last === null) return [];
+    const cross = ins.axis === "row" ? "col" : "row";
+    return [
+      {
+        op: ins.op,
+        index: ins.index,
+        insert,
+        first,
+        last,
+        before: ins.at > 1 ? line(ins.at - 1) : null,
+        region: d.landing?.region ?? null,
+        place: (n) => lineThrough(n, ins.sheet, cross, changes.slice(k)),
+        cell: (at) => cellThrough(at, changes.slice(k)),
+        formula: columnFormula(book, insert, changes.slice(k)),
+      },
+    ];
+  });
+}
+
+/** Phase 5's two writes: the new lines' styles and fills, then the payload planned on the draft that holds them. */
+export function phase5(
+  book: HolderBook,
+  blocks: readonly Block[],
+  ctx: SheetOpsContext,
+  notes: SheetReceiptNote[],
+): { book: HolderBook; edits: PartEdit[]; made: NewCell[]; payload: CellWrite[] } | LineOpsOutcome {
+  const styles = new StyleWriter(book.doc, book.model);
+  const made = newLineCells(book, blocks, styles);
+  const first = writeAll(
+    book,
+    made.map((m) => m.change),
+    styles,
+    "new_lines",
+  );
+  if ("code" in first.book) return refused(first.book, null);
+  const pc: PlanContext = {
+    doc: first.book.doc,
+    model: first.book.model,
+    base: ctx.base,
+    classes: ctx.classes,
+    expectOptional: true,
+    styles: new StyleWriter(first.book.doc, first.book.model),
+    notes,
+  };
+  const payload = planPayload(pc, first.book, blocks, ctx.draft);
+  if (!Array.isArray(payload)) return refused(payload.refused, payload.index);
+  const changes = payload.map((w) => ({
+    at: w.at,
+    xf: w.xf,
+    ...(w.content === undefined ? {} : { content: w.content }),
+  }));
+  const second = writeAll(first.book, changes, pc.styles, "payload");
+  if ("code" in second.book) return refused(second.book, null);
+  return { book: second.book, edits: [...first.edits, ...second.edits], made, payload };
+}
+
+function writeAll(
+  book: HolderBook,
+  changes: readonly CellChange[],
+  styles: StyleWriter,
+  what: string,
+): { book: HolderBook | RefusalReason; edits: PartEdit[] } {
+  if (changes.length === 0) return { book, edits: [] };
+  const strings = new StringTable(book.doc, book.model);
+  const edits: PartEdit[] = writeCells(book.doc, book.model, changes, strings);
+  for (const e of [strings.edit(), styles.edit()]) if (e !== null) edits.push(e);
+  return { book: written(book, edits, what), edits };
+}

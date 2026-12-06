@@ -1,0 +1,138 @@
+// The blocks no line holds any more, as deletions: consecutive ones in one change, placed after the line before
+// them; a table's head only with all its rows; and the body's empty last paragraph kept.
+import type { AnchorId } from "@agentic-office/types";
+import type { BaseEntry, BaseView } from "./base.ts";
+import type { Collect } from "./collect.ts";
+import { lineText } from "./line.ts";
+import { problem, tableShape } from "./problems.ts";
+import { rowsOf } from "./rows.ts";
+import type { Seq } from "./seq.ts";
+
+/**
+ * A section break or a block object, which the core may refuse (core/ops/drop.ts): its line taken out is a deletion
+ * and a place of its own (places.ts), so a refusal of it holds back no line around it. A section break whose
+ * paragraph's words go in the same run goes with them: they are one paragraph.
+ */
+export const deletedAlone = (b: BaseEntry): boolean =>
+  b.block.kind === "section_mark" || b.block.kind === "opaque";
+
+/** A section break whose paragraph's text line is the run's last: a section mark shares its paragraph's ordinal. */
+const endsItsText = (b: BaseEntry, run: readonly BaseEntry[]): boolean => {
+  const last = run.at(-1);
+  return (
+    b.block.kind === "section_mark" &&
+    last !== undefined &&
+    last.order === b.order - 1 &&
+    "text" in last.block &&
+    last.block.ordinal === b.block.ordinal
+  );
+};
+
+function deletionKey(seq: Seq, base: readonly BaseEntry[], first: BaseEntry, out: Collect): number {
+  const lineOf = new Map(
+    seq.entries.flatMap((e) => (e.base === null ? [] : [[e.base.anchor, e.line.at] as const])),
+  );
+  for (let k = first.order - 1; k >= 0; k--) {
+    const at = lineOf.get(base[k]?.anchor as AnchorId);
+    if (at !== undefined) return out.key(at, true);
+  }
+  return out.key(seq.entries[0]?.line.at ?? null) - 0.5;
+}
+
+/**
+ * The lines of a field over several paragraphs, as a table of contents outside a control, that the agent took out
+ * while others of it stay: held, each named with what to write (with no word of the field). All of its lines go
+ * together.
+ */
+function splitFields(
+  view: BaseView,
+  deleted: readonly BaseEntry[],
+  gone: ReadonlySet<AnchorId>,
+  out: Collect,
+): Set<AnchorId> {
+  const held = new Set<AnchorId>();
+  for (const s of view.base.spans ?? []) {
+    const taken = s.anchors.filter((a) => gone.has(a));
+    if (taken.length === 0 || taken.length === s.anchors.length) continue;
+    for (const b of deleted.filter((x) => taken.includes(x.anchor))) {
+      const said = `This line is one of the ${s.anchors.length} lines of one ⟦field ${s.field}⟧, which a save deletes whole or not at all: delete every line that holds it, or put this one back.`;
+      const p = problem(
+        { code: "not_expressible", capability: null, said },
+        b.line.at,
+        null,
+        lineText(b.line),
+      );
+      out.problems.push(p);
+      out.pinned.set(p, b.anchor);
+      held.add(b.anchor);
+    }
+  }
+  return held;
+}
+
+/** The blocks no line holds any more, consecutive ones in one change; a table's head goes only with all its rows. */
+export function deletions(
+  view: BaseView,
+  seq: Seq,
+  deleted: readonly BaseEntry[],
+  out: Collect,
+): void {
+  const base = view.groups.get(seq.group) ?? [];
+  const gone = new Set(deleted.map((b) => b.anchor));
+  // The body ends with a paragraph the core keeps: deleting it when already empty does nothing. When every line is new
+  // (ao new's starter written over), the run goes after it (place.ts), so it goes.
+  const end = seq.group === "body" ? base.at(-1) : undefined;
+  const allNew = seq.entries.length > 0 && seq.entries.every((e) => e.base === null);
+  const kept =
+    !allNew && end !== undefined && "text" in end.block && end.block.text === "" ? end : null;
+  if (kept !== null && gone.has(kept.anchor))
+    out.notes.push({ note: "last_kept", at: kept.line.at });
+  const split = splitFields(view, deleted, gone, out);
+  // A replaced table's rows go with it (replace.ts).
+  const targets = deleted.filter(
+    (b) =>
+      b !== kept &&
+      !split.has(b.anchor) &&
+      !out.replaced.has(b.anchor) &&
+      !(b.block.kind === "row" && (gone.has(b.block.table) || out.replaced.has(b.block.table))),
+  );
+  let run: BaseEntry[] = [];
+  const flush = (): void => {
+    const first = run[0];
+    if (first !== undefined)
+      out.change(deletionKey(seq, base, first, out), {
+        c: "deleted",
+        anchors: run.map((b) => b.anchor),
+        was: run.map((b) => b.line.at),
+      });
+    run = [];
+  };
+  for (const b of targets) {
+    if (deletedAlone(b)) {
+      if (!endsItsText(b, run)) flush();
+      run.push(b);
+      flush();
+      continue;
+    }
+    if (
+      b.block.kind === "table" &&
+      !rowsOf(view, seq.group, b.anchor).every((r) => gone.has(r.anchor))
+    ) {
+      const said = `The line of {${b.anchor}} names its table: delete every row line with it to delete the table, or put it back to keep the table.`;
+      const p = problem(
+        tableShape(said),
+        b.line.at,
+        null,
+        `{${b.anchor}} ${b.line.kind === "fixed" ? b.line.raw : ""}`,
+      );
+      out.problems.push(p);
+      out.pinned.set(p, b.anchor);
+      continue;
+    }
+    const last = run.at(-1);
+    if (last !== undefined && base.slice(last.order + 1, b.order).some((x) => !gone.has(x.anchor)))
+      flush();
+    run.push(b);
+  }
+  flush();
+}

@@ -1,0 +1,398 @@
+// Workbook coordinates and operations, beside DocOp in ops.ts so a caller in another feature reaches them without
+// a ring. The schemas are in contracts/src/sheet/ops.ts.
+import type { Brand } from "@agentic-office/ids";
+
+/** <sheet sheetId> in xl/workbook.xml: unique, and kept by Excel across renames and moves. */
+export type SheetKey = Brand<number, "SheetKey">;
+/** The cellXfs index a cell's s attribute names, 0 when absent. Declared here only. */
+export type XfIndex = Brand<number, "XfIndex">;
+/** "S3": stable for a draft's lifetime, numbered by first use in tab order. Here, not in contracts, so FormatCells names it. */
+export type StyleClassId = Brand<string, "StyleClassId">;
+/** What a workbook result names where an anchor names a block: "Lines!D7", "Lines!A6:F6", "Lines!5:6", or a sheet. */
+export type SheetTarget = Brand<string, "SheetTarget">;
+
+export const MAX_ROWS = 1_048_576;
+export const MAX_COLS = 16_384;
+
+/** 1-based. */
+export interface CellAt {
+  readonly sheet: SheetKey;
+  readonly row: number;
+  readonly col: number;
+}
+export interface RangeAt {
+  readonly sheet: SheetKey;
+  readonly top: number;
+  readonly left: number;
+  readonly bottom: number;
+  readonly right: number;
+}
+export type Area = Omit<RangeAt, "sheet">;
+export type A1Parse =
+  | {
+      readonly ok: true;
+      readonly sheet: string | null;
+      readonly range: Area;
+      readonly whole: "rows" | "cols" | null;
+    }
+  | {
+      readonly ok: false;
+      readonly given: string;
+      readonly why: "syntax" | "beyond_sheet";
+      readonly didYouMean: string | null;
+    };
+
+export function columnLetters(col: number): string {
+  let out = "";
+  for (let n = col; n > 0; n = Math.floor((n - 1) / 26))
+    out = String.fromCharCode(65 + ((n - 1) % 26)) + out;
+  return out;
+}
+
+export function columnNumber(letters: string): number {
+  let n = 0;
+  for (const ch of letters.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n;
+}
+
+const CELL = /^\$?([A-Za-z]{1,3})\$?(\d{1,7})$/u;
+const COL = /^\$?([A-Za-z]{1,3})$/u;
+const ROW = /^\$?(\d{1,7})$/u;
+const SWAPPED = /^\$?(\d{1,7})\$?([A-Za-z]{1,3})$/u;
+
+type Corner =
+  | { readonly kind: "cell"; readonly row: number; readonly col: number }
+  | { readonly kind: "col"; readonly col: number }
+  | { readonly kind: "row"; readonly row: number };
+
+function corner(part: string): Corner | null {
+  const cell = CELL.exec(part);
+  if (cell !== null)
+    return { kind: "cell", row: Number(cell[2]), col: columnNumber(cell[1] ?? "") };
+  const col = COL.exec(part);
+  if (col !== null) return { kind: "col", col: columnNumber(col[1] ?? "") };
+  const row = ROW.exec(part);
+  return row === null ? null : { kind: "row", row: Number(row[1]) };
+}
+
+const span = (x: number, y: number): readonly [number, number] => [Math.min(x, y), Math.max(x, y)];
+
+/** One cell, or two corners of one kind. A lone column or row, or a cell paired with a line, is not an address. */
+function areaOf(
+  a: Corner,
+  z: Corner | undefined,
+): Omit<Extract<A1Parse, { ok: true }>, "ok" | "sheet"> | null {
+  if (z === undefined)
+    return a.kind === "cell"
+      ? { range: { top: a.row, left: a.col, bottom: a.row, right: a.col }, whole: null }
+      : null;
+  if (a.kind === "cell" && z.kind === "cell") {
+    const [top, bottom] = span(a.row, z.row);
+    const [left, right] = span(a.col, z.col);
+    return { range: { top, left, bottom, right }, whole: null };
+  }
+  if (a.kind === "col" && z.kind === "col") {
+    const [left, right] = span(a.col, z.col);
+    return { range: { top: 1, left, bottom: MAX_ROWS, right }, whole: "cols" };
+  }
+  if (a.kind === "row" && z.kind === "row") {
+    const [top, bottom] = span(a.row, z.row);
+    return { range: { top, left: 1, bottom, right: MAX_COLS }, whole: "rows" };
+  }
+  return null;
+}
+
+/** The sheet prefix and the address after it. A quoted name doubles each apostrophe inside it. */
+function splitSheet(text: string): { readonly sheet: string | null; readonly rest: string } | null {
+  if (text.startsWith("'")) {
+    const m = /^'((?:[^']|'')+)'!(.+)$/u.exec(text);
+    return m === null ? null : { sheet: (m[1] ?? "").replaceAll("''", "'"), rest: m[2] ?? "" };
+  }
+  const bang = text.lastIndexOf("!");
+  if (bang < 0) return { sheet: null, rest: text };
+  const sheet = text.slice(0, bang);
+  return sheet === "" ? null : { sheet, rest: text.slice(bang + 1) };
+}
+
+/** "6D" is D6 with its parts swapped. */
+function guess(sheet: string | null, rest: string): string | null {
+  const swapped = SWAPPED.exec(rest);
+  if (swapped === null) return null;
+  const prefix = sheet === null ? "" : `${quoteSheet(sheet)}!`;
+  return `${prefix}${(swapped[2] ?? "").toUpperCase()}${swapped[1] ?? ""}`;
+}
+
+const fail = (
+  given: string,
+  why: "syntax" | "beyond_sheet",
+  didYouMean: string | null,
+): A1Parse => ({
+  ok: false,
+  given,
+  why,
+  didYouMean,
+});
+
+/** "D6", "Lines!D6", "'FY 27 Lines'!D6:F9", "D:D", "5:7", "$D$6". "$" is accepted and dropped: an address is not a formula. */
+export function parseA1(text: string): A1Parse {
+  const split = splitSheet(text.trim());
+  if (split === null) return fail(text, "syntax", null);
+  const parts = split.rest.split(":");
+  const [a, z] = parts.map(corner);
+  const area =
+    parts.length > 2 || a === undefined || a === null || z === null ? null : areaOf(a, z);
+  if (area === null) return fail(text, "syntax", guess(split.sheet, split.rest));
+  const r = area.range;
+  if (r.top < 1 || r.left < 1 || r.bottom > MAX_ROWS || r.right > MAX_COLS)
+    return fail(text, "beyond_sheet", null);
+  return { ok: true, sheet: split.sheet, ...area };
+}
+
+/** A name needs quotes unless it is letters, digits and underscores, starts with a letter or "_", and reads as no cell. */
+export function quoteSheet(name: string): string {
+  const plain =
+    /^[A-Za-z_][A-Za-z0-9_.]*$/u.test(name) && !CELL.test(name) && !/^R\d*C\d*$/iu.test(name);
+  return plain ? name : `'${name.replaceAll("'", "''")}'`;
+}
+
+export function formatA1(r: Area, sheetName: string | null): string {
+  const prefix = sheetName === null ? "" : `${quoteSheet(sheetName)}!`;
+  if (r.top === 1 && r.bottom === MAX_ROWS)
+    return `${prefix}${columnLetters(r.left)}:${columnLetters(r.right)}`;
+  if (r.left === 1 && r.right === MAX_COLS) return `${prefix}${r.top}:${r.bottom}`;
+  const first = `${columnLetters(r.left)}${r.top}`;
+  return r.top === r.bottom && r.left === r.right
+    ? `${prefix}${first}`
+    : `${prefix}${first}:${columnLetters(r.right)}${r.bottom}`;
+}
+
+/**
+ * A string that starts with "=" is a formula. {text}: text, even with a leading "=" or zeros. {date}: "2027-04-01" or
+ * "2027-04-01T09:30". null clears the value and keeps the class. {date} becomes a serial in the workbook's own system:
+ * in 1904, days since 1904-01-01, which is 0; in 1900, serial 60 is Excel's 29 February 1900, so a date on or after
+ * 1900-03-01 is its count of days since 1899-12-30.
+ */
+export type ValueInput =
+  | number
+  | string
+  | boolean
+  | null
+  | { readonly text: string }
+  | { readonly date: string };
+export type Expect =
+  | number
+  | string
+  | boolean
+  | null
+  | readonly (readonly (number | string | boolean | null)[])[];
+
+export type SheetOp =
+  | SetCells
+  | FillFormula
+  | InsertLines
+  | DeleteLines
+  | FormatCells
+  | TabOp
+  | ChartOp
+  | SetNotes;
+
+/**
+ * Cell notes set: each item's text becomes its cell's note, null deletes it. expect: the note's text now, which a
+ * cell that holds a note needs, so a note no read showed is not overwritten.
+ */
+export interface SetNotes {
+  readonly op: "set_notes";
+  /** The call's sheet, which every note is on. */
+  readonly sheet: SheetKey;
+  readonly items: readonly {
+    readonly at: CellAt;
+    readonly text: string | null;
+    readonly expect?: string;
+  }[];
+}
+
+export interface SetCells {
+  readonly op: "set_cells";
+  readonly items: readonly {
+    readonly at: RangeAt;
+    readonly expect?: Expect;
+    readonly value?: ValueInput;
+    /** One array per row of the range. */
+    readonly values?: readonly (readonly ValueInput[])[];
+    readonly departure?: boolean;
+  }[];
+}
+export interface FillFormula {
+  readonly op: "fill";
+  /** Exactly one of formula and like. */
+  readonly fills: readonly {
+    readonly range: RangeAt;
+    readonly formula?: string;
+    readonly like?: CellAt;
+    readonly expect?: Expect;
+    readonly overwrites?: readonly CellAt[];
+  }[];
+}
+export interface InsertLines {
+  readonly op: "insert";
+  readonly sheet: SheetKey;
+  readonly axis: "rows" | "cols";
+  /** "after n" on the wire is before n + 1. */
+  readonly before: number;
+  /** 1 to 1,000. */
+  readonly count: number;
+  /** Rows: one record per new row, by column number. */
+  readonly values?: readonly Readonly<Record<number, ValueInput>>[];
+  readonly header?: string;
+  readonly formula?: string;
+  readonly numberFormat?: string;
+}
+export interface DeleteLines {
+  readonly op: "delete";
+  readonly sheet: SheetKey;
+  readonly axis: "rows" | "cols";
+  /** expect: one label per row, one header per column. */
+  readonly spans: readonly {
+    readonly first: number;
+    readonly last: number;
+    readonly expect: readonly string[];
+  }[];
+}
+export interface FormatProps {
+  readonly numberFormat?: string;
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  readonly fill?: string | null;
+  readonly color?: string | null;
+  readonly align?: "left" | "center" | "right";
+  readonly wrap?: boolean;
+}
+/** A column width in Excel's unit, characters of the default font's digit; "fit": as wide as the range's cells show. */
+export type ColumnWidth = number | "fit";
+/**
+ * style: resolved per cell when the op applies, to the class's xf whose protection equals the cell's. width sets the
+ * width of the range's columns, beside a cell format or alone.
+ */
+export type FormatTarget = {
+  readonly range: RangeAt;
+  readonly width?: ColumnWidth;
+  readonly table?: TableIn;
+} & (
+  | { readonly like: CellAt }
+  | { readonly style: StyleClassId }
+  | { readonly props: FormatProps }
+  | { readonly width: ColumnWidth }
+  | { readonly table: TableIn }
+);
+/** The range made an Excel table: its first row the header, filter buttons on it. */
+export interface TableIn {
+  /** null: "Table1", the first free. */
+  readonly name: string | null;
+  /** null: "TableStyleMedium2", Excel's default. */
+  readonly style: string | null;
+}
+/** Rows at the top and columns at the left kept in view; 0 and 0 unfreezes. */
+export interface FreezePanes {
+  readonly sheet: SheetKey;
+  readonly rows: number;
+  readonly cols: number;
+}
+/**
+ * A sheet's print set-up: titleRows, the rows printed again atop every page (null: none); fitWidth, one page
+ * wide; landscape. Each undefined keeps what the sheet has.
+ */
+export interface PrintSetup {
+  readonly sheet: SheetKey;
+  readonly titleRows?: { readonly first: number; readonly last: number } | null;
+  readonly fitWidth?: boolean;
+  readonly landscape?: boolean;
+}
+export interface FormatCells {
+  readonly op: "format";
+  readonly targets: readonly FormatTarget[];
+  readonly freeze?: FreezePanes;
+  readonly print?: PrintSetup;
+  readonly rules?: readonly RuleMove[];
+}
+/**
+ * A conditional format or a drop-down list moved to other cells: `from` its areas as the file holds them, `to`
+ * the areas it covers after; no area removes it.
+ */
+export interface RuleMove {
+  readonly kind: "conditional" | "validation";
+  readonly sheet: SheetKey;
+  readonly from: readonly RangeAt[];
+  readonly to: readonly RangeAt[];
+  /** A drop-down list's new choices as Excel writes its formula1: `"Yes,No"` typed in, or a range or a name. */
+  readonly list?: string;
+}
+export type TabOp =
+  | { readonly op: "add_sheet"; readonly name: string; readonly after: SheetKey | null }
+  | { readonly op: "rename_sheet"; readonly sheet: SheetKey; readonly to: string }
+  /** after null: first. */
+  | { readonly op: "move_sheet"; readonly sheet: SheetKey; readonly after: SheetKey | null }
+  | { readonly op: "delete_sheet"; readonly sheet: SheetKey; readonly expectUsed: string }
+  | { readonly op: "hide_sheet" | "unhide_sheet"; readonly sheet: SheetKey };
+
+/** A scatter's categories are its x values, numbers, and each series' values its y values. */
+export type ChartKind = "column" | "bar" | "line" | "pie" | "area" | "scatter";
+/** values: one row or one column of cells. name: the cell that names the series, or its text. */
+export interface ChartSeriesIn {
+  readonly values: RangeAt;
+  readonly name?: CellAt | { readonly text: string };
+}
+/** A chart's axis titles: each a text, null for none; undefined keeps an edited chart's. */
+export interface ChartAxesIn {
+  readonly categories?: string | null;
+  readonly values?: string | null;
+}
+/** Where a chart's legend sits, as c:legendPos holds it: right, top, left, bottom, top right (ECMA-376 21.2.2.95). */
+export type ChartLegendAt = "r" | "t" | "l" | "b" | "tr";
+/** Where the category axis's labels sit, as c:tickLblPos holds it (ECMA-376 21.2.2.207). */
+export type ChartTickLabels = "nextTo" | "low" | "high" | "none";
+/**
+ * A chart's legend and its category labels' place, set by a folder's save, not by sheet.chart's wire: legend
+ * null takes the legend off; each undefined keeps an edited chart's, and gives a new chart the default.
+ */
+export interface ChartLookIn {
+  readonly legend?: ChartLegendAt | null;
+  readonly tickLabels?: ChartTickLabels;
+}
+/**
+ * A chart on a sheet. chart: its number on the sheet, from 1, as a read lists it; expect: its title now, or
+ * "untitled", so a wrong number is refused. at: the cells it covers; null places it beside the sheet's content.
+ * numberFormat: the value axis's format code; null shows the values' own format.
+ */
+export type ChartOp =
+  | (ChartLookIn & {
+      readonly op: "add_chart";
+      readonly sheet: SheetKey;
+      readonly kind: ChartKind;
+      readonly title: string | null;
+      readonly categories: RangeAt | null;
+      readonly series: readonly ChartSeriesIn[];
+      readonly at: RangeAt | null;
+      readonly axes?: ChartAxesIn;
+      readonly numberFormat?: string | null;
+      /** The categories the chart answers with, drawn in the accent colour and the rest grey; a bar or column chart. */
+      readonly mark?: readonly string[];
+      /** Each point labelled with its value. */
+      readonly labels?: boolean;
+    })
+  | (ChartLookIn & {
+      readonly op: "edit_chart";
+      readonly sheet: SheetKey;
+      readonly chart: number;
+      readonly expect: string;
+      readonly title?: string | null;
+      readonly categories?: RangeAt | null;
+      readonly series?: readonly ChartSeriesIn[];
+      readonly axes?: ChartAxesIn;
+      readonly numberFormat?: string | null;
+    })
+  | {
+      readonly op: "delete_chart";
+      readonly sheet: SheetKey;
+      readonly chart: number;
+      readonly expect: string;
+    };

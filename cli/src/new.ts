@@ -1,0 +1,44 @@
+// ao new for a Word file or a workbook (a deck's is deck/new.ts): a Word file made where none is, from doc.create's
+// starter or in another file's look (core/starters/like.ts), or a workbook from doc.create's workbook starter, then
+// laid out as ao open lays out any file, so it is edited and saved as any other.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+import { docxLike, docxStarter, xlsxStarter } from "@agentic-office/service/core";
+import { aoOpen, type Asked, type Said } from "./verbs.ts";
+import { xlsxOpen } from "./xlsx/verbs.ts";
+
+const isWord = (path: string): boolean => /\.docx$/iu.test(path);
+const isBook = (path: string): boolean => /\.xlsx$/iu.test(path);
+
+/** Why ao new cannot make `file` like `like`, or null when it can. */
+function cannotMake(file: string, like: string | null): string | null {
+  if (!isWord(file) && !isBook(file))
+    return `ao: new makes a Word file, a workbook or a deck: give ${file} a name that ends in .docx, .xlsx or .pptx`;
+  if (existsSync(file)) return `ao: ${file} is there already: ao open opens it`;
+  if (like === null) return null;
+  if (isBook(file))
+    return "ao: --like takes a Word file's look; a new workbook starts with one empty sheet";
+  if (!existsSync(like)) return `ao: no file ${like}`;
+  return isWord(like) ? null : `ao: --like takes a Word file (.docx), and ${like} is not one`;
+}
+
+export async function aoNew(file: string, like: string | null, asked: Asked): Promise<Said> {
+  const why = cannotMake(file, like);
+  if (why !== null) return { exit: 2, text: why };
+  if (isBook(file)) {
+    writeFileSync(file, xlsxStarter(), { flag: "wx" });
+    const opened = await xlsxOpen(file, asked.author, false);
+    return { exit: opened.exit, text: `Made ${basename(file)}, a new workbook.\n${opened.text}` };
+  }
+  const bytes =
+    like === null ? docxStarter("letter") : docxLike(new Uint8Array(readFileSync(like)));
+  if (typeof bytes === "string")
+    return { exit: 2, text: `ao: ${like ?? file} cannot be read as a Word file: ${bytes}` };
+  writeFileSync(file, bytes, { flag: "wx" });
+  const what =
+    like === null
+      ? "a new Word file"
+      : `a new Word file in the styles, page set-up, header and footer of ${basename(like)}, with none of its text`;
+  const opened = await aoOpen(file, asked);
+  return { exit: opened.exit, text: `Made ${basename(file)}, ${what}.\n${opened.text}` };
+}

@@ -1,0 +1,302 @@
+// readPdf: the model of a file the object layer opened, read with PDFium's characters and page objects. Signatures
+// come first, since revisions and the form name them; the form reader runs last, given the pages, and the lines
+// its label finder used mark their blocks with the fields they label.
+import type {
+  EngineDoc,
+  FontFact,
+  PdfHiddenFact,
+  SignatureModel,
+} from "@agentic-office/contracts";
+import type { AnchorId, ObjRef, PageKey } from "@agentic-office/types";
+import { fileKind, type ObjectDoc } from "../objects/index.ts";
+import { readSignatures } from "../sig/signatures.ts";
+import { permissionsOf, rightsOf } from "../sig/rights.ts";
+import { readAttachments } from "./attachments.ts";
+import { bodySize, rawBlocks, type RawBlock } from "./blocks.ts";
+import { terminalFields } from "./fields.ts";
+import { fontFact } from "./fonts.ts";
+import { layersOff } from "./hidden.ts";
+import { coveredSpans } from "./lines.ts";
+import { readKept } from "./kept.ts";
+import { pageLabels } from "./labels.ts";
+import { headerOf, readMeta } from "./meta.ts";
+import type {
+  FormRead,
+  PageModel,
+  PdfAnchors,
+  PdfFormReader,
+  PdfModel,
+  TextBlock,
+  TextLine,
+} from "./model.ts";
+import { annotsOf, readNotes } from "./notes.ts";
+import { countDestinations, readOutline } from "./outline.ts";
+import { readPage, type PageRead } from "./page-read.ts";
+import { placesOf } from "./places.ts";
+import {
+  contentStreams,
+  displaySize,
+  formXObjects,
+  pageTree,
+  sizeName,
+  type PageNode,
+} from "./pages.ts";
+import { nameRepeats } from "./repeats.ts";
+import { earlierRead, keepReads } from "./reuse.ts";
+import { revisionsOf } from "./revisions.ts";
+import { readScripts } from "./scripts.ts";
+import { readStructTree } from "./tagged.ts";
+import { placeWidgets } from "./widgets.ts";
+
+export interface PdfReadParts {
+  readonly anchors: PdfAnchors;
+  readonly form: PdfFormReader;
+  /** The file this one was written from, whose page reads the pages it left alone take over (reuse.ts). */
+  readonly earlier?: ObjectDoc | null;
+}
+
+/** Each page's lines in its blocks' order, and its blocks with anchors and the fields their lines label. */
+function textOf(
+  page: PageRead,
+  blocks: readonly RawBlock[],
+  anchors: PdfAnchors,
+  labelLines: ReadonlyMap<number, AnchorId[]>,
+): { lines: TextLine[]; blocks: TextBlock[]; labelLines: PageModel["labelLines"] } {
+  const ordered = [...new Set([...blocks.flatMap((b) => b.lines), ...page.lines])];
+  const at = new Map(ordered.map((l, i) => [l, i]));
+  const lines = ordered.map((l) => {
+    const lead = l.text.length - l.text.trimStart().length;
+    const covered = coveredSpans(l, page.covered, page.chars).map((c) => ({
+      from: c.from - lead,
+      to: c.to - lead,
+    }));
+    return {
+      rect: l.rect,
+      dir: l.dir,
+      invisible: l.invisible,
+      spans: l.spans,
+      text: l.text.trim(),
+      covered,
+    };
+  });
+  const out = blocks.map((b, k): TextBlock => {
+    const ix = b.lines.map((l) => at.get(l) ?? 0);
+    const fields = [...new Set(ix.flatMap((i) => labelLines.get(i) ?? []))];
+    return {
+      anchor: anchors.anchorOf({ kind: "block", page: page.node.key, block: k }),
+      kind: b.kind,
+      rect: {
+        x0: Math.min(...b.lines.map((l) => l.rect.x0)),
+        top: Math.min(...b.lines.map((l) => l.rect.top)),
+        x1: Math.max(...b.lines.map((l) => l.rect.x1)),
+        bottom: Math.max(...b.lines.map((l) => l.rect.bottom)),
+      },
+      lines: ix,
+      text: b.text,
+      tag: b.tag,
+      fields,
+    };
+  });
+  const labelled = [...labelLines]
+    .map(([line, fields]) => ({ line, fields: [...new Set(fields)] }))
+    .sort((a, b) => a.line - b.line);
+  return { lines, blocks: out, labelLines: labelled };
+}
+
+function sharedForms(doc: ObjectDoc, nodes: readonly PageNode[]): Map<number, Set<PageKey>> {
+  const users = new Map<ObjRef, number[]>();
+  nodes.forEach((n, i) => {
+    for (const x of formXObjects(doc, n.resources)) users.set(x, [...(users.get(x) ?? []), i]);
+  });
+  const out = new Map<number, Set<PageKey>>();
+  for (const pages of users.values()) {
+    if (pages.length < 2) continue;
+    for (const i of pages) {
+      const set = out.get(i) ?? new Set<PageKey>();
+      for (const j of pages) {
+        const key = nodes[j]?.key;
+        if (j !== i && key !== undefined) set.add(key);
+      }
+      out.set(i, set);
+    }
+  }
+  return out;
+}
+
+function fontsOf(doc: ObjectDoc, pages: readonly PageRead[]): Map<ObjRef, FontFact> {
+  const out = new Map<ObjRef, FontFact>();
+  for (const p of pages)
+    for (const ref of p.fonts.keys()) {
+      if (out.has(ref)) continue;
+      const fact = fontFact(doc, ref);
+      if (fact !== null) out.set(ref, fact);
+    }
+  return out;
+}
+
+function writableOf(
+  doc: ObjectDoc,
+  kind: PdfModel["kind"],
+  signatures: readonly SignatureModel[],
+): PdfModel["writable"] {
+  if (kind !== "document") return { ok: false, why: kind };
+  return doc.xref.repaired && signatures.length > 0
+    ? { ok: false, why: "repaired_signed" }
+    : { ok: true };
+}
+
+const labelMap = (form: FormRead | null, page: number): Map<number, AnchorId[]> => {
+  const out = new Map<number, AnchorId[]>();
+  for (const l of form?.labelLines ?? [])
+    if (l.page === page) out.set(l.line, [...(out.get(l.line) ?? []), l.field]);
+  return out;
+};
+
+/** The engine, with each page's characters and objects served from its read: the form's labels read them again. */
+function servedFrom(engine: EngineDoc, reads: readonly PageRead[]): EngineDoc {
+  return {
+    pageCount: engine.pageCount,
+    chars: (i) => {
+      const r = reads[i];
+      return r === undefined ? engine.chars(i) : Promise.resolve(r.chars);
+    },
+    objects: (i) => {
+      const r = reads[i];
+      return r === undefined ? engine.objects(i) : Promise.resolve(r.objects);
+    },
+    formFields: () => engine.formFields(),
+    annots: (i) => engine.annots(i),
+    render: (i, o) => engine.render(i, o),
+    close: () => engine.close(),
+  };
+}
+
+export async function readPdf(
+  opened: { readonly doc: ObjectDoc; readonly engine: EngineDoc },
+  parts: PdfReadParts,
+): Promise<PdfModel> {
+  const { doc, engine } = opened;
+  const { anchors } = parts;
+  const nodes = pageTree(doc);
+  const fields = terminalFields(doc);
+  const signatures = readSignatures(doc, fields);
+  const tree = readStructTree(doc);
+  const reads: PageRead[] = [];
+  const earlier = earlierRead(doc, parts.earlier ?? null);
+  for (const [i, node] of nodes.entries())
+    reads.push(earlier(node, i) ?? (await readPage(doc, engine, node, i)));
+  keepReads(doc, reads);
+  const body = bodySize(reads.flatMap((r) => r.seen));
+  const named = nameRepeats(
+    reads.map((r) =>
+      rawBlocks(
+        { lines: r.seen, objects: r.objects, ref: r.node.ref, height: displaySize(r.node).h },
+        tree,
+        body,
+      ),
+    ),
+  );
+  const annots = annotsOf(doc, nodes);
+  const notes = readNotes({ doc, pages: nodes, chars: reads.map((r) => r.chars), anchors }, annots);
+  const widgets = placeWidgets(doc, nodes, fields, annots, anchors);
+  const labels = pageLabels(doc, nodes.length);
+  const shared = sharedForms(doc, nodes);
+  const pageModel = (r: PageRead, i: number, form: FormRead | null): PageModel => ({
+    key: r.node.key,
+    ref: r.node.ref,
+    label: labels[i] ?? null,
+    boxes: r.node.boxes,
+    inherited: r.node.inherited,
+    rotate: r.node.rotate,
+    userUnit: r.node.userUnit,
+    size: sizeName(r.node),
+    text: r.text,
+    blank: r.blank,
+    ...textOf(r, named[i] ?? [], anchors, labelMap(form, i)),
+    images: r.images,
+    // Given with their anchors once every other anchor is drawn, below.
+    darkBoxes: [],
+    rules: r.rules,
+    fills: r.fills,
+    strokes: r.strokes,
+    // Given with their anchors after the boxes', below.
+    places: [],
+    widgets: widgets.byPage[i] ?? [],
+    // The form area is keyed one past the page's last block, so its anchor is kept as a block's is.
+    formArea:
+      (widgets.byPage[i] ?? []).length === 0
+        ? null
+        : anchors.anchorOf({ kind: "block", page: r.node.key, block: (named[i] ?? []).length }),
+    notes: notes.filter((n) => n.page === r.node.key).map((n) => n.anchor),
+    content: { streams: contentStreams(doc, r.node), sharedWith: [...(shared.get(i) ?? [])] },
+  });
+  const first = reads.map((r, i) => pageModel(r, i, null));
+  const form = await parts.form({
+    doc,
+    engine: servedFrom(engine, reads),
+    pages: first,
+    fields,
+    signatures,
+    anchors,
+  });
+  const scripts = readScripts(doc, nodes, fields, annots);
+  // The boxes' anchors are asked after every other key, so that the anchors a file's other parts drew before boxes had
+  // any stay as they were.
+  const boxed = (form === null ? first : reads.map((r, i) => pageModel(r, i, form))).map(
+    (p, i) => ({
+      ...p,
+      darkBoxes: (reads[i]?.boxes ?? []).map((rect, box) => ({
+        anchor: anchors.anchorOf({ kind: "box", page: p.key, box }),
+        rect,
+      })),
+    }),
+  );
+  // A file with no form fields has its printed places for answers read, their anchors asked after the boxes'.
+  const pages =
+    fields.length > 0
+      ? boxed
+      : boxed.map((p, i) => ({
+          ...p,
+          places: placesOf(reads[i]?.strokes ?? [], reads[i]?.seen ?? [], body).map(
+            (found, place) => ({
+              ...found,
+              anchor: anchors.anchorOf({ kind: "place", page: p.key, place }),
+            }),
+          ),
+        }));
+  const revisions = revisionsOf(doc, signatures);
+  const hidden: PdfHiddenFact[] = [
+    ...widgets.hidden,
+    ...reads.flatMap((r) => r.hidden),
+    ...notes.filter((n) => n.hidden).map((n) => ({ fact: "hidden_note" as const, note: n.anchor })),
+    ...scripts.hidden,
+    ...layersOff(doc),
+    ...(revisions.length > 1
+      ? [{ fact: "earlier_revisions" as const, count: revisions.length - 1 }]
+      : []),
+  ];
+  const kind = fileKind(doc);
+  return {
+    header: headerOf(doc),
+    bytes: doc.bytes.length,
+    revisions,
+    xref: { last: doc.xref.last, repaired: doc.xref.repaired, linearized: doc.xref.linearized },
+    kind,
+    encryption: doc.encryption,
+    writable: writableOf(doc, kind, signatures),
+    pages,
+    fonts: fontsOf(doc, reads),
+    form: form?.form ?? null,
+    notes,
+    signatures,
+    rights: rightsOf({ signatures, form: form?.form ?? null, permissions: permissionsOf(doc) }),
+    outline: readOutline(doc, nodes),
+    destinations: countDestinations(doc),
+    attachments: readAttachments(doc, annots, notes),
+    tags: tree?.facts ?? null,
+    meta: readMeta(doc),
+    scripts: scripts.scripts,
+    hidden,
+    kept: readKept(doc, nodes, annots),
+  };
+}

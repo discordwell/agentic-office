@@ -1,0 +1,99 @@
+// The folder after a partial save: the new draft's rendering, with each line the save did not write put back as
+// the agent wrote it, so the next save needs only the fixes. A line not saved goes before the next line of its file
+// that the save wrote, kept in place or made new, or at the file's end; a block whose line the agent changed and the
+// save did not write leaves the rendering, since the agent's line stands for it.
+import type { Applied } from "@agentic-office/contracts";
+import type { FolderChange, FolderFile } from "@agentic-office/contracts/folder";
+import type { AnchorId } from "@agentic-office/types";
+import { withText } from "./file.ts";
+import { fileText, groupsOf, type Group } from "./groups.ts";
+
+interface Placed {
+  readonly group: Group;
+  /** The next line of its file that the save kept, by anchor; null: the file's end. */
+  readonly before: AnchorId | null;
+}
+
+/**
+ * The block each agent line of a saved insert made, by "file:line", from the receipts' new anchors (plan/pending.ts):
+ * a new table's lines all name the table.
+ */
+export function madeBlocks(
+  changes: readonly FolderChange[],
+  byChange: readonly (readonly number[])[],
+  receipts: readonly Applied[],
+): Map<string, AnchorId> {
+  const asked = receipts.flatMap((r) => r.asked);
+  const out = new Map<string, AnchorId>();
+  changes.forEach((c, k) => {
+    if (c.c !== "inserted") return;
+    const made = (byChange[k] ?? []).flatMap((i) => {
+      const x = asked[i];
+      return x?.kind === "insert_blocks" ? x.anchors : [];
+    });
+    c.at.forEach((at, j) => {
+      const a = made[c.blocks.length === 1 ? 0 : j];
+      if (a !== undefined) out.set(`${at.file}:${at.line}`, a);
+    });
+  });
+  return out;
+}
+
+/**
+ * The agent's groups the save did not write, each with the line it goes before: the next one the rendering draws,
+ * by its anchor or by the block a saved new line made (`made`, by "file:line").
+ */
+function unsavedOf(
+  text: string,
+  file: string,
+  lines: ReadonlySet<string>,
+  held: ReadonlySet<AnchorId>,
+  drawn: ReadonlySet<AnchorId>,
+  made: ReadonlyMap<string, AnchorId>,
+): Placed[] {
+  const out: { group: Group; before: AnchorId | null }[] = [];
+  const pending: { group: Group; before: AnchorId | null }[] = [];
+  for (const g of groupsOf(text)) {
+    if (lines.has(`${file}:${g.line}`)) {
+      const p: { group: Group; before: AnchorId | null } = { group: g, before: null };
+      pending.push(p);
+      out.push(p);
+    } else {
+      const own = g.anchor !== null && drawn.has(g.anchor) && !held.has(g.anchor) ? g.anchor : null;
+      const here = own ?? made.get(`${file}:${g.line}`) ?? null;
+      if (here !== null && drawn.has(here)) for (const p of pending.splice(0)) p.before = here;
+    }
+  }
+  return out;
+}
+
+/**
+ * `rendered`: the draft's folder after the save. `agent`: each file as the agent left it. `lines`: the agent's lines
+ * the save did not write, as "file:line". `held`: the blocks those lines stand for, which leave the rendering.
+ * `made`: the block each saved new line made (madeBlocks).
+ */
+export function keepUnsaved(
+  rendered: readonly FolderFile[],
+  agent: ReadonlyMap<string, string>,
+  lines: ReadonlySet<string>,
+  held: ReadonlySet<AnchorId>,
+  made: ReadonlyMap<string, AnchorId> = new Map(),
+): FolderFile[] {
+  return rendered.map((f) => {
+    const mine = agent.get(f.path);
+    if (!f.editable || mine === undefined) return f;
+    const groups = groupsOf(f.text);
+    const drawn = new Set(groups.flatMap((g) => (g.anchor === null ? [] : [g.anchor])));
+    const unsaved = unsavedOf(mine, f.path, lines, held, drawn, made);
+    if (unsaved.length === 0 && !groups.some((g) => g.anchor !== null && held.has(g.anchor)))
+      return f;
+    const out: Group[] = [];
+    for (const g of groups) {
+      if (g.anchor !== null)
+        out.push(...unsaved.filter((p) => p.before === g.anchor).map((p) => p.group));
+      if (g.anchor === null || !held.has(g.anchor)) out.push(g);
+    }
+    out.push(...unsaved.filter((p) => p.before === null).map((p) => p.group));
+    return withText(f, fileText(out));
+  });
+}

@@ -1,0 +1,308 @@
+// The checks' construct half. Links, controls and custom XML entries are not revisions, so rejecting a turn's changes
+// does not undo them: as comments.ts compares threads, these compare each block's links and controls, and each custom
+// XML part's entries, between base and draft, and every difference must be one the turn's live ops declared. The
+// package half states a note id used twice and a new part that nothing registers.
+import type {
+  ChangeCard,
+  CheckContext,
+  CheckStatement,
+  ConstructCounts,
+  DocState,
+} from "@agentic-office/contracts";
+import type { AnchorId, PartName } from "@agentic-office/types";
+import { AnchorMapMismatch, bindAnchors } from "../anchors/bind.ts";
+import { boxChecked, boxesIn } from "../constructs/check.ts";
+import { wrappersIn } from "../constructs/edges.ts";
+import {
+  CONTENT_TYPES_PART,
+  contentTypeOf,
+  packagePart,
+  packageParts,
+  relationshipsOf,
+} from "../opc/index.ts";
+import { parseContentTypes } from "../opc/content-types.ts";
+import { present } from "../projection/present.ts";
+import { removes } from "../revisions/read/shape.ts";
+import { viewOf } from "../projection/view.ts";
+import { slotsOf } from "../constructs/slots.ts";
+import {
+  attr,
+  CUSTOM_XML_PROPS_REL,
+  CUSTOM_XML_PROPS_TYPE,
+  customXmlParts,
+  entriesOf,
+  nameElements,
+  NOTE_PARTS,
+  readDocument,
+  related,
+  type WDoc,
+} from "../wml/index.ts";
+import { mainDocumentPart } from "../opc/index.ts";
+
+/** Each text block's links and controls, as "link <target>" and "control <tag>", sorted. */
+function wrapperFacts(state: DocState): Map<AnchorId, string> | null {
+  try {
+    const bound = bindAnchors(viewOf(state.doc), state.anchors);
+    const out = new Map<AnchorId, string>();
+    bound.stories.forEach((s) =>
+      s.story.blocks.forEach((b, i) => {
+        if (b.source.k !== "p") return;
+        const pieces = b.source.para.pieces;
+        const facts = [
+          ...wrappersIn(pieces).map((p) =>
+            p.k === "link" ? `link ${p.target}` : `control ${p.props.tag ?? ""}`,
+          ),
+          ...boxesIn(pieces).map((x, k) => `control box ${k + 1} ${boxChecked(x) ? "on" : "off"}`),
+        ].sort();
+        const anchor = s.anchors[i];
+        if (anchor !== undefined && facts.length > 0) out.set(anchor, facts.join("\u0000"));
+      }),
+    );
+    return out;
+  } catch (error) {
+    if (error instanceof AnchorMapMismatch) return null;
+    throw error;
+  }
+}
+
+/** Each custom XML part's entries by namespace; null for a part of another shape, keyed by its text. */
+function entryFacts(state: DocState): Map<string, Map<string, string> | string> {
+  const out = new Map<string, Map<string, string> | string>();
+  for (const p of customXmlParts(state.doc)) {
+    const entries = entriesOf(p);
+    out.set(
+      p.namespace,
+      entries === null ? p.tokens.source : new Map(entries.map((e) => [e.key, e.value])),
+    );
+  }
+  return out;
+}
+
+function wrapperStatements(base: DocState, draft: DocState, ctx: CheckContext): CheckStatement[] {
+  const b = wrapperFacts(base);
+  const d = wrapperFacts(draft);
+  if (b === null || d === null) return [];
+  const declared = ctx.constructs ?? [];
+  // A block the receipts say was deleted takes its links and controls with it: the delete declared that change.
+  const deleted = new Set(ctx.declared.filter((x) => x.text === null).map((x) => x.anchor));
+  const out: CheckStatement[] = [];
+  const changed = new Set<AnchorId>();
+  for (const anchor of new Set([...b.keys(), ...d.keys()])) {
+    const was = b.get(anchor) ?? "";
+    const now = d.get(anchor) ?? "";
+    if (was === now) continue;
+    changed.add(anchor);
+    if (deleted.has(anchor)) continue;
+    for (const what of ["link", "control"] as const) {
+      const differs =
+        was
+          .split("\u0000")
+          .filter((x) => x.startsWith(what))
+          .join() !==
+        now
+          .split("\u0000")
+          .filter((x) => x.startsWith(what))
+          .join();
+      if (differs && !declared.some((c) => c.kind === what && c.on === anchor))
+        out.push({ kind: "honesty.construct_undeclared", anchor, what });
+    }
+  }
+  for (const c of declared)
+    if ((c.kind === "link" || c.kind === "control") && c.on !== null && !changed.has(c.on))
+      out.push({ kind: "honesty.construct_missing", anchor: c.on, what: c.kind, key: c.key });
+  return out;
+}
+
+function entryStatements(base: DocState, draft: DocState, ctx: CheckContext): CheckStatement[] {
+  const b = entryFacts(base);
+  const d = entryFacts(draft);
+  const declared = new Set(
+    (ctx.constructs ?? []).filter((c) => c.kind === "entry").map((c) => c.key),
+  );
+  const out: CheckStatement[] = [];
+  const seen = new Set<string>();
+  for (const ns of new Set([...b.keys(), ...d.keys()])) {
+    const was = b.get(ns) ?? new Map<string, string>();
+    const now = d.get(ns) ?? new Map<string, string>();
+    if (typeof was === "string" || typeof now === "string") {
+      if (was !== now) out.push({ kind: "honesty.entry_undeclared", namespace: ns, key: "" });
+      continue;
+    }
+    for (const key of new Set([...was.keys(), ...now.keys()])) {
+      if (was.get(key) === now.get(key)) continue;
+      seen.add(`${ns} ${key}`);
+      if (!declared.has(`${ns} ${key}`))
+        out.push({ kind: "honesty.entry_undeclared", namespace: ns, key });
+    }
+  }
+  for (const key of declared)
+    if (!seen.has(key))
+      out.push({ kind: "honesty.construct_missing", anchor: null, what: "entry", key });
+  return out;
+}
+
+/** Honesty's statements about links, controls and entries. */
+export function constructStatements(
+  base: DocState,
+  draft: DocState,
+  ctx: CheckContext,
+): CheckStatement[] {
+  return [...wrapperStatements(base, draft, ctx), ...entryStatements(base, draft, ctx)];
+}
+
+/** A note id that two notes of one part share. */
+function duplicateNoteIds(draft: DocState): CheckStatement[] {
+  const out: CheckStatement[] = [];
+  const main = mainDocumentPart(draft.doc);
+  for (const kind of ["fn", "en"] as const) {
+    const k = NOTE_PARTS[kind];
+    const part = related(relationshipsOf(draft.doc, main), k.rel);
+    const xml = part === null ? null : packagePart(draft.doc, part)?.xml;
+    if (xml === null || xml === undefined) continue;
+    const n = nameElements(xml.tokens);
+    const seen = new Set<string>();
+    for (let i = 0; i < n.t.count; i++) {
+      if (n.name[i] !== `w:${k.note}`) continue;
+      const id = attr(n, i, "w", "id") ?? "";
+      if (seen.has(id)) out.push({ kind: "package.duplicate_note_id", note: kind, id });
+      seen.add(id);
+    }
+  }
+  return out;
+}
+
+/** The content type a part needs by the relationship that reaches it, for the parts the core writes. */
+const NEEDS: ReadonlyMap<string, string> = new Map([
+  [NOTE_PARTS.fn.relType, NOTE_PARTS.fn.contentType],
+  [NOTE_PARTS.en.relType, NOTE_PARTS.en.contentType],
+  [CUSTOM_XML_PROPS_REL, CUSTOM_XML_PROPS_TYPE],
+]);
+
+/**
+ * A part the draft adds that no relationship reaches, or whose content type is missing or, for a part the core writes,
+ * not the one its relationship needs: a notes part typed only by the Default for .xml is no notes part to Word.
+ */
+function unregisteredParts(base: DocState, draft: DocState): CheckStatement[] {
+  const out: CheckStatement[] = [];
+  const had = new Set(packageParts(base.doc).map((p) => p.name));
+  const tokens = packagePart(draft.doc, CONTENT_TYPES_PART)?.xml?.tokens;
+  const parsed = tokens === undefined ? null : parseContentTypes(tokens);
+  const types = parsed?.ok === true ? parsed.types : null;
+  const reached = new Map<PartName, string>();
+  // The package's own relationships reach parts too, as its core properties.
+  for (const source of [null, ...packageParts(draft.doc).map((p) => p.name)])
+    for (const r of relationshipsOf(draft.doc, source))
+      if (r.part !== null) reached.set(r.part, r.type);
+  const fresh = packageParts(draft.doc).filter(
+    (p) => !had.has(p.name) && !p.name.endsWith(".rels") && p.name !== CONTENT_TYPES_PART,
+  );
+  for (const p of fresh) {
+    const rel = reached.get(p.name);
+    if (rel === undefined)
+      out.push({ kind: "package.part_unregistered", part: p.name, missing: "relationship" });
+    const type = types === null ? null : contentTypeOf(types, p.name);
+    const need = rel === undefined ? undefined : NEEDS.get(rel);
+    if (type === null || (need !== undefined && type !== need))
+      out.push({ kind: "package.part_unregistered", part: p.name, missing: "content_type" });
+  }
+  return out;
+}
+
+/** A note id used twice, and a new part nothing registers. */
+export function constructPackageStatements(base: DocState, draft: DocState): CheckStatement[] {
+  return [...duplicateNoteIds(draft), ...unregisteredParts(base, draft)];
+}
+
+/** Note ids of every normal note, as "fn:<id>". */
+function noteIds(wdoc: WDoc): Set<string> {
+  return new Set(wdoc.noteNumbers.keys());
+}
+
+/** Each fill slot's content, by block, name and order: a control's words, whether a merge field or a tag shows. */
+function slotFacts(state: DocState): Map<string, string> {
+  const out = new Map<string, string>();
+  let bound;
+  try {
+    bound = bindAnchors(viewOf(state.doc), state.anchors);
+  } catch (error) {
+    if (error instanceof AnchorMapMismatch) return out;
+    throw error;
+  }
+  const wdoc = bound.view.wdoc;
+  const seen = new Map<string, number>();
+  for (const slot of slotsOf(bound)) {
+    const base = `${slot.anchor}|${slot.by}|${slot.name}`;
+    const k = seen.get(base) ?? 0;
+    seen.set(base, k + 1);
+    // A merge field a fill deleted in tracked mode is still a slot, in its w:del runs: it shows nothing.
+    // A {{name}} tag that doc.fill's replace_text filled is gone from its block: its key has no content in the draft.
+    const content =
+      slot.by === "tag"
+        ? "tag"
+        : slot.by === "merge_field"
+          ? removes(slot.field.revs)
+            ? ""
+            : "merge field"
+          : slot.where === "inline"
+            ? present(slot.control.children, wdoc).text
+            : slot.sdt.blocks
+                .map((b) => (b.k === "p" ? present(b.pieces, wdoc).text : ""))
+                .join("\n");
+    out.set(`${base}|${k}`, content);
+  }
+  return out;
+}
+
+/** What the card counts: new notes, links and controls that differ by block, filled slots, changed entries. */
+/** Each block where a link or a content control arrived, changed or left: the writes Word cannot track. */
+export function wrappersWritten(
+  base: DocState,
+  draft: DocState,
+): ChangeCard["notTracked"][number][] {
+  const b = wrapperFacts(base) ?? new Map<AnchorId, string>();
+  const d = wrapperFacts(draft) ?? new Map<AnchorId, string>();
+  const out: ChangeCard["notTracked"][number][] = [];
+  for (const anchor of new Set([...b.keys(), ...d.keys()])) {
+    const x = (b.get(anchor) ?? "").split("\u0000").filter((s) => s !== "");
+    const y = (d.get(anchor) ?? "").split("\u0000").filter((s) => s !== "");
+    const moved = [...x.filter((s) => !y.includes(s)), ...y.filter((s) => !x.includes(s))];
+    for (const what of ["link", "control"] as const)
+      if (moved.some((s) => s.startsWith(what))) out.push({ anchor, what });
+  }
+  return out;
+}
+
+export function constructCounts(base: DocState, draft: DocState): ConstructCounts {
+  const bs = slotFacts(base);
+  const ds = slotFacts(draft);
+  const fills = [...bs].filter(([key, text]) => ds.get(key) !== text).length;
+  const was = noteIds(readDocument(base.doc));
+  const notes = [...noteIds(readDocument(draft.doc))].filter((k) => !was.has(k)).length;
+  const b = wrapperFacts(base) ?? new Map<AnchorId, string>();
+  const d = wrapperFacts(draft) ?? new Map<AnchorId, string>();
+  let links = 0;
+  let controls = 0;
+  for (const anchor of new Set([...b.keys(), ...d.keys()])) {
+    const x = (b.get(anchor) ?? "").split("\u0000").filter((s) => s !== "");
+    const y = (d.get(anchor) ?? "").split("\u0000").filter((s) => s !== "");
+    const gone = x.filter((s) => !y.includes(s));
+    const fresh = y.filter((s) => !x.includes(s));
+    const count = (what: string): number =>
+      Math.max(
+        gone.filter((s) => s.startsWith(what)).length,
+        fresh.filter((s) => s.startsWith(what)).length,
+      );
+    links += count("link");
+    controls += count("control");
+  }
+  const be = entryFacts(base);
+  const de = entryFacts(draft);
+  let entries = 0;
+  for (const ns of new Set([...be.keys(), ...de.keys()])) {
+    const x = be.get(ns) ?? new Map<string, string>();
+    const y = de.get(ns) ?? new Map<string, string>();
+    if (typeof x === "string" || typeof y === "string") continue;
+    for (const key of new Set([...x.keys(), ...y.keys()])) if (x.get(key) !== y.get(key)) entries++;
+  }
+  return { notes, links, controls, fills, entries };
+}

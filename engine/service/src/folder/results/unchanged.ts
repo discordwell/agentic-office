@@ -1,0 +1,64 @@
+// What a save proves it left as it was, from v1's surface facts over every batch's receipt: a story or part is
+// unchanged only when every receipt proves it so. "Every other block" is said unless a table row or column came or
+// went, which changes its table: a block that came or went moves the lines after it, which `rewritten` names, and
+// changes no other block. A comment is said only when its block did not change.
+import type { Applied } from "@agentic-office/contracts";
+import type { FolderBase, FolderChange, Unchanged } from "@agentic-office/contracts/folder";
+import type { AnchorId } from "@agentic-office/types";
+import { isHeaderFooter, noteCounts } from "../docx/render/notes.ts";
+
+function anchorsOf(c: FolderChange): readonly AnchorId[] {
+  switch (c.c) {
+    case "deleted":
+      return c.anchors;
+    case "inserted":
+      return [];
+    case "rows":
+    case "column":
+      return [c.table];
+    case "text":
+    case "format":
+    case "moved":
+      return [c.anchor];
+  }
+}
+
+export function unchangedOf(
+  base: FolderBase,
+  changes: readonly FolderChange[],
+  receipts: readonly Applied[],
+): Unchanged | null {
+  if (receipts.length === 0) return null;
+  const facts = receipts.flatMap((r) => r.surfaces);
+  const proven = (key: string): boolean =>
+    facts.some((f) => surfaceKey(f.surface) === key) &&
+    facts.every((f) => surfaceKey(f.surface) !== key || f.state === "proven_unchanged");
+  const stories = [
+    ...new Set(facts.flatMap((f) => ("story" in f.surface ? [f.surface.story] : []))),
+  ];
+  const parts = [...new Set(facts.flatMap((f) => ("part" in f.surface ? [f.surface.part] : [])))];
+  const blocks = [...base.blocks.values()].map((b) => b.block);
+  const notes = noteCounts(blocks);
+  const changed = new Set(changes.flatMap(anchorsOf));
+  const threads = blocks.flatMap((b) =>
+    "text" in b ? b.comments.filter((c) => c.replyTo === null).map(() => b.anchor) : [],
+  );
+  const headers = stories.filter(isHeaderFooter);
+  return {
+    everyOtherBlock: changes.every(
+      (c) =>
+        c.c !== "rows" &&
+        c.c !== "column" &&
+        (c.c !== "deleted" || c.anchors.every((a) => base.blocks.get(a)?.block.kind !== "row")),
+    ),
+    headersFooters: headers.length > 0 && headers.every((s) => proven(`story:${s}`)),
+    footnotes: proven("story:fn") ? notes.footnotes : 0,
+    endnotes: proven("story:en") ? notes.endnotes : 0,
+    comments: { kept: threads.filter((a) => !changed.has(a)).length, of: threads.length },
+    parts: parts.filter((p) => proven(`part:${p}`)).length,
+  };
+}
+
+function surfaceKey(s: Applied["surfaces"][number]["surface"]): string {
+  return "story" in s ? `story:${s.story}` : `part:${s.part}`;
+}

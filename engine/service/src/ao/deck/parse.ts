@@ -1,0 +1,328 @@
+// A slide file read back into its tree: the forms render.ts writes, and the forms the guide gives for new pieces and
+// new slides. Two spaces are one depth; a piece's children are the lines deeper than it, up to the next line at its
+// depth or above. An anchor the base knows as a piece starts a piece; any other a paragraph.
+import {
+  lineTail,
+  pieceHeadOf,
+  SIZES_KEY,
+  splitList,
+  splitValues,
+  unescapeCells,
+} from "./parse-line.ts";
+import type {
+  ChartNode,
+  FlagNode,
+  HeadNode,
+  ItemNode,
+  Known,
+  ParaNode,
+  PieceNode,
+  RowNode,
+  SlideDoc,
+} from "./tree.ts";
+
+interface Line {
+  readonly n: number;
+  readonly depth: number;
+  readonly s: string;
+}
+
+const ANCHORED = /^\{([a-z0-9]+)\}(?: (.*))?$/u;
+
+/** The file's lines with their depth; blank lines dropped. */
+function linesOf(text: string): Line[] {
+  return text.split("\n").flatMap((raw, i) => {
+    const t = raw.replace(/\r$/u, "");
+    // A tab in the indent is one depth; a tab in the words is the words' own.
+    const indent = /^[ \t]*/u.exec(t)?.[0] ?? "";
+    const s = t.slice(indent.length);
+    if (s.trim() === "") return [];
+    const width = indent.replace(/\t/gu, "  ").length;
+    return [{ n: i + 1, depth: Math.floor(width / 2), s }];
+  });
+}
+
+/** The head line's parts: anchor, layout, section, hidden. */
+export function headOf(s: string): HeadNode {
+  const parts = s.replace(/^#\s*/u, "").split(" · ");
+  const anchor = /^\{([a-z0-9]+)\}/u.exec(parts[0] ?? "")?.[1] ?? null;
+  const quoted = (key: string): string | null => {
+    const part = parts.find((x) => x.startsWith(`${key} `));
+    if (part === undefined) return null;
+    const v = part.slice(key.length + 1).trim();
+    return /^".*"$/u.test(v) ? v.slice(1, -1) : v;
+  };
+  return {
+    anchor,
+    layout: quoted("layout"),
+    section: quoted("section"),
+    hidden: parts.some((x) => x.trim() === "hidden"),
+  };
+}
+
+/**
+ * The bullet a paragraph's words start with: the one the base drew for its anchor, or a common glyph on a new line. A
+ * paragraph the base drew no bullet for keeps its words whole: "9. " typed in the file is its words.
+ */
+function withoutBullet(s: string, anchor: string | null, known: Known): string {
+  const drawn = anchor === null ? undefined : known.bullets.get(anchor);
+  if (drawn !== undefined && s.startsWith(`${drawn} `)) return s.slice(drawn.length + 1);
+  if (anchor !== null) return s;
+  return s.replace(/^(?:[•◦▪▫‣⁃–—*●○■□➢✓-]|\d{1,2}[.)])\s+/u, "");
+}
+
+const CHART_KEY =
+  /^(title|categories|legend|text size|(?:category|value|date|series) axis title): ?(.*)$/u;
+/** A series line's last part `colour accent1`: the series' colour, where it has one the line names. */
+const COLOUR = /(?:^|·)\s*colour:?\s+([^·]+?)\s*$/u;
+
+function chartLine(chart: ChartDraft, l: Line): boolean {
+  const series = /^series "(.*)": ?(.*)$/u.exec(l.s);
+  if (series !== null) {
+    const rest = series[2] ?? "";
+    const c = COLOUR.exec(rest);
+    const { list, cut } = splitValues(c === null ? rest : rest.slice(0, c.index));
+    const colour = c === null ? null : (c[1] ?? "").trim();
+    chart.series.push({ name: lineTail(series[1] ?? ""), colour, values: list, cut, line: l.n });
+    return true;
+  }
+  if (/^and \d+ more series/u.test(l.s)) return true;
+  const label = /^label "(.*)" (\d+): ?(.*)$/u.exec(l.s);
+  if (label !== null) {
+    const [series, point, text] = [label[1] ?? "", Number(label[2]), label[3] ?? ""];
+    chart.labels.push({ series: lineTail(series), point, text: lineTail(text), line: l.n });
+    return true;
+  }
+  const m = CHART_KEY.exec(l.s);
+  if (m === null) return false;
+  const [key, value] = [m[1] ?? "", m[2] ?? ""];
+  if (key === "title") chart.title = { text: lineTail(value), line: l.n };
+  else if (key === "legend") chart.legend = { text: value.trim(), line: l.n };
+  else if (key === SIZES_KEY) chart.sizes = { text: value.trim(), line: l.n };
+  else if (key === "categories") chart.categories = { ...splitList(value), line: l.n };
+  else if (key.endsWith("axis title"))
+    chart.axes.push({ axis: key.split(" ")[0] ?? "", text: lineTail(value), line: l.n });
+  return true;
+}
+
+interface ChartDraft {
+  title: ChartNode["title"];
+  axes: { axis: string; text: string; line: number }[];
+  categories: ChartNode["categories"];
+  series: ChartNode["series"][number][];
+  labels: ChartNode["labels"][number][];
+  legend: ChartNode["legend"];
+  sizes: ChartNode["sizes"];
+}
+
+interface Draft {
+  paras: ParaNode[];
+  rows: RowNode[];
+  chart: ChartDraft | null;
+  alt: PieceNode["alt"];
+  altTitle: PieceNode["altTitle"];
+  flags: FlagNode[];
+  members: PieceNode[];
+  items: { fields: { key: string; value: string }[]; line: number }[];
+  /** A pieces block, whose children are its items. */
+  readonly pieces: boolean;
+}
+
+const isChart = (label: string): boolean => /^chart\b|· chart\b|^\S+ · chart/u.test(label);
+
+/** A ⚑ line, under the paragraph above it when it sits deeper than that paragraph. */
+function flag(draft: Draft, l: Line, d: number): void {
+  const prev = draft.paras.at(-1);
+  const under = prev !== undefined && l.depth > d + prev.level ? prev.anchor : null;
+  draft.flags.push({ text: l.s, line: l.n, paragraph: under });
+}
+
+/** One child line of a piece at depth d; returns how many lines it took (a member takes its own children). */
+function child(draft: Draft, lines: readonly Line[], k: number, d: number, known: Known): number {
+  const l = lines[k];
+  if (l === undefined) return 1;
+  if (l.s.startsWith("⚑")) {
+    flag(draft, l, d);
+    return 1;
+  }
+  if (l.depth === d + 1 && l.s.startsWith("alt title:")) {
+    draft.altTitle = { text: lineTail(l.s.slice(10).trimStart()), line: l.n };
+    return 1;
+  }
+  if (l.depth === d + 1 && l.s.startsWith("alt:")) {
+    draft.alt = { text: lineTail(l.s.slice(4).trimStart()), line: l.n };
+    return 1;
+  }
+  if (l.s.startsWith("|")) {
+    draft.rows.push({ cells: unescapeCells(l.s), line: l.n });
+    return 1;
+  }
+  if (draft.chart !== null && l.depth === d + 1 && chartLine(draft.chart, l)) return 1;
+  if (draft.pieces) return item(draft, l);
+  const m = ANCHORED.exec(l.s);
+  if (m !== null && known.pieces.has(m[1] ?? "")) {
+    const end = blockEnd(lines, k);
+    draft.members.push(pieceOf(lines.slice(k, end), known));
+    return end - k;
+  }
+  const anchor = m === null ? null : (m[1] ?? null);
+  const words = m === null ? l.s : (m[2] ?? "");
+  draft.paras.push({
+    anchor,
+    level: Math.max(1, l.depth - d),
+    text: lineTail(withoutBullet(words, anchor, known)),
+    line: l.n,
+  });
+  return 1;
+}
+
+function item(draft: Draft, l: Line): number {
+  const m = /^(- )?([a-z]+): ?(.*)$/u.exec(l.s);
+  if (m === null) {
+    draft.items.at(-1)?.fields.push({ key: "text", value: lineTail(l.s.replace(/^- /u, "")) });
+    return 1;
+  }
+  const field = { key: m[2] ?? "", value: lineTail(m[3] ?? "") };
+  if (m[1] !== undefined || draft.items.length === 0)
+    draft.items.push({ fields: [field], line: l.n });
+  else draft.items.at(-1)?.fields.push(field);
+  return 1;
+}
+
+/** The index after a block that starts at k: the next line at its depth or above. */
+function blockEnd(lines: readonly Line[], k: number): number {
+  const d = lines[k]?.depth ?? 0;
+  let end = k + 1;
+  while (end < lines.length && (lines[end]?.depth ?? 0) > d) end++;
+  return end;
+}
+
+/** A piece and its children, from its block's lines. */
+function pieceOf(block: readonly Line[], known: Known): PieceNode {
+  const [first, ...rest] = block;
+  if (first === undefined) throw new Error("an empty block");
+  const head = pieceHeadOf(first.s);
+  const draft: Draft = {
+    paras: [],
+    rows: [],
+    chart:
+      isChart(head.label) ||
+      head.kind === "chart" ||
+      (head.kind === "placeholder" && /^chart\b/u.test(head.text ?? ""))
+        ? {
+            title: null,
+            axes: [],
+            categories: null,
+            series: [],
+            labels: [],
+            legend: null,
+            sizes: null,
+          }
+        : null,
+    alt: null,
+    altTitle: null,
+    flags: [],
+    members: [],
+    items: [],
+    pieces:
+      head.kind === "pieces" || (head.kind === "placeholder" && /^pieces\b/u.test(head.text ?? "")),
+  };
+  for (let k = 0; k < rest.length;) k += child(draft, rest, k, first.depth, known);
+  const c = draft.chart;
+  const chart: ChartNode | null =
+    c === null || (c.categories === null && c.series.length === 0 && c.title === null) ? null : c;
+  const items: ItemNode[] = draft.items;
+  return {
+    ...head,
+    line: first.n,
+    depth: first.depth,
+    paras: draft.paras,
+    rows: draft.rows,
+    chart,
+    alt: draft.alt,
+    altTitle: draft.altTitle,
+    flags: draft.flags,
+    members: draft.members,
+    items,
+  };
+}
+
+function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
+  const [first, ...rest] = block;
+  const anchor = /^notes \{([a-z0-9]+)\}/u.exec(first?.s ?? "")?.[1] ?? null;
+  const draft: Draft = {
+    paras: [],
+    rows: [],
+    chart: null,
+    alt: null,
+    altTitle: null,
+    flags: [],
+    members: [],
+    items: [],
+    pieces: false,
+  };
+  for (let k = 0; k < rest.length;) k += child(draft, rest, k, 0, known);
+  const inline = /^notes(?: \{[a-z0-9]+\})?: ?(.+)$/u.exec(first?.s ?? "")?.[1];
+  const paras =
+    inline === undefined || inline === "none"
+      ? draft.paras
+      : [{ anchor: null, level: 1, text: lineTail(inline), line: first?.n ?? 0 }, ...draft.paras];
+  return { anchor, paras };
+}
+
+/** Whether a line at the left edge starts a block of a new slide: a piece, a new piece, notes, or a placeholder. */
+function startsBlock(s: string, places: readonly string[]): boolean {
+  if (/^[{#]|^(?:text box|table|chart|pieces|notes)\b/u.test(s)) return true;
+  const name = /^([A-Za-z][\w ]*):/u.exec(s)?.[1];
+  return name !== undefined && places.includes(name);
+}
+
+/**
+ * A new slide's lines with a list, items or notes written at the left edge under the block above them: each such line
+ * and the lines after it go one level in, up to the next line that starts a block.
+ */
+function underBlocks(lines: readonly Line[], places: readonly string[]): Line[] {
+  let shift = 0;
+  let open = false;
+  return lines.map((l) => {
+    if (l.depth === 0 && startsBlock(l.s, places)) {
+      shift = 0;
+      open = true;
+      return l;
+    }
+    if (l.depth === 0 && open) shift = 1;
+    return shift === 0 ? l : { ...l, depth: l.depth + shift };
+  });
+}
+
+export function parseSlide(
+  text: string,
+  known: Known,
+  layouts: Readonly<Record<string, readonly string[]>> = {},
+): SlideDoc {
+  const lines = linesOf(text);
+  const head = lines[0]?.s.startsWith("#") === true ? headOf(lines[0].s) : null;
+  const rest = head === null ? lines : lines.slice(1);
+  const places = head?.layout == null ? [] : (layouts[head.layout] ?? []);
+  const body = head?.anchor == null ? underBlocks(rest, places) : rest;
+  const pieces: PieceNode[] = [];
+  const strays: { line: number; why: string }[] = [];
+  let notes: SlideDoc["notes"] = null;
+  for (let k = 0; k < body.length;) {
+    const end = blockEnd(body, k);
+    const block = body.slice(k, end);
+    const l = body[k];
+    k = end;
+    if (l === undefined) continue;
+    if (/^notes(?: \{[a-z0-9]+\})?:/u.test(l.s)) notes = notesOf(block, known);
+    else if (l.depth > 0)
+      strays.push({ line: l.n, why: "it is indented with no line above it to belong to" });
+    else {
+      const m = ANCHORED.exec(l.s);
+      if (m !== null && !known.pieces.has(m[1] ?? ""))
+        strays.push({ line: l.n, why: `{${m[1] ?? ""}} is not a piece of this deck` });
+      else pieces.push(pieceOf(block, known));
+    }
+  }
+  return { head, pieces, notes, strays };
+}

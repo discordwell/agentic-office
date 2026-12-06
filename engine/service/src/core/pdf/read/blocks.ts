@@ -1,0 +1,248 @@
+// A page's blocks: a tagged page whose tags cover every character takes its blocks and reading order from the tag
+// tree, with artifacts placed by geometry; any other page reads by layout.ts. Headers and footers, which need the
+// other pages, are named afterwards by repeats.ts. A block's anchor comes from the anchors seam (PdfAnchors), by page
+// and block index.
+import type { EngineDoc, PdfBlockKind } from "@agentic-office/contracts";
+import type { ObjRef } from "@agentic-office/types";
+import { kindOf, layoutOf, LIST_MARKER, SMALL_RATIO, type PageLayout } from "./kinds.ts";
+import { paragraphs, pitches, readingOrder, type Item } from "./layout.ts";
+import type { LineInfo } from "./lines.ts";
+import { blockElement, kindOfTag, type StructTree } from "./tagged.ts";
+import { rowOrder, tablesOf } from "./tables.ts";
+
+type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
+
+/** A block before its anchor: its lines in order, its kind and its tag. */
+export interface RawBlock {
+  readonly lines: readonly LineInfo[];
+  readonly kind: PdfBlockKind;
+  readonly tag: string | null;
+  readonly text: string;
+}
+
+const join = (lines: readonly LineInfo[]): string =>
+  lines
+    .map((l) => l.text.trim())
+    .filter((t) => t !== "")
+    .join(" ");
+
+/** The most common font size of the visible text, by characters: a document's, so a page of fine print reads true. */
+export function bodySize(lines: readonly LineInfo[]): number {
+  const visible = lines.filter((l) => !l.invisible);
+  const counts = new Map<number, number>();
+  for (const l of visible.length > 0 ? visible : lines)
+    counts.set(l.size, (counts.get(l.size) ?? 0) + l.text.length);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10;
+}
+
+const box = (ls: readonly LineInfo[]): Item["rect"] => ({
+  x0: Math.min(...ls.map((l) => l.rect.x0)),
+  top: Math.min(...ls.map((l) => l.rect.top)),
+  x1: Math.max(...ls.map((l) => l.rect.x1)),
+  bottom: Math.max(...ls.map((l) => l.rect.bottom)),
+});
+
+const topDown = (a: LineInfo, b: LineInfo): number =>
+  a.rect.top - b.rect.top || a.rect.x0 - b.rect.x0;
+
+/**
+ * The lines of each form XObject that draws only small print: a stamp or a seal, one block whatever its sizes and
+ * weights. A form that draws body text, as when a writer wraps a whole page in one, is no stamp.
+ */
+function stamps(
+  lines: readonly LineInfo[],
+  objects: readonly PageObject[],
+  body: number,
+): LineInfo[][] {
+  const forms = new Set(objects.flatMap((o) => (o.kind === "form" ? [o.index] : [])));
+  const byForm = new Map<number, LineInfo[]>();
+  for (const l of lines)
+    for (const obj of new Set(l.chars.map((p) => p.c.obj)))
+      if (forms.has(obj)) byForm.set(obj, [...(byForm.get(obj) ?? []), l]);
+  return [...byForm].flatMap(([obj, ls]) =>
+    ls.length > 1 &&
+    ls.every((l) => l.size < SMALL_RATIO * body && l.chars.every((p) => p.c.obj === obj))
+      ? [[...ls].sort(topDown)]
+      : [],
+  );
+}
+
+function geometric(
+  lines: readonly LineInfo[],
+  objects: readonly PageObject[],
+  layout: PageLayout,
+): RawBlock[] {
+  const tables = tablesOf(lines, objects);
+  const inTable = new Set(tables.flat());
+  const free = lines.filter((l) => !inTable.has(l));
+  const sealed = stamps(free, objects, layout.body);
+  const inStamp = new Set(sealed.flat());
+  const items: Item[] = [
+    ...tables.map((t) => ({ rect: box(t), lines: rowOrder(t), whole: true })),
+    ...sealed.map((s) => ({ rect: box(s), lines: s, whole: true })),
+    ...free.filter((l) => !inStamp.has(l)).map((l) => ({ rect: l.rect, lines: [l], whole: false })),
+  ];
+  const ordered = readingOrder(items, layout.body);
+  const column = { width: layout.mainX1 - layout.mainX0, body: layout.body };
+  return paragraphs(ordered, pitches(lines), column).map((ls) => {
+    const text = join(ls);
+    const table = ls.length > 0 && ls.every((l) => inTable.has(l));
+    return {
+      lines: ls,
+      kind: table ? "table" : kindOf({ lines: ls, text, layout }),
+      tag: null,
+      text,
+    };
+  });
+}
+
+/** Each line's block element when every character is tagged or an artifact; null when the tags do not cover the page. */
+function taggedLines(
+  lines: readonly LineInfo[],
+  tree: StructTree,
+  page: ObjRef,
+): Map<LineInfo, number | null> | null {
+  const mcids = tree.byPage.get(page);
+  if (mcids === undefined || mcids.size === 0) return null;
+  const out = new Map<LineInfo, number | null>();
+  for (const line of lines) {
+    const votes = new Map<number, number>();
+    let artifacts = 0;
+    for (const p of line.chars) {
+      const element = p.c.mcid >= 0 ? mcids.get(p.c.mcid) : undefined;
+      const block = element === undefined ? null : blockElement(tree, element);
+      if (block !== null) votes.set(block, (votes.get(block) ?? 0) + 1);
+      else if (p.c.artifact) artifacts++;
+      else return null;
+    }
+    const best = [...votes].sort((a, b) => b[1] - a[1])[0];
+    out.set(line, best === undefined || artifacts > best[1] ? null : best[0]);
+  }
+  return out;
+}
+
+const STRUCTURAL = new Set(["list_item", "table", "caption"]);
+
+/**
+ * A sentence the tags break in two, set in one style, whose second part runs on in lower case within two lines:
+ * "Der Schweizerische Bundesrat" then "verordnet:" read as one block. A list marker ("c)") starts its own.
+ */
+const runsOn = (a: LineInfo | undefined, b: LineInfo | undefined): boolean =>
+  a !== undefined &&
+  b !== undefined &&
+  a.dir === 0 &&
+  b.dir === 0 &&
+  Math.abs(a.size - b.size) < 0.5 &&
+  a.bold === b.bold &&
+  a.italic === b.italic &&
+  Math.abs(a.rect.x0 - b.rect.x0) <= a.size &&
+  b.base > a.base &&
+  b.base - a.base <= 2 * a.size &&
+  !/[.:;!?]$/u.test(a.text.trim()) &&
+  /^\p{Ll}/u.test(b.text.trim()) &&
+  !LIST_MARKER.test(`${b.text.trim()} `);
+
+/**
+ * Tag order and grouping, the tag's kind where it says list item, table or caption, and the print's kind elsewhere:
+ * writers tag a title or a numbered paragraph by its style, and their style names say little. A table reads row by
+ * row.
+ */
+function tagged(
+  lines: readonly LineInfo[],
+  byLine: ReadonlyMap<LineInfo, number | null>,
+  tree: StructTree,
+  layout: PageLayout,
+  rest: (artifacts: readonly LineInfo[]) => RawBlock[],
+): RawBlock[] {
+  const groups = new Map<number, LineInfo[]>();
+  for (const line of [...lines].sort(topDown)) {
+    const e = byLine.get(line);
+    if (e !== null && e !== undefined) groups.set(e, [...(groups.get(e) ?? []), line]);
+  }
+  const printed = (ls: readonly LineInfo[], tag: string): RawBlock => {
+    const text = join(ls);
+    return { lines: ls, kind: kindOf({ lines: ls, text, layout }), tag, text };
+  };
+  const fromTags: RawBlock[] = [];
+  const ordered = [...groups].sort(
+    (a, b) => (tree.elements[a[0]]?.order ?? 0) - (tree.elements[b[0]]?.order ?? 0),
+  );
+  for (const [e, ls] of ordered) {
+    const type = tree.elements[e]?.type ?? "";
+    const byTag = kindOfTag(type);
+    const prev = fromTags.at(-1);
+    const prevTag = prev?.tag ?? "";
+    if (byTag === "table") {
+      const rows = rowOrder(ls);
+      fromTags.push({ lines: rows, kind: "table", tag: type, text: join(rows) });
+    } else if (STRUCTURAL.has(byTag))
+      fromTags.push({ lines: ls, kind: byTag, tag: type, text: join(ls) });
+    else if (
+      prev !== undefined &&
+      !STRUCTURAL.has(kindOfTag(prevTag)) &&
+      runsOn(prev.lines.at(-1), ls[0])
+    )
+      fromTags[fromTags.length - 1] = printed([...prev.lines, ...ls], prevTag);
+    else fromTags.push(printed(ls, type));
+  }
+  const artifacts = rest(lines.filter((l) => byLine.get(l) === null));
+  const topOf = (b: RawBlock): number => Math.min(...b.lines.map((l) => l.rect.top));
+  const firstTop = Math.min(...fromTags.map(topOf));
+  return [
+    ...artifacts.filter((b) => topOf(b) < firstTop),
+    ...fromTags,
+    ...artifacts.filter((b) => topOf(b) >= firstTop),
+  ];
+}
+
+/** The second block starts within a line under the first's last line, in its column. */
+function follows(a: RawBlock, b: RawBlock): boolean {
+  const last = a.lines.at(-1);
+  const first = b.lines[0];
+  if (last === undefined || first === undefined) return false;
+  const gap = first.rect.top - last.rect.bottom;
+  const [ea, eb] = [box(a.lines), box(b.lines)];
+  return gap >= -1 && gap <= last.size && Math.min(ea.x1, eb.x1) > Math.max(ea.x0, eb.x0);
+}
+
+/**
+ * Small print set under a heading, in its column, is that heading's text, as a law's legislative history is: notes,
+ * footnotes and stamps have no heading of their own.
+ */
+function underHeadings(blocks: readonly RawBlock[]): RawBlock[] {
+  const out: RawBlock[] = [];
+  let lead: RawBlock | undefined;
+  for (const b of blocks) {
+    const promote = b.kind === "other" && lead !== undefined && follows(lead, b);
+    const next: RawBlock = promote ? { ...b, kind: "paragraph" } : b;
+    out.push(next);
+    lead = promote || next.kind === "heading" ? next : undefined;
+  }
+  return out;
+}
+
+export interface PageText {
+  readonly lines: readonly LineInfo[];
+  readonly objects: readonly PageObject[];
+  readonly ref: ObjRef;
+  /** The page's height as displayed. */
+  readonly height: number;
+}
+export interface RawPage {
+  readonly blocks: readonly RawBlock[];
+  readonly layout: PageLayout;
+  readonly height: number;
+}
+
+/** The page's blocks in reading order, before headers and footers are named; `body` is the document's size. */
+export function rawBlocks(page: PageText, tree: StructTree | null, body: number): RawPage {
+  const layout = layoutOf(page.lines, body);
+  const geo = (ls: readonly LineInfo[]): RawBlock[] => geometric(ls, page.objects, layout);
+  const byLine = tree === null ? null : taggedLines(page.lines, tree, page.ref);
+  const { height } = page;
+  const blocks =
+    tree !== null && byLine !== null && [...byLine.values()].some((e) => e !== null)
+      ? tagged(page.lines, byLine, tree, layout, geo)
+      : geo(page.lines);
+  return { blocks: underHeadings(blocks), layout, height };
+}

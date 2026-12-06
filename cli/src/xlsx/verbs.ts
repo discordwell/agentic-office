@@ -1,0 +1,279 @@
+// ao open, save, undo and close on a workbook. Open lays the folder out from the file and prints its guide and its
+// files; again on an unchanged file it keeps the agent's edits, and on a file a person changed it lays the file out
+// anew and names the edits it dropped. Save writes every changed line in one turn of the workbook session, prints the
+// receipt and lays the folder out again, each cell, row or note line it did not write kept as the agent wrote it; it
+// refuses when the file changed since the layout. Undo puts the file back as it was before the last save.
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import type { Problem } from "@agentic-office/service/ao/xlsx";
+import { DiskVersionDoor } from "@agentic-office/host/door";
+import { limitOf, type Limit } from "../limit.ts";
+import { aoPorts } from "../ports.ts";
+import { newHost } from "@agentic-office/host/session";
+import {
+  pathsOf,
+  readHost,
+  readUndos,
+  writeHost,
+  writeUndos,
+  type HostRecord,
+  type Paths,
+} from "@agentic-office/host/state";
+import { filesUnder } from "@agentic-office/host/store";
+import { closedAfter, closeFolder, type Said } from "../verbs.ts";
+import { sendAgain } from "./again.ts";
+import { collectEdits } from "./collect.ts";
+import { openSheetTurn } from "./engine.ts";
+import {
+  editedSince,
+  laidOutNow,
+  nowText,
+  readBase,
+  unsavedOf,
+  writeLayout,
+  type XlsxBase,
+} from "./folder.ts";
+import { keptLines } from "./kept.ts";
+import type { WorkbookLayout } from "./layout.ts";
+import { openedLines } from "./lines.ts";
+import { xlsxReceipt } from "./receipt.ts";
+import { callsOf, type Sent } from "./send.ts";
+import { workedOutAgain } from "./stale.ts";
+import { sendWithin } from "./within.ts";
+import { wentInto } from "./went.ts";
+
+const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
+const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
+  ...h,
+  author: author ?? h.author,
+});
+const CHANGED = (name: string): string =>
+  `Not saved: ${name} changed on disk since the folder was laid out, and nothing was written. Run ao open on it to bring those changes into the folder.`;
+
+/** `env` and `limit` reach the engine, which runs only on a file changed since its folder was laid out. */
+export async function xlsxOpen(
+  file: string,
+  author: string | null,
+  fresh: boolean,
+  env: NodeJS.ProcessEnv = {},
+  limit: Limit = limitOf(env),
+): Promise<Said> {
+  const p = pathsOf(file);
+  if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
+  const host = readHost(p);
+  if (host === null && existsSync(p.folder))
+    return said(
+      2,
+      `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
+    );
+  if (fresh) for (const path of filesUnder(p.folder)) rmSync(join(p.folder, path));
+  const h = withAuthor(host ?? newHost(), author);
+  writeHost(p, h);
+  const base = fresh ? null : readBase(p);
+  const moved =
+    base !== null && new DiskVersionDoor(p, h.file, null).onDisk().version !== base.version;
+  const worked = moved ? await workedOutAgain(p, h, base.version, env, limit) : null;
+  const now = laidOutNow(p, h);
+  if (typeof now === "string") return said(2, `ao: ${p.name} cannot be opened: ${now}`);
+  const edits = base === null ? [] : unsavedOf(p, base);
+  let first: string | null = fresh
+    ? `The folder was laid out anew from ${p.name}; edits no save took are gone.`
+    : null;
+  if (base !== null && base.version === now.version) {
+    const kept = new Map(
+      edits.flatMap((path) => {
+        const text = nowText(p, path);
+        return text === null ? [] : [[path, text] as const];
+      }),
+    );
+    writeLayout(p, now.version, now.layout, kept);
+    first =
+      edits.length === 0
+        ? `${p.name} has not changed since the folder was laid out.`
+        : `${p.folder}/ holds edits no save took: ${edits.join(", ")}. ${p.name} has not changed since.`;
+  } else {
+    writeLayout(p, now.version, now.layout);
+    if (base !== null)
+      first = `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is${edits.length === 0 ? "" : `, and your edits in ${edits.join(", ")} were not kept: make them again`}.`;
+  }
+  const head = [first, worked].filter((x) => x !== null);
+  return said(0, ...head, ...openedLines(p.folder, now.layout));
+}
+
+export async function xlsxSave(
+  file: string,
+  author: string | null,
+  env: NodeJS.ProcessEnv,
+  close: boolean,
+  limit: Limit = limitOf(env),
+): Promise<Said> {
+  const s = await saved(file, author, env, limit);
+  if (!close || s.exit !== 0) return close ? closedAfter(file, s) : s;
+  const p = pathsOf(file);
+  const base = readBase(p);
+  const left = base === null ? [] : unsavedOf(p, base);
+  if (left.length === 0) return closedAfter(file, s);
+  return said(
+    1,
+    s.text,
+    `Not closed: ${p.folder}/ stays, since ${left.join(", ")} still ${left.length === 1 ? "holds" : "hold"} lines no save wrote: fix them and save again, or run ao close --discard to drop them.`,
+  );
+}
+
+async function saved(
+  file: string,
+  author: string | null,
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<Said> {
+  const p = pathsOf(file);
+  if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
+  const host = readHost(p);
+  const base = readBase(p);
+  if (host === null || base === null)
+    return said(2, `ao: no folder for ${p.name}: run ao open first`);
+  const changed = unsavedOf(p, base);
+  if (changed.length === 0)
+    return said(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
+  const seen = new Map(changed.map((path) => [path, nowText(p, path)] as const));
+  const h = withAuthor(host, author);
+  const started = performance.now();
+  const now = laidOutNow(p, h);
+  const layoutMs = performance.now() - started;
+  if (typeof now === "string") return said(2, `ao: ${p.name} cannot be opened: ${now}`);
+  if (now.version !== base.version) return said(1, CHANGED(p.name));
+  const collected = collectEdits(now.layout, changed, (path) => nowText(p, path));
+  const s: Saving = { p, base, now: now.layout, changed, seen, notes: collected.notes };
+  // A save with no line left to write answers from the layout alone, with no engine and no turn.
+  if (collected.edits.length === 0)
+    return answered(s, now, collected.problems, { applied: [], refused: [], said: [] });
+  const ports = aoPorts(env, null, limit);
+  try {
+    const t = openSheetTurn(p, h, ports, limit, layoutMs);
+    const first = now.layout.model.sheets.find((x) => x.kind === "worksheet");
+    const read = await t.s.read({ sheet: first?.name ?? "", rows: "1" }, t.call(), t.render);
+    if (!("projection" in read))
+      throw new Error(`the save could not read ${p.name}: ${read.reason.code}`);
+    const calls = callsOf(now.layout.model, collected.edits);
+    const draft = read.projection.header.draft;
+    const within = await sendWithin(t, h.file, draft, calls, limit, layoutMs);
+    const sent = await sendAgain(t, h.file, now.layout.model, collected.edits, within.sent);
+    await t.close();
+    const after = laidOutNow(p, h);
+    if (typeof after === "string")
+      throw new Error(`the save wrote ${p.name} so it reads no more: ${after}`);
+    return answered(s, after, [...collected.problems, ...within.unsent], sent);
+  } finally {
+    await ports.close();
+  }
+}
+
+/** What a save read before it wrote: the folder, its base, the layout it laid out again, and the agent's files. */
+interface Saving {
+  readonly p: Paths;
+  readonly base: XlsxBase;
+  readonly now: WorkbookLayout;
+  readonly changed: readonly string[];
+  readonly seen: ReadonlyMap<string, string | null>;
+  readonly notes: readonly string[];
+}
+
+/** The save's answer from the file as it left it: the undo record, the folder laid out again, and the receipt. */
+function answered(
+  s: Saving,
+  after: { readonly version: XlsxBase["version"]; readonly layout: WorkbookLayout },
+  problems: readonly Problem[],
+  sent: Sent,
+): Said {
+  const { p, base } = s;
+  if (after.version !== base.version)
+    writeUndos(p, [...readUndos(p), { before: base.version, after: after.version }]);
+  const moved = editedSince(p, base, s.seen);
+  const kept = keptLines(p, s.now, after.layout, s.changed, problems, sent);
+  if (moved.length === 0) writeLayout(p, after.version, after.layout, kept);
+  const written = sent.applied.flatMap((a) => a.edits);
+  const receipt = xlsxReceipt({
+    name: p.name,
+    problems,
+    notes: [...s.notes, ...wentInto(s.now, after.layout, written)],
+    sent,
+    before: s.now.model,
+    after: after.layout.model,
+  });
+  const all = sent.refused.length + problems.length === 0;
+  return said(all ? 0 : 1, receipt, ...folderLines(base, after.layout, kept, moved));
+}
+
+/** What the save did with the folder: the files kept to fix and those laid out anew, or why it laid none out. */
+function folderLines(
+  base: XlsxBase,
+  after: WorkbookLayout,
+  kept: ReadonlyMap<string, string>,
+  moved: readonly string[],
+): string[] {
+  if (moved.length > 0)
+    return [
+      `The folder was not laid out again, since ${moved.join(", ")} changed while the save ran: ao open lays it out from the saved file and names the edits it drops.`,
+    ];
+  const again = [...after.files.keys()].filter(
+    (path) => after.files.get(path)?.text !== base.files[path] && !kept.has(path),
+  );
+  return [
+    ...(kept.size === 0 ? [] : [`Kept as you wrote them, to fix: ${[...kept.keys()].join(", ")}.`]),
+    ...(again.length === 0
+      ? []
+      : [
+          `Laid out anew from the saved file, so read before you edit them again: ${again.join(", ")}.`,
+        ]),
+  ];
+}
+
+export function xlsxClose(file: string, discard: boolean): Said {
+  const p = pathsOf(file);
+  if (!existsSync(p.folder)) return said(0, `Nothing to close: ${p.name} has no folder.`);
+  if (readHost(p) === null)
+    return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
+  const base = readBase(p);
+  const edits = discard || base === null ? [] : unsavedOf(p, base);
+  if (edits.length > 0)
+    return said(
+      1,
+      `Not closed: ${p.folder}/ holds edits no save took: ${edits.join(", ")}. Run ao save first, or ao close --discard to drop them.`,
+    );
+  return said(0, closeFolder(p));
+}
+
+/** The kept version a save went from, when the file on disk is still what that save wrote. */
+async function lastBefore(
+  p: Paths,
+  host: HostRecord,
+  base: XlsxBase | null,
+): Promise<Uint8Array | string> {
+  const last = readUndos(p).at(-1);
+  if (last === undefined)
+    return `Nothing to undo: no save of ${p.name} through its folder is kept.`;
+  const door = new DiskVersionDoor(p, host.file, null);
+  if (base?.version !== last.after || door.onDisk().version !== last.after)
+    return `Not undone: ${p.name} changed on disk since the folder's last save, and is left as it is.`;
+  return (await door.read(host.file, last.before)).bytes;
+}
+
+export async function xlsxUndo(file: string): Promise<Said> {
+  const p = pathsOf(file);
+  if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
+  const host = readHost(p);
+  if (host === null) return said(2, `ao: no folder for ${p.name}: run ao open first`);
+  const base = readBase(p);
+  const edits = base === null ? [] : unsavedOf(p, base);
+  const back = await lastBefore(p, host, base);
+  if (typeof back === "string") return said(back.startsWith("Nothing") ? 0 : 1, back);
+  await new DiskVersionDoor(p, host.file, null).putBack(back);
+  writeUndos(p, readUndos(p).slice(0, -1));
+  const open = await xlsxOpen(file, null, true);
+  if (open.exit !== 0) return open;
+  return said(
+    0,
+    `Undone: ${p.name} is back as it was before the last save, and the folder is laid out again from it: read a file again before you edit it.`,
+    ...(edits.length === 0 ? [] : [`Your edits no save took, in ${edits.join(", ")}, are gone.`]),
+  );
+}

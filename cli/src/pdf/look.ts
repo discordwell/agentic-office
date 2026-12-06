@@ -1,0 +1,99 @@
+// ao look on a PDF: each page as the PDF session's own render draws it, PDFium with the form's fields as a viewer
+// shows them and each field's box outlined with its anchor of fields.md, so a model sees which box a line fills and
+// what it holds. No LibreOffice: the file is its own drawing.
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { PdfRenderInput } from "@agentic-office/contracts";
+import { beforeLimit, LATE, limitOf, spans, undrawn, type Limit } from "../limit.ts";
+import { aoPorts } from "../ports.ts";
+import { newHost } from "@agentic-office/host/session";
+import { pathsOf, readHost } from "@agentic-office/host/state";
+import { drawnIn } from "../look.ts";
+import type { Said } from "../verbs.ts";
+import { openPdfTurn, type PdfTurn } from "./engine.ts";
+
+const WORDS = 12;
+const firstWords = (line: string | null): string => {
+  const words = (line ?? "").split(/\s+/u).filter((w) => w !== "");
+  return words.length === 0
+    ? "(no text)"
+    : `${words.slice(0, WORDS).join(" ")}${words.length > WORDS ? " …" : ""}`;
+};
+
+/** The pages drawn into `dir` by the turn's render, as `page-NN.png`, four a call until the call's limit. */
+interface PdfDrawn {
+  readonly paths: string[];
+  /** The pages asked that time ran out for. */
+  readonly late: number[];
+}
+
+/** The pages asked drawn into `dir` by the turn's render until the call's limit; why, when a call was refused. */
+export async function drawPages(
+  t: PdfTurn,
+  dir: string,
+  pageCount: number,
+  limit: Limit,
+  asked: readonly number[] = Array.from({ length: pageCount }, (_, i) => i + 1),
+): Promise<PdfDrawn | string> {
+  mkdirSync(dir, { recursive: true });
+  const width = Math.max(2, String(pageCount).length);
+  const paths: string[] = [];
+  const done = new Set<number>();
+  // Fields, and on a file with none the places its pages print for answers, outlined with their anchors.
+  let next: PdfRenderInput | null =
+    asked.length === 0 ? null : { pages: spans(asked), marks: "fields" };
+  while (next !== null && limit.left() > 0) {
+    const ask = next;
+    const drawn = await beforeLimit(() => t.s.render(ask, t.call()), limit);
+    if (drawn === LATE) break;
+    if ("outcome" in drawn) return drawn.reason.code;
+    for (const page of drawn.pages) {
+      const path = join(dir, `page-${String(page.page).padStart(width, "0")}.png`);
+      writeFileSync(path, page.png);
+      paths.push(path);
+      done.add(page.page);
+    }
+    next = drawn.next === null ? null : { ...drawn.next, marks: "fields" };
+  }
+  return { paths, late: asked.filter((n) => n <= pageCount && !done.has(n)) };
+}
+
+export async function pdfLook(
+  file: string,
+  out: string | null,
+  env: NodeJS.ProcessEnv,
+  pages: readonly number[] | null = null,
+  limit: Limit = limitOf(env),
+): Promise<Said> {
+  const p = pathsOf(file);
+  if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
+  const ports = aoPorts(env, null, limit);
+  try {
+    const t = openPdfTurn(p, readHost(p) ?? newHost(), ports);
+    const read = await t.s.read({ part: "pages" }, t.call(), t.render);
+    const dir = out ?? `${p.file}.pages`;
+    // The turn writes nothing; closed first, no call waits behind a drawing the limit left behind.
+    await t.close();
+    if ("outcome" in read)
+      return { exit: 2, text: `ao look: ${p.name} cannot be drawn: ${read.reason.code}` };
+    const x = read.projection;
+    const count = x.facts.pageCount;
+    const asked = pages?.filter((n) => n <= count);
+    const drawn = await drawPages(t, dir, count, limit, asked);
+    if (typeof drawn === "string")
+      return { exit: 2, text: `ao look: ${p.name} cannot be drawn: ${drawn}` };
+    const shown = new Set(asked ?? x.pages.map((pg) => pg.page));
+    const lines = x.pages
+      .filter((pg) => shown.has(pg.page))
+      .map((pg) => `page ${pg.page}: ${firstWords(pg.firstLine)}`);
+    const head = `${count} pages of ${p.name}, each form field outlined with its anchor of fields.md:`;
+    const late = drawn.late.length === 0 ? [] : [undrawn("page", drawn.late, p.file)];
+    return {
+      exit: drawn.late.length === 0 ? 0 : 1,
+      text: [head, ...drawn.paths, ...lines, ...late, drawnIn(dir)].join("\n"),
+      drawn: { paths: drawn.paths, read: "" },
+    };
+  } finally {
+    await ports.close();
+  }
+}

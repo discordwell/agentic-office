@@ -1,0 +1,108 @@
+// A line in the folder's notation from its parts, for a problem's `wrote` and `instead`: the line as the agent wrote
+// it, or with the refused part as the base had it. The renderer's own pieces print it, so the line reads back as the
+// parts it was built from.
+import type { InlineToken } from "@agentic-office/contracts";
+import type { FolderLine } from "@agentic-office/contracts/folder";
+import type { AnchorId } from "@agentic-office/types";
+import { END_LINE, readContent, SECTION_LINE } from "../parse/line.ts";
+import {
+  faceWords,
+  minimalEscapes,
+  renderMarked,
+  type FaceOf,
+} from "@agentic-office/contracts/marks";
+
+/** A parsed line's spans as written: each text's face is its span's words. */
+const writtenFace: FaceOf = (look) => (look === undefined ? "" : faceWords(look).join(" · "));
+
+export type BlockLine = Extract<FolderLine, { kind: "block" }>;
+export type RowLine = Extract<FolderLine, { kind: "row" }>;
+export interface BlockParts {
+  readonly meta: readonly string[];
+  readonly marker: BlockLine["marker"];
+  readonly label: string | null;
+  readonly text: readonly InlineToken[];
+}
+
+const read = (content: string): string => JSON.stringify(readContent(content, true));
+const MERGED = "⟨merged⟩";
+
+function markerText(marker: BlockLine["marker"]): string | null {
+  if (marker === null) return null;
+  return marker.m === "heading" ? "#".repeat(marker.level) : `${"  ".repeat(marker.level - 1)}-`;
+}
+
+const withAnchor = (anchor: AnchorId | null, content: string): string =>
+  anchor === null ? content : content === "" ? `{${anchor}}` : `{${anchor}} ${content}`;
+
+/** `face`: texts whose faces were made shown (diff/faces.ts) print in spans again. */
+export function blockContent(p: BlockParts, face?: FaceOf): string {
+  const pieces = [
+    p.meta.length === 0 ? null : `[${p.meta.join(" · ")}]`,
+    markerText(p.marker),
+    p.label === null ? null : `⟨${p.label}⟩`,
+    renderMarked(p.text, [], face),
+  ].filter((x): x is string => x !== null && x !== "");
+  return minimalEscapes(pieces.join(" "), read);
+}
+
+export const blockText = (anchor: AnchorId | null, p: BlockParts, face?: FaceOf): string =>
+  withAnchor(anchor, blockContent(p, face));
+
+/** A cell paragraph's {anchor} and its own indent and tab words, which ao's row lines print before it. */
+export interface PartHead {
+  readonly id: AnchorId | null;
+  readonly look: readonly string[];
+}
+
+/** One grid place: its paragraphs joined by " ¶ ", each after its head, or ⟨merged⟩ for a place with none. */
+function placeText(
+  paras: readonly (readonly InlineToken[])[],
+  face: FaceOf,
+  heads: readonly PartHead[],
+): string {
+  if (paras.length === 0) return MERGED;
+  return paras
+    .map((p, i) => {
+      const h = heads[i];
+      const id = h === undefined || h.id === null || i === 0 ? [] : [`{${h.id}}`];
+      const look = h === undefined || h.look.length === 0 ? [] : [`[${h.look.join(" · ")}]`];
+      return [...id, ...look, renderMarked(p, [], face)].filter((x) => x !== "").join(" ");
+    })
+    .join(" ¶ ");
+}
+
+/** `face`: how its texts' faces print; by default as a parsed line's spans were written. `heads`: by place. */
+export function rowText(
+  anchor: AnchorId | null,
+  cells: readonly (readonly (readonly InlineToken[])[])[],
+  face: FaceOf = writtenFace,
+  heads: readonly (readonly PartHead[])[] = [],
+): string {
+  const places = cells.map((c, k) => placeText(c, face, heads[k] ?? []));
+  return withAnchor(anchor, minimalEscapes(`| ${places.join(" | ")} |`, read));
+}
+
+/** Any parsed line as the folder would write it. */
+export function lineText(line: FolderLine): string {
+  if (line.kind === "block")
+    return blockText(line.anchor === "new" ? null : line.anchor, line, writtenFace);
+  if (line.kind === "row")
+    return rowText(
+      line.anchor === "new" ? null : line.anchor,
+      line.cells,
+      writtenFace,
+      line.cells.map((c, k) =>
+        c.map((_, i) => ({ id: line.ids?.[k]?.[i] ?? null, look: line.looks?.[k]?.[i] ?? [] })),
+      ),
+    );
+  if (line.kind === "fixed") {
+    // A section's line keeps its page setup's [ ]; a table's line is said without its look.
+    const setup =
+      line.meta !== undefined && (SECTION_LINE.test(line.raw) || line.raw === END_LINE)
+        ? `[${line.meta.join(" · ")}] `
+        : "";
+    return `${line.anchor === "new" ? "" : `{${line.anchor}} `}${setup}${line.raw}`;
+  }
+  return `  ↳ ${line.raw}`;
+}

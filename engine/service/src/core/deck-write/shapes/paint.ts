@@ -1,0 +1,128 @@
+// A new shape's colours: a theme slot or mapped name is written as sent, "none" draws nothing, a hex the slide's
+// theme holds is written as that slot, and any other hex is off_theme with the nearest slots. Text on a fill is dark
+// (tx1) where the fill drawn is light and light (bg1) where it is dark, so it reads on every theme.
+import type { RefusalReason } from "@agentic-office/contracts";
+import type { AnchorId, ThemeSlot } from "@agentic-office/types";
+import { layoutOf, masterOf, type SlideModel } from "../../pml/index.ts";
+import type { DeckWork } from "../work.ts";
+
+/** A theme colour, drawn as it is or, for a composed piece's quiet text and hairlines, lighter. */
+export type Paint = { readonly ref: string; readonly mod?: "muted" | "faint" } | "none";
+
+const SLOTS: readonly ThemeSlot[] = [
+  "dk1",
+  "lt1",
+  "dk2",
+  "lt2",
+  "accent1",
+  "accent2",
+  "accent3",
+  "accent4",
+  "accent5",
+  "accent6",
+  "hlink",
+  "folHlink",
+];
+const MAPPED: ReadonlySet<string> = new Set(["tx1", "bg1", "tx2", "bg2"]);
+const HEX = /^#?[0-9a-fA-F]{6}$/u;
+
+function distance(a: string, b: string): number {
+  const c = (h: string, k: number): number => Number.parseInt(h.slice(k, k + 2), 16);
+  return [0, 2, 4].reduce((s, k) => s + (c(a, k) - c(b, k)) ** 2, 0);
+}
+
+function theme(w: DeckWork, slide: SlideModel): Readonly<Record<ThemeSlot, string>> | null {
+  return masterOf(w.state.deck, slide)?.theme.colors ?? null;
+}
+
+/** The colour sent for `field`, or why it is refused. */
+export function paintOf(
+  w: DeckWork,
+  slide: SlideModel,
+  sent: string,
+  field: string,
+  what: "color" | "fill",
+  anchor: AnchorId | null,
+): Paint | RefusalReason {
+  if (sent === "none") return "none";
+  if ((SLOTS as readonly string[]).includes(sent) || MAPPED.has(sent)) return { ref: sent };
+  if (!HEX.test(sent))
+    return {
+      code: "invalid_input",
+      issues: [
+        {
+          path: field,
+          problem: `"${sent}" is not a theme colour`,
+          expected: 'a theme colour such as "accent1", "bg2" or "tx1", or "none"',
+          didYouMean: null,
+        },
+      ],
+    };
+  const rgb = sent.replace("#", "").toUpperCase();
+  const colors = theme(w, slide);
+  const slot = SLOTS.find((s) => colors?.[s]?.toUpperCase() === rgb);
+  if (slot !== undefined) {
+    w.facts.notes.push({
+      note: "deck_repaired",
+      rule: "color_as_slot",
+      field,
+      from: sent,
+      to: slot,
+      anchor,
+    });
+    return { ref: slot };
+  }
+  const nearest = SLOTS.map((s) => ({ slot: s, rgb: colors?.[s] ?? "000000" }))
+    .sort((x, y) => distance(x.rgb, rgb) - distance(y.rgb, rgb))
+    .slice(0, 3);
+  return { code: "off_theme", anchor, what, sent, nearest, options: [] };
+}
+
+/** The colour a paint draws on the slide, through its colour map. */
+function rgbOf(w: DeckWork, slide: SlideModel, p: Paint): string | null {
+  if (p === "none") return null;
+  const map =
+    slide.clrMapOvr ??
+    layoutOf(w.state.deck, slide)?.clrMapOvr ??
+    masterOf(w.state.deck, slide)?.clrMap ??
+    null;
+  const slot = (MAPPED.has(p.ref) ? map?.[p.ref as "tx1"] : p.ref) as ThemeSlot | undefined;
+  return slot === undefined ? null : (theme(w, slide)?.[slot] ?? null);
+}
+
+const BG = /<(?:\w+:)?bg>[\s\S]*?<\/(?:\w+:)?bg>/u;
+const BG_COLOR = /<(?:\w+:)?(schemeClr|srgbClr) val="(\w+)"/u;
+
+/** The colour the slide's background draws: its own p:bg, else its layout's, else its master's; null for none. */
+function backgroundOf(w: DeckWork, slide: SlideModel): string | null {
+  const parts = [
+    slide.part,
+    layoutOf(w.state.deck, slide)?.part,
+    masterOf(w.state.deck, slide)?.part,
+  ];
+  for (const part of parts) {
+    const bg = part === undefined ? undefined : BG.exec(w.plan.tokens(part).source)?.[0];
+    if (bg === undefined) continue;
+    const c = BG_COLOR.exec(bg);
+    if (c === null) return null;
+    return c[1] === "srgbClr" ? (c[2] ?? null) : rgbOf(w, slide, { ref: c[2] ?? "" });
+  }
+  return null;
+}
+
+const isLight = (rgb: string): boolean => {
+  const c = (k: number): number => Number.parseInt(rgb.slice(k, k + 2), 16);
+  return 0.299 * c(0) + 0.587 * c(2) + 0.114 * c(4) > 150;
+};
+
+/** The slide is drawn on a dark background, as a starter's closing slide is. */
+export function onDark(w: DeckWork, slide: SlideModel): boolean {
+  const rgb = backgroundOf(w, slide);
+  return rgb !== null && !isLight(rgb);
+}
+
+/** Text that reads on the fill, or on the slide's background where the fill is none: tx1 on light, bg1 on dark. */
+export function textOn(w: DeckWork, slide: SlideModel, fill: Paint): Paint {
+  const rgb = fill === "none" ? backgroundOf(w, slide) : rgbOf(w, slide, fill);
+  return { ref: rgb === null || isLight(rgb) ? "tx1" : "bg1" };
+}

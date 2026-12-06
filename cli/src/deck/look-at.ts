@@ -1,0 +1,225 @@
+// ao look on a deck with --pages, --zoom or --range, as a workbook's look takes them: the slides asked, a hidden one
+// too, drawn larger or one region of each, through LibreOffice and PDFium. A region is a box in inches as a piece's
+// line writes it. The drawing is of a copy where every slide shows, since a hidden slide is left out of the PDF, so a
+// slide's number is its page. Each drawing is named by its slide's anchor (slidePng).
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { RENDER_LONG_SIDE_PX } from "@agentic-office/contracts";
+import { pdfiumEngine } from "@agentic-office/runtime/pdf";
+import {
+  DEFAULT_LIMITS,
+  openPackage,
+  partXml,
+  replaceParts,
+  savePackage,
+} from "@agentic-office/service/core";
+import { readDeck, type DeckModel } from "@agentic-office/service/core/pml";
+import { officeConverter } from "@agentic-office/service/render";
+import { aoHost } from "@agentic-office/host/host";
+import { limitOf, undrawn, type Limit } from "../limit.ts";
+import { drawnIn, readThese } from "../look.ts";
+import { aoPorts } from "../ports.ts";
+import { newHost } from "@agentic-office/host/session";
+import { pathsOf, readHost } from "@agentic-office/host/state";
+import type { Said } from "../verbs.ts";
+import { pagesOf } from "../xlsx/look.ts";
+import { openDeckTurn, type DeckTurn } from "./engine.ts";
+
+export interface DeckLookAsk {
+  readonly pages?: string | undefined;
+  readonly zoom?: string | undefined;
+  readonly range?: string | undefined;
+}
+
+const said = (text: string): Said => ({ exit: 2, text: `ao look: ${text}` });
+
+/** The deck with every hidden slide shown, so the PDF holds each slide as its page. */
+function allShown(bytes: Uint8Array): { bytes: Uint8Array; deck: DeckModel } | string {
+  const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
+  if (!opened.ok) return opened.refusal.reason;
+  const read = readDeck(opened.doc);
+  if (!read.ok) return read.refusal.reason;
+  const edits = read.model.slides.flatMap((s) => {
+    const xml = s.hidden ? partXml(opened.doc, s.part) : undefined;
+    if (xml === undefined || !xml.ok) return [];
+    return [
+      {
+        part: s.part,
+        text: xml.xml.text.replace(/(<(?:\w+:)?sld\b[^>]*?)\s+show="(?:0|false)"/u, "$1"),
+      },
+    ];
+  });
+  if (edits.length === 0) return { bytes, deck: read.model };
+  const r = replaceParts(opened.doc, edits);
+  return r.ok ? { bytes: savePackage(r.doc), deck: read.model } : r.refusal.reason;
+}
+
+/**
+ * A slide's drawing as every look and save names it: by the slide's anchor, which its file's name holds, so the path
+ * is known before the call even when a save adds, deletes or moves slides.
+ */
+export const slidePng = (anchor: string, region = false): string =>
+  `${anchor}${region ? "-region" : ""}.png`;
+
+const DRAWING = /^([0-9a-z]{6})(?:-region)?\.png$/u;
+
+/**
+ * Before a call draws: the drawings of the slides it draws, and of slides the deck no longer holds. A call replaces
+ * only what it draws, so a look keeps a save's drawings of other slides and a save's second pass its first's.
+ */
+export function clearDrawings(
+  dir: string,
+  drawn: readonly string[],
+  deck: readonly string[],
+): void {
+  if (!existsSync(dir)) return;
+  const [again, held] = [new Set(drawn), new Set(deck)];
+  for (const f of readdirSync(dir)) {
+    const anchor = DRAWING.exec(f)?.[1];
+    if (anchor !== undefined && (again.has(anchor) || !held.has(anchor)))
+      rmSync(join(dir, f), { force: true });
+  }
+}
+
+/** The deck's slides by anchor, in order, as the session names them: the folder's files and the drawings use them. */
+export async function slideAnchors(t: DeckTurn): Promise<string[]> {
+  const head = await t.s.read({ slides: "1" }, t.call(), t.render);
+  return "outcome" in head || !("projection" in head)
+    ? []
+    : head.projection.lines.map((l) => l.anchor);
+}
+
+/** slideAnchors in a turn of its own, which writes nothing. */
+async function anchorsNow(file: string, env: NodeJS.ProcessEnv, limit: Limit): Promise<string[]> {
+  const p = pathsOf(file);
+  const ports = aoPorts(env, null, limit);
+  try {
+    const t = openDeckTurn(p, readHost(p) ?? newHost(), ports);
+    const anchors = await slideAnchors(t);
+    await t.close();
+    return anchors;
+  } finally {
+    await ports.close();
+  }
+}
+
+/** The numbers of the slides the file on disk hides. */
+export function hiddenSlides(file: string): Set<number> {
+  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["presentation"]);
+  const read = opened.ok ? readDeck(opened.doc) : null;
+  return new Set(
+    read?.ok === true ? read.model.slides.flatMap((s, i) => (s.hidden ? [i + 1] : [])) : [],
+  );
+}
+
+/** `x 1.00 y 5.00 w 4.00 h 2.00` as a region in points; null when it is not one. */
+function regionOf(text: string): { x: number; y: number; w: number; h: number } | null {
+  const m = /^\s*x (\d+(?:\.\d+)?) y (\d+(?:\.\d+)?) w (\d+(?:\.\d+)?) h (\d+(?:\.\d+)?)\s*$/u.exec(
+    text,
+  );
+  if (m === null) return null;
+  const [x, y, w, h] = [m[1], m[2], m[3], m[4]].map((v) => Number(v) * 72);
+  return x === undefined ||
+    y === undefined ||
+    w === undefined ||
+    h === undefined ||
+    w <= 0 ||
+    h <= 0
+    ? null
+    : { x, y, w, h };
+}
+
+export async function deckLookAt(
+  file: string,
+  out: string | null,
+  env: NodeJS.ProcessEnv,
+  ask: DeckLookAsk,
+  limit: Limit = limitOf(env),
+): Promise<Said> {
+  const p = pathsOf(file);
+  const transport = aoHost().converter(env, limit);
+  if (transport === null) return { exit: 0, text: `ao look: ${aoHost().noConverter()}` };
+  const shown = allShown(new Uint8Array(readFileSync(p.file)));
+  if (typeof shown === "string") return said(`${p.name} cannot be opened: ${shown}`);
+  const count = shown.deck.slides.length;
+  const pages = pagesOf(ask.pages ?? `1-${count}`)?.filter((n) => n <= count);
+  if (pages === undefined || pages.length === 0)
+    return said(
+      `--pages ${ask.pages ?? ""}: write slides as 3, 3-5 or 1,4, of the deck's ${count}`,
+    );
+  const zoom = Number(ask.zoom ?? 1);
+  if (!Number.isFinite(zoom) || zoom < 1 || zoom > 4)
+    return said("--zoom takes a number from 1 to 4, such as 1.5");
+  const region = ask.range === undefined ? null : regionOf(ask.range);
+  if (ask.range !== undefined && region === null)
+    return said(
+      `--range ${ask.range} is no region: write it in inches as a piece's box, x 1.00 y 5.00 w 4.00 h 2.00`,
+    );
+  const { cx, cy } = shown.deck.size;
+  const perInch = (RENDER_LONG_SIDE_PX * zoom) / (Math.max(cx, cy) / 914_400);
+  const pdf = await officeConverter(transport).convert(
+    { name: p.name, bytes: shown.bytes },
+    "pdf",
+    limit.left(),
+  );
+  if (!pdf.ok && pdf.refusal.code === "deadline")
+    return {
+      exit: 1,
+      text: `ao look: ${p.name} was not drawn: LibreOffice did not convert it within ao's ${limit.seconds} s.`,
+    };
+  if (!pdf.ok) return said(`${p.name} did not convert: ${pdf.refusal.detail}`);
+  const engine = pdfiumEngine();
+  try {
+    const doc = await engine.open(pdf.pdf, Math.max(1, limit.left()));
+    if ("refused" in doc && doc.refused === "deadline")
+      return { exit: 1, text: `ao look: ${p.name} was not drawn within ao's ${limit.seconds} s.` };
+    if ("refused" in doc) return said(`the drawing did not open: ${doc.refused}`);
+    const dir = out ?? `${p.file}.pages`;
+    const anchors = await anchorsNow(p.file, env, limit);
+    const anchorOf = (n: number): string => anchors[n - 1] ?? `slide-${n}`;
+    clearDrawings(dir, pages.map(anchorOf), anchors);
+    mkdirSync(dir, { recursive: true });
+    const paths: string[] = [];
+    const lines: string[] = [];
+    const late: number[] = [];
+    for (const n of pages) {
+      if (limit.left() === 0) {
+        late.push(n);
+        continue;
+      }
+      const clip =
+        region === null
+          ? null
+          : { x0: region.x, top: region.y, x1: region.x + region.w, bottom: region.y + region.h };
+      const longIn =
+        region === null ? Math.max(cx, cy) / 914_400 : Math.max(region.w, region.h) / 72;
+      const png = await doc.render(n - 1, {
+        longSidePx: Math.round(longIn * perInch),
+        clip,
+        withForms: false,
+      });
+      const path = join(dir, slidePng(anchorOf(n), region !== null));
+      writeFileSync(path, png);
+      paths.push(path);
+      lines.push(
+        `slide ${n}${shown.deck.slides[n - 1]?.hidden === true ? " (hidden in the deck)" : ""}: ${path}`,
+      );
+    }
+    doc.close();
+    const what = region === null ? "" : `, the region ${ask.range?.trim() ?? ""} in inches`;
+    const read = readThese(paths);
+    return {
+      exit: late.length === 0 ? 0 : 1,
+      text: [
+        `${paths.length} of ${count} slides of ${p.name}${what}, at ${Math.round(perInch)} px an inch:`,
+        read,
+        ...lines,
+        ...(late.length === 0 ? [] : [undrawn("slide", late, p.file)]),
+        drawnIn(dir),
+      ].join("\n"),
+      drawn: { paths, read: `${read}\n` },
+    };
+  } finally {
+    await engine.close();
+  }
+}

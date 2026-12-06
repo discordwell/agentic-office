@@ -1,0 +1,377 @@
+// ao's open and save. Each is one turn of the document's session. Open lays the folder out beside the file, or brings
+// a folder laid out before up to the file: a file changed on disk comes in, and the agent's unsaved edits stay where
+// the file's changes do not touch them, and are named where they do. Save is the folder method's save with the built
+// closing, prints ao's receipt and lays the saved file out again; it refuses when the file changed on disk since the
+// folder was laid out. With no edit there is nothing to save, and none runs. Close removes the folder, a working copy
+// and not something a person keeps beside the file, unless it holds unsaved edits; so does save --close, the last
+// save of a request, once the save wrote every line.
+import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { dirname, isAbsolute, join, relative } from "node:path";
+import type { LineAt } from "@agentic-office/contracts/folder";
+import {
+  aoReceipt,
+  changedLines,
+  citedIn,
+  citesIn,
+  handHeadings,
+  LONG_SAVE_LINES,
+  mostTaken,
+  progress,
+  trackedOutside,
+  uncheckedLines,
+  withCites,
+} from "@agentic-office/service/ao";
+import type { CallId } from "@agentic-office/types";
+import { aoHost } from "@agentic-office/host/host";
+import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
+import { newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
+import {
+  forgetLayout,
+  pathsOf,
+  readHost,
+  readUndos,
+  writeUndos,
+  type HostRecord,
+  type Paths,
+} from "@agentic-office/host/state";
+import { filesUnder } from "@agentic-office/host/store";
+
+/** What a command prints, and its exit code: 0 done or nothing to do, 1 the save refused, 2 usage or cannot open. */
+export interface Said {
+  readonly exit: 0 | 1 | 2;
+  readonly text: string;
+  /** The PNG files the command drew, which an MCP answer carries as images. */
+  readonly drawn?: Drawings;
+}
+
+/** `paths` in the order the text names them; `read`: the text's words that ask for them to be read, or "". */
+export interface Drawings {
+  readonly paths: readonly string[];
+  readonly read: string;
+}
+
+/** What --track and --author asked; the host record keeps both for the commands after. */
+export interface Asked {
+  readonly track: boolean;
+  readonly author: string | null;
+}
+
+/** Neither --track nor --author: what an MCP client's open and save ask. */
+const NOT_ASKED: Asked = { track: false, author: null };
+
+const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
+
+const withAsked = (h: HostRecord, a: Asked): HostRecord => ({
+  ...h,
+  track: h.track || a.track,
+  author: a.author ?? h.author,
+});
+
+/** Why the file cannot be opened, or null when it can. */
+function cannotOpen(p: Paths): string | null {
+  if (!existsSync(p.file)) return `ao: no file ${p.file}`;
+  if (!/\.docx$/iu.test(p.name))
+    return `ao: ${p.name} is not a Word file (.docx), a workbook (.xlsx), a deck (.pptx) or a PDF: ao open lays out those`;
+  return null;
+}
+
+/** A file's lines as `cat -n` numbers them; the newline after the last line starts no line. */
+export const numbered = (text: string): string =>
+  text
+    .replace(/\n$/u, "")
+    .split("\n")
+    .map((l, i) => `${String(i + 1).padStart(6)}\t${l}`)
+    .join("\n");
+
+/**
+ * The guide, README.md, whole, and body.md with its line numbers when the body is that one file: the folder splits a
+ * body past 12,000 characters (SWITCHES.fileChars) into body/ files, which the guide lists with their headings.
+ */
+function laidOutLines(p: Paths): string[] {
+  const readme = readFileSync(join(p.folder, "README.md"), "utf8").trimEnd();
+  const body = join(p.folder, "body.md");
+  const short = existsSync(body);
+  return [
+    `${p.folder}/ holds the document as text. Its guide, README.md, follows${short ? ", then body.md" : ""}: you need not read ${short ? "them" : "it"} again.`,
+    "",
+    readme,
+    ...(short ? ["", "body.md:", numbered(readFileSync(body, "utf8"))] : []),
+  ];
+}
+
+/** --fresh: the folder's laid-out files go, or the whole folder when it holds no ao state, so open lays it out anew. */
+function cleared(p: Paths, host: HostRecord | null): void {
+  if (host === null) rmSync(p.folder, { recursive: true, force: true });
+  else for (const path of filesUnder(p.folder)) rmSync(join(p.folder, path));
+}
+
+/** `fresh`: the folder's files written again, edits no save took dropped; `anew`: its body laid out anew too. */
+export async function aoOpen(
+  file: string,
+  asked: Asked = NOT_ASKED,
+  fresh = false,
+  anew: boolean = fresh,
+): Promise<Said> {
+  const p = pathsOf(file);
+  const why = cannotOpen(p);
+  if (why !== null) return said(2, why);
+  if (fresh) cleared(p, readHost(p));
+  if (anew) forgetLayout(p);
+  const host = readHost(p);
+  if (host === null && existsSync(p.folder))
+    return said(
+      2,
+      `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
+    );
+  const t = await openTurn(p, withAsked(host ?? newHost(), asked));
+  if (t.laidOut === null) {
+    await t.close();
+    return said(0, ...laidOutLines(p));
+  }
+  if (filesUnder(p.folder).length === 0) t.store.rewrite(t.base);
+  const edits = await unsaved(t);
+  if (t.door.onDisk().version !== t.laidOut)
+    return said(0, ...(await broughtUp(p, t, edits)), ...laidOutLines(p));
+  await t.close();
+  return said(
+    0,
+    fresh
+      ? `The folder was laid out anew from ${p.name}; edits no save took are gone.`
+      : edits.length === 0
+        ? `${p.name} has not changed since the folder was laid out.`
+        : `${p.folder}/ holds edits no save took: ${edits.join(", ")}. ${p.name} has not changed since.`,
+    ...laidOutLines(p),
+  );
+}
+
+/**
+ * Where edits are tracked, the file's changes since the folder's version, written on the file as the agent's tracked
+ * changes before the session follows it; the words that say so. Not a version ao kept, which ao undo puts back, nor a
+ * newer version from a host's store, which another person wrote.
+ */
+async function trackedSince(p: Paths, t: Turn): Promise<string[]> {
+  const outside = t.door.onDisk().via === "person" && aoHost().store(p.file) === null;
+  if (!t.tracked || t.laidOut === null || !outside) return [];
+  const saved = (await t.door.read(t.file, t.laidOut)).bytes;
+  const now = trackedOutside(saved, new Uint8Array(readFileSync(p.file)), await t.stamp());
+  if (now.k === "tracked") await t.door.putBack(now.bytes);
+  return [...now.said];
+}
+
+/**
+ * The file's changes since the folder was laid out: the session follows the file, the folder is laid out fresh from
+ * it, and the agent's edits are merged onto that layout where the file's changes do not overlap them.
+ */
+async function broughtUp(p: Paths, t: Turn, edits: readonly string[]): Promise<string[]> {
+  const agent = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
+  const tracked = await trackedSince(p, t);
+  t.door.release();
+  await t.folder.sync();
+  await t.close();
+  const { fresh } = await laidOutAgain(p, new Set(), new Set(t.base.keys()));
+  const lost = mergeEdits(p, edits, { base: t.base, agent, fresh });
+  const kept = edits.length === 0 ? "" : `, with your unsaved edits in ${edits.join(", ")}`;
+  return [
+    `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is${kept}.`,
+    ...tracked,
+    ...lostLines(lost),
+  ];
+}
+
+/** The files a partial save left a refused line in, which hold edits the next save takes. */
+const heldIn = (
+  problems: readonly { readonly at: { readonly file: string } | null }[],
+): Set<string> => new Set(problems.flatMap((x) => (x.at === null ? [] : [x.at.file])));
+
+/** The line that starts with an anchor, in the folder's files as they are now. */
+const lineOfAnchor =
+  (p: Paths) =>
+  (anchor: string): LineAt | null => {
+    for (const file of filesUnder(p.folder)) {
+      const k = readFileSync(join(p.folder, file), "utf8")
+        .split("\n")
+        .findIndex((l) => l.startsWith(`{${anchor}}`));
+      if (k >= 0) return { file, line: k + 1 };
+    }
+    return null;
+  };
+
+/** The line that starts with an anchor in a folder's files given by path, as the turn's base holds them. */
+const lineIn =
+  (files: ReadonlyMap<string, string>) =>
+  (anchor: string): LineAt | null => {
+    for (const [file, text] of files) {
+      const k = text.split("\n").findIndex((l) => l.startsWith(`{${anchor}}`));
+      if (k >= 0) return { file, line: k + 1 };
+    }
+    return null;
+  };
+
+/** The folder and the pages ao drew beside the file, removed. */
+/** Whether ao runs from inside `dir`: ao's working folder is the shell's that ran it. */
+function shellInside(dir: string): boolean {
+  let cwd: string;
+  try {
+    [cwd, dir] = [process.cwd(), realpathSync(dir)];
+  } catch {
+    return false;
+  }
+  const rel = relative(dir, cwd);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+export function closeFolder(p: Paths): string {
+  const pages = `${p.file}.pages`;
+  const drawn = existsSync(pages);
+  // A shell left in a removed folder fails its next command.
+  const inside = shellInside(p.folder) || (drawn && shellInside(pages));
+  rmSync(p.folder, { recursive: true, force: true });
+  rmSync(pages, { recursive: true, force: true });
+  const gone = inside
+    ? ` Your shell's folder was inside it and is gone: cd "${dirname(p.file)}" before the next command.`
+    : "";
+  return drawn
+    ? `Closed: ${p.folder}/ and ${pages}/ are removed.${gone}`
+    : `Closed: ${p.folder}/ is removed.${gone}`;
+}
+
+/** A save's answer with --close: the folder removed when the save wrote every line or had none to write, else kept. */
+export function closedAfter(file: string, s: Said): Said {
+  if (s.exit === 2) return s;
+  const p = pathsOf(file);
+  const last =
+    s.exit === 0
+      ? closeFolder(p)
+      : `Not closed: ${p.folder}/ stays, since this save did not write every line.`;
+  return { exit: s.exit, text: `${s.text}\n${last}` };
+}
+
+/**
+ * The folder's save. Where a host supplies citations, the save reads the body without the markers the agent wrote,
+ * and each marker's words then get their citation in the draft the turn's close commits.
+ */
+async function folderSaved(t: Turn, now: ReadonlyMap<string, string>, call: CallId) {
+  const cites = aoHost().citations();
+  const read = cites === null ? null : citesIn(t.base, now);
+  if (read !== null) t.store.over(read.texts);
+  let result;
+  try {
+    result = await t.folder.save({ outcome: "edited" }, call);
+  } finally {
+    t.store.over(null);
+  }
+  if (read === null || cites === null || result.outcome === "refused")
+    return { result, cited: [], kept: [] };
+  let n = 0;
+  const next = (): CallId => `${call}:cite-${++n}` as CallId;
+  const cited = await citedIn(t.doc, t.file, read, (asks) => cites.cite(asks), next);
+  return { result, cited, kept: read.kept };
+}
+
+export async function aoSave(file: string, asked: Asked = NOT_ASKED, close = false): Promise<Said> {
+  const s = await saved(file, asked);
+  return close ? closedAfter(file, s) : s;
+}
+
+async function saved(file: string, asked: Asked): Promise<Said> {
+  const p = pathsOf(file);
+  const why = cannotOpen(p);
+  if (why !== null) return said(2, why);
+  const host = readHost(p);
+  if (host === null || filesUnder(p.folder).length === 0)
+    return said(2, `ao: no folder for ${p.name}: run ao open first`);
+  const t = await openTurn(p, withAsked(host, asked));
+  const edits = await unsaved(t);
+  const moved = t.door.onDisk().version !== t.laidOut;
+  if (edits.length === 0) {
+    const nothing = `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`;
+    if (moved) return said(0, nothing, ...(await broughtUp(p, t, [])));
+    await t.close();
+    return said(0, nothing);
+  }
+  if (moved) {
+    await t.close();
+    return said(
+      1,
+      `Not saved: ${p.name} changed on disk since the folder was laid out, and nothing was written. Run ao open on it to bring those changes into the folder; your edits stay.`,
+    );
+  }
+  t.door.release();
+  const before = t.door.onDisk().version;
+  const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
+  const lines = changedLines(t.base, now);
+  if (lines > LONG_SAVE_LINES)
+    progress(
+      `Saving ${lines} changed lines into ${p.name}: a save this large can take a few minutes; its receipt follows.`,
+    );
+  const { result, cited, kept } = await folderSaved(t, now, `ao-save-${host.turns + 1}` as CallId);
+  const [report] = t.folder.reports();
+  // A partial save's file is written as its turn closes, so the version it wrote is known only after.
+  const closed = await t.close([before]);
+  const after = t.door.onDisk().version;
+  if (after !== before) writeUndos(p, [...readUndos(p), { before, after }]);
+  if (report === undefined) throw new Error(`the save of ${p.name} gave no report`);
+  // The file's own checks run as the turn closes: changes they refuse are not written, though the save made them.
+  if (closed.documents.some((d) => d.applied === "failed_checks"))
+    return said(1, notWrittenAtClose(p.name));
+  const unchecked = closed.unconfirmed ?? [];
+  const saidLines = [
+    aoReceipt(p.name, report, lineOfAnchor(p), lineIn(t.base)),
+    ...uncheckedLines(unchecked, lineOfAnchor(p)),
+    ...(result.outcome === "refused" ? [] : handHeadings(t.base, now)),
+    ...(mostTaken(t.base, now)
+      ? [
+          `This save takes out most of the body. A new document in this one's look, with this file left as it is, is made by ao new "<new>.docx" --like "${p.name}".`,
+        ]
+      : []),
+  ].join("\n");
+  const changes = report.outcome === "refused" ? 0 : report.changes;
+  const receipt = withCites(p.name, saidLines, changes, cited, kept);
+  if (result.outcome === "refused") return said(1, receipt);
+  const held = result.outcome === "partial" ? heldIn(result.problems) : new Set<string>();
+  const { written: again, dropped, gone } = await laidOutAgain(p, held, new Set(t.base.keys()));
+  const ok =
+    unchecked.length === 0 &&
+    kept.length === 0 &&
+    cited.every((c) => c.k === "cited") &&
+    (result.outcome === "applied" ? result.finish.accepted : result.problems.length === 0);
+  return said(
+    ok ? 0 : 1,
+    receipt,
+    ...(again.length === 0
+      ? []
+      : [`Read again before editing, laid out anew: ${again.join(", ")}.`]),
+    ...(gone.length === 0 ? [] : [`No longer in the folder: ${gone.join(", ")}.`]),
+    ...(dropped.length === 0
+      ? []
+      : [
+          `Removed, as the folder now holds the body in other files: ${dropped.join(", ")}. Write the lines not written above again in the files that hold them now.`,
+        ]),
+  );
+}
+
+/** A save whose changes the file's own checks refused as its turn closed: nothing was written, and nothing laid out. */
+const notWrittenAtClose = (name: string): string =>
+  `Not saved: nothing was written to ${name}, and your files are as you left them. Once made, this save's changes broke the file's own structure, so the file was kept as it was. Save them in smaller parts to find the lines that do it, and leave those lines as the file has them.`;
+
+/** Removes the folder, unless a file in it holds an edit no save took or is not one ao laid out; --discard: anyway. */
+export async function aoClose(file: string, discard: boolean): Promise<Said> {
+  const p = pathsOf(file);
+  if (!existsSync(p.folder)) return said(0, `Nothing to close: ${p.name} has no folder.`);
+  const host = readHost(p);
+  if (host === null) return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
+  if (!discard) {
+    const why = cannotOpen(p);
+    if (why !== null) return said(2, why);
+    const t = await openTurn(p, host);
+    const added = filesUnder(p.folder).filter((path) => !t.base.has(path));
+    const edits = [...(await unsaved(t)), ...added];
+    await t.close();
+    if (edits.length > 0)
+      return said(
+        1,
+        `Not closed: ${p.folder}/ holds edits no save took: ${edits.join(", ")}. Run ao save first, or ao close --discard to drop them.`,
+      );
+  }
+  return said(0, closeFolder(p));
+}

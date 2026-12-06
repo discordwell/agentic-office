@@ -1,0 +1,4 @@
+#!/bin/sh
+# ao by its name: Claude Code puts a plugin's bin/ on the Bash tool's PATH while the plugin is enabled, so the model
+# can open a file in the message that loads the skill. It runs the skill's launcher, which a skill alone also holds.
+exec sh "$(dirname "$0")/../skills/office/scripts/ao" "$@"

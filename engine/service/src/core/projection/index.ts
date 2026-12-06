@@ -1,0 +1,31 @@
+export { commentText, projectedBlock, textBlockOf } from "./blocks.ts";
+export { atomKindOf, levelOf, UNSEARCHED } from "./coverage.ts";
+export { constructCounts } from "./counts.ts";
+export { storyEditability } from "./flatten.ts";
+export { applyParts, editabilityOf, viewParts } from "./policy.ts";
+export {
+  pathKey,
+  type DocView,
+  type StoryView,
+  type ViewBlock,
+  type ViewBody,
+  type ViewSource,
+  type ViewText,
+} from "./model.ts";
+export { DEFAULT_DEPTH, outline, RESULT_CHARS, type OutlineOptions } from "./outline.ts";
+export { present, type Presented, type RawPending } from "./present.ts";
+export type { LookBase } from "./looks.ts";
+export { DEFAULT_LIMIT, headerOf, locate, project, sectionEnd } from "./project.ts";
+export { foldText, search, sourceSpan, type Folded } from "./search.ts";
+export {
+  atomSpans,
+  cutsAtom,
+  occurrences,
+  resolveSpan,
+  sliceTokens,
+  tokensText,
+  type Resolved,
+  type Span,
+  type TokenSlice,
+} from "./span.ts";
+export { storyView, viewOf } from "./view.ts";

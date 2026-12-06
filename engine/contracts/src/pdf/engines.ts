@@ -1,0 +1,166 @@
+// The two engine seams: PDFium in a warm worker of kernel/tools/src/worker-host, and PDF.js as the second reader in the
+// same host, each behind a Promise and a deadline per call. engine/runtime/src/pdf/{pdfium,pdfjs}.ts implement them,
+// and DocSessionDeps carries them as `pdfium` and `pdfjs`. Neither is ever handed an encrypted file.
+import type { Rect } from "@agentic-office/types";
+
+export interface PdfEngine {
+  open(
+    bytes: Uint8Array,
+    deadlineMs: number,
+  ): Promise<EngineDoc | { readonly refused: "malformed" | "deadline" | "engine_fault" }>;
+}
+/** One open document in PDFium. Pages are 0-based here, as PDFium counts them. */
+export interface EngineDoc {
+  readonly pageCount: number;
+  /**
+   * PDFium's characters, the ones it generates between lines (mode -1, obj -1) included. obj: the page-order index of
+   * the object that draws it, the form XObject's for text inside one. size: points as drawn, the text matrix applied.
+   * mode: the text render mode (3: invisible).
+   * color and alpha: the fill. angle: degrees in user space. origin: the glyph origin, on the baseline. mcid: the
+   * marked-content id, -1 for none; artifact: inside an /Artifact mark.
+   */
+  chars(page: number): Promise<
+    readonly {
+      readonly ch: string;
+      readonly rect: Rect;
+      readonly font: string;
+      readonly size: number;
+      readonly mode: number;
+      readonly obj: number;
+      readonly color: string;
+      readonly alpha: number;
+      readonly weight: number;
+      readonly angle: number;
+      readonly origin: { readonly x: number; readonly y: number };
+      readonly mcid: number;
+      readonly artifact: boolean;
+    }[]
+  >;
+  /**
+   * In page order, with each one's index there: text kinds, covered text, and redaction. fill and
+   * stroke: a path's colours, "#rrggbb", when it fills or strokes. px: an image's size in pixels.
+   */
+  objects(page: number): Promise<
+    readonly {
+      readonly index: number;
+      readonly kind: "text" | "image" | "path" | "shading" | "form";
+      readonly rect: Rect;
+      readonly fill: string | null;
+      readonly stroke: string | null;
+      readonly opaque: boolean;
+      readonly px: { readonly w: number; readonly h: number } | null;
+    }[]
+  >;
+  /** PDFium's own form layer. */
+  formFields(): Promise<
+    readonly {
+      readonly fullName: string;
+      readonly kind: string;
+      readonly value: string;
+      readonly widgets: number;
+    }[]
+  >;
+  annots(
+    page: number,
+  ): Promise<
+    readonly { readonly kind: string; readonly rect: Rect; readonly contents: string | null }[]
+  >;
+  /** A PNG. */
+  render(
+    page: number,
+    o: { readonly longSidePx: number; readonly clip: Rect | null; readonly withForms: boolean },
+  ): Promise<Uint8Array>;
+  close(): void;
+}
+export interface SecondReader {
+  read(
+    bytes: Uint8Array,
+    deadlineMs: number,
+  ): Promise<{
+    readonly fields: readonly { readonly fullName: string; readonly value: string }[];
+    readonly annots: readonly {
+      readonly page: number;
+      readonly kind: string;
+      readonly contents: string | null;
+    }[];
+    readonly pageCount: number;
+    readonly rotations: readonly number[];
+  }>;
+}
+/** The engine of a host that serves no PDF: every open is refused, so no PDF is ever read. */
+export const NO_PDFIUM: PdfEngine = { open: () => Promise.resolve({ refused: "engine_fault" }) };
+/** The second reader of a host that serves no PDF: asking it is a host's bug. */
+export const NO_PDFJS: SecondReader = {
+  read: () => Promise.reject(new Error("this host serves no PDF, so it reads none")),
+};
+/** Both engines of a host that serves no PDF, for a DocSessionDeps literal. */
+export const NO_PDF_ENGINES: { readonly pdfium: PdfEngine; readonly pdfjs: SecondReader } = {
+  pdfium: NO_PDFIUM,
+  pdfjs: NO_PDFJS,
+};
+
+/** The PDFium functions the runtime calls. */
+export const PDFIUM_CALLS: readonly string[] = [
+  "FPDF_LoadMemDocument",
+  "FPDF_GetPageCount",
+  "FPDF_LoadPage",
+  "FPDFText_LoadPage",
+  "FPDFText_CountChars",
+  "FPDFText_GetUnicode",
+  "FPDFText_GetCharBox",
+  "FPDFText_GetFontSize",
+  "FPDFText_GetFontInfo",
+  "FPDFText_GetFillColor",
+  "FPDFText_GetTextObject",
+  "FPDFTextObj_GetTextRenderMode",
+  "FPDFPage_CountObjects",
+  "FPDFPage_GetObject",
+  "FPDFPageObj_GetType",
+  "FPDFPageObj_GetBounds",
+  "FPDFDOC_InitFormFillEnvironment",
+  "FPDFPage_GetAnnotCount",
+  "FPDFPage_GetAnnot",
+  "FPDFAnnot_GetSubtype",
+  "FPDFAnnot_GetFormFieldName",
+  "FPDFAnnot_GetFormFieldType",
+  "FPDFAnnot_GetFormFieldValue",
+  "FPDFAnnot_GetFormFieldFlags",
+  "FPDF_RenderPageBitmap",
+  "FPDF_FFLDraw",
+  "FORM_OnAfterLoadPage",
+  "FORM_OnBeforeClosePage",
+  "FPDFAnnot_GetRect",
+  "FPDFAnnot_GetStringValue",
+  "FPDFAnnot_IsChecked",
+  "FPDFBitmap_Create",
+  "FPDFBitmap_Destroy",
+  "FPDFBitmap_FillRect",
+  "FPDFBitmap_GetBuffer",
+  "FPDFBitmap_GetStride",
+  "FPDFDOC_ExitFormFillEnvironment",
+  "FPDFFont_GetBaseFontName",
+  "FPDFPage_CloseAnnot",
+  "FPDFTextObj_GetFont",
+  "FPDFText_ClosePage",
+  "FPDF_CloseDocument",
+  "FPDF_ClosePage",
+  "FPDF_GetLastError",
+  "FPDF_GetPageHeightF",
+  "FPDF_GetPageWidthF",
+  "FPDF_PageToDevice",
+  "FPDFFormObj_CountObjects",
+  "FPDFFormObj_GetObject",
+  "FPDFImageObj_GetImagePixelSize",
+  "FPDFPageObjMark_GetName",
+  "FPDFPageObj_CountMarks",
+  "FPDFPageObj_GetFillColor",
+  "FPDFPageObj_GetMark",
+  "FPDFPageObj_GetMarkedContentID",
+  "FPDFPageObj_GetStrokeColor",
+  "FPDFPageObj_HasTransparency",
+  "FPDFPath_GetDrawMode",
+  "FPDFText_GetCharAngle",
+  "FPDFText_GetCharOrigin",
+  "FPDFText_GetFontWeight",
+  "FPDFText_GetMatrix",
+];

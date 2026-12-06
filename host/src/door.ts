@@ -1,0 +1,232 @@
+// A version door over one real file: the file on disk is the head, and each version a session may read again is kept in
+// the state folder, named by its content and the file's own extension. A write goes to a temporary file beside the
+// document and is renamed over it. The door can hold the head at the version a folder was laid out from, so a command
+// first rebuilds that folder's base and then lets the session see what changed in the file since. A store that moved
+// past that base refuses it, and nothing is written.
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { VersionIdSchema } from "@agentic-office/contracts";
+import { aoVersionOf, type AoStoreLink } from "@agentic-office/runtime/ao";
+import type {
+  ContentHash,
+  FileId,
+  FileVersionDoor,
+  VersionId,
+  WriteProvenance,
+} from "@agentic-office/files";
+import type { ToolActor } from "@agentic-office/ids";
+import { ToolActorSchema } from "@agentic-office/tools";
+import { z } from "zod";
+import { aoHost } from "./host.ts";
+import { readJson, writeAtomic, type Paths } from "./state.ts";
+
+type Via = "seed" | "tool" | "person";
+interface Known {
+  readonly version: VersionId;
+  readonly via: Via;
+  readonly actor: ToolActor | null;
+}
+const KnownSchema = z.array(
+  z.strictObject({
+    version: VersionIdSchema,
+    via: z.enum(["seed", "tool", "person"]),
+    actor: z.nullable(ToolActorSchema),
+  }),
+);
+
+/** A kept version's file ends so, not in the format's own extension: nothing that looks for documents takes an old version for one. */
+const KEPT = ".kept";
+
+const hashOf = (bytes: Uint8Array): ContentHash =>
+  createHash("sha256").update(bytes).digest("hex") as ContentHash;
+const versionOf = (hash: ContentHash): VersionId => aoVersionOf(hash);
+
+/** The version of the file at `path`, read and kept by no door: for a process that must not write the state. */
+export const versionAt = (path: string): VersionId =>
+  versionOf(hashOf(new Uint8Array(readFileSync(path))));
+
+/** A save the store refused because a version landed on it after the folder's base: nothing was written. */
+export class ChangedInStore extends Error {
+  constructor(name: string) {
+    super(
+      `Not saved: ${name} changed since the folder was laid out, and nothing was written. Run ao open on it to bring those changes into the folder; your edits stay.`,
+    );
+  }
+}
+
+/** A save the store did not take for a reason of its own, in the words the store gave: nothing was written. */
+export class NotTakenByStore extends Error {}
+
+/** By working copy, the store's version of each of its versions this process saw: the head it pulled, its commits. */
+const stored = new Map<string, Map<VersionId, VersionId>>();
+const storedOf = (path: string): Map<VersionId, VersionId> => {
+  let known = stored.get(path);
+  if (known === undefined) stored.set(path, (known = new Map()));
+  return known;
+};
+
+/** Brings the working copy at `path` to its store's head; nothing for a file that is its own head. */
+export async function pulled(path: string): Promise<void> {
+  const link = aoHost().store(path);
+  if (link === null) return;
+  const head = await link.head();
+  const version = versionOf(hashOf(head.bytes));
+  storedOf(path).set(version, head.version);
+  if (!existsSync(path) || versionAt(path) !== version) writeAtomic(path, head.bytes);
+}
+
+/** A new version on the store, on the store's own version of `base`. */
+async function committed(
+  link: AoStoreLink,
+  p: Paths,
+  base: VersionId,
+  bytes: Uint8Array,
+): Promise<void> {
+  const on = stored.get(p.file)?.get(base);
+  if (on === undefined) throw new Error(`${p.name}: no version of the store is known for ${base}`);
+  const r = await link.commit(on, bytes);
+  if ("staleBase" in r) throw new ChangedInStore(p.name);
+  if ("refused" in r) throw new NotTakenByStore(r.refused);
+  storedOf(p.file).set(versionOf(hashOf(bytes)), r.committed);
+}
+
+export class DiskVersionDoor implements FileVersionDoor {
+  readonly #p: Paths;
+  readonly #file: FileId;
+  readonly #known: Known[];
+  readonly #link: AoStoreLink | null;
+  #held: VersionId | null;
+
+  /** `held`: the version head() answers until release(); null answers the file on disk. */
+  constructor(p: Paths, file: FileId, held: VersionId | null) {
+    this.#p = p;
+    this.#file = file;
+    this.#known = readJson(join(p.versions, "versions.json"), KnownSchema) ?? [];
+    this.#link = aoHost().store(p.file);
+    this.#held = held;
+  }
+
+  /** The file put back to `bytes`, an earlier version's: through the store first when it has one (ao undo). */
+  async putBack(bytes: Uint8Array): Promise<void> {
+    if (this.#link !== null) await committed(this.#link, this.#p, this.onDisk().version, bytes);
+    writeAtomic(this.#p.file, bytes);
+  }
+
+  /** From now on the head is the file on disk: a version no session wrote is a person's. */
+  release(): void {
+    this.#held = null;
+  }
+
+  /** The file on disk as a version, kept from now on. */
+  onDisk(): Known {
+    const bytes = new Uint8Array(readFileSync(this.#p.file));
+    const version = versionOf(hashOf(bytes));
+    const known = this.#known.find((k) => k.version === version);
+    if (known !== undefined) return known;
+    const via: Via = this.#known.length === 0 ? "seed" : "person";
+    return this.#keep({ version, via, actor: null }, bytes);
+  }
+
+  /** The version the session first laid out, the file as it was before any save; null once it is not kept. */
+  seed(): { readonly version: VersionId; readonly bytes: Uint8Array } | null {
+    const seed = this.#known.find((k) => k.via === "seed");
+    const path = seed === undefined ? null : this.#bytesPath(seed.version);
+    return seed === undefined || path === null || !existsSync(path)
+      ? null
+      : { version: seed.version, bytes: new Uint8Array(readFileSync(path)) };
+  }
+
+  /** Removes every kept version but these. */
+  keepOnly(versions: ReadonlySet<VersionId>): void {
+    const kept = this.#known.filter((k) => versions.has(k.version));
+    this.#known.splice(0, this.#known.length, ...kept);
+    this.#save();
+    for (const name of readdirSync(this.#p.versions))
+      if (name.endsWith(KEPT) && !versions.has(name.slice(0, -KEPT.length) as VersionId))
+        rmSync(join(this.#p.versions, name), { force: true });
+  }
+
+  list(): Promise<
+    readonly { readonly file: FileId; readonly name: string; readonly head: VersionId }[]
+  > {
+    return Promise.resolve([{ file: this.#file, name: this.#p.name, head: this.#head().version }]);
+  }
+
+  head(file: FileId): Promise<{
+    readonly version: VersionId;
+    readonly via: Via;
+    readonly actor: ToolActor | null;
+  }> {
+    this.#mine(file);
+    return Promise.resolve(this.#head());
+  }
+
+  read(
+    file: FileId,
+    version?: VersionId,
+  ): Promise<{
+    readonly version: VersionId;
+    readonly bytes: Uint8Array;
+    readonly hash: ContentHash;
+  }> {
+    this.#mine(file);
+    const v = version ?? this.#head().version;
+    const path = this.#bytesPath(v);
+    if (!existsSync(path)) throw new Error(`${this.#p.name} has no kept version ${v}`);
+    const bytes = new Uint8Array(readFileSync(path));
+    return Promise.resolve({ version: v, bytes, hash: hashOf(bytes) });
+  }
+
+  /**
+   * Stale against the file on disk, never against the held head: a person's newer file is never written over. A store
+   * file's write is the store's first (committed): ChangedInStore when the store moved past the base.
+   */
+  async commitWrite(input: {
+    readonly file: FileId;
+    readonly baseVersion: VersionId;
+    readonly bytes: Uint8Array;
+    readonly via: "tool" | "person";
+    readonly actor: ToolActor;
+    readonly provenance: WriteProvenance | null;
+  }): Promise<{ readonly committed: VersionId } | { readonly staleBase: VersionId }> {
+    this.#mine(input.file);
+    const disk = this.onDisk();
+    if (disk.version !== input.baseVersion) return { staleBase: disk.version };
+    if (this.#link !== null) await committed(this.#link, this.#p, input.baseVersion, input.bytes);
+    const version = versionOf(hashOf(input.bytes));
+    this.#keep({ version, via: input.via, actor: input.actor }, input.bytes);
+    writeAtomic(this.#p.file, input.bytes);
+    return { committed: version };
+  }
+
+  #head(): Known {
+    if (this.#held === null) return this.onDisk();
+    const held = this.#held;
+    const known = this.#known.find((k) => k.version === held);
+    if (known === undefined) throw new Error(`${this.#p.name}: the state keeps no version ${held}`);
+    return known;
+  }
+
+  #keep(k: Known, bytes: Uint8Array): Known {
+    mkdirSync(this.#p.versions, { recursive: true });
+    writeAtomic(this.#bytesPath(k.version), bytes);
+    const at = this.#known.findIndex((x) => x.version === k.version);
+    if (at < 0) this.#known.push(k);
+    else this.#known[at] = k;
+    this.#save();
+    return k;
+  }
+
+  #save(): void {
+    writeAtomic(join(this.#p.versions, "versions.json"), `${JSON.stringify(this.#known)}\n`);
+  }
+
+  #bytesPath(v: VersionId): string {
+    return join(this.#p.versions, `${v}${KEPT}`);
+  }
+
+  #mine(file: FileId): void {
+    if (file !== this.#file) throw new Error(`this door holds ${this.#file}, not ${file}`);
+  }
+}

@@ -1,0 +1,116 @@
+// A paragraph whose mark goes in a review (an accepted deletion of the mark, a rejected insertion of it) joins the
+// paragraph after it, which keeps its own properties, as Word joins them. A paragraph with no run left goes whole,
+// and only the range markers whose other end is elsewhere move, so no range is left open.
+import { carried } from "../../ops/carry.ts";
+import type { Named } from "../../wml/index.ts";
+import { attr, child, children } from "../../wml/index.ts";
+import { elementRange, TOKEN, type XmlSplice } from "../../xml/index.ts";
+
+const MARKERS = new Set([
+  "w:bookmarkStart",
+  "w:bookmarkEnd",
+  "w:commentRangeStart",
+  "w:commentRangeEnd",
+  "w:permStart",
+  "w:permEnd",
+  "w:moveFromRangeStart",
+  "w:moveFromRangeEnd",
+  "w:moveToRangeStart",
+  "w:moveToRangeEnd",
+]);
+
+function source(n: Named, el: number): string {
+  const r = elementRange(n.t, el);
+  return n.t.source.slice(r.from, r.to);
+}
+
+function hasRun(n: Named, p: number): boolean {
+  for (let i = p + 1; i < (n.t.pair[p] ?? p); i++) if (n.name[i] === "w:r") return true;
+  return false;
+}
+
+/** Markers in p whose partner, by kind and w:id, is not also in p. */
+function openMarkers(n: Named, kids: readonly number[]): number[] {
+  const markers = kids.filter((c) => MARKERS.has(n.name[c] ?? ""));
+  const key = (c: number): string =>
+    `${(n.name[c] ?? "").replace(/(Start|End)$/, "")}|${attr(n, c, "w", "id") ?? ""}`;
+  return markers.filter((m) => markers.filter((o) => key(o) === key(m)).length === 1);
+}
+
+function sibling(n: Named, p: number, step: 1 | -1): number | null {
+  const kids = children(n, n.t.parent[p] ?? -1);
+  for (let k = kids.indexOf(p) + step; k >= 0 && k < kids.length; k += step) {
+    const c = kids[k] ?? -1;
+    if (n.name[c] === "w:p") return c;
+    if (!MARKERS.has(n.name[c] ?? "")) return null;
+  }
+  return null;
+}
+
+export interface Merge {
+  readonly splices: XmlSplice[];
+  /** The source ranges whose elements are gone: the paragraph, less what moved. */
+  readonly removed: { readonly from: number; readonly to: number }[];
+  /** The paragraph that takes p's content, or null when p goes whole. */
+  readonly into: number | null;
+}
+
+/**
+ * The splices that take paragraph p out, moving its content into a neighbour; null when it has none. A section break's
+ * paragraph gives its header and footer references to the next section, where that has none of their kind, as a
+ * deletion of its line does (ops/carry.ts): a break written under tracking left them to it alone.
+ */
+export function mergeParagraph(n: Named, p: number): Merge | null {
+  const m = joined(n, p);
+  const sect = child(n, child(n, p, "w:pPr"), "w:sectPr");
+  const carry = m === null || sect < 0 ? null : carried(n, sect, p);
+  if (m === null || carry === null || carry === "lost") return m;
+  return { ...m, splices: [...m.splices, { from: carry.at, to: carry.at, text: carry.xml }] };
+}
+
+function joined(n: Named, p: number): Merge | null {
+  const t = n.t;
+  const kids = children(n, p).filter((c) => n.name[c] !== "w:pPr");
+  const moved = hasRun(n, p) ? kids : openMarkers(n, kids);
+  const text = moved.map((c) => source(n, c)).join("");
+  const range = elementRange(t, p);
+  const removed = [range];
+  const next = sibling(n, p, 1);
+  const prev = next === null ? sibling(n, p, -1) : null;
+  if (text === "") return { splices: [{ ...range, text: "" }], removed, into: null };
+  if (next !== null) {
+    if (t.kind[next] === TOKEN.empty) return null;
+    const pPr = child(n, next, "w:pPr");
+    const at = pPr >= 0 ? elementRange(t, pPr).to : (t.start[next + 1] ?? 0);
+    // A next paragraph left with no run (a rejected insertion after p) only lends p its mark: p's block lives on.
+    const lives = hasRun(n, next)
+      ? holes(n, p, moved)
+      : [{ from: t.start[next] ?? 0, to: t.start[next + 1] ?? 0 }, ...holes(n, p, moved).slice(1)];
+    return {
+      splices: [
+        { ...range, text: "" },
+        { from: at, to: at, text },
+      ],
+      removed: lives,
+      into: next,
+    };
+  }
+  if (prev === null || t.kind[prev] === TOKEN.empty) return null;
+  const at = t.start[t.pair[prev] ?? prev] ?? 0;
+  return {
+    splices: [
+      { from: at, to: at, text },
+      { ...range, text: "" },
+    ],
+    removed: holes(n, p, moved),
+    into: prev,
+  };
+}
+
+/** The ranges of p that are gone when `moved` lives on elsewhere: p's own tags, its properties, what did not move. */
+function holes(n: Named, p: number, moved: readonly number[]): { from: number; to: number }[] {
+  const t = n.t;
+  const out: { from: number; to: number }[] = [{ from: t.start[p] ?? 0, to: t.start[p + 1] ?? 0 }];
+  for (const c of children(n, p)) if (!moved.includes(c)) out.push(elementRange(t, c));
+  return out;
+}

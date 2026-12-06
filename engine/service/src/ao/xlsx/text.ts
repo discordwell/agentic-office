@@ -1,0 +1,233 @@
+// A cell's text in a workbook's folder, and typed text read back as a value. A number shows as Excel shows it under
+// its format, a date or a time as 2026-01-05, 2026-01-05 09:30 or 09:30 (the form a save takes back), a formula as
+// `=… → value`. Text that would read back as something else gets a leading ', as Excel's typing has it. A line break
+// is \n; in a row line, a bar inside a value is \|.
+import type { CellValue } from "@agentic-office/contracts";
+import { parseA1, type ValueInput } from "@agentic-office/types";
+import {
+  formatKind,
+  renderNumber,
+  type CellModel,
+  type WorkbookModel,
+} from "../../core/sml/index.ts";
+
+export const ARROW = " → ";
+const DAY_MS = 86_400_000;
+
+/** A whole number as stored, else at most ten decimals with trailing zeros dropped. */
+function rawText(n: number): string {
+  if (Number.isInteger(n) || Math.abs(n) >= 1e15 || (Math.abs(n) < 1e-6 && n !== 0))
+    return String(n);
+  return n.toFixed(10).replace(/0+$/u, "").replace(/\.$/u, "");
+}
+
+const pad = (n: number): string => String(n).padStart(2, "0");
+
+/** A serial as 2026-01-05, 2026-01-05 09:30 or 09:30, in the workbook's own date system. */
+export function isoOf(n: number, date1904: boolean, timeOnly: boolean): string {
+  const days = Math.floor(n);
+  const secs = Math.round((n - days) * 86_400);
+  const clock =
+    secs === 0 && !timeOnly
+      ? ""
+      : `${pad(Math.floor(secs / 3600) % 24)}:${pad(Math.floor(secs / 60) % 60)}${secs % 60 === 0 ? "" : `:${pad(secs % 60)}`}`;
+  if (timeOnly && days === 0) return clock;
+  // Serial 1 is 1900-01-01 and serial 60 Excel's 29 February 1900, so from serial 61 on a day counts from 1899-12-30.
+  const epoch = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, days < 61 ? 31 : 30);
+  const d = new Date(epoch + days * DAY_MS);
+  const day = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  return clock === "" ? day : `${day} ${clock}`;
+}
+
+/** A value as the folder shows it under the number format `code`. */
+export function valueText(v: CellValue, code: string, date1904: boolean): string {
+  if (v.kind === "number") {
+    const kind = formatKind(code);
+    if (kind === "date" || kind === "time") return isoOf(v.n, date1904, kind === "time");
+    const r = renderNumber(v, code, date1904);
+    return "shown" in r ? r.shown.trim() || rawText(v.n) : rawText(v.n);
+  }
+  if (v.kind === "text") return v.s;
+  return v.kind === "bool" ? (v.b ? "TRUE" : "FALSE") : v.e;
+}
+
+/** A number at Excel's own precision, 15 significant digits. */
+const excel = (n: number): number => Number(n.toPrecision(15));
+
+/** The first run of digits in a shown number: "2,566,828" in "$2,566,828". */
+const DIGIT_RUN = /\d[\d,]*(?:\.\d+)?/u;
+
+/** `x` with every digit, and thousands separators when `grouped`. */
+function whole(x: number, grouped: boolean): string {
+  const [int = "", frac] = String(x).split(".");
+  const g = grouped ? int.replace(/\B(?=(\d{3})+$)/gu, ",") : int;
+  return frac === undefined ? g : `${g}.${frac}`;
+}
+
+/**
+ * A typed number as the folder shows it: as Excel shows it while that holds every digit; else the stored digits in
+ * the display's dress, `2,566,828.29` where #,##0 shows 2,566,828; else the stored number plain. A model copies what
+ * it reads, so a rounded display would be written back as a rounded number.
+ */
+export function typedNumberText(n: number, code: string, date1904: boolean): string {
+  const shown = valueText({ kind: "number", n }, code, date1904);
+  const kind = formatKind(code);
+  const run = DIGIT_RUN.exec(shown);
+  if (kind === "date" || kind === "time" || run === null) return shown;
+  const x = excel(Math.abs(n) * (shown.trimEnd().endsWith("%") ? 100 : 1));
+  if (excel(Number(run[0].replaceAll(",", ""))) === x) return shown;
+  const dressed = `${shown.slice(0, run.index)}${whole(x, run[0].includes(","))}${shown.slice(run.index + run[0].length)}`;
+  const back = typedValue(dressed);
+  return back.kind === "value" && typeof back.value === "number" && excel(back.value) === excel(n)
+    ? dressed
+    : String(excel(n));
+}
+
+/** Decimals of a shown number's digits: 2 in "$1,234.50", 0 in "1,235". */
+export const decimalsOf = (text: string): number =>
+  DIGIT_RUN.exec(text)?.[0].split(".")[1]?.length ?? 0;
+
+/** `text` with zeros after its digits up to `decimals`: "2,566,828" to "2,566,828.00", "12.5%" to "12.500%". */
+export function padded(text: string, decimals: number): string {
+  const run = DIGIT_RUN.exec(text);
+  if (run === null) return text;
+  const has = decimalsOf(run[0]);
+  if (has >= decimals) return text;
+  const more = `${has === 0 ? "." : ""}${"0".repeat(decimals - has)}`;
+  const end = run.index + run[0].length;
+  return `${text.slice(0, end)}${more}${text.slice(end)}`;
+}
+
+/** For a sheet: Excel's own display of a typed number whose folder text shows more digits, by address; else null. */
+export function roundedOf(model: WorkbookModel, sheetName: string): (at: string) => string | null {
+  const sheet = model.sheets.find((s) => s.name === sheetName);
+  return (at) => {
+    const p = parseA1(at);
+    const c = p.ok ? sheet?.cells.get(p.range.top, p.range.left) : undefined;
+    if (c?.input.kind !== "number") return null;
+    const code = model.styles.xf(c.xf)?.code ?? "General";
+    const shown = valueText(c.input, code, model.date1904);
+    return typedNumberText(c.input.n, code, model.date1904) === shown ? null : shown;
+  };
+}
+
+/** Text that a save would read back as a number, a date, a truth value, a formula, an error, or without its end spaces. */
+function readsAsOther(s: string): boolean {
+  return (
+    s.trim() !== s ||
+    s.startsWith("'") ||
+    s.startsWith("→") ||
+    (s.startsWith("=") && s.length > 1) ||
+    /^#[A-Z/0!?]+[!?A-Z0-9/]*$/u.test(s) ||
+    typedValue(s).kind !== "text"
+  );
+}
+
+export const escaped = (s: string): string =>
+  s
+    .replace(/\\(?=[n|])/gu, "\\\\")
+    .replaceAll("\r\n", "\\n")
+    .replace(/[\n\r]/gu, "\\n");
+export const unescaped = (s: string): string =>
+  s.replace(/\\(\\|n|\|)/gu, (_, c: string) => (c === "n" ? "\n" : c));
+
+/** The cell's text in the folder: its constant, or its formula and the value it shows. Empty when it holds nothing. */
+export function cellText(c: CellModel, model: WorkbookModel): string {
+  const code = model.styles.xf(c.xf)?.code ?? "General";
+  const i = c.input;
+  if (i.kind === "formula") {
+    const shown = c.cached === null ? "" : valueText(c.cached, code, model.date1904);
+    return `${escaped(i.text)}${ARROW}${escaped(shown)}`;
+  }
+  if (i.kind === "empty") return "";
+  if (i.kind === "text") return escaped(readsAsOther(i.s) ? `'${i.s}` : i.s);
+  if (i.kind === "number") return escaped(typedNumberText(i.n, code, model.date1904));
+  return escaped(valueText(i, code, model.date1904));
+}
+
+export type Typed =
+  | { readonly kind: "value"; readonly value: ValueInput }
+  | { readonly kind: "text"; readonly value: string }
+  | { readonly kind: "problem"; readonly why: string };
+
+const ISO = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}(?::\d{2})?))?$/u;
+const CLOCK = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/u;
+const DIGITS = /^(?:\d{1,3}(?:,\d{3})+|\d*)(?:\.\d+)?(?:[eE][-+]?\d+)?$/u;
+
+/** "1,250", "$1,250.50", "(1,200)", "12.5%", "-£40": the number it reads as, or null. */
+function numberOf(text: string): number | null {
+  let t = text.replace(/\s/gu, "");
+  let sign = 1;
+  if (/^\(.*\)$/u.test(t)) [t, sign] = [t.slice(1, -1), -1];
+  const percent = t.endsWith("%");
+  if (percent) t = t.slice(0, -1);
+  t = t.replace(/^([-+]?)[$£€¥]/u, "$1").replace(/[$£€¥]$/u, "");
+  if (t.startsWith("-")) [t, sign] = [t.slice(1), -sign];
+  else if (t.startsWith("+")) t = t.slice(1);
+  if (!DIGITS.test(t) || !/\d/u.test(t)) return null;
+  const n = sign * Number(t.replaceAll(",", ""));
+  if (!Number.isFinite(n)) return null;
+  return percent ? n / 100 : n;
+}
+
+/** Text with no ' read as Excel's typing reads it: a number, a date, a time, a truth value, else text. */
+function typedValue(s: string): Typed {
+  const t = s.trim();
+  if (/^(true|false)$/iu.test(t)) return { kind: "value", value: t.toUpperCase() === "TRUE" };
+  const iso = ISO.exec(t);
+  if (iso !== null) {
+    const [day = t, time] = [iso[1], iso[2]];
+    return {
+      kind: "value",
+      value: { date: time === undefined ? day : `${day}T${time.padStart(5, "0")}` },
+    };
+  }
+  const clock = CLOCK.exec(t);
+  if (clock !== null) {
+    const [h, m, sec] = [Number(clock[1]), Number(clock[2]), Number(clock[3] ?? 0)];
+    if (h < 24 && m < 60 && sec < 60)
+      return { kind: "value", value: (h * 3600 + m * 60 + sec) / 86_400 };
+  }
+  if (/^0\d/u.test(t)) return { kind: "text", value: s };
+  const n = numberOf(t);
+  return n === null ? { kind: "text", value: s } : { kind: "value", value: n };
+}
+
+/** What a typed cell text writes: "" empties it, `=…` is a formula, a leading ' keeps text as text. */
+export function typed(text: string): Typed {
+  const s = unescaped(text);
+  if (s.trim() === "") return { kind: "value", value: null };
+  if (s.startsWith("=")) {
+    const f = formulaPart(s);
+    return f.length > 1
+      ? { kind: "value", value: f }
+      : { kind: "problem", why: "a formula needs more than =" };
+  }
+  if (s.startsWith("'")) return { kind: "value", value: { text: s.slice(1) } };
+  const t = typedValue(s);
+  if (t.kind === "value" && typeof t.value === "object" && t.value !== null && "date" in t.value)
+    return validDate(t.value.date)
+      ? t
+      : { kind: "problem", why: `${s} is no date: write a date as 2026-01-05` };
+  return t;
+}
+
+function validDate(iso: string): boolean {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const day = new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1));
+  return day.getUTCMonth() === (m ?? 1) - 1 && day.getUTCDate() === d;
+}
+
+/** A formula's text before its ` → value`, the arrow outside any quoted string. */
+export function formulaPart(s: string): string {
+  let quoted = false;
+  for (let k = 0; k < s.length; k++) {
+    if (s[k] === '"') quoted = !quoted;
+    else if (!quoted && s[k] === "→" && s[k - 1] === " ") return s.slice(0, k - 1).trimEnd();
+  }
+  return s.trimEnd();
+}
+
+/** A cell text with the value after its arrow left off: what a save compares and writes. */
+export const writtenPart = (text: string): string =>
+  text.startsWith("=") ? formulaPart(text) : text.startsWith("→") ? "→" : text;

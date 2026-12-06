@@ -1,0 +1,13 @@
+// @agentic-office/service/ao: the agentic office's files that use no Node. They sit in the service, not the runtime,
+// because they read the core's subpaths, which the runtime does not import. This entry holds the receipt and its
+// words, the save's progress, tracked changes, line merges and citation markers. Each format's own files are the
+// ./ao/deck, ./ao/pdf and ./ao/xlsx subpaths.
+export { citedIn, withCites, type Cite, type CiteOutcome } from "./cited.ts";
+export { citesIn, type CiteMarker, type CitesRead, type KeptMarkers } from "./cites.ts";
+export { handHeadings } from "./hand-heading.ts";
+export { mergeLines, type Lost } from "./merge.ts";
+export { trackedOutside, type Outside } from "./outside.ts";
+export { changedLines, LONG_SAVE_LINES, mostTaken, progress, progressTo } from "./progress.ts";
+export { aoReceipt, uncheckedLines } from "./receipt.ts";
+export { fileTracks, holdsRevisions } from "./track.ts";
+export { LEFT_OVER } from "./words.ts";

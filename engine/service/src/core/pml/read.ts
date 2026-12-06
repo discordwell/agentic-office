@@ -1,0 +1,258 @@
+// readDeck: the model of an opened presentation package. It reads the presentation part, every master with its theme
+// and layouts, every slide in p:sldIdLst order with its notes and timing, the table styles, the notes master and
+// docProps/app.xml; scans every kept part; and lists the hidden facts. A part the model needs that is not well
+// formed refuses the read.
+import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
+import {
+  mainDocumentPart,
+  packageKind,
+  packageParts,
+  partBytes,
+  partKey,
+  partXml,
+  relationshipsOf,
+  transitionalType,
+} from "../opc/index.ts";
+import { relOfType, tokensOf } from "../sml/book-parts.ts";
+import { lastSegment } from "../sml/kept-kinds.ts";
+import { textContent } from "../xml/access.ts";
+import { workMeter, type WorkMeter } from "../xml/meter.ts";
+import { chartSummary } from "./chart.ts";
+import { hiddenFacts } from "./hidden.ts";
+import { pixelSize } from "./image-size.ts";
+import { keptParts } from "./kept.ts";
+import {
+  IDENTITY_MAP,
+  placeholdersOf,
+  readColorMap,
+  readMaster,
+  readThemeModel,
+  type ReadContext,
+} from "./masters.ts";
+import type { DeckModel, MasterModel, SlideModel } from "./model.ts";
+import { readPieces } from "./pieces.ts";
+import { readPresentation, type PresentationRead } from "./presentation.ts";
+import { readSlide } from "./slides.ts";
+import { readTableStyles } from "./table.ts";
+import { listStyle } from "./text.ts";
+import { EXT_PROPS, kid, P } from "./xml.ts";
+import { evenAxis, type Even } from "./image-even.ts";
+
+export type DeckRead =
+  | { readonly ok: true; readonly model: DeckModel }
+  | { readonly ok: false; readonly refusal: PackageRefusal };
+
+const refuse = (reason: PackageRefusal["reason"], detail: string): DeckRead => ({
+  ok: false,
+  refusal: { reason, detail },
+});
+
+const SUMMARIES: Readonly<Record<string, string>> = {
+  smartart: "SmartArt diagram",
+  ole: "embedded object",
+  media: "media",
+  ink: "ink",
+};
+
+/** Parts whose content the model holds; every other part is a kept unit. */
+const MODELED: ReadonlySet<string> = new Set([
+  "slide",
+  "slideLayout",
+  "slideMaster",
+  "notesSlide",
+  "theme",
+  "officeDocument",
+]);
+
+function context(doc: OpenDocument, meter: WorkMeter): ReadContext {
+  const pixels = new Map<string, { w: number; h: number } | null>();
+  const even = new Map<string, Even | null>();
+  return {
+    doc,
+    meter,
+    even: (media) => {
+      const k = partKey(media);
+      if (!even.has(k)) {
+        const b = partBytes(doc, media);
+        even.set(k, b?.ok === true ? evenAxis(b.bytes) : null);
+      }
+      return even.get(k) ?? null;
+    },
+    pixels: (media) => {
+      const k = partKey(media);
+      if (!pixels.has(k)) {
+        const b = partBytes(doc, media);
+        pixels.set(k, b?.ok === true ? pixelSize(b.bytes) : null);
+      }
+      return pixels.get(k) ?? null;
+    },
+    keep: () => (kind, parts) => {
+      if (parts.length === 0) return null;
+      const reached = new Set(parts.map(partKey));
+      const all = [...parts];
+      for (const p of parts)
+        for (const r of relationshipsOf(doc, p))
+          if (r.part !== null && !reached.has(partKey(r.part))) {
+            reached.add(partKey(r.part));
+            all.push(r.part);
+          }
+      const x = kind === "chart" ? partXml(doc, parts[0] as PartName) : undefined;
+      const summary = x?.ok === true ? chartSummary(x.xml.tokens) : (SUMMARIES[kind] ?? kind);
+      return { parts: all, summary };
+    },
+  };
+}
+
+function labels(masters: readonly Omit<MasterModel, "label">[]): string[] {
+  const names = masters.map((m) => m.theme.name.trim());
+  return names.map((n, i) =>
+    n === "" || names.filter((x) => x === n).length > 1 ? `master ${i + 1}` : n,
+  );
+}
+
+function savedByOf(doc: OpenDocument, meter: WorkMeter): DeckModel["savedBy"] {
+  const t = tokensOf(
+    doc,
+    relOfType(relationshipsOf(doc, null), "extended-properties")?.part,
+    meter,
+  );
+  if (!t.ok || t.value === null) return { app: null, version: null };
+  const x = t.value;
+  const text = (name: string): string | null => {
+    const e = kid(x, x.root, name, EXT_PROPS);
+    return e === undefined ? null : textContent(x, e);
+  };
+  return { app: text("Application"), version: text("AppVersion") };
+}
+
+function notesMasterOf(ctx: ReadContext, part: PartName | null): DeckModel["notesMaster"] {
+  const t = tokensOf(ctx.doc, part, ctx.meter);
+  if (part === null || !t.ok || t.value === null) return null;
+  const x = t.value;
+  const rels = relationshipsOf(ctx.doc, part);
+  const theme = readThemeModel(ctx, relOfType(rels, "theme")?.part ?? null);
+  if (!theme.ok) return null;
+  const cSld = kid(x, x.root, "cSld", P);
+  const tree = cSld === undefined ? undefined : kid(x, cSld, "spTree", P);
+  const pieces =
+    tree === undefined
+      ? []
+      : readPieces(
+          {
+            t: x,
+            part,
+            target: (id) => rels.find((r) => r.id === id),
+            inherited: () => null,
+            pixels: ctx.pixels,
+            even: ctx.even,
+            keep: ctx.keep(part),
+          },
+          tree,
+        );
+  return {
+    part,
+    body: listStyle(x, kid(x, x.root, "notesStyle", P)),
+    theme: theme.value,
+    clrMap: readColorMap(x, kid(x, x.root, "clrMap", P)) ?? IDENTITY_MAP,
+    placeholders: placeholdersOf(pieces, () => null).placeholders,
+  };
+}
+
+function relPart(doc: OpenDocument, main: PartName, id: string | null): PartName | null {
+  return id === null ? null : (relationshipsOf(doc, main).find((r) => r.id === id)?.part ?? null);
+}
+
+function readSlides(
+  ctx: ReadContext,
+  main: PartName,
+  pres: PresentationRead,
+  masters: readonly MasterModel[],
+): SlideModel[] | PackageRefusal {
+  const slides: SlideModel[] = [];
+  for (const s of pres.slides) {
+    const part = relPart(ctx.doc, main, s.rel);
+    if (part === null)
+      return {
+        reason: "missing_part",
+        detail: `slide ${s.key} names relationship ${s.rel}, which reaches no part`,
+      };
+    const r = readSlide(ctx, s.key, s.rel, part, masters);
+    if (!r.ok) return r.refusal;
+    slides.push(r.value);
+  }
+  return slides;
+}
+
+export function readDeck(doc: OpenDocument, meter: WorkMeter = workMeter()): DeckRead {
+  if (packageKind(doc) !== "presentation")
+    return refuse("unsupported_main_part", "the package is not a deck");
+  const main = mainDocumentPart(doc);
+  const t = tokensOf(doc, main, meter);
+  if (!t.ok) return t;
+  if (t.value === null) return refuse("missing_part", `the presentation part ${main} has no XML`);
+  const pres = readPresentation(t.value);
+  if (typeof pres === "string") return refuse("xml_malformed", `${main}: ${pres}`);
+  const ctx = context(doc, meter);
+  const read: Omit<MasterModel, "label">[] = [];
+  for (const id of pres.masters) {
+    const part = relPart(doc, main, id);
+    if (part === null) continue;
+    const m = readMaster(ctx, part);
+    if (!m.ok) return m;
+    read.push(m.value);
+  }
+  const names = labels(read);
+  const masters = read.map((m, i): MasterModel => ({ ...m, label: names[i] ?? "" }));
+  const slides = readSlides(ctx, main, pres, masters);
+  if (!Array.isArray(slides)) return { ok: false, refusal: slides };
+  const rels = relationshipsOf(doc, main);
+  const styles = tokensOf(doc, relOfType(rels, "tableStyles")?.part, meter);
+  const fonts = new Map(
+    pres.embeddedFonts.flatMap((f) =>
+      f.rels.flatMap((id) => {
+        const p = relPart(doc, main, id);
+        return p === null ? [] : [[partKey(p), f.typeface] as const];
+      }),
+    ),
+  );
+  const modeledTypes = new Set<string>();
+  for (const s of [null, ...packageParts(doc).map((p) => p.name)])
+    for (const r of relationshipsOf(doc, s))
+      if (r.part !== null && MODELED.has(lastSegment(transitionalType(r.type))))
+        modeledTypes.add(partKey(r.part));
+  const kept = keptParts({
+    doc,
+    modeled: modeledTypes,
+    slides: slides.map((s) => ({ key: s.key, part: s.part })),
+    fonts,
+  });
+  const byRel = new Map(slides.map((s) => [s.rel, s.key] as const));
+  const deck: DeckModel = {
+    part: main,
+    size: pres.size,
+    masters,
+    slides,
+    sections: pres.sections,
+    customShows: pres.customShows.map((c) => ({
+      name: c.name,
+      id: c.id,
+      entries: c.rels.map((rel) => ({ rel, slide: byRel.get(rel) ?? null })),
+    })),
+    notesMaster: notesMasterOf(ctx, relPart(doc, main, pres.notesMaster)),
+    defaultTextStyle: pres.defaultTextStyle,
+    tableStyles: readTableStyles(styles.ok ? styles.value : null),
+    embeddedFonts: pres.embeddedFonts.map((f) => ({
+      typeface: f.typeface,
+      parts: f.rels.flatMap((id) => {
+        const p = relPart(doc, main, id);
+        return p === null ? [] : [p];
+      }),
+    })),
+    savedBy: savedByOf(doc, meter),
+    kept,
+    hidden: [],
+    macros: kept.some((k) => k.kind === "vba"),
+  };
+  return { ok: true, model: { ...deck, hidden: hiddenFacts(deck, doc, kept) } };
+}

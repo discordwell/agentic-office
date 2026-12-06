@@ -1,0 +1,168 @@
+// One slide's fit and geometry: every text body laid out in its piece's frame with its autofit applied, each
+// piece's extent on the slide, the overlap flags and the pieces off the slide. A text piece's extent is the area
+// its lines cover; a picture's, chart's, table's or kept unit's is its whole box, and so is a shape's with a fill;
+// a group's is the union of its members'. Paths are spTree paths; anchors are core/pieces'.
+import type { FontMetricsSource } from "@agentic-office/contracts";
+import type { Box, Emu } from "@agentic-office/types";
+import type { DeckModel, PieceModel, SlideModel, TextBody } from "../pml/index.ts";
+import { fitBody, type AutofitOutcome } from "./autofit.ts";
+import { frameOf, mapBox, type Frame } from "./geometry.ts";
+import type { BodyLayout } from "./layout.ts";
+import {
+  offSlide,
+  overlaps,
+  union,
+  type OffSlide,
+  type OverlapFlag,
+  type PieceExtent,
+} from "./overlap.ts";
+
+export interface BodyFit {
+  readonly path: readonly number[];
+  /** A table cell's row and column; absent for the piece's own text. */
+  readonly cell?: readonly [number, number];
+  readonly layout: BodyLayout;
+  readonly autofit: AutofitOutcome;
+  /** The text's box on the slide: the piece's, grown where its autofit grew it, or the cell's. */
+  readonly box: Box;
+}
+export interface SlideFit {
+  readonly bodies: readonly BodyFit[];
+  /** The top level, each group with its members. */
+  readonly pieces: readonly PieceExtent[];
+  readonly overlaps: readonly OverlapFlag[];
+  readonly offSlide: readonly OffSlide[];
+}
+
+const KEPT: ReadonlySet<PieceModel["kind"]> = new Set([
+  "picture",
+  "table",
+  "chart",
+  "smartart",
+  "media",
+  "ole",
+  "ink",
+  "other",
+]);
+
+export function hasText(body: TextBody | null): boolean {
+  return (
+    body?.paragraphs.some((p) =>
+      p.runs.some((r) => (r.kind === "text" || r.kind === "field") && r.text.trim() !== ""),
+    ) ?? false
+  );
+}
+
+function opaque(p: PieceModel): boolean {
+  if (KEPT.has(p.kind)) return true;
+  if (p.fill === "none") return false;
+  return p.fill !== "inherited" || (p.style?.fill ?? null) !== null;
+}
+
+interface Walk {
+  readonly deck: DeckModel;
+  readonly slide: SlideModel;
+  readonly fonts: FontMetricsSource;
+  readonly bodies: BodyFit[];
+}
+
+/** The piece's own text in its frame: its body's fit, its box after autofit, and the lines' area on the slide. */
+function ownText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame) {
+  if (p.text === null || p.boxFrom === "none") return null;
+  const local: Box = { x: 0 as Emu, y: 0 as Emu, w: frame.w as Emu, h: frame.h as Emu };
+  const f = fitBody(p.text, local, w.deck, w.slide, { piece: path }, w.fonts);
+  const box = mapBox(frame.toSlide, f.box);
+  w.bodies.push({ path, layout: f.layout, autofit: f.autofit, box });
+  const c = f.layout.covered;
+  const onSlide = (b: Box): Box =>
+    mapBox(frame.toSlide, { ...b, x: (f.box.x + b.x) as Emu, y: (f.box.y + b.y) as Emu });
+  const text = c === null || !hasText(p.text) ? null : onSlide(c);
+  return { box, text, words: frame.turned ? [] : f.layout.words.map(onSlide) };
+}
+
+/** A table's cells, laid out in their columns; each row grows to its tallest cell, so the table grows with them. */
+function tableText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame) {
+  const table = p.table;
+  if (table === null) return null;
+  const lefts = table.cols.map((_, i) => table.cols.slice(0, i).reduce((s, c) => s + c, 0));
+  let top = 0;
+  const texts: Box[] = [];
+  for (const [r, row] of table.rows.entries()) {
+    let tallest: number = row.h;
+    for (const [c, cell] of row.cells.entries()) {
+      if (cell.hMerge || cell.vMerge) continue;
+      const width = table.cols.slice(c, c + cell.gridSpan).reduce((s, x) => s + x, 0);
+      const local: Box = { x: lefts[c] as Emu, y: top as Emu, w: width as Emu, h: row.h };
+      const f = fitBody(cell.text, local, w.deck, w.slide, { piece: path, cell: [r, c] }, w.fonts);
+      w.bodies.push({
+        path,
+        cell: [r, c],
+        layout: f.layout,
+        autofit: f.autofit,
+        box: mapBox(frame.toSlide, local),
+      });
+      if (cell.rowSpan === 1 && f.layout.status !== "not_computed")
+        tallest = Math.max(tallest, f.layout.needs);
+      const cv = f.layout.covered;
+      if (cv !== null && hasText(cell.text))
+        texts.push(
+          mapBox(frame.toSlide, { ...cv, x: (local.x + cv.x) as Emu, y: (top + cv.y) as Emu }),
+        );
+    }
+    top += tallest;
+  }
+  const grownH = Math.max(top, frame.h);
+  const box = mapBox(frame.toSlide, {
+    x: 0 as Emu,
+    y: 0 as Emu,
+    w: frame.w as Emu,
+    h: grownH as Emu,
+  });
+  return { box, text: union(texts), words: [] };
+}
+
+function extentOf(w: Walk, path: readonly number[], p: PieceModel): PieceExtent {
+  const frame = frameOf(w.slide, path, p);
+  const members = p.children.flatMap((c, i) => (c.hidden ? [] : [extentOf(w, [...path, i], c)]));
+  const own = p.kind === "table" ? tableText(w, path, p, frame) : ownText(w, path, p, frame);
+  const box = own?.box ?? p.box;
+  const text =
+    p.kind === "group"
+      ? union(members.flatMap((m) => (m.text === null ? [] : [m.text])))
+      : (own?.text ?? null);
+  const solid = opaque(p);
+  const extent =
+    p.kind === "group"
+      ? union(members.flatMap((m) => (m.extent === null ? [] : [m.extent])))
+      : p.kind === "connector" || p.boxFrom === "none"
+        ? null
+        : KEPT.has(p.kind) || solid
+          ? box
+          : text;
+  return {
+    path,
+    box,
+    extent,
+    text,
+    words: p.kind === "group" ? [] : (own?.words ?? []),
+    content: KEPT.has(p.kind),
+    opaque: solid || members.some((m) => m.opaque),
+    backdrop: p.kind === "picture" || p.kind === "shape",
+    emptyPlaceholder: p.placeholder !== null && p.kind === "text" && !hasText(p.text),
+    turned: frame.turned,
+    members,
+  };
+}
+
+/** The slide's fit: computed in process, with no render. */
+export function fitSlide(deck: DeckModel, slide: SlideModel, fonts: FontMetricsSource): SlideFit {
+  const w: Walk = { deck, slide, fonts, bodies: [] };
+  const pieces = slide.pieces.flatMap((p, i) => (p.hidden ? [] : [extentOf(w, [i], p)]));
+  const size = { cx: deck.size.cx, cy: deck.size.cy };
+  return {
+    bodies: w.bodies,
+    pieces,
+    overlaps: overlaps(pieces, size),
+    offSlide: offSlide(pieces, size),
+  };
+}

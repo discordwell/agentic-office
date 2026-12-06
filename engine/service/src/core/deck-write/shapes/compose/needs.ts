@@ -1,0 +1,253 @@
+// What a composed op's card parts need at one scale: each part's cards drawn into a copy of the draft at their cell
+// widths and measured by core/fit; text i of every card in a row or grid on one shared line
+// (line-up.ts's rooms); a figure at the largest size that keeps it on one line; and the height the part needs, its
+// title above it. A heading or label that breaks with one short word alone on its last line is named.
+import type { Box, Emu } from "@agentic-office/types";
+import { fitShare, type BodyLayout } from "../../../fit/index.ts";
+import { measured, rooms, SLACK, type LineKit, type Rooms } from "../line-up.ts";
+import type { SpSpec } from "../xml.ts";
+import { cardSpec, chipSpec, frameOf, SIDE_GAP, type Frame, type Look } from "./card.ts";
+import { cellWidth, gapOf, type Part } from "./grid.ts";
+import { BASE, GAP, IN, pt, STAT_CAP } from "./looks.ts";
+import type { Piece } from "./pieces.ts";
+import { titleSpec } from "./titles.ts";
+import { lineWidth, ONE_LINE, oneLineSize } from "./widths.ts";
+
+/** A card at least this wide among others puts its marker beside its text, as a row of a list does; a narrower one,
+ * or a part's only card (a panel), above it. */
+const WIDE = 4.5 * IN;
+/**
+ * A part's only card this wide is a banner, its marker beside its text, as a marker above the text costs a banner a
+ * line's height.
+ */
+const BANNER = 9 * IN;
+/**
+ * A list this wide sets each row's heading in a column beside its text, when every heading fits a third of it on one
+ * line: a row is then one line shorter, and five rows take larger type.
+ */
+const LIST_SIDE = 8 * IN;
+/** A heading's line, as tall as Carlito's and Lato's ascent and descent need. */
+const LINE = 1.25 * 12_700;
+
+export interface Sized {
+  readonly part: Part;
+  readonly x: number;
+  readonly w: number;
+  readonly cell: number;
+  readonly looks: readonly Look[];
+  readonly frames: readonly Frame[];
+  /** Each card's paragraphs' space after, so text i starts level across a row's cards. */
+  readonly after: readonly (readonly (number | null)[])[];
+  /** The tallest card's height, as its text needs. */
+  readonly card: number;
+  readonly title: number;
+  /** A badge's half above the cards' top. */
+  readonly overhang: number;
+  readonly natural: number;
+  readonly widows: readonly string[];
+}
+
+export interface PartAt {
+  readonly part: Part;
+  readonly x: number;
+  readonly w: number;
+}
+
+/** The height a laid-out text needs in its box, by its fit's band. */
+const needed = (l: BodyLayout): number => Math.ceil(l.needs / fitShare(l.metrics)) + SLACK;
+
+/** Heading and label lines that end on one short word: "Net saving from year / 2". */
+function widowsOf(ls: readonly BodyLayout[], ps: readonly Piece[]): string[] {
+  const out: string[] = [];
+  for (const [c, l] of ls.entries()) {
+    const p = ps[c];
+    if (p === undefined) continue;
+    const named = [p.slots.label, p.slots.heading].filter((t): t is string => t !== null);
+    for (const [i, text] of named.entries()) {
+      const counts = l.counts[i] ?? [];
+      const last = counts.at(-1) ?? 0;
+      if (counts.length > 1 && last <= 4)
+        out.push(`"${text}" leaves "${text.slice(-last).trim()}" alone on its last line`);
+    }
+  }
+  return out;
+}
+
+interface Pending {
+  readonly at: PartAt;
+  readonly pieces: readonly Piece[];
+  readonly looks: Look[];
+  readonly frames: Frame[];
+  readonly specs: SpSpec[];
+  readonly title: SpSpec | null;
+}
+
+/** The width of a wide list's heading column at scale k, or 0 when its rows keep their headings above their text. */
+function sideOf(p: Part, pieces: readonly Piece[], cell: number, k: number, face: string): number {
+  if (p.arrange !== "column" || cell < LIST_SIDE) return 0;
+  const plain = pieces.every(
+    (q) =>
+      q.slots.heading !== null &&
+      q.s.paragraphs.length > 0 &&
+      q.slots.label === null &&
+      q.slots.stat === null &&
+      q.slots.chip === null &&
+      q.slots.bar === null,
+  );
+  if (!plain) return 0;
+  const size = pt(BASE.heading, k);
+  const widest = Math.max(
+    ...pieces.map((q) => lineWidth(face, q.slots.heading ?? "", { bold: true, pt: size })),
+  );
+  const w = Math.ceil(widest / ONE_LINE) + SIDE_GAP;
+  return w <= cell / 3 ? w : 0;
+}
+
+/** A card part's looks, frames and specs at scale k, its cells `cell` wide. */
+function pending(
+  at: PartAt,
+  pieces: readonly Piece[],
+  k: number,
+  face: string,
+  h: number,
+): Pending {
+  const p = at.part;
+  const cell = cellWidth(p, at.w, GAP, k);
+  const markerLeft =
+    p.arrange === "column" || (cell >= WIDE && p.pieces.length > 1) || cell >= BANNER;
+  const side = sideOf(p, pieces, cell, k, face);
+  const base = pieces.map((q) => ({
+    k,
+    statPt: pt(BASE.stat, k),
+    tone: q.tone,
+    fill: q.fill,
+    colors: q.colors,
+    markerLeft,
+    list: p.arrange === "column",
+    side,
+  }));
+  const frames0 = pieces.map((q, i) => frameOf(q.slots, base[i] as Look, cell, q.s.geometry));
+  const top = Math.max(...frames0.map((f) => f.top));
+  const bottom = Math.max(...frames0.map((f) => f.bottom));
+  const frames = p.arrange === "column" ? frames0 : frames0.map((f) => ({ ...f, top, bottom }));
+  const text = Math.min(...frames.map((f) => cell - f.left - f.right));
+  const stats = pieces.flatMap((q) => (q.slots.stat === null ? [] : [q.slots.stat]));
+  const statPt = Math.min(
+    pt(BASE.stat, k),
+    STAT_CAP,
+    oneLineSize(face, stats, text, true, STAT_CAP),
+  );
+  const looks = base.map((l) => ({ ...l, statPt }));
+  const box: Box = {
+    x: 0 as Emu,
+    y: 0 as Emu,
+    w: Math.floor(cell) as Emu,
+    h: Math.floor(h) as Emu,
+  };
+  const specs = pieces.map((q, i) => {
+    const look = looks[i] as Look;
+    if (q.slots.chip !== null) return chipSpec(q.slots, look, { id: 2 + i, box });
+    return cardSpec(q.s, q.slots, look, { id: 2 + i, box, frame: frames[i] as Frame });
+  });
+  const title = p.title === null ? null : titleSpec(p.title, at.w, k);
+  return { at, pieces, looks, frames, specs, title };
+}
+
+/** The paragraph a piece's figure is, or -1: its named parts come label, heading, figure. */
+const figureAt = (q: Piece): number =>
+  q.slots.stat === null
+    ? -1
+    : (q.slots.label === null ? 0 : 1) + (q.slots.heading === null ? 0 : 1);
+
+/** Text i of the cards side by side on shared lines: a row's cards together, a grid's row by row; none in a column. */
+function linedOf(q: Pending, ls: readonly BodyLayout[]): Rooms | null {
+  const p = q.at.part;
+  if (p.arrange === "column") return null;
+  const across = p.arrange === "grid" ? p.columns : ls.length;
+  const parts: Rooms[] = [];
+  for (let at = 0; at < ls.length; at += across) {
+    const own = q.pieces.slice(at, at + across);
+    parts.push(rooms(ls.slice(at, at + across), (i) => own.some((x) => figureAt(x) > i)));
+  }
+  return {
+    after: parts.flatMap((r) => r.after),
+    text: Math.max(...parts.map((r) => r.text)),
+    widened: parts.flatMap((r) => r.widened),
+  };
+}
+
+function sizedOf(
+  q: Pending,
+  ls: readonly BodyLayout[],
+  tl: BodyLayout | null,
+  sent: number | null | undefined,
+): Sized {
+  const p = q.at.part;
+  const lined = linedOf(q, ls);
+  // needs counts a box's insets: a card's are its frame's, a chip's its own.
+  const heights = ls.map((l, i) => {
+    const f = q.frames[i] as Frame;
+    const share = fitShare(l.metrics);
+    if (q.pieces[i]?.slots.chip != null) return Math.ceil(l.needs / share) + SLACK;
+    const text = lined === null ? l.needs - f.top - f.bottom : lined.text;
+    // A marker beside the text holds the card open to its own height and padding; so does a heading beside it.
+    const marker = q.looks[i]?.markerLeft === true && f.marker > 0 ? f.marker + 2 * f.vpad : 0;
+    const look = q.looks[i];
+    const head = look === undefined || look.side === 0 ? 0 : pt(BASE.heading, look.k) * LINE;
+    const words = Math.max(text, head);
+    return Math.max(Math.ceil((words + f.top + f.bottom) / share) + SLACK, marker);
+  });
+  const card = Math.max(...heights);
+  const n = p.pieces.length;
+  const across = p.arrange === "grid" ? p.columns : p.arrange === "column" ? 1 : n;
+  const down = Math.ceil(n / across);
+  const badge = q.pieces.some((x) => x.slots.badge !== null);
+  const overhang = badge ? Math.round(0.15 * IN * Math.min(q.looks[0]?.k ?? 1, 1.2)) : 0;
+  const title = tl === null ? 0 : needed(tl) + Math.round(GAP / 2);
+  return {
+    part: p,
+    x: q.at.x,
+    w: q.at.w,
+    cell: cellWidth(p, q.at.w, GAP, q.looks[0]?.k ?? 1),
+    looks: q.looks,
+    frames: q.frames,
+    after: lined === null ? ls.map(() => []) : lined.after,
+    card,
+    title,
+    overhang,
+    natural: title + overhang + down * card + (down - 1) * gapOf(p, sent, GAP),
+    widows: (q.looks[0]?.side ?? 0) > 0 ? [] : widowsOf(ls, q.pieces),
+  };
+}
+
+/** Every card part at scale k, measured together; or why the text could not be measured. */
+export function cardNeeds(
+  kit: LineKit,
+  parts: readonly PartAt[],
+  pieces: readonly Piece[],
+  k: number,
+  face: string,
+  h: number,
+  sent: number | null | undefined,
+): Sized[] | string {
+  const all = parts.map((at) =>
+    pending(
+      at,
+      at.part.pieces.map((j) => pieces[j] as Piece),
+      k,
+      face,
+      h,
+    ),
+  );
+  const specs = all.flatMap((q) => [...q.specs, ...(q.title === null ? [] : [q.title])]);
+  if (specs.length === 0) return [];
+  const ls = measured(kit, specs);
+  if (typeof ls === "string") return ls;
+  let at = 0;
+  return all.map((q) => {
+    const own = ls.slice(at, at + q.specs.length);
+    at += q.specs.length;
+    const tl = q.title === null ? null : (ls[at++] ?? null);
+    return sizedOf(q, own, tl, sent);
+  });
+}

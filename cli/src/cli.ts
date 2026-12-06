@@ -1,0 +1,246 @@
+// ao's command line: open, save, look and close on a Word file, a workbook, a deck or a PDF on disk, undo on each, and
+// new on a Word file, a workbook or a deck. Plain text out; the exit code is 0 when a command did its work or had none
+// to do, 1 when a save wrote less than the folder asks or a close found edits no save took, 2 for usage or a file it
+// cannot open.
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
+import { parseArgs } from "node:util";
+import type { AoFormat } from "@agentic-office/runtime/ao";
+import { deckFind } from "./deck/find.ts";
+import { deckLook } from "./deck/look.ts";
+import { deckLookAt } from "./deck/look-at.ts";
+import { deckNear } from "./deck/near.ts";
+import { deckNew } from "./deck/new.ts";
+import { deckUndo } from "./deck/undo.ts";
+import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
+import { ChangedInStore, NotTakenByStore, pulled } from "@agentic-office/host/door";
+import { aoHost } from "@agentic-office/host/host";
+import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
+import { aoLook, WHOLE } from "./look.ts";
+import { pdfLook } from "./pdf/look.ts";
+import { pdfUndo } from "./pdf/undo.ts";
+import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
+import { aoNew } from "./new.ts";
+import { pathsOf } from "@agentic-office/host/state";
+import { twinOpen } from "./twin.ts";
+import { aoUndo } from "./undo.ts";
+import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
+import { pagesOf, xlsxLook, type XlsxLookAsk } from "./xlsx/look.ts";
+import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
+
+export const USAGE: string = [
+  "usage: ao open <file> [--fresh] [--track] [--author <name>]  lay a Word file (.docx), a workbook (.xlsx), a deck (.pptx) or a PDF out as a folder of text files beside it, and print its guide",
+  "       ao save <file> [--track] [--author <name>] [--close]  write the folder's edits into the file, and print the receipt; --close then removes the folder once every line is written",
+  "       ao new <file.docx> [--like <other.docx>]              make a new Word file, plain or in the other's styles, page set-up, header and footer with none of its text, and lay it out as open does",
+  "       ao new <file.xlsx>                                    make a new workbook of one empty sheet, and lay it out as open does",
+  "       ao new <file.pptx>                                    make a new deck from ao's starter, and lay it out as open does",
+  "       ao undo <file>                                       put a file back as it was before its folder's last save, and lay the folder out again",
+  "       ao look <file> [--out <dir>] [--pages <3-5>]        draw its pages as PNG files: a PDF always, with each field's anchor; a Word file, a workbook or a deck where LibreOffice is installed",
+  "       ao look <file.xlsx> [--sheet <name>] [--range <A1:H40>] [--pages <3-5>] [--zoom <2>]  a workbook's one sheet, one cell range of it alone, some pages, or larger images; it says how each sheet prints",
+  '       ao look <file.pptx> [--pages <3-5>] [--zoom <2>] [--range "x 1 y 5 w 4 h 2"]  some slides, a hidden one too, larger, or one region of each in inches',
+  "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
+  "       ao find <file.pptx> <words>                         every place a deck holds the words: the folder's lines, then its charts' data and workbooks, properties and other parts",
+  "       ao close <file> [--discard]                         remove the folder; refused while it holds edits no save took",
+  "       ao mcp    serve these over MCP on standard input and output",
+  "A Word file's edits are tracked when it tracks changes or --track was given, as <name> (\"Agent\" unless --author names one); else written directly. A deck's are written directly. A PDF's are written as a new revision, its notes under <name>.",
+  "The folder's guide is <file>.ao/README.md, which open prints. --fresh lays the folder out anew from the file and drops edits no save took.",
+  `Each command answers within ${LIMIT_VAR} seconds (90 unless set): a save writes its file first, and what was not drawn by then is named with the look that draws it. A workbook's save that takes longer goes on, and its answer says how to wait for it.`,
+].join("\n");
+
+const usage: Said = { exit: 2, text: USAGE };
+
+/** The flags each verb takes; any other makes the call a usage error. */
+const TAKES: Readonly<Record<string, readonly string[]>> = {
+  open: ["fresh", "track", "author"],
+  new: ["like", "track", "author"],
+  save: ["track", "author", "close"],
+  undo: [],
+  look: ["out", "sheet", "range", "pages", "zoom", "near"],
+  close: ["discard"],
+  find: [],
+};
+
+/** `limit`: the call's, from its start unless the command line gives the process's (limit.ts). */
+export async function runAo(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  limit: Limit = limitOf(env),
+): Promise<Said> {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: [...args],
+      allowPositionals: true,
+      strict: true,
+      options: {
+        track: { type: "boolean" },
+        author: { type: "string" },
+        out: { type: "string" },
+        fresh: { type: "boolean" },
+        discard: { type: "boolean" },
+        close: { type: "boolean" },
+        like: { type: "string" },
+        sheet: { type: "string" },
+        range: { type: "string" },
+        pages: { type: "string" },
+        zoom: { type: "string" },
+        near: { type: "string" },
+      },
+    });
+  } catch {
+    return usage;
+  }
+  const [verb, file, ...rest] = parsed.positionals;
+  const takes = verb !== undefined && Object.hasOwn(TAKES, verb) ? TAKES[verb] : undefined;
+  const given = Object.keys(parsed.values);
+  if (verb === "find" && file !== undefined && rest.length > 0)
+    return /\.pptx$/iu.test(file)
+      ? deckFind(file, rest.join(" "))
+      : { exit: 2, text: `ao find: it searches a deck, and ${file} is not one` };
+  if (verb === undefined || file === undefined || rest.length > 0 || takes === undefined)
+    return usage;
+  if (!given.every((flag) => takes.includes(flag))) return usage;
+  const {
+    track = false,
+    author,
+    out,
+    fresh = false,
+    discard = false,
+    close = false,
+    like,
+  } = parsed.values;
+  const name = author?.trim();
+  if (name === "") return usage;
+  const asked = { track, author: name ?? null };
+  if (verb === "new") return newIn(file, like ?? null, asked, env);
+  const call = { verb, file, out, fresh, discard, close, asked };
+  const twin =
+    verb === "open"
+      ? await twinOpen(file, limit, (copy) =>
+          withStore(verb, copy, () => byFormat({ ...call, file: copy }, parsed.values, env, limit)),
+        )
+      : null;
+  return twin ?? withStore(verb, file, () => byFormat(call, parsed.values, env, limit));
+}
+
+/**
+ * One verb on a file that may stand for a file of a store the host supplies: the host learns the path, the working
+ * copy is brought to the store's head, a save the store refuses is answered with its reason (exit 1), and the host
+ * measures the command. The command line and ao mcp both run a verb so.
+ */
+export async function withStore(
+  verb: string,
+  file: string,
+  work: () => Promise<Said>,
+): Promise<Said> {
+  const abs = pathsOf(file).file;
+  const start = performance.now();
+  let said: Said;
+  try {
+    await aoHost().ready([abs]);
+    await pulled(abs);
+    said = await work();
+  } catch (error) {
+    if (!(error instanceof ChangedInStore || error instanceof NotTakenByStore)) throw error;
+    said = { exit: 1, text: error.message };
+  }
+  const ms = Math.round(performance.now() - start);
+  await aoHost().done({ verb, format: formatOf(file), exit: said.exit, ms });
+  return said;
+}
+
+/**
+ * ao new, and a new file of the host's store where the host supplies one and the path stands for a free name in it.
+ * A name the store holds already is refused as one on disk is; a file the store does not take is removed with its
+ * folder, so nothing is kept.
+ */
+export async function newIn(
+  file: string,
+  like: string | null,
+  asked: Asked,
+  env: NodeJS.ProcessEnv,
+): Promise<Said> {
+  const abs = pathsOf(file).file;
+  await aoHost().ready([abs]);
+  if (aoHost().store(abs) !== null)
+    return { exit: 2, text: `ao: ${file} is there already: ao open opens it` };
+  // A folder of the host's store may have no copy on disk yet: ao pulls files, not folders.
+  mkdirSync(dirname(abs), { recursive: true });
+  const made = /\.pptx$/iu.test(file)
+    ? await deckNew(file, like, asked.author, env)
+    : await aoNew(file, like, asked);
+  if (made.exit !== 0 || !existsSync(abs)) return made;
+  const refused = await aoHost().made(abs, new Uint8Array(readFileSync(abs)));
+  if (refused === null) return made;
+  rmSync(pathsOf(abs).folder, { recursive: true, force: true });
+  rmSync(abs, { force: true });
+  return { exit: 1, text: refused };
+}
+
+/** The verbs that read and write a file, by its format. */
+interface Call {
+  readonly verb: string;
+  readonly file: string;
+  readonly out: string | undefined;
+  readonly fresh: boolean;
+  readonly discard: boolean;
+  readonly close: boolean;
+  readonly asked: Asked;
+}
+
+const formatOf = (file: string): AoFormat =>
+  /\.docx$/iu.test(file)
+    ? "docx"
+    : /\.pptx$/iu.test(file)
+      ? "pptx"
+      : /\.pdf$/iu.test(file)
+        ? "pdf"
+        : /\.xls[xm]$/iu.test(file)
+          ? "xlsx"
+          : "other";
+
+async function byFormat(
+  { verb, file, out, fresh, discard, close, asked }: Call,
+  values: XlsxLookAsk & { readonly near?: string | undefined },
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<Said> {
+  const { pages, zoom, range, near } = values;
+  if (near !== undefined && !/\.pptx$/iu.test(file))
+    return { exit: 2, text: `ao look: --near lists a deck's pieces, and ${file} is not one` };
+  if (/\.pptx$/iu.test(file)) {
+    if (verb === "open") return deckOpen(file, asked.author, fresh, env);
+    if (verb === "save") return deckSave(file, asked.author, env, close, limit);
+    if (verb === "look" && near !== undefined) return deckNear(file, env, { near, pages }, limit);
+    if (verb === "look" && pages === undefined && zoom === undefined && range === undefined)
+      return deckLook(file, out ?? null, env, limit);
+    if (verb === "look") return deckLookAt(file, out ?? null, env, { pages, zoom, range }, limit);
+    if (verb === "undo") return deckUndo(file, env);
+    return deckClose(file, discard);
+  }
+  if (/\.xls[xm]$/iu.test(file)) {
+    if (verb === "open") return xlsxOpen(file, asked.author, fresh, env, limit);
+    if (verb === "save") return xlsxSave(file, asked.author, env, close, limit);
+    // A workbook draws as a Word file does: LibreOffice converts it within the call's limit and PDFium draws the pages.
+    // The sheet session's doc.render gives its conversion 13 seconds, which a large workbook's conversion outlasts.
+    if (verb === "look") return xlsxLook(file, out ?? null, env, values, limit);
+    if (verb === "undo") return xlsxUndo(file);
+    return xlsxClose(file, discard);
+  }
+  // A Word file's or a PDF's look takes --pages alone: the pages a look named as not drawn in time.
+  const some = pages === undefined ? null : pagesOf(pages);
+  if (verb === "look" && pages !== undefined && some === null)
+    return { exit: 2, text: `ao look: --pages ${pages ?? ""}: write pages as 3, 3-5 or 1,4` };
+  if (/\.pdf$/iu.test(file)) {
+    if (verb === "open") return pdfOpen(file, asked.author, fresh, env, limit);
+    if (verb === "save") return pdfSave(file, asked.author, env, close, limit);
+    if (verb === "look") return pdfLook(file, out ?? null, env, some, limit);
+    if (verb === "undo") return pdfUndo(file, env);
+    return pdfClose(file, discard);
+  }
+  if (verb === "open") return aoOpen(file, asked, fresh);
+  if (verb === "save") return aoSave(file, asked, close);
+  if (verb === "undo") return aoUndo(file);
+  if (verb === "look") return aoLook(file, out ?? null, env, { ...WHOLE, pages: some }, limit);
+  return aoClose(file, discard);
+}

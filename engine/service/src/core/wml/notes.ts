@@ -1,0 +1,58 @@
+// Note numbers as a reader sees them: footnotes and endnotes each count from 1 in the order the body first
+// refers to them, whatever their w:id (one writer starts real notes at 1, another at 2).
+import type { Piece, Story, WBlock } from "./model.ts";
+
+function* piecesOf(pieces: readonly Piece[]): Generator<Piece> {
+  for (const p of pieces) {
+    yield p;
+    if (p.k === "link" || p.k === "control") yield* piecesOf(p.children);
+    else if (p.k === "field") yield* piecesOf(p.result);
+  }
+}
+
+/** Every piece of the blocks, through tables, content controls and wrappers, in reading order. */
+export function* allPieces(blocks: readonly WBlock[]): Generator<Piece> {
+  for (const b of blocks) {
+    if (b.k === "p") yield* piecesOf(b.pieces);
+    else if (b.k === "sdt") yield* allPieces(b.blocks);
+    else for (const row of b.rows) for (const cell of row.cells) yield* allPieces(cell.blocks);
+  }
+}
+
+export function noteNumbers(stories: readonly Story[]): ReadonlyMap<string, number> {
+  const out = new Map<string, number>();
+  const next = { fn: 1, en: 1 };
+  const assign = (kind: "fn" | "en", id: string): void => {
+    const key = `${kind}:${id}`;
+    if (out.has(key)) return;
+    out.set(key, next[kind]);
+    next[kind] += 1;
+  };
+  const body = stories.find((s) => s.scope === "body");
+  if (body !== undefined)
+    for (const p of allPieces(body.blocks))
+      if (p.k === "object" && p.note !== null && !p.note.own) assign(p.note.kind, p.note.id);
+  for (const s of stories) {
+    if (s.scope !== "fn" && s.scope !== "en") continue;
+    for (const p of allPieces(s.blocks))
+      if (p.k === "object" && p.note !== null && p.note.own) assign(p.note.kind, p.note.id);
+  }
+  return out;
+}
+
+/**
+ * Rewrites each ⟦fn N⟧ and ⟦en N⟧ of a match text to ⟦fn @id⟧, by the note number N names in this document, so a
+ * text is compared by the note it names, not by its number: a new note renumbers the notes after it.
+ */
+export function noteKeyed(numbers: ReadonlyMap<string, number>): (text: string) => string {
+  const byNumber = new Map<string, string>();
+  for (const [key, n] of numbers) {
+    const [kind, id] = key.split(":") as [string, string];
+    byNumber.set(`${kind} ${n}`, id);
+  }
+  return (text) =>
+    text.replace(/⟦(fn|en) (\d+)⟧/gu, (all, kind: string, n: string) => {
+      const id = byNumber.get(`${kind} ${n}`);
+      return id === undefined ? all : `⟦${kind} @${id}⟧`;
+    });
+}

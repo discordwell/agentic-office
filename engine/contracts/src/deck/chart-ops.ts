@@ -1,0 +1,53 @@
+// The schemas of a deck's chart ops, whose types are DeckChartOp in
+// @agentic-office/types: a chart's data, a new chart, a chart's look, and a new chart in a new slide's fill.
+import { z } from "zod";
+import type { Schema } from "@agentic-office/tools";
+import type { ChartFill, DeckChartOp } from "@agentic-office/types";
+import { AnchorIdSchema, opt } from "../schemas.ts";
+import { CHART_TEXT_PARTS } from "../tools/deck-chart-inputs.ts";
+import { BoxSchema } from "./model-values.ts";
+
+type ChartData = Extract<DeckChartOp, { op: "chart_data" }>;
+type AddChart = Extract<DeckChartOp, { op: "add_chart" }>;
+type ChartLook = Extract<DeckChartOp, { op: "chart_look" }>;
+
+const seriesIn = z.strictObject({
+  name: z.string().min(1),
+  values: z.array(z.nullable(z.number())),
+});
+export const chartFill: Schema<ChartFill> = z.strictObject({
+  chart: z.enum(["bar", "column", "line", "pie"]),
+  title: opt(z.string()),
+  categories: z.array(z.string()),
+  series: z.array(seriesIn),
+  numberFormat: opt(z.string().min(1)),
+});
+export const ChartDataSchema: Schema<ChartData> = z.strictObject({
+  op: z.literal("chart_data"),
+  anchor: AnchorIdSchema,
+  expect: z.string(),
+  categories: opt(z.array(z.string())),
+  series: z.array(seriesIn),
+  remove: z.array(z.string()),
+  colours: opt(z.enum(["position", "series"])),
+  numberFormat: opt(z.string().min(1)),
+});
+export const AddChartSchema: Schema<AddChart> = z.strictObject({
+  op: z.literal("add_chart"),
+  kind: z.enum(["bar", "column", "line", "pie", "scatter"]),
+  slide: AnchorIdSchema,
+  into: z.nullable(z.string()),
+  box: z.nullable(BoxSchema),
+  title: z.nullable(z.string()),
+  categories: z.array(z.string()),
+  series: z.array(seriesIn),
+  alt: z.nullable(z.string()),
+  numberFormat: z.nullable(z.string().min(1)),
+});
+export const ChartLookSchema: Schema<ChartLook> = z.strictObject({
+  op: z.literal("chart_look"),
+  anchor: AnchorIdSchema,
+  expect: z.string(),
+  sizes: z.array(z.strictObject({ part: z.enum(CHART_TEXT_PARTS), pt: z.number() })),
+  colours: z.array(z.strictObject({ series: z.string(), colour: z.string() })),
+});

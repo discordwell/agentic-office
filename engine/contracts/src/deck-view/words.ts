@@ -1,0 +1,231 @@
+// The words a deck result prints for a box, a fit, a flag and a departure. Positions are inches to two decimals;
+// an approximate fit never says overflows; every flag starts ⚑ and says its number. The plain view prints a
+// flag's words up to its first comma.
+import type { Box } from "@agentic-office/types";
+import type { FitFact } from "../deck/fit.ts";
+import type { DeckDeparture, PlaceClass } from "../deck/model-values.ts";
+import type { LookFlag } from "../deck/look-flags.ts";
+import type { DeckFlag, PieceView } from "../deck/projection.ts";
+import { plural } from "../view/lines.ts";
+
+export { DATA_NOTICE, plural } from "../view/lines.ts";
+
+export const inch = (e: number): string => (e / 914_400).toFixed(2);
+
+/** "slide 5", "slides 3 and 5", "slides 2, 4 and 6". */
+export function slidesWords(numbers: readonly number[]): string {
+  if (numbers.length === 1) return `slide ${numbers[0] ?? ""}`;
+  return `slides ${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1) ?? ""}`;
+}
+
+export const boxText = (b: Box): string =>
+  `x ${inch(b.x)} y ${inch(b.y)} w ${inch(b.w)} h ${inch(b.h)}`;
+
+/** A body's paragraphs that show something, the sub-points among them, and its level-1 bullets. */
+export function bulletSummary(p: PieceView): string | null {
+  const unit = p.units.length === 1 ? p.units[0] : undefined;
+  if (unit === undefined || unit.bullets === null || unit.anchor !== null) return null;
+  return unitSummary(unit);
+}
+
+export function unitSummary(u: PieceView["units"][number]): string {
+  const bullets = u.bullets ?? 0;
+  const shown = u.paragraphs.filter((x) => x.text !== "").length;
+  const subs = Math.max(0, shown - bullets);
+  return `${plural(bullets, "bullet")}${subs === 0 ? "" : `, ${plural(subs, "sub-point")}`}`;
+}
+
+/** The fit as a piece line prints it: fits, its free space for bullets, approximate, or ⚑ overflows. */
+export function fitText(f: FitFact, bullets: boolean): string {
+  const over = f.needs === null ? null : f.needs - f.has;
+  if (f.status === "not_computed") return `fit not computed: ${f.why ?? "unknown"}`;
+  if (f.status === "overflows" && f.needs !== null && over !== null)
+    return `⚑ overflows by ${inch(over)} in (needs ${inch(f.needs)} in)`;
+  if (f.status === "may_overflow")
+    return f.metrics === "approximate"
+      ? "⚑ may overflow, approximate"
+      : `⚑ may overflow${over !== null && over > 0 ? ` by ${inch(over)} in` : ", near the edge"}`;
+  if (f.metrics === "approximate") return "fits, approximate";
+  return bullets && f.needs !== null ? `fits, ${inch(f.has - f.needs)} in free` : "fits";
+}
+
+function lookWords(prop: string, value: string): string {
+  if (prop === "face") return value.includes("font") ? value : `font ${value}`;
+  if (prop === "sizePt") return `${value} pt`;
+  if (prop === "color") return `colour ${value}`;
+  if (prop === "bullet") return `bullet ${value}`;
+  return value;
+}
+
+/** Where a box sits against its place: the largest move, or the largest change of size. */
+function placeWords(d: Extract<DeckDeparture, { kind: "place_differs" }>, source: string): string {
+  const { box, place } = d;
+  const moves: readonly (readonly [number, string, string])[] = [
+    [box.y - place.y, "below", "above"],
+    [box.x - place.x, "right of", "left of"],
+  ];
+  const [by, more, less] = [...moves].sort((a, b) => Math.abs(b[0]) - Math.abs(a[0]))[0] ?? [
+    0,
+    "",
+    "",
+  ];
+  if (Math.abs(by) > 45_720) {
+    const at = more === "below" ? `y ${inch(place.y)}` : `x ${inch(place.x)}`;
+    return `⚑ ${inch(Math.abs(by))} in ${by > 0 ? more : less} its place (${at}, ${source})`;
+  }
+  const dw = box.w - place.w;
+  const dh = box.h - place.h;
+  const wide = Math.abs(dw) >= Math.abs(dh);
+  const n = wide ? dw : dh;
+  const word = wide ? (n > 0 ? "wider" : "narrower") : n > 0 ? "taller" : "shorter";
+  const at = wide ? `w ${inch(place.w)}` : `h ${inch(place.h)}`;
+  return `⚑ ${inch(Math.abs(n))} in ${word} than its place (${at}, ${source})`;
+}
+
+const same = (a: Box, b: Box): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+export function departureText(d: DeckDeparture, places: readonly PlaceClass[]): string {
+  switch (d.kind) {
+    case "look_differs": {
+      const mine = d.diffs.map((x) => lookWords(x.prop, x.value)).join(" ");
+      const theirs = d.diffs.map((x) => lookWords(x.prop, x.classValue)).join(" ");
+      return `⚑ ${mine}; class ${d.klass} is ${theirs}`;
+    }
+    case "place_differs":
+      return placeWords(
+        d,
+        places.some((p) => same(p.box, d.place)) ? "a habit of the deck" : "declared by the layout",
+      );
+    case "off_theme_color":
+      return `⚑ colour ${d.rgb}, not a theme colour; nearest ${d.nearest}`;
+    case "font_not_in_theme":
+      return `⚑ font ${d.face}, not a theme font`;
+    case "shrunk":
+      return `⚑ shrunk to ${d.scalePct}% to fit; its class is drawn at ${d.classPct}%`;
+    case "title_in_text_box":
+      return `⚑ a title typed in a text box; the layout's title {${d.emptyTitle}} is empty`;
+  }
+}
+
+/** The short name of another piece, as an overlap names it: "chart", "picture \"Map\"", "content". */
+export function shortLabel(p: PieceView): string {
+  return p.label.split(", ")[0] ?? p.label;
+}
+
+const SIDE = {
+  left: "left of it",
+  right: "right of it",
+  top: "above it",
+  bottom: "below it",
+} as const;
+
+/** Every look flag's kind, a Record so the type checker holds it to LookFlag's list. */
+const LOOKS: Readonly<Record<LookFlag["flag"], true>> = {
+  title_break: true,
+  half_empty: true,
+  small_type: true,
+  picture_aside: true,
+  wide_column: true,
+  sparse_box: true,
+  same_notes: true,
+  bare_axis: true,
+  dense_pieces: true,
+  off_layout: true,
+};
+const isLook = (f: DeckFlag): f is LookFlag => f.flag in LOOKS;
+
+export function flagText(
+  f: DeckFlag,
+  others: ReadonlyMap<string, PieceView>,
+  places: readonly PlaceClass[],
+): string {
+  if (isLook(f)) return lookText(f);
+  switch (f.flag) {
+    case "departs":
+      return departureText(f.departure, places);
+    case "overflows":
+      return `⚑ overflows by ${inch(f.by)} in (needs ${inch(f.needs)} in)`;
+    case "may_overflow":
+      return f.why === "approximate"
+        ? "⚑ may overflow, approximate"
+        : `⚑ may overflow${f.by === null ? ", near the edge" : ` by ${inch(f.by)} in`}`;
+    case "overlaps": {
+      const other = others.get(f.other);
+      const name = other === undefined ? "a piece" : shortLabel(other);
+      const covers = f.covers ? ", covering its text" : "";
+      return `⚑ in front of ${name} {${f.other}}, overlapping it by ${inch(f.w)} × ${inch(f.h)} in${covers}`;
+    }
+    case "off_slide":
+      return f.wholly
+        ? `⚑ wholly off the slide, ${SIDE[f.side]}; a viewer never sees it`
+        : `⚑ ${inch(f.by)} in past the slide's ${f.side} edge`;
+    case "empty_placeholder":
+      return "⚑ empty placeholder: a viewer sees nothing here";
+    case "stretched":
+      return `⚑ stretched ${f.by.toFixed(2)} times ${f.wide ? "wide" : "tall"} against its image`;
+    case "shrunk_small":
+      return `⚑ shrunk to ${f.pct}%, so its smallest words are drawn at ${f.pt} pt: deck.style match draws it at full size`;
+  }
+}
+
+/** A look flag's words. */
+function lookText(f: LookFlag): string {
+  switch (f.flag) {
+    case "title_break":
+      return titleBreakText(f);
+    case "half_empty":
+      return `⚑ content ends ${inch(f.ends)} in down: the lower ${f.empty}% of the slide is empty`;
+    case "small_type":
+      return `⚑ text ${f.pt} pt with room to grow${f.below >= 914_400 ? ` (${inch(f.below)} in free under the content)` : ""}: compose the pieces into the whole content area, or with fewer words, for larger type`;
+    case "picture_aside":
+      return `⚑ ${inch(f.empty)} in of the content area empty on its ${f.side}; centred, it sits at x ${inch(f.centred)}`;
+    case "wide_column":
+      return `⚑ column ${f.column}${f.header === "" ? "" : ` ("${f.header}")`} is ${inch(f.w)} in wide for text ${inch(f.text)} in wide, the others about ${inch(f.others)} in: "fit":"content" or "widths" evens them`;
+    case "sparse_box":
+      return sparseText(f);
+    case "same_notes":
+      return `⚑ word for word the notes of slide ${f.slide}: write what the speaker says on this slide`;
+    case "dense_pieces":
+      return `⚑ its pieces' words are ${f.pt} pt, under the 14 pt a slide's smallest text takes: split the slide in two, or drop a row of pieces`;
+    case "bare_axis":
+      return `⚑ its value axis shows bare numbers such as ${f.shows}: deck.chart's numberFormat on it gives them separators and a currency sign`;
+    case "off_layout":
+      return offLayoutText(f);
+  }
+}
+
+function sparseText(f: Extract<DeckFlag, { flag: "sparse_box" }>): string {
+  const more =
+    f.others === 0 ? "" : `, and ${f.others} more box${f.others === 1 ? "" : "es"} on this slide`;
+  return `⚑ its words fill ${f.fills}% of the box${more}: more support in each, fewer and larger pieces, or a figure or chart in its place`;
+}
+
+function titleBreakText(f: Extract<DeckFlag, { flag: "title_break" }>): string {
+  const what = f.alone
+    ? `title's last line is one word, "${f.words}":`
+    : `title breaks "${f.words}" across lines:`;
+  const fix =
+    f.wider === null
+      ? "a shorter title keeps it together"
+      : `${inch(f.wider)} in wider keeps it together, or a shorter title`;
+  return `⚑ ${what} ${fix}`;
+}
+
+function offLayoutText(f: Extract<DeckFlag, { flag: "off_layout" }>): string {
+  const ways = [
+    ...(Math.abs(f.dy) >= OFF
+      ? [`${inch(Math.abs(f.dy))} in ${f.dy > 0 ? "lower" : "higher"}`]
+      : []),
+    ...(Math.abs(f.dx) >= OFF ? [`${inch(Math.abs(f.dx))} in ${f.dx > 0 ? "right" : "left"}`] : []),
+  ];
+  const on = f.slides.length === 1 ? `slide ${f.slides[0]}` : `slides ${listed(f.slides)}`;
+  return `⚑ ${ways.join(" and ")} than on ${on} of its layout, which ${f.slides.length === 1 ? "sits" : "sit"} at x ${inch(f.at.x)} y ${inch(f.at.y)} in`;
+}
+
+/** 0.05 in: a smaller move is not named. */
+const OFF = 45_720;
+const listed = (ns: readonly number[]): string =>
+  ns.length <= 1 ? ns.join("") : `${ns.slice(0, -1).join(", ")} and ${ns.at(-1)}`;
+
+/** The plain view's words for a flag: up to its first comma. */
+export const plainFlag = (text: string): string => text.split(",")[0] ?? text;

@@ -1,0 +1,23 @@
+// @agentic-office/service/ao/deck: a deck's folder files read and written, with no Node.
+export { cellFacts, colorIn, widthsFact } from "./cells.ts";
+export { chartLookOf, type ChartLook } from "./chart-look.ts";
+export { deckText, PROPS, SIZE_KEY, sizeOf, themeText } from "./files.ts";
+export { EMPTY_POINT, lineTail, nbsp, pieceHeadOf, plainOf } from "./parse-line.ts";
+export { parseSlide } from "./parse.ts";
+export { slidePath, slideText } from "./render.ts";
+export { withoutRepeats } from "./repeats.ts";
+export { runFacts } from "./runs.ts";
+export {
+  allPieces,
+  type CellNode,
+  type ChartNode,
+  type InchBox,
+  type ItemNode,
+  type Known,
+  type ParaNode,
+  type PieceNode,
+  type RowNode,
+  type SeriesNode,
+  type SlideDoc,
+} from "./tree.ts";
+export { wordEdit } from "./words.ts";

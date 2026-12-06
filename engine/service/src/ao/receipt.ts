@@ -1,0 +1,395 @@
+// ao save's receipt: what the save did that no line asked for, then what changed in the reader's words, as many as it
+// counts, each line that could not be written with what to write instead, the page notes new with this save, and one
+// line of what is proven unchanged; about 600 characters for a small edit.
+import type { ReceiptNote } from "@agentic-office/contracts";
+import {
+  folderLookText,
+  restoredText,
+  TABLE_FACE_KEPT,
+  unchangedText,
+  type ChangeLine,
+  type FolderNote,
+  type FolderProblem,
+  type Held,
+  type LineAt,
+  type SaveReport,
+} from "@agentic-office/contracts/folder";
+import { writtenAs } from "@agentic-office/contracts/results";
+import { plural } from "@agentic-office/contracts/view";
+import { folderReason } from "./refusal.ts";
+import { saidOnce } from "./taken.ts";
+
+/** A quoted text is cut to this many characters, so a small edit's receipt stays near 600. */
+const QUOTE = 72;
+/** At most this many changes, and as many refused lines, are listed; the rest are counted. */
+const SHOWN = 12;
+
+const cut = (t: string): string => (t.length <= QUOTE ? t : `${t.slice(0, QUOTE - 1).trimEnd()}…`);
+const quoted = (t: string): string => `"${cut(t)}"`;
+const lineRef = (at: LineAt): string => `${at.file} line ${at.line}`;
+
+const OURS: readonly (readonly [RegExp, string])[] = [
+  [/,? and name it in notDone/gu, ""],
+  [/, or send outcome "no_change" or "declined"/gu, ""],
+  [
+    /end the turn with doc_save, outcome "declined", why "not_possible_with_tools", and in text what you tell the user/gu,
+    "write the line another way, or tell the user it could not be saved",
+  ],
+  [/call doc_save again/gu, "run ao save again"],
+  [/doc_save/gu, "ao save"],
+  [/a line ao wrote/gu, "a line the file holds"],
+  [/a fault of ao's|ao's checks/gu, "the save's check"],
+];
+export const inOurWords = (text: string): string =>
+  OURS.reduce((t, [from, to]) => t.replace(from, to), text);
+
+/** A moved line: the insert that copies the block a delete of this save took (diff/walk.ts keptFrom). */
+type Shown =
+  | ChangeLine
+  | {
+      readonly k: "moved";
+      readonly at: LineAt;
+      readonly from: number;
+      readonly was: string;
+      readonly text: string;
+    };
+
+/**
+ * Each move as one line, where the insert of a line the diff moved stands: the delete of its block goes. A line that
+ * deletes an object, such as a note mark, comes first.
+ */
+function withMoves(lines: readonly ChangeLine[], notes: readonly FolderNote[]): Shown[] {
+  const at = (x: LineAt): string => `${x.file}:${x.line}`;
+  const movedAt = new Set(
+    notes.flatMap((n) => (n.note === "moved_as_delete_insert" ? [at(n.at)] : [])),
+  );
+  const gone = new Map(lines.flatMap((c) => (c.k === "deleted" ? [[c.anchor, c] as const] : [])));
+  const moved = new Set<string>();
+  const shown = lines.map((c): Shown => {
+    const d =
+      c.k === "inserted" && c.like !== null && movedAt.has(at(c.at)) ? gone.get(c.like) : undefined;
+    if (c.k !== "inserted" || d === undefined || moved.has(d.anchor)) return c;
+    moved.add(d.anchor);
+    return { k: "moved", at: c.at, from: d.at.line, was: d.text, text: c.text };
+  });
+  const kept = shown.filter((c) => c.k !== "deleted" || !moved.has(c.anchor));
+  const objects = (c: Shown): boolean =>
+    (c.k === "deleted" || c.k === "text") && c.objects.length > 0;
+  return [...kept.filter(objects), ...kept.filter((c) => !objects(c))];
+}
+
+/** The captions the save kept with their tables (diff/captions.ts), said in one line in place of a line each. */
+function captionsKept(
+  lines: readonly Shown[],
+  notes: readonly FolderNote[],
+): { readonly lines: Shown[]; readonly said: string[] } {
+  const written = new Set(lines.map((c) => lineRef(c.at)));
+  const kept = notes.flatMap((n) =>
+    n.note === "caption_kept" && written.has(lineRef(n.at)) ? [n.at] : [],
+  );
+  const where = new Set(kept.map(lineRef));
+  return {
+    lines: lines.filter((c) => !where.has(lineRef(c.at))),
+    said:
+      kept.length === 0
+        ? []
+        : [
+            `- note: kept with the table below it, as Word keeps a caption: ${kept.map(lineRef).join(", ")}`,
+          ],
+  };
+}
+
+/** The table lines whose font words a save read and left as their cells have them, in one line. */
+function facesKept(notes: readonly FolderNote[]): string[] {
+  const at = notes.flatMap((n) => (n.note === "table_face_kept" ? [lineRef(n.at)] : []));
+  return at.length === 0 ? [] : [`- note: ${at.join(", ")}: ${TABLE_FACE_KEPT}`];
+}
+
+/** A note in ao's words: an emptied paragraph says the reason that holds wherever it is. */
+const noteText = (n: ReceiptNote): string =>
+  n.note === "paragraph_emptied"
+    ? `note: {${n.anchor}} was emptied, not deleted: it ends its part of the document, which always ends with a paragraph`
+    : folderLookText(n);
+
+/** The notes of what no line asked for, each once: empty lines that went are counted together. */
+function noteLines(looks: readonly ReceiptNote[]): string[] {
+  const count = looks.reduce((k, n) => k + (n.note === "spacers_removed" ? n.count : 0), 0);
+  const first = looks.find((n) => n.note === "spacers_removed");
+  const merged = looks.flatMap((n): ReceiptNote[] => {
+    if (n.note !== "spacers_removed") return [n];
+    return n === first ? [{ ...n, count }] : [];
+  });
+  return [...new Set(merged.map((n) => `- ${noteText(n)}`))];
+}
+
+/**
+ * A span's words before and now, both cut from a little before where they part when they open alike past what a
+ * quote shows.
+ */
+function parted(was: string, now: string): string {
+  let p = 0;
+  while (p < was.length && p < now.length && was[p] === now[p]) p++;
+  const from = p < QUOTE - 12 ? 0 : was.lastIndexOf(" ", p - 24) + 1;
+  const lead = from > 0 ? "…" : "";
+  return `${quoted(`${lead}${was.slice(from)}`)} → ${quoted(`${lead}${now.slice(from)}`)}`;
+}
+
+function changeText(c: Shown): string {
+  if (c.k === "text") {
+    const under = c.where !== null && "under" in c.where ? ` under "${cut(c.where.under)}"` : "";
+    const spans = c.spans.map((x) => parted(x.was, x.now)).join(", ");
+    const gone = c.objects.length === 0 ? "" : ` (deleted ${c.objects.join(", ")})`;
+    return `${lineRef(c.at)}${under}: ${spans}${gone}`;
+  }
+  if (c.k === "deleted") {
+    const gone = c.objects.length === 0 ? "" : `, and with it ${c.objects.join(", ")}`;
+    const kept =
+      c.emptied === true ? ", its empty paragraph kept, as Word keeps a cell's or note's last" : "";
+    return `${c.at.file}, was line ${c.at.line}: deleted ${quoted(c.text)}${gone}${kept}`;
+  }
+  if (c.k === "moved") {
+    const now = c.text === c.was ? "" : `, now ${quoted(c.text)}`;
+    return `${lineRef(c.at)}: moved ${quoted(c.was)} here from line ${c.from}${now}`;
+  }
+  if (c.k === "inserted") {
+    const said = [...(c.style === null ? [] : [c.style]), ...lookSaid(c.look)];
+    return `${lineRef(c.at)}: new line ${quoted(c.text)}${said.length === 0 ? "" : ` (${said.join(" · ")})`}`;
+  }
+  return `${lineRef(c.at)}: ${c.words}`;
+}
+
+const SIZE = /^\d+(?:\.\d+)? pt$/u;
+const SPACING =
+  /^(?:left|right|first|hanging|line|colour)\b|before$|after$|aligned$|^centered$|^justified$/u;
+
+/** The look a new line was given in the folder's words: its font with its size, then the rest. */
+function lookSaid(look: readonly string[]): string[] {
+  const size = look.find((w) => SIZE.test(w));
+  const font = look.find((w) => !SIZE.test(w) && !SPACING.test(w));
+  const face = font === undefined ? size : size === undefined ? font : `${font} ${size}`;
+  const rest = look.filter((w) => w !== size && w !== font);
+  return [...(face === undefined ? [] : [face]), ...rest];
+}
+
+const listed = <T>(items: readonly T[], text: (x: T) => string, what: string): string[] => [
+  ...items.slice(0, SHOWN).map((x) => `- ${text(x)}`),
+  ...(items.length > SHOWN ? [`- and ${plural(items.length - SHOWN, what)} more`] : []),
+];
+
+/** Where an anchor's line is in the folder now, for a problem the save could not place on a line. */
+export type LineOfAnchor = (anchor: string) => LineAt | null;
+
+/** A problem's line: its own, else the line of the first anchor its words name. */
+function placed(p: FolderProblem, lineOf: LineOfAnchor): LineAt | null {
+  if (p.at !== null) return p.at;
+  const anchor = /\{([0-9a-z]{6})\}/u.exec(p.reason?.code === "core_fault" ? p.reason.id : p.said);
+  return anchor === null ? null : lineOf(anchor[1] ?? "");
+}
+
+/** What a problem says in the folder's words; null for one that is no fault, a line already as asked. */
+const problemText = (p: FolderProblem): string | null =>
+  p.code === "core" && p.reason !== null ? folderReason(p.reason) : inOurWords(p.said);
+
+/** Each refused line once, with every reason it has and the line to write. */
+function refusedLines(problems: readonly FolderProblem[], lineOf: LineOfAnchor): string[] {
+  const byLine = new Map<string, { at: LineAt | null; said: string[]; instead: string | null }>();
+  for (const p of problems) {
+    const text = problemText(p);
+    if (text === null) continue;
+    const at = placed(p, lineOf);
+    const key = at === null ? "" : `${at.file}\u0000${at.line}`;
+    const g = byLine.get(key) ?? { at, said: [], instead: null };
+    if (!g.said.includes(text)) g.said.push(text);
+    g.instead ??= p.instead;
+    byLine.set(key, g);
+  }
+  return listed(
+    [...byLine.values()],
+    (g) => {
+      const said = g.said.join(" ");
+      const head = g.at === null ? said : `${lineRef(g.at)}: ${said}`;
+      return g.instead === null ? head : `${head}\n  write instead: ${g.instead}`;
+    },
+    "line",
+  );
+}
+
+/** A ↳ line the save put back: an edit that did not reach the document. */
+const restored = (notes: readonly FolderNote[]): FolderProblem[] =>
+  notes.flatMap((n) =>
+    n.note === "attach_restored"
+      ? [
+          {
+            code: "folder_unchanged",
+            at: n.at,
+            reason: null,
+            capability: null,
+            said: restoredText(n.was),
+            wrote: null,
+            instead: null,
+          },
+        ]
+      : [],
+  );
+
+/** The lines a partial save held back with a refused one, which no problem names: they go in together. */
+function heldLines(
+  r: Extract<SaveReport, { outcome: "partial" }>,
+  lineOf: LineOfAnchor,
+  wasOf: LineOfAnchor,
+): string[] {
+  const named = new Set(
+    r.problems.flatMap((p) => {
+      const at = placed(p, lineOf);
+      return at === null ? [] : [`${at.file}\u0000${at.line}`];
+    }),
+  );
+  const held = r.held.flatMap((h) =>
+    "at" in h && !named.has(`${h.at.file}\u0000${h.at.line}`) ? [h.at] : [],
+  );
+  const byFile = new Map<string, number[]>();
+  for (const at of held) byFile.set(at.file, [...(byFile.get(at.file) ?? []), at.line]);
+  const where = [...byFile].map(
+    ([file, lines]) => `${file} line${lines.length === 1 ? "" : "s"} ${lines.join(", ")}`,
+  );
+  return [
+    ...(held.length === 0
+      ? []
+      : [`- also left as you wrote them, since they go in with a line above: ${where.join("; ")}`]),
+    ...keptDeletions(r.held, wasOf),
+  ];
+}
+
+/**
+ * The lines the agent took out that a held place kept in the document, by the file they were in (and the receipt
+ * named none of them).
+ */
+function keptDeletions(held: readonly Held[], wasOf: LineOfAnchor): string[] {
+  const byFile = new Map<string, number>();
+  for (const h of held)
+    for (const a of "deleted" in h ? h.deleted : []) {
+      const file = wasOf(a)?.file ?? "the body";
+      byFile.set(file, (byFile.get(file) ?? 0) + 1);
+    }
+  if (byFile.size === 0) return [];
+  const where = [...byFile].map(([file, n]) => `${plural(n, "line")} of ${file}`).join(", ");
+  return [
+    `- not deleted, since they go with those lines, and back in your files: the ${where} you took out`,
+  ];
+}
+
+type Left = Extract<FolderNote, { readonly note: "left_pointing" }>;
+
+/** "its ⟦field REF⟧ points", "2 ⟦field REF⟧ on it point". */
+const fieldsOn = (n: Left): string =>
+  n.count === 1 ? `its ⟦field ${n.what}⟧ points` : `${n.count} ⟦field ${n.what}⟧ on it point`;
+const INSTEAD = "write the words it should show in its place, or delete it";
+
+const PRINTS: { readonly [K in Left["what"]]: (n: Left) => string } = {
+  contents: (n) =>
+    `the table of contents lists ${n.count === n.of ? plural(n.count, "heading") : `${n.count} of its ${n.of} headings`} this save took out, and Word prints "Error! Bookmark not defined." in each: delete its line, and each line after it that holds ⟦field TOC⟧${n.count === n.of ? "" : ", or tell the user to update the table in Word"}.`,
+  REF: (n) =>
+    `${fieldsOn(n)} at what this save took out, and Word prints "Error! Reference source not found." there: ${INSTEAD}.`,
+  PAGEREF: (n) =>
+    `${fieldsOn(n)} at what this save took out, and Word prints "Error! Bookmark not defined." there: ${INSTEAD}.`,
+  NOTEREF: (n) =>
+    `${fieldsOn(n)} at a note this save took out, and Word prints an error there: ${INSTEAD}.`,
+  section: () =>
+    "its section break leaves a section with nothing in it, which Word prints as a blank page: delete its line.",
+  page: () =>
+    "its ⟦page break⟧ starts a page with nothing on it, which Word prints blank: delete the page break.",
+};
+
+/** The lines this save left pointing at nothing, each where it is now and what to write to clear it. */
+function pointingLines(notes: readonly FolderNote[], lineOf: LineOfAnchor): string[] {
+  const left = notes.flatMap((n) => (n.note === "left_pointing" ? [n] : []));
+  if (left.length === 0) return [];
+  return [
+    "Left pointing at nothing by this save:",
+    ...left.map((n) => `- ${lineRef(lineOf(n.anchor) ?? n.at)}: ${PRINTS[n.what](n)}`),
+  ];
+}
+
+/**
+ * What the file's own checks found in what the save wrote, which no line could hold back: each on its line where it
+ * names a block, so a save that exits 1 says what it found and where.
+ */
+export function uncheckedLines(
+  unconfirmed: readonly { readonly text: string }[],
+  lineOf: LineOfAnchor,
+): string[] {
+  if (unconfirmed.length === 0) return [];
+  const placed = (text: string): string => {
+    const m = /^\{([0-9a-z]{6})\}: /u.exec(text);
+    const at = m === null ? null : lineOf(m[1] ?? "");
+    const said = inOurWords(text).replaceAll("your tracked changes", "this save's tracked changes");
+    return at === null ? said : `${lineRef(at)}: ${said.slice(m?.[0].length ?? 0)}`;
+  };
+  return [
+    "Written, though the file's own check fails on it: ao undo takes this save back; then write those lines another way.",
+    ...listed(unconfirmed, (u) => placed(u.text), "check"),
+  ];
+}
+
+function pageLines(pages: readonly string[] | undefined): string[] {
+  if (pages === undefined || pages.length === 0) return [];
+  return ["New page notes (pages.md):", ...pages.map((p) => `- ${p}`)];
+}
+
+/** The receipt of one document's save. */
+/** `wasOf`: where an anchor's line was in the folder the save read, for the lines it took out. */
+export function aoReceipt(
+  name: string,
+  r: SaveReport,
+  lineOf: LineOfAnchor,
+  wasOf: LineOfAnchor = () => null,
+): string {
+  if (r.outcome === "refused") {
+    const lines = refusedLines([...r.problems], lineOf);
+    return [
+      `Not saved: nothing was written to ${name}, and your files are as you left them.`,
+      ...lines,
+      lines.length === 0
+        ? "The save named no line it could not write: run ao save again, and if it says this again, ao open --fresh and make the edit again."
+        : "Fix those lines and run ao save again.",
+    ].join("\n");
+  }
+  const how = writtenAs(r.kinds, r.mode, r.author);
+  const notWritten = refusedLines(
+    [...(r.outcome === "partial" ? r.problems : []), ...restored(r.notes)],
+    lineOf,
+  );
+  const captions = captionsKept(withMoves(r.lines, r.notes), r.notes);
+  const lines = captions.lines;
+  const said = [...captions.said, ...facesKept(r.notes), ...saidOnce(r)];
+  const looks = [...(r.outcome === "applied" ? noteLines(r.looks ?? []) : []), ...said];
+  const changed =
+    r.changes === 0
+      ? [
+          `${name}: no change was needed, since your edits are already as the file has them.`,
+          ...looks,
+        ]
+      : [
+          `Saved ${name}: ${plural(lines.length, "change")}, ${how}.`,
+          ...looks,
+          ...listed(lines, changeText, "change"),
+        ];
+  const undo =
+    r.changes === 0 ? [] : [`ao undo "${name}" puts the file back as it was before this save.`];
+  const unchanged =
+    r.outcome === "applied" && r.unchanged !== null ? unchangedText(r.unchanged) : null;
+  return [
+    ...changed,
+    ...pointingLines(r.notes, lineOf),
+    ...(notWritten.length === 0
+      ? []
+      : [
+          "Not written, and left in your files as you wrote them:",
+          ...notWritten,
+          ...(r.outcome === "partial" ? heldLines(r, lineOf, wasOf) : []),
+        ]),
+    ...pageLines(r.outcome === "partial" ? r.pages : undefined),
+    ...(unchanged === null ? [] : [`Proven unchanged: ${unchanged}.`]),
+    ...undo,
+  ].join("\n");
+}

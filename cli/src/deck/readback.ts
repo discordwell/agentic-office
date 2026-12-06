@@ -1,0 +1,69 @@
+// A chart's values read back after a save: a series the save wrote is drawn by the chart's own number format, so a
+// value written as `84%` may be drawn otherwise when the chart keeps whole numbers. Each written series whose drawn
+// values are not the numbers sent is named, with what the chart now draws.
+import { allPieces, nbsp, parseSlide } from "@agentic-office/service/ao/deck";
+import type { Change } from "./change.ts";
+import { valueOf } from "./diff-chart.ts";
+import { knownOf, type Layout } from "./folder.ts";
+
+const near = (a: number | null | undefined, b: number | null | undefined): boolean =>
+  a === b ||
+  (typeof a === "number" && typeof b === "number" && Math.abs(a - b) <= Math.abs(b) * 1e-6 + 1e-9);
+
+/**
+ * Where each chart a save wrote keeps its points, read from the file after the save: its own workbook, which then
+ * holds what was written unless the chart's ⚑ line says where they differ, or a linked workbook the save left alone.
+ */
+export function chartBooks(written: readonly Change[], layout: Layout): string[] {
+  // A chart's look (its sizes and colours) writes none of its points.
+  const charts = new Set(
+    written.flatMap((c) =>
+      c.tool === "deck.chart" && typeof c.op.chart === "string" && !("sizes" in c.op)
+        ? [c.op.chart]
+        : [],
+    ),
+  );
+  return [...charts].flatMap((a) => {
+    const from = layout.charts.get(a);
+    const s = layout.base.slides.find((x) => layout.files.get(x.file)?.text.includes(`{${a}}`));
+    const differs =
+      s !== undefined &&
+      /⚑ its points differ from its own workbook/u.test(layout.files.get(s.file)?.text ?? "");
+    if (from === "embedded")
+      return [
+        differs
+          ? `- {${a}}: its points differ from its own workbook (its ⚑ line says where)`
+          : `- {${a}}: its own workbook holds the points written too`,
+      ];
+    return from === "linked"
+      ? [`- {${a}}: its points come from a linked workbook, which the save left as it was`]
+      : [];
+  });
+}
+
+export function chartReadback(written: readonly Change[], layout: Layout): string[] {
+  const out: string[] = [];
+  const known = knownOf(layout.base);
+  for (const c of written) {
+    const series = c.op.series;
+    if (c.tool !== "deck.chart" || typeof c.op.chart !== "string" || !Array.isArray(series))
+      continue;
+    const s = layout.base.slides.find((x) => x.anchor === c.slide);
+    const text = s === undefined ? undefined : layout.files.get(s.file)?.text;
+    if (s === undefined || text === undefined) continue;
+    const chart = allPieces(parseSlide(text, known).pieces).find(
+      (p) => p.anchor === c.op.chart,
+    )?.chart;
+    for (const sent of series as { name: string; values: (number | null)[] }[]) {
+      const drawn = chart?.series.find((x) => nbsp(x.name) === sent.name);
+      if (drawn === undefined) continue;
+      const pct = drawn.values.some((v) => v.trim().endsWith("%"));
+      const same = sent.values.every((v, i) => near(valueOf(drawn.values[i] ?? "", pct), v));
+      if (!same)
+        out.push(
+          `- ${s.file} {${c.op.chart}} series "${sent.name}": written as ${sent.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}, drawn as ${drawn.values.join(" · ")}: write the values as the chart draws them`,
+        );
+    }
+  }
+  return out;
+}

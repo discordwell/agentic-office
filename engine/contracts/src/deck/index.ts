@@ -1,0 +1,24 @@
+// The deck's contracts, exported from the package root beside Word's and the workbook's.
+export * from "./model-values.ts";
+export * from "./fit.ts";
+export type * from "./seams.ts";
+export * from "./projection.ts";
+export * from "./chart-view.ts";
+export * from "./search.ts";
+export * from "./ops.ts";
+export * from "./refusal.ts";
+export * from "./receipt-notes.ts";
+export * from "./receipt.ts";
+export * from "./checks.ts";
+export * from "./card.ts";
+export * from "./report.ts";
+export type * from "./format.ts";
+export * from "./coverage.ts";
+export * from "./arms.ts";
+export * from "../tools/deck-inputs.ts";
+export * from "../tools/deck-chart-inputs.ts";
+export * from "../tools/deck-shape-inputs.ts";
+export * from "./icons.ts";
+export * from "../tools/deck-table-inputs.ts";
+export * from "../tools/deck-shared-inputs.ts";
+export * from "../tools/deck-tools.ts";

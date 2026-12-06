@@ -1,0 +1,318 @@
+// doc.format's writes as formatting revisions (ECMA-376 17.13.5): a paragraph's style, list membership and clearing
+// as one w:pPrChange, or numbering alone added as a w:numPr with a w:ins (numbering.ts); and run formatting, each run
+// of the span split at the span's ends with its text and properties as they were, the part inside given new
+// properties with a w:rPrChange that records the earlier ones (props.ts).
+import type { TurnStamp } from "@agentic-office/types";
+import type { Named } from "../../wml/index.ts";
+import { child, children } from "../../wml/index.ts";
+import { elementRange, escapeAttribute } from "../../xml/index.ts";
+import type { RevisionIds } from "./ids.ts";
+import { numberingChange, type NumberingRef } from "./numbering.ts";
+import { withParagraph, type Inherited, type ParaSet } from "./para.ts";
+import { changeProperties, PROPERTIES, type PropertyWrite } from "./props.ts";
+import { wAt } from "./xml.ts";
+
+const source = (n: Named, el: number): string => {
+  const r = elementRange(n.t, el);
+  return n.t.source.slice(r.from, r.to);
+};
+
+/** What a batch's format ops set on one paragraph. `num` undefined: numbering as it is; null: out of its list. */
+export interface ParagraphFormat {
+  /** The paragraph style's id. */
+  readonly style?: string;
+  readonly clear?: boolean;
+  readonly num?: NumberingRef | null;
+  /** The style the paragraph will have numbers it, so leaving the list writes numId 0. */
+  readonly styleNumbers?: boolean;
+  /** Its spacing, keep with next, alignment, border and fill. */
+  readonly props?: ParaSet;
+  /** What its style gives, which turning a property off overrides. */
+  readonly inherited?: Inherited;
+  /** No space between it and paragraphs of its style beside it (w:contextualSpacing): a list item our tools make. */
+  readonly contextual?: true;
+}
+
+/** CT_PPrBase's elements after w:contextualSpacing. */
+const AFTER_CONTEXTUAL = new Set([
+  "w:mirrorIndents",
+  "w:suppressOverlap",
+  "w:jc",
+  "w:textDirection",
+  "w:textAlignment",
+  "w:textboxTightWrap",
+  "w:outlineLvl",
+  "w:divId",
+  "w:cnfStyle",
+]);
+
+/** CT_PPrBase's elements before w:numPr, after w:pStyle. */
+const BEFORE_NUMPR = new Set([
+  "w:keepNext",
+  "w:keepLines",
+  "w:pageBreakBefore",
+  "w:framePr",
+  "w:widowControl",
+]);
+/** What clear keeps of a paragraph's properties (and the mark's w:rPr and w:sectPr, which PROPERTIES keeps). */
+const KEPT_BY_CLEAR = new Set(["w:pStyle", "w:numPr"]);
+
+/** `items` with a w:contextualSpacing at its schema place when `on` and they have none. */
+function withContextual(
+  w: ReturnType<typeof wAt>,
+  items: readonly { readonly name: string; readonly xml: string }[],
+  on: boolean,
+): { readonly name: string; readonly xml: string }[] {
+  if (!on || items.some((x) => x.name === "w:contextualSpacing")) return [...items];
+  const at = items.findIndex((x) => AFTER_CONTEXTUAL.has(x.name));
+  const item = { name: "w:contextualSpacing", xml: `<${w.el("contextualSpacing")}/>` };
+  return at < 0 ? [...items, item] : [...items.slice(0, at), item, ...items.slice(at)];
+}
+
+/** Paragraph `p`'s properties as `f` sets them, as a tracked change, or a w:numPr with a w:ins for numbering alone. */
+export function paragraphFormat(
+  n: Named,
+  p: number,
+  f: ParagraphFormat,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): PropertyWrite {
+  const w = wAt(n.t, p);
+  const pPr = child(n, p, "w:pPr");
+  const kept = PROPERTIES["w:pPr"].kept as readonly string[];
+  const props =
+    pPr < 0
+      ? []
+      : children(n, pPr).filter(
+          (c) => !kept.includes(n.name[c] ?? "") && n.name[c] !== "w:pPrChange",
+        );
+  const hasNum = props.some((c) => n.name[c] === "w:numPr");
+  const hasInd = props.some((c) => n.name[c] === "w:ind");
+  const pending = pPr >= 0 && child(n, pPr, "w:pPrChange") >= 0;
+  if (
+    f.style === undefined &&
+    f.clear !== true &&
+    f.props === undefined &&
+    f.num !== undefined &&
+    f.num !== null &&
+    !hasNum &&
+    !hasInd &&
+    !pending
+  )
+    return numberingChange(n, p, f.num, ids, stamp);
+  let items = props.map((c) => ({ name: n.name[c] ?? "", xml: source(n, c) }));
+  if (f.clear === true) items = items.filter((x) => KEPT_BY_CLEAR.has(x.name));
+  if (f.style !== undefined) {
+    const xml = `<${w.el("pStyle")} ${w.el("val")}="${escapeAttribute(f.style)}"/>`;
+    items = [{ name: "w:pStyle", xml }, ...items.filter((x) => x.name !== "w:pStyle")];
+  }
+  if (f.num !== undefined) {
+    const num = f.num ?? (f.styleNumbers === true ? { numId: 0, ilvl: 0 } : null);
+    // A paragraph that joins a list takes the list level's indent, as Word's list buttons give it, so the items of
+    // one list line up: its own indent goes.
+    const joins = f.num !== null && f.num.numId !== 0;
+    const without = items.filter((x) => x.name !== "w:numPr" && !(joins && x.name === "w:ind"));
+    const at = without.findLastIndex((x) => x.name === "w:pStyle" || BEFORE_NUMPR.has(x.name)) + 1;
+    items =
+      num === null
+        ? without
+        : [
+            ...without.slice(0, at),
+            {
+              name: "w:numPr",
+              xml: `<${w.el("numPr")}><${w.el("ilvl")} ${w.el("val")}="${num.ilvl}"/><${w.el("numId")} ${w.el("val")}="${num.numId}"/></${w.el("numPr")}>`,
+            },
+            ...without.slice(at),
+          ];
+  }
+  items = withContextual(w, items, f.contextual === true);
+  if (f.props !== undefined) {
+    const spacing = props.find((c) => n.name[c] === "w:spacing") ?? -1;
+    items = withParagraph(w, n, items, spacing, f.props, f.inherited);
+  }
+  return changeProperties(n, p, "w:pPr", items.map((x) => x.xml).join(""), ids, stamp);
+}
+
+/** CT_RPr's elements in schema order, for placing a property a format adds. */
+export const RPR_ORDER: readonly string[] = [
+  "w:rStyle",
+  "w:rFonts",
+  "w:b",
+  "w:bCs",
+  "w:i",
+  "w:iCs",
+  "w:caps",
+  "w:smallCaps",
+  "w:strike",
+  "w:dstrike",
+  "w:outline",
+  "w:shadow",
+  "w:emboss",
+  "w:imprint",
+  "w:noProof",
+  "w:snapToGrid",
+  "w:vanish",
+  "w:webHidden",
+  "w:color",
+  "w:spacing",
+  "w:w",
+  "w:kern",
+  "w:position",
+  "w:sz",
+  "w:szCs",
+  "w:highlight",
+  "w:u",
+  "w:effect",
+  "w:bdr",
+  "w:shd",
+  "w:fitText",
+  "w:vertAlign",
+  "w:rtl",
+  "w:cs",
+  "w:em",
+  "w:lang",
+  "w:eastAsianLayout",
+  "w:specVanish",
+  "w:oMath",
+];
+
+/** The run properties a run format sets. Each mark: true or false; characterStyle: an id, or null to remove it. */
+export interface RunFormat {
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strike?: boolean;
+  readonly script?: "superscript" | "subscript" | "baseline";
+  readonly characterStyle?: string | null;
+  readonly clear?: boolean;
+  /** The run's own face; null takes the run's own value off. */
+  readonly color?: string | null;
+  readonly highlight?: string | null;
+  readonly font?: string | null;
+  /** Points. */
+  readonly size?: number | null;
+}
+
+/** The face elements a run format sets, or null to take one off. */
+function faceElements(w: ReturnType<typeof wAt>, f: RunFormat): [string, string | null][] {
+  const val = (local: string, v: string): string =>
+    `<${w.el(local)} ${w.el("val")}="${escapeAttribute(v)}"/>`;
+  const face = (v: string): string => {
+    const at = (slot: string): string => `${w.el(slot)}="${escapeAttribute(v)}"`;
+    return `<${w.el("rFonts")} ${at("ascii")} ${at("hAnsi")} ${at("cs")}/>`;
+  };
+  const half = (pt: number): string => String(Math.round(pt * 2));
+  const out: [string, string | null][] = [];
+  if (f.color !== undefined) out.push(["w:color", f.color === null ? null : val("color", f.color)]);
+  if (f.highlight !== undefined)
+    out.push(["w:highlight", f.highlight === null ? null : val("highlight", f.highlight)]);
+  if (f.font !== undefined) out.push(["w:rFonts", f.font === null ? null : face(f.font)]);
+  if (f.size !== undefined)
+    for (const local of ["sz", "szCs"])
+      out.push([`w:${local}`, f.size === null ? null : val(local, half(f.size))]);
+  return out;
+}
+
+function markElements(w: ReturnType<typeof wAt>, f: RunFormat): Map<string, string | null> {
+  const toggle = (local: string, on: boolean | undefined): [string, string | null][] =>
+    on === undefined
+      ? []
+      : [[`w:${local}`, on ? `<${w.el(local)}/>` : `<${w.el(local)} ${w.el("val")}="0"/>`]];
+  const val = (local: string, v: string): string =>
+    `<${w.el(local)} ${w.el("val")}="${escapeAttribute(v)}"/>`;
+  return new Map<string, string | null>([
+    ...faceElements(w, f),
+    ...toggle("b", f.bold),
+    ...toggle("i", f.italic),
+    ...toggle("strike", f.strike),
+    ...(f.underline === undefined
+      ? []
+      : [["w:u", val("u", f.underline ? "single" : "none")] as [string, string]]),
+    ...(f.script === undefined
+      ? []
+      : [["w:vertAlign", val("vertAlign", f.script)] as [string, string]]),
+    ...(f.characterStyle === undefined
+      ? []
+      : [
+          ["w:rStyle", f.characterStyle === null ? null : val("rStyle", f.characterStyle)] as [
+            string,
+            string | null,
+          ],
+        ]),
+  ]);
+}
+
+/**
+ * The run properties a look copied for new text leaves out: those a folder line writes as its marks (b, i, u, s, sup,
+ * sub), so the text reads back with the marks it was written with, and hiding, which a paragraph mark may carry alone.
+ */
+export const NOT_COPIED_LOOK: ReadonlySet<string> = new Set([
+  "w:b",
+  "w:bCs",
+  "w:i",
+  "w:iCs",
+  "w:u",
+  "w:strike",
+  "w:dstrike",
+  "w:vertAlign",
+  "w:vanish",
+  "w:specVanish",
+  "w:webHidden",
+]);
+
+/** The run's property children with `f` applied, in schema order; the run's rPrChange and mark revisions left out. */
+export function nextRunProps(n: Named, run: number, f: RunFormat): string {
+  const rPr = child(n, run, "w:rPr");
+  const kept = PROPERTIES["w:rPr"].kept as readonly string[];
+  const items = (rPr < 0 ? [] : children(n, rPr))
+    .filter((c) => !kept.includes(n.name[c] ?? "") && n.name[c] !== "w:rPrChange")
+    .map((c) => ({ name: n.name[c] ?? "", xml: source(n, c) }));
+  return withFormat(
+    wAt(n.t, run),
+    f.clear === true ? items.filter((x) => x.name === "w:rStyle") : items,
+    f,
+  );
+}
+
+/** Run property elements `base` with `f` applied, in schema order. */
+export function withFormat(
+  w: ReturnType<typeof wAt>,
+  base: readonly { readonly name: string; readonly xml: string }[],
+  f: RunFormat,
+): string {
+  let items = [...base];
+  for (const [name, xml] of markElements(w, f)) {
+    items = items.filter((x) => x.name !== name);
+    if (xml !== null) items.push({ name, xml });
+  }
+  // Each known element at its schema place; an unknown one keeps the place of the known element before it.
+  const rank = new Map<number, number>();
+  let last = -1;
+  items.forEach((x, k) => {
+    const at = RPR_ORDER.indexOf(x.name);
+    if (at >= 0) last = at;
+    rank.set(k, at >= 0 ? at : last + 0.5);
+  });
+  return items
+    .map((x, k) => ({ x, r: rank.get(k) ?? 0, k }))
+    .sort((a, b) => a.r - b.r || a.k - b.k)
+    .map((e) => e.x.xml)
+    .join("");
+}
+
+/** One run's rewrite: its content split at `cuts`, each cut's content under that cut's new w:rPr markup. */
+export interface RunRewrite {
+  readonly run: number;
+  readonly cuts: readonly { readonly from: number; readonly to: number; readonly rPr: string }[];
+}
+
+/** The new w:rPr element for a run's formatted part: its properties as `f` sets them, with the change recorded. */
+export function formattedRunProps(
+  n: Named,
+  run: number,
+  f: RunFormat,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): PropertyWrite {
+  return changeProperties(n, run, "w:rPr", nextRunProps(n, run, f), ids, stamp);
+}

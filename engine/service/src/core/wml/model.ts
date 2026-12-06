@@ -1,0 +1,195 @@
+// The document model: what the reader found in each story, as blocks of pieces, with the token index of every
+// element so a writer can find it again. It says what the file holds; the projection decides how to show it.
+import type { ConstructId, RevisionShape, StoryPlace } from "@agentic-office/contracts";
+import type { PartName, StoryScope } from "@agentic-office/types";
+import type { Numbering } from "../styles/numbering.ts";
+import type { ParaProps } from "../styles/para.ts";
+import type { RunProps } from "../styles/props.ts";
+import type { NumRef, StyleSheet } from "../styles/styles.ts";
+import type { ControlProps } from "./controls.ts";
+import type { Named } from "./names.ts";
+
+export interface Revision {
+  readonly kind: "ins" | "del" | "moveFrom" | "moveTo" | "format";
+  /** w:id as written, "" when it is missing. */
+  readonly id: string;
+  /** The w:id that names its change: its own, or the first half's of a revision split in two (read/halves.ts). */
+  readonly change: string;
+  readonly author: string | null;
+  readonly date: string | null;
+  /** Token index of the revision element. */
+  readonly at: number;
+}
+
+/** A revision shape the reader will not edit around (unsafe_revision_shape), and where it is. */
+export interface ShapeProblem {
+  readonly shape: Extract<
+    RevisionShape,
+    "nested_too_deep" | "malformed_markup" | "revision_without_author"
+  >;
+  readonly at: number;
+  readonly detail: string;
+}
+
+interface Leaf {
+  /** Token index of the w:r that holds it, or of the element itself when it is not in a run. */
+  readonly run: number;
+  readonly el: number;
+  /** The enclosing w:ins, w:del, w:moveFrom and w:moveTo, the outermost first. */
+  readonly revs: readonly Revision[];
+  /** Effective, through the style chain. */
+  readonly props: RunProps;
+  readonly direct: RunProps;
+  /** The run's character style id, or null. */
+  readonly rStyle: string | null;
+  /** The run's w:rPrChange, a pending format change. */
+  readonly format: Revision | null;
+}
+
+/** An object kept whole: a note reference, a picture, a symbol, a page break, a floating unit. */
+export interface ObjectPiece extends Leaf {
+  readonly k: "object";
+  readonly construct: ConstructId;
+  /** What the token or the opaque line says: 'picture "Map"', "symbol F0E0 Wingdings", "page break". */
+  readonly label: string;
+  readonly alt: "present" | "absent" | "n/a";
+  /** For a note reference, or a note's own mark (own), the note it names. Its number is WDoc.noteNumbers'. */
+  readonly note: { readonly kind: "fn" | "en"; readonly id: string; readonly own: boolean } | null;
+  /** A text box's paragraphs. They are counted, never shown or searched in v1. */
+  readonly inner: readonly WBlock[];
+}
+
+export type Piece =
+  | (Leaf & { readonly k: "text"; readonly text: string })
+  | (Leaf & { readonly k: "tab" })
+  | (Leaf & { readonly k: "break" })
+  | ObjectPiece
+  | {
+      readonly k: "field";
+      readonly construct: "field.simple" | "field.complex";
+      readonly instr: string;
+      readonly result: readonly Piece[];
+      /** Token index of the w:fldSimple, or of the run holding the begin w:fldChar. */
+      readonly at: number;
+      /** Token index of the run holding the end w:fldChar; the w:fldSimple again; -1 when it never ended. */
+      readonly end: number;
+      readonly revs: readonly Revision[];
+      /** A legacy form check box (w:ffData's w:checkBox): whether it is ticked, w:checked else w:default. */
+      readonly box?: boolean;
+    }
+  | {
+      readonly k: "link";
+      readonly at: number;
+      /** The relationship's target, or "#" and the bookmark's name. */
+      readonly target: string;
+      readonly children: readonly Piece[];
+    }
+  | {
+      readonly k: "control";
+      readonly at: number;
+      /** w:tag, else w:alias, else "". */
+      readonly tag: string;
+      readonly props: ControlProps;
+      readonly children: readonly Piece[];
+      /** The enclosing revisions, the outermost first. */
+      readonly revs: readonly Revision[];
+    }
+  | {
+      readonly k: "mark";
+      readonly mark: "comment_start" | "comment_end" | "comment_ref";
+      readonly id: string;
+      readonly at: number;
+    };
+
+/** Constructs counted by the reader where no piece shows them (bookmarks, custom XML, run splits). */
+export type Counted = Partial<Record<ConstructId, number>>;
+
+export interface WPara {
+  readonly k: "p";
+  readonly at: number;
+  readonly styleId: string | null;
+  readonly numPr: NumRef | null;
+  readonly outlineLvl: number | null;
+  /** Token index of the pPr's w:sectPr, or -1. */
+  readonly sect: number;
+  /** A revision of the paragraph mark (pPr/rPr): inserted, deleted or moved. */
+  readonly mark: Revision | null;
+  /** A pending w:pPrChange. */
+  readonly markFormat: Revision | null;
+  /** The paragraph mark's own run properties (pPr/rPr), which its list label takes, such as its language. */
+  readonly markProps: RunProps;
+  /** Its own spacing, keep with next, alignment and indent (styles/para.ts). */
+  readonly para: ParaProps;
+  readonly pieces: readonly Piece[];
+  readonly counted: Counted;
+  readonly shapes: readonly ShapeProblem[];
+}
+export interface WCell {
+  readonly at: number;
+  readonly span: number;
+  readonly vmerge: "restart" | "continue" | null;
+  /** A pending w:cellIns (ins), w:cellDel (del) or w:cellMerge (format) of tcPr. */
+  readonly mark: Revision | null;
+  readonly blocks: readonly WBlock[];
+}
+export interface WRow {
+  readonly at: number;
+  readonly header: boolean;
+  /** w:cantSplit: Word keeps the row whole on one page. */
+  readonly whole: boolean;
+  /** A pending insertion or deletion of the row, trPr's w:ins or w:del. */
+  readonly mark: Revision | null;
+  readonly cells: readonly WCell[];
+}
+export interface WTable {
+  readonly k: "tbl";
+  readonly at: number;
+  readonly styleId: string | null;
+  readonly rows: readonly WRow[];
+}
+/** A block-level content control: one opaque unit (coverage control.block). */
+export interface WSdtBlock {
+  readonly k: "sdt";
+  readonly at: number;
+  readonly tag: string;
+  readonly props: ControlProps;
+  readonly blocks: readonly WBlock[];
+}
+export type WBlock = WPara | WTable | WSdtBlock;
+
+export interface Story {
+  readonly scope: StoryScope;
+  readonly part: PartName;
+  readonly named: Named;
+  readonly blocks: readonly WBlock[];
+  /** Constructs counted outside every block, such as a bookmark between two paragraphs. */
+  readonly counted: Counted;
+  /** A header's or footer's sections and pages (sections.ts); absent for every other story. */
+  readonly shows?: readonly StoryPlace[];
+}
+
+export interface CommentInfo {
+  readonly id: string;
+  readonly author: string;
+  readonly date: string;
+  /** The comment's paragraphs, as blocks of the cmt story. */
+  readonly blocks: readonly WPara[];
+  readonly replyTo: string | null;
+  readonly resolved: boolean;
+  /** w14:paraId of its last paragraph, upper case, "" when it has none: what commentsExtended keys it by. */
+  readonly paraId: string;
+  /** Its w16cid:durableId in commentsIds, by that paraId, or null. */
+  readonly durableId: string | null;
+}
+
+export interface WDoc {
+  readonly sheet: StyleSheet;
+  readonly numbering: Numbering;
+  /** body first, then headers, footers, footnotes, endnotes and comments, as each exists. */
+  readonly stories: readonly Story[];
+  readonly comments: ReadonlyMap<string, CommentInfo>;
+  /** By "fn:<w:id>" and "en:<w:id>": the number a reader sees, in the order the body first refers to each note. */
+  readonly noteNumbers: ReadonlyMap<string, number>;
+  /** Word's Restrict Editing is enforced, so no header or footer may be edited (sections.ts). */
+  readonly restricted: boolean;
+}

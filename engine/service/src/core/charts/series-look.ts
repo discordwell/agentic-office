@@ -1,0 +1,280 @@
+// A series' colour when a chart_data op adds or takes out a series. By series: each kept series keeps its colour and
+// a new one takes the c:idx, look and colour of a series the op took out. Past the old count, a new series takes the
+// first palette colour no other series draws with. A new series copies the look of the series that held its place.
+import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
+import { spliceXml, type XmlSplice } from "../xml/patch.ts";
+import type { XmlTokens } from "../xml/tokenize.ts";
+import { attr, bool, int, kid } from "../sml/xml.ts";
+import { accents, ownColour, seriesColours, type Colour, type Palette } from "./colours.ts";
+import type { ChartRead } from "./model.ts";
+import { A, CHART } from "./read.ts";
+
+export interface NewLook {
+  readonly idx: number;
+  /** null: automatic, no fill written. */
+  readonly colour: Colour | null;
+  /** The series whose look it copies: the one it takes the place of, else the last kept one. */
+  readonly tpl: number;
+}
+export interface ColourPlan {
+  /** One per new series, in the order they are written. */
+  readonly fresh: readonly NewLook[];
+  /** Kept series given the colour they drew with as their own. */
+  readonly kept: readonly XmlSplice[];
+}
+/** "position": the nth series takes the nth's colour; "series": each series keeps its own. */
+export type SeriesColours = "position" | "series";
+export interface Prefixes {
+  /** The chart namespace's prefix with its colon, "c:". */
+  readonly p: string;
+  /** DrawingML's, "a:"; `bound` false when the part's root does not bind it. */
+  readonly a: string;
+  readonly bound: boolean;
+}
+
+const FILLS = new Set(["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"]);
+const GEOMETRY = new Set(["xfrm", "custGeom", "prstGeom"]);
+const slice = (t: XmlTokens, el: number): string => {
+  const r = elementRange(t, el);
+  return t.source.slice(r.from, r.to);
+};
+export const idxOf = (t: XmlTokens, ser: number, at: number): number => {
+  const k = kid(t, ser, "idx", CHART);
+  return k === undefined ? at : (int(attr(t, k, "val")) ?? at);
+};
+
+/** `inner` as the first child of `el` not in `skip`: inserted, or an empty tag written again with it. */
+function putInside(t: XmlTokens, el: number, inner: string, skip: ReadonlySet<string>): XmlSplice {
+  if (t.pair[el] === el) {
+    const text = slice(t, el).replace(/\s*\/>$/u, "");
+    return { ...elementRange(t, el), text: `${text}>${inner}</${tagName(t, el)}>` };
+  }
+  const next = childElements(t, el).find((k) => !skip.has(localName(tagName(t, k))));
+  const at = next === undefined ? (t.start[t.pair[el] ?? el] ?? 0) : elementRange(t, next).from;
+  return { from: at, to: at, text: inner };
+}
+
+/** The splices that give series `ser` the colour `xml`: inside its c:spPr, or a whole c:spPr where it has none. */
+function coloured(
+  t: XmlTokens,
+  ser: number,
+  line: boolean,
+  xml: string,
+  x: Prefixes,
+): { readonly whole: string } | { readonly splices: XmlSplice[] } {
+  const fill = `<${x.a}solidFill>${xml}</${x.a}solidFill>`;
+  const ln = `<${x.a}ln w="28575" cap="rnd">${fill}<${x.a}round/></${x.a}ln>`;
+  const sp = kid(t, ser, "spPr", CHART);
+  if (sp === undefined || t.pair[sp] === sp) {
+    const ns = x.bound ? "" : ` xmlns:${x.a.slice(0, -1)}="${A}"`;
+    return { whole: `<${x.p}spPr${ns}>${line ? ln : fill}</${x.p}spPr>` };
+  }
+  const holder = line ? kid(t, sp, "ln", A) : sp;
+  if (holder === undefined)
+    return { splices: [putInside(t, sp, ln, new Set([...GEOMETRY, ...FILLS]))] };
+  const had = childElements(t, holder).find((k) => FILLS.has(localName(tagName(t, k))));
+  if (had !== undefined) return { splices: [{ ...elementRange(t, had), text: fill }] };
+  return { splices: [putInside(t, holder, fill, line ? new Set<string>() : GEOMETRY)] };
+}
+
+/** Where a series' c:spPr goes when it has none: after its name, its order or its index. */
+function spPrAt(t: XmlTokens, ser: number): number {
+  const after = ["tx", "order", "idx"]
+    .map((k) => kid(t, ser, k, CHART))
+    .find((k) => k !== undefined);
+  return after === undefined ? (t.start[ser + 1] ?? 0) : elementRange(t, after).to;
+}
+
+/** The splices that make `xml` a kept series' own colour: what it drew with, or a colour a chart_look op names. */
+export function keptColour(
+  t: XmlTokens,
+  ser: number,
+  line: boolean,
+  xml: string,
+  x: Prefixes,
+): XmlSplice[] {
+  const r = coloured(t, ser, line, xml, x);
+  if ("splices" in r) return r.splices;
+  const sp = kid(t, ser, "spPr", CHART);
+  if (sp !== undefined) return [{ ...elementRange(t, sp), text: r.whole }];
+  const at = spPrAt(t, ser);
+  return [{ from: at, to: at, text: r.whole }];
+}
+
+/** A new series' c:spPr: its template's, in the new series' colour; "" for none. */
+export function newLook(t: XmlTokens, n: NewLook, line: boolean, x: Prefixes): string {
+  const sp = kid(t, n.tpl, "spPr", CHART);
+  const text = sp === undefined ? "" : slice(t, sp);
+  const xml = n.colour?.xml ?? null;
+  if (xml === null || ownColour(t, n.tpl, line)?.xml === xml) return text;
+  const r = coloured(t, n.tpl, line, xml, x);
+  if ("whole" in r || sp === undefined) return "whole" in r ? r.whole : text;
+  const from = elementRange(t, sp).from;
+  return spliceXml(
+    text,
+    r.splices.map((s) => ({ ...s, from: s.from - from, to: s.to - from })),
+  );
+}
+
+/** Text copied from a new series' template, its colour moved to the new one's: a line's marker. */
+export function recoloured(t: XmlTokens, n: NewLook, line: boolean): (text: string) => string {
+  const was = ownColour(t, n.tpl, line)?.xml ?? null;
+  const now = n.colour?.xml ?? null;
+  return (text) => (was === null || now === null ? text : text.split(was).join(now));
+}
+
+/** A plot that draws one colour per point: a pie, or varyColors with one series. */
+export function perPoint(t: XmlTokens, plot: number, series: number): boolean {
+  const local = localName(tagName(t, plot));
+  if (local === "pieChart" || local === "pie3DChart" || local === "doughnutChart") return true;
+  const v = kid(t, plot, "varyColors", CHART);
+  return series <= 1 && v !== undefined && bool(attr(t, v, "val"), true);
+}
+
+/** The first free c:idx whose palette colour no kept series draws with, else the first free c:idx. */
+function nextLook(
+  palette: Palette,
+  idxs: ReadonlySet<number>,
+  names: ReadonlySet<string>,
+  tpl: number,
+): NewLook {
+  const free = (k: number): boolean => !idxs.has(k);
+  if (palette !== null)
+    for (let k = 0; k < 60; k++) {
+      const c = palette(k);
+      if (free(k) && !names.has(c.name)) return { idx: k, colour: c, tpl };
+    }
+  let k = 0;
+  while (!free(k)) k++;
+  return { idx: k, colour: palette?.(k) ?? null, tpl };
+}
+
+/** The chart's series before the op: their c:idx, their colours as drawn, and the palette a new one picks from. */
+interface Before {
+  readonly idxs: readonly number[];
+  readonly colours: readonly Colour[];
+  readonly choose: Palette;
+  readonly last: number;
+}
+
+/** What a plan gives: each new series' look, and the colour and c:idx (null: its own) each kept series is to take. */
+interface Plan {
+  readonly fresh: NewLook[];
+  readonly kept: {
+    readonly i: number;
+    readonly colour: Colour | undefined;
+    readonly idx: number | null;
+  }[];
+}
+
+/** The colour plan: kept series keep their colours, a new one takes a removed one's, then the next free colour. */
+function bySeries(read: ChartRead, from: readonly (number | null)[], b: Before): Plan {
+  const keep = new Set(from.flatMap((f) => (f === null ? [] : [f])));
+  const gone = read.series.map((_, i) => i).filter((i) => !keep.has(i));
+  const usedIdx = new Set([...keep].map((i) => b.idxs[i] ?? i));
+  const usedNames = new Set([...keep].map((i) => b.colours[i]?.name ?? ""));
+  const fresh = from.flatMap((f): NewLook[] => {
+    if (f !== null) return [];
+    const g = gone.shift();
+    const el = g === undefined ? undefined : read.series[g]?.el;
+    const n =
+      g === undefined || el === undefined
+        ? nextLook(b.choose, usedIdx, usedNames, b.last)
+        : { idx: b.idxs[g] ?? g, colour: b.colours[g] ?? null, tpl: el };
+    usedIdx.add(n.idx);
+    if (n.colour !== null) usedNames.add(n.colour.name);
+    return [n];
+  });
+  const kept = [...keep].map((i) => ({ i, colour: b.colours[i], idx: null }));
+  return { fresh, kept };
+}
+
+/**
+ * The positional plan: the series at place p takes the colour and c:idx place p had, so what draws by c:idx (a
+ * marker) follows too; a new one there copies the look of the series that held it.
+ */
+function byPosition(read: ChartRead, from: readonly (number | null)[], b: Before): Plan {
+  const usedIdx = new Set(from.flatMap((_, p) => b.idxs.slice(p, p + 1)));
+  const usedNames = new Set(from.map((_, p) => b.colours[p]?.name ?? ""));
+  const fresh: NewLook[] = [];
+  const kept: Plan["kept"][number][] = [];
+  from.forEach((f, p) => {
+    const colour = b.colours[p];
+    const idx = b.idxs[p];
+    if (f !== null) {
+      kept.push({ i: f, colour: colour ?? b.colours[f], idx: idx ?? null });
+      return;
+    }
+    const tpl = read.series[p]?.el;
+    const n =
+      colour === undefined || tpl === undefined || idx === undefined
+        ? nextLook(b.choose, usedIdx, usedNames, b.last)
+        : { idx, colour, tpl };
+    usedIdx.add(n.idx);
+    if (n.colour !== null) usedNames.add(n.colour.name);
+    fresh.push(n);
+  });
+  return { fresh, kept };
+}
+
+/** A kept series' c:idx written again, and a line's marker moved from its old own colour to its new one. */
+function keptMarks(
+  t: XmlTokens,
+  el: number,
+  idx: number | null,
+  was: Colour,
+  now: string | null,
+  x: Prefixes & { readonly line: boolean },
+): XmlSplice[] {
+  const out: XmlSplice[] = [];
+  const k = kid(t, el, "idx", CHART);
+  if (idx !== null && k !== undefined && idxOf(t, el, idx) !== idx)
+    out.push({ ...elementRange(t, k), text: `<${x.p}idx val="${idx}"/>` });
+  const marker = x.line ? kid(t, el, "marker", CHART) : undefined;
+  const text = marker === undefined ? "" : slice(t, marker);
+  if (marker !== undefined && now !== null && was.own && was.xml !== null && text.includes(was.xml))
+    out.push({ ...elementRange(t, marker), text: text.split(was.xml).join(now) });
+  return out;
+}
+
+/**
+ * Each new series' c:idx, colour and template, and each kept series given the colour it now draws in as its own
+ * fill; null: no series came or went.
+ */
+export function colourPlan(
+  t: XmlTokens,
+  read: ChartRead,
+  from: readonly (number | null)[],
+  palette: Palette,
+  x: Prefixes & { readonly line: boolean; readonly by: SeriesColours },
+): ColourPlan | null {
+  const plot = read.plots[0];
+  const keep = new Set(from.flatMap((f) => (f === null ? [] : [f])));
+  const gone = read.series.filter((_, i) => !keep.has(i)).length;
+  const added = from.filter((f) => f === null).length;
+  if (plot === undefined || (gone === 0 && added === 0)) return null;
+  const idxs = read.series.map((s, i) => idxOf(t, s.el, i));
+  const colours = seriesColours(
+    t,
+    read.series.map((s, i) => ({ el: s.el, idx: idxs[i] ?? i })),
+    x.line,
+    palette,
+  );
+  const last =
+    read.series[[...keep].at(-1) ?? read.series.length - 1]?.el ?? read.series[0]?.el ?? 0;
+  // Series that each carry their own colour take the next accent even where the chart's own palette is unknown.
+  const choose = palette ?? (colours.some((c) => c.own && c.xml !== null) ? accents(x.a) : null);
+  const b: Before = { idxs, colours, choose, last };
+  const plan = x.by === "series" ? bySeries(read, from, b) : byPosition(read, from, b);
+  if (perPoint(t, plot.el, from.length)) return { fresh: plan.fresh, kept: [] };
+  const kept = plan.kept.flatMap(({ i, colour, idx }) => {
+    const now = colours[i];
+    const el = read.series[i]?.el;
+    if (now === undefined || el === undefined) return [];
+    const want = colour?.xml ?? null;
+    const fill =
+      want === null || (now.own && now.xml === want) ? [] : keptColour(t, el, x.line, want, x);
+    return [...fill, ...keptMarks(t, el, idx, now, want, x)];
+  });
+  return { fresh: plan.fresh, kept };
+}

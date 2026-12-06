@@ -1,0 +1,97 @@
+// An XML part read at open: decoded and its prolog scanned then, tokenized on first use, so that opening a
+// workbook of 40 sheets does not tokenize the sheets no read or write touches.
+import type { PackageRefusal } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
+import { decodeXmlBytes, type XmlEncoding } from "../xml/codec.ts";
+import { workMeter, type WorkMeter } from "../xml/meter.ts";
+import { prologDoctype } from "../xml/prolog.ts";
+import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
+
+export interface XmlPart {
+  readonly text: string;
+  readonly encoding: XmlEncoding;
+  readonly tokens: XmlTokens;
+}
+export type XmlRead =
+  | { readonly ok: true; readonly xml: XmlPart }
+  | { readonly ok: false; readonly refusal: PackageRefusal };
+
+/** Thrown by LazyXml.tokens for a part that is not well formed. partXml returns the refusal instead. */
+class PartNotWellFormed extends Error {
+  readonly refusal: PackageRefusal;
+  constructor(refusal: PackageRefusal) {
+    super(`${refusal.reason}: ${refusal.detail}`);
+    this.refusal = refusal;
+  }
+}
+
+export class LazyXml implements XmlPart {
+  readonly name: PartName;
+  readonly text: string;
+  readonly encoding: XmlEncoding;
+  #read: XmlRead | null = null;
+
+  constructor(name: PartName, text: string, encoding: XmlEncoding) {
+    this.name = name;
+    this.text = text;
+    this.encoding = encoding;
+  }
+
+  get tokenized(): boolean {
+    return this.#read !== null;
+  }
+
+  /** Tokenizes the part once, charging meter; later calls return the same result at no cost. */
+  tokenize(meter: WorkMeter): XmlRead {
+    if (this.#read !== null) return this.#read;
+    const t = tokenizeXml(this.text, meter);
+    if (t.ok) {
+      const tokens = t.tokens;
+      this.#read = { ok: true, xml: { text: this.text, encoding: this.encoding, tokens } };
+    } else
+      this.#read = {
+        ok: false,
+        refusal: { reason: t.fault.reason, detail: `${this.name}: ${t.fault.detail}` },
+      };
+    return this.#read;
+  }
+
+  /** A part that is not well formed throws here: code that may meet one calls partXml. */
+  get tokens(): XmlTokens {
+    const r = this.tokenize(workMeter());
+    if (!r.ok) throw new PartNotWellFormed(r.refusal);
+    return r.xml.tokens;
+  }
+}
+
+export type LazyRead =
+  | { readonly ok: true; readonly xml: LazyXml }
+  | { readonly ok: false; readonly refusal: PackageRefusal };
+
+/** Decodes the part and scans its prolog. Bytes that are not their encoding, or a DTD, refuse it now. */
+export function decodePart(name: PartName, bytes: Uint8Array, meter: WorkMeter): LazyRead {
+  const decoded = decodeXmlBytes(bytes, meter);
+  if (!decoded.ok)
+    return {
+      ok: false,
+      refusal: { reason: "xml_malformed", detail: `${name}: ${decoded.detail}` },
+    };
+  const doctype = prologDoctype(decoded.text, meter);
+  if (doctype !== -1)
+    return {
+      ok: false,
+      refusal: {
+        reason: "doctype_present",
+        detail: `${name}: a document type declaration at character ${doctype + 1}`,
+      },
+    };
+  return { ok: true, xml: new LazyXml(name, decoded.text, decoded.encoding) };
+}
+
+/** Decodes and tokenizes now: a part that the open or the edit itself must read. */
+export function readPart(name: PartName, bytes: Uint8Array, meter: WorkMeter): LazyRead {
+  const d = decodePart(name, bytes, meter);
+  if (!d.ok) return d;
+  const t = d.xml.tokenize(meter);
+  return t.ok ? d : t;
+}

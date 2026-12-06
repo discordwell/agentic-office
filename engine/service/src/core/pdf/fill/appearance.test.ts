@@ -1,0 +1,163 @@
+// A widget's appearance and its read-back: what appearance() draws, decoded by decode.ts through the font, spells the
+// value; a comb puts one character in each cell; /Q places the line; a multiline value wraps inside the box, at a size
+// PDFKit shows whole too. The font is a stand-in with fixed widths, so the places are checkable.
+import { describe, expect, test } from "vitest";
+import type { FieldModel } from "@agentic-office/contracts";
+import type { AnchorId, ObjRef, PageKey } from "@agentic-office/types";
+import type { ObjectDoc } from "../objects/index.ts";
+import { appearance, type Drawing } from "./appearance.ts";
+import { drawingProblem, drawnRuns } from "./decode.ts";
+import type { DrawFont } from "./fonts.ts";
+
+const FONT: DrawFont = {
+  name: "Helv",
+  entry: { t: "ref", v: "5 0" as ObjRef },
+  baseFont: "Helvetica",
+  twoByte: false,
+  ascent: 718,
+  descent: -207,
+  encode: (text) => {
+    const chars = Array.from(text);
+    return {
+      codes: chars.filter((c) => c.charCodeAt(0) < 128).map((c) => c.charCodeAt(0)),
+      missing: chars.filter((c) => c.charCodeAt(0) >= 128),
+    };
+  },
+  width: () => 500,
+  char: (code) => String.fromCharCode(code),
+};
+const NO_DOC = { get: () => null } as unknown as ObjectDoc;
+
+function widget(
+  box: readonly [number, number, number, number],
+  q: 0 | 1 | 2,
+): FieldModel["widgets"][number] {
+  return {
+    ref: "9 0" as ObjRef,
+    page: "o3" as PageKey,
+    box,
+    rect: { x0: box[0], top: 0, x1: box[2], bottom: box[3] - box[1] },
+    visible: "yes",
+    onState: null,
+    appearance: "present",
+    look: {
+      da: "/Helv 10 Tf 0 g",
+      font: null,
+      fontName: "Helv",
+      size: 10,
+      color: "#000000",
+      quadding: q,
+      rotate: 0,
+      border: null,
+      fill: null,
+    },
+  };
+}
+function field(over: Partial<FieldModel["flags"]> & { maxLen?: number } = {}): FieldModel {
+  const { maxLen, ...flags } = over;
+  return {
+    anchor: "k7m2qx" as AnchorId,
+    ref: "8 0" as ObjRef,
+    fullName: "Field",
+    kind: "text",
+    value: { v: "empty" },
+    defaultValue: null,
+    flags: {
+      readOnly: false,
+      required: false,
+      noExport: false,
+      multiline: false,
+      comb: false,
+      password: false,
+      fileSelect: false,
+      richText: false,
+      editable: false,
+      multiSelect: false,
+      noToggleToOff: false,
+      radiosInUnison: false,
+      ...flags,
+    },
+    maxLen: maxLen ?? null,
+    choices: [],
+    format: null,
+    calc: null,
+    label: { text: null, source: "name", sure: true, alsoTooltip: null, hint: null },
+    tooltip: null,
+    widgets: [],
+    lockedBy: [],
+    xfaNode: { kind: "none" },
+    readersAgree: true,
+  };
+}
+
+function drawn(f: FieldModel, w: FieldModel["widgets"][number], d: Drawing) {
+  const { stream } = appearance(NO_DOC, null, f, w, FONT, d);
+  if (stream.t !== "stream") throw new Error("not a stream");
+  return drawnRuns(stream.v.raw, () => FONT);
+}
+
+describe("an appearance read back through its font", () => {
+  test("spells a single line, and sits right-aligned under /Q 2", () => {
+    const runs = drawn(field(), widget([0, 0, 200, 20], 2), {
+      kind: "text",
+      text: "Dana Whitfield",
+    });
+    expect(drawingProblem(runs, "Dana Whitfield", null)).toBeNull();
+    const width = 14 * 5;
+    expect(runs[0]?.x).toBeCloseTo(200 - 2 - width, 3);
+  });
+
+  test("puts one character in each cell of a comb", () => {
+    const runs = drawn(field({ comb: true, maxLen: 5 }), widget([0, 0, 100, 20], 0), {
+      kind: "text",
+      text: "97301",
+    });
+    expect(runs.map((r) => r.text)).toEqual(["9", "7", "3", "0", "1"]);
+    expect(drawingProblem(runs, "97301", { width: 20, count: 5 })).toBeNull();
+  });
+
+  test("wraps a multiline value inside the box and keeps every word", () => {
+    const text = "418 Alder Way, Marlow, Oregon 97301, United States";
+    const runs = drawn(field({ multiline: true }), widget([0, 0, 120, 60], 0), {
+      kind: "text",
+      text,
+    });
+    expect(runs.length).toBeGreaterThan(1);
+    expect(drawingProblem(runs, text, null)).toBeNull();
+  });
+
+  test("an automatic multi-line size PDFKit cuts at its 12 pt is drawn and stored at the largest size it shows whole", () => {
+    // PDFKit lays /V out at 12 pt for an automatic size, and at /DA's size rounded to a whole point, with
+    // lines 1.15 times the size apart within the box's height less 5 pt. Twelve words of four characters, 0.5 em each,
+    // in a 200 by 30 pt box: two lines at 10 pt fit there (23 pt), at 11 pt they do not, so 10.4 pt.
+    const auto = widget([0, 0, 200, 30], 0);
+    const w = { ...auto, look: { ...auto.look, da: "/Helv 0 Tf 0 g", size: 0 } };
+    const text = Array.from({ length: 12 }, () => "abcd").join(" ");
+    const { size, store, cut } = appearance(NO_DOC, null, field({ multiline: true }), w, FONT, {
+      kind: "text",
+      text,
+    });
+    expect({ size, store, cut }).toEqual({ size: 10.4, store: true, cut: null });
+  });
+
+  test("says what PDFKit shows and cuts when no size down to the floor shows the value whole there", () => {
+    // Five lines in a 200 by 26.5 pt box: this drawing fits them only at its least automatic size, 4 pt (22 pt of
+    // 22.5); PDFKit needs 23 pt of 21.5 at 4 pt, and at its own 12 pt shows the first line.
+    const auto = widget([0, 0, 200, 26.5], 0);
+    const w = { ...auto, look: { ...auto.look, da: "/Helv 0 Tf 0 g", size: 0 } };
+    const { size, store, cut } = appearance(NO_DOC, null, field({ multiline: true }), w, FONT, {
+      kind: "text",
+      text: "a\nb\nc\nd\ne",
+    });
+    expect({ size, store, cut }).toEqual({
+      size: 4,
+      store: false,
+      cut: 'in viewers that lay the value out themselves, such as Apple Preview, the box shows "a" at 12 pt; "b c d e" is cut off, and no size down to 4 pt shows it whole there',
+    });
+  });
+
+  test("a drawing that spells another value is named", () => {
+    const runs = drawn(field(), widget([0, 0, 200, 20], 0), { kind: "text", text: "Dana" });
+    expect(drawingProblem(runs, "Dana Whitfield", null)).toMatch(/draws "Dana"/u);
+  });
+});

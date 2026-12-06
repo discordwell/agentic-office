@@ -1,0 +1,106 @@
+// The receipt's line of cells a save left unlike the rest of their column, with, for cells whose look is their own,
+// the format.md line that gives them their column's look. A long sheet's format.md folds its ranges, so "G1023 has
+// the look …" alone does not lead to the line to write.
+import { departuresAt } from "../../core/sheet-ops/index.ts";
+import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { columnLetters, formatA1, parseA1, type CellAt } from "@agentic-office/types";
+
+/** Departures named one by one; past this many the rest are counted. */
+const NAMED = 8;
+/** Rows either side of a cell searched for its column's look. */
+const NEAR = 50;
+
+const LOOK = /^(.+)!([A-Z]+)(\d+) is (S\d+)$/u;
+const AT = /^(.+)!([A-Z]+\d+)[: ]/u;
+const unquoteSheet = (s: string): string =>
+  s.startsWith("'") && s.endsWith("'") ? s.slice(1, -1).replaceAll("''", "'") : s;
+/** A departure's cell and kind: a look's class id is left out, as each draft of a session numbers classes its own way. */
+const kindOf = (d: string): string => d.replace(/ is S\d+$/u, " is S");
+
+/**
+ * The departures the calls named that the saved workbook still holds, in its own words. A call names a look by the
+ * session's class ids, which a fresh read of the saved file numbers otherwise: read through it, they would name looks
+ * the cells do not have.
+ */
+function stillTrue(model: WorkbookModel, departs: readonly string[]): string[] {
+  const cells = departs.flatMap((d): CellAt[] => {
+    const m = AT.exec(d);
+    const p = m === null ? null : parseA1(m[2] ?? "");
+    const s =
+      m === null ? undefined : model.sheets.find((x) => x.name === unquoteSheet(m[1] ?? ""));
+    return s === undefined || p?.ok !== true
+      ? []
+      : [{ sheet: s.key, row: p.range.top, col: p.range.left }];
+  });
+  const named = new Set(departs.map(kindOf));
+  return [...departuresAt(model, cells)].filter((d) => named.has(kindOf(d)));
+}
+
+/** The nearest cell of the column, other than `rows`, holding the look most cells near it share; null for none. */
+function columnLook(
+  model: WorkbookModel,
+  s: SheetModel,
+  col: number,
+  rows: readonly number[],
+): string | null {
+  const skip = new Set(rows);
+  const [top, bottom] = [Math.min(...rows), Math.max(...rows)];
+  const count = new Map<string, number>();
+  const near: { row: number; id: string }[] = [];
+  for (let row = Math.max(1, top - NEAR); row <= bottom + NEAR; row++) {
+    const c = s.cells.get(row, col);
+    if (c === undefined || skip.has(row) || c.input.kind === "empty") continue;
+    const id = String(model.styles.classOf(c.xf)?.id ?? "");
+    count.set(id, (count.get(id) ?? 0) + 1);
+    near.push({ row, id });
+  }
+  const most = [...count].toSorted((a, b) => b[1] - a[1])[0]?.[0];
+  const pick = near
+    .filter((x) => x.id === most)
+    .toSorted((a, b) => Math.abs(a.row - top) - Math.abs(b.row - top))[0];
+  return pick === undefined ? null : `${columnLetters(col)}${pick.row}`;
+}
+
+/** "write `G1023:G1026: like G1022` in format.md" for each run of one column's cells of one look of their own. */
+function likeLines(model: WorkbookModel, departs: readonly string[]): string[] {
+  const runs = new Map<string, { sheet: string; col: number; rows: number[] }>();
+  for (const d of departs) {
+    const m = LOOK.exec(d);
+    const p = m === null ? null : parseA1(`${m[2]}${m[3]}`);
+    if (m === null || p?.ok !== true) continue;
+    const key = `${m[1]}|${m[2]}|${m[4]}`;
+    const run = runs.get(key) ?? { sheet: unquoteSheet(m[1] ?? ""), col: p.range.left, rows: [] };
+    run.rows.push(p.range.top);
+    runs.set(key, run);
+  }
+  return [...runs.values()].flatMap((r) => {
+    const s = model.sheets.find((x) => x.name === r.sheet);
+    const like = s === undefined ? null : columnLook(model, s, r.col, r.rows);
+    if (like === null) return [];
+    const area = {
+      top: Math.min(...r.rows),
+      left: r.col,
+      bottom: Math.max(...r.rows),
+      right: r.col,
+    };
+    return [`\`${formatA1(area, null)}: like ${like}\` under ## ${r.sheet}`];
+  });
+}
+
+/**
+ * The line of cells unlike the rest of their column in the saved workbook `model`, of those the calls named, and the
+ * look lines that make them alike; none for none.
+ */
+export function departedLines(model: WorkbookModel, called: readonly string[]): string[] {
+  const departs = called.length === 0 ? [] : stillTrue(model, called);
+  if (departs.length === 0) return [];
+  const named = `${departs.slice(0, NAMED).join("; ")}${departs.length > NAMED ? ` and ${departs.length - NAMED} more` : ""}`;
+  const likes = likeLines(model, departs);
+  const fix =
+    likes.length === 0
+      ? ""
+      : `; to give them their column's look, write in format.md ${likes.join(", ")}`;
+  return [
+    `unlike the rest of their column now (a value, formula or look of their own): ${named}${fix}`,
+  ];
+}

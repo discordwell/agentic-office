@@ -1,0 +1,148 @@
+// deck.shapes' input as add_shapes ops: each shape's kind as its preset geometry, its text as paragraphs with the
+// look each asks for, and its own box when it sends all of x, y, w and h. Colours stay as sent: the core resolves
+// them against the slide's theme. A composed op is parse-compose.ts's rows.
+import type { DeckShapeInput, DeckShapesInput } from "@agentic-office/contracts";
+import type {
+  Box,
+  DeckOp,
+  Emu,
+  NewShape,
+  ShapeGeometry,
+  ShapeParagraph,
+} from "@agentic-office/types";
+import { composed, rowsOf, slotsOf } from "./parse-compose.ts";
+import { anchorOf, issue, lengthAt, type ParseKit } from "./parse-kit.ts";
+
+type Op = DeckShapesInput["ops"][number];
+
+const GEOMETRY: Readonly<Record<NonNullable<DeckShapeInput["shape"]>, ShapeGeometry>> = {
+  rectangle: "rect",
+  rounded: "roundRect",
+  ellipse: "ellipse",
+  chevron: "chevron",
+  line: "line",
+  arrow: "arrow",
+};
+
+function sizeOf(n: number | undefined, path: string): number | null {
+  if (n === undefined) return null;
+  if (n < 6 || n > 120) throw issue(path, `${n} pt`, "a text size from 6 to 120 points");
+  return n;
+}
+
+function paragraphsOf(s: DeckShapeInput, path: string): ShapeParagraph[] {
+  const t = s.text;
+  if (t === undefined) return [];
+  const items = typeof t === "string" ? t.split(/\r?\n/u) : t;
+  return items.map((x, k) =>
+    typeof x === "string"
+      ? { text: x, sizePt: null, bold: null, color: null }
+      : {
+          text: x.text,
+          sizePt: sizeOf(x.size, `${path}.text[${k}].size`),
+          bold: x.bold ?? null,
+          color: x.color ?? null,
+        },
+  );
+}
+
+function boxOf(k: ParseKit, s: DeckShapeInput, path: string): Box | null {
+  const sent = [s.x, s.y, s.w, s.h].filter((v) => v !== undefined).length;
+  if (sent === 0) return null;
+  if (sent < 4 || s.x === undefined || s.y === undefined || s.w === undefined || s.h === undefined)
+    throw issue(
+      path,
+      "a shape's place needs x, y, w and h together",
+      "all four in inches, or none and an arrange",
+    );
+  return {
+    x: lengthAt(k, s.x, `${path}.x`),
+    y: lengthAt(k, s.y, `${path}.y`),
+    w: lengthAt(k, s.w, `${path}.w`),
+    h: lengthAt(k, s.h, `${path}.h`),
+  };
+}
+
+function shapeOf(k: ParseKit, s: DeckShapeInput, path: string, slots: boolean): NewShape {
+  return {
+    geometry: GEOMETRY[s.shape ?? "rounded"],
+    paragraphs: paragraphsOf(s, path),
+    fill: s.fill ?? null,
+    line: s.line ?? null,
+    color: s.color ?? null,
+    sizePt: sizeOf(s.size, `${path}.size`),
+    bold: s.bold ?? null,
+    align: s.align ?? null,
+    box: slots ? null : boxOf(k, s, path),
+    slots: slots ? slotsOf(s, path) : null,
+  };
+}
+
+const areaOf = (k: ParseKit, o: Op, i: number): Box | null => {
+  const at = o.at;
+  return at === undefined
+    ? null
+    : {
+        x: lengthAt(k, at.x, `ops[${i}].at.x`),
+        y: lengthAt(k, at.y, `ops[${i}].at.y`),
+        w: lengthAt(k, at.w, `ops[${i}].at.w`),
+        h: lengthAt(k, at.h, `ops[${i}].at.h`),
+      };
+};
+
+/** A composed op: its pieces in order, with their named parts, and its rows. */
+function composedOp(k: ParseKit, o: Op, i: number): DeckOp {
+  const f = rowsOf(o, i);
+  return {
+    op: "add_shapes",
+    anchor: anchorOf(k, o.add),
+    shapes: f.pieces.map(({ s, path }) => shapeOf(k, s, path, true)),
+    arrange: null,
+    columns: null,
+    area: areaOf(k, o, i),
+    gap: o.gap === undefined ? null : lengthAt(k, o.gap, `ops[${i}].gap`),
+    height: null,
+    group: o.group ?? null,
+    rows: f.rows,
+  };
+}
+
+/** Each shape's height in a row, column or grid, or why it is refused. */
+function heightOf(k: ParseKit, o: Op, i: number): Emu | null {
+  if (o.height === undefined) return null;
+  const path = `ops[${i}].height`;
+  if (o.arrange === undefined || o.arrange === "timeline")
+    throw issue(
+      path,
+      o.arrange === undefined ? "a height with no arrange" : "a height for a timeline",
+      'arrange "row", "column" or "grid" with it, or each shape\'s own h',
+    );
+  const h = lengthAt(k, o.height, path);
+  if (h < 91_440) throw issue(path, `${o.height}`, "a height of 0.1 in or more");
+  return h;
+}
+
+function shapesOp(k: ParseKit, o: Op, i: number): DeckOp {
+  if (composed(o)) return composedOp(k, o, i);
+  const shapes = o.shapes ?? [];
+  if (shapes.length === 0 || shapes.length > 30)
+    throw issue(`ops[${i}].shapes`, `${shapes.length} shapes`, "1 to 30 shapes");
+  if (o.columns !== undefined && (o.columns < 1 || o.columns > 12))
+    throw issue(`ops[${i}].columns`, `${o.columns} columns`, "1 to 12 columns, with arrange grid");
+  const height = heightOf(k, o, i);
+  return {
+    op: "add_shapes",
+    anchor: anchorOf(k, o.add),
+    shapes: shapes.map((s, j) => shapeOf(k, s, `ops[${i}].shapes[${j}]`, false)),
+    arrange: o.arrange ?? null,
+    columns: o.columns ?? null,
+    area: areaOf(k, o, i),
+    gap: o.gap === undefined ? null : lengthAt(k, o.gap, `ops[${i}].gap`),
+    height,
+    group: o.group ?? null,
+    rows: null,
+  };
+}
+
+export const shapeOps = (k: ParseKit, input: DeckShapesInput): DeckOp[] =>
+  input.ops.map((o, i) => shapesOp(k, o, i));

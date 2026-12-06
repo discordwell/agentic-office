@@ -1,0 +1,194 @@
+// Which block a new line copies (`like` by kind): an item the nearest item of its level in its own run of item lines,
+// below when the line opens the run, else above, so it never joins an earlier, unrelated list; a heading the nearest
+// heading of its level; a plain line the nearest plain block above with the same tag, else below. A new row copies the
+// nearest row above, else below, with no spanning cell; a new table the nearest table above.
+import type { RowBlock } from "@agentic-office/contracts";
+import type { AnchorId } from "@agentic-office/types";
+import { FACTS, tagOf } from "./block.ts";
+import { LIKE } from "./faces.ts";
+import type { BlockParts } from "./line.ts";
+import { kindOfLabel, type ListKind } from "./lists.ts";
+import type { Entry } from "./seq.ts";
+
+/** Entries' indexes from `index` outward: one direction, then the other. */
+function* outward(length: number, index: number, below: boolean): Generator<number> {
+  const down = [...Array(Math.max(0, length - index - 1)).keys()].map((k) => index + 1 + k);
+  const up = [...Array(index).keys()].map((k) => index - 1 - k);
+  yield* below ? [...down, ...up] : [...up, ...down];
+}
+
+/** The block a line stands for: its base, or with `moved` a moved line's own block, whose list a new item joins too. */
+const blockOf = (e: Entry | undefined, moved: boolean) =>
+  e?.base?.block ?? (moved ? e?.from?.block : undefined);
+
+function itemLike(
+  seq: readonly Entry[],
+  index: number,
+  level: number,
+  moved: boolean,
+): AnchorId | null {
+  const isItem = (e: Entry | undefined): boolean =>
+    e?.line.kind === "block" && e.line.marker?.m === "item";
+  let start = index;
+  while (isItem(seq[start - 1])) start--;
+  let end = index;
+  while (isItem(seq[end + 1])) end++;
+  const run = seq.slice(start, end + 1);
+  for (const k of outward(run.length, index - start, index === start)) {
+    const b = blockOf(run[k], moved);
+    if (b?.kind === "list_item" && b.inCell === null && (b.list?.level ?? 0) === level - 1)
+      return b.anchor;
+  }
+  return null;
+}
+
+function headingLike(seq: readonly Entry[], index: number, level: number): AnchorId | null {
+  let best: { readonly anchor: AnchorId; readonly d: number } | null = null;
+  seq.forEach((e, k) => {
+    const b = e.base?.block;
+    if (k === index || b?.kind !== "heading" || b.headingLevel !== level) return;
+    const d = Math.abs(k - index) + (k > index ? 0.5 : 0);
+    if (best === null || d < best.d) best = { anchor: b.anchor, d };
+  });
+  return (best as { readonly anchor: AnchorId } | null)?.anchor ?? null;
+}
+
+/**
+ * `clean`: only a paragraph with words whose line shows no fact, so the copy carries no hand-set look the new line
+ * lacks and no empty paragraph's spacing.
+ */
+function plainLike(
+  seq: readonly Entry[],
+  index: number,
+  tag: string | null,
+  clean: boolean,
+): AnchorId | null {
+  for (const k of outward(seq.length, index, false)) {
+    const e = seq[k];
+    const b = e?.base?.block;
+    if (e?.base?.line.kind !== "block" || b?.kind !== "paragraph" || b.inCell !== null) continue;
+    const meta = e.base.line.meta;
+    const bare = meta.some((m) => FACTS.has(m)) || b.text.trim() === "";
+    if (tagOf(meta) === tag && !(clean && bare)) return b.anchor;
+  }
+  return null;
+}
+
+/** The line a new line's [like {anchor}] names, when it is a text line of the base. */
+function namedLike(seq: readonly Entry[], p: BlockParts): AnchorId | null {
+  const named = p.meta.map((m) => LIKE.exec(m)?.[1]).find((a) => a !== undefined);
+  const b = seq.find((e) => e.base?.anchor === named)?.base?.block;
+  return b !== undefined && "text" in b ? b.anchor : null;
+}
+
+/**
+ * The block a new line of these parts at `index` of its sequence copies, or null: no_model_block. A line that names
+ * one with [like {anchor}] copies it; a plain line the nearest paragraph of its tag with no hand-set look, else the
+ * nearest of its tag.
+ */
+export function likeOf(seq: readonly Entry[], index: number, p: BlockParts): AnchorId | null {
+  const named = namedLike(seq, p);
+  if (named !== null) return named;
+  if (p.marker?.m === "item") return itemLike(seq, index, p.marker.level, true);
+  if (p.marker?.m === "heading") return headingLike(seq, index, p.marker.level);
+  const tag = tagOf(p.meta);
+  return plainLike(seq, index, tag, true) ?? plainLike(seq, index, tag, false);
+}
+
+/** How a line that becomes an item joins a list. */
+export type ListPlan =
+  /** The list of an item the document has. */
+  | { readonly like: AnchorId }
+  /** A new list of this kind, which the line starts. */
+  | { readonly start: ListKind }
+  /** The new list the run's first such line starts: that line's entry. */
+  | { readonly after: number };
+
+const isItemLine = (e: Entry | undefined): boolean =>
+  e?.line.kind === "block" && e.line.marker?.m === "item";
+
+/** The nearest bulleted item of the document at this level, by distance from `index`. */
+function bulletLike(
+  seq: readonly Entry[],
+  index: number,
+  level: number,
+  moved: boolean,
+): AnchorId | null {
+  for (const k of outward(seq.length, index, false)) {
+    const b = blockOf(seq[k], moved);
+    if (b?.kind !== "list_item" || b.inCell !== null || (b.list?.level ?? 0) !== level - 1)
+      continue;
+    if (kindOfLabel(b.list?.label ?? null) === "bullet") return b.anchor;
+  }
+  return null;
+}
+
+/**
+ * How the item line at `index` joins a list: an item of its level in its own run of item lines; else, for a bulleted
+ * line, the document's nearest bulleted item of that level, which looks the same wherever it is; else the new list that
+ * the run's first line becoming an item starts, a line the document has before a new one. A numbered line never joins a
+ * list away from it, which would go on with that list's numbers. `moved`: a new block, which copies its like in the
+ * save that deletes a moved block, joins a moved item's own list too.
+ */
+export function listPlan(
+  seq: readonly Entry[],
+  index: number,
+  level: number,
+  moved = false,
+): ListPlan {
+  const own = itemLike(seq, index, level, moved);
+  if (own !== null) return { like: own };
+  const kind = seq[index]?.kind ?? "bullet";
+  const bullet = kind === "bullet" ? bulletLike(seq, index, level, moved) : null;
+  if (bullet !== null) return { like: bullet };
+  let start = index;
+  while (isItemLine(seq[start - 1])) start--;
+  let end = index;
+  while (isItemLine(seq[end + 1])) end++;
+  const run = [...Array(end - start + 1).keys()].map((k) => start + k);
+  const first = run.find((k) => seq[k]?.base !== null) ?? run[0] ?? index;
+  return first === index ? { start: kind } : { after: first };
+}
+
+const spans = (r: RowBlock): boolean => r.grid.some((g) => g.span > 1);
+
+/** The row a new row after row `after` of `rows` (from 0; -1 before the first) copies: above it, else below. */
+export function rowLike(rows: readonly RowBlock[], after: number): AnchorId | null {
+  for (let k = after; k >= 0; k--) {
+    const r = rows[k];
+    if (r !== undefined && !spans(r)) return r.anchor;
+  }
+  for (let k = after + 1; k < rows.length; k++) {
+    const r = rows[k];
+    if (r !== undefined && !spans(r)) return r.anchor;
+  }
+  return null;
+}
+
+/** The nearest table above `index`, whose look a new table takes. */
+export function tableLike(seq: readonly Entry[], index: number): AnchorId | null {
+  for (let k = index - 1; k >= 0; k--) {
+    const b = seq[k]?.base?.block;
+    if (b?.kind === "table") return b.anchor;
+    if (b?.kind === "row") return b.table;
+  }
+  return null;
+}
+
+/** The kinds a document's lines have, for no_model_block's sentence. */
+export function kindsIn(seq: readonly Entry[]): string[] {
+  const kinds = new Set<string>();
+  for (const e of seq) {
+    const b = e.base?.block;
+    if (b === undefined || !("text" in b) || b.inCell !== null) continue;
+    const tag = e.base?.line.kind === "block" ? tagOf(e.base.line.meta) : null;
+    const kind =
+      b.kind === "heading"
+        ? `heading ${b.headingLevel ?? 1}`
+        : b.kind === "list_item"
+          ? `list item at level ${(b.list?.level ?? 0) + 1}`
+          : "plain paragraph";
+    kinds.add(tag === null ? kind : `${kind} [${tag}]`);
+  }
+  return [...kinds];
+}

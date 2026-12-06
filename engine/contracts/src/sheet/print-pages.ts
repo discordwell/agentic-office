@@ -1,0 +1,79 @@
+// How a sheet prints in Excel, known without drawing it: pages across and down, the scale, and what lands where. The
+// core estimates it (core/printing) from column widths, the paper, the margins and the set-up; a print set-up's
+// receipt and doc.check's layout check say it in these words. Pages and scale are "about": Excel on Windows draws a
+// column about 1/8 narrower than Excel on a Mac, the reference, and sets wrapped rows' heights itself.
+import { z } from "zod";
+import type { Schema } from "@agentic-office/tools";
+import { opt } from "../schemas.ts";
+
+export interface PrintPages {
+  readonly sheet: string;
+  readonly paper: string;
+  readonly wide: number;
+  readonly tall: number;
+  /** Percent. */
+  readonly scale: number;
+  /** The columns of each page across, "A:D". */
+  readonly columns: readonly string[];
+  /** At a scale below FAINT, the columns that take half the width: "E and F are 56 and 108 wide". */
+  readonly widest: string | null;
+  /** Text that runs past the last value and sets the width: "A23's text runs to column V". */
+  readonly spill: string | null;
+  /** Each chart on more than one page across: "chart 1 at H5:Q25 on pages 2 and 3 across". */
+  readonly charts: readonly string[];
+  /** The rows alone on the last page down, 3 or fewer: "row 49". */
+  readonly lastRows: string | null;
+  /** Rows repeat atop every page. */
+  readonly titles: boolean;
+  /**
+   * Pages at the end whose rows show nothing, such as formulas that give "": "page 3 of 3 down prints nothing: rows
+   * 120 to 163 show nothing"; absent when the last page shows something.
+   */
+  readonly blank?: string;
+}
+
+/** Below this scale, 11-point text prints under 6.6 points. */
+export const FAINT = 60;
+
+export const PrintPagesSchema: Schema<PrintPages> = z.strictObject({
+  sheet: z.string(),
+  paper: z.string(),
+  wide: z.number().int().min(1),
+  tall: z.number().int().min(1),
+  scale: z.number().int().min(10).max(400),
+  columns: z.array(z.string()),
+  widest: z.nullable(z.string()),
+  spill: z.nullable(z.string()),
+  charts: z.array(z.string()),
+  lastRows: z.nullable(z.string()),
+  titles: z.boolean(),
+  blank: opt(z.string()),
+});
+
+/** "prints about 3 pages wide and 1 tall at 100% on Letter: columns A:D | E:K | L:Q; chart 1 at... across". */
+export function printPagesText(p: PrintPages): string {
+  const wide = p.wide === 1 ? "1 page" : `${p.wide} pages`;
+  const cols = p.wide === 1 ? "" : `: columns ${p.columns.join(" | ")}`;
+  return [
+    `prints about ${wide} wide and ${p.tall} tall at about ${p.scale}% on ${p.paper}${cols}`,
+    ...(p.widest === null ? [] : [`columns ${p.widest}`]),
+    ...(p.spill === null ? [] : [`${p.spill} and sets the printed width`]),
+    ...p.charts,
+    ...(p.lastRows === null
+      ? []
+      : [
+          `${p.lastRows} alone on the last page${p.titles ? "" : ", with no row repeated atop it"}`,
+        ]),
+    ...(p.blank === undefined ? [] : [p.blank]),
+  ].join("; ");
+}
+
+/** What a reader would want to know: more than one page across, faint print, text setting the width, a chart cut
+ * across pages, rows alone on the last page, or pages that show nothing. */
+export const printWorthSaying = (p: PrintPages): boolean =>
+  p.wide > 1 ||
+  p.scale < FAINT ||
+  p.spill !== null ||
+  p.charts.length > 0 ||
+  p.lastRows !== null ||
+  p.blank !== undefined;

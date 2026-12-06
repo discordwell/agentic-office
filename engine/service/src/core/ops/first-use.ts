@@ -1,0 +1,87 @@
+// The receipt note for a style's first use in the document: the look the style brings, in words.
+import type { ReceiptNote } from "@agentic-office/contracts";
+import type { AnchorId } from "@agentic-office/types";
+import {
+  effectiveProps,
+  mergePara,
+  readStyles,
+  styleParaProps,
+  type ParaProps,
+  type RunProps,
+  type StyleSheet,
+} from "../styles/index.ts";
+import { builtinXml, type BuiltinStyle } from "../styles/builtins.ts";
+import { nameElements, type WBlock, type WDoc, type WPara } from "../wml/index.ts";
+import { tokenizeXml } from "../xml/index.ts";
+
+const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+function used(blocks: readonly WBlock[], id: string): boolean {
+  return blocks.some((b) =>
+    b.k === "p"
+      ? b.styleId === id
+      : b.k === "sdt"
+        ? used(b.blocks, id)
+        : b.rows.some((r) => r.cells.some((c) => used(c.blocks, id))),
+  );
+}
+
+/** A look in words: "Calibri Light 16 pt colour 2F5496", "Calibri 12 pt bold black". */
+function words(p: RunProps): string {
+  const color =
+    p.color === undefined || p.color === "auto" || p.color === "000000"
+      ? "black"
+      : `colour ${p.color}`;
+  return [
+    p.font,
+    p.sz === undefined ? null : `${Number(p.sz) / 2} pt`,
+    p.b === true ? "bold" : null,
+    color,
+  ]
+    .filter((x): x is string => x !== null && x !== undefined)
+    .join(" ");
+}
+
+/** A paragraph's alignment as a note names it: w:jc's start and end read as left and right. */
+function alignOf(p: ParaProps): "left" | "center" | "right" | "justify" {
+  if (p.align === "center") return "center";
+  if (p.align === "right" || p.align === "end") return "right";
+  return p.align === "both" || p.align === "distribute" ? "justify" : "left";
+}
+
+/** The sheet with built-in style `s` defined as the write will add it. */
+export function withBuiltin(sheet: StyleSheet, s: BuiltinStyle): StyleSheet {
+  const parsed = tokenizeXml(`<w:styles xmlns:w="${W}">${builtinXml(sheet, s)}</w:styles>`);
+  if (!parsed.ok) return sheet;
+  const def = readStyles(nameElements(parsed.tokens)).byId.get(s.id);
+  return def === undefined ? sheet : { ...sheet, byId: new Map([...sheet.byId, [s.id, def]]) };
+}
+
+/**
+ * The note for paragraph `p` at `anchor` given style `id` (shown as `shown`), or null when a paragraph of the document
+ * has it already. `built`: the built-in style the write adds, when the document lacks it.
+ */
+export function firstUse(
+  wdoc: WDoc,
+  id: string,
+  shown: string,
+  anchor: AnchorId,
+  p: WPara,
+  built: BuiltinStyle | null = null,
+): ReceiptNote | null {
+  if (wdoc.stories.some((s) => used(s.blocks, id))) return null;
+  const sheet = built === null ? wdoc.sheet : withBuiltin(wdoc.sheet, built);
+  const text = p.pieces.find((x) => x.k === "text");
+  const was =
+    text !== undefined && "props" in text ? text.props : effectiveProps(sheet, p.styleId, null, {});
+  const before = alignOf(mergePara(styleParaProps(wdoc.sheet, p.styleId), p.para));
+  const after = alignOf(styleParaProps(sheet, id));
+  return {
+    note: "style_first_use",
+    style: shown,
+    anchor,
+    draws: words(effectiveProps(sheet, id, null, {})),
+    was: words(was),
+    ...(before === after ? {} : { align: before }),
+  };
+}

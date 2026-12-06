@@ -1,0 +1,192 @@
+// A data validation as a read shows it and a write checks it (ECMA-376 Part 1): a list's values, from its own text or
+// from the cells its range or name reads, and the bounds of a number, a date, a time or a text's length. A custom
+// formula, or a bound that reads a cell, is shown as written and never checked.
+import type { SheetView } from "@agentic-office/contracts";
+import { formatA1, type Area, type SheetKey } from "@agentic-office/types";
+import { readFormula, type SheetNames } from "../formula/index.ts";
+import type { SheetModel, Validation, WorkbookModel } from "../sml/model.ts";
+import { renderNumber } from "../sml/numfmt.ts";
+import { valueOf } from "./grid.ts";
+import { shownText } from "./shown.ts";
+
+/** Values a list's line shows before "and N more". */
+const LIST_SHOWN = 30;
+
+const OPERATORS: Readonly<Record<string, string>> = {
+  between: "between",
+  notBetween: "not between",
+  equal: "equal to",
+  notEqual: "not equal to",
+  greaterThan: "greater than",
+  lessThan: "less than",
+  greaterThanOrEqual: "at least",
+  lessThanOrEqual: "at most",
+};
+const TYPES: Readonly<Record<string, string>> = {
+  whole: "whole number",
+  decimal: "number",
+  date: "date",
+  time: "time",
+  textLength: "text length",
+};
+
+function sheetNames(model: WorkbookModel): SheetNames {
+  const keys = new Map(model.sheets.map((s) => [s.name.toLowerCase(), s.key] as const));
+  return { key: (name) => keys.get(name.toLowerCase()) ?? null };
+}
+
+type Range = { readonly sheet: SheetKey | null; readonly range: Area };
+
+/** The one range a list's formula reads, through a name when it names one. */
+function listRange(model: WorkbookModel, host: SheetModel, formula: string): Range | null {
+  const refs = readFormula(formula, sheetNames(model)).refs;
+  let ref = refs.length === 1 ? refs[0] : undefined;
+  if (ref?.kind === "name") {
+    const want = ref.name.toLowerCase();
+    const n = model.names.find(
+      (x) => x.name.toLowerCase() === want && (x.scope === null || x.scope === host.key),
+    );
+    ref = n?.refs.length === 1 ? n.refs[0] : undefined;
+  }
+  return ref?.kind === "cell" || ref?.kind === "range" ? ref : null;
+}
+
+interface Entry {
+  readonly text: string;
+  readonly n: number | null;
+}
+
+/** A list's entries: its own text, or what the cells it reads hold, blanks left out; null when neither reads. */
+function entries(model: WorkbookModel, host: SheetModel, v: Validation): Entry[] | null {
+  if (v.listValues !== null) return v.listValues.map((text) => ({ text, n: null }));
+  const r = listRange(model, host, v.formula1);
+  const sheet = r?.sheet == null ? host : model.sheets.find((s) => s.key === r.sheet);
+  if (r === null || sheet === undefined) return null;
+  const out: Entry[] = [];
+  for (let row = r.range.top; row <= r.range.bottom; row++)
+    for (let col = r.range.left; col <= r.range.right; col++) {
+      const c = sheet.cells.get(row, col);
+      const text = c === undefined ? "" : shownText(c, model).shown;
+      const value = c === undefined ? null : valueOf(c);
+      if (text !== "") out.push({ text, n: value?.kind === "number" ? value.n : null });
+    }
+  return out;
+}
+
+/** A bound as a person reads it: a date's serial as its date, a time's fraction as its time, else as written. */
+function boundText(model: WorkbookModel, type: Validation["type"], f: string): string {
+  const n = Number(f);
+  if (f === "" || !Number.isFinite(n) || (type !== "date" && type !== "time")) return f;
+  const r = renderNumber(
+    { kind: "number", n },
+    type === "date" ? "yyyy-mm-dd" : "hh:mm",
+    model.date1904,
+  );
+  return "shown" in r ? r.shown : f;
+}
+
+/** "list: Venue hire, Travel", "list from Lists!$A$2:$A$9: Venue hire,...", "whole number between 0 and 10". */
+export function ruleText(model: WorkbookModel, host: SheetModel, v: Validation): string {
+  if (v.type === "list") {
+    const list = entries(model, host, v);
+    const head = v.listValues === null ? `list from ${v.formula1}` : "list";
+    if (list === null) return head;
+    const more = list.length > LIST_SHOWN ? ` and ${list.length - LIST_SHOWN} more` : "";
+    return `${head}: ${list
+      .slice(0, LIST_SHOWN)
+      .map((e) => e.text)
+      .join(", ")}${more}`;
+  }
+  if (v.type === "custom") return `custom =${v.formula1}`;
+  const op = v.operator ?? "between";
+  const a = boundText(model, v.type, v.formula1);
+  const b = v.formula2 === null ? "" : boundText(model, v.type, v.formula2);
+  const bounds = op === "between" || op === "notBetween" ? `${a} and ${b}` : a;
+  return `${TYPES[v.type] ?? v.type} ${OPERATORS[op] ?? op} ${bounds}`;
+}
+
+/** The validation's areas as a read names them: "A23:A37 G48:G51". */
+export const areasText = (v: Validation): string => v.at.map((a) => formatA1(a, null)).join(" ");
+
+/** The sheet's validations as a read lists them, in file order, less a rule that only shows a message; the key is
+ * left out when there is none, so a read of a sheet with none is as it was. */
+export function validationsOf(
+  model: WorkbookModel,
+  sheet: SheetModel,
+): Pick<SheetView, "validations"> {
+  const lines = sheet.validations
+    .filter((v) => v.type !== "any")
+    .map((v) => ({ at: areasText(v), rule: ruleText(model, sheet, v) }));
+  return lines.length === 0 ? {} : { validations: lines };
+}
+
+/** The first validation on the cell, as the file lists them, or null. */
+export function validationAt(sheet: SheetModel, row: number, col: number): Validation | null {
+  return (
+    sheet.validations.find((v) =>
+      v.at.some((a) => row >= a.top && row <= a.bottom && col >= a.left && col <= a.right),
+    ) ?? null
+  );
+}
+
+export type Sent =
+  | { readonly kind: "number"; readonly n: number }
+  | { readonly kind: "text"; readonly s: string }
+  | { readonly kind: "bool"; readonly b: boolean };
+
+function inBounds(op: string, n: number, a: number, b: number | null): boolean {
+  const lo = b === null ? a : Math.min(a, b);
+  const hi = b === null ? a : Math.max(a, b);
+  switch (op) {
+    case "notBetween":
+      return n < lo || n > hi;
+    case "equal":
+      return n === a;
+    case "notEqual":
+      return n !== a;
+    case "greaterThan":
+      return n > a;
+    case "lessThan":
+      return n < a;
+    case "greaterThanOrEqual":
+      return n >= a;
+    case "lessThanOrEqual":
+      return n <= a;
+    default:
+      return n >= lo && n <= hi;
+  }
+}
+
+/** A list takes the value when an entry reads the same, case-blind and trimmed, or holds the same number. */
+function onList(list: readonly Entry[], value: Sent): boolean {
+  const text =
+    value.kind === "text" ? value.s : value.kind === "bool" ? String(value.b) : String(value.n);
+  const want = text.trim().toLowerCase();
+  return list.some(
+    (e) => e.text.trim().toLowerCase() === want || (value.kind === "number" && e.n === value.n),
+  );
+}
+
+/** Whether the validation takes a constant written by a tool: false where Excel's check refuses it, null where it
+ * cannot be told here (a custom formula, a bound that reads a cell, a list from a range that does not read). */
+export function takes(
+  model: WorkbookModel,
+  host: SheetModel,
+  v: Validation,
+  value: Sent,
+): boolean | null {
+  if (v.type === "any" || v.type === "custom") return null;
+  if (v.type === "list") {
+    const list = entries(model, host, v);
+    return list === null ? null : onList(list, value);
+  }
+  const a = Number(v.formula1);
+  const b = v.formula2 === null ? null : Number(v.formula2);
+  if (v.formula1 === "" || !Number.isFinite(a) || (b !== null && !Number.isFinite(b))) return null;
+  const op = v.operator ?? "between";
+  if (v.type === "textLength")
+    return value.kind === "text" ? inBounds(op, value.s.length, a, b) : null;
+  if (value.kind !== "number") return false;
+  if (v.type === "whole" && !Number.isInteger(value.n)) return false;
+  return inBounds(op, value.n, a, b);
+}

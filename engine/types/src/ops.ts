@@ -1,0 +1,387 @@
+// Their schemas are in contracts/src/ops.ts.
+import type { AnchorId, OpId, RevisionKey } from "./ids.ts";
+import type { PageSetup, SectionStart, SetSection } from "./section.ts";
+
+export type DocOp =
+  | ReplaceText
+  | InsertBlocks
+  | DeleteBlocks
+  | RevertOps
+  | ReviewRevisions
+  | AddComment
+  | ReplyComment
+  | ResolveComment
+  | DeleteComment
+  | SetStyle
+  | SetList
+  | FormatRuns
+  | SetParagraph
+  | SetTable
+  | FillSlot
+  | InsertNote
+  | SetLink
+  | SetControl
+  | AddBookmark
+  | SetCustomXml
+  | SetCheck
+  | SetProperties
+  | SetSection;
+/** The format writes (doc.format), each recorded as a formatting revision in tracked mode. */
+export type FormatOp = SetStyle | SetList | FormatRuns | SetParagraph;
+/** The comment writes. Comments are not revisions: no tracked change records them. */
+export type CommentOp = AddComment | ReplyComment | ResolveComment | DeleteComment;
+
+/** Words in one block, named as replace_text names them: the block, then the text it holds there. */
+export interface SpanRef {
+  readonly anchor: AnchorId;
+  /** Match-text notation. Matched after folding look-alikes. */
+  readonly expect: string;
+  /** 1-based. Required when expect matches more than once in the block. */
+  readonly occurrence?: number;
+  /** true: no folding. */
+  readonly exact?: boolean;
+}
+export interface ReplaceText extends SpanRef {
+  readonly op: "replace_text";
+  /** Match-text notation. "" deletes the span. */
+  readonly replace: string;
+  /** The spans of `replace` the agent marked. Text outside them takes what it replaces. */
+  readonly marks?: readonly MarkSpan[];
+}
+/** Offsets from..to of a new text written with exactly these marks, as its line shows them. */
+export interface MarkSpan {
+  readonly from: number;
+  readonly to: number;
+  readonly marks: readonly ("b" | "i" | "u" | "s" | "sup" | "sub")[];
+}
+export interface InsertBlocks {
+  readonly op: "insert_blocks";
+  readonly where: "before" | "after";
+  readonly anchor: AnchorId;
+  readonly blocks: readonly NewBlock[];
+}
+/**
+ * Exactly one of text, cells and rows: a paragraph; a row at a row anchor, one text per cell; a column at a cell
+ * anchor, one text per row from the top; a new table at a paragraph anchor, its texts row by row.
+ */
+export interface NewBlock {
+  /** May hold ⇥ and ↵, never a ⟦…⟧ token or an anchor. Each of cells' and rows' texts likewise. */
+  readonly text?: string;
+  readonly cells?: readonly string[];
+  readonly rows?: readonly (readonly string[])[];
+  /**
+   * Take style and list membership from this block, or a row its shape, or a table its style and widths. A paragraph
+   * that is no list item takes its style's usual look, not this block's own (core/ops/usual.ts).
+   */
+  readonly like?: AnchorId;
+  /** Links on words of this block's text. */
+  readonly links?: readonly NewLink[];
+  /** The spans of `text` the agent marked. */
+  readonly marks?: readonly MarkSpan[];
+  /** Each new cell's marked spans, in the order of `cells`, or of `rows` row by row. */
+  readonly cellMarks?: readonly (readonly MarkSpan[])[];
+  /** A new table's columns' shares of the text width, one per column, such as [3, 1, 1]. */
+  readonly widths?: readonly number[];
+  /** A table style the document defines, by id or name, for a new table. */
+  readonly tableStyle?: string;
+  /**
+   * A new table's rows kept on one page, every row but the last kept with the next, and its cells' space after in
+   * points.
+   */
+  readonly kept?: true;
+  readonly cellSpaceAfter?: number;
+  /**
+   * A paragraph copies `like` whole, its own paragraph properties and its mark's run properties, as a list item
+   * does.
+   */
+  readonly copy?: true;
+  /**
+   * A section break: an empty paragraph whose section properties end the section it goes into, which so splits in
+   * two. Both halves start from that section's page setup; the half above takes `setup`, and the half below starts as
+   * `start` says. No text, cells or rows.
+   */
+  readonly section?: { readonly start: SectionStart; readonly setup?: PageSetup };
+}
+/** A link on words of a new block: `expect` in its text, as a span names them. */
+export interface NewLink {
+  readonly expect: string;
+  readonly occurrence?: number;
+  readonly target: LinkTarget;
+}
+/** An external address, or a bookmark of the document by its w:name. */
+export type LinkTarget = { readonly url: string } | { readonly bookmark: string };
+export interface DeleteBlocks {
+  readonly op: "delete_blocks";
+  /** expect: the block's first words. */
+  readonly targets: readonly { readonly anchor: AnchorId; readonly expect: string }[];
+}
+/** Alone in its batch. */
+export interface RevertOps {
+  readonly op: "revert_ops";
+  readonly ops: readonly OpId[];
+}
+/** Which pending changes a review decides. A turn is an author and the w:date its revisions carry. */
+export type ReviewSelector =
+  | { readonly by: "keys"; readonly keys: readonly RevisionKey[] }
+  | { readonly by: "author"; readonly author: string }
+  | { readonly by: "turn"; readonly author: string; readonly date: string }
+  | { readonly by: "all" };
+/** Accept or reject other authors' pending changes, all or none. Alone in its batch. */
+export interface ReviewRevisions {
+  readonly op: "review_revisions";
+  readonly choice: "accept" | "reject";
+  readonly select: ReviewSelector;
+}
+/** A new comment on the span `expect` names in block `anchor`, matched as replace_text matches. */
+export interface AddComment extends SpanRef {
+  readonly op: "add_comment";
+  /** Match-text notation, as a new block's text. */
+  readonly text: string;
+}
+/** `comment`: words of one comment of the thread, matched after folding. `anchor`: the block the thread is listed under. */
+export interface ReplyComment {
+  readonly op: "reply_comment";
+  readonly anchor: AnchorId;
+  readonly comment: string;
+  readonly occurrence?: number;
+  readonly text: string;
+}
+export interface ResolveComment {
+  readonly op: "resolve_comment";
+  readonly anchor: AnchorId;
+  readonly comment: string;
+  readonly occurrence?: number;
+}
+/** Deletes the thread `comment` names as a resolve does, its replies with it. */
+export interface DeleteComment {
+  readonly op: "delete_comment";
+  readonly anchor: AnchorId;
+  readonly comment: string;
+  readonly occurrence?: number;
+}
+/** A paragraph style the document defines, named by its id or by the name the projection shows. */
+export interface SetStyle {
+  readonly op: "set_style";
+  readonly anchor: AnchorId;
+  readonly style: string;
+  /** Also remove the paragraph's direct properties other than w:pStyle, w:numPr, the mark's w:rPr and w:sectPr. */
+  readonly clear?: boolean;
+}
+/**
+ * List membership: the paragraph joins the list of `like` (default its own list) at `level` (default `like`'s
+ * level), starts a new list of `kind` at `level` (default 0) as Word's Bullets and Numbering buttons do, or leaves
+ * its list when `remove`.
+ */
+export interface SetList {
+  readonly op: "set_list";
+  readonly anchor: AnchorId;
+  readonly like?: AnchorId;
+  /** 0 to 8, a level the list's definition has. */
+  readonly level?: number;
+  readonly remove?: boolean;
+  readonly kind?: "bullet" | "number";
+}
+/** Run formatting on the span `expect` of the block (the whole block when absent), matched as replace_text matches. */
+/** The highlights Word names (ECMA-376 17.18.40, ST_HighlightColor). */
+export const HIGHLIGHTS = [
+  "yellow",
+  "green",
+  "cyan",
+  "magenta",
+  "blue",
+  "red",
+  "darkBlue",
+  "darkCyan",
+  "darkGreen",
+  "darkMagenta",
+  "darkRed",
+  "darkYellow",
+  "darkGray",
+  "lightGray",
+  "black",
+  "white",
+] as const;
+export interface FormatRuns {
+  readonly op: "format_runs";
+  readonly anchor: AnchorId;
+  readonly expect?: string;
+  readonly occurrence?: number;
+  readonly exact?: boolean;
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strike?: boolean;
+  readonly script?: "superscript" | "subscript" | "baseline";
+  /** A character style the document defines, by id or name; null removes the run's character style. */
+  readonly characterStyle?: string | null;
+  /** Remove the span's direct run properties other than w:rStyle and the revision marks, before the others apply. */
+  readonly clear?: boolean;
+  /**
+   * The span's own face: a colour as six hex digits or "auto", a highlight as Word names it, a typeface, a size in
+   * points. null takes the run's own value off, so its styles' shows.
+   */
+  readonly color?: string | null;
+  readonly highlight?: string | null;
+  readonly font?: string | null;
+  readonly size?: number | null;
+}
+/**
+ * A paragraph's spacing, line spacing, keep with next and alignment, in points and lines; with `toStyle`, those
+ * of the block's paragraph style, which every paragraph of the style follows unless it sets its own.
+ */
+export interface SetParagraph {
+  readonly op: "set_paragraph";
+  readonly anchor: AnchorId;
+  readonly spaceBefore?: number;
+  readonly spaceAfter?: number;
+  /** In lines: 1 single, 1.15, 1.5, 2 double. */
+  readonly lineSpacing?: number;
+  readonly keepWithNext?: boolean;
+  readonly align?: "left" | "center" | "right" | "justify";
+  /** The paragraph starts a new page (w:pageBreakBefore). */
+  readonly pageBreakBefore?: boolean;
+  readonly toStyle?: boolean;
+  /** With toStyle: the style's font face, as Word names it, and its size in points (one font). */
+  readonly font?: string;
+  readonly size?: number;
+  /** With toStyle: the style's text colour, six hex digits, and whether its text is bold or italic. */
+  readonly color?: string;
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  /**
+   * Its border: a box, a line on its top or bottom, a bar at its left, or none. Consecutive paragraphs with the same
+   * border and fill draw as one box, which makes a callout.
+   */
+  readonly border?: ParagraphBorder;
+  /** The border's colour, six hex digits; default the text colour. */
+  readonly borderColor?: string;
+  /** Its fill, six hex digits, or "none". */
+  readonly shade?: string;
+  /** Its own indent, in place of the one it has; null takes its own off. Not with toStyle. */
+  readonly indent?: ParaIndent | null;
+  /** Its own tab stops, in place of those it has; null or none takes them off. Not with toStyle. */
+  readonly tabs?: readonly TabStop[] | null;
+}
+export type ParagraphBorder = "box" | "top" | "bottom" | "left" | "none";
+/** A paragraph's own indent in points from the margins; `first` the first line's, negative for a hanging indent. */
+export interface ParaIndent {
+  readonly left?: number;
+  readonly right?: number;
+  readonly first?: number;
+}
+/** A tab stop: its place in points from the left margin, how text lines up at it (left when absent), its leader. */
+export interface TabStop {
+  readonly pos: number;
+  readonly align?: "center" | "right" | "decimal" | "bar";
+  readonly leader?: "dot" | "hyphen" | "underscore" | "heavy" | "middleDot";
+}
+/**
+ * A table's look: a table style the document defines, by id or name, and its own borders: none, light single lines,
+ * or single black lines. A style alone takes off the table's own borders, which would hide the style's.
+ */
+export interface SetTable {
+  readonly op: "set_table";
+  /** A table's anchor, or a row's for breakAcrossPages alone. */
+  readonly anchor: AnchorId;
+  /** false: each row it names stays whole on one page, Word's "allow row to break across pages" off. */
+  readonly breakAcrossPages?: boolean;
+  readonly tableStyle?: string;
+  readonly borders?: "none" | "light" | "single";
+  /**
+   * Each grid column's width in points, left to right; null keeps that column's. A table's anchor. At most 63
+   * columns, Word's grid limit, each at most 1584 pt, a 22-inch page.
+   */
+  readonly widths?: readonly (number | null)[];
+  /** true: the first row repeats at the top of each page the table runs onto, Word's "repeat as header row". */
+  readonly headerRow?: boolean;
+}
+/**
+ * Fill the content controls whose w:tag is `name`, or the MERGEFIELDs of that name. Every match fills unless
+ * `occurrence` picks one. An inline control or a merge field takes `text`, a block control `blocks`.
+ */
+export interface FillSlot {
+  readonly op: "fill_slot";
+  readonly by: "control" | "merge_field";
+  readonly name: string;
+  readonly occurrence?: number;
+  readonly text?: string;
+  readonly blocks?: readonly NewBlock[];
+}
+/** A note reference after the words, and a new note that holds the blocks. */
+export interface InsertNote extends SpanRef {
+  readonly op: "insert_note";
+  readonly kind: "fn" | "en";
+  readonly blocks: readonly NewBlock[];
+}
+/** Links the words, gives the link whose text they are a new target, or with null unlinks them. Not a revision. */
+export interface SetLink extends SpanRef {
+  readonly op: "set_link";
+  readonly target: LinkTarget | null;
+}
+/** Wraps the words in a rich-text inline content control, or with null unwraps the control whose text they are. */
+export interface SetControl extends SpanRef {
+  readonly op: "set_control";
+  readonly control: { readonly tag: string; readonly title?: string } | null;
+}
+/**
+ * Puts a bookmark around the words: a start before them and an end after them, with an id no other bookmark of the
+ * file has. Not a revision, as Word tracks none. `name` is Word's kind of name (BOOKMARK_NAME), unique in the file.
+ */
+export interface AddBookmark extends SpanRef {
+  readonly op: "add_bookmark";
+  readonly name: string;
+}
+/**
+ * Ticks or clears check box `box` (1-based, in reading order) of the block: a content control's (its state and the
+ * glyph it shows) or a form field's. Not a revision, as Word does not track a tick.
+ */
+export interface SetCheck {
+  readonly op: "set_check";
+  readonly anchor: AnchorId;
+  readonly box: number;
+  readonly checked: boolean;
+}
+/**
+ * The file's own properties Word shows in File > Info: the title, author and last editor in docProps/core.xml, the
+ * company in docProps/app.xml. A field left out stays as it is; "" empties it. Not a revision, as Word tracks none.
+ */
+export interface SetProperties {
+  readonly op: "set_properties";
+  readonly title?: string;
+  readonly author?: string;
+  readonly lastModifiedBy?: string;
+  readonly company?: string;
+}
+/** Writes, or with null removes, one entry of the custom XML data part whose root is in `namespace`. */
+export interface SetCustomXml {
+  readonly op: "set_custom_xml";
+  readonly namespace: string;
+  readonly key: string;
+  readonly value: string | null;
+}
+
+/**
+ * A name Word keeps for a bookmark: a letter, then letters, digits and underscores, 40 characters at most. Word drops
+ * a longer one when it opens the file (checked in Word on 2026-12-04), and a leading "_" hides it.
+ */
+export const BOOKMARK_NAME: RegExp = /^\p{L}[\p{L}\p{Nd}_]{0,39}$/u;
+/** What a name that fails BOOKMARK_NAME is told, by the op's schema and by the core's writer alike. */
+export const BOOKMARK_NAME_RULE =
+  "a letter, then letters, digits and underscores, 40 characters at most, as Word keeps";
+const CITE_BOOKMARK = /^bc([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/iu;
+/**
+ * Carrier 1 of a citation: the bookmark around the cited words, named "bc" and the binding id's 32 hex digits, 34
+ * characters.
+ */
+export function citeBookmarkName(bindingId: string): string {
+  return `bc${bindingId.replaceAll("-", "").toLowerCase()}`;
+}
+/** The binding id a citation's bookmark name holds, with its dashes; null for any other name. */
+export function citeBookmarkId(name: string): string | null {
+  const m = CITE_BOOKMARK.exec(name);
+  return m === null ? null : m.slice(1).join("-").toLowerCase();
+}
+/** A citation's link: its target's path is this prefix and the binding id. */
+export const SOURCE_LINK_PATH = "/sources/";
+/** The root namespace of the custom XML data part that holds each binding's anchor copy. */
+export const CITATION_PART_NAMESPACE = "urn:ao:citations:1";

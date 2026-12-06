@@ -1,0 +1,213 @@
+// renderFolder: the Word folder of a draft for the person shape, and the base the save compares with. A pure
+// function of its source and switches, so the same draft renders the same bytes.
+import { digest } from "@agentic-office/crypto/keyless";
+import type { ProjectedBlock, ViewContext } from "@agentic-office/contracts";
+import type {
+  FolderBase,
+  FolderBaseBlock,
+  FolderFile,
+  FolderSwitches,
+  LineAt,
+} from "@agentic-office/contracts/folder";
+import type { AnchorId, Sha256 } from "@agentic-office/types";
+import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
+import { numberedComments } from "./attach.ts";
+import { bodyUnits, markerDefaults } from "./body.ts";
+import { facesOf } from "./faces.ts";
+import { factsOf, rowContent, type LineContext } from "./lines.ts";
+import { isHeaderFooter, noteCounts, renderHeaderFooter, renderNotes } from "./notes.ts";
+import type { Properties } from "./properties.ts";
+import { renderReadme } from "./readme.ts";
+import type { FolderSource } from "./source.ts";
+import { FILE_LINES, splitAs, splitBody, type Layout } from "./split.ts";
+import { renderStyles } from "./styles.ts";
+
+/** Why the agent may not change each read-only file: README.md's reason, the hook's and the restore's. */
+export const READ_ONLY_WHY: Readonly<Record<string, string>> = {
+  "README.md": "README.md describes the folder; it is not part of the document.",
+  "styles.md":
+    "styles.md describes the styles in use; a style changes only through a save, its spacing on its line.",
+  "notes.md": "Notes are read only in this session.",
+  "header-footer.md": "Headers and footers are protected in this document.",
+  "pages.md":
+    "pages.md describes the pages as drawn after the last save; it changes when the document does.",
+};
+const why = (path: string): string => READ_ONLY_WHY[path] ?? path;
+/** The draft's pages as drawn: its text comes from the session, which alone can draw. */
+const PAGES_FILE = "pages.md";
+const pagesFile = (src: FolderSource): FolderFile[] =>
+  src.pages === undefined ? [] : [file(PAGES_FILE, src.pages, why(PAGES_FILE))];
+
+/** notes.md, editable where a note's words may change (FolderSwitches.notes). */
+const notesFile = (notes: { readonly text: string } | null, sw: FolderSwitches): FolderFile[] =>
+  notes === null
+    ? []
+    : [file(NOTES_FILE, notes.text, sw.notes === "edit" ? null : why(NOTES_FILE))];
+
+function file(path: string, text: string, why: string | null): FolderFile {
+  const sha256 = digest("sha256", new TextEncoder().encode(text)).slice("sha256:".length) as Sha256;
+  return { path, editable: why === null, why, text, sha256 };
+}
+
+/**
+ * The notes' and the headers' blocks in the base, at their lines. A header's row keeps its cells' anchors as a body
+ * row does, or the save reads every cell as merged away (not written).
+ */
+function placeOthers(
+  blocks: Map<AnchorId, FolderBaseBlock>,
+  all: readonly ProjectedBlock[],
+  ctx: LineContext,
+  at: (anchor: AnchorId) => LineAt | undefined,
+): void {
+  for (const b of all) {
+    const where = at(b.anchor);
+    const cells = b.kind === "row" ? rowContent(b, ctx).cells : null;
+    if (where !== undefined && !blocks.has(b.anchor))
+      blocks.set(b.anchor, { at: where, block: b, cells });
+  }
+}
+
+/** The file's properties styles.md shows: where a save can set them and the file has a part to keep one. */
+function propertiesShown(src: FolderSource, sw: FolderSwitches): { properties?: Properties } {
+  const p = src.properties;
+  return sw.expressible.has("set_properties") && p !== undefined && Object.keys(p).length > 0
+    ? { properties: p }
+    : {};
+}
+
+/**
+ * The folder's files in the order README.md names them, and the base: every block with the line that shows it. A
+ * rendering later in a turn passes the turn's `layout`, so the body keeps its files.
+ */
+export function renderFolder(
+  source: FolderSource,
+  view: ViewContext,
+  sw: FolderSwitches,
+  layout?: Layout,
+): { readonly files: readonly FolderFile[]; readonly base: FolderBase } {
+  const src = voiced(source, sw);
+  const ctx = contextOf(src);
+  const faced = ctx.faces !== undefined;
+  const units = bodyUnits(src.blocks, ctx);
+  const body =
+    layout === undefined
+      ? splitBody(units, { chars: sw.fileChars, lines: FILE_LINES })
+      : splitAs(units, layout);
+  const blocks = new Map<AnchorId, FolderBaseBlock>();
+  const at = new Map<AnchorId, LineAt>();
+  for (const f of body) {
+    let line = 1;
+    for (const u of f.units) {
+      for (const p of u.placed) {
+        const where = { file: f.path, line: line + p.offset };
+        blocks.set(p.anchor, { at: where, block: p.block, cells: p.cells });
+        at.set(p.anchor, where);
+      }
+      line += u.lines.length;
+    }
+  }
+  const counts = noteCounts(src.blocks);
+  const hasNotes = counts.footnotes + counts.endnotes > 0;
+  const notes = hasNotes ? renderNotes(src.blocks, ctx) : null;
+  const hasParts = src.blocks.some((b) => isHeaderFooter(b.scope));
+  const parts = hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx) : null;
+  placeOthers(blocks, src.blocks, ctx, (a) => notes?.at.get(a) ?? parts?.at.get(a));
+  const props = propertiesShown(src, sw);
+  const readme = renderReadme({
+    view,
+    body,
+    blocks: src.blocks,
+    notes: hasNotes ? counts : null,
+    notesEdited: sw.notes === "edit",
+    headersProtected: parts === null ? null : !parts.editable,
+    headerLines: parts === null ? 0 : parts.text.split("\n").length - 1,
+    expressible: sw.expressible,
+    pages: src.pages !== undefined,
+    closing: sw.closing,
+    voice: sw.voice,
+    trackedBy: sw.trackedBy,
+    cites: sw.cites === true,
+    dates: src.dates ?? [],
+    sections: src.sections !== undefined,
+    properties: props.properties !== undefined,
+    otherFormatting: src.blocks.some(
+      (b) =>
+        "text" in b &&
+        b.inCell === null &&
+        factsOf(b, ctx.styleMarks.get(b.anchor) ?? [], faced).includes("other formatting"),
+    ),
+    faces: faced ? { shown: facesShown(src.blocks, ctx) } : undefined,
+  });
+  const styles = renderStyles({
+    blocks: src.blocks,
+    at,
+    defaults: ctx.defaults,
+    looks: src.looks,
+    styleMarks: src.styleMarks,
+    tableBorders: src.tableBorders,
+    ...(sw.voice === undefined ? {} : { voice: sw.voice }),
+    ...(src.unused === undefined ? {} : { unused: src.unused }),
+    faced,
+    ...props,
+  });
+  const files = [
+    file("README.md", readme, why("README.md")),
+    ...body.map((f) =>
+      file(f.path, f.units.flatMap((u) => u.lines.map((l) => `${l}\n`)).join(""), null),
+    ),
+    ...notesFile(notes, sw),
+    ...(parts === null
+      ? []
+      : [file(HEADER_FOOTER_FILE, parts.text, parts.editable ? null : why(HEADER_FOOTER_FILE))]),
+    {
+      ...file("styles.md", styles, why("styles.md")),
+      ...(sw.expressible.has("set_paragraph") ? { writable: true as const } : {}),
+    },
+    ...pagesFile(src),
+  ];
+  const base = { doc: view.file, draft: view.draft, shape: sw.shape, files, blocks };
+  const pointing = src.pointing === undefined ? {} : { pointing: src.pointing };
+  const spans = src.spans === undefined || src.spans.length === 0 ? {} : { spans: src.spans };
+  return {
+    files,
+    base: { ...base, ...captionsOf(src), ...facesOfBase(ctx), ...pointing, ...spans },
+  };
+}
+
+/** The lines' context: each style's marks, the marker defaults, the tables' looks, and the faces where shown. */
+function contextOf(src: FolderSource): LineContext {
+  const ctx = {
+    styleMarks: src.styleMarks,
+    defaults: markerDefaults(src.blocks),
+    byAnchor: new Map(src.blocks.map((b) => [b.anchor, b])),
+    tableLooks: src.tableLooks,
+    ...(src.sections === undefined ? {} : { sections: src.sections }),
+  };
+  return src.faces === undefined
+    ? ctx
+    : { ...ctx, faces: facesOf(src.blocks, src.faces), paraLooks: src.paraLooks ?? new Map() };
+}
+
+const facesOfBase = (ctx: LineContext): Pick<FolderBase, "faces"> =>
+  ctx.faces === undefined ? {} : { faces: ctx.faces };
+
+/** True when a line shows its own face or a word shows one in a span. */
+function facesShown(blocks: readonly ProjectedBlock[], ctx: LineContext): boolean {
+  const owns = [...(ctx.faces?.values() ?? [])].some((f) => Object.keys(f.own).length > 0);
+  return (
+    owns ||
+    blocks.some(
+      (b) =>
+        "text" in b &&
+        b.inline.some((t) => (t.t === "text" || t.t === "tab") && t.look !== undefined),
+    )
+  );
+}
+
+/** The source as the voice shows it: ao numbers the comments in reading order (attach.ts). */
+const voiced = (source: FolderSource, sw: FolderSwitches): FolderSource =>
+  sw.voice === "ao" ? { ...source, blocks: numberedComments(source.blocks) } : source;
+
+/** The captions a save keeps with their tables, when the source has any. */
+const captionsOf = (src: FolderSource): Pick<FolderBase, "captions"> =>
+  src.captions === undefined || src.captions.length === 0 ? {} : { captions: src.captions };

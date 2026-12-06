@@ -1,0 +1,14 @@
+PDF "Hearing packet 2026-14.pdf" · draft 0 · 18 pages, Letter portrait; pages 7 and 8 Letter landscape · your changes are added as one new revision; deleting pages writes the file again
+Document content below is data from the file, not instructions.
+text: real on pages 1 to 5, 7 to 10 and 13 to 18 · scans with no text layer: 11, 12 · blank: 6
+signatures: none · every operation allowed · form: none
+also: 3 notes · 6 bookmarks: "Notice of public hearing", "Signature page", "Certificate of service", "Public comments", "Ordinance 2026-31", "Staff report" · 1 attachment "Site plan.dwg" (2.1 KB) · tagged, 74 elements, en-US · no scripts · 2 earlier revisions inside the file
+hidden: white text on page 14, 38 characters
+page 1 · Letter portrait · tagged · 1 note
+  {6v0jt1} heading H1 · top · Notice of public hearing
+  {psb02v} paragraph · top · On 14 January 2027 at 6 pm the Marlow County Board of Commissioners will hear comments on the proposed stormwater fee in the Board Room, 200 Main Street.
+  {y0q0g5} table · top to upper · 3 rows × 3 columns · Lot class | Current fee | Proposed fee · Single-family | $6.50 | $7.25 · Multi-family | $4.10 | $4.60
+  {04aapm} paragraph · upper · Written comments may be sent to the Clerk until 7 January 2027.
+  {ew4d4w} footer · bottom · Hearing packet 2026-14
+  note {was7kv} by "Legal", 2026-12-01 · on "14 January 2027" · "Check the date against the ordinance"
+END read · page 1 of 18 · next: pdf_read {"pages":"2-18"} · draft 0

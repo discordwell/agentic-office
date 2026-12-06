@@ -1,0 +1,83 @@
+// What the diff gathers as it walks: changes keyed by where they stand, so the result lists them in the folder's
+// order with a deletion after the line before it; the problems and the notes.
+import type {
+  FolderChange,
+  FolderNote,
+  FolderProblem,
+  LineAt,
+} from "@agentic-office/contracts/folder";
+import type { AnchorId, DocOp } from "@agentic-office/types";
+
+/** Where an agent's cell paragraph goes: the base paragraph it pairs with, or the operations of its new paragraph. */
+export type CellPart = { readonly anchor: AnchorId } | { readonly formats: DocOp[] };
+
+export class Collect {
+  readonly problems: FolderProblem[] = [];
+  readonly notes: FolderNote[] = [];
+  /** A problem told on a base line, by the block it names: its place is that block's (places.ts). */
+  readonly pinned: Map<FolderProblem, AnchorId> = new Map();
+  /** Lines saved together or not at all, as a replaced table's: one place each. */
+  readonly joined: (readonly LineAt[])[] = [];
+  /** The tables a save replaces, and their rows: no other change of this save goes on them. */
+  readonly replaced: Set<AnchorId> = new Set();
+  /** Each changed row line's cell paragraphs as cells.ts paired them, by "file:line" (attach.ts newComment). */
+  readonly cellParts: Map<string, readonly (readonly (CellPart | null)[])[]> = new Map();
+  private readonly changes: {
+    readonly key: number;
+    readonly n: number;
+    readonly change: FolderChange;
+  }[] = [];
+  private readonly files: readonly string[];
+
+  constructor(files: readonly string[]) {
+    this.files = files;
+  }
+
+  /** Where a line stands: its file's place, then its line; `half` puts a deletion after the line it follows. */
+  key(at: LineAt | null, half = false): number {
+    if (at === null) return half ? 0.5 : 0;
+    const file = Math.max(0, this.files.indexOf(at.file));
+    return file * 1_000_000 + at.line + (half ? 0.5 : 0);
+  }
+
+  change(key: number, change: FolderChange): void {
+    this.changes.push({ key, n: this.changes.length, change });
+  }
+
+  /** The place of the first change from `from` up to `to`, or null when there is none. */
+  firstBetween(from: number, to: number): number | null {
+    let first: number | null = null;
+    for (const { key } of this.changes)
+      if (key >= from && key < to && (first ?? key) >= key) first = key;
+    return first;
+  }
+
+  /** Whether a change so far names this block. */
+  names(anchor: AnchorId): boolean {
+    return this.changes.some(
+      ({ change: c }) =>
+        ("anchor" in c && c.anchor === anchor) || ("anchors" in c && c.anchors.includes(anchor)),
+    );
+  }
+
+  /** Whether a change stands at this key. */
+  has(key: number): boolean {
+    return this.changes.some((c) => c.key === key);
+  }
+
+  result(): {
+    readonly changes: readonly FolderChange[];
+    readonly problems: readonly FolderProblem[];
+    readonly notes: readonly FolderNote[];
+  } {
+    const changes = [...this.changes]
+      .sort((a, b) => a.key - b.key || a.n - b.n)
+      .map(({ change: c }) => {
+        // A new cell paragraph's operations that no comment filled are none (CellPart).
+        if (c.c !== "inserted" || c.formats?.length !== 0) return c;
+        const { formats: _none, ...rest } = c;
+        return rest;
+      });
+    return { changes, problems: this.problems, notes: this.notes };
+  }
+}

@@ -1,0 +1,16 @@
+APPLIED sheet.set · 10 cells · draft 0 → 1 · kept at once
+Lines!D12 (row 12 "Basin dredging, north", column D "FY27 request"): $22,550 → $23,500 · class S3 kept
+Lines!D23 (row 23 "Main relining, north", column D "FY27 request"): $19,850 → $20,800 · class S3 kept
+Lines!D31 (row 31 "Trash rack cleaning, north", column D "FY27 request"): $24,950 → $26,400 · class S3 kept
+Lines!D47 (row 47 "Overflow monitoring, north", column D "FY27 request"): $30,900 → $33,100 · class S3 kept
+Lines!D58 (row 58 "Treatment plant power, north", column D "FY27 request"): $28,850 → $30,000 · class S3 kept
+Lines!D101 (row 101 "Reservoir cleaning, south", column D "FY27 request"): $26,700 → $28,000 · class S3 kept
+Lines!D117 (row 117 "Tree pruning, south", column D "FY27 request"): $16,500 → $17,500 · class S3 kept
+Lines!D133 (row 133 "Rehab design, south", column D "FY27 request"): $19,300 → $20,700 · class S3 kept
+Lines!D172 (row 172 "Pipe jetting, east", column D "FY27 request"): $16,300 → $17,000 · class S3 kept
+Lines!D198 (row 198 "Sign replacement, east", column D "FY27 request"): $9,550 → $10,000 · class S3 kept
+recalculated: 23 cells changed · E12 (row 12 "Basin dredging, north", column E "Change") $1,150 → $2,100 · F12 (row 12 "Basin dredging, north", column F "Change %") 5.4% → 9.8% · E31 (row 31 "Trash rack cleaning, north", column E "Change") $1,950 → $3,400 · F31 (row 31 "Trash rack cleaning, north", column F "Change %") 8.5% → 14.8% · E47 (row 47 "Overflow monitoring, north", column E "Change") $2,300 → $4,500 · F47 (row 47 "Overflow monitoring, north", column F "Change %") 8.0% → 15.7% · E101 (row 101 "Reservoir cleaning, south", column E "Change") $1,800 → $3,100 · F101 (row 101 "Reservoir cleaning, south", column F "Change %") 7.2% → 12.4% · E117 (row 117 "Tree pruning, south", column E "Change") $1,000 → $2,000 · F117 (row 117 "Tree pruning, south", column F "Change %") 6.5% → 12.9% · E133 (row 133 "Rehab design, south", column E "Change") $1,100 → $2,500 · F133 (row 133 "Rehab design, south", column F "Change %") 6.0% → 13.7% · and 11 more
+new errors: none · not computed: none
+proven unchanged: sheet Rates, the chart, styles, names, and 9 other parts of the file
+turn so far: 1 change landed · no refused calls open
+END applied · draft 1 · use base 1 for your next write

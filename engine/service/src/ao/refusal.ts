@@ -1,0 +1,109 @@
+// Why a save could not write a line, in the folder's words: the core's refusal of the operation the line became, said
+// as what to change in the line. The typed tools' words (an item of a call, a field path, a tool to send) never reach
+// ao's receipt; each reason the core gives a folder save keeps its whole data.
+import type { RefusalReason } from "@agentic-office/contracts";
+
+type Code = RefusalReason["code"];
+type Of<K extends Code> = Extract<RefusalReason, { readonly code: K }>;
+
+const words = (text: string): string => text.replaceAll("_", " ");
+const who = (author: string): string => (author === "" ? "no author" : author);
+const LEAVE = "leave the line as it was";
+const PART = `it is in a part of the document a save cannot change here: ${LEAVE}.`;
+/** A style name that reads as a font and size, as "Arial 11 bold". */
+const FACE_LIKE = /^(?!heading |toc |list )\S.*\s\d+(?:\.\d+)?(?:\s(?:bold|italic|pt))*$/iu;
+// A save that runs found the file as the folder was laid out from it (else ao save refuses whole), so a paragraph or
+// words gone under a line are another change of the same save's doing.
+const TAKEN =
+  "another change of this save deletes or rebuilds the paragraph this line names: write this change in a save of its own, after the rest.";
+const missed = (r: Of<"expected_text_mismatch">): string =>
+  `"${r.expect}" is not in the paragraph as the rest of this save leaves it${r.closest === null ? "" : ` (nearest: "${r.closest.text}")`}: quote words it holds, or write this change in a save of its own.`;
+
+const MARKUP: { readonly [K in Of<"markup_in_text">["found"]]: string } = {
+  anchor:
+    "its text holds an anchor such as {abc123}: an anchor goes only first on its line, before any - or [ ]; take it out of the text.",
+  xml: "its text holds an XML tag: write the words only.",
+  search_mark: "its text holds « » marks: write the words only.",
+  atom_token:
+    "its text holds a ⟦ or ⟧ that is no whole object: keep each ⟦…⟧ as the file has it, or write \\⟦ for the sign.",
+};
+
+const ATOM: { readonly [K in Of<"would_drop_atom">["how"]]: string } = {
+  missing: "the line would cut into or drop",
+  reordered: "the line puts in another order",
+  added: "the line adds, which text cannot make,",
+};
+
+/** What a check of the written file failing on a line means for it. */
+const CHECK: Readonly<Record<string, string>> = {
+  "honesty.reject_differs":
+    "with changes tracked, Reject in Word would not give back what the file held here",
+  "honesty.properties_differ":
+    "with changes tracked, Reject in Word would not give back the look the file had here",
+  "honesty.accept_differs": "Accept in Word would not give the words this line asks for",
+  "honesty.comment_missing": "the file would not hold the comment this line writes",
+  "scope.unreceipted_change": "the file would change in more than this line asks",
+  "round_trip.anchor_lost": "its paragraph would not survive the file being saved and opened again",
+};
+const checked = (kind: string): string =>
+  `once written, ${CHECK[kind] ?? `the file fails the save's own check (${kind})`}; so this save held it back, with the lines that go in with it. Write the line another way, or alone in a save of its own; if it is held again, put it back as the file has it.`;
+
+/** Each code a folder save can meet; null for one that is no fault: a line already as asked. */
+const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
+  no_change: () => null,
+  markup_in_text: (r) => MARKUP[r.found],
+  invalid_input: (r) =>
+    `the save could not turn this line into a change of the document: ${r.issues.map((i) => `${i.problem}; it needs ${i.expected}`).join("; ")}. Write the line another way.`,
+  overlaps_foreign_revision: (r) =>
+    `it would rewrite a pending ${words(r.revision.kind)} by ${who(r.revision.author)} ("${r.revision.text}"), which stays theirs: accept or reject that change on its ↳ line first, or ${LEAVE}.`,
+  unsafe_revision_shape: (r) =>
+    `it holds tracked changes of a kind a save cannot change safely (${words(r.shape)}): ${LEAVE}.`,
+  would_drop_atom: (r) =>
+    `${ATOM[r.how]} ${r.atoms.join(", ")}: keep each ⟦…⟧ token and note mark whole and in its order; one left out is deleted.`,
+  protected_part: (r) =>
+    r.part === "section_properties"
+      ? "a paragraph with words and the section break after them are one paragraph: delete both lines, or keep both."
+      : PART,
+  read_only_scope: () => PART,
+  opaque_target: () => `it holds an object a save cannot change or delete: ${LEAVE}.`,
+  unsupported_in_v1: (r) =>
+    `a save cannot do this yet (${words(r.capability)}): ${LEAVE}, or tell the user.`,
+  style_not_found: (r) =>
+    `the document has no ${r.type} style "${r.style}"${r.candidates.length === 0 ? "" : `; it has ${r.candidates.map((c) => `"${c.name}"`).join(", ")}`}. Name one of those, or a built-in style such as [Heading 2].${FACE_LIKE.test(r.style) ? " A line's own font and size go in its [ ] as [Arial 11 pt], and bold as **words**." : ""}`,
+  limit_exceeded: (r) =>
+    `the change is too large (${words(r.limit)} ${r.got}, at most ${r.max}): save it in parts.`,
+  ambiguous_occurrence: (r) => {
+    const at = r.matches.map((m) => `"…${m.before}${m.match}${m.after}…"`).join(" and ");
+    const one = r.matches[0];
+    const longer =
+      one === undefined ? r.expect : `${one.before.split(" ").at(-1) ?? ""}${one.match}`;
+    return `"${r.expect}" is in this line ${r.matches.length} times, ${at}: quote more of the words around the one you mean, as comment on "${longer.trim()}".`;
+  },
+  stale_target: () => TAKEN,
+  expected_text_mismatch: missed,
+  anchor_not_found: () => TAKEN,
+  revision_not_found: () =>
+    "the pending change it names is no longer in the file as the folder shows it: run ao open, then accept or reject it on its ↳ line as it is now.",
+  core_fault: (r) => {
+    const check = /^check: (.+)$/u.exec(r.id)?.[1];
+    if (check !== undefined) return checked(check);
+    // The id is the core's own (a check's or the read-back's name): only what the read-back found reaches the model.
+    const back = /^readback: (.*?)(?: of \{[0-9a-z]{6}\})?$/u.exec(r.id)?.[1];
+    const tag = /^the line's \[tag\]: (.+)$/u.exec(back ?? "")?.[1];
+    if (tag !== undefined)
+      return `once saved, the line's tag would read ${tag}. Write the tag it would read, or put the line back as the file has it.`;
+    // The writer's own fault, found by its check. The text names it, so a model does not split its lines to find it.
+    return back === undefined
+      ? "the save's own check found the file would not match your folder once this line was written, a fault of the save and not of the line: save the other lines, then this one in a save of its own; if it is refused again, write it another way or put it back as the file has it."
+      : `once saved, ${back} would not read as you wrote it. Write the line another way, or put it back as the file has it.`;
+  },
+};
+
+/** One sentence of why, then what to do, for a refusal on a line; null for a reason that is no fault (no_change). */
+export function folderReason(r: RefusalReason): string | null {
+  // The table is keyed by code, so each entry takes its own reason; TypeScript cannot follow the key to the entry.
+  const said = SAID[r.code] as ((r: RefusalReason) => string | null) | undefined;
+  return said === undefined
+    ? "the save could not write this line. Write it another way, or put it back as the file has it."
+    : said(r);
+}

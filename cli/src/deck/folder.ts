@@ -1,0 +1,211 @@
+// A deck's folder on disk: README.md, deck.md, theme.md and slides/NN-<anchor>.md laid out from the projection, each
+// written under a temporary name and renamed, the read-only ones with mode 0444. The layout is kept as the base in
+// the state folder: the version it was laid out from, each slide's facts, what the anchors are, and each file's text,
+// so a save parses the base's text and the agent's alike and compares the two.
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { DeckProjection, PieceView } from "@agentic-office/contracts";
+import {
+  deckText,
+  slidePath,
+  slideText,
+  themeText,
+  type Known,
+} from "@agentic-office/service/ao/deck";
+import { z } from "zod";
+import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
+import { filesUnder } from "@agentic-office/host/store";
+import { deckGuide } from "./guide.ts";
+
+export interface SlideBase {
+  readonly anchor: string;
+  readonly number: number;
+  readonly file: string;
+  readonly title: string | null;
+  readonly layout: string;
+  readonly section: string | null;
+  readonly hidden: boolean;
+}
+
+export interface DeckBase {
+  readonly version: string;
+  readonly slides: readonly SlideBase[];
+  /** Every piece's anchor, members included. */
+  readonly pieces: readonly string[];
+  /** Each piece's name in the file, by anchor: what an op's `expect` names a piece by. */
+  readonly names: readonly (readonly [string, string])[];
+  /** Each paragraph's drawn bullet, by anchor. */
+  readonly bullets: readonly (readonly [string, string])[];
+  /** Each layout's placeholders, by layout name. */
+  readonly layouts: Readonly<Record<string, readonly string[]>>;
+  readonly files: Readonly<Record<string, string>>;
+}
+
+const SlideSchema = z.strictObject({
+  anchor: z.string(),
+  number: z.number(),
+  file: z.string(),
+  title: z.nullable(z.string()),
+  layout: z.string(),
+  section: z.nullable(z.string()),
+  hidden: z.boolean(),
+});
+const BaseSchema = z.strictObject({
+  schema: z.literal(1),
+  version: z.string(),
+  slides: z.array(SlideSchema),
+  pieces: z.array(z.string()),
+  names: z.array(z.tuple([z.string(), z.string()])),
+  bullets: z.array(z.tuple([z.string(), z.string()])),
+  layouts: z.record(z.string(), z.array(z.string())),
+  files: z.record(z.string(), z.string()),
+});
+
+const basePath = (p: Paths): string => join(p.state, "deck-base.json");
+
+export const readBase = (p: Paths): DeckBase | null => readJson(basePath(p), BaseSchema);
+
+export const knownOf = (b: DeckBase): Known => ({
+  pieces: new Set(b.pieces),
+  bullets: new Map(b.bullets),
+});
+
+/** A file the agent may change: deck.md, theme.md's colours, and every slide file, new ones included. */
+export const isEditable = (path: string): boolean =>
+  path === "deck.md" || path === "theme.md" || (path.startsWith("slides/") && path.endsWith(".md"));
+
+interface Walked {
+  readonly pieces: string[];
+  readonly names: [string, string][];
+  readonly bullets: [string, string][];
+}
+
+function walk(ps: readonly PieceView[], w: Walked): void {
+  for (const p of ps) {
+    w.pieces.push(p.anchor);
+    w.names.push([p.anchor, p.file.name]);
+    for (const u of p.units)
+      for (const x of u.paragraphs)
+        if (x.anchor !== null && x.bullet !== null) w.bullets.push([x.anchor, x.bullet]);
+    walk(p.children, w);
+  }
+}
+
+export interface Layout {
+  readonly base: DeckBase;
+  /** Path to text, and whether the agent may change it. */
+  readonly files: ReadonlyMap<string, { readonly text: string; readonly editable: boolean }>;
+  /** Where each chart's points come from, by its anchor: its own workbook, a linked one, none. */
+  readonly charts: ReadonlyMap<string, string>;
+}
+
+function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<string, string> {
+  for (const p of ps) {
+    if (p.chart !== null) out.set(p.anchor, p.chart.data.from);
+    chartsOf(p.children, out);
+  }
+  return out;
+}
+
+/** What a layout adds to the projection's own files. */
+export interface LaidWith {
+  /** Where the host keeps the agent's scripts and scratch files; null for `work/` beside the deck. */
+  readonly scratch: string | null;
+  /** deck.md's lines of the whole deck's text after its properties, read only (departs.ts). */
+  readonly deckLines: readonly string[];
+}
+
+/** deck.md with `lines` after its properties' block. */
+function deckWith(text: string, lines: readonly string[]): string {
+  if (lines.length === 0) return text;
+  const at = text.indexOf("\nlanguage:");
+  const end = at < 0 ? -1 : text.indexOf("\n", at + 1);
+  return end < 0 ? text : `${text.slice(0, end + 1)}${lines.join("\n")}\n${text.slice(end + 1)}`;
+}
+
+export function layoutOf(version: string, x: DeckProjection, laid: LaidWith): Layout {
+  const of = x.slides.length;
+  const w: Walked = { pieces: [], names: [], bullets: [] };
+  for (const s of x.slides) {
+    walk(s.pieces, w);
+    for (const n of s.notes.paragraphs)
+      if (n.anchor !== null && n.bullet !== null) w.bullets.push([n.anchor, n.bullet]);
+  }
+  const { pieces, names, bullets } = w;
+  const files = new Map<string, { text: string; editable: boolean }>([
+    ["README.md", { text: `${deckGuide(x, laid.scratch)}\n`, editable: false }],
+    ["deck.md", { text: deckWith(deckText(x), laid.deckLines), editable: true }],
+    ["theme.md", { text: themeText(x), editable: true }],
+    ...x.slides.map((s) => [slidePath(s, of), { text: slideText(s), editable: true }] as const),
+  ]);
+  const slides = x.slides.map((s) => ({
+    anchor: s.anchor,
+    number: s.number,
+    file: slidePath(s, of),
+    title: x.lines.find((l) => l.anchor === s.anchor)?.title ?? null,
+    layout: s.layout,
+    section: s.section,
+    hidden: s.hidden,
+  }));
+  const layouts = Object.fromEntries(
+    x.header.layouts.map((l) => [l.name, l.placeholders.map(String)] as const),
+  );
+  const texts = Object.fromEntries([...files].map(([path, f]) => [path, f.text]));
+  const charts = new Map<string, string>();
+  for (const s of x.slides) chartsOf(s.pieces, charts);
+  return {
+    base: { version, slides, pieces, names, bullets, layouts, files: texts },
+    files,
+    charts,
+  };
+}
+
+let temps = 0;
+function put(folder: string, path: string, text: string, editable: boolean): void {
+  const to = join(folder, path);
+  mkdirSync(dirname(to), { recursive: true });
+  const temp = join(dirname(to), `.ao-${process.pid}-${++temps}`);
+  writeFileSync(temp, text, { mode: editable ? 0o644 : 0o444 });
+  try {
+    renameSync(temp, to);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
+}
+
+/**
+ * The layout written: every file, but an editable one `keep` holds, which gets that text; `keep` may also hold a file
+ * the layout has none of (a new slide the save did not write). A file in neither is removed. Then the base.
+ */
+export function writeLayout(
+  p: Paths,
+  layout: Layout,
+  keep: ReadonlyMap<string, string> = new Map(),
+): void {
+  for (const path of filesUnder(p.folder))
+    if (!layout.files.has(path) && !keep.has(path)) rmSync(join(p.folder, path));
+  for (const [path, f] of layout.files) put(p.folder, path, keep.get(path) ?? f.text, f.editable);
+  for (const [path, text] of keep) if (!layout.files.has(path)) put(p.folder, path, text, true);
+  writeAtomic(basePath(p), `${JSON.stringify({ schema: 1, ...layout.base })}\n`);
+}
+
+/** The folder's editable files as they are now, by path. */
+export function folderNow(p: Paths): Map<string, string> {
+  return new Map(
+    filesUnder(p.folder)
+      .filter(isEditable)
+      .map((path) => [path, readFileSync(join(p.folder, path), "utf8")] as const),
+  );
+}
+
+/** The files that differ from the base: changed, added or gone. */
+export function unsavedOf(p: Paths, base: DeckBase): string[] {
+  const now = folderNow(p);
+  const changed = [...now].filter(([path, text]) => base.files[path] !== text).map(([x]) => x);
+  const gone = Object.keys(base.files).filter(
+    (path) => isEditable(path) && !existsSync(join(p.folder, path)),
+  );
+  const strays = filesUnder(p.folder).filter((path) => !isEditable(path) && !(path in base.files));
+  return [...changed, ...gone.map((x) => `${x} (deleted)`), ...strays];
+}

@@ -1,0 +1,103 @@
+// Body files form one sequence; any other editable file is a sequence of its own.
+import type { ProjectedBlock } from "@agentic-office/contracts";
+import type {
+  FolderBase,
+  FolderFile,
+  FolderLine,
+  LineAt,
+} from "@agentic-office/contracts/folder";
+import type { AnchorId } from "@agentic-office/types";
+import { readFolderFile } from "./read.ts";
+import { markerDefaults } from "../render/body.ts";
+
+export type Anchored = Exclude<FolderLine, { kind: "attach" }>;
+export interface BaseEntry {
+  readonly anchor: AnchorId;
+  readonly line: Anchored;
+  readonly block: ProjectedBlock;
+  readonly cells: readonly (readonly AnchorId[])[] | null;
+  readonly group: string;
+  /** The line's place in its sequence, from 0. */
+  readonly order: number;
+}
+export interface AttachEntry {
+  readonly owner: AnchorId | null;
+  readonly raw: string;
+  readonly at: LineAt;
+}
+export interface BaseView {
+  readonly base: FolderBase;
+  readonly entries: ReadonlyMap<AnchorId, BaseEntry>;
+  readonly groups: ReadonlyMap<string, readonly BaseEntry[]>;
+  readonly attach: ReadonlyMap<string, readonly AttachEntry[]>;
+  /** Each sequence's files, in order. */
+  readonly files: ReadonlyMap<string, readonly FolderFile[]>;
+  /** Read-only files as parsed, for the fence. */
+  readonly readOnly: ReadonlyMap<string, readonly FolderLine[]>;
+  /** The style a line of each marker key has with no tag (render/body.ts). */
+  readonly defaults: ReadonlyMap<string, string>;
+  /** No internal link and no REF or PAGEREF field, so a delete loses no bookmark anything names. */
+  readonly moveSafe: boolean;
+  /** The save tracks its changes (the document's mode). */
+  readonly tracked?: boolean;
+}
+
+export const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
+export const groupOf = (path: string): string => (isBody(path) ? "body" : path);
+
+const textBlocks = (blocks: readonly ProjectedBlock[]) =>
+  blocks.flatMap((b) => ("text" in b ? [b] : []));
+
+const BOOKMARK_FIELD = /⟦field (REF|PAGEREF)\b/u;
+
+function refersToBookmarks(blocks: readonly ProjectedBlock[]): boolean {
+  return textBlocks(blocks).some(
+    (b) =>
+      BOOKMARK_FIELD.test(b.text) ||
+      b.inline.some((t) => t.t === "link" && t.target.startsWith("#")),
+  );
+}
+
+export function baseView(base: FolderBase): BaseView {
+  const entries = new Map<AnchorId, BaseEntry>();
+  const groups = new Map<string, BaseEntry[]>();
+  const attach = new Map<string, AttachEntry[]>();
+  const files = new Map<string, FolderFile[]>();
+  const readOnly = new Map<string, readonly FolderLine[]>();
+  for (const f of base.files) {
+    const lines = readFolderFile(f, f.text).lines;
+    if (!f.editable) {
+      readOnly.set(f.path, lines);
+      continue;
+    }
+    const group = groupOf(f.path);
+    files.set(group, [...(files.get(group) ?? []), f]);
+    const seq = groups.get(group) ?? [];
+    const own = attach.get(group) ?? [];
+    for (const line of lines) {
+      if (line.kind === "attach") {
+        own.push({ owner: line.owner, raw: line.raw, at: line.at });
+        continue;
+      }
+      const held = line.anchor === "new" ? undefined : base.blocks.get(line.anchor);
+      if (line.anchor === "new" || held === undefined) continue;
+      const entry = { anchor: line.anchor, line, block: held.block, cells: held.cells, group };
+      const placed = { ...entry, order: seq.length };
+      seq.push(placed);
+      entries.set(line.anchor, placed);
+    }
+    groups.set(group, seq);
+    attach.set(group, own);
+  }
+  const blocks = [...base.blocks.values()].map((b) => b.block);
+  return {
+    base,
+    entries,
+    groups,
+    attach,
+    files,
+    readOnly,
+    defaults: markerDefaults(blocks),
+    moveSafe: !refersToBookmarks(blocks),
+  };
+}

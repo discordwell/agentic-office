@@ -1,0 +1,266 @@
+// doc.format's table action: an existing table's style, one the document defines or Word's Table Grid or Normal Table,
+// and its own borders, written as one change of its w:tblPr, which Word records as a table property change
+// (w:tblPrChange, ECMA-376 17.13.5.36); and whether its rows break across pages (table-breaks.ts), a change of each
+// row's w:trPr. A style alone takes off the table's own borders, which would hide the style's.
+import type { ReceiptNote } from "@agentic-office/contracts";
+import type { AnchorId, OpId, PartName, SetTable } from "@agentic-office/types";
+import { builtinNamed, builtinShown, builtinXml } from "../styles/builtins.ts";
+import type { Definition } from "../styles/define.ts";
+import {
+  bordersText,
+  displayName,
+  findStyle,
+  readBorders,
+  SIDES,
+  styleBorders,
+  type Borders,
+  type StyleSheet,
+} from "../styles/index.ts";
+import { wAt } from "../revisions/write/xml.ts";
+import { child, children, type Named } from "../wml/index.ts";
+import { elementRange, escapeAttribute } from "../xml/index.ts";
+import { withBuiltin } from "./first-use.ts";
+import { formattedTable, rowChanges, type FormattedTable } from "./table-breaks.ts";
+import { pendingIn, spanOf } from "./table-guard.ts";
+import { widthsPlan } from "./table-set-widths.ts";
+import { found, locateTarget, refuse, type Context, type Found } from "./targets.ts";
+
+export interface TableFormatPlan {
+  readonly k: "tablefmt";
+  readonly index: number;
+  readonly op: OpId;
+  readonly anchor: AnchorId;
+  readonly part: PartName;
+  /** The w:tbl element. */
+  readonly table: number;
+  /** The new w:tblPr's children, as markup; null when they stay. */
+  readonly tblPr: string | null;
+  /** Each row whose w:trPr changes (table-breaks.ts), with its new children. */
+  readonly rows: readonly { readonly row: number; readonly trPr: string }[];
+  /** New column widths (table-set-widths.ts): the w:tblGrid's new children, null when they stay, and each cell's. */
+  readonly grid: string | null;
+  readonly cells: readonly { readonly cell: number; readonly tcPr: string }[];
+  /**
+   * The table's rows, cells and paragraphs: a new table style can change what each shows (its marks against the
+   * style's), so the effect guard reads them as reshaped.
+   */
+  readonly members: readonly AnchorId[];
+  readonly notes: readonly ReceiptNote[];
+  /** A built-in table style the document lacked, added untracked as Word adds it. */
+  readonly defines?: readonly Definition[];
+}
+
+/** CT_TblPr's children in schema order. */
+const TBLPR_ORDER = [
+  "w:tblStyle",
+  "w:tblpPr",
+  "w:tblOverlap",
+  "w:bidiVisual",
+  "w:tblStyleRowBandSize",
+  "w:tblStyleColBandSize",
+  "w:tblW",
+  "w:jc",
+  "w:tblCellSpacing",
+  "w:tblInd",
+  "w:tblBorders",
+  "w:shd",
+  "w:tblLayout",
+  "w:tblCellMar",
+  "w:tblLook",
+  "w:tblCaption",
+  "w:tblDescription",
+];
+
+const EDGES: Readonly<Record<NonNullable<SetTable["borders"]>, string>> = {
+  none: 'w:val="nil"',
+  light: 'w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"',
+  single: 'w:val="single" w:sz="4" w:space="0" w:color="auto"',
+};
+
+const source = (n: Named, el: number): string => {
+  const r = elementRange(n.t, el);
+  return n.t.source.slice(r.from, r.to);
+};
+
+/** A table style as a table takes it: its id, the sheet that defines it, and the built-in definition the write adds. */
+export interface TableStyle {
+  readonly id: string;
+  readonly sheet: StyleSheet;
+  readonly defines: readonly Definition[];
+  readonly notes: readonly ReceiptNote[];
+}
+
+/**
+ * The table style `name` names, by id or name: one the document defines, or Word's Table Grid or Normal Table, added
+ * when the document lacks it.
+ */
+export function tableStyleOf(c: Context, name: string): Found<TableStyle> {
+  const sheet = c.wdoc.sheet;
+  const hit = findStyle(sheet, name, "table");
+  if (hit.ok) return found({ id: hit.style.id, sheet, defines: [], notes: [] });
+  const built = builtinNamed(name, "table");
+  if (built !== null && sheet.byId.has(built.id))
+    return found({ id: built.id, sheet, defines: [], notes: [] });
+  if (built === null)
+    return refuse({
+      code: "style_not_found",
+      style: name,
+      type: "table",
+      latent: hit.latent,
+      candidates: hit.candidates,
+    });
+  return found({
+    id: built.id,
+    sheet: withBuiltin(sheet, built),
+    defines: [{ k: "style", id: built.id, xml: builtinXml(sheet, built) }],
+    notes: [{ note: "definition_added", what: "style", name: builtinShown(sheet, built) }],
+  });
+}
+
+/** The table's properties with `style`, `borders` and a new w:tblW set, in schema order; and what they show. */
+function nextProps(
+  n: Named,
+  tbl: number,
+  style: string | null,
+  borders: SetTable["borders"],
+  tblW: string | null,
+): { readonly xml: string; readonly own: boolean } {
+  const w = wAt(n.t, tbl);
+  const tblPr = child(n, tbl, "w:tblPr");
+  let items = children(n, tblPr)
+    .filter((x) => n.name[x] !== "w:tblPrChange")
+    .map((x) => ({ name: n.name[x] ?? "", xml: source(n, x) }));
+  const put = (name: string, xml: string | null): void => {
+    items = items.filter((x) => x.name !== name);
+    if (xml !== null) items.push({ name, xml });
+  };
+  if (style !== null)
+    put("w:tblStyle", `<${w.el("tblStyle")} ${w.el("val")}="${escapeAttribute(style)}"/>`);
+  if (borders !== undefined) {
+    const attrs = EDGES[borders].replace(/w:/gu, w.el(""));
+    const sides = SIDES.map((s) => `<${w.el(s)} ${attrs}/>`).join("");
+    put("w:tblBorders", `<${w.el("tblBorders")}>${sides}</${w.el("tblBorders")}>`);
+  } else if (style !== null) put("w:tblBorders", null);
+  if (tblW !== null) put("w:tblW", tblW);
+  const rank = (name: string): number => {
+    const at = TBLPR_ORDER.indexOf(name);
+    return at < 0 ? TBLPR_ORDER.length : at;
+  };
+  const sorted = items
+    .map((x, k) => ({ x, k }))
+    .sort((a, b) => rank(a.x.name) - rank(b.x.name) || a.k - b.k)
+    .map((e) => e.x.xml);
+  return { xml: sorted.join(""), own: items.some((x) => x.name === "w:tblBorders") };
+}
+
+/** The table's new properties (null when they stay), the style it names, and its borders as the note says them. */
+interface TableProps {
+  readonly tblPr: string | null;
+  readonly style: TableStyle | null;
+  readonly note: Extract<ReceiptNote, { note: "table_styled" }>;
+}
+
+function tableProps(
+  c: Context,
+  n: Named,
+  at: FormattedTable,
+  op: SetTable,
+  tblW: string | null,
+): Found<TableProps> {
+  const style = op.tableStyle === undefined ? null : tableStyleOf(c, op.tableStyle);
+  if (style !== null && !style.ok) return style;
+  const table = at.table;
+  const next = nextProps(n, table.at, style?.value.id ?? null, op.borders, tblW);
+  const before = children(n, child(n, table.at, "w:tblPr"))
+    .filter((x) => n.name[x] !== "w:tblPrChange")
+    .map((x) => source(n, x))
+    .join("");
+  const asks = op.tableStyle !== undefined || op.borders !== undefined || tblW !== null;
+  const shown = style?.value.id ?? table.styleId;
+  const own: Borders = next.own ? ownBorders(n, table.at, op.borders) : {};
+  const sheet = style?.value.sheet ?? c.wdoc.sheet;
+  return found({
+    tblPr: asks && next.xml !== before ? next.xml : null,
+    style: style?.value ?? null,
+    note: {
+      note: "table_styled",
+      anchor: at.anchor,
+      style: shown === null ? null : displayName(sheet, shown, shown),
+      borders: bordersText({ ...styleBorders(sheet, shown), ...own }),
+    },
+  });
+}
+
+/** The plan of a table format on the table `op.anchor` names, or on its row for breakAcrossPages. */
+export function resolveTableFormat(
+  c: Context,
+  op: SetTable,
+  index: number,
+  id: OpId,
+): Found<TableFormatPlan> {
+  const located = locateTarget(c, op.anchor);
+  if (!located.ok) return located;
+  const t = located.value;
+  const at = formattedTable(t, op, index);
+  if (!at.ok) return at;
+  const { table, rows, path } = at.value;
+  const part = t.story.story.part;
+  const n = c.wdoc.stories.find((x) => x.part === part)?.named;
+  if (n === undefined)
+    return refuse({ code: "core_fault", guard: "post_write_check", id: "no part" });
+  const props = [table.at, ...rows.map((r) => r.at)]
+    .map((el, k) => child(n, el, k === 0 ? "w:tblPr" : "w:trPr"))
+    .filter((x) => x >= 0);
+  const widths = widthsPlan(n, table, op, index);
+  if (!widths.ok) return widths;
+  const stop = pendingIn(
+    c,
+    part,
+    [...props.map((x) => spanOf(n, x)), ...widths.value.spans],
+    op.anchor,
+  );
+  if (stop !== null) return refuse(stop);
+  const look = tableProps(c, n, at.value, op, widths.value.tblW);
+  if (!look.ok) return look;
+  const rowed = rowChanges(n, rows, op.breakAcrossPages, op.headerRow);
+  if (look.value.tblPr === null && rowed.length === 0 && widths.value.grid === null)
+    return refuse({ code: "no_change", index, why: "already_formatted" });
+  const members = t.story.story.blocks.flatMap((b, k) => {
+    const inside = b.path.length > path.length && path.every((x, i) => b.path[i] === x);
+    const a = t.story.anchors[k];
+    return inside && a !== undefined ? [a] : [];
+  });
+  const defines = look.value.style?.defines ?? [];
+  const broke = rows.filter((r) => r.whole === op.breakAcrossPages).length;
+  const rowNote =
+    broke === 0 ? {} : { rows: { count: broke, whole: op.breakAcrossPages === false } };
+  const headed =
+    op.headerRow === undefined || rows[0] === undefined || rows[0].header === op.headerRow
+      ? {}
+      : { header: op.headerRow };
+  return found({
+    k: "tablefmt",
+    index,
+    op: id,
+    anchor: at.value.anchor,
+    part,
+    table: table.at,
+    tblPr: look.value.tblPr,
+    rows: rowed,
+    grid: widths.value.grid,
+    cells: widths.value.cells,
+    members,
+    ...(defines.length === 0 ? {} : { defines }),
+    notes: [...(look.value.style?.notes ?? []), { ...look.value.note, ...rowNote, ...headed }],
+  });
+}
+
+/** The table's own borders after the change: the asked ones, or those it keeps. */
+function ownBorders(n: Named, tbl: number, asked: SetTable["borders"]): Borders {
+  if (asked === undefined)
+    return readBorders(n, child(n, child(n, tbl, "w:tblPr"), "w:tblBorders"));
+  const color = asked === "light" ? "BFBFBF" : "auto";
+  const edge =
+    asked === "none" ? { val: "nil", sz: null, color: null } : { val: "single", sz: 4, color };
+  return Object.fromEntries(SIDES.map((side) => [side, edge]));
+}

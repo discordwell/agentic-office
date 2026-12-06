@@ -1,0 +1,29 @@
+// @agentic-office/service/ao/xlsx: a workbook's folder files laid out, compared and turned into calls, with no
+// Node.
+export { appeared } from "./appeared.ts";
+export { batchesOf } from "./batches.ts";
+export { blockOf } from "./blocks.ts";
+export { bookText, namesText, sheetLineOf, usedOf, type SheetLine } from "./book.ts";
+export { CELLS, chunks, item, withLooks, type Call, type Item } from "./calls.ts";
+export { mapped, valuesChanged } from "./changed.ts";
+export { chartsLayout, type ChartsLayout } from "./charts.ts";
+export { cutLine, cutWritten } from "./cut.ts";
+export { bookEdits } from "./diff-book.ts";
+export { chartsEdits } from "./diff-charts.ts";
+export { looksEdits } from "./diff-looks.ts";
+export { sheetEdits } from "./diff.ts";
+export { drawingsOf } from "./drawings.ts";
+export type { Collected, From, Problem, SheetEdit } from "./edits.ts";
+export { factsAfter, type Facts } from "./facts-after.ts";
+export { fillWires } from "./fills.ts";
+export { formatCalls } from "./format-calls.ts";
+export { offListLines } from "./lists.ts";
+export { xlsxGuide } from "./guide.ts";
+export { writtenAgain } from "./inserted.ts";
+export { lineOp, opNamed } from "./line-ops.ts";
+export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
+export { parseSheet, type Parsed } from "./parse.ts";
+export { whyNot } from "./refusals.ts";
+export { cellKey, noteKey, rowKey, sheetLayout, type SheetLayout } from "./sheet.ts";
+export { cellText, roundedOf } from "./text.ts";
+export { unvalued } from "./unvalued.ts";

@@ -1,0 +1,282 @@
+// The blocks a reader sees, by anchor, as the checks and the card compare two drafts: the accepted view's text, the
+// pending revisions under each block, and its place.
+import type { DocState, OpenDocument, Place } from "@agentic-office/contracts";
+import type {
+  AnchorId,
+  AnchorMap,
+  BlockKind,
+  RevisionKey,
+  StoryScope,
+  TurnStamp,
+} from "@agentic-office/types";
+import { AnchorMapMismatch, bindAnchors } from "../anchors/bind.ts";
+import { compareDocs } from "../compare/compare.ts";
+import type { ViewBlock, ViewBody } from "../projection/model.ts";
+import type { RawPending } from "../projection/present.ts";
+import { viewOf } from "../projection/view.ts";
+import { noteKeyed, readDocument } from "../wml/index.ts";
+
+export interface Shown {
+  readonly anchor: AnchorId;
+  readonly scope: StoryScope;
+  readonly kind: BlockKind;
+  /** The match text, every pending change accepted. "" for a block that shows no text. */
+  readonly text: string;
+  readonly pending: readonly RawPending[];
+  readonly place: Place;
+}
+
+/**
+ * A block's pending changes: a text block's, a row's own and those listed under it, a cell's own or else its row's,
+ * which a new row's cells are inserted with, and a table's rows', which a new table is inserted with.
+ */
+function pendingOf(
+  body: ViewBody,
+  blocks: readonly ViewBlock[],
+  at: number,
+): readonly RawPending[] {
+  if (body.k === "text" || body.k === "row") return body.pending;
+  if (body.k === "table")
+    return blocks.flatMap((b) => (b.body.k === "row" && b.body.table === at ? b.body.pending : []));
+  if (body.k !== "cell") return [];
+  if (body.pending !== null) return [body.pending];
+  const row = blocks[body.row]?.body;
+  return row?.k === "row" ? row.pending : [];
+}
+
+/**
+ * An inline control's token as the words it holds: ⟦control "x"⟧ reads x; a check box's as a box, either state: a
+ * tick is no revision, and honesty compares the box states apart (constructs.ts).
+ */
+export function flattenControls(shown: string): string {
+  const text = shown.replace(/⟦check box [☐☒]⟧/gu, "⟦check box⟧");
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf('⟦control "', at);
+    if (open < 0) return out + text.slice(at);
+    let depth = 0;
+    let end = -1;
+    for (let i = open; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === "⟦") depth++;
+      else if (ch === "⟧" && --depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    if (end < 0 || text[end - 1] !== '"') return out + text.slice(at);
+    out += text.slice(at, open) + text.slice(open + '⟦control "'.length, end - 1);
+    at = end + 1;
+  }
+}
+
+/**
+ * shownStories with each text keyed for the checks: a note token names its note, not its number, so a new note does
+ * not change the blocks after it; and a control token reads as its words, so a declared control, which no revision
+ * records, does not read as an untracked change. Honesty compares the controls themselves apart.
+ */
+export function keyedStories(state: DocState): readonly (readonly Shown[])[] | null {
+  const stories = shownStories(state);
+  if (stories === null) return null;
+  const key = noteKeyed(readDocument(state.doc).noteNumbers);
+  return stories.map((s) => s.map((b) => ({ ...b, text: flattenControls(key(b.text)) })));
+}
+
+/** Each story's blocks in reading order, or null when the state's anchors do not fit its document. */
+export function shownStories(state: DocState): readonly (readonly Shown[])[] | null {
+  try {
+    const bound = bindAnchors(viewOf(state.doc), state.anchors);
+    return bound.stories.map((s) =>
+      s.story.blocks.map((b, i): Shown => {
+        const body = b.body;
+        return {
+          anchor: s.anchors[i] ?? ("" as AnchorId),
+          scope: b.scope,
+          kind: b.kind,
+          text: body.k === "text" ? body.text : "",
+          pending: pendingOf(body, s.story.blocks, i),
+          place: b.place,
+        };
+      }),
+    );
+  } catch (error) {
+    if (error instanceof AnchorMapMismatch) return null;
+    throw error;
+  }
+}
+
+/** Each list item's and numbered heading's computed label, by anchor; empty when the anchors do not fit. */
+export function labelsOf(state: DocState): Map<AnchorId, string> {
+  const out = new Map<AnchorId, string>();
+  try {
+    for (const s of bindAnchors(viewOf(state.doc), state.anchors).stories)
+      s.story.blocks.forEach((b, i) => {
+        const label = b.body.k === "text" ? (b.body.list?.label ?? null) : null;
+        const anchor = s.anchors[i];
+        if (label !== null && anchor !== undefined) out.set(anchor, label);
+      });
+  } catch (error) {
+    if (!(error instanceof AnchorMapMismatch)) throw error;
+  }
+  return out;
+}
+
+export function byAnchor(stories: readonly (readonly Shown[])[]): Map<AnchorId, Shown> {
+  return new Map(stories.flat().map((b) => [b.anchor, b]));
+}
+
+/** A block that differs between two drafts: its text changed, it is only in one of them, or a decision took its change. */
+export interface Difference {
+  readonly anchor: AnchorId;
+  readonly change: "text" | "inserted" | "deleted";
+  readonly before: Shown | null;
+  readonly after: Shown | null;
+}
+
+/**
+ * `decided`: the revisions a review decision took. A block that shows one of them in either draft differs, as an
+ * accepted change leaves the accepted view's text as it was. A revision no block shows makes no difference.
+ */
+export function differences(
+  before: ReadonlyMap<AnchorId, Shown>,
+  after: ReadonlyMap<AnchorId, Shown>,
+  decided: ReadonlySet<RevisionKey> = new Set(),
+): Difference[] {
+  const took = (s: Shown): boolean => s.pending.some((p) => decided.has(p.key));
+  const out: Difference[] = [];
+  for (const [anchor, b] of before) {
+    const a = after.get(anchor);
+    if (a === undefined) out.push({ anchor, change: "deleted", before: b, after: null });
+    else if (a.text !== b.text || a.kind !== b.kind || took(b) || took(a))
+      out.push({ anchor, change: "text", before: b, after: a });
+  }
+  for (const [anchor, a] of after)
+    if (!before.has(anchor)) out.push({ anchor, change: "inserted", before: null, after: a });
+  return out;
+}
+
+/**
+ * Every block of the tables among `anchors`, in a draft, with its accepted text now: null for a cell the turn
+ * deleted, which the draft still shows with its pending deletion. A row or column edit moves each block of its table
+ * to another row or column, which the compare reads as a change of that block, so the receipts declare the whole
+ * table; the effect guard holds each block's text and kind meanwhile.
+ */
+export function tableBlocks(
+  state: DocState,
+  anchors: ReadonlySet<AnchorId>,
+  stamp: TurnStamp,
+): { readonly anchor: AnchorId; readonly text: string | null }[] {
+  const stories = shownStories(state);
+  if (stories === null) return [];
+  const goes = (b: Shown): boolean =>
+    b.kind === "cell" &&
+    b.pending.some(
+      (p) => p.kind === "cell_deletion" && p.author === stamp.author && p.date === stamp.date,
+    );
+  const within = (path: readonly number[], top: readonly number[]): boolean =>
+    path.length >= top.length && top.every((x, j) => path[j] === x);
+  const bound = bindAnchors(viewOf(state.doc), state.anchors);
+  return bound.stories.flatMap((s, k) => {
+    const shown = stories[k] ?? [];
+    const tables = s.story.blocks.flatMap((b, i) =>
+      b.kind === "table" && anchors.has(s.anchors[i] ?? ("" as AnchorId)) ? [b.path] : [],
+    );
+    // A nested table in a deleted cell still shows until the deletion is accepted, and then goes with the cell.
+    const gone = s.story.blocks.flatMap((b, i) => {
+      const x = shown[i];
+      return x !== undefined && goes(x) ? [b.path] : [];
+    });
+    return s.story.blocks.flatMap((b, i) => {
+      const x = shown[i];
+      if (x === undefined || !tables.some((t) => within(b.path, t))) return [];
+      return [{ anchor: x.anchor, text: gone.some((g) => within(b.path, g)) ? null : x.text }];
+    });
+  });
+}
+
+const TEXTS: ReadonlySet<string> = new Set(["paragraph", "heading", "list_item"]);
+const CELL: ReadonlySet<string> = new Set(["cell"]);
+const ROW: ReadonlySet<string> = new Set(["row"]);
+const ALL: ReadonlySet<string> = new Set([
+  "paragraph",
+  "heading",
+  "list_item",
+  "table",
+  "row",
+  "cell",
+  "opaque",
+  "section_mark",
+]);
+
+/** Each table and row of a draft: the blocks inside it, rows, cells and their paragraphs, and its text by row. */
+export function tablesIn(
+  state: DocState,
+): Map<AnchorId, { readonly members: readonly AnchorId[]; readonly text: string }> {
+  const out = new Map<AnchorId, { readonly members: readonly AnchorId[]; readonly text: string }>();
+  const stories = shownStories(state);
+  if (stories === null) return out;
+  const bound = bindAnchors(viewOf(state.doc), state.anchors);
+  bound.stories.forEach((s, k) => {
+    const shown = stories[k] ?? [];
+    const blocks = s.story.blocks;
+    // A block's descendants follow it in reading order, as long as their paths start with its own.
+    const under = (i: number, kinds: ReadonlySet<string>): number[] => {
+      const path = blocks[i]?.path ?? [];
+      const out: number[] = [];
+      for (let j = i + 1; j < blocks.length; j++) {
+        const b = blocks[j];
+        if (b === undefined || !path.every((x, d) => b.path[d] === x)) break;
+        if (kinds.has(b.kind)) out.push(j);
+      }
+      return out;
+    };
+    const texts = (i: number): string =>
+      under(i, TEXTS)
+        .flatMap((j) => ((shown[j]?.text ?? "") === "" ? [] : [shown[j]?.text ?? ""]))
+        .join(" ¶ ");
+    // A row reads as its cells joined by " | ", as the receipts and the folder print it; a table as its rows.
+    const rowText = (i: number): string => under(i, CELL).map(texts).join(" | ");
+    blocks.forEach((t, i) => {
+      const block = shown[i];
+      if ((t.kind !== "table" && t.kind !== "row") || block === undefined) return;
+      const inside = under(i, ALL).flatMap((j) => (shown[j] === undefined ? [] : [shown[j]]));
+      const text = t.kind === "row" ? rowText(i) : under(i, ROW).map(rowText).join("\n");
+      out.set(block.anchor, { members: inside.map((b) => b.anchor), text });
+    });
+  });
+  return out;
+}
+
+/** The last compare of each pair of documents with its anchor maps: the card, the checks and the session ask it. */
+const formatted = new WeakMap<
+  OpenDocument,
+  WeakMap<OpenDocument, { base: AnchorMap; draft: AnchorMap; out: AnchorId[] | null }>
+>();
+
+/**
+ * The blocks outside the comments whose formatting alone differs between two drafts, by the compare engine, each
+ * by its anchor in `draft`. null when the compare refuses one of them.
+ */
+export function formattedBlocks(base: DocState, draft: DocState): AnchorId[] | null {
+  const byDraft = formatted.get(base.doc) ?? new WeakMap();
+  formatted.set(base.doc, byDraft);
+  const hit = byDraft.get(draft.doc);
+  if (hit !== undefined && hit.base === base.anchors && hit.draft === draft.anchors) return hit.out;
+  const compared = compareDocs(base, draft);
+  const out = !compared.ok
+    ? null
+    : compared.list.changes.flatMap((c) => {
+        const anchor = c.after?.anchor ?? null;
+        return c.kind === "formatted" && c.scope !== "cmt" && anchor !== null ? [anchor] : [];
+      });
+  byDraft.set(draft.doc, { base: base.anchors, draft: draft.anchors, out });
+  return out;
+}
+
+/** A block whose kind alone changed with its style: its text reads as it did. */
+export function kindOnly(d: Difference): boolean {
+  return (
+    d.change === "text" && d.before?.text === d.after?.text && d.before?.kind !== d.after?.kind
+  );
+}

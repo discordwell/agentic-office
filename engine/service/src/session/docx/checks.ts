@@ -1,0 +1,308 @@
+// The hard checks, the card and the claim facts of one Word draft, as doc.check, doc.finish, the turn checker and
+// closeTurn take them: always against the base the proposal is applied to, with what the receipts declared.
+import type {
+  CheckContext,
+  CheckReport,
+  CheckResult,
+  ClaimMismatch,
+  DocPolicy,
+  OpenLimits,
+  ReviewDecision,
+  TurnLedger,
+  TurnStatement,
+  ViewContext,
+} from "@agentic-office/contracts";
+import { matchText } from "@agentic-office/contracts/marks";
+import { buildChangeCard, fileCounts } from "../../core/card/index.ts";
+import { boundOf, declaredComments, listedSets } from "../../core/comments/index.ts";
+import { pendingChanges } from "../../core/revisions/registry/index.ts";
+import {
+  byAnchor,
+  checkClaim,
+  checkDraft,
+  differences,
+  formattedBlocks,
+  kindOnly,
+  labelsOf,
+  NOT_CHECKED,
+  shownStories,
+  tablesIn,
+  type ClaimDoc,
+} from "../../core/checks/index.ts";
+import { netCommentUnits } from "./comments.ts";
+import { declaredConstructs, partsDiffer } from "./constructs.ts";
+import { netFormatUnits } from "./format.ts";
+import { linePhrase, markedBlocks, quoteIn } from "./lines.ts";
+import { changedUnits } from "./receipt.ts";
+import type { AnchorId, RevisionKey } from "@agentic-office/types";
+import type { WordClaim, WordView } from "./types.ts";
+
+/** The decisions of the proposal's live review ops, in the order they were made. */
+export function decisionsOf(doc: WordView): ReviewDecision[] {
+  return doc.entries.flatMap((e) => (e.state === "live" ? (e.decisions ?? []) : []));
+}
+
+/** The revisions decisions took: each one decided, and those that went with it. */
+export const decidedKeys = (decisions: readonly ReviewDecision[]): ReadonlySet<RevisionKey> =>
+  new Set(decisions.flatMap((d) => [d.key, ...d.with]));
+
+function checkContext(doc: WordView, limits: OpenLimits): CheckContext {
+  return {
+    mode: doc.mode,
+    stamp: doc.stamp,
+    limits,
+    declared: [...doc.state.declared].map(([anchor, text]) => ({ anchor, text })),
+    parts: [...doc.state.parts],
+    decisions: decisionsOf(doc),
+    comments: declaredComments(doc.entries),
+    constructs: declaredConstructs(doc.entries, doc.state.created, doc.state.doc),
+  };
+}
+
+export function viewContext(doc: WordView, policy: DocPolicy): ViewContext {
+  return {
+    file: doc.file,
+    name: doc.name,
+    draft: doc.draft,
+    mode: doc.mode,
+    viewer: doc.actor,
+    policy,
+    changedSinceBase: [...doc.changedSinceBase],
+  };
+}
+
+/**
+ * The blocks that differ from the base, with their accepted text now: in their text or a change a decision took, in
+ * the comments they list, or in their formatting alone. A comment's own paragraph is not a block the agent changed;
+ * the block it is on is.
+ */
+export function netChanges(doc: WordView): ClaimDoc["changed"] {
+  return netParts(doc).changed;
+}
+
+/**
+ * netChanges, and the blocks among them a claim may name but need not: one whose only change is its comments, which
+ * the comment names, or its computed number, which another change moved.
+ */
+function netParts(doc: WordView): {
+  readonly changed: ClaimDoc["changed"];
+  readonly optional: ReadonlySet<AnchorId>;
+} {
+  const now = byAnchor(shownStories(doc.state.doc) ?? []);
+  const base = byAnchor(shownStories(doc.base.doc) ?? []);
+  const text = differences(base, now, decidedKeys(decisionsOf(doc)))
+    .filter((d) => (d.after ?? d.before)?.scope !== "cmt")
+    .map((d) => ({ anchor: d.anchor, now: d.after?.text ?? null }));
+  const b = boundOf(doc.base.doc);
+  const d = boundOf(doc.state.doc);
+  const was = b === null ? new Map() : listedSets(b);
+  const is = d === null ? new Map() : listedSets(d);
+  const named = new Set(text.map((x) => x.anchor));
+  // A block that no longer lists a comment changed too: its thread was deleted (delete_comment).
+  const commented = [...new Set([...was.keys(), ...is.keys()])]
+    .filter((a) => was.get(a) !== is.get(a) && !named.has(a))
+    .map((anchor) => ({ anchor, now: now.get(anchor)?.text ?? "" }));
+  for (const c of commented) named.add(c.anchor);
+  const formatted = [
+    ...new Set([...(formattedBlocks(doc.base.doc, doc.state.doc) ?? []), ...lookAnchors(doc)]),
+  ]
+    .filter((a) => !named.has(a))
+    .map((anchor) => ({ anchor, now: now.get(anchor)?.text ?? "" }));
+  for (const f of formatted) named.add(f.anchor);
+  const labelWas = labelsOf(doc.base.doc);
+  const relabelled = [...labelsOf(doc.state.doc)]
+    .filter(([a, label]) => labelWas.has(a) && labelWas.get(a) !== label && !named.has(a))
+    .map(([anchor]) => ({ anchor, now: now.get(anchor)?.text ?? "" }));
+  return {
+    changed: [...text, ...commented, ...formatted, ...relabelled],
+    optional: new Set([...commented, ...relabelled].map((c) => c.anchor)),
+  };
+}
+
+/**
+ * The blocks this turn's live style spacing and table formats name: a style's definition or a table's own
+ * properties change no paragraph, so the blocks' diff misses them, while the package's parts show them.
+ */
+function lookAnchors(doc: WordView): AnchorId[] {
+  if (!partsDiffer(doc.base.doc, doc.state.doc)) return [];
+  return doc.entries.flatMap((e) => {
+    const op = e.source;
+    const look =
+      (op.op === "set_paragraph" && op.toStyle === true) ||
+      op.op === "set_table" ||
+      op.op === "set_section";
+    return e.state === "live" && look ? [op.anchor] : [];
+  });
+}
+
+/**
+ * Something to save: shown text that differs from the base, a decision, which can leave the shown text alone, or a
+ * declared construct write that does (a link, a control's tag, a custom XML entry) whose part differs.
+ */
+export function hasChanges(doc: WordView): boolean {
+  return (
+    netChanges(doc).length > 0 ||
+    decisionsOf(doc).length > 0 ||
+    (declaredConstructs(doc.entries, doc.state.created, doc.state.doc).length > 0 &&
+      partsDiffer(doc.base.doc, doc.state.doc))
+  );
+}
+
+/**
+ * netChanges with each text now as a phrase of its line, at most 60 characters and whole words, so the claim the
+ * turn check offers keeps the marks it shows and cuts none.
+ */
+export function markedChanges(doc: WordView): ClaimDoc["changed"] {
+  const blocks = markedBlocks(doc.state.doc);
+  return netChanges(doc).map((c) =>
+    c.now === null ? c : { ...c, now: linePhrase(blocks, c.anchor, c.now) },
+  );
+}
+
+/** A claim's quotes in the notation, as the match text they name: what the claims check compares. */
+export function claimInMatchText(j: WordClaim): WordClaim {
+  const c = j.claim;
+  const claim =
+    c.outcome === "edited"
+      ? { ...c, changes: c.changes.map((x) => ({ ...x, now: matchText(x.now) })) }
+      : c.outcome === "asked"
+        ? {
+            ...c,
+            question: {
+              ...c.question,
+              evidence: c.question.evidence.map((e) => ({ ...e, quote: matchText(e.quote) })),
+            },
+          }
+        : c;
+  return { ...j, claim, byText: j.byText.map((x) => ({ ...x, now: matchText(x.now) })) };
+}
+
+/** The tables of the base or the draft that hold a changed block, or that changed: a claim may name one for all. */
+function changedTables(
+  view: WordView,
+  changed: ClaimDoc["changed"],
+): NonNullable<ClaimDoc["tables"]> {
+  const now = tablesIn(view.state.doc);
+  const was = tablesIn(view.base.doc);
+  const hit = new Set(changed.map((c) => c.anchor));
+  const out = new Map<AnchorId, { members: AnchorId[]; text: string | null }>();
+  for (const anchor of new Set([...was.keys(), ...now.keys()])) {
+    const members = [
+      ...new Set([...(was.get(anchor)?.members ?? []), ...(now.get(anchor)?.members ?? [])]),
+    ];
+    if (hit.has(anchor) || members.some((m) => hit.has(m)))
+      out.set(anchor, { members, text: now.get(anchor)?.text ?? null });
+  }
+  return out;
+}
+
+/** v1's claims check. Word's anchors do not move, so a claimed anchor names its block in every draft. */
+export function judgeClaim(j: WordClaim): ClaimMismatch[] {
+  const docs = j.drafts.map(({ view, ledger }): ClaimDoc => {
+    const { changed, optional } = netParts(view);
+    const starter = view.state.starter;
+    return {
+      name: view.name,
+      file: view.file,
+      changed,
+      texts: new Map(
+        [...byAnchor(shownStories(view.state.doc) ?? [])].map(([a, b]) => [a, b.text]),
+      ),
+      ledger,
+      tables: changedTables(view, changed),
+      unclaimed: new Set([...optional, ...(starter === undefined ? [] : [starter])]),
+    };
+  });
+  return checkClaim({
+    claim: j.claim,
+    docs,
+    searchedAbsent: j.searchedAbsent,
+    byText: j.byText,
+  });
+}
+
+export function hardChecks(doc: WordView, limits: OpenLimits): readonly CheckResult[] {
+  return checkDraft(doc.base.doc, doc.state.doc, doc.entries, checkContext(doc, limits));
+}
+
+/** `marks`: the figures as the lines print them, each where its block holds it. */
+function card(doc: WordView, ledger: TurnLedger, marks: boolean): CheckReport["card"] {
+  const decisions = decisionsOf(doc);
+  const built = buildChangeCard(
+    doc.base.doc,
+    doc.state.doc,
+    doc.name,
+    ledger,
+    decisions.length,
+    doc.mode,
+  );
+  const c =
+    decisions.length === 0
+      ? built
+      : {
+          ...built,
+          review: decisions.map((d) => ({ choice: d.choice, author: d.author, kind: d.kind })),
+        };
+  // A file made this turn: what it holds, and no figures, which would list every number in it.
+  if (doc.state.starter !== undefined)
+    return { ...c, figures: [], made: fileCounts(doc.state.doc) };
+  const pending = pendingChanges(doc.state.doc.doc, doc.actor.author);
+  if (pending > c.tracked) return figuresMarked({ ...c, pending }, doc, marks);
+  return figuresMarked(c, doc, marks);
+}
+
+/** The card's figures as the lines print them, when they print marks. */
+function figuresMarked(c: CheckReport["card"], doc: WordView, marks: boolean): CheckReport["card"] {
+  if (!marks || c.figures.length === 0) return c;
+  const was = markedBlocks(doc.base.doc);
+  const now = markedBlocks(doc.state.doc);
+  const figures = c.figures.map((f) => ({
+    ...f,
+    before: quoteIn(was, f.anchor, f.before),
+    after: quoteIn(now, f.anchor, f.after),
+  }));
+  return { ...c, figures };
+}
+
+export function checkReport(
+  doc: WordView,
+  limits: OpenLimits,
+  ledger: TurnLedger,
+  claims: CheckResult,
+  marks = false,
+): CheckReport {
+  const results = [...hardChecks(doc, limits), claims];
+  return {
+    doc: doc.name,
+    draft: doc.draft,
+    verdict: results.some((r) => r.state === "fail") ? "fail" : "pass",
+    ran: results.map((r) => r.check),
+    notChecked: NOT_CHECKED,
+    results,
+    card: card(doc, ledger, marks),
+  };
+}
+
+/** The draft's net changes against its base and its card, as the turn statement lists them. */
+export function statementOf(
+  doc: WordView,
+  ledger: TurnLedger,
+  marks = false,
+): Pick<TurnStatement["documents"][number], "changes" | "card"> {
+  const diffs = differences(
+    byAnchor(shownStories(doc.base.doc) ?? []),
+    byAnchor(shownStories(doc.state.doc) ?? []),
+    decidedKeys(decisionsOf(doc)),
+  );
+  return {
+    changes: [
+      ...changedUnits(
+        diffs.filter((d) => (d.after ?? d.before)?.scope !== "cmt" && !kindOnly(d)),
+        doc.actor,
+      ),
+      ...netCommentUnits(doc.base.doc, doc.state.doc, doc.actor),
+      ...netFormatUnits(doc.base.doc, doc.state.doc, doc.actor),
+    ],
+    card: card(doc, ledger, marks),
+  };
+}

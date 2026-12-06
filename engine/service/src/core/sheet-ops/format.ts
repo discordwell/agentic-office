@@ -1,0 +1,234 @@
+// format: like copies the named cell's exact xf; style takes the class's xf whose protection equals each target
+// cell's, else the class's most used; props takes an existing xf equal to the cell's with those properties
+// changed, and appends one only when none exists. A cell never silently gains or loses a protection flag.
+import type { RefusalReason } from "@agentic-office/contracts";
+import {
+  formatA1,
+  type Area,
+  type CellAt,
+  type FormatCells,
+  type FormatProps,
+  type OpId,
+  type RuleMove,
+  type XfIndex,
+} from "@agentic-office/types";
+import { argbOf } from "../sheet-write/index.ts";
+import type { StyleClass, WorkbookModel } from "../sml/index.ts";
+import { startXf } from "./classes.ts";
+import { listProblem } from "./rule-list.ts";
+import {
+  addressAt,
+  cellsOf,
+  refuse,
+  sheetOf,
+  sizeOf,
+  writableSheet,
+  type CellWrite,
+  type PlanContext,
+  type Planned,
+} from "./context.ts";
+
+type Target = FormatCells["targets"][number];
+
+const invalid = (path: string, problem: string, expected: string): RefusalReason => ({
+  code: "invalid_input",
+  issues: [{ path, problem, expected, didYouMean: null }],
+});
+
+/** Where a number format code stops parsing: an unclosed quote or bracket, or more than four sections. */
+export function formatProblem(
+  code: string,
+): { readonly position: number; readonly problem: string } | null {
+  let sections = 1;
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    if (ch === "\\") i++;
+    else if (ch === '"') {
+      const end = code.indexOf('"', i + 1);
+      if (end < 0) return { position: i + 1, problem: "a quote is not closed" };
+      i = end;
+    } else if (ch === "[") {
+      const end = code.indexOf("]", i + 1);
+      if (end < 0) return { position: i + 1, problem: "a bracket is not closed" };
+      i = end;
+    } else if (ch === ";") sections++;
+  }
+  if (sections > 4) return { position: code.length, problem: "more than four sections" };
+  return code.trim() === "" ? { position: 0, problem: "an empty code" } : null;
+}
+
+function propsProblem(p: FormatProps, k: number): RefusalReason | null {
+  if (Object.keys(p).length === 0)
+    return invalid(`targets[${k}]`, "no property to set", "like, style, or at least one property");
+  if (p.numberFormat !== undefined) {
+    const bad = formatProblem(p.numberFormat);
+    if (bad !== null)
+      return invalid(
+        `targets[${k}].numberFormat`,
+        `${bad.problem} at position ${bad.position}`,
+        "a number format code such as $#,##0",
+      );
+  }
+  for (const key of ["fill", "color"] as const) {
+    const v = p[key];
+    if (typeof v === "string" && argbOf(v) === null)
+      return invalid(
+        `targets[${k}].${key}`,
+        `"${v}" is not a colour`,
+        "six hex digits such as 1F4E79, or null",
+      );
+  }
+  return null;
+}
+
+const counts = new WeakMap<WorkbookModel, Map<number, number>>();
+/** How many cells of the workbook carry each xf. */
+function xfCounts(model: WorkbookModel): Map<number, number> {
+  let m = counts.get(model);
+  if (m !== undefined) return m;
+  m = new Map();
+  for (const s of model.sheets)
+    for (const r of s.cells.rowNumbers())
+      for (const c of s.cells.row(r)) m.set(c.xf, (m.get(c.xf) ?? 0) + 1);
+  counts.set(model, m);
+  return m;
+}
+
+/** The class's xf whose protection equals the cell's, else the class's most used. */
+function classXf(model: WorkbookModel, cls: StyleClass, from: XfIndex): XfIndex {
+  const want = model.styles.xf(from)?.protection;
+  const same = cls.xfs.find((x) => {
+    const p = model.styles.xf(x)?.protection;
+    return (
+      p !== undefined && want !== undefined && p.locked === want.locked && p.hidden === want.hidden
+    );
+  });
+  if (same !== undefined) return same;
+  const n = xfCounts(model);
+  return [...cls.xfs].sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0))[0] ?? from;
+}
+
+function xfOf(
+  ctx: PlanContext,
+  t: Target,
+  k: number,
+): ((at: CellAt, from: XfIndex) => XfIndex) | RefusalReason {
+  if ("like" in t) {
+    const like = sheetOf(ctx.model, t.like.sheet);
+    if (like === undefined)
+      return invalid(`targets[${k}].like`, "the cell's sheet is not in the workbook", "a cell");
+    const xf = startXf(like, t.like);
+    return () => xf;
+  }
+  if ("style" in t) {
+    const cls = ctx.model.styles.classes.find((c) => c.id === t.style);
+    if (cls === undefined)
+      return {
+        code: "style_not_found",
+        style: t.style,
+        type: "character",
+        latent: false,
+        candidates: ctx.model.styles.classes.map((c) => ({
+          id: c.id,
+          name: `${c.label} (${c.cells} cells)`,
+        })),
+      };
+    return (_at, from) => classXf(ctx.model, cls, from);
+  }
+  if (!("props" in t)) return (_at, from) => from;
+  const { props } = t;
+  const bad = propsProblem(props, k);
+  if (bad !== null) return bad;
+  return (_at, from) => ctx.styles.withProps(from, props);
+}
+
+/** A target that formats cells; one with a width alone changes only its columns, which the layout phase writes. */
+export const formatsCells = (t: Target): boolean => "like" in t || "style" in t || "props" in t;
+
+/** The cells a target writes: its range when it formats cells, a table's header row else. */
+export const cellsFormatted = (t: Target): number =>
+  formatsCells(t) ? sizeOf(t.range) : t.table === undefined ? 0 : t.range.right - t.range.left + 1;
+
+/**
+ * Targets apply in the order sent, and a later one that reaches a cell an earlier one formatted builds on it, as
+ * formatting a range in Excel and then part of it does: a style, then bold on its last row. A table's header row
+ * then loses its own font and fill: Excel draws a table style under them, so a header filled pale with the Normal
+ * font shows the style's white font on that fill.
+ */
+export function planFormat(ctx: PlanContext, op: FormatCells, id: OpId): Planned {
+  const writes: CellWrite[] = [];
+  const planned = new Map<string, number>();
+  for (const [k, t] of op.targets.entries()) {
+    const sheet = writableSheet(ctx.model, t.range.sheet);
+    if ("code" in sheet) return refuse(sheet);
+    if (cellsFormatted(t) === 0) continue;
+    if (!ctx.styles.writable && "props" in t)
+      return refuse(
+        invalid(
+          `targets[${k}]`,
+          `${addressAt(ctx.model, cellsOf(t.range)[0] as CellAt)}: the workbook has no styles part`,
+          "like or style",
+        ),
+      );
+    const xf = xfOf(ctx, t, k);
+    if (typeof xf !== "function") return refuse(xf);
+    const put = (at: CellAt, next: (from: XfIndex) => XfIndex): void => {
+      const key = `${String(at.sheet)}!${at.row},${at.col}`;
+      const was = planned.get(key);
+      const first = (): XfIndex => ctx.xfBefore?.(at) ?? startXf(sheet, at);
+      const from = was === undefined ? first() : (writes[was]?.xf ?? first());
+      const w: CellWrite = { op: id, at, xf: next(from), how: "written" };
+      if (was === undefined) planned.set(key, writes.push(w) - 1);
+      else writes[was] = w;
+    };
+    if (formatsCells(t)) for (const at of cellsOf(t.range)) put(at, (from) => xf(at, from));
+    if (t.table !== undefined)
+      for (const at of cellsOf({ ...t.range, bottom: t.range.top }))
+        put(at, (from) => ctx.styles.styleFontAndFill(from));
+  }
+  const rules = rulesMoved(ctx, op);
+  if (!Array.isArray(rules)) return refuse(rules);
+  return { ok: true, writes, ...(rules.length === 0 ? {} : { rules }) };
+}
+
+const sameAreas = (a: readonly Area[], b: readonly Area[]): boolean =>
+  a.length === b.length &&
+  a.every((x, i) => {
+    const y = b[i];
+    return (
+      y !== undefined &&
+      x.top === y.top &&
+      x.left === y.left &&
+      x.bottom === y.bottom &&
+      x.right === y.right
+    );
+  });
+
+/** The op's conditional formats and drop-down lists moved or removed, each named by its areas as the file holds them. */
+function rulesMoved(ctx: PlanContext, op: FormatCells): RuleMove[] | RefusalReason {
+  const out: RuleMove[] = [];
+  for (const [k, r] of (op.rules ?? []).entries()) {
+    const sheet = writableSheet(ctx.model, r.sheet);
+    if ("code" in sheet) return sheet;
+    const held = r.kind === "conditional" ? sheet.conditional : sheet.validations;
+    const rule = held.find((h) => h.from === "main" && sameAreas(h.at, r.from));
+    const what = r.kind === "conditional" ? "conditional format" : "drop-down list";
+    const at = r.from.map((a) => formatA1(a, null)).join(" ");
+    if (rule === undefined)
+      return invalid(
+        `rules[${k}]`,
+        `${sheet.name} has no ${what} on ${at}`,
+        `a ${what}'s areas as the file holds them`,
+      );
+    if (r.list !== undefined) {
+      const why =
+        "type" in rule && rule.type === "list"
+          ? listProblem(ctx.model, r.list)
+          : `the ${what} on ${at} offers no list of choices`;
+      if (why !== null)
+        return invalid(`rules[${k}].list`, why, "a list's choices, or the cells it reads");
+    }
+    out.push(r);
+  }
+  return out;
+}

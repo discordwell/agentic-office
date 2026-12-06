@@ -1,0 +1,159 @@
+// deck.table's input as deck ops: exactly one verb per op. A new table names a slide or an empty placeholder, with its
+// rows, an optional box and widths in inches and a size in points; a row or column is named by any cell of it, with
+// that cell's text as expect. `table` names a table or a cell of it whose columns are sized: to their text, within a
+// width or the content area's, or each to a width sent.
+import type { DeckFillTable, DeckTableInput } from "@agentic-office/contracts";
+import type { DeckOp, Emu, NewTable } from "@agentic-office/types";
+import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
+
+type Item = DeckTableInput["ops"][number];
+
+const VERBS = ["add", "addRow", "addColumn", "deleteRow", "deleteColumn", "table"] as const;
+
+/** Rows of one width; a short row is refused rather than padded, so no cell lands in the wrong column. */
+export function rowsOf(rows: readonly (readonly string[])[], path: string): void {
+  const width = rows[0]?.length ?? 0;
+  if (width === 0) throw issue(path, "no rows", "rows of cell text, the first the header");
+  for (const [r, row] of rows.entries())
+    if (row.length !== width)
+      throw issue(
+        `${path}[${r}]`,
+        `${row.length} cells, where the first row has ${width}`,
+        `${width} cells in every row, "" for an empty one`,
+      );
+}
+
+/** A fill entry's table, as add_slide takes it. */
+export function fillTableOf(t: DeckFillTable, path: string): NewTable {
+  rowsOf(t.table, `${path}.table`);
+  return { rows: t.table, header: t.header ?? true, widths: null, sizePt: null };
+}
+
+function addOp(k: ParseKit, o: Item, i: number): DeckOp {
+  const rows = need(o.rows, `ops[${i}].rows`, 'rows of cell text: [["Option","Cost"],["A","£3"]]');
+  rowsOf(rows, `ops[${i}].rows`);
+  const at = o.at;
+  const widths = o.widths?.map((w, c) => lengthAt(k, w, `ops[${i}].widths[${c}]`));
+  if (widths !== undefined && widths.length !== (rows[0]?.length ?? 0))
+    throw issue(`ops[${i}].widths`, `${widths.length} widths`, "one width per column");
+  if (o.size !== undefined && (o.size < 6 || o.size > 72))
+    throw issue(`ops[${i}].size`, `${o.size} pt`, "a text size from 6 to 72 points");
+  return {
+    op: "add_table",
+    anchor: anchorOf(k, o.add ?? ""),
+    rows,
+    header: o.header ?? true,
+    box:
+      at === undefined
+        ? null
+        : {
+            x: lengthAt(k, at.x, `ops[${i}].at.x`),
+            y: lengthAt(k, at.y, `ops[${i}].at.y`),
+            w: lengthAt(k, at.w, `ops[${i}].at.w`),
+            h: lengthAt(k, at.h, `ops[${i}].at.h`),
+          },
+    widths: widths ?? null,
+    sizePt: o.size ?? null,
+  };
+}
+
+const expectOf = (o: Item, i: number): string =>
+  need(o.expect, `ops[${i}].expect`, 'the text of the cell you name, "" for an empty one');
+
+function deleteOp(k: ParseKit, o: Item, i: number, verb: "deleteRow" | "deleteColumn"): DeckOp {
+  return {
+    op: "edit_table",
+    anchor: anchorOf(k, o[verb] ?? ""),
+    expect: expectOf(o, i),
+    edit: verb === "deleteRow" ? "delete_row" : "delete_column",
+  };
+}
+
+function addLineOp(k: ParseKit, o: Item, i: number, verb: "addRow" | "addColumn"): DeckOp {
+  const beside = o.after ?? o.before;
+  if (beside === undefined || (o.after !== undefined && o.before !== undefined))
+    throw issue(
+      `ops[${i}]`,
+      "a new row or column needs exactly one of after and before",
+      '"after" or "before", a cell of the row or column beside it',
+    );
+  const cells = o[verb] ?? [];
+  if (cells.length === 0) throw issue(`ops[${i}].${verb}`, "no cells", "the new cells' text");
+  return {
+    op: "edit_table",
+    anchor: anchorOf(k, beside),
+    expect: expectOf(o, i),
+    edit: verb === "addRow" ? "add_row" : "add_column",
+    where: o.after === undefined ? "before" : "after",
+    cells,
+  };
+}
+
+function sizeOp(k: ParseKit, o: Item, i: number): DeckOp {
+  const sizes = o.widths !== undefined || o.width !== undefined || o.fit !== undefined;
+  if (o.header !== undefined && sizes)
+    throw issue(`ops[${i}]`, "header with a size", '"header" alone, or a size in an op of its own');
+  if (o.header !== undefined)
+    return {
+      op: "edit_table",
+      anchor: anchorOf(k, o.table ?? ""),
+      expect: need(
+        o.expect,
+        `ops[${i}].expect`,
+        "the table's label as a read shows it, or a cell's text",
+      ),
+      edit: "mark_header",
+      header: o.header,
+    };
+  if (o.widths !== undefined && (o.width !== undefined || o.fit !== undefined))
+    throw issue(
+      `ops[${i}]`,
+      "widths with width or fit",
+      'widths alone, the table then as wide as their sum; or "fit":"content" with or without width',
+    );
+  if (o.widths === undefined && o.width === undefined && o.fit === undefined)
+    throw issue(
+      `ops[${i}]`,
+      "nothing to change",
+      '"fit":"content", "width":"content" or a width in inches, "widths", or "header"',
+    );
+  const width = o.width;
+  return {
+    op: "edit_table",
+    anchor: anchorOf(k, o.table ?? ""),
+    expect: need(
+      o.expect,
+      `ops[${i}].expect`,
+      "the table's label as a read shows it, or a cell's text",
+    ),
+    edit: "size_columns",
+    width:
+      width === undefined
+        ? null
+        : width === "content"
+          ? "content"
+          : wide(k, width, `ops[${i}].width`),
+    widths: o.widths?.map((w, c) => wide(k, w, `ops[${i}].widths[${c}]`)) ?? null,
+  };
+}
+
+/** A width in inches or with a unit, more than nothing. */
+function wide(k: ParseKit, value: number | string, path: string): Emu {
+  const emu = lengthAt(k, value, path);
+  if (emu <= 0) throw issue(path, `${String(value)}`, "a width of more than 0, in inches");
+  return emu;
+}
+
+function tableOp(k: ParseKit, o: Item, i: number): DeckOp {
+  const verbs = VERBS.filter((v) => o[v] !== undefined);
+  const verb = verbs[0];
+  if (verb === undefined || verbs.length > 1)
+    throw issue(`ops[${i}]`, "an op is exactly one verb", VERBS.join(", "));
+  if (verb === "table") return sizeOp(k, o, i);
+  if (verb === "add") return addOp(k, o, i);
+  if (verb === "deleteRow" || verb === "deleteColumn") return deleteOp(k, o, i, verb);
+  return addLineOp(k, o, i, verb);
+}
+
+export const tableOps = (k: ParseKit, input: DeckTableInput): DeckOp[] =>
+  input.ops.map((o, i) => tableOp(k, o, i));

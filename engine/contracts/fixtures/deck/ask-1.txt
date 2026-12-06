@@ -1,0 +1,6 @@
+APPLIED doc.edit · 1 change · draft 0 → 1 · kept at once
+op 1 · {h9eced} slide 3, title: "What the fee pays for" → "What the fee pays for in FY27" · 2 words inserted
+  look: class title kept · fits, approximate (Georgia is drawn here with a substitute): 1 line, 0.62 in free
+proven unchanged: the other 4 slides, the layouts, the master, the theme, and 18 other parts of the file
+turn so far: 1 change landed · no refused calls open
+END applied · draft 1 · use base 1 for your next write

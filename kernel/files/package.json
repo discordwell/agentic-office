@@ -1,0 +1,11 @@
+{
+  "name": "@agentic-office/files",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/version-door.ts"
+  },
+  "dependencies": {
+    "@agentic-office/ids": "workspace:*"
+  }
+}

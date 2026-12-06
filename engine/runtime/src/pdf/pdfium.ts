@@ -1,0 +1,119 @@
+// The one PDFium loader: PDFium's WebAssembly build in a warm worker of kernel/tools' worker host, which the
+// deck renderer and the PDF core's PdfEngine share. Every call carries a deadline; past it the worker is ended,
+// and a document it held is opened again on its next call.
+import type { EngineDoc, PdfEngine } from "@agentic-office/contracts";
+import { workerHost, type WorkerHost } from "@agentic-office/tools/worker-host";
+import type { PdfiumJob, PdfiumReply } from "./pdfium-jobs.ts";
+
+export type { DrawJob, DrawReply, PdfiumJob, PdfiumReply } from "./pdfium-jobs.ts";
+
+// The worker's JavaScript heap: a document's bytes and one page's pixels at a time. WebAssembly memory is apart.
+const HEAP_MB = 512;
+
+/** Starts nothing until the first call: the worker, its WebAssembly file read by the host, kept warm after. */
+export function pdfiumHost(): WorkerHost<PdfiumJob, PdfiumReply> {
+  const wasm = new URL("pdfium.wasm", import.meta.resolve("@embedpdf/pdfium"));
+  return workerHost<PdfiumJob, PdfiumReply>(new URL("./pdfium-worker.ts", import.meta.url), {
+    keepAlive: true,
+    maxOldGenerationSizeMb: HEAP_MB,
+    files: [wasm],
+  });
+}
+
+/** A call that did not answer: the worker passed the deadline or ended. EngineDoc's calls throw it. */
+export class PdfiumCallFailed extends Error {
+  readonly why: "deadline" | "crashed";
+
+  constructor(job: string, why: "deadline" | "crashed", deadlineMs: number) {
+    super(
+      why === "deadline"
+        ? `PDFium's ${job} passed its deadline of ${deadlineMs} ms`
+        : `PDFium's worker ended during ${job}`,
+    );
+    this.why = why;
+  }
+}
+
+export interface PdfiumEngine extends PdfEngine {
+  /** Ends the worker; a later call starts another. */
+  close(): Promise<void>;
+}
+
+export function pdfiumEngine(
+  host: WorkerHost<PdfiumJob, PdfiumReply> = pdfiumHost(),
+): PdfiumEngine {
+  let ids = 0;
+  return {
+    async open(bytes, deadlineMs) {
+      const id = ++ids;
+      const r = await host.call({ kind: "open", id, pdf: bytes }, deadlineMs);
+      if (!r.ok) return { refused: r.why === "deadline" ? "deadline" : "engine_fault" };
+      if (r.value.kind !== "opened") return { refused: "malformed" };
+      return engineDoc(host, id, bytes, r.value.pageCount, deadlineMs);
+    },
+    close: () => host.close(),
+  };
+}
+
+type Asked = Exclude<PdfiumJob, { readonly kind: "draw" | "open" | "exports" }>;
+
+function engineDoc(
+  host: WorkerHost<PdfiumJob, PdfiumReply>,
+  id: number,
+  bytes: Uint8Array,
+  pageCount: number,
+  deadlineMs: number,
+): EngineDoc {
+  const ask = async (job: Asked): Promise<PdfiumReply> => {
+    for (let attempt = 0; ; attempt++) {
+      const r = await host.call(job, deadlineMs);
+      if (!r.ok) throw new PdfiumCallFailed(job.kind, r.why, deadlineMs);
+      if (r.value.kind !== "gone" || attempt > 0) return r.value;
+      const reopened = await host.call({ kind: "open", id, pdf: bytes }, deadlineMs);
+      if (!reopened.ok) throw new PdfiumCallFailed("open", reopened.why, deadlineMs);
+    }
+  };
+  const expect = <K extends PdfiumReply["kind"]>(
+    reply: PdfiumReply,
+    kind: K,
+  ): Extract<PdfiumReply, { kind: K }> => {
+    if (reply.kind === kind) return reply as Extract<PdfiumReply, { kind: K }>;
+    if (reply.kind === "no_page")
+      throw new RangeError(
+        `the document has no page index ${reply.page}; it has ${reply.pageCount}`,
+      );
+    throw new Error(`PDFium answered ${reply.kind} where ${kind} was asked`);
+  };
+  return {
+    pageCount,
+    chars: async (page) => expect(await ask({ kind: "chars", id, page }), "chars").chars,
+    objects: async (page) => expect(await ask({ kind: "objects", id, page }), "objects").objects,
+    formFields: async () => expect(await ask({ kind: "fields", id }), "fields").fields,
+    annots: async (page) => expect(await ask({ kind: "annots", id, page }), "annots").annots,
+    render: async (page, o) =>
+      expect(
+        await ask({
+          kind: "render",
+          id,
+          page,
+          longSidePx: o.longSidePx,
+          clip: o.clip,
+          withForms: o.withForms,
+        }),
+        "png",
+      ).png,
+    close: () => void host.call({ kind: "close", id }, deadlineMs),
+  };
+}
+
+/** The names of the functions PDFium's build exports, read in its worker. */
+export async function pdfiumExports(
+  host: WorkerHost<PdfiumJob, PdfiumReply>,
+  deadlineMs: number,
+): Promise<readonly string[]> {
+  const r = await host.call({ kind: "exports" }, deadlineMs);
+  if (!r.ok) throw new PdfiumCallFailed("exports", r.why, deadlineMs);
+  if (r.value.kind !== "exports")
+    throw new Error(`PDFium answered ${r.value.kind} where exports was asked`);
+  return r.value.names;
+}

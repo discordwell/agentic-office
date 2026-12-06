@@ -1,0 +1,83 @@
+// A JPEG of one colour for the deck folder's tests: baseline, 8-bit, each component sampled 1 × 1, every
+// quantization step 1, so each block's DC is 8 × (its value - 128) and every AC is zero. Grey is Y with Cb and Cr
+// 128; Adobe's YCCK (transform 2) holds 255 less each ink-inverted CMY as YCbCr, then K.
+
+class BitWriter {
+  private readonly out: number[] = [];
+  private byte = 0;
+  private bits = 0;
+  put(value: number, n: number): void {
+    for (let i = n - 1; i >= 0; i--) {
+      this.byte = (this.byte << 1) | ((value >> i) & 1);
+      if (++this.bits === 8) this.flush();
+    }
+  }
+  private flush(): void {
+    this.out.push(this.byte);
+    if (this.byte === 0xff) this.out.push(0);
+    [this.byte, this.bits] = [0, 0];
+  }
+  done(): number[] {
+    if (this.bits > 0) this.put((1 << (8 - this.bits)) - 1, 8 - this.bits);
+    return this.out;
+  }
+}
+
+const seg = (marker: number, body: readonly number[]): number[] => [
+  0xff,
+  marker,
+  (body.length + 2) >> 8,
+  (body.length + 2) & 255,
+  ...body,
+];
+
+/** The YCbCr of an RGB colour, as JPEG's encoders convert it. */
+export const yccOf = (r: number, g: number, b: number): [number, number, number] => [
+  Math.round(0.299 * r + 0.587 * g + 0.114 * b),
+  Math.round(128 - 0.168736 * r - 0.331264 * g + 0.5 * b),
+  Math.round(128 + 0.5 * r - 0.418688 * g - 0.081312 * b),
+];
+
+/**
+ * A `w` × `h` JPEG whose every pixel holds `comps` (three or four component values), with Adobe's marker and its
+ * colour transform when `adobe` is not null.
+ */
+export function solidJpeg(
+  w: number,
+  h: number,
+  comps: readonly number[],
+  adobe: number | null = null,
+): Uint8Array {
+  const bits = new BitWriter();
+  const preds = comps.map(() => 0);
+  for (let b = 0; b < Math.ceil(w / 8) * Math.ceil(h / 8); b++)
+    comps.forEach((v, k) => {
+      const dc = 8 * (v - 128);
+      const diff = dc - (preds[k] ?? 0);
+      preds[k] = dc;
+      const s = diff === 0 ? 0 : Math.floor(Math.log2(Math.abs(diff))) + 1;
+      // The DC table holds categories 0 to 11, each a 4-bit code equal to it; the AC table holds only EOB, as "0".
+      bits.put(s, 4);
+      if (s > 0) bits.put(diff < 0 ? diff + (1 << s) - 1 : diff, s);
+      bits.put(0, 1);
+    });
+  const n = comps.length;
+  const ids = comps.map((_, k) => k + 1);
+  return new Uint8Array([
+    0xff,
+    0xd8,
+    ...(adobe === null ? [] : seg(0xee, [65, 100, 111, 98, 101, 0, 100, 0, 0, 0, 0, adobe])),
+    ...seg(0xdb, [0, ...Array.from({ length: 64 }, () => 1)]),
+    ...seg(0xc0, [8, h >> 8, h & 255, w >> 8, w & 255, n, ...ids.flatMap((id) => [id, 0x11, 0])]),
+    ...seg(0xc4, [
+      0x00,
+      ...Array.from({ length: 16 }, (_, i) => (i === 3 ? 12 : 0)),
+      ...Array.from({ length: 12 }, (_, i) => i),
+    ]),
+    ...seg(0xc4, [0x10, ...Array.from({ length: 16 }, (_, i) => (i === 0 ? 1 : 0)), 0x00]),
+    ...seg(0xda, [n, ...ids.flatMap((id) => [id, 0x00]), 0, 63, 0]),
+    ...bits.done(),
+    0xff,
+    0xd9,
+  ]);
+}

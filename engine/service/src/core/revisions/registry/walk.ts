@@ -1,0 +1,190 @@
+// One pass over a story's part for its revision elements: each with its id, kind, author, date and text, the run-level
+// revision it nests in, the move range it lies in, and the shape problems found on the way. Nothing is thrown: a shape
+// the core will not decide is recorded on the element.
+import type { RevisionKind, RevisionShape } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
+import { attr, text, type Named } from "../../wml/names.ts";
+import { TOKEN } from "../../xml/index.ts";
+import { changeHead } from "../read/halves.ts";
+import {
+  AUTHORLESS,
+  CUSTOM_XML_MOVE_RANGES,
+  kindOf,
+  MOVE_RANGES,
+  MOVES,
+  placementOf,
+  REVISION_ELEMENTS,
+  RUN_LEVEL,
+  type Placement,
+} from "./classify.ts";
+
+/** A revision element as found in one part. */
+export interface Found {
+  readonly part: PartName;
+  /** Token index of the element. */
+  readonly el: number;
+  readonly name: string;
+  /** w:id as written; "" when missing. */
+  readonly id: string;
+  /** The w:id that names its change: its own, or the first half's of a revision split in two (read/halves.ts). */
+  readonly change: string;
+  readonly kind: RevisionKind;
+  readonly placement: Placement;
+  readonly author: string;
+  readonly date: string;
+  /** Token index of the run-level revision it nests in, or -1. */
+  readonly within: number;
+  /** Token index of the paragraph that holds it, or -1. */
+  readonly para: number;
+  /** For a move half: the w:name of the range it lies in, or null when it lies in none. */
+  readonly moveName: string | null;
+  readonly text: string;
+  shape: RevisionShape | null;
+}
+
+/** A problem found at a token, not on a revision: a custom XML move range. */
+export interface PartProblem {
+  readonly part: PartName;
+  readonly at: number;
+  readonly shape: RevisionShape;
+}
+
+const TEXT = new Set(["w:t", "w:delText"]);
+const NUMERIC = /^-?\d+$/u;
+
+/** What a revision inserts or removes, as match text: its text, ⇥ for a tab and ↵ for a line break. */
+export function revisionText(n: Named, el: number): string {
+  const t = n.t;
+  if (t.kind[el] !== TOKEN.start) return "";
+  const out: string[] = [];
+  for (let i = el + 1; i < (t.pair[el] ?? el); i++) {
+    const name = n.name[i] ?? "";
+    if (TEXT.has(name) && t.kind[i] === TOKEN.start) out.push(text(n, i));
+    else if (name === "w:tab" && n.name[t.parent[i] ?? -1] === "w:r") out.push("⇥");
+    else if (name === "w:br" && (attr(n, i, "w", "type") ?? "textWrapping") === "textWrapping")
+      out.push("↵");
+  }
+  return out.join("");
+}
+
+function enclosing(n: Named, el: number): number[] {
+  const out: number[] = [];
+  for (let a = n.t.parent[el] ?? -1; a !== -1; a = n.t.parent[a] ?? -1)
+    if (RUN_LEVEL.has(n.name[a] ?? "") && placementOf(n, a).k === "run") out.push(a);
+  return out;
+}
+
+/** The nesting rule: at most two deep, and the one nesting is a deletion inside an insertion. */
+function nestingShape(
+  n: Named,
+  el: number,
+  name: string,
+  outer: readonly number[],
+): RevisionShape | null {
+  if (outer.length === 0) return null;
+  if (outer.length >= 2) return "nested_too_deep";
+  return n.name[outer[0] ?? -1] === "w:ins" && name === "w:del" ? null : "malformed_markup";
+}
+
+function ownShape(
+  n: Named,
+  el: number,
+  name: string,
+  p: Placement,
+  outer: readonly number[],
+): RevisionShape | null {
+  const id = (attr(n, el, "w", "id") ?? "").trim();
+  if (!NUMERIC.test(id)) return "malformed_markup";
+  if (p.k === "misplaced") return "misplaced_revision";
+  const author = attr(n, el, "w", "author");
+  if (!AUTHORLESS.has(name) && (author === undefined || author.trim() === ""))
+    return "revision_without_author";
+  return p.k === "run" ? nestingShape(n, el, name, outer) : null;
+}
+
+/** A w:t inside a removal, or deleted text outside one, makes the innermost revision around it malformed. */
+function textShapes(n: Named, found: ReadonlyMap<number, Found>): void {
+  for (let i = 0; i < n.t.count; i++) {
+    const name = n.name[i] ?? "";
+    if (
+      name !== "w:t" &&
+      name !== "w:delText" &&
+      name !== "w:instrText" &&
+      name !== "w:delInstrText"
+    )
+      continue;
+    if (n.t.kind[i] === TOKEN.end) continue;
+    const around = enclosing(n, i);
+    // Moved-from text stays w:t (ECMA-376 17.13.5.22); only a deletion holds w:delText.
+    const removed = around.some((a) => n.name[a] === "w:del");
+    const deletedText = name === "w:delText" || name === "w:delInstrText";
+    if (removed === deletedText) continue;
+    const inner = found.get(around[0] ?? -1);
+    if (inner !== undefined && inner.shape === null) inner.shape = "malformed_markup";
+  }
+}
+
+function paragraphOf(n: Named, el: number): number {
+  for (let a = n.t.parent[el] ?? -1; a !== -1; a = n.t.parent[a] ?? -1)
+    if (n.name[a] === "w:p") return a;
+  return -1;
+}
+
+interface OpenRange {
+  readonly side: "from" | "to";
+  readonly id: string;
+  readonly name: string;
+}
+
+/** A move range's start opens it and its end closes it; true when the element is one. */
+function trackRange(n: Named, el: number, name: string, open: OpenRange[]): boolean {
+  const range = MOVE_RANGES.get(name);
+  if (range === undefined) return false;
+  const id = attr(n, el, "w", "id") ?? "";
+  if (range[1] === "start") open.push({ side: range[0], id, name: attr(n, el, "w", "name") ?? "" });
+  else {
+    const k = open.findLastIndex((r) => r.side === range[0] && r.id === id);
+    if (k >= 0) open.splice(k, 1);
+  }
+  return true;
+}
+
+/** Every revision element of a part, in document order, and the problems found between them. */
+export function walkPart(n: Named, part: PartName): { found: Found[]; problems: PartProblem[] } {
+  const found = new Map<number, Found>();
+  const problems: PartProblem[] = [];
+  const open: OpenRange[] = [];
+  for (let el = 0; el < n.t.count; el++) {
+    const kind = n.t.kind[el];
+    if (kind !== TOKEN.start && kind !== TOKEN.empty) continue;
+    const name = n.name[el] ?? "";
+    if (trackRange(n, el, name, open)) continue;
+    if (CUSTOM_XML_MOVE_RANGES.has(name)) {
+      problems.push({ part, at: el, shape: "custom_xml_move_range" });
+      continue;
+    }
+    if (!REVISION_ELEMENTS.has(name)) continue;
+    const placement = placementOf(n, el);
+    const outer = enclosing(n, el);
+    const side = name === "w:moveFrom" ? "from" : "to";
+    const moveName = MOVES.has(name) ? (open.findLast((r) => r.side === side)?.name ?? null) : null;
+    found.set(el, {
+      part,
+      el,
+      name,
+      id: (attr(n, el, "w", "id") ?? "").trim(),
+      change: (attr(n, changeHead(n, el), "w", "id") ?? "").trim(),
+      kind: kindOf(n, el, placement),
+      placement,
+      author: attr(n, el, "w", "author") ?? "",
+      date: attr(n, el, "w", "date") ?? "",
+      within: outer[0] ?? -1,
+      para: paragraphOf(n, el),
+      moveName,
+      text: placement.k === "run" ? revisionText(n, el) : "",
+      shape: ownShape(n, el, name, placement, outer),
+    });
+  }
+  textShapes(n, found);
+  return { found: [...found.values()], problems };
+}

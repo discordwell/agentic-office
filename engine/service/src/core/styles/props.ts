@@ -1,0 +1,164 @@
+// Run properties: the six marks the projection shows, hidden text, and the other properties a reader would notice
+// losing. Read from one w:rPr, and merged along the style chain (ECMA-376 17.7.2; resolve.ts combines the toggles).
+import { attr, children, toggleOn, wVal, type Named } from "../wml/names.ts";
+
+/** The four font slots of w:rFonts (ECMA-376 17.3.2.26). */
+export const FONT_SLOTS = ["ascii", "hAnsi", "eastAsia", "cs"] as const;
+export type FontSlot = (typeof FONT_SLOTS)[number];
+/** A slot's font: a typeface, or a theme font such as "majorHAnsi" that the theme has not resolved. */
+export type FontRef = { readonly face: string } | { readonly theme: string };
+const THEME_ATTRS: Readonly<Record<FontSlot, string>> = {
+  ascii: "asciiTheme",
+  hAnsi: "hAnsiTheme",
+  eastAsia: "eastAsiaTheme",
+  cs: "cstheme",
+};
+
+export interface RunProps {
+  readonly b?: boolean;
+  readonly i?: boolean;
+  readonly u?: boolean;
+  readonly s?: boolean;
+  readonly dstrike?: boolean;
+  readonly vert?: "sup" | "sub" | "base";
+  readonly vanish?: boolean;
+  readonly color?: string;
+  readonly sz?: string;
+  /**
+   * A typeface. Read from one w:rPr: the first of w:ascii, w:hAnsi and w:cs. Effective (resolve.ts): the Latin slot's
+   * typeface through the theme, absent when no level names one or the theme lacks it.
+   */
+  readonly font?: string;
+  /** Each slot's font as the levels state it, a theme attribute before the typeface beside it. */
+  readonly fonts?: Readonly<Partial<Record<FontSlot, FontRef>>>;
+  readonly highlight?: string;
+  /** w:lang's w:val: the language of the run's Latin text, such as "en-US". */
+  readonly lang?: string;
+}
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+export interface RunPropsRead {
+  readonly props: RunProps;
+  readonly rStyle: string | null;
+  /** Token index of a w:rPrChange, the pending format change of this run, or -1. */
+  readonly change: number;
+  /** Token index of a w:ins, w:del, w:moveFrom or w:moveTo, which mark a paragraph mark's revision, or -1. */
+  readonly markRevision: number;
+}
+
+export const NO_PROPS: RunProps = {};
+
+/** The toggle properties this reader keeps (ECMA-376 17.7.3 lists them), by element. */
+export const TOGGLES: Readonly<Record<string, Toggle>> = {
+  "w:b": "b",
+  "w:i": "i",
+  "w:strike": "s",
+  "w:dstrike": "dstrike",
+  "w:vanish": "vanish",
+};
+export type Toggle = "b" | "i" | "s" | "dstrike" | "vanish";
+export const TOGGLE_KEYS: readonly Toggle[] = ["b", "i", "s", "dstrike", "vanish"];
+const VALUES: Readonly<Record<string, "color" | "sz" | "highlight">> = {
+  "w:color": "color",
+  "w:sz": "sz",
+  "w:highlight": "highlight",
+};
+const MARK_REVISIONS = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo"]);
+
+function readOne(n: Named, c: number, out: Mutable<RunProps>): void {
+  const name = n.name[c] ?? "";
+  const toggle = TOGGLES[name];
+  if (toggle !== undefined) {
+    out[toggle] = toggleOn(n, c);
+    return;
+  }
+  const value = VALUES[name];
+  if (value !== undefined) {
+    const v = wVal(n, c);
+    if (v !== undefined) out[value] = v;
+    return;
+  }
+  if (name === "w:u") out.u = (wVal(n, c) ?? "single") !== "none";
+  else if (name === "w:vertAlign") {
+    const v = wVal(n, c);
+    out.vert = v === "superscript" ? "sup" : v === "subscript" ? "sub" : "base";
+  } else if (name === "w:rFonts") readFonts(n, c, out);
+  else if (name === "w:lang") {
+    const v = wVal(n, c);
+    if (v !== undefined) out.lang = v;
+  }
+}
+
+function readFonts(n: Named, c: number, out: Mutable<RunProps>): void {
+  const f = attr(n, c, "w", "ascii") ?? attr(n, c, "w", "hAnsi") ?? attr(n, c, "w", "cs");
+  if (f !== undefined) out.font = f;
+  const fonts: Partial<Record<FontSlot, FontRef>> = {};
+  for (const slot of FONT_SLOTS) {
+    const theme = attr(n, c, "w", THEME_ATTRS[slot]);
+    const face = attr(n, c, "w", slot);
+    if (theme !== undefined) fonts[slot] = { theme };
+    else if (face !== undefined) fonts[slot] = { face };
+  }
+  if (Object.keys(fonts).length > 0) out.fonts = fonts;
+}
+
+/** The properties of one w:rPr element, or none when rPr is -1. */
+export function readRunProps(n: Named, rPr: number): RunPropsRead {
+  if (rPr < 0) return { props: NO_PROPS, rStyle: null, change: -1, markRevision: -1 };
+  const out: Mutable<RunProps> = {};
+  let rStyle: string | null = null;
+  let change = -1;
+  let markRevision = -1;
+  for (const c of children(n, rPr)) {
+    const name = n.name[c] ?? "";
+    if (name === "w:rStyle") rStyle = wVal(n, c) ?? null;
+    else if (name === "w:rPrChange") change = c;
+    else if (MARK_REVISIONS.has(name)) markRevision = c;
+    else readOne(n, c, out);
+  }
+  return { props: out, rStyle, change, markRevision };
+}
+
+/** `over` on `base`, last wins, the font slots one by one. Toggles across style kinds are resolve.ts'. */
+export function mergeProps(base: RunProps, over: RunProps): RunProps {
+  if (over === NO_PROPS) return base;
+  if (base === NO_PROPS) return over;
+  const merged = { ...base, ...over };
+  if (base.fonts === undefined || over.fonts === undefined) return merged;
+  return { ...merged, fonts: { ...base.fonts, ...over.fonts } };
+}
+
+/** The marks the projection shows for these effective properties, in a fixed order. */
+export function marksOf(p: RunProps): readonly ("b" | "i" | "u" | "s" | "sup" | "sub")[] {
+  const out: ("b" | "i" | "u" | "s" | "sup" | "sub")[] = [];
+  if (p.b === true) out.push("b");
+  if (p.i === true) out.push("i");
+  if (p.u === true) out.push("u");
+  if (p.s === true || p.dstrike === true) out.push("s");
+  if (p.vert === "sup") out.push("sup");
+  if (p.vert === "sub") out.push("sub");
+  return out;
+}
+
+/** The direct properties other than the marks, as one comparable string; "" when there are none. */
+export function otherSignature(p: RunProps): string {
+  const parts: string[] = [];
+  if (p.color !== undefined) parts.push(`color=${p.color}`);
+  if (p.sz !== undefined) parts.push(`sz=${p.sz}`);
+  if (p.font !== undefined) parts.push(`font=${p.font}`);
+  if (p.highlight !== undefined) parts.push(`highlight=${p.highlight}`);
+  return parts.join(";");
+}
+
+/** True when the direct properties carry a mark (b, i, u, strike, super- or subscript). */
+export function hasDirectMark(p: RunProps): boolean {
+  return (
+    p.b === true ||
+    p.i === true ||
+    p.u === true ||
+    p.s === true ||
+    p.dstrike === true ||
+    p.vert === "sup" ||
+    p.vert === "sub"
+  );
+}

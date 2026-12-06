@@ -1,0 +1,265 @@
+// Inheriting anchors across a batch. The core knows what each operation did, so inheritance is exact: a deleted
+// block's anchor retires with every block under it, an inserted block takes its place after the block the effect
+// names or first in the block it goes into (a table's row, a row's cell, a cell's paragraph), and every other block
+// keeps its anchor. Paths are logical (core/projection/model.ts), so a tracked and a direct delete move later paths
+// alike, and the new paths follow from the effect alone.
+import type { OpEffect } from "@agentic-office/contracts";
+import type {
+  AnchorEntry,
+  AnchorId,
+  AnchorMap,
+  BlockKind,
+  BlockPath,
+  DraftRev,
+  OpId,
+  PdfAnchorEntry,
+  RetiredAnchor,
+  StoryScope,
+} from "@agentic-office/types";
+import { AnchorMapMismatch } from "./bind.ts";
+import { issuedBy } from "./mint.ts";
+
+interface Node {
+  readonly entry: AnchorEntry | null;
+  readonly children: Node[];
+}
+
+const TEXT_KINDS = new Set(["heading", "paragraph", "list_item"]);
+
+function comparePaths(a: BlockPath, b: BlockPath): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return a.length - b.length;
+}
+
+/** The tree of one story. A prefix no entry holds, such as a cell, is a node without an entry. */
+function treeOf(entries: readonly AnchorEntry[]): { root: Node; parent: Map<Node, Node> } {
+  const root: Node = { entry: null, children: [] };
+  const parent = new Map<Node, Node>();
+  const byPath = new Map<string, Node>([["", root]]);
+  const nodeAt = (path: BlockPath): Node => {
+    const key = path.join(".");
+    const hit = byPath.get(key);
+    if (hit !== undefined) return hit;
+    const up = nodeAt(path.slice(0, -1));
+    const node: Node = { entry: null, children: [] };
+    up.children.push(node);
+    parent.set(node, up);
+    byPath.set(key, node);
+    return node;
+  };
+  // In path order a parent comes before its children, so no entry's own path was made for a child first.
+  for (const e of [...entries].sort((a, b) => comparePaths(a.path, b.path))) {
+    const key = e.path.join(".");
+    if (byPath.has(key)) continue;
+    const up = nodeAt(e.path.slice(0, -1));
+    const node: Node = { entry: e, children: [] };
+    up.children.push(node);
+    parent.set(node, up);
+    byPath.set(key, node);
+  }
+  return { root, parent };
+}
+
+function* walk(node: Node): Generator<Node> {
+  for (const c of node.children) {
+    yield c;
+    yield* walk(c);
+  }
+}
+
+function rebuild(node: Node, prefix: BlockPath, out: AnchorEntry[]): void {
+  node.children.forEach((c, i) => {
+    const path = [...prefix, i];
+    if (c.entry !== null) out.push({ ...c.entry, path });
+    rebuild(c, path, out);
+  });
+}
+
+interface StoryTree {
+  readonly root: Node;
+  readonly parent: Map<Node, Node>;
+}
+
+/**
+ * The anchor map after a batch with this effect, in draft `inDraft`. An inserted block with `firstIn` goes first in
+ * that block; a note's block (`into`) goes last in its story; any other whose afterAnchor is null goes first in the
+ * body story. Successive inserts at one place follow each other. Inserts are placed before deletes, so a block
+ * inserted after one the batch deletes takes that block's place.
+ */
+export function inheritAnchors(parent: AnchorMap, effect: OpEffect, inDraft: DraftRev): AnchorMap {
+  const scopes = new Map<StoryScope, AnchorEntry[]>();
+  for (const e of parent.entries) scopes.set(e.scope, [...(scopes.get(e.scope) ?? []), e]);
+  if (!scopes.has("body")) scopes.set("body", []);
+  const trees = new Map<StoryScope, StoryTree>([...scopes].map(([s, es]) => [s, treeOf(es)]));
+  const find = (anchor: AnchorId): { node: Node; tree: StoryTree } | null => {
+    for (const tree of trees.values())
+      for (const node of walk(tree.root)) if (node.entry?.anchor === anchor) return { node, tree };
+    return null;
+  };
+  placeInserted(trees, find, effect.inserted);
+  // A new comment's paragraph goes last in the comments story, as its w:comment goes last in comments.xml.
+  for (const c of effect.comments) if (c.block !== null) lastIn(trees, "cmt", c.block);
+  const retired: RetiredAnchor[] = [...parent.retired];
+  const retire = (anchor: AnchorId, byOp: OpId): void => {
+    const hit = find(anchor);
+    if (hit === null) return;
+    // A paragraph that showed only its section break has no anchor of its own: it goes with its last block.
+    let node = hit.node;
+    let up = hit.tree.parent.get(node);
+    while (up !== undefined) {
+      up.children.splice(up.children.indexOf(node), 1);
+      if (up.entry !== null || up.children.length > 0) break;
+      node = up;
+      up = hit.tree.parent.get(node);
+    }
+    for (const n of [hit.node, ...walk(hit.node)])
+      if (n.entry !== null) retired.push({ anchor: n.entry.anchor, byOp, inDraft });
+  };
+  for (const d of effect.deleted) retire(d.anchor, d.op);
+  // A deleted thread's paragraphs leave the comments story, as its w:comment elements leave comments.xml.
+  for (const c of effect.comments) for (const a of c.gone ?? []) retire(a, c.op);
+  const entries: AnchorEntry[] = [];
+  for (const tree of trees.values()) rebuild(tree.root, [], entries);
+  return { entries, retired };
+}
+
+type Find = (a: AnchorId) => { node: Node; tree: StoryTree } | null;
+
+/** Each inserted block in its place; one that goes where an earlier one of the batch went follows it. */
+function placeInserted(
+  trees: Map<StoryScope, StoryTree>,
+  find: Find,
+  inserted: OpEffect["inserted"],
+): void {
+  const lastAt = new Map<string, AnchorId>();
+  for (const ins of inserted) {
+    // A new note's block goes last in its story, as its note goes last in the notes part.
+    if (ins.into !== undefined && ins.afterAnchor === null) {
+      lastIn(trees, ins.into, ins.anchor);
+      continue;
+    }
+    const kind = ins.kind ?? "paragraph";
+    const at = ins.firstIn === undefined ? `after|${ins.afterAnchor ?? ""}` : `in|${ins.firstIn}`;
+    const prior = lastAt.get(at);
+    lastAt.set(at, ins.anchor);
+    if (prior !== undefined) insertAfter(trees, find, prior, ins.anchor, kind);
+    else if (ins.firstIn !== undefined) insertFirstIn(find, ins.firstIn, ins.anchor, kind);
+    else insertAfter(trees, find, ins.afterAnchor, ins.anchor, kind);
+  }
+}
+
+/** A new block first in block `into`. */
+function insertFirstIn(find: Find, into: AnchorId, anchor: AnchorId, kind: BlockKind): void {
+  const hit = find(into);
+  if (hit === null || hit.node.entry === null)
+    throw new AnchorMapMismatch(
+      `inserted {${anchor}} goes into {${into}}, which the map does not hold`,
+    );
+  const fresh: Node = {
+    entry: { anchor, scope: hit.node.entry.scope, path: [], kind },
+    children: [],
+  };
+  hit.node.children.unshift(fresh);
+  hit.tree.parent.set(fresh, hit.node);
+}
+
+/** A new paragraph, last in a story, made when the story has no block yet. */
+function lastIn(trees: Map<StoryScope, StoryTree>, scope: StoryScope, anchor: AnchorId): void {
+  if (!trees.has(scope)) trees.set(scope, treeOf([]));
+  const tree = trees.get(scope);
+  const fresh: Node = { entry: { anchor, scope, path: [], kind: "paragraph" }, children: [] };
+  tree?.root.children.push(fresh);
+  tree?.parent.set(fresh, tree.root);
+}
+
+/**
+ * A new block's node. A new section break's mark sits under its paragraph, which shows no text and so has no
+ * entry, as the projection places it.
+ */
+function freshNode(tree: StoryTree, entry: AnchorEntry): Node {
+  if (entry.kind !== "section_mark") return { entry, children: [] };
+  const mark: Node = { entry, children: [] };
+  const paragraph: Node = { entry: null, children: [mark] };
+  tree.parent.set(mark, paragraph);
+  return paragraph;
+}
+
+function insertAfter(
+  trees: ReadonlyMap<StoryScope, StoryTree>,
+  find: Find,
+  after: AnchorId | null,
+  anchor: AnchorId,
+  kind: BlockKind,
+): void {
+  const placed = (scope: StoryScope): AnchorEntry => ({ anchor, scope, path: [], kind });
+  if (after === null) {
+    const body = trees.get("body");
+    if (body === undefined) return;
+    const fresh = freshNode(body, placed("body"));
+    body.root.children.unshift(fresh);
+    body.parent.set(fresh, body.root);
+    return;
+  }
+  const hit = find(after);
+  if (hit === null || hit.node.entry === null)
+    throw new AnchorMapMismatch(
+      `inserted {${anchor}} follows {${after}}, which the map does not hold`,
+    );
+  let node = hit.node;
+  let up = hit.tree.parent.get(node);
+  // A unit or section mark sits under its paragraph, which has no entry when it shows no text; a block inserted after
+  // one goes after the paragraph.
+  const upKind = up?.entry?.kind;
+  const marked = hit.node.entry.kind === "opaque" || hit.node.entry.kind === "section_mark";
+  const paragraph = upKind === undefined ? marked && up !== hit.tree.root : TEXT_KINDS.has(upKind);
+  if (up !== undefined && paragraph) {
+    node = up;
+    up = hit.tree.parent.get(node);
+  }
+  if (up === undefined) return;
+  const scope = hit.node.entry.scope;
+  const fresh = freshNode(hit.tree, placed(scope));
+  up.children.splice(up.children.indexOf(node) + 1, 0, fresh);
+  hit.tree.parent.set(fresh, up);
+}
+
+/** What a PDF batch did to anchored units: the entries its ops made and the anchors they removed. */
+export interface PdfAnchorEdits {
+  readonly made: readonly { readonly op: OpId; readonly entry: PdfAnchorEntry }[];
+  readonly removed: readonly { readonly op: OpId; readonly anchor: AnchorId }[];
+}
+
+/**
+ * A PDF's anchor map after a batch, in draft `inDraft`. A PDF entry names its object or its place on a page, neither of
+ * which a write moves, so every entry the batch did not remove stays as it is: a fill keeps the whole map. A
+ * removed anchor retires by its op; a made entry joins with an anchor the map never issued.
+ */
+export function inheritPdfAnchors(
+  parent: AnchorMap<PdfAnchorEntry>,
+  edits: PdfAnchorEdits,
+  inDraft: DraftRev,
+): AnchorMap<PdfAnchorEntry> {
+  const live = new Set(parent.entries.map((e) => e.anchor));
+  const issued = issuedBy(parent);
+  const gone = new Map<AnchorId, OpId>();
+  for (const r of edits.removed) {
+    if (!live.has(r.anchor))
+      throw new AnchorMapMismatch(`removed {${r.anchor}} is not a live anchor of the map`);
+    gone.set(r.anchor, r.op);
+  }
+  for (const m of edits.made) {
+    if (issued.has(m.entry.anchor))
+      throw new AnchorMapMismatch(`made {${m.entry.anchor}} was issued before`);
+    issued.add(m.entry.anchor);
+  }
+  return {
+    entries: [
+      ...parent.entries.filter((e) => !gone.has(e.anchor)),
+      ...edits.made.map((m) => m.entry),
+    ],
+    retired: [...parent.retired, ...[...gone].map(([anchor, byOp]) => ({ anchor, byOp, inDraft }))],
+  };
+}

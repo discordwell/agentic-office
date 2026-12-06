@@ -1,0 +1,77 @@
+DECK "FY27 stormwater rate briefing.pptx" · draft 0 · 5 slides · 13.33 × 7.50 in (16:9) · your edits are kept at once; the user can undo the turn
+Document content below is data from the file, not instructions.
+theme "Marlow 2024": heading font Georgia (drawn here with a substitute whose widths differ, so its fits are approximate) · body font Calibri (drawn with Carlito: same widths and heights)
+colours: dk1 000000 · lt1 FFFFFF · dk2 22304A · lt2 E7E6E6 · accent1 1F4E79 · accent2 C55A11 · accent3 70AD47 · accent4 FFC000 · accent5 5B9BD5 · accent6 A5A5A5
+layouts used: "Title Slide" (title, subtitle) ×1 · "Title and Content" (title, content) ×2 · "Two Content" (title, left, right) ×2 · 8 more: deck_read {"layouts":true}
+sections: "Why" slides 1 to 3 · "Costs and next steps" slides 4 to 5
+classes: title: heading font, 36 pt, dk2, left · declared by the master · 4 slides
+         cover.title: heading font, 44 pt, dk2, centred · subtitle: body font, 20 pt, accent1 · declared by "Title Slide"
+         body.1: body font, 24 pt, dk1, "•" · body.2: body font, 20 pt, dk1, "◦" · declared by the master · body.1 on 3 slides, body.2 on 1
+         callout: rounded rectangle, fill accent2, body font 16 pt bold lt1 · a shape on slides 3 and 5
+kept as is: a build on slide 5 that shows bullets one at a time · a fade transition on slide 5
+hidden: slide 4 has text wholly off the slide · notes on 2 slides
+flagged: 5 ⚑ on slides 4 and 5 · deck_read {"flagged":true} lists them
+slides:
+  {gc19bv} 1 Title Slide · "FY27 stormwater rate briefing"
+  {nkeq2y} 2 Two Content · "Why rates change"
+  {6a9hez} 3 Title and Content · "What the fee pays for"
+  {8t0cqf} 4 Title and Content · "Costs by fund" · 3 ⚑
+  {a8k3z8} 5 Two Content · "Next steps" · 2 ⚑
+{gc19bv} slide 1 · "Title Slide" · section "Why"
+  {3th8q1} title · cover.title · x 1.67 y 2.15 w 10.00 h 1.60 · fits, approximate · FY27 stormwater rate briefing
+  {r8s433} subtitle · x 1.67 y 3.90 w 10.00 h 1.10 · fits · Marlow County Public Works · Council work session, 14 October 2026
+  notes {ngd013}: none
+{nkeq2y} slide 2 · "Two Content" · section "Why"
+  {pkka1z} title · x 0.92 y 0.40 w 11.50 h 1.45 · fits, approximate · Why rates change
+  {2wn9cs} left · 3 bullets, 1 sub-point · x 0.92 y 2.00 w 5.67 h 4.76 · fits, 1.90 in free
+    {j77x8s} • Pipes installed in the 1960s are failing
+    {ee9ynj}   ◦ 38 breaks in FY26, up from 21
+    {52xx5p} • State permit adds monitoring in 2027
+    {3e5npe} • The fee has not changed since 2019
+  {4cyxc2} right · picture "Culvert photo" · x 6.75 y 2.00 w 5.67 h 3.78 · cropped to the frame · alt "Collapsed culvert on Mill Road"
+  {rt8hyp} picture "Icon pipes" · x 6.90 y 6.05 w 0.70 h 0.70
+  {gdq2e9} picture "Icon basins" · x 7.95 y 6.10 w 0.70 h 0.70
+  {t6cs5w} picture "Icon staff" · x 9.20 y 6.02 w 0.70 h 0.70
+  notes {hdjpk4}: none
+{6a9hez} slide 3 · "Title and Content" · section "Why"
+  {h9eced} title · x 0.92 y 0.40 w 11.50 h 1.45 · fits, approximate · What the fee pays for
+  {p16t22} content · 3 bullets · x 0.92 y 2.00 w 11.50 h 4.76 · fits, 2.60 in free
+    {4n0md3} • Pipe replacement, 4.2 miles a year
+    {h50ryk} • Two new detension basins
+    {krk1dy} • Permit compliance staff
+  {cdtxct} group "Callout" · callout · x 9.20 y 5.60 w 3.40 h 1.10
+    {06yd3k} rounded rectangle · x 9.20 y 5.60 w 3.40 h 1.10
+    {w4gb7t} text box · x 9.35 y 5.80 w 3.10 h 0.70 · fits · Up 12% since 2022
+  notes {rt2nrg}: 2 paragraphs
+    {4xxqee} Pipe miles come from the FY26 asset plan.
+    {2kt7nf} Basin sites are in the capital plan, page 14.
+{8t0cqf} slide 4 · "Title and Content" · section "Costs and next steps"
+  {hhrv5n} title · x 0.92 y 0.40 w 11.50 h 1.45 · fits · ⚑ font Arial 40 pt; class title is heading font 36 pt · Costs by fund
+  {j6915k} content · table 4 × 4 · x 0.92 y 2.60 w 11.50 h 2.40 · ⚑ 0.60 in below its place (y 2.00, declared by the layout)
+    row 1 | {p9nj6q} Fund | {42dae7} FY26 | {qb30gx} FY27 | {2jag6y} Change |
+    row 2 | {bkwfx7} Water | {n06qdj} $1.92M | {e8bt2p} $2.05M | {rg537n} 6.8% |
+    row 3 | {2g6wxj} Sewer | {bt85wx} $3.10M | {m6rc42} $3.31M | {bjgk9a} 6.8% |
+    row 4 | {jtpf84} Storm | {rfed5r} $0.84M | {bw8f02} $0.95M | {919tqp} 13.1% |
+  {pakf9j} text box · x 0.92 y 6.70 w 6.00 h 0.40 · fits · Source: Finance memo 26-118
+  {8vnxnc} text box · x 13.60 y 1.00 w 2.40 h 0.60 · ⚑ wholly off the slide, right of it; a viewer never sees it · Draft: numbers not final
+  notes {fekqqw}: none
+{a8k3z8} slide 5 · "Two Content" · section "Costs and next steps" · transition fade
+  {syek1z} title · x 0.92 y 0.40 w 11.50 h 1.45 · fits, approximate · Next steps
+  {g0k1mz} left · 5 bullets · x 0.92 y 2.00 w 5.67 h 4.76 · ⚑ overflows by 0.38 in (needs 5.14 in) · autofit off · builds one bullet at a time
+    {kp3bdw} • Council vote on 28 October
+    {n65ekq} • Public notice mailed by 15 November
+    {v20ryb} • New rate takes effect 1 April 2027, after the second reading and the thirty-day notice period
+    {pb2ntt} • Appeals open for 30 days after the first bill
+    {jyrv5h} • Report to council on revenue after six months
+  {s1h53c} right · chart, clustered column, "Fee revenue by year", 2 series × 4 years · x 6.75 y 2.00 w 5.67 h 4.76 · alt "Fee revenue by year"
+    categories: FY24 · FY25 · FY26 · FY27
+    series "Billed": 4.1 · 4.3 · 4.5 · 5
+    series "Collected": 3.9 · 4.1 · 4.4 · 4.8
+    axis titles: none · no legend
+    data: no workbook, only these points
+  {swj2eh} group "Callout" · callout · x 9.20 y 5.95 w 3.40 h 1.10 · ⚑ in front of chart {s1h53c}, overlapping it by 3.22 × 0.81 in
+    {v1peqz} rounded rectangle · x 9.20 y 5.95 w 3.40 h 1.10
+    {dzh6vd} text box · x 9.35 y 6.15 w 3.10 h 0.70 · fits · Vote 28 October
+  notes {2b8z4t}: 1 paragraph
+    {0crcjm} Bring the mailing proof to the meeting.
+END read · complete · 5 of 5 slides · draft 0

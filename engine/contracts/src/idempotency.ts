@@ -1,0 +1,197 @@
+// The idempotency key: the same operations in one proposal get one key, whatever the note or the base.
+import { createHash } from "node:crypto";
+import type {
+  DocOp,
+  IdempotencyKey,
+  LinkTarget,
+  MarkSpan,
+  NewBlock,
+  PageSetup,
+  ProposalId,
+  SpanRef,
+} from "@agentic-office/types";
+import type { OpBatch } from "./ops.ts";
+
+type Of<K extends DocOp["op"]> = Extract<DocOp, { readonly op: K }>;
+
+const reviewed = (op: Of<"review_revisions">): unknown[] => {
+  const s = op.select;
+  const by =
+    s.by === "keys"
+      ? [...s.keys].sort()
+      : s.by === "author"
+        ? [s.author]
+        : s.by === "turn"
+          ? [s.author, s.date]
+          : [];
+  return [op.op, op.choice, s.by, by];
+};
+
+/** Every field in a fixed order, absent optionals as their defaults, so two spellings of one operation hash alike. */
+/** A paragraph format's own indent and tab stops, where it names them. */
+const ownKey = (op: Of<"set_paragraph">): unknown[] => [
+  ...(op.indent === undefined ? [] : [["indent", op.indent]]),
+  ...(op.tabs === undefined ? [] : [["tabs", op.tabs]]),
+];
+
+const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
+  replace_text: (op) => [
+    ...span(op).slice(0, 3),
+    op.replace,
+    op.occurrence ?? null,
+    op.exact ?? false,
+    ...marked(op.marks),
+  ],
+  insert_blocks: (op) => [op.op, op.where, op.anchor, op.blocks.map(block)],
+  delete_blocks: (op) => [op.op, op.targets.map((t) => [t.anchor, t.expect])],
+  revert_ops: (op) => [op.op, [...op.ops]],
+  review_revisions: reviewed,
+  add_comment: (op) => [...span(op), op.text],
+  reply_comment: (op) => [op.op, op.anchor, op.comment, op.occurrence ?? null, op.text],
+  resolve_comment: (op) => [op.op, op.anchor, op.comment, op.occurrence ?? null],
+  delete_comment: (op) => [op.op, op.anchor, op.comment, op.occurrence ?? null],
+  set_style: (op) => [op.op, op.anchor, op.style, op.clear ?? false],
+  set_list: (op) => [
+    op.op,
+    op.anchor,
+    op.like ?? null,
+    op.level ?? null,
+    op.remove ?? false,
+    ...(op.kind === undefined ? [] : [op.kind]),
+  ],
+  set_paragraph: (op) => [
+    op.op,
+    op.anchor,
+    [op.spaceBefore, op.spaceAfter, op.lineSpacing, op.keepWithNext, op.align].map(
+      (x) => x ?? null,
+    ),
+    op.toStyle ?? false,
+    ...(op.font === undefined && op.size === undefined ? [] : [[op.font ?? null, op.size ?? null]]),
+    ...(op.color === undefined && op.bold === undefined && op.italic === undefined
+      ? []
+      : [["look", op.color ?? null, op.bold ?? null, op.italic ?? null]]),
+    ...(op.border === undefined && op.borderColor === undefined && op.shade === undefined
+      ? []
+      : [[op.border ?? null, op.borderColor ?? null, op.shade ?? null]]),
+    ...(op.pageBreakBefore === undefined ? [] : [["page", op.pageBreakBefore]]),
+    ...ownKey(op),
+  ],
+  set_table: (op) => [
+    op.op,
+    op.anchor,
+    op.tableStyle ?? null,
+    op.borders ?? null,
+    ...(op.breakAcrossPages === undefined ? [] : [op.breakAcrossPages]),
+    ...(op.widths === undefined ? [] : [["widths", ...op.widths]]),
+    ...(op.headerRow === undefined ? [] : [["header", op.headerRow]]),
+  ],
+  format_runs: (op) => [
+    op.op,
+    op.anchor,
+    op.expect ?? null,
+    op.occurrence ?? null,
+    op.exact ?? false,
+    [op.bold, op.italic, op.underline, op.strike, op.script].map((x) => x ?? null),
+    op.characterStyle === undefined ? "keep" : op.characterStyle,
+    op.clear ?? false,
+    ...([op.color, op.highlight, op.font, op.size].every((x) => x === undefined)
+      ? []
+      : [[op.color, op.highlight, op.font, op.size].map((x) => (x === undefined ? "keep" : x))]),
+  ],
+  fill_slot: (op) => [
+    op.op,
+    op.by,
+    op.name,
+    op.occurrence ?? null,
+    op.text ?? null,
+    op.blocks?.map(block) ?? null,
+  ],
+  insert_note: (op) => [...span(op), op.kind, op.blocks.map(block)],
+  set_link: (op) => [...span(op), op.target === null ? null : target(op.target)],
+  set_control: (op) => [
+    ...span(op),
+    op.control === null ? null : [op.control.tag, op.control.title ?? null],
+  ],
+  add_bookmark: (op) => [...span(op), op.name],
+  set_custom_xml: (op) => [op.op, op.namespace, op.key, op.value],
+  set_check: (op) => [op.op, op.anchor, op.box, op.checked],
+  set_properties: (op) => [
+    op.op,
+    op.title ?? null,
+    op.author ?? null,
+    op.lastModifiedBy ?? null,
+    op.company ?? null,
+  ],
+  set_section: (op) => [op.op, op.anchor, setupKey(op)],
+};
+
+/** A section's page setup in a fixed order. */
+const setupKey = (s: PageSetup): unknown[] => [
+  s.orientation ?? null,
+  s.paper === undefined ? null : [...s.paper],
+  s.margins === undefined
+    ? null
+    : [s.margins.top, s.margins.right, s.margins.bottom, s.margins.left].map((x) => x ?? null),
+  s.columns ?? null,
+  s.linked ?? false,
+];
+
+function normalize(op: DocOp): unknown[] {
+  // The table is keyed by op, so each entry takes its own op; TypeScript cannot follow the key to the entry.
+  return (NORMALIZE[op.op] as (o: DocOp) => unknown[])(op);
+}
+
+function span(op: SpanRef & { readonly op: string }): unknown[] {
+  return [op.op, op.anchor, op.expect, op.occurrence ?? null, op.exact ?? false];
+}
+
+/** An op's marked spans, added only when it has some, so an unmarked op keeps its key. */
+const marked = (spans: readonly MarkSpan[] | undefined): unknown[] =>
+  spans === undefined || spans.length === 0 ? [] : [spans.map((s) => [s.from, s.to, [...s.marks]])];
+
+const target = (t: LinkTarget): unknown[] =>
+  "url" in t ? ["url", t.url] : ["bookmark", t.bookmark];
+
+/**
+ * A paragraph without links normalizes as it did before links existed, so its key does not change; a row, a column
+ * and a table add their fields.
+ */
+function block(b: NewBlock): unknown[] {
+  const links = (b.links ?? []).map((l) => [l.expect, l.occurrence ?? null, target(l.target)]);
+  const fields =
+    b.text !== undefined && b.cells === undefined && b.rows === undefined
+      ? [b.text, b.like ?? null]
+      : [b.text ?? null, b.cells ?? null, b.rows ?? null, b.like ?? null];
+  const cells = (b.cellMarks ?? []).some((m) => m.length > 0)
+    ? [(b.cellMarks ?? []).map(marked)]
+    : [];
+  const copy = b.copy === true ? ["copy"] : [];
+  const section =
+    b.section === undefined
+      ? []
+      : [
+          [
+            "section",
+            b.section.start,
+            b.section.setup === undefined ? null : setupKey(b.section.setup),
+          ],
+        ];
+  return [
+    ...(links.length === 0 ? fields : [...fields, links]),
+    ...marked(b.marks),
+    ...cells,
+    ...copy,
+    ...section,
+  ];
+}
+
+/** One proposal's normalized operations as a key; a workbook's deriveSheetIdempotencyKey uses it too. */
+export function keyOfNormalized(proposal: ProposalId, ops: readonly unknown[]): IdempotencyKey {
+  const body = JSON.stringify([proposal, ops]);
+  return createHash("sha256").update(body, "utf8").digest("hex") as IdempotencyKey;
+}
+
+/** Over the normalized operations, after input repairs. `note` and `base` are left out. */
+export function deriveIdempotencyKey(proposal: ProposalId, batch: OpBatch): IdempotencyKey {
+  return keyOfNormalized(proposal, batch.ops.map(normalize));
+}

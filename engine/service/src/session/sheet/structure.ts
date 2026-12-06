@@ -1,0 +1,254 @@
+// A structural op as the receipt states it: which lines, after which labelled line, in which region as it is now;
+// what moved and where the total row is now; and each reference it rewrote, counted once. A formula cell whose text
+// changed counts, but a moved row of a column's fill does not: a fill counts once, and only when its formula,
+// written for the first data row, changed. Rule and validation ranges count when their text did.
+import type { StructureFact } from "@agentic-office/contracts";
+import {
+  columnLetters,
+  formatA1,
+  quoteSheet,
+  type CellAt,
+  type SheetKey,
+} from "@agentic-office/types";
+import { rowLabel } from "../../core/regions/find-hits.ts";
+import { regionsOf } from "../../core/regions/index.ts";
+import type { HolderChange } from "../../core/refs/types.ts";
+import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import type { BatchFacts } from "./phases.ts";
+
+const AND = new Intl.ListFormat("en", { type: "conjunction" });
+type Rewrite = StructureFact["rewrites"][number];
+
+const regionOn = (s: SheetModel, model: WorkbookModel, row: number, col: number): Region | null =>
+  regionsOf(s, model).find(
+    (r) =>
+      row >= r.range.top &&
+      row <= r.range.bottom + 1 &&
+      col >= r.range.left &&
+      col <= r.range.right + 1,
+  ) ?? null;
+
+const areaText = (r: Region): string => formatA1(r.range, null);
+
+function lineWord(c: HolderChange, n: number): string {
+  return c.axis === "row" ? String(n) : columnLetters(n);
+}
+
+/** A line's label: a row's label, a column's header in its region. */
+function labelOfLine(
+  model: WorkbookModel,
+  s: SheetModel,
+  c: HolderChange,
+  n: number,
+): string | null {
+  if (c.axis === "row") {
+    const r = regionOn(s, model, n, 1) ?? undefined;
+    return rowLabel(s, r, n);
+  }
+  for (const r of regionsOf(s, model)) {
+    const p = r.columns.find((x) => x.col === n);
+    if (p?.header !== null && p?.header !== undefined) return p.header;
+  }
+  return null;
+}
+
+function whatOf(before: WorkbookModel, after: WorkbookModel, c: HolderChange): string | null {
+  const was = before.sheets.find((x) => x.key === c.sheet);
+  const now = after.sheets.find((x) => x.key === c.sheet);
+  if (was === undefined || now === undefined) return null;
+  const n = Math.abs(c.delta);
+  const lines = c.axis === "row" ? "rows" : "columns";
+  const one = c.axis === "row" ? "row" : "column";
+  const first = c.at;
+  const last = c.at + n - 1;
+  const span =
+    n === 1
+      ? `${one} ${lineWord(c, first)}`
+      : `${lines} ${lineWord(c, first)} to ${lineWord(c, last)}`;
+  const region = regionOn(now, after, first, c.axis === "row" ? 1 : first);
+  const into = region === null ? "" : `, in region ${areaText(region)}`;
+  if (c.delta > 0) {
+    if (first === 1) return `${now.name} ${span} inserted at the start${into}`;
+    const label = labelOfLine(after, now, c, first - 1);
+    const named = label === null ? "" : ` ("${label}")`;
+    return `${now.name} ${span} inserted after ${one} ${lineWord(c, first - 1)}${named}${into}`;
+  }
+  const labels: string[] = [];
+  for (let k = first; k <= last; k++) {
+    const label = labelOfLine(before, was, c, k);
+    if (label !== null) labels.push(`"${label}"`);
+  }
+  const named = labels.length === 0 ? "" : ` (${AND.format(labels)})`;
+  return `${now.name} ${span} deleted${named}${into}`;
+}
+
+function totalOf(after: WorkbookModel, c: HolderChange): number | null {
+  const s = after.sheets.find((x) => x.key === c.sheet);
+  if (s === undefined || c.axis !== "row") return null;
+  return regionOn(s, after, c.at, 1)?.totalRow ?? null;
+}
+
+/** "the total row" for a cell of a region's total row; null for any other place. */
+export function whereOf(after: WorkbookModel, at: CellAt): string | null {
+  const s = after.sheets.find((x) => x.key === at.sheet);
+  if (s === undefined) return null;
+  const r = regionsOf(s, after).find(
+    (x) => x.totalRow === at.row && at.col >= x.range.left && at.col <= x.range.right,
+  );
+  return r === undefined ? null : "the total row";
+}
+
+/** A rewritten cell that is a moved row of its column's fill: a data row of a formula column. */
+export function isFillRow(after: WorkbookModel, at: CellAt): boolean {
+  const s = after.sheets.find((x) => x.key === at.sheet);
+  if (s === undefined) return false;
+  return regionsOf(s, after).some((r) => {
+    if (at.row < r.data.first || at.row > r.data.last) return false;
+    const p = r.columns.find((x) => x.col === at.col);
+    return p !== undefined && p.role === "formula" && p.group !== null;
+  });
+}
+
+function cellOf(model: WorkbookModel, text: string): CellAt | null {
+  const bang = text.lastIndexOf("!");
+  const name = (bang < 0 ? "" : text.slice(0, bang))
+    .replace(/^'(.*)'$/u, "$1")
+    .replaceAll("''", "'");
+  const s = model.sheets.find((x) => x.name === name);
+  const m = /^\$?([A-Z]+)\$?(\d+)$/u.exec(text.slice(bang + 1));
+  if (s === undefined || m === null) return null;
+  let col = 0;
+  for (const ch of m[1] ?? "") col = col * 26 + ch.charCodeAt(0) - 64;
+  return { sheet: s.key, row: Number(m[2]), col };
+}
+
+/**
+ * The fills whose column formula changed: a region column's printed formula, before and after, on every sheet, so a
+ * column of another sheet that reads the moved lines is named as well, with its sheet unless it is `home`'s. The
+ * card reads it over the turn, base to draft, with no home (followed.ts).
+ */
+export function fillsChanged(
+  before: WorkbookModel,
+  after: WorkbookModel,
+  home: SheetKey | null,
+): Rewrite[] {
+  const formulas = (s: SheetModel, m: WorkbookModel): Map<string, string> => {
+    const out = new Map<string, string>();
+    for (const r of regionsOf(s, m))
+      for (const p of r.columns)
+        if (p.role === "formula" && p.group !== null)
+          out.set(p.header ?? columnLetters(p.col), p.group.firstFormula);
+    return out;
+  };
+  const out: Rewrite[] = [];
+  for (const now of after.sheets) {
+    const was = before.sheets.find((x) => x.key === now.key);
+    if (was === undefined) continue;
+    const a = formulas(was, before);
+    const on = now.key === home ? "" : `${quoteSheet(now.name)} `;
+    for (const [col, f] of formulas(now, after))
+      if (a.has(col) && a.get(col) !== f)
+        out.push({ at: `${on}column ${col}`, holder: "cells", now: f, where: null });
+  }
+  return out;
+}
+
+/** Each rule and validation range whose text changed, by its place in the sheet's list. */
+function rulesChanged(before: WorkbookModel, after: WorkbookModel, c: HolderChange): Rewrite[] {
+  const was = before.sheets.find((x) => x.key === c.sheet);
+  const now = after.sheets.find((x) => x.key === c.sheet);
+  if (was === undefined || now === undefined) return [];
+  const sq = (
+    at: readonly {
+      readonly top: number;
+      readonly left: number;
+      readonly bottom: number;
+      readonly right: number;
+    }[],
+  ) => at.map((r) => formatA1(r, null)).join(" ");
+  const out: Rewrite[] = [];
+  now.conditional.forEach((cf, i) => {
+    const old = was.conditional[i];
+    if (old !== undefined && sq(old.at) !== sq(cf.at))
+      out.push({
+        at: `conditional format ${sq(cf.at)}`,
+        holder: "conditional",
+        now: "",
+        where: null,
+      });
+  });
+  now.validations.forEach((v, i) => {
+    const old = was.validations[i];
+    if (old !== undefined && sq(old.at) !== sq(v.at))
+      out.push({ at: `validation ${sq(v.at)}`, holder: "validation", now: "", where: null });
+  });
+  return out;
+}
+
+/** The references a line change rewrote, as the receipt counts them. */
+function rewritesOf(
+  before: WorkbookModel,
+  after: WorkbookModel,
+  all: readonly Rewrite[],
+  c: HolderChange,
+): Rewrite[] {
+  const home = after.sheets.find((x) => x.key === c.sheet);
+  const cells: Rewrite[] = [];
+  for (const r of all) {
+    if (
+      r.holder !== "cells" &&
+      r.holder !== "names" &&
+      r.holder !== "tables" &&
+      r.holder !== "chart_series"
+    )
+      continue;
+    if (r.holder !== "cells") {
+      cells.push(r);
+      continue;
+    }
+    const at = cellOf(after, r.at);
+    if (at === null || isFillRow(after, at)) continue;
+    const local = home !== undefined && at.sheet === home.key;
+    const shown = local ? r.at.slice(r.at.lastIndexOf("!") + 1) : r.at;
+    cells.push({ ...r, at: shown, where: whereOf(after, at) });
+  }
+  return [...cells, ...fillsChanged(before, after, c.sheet), ...rulesChanged(before, after, c)];
+}
+
+/** A note or thread a delete took, with its text, so the model can tell the user what went. */
+function withNoteText(before: WorkbookModel, removed: readonly string[]): string[] {
+  return removed.map((r) => {
+    const m = /^(?:note|threaded comment) (.+)!([A-Z]+)(\d+)$/u.exec(r);
+    if (m === null) return r;
+    const name = (m[1] ?? "").replace(/^'(.*)'$/u, "$1").replaceAll("''", "'");
+    const sheet = before.sheets.find((x) => x.name === name);
+    let col = 0;
+    for (const ch of m[2] ?? "") col = col * 26 + ch.charCodeAt(0) - 64;
+    const note = sheet?.notes.find((n) => n.at.row === Number(m[3]) && n.at.col === col);
+    const text = note?.text.replace(/\s+/gu, " ").trim() ?? "";
+    if (text === "") return r;
+    return `${r} "${text.length > 120 ? `${text.slice(0, 119)}…` : text}"`;
+  });
+}
+
+export function structureOf(
+  before: WorkbookModel,
+  after: WorkbookModel,
+  facts: BatchFacts,
+  s: StructureFact,
+): StructureFact {
+  const c = facts.changes.find((x) => x.op === s.op);
+  if (c === undefined) return s;
+  const total = totalOf(after, c);
+  const ins = c.delta > 0;
+  const above = ins && c.at > 1 ? c.at - 1 : null;
+  const classes = above === null || c.axis !== "row" ? [] : [`classes from row ${above}`];
+  return {
+    ...s,
+    what: whatOf(before, after, c) ?? s.what,
+    moved: total === null ? s.moved : `${s.moved}. The total row is ${total}`,
+    rewrites: rewritesOf(before, after, facts.rewrites.get(s.op) ?? s.rewrites, c),
+    removed: withNoteText(before, s.removed),
+    facts: classes,
+  };
+}

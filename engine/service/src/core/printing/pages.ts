@@ -1,0 +1,76 @@
+// A sheet's print estimate (estimate.ts) in the words a receipt and doc.check give it (contracts PrintPages).
+import { FAINT, type PrintPages } from "@agentic-office/contracts";
+import { columnLetters, formatA1 } from "@agentic-office/types";
+import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { columnPoints, printEstimate } from "./estimate.ts";
+
+const span = (first: number, last: number): string =>
+  first === last ? columnLetters(first) : `${columnLetters(first)}:${columnLetters(last)}`;
+
+function and(items: readonly string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1) ?? ""}`;
+}
+
+/** The fewest widest columns that take half the printed width, three at most: "E and F are 56 and 108 wide". */
+function widestOf(sheet: SheetModel, right: number): string | null {
+  const cols = Array.from({ length: right }, (_, i) => i + 1);
+  const total = cols.reduce((n, c) => n + columnPoints(sheet, c), 0);
+  const wide: number[] = [];
+  let sum = 0;
+  for (const c of [...cols].sort((a, b) => columnPoints(sheet, b) - columnPoints(sheet, a))) {
+    if (sum >= total / 2) break;
+    wide.push(c);
+    sum += columnPoints(sheet, c);
+  }
+  if (wide.length > 3) return null;
+  wide.sort((a, b) => a - b);
+  const widths = wide.map((c) => String(sheet.cols.get(c)?.size ?? sheet.defaultWidth));
+  return `${and(wide.map((c) => columnLetters(c)))} ${wide.length === 1 ? "is" : "are"} ${and(widths)} wide`;
+}
+
+/** "page 3 of 3 down prints nothing but its repeated rows: rows 120 to 163 show nothing". */
+function blankText(
+  b: { readonly first: number; readonly page: number },
+  down: number,
+  bottom: number,
+  sheet: SheetModel,
+): string {
+  const pages = b.page === down ? `page ${down}` : `pages ${b.page} to ${down}`;
+  const only = sheet.print.titleRows === null ? "" : " but its repeated rows";
+  return `${pages} of ${down} down ${b.page === down ? "prints" : "print"} nothing${only}: rows ${b.first} to ${bottom} show nothing`;
+}
+
+export function printPagesOf(model: WorkbookModel, sheet: SheetModel): PrintPages {
+  const e = printEstimate(model, sheet);
+  const right = e.across.at(-1)?.last ?? 1;
+  const bottom = e.bottom;
+  const lone =
+    e.down > 1 && e.lastRows <= 3
+      ? e.lastRows === 1
+        ? `row ${bottom}`
+        : `rows ${bottom - e.lastRows + 1}:${bottom}`
+      : null;
+  return {
+    sheet: sheet.name,
+    paper: e.paper,
+    wide: e.across.length,
+    tall: e.down,
+    scale: e.scale,
+    columns: e.across.map((p) => span(p.first, p.last)),
+    widest: e.fitWidth && e.scale < FAINT ? widestOf(sheet, right) : null,
+    spill:
+      e.spill === null
+        ? null
+        : `${formatA1({ top: e.spill.at.row, left: e.spill.at.col, bottom: e.spill.at.row, right: e.spill.at.col }, null)}'s text runs to column ${columnLetters(e.spill.to)}`,
+    charts: e.charts
+      .filter((c) => c.pages.length > 1)
+      .map(
+        (c) =>
+          `chart ${c.chart} at ${formatA1(c.at, null)} on pages ${and(c.pages.map(String))} across`,
+      ),
+    lastRows: lone,
+    titles: sheet.print.titleRows !== null,
+    ...(e.blank === null ? {} : { blank: blankText(e.blank, e.down, bottom, sheet) }),
+  };
+}

@@ -1,0 +1,152 @@
+// A new slide's file: its head names a layout, each top-level line a placeholder of it, and the notes follow. It
+// maps to one deck.slides add with its fill; pieces, and blocks that are not a placeholder's, follow once the add
+// gives the slide its anchor.
+import type { PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
+import { change, q, type Change, type Problem } from "./change.ts";
+import { chartFill, chartUnsent, LATER_ALT, newBlocks, shapesOp } from "./blocks.ts";
+
+/** What stands for a new slide's anchor in a follow-up op until its add has run. */
+export const newToken = (file: string): string => `@new:${file}`;
+
+export interface NewSlide {
+  /** The deck.slides add op, with `after` set by the order. */
+  readonly add: Change | null;
+  /** The ops that need the slide added first. */
+  readonly follow: readonly Change[];
+  /** Its title, as a later op's expect names the slide: "untitled" when it has none. */
+  readonly title: string;
+}
+
+type FillValue = string | (string | { text: string; level: number })[] | Record<string, unknown>;
+
+/** A placeholder's fill, or a pieces block that follows the add. */
+function fillOf(
+  p: PieceNode,
+  file: string,
+  problems: Problem[],
+): { readonly fill: FillValue } | { readonly pieces: PieceNode } | null {
+  const text = p.text ?? "";
+  const at = { file, line: p.line };
+  if (/^pieces\b/u.test(text)) return { pieces: { ...p, kind: "pieces", label: text, facts: [] } };
+  if (/^chart\b/u.test(text)) {
+    const f = chartFill(text, p.chart);
+    if ("why" in f) {
+      problems.push({ at, why: f.why });
+      return null;
+    }
+    chartUnsent(file, p.chart, problems);
+    if (p.alt !== null && p.alt.text !== "")
+      problems.push({ at: { file, line: p.alt.line }, why: LATER_ALT });
+    return { fill: f.fill };
+  }
+  if (p.rows.length > 0 && p.alt !== null && p.alt.text !== "")
+    problems.push({ at: { file, line: p.alt.line }, why: LATER_ALT });
+  if (p.rows.length > 0) return { fill: { table: p.rows.map((r) => r.cells.map((c) => c.text)) } };
+  if (p.paras.length > 0) {
+    const lead = text === "" ? [] : [text];
+    return {
+      fill: [
+        ...lead,
+        ...p.paras.map((x) => (x.level > 1 ? { text: x.text, level: x.level } : x.text)),
+      ],
+    };
+  }
+  return { fill: text };
+}
+
+/**
+ * A line copied from another slide, read as new: a placeholder's line as that placeholder's, a text box's as a new
+ * text box; null for a piece a new slide cannot take a copy of. A line with no anchor is as written.
+ */
+function asNew(p: PieceNode, places: readonly string[]): PieceNode | null {
+  if (p.anchor === null) return p;
+  const name = p.label.split(" · ")[0] ?? "";
+  if (places.includes(name))
+    return { ...p, anchor: null, kind: "placeholder", label: name, box: null };
+  if (name === "text box" && p.box !== null)
+    return { ...p, anchor: null, kind: "text box", label: name };
+  return null;
+}
+
+export function newSlide(
+  file: string,
+  doc: SlideDoc,
+  layouts: Readonly<Record<string, readonly string[]>>,
+  problems: Problem[],
+): NewSlide {
+  const layout = doc.head?.layout ?? null;
+  const at = { file, line: 1 };
+  if (layout === null) {
+    problems.push({
+      at,
+      why: 'a new slide\'s file starts with its layout: `# slide · layout "Title and Content"` (theme.md lists them)',
+    });
+    return { add: null, follow: [], title: "untitled" };
+  }
+  const places = layouts[layout];
+  if (places === undefined) {
+    problems.push({ at, why: `no layout is named "${layout}": theme.md lists the layouts` });
+    return { add: null, follow: [], title: "untitled" };
+  }
+  const token = newToken(file);
+  const fill: Record<string, FillValue> = {};
+  const pieces: PieceNode[] = [];
+  const others: PieceNode[] = [];
+  for (const piece of doc.pieces) {
+    const p = asNew(piece, places);
+    if (p === null) {
+      problems.push({
+        at: { file, line: piece.line },
+        why: `{${piece.anchor ?? ""}} is a piece of another slide: a new slide takes its placeholders' words and new pieces, not a copy of a picture, group, table or chart`,
+      });
+      continue;
+    }
+    if (p.kind !== "placeholder") {
+      others.push(p);
+      continue;
+    }
+    if (!places.includes(p.label)) {
+      problems.push({
+        at: { file, line: p.line },
+        why: `"${p.label}" is no placeholder of the layout "${layout}", whose placeholders are ${places.join(", ")}`,
+      });
+      continue;
+    }
+    const f = fillOf(p, file, problems);
+    if (f !== null && "pieces" in f) pieces.push(f.pieces);
+    else if (f !== null) fill[p.label] = f.fill;
+  }
+  const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
+  const title = typeof fill.title === "string" ? fill.title : null;
+  // Its section is set with the deck's others once every slide is in place (sections.ts).
+  const add = change(
+    at,
+    `slide added from layout "${layout}"${title === null ? "" : `: ${q(title)}`}`,
+    "deck.slides",
+    { add: layout, fill, ...(notes === "" ? {} : { notes }) },
+    [],
+    token,
+  );
+  const ctx = { file, slide: token, after: file };
+  const shapes = pieces.length === 0 ? null : shapesOp(ctx, pieces, problems);
+  // An add takes no `hidden`: a head that says it hides the slide once it is added.
+  const hide =
+    doc.head?.hidden === true
+      ? [
+          change(
+            at,
+            "the new slide hidden",
+            "deck.slides",
+            { hide: token, expect: title ?? "untitled" },
+            [token],
+            token,
+            file,
+          ),
+        ]
+      : [];
+  return {
+    add,
+    follow: [...(shapes === null ? [] : [shapes]), ...newBlocks(ctx, others, problems), ...hide],
+    title: title ?? "untitled",
+  };
+}

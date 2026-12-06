@@ -1,0 +1,147 @@
+// Look words format.md shows and a save does not set: a line that states them as its cells have them is written,
+// and a line that asks to change one is told where it can be set. The receipt's line of cells unlike their column
+// names the look each has in the saved file.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { XSheet, type XStyle } from "@agentic-office/bench/generator/xlsx";
+import { afterEach, describe, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies } from "./testing/files.ts";
+import { modelOf } from "./xlsx/layout.ts";
+
+afterEach(removeCopies);
+
+const NO_RENDERER = { PATH: "" };
+type Font = NonNullable<XStyle["font"]>;
+
+/** Sheet "Costs" in Arial, which the book's own font is not: a title, a header, and nine rows of items. */
+function costs(): XSheet {
+  const s = new XSheet("Costs");
+  const arial = (more: Font = {}): Font => ({
+    name: "Arial",
+    size: 10,
+    ...more,
+  });
+  s.put(1, 1, { v: "Costs", s: { font: arial({ size: 14, bold: true }) } });
+  s.line(
+    3,
+    1,
+    ["Item", "Qty", "Rate"].map((v) => ({ v, s: { font: arial({ bold: true }) } })),
+  );
+  for (let r = 4; r <= 12; r++)
+    s.line(r, 1, [
+      { v: `item ${r}`, s: { font: arial() } },
+      { v: r * 100, s: { font: arial(), numFmt: "#,##0" } },
+      { v: r / 100, s: { font: arial(), numFmt: "0.00%" } },
+    ]);
+  return s;
+}
+
+/** Opens the book, gives format.md's text to `edit`, and saves. */
+async function saveLooks(
+  sheets: readonly XSheet[],
+  edit: (text: string) => string,
+): Promise<{ readonly file: string; readonly exit: number; readonly text: string }> {
+  const file = bookFile("Book.xlsx", sheets);
+  expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+  const format = join(`${file}.ao`, "format.md");
+  const was = readFileSync(format, "utf8");
+  const now = edit(was);
+  expect(now).not.toBe(was);
+  writeFileSync(format, now);
+  const saved = await runAo(["save", file], NO_RENDERER);
+  return { file, exit: saved.exit, text: saved.text };
+}
+
+const fillOf = (file: string, row: number, col: number): string | null => {
+  const m = modelOf(new Uint8Array(readFileSync(file)));
+  if (typeof m === "string") throw new Error(m);
+  const c = m.model.sheets[0]?.cells.get(row, col);
+  return c === undefined ? null : (m.model.styles.classOf(c.xf)?.fill ?? null);
+};
+
+describe("a look line's shown words", () => {
+  it("writes a new line that states the size and font its cells have", async () => {
+    const s = await saveLooks([costs()], (t) =>
+      t.replace(/\n$/u, "\nB6: number #,##0 · fill FFC7CE · size 10 · font Arial\n"),
+    );
+    expect({ exit: s.exit, refused: s.text.match(/^.*shown.*$/gmu) ?? [] }).toEqual({
+      exit: 0,
+      refused: [],
+    });
+    expect(fillOf(s.file, 6, 2)).toBe("FFC7CE");
+  });
+
+  it("keeps the size and font of a line split in parts that each state them", async () => {
+    const s = await saveLooks([costs()], (t) =>
+      t.replace(
+        /^B4:B12: number #,##0 · size 10 · font Arial$/mu,
+        [
+          "B4:B5: number #,##0 · size 10 · font Arial",
+          "B6: number #,##0 · fill FFC7CE · size 10 · font Arial",
+          "B7:B12: number #,##0 · size 10 · font Arial",
+        ].join("\n"),
+      ),
+    );
+    expect({ exit: s.exit, refused: s.text.match(/^.*shown.*$/gmu) ?? [] }).toEqual({
+      exit: 0,
+      refused: [],
+    });
+    expect(fillOf(s.file, 6, 2)).toBe("FFC7CE");
+  });
+
+  it("names a cell whose whole look a line asks for, and that no line does when no cell has it", async () => {
+    const s = await saveLooks([costs()], (t) =>
+      t.replace(/\n$/u, "\nB8: bold · size 14 · font Arial\nB9: italic · size 9\n"),
+    );
+    expect(s.exit).toBe(1);
+    expect(s.text).toMatch(/^- format\.md line \d+: B8: .*"size 14".*`B8: like A1`/mu);
+    expect(s.text).toMatch(/^- format\.md line \d+: B9: .*"size 9".*no line does/mu);
+  });
+
+  it("names another sheet's cell whose whole look a line asks for, and a like line copies it", async () => {
+    const plain = new XSheet("Plain");
+    plain.put(1, 1, { v: "Title" });
+    const asked = "A1: bold · size 14 · font Arial";
+    const s = await saveLooks([costs(), plain], (t) =>
+      t.replace(/^## Plain$/mu, `## Plain\n${asked}`),
+    );
+    expect(s.exit).toBe(1);
+    expect(s.text).toMatch(/^- format\.md line \d+: A1: .*`A1: like Costs!A1`/mu);
+    const format = join(`${s.file}.ao`, "format.md");
+    // The save wrote the line's bold and laid format.md out anew: Plain's A1 line is `A1: bold` now.
+    const [costsPart = "", plainPart = ""] = readFileSync(format, "utf8").split("## Plain\n");
+    const liked = plainPart.replace(/^A1: .*$/mu, "A1: like Costs!A1");
+    expect(liked).not.toBe(plainPart);
+    writeFileSync(format, `${costsPart}## Plain\n${liked}`);
+    expect((await runAo(["save", s.file], NO_RENDERER)).exit).toBe(0);
+    expect(readFileSync(format, "utf8").split("## Plain\n")[1]).toMatch(
+      /^A1: bold · size 14 · font Arial$/mu,
+    );
+  });
+});
+
+describe("the receipt's line of cells unlike their column", () => {
+  it("names the look a cell has in the saved file", async () => {
+    // B2's new look is first met above C2's, so a fresh read of the saved file numbers the looks otherwise than
+    // the save's session did.
+    const s = new XSheet("Items");
+    s.line(
+      1,
+      1,
+      ["Item", "Qty", "Rate"].map((v) => ({ v, s: { font: { bold: true } } })),
+    );
+    for (let r = 2; r <= 10; r++)
+      s.line(r, 1, [
+        { v: `item ${r}` },
+        { v: r * 100, s: { numFmt: "#,##0" } },
+        { v: r / 100, s: { numFmt: "0.00%", font: { italic: true } } },
+      ]);
+    const saved = await saveLooks([s], (t) =>
+      t.replace(/\n$/u, "\nB2: number #,##0 · fill FFC7CE\n"),
+    );
+    expect(saved.exit).toBe(0);
+    expect(saved.text).toContain("Items!B2 has the look number #,##0 · fill FFC7CE");
+  });
+});

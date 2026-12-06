@@ -1,0 +1,233 @@
+// ao open, save and close on a PDF, each one turn of the file's session. Open lays the folder out and prints its
+// guide and, when short, fields.md and notes.md; again on an unchanged file it keeps the agent's edits, and on a file
+// a person changed it lays the file out anew with the agent's field edits carried over where the person left that
+// field as it was. Save writes the changed lines, prints the receipt and lays the folder out again, with each line it
+// did not write kept as the agent wrote it; it refuses when the file changed since the layout. With --close it draws
+// no pages, and the folder goes once every line is written.
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fieldsDiff, notesDiff } from "@agentic-office/service/ao/pdf";
+import { limitOf, undrawn, type Limit } from "../limit.ts";
+import { aoPorts } from "../ports.ts";
+import { newHost } from "@agentic-office/host/session";
+import { pathsOf, readHost, readUndos, writeUndos, type HostRecord, type Paths } from "@agentic-office/host/state";
+import { filesUnder } from "@agentic-office/host/store";
+import { closedAfter, closeFolder, type Said } from "../verbs.ts";
+import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
+import {
+  folderText,
+  layoutOf,
+  readBase,
+  unsavedOf,
+  writeLayout,
+  type Layout,
+  type PdfBase,
+} from "./folder.ts";
+import { carriedOver, drawnLines, keptLines, openedLines } from "./lines.ts";
+import { drawPages } from "./look.ts";
+import { pdfReceipt } from "./receipt.ts";
+import { sendFills, sendNotes } from "./send.ts";
+
+const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
+const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
+  ...h,
+  author: author ?? h.author,
+});
+
+/** A file of at most this many pages is drawn at each open and save, so a look at it is one read. */
+const DRAWN = 4;
+
+/**
+ * The lines that name the pages drawn into `<file>.pages/` when the file has at most DRAWN of them, and those time ran
+ * out for; none otherwise. Its turn is closed: no call waits behind a drawing the limit left behind.
+ */
+async function drawnBy(t: PdfTurn, p: Paths, pageCount: number, limit: Limit): Promise<string[]> {
+  if (pageCount > DRAWN) return [];
+  const d = await drawPages(t, `${p.file}.pages`, pageCount, limit);
+  if (typeof d === "string") return [];
+  return [
+    ...drawnLines(d.paths),
+    ...(d.late.length === 0 ? [] : [undrawn("page", d.late, p.file)]),
+  ];
+}
+
+/** The file laid out as it is on disk now, from the projection whole, and its pages drawn when few. */
+async function laidOut(
+  p: Paths,
+  host: HostRecord,
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<{ readonly layout: Layout; readonly drawn: string[] }> {
+  const ports = aoPorts(env, null, limit);
+  try {
+    const t = openPdfTurn(p, host, ports);
+    const version = t.door.onDisk().version;
+    const x = await wholeProjection(t);
+    await t.close();
+    const drawn = await drawnBy(t, p, x.facts.pageCount, limit);
+    return { layout: layoutOf(p.name, version, x), drawn };
+  } finally {
+    await ports.close();
+  }
+}
+
+export async function pdfOpen(
+  file: string,
+  author: string | null,
+  fresh: boolean,
+  env: NodeJS.ProcessEnv,
+  limit: Limit = limitOf(env),
+): Promise<Said> {
+  const p = pathsOf(file);
+  if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
+  const host = readHost(p);
+  if (host === null && existsSync(p.folder))
+    return said(
+      2,
+      `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
+    );
+  if (fresh) for (const path of filesUnder(p.folder)) rmSync(join(p.folder, path));
+  const h = withAuthor(host ?? newHost(), author);
+  const base = fresh ? null : readBase(p);
+  let layout: Layout;
+  let drawn: string[];
+  try {
+    ({ layout, drawn } = await laidOut(p, h, env, limit));
+  } catch (error) {
+    if (error instanceof PdfUnreadable)
+      return said(2, `ao: ${p.name} cannot be opened: ${error.message}`);
+    throw error;
+  }
+  if (base === null) {
+    writeLayout(p, layout);
+    const first = fresh
+      ? `The folder was laid out anew from ${p.name}; edits no save took are gone.`
+      : null;
+    return said(0, ...(first === null ? [] : [first]), ...openedLines(p, layout), ...drawn);
+  }
+  const edits = unsavedOf(p, base);
+  if (base.version === layout.base.version) {
+    writeLayout(p, layout, new Map(edits.flatMap((path) => keptText(p, base, path))));
+    const state =
+      edits.length === 0
+        ? `${p.name} has not changed since the folder was laid out.`
+        : `${p.folder}/ holds edits no save took: ${edits.join(", ")}. ${p.name} has not changed since.`;
+    return said(0, state, ...openedLines(p, layout), ...drawn);
+  }
+  const carried = carriedOver(p, base, layout);
+  writeLayout(p, layout, carried.keep);
+  return said(
+    0,
+    `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is${carried.keep.size === 0 ? "" : ", with your unsaved edits"}.`,
+    ...carried.lost,
+    ...openedLines(p, layout),
+    ...drawn,
+  );
+}
+
+const keptText = (p: Paths, base: PdfBase, path: string): [string, string][] =>
+  path === "fields.md" || path === "notes.md" ? [[path, folderText(p, base, path)]] : [];
+
+export async function pdfSave(
+  file: string,
+  author: string | null,
+  env: NodeJS.ProcessEnv,
+  close = false,
+  limit: Limit = limitOf(env),
+): Promise<Said> {
+  const s = await saved(file, author, env, close, limit);
+  return close ? closedAfter(file, s) : s;
+}
+
+async function saved(
+  file: string,
+  author: string | null,
+  env: NodeJS.ProcessEnv,
+  close: boolean,
+  limit: Limit,
+): Promise<Said> {
+  const p = pathsOf(file);
+  if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
+  const host = readHost(p);
+  const base = readBase(p);
+  if (host === null || base === null)
+    return said(2, `ao: no folder for ${p.name}: run ao open first`);
+  const [fieldsNow, notesNow] = [folderText(p, base, "fields.md"), folderText(p, base, "notes.md")];
+  const fd = fieldsDiff(fieldsNow, base.fields);
+  const nd = notesDiff(notesNow, base.notes);
+  const problems = [...fd.problems, ...nd.problems];
+  if (fd.fills.length + fd.places.length + nd.notes.length + problems.length === 0)
+    return said(0, `Nothing to save: no line of fields.md or notes.md differs from ${p.name}.`);
+  const h = withAuthor(host, author);
+  const ports = aoPorts(env, null, limit);
+  try {
+    const t = openPdfTurn(p, h, ports);
+    const before = t.door.onDisk().version;
+    if (before !== base.version) {
+      await t.close();
+      return said(
+        1,
+        `Not saved: ${p.name} changed on disk since the folder was laid out, and nothing was written. Run ao open on it to bring those changes into the folder; your edits stay.`,
+      );
+    }
+    const read = await t.s.read({ part: "facts" }, t.call(), t.render);
+    if ("outcome" in read)
+      throw new Error(`the save could not read ${p.name}: ${read.reason.code}`);
+    const fills = await sendFills(t, fd.fills, read.projection.facts.draft);
+    const notes = await sendNotes(t, [...fd.places, ...nd.notes], fills.draft);
+    await t.s.closeTurn("end_of_turn");
+    const x = await wholeProjection(t);
+    await t.close([before]);
+    const drawn =
+      close || (fills.applied === null && notes.applied === null)
+        ? []
+        : await drawnBy(t, p, x.facts.pageCount, limit);
+    const after = t.door.onDisk().version;
+    if (after !== before) writeUndos(p, [...readUndos(p), { before, after }]);
+    const lines = fieldsNow.split("\n");
+    const lineOf = (anchor: string): number | null => {
+      const k = lines.findIndex((l) => l.startsWith(`{${anchor}}`));
+      return k < 0 ? null : k + 1;
+    };
+    const receipt = pdfReceipt({
+      name: p.name,
+      fills,
+      notes,
+      problems,
+      gone: fd.gone,
+      entries: base.fields,
+      lineOf,
+      author: noteAuthor(h),
+    });
+    const layout = layoutOf(p.name, t.door.onDisk().version, x);
+    const kept = keptLines({ fieldsNow, notesNow, layout, problems, fills, notes });
+    writeLayout(p, layout, kept);
+    const all = fills.refused.length + notes.refused.length + problems.length === 0;
+    return said(
+      all ? 0 : 1,
+      receipt.text,
+      ...drawn,
+      ...(kept.size === 0
+        ? []
+        : [`Kept as you wrote them, to fix: ${[...kept.keys()].join(", ")}.`]),
+      ...(receipt.left.length === 0 ? [] : ["", ...receipt.left]),
+    );
+  } finally {
+    await ports.close();
+  }
+}
+
+export function pdfClose(file: string, discard: boolean): Said {
+  const p = pathsOf(file);
+  if (!existsSync(p.folder)) return said(0, `Nothing to close: ${p.name} has no folder.`);
+  if (readHost(p) === null)
+    return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
+  const base = readBase(p);
+  const edits = discard || base === null ? [] : unsavedOf(p, base);
+  if (edits.length > 0)
+    return said(
+      1,
+      `Not closed: ${p.folder}/ holds edits no save took: ${edits.join(", ")}. Run ao save first, or ao close --discard to drop them.`,
+    );
+  return said(0, closeFolder(p));
+}

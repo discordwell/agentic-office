@@ -1,0 +1,38 @@
+// core/fit: the metrics source over the fonts' generated table, text layout, autofit, geometry with group
+// transforms, overlap and off-slide, computed in process with no render. Pack 1 is the common Microsoft faces with
+// the open clones that share their widths; pack 2 is more faces, measured through their clones.
+export { fitBody, type AutofitOutcome, type Fitted } from "./autofit.ts";
+export { SINGLE_LINE_EM } from "./calibration.ts";
+export { classOf, type FaceClass } from "./classes.ts";
+export { fallbackMetrics, packFace, packMetrics, type PackFace } from "./fonts.ts";
+export {
+  apply,
+  boundsOf,
+  compose,
+  frameOf,
+  groupAffine,
+  groupsAffine,
+  groupsOf,
+  invert,
+  mapBox,
+  memberBox,
+  memberMove,
+  memberPlace,
+  type Affine,
+  type Frame,
+  type Point,
+} from "./geometry.ts";
+export { fitShare, layoutBody, type BodyLayout, type LayoutOptions } from "./layout.ts";
+export {
+  intersect,
+  offSlide,
+  overlaps,
+  union,
+  type OffSlide,
+  type OverlapFlag,
+  type PieceExtent,
+  type Side,
+} from "./overlap.ts";
+export type { BodySettings } from "./settings.ts";
+export { fitSlide, hasText, type BodyFit, type SlideFit } from "./slide.ts";
+export { textAreaInset } from "./text-area.ts";

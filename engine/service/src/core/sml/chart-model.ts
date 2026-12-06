@@ -1,0 +1,32 @@
+// A chart frame of a sheet's drawing as the workbook model holds it (core/sml/charts.ts reads it).
+import type { Area, ChartKind, PartName } from "@agentic-office/types";
+
+/** A series' references as stored, "Summary!$C$4:$C$10"; a typed name or value in quotes; null when it has none. */
+export interface ChartSeriesModel {
+  readonly name: string | null;
+  readonly categories: string | null;
+  readonly values: string | null;
+}
+/** One chart frame of a sheet's drawing (core/sml/charts.ts). kind null: the core keeps it as it is, for `why`. */
+export interface ChartModel {
+  /** From 1, in the drawing's order. */
+  readonly n: number;
+  readonly drawing: PartName;
+  /** The relationship id the frame names in the drawing. */
+  readonly rid: string;
+  readonly part: PartName;
+  /** The cells its anchor spans, from 1; null for an absolute anchor. */
+  readonly at: Area | null;
+  /** The plot elements' local names: "barChart". */
+  readonly plots: readonly string[];
+  readonly kind: ChartKind | null;
+  readonly why: string | null;
+  readonly title: string | null;
+  readonly series: readonly ChartSeriesModel[];
+  /** Its axis titles; null when it has none. */
+  readonly axes: { readonly categories: string | null; readonly values: string | null } | null;
+  /** Its legend's c:legendPos; null when it has no legend. */
+  readonly legend: string | null;
+  /** Where the labels of its axis across sit, c:tickLblPos, "nextTo" when stated nowhere; null with no such axis. */
+  readonly tickLabels: string | null;
+}

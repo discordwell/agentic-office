@@ -1,0 +1,161 @@
+// The paragraph properties the tools read and set: spacing before and after, line spacing, keep with next, alignment
+// (ECMA-376 17.3.1.33) and the indent, as one w:pPr states them and as a style chain resolves them over the document
+// defaults (styles.ts styleParaProps), each attribute on its own, the last level winning. The border's sides each on
+// its own too, and the fill.
+import type { ParagraphBorder } from "@agentic-office/types";
+import { attr, child, intAttr, toggleOn, type Named } from "../wml/names.ts";
+import { readBorders, type Borders } from "./borders.ts";
+
+export type LineRule = "auto" | "exact" | "atLeast";
+
+/** In twentieths of a point, except `line` under rule "auto": 240ths of a line. `first`: firstLine, or -hanging. */
+export interface ParaProps {
+  readonly before?: number;
+  readonly after?: number;
+  readonly line?: number;
+  readonly lineRule?: LineRule;
+  readonly keepNext?: boolean;
+  /** w:pageBreakBefore: the paragraph starts a new page. */
+  readonly pageBreak?: boolean;
+  /** w:jc's value: "left", "center", "right", "both", "start", "end" and the others of ST_Jc. */
+  readonly align?: string;
+  readonly left?: number;
+  readonly right?: number;
+  readonly first?: number;
+  /** The border's sides stated, each on its own. */
+  readonly borders?: Borders;
+  /** The fill, upper-case hex, or "none". */
+  readonly fill?: string;
+}
+
+/** A paragraph's sides, in w:pBdr's order. */
+const EDGES = ["top", "left", "bottom", "right"] as const;
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+const RULES: ReadonlySet<string> = new Set(["auto", "exact", "atLeast"]);
+
+/** The first of the attributes that is an integer. */
+const intOf = (n: Named, el: number, names: readonly string[]): number | undefined => {
+  for (const name of names) {
+    const v = intAttr(n, el, "w", name);
+    if (v !== null) return v;
+  }
+  return undefined;
+};
+
+/** What one w:pPr (-1: none) states of these properties. */
+export function readParaProps(n: Named, pPr: number): ParaProps {
+  const out: Mutable<ParaProps> = {};
+  if (pPr < 0) return out;
+  const spacing = child(n, pPr, "w:spacing");
+  if (spacing >= 0) {
+    const set = <K extends "before" | "after" | "line">(k: K, v: number | undefined): void => {
+      if (v !== undefined) out[k] = v;
+    };
+    set("before", intOf(n, spacing, ["before"]));
+    set("after", intOf(n, spacing, ["after"]));
+    set("line", intOf(n, spacing, ["line"]));
+    const rule = attr(n, spacing, "w", "lineRule");
+    if (rule !== undefined && RULES.has(rule)) out.lineRule = rule as LineRule;
+  }
+  const keep = child(n, pPr, "w:keepNext");
+  if (keep >= 0) out.keepNext = toggleOn(n, keep);
+  const page = child(n, pPr, "w:pageBreakBefore");
+  if (page >= 0) out.pageBreak = toggleOn(n, page);
+  const jc = attr(n, child(n, pPr, "w:jc"), "w", "val");
+  if (jc !== undefined) out.align = jc;
+  const bdr = child(n, pPr, "w:pBdr");
+  if (bdr >= 0) out.borders = readBorders(n, bdr);
+  const shd = child(n, pPr, "w:shd");
+  if (shd >= 0) out.fill = fillOf(n, shd);
+  const ind = child(n, pPr, "w:ind");
+  if (ind >= 0) {
+    const left = intOf(n, ind, ["left", "start"]);
+    const right = intOf(n, ind, ["right", "end"]);
+    const hanging = intOf(n, ind, ["hanging"]);
+    const first = hanging === undefined ? intOf(n, ind, ["firstLine"]) : -hanging;
+    if (left !== undefined) out.left = left;
+    if (right !== undefined) out.right = right;
+    if (first !== undefined) out.first = first;
+  }
+  return out;
+}
+
+/** A w:shd's fill; auto or none is no fill. */
+function fillOf(n: Named, shd: number): string {
+  const fill = (attr(n, shd, "w", "fill") ?? "auto").toUpperCase();
+  return fill === "AUTO" || attr(n, shd, "w", "val") === "nil" ? "none" : fill;
+}
+
+/** `over` stated over `base`, property by property; a border side by side. */
+export const mergePara = (base: ParaProps, over: ParaProps): ParaProps => {
+  const merged = { ...base, ...over };
+  return base.borders === undefined || over.borders === undefined
+    ? merged
+    : { ...merged, borders: { ...base.borders, ...over.borders } };
+};
+
+/** The border the sides draw, as one word, and its colour: the first drawn side's. */
+export function borderOf(p: ParaProps): {
+  readonly sides: ParagraphBorder | "other";
+  readonly color: string;
+} {
+  const drawn = EDGES.filter((s) => {
+    const val = p.borders?.[s]?.val;
+    return val !== undefined && val !== "nil" && val !== "none";
+  });
+  const first = drawn[0] === undefined ? undefined : p.borders?.[drawn[0]];
+  const color = (first?.color ?? "auto").toUpperCase();
+  return { sides: KINDS[drawn.join(" ")] ?? "other", color };
+}
+
+/** The sides each border kind draws, as borderOf joins them. */
+const KINDS: Readonly<Record<string, ParagraphBorder>> = {
+  "": "none",
+  "top left bottom right": "box",
+  top: "top",
+  bottom: "bottom",
+  left: "left",
+};
+
+/** A paragraph format's border and fill, which `holds` also checks. */
+export interface LookSet {
+  readonly border?: { readonly sides: ParagraphBorder; readonly color: string };
+  readonly shade?: string;
+}
+
+/** True when `now` has the border and fill `set` names; a border of no sides has no colour to match. */
+function looksHold(now: ParaProps, set: LookSet): boolean {
+  const border = borderOf(now);
+  const want = set.border;
+  const bordered =
+    want === undefined ||
+    (border.sides === want.sides &&
+      (want.sides === "none" || border.color === want.color.toUpperCase()));
+  return bordered && (set.shade === undefined || (now.fill ?? "none") === set.shade);
+}
+
+/** ST_Jc values a reader takes for left alignment. */
+const LEFT = new Set(["left", "start"]);
+
+/** True when `now` already has every value `set` names, `line` under rule auto; no alignment reads as left. */
+export function holds(
+  now: ParaProps,
+  set: Pick<ParaProps, "before" | "after" | "line" | "keepNext" | "pageBreak" | "align"> & LookSet,
+): boolean {
+  const align = now.align === undefined || LEFT.has(now.align) ? "left" : now.align;
+  return (
+    looksHold(now, set) &&
+    (set.pageBreak === undefined || (now.pageBreak === true) === set.pageBreak) &&
+    (set.before === undefined || (now.before ?? 0) === set.before) &&
+    (set.after === undefined || (now.after ?? 0) === set.after) &&
+    (set.line === undefined ||
+      ((now.lineRule ?? "auto") === "auto" && (now.line ?? 240) === set.line)) &&
+    (set.keepNext === undefined || (now.keepNext === true) === set.keepNext) &&
+    (set.align === undefined || align === set.align)
+  );
+}
+
+/** True when the indent is not zero on some side or on the first line. */
+export const indented = (p: ParaProps): boolean =>
+  (p.left ?? 0) !== 0 || (p.right ?? 0) !== 0 || (p.first ?? 0) !== 0;

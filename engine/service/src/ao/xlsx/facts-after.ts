@@ -1,0 +1,254 @@
+// What a workbook save did beyond the lines it wrote, in the folder's words: what an insert or a delete moved with
+// it, every cell that now shows an error, values left for Excel, widths and heights the tools set, notes the engine
+// adds to a write (a value off a cell's list, a table column to name), and charts redrawn.
+import { printPagesText, type SheetApplied } from "@agentic-office/contracts";
+import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.ts";
+import type { WorkbookModel } from "../../core/sml/index.ts";
+import { columnNumber, parseA1 } from "@agentic-office/types";
+import { departedLines } from "./departs.ts";
+
+type Note = SheetApplied["notes"][number];
+
+const counted = (n: number, one: string, many: string): string[] =>
+  n === 0 ? [] : [`${n} ${n === 1 ? one : many}`];
+
+function structureLines(a: SheetApplied): string[] {
+  return a.structure.map((s) => {
+    const r = s.rewritten;
+    const moved = [
+      ...counted(r.formulas, "formula", "formulas"),
+      ...counted(r.names, "name", "names"),
+      ...counted(r.tables, "table", "tables"),
+      ...counted(
+        r.ranges,
+        "range of formats, lists or filters",
+        "ranges of formats, lists and filters",
+      ),
+      ...counted(r.keptParts, "chart or other part", "charts and other parts"),
+    ];
+    const widened = s.widened.map((w) => `${w.at} to ${w.to}`);
+    return [
+      `${s.what}: ${s.moved}`,
+      ...(moved.length === 0 ? [] : [`moved with it: ${moved.join(", ")}`]),
+      ...(widened.length === 0
+        ? []
+        : [
+            `grown to take the rows: ${widened.slice(0, 8).join(", ")}${widened.length > 8 ? ` and ${widened.length - 8} more` : ""}`,
+          ]),
+      ...(s.removed.length === 0 ? [] : [`gone with it: ${s.removed.join(", ")}`]),
+      // The sheet session says "classes" for the looks a new row copies; the folder says looks.
+      ...s.facts.map((f) => f.replace(/^classes from/u, "looks from")),
+    ].join("; ");
+  });
+}
+
+/**
+ * The formulas either side of a typed value: "of one pattern" only when they match once moved to one cell; the engine
+ * calls them one pattern when only their numbers differ (WORKDAY(GoLive,-3,…) and WORKDAY(GoLive,-1,…)), and then
+ * both are named, so the reader sees the step between them.
+ */
+function besideText(
+  n: Extract<Note, { note: "typed_among_formulas" }>,
+  after: WorkbookModel,
+): string {
+  if (n.beside === null) return "";
+  const p = parseA1(n.at);
+  const sheet = p.ok ? after.sheets.find((s) => s.name === (p.sheet ?? s.name)) : undefined;
+  const [a, z] = n.beside.cells.split(" and ").map((x) => {
+    const q = parseA1(x);
+    return q.ok ? sheet?.cells.get(q.range.top, q.range.left) : undefined;
+  });
+  const [fa, fz] = [a?.formula, z?.formula];
+  if (fa == null || fz == null || fa.relative === fz.relative)
+    return `, between ${n.beside.cells}, formulas of one pattern (the first holds ${n.beside.formula})`;
+  return `, between ${n.beside.cells}, formulas alike but for their numbers (=${fa.stored} and =${fz.stored})`;
+}
+
+function ruleLine(n: Extract<Note, { note: "rule_extended" }>): string {
+  const what = n.what === "conditional" ? "conditional format" : "drop-down list";
+  return n.to === ""
+    ? `the ${what} of ${n.from} is removed`
+    : `the ${what} of ${n.from} now covers ${n.to}`;
+}
+
+/**
+ * Whether a cell a call found off its list is off it in the saved workbook too: a list given that choice, or a cell
+ * its range reads written, in the same save is checked against the list as the save leaves it.
+ */
+function stillOff(n: Extract<Note, { note: "outside_validation" }>, after: WorkbookModel): boolean {
+  const p = parseA1(n.at);
+  const sheet = p.ok ? after.sheets.find((s) => s.name === p.sheet) : undefined;
+  if (!p.ok || sheet === undefined) return true;
+  const [row, col] = [p.range.top, p.range.left];
+  const v = validationAt(sheet, row, col);
+  const c = sheet.cells.get(row, col);
+  const value = c === undefined ? null : valueOf(c);
+  if (v === null || value === null || value.kind === "error") return true;
+  return takes(after, sheet, v, value) !== true;
+}
+
+function offLine(
+  n: Extract<Note, { note: "outside_validation" }>,
+  after: WorkbookModel,
+): string | null {
+  if (n.cells === 1 && !stillOff(n, after)) return null;
+  const more = n.cells > 1 ? `, and ${n.cells - 1} more cells` : "";
+  return `${n.at} took ${n.sent}, which is not one of its list's choices (${n.rule}${more}): write one of them`;
+}
+
+function noteLine(n: Note, after: WorkbookModel): string | null {
+  switch (n.note) {
+    case "outside_validation":
+      return offLine(n, after);
+    case "table_reference":
+      return `${n.at} reads ${n.range}, all of a table's rows: name it ${n.use}, so a row added to the table counts`;
+    case "rule_extended":
+      // A list given other choices on its own cells says so on its line's receipt line.
+      return n.from === n.to ? null : ruleLine(n);
+    case "number_from_text":
+      return `${n.at} took "${n.from}" as the number ${n.to}`;
+    case "merged_anchor":
+      return `${n.from} is inside the merged block ${n.merge}: written to ${n.to}`;
+    case "range_not_widened":
+      return `${n.range} was not grown to take the new rows: check it`;
+    case "text_cut":
+      return `${n.at} shows about ${n.shows} of its ${n.of} characters in ${n.within}, the rest cut off: widen its column in format.md, or wrap it`;
+    case "typed_among_formulas": {
+      const who = n.cells === 1 ? `${n.at} holds` : `${n.at} and ${n.cells - 1} more cells hold`;
+      const held = n.held === null ? "" : ` in place of ${n.held}`;
+      return `${who} a typed value${held}${besideText(n, after)}`;
+    }
+    case "address_moved":
+    case "address_normalized":
+    case "calc_chain_removed":
+    case "field_alias":
+    case "function_case":
+    case "sheet_defaulted":
+    case "sheet_quoted":
+      // The folder sends addresses as laid out and the save maps them: these say nothing a reader acts on.
+      return null;
+  }
+}
+
+type Fact = SheetApplied["layout"][number];
+
+/** A widening that a later call of the save replaced, as a `widths` line does, is no longer true: the last word stands. */
+function stillWidened(f: Extract<Fact, { fact: "width" }>, after: WorkbookModel): boolean {
+  const sheet = after.sheets.find((s) => s.name === f.sheet);
+  const now =
+    sheet?.cols.get(columnNumber(f.cols.split(":")[0] ?? ""))?.size ?? sheet?.defaultWidth;
+  return now !== undefined && Math.abs(now - f.to) < 0.01;
+}
+
+/** Whether a text a call found cut off is still cut off in the saved workbook. */
+function stillCut(n: Extract<Note, { note: "text_cut" }>, after: WorkbookModel): boolean {
+  const p = parseA1(n.at);
+  const sheet = p.ok ? after.sheets.find((s) => s.name === p.sheet) : undefined;
+  const c = p.ok ? sheet?.cells.get(p.range.top, p.range.left) : undefined;
+  return sheet === undefined || c === undefined || cutOff(after, sheet, c);
+}
+
+/** What a call set so its sheet reads whole, as widenings and heights, and how each sheet prints, by sheet. */
+function layoutLines(
+  a: SheetApplied,
+  after: WorkbookModel,
+  printing: Map<string, string>,
+): { readable: string[]; other: string[] } {
+  const readable: string[] = [];
+  const other: string[] = [];
+  for (const f of a.layout) {
+    if (f.fact === "width" && f.why !== "set" && stillWidened(f, after))
+      readable.push(
+        `${f.sheet} column ${f.cols} widened from ${f.from} to ${f.to}, so ${f.why === "text" ? "its text shows whole" : "its values show, not ###"}`,
+      );
+    if (f.fact === "height")
+      readable.push(
+        `${f.sheet} rows ${f.rows.join(", ")} made ${f.to} pt tall, so their wrapped text shows whole`,
+      );
+    if (f.fact === "table") other.push(`${f.sheet}!${f.range} is now the table ${f.name}`);
+    // A later call of the save prints the sheet again: its pages are the save's last word.
+    if (f.fact === "print") printing.set(f.sheet, printLine(f));
+  }
+  return { readable, other };
+}
+
+/**
+ * How a sheet prints after the save set it up: pages across and down, the scale, and what sets the width when the
+ * print is small; for a new sheet's set-up that no line asked for, what was set and why.
+ */
+function printLine(f: Extract<SheetApplied["layout"][number], { fact: "print" }>): string {
+  const how = `${f.sheet} ${printPagesText(f.pages)}`;
+  if (f.set !== "default") return how;
+  const set = [
+    f.fitWidth ? "one page wide" : "as wide as its columns",
+    ...(f.landscape ? ["landscape"] : []),
+    ...(f.rows === null ? [] : [`prints row ${f.rows} atop each page`]),
+  ];
+  return `${how}. This save set it up as for every new sheet, ${set.join(" · ")}: change it on the sheet's line in book.md`;
+}
+
+export interface Facts {
+  readonly moved: string[];
+  readonly errors: string[];
+  /** Widths and heights the save set so the sheet reads whole. */
+  readonly readable: string[];
+  /** How each sheet a call printed prints after the save. */
+  readonly printing: string[];
+  readonly other: string[];
+  /** Why the engine left a formula cell with no value, by its address: the function or format it does not compute. */
+  readonly why: ReadonlyMap<string, string>;
+  /** Why a call's formulas were not worked out, when they were not. */
+  readonly notRun: string[];
+}
+
+/**
+ * What every applied call did besides its lines, each list in its order. Widths, cut text and pages are as the saved
+ * workbook `after` holds them; a later call's word on a cell or a sheet stands.
+ */
+export function factsAfter(applied: readonly SheetApplied[], after: WorkbookModel): Facts {
+  const out = { moved: [] as string[], errors: [] as string[], other: [] as string[] };
+  const readable: string[] = [];
+  const printing = new Map<string, string>();
+  const why = new Map<string, string>();
+  const notRun: string[] = [];
+  for (const a of applied) {
+    out.moved.push(...structureLines(a));
+    const r = a.recalc;
+    if (!r.ran) notRun.push(r.detail);
+    else {
+      out.errors.push(
+        ...r.newErrors.map(
+          (e) => `${e.at} ${e.error} ${e.formula}${e.cause === null ? "" : ` (${e.cause})`}`,
+        ),
+      );
+      for (const x of r.notComputed) why.set(x.at.replaceAll("$", ""), x.detail);
+    }
+    const laid = layoutLines(a, after, printing);
+    readable.push(...laid.readable);
+    // Text cut off by the next cell is under "Cut off in print now:" (cut.ts); a merge's own clip stays here.
+    out.other.push(
+      ...a.notes.flatMap((n) =>
+        n.note === "text_cut" && (!stillCut(n, after) || !n.within.includes(":"))
+          ? []
+          : (noteLine(n, after) ?? []),
+      ),
+      ...laid.other,
+    );
+  }
+  out.other.push(
+    ...departedLines(
+      after,
+      applied.flatMap((a) => a.departures.added),
+    ),
+  );
+  const once = (xs: readonly string[]): string[] => [...new Set(xs)];
+  return {
+    moved: out.moved,
+    errors: once(out.errors),
+    readable: once(readable),
+    printing: [...printing.values()],
+    other: once(out.other),
+    why,
+    notRun: once(notRun),
+  };
+}

@@ -1,0 +1,260 @@
+// Append-only styles: a new xf goes at the end of cellXfs, a new number format gets an id of at least 164 and above
+// every id in use, a new font or fill is appended when a format needs one, and each count moves. No existing entry
+// changes, so every cell that shares an xf keeps sharing it. cellStyleXfs and dxfs are untouched. An entry
+// equal to the one a format asks for is reused, so a format applied twice adds nothing.
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { FormatProps, PartName, XfIndex } from "@agentic-office/types";
+import { partXml, relationshipsOf, type PartEdit } from "../opc/index.ts";
+import { formatCode, type WorkbookModel } from "../sml/index.ts";
+import {
+  attributesOf,
+  childElements,
+  elementRange,
+  localName,
+  spliceXml,
+  tagName,
+  TOKEN,
+  type XmlSplice,
+  type XmlTokens,
+} from "../xml/index.ts";
+import { el, keyOf, readEl, withAttr, withKid, writeEl, type El } from "./elements.ts";
+
+const FIRST_CUSTOM = 164;
+// Built-in ids whose code is the same in every language: 5 to 8, 14 and 22 follow the system's settings.
+const FIXED_BUILTINS = [
+  0, 1, 2, 3, 4, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 37, 38, 39, 40, 45, 46, 47, 48, 49,
+];
+// CT_Stylesheet's children in order, for a <numFmts> the part lacks.
+const AFTER_NUMFMTS = [
+  "fonts",
+  "fills",
+  "borders",
+  "cellStyleXfs",
+  "cellXfs",
+  "cellStyles",
+  "dxfs",
+];
+const FONT_TAIL = ["sz", "color", "name", "family", "charset", "scheme"];
+
+interface List {
+  readonly container: number | null;
+  readonly items: El[];
+  readonly base: number;
+  /** Each entry's key to its first index. */
+  readonly keys: Map<string, number>;
+}
+
+function listOf(t: XmlTokens, container: string, item: string): List {
+  const c = childElements(t, t.root).find((k) => localName(tagName(t, k)) === container);
+  const items =
+    c === undefined
+      ? []
+      : childElements(t, c)
+          .filter((k) => localName(tagName(t, k)) === item)
+          .map((k) => readEl(t, k));
+  const keys = new Map<string, number>();
+  for (const [i, e] of items.entries()) if (!keys.has(keyOf(e))) keys.set(keyOf(e), i);
+  return { container: c ?? null, items, base: items.length, keys };
+}
+
+/** "#1F4E79" or "1f4e79" as ARGB, or null when it is not six hex digits. */
+export function argbOf(color: string): string | null {
+  const m = /^#?([0-9A-Fa-f]{6})$/u.exec(color.trim());
+  return m === null ? null : `FF${(m[1] ?? "").toUpperCase()}`;
+}
+
+export class StyleWriter {
+  private readonly part: PartName | null;
+  private readonly tokens: XmlTokens | null;
+  private readonly xfs: List;
+  private readonly styleXfs: List;
+  private readonly fonts: List;
+  private readonly fills: List;
+  private readonly numFmts: Map<number, string>;
+  private readonly addedFmts: [number, string][] = [];
+
+  constructor(doc: OpenDocument, model: WorkbookModel) {
+    const rel = relationshipsOf(doc, model.part).find((r) => r.type.endsWith("/styles"));
+    this.part = rel?.part ?? null;
+    const read = this.part === null ? undefined : partXml(doc, this.part);
+    this.tokens = read?.ok === true ? read.xml.tokens : null;
+    const t = this.tokens;
+    const empty = (): List => ({ container: null, items: [], base: 0, keys: new Map() });
+    this.xfs = t === null ? empty() : listOf(t, "cellXfs", "xf");
+    this.styleXfs = t === null ? empty() : listOf(t, "cellStyleXfs", "xf");
+    this.fonts = t === null ? empty() : listOf(t, "fonts", "font");
+    this.fills = t === null ? empty() : listOf(t, "fills", "fill");
+    this.numFmts = new Map(model.styles.numFmts);
+  }
+
+  /** Whether the workbook has a styles part a format can add to. */
+  get writable(): boolean {
+    return this.tokens !== null && this.xfs.container !== null;
+  }
+
+  /** The id of a number format code: a fixed built-in, one the file has, or a new one. */
+  numFmtId(code: string): number {
+    for (const id of FIXED_BUILTINS) if (formatCode(id, new Map()) === code) return id;
+    for (const [id, c] of this.numFmts) if (c === code) return id;
+    const id = Math.max(FIRST_CUSTOM - 1, ...this.numFmts.keys()) + 1;
+    this.numFmts.set(id, code);
+    this.addedFmts.push([id, code]);
+    return id;
+  }
+
+  private index(list: List, entry: El): number {
+    const key = keyOf(entry);
+    const had = list.keys.get(key);
+    if (had !== undefined) return had;
+    const at = list.items.push(entry) - 1;
+    list.keys.set(key, at);
+    return at;
+  }
+
+  private fontWith(id: number, props: FormatProps): number {
+    let f = this.fonts.items[id] ?? el("font");
+    const flag = (name: string, on: boolean | undefined, before: readonly string[]): void => {
+      if (on !== undefined) f = withKid(f, name, on ? el(name) : null, before);
+    };
+    flag("b", props.bold, ["i", "strike", "u", ...FONT_TAIL]);
+    flag("i", props.italic, ["strike", "u", ...FONT_TAIL]);
+    if (props.color !== undefined) {
+      const argb = props.color === null ? null : argbOf(props.color);
+      f = withKid(
+        f,
+        "color",
+        argb === null ? null : el("color", { rgb: argb }),
+        FONT_TAIL.slice(2),
+      );
+    }
+    return this.index(this.fonts, f);
+  }
+
+  private fillWith(fill: string | null): number {
+    const argb = fill === null ? null : argbOf(fill);
+    if (argb === null) return 0;
+    const pattern = el("patternFill", { patternType: "solid" }, [
+      el("fgColor", { rgb: argb }),
+      el("bgColor", { indexed: "64" }),
+    ]);
+    return this.index(this.fills, el("fill", {}, [pattern]));
+  }
+
+  private aligned(x: El, props: FormatProps): El {
+    if (props.align === undefined && props.wrap === undefined) return x;
+    let a = x.kids.find((k) => k.name === "alignment") ?? el("alignment");
+    if (props.align !== undefined) a = withAttr(a, "horizontal", props.align);
+    if (props.wrap !== undefined) a = withAttr(a, "wrapText", props.wrap ? "1" : null);
+    const next = withKid(x, "alignment", a.attrs.size === 0 ? null : a, ["protection", "extLst"]);
+    return withAttr(next, "applyAlignment", "1");
+  }
+
+  /** The xf equal to `from` with these properties changed: an existing one, or a new one appended. */
+  withProps(from: XfIndex, props: FormatProps): XfIndex {
+    let x =
+      this.xfs.items[from] ??
+      this.xfs.items[0] ??
+      el("xf", { numFmtId: "0", fontId: "0", fillId: "0", borderId: "0", xfId: "0" });
+    const set = (attr: string, apply: string, value: number): void => {
+      x = withAttr(withAttr(x, attr, String(value)), apply, "1");
+    };
+    if (props.numberFormat !== undefined)
+      set("numFmtId", "applyNumberFormat", this.numFmtId(props.numberFormat));
+    if (props.bold !== undefined || props.italic !== undefined || props.color !== undefined)
+      set("fontId", "applyFont", this.fontWith(Number(x.attrs.get("fontId") ?? "0"), props));
+    if (props.fill !== undefined) set("fillId", "applyFill", this.fillWith(props.fill));
+    x = this.aligned(x, props);
+    return this.index(this.xfs, x) as XfIndex;
+  }
+
+  /** The xf equal to `look` with the fill and border of `frame`. */
+  withFrameOf(look: XfIndex, frame: XfIndex): XfIndex {
+    const x = this.xfs.items[look];
+    const f = this.xfs.items[frame];
+    if (x === undefined || f === undefined) return frame;
+    let next = x;
+    for (const [attr, apply] of [
+      ["fillId", "applyFill"],
+      ["borderId", "applyBorder"],
+    ] as const)
+      next = withAttr(
+        withAttr(next, attr, f.attrs.get(attr) ?? "0"),
+        apply,
+        f.attrs.get(apply) ?? null,
+      );
+    return this.index(this.xfs, next) as XfIndex;
+  }
+
+  /**
+   * The xf equal to `from` with its cell style's font and fill, so none of its own: Excel draws a table style's font
+   * colour and fill only where the cell's own equal its style's.
+   */
+  styleFontAndFill(from: XfIndex): XfIndex {
+    const x = this.xfs.items[from] ?? this.xfs.items[0];
+    if (x === undefined) return from;
+    const style = this.styleXfs.items[Number(x.attrs.get("xfId") ?? "0")];
+    let next = x;
+    for (const [attr, apply] of [
+      ["fontId", "applyFont"],
+      ["fillId", "applyFill"],
+    ] as const)
+      next = withAttr(withAttr(next, attr, style?.attrs.get(attr) ?? "0"), apply, null);
+    return this.index(this.xfs, next) as XfIndex;
+  }
+
+  /** The styles part with every appended entry and moved count, or null when nothing was appended. */
+  edit(): PartEdit | null {
+    const t = this.tokens;
+    const grew = [this.xfs, this.fonts, this.fills].some((l) => l.items.length > l.base);
+    if (t === null || this.part === null || (!grew && this.addedFmts.length === 0)) return null;
+    const name = tagName(t, t.root);
+    const p = name.slice(0, name.length - localName(name).length);
+    const splices: XmlSplice[] = [];
+    for (const l of [this.fonts, this.fills, this.xfs]) splices.push(...appended(t, l, p));
+    splices.push(...this.formats(t, p));
+    return { part: this.part, text: spliceXml(t.source, splices) };
+  }
+
+  private formats(t: XmlTokens, p: string): XmlSplice[] {
+    if (this.addedFmts.length === 0) return [];
+    const added = this.addedFmts.map(([id, code]) =>
+      el("numFmt", { numFmtId: String(id), formatCode: code }),
+    );
+    const list = listOf(t, "numFmts", "numFmt");
+    if (list.container !== null)
+      return appended(t, { ...list, items: [...list.items, ...added] }, p);
+    const next = childElements(t, t.root).find((k) =>
+      AFTER_NUMFMTS.includes(localName(tagName(t, k))),
+    );
+    const at = next === undefined ? (t.start[t.pair[t.root] ?? t.root] ?? 0) : (t.start[next] ?? 0);
+    const text = `<${p}numFmts count="${added.length}">${added.map((e) => writeEl(e, p)).join("")}</${p}numFmts>`;
+    return [{ from: at, to: at, text }];
+  }
+}
+
+/** The entries a list gained, before its end tag, and its count moved. */
+function appended(t: XmlTokens, l: List, p: string): XmlSplice[] {
+  if (l.container === null || l.items.length === l.base) return [];
+  const text = l.items
+    .slice(l.base)
+    .map((e) => writeEl(e, p))
+    .join("");
+  const out: XmlSplice[] = [];
+  const count = attributesOf(t, l.container).find((a) => a.name === "count");
+  if (t.kind[l.container] === TOKEN.empty) {
+    const r = elementRange(t, l.container);
+    const head = t.source.slice(r.from, r.to).replace(/\s*\/>$/u, "");
+    const counted =
+      count === undefined
+        ? head
+        : head.slice(0, count.valueStart - r.from) +
+          String(l.items.length) +
+          head.slice(count.valueEnd - r.from);
+    return [{ from: r.from, to: r.to, text: `${counted}>${text}</${tagName(t, l.container)}>` }];
+  }
+  if (count !== undefined)
+    out.push({ from: count.valueStart, to: count.valueEnd, text: String(l.items.length) });
+  const end = t.start[t.pair[l.container] ?? l.container] ?? 0;
+  out.push({ from: end, to: end, text });
+  return out;
+}

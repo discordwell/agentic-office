@@ -1,0 +1,10 @@
+APPLIED sheet.insert · 1 row · draft 1 → 2 · kept at once
+Lines row 187 inserted after row 186 ("Bioswale upkeep"), in region A4:F213
+  A187 "Storm" · B187 "Green infrastructure" · C187 $0 · D187 $125,000 · classes from row 186
+  filled from their columns: E187 =D187-C187 $125,000 · F187 =IF(C187=0,"",E187/C187) ""
+moved: rows 187 to 212 are now 188 to 213. The total row is 213
+references rewritten: 4 in the total row (C213 =SUM(C5:C212) and 3 more) · H2 =COUNTA(B5:B212) · conditional format F5:F212 · validation A5:A212
+recalculated: 4 cells changed · D213 (row 213 "Total", column D "FY27 request") $5,108,450 → $5,233,450 · E213 (row 213 "Total", column E "Change") $296,150 → $421,150 · F213 (row 213 "Total", column F "Change %") 6.2% → 8.8% · H2 (row 2 "Draft for council, 14 October 2026", column H) 207 → 208
+new errors: none · not computed: none
+turn so far: 2 changes landed · no refused calls open
+END applied · draft 2 · rows at and below 187 moved down 1 · use base 2 and the new addresses

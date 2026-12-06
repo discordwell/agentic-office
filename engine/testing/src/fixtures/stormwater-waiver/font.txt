@@ -1,0 +1,6 @@
+REFUSED pdf.fill · nothing was written · draft stays 0
+font_lacks_characters: {cae4zw} "1. Property owner name" draws in Helv, which has no glyph for "ễ" or "ị" in "Nguyễn Thị Hà". A viewer would show blanks there.
+Ask the user whether to write it without those characters, or leave the field for a person to fill.
+next: ask_user
+turn so far: 0 changes landed · 1 refused call open: call 2, pdf.fill on {cae4zw}
+END refused · nothing written · draft 0

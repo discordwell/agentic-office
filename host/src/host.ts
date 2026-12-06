@@ -1,0 +1,38 @@
+// The process's host: for the command line it is the disk itself. The file on disk is its own head, the side store
+// is a file of the state folder, LibreOffice is the one $SOFFICE or the PATH names, and the author is --author or
+// ao's own.
+import type { AoHost } from "@agentic-office/runtime/ao";
+import type { ToolActor } from "@agentic-office/ids";
+import { DiskSidecarStore } from "./sidecar.ts";
+import { sofficeOf, sofficeTransport } from "./soffice.ts";
+import { pathsOf } from "./state.ts";
+
+export const diskHost: AoHost = {
+  ready: () => Promise.resolve(),
+  made: () => Promise.resolve(null),
+  noConverter: () =>
+    process.platform === "darwin"
+      ? "no renderer found (no soffice on the PATH or in LibreOffice.app, and SOFFICE is not set)"
+      : "no renderer found (no soffice on the PATH, and SOFFICE is not set)",
+  actor: (asked): ToolActor => ({ principal: "local", kind: "agent", author: asked }),
+  store: () => null,
+  sidecar: (path) => new DiskSidecarStore(pathsOf(path)),
+  converter(env, limit) {
+    const soffice = sofficeOf(env);
+    return soffice === null ? null : sofficeTransport(soffice, limit);
+  },
+  // A file on disk is its own head: no store keeps a copy of it.
+  twin: () => Promise.resolve(null),
+  // A file on disk has no session whose sources a marker could name: a marker is the line's own text.
+  citations: () => null,
+  done: () => undefined,
+};
+
+let current: AoHost = diskHost;
+
+/** The host every command of this process runs over from now on. */
+export function useHost(host: AoHost): void {
+  current = host;
+}
+
+export const aoHost = (): AoHost => current;

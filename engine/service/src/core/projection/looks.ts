@@ -1,0 +1,63 @@
+// A run's own face as the folder shows it: its font, size, colour and highlight where they differ from what its
+// styles give, so a line can show and take a hand-set look. Colour 000000 reads as auto, which draws black.
+import type { RunLook } from "@agentic-office/contracts";
+import { effectiveProps, type RunProps, type StyleSheet } from "../styles/index.ts";
+
+/** What a run's face is compared with: its paragraph's style, with the run's character style. */
+export interface LookBase {
+  readonly sheet: StyleSheet;
+  readonly pStyle: string | null;
+}
+
+const colorOf = (c: string | undefined): string | undefined => {
+  const v = c?.toUpperCase();
+  return v === undefined || v === "AUTO" || v === "000000" ? undefined : v;
+};
+const highlightOf = (h: string | undefined): string | undefined => (h === "none" ? undefined : h);
+const sizeOf = (sz: string | undefined): number | undefined => {
+  const n = sz === undefined ? NaN : Number(sz) / 2;
+  return Number.isFinite(n) ? n : undefined;
+};
+
+/** The face `props` gives that `styled` does not, or null when they show alike. */
+export function runLook(props: RunProps, styled: RunProps): RunLook | null {
+  const out: { -readonly [K in keyof RunLook]: RunLook[K] } = {};
+  const font = props.font;
+  if (font !== undefined && font.toLowerCase() !== (styled.font ?? "").toLowerCase())
+    out.font = font;
+  const size = sizeOf(props.sz);
+  if (size !== undefined && size !== sizeOf(styled.sz)) out.size = size;
+  const color = colorOf(props.color);
+  if (color !== colorOf(styled.color)) out.color = color ?? "auto";
+  const highlight = highlightOf(props.highlight);
+  if (highlight !== undefined && highlight !== highlightOf(styled.highlight))
+    out.highlight = highlight;
+  return Object.keys(out).length === 0 ? null : out;
+}
+
+/** True when a run's own properties name a face property, the only runs whose face can differ from their styles'. */
+export const ownsFace = (direct: RunProps): boolean =>
+  direct.color !== undefined ||
+  direct.sz !== undefined ||
+  direct.font !== undefined ||
+  direct.fonts !== undefined ||
+  direct.highlight !== undefined;
+
+/** Each character style's effective properties under one paragraph style, read once. */
+export class Styled {
+  private readonly base: LookBase;
+  private readonly memo = new Map<string, RunProps>();
+
+  constructor(base: LookBase) {
+    this.base = base;
+  }
+
+  of(rStyle: string | null): RunProps {
+    const key = rStyle ?? "";
+    const had = this.memo.get(key);
+    if (had !== undefined) return had;
+    const props = effectiveProps(this.base.sheet, this.base.pStyle, rStyle, {});
+    this.memo.set(key, props);
+    return props;
+  }
+}

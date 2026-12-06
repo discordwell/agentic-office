@@ -1,0 +1,110 @@
+// deck.chart's wire schema and a chart in a new slide's fill, beside the other deck tools' inputs in deck-inputs.ts.
+// One flat object at the root; unknown fields are refused.
+import { z } from "zod";
+import type { Schema } from "@agentic-office/tools";
+import type { ChartTextPart } from "@agentic-office/types";
+import { opt } from "../schemas.ts";
+
+/** The chart texts a size is set on, as ChartTextPart names them. */
+export const CHART_TEXT_PARTS: readonly ChartTextPart[] = [
+  "title",
+  "category axis",
+  "value axis",
+  "date axis",
+  "series axis",
+  "category axis title",
+  "value axis title",
+  "date axis title",
+  "series axis title",
+  "data labels",
+  "legend",
+];
+
+/** A number is inches; "2.5cm", "72pt" and "1.5in" are converted. */
+type Length = number | string;
+const length = z.union([z.number(), z.string()]);
+const kinds = z.enum(["bar", "column", "line", "pie"]);
+const series = z.array(
+  z.strictObject({ name: z.string(), values: z.array(z.nullable(z.number())) }),
+);
+
+/** A new chart in a content placeholder of a new slide. */
+export interface DeckChartFill {
+  readonly chart: "bar" | "column" | "line" | "pie";
+  readonly title?: string;
+  readonly categories: readonly string[];
+  readonly series: readonly {
+    readonly name: string;
+    readonly values: readonly (number | null)[];
+  }[];
+  readonly numberFormat?: string;
+}
+/**
+ * One of: `chart` with `expect` to change a chart's data, or with `sizes` and `seriesColours` its look; `add` with
+ * `slide` to make a new chart. A category sent as a number is taken as its text; a scatter's categories are its x
+ * values.
+ */
+export interface DeckChartInput {
+  readonly doc?: string;
+  readonly base: number;
+  readonly ops: readonly {
+    readonly chart?: string;
+    readonly expect?: string;
+    readonly add?: "bar" | "column" | "line" | "pie" | "scatter";
+    readonly slide?: string;
+    readonly into?: string;
+    readonly x?: Length;
+    readonly y?: Length;
+    readonly w?: Length;
+    readonly h?: Length;
+    readonly title?: string;
+    readonly categories?: readonly (string | number)[];
+    readonly series?: readonly {
+      readonly name: string;
+      readonly values: readonly (number | null)[];
+    }[];
+    readonly remove?: readonly string[];
+    readonly colours?: "position" | "series";
+    readonly alt?: string;
+    readonly numberFormat?: string;
+    /** Each text's size in points, by the part of the chart it is. */
+    readonly sizes?: readonly { readonly part: ChartTextPart; readonly pt: number }[];
+    /** A series' colour by its name: a theme colour such as accent1, or six hex digits. */
+    readonly seriesColours?: readonly { readonly series: string; readonly colour: string }[];
+  }[];
+  readonly note?: string;
+}
+export const ChartFillSchema: Schema<DeckChartFill> = z.strictObject({
+  chart: kinds,
+  title: opt(z.string()),
+  categories: z.array(z.string()),
+  series,
+  numberFormat: opt(z.string().min(1)),
+});
+export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
+  doc: opt(z.string()),
+  base: z.number().int().min(0),
+  ops: z.array(
+    z.strictObject({
+      chart: opt(z.string()),
+      expect: opt(z.string()),
+      add: opt(z.enum(["bar", "column", "line", "pie", "scatter"])),
+      slide: opt(z.string()),
+      into: opt(z.string()),
+      x: opt(length),
+      y: opt(length),
+      w: opt(length),
+      h: opt(length),
+      title: opt(z.string()),
+      categories: opt(z.array(z.union([z.string(), z.number()]))),
+      series: opt(series),
+      remove: opt(z.array(z.string())),
+      colours: opt(z.enum(["position", "series"])),
+      alt: opt(z.string()),
+      numberFormat: opt(z.string().min(1)),
+      sizes: opt(z.array(z.strictObject({ part: z.enum(CHART_TEXT_PARTS), pt: z.number() }))),
+      seriesColours: opt(z.array(z.strictObject({ series: z.string(), colour: z.string() }))),
+    }),
+  ),
+  note: opt(z.string()),
+});

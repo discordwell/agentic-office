@@ -1,0 +1,95 @@
+// A change the save found in the folder: one op of a typed deck tool, in the tool's own wire form, with the folder
+// line it came from and the words a receipt says of it. The save groups changes by tool into calls; a tool that takes
+// one op a call (doc.insert, deck.place) sends each change as its own call.
+import type { DeckTool } from "./engine.ts";
+
+export interface At {
+  readonly file: string;
+  readonly line: number | null;
+}
+
+export interface Change {
+  readonly at: At;
+  /** The receipt's words for it when written: `{z7f1bp}: "Plan (slide 9)" → "Plan (slide 10)"`. */
+  readonly what: string;
+  readonly tool: DeckTool;
+  /** One wire op: an edit, a target, an op, or a whole call's input for a tool that takes one op a call. */
+  readonly op: Readonly<Record<string, unknown>>;
+  /** The anchors the op names, so a refusal that names an anchor names this change. */
+  readonly anchors: readonly string[];
+  /** The slide it changes, by anchor; null for the deck's own (its properties). */
+  readonly slide: string | null;
+  /** A new slide's file whose added slide this change needs first; null when it names only existing anchors. */
+  readonly after: string | null;
+  /** Written as a step of another change (a section set again whose slides stay): the receipt does not list it. */
+  readonly quiet?: boolean;
+}
+
+/** A line no change came from: a form the save cannot write, with the whole reason and what to write instead. */
+export interface Problem {
+  readonly at: At;
+  readonly why: string;
+}
+
+/** Each tool's array of ops in its wire input; null for a tool that takes one op a call. */
+export const OPS_KEY: Readonly<Record<DeckTool, string | null>> = {
+  "doc.edit": "edits",
+  "doc.insert": null,
+  "doc.delete": "targets",
+  "doc.format": "formats",
+  "doc.revert": "ops",
+  "deck.bullets": "ops",
+  "deck.place": null,
+  "deck.slides": "ops",
+  "deck.table": "ops",
+  "deck.shapes": "ops",
+  "deck.picture": "targets",
+  "deck.style": "ops",
+  "deck.chart": "ops",
+};
+
+/** The order a save sends its tools in: words first, slides and their new pieces last. */
+export const TOOL_ORDER: readonly DeckTool[] = [
+  "deck.style",
+  "doc.edit",
+  "doc.delete",
+  "deck.bullets",
+  "doc.insert",
+  "deck.table",
+  "deck.chart",
+  "deck.picture",
+  "deck.place",
+  "deck.slides",
+  "deck.shapes",
+];
+
+/** A quoted text for a receipt line, cut long. */
+export function q(s: string): string {
+  const one = s.replace(/\n/gu, "\\n");
+  return `"${one.length > 80 ? `${one.slice(0, 77)}…` : one}"`;
+}
+
+/** Words kept before a change in a long text's before-and-after, so both sides show where they differ. */
+const LEAD = 24;
+
+/** `"before" → "after"`, each side cut to the stretch that changed when the texts are long. */
+export function beforeAfter(before: string, after: string): string {
+  let head = 0;
+  while (head < before.length && before[head] === after[head]) head++;
+  const from = Math.max(0, head - LEAD);
+  const cut = (s: string): string => (from === 0 ? q(s) : q(`…${s.slice(from)}`));
+  return `${cut(before)} → ${cut(after)}`;
+}
+
+/** Two numbers of a box equal to the hundredth of an inch a line writes. */
+export const sameInch = (a: number, b: number): boolean => Math.abs(a - b) < 0.006;
+
+export const change = (
+  at: At,
+  what: string,
+  tool: DeckTool,
+  op: Readonly<Record<string, unknown>>,
+  anchors: readonly string[],
+  slide: string | null,
+  after: string | null = null,
+): Change => ({ at, what, tool, op, anchors, slide, after });

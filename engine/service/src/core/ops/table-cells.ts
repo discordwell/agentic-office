@@ -1,0 +1,97 @@
+// What a new column's cell takes from its row: the style, spacing and alignment of the row's cells' paragraphs and
+// the font, bold, italics, colour and size of their first text runs, each only where every other cell of the row
+// agrees, so a new header cell beside bold ones is bold too; a body row whose cells are aligned left and right gives
+// none. Never numbering, keeps or breaks.
+import { NOT_COPIED_LOOK, type CellLook, type RunItem } from "../revisions/write/index.ts";
+import { child, children, type Named, type WPara } from "../wml/index.ts";
+import { elementRange } from "../xml/index.ts";
+import type { GridSlot } from "./table-grid.ts";
+import { firstRun } from "./usual.ts";
+
+/** In CT_RPr's order. */
+const RUN = ["w:rFonts", "w:b", "w:bCs", "w:i", "w:iCs", "w:color", "w:sz", "w:szCs"];
+
+const source = (n: Named, el: number): string => {
+  const r = elementRange(n.t, el);
+  return n.t.source.slice(r.from, r.to);
+};
+
+/** Each named child of `el` as markup, "" where it has none. */
+const childrenOf = (n: Named, el: number, names: readonly string[]): string[] =>
+  names.map((name) => {
+    const c = el < 0 ? -1 : child(n, el, name);
+    return c < 0 ? "" : source(n, c);
+  });
+
+/** The one value every entry holds, else "". */
+const agreed = (values: readonly string[]): string =>
+  values.length > 0 && values.every((v) => v === values[0]) ? (values[0] ?? "") : "";
+
+const NOT_PARA = new Set(["w:rPr", "w:sectPr", "w:pPrChange"]);
+const NOT_RUN = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo", "w:rPrChange"]);
+
+/** A row's marks, which a new row's text takes whole. */
+const ROW_MARKS = new Set(["w:b", "w:bCs", "w:i", "w:iCs", "w:u", "w:strike", "w:dstrike"]);
+
+/** A properties element's children as run items, its revision records and the look new text never copies left out. */
+const itemsOf = (n: Named, rPr: number): RunItem[] =>
+  rPr < 0
+    ? []
+    : children(n, rPr)
+        .filter((c) => {
+          const name = n.name[c] ?? "";
+          return !NOT_RUN.has(name) && (ROW_MARKS.has(name) || !NOT_COPIED_LOOK.has(name));
+        })
+        .map((c) => ({ name: n.name[c] ?? "", xml: source(n, c) }));
+
+/**
+ * What each cell of a new row takes from the cell of row `tr` in its place: the first paragraph's properties whole,
+ * its mark's run properties, and its first text run's look for the text, bold and italics included, as Word's
+ * Insert Row copies a row's look.
+ */
+export function cellLooks(n: Named, tr: number): CellLook[] {
+  return children(n, tr)
+    .filter((c) => n.name[c] === "w:tc")
+    .map((tc) => {
+      const p = children(n, tc).find((c) => n.name[c] === "w:p");
+      const pPr = p === undefined ? -1 : child(n, p, "w:pPr");
+      const kept = pPr < 0 ? [] : children(n, pPr).filter((c) => !NOT_PARA.has(n.name[c] ?? ""));
+      const mark = itemsOf(n, pPr < 0 ? -1 : child(n, pPr, "w:rPr"));
+      const run = p === undefined ? -1 : firstRun(n, p);
+      // A link's run carries the link's character style, which new words that are no link do not take.
+      const linked = run >= 0 && n.name[n.t.parent[run] ?? -1] === "w:hyperlink";
+      const words = itemsOf(n, run < 0 ? -1 : child(n, run, "w:rPr"));
+      return {
+        style: null,
+        run: run < 0 ? mark : words.filter((i) => !(linked && i.name === "w:rStyle")),
+        mark,
+        flush: false,
+        pPr: kept.map((c) => source(n, c)).join(""),
+      };
+    });
+}
+
+export function rowCellLook(n: Named, cells: readonly GridSlot[]): CellLook {
+  const paras = cells.flatMap((s) => {
+    const p = s.w.blocks.find((b): b is WPara => b.k === "p");
+    return p === undefined ? [] : [p];
+  });
+  const pPrs = paras.map((p) => childrenOf(n, child(n, p.at, "w:pPr"), ["w:spacing", "w:jc"]));
+  const runs = paras.flatMap((p) => {
+    const r = firstRun(n, p.at);
+    return r < 0 ? [] : [childrenOf(n, child(n, r, "w:rPr"), RUN)];
+  });
+  const style = agreed(paras.map((p) => p.styleId ?? ""));
+  return {
+    style: style === "" ? null : style,
+    run: RUN.flatMap((name, k) => {
+      const xml = agreed(runs.map((r) => r[k] ?? ""));
+      return xml === "" ? [] : [{ name, xml }];
+    }),
+    flush: false,
+    para: {
+      spacing: agreed(pPrs.map((p) => p[0] ?? "")),
+      jc: agreed(pPrs.map((p) => p[1] ?? "")),
+    },
+  };
+}

@@ -1,0 +1,129 @@
+// Comment threads as the checks, the guard, the card and the writer read them: each comment with its text, author,
+// date, parent and done flag, and the block it is listed under. A comment is listed under the block where its range
+// starts, or where its reference is when it has no range (projection/present.ts).
+import type { DeclaredComment, DocState, ProposalEntry } from "@agentic-office/contracts";
+import type { AnchorId, DocOp } from "@agentic-office/types";
+import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
+import { commentText } from "../projection/blocks.ts";
+import { viewOf } from "../projection/view.ts";
+import type { CommentInfo, WDoc } from "../wml/index.ts";
+
+export interface CommentFact {
+  readonly id: string;
+  readonly author: string;
+  readonly date: string;
+  readonly text: string;
+  readonly replyTo: string | null;
+  readonly resolved: boolean;
+  /** The block it is listed under, or null when no block lists it. */
+  readonly on: AnchorId | null;
+}
+
+/** The first comment of the thread a comment is in. A parent loop ends where it started. */
+export function rootOf(wdoc: WDoc, id: string): string {
+  let at = id;
+  const seen = new Set<string>([at]);
+  for (;;) {
+    const parent = wdoc.comments.get(at)?.replyTo ?? null;
+    if (parent === null || seen.has(parent)) return at;
+    seen.add(parent);
+    at = parent;
+  }
+}
+
+/** The comments of the thread whose first comment is `root`, in the order comments.xml holds them. */
+export function threadOf(wdoc: WDoc, root: string): CommentInfo[] {
+  return [...wdoc.comments.values()].filter((c) => rootOf(wdoc, c.id) === root);
+}
+
+/** Each listed comment's block: by comment id. */
+export function listedUnder(bound: BoundDoc): Map<string, AnchorId> {
+  const out = new Map<string, AnchorId>();
+  for (const s of bound.stories)
+    s.story.blocks.forEach((b, i) => {
+      const anchor = s.anchors[i];
+      if (b.body.k !== "text" || anchor === undefined) return;
+      for (const c of b.body.comments) if (!out.has(c.id)) out.set(c.id, anchor);
+    });
+  return out;
+}
+
+/** Each block that lists comments: the ids it lists, sorted, each with its done flag. */
+export function listedSets(bound: BoundDoc): Map<AnchorId, string> {
+  const wdoc = bound.view.wdoc;
+  const out = new Map<AnchorId, string[]>();
+  for (const [id, anchor] of listedUnder(bound)) {
+    const done = wdoc.comments.get(id)?.resolved === true ? "+" : "";
+    out.set(anchor, [...(out.get(anchor) ?? []), `${id}${done}`]);
+  }
+  return new Map([...out].map(([a, ids]) => [a, ids.sort().join(" ")]));
+}
+
+export function boundOf(state: DocState): BoundDoc | null {
+  try {
+    return bindAnchors(viewOf(state.doc), state.anchors);
+  } catch (error) {
+    if (error instanceof AnchorMapMismatch) return null;
+    throw error;
+  }
+}
+
+/** Every comment of the document, by id, or null when the state's anchors do not fit its document. */
+export function commentFacts(state: DocState): Map<string, CommentFact> | null {
+  const bound = boundOf(state);
+  if (bound === null) return null;
+  const wdoc = bound.view.wdoc;
+  const on = listedUnder(bound);
+  return new Map(
+    [...wdoc.comments.values()].map((c): [string, CommentFact] => [
+      c.id,
+      {
+        id: c.id,
+        author: c.author,
+        date: c.date,
+        text: commentText(wdoc, c.id),
+        replyTo: c.replyTo,
+        resolved: c.resolved,
+        on: on.get(c.id) ?? null,
+      },
+    ]),
+  );
+}
+
+/** What each operation declares of comments: the comment writes, and none for every other operation. */
+const DECLARES: { readonly [K in DocOp["op"]]: DeclaredComment["action"] | null } = {
+  add_comment: "add",
+  reply_comment: "reply",
+  resolve_comment: "resolve",
+  delete_comment: "delete",
+  replace_text: null,
+  insert_blocks: null,
+  delete_blocks: null,
+  revert_ops: null,
+  review_revisions: null,
+  set_style: null,
+  set_list: null,
+  format_runs: null,
+  set_paragraph: null,
+  set_table: null,
+  fill_slot: null,
+  insert_note: null,
+  set_link: null,
+  set_control: null,
+  add_bookmark: null,
+  set_custom_xml: null,
+  set_check: null,
+  set_properties: null,
+  set_section: null,
+};
+
+/** The comment writes of a proposal's live operations, as the checks take them. */
+export function declaredComments(entries: readonly ProposalEntry[]): DeclaredComment[] {
+  return entries.flatMap((e): DeclaredComment[] => {
+    const op = e.source;
+    const action = DECLARES[op.op];
+    if (e.state !== "live" || action === null || !("anchor" in op)) return [];
+    const text = op.op === "add_comment" || op.op === "reply_comment" ? op.text : "";
+    return [{ action, on: op.anchor, text }];
+  });
+}

@@ -1,0 +1,36 @@
+// What an arm sets for the folder. The host builds it, never from the model, and the renderer, the save, the guide
+// and doc_save's text all read this one value.
+import type { DocOp } from "@agentic-office/types";
+import type { ClosingMode } from "../built.ts";
+import type { FolderShape } from "./types.ts";
+
+export interface FolderSwitches {
+  readonly shape: FolderShape;
+  /** A body file's cap in characters: ao's host sets 12,000. */
+  readonly fileChars: number;
+  /** What a save may write: expressibleOver the paired arm's tools (ops-by-tool.ts), so both arms write one set. */
+  readonly expressible: ReadonlySet<DocOp["op"]>;
+  /** The host draws pages (its sessions have a converter), so the folder holds pages.md. */
+  readonly pages?: boolean;
+  /** How a save closes the turn, the session's DocPolicy.closing (built.ts). Absent: "stated". */
+  readonly closing?: ClosingMode;
+  /** "ao": README.md speaks of `ao save` and of no claim or turn. */
+  readonly voice?: "ao";
+  /**
+   * "typed": a changed line's new words carry the marks the line gives them (replace_text's marks). Absent: they take
+   * the marks of the words they replace, and a note says which.
+   */
+  readonly newWordMarks?: "typed";
+  /** "edit": notes.md takes changes to a note's words, as body lines take theirs. Absent: read only. */
+  readonly notes?: "edit";
+  /**
+   * What turned tracking on, which README.md names: "file", the file's own Track Changes setting; "asked", the
+   * caller's --track. Absent: the session's mode alone.
+   */
+  readonly trackedBy?: "file" | "asked";
+  /**
+   * The host turns a body line's citation markers into footnotes at a save, so README.md says how one is written.
+   * Absent: a marker is the line's own text.
+   */
+  readonly cites?: true;
+}
