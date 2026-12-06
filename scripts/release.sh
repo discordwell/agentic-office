@@ -1,8 +1,9 @@
 #!/bin/sh
 # Builds the release of the plugin's version into release/v<version>/: ao for each platform over Node's official
 # binaries (cli/build/build.ts --target, each archive checked against its SHA-256 in pnpm-lock.yaml), the two macOS
-# ones signed ad hoc, the notices a release carries beside them, and SHA256SUMS. Then it writes the plugin's table of
-# the executables' release URLs and SHA-256s into plugin/skills/office/scripts/release.txt. Run after pnpm install.
+# ones signed ad hoc, the notices a release carries beside them, the plugin's table of the executables' release URLs
+# and SHA-256s (written into plugin/skills/office/scripts/release.txt), the library package
+# (agentic-office-<version>.tgz, scripts/library.ts), and SHA256SUMS. Run after pnpm install.
 # The signing tool is codesign on macOS; elsewhere rcodesign, fetched and checked against the SHA-256 pinned here.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -55,13 +56,18 @@ tar -xzf "$build/node-$v-linux-x64.tar.gz" -O "node-$v-linux-x64/LICENSE" > "$ou
 cp engine/runtime/node_modules/@ironcalc/wasm-xlsx/THIRD-PARTY-NOTICES.md "$out/ironcalc-THIRD-PARTY-NOTICES.md"
 cp LICENSE NOTICE "$out/"
 
-files=$(cd "$out" && ls)
-for f in $files; do echo "$(sha "$out/$f")  $f"; done > "$out/SHA256SUMS"
 release=plugin/skills/office/scripts/release.txt
 {
   grep '^#' "$release"
   for p in $platforms; do echo "$p $(sha "$out/$(named "$p")") $url/$(named "$p")"; done
 } > "$release.new"
 mv "$release.new" "$release"
+# The library package, after the table, which it carries: built again from the commit that holds this table, it is
+# the same bytes.
+"$node" scripts/library.ts "$build"
+cp "$build/agentic-office-$version.tgz" "$out/"
+
+files=$(cd "$out" && ls)
+for f in $files; do echo "$(sha "$out/$f")  $f"; done > "$out/SHA256SUMS"
 cat "$out/SHA256SUMS"
 echo "release: $out, and the table in $release"

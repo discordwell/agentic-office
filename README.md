@@ -77,7 +77,7 @@ Each release has one executable a platform: `ao-darwin-arm64`, `ao-darwin-x64`, 
 and `ao-win32-x64.exe`, with `SHA256SUMS`. It needs no Node.js. On Linux on x64, for example:
 
 ```sh
-v=https://github.com/discordwell/agentic-office/releases/download/v0.1.0
+v=https://github.com/discordwell/agentic-office/releases/download/v0.1.1
 curl -fL -O "$v/ao-linux-x64" -O "$v/SHA256SUMS"
 grep ' ao-linux-x64$' SHA256SUMS | sha256sum -c
 chmod +x ao-linux-x64 && mv ao-linux-x64 ~/.local/bin/ao
@@ -92,6 +92,24 @@ macOS runs one that `curl` downloaded; a file a browser downloaded is quarantine
 Install the executable as `ao` on the PATH, as above. Then copy `plugin/skills/office/` into the project's
 `.agents/skills/office/`. Codex finds the skill there. Without `ao` on the PATH, the skill runs its launcher, which
 needs the network once to download the executable.
+
+### As a library
+
+Each release also has the library package, `agentic-office-<version>.tgz`, listed in `SHA256SUMS`. It holds the
+engine, the host on disk and `ao` as JavaScript with their type declarations, and needs Node.js but no executable.
+It is not on the npm registry: install it from the release.
+
+```sh
+pnpm add https://github.com/discordwell/agentic-office/releases/download/v0.1.1/agentic-office-0.1.1.tgz
+```
+
+Each folder of the repository with a `package.json` is a subpath, named as its package is without the scope:
+`agentic-office/types`, `agentic-office/contracts`, `agentic-office/service`, `agentic-office/runtime`,
+`agentic-office/host/<file>`, `agentic-office/cli/<file>`, and the kernel's `agentic-office/ids`,
+`agentic-office/tools` and the rest. A subfolder with an `index.ts` is a subpath too: `agentic-office/service/ao`.
+Any other file is reached by its path in the package's folder, a module by its `.js` name:
+`agentic-office/service/src/core/starters/docx.js`. The test helpers (`agentic-office/testing`) and the bench
+import vitest, fast-check, yauzl and saxes, which the package names as optional peers.
 
 ### What else it uses
 
@@ -113,10 +131,12 @@ You need pnpm, at the version that `packageManager` in `package.json` names. pnp
 After `scripts/build-local.sh`, install the plugin from this folder: `claude plugin marketplace add <this folder>`,
 then `claude plugin install office@agentic-office`.
 
-`pnpm run build` builds `ao` for this machine and for macOS on arm64 into `dist/`. Each build for another platform
-starts from Node.js's own binary of the same version, which it downloads from nodejs.org and checks against the
-SHA-256 in `pnpm-lock.yaml`. `scripts/release.sh` builds all five that way, and signs the two macOS ones ad hoc:
-with `codesign` on macOS, else with `rcodesign`, which it downloads and checks against the SHA-256 the script pins.
+`pnpm run build` builds `ao` for this machine and for macOS on arm64, and the library package, into `dist/`. Each
+build for another platform starts from Node.js's own binary of the same version, which it downloads from nodejs.org
+and checks against the SHA-256 in `pnpm-lock.yaml`. `scripts/release.sh` builds all five that way, and signs the two
+macOS ones ad hoc: with `codesign` on macOS, else with `rcodesign`, which it downloads and checks against the
+SHA-256 the script pins. It builds the library package too. `node scripts/library.ts <out>` builds the library
+package alone, into `<out>/agentic-office-<version>.tgz`.
 
 ## Layout
 
@@ -129,7 +149,7 @@ with `codesign` on macOS, else with `rcodesign`, which it downloads and checks a
 | `plugin/`         | The Claude Code plugin: its manifest, its MCP server entry, and `skills/office/`, the skill with the launcher and its table. |
 | `bench/`          | The generators that make the decks and workbooks `ao`'s tests run on, and the task files those tests open.                   |
 | `.claude-plugin/` | The marketplace entry that lists the plugin.                                                                                 |
-| `scripts/`        | The check, the local build and the release build.                                                                            |
+| `scripts/`        | The check, the local build, the release build and the library package's build.                                               |
 
 ## Licence
 

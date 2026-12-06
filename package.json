@@ -1,12 +1,12 @@
 {
   "name": "agentic-office",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "build": "node cli/build/build.ts dist --target darwin-arm64"
+    "build": "node cli/build/build.ts dist --target darwin-arm64 && node scripts/library.ts dist"
   },
   "devDependencies": {
     "@types/node": "catalog:",

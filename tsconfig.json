@@ -25,5 +25,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["engine/*/src", "kernel/*/src", "host/src", "cli/src", "cli/build", "bench/src"]
+  "include": ["engine/*/src", "kernel/*/src", "host/src", "cli/src", "cli/build", "bench/src", "scripts"]
 }
