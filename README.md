@@ -80,8 +80,11 @@ and `ao-win32-x64.exe`, with `SHA256SUMS`. It needs no Node.js. On Linux on x64,
 v=https://github.com/discordwell/agentic-office/releases/download/v0.1.1
 curl -fL -O "$v/ao-linux-x64" -O "$v/SHA256SUMS"
 grep ' ao-linux-x64$' SHA256SUMS | sha256sum -c
-chmod +x ao-linux-x64 && mv ao-linux-x64 ~/.local/bin/ao
+mkdir -p ~/.local/bin && chmod +x ao-linux-x64 && mv ao-linux-x64 ~/.local/bin/ao
 ```
+
+If `ao --help` then says the command is not found, add `~/.local/bin` to the PATH (`export PATH="$HOME/.local/bin:$PATH"`
+in your shell's start-up file), or move the file to another folder on the PATH.
 
 On macOS, check it with `shasum -a 256 -c` in place of `sha256sum -c`. The macOS executables are signed ad hoc, so
 macOS runs one that `curl` downloaded; a file a browser downloaded is quarantined, and macOS opens it only after
@@ -89,7 +92,8 @@ macOS runs one that `curl` downloaded; a file a browser downloaded is quarantine
 
 ### With Codex, by hand
 
-Install the executable as `ao` on the PATH, as above. Then copy `plugin/skills/office/` into the project's
+Install the executable as `ao` on the PATH, as above. Then take `plugin/skills/office/` from a clone of this
+repository (`git clone https://github.com/discordwell/agentic-office.git`) and copy it into the project's
 `.agents/skills/office/`. Codex finds the skill there. Without `ao` on the PATH, the skill runs its launcher, which
 needs the network once to download the executable.
 
