@@ -2,6 +2,7 @@
 // without --author; another person's note stays read only.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { diskHost, useHost } from "@agentic-office/host/host";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -64,6 +65,25 @@ describe("a note ao wrote", () => {
     const after = readFileSync(notes, "utf8");
     expect(lineOf(after, "Ask for May's.")).toContain(`{${anchorOf(unsigned)}}`);
     expect(after).not.toContain("Signed one.");
+  });
+});
+
+describe("a note saved over a host whose actor names a person", () => {
+  afterEach(() => useHost(diskHost));
+  it("is signed by that person, as the receipt says", async () => {
+    useHost({
+      ...diskHost,
+      actor: () => ({ principal: "local", kind: "agent", author: "Helper agent (Ada Lovelace)" }),
+    });
+    const file = written("Memo.pdf", memo(LINES));
+    await runAo(["open", file], {});
+    appendFileSync(join(`${file}.ao`, "notes.md"), 'on page 1 "deposit": Two months?\n');
+    const said = await runAo(["save", file, "--close"], {});
+    expect(said.exit).toBe(0);
+    expect(said.text).toContain('The new notes are signed "Ada Lovelace".');
+    await runAo(["open", file], {});
+    const notes = readFileSync(join(`${file}.ao`, "notes.md"), "utf8");
+    expect(lineOf(notes, "Two months?")).toContain("written by ao as Ada Lovelace");
   });
 });
 

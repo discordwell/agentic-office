@@ -13,3 +13,4 @@ export {
   type CommentFact,
 } from "./threads.ts";
 export { DURABLE_LIMIT, PARA_LIMIT } from "./ids.ts";
+export { personOf } from "./look.ts";
