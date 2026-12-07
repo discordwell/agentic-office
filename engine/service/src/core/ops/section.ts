@@ -1,13 +1,15 @@
 // set_section: a section's page setup, Word's Layout > Page Setup, written in its w:sectPr and tracked as Word tracks
 // a section's change (w:sectPrChange, ECMA-376 17.13.5.32). Linking its headers and footers to the section before
-// takes out its own references, which no tracked change can record, so that alone is not tracked.
-import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
+// takes out its own references, which no tracked change can record, so that alone is not tracked; a part no section
+// names any more leaves the view, its blocks deleted. Taking them as its own copies them (section-own.ts).
+import type { OpEffect, ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, InsertBlocks, OpId, PartName, SetSection } from "@agentic-office/types";
 import { ownStamp } from "@agentic-office/types";
 import type { ViewBlock } from "../projection/model.ts";
 import { endsContainer } from "../revisions/write/blocks.ts";
 import { changeProperties } from "../revisions/write/props.ts";
 import { wAt } from "../revisions/write/xml.ts";
+import { relationshipsOf } from "../opc/index.ts";
 import {
   attr,
   child,
@@ -18,8 +20,9 @@ import {
   type Named,
   type WDoc,
 } from "../wml/index.ts";
-import { elementRange, type XmlSplice } from "../xml/index.ts";
+import { elementRange, tokenText, type XmlSplice } from "../xml/index.ts";
 import { pageOf, roomProblem, setupChildren } from "./section-markup.ts";
+import { kindsOf, ownCopies, writeCopies, type HdrFtr, type OwnCopy } from "./section-own.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { partOf, type Writer } from "./writer.ts";
 
@@ -35,10 +38,19 @@ export interface SectionPlan {
   readonly props: string | null;
   /** The references a link to the section before takes out. */
   readonly unlink: readonly number[];
+  /** The headers and footers it takes as its own. */
+  readonly copies: readonly OwnCopy[];
+  /** The blocks of each part the link leaves no section naming. */
+  readonly gone: OpEffect["deleted"];
   /** The section mark of the break that ends the section; null for the body's last section. */
   readonly mark: AnchorId | null;
   readonly notes: readonly ReceiptNote[];
 }
+
+const REFERENCE: Readonly<Record<string, HdrFtr>> = {
+  "w:headerReference": "hdr",
+  "w:footerReference": "ftr",
+};
 
 /** A refusal of op `index` in its own words: a section has no refusal code of its own. */
 export const sectionRefusal = (
@@ -188,15 +200,27 @@ export function resolveSection(
     );
   const was = setupOf(at.n, at.sect);
   const page = pageOf(was, op);
-  const unlink = op.linked === true ? referencesOf(at.n, at.sect) : [];
-  const problem = setupProblem(c, at, roomProblem(page), unlink, tracked);
+  const linked = kindsOf(op.linked);
+  const own = kindsOf(op.own);
+  const unlink = referencesOf(at.n, at.sect).filter((r) => {
+    const kind = REFERENCE[at.n.name[r] ?? ""];
+    return kind !== undefined && linked.has(kind);
+  });
+  const owned = ownCopies(c, sectionProps(at.n).indexOf(at.sect) + 1, own);
+  const problem: readonly [string, string] | null =
+    [...linked].some((k) => own.has(k))
+      ? ["a section's header or footer is either its own or the section before's", "linked or own"]
+      : "problem" in owned
+        ? owned.problem
+        : setupProblem(c, at, roomProblem(page), unlink, tracked);
   if (problem !== null) return refuse(sectionRefusal(index, ...problem));
+  const copies = "copies" in owned ? owned.copies : [];
   const same =
     page.width === was.width &&
     page.height === was.height &&
     page.columns === was.columns &&
     JSON.stringify(page.margins) === JSON.stringify(was.margins);
-  if (same && unlink.length === 0)
+  if (same && unlink.length === 0 && copies.length === 0)
     return refuse({ code: "no_change", index, why: "already_formatted" });
   return found({
     k: "section",
@@ -207,9 +231,34 @@ export function resolveSection(
     sect: at.sect,
     props: same ? null : setupChildren(at.n, at.sect, page, was.start, wAt(at.n.t, at.sect)),
     unlink,
+    copies,
+    gone: goneWith(c, at, unlink, id),
     mark: markOf(c, at.sect),
     notes: [],
   });
+}
+
+/** The blocks of each part only the references `drop` name, which leaves the view once they go. */
+function goneWith(
+  c: Context,
+  at: { readonly n: Named; readonly part: PartName },
+  drop: readonly number[],
+  op: OpId,
+): OpEffect["deleted"] {
+  if (drop.length === 0) return [];
+  const byId = new Map(relationshipsOf(c.state.doc, at.part).map((r) => [r.id, r.part]));
+  const partOfRef = (r: number): PartName | null => byId.get(attr(at.n, r, "r", "id") ?? "") ?? null;
+  const kept = new Set<PartName | null>();
+  for (const s of sectionProps(at.n))
+    for (const r of referencesOf(at.n, s)) if (!drop.includes(r)) kept.add(partOfRef(r));
+  const gone = new Set(drop.map(partOfRef).filter((p) => p !== null && !kept.has(p)));
+  return c.bound.stories.flatMap((s) =>
+    s.story.blocks.flatMap((b, i) => {
+      const anchor = s.anchors[i];
+      if (!gone.has(s.story.part) || anchor === undefined) return [];
+      return [{ op, anchor, text: b.body.k === "text" ? b.body.text : "" }];
+    }),
+  );
 }
 
 const sourceOf = (n: Named, el: number): string => {
@@ -218,8 +267,8 @@ const sourceOf = (n: Named, el: number): string => {
 };
 
 /**
- * Section properties `sect` with these setup children (null: as they are), tracked as a section change, and the
- * references `drop` names taken out.
+ * Section properties `sect` with these setup children (null: as they are), tracked as a section change, the
+ * references `drop` names taken out, and `refs`, new references, put first, where the schema has them.
  */
 export function sectionSplice(
   w: Writer,
@@ -227,6 +276,7 @@ export function sectionSplice(
   sect: number,
   props: string | null,
   drop: readonly number[],
+  refs = "",
 ): XmlSplice {
   let splice: XmlSplice = { ...elementRange(n.t, sect), text: sourceOf(n, sect) };
   if (props !== null) {
@@ -236,12 +286,34 @@ export function sectionSplice(
   }
   let text = splice.text;
   for (const ref of drop) text = text.replace(sourceOf(n, ref), "");
+  if (refs === "") return { ...splice, text };
+  const end = startTagEnd(text);
+  const open = text.slice(0, end);
+  const name = tokenText(n.t, sect).slice(1).split(/[\s/>]/u)[0] ?? "";
+  text = open.endsWith("/>")
+    ? `${open.slice(0, -2).trimEnd()}>${refs}</${name}>${text.slice(end)}`
+    : `${open}${refs}${text.slice(end)}`;
   return { ...splice, text };
+}
+
+/** Where the start tag that opens `text` ends: past its ">", outside quoted values. */
+function startTagEnd(text: string): number {
+  let quote = "";
+  for (let i = 1; i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (quote !== "") quote = ch === quote ? "" : quote;
+    else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === ">") return i + 1;
+  }
+  throw new RangeError("section properties: no start tag");
 }
 
 export function writeSection(w: Writer, wdoc: WDoc, plan: SectionPlan): void {
   const part = partOf(w, wdoc, plan.part);
-  part.splices.push(sectionSplice(w, part.n, plan.sect, plan.props, plan.unlink));
+  const at = { n: part.n, sect: plan.sect, part: plan.part };
+  const refs = plan.copies.length === 0 ? "" : writeCopies(w, wdoc, plan.op, plan.copies, at);
+  part.splices.push(sectionSplice(w, part.n, plan.sect, plan.props, plan.unlink, refs));
+  w.effect.deleted.push(...plan.gone);
   if (plan.mark !== null)
     w.effect.changed.push({ op: plan.op, anchor: plan.mark, before: "", after: "" });
 }

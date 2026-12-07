@@ -26,7 +26,10 @@ import { commentStatements, rootIn } from "./comments.ts";
 import { storyPrints, type Print } from "./structure.ts";
 import { attr, readDocument } from "../wml/index.ts";
 
-/** The first block of each story where the two drafts' texts part, and the stories where they do. */
+/**
+ * The first block of each story where the two drafts' texts part, and the stories where they do. A story is paired
+ * by its first block's anchor, which a header or footer keeps when a copy renumbers it (anchors/inherit.ts).
+ */
 function firstDifferences(
   base: readonly (readonly Shown[])[],
   got: readonly (readonly Shown[])[],
@@ -34,7 +37,11 @@ function firstDifferences(
   const statements: CheckStatement[] = [];
   const stories = new Set<string>();
   base.forEach((story, s) => {
-    const other = got.find((g) => g[0]?.scope === story[0]?.scope) ?? got[s] ?? [];
+    const other =
+      got.find((g) => g.some((x) => x.anchor === story[0]?.anchor)) ??
+      got.find((g) => g[0]?.scope === story[0]?.scope) ??
+      got[s] ??
+      [];
     const n = Math.max(story.length, other.length);
     for (let i = 0; i < n; i++) {
       const b = story[i];
@@ -90,7 +97,7 @@ function structureDifferences(
   const index = blockIndex(bindAnchors(viewOf(expected.doc), expected.anchors));
   return storyPrints(expected, fresh, true).flatMap((story) => {
     if (skip.has(story.scope) || story.scope === "cmt") return [];
-    const other = have.find((h) => h.scope === story.scope)?.prints ?? [];
+    const other = have.find((h) => h.part === story.part)?.prints ?? [];
     const d = firstPrintDifference(story.prints, other, (p) => index.anchorAt(story.part, p.at));
     return d === null ? [] : [d];
   });

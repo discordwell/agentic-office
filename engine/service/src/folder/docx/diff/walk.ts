@@ -355,9 +355,11 @@ class SeqWalk {
     for (let k = from; k < to; k++) {
       const e = this.seq.entries[k] as Entry;
       if (isSectionLine(e.line)) {
-        const made = newBreak(this.seq, k, e.line, this.sw, this.out);
+        const self = `@${blocks.length}` as AnchorId;
+        const made = newBreak(this.seq, k, e.line, this.sw, this.out, self);
         if (made === null) continue;
-        blocks.push(made);
+        formats.push(...made.formats);
+        blocks.push(made.block);
         slot.set(k, blocks.length - 1);
         at.push(e.line.at);
         continue;

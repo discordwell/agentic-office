@@ -1,6 +1,11 @@
 export { AnchorMapMismatch, bindAnchors, type BoundDoc, type BoundStory } from "./bind.ts";
 export { anchorFate, NEAREST } from "./fate.ts";
-export { inheritAnchors, inheritPdfAnchors, type PdfAnchorEdits } from "./inherit.ts";
+export {
+  inheritAnchors,
+  inheritPdfAnchors,
+  type PdfAnchorEdits,
+  type StoryParts,
+} from "./inherit.ts";
 export { drawAnchor, issuedBy, mintForOp, mintInitialAnchors, withCellAnchors } from "./mint.ts";
 export { bindDeckAnchors, type BoundDeck } from "./deck-bind.ts";
 export {

@@ -14,7 +14,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { AnchorId, OpId, PartName, RevisionKey } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
-import { inheritAnchors } from "../anchors/inherit.ts";
+import { inheritAnchors, type StoryParts } from "../anchors/inherit.ts";
 import { packagePart, packageParts } from "../opc/index.ts";
 import { deletedNotes, noteAt } from "../projection/flatten.ts";
 import type { ViewBlock } from "../projection/model.ts";
@@ -80,6 +80,17 @@ function notesOf(plans: readonly Plan[]): ReceiptNote[] {
     }
   }
   return out;
+}
+
+const headerOrFooter = (s: { readonly scope: string }): boolean =>
+  s.scope.startsWith("hdr") || s.scope.startsWith("ftr");
+
+/** Each header and footer story's part before a write and its scope after it, which can renumber (inherit.ts). */
+function storyParts(before: BoundDoc, after: OpenDocument): StoryParts {
+  return {
+    before: new Map(before.view.stories.filter(headerOrFooter).map((s) => [s.scope, s.part])),
+    after: new Map(viewOf(after).stories.filter(headerOrFooter).map((s) => [s.part, s.scope])),
+  };
 }
 
 /** The state binds: every block it shows has one anchor. A write that breaks that is a core fault. */
@@ -245,7 +256,7 @@ export function applyNumbered(
   };
   let anchors;
   try {
-    anchors = inheritAnchors(base.anchors, first.effect, ctx.draft);
+    anchors = inheritAnchors(base.anchors, first.effect, ctx.draft, storyParts(bound, first.doc));
   } catch (error) {
     if (error instanceof AnchorMapMismatch)
       return refused(fault(`anchors: ${error.message}`), null);

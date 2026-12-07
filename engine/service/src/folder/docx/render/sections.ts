@@ -115,7 +115,10 @@ export function sectionLines(
   return { marks: out, last: lineOf(sects.length - 1) };
 }
 
-/** README's sentences on sections, in general words: told where a save can set a section's page setup. */
+/**
+ * README's sentences on sections, in general words: told where a save can set a section's page setup, and that own
+ * words there give a section its own header or footer (diff/sections.ts).
+ */
 export const SECTIONS_SAID: readonly string[] = [
-  "A section's page setup is in the [ ] of the line where it ends, its ⟦section break⟧ or ⟦end of the document⟧; set landscape and its margins rotate with it. A new [landscape] ⟦section break · next page⟧ line ends a section there, the next lines on a new page, same header and footer; deleting a ⟦section break⟧ line joins its section to the next.",
+  "A section's page setup is in the [ ] of the line where it ends, its ⟦section break⟧ or ⟦end of the document⟧; set landscape and its margins rotate with it. A new [landscape] ⟦section break · next page⟧ line ends a section there, the next lines on a new page; deleting one joins its section to the next. Write own footer or own header there for a section's own: the save copies the one before into header-footer.md, to edit.",
 ];

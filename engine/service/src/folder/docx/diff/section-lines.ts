@@ -1,7 +1,7 @@
 // One sequence's section lines in a save: each ⟦section break⟧ line's [ ] and the body's last line against the base's,
 // and a new break line where walk.ts makes its run's insert.
 import type { FolderSwitches } from "@agentic-office/contracts/folder";
-import type { AnchorId, NewBlock } from "@agentic-office/types";
+import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
@@ -63,18 +63,25 @@ function emptySection(seq: Seq, k: number): string | null {
     : "A section break needs lines after it: the body's last section is what follows it.";
 }
 
-/** A new section break line as its block, or null when it is refused (its problem told). */
+/**
+ * A new section break line as its block, and the set_section its new mark (`self`, "@j") takes once the break is
+ * made when its words ask for its own header or footer; null when it is refused (its problem told).
+ */
 export function newBreak(
   seq: Seq,
   k: number,
   line: Fixed,
   sw: FolderSwitches,
   out: Collect,
-): NewBlock | null {
+  self: AnchorId,
+): { readonly block: NewBlock; readonly formats: readonly DocOp[] } | null {
   const made = newSection(line, sw);
   const empty = "refused" in made ? null : emptySection(seq, k);
   const refused = "refused" in made ? made.refused : empty === null ? null : readOnly(empty);
-  if (refused === null && "block" in made) return made.block;
+  if (refused === null && "block" in made) {
+    const own = made.own === undefined ? [] : [{ op: "set_section" as const, anchor: self, own: made.own }];
+    return { block: made.block, formats: own };
+  }
   if (refused !== null) out.problems.push(problem(refused, line.at, lineText(line), null));
   return null;
 }

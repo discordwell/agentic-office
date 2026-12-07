@@ -1,14 +1,14 @@
 // A section's line in a save: a changed [ ] on a ⟦section break⟧ line or on the body's last line, ⟦end of the
 // document⟧, is a set_section of that section; a new ⟦section break⟧ line is a new break (NewBlock.section), written
-// where its run's insert goes (walk.ts). A section's own new header is not built: a new section shows the one before's,
-// and a line asking for its own is refused.
+// where its run's insert goes (walk.ts). A new section shows the one before's header and footer; own words on its line
+// ask for its own, set once its break is made.
 import type {
   FolderChange,
   FolderLine,
   FolderProblem,
   FolderSwitches,
 } from "@agentic-office/contracts/folder";
-import type { AnchorId, NewBlock, SectionStart } from "@agentic-office/types";
+import type { AnchorId, HeadersAndFooters, NewBlock, SectionStart } from "@agentic-office/types";
 import { END_LINE, SECTION_LINE } from "../parse/line.ts";
 import type { BaseView } from "./base.ts";
 import { lineText } from "./line.ts";
@@ -28,10 +28,7 @@ const refusal = (said: string): Refusal => ({
 });
 
 const FORMS =
-  "a paper and how it lies (A4 portrait, Letter landscape, 595 × 842 pt), margins 72 pt or margins 72 pt top, 54 pt right, 72 pt bottom, 54 pt left, 2 columns, and header and footer as the section before";
-const OWN_HEADER = refusal(
-  "A section cannot be given a header and footer of its own yet: it shows the section before's. Keep [header and footer as the section before], and say in your reply that the header and footer are the ones before.",
-);
+  "a paper and how it lies (A4 portrait, Letter landscape, 595 × 842 pt), margins 72 pt or margins 72 pt top, 54 pt right, 72 pt bottom, 54 pt left, 2 columns, own footer (own header, own header and footer) or footer as the section before";
 
 /** A line's [ ] as a page setup, or the refusal of its first word that is none. */
 function wordsOf(line: Fixed): { readonly words: SetupWords } | { readonly refused: Refusal } {
@@ -53,8 +50,6 @@ export function setupChange(line: Fixed, was: Fixed | undefined, anchor: AnchorI
   if ("refused" in now)
     return { change: null, problem: problem(now.refused, line.at, lineText(line), instead) };
   const before = was === undefined ? {} : readSetupWords(was.meta ?? []).words;
-  if (now.words.link === "own" && before.link === "linked")
-    return { change: null, problem: problem(OWN_HEADER, line.at, lineText(line), instead) };
   const fields = changedSetup(before, now.words);
   if (Object.keys(fields).length === 0) return { change: null, problem: null };
   return {
@@ -86,11 +81,14 @@ const STARTS: Readonly<Record<string, SectionStart>> = {
   "odd page": "oddPage",
 };
 
-/** A new ⟦section break⟧ line as its new block, or why it is refused. */
+/**
+ * A new ⟦section break⟧ line as its new block, with the headers and footers its section takes as its own once the
+ * break is made (`own`), or why it is refused.
+ */
 export function newSection(
   line: Fixed,
   sw: FolderSwitches,
-): { readonly block: NewBlock } | { readonly refused: Refusal } {
+): { readonly block: NewBlock; readonly own?: HeadersAndFooters } | { readonly refused: Refusal } {
   if (!sw.expressible.has("set_section"))
     return { refused: refusal("A save cannot add a section break here.") };
   const typed = SECTION_LINE.exec(line.raw)?.[1]?.trim().toLowerCase();
@@ -103,12 +101,13 @@ export function newSection(
     };
   const words = wordsOf(line);
   if ("refused" in words) return words;
-  if (words.words.link === "own") return { refused: OWN_HEADER };
   const setup = asSetup(words.words);
+  const { own } = changedSetup({}, words.words);
   return {
     block: {
       text: "",
       section: { start, ...(Object.keys(setup).length === 0 ? {} : { setup }) },
     },
+    ...(own === undefined ? {} : { own }),
   };
 }

@@ -180,6 +180,72 @@ export function wordFile(
   return written(name, savePackage(r.doc));
 }
 
+/** A header or footer part of a test file: its relationship id, its file beside the main part, its blocks. */
+export interface StoryPart {
+  readonly id: string;
+  readonly file: string;
+  readonly kind: "header" | "footer";
+  readonly blocks: string;
+  /** Its own relationships, as Relationship elements. */
+  readonly rels?: string;
+}
+
+/**
+ * `name` with this body, which holds every section's properties and their references (w and r bound), and these
+ * header and footer parts.
+ */
+export function wordFileWithParts(name: string, body: string, parts: readonly StoryPart[]): string {
+  const opened = openPackage(docxStarter("a4"), DEFAULT_LIMITS);
+  if (!opened.ok) throw new Error(opened.refusal.detail);
+  const doc = opened.doc;
+  const part = mainDocumentPart(doc);
+  const dir = part.slice(0, part.lastIndexOf("/"));
+  const rels = `${dir}/_rels/document.xml.rels` as PartName;
+  const ML = "application/vnd.openxmlformats-officedocument.wordprocessingml";
+  const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const root = (p: StoryPart): string => (p.kind === "header" ? "w:hdr" : "w:ftr");
+  const edits: PartEdit[] = [
+    { part, text: `${XML_DECLARATION}<w:document ${NS}><w:body>${body}</w:body></w:document>` },
+    {
+      part: CONTENT_TYPES_PART,
+      text: added(
+        doc,
+        CONTENT_TYPES_PART,
+        parts
+          .map((p) => `<Override PartName="${dir}/${p.file}" ContentType="${ML}.${p.kind}+xml"/>`)
+          .join(""),
+      ),
+    },
+    {
+      part: rels,
+      text: added(
+        doc,
+        rels,
+        parts
+          .map((p) => `<Relationship Id="${p.id}" Type="${REL}/${p.kind}" Target="${p.file}"/>`)
+          .join(""),
+      ),
+    },
+    ...parts.flatMap((p): PartEdit[] => [
+      {
+        part: `${dir}/${p.file}` as PartName,
+        text: `${XML_DECLARATION}<${root(p)} ${NS}>${p.blocks}</${root(p)}>`,
+      },
+      ...(p.rels === undefined
+        ? []
+        : [
+            {
+              part: `${dir}/_rels/${p.file}.rels` as PartName,
+              text: `${XML_DECLARATION}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${p.rels}</Relationships>`,
+            },
+          ]),
+    ]),
+  ];
+  const r = replaceParts(doc, edits);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  return written(name, savePackage(r.doc));
+}
+
 /** A part's markup of a Word file on disk, its main part when none is named. */
 export function mainXml(file: string, name?: string): string {
   const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);

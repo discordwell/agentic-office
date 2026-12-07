@@ -83,8 +83,21 @@ export interface OpEffect {
   readonly formatted: readonly FormatEffect[];
   /** The construct writes: links, controls and entries are not revisions; notes and fills are. */
   readonly constructs: readonly ConstructEffect[];
+  /** The stories a write made as copies of others: a header or footer a section took as its own. */
+  readonly copied?: readonly StoryCopy[];
   /** The parts whose bytes changed. */
   readonly parts: readonly PartName[];
+}
+/**
+ * A new part whose story copies another's, block for block and path for path: `from` names the source's blocks in
+ * reading order, `anchors` the copy's, one for each. Its scope follows from the part (anchors/inherit.ts), since
+ * header and footer stories are numbered by the section that first names them.
+ */
+export interface StoryCopy {
+  readonly op: OpId;
+  readonly part: PartName;
+  readonly from: readonly AnchorId[];
+  readonly anchors: readonly AnchorId[];
 }
 /**
  * One format write on a block, with what the effect guard finds there after it. `style`: the style name shown.

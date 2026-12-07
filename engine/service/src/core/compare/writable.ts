@@ -137,12 +137,20 @@ function writtenFormat(n: Named, like: WPara | null, text: string): string {
   return `${canonical(n, pPr)}\u0001${text === "" ? "" : `|${rPr}`}`;
 }
 
-/** The paragraph a new block copies its properties from: one of a with b's paragraph properties, nearest first. */
-function likeOf(a: Side, scopeItems: readonly Item[], y: Item, near: Item, nb: Named): Item | null {
+/**
+ * The paragraph a new block copies its properties from: one of the paired story of a (`na`, its markup) with b's
+ * paragraph properties, nearest first.
+ */
+function likeOf(
+  na: Named | undefined,
+  scopeItems: readonly Item[],
+  y: Item,
+  near: Item,
+  nb: Named,
+): Item | null {
   const para = paraOf(y);
   if (para === null) return null;
   const want = canonical(nb, child(nb, para.at, "w:pPr"));
-  const na = a.stories.find((s) => s.scope === y.block.scope)?.story.named;
   if (na === undefined) return null;
   const same = scopeItems.filter((x) => {
     const p = paraOf(x);
@@ -216,8 +224,8 @@ export class Classifier {
     const p = insertProblem(y, para, this.a, this.b);
     const nb = this.c.b?.story.named;
     if (p !== null || nb === undefined) return p ?? problem("object", "no markup");
-    const like = likeOf(this.a, this.c.a?.items ?? [], y, place.at, nb);
     const na = this.c.a?.story.named;
+    const like = likeOf(na, this.c.a?.items ?? [], y, place.at, nb);
     const likePara = like === null ? null : paraOf(like);
     if (na !== undefined && writtenFormat(na, likePara, y.text) !== formatOf(nb, para, false))
       this.list(

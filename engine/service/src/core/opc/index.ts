@@ -3,6 +3,7 @@ export { crc32 } from "./crc32.ts";
 export {
   appendToRoot,
   freeName,
+  nextPartName,
   registryEdits,
   relationshipsEdit,
   relativeTarget,

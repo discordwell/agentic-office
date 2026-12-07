@@ -117,7 +117,8 @@ function expectations(before: BoundDoc, effect: OpEffect): Map<AnchorId, Expecte
   const text = keyedText(before);
   const reshaped = new Set((effect.reshaped ?? []).map((r) => r.anchor));
   const tables = tableOf(before);
-  for (const [anchor, b] of blocksOf(before)) {
+  const blocks = blocksOf(before);
+  for (const [anchor, b] of blocks) {
     // A reshaped table, row or cell keeps only its text; every other block of its table keeps all but its place.
     const loose = reshaped.has(tables.get(anchor) ?? ("" as AnchorId));
     out.set(
@@ -127,6 +128,14 @@ function expectations(before: BoundDoc, effect: OpEffect): Map<AnchorId, Expecte
         : { k: "same", text: text(b), sig: signature(b, loose), loose },
     );
   }
+  // A copied story reads, block for block, as its source did.
+  for (const c of effect.copied ?? [])
+    c.from.forEach((from, i) => {
+      const b = blocks.get(from);
+      const anchor = c.anchors[i];
+      if (b !== undefined && anchor !== undefined)
+        out.set(anchor, { k: "same", text: text(b), sig: signature(b), loose: false });
+    });
   for (const c of effect.changed) out.set(c.anchor, { k: "changed", text: key(c.after) });
   for (const i of effect.inserted) out.set(i.anchor, { k: "inserted", text: key(i.text) });
   const deleted = new Set(effect.deleted.map((d) => d.anchor));

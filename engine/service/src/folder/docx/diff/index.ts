@@ -17,6 +17,7 @@ import { keepCaptions } from "./captions.ts";
 import { Collect } from "./collect.ts";
 import { repairAnchors } from "./repair.ts";
 import { Places } from "./places.ts";
+import { readPlacements } from "./placements.ts";
 import { checkAnchors, checkSpine, readLists, seqOf } from "./seq.ts";
 import { lastLineMoves } from "./last.ts";
 import { holdSources } from "./sources.ts";
@@ -117,6 +118,7 @@ export function diffFolder(
     const into = group === NOTES_FILE ? new Collect(base.files.map((f) => f.path)) : out;
     const seq = seqOf(view, group, now, parsed);
     checkAnchors(view, seq, into);
+    readPlacements(seq, into);
     readLists(seq, into);
     readLooks(seq);
     checkSpine(view, seq, into);
