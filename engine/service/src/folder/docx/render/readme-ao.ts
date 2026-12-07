@@ -54,6 +54,18 @@ export const MOVES_AO =
 export const POINT_AO =
   "When you track your edits, the file has comments or is not final, or comments are asked for, put a point the user or a reviewer must settle in a comment where it applies, even unasked; else in your reply.";
 
+/** Where the body holds a table of contents ao updates (ao/contents.ts): whether each shows its headings now. */
+export const contentsAo = (current: readonly boolean[]): string[] =>
+  current.length === 0
+    ? []
+    : current.every((c) => c)
+      ? [
+          "Each save that changes the file keeps the table of contents to the headings and their pages; never write its lines.",
+        ]
+      : [
+          "The table of contents is out of date: the next save that changes the file brings it to the headings and their pages; never write its lines.",
+        ];
+
 /** The agentic office's save, said once in place of the closing: no claim, no turn. */
 export const AO_SAVE: readonly string[] = [
   "ao save <file> names each line it cannot write, why, and what to write instead, and writes the rest unless one holds them back; such a line stays as written.",

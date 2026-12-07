@@ -64,6 +64,8 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
   set_custom_xml: "construct",
   set_check: "construct",
   set_properties: "construct",
+  // The folder never writes it: ao updates a table of contents after a save's own batches (ao/contents.ts).
+  update_toc: "construct",
   add_comment: "comment",
   reply_comment: "comment",
   resolve_comment: "comment",

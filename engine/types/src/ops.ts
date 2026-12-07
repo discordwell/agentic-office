@@ -25,7 +25,8 @@ export type DocOp =
   | SetCustomXml
   | SetCheck
   | SetProperties
-  | SetSection;
+  | SetSection
+  | UpdateToc;
 /** The format writes (doc.format), each recorded as a formatting revision in tracked mode. */
 export type FormatOp = SetStyle | SetList | FormatRuns | SetParagraph;
 /** The comment writes. Comments are not revisions: no tracked change records them. */
@@ -368,6 +369,16 @@ export interface SetProperties {
   readonly lastModifiedBy?: string;
   readonly company?: string;
   readonly language?: string;
+}
+/**
+ * Word's Update Table on each table of contents of the body whose entries no longer match the headings it collects:
+ * its entries rebuilt from those headings, as its field's switches say, with page numbers. `pages`: each heading's
+ * page as a layout drew it; a heading it leaves out keeps the number its old entry showed, or takes the one before.
+ * Tracked as Word tracks an update: the old entries deleted, the new inserted. Alone in its batch.
+ */
+export interface UpdateToc {
+  readonly op: "update_toc";
+  readonly pages?: readonly { readonly anchor: AnchorId; readonly page: number }[];
 }
 /** Writes, or with null removes, one entry of the custom XML data part whose root is in `namespace`. */
 export interface SetCustomXml {

@@ -24,6 +24,7 @@ import {
   child,
   children,
   effectiveProps,
+  contentsCurrent,
   documentLanguage,
   fileProperties,
   mainDocumentPart,
@@ -81,6 +82,8 @@ export interface FolderSource {
   readonly faces?: ReadonlyMap<AnchorId, RunLook>;
   /** The file's own properties and its language, each absent when the file has no part to keep it. */
   readonly properties?: Partial<Record<FileProperty | "language", string>>;
+  /** Whether each table of contents a save updates shows its headings now, where lines show their faces. */
+  readonly contents?: readonly boolean[];
   /** Each text block's own indent and tab stops in look words, where faces show; one with none is absent. */
   readonly paraLooks?: ReadonlyMap<AnchorId, readonly string[]>;
   /** Each table cell's own fill, upper-case hex, by the cell's anchor, where faces show; one with none is absent. */
@@ -394,7 +397,15 @@ export function folderSource(
     placement: placementOf(doc),
     captions,
     ...(withFaces
-      ? { faces, paraLooks, cellFills, pointing, spans, unused: unusedStyles(sheet, blocks) }
+      ? {
+          faces,
+          paraLooks,
+          cellFills,
+          pointing,
+          spans,
+          unused: unusedStyles(sheet, blocks),
+          contents: contentsCurrent(doc),
+        }
       : {}),
     properties: { ...fileProperties(doc), ...(language === undefined ? {} : { language }) },
     dates: dateForms(view.stories.flatMap((s) => s.blocks)),

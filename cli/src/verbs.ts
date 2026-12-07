@@ -23,7 +23,9 @@ import {
 } from "@agentic-office/service/ao";
 import type { CallId } from "@agentic-office/types";
 import { aoHost } from "@agentic-office/host/host";
+import { contentsPass } from "./contents.ts";
 import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
+import { limitOf, type Limit } from "./limit.ts";
 import { newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
 import {
   forgetLayout,
@@ -268,12 +270,18 @@ async function folderSaved(t: Turn, now: ReadonlyMap<string, string>, call: Call
   return { result, cited, kept: read.kept };
 }
 
-export async function aoSave(file: string, asked: Asked = NOT_ASKED, close = false): Promise<Said> {
-  const s = await saved(file, asked);
+export async function aoSave(
+  file: string,
+  asked: Asked = NOT_ASKED,
+  close = false,
+  env: NodeJS.ProcessEnv = process.env,
+  limit: Limit = limitOf(env),
+): Promise<Said> {
+  const s = await saved(file, asked, env, limit);
   return close ? closedAfter(file, s) : s;
 }
 
-async function saved(file: string, asked: Asked): Promise<Said> {
+async function saved(file: string, asked: Asked, env: NodeJS.ProcessEnv, limit: Limit): Promise<Said> {
   const p = pathsOf(file);
   const why = cannotOpen(p);
   if (why !== null) return said(2, why);
@@ -329,7 +337,10 @@ async function saved(file: string, asked: Asked): Promise<Said> {
   const receipt = withCites(p.name, saidLines, changes, cited, kept);
   if (result.outcome === "refused") return said(1, receipt);
   const held = result.outcome === "partial" ? heldIn(result.problems) : new Set<string>();
-  const { written: again, dropped, gone } = await laidOutAgain(p, held, new Set(t.base.keys()));
+  const lay = () => laidOutAgain(p, held, new Set(t.base.keys()));
+  const { laid, line } =
+    after === before ? { laid: await lay(), line: null } : await contentsPass(p, before, lay, env, limit);
+  const { written: again, dropped, gone } = laid;
   const ok =
     unchecked.length === 0 &&
     kept.length === 0 &&
@@ -338,6 +349,7 @@ async function saved(file: string, asked: Asked): Promise<Said> {
   return said(
     ok ? 0 : 1,
     receipt,
+    ...(line === null ? [] : [line]),
     ...(again.length === 0
       ? []
       : [`Read again before editing, laid out anew: ${again.join(", ")}.`]),

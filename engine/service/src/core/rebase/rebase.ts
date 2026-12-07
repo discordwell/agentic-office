@@ -73,6 +73,7 @@ const TARGETS: Targets = {
   set_check: one,
   set_properties: none,
   set_section: one,
+  update_toc: none,
 };
 
 /** The blocks an operation names. */

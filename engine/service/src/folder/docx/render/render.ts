@@ -130,6 +130,7 @@ export function renderFolder(
     dates: src.dates ?? [],
     sections: src.sections !== undefined,
     properties: props.properties !== undefined,
+    ...(src.contents === undefined ? {} : { contents: src.contents }),
     otherFormatting: src.blocks.some(
       (b) =>
         "text" in b &&
