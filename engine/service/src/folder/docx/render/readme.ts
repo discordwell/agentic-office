@@ -25,7 +25,7 @@ import {
   TABLES_AO,
   TAGS_AO,
 } from "./readme-ao.ts";
-import { SECTIONS_SAID } from "./sections.ts";
+import { sectionsSaid } from "./sections.ts";
 import type { BodyFile } from "./split.ts";
 
 export interface ReadmeFacts {
@@ -311,9 +311,14 @@ function faceLines(facts: ReadmeFacts): string[] {
   return [...(facts.faces?.shown === true ? [FACES] : []), ...other];
 }
 
-/** How a section's page setup and breaks are written, where the lines show them and a save sets them. */
-const sectionsSaid = (facts: ReadmeFacts): readonly string[] =>
-  facts.expressible.has("set_section") && facts.sections === true ? SECTIONS_SAID : [];
+/**
+ * How a section's page setup and breaks are written, where the lines show them and a save sets them; and its own
+ * header or footer, where header-footer.md takes edits.
+ */
+const sectionLines = (facts: ReadmeFacts): readonly string[] =>
+  facts.expressible.has("set_section") && facts.sections === true
+    ? [sectionsSaid(facts.headersProtected === false)]
+    : [];
 
 /** The sentences ao says in its own words (indent and tab words) or the folder's. */
 const voiced = (
@@ -352,7 +357,7 @@ export function renderReadme(facts: ReadmeFacts): string {
     ...(facts.expressible.has("set_list") ? [ao ? LISTS_AO : LISTS] : []),
     ...(facts.expressible.has("set_style") ? [voiced(ao).tags, ao ? KEEP_LOOK_AO : KEEP_LOOK] : []),
     ...(facts.expressible.has("set_paragraph") ? [voiced(ao).spacing, voiced(ao).own] : []),
-    ...sectionsSaid(facts),
+    ...sectionLines(facts),
     ...(facts.expressible.has("insert_blocks") && facts.expressible.has("delete_blocks")
       ? [ao ? MOVES_AO : MOVES, REWRITE]
       : []),
