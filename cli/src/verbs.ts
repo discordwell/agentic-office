@@ -23,7 +23,7 @@ import {
 } from "@agentic-office/service/ao";
 import type { CallId } from "@agentic-office/types";
 import { aoHost } from "@agentic-office/host/host";
-import { contentsPass } from "./contents.ts";
+import { contentsPass, showsContents } from "./contents.ts";
 import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
@@ -344,7 +344,7 @@ async function saved(
   const held = result.outcome === "partial" ? heldIn(result.problems) : new Set<string>();
   const lay = () => laidOutAgain(p, held, new Set(t.base.keys()));
   const { laid, line } =
-    after === before
+    after === before || !showsContents(t.base)
       ? { laid: await lay(), line: null }
       : await contentsPass(p, before, lay, env, limit);
   const { written: again, dropped, gone } = laid;
