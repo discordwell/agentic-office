@@ -1,8 +1,9 @@
 // A table's cells' fills and vertical merges from its row lines: each cell's fill as its [ ] gives it, a fill taken
 // off with its word; a ⟨merged above⟩ joins the cell above, and a cell no longer so leaves its merge. A merged cell
-// takes the fill of the cell its merge starts in. One set_table of the cells that change, which a save sends after
-// the table's own look (plan/cut.ts); a cell already as asked is left by the core. A new row is as the core
-// writes it (core/ops/table-rows.ts): its cell continues a merge the row below it continued.
+// takes the fill of the cell its merge starts in; one split off keeps its own unless its [ ] or that cell's changes.
+// A new row is as the core writes it (core/ops/table-rows.ts): its cell continues a merge the row below it continued.
+// One set_table of the cells that change, which a save sends after the table's own look (plan/cut.ts); a cell
+// already as asked is left by the core.
 import type { GridCell, RowBlock } from "@agentic-office/contracts";
 import type { FolderChange, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, CellSet } from "@agentic-office/types";
@@ -25,6 +26,13 @@ interface After {
 }
 
 type Merge = NonNullable<CellSet["merge"]>;
+/** The fill a merge's cells take from its first cell, and whether this save changes it or starts the merge. */
+interface Top {
+  readonly fill: string;
+  readonly changed: boolean;
+  readonly refill: boolean;
+}
+
 const above = (r: RowLine | null | undefined, k: number): boolean => r?.above?.[k] === true;
 const fillAt = (r: RowLine | null, k: number): string => r?.fills?.[k] ?? "none";
 /** The cell whose own place is grid place `k`, from 0. */
@@ -42,25 +50,35 @@ function baseBelow(rows: readonly Entry[], i: number, base: readonly BaseEntry[]
   return (base[k]?.line as RowLine | undefined) ?? null;
 }
 
+/** The merge's first cell after a row that is not merged into the cell above: its fill, and what changed. */
+function topOf(r: After, k: number, before: Top | null): Top {
+  const was = above(r.was, k);
+  const typed = r.line.fills?.[k] ?? null;
+  if (!was) {
+    const fill = fillAt(r.line, k);
+    const refill = fill !== fillAt(r.was, k);
+    return { fill, changed: refill, refill };
+  }
+  // Split off a merge: the folder showed it no fill of its own, so no word keeps the one it has.
+  if (typed !== null) return { fill: typed, changed: true, refill: true };
+  if (before?.refill === true) return { ...before, changed: true };
+  return { fill: before?.fill ?? "none", changed: true, refill: false };
+}
+
 /** One grid column's cells top to bottom: each changed cell's fill and merge, by its row. */
 function column(rows: readonly After[], k: number, asks: Map<number, CellSet[]>): void {
-  // The fill a cell that continues a merge takes, and whether its merge's first cell changed its fill.
-  let top: { readonly fill: string; readonly changed: boolean } | null = null;
+  let top: Top | null = null;
   rows.forEach((r, i) => {
     const self = r.self(k);
     const cell = cellAt(r.block, k);
     const was = above(r.was, k);
-    const fill = fillAt(r.line, k);
-    if (!self)
-      top =
-        r.block === null ? null : { fill, changed: was || fill !== fillAt(r.was, k) };
+    const lead = top;
+    if (!self) top = r.block === null ? null : topOf(r, k, lead);
     if (cell === undefined || !r.written) return;
-    const next = rows[i + 1];
-    const merge = mergeOf(self, next?.self(k) === true);
+    const merge = mergeOf(self, rows[i + 1]?.self(k) === true);
     const ask: { -readonly [K in keyof CellSet]: CellSet[K] } = { anchor: cell.anchor };
     if (merge !== mergeOf(was, above(r.below, k))) ask.merge = merge;
-    const lead: { readonly fill: string; readonly changed: boolean } | null = top;
-    if (!self && (was || fill !== fillAt(r.was, k))) ask.fill = fill;
+    if (!self && top?.refill === true) ask.fill = top.fill;
     else if (self && lead !== null && (!was || lead.changed)) ask.fill = lead.fill;
     if (ask.merge !== undefined || ask.fill !== undefined)
       asks.set(i, [...(asks.get(i) ?? []), ask]);

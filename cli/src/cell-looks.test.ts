@@ -235,4 +235,25 @@ describe("a table cell's fill and vertical merge", () => {
     );
   });
 
+  it("a cell split off a merge keeps the fill it showed, unless the merge's first cell changes its fill", async () => {
+    const file = wordFile("Timetable.docx", TABLE);
+    await runAo(["open", file], {});
+    editBody(file, (ls) => ls.map((l) => l.replace("| ⟨merged above⟩ |", "| Pilates |")));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    expect(cellsOf(file, "Pilates")[1]).toContain('w:fill="D9EAD3"');
+    expect(saved.text).toContain("split from the cell above");
+    expect(saved.text).not.toContain("fill taken off");
+    const plain = wordFile("Timetable.docx", TABLE);
+    await runAo(["open", plain], {});
+    editBody(plain, (ls) =>
+      ls.map((l) =>
+        l.replace("[shaded D9EAD3] Yoga", "Yoga").replace("| ⟨merged above⟩ |", "| Pilates |"),
+      ),
+    );
+    const both = await runAo(["save", plain], {});
+    expect(both.exit, both.text).toBe(0);
+    expect(cellsOf(plain, "Yoga")[1]).not.toContain("<w:shd");
+    expect(cellsOf(plain, "Pilates")[1]).not.toContain("<w:shd");
+  });
 });
