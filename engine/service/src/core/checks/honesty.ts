@@ -24,7 +24,8 @@ import { constructStatements } from "./constructs.ts";
 import { commentFacts, type CommentFact } from "../comments/threads.ts";
 import { commentStatements, rootIn } from "./comments.ts";
 import { storyPrints, type Print } from "./structure.ts";
-import { attr, readDocument } from "../wml/index.ts";
+import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
+import { attr, readDocument, relTypeIs } from "../wml/index.ts";
 
 /**
  * The first block of each story where the two drafts' texts part, and the stories where they do. A story is paired
@@ -221,6 +222,18 @@ function ownBookmarks(draft: DocState, ctx: CheckContext): string[] {
   return out;
 }
 
+/**
+ * "reference <r:id>" of each header or footer relationship of the draft's main part that the base lacks: a part the
+ * turn made as a section's own copy of the one it showed, which no revision records (core/ops/section-own.ts).
+ */
+function newReferences(base: DocState, draft: DocState): string[] {
+  const main = mainDocumentPart(draft.doc);
+  const known = new Set(relationshipsOf(base.doc, main).map((r) => r.id));
+  return relationshipsOf(draft.doc, main)
+    .filter((r) => !known.has(r.id) && (relTypeIs(r.type, "header") || relTypeIs(r.type, "footer")))
+    .map((r) => `reference ${r.id}`);
+}
+
 /** The stories but the comments story, which is compared as threads (comments.ts). */
 const texts = (stories: readonly (readonly Shown[])[]): (readonly Shown[])[] =>
   stories.filter((s) => s[0]?.scope !== "cmt");
@@ -269,7 +282,11 @@ export function checkHonesty(base: DocState, draft: DocState, ctx: CheckContext)
           prior.state,
           rejected.state,
           text.stories,
-          new Set([...freshComments(base, draft), ...ownBookmarks(draft, ctx)]),
+          new Set([
+            ...freshComments(base, draft),
+            ...ownBookmarks(draft, ctx),
+            ...newReferences(base, draft),
+          ]),
         )
       : [];
   return result([

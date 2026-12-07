@@ -2,7 +2,8 @@
 // tables with their rows and cells, and its sections, as canonical strings in document order. Adjacent runs with one
 // set of properties are one, since a write splits a run where it edits. The marks of a comment the turn wrote are
 // left out: comments are not revisions, and checks/comments.ts judges them as threads. So are a bookmark's the turn
-// declared (add_bookmark), which no revision records either.
+// declared (add_bookmark), which no revision records either, and a section's reference to a header or footer the
+// turn made as its own copy.
 import type { DocState } from "@agentic-office/contracts";
 import type { PartName, StoryScope } from "@agentic-office/types";
 import { viewOf } from "../projection/view.ts";
@@ -151,6 +152,21 @@ function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: boolean)
   return items.map((i) => `${i.key}[${i.body}]`).join("");
 }
 
+const REFERENCES = new Set(["w:headerReference", "w:footerReference"]);
+
+/**
+ * A section's properties, canonical, but its references to parts `fresh` names as "reference <r:id>": a header or
+ * footer the turn made as the section's own copy of the one it showed, which no revision records (ops/section-own.ts).
+ */
+function sectionText(n: Named, sect: number, fresh: ReadonlySet<string>): string {
+  const made = (c: number): boolean =>
+    REFERENCES.has(n.name[c] ?? "") && fresh.has(`reference ${attr(n, c, "r", "id") ?? ""}`);
+  if (!children(n, sect).some(made)) return canonical(n, sect);
+  const name = n.name[sect] ?? "";
+  const kids = children(n, sect).filter((c) => !made(c));
+  return `<${name} ${attributes(n, sect)}>${kids.map((c) => canonical(n, c)).join("")}</${name}>`;
+}
+
 function paragraph(
   n: Named,
   p: number,
@@ -167,7 +183,7 @@ function paragraph(
     text: pPr === undefined || bare(n, pPr) ? "" : canonical(n, pPr, new Set(["w:sectPr"])),
   });
   out.push({ what: "run", at: p, text: inline(n, p, fresh, apart) });
-  if (sect !== undefined) out.push({ what: "section", at: p, text: canonical(n, sect) });
+  if (sect !== undefined) out.push({ what: "section", at: p, text: sectionText(n, sect, fresh) });
 }
 
 function table(
@@ -210,7 +226,8 @@ function blocks(
     const name = n.name[c] ?? "";
     if (name === "w:p") paragraph(n, c, out, fresh, apart);
     else if (name === "w:tbl") table(n, c, out, fresh, apart);
-    else if (name === "w:sectPr") out.push({ what: "section", at: c, text: canonical(n, c) });
+    else if (name === "w:sectPr")
+      out.push({ what: "section", at: c, text: sectionText(n, c, fresh) });
     else if (name !== "w:tc" && n.t.kind[c] === TOKEN.start) blocks(n, c, out, fresh, apart);
   }
 }

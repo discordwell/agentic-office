@@ -72,7 +72,7 @@ describe("a section's own header and footer", () => {
     expect(hfLines(file)).toEqual([expect.stringMatching(/\[sections 1, 2 · footer\] Ref 0412$/u)]);
     editBody(file, reworded("end of the document", "header and footer as the section before", "own footer"));
     const saved = await runAo(["save", file], {});
-    expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
+    expect(saved.exit, saved.text).toBe(0);
     expect(saved.text).toContain("its own footer, a copy of the one it showed");
     expect(footerPart(file, 1)).not.toBe(footerPart(file, 0));
     expect([footerText(file, 0), footerText(file, 1)]).toEqual(["Ref 0412", "Ref 0412"]);
@@ -83,7 +83,7 @@ describe("a section's own header and footer", () => {
     ]);
     editHf(file, (t) => t.replace(/(\[section 2 · footer\] Ref )0412/u, "$10415"));
     const again = await runAo(["save", file], {});
-    expect({ exit: again.exit, text: again.text }).toMatchObject({ exit: 0 });
+    expect(again.exit, again.text).toBe(0);
     expect([footerText(file, 0), footerText(file, 1)]).toEqual(["Ref 0412", "Ref 0415"]);
   });
 
@@ -101,7 +101,7 @@ describe("a section's own header and footer", () => {
       )(inserted("Letter one.", "⟦section break · next page⟧")(lines)),
     );
     const saved = await runAo(["save", file], {});
-    expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
+    expect(saved.exit, saved.text).toBe(0);
     expect(sections(file)).toHaveLength(3);
     const parts = [0, 1, 2].map((k) => footerPart(file, k));
     expect(new Set(parts).size).toBe(2);
@@ -130,7 +130,7 @@ describe("a section's own header and footer", () => {
       );
     });
     const saved = await runAo(["save", file], {});
-    expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
+    expect(saved.exit, saved.text).toBe(0);
     expect([0, 1, 2].map((k) => footerText(file, k))).toEqual([
       "Main footer",
       "Main footer",
@@ -144,7 +144,7 @@ describe("a section's own header and footer", () => {
         .replace(/(\[section 2 · footer\] )Main footer/u, "$1Part two footer"),
     );
     const again = await runAo(["save", file], {});
-    expect({ exit: again.exit, text: again.text }).toMatchObject({ exit: 0 });
+    expect(again.exit, again.text).toBe(0);
     expect([0, 1, 2].map((k) => footerText(file, k))).toEqual([
       "Main footer",
       "Part two footer",
@@ -157,10 +157,10 @@ describe("a section's own header and footer", () => {
     await runAo(["open", file, "--track"], {});
     editBody(file, reworded("end of the document", "header and footer as the section before", "own footer"));
     const saved = await runAo(["save", file], {});
-    expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
+    expect(saved.exit, saved.text).toBe(0);
     editHf(file, (t) => t.replace(/(\[section 2 · footer\] Ref )0412/u, "$10415"));
     const again = await runAo(["save", file], {});
-    expect({ exit: again.exit, text: again.text }).toMatchObject({ exit: 0 });
+    expect(again.exit, again.text).toBe(0);
     const copy = mainXml(file, footerPart(file, 1));
     expect(copy).toMatch(/<w:del\b[^>]*>[\s\S]*0412[\s\S]*<w:ins\b[^>]*>[\s\S]*0415/u);
     expect(mainXml(file, footerPart(file, 0))).not.toMatch(/<w:(ins|del)\b/u);
@@ -178,7 +178,8 @@ describe("a section's own header and footer", () => {
     );
     await runAo(["open", file], {});
     editBody(file, reworded("end of the document", "header and footer as the section before", "own footer"));
-    expect((await runAo(["save", file], {})).exit).toBe(0);
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
     const copy = footerPart(file, 1);
     expect(mainXml(file, copy)).toContain('r:id="rIdWeb"');
     expect(relsOf(file, copy)).toMatch(/Id="rIdWeb"[^>]*Target="https:\/\/example\.org\/"/u);
@@ -196,7 +197,7 @@ describe("a section's own header and footer", () => {
     await runAo(["open", file], {});
     editBody(file, reworded("end of the document", "own footer", "footer as the section before"));
     const saved = await runAo(["save", file], {});
-    expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
+    expect(saved.exit, saved.text).toBe(0);
     expect(sections(file)[1]).not.toContain("footerReference");
     expect(footerText(file, 1)).toBe("Ref 0412");
     expect(hfLines(file)).toEqual([expect.stringMatching(/\[sections 1, 2 · footer\] Ref 0412$/u)]);
@@ -207,7 +208,7 @@ describe("a section's own header and footer", () => {
     await runAo(["open", file], {});
     editHf(file, (t) => `${t}[section 2 · footer] Ref 0415\n`);
     const saved = await runAo(["save", file], {});
-    expect(saved.exit).toBe(1);
+    expect(saved.exit, saved.text).toBe(1);
     expect(saved.text).toContain(
       "To give it its own, write own footer in the [ ] of the line in body.md where section 2 ends",
     );
