@@ -95,6 +95,37 @@ describe("the document's language", () => {
     expect(readFileSync(file).equals(bytes)).toBe(true);
   });
 
+  it("shows the East Asian and the complex-script languages where the text holds such script", async () => {
+    const file = wordFile(
+      "Note.docx",
+      [run("English words."), run("日本語の文です。"), run("שלום עולם")]
+        .map((r) => `<w:p>${r}</w:p>`)
+        .join(""),
+    );
+    editStyles(file, (xml) => xml.replace('w:eastAsia="en-US"', 'w:eastAsia="ja-JP"'));
+    await runAo(["open", file], {});
+    expect(propsLine(file)).toContain('language "en-US, ja-JP, ar-SA"');
+  });
+
+  it("puts each language in the slot of its kind and leaves the Latin text's", async () => {
+    const file = wordFile(
+      "Note.docx",
+      [run("English words."), run("日本語の文です。"), run("שלום עולם")]
+        .map((r) => `<w:p>${r}</w:p>`)
+        .join(""),
+    );
+    await runAo(["open", file], {});
+    writeLanguage(file, "ja-JP, he-IL");
+    const saved = await runAo(["save", file], {});
+    expect(saved.text).not.toMatch(/Not written|Not saved|cannot/u);
+    expect(mainXml(file, "/word/styles.xml")).toContain(
+      '<w:lang w:val="en-US" w:eastAsia="ja-JP" w:bidi="he-IL"/>',
+    );
+    const copy = copied(file, "copy.docx");
+    await runAo(["open", copy], {});
+    expect(propsLine(copy)).toContain('language "en-US, ja-JP, he-IL"');
+  });
+
   it("gives a file whose default names no language the one written", async () => {
     const file = wordFile("Plain.docx", `<w:p>${run("Words.")}</w:p>`);
     editStyles(file, (xml) => xml.replace(/<w:lang [^>]*\/>/u, ""));

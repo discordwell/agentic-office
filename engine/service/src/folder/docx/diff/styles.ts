@@ -1,17 +1,17 @@
 // styles.md's style lines as a save reads them: a style's font, size, bold, italic and colour, space before and after,
 // line spacing, keep with next, alignment, border and fill, changed on its line, become one set_paragraph on that
 // style, named by a body paragraph of it; every paragraph of the style follows. The last line's file properties become
-// a set_properties, and its language another. Any other change is refused and the file put back.
+// a set_properties, and its languages another. Any other change is refused and the file put back.
 import type { TextBlock } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange, FolderProblem } from "@agentic-office/contracts/folder";
 import {
-  LANGUAGE_TAG,
+  LANGUAGE_TAGS,
   type AnchorId,
   type ParagraphBorder,
   type SetParagraph,
   type SetProperties,
 } from "@agentic-office/types";
-import { FILE_PROPERTIES } from "../../../core/index.ts";
+import { FILE_PROPERTIES, slotsOf } from "../../../core/index.ts";
 import { isPropertiesLine, readProperties, SHOWN_PROPERTIES } from "../render/properties.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
 import { problem, readOnly } from "./problems.ts";
@@ -322,7 +322,20 @@ function otherLines(was: string, now: string): FolderProblem[] {
 const PROPS_SAID =
   "styles.md's last line sets the file's properties: write the new words between the quotes, and keep the rest of the line.";
 const LANGUAGE_SAID =
-  'A language is a tag such as "en-US" or "fr-CA": a language, then a region, as Word names them.';
+  'A language is a tag such as "en-US" or "ja-JP": a language, then a region, as Word names them. Word keeps one for Latin, one for East Asian and one for complex-script text: name at most one of each, comma-separated.';
+
+/**
+ * The languages a properties line's new text names, where they differ from those it showed: undefined for none, null
+ * for a text a save cannot take (not tags, or two of one kind).
+ */
+function newLanguages(was: string | undefined, now: string | undefined): string | null | undefined {
+  if (now === undefined || now === was) return undefined;
+  const after = LANGUAGE_TAGS.test(now) ? slotsOf(now) : null;
+  if (after === null || typeof after === "string") return null;
+  const before = was === undefined ? null : slotsOf(was);
+  const same = before !== null && typeof before !== "string" && [...after].every(([s, t]) => before.get(s) === t);
+  return same ? undefined : [...after.values()].join(", ");
+}
 
 /** The properties line's index and text, null when the file has none. */
 function propertiesAt(text: string): { readonly k: number; readonly raw: string } | null {
@@ -349,9 +362,8 @@ function propertiesOutcome(
   const names = SHOWN_PROPERTIES.filter((n) => before[n] !== undefined);
   if (after === null || anchor === undefined || names.some((n) => after[n] === undefined))
     return problem(readOnly(PROPS_SAID), at, b?.raw ?? null, a.raw);
-  const language = after.language;
-  if (language !== undefined && language !== before.language && !LANGUAGE_TAG.test(language))
-    return problem(readOnly(LANGUAGE_SAID), at, b?.raw ?? null, a.raw);
+  const language = newLanguages(before.language, after.language);
+  if (language === null) return problem(readOnly(LANGUAGE_SAID), at, b?.raw ?? null, a.raw);
   const op: { -readonly [K in keyof SetProperties]: SetProperties[K] } = { op: "set_properties" };
   for (const n of FILE_PROPERTIES) {
     const text = after[n];
@@ -359,9 +371,7 @@ function propertiesOutcome(
   }
   const ops: SetProperties[] = [
     ...(Object.keys(op).length === 1 ? [] : [op]),
-    ...(language === undefined || language === before.language
-      ? []
-      : [{ op: "set_properties" as const, language }]),
+    ...(language === undefined ? [] : [{ op: "set_properties" as const, language }]),
   ];
   return ops.length === 0 ? null : { c: "format", anchor, at, ops };
 }

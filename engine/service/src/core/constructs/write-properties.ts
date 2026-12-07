@@ -1,10 +1,10 @@
 // A PropertiesPlan written: each property's element given its new text, or added last in its part's root. Direct in
 // either mode, as Word tracks no property. A part is written once per batch, with the property a bound control's
 // fill writes (write-fill.ts): of two writes of one element, the later wins. A part the file lacks is made as Word
-// writes it, with the package's relationship to it and its content type. The language's styles part is written with
-// the batch's definitions (styles/define.ts); its runs here.
+// writes it, with the package's relationship to it and its content type. The languages' styles part is written with
+// the batch's definitions (styles/define.ts); their runs here.
 import type { AnchorId, PartName } from "@agentic-office/types";
-import { bindAnchors } from "../anchors/bind.ts";
+import { bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import {
   NEW_PROPERTY_PART,
   partXml,
@@ -16,8 +16,8 @@ import { viewOf } from "../projection/view.ts";
 import { nextRunProps } from "../revisions/write/format.ts";
 import { changeProperties } from "../revisions/write/props.ts";
 import type { Relanguage } from "../styles/define.ts";
-import { langValSplice } from "../styles/language.ts";
-import { attr, child, type Named } from "../wml/names.ts";
+import { carried, langSplices, type LanguageSlot } from "../styles/language.ts";
+import { child, type Named } from "../wml/names.ts";
 import {
   elementRange,
   spliceXml,
@@ -38,12 +38,16 @@ function tokensOf(s: ConstructState, part: PartName): XmlTokens | null {
   return fresh?.ok === true ? fresh.tokens : null;
 }
 
-/** The w:lang element `lang` as it reads with w:val `to`. */
-function relabelled(n: Named, lang: number, to: string): string {
+/** The w:lang element `lang` as it reads with these slots. */
+function relabelled(n: Named, lang: number, set: ReadonlyMap<LanguageSlot, string>): string {
   const range = elementRange(n.t, lang);
-  const sp = langValSplice(n, lang, to);
   const src = n.t.source.slice(range.from, range.to);
-  return `${src.slice(0, sp.from - range.from)}${sp.text}${src.slice(sp.to - range.from)}`;
+  const splices = langSplices(n, lang, set).map((sp) => ({
+    ...sp,
+    from: sp.from - range.from,
+    to: sp.to - range.from,
+  }));
+  return spliceXml(src, splices);
 }
 
 /** The w:p that holds element `el`, or -1. */
@@ -53,24 +57,40 @@ function paragraphOf(n: Named, el: number): number {
   return p;
 }
 
+/** A block whose runs a change of language rewrites: a text block, or a block content control, which shows whole. */
+interface Rewritten {
+  readonly anchor: AnchorId;
+  readonly text: string;
+  readonly control: boolean;
+}
+
+/** Each paragraph of the story whose runs the change rewrites, by its token, with the block it shows in. */
+function blocksOf(story: BoundDoc["stories"][number]): Map<number, Rewritten> {
+  const out = new Map<number, Rewritten>();
+  story.story.blocks.forEach((b, i) => {
+    const anchor = story.anchors[i];
+    if (anchor === undefined) return;
+    if (b.source.k === "p" && b.body.k === "text")
+      out.set(b.source.para.at, { anchor, text: b.body.text, control: false });
+    else if (b.body.k === "opaque")
+      for (const h of b.body.held ?? []) out.set(h.para.at, { anchor, text: "", control: true });
+  });
+  return out;
+}
+
 /**
- * Each run of a text block that carried the old language takes the new one, as a format change of its properties, so
- * tracked mode records it as Word does; each such block is declared formatted. Comments keep theirs, as do runs of a
- * block shown whole as an object (a table of contents in a control) and a run under another author's pending change.
+ * Each run of a text block or a block content control that carried an old language in a slot takes the new one, as
+ * a format change of its properties, so tracked mode records it as Word does; each such block is declared formatted,
+ * a control changed. Comments keep theirs, as does a run under another author's pending change.
  */
 function relanguageRuns(s: ConstructState, plan: PropertiesPlan, change: Relanguage): void {
-  if (change.from === "") return;
+  if (change.changes.every((c) => c.from === "")) return;
   const host = s.host;
   const bound = bindAnchors(viewOf(host.state.doc), host.state.anchors);
   for (const story of bound.stories) {
     if (story.story.scope === "cmt" || story.story.lock !== null) continue;
-    const blocks = new Map<number, { readonly anchor: AnchorId; readonly text: string }>();
-    story.story.blocks.forEach((b, i) => {
-      const anchor = story.anchors[i];
-      if (b.source.k === "p" && b.body.k === "text" && anchor !== undefined)
-        blocks.set(b.source.para.at, { anchor, text: b.body.text });
-    });
-    const touched = new Set<number>();
+    const blocks = blocksOf(story);
+    const touched = new Map<AnchorId, Rewritten>();
     const n = host.wdoc.stories.find((x) => x.part === story.story.part)?.named;
     if (n === undefined) continue;
     const splices: XmlSplice[] = [];
@@ -78,23 +98,22 @@ function relanguageRuns(s: ConstructState, plan: PropertiesPlan, change: Relangu
       if (n.name[el] !== "w:r" || n.t.kind[el] !== TOKEN.start) continue;
       const rPr = child(n, el, "w:rPr");
       const lang = rPr < 0 ? -1 : child(n, rPr, "w:lang");
-      const p = paragraphOf(n, el);
-      if (lang < 0 || attr(n, lang, "w", "val") !== change.from || !blocks.has(p)) continue;
+      const b = blocks.get(paragraphOf(n, el));
+      const set = lang < 0 ? new Map() : carried(n, lang, change.changes);
+      if (set.size === 0 || b === undefined) continue;
       const next = nextRunProps(n, el, {}).replace(
         n.t.source.slice(elementRange(n.t, lang).from, elementRange(n.t, lang).to),
-        relabelled(n, lang, change.to),
+        relabelled(n, lang, set),
       );
       const written = changeProperties(n, el, "w:rPr", next, host.ids, host.ctx.stamp);
       if (!written.ok) continue;
       splices.push(written.splice);
-      touched.add(p);
+      touched.set(b.anchor, b);
     }
     if (splices.length > 0) host.part(story.story.part).splices.push(...splices);
-    for (const p of touched) {
-      const b = blocks.get(p);
-      if (b !== undefined)
-        host.effect.formatted.push({ op: plan.op, anchor: b.anchor, what: "run", text: b.text });
-    }
+    for (const b of touched.values())
+      if (b.control) host.effect.changed.push({ op: plan.op, anchor: b.anchor, before: "", after: "" });
+      else host.effect.formatted.push({ op: plan.op, anchor: b.anchor, what: "run", text: b.text });
   }
 }
 
@@ -106,8 +125,8 @@ export function writeProperties(s: ConstructState, plan: PropertiesPlan): void {
       kind: "property",
       on: null,
       key: "language",
-      before: change.from,
-      after: change.to,
+      before: change.changes.map((c) => c.from).join(", "),
+      after: change.changes.map((c) => c.to).join(", "),
     });
   }
   for (const p of plan.set) {

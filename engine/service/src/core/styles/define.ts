@@ -27,7 +27,7 @@ import {
   tagName,
   type XmlSplice,
 } from "../xml/index.ts";
-import { languageSplices } from "./language.ts";
+import { languageSplices, type LanguageChange } from "./language.ts";
 import { defaultLevels, type NewList } from "./lists.ts";
 
 /** A built-in style's w:style, written with the w prefix (builtins.ts), a style's new spacing, or a new list. */
@@ -36,11 +36,10 @@ export type Definition =
   | Restyle
   | NewList
   | Relanguage;
-/** The document's language changed (language.ts): its default's, and each style's copy of `from`. */
+/** The document's languages changed (language.ts): its default's slots, and each style's copy of an old value. */
 export interface Relanguage {
   readonly k: "language";
-  readonly from: string;
-  readonly to: string;
+  readonly changes: readonly LanguageChange[];
 }
 /** A style's face as the file states it: a typeface for every slot, a size in half-points, a colour, bold, italic. */
 export interface RunFace {
@@ -256,7 +255,7 @@ function stylesEdit(
   const splices: XmlSplice[] = [];
   if (language !== null) {
     const faced = new Set(restyles.filter((r) => r.run !== undefined).map((r) => r.id));
-    const made = languageSplices(n, language.from, language.to, faced);
+    const made = languageSplices(n, language.changes, faced);
     if (typeof made === "string") return { ok: false, id: made };
     splices.push(...made);
   }

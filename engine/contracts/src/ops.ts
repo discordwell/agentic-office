@@ -38,7 +38,7 @@ import type {
   SetTable,
   UpdateToc,
 } from "@agentic-office/types";
-import { BOOKMARK_NAME, BOOKMARK_NAME_RULE, HIGHLIGHTS, LANGUAGE_TAG } from "@agentic-office/types";
+import { BOOKMARK_NAME, BOOKMARK_NAME_RULE, HIGHLIGHTS, LANGUAGE_TAGS } from "@agentic-office/types";
 import { RevisionKindSchema, type RevisionKind } from "./revisions.ts";
 import { PageLayoutSchema, SetSectionSchema } from "./section-ops.ts";
 import { AnchorIdSchema, DraftRevSchema, opt, OpIdSchema, RevisionKeySchema } from "./schemas.ts";
@@ -234,7 +234,7 @@ export const SetPropertiesSchema: Schema<SetProperties> = z.strictObject({
   author: opt(z.string()),
   lastModifiedBy: opt(z.string()),
   company: opt(z.string()),
-  language: opt(z.string().regex(LANGUAGE_TAG)),
+  language: opt(z.string().regex(LANGUAGE_TAGS)),
 });
 export const SetStyleSchema: Schema<SetStyle> = z.strictObject({
   op: z.literal("set_style"),

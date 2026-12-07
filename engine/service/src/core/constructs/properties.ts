@@ -1,13 +1,13 @@
 // set_properties resolved: each property the op names whose text differs from the file's, with the text it has now.
 // A property whose part the file lacks has "" and the write makes the part, as Word writes both parts in every file
-// it saves; one whose part does not read is refused. The language is the styles part's (styles/language.ts): its
-// change is a definition the batch writes with the others, and a format change of each run that carried the old one.
+// it saves; one whose part does not read is refused. The languages are the styles part's (styles/language.ts): their
+// change is a definition the batch writes with the others, and a format change of each run that carried an old one.
 import type { ReceiptNote } from "@agentic-office/contracts";
 import type { OpId, SetProperties } from "@agentic-office/types";
 import { FILE_PROPERTIES, fileProperties, PROPERTY_AT, type FileProperty } from "../opc/index.ts";
 import { found, refuse, type Context, type Found } from "../ops/targets.ts";
 import type { Relanguage } from "../styles/define.ts";
-import { documentLanguage, stylesPart } from "../styles/language.ts";
+import { documentLanguages, slotsOf, stylesPart } from "../styles/language.ts";
 import { issue } from "./words.ts";
 
 export interface PropertiesPlan {
@@ -24,20 +24,29 @@ export interface PropertiesPlan {
   readonly defines?: readonly Relanguage[];
 }
 
-/** The language's change, or the problem that refuses it; null when the op names none or the file has it. */
+/**
+ * The languages' change, each tag to the slot of its kind, or the problem that refuses it; null when the op names
+ * none or the file has each.
+ */
 function languageChange(c: Context, op: SetProperties, index: number): Found<Relanguage> | null {
-  const after = op.language;
-  if (after === undefined) return null;
-  const before = documentLanguage(c.state.doc);
+  if (op.language === undefined) return null;
+  const at = `ops[${index}].language`;
+  const before = documentLanguages(c.state.doc);
   if (before === undefined || stylesPart(c.state.doc) === null)
     return refuse(
       issue(
-        `ops[${index}].language`,
+        at,
         "this file's styles part is missing or does not read as XML",
         "a file saved by Word, which writes one that does",
       ),
     );
-  return before === after ? null : found<Relanguage>({ k: "language", from: before, to: after });
+  const after = slotsOf(op.language);
+  if (typeof after === "string")
+    return refuse(issue(at, after, "one Latin, one East Asian and one complex-script language"));
+  const changes = [...after]
+    .filter(([slot, to]) => before[slot] !== to)
+    .map(([slot, to]) => ({ slot, from: before[slot], to }));
+  return changes.length === 0 ? null : found<Relanguage>({ k: "language", changes });
 }
 
 export function resolveProperties(

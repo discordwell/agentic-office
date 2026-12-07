@@ -1,6 +1,28 @@
-// styles.md's last line in ao's folder: the file's own properties and the document's language, each as its words and
+// styles.md's last line in ao's folder: the file's own properties and the document's languages, each as its words and
 // its text in quotes. A save reads the line back (diff/styles.ts); the receipt says a set_properties in the same words.
-import { FILE_PROPERTIES, type FileProperty } from "../../../core/index.ts";
+import type { OpenDocument } from "@agentic-office/contracts";
+import {
+  documentLanguages,
+  FILE_PROPERTIES,
+  languageSlot,
+  SLOT_TEXT,
+  type FileProperty,
+} from "../../../core/index.ts";
+
+/**
+ * The document's languages as the line shows them: the Latin text's, then the East Asian and the complex-script one,
+ * each where it names a language of its kind and the document's `texts` hold such script, which it alone proofs; a
+ * file from a template that names a language for a script it never uses shows only its Latin one. Undefined when
+ * the styles part does not read.
+ */
+export function shownLanguages(doc: OpenDocument, texts: readonly string[]): string | undefined {
+  const l = documentLanguages(doc);
+  if (l === undefined) return undefined;
+  const others = (["eastAsia", "bidi"] as const).filter(
+    (s) => l[s] !== "" && languageSlot(l[s]) === s && texts.some((t) => SLOT_TEXT[s].test(t)),
+  );
+  return [l.val, ...others.map((s) => l[s])].filter((t) => t !== "").join(", ");
+}
 
 export type ShownProperty = FileProperty | "language";
 /** What the line shows: the file's properties, then the document's language (core/styles/language.ts). */

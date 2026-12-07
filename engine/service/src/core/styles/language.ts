@@ -1,6 +1,8 @@
-// The document's language: the w:val of the w:lang its default run properties carry (styles.xml's w:docDefaults), as
-// Word's Set Proofing Language for the whole document sets it. A style or a run whose w:lang carries the same value
-// carries a copy of the default, which a change of the language changes too; one in another language keeps it.
+// The document's languages: the w:lang its default run properties carry (styles.xml's w:docDefaults), as Word's Set
+// Proofing Language for the whole document sets it. Word keeps three apart: w:val for Latin text, w:eastAsia for
+// Chinese, Japanese and Korean, w:bidi for complex scripts (Arabic, Hebrew, Thai, the Indic scripts); a tag goes in
+// the slot of its kind. A style or a run whose w:lang carries the default's value in a slot carries a copy of it,
+// which a change of that slot changes too; one in another language keeps it.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { mainDocumentPart, packagePart, relationshipsOf } from "../opc/index.ts";
@@ -17,6 +19,54 @@ import {
 import { attr, child, children, nameElements, type Named } from "../wml/names.ts";
 import { related } from "../wml/stories.ts";
 
+/** w:lang's slots: Latin text, East Asian text, complex-script text, in the order Word writes them. */
+export const LANGUAGE_SLOTS = ["val", "eastAsia", "bidi"] as const;
+export type LanguageSlot = (typeof LANGUAGE_SLOTS)[number];
+export type Languages = Readonly<Record<LanguageSlot, string>>;
+/** A slot's change, from "" when the default names none. */
+export interface LanguageChange {
+  readonly slot: LanguageSlot;
+  readonly from: string;
+  readonly to: string;
+}
+
+const EAST_ASIAN = new Set(["zh", "ja", "ko", "yue"]);
+const COMPLEX = new Set(
+  "ar he iw fa ur yi ps sd ug dv syr prs ckb th lo km my bo hi bn pa gu or ta te kn ml mr sa kok ne si as".split(" "),
+);
+const EAST_SCRIPTS = new Set(["hans", "hant", "hani", "jpan", "kore", "hira", "kana", "hang"]);
+const COMPLEX_SCRIPTS = new Set(
+  "arab hebr syrc thaa thai laoo khmr mymr tibt deva beng guru gujr orya taml telu knda mlym sinh".split(" "),
+);
+
+/** The slot Word keeps a language tag in: by its script subtag where it names one, else by its language. */
+export function languageSlot(tag: string): LanguageSlot {
+  const [lang = "", ...rest] = tag.toLowerCase().split("-");
+  const script = rest.find((s) => s.length === 4 && /^[a-z]{4}$/u.test(s));
+  if (script !== undefined && script !== "latn" && script !== "cyrl")
+    return EAST_SCRIPTS.has(script) ? "eastAsia" : COMPLEX_SCRIPTS.has(script) ? "bidi" : "val";
+  if (script !== undefined) return "val";
+  return EAST_ASIAN.has(lang) ? "eastAsia" : COMPLEX.has(lang) ? "bidi" : "val";
+}
+
+/** Text of a slot's scripts, whose language the slot sets: none for Latin, which every other text falls to. */
+export const SLOT_TEXT: Readonly<Record<Exclude<LanguageSlot, "val">, RegExp>> = {
+  eastAsia: /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u,
+  bidi: /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}]/u,
+};
+
+/** "en-GB, ja-JP" read as each tag's slot; the problem when two tags are of one kind. */
+export function slotsOf(list: string): Map<LanguageSlot, string> | string {
+  const out = new Map<LanguageSlot, string>();
+  for (const tag of list.split(",").map((t) => t.trim())) {
+    const slot = languageSlot(tag);
+    const had = out.get(slot);
+    if (had !== undefined) return `${had} and ${tag} are languages of one kind`;
+    out.set(slot, tag);
+  }
+  return out;
+}
+
 /** The styles part, or null when the package has none. */
 export const stylesPart = (doc: OpenDocument): PartName | null =>
   related(relationshipsOf(doc, mainDocumentPart(doc)), "styles");
@@ -28,37 +78,53 @@ function defaultRunProps(n: Named): number {
   return rPrDefault < 0 ? -1 : child(n, rPrDefault, "w:rPr");
 }
 
+/** A w:lang's slots, "" where it names none. */
+const slotsIn = (n: Named, lang: number): Languages => ({
+  val: attr(n, lang, "w", "val") ?? "",
+  eastAsia: attr(n, lang, "w", "eastAsia") ?? "",
+  bidi: attr(n, lang, "w", "bidi") ?? "",
+});
+
+const NONE: Languages = { val: "", eastAsia: "", bidi: "" };
+
 /**
- * The document's language: its default's w:val, "" when it names none (Word then proofs in the reader's own
- * language), undefined when the styles part does not read as XML.
+ * The document's languages: its default's slots, each "" when it names none (Word then proofs that text in the
+ * reader's own language); undefined when the styles part does not read as XML.
  */
-export function documentLanguage(doc: OpenDocument): string | undefined {
+export function documentLanguages(doc: OpenDocument): Languages | undefined {
   const part = stylesPart(doc);
-  if (part === null) return "";
+  if (part === null) return NONE;
   const xml = packagePart(doc, part)?.xml ?? null;
   if (xml === null) return undefined;
   const n = nameElements(xml.tokens);
   const rPr = defaultRunProps(n);
   const lang = rPr < 0 ? -1 : child(n, rPr, "w:lang");
-  return lang < 0 ? "" : (attr(n, lang, "w", "val") ?? "");
+  return lang < 0 ? NONE : slotsIn(n, lang);
 }
-
-/** A w:lang element's w:val set to `to`: the value replaced in place, or the attribute added. */
-export function langValSplice(n: Named, lang: number, to: string): XmlSplice {
-  const val = attributesOf(n.t, lang).find((a) => /(?:^|:)val$/u.test(a.name));
-  if (val !== undefined)
-    return { from: val.valueStart, to: val.valueEnd, text: escapeAttribute(to) };
-  const at = n.t.nameEnd[lang] ?? 0;
-  return { from: at, to: at, text: ` ${prefixed(n, lang, "val")}="${escapeAttribute(to)}"` };
-}
-
-/** The value a w:lang carries, by its w:val. */
-const valOf = (n: Named, lang: number): string => attr(n, lang, "w", "val") ?? "";
 
 /** A name under the prefix of the element `el`. */
 function prefixed(n: Named, el: number, local: string): string {
   const prefix = prefixOf(tagName(n.t, el));
   return prefix === "" ? local : `${prefix}:${local}`;
+}
+
+/** The splices that give the w:lang element `lang` these slots: each value replaced in place, or the attribute added. */
+export function langSplices(n: Named, lang: number, set: ReadonlyMap<LanguageSlot, string>): XmlSplice[] {
+  const out: XmlSplice[] = [];
+  let added = "";
+  for (const [slot, to] of set) {
+    const a = attributesOf(n.t, lang).find((x) => x.name === slot || x.name.endsWith(`:${slot}`));
+    if (a !== undefined) out.push({ from: a.valueStart, to: a.valueEnd, text: escapeAttribute(to) });
+    else added += ` ${prefixed(n, lang, slot)}="${escapeAttribute(to)}"`;
+  }
+  const at = n.t.nameEnd[lang] ?? 0;
+  return added === "" ? out : [...out, { from: at, to: at, text: added }];
+}
+
+/** The slots a w:lang that carried the old values takes: each change whose `from` it holds in its slot. */
+export function carried(n: Named, lang: number, changes: readonly LanguageChange[]): Map<LanguageSlot, string> {
+  const now = slotsIn(n, lang);
+  return new Map(changes.filter((c) => c.from !== "" && now[c.slot] === c.from).map((c) => [c.slot, c.to]));
 }
 
 /** Where a new child named `name` goes in the run properties `rPr`, by RPR_ORDER: before the first one after it. */
@@ -68,62 +134,65 @@ function placeIn(n: Named, rPr: number, name: string): number {
   return later === undefined ? (n.t.start[n.t.pair[rPr] ?? rPr] ?? 0) : (n.t.start[later] ?? 0);
 }
 
-/** The splice that gives the default run properties w:lang `to`, made where the part lacks it. */
-function defaultSplice(n: Named, to: string): XmlSplice {
+/** The splices that give the default run properties these slots, made where the part lacks them. */
+function defaultSplices(n: Named, set: ReadonlyMap<LanguageSlot, string>): XmlSplice[] {
   const q = (local: string): string => prefixed(n, n.t.root, local);
-  const lang = `<${q("lang")} ${q("val")}="${escapeAttribute(to)}"/>`;
+  const attrs = LANGUAGE_SLOTS.flatMap((s) => {
+    const to = set.get(s);
+    return to === undefined ? [] : [` ${q(s)}="${escapeAttribute(to)}"`];
+  });
+  const lang = `<${q("lang")}${attrs.join("")}/>`;
   const rPr = defaultRunProps(n);
   if (rPr >= 0) {
     const el = child(n, rPr, "w:lang");
-    if (el >= 0) return langValSplice(n, el, to);
+    if (el >= 0) return langSplices(n, el, set);
     if (n.t.kind[rPr] === TOKEN.empty)
-      return { ...elementRange(n.t, rPr), text: `<${q("rPr")}>${lang}</${q("rPr")}>` };
+      return [{ ...elementRange(n.t, rPr), text: `<${q("rPr")}>${lang}</${q("rPr")}>` }];
     const at = placeIn(n, rPr, "w:lang");
-    return { from: at, to: at, text: lang };
+    return [{ from: at, to: at, text: lang }];
   }
   const defaults = child(n, n.t.root, "w:docDefaults");
   const rPrDefault = defaults < 0 ? -1 : child(n, defaults, "w:rPrDefault");
   const props = `<${q("rPr")}>${lang}</${q("rPr")}>`;
   if (rPrDefault >= 0 && n.t.kind[rPrDefault] === TOKEN.start) {
     const at = n.t.start[n.t.pair[rPrDefault] ?? rPrDefault] ?? 0;
-    return { from: at, to: at, text: props };
+    return [{ from: at, to: at, text: props }];
   }
   const whole = `<${q("rPrDefault")}>${props}</${q("rPrDefault")}>`;
-  if (rPrDefault >= 0) return { ...elementRange(n.t, rPrDefault), text: whole };
+  if (rPrDefault >= 0) return [{ ...elementRange(n.t, rPrDefault), text: whole }];
   if (defaults >= 0 && n.t.kind[defaults] === TOKEN.start) {
     // w:rPrDefault is w:docDefaults' first child: right after its start tag.
     const at = n.t.start[defaults + 1] ?? 0;
-    return { from: at, to: at, text: whole };
+    return [{ from: at, to: at, text: whole }];
   }
   const block = `<${q("docDefaults")}>${whole}</${q("docDefaults")}>`;
-  if (defaults >= 0) return { ...elementRange(n.t, defaults), text: block };
+  if (defaults >= 0) return [{ ...elementRange(n.t, defaults), text: block }];
   // w:docDefaults is the styles part's first child.
   const first = children(n, n.t.root)[0];
   const at =
     first === undefined ? (n.t.start[n.t.pair[n.t.root] ?? 0] ?? 0) : (n.t.start[first] ?? 0);
-  return { from: at, to: at, text: block };
+  return [{ from: at, to: at, text: block }];
 }
 
 /**
- * The splices of the styles part that change the document's language from `from` to `to`: the default's, and each
- * style's w:lang whose w:val is `from`. `skip`: styles whose run properties another write of the batch replaces.
+ * The splices of the styles part that make these changes: the default's, and each style's w:lang that carried an old
+ * value in its slot. `skip`: styles whose run properties another write of the batch replaces.
  */
 export function languageSplices(
   n: Named,
-  from: string,
-  to: string,
+  changes: readonly LanguageChange[],
   skip: ReadonlySet<string>,
 ): XmlSplice[] | string {
-  const out = [defaultSplice(n, to)];
-  if (from === "") return out;
+  const out = defaultSplices(n, new Map(changes.map((c) => [c.slot, c.to])));
   for (const style of children(n, n.t.root)) {
     if (n.name[style] !== "w:style") continue;
     const rPr = child(n, style, "w:rPr");
     const lang = rPr < 0 ? -1 : child(n, rPr, "w:lang");
-    if (lang < 0 || valOf(n, lang) !== from) continue;
+    const set = lang < 0 ? new Map() : carried(n, lang, changes);
+    if (set.size === 0) continue;
     const id = attr(n, style, "w", "styleId") ?? "";
     if (skip.has(id)) return `style ${id}'s look and the language changed in one batch`;
-    out.push(langValSplice(n, lang, to));
+    out.push(...langSplices(n, lang, set));
   }
   return out;
 }

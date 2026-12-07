@@ -25,7 +25,6 @@ import {
   children,
   effectiveProps,
   contentsShown,
-  documentLanguage,
   fileProperties,
   mainDocumentPart,
   marksOf,
@@ -48,6 +47,7 @@ import { dateForms, type DateForm } from "../../../core/constructs/index.ts";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { alignOf, ownLookWords, type SpacingLook } from "./look-words.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
+import { shownLanguages } from "./properties.ts";
 import { sectionLines, type SectionLines } from "./sections.ts";
 import { tableLookWords } from "./table-look.ts";
 import { unusedStyles } from "./unused-styles.ts";
@@ -387,7 +387,12 @@ export function folderSource(
   const header = stories[0]?.header;
   if (header === undefined) throw new Error("a folder needs the body's projection");
   const blocks = stories.flatMap((p) => p.blocks);
-  const language = documentLanguage(doc);
+  const texts = view.stories.flatMap((s) =>
+    s.blocks.flatMap((b) =>
+      b.body.k === "text" ? [b.body.text] : b.body.k === "opaque" ? (b.body.held ?? []).map((h) => h.text) : [],
+    ),
+  );
+  const language = shownLanguages(doc, texts);
   return {
     header,
     blocks: inlines.size === 0 ? blocks : blocks.map((b) => withInline(b, inlines.get(b.anchor))),
