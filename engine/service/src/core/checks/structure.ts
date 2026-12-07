@@ -2,14 +2,16 @@
 // tables with their rows and cells, and its sections, as canonical strings in document order. Adjacent runs with one
 // set of properties are one, since a write splits a run where it edits. The marks of a comment the turn wrote are
 // left out: comments are not revisions, and checks/comments.ts judges them as threads. So are a bookmark's the turn
-// declared (add_bookmark), which no revision records either, and a section's reference to a header or footer the
-// turn made as its own copy.
+// declared (add_bookmark), which no revision records either, a section's reference to a header or footer the turn
+// made as its own copy, and one that names the part the section before shows, which changes nothing it shows.
 import type { DocState } from "@agentic-office/contracts";
 import type { PartName, StoryScope } from "@agentic-office/types";
+import { relationshipsOf } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { attributesOf, decodeAttribute, TOKEN } from "../xml/index.ts";
 import type { Named } from "../wml/index.ts";
 import { attr, children, text } from "../wml/names.ts";
+import { followingReferences } from "../wml/sections.ts";
 
 export type PrintKind = "paragraph" | "run" | "table" | "row" | "cell" | "section";
 export interface Print {
@@ -156,11 +158,18 @@ const REFERENCES = new Set(["w:headerReference", "w:footerReference"]);
 
 /**
  * A section's properties, canonical, but its references to parts `fresh` names as "reference <r:id>": a header or
- * footer the turn made as the section's own copy of the one it showed, which no revision records (ops/section-own.ts).
+ * footer the turn made as the section's own copy of the one it showed, which no revision records (ops/section-own.ts),
+ * and those `follows` names, which name the part the section before shows (wml/sections.ts).
  */
-function sectionText(n: Named, sect: number, fresh: ReadonlySet<string>): string {
+function sectionText(
+  n: Named,
+  sect: number,
+  fresh: ReadonlySet<string>,
+  follows: ReadonlySet<number>,
+): string {
   const made = (c: number): boolean =>
-    REFERENCES.has(n.name[c] ?? "") && fresh.has(`reference ${attr(n, c, "r", "id") ?? ""}`);
+    follows.has(c) ||
+    (REFERENCES.has(n.name[c] ?? "") && fresh.has(`reference ${attr(n, c, "r", "id") ?? ""}`));
   if (!children(n, sect).some(made)) return canonical(n, sect);
   const name = n.name[sect] ?? "";
   const kids = children(n, sect).filter((c) => !made(c));
@@ -173,6 +182,7 @@ function paragraph(
   out: Print[],
   fresh: ReadonlySet<string>,
   apart: boolean,
+  follows: ReadonlySet<number>,
 ): void {
   const pPr = children(n, p).find((c) => n.name[c] === "w:pPr");
   const sect =
@@ -183,7 +193,8 @@ function paragraph(
     text: pPr === undefined || bare(n, pPr) ? "" : canonical(n, pPr, new Set(["w:sectPr"])),
   });
   out.push({ what: "run", at: p, text: inline(n, p, fresh, apart) });
-  if (sect !== undefined) out.push({ what: "section", at: p, text: sectionText(n, sect, fresh) });
+  if (sect !== undefined)
+    out.push({ what: "section", at: p, text: sectionText(n, sect, fresh, follows) });
 }
 
 function table(
@@ -192,6 +203,7 @@ function table(
   out: Print[],
   fresh: ReadonlySet<string>,
   apart: boolean,
+  follows: ReadonlySet<number>,
 ): void {
   const props = children(n, tbl).filter(
     (c) => n.name[c] === "w:tblPr" || n.name[c] === "w:tblGrid",
@@ -210,7 +222,7 @@ function table(
     for (const tc of cells) {
       const tcPr = children(n, tc).find((c) => n.name[c] === "w:tcPr" && !bare(n, c));
       out.push({ what: "cell", at: tc, text: tcPr === undefined ? "" : canonical(n, tcPr) });
-      blocks(n, tc, out, fresh, apart);
+      blocks(n, tc, out, fresh, apart, follows);
     }
   }
 }
@@ -221,14 +233,16 @@ function blocks(
   out: Print[],
   fresh: ReadonlySet<string>,
   apart: boolean,
+  follows: ReadonlySet<number>,
 ): void {
   for (const c of children(n, container)) {
     const name = n.name[c] ?? "";
-    if (name === "w:p") paragraph(n, c, out, fresh, apart);
-    else if (name === "w:tbl") table(n, c, out, fresh, apart);
+    if (name === "w:p") paragraph(n, c, out, fresh, apart, follows);
+    else if (name === "w:tbl") table(n, c, out, fresh, apart, follows);
     else if (name === "w:sectPr")
-      out.push({ what: "section", at: c, text: sectionText(n, c, fresh) });
-    else if (name !== "w:tc" && n.t.kind[c] === TOKEN.start) blocks(n, c, out, fresh, apart);
+      out.push({ what: "section", at: c, text: sectionText(n, c, fresh, follows) });
+    else if (name !== "w:tc" && n.t.kind[c] === TOKEN.start)
+      blocks(n, c, out, fresh, apart, follows);
   }
 }
 
@@ -249,7 +263,11 @@ export function storyPrints(
     if (n === undefined || seen.has(s.part)) return;
     seen.add(s.part);
     const prints: Print[] = [];
-    blocks(n, n.t.root, prints, fresh, apart);
+    const follows =
+      s.scope === "body"
+        ? followingReferences(n, relationshipsOf(state.doc, s.part))
+        : new Set<number>();
+    blocks(n, n.t.root, prints, fresh, apart, follows);
     out.push({ scope: s.scope, part: s.part, prints });
   });
   return out;

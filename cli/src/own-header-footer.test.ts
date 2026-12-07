@@ -5,7 +5,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { editBody, inserted, removeCopies } from "./testing/files.ts";
+import { bodyLines, editBody, inserted, removeCopies } from "./testing/files.ts";
 import { mainXml, wordFileWithParts, type StoryPart } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -62,6 +62,14 @@ function editHf(file: string, edit: (text: string) => string): void {
 const reworded = (marker: string, was: string, now: string) => (lines: string[]) =>
   lines.map((l) => (l.includes(marker) ? l.replace(was, now) : l));
 
+/** The body's last line, ⟦end of the document⟧, which holds the last section's page setup. */
+const endLine = (file: string): string =>
+  bodyLines(file).find((l) => l.includes("end of the document")) ?? "";
+/** The words that say the last section's footer is the section before's, with or without a header. */
+const LINKED = /(header and )?footer as the section before/u;
+const ownFooter = (lines: string[]): string[] =>
+  lines.map((l) => (l.includes("end of the document") ? l.replace(LINKED, "own footer") : l));
+
 /** Two letters, one section each; the first's footer the second shows too. */
 const letters = (): string =>
   wordFileWithParts(
@@ -75,10 +83,7 @@ describe("a section's own header and footer", () => {
     const file = letters();
     await runAo(["open", file], {});
     expect(hfLines(file)).toEqual([expect.stringMatching(/\[sections 1, 2 · footer\] Ref 0412$/u)]);
-    editBody(
-      file,
-      reworded("end of the document", "footer as the section before", "own footer"),
-    );
+    editBody(file, reworded("end of the document", "footer as the section before", "own footer"));
     const saved = await runAo(["save", file], {});
     expect(saved.exit, saved.text).toBe(0);
     expect(saved.text).toContain("its own footer, a copy of the one it showed");
@@ -163,10 +168,7 @@ describe("a section's own header and footer", () => {
   it("tracked, the copy is made as Word makes it and an edit in it is a tracked change", async () => {
     const file = letters();
     await runAo(["open", file, "--track"], {});
-    editBody(
-      file,
-      reworded("end of the document", "footer as the section before", "own footer"),
-    );
+    editBody(file, reworded("end of the document", "footer as the section before", "own footer"));
     const saved = await runAo(["save", file], {});
     expect(saved.exit, saved.text).toBe(0);
     editHf(file, (t) => t.replace(/(\[section 2 · footer\] Ref )0412/u, "$10415"));
@@ -188,10 +190,7 @@ describe("a section's own header and footer", () => {
       [{ id: "rIdFooter1", file: "footer1.xml", kind: "footer", blocks: link, rels: web }],
     );
     await runAo(["open", file], {});
-    editBody(
-      file,
-      reworded("end of the document", "footer as the section before", "own footer"),
-    );
+    editBody(file, reworded("end of the document", "footer as the section before", "own footer"));
     const saved = await runAo(["save", file], {});
     expect(saved.exit, saved.text).toBe(0);
     const copy = footerPart(file, 1);
@@ -228,4 +227,27 @@ describe("a section's own header and footer", () => {
     );
     expect(footerText(file, 1)).toBe("Ref 0412");
   });
+
+  it("own footer on a section whose properties name the footer the section before shows gives it a copy", async () => {
+    for (const track of [[], ["--track"]]) {
+      // Both sections name the first's footer, as python-docx's add_section writes them.
+      const file = wordFileWithParts(
+        "Letters.docx",
+        `${para("Letter one.")}${ends(footerRef("rIdFooter1"))}${para("Letter two.")}${last(footerRef("rIdFooter1"))}`,
+        [footer("rIdFooter1", "footer1.xml", "Ref 0412")],
+      );
+      await runAo(["open", file, ...track], {});
+      expect(endLine(file)).toContain("footer as the section before");
+      editBody(file, ownFooter);
+      const saved = await runAo(["save", file], {});
+      expect(footerPart(file, 1)).not.toBe(footerPart(file, 0));
+      expect(saved.exit, saved.text).toBe(0);
+      expect(sections(file)[1]?.match(/<w:footerReference /gu)).toHaveLength(1);
+      editHf(file, (t) => t.replace(/(\[section 2 · footer\] Ref )0412/u, "$10415"));
+      const again = await runAo(["save", file], {});
+      expect(again.exit, again.text).toBe(0);
+      expect([footerText(file, 0), footerText(file, 1)]).toEqual(["Ref 0412", "Ref 0415"]);
+    }
+  });
+
 });

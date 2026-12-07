@@ -1,7 +1,8 @@
 // set_section: a section's page setup, Word's Layout > Page Setup, written in its w:sectPr and tracked as Word tracks
 // a section's change (w:sectPrChange, ECMA-376 17.13.5.32). Linking its headers and footers to the section before
 // takes out its own references, which no tracked change can record, so that alone is not tracked; a part no section
-// names any more leaves the view, its blocks deleted. Taking them as its own copies them (section-own.ts).
+// names any more leaves the view, its blocks deleted. Taking them as its own copies them (section-own.ts), each copy's
+// reference in place of one that names the part the section before shows.
 import type { OpEffect, ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, InsertBlocks, OpId, PartName, SetSection } from "@agentic-office/types";
 import { ownStamp } from "@agentic-office/types";
@@ -14,6 +15,7 @@ import {
   attr,
   child,
   children,
+  followingReferences,
   referencesOf,
   sectionProps,
   setupOf,
@@ -40,6 +42,8 @@ export interface SectionPlan {
   readonly unlink: readonly number[];
   /** The headers and footers it takes as its own. */
   readonly copies: readonly OwnCopy[];
+  /** Its references that follow the section before's (wml/sections.ts) and that a copy's reference replaces. */
+  readonly replaced: readonly number[];
   /** The blocks of each part the link leaves no section naming. */
   readonly gone: OpEffect["deleted"];
   /** The section mark of the break that ends the section; null for the body's last section. */
@@ -202,9 +206,10 @@ export function resolveSection(
   const page = pageOf(was, op);
   const linked = kindsOf(op.linked);
   const own = kindsOf(op.own);
+  const follows = followingReferences(at.n, relationshipsOf(c.state.doc, at.part));
   const unlink = referencesOf(at.n, at.sect).filter((r) => {
     const kind = REFERENCE[at.n.name[r] ?? ""];
-    return kind !== undefined && linked.has(kind);
+    return kind !== undefined && linked.has(kind) && !follows.has(r);
   });
   const owned = ownCopies(c, sectionProps(at.n).indexOf(at.sect) + 1, own);
   const problem: readonly [string, string] | null = [...linked].some((k) => own.has(k))
@@ -214,6 +219,14 @@ export function resolveSection(
       : setupProblem(c, at, roomProblem(page), unlink, tracked);
   if (problem !== null) return refuse(sectionRefusal(index, ...problem));
   const copies = "copies" in owned ? owned.copies : [];
+  const replaced = referencesOf(at.n, at.sect).filter((r) =>
+    copies.some(
+      (x) =>
+        follows.has(r) &&
+        REFERENCE[at.n.name[r] ?? ""] === x.which &&
+        (attr(at.n, r, "w", "type") ?? "default") === x.kind,
+    ),
+  );
   const same =
     page.width === was.width &&
     page.height === was.height &&
@@ -231,6 +244,7 @@ export function resolveSection(
     props: same ? null : setupChildren(at.n, at.sect, page, was.start, wAt(at.n.t, at.sect)),
     unlink,
     copies,
+    replaced,
     gone: goneWith(c, at, unlink, id),
     mark: markOf(c, at.sect),
     notes: [],
@@ -312,7 +326,8 @@ export function writeSection(w: Writer, wdoc: WDoc, plan: SectionPlan): void {
   const part = partOf(w, wdoc, plan.part);
   const at = { n: part.n, sect: plan.sect, part: plan.part };
   const refs = plan.copies.length === 0 ? "" : writeCopies(w, wdoc, plan.op, plan.copies, at);
-  part.splices.push(sectionSplice(w, part.n, plan.sect, plan.props, plan.unlink, refs));
+  const drop = [...plan.unlink, ...plan.replaced];
+  part.splices.push(sectionSplice(w, part.n, plan.sect, plan.props, drop, refs));
   w.effect.deleted.push(...plan.gone);
   if (plan.mark !== null)
     w.effect.changed.push({ op: plan.op, anchor: plan.mark, before: "", after: "" });

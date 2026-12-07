@@ -1,11 +1,11 @@
 // Each section's page setup as the folder shows it: in the [ ] of the line where the section ends, its ⟦section
 // break⟧ line or the body's last line, ⟦end of the document⟧, in words a save reads back (diff/sections.ts): the
-// paper and how it lies, the margins, the text columns where more than one, and, after the first section, whether its
-// header and footer are its own or the section before's. A break says how the section after it starts.
+// paper and how it lies, the margins, the text columns where more than one, and, after the first section, whether the
+// header and footer it shows are its own or the section before's (core/wml/sections.ts). A break says how the
+// section after it starts.
+import type { StoryPlace } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import {
-  attr,
-  referencesOf,
   sectionProps,
   setupOf,
   type Margins,
@@ -55,45 +55,49 @@ export function marginWords(m: Margins): string {
   return `margins ${pt(m.top)} pt top, ${pt(m.right)} pt right, ${pt(m.bottom)} pt bottom, ${pt(m.left)} pt left`;
 }
 
-type Refs = ReadonlyMap<string, string>;
+/** What a section shows of headers and of footers: the section before's (true) or its own; absent where none. */
+interface Shows {
+  hdr?: boolean;
+  ftr?: boolean;
+}
+const WORDS = { hdr: "header", ftr: "footer" } as const;
+type Stories = readonly { readonly scope: string; readonly shows?: readonly StoryPlace[] }[];
 
-/** A section's own header and footer references: "hdr default" to its relationship id. */
-function refsOf(n: Named, sect: number): Refs {
-  return new Map(
-    referencesOf(n, sect).map((r) => [
-      `${n.name[r] === "w:headerReference" ? "hdr" : "ftr"} ${attr(n, r, "w", "type") ?? "default"}`,
-      attr(n, r, "r", "id") ?? "",
-    ]),
-  );
+/** Each section's Shows, by its number from 1, as the core's places of each header and footer story say it. */
+function showsOf(stories: Stories): Map<number, Shows> {
+  const out = new Map<number, Shows>();
+  for (const s of stories) {
+    const which = s.scope.startsWith("hdr") ? "hdr" : s.scope.startsWith("ftr") ? "ftr" : null;
+    if (which === null) continue;
+    for (const p of s.shows ?? []) {
+      const at = out.get(p.section) ?? {};
+      at[which] = (at[which] ?? true) && p.linked;
+      out.set(p.section, at);
+    }
+  }
+  return out;
 }
 
-/** Whether a section's headers (or footers) are the section before's: it names none, or only the same parts. */
-const follows = (own: Refs, before: Refs, kind: string): boolean =>
-  [...own].every(([key, id]) => !key.startsWith(kind) || before.get(key) === id);
-
-function linkWords(own: Refs, before: Refs): string[] {
-  const header = follows(own, before, "hdr");
-  const footer = follows(own, before, "ftr");
-  if (header && footer) return ["header and footer as the section before"];
-  if (!header && !footer) return ["own header and footer"];
-  return header
-    ? ["header as the section before", "own footer"]
-    : ["own header", "footer as the section before"];
+/** A section's link words, for only the kinds it shows. */
+function linkWords(s: Shows | undefined): string[] {
+  const kinds = (["hdr", "ftr"] as const).filter((k) => s?.[k] !== undefined);
+  if (kinds.length === 2 && s?.hdr === s?.ftr)
+    return [s?.hdr === true ? "header and footer as the section before" : "own header and footer"];
+  return kinds.map((k) =>
+    s?.[k] === true ? `${WORDS[k]} as the section before` : `own ${WORDS[k]}`,
+  );
 }
 
 /** Each section break's line words by its mark's anchor, and the last section's; undefined for a body with none. */
 export function sectionLines(
   n: Named,
   marks: readonly (readonly [AnchorId, number])[],
+  stories: Stories,
 ): SectionLines | undefined {
   const sects = sectionProps(n);
   if (sects.length === 0) return undefined;
   const setups = sects.map((s) => setupOf(n, s));
-  const refs = sects.map((s) => refsOf(n, s));
-  const any = refs.some((r) => r.size > 0);
-  // What each section shows: its own references over those it follows.
-  const shown: Refs[] = [];
-  refs.forEach((r, i) => shown.push(new Map([...(shown[i - 1] ?? []), ...r])));
+  const shows = showsOf(stories);
   const lineOf = (i: number): SectionLine => {
     const s = setups[i] as SectionSetup;
     return {
@@ -101,7 +105,7 @@ export function sectionLines(
         paperWords(s.width, s.height),
         marginWords(s.margins),
         ...(s.columns > 1 ? [`${s.columns} columns`] : []),
-        ...(i > 0 && any ? linkWords(refs[i] ?? new Map(), shown[i - 1] ?? new Map()) : []),
+        ...(i > 0 ? linkWords(shows.get(i + 1)) : []),
       ],
       start: START_WORDS[setups[i + 1]?.start ?? "nextPage"],
     };

@@ -343,7 +343,7 @@ export function folderSource(
         const s = shown[i]?.source;
         return s?.k === "sect" ? [[b.anchor, s.para.sect] as const] : [];
       });
-      sections = sectionLines(named, marks);
+      sections = sectionLines(named, marks, view.stories);
     }
     p.blocks.forEach((b, i) => {
       const source = shown[i]?.source;

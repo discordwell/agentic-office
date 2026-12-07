@@ -23,7 +23,7 @@ export { allPieces, noteKeyed } from "./notes.ts";
 export { fieldName } from "./fields.ts";
 export { attr, child, children, nameElements, relTypeIs, wVal, type Named } from "./names.ts";
 export { namedPart, related } from "./stories.ts";
-export { tracksRevisions } from "./sections.ts";
+export { followingReferences, tracksRevisions } from "./sections.ts";
 export {
   referencesOf,
   sectionProps,

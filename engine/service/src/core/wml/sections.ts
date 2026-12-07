@@ -49,6 +49,30 @@ function pagesOf(kind: Kind, firstPage: boolean, evenOdd: boolean): PageKind | n
   return evenOdd ? "odd" : firstPage ? "other" : "every";
 }
 
+/**
+ * The header and footer references of the main part's sections that name the part the section before shows of their
+ * kind, by token. Such a section shows the section before's, as one that names none does: python-docx's add_section
+ * copies the references so. Every reader of whether a section's header or footer is its own reads this.
+ */
+export function followingReferences(n: Named, rels: readonly Relationship[]): Set<number> {
+  const byId = new Map(rels.map((r) => [r.id, r.part]));
+  const out = new Set<number>();
+  const before = new Map<string, PartName>();
+  for (const s of sectionProps(n)) {
+    const own = new Map<string, PartName>();
+    for (const c of children(n, s)) {
+      const which = REFERENCES[n.name[c] ?? ""];
+      const part = byId.get(attr(n, c, "r", "id") ?? "") ?? null;
+      const key = `${which ?? ""} ${attr(n, c, "w", "type") ?? "default"}`;
+      if (which === undefined || part === null) continue;
+      if (before.get(key) === part) out.add(c);
+      else own.set(key, part);
+    }
+    for (const [key, part] of own) before.set(key, part);
+  }
+  return out;
+}
+
 /** Each header and footer part with the sections and pages it shows on, from the main part's section properties. */
 export function placesOf(
   n: Named,
@@ -56,6 +80,7 @@ export function placesOf(
   evenOdd: boolean,
 ): Map<PartName, StoryPlace[]> {
   const byId = new Map(rels.map((r) => [r.id, r.part]));
+  const follows = followingReferences(n, rels);
   const out = new Map<PartName, StoryPlace[]>();
   const before = { hdr: new Map<Kind, PartName>(), ftr: new Map<Kind, PartName>() };
   for (const [k, s] of sectionProps(n).entries()) {
@@ -66,7 +91,8 @@ export function placesOf(
       const which = REFERENCES[n.name[c] ?? ""];
       const part = byId.get(attr(n, c, "r", "id") ?? "") ?? null;
       const kind = attr(n, c, "w", "type") ?? "default";
-      if (which !== undefined && part !== null && isKind(kind)) own[which].set(kind, part);
+      if (which !== undefined && part !== null && isKind(kind) && !follows.has(c))
+        own[which].set(kind, part);
     }
     for (const which of ["hdr", "ftr"] as const)
       for (const kind of KINDS) {
