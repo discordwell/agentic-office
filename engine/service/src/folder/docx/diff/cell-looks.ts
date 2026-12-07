@@ -1,7 +1,8 @@
 // A table's cells' fills and vertical merges from its row lines: each cell's fill as its [ ] gives it, a fill taken
 // off with its word; a ⟨merged above⟩ joins the cell above, and a cell no longer so leaves its merge. A merged cell
 // takes the fill of the cell its merge starts in. One set_table of the cells that change, which a save sends after
-// the table's own look (plan/cut.ts); a cell already as asked is left by the core.
+// the table's own look (plan/cut.ts); a cell already as asked is left by the core. A new row is as the core
+// writes it (core/ops/table-rows.ts): its cell continues a merge the row below it continued.
 import type { GridCell, RowBlock } from "@agentic-office/contracts";
 import type { FolderChange, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, CellSet } from "@agentic-office/types";
@@ -19,10 +20,11 @@ interface After {
   readonly below: RowLine | null;
   /** Its line's changes are written: no problem held it. */
   readonly written: boolean;
+  /** By grid place: the cell continues the merge of the cell above it once the save is written. */
+  readonly self: (k: number) => boolean;
 }
 
 type Merge = NonNullable<CellSet["merge"]>;
-
 const above = (r: RowLine | null | undefined, k: number): boolean => r?.above?.[k] === true;
 const fillAt = (r: RowLine | null, k: number): string => r?.fills?.[k] ?? "none";
 /** The cell whose own place is grid place `k`, from 0. */
@@ -33,12 +35,19 @@ const mergeOf = (self: boolean, next: boolean): Merge =>
 const rowBlock = (e: Entry | undefined): RowBlock | null =>
   e?.base?.block.kind === "row" ? e.base.block : null;
 
+/** The base row the core finds below a new row at entry `i`: the one after the paired row above it. */
+function baseBelow(rows: readonly Entry[], i: number, base: readonly BaseEntry[]): RowLine | null {
+  const up = rows.slice(0, i).findLast((e) => e.base !== null)?.base?.anchor;
+  const k = up === undefined ? 0 : base.findIndex((b) => b.anchor === up) + 1;
+  return (base[k]?.line as RowLine | undefined) ?? null;
+}
+
 /** One grid column's cells top to bottom: each changed cell's fill and merge, by its row. */
 function column(rows: readonly After[], k: number, asks: Map<number, CellSet[]>): void {
   // The fill a cell that continues a merge takes, and whether its merge's first cell changed its fill.
   let top: { readonly fill: string; readonly changed: boolean } | null = null;
   rows.forEach((r, i) => {
-    const self = above(r.line, k);
+    const self = r.self(k);
     const cell = cellAt(r.block, k);
     const was = above(r.was, k);
     const fill = fillAt(r.line, k);
@@ -47,7 +56,7 @@ function column(rows: readonly After[], k: number, asks: Map<number, CellSet[]>)
         r.block === null ? null : { fill, changed: was || fill !== fillAt(r.was, k) };
     if (cell === undefined || !r.written) return;
     const next = rows[i + 1];
-    const merge = mergeOf(self, above(next?.line, k));
+    const merge = mergeOf(self, next?.self(k) === true);
     const ask: { -readonly [K in keyof CellSet]: CellSet[K] } = { anchor: cell.anchor };
     if (merge !== mergeOf(was, above(r.below, k))) ask.merge = merge;
     const lead: { readonly fill: string; readonly changed: boolean } | null = top;
@@ -103,18 +112,20 @@ export function cellLooks(
   held: ReadonlySet<Entry>,
 ): Extract<FolderChange, { c: "format" }> | null {
   const baseAt = new Map(base.map((b, k) => [b.anchor, k]));
-  const after: After[] = rows.map((e) => {
+  const after: After[] = rows.map((e, i) => {
     const k = e.base === null ? -1 : (baseAt.get(e.base.anchor) ?? -1);
-    const block = e.base?.block;
     const was = (e.base?.line as RowLine | undefined) ?? null;
     const written = e.base !== null && !e.refused && !held.has(e);
+    // A row a problem holds stays as its base line has it.
+    const line = written || was === null ? (e.line as RowLine) : was;
+    const below = e.base === null ? baseBelow(rows, i, base) : null;
     return {
-      // A row a problem holds stays as its base line has it.
-      line: written || was === null ? (e.line as RowLine) : was,
-      block: block?.kind === "row" ? block : null,
+      line,
+      block: rowBlock(e),
       was,
       below: k < 0 ? null : ((base[k + 1]?.line as RowLine | undefined) ?? null),
       written,
+      self: (p: number) => (e.base === null ? above(below, p) : above(line, p)),
     };
   });
   const width = Math.max(0, ...after.map((r) => r.line.cells.length));
@@ -127,5 +138,11 @@ export function cellLooks(
   );
   const at = cellsAt[0];
   if (at === undefined) return null;
-  return { c: "format", anchor: table, at, ops: [{ op: "set_table", anchor: table, cells }], cellsAt };
+  return {
+    c: "format",
+    anchor: table,
+    at,
+    ops: [{ op: "set_table", anchor: table, cells }],
+    cellsAt,
+  };
 }

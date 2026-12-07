@@ -175,6 +175,38 @@ describe("a table cell's fill and vertical merge", () => {
     expect(readme(plain)).not.toContain("⟨merged above⟩");
   });
 
+  it("a new row inside a vertical merge continues it, and the merge keeps its first cell", async () => {
+    const empty = wordFile("Timetable.docx", TABLE);
+    await runAo(["open", empty], {});
+    editBody(empty, inserted("09:00", "| 09:15 | |"));
+    const saved = await runAo(["save", empty], {});
+    expect(cellsOf(empty, "Yoga")[1]).toContain('<w:vMerge w:val="restart"/>');
+    expect(saved.exit, saved.text).toBe(0);
+    expect(cellsOf(empty, "09:15")[1]).toMatch(/<w:vMerge\/>/u);
+    expect(mergesHold(empty)).toEqual([]);
+    // Words in the new row's merged cell: the row is refused, and the merge stays whole.
+    const worded = wordFile("Timetable.docx", TABLE);
+    await runAo(["open", worded], {});
+    editBody(worded, inserted("09:00", "| 09:15 | Tai chi |"));
+    const refused = await runAo(["save", worded], {});
+    expect(refused.text).toContain("continues the vertical merge of the cell above it");
+    expect(cellsOf(worded, "Yoga")[1]).toContain('<w:vMerge w:val="restart"/>');
+    expect(mergesHold(worded)).toEqual([]);
+  });
+
+  it("⟨merged above⟩ typed under a new row is refused on its line, its words kept", async () => {
+    const file = wordFile("Timetable.docx", TABLE);
+    await runAo(["open", file], {});
+    editBody(file, (ls) =>
+      inserted("09:30", "| 09:45 | |")(ls).map((l) => l.replace("| Free |", "| ⟨merged above⟩ |")),
+    );
+    const saved = await runAo(["save", file], {});
+    expect(mergesHold(file)).toEqual([]);
+    expect(cellsOf(file, "10:00")[1]).toContain("Free");
+    expect(saved.text).toContain("Cell 2 of this row is under a new row");
+    expect(cellsOf(file, "09:45")).toHaveLength(2);
+  });
+
   it("a ⟨merged above⟩ that cannot merge is refused on its own line, and every other cell change saves", async () => {
     const file = wordFile("Timetable.docx", `${TABLE}${ROOMS}`);
     await runAo(["open", file], {});
