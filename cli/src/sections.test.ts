@@ -53,9 +53,7 @@ describe("sections", () => {
         /^\{[0-9a-z]{6}\} \[A4 portrait · margins 72 pt top, 72 pt right, 72 pt bottom, 108 pt left\] ⟦section break · next page⟧$/u,
       ),
     );
-    expect(lines.at(-1)).toBe(
-      "[A4 portrait · margins 72 pt · own header · footer as the section before] ⟦end of the document⟧",
-    );
+    expect(lines.at(-1)).toBe("[A4 portrait · margins 72 pt · own header] ⟦end of the document⟧");
     expect(readme(file)).toContain(
       "A section's page setup is in the [ ] of the line where it ends",
     );
