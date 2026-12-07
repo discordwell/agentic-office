@@ -290,16 +290,17 @@ export function mainXml(file: string, name?: string): string {
   return read?.ok === true ? read.xml.text : "";
 }
 
-/** The Word file on disk with these w:style elements added to its styles part. */
-export function withStyles(file: string, styles: string): void {
+/** The Word file on disk with its styles part's text passed through `edit`. */
+export function editStyles(file: string, edit: (xml: string) => string): void {
   const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
   if (!opened.ok) throw new Error(opened.refusal.detail);
   const part = "/word/styles.xml" as PartName;
   const read = partXml(opened.doc, part);
-  const text = read?.ok === true ? read.xml.text : "";
-  const r = replaceParts(opened.doc, [
-    { part, text: text.replace("</w:styles>", `${styles}</w:styles>`) },
-  ]);
+  const r = replaceParts(opened.doc, [{ part, text: edit(read?.ok === true ? read.xml.text : "") }]);
   if (!r.ok) throw new Error(r.refusal.detail);
   writeFileSync(file, savePackage(r.doc));
 }
+
+/** The Word file on disk with these w:style elements added to its styles part. */
+export const withStyles = (file: string, styles: string): void =>
+  editStyles(file, (xml) => xml.replace("</w:styles>", `${styles}</w:styles>`));

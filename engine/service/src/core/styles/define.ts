@@ -27,13 +27,21 @@ import {
   tagName,
   type XmlSplice,
 } from "../xml/index.ts";
+import { languageSplices } from "./language.ts";
 import { defaultLevels, type NewList } from "./lists.ts";
 
 /** A built-in style's w:style, written with the w prefix (builtins.ts), a style's new spacing, or a new list. */
 export type Definition =
   | { readonly k: "style"; readonly id: string; readonly xml: string }
   | Restyle
-  | NewList;
+  | NewList
+  | Relanguage;
+/** The document's language changed (language.ts): its default's, and each style's copy of `from`. */
+export interface Relanguage {
+  readonly k: "language";
+  readonly from: string;
+  readonly to: string;
+}
 /** A style's face as the file states it: a typeface for every slot, a size in half-points, a colour, bold, italic. */
 export interface RunFace {
   readonly font?: string;
@@ -231,16 +239,27 @@ function restyleSplices(n: Named, el: number, r: Restyle): XmlSplice[] {
   return [{ from: at, to: at, text: `${xml}${face ?? ""}` }];
 }
 
-function stylesEdit(doc: OpenDocument, xml: readonly string[], restyles: readonly Restyle[]): Made {
+function stylesEdit(
+  doc: OpenDocument,
+  xml: readonly string[],
+  restyles: readonly Restyle[],
+  language: Relanguage | null,
+): Made {
   const part: PartName | null = related(relationshipsOf(doc, mainDocumentPart(doc)), "styles");
   const n = namedPart(doc, part);
   if (n === null || part === null)
-    return restyles.length > 0
-      ? { ok: false, id: "a style's spacing changed with no styles part" }
+    return restyles.length > 0 || language !== null
+      ? { ok: false, id: "a style's spacing or the language changed with no styles part" }
       : freshPart(doc, "styles", STYLES_REL, STYLES_TYPE, xml.join(""));
   const prefix = prefixOf(tagName(n.t, n.t.root));
   if (prefix === "") return { ok: false, id: "the styles part has no WordprocessingML prefix" };
   const splices: XmlSplice[] = [];
+  if (language !== null) {
+    const faced = new Set(restyles.filter((r) => r.run !== undefined).map((r) => r.id));
+    const made = languageSplices(n, language.from, language.to, faced);
+    if (typeof made === "string") return { ok: false, id: made };
+    splices.push(...made);
+  }
   for (const r of restyles) {
     const el = children(n, n.t.root).find(
       (c) => n.name[c] === "w:style" && attr(n, c, "w", "styleId") === r.id,
@@ -257,8 +276,10 @@ export function definitionEdits(doc: OpenDocument, defs: readonly Definition[]):
   const styles = new Map<string, string>();
   const restyles = new Map<string, Restyle>();
   const lists = new Map<number, NewList>();
+  let language: Relanguage | null = null;
   for (const d of defs)
     if (d.k === "style") styles.set(d.id, d.xml);
+    else if (d.k === "language") language = d;
     else if (d.k === "restyle") {
       const run = { ...restyles.get(d.id)?.run, ...d.run };
       restyles.set(d.id, {
@@ -270,9 +291,9 @@ export function definitionEdits(doc: OpenDocument, defs: readonly Definition[]):
   const edits: PartText[] = [];
   const fresh: FreshPart[] = [];
   for (const made of [
-    styles.size + restyles.size === 0
+    styles.size + restyles.size === 0 && language === null
       ? null
-      : stylesEdit(doc, [...styles.values()], [...restyles.values()]),
+      : stylesEdit(doc, [...styles.values()], [...restyles.values()], language),
     lists.size === 0 ? null : numberingEdits(doc, [...lists.values()]),
   ]) {
     if (made === null) continue;

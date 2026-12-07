@@ -24,6 +24,7 @@ import {
   child,
   children,
   effectiveProps,
+  documentLanguage,
   fileProperties,
   mainDocumentPart,
   marksOf,
@@ -78,8 +79,8 @@ export interface FolderSource {
   readonly captions?: readonly AnchorId[];
   /** Each text block's paragraph style face, where its texts carry their own faces. */
   readonly faces?: ReadonlyMap<AnchorId, RunLook>;
-  /** The file's own properties, each absent when the file has no part to keep it. */
-  readonly properties?: Partial<Record<FileProperty, string>>;
+  /** The file's own properties and its language, each absent when the file has no part to keep it. */
+  readonly properties?: Partial<Record<FileProperty | "language", string>>;
   /** Each text block's own indent and tab stops in look words, where faces show; one with none is absent. */
   readonly paraLooks?: ReadonlyMap<AnchorId, readonly string[]>;
   /** Each table cell's own fill, upper-case hex, by the cell's anchor, where faces show; one with none is absent. */
@@ -382,6 +383,7 @@ export function folderSource(
   const header = stories[0]?.header;
   if (header === undefined) throw new Error("a folder needs the body's projection");
   const blocks = stories.flatMap((p) => p.blocks);
+  const language = documentLanguage(doc);
   return {
     header,
     blocks: inlines.size === 0 ? blocks : blocks.map((b) => withInline(b, inlines.get(b.anchor))),
@@ -394,7 +396,7 @@ export function folderSource(
     ...(withFaces
       ? { faces, paraLooks, cellFills, pointing, spans, unused: unusedStyles(sheet, blocks) }
       : {}),
-    properties: fileProperties(doc),
+    properties: { ...fileProperties(doc), ...(language === undefined ? {} : { language }) },
     dates: dateForms(view.stories.flatMap((s) => s.blocks)),
     ...(sections === undefined ? {} : { sections }),
   };

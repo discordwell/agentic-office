@@ -124,6 +124,8 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     op.author ?? null,
     op.lastModifiedBy ?? null,
     op.company ?? null,
+    // Only when present, so an op without it keeps the key it had.
+    ...(op.language === undefined ? [] : [op.language]),
   ],
   set_section: (op) => [op.op, op.anchor, setupKey(op)],
 };

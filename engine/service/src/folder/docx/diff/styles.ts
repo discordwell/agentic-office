@@ -1,17 +1,18 @@
 // styles.md's style lines as a save reads them: a style's font, size, bold, italic and colour, space before and after,
 // line spacing, keep with next, alignment, border and fill, changed on its line, become one set_paragraph on that
 // style, named by a body paragraph of it; every paragraph of the style follows. The last line's file properties become
-// one set_properties. Any other change is refused and the file put back.
+// a set_properties, and its language another. Any other change is refused and the file put back.
 import type { TextBlock } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange, FolderProblem } from "@agentic-office/contracts/folder";
-import type {
-  AnchorId,
-  ParagraphBorder,
-  SetParagraph,
-  SetProperties,
+import {
+  LANGUAGE_TAG,
+  type AnchorId,
+  type ParagraphBorder,
+  type SetParagraph,
+  type SetProperties,
 } from "@agentic-office/types";
 import { FILE_PROPERTIES } from "../../../core/index.ts";
-import { isPropertiesLine, readProperties } from "../render/properties.ts";
+import { isPropertiesLine, readProperties, SHOWN_PROPERTIES } from "../render/properties.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
 import { problem, readOnly } from "./problems.ts";
 
@@ -320,6 +321,8 @@ function otherLines(was: string, now: string): FolderProblem[] {
 
 const PROPS_SAID =
   "styles.md's last line sets the file's properties: write the new words between the quotes, and keep the rest of the line.";
+const LANGUAGE_SAID =
+  'A language is a tag such as "en-US" or "fr-CA": a language, then a region, as Word names them.';
 
 /** The properties line's index and text, null when the file has none. */
 function propertiesAt(text: string): { readonly k: number; readonly raw: string } | null {
@@ -328,7 +331,10 @@ function propertiesAt(text: string): { readonly k: number; readonly raw: string 
   return k < 0 ? null : { k, raw: lines[k] ?? "" };
 }
 
-/** The last line's change: one set_properties of the properties it changed, or the problem that refuses it. */
+/**
+ * The last line's change: a set_properties of the file's properties it changed, and one of the language, which a
+ * save writes in a batch of its own (plan/cut.ts); or the problem that refuses it.
+ */
 function propertiesOutcome(
   was: string,
   now: string,
@@ -340,15 +346,24 @@ function propertiesOutcome(
   const at = { file: STYLES_FILE, line: (b ?? a).k + 1 };
   const before = readProperties(a.raw) ?? {};
   const after = b === null ? null : readProperties(b.raw);
-  const names = FILE_PROPERTIES.filter((n) => before[n] !== undefined);
+  const names = SHOWN_PROPERTIES.filter((n) => before[n] !== undefined);
   if (after === null || anchor === undefined || names.some((n) => after[n] === undefined))
     return problem(readOnly(PROPS_SAID), at, b?.raw ?? null, a.raw);
+  const language = after.language;
+  if (language !== undefined && language !== before.language && !LANGUAGE_TAG.test(language))
+    return problem(readOnly(LANGUAGE_SAID), at, b?.raw ?? null, a.raw);
   const op: { -readonly [K in keyof SetProperties]: SetProperties[K] } = { op: "set_properties" };
-  for (const n of names) {
+  for (const n of FILE_PROPERTIES) {
     const text = after[n];
-    if (text !== undefined && text !== before[n]) op[n] = text;
+    if (before[n] !== undefined && text !== undefined && text !== before[n]) op[n] = text;
   }
-  return Object.keys(op).length === 1 ? null : { c: "format", anchor, at, ops: [op] };
+  const ops: SetProperties[] = [
+    ...(Object.keys(op).length === 1 ? [] : [op]),
+    ...(language === undefined || language === before.language
+      ? []
+      : [{ op: "set_properties" as const, language }]),
+  ];
+  return ops.length === 0 ? null : { c: "format", anchor, at, ops };
 }
 
 /** The rendering's styles.md, each style line the save did not write (`unsaved`, by line) put back as the agent wrote
