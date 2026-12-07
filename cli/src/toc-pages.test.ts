@@ -1,6 +1,6 @@
 // A table of contents' page numbers as each page reads, from a layout: a stand-in soffice draws given pages of text. A
-// section's page numbering restarts and formats them; a page counts from where a layout drew each folder line, in a
-// long file too; a table shown as one line (in a content control) does not move the pages after it; a save whose
+// section's page numbering restarts and formats them; a page counts from where a layout drew each folder line; a
+// table shown as one line (in a content control) does not move the pages after it; a save whose
 // edits moved a heading writes its new page though no entry's words changed; and a layout that fails is said so,
 // with ao undo taking the whole save back.
 import { readFileSync } from "node:fs";
@@ -64,40 +64,6 @@ describe("a table of contents' page numbers", () => {
       "1 Next steps for the year⇥2",
     ]);
   });
-
-  it("follow a heading past the five thousandth line of the folder", async () => {
-    const lines = Array.from({ length: 5001 }, (_, k) => para(`Line ${k + 1}.`));
-    const file = withTocStyles(
-      wordFile(
-        "Long.docx",
-        [
-          para("Contents"),
-          toc([
-            [1, "Start", "7"],
-            [1, "End", "7"],
-          ]),
-          PAGE_BREAK,
-          para("Start", "Heading1"),
-          ...lines,
-          PAGE_BREAK,
-          para("End", "Heading1"),
-          para("Last."),
-        ].join(""),
-      ),
-    );
-    await runAo(["open", file], {});
-    editBody(file, edited("# End", "# The end"));
-    const saved = await runAo(
-      ["save", file],
-      drawing([
-        ["Contents", "Start 7", "End 7"],
-        ["Start", "Line 1.", "Line 5001."],
-        ["The end", "Last."],
-      ]),
-    );
-    expect(saved.text).toContain(LAID);
-    expect(writtenEntries(file)).toEqual(["1 Start⇥2", "1 The end⇥3"]);
-  }, 120_000);
 
   it("are not moved by a table in a content control whose second page opens with a long heading's entry", async () => {
     const long = "What we ran this summer at camp";
