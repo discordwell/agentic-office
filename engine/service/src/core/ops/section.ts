@@ -207,12 +207,11 @@ export function resolveSection(
     return kind !== undefined && linked.has(kind);
   });
   const owned = ownCopies(c, sectionProps(at.n).indexOf(at.sect) + 1, own);
-  const problem: readonly [string, string] | null =
-    [...linked].some((k) => own.has(k))
-      ? ["a section's header or footer is either its own or the section before's", "linked or own"]
-      : "problem" in owned
-        ? owned.problem
-        : setupProblem(c, at, roomProblem(page), unlink, tracked);
+  const problem: readonly [string, string] | null = [...linked].some((k) => own.has(k))
+    ? ["a section's header or footer is either its own or the section before's", "linked or own"]
+    : "problem" in owned
+      ? owned.problem
+      : setupProblem(c, at, roomProblem(page), unlink, tracked);
   if (problem !== null) return refuse(sectionRefusal(index, ...problem));
   const copies = "copies" in owned ? owned.copies : [];
   const same =
@@ -247,7 +246,8 @@ function goneWith(
 ): OpEffect["deleted"] {
   if (drop.length === 0) return [];
   const byId = new Map(relationshipsOf(c.state.doc, at.part).map((r) => [r.id, r.part]));
-  const partOfRef = (r: number): PartName | null => byId.get(attr(at.n, r, "r", "id") ?? "") ?? null;
+  const partOfRef = (r: number): PartName | null =>
+    byId.get(attr(at.n, r, "r", "id") ?? "") ?? null;
   const kept = new Set<PartName | null>();
   for (const s of sectionProps(at.n))
     for (const r of referencesOf(at.n, s)) if (!drop.includes(r)) kept.add(partOfRef(r));
@@ -289,7 +289,7 @@ export function sectionSplice(
   if (refs === "") return { ...splice, text };
   const end = startTagEnd(text);
   const open = text.slice(0, end);
-  const name = tokenText(n.t, sect).slice(1).split(/[\s/>]/u)[0] ?? "";
+  const name = /^<([^\s/>]+)/u.exec(tokenText(n.t, sect))?.[1] ?? "";
   text = open.endsWith("/>")
     ? `${open.slice(0, -2).trimEnd()}>${refs}</${name}>${text.slice(end)}`
     : `${open}${refs}${text.slice(end)}`;

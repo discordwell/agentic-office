@@ -114,7 +114,9 @@ function placeCopies(
       const source = find(from)?.node.entry;
       const anchor = c.anchors[i];
       if (source === undefined || source === null || anchor === undefined)
-        throw new AnchorMapMismatch(`the copy in ${c.part} copies {${from}}, which the map does not hold`);
+        throw new AnchorMapMismatch(
+          `the copy in ${c.part} copies {${from}}, which the map does not hold`,
+        );
       return { anchor, scope, path: source.path, kind: source.kind };
     });
     trees.set(scope, treeOf(entries));
@@ -172,7 +174,9 @@ export function inheritAnchors(
   const entries: AnchorEntry[] = [];
   for (const [scope, tree] of trees) {
     if (scope.startsWith("gone ") && tree.root.children.length > 0)
-      throw new AnchorMapMismatch(`the blocks of ${scope.slice(5)}, a part no section names, live on`);
+      throw new AnchorMapMismatch(
+        `the blocks of ${scope.slice(5)}, a part no section names, live on`,
+      );
     rebuild(tree.root, [], entries);
   }
   return { entries, retired };

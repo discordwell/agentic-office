@@ -45,10 +45,8 @@ function sectionWords(op: SetSection): string {
   const { own, ...rest } = op;
   const turned = op.orientation !== undefined && op.margins === undefined;
   const setup = setupSaid(rest);
-  const page =
-    setup === ""
-      ? []
-      : [`page setup of its section: ${setup}${turned ? ", the margins turned with the page" : ""}`];
+  const margins = turned ? ", the margins turned with the page" : "";
+  const page = setup === "" ? [] : [`page setup of its section: ${setup}${margins}`];
   return [...page, ...ownWords(own)].join("; ");
 }
 
@@ -56,7 +54,11 @@ function sectionWords(op: SetSection): string {
  * A new section break in a receipt's words: what moved to another page, the setup of the section it ends, and the
  * headers and footers that section took as its own (`own`).
  */
-function breakWords(s: NonNullable<NewBlock["section"]>, at: LineAt, own: SetSection["own"]): string {
+function breakWords(
+  s: NonNullable<NewBlock["section"]>,
+  at: LineAt,
+  own: SetSection["own"],
+): string {
   const setup = s.setup === undefined ? "" : setupSaid(s.setup);
   const ended = [...(setup === "" ? [] : [setup]), ...ownWords(own)].join("; ");
   const above = ended === "" ? "" : `; the section it ends: ${ended}`;

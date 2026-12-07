@@ -12,7 +12,9 @@ const PLACE = /^sections? (\d+)(?:, \d+)*$/u;
 /** A line's placement, "section 2 · footer", from its first two [ ] words; null when it names none. */
 function placementOf(meta: readonly string[]): string | null {
   const [where, kind] = meta;
-  return where !== undefined && kind !== undefined && PLACE.test(where) ? `${where} · ${kind}` : null;
+  return where !== undefined && kind !== undefined && PLACE.test(where)
+    ? `${where} · ${kind}`
+    : null;
 }
 
 const baseOf = (e: Entry | undefined): string | null =>

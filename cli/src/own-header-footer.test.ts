@@ -16,7 +16,8 @@ const SETUP =
   '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>';
 const footerRef = (id: string): string => `<w:footerReference w:type="default" r:id="${id}"/>`;
 /** An empty paragraph that ends a section with these references. */
-const ends = (refs = ""): string => `<w:p><w:pPr><w:sectPr>${refs}${SETUP}</w:sectPr></w:pPr></w:p>`;
+const ends = (refs = ""): string =>
+  `<w:p><w:pPr><w:sectPr>${refs}${SETUP}</w:sectPr></w:pPr></w:p>`;
 /** The body's own section properties, which end its last section. */
 const last = (refs = ""): string => `<w:sectPr>${refs}${SETUP}</w:sectPr>`;
 const footer = (id: string, file: string, text: string, rels?: string): StoryPart => ({
@@ -38,7 +39,9 @@ const relsOf = (file: string, part: string): string =>
 function footerPart(file: string, k: number): string {
   const rels = relsOf(file, "/word/document.xml");
   for (let s = k; s >= 0; s--) {
-    const id = /<w:footerReference w:type="default" r:id="([^"]+)"/u.exec(sections(file)[s] ?? "")?.[1];
+    const id = /<w:footerReference w:type="default" r:id="([^"]+)"/u.exec(
+      sections(file)[s] ?? "",
+    )?.[1];
     const target = new RegExp(`Id="${id ?? "-"}"[^>]*Target="([^"]+)"`, "u").exec(rels)?.[1];
     if (target !== undefined) return `/word/${target}`;
   }
@@ -48,7 +51,9 @@ const footerText = (file: string, k: number): string => textOf(mainXml(file, foo
 
 const hfPath = (file: string): string => join(`${file}.ao`, "header-footer.md");
 const hfLines = (file: string): string[] =>
-  readFileSync(hfPath(file), "utf8").split("\n").filter((l) => l !== "");
+  readFileSync(hfPath(file), "utf8")
+    .split("\n")
+    .filter((l) => l !== "");
 function editHf(file: string, edit: (text: string) => string): void {
   chmodSync(hfPath(file), 0o644);
   writeFileSync(hfPath(file), edit(readFileSync(hfPath(file), "utf8")));
@@ -70,7 +75,10 @@ describe("a section's own header and footer", () => {
     const file = letters();
     await runAo(["open", file], {});
     expect(hfLines(file)).toEqual([expect.stringMatching(/\[sections 1, 2 · footer\] Ref 0412$/u)]);
-    editBody(file, reworded("end of the document", "header and footer as the section before", "own footer"));
+    editBody(
+      file,
+      reworded("end of the document", "header and footer as the section before", "own footer"),
+    );
     const saved = await runAo(["save", file], {});
     expect(saved.exit, saved.text).toBe(0);
     expect(saved.text).toContain("its own footer, a copy of the one it showed");
@@ -155,7 +163,10 @@ describe("a section's own header and footer", () => {
   it("tracked, the copy is made as Word makes it and an edit in it is a tracked change", async () => {
     const file = letters();
     await runAo(["open", file, "--track"], {});
-    editBody(file, reworded("end of the document", "header and footer as the section before", "own footer"));
+    editBody(
+      file,
+      reworded("end of the document", "header and footer as the section before", "own footer"),
+    );
     const saved = await runAo(["save", file], {});
     expect(saved.exit, saved.text).toBe(0);
     editHf(file, (t) => t.replace(/(\[section 2 · footer\] Ref )0412/u, "$10415"));
@@ -177,7 +188,10 @@ describe("a section's own header and footer", () => {
       [{ id: "rIdFooter1", file: "footer1.xml", kind: "footer", blocks: link, rels: web }],
     );
     await runAo(["open", file], {});
-    editBody(file, reworded("end of the document", "header and footer as the section before", "own footer"));
+    editBody(
+      file,
+      reworded("end of the document", "header and footer as the section before", "own footer"),
+    );
     const saved = await runAo(["save", file], {});
     expect(saved.exit, saved.text).toBe(0);
     const copy = footerPart(file, 1);

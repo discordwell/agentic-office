@@ -154,11 +154,10 @@ export function writeCopies(
       const rel = `${REL}/${WORDS[copy.which]}`;
       const type = `${ML}.${WORDS[copy.which]}+xml`;
       s.registry.push({ source: at.part, fresh: [{ name: part, rel, type, id }] });
-      const also = relationshipsOf(doc, copy.source).map(
-        (r): NewRelationship =>
-          r.external || r.part === null
-            ? { type: r.type, url: r.target, id: r.id }
-            : { type: r.type, part: r.part, id: r.id },
+      const also = relationshipsOf(doc, copy.source).map((r): NewRelationship =>
+        r.external || r.part === null
+          ? { type: r.type, url: r.target, id: r.id }
+          : { type: r.type, part: r.part, id: r.id },
       );
       if (also.length > 0) s.registry.push({ source: part, fresh: [], also });
       const anchors = copy.from.map(() => {
@@ -168,10 +167,14 @@ export function writeCopies(
       });
       w.effect.copied.push({ op, part, from: copy.from, anchors });
       const ref = copy.which === "hdr" ? "headerReference" : "footerReference";
-      return m.tag(ref, [
-        ["w:type", copy.kind],
-        ["r:id", id],
-      ], true);
+      return m.tag(
+        ref,
+        [
+          ["w:type", copy.kind],
+          ["r:id", id],
+        ],
+        true,
+      );
     })
     .join("");
 }

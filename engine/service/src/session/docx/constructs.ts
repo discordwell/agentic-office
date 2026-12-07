@@ -40,7 +40,10 @@ export function declaredConstructs(
       );
     // A header or footer a section took as its own copies the links and controls of the blocks it copies.
     if (op.op === "set_section")
-      return copiedConstructs(state, (created.get(e.op) ?? []).filter((a) => live.has(a)));
+      return copiedConstructs(
+        state,
+        (created.get(e.op) ?? []).filter((a) => live.has(a)),
+      );
     if (op.op === "insert_blocks" || op.op === "insert_note") {
       // made[k] is block k only because an op with links writes one paragraph per block: the core refuses links on
       // a table, row or cell block and a table beside a paragraph (blocksProblem), and a note of cells (textBlocks).

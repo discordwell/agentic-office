@@ -140,7 +140,8 @@ export function changedSetup(was: SetupWords, now: SetupWords): PageSetup {
     if (v !== undefined && v !== was.margins?.[s]) margins[s] = v;
   }
   const own = turned(was, now, "own").k;
-  const linked = turned({ header: was.header ?? "own", footer: was.footer ?? "own" }, now, "linked").k;
+  const owned: SetupWords = { header: was.header ?? "own", footer: was.footer ?? "own" };
+  const linked = turned(owned, now, "linked").k;
   return {
     ...(now.orientation === undefined || now.orientation === was.orientation
       ? {}
@@ -187,8 +188,7 @@ export function setupSaid(s: PageSetup): string {
 }
 
 /** "header", "footer", or "header and footer" for true. */
-export const kindsSaid = (k: HeadersAndFooters): string =>
-  k === true ? "header and footer" : k;
+export const kindsSaid = (k: HeadersAndFooters): string => (k === true ? "header and footer" : k);
 
 /** A paper by its name where it has one, as the folder's line names it, else its sides in points. */
 function paperSaid(paper: readonly [number, number]): string {

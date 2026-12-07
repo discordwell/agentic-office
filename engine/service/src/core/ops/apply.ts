@@ -89,7 +89,11 @@ const headerOrFooter = (s: { readonly scope: string }): boolean =>
 function storyParts(before: BoundDoc, after: OpenDocument): StoryParts {
   return {
     before: new Map(before.view.stories.filter(headerOrFooter).map((s) => [s.scope, s.part])),
-    after: new Map(viewOf(after).stories.filter(headerOrFooter).map((s) => [s.part, s.scope])),
+    after: new Map(
+      viewOf(after)
+        .stories.filter(headerOrFooter)
+        .map((s) => [s.part, s.scope]),
+    ),
   };
 }
 

@@ -79,7 +79,8 @@ export function newBreak(
   const empty = "refused" in made ? null : emptySection(seq, k);
   const refused = "refused" in made ? made.refused : empty === null ? null : readOnly(empty);
   if (refused === null && "block" in made) {
-    const own = made.own === undefined ? [] : [{ op: "set_section" as const, anchor: self, own: made.own }];
+    const own =
+      made.own === undefined ? [] : [{ op: "set_section" as const, anchor: self, own: made.own }];
     return { block: made.block, formats: own };
   }
   if (refused !== null) out.problems.push(problem(refused, line.at, lineText(line), null));
