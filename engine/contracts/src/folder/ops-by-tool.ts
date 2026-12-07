@@ -17,7 +17,7 @@ export const OPS_BY_TOOL: { readonly [T in WriteTool]?: readonly DocOp["op"][] }
  * Operations a tool sends that no line of the folder can say yet. fill_slot names a control by its tag, and the folder
  * prints a control as ⟦control "words"⟧ with no tag, so a changed control stays read_only_changed unless
  * the base carries each control's tag (FolderBase.slots, which a switch adding fill_slot asks for: ao does). set_table
- * is a table style named in the [ ] before a table's ⟦table⟧ line.
+ * is a table style named in the [ ] before a table's ⟦table⟧ line, and a cell's fill and merge in its row line.
  */
 export const NO_LINE_FORM: ReadonlySet<DocOp["op"]> = new Set(["fill_slot"]);
 

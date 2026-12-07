@@ -185,7 +185,12 @@ function contextOf(src: FolderSource): LineContext {
   };
   return src.faces === undefined
     ? ctx
-    : { ...ctx, faces: facesOf(src.blocks, src.faces), paraLooks: src.paraLooks ?? new Map() };
+    : {
+        ...ctx,
+        faces: facesOf(src.blocks, src.faces),
+        paraLooks: src.paraLooks ?? new Map(),
+        cellFills: src.cellFills ?? new Map(),
+      };
 }
 
 const facesOfBase = (ctx: LineContext): Pick<FolderBase, "faces"> =>

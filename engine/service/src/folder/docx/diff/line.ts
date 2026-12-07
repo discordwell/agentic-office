@@ -4,7 +4,7 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
-import { END_LINE, readContent, SECTION_LINE } from "../parse/line.ts";
+import { END_LINE, MERGED_ABOVE, readContent, SECTION_LINE } from "../parse/line.ts";
 import {
   faceWords,
   minimalEscapes,
@@ -55,18 +55,31 @@ export interface PartHead {
   readonly look: readonly string[];
 }
 
-/** One grid place: its paragraphs joined by " ¶ ", each after its head, or ⟨merged⟩ for a place with none. */
+/** A row's places' fills and merges, as a row line gives them (FolderLine row's `fills` and `above`). */
+export interface PlaceLooks {
+  readonly fills?: readonly (string | null)[];
+  readonly above?: readonly boolean[];
+}
+
+/**
+ * One grid place: its paragraphs joined by " ¶ ", each after its head, its cell's fill first; ⟨merged above⟩, or
+ * ⟨merged⟩ for a place with none.
+ */
 function placeText(
   paras: readonly (readonly InlineToken[])[],
   face: FaceOf,
   heads: readonly PartHead[],
+  fill: string | null,
+  above: boolean,
 ): string {
+  if (above) return MERGED_ABOVE;
   if (paras.length === 0) return MERGED;
   return paras
     .map((p, i) => {
       const h = heads[i];
       const id = h === undefined || h.id === null || i === 0 ? [] : [`{${h.id}}`];
-      const look = h === undefined || h.look.length === 0 ? [] : [`[${h.look.join(" · ")}]`];
+      const words = [...(i === 0 && fill !== null ? [`shaded ${fill}`] : []), ...(h?.look ?? [])];
+      const look = words.length === 0 ? [] : [`[${words.join(" · ")}]`];
       return [...id, ...look, renderMarked(p, [], face)].filter((x) => x !== "").join(" ");
     })
     .join(" ¶ ");
@@ -78,8 +91,11 @@ export function rowText(
   cells: readonly (readonly (readonly InlineToken[])[])[],
   face: FaceOf = writtenFace,
   heads: readonly (readonly PartHead[])[] = [],
+  looks: PlaceLooks = {},
 ): string {
-  const places = cells.map((c, k) => placeText(c, face, heads[k] ?? []));
+  const places = cells.map((c, k) =>
+    placeText(c, face, heads[k] ?? [], looks.fills?.[k] ?? null, looks.above?.[k] === true),
+  );
   return withAnchor(anchor, minimalEscapes(`| ${places.join(" | ")} |`, read));
 }
 
@@ -95,6 +111,7 @@ export function lineText(line: FolderLine): string {
       line.cells.map((c, k) =>
         c.map((_, i) => ({ id: line.ids?.[k]?.[i] ?? null, look: line.looks?.[k]?.[i] ?? [] })),
       ),
+      line,
     );
   if (line.kind === "fixed") {
     // A section's line keeps its page setup's [ ]; a table's line is said without its look.

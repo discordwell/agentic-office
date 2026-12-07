@@ -17,6 +17,7 @@ export type Cut =
   | "join"
   | "start"
   | "format"
+  | "cells"
   | "construct"
   | "comment"
   | "review";
@@ -26,7 +27,8 @@ export type Cut =
  * since the core judges each operation of a batch on the draft before it: a set_list that joins the new list, the
  * marks put back on the cleared line, and a paragraph's own spacing, judged against its style's new spacing (such as
  * a table's cells set to 0 pt after in a save that spaces Normal), go in the next. A join across a paragraph break
- * (cells.ts) goes after the text batch, which deletes the paragraphs between the two it joins.
+ * (cells.ts) goes after the text batch, which deletes the paragraphs between the two it joins. A table's cells' fills
+ * and merges follow its own look, since two set_table operations on one table in one batch overlap.
  */
 export const CUTS: readonly Cut[] = [
   "revert",
@@ -34,6 +36,7 @@ export const CUTS: readonly Cut[] = [
   "join",
   "start",
   "format",
+  "cells",
   "construct",
   "comment",
   "review",
@@ -71,6 +74,7 @@ export function cutOf(op: DocOp): Cut {
     (op.op === "set_list" && op.kind !== undefined) ||
     (op.op === "format_runs" && op.clear === true && op.expect === undefined) ||
     (op.op === "set_paragraph" && op.toStyle === true);
+  if (op.op === "set_table" && op.cells !== undefined) return "cells";
   return start ? "start" : CUT_OF[op.op];
 }
 

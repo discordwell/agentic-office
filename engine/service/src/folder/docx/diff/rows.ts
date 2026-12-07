@@ -1,6 +1,7 @@
 // A table's row lines against its base: cells by grid place, a cell's paragraphs by " ¶ " (cells.ts), a column when
-// every row gains or loses one cell at one place, a new row line as a row, a merge never changed. Rows of one other
-// width are a new table in its place (reshaped); any other shape is table_shape.
+// every row gains or loses one cell at one place, a new row line as a row, cells' fills and vertical merges
+// (cell-looks.ts); a merge across columns never changes. Rows of one other width are a new table in its place
+// (reshaped); any other shape is table_shape.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, MarkSpan } from "@agentic-office/types";
@@ -13,6 +14,7 @@ import { atomRefusal, formatRefusal, problem, tableShape, type Refusal } from ".
 import type { Entry } from "./seq.ts";
 import { markSpans } from "./marks.ts";
 import { diffCell, type NewCell } from "./cells.ts";
+import { cellLooks } from "./cell-looks.ts";
 
 type Place = readonly (readonly InlineToken[])[];
 export interface TableRun {
@@ -92,32 +94,52 @@ export function cellsOf(cells: readonly NewCell[]): {
     : { cells: texts };
 }
 
-/** One paired row: each place's paragraphs, edited, inserted or deleted as cell paragraphs. */
-function diffRow(view: BaseView, e: Entry, ctx: BlockContext, out: Collect): void {
+/** Why a place's merge cannot be written: a place covered across columns, or ⟨merged⟩ typed in a cell. */
+const mergeRefusal = (k: number, covered: boolean): Refusal => ({
+  code: "not_expressible",
+  capability: "table_structure",
+  said: covered
+    ? `Cell ${k + 1} of this row is covered by the cell before it; a merge across columns stays as it is.`
+    : `Cell ${k + 1} of this row is not merged across columns: write ⟨merged above⟩ to merge it into the cell above.`,
+});
+
+/**
+ * One paired row: each place's paragraphs, edited, inserted or deleted as cell paragraphs; a cell typed ⟨merged
+ * above⟩ is emptied, as its merge shows no words of its own. Returns whether a problem holds the row.
+ */
+function diffRow(view: BaseView, e: Entry, ctx: BlockContext, out: Collect): boolean {
   const was = baseRow(e);
   const now = rowLine(e);
   // A row line as its base has it holds nothing to write, and nothing to refuse.
-  const same = (r: RowLine): string => JSON.stringify([r.cells, r.looks ?? []]);
-  if (same(was) === same(now)) return;
+  const same = (r: RowLine): string =>
+    JSON.stringify([r.cells, r.looks ?? [], r.fills ?? [], r.above ?? []]);
+  if (same(was) === same(now)) return false;
   const at: LineAt = now.at;
   const anchors = e.base?.cells ?? [];
   const refused: Refusal[] = [];
   const fixed: Place[] = [];
   const heads: (readonly PartHead[])[] = [];
+  const kept: { fills: (string | null)[]; above: boolean[] } = { fills: [], above: [] };
   const placed: (readonly (CellPart | null)[])[] = now.cells.map(() => []);
   out.cellParts.set(`${at.file}:${at.line}`, placed);
-  now.cells.forEach((place, k) => {
-    const base = was.cells[k] ?? [];
+  now.cells.forEach((written, k) => {
+    const [wasAbove, nowAbove] = [was.above?.[k] === true, now.above?.[k] === true];
     const ids = anchors[k] ?? [];
-    if (ids.length === 0 || place.length === 0) {
-      if (ids.length !== place.length)
-        refused.push({
-          code: "not_expressible",
-          capability: "table_structure",
-          said: `Cell ${k + 1} of this row ${ids.length === 0 ? "is covered by a merged cell" : "is not merged"}; a merge stays as it is.`,
-        });
-      fixed.push(base);
+    const base: Place = wasAbove ? ids.map(() => []) : (was.cells[k] ?? []);
+    const place: Place = nowAbove && ids.length > 0 ? [[]] : written;
+    const keep = (): void => {
+      fixed.push(wasAbove ? [] : base);
       heads.push(base.map((_, i) => ({ id: ids[i] ?? null, look: was.looks?.[k]?.[i] ?? [] })));
+      kept.fills.push(was.fills?.[k] ?? null);
+      kept.above.push(wasAbove);
+    };
+    if (ids.length === 0 || place.length === 0) {
+      if (ids.length !== place.length || nowAbove) refused.push(mergeRefusal(k, ids.length === 0));
+      keep();
+      return;
+    }
+    if (wasAbove && nowAbove) {
+      keep();
       return;
     }
     const cell = {
@@ -125,21 +147,27 @@ function diffRow(view: BaseView, e: Entry, ctx: BlockContext, out: Collect): voi
       ids,
       base,
       now: place,
-      nowIds: now.ids?.[k] ?? [],
-      looks: { base: was.looks?.[k] ?? [], now: now.looks?.[k] ?? [] },
+      nowIds: nowAbove ? [] : (now.ids?.[k] ?? []),
+      looks: {
+        base: wasAbove ? base.map(() => []) : (was.looks?.[k] ?? []),
+        now: nowAbove ? [[]] : (now.looks?.[k] ?? []),
+      },
       at,
       was: e.base?.line.at ?? at,
       ctx,
     };
     const made = diffCell(cell, out, refused, (part) => newPlace([part]));
     placed[k] = made.placed;
-    fixed.push(made.parts);
+    fixed.push(nowAbove ? [] : made.parts);
     heads.push(made.heads);
+    kept.fills.push(now.fills?.[k] ?? null);
+    kept.above.push(nowAbove);
   });
-  if (refused.length === 0) return;
+  if (refused.length === 0) return false;
   const wrote = lineText(now);
-  const instead = rowText(e.base?.anchor ?? null, fixed, undefined, heads);
+  const instead = rowText(e.base?.anchor ?? null, fixed, undefined, heads, kept);
   for (const r of refused) out.problems.push(problem(r, at, wrote, instead));
+  return true;
 }
 
 /** How many places of `a` hold what `b`'s do. */
@@ -183,6 +211,8 @@ const narrowed = (r: RowLine, p: number): RowLine => ({
   cells: without(r.cells, p),
   ...(r.looks === undefined ? {} : { looks: without(r.looks, p) }),
   ...(r.ids === undefined ? {} : { ids: without(r.ids, p) }),
+  ...(r.fills === undefined ? {} : { fills: without(r.fills, p) }),
+  ...(r.above === undefined ? {} : { above: without(r.above, p) }),
 });
 
 /** A paired row with the column's place taken out of its longer side, so its other cells compare place by place. */
@@ -254,9 +284,12 @@ export function diffTable(
     columnChange(view, run.table, paired, col, ctx, out);
     return;
   }
+  const held = new Set<Entry>();
   for (const e of paired) {
-    if (rowLine(e).cells.length === baseRow(e).cells.length) diffRow(view, e, ctx, out);
-    else {
+    if (rowLine(e).cells.length === baseRow(e).cells.length) {
+      if (diffRow(view, e, ctx, out)) held.add(e);
+    } else {
+      held.add(e);
       const said = `This row has ${rowLine(e).cells.length} cells and had ${baseRow(e).cells.length}. A column is added or deleted at one place in every row, with no other change to the table.`;
       out.problems.push(
         problem(
@@ -279,6 +312,7 @@ export function diffTable(
       above?.base === null || above === undefined
         ? 0
         : base.findIndex((b) => b.anchor === above.base?.anchor) + 1;
+    const fills = rowLine(e).fills;
     out.change(out.key(e.line.at), {
       c: "rows",
       table: run.table,
@@ -286,21 +320,31 @@ export function diffTable(
       change: "added",
       index,
       ...cellsOf(made),
+      ...(fills === undefined ? {} : { fills }),
     });
   }
+  const looks = cellLooks(run.table, run.rows, base, held);
+  if (looks !== null) out.change(out.key(looks.at), looks);
 }
 
-/** The rows a run's new table holds and their cells' marks, or null when one cannot be built. */
+/** The rows a run's new table holds and their cells' marks and fills, or null when one cannot be built. */
 export function newTable(
   run: TableRun,
   out: Collect,
-): { readonly rows: string[][]; readonly cellMarks?: (readonly MarkSpan[])[] } | null {
+): {
+  readonly rows: string[][];
+  readonly cellMarks?: (readonly MarkSpan[])[];
+  readonly fills?: (string | null)[];
+} | null {
   const width = rowLine(run.rows[0] as Entry).cells.length;
   const rows = run.rows.map((e) => newCells(rowLine(e), width, out));
   if (!rows.every((r) => r !== null)) return null;
   const all = rows.flat();
   const texts = rows.map((r) => r.map((c) => c.text));
-  return all.some((c) => c.marks.length > 0)
-    ? { rows: texts, cellMarks: all.map((c) => c.marks) }
-    : { rows: texts };
+  const fills = run.rows.flatMap((e) => rowLine(e).cells.map((_, k) => rowLine(e).fills?.[k] ?? null));
+  return {
+    rows: texts,
+    ...(all.some((c) => c.marks.length > 0) ? { cellMarks: all.map((c) => c.marks) } : {}),
+    ...(fills.some((f) => f !== null) ? { fills } : {}),
+  };
 }

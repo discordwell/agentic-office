@@ -30,6 +30,7 @@ import { setupSaid, startSaid } from "../docx/diff/section-words.ts";
 import { propertiesLine } from "../docx/render/properties.ts";
 import { spacingWords, styledWords, tableLookWords, tableWords } from "./spacing.ts";
 import { atomText } from "@agentic-office/contracts/marks";
+import { cellLines } from "./cell-words.ts";
 import { commentWords, isCommentOp } from "./comment-words.ts";
 import { excerpts } from "./excerpts.ts";
 import { faceSaid, shortWords } from "./face-words.ts";
@@ -370,6 +371,8 @@ export function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLin
         },
       ];
     case "format": {
+      const cells = cellLines(f.base, c);
+      if (cells !== null) return cells;
       const table = tableLookWords(f.base, c);
       if (table !== null)
         return [{ k: "op", at: c.at, anchor: c.anchor, words: table, landed: null }];

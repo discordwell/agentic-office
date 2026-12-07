@@ -138,7 +138,7 @@ class Reader {
 
 function lineOf(content: Content, anchor: AnchorId | "new", at: LineAt): FolderLine {
   if (content.k === "row") {
-    const { ids, looks } = content;
+    const { ids, looks, fills, above } = content;
     const named = ids?.some((c) => c.some((id) => id !== null)) === true;
     const looked = looks?.some((c) => c.some((l) => l.length > 0)) === true;
     return {
@@ -148,6 +148,8 @@ function lineOf(content: Content, anchor: AnchorId | "new", at: LineAt): FolderL
       cells: content.cells,
       ...(named && ids !== undefined ? { ids } : {}),
       ...(looked && looks !== undefined ? { looks } : {}),
+      ...(fills === undefined ? {} : { fills }),
+      ...(above === undefined ? {} : { above }),
     };
   }
   if (content.k === "fixed")

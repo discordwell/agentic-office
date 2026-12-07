@@ -63,6 +63,7 @@ function rowsOps(base: FolderBase, c: Extract<FolderChange, { c: "rows" | "colum
       cells: c.cells,
       ...(like === null ? {} : { like }),
       ...(c.marks === undefined ? {} : { cellMarks: c.marks }),
+      ...(c.fills === undefined ? {} : { fills: c.fills }),
     };
     const at = c.index === 0 ? rows[0] : rows[c.index - 1];
     if (at === undefined) return [];

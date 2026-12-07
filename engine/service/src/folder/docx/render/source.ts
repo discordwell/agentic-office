@@ -20,6 +20,7 @@ import {
   attr,
   borderOf,
   bordersText,
+  cellFill,
   child,
   children,
   effectiveProps,
@@ -81,6 +82,8 @@ export interface FolderSource {
   readonly properties?: Partial<Record<FileProperty, string>>;
   /** Each text block's own indent and tab stops in look words, where faces show; one with none is absent. */
   readonly paraLooks?: ReadonlyMap<AnchorId, readonly string[]>;
+  /** Each table cell's own fill, upper-case hex, by the cell's anchor, where faces show; one with none is absent. */
+  readonly cellFills?: ReadonlyMap<AnchorId, string>;
   /** The body's lines that point at nothing, where faces show (pointing.ts). */
   readonly pointing?: readonly Pointing[];
   /** The body's fields over more than one paragraph, where faces show (pointing.ts). */
@@ -309,6 +312,7 @@ export function folderSource(
   const faces = new Map<AnchorId, RunLook>();
   const inlines = new Map<AnchorId, readonly InlineToken[]>();
   const paraLooks = new Map<AnchorId, readonly string[]>();
+  const cellFills = new Map<AnchorId, string>();
   let pointing: Pointing[] = [];
   let spans: FieldSpan[] = [];
   let sections: SectionLines | undefined;
@@ -340,6 +344,13 @@ export function folderSource(
         const words = tableLookWords(named, source.table, withFaces);
         if (words.length > 0) tableLooks.set(b.anchor, words);
       }
+      // A row's grid names its cells in the order its w:tr holds them (projection/table-view.ts).
+      if (withFaces && b.kind === "row" && source?.k === "row" && named !== undefined)
+        b.grid.forEach((g, k) => {
+          const tc = source.row.cells[k]?.at;
+          const fill = tc === undefined ? "none" : cellFill(named, tc);
+          if (fill !== "none") cellFills.set(g.anchor, fill);
+        });
       if (!("text" in b) || source?.k !== "p") return;
       const id = source.para.styleId ?? sheet.defaultParagraph;
       const style = b.inCell === null ? styleLook(looks, sheet, b.style, id) : undefined;
@@ -368,7 +379,7 @@ export function folderSource(
     placement: placementOf(doc),
     captions,
     ...(withFaces
-      ? { faces, paraLooks, pointing, spans, unused: unusedStyles(sheet, blocks) }
+      ? { faces, paraLooks, cellFills, pointing, spans, unused: unusedStyles(sheet, blocks) }
       : {}),
     properties: fileProperties(doc),
     dates: dateForms(view.stories.flatMap((s) => s.blocks)),
