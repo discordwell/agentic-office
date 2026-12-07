@@ -38,7 +38,7 @@ import type {
 } from "@agentic-office/types";
 import { BOOKMARK_NAME, BOOKMARK_NAME_RULE, HIGHLIGHTS } from "@agentic-office/types";
 import { RevisionKindSchema, type RevisionKind } from "./revisions.ts";
-import { PageSetupSchema, SetSectionSchema } from "./section-ops.ts";
+import { PageLayoutSchema, SetSectionSchema } from "./section-ops.ts";
 import { AnchorIdSchema, DraftRevSchema, opt, OpIdSchema, RevisionKeySchema } from "./schemas.ts";
 
 export * from "./fold-kinds.ts";
@@ -111,7 +111,7 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   section: opt(
     z.strictObject({
       start: z.enum(["nextPage", "continuous", "evenPage", "oddPage"]),
-      setup: opt(PageSetupSchema),
+      setup: opt(PageLayoutSchema),
     }),
   ),
 });

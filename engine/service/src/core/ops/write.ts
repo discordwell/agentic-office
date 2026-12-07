@@ -301,6 +301,7 @@ export function writePlans(
       comments: [],
       formatted: [],
       constructs: [],
+      copied: [],
       parts: [],
     },
     written: new Set(),

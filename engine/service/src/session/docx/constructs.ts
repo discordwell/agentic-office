@@ -10,8 +10,12 @@ import type {
   RenumberedNote,
 } from "@agentic-office/contracts";
 import type { AnchorId, OpId, StoryScope } from "@agentic-office/types";
+import { bindAnchors } from "../../core/anchors/index.ts";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
+import { boxesIn } from "../../core/constructs/check.ts";
+import { wrappersIn } from "../../core/constructs/edges.ts";
 import { FILE_PROPERTIES, packagePart, packageParts, partBytes } from "../../core/opc/index.ts";
+import { viewOf } from "../../core/projection/view.ts";
 import { readDocument } from "../../core/wml/index.ts";
 
 export function declaredConstructs(
@@ -34,6 +38,12 @@ export function declaredConstructs(
       return FILE_PROPERTIES.flatMap((key) =>
         op[key] === undefined ? [] : [{ kind: "property" as const, on: null, key }],
       );
+    // A header or footer a section took as its own copies the links and controls of the blocks it copies.
+    if (op.op === "set_section")
+      return copiedConstructs(
+        state,
+        (created.get(e.op) ?? []).filter((a) => live.has(a)),
+      );
     if (op.op === "insert_blocks" || op.op === "insert_note") {
       // made[k] is block k only because an op with links writes one paragraph per block: the core refuses links on
       // a table, row or cell block and a table beside a paragraph (blocksProblem), and a note of cells (textBlocks).
@@ -46,6 +56,21 @@ export function declaredConstructs(
       });
     }
     return [];
+  });
+}
+
+/** A link and a control declared on each of `made` that holds one: the blocks of a copied story. */
+function copiedConstructs(state: DocState, made: readonly AnchorId[]): DeclaredConstruct[] {
+  if (made.length === 0) return [];
+  const bound = bindAnchors(viewOf(state.doc), state.anchors);
+  return made.flatMap((on): DeclaredConstruct[] => {
+    const at = bound.at.get(on);
+    const b = at === undefined ? undefined : bound.stories[at.story]?.story.blocks[at.block];
+    if (b?.source.k !== "p") return [];
+    const pieces = b.source.para.pieces;
+    const kinds = wrappersIn(pieces).map((p) => (p.k === "link" ? "link" : "control"));
+    if (boxesIn(pieces).length > 0) kinds.push("control");
+    return [...new Set(kinds)].map((kind) => ({ kind, on, key: "" }));
   });
 }
 

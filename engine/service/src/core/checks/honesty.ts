@@ -24,9 +24,13 @@ import { constructStatements } from "./constructs.ts";
 import { commentFacts, type CommentFact } from "../comments/threads.ts";
 import { commentStatements, rootIn } from "./comments.ts";
 import { storyPrints, type Print } from "./structure.ts";
-import { attr, readDocument } from "../wml/index.ts";
+import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
+import { attr, readDocument, relTypeIs } from "../wml/index.ts";
 
-/** The first block of each story where the two drafts' texts part, and the stories where they do. */
+/**
+ * The first block of each story where the two drafts' texts part, and the stories where they do. A story is paired
+ * by its first block's anchor, which a header or footer keeps when a copy renumbers it (anchors/inherit.ts).
+ */
 function firstDifferences(
   base: readonly (readonly Shown[])[],
   got: readonly (readonly Shown[])[],
@@ -34,7 +38,11 @@ function firstDifferences(
   const statements: CheckStatement[] = [];
   const stories = new Set<string>();
   base.forEach((story, s) => {
-    const other = got.find((g) => g[0]?.scope === story[0]?.scope) ?? got[s] ?? [];
+    const other =
+      got.find((g) => g.some((x) => x.anchor === story[0]?.anchor)) ??
+      got.find((g) => g[0]?.scope === story[0]?.scope) ??
+      got[s] ??
+      [];
     const n = Math.max(story.length, other.length);
     for (let i = 0; i < n; i++) {
       const b = story[i];
@@ -90,7 +98,7 @@ function structureDifferences(
   const index = blockIndex(bindAnchors(viewOf(expected.doc), expected.anchors));
   return storyPrints(expected, fresh, true).flatMap((story) => {
     if (skip.has(story.scope) || story.scope === "cmt") return [];
-    const other = have.find((h) => h.scope === story.scope)?.prints ?? [];
+    const other = have.find((h) => h.part === story.part)?.prints ?? [];
     const d = firstPrintDifference(story.prints, other, (p) => index.anchorAt(story.part, p.at));
     return d === null ? [] : [d];
   });
@@ -214,6 +222,18 @@ function ownBookmarks(draft: DocState, ctx: CheckContext): string[] {
   return out;
 }
 
+/**
+ * "reference <r:id>" of each header or footer relationship of the draft's main part that the base lacks: a part the
+ * turn made as a section's own copy of the one it showed, which no revision records (core/ops/section-own.ts).
+ */
+function newReferences(base: DocState, draft: DocState): string[] {
+  const main = mainDocumentPart(draft.doc);
+  const known = new Set(relationshipsOf(base.doc, main).map((r) => r.id));
+  return relationshipsOf(draft.doc, main)
+    .filter((r) => !known.has(r.id) && (relTypeIs(r.type, "header") || relTypeIs(r.type, "footer")))
+    .map((r) => `reference ${r.id}`);
+}
+
 /** The stories but the comments story, which is compared as threads (comments.ts). */
 const texts = (stories: readonly (readonly Shown[])[]): (readonly Shown[])[] =>
   stories.filter((s) => s[0]?.scope !== "cmt");
@@ -262,7 +282,11 @@ export function checkHonesty(base: DocState, draft: DocState, ctx: CheckContext)
           prior.state,
           rejected.state,
           text.stories,
-          new Set([...freshComments(base, draft), ...ownBookmarks(draft, ctx)]),
+          new Set([
+            ...freshComments(base, draft),
+            ...ownBookmarks(draft, ctx),
+            ...newReferences(base, draft),
+          ]),
         )
       : [];
   return result([

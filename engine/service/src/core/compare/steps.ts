@@ -147,13 +147,19 @@ function ordered(scope: StoryScope, sa: SideStory, sb: SideStory, lineage: boole
 
 const EMPTY_ITEMS: readonly Item[] = [];
 
-/** Every story of either version, paired by scope, body first. */
+/**
+ * Every story of either version, paired by scope, body first. Versions of one lineage pair a header or footer by its
+ * part: a write that gives a section its own renumbers the stories after it (anchors/inherit.ts).
+ */
 export function compareStories(a: Side, b: Side): StoryCompare[] {
   const lineage = oneLineage(a, b);
-  const scopes = [...new Set([...a.stories, ...b.stories].map((s) => s.scope))];
-  return scopes.map((scope): StoryCompare => {
-    const sa = a.stories.find((s) => s.scope === scope) ?? null;
-    const sb = b.stories.find((s) => s.scope === scope) ?? null;
+  const keyOf = (s: SideStory): string =>
+    lineage && /^(hdr|ftr)\d/u.test(s.scope) ? `${s.scope.slice(0, 3)} ${s.story.part}` : s.scope;
+  const keys = [...new Set([...a.stories, ...b.stories].map(keyOf))];
+  return keys.map((key): StoryCompare => {
+    const sa = a.stories.find((s) => keyOf(s) === key) ?? null;
+    const sb = b.stories.find((s) => keyOf(s) === key) ?? null;
+    const scope = sb?.scope ?? sa?.scope ?? "body";
     if (sa !== null && sb !== null)
       return { scope, a: sa, b: sb, steps: ordered(scope, sa, sb, lineage) };
     const only = (sa ?? sb)?.items ?? EMPTY_ITEMS;

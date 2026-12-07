@@ -166,6 +166,9 @@ function opDifferences(
   return [
     ...effect.changed.filter((c) => c.op === id).map((c) => of(c.anchor, "text")),
     ...effect.inserted.filter((c) => c.op === id).map((c) => of(c.anchor, "inserted")),
+    ...(effect.copied ?? [])
+      .filter((c) => c.op === id)
+      .flatMap((c) => c.anchors.map((a) => of(a, "inserted"))),
     ...effect.deleted.filter((c) => c.op === id).map((c) => of(c.anchor, "deleted")),
   ];
 }

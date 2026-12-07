@@ -1,6 +1,6 @@
 // Their schemas are in contracts/src/ops.ts.
 import type { AnchorId, OpId, RevisionKey } from "./ids.ts";
-import type { PageSetup, SectionStart, SetSection } from "./section.ts";
+import type { PageLayout, SectionStart, SetSection } from "./section.ts";
 
 export type DocOp =
   | ReplaceText
@@ -98,9 +98,9 @@ export interface NewBlock {
   /**
    * A section break: an empty paragraph whose section properties end the section it goes into, which so splits in
    * two. Both halves start from that section's page setup; the half above takes `setup`, and the half below starts as
-   * `start` says. No text, cells or rows.
+   * `start` says. The half below follows the half above's headers and footers. No text, cells or rows.
    */
-  readonly section?: { readonly start: SectionStart; readonly setup?: PageSetup };
+  readonly section?: { readonly start: SectionStart; readonly setup?: PageLayout };
 }
 /** A link on words of a new block: `expect` in its text, as a span names them. */
 export interface NewLink {

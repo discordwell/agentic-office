@@ -127,6 +127,15 @@ export interface Landed {
   readonly taken: readonly FolderNote[];
 }
 
+/**
+ * The blocks a section's change made or took out, which no line of the agent's writes: a header or footer it took
+ * as its own is a copy, and one it linked leaves the view (core/ops/section.ts). The first anchor is the op's own.
+ */
+const sectionBlocks = (receipts: AppliedDoc["receipts"]): AnchorId[] =>
+  receipts.flatMap((r) =>
+    r.asked.flatMap((x) => (x.kind === "set_section" ? x.anchors.slice(1) : [])),
+  );
+
 /** The tables the save deleted, a replaced one's line the agent kept: its new table is drawn instead. */
 const replacedTables = (read: ReadDoc): AnchorId[] =>
   read.changes.flatMap((c) =>
@@ -180,6 +189,7 @@ async function readBack(
             ...decided.lines,
             ...(part?.anchors[i] ?? []),
             ...replacedTables(read),
+            ...sectionBlocks(a.receipts),
           ]),
           decided: decided.texts,
           blame,

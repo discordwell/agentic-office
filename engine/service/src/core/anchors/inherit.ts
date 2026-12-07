@@ -2,7 +2,9 @@
 // block's anchor retires with every block under it, an inserted block takes its place after the block the effect
 // names or first in the block it goes into (a table's row, a row's cell, a cell's paragraph), and every other block
 // keeps its anchor. Paths are logical (core/projection/model.ts), so a tracked and a direct delete move later paths
-// alike, and the new paths follow from the effect alone.
+// alike, and the new paths follow from the effect alone. A header or footer story's scope is its number among the
+// parts the sections name, so a write that names a new part, or names one no more, can renumber them: each entry
+// follows its part (StoryParts).
 import type { OpEffect } from "@agentic-office/contracts";
 import type {
   AnchorEntry,
@@ -12,6 +14,7 @@ import type {
   BlockPath,
   DraftRev,
   OpId,
+  PartName,
   PdfAnchorEntry,
   RetiredAnchor,
   StoryScope,
@@ -83,15 +86,61 @@ interface StoryTree {
   readonly parent: Map<Node, Node>;
 }
 
+/** Each header and footer story's part by its scope before a write, and each part's scope after it. */
+export interface StoryParts {
+  readonly before: ReadonlyMap<StoryScope, PartName>;
+  readonly after: ReadonlyMap<PartName, StoryScope>;
+}
+
+/** The scope an entry's story has after the write; a part no section names any more keeps a key of its own. */
+function follow(scope: StoryScope, parts: StoryParts | undefined): StoryScope {
+  const part = parts?.before.get(scope);
+  if (part === undefined) return scope;
+  return parts?.after.get(part) ?? (`gone ${scope}` as StoryScope);
+}
+
+/** Each copy's story: its source's entries path for path, under the copy's anchors and its part's scope. */
+function placeCopies(
+  trees: Map<StoryScope, StoryTree>,
+  find: Find,
+  copies: OpEffect["copied"],
+  parts: StoryParts | undefined,
+): void {
+  for (const c of copies ?? []) {
+    const scope = parts?.after.get(c.part);
+    if (scope === undefined || trees.has(scope))
+      throw new AnchorMapMismatch(`the copy in ${c.part} is no new story`);
+    const entries = c.from.map((from, i): AnchorEntry => {
+      const source = find(from)?.node.entry;
+      const anchor = c.anchors[i];
+      if (source === undefined || source === null || anchor === undefined)
+        throw new AnchorMapMismatch(
+          `the copy in ${c.part} copies {${from}}, which the map does not hold`,
+        );
+      return { anchor, scope, path: source.path, kind: source.kind };
+    });
+    trees.set(scope, treeOf(entries));
+  }
+}
+
 /**
  * The anchor map after a batch with this effect, in draft `inDraft`. An inserted block with `firstIn` goes first in
  * that block; a note's block (`into`) goes last in its story; any other whose afterAnchor is null goes first in the
  * body story. Successive inserts at one place follow each other. Inserts are placed before deletes, so a block
- * inserted after one the batch deletes takes that block's place.
+ * inserted after one the batch deletes takes that block's place. `parts`: where the write can renumber the header
+ * and footer stories; each block of a part it no longer shows must be among the deleted.
  */
-export function inheritAnchors(parent: AnchorMap, effect: OpEffect, inDraft: DraftRev): AnchorMap {
+export function inheritAnchors(
+  parent: AnchorMap,
+  effect: OpEffect,
+  inDraft: DraftRev,
+  parts?: StoryParts,
+): AnchorMap {
   const scopes = new Map<StoryScope, AnchorEntry[]>();
-  for (const e of parent.entries) scopes.set(e.scope, [...(scopes.get(e.scope) ?? []), e]);
+  for (const e of parent.entries) {
+    const scope = follow(e.scope, parts);
+    scopes.set(scope, [...(scopes.get(scope) ?? []), { ...e, scope }]);
+  }
   if (!scopes.has("body")) scopes.set("body", []);
   const trees = new Map<StoryScope, StoryTree>([...scopes].map(([s, es]) => [s, treeOf(es)]));
   const find = (anchor: AnchorId): { node: Node; tree: StoryTree } | null => {
@@ -99,6 +148,7 @@ export function inheritAnchors(parent: AnchorMap, effect: OpEffect, inDraft: Dra
       for (const node of walk(tree.root)) if (node.entry?.anchor === anchor) return { node, tree };
     return null;
   };
+  placeCopies(trees, find, effect.copied, parts);
   placeInserted(trees, find, effect.inserted);
   // A new comment's paragraph goes last in the comments story, as its w:comment goes last in comments.xml.
   for (const c of effect.comments) if (c.block !== null) lastIn(trees, "cmt", c.block);
@@ -122,7 +172,13 @@ export function inheritAnchors(parent: AnchorMap, effect: OpEffect, inDraft: Dra
   // A deleted thread's paragraphs leave the comments story, as its w:comment elements leave comments.xml.
   for (const c of effect.comments) for (const a of c.gone ?? []) retire(a, c.op);
   const entries: AnchorEntry[] = [];
-  for (const tree of trees.values()) rebuild(tree.root, [], entries);
+  for (const [scope, tree] of trees) {
+    if (scope.startsWith("gone ") && tree.root.children.length > 0)
+      throw new AnchorMapMismatch(
+        `the blocks of ${scope.slice(5)}, a part no section names, live on`,
+      );
+    rebuild(tree.root, [], entries);
+  }
   return { entries, retired };
 }
 

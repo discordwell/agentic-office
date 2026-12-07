@@ -224,17 +224,28 @@ class Placement {
     this.uses.set(scope, use);
   }
 
+  /** The sections that show a story from the section before, which name no part of that kind themselves. */
+  follows(scope: StoryScope, section: number): void {
+    const use = this.uses.get(scope);
+    if (use !== undefined && !use.sections.includes(section)) use.sections.push(section);
+  }
+
   words(): Map<StoryScope, string> {
     const out = new Map<StoryScope, string>();
     for (const [scope, u] of this.uses) {
-      const sections = `${u.sections.length === 1 ? "section" : "sections"} ${u.sections.join(", ")}`;
+      const all = [...u.sections].sort((a, b) => a - b);
+      const sections = `${all.length === 1 ? "section" : "sections"} ${all.join(", ")}`;
       out.set(scope, `${sections} · ${u.kinds.join(", ")}`);
     }
     return out;
   }
 }
 
-/** The sections and kinds that name each header and footer part, numbered as core/wml/stories.ts numbers them. */
+/**
+ * The sections that show each header and footer part, and the kinds that name it, numbered as core/wml/stories.ts
+ * numbers them: a section that shows the section before's (Word's Same as Previous) is among them, so the folder
+ * shows which sections share it.
+ */
 function placementOf(doc: OpenDocument): Map<StoryScope, string> {
   const main = mainDocumentPart(doc);
   const n = namedPart(doc, main);
@@ -249,6 +260,8 @@ function placementOf(doc: OpenDocument): Map<StoryScope, string> {
     section++;
     for (const c of children(n, i)) placement.reference(c, section);
   }
+  for (const s of viewOf(doc).stories)
+    for (const p of s.shows ?? []) if (p.linked) placement.follows(s.scope, p.section);
   return placement.words();
 }
 

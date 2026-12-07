@@ -26,7 +26,7 @@ import type {
   SetParagraph,
   SetSection,
 } from "@agentic-office/types";
-import { setupSaid, startSaid } from "../docx/diff/section-words.ts";
+import { kindsSaid, setupSaid, startSaid } from "../docx/diff/section-words.ts";
 import { propertiesLine } from "../docx/render/properties.ts";
 import { spacingWords, styledWords, tableLookWords, tableWords } from "./spacing.ts";
 import { atomText } from "@agentic-office/contracts/marks";
@@ -34,16 +34,34 @@ import { commentWords, isCommentOp } from "./comment-words.ts";
 import { excerpts } from "./excerpts.ts";
 import { faceSaid, shortWords } from "./face-words.ts";
 
+/** Headers and footers a section took as its own, in a receipt's words, which send the agent to their lines. */
+const ownWords = (own: SetSection["own"]): string[] =>
+  own === undefined
+    ? []
+    : [`its own ${kindsSaid(own)}, a copy of the one it showed: header-footer.md shows its lines`];
+
 /** A section's page setup changed, in a receipt's words; a turned page's margins turn with it. */
 function sectionWords(op: SetSection): string {
+  const { own, ...rest } = op;
   const turned = op.orientation !== undefined && op.margins === undefined;
-  return `page setup of its section: ${setupSaid(op)}${turned ? ", the margins turned with the page" : ""}`;
+  const setup = setupSaid(rest);
+  const margins = turned ? ", the margins turned with the page" : "";
+  const page = setup === "" ? [] : [`page setup of its section: ${setup}${margins}`];
+  return [...page, ...ownWords(own)].join("; ");
 }
 
-/** A new section break in a receipt's words: what moved to another page, and the setup of the section it ends. */
-function breakWords(s: NonNullable<NewBlock["section"]>, at: LineAt): string {
+/**
+ * A new section break in a receipt's words: what moved to another page, the setup of the section it ends, and the
+ * headers and footers that section took as its own (`own`).
+ */
+function breakWords(
+  s: NonNullable<NewBlock["section"]>,
+  at: LineAt,
+  own: SetSection["own"],
+): string {
   const setup = s.setup === undefined ? "" : setupSaid(s.setup);
-  const above = setup === "" ? "" : `; the section it ends: ${setup}`;
+  const ended = [...(setup === "" ? [] : [setup]), ...ownWords(own)].join("; ");
+  const above = ended === "" ? "" : `; the section it ends: ${ended}`;
   return `section break added: from line ${at.line + 1} on, the lines start on ${startSaid(s.start)}${above}`;
 }
 
@@ -259,7 +277,11 @@ function insertedLines(
 ): ChangeLine[] {
   const minted = f.asked(k).flatMap((a) => a.asked.anchors);
   const at = (i: number): LineAt => c.at[i] ?? c.at[0] ?? ({ file: "", line: 1 } satisfies LineAt);
-  // A new section break says what moved to another page.
+  // A new section break says what moved to another page, and the headers and footers its section took as its own.
+  const own = (i: number): SetSection["own"] =>
+    (c.formats ?? []).find(
+      (op): op is SetSection => op.op === "set_section" && op.anchor === `@${i}`,
+    )?.own;
   return c.blocks.map((b, i) =>
     b.section === undefined
       ? newLineOf(f, c, k, i, minted)
@@ -267,7 +289,7 @@ function insertedLines(
           k: "op",
           at: at(i),
           anchor: minted[i] ?? null,
-          words: breakWords(b.section, at(i)),
+          words: breakWords(b.section, at(i), own(i)),
           landed: null,
         },
   );

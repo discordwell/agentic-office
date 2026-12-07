@@ -134,6 +134,8 @@ const setupKey = (s: PageSetup): unknown[] => [
     : [s.margins.top, s.margins.right, s.margins.bottom, s.margins.left].map((x) => x ?? null),
   s.columns ?? null,
   s.linked ?? false,
+  // Only when present, so a setup without it keeps its key.
+  ...(s.own === undefined ? [] : [s.own]),
 ];
 
 function normalize(op: DocOp): unknown[] {

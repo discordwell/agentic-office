@@ -1,12 +1,14 @@
 // A section's [ ] words read as a page setup, in the forms render/sections.ts writes and a few more a writer may use:
 // a paper by name or in points, centimetres, millimetres or inches, how it lies, the margins, the text columns, and
-// whether the header and footer are the section's own or the section before's.
-import type { PageSetup } from "@agentic-office/types";
+// whether its header and its footer are its own or the section before's.
+import type { HeadersAndFooters, PageLayout, PageSetup } from "@agentic-office/types";
 import { PAPERS } from "../render/sections.ts";
 
-export interface SetupWords extends Omit<PageSetup, "linked"> {
-  /** What its header and footer words say: the section before's, or its own. */
-  readonly link?: "linked" | "own";
+type Link = "linked" | "own";
+export interface SetupWords extends PageLayout {
+  /** What its header words say: the section before's, or its own; absent when its line says nothing of it. */
+  readonly header?: Link;
+  readonly footer?: Link;
 }
 
 const UNITS: Readonly<Record<string, number>> = {
@@ -70,12 +72,15 @@ function marginsOf(word: string): SetupWords["margins"] | null {
   return out;
 }
 
-const LINKED: ReadonlySet<string> = new Set([
-  "header and footer as the section before",
-  "header as the section before",
-  "footer as the section before",
+/** Each word that says whose header or footer a section shows, and what it says of each. */
+const LINKS: ReadonlyMap<string, Pick<SetupWords, "header" | "footer">> = new Map([
+  ["header and footer as the section before", { header: "linked", footer: "linked" }],
+  ["header as the section before", { header: "linked" }],
+  ["footer as the section before", { footer: "linked" }],
+  ["own header and footer", { header: "own", footer: "own" }],
+  ["own header", { header: "own" }],
+  ["own footer", { footer: "own" }],
 ]);
-const OWN: ReadonlySet<string> = new Set(["own header and footer", "own header", "own footer"]);
 
 /** The words a section's [ ] holds as a page setup, and the first word that names none (null: every word reads). */
 export function readSetupWords(meta: readonly string[]): {
@@ -83,12 +88,11 @@ export function readSetupWords(meta: readonly string[]): {
   readonly wrong: string | null;
 } {
   let words: SetupWords = {};
-  const own = meta.some((m) => OWN.has(m.trim().toLowerCase()));
   for (const raw of meta) {
     const m = raw.trim();
-    const low = m.toLowerCase();
-    if (LINKED.has(low) || OWN.has(low)) {
-      words = { ...words, link: own ? "own" : "linked" };
+    const link = LINKS.get(m.toLowerCase());
+    if (link !== undefined) {
+      words = { ...words, ...link };
       continue;
     }
     const columns = /^(\d+) columns?$|^columns? (\d+)$/iu.exec(m);
@@ -102,8 +106,8 @@ export function readSetupWords(meta: readonly string[]): {
   return { words, wrong: null };
 }
 
-/** The setup a new section break's words ask for, its link words aside. */
-export function asSetup(w: SetupWords): PageSetup {
+/** The page a new section break's words ask for, its link words aside. */
+export function asSetup(w: SetupWords): PageLayout {
   return {
     ...(w.orientation === undefined ? {} : { orientation: w.orientation }),
     ...(w.paper === undefined ? {} : { paper: w.paper }),
@@ -117,13 +121,27 @@ const samePaper = (a: readonly [number, number], b: readonly [number, number]): 
   return Math.abs((x[0] ?? 0) - (y[0] ?? 0)) < 0.6 && Math.abs((x[1] ?? 0) - (y[1] ?? 0)) < 0.6;
 };
 
-/** What a section line's words change from its base line's: only the fields the words wrote anew. */
+/** The kinds whose words turned to `to`, as set_section names them: a header, a footer, or both (true). */
+function turned(was: SetupWords, now: SetupWords, to: Link): { readonly k?: HeadersAndFooters } {
+  const header = now.header === to && was.header !== to;
+  const footer = now.footer === to && was.footer !== to;
+  if (header && footer) return { k: true };
+  return header ? { k: "header" } : footer ? { k: "footer" } : {};
+}
+
+/**
+ * What a section line's words change from its base line's: only the fields the words wrote anew. Own words a line
+ * gains ask for the section's own (a copy, set_section `own`); words that turn own to the section before's link it.
+ */
 export function changedSetup(was: SetupWords, now: SetupWords): PageSetup {
   const margins: { -readonly [K in Side]?: number } = {};
   for (const s of SIDES) {
     const v = now.margins?.[s];
     if (v !== undefined && v !== was.margins?.[s]) margins[s] = v;
   }
+  const own = turned(was, now, "own").k;
+  const owned: SetupWords = { header: was.header ?? "own", footer: was.footer ?? "own" };
+  const linked = turned(owned, now, "linked").k;
   return {
     ...(now.orientation === undefined || now.orientation === was.orientation
       ? {}
@@ -135,7 +153,8 @@ export function changedSetup(was: SetupWords, now: SetupWords): PageSetup {
     ...(now.columns === undefined || now.columns === (was.columns ?? 1)
       ? {}
       : { columns: now.columns }),
-    ...(now.link === "linked" && was.link === "own" ? { linked: true as const } : {}),
+    ...(linked === undefined ? {} : { linked }),
+    ...(own === undefined ? {} : { own }),
   };
 }
 
@@ -163,9 +182,13 @@ export function setupSaid(s: PageSetup): string {
     ...(s.orientation === undefined ? [] : [s.orientation]),
     ...margins,
     ...(s.columns === undefined ? [] : [`${s.columns} ${s.columns === 1 ? "column" : "columns"}`]),
-    ...(s.linked === true ? ["header and footer as the section before"] : []),
+    ...(s.linked === undefined ? [] : [`${kindsSaid(s.linked)} as the section before`]),
+    ...(s.own === undefined ? [] : [`own ${kindsSaid(s.own)}`]),
   ].join(" · ");
 }
+
+/** "header", "footer", or "header and footer" for true. */
+export const kindsSaid = (k: HeadersAndFooters): string => (k === true ? "header and footer" : k);
 
 /** A paper by its name where it has one, as the folder's line names it, else its sides in points. */
 function paperSaid(paper: readonly [number, number]): string {
