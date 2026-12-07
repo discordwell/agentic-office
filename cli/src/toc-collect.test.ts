@@ -261,4 +261,3 @@ describe("a rebuilt table of contents", () => {
     expect(mainXml(file)).toContain("<v:rect");
   });
 });
-

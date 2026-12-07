@@ -32,11 +32,15 @@ export interface LanguageChange {
 
 const EAST_ASIAN = new Set(["zh", "ja", "ko", "yue"]);
 const COMPLEX = new Set(
-  "ar he iw fa ur yi ps sd ug dv syr prs ckb th lo km my bo hi bn pa gu or ta te kn ml mr sa kok ne si as".split(" "),
+  "ar he iw fa ur yi ps sd ug dv syr prs ckb th lo km my bo hi bn pa gu or ta te kn ml mr sa kok ne si as".split(
+    " ",
+  ),
 );
 const EAST_SCRIPTS = new Set(["hans", "hant", "hani", "jpan", "kore", "hira", "kana", "hang"]);
 const COMPLEX_SCRIPTS = new Set(
-  "arab hebr syrc thaa thai laoo khmr mymr tibt deva beng guru gujr orya taml telu knda mlym sinh".split(" "),
+  "arab hebr syrc thaa thai laoo khmr mymr tibt deva beng guru gujr orya taml telu knda mlym sinh".split(
+    " ",
+  ),
 );
 
 /** The slot Word keeps a language tag in: by its script subtag where it names one, else by its language. */
@@ -51,7 +55,8 @@ export function languageSlot(tag: string): LanguageSlot {
 
 /** Text of a slot's scripts, whose language the slot sets: none for Latin, which every other text falls to. */
 export const SLOT_TEXT: Readonly<Record<Exclude<LanguageSlot, "val">, RegExp>> = {
-  eastAsia: /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u,
+  eastAsia:
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u,
   bidi: /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}]/u,
 };
 
@@ -108,13 +113,18 @@ function prefixed(n: Named, el: number, local: string): string {
   return prefix === "" ? local : `${prefix}:${local}`;
 }
 
-/** The splices that give the w:lang element `lang` these slots: each value replaced in place, or the attribute added. */
-export function langSplices(n: Named, lang: number, set: ReadonlyMap<LanguageSlot, string>): XmlSplice[] {
+/** The splices that give the w:lang `lang` these slots: each value replaced in place, or the attribute added. */
+export function langSplices(
+  n: Named,
+  lang: number,
+  set: ReadonlyMap<LanguageSlot, string>,
+): XmlSplice[] {
   const out: XmlSplice[] = [];
   let added = "";
   for (const [slot, to] of set) {
     const a = attributesOf(n.t, lang).find((x) => x.name === slot || x.name.endsWith(`:${slot}`));
-    if (a !== undefined) out.push({ from: a.valueStart, to: a.valueEnd, text: escapeAttribute(to) });
+    if (a !== undefined)
+      out.push({ from: a.valueStart, to: a.valueEnd, text: escapeAttribute(to) });
     else added += ` ${prefixed(n, lang, slot)}="${escapeAttribute(to)}"`;
   }
   const at = n.t.nameEnd[lang] ?? 0;
@@ -122,9 +132,15 @@ export function langSplices(n: Named, lang: number, set: ReadonlyMap<LanguageSlo
 }
 
 /** The slots a w:lang that carried the old values takes: each change whose `from` it holds in its slot. */
-export function carried(n: Named, lang: number, changes: readonly LanguageChange[]): Map<LanguageSlot, string> {
+export function carried(
+  n: Named,
+  lang: number,
+  changes: readonly LanguageChange[],
+): Map<LanguageSlot, string> {
   const now = slotsIn(n, lang);
-  return new Map(changes.filter((c) => c.from !== "" && now[c.slot] === c.from).map((c) => [c.slot, c.to]));
+  return new Map(
+    changes.filter((c) => c.from !== "" && now[c.slot] === c.from).map((c) => [c.slot, c.to]),
+  );
 }
 
 /** Where a new child named `name` goes in the run properties `rPr`, by RPR_ORDER: before the first one after it. */

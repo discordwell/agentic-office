@@ -44,7 +44,8 @@ export function pageLabels(
   drawn: ReadonlyMap<AnchorId, number>,
 ): (string | null | undefined)[] {
   const sects = sectionProps(n);
-  const numbering = sects.length === 0 ? [numberingOf(n, undefined)] : sects.map((s) => numberingOf(n, s));
+  const numbering =
+    sects.length === 0 ? [numberingOf(n, undefined)] : sects.map((s) => numberingOf(n, s));
   let section = 0;
   let page: number | undefined;
   const at = blocks.map((b, i) => {

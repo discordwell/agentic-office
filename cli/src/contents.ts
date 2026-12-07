@@ -127,7 +127,10 @@ export async function contentsPass(
   const toc = await contentsTurn(p, null, before);
   const laid = await lay();
   if (toc.outcome === "refused")
-    return { laid, line: "The table of contents was not updated: it is as it was before this save." };
+    return {
+      laid,
+      line: "The table of contents was not updated: it is as it was before this save.",
+    };
   const drawn = await linePages(p, env, limit);
   let pages: PagesOutcome = drawn.k === "pages" ? { k: "refused" } : drawn;
   if (drawn.k === "pages")

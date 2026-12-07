@@ -14,7 +14,9 @@ export function pagesUncheckedText(n: Extract<ReceiptNote, { note: "pages_unchec
   const why = [
     ...(n.held === 0
       ? []
-      : [`${plural(n.held, "heading")} inside a content control take${s(n.held)} the control's first page`]),
+      : [
+          `${plural(n.held, "heading")} inside a content control take${s(n.held)} the control's first page`,
+        ]),
     ...(n.unnumbered === 0
       ? []
       : [

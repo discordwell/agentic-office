@@ -93,7 +93,9 @@ const ENTRY_LINE = "field toc ";
 export function withoutEntries(pages: readonly PageText[], lines: readonly BodyLine[]): PageText[] {
   const headings = new Set(lines.flatMap((l) => (l.heading === true ? [l.words] : [])));
   const shown = new Set(
-    lines.flatMap((l) => (l.words.startsWith(ENTRY_LINE) ? [l.words.slice(ENTRY_LINE.length)] : [])),
+    lines.flatMap((l) =>
+      l.words.startsWith(ENTRY_LINE) ? [l.words.slice(ENTRY_LINE.length)] : [],
+    ),
   );
   const entry = (line: string): boolean => {
     const words = norm(line);

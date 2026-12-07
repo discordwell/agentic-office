@@ -75,7 +75,9 @@ export const entriesOf = (lines: readonly string[]): string[] =>
 export function writtenEntries(file: string): string[] {
   const xml = mainXml(file);
   const out: string[] = [];
-  for (const m of xml.matchAll(/<w:p>(?:(?!<\/w:p>).)*?<w:pStyle w:val="TOC(\d)"\/>((?:(?!<\/w:p>).)*)<\/w:p>/gsu)) {
+  for (const m of xml.matchAll(
+    /<w:p>(?:(?!<\/w:p>).)*?<w:pStyle w:val="TOC(\d)"\/>((?:(?!<\/w:p>).)*)<\/w:p>/gsu,
+  )) {
     if (/<w:del /u.test(m[2] ?? "")) continue;
     const text = [...(m[2] ?? "").matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:tab\/>/gu)]
       .map((t) => t[1] ?? "⇥")

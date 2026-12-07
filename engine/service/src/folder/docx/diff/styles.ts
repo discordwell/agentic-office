@@ -333,7 +333,10 @@ function newLanguages(was: string | undefined, now: string | undefined): string 
   const after = LANGUAGE_TAGS.test(now) ? slotsOf(now) : null;
   if (after === null || typeof after === "string") return null;
   const before = was === undefined ? null : slotsOf(was);
-  const same = before !== null && typeof before !== "string" && [...after].every(([s, t]) => before.get(s) === t);
+  const same =
+    before !== null &&
+    typeof before !== "string" &&
+    [...after].every(([s, t]) => before.get(s) === t);
   return same ? undefined : [...after.values()].join(", ");
 }
 

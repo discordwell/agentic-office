@@ -126,10 +126,14 @@ function noteLines(looks: readonly ReceiptNote[]): string[] {
     if (n.note !== "spacers_removed") return [n];
     return n === first ? [{ ...n, count }] : [];
   });
-  return [...new Set(merged.flatMap((n) => {
-    const text = noteText(n);
-    return text === null ? [] : [`- ${text}`];
-  }))];
+  return [
+    ...new Set(
+      merged.flatMap((n) => {
+        const text = noteText(n);
+        return text === null ? [] : [`- ${text}`];
+      }),
+    ),
+  ];
 }
 
 /**

@@ -112,7 +112,8 @@ function relanguageRuns(s: ConstructState, plan: PropertiesPlan, change: Relangu
     }
     if (splices.length > 0) host.part(story.story.part).splices.push(...splices);
     for (const b of touched.values())
-      if (b.control) host.effect.changed.push({ op: plan.op, anchor: b.anchor, before: "", after: "" });
+      if (b.control)
+        host.effect.changed.push({ op: plan.op, anchor: b.anchor, before: "", after: "" });
       else host.effect.formatted.push({ op: plan.op, anchor: b.anchor, what: "run", text: b.text });
   }
 }

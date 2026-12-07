@@ -38,7 +38,12 @@ import type {
   SetTable,
   UpdateToc,
 } from "@agentic-office/types";
-import { BOOKMARK_NAME, BOOKMARK_NAME_RULE, HIGHLIGHTS, LANGUAGE_TAGS } from "@agentic-office/types";
+import {
+  BOOKMARK_NAME,
+  BOOKMARK_NAME_RULE,
+  HIGHLIGHTS,
+  LANGUAGE_TAGS,
+} from "@agentic-office/types";
 import { RevisionKindSchema, type RevisionKind } from "./revisions.ts";
 import { PageLayoutSchema, SetSectionSchema } from "./section-ops.ts";
 import { AnchorIdSchema, DraftRevSchema, opt, OpIdSchema, RevisionKeySchema } from "./schemas.ts";

@@ -389,7 +389,11 @@ export function folderSource(
   const blocks = stories.flatMap((p) => p.blocks);
   const texts = view.stories.flatMap((s) =>
     s.blocks.flatMap((b) =>
-      b.body.k === "text" ? [b.body.text] : b.body.k === "opaque" ? (b.body.held ?? []).map((h) => h.text) : [],
+      b.body.k === "text"
+        ? [b.body.text]
+        : b.body.k === "opaque"
+          ? (b.body.held ?? []).map((h) => h.text)
+          : [],
     ),
   );
   const language = shownLanguages(doc, texts);

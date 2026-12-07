@@ -28,14 +28,7 @@ import {
 } from "../wml/index.ts";
 import { headingOf, listOf, sectionFacts } from "./describe.ts";
 import { storyLock } from "./lock.ts";
-import type {
-  HeldText,
-  StoryView,
-  ViewBlock,
-  ViewBody,
-  ViewSource,
-  ViewText,
-} from "./model.ts";
+import type { HeldText, StoryView, ViewBlock, ViewBody, ViewSource, ViewText } from "./model.ts";
 import { pendingOf, present, type Presented, type RawPending } from "./present.ts";
 import { rowDeleted, viewTable, type CellContext, type TableHost } from "./table-view.ts";
 
