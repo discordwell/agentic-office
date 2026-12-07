@@ -250,6 +250,19 @@ describe("a section's own header and footer", () => {
     }
   });
 
+  it("a copy made in the save that changes its source's look takes the new look", async () => {
+    const file = letters();
+    await runAo(["open", file], {});
+    editBody(file, ownFooter);
+    editHf(file, (t) => t.replace("Ref 0412", "**Ref 0412**"));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    const bold = /<w:b(?: [^>]*)?\/>[\s\S]*?Ref 0412/u;
+    expect(mainXml(file, footerPart(file, 0))).toMatch(bold);
+    expect(footerPart(file, 1)).not.toBe(footerPart(file, 0));
+    expect(mainXml(file, footerPart(file, 1))).toMatch(bold);
+  });
+
   it("a section's line names only the kinds it shows, and own of both where it shows one copies none", async () => {
     const file = letters();
     await runAo(["open", file], {});
