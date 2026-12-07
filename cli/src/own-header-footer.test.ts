@@ -307,4 +307,31 @@ describe("a section's own header and footer", () => {
     expect(placed.text).not.toContain("write own header");
   });
 
+  it("a copy gives its VML shapes and permission ranges ids of their own", async () => {
+    const blocks =
+      '<w:p><w:permStart w:id="7" w:edGrp="everyone"/><w:r><w:pict><v:rect xmlns:o="urn:schemas-microsoft-com:office:office" id="Box100" o:spid="_x0000_s2049" style="width:20pt;height:10pt" fillcolor="silver"/></w:pict></w:r><w:r><w:t>Ref 0412</w:t></w:r><w:permEnd w:id="7"/></w:p>';
+    const file = wordFileWithParts(
+      "Letters.docx",
+      `${para("Letter one.")}${ends(footerRef("rIdFooter1"))}${para("Letter two.")}${last()}`,
+      [{ id: "rIdFooter1", file: "footer1.xml", kind: "footer", blocks }],
+    );
+    await runAo(["open", file], {});
+    editBody(file, ownFooter);
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    const [source, copy] = [0, 1].map((k) => mainXml(file, footerPart(file, k)));
+    const of = (xml: string | undefined, re: RegExp): string[] =>
+      [...(xml ?? "").matchAll(re)].map((m) => m[1] ?? "");
+    for (const re of [
+      /<v:rect [^>]*\bid="([^"]+)"/gu,
+      /o:spid="([^"]+)"/gu,
+      /<w:permStart w:id="([^"]+)"/gu,
+    ]) {
+      expect(of(copy, re)).toHaveLength(1);
+      expect(of(copy, re)).not.toEqual(of(source, re));
+    }
+    expect(of(copy, /<w:permEnd w:id="([^"]+)"/gu)).toEqual(
+      of(copy, /<w:permStart w:id="([^"]+)"/gu),
+    );
+  });
 });

@@ -2,13 +2,15 @@
 // section shows from the section before is copied into a new part, related from the main part, with the section's
 // reference to it. The copy shows what the section showed, so it is written untracked in either mode, as Word does;
 // edits in it are then tracked as any header's. Its markup is the source's, less what may stand once in a document:
-// bookmarks and comment marks go, revision, drawing and control ids are new, and the turn's own pending changes are
-// stamped by the turn. Another author's pending change in the source is not copied: the copy is refused.
+// bookmarks and comment marks go; revision, drawing, control and permission range ids, VML shape ids and o:spid are
+// new; and the turn's own pending changes are stamped by the turn. Another author's pending change in the source is
+// not copied: the copy is refused.
+import type { OpenDocument } from "@agentic-office/contracts";
 import type { AnchorId, HeadersAndFooters, OpId, PartName } from "@agentic-office/types";
 import { ownStamp, type TurnStamp } from "@agentic-office/types";
 import { mintForOp } from "../anchors/mint.ts";
 import { markupAt } from "../constructs/xml.ts";
-import { nextPartName, relationshipsOf, type NewRelationship } from "../opc/index.ts";
+import { nextPartName, packageParts, relationshipsOf, type NewRelationship } from "../opc/index.ts";
 import { REVISION_ELEMENTS, revisionsIn } from "../revisions/registry/index.ts";
 import type { RevisionIds } from "../revisions/write/index.ts";
 import type { Named, WDoc } from "../wml/index.ts";
@@ -91,11 +93,37 @@ const ONCE: ReadonlySet<string> = new Set([
   "w:commentReference",
 ]);
 
-/** An attribute's value splice, found by its local name. */
-function value(n: Named, el: number, local: string, text: string): XmlSplice[] {
-  const a = attributesOf(n.t, el).find((x) => localName(x.name) === local);
+/** VML shapes, each named once in a document by its id and o:spid; a v:shapetype only defines a kind in its part. */
+const VML_SHAPES: ReadonlySet<string> = new Set(
+  ["shape", "rect", "roundrect", "oval", "line", "polyline", "arc", "curve", "image", "group"].map(
+    (x) => `v:${x}`,
+  ),
+);
+const OFFICE = "{urn:schemas-microsoft-com:office:office}";
+/** A reference to a VML shape by its id: an embedded object's, an ActiveX control's. */
+const SHAPE_REFS: Readonly<Record<string, string>> = {
+  [`${OFFICE}OLEObject`]: "ShapeID",
+  "w:control": "shapeid",
+};
+
+/** The highest number a VML shape's id or o:spid ends in, "_x0000_s2049" as Word writes them, in any part. */
+function vmlFloor(doc: OpenDocument): number {
+  let max = 0;
+  for (const part of packageParts(doc))
+    for (const m of part.xml?.text.matchAll(/(?:spid|\sid)\s*=\s*"_x0000_[a-z](\d{1,9})"/gu) ?? [])
+      max = Math.max(max, Number(m[1]));
+  return max;
+}
+
+/** An attribute's value splice, found by its local name, or by its whole name when `exact`. */
+function value(n: Named, el: number, local: string, text: string, exact = false): XmlSplice[] {
+  const a = attributesOf(n.t, el).find((x) => (exact ? x.name : localName(x.name)) === local);
   return a === undefined ? [] : [{ from: a.valueStart, to: a.valueEnd, text }];
 }
+
+/** An attribute's value as the source writes it, by its local name, or by its whole name when `exact`. */
+const raw = (n: Named, el: number, local: string, exact = false): string | undefined =>
+  attributesOf(n.t, el).find((x) => (exact ? x.name : localName(x.name)) === local)?.raw;
 
 /** The splice that takes an attribute out of a tag, the space before it included. */
 function without(n: Named, el: number, local: string): XmlSplice[] {
@@ -105,10 +133,27 @@ function without(n: Named, el: number, local: string): XmlSplice[] {
   return [{ from, to: a.valueEnd + 1, text: "" }];
 }
 
-/** The source part's markup as a copy's: see the head of this file. */
-function copiedXml(n: Named, ids: RevisionIds, stamp: TurnStamp): string {
+/** The source part's markup as a copy's: see the head of this file. `vml`: the floor of new VML numbers. */
+function copiedXml(n: Named, ids: RevisionIds, stamp: TurnStamp, vml: number): string {
   const out: XmlSplice[] = [];
   const parent = (i: number): string => n.name[n.t.parent[i] ?? -1] ?? "";
+  // A VML name and a range's id each map to one new value, so a reference and its range's end follow it.
+  const shapes = new Map<string, string>();
+  const perms = new Map<string, string>();
+  const renamed = (old: string): string => {
+    const now = shapes.get(old) ?? old.replace(/\d*$/u, String(vml + ids.unrecorded()));
+    shapes.set(old, now);
+    return now;
+  };
+  const renumbered = (old: string): string => {
+    const now = perms.get(old) ?? String(ids.unrecorded());
+    perms.set(old, now);
+    return now;
+  };
+  const rename = (el: number, local: string, exact = false, as = renamed): XmlSplice[] => {
+    const was = raw(n, el, local, exact);
+    return was === undefined ? [] : value(n, el, local, as(was), exact);
+  };
   for (let i = 0; i < n.t.count; i++) {
     const name = n.name[i] ?? "";
     if (name === "") continue;
@@ -125,7 +170,11 @@ function copiedXml(n: Named, ids: RevisionIds, stamp: TurnStamp): string {
     else if (name === "wp:docPr") out.push(...value(n, i, "id", String(ids.unrecorded())));
     else if (name === "w:id" && parent(i) === "w:sdtPr")
       out.push(...value(n, i, "val", String(ids.unrecorded())));
-    out.push(...without(n, i, "paraId"), ...without(n, i, "textId"));
+    else if (name === "w:permStart" || name === "w:permEnd")
+      out.push(...rename(i, "id", false, renumbered));
+    else if (VML_SHAPES.has(name)) out.push(...rename(i, "id", true));
+    else if (SHAPE_REFS[name] !== undefined) out.push(...rename(i, SHAPE_REFS[name] ?? ""));
+    out.push(...rename(i, "spid"), ...without(n, i, "paraId"), ...without(n, i, "textId"));
   }
   return spliceXml(n.t.source, out);
 }
@@ -146,6 +195,7 @@ export function writeCopies(
   if (s === null) throw new RangeError("a copy needs the construct writer");
   const doc = s.host.state.doc;
   const m = markupAt(at.n, at.sect);
+  const vml = vmlFloor(doc);
   let k = 0;
   return copies
     .map((copy) => {
@@ -155,7 +205,7 @@ export function writeCopies(
       const part = nextPartName(doc, dir, WORDS[copy.which], "xml", s.made);
       s.made.add(part.toLowerCase());
       const id = s.rels.next(at.part);
-      s.fresh.push({ part, text: copiedXml(source, w.ids, w.ctx.stamp) });
+      s.fresh.push({ part, text: copiedXml(source, w.ids, w.ctx.stamp, vml) });
       const rel = `${REL}/${WORDS[copy.which]}`;
       const type = `${ML}.${WORDS[copy.which]}+xml`;
       s.registry.push({ source: at.part, fresh: [{ name: part, rel, type, id }] });
