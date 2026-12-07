@@ -15,6 +15,8 @@ export interface PlannedRow {
   readonly merges: readonly Merge[];
   /** Each text's marked spans, as NewBlock.cellMarks gives them. */
   readonly marks?: readonly (readonly MarkSpan[])[];
+  /** Each cell's fill, as NewBlock.fills gives them. */
+  readonly fills?: readonly (string | null)[];
 }
 
 const issue = (path: string, problem: string, expected: string): RefusalReason => ({

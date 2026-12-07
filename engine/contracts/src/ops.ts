@@ -5,6 +5,7 @@ import type {
   AddBookmark,
   AddComment,
   CallId,
+  CellSet,
   DeleteBlocks,
   DocOp,
   DraftRev,
@@ -95,6 +96,8 @@ export const NewLinkSchema: Schema<NewLink> = z.strictObject({
   occurrence: opt(z.number().int().min(1)),
   target: LinkTargetSchema,
 });
+/** A cell's fill: six hex digits, or "none". */
+const FILL = /^(?:[0-9A-Fa-f]{6}|none)$/u;
 export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   text: opt(z.string()),
   cells: opt(z.array(z.string())),
@@ -103,6 +106,7 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   links: opt(z.array(NewLinkSchema)),
   marks: opt(z.array(MarkSpanSchema)),
   cellMarks: opt(z.array(z.array(MarkSpanSchema))),
+  fills: opt(z.array(z.nullable(z.string().regex(FILL)))),
   widths: opt(z.array(z.number().positive())),
   tableStyle: opt(z.string()),
   kept: opt(z.literal(true)),
@@ -324,6 +328,11 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
       .nullable(),
   ),
 });
+export const CellSetSchema: Schema<CellSet> = z.strictObject({
+  anchor: AnchorIdSchema,
+  fill: opt(z.string().regex(FILL)),
+  merge: opt(z.enum(["restart", "continue", "none"])),
+});
 export const SetTableSchema: Schema<SetTable> = z.strictObject({
   op: z.literal("set_table"),
   anchor: AnchorIdSchema,
@@ -332,6 +341,7 @@ export const SetTableSchema: Schema<SetTable> = z.strictObject({
   breakAcrossPages: opt(z.boolean()),
   widths: opt(z.array(z.number().positive().max(1584).nullable()).min(1).max(63)),
   headerRow: opt(z.boolean()),
+  cells: opt(z.array(CellSetSchema).min(1)),
 });
 export const DocOpSchema: Schema<DocOp> = z.union([
   ReplaceTextSchema,

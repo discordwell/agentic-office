@@ -82,7 +82,14 @@ function writeRows(w: Writer, n: Named, splices: XmlSplice[], plan: RowsPlan): v
   for (const r of plan.rows) {
     const marked = r.texts.map((text, k) => piecesOf(text, r.marks?.[k]));
     const looks = cellLooks(n, r.like.w.at);
-    const opts = { like: r.like.w.at, header: r.header, merges: r.merges, marked, looks };
+    const opts = {
+      like: r.like.w.at,
+      header: r.header,
+      merges: r.merges,
+      marked,
+      looks,
+      ...(r.fills === undefined ? {} : { fills: r.fills }),
+    };
     const s = rowInsertion(n, at, plan.where, r.texts, w.ids, w.ctx.stamp, opts);
     if (s === null) throw new RangeError("a planned row does not fit its cells");
     splices.push(s);
@@ -197,6 +204,7 @@ function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan):
     w.ctx.stamp,
     plan.look,
     marked,
+    plan.fills ?? [],
   );
   const at = plan.element;
   const lead = plan.gap === "lead" ? newParagraphs(n, at, [null], [""], w.ids, w.ctx.stamp) : "";

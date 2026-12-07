@@ -56,6 +56,8 @@ export interface TablePlan extends Base {
   readonly rows: readonly (readonly string[])[];
   /** Each cell's marked spans, row by row. */
   readonly marks?: readonly (readonly MarkSpan[])[];
+  /** Each cell's fill, row by row, as NewBlock.fills. */
+  readonly fills?: readonly (string | null)[];
   readonly look: TableLook;
   readonly place: Place;
   readonly gap: TableGap;
@@ -153,7 +155,11 @@ function resolveRows(
     const spans = [spanOf(n, anchorRow.w.at), spanOf(n, like.value.w.at)];
     const stop = pendingIn(c, t.story.story.part, spans, t.anchor) ?? shapesIn(c, [t.anchor]);
     if (stop !== null) return refuse(stop);
-    rows.push(b.cellMarks === undefined ? shaped.value : { ...shaped.value, marks: b.cellMarks });
+    rows.push({
+      ...shaped.value,
+      ...(b.cellMarks === undefined ? {} : { marks: b.cellMarks }),
+      ...(b.fills === undefined ? {} : { fills: b.fills }),
+    });
   }
   const shown = shownRows(tt.value.grid);
   const at = shown.findIndex((r) => r.w === anchorRow.w);
@@ -312,6 +318,7 @@ function resolveTable(
     element,
     rows: b.rows,
     ...(b.cellMarks === undefined ? {} : { marks: b.cellMarks }),
+    ...(b.fills === undefined ? {} : { fills: b.fills }),
     look: {
       ...look.value.look,
       kept: b.kept === true,
