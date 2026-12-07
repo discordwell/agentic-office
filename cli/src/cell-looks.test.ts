@@ -126,10 +126,10 @@ describe("a table cell's fill and vertical merge", () => {
     expect(saved.text).toContain("split from the cell above");
     const split = cellsOf(file, "09:30")[1] ?? "";
     expect(split).not.toContain("vMerge");
-    expect(split).not.toContain("<w:shd");
+    expect(split).toContain('w:fill="D9EAD3"');
     expect(cellsOf(file, "Yoga")[1]).not.toContain("vMerge");
     const again = await reopenedLines(file);
-    expect(lineWith(again, "09:30")).toMatch(/09:30 \| {2}\|$/u);
+    expect(lineWith(again, "09:30")).toMatch(/09:30 \| \[shaded D9EAD3\] \|$/u);
     expect(lineWith(again, "Yoga")).toContain("| [shaded D9EAD3] Yoga |");
   });
 
