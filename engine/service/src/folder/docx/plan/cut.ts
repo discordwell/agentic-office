@@ -1,11 +1,11 @@
 // The cut rules for the agent's save. A batch of the core's operations takes them all or none, and the core
 // refuses some groupings: a comment write beside text (`mixed`, core/ops/plan.ts), a review beside anything but reviews
 // (core/ops/apply.ts), a construct beside a format of its block (`formatOverlap`). So: a save's text operations in one
-// batch, then its format operations in line order, then its links and other constructs, then its comment writes, then
-// its reviews together, then a section's own header or footer; a saved line put back is its own batch first, since
-// apply routes a batch by its first operation. At most MAX_OPS operations go in one batch. Batch k's base is the folder's draft plus k, the draft the
-// batches before it leave: on the folder's draft itself, a later batch that touches a block an earlier one changed is
-// refused stale_target by your_op.
+// batch, then its format operations in line order, then its links and other constructs, then the document's language,
+// then its comment writes, then its reviews together, then a section's own header or footer; a saved line put back is
+// its own batch first, since apply routes a batch by its first operation. At most MAX_OPS operations go in one batch.
+// Batch k's base is the folder's draft plus k, the draft the batches before it leave: on the folder's draft itself, a
+// later batch that touches a block an earlier one changed is refused stale_target by your_op.
 import type { OpBatch } from "@agentic-office/contracts";
 import type { DocOp, DraftRev } from "@agentic-office/types";
 import { PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
