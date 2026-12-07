@@ -65,10 +65,10 @@ describe("a paragraph's own look on its line", () => {
   it("look words in a cell's [ ] are refused with where they go, not written as text", async () => {
     const file = wordFile("Memo.docx", `${para("Dates")}${TABLE}<w:p/>`);
     await runAo(["open", file], {});
-    editBody(file, (ls) => ls.map((l) => l.replace("| When |", "| [shaded EAF0F9] When |")));
+    editBody(file, (ls) => ls.map((l) => l.replace("| When |", "| [12 pt after] When |")));
     const saved = await runAo(["save", file], {});
-    expect(saved.text).toContain("[cells shaded EAF0F9]");
-    expect(mainXml(file)).not.toContain("[shaded EAF0F9]");
+    expect(saved.text).toContain("[cells 12 pt after]");
+    expect(mainXml(file)).not.toContain("[12 pt after]");
   });
 
   it("look words before a row's cells are refused with where they go", async () => {
