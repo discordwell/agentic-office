@@ -17,13 +17,13 @@ export const TABLES_AO =
 export const CELLS_AO =
   "A cell's [shaded D9EAD3] is its fill; ⟨merged above⟩ merges it into the cell above, | | splits it.";
 /**
- * An operation's words where the guide says the rest in a sentence of its own (SPACING_AO, OWN_LOOK_AO, LISTS_AO, and
- * styles.md's file properties line).
+ * An operation's words where the guide says the rest in a sentence of its own (SPACING_AO, OWN_LOOK_AO, and styles.md's
+ * file properties line); null where that sentence says it all (LISTS_AO).
  */
-export const CAN_AO: Partial<Record<DocOp["op"], string>> = {
+export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   set_paragraph: "space, border and shade paragraphs",
-  set_list: "make list items",
-  set_properties: "set the file's title and author",
+  set_list: null,
+  set_properties: "set the file's properties and language",
 };
 export const TAGS_AO =
   "A line takes the style named in [ ] at its start, as [Title]; a built-in style the document lacks is added.";

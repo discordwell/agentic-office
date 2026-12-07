@@ -293,7 +293,10 @@ function saveLines(facts: ReadmeFacts): string[] {
   const can = [
     ...(has("replace_text") ? ["change text"] : []),
     ...addOrDelete(has),
-    ...CAN.filter(([op]) => has(op)).map(([op, words]) => (ao ? (CAN_AO[op] ?? words) : words)),
+    ...CAN.filter(([op]) => has(op)).flatMap(([op, words]) => {
+      const said = ao && op in CAN_AO ? CAN_AO[op] : words;
+      return said === null || said === undefined ? [] : [said];
+    }),
   ];
   const cannot = [
     ...CANNOT.filter(([op]) => !has(op)).map(([, words]) => words),
