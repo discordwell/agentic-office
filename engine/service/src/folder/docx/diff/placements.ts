@@ -1,7 +1,8 @@
 // A header-footer.md line's [section 1 · footer] says where its header or footer shows; it is no style. A new line
 // with the placement of the lines it stands among goes among them, like them (like.ts reads the placement as their
 // tag). Another placement is another header's or footer's, so the line is refused with where it goes: beside that
-// one's lines, or, where no line shows it, the section line in body.md that gives the section its own.
+// one's lines, or, where the section shows the one before it, the section line in body.md that gives the section its
+// own. A section that shows none of that kind gets none: a new empty one is not built.
 import { HEADER_FOOTER_FILE } from "../parse/file.ts";
 import { lineText } from "./line.ts";
 import { problem, type Refusal } from "./problems.ts";
@@ -34,9 +35,26 @@ const elsewhere = (place: string, last: string): Refusal => ({
   said: `[${place}] names other lines' header or footer: write this line among them, after {${last}}.`,
 });
 
-function unshown(place: string): Refusal {
+/** Whether a base line's placement shows a story of `kind` on section `section`. */
+function showsOn(seq: Seq, section: string, kind: string): boolean {
+  return seq.entries.some((e) => {
+    const meta: readonly string[] = e.base?.line.kind === "block" ? e.base.line.meta : [];
+    const [where = "", kinds = ""] = meta;
+    const sections: readonly string[] = PLACE.test(where) ? (where.match(/\d+/gu) ?? []) : [];
+    return sections.includes(section) && kinds.split(", ").includes(kind);
+  });
+}
+
+function unshown(seq: Seq, place: string): Refusal {
   const [where = "", kind = ""] = place.split(" · ");
   const words = kind.includes("header") ? "own header" : "own footer";
+  const section = /\d+/u.exec(where)?.[0] ?? "";
+  if (!showsOn(seq, section, kind))
+    return {
+      code: "not_expressible",
+      capability: "format_change",
+      said: `Section ${section} shows no ${kind}, and a save cannot make one where none shows: leave this line out.`,
+    };
   return {
     code: "not_expressible",
     capability: "format_change",
@@ -52,7 +70,7 @@ export function readPlacements(seq: Seq, out: Sink): void {
     const place = placementOf(e.line.meta);
     if (place === null || place === among(seq, k)) return;
     const last = seq.entries.findLast((x) => baseOf(x) === place)?.base?.anchor;
-    const said = last === undefined ? unshown(place) : elsewhere(place, last);
+    const said = last === undefined ? unshown(seq, place) : elsewhere(place, last);
     out.problems.push(problem(said, e.line.at, lineText(e.line), null));
     e.refused = true;
   });

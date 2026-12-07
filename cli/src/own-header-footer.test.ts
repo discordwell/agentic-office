@@ -250,4 +250,48 @@ describe("a section's own header and footer", () => {
     }
   });
 
+  it("a section's line names only the kinds it shows, and own of both where it shows one copies none", async () => {
+    const file = letters();
+    await runAo(["open", file], {});
+    const shown = endLine(file);
+    editBody(file, (ls) =>
+      ls.map((l) =>
+        l.includes("end of the document") ? l.replace(LINKED, "own header and footer") : l,
+      ),
+    );
+    const saved = await runAo(["save", file], {});
+    expect(saved.text).toContain(
+      "section 2 shows no header, and a save cannot make one where none shows",
+    );
+    expect(saved.text).toContain("it needs own footer alone");
+    expect(saved.text).not.toContain("its own header and footer");
+    expect(footerPart(file, 1)).toBe(footerPart(file, 0));
+    expect(shown).toContain("· footer as the section before]");
+  });
+
+  it("own header where a section shows none, by its line or by a header-footer.md line, is refused in words the agent can write", async () => {
+    const file = letters();
+    await runAo(["open", file], {});
+    editBody(file, (ls) =>
+      ls.map((l) =>
+        l.includes("end of the document")
+          ? l.replace(LINKED, "own header · footer as the section before")
+          : l,
+      ),
+    );
+    const saved = await runAo(["save", file], {});
+    expect(saved.text).toContain(
+      "section 2 shows no header, and a save cannot make one where none shows",
+    );
+    expect(saved.text).toContain("it needs the line without own header");
+    const fresh = letters();
+    await runAo(["open", fresh], {});
+    editHf(fresh, (t) => `${t}[section 2 · header] Letterhead\n`);
+    const placed = await runAo(["save", fresh], {});
+    expect(placed.text).toContain(
+      "Section 2 shows no header, and a save cannot make one where none shows",
+    );
+    expect(placed.text).not.toContain("write own header");
+  });
+
 });
