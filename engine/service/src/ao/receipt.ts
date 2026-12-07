@@ -105,11 +105,18 @@ function facesKept(notes: readonly FolderNote[]): string[] {
   return at.length === 0 ? [] : [`- note: ${at.join(", ")}: ${TABLE_FACE_KEPT}`];
 }
 
-/** A note in ao's words: an emptied paragraph says the reason that holds wherever it is. */
-const noteText = (n: ReceiptNote): string =>
-  n.note === "paragraph_emptied"
-    ? `note: {${n.anchor}} was emptied, not deleted: it ends its part of the document, which always ends with a paragraph`
-    : folderLookText(n);
+/**
+ * A note in ao's words: an emptied paragraph says the reason that holds wherever it is; fields left with old numbers
+ * leave out the table of contents, which ao's save brings to the headings after (its own line says so), or which the
+ * guide says it leaves as it is.
+ */
+function noteText(n: ReceiptNote): string | null {
+  if (n.note === "paragraph_emptied")
+    return `note: {${n.anchor}} was emptied, not deleted: it ends its part of the document, which always ends with a paragraph`;
+  if (n.note !== "fields_left") return folderLookText(n);
+  const fields = n.fields.filter((f) => f !== "the table of contents");
+  return fields.length === 0 ? null : folderLookText({ ...n, fields });
+}
 
 /** The notes of what no line asked for, each once: empty lines that went are counted together. */
 function noteLines(looks: readonly ReceiptNote[]): string[] {
@@ -119,7 +126,10 @@ function noteLines(looks: readonly ReceiptNote[]): string[] {
     if (n.note !== "spacers_removed") return [n];
     return n === first ? [{ ...n, count }] : [];
   });
-  return [...new Set(merged.map((n) => `- ${noteText(n)}`))];
+  return [...new Set(merged.flatMap((n) => {
+    const text = noteText(n);
+    return text === null ? [] : [`- ${text}`];
+  }))];
 }
 
 /**
