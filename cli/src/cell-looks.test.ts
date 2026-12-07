@@ -1,5 +1,7 @@
 // A table cell's own fill and its vertical merge, shown in its row line and written by a save: [shaded RRGGBB] before
 // a cell's words, ⟨merged above⟩ for a cell merged into the one above, ⟨merged⟩ for one covered across columns.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, inserted, reopenedLines, removeCopies } from "./testing/files.ts";
@@ -30,6 +32,7 @@ const cellsOf = (file: string, words: string): string[] => {
     .find((r) => r.includes(words));
   return (tr ?? "").split("</w:tc>").slice(0, -1);
 };
+const readme = (file: string): string => readFileSync(join(`${file}.ao`, "README.md"), "utf8");
 
 describe("a table cell's fill and vertical merge", () => {
   it("a row line shows a cell's own fill, a cell merged into the one above and one covered across columns", async () => {
@@ -124,5 +127,14 @@ describe("a table cell's fill and vertical merge", () => {
     expect(lineWith(again, "Chess")).toMatch(
       /\| \[shaded F2F2F2\] 10:30 \| \[shaded CFE2F3\] Chess \|$/u,
     );
+  });
+
+  it("the guide says how to fill and merge cells where the document has a table, and not where it has none", async () => {
+    const table = wordFile("Timetable.docx", TABLE);
+    await runAo(["open", table], {});
+    expect(readme(table)).toMatch(/\[shaded D9EAD3\].*⟨merged above⟩/u);
+    const plain = wordFile("Note.docx", "<w:p><w:r><w:t>No table here.</w:t></w:r></w:p>");
+    await runAo(["open", plain], {});
+    expect(readme(plain)).not.toContain("⟨merged above⟩");
   });
 });
