@@ -115,17 +115,28 @@ export interface RowOptions {
   readonly marked?: readonly (MarkedPieces | undefined)[];
   /** Each new cell's look, by cell (ops/table-cells.ts cellLooks). Default: plain. */
   readonly looks?: readonly CellLook[];
+  /** Each new cell's fill, six hex digits or "none", by cell; null or absent: the copied cell's. */
+  readonly fills?: readonly (string | null)[];
 }
 
-/** A cell's properties with its vertical merge set to `merge`: vMerge goes after gridSpan and hMerge (CT_TcPr). */
-function withMerge(n: Named, tc: number, merge: "restart" | "continue" | null): string {
+/**
+ * A cell's properties with its vertical merge set to `merge` and, when given, its fill: vMerge goes after gridSpan
+ * and hMerge, and w:shd after w:tcBorders (CT_TcPr).
+ */
+function withMerge(
+  n: Named,
+  tc: number,
+  merge: "restart" | "continue" | null,
+  fill: string | null = null,
+): string {
   const w = wAt(n.t, tc);
   const tcPr = children(n, tc).find((c) => n.name[c] === "w:tcPr");
+  const dropped = new Set(["w:vMerge", ...(fill === null ? [] : ["w:shd"])]);
   const kids =
     tcPr === undefined
       ? []
       : children(n, tcPr).filter(
-          (c) => !CELL_MARKS.has(n.name[c] ?? "") && n.name[c] !== "w:vMerge",
+          (c) => !CELL_MARKS.has(n.name[c] ?? "") && !dropped.has(n.name[c] ?? ""),
         );
   const early = new Set(["w:cnfStyle", "w:tcW", "w:gridSpan", "w:hMerge"]);
   const vMerge =
@@ -134,11 +145,22 @@ function withMerge(n: Named, tc: number, merge: "restart" | "continue" | null): 
       : merge === "restart"
         ? `<${w.el("vMerge")} ${w.el("val")}="restart"/>`
         : `<${w.el("vMerge")}/>`;
+  const later = kids.filter((c) => !early.has(n.name[c] ?? "")).map((c) => source(n, c));
+  const bordered = kids.some((c) => n.name[c] === "w:tcBorders") ? 1 : 0;
   return [
     ...kids.filter((c) => early.has(n.name[c] ?? "")).map((c) => source(n, c)),
     vMerge,
-    ...kids.filter((c) => !early.has(n.name[c] ?? "")).map((c) => source(n, c)),
+    ...later.slice(0, bordered),
+    shdMarkup(n, tc, fill),
+    ...later.slice(bordered),
   ].join("");
+}
+
+/** A cell's w:shd for `fill`, a clear pattern over it, as Word writes a cell's shading; "" for none or null. */
+function shdMarkup(n: Named, el: number, fill: string | null | undefined): string {
+  if (fill === null || fill === undefined || fill === "none") return "";
+  const w = wAt(n.t, el);
+  return `<${w.el("shd")} ${w.el("val")}="clear" ${w.el("color")}="auto" ${w.el("fill")}="${escapeAttribute(fill.toUpperCase())}"/>`;
 }
 
 /** The row properties a new row copies, its marks left out and its header flag as asked. */
@@ -178,7 +200,11 @@ export function rowInsertion(
   const body = cells
     .map((c, k) => {
       const merge = opts.merges?.[k];
-      const props = merge === undefined ? cellProps(n, c) : withMerge(n, c, merge);
+      const fill = opts.fills?.[k] ?? null;
+      const props =
+        merge === undefined && fill === null
+          ? cellProps(n, c)
+          : withMerge(n, c, merge === undefined ? vMergeOf(n, c) : merge, fill);
       const look = opts.looks?.[k];
       return newCell(n, tr, props, "", texts[k] ?? "", ids, stamp, opts.marked?.[k], look);
     })
@@ -280,6 +306,15 @@ export function cellDeletion(
 
 const MERGE_VALUE = { restart: "rest", continue: "cont" } as const;
 
+/** Cell `tc`'s vertical merge, as its w:vMerge says it; a w:vMerge with no value continues. */
+function vMergeOf(n: Named, tc: number): "restart" | "continue" | null {
+  const tcPr = children(n, tc).find((c) => n.name[c] === "w:tcPr");
+  const vm =
+    tcPr === undefined ? undefined : children(n, tcPr).find((c) => n.name[c] === "w:vMerge");
+  if (vm === undefined) return null;
+  return (attr(n, vm, "w", "val") ?? "continue") === "restart" ? "restart" : "continue";
+}
+
 /**
  * Cell `tc`'s vertical merge set to `merge` (null: none), recording the earlier merge in w:cellMerge, so rejecting it
  * gives the cell its earlier merge back.
@@ -293,14 +328,7 @@ export function cellMerge(
 ): XmlSplice {
   const w = wAt(n.t, tc);
   const tcPr = children(n, tc).find((c) => n.name[c] === "w:tcPr");
-  const vm =
-    tcPr === undefined ? undefined : children(n, tcPr).find((c) => n.name[c] === "w:vMerge");
-  const was =
-    vm === undefined
-      ? null
-      : (attr(n, vm, "w", "val") ?? "continue") === "restart"
-        ? "restart"
-        : "continue";
+  const was = vMergeOf(n, tc);
   const a = (name: string, v: "restart" | "continue" | null): string =>
     v === null ? "" : ` ${w.el(name)}="${MERGE_VALUE[v]}"`;
   const record = `<${w.el("cellMerge")}${w.revision(ids.next(), stamp)}${a("vMerge", merge)}${a("vMergeOrig", was)}/>`;
@@ -359,8 +387,10 @@ export function tableInsertion(
   stamp: TurnStamp,
   look: TableLook,
   marked: readonly (readonly (MarkedPieces | undefined)[])[] = [],
+  fills: readonly (string | null)[] = [],
 ): XmlSplice {
   const w = wAt(n.t, at);
+  const width = rows[0]?.length ?? 0;
   const grid = look.widths.map((x) => `<${w.el("gridCol")} ${w.el("w")}="${x}"/>`).join("");
   const body = rows
     .map((texts, r) => {
@@ -374,8 +404,9 @@ export function tableInsertion(
       };
       const cells = texts
         .map((text, k) => {
-          const width = `<${w.el("tcW")} ${w.el("w")}="${look.widths[k] ?? 0}" ${w.el("type")}="dxa"/>`;
-          const props = `${width}${head?.props ?? ""}`;
+          const tcW = `<${w.el("tcW")} ${w.el("w")}="${look.widths[k] ?? 0}" ${w.el("type")}="dxa"/>`;
+          const fill = shdMarkup(n, at, fills[r * width + k]);
+          const props = `${tcW}${fill === "" ? (head?.props ?? "") : fill}`;
           return newCell(n, at, props, "", text, ids, stamp, marked[r]?.[k], cellLook);
         })
         .join("");

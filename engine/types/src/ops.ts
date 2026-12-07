@@ -80,6 +80,8 @@ export interface NewBlock {
   readonly marks?: readonly MarkSpan[];
   /** Each new cell's marked spans, in the order of `cells`, or of `rows` row by row. */
   readonly cellMarks?: readonly (readonly MarkSpan[])[];
+  /** A new row's cells' fills, six hex digits or "none", in the order of `cells`; null takes the copied cell's. */
+  readonly fills?: readonly (string | null)[];
   /** A new table's columns' shares of the text width, one per column, such as [3, 1, 1]. */
   readonly widths?: readonly number[];
   /** A table style the document defines, by id or name, for a new table. */
@@ -294,6 +296,16 @@ export interface SetTable {
   readonly widths?: readonly (number | null)[];
   /** true: the first row repeats at the top of each page the table runs onto, Word's "repeat as header row". */
   readonly headerRow?: boolean;
+  /** Cells' own fills and vertical merges, each cell by its own anchor; a table's anchor, and no other field. */
+  readonly cells?: readonly CellSet[];
+}
+/** One cell's fill and its place in a vertical merge, each left as it is when absent. */
+export interface CellSet {
+  readonly anchor: AnchorId;
+  /** Six hex digits, or "none". */
+  readonly fill?: string;
+  /** Word's w:vMerge: "restart" starts a merge down the column, "continue" joins the cell above's, "none" ends it. */
+  readonly merge?: "restart" | "continue" | "none";
 }
 /**
  * Fill the content controls whose w:tag is `name`, or the MERGEFIELDs of that name. Every match fills unless

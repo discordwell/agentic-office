@@ -15,6 +15,7 @@ import {
   AO_SAVE,
   aoModeLine,
   CAN_AO,
+  CELLS_AO,
   KEEP_LOOK_AO,
   LINES_AO,
   LISTS_AO,
@@ -354,6 +355,9 @@ export function renderReadme(facts: ReadmeFacts): string {
     ...dateLines(facts),
     ...(facts.expressible.has("set_check") && boxes(facts.blocks) > 0 ? [BOX] : []),
     ...(facts.expressible.has("insert_blocks") ? [voiced(ao).tables] : []),
+    ...(ao && facts.expressible.has("set_table") && facts.blocks.some((b) => b.kind === "table")
+      ? [CELLS_AO]
+      : []),
     ...(facts.expressible.has("set_list") ? [ao ? LISTS_AO : LISTS] : []),
     ...(facts.expressible.has("set_style") ? [voiced(ao).tags, ao ? KEEP_LOOK_AO : KEEP_LOOK] : []),
     ...(facts.expressible.has("set_paragraph") ? [voiced(ao).spacing, voiced(ao).own] : []),

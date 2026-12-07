@@ -9,13 +9,21 @@ export const LINES_AO =
   "A line is a paragraph, heading, list item or table row after its {anchor}; a long one goes on in {anchor}+ lines, a new one has none.";
 /** A list's bullet. */
 export const LISTS_AO =
-  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; it becomes a list item, a typed number or bullet dropped. A list keeps its own bullet: a save sets no other.";
+  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; a typed number or bullet is dropped. A list keeps its own bullet: a save sets no other.";
 /** ao's row lines show each cell paragraph after a cell's first behind its {anchor}. */
 export const TABLES_AO =
   "A row line is | cell | cell |, ¶ between a cell's paragraphs, each after the first behind its {anchor}. New row lines where no table is make a table, with a ⟦table⟧ line the save adds.";
-/** An operation's words where the guide says the rest in a sentence of its own (SPACING_AO, OWN_LOOK_AO). */
+/** A table cell's fill and vertical merge (render/lines.ts, diff/cell-looks.ts); said where the document has a table. */
+export const CELLS_AO =
+  "A cell's [shaded D9EAD3] is its fill; type ⟨merged above⟩ to merge a cell into the one above, | | to split it.";
+/**
+ * An operation's words where the guide says the rest in a sentence of its own (SPACING_AO, OWN_LOOK_AO, LISTS_AO, and
+ * styles.md's file properties line).
+ */
 export const CAN_AO: Partial<Record<DocOp["op"], string>> = {
-  set_paragraph: "space, border and shade paragraphs; keep a table on one page",
+  set_paragraph: "space, border and shade paragraphs",
+  set_list: "make list items",
+  set_properties: "set the file's title and author",
 };
 export const TAGS_AO =
   "A line takes the style named in [ ] at its start, as [Title]; a built-in style the document lacks is added.";
@@ -24,7 +32,7 @@ export const TAGS_AO =
  * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy).
  */
 export const KEEP_LOOK_AO =
-  "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new table like the one above. A style new to the document has Word's own font, size and colour: give it the document's look on its styles.md line.";
+  "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new table like the one above. A new style has Word's own font, size and colour: give it the document's look on its styles.md line.";
 export const SPACING_AO =
   "Space paragraphs in styles.md, not with empty lines; an empty line deleted takes its space. A style's line there takes a border and a fill too: a divider is a top or bottom rule, never typed characters.";
 /**

@@ -34,6 +34,10 @@ export type Content =
       readonly ids?: readonly (readonly (AnchorId | null)[])[];
       /** Each cell paragraph's own look words, its [ ]. */
       readonly looks?: readonly (readonly (readonly string[])[])[];
+      /** Each place's fill, upper-case hex or "none", null where its [ ] gives none; absent where none does. */
+      readonly fills?: readonly (string | null)[];
+      /** Each place that is ⟨merged above⟩; absent where none is. */
+      readonly above?: readonly boolean[];
     }
   | { readonly k: "fixed"; readonly raw: string; readonly meta?: readonly string[] };
 export type LineForm =
@@ -140,6 +144,10 @@ const HEADING = /^(#{1,9})(?: |$)/u;
 const ITEM = /^((?: {2})*)-(?: |$)/u;
 const LABEL = /^⟨([^⟩]*)⟩ ?/u;
 const MERGED = "⟨merged⟩";
+/** A cell that continues the vertical merge of the cell above it (render/lines.ts); typed, it joins that merge. */
+export const MERGED_ABOVE = "⟨merged above⟩";
+/** A cell's own fill in its [ ], as styles.md words a fill; "none" takes it off. */
+const FILL_WORD = /^shaded ([0-9A-Fa-f]{6}|none)$/u;
 
 const PART_ANCHOR = /^\{([0-9a-z]{6})\}(?: |$)/u;
 const PART_LOOK = /^\[([^\]]+)\](?: |$)/u;
@@ -147,6 +155,8 @@ const PART_LOOK = /^\[([^\]]+)\](?: |$)/u;
 interface Head {
   readonly id: AnchorId | null;
   readonly look: readonly string[];
+  /** A fill word's value, upper-case hex or "none"; null where the [ ] has none. */
+  readonly fill: string | null;
   readonly rest: string;
 }
 
@@ -157,56 +167,80 @@ function anchorHead(h: Head): Head {
   return { ...h, id: anchor[1] as AnchorId, rest: h.rest.slice(anchor[0].length) };
 }
 
-/** Leading [look words] of `h.rest` read onto `h`, where it has none yet and every word is an indent or tab word. */
+/**
+ * Leading [look words] of `h.rest` read onto `h`, where it has none yet and every word is an indent or tab word or a
+ * cell's fill.
+ */
 function lookHead(h: Head): Head {
-  const look = h.look.length === 0 ? PART_LOOK.exec(h.rest) : null;
+  const look = h.look.length === 0 && h.fill === null ? PART_LOOK.exec(h.rest) : null;
   const words = look === null ? [] : (look[1] ?? "").split(" · ");
-  if (look === null || !words.every(isParaLookWord)) return h;
-  return { ...h, look: words, rest: h.rest.slice(look[0].length) };
+  if (look === null || !words.every((w) => isParaLookWord(w) || FILL_WORD.test(w))) return h;
+  const fill = words.flatMap((w) => FILL_WORD.exec(w)?.[1] ?? []).at(-1) ?? null;
+  return {
+    ...h,
+    look: words.filter((w) => !FILL_WORD.test(w)),
+    fill: fill === null || fill === "none" ? fill : fill.toUpperCase(),
+    rest: h.rest.slice(look[0].length),
+  };
 }
 
 /** A cell paragraph's leading {anchor} and [look words], in either order, and the text after them. */
 const partHead = (part: string): Head =>
-  anchorHead(lookHead(anchorHead({ id: null, look: [], rest: part })));
+  anchorHead(lookHead(anchorHead({ id: null, look: [], fill: null, rest: part })));
 
 interface Cell {
   readonly paras: InlineToken[][];
   readonly ids: (AnchorId | null)[];
   readonly looks: (readonly string[])[];
+  /** The cell's fill its first paragraph's [ ] gives, as Head.fill. */
+  readonly fill: string | null;
+  /** ⟨merged above⟩: the cell continues the vertical merge of the cell above it. */
+  readonly above: boolean;
   readonly unclosed: string | null;
   readonly badLook: string | null;
-  /** A cell paragraph's leading [ ] of look words it takes no part of, such as [shaded EAF0F9]. */
+  /** A cell paragraph's leading [ ] of look words it takes no part of, such as [12 pt after]. */
   readonly cellLook: string | null;
   /** A word of a cell paragraph's leading [ ] that names an indent or tab stops in no form a save reads. */
   readonly unread: string | null;
+  /** A fill where a cell takes none: on a paragraph after its cell's first, or on ⟨merged above⟩. */
+  readonly strayFill: boolean;
 }
 
 /** The words of a cell paragraph's leading [ ] when they are look words a cell paragraph does not take; else null. */
 function cellLookOf(rest: string): string | null {
   const look = PART_LOOK.exec(rest);
   const words = look === null ? [] : (look[1] ?? "").split(" · ");
-  const some = words.some((w) => spacingWord(w, {}));
+  const some = words.some((w) => spacingWord(w, {}) && !FILL_WORD.test(w));
   return some && words.every((w) => spacingWord(w, {}) || isParaLookWord(w))
     ? (look?.[1] ?? null)
     : null;
 }
 
+const EMPTY: Cell = {
+  paras: [],
+  ids: [],
+  looks: [],
+  fill: null,
+  above: false,
+  unclosed: null,
+  badLook: null,
+  cellLook: null,
+  unread: null,
+  strayFill: false,
+};
+
 /** One cell's text: its paragraphs, each bare ¶ with a space on either side a break, or none under a merge. */
 function cellOf(text: string): Cell {
-  if (text === MERGED)
-    return {
-      paras: [],
-      ids: [],
-      looks: [],
-      unclosed: null,
-      badLook: null,
-      cellLook: null,
-      unread: null,
-    };
+  if (text === MERGED) return EMPTY;
+  const merged = partHead(text);
+  if (merged.id === null && merged.rest === MERGED_ABOVE)
+    return { ...EMPTY, above: true, strayFill: merged.fill !== null };
   let unclosed: string | null = null;
   let badLook: string | null = null;
   let cellLook: string | null = null;
   let unread: string | null = null;
+  let fill: string | null = null;
+  let strayFill = false;
   const parts = splitOutside(text, "¶");
   const ids: (AnchorId | null)[] = [];
   const looks: (readonly string[])[] = [];
@@ -216,6 +250,8 @@ function cellOf(text: string): Cell {
     const head = partHead(p.slice(from, Math.max(from, to)));
     ids.push(head.id);
     looks.push(head.look);
+    if (i === 0) fill = head.fill;
+    else strayFill ||= head.fill !== null;
     cellLook ??= cellLookOf(head.rest);
     unread ??= PART_LOOK.exec(head.rest)?.[1]?.split(" · ").find(unreadParaWord) ?? null;
     const read = parseInline(head.rest, true);
@@ -223,7 +259,7 @@ function cellOf(text: string): Cell {
     badLook ??= read.badLook ?? null;
     return [...read.tokens];
   });
-  return { paras, ids, looks, unclosed, badLook, cellLook, unread };
+  return { paras, ids, looks, fill, above: false, unclosed, badLook, cellLook, unread, strayFill };
 }
 
 function rowContent(content: string): {
@@ -242,12 +278,16 @@ function rowContent(content: string): {
   const bad = cells.find((c) => c.badLook !== null)?.badLook ?? null;
   const cellLook = cells.find((c) => c.cellLook !== null)?.cellLook ?? null;
   const unread = cells.find((c) => c.unread !== null)?.unread ?? null;
+  const fills = cells.map((c) => c.fill);
+  const above = cells.map((c) => c.above);
   return {
     content: {
       k: "row",
       cells: cells.map((c) => c.paras),
       ids: cells.map((c) => c.ids),
       looks: cells.map((c) => c.looks),
+      ...(fills.some((f) => f !== null) ? { fills } : {}),
+      ...(above.some((a) => a) ? { above } : {}),
     },
     slip:
       open !== null
@@ -256,9 +296,11 @@ function rowContent(content: string): {
           ? lookSlip(bad)
           : unread !== null
             ? paraSlip(unread)
-            : cellLook === null
-              ? null
-              : cellLookSlip(cellLook),
+            : cells.some((c) => c.strayFill)
+              ? FILL_SLIP
+              : cellLook === null
+                ? null
+                : cellLookSlip(cellLook),
   };
 }
 
@@ -270,10 +312,17 @@ function cellLookSlip(words: string): Slip {
     .join(" · ");
   return {
     code: "line_unparsed",
-    said: `[${words}] in a cell is not written: a cell's paragraph takes only its indent and tab stops in [ ]. To space, shade or rule every cell's paragraph, write [${every}] on the table's ⟦table⟧ line; a save cannot shade one row or cell. Or write \\[ for the sign itself.`,
+    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded D9EAD3], and its paragraph's indent and tab stops. To space or rule every cell's paragraph, write [${every}] on the table's ⟦table⟧ line. Or write \\[ for the sign itself.`,
     instead: null,
   };
 }
+
+/** A fill where a cell takes none. */
+const FILL_SLIP: Slip = {
+  code: "line_unparsed",
+  said: "A cell's fill goes in the [ ] before its first words, once; a cell ⟨merged above⟩ takes the fill of the cell its merge starts in.",
+  instead: null,
+};
 
 /** A span whose braces hold a word that is no face word. */
 function lookSlip(words: string): Slip {

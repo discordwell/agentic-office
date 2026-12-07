@@ -21,6 +21,7 @@ import { child, children, type Named } from "../wml/index.ts";
 import { elementRange, escapeAttribute } from "../xml/index.ts";
 import { withBuiltin } from "./first-use.ts";
 import { formattedTable, rowChanges, type FormattedTable } from "./table-breaks.ts";
+import { cellsPlan } from "./table-cell-looks.ts";
 import { pendingIn, spanOf } from "./table-guard.ts";
 import { widthsPlan } from "./table-set-widths.ts";
 import { found, locateTarget, refuse, type Context, type Found } from "./targets.ts";
@@ -208,6 +209,13 @@ export function resolveTableFormat(
   const n = c.wdoc.stories.find((x) => x.part === part)?.named;
   if (n === undefined)
     return refuse({ code: "core_fault", guard: "post_write_check", id: "no part" });
+  const members = t.story.story.blocks.flatMap((b, k) => {
+    const inside = b.path.length > path.length && path.every((x, i) => b.path[i] === x);
+    const a = t.story.anchors[k];
+    return inside && a !== undefined ? [a] : [];
+  });
+  const base = { k: "tablefmt" as const, index, op: id, anchor: at.value.anchor, part };
+  if (op.cells !== undefined) return cellsFormat(c, n, at.value, op, { ...base, members });
   const props = [table.at, ...rows.map((r) => r.at)]
     .map((el, k) => child(n, el, k === 0 ? "w:tblPr" : "w:trPr"))
     .filter((x) => x >= 0);
@@ -225,11 +233,6 @@ export function resolveTableFormat(
   const rowed = rowChanges(n, rows, op.breakAcrossPages, op.headerRow);
   if (look.value.tblPr === null && rowed.length === 0 && widths.value.grid === null)
     return refuse({ code: "no_change", index, why: "already_formatted" });
-  const members = t.story.story.blocks.flatMap((b, k) => {
-    const inside = b.path.length > path.length && path.every((x, i) => b.path[i] === x);
-    const a = t.story.anchors[k];
-    return inside && a !== undefined ? [a] : [];
-  });
   const defines = look.value.style?.defines ?? [];
   const broke = rows.filter((r) => r.whole === op.breakAcrossPages).length;
   const rowNote =
@@ -239,11 +242,7 @@ export function resolveTableFormat(
       ? {}
       : { header: op.headerRow };
   return found({
-    k: "tablefmt",
-    index,
-    op: id,
-    anchor: at.value.anchor,
-    part,
+    ...base,
     table: table.at,
     tblPr: look.value.tblPr,
     rows: rowed,
@@ -252,6 +251,45 @@ export function resolveTableFormat(
     members,
     ...(defines.length === 0 ? {} : { defines }),
     notes: [...(look.value.style?.notes ?? []), { ...look.value.note, ...rowNote, ...headed }],
+  });
+}
+
+/** A format of the cells' fills and merges alone (table-cell-looks.ts): no other field goes with it. */
+function cellsFormat(
+  c: Context,
+  n: Named,
+  at: FormattedTable,
+  op: SetTable,
+  base: Pick<TableFormatPlan, "k" | "index" | "op" | "anchor" | "part" | "members">,
+): Found<TableFormatPlan> {
+  const { cells: _cells, op: _op, anchor: _anchor, ...rest } = op;
+  const beside = Object.entries(rest).flatMap(([k, v]) => (v === undefined ? [] : [k]));
+  if (beside.length > 0)
+    return refuse({
+      code: "invalid_input",
+      issues: [
+        {
+          path: `formats[${base.index}].cells`,
+          problem: `cells beside ${beside.join(", ")}`,
+          expected: "cells alone in its set_table",
+          didYouMean: null,
+        },
+      ],
+    });
+  const plan = cellsPlan(c, n, at.table, op, base.index);
+  if (!plan.ok) return plan;
+  if (plan.value.cells.length === 0)
+    return refuse({ code: "no_change", index: base.index, why: "already_formatted" });
+  const stop = pendingIn(c, base.part, plan.value.spans, op.anchor);
+  if (stop !== null) return refuse(stop);
+  return found({
+    ...base,
+    table: at.table.at,
+    tblPr: null,
+    rows: [],
+    grid: null,
+    cells: plan.value.cells,
+    notes: [],
   });
 }
 

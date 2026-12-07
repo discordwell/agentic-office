@@ -81,10 +81,16 @@ export function readParaProps(n: Named, pPr: number): ParaProps {
   return out;
 }
 
-/** A w:shd's fill; auto or none is no fill. */
+/** A w:shd's fill, upper-case hex; auto or none is no fill: "none". A paragraph's and a cell's alike. */
 function fillOf(n: Named, shd: number): string {
   const fill = (attr(n, shd, "w", "fill") ?? "auto").toUpperCase();
   return fill === "AUTO" || attr(n, shd, "w", "val") === "nil" ? "none" : fill;
+}
+
+/** Table cell `tc`'s own fill, its w:tcPr's w:shd as fillOf reads it. */
+export function cellFill(n: Named, tc: number): string {
+  const shd = child(n, child(n, tc, "w:tcPr"), "w:shd");
+  return shd < 0 ? "none" : fillOf(n, shd);
 }
 
 /** `over` stated over `base`, property by property; a border side by side. */

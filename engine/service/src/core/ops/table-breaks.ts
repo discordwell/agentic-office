@@ -33,14 +33,15 @@ export function formattedTable(t: Target, op: SetTable, index: number): Found<Fo
     op.tableStyle !== undefined ||
     op.borders !== undefined ||
     op.widths !== undefined ||
-    op.headerRow !== undefined
+    op.headerRow !== undefined ||
+    op.cells !== undefined
   )
     return refuse(
       issue(
         index,
         "anchor",
         `{${t.anchor}} is a row`,
-        "a table's anchor for tableStyle, borders, widths or headerRow",
+        "a table's anchor for tableStyle, borders, widths, headerRow or cells",
       ),
     );
   const blocks = t.story.story.blocks;

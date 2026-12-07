@@ -84,6 +84,9 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     ...(op.breakAcrossPages === undefined ? [] : [op.breakAcrossPages]),
     ...(op.widths === undefined ? [] : [["widths", ...op.widths]]),
     ...(op.headerRow === undefined ? [] : [["header", op.headerRow]]),
+    ...(op.cells === undefined
+      ? []
+      : [["cells", ...op.cells.map((c) => [c.anchor, c.fill ?? null, c.merge ?? null])]]),
   ],
   format_runs: (op) => [
     op.op,
@@ -168,6 +171,7 @@ function block(b: NewBlock): unknown[] {
     ? [(b.cellMarks ?? []).map(marked)]
     : [];
   const copy = b.copy === true ? ["copy"] : [];
+  const fills = b.fills === undefined ? [] : [["fills", ...b.fills]];
   const section =
     b.section === undefined
       ? []
@@ -183,6 +187,7 @@ function block(b: NewBlock): unknown[] {
     ...marked(b.marks),
     ...cells,
     ...copy,
+    ...fills,
     ...section,
   ];
 }

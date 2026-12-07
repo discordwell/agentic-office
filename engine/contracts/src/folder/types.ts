@@ -104,6 +104,10 @@ export type FolderLine =
       readonly cells: readonly (readonly (readonly InlineToken[])[])[];
       readonly ids?: readonly (readonly (AnchorId | null)[])[];
       readonly looks?: readonly (readonly (readonly string[])[])[];
+      /** By grid place: the fill its [ ] gives, upper-case hex or "none", null for none; absent where none does. */
+      readonly fills?: readonly (string | null)[];
+      /** By grid place: ⟨merged above⟩, the cell continuing the vertical merge above it; absent where none is. */
+      readonly above?: readonly boolean[];
     }
   | {
       readonly kind: "fixed";
@@ -158,6 +162,8 @@ export type FolderChange =
       readonly cells: readonly string[];
       /** A new row's marked spans, cell by cell, as NewBlock.cellMarks. */
       readonly marks?: readonly (readonly MarkSpan[])[];
+      /** A new row's cells' fills, as NewBlock.fills. */
+      readonly fills?: readonly (string | null)[];
     }
   | {
       readonly c: "moved";
@@ -171,6 +177,8 @@ export type FolderChange =
       readonly anchor: AnchorId;
       readonly at: LineAt;
       readonly ops: readonly DocOp[];
+      /** A table's cells' fills and merges: the row line of each cell its set_table names, in its order. */
+      readonly cellsAt?: readonly LineAt[];
     };
 
 export const FOLDER_PROBLEM_CODES = [

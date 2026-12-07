@@ -93,6 +93,7 @@ export function tableWords(op: SetTable): string {
     op.widths === undefined
       ? null
       : `column widths ${op.widths.map((x) => (x === null ? "kept" : `${x} pt`)).join(", ")}`,
+    op.cells === undefined ? null : `fills or merges of ${op.cells.length} cells`,
   ].filter((w): w is string => w !== null);
   return `table set: ${said.join(", ")}`;
 }

@@ -15,7 +15,7 @@ import type {
 import { plural } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
 import type { LineFaces } from "@agentic-office/contracts/folder";
-import { readContent } from "../parse/line.ts";
+import { MERGED_ABOVE, readContent } from "../parse/line.ts";
 import { minimalEscapes, renderMarked, type FaceOf } from "@agentic-office/contracts/marks";
 import { cutMore } from "./escape.ts";
 import { ownWords, spanOf } from "./faces.ts";
@@ -36,6 +36,11 @@ export interface LineContext {
    * anchor but its cell's first, and its words in [ ].
    */
   readonly paraLooks?: ReadonlyMap<AnchorId, readonly string[]>;
+  /**
+   * Each table cell's own fill by the cell's anchor, where lines show it: a cell shows [shaded RRGGBB] before its
+   * words, and one that continues the merge of the cell above shows ⟨merged above⟩ and keeps its anchors.
+   */
+  readonly cellFills?: ReadonlyMap<AnchorId, string>;
   /** Each section's page setup on the line where it ends, where a save can set it (sections.ts). */
   readonly sections?: SectionLines;
 }
@@ -170,16 +175,32 @@ function placeOf(
   });
   const cell: GridCell | undefined = row.grid[k];
   const continues = cell !== undefined && cell.continues !== null;
-  if (continues && parts.every(([, s]) => s === "")) return { text: MERGED, anchors: [] };
+  if (continues && parts.every(([, s]) => s === ""))
+    return ctx.cellFills === undefined
+      ? { text: MERGED, anchors: [] }
+      : { text: MERGED_ABOVE, anchors: [...anchors] };
+  const fill = cell === undefined ? undefined : ctx.cellFills?.get(cell.anchor);
   const shown = parts.map(([a, t], i) =>
-    ctx.paraLooks === undefined ? t : partHead(a, i, t, ctx),
+    ctx.paraLooks === undefined ? t : partHead(a, i, t, ctx, i === 0 ? fill : undefined),
   );
   return { text: shown.join(" ¶ "), anchors: [...anchors] };
 }
 
-/** A cell paragraph after its cell's first behind its {anchor}, and its own indent and tab words in [ ]. */
-function partHead(anchor: AnchorId, i: number, text: string, ctx: LineContext): string {
-  const looks = ctx.paraLooks?.get(anchor) ?? [];
+/**
+ * A cell paragraph after its cell's first behind its {anchor}, and its own indent and tab words in [ ]; the cell's
+ * first paragraph has its cell's fill first there.
+ */
+function partHead(
+  anchor: AnchorId,
+  i: number,
+  text: string,
+  ctx: LineContext,
+  fill: string | undefined,
+): string {
+  const looks = [
+    ...(fill === undefined ? [] : [`shaded ${fill}`]),
+    ...(ctx.paraLooks?.get(anchor) ?? []),
+  ];
   const head = [
     i === 0 ? null : `{${anchor}}`,
     looks.length === 0 ? null : `[${looks.join(" · ")}]`,
