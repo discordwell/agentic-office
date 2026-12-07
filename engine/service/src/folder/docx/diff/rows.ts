@@ -14,7 +14,7 @@ import { atomRefusal, formatRefusal, problem, tableShape, type Refusal } from ".
 import type { Entry } from "./seq.ts";
 import { markSpans } from "./marks.ts";
 import { diffCell, type NewCell } from "./cells.ts";
-import { cellLooks } from "./cell-looks.ts";
+import { cellLooks, unmergeable } from "./cell-looks.ts";
 
 type Place = readonly (readonly InlineToken[])[];
 export interface TableRun {
@@ -285,8 +285,14 @@ export function diffTable(
     return;
   }
   const held = new Set<Entry>();
+  const unmerged = unmergeable(run.rows);
   for (const e of paired) {
-    if (rowLine(e).cells.length === baseRow(e).cells.length) {
+    const no = unmerged.get(e);
+    if (no !== undefined) {
+      held.add(e);
+      const wrote = lineText(rowLine(e));
+      out.problems.push(problem(no, e.line.at, wrote, lineText(baseRow(e))));
+    } else if (rowLine(e).cells.length === baseRow(e).cells.length) {
       if (diffRow(view, e, ctx, out)) held.add(e);
     } else {
       held.add(e);
@@ -324,7 +330,14 @@ export function diffTable(
     });
   }
   const looks = cellLooks(run.table, run.rows, base, held);
-  if (looks !== null) out.change(out.key(looks.at), looks);
+  if (looks === null) return;
+  out.change(out.key(looks.at), looks);
+  // A row merged into the cell above has its words emptied by a text change: it saves with the merge or not at all.
+  const op = looks.ops[0];
+  const merged = (op?.op === "set_table" ? (op.cells ?? []) : []).flatMap((x, i) =>
+    x.merge === "continue" ? [looks.cellsAt?.[i] ?? looks.at] : [],
+  );
+  if (merged.length > 0) out.joined.push([looks.at, ...merged]);
 }
 
 /** The rows a run's new table holds and their cells' marks and fills, or null when one cannot be built. */
@@ -341,7 +354,9 @@ export function newTable(
   if (!rows.every((r) => r !== null)) return null;
   const all = rows.flat();
   const texts = rows.map((r) => r.map((c) => c.text));
-  const fills = run.rows.flatMap((e) => rowLine(e).cells.map((_, k) => rowLine(e).fills?.[k] ?? null));
+  const fills = run.rows.flatMap((e) =>
+    rowLine(e).cells.map((_, k) => rowLine(e).fills?.[k] ?? null),
+  );
   return {
     rows: texts,
     ...(all.some((c) => c.marks.length > 0) ? { cellMarks: all.map((c) => c.marks) } : {}),

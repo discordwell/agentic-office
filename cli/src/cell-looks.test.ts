@@ -23,6 +23,41 @@ const TABLE = `<w:p><w:r><w:t>Bookings</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblW 
   cell("", `<w:vMerge/>${shd("D9EAD3")}`),
 )}${row(cell("10:00", TIME), cell("Free"))}${row(cell("Closed", '<w:gridSpan w:val="2"/>'))}</w:tbl><w:p/>`;
 
+/** A second table: a head, a row across both columns, and a room under it. */
+const ROOMS = `<w:p><w:r><w:t>Rooms</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>${row(
+  cell("Room"),
+  cell("Floor"),
+)}${row(cell("Closed for works", '<w:gridSpan w:val="2"/>'))}${row(cell("Hall A"), cell("Ground"))}</w:tbl><w:p/>`;
+
+/**
+ * Each cell of the main part's tables that continues a vertical merge with no merged cell of its columns above it,
+ * as "row r column c": Word and LibreOffice draw such a cell apart, or drop it.
+ */
+function mergesHold(file: string): string[] {
+  const out: string[] = [];
+  for (const tbl of mainXml(file).split("</w:tbl>")) {
+    let above = new Map<string, boolean>();
+    tbl.split("</w:tr>").forEach((tr, r) => {
+      const now = new Map<string, boolean>();
+      let col = 1;
+      for (const tc of tr.split("</w:tc>").slice(0, -1)) {
+        const span = Number(/<w:gridSpan w:val="(\d+)"/u.exec(tc)?.[1] ?? "1");
+        const merge = /<w:vMerge w:val="restart"\/>/u.test(tc)
+          ? "restart"
+          : /<w:vMerge\/>|<w:vMerge w:val="continue"\/>/u.test(tc)
+            ? "continue"
+            : null;
+        const key = `${col}:${span}`;
+        if (merge === "continue" && above.get(key) !== true) out.push(`row ${r + 1} column ${col}`);
+        now.set(key, merge !== null);
+        col += span;
+      }
+      above = now;
+    });
+  }
+  return out;
+}
+
 const lineWith = (lines: readonly string[], words: string): string =>
   lines.find((l) => l.includes(words)) ?? "";
 /** Each w:tc of the main part whose words hold `words`, else the cells of the row that does, by place. */
@@ -39,7 +74,9 @@ describe("a table cell's fill and vertical merge", () => {
     const file = wordFile("Timetable.docx", TABLE);
     await runAo(["open", file], {});
     const lines = bodyLines(file);
-    expect(lineWith(lines, "Yoga")).toMatch(/\| \[shaded F2F2F2\] 09:00 \| \[shaded D9EAD3\] Yoga \|$/u);
+    expect(lineWith(lines, "Yoga")).toMatch(
+      /\| \[shaded F2F2F2\] 09:00 \| \[shaded D9EAD3\] Yoga \|$/u,
+    );
     expect(lineWith(lines, "09:30")).toMatch(/\| \[shaded F2F2F2\] 09:30 \| ⟨merged above⟩ \|$/u);
     expect(lineWith(lines, "Free")).toMatch(/\| \[shaded F2F2F2\] 10:00 \| Free \|$/u);
     expect(lineWith(lines, "Closed")).toMatch(/\| Closed \| ⟨merged⟩ \|$/u);
@@ -137,4 +174,33 @@ describe("a table cell's fill and vertical merge", () => {
     await runAo(["open", plain], {});
     expect(readme(plain)).not.toContain("⟨merged above⟩");
   });
+
+  it("a ⟨merged above⟩ that cannot merge is refused on its own line, and every other cell change saves", async () => {
+    const file = wordFile("Timetable.docx", `${TABLE}${ROOMS}`);
+    await runAo(["open", file], {});
+    editBody(file, (ls) =>
+      ls.map((l) =>
+        l
+          .replace("[shaded E7E6E6] Hall", "⟨merged above⟩")
+          .replace("| Free |", "| [shaded FCE5CD] Free |")
+          .replace("| Ground |", "| ⟨merged above⟩ |")
+          .replace("| Room |", "| [shaded CFE2F3] Room |"),
+      ),
+    );
+    const lines = bodyLines(file);
+    const at = (words: string): number => lines.findIndex((l) => l.includes(words)) + 1;
+    const saved = await runAo(["save", file], {});
+    expect(cellsOf(file, "Free")[1]).toContain('w:fill="FCE5CD"');
+    expect(cellsOf(file, "Room")[0]).toContain('w:fill="CFE2F3"');
+    expect(cellsOf(file, "Time")[1]).toContain("Hall");
+    expect(cellsOf(file, "Hall A")[1]).toContain("Ground");
+    expect(mergesHold(file)).toEqual([]);
+    expect(saved.text).toMatch(
+      new RegExp(
+        `line ${at("Time")}\\b[^\\n]*first row[\\s\\S]*line ${at("Hall A")}\\b[^\\n]*other columns`,
+        "u",
+      ),
+    );
+  });
+
 });

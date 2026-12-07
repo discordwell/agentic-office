@@ -19,7 +19,7 @@ export interface FormattedTable {
 
 const issue = (index: number, field: string, problem: string, expected: string): RefusalReason => ({
   code: "invalid_input",
-  issues: [{ path: `formats[${index}].${field}`, problem, expected, didYouMean: null }],
+  issues: [{ path: `ops[${index}].${field}`, problem, expected, didYouMean: null }],
 });
 
 /** The table at `t`: a table's anchor, or a row's for breakAcrossPages alone. */

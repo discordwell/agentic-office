@@ -130,11 +130,28 @@ type Lines = Pick<TrialFacts, "base" | "changes" | "agent">;
 const named = (r: RefusalReason): string | null =>
   "anchor" in r && typeof r.anchor === "string" ? r.anchor : null;
 
+/** The cell of a cells change a refusal names by its path, "ops[2].cells[3]", as its place in the change. */
+function cellIndex(change: FolderChange, reason: RefusalReason): number | null {
+  if (change.c !== "format" || change.cellsAt === undefined || reason.code !== "invalid_input")
+    return null;
+  const k = /^ops\[\d+\]\.cells\[(\d+)\]/u.exec(reason.issues[0]?.path ?? "")?.[1];
+  return k === undefined ? null : Number(k);
+}
+
+/** The row whose grid holds this cell. */
+const rowOfCell = (base: FolderBase, cell: AnchorId): AnchorId | null =>
+  [...base.blocks.values()].find(
+    ({ block: b }) => b.kind === "row" && b.grid.some((g) => g.anchor === cell),
+  )?.block.anchor ?? null;
+
 /**
  * The line a refusal names: of new lines that go in together, the one whose text holds the markup refused; of lines
- * deleted together, the one whose block the core refused.
+ * deleted together, the one whose block the core refused; of a table's cells, the row line of the cell refused.
  */
 function refusedLine(change: FolderChange, reason: RefusalReason): LineAt {
+  const cell = cellIndex(change, reason);
+  const row = cell === null || change.c !== "format" ? undefined : change.cellsAt?.[cell];
+  if (row !== undefined) return row;
   if (change.c === "deleted") {
     const at = change.was[change.anchors.findIndex((a) => a === named(reason))];
     if (at !== undefined) return at;
@@ -157,14 +174,19 @@ function problemOf(f: Lines, reason: RefusalReason, c: number): FolderProblem {
     at === null || change?.c === "deleted"
       ? null
       : (f.agent.get(at.file)?.split("\n")[at.line - 1] ?? null);
+  const cell = change === undefined ? null : cellIndex(change, reason);
+  const op = change?.c === "format" ? change.ops[0] : undefined;
+  const asked = cell === null || op?.op !== "set_table" ? undefined : op.cells?.[cell]?.anchor;
   const anchor =
     change === undefined || change.c === "inserted"
       ? null
-      : change.c === "deleted"
-        ? (change.anchors.find((a) => a === named(reason)) ?? change.anchors[0] ?? null)
-        : "anchor" in change
-          ? change.anchor
-          : change.table;
+      : asked !== undefined
+        ? rowOfCell(f.base, asked)
+        : change.c === "deleted"
+          ? (change.anchors.find((a) => a === named(reason)) ?? change.anchors[0] ?? null)
+          : "anchor" in change
+            ? change.anchor
+            : change.table;
   // A styles.md line names its style by a body paragraph, whose body line is no line to write there.
   const instead =
     (change?.c === "rows" && change.change === "added") || at?.file === STYLES_FILE

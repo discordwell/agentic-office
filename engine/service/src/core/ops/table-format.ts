@@ -269,7 +269,7 @@ function cellsFormat(
       code: "invalid_input",
       issues: [
         {
-          path: `formats[${base.index}].cells`,
+          path: `ops[${base.index}].cells`,
           problem: `cells beside ${beside.join(", ")}`,
           expected: "cells alone in its set_table",
           didYouMean: null,

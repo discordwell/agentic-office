@@ -36,9 +36,10 @@ const ORDER = [
 /** What a property change keeps in place and records apart (revisions/write/props.ts). */
 const MARKS = new Set(["w:cellIns", "w:cellDel", "w:cellMerge", "w:tcPrChange"]);
 
-const issue = (index: number, problem: string, expected: string): RefusalReason => ({
+/** A refusal of op `index`'s cell `k`, by the path the folder maps to that cell's row line (session/trial.ts). */
+const issue = (index: number, k: number, problem: string, expected: string): RefusalReason => ({
   code: "invalid_input",
-  issues: [{ path: `formats[${index}].cells`, problem, expected, didYouMean: null }],
+  issues: [{ path: `ops[${index}].cells[${k}]`, problem, expected, didYouMean: null }],
 });
 
 const source = (n: Named, el: number): string => {
@@ -101,23 +102,20 @@ function nextProps(n: Named, c: WCell, ask: CellSet): string | null {
 }
 
 /** The cell `anchor` names, when it is a cell of `table`. */
-function cellOf(c: Context, table: WTable, anchor: AnchorId): Found<WCell> {
+function cellOf(
+  c: Context,
+  table: WTable,
+  anchor: AnchorId,
+  at: { readonly index: number; readonly k: number },
+): Found<WCell> {
   const t = locateTarget(c, anchor);
   if (!t.ok) return t;
   const s = t.value.block.source;
   return s.k === "row" && s.cell !== undefined && s.table.at === table.at
     ? found(s.cell)
-    : refuse({
-        code: "invalid_input",
-        issues: [
-          {
-            path: "cells.anchor",
-            problem: `{${anchor}} is not a cell of the table`,
-            expected: "a cell's own anchor",
-            didYouMean: null,
-          },
-        ],
-      });
+    : refuse(
+        issue(at.index, at.k, `{${anchor}} is not a cell of the table`, "a cell's own anchor"),
+      );
 }
 
 /** What `op.cells` changes in `table`, or why it cannot: a cell that joins no cell above it is refused. */
@@ -131,8 +129,8 @@ export function cellsPlan(
   const at = placed(table);
   const out: { cell: number; tcPr: string }[] = [];
   const spans: Span[] = [];
-  for (const ask of op.cells ?? []) {
-    const cell = cellOf(c, table, ask.anchor);
+  for (const [k, ask] of (op.cells ?? []).entries()) {
+    const cell = cellOf(c, table, ask.anchor, { index, k });
     if (!cell.ok) return cell;
     const place = at.get(cell.value);
     const above = place === undefined ? undefined : table.rows[place.row - 1];
@@ -143,6 +141,7 @@ export function cellsPlan(
       return refuse(
         issue(
           index,
+          k,
           `{${ask.anchor}} has no cell of its columns above it to merge with`,
           "a cell under one that spans the same columns",
         ),

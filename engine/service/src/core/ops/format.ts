@@ -34,7 +34,7 @@ import {
 
 const issue = (index: number, field: string, problem: string, expected: string): RefusalReason => ({
   code: "invalid_input",
-  issues: [{ path: `formats[${index}].${field}`, problem, expected, didYouMean: null }],
+  issues: [{ path: `ops[${index}].${field}`, problem, expected, didYouMean: null }],
 });
 const already = (index: number): RefusalReason => ({
   code: "no_change",

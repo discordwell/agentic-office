@@ -125,7 +125,7 @@ const colorWithoutBorder = (index: number): RefusalReason => ({
   code: "invalid_input",
   issues: [
     {
-      path: `formats[${index}].borderColor`,
+      path: `ops[${index}].borderColor`,
       problem: "borderColor without border",
       expected: 'border: "box", "top", "bottom" or "left", with borderColor',
       didYouMean: null,
@@ -148,7 +148,7 @@ const faceWithoutStyle = (index: number, field: string): RefusalReason => ({
   code: "invalid_input",
   issues: [
     {
-      path: `formats[${index}].${field}`,
+      path: `ops[${index}].${field}`,
       problem: `${field} without toStyle`,
       expected: "toStyle: true, so the paragraph's style takes the face",
       didYouMean: null,
@@ -275,7 +275,7 @@ export function resolveParagraph(
         code: "invalid_input",
         issues: [
           {
-            path: `formats[${index}].toStyle`,
+            path: `ops[${index}].toStyle`,
             problem: "the block has no paragraph style the document defines",
             expected: "a block whose style the styles part defines",
             didYouMean: null,

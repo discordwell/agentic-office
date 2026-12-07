@@ -7,6 +7,7 @@ import type { FolderChange, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, CellSet } from "@agentic-office/types";
 import type { BaseEntry } from "./base.ts";
 import type { RowLine } from "./line.ts";
+import type { Refusal } from "./problems.ts";
 import type { Entry } from "./seq.ts";
 
 /** A row of the table after the save: its line as written, and for a paired row its block and base line. */
@@ -25,10 +26,12 @@ type Merge = NonNullable<CellSet["merge"]>;
 const above = (r: RowLine | null | undefined, k: number): boolean => r?.above?.[k] === true;
 const fillAt = (r: RowLine | null, k: number): string => r?.fills?.[k] ?? "none";
 /** The cell whose own place is grid place `k`, from 0. */
-const cellAt = (row: RowBlock | null, k: number): GridCell | undefined =>
+const cellAt = (row: RowBlock | null | undefined, k: number): GridCell | undefined =>
   row?.grid.find((g) => g.column === k + 1);
 const mergeOf = (self: boolean, next: boolean): Merge =>
   self ? "continue" : next ? "restart" : "none";
+const rowBlock = (e: Entry | undefined): RowBlock | null =>
+  e?.base?.block.kind === "row" ? e.base.block : null;
 
 /** One grid column's cells top to bottom: each changed cell's fill and merge, by its row. */
 function column(rows: readonly After[], k: number, asks: Map<number, CellSet[]>): void {
@@ -53,6 +56,40 @@ function column(rows: readonly After[], k: number, asks: Map<number, CellSet[]>)
     if (ask.merge !== undefined || ask.fill !== undefined)
       asks.set(i, [...(asks.get(i) ?? []), ask]);
   });
+}
+
+const refusal = (said: string): Refusal => ({
+  code: "not_expressible",
+  capability: "table_structure",
+  said,
+});
+
+/**
+ * Each paired row a ⟨merged above⟩ typed anew cannot merge, with why: in the first row, under a cell of other
+ * columns, or under a new row, which a save writes before the merges and starts no merge in.
+ */
+export function unmergeable(rows: readonly Entry[]): Map<Entry, Refusal> {
+  const out = new Map<Entry, Refusal>();
+  rows.forEach((e, i) => {
+    const now = e.line as RowLine;
+    const was = e.base?.line as RowLine | undefined;
+    if (e.base === null || e.refused) return;
+    const up = rows.slice(0, i).findLast((x) => !(x.base === null && x.refused));
+    const k = now.cells.findIndex((_, p) => above(now, p) && !above(was, p));
+    if (k < 0) return;
+    const cell = cellAt(rowBlock(e), k);
+    const over = cellAt(rowBlock(up), k);
+    const said =
+      up === undefined
+        ? `Cell ${k + 1} of this row is in the table's first row, with no cell above it to merge into.`
+        : up.base === null
+          ? `Cell ${k + 1} of this row is under a new row: save the new row first, then merge into it.`
+          : over === undefined || over.span !== cell?.span
+            ? `Cell ${k + 1} of this row is under a cell of other columns; a merge joins cells of the same columns.`
+            : null;
+    if (said !== null) out.set(e, refusal(said));
+  });
+  return out;
 }
 
 /**

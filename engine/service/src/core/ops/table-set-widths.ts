@@ -33,7 +33,7 @@ const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 
 const issue = (index: number, problem: string, expected: string): RefusalReason => ({
   code: "invalid_input",
-  issues: [{ path: `formats[${index}].widths`, problem, expected, didYouMean: null }],
+  issues: [{ path: `ops[${index}].widths`, problem, expected, didYouMean: null }],
 });
 
 /** Each cell's properties when its width changes: the grid widths it covers, as a pct row's share of its sum in pct. */
