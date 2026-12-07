@@ -1,0 +1,117 @@
+// Word files with a table of contents for ao's tests, and a stand-in soffice that draws pages of the lines given, so
+// a save lays the file out with no LibreOffice.
+import { chmodSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { written } from "./files.ts";
+import { pdfBytes, stream } from "./pdf-bytes.ts";
+import { mainXml, withStyles } from "./word.ts";
+
+export const run = (text: string): string => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+export const para = (text: string, style?: string): string =>
+  `<w:p>${style === undefined ? "" : `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>`}${run(text)}</w:p>`;
+export const fld = (type: string): string => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+const TABS = '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9000"/></w:tabs>';
+/** Word's own instruction for an automatic table. */
+export const WORD_TOC = ' TOC \\o "1-3" \\h \\z \\u ';
+export const begin = (instr: string): string =>
+  `${fld("begin")}<w:r><w:instrText xml:space="preserve">${instr}</w:instrText></w:r>${fld("separate")}`;
+export const PAGE_BREAK = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+export const SETUP =
+  '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>';
+
+/** An entry, [level, words, page]; page "" for none. */
+export type Line = readonly [number, string, string];
+
+/**
+ * A table of contents of `entries` under `instr`: its begin in the first one's paragraph, its end in the last's, or
+ * with `end`, in a paragraph of its own after them, `end` the runs after it there.
+ */
+export function toc(entries: readonly Line[], instr: string = WORD_TOC, end?: string): string {
+  const lines = entries.map(([level, words, page], k) => {
+    const shown =
+      page === ""
+        ? run(words)
+        : `<w:r><w:t xml:space="preserve">${words}</w:t><w:tab/><w:t>${page}</w:t></w:r>`;
+    const head = k === 0 ? begin(instr) : "";
+    const tail = k === entries.length - 1 && end === undefined ? fld("end") : "";
+    return `<w:p><w:pPr><w:pStyle w:val="TOC${level}"/>${TABS}</w:pPr>${head}${shown}${tail}</w:p>`;
+  });
+  return `${lines.join("")}${end === undefined ? "" : `<w:p>${fld("end")}${end}</w:p>`}`;
+}
+
+/** A block content control of these paragraphs. */
+export const control = (tag: string, ...paras: readonly string[]): string =>
+  `<w:sdt><w:sdtPr><w:tag w:val="${tag}"/></w:sdtPr><w:sdtContent>${paras.join("")}</w:sdtContent></w:sdt>`;
+
+/** A table of one column, a row a cell of these paragraphs each. */
+export const table = (...cells: readonly string[]): string =>
+  `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>${cells
+    .map((c) => `<w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${c}</w:tc></w:tr>`)
+    .join("")}</w:tbl>`;
+
+/** The file on disk given Word's "toc 1" to "toc 3" styles, and its "TOC Heading": Heading 1 as body text. */
+export function withTocStyles(file: string): string {
+  withStyles(
+    file,
+    [1, 2, 3]
+      .map(
+        (k) =>
+          `<w:style w:type="paragraph" w:styleId="TOC${k}"><w:name w:val="toc ${k}"/><w:basedOn w:val="Normal"/></w:style>`,
+      )
+      .join("") +
+      '<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="Heading1"/><w:next w:val="Normal"/><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>',
+  );
+  return file;
+}
+
+/** The entries the folder shows, as each line's field reads: "Summary⇥3". */
+export const entriesOf = (lines: readonly string[]): string[] =>
+  lines.flatMap((l) => {
+    const m = /⟦field TOC: "(.*)"⟧/u.exec(l);
+    return m === null ? [] : [m[1] ?? ""];
+  });
+
+/** The table of contents in the main part's markup: each entry's level and text, its tab as ⇥, as written. */
+export function writtenEntries(file: string): string[] {
+  const xml = mainXml(file);
+  const out: string[] = [];
+  for (const m of xml.matchAll(/<w:p>(?:(?!<\/w:p>).)*?<w:pStyle w:val="TOC(\d)"\/>((?:(?!<\/w:p>).)*)<\/w:p>/gsu)) {
+    if (/<w:del /u.test(m[2] ?? "")) continue;
+    const text = [...(m[2] ?? "").matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:tab\/>/gu)]
+      .map((t) => t[1] ?? "⇥")
+      .join("");
+    out.push(`${m[1] ?? ""} ${text}`);
+  }
+  return out;
+}
+
+const esc = (s: string): string => s.replace(/[\\()]/gu, (c) => `\\${c}`);
+
+/** A PDF whose pages draw these lines of text, one under the other. */
+function textPdf(pages: readonly (readonly string[])[]): Uint8Array {
+  const kids = pages.map((_, i) => `${4 + 2 * i} 0 R`).join(" ");
+  return pdfBytes([
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ...pages.flatMap((lines, i) => [
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`,
+      stream(
+        "",
+        lines.map((l, k) => `BT /F1 12 Tf 72 ${770 - 20 * k} Td (${esc(l)}) Tj ET`).join("\n"),
+      ),
+    ]),
+  ]);
+}
+
+/** ao's environment with a stand-in soffice that converts any file to pages of these lines. */
+export function drawing(pages: readonly (readonly string[])[]): Record<string, string> {
+  const pdf = written("pages.pdf", textPdf(pages));
+  const soffice = join(dirname(pdf), "soffice");
+  writeFileSync(
+    soffice,
+    `#!/bin/sh\nfor a in "$@"; do [ "$prev" = "--outdir" ] && out="$a"; prev="$a"; last="$a"; done\nb=$(basename "$last")\nmkdir -p "$out" && cp "${pdf}" "$out/\${b%.*}.pdf"\n`,
+  );
+  chmodSync(soffice, 0o755);
+  return { PATH: process.env["PATH"] ?? "", SOFFICE: soffice };
+}

@@ -137,14 +137,17 @@ function lookAnchors(doc: WordView): AnchorId[] {
 
 /**
  * Something to save: shown text that differs from the base, a decision, which can leave the shown text alone, or a
- * declared construct write that does (a link, a control's tag, a custom XML entry) whose part differs.
+ * declared construct write that does (a link, a control's tag, a custom XML entry), or a table of contents updated
+ * inside a content control, which shows as one block, whose part differs.
  */
 export function hasChanges(doc: WordView): boolean {
+  const unshown =
+    declaredConstructs(doc.entries, doc.state.created, doc.state.doc).length > 0 ||
+    doc.entries.some((e) => e.state === "live" && e.source.op === "update_toc");
   return (
     netChanges(doc).length > 0 ||
     decisionsOf(doc).length > 0 ||
-    (declaredConstructs(doc.entries, doc.state.created, doc.state.doc).length > 0 &&
-      partsDiffer(doc.base.doc, doc.state.doc))
+    (unshown && partsDiffer(doc.base.doc, doc.state.doc))
   );
 }
 

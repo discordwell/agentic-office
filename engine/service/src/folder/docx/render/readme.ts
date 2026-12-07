@@ -9,6 +9,7 @@ import type {
 } from "@agentic-office/contracts";
 import { pendingLine, plural } from "@agentic-office/contracts/view";
 import type { DocOp } from "@agentic-office/types";
+import type { ContentsShown } from "../../../core/index.ts";
 import { editLines } from "./edit-lines.ts";
 import { atoms, boxes, holdsLine, pendingOf } from "./holds.ts";
 import {
@@ -60,8 +61,8 @@ export interface ReadmeFacts {
   readonly dates?: readonly { readonly name: string; readonly format: string }[];
   /** The body's lines show each section's page setup (sections.ts). */
   readonly sections?: boolean;
-  /** Whether each table of contents a save updates shows its headings now. */
-  readonly contents?: readonly boolean[];
+  /** Each table of contents of the body: current, out of date, or left as it is and why. */
+  readonly contents?: readonly ContentsShown[];
 }
 
 /** How a body line cites a source where a host writes citations: the marker and what a save does. */

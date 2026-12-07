@@ -1,48 +1,74 @@
 // A save's tables of contents, once its own turn has written the agent's lines: a turn of their own updates each one
 // whose entries no longer match the headings (update_toc), so a fault there never holds back the agent's lines. The
 // page numbers then come from the saved file's pages as the converter of ao look lays them out, read as text, each
-// heading's page found from the folder's lines; a third turn writes them where they differ. With no converter the
-// numbers stay the old entries' and the receipt says they were not checked.
+// line's page found from the folder's lines; a third turn writes them where they differ. ao undo's record of the save
+// ends at each version a turn writes, so a fault after one still leaves undo the whole save. The receipt says why
+// page numbers were not checked: no converter, a layout that failed, a write refused, or entries no layout checks.
 import { readFileSync } from "node:fs";
 import type { AnchorId, CallId, VersionId } from "@agentic-office/types";
+import { pagesUncheckedText } from "@agentic-office/contracts/results";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
-import { updateContents, type ContentsOutcome } from "@agentic-office/service/ao";
+import { updateContents, type ContentsOutcome, type Unchecked } from "@agentic-office/service/ao";
 import { officeConverter, openDrawing } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/host/state";
 import type { laidOutAgain } from "./layout.ts";
 import type { Limit } from "./limit.ts";
-import { bodyLinesOf, folderLines, pageSpans } from "./page-lines.ts";
+import { bodyLinesOf, folderLines, pageSpans, withoutEntries } from "./page-lines.ts";
 import { wordLook } from "./word-look.ts";
 
-/** The most pages update_toc takes (its schema). */
-const MOST = 5000;
+/** Whether the folder's body shows a table of contents: a save of a file with none opens no turn for one. */
+export const showsContents = (base: ReadonlyMap<string, string>): boolean =>
+  [...base].some(
+    ([path, text]) =>
+      (path === "body.md" || path.startsWith("body/")) &&
+      /⟦(?:field TOC|table of contents)/u.test(text),
+  );
 
-/** One turn that updates the tables of contents, with these pages when given; what it did, and the file's version. */
-export async function contentsTurn(
-  p: Paths,
-  pages: ReadonlyMap<AnchorId, number> | null,
-  keep: readonly VersionId[],
-): Promise<{ readonly outcome: ContentsOutcome; readonly version: VersionId | null }> {
-  const host = readHost(p);
-  if (host === null) return { outcome: "refused", version: null };
-  const t = await openTurn(p, host);
-  const call = `ao-contents-${host.turns + 1}` as CallId;
-  const out = await updateContents(t.doc, t.file, pages, call);
-  const closed = await t.close(keep);
-  const failed = closed.documents.some((d) => d.applied === "failed_checks");
-  return { outcome: failed ? "refused" : out, version: t.door.onDisk().version };
+interface Turned {
+  readonly outcome: ContentsOutcome;
+  readonly unchecked: Unchecked | null;
 }
 
-/** Each folder line's page in the file on disk as the converter lays it out; null with no converter or no drawing. */
-export async function linePages(
+/**
+ * One turn that updates the tables of contents, with these pages when given, closed whatever happens in it; when it
+ * writes the file, ao undo's record of the save that began at `before` ends at the version it wrote.
+ */
+async function contentsTurn(
   p: Paths,
-  env: NodeJS.ProcessEnv,
-  limit: Limit,
-): Promise<Map<AnchorId, number> | null> {
+  pages: ReadonlyMap<AnchorId, number> | null,
+  before: VersionId,
+): Promise<Turned> {
+  const host = readHost(p);
+  if (host === null) return { outcome: "refused", unchecked: null };
+  const t = await openTurn(p, host);
+  const was = t.door.onDisk().version;
+  let out: Turned = { outcome: "refused", unchecked: null };
+  try {
+    out = await updateContents(t.doc, t.file, pages, `ao-contents-${host.turns + 1}` as CallId);
+  } finally {
+    const closed = await t.close([before]);
+    if (closed.documents.some((d) => d.applied === "failed_checks"))
+      out = { outcome: "refused", unchecked: null };
+  }
+  const now = t.door.onDisk().version;
+  const undos = readUndos(p);
+  if (now !== was && undos.at(-1)?.before === before)
+    writeUndos(p, [...undos.slice(0, -1), { before, after: now }]);
+  return out;
+}
+
+/** What a layout gave: each folder line's page, or why there is none. */
+type Drawn =
+  | { readonly k: "pages"; readonly pages: Map<AnchorId, number> }
+  | { readonly k: "none" }
+  | { readonly k: "failed"; readonly why: string };
+
+/** Each folder line's page in the file on disk as the converter lays it out, counted from 1. */
+async function linePages(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): Promise<Drawn> {
   const transport = aoHost().converter(env, limit);
-  if (transport === null) return null;
+  if (transport === null) return { k: "none" };
   const engine = pdfiumEngine();
   try {
     const bytes = new Uint8Array(readFileSync(p.file));
@@ -52,34 +78,44 @@ export async function linePages(
       { converter: officeConverter(transport), engine },
       limit.left(),
     );
-    if (!drawn.ok) return null;
+    if (!drawn.ok) return { k: "failed", why: drawn.refusal.code };
     const pages = drawn.value.pages.map((g) => ({
       page: g.page,
       lines: g.lines.map((l) => l.text),
     }));
     drawn.value.close();
     const lines = folderLines(p.folder);
-    const spans = pageSpans(bodyLinesOf(pages), lines);
+    const spans = pageSpans(bodyLinesOf(withoutEntries(pages, lines)), lines);
     const out = new Map<AnchorId, number>();
     spans.forEach((s, k) => {
       if (s === null) return;
       const next = spans.slice(k + 1).find((x) => x !== null)?.first ?? lines.length;
-      for (let i = s.first; i < Math.max(next, s.last + 1) && out.size < MOST; i++) {
+      for (let i = s.first; i < Math.max(next, s.last + 1); i++) {
         const anchor = lines[i]?.anchor as AnchorId | undefined;
         if (anchor !== undefined && !out.has(anchor)) out.set(anchor, pages[k]?.page ?? 0);
       }
     });
-    return out;
+    return { k: "pages", pages: out };
+  } catch (error) {
+    return { k: "failed", why: error instanceof Error ? error.message : String(error) };
   } finally {
     await engine.close();
   }
 }
 
+/** What became of the page numbers of the tables of contents after a save: laid out, written or not, or why not. */
+type PagesOutcome =
+  | { readonly k: "checked"; readonly wrote: boolean; readonly unchecked: Unchecked | null }
+  | { readonly k: "none" }
+  | { readonly k: "failed"; readonly why: string }
+  | { readonly k: "refused" };
+
 type Laid = Awaited<ReturnType<typeof laidOutAgain>>;
 
 /**
- * After a save's own turn wrote the file: its tables of contents updated, then given their pages; the folder laid out
- * again by `lay`, and ao undo's record of the save made to end at the last version; the line the receipt adds.
+ * After a save's own turn wrote the file: its tables of contents brought to the headings, then, as any edit can move
+ * a heading to another page, given the pages of a layout; the folder laid out again by `lay`; the line the receipt
+ * adds.
  */
 export async function contentsPass(
   p: Paths,
@@ -88,29 +124,52 @@ export async function contentsPass(
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<{ readonly laid: Laid; readonly line: string | null }> {
-  const toc = await contentsTurn(p, null, [before]);
+  const toc = await contentsTurn(p, null, before);
   const laid = await lay();
-  if (toc.outcome !== "updated") return { laid, line: contentsLine(toc.outcome, false) };
-  const pages = await linePages(p, env, limit);
-  const paged = pages === null ? null : await contentsTurn(p, pages, [before]);
-  const again = paged?.outcome === "updated" ? await lay() : null;
-  const last = paged?.outcome === "updated" ? paged.version : toc.version;
-  const undos = readUndos(p);
-  if (last !== null && undos.at(-1)?.before === before)
-    writeUndos(p, [...undos.slice(0, -1), { before, after: last }]);
+  if (toc.outcome === "refused")
+    return { laid, line: "The table of contents was not updated: it is as it was before this save." };
+  const drawn = await linePages(p, env, limit);
+  let pages: PagesOutcome = drawn.k === "pages" ? { k: "refused" } : drawn;
+  if (drawn.k === "pages")
+    try {
+      const paged = await contentsTurn(p, drawn.pages, before);
+      const wrote = paged.outcome === "updated";
+      // An update that changed no number says nothing of the entries no layout checks: the first one did.
+      pages =
+        paged.outcome === "refused"
+          ? { k: "refused" }
+          : { k: "checked", wrote, unchecked: wrote ? paged.unchecked : toc.unchecked };
+    } catch (error) {
+      pages = { k: "failed", why: error instanceof Error ? error.message : String(error) };
+    }
+  const again = pages.k === "checked" && pages.wrote ? await lay() : null;
   const written = [...new Set([...laid.written, ...(again?.written ?? [])])].sort();
-  return {
-    laid: { ...laid, written },
-    line: contentsLine("updated", paged !== null && paged.outcome !== "refused"),
-  };
+  return { laid: { ...laid, written }, line: contentsLine(toc.outcome === "updated", pages) };
 }
 
-/** What the receipt says of the tables of contents: updated, and whether a layout checked their page numbers. */
-export function contentsLine(updated: ContentsOutcome, checked: boolean): string | null {
-  if (updated === "same") return null;
-  if (updated === "refused")
-    return "The table of contents was not updated: it is as it was before this save.";
-  return checked
-    ? "The table of contents was updated to the headings, with their pages as LibreOffice lays them out."
-    : "The table of contents was updated to the headings; its page numbers were not checked, as no LibreOffice was found.";
+/**
+ * What the receipt says of the tables of contents: their entries brought to the headings, and what became of their
+ * page numbers; nothing where neither changed nor could be checked for want of LibreOffice.
+ */
+function contentsLine(entries: boolean, pages: PagesOutcome): string | null {
+  const why =
+    pages.k === "none"
+      ? "no LibreOffice was found"
+      : pages.k === "failed"
+        ? `LibreOffice did not lay the file out (${pages.why})`
+        : pages.k === "refused"
+          ? "the file refused their write"
+          : null;
+  const but =
+    pages.k === "checked" && pages.unchecked !== null
+      ? `, but ${pagesUncheckedText(pages.unchecked)}`
+      : "";
+  if (entries)
+    return why === null
+      ? `The table of contents was updated to the headings, with their pages as LibreOffice lays them out${but}.`
+      : `The table of contents was updated to the headings; its page numbers were not checked, as ${why}.`;
+  if (pages.k === "none" || (pages.k === "checked" && !pages.wrote)) return null;
+  return why === null
+    ? `The table of contents' page numbers were brought to the pages as LibreOffice lays them out${but}.`
+    : `The table of contents' page numbers were not checked, as ${why}.`;
 }

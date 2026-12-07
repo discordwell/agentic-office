@@ -3,6 +3,7 @@
 // no case.
 import type { ViewContext } from "@agentic-office/contracts";
 import type { DocOp } from "@agentic-office/types";
+import type { ContentsShown } from "../../../core/index.ts";
 
 /** A long line's continuation lines (marks/scan.ts). */
 export const LINES_AO =
@@ -54,17 +55,26 @@ export const MOVES_AO =
 export const POINT_AO =
   "When you track your edits, the file has comments or is not final, or comments are asked for, put a point the user or a reviewer must settle in a comment where it applies, even unasked; else in your reply.";
 
-/** Where the body holds a table of contents ao updates (ao/contents.ts): whether each shows its headings now. */
-export const contentsAo = (current: readonly boolean[]): string[] =>
-  current.length === 0
-    ? []
-    : current.every((c) => c)
-      ? [
-          "Each save that changes the file keeps the table of contents to the headings and their pages; never write its lines.",
-        ]
-      : [
-          "The table of contents is out of date: the next save that changes the file brings it to the headings and their pages; never write its lines.",
-        ];
+/**
+ * Where the body holds a table of contents (core/contents): whether ao keeps it (ao/contents.ts) and it shows its
+ * headings now, or why a save leaves it as it is.
+ */
+export function contentsAo(shown: readonly ContentsShown[]): string[] {
+  const kept = shown.filter((s) => typeof s === "string");
+  const left = [...new Set(shown.flatMap((s) => (typeof s === "string" ? [] : [s.left])))];
+  return [
+    ...(kept.length === 0
+      ? []
+      : kept.every((s) => s === "current")
+        ? [
+            "Each save that changes the file keeps the table of contents to the headings and their pages; never write its lines.",
+          ]
+        : [
+            "The table of contents is out of date: the next save that changes the file brings it to the headings and their pages; never write its lines.",
+          ]),
+    ...left.map((why) => `A save leaves the table of contents as it is: ${why}.`),
+  ];
+}
 
 /** The agentic office's save, said once in place of the closing: no claim, no turn. */
 export const AO_SAVE: readonly string[] = [

@@ -15,7 +15,7 @@ export * from "./rebase/index.ts";
 export * from "./compare/index.ts";
 export * from "./checks/index.ts";
 export * from "./card/index.ts";
-export { contentsCurrent } from "./contents/entries.ts";
+export { contentsShown, keptContents, type ContentsShown } from "./contents/entries.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { pptxStarter } from "./starters/pptx.ts";
 export { docxLike } from "./starters/like.ts";

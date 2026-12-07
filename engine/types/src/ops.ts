@@ -372,9 +372,11 @@ export interface SetProperties {
 }
 /**
  * Word's Update Table on each table of contents of the body whose entries no longer match the headings it collects:
- * its entries rebuilt from those headings, as its field's switches say, with page numbers. `pages`: each heading's
- * page as a layout drew it; a heading it leaves out keeps the number its old entry showed, or takes the one before.
- * Tracked as Word tracks an update: the old entries deleted, the new inserted. Alone in its batch.
+ * its entries rebuilt from those headings, as its field's switches say, with page numbers. `pages`: the page a layout
+ * drew each block on, counted from 1, by the block's anchor; a block it leaves out lies on the page of the block
+ * before, and each page is numbered as its section's page numbering says. With no pages, an entry keeps the number
+ * its old entry showed, or takes the one before. Tracked as Word tracks an update: the old entries deleted, the new
+ * inserted. Alone in its batch.
  */
 export interface UpdateToc {
   readonly op: "update_toc";

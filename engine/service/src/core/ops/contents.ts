@@ -7,6 +7,7 @@ import type { AnchorId, OpId, PartName, UpdateToc } from "@agentic-office/types"
 import { mintForOp } from "../anchors/mint.ts";
 import { showsNow, wantedEntries } from "../contents/entries.ts";
 import { tocFields, type TocField } from "../contents/fields.ts";
+import { pageLabels } from "../contents/pages.ts";
 import { replaceParts } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { deletedParagraph } from "../revisions/write/runs.ts";
@@ -101,23 +102,27 @@ function lookOf(c: Context, n: Named, w: W, f: TocField, level: number, defines:
   return { pPr: props, rPr: inner === "" ? "" : `<w:rPr>${inner}</w:rPr>` };
 }
 
-/** The field's rebuilt paragraphs, or null when they read as its paragraphs do now. */
+/**
+ * The field's rebuilt paragraphs, the runs beside it kept where they stood, or null when they read as its paragraphs
+ * do now; with the entries whose page numbers no layout checked counted into `unchecked`.
+ */
 function rebuilt(
   c: Context,
   n: Named,
   f: TocField,
-  pages: ReadonlyMap<AnchorId, number> | null,
+  pages: { readonly labels: readonly (string | null | undefined)[]; readonly laid: boolean },
   defines: Definition[],
+  unchecked: { held: number; unnumbered: number },
 ): NewPara[] | null {
-  const body = c.bound.stories.find((s) => s.story.scope === "body");
-  if (body === undefined) return null;
-  const entries = wantedEntries(f, body.story.blocks, (i) => body.anchors[i], pages);
-  if (showsNow(f, entries)) return null;
+  const want = wantedEntries(f, c.wdoc.sheet, bodyBlocks(c), pages.labels, pages.laid);
+  if (showsNow(f, want.entries)) return null;
+  unchecked.held += want.held;
+  unchecked.unnumbered += want.unnumbered;
   const w = wAt(n.t, f.paras[0]?.at ?? 0);
   const fld = (type: string): string =>
     `<${w.el("r")}><${w.el("fldChar")} ${w.el("fldCharType")}="${type}"/></${w.el("r")}>`;
-  const begin = `${fld("begin")}<${w.el("r")}><${w.el("instrText")} xml:space="preserve">${escapeText(f.instr)}</${w.el("instrText")}></${w.el("r")}>${fld("separate")}`;
-  const lines = entries.length === 0 ? [{ level: 1, text: NONE }] : entries;
+  const begin = `${f.before}${fld("begin")}<${w.el("r")}><${w.el("instrText")} xml:space="preserve">${escapeText(f.instr)}</${w.el("instrText")}></${w.el("r")}>${fld("separate")}`;
+  const lines = want.entries.length === 0 ? [{ level: 1, text: NONE }] : want.entries;
   const out: NewPara[] = lines.map((e, k) => {
     const look = lookOf(c, n, w, f, e.level, defines);
     return { pPr: look.pPr, runs: `${k === 0 ? begin : ""}${newRun(w, look.rPr, e.text)}` };
@@ -129,11 +134,18 @@ function rebuilt(
   if (alone)
     out.push({
       pPr: kept(n, child(n, last.at, "w:pPr"), ["w:rPr", "w:pPrChange"]),
-      runs: fld("end"),
+      runs: `${fld("end")}${f.after}`,
     });
-  else out[end] = { pPr: out[end]?.pPr ?? "", runs: `${out[end]?.runs ?? ""}${fld("end")}` };
+  else
+    out[end] = {
+      pPr: out[end]?.pPr ?? "",
+      runs: `${out[end]?.runs ?? ""}${fld("end")}${f.after}`,
+    };
   return out;
 }
+
+const bodyBlocks = (c: Context) =>
+  c.bound.stories.find((s) => s.story.scope === "body")?.story.blocks ?? [];
 
 const paragraph = (w: W, p: NewPara, mark: string, runs: string): string =>
   `<${w.el("p")}><${w.el("pPr")}>${p.pPr}${mark}</${w.el("pPr")}>${runs}</${w.el("p")}>`;
@@ -174,12 +186,15 @@ export function resolveContents(
     return refuse({ code: "no_change", index, why: "same_text" });
   const n = story.named;
   const name = (p: WPara): string => paragraphStyleName(c.wdoc.sheet, p.styleId);
-  const pages = op.pages === undefined ? null : new Map(op.pages.map((p) => [p.anchor, p.page]));
+  const drawn = new Map((op.pages ?? []).map((p) => [p.anchor, p.page]));
+  const labels = pageLabels(n, bound.story.blocks, bound.anchors, drawn);
+  const pages = { labels, laid: op.pages !== undefined };
   const defines: Definition[] = [];
   const fields: ContentsField[] = [];
+  const unchecked = { held: 0, unnumbered: 0 };
   for (const f of tocFields(n, story.blocks, name)) {
-    if (f.unsupported !== null || f.paras.some((p) => p.sect >= 0)) continue;
-    const paras = rebuilt(c, n, f, pages, defines);
+    if (f.unsupported !== null) continue;
+    const paras = rebuilt(c, n, f, pages, defines, unchecked);
     if (paras === null) continue;
     const blocks = f.paras.flatMap((p) => {
       const k = bound.story.blocks.findIndex((b) => b.source.k === "p" && b.source.para === p);
@@ -207,7 +222,9 @@ export function resolveContents(
   }
   if (fields.length === 0) return refuse({ code: "no_change", index, why: "same_text" });
   const more = defines.length === 0 ? {} : { defines };
-  return found({ k: "contents", index, op: id, fields, notes: [], ...more });
+  const notes: ReceiptNote[] =
+    unchecked.held + unchecked.unnumbered === 0 ? [] : [{ note: "pages_unchecked", ...unchecked }];
+  return found({ k: "contents", index, op: id, fields, notes, ...more });
 }
 
 /** The old paragraphs deleted and the rebuilt ones inserted after them, tracked; their blocks declared. */

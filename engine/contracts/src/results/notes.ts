@@ -8,6 +8,22 @@ import { placeText } from "./text.ts";
 export const uncheckedText = (n: Extract<ReceiptNote, { note: "claim_cells_unchecked" }>): string =>
   `not checked: ${n.cells} (the claim of ${n.anchor} gave no value for them)`;
 
+/** "the page numbers of 2 entries were not checked: 2 headings inside a content control...": update_toc's. */
+export function pagesUncheckedText(n: Extract<ReceiptNote, { note: "pages_unchecked" }>): string {
+  const s = (k: number): string => (k === 1 ? "s" : "");
+  const why = [
+    ...(n.held === 0
+      ? []
+      : [`${plural(n.held, "heading")} inside a content control take${s(n.held)} the control's first page`]),
+    ...(n.unnumbered === 0
+      ? []
+      : [
+          `${plural(n.unnumbered, "heading")} lie${s(n.unnumbered)} on no page drawn or in a section whose page numbers carry a chapter number or a format not written`,
+        ]),
+  ];
+  return `the page numbers of ${plural(n.held + n.unnumbered, "entry", "entries")} were not checked: ${why.join("; ")}`;
+}
+
 /** "the new table after {x} has table style "Grid Table Light" and...; its cells are "Normal", Arial, 10 pt". */
 function tableLookText(n: Extract<ReceiptNote, { note: "table_look" }>): string {
   const style = n.style === null ? "no table style" : `table style "${n.style}"`;
@@ -164,6 +180,8 @@ export function noteText(n: ReceiptNote): string {
       return `note: {${n.anchor}} was emptied, not deleted: its text was deleted and its paragraph stays, because a cell, note, header, footer or body always holds one paragraph`;
     case "claim_cells_unchecked":
       return `note: ${uncheckedText(n)}`;
+    case "pages_unchecked":
+      return `note: ${pagesUncheckedText(n)}`;
     case "thread_moved":
       return threadMovedText(n);
   }

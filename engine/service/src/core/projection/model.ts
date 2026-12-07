@@ -37,6 +37,12 @@ export interface ViewText {
   readonly pending: readonly RawPending[];
   readonly comments: readonly { readonly id: string; readonly quote: string }[];
 }
+/** A paragraph a block content control holds, which the view shows only as the control's one block. */
+export interface HeldText {
+  readonly para: WPara;
+  readonly text: string;
+  readonly label: string | null;
+}
 export type ViewBody =
   | ViewText
   | {
@@ -76,6 +82,8 @@ export type ViewBody =
       readonly construct: ConstructId;
       readonly description: string;
       readonly altText: "present" | "absent" | "n/a";
+      /** A block content control's paragraphs, in reading order, which a table of contents collects. */
+      readonly held?: readonly HeldText[];
     }
   | { readonly k: "section_mark"; readonly facts: string };
 

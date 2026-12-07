@@ -4,8 +4,9 @@
 // changes are listed under the next text block shown, or the last one when none follows; so is a table every row of
 // which a pending change deletes. A deleted row of a table that keeps a row stays at its place on the rows
 // (table-view.ts). A row's or a cell's pending insertion, and a cell's deletion, are listed under the next text block,
-// the cell kept; a cell merge is counted as a format change. A block content control is one opaque block, and its
-// list items still count; one whose every paragraph a pending change deletes whole is not shown, as Accept takes it.
+// the cell kept; a cell merge is counted as a format change. A block content control is one opaque block that keeps
+// its paragraphs' texts for a table of contents, and its list items still count; one whose every paragraph a pending
+// change deletes whole is not shown, as Accept takes it.
 // A note whose every reference a pending change deletes is not shown, as Accept takes it.
 import type { Editability, Place } from "@agentic-office/contracts";
 import type { BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
@@ -27,7 +28,14 @@ import {
 } from "../wml/index.ts";
 import { headingOf, listOf, sectionFacts } from "./describe.ts";
 import { storyLock } from "./lock.ts";
-import type { StoryView, ViewBlock, ViewBody, ViewSource, ViewText } from "./model.ts";
+import type {
+  HeldText,
+  StoryView,
+  ViewBlock,
+  ViewBody,
+  ViewSource,
+  ViewText,
+} from "./model.ts";
 import { pendingOf, present, type Presented, type RawPending } from "./present.ts";
 import { rowDeleted, viewTable, type CellContext, type TableHost } from "./table-view.ts";
 
@@ -218,16 +226,26 @@ class Flattener implements TableHost {
     return this.add(path, "opaque", ordinal, place, body, source, this.structural("opaque"));
   }
 
-  /** Advances the list counter through blocks shown as one opaque unit, so the items after them keep their numbers. */
-  private countLists(blocks: readonly WBlock[]): void {
+  /**
+   * Advances the list counter through blocks shown as one opaque unit, so the items after them keep their numbers;
+   * their paragraphs, each with its text and its list label, into `held`.
+   */
+  private countLists(blocks: readonly WBlock[], held: HeldText[]): HeldText[] {
     for (const b of blocks) {
-      if (b.k === "sdt") this.countLists(b.blocks);
+      if (b.k === "sdt") this.countLists(b.blocks, held);
       else if (b.k === "tbl") {
         for (const row of b.rows)
-          if (!rowDeleted(row)) for (const c of row.cells) this.countLists(c.blocks);
-      } else if (!deletedWhole(b, present(b.pieces, this.wdoc)) && !joinsNext(b))
-        listOf(this.wdoc, this.counter, b, b.styleId ?? this.wdoc.sheet.defaultParagraph);
+          if (!rowDeleted(row)) for (const c of row.cells) this.countLists(c.blocks, held);
+      } else {
+        const pres = present(b.pieces, this.wdoc);
+        if (deletedWhole(b, pres)) continue;
+        const list = joinsNext(b)
+          ? null
+          : listOf(this.wdoc, this.counter, b, b.styleId ?? this.wdoc.sheet.defaultParagraph);
+        held.push({ para: b, text: pres.text, label: list?.label ?? null });
+      }
     }
+    return held;
   }
 
   private sdt(s: WSdtBlock, path: BlockPath, cell: CellContext | null): number[] {
@@ -235,13 +253,19 @@ class Flattener implements TableHost {
       for (const b of s.blocks) if (b.k === "p") this.paragraph(b, path, cell);
       return [];
     }
-    this.countLists(s.blocks);
+    const held = this.countLists(s.blocks, []);
     const ordinal = this.nextOrdinal(cell);
     const place = cell?.place ?? this.placeOf(ordinal);
     const description = holdsContents(s)
       ? "table of contents"
       : `block content control${s.tag === "" ? "" : ` "${s.tag}"`}`;
-    const body: ViewBody = { k: "opaque", construct: "control.block", description, altText: "n/a" };
+    const body: ViewBody = {
+      k: "opaque",
+      construct: "control.block",
+      description,
+      altText: "n/a",
+      ...(held.length === 0 ? {} : { held }),
+    };
     return [
       this.add(
         path,

@@ -1,7 +1,7 @@
-// The lines of a rendering that point at nothing: a field whose bookmark the file lacks, a table of contents' entries
-// among them, and a break before a page or a section with nothing in it. A save names those its base did not have
-// (session/pointing.ts): Word draws such a table of contents as lines of "Error! Bookmark not defined.", and such a
-// break as a blank page.
+// The lines of a rendering that point at nothing: a field whose bookmark the file lacks, the entries of a table of
+// contents a save does not keep among them, and a break before a page or a section with nothing in it. A save names
+// those its base did not have (session/pointing.ts): Word draws such a table of contents as lines of "Error! Bookmark
+// not defined.", and such a break as a blank page.
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FieldSpan, Pointing, PointingKind } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
@@ -9,6 +9,7 @@ import {
   attr,
   child,
   fieldName,
+  keptContents,
   textContent,
   TOKEN,
   wVal,
@@ -103,6 +104,9 @@ function fieldFaults(
 ): Pointing[] {
   const live = liveBookmarks(wdoc);
   const own = owners(n, shown);
+  // ao's save rebuilds a table of contents it keeps from the headings after the agent's lines, so a heading the save
+  // took out leaves no entry pointing at nothing there.
+  const kept = keptContents(wdoc, n);
   const by = new Map<string, Pointing>();
   const add = (k: number, what: PointingKind, count: number, of: number): void => {
     const anchor = blocks[k]?.anchor;
@@ -119,6 +123,7 @@ function fieldFaults(
     const kind = fieldName(f.instr);
     const k = own[f.at] ?? -1;
     if (kind === "TOC") {
+      if (kept.has(f.at)) continue;
       const targets = [...new Set(f.names.filter((x) => x !== ""))];
       add(k, "contents", targets.filter((x) => !live.has(x)).length, targets.length);
     } else if (REFS.has(kind)) {

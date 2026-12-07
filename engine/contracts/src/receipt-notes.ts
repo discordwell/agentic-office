@@ -70,6 +70,12 @@ export type ReceiptNote =
   | { readonly note: "notes_renumbered"; readonly notes: readonly RenumberedNote[] }
   /** A write changed the numbers: the fields it could not refresh, "the table of contents", "page numbers". */
   | { readonly note: "fields_left"; readonly fields: readonly string[] }
+  /**
+   * An update_toc wrote entries whose page numbers no layout checks: `held`, of headings inside a block content
+   * control, which take the control's first page; `unnumbered`, in a section whose page numbers the core does not
+   * write (chapter numbers, a format it does not compute), or, given pages, on no page drawn.
+   */
+  | { readonly note: "pages_unchecked"; readonly held: number; readonly unnumbered: number }
   /** The next item of an inserted list item's list, at its level, whose number the insert changed. */
   | { readonly note: "item_renumbered"; readonly anchor: AnchorId; readonly label: string }
   /** A delete emptied the last paragraph of its container, which keeps one paragraph. */
@@ -218,6 +224,11 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
       .min(1),
   }),
   z.strictObject({ note: z.literal("fields_left"), fields: z.array(z.string()).min(1) }),
+  z.strictObject({
+    note: z.literal("pages_unchecked"),
+    held: z.number().int().min(0),
+    unnumbered: z.number().int().min(0),
+  }),
   z.strictObject({ note: z.literal("paragraph_emptied"), anchor: AnchorIdSchema }),
   z.strictObject({
     note: z.literal("thread_moved"),

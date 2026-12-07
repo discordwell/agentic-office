@@ -24,7 +24,7 @@ import {
   child,
   children,
   effectiveProps,
-  contentsCurrent,
+  contentsShown,
   documentLanguage,
   fileProperties,
   mainDocumentPart,
@@ -37,6 +37,7 @@ import {
   styleBorders,
   styleParaProps,
   viewOf,
+  type ContentsShown,
   type FileProperty,
   type Named,
   type StyleSheet,
@@ -82,8 +83,8 @@ export interface FolderSource {
   readonly faces?: ReadonlyMap<AnchorId, RunLook>;
   /** The file's own properties and its language, each absent when the file has no part to keep it. */
   readonly properties?: Partial<Record<FileProperty | "language", string>>;
-  /** Whether each table of contents a save updates shows its headings now, where lines show their faces. */
-  readonly contents?: readonly boolean[];
+  /** Each table of contents of the body: current, out of date or left as it is, where lines show their faces. */
+  readonly contents?: readonly ContentsShown[];
   /** Each text block's own indent and tab stops in look words, where faces show; one with none is absent. */
   readonly paraLooks?: ReadonlyMap<AnchorId, readonly string[]>;
   /** Each table cell's own fill, upper-case hex, by the cell's anchor, where faces show; one with none is absent. */
@@ -404,7 +405,7 @@ export function folderSource(
           pointing,
           spans,
           unused: unusedStyles(sheet, blocks),
-          contents: contentsCurrent(doc),
+          contents: contentsShown(doc),
         }
       : {}),
     properties: { ...fileProperties(doc), ...(language === undefined ? {} : { language }) },

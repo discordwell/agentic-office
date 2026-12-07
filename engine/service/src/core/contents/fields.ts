@@ -2,10 +2,11 @@
 // which headings it collects, and the entries it shows now. Word's own TOC switches: \o "1-3" the heading levels,
 // \t "Style,1,Other,2" styles at levels, \u a paragraph's own outline level, \n "2-3" levels shown without a page
 // number, \h entries as links, \z and \w and \x for the web and tabs. Any other switch builds a list a save does not
-// make (of figures, of TC entries, of a bookmark's part), so such a field is left as it is.
+// make (of figures, of TC entries, of a bookmark's part), so such a field is left as it is. Words and breaks beside
+// the field in its first or last paragraph, a page break after its end among them, are kept as they are.
 import type { Named, WBlock, WPara } from "../wml/index.ts";
-import { attr, fieldName } from "../wml/index.ts";
-import { textContent, TOKEN } from "../xml/index.ts";
+import { attr, children, fieldName } from "../wml/index.ts";
+import { elementRange, textContent, TOKEN } from "../xml/index.ts";
 
 export interface TocSwitches {
   /** The heading levels collected, from and to, from 1; null when \o is absent. */
@@ -14,6 +15,8 @@ export interface TocSwitches {
   readonly styles: ReadonlyMap<string, number>;
   /** The levels whose entries show no page number. */
   readonly noPages: readonly [number, number] | null;
+  /** \u: a paragraph's own outline level collects it. */
+  readonly outline: boolean;
 }
 
 /** One entry as the field shows it now: its level, from its TOC style, and its words, page number apart. */
@@ -25,12 +28,17 @@ export interface OldEntry {
 }
 
 export interface TocField {
+  /** The token of its begin character. */
+  readonly begin: number;
   readonly instr: string;
   /** The paragraphs the field stands in, in order: the begin's to the end's, every one a sibling of the first. */
   readonly paras: readonly WPara[];
   readonly switches: TocSwitches;
   readonly entries: readonly OldEntry[];
-  /** Why a save does not update it: a switch it does not build, or a shape it does not write. */
+  /** The runs beside the field, before its begin in its first paragraph and after its end in its last, as markup. */
+  readonly before: string;
+  readonly after: string;
+  /** Why a save does not update it, in words that end a sentence: a switch it does not build, or a shape. */
   readonly unsupported: string | null;
 }
 
@@ -51,10 +59,12 @@ export function tocSwitches(instr: string): TocSwitches | string {
   let levels: readonly [number, number] | null = null;
   let noPages: readonly [number, number] | null = null;
   const styles = new Map<string, number>();
+  let outline = false;
   for (const [k, w] of words.entries()) {
     const s = /^\\(\w)$/u.exec(w)?.[1]?.toLowerCase();
     if (s === undefined) continue;
-    if (!BUILT.has(s)) return `its \\${s} switch`;
+    if (!BUILT.has(s)) return `its \\${s} switch builds a list a save does not make`;
+    if (s === "u") outline = true;
     if (s === "o") levels = range(argOf(words, k)) ?? [1, 9];
     if (s === "n") noPages = range(argOf(words, k)) ?? [1, 9];
     if (s === "t") {
@@ -64,7 +74,7 @@ export function tocSwitches(instr: string): TocSwitches | string {
     }
   }
   if (levels === null && styles.size === 0) levels = [1, 9];
-  return { levels, styles, noPages };
+  return { levels, styles, noPages, outline };
 }
 
 /** The paragraph that holds token `i`, or -1. */
@@ -101,13 +111,16 @@ function parasOf(blocks: readonly WBlock[], out: Map<number, WPara>): Map<number
   return out;
 }
 
+/** A page number as an entry shows one: digits, roman numerals, or a letter as Word counts pages in letters. */
+const PAGE_LABEL = /^(?:\d+|[ivxlcdm]+|[IVXLCDM]+|([a-z])\1*|([A-Z])\2*)$/u;
+
 /** An entry's level from its paragraph style's name, "toc 2", given by `styleName`. */
 function oldEntry(n: Named, para: WPara, from: number, to: number, name: string): OldEntry {
   const level = /^toc (\d)$/iu.exec(name)?.[1];
   const shown = textBetween(n, from, to);
   const cut = shown.lastIndexOf("⇥");
   const page = cut < 0 ? "" : shown.slice(cut + 1);
-  const words = /^\d+$/u.test(page) ? shown.slice(0, cut) : shown;
+  const words = PAGE_LABEL.test(page) ? shown.slice(0, cut) : shown;
   return {
     para,
     level: level === undefined ? null : Number(level),
@@ -171,8 +184,11 @@ function field(
     p = n.t.kind[next] === TOKEN.start && n.name[next] === "w:p" ? next : -1;
     if (p < 0) shape = "something other than a paragraph stands among its entries";
   }
-  if (textBetween(n, first, f.begin) !== "" || textBetween(n, end, n.t.pair[last] ?? last) !== "")
-    shape = "words stand beside it in its first or last paragraph";
+  const before = shape === null ? beside(n, first, f.begin, false) : "";
+  const after = shape === null ? beside(n, last, end, true) : "";
+  if (before === null || after === null)
+    shape = "something other than words and breaks stands beside it in its first or last paragraph";
+  if (shape === null && list.some((p) => p.sect >= 0)) shape = "a section break stands in it";
   const switches = tocSwitches(f.instr);
   const start = (p: WPara): number => (p.at === first ? Math.max(f.separate, f.begin) : p.at);
   const stop = (p: WPara): number => (p.at === last ? end : (n.t.pair[p.at] ?? p.at));
@@ -180,11 +196,53 @@ function field(
     .map((p) => oldEntry(n, p, start(p), stop(p), styleName(p)))
     .filter((e) => e.words !== "");
   return {
+    begin: f.begin,
     instr: f.instr,
     paras: list,
     switches:
-      typeof switches === "string" ? { levels: null, styles: new Map(), noPages: null } : switches,
+      typeof switches === "string"
+        ? { levels: null, styles: new Map(), noPages: null, outline: false }
+        : switches,
     entries,
+    before: before ?? "",
+    after: after ?? "",
     unsupported: typeof switches === "string" ? switches : shape,
   };
+}
+
+/** What a run beside the field may hold for a rebuild to keep it: words, tabs, breaks and their look. */
+const KEPT = new Set([
+  "w:rPr",
+  "w:t",
+  "w:tab",
+  "w:br",
+  "w:cr",
+  "w:sym",
+  "w:noBreakHyphen",
+  "w:softHyphen",
+  "w:lastRenderedPageBreak",
+]);
+
+/**
+ * The runs of paragraph `para` before the run that holds the field's character `at`, or with `after` the runs after
+ * it, as markup; a proofing mark among them is dropped. Null when anything else stands there, or shares that run.
+ */
+function beside(n: Named, para: number, at: number, after: boolean): string | null {
+  const items = children(n, para).flatMap((c) => (n.name[c] === "w:ins" ? children(n, c) : [c]));
+  let out = "";
+  let past = false;
+  for (const c of items) {
+    const name = n.name[c] ?? "";
+    if (name === "w:pPr") continue;
+    if (c <= at && at <= (n.t.pair[c] ?? c)) {
+      const own = (k: number): boolean => n.name[k] === "w:rPr" || n.name[k] === "w:fldChar";
+      if (name !== "w:r" || !children(n, c).every(own)) return null;
+      past = true;
+    } else if (past === after && name !== "w:proofErr") {
+      if (name !== "w:r" || !children(n, c).every((k) => KEPT.has(n.name[k] ?? ""))) return null;
+      const range = elementRange(n.t, c);
+      out += n.t.source.slice(range.from, range.to);
+    }
+  }
+  return out;
 }

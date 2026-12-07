@@ -37,6 +37,8 @@ export interface BodyLine {
   readonly anchor: string;
   readonly words: string;
   readonly row?: { readonly table: string; readonly repeats: boolean };
+  /** A # heading line. */
+  readonly heading?: true;
 }
 
 /** A ⟦table⟧ line's table, and whether its first row repeats on each page; null for any other line. */
@@ -71,9 +73,39 @@ export function folderLines(folder: string): BodyLine[] {
       const row =
         table !== null && table.table !== anchor && (goesOn || rest.startsWith("|")) ? table : null;
       const words = norm(rest.replace(/\]\{[^}]*\}/gu, ""));
-      out.push({ anchor, words, ...(row === null ? {} : { row }) });
+      const heading = !goesOn && /^#{1,9} /u.test(rest) ? { heading: true as const } : {};
+      out.push({ anchor, words, ...(row === null ? {} : { row }), ...heading });
     }
   return out;
+}
+
+/** A page number as a drawn line ends with one, its words made plain: digits, roman numerals or a letter. */
+const PAGE_NUMBER = /^(?:\d+|[ivxlcdm]+|[a-z])$/u;
+
+/** The words of a table of contents' entry line, ⟦field TOC: "Summary⇥2"⟧, before its own. */
+const ENTRY_LINE = "field toc ";
+
+/**
+ * Each page's lines less those that read as a heading line's words and a page number and match no entry line of the
+ * folder: a table of contents' entries where the folder shows the table as one line (a content control), which
+ * would match their heading's line instead.
+ */
+export function withoutEntries(pages: readonly PageText[], lines: readonly BodyLine[]): PageText[] {
+  const headings = new Set(lines.flatMap((l) => (l.heading === true ? [l.words] : [])));
+  const shown = new Set(
+    lines.flatMap((l) => (l.words.startsWith(ENTRY_LINE) ? [l.words.slice(ENTRY_LINE.length)] : [])),
+  );
+  const entry = (line: string): boolean => {
+    const words = norm(line);
+    const cut = words.lastIndexOf(" ");
+    return (
+      cut > 0 &&
+      PAGE_NUMBER.test(words.slice(cut + 1)) &&
+      headings.has(words.slice(0, cut)) &&
+      !shown.has(words)
+    );
+  };
+  return pages.map((p) => ({ page: p.page, lines: p.lines.filter((l) => !entry(l)) }));
 }
 
 const TextsSchema = z.strictObject({ texts: z.array(z.string()) });
