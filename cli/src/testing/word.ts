@@ -296,7 +296,9 @@ export function editStyles(file: string, edit: (xml: string) => string): void {
   if (!opened.ok) throw new Error(opened.refusal.detail);
   const part = "/word/styles.xml" as PartName;
   const read = partXml(opened.doc, part);
-  const r = replaceParts(opened.doc, [{ part, text: edit(read?.ok === true ? read.xml.text : "") }]);
+  const r = replaceParts(opened.doc, [
+    { part, text: edit(read?.ok === true ? read.xml.text : "") },
+  ]);
   if (!r.ok) throw new Error(r.refusal.detail);
   writeFileSync(file, savePackage(r.doc));
 }

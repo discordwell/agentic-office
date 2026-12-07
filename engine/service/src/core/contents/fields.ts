@@ -108,7 +108,12 @@ function oldEntry(n: Named, para: WPara, from: number, to: number, name: string)
   const cut = shown.lastIndexOf("⇥");
   const page = cut < 0 ? "" : shown.slice(cut + 1);
   const words = /^\d+$/u.test(page) ? shown.slice(0, cut) : shown;
-  return { para, level: level === undefined ? null : Number(level), words, page: words === shown ? "" : page };
+  return {
+    para,
+    level: level === undefined ? null : Number(level),
+    words,
+    page: words === shown ? "" : page,
+  };
 }
 
 /** The TOC fields of a story's top level, outside any pending deletion, each with its paragraphs and entries. */
@@ -150,9 +155,10 @@ function field(
   const parent = n.t.parent[first] ?? -1;
   const list: WPara[] = [];
   let shape: string | null = null;
-  for (let p = first; p >= 0; ) {
+  for (let p = first; p >= 0;) {
     const para = paras.get(p);
-    if (para === undefined || n.t.parent[p] !== parent) shape = "its paragraphs are not side by side";
+    if (para === undefined || n.t.parent[p] !== parent)
+      shape = "its paragraphs are not side by side";
     if (para !== undefined) list.push(para);
     if (p === last || shape !== null) break;
     // The next sibling element: past text and markers between them (a bookmark's end), stopping at the parent's end.
@@ -176,7 +182,8 @@ function field(
   return {
     instr: f.instr,
     paras: list,
-    switches: typeof switches === "string" ? { levels: null, styles: new Map(), noPages: null } : switches,
+    switches:
+      typeof switches === "string" ? { levels: null, styles: new Map(), noPages: null } : switches,
     entries,
     unsupported: typeof switches === "string" ? switches : shape,
   };

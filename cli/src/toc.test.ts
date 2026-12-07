@@ -69,7 +69,9 @@ const entriesOf = (lines: readonly string[]): string[] =>
 const readme = (file: string): string => readFileSync(join(`${file}.ao`, "README.md"), "utf8");
 /** The heading "What we ran" renamed in the body. */
 const renamed = (lines: string[]): string[] =>
-  lines.map((l) => l.replace("] What we ran", "] What we did").replace("## What we ran", "## What we did"));
+  lines.map((l) =>
+    l.replace("] What we ran", "] What we did").replace("## What we ran", "## What we did"),
+  );
 
 describe("a table of contents", () => {
   it("says it is out of date, and a save rebuilds its entries from the headings", async () => {
@@ -112,7 +114,8 @@ describe("a table of contents", () => {
     ]);
     await runAo(["open", file], {});
     expect(readme(file)).toContain("Each save that changes the file keeps the table of contents");
-    const toc = (xml: string): string => xml.slice(xml.indexOf("Contents"), xml.indexOf("Words of"));
+    const toc = (xml: string): string =>
+      xml.slice(xml.indexOf("Contents"), xml.indexOf("Words of"));
     const before = toc(mainXml(file));
     editBody(file, (lines) => lines.map((l) => l.replace("Last words.", "The last words.")));
     const saved = await runAo(["save", file], {});

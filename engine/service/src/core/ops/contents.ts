@@ -10,13 +10,7 @@ import { tocFields, type TocField } from "../contents/fields.ts";
 import { replaceParts } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { deletedParagraph } from "../revisions/write/runs.ts";
-import {
-  closeRevision,
-  markRevision,
-  newRun,
-  openRevision,
-  wAt,
-} from "../revisions/write/xml.ts";
+import { closeRevision, markRevision, newRun, openRevision, wAt } from "../revisions/write/xml.ts";
 import type { Definition } from "../styles/define.ts";
 import { paragraphStyleName } from "../styles/index.ts";
 import { child, children, type Named, type WDoc, type WPara } from "../wml/index.ts";
@@ -100,7 +94,8 @@ function lookOf(c: Context, n: Named, w: W, f: TocField, level: number, defines:
   const run =
     any === null
       ? -1
-      : (children(n, any.para.at).find((r) => n.name[r] === "w:r" && child(n, r, "w:t") >= 0) ?? -1);
+      : (children(n, any.para.at).find((r) => n.name[r] === "w:r" && child(n, r, "w:t") >= 0) ??
+        -1);
   const rPr = run < 0 ? -1 : child(n, run, "w:rPr");
   const inner = kept(n, rPr, ["w:rPrChange"]);
   return { pPr: props, rPr: inner === "" ? "" : `<w:rPr>${inner}</w:rPr>` };
@@ -131,7 +126,11 @@ function rebuilt(
   const last = f.paras.at(-1);
   const alone = last !== undefined && !f.entries.some((e) => e.para === last) && f.paras.length > 1;
   const end = out.length - 1;
-  if (alone) out.push({ pPr: kept(n, child(n, last.at, "w:pPr"), ["w:rPr", "w:pPrChange"]), runs: fld("end") });
+  if (alone)
+    out.push({
+      pPr: kept(n, child(n, last.at, "w:pPr"), ["w:rPr", "w:pPrChange"]),
+      runs: fld("end"),
+    });
   else out[end] = { pPr: out[end]?.pPr ?? "", runs: `${out[end]?.runs ?? ""}${fld("end")}` };
   return out;
 }
@@ -140,14 +139,22 @@ const paragraph = (w: W, p: NewPara, mark: string, runs: string): string =>
   `<${w.el("p")}><${w.el("pPr")}>${p.pPr}${mark}</${w.el("pPr")}>${runs}</${w.el("p")}>`;
 
 /** The texts the view reads for the rebuilt paragraphs, from a draft that holds them in place of the old. */
-function textsOf(c: Context, part: PartName, n: Named, f: TocField, paras: readonly NewPara[]): string[] | null {
+function textsOf(
+  c: Context,
+  part: PartName,
+  n: Named,
+  f: TocField,
+  paras: readonly NewPara[],
+): string[] | null {
   const first = f.paras[0];
   const last = f.paras.at(-1);
   if (first === undefined || last === undefined) return null;
   const w = wAt(n.t, first.at);
   const xml = paras.map((p) => paragraph(w, p, "", p.runs)).join("");
   const at = { from: elementRange(n.t, first.at).from, to: elementRange(n.t, last.at).to };
-  const r = replaceParts(c.state.doc, [{ part, text: spliceXml(n.t.source, [{ ...at, text: xml }]) }]);
+  const r = replaceParts(c.state.doc, [
+    { part, text: spliceXml(n.t.source, [{ ...at, text: xml }]) },
+  ]);
   if (!r.ok) return null;
   const before = c.bound.stories.find((s) => s.story.scope === "body")?.story.blocks ?? [];
   const from = before.findIndex((b) => b.source.k === "p" && b.source.para.at === first.at);
@@ -155,7 +162,12 @@ function textsOf(c: Context, part: PartName, n: Named, f: TocField, paras: reado
   return now.slice(from, from + paras.length).map((b) => (b.body.k === "text" ? b.body.text : ""));
 }
 
-export function resolveContents(c: Context, op: UpdateToc, index: number, id: OpId): Found<ContentsPlan> {
+export function resolveContents(
+  c: Context,
+  op: UpdateToc,
+  index: number,
+  id: OpId,
+): Found<ContentsPlan> {
   const story = c.wdoc.stories.find((s) => s.scope === "body");
   const bound = c.bound.stories.find((s) => s.story.scope === "body");
   if (story === undefined || bound === undefined)
@@ -173,11 +185,14 @@ export function resolveContents(c: Context, op: UpdateToc, index: number, id: Op
       const k = bound.story.blocks.findIndex((b) => b.source.k === "p" && b.source.para === p);
       const b = bound.story.blocks[k];
       const anchor = bound.anchors[k];
-      return b === undefined || anchor === undefined ? [] : [{ anchor, text: b.body.k === "text" ? b.body.text : "" }];
+      return b === undefined || anchor === undefined
+        ? []
+        : [{ anchor, text: b.body.k === "text" ? b.body.text : "" }];
     });
     const first = f.paras[0]?.at ?? -1;
     const control = bound.story.blocks.findIndex(
-      (b) => b.source.k === "sdt" && b.source.sdt.at < first && first < (n.t.pair[b.source.sdt.at] ?? 0),
+      (b) =>
+        b.source.k === "sdt" && b.source.sdt.at < first && first < (n.t.pair[b.source.sdt.at] ?? 0),
     );
     const texts = control >= 0 ? [] : textsOf(c, story.part, n, f, paras);
     if (texts === null) continue;
@@ -215,7 +230,12 @@ export function writeContents(w: Writer, wdoc: WDoc, plan: ContentsPlan): void {
     const xml = f.paras
       .map((p) => {
         const mark = `<${x.el("rPr")}>${markRevision(x, "ins", w.ids, w.ctx.stamp)}</${x.el("rPr")}>`;
-        return paragraph(x, p, mark, `${openRevision(x, "ins", w.ids, w.ctx.stamp)}${p.runs}${closeRevision(x, "ins")}`);
+        return paragraph(
+          x,
+          p,
+          mark,
+          `${openRevision(x, "ins", w.ids, w.ctx.stamp)}${p.runs}${closeRevision(x, "ins")}`,
+        );
       })
       .join("");
     const at = elementRange(n.t, last.at).to;
@@ -224,7 +244,8 @@ export function writeContents(w: Writer, wdoc: WDoc, plan: ContentsPlan): void {
       w.effect.changed.push({ op: plan.op, anchor: f.control, before: "", after: "" });
       continue;
     }
-    for (const b of f.blocks) w.effect.deleted.push({ op: plan.op, anchor: b.anchor, text: b.text });
+    for (const b of f.blocks)
+      w.effect.deleted.push({ op: plan.op, anchor: b.anchor, text: b.text });
     let prior = f.blocks.at(-1)?.anchor ?? null;
     f.texts.forEach((text, k) => {
       const anchor = mintForOp(w.ctx.proposal, plan.op, k, w.issued);

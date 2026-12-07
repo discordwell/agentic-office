@@ -281,7 +281,12 @@ export async function aoSave(
   return close ? closedAfter(file, s) : s;
 }
 
-async function saved(file: string, asked: Asked, env: NodeJS.ProcessEnv, limit: Limit): Promise<Said> {
+async function saved(
+  file: string,
+  asked: Asked,
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<Said> {
   const p = pathsOf(file);
   const why = cannotOpen(p);
   if (why !== null) return said(2, why);
@@ -339,7 +344,9 @@ async function saved(file: string, asked: Asked, env: NodeJS.ProcessEnv, limit: 
   const held = result.outcome === "partial" ? heldIn(result.problems) : new Set<string>();
   const lay = () => laidOutAgain(p, held, new Set(t.base.keys()));
   const { laid, line } =
-    after === before ? { laid: await lay(), line: null } : await contentsPass(p, before, lay, env, limit);
+    after === before
+      ? { laid: await lay(), line: null }
+      : await contentsPass(p, before, lay, env, limit);
   const { written: again, dropped, gone } = laid;
   const ok =
     unchecked.length === 0 &&

@@ -46,7 +46,8 @@ export function documentLanguage(doc: OpenDocument): string | undefined {
 /** A w:lang element's w:val set to `to`: the value replaced in place, or the attribute added. */
 export function langValSplice(n: Named, lang: number, to: string): XmlSplice {
   const val = attributesOf(n.t, lang).find((a) => /(?:^|:)val$/u.test(a.name));
-  if (val !== undefined) return { from: val.valueStart, to: val.valueEnd, text: escapeAttribute(to) };
+  if (val !== undefined)
+    return { from: val.valueStart, to: val.valueEnd, text: escapeAttribute(to) };
   const at = n.t.nameEnd[lang] ?? 0;
   return { from: at, to: at, text: ` ${prefixed(n, lang, "val")}="${escapeAttribute(to)}"` };
 }
@@ -98,7 +99,8 @@ function defaultSplice(n: Named, to: string): XmlSplice {
   if (defaults >= 0) return { ...elementRange(n.t, defaults), text: block };
   // w:docDefaults is the styles part's first child.
   const first = children(n, n.t.root)[0];
-  const at = first === undefined ? (n.t.start[n.t.pair[n.t.root] ?? 0] ?? 0) : (n.t.start[first] ?? 0);
+  const at =
+    first === undefined ? (n.t.start[n.t.pair[n.t.root] ?? 0] ?? 0) : (n.t.start[first] ?? 0);
   return { from: at, to: at, text: block };
 }
 

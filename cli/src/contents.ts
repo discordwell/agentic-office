@@ -53,7 +53,10 @@ export async function linePages(
       limit.left(),
     );
     if (!drawn.ok) return null;
-    const pages = drawn.value.pages.map((g) => ({ page: g.page, lines: g.lines.map((l) => l.text) }));
+    const pages = drawn.value.pages.map((g) => ({
+      page: g.page,
+      lines: g.lines.map((l) => l.text),
+    }));
     drawn.value.close();
     const lines = folderLines(p.folder);
     const spans = pageSpans(bodyLinesOf(pages), lines);

@@ -76,5 +76,10 @@ export function contentsCurrent(doc: OpenDocument): boolean[] {
   const name = (p: WPara): string => paragraphStyleName(view.wdoc.sheet, p.styleId);
   return tocFields(story.named, story.blocks, name)
     .filter((f) => f.unsupported === null)
-    .map((f) => showsNow(f, wantedEntries(f, blocks, () => undefined, null)));
+    .map((f) =>
+      showsNow(
+        f,
+        wantedEntries(f, blocks, () => undefined, null),
+      ),
+    );
 }

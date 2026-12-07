@@ -78,7 +78,9 @@ describe("the document's language", () => {
     const main = mainXml(file);
     const changes = main.match(/<w:rPrChange [^>]*w:author="Dana Okafor"[^>]*>/gu) ?? [];
     expect(changes).toHaveLength(2);
-    expect(main).toMatch(/<w:rPrChange [^>]*><w:rPr><w:lang w:val="en-GB"\/><\/w:rPr><\/w:rPrChange>/u);
+    expect(main).toMatch(
+      /<w:rPrChange [^>]*><w:rPr><w:lang w:val="en-GB"\/><\/w:rPr><\/w:rPrChange>/u,
+    );
     expect(langs(mainXml(file, "/word/styles.xml"))).not.toContain("en-GB");
   });
 
