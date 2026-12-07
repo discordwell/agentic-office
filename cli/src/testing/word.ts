@@ -190,11 +190,23 @@ export interface StoryPart {
   readonly rels?: string;
 }
 
+/** More of a test file: its footnotes (note k with id k, from 1), and its core properties' title and more. */
+export interface MoreParts {
+  readonly notes?: readonly string[];
+  readonly title?: string;
+  readonly props?: WordProps;
+}
+
 /**
- * `name` with this body, which holds every section's properties and their references (w and r bound), and these
- * header and footer parts.
+ * `name` with this body, which holds every section's properties and their references (w and r bound), these
+ * header and footer parts, and `more`.
  */
-export function wordFileWithParts(name: string, body: string, parts: readonly StoryPart[]): string {
+export function wordFileWithParts(
+  name: string,
+  body: string,
+  parts: readonly StoryPart[],
+  more: MoreParts = {},
+): string {
   const opened = openPackage(docxStarter("a4"), DEFAULT_LIMITS);
   if (!opened.ok) throw new Error(opened.refusal.detail);
   const doc = opened.doc;
@@ -241,8 +253,32 @@ export function wordFileWithParts(name: string, body: string, parts: readonly St
           ]),
     ]),
   ];
-  const r = replaceParts(doc, edits);
+  let r = replaceParts(doc, edits);
   if (!r.ok) throw new Error(r.refusal.detail);
+  // Each step edits the relationships or the content types the step before wrote, so each goes on the last's result.
+  const { notes, title, props } = more;
+  const steps: ((d: OpenDocument) => PartEdit[])[] = [
+    ...(notes === undefined ? [] : [(d: OpenDocument) => noteEdits(d, dir, notes)]),
+    ...(title === undefined
+      ? []
+      : [
+          (d: OpenDocument): PartEdit[] => [
+            {
+              part: CONTENT_TYPES_PART,
+              text: added(
+                d,
+                CONTENT_TYPES_PART,
+                '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>',
+              ),
+            },
+            ...propertyEdits(d, title, props ?? {}),
+          ],
+        ]),
+  ];
+  for (const step of steps) {
+    r = replaceParts(r.doc, step(r.doc));
+    if (!r.ok) throw new Error(r.refusal.detail);
+  }
   return written(name, savePackage(r.doc));
 }
 
