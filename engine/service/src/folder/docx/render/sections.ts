@@ -126,5 +126,5 @@ export function sectionLines(
  */
 export const sectionsSaid = (ownable: boolean): string =>
   ownable
-    ? "A section's page setup is in the [ ] of the line where it ends, its ⟦section break⟧ or ⟦end of the document⟧: landscape turns its margins too; own footer or own header copies the one before into header-footer.md, to edit. A new [landscape] ⟦section break · next page⟧ line ends a section there, the next lines on a new page; deleting one joins it to the next."
+    ? "A section's page setup is in the [ ] of the line where it ends, its ⟦section break⟧ or ⟦end of the document⟧: landscape turns its margins too; own footer or own header copies the one before into header-footer.md, to edit. A new [landscape] ⟦section break · next page⟧ line ends a section there; deleting one joins it to the next."
     : "A section's page setup is in the [ ] of the line where it ends, its ⟦section break⟧ or ⟦end of the document⟧; set landscape and its margins rotate with it. A new [landscape] ⟦section break · next page⟧ line ends a section there, the next lines on a new page, same header and footer; deleting a ⟦section break⟧ line joins its section to the next.";
