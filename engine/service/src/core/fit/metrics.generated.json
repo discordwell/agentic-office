@@ -1,6 +1,6 @@
 {
   "about": "Font metrics: pack 1, the common Microsoft faces with the open clones that share their widths, and pack 2, more faces measured through their clones.",
-  "sha256": "90ea7ea1ba077790a24070ffaefc84e02ec01d969f43781b2e2d2ba30cf9cce3",
+  "sha256": "bab7c4e8358a936e5562150ae35a50a2d1ed6935ad051a95355dbc59d9573e0b",
   "ranges": [
     [32, 95],
     [160, 224],
