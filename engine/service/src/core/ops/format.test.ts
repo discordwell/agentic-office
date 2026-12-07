@@ -132,12 +132,12 @@ describe("set_list", () => {
     const r1 = apply(b, [{ op: "set_list", anchor: a, like: anchorOf(b, "The clinic") }]);
     expect(r1).toMatchObject({
       ok: false,
-      reason: { code: "invalid_input", issues: [{ path: "formats[0].like" }] },
+      reason: { code: "invalid_input", issues: [{ path: "ops[0].like" }] },
     });
     const r2 = apply(b, [{ op: "set_list", anchor: a, like: anchorOf(b, "first"), level: 5 }]);
     expect(r2).toMatchObject({
       ok: false,
-      reason: { code: "invalid_input", issues: [{ path: "formats[0].level" }] },
+      reason: { code: "invalid_input", issues: [{ path: "ops[0].level" }] },
     });
   });
 });
