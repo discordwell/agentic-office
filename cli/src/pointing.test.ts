@@ -106,15 +106,13 @@ describe("a save takes out the break of the section that holds the header", () =
 });
 
 describe("a save names what it leaves pointing at nothing, with what to write", () => {
-  it("a kept table of contents whose headings it took out", async () => {
+  it("not a table of contents whose headings it took out: the save brings it to those left", async () => {
     const file = await opened();
     editBody(file, (ls) => ls.filter((l) => !/# Plants|# Water/u.test(l)));
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(0);
-    const contents = lineWith(file, "⟦table of contents");
-    expect(pointing(saved.text)).toEqual([
-      expect.stringMatching(new RegExp(`^- body\\.md line ${contents}: .*delete its line`, "u")),
-    ]);
+    expect(pointing(saved.text)).toEqual([]);
+    expect(saved.text).toContain("The table of contents was updated to the headings");
     // Without the table, the first section holds nothing: its break goes too.
     editBody(file, (ls) =>
       ls.filter((l) => !l.includes("⟦table of contents") && !l.includes(PORTRAIT_BREAK)),

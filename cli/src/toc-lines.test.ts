@@ -33,10 +33,9 @@ describe("a table of contents outside a control", () => {
     expect(saved.text).toContain(
       `body.md line ${water}: This line is one of the 3 lines of one ⟦field TOC⟧, which a save deletes whole or not at all: delete every line that holds it, or put this one back.`,
     );
-    // The heading went, so the table's entry for it now points at nothing, and the receipt says so.
-    expect(saved.text).toMatch(
-      /Left pointing at nothing by this save:\n- body\.md line \d+: the table of contents lists 1 of its 3 headings/u,
-    );
+    // The heading went, and the save brings the table to the headings left: no entry points at nothing.
+    expect(saved.text).not.toContain("Left pointing at nothing");
+    expect(saved.text).toContain("The table of contents was updated to the headings");
   });
 
   it("goes whole when every line of it is taken out", async () => {
