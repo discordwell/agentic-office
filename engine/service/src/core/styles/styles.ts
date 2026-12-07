@@ -163,22 +163,35 @@ export function styleBorders(sheet: StyleSheet, id: string | null): Borders {
   );
 }
 
-/** The heading level, 1 to 9, from the direct outline level, the style chain's, or a built-in heading style. */
+/** An outline level as a heading level: 0 to 8 are levels 1 to 9, 9 is body text (0); any other value says nothing. */
+const levelOf = (v: number | null): number | null =>
+  v === null || v < 0 || v > 9 ? null : v === 9 ? 0 : v + 1;
+
+/**
+ * The heading level a paragraph style gives, 1 to 9: the outline level of the nearest style of its chain that states
+ * one, where body text (9) is none and stops the chain, as Word's "TOC Heading" on Heading 1 does; else a built-in
+ * heading style's level.
+ */
+export function styleHeadingLevel(sheet: StyleSheet, pStyle: string | null): number | null {
+  const chain = styleChain(sheet, pStyle);
+  for (let k = chain.length - 1; k >= 0; k--) {
+    const lvl = levelOf(chain[k]?.outlineLvl ?? null);
+    if (lvl !== null) return lvl === 0 ? null : lvl;
+  }
+  const own = chain.at(-1);
+  const m = /^heading ([1-9])$/i.exec(own?.name ?? "") ?? /^Heading([1-9])$/.exec(pStyle ?? "");
+  return m === null ? null : Number(m[1]);
+}
+
+/** The heading level, 1 to 9: the paragraph's own outline level, body text (9) included, else its style's. */
 export function headingLevel(
   sheet: StyleSheet,
   pStyle: string | null,
   directOutline: number | null,
 ): number | null {
-  const valid = (v: number | null): v is number => v !== null && v >= 0 && v <= 8;
-  if (valid(directOutline)) return directOutline + 1;
-  const chain = styleChain(sheet, pStyle);
-  for (let k = chain.length - 1; k >= 0; k--) {
-    const lvl = chain[k]?.outlineLvl ?? null;
-    if (valid(lvl)) return lvl + 1;
-  }
-  const own = chain.at(-1);
-  const m = /^heading ([1-9])$/i.exec(own?.name ?? "") ?? /^Heading([1-9])$/.exec(pStyle ?? "");
-  return m === null ? null : Number(m[1]);
+  const own = levelOf(directOutline);
+  if (own !== null) return own === 0 ? null : own;
+  return styleHeadingLevel(sheet, pStyle);
 }
 
 /**

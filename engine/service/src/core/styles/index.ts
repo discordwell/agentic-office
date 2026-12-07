@@ -61,6 +61,7 @@ export {
   readNumPr,
   readStyles,
   styleChain,
+  styleHeadingLevel,
   styleNumbering,
   styleBorders,
   styleParaProps,
