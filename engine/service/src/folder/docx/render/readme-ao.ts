@@ -15,7 +15,7 @@ export const TABLES_AO =
   "A row line is | cell | cell |, ¶ between a cell's paragraphs, each after the first behind its {anchor}. New row lines where no table is make a table, with a ⟦table⟧ line the save adds.";
 /** A table cell's fill and vertical merge (render/lines.ts, diff/cell-looks.ts); said where the document has a table. */
 export const CELLS_AO =
-  "A cell's [shaded D9EAD3] is its fill; type ⟨merged above⟩ to merge a cell into the one above, | | to split it.";
+  "A cell's [shaded D9EAD3] is its fill; ⟨merged above⟩ merges it into the cell above, | | splits it.";
 /**
  * An operation's words where the guide says the rest in a sentence of its own (SPACING_AO, OWN_LOOK_AO, LISTS_AO, and
  * styles.md's file properties line).
