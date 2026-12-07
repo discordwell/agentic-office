@@ -16,6 +16,7 @@ import {
   aoModeLine,
   CAN_AO,
   CELLS_AO,
+  contentsAo,
   KEEP_LOOK_AO,
   LINES_AO,
   LISTS_AO,
@@ -59,6 +60,8 @@ export interface ReadmeFacts {
   readonly dates?: readonly { readonly name: string; readonly format: string }[];
   /** The body's lines show each section's page setup (sections.ts). */
   readonly sections?: boolean;
+  /** Whether each table of contents a save updates shows its headings now. */
+  readonly contents?: readonly boolean[];
 }
 
 /** How a body line cites a source where a host writes citations: the marker and what a save does. */
@@ -293,7 +296,10 @@ function saveLines(facts: ReadmeFacts): string[] {
   const can = [
     ...(has("replace_text") ? ["change text"] : []),
     ...addOrDelete(has),
-    ...CAN.filter(([op]) => has(op)).map(([op, words]) => (ao ? (CAN_AO[op] ?? words) : words)),
+    ...CAN.filter(([op]) => has(op)).flatMap(([op, words]) => {
+      const said = ao && op in CAN_AO ? CAN_AO[op] : words;
+      return said === null || said === undefined ? [] : [said];
+    }),
   ];
   const cannot = [
     ...CANNOT.filter(([op]) => !has(op)).map(([, words]) => words),
@@ -362,6 +368,7 @@ export function renderReadme(facts: ReadmeFacts): string {
     ...(facts.expressible.has("set_style") ? [voiced(ao).tags, ao ? KEEP_LOOK_AO : KEEP_LOOK] : []),
     ...(facts.expressible.has("set_paragraph") ? [voiced(ao).spacing, voiced(ao).own] : []),
     ...sectionLines(facts),
+    ...(ao ? contentsAo(facts.contents ?? []) : []),
     ...(facts.expressible.has("insert_blocks") && facts.expressible.has("delete_blocks")
       ? [ao ? MOVES_AO : MOVES, REWRITE]
       : []),

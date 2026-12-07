@@ -25,7 +25,8 @@ export type DocOp =
   | SetCustomXml
   | SetCheck
   | SetProperties
-  | SetSection;
+  | SetSection
+  | UpdateToc;
 /** The format writes (doc.format), each recorded as a formatting revision in tracked mode. */
 export type FormatOp = SetStyle | SetList | FormatRuns | SetParagraph;
 /** The comment writes. Comments are not revisions: no tracked change records them. */
@@ -356,6 +357,10 @@ export interface SetCheck {
 /**
  * The file's own properties Word shows in File > Info: the title, author and last editor in docProps/core.xml, the
  * company in docProps/app.xml. A field left out stays as it is; "" empties it. Not a revision, as Word tracks none.
+ * `language`, a language tag such as "en-US": the document's proofing language, as Word's Set Proofing Language for
+ * the whole document sets it. The default (styles.xml's w:docDefaults) and each style that carried the old one take
+ * it untracked; each run that carried the old one takes it as a format change, tracked in tracked mode. A run marked
+ * in another language keeps it.
  */
 export interface SetProperties {
   readonly op: "set_properties";
@@ -363,6 +368,17 @@ export interface SetProperties {
   readonly author?: string;
   readonly lastModifiedBy?: string;
   readonly company?: string;
+  readonly language?: string;
+}
+/**
+ * Word's Update Table on each table of contents of the body whose entries no longer match the headings it collects:
+ * its entries rebuilt from those headings, as its field's switches say, with page numbers. `pages`: each heading's
+ * page as a layout drew it; a heading it leaves out keeps the number its old entry showed, or takes the one before.
+ * Tracked as Word tracks an update: the old entries deleted, the new inserted. Alone in its batch.
+ */
+export interface UpdateToc {
+  readonly op: "update_toc";
+  readonly pages?: readonly { readonly anchor: AnchorId; readonly page: number }[];
 }
 /** Writes, or with null removes, one entry of the custom XML data part whose root is in `namespace`. */
 export interface SetCustomXml {
@@ -380,6 +396,8 @@ export const BOOKMARK_NAME: RegExp = /^\p{L}[\p{L}\p{Nd}_]{0,39}$/u;
 /** What a name that fails BOOKMARK_NAME is told, by the op's schema and by the core's writer alike. */
 export const BOOKMARK_NAME_RULE =
   "a letter, then letters, digits and underscores, 40 characters at most, as Word keeps";
+/** A language tag as Word writes one in w:lang: a language, then a region or script, as "en-US" or "sr-Latn-RS". */
+export const LANGUAGE_TAG: RegExp = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/u;
 const CITE_BOOKMARK = /^bc([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/iu;
 /**
  * Carrier 1 of a citation: the bookmark around the cited words, named "bc" and the binding id's 32 hex digits, 34

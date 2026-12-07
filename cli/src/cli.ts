@@ -239,7 +239,7 @@ async function byFormat(
     return pdfClose(file, discard);
   }
   if (verb === "open") return aoOpen(file, asked, fresh);
-  if (verb === "save") return aoSave(file, asked, close);
+  if (verb === "save") return aoSave(file, asked, close, env, limit);
   if (verb === "undo") return aoUndo(file);
   if (verb === "look") return aoLook(file, out ?? null, env, { ...WHOLE, pages: some }, limit);
   return aoClose(file, discard);

@@ -36,8 +36,9 @@ import type {
   SetParagraph,
   SetStyle,
   SetTable,
+  UpdateToc,
 } from "@agentic-office/types";
-import { BOOKMARK_NAME, BOOKMARK_NAME_RULE, HIGHLIGHTS } from "@agentic-office/types";
+import { BOOKMARK_NAME, BOOKMARK_NAME_RULE, HIGHLIGHTS, LANGUAGE_TAG } from "@agentic-office/types";
 import { RevisionKindSchema, type RevisionKind } from "./revisions.ts";
 import { PageLayoutSchema, SetSectionSchema } from "./section-ops.ts";
 import { AnchorIdSchema, DraftRevSchema, opt, OpIdSchema, RevisionKeySchema } from "./schemas.ts";
@@ -233,6 +234,7 @@ export const SetPropertiesSchema: Schema<SetProperties> = z.strictObject({
   author: opt(z.string()),
   lastModifiedBy: opt(z.string()),
   company: opt(z.string()),
+  language: opt(z.string().regex(LANGUAGE_TAG)),
 });
 export const SetStyleSchema: Schema<SetStyle> = z.strictObject({
   op: z.literal("set_style"),
@@ -343,6 +345,12 @@ export const SetTableSchema: Schema<SetTable> = z.strictObject({
   headerRow: opt(z.boolean()),
   cells: opt(z.array(CellSetSchema).min(1)),
 });
+export const UpdateTocSchema: Schema<UpdateToc> = z.strictObject({
+  op: z.literal("update_toc"),
+  pages: opt(
+    z.array(z.strictObject({ anchor: AnchorIdSchema, page: z.number().int().min(1) })).max(5000),
+  ),
+});
 export const DocOpSchema: Schema<DocOp> = z.union([
   ReplaceTextSchema,
   InsertBlocksSchema,
@@ -367,6 +375,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   SetCheckSchema,
   SetPropertiesSchema,
   SetSectionSchema,
+  UpdateTocSchema,
 ]);
 export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "replace_text",
@@ -392,6 +401,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "set_check",
   "set_properties",
   "set_section",
+  "update_toc",
 ];
 export const OpBatchSchema: Schema<OpBatch> = z.strictObject({
   base: DraftRevSchema,

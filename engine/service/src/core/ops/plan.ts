@@ -4,6 +4,7 @@
 import type { ApplyContext, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
 import { resolveComment, type CommentPlan } from "../comments/resolve.ts";
+import { resolveContents, type ContentsPlan } from "./contents.ts";
 import { constructClash, resolveConstruct, type ConstructPlan } from "../constructs/index.ts";
 import type { Region } from "./diff.ts";
 import { resolveDelete, wholeOf, type DeletePlan, type DeleteTarget } from "./delete.ts";
@@ -28,7 +29,8 @@ export type Plan =
   | TableInsertPlan
   | TableFormatPlan
   | ConstructPlan
-  | SectionPlan;
+  | SectionPlan
+  | ContentsPlan;
 export interface Numbered {
   readonly op: DocOp;
   readonly id: OpId;
@@ -253,8 +255,23 @@ const COMMENT_OPS = new Set<DocOp["op"]>([
   "delete_comment",
 ]);
 
-/** Comment writes go in a call of their own: they place markers in runs a text edit would rewrite. */
+/**
+ * Comment writes go in a call of their own: they place markers in runs a text edit would rewrite. So does a table of
+ * contents' update, which reads the headings as the batches before it left them.
+ */
 function mixed(ops: readonly Numbered[]): RefusalReason | null {
+  if (ops.length > 1 && ops.some((n) => n.op.op === "update_toc"))
+    return {
+      code: "invalid_input",
+      issues: [
+        {
+          path: "ops",
+          problem: "update_toc beside other operations",
+          expected: "update_toc alone in its batch",
+          didYouMean: null,
+        },
+      ],
+    };
   const comments = ops.filter((n) => COMMENT_OPS.has(n.op.op)).length;
   if (comments === 0 || comments === ops.length) return null;
   return {
@@ -276,6 +293,7 @@ function resolveOne(c: Context, n: Numbered, index: number, ctx: ApplyContext) {
   if (op.op === "insert_blocks") return resolveInsert(c, op, index, id);
   if (op.op === "delete_blocks") return resolveDelete(c, op, index, id);
   if (op.op === "set_section") return resolveSection(c, op, index, id, ctx.mode === "tracked");
+  if (op.op === "update_toc") return resolveContents(c, op, index, id);
   if (op.op === "revert_ops" || op.op === "review_revisions") return null;
   return resolveWrite(c, op, index, id);
 }
@@ -286,7 +304,8 @@ type Routed =
   | "delete_blocks"
   | "revert_ops"
   | "review_revisions"
-  | "set_section";
+  | "set_section"
+  | "update_toc";
 
 /** A comment, format or construct operation resolved. */
 function resolveWrite(c: Context, op: Exclude<DocOp, { op: Routed }>, index: number, id: OpId) {

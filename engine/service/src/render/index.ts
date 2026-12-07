@@ -3,7 +3,7 @@
 // OpenDocument file.
 export { cachedConverter } from "./cache.ts";
 export { officeConverter, ROUTE, type ConvertInput, type OfficeConverter } from "./convert.ts";
-export { renderPages, type DrawDeps } from "./draw.ts";
+export { openDrawing, renderPages, type DrawDeps } from "./draw.ts";
 export { ooxmlConverter, ooxmlWhenFree, type OoxmlConverter, type OoxmlResult } from "./ooxml.ts";
 export {
   comparePages,

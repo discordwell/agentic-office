@@ -17,13 +17,13 @@ export const TABLES_AO =
 export const CELLS_AO =
   "A cell's [shaded D9EAD3] is its fill; ⟨merged above⟩ merges it into the cell above, | | splits it.";
 /**
- * An operation's words where the guide says the rest in a sentence of its own (SPACING_AO, OWN_LOOK_AO, LISTS_AO, and
- * styles.md's file properties line).
+ * An operation's words where the guide says the rest in a sentence of its own (SPACING_AO, OWN_LOOK_AO, and styles.md's
+ * file properties line); null where that sentence says it all (LISTS_AO).
  */
-export const CAN_AO: Partial<Record<DocOp["op"], string>> = {
+export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   set_paragraph: "space, border and shade paragraphs",
-  set_list: "make list items",
-  set_properties: "set the file's title and author",
+  set_list: null,
+  set_properties: "set the file's properties and language",
 };
 export const TAGS_AO =
   "A line takes the style named in [ ] at its start, as [Title]; a built-in style the document lacks is added.";
@@ -53,6 +53,18 @@ export const MOVES_AO =
  */
 export const POINT_AO =
   "When you track your edits, the file has comments or is not final, or comments are asked for, put a point the user or a reviewer must settle in a comment where it applies, even unasked; else in your reply.";
+
+/** Where the body holds a table of contents ao updates (ao/contents.ts): whether each shows its headings now. */
+export const contentsAo = (current: readonly boolean[]): string[] =>
+  current.length === 0
+    ? []
+    : current.every((c) => c)
+      ? [
+          "Each save that changes the file keeps the table of contents to the headings and their pages; never write its lines.",
+        ]
+      : [
+          "The table of contents is out of date: the next save that changes the file brings it to the headings and their pages; never write its lines.",
+        ];
 
 /** The agentic office's save, said once in place of the closing: no claim, no turn. */
 export const AO_SAVE: readonly string[] = [

@@ -164,6 +164,7 @@ function opLines(
     set_check: "ticked a box on ",
     set_properties: "set the file's properties ",
     set_section: "set the page setup of ",
+    update_toc: "updated the table of contents ",
   }[a.kind];
   // Each item names what became of it: an atom in place or deleted, other authors' changes untouched.
   const kept = e.kept.length === 0 ? "" : ` · ${e.kept.join(", ")}`;

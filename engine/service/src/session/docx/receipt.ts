@@ -117,6 +117,7 @@ function laterAsked(
     case "set_properties":
     case "set_table":
     case "set_section":
+    case "update_toc":
       return constructAsked(op, id, before, after, effect);
   }
 }

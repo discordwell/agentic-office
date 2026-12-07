@@ -118,12 +118,15 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
   add_bookmark: (op) => [...span(op), op.name],
   set_custom_xml: (op) => [op.op, op.namespace, op.key, op.value],
   set_check: (op) => [op.op, op.anchor, op.box, op.checked],
+  update_toc: (op) => [op.op, op.pages?.map((p) => [p.anchor, p.page]) ?? null],
   set_properties: (op) => [
     op.op,
     op.title ?? null,
     op.author ?? null,
     op.lastModifiedBy ?? null,
     op.company ?? null,
+    // Only when present, so an op without it keeps the key it had.
+    ...(op.language === undefined ? [] : [op.language]),
   ],
   set_section: (op) => [op.op, op.anchor, setupKey(op)],
 };

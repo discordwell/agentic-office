@@ -1,0 +1,190 @@
+// The tables of contents of a story: each TOC field, the paragraphs its result stands in, the switches that say
+// which headings it collects, and the entries it shows now. Word's own TOC switches: \o "1-3" the heading levels,
+// \t "Style,1,Other,2" styles at levels, \u a paragraph's own outline level, \n "2-3" levels shown without a page
+// number, \h entries as links, \z and \w and \x for the web and tabs. Any other switch builds a list a save does not
+// make (of figures, of TC entries, of a bookmark's part), so such a field is left as it is.
+import type { Named, WBlock, WPara } from "../wml/index.ts";
+import { attr, fieldName } from "../wml/index.ts";
+import { textContent, TOKEN } from "../xml/index.ts";
+
+export interface TocSwitches {
+  /** The heading levels collected, from and to, from 1; null when \o is absent. */
+  readonly levels: readonly [number, number] | null;
+  /** Styles collected by \t, by their lower-case name, with their levels. */
+  readonly styles: ReadonlyMap<string, number>;
+  /** The levels whose entries show no page number. */
+  readonly noPages: readonly [number, number] | null;
+}
+
+/** One entry as the field shows it now: its level, from its TOC style, and its words, page number apart. */
+export interface OldEntry {
+  readonly para: WPara;
+  readonly level: number | null;
+  readonly words: string;
+  readonly page: string;
+}
+
+export interface TocField {
+  readonly instr: string;
+  /** The paragraphs the field stands in, in order: the begin's to the end's, every one a sibling of the first. */
+  readonly paras: readonly WPara[];
+  readonly switches: TocSwitches;
+  readonly entries: readonly OldEntry[];
+  /** Why a save does not update it: a switch it does not build, or a shape it does not write. */
+  readonly unsupported: string | null;
+}
+
+const BUILT = new Set(["o", "t", "u", "n", "h", "z", "w", "x"]);
+
+/** A switch's quoted or bare argument after `at` in the instruction's words. */
+const argOf = (words: readonly string[], at: number): string =>
+  (words[at + 1] ?? "").replace(/^"|"$/gu, "");
+
+const range = (text: string): readonly [number, number] | null => {
+  const m = /^(\d)(?:-(\d))?$/u.exec(text);
+  return m === null ? null : [Number(m[1]), Number(m[2] ?? m[1])];
+};
+
+/** The switches of a TOC instruction, or the one it does not build. */
+export function tocSwitches(instr: string): TocSwitches | string {
+  const words = instr.match(/"[^"]*"|\S+/gu) ?? [];
+  let levels: readonly [number, number] | null = null;
+  let noPages: readonly [number, number] | null = null;
+  const styles = new Map<string, number>();
+  for (const [k, w] of words.entries()) {
+    const s = /^\\(\w)$/u.exec(w)?.[1]?.toLowerCase();
+    if (s === undefined) continue;
+    if (!BUILT.has(s)) return `its \\${s} switch`;
+    if (s === "o") levels = range(argOf(words, k)) ?? [1, 9];
+    if (s === "n") noPages = range(argOf(words, k)) ?? [1, 9];
+    if (s === "t") {
+      const parts = argOf(words, k).split(/[,;]/u);
+      for (let i = 0; i + 1 < parts.length; i += 2)
+        styles.set((parts[i] ?? "").trim().toLowerCase(), Number(parts[i + 1]));
+    }
+  }
+  if (levels === null && styles.size === 0) levels = [1, 9];
+  return { levels, styles, noPages };
+}
+
+/** The paragraph that holds token `i`, or -1. */
+function paraOf(n: Named, i: number): number {
+  let p = n.t.parent[i] ?? -1;
+  while (p >= 0 && n.name[p] !== "w:p") p = n.t.parent[p] ?? -1;
+  return p;
+}
+
+/** Whether token `i` lies in a pending deletion or a deleted paragraph's run. */
+function deleted(n: Named, i: number): boolean {
+  for (let a = n.t.parent[i] ?? -1; a >= 0; a = n.t.parent[a] ?? -1)
+    if (n.name[a] === "w:del" || n.name[a] === "w:moveFrom") return true;
+  return false;
+}
+
+/** The text a paragraph shows between tokens `from` and `to`: its w:t, a w:tab as ⇥. */
+function textBetween(n: Named, from: number, to: number): string {
+  let out = "";
+  for (let i = from; i < to; i++) {
+    if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
+    if (n.name[i] === "w:t" && !deleted(n, i)) out += textContent(n.t, i);
+    else if (n.name[i] === "w:tab" && n.name[n.t.parent[i] ?? -1] === "w:r" && !deleted(n, i))
+      out += "⇥";
+  }
+  return out;
+}
+
+/** Each paragraph of the story, its controls' too, by its token. */
+function parasOf(blocks: readonly WBlock[], out: Map<number, WPara>): Map<number, WPara> {
+  for (const b of blocks)
+    if (b.k === "p") out.set(b.at, b);
+    else if (b.k === "sdt") parasOf(b.blocks, out);
+  return out;
+}
+
+/** An entry's level from its paragraph style's name, "toc 2", given by `styleName`. */
+function oldEntry(n: Named, para: WPara, from: number, to: number, name: string): OldEntry {
+  const level = /^toc (\d)$/iu.exec(name)?.[1];
+  const shown = textBetween(n, from, to);
+  const cut = shown.lastIndexOf("⇥");
+  const page = cut < 0 ? "" : shown.slice(cut + 1);
+  const words = /^\d+$/u.test(page) ? shown.slice(0, cut) : shown;
+  return {
+    para,
+    level: level === undefined ? null : Number(level),
+    words,
+    page: words === shown ? "" : page,
+  };
+}
+
+/** The TOC fields of a story's top level, outside any pending deletion, each with its paragraphs and entries. */
+export function tocFields(
+  n: Named,
+  blocks: readonly WBlock[],
+  styleName: (para: WPara) => string,
+): TocField[] {
+  const paras = parasOf(blocks, new Map());
+  const out: TocField[] = [];
+  const stack: { begin: number; instr: string; separate: number }[] = [];
+  for (let i = 0; i < n.t.count; i++) {
+    if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
+    const top = stack.at(-1);
+    if (n.name[i] === "w:instrText" && top !== undefined && top.separate < 0)
+      top.instr += textContent(n.t, i);
+    if (n.name[i] !== "w:fldChar" || deleted(n, i)) continue;
+    const type = attr(n, i, "w", "fldCharType");
+    if (type === "begin") stack.push({ begin: i, instr: "", separate: -1 });
+    else if (type === "separate" && top !== undefined) top.separate = i;
+    else if (type === "end" && top !== undefined) {
+      stack.pop();
+      if (stack.length === 0 && fieldName(top.instr) === "TOC")
+        out.push(field(n, paras, top, i, styleName));
+    }
+  }
+  return out;
+}
+
+function field(
+  n: Named,
+  paras: ReadonlyMap<number, WPara>,
+  f: { begin: number; instr: string; separate: number },
+  end: number,
+  styleName: (para: WPara) => string,
+): TocField {
+  const first = paraOf(n, f.begin);
+  const last = paraOf(n, end);
+  const parent = n.t.parent[first] ?? -1;
+  const list: WPara[] = [];
+  let shape: string | null = null;
+  for (let p = first; p >= 0;) {
+    const para = paras.get(p);
+    if (para === undefined || n.t.parent[p] !== parent)
+      shape = "its paragraphs are not side by side";
+    if (para !== undefined) list.push(para);
+    if (p === last || shape !== null) break;
+    // The next sibling element: past text and markers between them (a bookmark's end), stopping at the parent's end.
+    let next = (n.t.pair[p] ?? p) + 1;
+    while (
+      next < n.t.count &&
+      (n.t.kind[next] === TOKEN.text || (n.t.kind[next] === TOKEN.empty && n.name[next] !== "w:p"))
+    )
+      next++;
+    p = n.t.kind[next] === TOKEN.start && n.name[next] === "w:p" ? next : -1;
+    if (p < 0) shape = "something other than a paragraph stands among its entries";
+  }
+  if (textBetween(n, first, f.begin) !== "" || textBetween(n, end, n.t.pair[last] ?? last) !== "")
+    shape = "words stand beside it in its first or last paragraph";
+  const switches = tocSwitches(f.instr);
+  const start = (p: WPara): number => (p.at === first ? Math.max(f.separate, f.begin) : p.at);
+  const stop = (p: WPara): number => (p.at === last ? end : (n.t.pair[p.at] ?? p.at));
+  const entries = list
+    .map((p) => oldEntry(n, p, start(p), stop(p), styleName(p)))
+    .filter((e) => e.words !== "");
+  return {
+    instr: f.instr,
+    paras: list,
+    switches:
+      typeof switches === "string" ? { levels: null, styles: new Map(), noPages: null } : switches,
+    entries,
+    unsupported: typeof switches === "string" ? switches : shape,
+  };
+}

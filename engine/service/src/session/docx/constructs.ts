@@ -35,7 +35,7 @@ export function declaredConstructs(
     if (op.op === "set_custom_xml")
       return [{ kind: "entry", on: null, key: `${op.namespace} ${op.key}` }];
     if (op.op === "set_properties")
-      return FILE_PROPERTIES.flatMap((key) =>
+      return [...FILE_PROPERTIES, "language" as const].flatMap((key) =>
         op[key] === undefined ? [] : [{ kind: "property" as const, on: null, key }],
       );
     // A header or footer a section took as its own copies the links and controls of the blocks it copies.

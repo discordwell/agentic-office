@@ -115,6 +115,7 @@ const DECLARES: { readonly [K in DocOp["op"]]: DeclaredComment["action"] | null 
   set_check: null,
   set_properties: null,
   set_section: null,
+  update_toc: null,
 };
 
 /** The comment writes of a proposal's live operations, as the checks take them. */

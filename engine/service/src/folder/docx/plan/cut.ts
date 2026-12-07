@@ -19,6 +19,7 @@ export type Cut =
   | "format"
   | "cells"
   | "construct"
+  | "language"
   | "comment"
   | "review"
   | "own";
@@ -29,9 +30,10 @@ export type Cut =
  * marks put back on the cleared line, and a paragraph's own spacing, judged against its style's new spacing (such as
  * a table's cells set to 0 pt after in a save that spaces Normal), go in the next. A join across a paragraph break
  * (cells.ts) goes after the text batch, which deletes the paragraphs between the two it joins. A table's cells' fills
- * and merges follow its own look, since two set_table operations on one table in one batch overlap. A set_section that
- * gives a section its own header or footer goes last: its copy is of the part as the batch's draft has it, so every
- * other edit of the save to that header or footer goes before it.
+ * and merges follow its own look, since two set_table operations on one table in one batch overlap. The language
+ * rewrites runs the batch's links and fills may rewrite too, so it goes after them. A set_section that gives a section
+ * its own header or footer goes last: its copy is of the part as the batch's draft has it, so every other edit of the
+ * save to that header or footer, the language included, goes before it.
  */
 export const CUTS: readonly Cut[] = [
   "revert",
@@ -41,6 +43,7 @@ export const CUTS: readonly Cut[] = [
   "format",
   "cells",
   "construct",
+  "language",
   "comment",
   "review",
   "own",
@@ -65,6 +68,8 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
   set_custom_xml: "construct",
   set_check: "construct",
   set_properties: "construct",
+  // The folder never writes it: ao updates a table of contents after a save's own batches (ao/contents.ts).
+  update_toc: "construct",
   add_comment: "comment",
   reply_comment: "comment",
   resolve_comment: "comment",
@@ -80,6 +85,7 @@ export function cutOf(op: DocOp): Cut {
     (op.op === "set_paragraph" && op.toStyle === true);
   if (op.op === "set_table" && op.cells !== undefined) return "cells";
   if (op.op === "set_section" && op.own !== undefined) return "own";
+  if (op.op === "set_properties" && op.language !== undefined) return "language";
   return start ? "start" : CUT_OF[op.op];
 }
 

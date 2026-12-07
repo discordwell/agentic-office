@@ -54,7 +54,9 @@ describe("the file's properties", () => {
     expect((await runAo(["new", file], {})).exit).toBe(0);
     const was = stylesOf(file);
     const line = was.split("\n").find((l) => l.startsWith("File properties: "));
-    expect(line).toBe('File properties: title "" · author "" · last modified by "" · company ""');
+    expect(line).toBe(
+      'File properties: title "" · author "" · last modified by "" · company "" · language "en-US"',
+    );
     const path = join(`${file}.ao`, "styles.md");
     chmodSync(path, 0o644);
     const now = (line ?? "")

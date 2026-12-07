@@ -28,6 +28,7 @@ import { definitionEdits } from "../styles/define.ts";
 import type { WDoc } from "../wml/index.ts";
 import { elementRange, spliceXml } from "../xml/index.ts";
 import { writeJoined } from "./breaks.ts";
+import { writeContents } from "./contents.ts";
 import { applyRegions } from "./diff.ts";
 import type { DeletePlan } from "./delete.ts";
 import type { InsertPlan } from "./insert.ts";
@@ -270,6 +271,7 @@ function writeEach(
         writeTableInsert(w, wdoc, plan);
       else if (plan.k === "tablefmt") writeTableFormat(w, wdoc, plan);
       else if (plan.k === "section") writeSection(w, wdoc, plan);
+      else if (plan.k === "contents") writeContents(w, wdoc, plan);
       perOp.set(plan.op, [...(perOp.get(plan.op) ?? []), ...w.ids.keys.slice(before)]);
     }
   } catch (error) {

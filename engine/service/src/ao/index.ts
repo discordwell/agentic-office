@@ -3,6 +3,7 @@
 // words, the save's progress, tracked changes, line merges and citation markers. Each format's own files are the
 // ./ao/deck, ./ao/pdf and ./ao/xlsx subpaths.
 export { citedIn, withCites, type Cite, type CiteOutcome } from "./cited.ts";
+export { updateContents, type ContentsOutcome } from "./contents.ts";
 export { citesIn, type CiteMarker, type CitesRead, type KeptMarkers } from "./cites.ts";
 export { handHeadings } from "./hand-heading.ts";
 export { mergeLines, type Lost } from "./merge.ts";
