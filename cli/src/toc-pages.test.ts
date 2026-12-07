@@ -1,8 +1,8 @@
 // A table of contents' page numbers as each page reads, from a layout: a stand-in soffice draws given pages of text. A
-// section's page numbering restarts and formats them; a page counts from where a layout drew each folder line; a
-// table shown as one line (in a content control) does not move the pages after it; a save whose
-// edits moved a heading writes its new page though no entry's words changed; and a layout that fails is said so,
-// with ao undo taking the whole save back.
+// section's page numbering restarts and formats them, and a footer's roman page number is no line of the body; a
+// page counts from where a layout drew each folder line; a table shown as one line (in a content control) does not
+// move the pages after it; a save whose edits moved a heading writes its new page though no entry's words changed;
+// and a layout that fails is said so, with ao undo taking the whole save back.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -48,13 +48,14 @@ describe("a table of contents' page numbers", () => {
     const file = withTocStyles(wordFileWithParts("Report.docx", body, []));
     await runAo(["open", file], {});
     editBody(file, edited("# Next steps", "# Next steps for the year"));
+    // Each page's footer prints its number, first in the text as LibreOffice's PDF gives it.
     const saved = await runAo(
       ["save", file],
       drawing([
-        ["Contents", "Preface 9", "Summary 9", "Next steps for the year 9"],
-        ["Preface", "Words of the preface."],
-        ["Summary", "Words of the summary."],
-        ["Next steps for the year", "Last words."],
+        ["i", "Contents", "Preface 9", "Summary 9", "Next steps for the year 9"],
+        ["ii", "Preface", "Words of the preface."],
+        ["1", "Summary", "Words of the summary."],
+        ["2", "Next steps for the year", "Last words."],
       ]),
     );
     expect(saved.text).toContain(LAID);

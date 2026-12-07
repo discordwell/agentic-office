@@ -16,8 +16,14 @@ const norm = (s: string): string =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
-/** A line with its numbers made one sign, as a header's page number differs from page to page. */
-const shape = (s: string): string => norm(s).replace(/\p{N}+/gu, "#");
+/** A roman numeral, as a front matter's header or footer numbers its pages. */
+const ROMAN = /^m{0,4}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/u;
+/** A line with its numbers, roman ones too, made one sign, as a header's page number differs from page to page. */
+const shape = (s: string): string =>
+  norm(s)
+    .split(" ")
+    .map((w) => (w !== "" && ROMAN.test(w) ? "#" : w.replace(/\p{N}+/gu, "#")))
+    .join(" ");
 
 /** Each page's lines less those that repeat on at least half the pages, two at least. */
 export function bodyLinesOf(pages: readonly PageText[]): string[][] {
