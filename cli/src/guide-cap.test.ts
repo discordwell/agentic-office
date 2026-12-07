@@ -1,12 +1,14 @@
 // The Word guide's length. An agent reads README.md whole at every open, so its words are paid for on every turn
 // that follows; a rule added to it is paid for by cutting others. The file here holds every kind the guide speaks of
 // in a memo of four parts: a table with filled cells, two footnotes, a footer with its own look, the file's title and
-// author. Its own lines (its name, its headings and their lines, what it holds) are as long as such a memo's.
+// author, and a table of contents out of date, whose sentence is the longer. Its own lines (its name, its headings and
+// their lines, what it holds) are as long as such a memo's.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
+import { toc } from "./testing/toc.ts";
 import { wordFileWithParts } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -33,6 +35,10 @@ const lines = (n: number, what: string): string[] =>
   Array.from({ length: n }, (_, k) => para(`${what} ${k + 1}.`));
 const BODY = [
   para("Memorandum", "Title"),
+  toc([
+    [1, "Our reasons", "1"],
+    [1, "What to do", "2"],
+  ]),
   ...lines(6, "A line of the memo's head"),
   para("Our reason", "Heading1"),
   ...lines(9, "Why the lease matters"),
@@ -63,7 +69,13 @@ it("the Word guide of a document that holds all it speaks of stays at or under i
   expect((await runAo(["open", file], {})).exit).toBe(0);
   const guide = readFileSync(join(`${file}.ao`, "README.md"), "utf8");
   // The kinds the file holds each have their lines: a filled cell, the notes, the footer, a look of its own.
-  for (const said of ["⟨merged above⟩", "notes.md, 2 footnotes", "own footer", "[ ] shows"])
+  for (const said of [
+    "⟨merged above⟩",
+    "notes.md, 2 footnotes",
+    "own footer",
+    "[ ] shows",
+    "The table of contents is out of date",
+  ])
     expect(guide).toContain(said);
   expect(guide.length).toBeLessThanOrEqual(CAP);
 });
