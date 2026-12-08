@@ -32,6 +32,14 @@ const part = (kind: Kind, id: string, text: string): StoryPart => ({
   blocks: para(text),
 });
 
+/** Three sections as python-docx writes them: the second's footer its own, the last one's the second's. */
+const report = (): string =>
+  wordFileWithParts(
+    "Report.docx",
+    `${para("Part one.")}${pyEnds(ref("footer", "rIdF1"))}${para("Part two.")}${para("Part two, more.")}${pyEnds(ref("footer", "rIdF2"))}${para("Annex.")}${last()}`,
+    [part("footer", "rIdF1", "Footer one"), part("footer", "rIdF2", "Footer two")],
+  );
+
 const sections = (file: string): string[] =>
   mainXml(file).match(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/gu) ?? [];
 const textOf = (xml: string): string =>
@@ -127,11 +135,7 @@ describe("a new section break, and the header and footer each section shows", ()
 
   it("a break before a kept section break line, as python-docx writes sections: that line's own footer gives its part its own", async () => {
     // python-docx: each break an empty paragraph with the section's properties, the last one's with no references.
-    const file = wordFileWithParts(
-      "Report.docx",
-      `${para("Part one.")}${pyEnds(ref("footer", "rIdF1"))}${para("Part two.")}${para("Part two, more.")}${pyEnds(ref("footer", "rIdF2"))}${para("Annex.")}${last()}`,
-      [part("footer", "rIdF1", "Footer one"), part("footer", "rIdF2", "Footer two")],
-    );
+    const file = report();
     await runAo(["open", file], {});
     const kept = bodyLines(file).find((l) => l.includes("· own footer] ⟦section break")) ?? "";
     expect(kept).not.toBe("");
@@ -153,24 +157,41 @@ describe("a new section break, and the header and footer each section shows", ()
     ]);
   });
 
-  it("a new break right before a kept break line, which would leave a section empty, is refused", async () => {
-    // Word writes the break in the section's last paragraph: its words and its break are two lines of the folder.
-    const file = wordFile(
-      "Letters.docx",
-      `${para("Dear Ana,")}${wordEnds("Yours, Hollie")}${para("Dear Ben,")}`,
-    );
+  it("a break before a kept section break line whose words turn to the section before's: its part follows the one before", async () => {
+    const file = report();
     await runAo(["open", file], {});
-    const kept = bodyLines(file).find((l) => l.includes("⟦section break")) ?? "";
-    expect(kept).not.toBe("");
-    editBody(file, (ls) =>
-      ls.flatMap((l) => (l === kept ? ["⟦section break · next page⟧", l] : [l])),
-    );
+    const linked = (l: string): string =>
+      l.replace("· own footer] ⟦section", "· footer as the section before] ⟦section");
+    editBody(file, (ls) => inserted("Part two.", "⟦section break · next page⟧")(ls.map(linked)));
     const saved = await runAo(["save", file], {});
-    expect(saved.exit).toBe(1);
-    expect(saved.text).toContain(
-      "A section break right before another leaves a section with nothing in it",
-    );
-    expect(sections(file)).toHaveLength(2);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(sections(file)).toHaveLength(4);
+    expect(new Set([1, 2, 3].map((k) => shown(file, k, "footer"))).size).toBe(1);
+    const two = "Footer two";
+    expect(shownTexts(file, "footer")).toEqual(["Footer one", two, two, two]);
+    expect(hfLines(file)).toEqual([
+      "[section 1 · footer] Footer one",
+      "[sections 2, 3, 4 · footer] Footer two",
+    ]);
+  });
+
+  it("a new break right before a kept break line, which would leave a section empty, is refused", async () => {
+    // Word writes a break in the section's last paragraph, python-docx in an empty one: two lines of the folder each.
+    for (const ends of [wordEnds("Yours, Hollie"), `${para("Yours, Hollie")}${pyEnds()}`]) {
+      const file = wordFile("Letters.docx", `${para("Dear Ana,")}${ends}${para("Dear Ben,")}`);
+      await runAo(["open", file], {});
+      const kept = bodyLines(file).find((l) => l.includes("⟦section break")) ?? "";
+      expect(kept).not.toBe("");
+      editBody(file, (ls) =>
+        ls.flatMap((l) => (l === kept ? ["⟦section break · next page⟧", l] : [l])),
+      );
+      const saved = await runAo(["save", file], {});
+      expect(saved.exit).toBe(1);
+      expect(saved.text).toContain(
+        "A section break right before another leaves a section with nothing in it",
+      );
+      expect(sections(file)).toHaveLength(2);
+    }
   });
 
   it("the end line's own header, own footer, both or neither decide what the part after a new break shows", async () => {
