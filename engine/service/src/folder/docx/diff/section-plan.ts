@@ -44,6 +44,9 @@ export function emptySection(seq: Seq, k: number): string | null {
     return "A section break ends the lines above it, and no line is above it.";
   if (isSectionLine(above.line))
     return "A section break right after another leaves a section with nothing in it, which Word prints as a blank page.";
+  const next = seq.entries.slice(k + 1).find(real);
+  if (next !== undefined && next.base !== null && isSectionLine(next.line))
+    return "A section break right before another leaves a section with nothing in it, which Word prints as a blank page.";
   const below = seq.entries.slice(k + 1).some((e) => real(e) && !isSectionLine(e.line));
   return below
     ? null

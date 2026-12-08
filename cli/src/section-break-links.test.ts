@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, inserted, removeCopies } from "./testing/files.ts";
-import { mainXml, wordFileWithParts, type StoryPart } from "./testing/word.ts";
+import { mainXml, wordFile, wordFileWithParts, type StoryPart } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -151,6 +151,26 @@ describe("a new section break, and the header and footer each section shows", ()
       "[section 2 · footer] Footer two",
       "[sections 3, 4 · footer] Footer two",
     ]);
+  });
+
+  it("a new break right before a kept break line, which would leave a section empty, is refused", async () => {
+    // Word writes the break in the section's last paragraph: its words and its break are two lines of the folder.
+    const file = wordFile(
+      "Letters.docx",
+      `${para("Dear Ana,")}${wordEnds("Yours, Hollie")}${para("Dear Ben,")}`,
+    );
+    await runAo(["open", file], {});
+    const kept = bodyLines(file).find((l) => l.includes("⟦section break")) ?? "";
+    expect(kept).not.toBe("");
+    editBody(file, (ls) =>
+      ls.flatMap((l) => (l === kept ? ["⟦section break · next page⟧", l] : [l])),
+    );
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(1);
+    expect(saved.text).toContain(
+      "A section break right before another leaves a section with nothing in it",
+    );
+    expect(sections(file)).toHaveLength(2);
   });
 
   it("the end line's own header, own footer, both or neither decide what the part after a new break shows", async () => {
