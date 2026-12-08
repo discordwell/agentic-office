@@ -1,19 +1,20 @@
 // A section's line in a save: a changed [ ] on a ⟦section break⟧ line or on the body's last line, ⟦end of the
 // document⟧, is a set_section of that section; a new ⟦section break⟧ line is a new break (NewBlock.section), written
-// where its run's insert goes (walk.ts). A new section shows the one before's header and footer; own words on its line
-// ask for its own, set once its break is made.
+// where its run's insert goes (walk.ts). Link words are read against what the line's part shows once the save's
+// breaks are made (section-plan.ts): own words where it would show the one before's ask for its own.
 import type {
   FolderChange,
   FolderLine,
   FolderProblem,
   FolderSwitches,
 } from "@agentic-office/contracts/folder";
-import type { AnchorId, HeadersAndFooters, NewBlock, SectionStart } from "@agentic-office/types";
+import type { AnchorId, NewBlock, PageSetup, SectionStart } from "@agentic-office/types";
 import { END_LINE, SECTION_LINE } from "../parse/line.ts";
 import type { BaseView } from "./base.ts";
 import { lineText } from "./line.ts";
 import { problem, type Refusal } from "./problems.ts";
 import { readFolderFile } from "./read.ts";
+import type { Links } from "./section-plan.ts";
 import { asSetup, changedSetup, readSetupWords, type SetupWords } from "./section-words.ts";
 
 export type Fixed = Extract<FolderLine, { kind: "fixed" }>;
@@ -43,13 +44,23 @@ export interface SectionOut {
   readonly problem: FolderProblem | null;
 }
 
-/** A section line's [ ] against its base line's, as the set_section it asks of the section that holds `anchor`. */
-export function setupChange(line: Fixed, was: Fixed | undefined, anchor: AnchorId): SectionOut {
+/**
+ * A section line's [ ] against its base line's, as the set_section it asks of the section that holds `anchor`; its
+ * link words against `links`, what its part shows once the save's breaks are made, where the plan has them.
+ */
+export function setupChange(
+  line: Fixed,
+  was: Fixed | undefined,
+  anchor: AnchorId,
+  links?: Links,
+): SectionOut {
   const now = wordsOf(line);
   const instead = was === undefined ? null : lineText(was);
   if ("refused" in now)
     return { change: null, problem: problem(now.refused, line.at, lineText(line), instead) };
-  const before = was === undefined ? {} : readSetupWords(was.meta ?? []).words;
+  const base: SetupWords = was === undefined ? {} : readSetupWords(was.meta ?? []).words;
+  const { header: _header, footer: _footer, ...page } = base;
+  const before = links === undefined ? base : { ...page, ...links };
   const fields = changedSetup(before, now.words);
   if (Object.keys(fields).length === 0) return { change: null, problem: null };
   return {
@@ -82,13 +93,15 @@ const STARTS: Readonly<Record<string, SectionStart>> = {
 };
 
 /**
- * A new ⟦section break⟧ line as its new block, with the headers and footers its section takes as its own once the
- * break is made (`own`), or why it is refused.
+ * A new ⟦section break⟧ line as its new block, with the headers and footers its section takes as its own (`own`) or as
+ * the one before's (`linked`) once the break is made, its words read against `links`, what its part shows then; or
+ * why it is refused.
  */
 export function newSection(
   line: Fixed,
   sw: FolderSwitches,
-): { readonly block: NewBlock; readonly own?: HeadersAndFooters } | { readonly refused: Refusal } {
+  links: Links,
+): { readonly block: NewBlock; readonly links: PageSetup } | { readonly refused: Refusal } {
   if (!sw.expressible.has("set_section"))
     return { refused: refusal("A save cannot add a section break here.") };
   const typed = SECTION_LINE.exec(line.raw)?.[1]?.trim().toLowerCase();
@@ -102,12 +115,12 @@ export function newSection(
   const words = wordsOf(line);
   if ("refused" in words) return words;
   const setup = asSetup(words.words);
-  const { own } = changedSetup({}, words.words);
+  const { own, linked } = changedSetup(links, words.words);
   return {
     block: {
       text: "",
       section: { start, ...(Object.keys(setup).length === 0 ? {} : { setup }) },
     },
-    ...(own === undefined ? {} : { own }),
+    links: { ...(own === undefined ? {} : { own }), ...(linked === undefined ? {} : { linked }) },
   };
 }

@@ -1,13 +1,14 @@
 // One sequence's section lines in a save: each ⟦section break⟧ line's [ ] and the body's last line against the base's,
 // and a new break line where walk.ts makes its run's insert.
-import type { FolderSwitches } from "@agentic-office/contracts/folder";
-import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
+import type { FolderChange, FolderSwitches, LineAt } from "@agentic-office/contracts/folder";
+import type { AnchorId, DocOp, NewBlock, SetSection } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
 import { problem, readOnly } from "./problems.ts";
+import { emptySection, END, type Links, type SectionPlan } from "./section-plan.ts";
 import { endOfBase, isSectionLine, newSection, setupChange, type Fixed } from "./sections.ts";
-import type { Entry, Seq } from "./seq.ts";
+import type { Seq } from "./seq.ts";
 
 export { isSectionLine } from "./sections.ts";
 
@@ -15,57 +16,93 @@ const CLOSED = readOnly(
   "A save cannot change a section's page setup here; keep the line as it was.",
 );
 
+/** The end line's set_section on a new block of the last part, which walk.ts gives the insert that makes it. */
+export interface LastSetup {
+  /** The new line's entry: the first new block from it on takes the set_section. */
+  readonly entry: number;
+  /** The end line, where the receipt names it. */
+  readonly at: LineAt;
+  /** The set_section with no anchor yet: the insert gives it "@" and its block's index. */
+  readonly op: Omit<SetSection, "anchor">;
+}
+
+/** A section line's [ ] against its base line's, as its section's set_section, or a refusal; null when it asks none. */
 function setup(
   line: Fixed,
   was: Fixed | undefined,
   anchor: AnchorId,
   sw: FolderSwitches,
   out: Collect,
-): void {
+  links?: Links,
+): FolderChange | null {
   if (!sw.expressible.has("set_section")) {
     if ((line.meta ?? []).join("·") !== (was?.meta ?? []).join("·"))
       out.problems.push(
         problem(CLOSED, line.at, lineText(line), was === undefined ? null : lineText(was)),
       );
-    return;
+    return null;
   }
-  const o = setupChange(line, was, anchor);
-  if (o.change !== null) out.change(out.key(line.at), o.change);
+  const o = setupChange(line, was, anchor, links);
   if (o.problem !== null) out.problems.push(o.problem);
+  return o.change;
 }
 
-/** Each section's line against its base line: a changed [ ] is its section's set_section, or a refusal. */
-export function sectionSetups(view: BaseView, seq: Seq, sw: FolderSwitches, out: Collect): void {
-  for (const e of seq.entries) {
+/**
+ * Each section's line against its base line: a changed [ ] is its section's set_section, or a refusal. The end
+ * line's goes on a kept block of the last part; on a new one, it is returned for the insert that makes it.
+ */
+export function sectionSetups(
+  view: BaseView,
+  seq: Seq,
+  sw: FolderSwitches,
+  plan: SectionPlan,
+  out: Collect,
+): LastSetup | null {
+  seq.entries.forEach((e, k) => {
     const b = e.base;
     if (e.refused || b === null || b.block.kind !== "section_mark" || !isSectionLine(e.line))
-      continue;
-    setup(e.line, b.line.kind === "fixed" ? b.line : undefined, b.anchor, sw, out);
-  }
+      return;
+    const was = b.line.kind === "fixed" ? b.line : undefined;
+    const c = setup(e.line, was, b.anchor, sw, out, plan.links.get(k));
+    if (c !== null) out.change(out.key(e.line.at), c);
+  });
   const end = seq.end === undefined ? null : endOfBase(view);
-  if (seq.end !== undefined && end !== null) setup(seq.end, end.line, end.anchor, sw, out);
+  if (seq.end === undefined || end === null) return null;
+  const last = plan.last ?? { anchor: end.anchor };
+  // A new block has no anchor yet: the insert that makes it takes the set_section (walk.ts).
+  const anchor = "anchor" in last ? last.anchor : end.anchor;
+  const c = setup(seq.end, end.line, anchor, sw, out, plan.links.get(END));
+  const op = c?.c === "format" ? c.ops[0] : undefined;
+  if (c === null || op?.op !== "set_section") return null;
+  if ("anchor" in last) {
+    out.change(out.key(seq.end.at), c);
+    return null;
+  }
+  const { anchor: _none, ...rest } = op;
+  return { entry: last.entry, at: seq.end.at, op: rest };
 }
 
-const real = (e: Entry | undefined): e is Entry => e !== undefined && !e.refused;
-
-/** Why a new break at entry k leaves a section with nothing in it, which Word prints as a blank page; null: none. */
-function emptySection(seq: Seq, k: number): string | null {
-  let above: Entry | undefined;
-  for (let j = k - 1; j >= 0 && above === undefined; j--)
-    if (real(seq.entries[j])) above = seq.entries[j];
-  if (above === undefined)
-    return "A section break ends the lines above it, and no line is above it.";
-  if (isSectionLine(above.line))
-    return "A section break right after another leaves a section with nothing in it, which Word prints as a blank page.";
-  const below = seq.entries.slice(k + 1).some((e) => real(e) && !isSectionLine(e.line));
-  return below
+/**
+ * The end line's set_section for an insert, on the first block it makes from the set_section's entry on, by "@" and
+ * that block's index (`made`: each made line's block, by its entry), with the end line for the receipt; null when it
+ * makes none there.
+ */
+export function endsIn(
+  last: LastSetup | null,
+  made: ReadonlyMap<number, number>,
+): { readonly ops: readonly DocOp[]; readonly at: LineAt } | null {
+  if (last === null) return null;
+  const k = [...made.keys()].filter((x) => x >= last.entry).sort((a, b) => a - b)[0];
+  const j = k === undefined ? undefined : made.get(k);
+  return j === undefined
     ? null
-    : "A section break needs lines after it: the body's last section is what follows it.";
+    : { ops: [{ ...last.op, anchor: `@${j}` as AnchorId }], at: last.at };
 }
 
 /**
  * A new section break line as its block, and the set_section its new mark (`self`, "@j") takes once the break is
- * made when its words ask for its own header or footer; null when it is refused (its problem told).
+ * made when its words ask for its own header or footer, or for the one before's; null when it is refused (its
+ * problem told).
  */
 export function newBreak(
   seq: Seq,
@@ -74,14 +111,17 @@ export function newBreak(
   sw: FolderSwitches,
   out: Collect,
   self: AnchorId,
+  links: Links,
 ): { readonly block: NewBlock; readonly formats: readonly DocOp[] } | null {
-  const made = newSection(line, sw);
+  const made = newSection(line, sw, links);
   const empty = "refused" in made ? null : emptySection(seq, k);
   const refused = "refused" in made ? made.refused : empty === null ? null : readOnly(empty);
   if (refused === null && "block" in made) {
-    const own =
-      made.own === undefined ? [] : [{ op: "set_section" as const, anchor: self, own: made.own }];
-    return { block: made.block, formats: own };
+    const none = Object.keys(made.links).length === 0;
+    return {
+      block: made.block,
+      formats: none ? [] : [{ op: "set_section" as const, anchor: self, ...made.links }],
+    };
   }
   if (refused !== null) out.problems.push(problem(refused, line.at, lineText(line), null));
   return null;
