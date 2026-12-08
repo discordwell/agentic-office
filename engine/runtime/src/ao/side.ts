@@ -126,8 +126,19 @@ export class SideStore implements AoSideStore {
     await this.#rows.save(h);
   }
 
+  /**
+   * A kept map is held from its first read: the folder's next command must find the anchors its files name, and the
+   * kept maps outside the state can be pruned or cleaned away in between.
+   */
   async anchorMap(version: VersionId): Promise<AnchorMap<AnyAnchorEntry> | undefined> {
-    return (await this.#held).anchors[version] ?? this.#rows.keptAnchors?.(version);
+    const h = await this.#held;
+    const held = h.anchors[version];
+    if (held !== undefined) return held;
+    const kept = this.#rows.keptAnchors?.(version);
+    if (kept === undefined) return undefined;
+    h.anchors[version] = kept;
+    await this.#rows.save(h);
+    return kept;
   }
 
   async putAnchorMap(version: VersionId, map: AnchorMap<AnyAnchorEntry>): Promise<void> {
