@@ -126,9 +126,24 @@ export function notEditable(c: Context, t: Target): RefusalReason | null {
   }
 }
 
-/** A table, a row or a cell holds no text of its own: an edit names a paragraph in it. */
+/** The ops that change a table, a row or a cell as a whole, each at its own anchor. */
+function wholeWays(t: Target, table: string): string {
+  const at = `{${t.anchor}}`;
+  if (t.block.kind === "table")
+    return `set_table at ${at} for the table's style, borders, widths and cells' fill, delete_blocks at ${at} to delete it`;
+  if (t.block.kind === "row")
+    return `delete_blocks at ${at} to delete the row, insert_blocks after it with cells to add one, set_table at {${table}} for its cells' fill`;
+  return `set_table at {${table}} with cells [{ anchor: "${t.anchor}", fill }] for the cell's fill`;
+}
+
+/**
+ * A table, a row or a cell holds no text of its own: an edit of its words names a paragraph in it, and the refusal
+ * names the ops that change it as a whole, each at its anchor.
+ */
 function noText(t: Target): RefusalReason {
-  const inside = t.story.story.blocks.findIndex(
+  const blocks = t.story.story.blocks;
+  const holds = (b: ViewBlock): boolean => b.path.every((x, k) => t.block.path[k] === x);
+  const inside = blocks.findIndex(
     (b, i) =>
       i > t.index &&
       b.body.k === "text" &&
@@ -136,13 +151,18 @@ function noText(t: Target): RefusalReason {
       b.path.length > t.block.path.length,
   );
   const first = inside < 0 ? null : (t.story.anchors[inside] ?? null);
+  // The innermost table that holds the block: the last before it whose path starts its own.
+  const table = blocks.findLastIndex((b, i) => i <= t.index && b.kind === "table" && holds(b));
+  const tabled = t.block.kind === "table" || t.block.kind === "row" || t.block.kind === "cell";
   return {
     code: "invalid_input",
     issues: [
       {
         path: "anchor",
         problem: `{${t.anchor}} is a ${t.block.kind}, which holds no text of its own`,
-        expected: "the anchor of a paragraph in one of its cells",
+        expected: tabled
+          ? `the anchor of a paragraph in ${t.block.kind === "cell" ? "it" : "one of its cells"} for its words; ${wholeWays(t, t.story.anchors[table] ?? t.anchor)}`
+          : "the anchor of a paragraph",
         didYouMean: first,
       },
     ],
