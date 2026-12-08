@@ -31,6 +31,18 @@ export const EMPTY_POINT = "(empty)";
 /** The key of a chart's line of text sizes, `text size: title 18 pt · legend 10 pt`. */
 export const SIZES_KEY = "text size";
 
+/** The key of a chart's number format line, `number format: #,##0`. */
+export const FORMAT_KEY = "number format";
+
+/** A `number format:` line's codes: the values' own, then each part drawn in another, as `value axis 0%`. */
+export function formatsOf(text: string): {
+  readonly own: string;
+  readonly parts: readonly string[];
+} {
+  const [own = "", ...parts] = text.split(" · ").map((x) => x.trim());
+  return { own, parts };
+}
+
 /** A series line's values: split at each `·` whatever the spaces, a value left out read as EMPTY_POINT. */
 export function splitValues(value: string): { readonly list: string[]; readonly cut: boolean } {
   const parts = value.trim() === "" ? [] : value.split("·").map((x) => x.trim());

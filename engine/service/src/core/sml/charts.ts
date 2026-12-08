@@ -1,11 +1,12 @@
 // A sheet's charts (ECMA-376 Part 1): each chart frame of the sheet's drawing, in the drawing's order, with the cells
-// its anchor spans, its plot, its title, each series' references, its legend and where its category labels sit. The
-// core edits a chart with one plot of bars, columns, lines, areas, a pie or a scatter whose every series takes its
-// values from cells; any other chart is read and kept as it is, with the reason. The chart part itself stays a kept
-// part (kept.ts).
+// its anchor spans, its plot, its title, each series' references, its legend, where its category labels sit and the
+// number format it draws its values in. The core edits a chart with one plot of bars, columns, lines, areas, a pie or a
+// scatter whose every series takes its values from cells; any other chart is read and kept as it is, with the reason.
+// The chart part itself stays a kept part (kept.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { Area, ChartKind, PartName } from "@agentic-office/types";
 // read.ts and model.ts, not the index: core/charts/data.ts reads workbooks through sml/index.ts.
+import { valueFormatsOf } from "../charts/format.ts";
 import type { ChartPoints, ChartRead, ChartText } from "../charts/model.ts";
 import { readChart } from "../charts/read.ts";
 import { partXml, relationshipsOf } from "../opc/index.ts";
@@ -100,6 +101,7 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
       axes: null,
       legend: null,
       tickLabels: null,
+      numberFormat: null,
     };
   const names = c.plots.map((x) => x.local);
   const [only, more] = c.plots;
@@ -115,8 +117,19 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
   const [across, up] = [axisTitle(["category", "date"]), axisTitle(["value"])];
   const axes = across === null && up === null ? null : { categories: across, values: up };
   const why = keptWhy(names, kind, series);
-  const [legend, tickLabels] = [c.legend, labelsOf(t, c.axes)];
-  return { ...frame, part, plots: names, kind, why, title, series, axes, legend, tickLabels };
+  const look = {
+    legend: c.legend,
+    tickLabels: labelsOf(t, c.axes),
+    numberFormat: formatOf(t, c, kind),
+  };
+  return { ...frame, part, plots: names, kind, why, title, series, axes, ...look };
+}
+
+/** The code the chart draws its values in; null for General, and for a pie, whose edit takes none. */
+function formatOf(t: XmlTokens, c: ChartRead, kind: ChartKind | null): string | null {
+  const f = valueFormatsOf(t, c);
+  const code = f.axis ?? f.labels ?? f.own;
+  return code === "General" || kind === "pie" ? null : code;
 }
 
 /** Where the labels of the axis across sit: the category or date axis, else a scatter's x axis. */

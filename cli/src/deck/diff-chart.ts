@@ -1,12 +1,15 @@
 // A chart's lines compared with the base: its words (title, an axis title, a category, a series' name) are
 // doc.edit on the chart, as the typed tools change them; its values are deck.chart, each changed series sent
-// whole, a series gone removed, a new one added, a category more or fewer sending the list whole.
+// whole, a series gone removed, a new one added, a category more or fewer sending the list whole, and a new
+// `number format:` in the same op.
 import {
   EMPTY_POINT,
+  formatsOf,
   nbsp,
   type ChartNode,
   type SeriesNode,
 } from "@agentic-office/service/ao/deck";
+import { formatKind } from "@agentic-office/service/core/sml";
 import { beforeAfter, change, q, type Change, type Problem } from "./change.ts";
 
 interface ChartCtx {
@@ -32,7 +35,34 @@ export function valueOf(s: string, percent: boolean): number | null | undefined 
   return pct && percent ? n / 100 : n;
 }
 
-const isPercent = (s: SeriesNode): boolean => s.values.some((v) => v.trim().endsWith("%"));
+/**
+ * Whether a `%` written on a series' values is a hundredth: the chart's own number format scales by 100, as `0%` does
+ * and `0"%"` does not; with no `number format:` line, its values drawn with a `%`.
+ */
+export function hundredths(c: ChartNode, s: SeriesNode): boolean {
+  const own = c.numberFormat === null ? null : formatsOf(c.numberFormat.text).own;
+  return own === null
+    ? s.values.some((v) => v.trim().endsWith("%"))
+    : formatKind(own) === "percent";
+}
+
+/** The code a changed `number format:` line asks for: one, which the save writes on all the chart draws its values. */
+function formatAsk(
+  c: ChartCtx,
+  base: ChartNode,
+  now: ChartNode,
+  problems: Problem[],
+): string | null {
+  const line = now.numberFormat;
+  if (line === null || line.text === (base.numberFormat?.text ?? "General")) return null;
+  const f = formatsOf(line.text);
+  if (f.own !== "" && f.parts.length === 0) return f.own;
+  problems.push({
+    at: { file: c.file, line: line.line },
+    why: `a save sets one number format on {${c.chart}}'s values, value axis and data labels: write one code, as \`number format: #,##0\``,
+  });
+  return null;
+}
 
 type Item = "title" | "axis" | "series" | "category" | "label";
 
@@ -227,6 +257,7 @@ function seriesOps(
     now.categories !== null &&
     base.categories.list.length !== now.categories.list.length;
   const sent: { name: string; values: (number | null)[] }[] = [];
+  const format = formatAsk(c, base, now, problems);
   now.series.forEach((s, i) => {
     const b = pairOf(base, now, s, i);
     if (b !== undefined && b.name !== s.name)
@@ -250,7 +281,7 @@ function seriesOps(
       });
       return;
     }
-    const n = numbers(s, b === undefined ? isPercent(s) : isPercent(b));
+    const n = numbers(s, hundredths(base, b ?? s));
     if ("bad" in n)
       problems.push({
         at: { file: c.file, line: s.line },
@@ -260,7 +291,7 @@ function seriesOps(
   });
   const kept = new Set(now.series.map((s, i) => pairOf(base, now, s, i)?.name));
   const remove = base.series.filter((b) => !kept.has(b.name)).map((b) => nbsp(b.name));
-  if (sent.length === 0 && remove.length === 0) return;
+  if (sent.length === 0 && remove.length === 0 && format === null) return;
   const categories = catsChanged ? { categories: now.categories?.list ?? [] } : {};
   const what = [
     ...sent.map(
@@ -268,13 +299,23 @@ function seriesOps(
         `series "${s.name}" set to ${s.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}`,
     ),
     ...remove.map((r) => `series "${r}" removed`),
+    ...(format === null ? [] : [`number format set to ${format}`]),
   ].join("; ");
+  const data = sent.length > 0 || remove.length > 0;
+  const line = data ? (now.series[0]?.line ?? now.categories?.line) : now.numberFormat?.line;
   out.push(
     change(
-      { file: c.file, line: now.series[0]?.line ?? now.categories?.line ?? null },
+      { file: c.file, line: line ?? null },
       `{${c.chart}} ${what}`,
       "deck.chart",
-      { chart: c.chart, expect: c.expect, series: sent, remove, ...categories },
+      {
+        chart: c.chart,
+        expect: c.expect,
+        series: sent,
+        remove,
+        ...categories,
+        ...(format === null ? {} : { numberFormat: format }),
+      },
       [c.chart],
       c.slide,
     ),

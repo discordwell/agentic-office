@@ -10,7 +10,7 @@ import type {
 } from "@agentic-office/contracts";
 import { boxText, flagText } from "@agentic-office/contracts/deck-view";
 import type { ChartLook } from "./chart-look.ts";
-import { EMPTY_POINT, SIZES_KEY } from "./parse-line.ts";
+import { EMPTY_POINT, FORMAT_KEY, SIZES_KEY } from "./parse-line.ts";
 
 export const inch = (e: number): string => (e / 914_400).toFixed(2);
 const pad = (depth: number): string => "  ".repeat(depth);
@@ -131,7 +131,7 @@ const values = (xs: readonly string[]): string =>
   xs.map((v) => (v === "" ? EMPTY_POINT : oneLine(v))).join(" · ");
 
 const isChartLook = (x: unknown): x is ChartLook =>
-  typeof x === "object" && x !== null && "sizes" in x && "colours" in x;
+  typeof x === "object" && x !== null && "sizes" in x && "colours" in x && "format" in x;
 
 /** A chart's text sizes and series colours, which ao's read of the file adds to the view (departs.ts). */
 function chartLookIn(p: PieceView): ChartLook | null {
@@ -162,6 +162,7 @@ export function chartLines(c: ChartView, depth: number, look: ChartLook | null =
       ),
     ]),
     ...(c.moreSeries > 0 ? [`${inner}and ${c.moreSeries} more series, not shown`] : []),
+    ...(look === null || look.format === "" ? [] : [`${inner}${FORMAT_KEY}: ${look.format}`]),
     ...(c.legend === null ? [] : [`${inner}legend: ${c.legend}`]),
     ...(look === null || look.sizes === "" ? [] : [`${inner}${SIZES_KEY}: ${look.sizes}`]),
     ...(c.readOnly === null ? [] : [`${inner}⚑ its points cannot be changed here: ${c.readOnly}`]),
