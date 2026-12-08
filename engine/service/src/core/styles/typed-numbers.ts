@@ -1,7 +1,7 @@
-// A new numbered list numbered the way its first number was typed: "a)", "(i)", "A.", "1)". Word's AutoFormat As You
-// Type makes such a list from a number typed at a paragraph's start (Options, Proofing, AutoFormat As You Type,
-// Automatic numbered lists): the level takes the number's format (ECMA-376 17.18.59), the signs around it as its
-// lvlText and the number typed as its start.
+// A new numbered list numbered the way its first number was typed: "a)", "(i)", "A.", "1)", as Word's AutoFormat As
+// You Type makes one from such a number typed at a paragraph's start (Options, Proofing, AutoCorrect Options,
+// AutoFormat As You Type, Automatic numbered lists). The level takes the number's format (ECMA-376 17.18.59) and the
+// signs around it as its lvlText; it starts at the number typed, so a list typed from c) goes on from c (inference).
 export interface TypedNumbers {
   readonly fmt: "decimal" | "lowerLetter" | "upperLetter" | "lowerRoman" | "upperRoman";
   /** The level's text with "%" where its number goes: "%)", "(%)", "%.". */
