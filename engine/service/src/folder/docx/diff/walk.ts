@@ -9,7 +9,7 @@ import type { BaseEntry, BaseView } from "./base.ts";
 import { diffBlock, tagOf, type BlockContext, type ListFields } from "./block.ts";
 import { copied } from "./faces.ts";
 import type { Collect } from "./collect.ts";
-import { kindsIn, likeOf, listPlan, tableLike } from "./like.ts";
+import { kindsIn, likeOf, listPlan, startFields, tableLike } from "./like.ts";
 import { kindOfLabel, withoutTypedLabel } from "./lists.ts";
 import { markSpans } from "./marks.ts";
 import { blockText, type BlockLine } from "./line.ts";
@@ -78,7 +78,7 @@ class SeqWalk {
       listOf: (level) => {
         const p = listPlan(this.seq.entries, k, level);
         if ("like" in p) return { like: p.like };
-        if ("start" in p) return { kind: p.start, level: level - 1 };
+        if ("start" in p) return startFields(p, level);
         const starter = this.seq.entries[p.after]?.base?.anchor;
         return starter === undefined ? null : { like: starter, level: level - 1 };
       },
@@ -97,7 +97,7 @@ class SeqWalk {
     const p = listPlan(this.seq.entries, k, level, true);
     if ("like" in p) return { like: p.like, set: null };
     const plain = likeOf(this.seq.entries, k, { meta: [], marker: null, label: null, text: [] });
-    if ("start" in p) return { like: plain, set: { kind: p.start, level: level - 1 } };
+    if ("start" in p) return { like: plain, set: startFields(p, level) };
     const starter = this.seq.entries[p.after]?.base?.anchor;
     const j = slot.get(p.after);
     const like = starter ?? (j === undefined ? undefined : (`@${j}` as AnchorId));

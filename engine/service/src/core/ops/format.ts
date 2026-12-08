@@ -14,6 +14,7 @@ import {
 import type { Definition } from "../styles/define.ts";
 import { builtinShown, builtinStyle, builtinXml } from "../styles/builtins.ts";
 import { kindAt, newList, type ListKind } from "../styles/lists.ts";
+import { typedNumbers } from "../styles/typed-numbers.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
@@ -176,6 +177,8 @@ function resolveList(
     };
   }
   if (op.kind !== undefined) return resolveNewList(c, op, op.kind, index, t, n, p);
+  if (op.numbers !== undefined)
+    return refuse(issue(index, "numbers", "numbers with no kind", "kind number beside it"));
   const like = locateTarget(c, op.like ?? op.anchor);
   if (!like.ok) return like;
   const of = like.value.block.body;
@@ -243,9 +246,19 @@ function resolveNewList(
   const now = body.k === "text" ? body.list : null;
   const level = op.level ?? 0;
   const { numbering, sheet } = c.wdoc;
+  const typed = op.numbers === undefined ? undefined : typedNumbers(op.numbers);
+  if (typed === null || (typed !== undefined && kind !== "number"))
+    return refuse(
+      issue(
+        index,
+        "numbers",
+        `"${op.numbers ?? ""}" with kind ${kind}`,
+        'a numbered list\'s first number, as "a)", "(i)", "A." or "1)", with kind number',
+      ),
+    );
   if (now !== null && now.level === level && kindAt(numbering, sheet, now.listId, level) === kind)
     return refuse(already(index));
-  const list = newList(numbering, kind, level);
+  const list = newList(numbering, kind, level, typed);
   const style = itemStyle(sheet, p, undefined);
   const added = style?.define === undefined ? [] : [style.define];
   return {
