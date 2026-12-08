@@ -85,6 +85,12 @@ function protectedContent(b: ProjectedBlock, ctx: LineContext): string | null {
   return null;
 }
 
+/** The blocks of the headers and footers some section draws: those `placement` names (placement.ts). */
+export const drawnParts = (
+  blocks: readonly ProjectedBlock[],
+  placement: ReadonlyMap<StoryScope, string>,
+): ProjectedBlock[] => blocks.filter((b) => isHeaderFooter(b.scope) && placement.has(b.scope));
+
 /**
  * header-footer.md, read only when no header or footer text may be edited: the document restricts editing, or a
  * policy protects them. A letterhead's line in an editable file is refused by the save, as in the body.
@@ -94,7 +100,7 @@ export function renderHeaderFooter(
   placement: ReadonlyMap<StoryScope, string>,
   ctx: LineContext,
 ): Rendered & { readonly editable: boolean } {
-  const parts = blocks.filter((b) => isHeaderFooter(b.scope));
+  const parts = drawnParts(blocks, placement);
   const editable = parts.some((b) => "text" in b && b.editable.edit);
   const lines = editable ? [] : ["Headers and footers · read only: protected in this document"];
   const at = new Map<AnchorId, LineAt>();
