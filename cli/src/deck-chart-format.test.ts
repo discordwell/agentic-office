@@ -137,7 +137,7 @@ describe("a chart's `number format:` line", () => {
   });
 });
 
-/** M2's chart: a bar chart whose title and categories carry a "%", of whole numbers. */
+/** A bar chart of whole numbers whose title and categories carry each change as a "%", which its words then draw. */
 const NEW_CHART = [
   "chart bar",
   "  title: All services: 19,114 in 2025-26 and 23,128 in 2026-27 (+21%)",
@@ -146,8 +146,10 @@ const NEW_CHART = [
   '  series "2026-27": 15388 · 1486 · 3591 · 2240 · 423',
 ];
 
-/** briefing.6 with slide 2's content piece given way to `lines`, which take its placeholder. */
-async function newChart(lines: readonly string[]): Promise<{ file: string; text: string }> {
+/** briefing.6 with slide 2's content piece given way to `lines`, which take its placeholder, saved. */
+async function newChart(
+  lines: readonly string[],
+): Promise<{ file: string; text: string; head: string }> {
   const file = written("Deck.pptx", generatedDeck("briefing.6"));
   await ao("open", file);
   const path = slidePath(file, 2);
@@ -155,8 +157,8 @@ async function newChart(lines: readonly string[]): Promise<{ file: string; text:
   const at = was.findIndex((l) => /^\{[a-z0-9]+\} content\b/u.test(l));
   const end = was.findIndex((l, i) => i > at && !l.startsWith(" "));
   writeFileSync(path, [...was.slice(0, at), ...lines, ...was.slice(end)].join("\n"));
-  await ao("save", file);
-  return { file, text: readFileSync(slidePath(file, 2), "utf8") };
+  const head = (await ao("save", file)).text.split("\n")[0] ?? "";
+  return { file, text: readFileSync(slidePath(file, 2), "utf8"), head };
 }
 
 describe("a new chart's `number format:` line", () => {
@@ -176,26 +178,30 @@ describe("a new chart's `number format:` line", () => {
 
 describe("a chart's values read back after a save", () => {
   it("names the number format the chart draws them in, and its line, where it draws a sign not written", async () => {
-    const { file } = await newChart(NEW_CHART);
-    edit(
-      file,
-      2,
-      /^ {2}series "2025-26": /u,
-      () => '  series "2025-26": 14210 · 612 · 3904 · (empty) · 388',
-    );
-    const save = await ao("save", file);
+    const { file, text, head } = await newChart(NEW_CHART);
     const path = slidePath(file, 2);
+    // The values written again as whole numbers, with no "%", where the chart draws one.
+    const plain = '  series "2025-26": 14210 · 612 · 3904 · (empty) · 388';
+    writeFileSync(path, text.replace(/^ {2}series "2025-26": .*$/mu, plain));
+    const save = await ao("save", file);
     const lines = readFileSync(path, "utf8").split("\n");
     const at = lines.findIndex((l) => FORMAT.test(l)) + 1;
     const said =
       save.text.split("\n").find((l) => l.includes('series "2025-26": written as')) ?? "";
     expect({
+      made: head,
       drawn: said.includes("drawn as 14,210% · 612% · 3,904% · (empty) · 388%"),
       format: said.includes('number format #,##0"%"'),
       line: said.includes(
         `\`number format:\` line, ${path.slice(path.indexOf("slides/"))} line ${at}`,
       ),
       rewrite: said.includes("write the values as the chart draws them"),
-    }).toEqual({ drawn: true, format: true, line: true, rewrite: false });
+    }).toEqual({
+      made: "Saved Deck.pptx: 2 changes written.",
+      drawn: true,
+      format: true,
+      line: true,
+      rewrite: false,
+    });
   });
 });
