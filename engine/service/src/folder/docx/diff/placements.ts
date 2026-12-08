@@ -35,13 +35,16 @@ const elsewhere = (place: string, last: string): Refusal => ({
   said: `[${place}] names other lines' header or footer: write this line among them, after {${last}}.`,
 });
 
-/** Whether a base line's placement shows a story of `kind` on section `section`. */
+/**
+ * Whether a story of `kind` shows on section `section`: a base line's placement names it there or on a section before,
+ * which a section the base does not hold (one this save's new breaks make) shows until it has its own.
+ */
 function showsOn(seq: Seq, section: string, kind: string): boolean {
   return seq.entries.some((e) => {
     const meta: readonly string[] = e.base?.line.kind === "block" ? e.base.line.meta : [];
     const [where = "", kinds = ""] = meta;
     const sections: readonly string[] = PLACE.test(where) ? (where.match(/\d+/gu) ?? []) : [];
-    return sections.includes(section) && kinds.split(", ").includes(kind);
+    return sections.some((s) => Number(s) <= Number(section)) && kinds.split(", ").includes(kind);
   });
 }
 
