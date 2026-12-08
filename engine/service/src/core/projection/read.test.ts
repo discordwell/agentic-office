@@ -87,7 +87,7 @@ describe("reading", () => {
       fld("end"),
     );
     expect(texts({ body }).map((b) => b.text)).toEqual([
-      'Page ⟦field PAGE: "4"⟧ of ⟦field IF: "nine"⟧',
+      'Page ⟦field PAGE: "4"⟧ of ⟦field IF { NUMPAGES }: "nine"⟧',
     ]);
   });
 
