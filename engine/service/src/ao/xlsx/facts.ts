@@ -1,7 +1,7 @@
 // A sheet's facts in its folder file, each a `#` line a save does not write: its drop-down lists with their choices,
 // merged blocks, conditional formats, a table and what feeds it, its filter, hidden rows and columns, protection, and
 // what else it holds that ao keeps as it is. A model that cannot see a list types values off it, and one that cannot
-// see a merge writes into it.
+// see a merge writes into it. The filter's line is the one a save writes: a new range moves it (filter-line.ts).
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { narrowColumns } from "../../core/regions/index.ts";
 import type { SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
@@ -167,7 +167,10 @@ const WAYS: readonly (readonly [RegExp, string])[] = [
     /^table /u,
     "a table grows with the rows written inside it, and `table` on a look line of format.md makes one",
   ],
-  [/^filter buttons /u, "no line sets, moves or removes filter buttons"],
+  [
+    /^filter buttons /u,
+    "the filter's line takes a new range alone, as `# filter buttons on A1:F80`, and no line removes the buttons",
+  ],
   [/^hidden (rows|columns): /u, "no line hides or shows rows or columns"],
   [/^charts: /u, "a chart is changed on its line in charts.md"],
   [

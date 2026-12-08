@@ -92,12 +92,15 @@ export type SheetEdit =
       readonly look?: ChartLookIn;
       readonly from: From;
     }
-  /** A conditional format or a validation moved, grown, removed (`to` empty) or given new choices: format op rules. */
+  /**
+   * A conditional format or a validation moved, grown, removed (`to` empty) or given new choices, or the sheet's
+   * filter buttons moved: format op rules.
+   */
   | {
       readonly kind: "rule";
       readonly sheet: string;
       readonly rule: {
-        readonly kind: "conditional" | "validation";
+        readonly kind: "conditional" | "validation" | "filter";
         readonly from: readonly Area[];
         readonly to: readonly Area[];
         /** The list's new formula1 (lists.ts). */

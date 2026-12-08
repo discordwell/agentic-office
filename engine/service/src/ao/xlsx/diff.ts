@@ -20,6 +20,7 @@ import {
 import { onNote, type Note } from "./diff-note.ts";
 import { expectOf, type Collected, type SheetEdit } from "./edits.ts";
 import { factRefusal } from "./facts.ts";
+import { onFilterLine } from "./filter-line.ts";
 import { parseSheet, type Parsed } from "./parse.ts";
 import { cellKey, noteKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
@@ -314,7 +315,7 @@ function onLine(c: Ctx, p: Parsed, text: string, heads: ReadonlySet<string>): vo
   else if (p.kind === "structure") onStructure(c, p, text);
   else if (p.kind === "unknown") problem(c, p, p.text, p.why);
   else if (p.kind === "fact" && !heads.has(p.text) && !LAYOUT_HEAD.test(p.text))
-    problem(c, p, p.text, factRefusal(p.text));
+    if (!onFilterLine(c, p)) problem(c, p, p.text, factRefusal(p.text));
 }
 
 export function sheetEdits(

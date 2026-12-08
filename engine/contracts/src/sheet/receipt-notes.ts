@@ -47,10 +47,10 @@ export type SheetReceiptNote =
       readonly range: string;
       readonly use: string;
     }
-  /** A conditional format or a validation a fill carried to the cells it filled. */
+  /** A conditional format or a validation a fill carried to the cells it filled, or a format moved; or filter buttons. */
   | {
       readonly note: "rule_extended";
-      readonly what: "conditional" | "validation";
+      readonly what: "conditional" | "validation" | "filter";
       readonly from: string;
       readonly to: string;
     }
@@ -128,7 +128,7 @@ export const SheetReceiptNoteSchema: Schema<SheetReceiptNote> = z.union([
   }),
   z.strictObject({
     note: z.literal("rule_extended"),
-    what: z.enum(["conditional", "validation"]),
+    what: z.enum(["conditional", "validation", "filter"]),
     from: z.string(),
     to: z.string(),
   }),
@@ -193,7 +193,9 @@ export function sheetNoteText(n: SheetReceiptNote): string {
       return `note: ${who} ${n.range}, which leaves out a row added to the table; write ${n.use} in its place to count it`;
     }
     case "rule_extended":
-      return `note: the ${n.what === "conditional" ? "conditional format" : "validation"} on ${n.from} now covers ${n.to}, as the fill copies it`;
+      return n.what === "filter"
+        ? `note: the filter buttons on ${n.from} now cover ${n.to}`
+        : `note: the ${n.what === "conditional" ? "conditional format" : "validation"} on ${n.from} now covers ${n.to}, as the fill copies it`;
     case "outside_validation":
       return `note: ${more(`${n.at} "${n.sent}"`, n.cells, "is", "are")} outside the validation on ${n.range} (${n.rule})`;
     case "text_cut":
