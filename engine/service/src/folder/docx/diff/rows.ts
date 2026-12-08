@@ -351,7 +351,17 @@ export function newTable(
 } | null {
   const width = rowLine(run.rows[0] as Entry).cells.length;
   const rows = run.rows.map((e) => newCells(rowLine(e), width, out));
-  if (!rows.every((r) => r !== null)) return null;
+  if (!rows.every((r) => r !== null)) {
+    // A new table goes in whole, so each row it holds back with a refused one is named too.
+    const said =
+      "This row goes in with its new table, which a row named here holds back: fix that row and save again.";
+    run.rows.forEach((e, k) => {
+      const line = rowLine(e);
+      if (rows[k] === null) return;
+      out.problems.push(problem(tableShape(said), line.at, rowText(null, line.cells), null));
+    });
+    return null;
+  }
   const all = rows.flat();
   const texts = rows.map((r) => r.map((c) => c.text));
   const fills = run.rows.flatMap((e) =>
