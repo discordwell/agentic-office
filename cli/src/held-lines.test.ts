@@ -1,6 +1,6 @@
-// A save that holds new lines back with a refused one names every line it did not write, so the agent need not find
-// them by drawing the pages: new lines at the start, middle and end of the body, in a list and in a new table, with
-// the refused line first, inside or last in its run.
+// A save that writes some lines and holds new lines back with a refused one names every line it did not write, so the
+// agent need not find them by drawing the pages: new lines at the start, middle and end of the body, in a list and in a
+// new table, with the refused line first, inside or last in its run.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -31,8 +31,11 @@ const newLines = (file: string): Map<number, string> =>
   );
 
 /** The lines whose words the saved file does not hold. */
-const unwritten = (file: string, lines: Map<number, string>, words: (l: string) => string): number[] =>
-  [...lines].flatMap(([n, l]) => (mainXml(file).includes(words(l)) ? [] : [n]));
+const unwritten = (
+  file: string,
+  lines: Map<number, string>,
+  words: (l: string) => string,
+): number[] => [...lines].flatMap(([n, l]) => (mainXml(file).includes(words(l)) ? [] : [n]));
 
 describe("a save that holds lines back names each one", () => {
   it("new lines held at the start, middle and end of the body, and in a list", async () => {
@@ -44,7 +47,12 @@ describe("a save that holds lines back names each one", () => {
         l.endsWith(" Alpha.")
           ? [`Start ${link("s")} refused.`, "Start one held.", "Start two held.", l]
           : l.endsWith(" Omega.")
-            ? ["- Point one held.", `- Point ${link("p")} refused.`, "- Point two held.", l]
+            ? [
+                "- Point one held.",
+                `- Point ${link("p")} refused.`,
+                "- Point two held.",
+                l.replace(" Omega.", " Omega, written."),
+              ]
             : l.includes("⟦end of the document⟧")
               ? ["End one held.", "End two held.", `End ${link("e")} refused.`, l]
               : [l],
@@ -53,9 +61,10 @@ describe("a save that holds lines back names each one", () => {
     const lines = newLines(file);
     const saved = await runAo(["save", file], {});
     const left = unwritten(file, lines, (l) => l.replace(/^- /u, ""));
-    expect(saved.exit).toBe(1);
+    expect(mainXml(file)).toContain("Omega, written.");
     expect(left.length).toBeGreaterThanOrEqual(6);
-    expect(left.filter((n) => !named(saved.text).has(n))).toEqual([]);
+    const unnamed = left.filter((n) => !named(saved.text).has(n));
+    expect({ unnamed, receipt: saved.text }).toMatchObject({ unnamed: [] });
   });
 
   it("rows of a new table held with a refused row", async () => {
@@ -70,13 +79,15 @@ describe("a save that holds lines back names each one", () => {
               "| Low held | [one](https://example.org/r) |",
               "| High held | Two held |",
             ]
-          : [l],
+          : [l.replace(" End.", " End, written.")],
       ),
     );
     const lines = newLines(file);
     const saved = await runAo(["save", file], {});
     const left = unwritten(file, lines, (l) => l.split(" | ")[0]?.slice(2) ?? l);
+    expect(mainXml(file)).toContain("End, written.");
     expect(left.length).toBeGreaterThan(0);
-    expect(left.filter((n) => !named(saved.text).has(n))).toEqual([]);
+    const unnamed = left.filter((n) => !named(saved.text).has(n));
+    expect({ unnamed, receipt: saved.text }).toMatchObject({ unnamed: [] });
   });
 });

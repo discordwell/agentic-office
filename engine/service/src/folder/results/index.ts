@@ -1,12 +1,7 @@
 // doc_save's result as text: the facts of a SaveResult put in the report the folder's renderer prints
 // (contracts/src/folder/results.ts), from the base, the diff's changes and notes, the plan's map from changes to
 // operations, the claim the save carried, and the folder the save left.
-import type {
-  Applied,
-  FinishInput,
-  ReceiptNote,
-  TurnStatement,
-} from "@agentic-office/contracts";
+import type { Applied, FinishInput, ReceiptNote, TurnStatement } from "@agentic-office/contracts";
 import {
   renderSaveReport,
   type ClaimedLine,
@@ -227,7 +222,7 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
 
 /** The changes not saved with a refused line, by their lines; a deletion by its anchors. */
 function heldOf(f: SaveFacts, outcomes: readonly ChangeOutcome[]): Held[] {
-  return outcomes.flatMap((o) => {
+  return outcomes.flatMap((o): Held[] => {
     const c = f.changes[o.change];
     if (o.state !== "held" || c === undefined) return [];
     if (c.c === "deleted") return [{ deleted: c.anchors }];

@@ -10,7 +10,14 @@ import { fieldsDiff, notesDiff } from "@agentic-office/service/ao/pdf";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
-import { pathsOf, readHost, readUndos, writeUndos, type HostRecord, type Paths } from "@agentic-office/host/state";
+import {
+  pathsOf,
+  readHost,
+  readUndos,
+  writeUndos,
+  type HostRecord,
+  type Paths,
+} from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { closedAfter, closeFolder, type Said } from "../verbs.ts";
 import { withScratchNote } from "../working.ts";

@@ -31,7 +31,7 @@ export function openParts(pages: readonly string[]): {
 export function lineRuns(lines: readonly number[]): string[] {
   const sorted = [...new Set(lines)].sort((a, b) => a - b);
   const runs: string[] = [];
-  for (let k = 0; k < sorted.length; ) {
+  for (let k = 0; k < sorted.length;) {
     let j = k;
     while (j + 1 < sorted.length && sorted[j + 1] === (sorted[j] ?? 0) + 1) j++;
     runs.push(j === k ? String(sorted[k]) : `${sorted[k]} to ${sorted[j]}`);
@@ -41,7 +41,10 @@ export function lineRuns(lines: readonly number[]): string[] {
 }
 
 /** "line 17", "lines 17 and 19 to 21". */
-export const linesSaid = (runs: readonly string[], join: (r: readonly string[]) => string): string =>
+export const linesSaid = (
+  runs: readonly string[],
+  join: (r: readonly string[]) => string,
+): string =>
   `${runs.length === 1 && !(runs[0] ?? "").includes(" to ") ? "line" : "lines"} ${join(runs)}`;
 
 /** The changes a refused or partial save held back with a refused line, by their lines and deletions. */
