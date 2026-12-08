@@ -51,7 +51,7 @@ function typedLines(r: Exclude<SaveReport, { outcome: "refused" }>): string[] {
     r.outcome === "partial"
       ? [
           ...r.problems.flatMap((p) => (p.at === null ? [] : [atKey(p.at)])),
-          ...r.held.flatMap((h) => ("at" in h ? [atKey(h.at)] : [])),
+          ...r.held.flatMap((h) => ("lines" in h ? h.lines.map(atKey) : [])),
         ]
       : [],
   );

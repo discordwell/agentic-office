@@ -225,12 +225,13 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
   };
 }
 
-/** The changes not saved with a refused line, by line; a deletion by its anchor. */
+/** The changes not saved with a refused line, by their lines; a deletion by its anchors. */
 function heldOf(f: SaveFacts, outcomes: readonly ChangeOutcome[]): Held[] {
   return outcomes.flatMap((o) => {
     const c = f.changes[o.change];
     if (o.state !== "held" || c === undefined) return [];
-    return [c.c === "deleted" ? { deleted: c.anchors } : { at: lineOf(c) }];
+    if (c.c === "deleted") return [{ deleted: c.anchors }];
+    return [{ lines: c.c === "inserted" ? c.at : [lineOf(c)] }];
   });
 }
 

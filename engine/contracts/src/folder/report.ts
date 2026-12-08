@@ -105,8 +105,8 @@ export interface Rewritten {
     | { readonly line: number; readonly starts: AnchorId }
   )[];
 }
-/** A change not saved with the refused lines: by its line, a deletion by its anchor. */
-export type Held = { readonly at: LineAt } | { readonly deleted: readonly AnchorId[] };
+/** A change not saved with the refused lines: by its lines (every line of an insert), a deletion by its anchors. */
+export type Held = { readonly lines: readonly LineAt[] } | { readonly deleted: readonly AnchorId[] };
 export type SaveReport =
   | {
       readonly outcome: "applied";

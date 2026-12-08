@@ -10,6 +10,8 @@ import {
   type ChangeLine,
   type FolderNote,
   type FolderProblem,
+  lineRuns,
+  linesSaid,
   type Held,
   type LineAt,
   type SaveReport,
@@ -259,17 +261,19 @@ function heldLines(
     }),
   );
   const held = r.held.flatMap((h) =>
-    "at" in h && !named.has(`${h.at.file}\u0000${h.at.line}`) ? [h.at] : [],
+    "lines" in h ? h.lines.filter((at) => !named.has(`${at.file}\u0000${at.line}`)) : [],
   );
   const byFile = new Map<string, number[]>();
   for (const at of held) byFile.set(at.file, [...(byFile.get(at.file) ?? []), at.line]);
   const where = [...byFile].map(
-    ([file, lines]) => `${file} line${lines.length === 1 ? "" : "s"} ${lines.join(", ")}`,
+    ([file, lines]) => `${file} ${linesSaid(lineRuns(lines), (runs) => runs.join(", "))}`,
   );
   return [
     ...(held.length === 0
       ? []
-      : [`- also left as you wrote them, since they go in with a line above: ${where.join("; ")}`]),
+      : [
+          `- also left as you wrote them, since they go in with a line named above: ${where.join("; ")}`,
+        ]),
     ...keptDeletions(r.held, wasOf),
   ];
 }
