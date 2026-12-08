@@ -14,7 +14,8 @@ import { fillPdf } from "./apply.ts";
 import { resolveFill } from "./resolve.ts";
 
 const FB: PdfViewSwitches = { view: "fb", images: "on_request" };
-// Display space: the box runs from 300 to 345 points down the page, ruled into three rows of 15 points.
+// Display space: the box runs from 300 to 345 points down the page, ruled 20 and 30 points under its top. Preview sets
+// the second line's baseline 23 points under the top at 9 pt, so its letters cross the first rule.
 const OBJECTS: BuildObject[] = [
   {
     num: 1,
@@ -40,7 +41,7 @@ describe("a several-line value in a box ruled into rows", () => {
     const rule = (top: number): ReturnType<typeof pathObject> =>
       pathObject(top, { x0: 72, top, x1: 400, bottom: top + 0.5 }, "#000000");
     const engine = fakeEngineDoc(
-      [{ objects: [rule(315), rule(330)] }],
+      [{ objects: [rule(320), rule(330)] }],
       [{ fullName: "Address", kind: "text", value: "", widgets: 1 }],
     );
     const model = await readPdf(

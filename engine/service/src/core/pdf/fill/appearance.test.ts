@@ -127,9 +127,10 @@ describe("an appearance read back through its font", () => {
   });
 
   test("an automatic multi-line size PDFKit cuts at its 12 pt is drawn and stored at the largest size it shows whole", () => {
-    // PDFKit lays /V out at 12 pt for an automatic size, and at /DA's size rounded to a whole point, with
-    // lines 1.15 times the size apart within the box's height less 5 pt. Twelve words of four characters, 0.5 em each,
-    // in a 200 by 30 pt box: two lines at 10 pt fit there (23 pt), at 11 pt they do not, so 10.4 pt.
+    // PDFKit lays /V out at 12 pt for an automatic size, and at /DA's size rounded to a whole point, on whole-point
+    // baselines under the box's top, clipped 3.1 pt above its bottom (measured with macOS 26.5's PDFKit). Twelve words
+    // of four characters, 0.5 em each, in a 200 by 30 pt box take two lines: at 11 pt on baselines 13 and 26 pt under
+    // the top, whole; at 12 pt on 14 and 28 pt, cut. So 11.4 pt, the largest that rounds to 11.
     const auto = widget([0, 0, 200, 30], 0);
     const w = { ...auto, look: { ...auto.look, da: "/Helv 0 Tf 0 g", size: 0 } };
     const text = Array.from({ length: 12 }, () => "abcd").join(" ");
@@ -137,12 +138,12 @@ describe("an appearance read back through its font", () => {
       kind: "text",
       text,
     });
-    expect({ size, store, cut }).toEqual({ size: 10.4, store: true, cut: null });
+    expect({ size, store, cut }).toEqual({ size: 11.4, store: true, cut: null });
   });
 
   test("says what PDFKit shows and cuts when no size down to the floor shows the value whole there", () => {
     // Five lines in a 200 by 26.5 pt box: this drawing fits them only at its least automatic size, 4 pt (22 pt of
-    // 22.5); PDFKit needs 23 pt of 21.5 at 4 pt, and at its own 12 pt shows the first line.
+    // 22.5); PDFKit sets the fifth line's baseline 27 pt under the top at 4 pt, and at its own 12 pt shows the first.
     const auto = widget([0, 0, 200, 26.5], 0);
     const w = { ...auto, look: { ...auto.look, da: "/Helv 0 Tf 0 g", size: 0 } };
     const { size, store, cut } = appearance(NO_DOC, null, field({ multiline: true }), w, FONT, {
