@@ -90,7 +90,7 @@ const FEE = '⟦field MERGEFIELD Fee \\# "£#,##0.00": "«Fee»"⟧';
 const REF = '⟦field MERGEFIELD Ref \\* Upper: "«Ref»"⟧';
 
 describe("a field's code in the folder", () => {
-  it("shows where it decides the words: a picture, a format, an IF, a merge field's hidden name", async () => {
+  it("shows where it sets the words: pictures, formats, an IF, a merge name unshown", async () => {
     const file = letter();
     expect((await runAo(["open", file], {})).exit).toBe(0);
     const lines = bodyLines(file).map(words);
@@ -112,7 +112,7 @@ describe("a field's code in the folder", () => {
     expect(readme).toContain("A field shows its code where the code sets its words");
   });
 
-  it("stays out where it decides nothing: no picture, a format that keeps the look, «its name»", async () => {
+  it("stays out where it decides nothing: no picture, a look-only format, «its name»", async () => {
     const file = letter();
     await runAo(["open", file], {});
     const lines = bodyLines(file).map(words);
@@ -123,7 +123,8 @@ describe("a field's code in the folder", () => {
         'Our reference: ⟦field MERGEFIELD: "«Ref»"⟧',
       ]),
     );
-    const body = `${para(run("Page "), field("PAGE", "1"))}${SECTION.replace(/<w:footerReference[^>]*>/u, "")}`;
+    const section = SECTION.replace(/<w:footerReference[^>]*>/u, "");
+    const body = `${para(run("Page "), field("PAGE", "1"))}${section}`;
     const plain = wordFileWithParts("Plain.docx", body, []);
     await runAo(["open", plain], {});
     expect(readFileSync(join(`${plain}.ao`, "README.md"), "utf8")).not.toContain(
@@ -133,10 +134,12 @@ describe("a field's code in the folder", () => {
 });
 
 describe("a save and a field with its code shown", () => {
-  it("keeps a field whose token a line keeps, in the body and in a footer, code and all", async () => {
+  it("keeps a field a line keeps, in the body and a footer, code and all", async () => {
     const file = letter();
     await runAo(["open", file], {});
-    editBody(file, (lines) => lines.map((l) => l.replace("Interview on ", "Your interview is on ")));
+    editBody(file, (lines) =>
+      lines.map((l) => l.replace("Interview on ", "Your interview is on ")),
+    );
     const footer = join(`${file}.ao`, "header-footer.md");
     writeFileSync(footer, readFileSync(footer, "utf8").replace("Ref ⟦", "Our ref ⟦"));
     const saved = await runAo(["save", file], {});
