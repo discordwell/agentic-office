@@ -5,7 +5,8 @@
 import type { AnchorId } from "@agentic-office/types";
 import type { BaseEntry, BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
-import { newTable, reshaped, rowsOf, type TableRun } from "./rows.ts";
+import { reshaped, rowsOf, type TableRun } from "./rows.ts";
+import { newTable } from "./new-cells.ts";
 import type { Entry, Seq } from "./seq.ts";
 
 /** Whether a cell of these rows holds a comment, which goes with the old table. */
@@ -71,7 +72,8 @@ export function replacements(
 
 /**
  * The old table's rows as a new table like it at `beside`, then the old table deleted, saved together; a row that
- * cannot be a new row is told as a problem. `head`: the table's own line, whose look words the new table takes.
+ * cannot be a new row is told as a problem. `head`: the table's own line, whose look words the new table takes;
+ * `copies`: the fields a cell's token copies.
  */
 export function replaceTable(
   view: BaseView,
@@ -79,10 +81,11 @@ export function replaceTable(
   run: TableRun,
   head: Entry | undefined,
   beside: Beside,
+  copies: ReadonlySet<string>,
   out: Collect,
 ): void {
   const table = run.table;
-  const made = newTable({ table: null, rows: run.rows }, out);
+  const made = newTable(run.rows, out, copies);
   const at = run.rows.map((e) => e.line.at);
   const line = head?.line.at ?? at[0];
   if (table === null || made === null || line === undefined) return;

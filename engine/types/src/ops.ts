@@ -70,7 +70,7 @@ export interface InsertBlocks {
 export interface NewBlock {
   /** May hold ⇥ and ↵, never a ⟦…⟧ token but those `fields` names, or an anchor. Cells' and rows' texts likewise. */
   readonly text?: string;
-  /** ⟦field …⟧ tokens of `text`, each a copy of the field of the part that shows it. */
+  /** ⟦field …⟧ tokens of `text`, `cells` or `rows`, each a copy of the field of the part that shows it. */
   readonly fields?: readonly string[];
   readonly cells?: readonly string[];
   readonly rows?: readonly (readonly string[])[];

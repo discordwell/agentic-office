@@ -89,6 +89,7 @@ function writeRows(w: Writer, n: Named, splices: XmlSplice[], plan: RowsPlan): v
       marked,
       looks,
       ...(r.fills === undefined ? {} : { fills: r.fills }),
+      ...(plan.copies === undefined ? {} : { copies: plan.copies }),
     };
     const s = rowInsertion(n, at, plan.where, r.texts, w.ids, w.ctx.stamp, opts);
     if (s === null) throw new RangeError("a planned row does not fit its cells");
@@ -164,9 +165,19 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
         slot.cell.w.at,
         size === undefined ? "" : newWidth(n, slot.cell.w.at, size),
       );
-      splices.push(
-        cellInsertion(n, slot.cell.w.at, where, text, w.ids, w.ctx.stamp, props, pieces, look),
+      const made = cellInsertion(
+        n,
+        slot.cell.w.at,
+        where,
+        text,
+        w.ids,
+        w.ctx.stamp,
+        props,
+        pieces,
+        look,
+        plan.copies,
       );
+      splices.push(made);
       if (row.anchor === null) continue;
       const cell = mint();
       declare(w, plan.op, cell, "cell", place);
@@ -205,6 +216,7 @@ function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan):
     plan.look,
     marked,
     plan.fills ?? [],
+    plan.copies,
   );
   const at = plan.element;
   const lead = plan.gap === "lead" ? newParagraphs(n, at, [null], [""], w.ids, w.ctx.stamp) : "";

@@ -98,6 +98,12 @@ export function atomRefusal(
       typed,
       "is not in the document here, and a save cannot add a break. To start a line on a new page, write page break before in its [ ], as [page break before].",
     );
+  // A field typed whole is a copy where the save can make one (TextInput.copies): this one it cannot.
+  if (typed !== undefined && atomKindOfToken(typed) === "field")
+    return says(
+      typed,
+      "is not a field a save can copy here: it copies a field a body line shows onto another body line, when the field is plain text in one paragraph with no tracked change. Leave it out, or write its words.",
+    );
   if (typed !== undefined)
     return says(typed, "is not in the document here. NOUN is not text, and a save cannot add one.");
   if (moved === undefined && missing !== undefined)

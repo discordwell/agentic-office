@@ -64,6 +64,7 @@ function rowsOps(base: FolderBase, c: Extract<FolderChange, { c: "rows" | "colum
       ...(like === null ? {} : { like }),
       ...(c.marks === undefined ? {} : { cellMarks: c.marks }),
       ...(c.fills === undefined ? {} : { fills: c.fills }),
+      ...(c.fields === undefined ? {} : { fields: c.fields }),
     };
     const at = c.index === 0 ? rows[0] : rows[c.index - 1];
     if (at === undefined) return [];
@@ -94,7 +95,13 @@ function rowsOps(base: FolderBase, c: Extract<FolderChange, { c: "rows" | "colum
       op: "insert_blocks",
       where: c.index === 0 ? "before" : "after",
       anchor: cell.anchor,
-      blocks: [{ cells: c.cells, ...(c.marks === undefined ? {} : { cellMarks: c.marks }) }],
+      blocks: [
+        {
+          cells: c.cells,
+          ...(c.marks === undefined ? {} : { cellMarks: c.marks }),
+          ...(c.fields === undefined ? {} : { fields: c.fields }),
+        },
+      ],
     },
   ];
 }

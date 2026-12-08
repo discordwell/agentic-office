@@ -173,6 +173,8 @@ export type FolderChange =
       readonly marks?: readonly (readonly MarkSpan[])[];
       /** A new row's cells' fills, as NewBlock.fills. */
       readonly fills?: readonly (string | null)[];
+      /** The field tokens the new cells copy, each a copy of a field of the body (NewBlock.fields). */
+      readonly fields?: readonly string[];
     }
   | {
       readonly c: "moved";
