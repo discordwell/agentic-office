@@ -11,7 +11,7 @@ import { runAo } from "./cli.ts";
 import { aoServer } from "./mcp.ts";
 import { ao, edit, reread } from "./testing/deck-folder.ts";
 import { generatedDeck } from "./testing/decks.ts";
-import { removeCopies, written } from "./testing/files.ts";
+import { copied, removeCopies, written } from "./testing/files.ts";
 import { drawing } from "./testing/toc.ts";
 
 afterEach(removeCopies);
@@ -95,11 +95,17 @@ describe("a deck folder laid out from a kept anchor map keeps its anchors once t
       join(`${file}.ao`, "slides/01a.md"),
       '# slide · layout "Title and Content"\ntitle: A first point\ncontent:\n  One thing\n',
     );
-    const head = (await ao("save", file)).text.split("\n")[0] ?? "";
-    expect({
-      saved: head.startsWith("Saved New.pptx: "),
-      inFile: (await reread(file, 2)).includes("One thing"),
-    }).toEqual({ saved: true, inFile: true });
+    const head = (await ao("save", file)).text.split("\n")[0];
+    const copy = copied(file, "Copy.pptx");
+    await ao("open", copy);
+    const slides = join(`${copy}.ao`, "slides");
+    const inFile = readdirSync(slides).some((n) =>
+      readFileSync(join(slides, n), "utf8").includes("One thing"),
+    );
+    expect({ head, inFile }).toEqual({
+      head: expect.stringMatching(/^Saved New\.pptx: /u),
+      inFile: true,
+    });
   });
 
   it("draws each slide ao look draws at the path its file names, and saves after", async () => {
