@@ -176,8 +176,8 @@ describe("a new section break, and the header and footer each section shows", ()
   });
 
   it("a new break right before a kept break line, which would leave a section empty, is refused", async () => {
-    // Word writes a break in the section's last paragraph, python-docx in an empty one: two lines of the folder each.
-    for (const ends of [wordEnds("Yours, Hollie"), `${para("Yours, Hollie")}${pyEnds()}`]) {
+    // python-docx writes a break in an empty paragraph, Word in the section's last one: two lines of the folder each.
+    for (const ends of [`${para("Yours, Hollie")}${pyEnds()}`, wordEnds("Yours, Hollie")]) {
       const file = wordFile("Letters.docx", `${para("Dear Ana,")}${ends}${para("Dear Ben,")}`);
       await runAo(["open", file], {});
       const kept = bodyLines(file).find((l) => l.includes("⟦section break")) ?? "";
