@@ -15,8 +15,9 @@ import {
   unmarkedTableOn,
 } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
-import { solidJpeg, yccOf } from "./testing/jpeg.ts";
+import { flatCmykProfile, solidJpeg, yccOf } from "./testing/jpeg.ts";
 import { bandPng } from "./testing/png.ts";
+import { TASKS } from "./testing/tasks.ts";
 
 afterEach(removeCopies);
 
@@ -108,7 +109,38 @@ describe("a text piece over a JPEG", () => {
       sample: line.includes("(a sample of a picture on the slide)"),
     }).toEqual({ near: true, sample: true });
   });
+
+  it("reads a CMYK JPEG through the ICC profile it carries", async () => {
+    // No ink is white read without the profile; the profile draws every ink at L* 53.59, sRGB's 808080.
+    const line = await overPicture(
+      "grey.jpg",
+      solidJpeg(32, 16, [255, 255, 255, 255], 0, flatCmykProfile([53.59, 0, 0])),
+    );
+    expect({ near: near(onOf(line), [0x80, 0x80, 0x80], 2) }).toEqual({ near: true });
+  });
+
+  it("names the colour PowerPoint draws behind a cover's subtitle, from a CMYK picture with its profile", async () => {
+    // The layout's background is a CMYK JPEG Photoshop wrote with U.S. Web Coated (SWOP) v2 in nine APP2 chunks:
+    // 100% cyan and 55% yellow there. Drawn through that profile it is teal (macOS ColorSync 00A895, LittleCMS
+    // 00A995); its inks read as plain RGB give 00FF73.
+    const file = written(
+      "Deck.pptx",
+      readFileSync(join(TASKS, "q2-deck-accessible-publish/public.pptx")),
+    );
+    await ao("open", file);
+    const line =
+      readFileSync(slidePath(file, 1), "utf8")
+        .split("\n")
+        .find((l) => / subtitle · .* · words /u.test(l)) ?? "";
+    expect({
+      near: near(onOf(line), [0x00, 0xa8, 0x95], 6),
+      sample: line.includes("(a sample of the layout's background picture)"),
+    }).toEqual({ near: true, sample: true });
+  });
 });
+
+const near = (got: readonly number[], want: readonly number[], by: number): boolean =>
+  got.length === 3 && got.every((v, i) => Math.abs(v - (want[i] ?? -999)) <= by);
 
 describe("a table frame a save refits to its rows", () => {
   it("is named as drawn the same, with nothing to do", async () => {
