@@ -3,6 +3,7 @@
 // direct mode writes (revisions/write/review.ts).
 import type { TurnStamp } from "@agentic-office/types";
 import { child, children, type Named } from "../../wml/index.ts";
+import { withCopies } from "../../ops/field-copy.ts";
 import { firstRun, tabRunLooks } from "../../ops/usual.ts";
 import { NOT_COPIED_LOOK, nextRunProps, withFormat, type RunFormat } from "./format.ts";
 import {
@@ -155,7 +156,8 @@ function runsWith(
  * format applied. With `endOf` (the last w:p of a container, which the new paragraphs follow), the last new paragraph
  * keeps that paragraph's mark unmarked, with its own properties recorded (endProps), and the writer marks the old
  * paragraph's mark inserted instead: Word cannot reject an inserted mark that ends a cell or a story, so a new last
- * paragraph is written as the old one split.
+ * paragraph is written as the old one split. A paragraph's `copies` are fields its text names by their tokens
+ * (ops/field-copy.ts).
  */
 export function newParagraphs(
   n: Named,
@@ -166,6 +168,7 @@ export function newParagraphs(
   stamp: TurnStamp,
   endOf: number | null = null,
   marked: readonly (MarkedPieces | undefined)[] = [],
+  copies: readonly (ReadonlyMap<string, string> | undefined)[] = [],
 ): string {
   const w = wAt(n.t, at);
   return texts
@@ -191,13 +194,14 @@ export function newParagraphs(
             : like;
       const styled = like !== null && typeof like === "object" ? (like.look?.run ?? []) : null;
       const runs = (marked[k] ?? [{ text, format: null }]).map((piece) => {
-        if (piece.format === null) return runOf(rPr, piece.text, null);
+        const write = (props: string): string =>
+          withCopies(piece.text, copies[k], (words) => runOf(props, words, piece.format));
+        if (piece.format === null) return write(rPr);
         const inner =
           styled === null
             ? nextRunProps(n, base, piece.format)
             : withFormat(w, piece.format.clear === true ? [] : styled, piece.format);
-        const pieceRPr = inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
-        return runOf(pieceRPr, piece.text, piece.format);
+        return write(inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`);
       });
       const run =
         text === ""

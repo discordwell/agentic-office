@@ -34,6 +34,7 @@ class SeqWalk {
   private readonly seq: Seq;
   private readonly sw: FolderSwitches;
   private readonly elsewhere: ReadonlySet<string>;
+  private readonly copies: ReadonlySet<string>;
   private readonly out: Collect;
   /** The tables whose rows no longer fit them, which this save replaces. */
   private replacing: ReadonlyMap<AnchorId, Beside> = new Map();
@@ -48,7 +49,9 @@ class SeqWalk {
     this.view = view;
     this.seq = seq;
     this.sw = sw;
-    this.elsewhere = elsewhere;
+    // The body's fields a line may copy, as a copy stays in its part; one cut and typed elsewhere is a copy there.
+    this.copies = new Set(seq.group === "body" ? (view.base.copies ?? []) : []);
+    this.elsewhere = new Set([...elsewhere].filter((a) => !this.copies.has(a)));
     this.out = out;
   }
 
@@ -56,6 +59,7 @@ class SeqWalk {
     return {
       expressible: this.sw.expressible,
       elsewhere: this.elsewhere,
+      copies: this.copies,
       controls: (anchor) => this.view.base.slots?.get(anchor) ?? [],
       typedMarks: this.sw.newWordMarks === "typed",
       faces: (anchor) => this.view.base.faces?.get(anchor),
@@ -228,7 +232,10 @@ class SeqWalk {
         ),
       );
     const atoms = line.text.flatMap((t) => (t.t === "atom" ? [t.token] : []));
-    const atom = atomRefusal([], atoms);
+    const atom = atomRefusal(
+      [],
+      atoms.filter((a) => !this.copies.has(a)),
+    );
     if (atom !== null) out.push(atom);
     if (line.text.some((t) => t.t === "link"))
       out.push({
@@ -328,10 +335,12 @@ class SeqWalk {
     const tokens = this.newTokens(line, like);
     const marks = markSpans(tokens);
     const words = tokensMatchText(tokens);
+    const fields = [...this.copies].filter((a) => words.includes(a));
     return {
       text: moved === null ? words : withTrail(moved, words),
       ...(like === null ? {} : { like }),
       ...(marks.length === 0 ? {} : { marks }),
+      ...(fields.length === 0 ? {} : { fields }),
       ...copied(like, moved, line.meta),
     };
   }

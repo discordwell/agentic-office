@@ -84,6 +84,8 @@ export const MarkSpanSchema: Schema<MarkSpan> = z.strictObject({
   to: z.number().int().min(0),
   marks: z.array(z.enum(["b", "i", "u", "s", "sup", "sub"])),
 });
+/** A field's token, as the projection shows it (NewBlock.fields, ReplaceText.fields). */
+const FIELD_TOKEN = z.string().regex(/^⟦field [^⟦⟧]+⟧$/u);
 export const ReplaceTextSchema: Schema<ReplaceText> = z.strictObject({
   op: z.literal("replace_text"),
   anchor: AnchorIdSchema,
@@ -92,6 +94,7 @@ export const ReplaceTextSchema: Schema<ReplaceText> = z.strictObject({
   marks: opt(z.array(MarkSpanSchema)),
   occurrence: opt(z.number().int().min(1)),
   exact: opt(z.boolean()),
+  fields: opt(z.array(FIELD_TOKEN)),
 });
 export const LinkTargetSchema: Schema<LinkTarget> = z.union([
   z.strictObject({ url: z.string().min(1) }),
@@ -106,6 +109,7 @@ export const NewLinkSchema: Schema<NewLink> = z.strictObject({
 const FILL = /^(?:[0-9A-Fa-f]{6}|none)$/u;
 export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   text: opt(z.string()),
+  fields: opt(z.array(FIELD_TOKEN)),
   cells: opt(z.array(z.string())),
   rows: opt(z.array(z.array(z.string()))),
   like: opt(AnchorIdSchema),

@@ -120,6 +120,7 @@ export function opsOf(
           replace: c.after,
           exact: c.exact,
           ...(c.marks === undefined ? {} : { marks: c.marks }),
+          ...(c.fields === undefined ? {} : { fields: c.fields }),
         },
       ];
     }

@@ -26,6 +26,7 @@ import {
   type Target,
 } from "./targets.ts";
 import { markupIn } from "./text.ts";
+import { copiesOf } from "./field-copy.ts";
 import { tabLook, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
 import { breaksAt } from "./section.ts";
@@ -47,6 +48,8 @@ export interface NewParagraph {
   readonly runs?: readonly { readonly text: string; readonly format: RunFormat | null }[];
   /** A section break's (NewBlock.section): the paragraph is empty and ends a section (section-breaks.ts). */
   readonly section?: NonNullable<NewBlock["section"]>;
+  /** The markup of a copy of each field `text` names (NewBlock.fields, field-copy.ts). */
+  readonly copies?: ReadonlyMap<string, string>;
 }
 
 export interface InsertPlan {
@@ -259,8 +262,27 @@ function newBlocks(
       continue;
     }
     const text = b.text ?? "";
-    const markup = markupIn(text, index, `ops[${index}].blocks[${k}].text`, false, "", c.literal);
+    const path = `ops[${index}].blocks[${k}].text`;
+    const { copies, missing } = copiesOf(c.wdoc, spot.part, b.fields);
+    if (missing.length > 0)
+      return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
+    // A copy's token is the one ⟦…⟧ the text may hold.
+    const bare = [...copies.keys()].reduce((x, f) => x.replaceAll(f, " ".repeat(f.length)), text);
+    const markup = markupIn(bare, index, path, false, "", c.literal);
     if (markup !== null) return refuse(markup);
+    // A block with links is written by the constructs, which copy no field.
+    if (copies.size > 0 && op.blocks.some((x) => (x.links?.length ?? 0) > 0))
+      return refuse({
+        code: "invalid_input",
+        issues: [
+          {
+            path,
+            problem: "a field copied",
+            expected: "no links in the same insert",
+            didYouMean: null,
+          },
+        ],
+      });
     const like = likeOf(c, t, b, index, k, op.where, spot);
     if (!like.ok) return like;
     const { next } = like.value;
@@ -279,6 +301,7 @@ function newBlocks(
       ...(next === undefined ? {} : { style: next }),
       ...(look === undefined ? {} : { look }),
       ...markedRuns(c, t, text, b, like.value),
+      ...(copies.size === 0 ? {} : { copies }),
     });
     const from = like.value.anchor;
     const note = like.value.byNext === true ? "next_style" : "style_inherited";

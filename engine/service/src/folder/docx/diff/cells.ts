@@ -255,6 +255,7 @@ function editPart(
     now: shownFaces(p.now[n] ?? [], faces.own, faces.style),
     expressible: p.ctx.expressible,
     elsewhere: p.ctx.elsewhere,
+    copies: p.ctx.copies,
     controls: p.ctx.controls(id),
     typedMarks: p.ctx.typedMarks,
   });
@@ -269,6 +270,7 @@ function editPart(
       after: withTrail(block.text, d.text.after, tokensMatchText(p.base[b] ?? [])),
       exact: d.text.exact,
       ...(d.marks.length === 0 ? {} : { marks: d.marks }),
+      ...(d.fields.length === 0 ? {} : { fields: d.fields }),
     });
   if (d.ops.length > 0) out.change(key, { c: "format", anchor: id, at: p.at, ops: d.ops });
   out.notes.push(...d.notes);

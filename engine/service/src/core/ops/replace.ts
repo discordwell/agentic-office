@@ -1,11 +1,6 @@
 // replace_text resolved against the draft the batch applies to: the span `expect` names, the word regions that turn
 // it into `replace`, and every reason the block cannot take them.
-import type {
-  DisplacedOp,
-  FoldNote,
-  ReceiptNote,
-  RefusalReason,
-} from "@agentic-office/contracts";
+import type { DisplacedOp, FoldNote, ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import {
   closestMiss,
   foldDifferences,
@@ -24,6 +19,7 @@ import { applyRegions, isAtom, PARAGRAPH_BREAK, tokenize, wordDiff, type Region 
 import type { Layout } from "./layout.ts";
 import { layoutOf } from "./layout.ts";
 import { keptMarksProblem, runsOf } from "./marked.ts";
+import { copiesOf } from "./field-copy.ts";
 import { editProblem } from "./regions.ts";
 import {
   elsewhere,
@@ -53,6 +49,8 @@ export interface ReplacePlan {
   readonly joined?: Joined;
   /** The texts of the paragraphs a replacement whose new text holds breaks leaves, the block's first. */
   readonly paragraphs?: readonly string[];
+  /** The markup of a copy of each field the replacement adds, by its token (field-copy.ts). */
+  readonly copies?: ReadonlyMap<string, string>;
 }
 
 /** Every span of `expect` in the text, after folding unless exact, as source offsets. */
@@ -144,8 +142,9 @@ function keptInOrder(had: readonly string[], given: readonly string[]): boolean 
 
 /**
  * The atoms of a replacement are the span's, in their order, less any it leaves out, which are deleted as Word deletes
- * them, a note reference with its note on Accept. A span edge inside a token, a token the span lacks and a
- * reordered token are refused, and so is a note's own number left out (`kept`), which the note needs.
+ * them, a note reference with its note on Accept, and more of a field `copied` names, each a copy. A span edge inside
+ * a token, a token the span lacks and a reordered token are refused, and so is a note's own number left out (`kept`),
+ * which the note needs.
  */
 function atomProblem(
   t: Target,
@@ -153,6 +152,7 @@ function atomProblem(
   span: { from: number; to: number },
   replace: string,
   kept: string | null,
+  copied: ReadonlySet<string>,
 ): RefusalReason | null {
   const cut = layout.segments.find(
     (s) =>
@@ -164,7 +164,14 @@ function atomProblem(
   const had = layout.segments.flatMap((s) =>
     s.k === "atom" && s.from >= span.from && s.to <= span.to ? [s.token] : [],
   );
-  const given = tokenize(replace).flatMap((x) => (isAtom(x.text) ? [x.text] : []));
+  const left = new Map<string, number>();
+  for (const a of had) left.set(a, (left.get(a) ?? 0) + 1);
+  const given = tokenize(replace).flatMap((x) => {
+    if (!isAtom(x.text)) return [];
+    const n = left.get(x.text) ?? 0;
+    left.set(x.text, n - 1);
+    return n <= 0 && copied.has(x.text) ? [] : [x.text];
+  });
   const needed = had.filter((a) => a === kept && !given.includes(a));
   if (needed.length > 0)
     return { code: "would_drop_atom", anchor: t.anchor, atoms: needed, how: "missing" };
@@ -308,7 +315,10 @@ export function resolveReplace(
   const { span, notes, layout, joined } = picked.value;
   const mark = noteMark(para.value);
   const kept = mark === undefined ? null : present([mark], c.wdoc).text;
-  const atoms = atomProblem(t, layout, span, op.replace, kept);
+  const { copies, missing } = copiesOf(c.wdoc, t.story.story.part, op.fields);
+  if (missing.length > 0)
+    return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
+  const atoms = atomProblem(t, layout, span, op.replace, kept, new Set(copies.keys()));
   if (atoms !== null) return refuse(atoms);
   const docSpan = layout.text.slice(span.from, span.to);
   const diffed = markedDiff(c, t, para.value, op, index, span, docSpan);
@@ -318,7 +328,7 @@ export function resolveReplace(
   if (fault !== null) return refuse(fault);
   if (regions.length === 0) return refuse({ code: "no_change", index, why: "same_text" });
   const problem =
-    editProblem(t, layout, regions) ??
+    editProblem(t, layout, regions, new Set(copies.keys())) ??
     markProblem(t, para.value, layout, regions) ??
     breakProblem(c, t, para.value, layout, regions, joined, index);
   if (problem !== null) return refuse(problem);
@@ -339,5 +349,6 @@ export function resolveReplace(
     notes,
     ...(joined === null ? {} : { joined }),
     ...(paragraphs.length > 1 ? { paragraphs } : {}),
+    ...(copies.size === 0 ? {} : { copies }),
   });
 }

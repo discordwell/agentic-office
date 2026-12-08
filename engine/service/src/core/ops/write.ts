@@ -82,12 +82,14 @@ function writeReplace(w: Writer, wdoc: WDoc, plan: ReplacePlan, all: readonly Pl
   if (w.written.has(plan.target.anchor)) return;
   w.written.add(plan.target.anchor);
   const part = partOf(w, wdoc, plan.target.story.story.part);
+  const copies = new Map(same.flatMap((p) => [...(p.copies ?? [])]));
   const edit = {
     n: part.n,
     para: plan.para,
     layout: plan.layout,
     regions,
     own: ownBy(w.ctx.stamp),
+    copies,
   };
   part.splices.push(...paragraphSplices(edit, w.ids, w.ctx.stamp));
 }
@@ -143,6 +145,7 @@ function writeInsert(
         w.ctx.stamp,
         k === last ? endOf : null,
         [b.runs],
+        [b.copies],
       );
       const sectPr = breaks.get(`${plan.index}|${k}`);
       return sectPr === undefined ? one : withSectPr(one, sectPr, el);
@@ -171,6 +174,7 @@ function writeInsert(
           w.ctx.stamp,
           endOf,
           plan.blocks.map((b) => b.runs),
+          plan.blocks.map((b) => b.copies),
         );
   part.splices.push({ from: at, to: at, text: xml });
 }

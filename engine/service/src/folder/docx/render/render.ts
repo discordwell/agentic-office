@@ -129,6 +129,7 @@ export function renderFolder(
     cites: sw.cites === true,
     dates: src.dates ?? [],
     sections: src.sections !== undefined,
+    copies: (src.copies?.length ?? 0) > 0,
     properties: props.properties !== undefined,
     ...(src.contents === undefined ? {} : { contents: src.contents }),
     otherFormatting: src.blocks.some(
@@ -169,9 +170,10 @@ export function renderFolder(
   const base = { doc: view.file, draft: view.draft, shape: sw.shape, files, blocks };
   const pointing = src.pointing === undefined ? {} : { pointing: src.pointing };
   const spans = src.spans === undefined || src.spans.length === 0 ? {} : { spans: src.spans };
+  const copies = src.copies === undefined || src.copies.length === 0 ? {} : { copies: src.copies };
   return {
     files,
-    base: { ...base, ...captionsOf(src), ...facesOfBase(ctx), ...pointing, ...spans },
+    base: { ...base, ...captionsOf(src), ...facesOfBase(ctx), ...pointing, ...spans, ...copies },
   };
 }
 

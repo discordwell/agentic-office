@@ -84,6 +84,8 @@ export interface FolderBase {
   readonly pointing?: readonly Pointing[];
   /** The body's fields over more than one paragraph, each by the blocks it spans (ao). */
   readonly spans?: readonly FieldSpan[];
+  /** The tokens of the body's fields a save can copy to another line (ao). */
+  readonly copies?: readonly string[];
 }
 /** One parsed line of a body file. anchor "new": a line with no anchor. */
 export type FolderLine =
@@ -135,6 +137,8 @@ export type FolderChange =
       readonly exact: boolean;
       /** The spans of `after` written with the marks the line gives them (FolderSwitches.newWordMarks). */
       readonly marks?: readonly MarkSpan[];
+      /** The field tokens `after` adds, each a copy of a field of the body (ReplaceText.fields). */
+      readonly fields?: readonly string[];
     }
   | {
       readonly c: "inserted";

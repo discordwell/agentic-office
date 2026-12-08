@@ -39,6 +39,8 @@ export interface BlockContext {
   readonly listOf: (level: number) => ListFields | null;
   /** Atoms the agent's lines hold as often as the base's (atomRefusal). */
   readonly elsewhere: ReadonlySet<string>;
+  /** The tokens of fields a save can copy onto these lines (TextInput.copies). */
+  readonly copies: ReadonlySet<string>;
   /** A block's content controls by tag, in order, where a save can fill one. */
   readonly controls: (anchor: AnchorId) => readonly string[];
   /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
@@ -144,6 +146,7 @@ export function diffBlock(
       after,
       exact: text.text.exact,
       ...(text.marks.length === 0 ? {} : { marks: text.marks }),
+      ...(text.fields.length === 0 ? {} : { fields: text.fields }),
     });
   const all = clears
     ? [...clearOps(a, ops, now), ...text.ops.filter((o) => o.op !== "format_runs")]
@@ -183,6 +186,7 @@ function faceText(
     now: shownFaces(now.text, own, style),
     expressible: ctx.expressible,
     elsewhere: ctx.elsewhere,
+    copies: ctx.copies,
     controls: ctx.controls(a),
     typedMarks: ctx.typedMarks,
   });
