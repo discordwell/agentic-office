@@ -29,6 +29,7 @@ import {
   charsWithin,
   combCells,
   LEADING,
+  lineTall,
   multiLine,
   PAD,
   pdfkitShows,
@@ -179,8 +180,8 @@ const tenth = (n: number): number => Math.round(n * 10) / 10;
 
 /**
  * What a drawn value leaves out of its box, in its words, or null when all of it shows: a multiline field's lines
- * whose descent falls below the clip, or the end of one line wider than the room inside the padding. It happens when a
- * fixed size in /DA shrunk to 70% still does not fit, or an automatic size at 4 pt.
+ * whose descent falls below the clip, one line taller than the clip, or the end of one line wider than the room inside
+ * the padding. It happens when a fixed size in /DA shrunk to 70% still does not fit, or an automatic size at 4 pt.
  */
 function cutOf(
   font: DrawFont,
@@ -198,8 +199,11 @@ function cutOf(
     return cut.length === 0 ? null : said(shown.join(" "), cut.join(" "));
   }
   const run = runs[0];
+  if (run === undefined) return null;
+  if (size > lineTall(font, box) + 0.05)
+    return `it is a box of one line too low for it at ${tenth(size)} pt, the smallest it is drawn at: ${JSON.stringify(run.text)} is cut through its top and foot`;
   const room = box.w - 2 * PAD;
-  if (run === undefined || textWidth(font, run.codes, size) <= room + 0.05) return null;
+  if (textWidth(font, run.codes, size) <= room + 0.05) return null;
   // A line wider than its room starts at the left: the characters that end inside the room show.
   const chars = Array.from(run.text);
   const n = charsWithin(font, run.text, size, room);
@@ -250,13 +254,7 @@ export function place(
   if (d.kind === "rows") return { ...rowsOf(font, box, d, given), box, cut: null, store: false };
   const cells = field.flags.comb && field.maxLen !== null && field.maxLen > 0 ? field.maxLen : null;
   if (cells !== null)
-    return {
-      ...combCells(font, box, d.text, given, cells),
-      marks: [],
-      box,
-      cut: null,
-      store: false,
-    };
+    return { ...combCells(font, box, d.text, given, cells), marks: [], box, cut: null };
   const multiline = field.flags.multiline;
   const placed = multiline
     ? multiLine(font, box, d.text, given, w.look.quadding, rules)

@@ -1,7 +1,7 @@
 // A filled value shows whole in every viewer, at the largest size its printed cell allows. Preview lays a several-line
-// field's value out itself from the box's top and shows a line of size s whole only where the box's height less 5 pt
-// holds 1.15 times s rounded to a point, and PDFium and PDF.js lay it out too where the form sets /NeedAppearances. A
-// value Preview would cut is named in the receipt. A value past ASCII is stored as UTF-16, since one stored as
+// field's value out itself from the box's top, at /DA's size rounded to a whole point, its first line on a whole-point
+// baseline under the top, and clips it 3.1 pt above the box's bottom (measured with macOS 26.5's PDFKit); PDFium and
+// PDF.js lay it out too where the form sets /NeedAppearances. A value Preview would cut is named in the receipt. A value past ASCII is stored as UTF-16, since one stored as
 // PDFDocEncoding reads as no value in qpdf's JSON.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,8 +21,8 @@ const field = (name: string, label: string, rect: string, da: string, ff: number
 /**
  * A Letter page that sets /NeedAppearances: a 500 by 23 pt cell with a 7 pt label at its top over a several-line box
  * 54.85 by 12.9 pt; a row of a table, a 10.5 pt label in one cell and a several-line box 13.7 by 14.1 pt in the next
- * cell, 65 by 20 pt; a like box with no cell drawn round it beside its 10.5 pt label; a one-line box; and a choice
- * box 74.9 by 12.9 pt in a 165 pt cell.
+ * cell, 65 by 20 pt; a like box with no cell drawn round it beside its 10.5 pt label; a one-line box; a choice
+ * box 74.9 by 12.9 pt in a 165 pt cell; and a several-line box 54.85 by 9 pt beside its label, too low for any line.
  */
 const form = (): Uint8Array =>
   pdfBytes([
@@ -52,7 +52,7 @@ const form = (): Uint8Array =>
     field("MarkTwo", "Mark 2", "144.35 542.9 158.05 557", "0.5 g /TiRo 10.5 Tf", 4096),
     field("Floor", "Floor", "300 540 380 555", "0 g /TiRo 10 Tf", 0),
     "<< /FT /Ch /T (Studies) /TU (Studies) /Ff 131072 /Opt [(None) (Licenciatura, master o equivalente)] /DA (0 g /TiRo 9.5 Tf) /Subtype /Widget /P 3 0 R /F 4 /Rect [54.35 641.3 129.25 654.2] >>",
-    field("Surname", "Surname", "300 640 354.85 652.9", "0.5 g /TiRo 9.5 Tf", 4096),
+    field("Surname", "Surname", "300 640 354.85 649", "0.5 g /TiRo 9.5 Tf", 4096),
   ]);
 
 /** Each object's body as the file's last revision writes it. */
@@ -68,9 +68,20 @@ const rectOf = (body: string): number[] =>
 const sizeOf = (body: string): number => Number(/([\d.]+)\s+Tf/u.exec(body)?.[1]);
 const flagsOf = (body: string): number => Number(/\/Ff\s+(\d+)/u.exec(body)?.[1] ?? 0);
 
-/** Whether Preview shows one line at `size` whole in a several-line box `height` points tall. */
+/** The first baseline under a several-line box's top at each whole size Preview draws. */
+const FIRST: Readonly<Record<number, number>> = {
+  6: 9,
+  7: 9,
+  8: 11,
+  9: 12,
+  10: 13,
+  11: 13,
+  12: 14,
+};
+
+/** Whether Preview shows one line of capitals or digits at `size` whole in a several-line box `height` points tall. */
 const previewWhole = (height: number, size: number): boolean =>
-  height - 5 >= 1.15 * Math.round(size) - 1e-6;
+  (FIRST[Math.round(size)] ?? Infinity) + 0.02 * Math.round(size) + 3.1 <= height + 1e-6;
 
 /** /V's bytes, from a literal or a hex string. */
 function valueBytes(body: string): number[] {

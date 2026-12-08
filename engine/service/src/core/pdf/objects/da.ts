@@ -1,7 +1,7 @@
 // A /DA string's font size is the number before its last Tf (ISO 32000-2 12.7.4.3). A fill that draws a fixed size
 // smaller to fit writes that size there, and nothing else, so viewers that lay the value out themselves agree with the
-// drawing. The size goes no lower than DA_FLOOR of the form's, unless only a smaller size shows a one-line box's value
-// whole (fill/fit.ts), and never under the least an automatic size takes. An automatic size (0) that a viewer would cut
+// drawing. The size goes no lower than DA_FLOOR of the form's, unless only a smaller size shows a box's value whole
+// (fill/fit.ts), and never under the least an automatic size takes. An automatic size (0) that a viewer would cut
 // becomes the fixed size drawn, within the automatic range. The write checks (checks.ts) allow nothing more.
 import { latin1Bytes } from "./syntax.ts";
 

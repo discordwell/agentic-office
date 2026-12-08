@@ -20,9 +20,12 @@ interface Seg {
 function joined(segs: readonly Seg[]): Seg[] {
   const out: Seg[] = [];
   for (const s of [...segs].sort((a, b) => a.at - b.at || a.from - b.from)) {
-    const near = out.findLast((o) => Math.abs(o.at - s.at) <= SLACK && s.from <= o.to + 2);
+    // Sorted by position first, a piece may start before one kept within SLACK of it: it joins only where they meet.
+    const near = out.findLast(
+      (o) => Math.abs(o.at - s.at) <= SLACK && s.from <= o.to + 2 && s.to >= o.from - 2,
+    );
     if (near === undefined) out.push({ ...s });
-    else near.to = Math.max(near.to, s.to);
+    else [near.from, near.to] = [Math.min(near.from, s.from), Math.max(near.to, s.to)];
   }
   return out;
 }
