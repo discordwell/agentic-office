@@ -30,12 +30,15 @@ const newLines = (file: string): Map<number, string> =>
       .flatMap((l, i) => (/^\{[0-9a-z]{6}\}|^\[|^$/u.test(l) ? [] : [[i + 1, l] as const])),
   );
 
+/** The saved body's words, its runs joined: an edit within a line is written as runs of its own. */
+const textOf = (file: string): string => mainXml(file).replaceAll(/<[^>]+>/gu, "");
+
 /** The lines whose words the saved file does not hold. */
 const unwritten = (
   file: string,
   lines: Map<number, string>,
   words: (l: string) => string,
-): number[] => [...lines].flatMap(([n, l]) => (mainXml(file).includes(words(l)) ? [] : [n]));
+): number[] => [...lines].flatMap(([n, l]) => (textOf(file).includes(words(l)) ? [] : [n]));
 
 describe("a save that holds lines back names each one", () => {
   it("new lines held at the start, middle and end of the body, and in a list", async () => {
@@ -57,10 +60,10 @@ describe("a save that holds lines back names each one", () => {
     const lines = newLines(file);
     const saved = await runAo(["save", file], {});
     const left = unwritten(file, lines, (l) => l.replace(/^- /u, ""));
-    expect(mainXml(file)).toContain("Edit me, written.");
+    expect(textOf(file)).toContain("Edit me, written.");
     expect(left.length).toBeGreaterThanOrEqual(6);
     const unnamed = left.filter((n) => !named(saved.text).has(n));
-    expect({ unnamed, receipt: saved.text }).toMatchObject({ unnamed: [] });
+    expect(unnamed, saved.text).toEqual([]);
   });
 
   it("rows of a new table held with a refused row", async () => {
@@ -82,9 +85,9 @@ describe("a save that holds lines back names each one", () => {
     const lines = newLines(file);
     const saved = await runAo(["save", file], {});
     const left = unwritten(file, lines, (l) => l.split(" | ")[0]?.slice(2) ?? l);
-    expect(mainXml(file)).toContain("Edit me, written.");
+    expect(textOf(file)).toContain("Edit me, written.");
     expect(left.length).toBeGreaterThan(0);
     const unnamed = left.filter((n) => !named(saved.text).has(n));
-    expect({ unnamed, receipt: saved.text }).toMatchObject({ unnamed: [] });
+    expect(unnamed, saved.text).toEqual([]);
   });
 });
