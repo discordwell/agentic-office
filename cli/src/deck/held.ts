@@ -18,7 +18,7 @@ import { sameInch, type Change } from "./change.ts";
 import { themesOf } from "./diff-theme.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { wordsOf as lineWords } from "./diff-row.ts";
-import { chartLookUnheld, isChartLook } from "./held-look.ts";
+import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
 
 /** Where the save's lines are read: the agent's files, the base they were laid out from, the file laid out now. */
 export interface ReadBack {
@@ -361,7 +361,8 @@ function heldOne(
   };
   const look = isChartLook(c) ? chartLookUnheld(sides.disk, c) : null;
   if (isChartLook(c)) return is(look === null, look);
-  return lineHeld(sides, c.at.line);
+  const format = formatUnheld(sides.disk, c);
+  return format === null ? lineHeld(sides, c.at.line) : not(format);
 }
 
 /** The changes the file does not hold, each with what it holds instead. */

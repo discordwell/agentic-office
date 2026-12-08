@@ -1,14 +1,28 @@
 // A chart's values read back after a save: a series the save wrote is drawn by the chart's own number format, so a
-// value written as `84%` may be drawn otherwise when the chart keeps whole numbers. Each written series whose drawn
-// values are not the numbers sent is named, with what the chart now draws.
-import { allPieces, nbsp, parseSlide } from "@agentic-office/service/ao/deck";
+// value written as `84%` may be drawn otherwise when the chart keeps whole numbers, and one written bare may be drawn
+// with a sign. Each written series whose drawn values are not the numbers sent, or carry other signs than the agent
+// wrote, is named with the chart's number format and the line that sets it.
+import {
+  allPieces,
+  nbsp,
+  parseSlide,
+  type ChartNode,
+  type SlideDoc,
+} from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
-import { valueOf } from "./diff-chart.ts";
+import { hundredths, valueOf } from "./diff-chart.ts";
 import { knownOf, type Layout } from "./folder.ts";
 
 const near = (a: number | null | undefined, b: number | null | undefined): boolean =>
   a === b ||
   (typeof a === "number" && typeof b === "number" && Math.abs(a - b) <= Math.abs(b) * 1e-6 + 1e-9);
+
+/** The signs a value is drawn or written with, in order: `$1,200` and `1200 $` both "$". */
+const signs = (v: string): string =>
+  [...v]
+    .filter((x) => "%$€£¥".includes(x))
+    .sort()
+    .join("");
 
 /**
  * Where each chart a save wrote keeps its points, read from the file after the save: its own workbook, which then
@@ -41,7 +55,23 @@ export function chartBooks(written: readonly Change[], layout: Layout): string[]
   });
 }
 
-export function chartReadback(written: readonly Change[], layout: Layout): string[] {
+const chartIn = (doc: SlideDoc, anchor: string): ChartNode | null =>
+  allPieces(doc.pieces).find((p) => p.anchor === anchor)?.chart ?? null;
+
+/** The chart's number format and the line that sets it, as the folder now holds them. */
+function formatWords(file: string, chart: ChartNode): string {
+  const f = chart.numberFormat;
+  return f === null
+    ? "in the chart's number format General: a `number format:` line under its series sets another"
+    : `in the chart's number format ${f.text}: its \`number format:\` line, ${file} line ${f.line}, sets it`;
+}
+
+/** `mine`: the agent's files as the save read them, which hold the values as written. */
+export function chartReadback(
+  written: readonly Change[],
+  layout: Layout,
+  mine: ReadonlyMap<string, string>,
+): string[] {
   const out: string[] = [];
   const known = knownOf(layout.base);
   for (const c of written) {
@@ -51,17 +81,20 @@ export function chartReadback(written: readonly Change[], layout: Layout): strin
     const s = layout.base.slides.find((x) => x.anchor === c.slide);
     const text = s === undefined ? undefined : layout.files.get(s.file)?.text;
     if (s === undefined || text === undefined) continue;
-    const chart = allPieces(parseSlide(text, known).pieces).find(
-      (p) => p.anchor === c.op.chart,
-    )?.chart;
+    const chart = chartIn(parseSlide(text, known), c.op.chart);
+    const wrote = chartIn(parseSlide(mine.get(c.at.file) ?? "", known), c.op.chart);
+    // A format the same save set is the agent's own: its signs are not named.
+    const asked = "numberFormat" in c.op;
     for (const sent of series as { name: string; values: (number | null)[] }[]) {
       const drawn = chart?.series.find((x) => nbsp(x.name) === sent.name);
-      if (drawn === undefined) continue;
-      const pct = drawn.values.some((v) => v.trim().endsWith("%"));
+      if (chart === null || drawn === undefined) continue;
+      const pct = hundredths(chart, drawn);
       const same = sent.values.every((v, i) => near(valueOf(drawn.values[i] ?? "", pct), v));
-      if (!same)
+      const typed = wrote?.series.find((x) => nbsp(x.name) === sent.name)?.values ?? [];
+      const signed = asked || typed.every((v, i) => signs(v) === signs(drawn.values[i] ?? ""));
+      if (!same || !signed)
         out.push(
-          `- ${s.file} {${c.op.chart}} series "${sent.name}": written as ${sent.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}, drawn as ${drawn.values.join(" · ")}: write the values as the chart draws them`,
+          `- ${s.file} {${c.op.chart}} series "${sent.name}": written as ${sent.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}, drawn as ${drawn.values.join(" · ")} ${formatWords(s.file, chart)}`,
         );
     }
   }

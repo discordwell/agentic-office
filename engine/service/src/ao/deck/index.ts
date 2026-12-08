@@ -2,7 +2,7 @@
 export { cellFacts, colorIn, widthsFact } from "./cells.ts";
 export { chartLookOf, type ChartLook } from "./chart-look.ts";
 export { deckText, PROPS, SIZE_KEY, sizeOf, themeText } from "./files.ts";
-export { EMPTY_POINT, lineTail, nbsp, pieceHeadOf, plainOf } from "./parse-line.ts";
+export { EMPTY_POINT, formatsOf, lineTail, nbsp, pieceHeadOf, plainOf } from "./parse-line.ts";
 export { parseSlide } from "./parse.ts";
 export { slidePath, slideText } from "./render.ts";
 export { withoutRepeats } from "./repeats.ts";

@@ -1,8 +1,9 @@
 // What a chart's lines show of its look: the size each of its texts draws at, its own or the one it inherits, on its
-// `text size:` line, and each series' colour on its series line where it is one colour the folder can name: a theme
-// colour (with "darker" or "lighter" where shaded) or six hex digits. A save writes both.
+// `text size:` line, each series' colour on its series line where it is one colour the folder can name: a theme
+// colour (with "darker" or "lighter" where shaded) or six hex digits, and its number format on its `number format:`
+// line. A save writes each.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { chartTextSizes, readChart } from "../../core/charts/index.ts";
+import { chartTextSizes, readChart, valueFormatsOf } from "../../core/charts/index.ts";
 import { partXml } from "../../core/opc/index.ts";
 import { chartColours } from "../../core/pieces/chart.ts";
 import type { PieceModel } from "../../core/pml/index.ts";
@@ -12,6 +13,11 @@ export interface ChartLook {
   readonly sizes: string;
   /** Each shown series' colour, in the order of its lines; null where it has none the folder names. */
   readonly colours: readonly (string | null)[];
+  /**
+   * The `number format:` line's value: the values' own code, then the value axis's and the data labels' where they
+   * draw in another, "General · value axis #,##0"; "" for General throughout.
+   */
+  readonly format: string;
 }
 
 const NAMED =
@@ -31,5 +37,11 @@ export function chartLookOf(doc: OpenDocument, p: PieceModel): ChartLook | null 
     .map((s) => `${s.part} ${ptText(s.sz)} pt`)
     .join(" · ");
   const colours = (chartColours(doc, p) ?? []).map((c) => (NAMED.test(c) ? c : null));
-  return { sizes, colours };
+  const f = valueFormatsOf(x.xml.tokens, read);
+  const other = (part: string, code: string | null): string[] =>
+    code === null || code === f.own ? [] : [`${part} ${code}`];
+  const format = [f.own, ...other("value axis", f.axis), ...other("data labels", f.labels)].join(
+    " · ",
+  );
+  return { sizes, colours, format: format === "General" ? "" : format };
 }

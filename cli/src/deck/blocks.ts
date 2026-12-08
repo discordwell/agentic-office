@@ -3,11 +3,13 @@
 // (deck.shapes), on a slide that exists or on a new slide once it is added. Each maps to the typed tool's own wire
 // form.
 import {
+  formatsOf,
   plainOf,
   type ChartNode,
   type ItemNode,
   type PieceNode,
 } from "@agentic-office/service/ao/deck";
+import { formatKind } from "@agentic-office/service/core/sml";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { WIDTHS } from "./departs.ts";
 import { valueOf } from "./diff-chart.ts";
@@ -22,7 +24,10 @@ export interface BlockCtx {
 
 const KINDS = ["bar", "column", "line", "pie"] as const;
 
-/** A new chart's kind, title, categories and series from its lines, or why they cannot be written. */
+/**
+ * A new chart's kind, title, categories, series and number format from its lines, or why they cannot be written. With
+ * no `number format:` line, the engine takes one from the chart's words, and a value's `%` is a hundredth.
+ */
 export function chartFill(
   label: string,
   c: ChartNode | null,
@@ -34,9 +39,13 @@ export function chartFill(
     };
   if (c?.categories == null || c.series.length === 0)
     return { why: 'a new chart needs a `categories:` line and at least one `series "Name":` line' };
+  const format = c.numberFormat === null ? null : formatsOf(c.numberFormat.text);
+  if (format !== null && (format.own === "" || format.parts.length > 0))
+    return { why: "a new chart takes one number format: write one code, as `number format: #,##0`" };
+  const pct = format === null || formatKind(format.own) === "percent";
   const series: { name: string; values: (number | null)[] }[] = [];
   for (const s of c.series) {
-    const values = s.values.map((v) => valueOf(v, true));
+    const values = s.values.map((v) => valueOf(v, pct));
     const bad = values.findIndex((v) => v === undefined);
     if (bad >= 0) return { why: `${q(s.values[bad] ?? "")} in series "${s.name}" is not a number` };
     series.push({ name: plainOf(s.name), values: values.map((v) => v ?? null) });
@@ -47,6 +56,7 @@ export function chartFill(
       ...(c.title === null || c.title.text === "" ? {} : { title: plainOf(c.title.text) }),
       categories: c.categories.list.map(plainOf),
       series,
+      ...(format === null ? {} : { numberFormat: format.own }),
     },
   };
 }

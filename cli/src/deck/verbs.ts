@@ -430,7 +430,7 @@ function told(
     moved && x.failed.length === 0
       ? ["The slides' files now:", ...layout.base.slides.map((s) => `  ${s.file}`)]
       : [];
-  const back = chartReadback(sent.written, layout);
+  const back = chartReadback(sent.written, layout, x.mine);
   const books = chartBooks(sent.written, layout);
   // After a new slide size, the pieces the layouts refit are the size's lines' to name.
   const sized = x.failed.length > 0 ? [] : sizedLines(base, layout, sent.written);
