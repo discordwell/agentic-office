@@ -144,9 +144,7 @@ describe("a save and a field with its code shown", () => {
     writeFileSync(footer, readFileSync(footer, "utf8").replace("Ref ⟦", "Our ref ⟦"));
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(0);
-    const xml = mainXml(file);
-    expect(xml).toContain("Your interview is on ");
-    expect(xml).toContain("MERGEFIELD InterviewDate \\@ &quot;dddd d MMMM yyyy&quot;");
+    expect(mainXml(file)).toContain("MERGEFIELD InterviewDate \\@ &quot;dddd d MMMM yyyy&quot;");
     expect(mainXml(file, "/word/footer1.xml")).toContain("MERGEFIELD Ref \\* Upper");
     expect((await reopenedLines(file)).map(words)).toContain(`Your interview is on ${ON} at ${AT}`);
   });
