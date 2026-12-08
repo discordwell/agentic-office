@@ -34,6 +34,22 @@ export function typedNumbers(label: string): TypedNumbers | null {
   return { fmt: upper ? "upperLetter" : "lowerLetter", text, start };
 }
 
+const FORMATS: readonly TypedNumbers["fmt"][] = [
+  "decimal",
+  "lowerLetter",
+  "upperLetter",
+  "lowerRoman",
+  "upperRoman",
+];
+const TEXTS = ["%.", "%)", "(%)"];
+
+/**
+ * Where a list numbered as typed goes above the numbering part's highest ids, past the plain kinds' 1 and 2: one place
+ * per form and start, so two new lists of one call typed differently are two lists, and one typed alike is one.
+ */
+export const typedOffset = (t: TypedNumbers): number =>
+  3 + (t.start * FORMATS.length + FORMATS.indexOf(t.fmt)) * TEXTS.length + TEXTS.indexOf(t.text);
+
 /**
  * A definition's levels, as markup, with level `level` numbered as typed: its start, its format and its text
  * replaced, in the order CT_Lvl takes them (start and numFmt first, lvlText before lvlJc, pPr and rPr).

@@ -3,7 +3,7 @@
 // into a new one, because lists over one definition share its counter, so a reused one would number on from the old
 // list. Without one of its kind the document gains Word's plain nine levels.
 import { levelsOf, type Numbering } from "./numbering.ts";
-import type { TypedNumbers } from "./typed-numbers.ts";
+import { typedOffset, type TypedNumbers } from "./typed-numbers.ts";
 import type { StyleSheet } from "./styles.ts";
 
 export type ListKind = "bullet" | "number";
@@ -85,7 +85,7 @@ function ownOf(numbering: Numbering, kind: ListKind, level: number): string | nu
 
 /**
  * The new list of `kind` that a format at `level` makes: ids above every id the numbering part uses, the same for
- * every format of the kind in one batch, so the paragraphs of one call make one list.
+ * every format of the kind, and of the typed numbers, in one batch, so the paragraphs of one call make one list.
  */
 export function newList(
   numbering: Numbering,
@@ -93,7 +93,8 @@ export function newList(
   level: number,
   numbers?: TypedNumbers,
 ): NewList {
-  const offset = kind === "bullet" ? 1 : 2;
+  const offset =
+    kind === "bullet" ? 1 : numbers === undefined ? 2 : typedOffset(numbers);
   const numId = highest(numbering.nums.keys()) + offset;
   const own = ownOf(numbering, kind, level);
   const fresh = String(

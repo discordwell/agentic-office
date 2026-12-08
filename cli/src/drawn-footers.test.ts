@@ -86,8 +86,10 @@ describe("header-footer.md", () => {
     writeFileSync(hfPath(file), text.replace("Default footer", "Default footer, page 1"));
     const saved = await runAo(["save", file], {});
     expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
-    expect(mainXml(file, "/word/footer2.xml")).toContain("Default footer, page 1");
-    expect(mainXml(file, "/word/footer1.xml")).toContain("Even footer");
+    // A part's words across its runs: an edit inside a line is written as runs of its own.
+    const words = (part: string): string => mainXml(file, part).replace(/<[^>]+>/gu, "");
+    expect(words("/word/footer2.xml")).toBe("Default footer, page 1");
+    expect(words("/word/footer1.xml")).toBe("Even footer");
   });
 
   it("lists every part when the section draws a first page and the document even pages", async () => {
