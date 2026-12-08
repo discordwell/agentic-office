@@ -21,6 +21,7 @@ import {
 } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { closedAfter, closeFolder, type Said } from "../verbs.ts";
+import { withScratchNote } from "../working.ts";
 import { sendAgain } from "./again.ts";
 import { collectEdits } from "./collect.ts";
 import { openSheetTurn } from "./engine.ts";
@@ -97,7 +98,7 @@ export async function xlsxOpen(
       first = `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is${edits.length === 0 ? "" : `, and your edits in ${edits.join(", ")} were not kept: make them again`}.`;
   }
   const head = [first, worked].filter((x) => x !== null);
-  return said(0, ...head, ...openedLines(p.folder, now.layout));
+  return said(0, ...head, ...openedLines(p, now.layout));
 }
 
 export async function xlsxSave(
@@ -107,7 +108,7 @@ export async function xlsxSave(
   close: boolean,
   limit: Limit = limitOf(env),
 ): Promise<Said> {
-  const s = await saved(file, author, env, limit);
+  const s = withScratchNote(file, await saved(file, author, env, limit));
   if (!close || s.exit !== 0) return close ? closedAfter(file, s) : s;
   const p = pathsOf(file);
   const base = readBase(p);

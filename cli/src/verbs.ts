@@ -37,6 +37,7 @@ import {
   type Paths,
 } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
+import { withScratchNote, workingLine } from "./working.ts";
 
 /** What a command prints, and its exit code: 0 done or nothing to do, 1 the save refused, 2 usage or cannot open. */
 export interface Said {
@@ -94,7 +95,8 @@ function laidOutLines(p: Paths): string[] {
   const body = join(p.folder, "body.md");
   const short = existsSync(body);
   return [
-    `${p.folder}/ holds the document as text. Its guide, README.md, follows${short ? ", then body.md" : ""}: you need not read ${short ? "them" : "it"} again.`,
+    `${p.folder}/ holds the document as text. Its guide, README.md, follows${short ? ", then body.md" : ""}.`,
+    workingLine(p),
     "",
     readme,
     ...(short ? ["", "body.md:", numbered(readFileSync(body, "utf8"))] : []),
@@ -277,7 +279,7 @@ export async function aoSave(
   env: NodeJS.ProcessEnv = process.env,
   limit: Limit = limitOf(env),
 ): Promise<Said> {
-  const s = await saved(file, asked, env, limit);
+  const s = withScratchNote(file, await saved(file, asked, env, limit));
   return close ? closedAfter(file, s) : s;
 }
 

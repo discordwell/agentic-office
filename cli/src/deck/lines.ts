@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Paths } from "@agentic-office/host/state";
+import { workingLine } from "../working.ts";
 import type { At } from "./change.ts";
 import type { Layout } from "./folder.ts";
 
@@ -71,7 +72,8 @@ export function openedLines(p: Paths, layout: Layout): string[] {
         ? "deck.md and theme.md"
         : `deck.md, theme.md and the files of slides 1 to ${shown}`;
   return [
-    `${p.folder}/ holds the deck as text. Its guide, README.md, follows, then ${printed}: you need not read them again.`,
+    `${p.folder}/ holds the deck as text. Its guide, README.md, follows, then ${printed}.`,
+    workingLine(p),
     ...head,
     ...body,
     ...tail,

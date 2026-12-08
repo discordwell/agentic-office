@@ -8,13 +8,13 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { statementText } from "@agentic-office/contracts/results";
 import { DiskVersionDoor } from "@agentic-office/host/door";
-import { aoHost } from "@agentic-office/host/host";
 import { aoPorts, type Ports } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
 import { limitOf, type Limit } from "../limit.ts";
 import { pathsOf, readHost, readUndos, writeUndos, type HostRecord, type Paths } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { closedAfter, closeFolder, type Said } from "../verbs.ts";
+import { withScratchNote } from "../working.ts";
 import type { Change } from "./change.ts";
 import { copiedOnto, type CopiedOnto } from "./copies.ts";
 import { withDepartures } from "./departs.ts";
@@ -62,9 +62,8 @@ async function laidOut(p: Paths, host: HostRecord, ports: Ports): Promise<Layout
   const version = t.door.onDisk().version;
   const x = await wholeProjection(t);
   await t.close();
-  const scratch = aoHost().scratch?.(p.file) ?? null;
   const d = withDepartures(x, new Uint8Array(readFileSync(p.file)));
-  return layoutOf(version, d.x, { scratch, deckLines: d.deckLines });
+  return layoutOf(version, d.x, { deckLines: d.deckLines });
 }
 
 async function laidOutNow(p: Paths, host: HostRecord, env: NodeJS.ProcessEnv): Promise<Layout> {
@@ -241,7 +240,7 @@ export async function deckSave(
           },
         };
   // The faults come last, after the drawings, from the file as the last pass left it.
-  const ended: Said = { ...s, text: [s.text, ...last.open].join("\n") };
+  const ended = withScratchNote(file, { ...s, text: [s.text, ...last.open].join("\n") });
   return close ? closedAfter(file, ended) : ended;
 }
 

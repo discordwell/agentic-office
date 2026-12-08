@@ -13,6 +13,7 @@ import { newHost } from "@agentic-office/host/session";
 import { pathsOf, readHost, readUndos, writeUndos, type HostRecord, type Paths } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { closedAfter, closeFolder, type Said } from "../verbs.ts";
+import { withScratchNote } from "../working.ts";
 import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
 import {
   folderText,
@@ -135,7 +136,7 @@ export async function pdfSave(
   close = false,
   limit: Limit = limitOf(env),
 ): Promise<Said> {
-  const s = await saved(file, author, env, close, limit);
+  const s = withScratchNote(file, await saved(file, author, env, close, limit));
   return close ? closedAfter(file, s) : s;
 }
 

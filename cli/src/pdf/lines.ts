@@ -13,6 +13,7 @@ import {
   type Problem,
 } from "@agentic-office/service/ao/pdf";
 import type { Paths } from "@agentic-office/host/state";
+import { workingLine } from "../working.ts";
 import { folderText, type Layout, type PdfBase } from "./folder.ts";
 import type { Sent } from "./send.ts";
 
@@ -71,12 +72,9 @@ export function openedLines(p: Paths, layout: Layout): string[] {
     : fits([...form, ...listed])
       ? [[...form, ...listed], "fields.md and notes.md"]
       : [[...headings, ...listed], null];
-  const read =
-    printed === null
-      ? ": you need not read it again"
-      : `, then ${printed}: you need not read them again`;
   return [
-    `${p.folder}/ holds the PDF as text. Its guide, README.md, follows${read}.`,
+    `${p.folder}/ holds the PDF as text. Its guide, README.md, follows${printed === null ? "" : `, then ${printed}`}.`,
+    workingLine(p),
     ...guide,
     ...body,
   ];

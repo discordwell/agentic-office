@@ -68,7 +68,7 @@ const FindInput = z.strictObject({ path: z.string().min(1), words: z.string().mi
 const FILE_TOOLS: readonly McpTool[] = [
   {
     name: "open",
-    description: `Open a file by its path. A .docx, .xlsx, .pptx or .pdf is laid out as a folder beside it, and the result holds its guide (README.md) and a short document's text: you need not read them again. Opening again brings a folder up to the file; \`fresh\`: lay it out anew, dropping edits no save took. ${ASKED_TEXT}`,
+    description: `Open a file by its path. A .docx, .xlsx, .pptx or .pdf is laid out as a folder beside it, and the result holds its guide (README.md) and a short document's text. Opening again brings a folder up to the file; \`fresh\`: lay it out anew, dropping edits no save took. ${ASKED_TEXT}`,
     inputSchema: toJsonSchema(OpenInput),
   },
   {

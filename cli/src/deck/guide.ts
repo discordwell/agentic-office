@@ -36,22 +36,16 @@ const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : 
 
 /**
  * Where each save and look draws, named before the call by the slide's anchor, so the drawings are read in the
- * command's own message: a read in the next message costs a turn. A save in a message of its own costs one too, so a
- * request's edits and its save go in one message.
+ * command's own message: a read in the next message costs a turn.
  */
 function drawings(doc: string, slide: { readonly anchor: string; readonly file: string }): string {
   return [
-    `Make every edit a request needs in one message, and end it with \`ao save "<file>"\` and a Read of the drawing of each slide you changed: the calls of one message run in order, so the edits land before the save and the save draws before the Reads.`,
+    `End the message of a request's edits and its save with a Read of the drawing of each slide you changed: the save draws before the Reads.`,
     `A save draws each slide it changed, and a look each slide it is asked for, beside the deck by the slide's anchor: \`${slide.file}\` as \`${doc}.pages/${slidePng(slide.anchor)}\` (a region as \`${slidePng(slide.anchor, true)}\`). A call replaces only the drawings of the slides it draws, and a save first removes those of the slides its lines change. Read every drawing a command makes in that command's own message, after it.`,
   ].join(" ");
 }
 
-/** Where scripts go, as the host allows: a host may deny writes to /tmp, and each denied write costs a turn. */
-const scratchLine = (scratch: string | null): string =>
-  `Put scripts and scratch files in ${scratch === null ? "`work/` beside the deck" : `\`${scratch}\``}, never in /tmp: no command here needs a folder outside ${scratch === null ? "the deck's" : "that one and the deck's"}.`;
-
-/** `scratch`: the host's folder for scripts and scratch files; null for `work/` beside the deck. */
-export function deckGuide(x: DeckProjection, scratch: string | null): string {
+export function deckGuide(x: DeckProjection): string {
   const h = x.header;
   const [verbs = "", near = "", ...rest] = CLOSING;
   const sections = h.sections.length === 0 ? "no sections" : plural(h.sections.length, "section");
@@ -70,7 +64,6 @@ export function deckGuide(x: DeckProjection, scratch: string | null): string {
     verbs,
     drawings(h.doc, example),
     near,
-    scratchLine(scratch),
     ...rest,
   ].join("\n");
 }

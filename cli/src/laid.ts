@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { filesUnder } from "@agentic-office/host/store";
+import { isScratch } from "./working.ts";
 
 export interface LaidFile {
   readonly text: string;
@@ -27,7 +28,7 @@ function put(folder: string, path: string, text: string, editable: boolean): voi
 
 /**
  * Every file of the layout, but one `keep` holds, which gets that text; a file `keep` holds that the layout lacks (one
- * the agent added) stays; any other file not laid out is removed.
+ * the agent added) stays, and so does its scratch under work/; any other file not laid out is removed.
  */
 export function writeFiles(
   folder: string,
@@ -35,7 +36,7 @@ export function writeFiles(
   keep: ReadonlyMap<string, string> = new Map(),
 ): void {
   for (const path of filesUnder(folder))
-    if (!files.has(path) && !keep.has(path)) rmSync(join(folder, path));
+    if (!files.has(path) && !keep.has(path) && !isScratch(path)) rmSync(join(folder, path));
   for (const [path, f] of files) put(folder, path, keep.get(path) ?? f.text, f.editable);
   for (const [path, text] of keep) if (!files.has(path)) put(folder, path, text, true);
 }

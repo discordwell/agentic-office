@@ -15,6 +15,7 @@ import {
 import { z } from "zod";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
+import { isScratch } from "../working.ts";
 import { deckGuide } from "./guide.ts";
 
 export interface SlideBase {
@@ -109,8 +110,6 @@ function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<strin
 
 /** What a layout adds to the projection's own files. */
 export interface LaidWith {
-  /** Where the host keeps the agent's scripts and scratch files; null for `work/` beside the deck. */
-  readonly scratch: string | null;
   /** deck.md's lines of the whole deck's text after its properties, read only (departs.ts). */
   readonly deckLines: readonly string[];
 }
@@ -133,7 +132,7 @@ export function layoutOf(version: string, x: DeckProjection, laid: LaidWith): La
   }
   const { pieces, names, bullets } = w;
   const files = new Map<string, { text: string; editable: boolean }>([
-    ["README.md", { text: `${deckGuide(x, laid.scratch)}\n`, editable: false }],
+    ["README.md", { text: `${deckGuide(x)}\n`, editable: false }],
     ["deck.md", { text: deckWith(deckText(x), laid.deckLines), editable: true }],
     ["theme.md", { text: themeText(x), editable: true }],
     ...x.slides.map((s) => [slidePath(s, of), { text: slideText(s), editable: true }] as const),
@@ -176,7 +175,8 @@ function put(folder: string, path: string, text: string, editable: boolean): voi
 
 /**
  * The layout written: every file, but an editable one `keep` holds, which gets that text; `keep` may also hold a file
- * the layout has none of (a new slide the save did not write). A file in neither is removed. Then the base.
+ * the layout has none of (a new slide the save did not write). A file in neither is removed, but the agent's scratch
+ * under work/. Then the base.
  */
 export function writeLayout(
   p: Paths,
@@ -184,7 +184,8 @@ export function writeLayout(
   keep: ReadonlyMap<string, string> = new Map(),
 ): void {
   for (const path of filesUnder(p.folder))
-    if (!layout.files.has(path) && !keep.has(path)) rmSync(join(p.folder, path));
+    if (!layout.files.has(path) && !keep.has(path) && !isScratch(path))
+      rmSync(join(p.folder, path));
   for (const [path, f] of layout.files) put(p.folder, path, keep.get(path) ?? f.text, f.editable);
   for (const [path, text] of keep) if (!layout.files.has(path)) put(p.folder, path, text, true);
   writeAtomic(basePath(p), `${JSON.stringify({ schema: 1, ...layout.base })}\n`);

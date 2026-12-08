@@ -12,6 +12,7 @@ import {
   type SheetEdit,
   type SheetLayout,
 } from "@agentic-office/service/ao/xlsx";
+import { isScratch } from "../working.ts";
 import type { WorkbookLayout } from "./layout.ts";
 
 const empty = (name: string): SheetLayout => ({
@@ -37,6 +38,7 @@ export function collectEdits(
   };
   const used = new Map(layout.model.sheets.map((s) => [s.name, usedOf(s)] as const));
   for (const path of changed) {
+    if (isScratch(path)) continue;
     const text = now(path);
     const sheet = layout.sheets.get(path);
     if (text === null) {

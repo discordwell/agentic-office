@@ -2,6 +2,8 @@
 // one command's output. Else each sheet in its head form (every line but a block's middle rows, which are named by
 // their line numbers), in tab order while they fit, and the rest by their facts and headings, so the model reads the
 // lines it needs by number or by a search.
+import type { Paths } from "@agentic-office/host/state";
+import { workingLine } from "../working.ts";
 import type { WorkbookLayout } from "./layout.ts";
 
 /** Claude Code shows a command's output whole up to about 30,000 characters; open prints at most this many. */
@@ -59,7 +61,8 @@ function headOf(text: string): string[] {
 const factsOf = (text: string): string[] =>
   linesOf(text).flatMap((l, k) => (l.startsWith("#") ? numbered([l], k + 1) : []));
 
-export function openedLines(folder: string, layout: WorkbookLayout): string[] {
+export function openedLines(p: Paths, layout: WorkbookLayout): string[] {
+  const folder = p.folder;
   const text = (path: string): string => layout.files.get(path)?.text ?? "";
   const whole = (path: string): string[] => [`${path}:`, ...numbered(linesOf(text(path))), ""];
   const guide = ["", text("README.md").trimEnd(), ""];
@@ -67,7 +70,8 @@ export function openedLines(folder: string, layout: WorkbookLayout): string[] {
   const all = ["book.md", "names.md", ...sheets, "format.md", "charts.md"].flatMap(whole);
   if (size([...guide, ...all]) <= PRINTED)
     return [
-      `${folder}/ holds the workbook as text. Its guide, README.md, follows, then every file of the folder: you need not read them again.`,
+      `${folder}/ holds the workbook as text. Its guide, README.md, follows, then every file of the folder.`,
+      workingLine(p),
       ...guide,
       ...all,
     ];
@@ -94,6 +98,7 @@ export function openedLines(folder: string, layout: WorkbookLayout): string[] {
     );
   return [
     `${folder}/ holds the workbook as text. Its guide, README.md, follows, then the folder's files, the long ones in part, with their line numbers: read the lines you need from the files.`,
+    workingLine(p),
     ...guide,
     ...fixed,
     ...[...parts.values()].flat(),
