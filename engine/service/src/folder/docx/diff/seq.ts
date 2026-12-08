@@ -8,13 +8,7 @@ import { END_LINE } from "../parse/line.ts";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { FACTS } from "./block.ts";
 import { tableFaceChanged } from "./faces.ts";
-import {
-  kindOfLabel,
-  numberedLine,
-  typedForm,
-  withoutTypedLabel,
-  type ListKind,
-} from "./lists.ts";
+import { kindOfLabel, numberedLine, typedForm, withoutTypedLabel, type ListKind } from "./lists.ts";
 import { lineText } from "./line.ts";
 import type { LineLook } from "./looks.ts";
 import { problem } from "./problems.ts";

@@ -37,7 +37,8 @@ const EXCEL_NAME: XName = {
 function results(): XSheet {
   const s = new XSheet("Results");
   s.line(1, 1, [{ v: "Round" }, { v: "Team" }, { v: "Points" }]);
-  for (let r = 2; r <= 6; r++) s.line(r, 1, [{ v: `Round ${r}` }, { v: `Team ${r}` }, { v: r * 4 }]);
+  for (let r = 2; r <= 6; r++)
+    s.line(r, 1, [{ v: `Round ${r}` }, { v: `Team ${r}` }, { v: r * 4 }]);
   s.autoFilter = "A1:C6";
   return s;
 }
@@ -88,7 +89,9 @@ describe("a sheet's filter buttons", () => {
     const file = excelBook();
     await runAo(["open", file], NO_RENDERER);
     expect(readFileSync(sheetPath(file), "utf8")).toMatch(/^# filter buttons on A1:C6$/mu);
-    edit(file, (t) => twoRows(t).replace(/^# filter buttons on A1:C6$/mu, "# filter buttons on A1:C8"));
+    edit(file, (t) =>
+      twoRows(t).replace(/^# filter buttons on A1:C6$/mu, "# filter buttons on A1:C8"),
+    );
     const saved = await runAo(["save", file], NO_RENDERER);
     expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
     const xml = partOf(file, SHEET);

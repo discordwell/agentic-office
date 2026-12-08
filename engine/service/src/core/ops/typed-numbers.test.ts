@@ -7,7 +7,9 @@ import { p, r } from "../wml/docx.fixture.ts";
 import { anchorOf, applied, apply, open, reopen, texts } from "./ops.fixture.ts";
 
 const base = (): DocState =>
-  open({ body: ["Steps:", "Open the hall.", "Close the hall.", "Lock up."].map((t) => p(r(t))).join("") });
+  open({
+    body: ["Steps:", "Open the hall.", "Close the hall.", "Lock up."].map((t) => p(r(t))).join(""),
+  });
 const label = (s: DocState, words: string): string | null =>
   texts(s).find((b) => b.text.includes(words))?.list?.label ?? null;
 

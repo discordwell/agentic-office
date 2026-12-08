@@ -10,7 +10,15 @@ export interface TypedNumbers {
 }
 
 const FORM = /^(\(?)([0-9]{1,3}|[a-z]|[A-Z]|[ivxlcdm]{2,7}|[IVXLCDM]{2,7})([.)])$/u;
-const ROMAN: Readonly<Record<string, number>> = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 };
+const ROMAN: Readonly<Record<string, number>> = {
+  i: 1,
+  v: 5,
+  x: 10,
+  l: 50,
+  c: 100,
+  d: 500,
+  m: 1000,
+};
 
 function romanValue(s: string): number {
   const v = [...s.toLowerCase()].map((c) => ROMAN[c] ?? 0);
@@ -59,7 +67,10 @@ export function withTypedNumbers(levels: string, level: number, t: TypedNumbers)
   return levels.replace(lvl, (whole: string, p: string, inner: string) => {
     const open = whole.slice(0, whole.length - inner.length - `</${p}lvl>`.length);
     const kept = inner.replace(
-      new RegExp(`<${p}(?:start|numFmt|lvlText)\\b[^>]*?(?:/>|>[\\s\\S]*?</${p}(?:start|numFmt|lvlText)>)`, "gu"),
+      new RegExp(
+        `<${p}(?:start|numFmt|lvlText)\\b[^>]*?(?:/>|>[\\s\\S]*?</${p}(?:start|numFmt|lvlText)>)`,
+        "gu",
+      ),
       "",
     );
     const head = `<${p}start ${p}val="${t.start}"/><${p}numFmt ${p}val="${t.fmt}"/>`;

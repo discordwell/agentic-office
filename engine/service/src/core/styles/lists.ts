@@ -93,8 +93,7 @@ export function newList(
   level: number,
   numbers?: TypedNumbers,
 ): NewList {
-  const offset =
-    kind === "bullet" ? 1 : numbers === undefined ? 2 : typedOffset(numbers);
+  const offset = kind === "bullet" ? 1 : numbers === undefined ? 2 : typedOffset(numbers);
   const numId = highest(numbering.nums.keys()) + offset;
   const own = ownOf(numbering, kind, level);
   const fresh = String(

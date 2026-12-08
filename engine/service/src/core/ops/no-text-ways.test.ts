@@ -41,7 +41,12 @@ describe("an edit of words at an anchor that holds none", () => {
     ["a cell", cellOf],
   ] as const)("at %s names a paragraph in it", (_, at) => {
     const s = base();
-    const said = refusedAt(s, { op: "replace_text", anchor: at(s), expect: "Desk", replace: "Chair" });
+    const said = refusedAt(s, {
+      op: "replace_text",
+      anchor: at(s),
+      expect: "Desk",
+      replace: "Chair",
+    });
     expect(texts(s).find((b) => b.anchor === said.didYouMean)?.text).toBe(
       at === tableOf ? "Item" : "Desk",
     );
@@ -66,13 +71,20 @@ describe("an edit of words at an anchor that holds none", () => {
     });
     expect(named(said.expected, "delete_blocks")).toBe(rowOf(s));
     expect(named(said.expected, "set_table")).toBe(tableOf(s));
-    const out = apply(s, [{ op: "delete_blocks", targets: [{ anchor: rowOf(s), expect: "Desk" }] }]);
+    const out = apply(s, [
+      { op: "delete_blocks", targets: [{ anchor: rowOf(s), expect: "Desk" }] },
+    ]);
     expect(out.ok).toBe(true);
   });
 
   test("at a cell names set_table at its table with the cell, and that fill applies", () => {
     const s = base();
-    const said = refusedAt(s, { op: "replace_text", anchor: cellOf(s), expect: "Desk", replace: "Chair" });
+    const said = refusedAt(s, {
+      op: "replace_text",
+      anchor: cellOf(s),
+      expect: "Desk",
+      replace: "Chair",
+    });
     expect(named(said.expected, "set_table")).toBe(tableOf(s));
     expect(said.expected).toContain(cellOf(s));
     const out = apply(s, [

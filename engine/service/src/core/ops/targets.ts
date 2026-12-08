@@ -9,12 +9,7 @@ import type {
   RefusalReason,
 } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
-import {
-  ownStamp,
-  type AnchorFate,
-  type AnchorId,
-  type TurnStamp,
-} from "@agentic-office/types";
+import { ownStamp, type AnchorFate, type AnchorId, type TurnStamp } from "@agentic-office/types";
 import { anchorFate } from "../anchors/fate.ts";
 import type { BoundDoc, BoundStory } from "../anchors/bind.ts";
 import type { ViewBlock } from "../projection/model.ts";
