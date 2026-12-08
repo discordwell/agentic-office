@@ -29,4 +29,6 @@ export interface ChartModel {
   readonly legend: string | null;
   /** Where the labels of its axis across sit, c:tickLblPos, "nextTo" when stated nowhere; null with no such axis. */
   readonly tickLabels: string | null;
+  /** The code its value axis draws in, else its data labels, else its values' own; null for General or a pie. */
+  readonly numberFormat: string | null;
 }

@@ -14,6 +14,7 @@ import type {
 } from "@agentic-office/types";
 import {
   catXml,
+  labelFormatSplices,
   nameXml,
   newChartXml,
   seriesXml,
@@ -327,8 +328,8 @@ function setSeries(
   plan.splice(part, { from: at, to: at, text: added });
 }
 
-/** The chart's title, series, axes and legend as `e` says, written into its part; a series it adds is in the book's
- * colours. */
+/** The chart's title, series, axes, value format and legend as `e` says, written into its part; a series it adds is in
+ * the book's colours. */
 export function editChart(
   plan: PartPlan,
   chart: ChartModel,
@@ -347,6 +348,13 @@ export function editChart(
   if (e.title !== undefined) setTitle(plan, chart.part, t, c, e.title);
   setSeries(plan, chart.part, t, plot, kind, e, themed);
   if (area !== undefined) setAxes(plan, chart.part, t, area, e, themed);
+  if (e.numberFormat !== undefined) {
+    // The labels of a series setSeries cuts go with it.
+    const sers = childrenNamed(t, plot, "ser");
+    const stays = e.series === undefined ? sers : sers.slice(0, e.series.length);
+    for (const s of labelFormatSplices(t, [plot, ...stays], e.numberFormat))
+      plan.splice(chart.part, s);
+  }
   if (e.legend !== undefined) setLegend(plan, chart.part, t, c, e.legend);
 }
 

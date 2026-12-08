@@ -33,7 +33,12 @@ export {
   type Refs,
 } from "./layout.ts";
 export { dataSplices, type DataOut, type SeriesOut } from "./write.ts";
-export { axisFormatSplice } from "./format.ts";
+export {
+  axisFormatSplice,
+  labelFormatSplices,
+  valueFormatsOf,
+  type ValueFormats,
+} from "./format.ts";
 export {
   boundPrefix,
   paletteOf,

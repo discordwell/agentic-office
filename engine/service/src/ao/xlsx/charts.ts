@@ -17,7 +17,7 @@ export interface ChartParts {
   readonly categories: string | null;
   readonly series: readonly ChartSeries[];
   readonly axes: { readonly categories: string | null; readonly values: string | null } | null;
-  /** The value axis's number format, when a line names one. */
+  /** The code the value axis and the data labels draw in; null for General. */
   readonly numberFormat: string | null;
   /** Where the legend sits; null: none, or a new chart's default. */
   readonly legend: ChartLegendAt | "none" | null;
@@ -42,8 +42,8 @@ export const CHARTS_HEAD: readonly string[] = [
   "# The charts of each sheet, a chart a line, under its sheet's ## heading. Change a line's parts to change its chart,",
   '# remove the line to delete it, or add `chart: column "Title" · at H2:N18 · categories A2:A9 · series B2:B9 named B1`',
   "# (kinds: column, bar, line, pie, area, and scatter, whose categories are its x values) to add one. Other parts:",
-  '# `axes "Month" / "Sales"`, `values as $#,##0`, `legend bottom` (top, left, right, top right, none), and `labels low`',
-  "# (where the category axis's labels sit: low, high, none, next to axis).",
+  '# `axes "Month" / "Sales"`, `values as $#,##0` (the code its value axis and data labels draw in), `legend bottom`',
+  "# (top, left, right, top right, none), `labels low` (the category axis's labels: low, high, none, next to axis).",
 ];
 
 /** Excel's words for a legend's place and an axis's label position, by the values the file holds. */
@@ -100,7 +100,7 @@ function partsOf(c: ChartModel): ChartParts | null {
       s.values === null ? [] : [{ values: plain(s.values) ?? "", name: plain(s.name) }],
     ),
     axes: c.axes,
-    numberFormat: null,
+    numberFormat: c.numberFormat,
     legend: legendOf(c.legend),
     labels: labelsOf(c.tickLabels),
   };

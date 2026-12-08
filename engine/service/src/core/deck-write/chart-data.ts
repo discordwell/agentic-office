@@ -2,7 +2,7 @@
 // workbook through the workbook core and to the chart part's references and caches, so PowerPoint and LibreOffice
 // draw the same points as the workbook holds. A chart whose data is a workbook outside the file that the application
 // reloads is refused; one with no workbook, or a linked one it does not reload, is edited in its caches, which is
-// all a viewer reads. A numberFormat sets the value axis's format and the caches'.
+// all a viewer reads. A numberFormat sets the caches', the value axis's and the format of the labels that draw values.
 import type { ChartKeptWhy, RefusalReason } from "@agentic-office/contracts";
 import type { DeckChartOp, DeckChartSeriesIn, OpId, PartName } from "@agentic-office/types";
 import {
@@ -11,6 +11,7 @@ import {
   blockOf,
   chartSource,
   dataSplices,
+  labelFormatSplices,
   openEmbedded,
   paletteOf,
   refsAfter,
@@ -244,6 +245,15 @@ export function planChartData(
   const axis = read.axes.find((a) => a.kind === "value");
   if (fmt !== undefined && axis !== undefined)
     w.plan.splice(part, axisFormatSplice(tokens, axis.el, fmt));
+  if (fmt !== undefined) {
+    // A series taken out is cut whole, its labels with it.
+    const stays = table.series.flatMap((s) => {
+      const el = s.from === null ? undefined : read.series[s.from]?.el;
+      return el === undefined ? [] : [el];
+    });
+    const holders = [...read.plots.map((x) => x.el), ...stays];
+    for (const x of labelFormatSplices(tokens, holders, fmt)) w.plan.splice(part, x);
+  }
   w.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
   return null;
 }
