@@ -3,8 +3,8 @@
 // the file's changes do not touch them, and are named where they do. Save is the folder method's save with the built
 // closing, prints ao's receipt and lays the saved file out again; it refuses when the file changed on disk since the
 // folder was laid out. With no edit there is nothing to save, and none runs. Close removes the folder, a working copy
-// and not something a person keeps beside the file, unless it holds unsaved edits; so does save --close, the last
-// save of a request, once the save wrote every line.
+// and not something a person keeps beside the file, unless it holds unsaved edits, after moving its scratch files out
+// (working.ts); so does save --close, the last save of a request, once the save wrote every line.
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import type { LineAt } from "@agentic-office/contracts/folder";
@@ -37,7 +37,7 @@ import {
   type Paths,
 } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
-import { withScratchNote, workingLine } from "./working.ts";
+import { isScratch, scratchOut, withScratchNote, workingLine } from "./working.ts";
 
 /** What a command prints, and its exit code: 0 done or nothing to do, 1 the save refused, 2 usage or cannot open. */
 export interface Said {
@@ -211,7 +211,6 @@ const lineIn =
     return null;
   };
 
-/** The folder and the pages ao drew beside the file, removed. */
 /** Whether ao runs from inside `dir`: ao's working folder is the shell's that ran it. */
 function shellInside(dir: string): boolean {
   let cwd: string;
@@ -224,7 +223,10 @@ function shellInside(dir: string): boolean {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
-export function closeFolder(p: Paths): string {
+/** The folder and the pages ao drew beside it removed, its work/ moved out first (working.ts scratchOut). */
+function closeFolder(p: Paths): Said {
+  const scratch = scratchOut(p);
+  if (scratch?.ok === false) return said(1, scratch.said);
   const pages = `${p.file}.pages`;
   const drawn = existsSync(pages);
   // A shell left in a removed folder fails its next command.
@@ -234,9 +236,26 @@ export function closeFolder(p: Paths): string {
   const gone = inside
     ? ` Your shell's folder was inside it and is gone: cd "${dirname(p.file)}" before the next command.`
     : "";
-  return drawn
-    ? `Closed: ${p.folder}/ and ${pages}/ are removed.${gone}`
-    : `Closed: ${p.folder}/ is removed.${gone}`;
+  return said(
+    0,
+    ...(scratch === null ? [] : [scratch.said]),
+    drawn
+      ? `Closed: ${p.folder}/ and ${pages}/ are removed.${gone}`
+      : `Closed: ${p.folder}/ is removed.${gone}`,
+  );
+}
+
+/**
+ * A close's answer: refused while the folder holds edits no save took, scratch files apart, as a save never takes
+ * them; else the folder closed.
+ */
+export function closedUnless(p: Paths, edits: readonly string[]): Said {
+  const left = edits.filter((path) => !isScratch(path));
+  if (left.length === 0) return closeFolder(p);
+  return said(
+    1,
+    `Not closed: ${p.folder}/ holds edits no save took: ${left.join(", ")}. Run ao save first, or ao close --discard to drop them.`,
+  );
 }
 
 /** A save's answer with --close: the folder removed when the save wrote every line or had none to write, else kept. */
@@ -246,8 +265,8 @@ export function closedAfter(file: string, s: Said): Said {
   const last =
     s.exit === 0
       ? closeFolder(p)
-      : `Not closed: ${p.folder}/ stays, since this save did not write every line.`;
-  return { exit: s.exit, text: `${s.text}\n${last}` };
+      : said(1, `Not closed: ${p.folder}/ stays, since this save did not write every line.`);
+  return { exit: s.exit === 0 ? last.exit : s.exit, text: `${s.text}\n${last.text}` };
 }
 
 /**
@@ -388,11 +407,7 @@ export async function aoClose(file: string, discard: boolean): Promise<Said> {
     const added = filesUnder(p.folder).filter((path) => !t.base.has(path));
     const edits = [...(await unsaved(t)), ...added];
     await t.close();
-    if (edits.length > 0)
-      return said(
-        1,
-        `Not closed: ${p.folder}/ holds edits no save took: ${edits.join(", ")}. Run ao save first, or ao close --discard to drop them.`,
-      );
+    return closedUnless(p, edits);
   }
-  return said(0, closeFolder(p));
+  return closeFolder(p);
 }

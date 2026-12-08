@@ -20,7 +20,7 @@ import {
   type Paths,
 } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
-import { closedAfter, closeFolder, type Said } from "../verbs.ts";
+import { closedAfter, closedUnless, type Said } from "../verbs.ts";
 import { withScratchNote } from "../working.ts";
 import type { Change } from "./change.ts";
 import { copiedOnto, type CopiedOnto } from "./copies.ts";
@@ -480,11 +480,5 @@ export function deckClose(file: string, discard: boolean): Said {
   if (readHost(p) === null)
     return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
   const base = readBase(p);
-  const edits = discard || base === null ? [] : unsavedOf(p, base);
-  if (edits.length > 0)
-    return said(
-      1,
-      `Not closed: ${p.folder}/ holds edits no save took: ${edits.join(", ")}. Run ao save first, or ao close --discard to drop them.`,
-    );
-  return said(0, closeFolder(p));
+  return closedUnless(p, discard || base === null ? [] : unsavedOf(p, base));
 }
