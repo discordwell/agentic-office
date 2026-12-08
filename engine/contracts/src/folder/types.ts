@@ -67,6 +67,13 @@ export interface LineFaces {
   readonly style: RunLook;
   readonly own: RunLook;
 }
+/** The page kinds a header-footer.md line may name, as the document sets them (core/wml/sections.ts). */
+export interface OwnPages {
+  /** The sections, from 1, whose first page has its own header and footer: Word's Different First Page. */
+  readonly first: readonly number[];
+  /** Even pages have their own: Word's Different Odd & Even Pages. */
+  readonly even: boolean;
+}
 /** What the host rendered at the turn's start or the last save. Kept by the host, never on the agent's disk. */
 export interface FolderBase {
   readonly doc: FileId;
@@ -86,6 +93,8 @@ export interface FolderBase {
   readonly spans?: readonly FieldSpan[];
   /** The tokens of the body's fields a save can copy to another line (ao). */
   readonly copies?: readonly string[];
+  /** Which sections' first pages, and whether even pages, draw a header and footer of their own. */
+  readonly ownPages?: OwnPages;
 }
 /** One parsed line of a body file. anchor "new": a line with no anchor. */
 export type FolderLine =
@@ -173,6 +182,8 @@ export type FolderChange =
       readonly marks?: readonly (readonly MarkSpan[])[];
       /** A new row's cells' fills, as NewBlock.fills. */
       readonly fills?: readonly (string | null)[];
+      /** The field tokens the new cells copy, each a copy of a field of the body (NewBlock.fields). */
+      readonly fields?: readonly string[];
     }
   | {
       readonly c: "moved";

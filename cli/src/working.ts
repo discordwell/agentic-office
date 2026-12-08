@@ -1,7 +1,8 @@
 // How to work with any format's folder, which every open prints under its first line and every save that finds
 // scratch inside the folder repeats: a request's edits and its save go in one message, and scripts and scratch files go
-// in one folder named by its full path, beside the folder and not in it, since ao close removes the folder.
-import { existsSync } from "node:fs";
+// in one folder named by its full path, beside the folder and not in it, since ao close removes the folder. A close
+// moves a work/ folder it finds inside there first, so no close removes a scratch file.
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { aoHost } from "@agentic-office/host/host";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
@@ -19,6 +20,40 @@ export const isScratch = (path: string): boolean => path.split("/")[0] === "work
 export function withScratchNote<S extends { readonly text: string }>(file: string, s: S): S {
   const p = pathsOf(file);
   if (!existsSync(join(p.folder, "work"))) return s;
-  const note = `Move ${p.folder}/work/ out of the folder, which ao close removes: scripts and scratch files go in ${scratchOf(p)}/, beside it.`;
+  const note = `${p.folder}/work/ is no part of the document: scripts and scratch files go in ${scratchOf(p)}/, beside the folder, and ao close moves them there before it removes the folder.`;
   return { ...s, text: `${s.text}\n${note}` };
+}
+
+/** One file or folder moved, across file systems too. */
+function moved(from: string, to: string): void {
+  try {
+    renameSync(from, to);
+  } catch {
+    cpSync(from, to, { recursive: true });
+    rmSync(from, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The folder's work/ moved to where scripts and scratch files go, before a close removes the folder: what was done,
+ * or why the close stops (`ok` false), as a file there of the same name would be replaced. null: the folder has none.
+ */
+export function scratchOut(p: Paths): { readonly ok: boolean; readonly said: string } | null {
+  const from = join(p.folder, "work");
+  if (!existsSync(from)) return null;
+  const to = scratchOf(p);
+  const dir = statSync(from).isDirectory();
+  const pairs = dir
+    ? readdirSync(from).map((n) => [join(from, n), join(to, n)] as const)
+    : [[from, to] as const];
+  if (pairs.length === 0) return null;
+  const taken = pairs.filter(([, there]) => existsSync(there)).map(([, there]) => there);
+  if (taken.length > 0)
+    return {
+      ok: false,
+      said: `Not closed: ${from}/ holds scratch files, which a close moves to ${to}/, where ${taken.join(", ")} already ${taken.length === 1 ? "is" : "are"}: move or rename them, then close again.`,
+    };
+  if (dir) mkdirSync(to, { recursive: true });
+  for (const [here, there] of pairs) moved(here, there);
+  return { ok: true, said: `Moved ${from}/ to ${to}/, where scripts and scratch files go.` };
 }

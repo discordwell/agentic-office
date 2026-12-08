@@ -22,12 +22,15 @@ import { rowShapes, type PlannedRow } from "./table-rows.ts";
 import { columnNeeds } from "./column-needs.ts";
 import { gridWithColumns } from "./table-widths.ts";
 import { markupIn } from "./text.ts";
+import { copiesOf } from "./field-copy.ts";
 
 interface Base {
   readonly index: number;
   readonly op: OpId;
   readonly where: "before" | "after";
   readonly part: PartName;
+  /** The markup of a copy of each field the new cells' texts name (NewBlock.fields, field-copy.ts). */
+  readonly copies?: ReadonlyMap<string, string>;
 }
 /** New rows beside a row, each shaped like that row or the row its `like` names. */
 export interface RowsPlan extends Base {
@@ -105,12 +108,24 @@ export function blocksProblem(
         "links on a block of `text`",
       );
     const texts = want === "cells" ? (b.cells ?? []) : (b.rows ?? []).flat();
+    // A copy's token is the one ⟦…⟧ a text may hold.
+    const bare = (x: string): string =>
+      (b.fields ?? []).reduce((s, f) => s.replaceAll(f, " ".repeat(f.length)), x);
     for (const [j, text] of texts.entries()) {
-      const markup = markupIn(text, index, `${path}.${want}[${j}]`, false, "", literal);
+      const markup = markupIn(bare(text), index, `${path}.${want}[${j}]`, false, "", literal);
       if (markup !== null) return markup;
     }
   }
   return null;
+}
+
+/** The copies of the fields the blocks' texts name in `t`'s part, or the refusal of one no field there lets copy. */
+function copiesIn(c: Context, t: Target, blocks: readonly NewBlock[]): Found<Pick<Base, "copies">> {
+  const tokens = blocks.flatMap((b) => b.fields ?? []);
+  const { copies, missing } = copiesOf(c.wdoc, t.story.story.part, tokens);
+  if (missing.length > 0)
+    return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
+  return found(copies.size === 0 ? {} : { copies });
 }
 
 /** The row `like` names, which must be a row of the same table; or the anchor row. */
@@ -142,6 +157,8 @@ function resolveRows(
   if (!tt.ok) return tt;
   const anchorRow = tt.value.row;
   if (anchorRow === null) return refuse(issue(`ops[${index}].anchor`, "no row", "a row anchor"));
+  const copied = copiesIn(c, t, op.blocks);
+  if (!copied.ok) return copied;
   const rows: PlannedRow[] = [];
   for (const [k, b] of op.blocks.entries()) {
     const path = `ops[${index}].blocks[${k}]`;
@@ -179,6 +196,7 @@ function resolveRows(
     t: tt.value,
     rows,
     place,
+    ...copied.value,
   });
 }
 
@@ -203,6 +221,8 @@ function resolveColumns(
   }
   const problem = columnProblem(c, tt.value, { from: at, to: at - 1 });
   if (problem !== null) return refuse(problem);
+  const copied = copiesIn(c, t, op.blocks);
+  if (!copied.ok) return copied;
   return found({
     k: "columns",
     index,
@@ -214,6 +234,7 @@ function resolveColumns(
     columns,
     ...(marks.some((m) => m !== undefined) ? { marks } : {}),
     grid: newGrid(c, tt.value, at, columns, marks),
+    ...copied.value,
   });
 }
 
@@ -308,7 +329,10 @@ function resolveTable(
   const place =
     op.where === "after" ? found<Place>({ after: t.anchor, into: null }) : placeBefore(t);
   if (!place.ok) return place;
+  const copied = copiesIn(c, t, op.blocks);
+  if (!copied.ok) return copied;
   return found({
+    ...copied.value,
     k: "table",
     index,
     op: id,

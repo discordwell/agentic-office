@@ -148,8 +148,8 @@ describe("a field typed whole on another line of the body", () => {
     expect(form).toMatch(/^⟦field FORMTEXT/u);
     editBody(file, inserted("Yours sincerely", 'Page ⟦field PAGE: "1"⟧', `Again: ${form}`));
     const saved = await runAo(["save", file], {});
-    expect(saved.text).toContain('⟦field PAGE: "1"⟧ is not in the document here');
-    expect(saved.text).toContain(`${form} is not in the document here`);
+    expect(saved.text).toContain('⟦field PAGE: "1"⟧ is not a field a save can copy here');
+    expect(saved.text).toContain(`${form} is not a field a save can copy here`);
     expect(codes(file, " PAGE ")).toBe(0);
     expect(codes(file, " FORMTEXT ")).toBe(1);
   });

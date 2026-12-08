@@ -2,8 +2,11 @@
 // with the placement of the lines it stands among goes among them, like them (like.ts reads the placement as their
 // tag). Another placement is another header's or footer's, so the line is refused with where it goes: beside that
 // one's lines, or, where the section shows the one before it, the section line in body.md that gives the section its
-// own. A section that shows none of that kind gets none: a new empty one is not built.
+// own. A section that shows none of that kind gets none: a new empty one is not built. A first page or even pages
+// that draw no header and footer of their own, as the document sets them, show the kind every page shows.
+import type { OwnPages } from "@agentic-office/contracts/folder";
 import { HEADER_FOOTER_FILE } from "../parse/file.ts";
+import type { BaseView } from "./base.ts";
 import { lineText } from "./line.ts";
 import { problem, type Refusal } from "./problems.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
@@ -35,45 +38,77 @@ const elsewhere = (place: string, last: string): Refusal => ({
   said: `[${place}] names other lines' header or footer: write this line among them, after {${last}}.`,
 });
 
+/** The sections a base line's placement names, from 1, and its kinds, when its story is of `kind`. */
+function sectionsOf(e: Entry, kind: string): number[] {
+  const meta: readonly string[] = e.base?.line.kind === "block" ? e.base.line.meta : [];
+  const [where = "", kinds = ""] = meta;
+  if (!PLACE.test(where) || !kinds.split(", ").includes(kind)) return [];
+  return (where.match(/\d+/gu) ?? []).map(Number);
+}
+
 /**
  * Whether a story of `kind` shows on section `section`: a base line's placement names it there or on a section before,
  * which a section the base does not hold (one this save's new breaks make) shows until it has its own.
  */
-function showsOn(seq: Seq, section: string, kind: string): boolean {
-  return seq.entries.some((e) => {
-    const meta: readonly string[] = e.base?.line.kind === "block" ? e.base.line.meta : [];
-    const [where = "", kinds = ""] = meta;
-    const sections: readonly string[] = PLACE.test(where) ? (where.match(/\d+/gu) ?? []) : [];
-    return sections.some((s) => Number(s) <= Number(section)) && kinds.split(", ").includes(kind);
-  });
+const showsOn = (seq: Seq, section: number, kind: string): boolean =>
+  seq.entries.some((e) => sectionsOf(e, kind).some((s) => s <= section));
+
+const refusal = (said: string): Refusal => ({
+  code: "not_expressible",
+  capability: "format_change",
+  said,
+});
+
+/**
+ * Why a first page or even pages draw no header or footer of their own: Word draws a first-page one only in a
+ * section with Different First Page (w:titlePg), an even-page one only under Different Odd & Even Pages
+ * (w:evenAndOddHeaders), ISO 29500 §17.10.5 and §17.10.1; null where they do. A section the base does not hold has
+ * no different first page, as a new break leaves the part after it (core/ops/section-breaks.ts).
+ */
+function noOwnPage(own: OwnPages | undefined, section: number, page: string): string | null {
+  if (own === undefined) return null;
+  if (page === "first-page " && !own.first.includes(section))
+    return `Section ${section} has no different first page, and a save cannot set one, so its first page shows`;
+  if (page === "even-page " && !own.even)
+    return `The document does not set even pages apart, and a save cannot, so section ${section}'s even pages show`;
+  return null;
 }
 
-function unshown(seq: Seq, place: string): Refusal {
+/** Where words for the pages of section `section` that show its `story` go, as a way that works. */
+function everyPage(seq: Seq, section: number, story: string): string {
+  const own = seq.entries.find((e) => sectionsOf(e, story)[0] === section)?.base?.line;
+  if (own?.kind === "block")
+    return `Write the words on the lines of its ${story}, [${own.meta.slice(0, 2).join(" · ")}].`;
+  if (!showsOn(seq, section, story))
+    return `It shows no ${story} either, and a save cannot make one where none shows: leave this line out.`;
+  return `To change what it shows, give section ${section} its own ${story}: write own ${story} in the [ ] of the line in body.md where section ${section} ends, and save; header-footer.md then shows its lines, a copy to edit.`;
+}
+
+function unshown(view: BaseView, seq: Seq, place: string): Refusal {
   const [where = "", kind = ""] = place.split(" · ");
-  const words = kind.includes("header") ? "own header" : "own footer";
-  const section = /\d+/u.exec(where)?.[0] ?? "";
+  const [, page = "", story = kind] = /^(first-page |even-page )?(.*)$/u.exec(kind) ?? [];
+  const section = Number(/\d+/u.exec(where)?.[0] ?? "0");
+  const none = noOwnPage(view.base.ownPages, section, page);
+  if (none !== null)
+    return refusal(`${none} the ${story} its other pages show. ${everyPage(seq, section, story)}`);
   if (!showsOn(seq, section, kind))
-    return {
-      code: "not_expressible",
-      capability: "format_change",
-      said: `Section ${section} shows no ${kind}, and a save cannot make one where none shows: leave this line out.`,
-    };
-  return {
-    code: "not_expressible",
-    capability: "format_change",
-    said: `No line of header-footer.md is the ${kind} of ${where}: it shows the one before it. To give it its own, write ${words} in the [ ] of the line in body.md where ${where} ends, its ⟦section break⟧ or ⟦end of the document⟧, and save; header-footer.md then shows its lines, a copy to edit.`,
-  };
+    return refusal(
+      `Section ${section} shows no ${kind}, and a save cannot make one where none shows: leave this line out.`,
+    );
+  return refusal(
+    `No line of header-footer.md is the ${kind} of ${where}: it shows the one before it. To give it its own, write own ${story} in the [ ] of the line in body.md where ${where} ends, its ⟦section break⟧ or ⟦end of the document⟧, and save; header-footer.md then shows its lines, a copy to edit.`,
+  );
 }
 
 /** Each new line whose placement is not that of the lines it stands among, refused (see above). */
-export function readPlacements(seq: Seq, out: Sink): void {
+export function readPlacements(view: BaseView, seq: Seq, out: Sink): void {
   if (seq.group !== HEADER_FOOTER_FILE) return;
   seq.entries.forEach((e, k) => {
     if (e.base !== null || e.refused || e.line.kind !== "block") return;
     const place = placementOf(e.line.meta);
     if (place === null || place === among(seq, k)) return;
     const last = seq.entries.findLast((x) => baseOf(x) === place)?.base?.anchor;
-    const said = last === undefined ? unshown(seq, place) : elsewhere(place, last);
+    const said = last === undefined ? unshown(view, seq, place) : elsewhere(place, last);
     out.problems.push(problem(said, e.line.at, lineText(e.line), null));
     e.refused = true;
   });

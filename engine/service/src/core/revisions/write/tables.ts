@@ -7,6 +7,7 @@ import type { Named } from "../../wml/index.ts";
 import { child, children } from "../../wml/index.ts";
 import { attr } from "../../wml/names.ts";
 import { elementRange, escapeAttribute, TOKEN, type XmlSplice } from "../../xml/index.ts";
+import { withCopies } from "../../ops/field-copy.ts";
 import { markSplice, type MarkedPieces } from "./blocks.ts";
 import { withFormat } from "./format.ts";
 import { deletedParagraph } from "./runs.ts";
@@ -60,7 +61,8 @@ const PLAIN: CellLook = { style: null, run: [], flush: false };
 
 /**
  * One new cell: the properties given, a mark, and one paragraph whose text and mark are tracked insertions. `pieces`:
- * the text as the pieces the agent marked, each a run with what its format sets.
+ * the text as the pieces the agent marked, each a run with what its format sets; `copies`: fields its text names by
+ * their tokens (ops/field-copy.ts).
  */
 function newCell(
   n: Named,
@@ -72,6 +74,7 @@ function newCell(
   stamp: TurnStamp,
   pieces: MarkedPieces = [{ text, format: null }],
   look: CellLook = PLAIN,
+  copies?: ReadonlyMap<string, string>,
 ): string {
   const w = wAt(n.t, at);
   const pStyle =
@@ -90,7 +93,11 @@ function newCell(
     const inner =
       p.format === null && look.run.length === 0 ? "" : withFormat(w, look.run, p.format ?? {});
     const rPr = inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
-    return `<${w.el("r")}>${rPr}${runContent(w, p.text)}</${w.el("r")}>`;
+    return withCopies(
+      p.text,
+      copies,
+      (words) => `<${w.el("r")}>${rPr}${runContent(w, words)}</${w.el("r")}>`,
+    );
   });
   const run =
     text === ""
@@ -117,6 +124,8 @@ export interface RowOptions {
   readonly looks?: readonly CellLook[];
   /** Each new cell's fill, six hex digits or "none", by cell; null or absent: the copied cell's. */
   readonly fills?: readonly (string | null)[];
+  /** The fields the cells' texts name by their tokens (ops/field-copy.ts). */
+  readonly copies?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -206,7 +215,8 @@ export function rowInsertion(
           ? cellProps(n, c)
           : withMerge(n, c, merge === undefined ? vMergeOf(n, c) : merge, fill);
       const look = opts.looks?.[k];
-      return newCell(n, tr, props, "", texts[k] ?? "", ids, stamp, opts.marked?.[k], look);
+      const text = texts[k] ?? "";
+      return newCell(n, tr, props, "", text, ids, stamp, opts.marked?.[k], look, opts.copies);
     })
     .join("");
   const row = `<${w.el("tr")}><${w.el("trPr")}>${kept}${mark}</${w.el("trPr")}>${body}</${w.el("tr")}>`;
@@ -278,10 +288,12 @@ export function cellInsertion(
   props?: string,
   pieces?: MarkedPieces,
   look?: CellLook,
+  copies?: ReadonlyMap<string, string>,
 ): XmlSplice {
   const w = wAt(n.t, tc);
   const mark = `<${w.el("cellIns")}${w.revision(ids.next(), stamp)}/>`;
-  const cell = newCell(n, tc, props ?? cellProps(n, tc), mark, text, ids, stamp, pieces, look);
+  const own = props ?? cellProps(n, tc);
+  const cell = newCell(n, tc, own, mark, text, ids, stamp, pieces, look, copies);
   const at = where === "before" ? (n.t.start[tc] ?? 0) : elementRange(n.t, tc).to;
   return { from: at, to: at, text: cell };
 }
@@ -388,6 +400,7 @@ export function tableInsertion(
   look: TableLook,
   marked: readonly (readonly (MarkedPieces | undefined)[])[] = [],
   fills: readonly (string | null)[] = [],
+  copies?: ReadonlyMap<string, string>,
 ): XmlSplice {
   const w = wAt(n.t, at);
   const width = rows[0]?.length ?? 0;
@@ -407,7 +420,7 @@ export function tableInsertion(
           const tcW = `<${w.el("tcW")} ${w.el("w")}="${look.widths[k] ?? 0}" ${w.el("type")}="dxa"/>`;
           const fill = shdMarkup(n, at, fills[r * width + k]);
           const props = `${tcW}${fill === "" ? (head?.props ?? "") : fill}`;
-          return newCell(n, at, props, "", text, ids, stamp, marked[r]?.[k], cellLook);
+          return newCell(n, at, props, "", text, ids, stamp, marked[r]?.[k], cellLook, copies);
         })
         .join("");
       return `<${w.el("tr")}><${w.el("trPr")}><${w.el("cantSplit")}/>${header}${mark}</${w.el("trPr")}>${cells}</${w.el("tr")}>`;

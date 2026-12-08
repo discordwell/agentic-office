@@ -2,21 +2,19 @@
 // every row gains or loses one cell at one place, a new row line as a row, cells' fills and vertical merges
 // (cell-looks.ts); a merge across columns never changes. Rows of one other width are a new table in its place
 // (reshaped); any other shape is table_shape.
-import type { InlineToken } from "@agentic-office/contracts";
 import type { LineAt } from "@agentic-office/contracts/folder";
-import type { AnchorId, MarkSpan } from "@agentic-office/types";
+import type { AnchorId } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { BaseEntry, BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
 import type { CellPart, Collect } from "./collect.ts";
 import { lineText, rowText, type PartHead, type RowLine } from "./line.ts";
-import { atomRefusal, formatRefusal, problem, tableShape, type Refusal } from "./problems.ts";
+import { problem, tableShape, type Refusal } from "./problems.ts";
 import type { Entry } from "./seq.ts";
-import { markSpans } from "./marks.ts";
-import { diffCell, type NewCell } from "./cells.ts";
+import { diffCell } from "./cells.ts";
+import { cellsOf, newCells, newColumn, newPlace, type Place } from "./new-cells.ts";
 import { cellLooks, unmergeable } from "./cell-looks.ts";
 
-type Place = readonly (readonly InlineToken[])[];
 export interface TableRun {
   /** null: rows with no table above them, a new table. */
   readonly table: AnchorId | null;
@@ -40,59 +38,7 @@ export function rowsOf(view: BaseView, group: string, table: AnchorId): BaseEntr
 }
 
 const rowLine = (e: Entry): RowLine => e.line as RowLine;
-const SPACE: InlineToken = { t: "text", text: " ", marks: [] };
 const baseRow = (e: Entry): RowLine => e.base?.line as RowLine;
-
-/** One place of a new row as the text a cell takes, with its marks, or why it cannot be one. */
-function newPlace(p: Place): NewCell | { readonly refused: Refusal } {
-  if (p.length === 0) return { text: "", marks: [] };
-  if (p.length > 1)
-    return {
-      refused: tableShape("A new row's cell holds one paragraph: join its parts without ¶."),
-    };
-  const tokens = p[0] ?? [];
-  const atoms = tokens.flatMap((t) => (t.t === "atom" ? [t.token] : []));
-  const atom = atomRefusal([], atoms);
-  if (atom !== null) return { refused: atom };
-  if (tokens.some((t) => t.t === "link"))
-    return { refused: formatRefusal("A new row's cell cannot carry a link yet.") };
-  return { text: tokensMatchText(tokens), marks: markSpans(tokens) };
-}
-
-/** A new row line's cells, or its problems. */
-export function newCells(line: RowLine, width: number, out: Collect): NewCell[] | null {
-  const wrote = rowText(null, line.cells);
-  if (line.cells.length !== width) {
-    const said = `This row has ${line.cells.length} cells and the table ${width} columns: write one cell per column, | | for an empty one.`;
-    out.problems.push(problem(tableShape(said), line.at, wrote, null));
-    return null;
-  }
-  const cells = line.cells.map(newPlace);
-  const refused = cells.flatMap((c) => ("refused" in c ? [c.refused] : []));
-  // The line to write: links as their words, and a cell's parts joined into the one paragraph a new cell holds (¶
-  // and all, beside "join its parts without ¶").
-  const joined = (parts: readonly (readonly InlineToken[])[]): InlineToken[] =>
-    parts.flatMap((t, i): InlineToken[] => (i === 0 ? [...t] : [SPACE, ...t]));
-  const plain = line.cells.map((p) => {
-    const parts = p.map((t): InlineToken[] =>
-      t.flatMap((x) => (x.t === "link" ? x.children : [x])),
-    );
-    return parts.length > 1 ? [joined(parts)] : parts;
-  });
-  for (const r of refused) out.problems.push(problem(r, line.at, wrote, rowText(null, plain)));
-  return refused.length > 0 ? null : cells.map((c) => ("text" in c ? c : { text: "", marks: [] }));
-}
-
-/** New cells as a row's texts and, when any is marked, each cell's spans (NewBlock.cellMarks). */
-export function cellsOf(cells: readonly NewCell[]): {
-  readonly cells: string[];
-  readonly marks?: (readonly MarkSpan[])[];
-} {
-  const texts = cells.map((c) => c.text);
-  return cells.some((c) => c.marks.length > 0)
-    ? { cells: texts, marks: cells.map((c) => c.marks) }
-    : { cells: texts };
-}
 
 /** Why a place's merge cannot be written: a place covered across columns, or ⟨merged⟩ typed in a cell. */
 const mergeRefusal = (k: number, covered: boolean): Refusal => ({
@@ -156,7 +102,10 @@ function diffRow(view: BaseView, e: Entry, ctx: BlockContext, out: Collect): boo
       was: e.base?.line.at ?? at,
       ctx,
     };
-    const made = diffCell(cell, out, refused, (part) => newPlace([part]));
+    const made = diffCell(cell, out, refused, (part) => {
+      const one = newPlace([part], ctx.copies, "A cell's new paragraph");
+      return "refused" in one ? { refused: one.refused, instead: one.instead[0] ?? [] } : one;
+    });
     placed[k] = made.placed;
     fixed.push(nowAbove ? [] : made.parts);
     heads.push(made.heads);
@@ -248,12 +197,10 @@ function columnChange(
   ctx: BlockContext,
   out: Collect,
 ): void {
-  const places = paired.map(
-    (e) => (col.change === "added" ? rowLine(e) : baseRow(e)).cells[col.at] ?? [],
-  );
-  // A new column's cells keep the marks their lines show.
-  const made = col.change === "added" ? places.map(newPlace) : [];
-  const marks = made.map((m) => ("marks" in m ? m.marks : []));
+  // A new column's cells keep the marks their lines show and copy the fields they name.
+  const made = col.change === "added" ? newColumn(paired, col.at, ctx.copies, out) : null;
+  if (col.change === "added" && made === null) return;
+  const gone = paired.map((e) => placeWords(baseRow(e).cells[col.at] ?? []));
   const at = paired[0]?.line.at as LineAt;
   out.change(out.key(at), {
     c: "column",
@@ -261,8 +208,7 @@ function columnChange(
     at,
     change: col.change,
     index: col.at,
-    cells: places.map(placeWords),
-    ...(marks.some((m) => m.length > 0) ? { marks } : {}),
+    ...(made === null ? { cells: gone } : cellsOf(made)),
   });
   for (const e of paired) diffRow(view, besideColumn(e, col), ctx, out);
 }
@@ -308,7 +254,7 @@ export function diffTable(
     }
   }
   for (const e of fresh) {
-    const made = newCells(rowLine(e), width, out);
+    const made = newCells(rowLine(e), width, out, ctx.copies);
     if (made === null) continue;
     const above = run.rows
       .slice(0, run.rows.indexOf(e))
@@ -338,38 +284,4 @@ export function diffTable(
     x.merge === "continue" ? [looks.cellsAt?.[i] ?? looks.at] : [],
   );
   if (merged.length > 0) out.joined.push([looks.at, ...merged]);
-}
-
-/** The rows a run's new table holds and their cells' marks and fills, or null when one cannot be built. */
-export function newTable(
-  run: TableRun,
-  out: Collect,
-): {
-  readonly rows: string[][];
-  readonly cellMarks?: (readonly MarkSpan[])[];
-  readonly fills?: (string | null)[];
-} | null {
-  const width = rowLine(run.rows[0] as Entry).cells.length;
-  const rows = run.rows.map((e) => newCells(rowLine(e), width, out));
-  if (!rows.every((r) => r !== null)) {
-    // A new table goes in whole, so each row it holds back with a refused one is named too.
-    const said =
-      "This row goes in with its new table, which a row named here holds back: fix that row and save again.";
-    run.rows.forEach((e, k) => {
-      const line = rowLine(e);
-      if (rows[k] === null) return;
-      out.problems.push(problem(tableShape(said), line.at, rowText(null, line.cells), null));
-    });
-    return null;
-  }
-  const all = rows.flat();
-  const texts = rows.map((r) => r.map((c) => c.text));
-  const fills = run.rows.flatMap((e) =>
-    rowLine(e).cells.map((_, k) => rowLine(e).fills?.[k] ?? null),
-  );
-  return {
-    rows: texts,
-    ...(all.some((c) => c.marks.length > 0) ? { cellMarks: all.map((c) => c.marks) } : {}),
-    ...(fills.some((f) => f !== null) ? { fills } : {}),
-  };
 }

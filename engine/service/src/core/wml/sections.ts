@@ -25,6 +25,13 @@ function settingOn(settings: Named | null, name: string): boolean {
 export const evenAndOddPages = (settings: Named | null): boolean =>
   settingOn(settings, "w:evenAndOddHeaders");
 
+/** The sections, from 1, whose first page draws its own header and footer: w:titlePg, Word's Different First Page. */
+export const firstPageSections = (n: Named): number[] =>
+  sectionProps(n).flatMap((s, k) => {
+    const title = child(n, s, "w:titlePg");
+    return title >= 0 && toggleOn(n, title) ? [k + 1] : [];
+  });
+
 /** w:trackRevisions: Word records each edit to the document as a tracked change. */
 export const tracksRevisions = (settings: Named | null): boolean =>
   settingOn(settings, "w:trackRevisions");

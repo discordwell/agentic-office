@@ -17,8 +17,12 @@ import type { Refusal } from "./problems.ts";
 import { diffText, withTrail } from "./text.ts";
 
 type Part = readonly InlineToken[];
-/** A new paragraph's text with its marks, as rows.ts makes it. */
-export type NewCell = { readonly text: string; readonly marks: readonly MarkSpan[] };
+/** A new paragraph's text with its marks and the field tokens it copies (NewBlock.fields), as rows.ts makes it. */
+export type NewCell = {
+  readonly text: string;
+  readonly marks: readonly MarkSpan[];
+  readonly fields?: readonly string[];
+};
 
 /** Base paragraph b and agent paragraph n paired; null on one side: deleted, or new. */
 interface Pair {
@@ -203,7 +207,7 @@ export function diffCell(
   p: CellPlace,
   out: Collect,
   refused: Refusal[],
-  newPart: (part: Part) => NewCell | { readonly refused: Refusal },
+  newPart: (part: Part) => NewCell | { readonly refused: Refusal; readonly instead: Part },
 ): { readonly parts: Part[]; readonly heads: PartHead[]; readonly placed: (CellPart | null)[] } {
   const key = out.key(p.at);
   const parts: Part[] = [];
@@ -226,8 +230,8 @@ export function diffCell(
       lookPart(p, b, n, key, out);
     } else if (b !== null) gone.push(b);
     else if (n !== null) {
-      parts.push(p.now[n] ?? []);
       const made = newPart(p.now[n] ?? []);
+      parts.push("refused" in made ? made.instead : (p.now[n] ?? []));
       if ("refused" in made) refused.push(made.refused);
       else placed[n] = { formats: addPart(p, paired, made, key, out, p.looks.now[n] ?? []) };
     }
@@ -303,7 +307,12 @@ function addPart(
 ): DocOp[] {
   const like = p.ids[0] as AnchorId;
   const after = paired < 0 ? null : (p.ids[paired] as AnchorId);
-  const block = { text: made.text, like, ...(made.marks.length > 0 ? { marks: made.marks } : {}) };
+  const block = {
+    text: made.text,
+    like,
+    ...(made.marks.length > 0 ? { marks: made.marks } : {}),
+    ...(made.fields === undefined ? {} : { fields: made.fields }),
+  };
   const before = after === null ? like : null;
   const fields = words.length === 0 ? {} : ownLookFields(p.looks.base[0] ?? [], words);
   const at = "@0" as AnchorId;

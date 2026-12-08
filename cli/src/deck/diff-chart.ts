@@ -258,6 +258,9 @@ function seriesOps(
     base.categories.list.length !== now.categories.list.length;
   const sent: { name: string; values: (number | null)[] }[] = [];
   const format = formatAsk(c, base, now, problems);
+  // Values are read in the code they will be drawn in: the one this save sets, else the chart's own.
+  const scales = (s: SeriesNode): boolean =>
+    format === null ? hundredths(base, s) : formatKind(format) === "percent";
   now.series.forEach((s, i) => {
     const b = pairOf(base, now, s, i);
     if (b !== undefined && b.name !== s.name)
@@ -281,7 +284,7 @@ function seriesOps(
       });
       return;
     }
-    const n = numbers(s, hundredths(base, b ?? s));
+    const n = numbers(s, scales(b ?? s));
     if ("bad" in n)
       problems.push({
         at: { file: c.file, line: s.line },

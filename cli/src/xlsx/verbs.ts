@@ -20,8 +20,8 @@ import {
   type Paths,
 } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
-import { closedAfter, closeFolder, type Said } from "../verbs.ts";
-import { withScratchNote } from "../working.ts";
+import { closedAfter, closedUnless, type Said } from "../verbs.ts";
+import { isScratch, withScratchNote } from "../working.ts";
 import { sendAgain } from "./again.ts";
 import { collectEdits } from "./collect.ts";
 import { openSheetTurn } from "./engine.ts";
@@ -112,7 +112,8 @@ export async function xlsxSave(
   if (!close || s.exit !== 0) return close ? closedAfter(file, s) : s;
   const p = pathsOf(file);
   const base = readBase(p);
-  const left = base === null ? [] : unsavedOf(p, base);
+  // A scratch file is no line a save writes.
+  const left = (base === null ? [] : unsavedOf(p, base)).filter((path) => !isScratch(path));
   if (left.length === 0) return closedAfter(file, s);
   return said(
     1,
@@ -235,13 +236,7 @@ export function xlsxClose(file: string, discard: boolean): Said {
   if (readHost(p) === null)
     return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
   const base = readBase(p);
-  const edits = discard || base === null ? [] : unsavedOf(p, base);
-  if (edits.length > 0)
-    return said(
-      1,
-      `Not closed: ${p.folder}/ holds edits no save took: ${edits.join(", ")}. Run ao save first, or ao close --discard to drop them.`,
-    );
-  return said(0, closeFolder(p));
+  return closedUnless(p, discard || base === null ? [] : unsavedOf(p, base));
 }
 
 /** The kept version a save went from, when the file on disk is still what that save wrote. */

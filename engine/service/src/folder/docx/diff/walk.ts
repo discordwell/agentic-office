@@ -18,7 +18,8 @@ import { sectionPlan, type SectionPlan } from "./section-plan.ts";
 import { newProblems, refusedNew } from "./new-refusal.ts";
 import { problem, SPACER, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
-import { diffTable, newTable, type TableRun } from "./rows.ts";
+import { diffTable, type TableRun } from "./rows.ts";
+import { newTable } from "./new-cells.ts";
 import { placeOf } from "./place.ts";
 import type { Entry, Seq } from "./seq.ts";
 import { withTrail } from "./text.ts";
@@ -193,14 +194,14 @@ class SeqWalk {
       if (beside !== undefined) {
         const head = this.seq.entries[r.first];
         const own = head?.base?.block.kind === "table" ? head : undefined;
-        replaceTable(this.view, this.seq.group, r, own, beside, this.out);
+        replaceTable(this.view, this.seq.group, r, own, beside, this.copies, this.out);
         continue;
       }
       if (r.table !== null) {
         diffTable(this.view, this.seq.group, r, this.ctx(r.first), this.out);
         continue;
       }
-      const made = newTable(r, this.out);
+      const made = newTable(r.rows, this.out, this.copies);
       if (made === null) continue;
       const where = placeOf(this.view, this.seq, r.first, r.first + r.rows.length);
       const like = tableLike(this.seq.entries, r.first);

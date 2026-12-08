@@ -118,7 +118,7 @@ export function diffFolder(
     const into = group === NOTES_FILE ? new Collect(base.files.map((f) => f.path)) : out;
     const seq = seqOf(view, group, now, parsed);
     checkAnchors(view, seq, into);
-    readPlacements(seq, into);
+    readPlacements(view, seq, into);
     readLists(seq, into);
     readLooks(seq);
     checkSpine(view, seq, into);
