@@ -114,7 +114,8 @@ describe("a field typed whole on another line of the body", () => {
     const printed = xml.slice(xml.indexOf("Printed at"));
     expect(printed.indexOf("TIME")).toBeLessThan(printed.indexOf("DATE"));
     expect(printed.indexOf("DATE")).toBeLessThan(printed.indexOf("</w:p>"));
-    const fee = xml.slice(xml.indexOf("Fee due"));
+    const fee = xml.slice(xml.indexOf("due"));
+    expect(fee.indexOf("DATE")).toBeGreaterThan(0);
     expect(fee.indexOf("DATE")).toBeLessThan(fee.indexOf("</w:tc>"));
     const again = (await reopenedLines(file)).map(words);
     expect(again).toContain(`Printed at ${TIMED} on ${DATED}.`);
