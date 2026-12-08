@@ -39,36 +39,33 @@ const unwritten = (
 
 describe("a save that holds lines back names each one", () => {
   it("new lines held at the start, middle and end of the body, and in a list", async () => {
-    const file = wordFile("Notes.docx", ["Alpha.", "Omega."].map(para).join(""));
+    const base = ["Alpha.", "Mid.", "Plain one.", "Edit me.", "Plain two.", "Omega."];
+    const file = wordFile("Notes.docx", base.map(para).join(""));
     await runAo(["open", file], {});
     const link = (k: string): string => `[${k}](https://example.org/${k})`;
     editBody(file, (lines) =>
       lines.flatMap((l) =>
         l.endsWith(" Alpha.")
           ? [`Start ${link("s")} refused.`, "Start one held.", "Start two held.", l]
-          : l.endsWith(" Omega.")
-            ? [
-                "- Point one held.",
-                `- Point ${link("p")} refused.`,
-                "- Point two held.",
-                l.replace(" Omega.", " Omega, written."),
-              ]
+          : l.endsWith(" Mid.")
+            ? [l, "- Point one held.", `- Point ${link("p")} refused.`, "- Point two held."]
             : l.includes("⟦end of the document⟧")
               ? ["End one held.", "End two held.", `End ${link("e")} refused.`, l]
-              : [l],
+              : [l.replace(" Edit me.", " Edit me, written.")],
       ),
     );
     const lines = newLines(file);
     const saved = await runAo(["save", file], {});
     const left = unwritten(file, lines, (l) => l.replace(/^- /u, ""));
-    expect(mainXml(file)).toContain("Omega, written.");
+    expect(mainXml(file)).toContain("Edit me, written.");
     expect(left.length).toBeGreaterThanOrEqual(6);
     const unnamed = left.filter((n) => !named(saved.text).has(n));
     expect({ unnamed, receipt: saved.text }).toMatchObject({ unnamed: [] });
   });
 
   it("rows of a new table held with a refused row", async () => {
-    const file = wordFile("Rates.docx", ["Rates follow.", "End."].map(para).join(""));
+    const base = ["Rates follow.", "Plain.", "Edit me.", "End."];
+    const file = wordFile("Rates.docx", base.map(para).join(""));
     await runAo(["open", file], {});
     editBody(file, (lines) =>
       lines.flatMap((l) =>
@@ -79,13 +76,13 @@ describe("a save that holds lines back names each one", () => {
               "| Low held | [one](https://example.org/r) |",
               "| High held | Two held |",
             ]
-          : [l.replace(" End.", " End, written.")],
+          : [l.replace(" Edit me.", " Edit me, written.")],
       ),
     );
     const lines = newLines(file);
     const saved = await runAo(["save", file], {});
     const left = unwritten(file, lines, (l) => l.split(" | ")[0]?.slice(2) ?? l);
-    expect(mainXml(file)).toContain("End, written.");
+    expect(mainXml(file)).toContain("Edit me, written.");
     expect(left.length).toBeGreaterThan(0);
     const unnamed = left.filter((n) => !named(saved.text).has(n));
     expect({ unnamed, receipt: saved.text }).toMatchObject({ unnamed: [] });
