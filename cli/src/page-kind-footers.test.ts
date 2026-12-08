@@ -32,11 +32,10 @@ const twoSections = (first: string, last: string, parts: readonly StoryPart[]): 
   );
 /** A cover with Different First Page and a first-page footer; the body's section has neither and shows its footer. */
 const cover = (): string =>
-  twoSections(
-    `${ref("default", "rIdF1")}${ref("first", "rIdF2")}<w:titlePg/>`,
-    "",
-    [footer("rIdF1", "Default footer"), footer("rIdF2", "Cover first footer")],
-  );
+  twoSections(`${ref("default", "rIdF1")}${ref("first", "rIdF2")}<w:titlePg/>`, "", [
+    footer("rIdF1", "Default footer"),
+    footer("rIdF2", "Cover first footer"),
+  ]);
 /** An even-page footer Word keeps after Different Odd & Even Pages is turned off: no even page draws it. */
 const evenOff = (): string =>
   twoSections(`${ref("default", "rIdF1")}${ref("even", "rIdF3")}`, "", [
@@ -88,11 +87,14 @@ describe("a footer line for a page kind a section does not draw", () => {
       // Section 2 does not draw a footer of this kind, so it does not show the one before's.
       expect(said).not.toContain("it shows the one before it");
       expect(said).toContain("own footer");
-      // The way the refusal names: section 2's line in body.md gives it its own footer.
+      // The way the refusal names: section 2's line in body.md gives it its own footer, saved; the line again.
       ownFooterOnSection2(file);
-      const second = await runAo(["save", file], {});
+      await runAo(["save", file], {});
       expect(hfLines(file).some((l) => /\[section 2 · footer\]/u.test(l))).toBe(true);
-      const again = saidOn(second.text);
+      const kept = hfLines(file).filter((l) => !l.endsWith(" New words"));
+      chmodSync(hfPath(file), 0o644);
+      writeFileSync(hfPath(file), [...kept, `[section 2 · ${kind}] New words`, ""].join("\n"));
+      const again = saidOn((await runAo(["save", file], {})).text);
       expect(again).not.toBe(said);
       expect(again).toContain("[section 2 · footer]");
     },

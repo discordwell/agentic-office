@@ -5,7 +5,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-const SKILL = readFileSync(join(import.meta.dirname, "../../plugin/skills/office/SKILL.md"), "utf8");
+const SKILL = readFileSync(
+  join(import.meta.dirname, "../../plugin/skills/office/SKILL.md"),
+  "utf8",
+);
 const [, head = "", body = ""] = SKILL.split("---");
 const description = /description: "(.*)"/u.exec(head)?.[1] ?? "";
 

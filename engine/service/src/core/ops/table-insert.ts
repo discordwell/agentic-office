@@ -120,11 +120,7 @@ export function blocksProblem(
 }
 
 /** The copies of the fields the blocks' texts name in `t`'s part, or the refusal of one no field there lets copy. */
-function copiesIn(
-  c: Context,
-  t: Target,
-  blocks: readonly NewBlock[],
-): Found<Pick<Base, "copies">> {
+function copiesIn(c: Context, t: Target, blocks: readonly NewBlock[]): Found<Pick<Base, "copies">> {
   const tokens = blocks.flatMap((b) => b.fields ?? []);
   const { copies, missing } = copiesOf(c.wdoc, t.story.story.part, tokens);
   if (missing.length > 0)

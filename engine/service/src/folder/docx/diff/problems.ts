@@ -2,11 +2,7 @@
 // write. A line's refused parts share one `instead`, the agent's line with every refused part as the base had it, so
 // one paste fixes the line.
 import type { AtomKind, Capability } from "@agentic-office/contracts";
-import type {
-  FolderProblem,
-  FolderProblemCode,
-  LineAt,
-} from "@agentic-office/contracts/folder";
+import type { FolderProblem, FolderProblemCode, LineAt } from "@agentic-office/contracts/folder";
 import { atomKindOfToken, atomText } from "@agentic-office/contracts/marks";
 
 /** A part of a line the save refuses, before the line's `instead` is known. */

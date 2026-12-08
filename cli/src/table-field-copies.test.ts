@@ -152,7 +152,10 @@ describe("a field token no field of the body lets copy, typed in a new table cel
     await runAo(["open", file], {});
     editBody(
       file,
-      rowEdit({ "| Fee | £40 |": `| ${PAGES} | Fee | £40 |`, "| Paid | No |": "| 3 | Paid | No |" }),
+      rowEdit({
+        "| Fee | £40 |": `| ${PAGES} | Fee | £40 |`,
+        "| Paid | No |": "| 3 | Paid | No |",
+      }),
     );
     const saved = await saveOf(file);
     expect(saved.exit).toBe(1);

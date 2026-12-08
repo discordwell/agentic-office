@@ -39,10 +39,16 @@ export function newPlace(p: Place, copies: ReadonlySet<string>, what: NewWhat): 
   const plain = p.map((t) => plainOf(t, copies));
   const instead = [plain.flatMap((t, i): InlineToken[] => (i === 0 ? t : [SPACE, ...t]))];
   if (p.length > 1)
-    return { refused: tableShape(`${what} holds one paragraph: join its parts without ¶.`), instead };
+    return {
+      refused: tableShape(`${what} holds one paragraph: join its parts without ¶.`),
+      instead,
+    };
   const tokens = p[0] ?? [];
   const atoms = tokens.flatMap((t) => (t.t === "atom" ? [t.token] : []));
-  const atom = atomRefusal([], atoms.filter((a) => !copies.has(a)));
+  const atom = atomRefusal(
+    [],
+    atoms.filter((a) => !copies.has(a)),
+  );
   if (atom !== null) return { refused: atom, instead };
   if (tokens.some((t) => t.t === "link"))
     return { refused: formatRefusal(`${what} cannot carry a link yet.`), instead };
@@ -149,9 +155,7 @@ export function newTable(
     return null;
   }
   const all = cellsOf(rows.flat());
-  const fills = lines.flatMap((e) =>
-    rowLine(e).cells.map((_, k) => rowLine(e).fills?.[k] ?? null),
-  );
+  const fills = lines.flatMap((e) => rowLine(e).cells.map((_, k) => rowLine(e).fills?.[k] ?? null));
   return {
     rows: rows.map((r) => r.map((c) => c.text)),
     ...(all.marks === undefined ? {} : { cellMarks: all.marks }),
