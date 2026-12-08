@@ -43,7 +43,7 @@ describe("set_list's numbers", () => {
     ["no kind", { numbers: "a)" }],
   ])("is refused with %s", (_, fields) => {
     const b = base();
-    const op = { op: "set_list", anchor: anchorOf(b, "Open"), ...fields } as DocOp;
+    const op = { op: "set_list" as const, anchor: anchorOf(b, "Open"), ...fields } as DocOp;
     const out = apply(b, [op]);
     expect(out.ok ? "applied" : out.reason.code).toBe("invalid_input");
   });
