@@ -22,15 +22,16 @@ function touched(s: Segment, r: Region): boolean {
   return s.from < r.to && s.to > r.from;
 }
 
-/** doc.edit's refusal for the first region that touches what it may not, or null. */
+/** doc.edit's refusal for the first region that touches what it may not, or null; `copied`: fields it copies. */
 export function editProblem(
   t: Target,
   layout: Layout,
   regions: readonly Region[],
+  copied: ReadonlySet<string> = new Set(),
 ): RefusalReason | null {
   for (const r of regions) {
     // The word diff keeps every atom it can pair; one left in new text would be written as plain words.
-    const written = tokenize(r.text).find((x) => isAtom(x.text));
+    const written = tokenize(r.text).find((x) => isAtom(x.text) && !copied.has(x.text));
     if (written !== undefined)
       return { code: "would_drop_atom", anchor: t.anchor, atoms: [written.text], how: "reordered" };
     for (const s of layout.segments)

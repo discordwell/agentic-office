@@ -32,6 +32,8 @@ export interface TextDiff {
   readonly notes: readonly FolderNote[];
   /** The agent's text with every refused part as the base had it. */
   readonly instead: readonly InlineToken[];
+  /** The field tokens the text holds more often than its base: each more is a copy (TextInput.copies). */
+  readonly fields: readonly string[];
 }
 export interface TextInput {
   readonly anchor: AnchorId;
@@ -41,6 +43,8 @@ export interface TextInput {
   readonly expressible: ReadonlySet<DocOp["op"]>;
   /** Atoms the agent's lines hold as often as the base's (atomRefusal). */
   readonly elsewhere: ReadonlySet<string>;
+  /** The tokens of fields a save can copy here: one typed where the base has none is a copy, not a refusal. */
+  readonly copies: ReadonlySet<string>;
   /** The block's content controls by tag, in order, where a save can fill one; empty where it cannot. */
   readonly controls: readonly string[];
   /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
@@ -211,11 +215,13 @@ class TextWalk {
   stretch(s: Stretch): void {
     const { was, typed: asTyped, from } = this.span(s);
     const filled = this.filled(was, asTyped, from);
+    const wasAtoms = was.filter((u) => u.kind === "atom").map((u) => u.ch);
+    const copy = (a: string): boolean => this.input.copies.has(a) && !wasAtoms.includes(a);
     const atoms =
       filled === null
         ? atomRefusal(
-            was.filter((u) => u.kind === "atom").map((u) => u.ch),
-            asTyped.filter((u) => u.kind === "atom").map((u) => u.ch),
+            wasAtoms,
+            asTyped.filter((u) => u.kind === "atom" && !copy(u.ch)).map((u) => u.ch),
             this.input.elsewhere,
           )
         : null;
@@ -313,6 +319,9 @@ export function diffText(input: TextInput): TextDiff {
       kinds: [...w.folds.kinds].sort(),
     });
   const after = exact ? nT : textOf(w.after);
+  const count = (units: readonly Unit[], a: string): number =>
+    units.filter((u) => u.kind === "atom" && u.ch === a).length;
+  const fields = [...input.copies].filter((a) => count(w.after, a) > count(base, a));
   return {
     text: after === bT ? null : { after, exact },
     ops: [...spans.ops, ...w.fills],
@@ -320,5 +329,6 @@ export function diffText(input: TextInput): TextDiff {
     refused: [...w.refused, ...spans.refused],
     notes,
     instead: tokensOfUnits(instead),
+    fields,
   };
 }

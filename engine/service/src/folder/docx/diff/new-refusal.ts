@@ -28,8 +28,8 @@ export function refusedNew(
   return refused.map((r) => problem(r, line.at, blockText(null, line), instead));
 }
 
-/** The problems of one new text line, before its `like` is known. */
-export function newProblems(line: BlockLine): Refusal[] {
+/** The problems of one new text line, before its `like` is known; `copies`: the fields a typed token copies. */
+export function newProblems(line: BlockLine, copies: ReadonlySet<string>): Refusal[] {
   const out: Refusal[] = [];
   if (line.meta.some((m) => FACTS.has(m)))
     out.push(
@@ -38,7 +38,7 @@ export function newProblems(line: BlockLine): Refusal[] {
       ),
     );
   const atoms = line.text.flatMap((t) => (t.t === "atom" ? [t.token] : []));
-  const atom = atomRefusal([], atoms);
+  const atom = atomRefusal([], atoms.filter((a) => !copies.has(a)));
   if (atom !== null) out.push(atom);
   if (line.text.some((t) => t.t === "link"))
     out.push({

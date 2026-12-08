@@ -6,6 +6,7 @@
 import type { TurnStamp } from "@agentic-office/types";
 import type { AtomSeg, CharSeg, Layout, Segment, TextSeg } from "../../ops/layout.ts";
 import { PARAGRAPH_BREAK, type Region } from "../../ops/diff.ts";
+import { withCopies } from "../../ops/field-copy.ts";
 import { formatFor } from "../../ops/marked.ts";
 import { readRevision } from "../read/shape.ts";
 import { nextRunProps, withFormat } from "./format.ts";
@@ -27,6 +28,8 @@ export interface ParagraphEdit {
   readonly regions: readonly Region[];
   /** True for a revision this turn wrote. */
   readonly own: (r: Revision) => boolean;
+  /** The markup of a copy of each field the new text names by its token (ops/field-copy.ts). */
+  readonly copies?: ReadonlyMap<string, string>;
 }
 
 type Shown = TextSeg | CharSeg;
@@ -195,16 +198,18 @@ function newRuns(e: ParagraphEdit, w: W, r: Region, source: number | undefined):
     inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
   const mark = source === undefined ? markItems(e.n, e.para.at) : null;
   const rPr = mark === null ? copiedRunProps(e.n, source) : wrap(mark.map((x) => x.xml).join(""));
-  if (r.runs === undefined) return newRun(w, rPr, r.text);
+  const run = (props: string, text: string): string =>
+    withCopies(text, e.copies, (words) => newRun(w, props, words));
+  if (r.runs === undefined) return run(rPr, r.text);
   const have = e.layout.segments.find((s): s is Shown => shown(s) && s.leaf.run === source)?.leaf
     .props;
   return r.runs
     .map((piece) => {
-      if (piece.marks === null) return newRun(w, rPr, piece.text);
+      if (piece.marks === null) return run(rPr, piece.text);
       if (mark !== null)
-        return newRun(w, wrap(withFormat(w, mark, formatFor(piece.marks, {}))), piece.text);
+        return run(wrap(withFormat(w, mark, formatFor(piece.marks, {}))), piece.text);
       const inner = nextRunProps(e.n, source ?? e.para.at, formatFor(piece.marks, have ?? {}));
-      return newRun(w, inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`, piece.text);
+      return run(inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`, piece.text);
     })
     .join("");
 }

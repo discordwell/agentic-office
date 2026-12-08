@@ -11,9 +11,10 @@ import type {
 import type { RevisionKey } from "@agentic-office/types";
 import { removes } from "../revisions/read/shape.ts";
 import { marksOf, otherSignature } from "../styles/index.ts";
-import { fieldName, type ObjectPiece, type Piece, type Revision, type WDoc } from "../wml/index.ts";
+import type { ObjectPiece, Piece, Revision, WDoc } from "../wml/index.ts";
 import { boxLabel } from "@agentic-office/contracts/marks";
 import { atomKindOf, atomToken, levelOf, quote } from "./coverage.ts";
+import { fieldLabel } from "./field-code.ts";
 import { ownsFace, runLook, Styled, type LookBase } from "./looks.ts";
 
 export interface RawPending {
@@ -251,7 +252,8 @@ class Presenter {
       return;
     }
     const result = this.plain(p.result).text;
-    const label = `field ${fieldName(p.instr)}${result === "" ? "" : `: ${quote(result)}`}`;
+    const shows = result === "" ? "" : `: ${quote(result)}`;
+    const label = `field ${fieldLabel(p.instr, result)}${shows}`;
     const token = atomToken(label);
     this.record(p.revs, token);
     if (removes(p.revs)) return;

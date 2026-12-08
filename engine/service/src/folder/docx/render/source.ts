@@ -45,6 +45,7 @@ import {
 } from "../../../core/index.ts";
 import { dateForms, type DateForm } from "../../../core/constructs/index.ts";
 import { styleMarksOf } from "../../../core/marks/index.ts";
+import { fieldCopies } from "../../../core/ops/field-copy.ts";
 import { alignOf, ownLookWords, type SpacingLook } from "./look-words.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
 import { shownLanguages } from "./properties.ts";
@@ -93,6 +94,8 @@ export interface FolderSource {
   readonly pointing?: readonly Pointing[];
   /** The body's fields over more than one paragraph, where faces show (pointing.ts). */
   readonly spans?: readonly FieldSpan[];
+  /** The tokens of the body's fields a save can copy, where faces show (core/ops/field-copy.ts). */
+  readonly copies?: readonly string[];
   /** The paragraph and table styles the file defines that no line uses, where faces show (unused-styles.ts). */
   readonly unused?: readonly string[];
   /** The date pickers a fill takes, with the format each shows its date in. */
@@ -333,6 +336,7 @@ export function folderSource(
   const cellFills = new Map<AnchorId, string>();
   let pointing: Pointing[] = [];
   let spans: FieldSpan[] = [];
+  let copies: string[] = [];
   let sections: SectionLines | undefined;
   for (const p of stories) {
     const scope = p.blocks[0]?.scope;
@@ -344,6 +348,8 @@ export function folderSource(
     if (withFaces && scope === "body" && named !== undefined) {
       pointing = pointingOf(view.wdoc, named, p.blocks, shown);
       spans = spansOf(named, p.blocks, shown);
+      const story = view.wdoc.stories.find((s) => s.scope === scope);
+      copies = story === undefined ? [] : [...fieldCopies(story, view.wdoc).keys()];
       const marks = p.blocks.flatMap((b, i) => {
         const s = shown[i]?.source;
         return s?.k === "sect" ? [[b.anchor, s.para.sect] as const] : [];
@@ -413,6 +419,7 @@ export function folderSource(
           cellFills,
           pointing,
           spans,
+          copies,
           unused: unusedStyles(sheet, blocks),
           contents: contentsShown(doc),
         }

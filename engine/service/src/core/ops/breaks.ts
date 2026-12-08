@@ -167,23 +167,25 @@ export function writeJoined(
     readonly target: Target;
     readonly para: WPara;
     readonly regions: readonly Region[];
+    readonly copies?: ReadonlyMap<string, string>;
   },
   j: Joined,
 ): void {
   const part = partOf(w, wdoc, plan.target.story.story.part);
   const own = ownBy(w.ctx.stamp);
+  const copies = plan.copies ?? new Map<string, string>();
   const { first, next } = regionsOf(plan.regions, j);
   const a = applyRegions(j.first.text, first);
   const b = applyRegions(j.layout.text, next);
   const join = joinsBreak(plan.regions, j);
   part.splices.push(
     ...paragraphSplices(
-      { n: part.n, para: plan.para, layout: j.first, regions: first, own },
+      { n: part.n, para: plan.para, layout: j.first, regions: first, own, copies },
       w.ids,
       w.ctx.stamp,
     ),
     ...paragraphSplices(
-      { n: part.n, para: j.para, layout: j.layout, regions: next, own },
+      { n: part.n, para: j.para, layout: j.layout, regions: next, own, copies },
       w.ids,
       w.ctx.stamp,
     ),
