@@ -28,7 +28,10 @@ function salesSheet(cells: string | undefined): XSheet {
   s.line(1, 1, [{ v: "Month" }, { v: "Sales" }]);
   const sales = [1200.5, 1350.25, 990, 1420.75];
   sales.forEach((v, i) =>
-    s.line(i + 2, 1, [{ v: `M${i + 1}` }, cells === undefined ? { v } : { v, s: { numFmt: cells } }]),
+    s.line(i + 2, 1, [
+      { v: `M${i + 1}` },
+      cells === undefined ? { v } : { v, s: { numFmt: cells } },
+    ]),
   );
   return s;
 }
@@ -58,8 +61,15 @@ function bookWith(look: Look, chart = true): string {
     "Sales.xlsx",
     withChartXml(bytes, (xml) =>
       xml
-        .replace("<c:formatCode>General</c:formatCode>", () => `<c:formatCode>${own}</c:formatCode>`)
-        .replace('<c:axPos val="l"/>', (m) => `${m}<c:majorGridlines/>${axis}<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>`)
+        .replace(
+          "<c:formatCode>General</c:formatCode>",
+          () => `<c:formatCode>${own}</c:formatCode>`,
+        )
+        .replace(
+          '<c:axPos val="l"/>',
+          (m) =>
+            `${m}<c:majorGridlines/>${axis}<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>`,
+        )
         .replace("<c:cat>", (m) => `${labels}${m}`),
     ),
   );
@@ -88,7 +98,8 @@ describe("a workbook chart's `values as`", () => {
     const file = bookWith({ axis: "#,##0", labels: "#,##0.00" });
     await runAo(["open", file], NO_RENDERER);
     const text = readFileSync(chartsPath(file), "utf8");
-    const set = (l: string): string => `${l.replace(/ · values as [^·]*/u, "")} · values as $#,##0.0`;
+    const set = (l: string): string =>
+      `${l.replace(/ · values as [^·]*/u, "")} · values as $#,##0.0`;
     writeFileSync(chartsPath(file), text.replace(/^chart 1: .*$/mu, set));
     const saved = await runAo(["save", file], NO_RENDERER);
     const xml = chartXmlOf(file);

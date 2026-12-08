@@ -35,7 +35,10 @@ export const SIZES_KEY = "text size";
 export const FORMAT_KEY = "number format";
 
 /** A `number format:` line's codes: the values' own, then each part drawn in another, as `value axis 0%`. */
-export function formatsOf(text: string): { readonly own: string; readonly parts: readonly string[] } {
+export function formatsOf(text: string): {
+  readonly own: string;
+  readonly parts: readonly string[];
+} {
   const [own = "", ...parts] = text.split(" · ").map((x) => x.trim());
   return { own, parts };
 }

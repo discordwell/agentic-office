@@ -41,7 +41,9 @@ export function chartFill(
     return { why: 'a new chart needs a `categories:` line and at least one `series "Name":` line' };
   const format = c.numberFormat === null ? null : formatsOf(c.numberFormat.text);
   if (format !== null && (format.own === "" || format.parts.length > 0))
-    return { why: "a new chart takes one number format: write one code, as `number format: #,##0`" };
+    return {
+      why: "a new chart takes one number format: write one code, as `number format: #,##0`",
+    };
   const pct = format === null || formatKind(format.own) === "percent";
   const series: { name: string; values: (number | null)[] }[] = [];
   for (const s of c.series) {

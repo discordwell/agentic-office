@@ -3,7 +3,13 @@
 // linked to their source in the caches' code, and fixed ones in their own (ECMA-376 Part 1, c:numFmt sourceLinked).
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { axisFormat, cacheFormats, chartXmlOf, labelFormats, withChartXml } from "./testing/chart-xml.ts";
+import {
+  axisFormat,
+  cacheFormats,
+  chartXmlOf,
+  labelFormats,
+  withChartXml,
+} from "./testing/chart-xml.ts";
 import { ao, edit, slidePath } from "./testing/deck-folder.ts";
 import { generatedDeck } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -44,10 +50,14 @@ function deckWith(look: Look): string {
       const axis = `<c:numFmt formatCode="${attr(look.axis ?? own)}" sourceLinked="${look.axis === undefined ? 1 : 0}"/>`;
       const plot = look.labels === undefined ? "" : `<c:dLbls>${SHOW(0)}</c:dLbls>`;
       return xml
-        .replaceAll("<c:formatCode>General</c:formatCode>", () => `<c:formatCode>${own}</c:formatCode>`)
+        .replaceAll(
+          "<c:formatCode>General</c:formatCode>",
+          () => `<c:formatCode>${own}</c:formatCode>`,
+        )
         .replace(
           '<c:axPos val="l"/>',
-          (m) => `${m}${axis}<c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>`,
+          (m) =>
+            `${m}${axis}<c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>`,
         )
         .replaceAll('<c:invertIfNegative val="0"/>', (m) => {
           const code = look.labels?.[k++];
@@ -114,7 +124,12 @@ describe("a chart's `number format:` line", () => {
     const file = deckWith({ cache: '0.00"%"' });
     await ao("open", file);
     const was = (SERIES.exec(readFileSync(slidePath(file, CHART), "utf8"))?.[1] ?? "").split(" · ");
-    edit(file, CHART, SERIES, () => `  series "Revenue": ${["9.99%", ...was.slice(1)].join(" · ")}`);
+    edit(
+      file,
+      CHART,
+      SERIES,
+      () => `  series "Revenue": ${["9.99%", ...was.slice(1)].join(" · ")}`,
+    );
     await ao("save", file);
     const first = /<c:numCache>.*?<\/c:numCache>/su.exec(chartXmlOf(file))?.[0] ?? "";
     const values = [...first.matchAll(/<c:v>([^<]*)<\/c:v>/gu)].map((m) => Number(m[1]));
@@ -162,16 +177,24 @@ describe("a new chart's `number format:` line", () => {
 describe("a chart's values read back after a save", () => {
   it("names the number format the chart draws them in, and its line, where it draws a sign not written", async () => {
     const { file } = await newChart(NEW_CHART);
-    edit(file, 2, /^ {2}series "2025-26": /u, () => '  series "2025-26": 14210 · 612 · 3904 · (empty) · 388');
+    edit(
+      file,
+      2,
+      /^ {2}series "2025-26": /u,
+      () => '  series "2025-26": 14210 · 612 · 3904 · (empty) · 388',
+    );
     const save = await ao("save", file);
     const path = slidePath(file, 2);
     const lines = readFileSync(path, "utf8").split("\n");
     const at = lines.findIndex((l) => FORMAT.test(l)) + 1;
-    const said = save.text.split("\n").find((l) => l.includes('series "2025-26": written as')) ?? "";
+    const said =
+      save.text.split("\n").find((l) => l.includes('series "2025-26": written as')) ?? "";
     expect({
       drawn: said.includes("drawn as 14,210% · 612% · 3,904% · (empty) · 388%"),
       format: said.includes('number format #,##0"%"'),
-      line: said.includes(`\`number format:\` line, ${path.slice(path.indexOf("slides/"))} line ${at}`),
+      line: said.includes(
+        `\`number format:\` line, ${path.slice(path.indexOf("slides/"))} line ${at}`,
+      ),
       rewrite: said.includes("write the values as the chart draws them"),
     }).toEqual({ drawn: true, format: true, line: true, rewrite: false });
   });

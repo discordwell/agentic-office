@@ -88,7 +88,8 @@ export const labelFormatSplices = (
   holders: readonly number[],
   code: string | null,
   source = "General",
-): XmlSplice[] => valueLabels(t, holders).map((l) => numFmtSplice(t, l, code, source, LABELS_AFTER));
+): XmlSplice[] =>
+  valueLabels(t, holders).map((l) => numFmtSplice(t, l, code, source, LABELS_AFTER));
 
 function fixedOf(t: XmlTokens, el: number): string | null {
   const f = kid(t, el, "numFmt", CHART);
@@ -103,6 +104,9 @@ export function valueFormatsOf(t: XmlTokens, read: ChartRead): ValueFormats {
   return {
     own: own === "" ? "General" : own,
     axis: axis?.format?.linked === false ? axis.format.code : null,
-    labels: valueLabels(t, holders).map((l) => fixedOf(t, l)).find((c) => c !== null) ?? null,
+    labels:
+      valueLabels(t, holders)
+        .map((l) => fixedOf(t, l))
+        .find((c) => c !== null) ?? null,
   };
 }

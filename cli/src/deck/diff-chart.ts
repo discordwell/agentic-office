@@ -41,11 +41,18 @@ export function valueOf(s: string, percent: boolean): number | null | undefined 
  */
 export function hundredths(c: ChartNode, s: SeriesNode): boolean {
   const own = c.numberFormat === null ? null : formatsOf(c.numberFormat.text).own;
-  return own === null ? s.values.some((v) => v.trim().endsWith("%")) : formatKind(own) === "percent";
+  return own === null
+    ? s.values.some((v) => v.trim().endsWith("%"))
+    : formatKind(own) === "percent";
 }
 
 /** The code a changed `number format:` line asks for: one, which the save writes on all the chart draws its values. */
-function formatAsk(c: ChartCtx, base: ChartNode, now: ChartNode, problems: Problem[]): string | null {
+function formatAsk(
+  c: ChartCtx,
+  base: ChartNode,
+  now: ChartNode,
+  problems: Problem[],
+): string | null {
   const line = now.numberFormat;
   if (line === null || line.text === (base.numberFormat?.text ?? "General")) return null;
   const f = formatsOf(line.text);
