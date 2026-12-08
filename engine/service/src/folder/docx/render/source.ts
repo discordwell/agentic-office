@@ -14,7 +14,7 @@ import type {
   ViewContext,
 } from "@agentic-office/contracts";
 import type { AnchorId, PartName, StoryScope, TabStop } from "@agentic-office/types";
-import type { FieldSpan, Pointing } from "@agentic-office/contracts/folder";
+import type { FieldSpan, OwnPages, Pointing } from "@agentic-office/contracts/folder";
 import { paraLookWords } from "@agentic-office/contracts/marks";
 import {
   attr,
@@ -24,6 +24,8 @@ import {
   child,
   children,
   effectiveProps,
+  evenAndOddPages,
+  firstPageSections,
   contentsShown,
   fileProperties,
   mainDocumentPart,
@@ -32,6 +34,7 @@ import {
   present,
   project,
   readBorders,
+  related,
   relationshipsOf,
   styleBorders,
   styleParaProps,
@@ -76,6 +79,8 @@ export interface FolderSource {
   readonly tableLooks: ReadonlyMap<AnchorId, readonly string[]>;
   /** "section 1 · header": what each header and footer story serves. */
   readonly placement: ReadonlyMap<StoryScope, string>;
+  /** Which sections' first pages, and whether even pages, draw their own header and footer. */
+  readonly ownPages: OwnPages;
   /** pages.md's text: the draft's pages as drawn. Absent where the host draws no pages. */
   readonly pages?: string;
   /** Each caption paragraph directly above a table that does not keep with it, by its own look or its style's. */
@@ -276,6 +281,14 @@ function placementOf(doc: OpenDocument): Map<StoryScope, string> {
   return placement.words();
 }
 
+/** The page kinds the document gives their own header and footer: each section's first page, and even pages. */
+function ownPagesOf(doc: OpenDocument): OwnPages {
+  const main = mainDocumentPart(doc);
+  const n = namedPart(doc, main);
+  const settings = namedPart(doc, related(relationshipsOf(doc, main), "settings"));
+  return { first: n === null ? [] : firstPageSections(n), even: evenAndOddPages(settings) };
+}
+
 /** A paragraph style's face: its font, size and colour, auto left out. */
 function styleFace(sheet: StyleSheet, id: string | null): RunLook {
   const look = lookOf(sheet, id);
@@ -411,6 +424,7 @@ export function folderSource(
     tableBorders,
     tableLooks,
     placement: placementOf(doc),
+    ownPages: ownPagesOf(doc),
     captions,
     ...(withFaces
       ? {
