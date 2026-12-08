@@ -66,10 +66,15 @@ function breakWords(
   return `section break added: from line ${at.line + 1} on, the lines start on ${startSaid(s.start)}${above}`;
 }
 
-/** An atom as a receipt names it: a note reference as the folder writes it, any other by its kind's words. */
+/**
+ * An atom as a receipt names it: a note reference as the folder writes it, a field by its name, any other by its
+ * kind's words.
+ */
 export function atomName(token: string): string {
   const note = atomText(token);
   if (note !== token) return note;
+  const field = /^⟦field [^\s:⟧]+/u.exec(token)?.[0];
+  if (field !== undefined) return `${field}⟧`;
   const cut = token.search(/:| "|,/u);
   return cut < 0 ? token : `${token.slice(0, cut)}⟧`;
 }

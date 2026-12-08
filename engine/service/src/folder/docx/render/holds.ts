@@ -10,6 +10,13 @@ export const atoms = (blocks: readonly ProjectedBlock[], kind: string): number =
     (n, b) => n + tokensOf(b).filter((t) => t.t === "atom" && t.atom === kind).length,
     0,
   );
+/** True when a field's token shows its code (projection/field-code.ts): its name is followed by a space. */
+export const fieldCodes = (blocks: readonly ProjectedBlock[]): boolean =>
+  blocks.some((b) =>
+    tokensOf(b).some(
+      (t) => t.t === "atom" && t.atom === "field" && /^⟦field [^\s:⟧]+ /u.test(t.token),
+    ),
+  );
 /** The check boxes the blocks show, which are control atoms too. */
 export const boxes = (blocks: readonly ProjectedBlock[]): number =>
   blocks.reduce(

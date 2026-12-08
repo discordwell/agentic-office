@@ -1,19 +1,29 @@
 // Complex fields (ECMA-376 17.16.18): a begin marker, the instruction, a separate marker, the last result, and an
 // end marker, each in its own run, possibly across paragraphs. Only the outermost field becomes one piece; a field
-// nested in its result is part of that result.
+// nested in its result is part of that result, and one nested in its code is { its code } there, as Word shows codes.
 import type { Piece, Revision } from "./model.ts";
 
 interface OpenField {
-  instr: string;
+  /** The code read so far, then one entry for each field nested in it that is still open, the innermost last. */
+  codes: string[];
   phase: "instr" | "result";
   result: Piece[];
   readonly at: number;
   readonly revs: readonly Revision[];
-  depth: number;
+  /** The phase of each field open inside this one, the innermost last. */
+  inner: ("instr" | "result")[];
   readonly box: boolean | null;
 }
 
 export type FieldEvent = "begin" | "separate" | "end";
+
+/** True while what is read belongs to the open field's code: every open field is in its code. */
+const inCode = (f: OpenField, inner: readonly ("instr" | "result")[] = f.inner): boolean =>
+  f.phase === "instr" && inner.every((p) => p === "instr");
+/** Adds to the code of the innermost field in code. */
+const append = (f: OpenField, text: string): void => {
+  f.codes.push(`${f.codes.pop() ?? ""}${text}`);
+};
 
 export class FieldReader {
   private open: OpenField | null = null;
@@ -25,7 +35,7 @@ export class FieldReader {
 
   /** True while a field inside the open one is open: its markers leave the reader where it reads. */
   get nested(): boolean {
-    return this.open !== null && this.open.depth > 1;
+    return this.open !== null && this.open.inner.length > 0;
   }
 
   /** Where a piece read now belongs: the open field's result, nowhere (its instruction), or null for no field. */
@@ -37,7 +47,7 @@ export class FieldReader {
 
   instruction(text: string): void {
     const f = this.open;
-    if (f !== null && f.depth === 1 && f.phase === "instr") f.instr += text;
+    if (f !== null && inCode(f)) append(f, text);
   }
 
   /**
@@ -53,17 +63,24 @@ export class FieldReader {
     const f = this.open;
     if (event === "begin") {
       if (f === null)
-        this.open = { instr: "", phase: "instr", result: [], at: run, revs, depth: 1, box };
-      else f.depth++;
+        this.open = { codes: [""], phase: "instr", result: [], at: run, revs, inner: [], box };
+      else {
+        if (inCode(f)) f.codes.push("");
+        f.inner.push("instr");
+      }
       return null;
     }
     if (f === null) return null;
     if (event === "separate") {
-      if (f.depth === 1) f.phase = "result";
+      if (f.inner.length > 0) f.inner[f.inner.length - 1] = "result";
+      else f.phase = "result";
       return null;
     }
-    f.depth--;
-    if (f.depth > 0) return null;
+    if (f.inner.length > 0) {
+      if (inCode(f, f.inner.slice(0, -1))) append(f, `{ ${(f.codes.pop() ?? "").trim()} }`);
+      f.inner.pop();
+      return null;
+    }
     this.open = null;
     return this.piece(f, run);
   }
@@ -81,7 +98,7 @@ export class FieldReader {
     return {
       k: "field",
       construct: "field.complex",
-      instr: f.instr.trim(),
+      instr: f.codes.join("").trim(),
       result: f.result,
       at: f.at,
       end,

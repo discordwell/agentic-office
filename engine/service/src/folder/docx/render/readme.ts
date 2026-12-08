@@ -11,7 +11,7 @@ import { pendingLine, plural } from "@agentic-office/contracts/view";
 import type { DocOp } from "@agentic-office/types";
 import type { ContentsShown } from "../../../core/index.ts";
 import { editLines } from "./edit-lines.ts";
-import { atoms, boxes, holdsLine, pendingOf } from "./holds.ts";
+import { atoms, boxes, fieldCodes, holdsLine, pendingOf } from "./holds.ts";
 import {
   AO_SAVE,
   aoModeLine,
@@ -93,6 +93,9 @@ const OBJECTS =
 const SIGNS = [LINES, MARKS, OBJECTS];
 /** ao's marks line also says that a sign the document's own words hold shows after a backslash (marks/scan.ts). */
 const SIGNS_AO = [LINES_AO, `${MARKS} · \\* or \\[ a sign as text`, OBJECTS];
+/** Told where a field's token shows its code (projection/field-code.ts). */
+const CODES =
+  "A field shows its code where the code sets its words: words written in its place follow that code.";
 /** How a form field is filled, told when a save can fill one and the document holds one. */
 const FILL =
   'A form field is ⟦control "its words"⟧: to fill it, write its value between the quotes, as ⟦control "Jane Doe"⟧.';
@@ -355,6 +358,7 @@ export function renderReadme(facts: ReadmeFacts): string {
     readOnlyLine(facts),
     holdsLine(facts.blocks, facts.notes),
     ...(ao ? SIGNS_AO : SIGNS),
+    ...(fieldCodes(facts.blocks) ? [CODES] : []),
     ...(facts.cites === true ? [CITES] : []),
     ...(facts.expressible.has("fill_slot") && atoms(facts.blocks, "control") > boxes(facts.blocks)
       ? [FILL]

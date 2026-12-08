@@ -48,9 +48,12 @@ const bare = (text: string): string => text.trim().replace(/^\{(.*)\}$/u, "$1");
 const folded = (text: string): string => foldMap(text).folded;
 type Changed = ClaimDoc["changed"][number];
 
-/** What an atom prints: a field its result, a footnote reference its number; null for one that prints no text. */
+/**
+ * What an atom prints: a field its result, after its name or code (whose quotes pair), a footnote reference its
+ * number; null for one that prints no text.
+ */
 function printed(token: string): string | null {
-  const field = /^⟦field \S+: "(.*)"⟧$/su.exec(token);
+  const field = /^⟦field (?:[^"]|"[^"]*")*?: "(.*)"⟧$/su.exec(token);
   if (field !== null) return field[1] ?? "";
   return /^⟦fn (\d+)⟧$/u.exec(token)?.[1] ?? null;
 }
