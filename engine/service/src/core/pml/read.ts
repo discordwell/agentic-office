@@ -163,6 +163,14 @@ function relPart(doc: OpenDocument, main: PartName, id: string | null): PartName
   return id === null ? null : (relationshipsOf(doc, main).find((r) => r.id === id)?.part ?? null);
 }
 
+/** The notes master p:notesMasterIdLst names, else the one the presentation relates to, as python-pptx leaves it. */
+const notesMasterPart = (
+  doc: OpenDocument,
+  main: PartName,
+  listed: string | null,
+): PartName | null =>
+  relPart(doc, main, listed) ?? relOfType(relationshipsOf(doc, main), "notesMaster")?.part ?? null;
+
 function readSlides(
   ctx: ReadContext,
   main: PartName,
@@ -239,7 +247,7 @@ export function readDeck(doc: OpenDocument, meter: WorkMeter = workMeter()): Dec
       id: c.id,
       entries: c.rels.map((rel) => ({ rel, slide: byRel.get(rel) ?? null })),
     })),
-    notesMaster: notesMasterOf(ctx, relPart(doc, main, pres.notesMaster)),
+    notesMaster: notesMasterOf(ctx, notesMasterPart(doc, main, pres.notesMaster)),
     defaultTextStyle: pres.defaultTextStyle,
     tableStyles: readTableStyles(styles.ok ? styles.value : null),
     embeddedFonts: pres.embeddedFonts.map((f) => ({

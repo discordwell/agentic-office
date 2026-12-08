@@ -236,7 +236,14 @@ function notesChain(
 ): (Omit<Chain, "levels"> & { tail: Level[] }) | null {
   const body = slide.notes?.body ?? null;
   const nm = deck.notesMaster;
-  if (body === null || nm === null) return null;
+  const master = masterOf(deck, slide);
+  if (body === null) return null;
+  // A deck that lacks its notes master: its notes take the presentation's text style in the slide's theme.
+  if (nm === null) {
+    if (master === null) return null;
+    const tail = listLevels("presentation", deck.defaultTextStyle, level);
+    return { theme: master.theme, map: master.clrMap, missingStyle: null, body, tail };
+  }
   return {
     theme: nm.theme,
     map: nm.clrMap,
