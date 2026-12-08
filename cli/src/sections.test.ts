@@ -116,8 +116,8 @@ describe("sections", () => {
   });
 
   it("tracked, a new section break is an inserted paragraph mark and a page setup change a section change", async () => {
-    // The header's section is split: tracked as untracked, the later part follows the one before, and rejecting
-    // the break gives the section its header again.
+    // The header's section is split: tracked as untracked, the later part follows the one before, as its end line
+    // says, and rejecting the break gives the section its header again.
     const file = wordFile(
       "Report.docx",
       `${para("One.")}${WIDE_LEFT}${para("Two.")}${para("Three.")}`,
@@ -133,6 +133,9 @@ describe("sections", () => {
           l.replace("[A4 portrait · margins 72 pt top", "[A4 landscape · margins 72 pt top"),
         ),
       ),
+    );
+    editBody(file, (lines) =>
+      lines.map((l) => l.replace("· own header] ⟦end", "· header as the section before] ⟦end")),
     );
     const saved = await runAo(["save", file], {});
     expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
