@@ -5,7 +5,7 @@
 // and a several-line box down or up too, since PDFKit sets its first line from the box's top and cuts what falls
 // below. A one-line box then takes the first of these that shows the value whole: one line at the floor or above,
 // wrapped there, one line under the floor, wrapped under it. A several-line box keeps its flag and takes the grown
-// box that shows the value whole at the largest size.
+// box that shows the value whole at the largest size, under the floor when no size at or above it does.
 import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
 import type { ObjRef, PdfBox, Rect } from "@agentic-office/types";
 import { cellsOf, SLACK, type PageModel, type PdfModel } from "../read/index.ts";
@@ -173,21 +173,33 @@ function trimmed(
 
 /**
  * A several-line box keeps its flag: of its box grown sideways, and grown upright too, the one that shows the value
- * whole at the largest size, when it beats the form's box, grown no more than that size needs.
+ * whole at the largest size, when it beats the form's box, grown no more than that size needs. When none shows it
+ * whole at or above the floor, the largest size under it at which one of those boxes does, the form's box first.
  */
 function severalFit(
   model: PdfModel,
   font: DrawFont,
   field: FieldModel,
   w: WidgetModel,
-  d: Drawing,
-  was: Placed,
+  d: Drawing & { readonly kind: "text" },
+  c: { readonly may: boolean; readonly was: Placed },
 ): Fit {
+  const grownTries = c.may
+    ? [...asTry(grown(model, w, false)), ...asTry(grown(model, w, true))]
+    : [];
   let best: { readonly fit: Fit; readonly size: number } | null = null;
-  for (const t of [...asTry(grown(model, w, false)), ...asTry(grown(model, w, true))]) {
+  for (const t of grownTries) {
     const p = place(font, field, drawnAs(w, t), d);
-    const beat = best?.size ?? (was.cut === null ? was.size : 0);
+    const beat = best?.size ?? (c.was.cut === null ? c.was.size : 0);
     if (p.cut === null && p.size > beat + 0.05) best = { fit: t, size: p.size };
+  }
+  if (best !== null) return trimmed(font, field, w, d, best.fit, best.size);
+  if (c.was.cut === null || field.lockedBy.length > 0 || field.kind !== "text") return AS_IS;
+  const top = w.look.size > 0 ? w.look.size : c.was.size;
+  for (const t of [AS_IS, ...grownTries]) {
+    const below = underFloor(font, frame(drawnAs(w, t)).box, d.text, top, true);
+    if (below !== null && below > (best?.size ?? 0) + 0.05)
+      best = { fit: { ...t, below }, size: below };
   }
   return best === null ? AS_IS : trimmed(font, field, w, d, best.fit, best.size);
 }
@@ -249,7 +261,7 @@ export function fitOf(
   if (f.comb || f.password || f.fileSelect || f.richText || d.text.trim() === "") return AS_IS;
   const was = place(font, field, w, d);
   if (was.cut === null && !(w.look.size > 0 && was.size < w.look.size - 0.05)) return AS_IS;
-  if (f.multiline) return may ? severalFit(model, font, field, w, d, was) : AS_IS;
+  if (f.multiline) return severalFit(model, font, field, w, d, { may, was });
   return lineFit(model, font, field, w, d, { may, was });
 }
 

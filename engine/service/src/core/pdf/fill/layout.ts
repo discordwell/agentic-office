@@ -1,8 +1,8 @@
 // Where a value's text goes inside a widget: 2 pt of padding inside the border, /Q alignment, one character centred
 // per cell for a comb, lines wrapped on spaces by the font's widths for a multiline field, and a size of 0 made the
 // largest size up to 12 that fits, never under 4. That size must also fit the layout Apple's PDFKit makes of /V,
-// since the fill stores it in /DA; fit.ts goes under that floor only where nothing at or above it shows a one-line
-// box's value whole.
+// since the fill stores it in /DA; fit.ts goes under that floor only where nothing at or above it shows a box's value
+// whole.
 import { AUTO_SIZES, DA_FLOOR } from "../objects/index.ts";
 import { textWidth, type DrawFont } from "./fonts.ts";
 
@@ -10,15 +10,27 @@ export const PAD = 2;
 const MAX_AUTO = AUTO_SIZES.most;
 const MIN_AUTO = AUTO_SIZES.least;
 export const LEADING = 1.1;
-// PDFKit (Preview, Safari, iOS) lays /V out itself, in less room than this drawing, at /DA's size rounded to a whole
-// point, and at 12 pt when a multiline field's size is automatic. Measured on one-line date boxes 60 and 66 pt wide,
-// two-line boxes 96 and 84 pt wide, and a 504 by 30 pt Helvetica box at sizes 5.2 to 12 and at 18 and 60 pt tall:
-// one line shows whole within the box's width less 11 pt; in a multiline box words wrap with the
-// space after them, and lines sit 1.15 times the size apart within the box's height less 5 pt.
+// PDFKit (Preview, Safari, iOS) lays /V out itself, whatever /AP draws, at /DA's size rounded to a whole point, and at
+// 12 pt when a multiline field's size is automatic. One line it centres, shrinking the size to the box's height; it
+// shows whole within the box's width less 11 pt (date boxes 60 and 66 pt wide). Several lines it sets from the box's
+// top on whole-point baselines, the first VIEWER_FIRST under the top and each next VIEWER_STEP lower, and clips 3.2
+// pt above the box's bottom. Measured with macOS 26.5's PDFKit in Helvetica, Times and Courier at 4 to 30 pt, each
+// value the most of the three; past 30 pt, s + 3 and 1.2 s + 1 rounded up hold for every size measured.
 const VIEWER_INSET = 11;
-const VIEWER_LEADING = 1.15;
-const VIEWER_INSET_HEIGHT = 5;
+const VIEWER_FIRST = [
+  7, 8, 9, 9, 11, 12, 13, 13, 14, 16, 17, 18, 18, 19, 21, 22, 22, 23, 25, 26, 26, 27, 28, 29, 31,
+  31, 32,
+];
+const VIEWER_STEP = [
+  5, 6, 8, 8, 10, 11, 13, 13, 14, 16, 18, 18, 19, 20, 23, 23, 24, 25, 28, 28, 29, 30, 32, 32, 34,
+  35, 37,
+];
+const VIEWER_CLIP = 3.2;
 const VIEWER_AUTO = 12;
+// Characters the standard fonts draw below the baseline by more than a round letter's overshoot; any past Latin-1
+// counts too. A line holding one reaches a quarter of the size below it (Courier's g reaches 0.233), or the font's
+// descent where that is lower; any other line a fiftieth.
+const DESCENDS = /[gjpqyQ,;()[\]{}|_$§¶µçÇþ¿¡\u{100}-\u{10ffff}]/u;
 // A word wider than a line PDFKit cuts by characters within the box's width less 6 pt, not less the room a word and
 // its space take: measured in Preview's engine with "04/08/2026" in Times boxes 21.85, 26, 30 and 36 pt
 // wide at 6 to 9 pt, where a 21.85 pt box set at 7 pt shows "04/0" over "8/20" and cuts the rest.
@@ -37,6 +49,8 @@ export interface Box {
 }
 
 const height = (font: DrawFont): number => (font.ascent - font.descent) / 1000;
+/** The largest size whose one line, centred in the box, stays inside the drawing's clip PAD / 2 in from each edge. */
+export const lineTall = (font: DrawFont, box: Box): number => (box.h - PAD) / height(font);
 const floorTenth = (n: number): number => Math.floor(n * 10) / 10;
 
 /** The baseline that centres one line of `size` in the box's height. */
@@ -125,7 +139,7 @@ export function underFloor(
   const ours = (s: number): boolean =>
     multiline
       ? wrap(font, text, s, room).length * s * LEADING <= box.h - 2 * PAD
-      : textWidth(font, codesOf(font, text), s) <= room;
+      : textWidth(font, codesOf(font, text), s) <= room && s <= lineTall(font, box);
   const next = (s: number): number => Math.round((s - 0.1) * 10) / 10;
   for (let s = next(floorOf(given)); s >= MIN_AUTO - 1e-6; s = next(s))
     if (ours(s) && pdfkitFits(font, box, text, s, multiline)) return s;
@@ -144,6 +158,17 @@ export function charsWithin(font: DrawFont, text: string, size: number, room: nu
   return n;
 }
 
+/** Line `i`'s baseline under a several-line box's top as PDFKit sets it at whole-point size `s`. */
+function pdfkitBaseline(s: number, i: number): number {
+  const first = VIEWER_FIRST[s - 4] ?? s + 3;
+  const step = VIEWER_STEP[s - 4] ?? Math.ceil(1.2 * s) + 1;
+  return first + i * step;
+}
+
+/** How far under its baseline a line's ink reaches at `s`. */
+const inkBelow = (font: DrawFont, line: string, s: number): number =>
+  (DESCENDS.test(line) ? Math.max(0.25, -font.descent / 1000) : 0.02) * s;
+
 /**
  * The lines PDFKit makes of /V at `size`, whose room it wraps within, and how many lines its box shows whole: none in
  * a box too low for one, where PDFKit cuts the first line through the middle, as in a 12.9 pt box at 9.5 pt.
@@ -156,10 +181,11 @@ function pdfkitLines(
 ): { readonly lines: string[]; readonly shown: number } {
   const s = Math.round(size);
   const space = textWidth(font, codesOf(font, " "), s);
-  return {
-    lines: wrap(font, text, s, box.w - 2 * PAD - space, box.w - VIEWER_CHAR_INSET),
-    shown: Math.max(0, Math.floor((box.h - VIEWER_INSET_HEIGHT) / (s * VIEWER_LEADING) + 1e-6)),
-  };
+  const lines = wrap(font, text, s, box.w - 2 * PAD - space, box.w - VIEWER_CHAR_INSET);
+  const whole = (line: string, i: number): boolean =>
+    pdfkitBaseline(s, i) + inkBelow(font, line, s) <= box.h - VIEWER_CLIP + 1e-6;
+  const cut = lines.findIndex((line, i) => !whole(line, i));
+  return { lines, shown: cut < 0 ? lines.length : cut };
 }
 
 /** Whether PDFKit, laying /V out itself at `size` rounded to a whole point, shows all of it. */
@@ -172,8 +198,8 @@ function pdfkitFits(
 ): boolean {
   const s = Math.round(size);
   if (!multiline) return textWidth(font, codesOf(font, text), s) <= box.w - VIEWER_INSET;
-  const { lines } = pdfkitLines(font, box, text, s);
-  return lines.length * s * VIEWER_LEADING <= box.h - VIEWER_INSET_HEIGHT;
+  const { lines, shown } = pdfkitLines(font, box, text, s);
+  return shown === lines.length;
 }
 
 /** What PDFKit shows of /V laid out at `size`, and what it cuts off. */
@@ -198,8 +224,8 @@ export function pdfkitShows(
  * The rules crossing the box (points up from its bottom) that a line of /V runs over as PDFKit lays it out, at the
  * size PDFKit uses: the drawn size when the fill stores it in /DA, else the form's, else 12 for an automatic one.
  * Measured with PDFKit on a form's 30 pt address boxes at 7, 8 and 12 pt: PDFKit draws a several-line
- * field's /V itself whatever its appearance stream, NeedAppearances, read-only flag or border say, its first line's
- * box PAD under the box's top; a value that starts with a line break starts a line lower.
+ * field's /V itself whatever its appearance stream, NeedAppearances, read-only flag or border say; a value that starts
+ * with a line break starts a line lower.
  */
 export function pdfkitOver(
   font: DrawFont,
@@ -211,12 +237,12 @@ export function pdfkitOver(
 ): number[] {
   const s = Math.round(drawn.store ? drawn.size : given > 0 ? given : VIEWER_AUTO);
   const { lines } = pdfkitLines(font, box, text, s);
-  const step = s * VIEWER_LEADING;
   const runs = (depth: number): boolean =>
-    lines.some(
-      (line, i) =>
-        line !== "" && depth > PAD + i * step && depth < PAD + i * step + height(font) * s,
-    );
+    lines.some((line, i) => {
+      const base = pdfkitBaseline(s, i);
+      const top = base - (font.ascent * s) / 1000;
+      return line !== "" && depth > top && depth < base + inkBelow(font, line, s);
+    });
   return rules.filter((r) => runs(box.h - r));
 }
 
@@ -231,7 +257,10 @@ export interface Laid {
   readonly viewerCut: ViewerCut | null;
 }
 
-/** One line, aligned by /Q. An automatic size PDFKit shrinks to the width itself, so nothing is stored for it. */
+/**
+ * One line, aligned by /Q. An automatic size PDFKit shrinks to the width itself, so nothing is stored for it. A fixed
+ * size too tall for the box is drawn and stored smaller: PDFKit shrinks it to the box, PDFium draws this drawing.
+ */
 export function singleLine(
   font: DrawFont,
   box: Box,
@@ -247,7 +276,7 @@ export function singleLine(
     given > 0
       ? fixedSize(
           given,
-          (s) => units * s <= room,
+          (s) => units * s <= room && s <= lineTall(font, box),
           (s) => pdfkitFits(font, box, text, s, false),
         )
       : null;
@@ -263,20 +292,20 @@ export function singleLine(
   };
 }
 
-/** One character centred in each of `cells` cells. */
+/** One character centred in each of `cells` cells; a fixed size too tall for the box drawn and stored smaller. */
 export function combCells(
   font: DrawFont,
   box: Box,
   text: string,
   given: number,
   cells: number,
-): { size: number; runs: Placed[] } {
+): { size: number; runs: Placed[]; store: boolean } {
   const cell = box.w / cells;
   const chars = Array.from(text);
   const widest = Math.max(1, ...chars.map((c) => textWidth(font, codesOf(font, c), 1)));
   const size =
     given > 0
-      ? given
+      ? Math.max(MIN_AUTO, Math.min(given, floorTenth(lineTall(font, box))))
       : Math.max(
           MIN_AUTO,
           floorTenth(Math.min(MAX_AUTO, (box.h - 2 * PAD) / height(font), (cell * 0.9) / widest)),
@@ -286,7 +315,7 @@ export function combCells(
     const codes = codesOf(font, c);
     return { text: c, codes, x: i * cell + (cell - textWidth(font, codes, size)) / 2, y };
   });
-  return { size, runs };
+  return { size, runs, store: given > 0 && size < given };
 }
 
 /**
