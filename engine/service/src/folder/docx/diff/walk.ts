@@ -6,16 +6,17 @@ import { carried } from "./attach.ts";
 import { deletions } from "./deletions.ts";
 import { lookChange, newLookOps } from "./looks.ts";
 import type { BaseEntry, BaseView } from "./base.ts";
-import { diffBlock, FACTS, tagOf, type BlockContext, type ListFields } from "./block.ts";
+import { diffBlock, tagOf, type BlockContext, type ListFields } from "./block.ts";
 import { copied } from "./faces.ts";
 import type { Collect } from "./collect.ts";
 import { kindsIn, likeOf, listPlan, tableLike } from "./like.ts";
 import { kindOfLabel, withoutTypedLabel } from "./lists.ts";
 import { markSpans } from "./marks.ts";
 import { blockText, type BlockLine } from "./line.ts";
-import { isSectionLine, newBreak, sectionSetups } from "./section-lines.ts";
-import { refusedNew } from "./new-refusal.ts";
-import { atomRefusal, problem, readOnly, SPACER, tableShape, type Refusal } from "./problems.ts";
+import { endsIn, isSectionLine, newBreak, sectionSetups, type LastSetup } from "./section-lines.ts";
+import { sectionPlan, type SectionPlan } from "./section-plan.ts";
+import { newProblems, refusedNew } from "./new-refusal.ts";
+import { problem, SPACER, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable, newTable, type TableRun } from "./rows.ts";
 import { placeOf } from "./place.ts";
@@ -37,6 +38,10 @@ class SeqWalk {
   private readonly out: Collect;
   /** The tables whose rows no longer fit them, which this save replaces. */
   private replacing: ReadonlyMap<AnchorId, Beside> = new Map();
+  /** What the section lines' link words are read against once the save's breaks are made. */
+  private plan: SectionPlan = { links: new Map(), last: null };
+  /** The end line's set_section, until the insert that makes the last part's first new block takes it. */
+  private last: LastSetup | null = null;
 
   constructor(
     view: BaseView,
@@ -130,7 +135,8 @@ class SeqWalk {
       const look = e.refused ? null : lookChange(this.view, e);
       if (look !== null) this.out.change(this.out.key(e.line.at), look);
     }
-    sectionSetups(this.view, this.seq, this.sw, this.out);
+    this.plan = sectionPlan(this.view, this.seq, this.sw);
+    this.last = sectionSetups(this.view, this.seq, this.sw, this.plan, this.out);
     const isNew = (e: Entry): boolean => !isTableLine(e) && e.base === null && !e.refused;
     let k = 0;
     while (k < this.seq.entries.length) {
@@ -194,11 +200,14 @@ class SeqWalk {
       if (made === null) continue;
       const where = placeOf(this.view, this.seq, r.first, r.first + r.rows.length);
       const like = tableLike(this.seq.entries, r.first);
+      const ends = endsIn(this.last, new Map(r.rows.map((_, i) => [r.first + i, 0] as const)));
+      if (ends !== null) this.last = null;
       this.out.change(this.out.key(r.rows[0]?.line.at ?? null), {
         c: "inserted",
         at: r.rows.map((e) => e.line.at),
         ...where,
         blocks: [{ ...made, ...(like === null ? {} : { like }) }],
+        ...(ends === null ? {} : { formats: ends.ops, ends: ends.at }),
       });
     }
   }
@@ -216,27 +225,6 @@ class SeqWalk {
     const b = e.from.block;
     const kind = "list" in b ? kindOfLabel(b.list?.label ?? null) : null;
     return e.kind === undefined || kind === null || e.kind === kind ? e.from.anchor : null;
-  }
-
-  /** The problems of one new text line, before its `like` is known. */
-  private newProblems(line: BlockLine): Refusal[] {
-    const out: Refusal[] = [];
-    if (line.meta.some((m) => FACTS.has(m)))
-      out.push(
-        readOnly(
-          "A fact in [ ] belongs to a line ao wrote; write the new line without [all hidden] or [other formatting].",
-        ),
-      );
-    const atoms = line.text.flatMap((t) => (t.t === "atom" ? [t.token] : []));
-    const atom = atomRefusal([], atoms);
-    if (atom !== null) out.push(atom);
-    if (line.text.some((t) => t.t === "link"))
-      out.push({
-        code: "not_expressible",
-        capability: "format_change",
-        said: "A new line cannot carry a link yet: write its words plain, and say in your reply that the link is not added.",
-      });
-    return out;
   }
 
   /** A new line's text; a typed label is dropped, and noted, where the block it copies has a computed one. */
@@ -296,7 +284,7 @@ class SeqWalk {
       this.out.problems.push(problem(SPACER, line.at, blockText(null, line), null));
       return null;
     }
-    const refused = this.newProblems(line);
+    const refused = newProblems(line);
     const moved = this.keptFrom(k, line);
     const own = moved ?? likeOf(this.seq.entries, k, line);
     const list =
@@ -356,7 +344,8 @@ class SeqWalk {
       const e = this.seq.entries[k] as Entry;
       if (isSectionLine(e.line)) {
         const self = `@${blocks.length}` as AnchorId;
-        const made = newBreak(this.seq, k, e.line, this.sw, this.out, self);
+        const links = this.plan.links.get(k) ?? {};
+        const made = newBreak(this.seq, k, e.line, this.sw, this.out, self, links);
         if (made === null) continue;
         formats.push(...made.formats);
         blocks.push(made.block);
@@ -376,12 +365,16 @@ class SeqWalk {
       at.push(e.line.at);
     }
     if (blocks.length === 0) return;
+    const ends = endsIn(this.last, slot);
+    if (ends !== null) this.last = null;
+    const all = [...formats, ...(ends?.ops ?? [])];
     this.out.change(this.out.key(at[0] ?? null), {
       c: "inserted",
       at,
       ...placeOf(this.view, this.seq, from, to),
       blocks,
-      ...(formats.length === 0 ? {} : { formats }),
+      ...(all.length === 0 ? {} : { formats: all }),
+      ...(ends === null ? {} : { ends: ends.at }),
     });
   }
 }

@@ -81,8 +81,9 @@ export function writeSectionBreaks(
         : setupChildren(n, sect, pageOf(was, {}), next, el, true);
     if (props === null && drop.length === 0) continue;
     part.splices.push(sectionSplice(w, n, sect, props, drop));
+    // The section's break changed, also when it only lost its references: the scope check sees that too.
     const mark: AnchorId | null = first.plan.section?.mark ?? null;
-    if (props !== null && mark !== null)
+    if (mark !== null)
       w.effect.changed.push({ op: first.plan.op, anchor: mark, before: "", after: "" });
   }
   return out;

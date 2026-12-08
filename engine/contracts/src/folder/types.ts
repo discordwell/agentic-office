@@ -147,6 +147,11 @@ export type FolderChange =
        * which the save fills with the anchor the core mints for it.
        */
       readonly formats?: readonly DocOp[];
+      /**
+       * The ⟦end of the document⟧ line, when `formats` holds its set_section, on the first new block of the last
+       * section: its receipt line stands there.
+       */
+      readonly ends?: LineAt;
     }
   | {
       readonly c: "deleted";

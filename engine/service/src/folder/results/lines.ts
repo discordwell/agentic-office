@@ -53,15 +53,16 @@ function sectionWords(op: SetSection): string {
 
 /**
  * A new section break in a receipt's words: what moved to another page, the setup of the section it ends, and the
- * headers and footers that section took as its own (`own`).
+ * headers and footers that section took as its own or as the one before's (`set`).
  */
 function breakWords(
   s: NonNullable<NewBlock["section"]>,
   at: LineAt,
-  own: SetSection["own"],
+  set: SetSection | undefined,
 ): string {
   const setup = s.setup === undefined ? "" : setupSaid(s.setup);
-  const ended = [...(setup === "" ? [] : [setup]), ...ownWords(own)].join("; ");
+  const linked = set?.linked === undefined ? "" : setupSaid({ linked: set.linked });
+  const ended = [setup, linked, ...ownWords(set?.own)].filter((x) => x !== "").join("; ");
   const above = ended === "" ? "" : `; the section it ends: ${ended}`;
   return `section break added: from line ${at.line + 1} on, the lines start on ${startSaid(s.start)}${above}`;
 }
@@ -278,22 +279,34 @@ function insertedLines(
 ): ChangeLine[] {
   const minted = f.asked(k).flatMap((a) => a.asked.anchors);
   const at = (i: number): LineAt => c.at[i] ?? c.at[0] ?? ({ file: "", line: 1 } satisfies LineAt);
-  // A new section break says what moved to another page, and the headers and footers its section took as its own.
-  const own = (i: number): SetSection["own"] =>
+  // A new section break says what moved to another page, and the headers and footers its section took.
+  const set = (i: number): SetSection | undefined =>
     (c.formats ?? []).find(
       (op): op is SetSection => op.op === "set_section" && op.anchor === `@${i}`,
-    )?.own;
-  return c.blocks.map((b, i) =>
+    );
+  const lines = c.blocks.map((b, i): ChangeLine =>
     b.section === undefined
       ? newLineOf(f, c, k, i, minted)
       : {
           k: "op",
           at: at(i),
           anchor: minted[i] ?? null,
-          words: breakWords(b.section, at(i), own(i)),
+          words: breakWords(b.section, at(i), set(i)),
           landed: null,
         },
   );
+  // The end line's set_section, on the last section's first new block, is told on the end line, right after the break
+  // that starts that section, so the receipt's count of a long insert's lines does not hide it.
+  const ends = c.ends;
+  const end = c.blocks.flatMap((b, i): ChangeLine[] => {
+    const op = set(i);
+    return ends === undefined || b.section !== undefined || op === undefined
+      ? []
+      : [{ k: "op", at: ends, anchor: minted[i] ?? null, words: sectionWords(op), landed: null }];
+  });
+  const last = c.blocks.map((b) => b.section !== undefined).lastIndexOf(true);
+  const cut = last < 0 ? lines.length : last + 1;
+  return [...lines.slice(0, cut), ...end, ...lines.slice(cut)];
 }
 
 /** A new line of an insert, in a receipt's words: its text, its style and the look it took. */
