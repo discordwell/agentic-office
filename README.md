@@ -61,6 +61,17 @@ release of the plugin's version. It checks the file's SHA-256 against the table 
 differs. It keeps the executable in the plugin's data folder, else in `~/.cache/agentic-office`, else in a folder of
 its own under the temporary folder, whichever it can write.
 
+### In Claude Desktop
+
+The desktop app's Code tab runs Claude Code, so the plugin installs there as above.
+
+In Cowork, add the marketplace `discordwell/agentic-office` under Customize, then Plugins, and install `office`.
+Connect the folder that holds the documents: Cowork reaches only the folders you connect. The plugin's MCP server
+runs on your machine through the desktop app, so the app stays open while Cowork works.
+
+Not yet tried in Cowork: the launcher's first download of the executable, which needs `github.com` and
+`release-assets.githubusercontent.com`.
+
 ### As an MCP server for another client
 
 Install the executable as below, then add it to the client's MCP settings:
