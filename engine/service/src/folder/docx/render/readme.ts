@@ -155,7 +155,7 @@ function readOnlyLine(facts: ReadmeFacts): string {
 const UNITS = "paragraphs, list items, tables, table rows and columns";
 /** How a list item is written: told when a save can make one. */
 const LISTS =
-  "A list item is - text, or 1. text for a numbered one, with two spaces before - per level below the first. A line written so becomes a real list item, and a number or bullet typed at its start goes.";
+  "A list item is - text, or 1. text for a numbered one, with two spaces before - per level below the first. A line written so becomes a real list item, and a number or bullet typed at its start goes; a new list's first number, as a) or (i), sets its numbers.";
 /** How a table is written: told when a save can add one. */
 const TABLES =
   "A row line is | cell | cell |. Row lines with no anchor where no table is make a new table, and the save adds its ⟦table⟧ line; a line rewritten as a row line becomes a row of the new table.";
