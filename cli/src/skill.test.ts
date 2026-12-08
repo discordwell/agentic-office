@@ -1,10 +1,17 @@
 // The plugin's one skill: a body short enough to load whole when a document comes up, and a description that names
-// each of the four formats, so the skill is picked for any of them.
+// each of the four formats, so the skill is picked for any of them, and offers a new file in each format ao new makes.
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { expect, it } from "vitest";
+import { dirname, join } from "node:path";
+import { afterEach, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { removeCopies, written } from "./testing/files.ts";
 
-const SKILL = readFileSync(join(import.meta.dirname, "../../plugin/skills/office/SKILL.md"), "utf8");
+afterEach(removeCopies);
+
+const SKILL = readFileSync(
+  join(import.meta.dirname, "../../plugin/skills/office/SKILL.md"),
+  "utf8",
+);
 const [, head = "", body = ""] = SKILL.split("---");
 const description = /description: "(.*)"/u.exec(head)?.[1] ?? "";
 
@@ -16,4 +23,20 @@ it("keeps the skill's body within 1,500 characters and its description within Cl
 it("names each of the four formats by its name and its extension", () => {
   for (const word of ["Word", "workbook", "deck", "PDF", "docx", "xlsx", "pptx", "pdf"])
     expect(description).toContain(word);
+});
+
+it("offers to make a new file in each format ao new makes", async () => {
+  const offer = /to make a new ([^:]*):/u.exec(description)?.[1] ?? "";
+  const dir = dirname(written("empty.txt", new Uint8Array()));
+  const kinds = [
+    ["New.docx", "Word file"],
+    ["New.xlsx", "workbook"],
+    ["New.pptx", "deck"],
+  ];
+  const made = [];
+  for (const [name = "", word = ""] of kinds)
+    made.push({ word, exit: (await runAo(["new", join(dir, name)], { PATH: "" })).exit });
+  expect(made.map((m) => ({ ...m, offered: offer.includes(m.word) }))).toEqual(
+    kinds.map(([, word]) => ({ word, exit: 0, offered: true })),
+  );
 });
