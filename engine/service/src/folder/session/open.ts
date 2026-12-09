@@ -9,7 +9,6 @@ import type {
 } from "@agentic-office/contracts";
 import type {
   EditSeen,
-  FindResult,
   FolderSession,
   FolderStore,
   FolderSwitches,
@@ -20,7 +19,6 @@ import type { CallId, FileId } from "@agentic-office/types";
 import type { Layout } from "../docx/render/index.ts";
 import { renderSave, saveReport } from "../results/index.ts";
 import { folderCheck } from "./check.ts";
-import { find, type FindRegex } from "./find.ts";
 import { FailedEdits } from "./ledger.ts";
 import { renderDraft } from "./render.ts";
 import { save } from "./save.ts";
@@ -32,8 +30,6 @@ import type { DocFolder, SessionState } from "./types.ts";
 export interface OpenedFolderSession extends FolderSession {
   /** The text of the last save's result, under this budget. */
   text(result: SaveResult, budgetChars: number): string;
-  /** doc_find: the folder's lines as the agent's files hold them now, searched; it writes nothing. */
-  find(input: unknown, regex: FindRegex): Promise<FindResult>;
   /** The last save's report per document, before it is text: a host that words its own receipt reads these. */
   reports(): readonly SaveReport[];
 }
@@ -149,7 +145,6 @@ export async function openFolderSession(
     sync: () => serial(() => syncAll(st)),
     editSeen: (e: EditSeen) => st.ledger.seen(e, inFolder(st, e.file)),
     turnCheck: () => serial(() => folderCheck(st)),
-    find: (input, regex) => serial(() => find(st, input, regex)),
     // A save that was refused, or carried only a claim, changed nothing: like a read, its lost answer leaves nothing
     // for the core to resolve, and forwarding it would leave the kernel an UNKNOWN no later call can resolve.
     clientUnknown: (call, cause) =>

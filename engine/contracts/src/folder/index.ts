@@ -11,4 +11,3 @@ export type * from "./report.ts";
 export * from "./results.ts";
 export { lineRuns, linesSaid } from "./held.ts";
 export * from "./restored.ts";
-export * from "./find.ts";
