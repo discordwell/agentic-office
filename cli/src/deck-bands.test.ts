@@ -167,9 +167,18 @@ describe("a save's receipt of pieces another tool drew", () => {
 
 describe("a save's receipt of a slide's empty space", () => {
   it("names each empty space once, with one thing to do", async () => {
-    const { file, text } = await newDeck([
-      '# slide · layout "Title and Content"\ntitle: Savings in words\ntext box · x 0.92 y 2.00 w 11.50 h 0.80: Savings rose from 10 in year 1 to 20 in year 2\n',
+    const { file } = await newDeck([
+      `# slide · layout "Title and Content"\ntitle: Savings in words\n${CHART}\n`,
     ]);
+    // The chart taken out and its figures put in words, which end high on the slide.
+    const path = slidePath(file, 2);
+    const lines = readFileSync(path, "utf8").split("\n");
+    const at = lines.findIndex((l) => /^\{[a-z0-9]+\} content · chart\b/u.test(l));
+    // The chart's line and its lines under it, up to the notes' line.
+    const end = lines.findIndex((l, i) => i > at && !l.startsWith(" "));
+    lines.splice(at, end - at, "text box · x 0.92 y 2.00 w 11.50 h 0.80: Savings rose from 10 in year 1 to 20 in year 2");
+    writeFileSync(path, lines.join("\n"));
+    const words = (await ao("save", file)).text;
     edit(file, 2, /^\{[a-z0-9]+\} text box\b/u, (l) =>
       l.replace(/ x 0\.92 /u, " x 0.97 ").replace(/(h [\d.]+)/u, "$1 · text 10 pt"),
     );
@@ -178,8 +187,8 @@ describe("a save's receipt of a slide's empty space", () => {
       receipt
         .split("\n")
         .filter((l) => l.includes(fileOf(file, 2)) && /no ink|is empty|free under the content/u.test(l));
-    expect({ added: said(text), smaller: said(smaller) }).toEqual({
-      added: [`- ${fileOf(file, 2)}: ${bands(text).get(fileOf(file, 2)) ?? "no band"}`],
+    expect({ words: said(words), smaller: said(smaller) }).toEqual({
+      words: [`- ${fileOf(file, 2)}: ${bands(words).get(fileOf(file, 2)) ?? "no band"}`],
       smaller: [`- ${fileOf(file, 2)}: ${bands(smaller).get(fileOf(file, 2)) ?? "no band"}`],
     });
   });
