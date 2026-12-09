@@ -276,7 +276,7 @@ function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
 
 /** Whether a line at the left edge starts a block of a new slide: a piece, a new piece, notes, or a placeholder. */
 function startsBlock(s: string, places: readonly string[]): boolean {
-  if (/^[{#]|^(?:text box|table|chart|pieces|notes)\b/u.test(s)) return true;
+  if (/^[{#]|^(?:text box|table|chart|picture|pieces|notes)\b/u.test(s)) return true;
   const name = /^([A-Za-z][\w ]*):/u.exec(s)?.[1];
   return name !== undefined && places.includes(name);
 }
