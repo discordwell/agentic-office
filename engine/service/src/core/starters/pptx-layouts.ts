@@ -1,8 +1,9 @@
-// The deck starter's nine layouts, drawn for one theme: the cover and the section slide in the theme's treatment,
-// six content layouts whose titles share one top-anchored box and one mark, and a dark closing layout whose content
-// area takes pieces (ours on a white one). The placeholders' places differ by theme only on the cover and the
-// section slide, so every theme's layouts carry the same names (pml/names.ts): a short text below a content
-// placeholder is its "takeaway", and the cover's short line above its title, in spaced capitals, is its "kicker".
+// The deck starter's nine layouts, drawn for one theme: the cover and the section slide in the theme's treatment, the
+// cover with a graphic right of its words, six content layouts whose titles share one top-anchored box and one mark,
+// and a dark closing layout whose content area takes pieces (ours on a white one). The placeholders' places differ by
+// theme only on the cover and the section slide, so every theme's layouts carry the same names (pml/names.ts): a short
+// text below a content placeholder is its "takeaway", and the cover's short line above its title, in spaced capitals,
+// is its "kicker".
 // USES says what each layout is for, and a read of a deck whose theme is a starter's prints it.
 import {
   artXml,
@@ -21,6 +22,7 @@ import {
   SLIDE_W,
   TEXT_PROMPT,
   TITLE,
+  tileXml,
   TITLE_PROMPT,
   TREE_HEAD,
   type RunLook,
@@ -179,9 +181,57 @@ function coverOf(treatment: CoverTreatment, dark: string, section: boolean): Cov
   }
 }
 
+/** Where a cover's graphic goes: a square right of its words, on the treatment's dark field or on white. */
+const GRAPHIC: Readonly<Record<CoverTreatment, StarterBox>> = {
+  field: inches(8.83, 1.95, 3.6, 3.6),
+  split: inches(9.13, 0.68, 3.3, 3.3),
+  band: inches(9.13, 1.2, 3.3, 3.3),
+  plain: inches(8.83, 1.95, 3.6, 3.6),
+};
+/**
+ * The graphic's tiles, row by row: none, accent1, its tint, and one in accent2, the colour a deck's pieces mark what
+ * to notice in, as a deck's cards and its one marked piece.
+ */
+const TILES = [
+  [null, "tint", "full"],
+  ["tint", "full", "tint"],
+  ["full", "tint", "mark"],
+] as const;
+const TINT = '<a:lumMod val="50000"/><a:lumOff val="50000"/>';
+
+/** The cover's graphic: three rows of three tiles filling `g`, 0.18 in apart. */
+function graphicArt(g: StarterBox): string[] {
+  const gap = Math.round(0.18 * IN);
+  const side = Math.round((g.w - 2 * gap) / 3);
+  return TILES.flatMap((row, r) =>
+    row.flatMap((fill, c) => {
+      if (fill === null) return [];
+      const b = { x: g.x + c * (side + gap), y: g.y + r * (side + gap), w: side, h: side };
+      const id = 30 + r * 3 + c;
+      return [
+        fill === "mark"
+          ? tileXml(id, b, "accent2")
+          : tileXml(id, b, "accent1", fill === "tint" ? TINT : ""),
+      ];
+    }),
+  );
+}
+
 function coverLayout(t: DeckThemeSpec, section: boolean): StarterLayout {
   const dark = section ? (t.cover === "band" ? "tx2" : "accent1") : "tx2";
-  const c = coverOf(t.cover, dark, section);
+  const c0 = coverOf(t.cover, dark, section);
+  // A cover's words end 0.45 in left of its graphic.
+  const g = GRAPHIC[t.cover];
+  const beside = (b: StarterBox): StarterBox => ({ ...b, w: g.x - Math.round(0.45 * IN) - b.x });
+  const c = section
+    ? c0
+    : {
+        ...c0,
+        art: [...c0.art, ...graphicArt(g)],
+        title: beside(c0.title),
+        sub: beside(c0.sub),
+        kicker: beside(c0.kicker),
+      };
   const size = section ? 4000 : 4400;
   const title = plain({ size, slot: c.titleSlot, font: "+mj", bold: t.bold });
   const sub = plain({ size: 2000, slot: c.subSlot, font: "+mn" });

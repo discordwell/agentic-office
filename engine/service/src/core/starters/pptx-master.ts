@@ -138,6 +138,12 @@ export const artXml = (id: number, name: string, b: StarterBox, slot: string): s
   `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr/><p:nvPr userDrawn="1"/></p:nvSpPr>` +
   `<p:spPr>${xfrm(b)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill(slot)}<a:ln><a:noFill/></a:ln></p:spPr></p:sp>`;
 
+/** A tile of a cover's graphic, drawn on every slide of its layout: a rounded square in a theme colour, `mods` its tint. */
+export const tileXml = (id: number, b: StarterBox, slot: string, mods = ""): string =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Cover Tile ${id}"/><p:cNvSpPr/><p:nvPr userDrawn="1"/></p:nvSpPr>` +
+  `<p:spPr>${xfrm(b)}<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 12000"/></a:avLst></a:prstGeom>` +
+  `<a:solidFill><a:schemeClr val="${slot}">${mods}</a:schemeClr></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`;
+
 /** One plain level: no bullet or indent, in a size, a colour, a face and an alignment. */
 export const plain = (r: RunLook, algn: "ctr" | "l" | "r" = "l"): string =>
   `<a:lvl1pPr marL="0" indent="0" algn="${algn}"><a:spcBef><a:spcPts val="0"/></a:spcBef><a:buNone/>${run(r)}</a:lvl1pPr>`;
