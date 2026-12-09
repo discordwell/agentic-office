@@ -98,7 +98,7 @@ function carriedXml(c: NewSlideInput["carried"][number], id: number): string {
 const SLIDENUM_ID = "{2B7E4D1A-6C3F-4E9B-8A52-1F0D9C3E7B44}";
 
 /**
- * A footer or slide-number placeholder made from its layout's, in the a: and p: prefixes: `own` (escaped), else the
+ * A footer or slide-number placeholder made from its layout's, in the a: and p: prefixes: `words` (escaped), else the
  * layout's footer text, or the slidenum field, with the layout's first-level look written on the run and its alignment
  * on the paragraph. LibreOffice draws a slide's footer text in its own serif, centred, when the look is only
  * inherited. Null for a footer with no text.
@@ -107,7 +107,7 @@ export function madeXml(
   i: Pick<NewSlideInput, "layoutTokens" | "lang" | "number">,
   ph: PlaceholderModel,
   id: number,
-  own: string | null = null,
+  words: string | null = null,
 ): string | null {
   const src = i.layoutTokens.source.slice(ph.src.from, ph.src.to);
   const lvl = /<a:lvl1pPr\b([^>]*)>([\s\S]*?)<\/a:lvl1pPr>/u.exec(src);
@@ -117,7 +117,7 @@ export function madeXml(
   const lang = escapeAttribute(i.lang, '"');
   const rPr = `<a:rPr lang="${lang}"${attrs}${def?.[2] === undefined ? "/>" : `>${def[2]}</a:rPr>`}`;
   const pPr = algn === undefined ? "" : `<a:pPr algn="${algn}"/>`;
-  const text = own ?? [...src.matchAll(/<a:t>([^<]*)<\/a:t>/gu)].map((m) => m[1] ?? "").join("");
+  const text = words ?? [...src.matchAll(/<a:t>([^<]*)<\/a:t>/gu)].map((m) => m[1] ?? "").join("");
   const fld = /<a:fld\b[^>]*\bid="(\{[^"]+\})"/u.exec(src)?.[1] ?? SLIDENUM_ID;
   const para =
     ph.type === "sldNum"
