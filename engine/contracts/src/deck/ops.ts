@@ -273,6 +273,7 @@ const LookOpSchemas = [
     author: opt(z.string()),
     language: opt(z.string()),
     size: opt(z.strictObject({ cx: z.number().int(), cy: z.number().int() })),
+    footer: opt(z.string().min(1)),
   }),
 ] as const;
 const SlideOpSchemas = [

@@ -1,6 +1,7 @@
-// deck.md and theme.md of a deck's folder. deck.md: the deck's facts, its slide size and the file's title, author and
-// language (the lines a save reads), and the slides in order under their sections. theme.md: each theme's fonts and
-// colours (its colours line a save reads), the looks the deck's pieces share, and each layout with its placeholders.
+// deck.md and theme.md of a deck's folder. deck.md: the deck's facts, its slide size, the file's title, author and
+// language, and its footer (the lines a save reads), and the slides in order under their sections. theme.md: each
+// theme's fonts and colours (its colours line a save reads), the looks the deck's pieces share, and each layout with
+// its placeholders.
 import type { DeckHeader, DeckProjection } from "@agentic-office/contracts";
 import { oneLine, slidePath } from "./render.ts";
 
@@ -10,6 +11,20 @@ const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : 
 export const PROPS = ["title", "author", "language"] as const;
 /** The key of deck.md's slide size line, `slide size: 13.33 × 7.50 in (16:9)`, which a save reads too. */
 export const SIZE_KEY = "slide size";
+/** The key of deck.md's last property line: the words the slides' footers show, which a save writes to every slide. */
+export const FOOTER_KEY = "footer";
+
+/** The footer most of the slides show, or "" when none shows one. */
+function footerOf(x: DeckProjection): string {
+  const counts = new Map<string, number>();
+  for (const s of x.slides)
+    for (const p of s.pieces)
+      if (p.file.placeholder?.type === "ftr") {
+        const text = oneLine(p.units.flatMap((u) => u.paragraphs.map((q) => q.text)).join(" "));
+        if (text !== "") counts.set(text, (counts.get(text) ?? 0) + 1);
+      }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+}
 
 const SIZE =
   /^(\d+(?:\.\d+)?)\s*(?:×|x|by)\s*(\d+(?:\.\d+)?)\s*(?:in|inches|")?\s*(?:\([^()]*\))?$/iu;
@@ -34,9 +49,10 @@ export function deckText(x: DeckProjection): string {
     `# ${h.doc}`,
     `${plural(of, "slide")} · notes on ${plural(h.notes, "slide")}`,
     "",
-    "The file's properties (a save writes a change to these four lines):",
+    "The file's properties (a save writes a change to these five lines; the footer goes on every slide whose layout has one):",
     `${SIZE_KEY}: ${h.size}`,
     ...PROPS.map((k) => `${k}: ${oneLine(props[k] ?? "")}`),
+    `${FOOTER_KEY}: ${footerOf(x)}`,
     "",
     "The slides in order, each a file in slides/ (read only here):",
   ];

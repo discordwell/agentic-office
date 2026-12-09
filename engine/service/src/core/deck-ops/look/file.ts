@@ -2,7 +2,7 @@
 // docProps/core.xml, and the language as the proofing language of every run of the slides, their notes, the layouts,
 // the masters and the charts, so a screen reader speaks the text in it. A run with no a:rPr gains one; every a:rPr,
 // a:endParaRPr and list level's a:defRPr takes the tag.
-// The slide size (slide-size.ts) needs no core.xml.
+// The slide size (slide-size.ts) and the footer (footer.ts) need no core.xml.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { OpId, PartName, StyleOp } from "@agentic-office/types";
 import { partXml } from "../../opc/index.ts";
@@ -15,6 +15,7 @@ import { elementRange, isElement, localName, namespaceOf, tagName } from "../../
 import { escapeText } from "../../xml/escape.ts";
 import type { XmlSplice } from "../../xml/patch.ts";
 import { TOKEN, type XmlTokens } from "../../xml/tokenize.ts";
+import { footerTo } from "./footer.ts";
 import { slideSizeFact, slideSizeSplices, type SlideSize } from "./slide-size.ts";
 import { anchorAt } from "./targets.ts";
 import type { LookWork } from "./work.ts";
@@ -106,6 +107,7 @@ export function planFile(w: LookWork, op: SetFile, index: number): RefusalReason
     };
   const { deck } = w.state;
   if (op.size !== undefined) sizeTo(w, op.size, w.opId(index));
+  if (op.footer !== undefined) footerTo(w, op.footer, w.opId(index));
   if (op.title === undefined && op.author === undefined && op.language === undefined) return null;
   const core = partXml(w.state.doc, CORE);
   if (core === undefined || !core.ok)

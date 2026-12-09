@@ -3,6 +3,7 @@
 // deck's order; each file's head line names its slide.
 import {
   allPieces,
+  FOOTER_KEY,
   lineTail,
   parseSlide,
   plainOf,
@@ -42,8 +43,8 @@ interface Now {
 /** deck.md's line of a text piece's usual colours (departs.ts), which a piece line that names none has. */
 const USUAL = /^A text piece's words are (.+), unless its line names other colours\.$/mu;
 
-/** A line of deck.md a save reads: the slide size and the three properties. */
-const PROP_LINE = /^(title|author|language|slide size):/u;
+/** A line of deck.md a save reads: the slide size, the three properties and the footer. */
+const PROP_LINE = /^(title|author|language|slide size|footer):/u;
 
 /** deck.md's lines other than its properties, which a save does not read: each changed one named. */
 function readOnlyLines(base: string, now: string | undefined, problems: Problem[]): void {
@@ -61,7 +62,7 @@ function readOnlyLines(base: string, now: string | undefined, problems: Problem[
 const readProps = (t: string): Map<string, string> =>
   new Map(
     t.split("\n").flatMap((l) => {
-      const m = /^(title|author|language|slide size): ?(.*)$/u.exec(l);
+      const m = /^(title|author|language|slide size|footer): ?(.*)$/u.exec(l);
       return m === null ? [] : [[m[1] ?? "", lineTail(m[2] ?? "")] as const];
     }),
   );
@@ -88,13 +89,20 @@ function sizeChange(base: string, now: string | undefined, problems: Problem[]):
   return [change(at, what, "deck.style", { file: { size: { w: n.w, h: n.h } } }, [], null)];
 }
 
-function propChanges(base: string, now: string | undefined): Change[] {
+function propChanges(base: string, now: string | undefined, problems: Problem[]): Change[] {
   if (now === undefined) return [];
   const [b, n] = [readProps(base), readProps(now)];
   const file: Record<string, string> = {};
-  for (const k of PROPS) {
+  for (const k of [...PROPS, FOOTER_KEY]) {
     const v = n.get(k);
     if (v !== undefined && v !== (b.get(k) ?? "")) file[k] = plainOf(v);
+  }
+  if (file[FOOTER_KEY] === "") {
+    delete file[FOOTER_KEY];
+    problems.push({
+      at: { file: "deck.md", line: now.split("\n").findIndex((l) => l.startsWith(`${FOOTER_KEY}:`)) + 1 },
+      why: "a save writes a footer's words, and takes none away: delete a slide's footer line in its file to take its footer out",
+    });
   }
   const keys = Object.keys(file);
   if (keys.length === 0) return [];
@@ -220,7 +228,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
   const deckMd = base.files["deck.md"] ?? "";
   const usual = USUAL.exec(deckMd)?.[1];
   const changes: Change[] = [
-    ...propChanges(deckMd, files.get("deck.md")),
+    ...propChanges(deckMd, files.get("deck.md"), problems),
     ...sizeChange(deckMd, files.get("deck.md"), problems),
     ...themeChanges(base.files["theme.md"] ?? "", files.get("theme.md"), problems),
   ];

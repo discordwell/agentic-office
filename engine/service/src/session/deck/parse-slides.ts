@@ -93,7 +93,11 @@ const SIDE = { min: 914_400, max: 51_206_400 };
 function fileOp(k: ParseKit, f: NonNullable<StyleItem["file"]>, i: number): StyleOp {
   const { size, ...props } = f;
   if (Object.values(f).every((v) => v === undefined))
-    throw issue(`ops[${i}].file`, "nothing to set", "`title`, `author`, `language` or `size`");
+    throw issue(
+      `ops[${i}].file`,
+      "nothing to set",
+      "`title`, `author`, `language`, `size` or `footer`",
+    );
   if (f.language !== undefined && !LANGUAGE.test(f.language))
     throw issue(`ops[${i}].file.language`, f.language, 'a language tag such as "fr-CA"');
   if (size === undefined) return { op: "set_file", ...props };

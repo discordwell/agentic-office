@@ -165,6 +165,8 @@ export interface DeckStyleInput {
       readonly language?: string;
       /** The slides' width and height. */
       readonly size?: { readonly w: Length; readonly h: Length };
+      /** The words every slide's footer shows, where its layout has a footer placeholder. */
+      readonly footer?: string;
     };
   }[];
   readonly note?: string;
@@ -356,6 +358,7 @@ const fileKeys = z.strictObject({
   author: opt(z.string()),
   language: opt(z.string()),
   size: opt(z.strictObject({ w: length, h: length })),
+  footer: opt(z.string().min(1)),
 });
 export const DeckStyleInputSchema: Schema<DeckStyleInput> = z.strictObject({
   doc,

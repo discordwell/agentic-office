@@ -27,7 +27,8 @@ export interface MarkHeader {
 
 /**
  * The file's title, author and language in docProps/core.xml; the language also tags every run. `size`: the slides'
- * size in EMU, which the masters and layouts follow (deck-ops/look/slide-size.ts). Absent: as it is.
+ * size in EMU, which the masters and layouts follow (deck-ops/look/slide-size.ts). `footer`: the words every slide
+ * whose layout has a footer placeholder shows (deck-ops/look/footer.ts). Absent: as it is.
  */
 export interface SetFile {
   readonly op: "set_file";
@@ -35,4 +36,5 @@ export interface SetFile {
   readonly author?: string;
   readonly language?: string;
   readonly size?: { readonly cx: number; readonly cy: number };
+  readonly footer?: string;
 }

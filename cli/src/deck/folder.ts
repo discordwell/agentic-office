@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import type { DeckProjection, PieceView } from "@agentic-office/contracts";
 import {
   deckText,
+  FOOTER_KEY,
   slidePath,
   slideText,
   themeText,
@@ -117,10 +118,10 @@ export interface LaidWith {
   readonly bands: ReadonlyMap<string, string>;
 }
 
-/** deck.md with `lines` after its properties' block. */
+/** deck.md with `lines` after its properties' block, whose last line is the footer's. */
 function deckWith(text: string, lines: readonly string[]): string {
   if (lines.length === 0) return text;
-  const at = text.indexOf("\nlanguage:");
+  const at = text.indexOf(`\n${FOOTER_KEY}:`);
   const end = at < 0 ? -1 : text.indexOf("\n", at + 1);
   return end < 0 ? text : `${text.slice(0, end + 1)}${lines.join("\n")}\n${text.slice(end + 1)}`;
 }
