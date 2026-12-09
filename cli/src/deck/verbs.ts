@@ -39,7 +39,7 @@ import {
   type Layout,
 } from "./folder.ts";
 import { chartFitLines } from "./chart-fit.ts";
-import { keptLinesOf, openedLines, withKept } from "./lines.ts";
+import { keptLinesOf, openedLines, withKept, withSettings } from "./lines.ts";
 import { keepOpened, stillOpen } from "./faults.ts";
 import { drawSlides, NO_DRAWINGS, READ_ONE } from "./look.ts";
 import { clearDrawings } from "./look-at.ts";
@@ -162,8 +162,14 @@ function keptFiles(
   const fileOfSlide = new Map(layout.base.slides.map((s) => [s.anchor, s.file] as const));
   for (const [file, lines] of keptLinesOf(ats)) {
     const mine = now.get(file);
-    // deck.md and theme.md are laid out again whole: the slide list must name the files as they are now.
-    if (mine === undefined || file === "deck.md" || file === "theme.md") continue;
+    if (mine === undefined) continue;
+    // deck.md and theme.md are laid out again whole, so the slide list names the files as they are now; a setting line
+    // not written stays as the agent wrote it.
+    if (file === "deck.md" || file === "theme.md") {
+      const fresh = layout.files.get(file)?.text;
+      if (fresh !== undefined) out.set(file, withSettings(fresh, mine, lines));
+      continue;
+    }
     const was = base.slides.find((s) => s.file === file)?.anchor;
     const made = was === undefined ? sent.made.get(file) : undefined;
     const anchor = was ?? made ?? /^#\s*\{([a-z0-9]+)\}/u.exec(mine)?.[1];

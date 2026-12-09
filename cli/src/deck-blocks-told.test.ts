@@ -37,7 +37,8 @@ const groups = (file: string): string[] =>
 const boxOf = (line: string): readonly number[] =>
   (/ · x ([\d.]+) y ([\d.]+) w ([\d.]+) h ([\d.]+)/u.exec(line)?.slice(1) ?? []).map(Number);
 
-const DARK = "- stat: 6.8%\n  text: of checks missed or late\n  chip: Target: under 1%\n  tone: dark";
+const DARK =
+  "- stat: 6.8%\n  text: of checks missed or late\n  chip: Target: under 1%\n  tone: dark";
 const ROWS =
   "- icon: triangle-alert\n  heading: A customer noticed\n  text: A major finding.\n- icon: clock\n  heading: Time on paperwork\n  text: About 50 minutes a shift.";
 const indented = (items: string): string =>
@@ -96,7 +97,8 @@ describe("a pieces block on a slide that exists", () => {
       saved: second.exit,
       groups: groups(file).length,
       rows: rows.length,
-      right: panel !== undefined && rows.every((r) => (r[0] ?? 0) >= (panel[0] ?? 0) + (panel[2] ?? 0)),
+      right:
+        panel !== undefined && rows.every((r) => (r[0] ?? 0) >= (panel[0] ?? 0) + (panel[2] ?? 0)),
     }).toEqual({
       refused: { named: true, groups: 1 },
       saved: 0,

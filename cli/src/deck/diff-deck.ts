@@ -125,9 +125,7 @@ function propChanges(base: string, now: string | undefined, problems: Problem[])
       why: "a save writes a footer's words, and takes none away: delete a slide's footer line in its file to take its footer out",
     });
   else if (footer !== undefined)
-    out.push(
-      change(at, `footer set to "${footer}"`, "deck.style", { file: { footer } }, [], null),
-    );
+    out.push(change(at, `footer set to "${footer}"`, "deck.style", { file: { footer } }, [], null));
   return out;
 }
 

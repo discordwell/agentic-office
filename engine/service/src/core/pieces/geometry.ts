@@ -2,12 +2,7 @@
 // overlap with the piece behind it, a place off the slide, and an empty placeholder. A face drawn with a
 // substitute makes the fit approximate, and an approximate fit never overflows. A text piece whose chain gives
 // no box has no layout from core/fit; it reads not_computed, "no box".
-import type {
-  DeckFlag,
-  FitFact,
-  FontMetricsSource,
-  FontShown,
-} from "@agentic-office/contracts";
+import type { DeckFlag, FitFact, FontMetricsSource, FontShown } from "@agentic-office/contracts";
 import type { AnchorId, Emu } from "@agentic-office/types";
 import { fitSlide, intersect, type BodyFit, type PieceExtent } from "../fit/index.ts";
 import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";

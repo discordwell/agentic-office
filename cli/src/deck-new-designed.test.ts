@@ -150,9 +150,10 @@ describe("new cards on a deck with cards of its own", () => {
 
   it("that do not fit at it are a line not written, with what to write instead", async () => {
     const { file, text } = await ownCardsDeck(cards(9, LONG));
-    const m = /^- slides\/03a\.md line 3: .*Not written: the pieces need [\d.]+ in with their text at ([\d.]+) pt.*expected fewer words a piece/mu.exec(
-      text,
-    );
+    const m =
+      /^- slides\/03a\.md line 3: .*Not written: the pieces need [\d.]+ in with their text at ([\d.]+) pt.*expected fewer words a piece/mu.exec(
+        text,
+      );
     expect({
       named: m !== null,
       atFloor: Number(m?.[1]) >= CARD_PT && Number(m?.[1]) < FLOOR_PT,
@@ -335,14 +336,16 @@ describe("a new table or chart with no box", () => {
     async (_, block, kind, side) => {
       // A 4:3 picture across the top middle of the content area (x 0.60 y 1.85 w 12.13 h 4.70) leaves a band 2.36 in
       // high under it, and a column 4.42 in wide and 4.70 in high on each side.
-      const { file } = await newDeck([`# slide · layout "Title and Content"\ntitle: A picture above\n`]);
+      const { file } = await newDeck([
+        `# slide · layout "Title and Content"\ntitle: Beside a band\n`,
+      ]);
       writeFileSync(join(dirname(file), "band.png"), bandPng(40, 30, 0, 0));
       pieceAdded(file, 2, "picture · x 5.27 y 1.85 w 2.79 h 2.09: band.png\n  alt: A band");
       await ao("save", file);
       pieceAdded(file, 2, block);
       const { text } = await ao("save", file);
       const ls = lines(file, 2);
-      const pic = boxOf(ls.find((l) => / picture /u.test(l)) ?? "");
+      const pic = boxOf(ls.find((l) => / picture "/u.test(l)) ?? "");
       const b = boxOf(ls.find((l) => kind.test(l)) ?? "");
       const apart =
         pic !== null &&

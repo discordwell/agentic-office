@@ -93,6 +93,23 @@ function asMade(run: readonly string[]): string[] {
   return [block ?? head, ...under];
 }
 
+/** A setting line of deck.md or theme.md: a property, the slide size, the footer, or a theme's colours. */
+const SETTING = /^(title|author|language|slide size|footer|colours):/u;
+
+/**
+ * deck.md or theme.md laid out fresh, with each setting line of the agent's that was not written in place of the fresh
+ * line of the same number and key; the rest of the fresh file stays, so its slide list names the files as they are.
+ */
+export function withSettings(fresh: string, mine: string, lines: readonly number[]): string {
+  const out = fresh.split("\n");
+  const agent = mine.split("\n");
+  for (const n of lines) {
+    const key = SETTING.exec(agent[n - 1] ?? "")?.[1];
+    if (key !== undefined && SETTING.exec(out[n - 1] ?? "")?.[1] === key) out[n - 1] = agent[n - 1] ?? "";
+  }
+  return out.join("\n");
+}
+
 /**
  * The text of a fresh file with the agent's lines that were not written put back: an anchored line in place of the
  * fresh line with its anchor, any other after the fresh line holding the anchor nearest above it in the agent's file,

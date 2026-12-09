@@ -132,12 +132,7 @@ function noPlace(w: LookWork, index: number): RefusalReason | null {
  * The footer `text` on every master, layout and slide that has a place for it; a deck-wide fact says where. Refused
  * where no slide shows a footer, unless a starter's layouts decide where it goes (noPlace).
  */
-export function footerTo(
-  w: LookWork,
-  text: string,
-  op: OpId,
-  index: number,
-): RefusalReason | null {
+export function footerTo(w: LookWork, text: string, op: OpId, index: number): RefusalReason | null {
   const no = noPlace(w, index);
   if (no !== null) return no;
   const { deck } = w.state;
@@ -167,7 +162,10 @@ export function footerTo(
       op,
     ),
   );
-  const [written, kept] = [reached.filter((r) => r === "written").length, reached.filter((r) => r === "kept").length];
+  const [written, kept] = [
+    reached.filter((r) => r === "written").length,
+    reached.filter((r) => r === "kept").length,
+  ];
   w.facts.deckWide.push(
     `footer "${text}" on ${plural(written, "slide")}, and on the layouts a new slide takes it from${kept === 0 ? "" : `; ${plural(kept, "slide")} that show${kept === 1 ? "s" : ""} no footer stay${kept === 1 ? "s" : ""} without one`}`,
   );
