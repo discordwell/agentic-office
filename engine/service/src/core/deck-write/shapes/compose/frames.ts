@@ -86,6 +86,7 @@ const placed = (
   placeholder,
   box: b,
   where: placeholder === null ? "in its part" : "in the content placeholder",
+  narrowed: false,
 });
 
 /** The refusal a table part earns, checked once before any scale is tried: an emphasis naming no cell, a cell's text. */
