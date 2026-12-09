@@ -115,7 +115,10 @@ type Pcs = "lab" | "lab16" | "xyz";
 function lutAt(b: Uint8Array, at: number, ins: number): Stage[] | null {
   const size = tag(b, at) === "mft1" ? 1 : 2;
   const [n, m] = size === 1 ? [256, 256] : [u16(b, at + 48), u16(b, at + 50)];
-  const [grids, p] = [Array.from({ length: ins }, () => b[at + 10] ?? 0), at + (size === 1 ? 48 : 52)];
+  const [grids, p] = [
+    Array.from({ length: ins }, () => b[at + 10] ?? 0),
+    at + (size === 1 ? 48 : 52),
+  ];
   if (b[at + 8] !== ins || b[at + 9] !== 3 || n < 2 || m < 2) return null;
   const tables = (from: number, count: number, entries: number): Stage | null => {
     if (from + count * entries * size > b.length) return null;
@@ -149,7 +152,9 @@ function lutAtoBAt(b: Uint8Array, at: number, ins: number): Stage[] | null {
   if (matrixAt !== 0 && at + matrixAt + 48 <= b.length) {
     const e = Array.from({ length: 12 }, (_, k) => s15(b, at + matrixAt + 4 * k));
     stages.push((v) =>
-      [0, 1, 2].map((r) => [0, 1, 2].reduce((s, c) => s + (e[3 * r + c] ?? 0) * (v[c] ?? 0), e[9 + r] ?? 0)),
+      [0, 1, 2].map((r) =>
+        [0, 1, 2].reduce((s, c) => s + (e[3 * r + c] ?? 0) * (v[c] ?? 0), e[9 + r] ?? 0),
+      ),
     );
   } else if (matrixAt !== 0) return null;
   stages.push(bAt === 0 ? null : curvesAt(b, at + bAt, 3));
@@ -195,16 +200,29 @@ function tableOf(b: Uint8Array, at: number | undefined, ins: number, pcs: string
   if (at === undefined) return null;
   const kind = tag(b, at);
   const stages =
-    kind === "mAB " ? lutAtoBAt(b, at, ins) : kind === "mft1" || kind === "mft2" ? lutAt(b, at, ins) : null;
+    kind === "mAB "
+      ? lutAtoBAt(b, at, ins)
+      : kind === "mft1" || kind === "mft2"
+        ? lutAt(b, at, ins)
+        : null;
   // A lut8 has no XYZ encoding.
   const enc: Pcs | null =
     pcs === "XYZ " ? (kind === "mft1" ? null : "xyz") : kind === "mft2" ? "lab16" : "lab";
   if (stages === null || enc === null) return null;
-  return (v) => decoded(enc, stages.reduce((x, s) => s(x), v));
+  return (v) =>
+    decoded(
+      enc,
+      stages.reduce((x, s) => s(x), v),
+    );
 }
 
 /** An RGB profile's matrix and curves, or a grey profile's curve, as XYZ; null when it has not all of them. */
-function shaperOf(b: Uint8Array, tags: ReadonlyMap<string, number>, ins: number, pcs: string): Stage | null {
+function shaperOf(
+  b: Uint8Array,
+  tags: ReadonlyMap<string, number>,
+  ins: number,
+  pcs: string,
+): Stage | null {
   const curve = (t: string): Curve | null => {
     const at = tags.get(t);
     return at === undefined ? null : (curveAt(b, at)?.f ?? null);
@@ -212,7 +230,9 @@ function shaperOf(b: Uint8Array, tags: ReadonlyMap<string, number>, ins: number,
   if (ins === 1) {
     const trc = curve("kTRC");
     if (trc === null) return null;
-    return pcs === "Lab " ? (v) => labToXyz(unit(trc(v[0] ?? 0)) * 100, 0, 0) : (v) => D50.map((w) => w * unit(trc(v[0] ?? 0)));
+    return pcs === "Lab "
+      ? (v) => labToXyz(unit(trc(v[0] ?? 0)) * 100, 0, 0)
+      : (v) => D50.map((w) => w * unit(trc(v[0] ?? 0)));
   }
   const trcs = ["rTRC", "gTRC", "bTRC"].map(curve);
   const cols = ["rXYZ", "gXYZ", "bXYZ"].map((t) => {

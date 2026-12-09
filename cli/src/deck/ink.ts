@@ -189,7 +189,10 @@ function profileIn(png: Png): FromDevice | null {
   if (png.icc === null || end < 1 || png.icc[end + 1] !== 0) return null;
   const channels = png.type === 0 || png.type === 4 ? 1 : 3;
   try {
-    return iccProfile(inflateSync(png.icc.subarray(end + 2), { maxOutputLength: 1 << 24 }), channels);
+    return iccProfile(
+      inflateSync(png.icc.subarray(end + 2), { maxOutputLength: 1 << 24 }),
+      channels,
+    );
   } catch {
     // A profile that does not inflate is not read; the picture is read without it.
     return null;
@@ -227,12 +230,7 @@ export function pixelsOf(bytes: Uint8Array): MeanColour | null {
     const mean = sum.map((v) => (n === 0 ? 255 : v / n));
     const device = (png.type === 0 || png.type === 4 ? mean.slice(0, 1) : mean).map((v) => v / 255);
     const rgb = (profile === null || n === 0 ? mean : profile(device))
-      .map((v) =>
-        Math.round(v)
-          .toString(16)
-          .padStart(2, "0")
-          .toUpperCase(),
-      )
+      .map((v) => Math.round(v).toString(16).padStart(2, "0").toUpperCase())
       .join("");
     return { rgb, cover: n / seen };
   };

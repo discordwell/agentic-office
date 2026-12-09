@@ -167,7 +167,11 @@ function nextMarker(b: Uint8Array, at: number): number {
 }
 
 /** The colour of the components' means, red, green and blue, through `profile` when it has one. */
-function rgbOf(v: readonly number[], transform: number | null, profile: FromDevice | null): number[] {
+function rgbOf(
+  v: readonly number[],
+  transform: number | null,
+  profile: FromDevice | null,
+): number[] {
   const [a = 0, b = 128, c = 128, k = 255] = v;
   const drawn = (device: readonly number[]): number[] | null =>
     profile === null ? null : profile(device.map((x) => x / 255));
