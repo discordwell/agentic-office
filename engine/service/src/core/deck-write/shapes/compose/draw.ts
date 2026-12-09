@@ -186,7 +186,9 @@ function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box, fill: boolean)
     return;
   }
   const after = s.after[i] ?? [];
-  const { frame, inner } = lowered(s.frames[i] as Frame, cell, fill ? (cell.h - s.card) / 2 : 0);
+  // Lowered by the share squared of half the room, so the words, sized to clear the fit's band, still clear it.
+  const d = fill ? (s.share * s.share * (cell.h - s.card)) / 2 : 0;
+  const { frame, inner } = lowered(s.frames[i] as Frame, cell, d);
   const sp0 = cardSpec(q.s, q.slots, look, { id: pen.id(), box: cell, frame });
   const sp = {
     ...sp0,
