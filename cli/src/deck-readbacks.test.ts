@@ -1,10 +1,10 @@
 // A deck save's receipt agrees with the file where the two can part, on generated decks: a copied slide hidden on its
-// head line, one cell of a row written beside one that was not, a stale shown-only fact on a line, and a cell whose
-// paragraphs would be more or fewer.
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+// head line, one cell of a row written beside one that was not, a stale shown-only fact on a line, a cell whose
+// paragraphs would be more or fewer, and a label's bold that a look the same save made now gives.
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ao, edit, reread, slidePath } from "./testing/deck-folder.ts";
+import { ao, edit, pieceAdded, reread, slidePath } from "./testing/deck-folder.ts";
 import { cellParasOn, generatedDeck } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
@@ -78,5 +78,31 @@ describe("a deck save's receipt agrees with the file", () => {
     );
     const save = await ao("save", file);
     expect(notWritten(save.text).some((l) => l.includes("holds 2 paragraphs"))).toBe(true);
+  });
+
+  it("says written a label's words where a look the same save made gives every word its bold", async () => {
+    const file = written("New.pptx", new Uint8Array());
+    rmSync(file);
+    await ao("new", file);
+    const cards = (tone: string): string =>
+      `# slide · layout "Title and Content"\ntitle: Three figures\ncontent: pieces · row\n- stat: 71%\n  label: Volunteers who return${tone}\n- stat: 18,420\n  label: Hours given${tone}\n- stat: 14%\n  label: Growth on 2025${tone}\n`;
+    writeFileSync(join(`${file}.ao`, "slides", "01a.md"), cards(""));
+    writeFileSync(join(`${file}.ao`, "slides", "01b.md"), cards("\n  tone: none"));
+    writeFileSync(
+      join(`${file}.ao`, "slides", "01c.md"),
+      '# slide · layout "Title Only"\ntitle: In words\n',
+    );
+    await ao("save", file);
+    // Free text on a third slide, not bold, makes the bold of the cards' text a look of the deck's.
+    pieceAdded(file, 4, "text box · x 0.92 y 2.00 w 11.50 h 0.80: Savings rose from 10 to 20");
+    edit(file, 2, /^ +\{[a-z0-9]+\} \*\*Hours given\*\*$/u, (l) =>
+      l.replace("given", "given in 2026"),
+    );
+    const save = await ao("save", file);
+    expect({
+      exit: save.exit,
+      notWritten: notWritten(save.text),
+      held: /^ +\{[a-z0-9]+\} (\*\*)?Hours given in 2026(\*\*)?$/mu.test(await reread(file, 2)),
+    }).toEqual({ exit: 0, notWritten: [], held: true });
   });
 });

@@ -9,14 +9,7 @@ import type {
   PieceKind,
   PlaceholderName,
 } from "@agentic-office/contracts";
-import type {
-  Box,
-  Emu,
-  MappedSlot,
-  PartName,
-  SlideKey,
-  ThemeSlot,
-} from "@agentic-office/types";
+import type { Box, Emu, MappedSlot, PartName, SlideKey, ThemeSlot } from "@agentic-office/types";
 import type { ThemeFontScheme } from "../styles/theme.ts";
 import type { ListStyle, TextBody, TimingModel } from "./model-text.ts";
 import type { Even } from "./image-even.ts";
@@ -284,6 +277,8 @@ export interface PieceModel {
     readonly fontColor: ColorValue | null;
     readonly fill: ColorValue | null;
   } | null;
+  /** Whether it draws an outline: its own a:ln's fill, else its p:style's a:lnRef. */
+  readonly outline: boolean;
   readonly text: TextBody | null;
   /** A group's members; their xfrm is in the group's child space. */
   readonly children: readonly PieceModel[];

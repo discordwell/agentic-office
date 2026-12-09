@@ -6,16 +6,13 @@ import {
   type InchBox,
   type PieceNode,
 } from "@agentic-office/service/ao/deck";
-import { sameInch } from "./change.ts";
+import { sameBox } from "./change.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 
 /** At most this many lines are printed; the rest are counted. */
 const LISTED = 20;
 /** A line longer than this is cut: its anchor and box come first. */
 const LONG = 240;
-
-const same = (a: InchBox, b: InchBox): boolean =>
-  sameInch(a.x, b.x) && sameInch(a.y, b.y) && sameInch(a.w, b.w) && sameInch(a.h, b.h);
 
 const piecesOf = (text: string, base: DeckBase): PieceNode[] =>
   allPieces(parseSlide(text, knownOf(base), base.layouts).pieces);
@@ -47,7 +44,7 @@ export function placedLines(
     for (const p of piecesOf(text, disk.base)) {
       if (p.anchor === null || p.box === null) continue;
       const wrote = asked.get(p.anchor);
-      if (held.has(p.anchor) && (onlyNew || wrote === undefined || same(wrote, p.box))) continue;
+      if (held.has(p.anchor) && (onlyNew || wrote === undefined || sameBox(wrote, p.box))) continue;
       const line = (lines[p.line - 1] ?? "").trim();
       out.push(
         `- ${s.file} line ${p.line}: ${line.length > LONG ? `${line.slice(0, LONG - 1)}…` : line}`,

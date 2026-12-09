@@ -1,6 +1,7 @@
 // A deck save's receipt in the folder's words: each line written, each line not written with the engine's whole
 // reason, the ⚑ lines new on the slides the save changed, and what the engine proved unchanged.
 import type { DeckApplied } from "@agentic-office/contracts";
+import type { SlideSaid } from "./bands.ts";
 import type { At, Problem } from "./change.ts";
 import type { Sent } from "./send.ts";
 
@@ -28,12 +29,13 @@ function flagsOf(text: string): Map<string, string> {
 export function newFlags(
   before: ReadonlyMap<string, string>,
   after: ReadonlyMap<string, { readonly file: string; readonly text: string }>,
-): string[] {
-  const out: string[] = [];
+): SlideSaid[] {
+  const out: SlideSaid[] = [];
   for (const [slide, now] of after) {
     const had = flagsOf(before.get(slide) ?? "");
     for (const [key, line] of flagsOf(now.text))
-      if (!had.has(key) && !line.includes(": ⚑ in front of ")) out.push(`- ${now.file} ${line}`);
+      if (!had.has(key) && !line.includes(": ⚑ in front of "))
+        out.push({ anchor: slide, line: `- ${now.file} ${line}` });
   }
   return out;
 }
@@ -57,7 +59,7 @@ export interface ReceiptOf {
   /** Its written lines are those the file read back holds; its refused ones every line it does not. */
   readonly sent: Sent;
   readonly problems: readonly Problem[];
-  readonly flags: readonly string[];
+  readonly flags: readonly SlideSaid[];
   readonly slides: number;
   readonly touched: number;
   /** The checks of the file that the deck this save made failed, so nothing was written; empty when it was. */
@@ -121,7 +123,9 @@ export function deckReceipt(x: ReceiptOf): string {
           "Written, with the file's own spacing (⍽ a no-break space):",
           ...x.respelled.map((r) => `- ${where(r.at)}: ${JSON.stringify(r.now)}`),
         ]),
-    ...(x.flags.length === 0 ? [] : ["New ⚑ on the slides this save changed:", ...x.flags]),
+    ...(x.flags.length === 0
+      ? []
+      : ["New ⚑ on the slides this save changed:", ...x.flags.map((f) => f.line)]),
     ...(x.unconfirmed.length === 0
       ? []
       : ["Not confirmed by the save's checks:", ...x.unconfirmed.map((u) => `- ${u}`)]),

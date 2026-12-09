@@ -3,7 +3,10 @@
 // folder did not before, and compared exactly: words, level, box, cells, the head's facts. Words that differ only
 // where the file holds a no-break space for a space, or the other way, were written: the receipt says how the file
 // spells them. A new or copied slide's file is held when the slide is in the file; its lines are not compared one by
-// one.
+// one. Bold or italic that a shared look gives every word of a unit prints nowhere on its line (core/pieces text.ts),
+// so where a save changed such a look, the agent's line and the file's are compared without those marks.
+import type { Mark } from "@agentic-office/contracts";
+import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
 import {
   allPieces,
   parseSlide,
@@ -50,12 +53,46 @@ const is = (same: boolean, now: string | null): Found => (same ? HELD : not(now)
 /** U+00A0 and ⍽ are one character; a space and a no-break space are one spacing. */
 const one = (s: string): string => s.replace(/ /gu, "⍽");
 const spacing = (s: string): string => s.replace(/[⍽ ]/gu, " ");
-/** Words compared exactly; words the same but for no-break spaces are written, as the file spells them. */
-const words = (mine: string, now: string | null | undefined): Found => {
-  if (now != null && one(now) === one(mine)) return HELD;
-  if (now != null && spacing(now) === spacing(mine)) return { holds: true, spelled: now };
-  return not(now ?? null);
+/** A line without the marks in `moved` that every one of its words carries. */
+function bare(line: string, moved: readonly Mark[]): string {
+  if (moved.length === 0) return line;
+  const { tokens } = parseInline(line);
+  return markedText(tokens, dropOf(tokens, moved));
+}
+/**
+ * Words compared exactly, but for the marks on every word that a shared look gave or took in this save (`moved`);
+ * words the same but for no-break spaces are written, as the file spells them.
+ */
+const words = (
+  mine: string,
+  now: string | null | undefined,
+  moved: readonly Mark[] = [],
+): Found => {
+  if (now == null) return not(null);
+  const [a, b] = [bare(mine, moved), bare(now, moved)];
+  if (one(a) === one(b)) return HELD;
+  return spacing(a) === spacing(b) ? { holds: true, spelled: now } : not(now);
 };
+
+/** The marks a shared look gives every word of its unit (core/pieces views.ts givenMarks), by theme.md's word. */
+const GIVEN: readonly (readonly [Mark, string])[] = [
+  ["b", "bold"],
+  ["i", "italic"],
+];
+/** theme.md's lines of the looks the deck's pieces share. */
+function looksOf(theme: string): string[] {
+  const lines = theme.split("\n");
+  const at = lines.findIndex((l) => l.startsWith("The looks the deck's pieces share"));
+  const end = lines.findIndex((l, i) => i > at && l.trim() === "");
+  return at < 0 ? [] : lines.slice(at + 1, end < 0 ? undefined : end);
+}
+/** The marks a shared look gave or took between the layout before the save and the file read back after it. */
+function movedOf(before: string, after: string): Mark[] {
+  const [was, now] = [looksOf(before), looksOf(after)];
+  const named = (ls: readonly string[], word: string): string =>
+    ls.filter((l) => l.includes(word)).join("\n");
+  return GIVEN.flatMap(([m, word]) => (named(was, word) === named(now, word) ? [] : [m]));
+}
 
 const anchorsIn = (texts: Iterable<string>): Set<string> =>
   new Set([...texts].flatMap((t) => [...t.matchAll(/\{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "")));
@@ -92,6 +129,8 @@ interface Sides {
   readonly fact?: string | undefined;
   /** The unit the change names first: a cell's words are read back from that cell alone. */
   readonly target?: string | undefined;
+  /** The marks a shared look gave or took in this save, which a line's words are compared without. */
+  readonly moved: readonly Mark[];
 }
 
 /** The fact a deck.style size or a deck.table widths op sets, as the piece's line shows it. */
@@ -125,8 +164,9 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
       p.kind === "placeholder" ? x.label.split(" · ")[0] === p.label : isNew(s, x.anchor),
     );
     // A picture's line names its image file, which the file shows as a picture with no words.
-    const words = p.kind === "picture" ? "" : (p.text ?? "");
-    return is(fresh.length > 0 && (words === "" || fresh.some((x) => wordsOf(x) === words)), null);
+    const said = p.kind === "picture" ? "" : (p.text ?? "");
+    const hit = said === "" || fresh.some((x) => words(said, wordsOf(x), s.moved).holds);
+    return is(fresh.length > 0 && hit, null);
   }
   const d = disk.find((x) => x.anchor === p.anchor);
   if (d === undefined) return not(null);
@@ -136,7 +176,7 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   const key = s.fact?.split(" ")[0];
   const now = d.facts.find((f) => f.startsWith(`${key ?? ""} `));
   if (s.fact !== undefined && now !== s.fact) return not(now ?? `no ${key ?? ""} of its own`);
-  return p.text === null || p.text === "" ? HELD : words(p.text, wordsOf(d));
+  return p.text === null || p.text === "" ? HELD : words(p.text, wordsOf(d), s.moved);
 }
 
 /** A paragraph line: an anchored one's words, level and box; a new one among the paragraphs the file holds new. */
@@ -144,12 +184,12 @@ function paraHeld(s: Sides, box: string | null, x: Para): Found {
   const all = parasOf(s.disk);
   if (x.anchor === null) {
     const fresh = all.filter((y) => isNew(s, y.anchor) && (box === null || y.box === box));
-    const hit = fresh.find((y) => spacing(y.text) === spacing(x.text));
-    return hit === undefined ? not(null) : words(x.text, hit.text);
+    const hit = fresh.find((y) => words(x.text, y.text, s.moved).holds);
+    return hit === undefined ? not(null) : words(x.text, hit.text, s.moved);
   }
   const d = all.find((y) => y.anchor === x.anchor);
   if (d === undefined) return not(null);
-  const said = words(x.text, d.text);
+  const said = words(x.text, d.text, s.moved);
   if (!said.holds) return said;
   if (d.level !== x.level) return not(`level ${d.level}`);
   return d.box === box ? said : not(`{${x.anchor}} under {${d.box ?? ""}}`);
@@ -161,9 +201,20 @@ function memberHeld(s: Sides, group: PieceNode, line: string): Found {
   const d = allPieces(s.disk.pieces).find((x) => x.anchor === group.anchor);
   const fresh = (d?.members ?? []).filter((m) => isNew(s, m.anchor));
   return is(
-    fresh.some((m) => spacing(wordsOf(m)) === spacing(said)),
+    fresh.some((m) => words(said, wordsOf(m), s.moved).holds),
     null,
   );
+}
+
+type Row = PieceNode["rows"][number];
+const textOf = (r: Row): string => r.cells.map((c) => c.text).join(" | ");
+/** A row's cells against the file's, cell by cell, as a shared look gives a cell's words their marks. */
+function sameRow(s: Sides, mine: Row, now: Row): Found {
+  const each = mine.cells.map((c, i) => words(c.text, now.cells[i]?.text, s.moved));
+  if (mine.cells.length !== now.cells.length || each.some((f) => !f.holds)) return not(textOf(now));
+  return each.some((f) => f.holds && f.spelled !== undefined)
+    ? { holds: true, spelled: textOf(now) }
+    : HELD;
 }
 
 /** A row line: an anchored row's cells by its first cell; a new row among the rows the file holds new. */
@@ -175,11 +226,10 @@ function rowHeld(s: Sides, table: PieceNode, row: PieceNode["rows"][number]): Fo
       : disk.filter((x) => x.anchor === table.anchor);
   const first = row.cells[0]?.anchor ?? null;
   const rows = tables.flatMap((t) => t.rows);
-  const textOf = (r: PieceNode["rows"][number]): string => r.cells.map((c) => c.text).join(" | ");
   if (first === null) {
     const fresh = rows.filter((r) => r.cells.every((c) => isNew(s, c.anchor) || c.anchor === null));
-    const hit = fresh.find((r) => spacing(textOf(r)) === spacing(textOf(row)));
-    return hit === undefined ? not(null) : words(textOf(row), textOf(hit));
+    const hit = fresh.find((r) => sameRow(s, row, r).holds);
+    return hit === undefined ? not(null) : sameRow(s, row, hit);
   }
   // A cell's words are their own change: the cells beside it may be refused.
   const cell = row.cells.find((x) => x.anchor !== null && x.anchor === s.target);
@@ -187,9 +237,10 @@ function rowHeld(s: Sides, table: PieceNode, row: PieceNode["rows"][number]): Fo
     return words(
       cell.text,
       rows.flatMap((r) => r.cells).find((x) => x.anchor === cell.anchor)?.text,
+      s.moved,
     );
   const match = rows.find((r) => r.cells[0]?.anchor === first);
-  return match === undefined ? not(null) : words(textOf(row), textOf(match));
+  return match === undefined ? not(null) : sameRow(s, row, match);
 }
 
 /** A chart's title, categories or axis title line; a series' values are read back by readback.ts. */
@@ -325,6 +376,7 @@ function madeHeld(
     disk: parseSlide(now, knownOf(r.disk.base), r.disk.base.layouts),
     old,
     place: {},
+    moved: [],
   };
   return headHeld(sides, !copy);
 }
@@ -334,6 +386,7 @@ function heldOne(
   c: Change,
   old: ReadonlySet<string>,
   copies: ReadonlySet<string>,
+  moved: readonly Mark[],
 ): Found {
   if (c.tool === "doc.delete" || (c.tool === "deck.slides" && "delete" in c.op))
     return goneHeld(r, c);
@@ -358,6 +411,7 @@ function heldOne(
     place: c.tool === "deck.place" ? placed(c.op) : {},
     fact: factSet(c),
     target: c.anchors[0],
+    moved,
   };
   const look = isChartLook(c) ? chartLookUnheld(sides.disk, c) : null;
   if (isChartLook(c)) return is(look === null, look);
@@ -372,10 +426,11 @@ export function unheldOf(
 ): { readonly unheld: Unheld[]; readonly respelled: Respelled[] } {
   const old = anchorsIn(Object.values(r.base.files));
   const copies = new Set(changes.filter((c) => "duplicate" in c.op).map((c) => c.at.file));
+  const moved = movedOf(r.base.files["theme.md"] ?? "", r.disk.files.get("theme.md")?.text ?? "");
   const unheld: Unheld[] = [];
   const respelled: Respelled[] = [];
   for (const change of changes) {
-    const f = heldOne(r, change, old, copies);
+    const f = heldOne(r, change, old, copies, moved);
     if (f.holds && f.spelled !== undefined) respelled.push({ change, now: f.spelled });
     if (f.holds) continue;
     const why =

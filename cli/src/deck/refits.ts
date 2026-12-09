@@ -7,14 +7,11 @@ import {
   type InchBox,
   type PieceNode,
 } from "@agentic-office/service/ao/deck";
-import { sameInch, type Change } from "./change.ts";
+import { sameBox, sameInch, type Change } from "./change.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 
 const boxText = (b: InchBox): string =>
   `x ${b.x.toFixed(2)} y ${b.y.toFixed(2)} w ${b.w.toFixed(2)} h ${b.h.toFixed(2)}`;
-
-const same = (a: InchBox, b: InchBox): boolean =>
-  sameInch(a.x, b.x) && sameInch(a.y, b.y) && sameInch(a.w, b.w) && sameInch(a.h, b.h);
 
 /** The anchors a written change placed, members of a placed group included, and the slides it laid out anew. */
 function placedBy(written: readonly Change[], pieces: ReadonlyMap<string, PieceNode>): Set<string> {
@@ -36,7 +33,8 @@ function placedBy(written: readonly Change[], pieces: ReadonlyMap<string, PieceN
   return out;
 }
 
-const byAnchor = (text: string, base: DeckBase): Map<string, PieceNode> =>
+/** A slide file's pieces, members included, by anchor. */
+export const byAnchor = (text: string, base: DeckBase): Map<string, PieceNode> =>
   new Map(
     allPieces(parseSlide(text, knownOf(base), base.layouts).pieces).flatMap((p) =>
       p.anchor === null ? [] : [[p.anchor, p] as const],
@@ -109,7 +107,7 @@ export function refitsOf(
     if (placed.has(s.anchor)) continue;
     for (const [a, p] of after) {
       const b = before.get(a);
-      if (b?.box == null || p.box === null || placed.has(a) || same(b.box, p.box)) continue;
+      if (b?.box == null || p.box === null || placed.has(a) || sameBox(b.box, p.box)) continue;
       const kept = toRows(b, p.box) ? DRAWN_THE_SAME : "";
       out.push(`- ${s.file} {${a}} ${p.label}: ${boxText(b.box)} → ${boxText(p.box)}${kept}`);
     }

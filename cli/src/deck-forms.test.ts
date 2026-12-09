@@ -1,6 +1,7 @@
-// Line forms a deck save takes, on generated decks: a chart's data labels of their own words, where a chart
-// keeps its points, a picture from an image file beside the deck, and a superscript.
-import { readFileSync, writeFileSync } from "node:fs";
+// Line forms a deck save takes, on generated decks and the starter: a chart's data labels of their own words, where a
+// chart keeps its points, a picture from an image file beside the deck, on a slide or a new slide's file, and a
+// superscript.
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pngOf } from "@agentic-office/bench/generator/pptx";
 import { afterEach, describe, expect, it } from "vitest";
@@ -77,6 +78,26 @@ describe("line forms the save accepts", () => {
       picture: /^\{[a-z0-9]+\} picture\b[^\n]* · x 1\.00 y 1\.00 w 1\.00 h 1\.00/mu.test(after),
       alt: after.includes("alt: A blue mark"),
     }).toEqual({ head: "Saved Deck.pptx: 1 change written.", picture: true, alt: true });
+  });
+
+  it("adds a picture written on a new slide's file after its title, not as the title's words", async () => {
+    const file = written("New.pptx", new Uint8Array());
+    rmSync(file);
+    await ao("new", file);
+    writeFileSync(join(dirname(file), "mark.png"), pngOf({ w: 24, h: 24, bands: ["1F4E79"] }));
+    writeFileSync(
+      join(`${file}.ao`, "slides/01a.md"),
+      '# slide · layout "Title Only"\ntitle: A mark\npicture · x 1.00 y 2.00 w 1.00 h 1.00: mark.png\n  alt: A blue mark\n',
+    );
+    const save = await ao("save", file);
+    const after = await reread(file, 2);
+    expect({
+      exit: save.exit,
+      // The title holds its words and no paragraph of the picture's line.
+      title: after.includes("A mark") && !/^ +\{[a-z0-9]+\} (?:• )?picture · /mu.test(after),
+      picture: /^\{[a-z0-9]+\} picture\b[^\n]* · x 1\.00 y 2\.00 w 1\.00 h 1\.00/mu.test(after),
+      alt: after.includes("alt: A blue mark"),
+    }).toEqual({ exit: 0, title: true, picture: true, alt: true });
   });
 
   it("writes a tab from the sign ⇥ the folder prints for one, not the sign itself", async () => {

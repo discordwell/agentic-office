@@ -98,6 +98,8 @@ export interface Layout {
   readonly files: ReadonlyMap<string, { readonly text: string; readonly editable: boolean }>;
   /** Where each chart's points come from, by its anchor: its own workbook, a linked one, none. */
   readonly charts: ReadonlyMap<string, string>;
+  /** Each slide's bands of its content area with no ink, by its anchor, which a save's receipt names. */
+  readonly bands: ReadonlyMap<string, string>;
 }
 
 function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<string, string> {
@@ -112,6 +114,7 @@ function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<strin
 export interface LaidWith {
   /** deck.md's lines of the whole deck's text after its properties, read only (departs.ts). */
   readonly deckLines: readonly string[];
+  readonly bands: ReadonlyMap<string, string>;
 }
 
 /** deck.md with `lines` after its properties' block. */
@@ -156,6 +159,7 @@ export function layoutOf(version: string, x: DeckProjection, laid: LaidWith): La
     base: { version, slides, pieces, names, bullets, layouts, files: texts },
     files,
     charts,
+    bands: laid.bands,
   };
 }
 
