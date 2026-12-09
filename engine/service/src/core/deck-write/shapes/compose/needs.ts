@@ -6,7 +6,7 @@ import type { Box, Emu } from "@agentic-office/types";
 import { fitShare, type BodyLayout } from "../../../fit/index.ts";
 import { measured, rooms, SLACK, type LineKit, type Rooms } from "../line-up.ts";
 import type { SpSpec } from "../xml.ts";
-import { cardSpec, chipSpec, frameOf, SIDE_GAP, wordsOf, type Frame, type Look } from "./card.ts";
+import { cardSpec, chipBox, chipOnly, frameOf, SIDE_GAP, wordsOf, type Frame, type Look } from "./card.ts";
 import { cellWidth, gapOf, type Part } from "./grid.ts";
 import { BASE, GAP, IN, pt, STAT_CAP } from "./looks.ts";
 import type { Piece } from "./pieces.ts";
@@ -127,7 +127,7 @@ function pending(
     list: p.arrange === "column",
     side,
   }));
-  const frames0 = pieces.map((q, i) => frameOf(q.slots, base[i] as Look, cell, q.s.geometry));
+  const frames0 = pieces.map((q, i) => frameOf(q.s, q.slots, base[i] as Look, cell));
   const top = Math.max(...frames0.map((f) => f.top));
   const bottom = Math.max(...frames0.map((f) => f.bottom));
   const frames = p.arrange === "column" ? frames0 : frames0.map((f) => ({ ...f, top, bottom }));
@@ -145,11 +145,9 @@ function pending(
     w: Math.floor(cell) as Emu,
     h: Math.floor(h) as Emu,
   };
-  const specs = pieces.map((q, i) => {
-    const look = looks[i] as Look;
-    if (q.slots.chip !== null) return chipSpec(q.slots, look, { id: 2 + i, box });
-    return cardSpec(q.s, q.slots, look, { id: 2 + i, box, frame: frames[i] as Frame });
-  });
+  const specs = pieces.map((q, i) =>
+    cardSpec(q.s, q.slots, looks[i] as Look, { id: 2 + i, box, frame: frames[i] as Frame }),
+  );
   const title = p.title === null ? null : titleSpec(p.title, at.w, k);
   return { at, pieces, looks, frames, specs, title };
 }
@@ -184,11 +182,12 @@ function sizedOf(
 ): Sized {
   const p = q.at.part;
   const lined = linedOf(q, ls);
-  // needs counts a box's insets: a card's are its frame's, a chip's its own.
+  // needs counts a box's insets: a card's are its frame's. A chip alone is its pill, which holds no text.
   const heights = ls.map((l, i) => {
     const f = q.frames[i] as Frame;
     const share = fitShare(l.metrics);
-    if (q.pieces[i]?.slots.chip != null) return Math.ceil(l.needs / share) + SLACK;
+    const piece = q.pieces[i];
+    if (piece !== undefined && chipOnly(piece.s, piece.slots)) return chipBox(q.looks[i]?.k ?? 1, 0).h;
     const text = lined === null ? l.needs - f.top - f.bottom : lined.text;
     // A marker beside the text holds the card open to its own height and padding; so does a heading beside it.
     const marker = q.looks[i]?.markerLeft === true && f.marker > 0 ? f.marker + 2 * f.vpad : 0;

@@ -4,12 +4,12 @@
 // card part fills the row's height, its words centred down its cards, so the row has one height; a timeline stays at
 // its row's top. Cards and lines go behind, everything with words or an icon in front of them. Titles and signs are
 // light on a dark slide.
-import type { Box, Emu } from "@agentic-office/types";
+import type { Box, Emu, PieceSlots } from "@agentic-office/types";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type SpSpec } from "../xml.ts";
 import { onDark, textOn, type Paint } from "../paint.ts";
-import { cardSpec, chipSpec, SIDE_GAP, sideSpec, type Frame, type Look } from "./card.ts";
-import { decorOf, type DecorKit } from "./decor.ts";
+import { cardSpec, chipOnly, SIDE_GAP, sideSpec, type Frame, type Look } from "./card.ts";
+import { chip, decorOf, type DecorKit } from "./decor.ts";
 import { box, cellsOf, gapOf, shapeOf } from "./grid.ts";
 import { BASE, GAP, IN, pt } from "./looks.ts";
 import type { Sized } from "./needs.ts";
@@ -53,9 +53,11 @@ const itemOf = (pen: Pen, sp: SpSpec, label: string, texts: readonly string[]): 
   sp,
 });
 
-function kitOf(pen: Pen, icon: string | null, badge: string | null): DecorKit {
+function kitOf(pen: Pen, icon: string | null, slots: PieceSlots | null): DecorKit {
   const w = pen.c.w;
   const slide = pen.c.at.slide.slide;
+  const badge = slots?.badge ?? null;
+  const chipped = slots?.chip ?? null;
   return {
     x: pen.c.x,
     id: pen.id,
@@ -63,6 +65,7 @@ function kitOf(pen: Pen, icon: string | null, badge: string | null): DecorKit {
     badgeInk: textOn(w, slide, { ref: "accent2" }),
     badgeWidth:
       badge === null ? 0 : lineWidth(pen.face, badge, { bold: true, pt: 100, caps: true }),
+    chipWidth: chipped === null ? 0 : lineWidth(pen.face, chipped, { bold: true, pt: 100 }),
   };
 }
 
@@ -177,8 +180,9 @@ function cards(
 /** Card i of a part in its cell, with its side heading and decor; with `fill`, its words centred down it. */
 function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box, fill: boolean): void {
   const look = s.looks[i] as Look;
-  if (q.slots.chip !== null) {
-    chip(pen, q, look, cell);
+  if (chipOnly(q.s, q.slots)) {
+    const at = { x: cell.x, y: cell.y, most: cell.w };
+    pen.front.push(...chip(kitOf(pen, null, q.slots), q.slots, look, at));
     return;
   }
   const after = s.after[i] ?? [];
@@ -206,23 +210,9 @@ function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box, fill: boolean)
     const head = sideSpec(q.slots, look, { id: pen.id(), box: at });
     pen.front.push(itemOf(pen, head, "text box", [q.slots.heading ?? ""]));
   }
-  const kit = kitOf(pen, q.icon?.name ?? null, q.slots.badge);
+  const kit = kitOf(pen, q.icon?.name ?? null, q.slots);
   pen.front.push(...decorOf(kit, q.slots, look, cell, s.frames[i] as Frame, inner));
   if (q.icon?.sent != null) pen.said.push(`icon "${q.icon.sent}" drawn as ${q.icon.name}`);
-}
-
-/** A chip: a pill sized to its words at the cell's top left. */
-function chip(pen: Pen, q: Piece, look: Look, cell: Box): void {
-  const size = pt(BASE.chip, pen.k);
-  const wide =
-    lineWidth(pen.face, q.slots.chip ?? "", { bold: true, pt: size }) * 1.04 +
-    0.5 * IN * Math.min(pen.k, 1.2);
-  const tall = size * 12_700 * 1.25 + 0.12 * IN * Math.min(pen.k, 1.2);
-  const sp = chipSpec(q.slots, look, {
-    id: pen.id(),
-    box: box(cell.x, cell.y, Math.min(cell.w, wide), tall),
-  });
-  pen.back.push(itemOf(pen, sp, "chip", [q.slots.chip ?? ""]));
 }
 
 export function drawn(c: ComposeCtx, t: Trial, pieces: readonly Piece[]): Drawn {

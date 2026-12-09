@@ -227,3 +227,15 @@ describe("a row of new cards", () => {
     expect({ cards: heights.length, heights: new Set(heights).size }).toEqual({ cards: 5, heights: 1 });
   });
 });
+
+describe("a new chip", () => {
+  it("draws every part its piece is written with, and its words fit", async () => {
+    const items = [["chip: Pilot", "label: Label on a chip"], ["chip: Live", "text: Text on a chip"], ["chip: Planned"]];
+    const { file } = await saved([rowSlide("Chips with words", items)]);
+    const text = readFileSync(slidePath(file, 2), "utf8");
+    expect({
+      words: ["Pilot", "Label on a chip", "Live", "Text on a chip", "Planned"].filter((w) => !text.includes(w)),
+      flags: text.split("\n").filter((l) => /⚑ (?:may )?overflow/u.test(l)),
+    }).toEqual({ words: [], flags: [] });
+  });
+});

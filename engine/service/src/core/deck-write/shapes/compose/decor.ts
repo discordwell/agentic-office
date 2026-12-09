@@ -1,11 +1,12 @@
 // What a composed piece draws besides its card, each in front of it in the op's group: a marker (a circle with a Lucide
-// icon or a number in it), a badge on the card's top edge, and bars at its foot. A filled shape here holds no text, and
-// every text box is unfilled, so the overlap check reads them as one piece's parts.
+// icon or a number in it), a chip above its words, a badge on the card's top edge, and bars at its foot. A filled shape
+// here holds no text, and every text box is unfilled, so the overlap check reads them as one piece's parts. A chip with
+// nothing else to draw is the same pill and words with no card.
 import type { Box, PieceSlots } from "@agentic-office/types";
 import { iconGeometry, iconStroke } from "../../../icons/index.ts";
 import type { Item } from "../told.ts";
 import { spXml, type Para, type Px, type SpSpec } from "../xml.ts";
-import { barRow, type Frame, type Look } from "./card.ts";
+import { barRow, chipBox, MARKER_GAP, type Frame, type Look } from "./card.ts";
 import { box } from "./grid.ts";
 import { BASE, IN, pt } from "./looks.ts";
 import type { Paint } from "../paint.ts";
@@ -19,6 +20,8 @@ export interface DecorKit {
   readonly badgeInk: Paint;
   /** A badge's text width at 100 pt, measured at plan. */
   readonly badgeWidth: number;
+  /** A chip's text width at 100 pt, measured at plan. */
+  readonly chipWidth: number;
 }
 
 const filled = (id: number, name: string, b: Box, fill: Paint, prst = "ellipse"): SpSpec => ({
@@ -83,6 +86,29 @@ function marker(k: DecorKit, slots: PieceSlots, look: Look, card: Box, f: Frame)
     align: "ctr",
   };
   return [circle, item(k, words(k.id(), at, para), "text box", [para.text])];
+}
+
+/** A chip at x, y, at most `most` wide: a pill in the marker's colour, and its words over it. */
+export function chip(
+  k: DecorKit,
+  slots: PieceSlots,
+  look: Look,
+  at0: { readonly x: number; readonly y: number; readonly most: number },
+): Item[] {
+  if (slots.chip === null) return [];
+  const size = chipBox(look.k, k.chipWidth);
+  const at = box(at0.x, at0.y, Math.min(size.w, at0.most), size.h);
+  const para: Para = {
+    text: slots.chip,
+    sizePt: pt(BASE.chip, look.k),
+    bold: true,
+    color: look.tone.ink,
+    align: "ctr",
+  };
+  return [
+    item(k, { ...filled(k.id(), "Rounded Rectangle", at, look.tone.marker, "roundRect"), adj: 50_000 }, "chip"),
+    item(k, words(k.id(), at, para), "text box", [slots.chip]),
+  ];
 }
 
 /** A badge centred on the card's top edge: a pill, and its words in capitals over it. */
@@ -167,8 +193,8 @@ function bars(k: DecorKit, slots: PieceSlots, look: Look, card: Box, f: Frame): 
 }
 
 /**
- * A piece's decor in front of its card: marker, badge, bars. `inner` is where its words sit when a panel centres them
- * down a taller card (draw.ts): the marker and bars go with the words, the badge stays on the card's edge.
+ * A piece's decor in front of its card: marker, chip, badge, bars. `inner` is where its words sit when they are centred
+ * down a taller card (draw.ts): the marker, chip and bars go with the words, the badge stays on the card's edge.
  */
 export function decorOf(
   k: DecorKit,
@@ -178,8 +204,17 @@ export function decorOf(
   f: Frame,
   inner: Box = card,
 ): Item[] {
+  const chipped =
+    f.chip === 0
+      ? []
+      : chip(k, slots, look, {
+          x: inner.x + f.left,
+          y: inner.y + f.top - f.chip - MARKER_GAP(look.k),
+          most: inner.w - f.left - f.right,
+        });
   return [
     ...marker(k, slots, look, inner, f),
+    ...chipped,
     ...badge(k, slots, look, card),
     ...bars(k, slots, look, inner, f),
   ];

@@ -1,7 +1,8 @@
 // A composed timeline: a numbered marker per step on a line, each step's date under its marker at the one size at which
 // every date stays on one line, and what happens under the date, every step's text from one top, so the dates sit level
 // and none breaks (and bands of white sat above and below). A step is a piece: its heading, label or first word is the
-// date, its other words under it in the order written; `icon` or `number` fills its marker, else its place in order.
+// date, its other words under it in the order written, then its chip's; `icon` or `number` fills its marker, else its
+// place in order.
 import type { Box, Emu } from "@agentic-office/types";
 import type { BodyLayout } from "../../../fit/index.ts";
 import { fitted, measured, type LineKit } from "../line-up.ts";
@@ -28,7 +29,7 @@ export interface StepsSized {
   readonly natural: number;
 }
 
-/** A step's date (its heading, else its label, else its first word), and its other words in the order written. */
+/** A step's date (its heading, else its label, else its first word), its other words in the order written, its chip's last. */
 function stepWords(p: Piece): { readonly date: string; readonly rest: readonly string[] } {
   const words = wordsOf(p.s, p.slots, false).map((w) => ({
     part: w.part,
@@ -37,7 +38,8 @@ function stepWords(p: Piece): { readonly date: string; readonly rest: readonly s
   const heading = words.findIndex((w) => w.part === "heading");
   const label = words.findIndex((w) => w.part === "label");
   const at = heading >= 0 ? heading : Math.max(0, label);
-  return { date: words[at]?.text ?? "", rest: words.filter((_, i) => i !== at).map((w) => w.text) };
+  const rest = words.filter((_, i) => i !== at).map((w) => w.text);
+  return { date: words[at]?.text ?? "", rest: p.slots.chip === null ? rest : [...rest, p.slots.chip] };
 }
 
 const column = (at: PartAt, n: number): number => at.w / n;
@@ -147,6 +149,7 @@ export function stepsItems(
       bottom: 0,
       marker: s.marker,
       bars: 0,
+      chip: 0,
     };
     const own = { ...slots, badge: null, bar: null };
     return decorOf({ ...kit, icon: icons[i] ?? null }, own, look, card, frame);

@@ -1,8 +1,8 @@
 // A composed piece's own box and text: a card whose text is its named parts and text lines in the order written,
-// set at the op's scale, with insets that keep its marker, badge and bars clear of the text; or a chip, a pill sized
-// to its words. Everything else a piece draws is decor.ts's, in front of the card in its group, so no overlap flag
-// fires on a piece's own parts (core/fit/overlap.ts never flags an unfilled member in front of its group's shape, nor
-// shapes whose meeting holds no text).
+// set at the op's scale, with insets that keep its marker, chip, badge and bars clear of the text. A chip with nothing
+// else to draw is its pill alone, with no card. Everything else a piece draws is decor.ts's, in front of the card in
+// its group, so no overlap flag fires on a piece's own parts (core/fit/overlap.ts never flags an unfilled member in
+// front of its group's shape, nor shapes whose meeting holds no text).
 import type { Box, NewShape, PieceSlots } from "@agentic-office/types";
 import { adjOf, CORNER } from "../line-up.ts";
 import type { Paint } from "../paint.ts";
@@ -40,6 +40,8 @@ export interface Frame {
   readonly marker: number;
   /** The bars' block at the card's foot, 0 for none. */
   readonly bars: number;
+  /** The chip's pill above the words, its height; 0 for none. */
+  readonly chip: number;
 }
 
 /**
@@ -52,20 +54,39 @@ export const SIDE_GAP: number = Math.round(0.3 * IN);
 
 export const markerSize = (k: number): number =>
   Math.round(MARKER * Math.min(Math.max(k, 0.8), 1.3));
-const MARKER_GAP = (k: number): number => Math.round(0.16 * IN * Math.min(k, 1.2));
+export const MARKER_GAP = (k: number): number => Math.round(0.16 * IN * Math.min(k, 1.2));
 /** One bar's label line and bar, at the scale. */
 export const barRow = (k: number): number => Math.round((0.24 + 0.26) * IN * Math.min(k, 1.3));
 
-export function frameOf(slots: PieceSlots, look: Look, width: number, geometry: string): Frame {
+/** A chip's pill at the scale: as wide as its words, `w100` wide at 100 pt, and its padding; a line and padding tall. */
+export function chipBox(k: number, w100: number): { readonly w: number; readonly h: number } {
+  const size = pt(BASE.chip, k);
+  const m = Math.min(k, 1.2);
+  return {
+    w: Math.round(((w100 * size) / 100) * 1.04 + 0.5 * IN * m),
+    h: Math.round(size * 12_700 * 1.25 + 0.12 * IN * m),
+  };
+}
+
+/** A piece with a chip and nothing else to draw: its pill alone, with no card. */
+export const chipOnly = (s: NewShape, slots: PieceSlots): boolean =>
+  slots.chip !== null &&
+  s.paragraphs.length === 0 &&
+  [slots.label, slots.heading, slots.stat, slots.icon, slots.number, slots.badge, slots.bar].every(
+    (x) => x === null,
+  );
+
+export function frameOf(s: NewShape, slots: PieceSlots, look: Look, width: number): Frame {
   const { k } = look;
   const pad = look.tone.bare
     ? 0
     : Math.min(Math.round(PAD * Math.min(k, 1.3)), Math.round(width / 10));
   const vpad = look.list ? Math.round(pad * LIST_PAD) : pad;
-  const corner = geometry === "roundRect" && !look.tone.bare ? CORNER : 0;
+  const corner = s.geometry === "roundRect" && !look.tone.bare ? CORNER : 0;
   const marker = slots.icon !== null || slots.number !== null ? markerSize(k) : 0;
   const room = marker === 0 ? 0 : marker + MARKER_GAP(k);
   const badge = slots.badge === null ? 0 : Math.round(0.08 * IN);
+  const chip = slots.chip === null || chipOnly(s, slots) ? 0 : chipBox(k, 0).h;
   const values = slots.bar === null ? 0 : slots.bar.of === null ? slots.bar.values.length : 1;
   const bars =
     values === 0
@@ -74,12 +95,13 @@ export function frameOf(slots: PieceSlots, look: Look, width: number, geometry: 
   return {
     pad,
     vpad,
-    top: vpad + corner + badge + (look.markerLeft ? 0 : room),
+    top: vpad + corner + badge + (look.markerLeft ? 0 : room) + (chip === 0 ? 0 : chip + MARKER_GAP(k)),
     left: pad + corner + (look.markerLeft ? room : 0) + look.side,
     right: pad + corner,
     bottom: vpad + corner + (bars === 0 ? 0 : bars + MARKER_GAP(k)),
     marker,
     bars,
+    chip,
   };
 }
 
@@ -192,35 +214,5 @@ export function sideSpec(
     anchor: "t",
     textBox: true,
     insets: { l: 0, t: 0, r: 0, b: 0 },
-  };
-}
-
-/** A chip: a pill with its words, `width` wide, its text centred. */
-export function chipSpec(
-  slots: PieceSlots,
-  look: Look,
-  at: { readonly id: number; readonly box: Box },
-): SpSpec {
-  const pad = Math.round(0.16 * IN * Math.min(look.k, 1.2));
-  return {
-    id: at.id,
-    name: `Rounded Rectangle ${at.id - 1}`,
-    prst: "roundRect",
-    box: at.box,
-    fill: look.tone.bare ? { ref: "bg2" } : look.tone.fill,
-    line: look.tone.line,
-    paras: [
-      {
-        text: slots.chip ?? "",
-        sizePt: pt(BASE.chip, look.k),
-        bold: true,
-        color: look.tone.bare ? { ref: "tx2" } : look.tone.strong,
-        align: "ctr",
-      },
-    ],
-    anchor: "ctr",
-    textBox: false,
-    insets: { l: pad, t: Math.round(pad / 3), r: pad, b: Math.round(pad / 3) },
-    adj: 50_000,
   };
 }
