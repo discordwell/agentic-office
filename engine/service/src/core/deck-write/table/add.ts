@@ -1,6 +1,6 @@
 // add_table: a table on a slide, in the place of the empty content placeholder the op names or the slide holds, or in
-// the box it sends, else in the master's content area; with no box sent, in the part of that place no other piece's ink
-// reaches, refused when it is taller than that part. Its cells take the deck's table look (look.ts), its columns
+// the box it sends, else in the master's content area; with no box sent, in the largest part of that place no other
+// piece's ink reaches that holds it, refused when it is taller than every such part. Its cells take the deck's table look (look.ts), its columns
 // are sized to their text and its rows to their lines (measure.ts), and the receipt says whether the table fits its
 // box or by how much it does not. The placeholder it fills goes, and the table takes its p:ph, as PowerPoint writes a
 // table inserted into a content placeholder. A composed op's table part is measured and written by the same two
@@ -279,7 +279,14 @@ export function writeTable(
 export function planAddTable(w: DeckWork, op: Add, index: number, id: OpId): RefusalReason | null {
   const placed = targetOf(w, op, index);
   if ("code" in placed) return placed;
-  const target = op.box === null ? clearOf(w, placed, index) : placed;
+  const height = (at: Placed): number | null => {
+    const m = measureTable(w, at, op, null, index);
+    return "code" in m ? null : m.heights.reduce((a, h) => a + h, 0);
+  };
+  const target =
+    op.box === null
+      ? clearOf(w, placed, index, (at) => (height(at) ?? Infinity) <= at.box.h)
+      : placed;
   if ("code" in target) return target;
   const m = measureTable(w, target, op, null, index);
   if ("code" in m) return m;

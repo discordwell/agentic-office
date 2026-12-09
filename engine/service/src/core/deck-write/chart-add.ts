@@ -1,6 +1,6 @@
 // add_chart: a new bar, column, line, pie or scatter chart on a slide, in an empty placeholder of the slide (which it
 // takes the place of, as PowerPoint puts a chart into a content placeholder) or at a box; with neither named, in the
-// part of its place no other piece's ink reaches, refused where that part is lower than a chart's least height. Its
+// largest part of its place no other piece's ink reaches that holds a chart's least size, refused where none does. Its
 // part comes from core/charts' new chart, in the theme's accents and body face; its workbook is the workbook core's
 // starter with the categories and series written by the cell writer. A text placeholder that is not a content one
 // gives only its box. Its number format, its labels and its title's unit follow chart-look.ts.
@@ -24,7 +24,7 @@ import { xlsxStarter } from "../starters/xlsx.ts";
 import { escapeAttribute } from "../xml/escape.ts";
 import { likeChart, type LikeChart } from "./chart-like.ts";
 import { chartLook, drawable, type ChartLook } from "./chart-look.ts";
-import { CLEAR, crowdedBy, freePart } from "./content-area.ts";
+import { CLEAR, crowdedBy, freeParts } from "./content-area.ts";
 import { deletePiece } from "./delete.ts";
 import { relType } from "./parts.ts";
 import { wrongUnit } from "./target.ts";
@@ -132,14 +132,20 @@ function placeOf(w: DeckWork, slide: SlideUnit, op: AddOp): Place | RefusalReaso
 
 /** A chart's least height: its plot, its axis labels and its legend. */
 export const MIN_CHART: number = Math.round(2.4 * 914_400);
+/** A chart's least width: its value axis' labels beside a plot as wide as it is high. */
+const MIN_CHART_W = MIN_CHART;
 
-/** The part of the chart's place no other piece's ink reaches, or the refusal when that part is lower than MIN_CHART. */
+/**
+ * The largest part of the chart's place no other piece's ink reaches that holds a chart's least width and height, or
+ * the refusal, named by the largest part, when none does.
+ */
 function clearPlace(w: DeckWork, slide: SlideUnit, p: Place, index: number): Place | RefusalReason {
   const taken = p.ph === null || p.ph.i < 0 ? null : { path: [p.ph.i] };
-  const box = freePart(w, { slide, box: p.box, placeholder: taken }, CLEAR);
-  if (box === p.box) return p;
-  if (box !== null && box.h >= MIN_CHART) return { ...p, box };
-  return crowdedBy(box ?? { ...p.box, h: 0 as Emu }, index, "a chart", MIN_CHART);
+  const parts = freeParts(w, { slide, box: p.box, placeholder: taken }, CLEAR);
+  if (parts[0] === p.box) return p;
+  const box = parts.find((b) => b.w >= MIN_CHART_W && b.h >= MIN_CHART);
+  if (box !== undefined) return { ...p, box };
+  return crowdedBy(parts[0] ?? { ...p.box, h: 0 as Emu }, index, "a chart", MIN_CHART, MIN_CHART_W);
 }
 
 /** The new workbook: the starter with the block's cells written by the workbook core. */

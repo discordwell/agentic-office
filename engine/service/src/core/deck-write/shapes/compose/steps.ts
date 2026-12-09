@@ -1,14 +1,15 @@
 // A composed timeline: a numbered marker per step on a line, each step's date under its marker at the largest size,
-// down to the floor a card's text keeps, at which every date stays on one line, and what happens under the date, every
-// step's text from one top, so the dates sit level and none breaks (and bands of white sat above and below). A step is
-// a piece: its heading, label or first word is the date, its other words under it in the order written, then its
-// chip's; `icon` or `number` fills its marker, else its place in order; its badge sits above its marker.
+// down to the deck's floor for a card's words (pieces/house.ts), at which every date stays on one line, and what
+// happens under the date, every step's text from one top, so the dates sit level and none breaks (and bands of white
+// sat above and below). A step is a piece: its heading, label or first word is the date, its other words under it in
+// the order written, then its chip's; `icon` or `number` fills its marker, else its place in order; its badge sits
+// above its marker.
 import type { Box, Emu } from "@agentic-office/types";
 import type { BodyLayout } from "../../../fit/index.ts";
 import { fitted, measured, type LineKit } from "../line-up.ts";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type Para, type SpSpec } from "../xml.ts";
-import { SMALLEST_BODY_PT } from "../../../pieces/dense.ts";
+import { houseFloor } from "../../../pieces/house.ts";
 import { MARKER_GAP, markerSize, wordsOf } from "./card.ts";
 import { badgeAt, badgeH, decorOf, type DecorKit } from "./decor.ts";
 import { box } from "./grid.ts";
@@ -88,7 +89,7 @@ export function stepsNeeds(
   const n = pieces.length;
   const width = column(at, n) - GAP;
   const datePt = Math.max(
-    SMALLEST_BODY_PT,
+    houseFloor(kit.w.state.deck),
     oneLineSize(
       face,
       pieces.map((p) => stepWords(p).date),

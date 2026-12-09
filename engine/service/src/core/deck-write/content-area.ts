@@ -1,7 +1,7 @@
 // Where a new table or new shapes go when the call sends no box: the place of the empty content placeholder the
 // call names or the slide holds, obj before tbl before body, which they then take; else the master's content
-// area, its body placeholder's box. New shapes, tables and charts take the part of that place no other piece's ink
-// reaches (clearOf), and are refused where that part is too small for them.
+// area, its body placeholder's box. New shapes, tables and charts take the largest part of that place no other piece's
+// ink reaches that they fit (clearOf), and are refused where none is large enough for them.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import { fitSlide, intersect, isBackground, type PieceExtent } from "../fit/index.ts";
@@ -50,7 +50,7 @@ export interface Placed {
   readonly placeholder: PieceUnit | null;
   readonly box: Box;
   readonly where: string;
-  /** The box is the part of the place that other pieces' ink leaves free (freePart). */
+  /** The box is a part of the place that other pieces' ink leaves free (freeParts). */
   readonly narrowed: boolean;
 }
 
@@ -114,19 +114,19 @@ function gaps(
   return out.filter(([a, b]) => b > a);
 }
 
-/** A place freePart narrows: its slide, its box, and the placeholder that the new piece takes, whose text is not ink. */
+/** A place freeParts narrows: its slide, its box, and the placeholder that the new piece takes, whose text is not ink. */
 export type FreeAt = Pick<Placed, "slide" | "box"> & {
   readonly placeholder: Pick<PieceUnit, "path"> | null;
 };
 
 /**
- * The part of a placed area new pieces take: the largest band across its whole width, or column down its whole
- * height, that holds no ink of the slide's other pieces and keeps `gap` from it (of two as large, a band, the upper or
- * left one); the area itself when no ink reaches it; null when no part is left. Ink is the fit's: the lines a text
- * covers, the whole box of a picture, chart, table, or filled or outlined shape. The placeholder the pieces take and a
- * backdrop behind the slide hold none.
+ * The parts of a placed area new pieces may take, largest first: each band across its whole width, or column down its
+ * whole height, that holds no ink of the slide's other pieces and keeps `gap` from it (of two as large, a band, the
+ * upper or left one); the area itself alone when no ink reaches it; none when no part is left. Ink is the fit's: the
+ * lines a text covers, the whole box of a picture, chart, table, or filled or outlined shape. The placeholder the
+ * pieces take and a backdrop behind the slide hold none.
  */
-export function freePart(w: DeckWork, at: FreeAt, gap: number): Box | null {
+export function freeParts(w: DeckWork, at: FreeAt, gap: number): readonly Box[] {
   const deck = w.state.deck;
   const size = { cx: deck.size.cx, cy: deck.size.cy };
   const taken = at.placeholder?.path.join(",");
@@ -138,7 +138,7 @@ export function freePart(w: DeckWork, at: FreeAt, gap: number): Box | null {
     const i = intersect(a, b);
     return i === null ? [] : [i];
   });
-  if (hits.length === 0) return a;
+  if (hits.length === 0) return [a];
   const parts: Box[] = [
     ...gaps(
       hits.map((i) => [i.y, i.y + i.h] as const),
@@ -161,10 +161,8 @@ export function freePart(w: DeckWork, at: FreeAt, gap: number): Box | null {
       w: (x1 - x0) as Emu,
     })),
   ];
-  return parts.reduce<Box | null>(
-    (m, b) => (b.w * b.h > (m === null ? 0 : m.w * m.h) ? b : m),
-    null,
-  );
+  // A stable sort keeps the band, the upper or left one, first among parts as large.
+  return parts.sort((x, y) => y.w * y.h - x.w * x.h);
 }
 
 const inches = (e: number): string => (e / 914_400).toFixed(2);
@@ -172,11 +170,26 @@ const inches = (e: number): string => (e / 914_400).toFixed(2);
 /** The space kept between a new piece and the slide's other pieces' ink: the composer's gap between pieces. */
 export const CLEAR: number = Math.round(0.25 * 914_400);
 
-/** The place's part that no other piece's ink reaches, or the refusal when none is left. */
-export function clearOf(w: DeckWork, at: Placed, index: number): Placed | RefusalReason {
-  const box = freePart(w, at, CLEAR);
-  if (box === at.box) return at;
-  if (box === null)
+/**
+ * The place's part that no other piece's ink reaches: the largest that `fits` holds, else the largest, which the
+ * caller refuses with its own measure; or the refusal when no part is left.
+ */
+export function clearOf(
+  w: DeckWork,
+  at: Placed,
+  index: number,
+  fits: (p: Placed) => boolean = () => true,
+): Placed | RefusalReason {
+  const boxes = freeParts(w, at, CLEAR);
+  if (boxes[0] === at.box) return at;
+  const parts = boxes.map((box) => ({
+    ...at,
+    box,
+    where: `${at.where}, in its part clear of the slide's other pieces (y ${inches(box.y)} to ${inches(box.y + box.h)} in)`,
+    narrowed: true,
+  }));
+  const part = parts.find(fits) ?? parts[0];
+  if (part === undefined)
     return {
       code: "invalid_input",
       issues: [
@@ -188,21 +201,26 @@ export function clearOf(w: DeckWork, at: Placed, index: number): Placed | Refusa
         },
       ],
     };
-  const where = `${at.where}, in its part clear of the slide's other pieces (y ${inches(box.y)} to ${inches(box.y + box.h)} in)`;
-  return { ...at, box, where, narrowed: true };
+  return part;
 }
 
-/** The refusal of a new piece that needs `need` EMU of height where the part of its place left free, `b`, has less. */
-export function crowdedBy(b: Box, index: number, what: string, need: number): RefusalReason {
+/**
+ * The refusal of a new piece that needs `need` EMU of height, and `wide` of width, where the part of its place left
+ * free, `b`, has less.
+ */
+export function crowdedBy(
+  b: Box,
+  index: number,
+  what: string,
+  need: number,
+  wide = 0,
+): RefusalReason {
+  const problem =
+    b.h >= need && b.w < wide
+      ? `${what} needs ${inches(wide)} in of width, and the slide's other pieces leave a part ${inches(b.w)} in wide free (x ${inches(b.x)} to ${inches(b.x + b.w)} in)`
+      : `${what} needs ${inches(need)} in, and the slide's other pieces leave ${inches(b.h)} in of its place free (y ${inches(b.y)} to ${inches(b.y + b.h)} in)`;
   return {
     code: "invalid_input",
-    issues: [
-      {
-        path: `ops[${index}]`,
-        problem: `${what} needs ${inches(need)} in, and the slide's other pieces leave ${inches(b.h)} in of its place free (y ${inches(b.y)} to ${inches(b.y + b.h)} in)`,
-        expected: CROWDED,
-        didYouMean: null,
-      },
-    ],
+    issues: [{ path: `ops[${index}]`, problem, expected: CROWDED, didYouMean: null }],
   };
 }

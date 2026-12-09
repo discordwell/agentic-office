@@ -186,7 +186,7 @@ function lookText(f: LookFlag): string {
     case "same_notes":
       return `⚑ word for word the notes of slide ${f.slide}: write what the speaker says on this slide`;
     case "dense_pieces":
-      return `⚑ its pieces' words are ${f.pt} pt, under the 14 pt a slide's smallest text takes: split the slide in two, or drop a row of pieces`;
+      return `⚑ its pieces' words are ${f.pt} pt, under the ${f.floor} pt a card's words take at the least: split the slide in two, or drop a row of pieces`;
     case "bare_axis":
       return `⚑ its value axis shows bare numbers such as ${f.shows}: deck.chart's numberFormat on it gives them separators and a currency sign`;
     case "off_layout":

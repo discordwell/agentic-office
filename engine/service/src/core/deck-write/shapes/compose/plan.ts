@@ -1,19 +1,19 @@
-// A composed op planned: its pieces resolved, their default tone the deck's own boxes' (house.ts), then one type scale
-// for the whole op, the largest of looks.ts's SCALES, up to the slide's own text size (topScale), at which every row's
-// parts need no more than the area's height (and, where one exists, at which no heading or label leaves one short word
-// alone); then a panel's own type grown to its row (panels.ts), and the rows drawn (draw.ts). A table or chart part
-// (frames.ts) is measured at each scale with the pieces and written after them. Pieces that need more than their place
-// at the smallest scale are refused with what to write instead, never set smaller.
+// A composed op planned: its pieces resolved, their default tone the deck's own boxes' (pieces/house.ts), then one type
+// scale for the whole op, the largest of looks.ts's scalesFor, from the slide's own text size (topScale) down to the
+// deck's floor, at which every row's parts need no more than the area's height (and, where one exists, at which no
+// heading or label leaves one short word alone); then a panel's own type grown to its row (panels.ts), and the rows
+// drawn (draw.ts). A table or chart part (frames.ts) is measured at each scale with the pieces and written after them.
+// Pieces that need more than their place at the floor are refused with what to write instead, never set smaller.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { CROWDED } from "../../content-area.ts";
 import { measured, type Laid, type LineKit } from "../line-up.ts";
 import { drawn, type Drawn } from "./draw.ts";
 import { frameNeeds, frameProblem, isFramePart, type FrameAt, type FrameSized } from "./frames.ts";
 import { across, partsOf, type Part } from "./grid.ts";
-import { BASE, GAP, pt, SCALES, topScale } from "./looks.ts";
+import { BASE, GAP, pt, scalesFor, topScale } from "./looks.ts";
 import type { ComposeCtx, RowSized, Trial } from "./model.ts";
 import { cardNeeds, type PartAt, type Sized } from "./needs.ts";
-import { houseTone } from "./house.ts";
+import { houseTone } from "../../../pieces/house.ts";
 import { panelsUp } from "./panels.ts";
 import { partProblem, piecesOf, type Piece } from "./pieces.ts";
 import { stepsNeeds, type StepsSized } from "./steps.ts";
@@ -85,11 +85,14 @@ function trial(
 }
 
 /**
- * The scale chosen: the largest up to `top` that fits, a smaller one near it when that one leaves a word alone; the
+ * The scale chosen of `scales`: the largest that fits, a smaller one near it when that one leaves a word alone; the
  * floor's trial when none fits, which the plan refuses.
  */
-function choose(run: (k: number) => Trial | string, height: number, top: number): Trial | string {
-  const scales = SCALES.filter((k) => k <= top);
+function choose(
+  run: (k: number) => Trial | string,
+  height: number,
+  scales: readonly number[],
+): Trial | string {
   const fits = (t: Trial | string): t is Trial => typeof t !== "string" && t.total <= height;
   let at = scales.length - 1;
   let best = run(scales[at] ?? 1);
@@ -118,12 +121,12 @@ const FEWER_WORDS =
  * Why the pieces are not written: at the floor's type they need more than their place, or than the part of it that
  * other pieces leave free.
  */
-function tooTall(c: ComposeCtx, need: number): RefusalReason {
+function tooTall(c: ComposeCtx, need: number, floor: number): RefusalReason {
   const b = c.at.box;
   const span = `(y ${inches(b.y)} to ${inches(b.y + b.h)} in)`;
   const problem = c.at.narrowed
     ? `the pieces need ${inches(need)} in at their smallest type, and the slide's other pieces leave ${inches(b.h)} in of their place free ${span}`
-    : `the pieces need ${inches(need)} in with their text at ${pt(BASE.text, SCALES.at(-1) ?? 1)} pt, the least it takes, and their place is ${inches(b.h)} in high ${span}`;
+    : `the pieces need ${inches(need)} in with their text at ${pt(BASE.text, floor)} pt, the least it takes, and their place is ${inches(b.h)} in high ${span}`;
   return {
     code: "invalid_input",
     issues: [
@@ -151,6 +154,19 @@ function layoutOf(c: ComposeCtx, parts: readonly Part[]): PartAt[][] {
   });
 }
 
+/**
+ * Whether the op's pieces fit its place with their text at the floor, the least the plan sets them at; true where the
+ * plan refuses them for another reason, which it then names.
+ */
+export function composedFits(c: ComposeCtx): boolean {
+  const parts = partsOf(c.op.rows ?? []);
+  const house = houseTone(c.w.state.deck);
+  const pieces = piecesOf(c.w, c.at.slide.slide, c.op.shapes, parts, c.index, house);
+  const floor = scalesFor(c.w, c.at).at(-1) ?? 1;
+  const t = Array.isArray(pieces) ? trial(c, layoutOf(c, parts), pieces, floor) : null;
+  return t === null || typeof t === "string" || t.total <= c.at.box.h;
+}
+
 /** The composed op's items, lined up, with the receipt's lines, and its tables and charts to write; or the refusal. */
 export function planComposed(
   c: ComposeCtx,
@@ -163,7 +179,8 @@ export function planComposed(
   if (!Array.isArray(pieces)) return pieces;
   const layout = layoutOf(c, parts);
   const top = topScale(c.w, c.at);
-  const t = choose((k) => trial(c, layout, pieces, k), c.at.box.h, top);
+  const scales = scalesFor(c.w, c.at);
+  const t = choose((k) => trial(c, layout, pieces, k), c.at.box.h, scales);
   if (typeof t === "string")
     return {
       code: "invalid_input",
@@ -176,8 +193,9 @@ export function planComposed(
         },
       ],
     };
-  // Smaller type would not read from the back of a room; in a narrowed place the block would cover other pieces.
-  if (t.total > c.at.box.h) return tooTall(c, t.total);
+  // Type under the floor would not read from the back of a room, or would be smaller than the deck's own cards'; in a
+  // narrowed place the block would cover other pieces.
+  if (t.total > c.at.box.h) return tooTall(c, t.total, scales.at(-1) ?? 1);
   const d: Drawn = drawn(c, panelsUp(c, t, pieces, top), pieces);
   const own =
     house !== null &&

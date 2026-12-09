@@ -1,14 +1,16 @@
-// A new deck's pieces drawn as designed: a card's text never under the floor (14 pt, pieces/dense.ts), words that do not
-// fit there named as a line not written; a timeline step marked `tone: accent` in the deck's second colour, its words
-// in the slide's own and its badge above its marker; a pieces block `beside` the content's on a new slide; deck.md's
+// A new deck's pieces drawn as designed: a card's text never under the floor (14 pt, pieces/dense.ts; on a deck with
+// cards of its own, the size their words take), words that do not fit there named as a line not written; a timeline
+// step marked `tone: accent` in the deck's second colour, its words in the slide's own and its badge above its marker; a pieces block `beside` the content's on a new slide; deck.md's
 // footer on every slide whose layout has one; and a new table or chart with no box in the part of its place other
 // pieces leave free. Expected values are the rules' sizes, the theme's colours as theme.md lists them, and the boxes
 // the folder reads back.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ao, slidePath } from "./testing/deck-folder.ts";
+import { ao, pieceAdded, slidePath } from "./testing/deck-folder.ts";
+import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
+import { bandPng } from "./testing/png.ts";
 
 afterEach(removeCopies);
 
@@ -93,6 +95,69 @@ describe("a card's text", () => {
       cards: 6,
       least: true,
     });
+  });
+});
+
+const EMU = 914_400;
+/** A card of the deck's own: a rounded box in accent1, its heading and its words 11 pt, as another tool draws one. */
+const ownCard = (i: number): string => {
+  const run = (words: string, bold: boolean): string =>
+    `<a:r><a:rPr lang="en-US" sz="1100"${bold ? ' b="1"' : ""} dirty="0"><a:solidFill><a:schemeClr val="bg1"/></a:solidFill></a:rPr><a:t>${words}</a:t></a:r>`;
+  return `<p:sp><p:nvSpPr><p:cNvPr id="${80 + i}" name="Card ${i}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${Math.round((0.5 + 3.1 * i) * EMU)}" y="${Math.round(4.2 * EMU)}"/><a:ext cx="${Math.round(2.8 * EMU)}" cy="${Math.round(1.8 * EMU)}"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="t"/><a:lstStyle/><a:p>${run(`Card ${i}`, true)}</a:p><a:p>${run("A short line of the deck's own card words.", false)}</a:p></p:txBody></p:sp>`;
+};
+/** The size the deck's own cards set their words at. */
+const CARD_PT = 11;
+
+/** python-pptx's deck with three cards of its own on its third slide, then `slide` added after it and saved. */
+async function ownCardsDeck(slide: string): Promise<{ file: string; text: string }> {
+  const fixture = readFileSync(join(import.meta.dirname, "testing/python-pptx-notes.pptx"));
+  const bytes = partsRewritten(
+    fixture,
+    (d) => {
+      const third = d.slides[2];
+      return third === undefined ? [] : [third.part];
+    },
+    (xml) => xml.replace("</p:spTree>", `${[0, 1, 2].map(ownCard).join("")}</p:spTree>`),
+  );
+  const file = written("Theirs.pptx", bytes);
+  await ao("open", file);
+  writeFileSync(join(`${file}.ao`, "slides/03a.md"), slide);
+  return { file, text: (await ao("save", file)).text };
+}
+
+describe("new cards on a deck with cards of its own", () => {
+  const cards = (n: number, words: string): string =>
+    `# slide · layout "Title and Content"\ntitle: Points\ncontent: pieces · grid 3\n${Array.from(
+      { length: n },
+      (_, i) => `- heading: Point ${i + 1}\n  text: ${words}`,
+    ).join("\n")}\n`;
+
+  it("take the deck's card size as their floor: words that need less than 14 pt are drawn, at it or larger", async () => {
+    const { file, text } = await ownCardsDeck(cards(6, LONG));
+    const sizes = lines(file, 4).flatMap((l) =>
+      / rounded rectangle · .* · text /u.test(l)
+        ? [Number(/ · text ([\d.]+)(?:–[\d.]+)? pt/u.exec(l)?.[1])]
+        : [],
+    );
+    expect({
+      written: !/Not written/u.test(text),
+      flagged: /⚑ its pieces' words are/u.test(text),
+      cards: sizes.length,
+      atFloor: Math.min(...sizes) >= CARD_PT,
+      underFourteen: Math.min(...sizes) < FLOOR_PT,
+    }).toEqual({ written: true, flagged: false, cards: 6, atFloor: true, underFourteen: true });
+  });
+
+  it("that do not fit at it are a line not written, with what to write instead", async () => {
+    const { file, text } = await ownCardsDeck(cards(9, LONG));
+    const m = /^- slides\/03a\.md line 3: .*Not written: the pieces need [\d.]+ in with their text at ([\d.]+) pt.*expected fewer words a piece/mu.exec(
+      text,
+    );
+    expect({
+      named: m !== null,
+      atFloor: Number(m?.[1]) >= CARD_PT && Number(m?.[1]) < FLOOR_PT,
+      drawn: lines(file, 4).some((l) => / group "Pieces"/u.test(l)),
+    }).toEqual({ named: true, atFloor: true, drawn: false });
   });
 });
 
@@ -250,6 +315,47 @@ describe("a new table or chart with no box", () => {
       below: words !== null && table !== null && table.y >= words.y + 0.25,
     }).toEqual({ written: true, below: true });
   });
+
+  it.each([
+    // A chart's least side: 2.40 in, its plot, axis labels and legend.
+    [
+      "chart",
+      'chart column\n  categories: A · B · C\n  series "Cost": 62000 · 96500 · 412000',
+      / chart, /u,
+      2.4,
+    ],
+    [
+      "table",
+      `table\n  | Option | Cost |\n${Array.from({ length: 9 }, (_, i) => `  | Option ${i + 1} | $${i + 1}0,000 |`).join("\n")}`,
+      / table \d+ × \d+ · /u,
+      0,
+    ],
+  ])(
+    "takes a part of its place it fits, where the largest part is too low for it: a %s",
+    async (_, block, kind, side) => {
+      // A 4:3 picture across the top middle of the content area (x 0.60 y 1.85 w 12.13 h 4.70) leaves a band 2.36 in
+      // high under it, and a column 4.42 in wide and 4.70 in high on each side.
+      const { file } = await newDeck([`# slide · layout "Title and Content"\ntitle: A picture above\n`]);
+      writeFileSync(join(dirname(file), "band.png"), bandPng(40, 30, 0, 0));
+      pieceAdded(file, 2, "picture · x 5.27 y 1.85 w 2.79 h 2.09: band.png\n  alt: A band");
+      await ao("save", file);
+      pieceAdded(file, 2, block);
+      const { text } = await ao("save", file);
+      const ls = lines(file, 2);
+      const pic = boxOf(ls.find((l) => / picture /u.test(l)) ?? "");
+      const b = boxOf(ls.find((l) => kind.test(l)) ?? "");
+      const apart =
+        pic !== null &&
+        b !== null &&
+        (b.x + b.w <= pic.x || b.x >= pic.x + pic.w || b.y >= pic.y + pic.h);
+      expect({
+        written: !/Not written/u.test(text),
+        drawn: b !== null,
+        apart,
+        least: (b?.w ?? 0) >= side && (b?.h ?? 0) >= side,
+      }).toEqual({ written: true, drawn: true, apart: true, least: true });
+    },
+  );
 
   it("is a line not written where that part is lower than a chart needs", async () => {
     const { file, text } = await underWords(

@@ -14,6 +14,7 @@ import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
 import { pictureAside } from "./aside.ts";
 import { wideColumn } from "./columns.ts";
 import { densePieces } from "./dense.ts";
+import { houseFloor } from "./house.ts";
 import { halfEmpty, smallType, titleBreak } from "./look.ts";
 import { hasText } from "./members.ts";
 import { sparseBox } from "./sparse.ts";
@@ -146,7 +147,7 @@ function lookFlags(
   }
   const sparse = sparseBox(slide, bodies);
   if (sparse !== null) out.get(key(sparse.path))?.flags.push(sparse.flag);
-  const dense = densePieces(slide);
+  const dense = densePieces(slide, houseFloor(deck));
   if (dense !== null) out.get(key([dense.index]))?.flags.push(dense.flag);
 }
 

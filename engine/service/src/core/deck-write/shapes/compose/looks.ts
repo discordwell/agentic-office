@@ -3,6 +3,7 @@
 // follows the fill: dark text on a light fill, light text on a dark one. On a dark slide (a starter's closing slide) a
 // card is accent1, an emphasised one light, and bare text light.
 import type { PieceTone } from "@agentic-office/types";
+import { houseFloor } from "../../../pieces/house.ts";
 import { effectiveRun, type SlideModel } from "../../../pml/index.ts";
 import type { Placed } from "../../content-area.ts";
 import type { DeckWork } from "../../work.ts";
@@ -22,11 +23,10 @@ export const BASE = {
   step: 18,
 } as const;
 /**
- * The factors tried, largest first: text from 24 pt down to 15 pt, the last step at or over the 14 pt of
- * pieces/dense.ts's SMALLEST_BODY_PT, the least a card's text reads at from the back of a room. Pieces that do not
- * fit at the last are refused (plan.ts).
+ * The factors, largest first: text from 24 pt down to 10.5 pt. An op takes those of scalesFor, down to its deck's
+ * floor; pieces that do not fit at the last of them are refused (plan.ts).
  */
-export const SCALES: readonly number[] = [1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 1];
+export const SCALES: readonly number[] = [1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 1, 0.9, 0.8, 0.7];
 /** The most a figure grows to, in points, however much room it has. */
 export const STAT_CAP: number = 66;
 
@@ -51,6 +51,17 @@ export function topScale(w: DeckWork, at: Placed): number {
       ? BASE.text * 1.6
       : effectiveRun(w.state.deck, at.slide.slide, { piece: ph.path }, 0, 0).sizePt;
   return Math.min(1.6, Math.max(1, size / BASE.text));
+}
+
+/**
+ * The scales an op takes on its place, largest first: up to topScale, down to the last whose text is at the deck's
+ * floor or over (pieces/house.ts: 14 pt, or the least the deck's own cards take), the top's own at least.
+ */
+export function scalesFor(w: DeckWork, at: Placed): readonly number[] {
+  const top = topScale(w, at);
+  const allowed = SCALES.filter((k) => k <= top);
+  const floor = Math.min(houseFloor(w.state.deck), pt(BASE.text, allowed[0] ?? 1));
+  return allowed.filter((k) => pt(BASE.text, k) >= floor);
 }
 
 /** The colours of one tone on one slide. */

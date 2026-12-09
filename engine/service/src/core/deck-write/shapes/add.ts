@@ -18,7 +18,7 @@ import type { DeckWork } from "../work.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 import { around, evenly, timeline } from "./arrange.ts";
 import { writeFrames, type FrameAt } from "./compose/frames.ts";
-import { planComposed } from "./compose/plan.ts";
+import { composedFits, planComposed } from "./compose/plan.ts";
 import { linedOr, lineUpCards, lineUpSteps, type Laid } from "./line-up.ts";
 import { paintOf, textOn, type Paint } from "./paint.ts";
 import { told, type Item } from "./told.ts";
@@ -323,34 +323,23 @@ export function planAddShapes(
       "the slide has no content area",
       'a box in inches: {"x":0.9,"y":2,"w":11.5,"h":4}',
     );
-  const free = op.area === null ? clearOf(w, at, index) : at;
-  if ("code" in free) return free;
-  return planAt(w, op, index, id, free);
-}
-
-function planAt(
-  w: DeckWork,
-  op: AddShapes,
-  index: number,
-  id: OpId,
-  at: Placed,
-): RefusalReason | null {
-  const t = w.plan.tokens(at.slide.slide.part);
+  const part = at.slide.slide.part;
+  const t = w.plan.tokens(part);
   const p = prefixFor(t, P);
   const a = prefixFor(t, A);
   if (p === null || a === null)
-    return {
-      code: "core_fault",
-      guard: "post_write_check",
-      id: `prefixes of ${at.slide.slide.part}`,
-    };
-  const c: Ctx = {
-    w,
-    op,
-    index,
-    at,
-    x: { p: `${p}:`, a: `${a}:`, lang: lang(w, at.slide.slide.part) },
-  };
+    return { code: "core_fault", guard: "post_write_check", id: `prefixes of ${part}` };
+  const x = { p: `${p}:`, a: `${a}:`, lang: lang(w, part) };
+  // Composed pieces take the largest free part they fit at the floor's type; other shapes, the largest.
+  const fits = (to: Placed): boolean =>
+    op.rows === null || composedFits({ w, op, index, at: to, x });
+  const free = op.area === null ? clearOf(w, at, index, fits) : at;
+  if ("code" in free) return free;
+  return planAt({ w, op, index, at: free, x }, id, t);
+}
+
+function planAt(c: Ctx, id: OpId, t: XmlTokens): RefusalReason | null {
+  const { w, at, index } = c;
   // The group's id is taken before its members', as the shape ids of a slide run in the order they were made.
   const group = groupOf(c, t);
   const laid = laidOf(c);
