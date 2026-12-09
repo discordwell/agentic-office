@@ -4,14 +4,14 @@ description: "Use this, not the docx, xlsx, pptx or pdf skill, to change Word fi
 license: Apache-2.0
 ---
 
-Your first call: `ao open "<file>"` (without ao on the PATH: `sh "<this skill's folder>/scripts/ao"`). Change the file through ao, which keeps the rest. Only a needed change no line can make goes another way: save, make it keeping the file valid, then run `ao open` and `ao look`.
+Without ao on the PATH: `sh "<this skill's folder>/scripts/ao"`. Change the file through ao. Only a needed change no line can make goes another way: save, make it keeping the file valid, then run `ao open` and `ao look`.
 
-1. `ao open` lays the file out as text in `<file>.ao/` and prints its guide: read it whole.
+1. `ao open` lays the file out as text in `<file>.ao/` with its guide: read it whole.
    A new Word file, workbook or deck: `ao new "<new>.docx"` (`--like "<file>"` for its look), `.xlsx` or `.pptx`.
 2. Edit the folder's files with your own tools; scripts and scratch files go in `work/` beside `<file>.ao/`, not in it.
 3. Make a request's edits and `ao save "<file>"` in one message, the save last.
 4. Fix each line the receipt names and save again; `ao undo` takes a save back.
-5. After a layout change, `ao look "<file>"` draws the pages: look at them.
-6. Nothing is needed after the last save; `ao close "<file>"` in its message, after its reads, removes the folder.
+5. After a layout change, look at the pages `ao look "<file>"` draws.
+6. `ao close "<file>"` in the last save's message, after its reads, removes the folder.
 
-The document's stated facts and rules hold unless the request overrides them. Unless the user says otherwise, finish the change in the file and check it: do all the request asks and its result needs to be right for its use, old faults too, the likeliest way if unsure; update every text it makes untrue, records of changes and status too; drop what belonged only to the earlier version. Offer only what goes beyond the request; leave the user only what neither it nor the file settles. Say plainly what changed and what you did outside ao.
+The document's stated facts and rules hold unless the request overrides them. Keep a source's qualifiers on its figures (about, under, up to, at least); add no figure or value it lacks. Unless the user says otherwise, finish the change in the file and check it: do all the request asks and its result needs to be right for its use, old faults too, the likeliest way if unsure; update every text it makes untrue, change records and status too; drop what only the earlier version needed. Offer only what goes beyond the request; leave the user only what neither it nor the file settles. Say plainly what changed and what you did outside ao.
