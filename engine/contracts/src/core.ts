@@ -129,6 +129,8 @@ export interface ApplyContext {
   readonly displaced: readonly DisplacedOp[];
   /** The draft the batch makes. A block it deletes retires its anchor in this draft (AnchorFate). */
   readonly draft: DraftRev;
+  /** A typed tool's call: a refusal names the ways that work in tools and fields. Absent, in the core's ops. */
+  readonly words?: "tools";
 }
 /** A construct write the turn's live operations declare, which the checks take as a declared change. */
 export interface DeclaredConstruct {
