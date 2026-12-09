@@ -1,0 +1,128 @@
+// New pieces on a slide: each draws its words in the order its lines give them (a card's label, heading, stat and text
+// lines; a timeline step's words under its date), and a row of cards is as tall as its fullest card's words and
+// padding, the space left one band under it that the save's receipt names. Expected values are the lines as written,
+// the fit's own band, and the cards' boxes as the folder reads them back.
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { fitShare } from "@agentic-office/service/core/fit";
+import { ao, slidePath } from "./testing/deck-folder.ts";
+import { removeCopies, written } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+interface Read {
+  readonly line: string;
+  readonly paragraphs: string[];
+}
+
+/** Slide n's pieces as the folder reads them back: each piece's line and its paragraphs, their marks taken off. */
+function piecesOn(file: string, n: number): Read[] {
+  const out: { line: string; paragraphs: string[] }[] = [];
+  let depth = -1;
+  for (const l of readFileSync(slidePath(file, n), "utf8").split("\n")) {
+    const indent = l.length - l.trimStart().length;
+    const m = /^\{[a-z0-9]+\} (.*)$/u.exec(l.trim());
+    if (m !== null && / · x [\d.]+ y /u.test(l)) {
+      out.push({ line: l, paragraphs: [] });
+      depth = indent;
+    } else if (m !== null && indent === depth + 2)
+      out.at(-1)?.paragraphs.push((m[1] ?? "").replace(/\*/gu, ""));
+  }
+  return out;
+}
+
+/** A new deck from the starter with `slides` after its cover, saved: the deck and the save's receipt. */
+async function newDeck(slides: readonly string[]): Promise<{ file: string; text: string }> {
+  const file = written("New.pptx", new Uint8Array());
+  rmSync(file);
+  await ao("new", file);
+  slides.forEach((s, i) => writeFileSync(join(`${file}.ao`, `slides/01${"abc"[i] ?? "z"}.md`), s));
+  const saved = await ao("save", file);
+  if (saved.exit !== 0) throw new Error(saved.text);
+  return { file, text: saved.text };
+}
+
+const CARDS = [
+  ["stat: 6.8%", "label: of checks missing or late", "text: Internal audit, Q4"],
+  ["label: Volunteers who return", "stat: 71%", "text: Up from 64% in 2025"],
+  ["text: Before the figure", "stat: 42", "text: After the figure"],
+];
+const words = (lines: readonly string[]): string[] => lines.map((l) => l.replace(/^\w+: /u, ""));
+
+describe("a new card", () => {
+  it("draws its words in the order its lines give them", async () => {
+    const items = CARDS.map((c) => `- ${c.join("\n  ")}`).join("\n");
+    const { file } = await newDeck([
+      `# slide · layout "Title and Content"\ntitle: Three figures\ncontent: pieces · row\n${items}\n`,
+    ]);
+    const drawn = piecesOn(file, 2).map((p) => p.paragraphs);
+    expect(CARDS.map((c) => drawn.find((p) => p.includes(words(c)[1] ?? "")))).toEqual(
+      CARDS.map(words),
+    );
+  });
+});
+
+describe("a new timeline", () => {
+  it("draws each step's date first, then every other word in the order written", async () => {
+    const { file } = await newDeck([
+      [
+        '# slide · layout "Title Only"',
+        "title: The plan",
+        "pieces · timeline",
+        "  - label: Phase 1",
+        "    heading: March 2027",
+        "    text: Pilot at one plant",
+        "  - heading: June 2027",
+        "    text: Both plants",
+        "",
+      ].join("\n"),
+    ]);
+    const drawn = piecesOn(file, 2).map((p) => p.paragraphs);
+    expect([
+      drawn.find((p) => p.includes("March 2027")),
+      drawn.find((p) => p.includes("June 2027")),
+    ]).toEqual([
+      ["March 2027", "Phase 1", "Pilot at one plant"],
+      ["June 2027", "Both plants"],
+    ]);
+  });
+});
+
+const BOX = / · x [\d.]+ y ([\d.]+) w [\d.]+ h ([\d.]+) · fits(?:, ([\d.]+) in free)?/u;
+
+describe("a new row of cards in a tall content area", () => {
+  it("is as tall as its fullest card's words and padding, and the space left is a band under it", async () => {
+    const items = [
+      ["Plants", "2"],
+      ["Supermarket chains", "3"],
+      ["People in production", "410"],
+    ].map(([label, stat]) => `- label: ${label}\n  stat: ${stat}`);
+    const { file, text } = await newDeck([
+      `# slide · layout "Title and Content"\ntitle: Where we are\ncontent: pieces · row\n${items.join("\n")}\n`,
+    ]);
+    const pieces = piecesOn(file, 2);
+    const cards = pieces
+      .filter((p) => p.paragraphs.length === 2)
+      .map((p) => BOX.exec(p.line)?.slice(1).map(Number) ?? []);
+    const group = / group "[^"]*" · x [\d.]+ y ([\d.]+) w [\d.]+ h ([\d.]+)/u.exec(
+      pieces.find((p) => / group /u.test(p.line))?.line ?? "",
+    );
+    const bottom = Number(group?.[1]) + Number(group?.[2]);
+    const h = cards[0]?.[1] ?? 0;
+    // A box's words fit when they need no more than its height less the fit's band; the folder rounds to 0.01 in.
+    const most = h * (1 - fitShare("measured")) + 0.01;
+    const band = new RegExp(
+      `^- slides/${basename(slidePath(file, 2))}: [\\d.]+ in with no ink (\\w+) its pieces \\(y ([\\d.]+) to `,
+      "mu",
+    ).exec(text);
+    expect({
+      cards: cards.length,
+      oneHeight: new Set(cards.map((c) => c[1])).size,
+      // The fullest card's free space is the least.
+      fullestFree: Math.min(...cards.map((c) => c[2] ?? Number.NaN)) <= most,
+      band: band?.[1],
+      bandFromCardsFoot: Math.abs(Number(band?.[2]) - bottom) <= 0.011,
+    }).toEqual({ cards: 3, oneHeight: 1, fullestFree: true, band: "below", bandFromCardsFoot: true });
+  });
+});

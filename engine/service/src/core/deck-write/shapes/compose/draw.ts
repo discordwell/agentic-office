@@ -1,9 +1,8 @@
-// A composed op drawn at its chosen scale: the area's height left once every row has what it needs goes to the rows,
-// by their shares when any row sends one, else in proportion to their needs, each row only as far as one of its parts
-// can use it (rows.ts); what no row can use sits above and below, so the block is centred in the area. Each card
-// part's cards fill their row up to GROW times what their text needs, centred in it, their text from the top on the
-// shared lines; a panel fills its row and centres its words down it; a timeline stays at its row's top. Cards and
-// lines go behind, everything with words or an icon in front of them. Titles and signs are light on a dark slide.
+// A composed op drawn at its chosen scale: each row as tall as its fullest part needs, a row with a table or a chart
+// taking the area's height left (rows.ts), and what no row takes left under the block. Each card part's cards are as
+// tall as its fullest card needs, centred down a taller row, their text from the top on the shared lines; a panel fills
+// its row and centres its words down it; a timeline stays at its row's top. Cards and lines go behind, everything with
+// words or an icon in front of them. Titles and signs are light on a dark slide.
 import type { Box, Emu } from "@agentic-office/types";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type SpSpec } from "../xml.ts";
@@ -16,7 +15,7 @@ import type { Sized } from "./needs.ts";
 import type { Piece } from "./pieces.ts";
 import type { FrameAt, FrameSized } from "./frames.ts";
 import { isFrame, isSteps, type ComposeCtx, type RowSized, type Trial } from "./model.ts";
-import { isPanel, rowHeights, usable } from "./rows.ts";
+import { isPanel, rowHeights } from "./rows.ts";
 import { stepsItems, type StepsSized } from "./steps.ts";
 import { titleSpec } from "./titles.ts";
 import { bodyFace, lineWidth } from "./widths.ts";
@@ -136,9 +135,8 @@ function lowered(
 }
 
 /**
- * A card part in a row at `y`, `h` tall: its title, then its cards, as tall as the row up to what they can use
- * (rows.ts), the part centred down the row. A panel fills the row and centres its words down its card; so does a
- * lone card in its own row, within the height it can use.
+ * A card part in a row at `y`, `h` tall: its title, then its cards, as tall as they need, the part centred down the
+ * row. A panel fills the row and centres its words down its card.
  */
 function cards(
   pen: Pen,
@@ -149,7 +147,7 @@ function cards(
   panel: boolean,
 ): void {
   const gap = pen.c.op.gap ?? GAP;
-  const own = panel ? h : Math.min(h, usable(s, pen.c.op.gap));
+  const own = panel ? h : Math.min(h, s.natural);
   const y0 = y + (h - own) / 2;
   if (s.part.title !== null) {
     const at = box(s.x, y0, s.w, s.title - gap / 2);
@@ -162,15 +160,14 @@ function cards(
   const between = gapOf(s.part, pen.c.op.gap, GAP);
   const cellH = s.part.arrange === "row" ? room : (room - between * (rows - 1)) / rows;
   const laid = cellsOf(s.part, box(s.x, top, s.w, room), cellH, between, pen.k);
-  const centred = panel || s.part.pieces.length === 1;
   for (const [i, j] of s.part.pieces.entries()) {
     const cell = laid.cells[i];
-    if (cell !== undefined) card(pen, s, i, pieces[j] as Piece, cell, centred);
+    if (cell !== undefined) card(pen, s, i, pieces[j] as Piece, cell, panel);
   }
   joins(pen, s, laid.joins, laid.cells);
   const scale = s.looks[0]?.k ?? pen.k;
   const size = scale === pen.k ? "" : ` at ${pt(BASE.text, scale)} pt`;
-  const how = centred && cellH > s.card ? `, its words${size} centred down it` : size;
+  const how = panel && cellH > s.card ? `, its words${size} centred down it` : size;
   pen.said.push(
     `${s.part.pieces.length} in a ${s.part.arrange}, each ${inches(cellH)} in tall${how}`,
   );
@@ -244,9 +241,8 @@ export function drawn(c: ComposeCtx, t: Trial, pieces: readonly Piece[]): Drawn 
   };
   const gap = c.op.gap ?? GAP;
   const area = c.at.box;
-  const { hs, spare } = rowHeights(t.rows, Math.max(0, area.h - t.total), c.op.gap);
-  const top = area.y + Math.floor(spare / 2);
-  let y = top;
+  const hs = rowHeights(t.rows, Math.max(0, area.h - t.total));
+  let y = area.y;
   for (const [r, row] of t.rows.entries()) {
     const h = hs[r] ?? row.natural;
     if (row.title !== null) {
@@ -264,7 +260,7 @@ export function drawn(c: ComposeCtx, t: Trial, pieces: readonly Piece[]): Drawn 
     y += h + gap;
   }
   const bottom = Math.min(area.y + area.h, y - gap);
-  pen.said.unshift(`the pieces fill ${inches(top)} to ${inches(bottom)} in`);
+  pen.said.unshift(`the pieces fill ${inches(area.y)} to ${inches(bottom)} in`);
   return { items: [...pen.back, ...pen.front], said: pen.said.join("; "), frames: pen.frames };
 }
 

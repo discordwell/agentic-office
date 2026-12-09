@@ -98,7 +98,7 @@ export interface ShapePart {
 
 /** One row of a composed slide, its parts side by side. */
 export interface ShapeRow {
-  /** Its share of the height left once every row has what it needs; null: in proportion to that need. */
+  /** A row with a table or a chart: its share of the height left once every row has its need; null: by that need. */
   readonly share: number | null;
   readonly title: string | null;
   readonly parts: readonly ShapePart[];

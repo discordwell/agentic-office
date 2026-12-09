@@ -18,7 +18,7 @@ function stepsPt(rows: readonly RowSized[]): number | null {
 }
 
 export function panelsUp(c: ComposeCtx, t: Trial, pieces: readonly Piece[], top: number): Trial {
-  const { hs } = rowHeights(t.rows, Math.max(0, c.at.box.h - t.total), c.op.gap);
+  const hs = rowHeights(t.rows, Math.max(0, c.at.box.h - t.total));
   const kit: LineKit = { w: c.w, slide: c.at.slide.slide, x: c.x };
   const face = bodyFace(c.w, c.at.slide.slide);
   const main = stepsPt(t.rows);
