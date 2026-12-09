@@ -12,12 +12,16 @@ afterEach(removeCopies);
 
 /** Seven words whose last line is one word on every starter's cover. */
 const TITLE = "How we cut delivery times in half";
-const FLAG = /⚑ title's last line is one word, "([^"]+)": "([^"]+)" \(↵ a line break\) gives balanced lines/u;
+const FLAG =
+  /⚑ title's last line is one word, "([^"]+)": "([^"]+)" \(↵ a line break\) gives balanced lines/u;
 
 /** The cover's `label` line with `words` in place of what it holds. */
 const fill = (file: string, label: string, words: string): void => {
-  edit(file, 1, new RegExp(`^\\{[a-z0-9]+\\} ${label} · `, "u"), (l) =>
-    `${l.replace(/:.*$/u, "")}: ${words}`,
+  edit(
+    file,
+    1,
+    new RegExp(`^\\{[a-z0-9]+\\} ${label} · `, "u"),
+    (l) => `${l.replace(/:.*$/u, "")}: ${words}`,
   );
 };
 

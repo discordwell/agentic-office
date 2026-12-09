@@ -105,7 +105,8 @@ export function withSettings(fresh: string, mine: string, lines: readonly number
   const agent = mine.split("\n");
   for (const n of lines) {
     const key = SETTING.exec(agent[n - 1] ?? "")?.[1];
-    if (key !== undefined && SETTING.exec(out[n - 1] ?? "")?.[1] === key) out[n - 1] = agent[n - 1] ?? "";
+    if (key !== undefined && SETTING.exec(out[n - 1] ?? "")?.[1] === key)
+      out[n - 1] = agent[n - 1] ?? "";
   }
   return out.join("\n");
 }
