@@ -46,7 +46,7 @@ describe("filter buttons moved by their line", () => {
       ),
     );
     const saved = await runAo(["save", file], NO_RENDERER);
-    expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
+    expect(saved.exit, saved.text).toBe(0);
     const xml = partOf(file, "/xl/worksheets/sheet2.xml");
     expect(refs(xml, "autoFilter")).toEqual(["A1:D7"]);
     expect([...refs(xml, "sortState"), ...refs(xml, "sortCondition")]).toEqual(sort);
@@ -89,7 +89,7 @@ describe("filter buttons moved by their line", () => {
     await runAo(["open", file], NO_RENDERER);
     edit(file, "Plain", filterLine("A1:C6", "A1:C4"));
     const saved = await runAo(["save", file], NO_RENDERER);
-    expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
+    expect(saved.exit, saved.text).toBe(0);
     expect(refs(partOf(file, "/xl/worksheets/sheet1.xml"), "autoFilter")).toEqual(["A1:C4"]);
     expect(saved.text).not.toMatch(/not in .*range/u);
   });

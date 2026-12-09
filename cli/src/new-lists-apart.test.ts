@@ -96,7 +96,7 @@ describe("two new lists typed in one save", () => {
     await runAo(["open", file], {});
     editBody(file, after([["Reasons:", one], ["The end.", two]]));
     const saved = await runAo(["save", file], {});
-    expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
+    expect(saved.exit, saved.text).toBe(0);
     const lines = await reopenedLines(file);
     expect(numbersOf(lines, "Cost.", "Time.", "First.", "Second.")).toEqual(labels);
     expect(numbersOf(lines, "Number one.", "Number three.")).toEqual(["1.", "3."]);
@@ -109,7 +109,7 @@ describe("a new list", () => {
     await runAo(["open", file], {});
     editBody(file, after([["Reasons:", ["- a) Cost.", "- b) Time."]]]));
     const saved = await runAo(["save", file], {});
-    expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
+    expect(saved.exit, saved.text).toBe(0);
     expect(stylesOf(file, "Cost.", "Time.", "Number one.")).toEqual([
       "ListNumber",
       "ListNumber",
@@ -132,7 +132,7 @@ describe("a new list", () => {
       ]),
     );
     const saved = await runAo(["save", file], {});
-    expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
+    expect(saved.exit, saved.text).toBe(0);
     expect(stylesOf(file, "One.", "First.")).toEqual([null, null]);
     const lines = await reopenedLines(file);
     expect(shown(lines, ...untouched)).toEqual(before);
