@@ -199,6 +199,21 @@ describe("deck.md's footer", () => {
       deckMd: true,
     });
   });
+
+  it("changed, changes the words of every footer the slides show", async () => {
+    const one = '# slide · layout "Title and Content"\ntitle: A slide\ncontent:\n  A point\n';
+    const { file } = await newDeck([one, one.replace("A slide", "Another")], (t) =>
+      t.replace(/^footer: .*$/mu, `footer: ${FOOTER}`),
+    );
+    const at = join(`${file}.ao`, "deck.md");
+    const next = "Acme · Board, 11 March";
+    writeFileSync(at, readFileSync(at, "utf8").replace(/^footer: .*$/mu, `footer: ${next}`));
+    const saved = await ao("save", file);
+    expect({
+      saved: saved.exit,
+      slides: [2, 3].map((n) => footerLines(file, n).map((l) => l.replace(/^.*: /u, ""))),
+    }).toEqual({ saved: 0, slides: [[next], [next]] });
+  });
 });
 
 /**
