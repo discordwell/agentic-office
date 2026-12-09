@@ -92,6 +92,8 @@ export function newSlide(
   const fill: Record<string, FillValue> = {};
   const pieces: PieceNode[] = [];
   const others: PieceNode[] = [];
+  // Pieces blocks right after the content's are one op with it, as a run of them is on a slide that exists.
+  let run = false;
   for (const piece of doc.pieces) {
     const p = asNew(piece, places);
     if (p === null) {
@@ -102,9 +104,12 @@ export function newSlide(
       continue;
     }
     if (p.kind !== "placeholder") {
-      others.push(p);
+      if (run && p.kind === "pieces") pieces.push(p);
+      else others.push(p);
+      run = run && p.kind === "pieces";
       continue;
     }
+    run = false;
     if (!places.includes(p.label)) {
       problems.push({
         at: { file, line: p.line, lines: blockLines([p]) },
@@ -113,8 +118,10 @@ export function newSlide(
       continue;
     }
     const f = fillOf(p, file, problems);
-    if (f !== null && "pieces" in f) pieces.push(f.pieces);
-    else if (f !== null) fill[p.label] = f.fill;
+    if (f !== null && "pieces" in f) {
+      pieces.push(f.pieces);
+      run = true;
+    } else if (f !== null) fill[p.label] = f.fill;
   }
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
