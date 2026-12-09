@@ -182,14 +182,11 @@ function fixed(size: number, height: number, lines: number) {
   const w = widget([0, 0, 300, height], 0);
   const at = { ...w, look: { ...w.look, da: `/Helv ${size} Tf 0 g`, size } };
   const text = Array.from({ length: lines }, (_, i) => `Line ${i + 1} of the value`).join("\r");
-  const { size: drawnAt, store, cut } = appearance(
-    NO_DOC,
-    null,
-    field({ multiline: true }),
-    at,
-    FONT,
-    { kind: "text", text },
-  );
+  const {
+    size: drawnAt,
+    store,
+    cut,
+  } = appearance(NO_DOC, null, field({ multiline: true }), at, FONT, { kind: "text", text });
   return { size: drawnAt, store, cut };
 }
 
@@ -198,9 +195,12 @@ describe("a several-line value at a fixed size, as Preview shows it", () => {
     least.map((height, i) => ({ size: Number(s), lines: i + 2, height })),
   );
 
-  test.each(rows)("$lines lines at $size pt stay at the form's size in a box $height pt tall", (r) => {
-    expect(fixed(r.size, r.height, r.lines)).toEqual({ size: r.size, store: false, cut: null });
-  });
+  test.each(rows)(
+    "$lines lines at $size pt stay at the form's size in a box $height pt tall",
+    (r) => {
+      expect(fixed(r.size, r.height, r.lines)).toEqual({ size: r.size, store: false, cut: null });
+    },
+  );
 
   test.each(rows)(
     "$lines lines at $size pt are stored smaller in a box half a point under $height pt",

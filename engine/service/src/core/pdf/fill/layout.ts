@@ -180,10 +180,7 @@ const inkBelow = (font: DrawFont, line: string, s: number): number =>
  * line only where the box holds it whole; one it does not hold is not drawn at all.
  */
 const pdfkitDrawn = (s: number, h: number, count: number): number =>
-  Math.min(
-    count,
-    Math.max(1, Math.floor((h - VIEWER_BELOW + 1e-6) / Math.round(VIEWER_LINE * s))),
-  );
+  Math.min(count, Math.max(1, Math.floor((h - VIEWER_BELOW + 1e-6) / Math.round(VIEWER_LINE * s))));
 
 /**
  * The lines PDFKit makes of /V at `size`, whose room it wraps within, how many it draws, and how many its box shows
