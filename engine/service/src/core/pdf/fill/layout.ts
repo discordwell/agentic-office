@@ -246,6 +246,9 @@ export function pdfkitShows(
   return { shown: lines.slice(0, shown).join(" "), cut: lines.slice(shown).join(" ") };
 }
 
+/** The whole size PDFKit lays a several-line /V out at for /DA's size: 12 for an automatic one. */
+export const pdfkitSize = (given: number): number => Math.round(given > 0 ? given : VIEWER_AUTO);
+
 /**
  * The rules crossing the box (points up from its bottom) that a line of /V PDFKit draws runs over, at the
  * size PDFKit uses: the drawn size when the fill stores it in /DA, else the form's, else 12 for an automatic one.
@@ -261,7 +264,7 @@ export function pdfkitOver(
   drawn: { readonly size: number; readonly store: boolean },
   rules: readonly number[],
 ): number[] {
-  const s = Math.round(drawn.store ? drawn.size : given > 0 ? given : VIEWER_AUTO);
+  const s = pdfkitSize(drawn.store ? drawn.size : given);
   const laid = pdfkitLines(font, box, text, s);
   const runs = (depth: number): boolean =>
     laid.lines.slice(0, laid.drawn).some((line, i) => {
