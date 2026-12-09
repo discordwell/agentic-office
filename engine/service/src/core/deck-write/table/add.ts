@@ -285,6 +285,7 @@ export function planAddTable(w: DeckWork, op: Add, index: number, id: OpId): Ref
   if ("code" in m) return m;
   // In a place other pieces narrowed, a taller table would be drawn over them.
   const need = m.heights.reduce((a, h) => a + h, 0);
-  if (target.narrowed && need > target.box.h) return crowdedBy(target.box, index, "the table", need);
+  if (target.narrowed && need > target.box.h)
+    return crowdedBy(target.box, index, "the table", need);
   return writeTable(w, target, op, m, m.heights, { index, id, marked: "" });
 }

@@ -47,7 +47,9 @@ const footerOf = (phs: readonly PlaceholderModel[]): PlaceholderModel | undefine
 
 /** A slide's footer: its one-paragraph footer takes the words, a slide with none gains one; the count it reached. */
 function slideFooter(w: LookWork, slide: SlideModel, text: string, op: OpId): number {
-  const layout = w.state.deck.masters.flatMap((m) => m.layouts).find((l) => l.part === slide.layout);
+  const layout = w.state.deck.masters
+    .flatMap((m) => m.layouts)
+    .find((l) => l.part === slide.layout);
   const own = layout === undefined ? undefined : footerOf(layout.placeholders);
   if (layout === undefined || own === undefined) return 0;
   const t = w.d.plan.tokens(slide.part);
@@ -73,7 +75,14 @@ function slideFooter(w: LookWork, slide: SlideModel, text: string, op: OpId): nu
   if (xml === null) return 0;
   const anchor = w.d.mint(op);
   w.added.push({ op, slide, after: last, xml, anchor, kind: "piece", to });
-  w.d.facts.made.push({ op, anchor, kind: "piece", slide: w.slideNumber(slide), label: "footer", from: null });
+  w.d.facts.made.push({
+    op,
+    anchor,
+    kind: "piece",
+    slide: w.slideNumber(slide),
+    label: "footer",
+    from: null,
+  });
   w.d.declare({ op, anchor, kind: "piece", text, box: null });
   w.changed(slide, anchor);
   return 1;

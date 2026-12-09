@@ -23,7 +23,9 @@ async function newDeck(
   const file = written("New.pptx", new Uint8Array());
   rmSync(file);
   await ao("new", file);
-  slides.forEach((s, i) => writeFileSync(join(`${file}.ao`, `slides/01${"abcdef"[i] ?? "z"}.md`), s));
+  slides.forEach((s, i) =>
+    writeFileSync(join(`${file}.ao`, `slides/01${"abcdef"[i] ?? "z"}.md`), s),
+  );
   if (deckMd !== undefined) {
     const at = join(`${file}.ao`, "deck.md");
     writeFileSync(at, deckMd(readFileSync(at, "utf8")));
@@ -106,7 +108,9 @@ describe("a timeline step marked `tone: accent`", () => {
     const ls = lines(file, 2);
     const ovals = ls.filter((l) => / oval · /u.test(l));
     const fills = ovals.map((l) => / · fill ([0-9A-F]{6})/u.exec(l)?.[1]);
-    const steps2 = ls.filter((l) => / text box · /u.test(l) && / · words /u.test(l) && !/ on [0-9A-F]{6}: /u.test(l));
+    const steps2 = ls.filter(
+      (l) => / text box · /u.test(l) && / · words /u.test(l) && !/ on [0-9A-F]{6}: /u.test(l),
+    );
     const words = steps2.map((l) => / · words (.+)$/u.exec(l)?.[1]);
     const badge = ls.find((l) => / text box · .*: Decides the rest$/u.test(l)) ?? "";
     const b = boxOf(badge);
@@ -145,9 +149,13 @@ describe("a pieces block `beside` a new slide's content pieces", () => {
       ].join("\n"),
     ]);
     const ls = lines(file, 2);
-    const cards = ls.filter((l) => / rounded rectangle · .* · (?:fits|overflows)/u.test(l) && / · text /u.test(l));
+    const cards = ls.filter(
+      (l) => / rounded rectangle · .* · (?:fits|overflows)/u.test(l) && / · text /u.test(l),
+    );
     const panel = boxOf(cards.find((l) => /6\.8%/u.test(ls[ls.indexOf(l) + 1] ?? "")) ?? "");
-    const rows = cards.map(boxOf).filter((b): b is Box => b !== null && b !== panel && b.x !== panel?.x);
+    const rows = cards
+      .map(boxOf)
+      .filter((b): b is Box => b !== null && b !== panel && b.x !== panel?.x);
     expect({
       written: !/Not written/u.test(text),
       groups: ls.filter((l) => / group "Pieces"/u.test(l)).length,

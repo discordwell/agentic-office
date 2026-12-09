@@ -100,7 +100,10 @@ function propChanges(base: string, now: string | undefined, problems: Problem[])
   if (file[FOOTER_KEY] === "") {
     delete file[FOOTER_KEY];
     problems.push({
-      at: { file: "deck.md", line: now.split("\n").findIndex((l) => l.startsWith(`${FOOTER_KEY}:`)) + 1 },
+      at: {
+        file: "deck.md",
+        line: now.split("\n").findIndex((l) => l.startsWith(`${FOOTER_KEY}:`)) + 1,
+      },
       why: "a save writes a footer's words, and takes none away: delete a slide's footer line in its file to take its footer out",
     });
   }
