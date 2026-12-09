@@ -2,9 +2,9 @@
 // the form shows of it, each box an earlier write sized that Preview cuts, what the tools computed and what they did
 // not, the second layer, both readers' read-back, each signature, what is proven unchanged, and, when both readers
 // read back every value and every box shows it whole, that nothing is left to verify by reading. In plain every field
-// is named by its full name. Under a tight budget proven-unchanged surfaces go first,
-// then notes, then before values; never the outcome, an anchor, a field's name and its value after, a computed or
-// not-computed field, a signature, the read-back or the ledger line.
+// is named by its full name. Under a tight budget proven-unchanged surfaces go first, then notes, then before values;
+// never the outcome, an anchor, a field's name and its value after, a computed or not-computed field, a signature, the
+// read-back or the ledger line.
 import type { ToolName } from "@agentic-office/tools";
 import type { PdfReceiptNote } from "../pdf/receipt-notes.ts";
 import type { PdfApplied, PdfSurfaceFact } from "../pdf/receipt.ts";
