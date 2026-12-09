@@ -44,7 +44,8 @@ function boxOn(deck: string, n: number, find: RegExp): InchBox {
 }
 
 const f2 = (v: number): string => v.toFixed(2);
-const picture = (box: string, name: string): string => `picture · ${box}: ${name}\n  alt: A dark band`;
+const picture = (box: string, name: string): string =>
+  `picture · ${box}: ${name}\n  alt: A dark band`;
 
 /** A new deck from the starter, the slides written after its cover, saved: the deck and the save's receipt. */
 async function newDeck(slides: readonly string[]): Promise<{ file: string; text: string }> {

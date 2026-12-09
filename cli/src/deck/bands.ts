@@ -20,7 +20,15 @@ import type { SlideFit } from "./drawn.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import { byAnchor } from "./refits.ts";
 
-const CONTENT: ReadonlySet<string> = new Set(["obj", "tbl", "chart", "dgm", "media", "clipArt", "pic"]);
+const CONTENT: ReadonlySet<string> = new Set([
+  "obj",
+  "tbl",
+  "chart",
+  "dgm",
+  "media",
+  "clipArt",
+  "pic",
+]);
 const TITLE: ReadonlySet<string> = new Set(["title"]);
 const FOOTERS: ReadonlySet<string> = new Set(["dt", "ftr", "sldNum", "hdr"]);
 const inch = (emu: number): string => (emu / 914_400).toFixed(2);

@@ -7,12 +7,7 @@
 // others are shown only and a save reads them as nothing. A chart's text sizes and its series' colours go on its own
 // lines (ao/deck chart-look.ts), which a save writes too (diff-chart-look.ts).
 import type { DeckProjection, OpenDocument, PieceView } from "@agentic-office/contracts";
-import {
-  DEFAULT_LIMITS,
-  openPackage,
-  packageParts,
-  partBytes,
-} from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, openPackage, packageParts, partBytes } from "@agentic-office/service/core";
 import {
   drawColor,
   layoutOf,
@@ -23,12 +18,7 @@ import {
   type PieceModel,
   type TextBody,
 } from "@agentic-office/service/core/pml";
-import {
-  cellFacts,
-  chartLookOf,
-  runFacts,
-  type ChartLook,
-} from "@agentic-office/service/ao/deck";
+import { cellFacts, chartLookOf, runFacts, type ChartLook } from "@agentic-office/service/ao/deck";
 import { emptyBands } from "./bands.ts";
 import { colorFacts, type BehindCtx } from "./behind.ts";
 import { drawnFacts, slideFit } from "./drawn.ts";
