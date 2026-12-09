@@ -13,7 +13,8 @@ import { copied, removeCopies } from "./testing/files.ts";
 afterEach(removeCopies);
 
 const NO_RENDERER = { PATH: "" };
-const fixture = (name: string): string => copied(join(import.meta.dirname, "testing", name), "Book.xlsx");
+const fixture = (name: string): string =>
+  copied(join(import.meta.dirname, "testing", name), "Book.xlsx");
 
 const partOf = (file: string, part: string): string => {
   const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["spreadsheet"]);
@@ -27,7 +28,8 @@ const hiddenRows = (xml: string): string[] =>
   [...xml.matchAll(/<row\b[^>]*>/gu)]
     .filter((m) => /\bhidden="(1|true)"/u.test(m[0]))
     .map((m) => /\br="(\d+)"/u.exec(m[0])?.[1] ?? "");
-const sheetPath = (file: string, sheet: string): string => join(`${file}.ao`, "sheets", `${sheet}.md`);
+const sheetPath = (file: string, sheet: string): string =>
+  join(`${file}.ao`, "sheets", `${sheet}.md`);
 const edit = (file: string, sheet: string, change: (t: string) => string): void =>
   writeFileSync(sheetPath(file, sheet), change(readFileSync(sheetPath(file, sheet), "utf8")));
 const filterLine = (from: string, to: string) => (t: string) =>
@@ -41,9 +43,10 @@ describe("filter buttons moved by their line", () => {
     const file = fixture(name);
     await runAo(["open", file], NO_RENDERER);
     edit(file, "Beta", (t) =>
-      filterLine("A1:D5", "A1:D7")(
-        t.replace(/^(5 \|.*)$/mu, "$1\n6 | Round 6 | n6 | m6 | 1\n7 | Round 7 | n7 | m7 | 2"),
-      ),
+      filterLine(
+        "A1:D5",
+        "A1:D7",
+      )(t.replace(/^(5 \|.*)$/mu, "$1\n6 | Round 6 | n6 | m6 | 1\n7 | Round 7 | n7 | m7 | 2")),
     );
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit, saved.text).toBe(0);
@@ -98,9 +101,10 @@ describe("filter buttons moved by their line", () => {
     const file = fixture("openpyxl-plain.xlsx");
     await runAo(["open", file], NO_RENDERER);
     edit(file, "Plain", (t) =>
-      filterLine("A1:C6", "A1:C4")(
-        t.replace(/^(6 \|.*)$/mu, "$1\n7 | Round 7 | n7 | 1\n8 | Round 8 | n8 | 2"),
-      ),
+      filterLine(
+        "A1:C6",
+        "A1:C4",
+      )(t.replace(/^(6 \|.*)$/mu, "$1\n7 | Round 7 | n7 | 1\n8 | Round 8 | n8 | 2")),
     );
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(0);

@@ -149,7 +149,11 @@ function itemStyle(sheet: StyleSheet, p: WPara): ItemStyle | null {
   if ((p.styleId ?? sheet.defaultParagraph) !== sheet.defaultParagraph) return null;
   const found = findStyle(sheet, "List Paragraph", "paragraph");
   if (found.ok)
-    return { id: found.style.id, shown: paragraphStyleName(sheet, found.style.id), listParagraph: true };
+    return {
+      id: found.style.id,
+      shown: paragraphStyleName(sheet, found.style.id),
+      listParagraph: true,
+    };
   const built = builtinStyle(sheet, "List Paragraph", "paragraph");
   if (built === null) return null;
   const define: Definition = { k: "style", id: built.id, xml: builtinXml(sheet, built) };
@@ -169,7 +173,9 @@ function joinStyle(sheet: StyleSheet, p: WPara, like: string | null): ItemStyle 
   return {
     id: like,
     shown: paragraphStyleName(sheet, like),
-    ...(listParagraph.ok && listParagraph.style.id === like ? { listParagraph: true as const } : {}),
+    ...(listParagraph.ok && listParagraph.style.id === like
+      ? { listParagraph: true as const }
+      : {}),
   };
 }
 

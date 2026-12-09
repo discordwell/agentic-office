@@ -87,7 +87,10 @@ describe("header-footer.md", () => {
     const saved = await runAo(["save", file], {});
     expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
     // A part's words across its runs: an edit inside a line is written as runs of its own.
-    const words = (part: string): string => mainXml(file, part).replace(/<[^>]+>/gu, "").trim();
+    const words = (part: string): string =>
+      mainXml(file, part)
+        .replace(/<[^>]+>/gu, "")
+        .trim();
     expect(words("/word/footer2.xml")).toBe("Default footer, page 1");
     expect(words("/word/footer1.xml")).toBe("Even footer");
   });

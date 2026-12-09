@@ -90,11 +90,22 @@ describe("two new lists typed in one save", () => {
   it.each([
     ["a)", ["- a) Cost.", "- b) Time."], ["- a) First.", "- b) Second."], ["a)", "b)", "a)", "b)"]],
     ["1.", ["1. Cost.", "2. Time."], ["1. First.", "2. Second."], ["1.", "2.", "1.", "2."]],
-    ["3. after 1.", ["1. Cost.", "2. Time."], ["3. First.", "4. Second."], ["1.", "2.", "3.", "4."]],
+    [
+      "3. after 1.",
+      ["1. Cost.", "2. Time."],
+      ["3. First.", "4. Second."],
+      ["1.", "2.", "3.", "4."],
+    ],
   ])("typed %s are two lists, each from its own first number", async (_, one, two, labels) => {
     const file = pythonDocx();
     await runAo(["open", file], {});
-    editBody(file, after([["Reasons:", one], ["The end.", two]]));
+    editBody(
+      file,
+      after([
+        ["Reasons:", one],
+        ["The end.", two],
+      ]),
+    );
     const saved = await runAo(["save", file], {});
     expect(saved.exit, saved.text).toBe(0);
     const lines = await reopenedLines(file);
@@ -136,6 +147,11 @@ describe("a new list", () => {
     expect(stylesOf(file, "One.", "First.")).toEqual([null, null]);
     const lines = await reopenedLines(file);
     expect(shown(lines, ...untouched)).toEqual(before);
-    expect(numbersOf(lines, "One.", "Three.", "First.", "Third.")).toEqual(["1)", "3)", "(i)", "(iii)"]);
+    expect(numbersOf(lines, "One.", "Three.", "First.", "Third.")).toEqual([
+      "1)",
+      "3)",
+      "(i)",
+      "(iii)",
+    ]);
   });
 });

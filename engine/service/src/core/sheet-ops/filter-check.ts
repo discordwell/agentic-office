@@ -88,7 +88,11 @@ export function filterRefusal(
       "the filter's range as the file holds it",
     );
   if (to === undefined || r.to.length !== 1)
-    return invalid(`rules[${k}].to`, `${r.to.length} ranges`, "the one range the filter buttons cover");
+    return invalid(
+      `rules[${k}].to`,
+      `${r.to.length} ranges`,
+      "the one range the filter buttons cover",
+    );
   const table = sheet.tables.find((t) => meets(t.range, to));
   if (table !== undefined) {
     const t = table.range;

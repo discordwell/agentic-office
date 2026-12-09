@@ -38,7 +38,12 @@ function sortSplice(t: XmlTokens, el: number, m: FilterMove): XmlSplice | null {
   if (a === null || (head !== 0 && head !== 1) || a.bottom !== m.from.bottom) return null;
   const wide = a.left === m.from.left && a.right === m.from.right;
   const cols = wide ? { left: m.to.left, right: m.to.right } : {};
-  return attrSplice(t, el, "ref", areaText({ ...a, ...cols, top: m.to.top + head, bottom: m.to.bottom }));
+  return attrSplice(
+    t,
+    el,
+    "ref",
+    areaText({ ...a, ...cols, top: m.to.top + head, bottom: m.to.bottom }),
+  );
 }
 
 /** A sort condition on a column the new range leaves out: the sort no longer applies to the buttons' range. */
