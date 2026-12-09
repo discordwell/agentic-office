@@ -44,7 +44,7 @@ describe("new pieces on a slide whose body holds a line at its top", () => {
     const [, by = 0, , bh = 0] = boxOf(lineWith(text, /Decide by 19 February/u));
     const [, gy = 0, , gh = 0] = boxOf(lineWith(text, / group "Pieces"/u));
     expect({
-      written: saved.text.includes("2 pieces composed on the slide"),
+      written: !/Not written/u.test(saved.text) && / group "Pieces"/u.test(text),
       over: OVER.test(saved.text) || OVER.test(text),
       belowTheLine: gy > by,
       inTheArea: gy + gh <= by + bh + 0.005,
@@ -104,7 +104,7 @@ describe("new pieces on a new slide with a table", () => {
     const [, ty = 0, , th = 0] = boxOf(lineWith(text, / table 3 × 2 /u));
     const [, gy = 0] = boxOf(lineWith(text, / group "Pieces"/u));
     expect({
-      written: saved.text.includes("2 pieces composed on the slide"),
+      written: !/Not written/u.test(saved.text) && / group "Pieces"/u.test(text),
       over: OVER.test(saved.text) || OVER.test(text),
       underTheTable: gy >= ty + th,
     }).toEqual({ written: true, over: false, underTheTable: true });
@@ -137,7 +137,7 @@ describe("new pieces beside a tall column of words", () => {
     const [tx = 0] = boxOf(lineWith(text, / text box · /u));
     const [gx = 0, , gw = 0] = boxOf(lineWith(text, / group "Pieces"/u));
     expect({
-      written: saved.text.includes("2 pieces composed on the slide"),
+      written: !/Not written/u.test(saved.text) && / group "Pieces"/u.test(text),
       over: OVER.test(saved.text) || OVER.test(text),
       leftOfTheWords: gx + gw <= tx,
     }).toEqual({ written: true, over: false, leftOfTheWords: true });

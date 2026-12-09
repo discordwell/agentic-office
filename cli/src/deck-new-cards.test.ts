@@ -232,10 +232,12 @@ describe("a new chip", () => {
   it("draws every part its piece is written with, and its words fit", async () => {
     const items = [["chip: Pilot", "label: Label on a chip"], ["chip: Live", "text: Text on a chip"], ["chip: Planned"]];
     const { file } = await saved([rowSlide("Chips with words", items)]);
-    const text = readFileSync(slidePath(file, 2), "utf8");
+    const lines = readFileSync(slidePath(file, 2), "utf8").split("\n");
+    // A word drawn is on a piece's line, which an anchor starts; a line not written holds none.
+    const drawn = (w: string): boolean => lines.some((l) => /^\s*\{[a-z0-9]+\} /u.test(l) && l.includes(w));
     expect({
-      words: ["Pilot", "Label on a chip", "Live", "Text on a chip", "Planned"].filter((w) => !text.includes(w)),
-      flags: text.split("\n").filter((l) => /⚑ (?:may )?overflow/u.test(l)),
+      words: ["Pilot", "Label on a chip", "Live", "Text on a chip", "Planned"].filter((w) => !drawn(w)),
+      flags: lines.filter((l) => /⚑ (?:may )?overflow/u.test(l)),
     }).toEqual({ words: [], flags: [] });
   });
 });

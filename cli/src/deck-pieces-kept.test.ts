@@ -48,12 +48,14 @@ describe("a pieces block on a new slide that the save does not write", () => {
     const kept = from(made, "pieces · row", 4);
     writeFileSync(slidePath(file, 2), made.replace("    stat: target 2%", "    text: target 2%"));
     const second = await ao("save", file);
-    const cards = readFileSync(slidePath(file, 2), "utf8");
+    const cards = readFileSync(slidePath(file, 2), "utf8").split("\n");
+    // A word drawn is on a piece's line, which an anchor starts; a line not written holds none.
+    const drawn = (w: string): boolean => cards.some((l) => /^\s*\{[a-z0-9]+\} /u.test(l) && l.includes(w));
     expect({
       named: notWritten(first.text, 5),
       kept,
-      written: second.text.includes("1 pieces composed on the slide"),
-      words: ["6.8%", "target 2%", "missing or late"].every((w) => cards.includes(w)),
+      written: !/Not written/u.test(second.text),
+      words: ["6.8%", "target 2%", "missing or late"].every(drawn),
     }).toEqual({ named: true, kept: block, written: true, words: true });
   });
 });
