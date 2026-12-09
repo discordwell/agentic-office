@@ -35,7 +35,8 @@ function stepWords(p: Piece): { readonly date: string; readonly rest: readonly s
     text: w.part === "text" ? (p.s.paragraphs[w.i]?.text ?? "") : (p.slots[w.part] ?? ""),
   }));
   const heading = words.findIndex((w) => w.part === "heading");
-  const at = heading >= 0 ? heading : Math.max(0, words.findIndex((w) => w.part === "label"));
+  const label = words.findIndex((w) => w.part === "label");
+  const at = heading >= 0 ? heading : Math.max(0, label);
   return { date: words[at]?.text ?? "", rest: words.filter((_, i) => i !== at).map((w) => w.text) };
 }
 

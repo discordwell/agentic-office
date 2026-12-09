@@ -67,11 +67,19 @@ function orderOf(s: DeckShapeInput, path: string): PieceSlots["order"] {
     const n = order.filter((x) => x === part).length;
     const sent = s[part] !== undefined;
     if (n > (sent ? 1 : 0))
-      throw issue(`${path}.order`, `${part} ${n} times`, sent ? `${part} once` : `no ${part}: it sends none`);
+      throw issue(
+        `${path}.order`,
+        `${part} ${n} times`,
+        sent ? `${part} once` : `no ${part}: it sends none`,
+      );
   }
   const n = order.filter((x) => x === "text").length;
   if (n > texts)
-    throw issue(`${path}.order`, `text ${n} times`, `text at most once a text paragraph (${texts})`);
+    throw issue(
+      `${path}.order`,
+      `text ${n} times`,
+      `text at most once a text paragraph (${texts})`,
+    );
   return order;
 }
 

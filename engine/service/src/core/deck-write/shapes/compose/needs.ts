@@ -6,15 +6,7 @@ import type { Box, Emu } from "@agentic-office/types";
 import { fitShare, type BodyLayout } from "../../../fit/index.ts";
 import { measured, rooms, SLACK, type LineKit, type Rooms } from "../line-up.ts";
 import type { SpSpec } from "../xml.ts";
-import {
-  cardSpec,
-  chipSpec,
-  frameOf,
-  SIDE_GAP,
-  wordsOf,
-  type Frame,
-  type Look,
-} from "./card.ts";
+import { cardSpec, chipSpec, frameOf, SIDE_GAP, wordsOf, type Frame, type Look } from "./card.ts";
 import { cellWidth, gapOf, type Part } from "./grid.ts";
 import { BASE, GAP, IN, pt, STAT_CAP } from "./looks.ts";
 import type { Piece } from "./pieces.ts";

@@ -123,6 +123,12 @@ describe("a new row of cards in a tall content area", () => {
       fullestFree: Math.min(...cards.map((c) => c[2] ?? Number.NaN)) <= most,
       band: band?.[1],
       bandFromCardsFoot: Math.abs(Number(band?.[2]) - bottom) <= 0.011,
-    }).toEqual({ cards: 3, oneHeight: 1, fullestFree: true, band: "below", bandFromCardsFoot: true });
+    }).toEqual({
+      cards: 3,
+      oneHeight: 1,
+      fullestFree: true,
+      band: "below",
+      bandFromCardsFoot: true,
+    });
   });
 });
