@@ -1,7 +1,7 @@
 // The PDF's corrected calls, for results/retry.ts's retryFor: only a refusal with exactly one right repair gets
-// one. page_shifted, value_format with two readings and quote_ambiguous print every reading under "send one of:"
-// and get none, because the choice is the model's. For a batch, the call is the whole batch with the one item
-// fixed, so the next call is a copy.
+// one. value_format with two readings and quote_ambiguous print every reading under "send one of:" and get none,
+// because the choice is the model's. For a batch, the call is the whole batch with the one item fixed, so the next
+// call is a copy.
 import type { CorrectedCall } from "@agentic-office/tools";
 import { foldMap } from "../fold/index.ts";
 import type { RefusalReason } from "../refusal.ts";
@@ -47,7 +47,6 @@ export function pdfWholeCall(reason: RefusalReason): CorrectedCall | null {
   if (reason.code === "value_format")
     return reason.readings.length === 1 ? (reason.readings[0] ?? null) : null;
   if (reason.code === "foreign_note") return reason.reply;
-  if (reason.code === "field_names_collide") return reason.withPrefix;
   return null;
 }
 

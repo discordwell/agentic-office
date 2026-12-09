@@ -1,10 +1,10 @@
-// The PDF's 31 refusal reasons, which join RefusalReason in refusal.ts; the schemas are in refusal-schema.ts. A
+// The PDF's 21 refusal reasons, which join RefusalReason in refusal.ts; the schemas are in refusal-schema.ts. A
 // code is new where an existing member's payload names cells, slides or blocks; the PDF reuses Word's and the
 // workbook's codes where the payload fits unchanged. A signature is never routed around.
 import type { CorrectedCall } from "@agentic-office/tools";
-import type { AnchorId, DraftRev, Rect, SigKey } from "@agentic-office/types";
+import type { AnchorId, SigKey } from "@agentic-office/types";
 import type { NoteKind, SignatureKind } from "./model-facts.ts";
-import type { ChoiceOption, PdfTextKind } from "./model-values.ts";
+import type { ChoiceOption } from "./model-values.ts";
 import type { OpFamily, PermitRule } from "./rights.ts";
 
 /** How the view names a field: its printed label under fb, its full name under plain, filled by the core. */
@@ -15,18 +15,6 @@ export type PdfRefusal =
       readonly given: string;
       readonly pages: number;
       readonly didYouMean: string | null;
-    }
-  | {
-      /** Every reading is a whole call under "send one of:". */
-      readonly code: "page_shifted";
-      readonly page: number;
-      readonly base: DraftRev;
-      readonly current: DraftRev;
-      readonly readings: readonly {
-        readonly page: number;
-        readonly firstLine: string;
-        readonly call: CorrectedCall;
-      }[];
     }
   | {
       readonly code: "field_not_found";
@@ -164,14 +152,6 @@ export type PdfRefusal =
         readonly context: string;
       }[];
     }
-  | { readonly code: "no_text_layer"; readonly page: number; readonly kind: PdfTextKind }
-  | {
-      /** A PDF/A rule forbids the change: `rule` names it. */
-      readonly code: "pdfa_forbids";
-      readonly part: string;
-      readonly what: "transparency" | "untagged_note";
-      readonly rule: string;
-    }
   | { readonly code: "not_a_note"; readonly note: AnchorId; readonly kind: NoteKind }
   | {
       /** A change to another author's text is refused: `reply` adds a note of ours in its place instead. */
@@ -179,49 +159,4 @@ export type PdfRefusal =
       readonly note: AnchorId;
       readonly author: string | null;
       readonly reply: CorrectedCall;
-    }
-  | {
-      readonly code: "field_names_collide";
-      readonly names: readonly string[];
-      readonly withPrefix: CorrectedCall;
-    }
-  | { readonly code: "last_page" }
-  | {
-      readonly code: "links_would_break";
-      readonly pages: readonly number[];
-      readonly holders: readonly {
-        readonly kind: "bookmark" | "link" | "destination";
-        readonly what: string;
-        readonly anchor: AnchorId | null;
-      }[];
-    }
-  | {
-      readonly code: "area_outside_page";
-      readonly page: number;
-      readonly rect: Rect;
-      readonly crop: Rect;
-    }
-  | {
-      /** room: the old width plus the space before the next text, less 0.5 pt. Never proposes words. */
-      readonly code: "text_does_not_fit";
-      readonly quote: string;
-      readonly font: string;
-      readonly size: number;
-      readonly oldWidth: number;
-      readonly newWidth: number;
-      readonly room: number;
-    }
-  | { readonly code: "font_forbids_edit"; readonly font: string; readonly fsType: number }
-  | {
-      readonly code: "text_not_editable";
-      readonly quote: string;
-      readonly why:
-        | "type3"
-        | "vertical"
-        | "shared_xobject"
-        | "actual_text"
-        | "invisible"
-        | "several_lines"
-        | "several_fonts"
-        | "geometry_unsure";
     };

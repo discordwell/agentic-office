@@ -166,9 +166,8 @@ describe("retryFor on a PDF refusal", () => {
     expect(retry(reason("$600.00"))).toBeNull();
   });
 
-  it("a page_shifted, a quote_ambiguous and a signature_forbids carry no call", () => {
+  it("a quote_ambiguous and a signature_forbids carry no call", () => {
     const reasons: RefusalReason[] = [
-      { code: "page_shifted", page: 3, base: 0 as DraftRev, current: 1 as DraftRev, readings: [] },
       { code: "quote_ambiguous", quote: "fee", matches: [] },
       {
         code: "signature_forbids",

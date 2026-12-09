@@ -107,7 +107,7 @@ export const PDF_COVERAGE: readonly PdfCoverageRow[] = [
   row(
     "page.no_text",
     "shown_read_only",
-    "no_text_layer",
+    "unsupported_in_v1",
     "A scan or a page with no text: render it",
   ),
   row(
@@ -122,11 +122,11 @@ export const PDF_COVERAGE: readonly PdfCoverageRow[] = [
     "unsupported_in_v1",
     "Not served: editing it",
   ),
-  row("text.type3", "shown_read_only", "text_not_editable", "Type 3 glyphs are drawings"),
+  row("text.type3", "shown_read_only", "unsupported_in_v1", "Type 3 glyphs are drawings"),
   row(
     "text.shared_xobject",
     "shown_read_only",
-    "text_not_editable",
+    "unsupported_in_v1",
     "Drawn on several pages at once",
   ),
   row(
@@ -148,7 +148,7 @@ export const PDF_COVERAGE: readonly PdfCoverageRow[] = [
   row(
     "named_destination",
     "counted_only",
-    "links_would_break",
+    "unsupported_in_v1",
     "Counted",
   ),
   row(
