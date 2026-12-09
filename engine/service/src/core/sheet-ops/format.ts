@@ -13,8 +13,9 @@ import {
   type XfIndex,
 } from "@agentic-office/types";
 import { argbOf } from "../sheet-write/index.ts";
-import type { SheetModel, StyleClass, WorkbookModel } from "../sml/index.ts";
+import type { StyleClass, WorkbookModel } from "../sml/index.ts";
 import { startXf } from "./classes.ts";
+import { filterRefusal } from "./filter-check.ts";
 import { listProblem } from "./rule-list.ts";
 import {
   addressAt,
@@ -204,20 +205,6 @@ const sameAreas = (a: readonly Area[], b: readonly Area[]): boolean =>
     );
   });
 
-/** The sheet's filter buttons moved: the op names the range the file holds, and one range to move them to. */
-function filterMoved(sheet: SheetModel, r: RuleMove, k: number): RefusalReason | null {
-  const f = sheet.autoFilter;
-  if (f === null || !sameAreas([f], r.from))
-    return invalid(
-      `rules[${k}]`,
-      `${sheet.name} has no filter buttons on ${r.from.map((a) => formatA1(a, null)).join(" ")}`,
-      "the filter's range as the file holds it",
-    );
-  return r.to.length === 1
-    ? null
-    : invalid(`rules[${k}].to`, `${r.to.length} ranges`, "the one range the filter buttons cover");
-}
-
 /** The op's conditional formats and drop-down lists moved or removed, each named by its areas as the file holds them. */
 function rulesMoved(ctx: PlanContext, op: FormatCells): RuleMove[] | RefusalReason {
   const out: RuleMove[] = [];
@@ -225,7 +212,7 @@ function rulesMoved(ctx: PlanContext, op: FormatCells): RuleMove[] | RefusalReas
     const sheet = writableSheet(ctx.model, r.sheet);
     if ("code" in sheet) return sheet;
     if (r.kind === "filter") {
-      const why = filterMoved(sheet, r, k);
+      const why = filterRefusal(ctx.doc, sheet, r, k);
       if (why !== null) return why;
       out.push(r);
       continue;
