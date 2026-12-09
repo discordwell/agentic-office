@@ -1,8 +1,8 @@
 // How tall a composed op's rows are drawn. A row's height is what its fullest part needs: a part's cards are as tall as
 // its fullest card's words and padding, as cards grown past that read as half empty. Only a table or a chart takes
-// height past its need, from the area's height left; a panel (a part's lone card beside other parts) fills whatever its
-// row has, its words centred down it, so it never sets the row's height. What no row takes, draw.ts leaves under the
-// block: a band of the content area that the save's receipt names.
+// height past its need, from the area's height left; a card part beside others fills its row's height, its words
+// centred down its cards (draw.ts), and a panel (a part's lone card beside them) grows its type to it (panels.ts).
+// What no row takes, draw.ts leaves under the block: a band of the content area that the save's receipt names.
 import { isFrame, isSteps, type RowSized } from "./model.ts";
 import type { Sized } from "./needs.ts";
 

@@ -1,8 +1,9 @@
 // A composed op drawn at its chosen scale: each row as tall as its fullest part needs, a row with a table or a chart
-// taking the area's height left (rows.ts), and what no row takes left under the block. Each card part's cards are as
-// tall as its fullest card needs, centred down a taller row, their text from the top on the shared lines; a panel fills
-// its row and centres its words down it; a timeline stays at its row's top. Cards and lines go behind, everything with
-// words or an icon in front of them. Titles and signs are light on a dark slide.
+// taking the area's height left (rows.ts), and what no row takes left under the block. A row of one card part has its
+// cards as tall as its fullest card needs, their text from the top on the shared lines; in a row of several parts each
+// card part fills the row's height, its words centred down its cards, so the row has one height; a timeline stays at
+// its row's top. Cards and lines go behind, everything with words or an icon in front of them. Titles and signs are
+// light on a dark slide.
 import type { Box, Emu } from "@agentic-office/types";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type SpSpec } from "../xml.ts";
@@ -15,7 +16,7 @@ import type { Sized } from "./needs.ts";
 import type { Piece } from "./pieces.ts";
 import type { FrameAt, FrameSized } from "./frames.ts";
 import { isFrame, isSteps, type ComposeCtx, type RowSized, type Trial } from "./model.ts";
-import { isPanel, rowHeights } from "./rows.ts";
+import { rowHeights } from "./rows.ts";
 import { stepsItems, type StepsSized } from "./steps.ts";
 import { titleSpec } from "./titles.ts";
 import { bodyFace, lineWidth } from "./widths.ts";
@@ -136,7 +137,7 @@ function lowered(
 
 /**
  * A card part in a row at `y`, `h` tall: its title, then its cards, as tall as they need, the part centred down the
- * row. A panel fills the row and centres its words down its card.
+ * row; or, with `fill` (a row of several parts), its cards filling the row, their words centred down them.
  */
 function cards(
   pen: Pen,
@@ -144,10 +145,10 @@ function cards(
   pieces: readonly Piece[],
   y: number,
   h: number,
-  panel: boolean,
+  fill: boolean,
 ): void {
   const gap = pen.c.op.gap ?? GAP;
-  const own = panel ? h : Math.min(h, s.natural);
+  const own = fill ? h : Math.min(h, s.natural);
   const y0 = y + (h - own) / 2;
   if (s.part.title !== null) {
     const at = box(s.x, y0, s.w, s.title - gap / 2);
@@ -162,26 +163,26 @@ function cards(
   const laid = cellsOf(s.part, box(s.x, top, s.w, room), cellH, between, pen.k);
   for (const [i, j] of s.part.pieces.entries()) {
     const cell = laid.cells[i];
-    if (cell !== undefined) card(pen, s, i, pieces[j] as Piece, cell, panel);
+    if (cell !== undefined) card(pen, s, i, pieces[j] as Piece, cell, fill);
   }
   joins(pen, s, laid.joins, laid.cells);
   const scale = s.looks[0]?.k ?? pen.k;
   const size = scale === pen.k ? "" : ` at ${pt(BASE.text, scale)} pt`;
-  const how = panel && cellH > s.card ? `, its words${size} centred down it` : size;
+  const how = fill && cellH > s.card ? `, its words${size} centred down it` : size;
   pen.said.push(
     `${s.part.pieces.length} in a ${s.part.arrange}, each ${inches(cellH)} in tall${how}`,
   );
 }
 
-/** Card i of a part in its cell, with its side heading and decor; a panel's words centred down it. */
-function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box, panel: boolean): void {
+/** Card i of a part in its cell, with its side heading and decor; with `fill`, its words centred down it. */
+function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box, fill: boolean): void {
   const look = s.looks[i] as Look;
   if (q.slots.chip !== null) {
     chip(pen, q, look, cell);
     return;
   }
   const after = s.after[i] ?? [];
-  const { frame, inner } = lowered(s.frames[i] as Frame, cell, panel ? (cell.h - s.card) / 2 : 0);
+  const { frame, inner } = lowered(s.frames[i] as Frame, cell, fill ? (cell.h - s.card) / 2 : 0);
   const sp0 = cardSpec(q.s, q.slots, look, { id: pen.id(), box: cell, frame });
   const sp = {
     ...sp0,
@@ -286,5 +287,5 @@ function drawPart(
     pen.said.push(
       `a timeline of ${s.pieces.length} steps, dates at ${s.datePt} pt on one line each`,
     );
-  } else cards(pen, s, pieces, y + row.titleH, h - row.titleH, isPanel(s, row));
+  } else cards(pen, s, pieces, y + row.titleH, h - row.titleH, row.parts.length > 1);
 }
