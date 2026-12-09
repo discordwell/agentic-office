@@ -39,12 +39,7 @@ export const PDF_COVERAGE: readonly PdfCoverageRow[] = [
     "value_format",
     "Filled with its format, MaxLen and comb rules",
   ),
-  row(
-    "field.checkbox",
-    "shown_editable",
-    "value_not_a_choice",
-    "/V and every /AS; never drawn",
-  ),
+  row("field.checkbox", "shown_editable", "value_not_a_choice", "/V and every /AS; never drawn"),
   row("field.radio", "shown_editable", "value_not_a_choice", "/V on the group, /AS on each kid"),
   row(
     "field.combo",
@@ -53,12 +48,7 @@ export const PDF_COVERAGE: readonly PdfCoverageRow[] = [
     "One choice, or any text when editable",
   ),
   row("field.list", "shown_editable", "value_not_a_choice", "/V and /I; several when multi-select"),
-  row(
-    "field.signature",
-    "shown_read_only",
-    "read_only_field",
-    "Only a person signs",
-  ),
+  row("field.signature", "shown_read_only", "read_only_field", "Only a person signs"),
   row("field.push_button", "shown_read_only", "read_only_field", "A button holds no value"),
   row("field.read_only", "shown_read_only", "read_only_field", "The read-only flag"),
   row(
@@ -116,12 +106,7 @@ export const PDF_COVERAGE: readonly PdfCoverageRow[] = [
     "unsupported_in_v1",
     "Not served: adding, renaming and removing bookmarks",
   ),
-  row(
-    "text.page",
-    "shown_read_only",
-    "unsupported_in_v1",
-    "Not served: editing it",
-  ),
+  row("text.page", "shown_read_only", "unsupported_in_v1", "Not served: editing it"),
   row("text.type3", "shown_read_only", "unsupported_in_v1", "Type 3 glyphs are drawings"),
   row(
     "text.shared_xobject",
@@ -145,12 +130,7 @@ export const PDF_COVERAGE: readonly PdfCoverageRow[] = [
     "Listed with its name and size; never opened",
   ),
   row("metadata.xmp", "listed_kept", "unsupported_in_v1", "Never written"),
-  row(
-    "named_destination",
-    "counted_only",
-    "unsupported_in_v1",
-    "Counted",
-  ),
+  row("named_destination", "counted_only", "unsupported_in_v1", "Counted"),
   row(
     "structure_element",
     "counted_only",

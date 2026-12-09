@@ -60,7 +60,13 @@ export const pdfAnnotate: ToolManifest = pdfTool(
 );
 
 /** In this fixed order. */
-export const PDF_TOOLS: readonly ToolManifest[] = [pdfRead, pdfFind, pdfRender, pdfFill, pdfAnnotate];
+export const PDF_TOOLS: readonly ToolManifest[] = [
+  pdfRead,
+  pdfFind,
+  pdfRender,
+  pdfFill,
+  pdfAnnotate,
+];
 
 /** doc.revert and doc.check in a session that holds a PDF and no Word file, with the outputs a PDF returns. */
 export const PDF_REVERT: ToolManifest = { ...docRevert, output: write };
