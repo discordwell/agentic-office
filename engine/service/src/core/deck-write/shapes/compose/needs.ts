@@ -195,7 +195,8 @@ function sizedOf(
     const look = q.looks[i];
     const head = look === undefined || look.side === 0 ? 0 : pt(BASE.heading, look.k) * LINE;
     const words = Math.max(text, head);
-    return Math.max(Math.ceil((words + f.top + f.bottom) / share) + SLACK, marker);
+    // Its words clear the fit's band by the band again: sized to the band's edge, a corner's rounding tipped it over.
+    return Math.max(Math.ceil((words + f.top + f.bottom) / share / share) + SLACK, marker);
   });
   const card = Math.max(...heights);
   const n = p.pieces.length;
