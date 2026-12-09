@@ -96,4 +96,10 @@ describe("a several-line value in a box crossed by printed rules", () => {
   test("is not named when the value starts with a line break that sets Preview's lines below the rule", async () => {
     expect(await named(ABOVE_ITS_ROW, 8, ROW_RULES, `\n${ADDRESS}`)).toBe(false);
   });
+
+  test("is not named when only a line Preview does not draw would cross the rule", async () => {
+    // Preview draws a third 9 pt line only in a box 39 pt tall, so it draws two of these five in 30 pt; no size down
+    // to 4 pt shows all five, so /DA keeps 9 pt. The third line would reach the rule 1.25 pt above the box's bottom.
+    expect(await named(ABOVE_ITS_ROW, 9, [328.5], "a\nb\nc\nd\ne")).toBe(false);
+  });
 });

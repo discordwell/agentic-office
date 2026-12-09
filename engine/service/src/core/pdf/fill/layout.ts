@@ -13,9 +13,10 @@ export const LEADING = 1.1;
 // PDFKit (Preview, Safari, iOS) lays /V out itself, whatever /AP draws, at /DA's size rounded to a whole point, and at
 // 12 pt when a multiline field's size is automatic. One line it centres, shrinking the size to the box's height; it
 // shows whole within the box's width less 11 pt (date boxes 60 and 66 pt wide). Several lines it sets from the box's
-// top on whole-point baselines, the first VIEWER_FIRST under the top and each next VIEWER_STEP lower, and clips 3.2
-// pt above the box's bottom. Measured with macOS 26.5's PDFKit in Helvetica, Times and Courier at 4 to 30 pt, each
-// value the most of the three; past 30 pt, s + 3 and 1.2 s + 1 rounded up hold for every size measured.
+// top on whole-point baselines, the first VIEWER_FIRST under the top and each next VIEWER_STEP lower. The first it
+// always draws, clipped 3.2 pt above the box's bottom. Measured with macOS 26.5's PDFKit in Helvetica, Times and
+// Courier at 4 to 30 pt, each value the most of the three; past 30 pt, s + 3 and 1.2 s + 1 rounded up hold for every
+// size measured. A later line it draws only whole: see pdfkitDrawn.
 const VIEWER_INSET = 11;
 const VIEWER_FIRST = [
   7, 8, 9, 9, 11, 12, 13, 13, 14, 16, 17, 18, 18, 19, 21, 22, 22, 23, 25, 26, 26, 27, 28, 29, 31,
@@ -27,6 +28,11 @@ const VIEWER_STEP = [
 ];
 const VIEWER_CLIP = 3.2;
 const VIEWER_AUTO = 12;
+// The least box height that shows n lines whole is n line heights and 6 pt, a line height being 1.2 times the
+// whole-point size rounded: measured in Helvetica, 2 and 3 lines at 6 to 14 pt, every 0.5 pt of height, with and
+// without a border (macOS PDFKit, 2026-12-09). Other sizes and more lines are taken to follow the same sum.
+const VIEWER_LINE = 1.2;
+const VIEWER_BELOW = 6;
 // Characters the standard fonts draw below the baseline by more than a round letter's overshoot; any past Latin-1
 // counts too. A line holding one reaches a quarter of the size below it (Courier's g reaches 0.233), or the font's
 // descent where that is lower; any other line a fiftieth.
@@ -170,22 +176,32 @@ const inkBelow = (font: DrawFont, line: string, s: number): number =>
   (DESCENDS.test(line) ? Math.max(0.25, -font.descent / 1000) : 0.02) * s;
 
 /**
- * The lines PDFKit makes of /V at `size`, whose room it wraps within, and how many lines its box shows whole: none in
- * a box too low for one, where PDFKit cuts the first line through the middle, as in a 12.9 pt box at 9.5 pt.
+ * How many of `count` lines PDFKit draws at whole-point size `s` in a box `h` tall: the first always, and each later
+ * line only where the box holds it whole; one it does not hold is not drawn at all.
+ */
+const pdfkitDrawn = (s: number, h: number, count: number): number =>
+  Math.min(
+    count,
+    Math.max(1, Math.floor((h - VIEWER_BELOW + 1e-6) / Math.round(VIEWER_LINE * s))),
+  );
+
+/**
+ * The lines PDFKit makes of /V at `size`, whose room it wraps within, how many it draws, and how many its box shows
+ * whole: none in a box too low for the first, which PDFKit cuts through the middle, as in a 12.9 pt box at 9.5 pt.
  */
 function pdfkitLines(
   font: DrawFont,
   box: Box,
   text: string,
   size: number,
-): { readonly lines: string[]; readonly shown: number } {
+): { readonly lines: string[]; readonly drawn: number; readonly shown: number } {
   const s = Math.round(size);
   const space = textWidth(font, codesOf(font, " "), s);
   const lines = wrap(font, text, s, box.w - 2 * PAD - space, box.w - VIEWER_CHAR_INSET);
-  const whole = (line: string, i: number): boolean =>
-    pdfkitBaseline(s, i) + inkBelow(font, line, s) <= box.h - VIEWER_CLIP + 1e-6;
-  const cut = lines.findIndex((line, i) => !whole(line, i));
-  return { lines, shown: cut < 0 ? lines.length : cut };
+  const drawn = pdfkitDrawn(s, box.h, lines.length);
+  const first =
+    pdfkitBaseline(s, 0) + inkBelow(font, lines[0] ?? "", s) <= box.h - VIEWER_CLIP + 1e-6;
+  return { lines, drawn, shown: first ? drawn : 0 };
 }
 
 /** Whether PDFKit, laying /V out itself at `size` rounded to a whole point, shows all of it. */
@@ -221,7 +237,7 @@ export function pdfkitShows(
 }
 
 /**
- * The rules crossing the box (points up from its bottom) that a line of /V runs over as PDFKit lays it out, at the
+ * The rules crossing the box (points up from its bottom) that a line of /V PDFKit draws runs over, at the
  * size PDFKit uses: the drawn size when the fill stores it in /DA, else the form's, else 12 for an automatic one.
  * Measured with PDFKit on a form's 30 pt address boxes at 7, 8 and 12 pt: PDFKit draws a several-line
  * field's /V itself whatever its appearance stream, NeedAppearances, read-only flag or border say; a value that starts
@@ -236,9 +252,9 @@ export function pdfkitOver(
   rules: readonly number[],
 ): number[] {
   const s = Math.round(drawn.store ? drawn.size : given > 0 ? given : VIEWER_AUTO);
-  const { lines } = pdfkitLines(font, box, text, s);
+  const laid = pdfkitLines(font, box, text, s);
   const runs = (depth: number): boolean =>
-    lines.some((line, i) => {
+    laid.lines.slice(0, laid.drawn).some((line, i) => {
       const base = pdfkitBaseline(s, i);
       const top = base - (font.ascent * s) / 1000;
       return line !== "" && depth > top && depth < base + inkBelow(font, line, s);

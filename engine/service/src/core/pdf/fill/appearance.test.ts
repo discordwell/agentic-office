@@ -162,3 +162,67 @@ describe("an appearance read back through its font", () => {
     expect(drawingProblem(runs, "Dana Whitfield", null)).toMatch(/draws "Dana"/u);
   });
 });
+
+// The least height of a several-line box at which PDFKit (Preview's engine) shows every line of 2 and of 3, by the
+// whole-point size it draws at, which is /DA's rounded half up (macOS PDFKit, Helvetica, 0.5 pt steps, 2026-12-09).
+const LEAST: Readonly<Record<number, readonly [number, number]>> = {
+  6: [20, 27],
+  7: [22, 30],
+  8: [26, 36],
+  9: [28, 39],
+  10: [30, 42],
+  11: [32, 45],
+  12: [34, 48],
+  13: [38, 54],
+  14: [40, 57],
+};
+
+/** `lines` short lines split by CR at a fixed `size` in a box 300 pt wide and `height` tall. */
+function fixed(size: number, height: number, lines: number) {
+  const w = widget([0, 0, 300, height], 0);
+  const at = { ...w, look: { ...w.look, da: `/Helv ${size} Tf 0 g`, size } };
+  const text = Array.from({ length: lines }, (_, i) => `Line ${i + 1} of the value`).join("\r");
+  const { size: drawnAt, store, cut } = appearance(
+    NO_DOC,
+    null,
+    field({ multiline: true }),
+    at,
+    FONT,
+    { kind: "text", text },
+  );
+  return { size: drawnAt, store, cut };
+}
+
+describe("a several-line value at a fixed size, as Preview shows it", () => {
+  const rows = Object.entries(LEAST).flatMap(([s, least]) =>
+    least.map((height, i) => ({ size: Number(s), lines: i + 2, height })),
+  );
+
+  test.each(rows)("$lines lines at $size pt stay at the form's size in a box $height pt tall", (r) => {
+    expect(fixed(r.size, r.height, r.lines)).toEqual({ size: r.size, store: false, cut: null });
+  });
+
+  test.each(rows)(
+    "$lines lines at $size pt are stored smaller in a box half a point under $height pt",
+    (r) => {
+      const height = r.height - 0.5;
+      const under = Object.entries(LEAST)
+        .map(([s, least]) => ({ s: Number(s), least: least[r.lines - 2] ?? Infinity }))
+        .filter((x) => x.s < r.size && x.least <= height)
+        .at(-1);
+      const got = fixed(r.size, height, r.lines);
+      expect(got.store).toBe(true);
+      expect(got.cut).toBeNull();
+      // The largest tenth Preview draws at the largest whole size the box holds, as it rounds half up: 10.4 for 10.
+      if (under === undefined) expect(got.size).toBeLessThan(r.size - 0.5);
+      else expect(got.size).toBe(under.s + 0.4);
+    },
+  );
+
+  test("is laid out at its size rounded half up: 10.4 pt as 10, 10.5 and 11.4 pt as 11, 11.5 pt as 12", () => {
+    expect(fixed(10.4, 30, 2)).toEqual({ size: 10.4, store: false, cut: null });
+    expect(fixed(10.5, 30, 2)).toEqual({ size: 10.4, store: true, cut: null });
+    expect(fixed(11.4, 32, 2)).toEqual({ size: 11.4, store: false, cut: null });
+    expect(fixed(11.5, 32, 2)).toEqual({ size: 11.4, store: true, cut: null });
+  });
+});
