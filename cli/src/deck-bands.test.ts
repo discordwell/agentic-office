@@ -68,7 +68,6 @@ const CHART = [
   "  title: Savings against cost",
   "  categories: Year 1 · Year 2",
   '  series "Savings": 10 · 20',
-  "  alt: Savings by year",
 ].join("\n");
 
 const SLIDES = [

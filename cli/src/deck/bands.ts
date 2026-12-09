@@ -75,7 +75,7 @@ export function emptyBands(deck: DeckModel, sf: SlideFit): string | null {
   if (spans.length === 0)
     return `no ink in its content area (y ${inch(top)} to ${inch(bottom)} in, ${inch(area.h)} in high)`;
   const gaps: (readonly [string, number, number])[] = [];
-  let at = top;
+  let at: number = top;
   for (const [y0, y1] of spans) {
     if (y0 > at) gaps.push([at === top ? "above" : "between", at, y0]);
     at = Math.max(at, y1);
