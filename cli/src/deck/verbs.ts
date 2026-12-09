@@ -22,7 +22,7 @@ import {
 import { filesUnder } from "@agentic-office/host/store";
 import { closedAfter, closedUnless, type Said } from "../verbs.ts";
 import { withScratchNote } from "../working.ts";
-import { bandLines } from "./bands.ts";
+import { bandLines, spaceOnce } from "./bands.ts";
 import type { Change } from "./change.ts";
 import { copiedOnto, type CopiedOnto } from "./copies.ts";
 import { withDepartures } from "./departs.ts";
@@ -331,7 +331,7 @@ async function saved(
     const drawn =
       close || notSaved || sent.written.length === 0
         ? NO_DRAWINGS
-        : await drawSlides(t, p.file, touched, { env, limit });
+        : await drawSlides(t, p.file, touched, { env, limit, lower: receipt.lower });
     const text = [receipt.text, ...unmapped, ...drawn.lines].join("\n");
     return {
       exit: unmapped.length > 0 ? 1 : receipt.exit,
@@ -406,8 +406,9 @@ function told(
     /** The agent's files as the save read them. */
     readonly mine: ReadonlyMap<string, string>;
   },
-): Said {
+): Said & { readonly lower: ReadonlySet<string> } {
   const { sent } = x;
+  const bands = x.failed.length > 0 ? [] : bandLines(base, layout, x.touched);
   const flags = newFlags(
     new Map(base.slides.map((s) => [s.anchor, base.files[s.file] ?? ""] as const)),
     new Map(
@@ -418,11 +419,12 @@ function told(
         ),
     ),
   );
+  const once = spaceOnce(x.failed.length > 0 ? [] : flags, bands);
   const receipt = deckReceipt({
     name: p.name,
     sent,
     problems: diff.problems,
-    flags: x.failed.length > 0 ? [] : flags,
+    flags: once.flags,
     slides: layout.base.slides.length,
     touched: x.touched.size,
     failed: x.failed,
@@ -465,8 +467,8 @@ function told(
     ...section("The charts' data:", books),
     ...section("Refit by the save, though no line moved or sized them:", refits),
     ...section(
-      "Bands of a content area with no ink, a third of its height or more, on the slides it added or whose pieces it added, removed, moved, sized or filled. Empty space reads unfinished: fill each, or say in the reply why it stays:",
-      x.failed.length > 0 ? [] : bandLines(base, layout, x.touched),
+      "Bands of a content area with no ink, a third of its height or more, on the slides it added or whose pieces it added, removed, moved, sized or filled (a ⚑ on the same space is named here alone). Empty space reads unfinished: fill each, or say in the reply why it stays:",
+      bands.map((b) => b.line),
     ),
     ...section(
       "The pieces this save added or placed itself, each line as the folder now holds it:",
@@ -476,7 +478,7 @@ function told(
     ),
   ];
   const all = sent.refused.length + diff.problems.length === 0;
-  return said(all ? 0 : 1, receipt, ...drawnOtherwise, ...order);
+  return { ...said(all ? 0 : 1, receipt, ...drawnOtherwise, ...order), lower: once.lower };
 }
 
 export function deckClose(file: string, discard: boolean): Said {

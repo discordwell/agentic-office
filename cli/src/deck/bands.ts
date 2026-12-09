@@ -120,11 +120,41 @@ function reshaped(base: DeckBase, disk: Layout, anchor: string, file: string): b
   });
 }
 
+/** A slide's line in a receipt, with the slide's anchor. */
+export interface SlideSaid {
+  readonly anchor: string;
+  readonly line: string;
+}
+
 /** The receipt's lines: each band on a slide the save changed that it added or whose pieces it reshaped. */
-export function bandLines(base: DeckBase, disk: Layout, touched: ReadonlySet<string>): string[] {
+export function bandLines(
+  base: DeckBase,
+  disk: Layout,
+  touched: ReadonlySet<string>,
+): SlideSaid[] {
   return disk.base.slides.flatMap((s) => {
     const band = disk.bands.get(s.anchor);
     if (band === undefined || !touched.has(s.anchor)) return [];
-    return reshaped(base, disk, s.anchor, s.file) ? [`- ${s.file}: ${band}`] : [];
+    return reshaped(base, disk, s.anchor, s.file)
+      ? [{ anchor: s.anchor, line: `- ${s.file}: ${band}` }]
+      : [];
   });
+}
+
+/** A ⚑ line on a slide's empty lower part: where its content ends, or the room under it (contracts deck-view words). */
+const LOWER = /^- \S+ line \d+ .*?: ⚑ (?:content ends |text .*\(\d+\.\d\d in free under the content\))/u;
+
+/**
+ * Each empty space named once, with one thing to do: a slide's band line names its space, so its ⚑ lines on its empty
+ * lower part are left out of `flags`. `lower`: the slides whose empty lower part the receipt names, by anchor, whose
+ * drawing's note on it is left out too.
+ */
+export function spaceOnce(
+  flags: readonly SlideSaid[],
+  bands: readonly SlideSaid[],
+): { readonly flags: SlideSaid[]; readonly lower: ReadonlySet<string> } {
+  const banded = new Set(bands.map((b) => b.anchor));
+  const kept = flags.filter((f) => !(banded.has(f.anchor) && LOWER.test(f.line)));
+  const flagged = kept.filter((f) => LOWER.test(f.line)).map((f) => f.anchor);
+  return { flags: kept, lower: new Set([...banded, ...flagged]) };
 }

@@ -26,6 +26,12 @@ interface Drawn {
 const legendLine = (l: RenderOutput["legend"][number]): string =>
   `slide ${l.slide?.number ?? l.page}${l.slide?.hidden === true ? " (hidden)" : ""}: ${l.first === null ? "(no text)" : `"${l.first}"`}${l.last === null || l.last === l.first ? "" : ` … "${l.last}"`}`;
 
+/** The slides drawn, in order, by anchor; `lower`: the slides whose empty lower part a save's receipt names already. */
+interface Slides {
+  readonly anchors: readonly string[];
+  readonly lower?: ReadonlySet<string>;
+}
+
 /**
  * One doc.render call's slides written to `dir`; null when nothing could be drawn. One that ends after the limit writes
  * nothing: the call answered without it. `anchors`: the deck's slides in order, for each drawing's name.
@@ -35,7 +41,7 @@ async function drawCall(
   dir: string,
   input: object,
   d: Drawn,
-  at: { readonly anchors: readonly string[]; readonly limit: Limit },
+  at: Slides & { readonly limit: Limit },
 ): Promise<string | null> {
   const { anchors, limit } = at;
   const out = await t.s.docRender(input, t.call(), { images: true });
@@ -54,6 +60,8 @@ async function drawCall(
     d.lines.push(`${path} · ${legend === undefined ? `slide ${png.page}` : legendLine(legend)}`);
   }
   for (const n of o.notes) {
+    const slide = o.legend.find((l) => l.page === n.page)?.slide?.number ?? n.page ?? 0;
+    if (n.kind === "empty_lower_part" && at.lower?.has(anchors[slide - 1] ?? "") === true) continue;
     const line = `- ${n.page === null || n.text.startsWith("slide ") ? "" : `slide ${n.page}: `}${n.text}${n.turn === "new" ? " (new with this save)" : ""}`;
     if (!d.notes.includes(line)) d.notes.push(line);
   }
@@ -78,7 +86,7 @@ interface Pass {
 async function drawPages(
   t: DeckTurn,
   dir: string,
-  deck: { readonly numbers: readonly number[]; readonly anchors: readonly string[] },
+  deck: Slides & { readonly numbers: readonly number[] },
   hidden: ReadonlySet<number>,
   d: Drawn,
   limit: Limit,
@@ -101,7 +109,7 @@ async function drawPages(
     // A call the limit leaves behind adds nothing to what the answer names.
     const part: Drawn = { paths: [], lines: [], notes: [] };
     const input = { pages: slides.map(page).join(",") };
-    const why = await beforeLimit(() => drawCall(t, dir, input, part, { anchors, limit }), limit);
+    const why = await beforeLimit(() => drawCall(t, dir, input, part, { ...deck, limit }), limit);
     took = performance.now() - started;
     if (why === LATE) return LATE;
     d.paths.push(...part.paths);
@@ -154,16 +162,16 @@ export const READ_ONE = " (read a file to look)";
 export const NO_DRAWINGS: SaveDrawings = { lines: [], drawn: { paths: [], read: READ_ONE } };
 
 /**
- * The slides a save changed, by anchor, drawn beside the file until the call's limit, with their notes; with no
- * converter here, the host's words for why.
+ * The slides a save changed, by anchor, drawn beside the file until the call's limit, with their notes, less the note
+ * on an empty lower part the receipt names already (`lower`); with no converter here, the host's words for why.
  */
 export async function drawSlides(
   t: DeckTurn,
   file: string,
   slides: ReadonlySet<string>,
-  at: { readonly env: NodeJS.ProcessEnv; readonly limit: Limit },
+  at: { readonly env: NodeJS.ProcessEnv; readonly limit: Limit; readonly lower: ReadonlySet<string> },
 ): Promise<SaveDrawings> {
-  const { env, limit } = at;
+  const { env, limit, lower } = at;
   const dir = `${file}.pages`;
   const head = await t.s.read({ slides: "1" }, t.call(), t.render);
   const lines = "outcome" in head || !("projection" in head) ? [] : head.projection.lines;
@@ -177,7 +185,7 @@ export async function drawSlides(
       lines: [`The slides could not be drawn: ${aoHost().noConverter()}.`],
     };
   const d: Drawn = { paths: [], lines: [], notes: [] };
-  const deck = { numbers, anchors: lines.map((l) => l.anchor) };
+  const deck = { numbers, anchors: lines.map((l) => l.anchor), lower };
   const { failed, late } = await drawPages(t, dir, deck, hidden, d, limit);
   // A slide the limit left undrawn is named, so no look is needed to learn which were left out.
   const more = undrawnLine(file, late);

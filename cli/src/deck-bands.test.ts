@@ -1,6 +1,7 @@
 // A save names each band of a slide's content area with no ink, a third of the area's height or more, with its size in
 // inches, on the slides it added or whose pieces it moved; none on a full slide, a cover, under a full-bleed picture,
-// or after a save that changed only words. An outline and a level line are ink. New decks from the starter, their pictures dark to every edge; each expected value is a
+// or after a save that changed only words. An outline and a level line are ink, and no other line of the receipt names
+// the same empty space. New decks from the starter, their pictures dark to every edge; each expected value is a
 // picture's, a card group's, a rule's or the content area's box, as the slide's own lines give them.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -159,6 +160,26 @@ describe("a save's receipt of pieces another tool drew", () => {
       own: ["below", bottom(2, "Cards")],
       style: ["below", bottom(3, "Cards")],
       rule: ["below", bottom(4, "Rule")],
+    });
+  });
+});
+
+describe("a save's receipt of a slide's empty space", () => {
+  it("names each empty space once, with one thing to do", async () => {
+    const { file, text } = await newDeck([
+      '# slide · layout "Title and Content"\ntitle: Savings in words\ntext box · x 0.92 y 2.00 w 11.50 h 0.80: Savings rose from 10 in year 1 to 20 in year 2\n',
+    ]);
+    edit(file, 2, /^\{[a-z0-9]+\} text box\b/u, (l) =>
+      l.replace(/ x 0\.92 /u, " x 0.97 ").replace(/(h [\d.]+)/u, "$1 · text 10 pt"),
+    );
+    const smaller = (await ao("save", file)).text;
+    const said = (receipt: string): string[] =>
+      receipt
+        .split("\n")
+        .filter((l) => l.includes(fileOf(file, 2)) && /no ink|is empty|free under the content/u.test(l));
+    expect({ added: said(text), smaller: said(smaller) }).toEqual({
+      added: [`- ${fileOf(file, 2)}: ${bands(text).get(fileOf(file, 2)) ?? "no band"}`],
+      smaller: [`- ${fileOf(file, 2)}: ${bands(smaller).get(fileOf(file, 2)) ?? "no band"}`],
     });
   });
 });
