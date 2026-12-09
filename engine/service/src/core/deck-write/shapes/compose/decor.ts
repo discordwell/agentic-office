@@ -115,13 +115,21 @@ export function chip(
   ];
 }
 
-/** A badge centred on the card's top edge: a pill, and its words in capitals over it. */
-function badge(k: DecorKit, slots: PieceSlots, look: Look, card: Box): Item[] {
+/** A badge's pill's height at the scale. */
+export const badgeH = (k: number): number => Math.round(0.3 * IN * Math.min(k, 1.2));
+
+/** A badge: a pill in the deck's second colour, its top at `y`, centred on `cx`, at most `most` wide; its words in capitals. */
+export function badgeAt(
+  k: DecorKit,
+  slots: PieceSlots,
+  look: Look,
+  at0: { readonly cx: number; readonly y: number; readonly most: number },
+): Item[] {
   if (slots.badge === null) return [];
   const size = pt(BASE.badge, Math.min(look.k, 1.2));
-  const h = Math.round(0.3 * IN * Math.min(look.k, 1.2));
-  const w = Math.min(card.w - 0.2 * IN, ((k.badgeWidth * size) / 100) * 1.12 + 0.36 * IN);
-  const at = box(card.x + (card.w - w) / 2, card.y - h / 2, w, h);
+  const h = badgeH(look.k);
+  const w = Math.min(at0.most, ((k.badgeWidth * size) / 100) * 1.12 + 0.36 * IN);
+  const at = box(at0.cx - w / 2, at0.y, w, h);
   const para: Para = {
     text: slots.badge,
     sizePt: size,
@@ -135,6 +143,14 @@ function badge(k: DecorKit, slots: PieceSlots, look: Look, card: Box): Item[] {
     item(k, words(k.id(), at, para), "text box", [slots.badge]),
   ];
 }
+
+/** A badge centred on the card's top edge. */
+const badge = (k: DecorKit, slots: PieceSlots, look: Look, card: Box): Item[] =>
+  badgeAt(k, slots, look, {
+    cx: card.x + card.w / 2,
+    y: card.y - badgeH(look.k) / 2,
+    most: card.w - 0.2 * IN,
+  });
 
 /** Each value as a labelled bar on one scale, or one value filled in a track of its whole, at the card's foot. */
 function bars(k: DecorKit, slots: PieceSlots, look: Look, card: Box, f: Frame): Item[] {

@@ -8,7 +8,7 @@ import type { SlideModel } from "../../../pml/index.ts";
 import type { DeckWork } from "../../work.ts";
 import { paintOf, type Paint } from "../paint.ts";
 import type { Part } from "./grid.ts";
-import { toneOf, type Tone } from "./looks.ts";
+import { stepTone, toneOf, type Tone } from "./looks.ts";
 
 export interface Piece {
   readonly j: number;
@@ -80,8 +80,9 @@ export function piecesOf(
       if (s === undefined) continue;
       const slots = s.slots ?? NO_SLOTS;
       const path = `ops[${index}].pieces[${j}]`;
-      const t: PieceTone = slots.tone ?? (p.arrange === "timeline" ? "none" : (house ?? "tint"));
-      const tone = toneOf(w, slide, t);
+      const step = p.arrange === "timeline";
+      const t: PieceTone = slots.tone ?? (step ? "none" : (house ?? "tint"));
+      const tone = step ? stepTone(w, slide, t) : toneOf(w, slide, t);
       const fill =
         s.fill === null ? tone.fill : paintOf(w, slide, s.fill, `${path}.fill`, "fill", null);
       if (typeof fill !== "string" && "code" in fill) return fill;

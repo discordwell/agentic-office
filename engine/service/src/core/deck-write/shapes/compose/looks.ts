@@ -21,8 +21,12 @@ export const BASE = {
   join: 28,
   step: 18,
 } as const;
-/** The factors tried, largest first: text from 24 pt down to 10.5 pt; never 9 pt beside white space. */
-export const SCALES: readonly number[] = [1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 1, 0.9, 0.8, 0.7];
+/**
+ * The factors tried, largest first: text from 24 pt down to 15 pt, the last step at or over the 14 pt of
+ * pieces/dense.ts's SMALLEST_BODY_PT, the least a card's text reads at from the back of a room. Pieces that do not
+ * fit at the last are refused (plan.ts).
+ */
+export const SCALES: readonly number[] = [1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 1];
 /** The most a figure grows to, in points, however much room it has. */
 export const STAT_CAP: number = 66;
 
@@ -116,4 +120,15 @@ export function toneOf(w: DeckWork, slide: SlideModel, tone: PieceTone): Tone {
     ink,
     bare: tone === "none",
   };
+}
+
+/**
+ * A timeline step's colours. It draws no card, so its words take the slide's own colours whatever its tone; a step
+ * marked `accent` or `dark` draws its marker in the deck's second colour (light on a dark slide), so it reads first.
+ */
+export function stepTone(w: DeckWork, slide: SlideModel, tone: PieceTone): Tone {
+  const own = toneOf(w, slide, "none");
+  if (tone !== "accent" && tone !== "dark") return own;
+  const marker: Paint = onDark(w, slide) ? { ref: "bg1" } : { ref: "accent2" };
+  return { ...own, marker, ink: textOn(w, slide, marker) };
 }

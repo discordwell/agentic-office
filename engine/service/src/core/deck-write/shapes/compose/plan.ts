@@ -2,10 +2,9 @@
 // for the whole op, the largest of looks.ts's SCALES, up to the slide's own text size (topScale), at which every row's
 // parts need no more than the area's height (and, where one exists, at which no heading or label leaves one short word
 // alone); then a panel's own type grown to its row (panels.ts), and the rows drawn (draw.ts). A table or chart part
-// (frames.ts) is measured at each scale with the pieces and written after them. Text that comes out under the smallest
-// a slide's text takes is named with its fix (pieces/dense.ts).
+// (frames.ts) is measured at each scale with the pieces and written after them. Pieces that need more than their place
+// at the smallest scale are refused with what to write instead, never set smaller.
 import type { RefusalReason } from "@agentic-office/contracts";
-import { SMALLEST_BODY_PT } from "../../../pieces/dense.ts";
 import { CROWDED } from "../../content-area.ts";
 import { measured, type Laid, type LineKit } from "../line-up.ts";
 import { drawn, type Drawn } from "./draw.ts";
@@ -85,12 +84,14 @@ function trial(
   return { k, rows, total, widows };
 }
 
-/** The scale chosen: the largest up to `top` that fits, a smaller one near it when that one leaves a word alone. */
+/**
+ * The scale chosen: the largest up to `top` that fits, a smaller one near it when that one leaves a word alone; the
+ * floor's trial when none fits, which the plan refuses.
+ */
 function choose(run: (k: number) => Trial | string, height: number, top: number): Trial | string {
   const scales = SCALES.filter((k) => k <= top);
   const fits = (t: Trial | string): t is Trial => typeof t !== "string" && t.total <= height;
-  const one = scales.indexOf(1);
-  let at = one;
+  let at = scales.length - 1;
   let best = run(scales[at] ?? 1);
   if (typeof best === "string") return best;
   if (fits(best))
@@ -99,13 +100,6 @@ function choose(run: (k: number) => Trial | string, height: number, top: number)
       if (!fits(up)) break;
       best = up;
       at--;
-    }
-  else
-    while (at + 1 < scales.length && !fits(best)) {
-      at++;
-      const down = run(scales[at] ?? 1);
-      if (typeof down === "string") return down;
-      best = down;
     }
   if (!fits(best) || best.widows.length === 0) return best;
   // One step smaller at most: a word left alone costs less than type a fifth smaller, and the receipt names it.
@@ -116,16 +110,27 @@ function choose(run: (k: number) => Trial | string, height: number, top: number)
 
 const inches = (e: number): string => (e / 914_400).toFixed(2);
 
-/** Why the pieces are not written in the part of their place that other pieces leave free. */
-function crowded(c: ComposeCtx, need: number): RefusalReason {
+/** What a refusal asks for when pieces do not fit their place with their text at the floor. */
+const FEWER_WORDS =
+  "fewer words a piece (the rest in the slide's notes), fewer pieces, or the pieces split over two slides";
+
+/**
+ * Why the pieces are not written: at the floor's type they need more than their place, or than the part of it that
+ * other pieces leave free.
+ */
+function tooTall(c: ComposeCtx, need: number): RefusalReason {
   const b = c.at.box;
+  const span = `(y ${inches(b.y)} to ${inches(b.y + b.h)} in)`;
+  const problem = c.at.narrowed
+    ? `the pieces need ${inches(need)} in at their smallest type, and the slide's other pieces leave ${inches(b.h)} in of their place free ${span}`
+    : `the pieces need ${inches(need)} in with their text at ${pt(BASE.text, SCALES.at(-1) ?? 1)} pt, the least it takes, and their place is ${inches(b.h)} in high ${span}`;
   return {
     code: "invalid_input",
     issues: [
       {
         path: `ops[${c.index}]`,
-        problem: `the pieces need ${inches(need)} in at their smallest type, and the slide's other pieces leave ${inches(b.h)} in of their place free (y ${inches(b.y)} to ${inches(b.y + b.h)} in)`,
-        expected: CROWDED,
+        problem,
+        expected: c.at.narrowed ? CROWDED : FEWER_WORDS,
         didYouMean: null,
       },
     ],
@@ -171,8 +176,8 @@ export function planComposed(
         },
       ],
     };
-  // Other pieces' ink narrowed the place: a block that does not fit what they leave would be drawn over them.
-  if (c.at.narrowed && t.total > c.at.box.h) return crowded(c, t.total);
+  // Smaller type would not read from the back of a room; in a narrowed place the block would cover other pieces.
+  if (t.total > c.at.box.h) return tooTall(c, t.total);
   const d: Drawn = drawn(c, panelsUp(c, t, pieces, top), pieces);
   const own =
     house !== null &&
@@ -184,11 +189,6 @@ export function planComposed(
   const said = [
     `  composed at one scale: ${sizes}; ${d.said}`,
     ...t.widows.map((x) => `  ⚑ ${x}: a shorter line keeps it whole`),
-    ...(text < SMALLEST_BODY_PT
-      ? [
-          `  ⚑ text ${text} pt, under the ${SMALLEST_BODY_PT} pt a slide's smallest text takes: split the slide in two, or drop a row of pieces`,
-        ]
-      : []),
   ];
   return { items: d.items, lined: said.join("\n"), frames: d.frames };
 }

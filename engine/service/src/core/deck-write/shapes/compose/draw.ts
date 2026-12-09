@@ -272,8 +272,8 @@ function drawPart(
     const what = s.table === null ? "a chart" : `a table, its text ${s.sizePt} pt,`;
     pen.said.push(`${what} ${inches(at.w)} by ${inches(at.h)} in`);
   } else if (isSteps(s)) {
-    const icons = s.pieces.map((q) => q.icon?.name ?? null);
-    const all = stepsItems(s, y + row.titleH, kitOf(pen, null, null), icons);
+    const kits = s.pieces.map((q) => kitOf(pen, q.icon?.name ?? null, q.slots));
+    const all = stepsItems(s, y + row.titleH, kits);
     pen.back.push(...all.filter((i) => i.label === "line"));
     pen.front.push(...all.filter((i) => i.label !== "line"));
     pen.said.push(

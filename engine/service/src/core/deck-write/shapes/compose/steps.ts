@@ -1,15 +1,16 @@
-// A composed timeline: a numbered marker per step on a line, each step's date under its marker at the one size at which
-// every date stays on one line, and what happens under the date, every step's text from one top, so the dates sit level
-// and none breaks (and bands of white sat above and below). A step is a piece: its heading, label or first word is the
-// date, its other words under it in the order written, then its chip's; `icon` or `number` fills its marker, else its
-// place in order.
+// A composed timeline: a numbered marker per step on a line, each step's date under its marker at the largest size,
+// down to the floor a card's text keeps, at which every date stays on one line, and what happens under the date, every
+// step's text from one top, so the dates sit level and none breaks (and bands of white sat above and below). A step is
+// a piece: its heading, label or first word is the date, its other words under it in the order written, then its
+// chip's; `icon` or `number` fills its marker, else its place in order; its badge sits above its marker.
 import type { Box, Emu } from "@agentic-office/types";
 import type { BodyLayout } from "../../../fit/index.ts";
 import { fitted, measured, type LineKit } from "../line-up.ts";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type Para, type SpSpec } from "../xml.ts";
-import { markerSize, wordsOf } from "./card.ts";
-import { decorOf, type DecorKit } from "./decor.ts";
+import { SMALLEST_BODY_PT } from "../../../pieces/dense.ts";
+import { MARKER_GAP, markerSize, wordsOf } from "./card.ts";
+import { badgeAt, badgeH, decorOf, type DecorKit } from "./decor.ts";
 import { box } from "./grid.ts";
 import { BASE, GAP, IN, pt } from "./looks.ts";
 import type { PartAt } from "./needs.ts";
@@ -24,6 +25,8 @@ export interface StepsSized {
   readonly k: number;
   readonly datePt: number;
   readonly marker: number;
+  /** The room above the markers for the steps' badges; 0 when no step has one. */
+  readonly badge: number;
   /** Every step's text box's height, the tallest's. */
   readonly text: number;
   readonly natural: number;
@@ -84,12 +87,15 @@ export function stepsNeeds(
 ): StepsSized | string {
   const n = pieces.length;
   const width = column(at, n) - GAP;
-  const datePt = oneLineSize(
-    face,
-    pieces.map((p) => stepWords(p).date),
-    width,
-    true,
-    pt(BASE.step, k),
+  const datePt = Math.max(
+    SMALLEST_BODY_PT,
+    oneLineSize(
+      face,
+      pieces.map((p) => stepWords(p).date),
+      width,
+      true,
+      pt(BASE.step, k),
+    ),
   );
   const b = box(0, 0, width, 4 * IN);
   const specs = pieces.map((p, i) => stepSpec(p, k, datePt, b, 2 + i));
@@ -97,17 +103,15 @@ export function stepsNeeds(
   if (typeof ls === "string") return ls;
   const text = Math.max(...ls.map((l: BodyLayout) => fitted(l)));
   const marker = markerSize(k);
-  return { at, pieces, k, datePt, marker, text, natural: marker + UNDER + text };
+  const badge = pieces.some((p) => p.slots.badge !== null) ? badgeH(k) + MARKER_GAP(k) : 0;
+  return { at, pieces, k, datePt, marker, badge, text, natural: badge + marker + UNDER + text };
 }
 
-/** The timeline drawn at `top`: lines between the markers, the markers, then each step's text box. */
-export function stepsItems(
-  s: StepsSized,
-  top: number,
-  kit: Omit<DecorKit, "icon">,
-  icons: readonly (string | null)[],
-): Item[] {
+/** The timeline drawn at `top`: lines between the markers, the markers and badges, then each step's text box. */
+export function stepsItems(s: StepsSized, top0: number, kits: readonly DecorKit[]): Item[] {
   const n = s.pieces.length;
+  const kit = kits[0] as DecorKit;
+  const top = top0 + s.badge;
   const col = column(s.at, n);
   const centre = (i: number): number => s.at.x + col * i + col / 2;
   const half = s.marker / 2;
@@ -155,7 +159,9 @@ export function stepsItems(
       chip: 0,
     };
     const own = { ...slots, badge: null, bar: null };
-    return decorOf({ ...kit, icon: icons[i] ?? null }, own, look, card, frame);
+    const k = kits[i] ?? kit;
+    const at = { cx: centre(i), y: top0, most: col - GAP };
+    return [...badgeAt(k, slots, look, at), ...decorOf(k, own, look, card, frame)];
   });
   const texts = s.pieces.map((p, i) => {
     const b = box(centre(i) - (col - GAP) / 2, top + s.marker + UNDER, col - GAP, s.text);
