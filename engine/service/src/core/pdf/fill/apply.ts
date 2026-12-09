@@ -2,12 +2,7 @@
 // turn's one update, with the facts a receipt prints. Each value is what a reader shows: a field's before and after
 // as the form view prints them, a total's result as its format shows it, a script's field with the value it still
 // shows. The session adds the envelope and the read-back from verifyPdfEffect.
-import type {
-  FieldModel,
-  PdfApplied,
-  PdfEffect,
-  PdfReceiptNote,
-} from "@agentic-office/contracts";
+import type { FieldModel, PdfApplied, PdfEffect, PdfReceiptNote } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { noteLineOf, shownValue } from "../projection/index.ts";
 import type { PdfModel } from "../read/index.ts";
@@ -16,7 +11,7 @@ import { buildNotes, type NotesBuilt, type NoteStep } from "../notes/write.ts";
 import { buildUpdate, type Built, type MoreChanges } from "./build.ts";
 import { fieldValue, storedOf } from "./expect.ts";
 import { planFill, type FillContext, type FillPlan } from "./plan.ts";
-import { earlierOver } from "./preview.ts";
+import { earlierInPreview } from "./preview.ts";
 import { refused, storedText, type FillRefused, type FillStep, type Stored } from "./types.ts";
 
 /** The receipt's facts the core knows; readBack is verifyPdfEffect's. */
@@ -130,7 +125,7 @@ function factsOf(
 ): PdfFillFacts {
   const { model } = cx.base;
   const bound = [...plan.writes.values()].filter((w) => w.field.xfaNode.kind === "bound").length;
-  const earlier = earlierOver(cx.base, plan.writes);
+  const earlier = earlierInPreview(cx.base, plan.writes);
   return {
     fields: fieldsOf(cx, plan),
     computed: plan.computed.map((c) => ({
@@ -164,7 +159,7 @@ function factsOf(
       annotated: notes.all > 0,
     })),
     drawnIn: built.drawnIn,
-    cut: built.cut,
+    cut: [...built.cut, ...earlier.cut],
     resized: built.resized,
     wrapped: built.wrapped,
     widened: built.widened,

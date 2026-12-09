@@ -224,7 +224,7 @@ function viewerCutOf(
   const where = "in viewers that lay the value out themselves, such as Apple Preview,";
   const none = `and no size down to ${tenth(at.least)} pt shows it whole there`;
   if (shown === "")
-    return `${where} the box is too low for a line at ${Math.round(at.at)} pt, so ${JSON.stringify(cut)} is cut through the middle whatever its length, ${none}`;
+    return `${where} the box is too low for a line at ${Math.round(at.at)} pt, so ${JSON.stringify(cut)} is cut through the middle or not drawn at all, whatever its length, ${none}`;
   return `${where} the box shows ${JSON.stringify(shown)} at ${Math.round(at.at)} pt; ${JSON.stringify(cut)} is cut off, ${none}`;
 }
 

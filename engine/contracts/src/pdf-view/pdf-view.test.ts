@@ -79,6 +79,14 @@ describe("the PDF results", () => {
     expect(renderCard(ASK_1_CARD, FB)).toContain('"1. Property owner name" "Dana Whitfield"');
   });
 
+  it("names a box an earlier write sized that Preview cuts, with its fix, and does not call the form done", () => {
+    const what = 'Preview draws it at 11 pt and shows "a new 20-amp", not "circuit."';
+    const cut = [{ anchor: "q7k2m9" as AnchorId, what }];
+    const text = renderWriteResult({ ...ASK_1_APPLIED, cut }, "pdf.fill", 16_000, MCP, FB);
+    expect(text).toContain(`{q7k2m9}, sized by an earlier write: ${what}; fill it empty`);
+    expect(text).not.toContain("nothing more to verify");
+  });
+
   it("a tight budget drops proven-unchanged surfaces before any field, and keeps both outcome lines", () => {
     const text = renderWriteResult(ASK_1_APPLIED, "pdf.fill", 1_500, MCP, FB).split("\n");
     expect(text[0]).toMatch(/^APPLIED pdf\.fill · 10 fields/u);

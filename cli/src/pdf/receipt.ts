@@ -361,12 +361,24 @@ function leftLines(f: SaveFacts, a: PdfApplied): string[] {
     ...a.overRules.map((x) => `${named(f, x)} (a line of it over a rule printed across the box)`),
     ...a.underPrint.map((x) => `${named(f, x)} (its first line over the words printed in the box)`),
   ];
-  const cut = [...new Set(a.cut.map((c) => c.anchor))].map((x) => named(f, x));
+  // A cut of a field this save did not write is one an earlier save sized: no line above names it.
+  const now = new Set<string>(a.fields.filter((x) => !x.skipped).map((x) => x.anchor));
+  const cut = [...new Set(a.cut.filter((c) => now.has(c.anchor)).map((c) => c.anchor))].map((x) =>
+    named(f, x),
+  );
+  const before = a.cut
+    .filter((c) => !now.has(c.anchor))
+    .map((c) => `${named(f, c.anchor)} (${c.what})`);
   return [
     ...(preview.length === 0
       ? []
       : [
           `Left to fix in Preview, which lays a several-line value out itself from the top of its box: ${preview.join("; ")}. In fields.md write each value again starting with \\n, with \\n at each line break and not " / ", and save: Preview then starts it a line lower.`,
+        ]),
+    ...(before.length === 0
+      ? []
+      : [
+          `Left to fix in Preview, from an earlier save: ${before.join("; ")}. Write each again in two saves, since a save skips an unchanged value: empty it in fields.md and save, then write it back and save; that save sizes it for Preview, or says what it still cuts.`,
         ]),
     ...(cut.length === 0
       ? []

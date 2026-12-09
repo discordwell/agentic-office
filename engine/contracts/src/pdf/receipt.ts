@@ -142,7 +142,10 @@ export interface PdfApplied extends AppliedEnvelope<PdfNote> {
   }[];
   /** The fonts each drawn value was drawn in, "Helv 10". */
   readonly drawnIn: readonly string[];
-  /** Each field whose drawn value its box does not show whole: "2 lines written; the box shows 1 at 12 pt". */
+  /**
+   * Each field whose value its box does not show whole: as this write drew it ("2 lines written; the box shows 1 at
+   * 12 pt"), or, for a several-line field an earlier save of ours wrote, as Preview lays it out at its /DA size.
+   */
   readonly cut: readonly { readonly anchor: AnchorId; readonly what: string }[];
   /** Each field whose /DA size the fill set to the size its whole value was drawn at; 0 is automatic. */
   readonly resized: readonly {
