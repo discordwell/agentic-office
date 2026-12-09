@@ -18,10 +18,11 @@ const LIMITS: WorkbookLimits = { maxBytes: 64 * 1024 * 1024, maxRows: 100_000, m
 
 const isoDate = (d: Date): string => d.toISOString().slice(0, 10);
 const isoInstant = (d: Date): string => `${d.toISOString().slice(0, 19)}Z`;
-/** From 1 March 1900, past Excel's 29 February 1900, to the last day a serial shows. */
+/** From 1 March 1900, past Excel's 29 February 1900, to the last day a serial shows; fc.date also makes Invalid Date. */
 const dates = fc.date({
   min: new Date("1900-03-01T00:00:00Z"),
   max: new Date("9999-12-31T23:59:59Z"),
+  noInvalidDate: true,
 });
 
 const cellOf = (type: WorkbookColumnType): fc.Arbitrary<WorkbookCell> => {
