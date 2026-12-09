@@ -13,6 +13,7 @@ import { resolveTableFormat, type TableFormatPlan } from "./table-format.ts";
 import { resolveSection, type SectionPlan } from "./section.ts";
 import { resolveInsert, type InsertPlan } from "./insert.ts";
 import { resolveFormat } from "./format.ts";
+import { listsApart } from "./new-lists.ts";
 import type { FormatPlan } from "./format-plan.ts";
 import { resolveReplace, type ReplacePlan } from "./replace.ts";
 import { tableClash, tableTouches } from "./table-clash.ts";
@@ -345,7 +346,7 @@ export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContex
     };
   const both = mixed(ops);
   if (both !== null) return { ok: false, reason: both, index: null };
-  const plans: Plan[] = [];
+  const resolved: Plan[] = [];
   for (const [index, n] of ops.entries()) {
     const r = resolveOne(c, n, index, ctx);
     if (r === null)
@@ -365,8 +366,9 @@ export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContex
         index,
       };
     if (!r.ok) return { ok: false, reason: r.reason, index };
-    plans.push(r.value);
+    resolved.push(r.value);
   }
+  const plans = listsApart(resolved);
   const clash = overlap(plans) ?? formatOverlap(plans) ?? tableClash(plans);
   if (clash !== null)
     return {

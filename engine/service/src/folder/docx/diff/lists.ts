@@ -38,11 +38,12 @@ export function withoutTypedLabel(
 }
 
 /**
- * The form a new numbered list takes from the number typed on its first item, "a)" or "(i)", for set_list's
- * `numbers`; undefined for "1.", the folder's own way to write a numbered item, which keeps the document's numbers.
+ * The form a new numbered list takes from the number typed on its first item, "a)", "(i)" or "3.", for set_list's
+ * `numbers`, which also sets its first number; undefined for "1.", the folder's own way to write a numbered item, which
+ * keeps the document's numbers.
  */
 export const typedForm = (label: string): string | undefined =>
-  /^[0-9]{1,3}\.$/u.test(label) ? undefined : label;
+  label === "1." ? undefined : label;
 
 /** The text a line's base starts with, as typed: what a line that keeps its typed number still starts with. */
 const startOf = (text: readonly InlineToken[]): string =>
