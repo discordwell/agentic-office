@@ -177,16 +177,17 @@ const LEAST: Readonly<Record<number, readonly [number, number]>> = {
   14: [40, 57],
 };
 
-/** `lines` short lines split by CR at a fixed `size` in a box 300 pt wide and `height` tall. */
-function fixed(size: number, height: number, lines: number) {
-  const w = widget([0, 0, 300, height], 0);
-  const at = { ...w, look: { ...w.look, da: `/Helv ${size} Tf 0 g`, size } };
+/** `lines` short lines split by CR at a fixed `size` in `font`, in a box `wide` pt wide and `height` tall. */
+function fixed(size: number, height: number, lines: number, font = FONT, wide = 300) {
+  const w = widget([0, 0, wide, height], 0);
+  const da = `/${font.name} ${size} Tf 0 g`;
+  const at = { ...w, look: { ...w.look, da, fontName: font.name, size } };
   const text = Array.from({ length: lines }, (_, i) => `Line ${i + 1} of the value`).join("\r");
   const {
     size: drawnAt,
     store,
     cut,
-  } = appearance(NO_DOC, null, field({ multiline: true }), at, FONT, { kind: "text", text });
+  } = appearance(NO_DOC, null, field({ multiline: true }), at, font, { kind: "text", text });
   return { size: drawnAt, store, cut };
 }
 
@@ -225,4 +226,62 @@ describe("a several-line value at a fixed size, as Preview shows it", () => {
     expect(fixed(11.4, 32, 2)).toEqual({ size: 11.4, store: false, cut: null });
     expect(fixed(11.5, 32, 2)).toEqual({ size: 11.4, store: true, cut: null });
   });
+});
+
+// The least height of a several-line box at which PDFKit shows every line of 2 and of 3, at whole sizes 6 to 36, in
+// Helvetica, Helvetica-Bold and Courier, and in Times-Roman, Times-Bold and Times-Italic (macOS PDFKit, 1 pt steps,
+// 2026-12-09). A box a point lower showed a line fewer in every cell.
+const ROUND_LEAST: Readonly<Record<2 | 3, readonly number[]>> = {
+  2: [
+    20, 22, 26, 28, 30, 32, 34, 38, 40, 42, 44, 46, 50, 52, 54, 56, 58, 62, 64, 66, 68, 70, 74, 76,
+    78, 80, 82, 86, 88, 90, 92,
+  ],
+  3: [
+    27, 30, 36, 39, 42, 45, 48, 54, 57, 60, 63, 66, 72, 75, 78, 81, 84, 90, 93, 96, 99, 102, 108,
+    111, 114, 117, 120, 126, 129, 132, 135,
+  ],
+};
+const TIMES_LEAST: Readonly<Record<2 | 3, readonly number[]>> = {
+  2: [
+    22, 22, 26, 28, 32, 32, 34, 38, 42, 42, 44, 46, 52, 52, 54, 56, 62, 62, 64, 66, 70, 70, 74, 76,
+    80, 80, 82, 86, 90, 90, 92,
+  ],
+  3: [
+    30, 30, 36, 39, 45, 45, 48, 54, 60, 60, 63, 66, 75, 75, 78, 81, 90, 90, 93, 96, 102, 102, 108,
+    111, 117, 117, 120, 126, 132, 132, 135,
+  ],
+};
+
+describe("a several-line value in each font measured, as Preview shows it", () => {
+  test.each([
+    ["Helvetica", ROUND_LEAST],
+    ["Helvetica-Bold", ROUND_LEAST],
+    ["Courier", ROUND_LEAST],
+    ["Times-Roman", TIMES_LEAST],
+    ["Times-Bold", TIMES_LEAST],
+    ["Times-Italic", TIMES_LEAST],
+  ] as const)(
+    "in %s stays at the form's size in the least box, and is stored smaller in one a point lower",
+    (baseFont, least) => {
+      const font = { ...FONT, name: "F1", baseFont };
+      const wrong: string[] = [];
+      for (const lines of [2, 3] as const) {
+        least[lines].forEach((height, k) => {
+          const size = k + 6;
+          const at = fixed(size, height, lines, font, 600);
+          if (at.store || at.size !== size || at.cut !== null)
+            wrong.push(`${lines} lines at ${size} pt in ${height} pt: ${JSON.stringify(at)}`);
+          // A point lower: the largest tenth Preview draws at the largest size measured to fit; under 6 pt, any less.
+          const holds = least[lines]
+            .flatMap((h, j) => (j + 6 < size && h <= height - 1 ? [j + 6] : []))
+            .at(-1);
+          const got = fixed(size, height - 1, lines, font, 600);
+          const sized = holds === undefined ? got.size < size - 0.5 : got.size === holds + 0.4;
+          if (!got.store || got.cut !== null || !sized)
+            wrong.push(`${lines} lines at ${size} pt in ${height - 1} pt: ${JSON.stringify(got)}`);
+        });
+      }
+      expect(wrong).toEqual([]);
+    },
+  );
 });

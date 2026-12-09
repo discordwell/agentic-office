@@ -13,26 +13,30 @@ export const LEADING = 1.1;
 // PDFKit (Preview, Safari, iOS) lays /V out itself, whatever /AP draws, at /DA's size rounded half up to a whole point
 // (10.5 as 11), and at 12 pt when a multiline field's size is automatic. One line it centres, shrinking the size to the
 // box's height; it shows whole within the box's width less 11 pt (date boxes 60 and 66 pt wide). Several lines it sets
-// from the box's top on whole-point baselines, the first VIEWER_FIRST under the top and each next VIEWER_STEP lower.
-// The first it always draws, clipped 3.2 pt above the box's bottom. Measured with macOS 26.5's PDFKit in Helvetica,
-// Times and Courier at 4 to 30 pt, each value the most of the three; past 30 pt, s + 3 and 1.2 s + 1 rounded up hold
-// for every size measured. A later line it draws only whole: see pdfkitDrawn.
+// from the box's top on whole-point baselines, the first VIEWER_FIRST under the top and each next a step lower
+// (pdfkitStep), and draws a later line only whole (pdfkitDrawn). The first it always draws, clipped 3.2 pt above the
+// box's bottom. VIEWER_FIRST is the most of Helvetica, Times and Courier at 4 to 30 pt (macOS 26.5's PDFKit); past
+// 30 pt, s + 3 holds for every size measured.
 const VIEWER_INSET = 11;
 const VIEWER_FIRST = [
   7, 8, 9, 9, 11, 12, 13, 13, 14, 16, 17, 18, 18, 19, 21, 22, 22, 23, 25, 26, 26, 27, 28, 29, 31,
   31, 32,
 ];
+// The Times faces' line step at whole sizes 4 to 36, the most of the three fonts: from the baselines measured at 4 to
+// 30 pt and the least box heights at 6 to 36 pt (2026-12-09), which agree wherever both were measured.
 const VIEWER_STEP = [
   5, 6, 8, 8, 10, 11, 13, 13, 14, 16, 18, 18, 19, 20, 23, 23, 24, 25, 28, 28, 29, 30, 32, 32, 34,
-  35, 37,
+  35, 37, 37, 38, 40, 42, 42, 43,
 ];
 const VIEWER_CLIP = 3.2;
 const VIEWER_AUTO = 12;
-// The least box height that shows n lines whole is n line heights and 6 pt, a line height being 1.2 times the
-// whole-point size rounded: measured in Helvetica, 2 and 3 lines at 6 to 14 pt, every 0.5 pt of height, with and
-// without a border (macOS PDFKit, 2026-12-09). Other sizes and more lines are taken to follow the same sum.
+// The least box height that shows n lines whole is n steps and 6 pt, descenders or not: measured in Helvetica,
+// Helvetica-Bold, Courier, Times-Roman, Times-Bold and Times-Italic, 2 and 3 lines at 6 to 36 pt (macOS PDFKit,
+// 2026-12-09). Other line counts are taken to follow the same sum.
 const VIEWER_LINE = 1.2;
 const VIEWER_BELOW = 6;
+// The fonts PDFKit steps round(1.2 s), told by the BaseFont it draws and not by the form's name for the font.
+const ROUND_STEP = /^(?:Helvetica(?:-Bold|-Oblique|-BoldOblique)?|Courier)$/u;
 // Characters the standard fonts draw below the baseline by more than a round letter's overshoot; any past Latin-1
 // counts too. A line holding one reaches a quarter of the size below it (Courier's g reaches 0.233), or the font's
 // descent where that is lower; any other line a fiftieth.
@@ -164,11 +168,19 @@ export function charsWithin(font: DrawFont, text: string, size: number, room: nu
   return n;
 }
 
+/**
+ * PDFKit's line step at whole-point size `s` in `font`. Any other font takes the Times step, the larger of the two
+ * families'; past 36 pt every font takes ceil(1.2 s) + 1, at or above both families' steps at every size measured.
+ */
+function pdfkitStep(font: DrawFont, s: number): number {
+  const most = VIEWER_STEP[s - 4];
+  if (most === undefined) return Math.ceil(VIEWER_LINE * s) + 1;
+  return ROUND_STEP.test(font.baseFont) ? Math.round(VIEWER_LINE * s) : most;
+}
+
 /** Line `i`'s baseline under a several-line box's top as PDFKit sets it at whole-point size `s`. */
-function pdfkitBaseline(s: number, i: number): number {
-  const first = VIEWER_FIRST[s - 4] ?? s + 3;
-  const step = VIEWER_STEP[s - 4] ?? Math.ceil(1.2 * s) + 1;
-  return first + i * step;
+function pdfkitBaseline(font: DrawFont, s: number, i: number): number {
+  return (VIEWER_FIRST[s - 4] ?? s + 3) + i * pdfkitStep(font, s);
 }
 
 /** How far under its baseline a line's ink reaches at `s`. */
@@ -179,8 +191,8 @@ const inkBelow = (font: DrawFont, line: string, s: number): number =>
  * How many of `count` lines PDFKit draws at whole-point size `s` in a box `h` tall: the first always, and each later
  * line only where the box holds it whole; one it does not hold is not drawn at all.
  */
-const pdfkitDrawn = (s: number, h: number, count: number): number =>
-  Math.min(count, Math.max(1, Math.floor((h - VIEWER_BELOW + 1e-6) / Math.round(VIEWER_LINE * s))));
+const pdfkitDrawn = (font: DrawFont, s: number, h: number, count: number): number =>
+  Math.min(count, Math.max(1, Math.floor((h - VIEWER_BELOW + 1e-6) / pdfkitStep(font, s))));
 
 /**
  * The lines PDFKit makes of /V at `size`, whose room it wraps within, how many it draws, and how many its box shows
@@ -195,9 +207,9 @@ function pdfkitLines(
   const s = Math.round(size);
   const space = textWidth(font, codesOf(font, " "), s);
   const lines = wrap(font, text, s, box.w - 2 * PAD - space, box.w - VIEWER_CHAR_INSET);
-  const drawn = pdfkitDrawn(s, box.h, lines.length);
+  const drawn = pdfkitDrawn(font, s, box.h, lines.length);
   const first =
-    pdfkitBaseline(s, 0) + inkBelow(font, lines[0] ?? "", s) <= box.h - VIEWER_CLIP + 1e-6;
+    pdfkitBaseline(font, s, 0) + inkBelow(font, lines[0] ?? "", s) <= box.h - VIEWER_CLIP + 1e-6;
   return { lines, drawn, shown: first ? drawn : 0 };
 }
 
@@ -252,7 +264,7 @@ export function pdfkitOver(
   const laid = pdfkitLines(font, box, text, s);
   const runs = (depth: number): boolean =>
     laid.lines.slice(0, laid.drawn).some((line, i) => {
-      const base = pdfkitBaseline(s, i);
+      const base = pdfkitBaseline(font, s, i);
       const top = base - (font.ascent * s) / 1000;
       return line !== "" && depth > top && depth < base + inkBelow(font, line, s);
     });
