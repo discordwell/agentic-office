@@ -110,8 +110,10 @@ describe("a new row of cards in a tall content area", () => {
     );
     const bottom = Number(group?.[1]) + Number(group?.[2]);
     const h = cards[0]?.[1] ?? 0;
-    // A box's words fit when they need no more than its height less the fit's band; the folder rounds to 0.01 in.
-    const most = h * (1 - fitShare("measured")) + 0.01;
+    // A box's words fit when they need no more than its height less the fit's band; the fullest card's clear that band
+    // by the band again. The folder rounds to 0.01 in.
+    const share = fitShare("measured");
+    const [least, most] = [h * (1 - share) - 0.01, h * (1 - share * share) + 0.01];
     const band = new RegExp(
       `^- slides/${basename(slidePath(file, 2))}: [\\d.]+ in with no ink (\\w+) its pieces \\(y ([\\d.]+) to `,
       "mu",
@@ -120,7 +122,9 @@ describe("a new row of cards in a tall content area", () => {
       cards: cards.length,
       oneHeight: new Set(cards.map((c) => c[1])).size,
       // The fullest card's free space is the least.
-      fullestFree: Math.min(...cards.map((c) => c[2] ?? Number.NaN)) <= most,
+      fullestFree: [Math.min(...cards.map((c) => c[2] ?? Number.NaN))].every(
+        (free) => free >= least && free <= most,
+      ),
       band: band?.[1],
       bandFromCardsFoot: Math.abs(Number(band?.[2]) - bottom) <= 0.011,
     }).toEqual({
