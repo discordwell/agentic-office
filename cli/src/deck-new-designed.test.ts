@@ -111,7 +111,7 @@ describe("a timeline step marked `tone: accent`", () => {
     // A step's text box holds its date and its words, so its line ends with its facts, not with one paragraph's words.
     const stepBoxes = ls.filter((l) => / text box · /u.test(l) && !/: [^·]+$/u.test(l));
     const words = stepBoxes.map((l) => / · words ([^·]+)$/u.exec(l)?.[1] ?? "the usual");
-    const badge = ls.find((l) => / text box · .*: Decides the rest$/u.test(l)) ?? "";
+    const badge = ls.find((l) => / text box · .*: (\*\*)?Decides the rest\1$/u.test(l)) ?? "";
     const b = boxOf(badge);
     const m = boxOf(ovals[2] ?? "");
     const [accent1, accent2] = [colourOf(file, "accent1"), colourOf(file, "accent2")];
