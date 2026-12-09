@@ -31,6 +31,10 @@ export const BODY_FACE = "Calibri";
 /** Every starter theme's name starts with it, so a read knows a deck began as a starter. */
 export const STARTER_PREFIX = "Agentic Office";
 
+/** A master whose theme is a starter's, so its layouts are the starter's. */
+export const isStarter = (m: { readonly theme: { readonly name: string } }): boolean =>
+  m.theme.name.startsWith(`${STARTER_PREFIX} `);
+
 const palette = (
   dk1: string,
   dk2: string,

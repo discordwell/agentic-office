@@ -106,8 +106,9 @@ export function planFile(w: LookWork, op: SetFile, index: number): RefusalReason
       ],
     };
   const { deck } = w.state;
+  const footer = op.footer === undefined ? null : footerTo(w, op.footer, w.opId(index), index);
+  if (footer !== null) return footer;
   if (op.size !== undefined) sizeTo(w, op.size, w.opId(index));
-  if (op.footer !== undefined) footerTo(w, op.footer, w.opId(index));
   if (op.title === undefined && op.author === undefined && op.language === undefined) return null;
   const core = partXml(w.state.doc, CORE);
   if (core === undefined || !core.ok)

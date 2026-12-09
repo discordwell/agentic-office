@@ -1,6 +1,6 @@
 // The deck header: size; one theme per master in use with its heading and body faces as they are drawn here and its
 // colour slots; the layouts in use with their placeholders; sections; the classes, each with where its look comes from
-// and how far it reaches; the place habits; what is kept as is; hidden facts; and the flags.
+// and how far it reaches; the place habits; what is kept as is; hidden facts; the flags; and the layouts' footer words.
 import type {
   DeckHeader,
   FontMetricsSource,
@@ -19,8 +19,9 @@ import type {
 } from "../pml/index.ts";
 import type { ClassInfo, ClassSet } from "./classes.ts";
 import { USES as STARTER_USES } from "../starters/pptx-layouts.ts";
-import { STARTER_PREFIX } from "../starters/pptx-themes.ts";
+import { isStarter } from "../starters/pptx-themes.ts";
 import { faceShown } from "./geometry.ts";
+import { plainText } from "./text.ts";
 import { hasText } from "./members.ts";
 import type { PlaceSet } from "./places.ts";
 import type { ShapeClass } from "./shapes.ts";
@@ -120,8 +121,15 @@ function shownClasses(set: ClassSet, shapes: readonly ShapeClass[]): DeckHeader[
   ];
 }
 
-/** A master whose theme is a starter's, so its layouts are the starter's and a read says what each is for. */
-const isStarter = (m: MasterModel): boolean => m.theme.name.startsWith(`${STARTER_PREFIX} `);
+/** The words a starter's layouts' footer placeholders hold, which a slide made from them shows. */
+function layoutFooter(masters: readonly MasterModel[]): { footer?: string } {
+  for (const l of masters.filter(isStarter).flatMap((m) => m.layouts)) {
+    const ph = l.placeholders.find((p) => p.type === "ftr");
+    const words = (ph?.text?.paragraphs ?? []).map(plainText).join(" ").trim();
+    if (words !== "") return { footer: words };
+  }
+  return {};
+}
 
 function layoutsOf(deck: DeckModel, masters: readonly MasterModel[], all: boolean) {
   const used = new Map<string, number>();
@@ -277,5 +285,6 @@ export function deckHeader(h: HeaderInput, ctx: DeckViewContext): DeckHeader {
     changedSinceBase: ctx.changedSinceBase,
     attachments: ctx.attachments,
     properties: h.properties,
+    ...layoutFooter(masters),
   };
 }

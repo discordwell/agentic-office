@@ -96,6 +96,8 @@ export interface DeckHeader {
   /** The session's other files, by name: what deck_picture's `image` takes. */
   readonly attachments: readonly string[];
   readonly properties: DeckFileProps | null;
+  /** The words a starter's layouts' footer placeholders hold, which a slide made from them shows; absent for none. */
+  readonly footer?: string;
 }
 /** The projection maps a SlideKey and an spTree path to these. */
 export interface HiddenFactView {
@@ -376,6 +378,7 @@ export const DeckHeaderSchema: Schema<DeckHeader> = z.strictObject({
   changedSinceBase: z.array(PersonChangeNoteSchema),
   attachments: z.array(z.string()),
   properties: z.nullable(DeckFilePropsSchema),
+  footer: opt(z.string()),
 });
 export const DeckFooterSchema: Schema<DeckFooter> = z.strictObject({
   complete: z.boolean(),

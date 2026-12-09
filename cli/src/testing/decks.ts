@@ -76,26 +76,44 @@ export const footerDeck = (): Uint8Array =>
     footerStyles: true,
   });
 
-/** One XML part of the deck rewritten by `edit`, the part chosen from the deck's model. */
-function rewritten(
+/** XML parts of the deck, chosen from the deck's model, each rewritten by `edit`; every one must change. */
+export function partsRewritten(
   bytes: Uint8Array,
-  partOf: (deck: DeckModel) => PartName | undefined,
-  edit: (xml: string) => string,
+  partsOf: (deck: DeckModel) => readonly PartName[],
+  edit: (xml: string, part: PartName) => string,
 ): Uint8Array {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) throw new Error(`the deck does not open: ${opened.refusal.reason}`);
   const deck = readDeck(opened.doc);
   if (!deck.ok) throw new Error(`the deck does not read: ${deck.refusal.reason}`);
-  const part = partOf(deck.model);
-  if (part === undefined) throw new Error("the deck has no such part");
-  const read = partXml(opened.doc, part);
-  if (read === undefined || !read.ok) throw new Error(`${part} is not an XML part`);
-  const text = edit(read.xml.text);
-  if (text === read.xml.text) throw new Error(`${part} was left as it was`);
-  const r = replaceParts(opened.doc, [{ part, text }]);
-  if (!r.ok) throw new Error(`${part} was not replaced: ${r.refusal.reason}`);
+  const parts = partsOf(deck.model);
+  if (parts.length === 0) throw new Error("the deck has no such part");
+  const texts = parts.map((part) => {
+    const read = partXml(opened.doc, part);
+    if (read === undefined || !read.ok) throw new Error(`${part} is not an XML part`);
+    const text = edit(read.xml.text, part);
+    if (text === read.xml.text) throw new Error(`${part} was left as it was`);
+    return { part, text };
+  });
+  const r = replaceParts(opened.doc, texts);
+  if (!r.ok) throw new Error(`the parts were not replaced: ${r.refusal.reason}`);
   return savePackage(r.doc);
 }
+
+/** One XML part of the deck rewritten by `edit`, the part chosen from the deck's model. */
+const rewritten = (
+  bytes: Uint8Array,
+  partOf: (deck: DeckModel) => PartName | undefined,
+  edit: (xml: string) => string,
+): Uint8Array =>
+  partsRewritten(
+    bytes,
+    (d) => {
+      const part = partOf(d);
+      return part === undefined ? [] : [part];
+    },
+    edit,
+  );
 
 /**
  * The deck with its first notes slide's relationship back to its slide taken out, so the slide points at its notes

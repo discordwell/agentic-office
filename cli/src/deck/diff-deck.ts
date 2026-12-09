@@ -92,26 +92,43 @@ function sizeChange(base: string, now: string | undefined, problems: Problem[]):
 function propChanges(base: string, now: string | undefined, problems: Problem[]): Change[] {
   if (now === undefined) return [];
   const [b, n] = [readProps(base), readProps(now)];
-  const file: Record<string, string> = {};
-  for (const k of [...PROPS, FOOTER_KEY]) {
+  const changed = (k: string): string | undefined => {
     const v = n.get(k);
-    if (v !== undefined && v !== (b.get(k) ?? "")) file[k] = plainOf(v);
-  }
-  if (file[FOOTER_KEY] === "") {
-    delete file[FOOTER_KEY];
-    problems.push({
-      at: {
-        file: "deck.md",
-        line: now.split("\n").findIndex((l) => l.startsWith(`${FOOTER_KEY}:`)) + 1,
-      },
-      why: "a save writes a footer's words, and takes none away: delete a slide's footer line in its file to take its footer out",
-    });
+    return v !== undefined && v !== (b.get(k) ?? "") ? plainOf(v) : undefined;
+  };
+  const lineOf = (k: string): number => now.split("\n").findIndex((l) => l.startsWith(`${k}:`)) + 1;
+  const file: Record<string, string> = {};
+  for (const k of PROPS) {
+    const v = changed(k);
+    if (v !== undefined) file[k] = v;
   }
   const keys = Object.keys(file);
-  if (keys.length === 0) return [];
-  const line = now.split("\n").findIndex((l) => l.startsWith(`${keys[0] ?? ""}:`)) + 1;
-  const what = keys.map((k) => `${k} set to "${file[k] ?? ""}"`).join(", ");
-  return [change({ file: "deck.md", line }, what, "deck.style", { file }, [], null)];
+  const out =
+    keys.length === 0
+      ? []
+      : [
+          change(
+            { file: "deck.md", line: lineOf(keys[0] ?? "") },
+            keys.map((k) => `${k} set to "${file[k] ?? ""}"`).join(", "),
+            "deck.style",
+            { file },
+            [],
+            null,
+          ),
+        ];
+  // The footer is an op of its own, so a deck with no place for one refuses its line alone.
+  const footer = changed(FOOTER_KEY);
+  const at = { file: "deck.md", line: lineOf(FOOTER_KEY) };
+  if (footer === "")
+    problems.push({
+      at,
+      why: "a save writes a footer's words, and takes none away: delete a slide's footer line in its file to take its footer out",
+    });
+  else if (footer !== undefined)
+    out.push(
+      change(at, `footer set to "${footer}"`, "deck.style", { file: { footer } }, [], null),
+    );
+  return out;
 }
 
 /** The slide files now, in name order, each with the base slide its head names. */

@@ -11,10 +11,10 @@ const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : 
 export const PROPS = ["title", "author", "language"] as const;
 /** The key of deck.md's slide size line, `slide size: 13.33 × 7.50 in (16:9)`, which a save reads too. */
 export const SIZE_KEY = "slide size";
-/** The key of deck.md's last property line: the words the slides' footers show, which a save writes to every slide. */
+/** The key of deck.md's last property line: the words of the footers the slides show and of a new slide's. */
 export const FOOTER_KEY = "footer";
 
-/** The footer most of the slides show, or "" when none shows one. */
+/** The footer most of the slides show; else the one a slide made from the layouts shows, or "". */
 function footerOf(x: DeckProjection): string {
   const counts = new Map<string, number>();
   for (const s of x.slides)
@@ -23,7 +23,7 @@ function footerOf(x: DeckProjection): string {
         const text = oneLine(p.units.flatMap((u) => u.paragraphs.map((q) => q.text)).join(" "));
         if (text !== "") counts.set(text, (counts.get(text) ?? 0) + 1);
       }
-  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? oneLine(x.header.footer ?? "");
 }
 
 const SIZE =
@@ -49,7 +49,7 @@ export function deckText(x: DeckProjection): string {
     `# ${h.doc}`,
     `${plural(of, "slide")} · notes on ${plural(h.notes, "slide")}`,
     "",
-    "The file's properties (a save writes a change to these five lines; the footer goes on every slide whose layout has one):",
+    "The file's properties (a save writes a change to these five lines; the footer is the words of each footer a slide shows, and of a new slide's):",
     `${SIZE_KEY}: ${h.size}`,
     ...PROPS.map((k) => `${k}: ${oneLine(props[k] ?? "")}`),
     `${FOOTER_KEY}: ${footerOf(x)}`,

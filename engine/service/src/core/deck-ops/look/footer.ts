@@ -1,12 +1,16 @@
-// set_file's footer: the words every slide shows whose layout has a footer placeholder, as PowerPoint's Header and
-// Footer "Apply to All" writes them. The masters' and layouts' footer placeholders hold the words and a master's p:hf
-// turns the footer on, so a slide added later carries them (deck-ops/slides/add.ts); a slide whose footer is one
-// paragraph takes the words in its own look, and a slide with none gains the layout's footer placeholder holding them
-// (new-slide.ts madeXml). A footer of several paragraphs is the slide's own and stays.
+// set_file's footer: the words of each footer a slide shows, and the default a slide made later takes. The masters'
+// and layouts' footer placeholders hold the words and a master's p:hf turns the footer on, so a slide added later
+// carries them (deck-ops/slides/add.ts); a slide whose footer is one paragraph takes the words in its own look. A
+// slide that shows no footer stays without one, as its deck decided; on a starter's master, whose layouts decide where
+// a footer goes, it gains its layout's footer placeholder holding the words (new-slide.ts madeXml). A footer of several
+// paragraphs is the slide's own and stays. Where no slide shows a footer and no starter's layout places one, the deck
+// has no footer place: refused, with what to write instead.
+import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { setAttribute } from "../../deck-refs/xml-edits.ts";
-import type { PlaceholderModel, SlideModel } from "../../pml/index.ts";
+import type { MasterModel, PlaceholderModel, SlideModel } from "../../pml/index.ts";
+import { isStarter } from "../../starters/pptx-themes.ts";
 import { A, kid, kids, P } from "../../pml/xml.ts";
 import { attributesOf, elementRange } from "../../xml/access.ts";
 import { escapeText } from "../../xml/escape.ts";
@@ -45,34 +49,45 @@ const langOf = (t: XmlTokens): string => /\slang="([^"]+)"/u.exec(t.source)?.[1]
 const footerOf = (phs: readonly PlaceholderModel[]): PlaceholderModel | undefined =>
   phs.find((p) => p.type === "ftr");
 
-/** A slide's footer: its one-paragraph footer takes the words, a slide with none gains one; the count it reached. */
-function slideFooter(w: LookWork, slide: SlideModel, text: string, op: OpId): number {
-  const layout = w.state.deck.masters
-    .flatMap((m) => m.layouts)
-    .find((l) => l.part === slide.layout);
+/** What the footer did on a slide: its words written, or none shown and none added, or neither (its own stays). */
+type Reached = "written" | "kept" | "none";
+
+/**
+ * A slide's footer: its one-paragraph footer takes the words; a slide with none gains one only on a starter's master,
+ * where its layout decides.
+ */
+function slideFooter(
+  w: LookWork,
+  m: MasterModel | undefined,
+  slide: SlideModel,
+  text: string,
+  op: OpId,
+): Reached {
+  const layout = m?.layouts.find((l) => l.part === slide.layout);
   const own = layout === undefined ? undefined : footerOf(layout.placeholders);
-  if (layout === undefined || own === undefined) return 0;
   const t = w.d.plan.tokens(slide.part);
   const at = slide.pieces.findIndex((p) => p.placeholder?.type === "ftr");
   const piece = slide.pieces[at];
   if (piece !== undefined) {
-    if ((piece.text?.paragraphs.length ?? 0) > 1) return 0;
+    if ((piece.text?.paragraphs.length ?? 0) > 1) return "none";
     const s = wordsSplice(t, piece.src.token, text, langOf(t));
     const anchor = anchorAt(w, slide, [at]);
-    if (s === null || anchor === null) return 0;
+    if (s === null || anchor === null) return "none";
     w.splice(slide.part, s);
     w.d.declare({ op, anchor, kind: "piece", text, box: null });
     w.changed(slide, anchor);
-    return 1;
+    return "written";
   }
+  if (layout === undefined || own === undefined) return "none";
+  if (m === undefined || !isStarter(m)) return "kept";
   const last = slide.pieces.at(-1);
   const to: AnchorId | null = anchorAt(w, slide, [slide.pieces.length - 1]);
   if (last === undefined || to === null || prefixFor(t, P) !== "p" || prefixFor(t, A) !== "a")
-    return 0;
+    return "kept";
   const lt = w.d.plan.tokens(layout.part);
   const id = w.d.shapeIds.next(slide.part, t);
   const xml = madeXml({ layoutTokens: lt, lang: langOf(t), number: 0 }, own, id, escapeText(text));
-  if (xml === null) return 0;
+  if (xml === null) return "kept";
   const anchor = w.d.mint(op);
   w.added.push({ op, slide, after: last, xml, anchor, kind: "piece", to });
   w.d.facts.made.push({
@@ -85,11 +100,46 @@ function slideFooter(w: LookWork, slide: SlideModel, text: string, op: OpId): nu
   });
   w.d.declare({ op, anchor, kind: "piece", text, box: null });
   w.changed(slide, anchor);
-  return 1;
+  return "written";
 }
 
-/** The footer `text` on every master, layout and slide that has a place for it; a deck-wide fact says where. */
-export function footerTo(w: LookWork, text: string, op: OpId): void {
+const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** Why the line is not written where no slide can show it: the deck's slides have no footer place. */
+function noPlace(w: LookWork, index: number): RefusalReason | null {
+  const { deck } = w.state;
+  const shown = deck.slides.some((s) => s.pieces.some((p) => p.placeholder?.type === "ftr"));
+  const placed = (m: MasterModel): boolean =>
+    m.layouts.some((l) => footerOf(l.placeholders) !== undefined);
+  if (shown || deck.masters.some((m) => isStarter(m) && placed(m))) return null;
+  return {
+    code: "invalid_input",
+    issues: [
+      {
+        path: `ops[${index}].file.footer`,
+        problem: deck.masters.some(placed)
+          ? "the deck has no footer place: no slide shows a footer, and a slide that shows none stays without one"
+          : "the deck has no footer place: no layout holds a footer placeholder and no slide shows a footer",
+        expected:
+          "the words in a text box at the foot of each slide that should show them (`text box · x … y … w … h …: words`)",
+        didYouMean: null,
+      },
+    ],
+  };
+}
+
+/**
+ * The footer `text` on every master, layout and slide that has a place for it; a deck-wide fact says where. Refused
+ * where no slide shows a footer, unless a starter's layouts decide where it goes (noPlace).
+ */
+export function footerTo(
+  w: LookWork,
+  text: string,
+  op: OpId,
+  index: number,
+): RefusalReason | null {
+  const no = noPlace(w, index);
+  if (no !== null) return no;
   const { deck } = w.state;
   for (const m of deck.masters) {
     const t = w.d.plan.tokens(m.part);
@@ -108,8 +158,18 @@ export function footerTo(w: LookWork, text: string, op: OpId): void {
       if (s !== null) w.splice(part, s);
     }
   }
-  const reached = deck.slides.reduce((n, s) => n + slideFooter(w, s, text, op), 0);
-  w.facts.deckWide.push(
-    `footer "${text}" on ${reached} slide${reached === 1 ? "" : "s"}, and on the layouts a new slide takes it from`,
+  const reached = deck.slides.map((s) =>
+    slideFooter(
+      w,
+      deck.masters.find((m) => m.part === s.master),
+      s,
+      text,
+      op,
+    ),
   );
+  const [written, kept] = [reached.filter((r) => r === "written").length, reached.filter((r) => r === "kept").length];
+  w.facts.deckWide.push(
+    `footer "${text}" on ${plural(written, "slide")}, and on the layouts a new slide takes it from${kept === 0 ? "" : `; ${plural(kept, "slide")} that show${kept === 1 ? "s" : ""} no footer stay${kept === 1 ? "s" : ""} without one`}`,
+  );
+  return null;
 }
