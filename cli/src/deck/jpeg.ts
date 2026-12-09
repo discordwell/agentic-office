@@ -1,8 +1,8 @@
 // A JPEG's mean colour over a region, read from each 8 × 8 block's DC coefficient, which is that block's mean, so no
 // whole decode is needed (and what is drawn behind words is read from it). Baseline and progressive files with Huffman
 // coding, 8-bit samples; grey, YCbCr, RGB, CMYK and YCCK (Adobe). Arithmetic coding, lossless and 12-bit files give
-// null. A CMYK file's colours go through the ICC profile it carries (icc.ts); others are read without a profile.
-import { cmykProfile, type FromInks } from "./icc.ts";
+// null. A file's colours go through the ICC profile it carries (icc.ts), where it carries one icc.ts reads.
+import { iccProfile, type FromDevice } from "./icc.ts";
 import type { MeanColour, Share } from "./ink.ts";
 
 interface Comp {
@@ -166,21 +166,25 @@ function nextMarker(b: Uint8Array, at: number): number {
   return b.length;
 }
 
-/** The colour of the components' means, red, green and blue; a CMYK colour through `profile` when it has one. */
-function rgbOf(v: readonly number[], transform: number | null, profile: FromInks | null): number[] {
+/** The colour of the components' means, red, green and blue, through `profile` when it has one. */
+function rgbOf(v: readonly number[], transform: number | null, profile: FromDevice | null): number[] {
   const [a = 0, b = 128, c = 128, k = 255] = v;
-  if (v.length < 3) return [a, a, a];
+  const drawn = (device: readonly number[]): number[] | null =>
+    profile === null ? null : profile(device.map((x) => x / 255));
+  if (v.length < 3) return drawn([a]) ?? [a, a, a];
   const ycc = [
     a + 1.402 * (c - 128),
     a - 0.344136 * (b - 128) - 0.714136 * (c - 128),
     a + 1.772 * (b - 128),
   ];
-  if (v.length === 3) return transform === 0 ? [a, b, c] : ycc;
+  const rgb = transform === 0 ? [a, b, c] : ycc;
+  if (v.length === 3) return drawn(rgb) ?? rgb;
   // Adobe's CMYK is stored inverted, each channel 255 less its ink; other CMYK is not. YCCK holds the inks of C, M and
   // Y as a YCbCr colour, as libjpeg's ycck_cmyk_convert reads it, and K inverted.
   const stored = transform === null ? [a, b, c, k] : [a, b, c, k].map((x) => 255 - x);
   const inks = (transform === 2 ? [...ycc, 255 - k] : stored).map((x) => x / 255);
   if (profile !== null) return profile(inks);
+  // With no profile, the inks are read as plain RGB: what PowerPoint assumes for such a picture is not known.
   const black = inks[3] ?? 0;
   return inks.slice(0, 3).map((x) => 255 * (1 - x) * (1 - black));
 }
@@ -199,7 +203,7 @@ function meansOf(
   comps: readonly Comp[],
   f: Frame,
   transform: number | null,
-  profile: FromInks | null,
+  profile: FromDevice | null,
 ): MeanColour {
   return (r: Share) => {
     const avg = comps.map((c) => {
@@ -318,8 +322,8 @@ function segment(t: Tables, m: number, seg: Uint8Array): boolean {
   return true;
 }
 
-/** The profile its chunks hold, or null when it has none or one is missing. */
-function profileOf(t: Tables): FromInks | null {
+/** The profile its chunks hold, for `channels` components, or null when it has none or one is missing. */
+function profileOf(t: Tables, channels: number): FromDevice | null {
   const parts: Uint8Array[] = [];
   for (let k = 1; k <= t.iccCount; k++) {
     const part = t.icc[k];
@@ -333,7 +337,7 @@ function profileOf(t: Tables): FromInks | null {
     all.set(x, at);
     at += x.length;
   }
-  return cmykProfile(all);
+  return iccProfile(all, channels);
 }
 
 /** A JPEG read once for its mean colours over regions; null for one this cannot read. */
@@ -364,6 +368,6 @@ export function jpegMeans(b: Uint8Array): MeanColour | null {
     return null;
   }
   if (t.frame === null) return null;
-  const profile = t.frame.comps.length === 4 ? profileOf(t) : null;
+  const profile = profileOf(t, t.frame.comps.length);
   return meansOf(t.frame.comps, t.frame.f, t.transform, profile);
 }
