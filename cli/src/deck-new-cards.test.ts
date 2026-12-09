@@ -211,7 +211,7 @@ describe("a row of new cards", () => {
     expect(outcome).toEqual(rows.map(() => ({ cards: 3, fit: true, fullestUnderAThird: true })));
   });
 
-  it("of two parts side by side has one height", async () => {
+  it("of two parts side by side has one height, and every card's words fit", async () => {
     const long = [
       ["label: Shift lead time", "stat: $71,000", "text: Each shift lead spends about forty minutes a day copying paper checks"],
       ["label: Write-offs", "stat: $99,000", "text: Avoided by catching a missed check within the hour"],
@@ -223,8 +223,13 @@ describe("a row of new cards", () => {
     ];
     const slide = `${rowSlide("Two parts in a row", long, "Title Only")}pieces · row · beside\n${short.map((c) => `  - ${c.join("\n    ")}`).join("\n")}\n`;
     const { file } = await saved([slide]);
-    const heights = cardsOf(file, "Two parts in a row").map((c) => / h ([\d.]+)/u.exec(c.line)?.[1]);
-    expect({ cards: heights.length, heights: new Set(heights).size }).toEqual({ cards: 5, heights: 1 });
+    const cards = cardsOf(file, "Two parts in a row");
+    const heights = cards.map((c) => / h ([\d.]+)/u.exec(c.line)?.[1]);
+    expect({
+      cards: heights.length,
+      heights: new Set(heights).size,
+      fit: cards.every((c) => / · fits/u.test(c.line)),
+    }).toEqual({ cards: 5, heights: 1, fit: true });
   });
 });
 
