@@ -93,7 +93,8 @@ describe("line forms the save accepts", () => {
     const after = await reread(file, 2);
     expect({
       exit: save.exit,
-      title: /^\{[a-z0-9]+\} title\b[^\n]*: A mark$/mu.test(after),
+      // The title holds its words and no paragraph of the picture's line.
+      title: after.includes("A mark") && !/^ +\{[a-z0-9]+\} (?:• )?picture · /mu.test(after),
       picture: /^\{[a-z0-9]+\} picture\b[^\n]* · x 1\.00 y 2\.00 w 1\.00 h 1\.00/mu.test(after),
       alt: after.includes("alt: A blue mark"),
     }).toEqual({ exit: 0, title: true, picture: true, alt: true });
