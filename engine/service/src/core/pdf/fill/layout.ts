@@ -10,13 +10,13 @@ export const PAD = 2;
 const MAX_AUTO = AUTO_SIZES.most;
 const MIN_AUTO = AUTO_SIZES.least;
 export const LEADING = 1.1;
-// PDFKit (Preview, Safari, iOS) lays /V out itself, whatever /AP draws, at /DA's size rounded to a whole point, and at
-// 12 pt when a multiline field's size is automatic. One line it centres, shrinking the size to the box's height; it
-// shows whole within the box's width less 11 pt (date boxes 60 and 66 pt wide). Several lines it sets from the box's
-// top on whole-point baselines, the first VIEWER_FIRST under the top and each next VIEWER_STEP lower. The first it
-// always draws, clipped 3.2 pt above the box's bottom. Measured with macOS 26.5's PDFKit in Helvetica, Times and
-// Courier at 4 to 30 pt, each value the most of the three; past 30 pt, s + 3 and 1.2 s + 1 rounded up hold for every
-// size measured. A later line it draws only whole: see pdfkitDrawn.
+// PDFKit (Preview, Safari, iOS) lays /V out itself, whatever /AP draws, at /DA's size rounded half up to a whole point
+// (10.5 as 11), and at 12 pt when a multiline field's size is automatic. One line it centres, shrinking the size to the
+// box's height; it shows whole within the box's width less 11 pt (date boxes 60 and 66 pt wide). Several lines it sets
+// from the box's top on whole-point baselines, the first VIEWER_FIRST under the top and each next VIEWER_STEP lower.
+// The first it always draws, clipped 3.2 pt above the box's bottom. Measured with macOS 26.5's PDFKit in Helvetica,
+// Times and Courier at 4 to 30 pt, each value the most of the three; past 30 pt, s + 3 and 1.2 s + 1 rounded up hold
+// for every size measured. A later line it draws only whole: see pdfkitDrawn.
 const VIEWER_INSET = 11;
 const VIEWER_FIRST = [
   7, 8, 9, 9, 11, 12, 13, 13, 14, 16, 17, 18, 18, 19, 21, 22, 22, 23, 25, 26, 26, 27, 28, 29, 31,
