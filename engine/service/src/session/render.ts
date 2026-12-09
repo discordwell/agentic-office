@@ -44,6 +44,8 @@ export interface FormatLook<X extends Parts> {
     | { readonly ok: true; readonly anchor: string }
     | { readonly ok: false; readonly reason: RefusalReason };
   read(doc: Draft<X>, pages: readonly DrawnPage[], deps: DocSessionDeps): PagesRead;
+  /** The bytes the converter draws in place of the saved file's, for a format LibreOffice misdraws as saved. */
+  readonly drawn?: (state: X["state"]) => Uint8Array;
 }
 
 const TOOL = "doc.render";
@@ -97,7 +99,7 @@ async function openedOf<X extends Parts>(
   const converter = s.deps.converter;
   if (converter === undefined) return { count: null, failed: null, seen: null };
   const base = await openDrawing(
-    { bytes: doc.core.save(doc.base), name: doc.name },
+    { bytes: look.drawn?.(doc.base) ?? doc.core.save(doc.base), name: doc.name },
     { converter, engine: s.deps.pdfium },
     BASE_MS,
   );
@@ -252,7 +254,7 @@ export async function renderOf<X extends Parts>(
       detail: "this host has no converter",
     });
   const opened = await openDrawing(
-    { bytes: a.doc.core.save(a.doc.state), name: a.doc.name },
+    { bytes: look.drawn?.(a.doc.state) ?? a.doc.core.save(a.doc.state), name: a.doc.name },
     { converter, engine: s.deps.pdfium },
     DRAFT_MS,
   );

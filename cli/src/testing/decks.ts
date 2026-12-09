@@ -10,7 +10,13 @@ import {
 } from "@agentic-office/service/core";
 import { readDeck, type DeckModel } from "@agentic-office/service/core/pml";
 import type { PartName } from "@agentic-office/types";
-import { findDeck, generateDeck } from "@agentic-office/bench/generator/pptx";
+import {
+  findDeck,
+  generateDeck,
+  writePptx,
+  type GPiece,
+  type GRun,
+} from "@agentic-office/bench/generator/pptx";
 
 /** A deck of the generator's matrix by its id, as bytes. */
 export function generatedDeck(id: string): Uint8Array {
@@ -18,6 +24,57 @@ export function generatedDeck(id: string): Uint8Array {
   if (spec === undefined) throw new Error(`${id} is not in the generator's matrix`);
   return generateDeck(spec).pptx;
 }
+
+const placeholder = (
+  name: string,
+  type: "title" | "dt" | "ftr" | "sldNum",
+  idx: number,
+  run: GRun,
+): GPiece => ({ kind: "shape", name, ph: { type, idx }, body: { paras: [{ runs: [run] }] } });
+
+/**
+ * One slide whose date, footer and slide-number placeholders state no look but the date's own 10 pt, on the
+ * generator's master that writes its footers as PowerPoint does (12 pt; the date left, the footer centred, the number
+ * right; the face from the theme's minor font, Calibri), with no slide-number field in the layout's placeholder.
+ */
+export const footerDeck = (): Uint8Array =>
+  writePptx({
+    title: "Footers",
+    theme: {
+      name: "Office",
+      colors: {
+        dk1: "000000",
+        lt1: "FFFFFF",
+        dk2: "22304A",
+        lt2: "E7E6E6",
+        accent1: "1F4E79",
+        accent2: "C55A11",
+        accent3: "70AD47",
+        accent4: "FFC000",
+        accent5: "5B9BD5",
+        accent6: "A5A5A5",
+        hlink: "0563C1",
+        folHlink: "954F72",
+      },
+      major: "Cambria",
+      minor: "Calibri",
+    },
+    sectionTitleSize: 40,
+    slides: [
+      {
+        layout: "Title and Content",
+        pieces: [
+          placeholder("Title 1", "title", 0, { text: "Findings" }),
+          placeholder("Date Placeholder 3", "dt", 10, { text: "December 2026", size: 10 }),
+          placeholder("Footer Placeholder 4", "ftr", 11, { text: "Confidential draft" }),
+          placeholder("Slide Number Placeholder 5", "sldNum", 12, { text: "1", field: "slidenum" }),
+        ],
+      },
+    ],
+    charts: [],
+    media: [],
+    footerStyles: true,
+  });
 
 /** One XML part of the deck rewritten by `edit`, the part chosen from the deck's model. */
 function rewritten(

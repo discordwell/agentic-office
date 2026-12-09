@@ -1,7 +1,8 @@
 // ao look on a deck with --pages, --zoom or --range, as a workbook's look takes them: the slides asked, a hidden one
 // too, drawn larger or one region of each, through LibreOffice and PDFium. A region is a box in inches as a piece's
 // line writes it. The drawing is of a copy where every slide shows, since a hidden slide is left out of the PDF, so a
-// slide's number is its page. Each drawing is named by its slide's anchor (slidePng).
+// slide's number is its page, and whose footers state their look, as doc.render's (drawnDeck). Each drawing is named
+// by its slide's anchor (slidePng).
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RENDER_LONG_SIDE_PX } from "@agentic-office/contracts";
@@ -14,7 +15,7 @@ import {
   savePackage,
 } from "@agentic-office/service/core";
 import { readDeck, type DeckModel } from "@agentic-office/service/core/pml";
-import { officeConverter } from "@agentic-office/service/render";
+import { drawnDeck, officeConverter } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { drawnIn, readThese } from "../look.ts";
@@ -33,14 +34,15 @@ export interface DeckLookAsk {
 
 const said = (text: string): Said => ({ exit: 2, text: `ao look: ${text}` });
 
-/** The deck with every hidden slide shown, so the PDF holds each slide as its page. */
+/** The deck LibreOffice draws (drawnDeck) with every hidden slide shown, so the PDF holds each slide as its page. */
 function allShown(bytes: Uint8Array): { bytes: Uint8Array; deck: DeckModel } | string {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) return opened.refusal.reason;
   const read = readDeck(opened.doc);
   if (!read.ok) return read.refusal.reason;
+  const doc = drawnDeck(opened.doc, read.model);
   const edits = read.model.slides.flatMap((s) => {
-    const xml = s.hidden ? partXml(opened.doc, s.part) : undefined;
+    const xml = s.hidden ? partXml(doc, s.part) : undefined;
     if (xml === undefined || !xml.ok) return [];
     return [
       {
@@ -49,8 +51,8 @@ function allShown(bytes: Uint8Array): { bytes: Uint8Array; deck: DeckModel } | s
       },
     ];
   });
-  if (edits.length === 0) return { bytes, deck: read.model };
-  const r = replaceParts(opened.doc, edits);
+  if (edits.length === 0 && doc === opened.doc) return { bytes, deck: read.model };
+  const r = replaceParts(doc, edits);
   return r.ok ? { bytes: savePackage(r.doc), deck: read.model } : r.refusal.reason;
 }
 

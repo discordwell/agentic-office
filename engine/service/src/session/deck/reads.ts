@@ -1,6 +1,6 @@
 // The deck's reads in the kernel's queue: deck.read and doc.search give the projection and its text, rendered here
-// because the read sizes its window by it; deck.render draws up to four slides of the draft through the host's
-// SlideRenderer; doc.check runs the turn-end checks now and gives the card.
+// because the read sizes its window by it; deck.render draws up to four slides of the draft's copy for drawing
+// (render.ts) through the host's SlideRenderer; doc.check runs the turn-end checks now and gives the card.
 import {
   CheckInputSchema,
   DeckReadInputSchema,
@@ -33,6 +33,7 @@ import { ledgerOf, type Draft, type KernelState } from "../kernel/state.ts";
 import { DECK_COVERS } from "./checks.ts";
 import { deckChecks, deckStatement } from "./checks.ts";
 import { DECK_FIELDS } from "./fields.ts";
+import { drawnBytes } from "./render.ts";
 import type { DeckParts } from "./types.ts";
 
 type K = KernelState<DeckParts>;
@@ -177,7 +178,7 @@ export async function deckRenderOf(
       { ...o.value },
     );
   const slides = picked.slides.map((i) => i + 1);
-  const r = await s.deps.renderer.render(o.doc.core.save(state), slides, RENDER_MS);
+  const r = await s.deps.renderer.render(drawnBytes(state), slides, RENDER_MS);
   const base = { doc: o.doc.name, draft: o.doc.draft };
   return r.ok
     ? { ...base, images: r.images, substituted: r.substituted, failed: null }

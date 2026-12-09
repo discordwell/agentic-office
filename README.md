@@ -140,6 +140,7 @@ You need pnpm, at the version that `packageManager` in `package.json` names. pnp
 | Command                  | What it does                                                                                                                       |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `scripts/check.sh`       | Installs from the lockfile as it is, then runs the type check, the tests and the build. It is the repository's own check.          |
+| `pnpm run harness`       | Runs the tests that need LibreOffice (`*.harness.ts`), with the `soffice` that `SOFFICE` names or the PATH holds.                  |
 | `scripts/build-local.sh` | Builds `ao` for this machine into `dist/` and writes its path and SHA-256 into this platform's line of the plugin's `release.txt`. |
 | `scripts/release.sh`     | Builds a release into `release/v<version>/` and writes the plugin's table of its URLs and SHA-256s.                                |
 
