@@ -80,42 +80,85 @@ export function openedLines(p: Paths, layout: Layout): string[] {
   ];
 }
 
-/** The text of a fresh file with the agent's lines that were not written put back: an anchored line in place of the
- * fresh line with its anchor, any other after the fresh line holding the anchor nearest above it in the agent's file. */
-export function withKept(fresh: string, mine: string, lines: readonly number[]): string {
-  const anchorOf = (l: string): string | null => /^\s*#?\s*\{([a-z0-9]+)\}/u.exec(l)?.[1] ?? null;
+/**
+ * A new slide's block re-formed for the slide its add made, as the parser read it: a placeholder's line that starts a
+ * block (`content: pieces · row`) is that block's line, and from the first line written at the left edge under it,
+ * every line goes one level in.
+ */
+function asMade(run: readonly string[]): string[] {
+  const [head = "", ...rest] = run;
+  const block = /^[A-Za-z][\w ]*: ((?:pieces|chart)\b.*)$/u.exec(head)?.[1];
+  const left = rest.findIndex((l) => l !== "" && !/^\s/u.test(l));
+  const under = rest.map((l, i) => (left < 0 || i < left || l === "" ? l : `  ${l}`));
+  return [block ?? head, ...under];
+}
+
+/**
+ * The text of a fresh file with the agent's lines that were not written put back: an anchored line in place of the
+ * fresh line with its anchor, any other after the fresh line holding the anchor nearest above it in the agent's file,
+ * a run of lines in their order. With `made`, the agent's file was a new slide's, whose lines hold no anchor: its runs
+ * go after the slide's pieces, before its notes, in the form of the slide its add made.
+ */
+export function withKept(fresh: string, mine: string, lines: readonly number[], made = false): string {
   const out = fresh.replace(/\n$/u, "").split("\n");
   const agent = mine.split("\n");
+  const runs: { first: number; lines: string[] }[] = [];
   for (const n of [...new Set(lines)].sort((a, b) => a - b)) {
     const l = agent[n - 1];
     if (l === undefined) continue;
-    const a = anchorOf(l);
-    const at = a === null ? -1 : out.findIndex((x) => anchorOf(x) === a);
-    if (at >= 0) {
-      out[at] = l;
+    const last = runs.at(-1);
+    if (last !== undefined && last.first + last.lines.length === n) last.lines.push(l);
+    else runs.push({ first: n, lines: [l] });
+  }
+  for (const run of runs) {
+    if (made) {
+      const notes = out.findIndex((x) => /^notes\b/u.test(x));
+      out.splice(notes < 0 ? out.length : notes, 0, ...asMade(run.lines));
       continue;
     }
-    const above = agent
-      .slice(0, n - 1)
-      .reverse()
-      .map(anchorOf)
-      .find((x) => x !== null && out.some((y) => anchorOf(y) === x));
-    const k = above === undefined ? 0 : out.findIndex((y) => anchorOf(y) === above);
-    let end = k + 1;
-    const depth = (s: string): number => s.length - s.trimStart().length;
-    while (above !== undefined && end < out.length && depth(out[end] ?? "") > depth(out[k] ?? ""))
-      end++;
-    out.splice(end, 0, l);
+    let after = -1;
+    for (const [i, l] of run.lines.entries()) after = placeKept(out, agent, run.first + i, l, after);
   }
   return `${out.join("\n")}\n`;
 }
 
-/** The lines of each agent's file that a save named as not written. */
+const anchorOf = (l: string): string | null => /^\s*#?\s*\{([a-z0-9]+)\}/u.exec(l)?.[1] ?? null;
+
+/**
+ * Agent's line n put back: in place of the fresh line with its anchor (-1), else just after `after`, where the line
+ * above it in its run went, else after the fresh line holding the anchor nearest above it; where it went.
+ */
+function placeKept(out: string[], agent: readonly string[], n: number, l: string, after: number): number {
+  const a = anchorOf(l);
+  const at = a === null ? -1 : out.findIndex((x) => anchorOf(x) === a);
+  if (at >= 0) {
+    out[at] = l;
+    return -1;
+  }
+  if (after >= 0) {
+    out.splice(after + 1, 0, l);
+    return after + 1;
+  }
+  const above = agent
+    .slice(0, n - 1)
+    .reverse()
+    .map(anchorOf)
+    .find((x) => x !== null && out.some((y) => anchorOf(y) === x));
+  const k = above === undefined ? 0 : out.findIndex((y) => anchorOf(y) === above);
+  let end = k + 1;
+  const depth = (s: string): number => s.length - s.trimStart().length;
+  while (above !== undefined && end < out.length && depth(out[end] ?? "") > depth(out[k] ?? ""))
+    end++;
+  out.splice(end, 0, l);
+  return end;
+}
+
+/** The lines of each agent's file that a save named as not written, with the lines of the block each came from. */
 export function keptLinesOf(ats: readonly At[]): Map<string, number[]> {
   const out = new Map<string, number[]>();
   for (const at of ats) {
     if (at.line === null) continue;
-    out.set(at.file, [...(out.get(at.file) ?? []), at.line]);
+    out.set(at.file, [...(out.get(at.file) ?? []), at.line, ...(at.lines ?? [])]);
   }
   return out;
 }

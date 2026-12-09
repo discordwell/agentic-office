@@ -106,8 +106,16 @@ const KEYS = ["label", "stat", "heading", "icon", "number", "badge", "chip", "to
 /** The keys whose words a card draws as its paragraphs. */
 const WORDS: readonly string[] = ["label", "heading", "stat", "text"];
 
-/** One composed piece in deck.shapes' wire form, or why it cannot be. */
-function shapeOf(it: ItemNode): Record<string, unknown> | string {
+/** Every line of these blocks: each one's own line and the lines under it. */
+export const blockLines = (bs: readonly PieceNode[]): number[] =>
+  bs.flatMap((b) => Array.from({ length: b.last - b.line + 1 }, (_, i) => b.line + i));
+
+type Shape =
+  | { readonly wire: Record<string, unknown> }
+  | { readonly why: string; readonly line: number };
+
+/** One composed piece in deck.shapes' wire form, or why it cannot be, at the line that says it. */
+function shapeOf(it: ItemNode): Shape {
   const out: Record<string, unknown> = {};
   for (const k of KEYS) {
     const v = field(it, k);
@@ -116,22 +124,31 @@ function shapeOf(it: ItemNode): Record<string, unknown> | string {
   const texts = it.fields.filter((f) => f.key === "text").map((f) => f.value);
   if (texts.length > 0) out.text = texts;
   // The card draws its words in the order its lines give them.
-  const order = it.fields.map((f) => f.key).filter((k) => WORDS.includes(k));
-  const twice = order.find((k, i) => k !== "text" && order.indexOf(k) !== i);
+  const words = it.fields.filter((f) => WORDS.includes(f.key));
+  const twice = words.find((f, i) => f.key !== "text" && words.findIndex((x) => x.key === f.key) !== i);
   if (twice !== undefined)
-    return `\`${twice}:\` twice: a piece takes one label, heading and stat; more words go on \`text:\` lines`;
-  out.order = order;
-  const bar = field(it, "bar");
+    return {
+      why: `\`${twice.key}:\` twice: a piece takes one label, heading and stat; more words go on \`text:\` lines`,
+      line: twice.line,
+    };
+  out.order = words.map((f) => f.key);
+  const bar = it.fields.find((f) => f.key === "bar");
   if (bar !== undefined) {
-    const b = barOf(bar);
+    const b = barOf(bar.value);
     if (b === null)
-      return `bar: ${q(bar)} is not values: write \`bar: 3 Now · 5 Target\` or \`bar: 42 of 120\``;
+      return {
+        why: `bar: ${q(bar.value)} is not values: write \`bar: 3 Now · 5 Target\` or \`bar: 42 of 120\``,
+        line: bar.line,
+      };
     out.bar = b;
   }
   const unknown = it.fields.find((f) => !["text", "bar", ...KEYS].includes(f.key));
   if (unknown !== undefined)
-    return `\`${unknown.key}:\` is not a piece's key: use label, stat, heading, text, icon, number, badge, chip, tone or bar`;
-  return out;
+    return {
+      why: `\`${unknown.key}:\` is not a piece's key: use label, stat, heading, text, icon, number, badge, chip, tone or bar`,
+      line: unknown.line,
+    };
+  return { wire: out };
 }
 
 /** A pieces block's options: `pieces · timeline · join arrow · grid 3 · share 2 · title Words`. */
@@ -161,13 +178,16 @@ export function shapesOp(
   problems: Problem[],
 ): Change | null {
   const rows: { parts: Record<string, unknown>[] }[] = [];
+  // A block not written keeps all its lines, and those of the blocks it goes with.
+  const lines = blockLines(blocks);
   for (const b of blocks) {
-    const shapes = b.items.map(shapeOf);
-    const bad = shapes.findIndex((s) => typeof s === "string");
-    const why = shapes[bad];
-    if (typeof why === "string") {
-      problems.push({ at: { file: c.file, line: b.items[bad]?.line ?? b.line }, why });
-      return null;
+    const shapes: Record<string, unknown>[] = [];
+    for (const s of b.items.map(shapeOf)) {
+      if ("why" in s) {
+        problems.push({ at: { file: c.file, line: s.line, lines }, why: s.why });
+        return null;
+      }
+      shapes.push(s.wire);
     }
     const part = { ...partOf(b), shapes };
     const beside = b.facts.includes("beside") || /\bbeside\b/u.test(b.label);
@@ -178,7 +198,7 @@ export function shapesOp(
   if (rows.length === 0) return null;
   const count = blocks.reduce((n, b) => n + b.items.length, 0);
   return change(
-    { file: c.file, line: blocks[0]?.line ?? null },
+    { file: c.file, line: blocks[0]?.line ?? null, lines },
     `${count} pieces composed on the slide`,
     "deck.shapes",
     { add: c.slide, rows },
@@ -193,7 +213,7 @@ const boxOf = (p: PieceNode): Record<string, number> | null =>
 
 /** One new block that is not a pieces block: a text box, a table or a chart. */
 export function blockChange(c: BlockCtx, p: PieceNode, problems: Problem[]): Change | null {
-  const at = { file: c.file, line: p.line };
+  const at = { file: c.file, line: p.line, lines: blockLines([p]) };
   const box = boxOf(p);
   if (p.kind === "text box") {
     if (box === null) {
@@ -272,7 +292,7 @@ function pictureChange(
   box: Record<string, number> | null,
   problems: Problem[],
 ): Change | null {
-  const at = { file: c.file, line: p.line };
+  const at = { file: c.file, line: p.line, lines: blockLines([p]) };
   const image = (p.text ?? "").trim();
   if (box === null || image === "") {
     problems.push({

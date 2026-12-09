@@ -126,7 +126,7 @@ interface Draft {
   altTitle: PieceNode["altTitle"];
   flags: FlagNode[];
   members: PieceNode[];
-  items: { fields: { key: string; value: string }[]; line: number }[];
+  items: { fields: { key: string; value: string; line: number }[]; line: number }[];
   /** A pieces block, whose children are its items. */
   readonly pieces: boolean;
 }
@@ -182,10 +182,12 @@ function child(draft: Draft, lines: readonly Line[], k: number, d: number, known
 function item(draft: Draft, l: Line): number {
   const m = /^(- )?([a-z]+): ?(.*)$/u.exec(l.s);
   if (m === null) {
-    draft.items.at(-1)?.fields.push({ key: "text", value: lineTail(l.s.replace(/^- /u, "")) });
+    draft.items
+      .at(-1)
+      ?.fields.push({ key: "text", value: lineTail(l.s.replace(/^- /u, "")), line: l.n });
     return 1;
   }
-  const field = { key: m[2] ?? "", value: lineTail(m[3] ?? "") };
+  const field = { key: m[2] ?? "", value: lineTail(m[3] ?? ""), line: l.n };
   if (m[1] !== undefined || draft.items.length === 0)
     draft.items.push({ fields: [field], line: l.n });
   else draft.items.at(-1)?.fields.push(field);
@@ -239,6 +241,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
   return {
     ...head,
     line: first.n,
+    last: block.at(-1)?.n ?? first.n,
     depth: first.depth,
     paras: draft.paras,
     rows: draft.rows,

@@ -62,9 +62,9 @@ export interface ChartNode {
   readonly numberFormat: { readonly text: string; readonly line: number } | null;
 }
 
-/** One composed piece of a `pieces` block: its keys as written, `text` possibly several times. */
+/** One composed piece of a `pieces` block: its keys as written, `text` possibly several times, each with its line. */
 export interface ItemNode {
-  readonly fields: readonly { readonly key: string; readonly value: string }[];
+  readonly fields: readonly { readonly key: string; readonly value: string; readonly line: number }[];
   readonly line: number;
 }
 
@@ -90,6 +90,8 @@ export interface PieceNode {
   /** A one-paragraph piece's words, after `: `; null when the line holds none. */
   readonly text: string | null;
   readonly line: number;
+  /** The last line of its block: its own line and every line under it. */
+  readonly last: number;
   readonly depth: number;
   readonly paras: readonly ParaNode[];
   readonly rows: readonly RowNode[];

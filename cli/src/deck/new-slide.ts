@@ -3,7 +3,7 @@
 // gives the slide its anchor.
 import type { PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { chartFill, chartUnsent, LATER_ALT, newBlocks, shapesOp } from "./blocks.ts";
+import { blockLines, chartFill, chartUnsent, LATER_ALT, newBlocks, shapesOp } from "./blocks.ts";
 
 /** What stands for a new slide's anchor in a follow-up op until its add has run. */
 export const newToken = (file: string): string => `@new:${file}`;
@@ -26,7 +26,7 @@ function fillOf(
   problems: Problem[],
 ): { readonly fill: FillValue } | { readonly pieces: PieceNode } | null {
   const text = p.text ?? "";
-  const at = { file, line: p.line };
+  const at = { file, line: p.line, lines: blockLines([p]) };
   if (/^pieces\b/u.test(text)) return { pieces: { ...p, kind: "pieces", label: text, facts: [] } };
   if (/^chart\b/u.test(text)) {
     const f = chartFill(text, p.chart);
@@ -107,7 +107,7 @@ export function newSlide(
     }
     if (!places.includes(p.label)) {
       problems.push({
-        at: { file, line: p.line },
+        at: { file, line: p.line, lines: blockLines([p]) },
         why: `"${p.label}" is no placeholder of the layout "${layout}", whose placeholders are ${places.join(", ")}`,
       });
       continue;

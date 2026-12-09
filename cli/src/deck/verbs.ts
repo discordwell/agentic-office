@@ -164,13 +164,13 @@ function keptFiles(
     const mine = now.get(file);
     // deck.md and theme.md are laid out again whole: the slide list must name the files as they are now.
     if (mine === undefined || file === "deck.md" || file === "theme.md") continue;
-    const anchor =
-      base.slides.find((s) => s.file === file)?.anchor ??
-      sent.made.get(file) ??
-      /^#\s*\{([a-z0-9]+)\}/u.exec(mine)?.[1];
+    const was = base.slides.find((s) => s.file === file)?.anchor;
+    const made = was === undefined ? sent.made.get(file) : undefined;
+    const anchor = was ?? made ?? /^#\s*\{([a-z0-9]+)\}/u.exec(mine)?.[1];
     const to = anchor === undefined ? undefined : fileOfSlide.get(anchor);
+    const fresh = out.get(to ?? "") ?? layout.files.get(to ?? "")?.text ?? "";
     if (to === undefined) out.set(file, mine);
-    else out.set(to, withKept(out.get(to) ?? layout.files.get(to)?.text ?? "", mine, lines));
+    else out.set(to, withKept(fresh, mine, lines, made !== undefined));
   }
   return out;
 }

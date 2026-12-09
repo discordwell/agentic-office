@@ -7,6 +7,8 @@ import type { DeckTool } from "./engine.ts";
 export interface At {
   readonly file: string;
   readonly line: number | null;
+  /** Every line of the block it came from, which a save keeps as written when it does not write it. */
+  readonly lines?: readonly number[];
 }
 
 export interface Change {
