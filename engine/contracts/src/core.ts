@@ -282,8 +282,6 @@ export type DeckWriteTool =
   | "deck.picture"
   | "deck.style"
   | "deck.chart";
-export type PdfWriteTool = "pdf.fill" | "pdf.annotate" | "pdf.pages" | "pdf.redact" | "pdf.fix";
-export type FormatWriteTool = WriteTool | SheetWriteTool | DeckWriteTool | PdfWriteTool;
 export type CloseReason =
   | "claim_accepted"
   | "closed_with_mismatch"

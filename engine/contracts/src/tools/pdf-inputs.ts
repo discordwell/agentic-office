@@ -1,4 +1,4 @@
-// The nine PDF tools' wire schemas: each one flat object at the root with no root combinator, so every model API
+// The five PDF tools' wire schemas: each one flat object at the root with no root combinator, so every model API
 // accepts it. Unknown fields are refused here. A field's arm variants are named for their arm: pdf-label's
 // fill takes `label`, and pdf-plain's find has no `label` query.
 import { z } from "zod";
@@ -91,62 +91,6 @@ export interface PdfAnnotateInput {
   readonly base: number;
   readonly note?: string;
   readonly items: readonly PdfAnnotateItem[];
-}
-export interface PdfPagesInput {
-  readonly doc?: string;
-  readonly base: number;
-  readonly note?: string;
-  readonly ops: readonly {
-    readonly rotate?: string;
-    readonly by?: 90 | 180 | 270 | -90;
-    readonly move?: string;
-    readonly delete?: string;
-    readonly expect?: string | readonly string[];
-    readonly insert?: { readonly doc: string; readonly pages?: string; readonly prefix?: string };
-    readonly before?: string;
-    readonly after?: string;
-    readonly bookmark?: {
-      readonly add?: string;
-      readonly page?: string;
-      readonly rename?: string;
-      readonly to?: string;
-      readonly remove?: string;
-      readonly expect?: string;
-    };
-  }[];
-}
-export interface PdfAssembleInput {
-  readonly to: string;
-  readonly from: readonly {
-    readonly doc?: string;
-    readonly base?: number;
-    readonly pages?: string;
-    readonly prefix?: string;
-  }[];
-}
-export interface PdfRedactInput {
-  readonly doc?: string;
-  readonly base: number;
-  readonly withdraw?: readonly string[];
-  readonly mark?: readonly {
-    readonly text?: QuoteInput;
-    readonly area?: {
-      readonly page: string;
-      readonly box: readonly [number, number, number, number];
-    };
-    readonly field?: string;
-    readonly note?: string;
-    readonly page?: string;
-    readonly property?: string;
-    readonly attachment?: string;
-    readonly reason?: string;
-  }[];
-}
-export interface PdfFixInput {
-  readonly doc?: string;
-  readonly base: number;
-  readonly fixes: readonly { readonly quote: QuoteInput; readonly to: string }[];
-  readonly note?: string;
 }
 
 const doc = opt(z.string());
@@ -249,65 +193,4 @@ export const PdfAnnotateInputSchema: Schema<PdfAnnotateInput> = z.strictObject({
       }),
     )
     .min(1),
-});
-export const PdfPagesInputSchema: Schema<PdfPagesInput> = z.strictObject({
-  doc,
-  base,
-  note,
-  ops: z
-    .array(
-      z.strictObject({
-        rotate: opt(pages),
-        by: opt(z.union([z.literal(90), z.literal(180), z.literal(270), z.literal(-90)])),
-        move: opt(pages),
-        delete: opt(pages),
-        expect: opt(z.union([z.string(), z.array(z.string())])),
-        insert: opt(z.strictObject({ doc: z.string().min(1), pages: opt(pages), prefix: word })),
-        before: opt(pages),
-        after: opt(pages),
-        bookmark: opt(
-          z.strictObject({
-            add: word,
-            page: opt(pages),
-            rename: opt(anchor),
-            to: word,
-            remove: opt(anchor),
-            expect: opt(z.string()),
-          }),
-        ),
-      }),
-    )
-    .min(1),
-});
-export const PdfAssembleInputSchema: Schema<PdfAssembleInput> = z.strictObject({
-  to: z.string().min(1),
-  from: z.array(z.strictObject({ doc, base: opt(base), pages: opt(pages), prefix: word })).min(1),
-});
-const box = z.tuple([z.number(), z.number(), z.number(), z.number()]);
-export const PdfRedactInputSchema: Schema<PdfRedactInput> = z.strictObject({
-  doc,
-  base,
-  withdraw: opt(z.array(anchor).min(1)),
-  mark: opt(
-    z
-      .array(
-        z.strictObject({
-          text: quote,
-          area: opt(z.strictObject({ page: pages, box })),
-          field: opt(anchor),
-          note: opt(anchor),
-          page: opt(pages),
-          property: word,
-          attachment: word,
-          reason: opt(z.string()),
-        }),
-      )
-      .min(1),
-  ),
-});
-export const PdfFixInputSchema: Schema<PdfFixInput> = z.strictObject({
-  doc,
-  base,
-  fixes: z.array(z.strictObject({ quote: QuoteInputSchema, to: z.string() })).min(1),
-  note,
 });

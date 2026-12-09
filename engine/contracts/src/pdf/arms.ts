@@ -5,7 +5,7 @@ import type { Schema, ToolManifest } from "@agentic-office/tools";
 import { DECK_SHARED, DECK_TOOLS } from "../tools/deck-tools.ts";
 import { DOC_TOOLS } from "../tools/index.ts";
 import { heldOutputs } from "../tools/held-outputs.ts";
-import { PDF_CHECK, PDF_FINISH, PDF_REVERT, PDF_SERVED, PDF_TOOLS } from "../tools/pdf-tools.ts";
+import { PDF_CHECK, PDF_FINISH, PDF_REVERT, PDF_TOOLS } from "../tools/pdf-tools.ts";
 import { SHEET_TOOLS } from "../tools/sheet-tools.ts";
 import type { PdfViewSwitches } from "./projection.ts";
 
@@ -90,19 +90,19 @@ function othersOf(set: PdfFormatSet): readonly ToolManifest[] {
 
 /**
  * A PDF-only session serves pdf.read, pdf.find, pdf.render, pdf.fill, pdf.annotate, doc.revert, doc.check and
- * doc.finish. A Word file adds the Word tools; a workbook or a deck adds its own. `all` serves the nine.
+ * doc.finish. A Word file adds the Word tools; a workbook or a deck adds its own.
  */
 export function pdfSurfaceFor(
   set: PdfFormatSet,
   _view: PdfViewSwitches,
   _arm: PdfArmSwitches,
-  all: boolean = false,
 ): PdfSurface {
-  const pdfTools = all ? PDF_TOOLS : PDF_SERVED;
   const others = othersOf(set);
   const word = set === "docx+pdf";
   // A shared tool serves every held format's output, since the host checks each output against it.
   const formats = formatsOf(set);
-  const listed = word ? [...others, ...pdfTools, PDF_FINISH] : [...pdfTools, ...others, PDF_FINISH];
+  const listed = word
+    ? [...others, ...PDF_TOOLS, PDF_FINISH]
+    : [...PDF_TOOLS, ...others, PDF_FINISH];
   return { manifests: listed.map((m) => heldOutputs(m, formats)), instructions: "" };
 }

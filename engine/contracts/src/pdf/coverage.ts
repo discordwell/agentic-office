@@ -102,7 +102,7 @@ export const PDF_COVERAGE: readonly PdfCoverageRow[] = [
     "page",
     "shown_read_only",
     "unsupported_in_v1",
-    "Not served: pdf.pages moves, rotates, inserts and deletes",
+    "Not served: moving, rotating, inserting and deleting pages",
   ),
   row(
     "page.no_text",
@@ -114,13 +114,13 @@ export const PDF_COVERAGE: readonly PdfCoverageRow[] = [
     "bookmark",
     "shown_read_only",
     "unsupported_in_v1",
-    "Not served: pdf.pages adds, renames and removes",
+    "Not served: adding, renaming and removing bookmarks",
   ),
   row(
     "text.page",
     "shown_read_only",
     "unsupported_in_v1",
-    "Not served: pdf.fix edits it, in a font that allows it",
+    "Not served: editing it",
   ),
   row("text.type3", "shown_read_only", "text_not_editable", "Type 3 glyphs are drawings"),
   row(
@@ -149,7 +149,7 @@ export const PDF_COVERAGE: readonly PdfCoverageRow[] = [
     "named_destination",
     "counted_only",
     "links_would_break",
-    "Counted; page operations keep them",
+    "Counted",
   ),
   row(
     "structure_element",
