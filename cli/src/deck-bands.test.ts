@@ -146,20 +146,21 @@ describe("a save's receipt of pieces another tool drew", () => {
     const cards = outlinedCardsOn(outlinedCardsOn(new Uint8Array(readFileSync(file)), 2, true), 3, false);
     const drawn = written("Drawn.pptx", levelRuleOn(cards, 4));
     await ao("open", drawn);
+    const [group, rule] = [/^\{[a-z0-9]+\} group "Cards" · x/u, /^\{[a-z0-9]+\} connector · x/u];
     // Each moved right, so the save reshapes its slide.
-    for (const [n, name] of [[2, "Cards"], [3, "Cards"], [4, "Rule"]] as const)
-      edit(drawn, n, new RegExp(`"${name}" · x 0\\.60 `, "u"), (l) => l.replace(" x 0.60 ", " x 0.65 "));
+    for (const [n, find] of [[2, group], [3, group], [4, rule]] as const)
+      edit(drawn, n, find, (l) => l.replace(" x 0.60 ", " x 0.65 "));
     const named = bands((await ao("save", drawn)).text);
-    const bottom = (n: number, name: string): string => {
-      const b = boxOn(drawn, n, new RegExp(`"${name}" · x`, "u"));
+    const bottom = (n: number, find: RegExp): string => {
+      const b = boxOn(drawn, n, find);
       return f2(b.y + b.h);
     };
     const below = (n: number): string[] | undefined =>
       /^[\d.]+ in with no ink (\w+) its pieces \(y ([\d.]+) to /u.exec(named.get(fileOf(drawn, n)) ?? "")?.slice(1);
     expect({ own: below(2), style: below(3), rule: below(4) }).toEqual({
-      own: ["below", bottom(2, "Cards")],
-      style: ["below", bottom(3, "Cards")],
-      rule: ["below", bottom(4, "Rule")],
+      own: ["below", bottom(2, group)],
+      style: ["below", bottom(3, group)],
+      rule: ["below", bottom(4, rule)],
     });
   });
 });
