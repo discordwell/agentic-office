@@ -1,7 +1,8 @@
 // Where a new table or new shapes go when the call sends no box: the place of the empty content placeholder the
 // call names or the slide holds, obj before tbl before body, which they then take; else the master's content
-// area, its body placeholder's box.
-import type { Box } from "@agentic-office/types";
+// area, its body placeholder's box. New shapes take the part of that place no other piece's ink reaches.
+import type { Box, Emu } from "@agentic-office/types";
+import { fitSlide, intersect, isBackground, type PieceExtent } from "../fit/index.ts";
 import { masterOf, type PieceModel } from "../pml/index.ts";
 import { unitAt, type Unit } from "./units.ts";
 import type { DeckWork } from "./work.ts";
@@ -47,6 +48,8 @@ export interface Placed {
   readonly placeholder: PieceUnit | null;
   readonly box: Box;
   readonly where: string;
+  /** The box is the part of the place that other pieces' ink leaves free (freePart). */
+  readonly narrowed: boolean;
 }
 
 /** Where a piece the call places goes, or null when the call names neither a slide nor an empty content placeholder. */
@@ -59,14 +62,71 @@ export function placeOf(
   const slide = slideOf(w, u);
   if (slide === null) return "wrong";
   if (u.kind === "piece" && isEmptyContent(u.piece, types))
-    return { slide, placeholder: u, box: sent ?? u.piece.box, where: "in the content placeholder" };
+    return {
+      slide,
+      placeholder: u,
+      box: sent ?? u.piece.box,
+      where: "in the content placeholder",
+      narrowed: false,
+    };
   if (u.kind !== "slide") return "wrong";
-  if (sent !== null) return { slide, placeholder: null, box: sent, where: "in the box sent" };
+  if (sent !== null)
+    return { slide, placeholder: null, box: sent, where: "in the box sent", narrowed: false };
   const ph = emptyContent(w, slide, types);
   if (ph !== null)
-    return { slide, placeholder: ph, box: ph.piece.box, where: "in the content placeholder" };
+    return {
+      slide,
+      placeholder: ph,
+      box: ph.piece.box,
+      where: "in the content placeholder",
+      narrowed: false,
+    };
   const area = masterOf(w.state.deck, u.slide)?.placeholders.find((p) => p.type === "body")?.box;
   return area == null
     ? "none"
-    : { slide, placeholder: null, box: area, where: "in the content area" };
+    : { slide, placeholder: null, box: area, where: "in the content area", narrowed: false };
+}
+
+/** What a refusal asks for when other pieces' ink leaves new pieces too little of their place. */
+export const CROWDED =
+  "fewer or shorter pieces, the words in their way shortened or moved, or the pieces on a slide of their own";
+
+/** Each piece's ink as the fit measures it, a group's member by member. */
+const inksOf = (es: readonly PieceExtent[]): Box[] =>
+  es.flatMap((e) => (e.members.length > 0 ? inksOf(e.members) : e.ink === null ? [] : [e.ink]));
+
+/**
+ * The part of a placed area new pieces take: its tallest band, the area's whole width, that holds no ink of the
+ * slide's other pieces and keeps `gap` from it; the area itself when no ink reaches it; null when no band is left.
+ * Ink is the fit's: the lines a text covers, the whole box of a picture, chart, table, or filled or outlined shape.
+ * The placeholder the pieces take and a backdrop behind the slide hold none.
+ */
+export function freePart(w: DeckWork, at: Placed, gap: number): Box | null {
+  const deck = w.state.deck;
+  const size = { cx: deck.size.cx, cy: deck.size.cy };
+  const taken = at.placeholder?.path.join(",");
+  const a = at.box;
+  const others = fitSlide(deck, at.slide.slide, w.ctx.fonts).pieces.filter(
+    (p) => p.path.join(",") !== taken && !isBackground(p, size),
+  );
+  const spans = inksOf(others)
+    .flatMap((b) => {
+      const i = intersect(a, b);
+      return i === null ? [] : [[i.y, i.y + i.h] as const];
+    })
+    .sort((x, y) => x[0] - y[0]);
+  if (spans.length === 0) return a;
+  const bands: [number, number][] = [];
+  let from: number = a.y;
+  for (const [top, bottom] of spans) {
+    bands.push([from, top - gap]);
+    from = Math.max(from, bottom + gap);
+  }
+  bands.push([from, a.y + a.h]);
+  // The tallest; of two as tall, the upper.
+  const best = bands.reduce<[number, number] | null>(
+    (m, b) => (b[1] - b[0] > (m === null ? 0 : m[1] - m[0]) ? b : m),
+    null,
+  );
+  return best === null ? null : { x: a.x, y: best[0] as Emu, w: a.w, h: (best[1] - best[0]) as Emu };
 }

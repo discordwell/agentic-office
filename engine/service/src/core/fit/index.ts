@@ -25,6 +25,7 @@ export {
 export { fitShare, layoutBody, type BodyLayout, type LayoutOptions } from "./layout.ts";
 export {
   intersect,
+  isBackground,
   offSlide,
   overlaps,
   union,

@@ -6,6 +6,7 @@
 // a slide's text takes is named with its fix (pieces/dense.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
 import { SMALLEST_BODY_PT } from "../../../pieces/dense.ts";
+import { CROWDED } from "../../content-area.ts";
 import { measured, type Laid, type LineKit } from "../line-up.ts";
 import { drawn, type Drawn } from "./draw.ts";
 import { frameNeeds, frameProblem, isFramePart, type FrameAt, type FrameSized } from "./frames.ts";
@@ -113,6 +114,24 @@ function choose(run: (k: number) => Trial | string, height: number, top: number)
   return fits(t) && t.widows.length === 0 ? t : best;
 }
 
+const inches = (e: number): string => (e / 914_400).toFixed(2);
+
+/** Why the pieces are not written in the part of their place that other pieces leave free. */
+function crowded(c: ComposeCtx, need: number): RefusalReason {
+  const b = c.at.box;
+  return {
+    code: "invalid_input",
+    issues: [
+      {
+        path: `ops[${c.index}]`,
+        problem: `the pieces need ${inches(need)} in at their smallest type, and the slide's other pieces leave ${inches(b.h)} in of their place free (y ${inches(b.y)} to ${inches(b.y + b.h)} in)`,
+        expected: CROWDED,
+        didYouMean: null,
+      },
+    ],
+  };
+}
+
 /** The op's parts laid out as rows, each part's left and width. */
 function layoutOf(c: ComposeCtx, parts: readonly Part[]): PartAt[][] {
   const gap = c.op.gap ?? GAP;
@@ -152,6 +171,8 @@ export function planComposed(
         },
       ],
     };
+  // Other pieces' ink narrowed the place: a block that does not fit what they leave would be drawn over them.
+  if (c.at.narrowed && t.total > c.at.box.h) return crowded(c, t.total);
   const d: Drawn = drawn(c, panelsUp(c, t, pieces, top), pieces);
   const own =
     house !== null &&

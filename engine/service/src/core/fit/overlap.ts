@@ -68,7 +68,8 @@ export function union(boxes: readonly Box[]): Box | null {
 
 const meets = (i: Box, text: Box | null): boolean => text !== null && intersect(i, text) !== null;
 
-function isBackground(p: PieceExtent, slide: { cx: number; cy: number }): boolean {
+/** A picture or shape behind more than 90% of the slide: a backdrop, never flagged and never in another piece's way. */
+export function isBackground(p: PieceExtent, slide: { cx: number; cy: number }): boolean {
   return p.backdrop && p.box.w * p.box.h > BACKGROUND_SHARE * slide.cx * slide.cy;
 }
 
