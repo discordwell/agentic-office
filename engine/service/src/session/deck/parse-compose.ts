@@ -65,8 +65,9 @@ function orderOf(s: DeckShapeInput, path: string): PieceSlots["order"] {
   const texts = typeof t === "string" ? t.split(/\r?\n/u).length : t.length;
   for (const part of ["label", "heading", "stat"] as const) {
     const n = order.filter((x) => x === part).length;
-    if (n > (s[part] === undefined ? 0 : 1))
-      throw issue(`${path}.order`, `${part} ${n} times`, `${part} once, as the piece sends it`);
+    const sent = s[part] !== undefined;
+    if (n > (sent ? 1 : 0))
+      throw issue(`${path}.order`, `${part} ${n} times`, sent ? `${part} once` : `no ${part}: it sends none`);
   }
   const n = order.filter((x) => x === "text").length;
   if (n > texts)
