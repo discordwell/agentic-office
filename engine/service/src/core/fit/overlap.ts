@@ -16,6 +16,8 @@ export interface PieceExtent {
   readonly box: Box;
   /** What overlap compares: the text's area, or the whole box; null for nothing to compare. */
   readonly extent: Box | null;
+  /** What a viewer sees of it: its extent, or its whole box when it draws an outline; null for nothing. */
+  readonly ink: Box | null;
   /** The area its laid-out lines cover on the slide; null for none. */
   readonly text: Box | null;
   /** Each of its own lines that holds words, on the slide; empty for a table, a group or a turned piece. */

@@ -1,11 +1,12 @@
 // A save names each band of a slide's content area with no ink, a third of the area's height or more, with its size in
 // inches, on the slides it added or whose pieces it moved; none on a full slide, a cover, under a full-bleed picture,
-// or after a save that changed only words. New decks from the starter, their pictures dark to every edge; each
-// expected value is a picture's box or the content area's, as the slide's own lines give them.
+// or after a save that changed only words. An outline and a level line are ink. New decks from the starter, their pictures dark to every edge; each expected value is a
+// picture's, a card group's, a rule's or the content area's box, as the slide's own lines give them.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ao, edit, slidePath } from "./testing/deck-folder.ts";
+import { levelRuleOn, outlinedCardsOn } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { bandPng } from "./testing/png.ts";
 
@@ -128,6 +129,36 @@ describe("a save's receipt of a slide it had added", () => {
     expect({ words: words.size, moved: moved.get(fileOf(file, 3)) }).toEqual({
       words: 0,
       moved: `${f2(5.55 - area.y)} in with no ink above its pieces (y ${f2(area.y)} to 5.55 in), of its content area's ${f2(area.h)} in height`,
+    });
+  });
+});
+
+const titleOnly = (title: string): string => `# slide · layout "Title Only"\ntitle: ${title}\n`;
+
+describe("a save's receipt of pieces another tool drew", () => {
+  it("counts a shape's outline and a level line as ink, each by its own box", async () => {
+    const { file } = await newDeck([
+      titleOnly("Cards in their own outline"),
+      titleOnly("Cards in their style's outline"),
+      titleOnly("A rule"),
+    ]);
+    const cards = outlinedCardsOn(outlinedCardsOn(new Uint8Array(readFileSync(file)), 2, true), 3, false);
+    const drawn = written("Drawn.pptx", levelRuleOn(cards, 4));
+    await ao("open", drawn);
+    // Each moved right, so the save reshapes its slide.
+    for (const [n, name] of [[2, "Cards"], [3, "Cards"], [4, "Rule"]] as const)
+      edit(drawn, n, new RegExp(`"${name}" · x 0\\.60 `, "u"), (l) => l.replace(" x 0.60 ", " x 0.65 "));
+    const named = bands((await ao("save", drawn)).text);
+    const bottom = (n: number, name: string): string => {
+      const b = boxOn(drawn, n, new RegExp(`"${name}" · x`, "u"));
+      return f2(b.y + b.h);
+    };
+    const below = (n: number): string[] | undefined =>
+      /^[\d.]+ in with no ink (\w+) its pieces \(y ([\d.]+) to /u.exec(named.get(fileOf(drawn, n)) ?? "")?.slice(1);
+    expect({ own: below(2), style: below(3), rule: below(4) }).toEqual({
+      own: ["below", bottom(2, "Cards")],
+      style: ["below", bottom(3, "Cards")],
+      rule: ["below", bottom(4, "Rule")],
     });
   });
 });

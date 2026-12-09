@@ -355,3 +355,35 @@ export const blankShapeOn = (bytes: Uint8Array, n: number): Uint8Array =>
         `<p:sp><p:nvSpPr><p:cNvPr id="950" name="Blank"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${EMU}" y="${EMU}"/><a:ext cx="${2 * EMU}" cy="${EMU}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr></p:sp></p:spTree>`,
       ),
   );
+
+/** A card with no fill and a figure over a label, its outline in its own a:ln or, as PowerPoint writes it, p:style's. */
+const outlinedCard = (id: number, x: number, own: boolean): string =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Card ${id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${emu(x)}" y="${emu(2.9)}"/><a:ext cx="${emu(2.8)}" cy="${emu(1.4)}"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom><a:noFill/>${own ? '<a:ln w="12700"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:ln>' : ""}</p:spPr>${own ? "" : '<p:style><a:lnRef idx="2"><a:schemeClr val="accent1"><a:shade val="50000"/></a:schemeClr></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style>'}<p:txBody><a:bodyPr anchor="t"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2800" b="1"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill></a:rPr><a:t>71%</a:t></a:r></a:p><a:p><a:r><a:rPr lang="en-US" sz="1400"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill></a:rPr><a:t>Volunteers who return</a:t></a:r></a:p></p:txBody></p:sp>`;
+
+/**
+ * Slide n with a group "Cards" of four cards drawn by their outline alone, no fill: 2.80 × 1.40 in at x 0.60, 3.70,
+ * 6.80 and 9.90 in, y 2.90 in, so the group's box ends 4.30 in down. `own`: each outline in its own a:ln, else in
+ * p:style's a:lnRef.
+ */
+export const outlinedCardsOn = (bytes: Uint8Array, n: number, own: boolean): Uint8Array =>
+  rewritten(
+    bytes,
+    (d) => d.slides[n - 1]?.part,
+    (xml) =>
+      xml.replace(
+        "</p:spTree>",
+        `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="980" name="Cards"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="${emu(0.6)}" y="${emu(2.9)}"/><a:ext cx="${emu(12.1)}" cy="${emu(1.4)}"/><a:chOff x="${emu(0.6)}" y="${emu(2.9)}"/><a:chExt cx="${emu(12.1)}" cy="${emu(1.4)}"/></a:xfrm></p:grpSpPr>${[0.6, 3.7, 6.8, 9.9].map((x, i) => outlinedCard(981 + i, x, own)).join("")}</p:grpSp></p:spTree>`,
+      ),
+  );
+
+/** Slide n with a level rule "Rule" across it at y 3.00 in, from x 0.60 to 12.70 in: a connector with a 1 pt line. */
+export const levelRuleOn = (bytes: Uint8Array, n: number): Uint8Array =>
+  rewritten(
+    bytes,
+    (d) => d.slides[n - 1]?.part,
+    (xml) =>
+      xml.replace(
+        "</p:spTree>",
+        `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="990" name="Rule"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x="${emu(0.6)}" y="${emu(3)}"/><a:ext cx="${emu(12.1)}" cy="0"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="12700"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill></a:ln></p:spPr></p:cxnSp></p:spTree>`,
+      ),
+  );

@@ -1,10 +1,11 @@
 // The bands of a slide's content area that hold no ink, each a third of the area's height or more: above, below or
-// between its pieces. Ink is the fit's own measure of a piece (its extent): the area its lines cover, or the whole box
-// of a picture, chart, table or filled shape. The content area is the layout's content placeholders, else the area
-// under its title down to its footers; a cover, a section slide and a layout with neither have none. A save names
-// them on the slides it added or whose pieces it added, removed, moved, sized or filled.
+// between its pieces. Ink is the fit's own measure of a piece (PieceExtent.ink): the area its lines cover, or the whole
+// box of a picture, chart, table, or shape with a fill or an outline, a line's included. The content area is the
+// layout's content placeholders, else the area under its title down to its footers; a cover, a section slide and a
+// layout with neither have none. A save names them on the slides it added or whose pieces it added, removed, moved,
+// sized or filled.
 import type { Box, Emu } from "@agentic-office/types";
-import { intersect, union, type PieceExtent } from "@agentic-office/service/core/fit";
+import { union, type PieceExtent } from "@agentic-office/service/core/fit";
 import {
   layoutOf,
   masterMatch,
@@ -64,21 +65,24 @@ function contentArea(deck: DeckModel, slide: SlideModel): Box | null {
 }
 
 /** Each piece's ink by the fit's measure, a group's member by member. */
-const extentsOf = (es: readonly PieceExtent[]): Box[] =>
-  es.flatMap((e) =>
-    e.members.length > 0 ? extentsOf(e.members) : e.extent === null ? [] : [e.extent],
-  );
+const inksOf = (es: readonly PieceExtent[]): Box[] =>
+  es.flatMap((e) => (e.members.length > 0 ? inksOf(e.members) : e.ink === null ? [] : [e.ink]));
+
+/** Whether a span meets another: a level line, of no length, where it lies within it (fit's intersect drops one). */
+const meets = (at: number, length: number, from: number, span: number): boolean =>
+  length === 0 ? at >= from && at <= from + span : at < from + span && at + length > from;
 
 /** The slide's bands with no ink in its content area, as a receipt says them; null when it has none. */
 export function emptyBands(deck: DeckModel, sf: SlideFit): string | null {
   const area = contentArea(deck, sf.slide);
   if (area === null) return null;
   const [top, bottom] = [area.y, area.y + area.h];
-  const spans = extentsOf(sf.fit.pieces)
-    .flatMap((b) => {
-      const i = intersect(b, area);
-      return i === null ? [] : [[i.y, i.y + i.h] as const];
-    })
+  const spans = inksOf(sf.fit.pieces)
+    .flatMap((b) =>
+      meets(b.x, b.w, area.x, area.w) && meets(b.y, b.h, top, area.h)
+        ? [[Math.max(b.y, top), Math.min(b.y + b.h, bottom)] as const]
+        : [],
+    )
     .sort((a, b) => a[0] - b[0]);
   if (spans.length === 0)
     return `no ink in its content area (y ${inch(top)} to ${inch(bottom)} in, ${inch(area.h)} in high)`;

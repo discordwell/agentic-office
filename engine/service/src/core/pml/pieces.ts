@@ -142,6 +142,19 @@ function styleOf(t: XmlTokens, el: number): PieceModel["style"] {
   };
 }
 
+const LINE_FILLS = ["solidFill", "gradFill", "pattFill"] as const;
+
+function outlineOf(t: XmlTokens, spPr: number | undefined, el: number): boolean {
+  const ln = spPr === undefined ? undefined : kid(t, spPr, "ln", A);
+  for (const c of ln === undefined ? [] : childElements(t, ln)) {
+    if (isEl(t, c, "noFill", A)) return false;
+    if (LINE_FILLS.some((f) => isEl(t, c, f, A))) return true;
+  }
+  const style = kid(t, el, "style", P);
+  const ref = style === undefined ? undefined : kid(t, style, "lnRef", A);
+  return ref !== undefined && (int(attr(t, ref, "idx")) ?? 0) > 0;
+}
+
 function geometryOf(t: XmlTokens, spPr: number | undefined): string | null {
   if (spPr === undefined) return null;
   const prst = kid(t, spPr, "prstGeom", A);
@@ -365,6 +378,7 @@ function piece(
     ...adjustsOf(t, b.spPr),
     fill: fillOf(t, b.spPr),
     style: styleOf(t, el),
+    outline: outlineOf(t, b.spPr, el),
     text: b.text,
     children: b.kind === "group" ? readPieces(r, el, inner, alternate) : [],
     picture: b.picture,

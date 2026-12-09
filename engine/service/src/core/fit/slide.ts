@@ -1,7 +1,8 @@
 // One slide's fit and geometry: every text body laid out in its piece's frame with its autofit applied, each
 // piece's extent on the slide, the overlap flags and the pieces off the slide. A text piece's extent is the area
 // its lines cover; a picture's, chart's, table's or kept unit's is its whole box, and so is a shape's with a fill;
-// a group's is the union of its members'. Paths are spTree paths; anchors are core/pieces'.
+// a group's is the union of its members'. Its ink is its extent, or its whole box when it draws an outline, a line's
+// or connector's own included. Paths are spTree paths; anchors are core/pieces'.
 import type { FontMetricsSource } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import type { DeckModel, PieceModel, SlideModel, TextBody } from "../pml/index.ts";
@@ -139,10 +140,18 @@ function extentOf(w: Walk, path: readonly number[], p: PieceModel): PieceExtent 
         : KEPT.has(p.kind) || solid
           ? box
           : text;
+  // An outline is ink a band reads but no extent: a frame drawn round a text box is no overlap.
+  const ink =
+    p.kind === "group"
+      ? union(members.flatMap((m) => (m.ink === null ? [] : [m.ink])))
+      : p.outline && p.boxFrom !== "none"
+        ? box
+        : extent;
   return {
     path,
     box,
     extent,
+    ink,
     text,
     words: p.kind === "group" ? [] : (own?.words ?? []),
     content: KEPT.has(p.kind),
