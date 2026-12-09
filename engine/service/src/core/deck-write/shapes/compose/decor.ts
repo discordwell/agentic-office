@@ -106,7 +106,11 @@ export function chip(
     align: "ctr",
   };
   return [
-    item(k, { ...filled(k.id(), "Rounded Rectangle", at, look.tone.marker, "roundRect"), adj: 50_000 }, "chip"),
+    item(
+      k,
+      { ...filled(k.id(), "Rounded Rectangle", at, look.tone.marker, "roundRect"), adj: 50_000 },
+      "chip",
+    ),
     item(k, words(k.id(), at, para), "text box", [slots.chip]),
   ];
 }

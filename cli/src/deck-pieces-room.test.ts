@@ -35,9 +35,13 @@ describe("new pieces on a slide whose body holds a line at its top", () => {
     pieceAdded(
       file,
       NEXT_STEPS,
-      ["pieces · row", "  - stat: £1,200", "    label: tablets", "  - stat: £300", "    label: training"].join(
-        "\n",
-      ),
+      [
+        "pieces · row",
+        "  - stat: £1,200",
+        "    label: tablets",
+        "  - stat: £300",
+        "    label: training",
+      ].join("\n"),
     );
     const saved = await ao("save", file);
     const text = readFileSync(slidePath(file, NEXT_STEPS), "utf8");
@@ -65,7 +69,10 @@ describe("new pieces on a slide whose body holds a line at its top", () => {
     const head = before.indexOf("pieces · column") + 1;
     const saved = await ao("save", file);
     const text = readFileSync(slidePath(file, NEXT_STEPS), "utf8");
-    const named = new RegExp(`^- slides/\\S+ line ${head}: .*not written: .*free.*slide of their own`, "imu");
+    const named = new RegExp(
+      `^- slides/\\S+ line ${head}: .*not written: .*free.*slide of their own`,
+      "imu",
+    );
     const kept = text.split("\n");
     const at = kept.indexOf("pieces · column");
     expect({
@@ -116,7 +123,10 @@ describe("new pieces beside a tall column of words", () => {
     const file = written("New.pptx", new Uint8Array());
     rmSync(file);
     await ao("new", file);
-    const lines = Array.from({ length: 8 }, (_, i) => `  Point ${i + 1}: every check is signed on the tablet`);
+    const lines = Array.from(
+      { length: 8 },
+      (_, i) => `  Point ${i + 1}: every check is signed on the tablet`,
+    );
     writeFileSync(
       join(`${file}.ao`, "slides/01a.md"),
       [

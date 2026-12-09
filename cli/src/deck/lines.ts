@@ -99,7 +99,12 @@ function asMade(run: readonly string[]): string[] {
  * a run of lines in their order. With `made`, the agent's file was a new slide's, whose lines hold no anchor: its runs
  * go after the slide's pieces, before its notes, in the form of the slide its add made.
  */
-export function withKept(fresh: string, mine: string, lines: readonly number[], made = false): string {
+export function withKept(
+  fresh: string,
+  mine: string,
+  lines: readonly number[],
+  made = false,
+): string {
   const out = fresh.replace(/\n$/u, "").split("\n");
   const agent = mine.split("\n");
   const runs: { first: number; lines: string[] }[] = [];
@@ -117,7 +122,8 @@ export function withKept(fresh: string, mine: string, lines: readonly number[], 
       continue;
     }
     let after = -1;
-    for (const [i, l] of run.lines.entries()) after = placeKept(out, agent, run.first + i, l, after);
+    for (const [i, l] of run.lines.entries())
+      after = placeKept(out, agent, run.first + i, l, after);
   }
   return `${out.join("\n")}\n`;
 }
@@ -128,7 +134,13 @@ const anchorOf = (l: string): string | null => /^\s*#?\s*\{([a-z0-9]+)\}/u.exec(
  * Agent's line n put back: in place of the fresh line with its anchor (-1), else just after `after`, where the line
  * above it in its run went, else after the fresh line holding the anchor nearest above it; where it went.
  */
-function placeKept(out: string[], agent: readonly string[], n: number, l: string, after: number): number {
+function placeKept(
+  out: string[],
+  agent: readonly string[],
+  n: number,
+  l: string,
+  after: number,
+): number {
   const a = anchorOf(l);
   const at = a === null ? -1 : out.findIndex((x) => anchorOf(x) === a);
   if (at >= 0) {

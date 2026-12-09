@@ -6,7 +6,16 @@ import type { Box, Emu } from "@agentic-office/types";
 import { fitShare, type BodyLayout } from "../../../fit/index.ts";
 import { measured, rooms, SLACK, type LineKit, type Rooms } from "../line-up.ts";
 import type { SpSpec } from "../xml.ts";
-import { cardSpec, chipBox, chipOnly, frameOf, SIDE_GAP, wordsOf, type Frame, type Look } from "./card.ts";
+import {
+  cardSpec,
+  chipBox,
+  chipOnly,
+  frameOf,
+  SIDE_GAP,
+  wordsOf,
+  type Frame,
+  type Look,
+} from "./card.ts";
 import { cellWidth, gapOf, type Part } from "./grid.ts";
 import { BASE, GAP, IN, pt, STAT_CAP } from "./looks.ts";
 import type { Piece } from "./pieces.ts";
@@ -153,7 +162,12 @@ function pending(
     // A chip alone draws no card; its words are measured, as a box with no paragraph is not.
     if (!chipOnly(q.s, q.slots)) return sp;
     const chip = q.slots.chip ?? "";
-    return { ...sp, paras: [{ text: chip, sizePt: pt(BASE.chip, k), bold: true, color: look.tone.ink, align: "l" }] };
+    return {
+      ...sp,
+      paras: [
+        { text: chip, sizePt: pt(BASE.chip, k), bold: true, color: look.tone.ink, align: "l" },
+      ],
+    };
   });
   const title = p.title === null ? null : titleSpec(p.title, at.w, k);
   return { at, pieces, looks, frames, specs, title };
@@ -194,7 +208,8 @@ function sizedOf(
     const f = q.frames[i] as Frame;
     const share = fitShare(l.metrics);
     const piece = q.pieces[i];
-    if (piece !== undefined && chipOnly(piece.s, piece.slots)) return chipBox(q.looks[i]?.k ?? 1, 0).h;
+    if (piece !== undefined && chipOnly(piece.s, piece.slots))
+      return chipBox(q.looks[i]?.k ?? 1, 0).h;
     const text = lined === null ? l.needs - f.top - f.bottom : lined.text;
     // A marker beside the text holds the card open to its own height and padding; so does a heading beside it.
     const marker = q.looks[i]?.markerLeft === true && f.marker > 0 ? f.marker + 2 * f.vpad : 0;

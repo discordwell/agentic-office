@@ -338,7 +338,13 @@ function clearOf(w: DeckWork, at: Placed, index: number): Placed | RefusalReason
   return { ...at, box, where, narrowed: true };
 }
 
-function planAt(w: DeckWork, op: AddShapes, index: number, id: OpId, at: Placed): RefusalReason | null {
+function planAt(
+  w: DeckWork,
+  op: AddShapes,
+  index: number,
+  id: OpId,
+  at: Placed,
+): RefusalReason | null {
   const t = w.plan.tokens(at.slide.slide.part);
   const p = prefixFor(t, P);
   const a = prefixFor(t, A);

@@ -133,16 +133,29 @@ export function freePart(w: DeckWork, at: Placed, gap: number): Box | null {
   });
   if (hits.length === 0) return a;
   const parts: Box[] = [
-    ...gaps(hits.map((i) => [i.y, i.y + i.h] as const), a.y, a.y + a.h, gap).map(([y0, y1]) => ({
+    ...gaps(
+      hits.map((i) => [i.y, i.y + i.h] as const),
+      a.y,
+      a.y + a.h,
+      gap,
+    ).map(([y0, y1]) => ({
       ...a,
       y: y0 as Emu,
       h: (y1 - y0) as Emu,
     })),
-    ...gaps(hits.map((i) => [i.x, i.x + i.w] as const), a.x, a.x + a.w, gap).map(([x0, x1]) => ({
+    ...gaps(
+      hits.map((i) => [i.x, i.x + i.w] as const),
+      a.x,
+      a.x + a.w,
+      gap,
+    ).map(([x0, x1]) => ({
       ...a,
       x: x0 as Emu,
       w: (x1 - x0) as Emu,
     })),
   ];
-  return parts.reduce<Box | null>((m, b) => (b.w * b.h > (m === null ? 0 : m.w * m.h) ? b : m), null);
+  return parts.reduce<Box | null>(
+    (m, b) => (b.w * b.h > (m === null ? 0 : m.w * m.h) ? b : m),
+    null,
+  );
 }

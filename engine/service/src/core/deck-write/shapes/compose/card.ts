@@ -95,7 +95,12 @@ export function frameOf(s: NewShape, slots: PieceSlots, look: Look, width: numbe
   return {
     pad,
     vpad,
-    top: vpad + corner + badge + (look.markerLeft ? 0 : room) + (chip === 0 ? 0 : chip + MARKER_GAP(k)),
+    top:
+      vpad +
+      corner +
+      badge +
+      (look.markerLeft ? 0 : room) +
+      (chip === 0 ? 0 : chip + MARKER_GAP(k)),
     left: pad + corner + (look.markerLeft ? room : 0) + look.side,
     right: pad + corner,
     bottom: vpad + corner + (bars === 0 ? 0 : bars + MARKER_GAP(k)),

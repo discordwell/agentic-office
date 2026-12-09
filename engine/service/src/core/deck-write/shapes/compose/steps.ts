@@ -39,7 +39,10 @@ function stepWords(p: Piece): { readonly date: string; readonly rest: readonly s
   const label = words.findIndex((w) => w.part === "label");
   const at = heading >= 0 ? heading : Math.max(0, label);
   const rest = words.filter((_, i) => i !== at).map((w) => w.text);
-  return { date: words[at]?.text ?? "", rest: p.slots.chip === null ? rest : [...rest, p.slots.chip] };
+  return {
+    date: words[at]?.text ?? "",
+    rest: p.slots.chip === null ? rest : [...rest, p.slots.chip],
+  };
 }
 
 const column = (at: PartAt, n: number): number => at.w / n;

@@ -125,7 +125,9 @@ function shapeOf(it: ItemNode): Shape {
   if (texts.length > 0) out.text = texts;
   // The card draws its words in the order its lines give them.
   const words = it.fields.filter((f) => WORDS.includes(f.key));
-  const twice = words.find((f, i) => f.key !== "text" && words.findIndex((x) => x.key === f.key) !== i);
+  const twice = words.find(
+    (f, i) => f.key !== "text" && words.findIndex((x) => x.key === f.key) !== i,
+  );
   if (twice !== undefined)
     return {
       why: `\`${twice.key}:\` twice: a piece takes one label, heading and stat; more words go on \`text:\` lines`,

@@ -64,7 +64,11 @@ export interface ChartNode {
 
 /** One composed piece of a `pieces` block: its keys as written, `text` possibly several times, each with its line. */
 export interface ItemNode {
-  readonly fields: readonly { readonly key: string; readonly value: string; readonly line: number }[];
+  readonly fields: readonly {
+    readonly key: string;
+    readonly value: string;
+    readonly line: number;
+  }[];
   readonly line: number;
 }
 

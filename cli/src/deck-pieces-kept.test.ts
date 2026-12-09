@@ -44,13 +44,19 @@ describe("a pieces block on a new slide that the save does not write", () => {
     const first = await ao("save", file);
     const made = readFileSync(slidePath(file, 2), "utf8");
     // The block as the new slide's file was read: its items under its line.
-    const block = ["pieces · row", "  - stat: 6.8%", "    stat: target 2%", "    label: missing or late"];
+    const block = [
+      "pieces · row",
+      "  - stat: 6.8%",
+      "    stat: target 2%",
+      "    label: missing or late",
+    ];
     const kept = from(made, "pieces · row", 4);
     writeFileSync(slidePath(file, 2), made.replace("    stat: target 2%", "    text: target 2%"));
     const second = await ao("save", file);
     const cards = readFileSync(slidePath(file, 2), "utf8").split("\n");
     // A word drawn is on a piece's line, which an anchor starts; a line not written holds none.
-    const drawn = (w: string): boolean => cards.some((l) => /^\s*\{[a-z0-9]+\} /u.test(l) && l.includes(w));
+    const drawn = (w: string): boolean =>
+      cards.some((l) => /^\s*\{[a-z0-9]+\} /u.test(l) && l.includes(w));
     expect({
       named: notWritten(first.text, 5),
       kept,

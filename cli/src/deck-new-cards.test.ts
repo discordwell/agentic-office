@@ -138,17 +138,26 @@ describe("a new row of cards in a tall content area", () => {
 });
 
 /** A new deck with `slides` after its cover, saved whatever the save's exit: the deck and the save's receipt. */
-async function saved(slides: readonly string[], onto?: string): Promise<{ file: string; text: string }> {
+async function saved(
+  slides: readonly string[],
+  onto?: string,
+): Promise<{ file: string; text: string }> {
   const file = written("Deck.pptx", onto === undefined ? new Uint8Array() : readFileSync(onto));
   if (onto === undefined) {
     rmSync(file);
     await ao("new", file);
   } else await ao("open", file);
-  slides.forEach((s, i) => writeFileSync(join(`${file}.ao`, `slides/9${"abcdefgh"[i] ?? "z"}.md`), s));
+  slides.forEach((s, i) =>
+    writeFileSync(join(`${file}.ao`, `slides/9${"abcdefgh"[i] ?? "z"}.md`), s),
+  );
   return { file, text: (await ao("save", file)).text };
 }
 
-const rowSlide = (title: string, items: readonly (readonly string[])[], layout = "Title and Content"): string =>
+const rowSlide = (
+  title: string,
+  items: readonly (readonly string[])[],
+  layout = "Title and Content",
+): string =>
   `# slide · layout "${layout}"\ntitle: ${title}\n${layout === "Title Only" ? "pieces · row\n" : "content: pieces · row\n"}${items.map((c) => `- ${c.join("\n  ")}`).join("\n")}\n`;
 
 /** Each card's line on the slide titled `title`: a rounded rectangle's. */
@@ -172,7 +181,12 @@ const REVIEWED: Readonly<Record<string, readonly (readonly string[])[]>> = {
   ],
   "Card orders": [
     ["text: Text first", "stat: 6.8%", "heading: Heading third", "label: Label last"],
-    ["label: Label first", "text: Text before the figure", "stat: 42", "text: Text after the figure"],
+    [
+      "label: Label first",
+      "text: Text before the figure",
+      "stat: 42",
+      "text: Text after the figure",
+    ],
     ["heading: Heading only", "stat: 71%"],
   ],
   "What it pays back": [
@@ -213,8 +227,16 @@ describe("a row of new cards", () => {
 
   it("of two parts side by side has one height, and every card's words fit", async () => {
     const long = [
-      ["label: Shift lead time", "stat: $71,000", "text: Each shift lead spends about forty minutes a day copying paper checks"],
-      ["label: Write-offs", "stat: $99,000", "text: Avoided by catching a missed check within the hour"],
+      [
+        "label: Shift lead time",
+        "stat: $71,000",
+        "text: Each shift lead spends about forty minutes a day copying paper checks",
+      ],
+      [
+        "label: Write-offs",
+        "stat: $99,000",
+        "text: Avoided by catching a missed check within the hour",
+      ],
     ];
     const short = [
       ["label: plants", "stat: 2"],
@@ -235,13 +257,20 @@ describe("a row of new cards", () => {
 
 describe("a new chip", () => {
   it("draws every part its piece is written with, and its words fit", async () => {
-    const items = [["chip: Pilot", "label: Label on a chip"], ["chip: Live", "text: Text on a chip"], ["chip: Planned"]];
+    const items = [
+      ["chip: Pilot", "label: Label on a chip"],
+      ["chip: Live", "text: Text on a chip"],
+      ["chip: Planned"],
+    ];
     const { file } = await saved([rowSlide("Chips with words", items)]);
     const lines = readFileSync(slidePath(file, 2), "utf8").split("\n");
     // A word drawn is on a piece's line, which an anchor starts; a line not written holds none.
-    const drawn = (w: string): boolean => lines.some((l) => /^\s*\{[a-z0-9]+\} /u.test(l) && l.includes(w));
+    const drawn = (w: string): boolean =>
+      lines.some((l) => /^\s*\{[a-z0-9]+\} /u.test(l) && l.includes(w));
     expect({
-      words: ["Pilot", "Label on a chip", "Live", "Text on a chip", "Planned"].filter((w) => !drawn(w)),
+      words: ["Pilot", "Label on a chip", "Live", "Text on a chip", "Planned"].filter(
+        (w) => !drawn(w),
+      ),
       flags: lines.filter((l) => /⚑ (?:may )?overflow/u.test(l)),
     }).toEqual({ words: [], flags: [] });
   });
