@@ -66,7 +66,10 @@ async function linesOf(pdf: Uint8Array): Promise<Map<string, Line>> {
       [...rows.values()].map((all): [string, Line] => {
         const cs = all.filter((c) => c.ch.trim() !== "");
         return [
-          all.map((c) => c.ch).join("").trim(),
+          all
+            .map((c) => c.ch)
+            .join("")
+            .trim(),
           {
             fonts: [...new Set(cs.map((c) => c.font.replace(/^[A-Z]{6}\+/u, "")))],
             size: Math.round(cs[0]?.size ?? 0),
