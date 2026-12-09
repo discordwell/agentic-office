@@ -8,6 +8,7 @@ import {
   paragraphStyleName,
   findStyle,
   hasLevel,
+  headingLevel,
   styleNumbering,
   type StyleSheet,
 } from "../styles/index.ts";
@@ -143,25 +144,33 @@ interface ItemStyle {
  * Paragraph, with its definition when the document lacks it, and contextual spacing on the item itself, since a
  * document's own List Paragraph may lack it, and without it each item keeps Normal's space after. Another style
  * stays.
- * `like`: the item a join follows, whose style it takes only when that is List Paragraph.
  */
-function itemStyle(
-  sheet: StyleSheet,
-  p: WPara,
-  like: string | null | undefined,
-): ItemStyle | null {
+function itemStyle(sheet: StyleSheet, p: WPara): ItemStyle | null {
   if ((p.styleId ?? sheet.defaultParagraph) !== sheet.defaultParagraph) return null;
   const found = findStyle(sheet, "List Paragraph", "paragraph");
-  if (found.ok) {
-    const id = found.style.id;
-    return like === undefined || like === id
-      ? { id, shown: paragraphStyleName(sheet, id), listParagraph: true }
-      : null;
-  }
+  if (found.ok)
+    return { id: found.style.id, shown: paragraphStyleName(sheet, found.style.id), listParagraph: true };
   const built = builtinStyle(sheet, "List Paragraph", "paragraph");
-  if (built === null || like !== undefined) return null;
+  if (built === null) return null;
   const define: Definition = { k: "style", id: built.id, xml: builtinXml(sheet, built) };
   return { id: built.id, shown: builtinShown(sheet, built), define, listParagraph: true };
+}
+
+/**
+ * The style a Normal paragraph takes as it joins the list of an item of style `like`: that item's, so it looks like
+ * the items it joins (List Paragraph with its contextual spacing), unless that is the default or a heading's. Another
+ * style stays.
+ */
+function joinStyle(sheet: StyleSheet, p: WPara, like: string | null): ItemStyle | null {
+  const plain = sheet.defaultParagraph;
+  if ((p.styleId ?? plain) !== plain || like === null || like === plain) return null;
+  if (headingLevel(sheet, like, null) !== null) return null;
+  const listParagraph = findStyle(sheet, "List Paragraph", "paragraph");
+  return {
+    id: like,
+    shown: paragraphStyleName(sheet, like),
+    ...(listParagraph.ok && listParagraph.style.id === like ? { listParagraph: true as const } : {}),
+  };
 }
 
 /** The style most of the story's list items of `kind` have (any kind for null), by id; undefined with none. */
@@ -190,7 +199,7 @@ function newItemStyle(c: Context, t: Target, p: WPara, kind: ListKind): ItemStyl
   const plain = sheet.defaultParagraph ?? "";
   if ((p.styleId ?? plain) !== plain) return null;
   const own = itemsStyle(c, t, kind);
-  const word = itemStyle(sheet, p, undefined);
+  const word = itemStyle(sheet, p);
   if (own === undefined) return itemsStyle(c, t, null) === plain ? null : word;
   if (own === plain) return null;
   return own === word?.id ? word : { id: own, shown: paragraphStyleName(sheet, own) };
@@ -249,13 +258,14 @@ function resolveList(
   if (now !== null && now.listId === list.listId && now.level === level)
     return refuse(already(index));
   const source = like.value.block.source;
-  const style = itemStyle(sheet, p, source.k === "p" ? source.para.styleId : null);
+  const style = joinStyle(sheet, p, source.k === "p" ? source.para.styleId : null);
   return {
     ok: true,
     value: formatPlan(op, index, t, n, p, {
       paragraph: {
         num: { numId: list.listId, ilvl: level },
-        ...(style === null ? {} : { style: style.id, contextual: true as const }),
+        ...(style === null ? {} : { style: style.id }),
+        ...(style?.listParagraph === true ? { contextual: true as const } : {}),
       },
       declared: {
         what: "list",
