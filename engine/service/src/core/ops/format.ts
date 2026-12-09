@@ -130,6 +130,14 @@ function resolveStyle(
   };
 }
 
+interface ItemStyle {
+  readonly id: string;
+  readonly shown: string;
+  readonly define?: Definition;
+  /** List Paragraph, which our items carry contextual spacing beside. */
+  readonly listParagraph?: true;
+}
+
 /**
  * The style a Normal paragraph takes as it becomes a list item, as Word's bullet and numbering buttons give it: List
  * Paragraph, with its definition when the document lacks it, and contextual spacing on the item itself, since a
@@ -141,17 +149,51 @@ function itemStyle(
   sheet: StyleSheet,
   p: WPara,
   like: string | null | undefined,
-): { readonly id: string; readonly shown: string; readonly define?: Definition } | null {
+): ItemStyle | null {
   if ((p.styleId ?? sheet.defaultParagraph) !== sheet.defaultParagraph) return null;
   const found = findStyle(sheet, "List Paragraph", "paragraph");
   if (found.ok) {
     const id = found.style.id;
-    return like === undefined || like === id ? { id, shown: paragraphStyleName(sheet, id) } : null;
+    return like === undefined || like === id
+      ? { id, shown: paragraphStyleName(sheet, id), listParagraph: true }
+      : null;
   }
   const built = builtinStyle(sheet, "List Paragraph", "paragraph");
   if (built === null || like !== undefined) return null;
   const define: Definition = { k: "style", id: built.id, xml: builtinXml(sheet, built) };
-  return { id: built.id, shown: builtinShown(sheet, built), define };
+  return { id: built.id, shown: builtinShown(sheet, built), define, listParagraph: true };
+}
+
+/** The style most of the story's list items of `kind` have (any kind for null), by id; undefined with none. */
+function itemsStyle(c: Context, t: Target, kind: ListKind | null): string | undefined {
+  const { sheet, numbering } = c.wdoc;
+  const count = new Map<string, number>();
+  for (const b of t.story.story.blocks) {
+    const list = b.body.k === "text" ? b.body.list : null;
+    if (list === null || b.source.k !== "p") continue;
+    if (kind !== null && kindAt(numbering, sheet, list.listId, list.level) !== kind) continue;
+    const id = b.source.para.styleId ?? sheet.defaultParagraph ?? "";
+    count.set(id, (count.get(id) ?? 0) + 1);
+  }
+  let best: [string, number] | undefined;
+  for (const e of count) if (best === undefined || e[1] > best[1]) best = e;
+  return best?.[0];
+}
+
+/**
+ * The style a Normal paragraph takes as it starts a new list: the look of the document's own lists of its kind, so
+ * the items it has keep theirs (no style where theirs have none); with none of its kind, none where the document's
+ * other items have none; else Word's (itemStyle). Another style stays.
+ */
+function newItemStyle(c: Context, t: Target, p: WPara, kind: ListKind): ItemStyle | null {
+  const sheet = c.wdoc.sheet;
+  const plain = sheet.defaultParagraph ?? "";
+  if ((p.styleId ?? plain) !== plain) return null;
+  const own = itemsStyle(c, t, kind);
+  const word = itemStyle(sheet, p, undefined);
+  if (own === undefined) return itemsStyle(c, t, null) === plain ? null : word;
+  if (own === plain) return null;
+  return own === word?.id ? word : { id: own, shown: paragraphStyleName(sheet, own) };
 }
 
 function resolveList(
@@ -259,14 +301,15 @@ function resolveNewList(
   if (now !== null && now.level === level && kindAt(numbering, sheet, now.listId, level) === kind)
     return refuse(already(index));
   const list = newList(numbering, kind, level, typed);
-  const style = itemStyle(sheet, p, undefined);
+  const style = newItemStyle(c, t, p, kind);
   const added = style?.define === undefined ? [] : [style.define];
   return {
     ok: true,
     value: formatPlan(op, index, t, n, p, {
       paragraph: {
         num: { numId: list.numId, ilvl: level },
-        ...(style === null ? {} : { style: style.id, contextual: true as const }),
+        ...(style === null ? {} : { style: style.id }),
+        ...(style?.listParagraph === true ? { contextual: true as const } : {}),
       },
       declared: {
         what: "list",
