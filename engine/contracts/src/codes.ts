@@ -90,10 +90,9 @@ export const DECK_REFUSAL_CODES = [
   "level_out_of_range",
   "chart_not_editable",
 ] as const;
-/** The PDF's 31: only the PDF tools return them. */
+/** The PDF's 21: only the PDF tools return them. */
 export const PDF_REFUSAL_CODES = [
   "page_not_found",
-  "page_shifted",
   "field_not_found",
   "field_label_not_found",
   "field_label_ambiguous",
@@ -112,17 +111,8 @@ export const PDF_REFUSAL_CODES = [
   "file_read_only",
   "quote_not_found",
   "quote_ambiguous",
-  "no_text_layer",
-  "pdfa_forbids",
   "not_a_note",
   "foreign_note",
-  "field_names_collide",
-  "last_page",
-  "links_would_break",
-  "area_outside_page",
-  "text_does_not_fit",
-  "font_forbids_edit",
-  "text_not_editable",
 ] as const;
 /** doc.create's 2: only doc.create returns them. */
 export const CREATE_REFUSAL_CODES = ["name_taken", "format_not_served"] as const;
@@ -281,7 +271,6 @@ export const NEXT_STEP: {
   field_label_ambiguous: "choose_candidate",
   value_not_a_choice: "choose_candidate",
   quote_ambiguous: "resend_with_occurrence",
-  page_shifted: "fix_input_and_resend",
   field_value_mismatch: "fix_input_and_resend",
   expect_needed: "fix_input_and_resend",
   value_format: "fix_input_and_resend",
@@ -289,10 +278,6 @@ export const NEXT_STEP: {
   calculated_field: "fix_input_and_resend",
   quote_not_found: "fix_input_and_resend",
   foreign_note: "fix_input_and_resend",
-  field_names_collide: "fix_input_and_resend",
-  links_would_break: "fix_input_and_resend",
-  text_does_not_fit: "fix_input_and_resend",
-  area_outside_page: "fix_input_and_resend",
   font_lacks_characters: "ask_user",
   read_only_field: "ask_user",
   field_locked: "ask_user",
@@ -300,12 +285,7 @@ export const NEXT_STEP: {
   readers_disagree: "ask_user",
   signature_forbids: "ask_user",
   file_read_only: "ask_user",
-  no_text_layer: "ask_user",
-  pdfa_forbids: "ask_user",
   not_a_note: "ask_user",
-  last_page: "ask_user",
-  font_forbids_edit: "ask_user",
-  text_not_editable: "ask_user",
   name_taken: "fix_input_and_resend",
   format_not_served: "ask_user",
 };

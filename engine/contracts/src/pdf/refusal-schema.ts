@@ -1,15 +1,14 @@
 // The schemas of the PDF's refusal reasons (refusal.ts), in three groups so each union stays readable.
 import { z } from "zod";
 import { CorrectedCallSchema, type Schema } from "@agentic-office/tools";
-import { AnchorIdSchema, DraftRevSchema } from "../schemas.ts";
+import { AnchorIdSchema } from "../schemas.ts";
 import { NoteKindSchema, SignatureKindSchema } from "./model-facts.ts";
-import { ChoiceOptionSchema, PdfTextKindSchema, RectSchema, SigKeySchema } from "./model-values.ts";
+import { ChoiceOptionSchema, SigKeySchema } from "./model-values.ts";
 import type { PdfRefusal } from "./refusal.ts";
 import { OpFamilySchema, PermitRuleSchema } from "./rights.ts";
 
 export type { PdfRefusal } from "./refusal.ts";
 
-const n = z.number().int().min(0);
 const page = z.number().int().min(1);
 const label = z.nullable(z.string());
 const anchors = z.array(AnchorIdSchema);
@@ -115,13 +114,6 @@ const FileRefusalSchemas = [
     didYouMean: z.nullable(z.string()),
   }),
   z.strictObject({
-    code: z.literal("page_shifted"),
-    page,
-    base: DraftRevSchema,
-    current: DraftRevSchema,
-    readings: z.array(z.strictObject({ page, firstLine: z.string(), call: CorrectedCallSchema })),
-  }),
-  z.strictObject({
     code: z.literal("signature_forbids"),
     family: OpFamilySchema,
     by: SigKeySchema,
@@ -133,23 +125,6 @@ const FileRefusalSchemas = [
   z.strictObject({
     code: z.literal("file_read_only"),
     why: z.enum(["portfolio", "xfa_dynamic", "repaired_signed"]),
-  }),
-  z.strictObject({ code: z.literal("last_page") }),
-  z.strictObject({
-    code: z.literal("links_would_break"),
-    pages: z.array(page),
-    holders: z.array(
-      z.strictObject({
-        kind: z.enum(["bookmark", "link", "destination"]),
-        what: z.string(),
-        anchor: z.nullable(AnchorIdSchema),
-      }),
-    ),
-  }),
-  z.strictObject({
-    code: z.literal("field_names_collide"),
-    names: z.array(z.string()).min(1),
-    withPrefix: CorrectedCallSchema,
   }),
 ] as const;
 const TextRefusalSchemas = [
@@ -167,49 +142,12 @@ const TextRefusalSchemas = [
       z.strictObject({ page, block: AnchorIdSchema, occurrence: page, context: z.string() }),
     ),
   }),
-  z.strictObject({ code: z.literal("no_text_layer"), page, kind: PdfTextKindSchema }),
-  z.strictObject({
-    code: z.literal("pdfa_forbids"),
-    part: z.string(),
-    what: z.enum(["transparency", "untagged_note"]),
-    rule: z.string(),
-  }),
   z.strictObject({ code: z.literal("not_a_note"), note: AnchorIdSchema, kind: NoteKindSchema }),
   z.strictObject({
     code: z.literal("foreign_note"),
     note: AnchorIdSchema,
     author: z.nullable(z.string()),
     reply: CorrectedCallSchema,
-  }),
-  z.strictObject({
-    code: z.literal("area_outside_page"),
-    page,
-    rect: RectSchema,
-    crop: RectSchema,
-  }),
-  z.strictObject({
-    code: z.literal("text_does_not_fit"),
-    quote: z.string(),
-    font: z.string(),
-    size: z.number().positive(),
-    oldWidth: z.number().min(0),
-    newWidth: z.number().min(0),
-    room: z.number(),
-  }),
-  z.strictObject({ code: z.literal("font_forbids_edit"), font: z.string(), fsType: n }),
-  z.strictObject({
-    code: z.literal("text_not_editable"),
-    quote: z.string(),
-    why: z.enum([
-      "type3",
-      "vertical",
-      "shared_xobject",
-      "actual_text",
-      "invisible",
-      "several_lines",
-      "several_fonts",
-      "geometry_unsure",
-    ]),
   }),
 ] as const;
 export const PdfRefusalSchema: Schema<PdfRefusal> = z.union([

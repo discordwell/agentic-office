@@ -1,6 +1,6 @@
 // One drawn reason of each PDF refusal code, for the renderers' properties (results/samples.fixture.ts).
 import type { CorrectedCall } from "@agentic-office/tools";
-import type { AnchorId, DraftRev, SigKey } from "@agentic-office/types";
+import type { AnchorId, SigKey } from "@agentic-office/types";
 import type { PdfRefusal } from "./refusal.ts";
 
 type Rnd = () => number;
@@ -14,7 +14,6 @@ const fill = (field: string, value: string): CorrectedCall => ({
   tool: "pdf.fill",
   input: { base: 1, fields: [{ field, value }] },
 });
-const rect = { x0: 72, top: 410, x1: 300, bottom: 428 };
 
 export function pdfReasons(rnd: Rnd): Table {
   const a = anchor(rnd);
@@ -22,16 +21,6 @@ export function pdfReasons(rnd: Rnd): Table {
   const l = label(rnd);
   return {
     page_not_found: () => ({ code: "page_not_found", given: "p19", pages: 18, didYouMean: "18" }),
-    page_shifted: () => ({
-      code: "page_shifted",
-      page: 17,
-      base: 0 as DraftRev,
-      current: 1 as DraftRev,
-      readings: [
-        { page: 17, firstLine: "Certificate of service", call: fill(a, "x") },
-        { page: 1, firstLine: "Notice of public hearing", call: fill(b, "y") },
-      ],
-    }),
     field_not_found: () => ({
       code: "field_not_found",
       given: "k7m2qy",
@@ -133,13 +122,6 @@ export function pdfReasons(rnd: Rnd): Table {
       quote: "stormwater fee",
       matches: [{ page: 3, block: a, occurrence: 1, context: "Ordinance 2026-31. Stormwater fee" }],
     }),
-    no_text_layer: () => ({ code: "no_text_layer", page: 11, kind: "scanned" }),
-    pdfa_forbids: () => ({
-      code: "pdfa_forbids",
-      part: "PDF/A-1b",
-      what: "transparency",
-      rule: "6.4",
-    }),
     not_a_note: () => ({ code: "not_a_note", note: a, kind: "link" }),
     foreign_note: () => ({
       code: "foreign_note",
@@ -153,33 +135,5 @@ export function pdfReasons(rnd: Rnd): Table {
         },
       },
     }),
-    field_names_collide: () => ({
-      code: "field_names_collide",
-      names: ["Name"],
-      withPrefix: { tool: "pdf.assemble", input: { to: "Both.pdf", from: [{ prefix: "a." }] } },
-    }),
-    last_page: () => ({ code: "last_page" }),
-    links_would_break: () => ({
-      code: "links_would_break",
-      pages: [6],
-      holders: [{ kind: "bookmark", what: "Exhibit A", anchor: b }],
-    }),
-    area_outside_page: () => ({
-      code: "area_outside_page",
-      page: 11,
-      rect,
-      crop: { x0: 0, top: 0, x1: 612, bottom: 792 },
-    }),
-    text_does_not_fit: () => ({
-      code: "text_does_not_fit",
-      quote: "Janaury",
-      font: "Times New Roman",
-      size: 11,
-      oldWidth: 37.9,
-      newWidth: 93.2,
-      room: 41,
-    }),
-    font_forbids_edit: () => ({ code: "font_forbids_edit", font: "Frutiger", fsType: 2 }),
-    text_not_editable: () => ({ code: "text_not_editable", quote: "Exhibit", why: "type3" }),
   };
 }

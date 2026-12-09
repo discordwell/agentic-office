@@ -94,12 +94,6 @@ export const PDF_LINES: { readonly [K in PdfRefusal["code"]]: (r: Of<K>) => Line
     keep(`page_not_found: "${r.given}" names no page of the ${r.pages} in this draft.`),
     ...(r.didYouMean === null ? [] : [keep(`did you mean: "${r.didYouMean}"`)]),
   ],
-  page_shifted: (r) => [
-    keep(
-      `page_shifted: page ${r.page} of draft ${r.base} is not the page ${r.page} of draft ${r.current}, and your expect matches the page there now.`,
-    ),
-    ...options(r.readings.map((x) => x.call)),
-  ],
   field_not_found: (r) => [
     keep(`field_not_found: no field "${r.given}" in this file.`),
     ...r.closest.map((c) => keep(`closest: ${named(c.anchor, c.label ?? c.name)}`)),
@@ -200,56 +194,12 @@ export const PDF_LINES: { readonly [K in PdfRefusal["code"]]: (r: Of<K>) => Line
       keep(`  page ${m.page} · {${m.block}} · occurrence ${m.occurrence} · "${m.context}"`),
     ),
   ],
-  no_text_layer: (r) => [
-    keep(
-      `no_text_layer: page ${r.page} is ${r.kind === "scanned" ? "a scan" : `${r.kind} text`} with no text to quote.`,
-    ),
-  ],
-  pdfa_forbids: (r) => [
-    keep(
-      `pdfa_forbids: the file declares ${r.part}, whose rule ${r.rule} forbids ${r.what.replace("_", " ")}.`,
-    ),
-  ],
   not_a_note: (r) => [
     keep(`not_a_note: {${r.note}} is a ${r.kind.replace("_", " ")}, not a note.`),
   ],
   foreign_note: (r) => [
     keep(
       `foreign_note: {${r.note}} is ${r.author === null ? "another author's" : `"${r.author}"'s`}; its text is never changed. The call below adds a note of yours in the same place.`,
-    ),
-  ],
-  field_names_collide: (r) => [
-    keep(
-      `field_names_collide: both sources have fields named ${r.names.map((x) => `"${x}"`).join(", ")}.`,
-    ),
-  ],
-  last_page: () => [keep("last_page: a PDF keeps at least one page.")],
-  links_would_break: (r) => [
-    keep(
-      `links_would_break: deleting page ${r.pages.join(", ")} would leave these pointing nowhere:`,
-    ),
-    ...r.holders.map((h) =>
-      keep(`  ${h.kind} ${h.anchor === null ? "" : `{${h.anchor}} `}"${h.what}"`),
-    ),
-  ],
-  area_outside_page: (r) => [
-    keep(
-      `area_outside_page: ${r.rect.x0}, ${r.rect.top} to ${r.rect.x1}, ${r.rect.bottom} is outside page ${r.page}, which runs ${r.crop.x0}, ${r.crop.top} to ${r.crop.x1}, ${r.crop.bottom}.`,
-    ),
-  ],
-  text_does_not_fit: (r) => [
-    keep(
-      `text_does_not_fit: "${r.quote}" in ${r.font} ${r.size} is ${r.oldWidth} pt wide; the new text would be ${r.newWidth} pt. The room is ${r.room} pt.`,
-    ),
-  ],
-  font_forbids_edit: (r) => [
-    keep(
-      `font_forbids_edit: the licence of ${r.font} (fsType ${r.fsType}) forbids editing its text.`,
-    ),
-  ],
-  text_not_editable: (r) => [
-    keep(
-      `text_not_editable: "${r.quote}" cannot be changed in place (${r.why.replaceAll("_", " ")}).`,
     ),
   ],
 };
