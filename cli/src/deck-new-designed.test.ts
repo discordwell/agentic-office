@@ -108,21 +108,22 @@ describe("a timeline step marked `tone: accent`", () => {
     const ls = lines(file, 2);
     const ovals = ls.filter((l) => / oval · /u.test(l));
     const fills = ovals.map((l) => / · fill ([0-9A-F]{6})/u.exec(l)?.[1]);
-    const steps2 = ls.filter(
-      (l) => / text box · /u.test(l) && / · words /u.test(l) && !/ on [0-9A-F]{6}: /u.test(l),
-    );
-    const words = steps2.map((l) => / · words (.+)$/u.exec(l)?.[1]);
+    // A step's text box holds its date and its words, so its line ends with its facts, not with one paragraph's words.
+    const stepBoxes = ls.filter((l) => / text box · /u.test(l) && !/: [^·]+$/u.test(l));
+    const words = stepBoxes.map((l) => / · words ([^·]+)$/u.exec(l)?.[1] ?? "the usual");
     const badge = ls.find((l) => / text box · .*: Decides the rest$/u.test(l)) ?? "";
     const b = boxOf(badge);
     const m = boxOf(ovals[2] ?? "");
     const [accent1, accent2] = [colourOf(file, "accent1"), colourOf(file, "accent2")];
     expect({
       fills,
+      steps: stepBoxes.length,
       words: new Set(words).size,
       badgeAbove: b !== null && m !== null && b.y + b.h <= m.y + 0.005,
       badgeCentred: b !== null && m !== null && Math.abs(b.x + b.w / 2 - (m.x + m.w / 2)) <= 0.011,
     }).toEqual({
       fills: [accent1, accent1, accent2, accent1, accent1],
+      steps: 5,
       words: 1,
       badgeAbove: true,
       badgeCentred: true,

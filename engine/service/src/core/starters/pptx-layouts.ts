@@ -183,10 +183,10 @@ function coverOf(treatment: CoverTreatment, dark: string, section: boolean): Cov
 
 /** Where a cover's graphic goes: a square right of its words, on the treatment's dark field or on white. */
 const GRAPHIC: Readonly<Record<CoverTreatment, StarterBox>> = {
-  field: inches(8.83, 1.95, 3.6, 3.6),
-  split: inches(9.13, 0.68, 3.3, 3.3),
-  band: inches(9.13, 1.2, 3.3, 3.3),
-  plain: inches(8.83, 1.95, 3.6, 3.6),
+  field: inches(9.23, 2.15, 3.2, 3.2),
+  split: inches(9.23, 0.72, 3.2, 3.2),
+  band: inches(9.23, 1.2, 3.2, 3.2),
+  plain: inches(9.23, 2.15, 3.2, 3.2),
 };
 /**
  * The graphic's tiles, row by row: none, accent1, its tint, and one in accent2, the colour a deck's pieces mark what
@@ -232,7 +232,8 @@ function coverLayout(t: DeckThemeSpec, section: boolean): StarterLayout {
         sub: beside(c0.sub),
         kicker: beside(c0.kicker),
       };
-  const size = section ? 4000 : 4400;
+  // 40 pt: a title of about seven words keeps to two lines beside the cover's graphic.
+  const size = 4000;
   const title = plain({ size, slot: c.titleSlot, font: "+mj", bold: t.bold });
   const sub = plain({ size: 2000, slot: c.subSlot, font: "+mn" });
   const kicker = plain({
