@@ -1,6 +1,7 @@
 // Cards in a row that the engine sizes to their tallest text (deck.shapes with `arrange`): each card's fit says it
 // fits, its rounded corner's text rectangle counted, whether its words are measured or approximate (an arrow the
-// metrics lack). On a deck python-pptx wrote and on the add-from-data task's deck, at the row the task's cards take.
+// metrics lack). On decks python-pptx and PowerPoint wrote, and on one ao's own deck generator wrote (the add-from-data
+// task's) at the row that task's cards take.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -18,7 +19,10 @@ import { TASKS } from "./testing/tasks.ts";
 
 const IN = 914_400;
 const PYTHON_PPTX = join(import.meta.dirname, "testing/python-pptx-notes.pptx");
-const ADD_FROM_DATA = join(TASKS, "q-deck-add-from-data/authored.pptx");
+/** PowerPoint 2013 wrote it (its docProps/app.xml), 10 by 5.63 in. */
+const POWERPOINT = join(TASKS, "q2-deck-accessible-publish/public.pptx");
+/** ao's own deck generator wrote it (its docProps/app.xml). */
+const GENERATED = join(TASKS, "q-deck-add-from-data/authored.pptx");
 
 /** A label over a 36 pt figure, as a card of figures is sent. */
 const card = (label: string, figure: string): NewShape => ({
@@ -121,8 +125,24 @@ describe("cards in a row sized to their text", () => {
     ]);
   });
 
-  it("fit in the 11.5 by 3 in row of the add-from-data task's deck, figures with arrows", () => {
-    expect(cardFits(ADD_FROM_DATA, 10, ARROWS, [0.92, 2, 11.5, 3])).toEqual([
+  it("fit, with figures the metrics measure, on a deck PowerPoint wrote", () => {
+    expect(cardFits(POWERPOINT, 2, WORDS, [0.5, 1.5, 9, 3])).toEqual([
+      "fits, measured",
+      "fits, measured",
+      "fits, measured",
+    ]);
+  });
+
+  it("fit, with an arrow in each figure that makes the fit approximate, on a deck PowerPoint wrote", () => {
+    expect(cardFits(POWERPOINT, 2, ARROWS, [0.5, 1.5, 9, 3])).toEqual([
+      "fits, approximate",
+      "fits, approximate",
+      "fits, approximate",
+    ]);
+  });
+
+  it("fit in the 11.5 by 3 in row of a deck ao's generator wrote, figures with arrows", () => {
+    expect(cardFits(GENERATED, 10, ARROWS, [0.92, 2, 11.5, 3])).toEqual([
       "fits, approximate",
       "fits, approximate",
       "fits, approximate",
