@@ -15,7 +15,7 @@ import { numberedComments } from "./attach.ts";
 import { bodyUnits, markerDefaults } from "./body.ts";
 import { facesOf } from "./faces.ts";
 import { factsOf, rowContent, type LineContext } from "./lines.ts";
-import { isHeaderFooter, noteCounts, renderHeaderFooter, renderNotes } from "./notes.ts";
+import { drawnParts, noteCounts, renderHeaderFooter, renderNotes } from "./notes.ts";
 import type { Properties } from "./properties.ts";
 import { renderReadme } from "./readme.ts";
 import type { FolderSource } from "./source.ts";
@@ -109,7 +109,7 @@ export function renderFolder(
   const counts = noteCounts(src.blocks);
   const hasNotes = counts.footnotes + counts.endnotes > 0;
   const notes = hasNotes ? renderNotes(src.blocks, ctx) : null;
-  const hasParts = src.blocks.some((b) => isHeaderFooter(b.scope));
+  const hasParts = drawnParts(src.blocks, src.placement).length > 0;
   const parts = hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx) : null;
   placeOthers(blocks, src.blocks, ctx, (a) => notes?.at.get(a) ?? parts?.at.get(a));
   const props = propertiesShown(src, sw);

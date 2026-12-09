@@ -29,6 +29,7 @@ import {
 } from "../xml/index.ts";
 import { languageSplices, type LanguageChange } from "./language.ts";
 import { defaultLevels, type NewList } from "./lists.ts";
+import { withTypedNumbers } from "./typed-numbers.ts";
 
 /** A built-in style's w:style, written with the w prefix (builtins.ts), a style's new spacing, or a new list. */
 export type Definition =
@@ -111,9 +112,10 @@ function abstractXml(n: Named | null, list: NewList): string {
           .filter((c) => n.name[c] === "w:lvl")
           .map((c) => source(n, c))
           .join("");
+  const typed = list.numbers;
   return (
     `<w:abstractNum w:abstractNumId="${list.abstract}"><w:multiLevelType w:val="hybridMultilevel"/>` +
-    `${levels}</w:abstractNum>`
+    `${typed === undefined ? levels : withTypedNumbers(levels, typed.level, typed.as)}</w:abstractNum>`
   );
 }
 

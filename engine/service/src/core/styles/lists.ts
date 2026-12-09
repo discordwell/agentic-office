@@ -3,6 +3,7 @@
 // into a new one, because lists over one definition share its counter, so a reused one would number on from the old
 // list. Without one of its kind the document gains Word's plain nine levels.
 import { levelsOf, type Numbering } from "./numbering.ts";
+import type { TypedNumbers } from "./typed-numbers.ts";
 import type { StyleSheet } from "./styles.ts";
 
 export type ListKind = "bullet" | "number";
@@ -15,6 +16,8 @@ export interface NewList {
   readonly abstract: string;
   /** The document's definition the list reuses as it is ("reuse") or copies the levels of ("copy"); null: Word's. */
   readonly from: { readonly how: "reuse" | "copy"; readonly abstract: string } | null;
+  /** A numbered list's level numbered as its first number was typed (typed-numbers.ts). */
+  readonly numbers?: { readonly level: number; readonly as: TypedNumbers };
 }
 
 /** Bullets as Word's default list draws them, by level: Symbol's bullet, a letter o, Wingdings' square. */
@@ -81,15 +84,19 @@ function ownOf(numbering: Numbering, kind: ListKind, level: number): string | nu
 }
 
 /**
- * The new list of `kind` that a format at `level` makes: ids above every id the numbering part uses, the same for
- * every format of the kind in one batch, so the paragraphs of one call make one list.
+ * The new list of `kind` that a format at `level` makes: ids one above every id the numbering part uses, the same for
+ * every new list of a batch, which ops/new-lists.ts then moves apart.
  */
-export function newList(numbering: Numbering, kind: ListKind, level: number): NewList {
-  const offset = kind === "bullet" ? 1 : 2;
-  const numId = highest(numbering.nums.keys()) + offset;
+export function newList(
+  numbering: Numbering,
+  kind: ListKind,
+  level: number,
+  numbers?: TypedNumbers,
+): NewList {
+  const numId = highest(numbering.nums.keys()) + 1;
   const own = ownOf(numbering, kind, level);
   const fresh = String(
-    highest([...numbering.abstracts.keys()].map((id) => Number.parseInt(id, 10) || 0)) + offset,
+    highest([...numbering.abstracts.keys()].map((id) => Number.parseInt(id, 10) || 0)) + 1,
   );
   if (own !== null && kind === "bullet")
     return { k: "list", kind, numId, abstract: own, from: { how: "reuse", abstract: own } };
@@ -99,5 +106,6 @@ export function newList(numbering: Numbering, kind: ListKind, level: number): Ne
     numId,
     abstract: fresh,
     from: own === null ? null : { how: "copy", abstract: own },
+    ...(numbers === undefined || kind !== "number" ? {} : { numbers: { level, as: numbers } }),
   };
 }

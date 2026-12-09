@@ -13,7 +13,7 @@ import type {
   RunLook,
   ViewContext,
 } from "@agentic-office/contracts";
-import type { AnchorId, PartName, StoryScope, TabStop } from "@agentic-office/types";
+import type { AnchorId, StoryScope, TabStop } from "@agentic-office/types";
 import type { FieldSpan, OwnPages, Pointing } from "@agentic-office/contracts/folder";
 import { paraLookWords } from "@agentic-office/contracts/marks";
 import {
@@ -24,18 +24,12 @@ import {
   child,
   children,
   effectiveProps,
-  evenAndOddPages,
-  firstPageSections,
   contentsShown,
   fileProperties,
-  mainDocumentPart,
   marksOf,
-  namedPart,
   present,
   project,
   readBorders,
-  related,
-  relationshipsOf,
   styleBorders,
   styleParaProps,
   viewOf,
@@ -50,6 +44,7 @@ import { dateForms, type DateForm } from "../../../core/constructs/index.ts";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
 import { alignOf, ownLookWords, type SpacingLook } from "./look-words.ts";
+import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
 import { shownLanguages } from "./properties.ts";
 import { sectionLines, type SectionLines } from "./sections.ts";
@@ -199,94 +194,6 @@ function lookOf(sheet: StyleSheet, id: string | null): StyleLook {
     border: borderOf(para),
     fill: para.fill ?? "none",
   };
-}
-
-const KINDS: Readonly<Record<string, string>> = {
-  default: "",
-  first: "first-page ",
-  even: "even-page ",
-};
-
-const REFERENCES: Readonly<Record<string, "hdr" | "ftr">> = {
-  "w:headerReference": "hdr",
-  "w:footerReference": "ftr",
-};
-
-/** Each header and footer story's sections and kinds, as the section properties name its part. */
-class Placement {
-  private readonly order = { hdr: [] as PartName[], ftr: [] as PartName[] };
-  private readonly uses = new Map<StoryScope, { sections: number[]; kinds: string[] }>();
-  private readonly n: Named;
-  private readonly byId: ReadonlyMap<string, PartName | null>;
-
-  constructor(n: Named, byId: ReadonlyMap<string, PartName | null>) {
-    this.n = n;
-    this.byId = byId;
-  }
-
-  /** One reference of section `section` to a header or footer part. */
-  reference(c: number, section: number): void {
-    const kind = REFERENCES[this.n.name[c] ?? ""];
-    const part =
-      kind === undefined ? null : (this.byId.get(attr(this.n, c, "r", "id") ?? "") ?? null);
-    if (kind === undefined || part === null) return;
-    if (!this.order[kind].includes(part)) this.order[kind].push(part);
-    const scope = `${kind}${this.order[kind].indexOf(part) + 1}` as StoryScope;
-    const use = this.uses.get(scope) ?? { sections: [], kinds: [] };
-    const type = KINDS[attr(this.n, c, "w", "type") ?? "default"] ?? "";
-    const word = `${type}${kind === "hdr" ? "header" : "footer"}`;
-    if (!use.sections.includes(section)) use.sections.push(section);
-    if (!use.kinds.includes(word)) use.kinds.push(word);
-    this.uses.set(scope, use);
-  }
-
-  /** The sections that show a story from the section before, which name no part of that kind themselves. */
-  follows(scope: StoryScope, section: number): void {
-    const use = this.uses.get(scope);
-    if (use !== undefined && !use.sections.includes(section)) use.sections.push(section);
-  }
-
-  words(): Map<StoryScope, string> {
-    const out = new Map<StoryScope, string>();
-    for (const [scope, u] of this.uses) {
-      const all = [...u.sections].sort((a, b) => a - b);
-      const sections = `${all.length === 1 ? "section" : "sections"} ${all.join(", ")}`;
-      out.set(scope, `${sections} · ${u.kinds.join(", ")}`);
-    }
-    return out;
-  }
-}
-
-/**
- * The sections that show each header and footer part, and the kinds that name it, numbered as core/wml/stories.ts
- * numbers them: a section that shows the section before's (Word's Same as Previous) is among them, so the folder
- * shows which sections share it.
- */
-function placementOf(doc: OpenDocument): Map<StoryScope, string> {
-  const main = mainDocumentPart(doc);
-  const n = namedPart(doc, main);
-  if (n === null) return new Map();
-  const placement = new Placement(
-    n,
-    new Map(relationshipsOf(doc, main).map((r) => [r.id, r.part])),
-  );
-  let section = 0;
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.name[i] !== "w:sectPr" || n.name[n.t.parent[i] ?? -1] === "w:sectPrChange") continue;
-    section++;
-    for (const c of children(n, i)) placement.reference(c, section);
-  }
-  for (const s of viewOf(doc).stories)
-    for (const p of s.shows ?? []) if (p.linked) placement.follows(s.scope, p.section);
-  return placement.words();
-}
-
-/** The page kinds the document gives their own header and footer: each section's first page, and even pages. */
-function ownPagesOf(doc: OpenDocument): OwnPages {
-  const main = mainDocumentPart(doc);
-  const n = namedPart(doc, main);
-  const settings = namedPart(doc, related(relationshipsOf(doc, main), "settings"));
-  return { first: n === null ? [] : firstPageSections(n), even: evenAndOddPages(settings) };
 }
 
 /** A paragraph style's face: its font, size and colour, auto left out. */

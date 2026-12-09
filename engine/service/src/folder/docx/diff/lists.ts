@@ -24,18 +24,26 @@ export function kindOfLabel(label: string | null): ListKind | null {
  */
 export function withoutTypedLabel(
   text: readonly InlineToken[],
-): { readonly kind: ListKind; readonly text: InlineToken[] } | null {
+): { readonly kind: ListKind; readonly text: InlineToken[]; readonly label: string } | null {
   const [first, ...rest] = text;
   if (first?.t !== "text") return null;
   const m = LABEL.exec(first.text);
   if (m === null) return null;
   const after = first.text.slice(m[0].length);
-  const kind: ListKind = m[2] === undefined ? "number" : "bullet";
-  if (after === "" && rest[0]?.t === "tab") return { kind, text: rest.slice(1) };
-  if (!after.startsWith(" ")) return after === "" ? { kind, text: rest } : null;
+  const [kind, label]: [ListKind, string] = [m[2] === undefined ? "number" : "bullet", m[0]];
+  if (after === "" && rest[0]?.t === "tab") return { kind, label, text: rest.slice(1) };
+  if (!after.startsWith(" ")) return after === "" ? { kind, label, text: rest } : null;
   const left = after.replace(/^ +/u, "");
-  return { kind, text: left === "" ? rest : [{ ...first, text: left }, ...rest] };
+  return { kind, label, text: left === "" ? rest : [{ ...first, text: left }, ...rest] };
 }
+
+/**
+ * The form a new numbered list takes from the number typed on its first item, "a)", "(i)" or "3.", for set_list's
+ * `numbers`, which also sets its first number; undefined for "1.", the folder's own way to write a numbered item, which
+ * keeps the document's numbers.
+ */
+export const typedForm = (label: string): string | undefined =>
+  label === "1." ? undefined : label;
 
 /** The text a line's base starts with, as typed: what a line that keeps its typed number still starts with. */
 const startOf = (text: readonly InlineToken[]): string =>

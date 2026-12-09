@@ -248,6 +248,7 @@ export function applyNumbered(
     parts: applyParts(ctx),
     literal: ctx.policy.literalText === true,
     drops: ctx.policy.dropBlocks === true,
+    ...(ctx.words === undefined ? {} : { words: ctx.words }),
   };
   const planned = planBatch(c, ops, ctx);
   if (!planned.ok) return refused(planned.reason, planned.index);

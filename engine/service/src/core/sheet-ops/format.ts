@@ -15,6 +15,7 @@ import {
 import { argbOf } from "../sheet-write/index.ts";
 import type { StyleClass, WorkbookModel } from "../sml/index.ts";
 import { startXf } from "./classes.ts";
+import { filterRefusal } from "./filter-check.ts";
 import { listProblem } from "./rule-list.ts";
 import {
   addressAt,
@@ -210,6 +211,12 @@ function rulesMoved(ctx: PlanContext, op: FormatCells): RuleMove[] | RefusalReas
   for (const [k, r] of (op.rules ?? []).entries()) {
     const sheet = writableSheet(ctx.model, r.sheet);
     if ("code" in sheet) return sheet;
+    if (r.kind === "filter") {
+      const why = filterRefusal(ctx.doc, sheet, r, k);
+      if (why !== null) return why;
+      out.push(r);
+      continue;
+    }
     const held = r.kind === "conditional" ? sheet.conditional : sheet.validations;
     const rule = held.find((h) => h.from === "main" && sameAreas(h.at, r.from));
     const what = r.kind === "conditional" ? "conditional format" : "drop-down list";

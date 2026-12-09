@@ -8,7 +8,7 @@ import { END_LINE } from "../parse/line.ts";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { FACTS } from "./block.ts";
 import { tableFaceChanged } from "./faces.ts";
-import { kindOfLabel, numberedLine, withoutTypedLabel, type ListKind } from "./lists.ts";
+import { kindOfLabel, numberedLine, typedForm, withoutTypedLabel, type ListKind } from "./lists.ts";
 import { lineText } from "./line.ts";
 import type { LineLook } from "./looks.ts";
 import { problem } from "./problems.ts";
@@ -30,6 +30,8 @@ export interface Entry {
   from?: BaseEntry;
   /** An item line's kind as written: "1. " or a typed number is a numbered item, any other a bulleted one. */
   kind?: ListKind;
+  /** The number typed on a numbered item line, "a)", which a new list it starts is numbered as (lists.ts typedForm). */
+  numbers?: string | undefined;
   /** A moved line the save refused: its block stays where the base has it, not where this line stands. */
   away?: boolean;
   /** The look words read off the line (looks.ts). */
@@ -70,8 +72,10 @@ export function readLists(seq: Seq, out: Sink): void {
     const base = e.base?.line.kind === "block" ? e.base.line : null;
     const numbered = numberedLine(e.line, base);
     if (numbered !== null) {
+      const typed = withoutTypedLabel(e.line.text);
       e.line = numbered;
       e.kind = "number";
+      e.numbers = typed === null ? undefined : typedForm(typed.label);
       out.notes.push({ note: "label_dropped", at: e.line.at });
       continue;
     }
@@ -85,6 +89,7 @@ export function readLists(seq: Seq, out: Sink): void {
     if (typed === null) continue;
     e.line = { ...e.line, text: typed.text };
     e.kind = typed.kind;
+    if (typed.kind === "number") e.numbers = typedForm(typed.label);
     out.notes.push({ note: "label_dropped", at: e.line.at });
   }
 }

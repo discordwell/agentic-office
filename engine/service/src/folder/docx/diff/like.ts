@@ -4,7 +4,7 @@
 // nearest row above, else below, with no spanning cell; a new table the nearest table above.
 import type { RowBlock } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
-import { FACTS, tagOf } from "./block.ts";
+import { FACTS, tagOf, type ListFields } from "./block.ts";
 import { LIKE } from "./faces.ts";
 import type { BlockParts } from "./line.ts";
 import { kindOfLabel, type ListKind } from "./lists.ts";
@@ -99,8 +99,8 @@ export function likeOf(seq: readonly Entry[], index: number, p: BlockParts): Anc
 export type ListPlan =
   /** The list of an item the document has. */
   | { readonly like: AnchorId }
-  /** A new list of this kind, which the line starts. */
-  | { readonly start: ListKind }
+  /** A new list of this kind, which the line starts, numbered as its typed number when it has one. */
+  | { readonly start: ListKind; readonly numbers?: string }
   /** The new list the run's first such line starts: that line's entry. */
   | { readonly after: number };
 
@@ -147,8 +147,20 @@ export function listPlan(
   while (isItemLine(seq[end + 1])) end++;
   const run = [...Array(end - start + 1).keys()].map((k) => start + k);
   const first = run.find((k) => seq[k]?.base !== null) ?? run[0] ?? index;
-  return first === index ? { start: kind } : { after: first };
+  const numbers = kind === "number" ? seq[index]?.numbers : undefined;
+  if (first !== index) return { after: first };
+  return numbers === undefined ? { start: kind } : { start: kind, numbers };
 }
+
+/** set_list's fields for a line that starts a new list at `level` (from 1). */
+export const startFields = (
+  p: Extract<ListPlan, { readonly start: ListKind }>,
+  level: number,
+): ListFields => ({
+  kind: p.start,
+  level: level - 1,
+  ...(p.numbers === undefined ? {} : { numbers: p.numbers }),
+});
 
 const spans = (r: RowBlock): boolean => r.grid.some((g) => g.span > 1);
 

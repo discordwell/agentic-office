@@ -316,10 +316,10 @@ export interface FormatCells {
 }
 /**
  * A conditional format or a drop-down list moved to other cells: `from` its areas as the file holds them, `to`
- * the areas it covers after; no area removes it.
+ * the areas it covers after; no area removes it. "filter": the sheet's filter buttons, one area each side.
  */
 export interface RuleMove {
-  readonly kind: "conditional" | "validation";
+  readonly kind: "conditional" | "validation" | "filter";
   readonly sheet: SheetKey;
   readonly from: readonly RangeAt[];
   readonly to: readonly RangeAt[];

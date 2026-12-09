@@ -187,6 +187,11 @@ export interface SetList {
   readonly level?: number;
   readonly remove?: boolean;
   readonly kind?: "bullet" | "number";
+  /**
+   * A new numbered list's first number as typed, "a)", "(i)", "A.", "1)": the list numbers in that form from that
+   * number, as Word's automatic numbered lists take a number typed at a paragraph's start. Only with kind "number".
+   */
+  readonly numbers?: string;
 }
 /** Run formatting on the span `expect` of the block (the whole block when absent), matched as replace_text matches. */
 /** The highlights Word names (ECMA-376 17.18.40, ST_HighlightColor). */

@@ -17,6 +17,7 @@ import {
   tokensOf,
 } from "../refs/sheet-xml.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { filterNames, filterSplices, type FilterMove } from "./filter-move.ts";
 import {
   elementRange,
   escapeText,
@@ -27,7 +28,8 @@ import {
 
 export interface RuleGrowth {
   readonly sheet: SheetKey;
-  readonly kind: "conditional" | "validation";
+  /** "filter": the sheet's filter buttons, moved by a format op (filter-move.ts); a fill never moves them. */
+  readonly kind: "conditional" | "validation" | "filter";
   /** The rule's areas as the file holds them, and as the fill leaves them. */
   readonly from: readonly RangeAt[];
   readonly to: readonly RangeAt[];
@@ -131,7 +133,8 @@ function ruleSplices(t: XmlTokens, el: number, r: RuleGrowth): XmlSplice[] {
 
 /**
  * Each sheet's part with every grown or moved rule's sqref written, on the element whose sqref reads its old areas,
- * a changed list's formula1 written, and each rule moved to no area removed.
+ * a changed list's formula1 written, and each rule moved to no area removed; the filter buttons moved, with the
+ * workbook part's name for them.
  */
 export function rulesEdits(
   doc: OpenDocument,
@@ -139,6 +142,7 @@ export function rulesEdits(
   rules: readonly RuleGrowth[],
 ): PartEdit[] {
   const out: PartEdit[] = [];
+  const filters = new Map<SheetModel, FilterMove>();
   for (const sheet of model.sheets) {
     const mine = rules.filter((r) => r.sheet === sheet.key);
     if (mine.length === 0 || sheet.part === null) continue;
@@ -149,11 +153,18 @@ export function rulesEdits(
       validation: list === undefined ? [] : childrenNamed(t, list, "dataValidation"),
     };
     const found = mine.flatMap((r) => {
+      if (r.kind === "filter") return [];
       const el = els[r.kind].find((e) => sameAreas(attrAt(t, e, "sqref")?.value ?? "", r.from));
       return el === undefined ? [] : [{ r, el }];
     });
     const lists = els.validation.length - found.filter((f) => isRemoval(f.r, "validation")).length;
     const splices: XmlSplice[] = [];
+    const moved = mine.find((r) => r.kind === "filter");
+    const [from, to] = [moved?.from[0], moved?.to[0]];
+    if (from !== undefined && to !== undefined) {
+      filters.set(sheet, { from, to });
+      splices.push(...filterSplices(t, { from, to }));
+    }
     for (const { r, el } of found)
       if (r.to.length > 0) splices.push(...ruleSplices(t, el, r));
       else if (r.kind === "conditional" || lists > 0) splices.push(removal(t, el));
@@ -162,7 +173,8 @@ export function rulesEdits(
       splices.push(lists === 0 ? removal(t, list) : attrSplice(t, list, "count", String(lists)));
     if (splices.length > 0) out.push({ part: sheet.part, text: spliceXml(t.source, splices) });
   }
-  return out;
+  const names = filterNames(doc, model, filters);
+  return names === null ? out : [...out, names];
 }
 
 /** The receipt's note of a rule a fill grew or a format moved; `to` is "" for one removed. */

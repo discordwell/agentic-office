@@ -23,6 +23,7 @@ import { filesUnder } from "@agentic-office/host/store";
 import { closedAfter, closedUnless, type Said } from "../verbs.ts";
 import { isScratch, withScratchNote } from "../working.ts";
 import { sendAgain } from "./again.ts";
+import { belowFilters } from "./below-filter.ts";
 import { collectEdits } from "./collect.ts";
 import { openSheetTurn } from "./engine.ts";
 import {
@@ -197,7 +198,11 @@ function answered(
   const receipt = xlsxReceipt({
     name: p.name,
     problems,
-    notes: [...s.notes, ...wentInto(s.now, after.layout, written)],
+    notes: [
+      ...s.notes,
+      ...wentInto(s.now, after.layout, written),
+      ...belowFilters(s.now.model, after.layout),
+    ],
     sent,
     before: s.now.model,
     after: after.layout.model,
