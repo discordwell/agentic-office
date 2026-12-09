@@ -95,11 +95,29 @@ export const CROWDED =
 const inksOf = (es: readonly PieceExtent[]): Box[] =>
   es.flatMap((e) => (e.members.length > 0 ? inksOf(e.members) : e.ink === null ? [] : [e.ink]));
 
+/** The spans from `from` to `to` that none of `inked` reaches, each `gap` clear of them. */
+function gaps(
+  inked: readonly (readonly [number, number])[],
+  from: number,
+  to: number,
+  gap: number,
+): [number, number][] {
+  const out: [number, number][] = [];
+  let at = from;
+  for (const [a, b] of [...inked].sort((x, y) => x[0] - y[0])) {
+    out.push([at, a - gap]);
+    at = Math.max(at, b + gap);
+  }
+  out.push([at, to]);
+  return out.filter(([a, b]) => b > a);
+}
+
 /**
- * The part of a placed area new pieces take: its tallest band, the area's whole width, that holds no ink of the
- * slide's other pieces and keeps `gap` from it; the area itself when no ink reaches it; null when no band is left.
- * Ink is the fit's: the lines a text covers, the whole box of a picture, chart, table, or filled or outlined shape.
- * The placeholder the pieces take and a backdrop behind the slide hold none.
+ * The part of a placed area new pieces take: the largest band across its whole width, or column down its whole
+ * height, that holds no ink of the slide's other pieces and keeps `gap` from it (of two as large, a band, the upper or
+ * left one); the area itself when no ink reaches it; null when no part is left. Ink is the fit's: the lines a text
+ * covers, the whole box of a picture, chart, table, or filled or outlined shape. The placeholder the pieces take and a
+ * backdrop behind the slide hold none.
  */
 export function freePart(w: DeckWork, at: Placed, gap: number): Box | null {
   const deck = w.state.deck;
@@ -109,24 +127,22 @@ export function freePart(w: DeckWork, at: Placed, gap: number): Box | null {
   const others = fitSlide(deck, at.slide.slide, w.ctx.fonts).pieces.filter(
     (p) => p.path.join(",") !== taken && !isBackground(p, size),
   );
-  const spans = inksOf(others)
-    .flatMap((b) => {
-      const i = intersect(a, b);
-      return i === null ? [] : [[i.y, i.y + i.h] as const];
-    })
-    .sort((x, y) => x[0] - y[0]);
-  if (spans.length === 0) return a;
-  const bands: [number, number][] = [];
-  let from: number = a.y;
-  for (const [top, bottom] of spans) {
-    bands.push([from, top - gap]);
-    from = Math.max(from, bottom + gap);
-  }
-  bands.push([from, a.y + a.h]);
-  // The tallest; of two as tall, the upper.
-  const best = bands.reduce<[number, number] | null>(
-    (m, b) => (b[1] - b[0] > (m === null ? 0 : m[1] - m[0]) ? b : m),
-    null,
-  );
-  return best === null ? null : { x: a.x, y: best[0] as Emu, w: a.w, h: (best[1] - best[0]) as Emu };
+  const hits = inksOf(others).flatMap((b) => {
+    const i = intersect(a, b);
+    return i === null ? [] : [i];
+  });
+  if (hits.length === 0) return a;
+  const parts: Box[] = [
+    ...gaps(hits.map((i) => [i.y, i.y + i.h] as const), a.y, a.y + a.h, gap).map(([y0, y1]) => ({
+      ...a,
+      y: y0 as Emu,
+      h: (y1 - y0) as Emu,
+    })),
+    ...gaps(hits.map((i) => [i.x, i.x + i.w] as const), a.x, a.x + a.w, gap).map(([x0, x1]) => ({
+      ...a,
+      x: x0 as Emu,
+      w: (x1 - x0) as Emu,
+    })),
+  ];
+  return parts.reduce<Box | null>((m, b) => (b.w * b.h > (m === null ? 0 : m.w * m.h) ? b : m), null);
 }

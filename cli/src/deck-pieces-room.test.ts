@@ -110,3 +110,36 @@ describe("new pieces on a new slide with a table", () => {
     }).toEqual({ written: true, over: false, underTheTable: true });
   });
 });
+
+describe("new pieces beside a tall column of words", () => {
+  it("go in the column the words leave free, and cover nothing", async () => {
+    const file = written("New.pptx", new Uint8Array());
+    rmSync(file);
+    await ao("new", file);
+    const lines = Array.from({ length: 8 }, (_, i) => `  Point ${i + 1}: every check is signed on the tablet`);
+    writeFileSync(
+      join(`${file}.ao`, "slides/01a.md"),
+      [
+        '# slide · layout "Title Only"',
+        "title: Beside the notes",
+        "text box · x 8.00 y 1.85 w 4.70 h 4.70: What the cooks said",
+        ...lines,
+        "pieces · row",
+        "  - stat: 2",
+        "    label: plants",
+        "  - stat: 3",
+        "    label: chains",
+        "",
+      ].join("\n"),
+    );
+    const saved = await ao("save", file);
+    const text = readFileSync(slidePath(file, 2), "utf8");
+    const [tx = 0] = boxOf(lineWith(text, / text box · /u));
+    const [gx = 0, , gw = 0] = boxOf(lineWith(text, / group "Pieces"/u));
+    expect({
+      written: saved.text.includes("2 pieces composed on the slide"),
+      over: OVER.test(saved.text) || OVER.test(text),
+      leftOfTheWords: gx + gw <= tx,
+    }).toEqual({ written: true, over: false, leftOfTheWords: true });
+  });
+});
