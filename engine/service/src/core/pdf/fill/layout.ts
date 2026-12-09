@@ -14,9 +14,9 @@ export const LEADING = 1.1;
 // (10.5 as 11), and at 12 pt when a multiline field's size is automatic. One line it centres, shrinking the size to the
 // box's height; it shows whole within the box's width less 11 pt (date boxes 60 and 66 pt wide). Several lines it sets
 // from the box's top on whole-point baselines, the first VIEWER_FIRST under the top and each next a step lower
-// (pdfkitStep), and draws a later line only whole (pdfkitDrawn). The first it always draws, clipped 3.2 pt above the
-// box's bottom. VIEWER_FIRST is the most of Helvetica, Times and Courier at 4 to 30 pt (macOS 26.5's PDFKit); past
-// 30 pt, s + 3 holds for every size measured.
+// (pdfkitStep), and draws a later line only whole (pdfkitDrawn). The first it clips 3.2 pt above the box's bottom, and
+// in some boxes under 8.5 pt tall draws none of it (6 to 9 pt, 2026-12-09). VIEWER_FIRST is the most of Helvetica,
+// Times and Courier at 4 to 30 pt (macOS 26.5's PDFKit); past 30 pt, s + 3 holds for every size measured.
 const VIEWER_INSET = 11;
 const VIEWER_FIRST = [
   7, 8, 9, 9, 11, 12, 13, 13, 14, 16, 17, 18, 18, 19, 21, 22, 22, 23, 25, 26, 26, 27, 28, 29, 31,
@@ -188,15 +188,16 @@ const inkBelow = (font: DrawFont, line: string, s: number): number =>
   (DESCENDS.test(line) ? Math.max(0.25, -font.descent / 1000) : 0.02) * s;
 
 /**
- * How many of `count` lines PDFKit draws at whole-point size `s` in a box `h` tall: the first always, and each later
- * line only where the box holds it whole; one it does not hold is not drawn at all.
+ * How many of `count` lines PDFKit draws at whole-point size `s` in a box `h` tall: the first, counted even where it is
+ * cut or left out, and each later line only where the box holds it whole; one it does not hold is not drawn at all.
  */
 const pdfkitDrawn = (font: DrawFont, s: number, h: number, count: number): number =>
   Math.min(count, Math.max(1, Math.floor((h - VIEWER_BELOW + 1e-6) / pdfkitStep(font, s))));
 
 /**
  * The lines PDFKit makes of /V at `size`, whose room it wraps within, how many it draws, and how many its box shows
- * whole: none in a box too low for the first, which PDFKit cuts through the middle, as in a 12.9 pt box at 9.5 pt.
+ * whole: none in a box too low for the first, which PDFKit cuts through the middle, as in a 12.9 pt box at 9.5 pt, or
+ * leaves out, as in an 8 pt box at 8 pt.
  */
 function pdfkitLines(
   font: DrawFont,
