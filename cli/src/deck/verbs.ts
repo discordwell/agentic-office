@@ -22,6 +22,7 @@ import {
 import { filesUnder } from "@agentic-office/host/store";
 import { closedAfter, closedUnless, type Said } from "../verbs.ts";
 import { withScratchNote } from "../working.ts";
+import { bandLines } from "./bands.ts";
 import type { Change } from "./change.ts";
 import { copiedOnto, type CopiedOnto } from "./copies.ts";
 import { withDepartures } from "./departs.ts";
@@ -70,7 +71,7 @@ async function laidOut(p: Paths, host: HostRecord, ports: Ports): Promise<Layout
   const x = await wholeProjection(t);
   await t.close();
   const d = withDepartures(x, new Uint8Array(readFileSync(p.file)));
-  return layoutOf(version, d.x, { deckLines: d.deckLines });
+  return layoutOf(version, d.x, { deckLines: d.deckLines, bands: d.bands });
 }
 
 async function laidOutNow(p: Paths, host: HostRecord, env: NodeJS.ProcessEnv): Promise<Layout> {
@@ -463,6 +464,10 @@ function told(
     ),
     ...section("The charts' data:", books),
     ...section("Refit by the save, though no line moved or sized them:", refits),
+    ...section(
+      "Bands of a content area with no ink, a third of its height or more, on the slides it added or whose pieces it added, removed, moved, sized or filled. Empty space reads unfinished: fill each, or say in the reply why it stays:",
+      x.failed.length > 0 ? [] : bandLines(base, layout, x.touched),
+    ),
     ...section(
       "The pieces this save added or placed itself, each line as the folder now holds it:",
       x.failed.length > 0

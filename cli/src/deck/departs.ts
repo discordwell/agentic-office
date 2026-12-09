@@ -29,6 +29,7 @@ import {
   runFacts,
   type ChartLook,
 } from "@agentic-office/service/ao/deck";
+import { emptyBands } from "./bands.ts";
 import { colorFacts, type BehindCtx } from "./behind.ts";
 import { drawnFacts, slideFit } from "./drawn.ts";
 import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
@@ -164,6 +165,8 @@ export interface Departed {
   readonly x: DeckProjection;
   /** The text's languages and where, and the words' usual colours, which lines name only where they differ. */
   readonly deckLines: readonly string[];
+  /** Each slide's bands of its content area with no ink, by its anchor (bands.ts). */
+  readonly bands: ReadonlyMap<string, string>;
 }
 
 /** The words' colours most text pieces have, which only the other pieces' lines name. */
@@ -211,9 +214,9 @@ function withStyle(facts: readonly string[], style: string | undefined): string[
 
 export function withDepartures(x: DeckProjection, bytes: Uint8Array): Departed {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
-  if (!opened.ok) return { x, deckLines: [] };
+  if (!opened.ok) return { x, deckLines: [], bands: new Map() };
   const deck = readDeck(opened.doc);
-  if (!deck.ok) return { x, deckLines: [] };
+  if (!deck.ok) return { x, deckLines: [], bands: new Map() };
   const texts = new Map(
     packageParts(opened.doc).map((part) => [part.name as string, part.xml?.text ?? ""] as const),
   );
@@ -283,9 +286,16 @@ export function withDepartures(x: DeckProjection, bytes: Uint8Array): Departed {
           `A text piece's ${usual.replace(/^words /u, "words are ")}, unless its line names other colours.`,
         ]),
   ];
+  const bands = new Map(
+    fits.flatMap((sf, i) => {
+      const [band, anchor] = [sf === null ? null : emptyBands(deck.model, sf), x.slides[i]?.anchor];
+      return band === null || anchor === undefined ? [] : [[anchor, band] as const];
+    }),
+  );
   return {
     x: { ...x, slides: x.slides.map((s) => ({ ...s, pieces: s.pieces.map(grown) })) },
     deckLines,
+    bands,
   };
 }
 

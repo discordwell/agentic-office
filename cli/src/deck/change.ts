@@ -1,6 +1,7 @@
 // A change the save found in the folder: one op of a typed deck tool, in the tool's own wire form, with the folder
 // line it came from and the words a receipt says of it. The save groups changes by tool into calls; a tool that takes
 // one op a call (doc.insert, deck.place) sends each change as its own call.
+import type { InchBox } from "@agentic-office/service/ao/deck";
 import type { DeckTool } from "./engine.ts";
 
 export interface At {
@@ -83,6 +84,10 @@ export function beforeAfter(before: string, after: string): string {
 
 /** Two numbers of a box equal to the hundredth of an inch a line writes. */
 export const sameInch = (a: number, b: number): boolean => Math.abs(a - b) < 0.006;
+
+/** Two boxes equal to the hundredth of an inch a line writes. */
+export const sameBox = (a: InchBox, b: InchBox): boolean =>
+  sameInch(a.x, b.x) && sameInch(a.y, b.y) && sameInch(a.w, b.w) && sameInch(a.h, b.h);
 
 export const change = (
   at: At,
