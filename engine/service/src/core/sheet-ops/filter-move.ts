@@ -1,6 +1,6 @@
 // The sheet's filter buttons moved to another range: the autoFilter's ref, its filter columns' colId (an offset from
-// the range's left column; one the new range leaves out goes), a sort it holds over the range's data rows, and the
-// sheet's _xlnm._FilterDatabase name, which names the same range in the files Excel writes.
+// the range's left column; one the new range leaves out goes), a sort it holds over the range, and the sheet's
+// _xlnm._FilterDatabase name, which names the same range in the files Excel writes. What may move is filter-check.ts's.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { columnLetters, quoteSheet, type Area, type RangeAt } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
@@ -27,12 +27,26 @@ export interface FilterMove {
 const same = (a: Area, b: Area): boolean =>
   a.top === b.top && a.left === b.left && a.bottom === b.bottom && a.right === b.right;
 
-/** A sort's ref over the filter's data rows follows them; any other stays. */
+/**
+ * A sort's ref over the filter's rows follows them with its own choice of header row (openpyxl's starts at the header,
+ * Excel's and LibreOffice's below it), and over the filter's columns follows those; any other stays.
+ */
 function sortSplice(t: XmlTokens, el: number, m: FilterMove): XmlSplice | null {
   const ref = attrAt(t, el, "ref");
   const a = ref === null ? null : areaOfText(ref.value);
-  if (a === null || a.top !== m.from.top + 1 || a.bottom !== m.from.bottom) return null;
-  return attrSplice(t, el, "ref", areaText({ ...a, top: m.to.top + 1, bottom: m.to.bottom }));
+  const head = a === null ? -1 : a.top - m.from.top;
+  if (a === null || (head !== 0 && head !== 1) || a.bottom !== m.from.bottom) return null;
+  const wide = a.left === m.from.left && a.right === m.from.right;
+  const cols = wide ? { left: m.to.left, right: m.to.right } : {};
+  return attrSplice(t, el, "ref", areaText({ ...a, ...cols, top: m.to.top + head, bottom: m.to.bottom }));
+}
+
+/** A sort condition on a column the new range leaves out: the sort no longer applies to the buttons' range. */
+function sortLeft(t: XmlTokens, sort: number, m: FilterMove): boolean {
+  return childrenNamed(t, sort, "sortCondition").some((c) => {
+    const a = areaOfText(attrAt(t, c, "ref")?.value ?? "");
+    return a !== null && (a.left < m.to.left || a.right > m.to.right);
+  });
 }
 
 /** The sheet part's splices that move its filter buttons; none when its autoFilter is not on `from`. */
@@ -51,7 +65,8 @@ export function filterSplices(t: XmlTokens, m: FilterMove): XmlSplice[] {
     else if (next !== id) out.push(attrSplice(t, fc, "colId", String(next)));
   }
   const sort = childNamed(t, filter, "sortState");
-  if (sort !== undefined)
+  if (sort !== undefined && sortLeft(t, sort, m)) out.push(removal(t, sort));
+  else if (sort !== undefined)
     for (const el of [sort, ...childrenNamed(t, sort, "sortCondition")]) {
       const s = sortSplice(t, el, m);
       if (s !== null) out.push(s);
