@@ -136,3 +136,78 @@ describe("a new row of cards in a tall content area", () => {
     });
   });
 });
+
+/** A new deck with `slides` after its cover, saved whatever the save's exit: the deck and the save's receipt. */
+async function saved(slides: readonly string[], onto?: string): Promise<{ file: string; text: string }> {
+  const file = written("Deck.pptx", onto === undefined ? new Uint8Array() : readFileSync(onto));
+  if (onto === undefined) {
+    rmSync(file);
+    await ao("new", file);
+  } else await ao("open", file);
+  slides.forEach((s, i) => writeFileSync(join(`${file}.ao`, `slides/9${"abcdefgh"[i] ?? "z"}.md`), s));
+  return { file, text: (await ao("save", file)).text };
+}
+
+const rowSlide = (title: string, items: readonly (readonly string[])[], layout = "Title and Content"): string =>
+  `# slide · layout "${layout}"\ntitle: ${title}\n${layout === "Title Only" ? "pieces · row\n" : "content: pieces · row\n"}${items.map((c) => `- ${c.join("\n  ")}`).join("\n")}\n`;
+
+/** Each card's line on the slide titled `title`: a rounded rectangle's. */
+function cardsOf(file: string, title: string): Read[] {
+  for (let n = 1; ; n++) {
+    const pieces = piecesOn(file, n);
+    if (pieces.some((p) => p.line.includes(title) || p.paragraphs.includes(title)))
+      return pieces.filter((p) => / rounded rectangle · /u.test(p.line));
+  }
+}
+
+const REVIEWED: Readonly<Record<string, readonly (readonly string[])[]>> = {
+  "Cards of differing length": [
+    [
+      "label: Shift lead time",
+      "stat: $71,000",
+      "text: Each shift lead spends about forty minutes a day copying paper checks into the spreadsheet, chasing missing signatures and filing the sheets for the auditors, which the tablets remove once every station has one.",
+    ],
+    ["label: Write-offs", "stat: $99,000"],
+    ["label: Payback", "stat: 10 months"],
+  ],
+  "Card orders": [
+    ["text: Text first", "stat: 6.8%", "heading: Heading third", "label: Label last"],
+    ["label: Label first", "text: Text before the figure", "stat: 42", "text: Text after the figure"],
+    ["heading: Heading only", "stat: 71%"],
+  ],
+  "What it pays back": [
+    ["label: first-year cost", "stat: $137,700"],
+    ["label: savings a year", "stat: $170,000"],
+    ["label: payback", "stat: 10 months", "text: of full use"],
+  ],
+};
+/** The row the review added to the python-pptx deck: a card with a text line beside two without. */
+const ON_PYTHON_PPTX = [
+  ["stat: £1,200", "label: tablets", "text: Twelve tablets with cases"],
+  ["stat: £300", "label: training"],
+  ["stat: 2 weeks", "label: to roll out"],
+];
+const PYTHON_PPTX = join(import.meta.dirname, "testing/python-pptx-notes.pptx");
+
+describe("a row of new cards", () => {
+  it("fits every card's words with the fit's band cleared, and its fullest card is not a third empty", async () => {
+    const titles = Object.keys(REVIEWED);
+    const ours = await saved(titles.map((t) => rowSlide(t, REVIEWED[t] ?? [])));
+    const theirs = await saved([rowSlide("What it costs", ON_PYTHON_PPTX)], PYTHON_PPTX);
+    const rows = [
+      ...titles.map((t) => cardsOf(ours.file, t)),
+      cardsOf(theirs.file, "What it costs"),
+    ];
+    const outcome = rows.map((cards) => {
+      const boxes = cards.map((c) => BOX.exec(c.line)?.slice(1).map(Number) ?? []);
+      const fullest = boxes.reduce((m, b) => ((b[2] ?? 0) < (m[2] ?? 0) ? b : m));
+      return {
+        cards: cards.length,
+        // A card whose words fit has its line say so; a ⚑ may overflow takes that fact's place.
+        fit: boxes.every((b) => b.length === 3 && !Number.isNaN(b[2])),
+        fullestUnderAThird: (fullest[2] ?? 0) < (fullest[1] ?? 0) / 3,
+      };
+    });
+    expect(outcome).toEqual(rows.map(() => ({ cards: 3, fit: true, fullestUnderAThird: true })));
+  });
+});
