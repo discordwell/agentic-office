@@ -103,6 +103,8 @@ function barOf(s: string): Record<string, unknown> | null {
 }
 
 const KEYS = ["label", "stat", "heading", "icon", "number", "badge", "chip", "tone"] as const;
+/** The keys whose words a card draws as its paragraphs. */
+const WORDS: readonly string[] = ["label", "heading", "stat", "text"];
 
 /** One composed piece in deck.shapes' wire form, or why it cannot be. */
 function shapeOf(it: ItemNode): Record<string, unknown> | string {
@@ -113,6 +115,12 @@ function shapeOf(it: ItemNode): Record<string, unknown> | string {
   }
   const texts = it.fields.filter((f) => f.key === "text").map((f) => f.value);
   if (texts.length > 0) out.text = texts;
+  // The card draws its words in the order its lines give them.
+  const order = it.fields.map((f) => f.key).filter((k) => WORDS.includes(k));
+  const twice = order.find((k, i) => k !== "text" && order.indexOf(k) !== i);
+  if (twice !== undefined)
+    return `\`${twice}:\` twice: a piece takes one label, heading and stat; more words go on \`text:\` lines`;
+  out.order = order;
   const bar = field(it, "bar");
   if (bar !== undefined) {
     const b = barOf(bar);

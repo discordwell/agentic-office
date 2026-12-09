@@ -1,4 +1,4 @@
-// A composed piece's own box and text: a card whose text is its named parts in order (label, heading, figure, text),
+// A composed piece's own box and text: a card whose text is its named parts and text lines in the order written,
 // set at the op's scale, with insets that keep its marker, badge and bars clear of the text; or a chip, a pill sized
 // to its words. Everything else a piece draws is decor.ts's, in front of the card in its group, so no overlap flag
 // fires on a piece's own parts (core/fit/overlap.ts never flags an unfilled member in front of its group's shape, nor
@@ -83,28 +83,57 @@ export function frameOf(slots: PieceSlots, look: Look, width: number, geometry: 
   };
 }
 
-/** The card's paragraphs: its named parts, then the text it sends, each at the op's scale unless it names a size. */
+/** One of a card's paragraphs: a named part, or its text paragraph i. */
+export type Word =
+  | { readonly part: "label" | "heading" | "stat" }
+  | { readonly part: "text"; readonly i: number };
+
+/**
+ * A card's paragraphs in the order drawn: as its slots' order gives them, then what that leaves out, as label, heading,
+ * stat, then text. A heading set beside the text (`side`) is no paragraph.
+ */
+export function wordsOf(s: NewShape, slots: PieceSlots, side: boolean): Word[] {
+  const out: Word[] = [];
+  let text = 0;
+  for (const p of [...slots.order, "label", "heading", "stat"] as const) {
+    if (p === "text") {
+      if (text < s.paragraphs.length) out.push({ part: "text", i: text++ });
+    } else if (slots[p] !== null && !(p === "heading" && side) && !out.some((w) => w.part === p))
+      out.push({ part: p });
+  }
+  while (text < s.paragraphs.length) out.push({ part: "text", i: text++ });
+  return out;
+}
+
+/** The card's paragraphs, in wordsOf's order, each at the op's scale unless it names a size. */
 export function parasOf(s: NewShape, slots: PieceSlots, look: Look): Para[] {
   const { k, tone } = look;
   const align = s.align === null ? "l" : ALIGN[s.align];
-  const out: Para[] = [];
-  const push = (p: Omit<Para, "align" | "before">): void => {
-    out.push({ ...p, align, ...(out.length === 0 ? {} : { before: Math.round(pt(5, k) * 100) }) });
+  const own = (w: Word): Omit<Para, "align" | "before"> => {
+    if (w.part === "label")
+      return { text: slots.label ?? "", sizePt: pt(BASE.label, k), bold: true, color: tone.muted };
+    if (w.part === "heading")
+      return {
+        text: slots.heading ?? "",
+        sizePt: pt(BASE.heading, k),
+        bold: true,
+        color: tone.strong,
+      };
+    if (w.part === "stat")
+      return { text: slots.stat ?? "", sizePt: look.statPt, bold: true, color: tone.stat };
+    const q = s.paragraphs[w.i];
+    return {
+      text: q?.text ?? "",
+      sizePt: q?.sizePt ?? s.sizePt ?? pt(BASE.text, k),
+      bold: q?.bold ?? s.bold ?? false,
+      color: look.colors[w.i] ?? tone.text,
+    };
   };
-  if (slots.label !== null)
-    push({ text: slots.label, sizePt: pt(BASE.label, k), bold: true, color: tone.muted });
-  if (slots.heading !== null && look.side === 0)
-    push({ text: slots.heading, sizePt: pt(BASE.heading, k), bold: true, color: tone.strong });
-  if (slots.stat !== null)
-    push({ text: slots.stat, sizePt: look.statPt, bold: true, color: tone.stat });
-  for (const [i, q] of s.paragraphs.entries())
-    push({
-      text: q.text,
-      sizePt: q.sizePt ?? s.sizePt ?? pt(BASE.text, k),
-      bold: q.bold ?? s.bold ?? false,
-      color: look.colors[i] ?? tone.text,
-    });
-  return out;
+  return wordsOf(s, slots, look.side > 0).map((w, n) => ({
+    ...own(w),
+    align,
+    ...(n === 0 ? {} : { before: Math.round(pt(5, k) * 100) }),
+  }));
 }
 
 /**

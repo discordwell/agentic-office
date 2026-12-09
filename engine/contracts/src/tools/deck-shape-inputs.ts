@@ -25,6 +25,8 @@ export interface DeckBarInput {
 export interface DeckShapeInput {
   readonly shape?: ShapeKind;
   readonly text?: string | readonly (string | DeckShapeText)[];
+  /** A composed piece's words in the order drawn down its card, `text` once for each text paragraph in turn. */
+  readonly order?: readonly ("label" | "heading" | "stat" | "text")[];
   readonly label?: string;
   readonly heading?: string;
   readonly stat?: string;
@@ -108,6 +110,7 @@ const join = opt(z.union([z.literal("arrow"), z.array(z.string())]));
 const shape = z.strictObject({
   shape: opt(z.enum(["rectangle", "rounded", "ellipse", "chevron", "line", "arrow"])),
   text: opt(z.union([z.string(), z.array(z.union([z.string(), text]))])),
+  order: opt(z.array(z.enum(["label", "heading", "stat", "text"]))),
   label: opt(z.string()),
   heading: opt(z.string()),
   stat: opt(z.string()),

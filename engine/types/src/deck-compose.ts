@@ -15,8 +15,16 @@ export interface PieceBar {
   readonly labels: readonly string[];
 }
 
-/** A piece's named parts, each null when not sent. Drawn in this order inside the card: label, heading, stat, text. */
+/** A card's words: its label, heading and stat, and `text` for each of its text paragraphs in turn. */
+export type PiecePart = "label" | "heading" | "stat" | "text";
+
+/** A piece's named parts, each null when not sent. */
 export interface PieceSlots {
+  /**
+   * The order its words were written in, drawn so down the card; what it leaves out follows as label, heading, stat,
+   * then the text paragraphs not yet drawn.
+   */
+  readonly order: readonly PiecePart[];
   readonly label: string | null;
   readonly heading: string | null;
   readonly stat: string | null;

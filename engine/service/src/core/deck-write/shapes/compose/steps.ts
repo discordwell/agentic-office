@@ -1,13 +1,13 @@
 // A composed timeline: a numbered marker per step on a line, each step's date under its marker at the one size at which
 // every date stays on one line, and what happens under the date, every step's text from one top, so the dates sit level
-// and none breaks (and bands of white sat above and below). A step is a piece: its heading, label or first line is the
-// date, the rest its text; `icon` or `number` fills its marker, else its place in order.
+// and none breaks (and bands of white sat above and below). A step is a piece: its heading, label or first word is the
+// date, its other words under it in the order written; `icon` or `number` fills its marker, else its place in order.
 import type { Box, Emu } from "@agentic-office/types";
 import type { BodyLayout } from "../../../fit/index.ts";
 import { fitted, measured, type LineKit } from "../line-up.ts";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type Para, type SpSpec } from "../xml.ts";
-import { markerSize } from "./card.ts";
+import { markerSize, wordsOf } from "./card.ts";
 import { decorOf, type DecorKit } from "./decor.ts";
 import { box } from "./grid.ts";
 import { BASE, GAP, IN, pt } from "./looks.ts";
@@ -28,18 +28,21 @@ export interface StepsSized {
   readonly natural: number;
 }
 
-/** A step's date and its text, from its named parts or its lines. */
-function wordsOf(p: Piece): { readonly date: string; readonly rest: readonly string[] } {
-  const lines = p.s.paragraphs.map((q) => q.text);
-  const named = p.slots.heading ?? p.slots.label;
-  if (named !== null) return { date: named, rest: lines };
-  return { date: lines[0] ?? "", rest: lines.slice(1) };
+/** A step's date (its heading, else its label, else its first word), and its other words in the order written. */
+function stepWords(p: Piece): { readonly date: string; readonly rest: readonly string[] } {
+  const words = wordsOf(p.s, p.slots, false).map((w) => ({
+    part: w.part,
+    text: w.part === "text" ? (p.s.paragraphs[w.i]?.text ?? "") : (p.slots[w.part] ?? ""),
+  }));
+  const heading = words.findIndex((w) => w.part === "heading");
+  const at = heading >= 0 ? heading : Math.max(0, words.findIndex((w) => w.part === "label"));
+  return { date: words[at]?.text ?? "", rest: words.filter((_, i) => i !== at).map((w) => w.text) };
 }
 
 const column = (at: PartAt, n: number): number => at.w / n;
 
 function stepSpec(p: Piece, k: number, datePt: number, b: Box, id: number): SpSpec {
-  const { date, rest } = wordsOf(p);
+  const { date, rest } = stepWords(p);
   const paras: Para[] = [
     { text: date, sizePt: datePt, bold: true, color: p.tone.strong, align: "ctr" },
     ...rest.map((text): Para => ({
@@ -77,7 +80,7 @@ export function stepsNeeds(
   const width = column(at, n) - GAP;
   const datePt = oneLineSize(
     face,
-    pieces.map((p) => wordsOf(p).date),
+    pieces.map((p) => stepWords(p).date),
     width,
     true,
     pt(BASE.step, k),

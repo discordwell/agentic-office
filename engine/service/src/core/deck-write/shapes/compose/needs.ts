@@ -6,7 +6,15 @@ import type { Box, Emu } from "@agentic-office/types";
 import { fitShare, type BodyLayout } from "../../../fit/index.ts";
 import { measured, rooms, SLACK, type LineKit, type Rooms } from "../line-up.ts";
 import type { SpSpec } from "../xml.ts";
-import { cardSpec, chipSpec, frameOf, SIDE_GAP, type Frame, type Look } from "./card.ts";
+import {
+  cardSpec,
+  chipSpec,
+  frameOf,
+  SIDE_GAP,
+  wordsOf,
+  type Frame,
+  type Look,
+} from "./card.ts";
 import { cellWidth, gapOf, type Part } from "./grid.ts";
 import { BASE, GAP, IN, pt, STAT_CAP } from "./looks.ts";
 import type { Piece } from "./pieces.ts";
@@ -62,8 +70,9 @@ function widowsOf(ls: readonly BodyLayout[], ps: readonly Piece[]): string[] {
   for (const [c, l] of ls.entries()) {
     const p = ps[c];
     if (p === undefined) continue;
-    const named = [p.slots.label, p.slots.heading].filter((t): t is string => t !== null);
-    for (const [i, text] of named.entries()) {
+    for (const [i, w] of wordsOf(p.s, p.slots, false).entries()) {
+      if (w.part !== "label" && w.part !== "heading") continue;
+      const text = p.slots[w.part] ?? "";
       const counts = l.counts[i] ?? [];
       const last = counts.at(-1) ?? 0;
       if (counts.length > 1 && last <= 4)
@@ -153,11 +162,9 @@ function pending(
   return { at, pieces, looks, frames, specs, title };
 }
 
-/** The paragraph a piece's figure is, or -1: its named parts come label, heading, figure. */
-const figureAt = (q: Piece): number =>
-  q.slots.stat === null
-    ? -1
-    : (q.slots.label === null ? 0 : 1) + (q.slots.heading === null ? 0 : 1);
+/** The paragraph a piece's figure is, or -1. */
+const figureAt = (q: Piece, look: Look | undefined): number =>
+  wordsOf(q.s, q.slots, (look?.side ?? 0) > 0).findIndex((w) => w.part === "stat");
 
 /** Text i of the cards side by side on shared lines: a row's cards together, a grid's row by row; none in a column. */
 function linedOf(q: Pending, ls: readonly BodyLayout[]): Rooms | null {
@@ -167,7 +174,8 @@ function linedOf(q: Pending, ls: readonly BodyLayout[]): Rooms | null {
   const parts: Rooms[] = [];
   for (let at = 0; at < ls.length; at += across) {
     const own = q.pieces.slice(at, at + across);
-    parts.push(rooms(ls.slice(at, at + across), (i) => own.some((x) => figureAt(x) > i)));
+    const level = (i: number): boolean => own.some((x, n) => figureAt(x, q.looks[at + n]) > i);
+    parts.push(rooms(ls.slice(at, at + across), level));
   }
   return {
     after: parts.flatMap((r) => r.after),

@@ -22,6 +22,7 @@ export interface Piece {
 }
 
 export const NO_SLOTS: PieceSlots = {
+  order: [],
   label: null,
   heading: null,
   stat: null,

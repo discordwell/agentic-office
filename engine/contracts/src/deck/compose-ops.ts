@@ -11,6 +11,7 @@ const color = z.string().min(1);
 const BoxShape = z.strictObject({ x: EmuSchema, y: EmuSchema, w: EmuSchema, h: EmuSchema });
 
 const PieceSlotsSchema = z.strictObject({
+  order: z.array(z.enum(["label", "heading", "stat", "text"])),
   label: z.nullable(z.string()),
   heading: z.nullable(z.string()),
   stat: z.nullable(z.string()),
