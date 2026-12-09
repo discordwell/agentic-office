@@ -5,12 +5,12 @@
 // other tools edit.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Emu, NewTable, OpId, PartTable } from "@agentic-office/types";
-import { planAddChart } from "../../chart-add.ts";
+import { MIN_CHART, planAddChart } from "../../chart-add.ts";
 import type { Placed } from "../../content-area.ts";
 import type { DeckWork } from "../../work.ts";
 import { measureTable, writeTable, type Measured, type TableMarks } from "../../table/add.ts";
 import { box, type Part } from "./grid.ts";
-import { BASE, IN, pt } from "./looks.ts";
+import { BASE, pt } from "./looks.ts";
 import type { PartAt } from "./needs.ts";
 
 /** What a frame needs of its composed op: model.ts's ComposeCtx, which imports this file's types. */
@@ -19,9 +19,6 @@ interface ComposeCtx {
   readonly index: number;
   readonly at: Placed;
 }
-
-/** A chart's least height: its plot, its axis labels and its legend. */
-const MIN_CHART = Math.round(2.4 * IN);
 
 export interface FrameSized {
   readonly frame: true;

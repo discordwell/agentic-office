@@ -1,6 +1,8 @@
 // Where a new table or new shapes go when the call sends no box: the place of the empty content placeholder the
 // call names or the slide holds, obj before tbl before body, which they then take; else the master's content
-// area, its body placeholder's box. New shapes take the part of that place no other piece's ink reaches.
+// area, its body placeholder's box. New shapes, tables and charts take the part of that place no other piece's ink
+// reaches (clearOf), and are refused where that part is too small for them.
+import type { RefusalReason } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import { fitSlide, intersect, isBackground, type PieceExtent } from "../fit/index.ts";
 import { masterOf, type PieceModel } from "../pml/index.ts";
@@ -112,6 +114,11 @@ function gaps(
   return out.filter(([a, b]) => b > a);
 }
 
+/** A place freePart narrows: its slide, its box, and the placeholder that the new piece takes, whose text is not ink. */
+export type FreeAt = Pick<Placed, "slide" | "box"> & {
+  readonly placeholder: Pick<PieceUnit, "path"> | null;
+};
+
 /**
  * The part of a placed area new pieces take: the largest band across its whole width, or column down its whole
  * height, that holds no ink of the slide's other pieces and keeps `gap` from it (of two as large, a band, the upper or
@@ -119,7 +126,7 @@ function gaps(
  * covers, the whole box of a picture, chart, table, or filled or outlined shape. The placeholder the pieces take and a
  * backdrop behind the slide hold none.
  */
-export function freePart(w: DeckWork, at: Placed, gap: number): Box | null {
+export function freePart(w: DeckWork, at: FreeAt, gap: number): Box | null {
   const deck = w.state.deck;
   const size = { cx: deck.size.cx, cy: deck.size.cy };
   const taken = at.placeholder?.path.join(",");
@@ -158,4 +165,44 @@ export function freePart(w: DeckWork, at: Placed, gap: number): Box | null {
     (m, b) => (b.w * b.h > (m === null ? 0 : m.w * m.h) ? b : m),
     null,
   );
+}
+
+const inches = (e: number): string => (e / 914_400).toFixed(2);
+
+/** The space kept between a new piece and the slide's other pieces' ink: the composer's gap between pieces. */
+export const CLEAR: number = Math.round(0.25 * 914_400);
+
+/** The place's part that no other piece's ink reaches, or the refusal when none is left. */
+export function clearOf(w: DeckWork, at: Placed, index: number): Placed | RefusalReason {
+  const box = freePart(w, at, CLEAR);
+  if (box === at.box) return at;
+  if (box === null)
+    return {
+      code: "invalid_input",
+      issues: [
+        {
+          path: `ops[${index}]`,
+          problem: `other pieces' ink leaves no part ${at.where} free`,
+          expected: CROWDED,
+          didYouMean: null,
+        },
+      ],
+    };
+  const where = `${at.where}, in its part clear of the slide's other pieces (y ${inches(box.y)} to ${inches(box.y + box.h)} in)`;
+  return { ...at, box, where, narrowed: true };
+}
+
+/** The refusal of a new piece that needs `need` EMU of height where the part of its place left free, `b`, has less. */
+export function crowdedBy(b: Box, index: number, what: string, need: number): RefusalReason {
+  return {
+    code: "invalid_input",
+    issues: [
+      {
+        path: `ops[${index}]`,
+        problem: `${what} needs ${inches(need)} in, and the slide's other pieces leave ${inches(b.h)} in of its place free (y ${inches(b.y)} to ${inches(b.y + b.h)} in)`,
+        expected: CROWDED,
+        didYouMean: null,
+      },
+    ],
+  };
 }

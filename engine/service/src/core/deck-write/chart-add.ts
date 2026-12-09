@@ -1,8 +1,9 @@
 // add_chart: a new bar, column, line, pie or scatter chart on a slide, in an empty placeholder of the slide (which it
-// takes the place of, as PowerPoint puts a chart into a content placeholder) or at a box. Its part comes from
-// core/charts' new chart, in the theme's accents and body face; its workbook is the workbook core's starter with the
-// categories and series written by the cell writer. A text placeholder that is not a content one gives only its box.
-// Its number format, its labels and its title's unit follow chart-look.ts.
+// takes the place of, as PowerPoint puts a chart into a content placeholder) or at a box; with neither named, in the
+// part of its place no other piece's ink reaches, refused where that part is lower than a chart's least height. Its
+// part comes from core/charts' new chart, in the theme's accents and body face; its workbook is the workbook core's
+// starter with the categories and series written by the cell writer. A text placeholder that is not a content one
+// gives only its box. Its number format, its labels and its title's unit follow chart-look.ts.
 import type { RefusalReason } from "@agentic-office/contracts";
 import {
   columnLetters,
@@ -23,6 +24,7 @@ import { xlsxStarter } from "../starters/xlsx.ts";
 import { escapeAttribute } from "../xml/escape.ts";
 import { likeChart, type LikeChart } from "./chart-like.ts";
 import { chartLook, drawable, type ChartLook } from "./chart-look.ts";
+import { CLEAR, crowdedBy, freePart } from "./content-area.ts";
 import { deletePiece } from "./delete.ts";
 import { relType } from "./parts.ts";
 import { wrongUnit } from "./target.ts";
@@ -126,6 +128,18 @@ function placeOf(w: DeckWork, slide: SlideUnit, op: AddOp): Place | RefusalReaso
     },
     ph: null,
   };
+}
+
+/** A chart's least height: its plot, its axis labels and its legend. */
+export const MIN_CHART: number = Math.round(2.4 * 914_400);
+
+/** The part of the chart's place no other piece's ink reaches, or the refusal when that part is lower than MIN_CHART. */
+function clearPlace(w: DeckWork, slide: SlideUnit, p: Place, index: number): Place | RefusalReason {
+  const taken = p.ph === null || p.ph.i < 0 ? null : { path: [p.ph.i] };
+  const box = freePart(w, { slide, box: p.box, placeholder: taken }, CLEAR);
+  if (box === p.box) return p;
+  if (box !== null && box.h >= MIN_CHART) return { ...p, box };
+  return crowdedBy(box ?? { ...p.box, h: 0 as Emu }, index, "a chart", MIN_CHART);
 }
 
 /** The new workbook: the starter with the block's cells written by the workbook core. */
@@ -261,7 +275,9 @@ export function planAddChart(
   const slide = r.value;
   const data = checkData(op, index);
   if (data !== null) return data;
-  const place = placeOf(w, slide, op);
+  const placed = placeOf(w, slide, op);
+  if ("code" in placed) return placed;
+  const place = op.box === null && op.into === null ? clearPlace(w, slide, placed, index) : placed;
   if ("code" in place) return place;
   const book = bookOf(op);
   if (typeof book === "string") return { code: "core_fault", guard: "post_write_check", id: book };

@@ -10,7 +10,7 @@ import type { RefusalReason } from "@agentic-office/contracts";
 import type { AddShapes, Box, NewShape, OpId } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { A, P } from "../../pml/xml.ts";
-import { CROWDED, freePart, placeOf, type Placed } from "../content-area.ts";
+import { clearOf, placeOf, type Placed } from "../content-area.ts";
 import { deletePiece } from "../delete.ts";
 import { wrongUnit } from "../target.ts";
 import { unitAt } from "../units.ts";
@@ -326,16 +326,6 @@ export function planAddShapes(
   const free = op.area === null ? clearOf(w, at, index) : at;
   if ("code" in free) return free;
   return planAt(w, op, index, id, free);
-}
-
-/** The place's part that no other piece's ink reaches, or the refusal when none is left. */
-function clearOf(w: DeckWork, at: Placed, index: number): Placed | RefusalReason {
-  const box = freePart(w, at, GAP);
-  if (box === at.box) return at;
-  if (box === null)
-    return invalid(`ops[${index}]`, `other pieces' ink leaves no part ${at.where} free`, CROWDED);
-  const where = `${at.where}, in its part clear of the slide's other pieces (y ${inches(box.y)} to ${inches(box.y + box.h)} in)`;
-  return { ...at, box, where, narrowed: true };
 }
 
 function planAt(
