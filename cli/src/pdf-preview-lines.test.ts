@@ -124,7 +124,7 @@ function ourUpdate(base: Uint8Array, num: number, body: string): Uint8Array {
 
 /**
  * The permit as ao 0.1.5 saved it: Description of work stored at 11.4 pt by an update of ours, where Preview sets the
- * value on two lines and draws the first alone (the owner's PDFKit drawing of that save), and an empty Owner email.
+ * value on two lines and draws the first alone (a PDFKit drawing of that save), and an empty Owner email.
  */
 function savedByAo015(): Uint8Array {
   const description = (rest: string): string =>
