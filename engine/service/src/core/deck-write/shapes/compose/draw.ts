@@ -242,7 +242,7 @@ export function drawn(c: ComposeCtx, t: Trial, pieces: readonly Piece[]): Drawn 
   const gap = c.op.gap ?? GAP;
   const area = c.at.box;
   const hs = rowHeights(t.rows, Math.max(0, area.h - t.total));
-  let y = area.y;
+  let y: number = area.y;
   for (const [r, row] of t.rows.entries()) {
     const h = hs[r] ?? row.natural;
     if (row.title !== null) {

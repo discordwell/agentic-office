@@ -110,6 +110,15 @@ export function parasOf(s: NewShape, slots: PieceSlots, look: Look): Para[] {
   const { k, tone } = look;
   const align = s.align === null ? "l" : ALIGN[s.align];
   const own = (w: Word): Omit<Para, "align" | "before"> => {
+    if (w.part === "text") {
+      const q = s.paragraphs[w.i];
+      return {
+        text: q?.text ?? "",
+        sizePt: q?.sizePt ?? s.sizePt ?? pt(BASE.text, k),
+        bold: q?.bold ?? s.bold ?? false,
+        color: look.colors[w.i] ?? tone.text,
+      };
+    }
     if (w.part === "label")
       return { text: slots.label ?? "", sizePt: pt(BASE.label, k), bold: true, color: tone.muted };
     if (w.part === "heading")
@@ -119,15 +128,7 @@ export function parasOf(s: NewShape, slots: PieceSlots, look: Look): Para[] {
         bold: true,
         color: tone.strong,
       };
-    if (w.part === "stat")
-      return { text: slots.stat ?? "", sizePt: look.statPt, bold: true, color: tone.stat };
-    const q = s.paragraphs[w.i];
-    return {
-      text: q?.text ?? "",
-      sizePt: q?.sizePt ?? s.sizePt ?? pt(BASE.text, k),
-      bold: q?.bold ?? s.bold ?? false,
-      color: look.colors[w.i] ?? tone.text,
-    };
+    return { text: slots.stat ?? "", sizePt: look.statPt, bold: true, color: tone.stat };
   };
   return wordsOf(s, slots, look.side > 0).map((w, n) => ({
     ...own(w),
