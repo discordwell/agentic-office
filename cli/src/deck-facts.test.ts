@@ -15,10 +15,13 @@ import {
   unmarkedTableOn,
 } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
-import { solidJpeg, yccOf } from "./testing/jpeg.ts";
+import { flatCmykProfile, solidJpeg, yccOf } from "./testing/jpeg.ts";
 import { bandPng } from "./testing/png.ts";
+import { TASKS } from "./testing/tasks.ts";
 
 afterEach(removeCopies);
+
+const PROFILED_DIR = join(import.meta.dirname, "testing/profiled");
 
 const deckMd = (file: string): string => readFileSync(join(`${file}.ao`, "deck.md"), "utf8");
 const lineOf = (file: string, n: number, words: string): string =>
@@ -108,7 +111,91 @@ describe("a text piece over a JPEG", () => {
       sample: line.includes("(a sample of a picture on the slide)"),
     }).toEqual({ near: true, sample: true });
   });
+
+  it("reads a CMYK JPEG through the ICC profile it carries", async () => {
+    // No ink is white read without the profile; the profile draws every ink at L* 53.59, sRGB's 808080.
+    const line = await overPicture(
+      "grey.jpg",
+      solidJpeg(32, 16, [255, 255, 255, 255], 0, flatCmykProfile([53.59, 0, 0])),
+    );
+    expect({ near: near(onOf(line), [0x80, 0x80, 0x80], 2) }).toEqual({ near: true });
+  });
+
+  it("names the colour PowerPoint draws behind a cover's subtitle, from a CMYK picture with its profile", async () => {
+    // The layout's background is a CMYK JPEG Photoshop wrote with U.S. Web Coated (SWOP) v2 in nine APP2 chunks:
+    // 100% cyan and 55% yellow there. Drawn through that profile it is teal (macOS ColorSync 00A895, LittleCMS
+    // 00A995); its inks read as plain RGB give 00FF73.
+    const file = written(
+      "Deck.pptx",
+      readFileSync(join(TASKS, "q2-deck-accessible-publish/public.pptx")),
+    );
+    await ao("open", file);
+    const line =
+      readFileSync(slidePath(file, 1), "utf8")
+        .split("\n")
+        .find((l) => / subtitle · .* · words /u.test(l)) ?? "";
+    expect({
+      near: near(onOf(line), [0x00, 0xa8, 0x95], 6),
+      sample: line.includes("(a sample of the layout's background picture)"),
+    }).toEqual({ near: true, sample: true });
+  });
 });
+
+/**
+ * Pictures as Pillow 13.0.0 wrote them, each with an ICC profile LittleCMS 2.14 wrote (testing/profiled/make.py), and
+ * the colour LittleCMS 2.19 draws each in, relative colorimetric, as make.py printed it: each profile has one table or
+ * one matrix and curves, which that intent draws as they are (its perceptual intent adds black point compensation to a
+ * version 4 table: 1 or 2 off here). Read without its profile, each but the sRGB one is more than 20 off in a channel.
+ */
+const PROFILED: Readonly<Record<string, string>> = {
+  // RGB JPEG, a version 2 matrix and curves, each curve a gamma written as one entry; 3DAA5B without its profile.
+  "adobe-rgb.jpg": "00AC55",
+  // RGB PNG, iCCP: a version 4 matrix and parametric curves; 96643C without its profile.
+  "romm-rgb.png": "CF6942",
+  // CMYK JPEG, a version 4 lutAtoB: parametric and table A curves, a 16-bit grid; 2EB772 read as plain inks.
+  "cmyk-v4.jpg": "89BAA6",
+  // CMYK JPEG, a version 4 lutAtoB with an 8-bit grid of 5 by 4 by 6 by 3 nodes; B73D8E read as plain inks.
+  "cmyk-v4-8-bit.jpg": "D989A2",
+  // Grey JPEG, a grey curve as a table (50% ink prints as 70%); 808080 without its profile.
+  "grey-dot-gain.jpg": "959595",
+  // RGB PNG, iCCP: a version 4 lutAtoB of M curves, a matrix with offsets and B curves; B45078 without its profile.
+  "rgb-lut.png": "CB527B",
+  // RGB PNG, iCCP: LittleCMS's own sRGB, which draws the picture's values as they are.
+  "srgb.png": "1F4E79",
+};
+
+describe("a text piece over a picture that carries an ICC profile", () => {
+  it("names the colour LittleCMS draws, for RGB, grey and CMYK pictures and each kind of profile", async () => {
+    const names = Object.keys(PROFILED);
+    const file = written("Deck.pptx", generatedDeck("briefing.6"));
+    await ao("open", file);
+    // Each picture 3 by 1 in on slide 3, three a row, and a text box over each in a later save.
+    const x = (k: number): number => 0.5 + 4 * (k % 3);
+    const y = (k: number): number => 1.5 + 1.5 * Math.floor(k / 3);
+    const box = (...v: number[]): string =>
+      `x ${v[0]?.toFixed(2)} y ${v[1]?.toFixed(2)} w ${v[2]?.toFixed(2)} h ${v[3]?.toFixed(2)}`;
+    names.forEach((name, k) => {
+      writeFileSync(join(dirname(file), name), readFileSync(join(PROFILED_DIR, name)));
+      pieceAdded(file, 3, `picture · ${box(x(k), y(k), 3, 1)}: ${name}\n  alt: A colour`);
+    });
+    await ao("save", file);
+    names.forEach((_, k) =>
+      pieceAdded(file, 3, `text box · ${box(x(k) + 0.2, y(k) + 0.2, 2.6, 0.5)}: Over ${k}`),
+    );
+    await ao("save", file);
+    // A colour within 3 of the one wanted (ao's grid interpolation is not LittleCMS's) reads as it; any other shows
+    // its whole line.
+    const drawn = names.map((name, k) => {
+      const want = (PROFILED[name]?.match(/../gu) ?? []).map((h) => parseInt(h, 16));
+      const line = lineOf(file, 3, `Over ${k}`);
+      return [name, near(onOf(line), want, 3) ? PROFILED[name] : line] as const;
+    });
+    expect(Object.fromEntries(drawn)).toEqual(PROFILED);
+  });
+});
+
+const near = (got: readonly number[], want: readonly number[], by: number): boolean =>
+  got.length === 3 && got.every((v, i) => Math.abs(v - (want[i] ?? -999)) <= by);
 
 describe("a table frame a save refits to its rows", () => {
   it("is named as drawn the same, with nothing to do", async () => {

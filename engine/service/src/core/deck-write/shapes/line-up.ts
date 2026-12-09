@@ -4,8 +4,8 @@
 // of the tallest text i as space after it, the text starts at the top, and every card is as tall as the tallest text
 // needs with even padding; a timeline's texts above the line, and those below, each get the height of the tallest, from
 // the top. Each box is sized so its fit says fits (fitShare). A rounded card's corner is 0.1 in, as the default
-// corner takes 0.26 in of a 2.7 in card's text width. core/fit lays text inside the preset's text rectangle, so the
-// corner is not added here.
+// corner takes 0.26 in of a 2.7 in card's text width. core/fit lays text inside the preset's text rectangle, so a
+// card's height holds that rectangle's inset at its top and bottom within the fit's band.
 import type { Box, Emu } from "@agentic-office/types";
 import { fitShare, layoutBody, type BodyLayout } from "../../fit/index.ts";
 import { pieceAt, type SlideModel } from "../../pml/index.ts";
@@ -133,18 +133,19 @@ interface CardSize {
   readonly why: "needs" | "sent" | "area";
 }
 
-/** `edge` is the padding with the text rectangle's own inset, as drawn. */
+/** `corner`: the text rectangle's inset on each side, which core/fit counts in the height a card's text needs. */
 function cardSize(
   text: number,
   pad: number,
-  edge: number,
+  corner: number,
   share: number,
   asked: Emu | null,
   slot: number,
 ): CardSize {
-  const natural = Math.max(text + 2 * edge, Math.ceil((text + pad) / share) + SLACK);
+  const framed = text + pad + 2 * corner;
+  const natural = Math.max(text + 2 * (pad + corner), Math.ceil(framed / share) + SLACK);
   const h = asked ?? Math.min(natural, slot);
-  const b = Math.max(0, Math.min(pad, Math.floor(h * share) - SLACK - text - pad));
+  const b = Math.max(0, Math.min(pad, Math.floor(h * share) - SLACK - framed));
   return { h, b, why: asked !== null ? "sent" : natural > slot ? "area" : "needs" };
 }
 
@@ -159,8 +160,15 @@ function cardsSaid(r: Rooms, size: CardSize, pad: number): string {
 }
 
 const specOf = (items: readonly Item[], j: number): SpSpec | null => items[j]?.sp ?? null;
-/** The inset of the preset's text rectangle on each side. */
-const cornerOf = (s: SpSpec): number => (s.prst === "roundRect" ? CORNER : 0);
+
+/**
+ * The inset of the cards' text rectangle on each side, at most: adj is written whole, so the inset core/fit reads from
+ * it can pass CORNER by half a unit of adj at the card's shorter side, which is at most `tallest`.
+ */
+const cornerOf = (specs: readonly { readonly s: SpSpec }[], tallest: number): number =>
+  specs.some(({ s }) => s.prst === "roundRect")
+    ? Math.ceil(CORNER + ((0.5 * tallest) / 100_000) * (1 - Math.SQRT1_2))
+    : 0;
 
 /** A card written again at its box, from its top, with its paragraphs' space after and its corner. */
 function card(
@@ -208,8 +216,9 @@ export function lineUpCards(
   if (typeof ls === "string") return ls;
   const r = rooms(ls);
   const share = Math.min(...ls.map((l) => fitShare(l.metrics)));
-  const edge = pad + Math.max(...specs.map(({ s }) => cornerOf(s)));
-  const size = cardSize(r.text, pad, edge, share, asked, top[0]?.box.h ?? 0);
+  const slot = top[0]?.box.h ?? 0;
+  const corner = cornerOf(specs, Math.max(slot, asked ?? 0));
+  const size = cardSize(r.text, pad, corner, share, asked, slot);
   const boxes = place(size.h);
   const out = [...items];
   for (const { j, s } of specs) {

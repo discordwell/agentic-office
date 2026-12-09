@@ -2,6 +2,7 @@
 // on each side. A margin kept to a picture's frame says nothing of a code or a logo drawn with a white border. PNG
 // only; any other image, an interlaced PNG and one of more than 25 million pixels give null.
 import { inflateSync } from "node:zlib";
+import { iccProfile, type FromDevice } from "./icc.ts";
 
 /** The share of the image's width or height on each side that holds no ink, 0 to 1. */
 export interface Blank {
@@ -25,6 +26,8 @@ interface Png {
   readonly palette: Uint8Array;
   readonly alphas: Uint8Array;
   readonly data: Uint8Array;
+  /** The iCCP chunk's data, or null. */
+  readonly icc: Uint8Array | null;
 }
 
 function chunks(png: Uint8Array): Png | null {
@@ -34,6 +37,7 @@ function chunks(png: Uint8Array): Png | null {
   let [w, h, depth, type, interlace] = [0, 0, 0, 0, 0];
   let palette: Uint8Array = new Uint8Array(0);
   let alphas: Uint8Array = new Uint8Array(0);
+  let icc: Uint8Array | null = null;
   for (let at = 8; at + 8 <= png.length;) {
     const len = view.getUint32(at);
     const kind = String.fromCharCode(...png.subarray(at + 4, at + 8));
@@ -48,13 +52,14 @@ function chunks(png: Uint8Array): Png | null {
       ];
     } else if (kind === "PLTE") palette = data;
     else if (kind === "tRNS") alphas = data;
+    else if (kind === "iCCP") icc = data;
     else if (kind === "IDAT") idat.push(data);
     else if (kind === "IEND") break;
     at += 12 + len;
   }
   if (interlace !== 0 || w === 0 || h === 0 || w * h > 25_000_000 || CHANNELS[type] === undefined)
     return null;
-  return { w, h, depth, type, palette, alphas, data: inflateSync(Buffer.concat(idat)) };
+  return { w, h, depth, type, palette, alphas, data: inflateSync(Buffer.concat(idat)), icc };
 }
 
 const paeth = (a: number, b: number, c: number): number => {
@@ -178,13 +183,30 @@ export interface Share {
  */
 export type MeanColour = (r: Share) => { readonly rgb: string; readonly cover: number } | null;
 
+/** The profile an iCCP chunk holds (its name, a zero byte, the method 0 and the profile deflated), or null. */
+function profileIn(png: Png): FromDevice | null {
+  const end = png.icc?.indexOf(0) ?? -1;
+  if (png.icc === null || end < 1 || png.icc[end + 1] !== 0) return null;
+  const channels = png.type === 0 || png.type === 4 ? 1 : 3;
+  try {
+    return iccProfile(
+      inflateSync(png.icc.subarray(end + 2), { maxOutputLength: 1 << 24 }),
+      channels,
+    );
+  } catch {
+    // A profile that does not inflate is not read; the picture is read without it.
+    return null;
+  }
+}
+
 /**
- * A PNG decoded once, for its mean colour over regions, its see-through pixels left out; null for an image this cannot
- * read.
+ * A PNG decoded once, for its mean colour over regions, its see-through pixels left out, through the ICC profile it
+ * carries where icc.ts reads it; null for an image this cannot read.
  */
 export function pixelsOf(bytes: Uint8Array): MeanColour | null {
   const png = chunks(bytes);
   if (png === null) return null;
+  const profile = profileIn(png);
   const ch = CHANNELS[png.type] ?? 1;
   const bits = ch * png.depth;
   const all = rows(png, Math.ceil((png.w * bits) / 8), Math.max(1, bits >> 3));
@@ -205,13 +227,10 @@ export function pixelsOf(bytes: Uint8Array): MeanColour | null {
       }
     }
     if (seen === 0) return null;
-    const rgb = sum
-      .map((v) =>
-        Math.round(n === 0 ? 255 : v / n)
-          .toString(16)
-          .padStart(2, "0")
-          .toUpperCase(),
-      )
+    const mean = sum.map((v) => (n === 0 ? 255 : v / n));
+    const device = (png.type === 0 || png.type === 4 ? mean.slice(0, 1) : mean).map((v) => v / 255);
+    const rgb = (profile === null || n === 0 ? mean : profile(device))
+      .map((v) => Math.round(v).toString(16).padStart(2, "0").toUpperCase())
       .join("");
     return { rgb, cover: n / seen };
   };
