@@ -143,12 +143,20 @@ describe("a save's receipt of pieces another tool drew", () => {
       titleOnly("Cards in their style's outline"),
       titleOnly("A rule"),
     ]);
-    const cards = outlinedCardsOn(outlinedCardsOn(new Uint8Array(readFileSync(file)), 2, true), 3, false);
+    const cards = outlinedCardsOn(
+      outlinedCardsOn(new Uint8Array(readFileSync(file)), 2, true),
+      3,
+      false,
+    );
     const drawn = written("Drawn.pptx", levelRuleOn(cards, 4));
     await ao("open", drawn);
     const [group, rule] = [/^\{[a-z0-9]+\} group "Cards" · x/u, /^\{[a-z0-9]+\} connector · x/u];
     // Each moved right, so the save reshapes its slide.
-    for (const [n, find] of [[2, group], [3, group], [4, rule]] as const)
+    for (const [n, find] of [
+      [2, group],
+      [3, group],
+      [4, rule],
+    ] as const)
       edit(drawn, n, find, (l) => l.replace(" x 0.60 ", " x 0.65 "));
     const named = bands((await ao("save", drawn)).text);
     const bottom = (n: number, find: RegExp): string => {
@@ -156,7 +164,9 @@ describe("a save's receipt of pieces another tool drew", () => {
       return f2(b.y + b.h);
     };
     const below = (n: number): string[] | undefined =>
-      /^[\d.]+ in with no ink (\w+) its pieces \(y ([\d.]+) to /u.exec(named.get(fileOf(drawn, n)) ?? "")?.slice(1);
+      /^[\d.]+ in with no ink (\w+) its pieces \(y ([\d.]+) to /u
+        .exec(named.get(fileOf(drawn, n)) ?? "")
+        ?.slice(1);
     expect({ own: below(2), style: below(3), rule: below(4) }).toEqual({
       own: ["below", bottom(2, group)],
       style: ["below", bottom(3, group)],
@@ -176,7 +186,11 @@ describe("a save's receipt of a slide's empty space", () => {
     const at = lines.findIndex((l) => /^\{[a-z0-9]+\} content · chart\b/u.test(l));
     // The chart's line and its lines under it, up to the notes' line.
     const end = lines.findIndex((l, i) => i > at && !l.startsWith(" "));
-    lines.splice(at, end - at, "text box · x 0.92 y 2.00 w 11.50 h 0.80: Savings rose from 10 in year 1 to 20 in year 2");
+    lines.splice(
+      at,
+      end - at,
+      "text box · x 0.92 y 2.00 w 11.50 h 0.80: Savings rose from 10 in year 1 to 20 in year 2",
+    );
     writeFileSync(path, lines.join("\n"));
     const words = (await ao("save", file)).text;
     edit(file, 2, /^\{[a-z0-9]+\} text box\b/u, (l) =>
@@ -186,7 +200,9 @@ describe("a save's receipt of a slide's empty space", () => {
     const said = (receipt: string): string[] =>
       receipt
         .split("\n")
-        .filter((l) => l.includes(fileOf(file, 2)) && /no ink|is empty|free under the content/u.test(l));
+        .filter(
+          (l) => l.includes(fileOf(file, 2)) && /no ink|is empty|free under the content/u.test(l),
+        );
     expect({ words: said(words), smaller: said(smaller) }).toEqual({
       words: [`- ${fileOf(file, 2)}: ${bands(words).get(fileOf(file, 2)) ?? "no band"}`],
       smaller: [`- ${fileOf(file, 2)}: ${bands(smaller).get(fileOf(file, 2)) ?? "no band"}`],

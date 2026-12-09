@@ -169,7 +169,11 @@ export async function drawSlides(
   t: DeckTurn,
   file: string,
   slides: ReadonlySet<string>,
-  at: { readonly env: NodeJS.ProcessEnv; readonly limit: Limit; readonly lower: ReadonlySet<string> },
+  at: {
+    readonly env: NodeJS.ProcessEnv;
+    readonly limit: Limit;
+    readonly lower: ReadonlySet<string>;
+  },
 ): Promise<SaveDrawings> {
   const { env, limit, lower } = at;
   const dir = `${file}.pages`;

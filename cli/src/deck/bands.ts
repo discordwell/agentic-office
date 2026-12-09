@@ -127,11 +127,7 @@ export interface SlideSaid {
 }
 
 /** The receipt's lines: each band on a slide the save changed that it added or whose pieces it reshaped. */
-export function bandLines(
-  base: DeckBase,
-  disk: Layout,
-  touched: ReadonlySet<string>,
-): SlideSaid[] {
+export function bandLines(base: DeckBase, disk: Layout, touched: ReadonlySet<string>): SlideSaid[] {
   return disk.base.slides.flatMap((s) => {
     const band = disk.bands.get(s.anchor);
     if (band === undefined || !touched.has(s.anchor)) return [];
@@ -142,7 +138,8 @@ export function bandLines(
 }
 
 /** A ⚑ line on a slide's empty lower part: where its content ends, or the room under it (contracts deck-view words). */
-const LOWER = /^- \S+ line \d+ .*?: ⚑ (?:content ends |text .*\(\d+\.\d\d in free under the content\))/u;
+const LOWER =
+  /^- \S+ line \d+ .*?: ⚑ (?:content ends |text .*\(\d+\.\d\d in free under the content\))/u;
 
 /**
  * Each empty space named once, with one thing to do: a slide's band line names its space, so its ⚑ lines on its empty

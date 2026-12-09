@@ -63,7 +63,11 @@ function bare(line: string, moved: readonly Mark[]): string {
  * Words compared exactly, but for the marks on every word that a shared look gave or took in this save (`moved`);
  * words the same but for no-break spaces are written, as the file spells them.
  */
-const words = (mine: string, now: string | null | undefined, moved: readonly Mark[] = []): Found => {
+const words = (
+  mine: string,
+  now: string | null | undefined,
+  moved: readonly Mark[] = [],
+): Found => {
   if (now == null) return not(null);
   const [a, b] = [bare(mine, moved), bare(now, moved)];
   if (one(a) === one(b)) return HELD;
