@@ -1,6 +1,6 @@
 // The look flags: what a reader of the slides sees as unfinished, told to the model so it can fix it unasked. A title
 // whose last line is one word or whose lines part a figure from its word ("by 2 / August"), with the width that keeps
-// them together by the core's own fit; a slide whose content ends in its top half; a placeholder that sits off where
+// them together by the core's own fit and, for a word alone, where a ↵ gives balanced lines; a slide whose content ends in its top half; a placeholder that sits off where
 // the same placeholder sits on the other slides of its layout (a picture centred in that place sits on it); words set
 // under 12 pt with room to grow; a lone picture off its area's middle (aside.ts), a wide column of short text
 // (columns.ts), a box its words leave half empty (sparse.ts) and a chart's value axis that draws bare numbers
@@ -9,7 +9,14 @@
 import type { DeckFlag, FontMetricsSource } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import { layoutBody, type BodyFit } from "../fit/index.ts";
-import { masterOf, type DeckModel, type PieceModel, type SlideModel } from "../pml/index.ts";
+import {
+  masterOf,
+  type DeckModel,
+  type PieceModel,
+  type RunModel,
+  type SlideModel,
+  type TextBody,
+} from "../pml/index.ts";
 import { plainText } from "./text.ts";
 
 /** At most this many look flags in one read, the first slides' first. */
@@ -80,9 +87,63 @@ export function brokenWords(lines: readonly string[]): { words: string; alone: b
   return end.length === 1 && words >= 4 ? { words: end[0] ?? "", alone: true } : null;
 }
 
+type Broken = { words: string; alone: boolean } | null;
+
+/** Where a title's text is laid: its slide, its piece's path, and the fonts that measure it. */
+interface TitleAt {
+  readonly deck: DeckModel;
+  readonly slide: SlideModel;
+  readonly path: readonly number[];
+  readonly fonts: FontMetricsSource;
+}
+
 /**
- * A title piece's break, with the extra width, in 0.1 in steps up to 2 in, at which the core's fit loses it. Lines are
- * laid 2% narrower and 2% wider, a measured fit's band, so a break another program draws is caught.
+ * The break a reader sees in a one-paragraph title laid in `b`, 2% narrower or 2% wider, a measured fit's band, so a
+ * break another program draws is caught. A ↵ (a forced line break) holds no character of a line.
+ */
+function brokenIn(c: TitleAt, t: TextBody, b: Box): Broken {
+  const first = t.paragraphs[0];
+  const text = first === undefined ? "" : plainText(first).replaceAll("↵", "");
+  const at = (k: number): Broken => {
+    const box = { ...b, w: Math.round(b.w * k) as Emu };
+    const laid = layoutBody(t, box, c.deck, c.slide, { piece: c.path }, c.fonts);
+    const lines = linesOf(text, laid.counts[0] ?? []);
+    return lines === null ? null : brokenWords(lines);
+  };
+  return at(1 - BAND) ?? at(1 + BAND);
+}
+
+/**
+ * The title written with a ↵ for the one space that leaves it unbroken, in no more than `most` lines and within its
+ * box, with the most even lines; null when no space does, or the title holds more than plain words.
+ */
+function balanced(c: TitleAt, t: TextBody, b: Box, most: number): string | null {
+  const first = t.paragraphs[0];
+  const run = first?.runs[0];
+  if (first === undefined || run?.kind !== "text" || first.runs.length !== 1) return null;
+  const words = run.text.split(" ");
+  let best: { text: string; spread: number } | null = null;
+  for (let i = 1; i < words.length; i++) {
+    const [a, z] = [words.slice(0, i).join(" "), words.slice(i).join(" ")];
+    const runs: RunModel[] = [
+      { ...run, text: a },
+      { kind: "break", props: run.props, src: run.src },
+      { ...run, text: z },
+    ];
+    const body = { ...t, paragraphs: [{ ...first, runs }] };
+    if (brokenIn(c, body, b) !== null) continue;
+    const laid = layoutBody(body, b, c.deck, c.slide, { piece: c.path }, c.fonts);
+    const counts = laid.counts[0] ?? [];
+    if (counts.length > most || laid.needs > laid.has) continue;
+    const spread = Math.max(...counts) - Math.min(...counts);
+    if (best === null || spread < best.spread) best = { text: `${a}↵${z}`, spread };
+  }
+  return best?.text ?? null;
+}
+
+/**
+ * A title piece's break, with the extra width, in 0.1 in steps up to 2 in, at which the core's fit loses it, and for a
+ * word alone, where a ↵ gives balanced lines.
  */
 export function titleBreak(
   deck: DeckModel,
@@ -96,29 +157,21 @@ export function titleBreak(
   const first = t?.paragraphs[0];
   if (!TITLES.has(p.placeholder?.type ?? "") || t == null || first === undefined) return null;
   if (t.paragraphs.length !== 1 || body === undefined) return null;
-  const text = plainText(first);
-  const at = (b: Box, k: number): { words: string; alone: boolean } | null => {
-    const laid = layoutBody(
-      t,
-      { ...b, w: Math.round(b.w * k) as Emu },
-      deck,
-      slide,
-      { piece: path },
-      fonts,
-    );
-    const lines = linesOf(text, laid.counts[0] ?? []);
-    return lines === null ? null : brokenWords(lines);
-  };
-  const broken = (b: Box): { words: string; alone: boolean } | null =>
-    at(b, 1 - BAND) ?? at(b, 1 + BAND);
-  const now = broken(body.box);
+  const c: TitleAt = { deck, slide, path, fonts };
+  const now = brokenIn(c, t, body.box);
   if (now === null) return null;
+  const most = body.layout.counts[0]?.length ?? 0;
+  const flag = {
+    flag: "title_break" as const,
+    ...now,
+    balanced: now.alone ? balanced(c, t, body.box, most) : null,
+  };
   for (let tenth = 1; tenth <= 20; tenth++) {
     const extra = Math.round((tenth * IN) / 10);
-    if (broken({ ...body.box, w: (body.box.w + extra) as Emu }) === null)
-      return { flag: "title_break", ...now, wider: extra as Emu };
+    if (brokenIn(c, t, { ...body.box, w: (body.box.w + extra) as Emu }) === null)
+      return { ...flag, wider: extra as Emu };
   }
-  return { flag: "title_break", ...now, wider: null };
+  return { ...flag, wider: null };
 }
 
 const filled = (p: PieceModel): boolean =>

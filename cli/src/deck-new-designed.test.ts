@@ -1,9 +1,9 @@
 // A new deck's pieces drawn as designed: a card's text never under the floor (14 pt, pieces/dense.ts; on a deck with
 // cards of its own, the size their words take), words that do not fit there named as a line not written; a timeline
-// step marked `tone: accent` in the deck's second colour, its words in the slide's own and its badge above its marker; a pieces block `beside` the content's on a new slide; deck.md's
-// footer on every slide whose layout has one; and a new table or chart with no box in the part of its place other
-// pieces leave free. Expected values are the rules' sizes, the theme's colours as theme.md lists them, and the boxes
-// the folder reads back.
+// step marked `tone: accent` in the deck's second colour, its words in the slide's own and its badge above its marker;
+// a pieces block `beside` the content's on a new slide; deck.md's footer on every slide whose layout has one; and a new
+// table or chart with no box in the largest part of its place other pieces leave free that it fits. Expected values
+// are the rules' sizes, the theme's colours as theme.md lists them, and the boxes the folder reads back.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";

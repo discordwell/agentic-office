@@ -8,13 +8,15 @@ import { EmuSchema } from "./model-values.ts";
 export type LookFlag =
   /**
    * A title whose last line is one word (`alone`) or whose lines part a figure from its word; `wider`: how much wider
-   * a box keeps them together, null when 2 in would not.
+   * a box keeps them together, null when 2 in would not; `balanced`: for a word alone, the title with a ↵ (a line
+   * break) for the space that gives it balanced lines, null when none does.
    */
   | {
       readonly flag: "title_break";
       readonly words: string;
       readonly alone: boolean;
       readonly wider: Emu | null;
+      readonly balanced: string | null;
     }
   /** The slide's content ends `ends` from its top, and `empty` percent of the slide's height is below it. */
   | { readonly flag: "half_empty"; readonly ends: Emu; readonly empty: number }
@@ -68,6 +70,7 @@ export const LookFlagSchema: Schema<LookFlag> = z.discriminatedUnion("flag", [
     words: z.string(),
     alone: z.boolean(),
     wider: z.nullable(EmuSchema),
+    balanced: z.nullable(z.string()),
   }),
   z.strictObject({ flag: z.literal("half_empty"), ends: EmuSchema, empty: n }),
   z.strictObject({ flag: z.literal("small_type"), pt: z.number().positive(), below: EmuSchema }),

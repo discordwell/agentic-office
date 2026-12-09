@@ -208,7 +208,9 @@ function titleBreakText(f: Extract<DeckFlag, { flag: "title_break" }>): string {
     f.wider === null
       ? "a shorter title keeps it together"
       : `${inch(f.wider)} in wider keeps it together, or a shorter title`;
-  return `⚑ ${what} ${fix}`;
+  const even =
+    f.balanced === null ? "" : `a line break where ↵ stands in "${f.balanced}" gives balanced lines; `;
+  return `⚑ ${what} ${even}${fix}`;
 }
 
 function offLayoutText(f: Extract<DeckFlag, { flag: "off_layout" }>): string {
