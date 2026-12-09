@@ -270,8 +270,8 @@ export function wordCore(deps: DocSessionDeps): WordCore {
     async apply(view, b, ctx, call) {
       const numbered = b.batch.ops.map((op, k) => ({ op, id: (ctx.firstOp + k) as OpId }));
       // A batch with a caller's path is a typed tool's call; one with none is the folder's (terms.ts).
-      const words = b.path === undefined ? ctx : { ...ctx, words: "tools" as const };
-      const r = applyNumbered(view.state.doc, numbered, words);
+      const called = b.path === undefined ? ctx : { ...ctx, words: "tools" as const };
+      const r = applyNumbered(view.state.doc, numbered, called);
       if (!r.outcome.ok) {
         const reason = withOps(view, r.outcome.reason);
         const mapped = refusalInCallerTerms(view.state.doc, ctx, b.batch, b.path, reason);
