@@ -40,6 +40,8 @@ export interface Sized {
   readonly after: readonly (readonly (number | null)[])[];
   /** The tallest card's height, as its text needs. */
   readonly card: number;
+  /** The fit's share of a box its words may need (fitShare), which the cards were sized by. */
+  readonly share: number;
   readonly title: number;
   /** A badge's half above the cards' top. */
   readonly overhang: number;
@@ -145,9 +147,14 @@ function pending(
     w: Math.floor(cell) as Emu,
     h: Math.floor(h) as Emu,
   };
-  const specs = pieces.map((q, i) =>
-    cardSpec(q.s, q.slots, looks[i] as Look, { id: 2 + i, box, frame: frames[i] as Frame }),
-  );
+  const specs = pieces.map((q, i): SpSpec => {
+    const look = looks[i] as Look;
+    const sp = cardSpec(q.s, q.slots, look, { id: 2 + i, box, frame: frames[i] as Frame });
+    // A chip alone draws no card; its words are measured, as a box with no paragraph is not.
+    if (!chipOnly(q.s, q.slots)) return sp;
+    const chip = q.slots.chip ?? "";
+    return { ...sp, paras: [{ text: chip, sizePt: pt(BASE.chip, k), bold: true, color: look.tone.ink, align: "l" }] };
+  });
   const title = p.title === null ? null : titleSpec(p.title, at.w, k);
   return { at, pieces, looks, frames, specs, title };
 }
@@ -213,6 +220,7 @@ function sizedOf(
     frames: q.frames,
     after: lined === null ? ls.map(() => []) : lined.after,
     card,
+    share: Math.min(...ls.map((l) => fitShare(l.metrics))),
     title,
     overhang,
     natural: title + overhang + down * card + (down - 1) * gapOf(p, sent, GAP),
