@@ -173,6 +173,14 @@ function partOf(p: PieceNode): Record<string, unknown> {
   return part;
 }
 
+/** Why a pieces block with no item under its line is not written. */
+const NO_ITEMS =
+  "no item under this pieces block: write each piece as a `- ` item under its line, indented two spaces (`  - heading: …`)";
+
+/** Why a block marked `beside` with no new block above it in its run is not written. */
+const BESIDE_NOTHING =
+  "`· beside` puts a block beside the new pieces block written right above it, and there is none: drop `· beside` to draw it under the slide's pieces, or delete the lines of the pieces it goes beside and write them again as a pieces block right above it";
+
 /** Consecutive pieces blocks as one deck.shapes op: each block a row, a block marked `beside` a part of the row above. */
 export function shapesOp(
   c: BlockCtx,
@@ -183,6 +191,12 @@ export function shapesOp(
   // A block not written keeps all its lines, and those of the blocks it goes with.
   const lines = blockLines(blocks);
   for (const b of blocks) {
+    const beside = b.facts.includes("beside") || /\bbeside\b/u.test(b.label);
+    const why = b.items.length === 0 ? NO_ITEMS : beside && rows.length === 0 ? BESIDE_NOTHING : "";
+    if (why !== "") {
+      problems.push({ at: { file: c.file, line: b.line, lines }, why });
+      return null;
+    }
     const shapes: Record<string, unknown>[] = [];
     for (const s of b.items.map(shapeOf)) {
       if ("why" in s) {
@@ -192,7 +206,6 @@ export function shapesOp(
       shapes.push(s.wire);
     }
     const part = { ...partOf(b), shapes };
-    const beside = b.facts.includes("beside") || /\bbeside\b/u.test(b.label);
     const last = rows.at(-1);
     if (beside && last !== undefined) last.parts.push(part);
     else rows.push({ parts: [part] });
@@ -282,7 +295,9 @@ export function blockChange(c: BlockCtx, p: PieceNode, problems: Problem[]): Cha
   if (p.kind === "picture") return pictureChange(c, p, box, problems);
   problems.push({
     at,
-    why: `${q(p.label)} is no form a slide takes here: a new piece is a text box, a table, a chart, a picture or pieces (the guide's forms)`,
+    why: p.label.startsWith("- ")
+      ? "a piece's `- ` item goes under its pieces block's line, indented two spaces (`  - heading: …`)"
+      : `${q(p.label)} is no form a slide takes here: a new piece is a text box, a table, a chart, a picture or pieces (the guide's forms)`,
   });
   return null;
 }
