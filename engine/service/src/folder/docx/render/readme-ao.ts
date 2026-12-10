@@ -27,7 +27,7 @@ export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   set_properties: "set the file's properties and language",
 };
 export const TAGS_AO =
-  "A line takes the style named in [ ] at its start, as [Title]; a built-in style the document lacks is added.";
+  "A line takes the style named in [ ] at its start, as [Title]; a built-in one the document lacks is added.";
 /**
  * ao's styles.md shows and takes a style's font, size and colour (diff/styles.ts); its new words show as their line
  * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy). A heading style new to
@@ -38,7 +38,7 @@ export const TAGS_AO =
 export const KEEP_LOOK_AO =
   "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new table like the one above.";
 export const SPACING_AO =
-  "Space paragraphs in styles.md, not with empty lines; an empty line deleted takes its space. A divider is a style's top or bottom rule, never typed characters.";
+  "Space paragraphs in styles.md, not with empty lines; an empty line deleted takes its space. A divider is a style's top or bottom rule, not typed characters.";
 /**
  * ao's lines show a paragraph's own look where it differs from its style's, its indent and tab stops, and a table's
  * column widths, each set there too.
