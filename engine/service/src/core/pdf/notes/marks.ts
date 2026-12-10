@@ -26,7 +26,7 @@ import {
   type MarkPlace,
   type MarkWhere,
 } from "./place.ts";
-import { placePrinted, type PrintedLayout } from "./printed.ts";
+import { placePrinted, type PrintedLayout, type PrintedPlace, type PrintFault } from "./printed.ts";
 import { answeredBox, replyMark } from "./reply.ts";
 
 export type NoteOp = Extract<
@@ -120,6 +120,14 @@ export interface MarkSaid {
   readonly inside: InsideSaid | null;
   /** A printed box's row level with its first line of text, and the other rows it reaches beside (level.ts). */
   readonly level: { readonly row: string | null; readonly beside: readonly string[] } | null;
+  /** A printed box nearer the page's edge or its own text and drawings than printed.ts allows (printed.ts). */
+  readonly fault: FaultSaid | null;
+}
+export interface FaultSaid {
+  readonly edge: number | null;
+  readonly clear: number | null;
+  /** The nearest place clear of both: how far from what the note is about, and the line it sits by. */
+  readonly free: { readonly gap: number; readonly by: string | null } | null;
 }
 export interface InsideSaid {
   readonly kind: PagePlace["kind"];
@@ -148,6 +156,7 @@ export interface Placed {
   readonly laid: PrintedLayout | null;
   readonly inside: InsideLayout | null;
   readonly touches: readonly Touch[];
+  readonly fault: PrintFault | null;
 }
 
 /** An added note's mark placed clear of `taken`, the marks this update already placed on its page. */
@@ -161,7 +170,7 @@ function placeOne(
   if (s.note.op === "reply") {
     const p = replyMark(model, t.page, t.target, taken);
     taken.push(p.box);
-    return { t, place: p, laid: null, inside: null, touches: [] };
+    return { t, place: p, laid: null, inside: null, touches: [], fault: null };
   }
   const inside =
     s.note.printed && t.place !== null ? insideLayout(doc, t.place, s.note.text) : null;
@@ -173,6 +182,7 @@ function placeOne(
       laid: null,
       inside,
       touches: [],
+      fault: null,
     };
   }
   if (s.note.printed) {
@@ -180,7 +190,7 @@ function placeOne(
     // A box no free space holds would cover the page: the note is a sticky note instead, and the receipt says so.
     if (p.place.where !== "over") {
       taken.push(p.place.box);
-      return { t, place: p.place, laid: p.laid, inside: null, touches: [] };
+      return { t, place: p.place, laid: p.laid, inside: null, touches: [], fault: p.fault };
     }
   }
   const icon = { w: FOOT, h: FOOT };
@@ -201,7 +211,7 @@ function placeOne(
     placeMark(model, t.page, t.target, icon, taken);
   taken.push(p.box);
   const where = s.note.printed ? { ...p, where: "as_icon" as const } : p;
-  return { t, place: where, laid: null, inside: null, touches: [] };
+  return { t, place: where, laid: null, inside: null, touches: [], fault: null };
 }
 
 const overlaps = (a: Rect, b: Rect): boolean =>
@@ -258,6 +268,17 @@ export const saidOf = (p: Placed): MarkSaid => ({
           boxes: p.t.place.cells.length,
         },
   level: levelSaid(p),
+  fault:
+    p.fault === null
+      ? null
+      : {
+          edge: p.fault.edge,
+          clear: p.fault.clear,
+          free:
+            p.fault.free === null
+              ? null
+              : { gap: gapTo(p.fault.free, p.t.about), by: lineBy(p.t.page, p.fault.free) },
+        },
 });
 
 /** Where a changed printed note's box went once laid out again for its new text, as a new note's is said. */
@@ -265,7 +286,7 @@ export function movedSaid(
   model: PdfModel,
   page: PageModel,
   target: Rect,
-  placed: { readonly place: MarkPlace; readonly laid: PrintedLayout },
+  placed: PrintedPlace,
 ): MarkSaid {
   const t: Target = { page, target, words: [], about: [target], after: false, place: null };
   const p: Placed = { t, ...placed, inside: null, touches: [] };
