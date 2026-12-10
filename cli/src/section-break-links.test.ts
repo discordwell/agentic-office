@@ -77,7 +77,7 @@ describe("a new section break, and the header and footer each section shows", ()
     // Letters, as Word writes them: section 2's footer is its own, and its line says so.
     const file = wordFileWithParts(
       "Letters.docx",
-      `${para("Dear Ivy,")}${wordEnds("Yours, Maisie", ref("footer", "rIdF1"))}${para("Dear Rob,")}${para("Yours, Maisie")}${last(ref("footer", "rIdF2"))}`,
+      `${para("Dear Ivy,")}${wordEnds("Yours, Maisie", ref("footer", "rIdF1"))}${para("Dear Teo,")}${para("Yours, Maisie")}${last(ref("footer", "rIdF2"))}`,
       [part("footer", "rIdF1", "Ref 0412"), part("footer", "rIdF2", "Ref 0415")],
     );
     await runAo(["open", file], {});
@@ -112,7 +112,7 @@ describe("a new section break, and the header and footer each section shows", ()
     const own = end.replace("] ⟦", " · own footer] ⟦");
     const added = [
       "⟦section break · next page⟧",
-      "Dear Rob,",
+      "Dear Teo,",
       "Yours, Maisie",
       own.replace(END, "section break · next page"),
       "Dear Cara,",
@@ -178,7 +178,7 @@ describe("a new section break, and the header and footer each section shows", ()
   it("a new break right before a kept break line, which would leave a section empty, is refused", async () => {
     // python-docx writes a break in an empty paragraph, Word in the section's last one: two lines of the folder each.
     for (const ends of [`${para("Yours, Maisie")}${pyEnds()}`, wordEnds("Yours, Maisie")]) {
-      const file = wordFile("Letters.docx", `${para("Dear Ivy,")}${ends}${para("Dear Rob,")}`);
+      const file = wordFile("Letters.docx", `${para("Dear Ivy,")}${ends}${para("Dear Teo,")}`);
       await runAo(["open", file], {});
       const kept = bodyLines(file).find((l) => l.includes("⟦section break")) ?? "";
       expect(kept).not.toBe("");
