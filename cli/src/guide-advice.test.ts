@@ -1,4 +1,4 @@
-// What the Word and deck guides tell a model about the words it writes. A point the user must settle goes in the reply,
+// What the Word and deck guides tell a model about the words it writes. Points for the user go in the reply,
 // and in a comment only where comments are asked for or the file is still a draft for review, so a finished file goes
 // out with none; a number and its unit are joined by a no-break space, so no line parts them; a card's words that do
 // not fit stay on slides, as fewer words, two slides or a table, the notes holding what the presenter says; and a
@@ -19,12 +19,14 @@ async function guide(name: string): Promise<string> {
 }
 
 describe("the Word guide", () => {
-  it("sends a point the user must settle to the reply, and keeps comments to a file asked for them or under review", async () => {
+  it("sends points for the user to the reply, comments only where asked or under review, none in a final file", async () => {
     const text = await guide("Memo.docx");
     expect({
-      reply: /point the user must settle goes in your reply/u.test(text),
-      draft: /draft for review/u.test(text),
-      final: /file made final keeps no comment/u.test(text),
+      reply: /Points for the user go in your reply/u.test(text),
+      draft: /comment in the file only if asked, if edits are tracked or on a draft for review/u.test(
+        text,
+      ),
+      final: /none of yours in a final file/u.test(text),
       unasked: /even unasked/u.test(text),
     }).toEqual({ reply: true, draft: true, final: true, unasked: false });
   });

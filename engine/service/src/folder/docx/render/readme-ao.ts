@@ -10,7 +10,7 @@ export const LINES_AO =
   "A line is a paragraph, heading, list item or table row after its {anchor}; a long one goes on in {anchor}+ lines, a new one has none.";
 /** A list's bullet, and a new list's numbers in the form its first line was written (diff/lists.ts typedForm). */
 export const LISTS_AO =
-  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; a list written - a) text or - (i) text keeps that form, and other typed numbers and bullets go.";
+  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; - a) text or - (i) text keeps that form, other typed numbers and bullets go.";
 /** ao's row lines show each cell paragraph after a cell's first behind its {anchor}. */
 export const TABLES_AO =
   "A row line is | cell | cell |, ¶ between a cell's paragraphs, each after the first behind its {anchor}. New row lines where no table is make one; the save adds its ⟦table⟧ line.";
@@ -53,7 +53,7 @@ export const MOVES_AO =
  * in the reply, and in a comment only where the request asks for comments or the document is still under review.
  */
 export const POINT_AO =
-  "A point the user must settle goes in your reply, and in a comment too only if comments are asked for, edits are tracked or the file stays a draft for review; a file made final keeps no comment of yours.";
+  "Points for the user go in your reply; comment in the file only if asked, if edits are tracked or on a draft for review, and leave none of yours in a final file.";
 
 /**
  * Where the body holds a table of contents (core/contents): whether ao keeps it (ao/contents.ts) and it shows its
@@ -80,7 +80,7 @@ export function contentsAo(shown: readonly ContentsShown[]): string[] {
 export const AO_SAVE: readonly string[] = [
   "ao save <file> names each line it cannot write, why, and what to write instead, and writes the rest unless one holds them back; such a line stays as written.",
   "A save lays the folder out again: read just the files its receipt names, never ao open.",
-  "If the file changed on disk, ao save refuses; ao open <file> brings the changes in, keeping your edits. ao undo <file> takes the last save back; ao look <file> draws the pages.",
+  "If the file changed on disk, ao save refuses; ao open brings the changes in, keeping your edits. ao undo takes the last save back; ao look draws the pages.",
   // Said here, where a model reads it, so a new document made from this one leaves this file as it is.
   "A new document in this one's look, this file left as it is: ao new <new.docx> --like <file>.",
   "Your reply is about the document, never about the folder or the save.",
