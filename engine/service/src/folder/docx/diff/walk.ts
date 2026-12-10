@@ -19,7 +19,7 @@ import { newProblems, refusedNew } from "./new-refusal.ts";
 import { problem, SPACER, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable, type TableRun } from "./rows.ts";
-import { keepOf } from "./table-keep.ts";
+import { HEADING_TAG, keepOf } from "./table-keep.ts";
 import { newTable } from "./new-cells.ts";
 import { placeOf } from "./place.ts";
 import type { Entry, Seq } from "./seq.ts";
@@ -76,6 +76,11 @@ class SeqWalk {
           if (block.kind === "heading" && block.headingLevel === level) return block.style;
         return `Heading ${level}`;
       },
+      newHeading: (style) =>
+        HEADING_TAG.test(style) &&
+        ![...this.view.base.blocks.values()].some(
+          ({ block }) => "style" in block && block.style.toLowerCase() === style.toLowerCase(),
+        ),
       listOf: (level) => {
         const p = listPlan(this.seq.entries, k, level);
         if ("like" in p) return { like: p.like };

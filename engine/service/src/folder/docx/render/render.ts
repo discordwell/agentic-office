@@ -174,6 +174,7 @@ export function renderFolder(
     files,
     blocks,
     ownPages: src.ownPages,
+    styleMarks: src.styleMarks,
   };
   const pointing = src.pointing === undefined ? {} : { pointing: src.pointing };
   const spans = src.spans === undefined || src.spans.length === 0 ? {} : { spans: src.spans };

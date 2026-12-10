@@ -120,6 +120,55 @@ it("a heading style the save adds takes the colour and weight of the line it hea
   });
 });
 
+/** Whether the paragraph holding `words` draws bold: its run's own bold, else its style's. */
+function drawsBold(file: string, words: string): boolean {
+  const p = [...mainXml(file).matchAll(/<w:p\b[\s\S]*?<\/w:p>/gu)].find((m) =>
+    m[0].includes(`>${words}<`),
+  )?.[0];
+  const own = /<w:r\b[^>]*>[\s\S]*?<w:b( w:val="(?:0|false)")?\/>/u.exec(p ?? "");
+  if (own !== null) return own[1] === undefined;
+  const style = /<w:pStyle w:val="([^"]*)"/u.exec(p ?? "")?.[1] ?? "Normal";
+  return faceOf(rPrOf(file, style)).bold;
+}
+
+/** Heading 1 as a template gives it, bold and no paragraph of it yet: a serif face, 18 pt, a dark green. */
+const TEMPLATE_BOLD_H1 =
+  '<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:b/><w:color w:val="1E5631"/><w:sz w:val="36"/><w:szCs w:val="36"/>';
+
+for (const [look, rPr] of [
+  ["Word's look", GENERATED_H1],
+  ["a template's bold look", TEMPLATE_BOLD_H1],
+] as const)
+  for (const marks of [false, true])
+    it(`bold lines given an unused Heading 1 in ${look} save ${marks ? "with" : "without"} their ** and draw bold`, async () => {
+      const file = wordFile(
+        "Allotment rules.docx",
+        [
+          para("Sheds", BOLD),
+          para("A shed stands at the back of a plot, no taller than the hedge."),
+          para("Paths", BOLD),
+          para("Keep the paths clear of tools and barrows."),
+        ].join(""),
+      );
+      editStyles(file, (xml) =>
+        xml.replace(
+          /(<w:style [^>]*w:styleId="Heading1"[\s\S]*?<w:rPr>)[\s\S]*?(<\/w:rPr>)/u,
+          `$1${rPr}$2`,
+        ),
+      );
+      expect((await runAo(["open", file], {})).exit).toBe(0);
+      editBody(file, (lines) =>
+        lines.map((l) => {
+          const m = /^(\{[0-9a-z]{6}\}) \*\*(Sheds|Paths)\*\*$/u.exec(l);
+          return m === null ? l : `${m[1]} [Heading 1] ${marks ? `**${m[2]}**` : m[2]}`;
+        }),
+      );
+      const saved = await runAo(["save", file], {});
+      // The save reads each line back as written, or refuses it.
+      expect(saved.exit, saved.text).toBe(0);
+      expect([drawsBold(file, "Sheds"), drawsBold(file, "Paths")]).toEqual([true, true]);
+    });
+
 it("a heading level new to a document whose headings use another level follows those, not the line's look", async () => {
   const file = wordFile(
     "Club guide.docx",

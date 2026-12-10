@@ -174,17 +174,27 @@ function lcs(a: readonly Word[], b: readonly Word[]): [number, number][] {
   return pairs;
 }
 
-/** The marks of each word the agent kept from the base, against the rendering: the first that differs, or null. */
+/**
+ * The marks of each word the agent kept from the base, against the rendering: the first that differs, or null. A mark
+ * the line's style gives once saved (`given`) is not printed, so it is left out on both sides: a style the save first
+ * gives a look may give a mark the words kept by hand.
+ */
 function keptMarks(
   was: readonly InlineToken[] | null,
   wrote: readonly InlineToken[],
   now: readonly InlineToken[],
+  given: readonly Mark[],
 ): string | null {
   if (was === null) return null;
   const [w, a, r] = [wordsOf(was), wordsOf(wrote), wordsOf(now)];
   const kept = new Set(lcs(w, a).flatMap(([i, j]) => (w[i]?.marks === a[j]?.marks ? [j] : [])));
+  const own = (x: Word | undefined): string =>
+    (x?.marks ?? "")
+      .split(",")
+      .filter((m) => !given.includes(m as Mark))
+      .join(",");
   for (const [j, k] of lcs(a, r))
-    if (kept.has(j) && a[j]?.marks !== r[k]?.marks) return `the marks of "${a[j]?.text ?? ""}"`;
+    if (kept.has(j) && own(a[j]) !== own(r[k])) return `the marks of "${a[j]?.text ?? ""}"`;
   return null;
 }
 
@@ -206,6 +216,8 @@ interface Styles {
   readonly was: string | null;
   /** A new line's: the style of the line its [like {anchor}] names, which it takes (read-lines.ts). */
   readonly like?: string | null;
+  /** The rendered block's style's own marks. */
+  readonly marks?: readonly Mark[];
 }
 const factsIn = (meta: readonly string[]): string => meta.filter((m) => FACTS.has(m)).join("·");
 /** The styles a line made a list item takes with no tag of its own, by name in lower case. */
@@ -268,7 +280,7 @@ function differs(
   const tag = tagDiffers({ ...wrote, meta: own }, seen, style);
   if (tag !== null) return tag;
   if (plain(wrote.text, notes.wrote) !== plain(now.text, notes.now)) return "the text";
-  return keptMarks(was?.kind === "block" ? was.text : null, wrote.text, now.text);
+  return keptMarks(was?.kind === "block" ? was.text : null, wrote.text, now.text, style.marks ?? []);
 }
 
 /**
@@ -366,7 +378,11 @@ export function readsAsFolder(
     const b = base?.blocks.get(l.anchor as AnchorId)?.block;
     return b !== undefined && "style" in b ? b.style : null;
   };
-  const styleOf = (l: Shown): Styles => ({ now: styleIn(rendered, l), was: styleIn(before, l) });
+  const styleOf = (l: Shown): Styles => ({
+    now: styleIn(rendered, l),
+    was: styleIn(before, l),
+    marks: rendered.styleMarks?.get(l.anchor as AnchorId) ?? [],
+  });
   const problems: FolderProblem[] = [];
   for (let i = 0; i < Math.max(wrote.length, lines.length); i++) {
     const [a, r] = [wrote[i], lines[i]];

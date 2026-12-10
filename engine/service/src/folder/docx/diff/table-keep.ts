@@ -11,7 +11,8 @@ import type { Entry } from "./seq.ts";
 /** A note of a few lines, as a table's note runs: more words read as text of its own. */
 export const NOTE_WORDS = 50;
 
-const HEADING_TAG = /^(?:heading [1-9]|title)$/iu;
+/** A style name of a heading level or the Title. */
+export const HEADING_TAG: RegExp = /^(?:heading [1-9]|title)$/iu;
 
 /** A heading's line: a # marker, or a tag naming a heading style or the Title. */
 const isHeading = (e: Entry): boolean =>

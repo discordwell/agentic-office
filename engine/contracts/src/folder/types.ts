@@ -87,6 +87,8 @@ export interface FolderBase {
   readonly captions?: readonly AnchorId[];
   /** Each text block's and table's faces, where the folder shows hand-set faces (ao). */
   readonly faces?: ReadonlyMap<AnchorId, LineFaces>;
+  /** Each paragraph's style's own marks, by its anchor: its line prints only marks beyond them. */
+  readonly styleMarks?: ReadonlyMap<AnchorId, readonly Mark[]>;
   /** The lines that point at nothing: a field whose bookmark the file lacks, a break before a blank page (ao). */
   readonly pointing?: readonly Pointing[];
   /** The body's fields over more than one paragraph, each by the blocks it spans (ao). */

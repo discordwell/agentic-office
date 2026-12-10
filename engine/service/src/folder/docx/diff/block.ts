@@ -49,6 +49,8 @@ export interface BlockContext {
   readonly typedMarks: boolean;
   /** A block's faces where the folder shows them (render/faces.ts). */
   readonly faces?: (anchor: AnchorId) => LineFaces | undefined;
+  /** Whether a style is a heading style (Heading 1 to 9, Title) no paragraph of the document has yet. */
+  readonly newHeading?: (style: string) => boolean;
 }
 export interface Outcome {
   readonly changes: FolderChange[];
@@ -150,9 +152,10 @@ export function diffBlock(
       ...(text.marks.length === 0 ? {} : { marks: text.marks }),
       ...(text.fields.length === 0 ? {} : { fields: text.fields }),
     });
-  const all = clears
-    ? [...clearOps(a, ops, now), ...text.ops.filter((o) => o.op !== "format_runs")]
-    : [...ops, ...text.ops];
+  const all =
+    clears || dropsOnNewHeading(ops, text.ops, ctx)
+      ? [...clearOps(a, ops, now, clears), ...text.ops.filter((o) => o.op !== "format_runs")]
+      : [...ops, ...text.ops];
   if (all.length > 0) changes.push({ c: "format", anchor: a, at: now.at, ops: all });
   return { changes, problems: [], notes: [...text.notes] };
 }
@@ -196,14 +199,31 @@ function faceText(
 }
 
 /**
- * A line's operations once its hand-set formatting is cleared: a new style takes the paragraph's own properties
- * off too, its runs' own properties are taken off, then the marks and faces the line shows are put back, since
- * clearing takes them too. A style set again unchanged would be the core's no_change, so a line that keeps its style
- * keeps its paragraph's own spacing.
+ * A line given a heading style no paragraph has yet whose words drop a mark they had: its runs' own look goes, as Word
+ * takes it off a paragraph it gives a style, so a word written plain draws as the style does once the save sets the
+ * style's look (core/ops/first-look.ts). Taking the mark off by hand would turn it off under a style that gives it.
  */
-function clearOps(a: AnchorId, ops: readonly DocOp[], now: BlockLine): DocOp[] {
+function dropsOnNewHeading(
+  ops: readonly DocOp[],
+  textOps: readonly DocOp[],
+  ctx: BlockContext,
+): boolean {
+  const style = ops.find((o) => o.op === "set_style")?.style;
+  const dropped = textOps.some(
+    (o) => o.op === "format_runs" && (o.bold === false || o.italic === false),
+  );
+  return style !== undefined && dropped && ctx.newHeading?.(style) === true;
+}
+
+/**
+ * A line's operations once its hand-set formatting is cleared: a new style takes the paragraph's own properties
+ * off too where `paragraph`, its runs' own properties are taken off, then the marks and faces the line shows are put
+ * back, since clearing takes them too. A style set again unchanged would be the core's no_change, so a line that keeps
+ * its style keeps its paragraph's own spacing.
+ */
+function clearOps(a: AnchorId, ops: readonly DocOp[], now: BlockLine, paragraph: boolean): DocOp[] {
   return [
-    ...ops.map((o) => (o.op === "set_style" ? { ...o, clear: true } : o)),
+    ...ops.map((o) => (o.op === "set_style" && paragraph ? { ...o, clear: true } : o)),
     { op: "format_runs", anchor: a, clear: true },
     ...restoredOps(a, now.meta, now.text),
   ];
