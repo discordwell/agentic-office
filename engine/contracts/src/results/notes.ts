@@ -26,6 +26,12 @@ export function pagesUncheckedText(n: Extract<ReceiptNote, { note: "pages_unchec
   return `the page numbers of ${plural(n.held + n.unnumbered, "entry", "entries")} were not checked: ${why.join("; ")}`;
 }
 
+/** "widened with the text, 481.9 pt → 498.6 pt, each column keeping its share": a table a page change took along. */
+export function refitText(n: Extract<ReceiptNote, { note: "table_refit" }>): string {
+  const pt = (x: number): string => `${Math.round(x * 10) / 10} pt`;
+  return `${n.now > n.was ? "widened" : "narrowed"} with the text, ${pt(n.was)} → ${pt(n.now)}, each column keeping its share`;
+}
+
 /** "the new table after {x} has table style "Grid Table Light" and...; its cells are "Normal", Arial, 10 pt". */
 function tableLookText(n: Extract<ReceiptNote, { note: "table_look" }>): string {
   const style = n.style === null ? "no table style" : `table style "${n.style}"`;
@@ -186,5 +192,7 @@ export function noteText(n: ReceiptNote): string {
       return `note: ${pagesUncheckedText(n)}`;
     case "thread_moved":
       return threadMovedText(n);
+    case "table_refit":
+      return `note: table {${n.anchor}} ${refitText(n)}, as its section's text width changed`;
   }
 }

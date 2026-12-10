@@ -1,7 +1,8 @@
 // What a save proves it left as it was, from v1's surface facts over every batch's receipt: a story or part is
 // unchanged only when every receipt proves it so. "Every other block" is said unless a table row or column came or
-// went, which changes its table: a block that came or went moves the lines after it, which `rewritten` names, and
-// changes no other block. A comment is said only when its block did not change.
+// went, which changes its table, or a page change took a table with it, which changes its rows' cells: a block that
+// came or went moves the lines after it, which `rewritten` names, and changes no other block. A comment is said only
+// when its block did not change.
 import type { Applied } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange, Unchanged } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
@@ -45,12 +46,13 @@ export function unchangedOf(
   );
   const headers = stories.filter(isHeaderFooter);
   return {
-    everyOtherBlock: changes.every(
-      (c) =>
-        c.c !== "rows" &&
-        c.c !== "column" &&
-        (c.c !== "deleted" || c.anchors.every((a) => base.blocks.get(a)?.block.kind !== "row")),
-    ),
+    everyOtherBlock:
+      changes.every(
+        (c) =>
+          c.c !== "rows" &&
+          c.c !== "column" &&
+          (c.c !== "deleted" || c.anchors.every((a) => base.blocks.get(a)?.block.kind !== "row")),
+      ) && receipts.every((r) => r.notes.every((n) => n.note !== "table_refit")),
     headersFooters: headers.length > 0 && headers.every((s) => proven(`story:${s}`)),
     footnotes: proven("story:fn") ? notes.footnotes : 0,
     endnotes: proven("story:en") ? notes.endnotes : 0,

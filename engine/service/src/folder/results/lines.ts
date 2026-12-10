@@ -15,7 +15,7 @@ import type {
   LineAt,
   Where,
 } from "@agentic-office/contracts/folder";
-import { decisionLine } from "@agentic-office/contracts/results";
+import { decisionLine, refitText } from "@agentic-office/contracts/results";
 import type {
   AnchorId,
   CommentOp,
@@ -47,14 +47,25 @@ function sectionWords(op: SetSection): string {
   const turned = op.orientation !== undefined && op.margins === undefined;
   const setup = setupSaid(rest);
   const margins = turned ? ", the margins turned with the page" : "";
-  // core/ops/section-tables.ts: a change of the text's width takes the section's tables with it.
-  const sides = op.margins?.left !== undefined || op.margins?.right !== undefined;
-  const across = op.orientation !== undefined || op.paper !== undefined || sides;
-  const tables = across
-    ? "; each of its tables no wider than its text keeps its share of the text's new width"
-    : "";
-  const page = setup === "" ? [] : [`page setup of its section: ${setup}${margins}${tables}`];
+  const page = setup === "" ? [] : [`page setup of its section: ${setup}${margins}`];
   return [...page, ...ownWords(own)].join("; ");
+}
+
+/**
+ * Each table a change of its section's text width took with it (core/ops/section-tables.ts), a line each at its
+ * ⟦table⟧ line, so the count and "every other block" stay true.
+ */
+export function refitLines(
+  receipts: readonly Applied[],
+  lineOf: (anchor: AnchorId) => LineAt | null,
+): ChangeLine[] {
+  return receipts.flatMap((r) =>
+    r.notes.flatMap((n): ChangeLine[] => {
+      const at = n.note === "table_refit" ? lineOf(n.anchor) : null;
+      if (n.note !== "table_refit" || at === null) return [];
+      return [{ k: "op", at, anchor: n.anchor, words: `the table ${refitText(n)}`, landed: null }];
+    }),
+  );
 }
 
 /**

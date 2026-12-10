@@ -38,7 +38,7 @@ export { renderSheetCreated } from "./sheet-create.ts";
 export { renderSheetRefusal, sheetTurnLine } from "./sheet-refusal.ts";
 export { contentText, renderSheetWriteResult } from "./sheet-write.ts";
 export { sheetNoteText } from "../sheet/receipt-notes.ts";
-export { pagesUncheckedText } from "./notes.ts";
+export { pagesUncheckedText, refitText } from "./notes.ts";
 export { reasonLines } from "./reason.ts";
 export { noteLines, pageLines, renderDocRender } from "./render.ts";
 export { retryFor } from "./retry.ts";

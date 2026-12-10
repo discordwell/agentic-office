@@ -21,7 +21,7 @@ import { foldMap } from "@agentic-office/contracts/fold";
 import { builtBody, differLine, openText, recordedAs } from "@agentic-office/contracts/results";
 import type { AnchorId, ChangeMode } from "@agentic-office/types";
 import { lineOf } from "../docx/plan/lines.ts";
-import { changeLines, decidedLines, type LineFacts } from "./lines.ts";
+import { changeLines, decidedLines, refitLines, type LineFacts } from "./lines.ts";
 import { unchangedOf } from "./unchanged.ts";
 
 export { atomName, keptOf } from "./lines.ts";
@@ -123,6 +123,15 @@ function rewrittenOf(
   return [...files].map(([file, lines]) => ({ file, lines }));
 }
 
+/** Where a block's line is in the files as the agent left them, else in the base. */
+function agentLine(f: SaveFacts, anchor: AnchorId): LineAt | null {
+  for (const [file, text] of f.agent) {
+    const k = text.split("\n").findIndex((l) => l.startsWith(`{${anchor}}`));
+    if (k >= 0) return { file, line: k + 1 };
+  }
+  return f.base.blocks.get(anchor)?.at ?? null;
+}
+
 /** A format change on a block whose text also changed is one change of the line. */
 function counted(changes: readonly FolderChange[]): number {
   const texts = new Set(changes.flatMap((c) => (c.c === "text" ? [c.anchor] : [])));
@@ -199,15 +208,16 @@ function builtOf(finish: Extract<SaveResult, { outcome: "applied" }>["finish"]) 
 
 function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied" }>): SaveReport {
   const w = writtenParts(f, r.receipts, r.rewritten);
+  const refit = refitLines(r.receipts, (a) => agentLine(f, a));
   return {
     outcome: "applied",
     replayed: r.replayed,
-    changes: counted(f.changes),
+    changes: counted(f.changes) + refit.length,
     draft: w.draft,
     mode: w.mode,
     author: w.author,
     kinds: w.kinds,
-    lines: f.changes.flatMap((c, k) => changeLines(w.facts, c, k)),
+    lines: [...f.changes.flatMap((c, k) => changeLines(w.facts, c, k)), ...refit],
     marks: r.notes.flatMap((n) => (n.note === "marks_given" ? [n] : [])),
     notes: r.notes,
     looks: r.receipts.flatMap((x) => x.notes.filter((n) => LOOKS.has(n.note))),
@@ -233,14 +243,18 @@ function heldOf(f: SaveFacts, outcomes: readonly ChangeOutcome[]): Held[] {
 function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial" }>): SaveReport {
   const w = writtenParts(f, r.receipts, r.rewritten);
   const done = new Set(r.changes.flatMap((o) => (o.state === "applied" ? [o.change] : [])));
+  const refit = refitLines(r.receipts, (a) => agentLine(f, a));
   return {
     outcome: "partial",
-    changes: counted(f.changes.filter((_, k) => done.has(k))),
+    changes: counted(f.changes.filter((_, k) => done.has(k))) + refit.length,
     draft: w.draft,
     mode: w.mode,
     author: w.author,
     kinds: w.kinds,
-    lines: f.changes.flatMap((c, k) => (done.has(k) ? changeLines(w.facts, c, k) : [])),
+    lines: [
+      ...f.changes.flatMap((c, k) => (done.has(k) ? changeLines(w.facts, c, k) : [])),
+      ...refit,
+    ],
     notes: r.notes,
     rewritten: w.rewritten,
     problems: r.problems,

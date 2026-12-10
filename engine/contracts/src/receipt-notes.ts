@@ -133,6 +133,13 @@ export type ReceiptNote =
       /** The first row made to repeat at the top of each page, or made not to. */
       readonly header?: boolean;
     }
+  /** A table a change of its section's text width took with it, each column keeping its share: its width in points. */
+  | {
+      readonly note: "table_refit";
+      readonly anchor: AnchorId;
+      readonly was: number;
+      readonly now: number;
+    }
   /** A new table's look as written: its style, its borders in words, its cells' style, face and size. */
   | {
       readonly note: "table_look";
@@ -271,6 +278,12 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     borders: z.string(),
     rows: opt(z.strictObject({ count: z.number().int().min(1), whole: z.boolean() })),
     header: opt(z.boolean()),
+  }),
+  z.strictObject({
+    note: z.literal("table_refit"),
+    anchor: AnchorIdSchema,
+    was: z.number(),
+    now: z.number(),
   }),
   z.strictObject({
     note: z.literal("table_look"),
