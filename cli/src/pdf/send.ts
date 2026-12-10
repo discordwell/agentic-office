@@ -1,7 +1,7 @@
-// A save's writes: the changed fields as one pdf.fill and the notes as one pdf.annotate, in the turn the save runs.
-// A refusal that names one line drops that line, with its reason, and the rest goes again; one that names none holds
-// for every line. Two boxes of one choice, one ticked and one unticked, are one write: the tick unticks the other,
-// so the untick is written with it.
+// A save's writes: the changed fields as one pdf.fill, the notes as one pdf.annotate and the stamps as another, in the
+// turn the save runs. A refusal that names one line drops that line, with its reason, and the rest goes again; one that
+// names none holds for every line; the stamps go whole or not at all. Two boxes of one choice, one ticked and one
+// unticked, are one write: the tick unticks the other, so the untick is written with it.
 import type { PdfApplied, Refused, RefusalReason } from "@agentic-office/contracts";
 import { renderRefusal } from "@agentic-office/contracts/results";
 import {
@@ -20,6 +20,8 @@ export interface Sent<T> {
     readonly item: T;
     readonly reason: RefusalReason;
     readonly engine: string;
+    /** The line whose refusal held this one, in a write that goes whole or not at all; null when it was refused. */
+    readonly by: T | null;
   }[];
   /** A line written with another's write, as an untick with the tick of its choice. */
   readonly folded: readonly { readonly item: T; readonly with: T }[];
@@ -75,6 +77,8 @@ async function sendAll<T>(
     readonly input: (items: readonly T[], base: number) => object;
     readonly key: (t: T) => SentKey;
     readonly value: (t: T) => unknown;
+    /** One refused line holds the rest: the write goes whole or not at all. */
+    readonly whole: boolean;
   },
 ): Promise<Sent<T>> {
   let left = [...items];
@@ -94,22 +98,50 @@ async function sendAll<T>(
     const k = off ?? lineNamed(r, left.map(how.key));
     const hit = k === null ? undefined : left[k];
     if (hit === undefined) {
-      refused.push(...left.map((item) => ({ item, reason: r, engine })));
+      refused.push(...left.map((item) => ({ item, reason: r, engine, by: null })));
       return { applied: null, sent: [], refused, folded, draft };
     }
     if (other !== undefined) folded.push({ item: hit, with: other });
-    else refused.push({ item: hit, reason: r, engine });
+    else refused.push({ item: hit, reason: r, engine, by: null });
     left = left.filter((x) => x !== hit);
+    if (how.whole) {
+      refused.push(...left.map((item) => ({ item, reason: r, engine, by: hit })));
+      return { applied: null, sent: [], refused, folded, draft };
+    }
   }
   return { applied: null, sent: [], refused, folded, draft };
 }
 
 export const sendFills = (t: PdfTurn, fills: readonly Fill[], draft: number): Promise<Sent<Fill>> =>
-  sendAll(t, "pdf.fill", fills, draft, { input: fillInput, key: keyOfFill, value: (f) => f.value });
+  sendAll(t, "pdf.fill", fills, draft, {
+    input: fillInput,
+    key: keyOfFill,
+    value: (f) => f.value,
+    whole: false,
+  });
+
+const annotate = (
+  t: PdfTurn,
+  items: readonly NoteChange[],
+  draft: number,
+  whole: boolean,
+): Promise<Sent<NoteChange>> =>
+  sendAll(t, "pdf.annotate", items, draft, {
+    input: noteInput,
+    key: keyOfNote,
+    value: () => null,
+    whole,
+  });
 
 export const sendNotes = (
   t: PdfTurn,
   notes: readonly NoteChange[],
   draft: number,
-): Promise<Sent<NoteChange>> =>
-  sendAll(t, "pdf.annotate", notes, draft, { input: noteInput, key: keyOfNote, value: () => null });
+): Promise<Sent<NoteChange>> => annotate(t, notes, draft, false);
+
+/** Stamps go together or not at all, so no stamp is taken out while the text that replaces it is refused. */
+export const sendStamps = (
+  t: PdfTurn,
+  stamps: readonly NoteChange[],
+  draft: number,
+): Promise<Sent<NoteChange>> => annotate(t, stamps, draft, true);

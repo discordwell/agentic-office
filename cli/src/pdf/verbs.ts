@@ -35,7 +35,7 @@ import {
 import { carriedOver, drawnLines, keptLines, openedLines } from "./lines.ts";
 import { drawPages } from "./look.ts";
 import { pdfReceipt } from "./receipt.ts";
-import { sendFills, sendNotes } from "./send.ts";
+import { sendFills, sendNotes, sendStamps } from "./send.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
 const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
@@ -186,7 +186,7 @@ async function saved(
     const fills = await sendFills(t, fd.fills, read.projection.facts.draft);
     const notes = await sendNotes(t, [...fd.places, ...nd.notes], fills.draft);
     // Stamps go in a call of their own: a file a signature covers refuses them all, and its notes still go.
-    const stamps = await sendNotes(t, nd.stamps, notes.draft);
+    const stamps = await sendStamps(t, nd.stamps, notes.draft);
     await t.s.closeTurn("end_of_turn");
     const x = await wholeProjection(t);
     await t.close([before]);

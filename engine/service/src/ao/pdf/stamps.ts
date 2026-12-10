@@ -117,7 +117,6 @@ function stampOf(
   }
   if (at === null)
     return "it names no place: write one of top left, top centre, top right, middle left, centre, middle right, bottom left, bottom centre, bottom right";
-  if (size < 4 || size > 72) return `its size, ${size} pt, is not from 4 to 72 pt`;
   const all = pages === "all pages";
   const list = all
     ? "all"
@@ -172,8 +171,10 @@ export interface LaidStamps {
 }
 
 /**
- * notes.md's stamp lines against the layout's: a line that prints what a laid-out stamp does leaves it; any other is
- * a stamp to print; a laid-out stamp no line prints is taken out.
+ * notes.md's stamp lines against the layout's: a line as the layout wrote it is its stamp, never read again, so a
+ * stamp another tool drew in a way ao would not stays as it is; a line that prints what a laid-out stamp does leaves
+ * it; any other is a stamp to print; a laid-out stamp no line prints is taken out. A save prints its stamps whole or
+ * not at all: a line that is not a stamp line holds every change of the others.
  */
 export function stampsDiff(
   lines: readonly { readonly line: number; readonly text: string }[],
@@ -182,7 +183,12 @@ export function stampsDiff(
   const kept = new Set<StampEntry>();
   const stamps: NoteChange[] = [];
   const problems: Problem[] = [];
-  for (const { line, text } of lines) {
+  const changed = lines.filter(({ text }) => {
+    const e = laid.entries.find((x) => !kept.has(x) && x.line === text.trim());
+    if (e !== undefined) kept.add(e);
+    return e === undefined;
+  });
+  for (const { line, text } of changed) {
     const s = stampOf(text.trim(), laid.of);
     if (typeof s === "string") {
       problems.push({ file: "notes.md", line, name: "stamp line", why: s });
@@ -209,5 +215,14 @@ export function stampsDiff(
       file: "notes.md",
       place: null,
     });
-  return { stamps, problems };
+  const first = problems[0]?.line;
+  if (first === undefined) return { stamps, problems };
+  const why = `not written: a save prints its stamps together or not at all, and line ${first} is not a stamp line`;
+  return {
+    stamps: [],
+    problems: [
+      ...problems,
+      ...stamps.map((c) => ({ file: "notes.md" as const, line: c.line, name: c.name, why })),
+    ],
+  };
 }

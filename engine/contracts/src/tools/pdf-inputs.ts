@@ -194,7 +194,8 @@ const stampInput = opt(
     pages,
     at: z.enum(STAMP_PLACES),
     numbered: opt(z.boolean()),
-    size: opt(z.number().min(4).max(72)),
+    // A stamp prints at 4 to 72 pt (core/pdf/stamp/resolve.ts); another tool's, which an unstamp names, at any size.
+    size: opt(z.number().positive()),
   }),
 );
 export const PdfAnnotateInputSchema: Schema<PdfAnnotateInput> = z.strictObject({
