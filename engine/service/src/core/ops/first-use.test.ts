@@ -36,6 +36,7 @@ describe("a style's first use", () => {
         // Heading 1 is new to the file and its lines are set apart by bold: it takes their look, in the body's font.
         draws: "Calibri 16 pt bold black",
         was: "Calibri 12 pt bold black",
+        defined: "Calibri Light 16 pt colour 2F5496",
       },
     ]);
   });
