@@ -84,7 +84,9 @@ export function restyleTo(
   const face = bodyFont(sheet);
   const bold = (now.b === true) !== look.bold ? look.bold : undefined;
   const colour =
-    (black(now.color) ? null : (now.color ?? null)) !== look.color ? (look.color ?? "auto") : undefined;
+    (black(now.color) ? null : (now.color ?? null)) !== look.color
+      ? (look.color ?? "auto")
+      : undefined;
   const font = face !== undefined && now.font !== face ? face : undefined;
   if (bold === undefined && colour === undefined && font === undefined) return null;
   const run: RunProps = {
@@ -92,7 +94,15 @@ export function restyleTo(
     ...(colour === undefined ? {} : { color: colour }),
     ...(font === undefined
       ? {}
-      : { font, fonts: { ascii: { face: font }, hAnsi: { face: font }, eastAsia: { face: font }, cs: { face: font } } }),
+      : {
+          font,
+          fonts: {
+            ascii: { face: font },
+            hAnsi: { face: font },
+            eastAsia: { face: font },
+            cs: { face: font },
+          },
+        }),
   };
   return {
     run,

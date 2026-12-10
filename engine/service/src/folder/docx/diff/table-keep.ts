@@ -20,14 +20,20 @@ const isHeading = (e: Entry): boolean =>
 
 /** A short paragraph's line: no heading, no list item, a few words. */
 function isNote(e: Entry | undefined): boolean {
-  if (e === undefined || e.refused || e.line.kind !== "block" || e.line.marker !== null) return false;
+  if (e === undefined || e.refused || e.line.kind !== "block" || e.line.marker !== null)
+    return false;
   if (isHeading(e)) return false;
-  const words = tokensMatchText(e.line.text).split(/\s+/u).filter((w) => w !== "").length;
+  const words = tokensMatchText(e.line.text)
+    .split(/\s+/u)
+    .filter((w) => w !== "").length;
   return words > 0 && words <= NOTE_WORDS;
 }
 
 /** The keep of a new table whose lines end before entry `end`: whole, and with the note after it where one follows. */
-export function keepOf(entries: readonly Entry[], end: number): Pick<NewBlock, "kept" | "withNext"> {
+export function keepOf(
+  entries: readonly Entry[],
+  end: number,
+): Pick<NewBlock, "kept" | "withNext"> {
   const after = entries[end + 1];
   const closes = after === undefined || isHeading(after) || isSectionLine(after.line);
   return { kept: true, ...(isNote(entries[end]) && closes ? { withNext: true as const } : {}) };

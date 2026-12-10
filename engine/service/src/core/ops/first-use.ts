@@ -56,9 +56,7 @@ export function withBuiltin(
   s: BuiltinStyle,
   hand: HandLook | null = null,
 ): StyleSheet {
-  const parsed = tokenizeXml(
-    `<w:styles xmlns:w="${W}">${builtinXml(sheet, s, hand)}</w:styles>`,
-  );
+  const parsed = tokenizeXml(`<w:styles xmlns:w="${W}">${builtinXml(sheet, s, hand)}</w:styles>`);
   if (!parsed.ok) return sheet;
   const def = readStyles(nameElements(parsed.tokens)).byId.get(s.id);
   return def === undefined ? sheet : { ...sheet, byId: new Map([...sheet.byId, [s.id, def]]) };

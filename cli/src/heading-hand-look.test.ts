@@ -82,9 +82,16 @@ it("a heading style the file defines but no line uses takes the bold black look 
     font: "Calibri",
     half: "32",
   });
-  expect(faceOf(rPrOf(file, "Title"))).toEqual({ bold: true, colour: null, font: null, half: "56" });
+  expect(faceOf(rPrOf(file, "Title"))).toEqual({
+    bold: true,
+    colour: null,
+    font: null,
+    half: "56",
+  });
   // The receipt says the look the line had before the save, not the cleared one.
-  expect(saved.text).toMatch(/Heading 1 is new to this document: [^;]*; \{\w+\} was [^;]*16 pt bold/u);
+  expect(saved.text).toMatch(
+    /Heading 1 is new to this document: [^;]*; \{\w+\} was [^;]*16 pt bold/u,
+  );
 });
 
 it("a heading style the save adds takes the colour and weight of the line it heads, its size Word's", async () => {
@@ -97,7 +104,9 @@ it("a heading style the save adds takes the colour and weight of the line it hea
       para("Boats moor at the east pontoon."),
     ].join(""),
   );
-  editStyles(file, (xml) => xml.replace(/<w:style [^>]*w:styleId="Heading2"[\s\S]*?<\/w:style>/u, ""));
+  editStyles(file, (xml) =>
+    xml.replace(/<w:style [^>]*w:styleId="Heading2"[\s\S]*?<\/w:style>/u, ""),
+  );
   expect((await runAo(["open", file], {})).exit).toBe(0);
   editBody(file, retagged([["Heading 2", "Moorings"]]));
   const saved = await runAo(["save", file], {});
@@ -123,10 +132,7 @@ it("a heading level new to a document whose headings use another level follows t
   );
   const blue = '<w:color w:val="2F5496"/>';
   editStyles(file, (xml) =>
-    xml.replace(
-      /(<w:style [^>]*w:styleId="Heading[12]"[\s\S]*?<w:rPr>)/gu,
-      `$1${blue}`,
-    ),
+    xml.replace(/(<w:style [^>]*w:styleId="Heading[12]"[\s\S]*?<w:rPr>)/gu, `$1${blue}`),
   );
   expect((await runAo(["open", file], {})).exit).toBe(0);
   editBody(file, retagged([["Heading 2", "Moorings"]]));

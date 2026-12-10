@@ -333,7 +333,8 @@ function resolveTable(
   const copied = copiesIn(c, t, op.blocks);
   if (!copied.ok) return copied;
   // A note kept with the table is about three lines more on its page.
-  const kept = b.kept === true && fitsOnPage(c, b.rows, look.value.look, b.withNext === true ? 3 : 0);
+  const kept =
+    b.kept === true && fitsOnPage(c, b.rows, look.value.look, b.withNext === true ? 3 : 0);
   return found({
     ...copied.value,
     k: "table",

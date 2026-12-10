@@ -32,7 +32,11 @@ describe("the help ao writes", () => {
     expect((await runAo(["open", file], {})).exit).toBe(0);
     const guide = read(`${file}.ao`, "README.md");
     const help = read(`${file}.ao`, "styles.md").split("\n")[1] ?? "";
-    expect({ hex: HEX.test(guide), face: FACES.test(guide), size: /\d+ pt\b/u.test(guide) }).toEqual({
+    expect({
+      hex: HEX.test(guide),
+      face: FACES.test(guide),
+      size: /\d+ pt\b/u.test(guide),
+    }).toEqual({
       hex: false,
       face: false,
       size: false,

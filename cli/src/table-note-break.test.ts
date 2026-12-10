@@ -46,7 +46,10 @@ describe("a note a page break parts from its table", () => {
   it("is not named when more text follows it before the next heading, or when it runs long", () => {
     const more = ["{ppppp2} Ask the desk lead for the spare key.", ...KEYS];
     expect(wordPages(pages(NOTE), [1, 2], folderOf(lines(NOTE, more))).breaks).toEqual([]);
-    const long = Array.from({ length: 8 }, () => "Swap a shift with a friend and tell the desk.").join(" ");
+    const long = Array.from(
+      { length: 8 },
+      () => "Swap a shift with a friend and tell the desk.",
+    ).join(" ");
     expect(wordPages(pages(long), [1, 2], folderOf(lines(long, KEYS))).breaks).toEqual([]);
   });
 

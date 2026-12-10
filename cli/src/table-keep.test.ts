@@ -10,7 +10,10 @@ afterEach(removeCopies);
 
 const para = (text: string, style?: string): string =>
   `<w:p>${style === undefined ? "" : `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>`}<w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
-const LONG_NOTE = Array.from({ length: 12 }, () => "Swap a shift with a friend and tell the desk.").join(" ");
+const LONG_NOTE = Array.from(
+  { length: 12 },
+  () => "Swap a shift with a friend and tell the desk.",
+).join(" ");
 
 /** A rota file: a heading, a line to write the table after, a note, the next heading and its text. */
 function rota(note: string): string {
@@ -32,7 +35,10 @@ const withRows = (after: string, rows: readonly string[]) => (lines: string[]) =
   return [...lines.slice(0, at + 1), ...rows, ...lines.slice(at + 1)];
 };
 const row = (k: number): string => `| Desk ${k} | ${9 + (k % 8)}:00 | Volunteer ${k} |`;
-const rows = (n: number): string[] => ["| Desk | Opens | Who |", ...Array.from({ length: n }, (_, k) => row(k + 1))];
+const rows = (n: number): string[] => [
+  "| Desk | Opens | Who |",
+  ...Array.from({ length: n }, (_, k) => row(k + 1)),
+];
 
 /** Whether each row of the saved table keeps with the next: every paragraph of the row does. */
 function keeps(file: string): boolean[] {

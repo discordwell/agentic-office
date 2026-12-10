@@ -273,7 +273,11 @@ export function strandedNotes(
     // A long line goes on in {anchor}+ lines of its anchor.
     const own = lines.filter((l) => l.anchor === note.anchor);
     const next = lines.slice(s.first + 1).find((l) => l.anchor !== note.anchor);
-    if (note.heading === true || note.item === true || (next !== undefined && next.heading !== true))
+    if (
+      note.heading === true ||
+      note.item === true ||
+      (next !== undefined && next.heading !== true)
+    )
       return;
     const words = own.flatMap((l) => l.words.split(" ")).filter((w) => w !== "").length;
     const top = lines.findIndex((l) => l.row?.table === table);

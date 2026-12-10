@@ -34,7 +34,8 @@ function pointsOf(c: Context, look: TableLook): number {
   const sz = look.cell.run.find((x) => x.name === "w:sz")?.xml ?? "";
   const named = Number(/w:val="(\d+)"/u.exec(sz)?.[1]);
   const body = Number(effectiveProps(c.wdoc.sheet, c.wdoc.sheet.defaultParagraph, null, {}).sz);
-  const half = Number.isFinite(named) && named > 0 ? named : Number.isFinite(body) && body > 0 ? body : 22;
+  const half =
+    Number.isFinite(named) && named > 0 ? named : Number.isFinite(body) && body > 0 ? body : 22;
   return half / 2;
 }
 

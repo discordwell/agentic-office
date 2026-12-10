@@ -37,9 +37,10 @@ describe("the Word guide", () => {
   it("writes what the file's own rule settles in a clash and says why, leaves out and asks only an open choice, and leaves no required field on its placeholder", async () => {
     const text = await guide("Memo.docx");
     expect({
-      settled: /the file's rule settles a clash with the request, write its answer and say why/u.test(
-        text,
-      ),
+      settled:
+        /the file's rule settles a clash with the request, write its answer and say why/u.test(
+          text,
+        ),
       open: /where the choice is open, leave that part out and ask/u.test(text),
       placeholder: /No required field keeps its placeholder/u.test(text),
     }).toEqual({ settled: true, open: true, placeholder: true });
