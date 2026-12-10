@@ -135,16 +135,25 @@ it("a page change that widens no table says nothing of tables, and every other b
   expect(saved.text).toContain("every other block");
 });
 
-it("a table in a content control keeps its share of the text's width as the others do", async () => {
-  const control = `<w:sdt><w:sdtPr><w:id w:val="4242"/></w:sdtPr><w:sdtContent>${table(FULL)}</w:sdtContent></w:sdt>`;
+it("the tables a content control holds keep their share of the text's width as the others do", async () => {
+  const control = `<w:sdt><w:sdtPr><w:id w:val="4242"/></w:sdtPr><w:sdtContent>${table(FULL)}${table(HALF)}</w:sdtContent></w:sdt>`;
   const file = wordFile("Guide.docx", [para("The kit"), control, para("End")].join(""));
   await runAo(["open", file], {});
+  const at = bodyLines(file).findIndex((l) => l.includes("content control")) + 1;
   editBody(file, toLetter);
   const saved = await runAo(["save", file], {});
   expect(saved.exit).toBe(0);
-  const [held] = tablesOf(file);
-  expect(sum(held?.grid ?? [])).toBe(LETTER_TEXT);
-  for (const r of held?.rows ?? []) expect(sum(r)).toBe(LETTER_TEXT);
+  const [full, half] = tablesOf(file);
+  expect(sum(full?.grid ?? [])).toBe(LETTER_TEXT);
+  for (const r of full?.rows ?? []) expect(sum(r)).toBe(LETTER_TEXT);
+  expect(Math.abs(sum(half?.grid ?? []) / LETTER_TEXT - sum(HALF) / A4_TEXT)).toBeLessThan(
+    1 / LETTER_TEXT,
+  );
+  // Each at the control's line, which stands for what it holds.
+  expect(saved.text).toContain("Saved Guide.docx: 3 changes,");
+  expect(saved.text.match(new RegExp(`body\\.md line ${at}: its table widened`, "gu"))).toHaveLength(
+    2,
+  );
 });
 
 /** The w:tbl element whose cells hold `word`. */

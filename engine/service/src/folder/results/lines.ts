@@ -53,9 +53,10 @@ function sectionWords(op: SetSection): string {
 
 /**
  * Each table a change of its section's text width took with it (core/ops/section-tables.ts), a line each at its
- * ⟦table⟧ line, in the save's count.
+ * ⟦table⟧ line, or the line of the content control that holds it, in the save's count.
  */
 export function refitLines(
+  base: FolderBase,
   receipts: readonly Applied[],
   lineOf: (anchor: AnchorId) => LineAt | null,
 ): ChangeLine[] {
@@ -63,7 +64,8 @@ export function refitLines(
     r.notes.flatMap((n): ChangeLine[] => {
       const at = n.note === "table_refit" ? lineOf(n.anchor) : null;
       if (n.note !== "table_refit" || at === null) return [];
-      return [{ k: "op", at, anchor: n.anchor, words: `the table ${refitText(n)}`, landed: null }];
+      const what = base.blocks.get(n.anchor)?.block.kind === "table" ? "the table" : "its table";
+      return [{ k: "op", at, anchor: n.anchor, words: `${what} ${refitText(n)}`, landed: null }];
     }),
   );
 }

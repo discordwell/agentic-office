@@ -208,7 +208,7 @@ function builtOf(finish: Extract<SaveResult, { outcome: "applied" }>["finish"]) 
 
 function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied" }>): SaveReport {
   const w = writtenParts(f, r.receipts, r.rewritten);
-  const refit = refitLines(r.receipts, (a) => agentLine(f, a));
+  const refit = refitLines(f.base, r.receipts, (a) => agentLine(f, a));
   return {
     outcome: "applied",
     replayed: r.replayed,
@@ -243,7 +243,7 @@ function heldOf(f: SaveFacts, outcomes: readonly ChangeOutcome[]): Held[] {
 function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial" }>): SaveReport {
   const w = writtenParts(f, r.receipts, r.rewritten);
   const done = new Set(r.changes.flatMap((o) => (o.state === "applied" ? [o.change] : [])));
-  const refit = refitLines(r.receipts, (a) => agentLine(f, a));
+  const refit = refitLines(f.base, r.receipts, (a) => agentLine(f, a));
   return {
     outcome: "partial",
     changes: counted(f.changes.filter((_, k) => done.has(k))) + refit.length,

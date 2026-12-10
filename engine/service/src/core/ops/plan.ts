@@ -99,11 +99,14 @@ function constructOverlap(plans: readonly Plan[]): RefusalReason | null {
 function overlap(plans: readonly Plan[]): RefusalReason | null {
   const constructs = constructOverlap(plans);
   if (constructs !== null) return constructs;
-  const seen = new Map<AnchorId, { index: number; regions: readonly Region[] | null }>();
+  const seen = new Map<
+    AnchorId,
+    { index: number; regions: readonly Region[] | null; table?: number }
+  >();
   for (const p of plans) {
     // A replacement that joins or splits paragraphs takes its blocks whole.
     const whole = p.k === "replace" && (p.joined !== undefined || p.paragraphs !== undefined);
-    const touches =
+    const touches: { anchor: AnchorId; regions: readonly Region[] | null; table?: number }[] =
       p.k === "replace"
         ? [
             { anchor: p.target.anchor, regions: whole ? null : p.regions },
@@ -114,13 +117,18 @@ function overlap(plans: readonly Plan[]): RefusalReason | null {
               ...p.targets.map((t) => ({ anchor: t.target.anchor, regions: null })),
               ...tableTouches(p),
             ]
-          : p.k === "tablefmt" || p.k === "section"
-            ? [{ anchor: p.anchor, regions: null }]
-            : [];
+          : p.k === "tablefmt"
+            ? [{ anchor: p.anchor, regions: null, table: p.table }]
+            : p.k === "section"
+              ? [{ anchor: p.anchor, regions: null }]
+              : [];
     for (const t of touches) {
       const prior = seen.get(t.anchor);
+      // Two tables one content control holds, refit under its anchor (section-tables.ts), are two places.
+      const apart = prior?.table !== undefined && t.table !== undefined && prior.table !== t.table;
       const clash =
         prior !== undefined &&
+        !apart &&
         (prior.regions === null ||
           t.regions === null ||
           prior.regions.some((a) => t.regions?.some((b) => overlapping(a, b))));
@@ -129,6 +137,7 @@ function overlap(plans: readonly Plan[]): RefusalReason | null {
       seen.set(t.anchor, {
         index: p.index,
         regions: prior === undefined ? t.regions : [...(prior.regions ?? []), ...(t.regions ?? [])],
+        ...(t.table === undefined ? {} : { table: t.table }),
       });
     }
   }

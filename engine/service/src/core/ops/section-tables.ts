@@ -1,18 +1,27 @@
 // A section's tables when a set_section changes the width of its text: each body table of the section no wider than
 // the old text keeps its share of the new, so a table that filled the text fills it still. Written as a set_table of
 // the table's widths (table-format.ts) under the section's own op, with a table_refit note the receipt names it by. A
-// table in a content control is a body table too. A table wider than the old text (one put on a landscape page to
-// fit) keeps its widths, as do one Word sizes itself (a share of the page, or AutoFit with no fixed width), one inside
-// another table, and one another operation of the batch writes in.
+// table in custom XML or a block content control runs in the body's text too; one a control holds is written under
+// the control's anchor. A table wider than the old text (one put on a landscape page to fit) keeps its widths, as do
+// one Word sizes itself (a share of the page, or AutoFit with no fixed width), one inside another table, and one
+// another operation of the batch writes in.
 import type { AnchorId, SetTable } from "@agentic-office/types";
-import { attr, cellWidth, child, gridWidths, type Named, type WTable } from "../wml/index.ts";
+import {
+  attr,
+  cellWidth,
+  child,
+  gridWidths,
+  type Named,
+  type WBlock,
+  type WTable,
+} from "../wml/index.ts";
 import { intAttr } from "../wml/names.ts";
 import type { Plan } from "./plan.ts";
 import type { SectionPlan } from "./section.ts";
 import { bodyChild, sectionFrom } from "./section.ts";
 import { tableTouches } from "./table-clash.ts";
 import { shares } from "./table-fit.ts";
-import { resolveTableFormat, type TableFormatPlan } from "./table-format.ts";
+import { formatTableAt, resolveTableFormat, type TableFormatPlan } from "./table-format.ts";
 import type { Context } from "./targets.ts";
 
 /** Wider than the old text by more than this share, a table was set past it on purpose. */
@@ -81,6 +90,10 @@ function scaled(
   return { was: total, grid: shares(grid, Math.round((total * text.now) / text.was)) };
 }
 
+/** The tables a block content control holds, in the controls inside it too, and not in a table's cells. */
+const heldTables = (blocks: readonly WBlock[]): WTable[] =>
+  blocks.flatMap((x) => (x.k === "tbl" ? [x] : x.k === "sdt" ? heldTables(x.blocks) : []));
+
 /** The set_table plans that keep each table's share of the text width a section plan of the batch changes. */
 export function sectionTables(c: Context, plans: readonly Plan[]): TableFormatPlan[] {
   const body = c.bound.stories.find((s) => s.story.scope === "body");
@@ -92,24 +105,32 @@ export function sectionTables(c: Context, plans: readonly Plan[]): TableFormatPl
     const text = p.text;
     return body.story.blocks.flatMap((b, i): TableFormatPlan[] => {
       const anchor = body.anchors[i];
-      if (b.source.k !== "tbl" || anchor === undefined) return [];
-      const table = b.source.table;
-      if (!inBody(n, table.at) || sectionFrom(n, bodyChild(n, table.at)) !== p.sect) return [];
+      const s = b.source;
+      if ((s.k !== "tbl" && s.k !== "sdt") || anchor === undefined) return [];
       const inside = body.story.blocks.some(
         (x, j) =>
           x.path.length > b.path.length &&
           b.path.every((k, d) => x.path[d] === k) &&
           busy.has(body.anchors[j] as AnchorId),
       );
-      const fit = busy.has(anchor) || inside ? null : scaled(n, table, text);
-      if (fit === null) return [];
-      const op: SetTable = { op: "set_table", anchor, widths: fit.grid.map((w) => w / 20) };
-      const plan = resolveTableFormat(c, op, p.index, p.op);
-      if (!plan.ok) return [];
-      const now = fit.grid.reduce((a, w) => a + w, 0);
-      return [
-        { ...plan.value, notes: [{ note: "table_refit", anchor, was: fit.was / 20, now: now / 20 }] },
-      ];
+      if (busy.has(anchor) || inside) return [];
+      // A control's tables have no anchor of their own: each is written under the control's.
+      const tables = s.k === "tbl" ? [s.table] : heldTables(s.sdt.blocks);
+      return tables.flatMap((table) => {
+        if (!inBody(n, table.at) || sectionFrom(n, bodyChild(n, table.at)) !== p.sect) return [];
+        const fit = scaled(n, table, text);
+        if (fit === null) return [];
+        const op: SetTable = { op: "set_table", anchor, widths: fit.grid.map((w) => w / 20) };
+        const at = { table, anchor, path: b.path, rows: table.rows };
+        const plan =
+          s.k === "tbl"
+            ? resolveTableFormat(c, op, p.index, p.op)
+            : formatTableAt(c, body.story.part, at, [], op, p.index, p.op);
+        if (!plan.ok) return [];
+        const now = fit.grid.reduce((a, w) => a + w, 0);
+        const note = { note: "table_refit" as const, anchor, was: fit.was / 20, now: now / 20 };
+        return [{ ...plan.value, notes: [note] }];
+      });
     });
   });
 }

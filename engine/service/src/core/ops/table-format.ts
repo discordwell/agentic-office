@@ -204,18 +204,34 @@ export function resolveTableFormat(
   const t = located.value;
   const at = formattedTable(t, op, index);
   if (!at.ok) return at;
-  const { table, rows, path } = at.value;
-  const part = t.story.story.part;
-  const n = c.wdoc.stories.find((x) => x.part === part)?.named;
-  if (n === undefined)
-    return refuse({ code: "core_fault", guard: "post_write_check", id: "no part" });
+  const path = at.value.path;
   const members = t.story.story.blocks.flatMap((b, k) => {
     const inside = b.path.length > path.length && path.every((x, i) => b.path[i] === x);
     const a = t.story.anchors[k];
     return inside && a !== undefined ? [a] : [];
   });
-  const base = { k: "tablefmt" as const, index, op: id, anchor: at.value.anchor, part };
-  if (op.cells !== undefined) return cellsFormat(c, n, at.value, op, { ...base, members });
+  return formatTableAt(c, t.story.story.part, at.value, members, op, index, id);
+}
+
+/**
+ * The plan of a table format on `at`: a table by its anchor, or one a block content control holds, which writes under
+ * the control's anchor (section-tables.ts). `members`: the blocks inside it, which the write reshapes.
+ */
+export function formatTableAt(
+  c: Context,
+  part: PartName,
+  at: FormattedTable,
+  members: readonly AnchorId[],
+  op: SetTable,
+  index: number,
+  id: OpId,
+): Found<TableFormatPlan> {
+  const { table, rows } = at;
+  const n = c.wdoc.stories.find((x) => x.part === part)?.named;
+  if (n === undefined)
+    return refuse({ code: "core_fault", guard: "post_write_check", id: "no part" });
+  const base = { k: "tablefmt" as const, index, op: id, anchor: at.anchor, part };
+  if (op.cells !== undefined) return cellsFormat(c, n, at, op, { ...base, members });
   const props = [table.at, ...rows.map((r) => r.at)]
     .map((el, k) => child(n, el, k === 0 ? "w:tblPr" : "w:trPr"))
     .filter((x) => x >= 0);
@@ -228,7 +244,7 @@ export function resolveTableFormat(
     op.anchor,
   );
   if (stop !== null) return refuse(stop);
-  const look = tableProps(c, n, at.value, op, widths.value.tblW);
+  const look = tableProps(c, n, at, op, widths.value.tblW);
   if (!look.ok) return look;
   const rowed = rowChanges(n, rows, op.breakAcrossPages, op.headerRow);
   if (look.value.tblPr === null && rowed.length === 0 && widths.value.grid === null)
