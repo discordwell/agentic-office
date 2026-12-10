@@ -148,6 +148,109 @@ describe("a table ao writes", () => {
     }).toEqual({ style: true, shade: false, room: false });
   });
 
+  it("whose header cells the model shades adds no shade of its own to that row, and its receipt says what they hold", async () => {
+    const file = wordFile("Rota.docx", [para("Who is on."), para("Where."), para("End.")].join(""));
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    editBody(file, (lines) =>
+      inserted(
+        "Where.",
+        "| [shaded FFC000] Room | Seats |",
+        "| Hall | 120 |",
+        "| Annex | 40 |",
+      )(
+        inserted(
+          "Who is on.",
+          "| [shaded 1F3864] Day | [shaded 1F3864] Lead |",
+          "| Monday | Priya |",
+          "| Friday | Tomas |",
+        )(lines),
+      ),
+    );
+    const out = await runAo(["save", file], {});
+    expect(out.exit, out.text).toBe(0);
+    const [who = [], where = []] = tablesOf(file);
+    expect({
+      who: (who[0] ?? []).map(fillOf),
+      where: (where[0] ?? []).map(fillOf),
+      said: [...out.text.matchAll(/header row is shaded (\w+)/gu)].map((m) => m[1]),
+    }).toEqual({ who: ["1F3864", "1F3864"], where: ["FFC000", null], said: ["1F3864"] });
+  });
+
+  it("counts as figures only quantities: a leading zero, years, section numbers and a code's header keep a column as identifiers", async () => {
+    const file = wordFile("Branches.docx", [para("Our branches."), para("Thanks.")].join(""));
+    await saved(
+      file,
+      inserted(
+        "Our branches.",
+        "| Branch | Area | Season | Para | Ref | Members | Share |",
+        "| North | 02134 | 2025 | 2.9 | 120 | 1,200 | 12% |",
+        "| South | 90210 | 2026 | 2.10 | 121 | 35 | 7.5% |",
+        "| East | 10115 | 2027 | 10.3 | 122 | 410 | 100% |",
+      ),
+    );
+    const [rows = []] = tablesOf(file);
+    expect(rightIn(rows)).toEqual(
+      Array.from({ length: 4 }, () => [false, false, false, false, false, true, true]),
+    );
+  });
+
+  it("shades its header row grey where the headings' colour would not show on white paper", async () => {
+    const file = wordFile(
+      "Report.docx",
+      [para("Results", "Heading1"), para("The scores."), para("Thanks.")].join(""),
+    );
+    // White words on a dark band, as a banner heading is set.
+    editStyles(file, (xml) =>
+      xml.replace(
+        /(<w:style [^>]*w:styleId="Heading1"[\s\S]*?<w:keepLines\/>)([\s\S]*?<w:rPr><w:b\/>)/u,
+        '$1<w:shd w:val="clear" w:color="auto" w:fill="1F3864"/>$2<w:color w:val="FFFFFF"/>',
+      ),
+    );
+    expect(mainXml(file, "/word/styles.xml")).toContain('<w:color w:val="FFFFFF"/>');
+    await saved(
+      file,
+      inserted("The scores.", "| Team | Score |", "| Reds | 31 |", "| Blues | 28 |"),
+    );
+    const [rows = []] = tablesOf(file);
+    const fill = channels(fillOf(rows[0]?.[0] ?? "") ?? "FFFFFF");
+    const lum = (v: number): number => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const [r = 255, g = 255, b = 255] = fill;
+    const black = (0.2126 * lum(r) + 0.7152 * lum(g) + 0.0722 * lum(b) + 0.05) / 0.05;
+    expect({
+      grey: new Set(fill).size === 1,
+      shows: fill.every((v) => v < 0xff),
+      readable: black >= 4.5,
+    }).toEqual({ grey: true, shows: true, readable: true });
+  });
+
+  it("takes a table style the template defines and no table uses yet, and no shade, room or alignment of its own", async () => {
+    const file = wordFile("Report.docx", [para("Costs follow."), para("End.")].join(""));
+    withStyles(
+      file,
+      '<w:style w:type="table" w:customStyle="1" w:styleId="HouseGrid"><w:name w:val="House Grid"/><w:basedOn w:val="TableNormal"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="1F3864"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="1F3864"/></w:tblBorders></w:tblPr></w:style>',
+    );
+    await saved(
+      file,
+      inserted(
+        "Costs follow.",
+        "| Item | Units | Cost |",
+        "| Paint | 12 | £96.00 |",
+        "| Brushes | 4 | £18.40 |",
+      ),
+    );
+    const added = /<w:tbl>[\s\S]*?<\/w:tbl>/u.exec(mainXml(file))?.[0] ?? "";
+    const [rows = []] = tablesOf(file);
+    expect({
+      style: /<w:tblStyle w:val="HouseGrid"\/>/u.test(added),
+      shade: /<w:shd /u.test(added),
+      room: /<w:tblCellMar>/u.test(added),
+      right: rightIn(rows).flat().some(Boolean),
+    }).toEqual({ style: true, shade: false, room: false, right: false });
+  });
+
   it("rewritten with another column count, right-aligns its figures", async () => {
     const file = wordFile(
       "Costs.docx",

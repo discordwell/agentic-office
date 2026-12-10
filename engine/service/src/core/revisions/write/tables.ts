@@ -383,8 +383,15 @@ export interface TableLook {
   /** Every row but the last kept with the next, and each cell's space after (NewBlock.kept, cellSpaceAfter). */
   readonly kept?: boolean;
   readonly cellAfter?: number;
-  /** Each row's cells' w:jc values, null for none; a row past the last takes the last's. */
-  readonly align?: readonly (readonly (string | null)[])[];
+  /** Each row's cells' own look, by row and cell (ops/table-follow.ts). */
+  readonly cells?: readonly (readonly CellFinish[])[];
+}
+
+/** A new table's cell's own look: its paragraph's w:jc value (null: none), and its borders and the tcPr after the fill. */
+export interface CellFinish {
+  readonly jc: string | null;
+  readonly borders: string;
+  readonly rest: string;
 }
 
 /**
@@ -417,14 +424,13 @@ export function tableInsertion(
         keepNext: look.kept === true && r < rows.length - 1,
         ...(look.cellAfter === undefined ? {} : { after: look.cellAfter }),
       };
-      const aligns =
-        look.align === undefined ? [] : (look.align[Math.min(r, look.align.length - 1)] ?? []);
       const cells = texts
         .map((text, k) => {
           const tcW = `<${w.el("tcW")} ${w.el("w")}="${look.widths[k] ?? 0}" ${w.el("type")}="dxa"/>`;
           const fill = shdMarkup(n, at, fills[r * width + k]);
-          const props = `${tcW}${fill === "" ? (head?.props ?? "") : fill}`;
-          const jc = aligns[k] ?? null;
+          const own = look.cells?.[r]?.[k];
+          const props = `${tcW}${own?.borders ?? ""}${fill === "" ? (head?.props ?? "") : fill}${own?.rest ?? ""}`;
+          const jc = own?.jc ?? null;
           const aligned: CellLook =
             jc === null
               ? cellLook

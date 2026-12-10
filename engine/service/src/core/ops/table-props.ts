@@ -1,6 +1,6 @@
 // Cell and grid properties a column edit writes, as markup in the part's own prefix and in the order of CT_TcPr
 // (cnfStyle, tcW, gridSpan, hMerge, vMerge, then the rest): a new column's cell, a cell given a new width or span,
-// and a grid of column widths.
+// a new table's cell in the place of a cell, and a grid of column widths.
 import { wAt } from "../revisions/write/xml.ts";
 import { attr, children, type Named, type WidthUnit } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
@@ -29,6 +29,26 @@ function withSize(n: Named, tc: number, size: string): string {
       .map((c) => source(n, c))
       .join("");
   return `${of((x) => FIRST.includes(x))}${size}${of((x) => !FIRST.includes(x) && !SIZE.has(x))}`;
+}
+
+/**
+ * Cell `tc`'s own look, which a new table's cell in its place takes: its borders, and what follows the fill in CT_TcPr
+ * (no wrap, margins, text direction, fit, vertical alignment). Its width, span, merge and fill are the new table's.
+ */
+export function cellOwnLook(
+  n: Named,
+  tc: number,
+): { readonly borders: string; readonly rest: string } {
+  const kids = kept(n, tc).filter((c) => !FIRST.includes(n.name[c] ?? ""));
+  const of = (pick: (name: string) => boolean): string =>
+    kids
+      .filter((c) => pick(n.name[c] ?? ""))
+      .map((c) => source(n, c))
+      .join("");
+  return {
+    borders: of((x) => x === "w:tcBorders"),
+    rest: of((x) => !SIZE.has(x) && x !== "w:tcBorders" && x !== "w:shd"),
+  };
 }
 
 /** A w:tcW of `value` in `unit`, in the prefix of element `el`'s part. */
