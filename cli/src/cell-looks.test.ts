@@ -169,7 +169,7 @@ describe("a table cell's fill and vertical merge", () => {
   it("the guide says how to fill and merge cells where the document has a table, and not where it has none", async () => {
     const table = wordFile("Timetable.docx", TABLE);
     await runAo(["open", table], {});
-    expect(readme(table)).toMatch(/\[shaded D9EAD3\].*⟨merged above⟩/u);
+    expect(readme(table)).toMatch(/\[shaded RRGGBB\].*⟨merged above⟩/u);
     const plain = wordFile("Note.docx", "<w:p><w:r><w:t>No table here.</w:t></w:r></w:p>");
     await runAo(["open", plain], {});
     expect(readme(plain)).not.toContain("⟨merged above⟩");
