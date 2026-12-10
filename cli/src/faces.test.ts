@@ -85,7 +85,8 @@ describe("hand-set faces in the folder", () => {
     swap(file, "{colour FF0000}", "{red ink}");
     const saved = await runAo(["save", file], {});
     expect(saved.text).toContain("is not a look a save can set");
-    expect(saved.text).toContain("colour FF0000");
+    // The words a save takes, as forms: an example colour is one a model copies (help-values.test.ts).
+    expect(saved.text).toContain("colour RRGGBB or colour auto");
   });
 
   it("a new line written [like {anchor}] copies that line's paragraph look", async () => {
