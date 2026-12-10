@@ -31,7 +31,7 @@ const FOOTED = page(
   612,
   792,
   [
-    "BT /F1 10 Tf 72 768 Td (Pinecrest Medical Billing) Tj ET",
+    "BT /F1 10 Tf 72 768 Td (Northfield Supply Company) Tj ET",
     ...[700, 686, 672].map(
       (y) => `BT /F1 11 Tf 72 ${y} Td (I acknowledge that I have received the handbook.) Tj ET`,
     ),
@@ -87,16 +87,16 @@ it("sets a printed note a quarter inch from the page's edge and 6 pt clear of th
   const file = written("Production.pdf", FOOTED);
   expect((await runAo(["open", file], {})).exit).toBe(0);
   addNotes(file, [
-    'printed on page 1 "Pinecrest Medical Billing": Produced 2 March 2026',
-    "printed on page 1, 100% down: PMB-000214",
+    'printed on page 1 "Northfield Supply Company": Produced 2 March 2026',
+    "printed on page 1, 100% down: NSC-000101",
   ]);
   const said = await runAo(["save", file], {});
   expect(said.exit).toBe(0);
   const notes = printedNotes(file);
-  expect([...notes.keys()].sort()).toEqual(["PMB-000214", "Produced 2 March 2026"]);
+  expect([...notes.keys()].sort()).toEqual(["NSC-000101", "Produced 2 March 2026"]);
   for (const [text, r] of notes)
     expect({ text, edge: fromEdge(r, 612, 792) >= EDGE - 0.01 }).toEqual({ text, edge: true });
-  expect(gap(notes.get("PMB-000214") ?? [0, 0, 0, 0], FOOTER)).toBeGreaterThanOrEqual(CLEAR - 0.25);
+  expect(gap(notes.get("NSC-000101") ?? [0, 0, 0, 0], FOOTER)).toBeGreaterThanOrEqual(CLEAR - 0.25);
 });
 
 it("names a printed note nearer the edge or the page's drawings than that, and the nearest place clear of both", async () => {

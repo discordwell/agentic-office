@@ -98,13 +98,13 @@ const LONG =
 it("writes each answer as a person filling the form would: padded, a rank centred, a long value in even lines", async () => {
   const file = written("Form.pdf", form());
   expect((await runAo(["open", file], {})).exit).toBe(0);
-  setValues(file, { "Full name": "Bernard Hollins", "Apples · Rank": "2", "Anything else?": LONG });
+  setValues(file, { "Full name": "Ellen Marshwood", "Apples · Rank": "2", "Anything else?": LONG });
   const said = await runAo(["save", file], {});
   expect(said.text).not.toMatch(/not written/iu);
   expect(said.exit).toBe(0);
 
   // Text keeps from the box's left side a share of its height, at least a fifth, and no more than its size.
-  const name = answer(file, "Bernard Hollins");
+  const name = answer(file, "Ellen Marshwood");
   const nameLeft = (name?.lines[0]?.x ?? 0) - NAME[0];
   expect(nameLeft).toBeGreaterThanOrEqual((NAME[3] - NAME[1]) / 5);
   expect(nameLeft).toBeLessThanOrEqual(name?.size ?? 0);
