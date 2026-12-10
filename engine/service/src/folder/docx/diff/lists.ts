@@ -1,7 +1,7 @@
 // Lists written in body.md: "- " makes a bulleted item and "1. " a numbered one. A number or a bullet the agent typed
 // at the start of a line that becomes a real list item is dropped, since the document numbers the item, and the save
-// says so (label_dropped); a number typed in a form of its own, a) or (i), numbers its list in that form. A line whose
-// base starts with the same typed number keeps it: the document numbers by hand there, and the agent did not change it.
+// says so (label_dropped); a number typed in a form of its own, a) or (i), numbers its list in that form. A plain line
+// whose base starts with a typed number keeps the one it is written with as words: the document numbers by hand there.
 import type { InlineToken } from "@agentic-office/contracts";
 import { typedNumbers } from "../../../core/styles/typed-numbers.ts";
 import type { BlockLine } from "./line.ts";
@@ -69,25 +69,25 @@ const startOf = (text: readonly InlineToken[]): string =>
 
 /**
  * A plain line written with "1. " before its text, as a numbered item at the first level with the number taken off, or
- * null. `base`: the line's base, whose own typed number the line keeps unless the agent changed it.
+ * null. `base`: the line's base; one that starts with a typed number is numbered by hand, so a number there is words.
  */
 export function numberedLine(line: BlockLine, base: BlockLine | null): BlockLine | null {
   if (line.marker !== null || line.label !== null) return null;
   const start = startOf(line.text);
   const m = NUMBERED.exec(start);
   if (m === null) return null;
-  if (base !== null && base.marker === null && startOf(base.text).startsWith(m[0])) return null;
+  if (base !== null && base.marker === null && NUMBERED.test(startOf(base.text))) return null;
   const typed = withoutTypedLabel(line.text);
   if (typed === null) return null;
   return { ...line, marker: { m: "item", level: 1 }, text: typed.text };
 }
 
 /**
- * A number or bullet typed at the start of a numbered or bulleted item's words, in place of its number ⟨1.⟩ or after
- * it, which the base's words do not start with: the agent numbered the item, so it is no part of the words.
+ * A number or bullet typed in place of an item's shown number ⟨1.⟩, which the base's words do not start with: the agent
+ * numbered the item, so it is no part of the words. After a kept ⟨1.⟩, "E. coli" or "(b) The" are words.
  */
 function retyped(line: BlockLine, base: BlockLine): ReturnType<typeof withoutTypedLabel> {
-  if (base.label === null || (line.label !== null && line.label !== base.label)) return null;
+  if (line.label !== null || base.label === null) return null;
   const typed = withoutTypedLabel(line.text);
   return typed === null || startOf(base.text).startsWith(typed.label) ? null : typed;
 }
@@ -95,7 +95,7 @@ function retyped(line: BlockLine, base: BlockLine): ReturnType<typeof withoutTyp
 /**
  * Each line that becomes a list item, read as one: "1. " before a plain line's text makes it a numbered item, and a
  * typed number or bullet after "- " goes, since the document numbers the item. A number typed in place of an item's
- * own goes too; typed in another form (a) for 1.), the item and those typed after it start a list in that form
+ * ⟨1.⟩ goes too; typed in another form (a) for 1.), the item and those typed after it start a list in that form
  * (`reform`), as a new line typed so does. Each is noted.
  */
 export function readLists(seq: Seq, out: Sink): void {
