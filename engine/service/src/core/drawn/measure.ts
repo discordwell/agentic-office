@@ -107,7 +107,12 @@ function paragraph(
 ): Needs {
   const made = [...visible(para.pieces)].map(glyphOf);
   // An empty paragraph is as tall as its mark, whose own run properties stand over its style's.
-  const markProps = effectiveProps(sheet, para.styleId ?? sheet.defaultParagraph, null, para.markProps);
+  const markProps = effectiveProps(
+    sheet,
+    para.styleId ?? sheet.defaultParagraph,
+    null,
+    para.markProps,
+  );
   const mark = glyphOf([" ", markProps]).g.lh;
   const left = (p.left ?? 0) * EMU_PER_TWIP;
   const lines = breakLines(
