@@ -94,7 +94,15 @@ function retyped(line: BlockLine, base: BlockLine): ReturnType<typeof withoutTyp
 
 /** One letter and a dot, "J." or "e.": minutes and notes write it before a name or a word ("J. Patel", "E. coli"). */
 const LETTER_DOT = /^[A-Za-z]\.$/u;
-const ROMAN: Readonly<Record<string, number>> = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 };
+const ROMAN: Readonly<Record<string, number>> = {
+  i: 1,
+  v: 5,
+  x: 10,
+  l: 50,
+  c: 100,
+  d: 500,
+  m: 1000,
+};
 
 /** A label's readings as a number, its form and value: "b." is letter 2; "v." is letter 22 or roman 5. */
 function readings(label: string | null): { readonly form: string; readonly value: number }[] {
@@ -103,7 +111,10 @@ function readings(label: string | null): { readonly form: string; readonly value
   const one = /^\(?([A-Za-z])[.)]$/u.exec(label ?? "")?.[1];
   if (one === undefined) return [{ form: `${t.fmt} ${t.text}`, value: t.start }];
   const [low, upper] = [one.toLowerCase(), one !== one.toLowerCase()];
-  const letter = { form: `${upper ? "upper" : "lower"}Letter ${t.text}`, value: low.charCodeAt(0) - 0x60 };
+  const letter = {
+    form: `${upper ? "upper" : "lower"}Letter ${t.text}`,
+    value: low.charCodeAt(0) - 0x60,
+  };
   const roman = ROMAN[low];
   return roman === undefined
     ? [letter]

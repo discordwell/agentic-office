@@ -141,7 +141,10 @@ describe("a new line's one letter and dot before words, as minutes write a name"
     const file = minutes();
     await runAo(["open", file], {});
     const lines = await saveWith(file, (ls) =>
-      inserted("Next meeting", "- E. coli is tested for weekly.")(
+      inserted(
+        "Next meeting",
+        "- E. coli is tested for weekly.",
+      )(
         inserted(
           "Book the hall.",
           "- J. Patel to send the draft.",
