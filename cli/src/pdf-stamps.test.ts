@@ -3,37 +3,26 @@
 // header and footer tool marks one, keeps a quarter inch from the edge and 6 pt from the page's own text, and reads
 // back as the line that makes it, so a later save changes or takes it out. A signature covers a page's content, so a
 // signed file refuses a stamp and says a printed note keeps the signature.
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+import {
+  addLines,
+  editNotes,
+  HELVETICA,
+  pages,
+  pageText,
+  sections,
+  stampLinesOf,
+  type Box,
+} from "./testing/stamp-pages.ts";
 
 afterEach(removeCopies);
 
-type Box = readonly [number, number, number, number];
 const EDGE = 18;
 const CLEAR = 6;
-
-const HELVETICA =
-  "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
-
-/** Pages of Letter, each drawing its own content stream with Helvetica as /F1; `page` adds keys to each page. */
-function pages(contents: readonly string[], page = ""): Uint8Array {
-  const n = contents.length;
-  const kids = contents.map((_, k) => `${3 + k} 0 R`).join(" ");
-  return pdfBytes([
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    `<< /Type /Pages /Kids [${kids}] /Count ${n} >>`,
-    ...contents.map(
-      (_, k) =>
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${3 + n + k} 0 R /Resources << /Font << /F1 ${3 + 2 * n} 0 R >> >>${page} >>`,
-    ),
-    ...contents.map((c) => stream("", c)),
-    HELVETICA,
-  ]);
-}
 
 /** A page's body, and a reference printed at its foot on the right: "2026 0417" in 9 pt Helvetica at baseline 30. */
 const body = (k: number): string =>
@@ -47,37 +36,6 @@ const body = (k: number): string =>
 const FOOT_W = (8 * 556 + 278) * 0.009;
 const FOOT_X = 612 - 72 - FOOT_W;
 const FOOTER: Box = [FOOT_X, 30 - 0.019 * 9, FOOT_X + FOOT_W, 30 + 0.703 * 9];
-
-function addLines(file: string, lines: readonly string[]): void {
-  const path = join(`${file}.ao`, "notes.md");
-  writeFileSync(path, `${readFileSync(path, "utf8").trimEnd()}\n${lines.join("\n")}\n`);
-}
-
-function editNotes(file: string, edit: (lines: string[]) => string[]): void {
-  const path = join(`${file}.ao`, "notes.md");
-  writeFileSync(path, `${edit(readFileSync(path, "utf8").trimEnd().split("\n")).join("\n")}\n`);
-}
-
-const stampLinesOf = (file: string): string[] =>
-  readFileSync(join(`${file}.ao`, "notes.md"), "utf8")
-    .split("\n")
-    .filter((l) => l.startsWith("stamp "));
-const pageText = (file: string, n: number): string =>
-  readFileSync(join(`${file}.ao`, "pages", `${String(n).padStart(2, "0")}.md`), "utf8");
-
-/** Each pagination section ao wrote in the saved file: its marked-content properties, its /BBox and its text. */
-function sections(file: string): { props: string; box: Box; text: string }[] {
-  const bytes = readFileSync(file, "latin1");
-  return [...bytes.matchAll(/\/Artifact <<([^>]*)>> BDC\n([^\n]*)\nEMC/gu)].map((m) => {
-    const props = m[1] ?? "";
-    const b = (/\/BBox \[([^\]]*)\]/u.exec(props)?.[1] ?? "").split(" ").map(Number);
-    return {
-      props,
-      box: [b[0] ?? 0, b[1] ?? 0, b[2] ?? 0, b[3] ?? 0],
-      text: /\((.*)\) Tj/u.exec(m[2] ?? "")?.[1] ?? "",
-    };
-  });
-}
 
 const gap = (a: Box, b: Box): number =>
   Math.hypot(Math.max(0, b[0] - a[2], a[0] - b[2]), Math.max(0, b[1] - a[3], a[1] - b[3]));
