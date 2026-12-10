@@ -1,7 +1,8 @@
 // What the Word and deck guides tell a model about the words it writes. Points for the user go in the reply,
 // and in a comment only where comments are asked for or the file is still a draft for review, so a finished file goes
-// out with none, tracked edits or not; a part of a request that clashes with the file is left out and asked about, so
-// the file never contradicts itself; a number and its unit the model writes are joined by a no-break space, so no
+// out with none, tracked edits or not; a clash the file's own rule settles is written as it settles it and said, and
+// only an open choice is left out and asked about, so the file never contradicts itself and no required field keeps
+// its placeholder; a number and its unit the model writes are joined by a no-break space, so no
 // line parts them, and the file's own stay as written; a card's words that do not fit stay on slides, as fewer words,
 // two slides or a table, the notes holding what the presenter says; and a chart's categories and labels are the
 // source's. Read from the guides of new files, as `ao new` lays them out.
@@ -33,13 +34,15 @@ describe("the Word guide", () => {
     }).toEqual({ reply: true, draft: true, final: true, unasked: false });
   });
 
-  it("leaves out a part of a request that clashes with the file, keeps the file consistent and asks in the reply", async () => {
+  it("writes what the file's own rule settles in a clash and says why, leaves out and asks only an open choice, and leaves no required field on its placeholder", async () => {
     const text = await guide("Memo.docx");
     expect({
-      clash: /part of a request clashes with the file, leave it out/u.test(text),
-      consistent: /keep the file consistent/u.test(text),
-      ask: /ask in your reply/u.test(text),
-    }).toEqual({ clash: true, consistent: true, ask: true });
+      settled: /the file's rule settles a clash with the request, write its answer and say why/u.test(
+        text,
+      ),
+      open: /where the choice is open, leave that part out and ask/u.test(text),
+      placeholder: /No required field keeps its placeholder/u.test(text),
+    }).toEqual({ settled: true, open: true, placeholder: true });
   });
 
   it("changes an item's form where its ⟨1.⟩ stands, in the list line", async () => {
