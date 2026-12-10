@@ -124,18 +124,22 @@ export interface Saved {
  * What the turn saves. On a file no signature covers, a turn that replaces or removes a value or a note writes the
  * file whole, so nothing replaced stays in it, and any other turn saves what came in plus one update of ours
  * (core/pdf/notes/history.ts). A signed file, usage rights included, keeps its revisions, which its signature covers.
+ * A file that does not read back the same written whole keeps every revision too, so an earlier one holds all that
+ * the turn replaced, as its receipt says, and not only what a fold would leave.
  */
 export async function savedOf(base: PdfModel, doc: ObjectDoc, replaces: boolean): Promise<Saved> {
   const signed = base.signatures.length > 0;
-  const whole = replaces && !signed ? await wholeOf(doc) : null;
-  if (whole !== null) return { bytes: whole, how: "whole" };
+  if (replaces && !signed) {
+    const whole = await wholeOf(doc);
+    return whole === null ? { bytes: null, how: "appended" } : { bytes: whole, how: "whole" };
+  }
   const folded = await foldedOurs(doc, signed);
   return { bytes: folded, how: folded === null ? "appended" : "folded" };
 }
 
 /**
- * What the saved file keeps of the values and notes the turn replaced or removed: nothing when written whole or
- * folded; every earlier revision when signed; else the revision that holds them; no history when it touched neither.
+ * What the saved file keeps of the values and notes the turn replaced or removed: nothing when written whole; every
+ * earlier revision when signed or when the whole write did not read back; no history when it touched neither.
  */
 function historyOf(
   signed: boolean,

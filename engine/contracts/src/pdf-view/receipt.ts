@@ -288,7 +288,7 @@ function surfaceLines(a: PdfApplied): Line[] {
 /** What the saved file keeps of the earlier values and note text the turn replaced or removed. */
 export const WITHDRAWN_WORDS: Readonly<Record<NonNullable<PdfApplied["withdrawn"]>, string>> = {
   dropped:
-    "no earlier value or note text that you replaced or removed stays in the file: it is written whole, or saved from its version before your earlier saves",
+    "no earlier value or note text that you replaced or removed stays in the file: it is written whole",
   kept_signed:
     "the file is signed, so the save keeps every earlier revision, which a signature covers: the earlier values and note text you replaced or removed can still be read from them",
   kept: "the file did not read back the same written whole, so an earlier revision keeps the values and note text you replaced or removed: say so",

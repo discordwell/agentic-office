@@ -166,15 +166,12 @@ const CHANGE = {
 
 /**
  * What the saved file keeps of the values and notes this save replaced or removed: one stays readable in an earlier
- * revision of a signed file, which its signature covers, and the user is to know which values those are.
+ * revision of a signed file, which its signature covers, or of one that did not read back the same written whole, and
+ * the user is to know which values those are.
  */
 function historyLines(f: SaveFacts, last: PdfApplied): string[] {
-  // A file written whole says so in the receipt's first line.
-  if (last.withdrawn === null || last.write === "compacted") return [];
-  if (last.withdrawn === "dropped")
-    return [
-      "History: the file is what came in plus one revision of yours, so no earlier value or note text of yours can be read from it.",
-    ];
+  // A file written whole keeps nothing replaced, as the receipt's first line says.
+  if (last.withdrawn === null || last.withdrawn === "dropped") return [];
   const replaced = [...(f.fills.applied?.replaced ?? []), ...(f.notes.applied?.replaced ?? [])];
   const notes = (f.notes.applied?.annotations ?? []).some(
     (n) => n.change === "changed" || n.change === "removed",
