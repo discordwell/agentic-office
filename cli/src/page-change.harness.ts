@@ -18,20 +18,28 @@ afterEach(removeCopies);
 const para = (text: string): string => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const cell = (text: string): string =>
   `<w:tc><w:tcPr><w:tcW w:w="4513" w:type="dxa"/></w:tcPr>${para(text)}</w:tc>`;
-const TABLE = `<w:tbl><w:tblPr><w:tblW w:w="9026" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4513"/><w:gridCol w:w="4513"/></w:tblGrid>${[
-  1, 2, 3, 4, 5, 6,
-]
-  .map(
-    (k) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(`Item ${k}`)}${cell(`Cost ${k}`)}</w:tr>`,
-  )
-  .join("")}</w:tbl><w:p/>`;
+/**
+ * Rows of words that differ in more than their figures: page-lines.ts reads a line whose words but figures repeat on
+ * half the pages as a running head and leaves it out.
+ */
+const ROWS = [
+  ["Apples", "Picked in May"],
+  ["Pears", "Kept in the cold store"],
+  ["Plums", "Sold by the box"],
+  ["Grapes", "Washed twice"],
+  ["Lemons", "From the south"],
+  ["Melons", "Cut on the day"],
+];
+const TABLE = `<w:tbl><w:tblPr><w:tblW w:w="9026" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4513"/><w:gridCol w:w="4513"/></w:tblGrid>${ROWS.map(
+  ([a, b]) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(a ?? "")}${cell(b ?? "")}</w:tr>`,
+).join("")}</w:tbl><w:p/>`;
 /**
  * `lines` one-line paragraphs, then the table: in the starter's Normal (Calibri 11, line 1.08, 8 pt after) each line
  * and each row takes about 22.5 pt, so 24 lines and 6 rows fill 675 pt, which an A4 page's 698 pt of text holds and a
  * Letter page's 648 pt does not.
  */
 const body = (lines: number): string =>
-  [...Array.from({ length: lines }, (_, k) => para(`Line ${k + 1} of the notes.`)), TABLE].join("");
+  [...Array.from({ length: lines }, (_, k) => para(`Note ${k + 1} on the stock.`)), TABLE].join("");
 
 const toLetter = (lines: string[]): string[] =>
   lines.map((l) => (l.includes("⟦end of the document⟧") ? l.replace("A4", "Letter") : l));

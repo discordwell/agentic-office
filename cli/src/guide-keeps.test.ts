@@ -27,6 +27,8 @@ it("the guide keeps a new section's header and footer and a merged cell whole un
   expect(guide).toMatch(
     /⟦section break · next page⟧ line ends a section there, same header and footer;/u,
   );
-  expect(guide).toMatch(/own footer or own header[^.]*if the user asks/u);
+  expect(guide).toMatch(
+    /own footer or own header copies them into header-footer\.md if the user asks/u,
+  );
   expect(guide).toMatch(/\| \| splits it, if the user asks/u);
 });

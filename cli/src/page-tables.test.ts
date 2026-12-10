@@ -51,7 +51,7 @@ function tablesOf(file: string): { grid: number[]; tblW: number; rows: number[][
       const own = t.slice(t.lastIndexOf("<w:tbl>"));
       return {
         grid: nums(
-          own.replace(/<w:tblGridChange>[\s\S]*?<\/w:tblGridChange>/gu, ""),
+          own.replace(/<w:tblGridChange\b[\s\S]*?<\/w:tblGridChange>/gu, ""),
           /<w:gridCol w:w="(\d+)"/gu,
         ),
         tblW:
