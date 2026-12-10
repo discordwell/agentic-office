@@ -1,6 +1,7 @@
 // Whether a new table fits on one page, so that keeping its rows together (NewBlock.kept) can hold: an estimate from
 // its texts in the cells' size and its columns' widths, against the page's height less its margins. A table taller
-// than a page breaks however it is kept, and a kept one first moves whole to a new page, leaving a gap: it is not kept.
+// than a page breaks however it is kept, and a kept one first moves whole to a new page, leaving a gap: it is not kept,
+// but its last row keeps with the note after it (NewBlock.withNext), so the note starts no page alone.
 import { effectiveProps, styleParaProps } from "../styles/index.ts";
 import type { TableLook } from "../revisions/write/index.ts";
 import { child } from "../wml/index.ts";
@@ -45,7 +46,10 @@ function linesOf(text: string, width: number, points: number): number {
   return text.split(/[\n¶↵]/u).reduce((n, p) => n + Math.max(1, Math.ceil(p.length / per)), 0);
 }
 
-/** Whether `rows` set in `look`, and `more` lines after them, fit on one page by this estimate. */
+/**
+ * Whether `rows` set in `look`, and `more` lines after them, fit on one page by this estimate: each line in the cells'
+ * size and line spacing, each row its cells' margins and their paragraphs' space after, which a new table sets itself.
+ */
 export function fitsOnPage(
   c: Context,
   rows: readonly (readonly string[])[],
@@ -53,10 +57,19 @@ export function fitsOnPage(
   more: number,
 ): boolean {
   const points = pointsOf(c, look);
-  const line = points * LINE * 20;
+  const spacing = styleParaProps(c.wdoc.sheet, look.cell.style);
+  const single = points * LINE * 20;
+  const line =
+    spacing.line === undefined
+      ? single
+      : spacing.lineRule === "exact"
+        ? spacing.line
+        : spacing.lineRule === "atLeast"
+          ? Math.max(spacing.line, single)
+          : (single * spacing.line) / 240;
   const room = /<w:tblCellMar>[\s\S]*?<w:top w:w="(\d+)"/u.exec(look.tblPr)?.[1];
   const pad = 2 * Number(room ?? 0);
-  const after = look.cellAfter ?? styleParaProps(c.wdoc.sheet, null).after ?? 0;
+  const after = look.cellAfter ?? look.cell.after ?? spacing.after ?? 0;
   const tall = rows.reduce((h, r) => {
     const lines = Math.max(1, ...r.map((t, k) => linesOf(t, look.widths[k] ?? 0, points)));
     return h + lines * line + pad + after;

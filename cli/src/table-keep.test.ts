@@ -75,6 +75,12 @@ describe("a new table", () => {
     );
   });
 
+  it("of short rows that fit a page keeps whole, row by row, with the note after it", async () => {
+    // 26 rows of one line and a header fit an A4 page with a line to spare (the rows of a new table add no space after).
+    const file = await saved("Swap a shift by Friday noon.", 26);
+    expect(keeps(file)).toEqual(Array.from({ length: 27 }, () => true));
+  });
+
   it("taller than a page is not kept", async () => {
     const file = await saved("Swap a shift by Friday noon.", 60);
     expect(keeps(file).some((k) => k)).toBe(false);

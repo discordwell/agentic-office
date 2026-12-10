@@ -382,7 +382,7 @@ export interface TableLook {
   readonly head?: { readonly cell: CellLook; readonly props: string } | null;
   /** Every row but the last kept with the next, and each cell's space after (NewBlock.kept, cellSpaceAfter). */
   readonly kept?: boolean;
-  /** The last row kept with the next too: the paragraph after the table stays on its page (NewBlock.withNext). */
+  /** The last row kept with the next, kept or not: the paragraph after starts no page alone (NewBlock.withNext). */
   readonly withNext?: boolean;
   readonly cellAfter?: number;
   /** Each row's cells' own look, by row and cell (ops/table-follow.ts). */
@@ -423,7 +423,7 @@ export function tableInsertion(
       const head = look.header && r === 0 ? (look.head ?? null) : null;
       const cellLook: CellLook = {
         ...(head?.cell ?? look.cell),
-        keepNext: look.kept === true && (r < rows.length - 1 || look.withNext === true),
+        keepNext: r < rows.length - 1 ? look.kept === true : look.withNext === true,
         ...(look.cellAfter === undefined ? {} : { after: look.cellAfter }),
       };
       const cells = texts

@@ -350,7 +350,7 @@ function resolveTable(
     look: {
       ...look.value.look,
       kept,
-      withNext: kept && b.withNext === true,
+      withNext: b.withNext === true,
       ...(b.cellSpaceAfter === undefined ? {} : { cellAfter: Math.round(b.cellSpaceAfter * 20) }),
     },
     place: place.value,

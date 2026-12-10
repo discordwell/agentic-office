@@ -96,7 +96,7 @@ export interface NewBlock {
    * cells' space after in points.
    */
   readonly kept?: true;
-  /** A kept table's last row kept with the next too, so the paragraph after the table stays on its page. */
+  /** A new table's last row kept with the next, kept or not, so the paragraph after it starts no page alone. */
   readonly withNext?: true;
   readonly cellSpaceAfter?: number;
   /**
