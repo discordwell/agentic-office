@@ -98,8 +98,9 @@ const WORDS: Words = {
     r.readings.length > 1
       ? `"${r.sent}" reads more than one way under its format, ${r.format}: write ${r.readings.map(readingOf).join(" or ")}`
       : `"${r.sent}" does not read as its format, ${r.format}: write it like ${r.example}`,
+  // A value is offered in fewer words only where they lose nothing it says.
   value_too_long: (r) =>
-    `it takes at most ${r.max} characters, and the value has ${r.got}: shorten it`,
+    `it takes at most ${r.max} characters, and the value has ${r.got}: write it in fewer only where they keep every date, amount and name it gives; else leave it, and ask the user`,
   font_lacks_characters: (r) =>
     `its font, ${r.font}, has no glyph for ${r.chars.map((c) => `"${c}"`).join(", ")}, which a viewer would show as blanks: write it without them, or leave it and ask the user`,
   read_only_field: (r) => `${READ_ONLY[r.why]}: leave it, and tell the user`,
