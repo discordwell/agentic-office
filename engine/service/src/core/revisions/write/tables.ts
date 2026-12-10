@@ -383,6 +383,15 @@ export interface TableLook {
   /** Every row but the last kept with the next, and each cell's space after (NewBlock.kept, cellSpaceAfter). */
   readonly kept?: boolean;
   readonly cellAfter?: number;
+  /** Each row's cells' own look, by row and cell (ops/table-follow.ts). */
+  readonly cells?: readonly (readonly CellFinish[])[];
+}
+
+/** A new table's cell's own look: its paragraph's w:jc value (null: none), and its borders and the tcPr after the fill. */
+export interface CellFinish {
+  readonly jc: string | null;
+  readonly borders: string;
+  readonly rest: string;
 }
 
 /**
@@ -419,8 +428,20 @@ export function tableInsertion(
         .map((text, k) => {
           const tcW = `<${w.el("tcW")} ${w.el("w")}="${look.widths[k] ?? 0}" ${w.el("type")}="dxa"/>`;
           const fill = shdMarkup(n, at, fills[r * width + k]);
-          const props = `${tcW}${fill === "" ? (head?.props ?? "") : fill}`;
-          return newCell(n, at, props, "", text, ids, stamp, marked[r]?.[k], cellLook, copies);
+          const own = look.cells?.[r]?.[k];
+          const props = `${tcW}${own?.borders ?? ""}${fill === "" ? (head?.props ?? "") : fill}${own?.rest ?? ""}`;
+          const jc = own?.jc ?? null;
+          const aligned: CellLook =
+            jc === null
+              ? cellLook
+              : {
+                  ...cellLook,
+                  para: {
+                    spacing: cellLook.para?.spacing ?? "",
+                    jc: `<${w.el("jc")} ${w.el("val")}="${escapeAttribute(jc)}"/>`,
+                  },
+                };
+          return newCell(n, at, props, "", text, ids, stamp, marked[r]?.[k], aligned, copies);
         })
         .join("");
       return `<${w.el("tr")}><${w.el("trPr")}><${w.el("cantSplit")}/>${header}${mark}</${w.el("trPr")}>${cells}</${w.el("tr")}>`;

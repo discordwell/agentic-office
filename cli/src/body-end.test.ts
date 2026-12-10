@@ -26,7 +26,9 @@ describe("tracked, lines and a table after the body's last paragraph", () => {
       exit: 0,
       first: `Saved Plan.docx: ${changes} changes, tracked as "Agent".`,
     });
-    const again = await reopenedLines(file);
+    // A new table's header row is shaded, and its row line shows the fill: the words are what is saved whole.
+    const words = (l: string): string => l.replace(/\[shaded [0-9A-F]{6}\] /gu, "");
+    const again = (await reopenedLines(file)).map(words);
     expect(added.filter((a) => !again.some((l) => l.endsWith(a)))).toEqual([]);
   });
 });

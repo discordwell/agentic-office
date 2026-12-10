@@ -1,6 +1,7 @@
 // What the Word and deck guides tell a model about the words it writes. Points for the user go in the reply,
 // and in a comment only where comments are asked for or the file is still a draft for review, so a finished file goes
-// out with none, tracked edits or not; a number and its unit the model writes are joined by a no-break space, so no
+// out with none, tracked edits or not; a part of a request that clashes with the file is left out and asked about, so
+// the file never contradicts itself; a number and its unit the model writes are joined by a no-break space, so no
 // line parts them, and the file's own stay as written; a card's words that do not fit stay on slides, as fewer words,
 // two slides or a table, the notes holding what the presenter says; and a chart's categories and labels are the
 // source's. Read from the guides of new files, as `ao new` lays them out.
@@ -30,6 +31,15 @@ describe("the Word guide", () => {
       final: /a final file keeps none of yours, tracked or not/u.test(text),
       unasked: /even unasked/u.test(text),
     }).toEqual({ reply: true, draft: true, final: true, unasked: false });
+  });
+
+  it("leaves out a part of a request that clashes with the file, keeps the file consistent and asks in the reply", async () => {
+    const text = await guide("Memo.docx");
+    expect({
+      clash: /part of a request clashes with the file, leave it out/u.test(text),
+      consistent: /keep the file consistent/u.test(text),
+      ask: /ask in your reply/u.test(text),
+    }).toEqual({ clash: true, consistent: true, ask: true });
   });
 
   it("changes an item's form where its ⟨1.⟩ stands, in the list line", async () => {

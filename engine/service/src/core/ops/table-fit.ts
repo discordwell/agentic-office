@@ -1,10 +1,17 @@
 // How a new table fits the document it joins. Its style and borders are those of the document's tables: the table
-// style most of them use, and a model table's own borders; with no table, light single lines. Its cells read like
+// style most of them use, and a model table's own borders; with no table, a table style the file defines and no table
+// uses (spareTableStyle), else light single lines. Its cells read like
 // the model table's cells: their paragraph style with no indent, their face and size. Its columns fill the text
 // width, each column's share from its longest text or as stated, and none narrower than its longest word. Its header
 // row reads like the model's first row: that row's fill, face and marks.
 import type { CellLook, RunItem } from "../revisions/write/index.ts";
-import { effectiveProps, styleParaProps, indented, type StyleSheet } from "../styles/index.ts";
+import {
+  effectiveProps,
+  indented,
+  styleBorders,
+  styleParaProps,
+  type StyleSheet,
+} from "../styles/index.ts";
 import type { Named, Piece, WBlock, WDoc, WPara, WTable } from "../wml/index.ts";
 import { child, children } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
@@ -43,6 +50,29 @@ export function documentTableStyle(wdoc: WDoc): string | null {
     if (t.styleId !== null && isTableStyle(wdoc.sheet, t.styleId))
       counts.set(t.styleId, (counts.get(t.styleId) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+/** Word's own table styles, by name: Normal Table, which every table starts from, and Table Grid. */
+const WORD_TABLES = new Set(["normal table", "table normal", "table grid"]);
+
+export const isWordTable = (sheet: StyleSheet, id: string): boolean =>
+  WORD_TABLES.has((sheet.byId.get(id)?.name ?? id).toLowerCase()) ||
+  id === "TableNormal" ||
+  id === "TableGrid";
+
+/**
+ * The first table style the file defines for its own tables (not Word's, nor its default table style) that no table
+ * uses yet, as a template ships one, and that draws lines, so a new table in it is seen; null for none.
+ */
+export function spareTableStyle(wdoc: WDoc): string | null {
+  const used = new Set(wdoc.stories.flatMap((s) => tablesIn(s.blocks, [])).map((t) => t.styleId));
+  const { sheet } = wdoc;
+  const drawn = (id: string): boolean =>
+    Object.values(styleBorders(sheet, id)).some((e) => e.val !== "nil" && e.val !== "none");
+  for (const s of sheet.byId.values())
+    if (s.type === "table" && s.id !== sheet.defaultTable && !isWordTable(sheet, s.id))
+      if (!used.has(s.id) && drawn(s.id)) return s.id;
+  return null;
 }
 
 /** The table a new one in `blocks` copies its look from: the first of style `style`, else the first. */

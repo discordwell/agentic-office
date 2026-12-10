@@ -1,9 +1,54 @@
-// The definition a new list typed in a form of its own (a), (i)) copies: that of the numbered list its paragraph is in,
-// else of the nearest numbered list among the list items beside it, so its items stand where those items stand and
-// only the number's form changes. The document's first plain definition can sit at another indent.
+// The definition a new list copies from the document. One typed in a form of its own (a), (i)) copies that of the
+// numbered list its paragraph is in, else of the nearest numbered list among the list items beside it, so its items
+// stand where those items stand and only the number's form changes; the document's first plain definition can sit at
+// another indent. One in a list style, as List Bullet, takes that style's own numbering.
 import { levelsOf } from "../styles/numbering.ts";
-import { kindAt } from "../styles/lists.ts";
+import { kindAt, type ListKind } from "../styles/lists.ts";
+import { styleNumbering } from "../styles/index.ts";
+import type { WBlock } from "../wml/index.ts";
 import type { Context, Target } from "./targets.ts";
+
+/**
+ * The abstract definitions that are the document's own lists: those its paragraphs number by, directly or through
+ * their style, and those a style it defines numbers by, as a template's List Bullet. A definition nothing uses, as a
+ * generator leaves one, is no look of the document's.
+ */
+export function listsShown(c: Context): ReadonlySet<string> {
+  const { numbering, sheet } = c.wdoc;
+  const out = new Set<string>();
+  const add = (id: number | null | undefined): void => {
+    const num = id === null || id === undefined ? undefined : numbering.nums.get(id);
+    if (num !== undefined) out.add(num.abstract).add(levelsOf(numbering, sheet, num.abstract));
+  };
+  const walk = (blocks: readonly WBlock[]): void => {
+    for (const b of blocks) {
+      if (b.k === "sdt") walk(b.blocks);
+      else if (b.k === "tbl") for (const r of b.rows) for (const cell of r.cells) walk(cell.blocks);
+      else add(b.numPr?.numId ?? styleNumbering(sheet, b.styleId)?.numId);
+    }
+  };
+  for (const s of c.wdoc.stories) walk(s.blocks);
+  for (const s of sheet.byId.values()) if (s.type === "paragraph") add(s.numPr?.numId);
+  return out;
+}
+
+/**
+ * The definition a new list of `kind` at `level` in paragraph style `style` takes from that style's own numbering, as
+ * List Bullet's; null where the style numbers no list of that kind.
+ */
+export function styleList(
+  c: Context,
+  style: string | null,
+  kind: ListKind,
+  level: number,
+): string | null {
+  const { numbering, sheet } = c.wdoc;
+  const numId = style === null ? null : (styleNumbering(sheet, style)?.numId ?? null);
+  const num = numId === null ? undefined : numbering.nums.get(numId);
+  if (numId === null || num === undefined || kindAt(numbering, sheet, numId, level) !== kind)
+    return null;
+  return levelsOf(numbering, sheet, num.abstract);
+}
 
 /** The abstract definition, with its levels, of a list numbered at `level`; null for none or a bulleted one. */
 function numberedDef(

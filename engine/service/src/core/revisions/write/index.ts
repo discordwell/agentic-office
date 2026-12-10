@@ -37,6 +37,7 @@ export {
   rowDeletion,
   rowInsertion,
   tableInsertion,
+  type CellFinish,
   type CellLook,
   type RowOptions,
   type RunItem,

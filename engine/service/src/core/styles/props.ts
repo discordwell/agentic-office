@@ -7,7 +7,7 @@ export const FONT_SLOTS = ["ascii", "hAnsi", "eastAsia", "cs"] as const;
 export type FontSlot = (typeof FONT_SLOTS)[number];
 /** A slot's font: a typeface, or a theme font such as "majorHAnsi" that the theme has not resolved. */
 export type FontRef = { readonly face: string } | { readonly theme: string };
-const THEME_ATTRS: Readonly<Record<FontSlot, string>> = {
+export const THEME_ATTRS: Readonly<Record<FontSlot, string>> = {
   ascii: "asciiTheme",
   hAnsi: "hAnsiTheme",
   eastAsia: "eastAsiaTheme",

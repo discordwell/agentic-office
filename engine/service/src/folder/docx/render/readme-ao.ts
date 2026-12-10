@@ -30,10 +30,12 @@ export const TAGS_AO =
   "A line takes the style named in [ ] at its start, as [Title]; a built-in style the document lacks is added.";
 /**
  * ao's styles.md shows and takes a style's font, size and colour (diff/styles.ts); its new words show as their line
- * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy).
+ * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy). A style new to the
+ * document follows the document's own of its kind, else its body's font and colour (styles/builtins.ts), and the
+ * receipt says how it draws.
  */
 export const KEEP_LOOK_AO =
-  "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new table like the one above. A new style has Word's own look: set the document's on its styles.md line.";
+  "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new table like the one above.";
 export const SPACING_AO =
   "Space paragraphs in styles.md, not with empty lines; an empty line deleted takes its space. A style's line there takes a border and a fill too: a divider is a top or bottom rule, never typed characters.";
 /**
@@ -76,11 +78,15 @@ export function contentsAo(shown: readonly ContentsShown[]): string[] {
   ];
 }
 
-/** The agentic office's save, said once in place of the closing: no claim, no turn. */
+/** A request that half applies leaves a file that contradicts itself: the clashing part waits for the user's answer. */
+export const CLASH_AO =
+  "Where part of a request clashes with the file, leave it out, keep the file consistent and ask in your reply.";
+
+/** The agentic office's save, said once in place of the closing: no claim, no turn; each receipt names ao undo. */
 export const AO_SAVE: readonly string[] = [
   "ao save <file> names each line it cannot write, why, and what to write instead, and writes the rest unless one holds them back; such a line stays as written.",
   "A save lays the folder out again: read just the files its receipt names, never ao open.",
-  "If the file changed on disk, ao save refuses; ao open brings the changes in, keeping your edits. ao undo takes the last save back; ao look draws the pages.",
+  "If the file changed on disk, ao save refuses; ao open brings the changes in, keeping your edits. ao look draws the pages.",
   // Said here, where a model reads it, so a new document made from this one leaves this file as it is.
   "A new document in this one's look, this file left as it is: ao new <new.docx> --like <file>.",
   "Your reply is about the document, never about the folder or the save.",

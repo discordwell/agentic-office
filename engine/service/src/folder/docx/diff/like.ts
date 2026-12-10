@@ -1,13 +1,13 @@
-// Which block a new line copies (`like` by kind): an item the nearest item of its level in its own run of item lines,
-// below when the line opens the run, else above, so it never joins an earlier, unrelated list; a heading the nearest
-// heading of its level; a plain line the nearest plain block above with the same tag, else below. A new row copies the
+// Which block a new line copies (`like` by kind): an item an item of the list it joins (listPlan), as a rule the nearest
+// item of its level in its own run of item lines, below when the line opens the run, else above, so it never joins an
+// earlier, unrelated list; a heading the nearest heading of its level; a plain line the nearest plain block above with the same tag, else below. A new row copies the
 // nearest row above, else below, with no spanning cell; a new table the nearest table above.
 import type { RowBlock } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { FACTS, tagOf, type ListFields } from "./block.ts";
 import { LIKE } from "./faces.ts";
 import type { BlockParts } from "./line.ts";
-import { kindOfLabel, sameForm, type ListKind } from "./lists.ts";
+import { followsOn, kindOfLabel, sameForm, type ListKind } from "./lists.ts";
 import type { Entry } from "./seq.ts";
 
 /** Entries' indexes from `index` outward: one direction, then the other. */
@@ -89,13 +89,16 @@ function namedLike(seq: readonly Entry[], p: BlockParts): AnchorId | null {
 
 /**
  * The block a new line of these parts at `index` of its sequence copies, or null: no_model_block. A line that names
- * one with [like {anchor}] copies it; a plain line the nearest paragraph of its tag with no hand-set look, else the
- * nearest of its tag.
+ * one with [like {anchor}] copies it; an item an item of the list it joins (listPlan); a plain line the nearest
+ * paragraph of its tag with no hand-set look, else the nearest of its tag.
  */
 export function likeOf(seq: readonly Entry[], index: number, p: BlockParts): AnchorId | null {
   const named = namedLike(seq, p);
   if (named !== null) return named;
-  if (p.marker?.m === "item") return itemLike(seq, index, p.marker.level, true);
+  if (p.marker?.m === "item") {
+    const plan = listPlan(seq, index, p.marker.level, true);
+    return "like" in plan ? plan.like : null;
+  }
   if (p.marker?.m === "heading") return headingLike(seq, index, p.marker.level);
   const tag = tagOf(p.meta);
   return plainLike(seq, index, tag, true) ?? plainLike(seq, index, tag, false);
@@ -130,7 +133,9 @@ function bulletLike(
 }
 
 /**
- * How the item line at `index` joins a list: an item of its level in its own run of item lines; else, for a bulleted
+ * How the item line at `index` joins a list. One typed with a number under an item line of its level joins that
+ * item's list where its number goes on from that item's (2. after 1., b) after a)), and else starts a list at its
+ * number. Otherwise: an item of its level in its own run of item lines; else, for a bulleted
  * line, the document's nearest bulleted item of that level, which looks the same wherever it is; else the new list that
  * the run's first line becoming an item starts, a line the document has before a new one. A numbered line never joins a
  * list away from it, which would go on with that list's numbers. `moved`: a new block, which copies its like in the
@@ -142,16 +147,47 @@ export function listPlan(
   level: number,
   moved = false,
 ): ListPlan {
+  const kind = seq[index]?.kind ?? "bullet";
+  const numbers = kind === "number" ? seq[index]?.numbers : undefined;
+  // A typed number under an item of its level joins that item's list where it goes on from it, else starts its own.
+  const above = numbers === undefined ? null : itemAbove(seq, index, level);
+  if (numbers !== undefined && above !== null)
+    return followsOn(numberOf(seq[above], moved), seq[index]?.typed ?? numbers)
+      ? joined(seq, above, level, moved)
+      : { start: kind, numbers };
   const own = itemLike(seq, index, level, moved);
   if (own !== null) return { like: own };
-  const kind = seq[index]?.kind ?? "bullet";
   const bullet = kind === "bullet" ? bulletLike(seq, index, level, moved) : null;
   if (bullet !== null) return { like: bullet };
-  const numbers = kind === "number" ? seq[index]?.numbers : undefined;
   const run = numbers === undefined ? itemRun(seq, index) : formRun(seq, index, level, numbers);
   const first = run.find((k) => seq[k]?.base !== null) ?? run[0] ?? index;
   if (first !== index) return { after: first };
   return numbers === undefined ? { start: kind } : { start: kind, numbers };
+}
+
+/** The item line of `level` just above `index` in its run of item lines, deeper ones passed over; null for none. */
+function itemAbove(seq: readonly Entry[], index: number, level: number): number | null {
+  for (let k = index - 1; isItemLine(seq[k]); k--) {
+    const at = levelOf(seq[k]);
+    if (at < level) return null;
+    if (at === level) return k;
+  }
+  return null;
+}
+
+/** The number an item line shows: the one typed on it, else its list's label in the document. */
+function numberOf(e: Entry | undefined, moved: boolean): string | null {
+  if (e?.typed !== undefined) return e.typed;
+  const b = blockOf(e, moved);
+  return b?.kind === "list_item" ? (b.list?.label ?? null) : null;
+}
+
+/** The list a line joins by going on from the item line `above`: the document's list it is in, else the one it starts. */
+function joined(seq: readonly Entry[], above: number, level: number, moved: boolean): ListPlan {
+  const b = seq[above]?.reform === true ? undefined : blockOf(seq[above], moved);
+  if (b?.kind === "list_item" && b.inCell === null) return { like: b.anchor };
+  const p = listPlan(seq, above, level, moved);
+  return "start" in p ? { after: above } : p;
 }
 
 /** The indexes of the run of item lines around `index`. */

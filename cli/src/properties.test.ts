@@ -61,11 +61,11 @@ describe("the file's properties", () => {
     chmodSync(path, 0o644);
     const now = (line ?? "")
       .replace('title ""', 'title "Staff handout"')
-      .replace('company ""', 'company "Northfield"');
+      .replace('company ""', 'company "Kestrelton"');
     writeFileSync(path, was.replace(line ?? "", now));
     const saved = await runAo(["save", file], {});
     expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
     expect(mainXml(file, "/docProps/core.xml")).toContain("<dc:title>Staff handout</dc:title>");
-    expect(mainXml(file, "/docProps/app.xml")).toContain("<Company>Northfield</Company>");
+    expect(mainXml(file, "/docProps/app.xml")).toContain("<Company>Kestrelton</Company>");
   });
 });

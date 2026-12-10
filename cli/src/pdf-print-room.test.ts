@@ -31,7 +31,7 @@ const FOOTED = page(
   612,
   792,
   [
-    "BT /F1 10 Tf 72 768 Td (Northfield Supply Company) Tj ET",
+    "BT /F1 10 Tf 72 768 Td (Kestrelton Tool Works Ltd) Tj ET",
     ...[700, 686, 672].map(
       (y) => `BT /F1 11 Tf 72 ${y} Td (I acknowledge that I have received the handbook.) Tj ET`,
     ),
@@ -87,7 +87,7 @@ it("sets a printed note a quarter inch from the page's edge and 6 pt clear of th
   const file = written("Production.pdf", FOOTED);
   expect((await runAo(["open", file], {})).exit).toBe(0);
   addNotes(file, [
-    'printed on page 1 "Northfield Supply Company": Produced 2 March 2026',
+    'printed on page 1 "Kestrelton Tool Works Ltd": Produced 2 March 2026',
     "printed on page 1, 100% down: NSC-000101",
   ]);
   const said = await runAo(["save", file], {});

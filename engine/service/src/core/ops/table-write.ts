@@ -11,10 +11,13 @@ import {
   newParagraphs,
   rowInsertion,
   tableInsertion,
+  type CellLook,
 } from "../revisions/write/index.ts";
 import type { MarkedPieces } from "../revisions/write/blocks.ts";
+import { wAt } from "../revisions/write/xml.ts";
 import type { Named, WDoc } from "../wml/index.ts";
-import type { XmlSplice } from "../xml/index.ts";
+import { escapeAttribute, type XmlSplice } from "../xml/index.ts";
+import { alignOf, columnAligns } from "./table-follow.ts";
 import type { Place } from "./place.ts";
 import { columnSlot, type ColumnSlot } from "./table-column.ts";
 import { formatFor, runsOf } from "./marked.ts";
@@ -138,6 +141,12 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
   const added = plan.grid
     .slice(plan.at - 1, plan.at - 1 + plan.columns.length)
     .reduce((a, b) => a + b, 0);
+  const rows = plan.t.grid.rows.filter((r) => r.anchor !== null);
+  const aligns = columnAligns(
+    rows.map((r) => r.cells.map((s) => ({ text: s.text, jc: alignOf(s.w) }))),
+    rows[0]?.w.header === true,
+    plan.columns,
+  );
   let shown = 0;
   for (const row of plan.t.grid.rows) {
     const k = row.anchor === null ? -1 : shown++;
@@ -148,6 +157,14 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
     if (slot.k === "widen") continue;
     const fresh = cells.filter((s) => s.old === null);
     const look = rowCellLook(n, row.cells);
+    const x = wAt(n.t, slot.cell.w.at);
+    // A new column aligns as the table's columns of its kind do, where it has one; else as its row agrees.
+    const kind = (c: number): CellLook => {
+      const jc = k < 0 ? undefined : aligns[c]?.[k];
+      if (jc === undefined) return look;
+      const markup = jc === null ? "" : `<${x.el("jc")} ${x.el("val")}="${escapeAttribute(jc)}"/>`;
+      return { ...look, para: { spacing: look.para?.spacing ?? "", jc: markup } };
+    };
     const where = slot.k === "after" ? "after" : "before";
     const prior = row.cells[row.cells.indexOf(slot.cell) - 1]?.anchor ?? null;
     let place: Place =
@@ -174,7 +191,7 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
         w.ctx.stamp,
         props,
         pieces,
-        look,
+        kind(c),
         plan.copies,
       );
       splices.push(made);

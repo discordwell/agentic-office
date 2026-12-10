@@ -121,6 +121,12 @@ function readings(label: string | null): { readonly form: string; readonly value
     : [letter, { form: `${upper ? "upper" : "lower"}Roman ${t.text}`, value: roman }];
 }
 
+/** Whether the number `next` goes on by one from `prev` in its form: 2. after 1., b) after a), ii. after i. */
+export const followsOn = (prev: string | null, next: string): boolean =>
+  readings(next).some((n) =>
+    readings(prev).some((p) => p.form === n.form && p.value + 1 === n.value),
+  );
+
 /** An item line's level and label: the one typed on it when it is read (`typed`), else the one it shows. */
 interface Mark {
   readonly level: number;
@@ -188,6 +194,7 @@ export function readLists(seq: Seq, out: Sink): void {
       e.line = numbered;
       e.kind = "number";
       e.numbers = typed === null ? undefined : typedForm(typed.label);
+      if (typed !== null) e.typed = typed.label;
       out.notes.push({ note: "label_dropped", at: e.line.at });
       continue;
     }
@@ -201,6 +208,7 @@ export function readLists(seq: Seq, out: Sink): void {
     if (typed === null || (LETTER_DOT.test(typed.label) && !inRun(marks, k))) continue;
     e.line = { ...e.line, text: typed.text };
     out.notes.push({ note: "label_dropped", at: e.line.at });
+    if (typed.kind === "number") e.typed = typed.label;
     const form = typed.kind === "number" ? typedForm(typed.label) : undefined;
     if (!becomes && (form === undefined || sameForm(form, own))) continue;
     e.kind = typed.kind;
