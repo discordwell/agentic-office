@@ -1,10 +1,11 @@
 // An item's words are its words, whatever they start with, where its line keeps the number it shows, ⟨1.⟩: an initial
 // ("E. coli", "A. Smith"), or a clause's own letter written again after a clause went or came. The item stays in its
 // list, the items after it keep their numbers, and the file gains no list. Items numbered by their style, as Word
-// writes List Number and List Bullet. So too a plain paragraph whose words start with the number its author typed.
+// writes List Number and List Bullet. So too a plain paragraph whose words start with the number its author typed, and
+// a new line's one letter and dot before words ("J. Patel"), unless the lines run on in that form (A., B., C.).
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { editBody, removeCopies, reopenedLines } from "./testing/files.ts";
+import { editBody, inserted, removeCopies, reopenedLines } from "./testing/files.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -116,4 +117,63 @@ it("a clause numbered by hand in its words, numbered again, keeps its number as 
     "4. Notices in writing.",
   ]);
   expect(numbering(file)).toBe(was);
+});
+
+describe("a new line's one letter and dot before words, as minutes write a name", () => {
+  /** Minutes: two bulleted actions in List Bullet, then a plain line. */
+  const minutes = (): string =>
+    wordFile(
+      "Minutes.docx",
+      [
+        para("Actions", "Heading1"),
+        para("Agree the budget.", "ListBullet"),
+        para("Book the hall.", "ListBullet"),
+        para("Next meeting in May."),
+      ].join(""),
+    );
+  const saveWith = async (file: string, edit: (ls: string[]) => string[]): Promise<string[]> => {
+    editBody(file, edit);
+    expect((await runAo(["save", file], {})).exit).toBe(0);
+    return items(await reopenedLines(file));
+  };
+
+  it("stays words on a bulleted line, alone or beside another", async () => {
+    const file = minutes();
+    await runAo(["open", file], {});
+    const lines = await saveWith(file, (ls) =>
+      inserted("Next meeting", "- E. coli is tested for weekly.")(
+        inserted(
+          "Book the hall.",
+          "- J. Patel to send the draft.",
+          "- A. Smith checks the figures.",
+        )(ls),
+      ),
+    );
+    expect(lines).toEqual([
+      "- ⟨•⟩ Agree the budget.",
+      "- ⟨•⟩ Book the hall.",
+      "- ⟨•⟩ J. Patel to send the draft.",
+      "- ⟨•⟩ A. Smith checks the figures.",
+      "- ⟨•⟩ E. coli is tested for weekly.",
+    ]);
+  });
+
+  it("numbers a run of new lines from its form's first, A. then B., and a line that goes on from it, C.", async () => {
+    const file = wordFile(
+      "Agenda.docx",
+      [para("Agenda", "Heading1"), para("Next meeting in May.")].join(""),
+    );
+    await runAo(["open", file], {});
+    const run = await saveWith(
+      file,
+      inserted("Next meeting", "- A. Open the hall.", "- B. Set the chairs."),
+    );
+    expect(run).toEqual(["- ⟨A.⟩ Open the hall.", "- ⟨B.⟩ Set the chairs."]);
+    const on = await saveWith(file, inserted("Set the chairs.", "- C. Lock the doors."));
+    expect(on).toEqual([
+      "- ⟨A.⟩ Open the hall.",
+      "- ⟨B.⟩ Set the chairs.",
+      "- ⟨C.⟩ Lock the doors.",
+    ]);
+  });
 });
