@@ -22,8 +22,10 @@ import { blocksNeed, wordsIn, type Needs } from "./measure.ts";
 
 export interface Drawn {
   readonly anchor: AnchorId;
+  /** Which of its block's boxes it is in, "cell 2", "box 1", "frame", so a fault the base had there is known. */
+  readonly place: string;
   readonly text: string;
-  /** The words it holds, so a save that rewrites them and leaves the fault is said to have made it again. */
+  /** The words it holds, so a save that rewrites them and leaves the fault is said to have left it. */
   readonly words?: string;
 }
 
@@ -133,6 +135,7 @@ function tableCut(
       const rowsSaid = last === r ? "a row" : `${last - r + 1} merged rows`;
       out.push({
         anchor,
+        place: `cell ${at + 1}`,
         words: wordsIn(cell.blocks),
         text: `cell ${at + 1} needs ${total.lines} ${total.lines === 1 ? "line" : "lines"}, ${pts(total.pt)} pt, in ${rowsSaid} exactly ${pts(has)} pt high: Word cuts off its words below that, though ao look may draw them whole; write them in fewer lines, or merge the cell with the cells below it (⟨merged above⟩ in each)`,
       });
@@ -167,12 +170,13 @@ type Said = Omit<Drawn, "anchor">;
 
 /** A paragraph's text boxes of a fixed size whose words need more height than the box gives. */
 function boxesCut(wdoc: WDoc, n: Named, boxes: readonly ObjectPiece[]): Said[] {
-  return boxes.flatMap((p) => {
+  return boxes.flatMap((p, k) => {
     const box = boxOf(n, p.el);
     const need = box === null ? null : blocksNeed(wdoc.sheet, p.inner, box.width);
     if (box === null || need === null || !over(need, box.height)) return [];
     return [
       {
+        place: `box ${k + 1}`,
         words: wordsIn(p.inner),
         text: `a text box ${pts(box.height)} pt high holds words that need ${pts(need.pt)} pt: Word cuts off what runs below; write fewer words in it`,
       },
@@ -190,6 +194,7 @@ function frameCut(wdoc: WDoc, n: Named, para: WPara): Said[] {
   if (need === null || !over(need, h / 20)) return [];
   return [
     {
+      place: "frame",
       words: wordsIn([para]),
       text: `its frame is exactly ${pts(h / 20)} pt high and its words need ${pts(need.pt)} pt: Word cuts off what runs below; write fewer words`,
     },

@@ -53,6 +53,6 @@ export function strandedHeadings(bound: BoundDoc): Drawn[] {
     if (b.kind !== "heading" || b.body.k !== "text" || b.body.cell !== null) return [];
     if (b.body.text === "" || next === undefined || anchor === undefined) return [];
     const text = breakAfter(sheet, b, next) ?? notKept(sheet, b);
-    return text === null ? [] : [{ anchor: anchor as AnchorId, text }];
+    return text === null ? [] : [{ anchor: anchor as AnchorId, place: "heading", text }];
   });
 }
