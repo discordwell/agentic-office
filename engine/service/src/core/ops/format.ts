@@ -106,7 +106,14 @@ function resolveStyle(
     const shown = builtinShown(sheet, built);
     const lines = styleLines(c, built.id, { anchor: t.anchor, p, n });
     const hand = headLook(c, built.id, lines);
-    const first = firstUse(c.wdoc, built.id, shown, lines, withBuiltin(sheet, built, hand));
+    const first = firstUse(
+      c.wdoc,
+      built.id,
+      shown,
+      lines,
+      withBuiltin(sheet, built, hand),
+      hand?.apart === true,
+    );
     return {
       ok: true,
       value: formatPlan(op, index, t, n, p, {
@@ -128,7 +135,7 @@ function resolveStyle(
   const hand = headLook(c, id, lines);
   const restyle = hand === null ? null : restyleTo(sheet, id, hand);
   const after = restyle === null ? sheet : sheetWith(sheet, id, restyle.run);
-  const first = firstUse(c.wdoc, id, shown, lines, after);
+  const first = firstUse(c.wdoc, id, shown, lines, after, hand?.apart === true);
   return {
     ok: true,
     value: formatPlan(op, index, t, n, p, {

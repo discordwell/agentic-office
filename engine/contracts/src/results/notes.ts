@@ -112,7 +112,8 @@ export function firstUseText(
         ? ", as the file defines it"
         : `, in place of the file's ${n.defined}`;
   const others = (n.others ?? []).map((o) => `; {${o.anchor}} was ${o.was}`).join("");
-  return `note: ${n.style} is new to this document: ${n.draws}${defined}; {${n.anchor}} was ${n.was}${n.align === undefined ? "" : `, ${ALIGNED[n.align]}`}${others}; ${how}`;
+  const apart = n.apart === true ? ", bold so that it stands apart from the body" : "";
+  return `note: ${n.style} is new to this document: ${n.draws}${apart}${defined}; {${n.anchor}} was ${n.was}${n.align === undefined ? "" : `, ${ALIGNED[n.align]}`}${others}; ${how}`;
 }
 const isLook = (n: ReceiptNote): n is LookNote => LOOKS.has(n.note);
 

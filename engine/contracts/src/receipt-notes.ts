@@ -123,6 +123,8 @@ export type ReceiptNote =
       readonly defined?: string;
       /** Each other paragraph given it whose colour, weight or slant it changes: what that one drew as before. */
       readonly others?: readonly { readonly anchor: AnchorId; readonly was: string }[];
+      /** Made bold only to stand apart from the body, where its paragraphs' look would draw it as the body. */
+      readonly apart?: true;
     }
   /** Empty paragraphs a delete took, which spaced the text: the spacing they gave is gone. */
   | { readonly note: "spacers_removed"; readonly count: number; readonly anchor: AnchorId }
@@ -275,6 +277,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     align: opt(z.enum(["left", "center", "right", "justify"])),
     defined: opt(z.string()),
     others: opt(z.array(z.strictObject({ anchor: AnchorIdSchema, was: z.string() }))),
+    apart: opt(z.literal(true)),
   }),
   z.strictObject({
     note: z.literal("spacers_removed"),

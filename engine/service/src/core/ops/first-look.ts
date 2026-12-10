@@ -153,7 +153,8 @@ const parasOf = (wdoc: WDoc): WPara[] => wdoc.stories.flatMap((s) => blocksOf(s.
 
 /**
  * The look heading style `id` takes as the batch first gives it to `lines`: for each of colour, weight and slant, the
- * value most of them share. Where one stands apart by hand, no paragraph has the style yet and, for a heading level,
+ * value most of them share, and bold where that look and the style's size would draw it as the body, since a
+ * heading stands apart. Where one stands apart by hand, no paragraph has the style yet and, for a heading level,
  * none has another level; null otherwise.
  */
 export function headLook(c: Context, id: string, lines: readonly StyleLine[]): HandLook | null {
@@ -171,13 +172,25 @@ export function headLook(c: Context, id: string, lines: readonly StyleLine[]): H
   if (!read.some((x) => x.apart)) return null;
   const looks = read.map((x) => x.look);
   const colour = most(looks, (x) => x.color ?? "");
-  return {
+  const look = {
     color: colour.color,
     ...(colour.theme === undefined ? {} : { theme: colour.theme }),
     bold: most(looks, (x) => String(x.bold)).bold,
     italic: most(looks, (x) => String(x.italic)).italic,
   };
+  const body = effectiveProps(sheet, sheet.defaultParagraph, null, {});
+  const builtin = builtinStyle(sheet, id, "paragraph");
+  const own =
+    builtin === null ? effectiveProps(sheet, id, null, {}).sz : SIZE.exec(builtin.rPr)?.[1];
+  const plain =
+    !look.bold &&
+    !look.italic &&
+    (look.color === null || look.color === body.color) &&
+    Number(own ?? body.sz ?? "22") === half(body);
+  return plain ? { ...look, bold: true, apart: true } : look;
 }
+
+const SIZE = /<w:sz w:val="(\d+)"/u;
 
 /** The body's typeface, as its default paragraph style resolves it. */
 const bodyFont = (sheet: StyleSheet): string | undefined =>

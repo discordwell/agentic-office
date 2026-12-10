@@ -281,6 +281,8 @@ export interface HandLook {
   readonly theme?: ThemeLink;
   readonly bold: boolean;
   readonly italic: boolean;
+  /** Bold only to stand apart from the body, where its paragraphs' look would draw it as the body. */
+  readonly apart?: true;
 }
 
 /** A w:color's theme link attributes, each named by `name`; "" for none. */

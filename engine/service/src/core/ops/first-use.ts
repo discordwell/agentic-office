@@ -73,7 +73,8 @@ const recoloured = (was: RunProps, now: RunProps): boolean =>
 /**
  * The note for the paragraphs `lines` given style `id` (shown as `shown`), in the document's order, or null when a
  * paragraph of the document has it already: the first one's look before, and each other's whose colour, weight or
- * slant the style changes. `sheet`: the styles as the write leaves them, a style it adds or changes included.
+ * slant the style changes. `sheet`: the styles as the write leaves them, a style it adds or changes included; `apart`:
+ * the style was made bold only to stand apart from the body.
  */
 export function firstUse(
   wdoc: WDoc,
@@ -81,6 +82,7 @@ export function firstUse(
   shown: string,
   lines: readonly StyleLine[],
   sheet: StyleSheet = wdoc.sheet,
+  apart = false,
 ): ReceiptNote | null {
   const head = lines[0];
   if (head === undefined || wdoc.stories.some((s) => used(s.blocks, id))) return null;
@@ -110,5 +112,6 @@ export function firstUse(
     ...(agreed === undefined || agreed === after ? {} : { align: agreed }),
     ...(others.length === 0 ? {} : { others }),
     ...(defined === null ? {} : { defined }),
+    ...(apart ? { apart: true as const } : {}),
   };
 }

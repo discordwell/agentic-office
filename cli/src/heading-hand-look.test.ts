@@ -367,6 +367,37 @@ it("lines set apart in mixed ways each draw as the new heading style, and the re
   );
 });
 
+it("a new heading style whose lines' shared look is the body's is made bold, and the receipt says so", async () => {
+  // One line bold, one larger, one red: most are not bold, black and not italic, and Heading 4 is the body's size.
+  const file = wordFile(
+    "Visitor notes.docx",
+    [
+      para("Arrivals", BOLD),
+      para("Sign the book at the gate."),
+      para("Kites", size(28)),
+      para("Fly them from the north field."),
+      para("Cloakroom", RED),
+      para("The cloakroom takes a coin."),
+    ].join(""),
+  );
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  editBody(
+    file,
+    retagged([
+      ["Heading 4", "Arrivals"],
+      ["Heading 4", "Kites"],
+      ["Heading 4", "Cloakroom"],
+    ]),
+  );
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  for (const words of ["Arrivals", "Kites", "Cloakroom"])
+    expect([words, drawnColour(file, words), drawsBold(file, words)]).toEqual([words, null, true]);
+  expect(saved.text).toMatch(
+    /Heading 4 is new to this document: [^;]*bold[^;]*stands apart from the body/u,
+  );
+});
+
 for (const style of ["Heading 1", "Heading 4"])
   it(`a ${style} new to the document takes its lines' theme colour as the theme's, with its shade`, async () => {
     const themed = '<w:color w:val="2F5496" w:themeColor="accent1" w:themeShade="BF"/>';
