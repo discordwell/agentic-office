@@ -20,6 +20,7 @@ import { unsafeShape } from "../revisions/read/refusal.ts";
 import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
 import { firstUse } from "./first-use.ts";
+import { listBeside } from "./list-beside.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import { resolveParagraph } from "./format-paragraph.ts";
 import { resolveRuns } from "./format-runs.ts";
@@ -317,7 +318,7 @@ function resolveNewList(
   // An item already in a list of the kind starts a new one only in a form typed for it, a) where it read 1.
   const kept = typed === undefined && now !== null && now.level === level;
   if (kept && kindAt(numbering, sheet, now.listId, level) === kind) return refuse(already(index));
-  const list = newList(numbering, kind, level, typed);
+  const list = newList(numbering, kind, level, typed, typed === undefined ? null : listBeside(c, t, level));
   const style = newItemStyle(c, t, p, kind);
   const added = style?.define === undefined ? [] : [style.define];
   return {

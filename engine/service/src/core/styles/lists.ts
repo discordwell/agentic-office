@@ -85,16 +85,18 @@ function ownOf(numbering: Numbering, kind: ListKind, level: number): string | nu
 
 /**
  * The new list of `kind` that a format at `level` makes: ids one above every id the numbering part uses, the same for
- * every new list of a batch, which ops/new-lists.ts then moves apart.
+ * every new list of a batch, which ops/new-lists.ts then moves apart. `from`: the definition it copies, when the caller
+ * names one (ops/list-beside.ts).
  */
 export function newList(
   numbering: Numbering,
   kind: ListKind,
   level: number,
   numbers?: TypedNumbers,
+  from: string | null = null,
 ): NewList {
   const numId = highest(numbering.nums.keys()) + 1;
-  const own = ownOf(numbering, kind, level);
+  const own = from ?? ownOf(numbering, kind, level);
   const fresh = String(
     highest([...numbering.abstracts.keys()].map((id) => Number.parseInt(id, 10) || 0)) + 1,
   );

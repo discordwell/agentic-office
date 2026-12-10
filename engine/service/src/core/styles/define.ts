@@ -105,12 +105,13 @@ function abstractXml(n: Named | null, list: NewList): string {
             n.name[c] === "w:abstractNum" &&
             attr(n, c, "w", "abstractNumId") === list.from?.abstract,
         );
+  // A copied level drops its w:pStyle: the style it names keeps its own list, which a second level tied to it would take.
   const levels =
     own === undefined || n === null
       ? defaultLevels(list.kind)
       : children(n, own)
           .filter((c) => n.name[c] === "w:lvl")
-          .map((c) => source(n, c))
+          .map((c) => source(n, c).replace(/<(\w+:)pStyle\b[^>]*\/>/gu, ""))
           .join("");
   const typed = list.numbers;
   return (
