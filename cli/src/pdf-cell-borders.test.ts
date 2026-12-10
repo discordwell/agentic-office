@@ -1,6 +1,6 @@
 // A box grows within its printed cell, whatever another row draws near the cell's border. LibreOffice draws a table's
 // lines as separate paths and a tick box as a square: a square in a lower row whose side lies under a cell's border,
-// within a point and a half, read first, swallowed the border's piece in the row above (padron form, M2: the birth
+// within a point and a half, read first, swallowed the border's piece in the row above (a form's birth
 // date found no cell, kept its 12.9 pt box, and Preview cut it through the middle).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

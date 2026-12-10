@@ -57,13 +57,13 @@ function paragraphs(s: DeckState): string[] {
 
 const CELL_OF_TWO =
   '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="5" name="Table 4"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="914400" y="1828800"/><a:ext cx="4572000" cy="740664"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" bandRow="1"/><a:tblGrid><a:gridCol w="2286000"/><a:gridCol w="2286000"/></a:tblGrid><a:tr h="740664">' +
-  '<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Approved in</a:t></a:r></a:p><a:p><a:r><a:rPr lang="en-US"/><a:t>Fiscal Year</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>' +
+  '<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Sown in</a:t></a:r></a:p><a:p><a:r><a:rPr lang="en-US"/><a:t>Planting Season</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>' +
   '<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>12</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>';
 
-/** A column chart whose first category holds a line break, as PowerPoint stores "Rural areas /" over "Entry level". */
+/** A column chart whose first category holds a line break, as PowerPoint stores "Inner zone /" over "Night buses". */
 const CHART_XML =
   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:ser><c:idx val="0"/><c:order val="0"/>' +
-  '<c:cat><c:strLit><c:ptCount val="2"/><c:pt idx="0"><c:v>Rural areas /\nEntry level</c:v></c:pt><c:pt idx="1"><c:v>Special Events</c:v></c:pt></c:strLit></c:cat>' +
+  '<c:cat><c:strLit><c:ptCount val="2"/><c:pt idx="0"><c:v>Inner zone /\nNight buses</c:v></c:pt><c:pt idx="1"><c:v>Late Openings</c:v></c:pt></c:strLit></c:cat>' +
   '<c:val><c:numLit><c:ptCount val="2"/><c:pt idx="0"><c:v>5</c:v></c:pt><c:pt idx="1"><c:v>3</c:v></c:pt></c:numLit></c:val></c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>';
 
 /** One slide holding the chart of CHART_XML. */
@@ -124,28 +124,28 @@ describe("several items of one call on one text", () => {
     const s = deckOf(CELL_OF_TWO);
     const cell = anchorOf(s, "cell", [0, 0, 0]);
     const r = applied(s, [
-      words(cell, "Approved in", "Approuvées en"),
-      words(cell, "Fiscal Year", "Exercice"),
+      words(cell, "Sown in", "Semés en"),
+      words(cell, "Planting Season", "Saison des semis"),
     ]);
-    expect(paragraphs(r.next)).toEqual(["Approuvées en", "Exercice"]);
+    expect(paragraphs(r.next)).toEqual(["Semés en", "Saison des semis"]);
   });
 
   it("reads ↵ in an expect as the line break of the chart text it quotes, and writes ↵ as one", () => {
     const s = chartDeck();
     const chart = anchorOf(s, "piece", [0]);
     const r = applied(s, [
-      words(chart, "Rural areas /↵Entry level", "Régions rurales /↵Niveau d’entrée"),
+      words(chart, "Inner zone /↵Night buses", "Zone centrale /↵Bus de nuit"),
     ]);
-    expect(firstCategory(r.next)).toBe("Régions rurales /\nNiveau d’entrée");
+    expect(firstCategory(r.next)).toBe("Zone centrale /\nBus de nuit");
   });
 
   it("applies items that quote their own words of one chart text together", () => {
     const s = chartDeck();
     const chart = anchorOf(s, "piece", [0]);
     const r = applied(s, [
-      words(chart, "Rural areas /", "Régions rurales /"),
-      words(chart, "Entry level", "Niveau d’entrée"),
+      words(chart, "Inner zone /", "Zone centrale /"),
+      words(chart, "Night buses", "Bus de nuit"),
     ]);
-    expect(firstCategory(r.next)).toBe("Régions rurales /\nNiveau d’entrée");
+    expect(firstCategory(r.next)).toBe("Zone centrale /\nBus de nuit");
   });
 });

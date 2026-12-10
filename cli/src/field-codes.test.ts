@@ -31,15 +31,15 @@ const cell = (...parts: string[]): string =>
 const IF_PLACE = [
   mark("begin"),
   code(" IF "),
-  field("MERGEFIELD Location", "«Location»"),
-  code(' = "Online" "The interview will be by video call with '),
-  field("MERGEFIELD Panel", "«Panel»"),
-  code('." "The interview will be at our '),
-  field("MERGEFIELD Location", "«Location»"),
-  code(' office."'),
+  field("MERGEFIELD Site", "«Site»"),
+  code(' = "Home" "The lesson will be at home with '),
+  field("MERGEFIELD Coach", "«Coach»"),
+  code('." "The lesson will be at our '),
+  field("MERGEFIELD Site", "«Site»"),
+  code(' studio."'),
   code(" "),
   mark("separate"),
-  run("The interview will be at our «Location» office."),
+  run("The lesson will be at our «Site» studio."),
   mark("end"),
 ].join("");
 const TABLE = `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid><w:tr>${cell(run("Fee"))}${cell(field('MERGEFIELD Fee \\# "£#,##0.00"', "«Fee»"))}</w:tr></w:tbl>`;
@@ -51,10 +51,10 @@ const LETTER = [
   para(run("Dear "), field("MERGEFIELD FirstName", "«FirstName»"), run(",")),
   para(run("Our reference: "), field("MERGEFIELD Ref \\* MERGEFORMAT", "«Ref»")),
   para(
-    run("Interview on "),
-    field('MERGEFIELD InterviewDate \\@ "dddd d MMMM yyyy"', "«InterviewDate»"),
+    run("Lesson on "),
+    field('MERGEFIELD LessonDate \\@ "dddd d MMMM yyyy"', "«LessonDate»"),
     run(" at "),
-    field('MERGEFIELD InterviewTime \\@ "h:mm am/pm"', "«InterviewTime»"),
+    field('MERGEFIELD LessonTime \\@ "h:mm am/pm"', "«LessonTime»"),
   ),
   para(run("For "), field("MERGEFIELD LastName \\* Upper", "«LastName»")),
   para(IF_PLACE),
@@ -72,7 +72,7 @@ const FOOTER = para(
 );
 
 const letter = (): string =>
-  wordFileWithParts("Invitation.docx", LETTER, [
+  wordFileWithParts("Lesson.docx", LETTER, [
     { id: "rIdFooter1", file: "footer1.xml", kind: "footer", blocks: FOOTER },
   ]);
 /** A line's words, after its anchor. */
@@ -82,10 +82,10 @@ const footerLines = (file: string): string[] =>
 
 /** The tokens as Word's field codes (Alt+F9) show each field, before its last result. */
 const DATED = '⟦field DATE \\@ "dddd d MMMM yyyy": "Monday 14 December 2026"⟧';
-const ON = '⟦field MERGEFIELD InterviewDate \\@ "dddd d MMMM yyyy": "«InterviewDate»"⟧';
-const AT = '⟦field MERGEFIELD InterviewTime \\@ "h:mm am/pm": "«InterviewTime»"⟧';
+const ON = '⟦field MERGEFIELD LessonDate \\@ "dddd d MMMM yyyy": "«LessonDate»"⟧';
+const AT = '⟦field MERGEFIELD LessonTime \\@ "h:mm am/pm": "«LessonTime»"⟧';
 const PLACE =
-  '⟦field IF { MERGEFIELD Location } = "Online" "The interview will be by video call with { MERGEFIELD Panel }." "The interview will be at our { MERGEFIELD Location } office.": "The interview will be at our «Location» office."⟧';
+  '⟦field IF { MERGEFIELD Site } = "Home" "The lesson will be at home with { MERGEFIELD Coach }." "The lesson will be at our { MERGEFIELD Site } studio.": "The lesson will be at our «Site» studio."⟧';
 const FEE = '⟦field MERGEFIELD Fee \\# "£#,##0.00": "«Fee»"⟧';
 const REF = '⟦field MERGEFIELD Ref \\* Upper: "«Ref»"⟧';
 
@@ -97,7 +97,7 @@ describe("a field's code in the folder", () => {
     expect(lines).toEqual(
       expect.arrayContaining([
         DATED,
-        `Interview on ${ON} at ${AT}`,
+        `Lesson on ${ON} at ${AT}`,
         'For ⟦field MERGEFIELD LastName \\* Upper: "«LastName»"⟧',
         PLACE,
         'Sent to ⟦field MERGEFIELD FirstName: "Talia"⟧',
@@ -138,15 +138,15 @@ describe("a save and a field with its code shown", () => {
     const file = letter();
     await runAo(["open", file], {});
     editBody(file, (lines) =>
-      lines.map((l) => l.replace("Interview on ", "Your interview is on ")),
+      lines.map((l) => l.replace("Lesson on ", "Your lesson is on ")),
     );
     const footer = join(`${file}.ao`, "header-footer.md");
     writeFileSync(footer, readFileSync(footer, "utf8").replace("Ref ⟦", "Our ref ⟦"));
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(0);
-    expect(mainXml(file)).toContain("MERGEFIELD InterviewDate \\@ &quot;dddd d MMMM yyyy&quot;");
+    expect(mainXml(file)).toContain("MERGEFIELD LessonDate \\@ &quot;dddd d MMMM yyyy&quot;");
     expect(mainXml(file, "/word/footer1.xml")).toContain("MERGEFIELD Ref \\* Upper");
-    expect((await reopenedLines(file)).map(words)).toContain(`Your interview is on ${ON} at ${AT}`);
+    expect((await reopenedLines(file)).map(words)).toContain(`Your lesson is on ${ON} at ${AT}`);
   });
 
   it("deletes a field whose words are written in its place, and names it by its name", async () => {
@@ -155,9 +155,9 @@ describe("a save and a field with its code shown", () => {
     editBody(file, (lines) =>
       lines.map((l) =>
         l
-          .replace(ON, "Wednesday 3 March 2027")
+          .replace(ON, "Thursday 4 March 2027")
           .replace(AT, "9:30 am")
-          .replace(PLACE, "The interview will be by video call with Ravi Menon."),
+          .replace(PLACE, "The lesson will be at home with Arlo Penry."),
       ),
     );
     const saved = await runAo(["save", file], {});
@@ -165,10 +165,10 @@ describe("a save and a field with its code shown", () => {
     expect(saved.text).toContain("(deleted ⟦field MERGEFIELD⟧, ⟦field MERGEFIELD⟧)");
     expect(saved.text).toContain("(deleted ⟦field IF⟧)");
     const xml = mainXml(file);
-    expect(xml).toContain("Wednesday 3 March 2027");
-    expect(xml).toContain("by video call with Ravi Menon.");
-    expect(xml).not.toContain("MERGEFIELD InterviewDate");
-    expect(xml).not.toContain("MERGEFIELD Location");
+    expect(xml).toContain("Thursday 4 March 2027");
+    expect(xml).toContain("at home with Arlo Penry.");
+    expect(xml).not.toContain("MERGEFIELD LessonDate");
+    expect(xml).not.toContain("MERGEFIELD Site");
     expect(xml).toContain("DATE \\@ &quot;dddd d MMMM yyyy&quot;");
   });
 

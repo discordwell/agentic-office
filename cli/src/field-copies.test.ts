@@ -30,12 +30,12 @@ const cell = (...parts: string[]): string =>
 const IF_PLACE = [
   mark("begin"),
   code(" IF "),
-  field("MERGEFIELD Location", "«Location»"),
-  code(' = "Online" "By video call." "At our '),
-  field("MERGEFIELD Location", "«Location»"),
-  code(' office."'),
+  field("MERGEFIELD Site", "«Site»"),
+  code(' = "Home" "At home." "At our '),
+  field("MERGEFIELD Site", "«Site»"),
+  code(' studio."'),
   mark("separate"),
-  run("At our «Location» office."),
+  run("At our «Site» studio."),
   mark("end"),
 ].join("");
 /** A legacy text form field: its begin marker holds the form's data, a name a second copy would repeat. */
@@ -71,7 +71,7 @@ const DATED = '⟦field DATE \\@ "dddd d MMMM yyyy": "Monday 14 December 2026"�
 const NAMED = '⟦field MERGEFIELD: "«FirstName»"⟧';
 const TIMED = '⟦field TIME \\@ "h:mm am/pm": "9:30 am"⟧';
 const PLACE =
-  '⟦field IF { MERGEFIELD Location } = "Online" "By video call." "At our { MERGEFIELD Location } office.": "At our «Location» office."⟧';
+  '⟦field IF { MERGEFIELD Site } = "Home" "At home." "At our { MERGEFIELD Site } studio.": "At our «Site» studio."⟧';
 
 describe("a field typed whole on another line of the body", () => {
   it.each([["direct", false] as const, ["tracked", true] as const])(
@@ -80,7 +80,7 @@ describe("a field typed whole on another line of the body", () => {
       const file = letter();
       await runAo(["open", file, ...(track ? ["--track"] : [])], {});
       expect(bodyLines(file).map(words)).toEqual(expect.arrayContaining([DATED, PLACE]));
-      const added = [`[12 pt after] ${DATED}`, `Dear Grace, ${NAMED}`, PLACE];
+      const added = [`[12 pt after] ${DATED}`, `Dear Flora, ${NAMED}`, PLACE];
       editBody(file, inserted("Yours sincerely", ...added));
       const saved = await runAo(["save", file], {});
       expect(saved.text).not.toContain("a save cannot add one");
@@ -88,10 +88,10 @@ describe("a field typed whole on another line of the body", () => {
       expect(codes(file, ' DATE \\@ "dddd d MMMM yyyy" ')).toBe(2);
       expect(codes(file, " MERGEFIELD FirstName ")).toBe(2);
       expect(codes(file, " IF ")).toBe(2);
-      expect(codes(file, " MERGEFIELD Location ")).toBe(4);
+      expect(codes(file, " MERGEFIELD Site ")).toBe(4);
       const again = (await reopenedLines(file)).map(words);
       expect(again.filter((l) => l.endsWith(DATED))).toHaveLength(2);
-      expect(again.some((l) => l.endsWith(`Dear Grace, ${NAMED}`))).toBe(true);
+      expect(again.some((l) => l.endsWith(`Dear Flora, ${NAMED}`))).toBe(true);
       expect(again.filter((l) => l.endsWith(PLACE))).toHaveLength(2);
       if (track) expect(mainXml(file)).toMatch(/<w:ins [^>]*>(?:(?!<\/w:ins>).)*DATE \\@/su);
     },

@@ -39,20 +39,20 @@ describe("a save types new words' quotes as the document has them", () => {
   it("writes straight quotes curly where the file's own are, opening and closing as Word types them", async () => {
     const file = wordFile(
       "Report.docx",
-      `${para("The Trust’s “summer” programme.")}${para("Notes.")}${TABLE}${para("End.")}`,
+      `${para("The Guild’s “winter” programme.")}${para("Notes.")}${TABLE}${para("End.")}`,
     );
     await runAo(["open", file], {});
-    editBody(file, rewrite("Notes.", `Notes: Ahmed's "first" draft, from 'the email'.`));
-    editBody(file, inserted("Notes:", `St Hilda's Hall said "yes" ("twice").`));
-    editBody(file, inserted("| Elm Ford |", `| St Hilda's | "412" |`));
+    editBody(file, rewrite("Notes.", `Notes: Kemal's "first" draft, from 'the email'.`));
+    editBody(file, inserted("Notes:", `St Osric's Hall said "yes" ("twice").`));
+    editBody(file, inserted("| Elm Ford |", `| St Osric's | "412" |`));
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(0);
     expect(paragraphs(file)).toEqual(
       expect.arrayContaining([
-        "The Trust’s “summer” programme.",
-        "Notes: Ahmed’s “first” draft, from ‘the email’.",
-        "St Hilda’s Hall said “yes” (“twice”).",
-        "St Hilda’s",
+        "The Guild’s “winter” programme.",
+        "Notes: Kemal’s “first” draft, from ‘the email’.",
+        "St Osric’s Hall said “yes” (“twice”).",
+        "St Osric’s",
         "“412”",
       ]),
     );
@@ -62,13 +62,13 @@ describe("a save types new words' quotes as the document has them", () => {
   it("keeps the quotes typed in a file whose own text uses straight ones", async () => {
     const file = wordFile(
       "Plain.docx",
-      `${para(`The Trust's "summer" programme.`)}${para("Notes.")}`,
+      `${para(`The Guild's "winter" programme.`)}${para("Notes.")}`,
     );
     await runAo(["open", file], {});
-    editBody(file, rewrite("Notes.", `Notes: Ahmed's "first" draft.`));
+    editBody(file, rewrite("Notes.", `Notes: Kemal's "first" draft.`));
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(0);
-    expect(paragraphs(file)).toContain(`Notes: Ahmed's "first" draft.`);
+    expect(paragraphs(file)).toContain(`Notes: Kemal's "first" draft.`);
     expect(curlyNotes(saved.text)).toEqual([]);
   });
 

@@ -72,10 +72,10 @@ describe("hand-set faces in the folder", () => {
     expect(lineWith(file, "Provider")).toMatch(
       /^\{[0-9a-z]{6}\} Provider: \[.*\]\{highlight yellow\}$/u,
     );
-    swap(file, /Provider: .*$/u, "Provider: Corvane Ltd");
+    swap(file, /Provider: .*$/u, "Provider: Quillon Ltd");
     expect((await runAo(["save", file], {})).exit).toBe(0);
-    const p = paragraphOf(file, "Corvane");
-    expect(p).toContain("Corvane Ltd");
+    const p = paragraphOf(file, "Quillon");
+    expect(p).toContain("Quillon Ltd");
     expect(p).not.toContain("w:highlight");
   });
 

@@ -140,10 +140,10 @@ describe("a chart's `number format:` line", () => {
 /** A bar chart of whole numbers whose title and categories carry each change as a "%", which its words then draw. */
 const NEW_CHART = [
   "chart bar",
-  "  title: All services: 19,114 in 2025-26 and 23,128 in 2026-27 (+21%)",
-  "  categories: Dial-a-ride (+8%) · Car scheme (+143%) · Shopmobility (−8%) · Shuttle (new) · Group hire (+9%)",
-  '  series "2025-26": 14210 · 612 · 3904 · (empty) · 388',
-  '  series "2026-27": 15388 · 1486 · 3591 · 2240 · 423',
+  "  title: All services: 18,942 in 2025-26 and 22,915 in 2026-27 (+21%)",
+  "  categories: Night bus (+7%) · Bike share (+152%) · Park and ride (−6%) · Ferry (new) · School run (+9%)",
+  '  series "2025-26": 13870 · 594 · 4127 · (empty) · 351',
+  '  series "2026-27": 14841 · 1497 · 3879 · 2315 · 383',
 ];
 
 /** briefing.6 with slide 2's content piece given way to `lines`, which take its placeholder, saved. */
@@ -171,7 +171,7 @@ describe("a new chart's `number format:` line", () => {
     }).toEqual({
       caches: ["#,##0"],
       line: "#,##0",
-      series: "14,210 · 612 · 3,904 · (empty) · 388",
+      series: "13,870 · 594 · 4,127 · (empty) · 351",
     });
   });
 });
@@ -181,7 +181,7 @@ describe("a chart's values read back after a save", () => {
     const { file, text, head } = await newChart(NEW_CHART);
     const path = slidePath(file, 2);
     // The values written again as whole numbers, with no "%", where the chart draws one.
-    const plain = '  series "2025-26": 14210 · 612 · 3904 · (empty) · 388';
+    const plain = '  series "2025-26": 13870 · 594 · 4127 · (empty) · 351';
     writeFileSync(path, text.replace(/^ {2}series "2025-26": .*$/mu, plain));
     const save = await ao("save", file);
     const lines = readFileSync(path, "utf8").split("\n");
@@ -190,7 +190,7 @@ describe("a chart's values read back after a save", () => {
       save.text.split("\n").find((l) => l.includes('series "2025-26": written as')) ?? "";
     expect({
       made: head,
-      drawn: said.includes("drawn as 14,210% · 612% · 3,904% · (empty) · 388%"),
+      drawn: said.includes("drawn as 13,870% · 594% · 4,127% · (empty) · 351%"),
       format: said.includes('number format #,##0"%"'),
       line: said.includes(
         `\`number format:\` line, ${path.slice(path.indexOf("slides/"))} line ${at}`,

@@ -24,15 +24,15 @@ const table = (tblW: string, gridCols: readonly number[], rows: readonly string[
 /** A memo's cost table as its author made it: five pct cells a row summing to 5000, on a 9360 grid. */
 const MEMO_PCT = [1700, 750, 750, 750, 1050];
 const MEMO_ROWS = [
-  ["Option", "Rent per sq ft", "Rent, year 1", "One-off costs", "Cost over five years"],
-  ["Renew at Marrowby", "$13.85", "$581,700", "None", "$3,088,324"],
-  ["Move to Corrigan Road", "$12.60", "$693,000", "$674,800", "$4,139,800"],
+  ["Option", "Rent each sq ft", "Year-1 rent", "Moving costs", "Five-year total"],
+  ["Renew at Fenstock", "$14.10", "$592,200", "None", "$3,142,756"],
+  ["Move to Haverton Road", "$11.90", "$654,500", "$612,300", "$4,027,650"],
 ];
 /** Words short enough that every kept column can give way in proportion. */
 const SHORT_ROWS = [
   ["Option", "Rent", "Year 1", "One-off", "Five years"],
-  ["Renew", "$14", "$582k", "None", "$3.1M"],
-  ["Move", "$13", "$693k", "$675k", "$4.1M"],
+  ["Renew", "$14", "$592k", "None", "$3.1M"],
+  ["Move", "$12", "$655k", "$612k", "$4.0M"],
 ];
 const memo = (texts: readonly (readonly string[])[] = MEMO_ROWS): DocState => {
   const row = (cells: readonly string[]): string[] =>
@@ -107,14 +107,14 @@ describe.each(["tracked", "direct"] as const)("a column's widths, %s", (mode) =>
           op: "insert_blocks",
           where: "after",
           anchor: cellAnchor(base, 0, 4),
-          blocks: [{ cells: ["Main trade-off", "Lowest five-year cost", "Room to grow"] }],
+          blocks: [{ cells: ["Main trade-off", "Lowest five-year cost", "Space to expand"] }],
         },
       ],
       mode,
     );
     const after = gridNow(out.next);
     const old = after.slice(0, 5);
-    // "$581,700" and "$693,000" hold their column above its share of the first five: 1404 of 9360.
+    // "$592,200" and "$654,500" hold their column above its share of the first five: 1404 of 9360.
     expect([total(after), (old[2] ?? 0) / total(old) > 1404 / 9360]).toEqual([9360, true]);
     expect(verifyEffect(base, out.next, out.effect)).toEqual([]);
   });

@@ -10,7 +10,7 @@ import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
 
 afterEach(removeCopies);
 
-const DEPOSIT = "The Hirer will pay a deposit within 14 days.";
+const DEPOSIT = "The Guest will pay a deposit within 14 days.";
 
 /** Two pages: a field with a value and a sentence on the first, another's note on the second; a bookmark, a title. */
 function agreement(): Uint8Array {
@@ -28,8 +28,8 @@ function agreement(): Uint8Array {
     stream("", "BT /F1 11 Tf 72 712 Td (Second page) Tj ET"),
     "<< /Type /Outlines /First 10 0 R /Last 10 0 R /Count 1 >>",
     "<< /Title (Deposit terms) /Parent 9 0 R /Dest [3 0 R /XYZ 0 792 0] >>",
-    "<< /Type /Annot /Subtype /Text /Rect [500 700 520 720] /Contents (Checked by Dana) /T (Dana) /P 7 0 R >>",
-    "<< /Title (Hire agreement) /Author (Harriet Cole) >>",
+    "<< /Type /Annot /Subtype /Text /Rect [500 700 520 720] /Contents (Checked by Iris) /T (Iris) /P 7 0 R >>",
+    "<< /Title (Room booking) /Author (Ottilie Penn) >>",
   ]);
   const text = Buffer.from(bytes)
     .toString("latin1")
@@ -43,7 +43,7 @@ function otherToolsRevision(file: string): void {
   const prev = [...text.matchAll(/startxref\s+(\d+)/gu)].at(-1)?.[1] ?? "0";
   const size = [...text.matchAll(/\/Size\s+(\d+)/gu)].at(-1)?.[1] ?? "13";
   const body =
-    "\n12 0 obj\n<< /Title (Hire agreement) /Author (Harriet Cole) /Producer (Other tool) >>\nendobj\n";
+    "\n12 0 obj\n<< /Title (Room booking) /Author (Ottilie Penn) /Producer (Other tool) >>\nendobj\n";
   const at = text.length + 1;
   const table = `xref\n0 1\n0000000000 65535 f\r\n12 1\n${String(at).padStart(10, "0")} 00000 n\r\n`;
   const trailer = `trailer\n<< /Size ${size} /Root 1 0 R /Info 12 0 R /Prev ${prev} >>\nstartxref\n${text.length + body.length}\n%%EOF\n`;
@@ -65,14 +65,14 @@ function untouched(file: string) {
     value: holds(
       /\/T\s*\(title\)[\s\S]*\/V\s*\(Night porter\)|\/V\s*\(Night porter\)[\s\S]*\/T\s*\(title\)/u,
     ),
-    others: holds(/\/Contents\s*\(Checked by Dana\)/u),
+    others: holds(/\/Contents\s*\(Checked by Iris\)/u),
     bookmark: holds(/\/Title\s*\(Deposit terms\)/u),
     metadata: holds(/\/Producer\s*\(Other tool\)/u),
   };
 }
 
 it("writes the file whole when a save changes a note after another tool's revision, keeping what it did not touch", async () => {
-  const file = written("Hire.pdf", agreement());
+  const file = written("Booking.pdf", agreement());
   const pages = untouched(file).pages;
   await runAo(["open", file], {});
   const notes = join(`${file}.ao`, "notes.md");

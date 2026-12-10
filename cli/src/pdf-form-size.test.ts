@@ -38,42 +38,42 @@ const lineOf = (text: string, label: string): string =>
 const revisions = (file: string): number =>
   readFileSync(file, "latin1").split("startxref").length - 1;
 
-/** Piso and Puerta: boxes 12.9 pt high that wrap, set at 9.5 pt in Times, holding the form's own placeholder. */
-const padron = (): Uint8Array => {
+/** Floor and Door: boxes 12.9 pt high that wrap, set at 9.5 pt in Times, holding the form's own placeholder. */
+const twoBoxes = (): Uint8Array => {
   const box = (name: string, x: number): string =>
     `<< /FT /Tx /T (${name}) /V (Write here) /DV (Write here) /Ff 4096 /DA (0.5 0.5 0.5 rg /TiRo 9.5 Tf) /Subtype /Widget /P 3 0 R /Rect [${x} 680 ${x + 54.9} 692.9] >>`;
   return pdfBytes([
     "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R 7 0 R] /NeedAppearances true /DR << /Font << /TiRo 5 0 R >> >> >> >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 8 0 R >> >> /Annots [6 0 R 7 0 R] >>",
-    stream("", "BT /F1 9 Tf 20 683 Td (Piso) Tj ET\nBT /F1 9 Tf 160 683 Td (Puerta) Tj ET"),
+    stream("", "BT /F1 9 Tf 20 683 Td (Floor) Tj ET\nBT /F1 9 Tf 160 683 Td (Door) Tj ET"),
     "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>",
-    box("piso", 52.8),
-    box("puerta", 200),
+    box("floor", 52.8),
+    box("door", 200),
     HELV,
   ]);
 };
 
 it("starts a value written again from the form's size, after a save that filled the form's defaults", async () => {
-  const file = written("Padron.pdf", padron());
+  const file = written("Boxes.pdf", twoBoxes());
   await runAo(["open", file], {});
-  fill(file, { Piso: "CALLE", Puerta: "IZQUIERDA" });
+  fill(file, { Floor: "GROUND", Door: "QUARTER" });
   const first = await runAo(["save", file, "--close"], {});
   expect(first.exit).toBe(0);
   // Filling the form's own defaults hides nothing: one revision is added, and the form's sizes stay in the first.
   expect(first.text).toMatch(/in one revision added after the file's first/u);
   expect(revisions(file)).toBe(2);
-  // IZQUIERDA is stored smaller than the box's height lets CALLE be: the next value must not start from it.
+  // QUARTER is stored smaller than the box's height lets GROUND be: the next value must not start from it.
   expect(daSize(file, 7)).toBeLessThan(daSize(file, 6));
 
   await runAo(["open", file], {});
-  fill(file, { Puerta: "DERECHA" });
+  fill(file, { Door: "RIGHT" });
   const second = await runAo(["save", file], {});
   expect(second.exit).toBe(0);
   expect(second.text).not.toMatch(/not written/iu);
   // Both boxes start from the form's 9.5 pt and take the size their equal height gives a short value.
   expect(daSize(file, 7)).toBe(daSize(file, 6));
-  expect(lineOf(second.text, "Puerta")).toContain(
+  expect(lineOf(second.text, "Door")).toContain(
     `drawn at ${daSize(file, 7)} pt to fit, smaller than the form's 9.5 pt`,
   );
 });

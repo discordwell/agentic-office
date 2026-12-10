@@ -63,25 +63,25 @@ describe("a row split under a repeated header", () => {
   test("names the body row, and not the header drawn again on the next page", () => {
     const p1 = [
       line("Option Main trade-off", 600, 0),
-      line("Renew at Marrowby Lowest five-year cost, but no more space and", 690, 1),
+      line("Renew at Fenstock Lowest five-year cost, but no more space and", 690, 1),
     ];
     const p2 = [
       line("Option Main trade-off", 80, 2),
       line("no fix for the power supply", 100, 3),
-      line("Move to Corrigan Road Room to grow", 140, 4),
+      line("Move to Haverton Road Space to expand", 140, 4),
     ];
     const blocks = [
       block("tbl001", "", { kind: "table" }),
       cell("c00001", "Option", "r00001", false, true),
       cell("c00002", "Main trade-off", "r00001", false, true),
-      cell("c00003", "Renew at Marrowby", "r00002"),
+      cell("c00003", "Renew at Fenstock", "r00002"),
       cell(
         "c00004",
         "Lowest five-year cost, but no more space and no fix for the power supply",
         "r00002",
       ),
-      cell("c00005", "Move to Corrigan Road", "r00003"),
-      cell("c00006", "Room to grow", "r00003"),
+      cell("c00005", "Move to Haverton Road", "r00003"),
+      cell("c00006", "Space to expand", "r00003"),
     ];
     const split = notes([page(1, p1), page(2, p2)], blocks, true).filter(
       (n) => n.kind === "row_split",
