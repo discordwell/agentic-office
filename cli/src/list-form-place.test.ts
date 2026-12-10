@@ -53,7 +53,8 @@ function listIndent(file: string, words: string): string | undefined {
       new RegExp(`(<w:style [^>]*w:styleId="${style}"[\\s\\S]*?</w:style>)`, "u"),
       mainXml(file, "/word/styles.xml"),
     ) ?? "";
-  const numId = first(/<w:numId w:val="(\d+)"\/>/u, p) ?? first(/<w:numId w:val="(\d+)"\/>/u, styled);
+  const numId =
+    first(/<w:numId w:val="(\d+)"\/>/u, p) ?? first(/<w:numId w:val="(\d+)"\/>/u, styled);
   const numbering = mainXml(file, "/word/numbering.xml");
   const abs = first(
     new RegExp(`<w:num w:numId="${numId}">[\\s\\S]*?<w:abstractNumId w:val="(\\d+)"/>`, "u"),

@@ -318,7 +318,13 @@ function resolveNewList(
   // An item already in a list of the kind starts a new one only in a form typed for it, a) where it read 1.
   const kept = typed === undefined && now !== null && now.level === level;
   if (kept && kindAt(numbering, sheet, now.listId, level) === kind) return refuse(already(index));
-  const list = newList(numbering, kind, level, typed, typed === undefined ? null : listBeside(c, t, level));
+  const list = newList(
+    numbering,
+    kind,
+    level,
+    typed,
+    typed === undefined ? null : listBeside(c, t, level),
+  );
   const style = newItemStyle(c, t, p, kind);
   const added = style?.define === undefined ? [] : [style.define];
   return {

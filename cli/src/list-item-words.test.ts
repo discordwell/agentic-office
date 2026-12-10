@@ -79,7 +79,9 @@ describe("words at an item's start, after the number it shows", () => {
     editBody(file, (ls) =>
       ls
         .filter((l) => !l.includes("(a) The Supplier"))
-        .map((l) => l.replace("(b) The Buyer", "(a) The Buyer").replace("(c) Either", "(b) Either")),
+        .map((l) =>
+          l.replace("(b) The Buyer", "(a) The Buyer").replace("(c) Either", "(b) Either"),
+        ),
     );
     expect((await runAo(["save", file], {})).exit).toBe(0);
     // One list numbered by the style, one item fewer: the clauses 1. and 2., the duties after them 3. and 4.
@@ -94,7 +96,11 @@ describe("words at an item's start, after the number it shows", () => {
 });
 
 it("a clause numbered by hand in its words, numbered again, keeps its number as words and stays a paragraph", async () => {
-  const CLAUSE = ["1. Scope of the work.", "2. Payment within thirty days.", "3. Notices in writing."];
+  const CLAUSE = [
+    "1. Scope of the work.",
+    "2. Payment within thirty days.",
+    "3. Notices in writing.",
+  ];
   const file = wordFile("Agreement.docx", CLAUSE.map((c) => para(c)).join(""));
   const was = numbering(file);
   await runAo(["open", file], {});
