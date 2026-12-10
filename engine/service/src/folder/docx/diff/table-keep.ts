@@ -4,15 +4,12 @@
 // (core/ops/table-keep.ts).
 import type { NewBlock } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
-import { tagOf } from "./block.ts";
+import { HEADING_TAG, tagOf } from "./block.ts";
 import { isSectionLine } from "./section-lines.ts";
 import type { Entry } from "./seq.ts";
 
 /** A note of a few lines, as a table's note runs: more words read as text of its own. */
 export const NOTE_WORDS = 50;
-
-/** A style name of a heading level or the Title. */
-export const HEADING_TAG: RegExp = /^(?:heading [1-9]|title)$/iu;
 
 /** A heading's line: a # marker, or a tag naming a heading style or the Title. */
 const isHeading = (e: Entry): boolean =>

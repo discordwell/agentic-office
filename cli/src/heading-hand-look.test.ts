@@ -367,6 +367,32 @@ it("lines set apart in mixed ways each draw as the new heading style, and the re
   );
 });
 
+for (const marks of [false, true])
+  it(`a bold line given a bold heading style the document uses saves ${marks ? "with" : "without"} its ** and draws bold`, async () => {
+    // The starter's Heading 1 is bold, and one paragraph has it already.
+    const file = wordFile(
+      "Pond rules.docx",
+      [
+        styled("Feeding", "Heading1"),
+        para("Feed the ducks oats, never bread."),
+        para("Fishing", BOLD),
+        para("No fishing from the jetty."),
+      ].join(""),
+    );
+    expect(faceOf(rPrOf(file, "Heading1")).bold).toBe(true);
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    editBody(file, (lines) =>
+      lines.map((l) => {
+        const m = /^(\{[0-9a-z]{6}\}) \*\*Fishing\*\*$/u.exec(l);
+        return m === null ? l : `${m[1]} [Heading 1] ${marks ? "**Fishing**" : "Fishing"}`;
+      }),
+    );
+    const saved = await runAo(["save", file], {});
+    // The save reads the line back as written, or refuses it.
+    expect(saved.exit, saved.text).toBe(0);
+    expect(drawsBold(file, "Fishing")).toBe(true);
+  });
+
 it("a new heading style whose lines' shared look is the body's is made bold, and the receipt says so", async () => {
   // One line bold, one larger, one red: most are not bold, black and not italic, and Heading 4 is the body's size.
   const file = wordFile(

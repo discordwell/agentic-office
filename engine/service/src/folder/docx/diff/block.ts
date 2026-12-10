@@ -27,6 +27,8 @@ export type ListFields = Pick<SetList, "like" | "kind" | "level" | "numbers">;
 
 /** The words [META] holds that are facts the folder shows, not a style. */
 export const FACTS: ReadonlySet<string> = new Set(["all hidden", "other formatting"]);
+/** A style name of a heading level or the Title. */
+export const HEADING_TAG: RegExp = /^(?:heading [1-9]|title)$/iu;
 const OTHER = "other formatting";
 
 export interface BlockContext {
@@ -49,8 +51,6 @@ export interface BlockContext {
   readonly typedMarks: boolean;
   /** A block's faces where the folder shows them (render/faces.ts). */
   readonly faces?: (anchor: AnchorId) => LineFaces | undefined;
-  /** Whether a style is a heading style (Heading 1 to 9, Title) no paragraph of the document has yet. */
-  readonly newHeading?: (style: string) => boolean;
 }
 export interface Outcome {
   readonly changes: FolderChange[];
@@ -153,7 +153,7 @@ export function diffBlock(
       ...(text.fields.length === 0 ? {} : { fields: text.fields }),
     });
   const all =
-    clears || dropsOnNewHeading(ops, text.ops, ctx)
+    clears || dropsOnHeading(ops, text.ops)
       ? [...clearOps(a, ops, now, clears), ...text.ops.filter((o) => o.op !== "format_runs")]
       : [...ops, ...text.ops];
   if (all.length > 0) changes.push({ c: "format", anchor: a, at: now.at, ops: all });
@@ -199,20 +199,17 @@ function faceText(
 }
 
 /**
- * A line given a heading style no paragraph has yet whose words drop a mark they had: its runs' own look goes, as Word
- * takes it off a paragraph it gives a style, so a word written plain draws as the style does once the save sets the
- * style's look (core/ops/first-look.ts). Taking the mark off by hand would turn it off under a style that gives it.
+ * A line given a heading style whose words drop a mark they had: its runs' own look goes, as Word takes it off a
+ * paragraph it gives a style, so a word written plain draws as the style does, a style new to the document as the
+ * save sets its look (core/ops/first-look.ts). Taking the mark off by hand would turn it off under a style that
+ * gives it.
  */
-function dropsOnNewHeading(
-  ops: readonly DocOp[],
-  textOps: readonly DocOp[],
-  ctx: BlockContext,
-): boolean {
+function dropsOnHeading(ops: readonly DocOp[], textOps: readonly DocOp[]): boolean {
   const style = ops.find((o) => o.op === "set_style")?.style;
   const dropped = textOps.some(
     (o) => o.op === "format_runs" && (o.bold === false || o.italic === false),
   );
-  return style !== undefined && dropped && ctx.newHeading?.(style) === true;
+  return style !== undefined && dropped && HEADING_TAG.test(style);
 }
 
 /**
