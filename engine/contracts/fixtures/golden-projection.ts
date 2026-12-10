@@ -1,13 +1,7 @@
 // renderProjection, with the MCP CallRenderer over DOC_TOOLS, must reproduce goldenText() byte for byte. The anchors
 // are made up and do not satisfy the check character. The format is a contract the model reads, so a snapshot pins it.
 import { readFileSync } from "node:fs";
-import type {
-  AnchorId,
-  CommentKey,
-  DraftRev,
-  FileId,
-  RevisionKey,
-} from "@agentic-office/types";
+import type { AnchorId, CommentKey, DraftRev, FileId, RevisionKey } from "@agentic-office/types";
 import type {
   Editability,
   Place,

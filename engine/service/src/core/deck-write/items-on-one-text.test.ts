@@ -133,9 +133,7 @@ describe("several items of one call on one text", () => {
   it("reads ↵ in an expect as the line break of the chart text it quotes, and writes ↵ as one", () => {
     const s = chartDeck();
     const chart = anchorOf(s, "piece", [0]);
-    const r = applied(s, [
-      words(chart, "Inner zone /↵Night buses", "Zone centrale /↵Bus de nuit"),
-    ]);
+    const r = applied(s, [words(chart, "Inner zone /↵Night buses", "Zone centrale /↵Bus de nuit")]);
     expect(firstCategory(r.next)).toBe("Zone centrale /\nBus de nuit");
   });
 

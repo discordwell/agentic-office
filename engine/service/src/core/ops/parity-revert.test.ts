@@ -96,7 +96,10 @@ const WRITES: readonly (readonly [string, () => DocOp[]])[] = [
       },
     ],
   ],
-  ["a break: a split", () => [edit(split, "First", "part. Second", `part.${PARAGRAPH_BREAK}Second`)]],
+  [
+    "a break: a split",
+    () => [edit(split, "First", "part. Second", `part.${PARAGRAPH_BREAK}Second`)],
+  ],
   [
     "the turn's own words cut",
     () => [
@@ -133,8 +136,16 @@ describe("doc.revert of a write in Word's form", () => {
     footnotes: `<w:footnote w:id="1"><w:p><w:r><w:footnoteRef/></w:r>${r(" The note.")}</w:p></w:footnote>`,
   });
   const LATER: readonly (readonly [string, DocState, DocOp])[] = [
-    ["a break: a join", joined, edit(joined, "First", `part.${PARAGRAPH_BREAK}Second`, "part. Second")],
-    ["an atom: a footnote reference left out", noted, edit(noted, "See", "See ⟦fn 1⟧ here", "See here")],
+    [
+      "a break: a join",
+      joined,
+      edit(joined, "First", `part.${PARAGRAPH_BREAK}Second`, "part. Second"),
+    ],
+    [
+      "an atom: a footnote reference left out",
+      noted,
+      edit(noted, "See", "See ⟦fn 1⟧ here", "See here"),
+    ],
   ];
   test.each(LATER)("%s gives back the bytes before it", (_name, base, op) => {
     expect(same(reverts(base, [op], tracked))).toEqual([false, true]);

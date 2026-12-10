@@ -137,9 +137,7 @@ describe("a save and a field with its code shown", () => {
   it("keeps a field a line keeps, in the body and a footer, code and all", async () => {
     const file = letter();
     await runAo(["open", file], {});
-    editBody(file, (lines) =>
-      lines.map((l) => l.replace("Lesson on ", "Your lesson is on ")),
-    );
+    editBody(file, (lines) => lines.map((l) => l.replace("Lesson on ", "Your lesson is on ")));
     const footer = join(`${file}.ao`, "header-footer.md");
     writeFileSync(footer, readFileSync(footer, "utf8").replace("Ref ⟦", "Our ref ⟦"));
     const saved = await runAo(["save", file], {});
