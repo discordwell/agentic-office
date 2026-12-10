@@ -15,6 +15,9 @@ export interface Printed {
   readonly colour: string;
   readonly border: number | null;
   readonly drawing: string;
+  /** The drawing's /BBox, and its /Matrix; null where it has none. */
+  readonly bbox: Box;
+  readonly matrix: readonly number[] | null;
 }
 
 const unescaped = (s: string): string => s.replace(/\\([()\\])/gu, "$1");
@@ -36,7 +39,10 @@ export function printedNotes(file: string): Printed[] {
     const da = /\/DA\s*\(\/Helv\s+([\d.]+)\s+Tf\s+([^)]*)\)/u.exec(body);
     const ap = /\/AP\s*<<\s*\/N\s+(\d+)\s+0\s+R/u.exec(body)?.[1];
     const w = /\/BS\s*<<\s*\/W\s+([\d.]+)/u.exec(body)?.[1];
-    const drawing = /stream\r?\n([\s\S]*?)\r?\nendstream/u.exec(objects.get(Number(ap)) ?? "")?.[1];
+    const form = objects.get(Number(ap)) ?? "";
+    const drawing = /stream\r?\n([\s\S]*?)\r?\nendstream/u.exec(form)?.[1];
+    const b = (/\/BBox\s*\[([^\]]*)\]/u.exec(form)?.[1] ?? "").trim().split(/\s+/u).map(Number);
+    const m = /\/Matrix\s*\[([^\]]*)\]/u.exec(form)?.[1];
     return [
       {
         text: unescaped(/\/Contents\s*\(((?:\\.|[^\\)])*)\)/u.exec(body)?.[1] ?? ""),
@@ -45,6 +51,8 @@ export function printedNotes(file: string): Printed[] {
         colour: (da?.[2] ?? "").trim(),
         border: w === undefined ? null : Number(w),
         drawing: drawing ?? "",
+        bbox: [b[0] ?? 0, b[1] ?? 0, b[2] ?? 0, b[3] ?? 0] as const,
+        matrix: m === undefined ? null : m.trim().split(/\s+/u).map(Number),
       },
     ];
   });
