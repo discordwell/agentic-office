@@ -32,11 +32,20 @@ export function withDaSize(da: Uint8Array, size: number): Uint8Array | null {
   return latin1Bytes(`${text.slice(0, at.from)}${n}${text.slice(at.to)}`);
 }
 
+/** A fixed /DA's kind and size: its text with the size taken out, which /DA strings of one kind share; null for none. */
+export function daKind(da: string): { readonly kind: string; readonly size: number } | null {
+  const at = sizeAt(da);
+  return at === null || at.size <= 0
+    ? null
+    : { kind: `${da.slice(0, at.from)}${da.slice(at.to)}`, size: at.size };
+}
+
 /**
  * True when `after` is `before` with only its size changed as a fill may: a fixed size lowered, to no less than the
- * least of AUTO_SIZES, or an automatic size made a fixed one within AUTO_SIZES.
+ * least of AUTO_SIZES, or raised to no more than `most`, the largest size the form sets a /DA of its kind (fill/
+ * kind-size.ts); or an automatic size made a fixed one within AUTO_SIZES.
  */
-export function daResized(before: Uint8Array, after: Uint8Array): boolean {
+export function daResized(before: Uint8Array, after: Uint8Array, most = 0): boolean {
   const a = latin1(before);
   const b = latin1(after);
   const was = sizeAt(a);
@@ -45,7 +54,8 @@ export function daResized(before: Uint8Array, after: Uint8Array): boolean {
   const allowed =
     was.size === 0
       ? now.size >= AUTO_SIZES.least && now.size <= AUTO_SIZES.most
-      : now.size < was.size && now.size >= AUTO_SIZES.least - 1e-6;
+      : (now.size < was.size && now.size >= AUTO_SIZES.least - 1e-6) ||
+        (now.size > was.size && now.size <= most + 1e-6);
   return (
     allowed && a.slice(0, was.from) + a.slice(was.to) === b.slice(0, now.from) + b.slice(now.to)
   );

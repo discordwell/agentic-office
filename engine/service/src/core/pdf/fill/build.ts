@@ -11,6 +11,7 @@ import type { ChangeWhy, PdfApplied, PdfEffect, WidgetModel } from "@agentic-off
 import type { AnchorId, ObjRef } from "@agentic-office/types";
 import { daBytes, onStatesOf } from "../form/widgets.ts";
 import {
+  daKind,
   dictOf,
   newRef,
   pdfArray,
@@ -180,7 +181,9 @@ function sizeEdit(
   const next = da === null ? null : withDaSize(da, size);
   if (next === null) return null;
   edits.set(widget.ref, w.why, "DA", pdfStr(next));
-  return { from: widget.look.size, to: size };
+  // A fixed size raised back to its kind's (kind-size.ts) is no resize the receipt names; an automatic one made fixed is.
+  const named = widget.look.size <= 0 || size < widget.look.size - 0.05;
+  return named ? { from: widget.look.size, to: size } : null;
 }
 
 /** Bit 13 of /Ff: the field's text wraps over several lines. */
@@ -262,8 +265,11 @@ function drawEdits(
       drawn.underPrint.add(w.field.anchor);
     const laid = appearance(doc, value, field, as, font, d, rules);
     const { stream, size, cut, lines, box } = laid;
-    // A size under the floor is written whatever the form's was; viewers lay /V out at what /DA then holds.
-    const store = laid.store || fit.below !== null;
+    // A size under the floor is written whatever the form's was; viewers lay /V out at what /DA then holds. So is the
+    // size drawn in a box raised to its kind's (kind-size.ts) whose /DA holds another.
+    const held = daKind(widget.look.da ?? "")?.size ?? null;
+    const raised = held !== null && widget.look.size > held + 0.05 && Math.abs(size - held) > 0.05;
+    const store = laid.store || fit.below !== null || raised;
     const viewed = store || widget.look.size <= 0 ? size : widget.look.size;
     const ruledOver =
       field.flags.multiline &&

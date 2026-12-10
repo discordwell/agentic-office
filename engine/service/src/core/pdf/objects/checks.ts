@@ -4,7 +4,7 @@
 // advances.
 import type { ChangeWhy } from "@agentic-office/contracts";
 import type { ObjRef } from "@agentic-office/types";
-import { daResized } from "./da.ts";
+import { daKind, daResized } from "./da.ts";
 import type { ObjectChange, ObjectDoc } from "./layer.ts";
 import {
   arrayOf,
@@ -220,16 +220,43 @@ function drawnBy(base: ObjectDoc, widget: PdfValue): Uint8Array | null {
   return bytesOf(direct(base, keyOf(formOf(base), "DA")));
 }
 
+const latin1Of = (bytes: Uint8Array): string => String.fromCharCode(...bytes);
+
+/** Each fixed /DA kind of the base's form fields and widgets and the largest size it is set at (da.ts daKind). */
+const kindSizes = new WeakMap<ObjectDoc, Map<string, number>>();
+function largestOfKind(base: ObjectDoc, da: Uint8Array): number {
+  let sizes = kindSizes.get(base);
+  if (sizes === undefined) {
+    const found = new Map<string, number>();
+    const seen = new Set<ObjRef>();
+    const visit = (v: PdfValue | null, depth: number): void => {
+      const ref = refOf(v);
+      if (ref === null || seen.has(ref) || depth > 32) return;
+      seen.add(ref);
+      const node = base.get(ref);
+      const own = bytesOf(direct(base, keyOf(node, "DA")));
+      const k = own === null ? null : daKind(latin1Of(own));
+      if (k !== null) found.set(k.kind, Math.max(found.get(k.kind) ?? 0, k.size));
+      for (const kid of arrayOf(direct(base, keyOf(node, "Kids"))) ?? []) visit(kid, depth + 1);
+    };
+    for (const f of arrayOf(direct(base, keyOf(formOf(base), "Fields"))) ?? []) visit(f, 0);
+    sizes = found;
+    kindSizes.set(base, sizes);
+  }
+  const k = daKind(latin1Of(da));
+  return k === null ? 0 : (sizes.get(k.kind) ?? 0);
+}
+
 /**
  * The one /DA a fill may change: a widget the update redrew, whose /DA is the one it was drawn by with only its size
- * changed as daResized allows.
+ * changed as daResized allows, raised to no more than the base sets its kind.
  */
 function resizedDa(p: Pair, before: PdfValue, after: PdfValue): boolean {
   const now = bytesOf(direct(p.next, keyOf(after, "DA")));
   const was = drawnBy(p.base, before);
   const n = refOf(dictOf(keyOf(after, "AP"))?.get("N"));
   if (now === null || was === null || n === null) return false;
-  return newestObjects(p.next).includes(n) && daResized(was, now);
+  return newestObjects(p.next).includes(n) && daResized(was, now, largestOfKind(p.base, was));
 }
 
 /** Bit 13 of /Ff, a text field that wraps; bit 25, a comb, which never does. */

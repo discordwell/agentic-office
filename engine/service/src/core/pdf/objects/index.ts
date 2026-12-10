@@ -11,7 +11,7 @@ export {
   type ObjectCheck,
 } from "./checks.ts";
 export { OUR_UPDATE } from "./append.ts";
-export { AUTO_SIZES, DA_FLOOR, daResized, withDaSize } from "./da.ts";
+export { AUTO_SIZES, DA_FLOOR, daKind, daResized, withDaSize } from "./da.ts";
 export { newRef } from "./doc.ts";
 export { encryptionOf, type Encryption } from "./encrypt.ts";
 export { fileKind, type PdfFileKind } from "./kind.ts";
