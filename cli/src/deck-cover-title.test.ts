@@ -37,15 +37,24 @@ describe("a new deck's cover title whose last line is one word", () => {
       await ao("save", file);
       const m = FLAG.exec(readFileSync(slidePath(file, 1), "utf8"));
       const even = m?.[2] ?? "";
-      fill(file, "title", even);
+      // The one edit: the title's words, which print on their own line under its ⚑, written as the ⚑ names them.
+      edit(file, 1, new RegExp(`^ {2}\\{[a-z0-9]+\\} ${TITLE}$`, "u"), (l) => l.replace(TITLE, even));
       const after = await ao("save", file);
       expect({
         alone: m?.[1],
         oneBreak: even.split("↵").length === 2 && even.replace("↵", " ") === TITLE,
+        written: /^Saved Cover\.pptx: 1 change written\./mu.test(after.text),
         saved: after.exit,
         flagged: /⚑ title/u.test(readFileSync(slidePath(file, 1), "utf8")),
         faults: /No fault new since ao open is left in the file\./u.test(after.text),
-      }).toEqual({ alone: "half", oneBreak: true, saved: 0, flagged: false, faults: true });
+      }).toEqual({
+        alone: "half",
+        oneBreak: true,
+        written: true,
+        saved: 0,
+        flagged: false,
+        faults: true,
+      });
     },
   );
 });
