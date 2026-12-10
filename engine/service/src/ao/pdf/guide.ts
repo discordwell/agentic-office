@@ -23,10 +23,13 @@ function factLines(x: PdfProjection): string[] {
     (s) =>
       `Signed: ${s.line.split(" · ")[0] ?? s.line}. It allows ${s.allows.length === 0 ? "no change" : s.allows.join(", ")}${s.forbids.length === 0 ? "" : `, and forbids ${s.forbids.join(", ")}`}.`,
   );
+  // A file no signature covers is written whole by a save that replaces or removes a value or a note (session/pdf).
   const write =
     f.writeMode === "read_only"
       ? `This file cannot be written: ${f.readOnlyWhy ?? "it is read only"}.`
-      : "A save adds one revision at the end of the file and keeps every byte before it.";
+      : f.compacts
+        ? "A save that replaces or removes something writes the file whole; any other adds one revision."
+        : "A save adds one revision at the end of the file and keeps every byte before it.";
   return [
     `${f.doc}: ${plural(f.pageCount, "page")}, ${form}, ${notes}.`,
     `Also in the file: ${f.also.join("; ")}.`,
