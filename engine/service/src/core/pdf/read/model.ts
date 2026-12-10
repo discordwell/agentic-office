@@ -16,7 +16,15 @@ import type {
   SignatureModel,
   TagFacts,
 } from "@agentic-office/contracts";
-import type { AnchorId, ObjRef, PageKey, PdfBox, Rect, SigKey } from "@agentic-office/types";
+import type {
+  AnchorId,
+  ObjRef,
+  PageKey,
+  PdfBox,
+  Rect,
+  SigKey,
+  StampAt,
+} from "@agentic-office/types";
 import type { ObjectDoc, RevisionSpan, XrefForm } from "../objects/index.ts";
 import type { PlaceFound } from "./places.ts";
 
@@ -129,6 +137,8 @@ export interface PageModel {
   readonly strokes: readonly Rect[];
   /** The empty places it prints for answers, on a file with no form fields, each with its anchor. */
   readonly places: readonly PagePlace[];
+  /** The stamps its content prints, in content order (core/pdf/stamp). */
+  readonly stamps: readonly PageStamp[];
   /** The fields whose widgets sit on the page. */
   readonly widgets: readonly AnchorId[];
   /** The anchor of the page's form area, which fb folds the label lines into; null with no widget. */
@@ -141,6 +151,18 @@ export interface PageModel {
     readonly streams: readonly ObjRef[];
     readonly sharedWith: readonly PageKey[];
   };
+}
+/**
+ * A line of text the page's content prints as a pagination artifact and nothing else: where it sits as the page is
+ * shown, its text, its size, its box in display space, and the content stream that holds its marked section whole with
+ * the section's bytes in that stream's data (null when the section runs across streams).
+ */
+export interface PageStamp {
+  readonly at: StampAt;
+  readonly text: string;
+  readonly size: number;
+  readonly rect: Rect;
+  readonly in: { readonly stream: ObjRef; readonly from: number; readonly to: number } | null;
 }
 /** A box, a row of character boxes or a tick square a page prints for an answer (places.ts), with its anchor. */
 export interface PagePlace extends PlaceFound {

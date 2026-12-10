@@ -187,6 +187,9 @@ export function pageView(
       words: boxWords(page, b.rect, placeOf(b.rect, pageHeight(page))),
     })),
     ...placesOn(model, page),
+    ...(page.stamps.length === 0
+      ? {}
+      : { stamps: page.stamps.map((s) => ({ at: s.at, text: s.text, size: s.size })) }),
   };
 }
 

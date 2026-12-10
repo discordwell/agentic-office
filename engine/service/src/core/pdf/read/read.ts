@@ -217,6 +217,7 @@ export async function readPdf(
     strokes: r.strokes,
     // Given with their anchors after the boxes', below.
     places: [],
+    stamps: r.stamps,
     widgets: widgets.byPage[i] ?? [],
     // The form area is keyed one past the page's last block, so its anchor is kept as a block's is.
     formArea:

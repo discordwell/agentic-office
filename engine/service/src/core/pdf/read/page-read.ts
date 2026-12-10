@@ -7,8 +7,9 @@ import type { ObjectDoc } from "../objects/index.ts";
 import { fontRefs } from "./fonts.ts";
 import { coveredChars, darkBoxes, hasScan, pageTextFacts, unseen } from "./hidden.ts";
 import { linesOf, placedChars, type EngineChar, type LineInfo } from "./lines.ts";
-import type { PageImage } from "./model.ts";
-import { displaySize, type PageNode } from "./pages.ts";
+import type { PageImage, PageStamp } from "./model.ts";
+import { contentStreams, displaySize, type PageNode } from "./pages.ts";
+import { stampsOf } from "../stamp/read.ts";
 import { coverOf, imagesOf, isBlank, isWhite, textKind } from "./text-kind.ts";
 
 type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
@@ -16,6 +17,8 @@ type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
 export interface PageRead {
   readonly node: PageNode;
   readonly chars: readonly EngineChar[];
+  /** The stamps its content prints (core/pdf/stamp), whose characters its lines leave out. */
+  readonly stamps: readonly PageStamp[];
   readonly objects: readonly PageObject[];
   readonly lines: readonly LineInfo[];
   /** The lines a person sees: no white on white, no invisible text but a scan's OCR layer. */
@@ -36,6 +39,12 @@ export interface PageRead {
   readonly strokes: readonly Rect[];
   readonly fonts: ReadonlyMap<ObjRef, string>;
 }
+
+/** Whether a character's box lies within a stamp's, by its centre, give or take a point. */
+const holds = (stamp: Rect, c: Rect): boolean => {
+  const [x, y] = [(c.x0 + c.x1) / 2, (c.top + c.bottom) / 2];
+  return x >= stamp.x0 - 1 && x <= stamp.x1 + 1 && y >= stamp.top - 1 && y <= stamp.bottom + 1;
+};
 
 /** Thinner than this, a path is a line; a table's grid lines are often separate paths 1 point thick. */
 const THIN = 3;
@@ -68,13 +77,19 @@ export async function readPage(
   const chars = inEngine ? await engine.chars(index) : [];
   const objects = inEngine ? await engine.objects(index) : [];
   const fonts = fontRefs(doc, node.resources);
-  const placed = placedChars(chars, { w, h, rotate: node.rotate });
+  // A stamp's characters are its line of notes.md, not the page's own text: a stamp printed or taken out leaves the
+  // page's lines, blocks and their anchors as they were. Their indexes stay PDFium's.
+  const stamps = stampsOf(doc, node, contentStreams(doc, node));
+  const placed = placedChars(chars, { w, h, rotate: node.rotate }).filter(
+    (p) => !(p.c.artifact && stamps.some((s) => holds(s.rect, p.c.rect))),
+  );
   const lines = linesOf(chars, placed, fonts);
   const images = imagesOf(objects, w, h);
   const scan = hasScan(objects, w, h);
   return {
     node,
     chars,
+    stamps,
     objects,
     lines,
     seen: lines.filter((l) => !l.chars.every((p) => unseen(p, objects, scan))),

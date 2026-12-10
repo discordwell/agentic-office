@@ -9,7 +9,7 @@ export interface DrawnRun {
   readonly x: number;
   readonly y: number;
 }
-type Token =
+export type Token =
   | { readonly t: "num"; readonly v: number }
   | { readonly t: "str"; readonly v: Uint8Array }
   | { readonly t: "name"; readonly v: string }
@@ -269,6 +269,52 @@ function tokensOf(data: Uint8Array): Placed[] {
       at,
       end,
     });
+  }
+  return out;
+}
+
+/** A token of a content stream with where it starts and ends: an array is one token. */
+export interface PlacedToken {
+  readonly token: Token;
+  readonly at: number;
+  readonly end: number;
+}
+
+/** Where an inline image's data ends: at the EI that stands between white space after its ID. */
+function inlineImageEnd(data: Uint8Array, from: number): number {
+  for (let k = from + 1; k + 1 < data.length; k++)
+    if (
+      data[k] === 0x45 &&
+      data[k + 1] === 0x49 &&
+      WHITE.has(data[k - 1] ?? 0) &&
+      (k + 2 >= data.length || WHITE.has(data[k + 2] ?? 0) || DELIM.has(data[k + 2] ?? 0))
+    )
+      return k;
+  return data.length;
+}
+
+/** A content stream's tokens in order, each array whole; an inline image's data is skipped, not read as tokens. */
+export function placedTokens(data: Uint8Array): PlacedToken[] {
+  const out: PlacedToken[] = [];
+  const open: { items: Token[]; at: number }[] = [];
+  for (let i = 0; i < data.length;) {
+    const at = i;
+    const { token, end } = lex(data, i);
+    i = end;
+    if (token === "open") open.push({ items: [], at });
+    else if (token === "close") {
+      const done = open.pop();
+      const array: Token | null = done === undefined ? null : { t: "array", v: done.items };
+      if (array === null || done === undefined) continue;
+      const outer = open.at(-1);
+      if (outer === undefined) out.push({ token: array, at: done.at, end });
+      else outer.items.push(array);
+    } else if (token !== null) {
+      const outer = open.at(-1);
+      if (outer !== undefined) outer.items.push(token);
+      else out.push({ token, at, end });
+      if (token.t === "op" && token.v === "ID") i = inlineImageEnd(data, i);
+    }
   }
   return out;
 }
