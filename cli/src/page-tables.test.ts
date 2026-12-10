@@ -3,7 +3,7 @@
 // text, as one put on a landscape page to fit, keeps its widths.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { editBody, removeCopies } from "./testing/files.ts";
+import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -93,5 +93,12 @@ it.each([[[]], [["--track"]]])(
     }
     // The table set wider than the A4 text keeps its widths.
     expect(wide?.grid).toEqual(WIDE);
+    // The folder's line for the full table shows its new widths, each to the point: they come to the Letter text.
+    const shown = bodyLines(file)
+      .find((l) => l.includes("⟦table"))
+      ?.match(/widths ([\d., pt]+)\]/u)?.[1]
+      ?.split(", ")
+      .map((w) => Number.parseFloat(w));
+    expect(Math.abs(sum(shown ?? []) - LETTER_TEXT / 20)).toBeLessThanOrEqual(shown?.length ?? 0);
   },
 );
