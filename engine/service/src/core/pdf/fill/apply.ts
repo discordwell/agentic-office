@@ -88,7 +88,13 @@ function fieldsOf(cx: FillContext, plan: FillPlan): PdfApplied["fields"] {
   });
 }
 
-function surfacesOf(cx: FillContext, plan: FillPlan, built: Built): PdfApplied["surfaces"] {
+/** Each surface the write proved unchanged; the notes not, where it touched or took out any. */
+function surfacesOf(
+  cx: FillContext,
+  plan: FillPlan,
+  built: Built,
+  removed: boolean,
+): PdfApplied["surfaces"] {
   const { model } = cx.base;
   const touched = new Set(built.changes.flatMap((c) => (c.ref === "new" ? [] : [c.ref])));
   const pages = model.pages.map((p, i) => {
@@ -98,7 +104,8 @@ function surfacesOf(cx: FillContext, plan: FillPlan, built: Built): PdfApplied["
       : ({ surface: { page: i + 1 }, state: "not_proven" } as const);
   });
   const others = (model.form?.fields.length ?? 0) - plan.writes.size;
-  const notes = model.notes.every((n) => !touched.has(n.ref));
+  // A note taken out leaves its object as it was: only its page's /Annots changes.
+  const notes = !removed && model.notes.every((n) => !touched.has(n.ref));
   return [
     ...pages,
     {
@@ -128,7 +135,7 @@ function factsOf(
   cx: FillContext,
   plan: FillPlan,
   built: Built,
-  notes: { readonly all: number; readonly sent: number },
+  notes: { readonly all: number; readonly sent: number; readonly removed: boolean },
 ): PdfFillFacts {
   const { model } = cx.base;
   const bound = [...plan.writes.values()].filter((w) => w.field.xfaNode.kind === "bound").length;
@@ -177,7 +184,7 @@ function factsOf(
     replaced: [],
     folded: false,
     write: "appended",
-    surfaces: surfacesOf(cx, plan, built),
+    surfaces: surfacesOf(cx, plan, built, notes.removed),
   };
 }
 
@@ -301,7 +308,11 @@ export function fillPdf(
     ok: true,
     bytes: built.bytes,
     effect: built.effect,
-    facts: factsOf(sized, plan, built, { all: notes.all.length, sent: notes.sent.length }),
+    facts: factsOf(sized, plan, built, {
+      all: notes.all.length,
+      sent: notes.sent.length,
+      removed: notes.all.some((s) => s.note.op === "remove_note"),
+    }),
     notes: plan.notes,
     plan,
     built,
