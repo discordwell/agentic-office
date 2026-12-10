@@ -74,7 +74,7 @@ describe("fy27-stormwater.xlsx", () => {
     const storm = column("A").flatMap((c, i) => (c.v === "Storm" ? [i + 5] : []));
     expect(Math.max(...storm)).toBe(186);
     expect(lines.get("B186")?.v).toBe("Bioswale upkeep");
-    expect(column("B").filter((c) => c.v?.includes("Old Mill") === true)).toHaveLength(2);
+    expect(column("B").filter((c) => c.v?.includes("Elm Ford") === true)).toHaveLength(2);
   });
 
   it("holds rows 5 to 9 and 84 to 90 and the rates as written", () => {

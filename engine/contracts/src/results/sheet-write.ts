@@ -212,7 +212,7 @@ function layoutLines(r: SheetApplied): Line[] {
   ];
 }
 
-/** "a reader sees: axis titles "Depot" and "Deliveries" · values as #,##0 · Riverside, Northgate, Eastfield first of 6". */
+/** "a reader sees: axis titles "Depot" and "Deliveries" · values as #,##0 · Riverside, Glenhurst, Southmere first of 6". */
 function seesText(s: NonNullable<SheetApplied["charts"][number]["sees"]>): string {
   const quoted = (t: string | null): string => (t === null ? "none" : `"${t}"`);
   const out = [

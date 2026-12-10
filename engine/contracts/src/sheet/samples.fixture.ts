@@ -157,7 +157,7 @@ export function sheetReasons(rnd: Rnd): Table {
     ambiguous_label: () => ({
       code: "ambiguous_label",
       axis: "row",
-      label: "Old Mill",
+      label: "Elm Ford",
       matches: [{ at: "Lines!B120", row: "120" }],
     }),
     label_not_found: () => ({

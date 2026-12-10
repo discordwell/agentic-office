@@ -149,7 +149,7 @@ const THEMES: readonly GTheme[] = [
 export const COUNTIES: readonly string[] = [
   "Tolvey County",
   "Tessan County",
-  "Orrin Valley",
+  "Sedge Valley",
   "Brantby City",
 ];
 const MONTHS = ["September", "October", "November", "December"];

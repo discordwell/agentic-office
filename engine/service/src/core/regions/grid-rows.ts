@@ -6,7 +6,7 @@ import { isFilled, isHeading, kindOf, numericText, textOf, type CellKind } from 
 
 export type TypingKind = CellKind | "missing";
 
-// Marks published government tables use, among them x and – (Statistics Canada), - and NIL (Queensland), n/a (CRTC).
+// Marks published government tables use, among them x and – (Canada), - and NIL (Queensland), n/a (CRTC).
 const MISSING = /^(?:x|X|–|—|-|\.\.|\.\.\.|…|n\/a|N\/A|n\.a\.|NA|na|NIL|nil|np|nd|\*)$/u;
 export function typingKind(c: CellModel, styles: StyleTable): TypingKind {
   const text = textOf(c);

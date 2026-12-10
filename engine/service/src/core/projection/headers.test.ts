@@ -103,7 +103,7 @@ describe("where each header and footer shows", () => {
       p(r("Part two.")),
     sect: "",
     parts: [
-      ["header1.xml", "header", p(r("Agreement · Brightwell"))],
+      ["header1.xml", "header", p(r("Agreement · Thornleigh"))],
       ["header2.xml", "header", p(r("Cover page"))],
       ["footer1.xml", "footer", p(r("Page footer"))],
     ],
@@ -121,7 +121,7 @@ describe("where each header and footer shows", () => {
   });
 
   it("a header two sections share changes once, and the card says where it shows", () => {
-    const out = applyIn(two, [edit(firstAnchor(two, "hdr1"), "Brightwell", "Northgate")]);
+    const out = applyIn(two, [edit(firstAnchor(two, "hdr1"), "Thornleigh", "Glenhurst")]);
     if (!out.ok) throw new Error(JSON.stringify(out.reason));
     const card = renderCard(buildChangeCard(two, out.next, "memo.docx", LEDGER, 0, "tracked"));
     expect(card).toContain(
@@ -155,9 +155,9 @@ describe("where each header and footer shows", () => {
 
 describe("what the document itself protects, under a policy that protects nothing", () => {
   const RESTRICT = '<w:documentProtection w:edit="readOnly" w:enforcement="1"/>';
-  const memo = (settings?: string, header = p(r("Agreement · Brightwell"))): DocState =>
+  const memo = (settings?: string, header = p(r("Agreement · Thornleigh"))): DocState =>
     pack({
-      body: p(r("Brightwell cleans the offices.")),
+      body: p(r("Thornleigh cleans the offices.")),
       sect: ref("header", "default", 1) + ref("footer", "default", 2),
       parts: [
         ["header1.xml", "header", header],
@@ -169,7 +169,7 @@ describe("what the document itself protects, under a policy that protects nothin
   it("a document that restricts editing refuses every header and footer edit, and says why", () => {
     const s = memo(RESTRICT);
     for (const [scope, from] of [
-      ["hdr1", "Brightwell"],
+      ["hdr1", "Thornleigh"],
       ["ftr1", "9 March"],
     ] as const) {
       const out = applyIn(s, [edit(firstAnchor(s, scope), from, "x")]);
@@ -191,7 +191,7 @@ describe("what the document itself protects, under a policy that protects nothin
       '<w:documentProtection w:edit="readOnly" w:enforcement="0"/>',
     ]) {
       const s = memo(settings);
-      const out = applyIn(s, [edit(firstAnchor(s, "hdr1"), "Brightwell", "Northgate")]);
+      const out = applyIn(s, [edit(firstAnchor(s, "hdr1"), "Thornleigh", "Glenhurst")]);
       expect(out.ok).toBe(true);
     }
   });
@@ -202,7 +202,7 @@ describe("what the document itself protects, under a policy that protects nothin
       op: "insert_blocks",
       where: "after",
       anchor: firstAnchor(s, "hdr1"),
-      blocks: [{ text: "Northgate" }],
+      blocks: [{ text: "Glenhurst" }],
     };
     const out = applyIn(s, [into]);
     expect(out.ok ? null : out.reason).toMatchObject({

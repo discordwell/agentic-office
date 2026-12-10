@@ -156,7 +156,7 @@ describe("a form with no fields", () => {
 
     setValues(file, {
       Surname: "Holtby",
-      Street: "12 Mill Lane, Upper Town",
+      Street: "12 Fern Lane, Upper Town",
       Code: "AB12CD",
       "Apples · Rank": "1",
       "Member? · Yes": "checked",
@@ -171,7 +171,7 @@ describe("a form with no fields", () => {
     const notes = typedNotes(file);
     for (const [value, box] of [
       ["Holtby", SURNAME],
-      ["12 Mill Lane, Upper Town", STREET],
+      ["12 Fern Lane, Upper Town", STREET],
       ["AB12CD", CODE],
       ["1", APPLES],
     ] as const) {

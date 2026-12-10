@@ -77,7 +77,7 @@ const edit = (file: string, change: (t: string) => string): void =>
   writeFileSync(sheetPath(file), change(readFileSync(sheetPath(file), "utf8")));
 /** Two rows written below row 6 as row lines, as an agent appends results. */
 const twoRows = (t: string): string =>
-  t.replace(/^(6 \|.*)$/mu, "$1\n7 | Round 7 | Ashby | 30\n8 | Round 7 | Kingsmoor | 9");
+  t.replace(/^(6 \|.*)$/mu, "$1\n7 | Round 7 | Tarby | 30\n8 | Round 7 | Fellbrook | 9");
 
 const attr = (xml: string, el: string, name: string): string[] =>
   [...xml.matchAll(new RegExp(`<${el}\\b[^>]*\\b${name}="([^"]*)"`, "gu"))].map((m) => m[1] ?? "");

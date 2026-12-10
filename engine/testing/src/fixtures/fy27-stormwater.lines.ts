@@ -1,6 +1,6 @@
 // The 207 lines of the FY27 stormwater fixture: row, fund, line, FY26 actual, FY27 request. Written from a
 // seeded table whose sums are the fixture's set totals; rows 5 to 9 and 84 to 90 are written by hand, D88 and D141
-// are empty, rows 160 and 161 are the two Old Mill lines, and row 186 is the last Storm line.
+// are empty, rows 160 and 161 are the two Elm Ford lines, and row 186 is the last Storm line.
 export type Fund = "General" | "Water" | "Sewer" | "Storm";
 export type LineRow = readonly [
   row: number,
@@ -166,8 +166,8 @@ export const LINES: readonly LineRow[] = [
   [157, "General", "Bike lane sweeping, south", 28400, 30300],
   [158, "General", "Alley grading, south", 15700, 18050],
   [159, "General", "Litter pickup, south", 20600, 22900],
-  [160, "Sewer", "Old Mill pump station, power", 46000, 48300],
-  [161, "Sewer", "Old Mill pump station, repairs", 31200, 33400],
+  [160, "Sewer", "Elm Ford pump station, power", 46000, 48300],
+  [161, "Sewer", "Elm Ford pump station, repairs", 31200, 33400],
   [162, "Storm", "Detention outlet repair, east", 16800, 19200],
   [163, "General", "Pothole patching, east", 19700, 22350],
   [164, "General", "Crosswalk repainting, east", 25900, 28500],

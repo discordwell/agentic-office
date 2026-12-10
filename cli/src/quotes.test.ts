@@ -11,7 +11,7 @@ afterEach(removeCopies);
 const para = (t: string, look = ""): string =>
   `<w:p><w:r>${look}<w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
 const cell = (t: string): string => `<w:tc>${para(t)}</w:tc>`;
-const TABLE = `<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>${cell("Venue")}${cell("People")}</w:tr><w:tr>${cell("Old Mill")}${cell("184")}</w:tr></w:tbl>`;
+const TABLE = `<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>${cell("Venue")}${cell("People")}</w:tr><w:tr>${cell("Elm Ford")}${cell("184")}</w:tr></w:tbl>`;
 const MONO = '<w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/></w:rPr>';
 
 const ENTITIES: Readonly<Record<string, string>> = {
@@ -44,7 +44,7 @@ describe("a save types new words' quotes as the document has them", () => {
     await runAo(["open", file], {});
     editBody(file, rewrite("Notes.", `Notes: Ahmed's "first" draft, from 'the email'.`));
     editBody(file, inserted("Notes:", `St Hilda's Hall said "yes" ("twice").`));
-    editBody(file, inserted("| Old Mill |", `| St Hilda's | "412" |`));
+    editBody(file, inserted("| Elm Ford |", `| St Hilda's | "412" |`));
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(0);
     expect(paragraphs(file)).toEqual(
