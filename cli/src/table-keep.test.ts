@@ -1,6 +1,7 @@
 // A table a save writes keeps whole on its page where it fits one, as Word's keep with next on its rows holds it, and
 // stays with a short paragraph after it that comes before the next heading or the end: a note a page break between
-// them would strand. A table taller than a page is not kept: it breaks wherever it is kept, after moving to a new page.
+// them would strand. A table taller than a page is not kept whole: it breaks wherever it is kept, after moving to a new
+// page. Its last row still keeps with the note, so the note never starts a page alone.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, reopenedLines, removeCopies } from "./testing/files.ts";
@@ -81,8 +82,9 @@ describe("a new table", () => {
     expect(keeps(file)).toEqual(Array.from({ length: 27 }, () => true));
   });
 
-  it("taller than a page is not kept", async () => {
+  it("taller than a page is not kept whole, but its last row keeps with the short note after it", async () => {
     const file = await saved("Swap a shift by Friday noon.", 60);
-    expect(keeps(file).some((k) => k)).toBe(false);
+    const k = keeps(file);
+    expect([k.slice(0, -1).some((x) => x), k.at(-1)]).toEqual([false, true]);
   });
 });
