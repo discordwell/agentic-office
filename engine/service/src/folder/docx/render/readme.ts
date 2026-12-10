@@ -17,6 +17,7 @@ import {
   aoModeLine,
   CAN_AO,
   CELLS_AO,
+  CLASH_AO,
   contentsAo,
   KEEP_LOOK_AO,
   LINES_AO,
@@ -199,7 +200,7 @@ const TAGS_SAID =
  * styles.md shows a colour and the face words; the folder arm's guide keeps its sentence (other arms keep their text).
  */
 const KEEP =
-  "Unless the user asks otherwise, or the look itself is what they want fixed, keep the document's look: a new line takes the look of the nearest line of its kind, new words that of the words they replace, a new table that of the table above it. A style new to the document comes in with Word's own font, size and colour";
+  "Unless the user asks otherwise, or the look itself is what they want fixed, keep the document's look: a new line takes the look of the nearest line of its kind, new words that of the words they replace, a new table that of the table above it. A style new to the document comes in with Word's own size, in the body's font and colour";
 const KEEP_LOOK = `${KEEP}, which a save cannot change yet: on its line in styles.md, give it the spacing the document uses for that kind of line.`;
 /** Where spacing goes, told when a save can space a style, and one paragraph's or table's. */
 const SPACING =
@@ -389,6 +390,7 @@ export function renderReadme(facts: ReadmeFacts): string {
       ? [ao ? MOVES_AO : MOVES, REWRITE]
       : []),
     EARLIER,
+    ...(ao ? [CLASH_AO] : []),
     ...attachLines(facts),
     ...faceLines(facts),
     ...saveLines(facts),
