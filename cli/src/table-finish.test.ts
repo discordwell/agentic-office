@@ -55,7 +55,7 @@ const FIGURES = [
   "| Fair | Ground | Stalls | Takings | Opens |",
   "| Kite day | Upper common | 14 | £2,310 | 10:00 am |",
   "| Apple market | Mill yard | 9 | £18,075.50 | 9:30 am |",
-  "| Lantern night | Long quay | 120 | (£640) | 6:00 pm |",
+  "| Kite festival | Top field | 120 | (£640) | 6:00 pm |",
   "| Total |  | 143 | £19,745.50 |  |",
 ];
 
