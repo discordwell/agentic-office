@@ -35,8 +35,8 @@ export type Cut =
  * rewrites runs the batch's links and fills may rewrite too, so it goes after them. A set_section that gives a section
  * its own header or footer goes last: its copy is of the part as the batch's draft has it, so every other edit of the
  * save to that header or footer, the language included, goes before it. A line whose hand-set look is cleared takes
- * its new style before the clear, so the core sees the look the paragraph had (ops/first-look.ts); one that starts a
- * new list too keeps its style after the list's start, which picks the list's definition from the paragraph's style.
+ * its new style before the clear, so the core sees the look the paragraph had (ops/first-look.ts); one that joins,
+ * starts or leaves a list too takes it in the format batch, as before, since its list change reads its style.
  */
 export const CUTS: readonly Cut[] = [
   "revert",
@@ -109,9 +109,7 @@ export function cutBatches(
 ): { readonly batches: readonly OpBatch[]; readonly placed: readonly number[] } {
   const batches: OpBatch[] = [];
   const placed: number[] = Array.from({ length: ops.length }, () => -1);
-  const listed = new Set(
-    ops.flatMap((op) => (op.op === "set_list" && op.kind !== undefined ? [op.anchor] : [])),
-  );
+  const listed = new Set(ops.flatMap((op) => (op.op === "set_list" ? [op.anchor] : [])));
   const cutAt = (op: DocOp): Cut =>
     op.op === "set_style" && op.clear === true && !listed.has(op.anchor) ? "style" : cutOf(op);
   let flat = 0;
