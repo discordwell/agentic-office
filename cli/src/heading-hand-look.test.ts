@@ -257,6 +257,110 @@ it("a bold heading style the file defines with no colour keeps its look under li
   expect(rPrOf(file, "Heading2")).toBe(before);
 });
 
+/** The colour the paragraph holding `words` draws in: its run's own, else its style's; null for black. */
+function drawnColour(file: string, words: string): string | null {
+  const p = [...mainXml(file).matchAll(/<w:p\b[\s\S]*?<\/w:p>/gu)].find((m) =>
+    m[0].includes(`>${words}<`),
+  )?.[0];
+  const own = /<w:r\b[^>]*>[\s\S]*?<w:color w:val="([0-9A-Fa-f]{6}|auto)"/u.exec(p ?? "")?.[1];
+  if (own !== undefined) return own === "auto" || own === "000000" ? null : own;
+  return faceOf(rPrOf(file, /<w:pStyle w:val="([^"]*)"/u.exec(p ?? "")?.[1] ?? "Normal")).colour;
+}
+
+const RED = '<w:color w:val="C00000"/>';
+
+it("an unused heading style takes the colour and weight most of its new lines share, whatever the save's batches", async () => {
+  // Two lines bold, written with their ** kept; one red, its colour taken off as the line is retagged.
+  const file = wordFile(
+    "Rota notes.docx",
+    [
+      para("Mornings", BOLD),
+      para("The early shift opens the hall at seven."),
+      para("Evenings", BOLD),
+      para("The late shift locks up after the last class."),
+      para("Weekends", RED),
+      para("Weekend shifts are shared by the whole team."),
+    ].join(""),
+  );
+  editStyles(file, (xml) =>
+    xml.replace(
+      /(<w:style [^>]*w:styleId="Heading1"[\s\S]*?<w:rPr>)[\s\S]*?(<\/w:rPr>)/u,
+      `$1${GENERATED_H1}$2`,
+    ),
+  );
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  editBody(file, (lines) =>
+    lines.map((l) => {
+      const anchor = /^\{[0-9a-z]{6}\}/u.exec(l)?.[0];
+      if (anchor === undefined) return l;
+      if (/\*\*(Mornings|Evenings)\*\*/u.test(l)) return `${anchor} [Heading 1] ${l.slice(anchor.length + 1)}`;
+      return l.includes("Weekends") ? `${anchor} [Heading 1] Weekends` : l;
+    }),
+  );
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  expect(faceOf(rPrOf(file, "Heading1"))).toMatchObject({ bold: true, colour: null });
+  expect(drawnColour(file, "Weekends")).toBeNull();
+  // The red line is the one whose look changes, and the receipt names it.
+  expect(saved.text).toMatch(/\{\w+\} was Calibri 11 pt colour C00000/u);
+});
+
+for (const redFirst of [true, false])
+  it(`a tie between an unused heading's new lines goes to the first in the document (${redFirst ? "red" : "bold"} first)`, async () => {
+    const red = [para("Weekends", RED), para("Weekend shifts are shared by the whole team.")];
+    const bold = [para("Mornings", BOLD), para("The early shift opens the hall at seven.")];
+    const file = wordFile("Rota notes.docx", (redFirst ? [...red, ...bold] : [...bold, ...red]).join(""));
+    editStyles(file, (xml) =>
+      xml.replace(
+        /(<w:style [^>]*w:styleId="Heading1"[\s\S]*?<w:rPr>)[\s\S]*?(<\/w:rPr>)/u,
+        `$1${GENERATED_H1}$2`,
+      ),
+    );
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    editBody(
+      file,
+      retagged([
+        ["Heading 1", "Weekends"],
+        ["Heading 1", "Mornings"],
+      ]),
+    );
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    expect(faceOf(rPrOf(file, "Heading1"))).toMatchObject(
+      redFirst ? { bold: false, colour: "C00000" } : { bold: true, colour: null },
+    );
+  });
+
+it("lines set apart in mixed ways each draw as the new heading style, and the receipt names the ones it changes", async () => {
+  const file = wordFile(
+    "Notice.docx",
+    [
+      para("Alpha", BOLD),
+      para("The first part of the notice."),
+      para("Beta", RED),
+      para("The second part of the notice."),
+      para("Gamma", size(28)),
+      para("The third part of the notice."),
+    ].join(""),
+  );
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  editBody(
+    file,
+    retagged([
+      ["Heading 4", "Alpha"],
+      ["Heading 4", "Beta"],
+      ["Heading 4", "Gamma"],
+    ]),
+  );
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  // Two of the three lines are black and not bold: each line draws so.
+  for (const words of ["Alpha", "Beta", "Gamma"]) {
+    expect([words, drawnColour(file, words), drawsBold(file, words)]).toEqual([words, null, false]);
+  }
+  expect(saved.text).toMatch(/\{\w+\} was Calibri 11 pt bold black.*; \{\w+\} was Calibri 11 pt colour C00000;/u);
+});
+
 it("a heading level new to a document whose headings use another level follows those, not the line's look", async () => {
   const file = wordFile(
     "Club guide.docx",

@@ -266,19 +266,19 @@ function familyLook(sheet: StyleSheet, s: BuiltinStyle): { pPr: string; rPr: str
   return { pPr: `${s.pPr}${jc}`, rPr: `${fonts}${slant}${colour}` };
 }
 
-/** A paragraph's own look that a heading style new to the document takes (ops/first-look.ts). */
+/** The look its paragraphs give a heading style new to the document (ops/first-look.ts). */
 export interface HandLook {
   /** Six hex digits; null for the body's colour. */
   readonly color: string | null;
   readonly bold: boolean;
+  readonly italic: boolean;
 }
 
-/** The built-in in `hand`'s colour and weight, its slant and size its own, and no font: the body's. */
+/** The built-in in `hand`'s colour, weight and slant, its size its own, and no font: the body's. */
 function handRun(s: BuiltinStyle, hand: HandLook): { rPr: string } {
   const rest = s.rPr.replace(BOLD, "").replace(ITALIC, "");
-  const slant = s.rPr.includes(ITALIC) ? ITALIC : "";
   const colour = hand.color === null ? "" : `<w:color w:val="${hand.color}"/>`;
-  return { rPr: `${hand.bold ? BOLD : ""}${slant}${colour}${rest}` };
+  return { rPr: `${hand.bold ? BOLD : ""}${hand.italic ? ITALIC : ""}${colour}${rest}` };
 }
 
 /**

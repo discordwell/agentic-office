@@ -58,7 +58,7 @@ export interface Restyle {
   readonly inherited: Inherited;
   /** Its face, when the format names one (one font). */
   readonly run?: RunFace;
-  /** A heading style's first use (ops/first-look.ts): the batch's first paragraph of it gives the face. */
+  /** A heading style's first use (ops/first-look.ts): every paragraph the batch gives it names one face, said once. */
   readonly first?: true;
 }
 
@@ -281,7 +281,7 @@ export function definitionEdits(doc: OpenDocument, defs: readonly Definition[]):
   const restyles = new Map<string, Restyle>();
   const lists = new Map<number, NewList>();
   let language: Relanguage | null = null;
-  // A built-in style is written as the first format that adds it says: a heading's first paragraph gives its look.
+  // A built-in style is written as the first format that adds it says; a heading's formats all say one look.
   for (const d of defs)
     if (d.k === "style") styles.set(d.id, styles.get(d.id) ?? d.xml);
     else if (d.k === "language") language = d;

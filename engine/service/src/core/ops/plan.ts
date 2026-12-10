@@ -357,8 +357,9 @@ export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContex
   const both = mixed(ops);
   if (both !== null) return { ok: false, reason: both, index: null };
   const resolved: Plan[] = [];
+  const batch = { ...c, batch: ops.map((n) => n.op) };
   for (const [index, n] of ops.entries()) {
-    const r = resolveOne(c, n, index, ctx);
+    const r = resolveOne(batch, n, index, ctx);
     if (r === null)
       return {
         ok: false,

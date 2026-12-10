@@ -19,7 +19,7 @@ import { typedNumbers } from "../styles/typed-numbers.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
-import { firstLook, restyleTo, sheetWith } from "./first-look.ts";
+import { headLook, restyleTo, sheetWith, styleLines } from "./first-look.ts";
 import { firstUse, withBuiltin } from "./first-use.ts";
 import { listBeside, listsShown, styleList } from "./list-beside.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
@@ -104,8 +104,9 @@ function resolveStyle(
       });
     // A built-in style the document lacks is added untracked, as Word adds it, and applied tracked.
     const shown = builtinShown(sheet, built);
-    const hand = firstLook(c.wdoc, sheet, built.id, p);
-    const first = firstUse(c.wdoc, built.id, shown, t.anchor, p, withBuiltin(sheet, built, hand));
+    const lines = styleLines(c, built.id, { anchor: t.anchor, p, n });
+    const hand = headLook(c, built.id, lines);
+    const first = firstUse(c.wdoc, built.id, shown, lines, withBuiltin(sheet, built, hand));
     return {
       ok: true,
       value: formatPlan(op, index, t, n, p, {
@@ -123,10 +124,11 @@ function resolveStyle(
   const clear = op.clear === true && clearable(n, p);
   if ((p.styleId ?? sheet.defaultParagraph) === id && !clear) return refuse(already(index));
   const shown = paragraphStyleName(sheet, id);
-  const hand = firstLook(c.wdoc, sheet, id, p);
+  const lines = styleLines(c, id, { anchor: t.anchor, p, n });
+  const hand = headLook(c, id, lines);
   const restyle = hand === null ? null : restyleTo(sheet, id, hand);
   const after = restyle === null ? sheet : sheetWith(sheet, id, restyle.run);
-  const first = firstUse(c.wdoc, id, shown, t.anchor, p, after);
+  const first = firstUse(c.wdoc, id, shown, lines, after);
   return {
     ok: true,
     value: formatPlan(op, index, t, n, p, {

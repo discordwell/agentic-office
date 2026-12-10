@@ -1,6 +1,5 @@
 // The receipt note for a style's first use in the document: the look the style brings, in words.
 import type { ReceiptNote } from "@agentic-office/contracts";
-import type { AnchorId } from "@agentic-office/types";
 import {
   effectiveProps,
   mergePara,
@@ -13,6 +12,7 @@ import {
 import { builtinXml, type BuiltinStyle, type HandLook } from "../styles/builtins.ts";
 import { nameElements, type WBlock, type WDoc, type WPara } from "../wml/index.ts";
 import { tokenizeXml } from "../xml/index.ts";
+import type { StyleLine } from "./first-look.ts";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
@@ -62,32 +62,49 @@ export function withBuiltin(
   return def === undefined ? sheet : { ...sheet, byId: new Map([...sheet.byId, [s.id, def]]) };
 }
 
+const colourOf = (p: RunProps): string | null =>
+  p.color === undefined || p.color === "auto" || p.color === "000000" ? null : p.color;
+/** Whether a paragraph drawn as `was` changes colour, weight or slant drawn as `now`. */
+const recoloured = (was: RunProps, now: RunProps): boolean =>
+  colourOf(was) !== colourOf(now) || (was.b === true) !== (now.b === true) || (was.i === true) !== (now.i === true);
+
 /**
- * The note for paragraph `p` at `anchor` given style `id` (shown as `shown`), or null when a paragraph of the document
- * has it already. `sheet`: the styles as the write leaves them, a style it adds or changes included.
+ * The note for the paragraphs `lines` given style `id` (shown as `shown`), in the document's order, or null when a
+ * paragraph of the document has it already: the first one's look before, and each other's whose colour, weight or
+ * slant the style changes. `sheet`: the styles as the write leaves them, a style it adds or changes included.
  */
 export function firstUse(
   wdoc: WDoc,
   id: string,
   shown: string,
-  anchor: AnchorId,
-  p: WPara,
+  lines: readonly StyleLine[],
   sheet: StyleSheet = wdoc.sheet,
 ): ReceiptNote | null {
-  if (wdoc.stories.some((s) => used(s.blocks, id))) return null;
-  const text = p.pieces.find((x) => x.k === "text");
-  const was =
-    text !== undefined && "props" in text ? text.props : effectiveProps(sheet, p.styleId, null, {});
-  const before = alignOf(mergePara(styleParaProps(wdoc.sheet, p.styleId), p.para));
+  const head = lines[0];
+  if (head === undefined || wdoc.stories.some((s) => used(s.blocks, id))) return null;
+  const was = (p: WPara): RunProps => {
+    const text = p.pieces.find((x) => x.k === "text");
+    return text !== undefined && "props" in text
+      ? text.props
+      : effectiveProps(sheet, p.styleId, null, {});
+  };
+  const draws = effectiveProps(sheet, id, null, {});
+  const others = lines
+    .slice(1)
+    .filter((l) => recoloured(was(l.p), draws))
+    .map((l) => ({ anchor: l.anchor, was: words(was(l.p)) }));
+  const before = lines.map((l) => alignOf(mergePara(styleParaProps(wdoc.sheet, l.p.styleId), l.p.para)));
+  const agreed = before.every((a) => a === before[0]) ? before[0] : undefined;
   const after = alignOf(styleParaProps(sheet, id));
   const defined = wdoc.sheet.byId.has(id) ? words(effectiveProps(wdoc.sheet, id, null, {})) : null;
   return {
     note: "style_first_use",
     style: shown,
-    anchor,
-    draws: words(effectiveProps(sheet, id, null, {})),
-    was: words(was),
-    ...(before === after ? {} : { align: before }),
+    anchor: head.anchor,
+    draws: words(draws),
+    was: words(was(head.p)),
+    ...(agreed === undefined || agreed === after ? {} : { align: agreed }),
+    ...(others.length === 0 ? {} : { others }),
     ...(defined === null ? {} : { defined }),
   };
 }

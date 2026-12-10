@@ -63,18 +63,11 @@ function notesOf(plans: readonly Plan[]): ReceiptNote[] {
     if (p.k === "delete" || p.k === "tablefmt") out.push(...(p.notes ?? []));
     if (p.k === "tablefmt") continue;
     if (p.k === "delete" || p.k === "rows" || p.k === "columns") continue;
-    // A style's first use is said once a batch, at its first paragraph, with an alignment only when every
-    // paragraph that takes it agreed on one.
+    // A style's first use is said once a batch: each paragraph the batch gives it notes every one (first-use.ts).
     for (const n of p.notes) {
-      const k = out.findIndex(
-        (o) => n.note === "style_first_use" && o.note === "style_first_use" && o.style === n.style,
-      );
-      const o = out[k];
-      if (o === undefined) out.push(n);
-      else if (o.note === "style_first_use" && n.note === "style_first_use" && o.align !== n.align) {
-        const { align: _differs, ...agreed } = o;
-        out[k] = agreed;
-      }
+      const said = (o: ReceiptNote): boolean =>
+        o.note === "style_first_use" && n.note === "style_first_use" && o.style === n.style;
+      if (!out.some(said)) out.push(n);
     }
     if (p.k === "replace" && p.folds.length > 0) {
       const kinds: FoldKind[] = [...new Set(p.folds.map((f) => f.kind))];

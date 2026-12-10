@@ -9,7 +9,13 @@ import type {
   RefusalReason,
 } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
-import { ownStamp, type AnchorFate, type AnchorId, type TurnStamp } from "@agentic-office/types";
+import {
+  ownStamp,
+  type AnchorFate,
+  type AnchorId,
+  type DocOp,
+  type TurnStamp,
+} from "@agentic-office/types";
 import { anchorFate } from "../anchors/fate.ts";
 import type { BoundDoc, BoundStory } from "../anchors/bind.ts";
 import type { ViewBlock } from "../projection/model.ts";
@@ -38,6 +44,8 @@ export interface Context {
   readonly drops?: boolean;
   /** ApplyContext.words: a typed tool's call, whose refusals name tools and fields. */
   readonly words?: "tools";
+  /** The batch's operations, which a heading style's first look reads together (first-look.ts). */
+  readonly batch?: readonly DocOp[];
 }
 
 export type Found<T> =

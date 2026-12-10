@@ -1,19 +1,23 @@
-// A heading style new to the document, given to a paragraph set apart by hand (bold, a colour or a larger size than
-// the body's), keeps that paragraph's look: the style takes its colour and its weight, and the body's font, where the
-// write adds Word's built-in or the file defines the style as Word draws it when a file brings none (WORD). A style a
-// template gave a look of its own keeps it, and its lines take it. Its size stays the style's, which rises by level.
-// Where the document already has headings of another level, the new level follows them (styles/builtins.ts).
+// A heading style new to the document, given in one batch to paragraphs set apart by hand (bold, italic, a colour or a
+// larger size than the body's), keeps their look: for each of colour, weight and slant, the value most of them share,
+// a tie going to the first in the document's order, and the body's font. The batch's order does not count. That holds
+// where the write adds Word's built-in or the file defines the style as Word draws it when a file brings none (WORD);
+// a style a template gave a look of its own keeps it, and its lines take it. Its size stays the style's, which rises
+// by level. Where the document already has headings of another level, the new level follows them (styles/builtins.ts).
+import type { AnchorId } from "@agentic-office/types";
 import type { Definition } from "../styles/define.ts";
-import { builtinNamed, type HandLook } from "../styles/builtins.ts";
+import { builtinNamed, builtinStyle, type HandLook } from "../styles/builtins.ts";
 import {
   effectiveProps,
+  findStyle,
   mergeProps,
   styleHeadingLevel,
   type RunProps,
   type StyleDef,
   type StyleSheet,
 } from "../styles/index.ts";
-import type { WBlock, WDoc, WPara } from "../wml/index.ts";
+import type { Named, WBlock, WDoc, WPara } from "../wml/index.ts";
+import { locateTarget, textParagraph, type Context } from "./targets.ts";
 
 /**
  * Word's look of Heading 1 to 9 and Title when a file brings none, by version: 2007 and 2010, 2013, 2016 to 2021,
@@ -65,16 +69,47 @@ function isHeading(sheet: StyleSheet, id: string): boolean {
 const black = (c: string | undefined): boolean => c === undefined || c === "auto" || c === "000000";
 const half = (p: RunProps): number => Number(p.sz ?? "22");
 
-/** The look of the paragraph's words, where they stand apart from the body's; null where they do not. */
-function standsApart(sheet: StyleSheet, p: WPara): HandLook | null {
-  const words = p.pieces.find((x) => x.k === "text" && x.text.trim() !== "");
-  if (words === undefined || words.k !== "text") return null;
+/** A paragraph the batch gives a style: its anchor, the paragraph, and its story's elements. */
+export interface StyleLine {
+  readonly anchor: AnchorId;
+  readonly p: WPara;
+  readonly n: Named;
+}
+
+/** The paragraphs the batch gives style `id`, `self` among them, in the document's order. */
+export function styleLines(c: Context, id: string, self: StyleLine): StyleLine[] {
+  const sheet = c.wdoc.sheet;
+  const idOf = (name: string): string | undefined => {
+    const found = findStyle(sheet, name, "paragraph");
+    return found.ok ? found.style.id : builtinStyle(sheet, name, "paragraph")?.id;
+  };
+  const others = (c.batch ?? []).flatMap((op): StyleLine[] => {
+    if (op.op !== "set_style" || op.anchor === self.anchor || idOf(op.style) !== id) return [];
+    const t = locateTarget(c, op.anchor);
+    if (!t.ok) return [];
+    const p = textParagraph(c, t.value);
+    const n = c.wdoc.stories.find((s) => s.part === t.value.story.story.part)?.named;
+    return p.ok && n !== undefined ? [{ anchor: op.anchor, p: p.value, n }] : [];
+  });
+  const at = (l: StyleLine) => c.bound.at.get(l.anchor) ?? { story: 0, block: 0 };
+  return [self, ...others].sort((a, b) => at(a).story - at(b).story || at(a).block - at(b).block);
+}
+
+/** A line's look as the rule reads it, and whether it stands apart from the body by hand. */
+function lineLook(sheet: StyleSheet, l: StyleLine): { readonly look: HandLook; readonly apart: boolean } {
+  const words = l.p.pieces.find((x) => x.k === "text" && x.text.trim() !== "");
   const body = effectiveProps(sheet, sheet.defaultParagraph, null, {});
-  const own = words.props;
-  const colour = black(own.color) ? null : (own.color ?? null);
-  const apart =
-    own.b === true || (colour !== null && colour !== body.color) || half(own) > half(body);
-  return apart ? { color: colour, bold: own.b === true } : null;
+  const own = words !== undefined && words.k === "text" ? words.props : body;
+  const color = black(own.color) ? null : (own.color ?? null);
+  const look = { color, bold: own.b === true, italic: own.i === true };
+  const coloured = color !== null && color !== body.color;
+  return { look, apart: look.bold || look.italic || coloured || half(own) > half(body) };
+}
+
+/** The look most of `looks` share by `key`, a tie going to the first in their order: the document's. */
+function most(looks: readonly HandLook[], key: (x: HandLook) => string): HandLook {
+  const count = (x: HandLook): number => looks.filter((y) => key(y) === key(x)).length;
+  return looks.reduce((best, x) => (count(x) > count(best) ? x : best));
 }
 
 function blocksOf(bs: readonly WBlock[]): WPara[] {
@@ -91,20 +126,29 @@ function blocksOf(bs: readonly WBlock[]): WPara[] {
 const parasOf = (wdoc: WDoc): WPara[] => wdoc.stories.flatMap((s) => blocksOf(s.blocks));
 
 /**
- * The look a heading style `id` takes as it is first given to paragraph `p`: the paragraph's, where it stands apart
- * by hand, no paragraph has the style yet and, for a heading level, none has another level; null otherwise.
+ * The look heading style `id` takes as the batch first gives it to `lines`: for each of colour, weight and slant, the
+ * value most of them share. Where one stands apart by hand, no paragraph has the style yet and, for a heading level,
+ * none has another level; null otherwise.
  */
-export function firstLook(wdoc: WDoc, sheet: StyleSheet, id: string, p: WPara): HandLook | null {
+export function headLook(c: Context, id: string, lines: readonly StyleLine[]): HandLook | null {
+  const sheet = c.wdoc.sheet;
   if (!isHeading(sheet, id)) return null;
-  const paras = parasOf(wdoc);
+  const paras = parasOf(c.wdoc);
   if (paras.some((x) => x.styleId === id)) return null;
   const level = styleHeadingLevel(sheet, id);
   const kin = (x: WPara): boolean => {
-    const own = x.styleId === null ? null : styleHeadingLevel(wdoc.sheet, x.styleId);
+    const own = x.styleId === null ? null : styleHeadingLevel(sheet, x.styleId);
     return own !== null && own !== level;
   };
   if (level !== null && paras.some(kin)) return null;
-  return standsApart(wdoc.sheet, p);
+  const read = lines.map((l) => lineLook(sheet, l));
+  if (!read.some((x) => x.apart)) return null;
+  const looks = read.map((x) => x.look);
+  return {
+    color: most(looks, (x) => x.color ?? "").color,
+    bold: most(looks, (x) => String(x.bold)).bold,
+    italic: most(looks, (x) => String(x.italic)).italic,
+  };
 }
 
 /** The body's typeface, as its default paragraph style resolves it. */
@@ -112,8 +156,8 @@ const bodyFont = (sheet: StyleSheet): string | undefined =>
   effectiveProps(sheet, sheet.defaultParagraph, null, {}).font;
 
 /**
- * What a style the file defines changes to take `look`: its weight, its colour, the body's typeface; null when it
- * has them already. The run properties for the sheet a receipt reads, and the definition the write makes.
+ * What a style the file defines changes to take `look`: its weight, its slant, its colour, the body's typeface; null
+ * when it has them already. The run properties for the sheet a receipt reads, and the definition the write makes.
  */
 export function restyleTo(
   sheet: StyleSheet,
@@ -123,14 +167,16 @@ export function restyleTo(
   const now = effectiveProps(sheet, id, null, {});
   const face = bodyFont(sheet);
   const bold = (now.b === true) !== look.bold ? look.bold : undefined;
+  const italic = (now.i === true) !== look.italic ? look.italic : undefined;
   const colour =
     (black(now.color) ? null : (now.color ?? null)) !== look.color
       ? (look.color ?? "auto")
       : undefined;
   const font = face !== undefined && now.font !== face ? face : undefined;
-  if (bold === undefined && colour === undefined && font === undefined) return null;
+  if ([bold, italic, colour, font].every((x) => x === undefined)) return null;
   const run: RunProps = {
     ...(bold === undefined ? {} : { b: bold }),
+    ...(italic === undefined ? {} : { i: italic }),
     ...(colour === undefined ? {} : { color: colour }),
     ...(font === undefined
       ? {}
@@ -154,6 +200,7 @@ export function restyleTo(
       first: true,
       run: {
         ...(bold === undefined ? {} : { bold }),
+        ...(italic === undefined ? {} : { italic }),
         ...(colour === undefined ? {} : { color: colour }),
         ...(font === undefined ? {} : { font }),
       },
