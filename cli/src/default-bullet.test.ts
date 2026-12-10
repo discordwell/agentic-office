@@ -160,7 +160,7 @@ describe("a new list in a file that defines List Bullet and List Number", () => 
         l
           .replace(/^(\{[0-9a-z]{6}\}) (Bring water\.|Wear boots\.)$/u, "$1 - $2")
           .replace(/^(\{[0-9a-z]{6}\}) Book the hall\.$/u, "$1 1. Book the hall.")
-          .replace(/^(\{[0-9a-z]{6}\}) Send the notice\.$/u, "$1 2. Send the notice."),
+          .replace(/^(\{[0-9a-z]{6}\}) Send the notice\.$/u, "$1 1. Send the notice."),
       ),
     );
     const saved = await runAo(["save", file], {});

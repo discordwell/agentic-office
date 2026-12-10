@@ -331,7 +331,8 @@ function resolveNewList(
     kind,
     level,
     typed,
-    typed === undefined ? styleList(c, style?.id ?? null, kind, level) : listBeside(c, t, level),
+    (typed === undefined ? null : listBeside(c, t, level)) ??
+      styleList(c, style?.id ?? null, kind, level),
   );
   const added = style?.define === undefined ? [] : [style.define];
   return {
