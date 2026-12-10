@@ -1,12 +1,20 @@
 // A printed note stays readable and whole. It is never set under 8 pt, even on a page an earlier ao printed smaller
 // notes on: a note whose text has no room on its line at that size is refused, and the refusal offers the note on
 // screen with its whole text first, and fewer words only where they keep every date, amount and name. A page's printed
-// notes take its wider margin, and the other only where a note has no place in the wider one.
+// notes take its wider margin, below an earlier note there while they still start beside a line of their paragraph,
+// and the other margin only where a note has no place in the wider one.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
-import { addNotes, letterPage, printedNotes, stickyCount } from "./testing/pdf-written.ts";
+import {
+  addNotes,
+  firstBaseline,
+  letterPage,
+  printedNotes,
+  stickyCount,
+  type Printed,
+} from "./testing/pdf-written.ts";
 
 afterEach(removeCopies);
 
@@ -109,5 +117,86 @@ describe("the printed notes of a page", () => {
     if (n === undefined) throw new Error("no printed note");
     expect(n.rect[2]).toBeLessThanOrEqual(100);
     expect(n.rect[1] < 410 && n.rect[3] > 398).toBe(true);
+  });
+});
+
+/**
+ * Three paragraphs of lines 12 pt apart from x 100 to about 449, so the right margin is the wider: the first ends at y
+ * 520 with a line that starts "Wren"; the second is four lines, from y 496, which starts "Rook", to y 460, the foot of
+ * its last line about y 458.
+ */
+const PARAS = [
+  ...Array.from({ length: 15 }, (_, k) => text(100, 700 - 12 * k, "W".repeat(37))),
+  text(100, 520, `Wren${"W".repeat(33)}`),
+  text(100, 496, `Rook${"W".repeat(34)}`),
+  ...[484, 472, 460].map((y) => text(100, y, "W".repeat(37))),
+  ...Array.from({ length: 29 }, (_, k) => text(100, 436 - 12 * k, "W".repeat(37))),
+];
+/** PARAS with the second paragraph two lines, the line at y 484 its last and short, ending about x 228. */
+const SHORT_LAST = PARAS.filter((l) => !/ 4(72|60) Td /u.test(l)).map((l) =>
+  l.includes(" 484 Td ") ? text(100, 484, "Wypg".repeat(5)) : l,
+);
+/** A page of `lines` with another author's printed note in the right margin, from y 508 down to `foot`. */
+const remarked = (foot: number, lines: readonly string[] = PARAS): Uint8Array =>
+  pdfBytes([
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R] >>",
+    stream("", lines.join("\n")),
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    `<< /Type /Annot /Subtype /FreeText /Rect [470 ${foot} 590 508] /Contents (An earlier remark) /DA (/Helv 9 Tf 0 g) >>`,
+  ]);
+const noted = (file: string, text: string): Printed => {
+  const n = printedNotes(file).find((x) => x.text === text);
+  if (n === undefined) throw new Error(`no printed note "${text}"`);
+  return n;
+};
+
+describe("a printed note whose line an earlier note holds in the wider margin", () => {
+  it("goes below that note in the same margin, still beside a line of its paragraph", async () => {
+    const { file, said } = await saved(remarked(490), [
+      'printed on page 1 "Rook": Held over three.',
+    ]);
+    expect(said).not.toMatch(/Not written/u);
+    const n = noted(file, "Held over three.");
+    expect(n.rect[0]).toBeGreaterThanOrEqual(449);
+    expect(n.rect[3]).toBeLessThanOrEqual(490);
+    expect(n.rect[3]).toBeGreaterThan(458);
+  });
+
+  it("goes into the margin beside its paragraph's short last line, though the earlier note reaches near its baseline", async () => {
+    // The room the earlier note keeps ends half a point under the baseline of the line at y 484, above its descenders.
+    const { file, said } = await saved(remarked(489.5, SHORT_LAST), [
+      'printed on page 1 "Rook": Held over three.',
+    ]);
+    expect(said).not.toMatch(/Not written/u);
+    const n = noted(file, "Held over three.");
+    expect(n.rect[0]).toBeGreaterThanOrEqual(449);
+    expect(n.rect[3]).toBeLessThanOrEqual(489.5);
+    expect(n.rect[3]).toBeGreaterThan(481);
+  });
+
+  it("goes below a note the same save prints there, apart from it, in its column", async () => {
+    // The first note's lines reach down beside the line that starts "Rook". Between two lines of one 9 pt note,
+    // Helvetica leaves under 2 pt.
+    const long =
+      "Held over one: the fence, the water butt and both taps stay with the plot until March.";
+    const { file, said } = await saved(letterPage(PARAS), [
+      `printed on page 1 "Wren": ${long}`,
+      'printed on page 1 "Rook": Held over three.',
+    ]);
+    expect(said).not.toMatch(/Not written/u);
+    const [first, next] = [noted(file, long), noted(file, "Held over three.")];
+    expect(first.rect[0]).toBeGreaterThanOrEqual(449);
+    expect(next.rect[0]).toBeCloseTo(first.rect[0], 1);
+    expect(first.rect[1] - next.rect[3]).toBeGreaterThanOrEqual(3);
+    expect(next.rect[3]).toBeGreaterThan(458);
+  });
+
+  it("takes the other margin where that note holds the wider one beside every line of its paragraph", async () => {
+    const { file } = await saved(remarked(450), ['printed on page 1 "Rook": Held over three.']);
+    const n = noted(file, "Held over three.");
+    expect(n.rect[2]).toBeLessThanOrEqual(100);
+    expect(firstBaseline(n)).toBeCloseTo(496, 1);
   });
 });
