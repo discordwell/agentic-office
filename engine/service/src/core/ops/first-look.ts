@@ -15,8 +15,9 @@ import {
   type RunProps,
   type StyleDef,
   type StyleSheet,
+  type ThemeLink,
 } from "../styles/index.ts";
-import type { Named, WBlock, WDoc, WPara } from "../wml/index.ts";
+import { attr, child, type Named, type WBlock, type WDoc, type WPara } from "../wml/index.ts";
 import { locateTarget, textParagraph, type Context } from "./targets.ts";
 
 /**
@@ -95,13 +96,26 @@ export function styleLines(c: Context, id: string, self: StyleLine): StyleLine[]
   return [self, ...others].sort((a, b) => at(a).story - at(b).story || at(a).block - at(b).block);
 }
 
+/** The theme link of the colour run `run` sets itself, where it names one. */
+function themeOf(n: Named, run: number): ThemeLink | undefined {
+  const rPr = child(n, run, "w:rPr");
+  const el = rPr < 0 ? -1 : child(n, rPr, "w:color");
+  const color = el < 0 ? undefined : attr(n, el, "w", "themeColor");
+  if (color === undefined) return undefined;
+  const shade = attr(n, el, "w", "themeShade");
+  const tint = attr(n, el, "w", "themeTint");
+  return { color, ...(shade === undefined ? {} : { shade }), ...(tint === undefined ? {} : { tint }) };
+}
+
 /** A line's look as the rule reads it, and whether it stands apart from the body by hand. */
 function lineLook(sheet: StyleSheet, l: StyleLine): { readonly look: HandLook; readonly apart: boolean } {
-  const words = l.p.pieces.find((x) => x.k === "text" && x.text.trim() !== "");
+  const found = l.p.pieces.find((x) => x.k === "text" && x.text.trim() !== "");
+  const words = found?.k === "text" ? found : undefined;
   const body = effectiveProps(sheet, sheet.defaultParagraph, null, {});
-  const own = words !== undefined && words.k === "text" ? words.props : body;
+  const own = words?.props ?? body;
   const color = black(own.color) ? null : (own.color ?? null);
-  const look = { color, bold: own.b === true, italic: own.i === true };
+  const theme = color === null || words === undefined ? undefined : themeOf(l.n, words.run);
+  const look = { color, ...(theme === undefined ? {} : { theme }), bold: own.b === true, italic: own.i === true };
   const coloured = color !== null && color !== body.color;
   return { look, apart: look.bold || look.italic || coloured || half(own) > half(body) };
 }
@@ -144,8 +158,10 @@ export function headLook(c: Context, id: string, lines: readonly StyleLine[]): H
   const read = lines.map((l) => lineLook(sheet, l));
   if (!read.some((x) => x.apart)) return null;
   const looks = read.map((x) => x.look);
+  const colour = most(looks, (x) => x.color ?? "");
   return {
-    color: most(looks, (x) => x.color ?? "").color,
+    color: colour.color,
+    ...(colour.theme === undefined ? {} : { theme: colour.theme }),
     bold: most(looks, (x) => String(x.bold)).bold,
     italic: most(looks, (x) => String(x.italic)).italic,
   };
@@ -202,6 +218,7 @@ export function restyleTo(
         ...(bold === undefined ? {} : { bold }),
         ...(italic === undefined ? {} : { italic }),
         ...(colour === undefined ? {} : { color: colour }),
+        ...(colour === undefined || look.theme === undefined ? {} : { theme: look.theme }),
         ...(font === undefined ? {} : { font }),
       },
     },

@@ -6,7 +6,14 @@
 // reads as part of the document. Where Word's default is told apart by colour alone, bold stands in. A heading given to
 // a line set apart by hand takes that line's colour and weight instead (ops/first-look.ts). Not copied from any of
 // Word's own files. Written with the w prefix; define.ts writes them under the part's own.
-import { FONT_SLOTS, mergeProps, NO_PROPS, THEME_ATTRS, type RunProps } from "./props.ts";
+import {
+  FONT_SLOTS,
+  mergeProps,
+  NO_PROPS,
+  THEME_ATTRS,
+  type RunProps,
+  type ThemeLink,
+} from "./props.ts";
 import {
   displayName,
   styleChain,
@@ -270,14 +277,25 @@ function familyLook(sheet: StyleSheet, s: BuiltinStyle): { pPr: string; rPr: str
 export interface HandLook {
   /** Six hex digits; null for the body's colour. */
   readonly color: string | null;
+  /** The colour's theme link, where the paragraph's colour is a theme colour. */
+  readonly theme?: ThemeLink;
   readonly bold: boolean;
   readonly italic: boolean;
+}
+
+/** A w:color's theme link attributes, each named by `name`; "" for none. */
+export function themeAttrs(name: (local: string) => string, theme: ThemeLink | undefined): string {
+  if (theme === undefined) return "";
+  const shade = theme.shade === undefined ? "" : ` ${name("themeShade")}="${theme.shade}"`;
+  const tint = theme.tint === undefined ? "" : ` ${name("themeTint")}="${theme.tint}"`;
+  return ` ${name("themeColor")}="${theme.color}"${shade}${tint}`;
 }
 
 /** The built-in in `hand`'s colour, weight and slant, its size its own, and no font: the body's. */
 function handRun(s: BuiltinStyle, hand: HandLook): { rPr: string } {
   const rest = s.rPr.replace(BOLD, "").replace(ITALIC, "");
-  const colour = hand.color === null ? "" : `<w:color w:val="${hand.color}"/>`;
+  const link = themeAttrs((local) => `w:${local}`, hand.theme);
+  const colour = hand.color === null ? "" : `<w:color w:val="${hand.color}"${link}/>`;
   return { rPr: `${hand.bold ? BOLD : ""}${hand.italic ? ITALIC : ""}${colour}${rest}` };
 }
 

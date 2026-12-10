@@ -361,6 +361,42 @@ it("lines set apart in mixed ways each draw as the new heading style, and the re
   expect(saved.text).toMatch(/\{\w+\} was Calibri 11 pt bold black.*; \{\w+\} was Calibri 11 pt colour C00000;/u);
 });
 
+for (const style of ["Heading 1", "Heading 4"])
+  it(`a ${style} new to the document takes its lines' theme colour as the theme's, with its shade`, async () => {
+    const themed = '<w:color w:val="2F5496" w:themeColor="accent1" w:themeShade="BF"/>';
+    const file = wordFile(
+      "Club guide.docx",
+      [
+        para("Fees", `${BOLD}${themed}`),
+        para("Members pay at the start of each season."),
+        para("Kit", `${BOLD}${themed}`),
+        para("Bring a bottle of water and a warm layer."),
+      ].join(""),
+    );
+    editStyles(file, (xml) =>
+      xml.replace(
+        /(<w:style [^>]*w:styleId="Heading1"[\s\S]*?<w:rPr>)[\s\S]*?(<\/w:rPr>)/u,
+        `$1${GENERATED_H1}$2`,
+      ),
+    );
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    editBody(
+      file,
+      retagged([
+        [style, "Fees"],
+        [style, "Kit"],
+      ]),
+    );
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    const colour = /<w:color [^>]*\/>/u.exec(rPrOf(file, style.replace(" ", "")))?.[0] ?? "";
+    expect({
+      val: /w:val="(\w+)"/u.exec(colour)?.[1],
+      theme: /w:themeColor="(\w+)"/u.exec(colour)?.[1],
+      shade: /w:themeShade="(\w+)"/u.exec(colour)?.[1],
+    }).toEqual({ val: "2F5496", theme: "accent1", shade: "BF" });
+  });
+
 it("a heading level new to a document whose headings use another level follows those, not the line's look", async () => {
   const file = wordFile(
     "Club guide.docx",

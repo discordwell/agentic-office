@@ -27,8 +27,10 @@ import {
   tagName,
   type XmlSplice,
 } from "../xml/index.ts";
+import { themeAttrs } from "./builtins.ts";
 import { languageSplices, type LanguageChange } from "./language.ts";
 import { defaultLevels, type NewList } from "./lists.ts";
+import type { ThemeLink } from "./props.ts";
 import { withTypedNumbers } from "./typed-numbers.ts";
 
 /** A built-in style's w:style, written with the w prefix (builtins.ts), a style's new spacing, or a new list. */
@@ -47,6 +49,8 @@ export interface RunFace {
   readonly font?: string;
   readonly size?: string;
   readonly color?: string;
+  /** The colour's theme link (ops/first-look.ts). */
+  readonly theme?: ThemeLink;
   readonly bold?: boolean;
   readonly italic?: boolean;
 }
@@ -190,7 +194,12 @@ function runXml(n: Named, el: number, run: RunFace): string {
         ]),
     ...(run.color === undefined
       ? []
-      : [{ name: "w:color", xml: `<${w.el("color")} ${w.el("val")}="${run.color}"/>` }]),
+      : [
+          {
+            name: "w:color",
+            xml: `<${w.el("color")} ${w.el("val")}="${run.color}"${themeAttrs(w.el, run.theme)}/>`,
+          },
+        ]),
     ...(run.bold === undefined
       ? []
       : [

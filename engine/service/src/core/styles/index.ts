@@ -31,6 +31,7 @@ export {
   type FontSlot,
   type RunProps,
   type RunPropsRead,
+  type ThemeLink,
   type Toggle,
 } from "./props.ts";
 export {

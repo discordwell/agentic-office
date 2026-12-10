@@ -14,6 +14,13 @@ export const THEME_ATTRS: Readonly<Record<FontSlot, string>> = {
   cs: "cstheme",
 };
 
+/** A colour's theme link, as w:color states it beside the colour: the theme colour, and its shade or tint. */
+export interface ThemeLink {
+  readonly color: string;
+  readonly shade?: string;
+  readonly tint?: string;
+}
+
 export interface RunProps {
   readonly b?: boolean;
   readonly i?: boolean;
