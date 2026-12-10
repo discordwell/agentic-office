@@ -2,7 +2,8 @@
 // smaller to fit writes that size there, and nothing else, so viewers that lay the value out themselves agree with the
 // drawing. The size goes no lower than DA_FLOOR of the form's, unless only a smaller size shows a box's value whole
 // (fill/fit.ts), and never under the least an automatic size takes. An automatic size (0) that a viewer would cut
-// becomes the fixed size drawn, within the automatic range. The write checks (checks.ts) allow nothing more.
+// becomes the fixed size drawn, within the automatic range. A value written again starts from the form's own size,
+// not one an earlier save stored, and may set it back. The write checks (checks.ts) allow nothing more.
 import { latin1Bytes } from "./syntax.ts";
 
 /** The share of a form's fixed size a value is drawn at, at the least. */
@@ -32,20 +33,31 @@ export function withDaSize(da: Uint8Array, size: number): Uint8Array | null {
   return latin1Bytes(`${text.slice(0, at.from)}${n}${text.slice(at.to)}`);
 }
 
+/** The size a /DA string sets, 0 for automatic; null when it names none. */
+export const daSize = (da: string): number | null => sizeAt(da)?.size ?? null;
+
 /**
- * True when `after` is `before` with only its size changed as a fill may: a fixed size lowered, to no less than the
- * least of AUTO_SIZES, or an automatic size made a fixed one within AUTO_SIZES.
+ * True when `after` is `before` with only its size changed as a fill may: from `before`'s size or from `form`, the
+ * size the form itself sets the widget (read/form-sizes.ts), a fixed size lowered, to no less than the least of
+ * AUTO_SIZES, or an automatic size made a fixed one within AUTO_SIZES; or set back to `form` itself.
  */
-export function daResized(before: Uint8Array, after: Uint8Array): boolean {
+export function daResized(
+  before: Uint8Array,
+  after: Uint8Array,
+  form: number | null = null,
+): boolean {
   const a = latin1(before);
   const b = latin1(after);
   const was = sizeAt(a);
   const now = sizeAt(b);
   if (was === null || now === null || was.size < 0) return false;
-  const allowed =
-    was.size === 0
+  const from = (size: number): boolean =>
+    size === 0
       ? now.size >= AUTO_SIZES.least && now.size <= AUTO_SIZES.most
-      : now.size < was.size && now.size >= AUTO_SIZES.least - 1e-6;
+      : now.size < size && now.size >= AUTO_SIZES.least - 1e-6;
+  const allowed =
+    from(was.size) ||
+    (form !== null && form >= 0 && (from(form) || Math.abs(now.size - form) < 1e-6));
   return (
     allowed && a.slice(0, was.from) + a.slice(was.to) === b.slice(0, now.from) + b.slice(now.to)
   );

@@ -67,11 +67,8 @@ export interface ObjectDoc {
     readonly added: readonly ObjRef[];
   };
   /**
-   * A whole new file of `keep` and `changes`, with one cross-reference table and no earlier revisions. Refused for
-   * an encrypted file: nothing writes it again without its encryption.
+   * A whole new file of `keep` and `changes`, with one cross-reference table and no earlier revisions. An encrypted
+   * file's objects are sealed with its key, as an update's are, and its trailer keeps /Encrypt and /ID.
    */
-  rewrite(
-    keep: ReadonlySet<ObjRef>,
-    changes: readonly ObjectChange[],
-  ): Uint8Array | { readonly refused: "encrypted" };
+  rewrite(keep: ReadonlySet<ObjRef>, changes: readonly ObjectChange[]): Uint8Array;
 }

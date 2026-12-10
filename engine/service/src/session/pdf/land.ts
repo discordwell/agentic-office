@@ -77,9 +77,27 @@ const INCH = 72;
  * about a box that covers part of what it notes lets a reply call the note beside it.
  */
 function placeWords(made: MarkSaid, printed: boolean): string | null {
-  const said = whereWords(made, printed);
+  const where = whereWords(made, printed);
+  const fault = made.fault === null ? null : faultWords(made.fault);
+  const said = where === null ? fault : fault === null ? where : `${where}; ${fault}`;
   if (!made.after || made.where === "after") return said;
   return `it marks the place just after those words${said === null ? ", with its icon beside it" : `; ${said}`}`;
+}
+
+/** A printed box nearer the page's edge or its own text than a printed note keeps, and the nearest place that is not. */
+function faultWords(f: NonNullable<MarkSaid["fault"]>): string {
+  const near = [
+    f.edge === null
+      ? null
+      : `${Math.max(0, f.edge).toFixed(0)} pt from the page's edge, where a printer can cut it off`,
+    f.clear === null ? null : `${f.clear.toFixed(0)} pt from the page's own text or drawings`,
+  ].filter((x) => x !== null);
+  const rule = "a quarter inch from the edge and 6 pt from the page's text";
+  const free =
+    f.free === null
+      ? `no place on the page keeps ${rule}`
+      : `the nearest place that keeps ${rule} is ${(f.free.gap / INCH).toFixed(1)} in from what it is about${f.free.by === null ? "" : `, by "${f.free.by}"`}`;
+  return `its box lies ${near.join(" and ")}: ${free}`;
 }
 
 /**

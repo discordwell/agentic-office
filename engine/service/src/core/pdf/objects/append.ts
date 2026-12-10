@@ -4,7 +4,7 @@
 // save is not used: its snapshot marks the catalog changed, and its stream writer packs objects into object streams.
 import { zlibSync } from "fflate";
 import type { ObjRef } from "@agentic-office/types";
-import type { ObjectChange } from "./layer.ts";
+import type { ObjectChange, ObjectDoc } from "./layer.ts";
 import { serialize } from "./library.ts";
 import { latin1Bytes } from "./syntax.ts";
 import { objRef, pdfArray, pdfName, pdfNum, refParts, type PdfValue } from "./value.ts";
@@ -95,6 +95,16 @@ export function tableText(
  * revisions by it, and folds them into one (notes/history.ts).
  */
 export const OUR_UPDATE = "%ao update\n";
+const MARK = latin1Bytes(OUR_UPDATE);
+
+/** Whether revision `i` of the file starts with OUR_UPDATE: an update these tools wrote. */
+export function ourRevision(doc: ObjectDoc, i: number): boolean {
+  const span = doc.revisions[i];
+  if (span === undefined) return false;
+  let at = span.start;
+  while (doc.bytes[at] === 0x0a || doc.bytes[at] === 0x0d) at++;
+  return MARK.every((b, k) => doc.bytes[at + k] === b);
+}
 
 /** The trailer keys an update carries over from the base: /Root, /Info and /ID, never written themselves. */
 export function carried(chain: XrefChain): [string, PdfValue][] {

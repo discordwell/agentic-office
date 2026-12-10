@@ -30,7 +30,8 @@ splitter finds, label lines included: `fb` folds the lines the label finder used
   of them signatures.
 - **Header.** `PDF "<name>" · draft n · <pages>, <sizes> · <write mode>`. Sizes: the most common page size, then
   `; pages a and b <size>` for each other size. Write mode: `your changes are added as one new revision;` then
-  `every earlier byte is kept` on a signed file, or `deleting pages writes the file again` on an unsigned one.
+  `every earlier byte is kept` on a signed file, or `one that replaces or removes something, or deletes pages, writes
+  the file again` on an unsigned one.
 - **text:** `real on pages ...` (pages as `a and b`, `a to b`, joined by `, ` and a last `and`). One scan: `page n is a
   scan with no text layer`; several: `scans with no text layer: a, b`. No render call: no image reaches the model. Then
   `blank: n`.

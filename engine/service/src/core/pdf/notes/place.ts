@@ -109,8 +109,8 @@ function wallsOn(model: PdfModel, page: PageModel, lead = LEAD): Rect[] {
   return [...text, ...boxes, ...page.fills, ...dark, ...page.strokes];
 }
 
-/** The walls and the page's images short of a scan: what the margins lie outside of. */
-const contentOn = (model: PdfModel, page: PageModel, lead = LEAD): Rect[] => [
+/** The walls and the page's images short of a scan: what the margins lie outside of; `lead` 0 keeps text to its glyphs. */
+export const contentOn = (model: PdfModel, page: PageModel, lead: number = LEAD): Rect[] => [
   ...wallsOn(model, page, lead),
   ...page.images.filter((i) => i.covers < SCAN).map((i) => i.rect),
 ];

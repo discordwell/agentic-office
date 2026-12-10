@@ -60,19 +60,27 @@ function fieldNotes(a: PdfApplied, anchor: string): string[] {
   // A change beyond the value asked for, such as a box set to wrap, is the user's to know, so each one is said. A value
   // a point or more under the text printed level with it says why.
   const beside = a.belowPrinted.find((b) => b.anchor === anchor);
+  const level =
+    beside === undefined ? "" : `, under the ${beside.printed} pt text printed beside it`;
   const why =
     beside === undefined
       ? ""
-      : `, under the ${beside.printed} pt text printed beside it: its box, ${beside.width.toFixed(1)} by ${beside.height.toFixed(1)} pt, shows no larger size whole in every viewer`;
+      : `${level}: its box, ${beside.width.toFixed(1)} by ${beside.height.toFixed(1)} pt, shows no larger size whole in every viewer`;
+  // Each size is said against the form's own, which an earlier save may have stored smaller (r.form).
   const resized = a.resized
     .filter((r) => r.anchor === anchor)
-    .map((r) => `drawn at ${r.to} pt to fit, smaller than the form sets it${why}: ${TELL}`);
+    .map((r) => {
+      const form = r.form ?? r.from;
+      if (Math.abs(r.to - form) <= 0.05)
+        return `text size set back to ${form > 0 ? `the form's ${form} pt` : "automatic, as the form sets it"}${level}`;
+      const than =
+        form > 0 ? `smaller than the form's ${form} pt` : "in place of the form's automatic size";
+      return `drawn at ${r.to} pt to fit, ${than}${why}: ${TELL}`;
+    });
   const formSize =
     beside === undefined || resized.length > 0
       ? []
-      : [
-          `drawn at ${beside.size} pt as the form sets it, under the ${beside.printed} pt text printed beside it`,
-        ];
+      : [`drawn at ${beside.size} pt as the form sets it${level}`];
   const wrapped = a.wrapped
     .filter((r) => r.anchor === anchor)
     .map(
@@ -157,15 +165,13 @@ const CHANGE = {
 } as const;
 
 /**
- * What the saved file keeps of the values and notes of ours this save replaced: a value replaced stays readable in
- * its own earlier revision, and the user is to know which values those are.
+ * What the saved file keeps of the values and notes this save replaced or removed: one stays readable in an earlier
+ * revision of a signed file, which its signature covers, or of one that did not read back the same written whole, and
+ * the user is to know which values those are.
  */
 function historyLines(f: SaveFacts, last: PdfApplied): string[] {
-  if (last.withdrawn === null) return [];
-  if (last.withdrawn === "dropped")
-    return [
-      "History: the file is what came in plus one revision of yours, so no earlier value or note text of yours can be read from it.",
-    ];
+  // A file written whole keeps nothing replaced, as the receipt's first line says.
+  if (last.withdrawn === null || last.withdrawn === "dropped") return [];
   const replaced = [...(f.fills.applied?.replaced ?? []), ...(f.notes.applied?.replaced ?? [])];
   const notes = (f.notes.applied?.annotations ?? []).some(
     (n) => n.change === "changed" || n.change === "removed",
@@ -179,7 +185,7 @@ function historyLines(f: SaveFacts, last: PdfApplied): string[] {
   const why =
     last.withdrawn === "kept_signed"
       ? "the file is signed, and a signature covers its earlier revisions"
-      : "a revision not written by ao follows your earlier save";
+      : "the file did not read back the same when written whole, so this save added a revision instead";
   return [`History: ${why}, so ${what} can still be read from the file: say so in your reply.`];
 }
 
@@ -345,10 +351,14 @@ function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): s
     ]
       .filter((x) => x !== "")
       .join(" and ") || "nothing new";
-  // A save that folds the earlier saves of ours keeps the file as it came in, not the file it started from.
-  const where = last.folded
-    ? "with your earlier saves in one revision after the file as it came in, which is unchanged"
-    : `in one revision added after the file's first ${last.written?.prefixBytes.toLocaleString("en-US") ?? "?"} bytes, which are unchanged`;
+  // A save that folds the earlier saves of ours keeps the file as it came in, not the file it started from; one that
+  // replaced or removed something writes it whole.
+  const where =
+    last.write === "compacted"
+      ? "with the file written whole as one revision, so no earlier value or note text that this save or an earlier one replaced or removed stays in it"
+      : last.folded
+        ? "with your earlier saves in one revision after the file as it came in, which is unchanged"
+        : `in one revision added after the file's first ${last.written?.prefixBytes.toLocaleString("en-US") ?? "?"} bytes, which are unchanged`;
   return `Saved ${f.name}: ${what}, ${where}.`;
 }
 

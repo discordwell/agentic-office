@@ -10,7 +10,7 @@ function modeText(f: PdfFacts): string {
   if (f.writeMode === "read_only")
     return `read only: ${f.readOnlyWhy ?? "this file cannot be written"}`;
   return f.compacts
-    ? "your changes are added as one new revision; deleting pages writes the file again"
+    ? "your changes are added as one new revision; one that replaces or removes something, or deletes pages, writes the file again"
     : "your changes are added as one new revision; every earlier byte is kept";
 }
 

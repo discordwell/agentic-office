@@ -87,17 +87,23 @@ const sharedLines = (a: PdfApplied, f: Field, arm: PdfViewSwitches): Line[] =>
     });
 
 // Acrobat draws a form with an XFA packet from its template, so that line claims no more. An automatic size (0)
-// reads "from automatic".
+// reads "automatic". A size an earlier save stored is said against the form's own (r.form).
 function resizedLines(a: PdfApplied, anchor: string): Line[] {
   const where =
     a.secondLayer.state === "none" ? "in every viewer" : "in viewers that draw the form's fields";
+  const size = (n: number): string => (n === 0 ? "automatic" : `${pt(n)} pt`);
   return a.resized
     .filter((r) => r.anchor === anchor)
-    .map((r) =>
-      keep(
-        `  text size in {${r.anchor}} set from ${r.from === 0 ? "automatic" : `${pt(r.from)} pt`} to ${pt(r.to)} pt so the whole value shows ${where}`,
-      ),
-    );
+    .map((r) => {
+      const name = `  text size in {${r.anchor}}`;
+      const form = r.form ?? r.from;
+      if (Math.abs(r.to - form) <= 0.05)
+        return keep(`${name} set from ${size(r.from)} back to the form's ${size(form)}`);
+      const set =
+        r.from === r.to ? `kept at ${pt(r.to)} pt` : `set from ${size(r.from)} to ${pt(r.to)} pt`;
+      const than = r.form === undefined ? "" : `, in place of the form's ${size(r.form)}`;
+      return keep(`${name} ${set}${than} so the whole value shows ${where}`);
+    });
 }
 
 function fieldLines(a: PdfApplied, arm: PdfViewSwitches): Line[] {
@@ -279,13 +285,13 @@ function surfaceLines(a: PdfApplied): Line[] {
   ];
 }
 
-/** What the saved file keeps of the earlier text of notes of ours the turn changed or removed. */
+/** What the saved file keeps of the earlier values and note text the turn replaced or removed. */
 export const WITHDRAWN_WORDS: Readonly<Record<NonNullable<PdfApplied["withdrawn"]>, string>> = {
   dropped:
-    "the file is saved from its version before your earlier notes, with what remains in one revision: the notes you changed or removed leave no earlier text in it",
+    "no earlier value or note text that you replaced or removed stays in the file: it is written whole",
   kept_signed:
-    "the file is signed, so the save keeps every earlier revision, which a signature covers: the earlier text of the notes you changed or removed can still be read from them",
-  kept: "an earlier revision that holds other changes keeps the earlier text of the notes you changed or removed: a copy of the file written again without its history is the way to drop it",
+    "the file is signed, so the save keeps every earlier revision, which a signature covers: the earlier values and note text you replaced or removed can still be read from them",
+  kept: "the file did not read back the same written whole, so an earlier revision keeps the values and note text you replaced or removed: say so",
 };
 
 /** Each note the write added, changed or removed, with where it sits and its text. */

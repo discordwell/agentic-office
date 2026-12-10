@@ -23,10 +23,13 @@ function factLines(x: PdfProjection): string[] {
     (s) =>
       `Signed: ${s.line.split(" · ")[0] ?? s.line}. It allows ${s.allows.length === 0 ? "no change" : s.allows.join(", ")}${s.forbids.length === 0 ? "" : `, and forbids ${s.forbids.join(", ")}`}.`,
   );
+  // A file no signature covers is written whole by a save that replaces or removes a value or a note (session/pdf).
   const write =
     f.writeMode === "read_only"
       ? `This file cannot be written: ${f.readOnlyWhy ?? "it is read only"}.`
-      : "A save adds one revision at the end of the file and keeps every byte before it.";
+      : f.compacts
+        ? "A save that replaces or removes something writes the file whole; any other adds one revision."
+        : "A save adds one revision at the end of the file and keeps every byte before it.";
   return [
     `${f.doc}: ${plural(f.pageCount, "page")}, ${form}, ${notes}.`,
     `Also in the file: ${f.also.join("; ")}.`,
@@ -36,13 +39,13 @@ function factLines(x: PdfProjection): string[] {
 }
 
 const FORM =
-  "fields.md is the form, one field a line in page order: `{anchor} label [facts]: value`. To fill a field, change only what follows the colon after its label and brackets; nothing there empties it. A box is `checked` or `unchecked`; a choice is one of the words in its brackets, several as `A; B`. Write each value as the form asks, a date in its format; a line break is `\\n`. A value that follows from the request and the file goes in; leave empty, and name in the reply, one you would have to guess and what only the signer states by signing (the date signed, a box confirming the signing or a fact nobody gave). A label marked uncertain may be a neighbour's words; the drawings outline each field with its exact anchor. A field marked cannot be filled is not written: tell the user. A computed field is worked out at each save.";
+  "fields.md is the form, one field a line in page order: `{anchor} label [facts]: value`. To fill a field, change only what follows the colon after its label and brackets; nothing there empties it. A box is `checked` or `unchecked`; a choice is one of the words in its brackets, several as `A; B`. Write each value as the form asks, a date in its format; a line break is `\\n`. A value that follows from the request and the file goes in; leave empty, and name in the reply, one you would have to guess, a box that confirms the signing, and a signing block, its place and date included, unless the user gives its values. A label marked uncertain may be a neighbour's words; the drawings outline each field with its exact anchor. A field marked cannot be filled is not written: tell the user. A computed field is worked out at each save.";
 // A file with no fields and no printed places gets no account of fields.md, only that nothing can be filled.
 const NO_FORM =
   "The file has no form fields, so nothing on its pages can be filled in. Words a reader of the page must see go in a printed note (notes.md), set beside what it is about where there is room.";
 // A printed form with no fields lists its empty places, so the answers go in the places and not in notes beside them.
 const PLACES =
-  "The file has no form fields. fields.md lists the empty places its pages print for answers, one a line: `{anchor} the words that ask [kind]: value`. A printed box takes text, printed boxes take one character each, and a printed square is `checked` or `unchecked`. To answer, change only what follows the colon; a save writes the value inside that place, with no border, at the page's text size or smaller to fit. A value that follows from the request and the file goes in; leave empty, and name in the reply, one you would have to guess and what only the signer states by signing. Words a reader must see that no place asks for go in a printed note (notes.md).";
+  "fields.md lists the empty places the file's pages print for answers, one a line: `{anchor} the words that ask [kind]: value`. A printed box takes text, printed boxes take one character each, and a printed square is `checked` or `unchecked`. To answer, change only what follows the colon; a save writes it inside that place, at the page's text size or smaller to fit. A value that follows from the request and the file goes in; leave empty, and name in the reply, one you would have to guess and a signing block, its place and date included, unless the user gives its values. Words a reader must see that no place asks for go in a printed note (notes.md).";
 
 export function pdfGuide(x: PdfProjection): string {
   const flat = x.facts.form === null || x.facts.form.fields === 0;

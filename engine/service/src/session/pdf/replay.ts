@@ -24,7 +24,7 @@ import {
 } from "../../core/pdf/fill/index.ts";
 import type { NoteOp, NoteStep } from "../../core/pdf/notes/index.ts";
 import { shownValue } from "../../core/pdf/projection/index.ts";
-import { foldedOf, noteAnchors, objectsOf } from "./apply.ts";
+import { noteAnchors, objectsOf, replacedBy, savedOf } from "./apply.ts";
 import { reopenDraft } from "./open.ts";
 import type { PdfDraft } from "./types.ts";
 
@@ -75,6 +75,7 @@ export async function rebuild(
   const doc = await objectsOf(applied.bytes);
   if (typeof doc === "string") return { ok: false, fault: doc };
   const anchors = noteAnchors(base.anchors, notes, applied.noted, ctx);
+  const replaces = replacedBy(applied, notes);
   const next: PdfDraft = {
     ...own,
     anchors,
@@ -83,7 +84,7 @@ export async function rebuild(
     live: kept,
     notes,
     effect: applied.effect,
-    folded: await foldedOf(base.model, doc),
+    folded: (await savedOf(base.model, doc, replaces.notes || replaces.fields.length > 0)).bytes,
   };
   const reopened = await reopenDraft(next, d.engine);
   if (!reopened.ok)

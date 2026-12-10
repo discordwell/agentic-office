@@ -1,5 +1,5 @@
 // What a PDF keeps of values ao replaced. A revision for each save would keep every replaced field value readable in
-// its own revision, so on a file no signature covers, the file is what came in plus one revision of ours.
+// its own revision, so on a file no signature covers, a save that replaces a value writes the file whole.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -30,7 +30,6 @@ function fill(file: string, value: string): void {
 describe("a field value replaced by a later save", () => {
   it("leaves no earlier value of ours in a file no signature covers, and the receipt says so", async () => {
     const file = written("Form.pdf", form());
-    const came = readFileSync(file);
     await runAo(["open", file], {});
     fill(file, "Night porter 1111");
     expect((await runAo(["save", file, "--close"], {})).exit).toBe(0);
@@ -38,11 +37,10 @@ describe("a field value replaced by a later save", () => {
     fill(file, "Day porter 2222");
     const said = await runAo(["save", file], {});
     expect(said.exit).toBe(0);
-    expect(said.text).toContain("after the file as it came in");
-    expect(said.text).toMatch(/^History: .*no earlier value/mu);
-    const now = readFileSync(file);
-    expect(now.subarray(0, came.length).equals(came)).toBe(true);
-    expect(now.toString("latin1")).not.toContain("1111");
-    expect(now.toString("latin1")).toContain("2222");
+    expect(said.text).toMatch(/written whole .*no earlier value/u);
+    const now = readFileSync(file).toString("latin1");
+    expect(now.match(/startxref/gu)?.length).toBe(1);
+    expect(now).not.toContain("1111");
+    expect(now).toContain("2222");
   });
 });

@@ -1,6 +1,7 @@
 // A note printed on the page: a free-text annotation whose text is drawn in Helvetica in a box with a thin border,
-// sized to its text and placed clear of the page's content as a note's icon is (place.ts). It is for what a reader of
-// the printed page must see; a sticky note's text shows only on screen, when its icon is opened.
+// sized to its text and placed as a note's icon is (place.ts), and further: a quarter inch from the page's edge and
+// 6 pt from its own text and drawings. It is for what a reader of the printed page must see; a sticky note's text
+// shows only on screen, when its icon is opened.
 import type { Rect } from "@agentic-office/types";
 import { pdfDict, pdfName, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { num, stringOf } from "../fill/appearance.ts";
@@ -13,6 +14,7 @@ import {
   BESIDE,
   besideMark,
   bounds,
+  contentOn,
   EDGE,
   gapTo,
   marginRoom,
@@ -41,10 +43,12 @@ const LINE_W = 432;
 /** How much nearer a smaller size's place must be to be chosen over a larger size's, away from the target. */
 const NEARER = 18;
 /**
- * The least room between a printed box and the page's edge: most office printers leave about 4.2 mm unprinted there
- * (inference), so a box 6 pt from the edge risks being cut off in print.
+ * The least room between a printed box and the page's edge, a quarter inch: a printer with a wide unprinted margin
+ * cuts off a box nearer the edge.
  */
-const PRINT_EDGE = 12;
+export const PRINT_EDGE = 18;
+/** The least room between a printed box and the page's own text and drawings, so it reads apart from them. */
+export const CLEAR = 6;
 /** A printed note's default appearance, Helvetica at its size. */
 export const printedDa = (size: number): string => `/Helv ${size} Tf 0 g`;
 
@@ -180,12 +184,70 @@ function edgesOf(page: PageModel): Rect[] {
 }
 
 /**
- * Where a printed note about `target` goes and how its text is laid out, clear of the page's edge by PRINT_EDGE:
- * beside it, level and within BESIDE points, at the largest size from 9 pt down to 6 pt that has such a place; else the
- * nearest place level with it or straight above or below it, at any of those sizes, a larger one when about as near;
- * else over the content, which write.ts turns into a sticky note. A place so chosen whose box runs beside other rows
- * gives way to a place level with the target that runs beside none (aloneOf). Never a far margin in small type where a
- * nearer place holds the note on its own.
+ * The page's own text and drawings that a printed box keeps CLEAR from: its glyphs, fields, filled shapes and images.
+ * Its ruled lines it only never crosses, as place.ts keeps them, so a note about a table's cell can stay in its row.
+ */
+function ownContent(model: PdfModel, page: PageModel): Rect[] {
+  const lines = new Set(page.strokes);
+  return contentOn(model, page, 0).filter((r) => !lines.has(r));
+}
+
+/** The page's own content (ownContent), each grown by CLEAR all round. */
+const halosOf = (model: PdfModel, page: PageModel): Rect[] =>
+  ownContent(model, page).map((r) => ({
+    x0: r.x0 - CLEAR,
+    top: r.top - CLEAR,
+    x1: r.x1 + CLEAR,
+    bottom: r.bottom + CLEAR,
+  }));
+
+/** A printed box nearer the page's edge than PRINT_EDGE or its own text and drawings than CLEAR, and a place clear of both. */
+export interface PrintFault {
+  /** Points from the page's nearest edge, when under PRINT_EDGE. */
+  readonly edge: number | null;
+  /** Points from the page's nearest text or drawing, when under CLEAR. */
+  readonly clear: number | null;
+  /** The place clear of both nearest what the note is about, anywhere on the page; null when there is none. */
+  readonly free: Rect | null;
+}
+export interface PrintedPlace {
+  readonly place: MarkPlace;
+  readonly laid: PrintedLayout;
+  /** Measured on the box as placed: null when it keeps both rooms. */
+  readonly fault: PrintFault | null;
+}
+
+/** How the box as placed keeps the page's edge and its own content, with the nearest place that keeps both. */
+function faultOf(
+  model: PdfModel,
+  page: PageModel,
+  target: Rect,
+  p: { readonly place: MarkPlace; readonly laid: PrintedLayout },
+  clearOf: readonly Rect[],
+): PrintFault | null {
+  const [a, b] = [bounds(page), p.place.box];
+  const edge = Math.min(b.x0 - a.x0, b.top - a.top, a.x1 - b.x1, a.bottom - b.bottom);
+  const clear = gapTo(b, ownContent(model, page));
+  // A place the strict search chose touches its halo or the edge's strip: a hair under is rounding, not a fault.
+  const short = {
+    edge: edge < PRINT_EDGE - 0.5 ? edge : null,
+    clear: clear < CLEAR - 0.5 ? clear : null,
+  };
+  if (short.edge === null && short.clear === null) return null;
+  const reach = Math.max(a.x1 - a.x0, a.bottom - a.top);
+  return {
+    ...short,
+    free: nearMark(model, page, target, p.laid, clearOf, reach)?.place.box ?? null,
+  };
+}
+
+/**
+ * Where a printed note about `target` goes and how its text is laid out, PRINT_EDGE from the page's edge and CLEAR from
+ * its own text and drawings: beside it, level and within BESIDE points, at the largest size from 9 pt down to 6 pt
+ * that has such a place; else the nearest place level with it or straight above or below it, at any of those sizes, a
+ * larger one when about as near. Where no place keeps both, a place that keeps the edge; else the nearest free place
+ * however near the edge, or over the content, which write.ts turns into a sticky note. A box nearer than either room
+ * carries its fault, which the receipt names with the nearest place that keeps both.
  */
 export function placePrinted(
   model: PdfModel,
@@ -194,10 +256,39 @@ export function placePrinted(
   target: Rect,
   text: string,
   taken: readonly Rect[],
-): { readonly place: MarkPlace; readonly laid: PrintedLayout } {
-  const room = Math.max(0, marginRoom(model, page, target) - (PRINT_EDGE - EDGE));
+): PrintedPlace {
+  const room = Math.max(0, marginRoom(model, page, target) - (PRINT_EDGE - EDGE) - CLEAR);
   const all = layoutsOf(printedFont(doc), text, room);
-  const kept = [...taken, ...edgesOf(page)];
+  const edged = [...taken, ...edgesOf(page)];
+  const strict = [...edged, ...halosOf(model, page)];
+  const measured = (p: {
+    readonly place: MarkPlace;
+    readonly laid: PrintedLayout;
+  }): PrintedPlace => ({
+    ...p,
+    fault: p.place.where === "over" ? null : faultOf(model, page, target, p, strict),
+  });
+  for (const kept of [strict, edged]) {
+    const found = searched(model, page, target, all, kept);
+    if (found !== null) return measured(found);
+  }
+  const laid = all[0];
+  if (laid === undefined) throw new Error("no layout was tried");
+  return measured({ place: placeMark(model, page, target, laid, taken), laid });
+}
+
+/**
+ * The place beside the target, else the nearest, of the layouts `all`, clear of `kept`; null when none is free. A place
+ * so chosen whose box runs beside other rows gives way to a place level with the target that runs beside none
+ * (aloneOf). Never a far margin in small type where a nearer place holds the note on its own.
+ */
+function searched(
+  model: PdfModel,
+  page: PageModel,
+  target: Rect,
+  all: readonly PrintedLayout[],
+  kept: readonly Rect[],
+): { readonly place: MarkPlace; readonly laid: PrintedLayout } | null {
   const found: Placed[] = [];
   for (const laid of all) {
     const place = besideMark(model, page, target, laid, kept);
@@ -220,10 +311,7 @@ export function placePrinted(
     if (near !== null) found.push({ place: near.place, laid, d: near.d });
   }
   const best = nearestOf(found);
-  if (best !== null) return own(best);
-  const laid = all[0];
-  if (laid === undefined) throw new Error("no layout was tried");
-  return { place: placeMark(model, page, target, laid, taken), laid };
+  return best === null ? null : own(best);
 }
 
 /** The box's drawing, in its own space: a white ground, a grey border and the lines from the top. */

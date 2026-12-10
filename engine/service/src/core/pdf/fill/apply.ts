@@ -11,6 +11,7 @@ import { buildNotes, type NotesBuilt, type NoteStep } from "../notes/write.ts";
 import { buildUpdate, type Built, type MoreChanges } from "./build.ts";
 import { fieldValue, storedOf } from "./expect.ts";
 import { planFill, type FillContext, type FillPlan } from "./plan.ts";
+import { formSized } from "./form-size.ts";
 import { earlierInPreview } from "./preview.ts";
 import { refused, storedText, type FillRefused, type FillStep, type Stored } from "./types.ts";
 
@@ -34,6 +35,7 @@ export type PdfFillFacts = Pick<
   | "withdrawn"
   | "replaced"
   | "folded"
+  | "write"
   | "surfaces"
 >;
 export interface FillApplied {
@@ -169,6 +171,7 @@ function factsOf(
     withdrawn: null,
     replaced: [],
     folded: false,
+    write: "appended",
     surfaces: surfacesOf(cx, plan, built),
   };
 }
@@ -233,11 +236,17 @@ export function fillPdf(
           return { changes: r.changes, notes: r.effect };
         };
   const forbidden = foreignEdit(cx, notes.sent) ?? overflowing(cx, notes.sent);
+  // Each value starts from the size the form sets its box, not one an earlier save stored smaller (form-size.ts).
+  const written = new Set([...live, ...batch].map((s) => s.fill.field));
+  const sized: FillContext = {
+    ...cx,
+    base: { ...cx.base, model: formSized(cx.base.model, written) },
+  };
   if (forbidden !== null) return forbidden;
   try {
-    plan = planFill(cx, live, batch);
+    plan = planFill(sized, live, batch);
     if (!plan.ok) return plan;
-    built = buildUpdate(cx.base, plan, more);
+    built = buildUpdate(sized.base, plan, more);
   } catch (error) {
     // A file the readers took may still hold what the writer cannot: the call is refused, never thrown.
     const id = `fill: ${error instanceof Error ? error.message : String(error)}`;
@@ -248,7 +257,7 @@ export function fillPdf(
     ok: true,
     bytes: built.bytes,
     effect: built.effect,
-    facts: factsOf(cx, plan, built, { all: notes.all.length, sent: notes.sent.length }),
+    facts: factsOf(sized, plan, built, { all: notes.all.length, sent: notes.sent.length }),
     notes: plan.notes,
     plan,
     built,

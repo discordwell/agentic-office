@@ -42,6 +42,8 @@ export interface PdfModel {
   readonly pages: readonly PageModel[];
   readonly fonts: ReadonlyMap<ObjRef, FontFact>;
   readonly form: FormModel | null;
+  /** The size the form itself sets each widget's /DA, as the file came in (form-sizes.ts). */
+  readonly formSizes: ReadonlyMap<ObjRef, number>;
   /** Markup annotations; widgets and links are elsewhere. */
   readonly notes: readonly NoteModel[];
   readonly signatures: readonly SignatureModel[];

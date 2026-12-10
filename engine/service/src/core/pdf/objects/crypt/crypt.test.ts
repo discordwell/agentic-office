@@ -6,6 +6,7 @@ import type { ObjRef } from "@agentic-office/types";
 import { checkNamedObjects, checkPrefix, checkXref } from "../checks.ts";
 import type { ObjectDoc } from "../layer.ts";
 import { openObjects, openPdfFile } from "../open.ts";
+import { wholeOf } from "../../notes/history.ts";
 import { appendByHand, lastStartxref } from "../testing/build.ts";
 import {
   arrayOf,
@@ -261,10 +262,34 @@ describe("an update to an encrypted file", () => {
     });
   });
 
-  test("is never a rewrite: the whole-file writer refuses an encrypted file", async () => {
-    const base = await open(AES);
-    expect(base.rewrite(new Set(base.refs()), [])).toEqual({ refused: "encrypted" });
-  });
+  test.each([
+    ["AES-128", AES],
+    ["AES-128 with /EncryptMetadata false", AES_CLEAR_METADATA],
+    ["object streams", AES_OBJECT_STREAMS],
+  ])(
+    "written whole, keeps its encryption: every value sealed with its key, /Encrypt and /ID kept: %s",
+    async (_, bytes) => {
+      const base = await open(bytes);
+      const whole = await wholeOf(base);
+      if (whole === null) throw new Error("the file written whole did not read back");
+      const next = await open(whole);
+      expect({
+        seen: seen(next),
+        encryption: next.encryption,
+        encrypt: keyOf(next.trailer, "Encrypt"),
+        id: keyOf(next.trailer, "ID"),
+        revisions: next.revisions.length,
+        plain: [CONTENT, "Ada Lovelace", "PD24 vector"].filter((t) => contains(whole, t)),
+      }).toEqual({
+        seen: SOURCE_SEEN,
+        encryption: base.encryption,
+        encrypt: keyOf(base.trailer, "Encrypt"),
+        id: keyOf(base.trailer, "ID"),
+        revisions: 1,
+        plain: [],
+      });
+    },
+  );
 });
 
 describe("a stream's own /Crypt filter", () => {

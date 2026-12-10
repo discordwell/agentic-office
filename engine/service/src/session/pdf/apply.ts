@@ -4,13 +4,15 @@
 // whose value the field already holds is skipped and lands no op.
 import type {
   ApplyContext,
+  FieldModel,
+  FieldValue,
   FormatApply,
   PdfApplied,
   PdfProposalEntry,
   PdfViewSwitches,
   RefusalReason,
 } from "@agentic-office/contracts";
-import type { AnchorMap, CallId, OpId, PdfAnchorEntry } from "@agentic-office/types";
+import type { AnchorId, AnchorMap, CallId, OpId, PdfAnchorEntry } from "@agentic-office/types";
 import { inheritPdfAnchors, issuedBy, mintForOp, pdfEntryOf } from "../../core/anchors/index.ts";
 import {
   fillPdf,
@@ -18,7 +20,7 @@ import {
   type FillBase,
   type FillStep,
 } from "../../core/pdf/fill/index.ts";
-import { foldedOurs, writtenByUs, type NoteOp, type NoteStep } from "../../core/pdf/notes/index.ts";
+import { foldedOurs, wholeOf, type NoteOp, type NoteStep } from "../../core/pdf/notes/index.ts";
 import { openObjects, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import type { PdfModel } from "../../core/pdf/read/index.ts";
 import { writeFacts } from "./receipt.ts";
@@ -82,36 +84,81 @@ export function noteAnchors(
   return inheritPdfAnchors(base, { made, removed }, ctx.draft);
 }
 
-/** What the turn saves on a file no signature covers: what came in plus one update of ours (core/pdf/notes/history.ts). */
-export const foldedOf = (base: PdfModel, doc: ObjectDoc): Promise<Uint8Array | null> =>
-  foldedOurs(doc, base.signatures.length > 0);
+/** A value a field holds, which a new one replaces: text, a ticked box, a choice, a signature. */
+const holds = (v: FieldValue): boolean =>
+  v.v === "text"
+    ? v.text !== ""
+    : v.v === "state"
+      ? v.on
+      : v.v === "chosen"
+        ? v.exports.length > 0
+        : v.v === "signed";
 
 /**
- * What the saved file keeps of notes of ours the turn changed or removed, and of field values an earlier save of ours
- * wrote that the turn replaced; no history when it touched neither.
+ * Whether replacing the field's value leaves something to hide: it holds one, and not its default (/DV), the form's
+ * own value, such as a placeholder's "Write here", which the saved file keeps in /DV whatever the save does.
+ */
+const hidden = (f: FieldModel): boolean =>
+  holds(f.value) &&
+  (f.defaultValue === null || JSON.stringify(f.defaultValue) !== JSON.stringify(f.value));
+
+/** The fields the turn's update gives a new value where they held one, and whether it changes or removes a note. */
+export function replacedBy(
+  applied: FillApplied,
+  notes: readonly NoteStep[],
+): { readonly fields: AnchorId[]; readonly notes: boolean } {
+  const fields = [...applied.plan.writes.values()].map((w) => w.field).filter(hidden);
+  return {
+    fields: fields.map((f) => f.anchor),
+    notes: notes.some((s) => s.note.op === "edit_note" || s.note.op === "remove_note"),
+  };
+}
+
+/** The bytes a turn saves in place of its draft's, and how they were written. */
+export interface Saved {
+  readonly bytes: Uint8Array | null;
+  readonly how: "appended" | "folded" | "whole";
+}
+
+/**
+ * What the turn saves. On a file no signature covers, a turn that replaces or removes a value or a note writes the
+ * file whole, so nothing replaced stays in it, and any other turn saves what came in plus one update of ours
+ * (core/pdf/notes/history.ts). A signed file, usage rights included, keeps its revisions, which its signature covers.
+ * A file that does not read back the same written whole keeps every revision too, so an earlier one holds all that
+ * the turn replaced, as its receipt says, and not only what a fold would leave.
+ */
+export async function savedOf(base: PdfModel, doc: ObjectDoc, replaces: boolean): Promise<Saved> {
+  const signed = base.signatures.length > 0;
+  if (replaces && !signed) {
+    const whole = await wholeOf(doc);
+    return whole === null ? { bytes: null, how: "appended" } : { bytes: whole, how: "whole" };
+  }
+  const folded = await foldedOurs(doc, signed);
+  return { bytes: folded, how: folded === null ? "appended" : "folded" };
+}
+
+/**
+ * What the saved file keeps of the values and notes the turn replaced or removed: nothing when written whole; every
+ * earlier revision when signed or when the whole write did not read back; no history when it touched neither.
  */
 function historyOf(
-  base: FillBase,
-  notes: readonly NoteStep[],
-  applied: FillApplied,
-  folded: Uint8Array | null,
-): Pick<PdfApplied, "withdrawn" | "replaced" | "folded"> {
-  const ours = notes.some((s) => {
-    if (s.note.op === "note" || s.note.op === "reply") return false;
-    const anchor = s.note.note;
-    return base.model.notes.some((n) => n.anchor === anchor && n.ours);
-  });
-  const fields = [...applied.plan.writes.values()].map((w) => w.field);
-  const again = new Set(
-    writtenByUs(
-      base.doc,
-      fields.map((f) => f.ref),
-    ),
-  );
-  const replaced = fields.filter((f) => again.has(f.ref)).map((f) => f.anchor);
-  const kept = base.model.signatures.length > 0 ? "kept_signed" : "kept";
-  const withdrawn = !ours && replaced.length === 0 ? null : folded !== null ? "dropped" : kept;
-  return { withdrawn, replaced, folded: folded !== null };
+  signed: boolean,
+  replaced: ReturnType<typeof replacedBy>,
+  saved: Saved,
+): Pick<PdfApplied, "withdrawn" | "replaced" | "folded" | "write"> {
+  const kept = signed ? "kept_signed" : "kept";
+  const withdrawn =
+    !replaced.notes && replaced.fields.length === 0
+      ? null
+      : saved.how === "appended"
+        ? kept
+        : "dropped";
+  return {
+    withdrawn,
+    replaced: replaced.fields,
+    folded: saved.how === "folded",
+    write: saved.how === "whole" ? "compacted" : "appended",
+  };
 }
 
 /** The live fills after this batch: the turn's, then each item that changed a value. */
@@ -152,7 +199,9 @@ export async function applyPdf(
   const doc = await objectsOf(applied.bytes);
   if (typeof doc === "string") return fault(doc);
   const live = liveAfter(view.state, applied);
-  const folded = await foldedOf(view.base.model, doc);
+  const replaced = replacedBy(applied, notes);
+  const saved = await savedOf(view.base.model, doc, replaced.notes || replaced.fields.length > 0);
+  const signed = base.model.signatures.length > 0;
   const next: PdfDraft = {
     ...view.state,
     anchors: noteAnchors(view.base.anchors, notes, applied.noted, ctx),
@@ -161,8 +210,8 @@ export async function applyPdf(
     live,
     notes,
     effect: applied.effect,
-    facts: writeFacts(view.state, applied, arm, sent, historyOf(base, notes, applied, folded)),
-    folded,
+    facts: writeFacts(view.state, applied, arm, sent, historyOf(signed, replaced, saved)),
+    folded: saved.bytes,
   };
   const landed = new Set(live.map((s) => s.op));
   const entries: PdfProposalEntry[] = [

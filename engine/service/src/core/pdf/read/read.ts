@@ -1,12 +1,7 @@
 // readPdf: the model of a file the object layer opened, read with PDFium's characters and page objects. Signatures
 // come first, since revisions and the form name them; the form reader runs last, given the pages, and the lines
 // its label finder used mark their blocks with the fields they label.
-import type {
-  EngineDoc,
-  FontFact,
-  PdfHiddenFact,
-  SignatureModel,
-} from "@agentic-office/contracts";
+import type { EngineDoc, FontFact, PdfHiddenFact, SignatureModel } from "@agentic-office/contracts";
 import type { AnchorId, ObjRef, PageKey } from "@agentic-office/types";
 import { fileKind, type ObjectDoc } from "../objects/index.ts";
 import { readSignatures } from "../sig/signatures.ts";
@@ -15,6 +10,7 @@ import { readAttachments } from "./attachments.ts";
 import { bodySize, rawBlocks, type RawBlock } from "./blocks.ts";
 import { terminalFields } from "./fields.ts";
 import { fontFact } from "./fonts.ts";
+import { formSizesOf } from "./form-sizes.ts";
 import { layersOff } from "./hidden.ts";
 import { coveredSpans } from "./lines.ts";
 import { readKept } from "./kept.ts";
@@ -287,6 +283,7 @@ export async function readPdf(
     pages,
     fonts: fontsOf(doc, reads),
     form: form?.form ?? null,
+    formSizes: await formSizesOf(doc, parts.earlier ?? null),
     notes,
     signatures,
     rights: rightsOf({ signatures, form: form?.form ?? null, permissions: permissionsOf(doc) }),

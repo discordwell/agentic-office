@@ -147,19 +147,24 @@ export interface PdfApplied extends AppliedEnvelope<PdfNote> {
    * 12 pt"), or, for a several-line field an earlier save of ours wrote, as Preview lays it out at its /DA size.
    */
   readonly cut: readonly { readonly anchor: AnchorId; readonly what: string }[];
-  /** Each field whose /DA size the fill set to the size its whole value was drawn at; 0 is automatic. */
+  /**
+   * Each field whose /DA size the fill set, `from` the size it held `to` the size viewers lay the value out at: the size
+   * drawn under the form's, or the form's own; or whose /DA already held the size drawn under the form's. `form`: the
+   * size the form itself sets, where an earlier save stored another. 0 is automatic.
+   */
   readonly resized: readonly {
     readonly anchor: AnchorId;
     readonly from: number;
     readonly to: number;
+    readonly form?: number | undefined;
   }[];
   /**
-   * What the saved file keeps of notes of ours this turn changed or removed: "dropped", saved from the revision
-   * before them; "kept_signed", a signed file keeps every revision; "kept", a revision with other changes holds
-   * them; null when the turn changed or removed none.
+   * What the saved file keeps of the values and notes this turn replaced or removed: "dropped", written whole;
+   * "kept_signed", a signed file keeps every revision; "kept", the file did not read back the same written whole, so it
+   * keeps every revision; null when the turn replaced none.
    */
   readonly withdrawn: "dropped" | "kept_signed" | "kept" | null;
-  /** The fields whose value an earlier save of ours wrote and this write replaced. */
+  /** The fields this write gives a new value where they held one other than their default (/DV). */
   readonly replaced: readonly AnchorId[];
   /** The saved file is what came in plus one revision of ours: the earlier ones are folded into it. */
   readonly folded: boolean;
@@ -349,7 +354,8 @@ export const PdfAppliedSchema: Schema<PdfApplied> = z.strictObject({
     z.strictObject({
       anchor: AnchorIdSchema,
       from: z.number().nonnegative(),
-      to: z.number().positive(),
+      to: z.number().nonnegative(),
+      form: z.optional(z.number().nonnegative()),
     }),
   ),
   withdrawn: z.nullable(z.enum(["dropped", "kept_signed", "kept"])),
