@@ -95,7 +95,7 @@ export const SLIDE_1: SlideView = slide({
       placeholder: "subtitle",
       box: box(1.67, 3.9, 10, 1.1),
       fit: fit("r8s433", 1, "fits", 0.53, 1.1, [CALIBRI], 1),
-      units: [textUnit("Marlow County Public Works · Council work session, 14 October 2026")],
+      units: [textUnit("Tolvey County Public Works · Council work session, 14 October 2026")],
       file: file("sp", 3, "Subtitle 2", { type: "subTitle", idx: 1 }),
     }),
   ],

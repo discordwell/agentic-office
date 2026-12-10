@@ -24,8 +24,8 @@ export const GOLDEN_DECK_PROJECTION: DeckProjection = {
     size: "13.33 × 7.50 in (16:9)",
     themes: [
       {
-        master: "Marlow 2024",
-        name: "Marlow 2024",
+        master: "Tolvey 2024",
+        name: "Tolvey 2024",
         heading: GEORGIA,
         body: CALIBRI,
         colors: (

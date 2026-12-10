@@ -66,7 +66,7 @@ const ATOMS = [
   "⟦symbol F0E0 Wingdings⟧",
 ];
 const TARGETS = [
-  "https://marlow.example/appeals",
+  "https://tolvey.example/appeals",
   "#appeals",
   "https://x.example/a b",
   "a)b(c",

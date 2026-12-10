@@ -6,7 +6,7 @@
 // slides or fewer has declared classes only. A layout's own class holds those of its placeholders that declare one
 // look, so a Comparison layout's bold headings and its plain contents are two classes. The id is the role's, "@",
 // then the layout's name: "body.1@Comparison". A second look of one layout, role and level adds its first
-// placeholder's name: "body.1@Comparison/left content". Several masters put the master's label first: "body.1@Marlow
+// placeholder's name: "body.1@Comparison/left content". Several masters put the master's label first: "body.1@Tolvey
 // 2024/Comparison".
 import type {
   ClassLook,

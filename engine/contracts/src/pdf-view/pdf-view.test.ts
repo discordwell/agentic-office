@@ -76,7 +76,7 @@ describe("the PDF results", () => {
     }
     for (const f of ASK_1_APPLIED.fields)
       expect(receipt).toContain(`{${f.anchor}} ${f.fullName}: `);
-    expect(renderCard(ASK_1_CARD, FB)).toContain('"1. Property owner name" "Dana Whitfield"');
+    expect(renderCard(ASK_1_CARD, FB)).toContain('"1. Property owner name" "Iris Harrowden"');
   });
 
   it("names a box an earlier write sized that Preview cuts, with its fix, and does not call the form done", () => {

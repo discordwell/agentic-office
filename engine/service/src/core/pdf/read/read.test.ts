@@ -193,7 +193,7 @@ describe("lines into blocks", () => {
   test("a line in the same place on three pages is a header; a page number stays a page number", async () => {
     const page = (n: number): FakePage => ({
       runs: [
-        { text: "Marlow County notice", x: 72, baseline: 40 },
+        { text: "Tolvey County notice", x: 72, baseline: 40 },
         ...lines(72, 200, 12, [`Body text of page ${n} of the notice.`]),
         { text: `Page ${n}`, x: 290, baseline: 760 },
       ],

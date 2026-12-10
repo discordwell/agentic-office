@@ -107,7 +107,7 @@ export const TOPICS: readonly DeckTopic[] = [
 
 const THEMES: readonly GTheme[] = [
   {
-    name: "Marlow 2024",
+    name: "Tolvey 2024",
     colors: {
       dk1: "000000",
       lt1: "FFFFFF",
@@ -147,7 +147,7 @@ const THEMES: readonly GTheme[] = [
 ];
 
 export const COUNTIES: readonly string[] = [
-  "Marlow County",
+  "Tolvey County",
   "Tessan County",
   "Orrin Valley",
   "Brantby City",

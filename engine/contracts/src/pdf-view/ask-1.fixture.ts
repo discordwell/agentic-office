@@ -15,7 +15,7 @@ const a = (s: string): AnchorId => s as AnchorId;
 const actor = {
   principal: "dana",
   kind: "agent",
-  author: "ao agent (Dana Whitfield)",
+  author: "ao agent (Iris Harrowden)",
 } as const;
 
 /** Each filled field: anchor, label, full name, after, stored, and a repair as [rule, sent]. */
@@ -31,16 +31,16 @@ const FILLED: readonly (readonly [
     "cae4zw",
     "1. Property owner name",
     "P1[0].OwnerName",
-    '"Dana Whitfield"',
-    "Dana Whitfield",
+    '"Iris Harrowden"',
+    "Iris Harrowden",
     null,
   ],
   [
     "sfe3n5",
     "2. Mailing address",
     "P1[0].MailAddr",
-    '"418 Alder Way / Marlow, OR 97301" (2 lines)',
-    "418 Alder Way\nMarlow, OR 97301",
+    '"418 Alder Way / Tolvey, OR 97301" (2 lines)',
+    "418 Alder Way\nTolvey, OR 97301",
     null,
   ],
   [
@@ -141,7 +141,7 @@ export const ASK_1_APPLIED: PdfApplied = {
     {
       sig: "71" as SigKey,
       kind: "certification",
-      signer: "Marlow County Clerk (test)",
+      signer: "Tolvey County Clerk (test)",
       state: "bytes_unchanged",
       family: "fill",
       locks: false,
@@ -214,7 +214,7 @@ export const ASK_1_CARD: PdfCard = {
   signatures: [
     {
       sig: "71" as SigKey,
-      signer: "Marlow County Clerk (test)",
+      signer: "Tolvey County Clerk (test)",
       state: "kept",
       stampRemoved: false,
     },

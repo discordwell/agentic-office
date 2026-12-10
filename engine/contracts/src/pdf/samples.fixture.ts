@@ -47,7 +47,7 @@ export function pdfReasons(rnd: Rnd): Table {
       now: "$600.00",
       holders: rnd() < 0.5 ? [] : [{ anchor: a, label: "7a. Wages" }],
     }),
-    expect_needed: () => ({ code: "expect_needed", field: a, label: l, now: "Dana Whitfield" }),
+    expect_needed: () => ({ code: "expect_needed", field: a, label: l, now: "Iris Harrowden" }),
     value_not_a_choice: () => ({
       code: "value_not_a_choice",
       field: a,
@@ -105,7 +105,7 @@ export function pdfReasons(rnd: Rnd): Table {
       family: pick(rnd, ["fill", "annotate", "pages"] as const),
       by: "38" as SigKey,
       kind: "certification",
-      signer: "Marlow County Clerk (test)",
+      signer: "Tolvey County Clerk (test)",
       rule: pick(rnd, ["docmdp_1", "docmdp_2"] as const),
       allows: rnd() < 0.5 ? [] : ["fill"],
     }),

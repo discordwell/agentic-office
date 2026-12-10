@@ -26,12 +26,12 @@ describe("the escape rule", () => {
   it("a link whose words start ^1 escapes its ^, so it reads back as a link and not an open note", () => {
     const link: InlineToken = {
       t: "link",
-      target: "https://marlow.example/appeals",
+      target: "https://tolvey.example/appeals",
       children: [{ t: "text", text: "^1aa", marks: [] }],
     };
     const drawn = { block: textBlock("k3f9am", [link]), styleMarks: [] };
     expect([blockContent(drawn.block, CTX), blockProblems(drawn)]).toEqual([
-      "[\\^1aa](https://marlow.example/appeals)",
+      "[\\^1aa](https://tolvey.example/appeals)",
       [],
     ]);
   });

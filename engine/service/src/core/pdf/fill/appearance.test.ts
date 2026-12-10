@@ -100,9 +100,9 @@ describe("an appearance read back through its font", () => {
   test("spells a single line, and sits right-aligned under /Q 2", () => {
     const runs = drawn(field(), widget([0, 0, 200, 20], 2), {
       kind: "text",
-      text: "Dana Whitfield",
+      text: "Iris Harrowden",
     });
-    expect(drawingProblem(runs, "Dana Whitfield", null)).toBeNull();
+    expect(drawingProblem(runs, "Iris Harrowden", null)).toBeNull();
     const width = 14 * 5;
     expect(runs[0]?.x).toBeCloseTo(200 - 2 - width, 3);
   });
@@ -117,7 +117,7 @@ describe("an appearance read back through its font", () => {
   });
 
   test("wraps a multiline value inside the box and keeps every word", () => {
-    const text = "418 Alder Way, Marlow, Oregon 97301, United States";
+    const text = "418 Alder Way, Tolvey, Nevada 97301, United States";
     const runs = drawn(field({ multiline: true }), widget([0, 0, 120, 60], 0), {
       kind: "text",
       text,
@@ -158,8 +158,8 @@ describe("an appearance read back through its font", () => {
   });
 
   test("a drawing that spells another value is named", () => {
-    const runs = drawn(field(), widget([0, 0, 200, 20], 0), { kind: "text", text: "Dana" });
-    expect(drawingProblem(runs, "Dana Whitfield", null)).toMatch(/draws "Dana"/u);
+    const runs = drawn(field(), widget([0, 0, 200, 20], 0), { kind: "text", text: "Iris" });
+    expect(drawingProblem(runs, "Iris Harrowden", null)).toMatch(/draws "Iris"/u);
   });
 });
 

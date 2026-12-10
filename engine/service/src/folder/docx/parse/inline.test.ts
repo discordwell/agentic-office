@@ -7,7 +7,7 @@ import { matchText, NBSP, parseInline } from "@agentic-office/contracts/marks";
 const MATCH_TEXT: readonly (readonly [string, string, string])[] = [
   ["bold", "**$7.40**", "$7.40"],
   ["italic beside plain words", "*within* 45 days", "within 45 days"],
-  ["a link", "[appeals page](https://marlow.example/appeals)", "appeals page"],
+  ["a link", "[appeals page](https://tolvey.example/appeals)", "appeals page"],
   ["marks inside a link", "see [the **page**](#appeals)", "see the page"],
   ["an escaped asterisk", "rates \\* 1.1", "rates * 1.1"],
   ["an unpaired asterisk", "rates * 1.1", "rates * 1.1"],

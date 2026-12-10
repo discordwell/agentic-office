@@ -91,11 +91,11 @@ describe("the PDF refusal goldens, through the one refusal renderer", () => {
       family: "fill",
       by: "38" as SigKey,
       kind: "certification",
-      signer: "Marlow County Records Office (test)",
+      signer: "Tolvey County Records Office (test)",
       rule: "docmdp_1",
       allows: [],
     };
-    const sent = { base: 0, fields: [{ field: recipient, value: "Dana Whitfield" }] };
+    const sent = { base: 0, fields: [{ field: recipient, value: "Iris Harrowden" }] };
     expect(rendered(reason, 0, ledger(0, "2", recipient, reason), sent)).toBe(text);
   });
 

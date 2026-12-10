@@ -41,11 +41,11 @@ const LINES: readonly (readonly [string, readonly InlineToken[], string])[] = [
     [
       {
         t: "link",
-        target: "https://marlow.example/appeals",
+        target: "https://tolvey.example/appeals",
         children: [run("appeals page", "b")],
       },
     ],
-    "**[appeals page](https://marlow.example/appeals)**",
+    "**[appeals page](https://tolvey.example/appeals)**",
   ],
 ];
 

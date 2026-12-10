@@ -79,9 +79,9 @@ describe("the digest check", () => {
     const cms = detachedCms({
       digestOid: SHA256,
       messageDigest: sha("sha256", signed()),
-      signer: "Marlow County Clerk",
+      signer: "Tolvey County Clerk",
     });
     const padded = new Uint8Array([...cms, ...new Uint8Array(64)]);
-    expect(readCms(padded)?.signer).toBe("Marlow County Clerk");
+    expect(readCms(padded)?.signer).toBe("Tolvey County Clerk");
   });
 });

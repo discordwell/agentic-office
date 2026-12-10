@@ -42,7 +42,7 @@ const PLANTED: readonly (readonly [string, Code])[] = [
   ["{c2v6jd} File an <u>appeal within 30 days.", "markup_unclosed"],
   ["{c2v6jd} File an appeal</u> within 30 days.", "markup_unclosed"],
   ["{c2v6jd} x<sup>2 within 30 days.", "markup_unclosed"],
-  ["{c2v6jd} See the [appeals page](https://marlow.example/appeals", "markup_unclosed"],
+  ["{c2v6jd} See the [appeals page](https://tolvey.example/appeals", "markup_unclosed"],
   ["{c2v6jd} # ⟨2. How to appeal", "markup_unclosed"],
   ["- ⟨(c Lots on county land are exempt.", "markup_unclosed"],
   ["{w1r0ab} | ⟦field REF | $6.50 | $7.25 |", "markup_unclosed"],

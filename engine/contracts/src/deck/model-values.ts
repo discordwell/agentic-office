@@ -87,7 +87,7 @@ export interface ClassLook {
   readonly fill?: { readonly ref: ColorRef | null; readonly rgb: string };
 }
 export interface DeckClass {
-  /** "title@Marlow 2024/Section Header" on a deck of several masters. */
+  /** "title@Tolvey 2024/Section Header" on a deck of several masters. */
   readonly id: ClassId;
   /** The master whose slides the class covers. */
   readonly master: PartName;

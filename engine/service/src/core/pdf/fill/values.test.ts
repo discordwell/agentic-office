@@ -81,18 +81,18 @@ describe("a text field", () => {
     });
   });
   test("refuses a value longer than /MaxLen with the lengths", () => {
-    expect(valueFor(field({ maxLen: 2 }), cx, { t: "text", text: "Oregon" })).toMatchObject({
+    expect(valueFor(field({ maxLen: 2 }), cx, { t: "text", text: "Nevada" })).toMatchObject({
       ok: false,
       reason: { code: "value_too_long", max: 2, got: 6 },
     });
   });
   test("refuses a line break in a one-line field, with the one reading as a whole call", () => {
-    const r = valueFor(field(), cx, { t: "text", text: "418 Alder Way\nMarlow" });
+    const r = valueFor(field(), cx, { t: "text", text: "418 Alder Way\nTolvey" });
     expect(r).toMatchObject({
       ok: false,
       reason: {
         code: "value_format",
-        readings: [{ tool: "pdf.fill", input: { fields: [{ value: "418 Alder Way Marlow" }] } }],
+        readings: [{ tool: "pdf.fill", input: { fields: [{ value: "418 Alder Way Tolvey" }] } }],
       },
     });
   });
