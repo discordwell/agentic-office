@@ -23,9 +23,10 @@ describe("the Word guide", () => {
     const text = await guide("Memo.docx");
     expect({
       reply: /Points for the user go in your reply/u.test(text),
-      draft: /comment in the file only if asked, if edits are tracked or on a draft for review/u.test(
-        text,
-      ),
+      draft:
+        /comment in the file only if asked, if edits are tracked or on a draft for review/u.test(
+          text,
+        ),
       final: /none of yours in a final file/u.test(text),
       unasked: /even unasked/u.test(text),
     }).toEqual({ reply: true, draft: true, final: true, unasked: false });
