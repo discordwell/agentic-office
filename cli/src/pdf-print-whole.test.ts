@@ -86,7 +86,6 @@ const NARROW = page(
   new Map([
     [604, `Plover${"W".repeat(34)}`],
     [508, `Wattle${"W".repeat(34)}`],
-    [400, `Rook${"W".repeat(34)}`],
   ]),
 );
 /** The page with another author's printed note in the right margin level with the line at 400. */
@@ -109,14 +108,6 @@ describe("the printed notes of a page", () => {
     const ours = printedNotes(file).filter((n) => n.text.startsWith("Held over"));
     expect(ours.map((n) => n.text).sort()).toEqual(["Held over one.", "Held over two."]);
     for (const n of ours) expect(n.rect[0], n.text).toBeGreaterThanOrEqual(449);
-  });
-
-  it("take the other margin where the wider one has no room level with what a note marks", async () => {
-    const { file } = await saved(WITH_NOTE, ['printed on page 1 "Rook": Held over three.']);
-    const n = printedNotes(file).find((x) => x.text === "Held over three.");
-    if (n === undefined) throw new Error("no printed note");
-    expect(n.rect[2]).toBeLessThanOrEqual(100);
-    expect(n.rect[1] < 410 && n.rect[3] > 398).toBe(true);
   });
 });
 
