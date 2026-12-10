@@ -104,18 +104,30 @@ function themeOf(n: Named, run: number): ThemeLink | undefined {
   if (color === undefined) return undefined;
   const shade = attr(n, el, "w", "themeShade");
   const tint = attr(n, el, "w", "themeTint");
-  return { color, ...(shade === undefined ? {} : { shade }), ...(tint === undefined ? {} : { tint }) };
+  return {
+    color,
+    ...(shade === undefined ? {} : { shade }),
+    ...(tint === undefined ? {} : { tint }),
+  };
 }
 
 /** A line's look as the rule reads it, and whether it stands apart from the body by hand. */
-function lineLook(sheet: StyleSheet, l: StyleLine): { readonly look: HandLook; readonly apart: boolean } {
+function lineLook(
+  sheet: StyleSheet,
+  l: StyleLine,
+): { readonly look: HandLook; readonly apart: boolean } {
   const found = l.p.pieces.find((x) => x.k === "text" && x.text.trim() !== "");
   const words = found?.k === "text" ? found : undefined;
   const body = effectiveProps(sheet, sheet.defaultParagraph, null, {});
   const own = words?.props ?? body;
   const color = black(own.color) ? null : (own.color ?? null);
   const theme = color === null || words === undefined ? undefined : themeOf(l.n, words.run);
-  const look = { color, ...(theme === undefined ? {} : { theme }), bold: own.b === true, italic: own.i === true };
+  const look = {
+    color,
+    ...(theme === undefined ? {} : { theme }),
+    bold: own.b === true,
+    italic: own.i === true,
+  };
   const coloured = color !== null && color !== body.color;
   return { look, apart: look.bold || look.italic || coloured || half(own) > half(body) };
 }

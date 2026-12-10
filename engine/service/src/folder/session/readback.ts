@@ -280,7 +280,12 @@ function differs(
   const tag = tagDiffers({ ...wrote, meta: own }, seen, style);
   if (tag !== null) return tag;
   if (plain(wrote.text, notes.wrote) !== plain(now.text, notes.now)) return "the text";
-  return keptMarks(was?.kind === "block" ? was.text : null, wrote.text, now.text, style.marks ?? []);
+  return keptMarks(
+    was?.kind === "block" ? was.text : null,
+    wrote.text,
+    now.text,
+    style.marks ?? [],
+  );
 }
 
 /**

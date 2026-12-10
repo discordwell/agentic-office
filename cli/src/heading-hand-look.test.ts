@@ -293,7 +293,8 @@ it("an unused heading style takes the colour and weight most of its new lines sh
     lines.map((l) => {
       const anchor = /^\{[0-9a-z]{6}\}/u.exec(l)?.[0];
       if (anchor === undefined) return l;
-      if (/\*\*(Mornings|Evenings)\*\*/u.test(l)) return `${anchor} [Heading 1] ${l.slice(anchor.length + 1)}`;
+      if (/\*\*(Mornings|Evenings)\*\*/u.test(l))
+        return `${anchor} [Heading 1] ${l.slice(anchor.length + 1)}`;
       return l.includes("Weekends") ? `${anchor} [Heading 1] Weekends` : l;
     }),
   );
@@ -309,7 +310,10 @@ for (const redFirst of [true, false])
   it(`a tie between an unused heading's new lines goes to the first in the document (${redFirst ? "red" : "bold"} first)`, async () => {
     const red = [para("Weekends", RED), para("Weekend shifts are shared by the whole team.")];
     const bold = [para("Mornings", BOLD), para("The early shift opens the hall at seven.")];
-    const file = wordFile("Rota notes.docx", (redFirst ? [...red, ...bold] : [...bold, ...red]).join(""));
+    const file = wordFile(
+      "Rota notes.docx",
+      (redFirst ? [...red, ...bold] : [...bold, ...red]).join(""),
+    );
     editStyles(file, (xml) =>
       xml.replace(
         /(<w:style [^>]*w:styleId="Heading1"[\s\S]*?<w:rPr>)[\s\S]*?(<\/w:rPr>)/u,
@@ -358,7 +362,9 @@ it("lines set apart in mixed ways each draw as the new heading style, and the re
   for (const words of ["Alpha", "Beta", "Gamma"]) {
     expect([words, drawnColour(file, words), drawsBold(file, words)]).toEqual([words, null, false]);
   }
-  expect(saved.text).toMatch(/\{\w+\} was Calibri 11 pt bold black.*; \{\w+\} was Calibri 11 pt colour C00000;/u);
+  expect(saved.text).toMatch(
+    /\{\w+\} was Calibri 11 pt bold black.*; \{\w+\} was Calibri 11 pt colour C00000;/u,
+  );
 });
 
 for (const style of ["Heading 1", "Heading 4"])

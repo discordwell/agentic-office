@@ -66,7 +66,9 @@ const colourOf = (p: RunProps): string | null =>
   p.color === undefined || p.color === "auto" || p.color === "000000" ? null : p.color;
 /** Whether a paragraph drawn as `was` changes colour, weight or slant drawn as `now`. */
 const recoloured = (was: RunProps, now: RunProps): boolean =>
-  colourOf(was) !== colourOf(now) || (was.b === true) !== (now.b === true) || (was.i === true) !== (now.i === true);
+  colourOf(was) !== colourOf(now) ||
+  (was.b === true) !== (now.b === true) ||
+  (was.i === true) !== (now.i === true);
 
 /**
  * The note for the paragraphs `lines` given style `id` (shown as `shown`), in the document's order, or null when a
@@ -93,7 +95,9 @@ export function firstUse(
     .slice(1)
     .filter((l) => recoloured(was(l.p), draws))
     .map((l) => ({ anchor: l.anchor, was: words(was(l.p)) }));
-  const before = lines.map((l) => alignOf(mergePara(styleParaProps(wdoc.sheet, l.p.styleId), l.p.para)));
+  const before = lines.map((l) =>
+    alignOf(mergePara(styleParaProps(wdoc.sheet, l.p.styleId), l.p.para)),
+  );
   const agreed = before.every((a) => a === before[0]) ? before[0] : undefined;
   const after = alignOf(styleParaProps(sheet, id));
   const defined = wdoc.sheet.byId.has(id) ? words(effectiveProps(wdoc.sheet, id, null, {})) : null;
