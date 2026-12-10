@@ -1,10 +1,9 @@
 // An answer inside a place a page prints for one, laid out as a person filling the form writes: a box's text at the
 // size of the printed words that ask for it (places.ts), or smaller to fit, down to 6 pt, its first line level with
 // those words where they share its row, else at the box's top; padded alike in boxes short and tall, so a column's
-// answers start in line; on as many lines as its height holds, wrapped at words into lines of about even length, and a
-// value of one line made of parts parted by commas set a part a line where the box holds them so, as an address is
-// written; a short value in a box sized for a few characters in its middle; a row of character boxes one character to
-// a box; a tick square a cross. A value that fits
+// answers start in line; on one line where it fits, else on as many as its height holds, broken at the last comma that
+// fits, as an address is written, or at words; a short value in a box sized for a few characters in its middle; a row
+// of character boxes one character to a box; a tick square a cross. A value that fits
 // nowhere inside is refused with how much fits, so no answer is drawn over its place's edges. The answer is written
 // into the page (core/pdf/answer); on a file that takes no change to its pages' content, and as a file an earlier ao
 // wrote holds it, it is a typewriter note (/IT /FreeTextTypeWriter) with no border and no ground.
@@ -91,23 +90,29 @@ function firstLine(place: PagePlace, n: number, size: number, pad: number): numb
   return Math.min(pad, (h - (n - 1) * size * LEADING - cap) / 2) + cap;
 }
 
+/** Each line the most words that fit `room`, but broken after the last of them that ends in a comma, if one does. */
+function byCommas(font: DrawFont, text: string, size: number, room: number): string[] {
+  const words = text.split(" ").filter((w) => w !== "");
+  const out: string[] = [];
+  while (words.length > 0) {
+    let n = 1;
+    while (n < words.length && wide(font, words.slice(0, n + 1).join(" "), size) <= room) n++;
+    const comma = n < words.length ? words.slice(0, n).findLastIndex((w) => w.endsWith(",")) : -1;
+    out.push(words.splice(0, comma < 0 ? n : comma + 1).join(" "));
+  }
+  return out;
+}
+
 /**
- * The text's lines, about even on the fewest the box holds; but a value of one line whose parts are parted by commas
- * goes a part a line where the box holds them so with its padding below, as an address is written in a tall box.
+ * The text's lines as a hand writes them: one where it fits the box's width, however tall the box; else broken at the
+ * last ", " that fits, as an address is written, where that takes no more lines than breaking at spaces; else about
+ * even lines.
  */
-function linesOf(
-  font: DrawFont,
-  place: PagePlace,
-  text: string,
-  size: number,
-  pad: number,
-): string[] {
-  const lines = balanced(font, text, size, place.rect.x1 - place.rect.x0 - 2 * pad);
-  const parts = text.split(/(?<=,)\s+/u);
-  if (lines.length !== 1 || parts.length < 2) return lines;
-  const n = parts.length;
-  const last = firstLine(place, n, size, pad) + (n - 1) * size * LEADING + (size * DESCENT) / 1000;
-  return last <= place.rect.bottom - place.rect.top - pad ? parts : lines;
+function linesOf(font: DrawFont, text: string, size: number, room: number): string[] {
+  const even = balanced(font, text, size, room);
+  const parted = even.length < 2 ? even : byCommas(font, text, size, room);
+  const atComma = parted.slice(0, -1).some((l) => l.endsWith(","));
+  return atComma && parted.length <= even.length ? parted : even;
 }
 
 /**
@@ -132,7 +137,7 @@ function textIn(font: DrawFont, place: PagePlace, text: string): InsideLayout | 
       if (fits(size, mid)) lo = mid;
       else hi = mid;
     }
-    const lines = linesOf(font, place, text, size, lo);
+    const lines = linesOf(font, text, size, w - 2 * lo);
     const centred = lines.length === 1 && w - 2 * lo <= FEW * wide(font, "0", size);
     const top = firstLine(place, lines.length, size, lo);
     return { kind: "text", lines, size, pad: lo, centred, top };
