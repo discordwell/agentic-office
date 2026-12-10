@@ -151,9 +151,9 @@ it("the tables a content control holds keep their share of the text's width as t
   );
   // Each at the control's line, which stands for what it holds.
   expect(saved.text).toContain("Saved Guide.docx: 3 changes,");
-  expect(saved.text.match(new RegExp(`body\\.md line ${at}: its table widened`, "gu"))).toHaveLength(
-    2,
-  );
+  expect(
+    saved.text.match(new RegExp(`body\\.md line ${at}: its table widened`, "gu")),
+  ).toHaveLength(2);
 });
 
 /** The w:tbl element whose cells hold `word`. */

@@ -3,11 +3,7 @@
 // the count against the version the turn opened, each layout note with whether the turn made it, and each page's first
 // and last line. A host that reaches no converter when the turn opens writes no pages.md.
 import type { DocSession } from "@agentic-office/contracts";
-import type {
-  LayoutNote,
-  LayoutNoteKind,
-  RenderOutput,
-} from "@agentic-office/contracts/render";
+import type { LayoutNote, LayoutNoteKind, RenderOutput } from "@agentic-office/contracts/render";
 import { noteLines, pageLines } from "@agentic-office/contracts/results";
 import type { CallId, FileId } from "@agentic-office/types";
 
