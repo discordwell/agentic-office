@@ -85,7 +85,7 @@ const OTHER_FACED =
   "[other formatting]: words lack a mark their style gives. Taking it off clears the line's own look.";
 /** Spoken when a line shows a face (render/faces.ts, diff/faces.ts): read, set and cleared in the same words. */
 const FACES =
-  "[ ] shows a paragraph's own font, size and colour, as [Arial 11 pt · colour C00000], and [words]{highlight yellow} words' own; write or delete them to set or clear them. New words take their line's look.";
+  "[ ] shows a paragraph's own font, size and colour, as [<font> N pt · colour RRGGBB], and [words]{highlight yellow} words' own; write or delete them to set or clear them. New words take their line's look.";
 
 const LINES =
   "A line is a paragraph, heading, list item or table row after its {anchor}. A new line has no anchor.";

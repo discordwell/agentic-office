@@ -23,7 +23,7 @@ function propOf(word: string, on: boolean, props: Props): string | null {
   if (word === "bold" || word === "italic" || word === "wrap") props[word] = on;
   else if (head === "number") props.numberFormat = on ? value : "General";
   else if (head === "color" || head === "fill") {
-    if (on && !HEX.test(value)) return `"${word}" needs a colour as six hex digits, ${head} 1F4E78`;
+    if (on && !HEX.test(value)) return `"${word}" needs a colour as six hex digits, ${head} RRGGBB`;
     props[head] = on ? value.toUpperCase() : null;
   } else if (head === "align") {
     if (!on)
@@ -72,7 +72,7 @@ function linesOf(text: string, problems: Problem[], rules: RuleLine[]): Read[] {
         why:
           sheet === null
             ? "a look line goes under its sheet's ## heading"
-            : "a look line is `A4:H4: bold · fill 1F4E78`",
+            : "a look line is `A4:H4: bold · fill RRGGBB`",
       });
       continue;
     }

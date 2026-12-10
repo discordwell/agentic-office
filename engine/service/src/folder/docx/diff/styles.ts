@@ -201,7 +201,7 @@ function changeOf(row: Row, next: Row, anchor: TextBlock["anchor"]): SetParagrap
 }
 
 const SAID =
-  "styles.md changes a style's look only: its font, size, bold and italic as Georgia 14 bold, colour RRGGBB, N pt before, N pt after, line N, keep with next, centered, right-aligned or justified, boxed, top rule, bottom rule or left bar (with in RRGGBB), shaded RRGGBB on its line. Keep the rest as it was.";
+  "styles.md changes a style's look only: its font, size, bold and italic as <font> N bold, colour RRGGBB, N pt before, N pt after, line N, keep with next, centered, right-aligned or justified, boxed, top rule, bottom rule or left bar (with in RRGGBB), shaded RRGGBB on its line. Keep the rest as it was.";
 const KEPT_BY_NONE = (style: string): string =>
   `No paragraph keeps the style ${style} through this save, so its spacing waits: save the body first, then its line here.`;
 const TWO_LINES = (style: string, line: number): string =>
@@ -290,7 +290,7 @@ export function diffStyles(
 }
 
 const OTHER_LINE =
-  "Only a style's line here takes a change. A table's style and look go on its ⟦table⟧ line in the body, as [Table Grid · kept on one page], and words' font, size and colour on their own line, as [words]{Arial 11 pt}.";
+  "Only a style's line here takes a change. A table's style and look go on its ⟦table⟧ line in the body, as [Table Grid · kept on one page], and words' font, size and colour on their own line, as [words]{<font> N pt}.";
 
 /**
  * A changed line of styles.md that is no style's line nor the file's properties (a table's, the lines set by hand):

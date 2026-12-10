@@ -178,9 +178,12 @@ function byHand(texts: readonly TextBlock[], facts: StylesFacts): string | null 
 
 const LOOK_LINE =
   "To space or mark a style's paragraphs, edit its line: N pt before · N pt after · line 1.15 · keep with next · centered, right-aligned or justified · boxed, top rule, bottom rule or left bar, as top rule in 2F5496 · shaded EAF0F9";
-/** ao's: the face and colour words too, which diff/styles.ts reads. */
+/**
+ * ao's: the face and colour words too, which diff/styles.ts reads. Its forms hold no font, size or colour of their own:
+ * a model takes an example's values as a design.
+ */
 const LOOK_LINE_AO =
-  "To change a style's look, edit its line: its font, size, bold and italic, as Georgia 14 bold · colour 1F3864 · N pt before · N pt after · line 1.15 · keep with next · page break before · centered, right-aligned or justified · boxed, top rule, bottom rule or left bar, as top rule in 2F5496 · shaded EAF0F9";
+  "To change a style's look, edit its line: its font, size, bold and italic, as <font> N bold · colour RRGGBB · N pt before · N pt after · line N · keep with next · page break before · centered, right-aligned or justified · boxed, top rule, bottom rule or left bar, as top rule in RRGGBB · shaded RRGGBB";
 
 export function renderStyles(facts: StylesFacts): string {
   const body = facts.blocks.filter((b) => b.scope === "body");

@@ -69,7 +69,7 @@ const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
   unsupported_in_v1: (r) =>
     `a save cannot do this yet (${words(r.capability)}): ${LEAVE}, or tell the user.`,
   style_not_found: (r) =>
-    `the document has no ${r.type} style "${r.style}"${r.candidates.length === 0 ? "" : `; it has ${r.candidates.map((c) => `"${c.name}"`).join(", ")}`}. Name one of those, or a built-in style such as [Heading 2].${FACE_LIKE.test(r.style) ? " A line's own font and size go in its [ ] as [Arial 11 pt], and bold as **words**." : ""}`,
+    `the document has no ${r.type} style "${r.style}"${r.candidates.length === 0 ? "" : `; it has ${r.candidates.map((c) => `"${c.name}"`).join(", ")}`}. Name one of those, or a built-in style such as [Heading 2].${FACE_LIKE.test(r.style) ? " A line's own font and size go in its [ ] as [<font> N pt], and bold as **words**." : ""}`,
   limit_exceeded: (r) =>
     `the change is too large (${words(r.limit)} ${r.got}, at most ${r.max}): save it in parts.`,
   ambiguous_occurrence: (r) => {

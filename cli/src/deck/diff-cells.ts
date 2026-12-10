@@ -77,7 +77,7 @@ function kindChanges(
   if ("bad" in is) {
     problems.push({
       at,
-      why: `${q(is.bad)} names no cell: write \`row 2 accent1\` or \`{anchor} 1F4E79\` after \`${kind.fact.trim()}\``,
+      why: `${q(is.bad)} names no cell: write \`row 2 accent1\` or \`{anchor} RRGGBB\` after \`${kind.fact.trim()}\``,
     });
     return [];
   }

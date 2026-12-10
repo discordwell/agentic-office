@@ -312,7 +312,7 @@ function cellLookSlip(words: string): Slip {
     .join(" · ");
   return {
     code: "line_unparsed",
-    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded D9EAD3], and its paragraph's indent and tab stops. To space or rule every cell's paragraph, write [${every}] on the table's ⟦table⟧ line. Or write \\[ for the sign itself.`,
+    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded RRGGBB], and its paragraph's indent and tab stops. To space or rule every cell's paragraph, write [${every}] on the table's ⟦table⟧ line. Or write \\[ for the sign itself.`,
     instead: null,
   };
 }
@@ -328,7 +328,7 @@ const FILL_SLIP: Slip = {
 function lookSlip(words: string): Slip {
   return {
     code: "line_unparsed",
-    said: `{${words}} is not a look a save can set: write its words' font and size as Arial 11 pt, colour FF0000 or colour auto, highlight yellow or highlight none, joined by " · ".`,
+    said: `{${words}} is not a look a save can set: write its words' font and size as <font> N pt, colour RRGGBB or colour auto, highlight yellow or highlight none, joined by " · ".`,
     instead: null,
   };
 }

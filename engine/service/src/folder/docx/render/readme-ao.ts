@@ -16,7 +16,7 @@ export const TABLES_AO =
   "A row line is | cell | cell |, ¶ between a cell's paragraphs, each after the first behind its {anchor}. New row lines where no table is make one; the save adds its ⟦table⟧ line.";
 /** A table cell's fill and vertical merge (render/lines.ts, diff/cell-looks.ts); said where the document has a table. */
 export const CELLS_AO =
-  "A cell's [shaded D9EAD3] is its fill; ⟨merged above⟩ joins the cell above, | | splits it if asked.";
+  "A cell's [shaded RRGGBB] is its fill; ⟨merged above⟩ joins the cell above, | | splits it if asked.";
 /**
  * An operation's words where the guide says the rest in a sentence of its own (SPACING_AO, OWN_LOOK_AO, and styles.md's
  * file properties line); null where that sentence says it all (LISTS_AO).
@@ -30,20 +30,21 @@ export const TAGS_AO =
   "A line takes the style named in [ ] at its start, as [Title]; a built-in style the document lacks is added.";
 /**
  * ao's styles.md shows and takes a style's font, size and colour (diff/styles.ts); its new words show as their line
- * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy). A style new to the
- * document follows the document's own of its kind, else its body's font and colour (styles/builtins.ts), and the
- * receipt says how it draws.
+ * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy). A heading style new to
+ * the document keeps the colour and weight of lines set apart by hand that take it (core/ops/first-look.ts); else a
+ * style new to the document follows the document's own of its kind, else its body's font and colour
+ * (styles/builtins.ts), and the receipt says how it draws.
  */
 export const KEEP_LOOK_AO =
   "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new table like the one above.";
 export const SPACING_AO =
-  "Space paragraphs in styles.md, not with empty lines; an empty line deleted takes its space. A style's line there takes a border and a fill too: a divider is a top or bottom rule, never typed characters.";
+  "Space paragraphs in styles.md, not with empty lines; an empty line deleted takes its space. A divider is a style's top or bottom rule, never typed characters.";
 /**
  * ao's lines show a paragraph's own look where it differs from its style's, its indent and tab stops, and a table's
  * column widths, each set there too.
  */
 export const OWN_LOOK_AO =
-  "A paragraph's own look shows and is set in its line's [ ], in styles.md's words: [indent 36 pt · hanging 18 pt · tabs 432 pt right dotted]; a table's line takes its style and [kept on one page · rows not split · cells 0 pt after · widths 120 pt, 216 pt].";
+  "A paragraph's own look shows and is set in its line's [ ], in styles.md's words: [indent N pt · hanging N pt · tabs N pt right dotted]; a table's line takes its style and [kept on one page · rows not split · cells N pt after · widths N pt, N pt].";
 /**
  * A table cut and pasted is saved as a new table like the old one (diff/replace.ts); a moved paragraph's new block
  * copies the old one's own look (NewBlock.copy).
@@ -78,9 +79,13 @@ export function contentsAo(shown: readonly ContentsShown[]): string[] {
   ];
 }
 
-/** A request that half applies leaves a file that contradicts itself: the clashing part waits for the user's answer. */
+/**
+ * A request that half applies leaves a file that contradicts itself: a clash the file's own rule settles is written as
+ * the rule settles it, and only an open choice waits for the user's answer. A required field left on its placeholder
+ * is a form the user cannot send.
+ */
 export const CLASH_AO =
-  "Where part of a request clashes with the file, leave it out, keep the file consistent and ask in your reply.";
+  "Where the file's rule settles a clash with the request, write its answer and say why; where the choice is open, leave that part out and ask. No required field keeps its placeholder.";
 
 /** The agentic office's save, said once in place of the closing: no claim, no turn; each receipt names ao undo. */
 export const AO_SAVE: readonly string[] = [
