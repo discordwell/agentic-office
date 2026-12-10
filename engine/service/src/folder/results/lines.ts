@@ -53,7 +53,7 @@ function sectionWords(op: SetSection): string {
 
 /**
  * Each table a change of its section's text width took with it (core/ops/section-tables.ts), a line each at its
- * ⟦table⟧ line, so the count and "every other block" stay true.
+ * ⟦table⟧ line, in the save's count.
  */
 export function refitLines(
   receipts: readonly Applied[],
