@@ -197,18 +197,21 @@ describe("a table only edited, or cut and pasted", () => {
   it("keeps each cell's own alignment where it moves to", async () => {
     const file = wordFile(
       "Stock.docx",
-      [para("Stock."), table(LEDGER, new Map([[2, "center"]])), para("Notes."), para("End.")].join(
-        "",
-      ),
+      [
+        para("Stock."),
+        table(LEDGER, new Map([[2, "center"]])),
+        ...[1, 2, 3, 4, 5, 6].map((k) => para(`Note ${k}.`)),
+        para("End."),
+      ].join(""),
     );
     await saved(file, (lines) => {
       const moved = lines.filter((l) => l.includes("⟦table") || /^\{[0-9a-z]{6}\} \|/u.test(l));
       const rest = lines.filter((l) => !moved.includes(l));
-      const at = rest.findIndex((l) => l.includes("Notes."));
+      const at = rest.findIndex((l) => l.includes("Note 6."));
       return [...rest.slice(0, at + 1), ...moved, ...rest.slice(at + 1)];
     });
     const xml = mainXml(file);
-    expect(xml.indexOf("Notes.")).toBeLessThan(xml.indexOf("<w:tbl>"));
+    expect(xml.indexOf("Note 6.")).toBeLessThan(xml.indexOf("<w:tbl>"));
     const [rows = []] = tablesOf(file);
     expect({
       figures: rightIn(rows).flat().some(Boolean),
