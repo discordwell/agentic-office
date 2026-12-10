@@ -93,8 +93,15 @@ const MARKS =
 const OBJECTS =
   "⟨…⟩ is computed: never type it. ⟦…⟧ is an object: never change it; leaving one or a [^1] out of a line deletes its object.";
 const SIGNS = [LINES, MARKS, OBJECTS];
-/** ao's marks line also says that a sign the document's own words hold shows after a backslash (marks/scan.ts). */
-const SIGNS_AO = [LINES_AO, `${MARKS} · \\* or \\[ a sign as text`, OBJECTS];
+/**
+ * ao's marks line also says that a sign the document's own words hold shows after a backslash (marks/scan.ts), and
+ * that a number and its unit are joined by a no-break space, so a line never ends between them.
+ */
+const SIGNS_AO = [
+  LINES_AO,
+  `${MARKS}, joining a number and its unit: 5⍽kg, 68⍽°F · \\* or \\[ a sign as text`,
+  OBJECTS,
+];
 /** Told where a field's token shows its code (projection/field-code.ts), and how a save copies one where it can. */
 const CODES =
   "A field shows its code where the code sets its words: words written in its place follow that code";
