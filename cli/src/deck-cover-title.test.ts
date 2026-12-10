@@ -38,7 +38,9 @@ describe("a new deck's cover title whose last line is one word", () => {
       const m = FLAG.exec(readFileSync(slidePath(file, 1), "utf8"));
       const even = m?.[2] ?? "";
       // The one edit: the title's words, which print on their own line under its ⚑, written as the ⚑ names them.
-      edit(file, 1, new RegExp(`^ {2}\\{[a-z0-9]+\\} ${TITLE}$`, "u"), (l) => l.replace(TITLE, even));
+      edit(file, 1, new RegExp(`^ {2}\\{[a-z0-9]+\\} ${TITLE}$`, "u"), (l) =>
+        l.replace(TITLE, even),
+      );
       const after = await ao("save", file);
       expect({
         alone: m?.[1],
