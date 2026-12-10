@@ -18,6 +18,7 @@ import { shownRows, tableTarget, type GridRow, type TableTarget } from "./table-
 import { pendingIn, shapesIn, spanOf } from "./table-guard.ts";
 import type { Definition } from "../styles/define.ts";
 import { lookOf, newTablePlace, type TableGap } from "./table-look.ts";
+import { fitsOnPage } from "./table-keep.ts";
 import { rowShapes, type PlannedRow } from "./table-rows.ts";
 import { columnNeeds } from "./column-needs.ts";
 import { gridWithColumns } from "./table-widths.ts";
@@ -331,6 +332,8 @@ function resolveTable(
   if (!place.ok) return place;
   const copied = copiesIn(c, t, op.blocks);
   if (!copied.ok) return copied;
+  // A note kept with the table is about three lines more on its page.
+  const kept = b.kept === true && fitsOnPage(c, b.rows, look.value.look, b.withNext === true ? 3 : 0);
   return found({
     ...copied.value,
     k: "table",
@@ -345,7 +348,8 @@ function resolveTable(
     ...(b.fills === undefined ? {} : { fills: b.fills }),
     look: {
       ...look.value.look,
-      kept: b.kept === true,
+      kept,
+      withNext: kept && b.withNext === true,
       ...(b.cellSpaceAfter === undefined ? {} : { cellAfter: Math.round(b.cellSpaceAfter * 20) }),
     },
     place: place.value,

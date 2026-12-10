@@ -19,6 +19,7 @@ import { newProblems, refusedNew } from "./new-refusal.ts";
 import { problem, SPACER, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable, type TableRun } from "./rows.ts";
+import { keepOf } from "./table-keep.ts";
 import { newTable } from "./new-cells.ts";
 import { placeOf } from "./place.ts";
 import type { Entry, Seq } from "./seq.ts";
@@ -192,10 +193,15 @@ class SeqWalk {
   private tables(from: number, to: number): void {
     for (const r of this.runsIn(from, to)) {
       const beside = r.table === null ? undefined : this.replacing.get(r.table);
+      // A table moved whole keeps its own keep, which its line shows; a new or reshaped one is kept (table-keep.ts).
+      const last = r.rows.at(-1);
+      const moved = this.seq.entries[r.first]?.relocated !== undefined;
+      const end = last === undefined ? to : this.seq.entries.indexOf(last) + 1;
+      const keep = moved ? {} : keepOf(this.seq.entries, end);
       if (beside !== undefined) {
         const head = this.seq.entries[r.first];
         const own = head?.base?.block.kind === "table" ? head : undefined;
-        replaceTable(this.view, this.seq.group, r, own, beside, this.copies, this.out);
+        replaceTable(this.view, this.seq.group, r, own, beside, this.copies, this.out, keep);
         continue;
       }
       if (r.table !== null) {
@@ -212,7 +218,7 @@ class SeqWalk {
         c: "inserted",
         at: r.rows.map((e) => e.line.at),
         ...where,
-        blocks: [{ ...made, ...(like === null ? {} : { like }) }],
+        blocks: [{ ...made, ...(like === null ? {} : { like }), ...keep }],
         ...(ends === null ? {} : { formats: ends.ops, ends: ends.at }),
       });
     }

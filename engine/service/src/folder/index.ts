@@ -8,3 +8,4 @@ export {
   type OpenedFolderSession,
 } from "./session/index.ts";
 export type { Layout } from "./docx/render/index.ts";
+export { NOTE_WORDS } from "./docx/diff/table-keep.ts";

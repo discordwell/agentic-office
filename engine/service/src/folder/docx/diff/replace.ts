@@ -2,7 +2,7 @@
 // and an insertion, tracked as such where changes are tracked. A new table goes at a paragraph
 // (core/ops/table-insert.ts), so it goes after the paragraph before the old table, or else before the one after it;
 // Word then needs a paragraph between it and the old table, which the core adds (table-look.ts).
-import type { AnchorId } from "@agentic-office/types";
+import type { AnchorId, NewBlock } from "@agentic-office/types";
 import type { BaseEntry, BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import { reshaped, rowsOf, type TableRun } from "./rows.ts";
@@ -73,7 +73,7 @@ export function replacements(
 /**
  * The old table's rows as a new table like it at `beside`, then the old table deleted, saved together; a row that
  * cannot be a new row is told as a problem. `head`: the table's own line, whose look words the new table takes;
- * `copies`: the fields a cell's token copies.
+ * `copies`: the fields a cell's token copies; `keep`: how it keeps on a page (table-keep.ts).
  */
 export function replaceTable(
   view: BaseView,
@@ -83,6 +83,7 @@ export function replaceTable(
   beside: Beside,
   copies: ReadonlySet<string>,
   out: Collect,
+  keep: Pick<NewBlock, "kept" | "withNext">,
 ): void {
   const table = run.table;
   const made = newTable(run.rows, out, copies);
@@ -98,7 +99,7 @@ export function replaceTable(
     c: "inserted",
     at,
     ...beside,
-    blocks: [{ ...made, like: table, ...look.block }],
+    blocks: [{ ...made, like: table, ...keep, ...look.block }],
   });
   out.change(key, { c: "deleted", anchors: [table], was: [line] });
   out.notes.push({ note: "table_replaced", at: line });

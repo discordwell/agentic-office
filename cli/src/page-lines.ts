@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { readJson, writeAtomic } from "@agentic-office/host/state";
+import { NOTE_WORDS } from "@agentic-office/service/folder";
 
 export interface PageText {
   readonly page: number;
@@ -45,6 +46,8 @@ export interface BodyLine {
   readonly row?: { readonly table: string; readonly repeats: boolean };
   /** A # heading line. */
   readonly heading?: true;
+  /** A list item's line. */
+  readonly item?: true;
 }
 
 /** A ⟦table⟧ line's table, and whether its first row repeats on each page; null for any other line. */
@@ -85,7 +88,8 @@ export function bodyLinesIn(texts: readonly string[]): BodyLine[] {
         table !== null && table.table !== anchor && (goesOn || rest.startsWith("|")) ? table : null;
       const words = norm(rest.replace(/\]\{[^}]*\}/gu, ""));
       const heading = !goesOn && /^#{1,9} /u.test(rest) ? { heading: true as const } : {};
-      out.push({ anchor, words, ...(row === null ? {} : { row }), ...heading });
+      const item = !goesOn && /^ *- /u.test(rest) ? { item: true as const } : {};
+      out.push({ anchor, words, ...(row === null ? {} : { row }), ...heading, ...item });
     }
   return out;
 }
@@ -248,6 +252,39 @@ export function headlessBreaks(
       ];
 }
 
+/**
+ * Each short note under a table that a page break parts from it: the table, all on one page, ends it, and the note
+ * under it, the one line before the next heading or the end, opens the next page; with the move that keeps them
+ * together. `pages`: each span's page number.
+ */
+export function strandedNotes(
+  pages: readonly number[],
+  spans: readonly (PageSpan | null)[],
+  lines: readonly BodyLine[],
+): string[] {
+  const out: string[] = [];
+  spans.forEach((s, i) => {
+    const prev = spans[i - 1];
+    const page = pages[i] ?? 0;
+    if (s === null || prev === null || prev === undefined || pages[i - 1] !== page - 1) return;
+    const note = lines[s.first];
+    const table = lines[s.first - 1]?.row?.table;
+    if (note === undefined || table === undefined || note.row !== undefined) return;
+    // A long line goes on in {anchor}+ lines of its anchor.
+    const own = lines.filter((l) => l.anchor === note.anchor);
+    const next = lines.slice(s.first + 1).find((l) => l.anchor !== note.anchor);
+    if (note.heading === true || note.item === true || (next !== undefined && next.heading !== true))
+      return;
+    const words = own.flatMap((l) => l.words.split(" ")).filter((w) => w !== "").length;
+    const top = lines.findIndex((l) => l.row?.table === table);
+    if (words === 0 || words > NOTE_WORDS || top < prev.first) return;
+    out.push(
+      `page ${page - 1}: the table {${table}} ends the page and the note under it, {${note.anchor}}, opens page ${page}: [cells keep with next] on the table's ⟦table⟧ line keeps the two on one page.`,
+    );
+  });
+  return out;
+}
+
 /** What ao look says of a Word file's drawn pages from its folder: each page's lines, and its tables' faults. */
 export interface WordPages {
   readonly anchors: readonly string[];
@@ -262,8 +299,9 @@ export function wordPages(
   folder: string,
 ): WordPages {
   const lines = folderLines(folder);
+  const spans = pageSpans(body, lines);
   return {
     anchors: pageAnchors(body, lines),
-    breaks: headlessBreaks(pages, pageSpans(body, lines), lines),
+    breaks: [...headlessBreaks(pages, spans, lines), ...strandedNotes(pages, spans, lines)],
   };
 }

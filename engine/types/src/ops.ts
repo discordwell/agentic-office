@@ -92,10 +92,12 @@ export interface NewBlock {
   /** A table style the document defines, by id or name, for a new table. */
   readonly tableStyle?: string;
   /**
-   * A new table's rows kept on one page, every row but the last kept with the next, and its cells' space after in
-   * points.
+   * A new table's rows kept on one page where the table fits one, every row but the last kept with the next, and its
+   * cells' space after in points.
    */
   readonly kept?: true;
+  /** A kept table's last row kept with the next too, so the paragraph after the table stays on its page. */
+  readonly withNext?: true;
   readonly cellSpaceAfter?: number;
   /**
    * A paragraph copies `like` whole, its own paragraph properties and its mark's run properties, as a list item
