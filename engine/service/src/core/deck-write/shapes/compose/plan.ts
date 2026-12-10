@@ -113,9 +113,12 @@ function choose(
 
 const inches = (e: number): string => (e / 914_400).toFixed(2);
 
-/** What a refusal asks for when pieces do not fit their place with their text at the floor. */
+/**
+ * What a refusal asks for when pieces do not fit their place with their text at the floor. Words moved to the notes
+ * leave the slide's case unmade, so the notes are named only as what they are for.
+ */
 const FEWER_WORDS =
-  "fewer words a piece (the rest in the slide's notes), fewer pieces, or the pieces split over two slides";
+  "fewer words a piece, the pieces split over two slides, or a table; the notes hold what the presenter says, not the slide's words";
 
 /**
  * Why the pieces are not written: at the floor's type they need more than their place, or than the part of it that

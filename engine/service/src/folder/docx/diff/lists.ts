@@ -1,9 +1,11 @@
 // Lists written in body.md: "- " makes a bulleted item and "1. " a numbered one. A number or a bullet the agent typed
 // at the start of a line that becomes a real list item is dropped, since the document numbers the item, and the save
-// says so (label_dropped). A line whose base starts with the same typed number keeps it: the document numbers by hand
-// there, and the agent did not change it.
+// says so (label_dropped); a number typed in a form of its own, a) or (i), numbers its list in that form. A plain line
+// whose base starts with a typed number keeps the one it is written with as words: the document numbers by hand there.
 import type { InlineToken } from "@agentic-office/contracts";
+import { typedNumbers } from "../../../core/styles/typed-numbers.ts";
 import type { BlockLine } from "./line.ts";
+import type { Entry, Seq, Sink } from "./seq.ts";
 
 export type ListKind = "bullet" | "number";
 
@@ -45,21 +47,164 @@ export function withoutTypedLabel(
 export const typedForm = (label: string): string | undefined =>
   label === "1." ? undefined : label;
 
+/**
+ * The forms a number shows, as its format and the signs around it: "a)" is a letter in "%)". A lone letter that is
+ * also a roman numeral ("i)", "v.") reads both ways, so the ninth item of a list lettered a) still matches it.
+ */
+function formsOf(label: string | null): string[] {
+  const t = label === null ? null : typedNumbers(label);
+  if (t === null) return [];
+  const roman = /^\(?[ivxlcdm][.)]$/iu.test(label ?? "") && t.fmt.endsWith("Roman");
+  const letter = t.fmt === "lowerRoman" ? "lowerLetter" : "upperLetter";
+  return [`${t.fmt} ${t.text}`, ...(roman ? [`${letter} ${t.text}`] : [])];
+}
+
+/** Whether a typed number is in the form a list's own number shows: a) after a), not a) after 1. */
+export const sameForm = (typed: string, label: string | null): boolean =>
+  formsOf(typed).some((f) => formsOf(label).includes(f));
+
 /** The text a line's base starts with, as typed: what a line that keeps its typed number still starts with. */
 const startOf = (text: readonly InlineToken[]): string =>
   text[0]?.t === "text" ? text[0].text : "";
 
 /**
  * A plain line written with "1. " before its text, as a numbered item at the first level with the number taken off, or
- * null. `base`: the line's base, whose own typed number the line keeps unless the agent changed it.
+ * null. `base`: the line's base; one that starts with a typed number is numbered by hand, so a number there is words.
  */
 export function numberedLine(line: BlockLine, base: BlockLine | null): BlockLine | null {
   if (line.marker !== null || line.label !== null) return null;
   const start = startOf(line.text);
   const m = NUMBERED.exec(start);
   if (m === null) return null;
-  if (base !== null && base.marker === null && startOf(base.text).startsWith(m[0])) return null;
+  if (base !== null && base.marker === null && NUMBERED.test(startOf(base.text))) return null;
   const typed = withoutTypedLabel(line.text);
   if (typed === null) return null;
   return { ...line, marker: { m: "item", level: 1 }, text: typed.text };
+}
+
+/**
+ * A number or bullet typed in place of an item's shown number ⟨1.⟩, which the base's words do not start with: the agent
+ * numbered the item, so it is no part of the words. After a kept ⟨1.⟩, "E. coli" or "(b) The" are words.
+ */
+function retyped(line: BlockLine, base: BlockLine): ReturnType<typeof withoutTypedLabel> {
+  if (line.label !== null || base.label === null) return null;
+  const typed = withoutTypedLabel(line.text);
+  return typed === null || startOf(base.text).startsWith(typed.label) ? null : typed;
+}
+
+/** One letter and a dot, "J." or "e.": minutes and notes write it before a name or a word ("J. Patel", "E. coli"). */
+const LETTER_DOT = /^[A-Za-z]\.$/u;
+const ROMAN: Readonly<Record<string, number>> = {
+  i: 1,
+  v: 5,
+  x: 10,
+  l: 50,
+  c: 100,
+  d: 500,
+  m: 1000,
+};
+
+/** A label's readings as a number, its form and value: "b." is letter 2; "v." is letter 22 or roman 5. */
+function readings(label: string | null): { readonly form: string; readonly value: number }[] {
+  const t = label === null ? null : typedNumbers(label);
+  if (t === null) return [];
+  const one = /^\(?([A-Za-z])[.)]$/u.exec(label ?? "")?.[1];
+  if (one === undefined) return [{ form: `${t.fmt} ${t.text}`, value: t.start }];
+  const [low, upper] = [one.toLowerCase(), one !== one.toLowerCase()];
+  const letter = {
+    form: `${upper ? "upper" : "lower"}Letter ${t.text}`,
+    value: low.charCodeAt(0) - 0x60,
+  };
+  const roman = ROMAN[low];
+  return roman === undefined
+    ? [letter]
+    : [letter, { form: `${upper ? "upper" : "lower"}Roman ${t.text}`, value: roman }];
+}
+
+/** An item line's level and label: the one typed on it when it is read (`typed`), else the one it shows. */
+interface Mark {
+  readonly level: number;
+  readonly label: string | null;
+  readonly typed: boolean;
+}
+
+/**
+ * Whether the item line `k`'s typed label numbers it: a run of two or more item lines of its level, deeper items
+ * passed over, whose labels go on by one in one form, from the form's first (a., b.) or with an item the document has
+ * (a line after ⟨B.⟩ typed C.). A lone "J." before words is words.
+ */
+function inRun(marks: readonly (Mark | null)[], k: number): boolean {
+  const at = marks[k];
+  if (at === null || at === undefined) return false;
+  return readings(at.label).some(({ form, value }) => {
+    let [length, first, held] = [1, value, false];
+    for (const dir of [-1, 1]) {
+      let want = value;
+      for (let j = k + dir; ; j += dir) {
+        const m = marks[j];
+        if (m === null || m === undefined || m.level < at.level) break;
+        if (m.level > at.level) continue;
+        want += dir;
+        if (!readings(m.label).some((r) => r.form === form && r.value === want)) break;
+        length++;
+        first = Math.min(first, want);
+        held ||= !m.typed;
+      }
+    }
+    return length > 1 && (first === 1 || held);
+  });
+}
+
+/** The typed label a line that becomes an item, or one typed in place of an item's ⟨1.⟩, is read with. */
+function typedOn(e: Entry): ReturnType<typeof withoutTypedLabel> {
+  if (e.line.kind !== "block" || e.line.marker?.m !== "item") return null;
+  const base = e.base?.line.kind === "block" ? e.base.line : null;
+  const becomes = base === null || base.marker?.m !== "item";
+  return becomes ? withoutTypedLabel(e.line.text) : retyped(e.line, base);
+}
+
+function markOf(e: Entry): Mark | null {
+  if (e.line.kind !== "block" || e.refused || e.line.marker?.m !== "item") return null;
+  const typed = typedOn(e);
+  const b = e.base?.block;
+  const shown = b !== undefined && "list" in b ? (b.list?.label ?? null) : null;
+  return { level: e.line.marker.level, label: typed?.label ?? shown, typed: typed !== null };
+}
+
+/**
+ * Each line that becomes a list item, read as one: "1. " before a plain line's text makes it a numbered item, and a
+ * typed number or bullet after "- " goes, since the document numbers the item. A number typed in place of an item's
+ * ⟨1.⟩ goes too; typed in another form (a) for 1.), the item and those typed after it start a list in that form
+ * (`reform`), as a new line typed so does. A lone letter and dot is words but in a run (inRun). Each is noted.
+ */
+export function readLists(seq: Seq, out: Sink): void {
+  const marks = seq.entries.map(markOf);
+  for (const [k, e] of seq.entries.entries()) {
+    if (e.line.kind !== "block" || e.refused) continue;
+    const base = e.base?.line.kind === "block" ? e.base.line : null;
+    const numbered = numberedLine(e.line, base);
+    if (numbered !== null) {
+      const typed = withoutTypedLabel(e.line.text);
+      e.line = numbered;
+      e.kind = "number";
+      e.numbers = typed === null ? undefined : typedForm(typed.label);
+      out.notes.push({ note: "label_dropped", at: e.line.at });
+      continue;
+    }
+    if (e.line.marker?.m !== "item") continue;
+    // An item keeps its list's kind wherever its line goes; any other "- " line is bulleted.
+    const b = e.base?.block;
+    const own = b !== undefined && "list" in b ? (b.list?.label ?? null) : null;
+    e.kind = kindOfLabel(own) ?? "bullet";
+    const becomes = base === null || base.marker?.m !== "item";
+    const typed = typedOn(e);
+    if (typed === null || (LETTER_DOT.test(typed.label) && !inRun(marks, k))) continue;
+    e.line = { ...e.line, text: typed.text };
+    out.notes.push({ note: "label_dropped", at: e.line.at });
+    const form = typed.kind === "number" ? typedForm(typed.label) : undefined;
+    if (!becomes && (form === undefined || sameForm(form, own))) continue;
+    e.kind = typed.kind;
+    if (form !== undefined) e.numbers = form;
+    if (!becomes) e.reform = true;
+  }
 }

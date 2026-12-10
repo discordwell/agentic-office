@@ -8,9 +8,9 @@ import type { ContentsShown } from "../../../core/index.ts";
 /** A long line's continuation lines (marks/scan.ts). */
 export const LINES_AO =
   "A line is a paragraph, heading, list item or table row after its {anchor}; a long one goes on in {anchor}+ lines, a new one has none.";
-/** A list's bullet. */
+/** A list's bullet, and a new list's numbers in the form its first line was written (diff/lists.ts typedForm). */
 export const LISTS_AO =
-  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; a typed number or bullet is dropped, as a list keeps its own.";
+  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; - a) text, or a) in place of its ⟨1.⟩, takes that form.";
 /** ao's row lines show each cell paragraph after a cell's first behind its {anchor}. */
 export const TABLES_AO =
   "A row line is | cell | cell |, ¶ between a cell's paragraphs, each after the first behind its {anchor}. New row lines where no table is make one; the save adds its ⟦table⟧ line.";
@@ -49,11 +49,11 @@ export const OWN_LOOK_AO =
 export const MOVES_AO =
   "To move a paragraph or a table, cut its lines (a table's ⟦table⟧ line too), anchors and all, and paste them where it goes; the save keeps its look.";
 /**
- * On a document under review, a point said only in the reply is easy to miss; in a finished document going out, a
- * comment left in it is a fault. So a point goes in a comment only where the document is still being worked on.
+ * A finished document that goes out with a comment in it must be cleaned by hand first, so a point for the user goes
+ * in the reply, and in a comment only where the request asks for comments or the document is still under review.
  */
 export const POINT_AO =
-  "When you track your edits, the file has comments or is not final, or comments are asked for, put a point the user or a reviewer must settle in a comment where it applies, even unasked; else in your reply.";
+  "Points for the user go in your reply; comment in the file only if asked, with tracked edits or on a draft for review; a final file keeps none of yours, tracked or not.";
 
 /**
  * Where the body holds a table of contents (core/contents): whether ao keeps it (ao/contents.ts) and it shows its
@@ -80,7 +80,7 @@ export function contentsAo(shown: readonly ContentsShown[]): string[] {
 export const AO_SAVE: readonly string[] = [
   "ao save <file> names each line it cannot write, why, and what to write instead, and writes the rest unless one holds them back; such a line stays as written.",
   "A save lays the folder out again: read just the files its receipt names, never ao open.",
-  "If the file changed on disk, ao save refuses; ao open <file> brings the changes in, keeping your edits. ao undo <file> takes the last save back; ao look <file> draws the pages.",
+  "If the file changed on disk, ao save refuses; ao open brings the changes in, keeping your edits. ao undo takes the last save back; ao look draws the pages.",
   // Said here, where a model reads it, so a new document made from this one leaves this file as it is.
   "A new document in this one's look, this file left as it is: ao new <new.docx> --like <file>.",
   "Your reply is about the document, never about the folder or the save.",

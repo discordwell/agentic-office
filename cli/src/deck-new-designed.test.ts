@@ -68,14 +68,16 @@ describe("a card's text", () => {
     const { file, text } = await newDeck([
       `# slide · layout "Title and Content"\ntitle: Eight long points\ncontent: pieces · grid 4\n${items}\n`,
     ]);
+    // What to write instead keeps the slide's words on slides: fewer words, two slides or a table, never the notes.
     const unwritten = new RegExp(
-      `^- slides/01a\\.md line 3: .*Not written: the pieces need [\\d.]+ in with their text at 15 pt.*expected fewer words a piece \\(the rest in the slide's notes\\)`,
+      `^- slides/01a\\.md line 3: .*Not written: the pieces need [\\d.]+ in with their text at 15 pt.*expected fewer words a piece, the pieces split over two slides, or a table`,
       "mu",
     );
     expect({
       named: unwritten.test(text),
+      toNotes: /rest in the slide's notes|to the notes/u.test(text),
       drawn: lines(file, 2).some((l) => / group "Pieces"/u.test(l)),
-    }).toEqual({ named: true, drawn: false });
+    }).toEqual({ named: true, toNotes: false, drawn: false });
   });
 
   it("that fits at the floor is drawn at it or larger", async () => {

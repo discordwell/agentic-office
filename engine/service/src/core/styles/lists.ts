@@ -1,7 +1,8 @@
 // A new list, as the Bullets and Numbering buttons make one: a w:num over a definition of the asked kind. A bulleted
 // list reuses the document's own all-bullet definition; a numbered one copies the document's numbered definition
 // into a new one, because lists over one definition share its counter, so a reused one would number on from the old
-// list. Without one of its kind the document gains Word's plain nine levels.
+// list; one typed in a form of its own copies the list beside it (ops/list-beside.ts). Without one of its kind the
+// document gains Word's plain nine levels.
 import { levelsOf, type Numbering } from "./numbering.ts";
 import type { TypedNumbers } from "./typed-numbers.ts";
 import type { StyleSheet } from "./styles.ts";
@@ -85,16 +86,18 @@ function ownOf(numbering: Numbering, kind: ListKind, level: number): string | nu
 
 /**
  * The new list of `kind` that a format at `level` makes: ids one above every id the numbering part uses, the same for
- * every new list of a batch, which ops/new-lists.ts then moves apart.
+ * every new list of a batch, which ops/new-lists.ts then moves apart. `from`: the definition it copies, when the caller
+ * names one (ops/list-beside.ts).
  */
 export function newList(
   numbering: Numbering,
   kind: ListKind,
   level: number,
   numbers?: TypedNumbers,
+  from: string | null = null,
 ): NewList {
   const numId = highest(numbering.nums.keys()) + 1;
-  const own = ownOf(numbering, kind, level);
+  const own = from ?? ownOf(numbering, kind, level);
   const fresh = String(
     highest([...numbering.abstracts.keys()].map((id) => Number.parseInt(id, 10) || 0)) + 1,
   );

@@ -82,6 +82,7 @@ class SeqWalk {
         const starter = this.seq.entries[p.after]?.base?.anchor;
         return starter === undefined ? null : { like: starter, level: level - 1 };
       },
+      ...(this.seq.entries[k]?.reform === true ? { reform: true } : {}),
     };
   }
 
@@ -232,11 +233,15 @@ class SeqWalk {
     return e.kind === undefined || kind === null || e.kind === kind ? e.from.anchor : null;
   }
 
-  /** A new line's text; a typed label is dropped, and noted, where the block it copies has a computed one. */
+  /**
+   * A new line's text; a typed label is dropped, and noted, where the block it copies has a computed one. An item
+   * line's typed label was read already (lists.ts readLists): what is left of it, "J. Patel", is words.
+   */
   private newTokens(line: BlockLine, like: AnchorId | null): InlineToken[] {
     const model = like === null ? undefined : this.view.entries.get(like)?.block;
     const computed = model !== undefined && "list" in model && (model.list?.label ?? "") !== "";
-    const typed = line.marker === null ? null : withoutTypedLabel(line.text);
+    const typed =
+      line.marker === null || line.marker.m === "item" ? null : withoutTypedLabel(line.text);
     if (computed && (line.label !== null || typed !== null)) {
       this.out.notes.push({ note: "label_dropped", at: line.at });
       return typed?.text ?? [...line.text];

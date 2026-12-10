@@ -348,8 +348,13 @@ function newLineOf(
   const took = notes.find(
     (n) => (n.note === "style_inherited" || n.note === "next_style") && n.from === like,
   );
-  // A style the save then gives the new block is its style, not its like's, or a [Title] line would read "(Normal)".
+  // A style the save then gives the new block is its style, not its like's, or a [Title] line would read "(Normal)";
+  // so is the one a new list gives it, List Number for a line typed "- a) …" beside List Number items.
   const set = c.formats?.find((o) => o.op === "set_style" && o.anchor === `@${i}`);
+  const listed = f
+    .asked(k)
+    .flatMap((a) => a.receipt.changed)
+    .findLast((u) => u.change === "format" && u.anchor === minted[i]);
   return {
     k: "inserted",
     at: c.at[i] ?? c.at[0] ?? ({ file: "", line: 1 } satisfies LineAt),
@@ -359,9 +364,11 @@ function newLineOf(
     style:
       set?.op === "set_style"
         ? set.style
-        : model !== undefined && "style" in model
-          ? model.style
-          : null,
+        : listed?.change === "format"
+          ? listed.after.style
+          : model !== undefined && "style" in model
+            ? model.style
+            : null,
     like,
     look: set === undefined && took !== undefined && "look" in took ? (took.look ?? []) : [],
     landed: i === c.blocks.length - 1 ? landedOf(f.asked(k)) : null,
