@@ -53,11 +53,11 @@ const shown = (lines: readonly string[], words: readonly string[]): (string | un
   words.map((w) =>
     lines.find((l) => l.includes(w))?.replace(/^\{[0-9a-z]{6}\} (?:\[[^\]]*\] )?/u, ""),
   );
-/** The style of each paragraph holding one of `words`. */
+/** The style of each paragraph whose text, over all its runs, holds one of `words`. */
 const styles = (file: string, words: readonly string[]): (string | null)[] => {
   const paras = [...mainXml(file).matchAll(/<w:p\b[\s\S]*?<\/w:p>/gu)].map((m) => m[0]);
   return words.map((w) => {
-    const p = paras.find((x) => x.includes(w)) ?? "";
+    const p = paras.find((x) => x.replace(/<[^>]+>/gu, "").includes(w)) ?? "";
     return /<w:pStyle w:val="([^"]+)"\/>/u.exec(p)?.[1] ?? null;
   });
 };
@@ -90,9 +90,7 @@ describe.each(["by its style", "item by item"] as const)("a numbered list number
             : [l],
         ),
       );
-      expect(shown(lines, WORDS)).toEqual(
-        WORDS.map((w, k) => `- ⟨${"abcd"[k]})⟩ ${w}`),
-      );
+      expect(shown(lines, WORDS)).toEqual(WORDS.map((w, k) => `- ⟨${"abcd"[k]})⟩ ${w}`));
       expect(styles(file, WORDS)).toEqual(WORDS.map(() => "ListNumber"));
     },
   );
