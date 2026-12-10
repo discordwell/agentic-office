@@ -22,7 +22,7 @@ it("the guide keeps a new section's header and footer and a merged cell whole un
   ]);
   expect((await runAo(["open", file], {})).exit).toBe(0);
   const guide = readFileSync(join(`${file}.ao`, "README.md"), "utf8");
-  expect(guide).toMatch(/⟦section break · next page⟧ line ends a section[^.]*header and footer before it/u);
+  expect(guide).toMatch(/⟦section break · next page⟧ line ends a section there, same header and footer;/u);
   expect(guide).toMatch(/own footer or own header[^.]*if the user asks/u);
   expect(guide).toMatch(/\| \| splits it, if the user asks/u);
 });
