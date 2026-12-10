@@ -3,13 +3,21 @@
 // is printed-place.ts's. It is for what a reader of the printed page must see; a sticky note's text shows only on
 // screen, when its icon is opened.
 import type { Rect } from "@agentic-office/types";
-import { pdfDict, pdfName, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import {
+  pdfArray,
+  pdfDict,
+  pdfName,
+  pdfNum,
+  type ObjectDoc,
+  type PdfValue,
+} from "../objects/index.ts";
 import { num, stringOf } from "../fill/appearance.ts";
 import { baseNames, glyphChar } from "../fill/encodings.ts";
 import { fontFrom, textWidth, type DrawFont } from "../fill/fonts.ts";
 import { wrap } from "../fill/layout.ts";
 import type { PageModel, PdfModel } from "../read/index.ts";
 import { bounds, contentOn } from "./place.ts";
+import { turnMatrix } from "./space.ts";
 
 /** The sizes a save's printed notes are tried at, from the largest down by a step to the floor small print reads at. */
 export const PRINTED_SIZE = 9;
@@ -49,6 +57,12 @@ const HELVETICA: PdfValue = pdfDict([
 export const printedResources = (): [string, PdfValue][] => [
   ["Resources", pdfDict([["Font", pdfDict([["Helv", HELVETICA]])]])],
 ];
+
+/** The /Matrix that turns a drawing made upright as its page is shown with the page (space.ts); none unturned. */
+export function turnedKeys(page: PageModel): [string, PdfValue][] {
+  const m = turnMatrix(page);
+  return m === null ? [] : [["Matrix", pdfArray(m.map(pdfNum))]];
+}
 
 /** Helvetica in WinAnsiEncoding, the font a printed note is drawn in: every viewer has it. */
 export function printedFont(doc: ObjectDoc): DrawFont {

@@ -136,11 +136,15 @@ export interface MarkSaid {
   readonly inside: InsideSaid | null;
   /** A printed box's row level with its first line of text, and the other rows it reaches beside (level.ts). */
   readonly level: { readonly row: string | null; readonly beside: readonly string[] } | null;
-  /** A printed note's text size and lines, and how far its first line sits below the line it marks (above: less). */
+  /**
+   * A printed note's text size and lines, how far its first line sits below the line it marks (above: less), and
+   * whether it is beside its black box because the box holds another note.
+   */
   readonly printed: {
     readonly size: number;
     readonly lines: number;
     readonly shift: number;
+    readonly held: boolean;
   } | null;
 }
 export interface InsideSaid {
@@ -173,6 +177,7 @@ export interface Placed {
   readonly inside: InsideLayout | null;
   readonly touches: readonly Touch[];
   readonly shift: number;
+  readonly held: boolean;
 }
 
 /** A note printed inside a place the page prints for an answer: the place, and how its text is laid out there. */
@@ -191,7 +196,7 @@ function placeOne(
   printed: PrintPlace | undefined,
   taken: Rect[],
 ): Placed {
-  const none = { laid: null, inside: null, touches: [], shift: 0 } as const;
+  const none = { laid: null, inside: null, touches: [], shift: 0, held: false } as const;
   if (s.note.op === "reply") {
     const p = replyMark(model, t.page, t.target, taken);
     taken.push(p.box);
@@ -209,6 +214,7 @@ function placeOne(
       place: { page: t.page, box: printed.box, where: printed.where },
       laid: printed.laid,
       shift: printed.shift,
+      held: printed.held,
     };
   const icon = { w: FOOT, h: FOOT };
   // At the words, or the end of their line when that is nearer them than the margin: a long line's end can lie inches
@@ -285,7 +291,9 @@ export const saidOf = (p: Placed): MarkSaid => ({
         },
   level: levelSaid(p),
   printed:
-    p.laid === null ? null : { size: p.laid.size, lines: p.laid.lines.length, shift: p.shift },
+    p.laid === null
+      ? null
+      : { size: p.laid.size, lines: p.laid.lines.length, shift: p.shift, held: p.held },
 });
 
 /** Where a changed printed note's box went once laid out again for its new text, as a new note's is said. */
@@ -311,6 +319,7 @@ export function movedSaid(
     inside: null,
     touches: [],
     shift: placed.shift,
+    held: placed.held,
   };
   return saidOf({ ...p, touches: touchesOf(model, p, []) });
 }

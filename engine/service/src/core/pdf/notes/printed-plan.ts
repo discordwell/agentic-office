@@ -1,8 +1,9 @@
-// The printed notes a save writes, new and changed, gathered with what each marks and placed together at one size
-// (printed-place.ts); or the first one with no place on its line, which stops the save.
-import type { ObjRef, OpId } from "@agentic-office/types";
+// The printed notes a save writes, new and changed, gathered with what each marks and placed together, at the size of
+// the printed notes their page keeps or else at one size (printed-place.ts); or the first one with no place on its
+// line, which stops the save.
+import type { ObjRef, OpId, PageKey } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
-import type { PageModel, PdfModel } from "../read/index.ts";
+import { at, type PageModel, type PdfModel } from "../read/index.ts";
 import { insideOf, type NoteStep, type Targeted } from "./marks.ts";
 import { boxNamed, NOTE_ON, placeNamed } from "./names.ts";
 import { placeSave, type PrintAsk, type PrintPlace } from "./printed-place.ts";
@@ -37,6 +38,24 @@ export interface Unplaced {
 export interface PrintedPlan {
   readonly added: ReadonlyMap<OpId, PrintPlace>;
   readonly edited: ReadonlyMap<ObjRef, PrintPlace>;
+}
+
+/**
+ * The text size of the printed notes of ao's that `model`'s pages hold, by page, the largest where they differ: the
+ * notes written in a place a page prints for an answer are answers, not printed notes.
+ */
+function keptSizes(doc: ObjectDoc, model: PdfModel): Map<PageKey, number> {
+  const out = new Map<PageKey, number>();
+  for (const n of model.notes) {
+    if (!n.ours || n.kind !== "free_text" || placeNamed(n.nm) !== null) continue;
+    const da = at(doc, { t: "ref", v: n.ref }, "DA");
+    const size =
+      da?.t === "str"
+        ? Number(/([\d.]+)\s+Tf/u.exec(new TextDecoder("latin1").decode(da.v))?.[1])
+        : NaN;
+    if (size > 0) out.set(n.page, Math.max(out.get(n.page) ?? 0, size));
+  }
+  return out;
 }
 
 /**
@@ -76,6 +95,7 @@ export function printedPlan(
     others,
     doc,
     asks.map((a) => a.ask),
+    keptSizes(doc, others),
   );
   const added = new Map<OpId, PrintPlace>();
   const changed = new Map<ObjRef, PrintPlace>();

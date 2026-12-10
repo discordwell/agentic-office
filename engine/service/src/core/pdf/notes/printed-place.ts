@@ -2,11 +2,13 @@
 // the free span of that line nearest what it marks: a gap between its words, a table's cell, or a margin. Where its
 // text does not fit there it wraps to more lines and is set smaller, down to 6 pt, and only then shifts up or down
 // within that span, never further than a line's height. A label for a black box goes inside it, in white, where the
-// box holds it. A save's notes share one size: the largest at which each still takes the best place it has at any
-// size. A note with no place on its line is refused with the room there is: never put further off, never an icon.
-// Each keeps PRINT_EDGE from the page's edge and CLEAR from the page's own text and drawings, though a label may touch
-// the box it labels; it crosses no ruled line and covers no other note. Display space.
-import type { Rect } from "@agentic-office/types";
+// box holds it and no other note. A page keeps one size of printed note: a note on a page that holds ao's printed
+// notes takes their size where it fits at it; the save's other notes share one size, the largest at which each still
+// takes the best place it has at any size. A note with no place on its line is refused with the room there is: never
+// put further off, never an icon. Each keeps PRINT_EDGE from the page's edge and CLEAR from the page's own text and
+// drawings, its stamps, the answers ao wrote into it and its notes, though a label may touch the box it labels; it
+// crosses no ruled line. Display space.
+import type { PageKey, Rect } from "@agentic-office/types";
 import type { DrawFont } from "../fill/fonts.ts";
 import type { ObjectDoc } from "../objects/index.ts";
 import type { PageModel, PdfModel } from "../read/index.ts";
@@ -38,6 +40,8 @@ export interface PrintPlace {
   readonly where: "beside" | "margin" | "in_box";
   /** Points its first line sits below the baseline of the line it marks, above when negative. */
   readonly shift: number;
+  /** A label beside its black box, which holds another note. */
+  readonly held: boolean;
 }
 /** A note with no place on its line: about `fits` characters of its `of` would fit at the least size. */
 export interface PrintRefused {
@@ -109,6 +113,8 @@ interface Room {
   readonly ask: PrintAsk;
   readonly line: Line;
   readonly ink: readonly Rect[];
+  /** The notes the page keeps and the marks the save placed there: a black box one of them is on holds no label. */
+  readonly marks: readonly Rect[];
   readonly spans: readonly Span[];
   readonly rows: readonly Row[];
   readonly font: DrawFont;
@@ -156,35 +162,32 @@ function spansOf(model: PdfModel, ask: PrintAsk, line: Line, ink: readonly Rect[
       margin: x0 >= right - 1 || x1 <= left + 1,
     }))
     .filter((s) => s.x1 - s.x0 >= 1);
-  // The page's two margins are one choice, as near as the nearer: the one that holds the note on fewer lines wins.
-  const margin = Math.min(...spans.filter((s) => s.margin).map((s) => s.d));
-  return spans
-    .map((s) => (s.margin ? { ...s, d: margin } : s))
-    .sort((a, b) => a.d - b.d || b.x0 - a.x0);
+  return spans.sort((a, b) => a.d - b.d || b.x0 - a.x0);
 }
 
 /**
- * Whether a ruled line parts `r` from the line a note marks: one across r between it and the line, as a table's next
- * row lies, or one down r's height between it and what the note marks, as the next cell lies. The rule keeps the room
- * between them, so the note keeps no more than off r itself.
+ * The room a note keeps off `r`: CLEAR all round, but not past a ruled line that bounds r, one across its width above
+ * or below it, as a table's rows lie, or one down its height either side, as a row's cells lie. The rule keeps the room
+ * beyond it, so a note in the next cell or row keeps no more than off r itself; one in r's own cell keeps CLEAR.
  */
-function ruledOff(r: Rect, line: Line, target: Rect, strokes: readonly Rect[]): boolean {
-  return strokes.some((s) => {
+function halo(r: Rect, strokes: readonly Rect[]): Rect {
+  let { x0, top, x1, bottom } = grown(r, CLEAR);
+  for (const s of strokes) {
     const across = s.x0 <= r.x0 + 1 && s.x1 >= r.x1 - 1;
     const down = s.top <= r.top + 1 && s.bottom >= r.bottom - 1;
-    const below = s.top >= line.bottom - 0.5 && s.bottom <= r.top + 0.5;
-    const above = s.bottom <= line.top + 0.5 && s.top >= r.bottom - 0.5;
-    const right = s.x0 >= target.x1 - 0.5 && s.x1 <= r.x0 + 0.5;
-    const left = s.x1 <= target.x0 + 0.5 && s.x0 >= r.x1 - 0.5;
-    return (across && (below || above)) || (down && (right || left));
-  });
+    if (across && s.bottom <= r.top + 0.5) top = Math.max(top, s.bottom);
+    if (across && s.top >= r.bottom - 0.5) bottom = Math.min(bottom, s.top);
+    if (down && s.x1 <= r.x0 + 0.5) x0 = Math.max(x0, s.x1);
+    if (down && s.x0 >= r.x1 - 0.5) x1 = Math.min(x1, s.x0);
+  }
+  return { x0, top, x1, bottom };
 }
 
 /**
- * What a printed note keeps clear of on its page: the page's own content grown by CLEAR, but the black box it labels
- * and what that box covers, which its label may touch, and content a ruled line parts from its line, which it only
- * never covers; the ruled lines, which it only never crosses; what it marks; the page's edges; the notes the page
- * keeps; and `taken`, the marks the save already placed there.
+ * What a printed note keeps clear of on its page: the page's own content, its stamps, the answers ao wrote into it and
+ * the notes it keeps, each grown by CLEAR up to the ruled lines that bound it (halo), but the black box it labels and
+ * what that box covers, which its label may touch; the ruled lines, which it only never crosses; what it marks; the
+ * page's edges; and `taken`, the marks the save already placed there.
  */
 function roomOf(model: PdfModel, doc: ObjectDoc, ask: PrintAsk, taken: readonly Rect[]): Room {
   const { page, target } = ask;
@@ -194,19 +197,23 @@ function roomOf(model: PdfModel, doc: ObjectDoc, ask: PrintAsk, taken: readonly 
     r.bottom > line.top - line.pitch - REACH && r.top < line.bottom + line.pitch + REACH;
   const own = ownContent(model, page).filter((r) => near(r) && !(ask.box && within(r, target)));
   const strokes = page.strokes.filter(near);
-  const notes = model.notes.filter((n) => n.page === page.key).map((n) => drawnNote(n.rect));
+  // A printed note draws its text in its box; a sticky note's icon takes the square PDFKit draws.
+  const notes = model.notes
+    .filter((n) => n.page === page.key)
+    .map((n) => (n.kind === "free_text" ? n.rect : drawnNote(n.rect)))
+    .filter(near);
   const ink = [
-    ...own.map((r) => (ruledOff(r, line, target, strokes) ? r : grown(r, CLEAR))),
+    ...[...own, ...notes].map((r) => halo(r, strokes)),
     ...strokes,
     target,
     ...edgesOf(page),
-    ...notes,
     ...taken,
   ];
   return {
     ask,
     line,
     ink,
+    marks: [...notes, ...taken],
     spans: spansOf(model, ask, line, ink),
     rows: rowsOf(page),
     font: printedFont(doc),
@@ -215,9 +222,9 @@ function roomOf(model: PdfModel, doc: ObjectDoc, ask: PrintAsk, taken: readonly 
 
 /**
  * How well a place keeps to what it marks, better first: running beside the fewest other rows, as a box beside a
- * table's row that runs down beside the rows under it reads as about them too; then the nearer span; then on the
- * line's baseline rather than shifted. The save's size keeps each note's best of these (`classWorse`); among places of
- * one size, the fewer lines then wins.
+ * table's row that runs down beside the rows under it reads as about them too; then the nearer span, by its own
+ * distance; then on the line's baseline rather than shifted. The save's size keeps each note's best of these
+ * (`classWorse`); among places of one size, the fewer lines then wins.
  */
 interface Rank {
   readonly d: number;
@@ -228,6 +235,13 @@ interface Rank {
 const classWorse = (a: Rank, b: Rank): number =>
   a.beside - b.beside || a.d - b.d || Number(a.shifted) - Number(b.shifted);
 const worse = (a: Rank, b: Rank): number => classWorse(a, b) || a.lines - b.lines;
+/**
+ * Between the page's two margins, the one that holds the note on fewer lines, the nearer among equals: a margin too
+ * narrow for more than a few words a line is no nearer room than the other margin. Nearer gaps of the line still come
+ * first.
+ */
+const marginWorse = (a: Rank, b: Rank): number =>
+  a.beside - b.beside || Number(a.shifted) - Number(b.shifted) || a.lines - b.lines || a.d - b.d;
 
 /** The rows a box runs beside other than the one it marks, and but the other lines of its paragraph from a margin. */
 function besideOf(room: Room, box: Rect): number {
@@ -238,9 +252,14 @@ function besideOf(room: Room, box: Rect): number {
   ).length;
 }
 
-/** Inside the black box the note labels, in white, centred, where the box holds it at `size`. */
+/** A black box holds one label: a note on it, of the page's or of the save's, keeps out another. */
+const boxHeld = (room: Room): boolean =>
+  room.ask.box && room.marks.some((m) => overlaps(m, room.ask.target));
+
+/** Inside the black box the note labels, in white, centred, where the box holds it at `size` and holds no other note. */
 function inBox(room: Room, size: number): PrintPlace | null {
   const t = room.ask.target;
+  if (boxHeld(room)) return null;
   const laid = layoutsIn(room.font, room.ask.text, size, t.x1 - t.x0 - 2 * INSET, "white").find(
     (l) => l.h <= t.bottom - t.top - 2 * INSET,
   );
@@ -252,6 +271,7 @@ function inBox(room: Room, size: number): PrintPlace | null {
     laid,
     where: "in_box",
     shift: 0,
+    held: false,
   };
 }
 
@@ -305,7 +325,7 @@ function inSpan(room: Room, k: number, size: number): Found | null {
     const where = s.margin ? "margin" : "beside";
     const shift = Math.round(d * 10) / 10;
     if (best === null || worse(rank, best.rank) < 0)
-      best = { place: { box, laid, where, shift }, rank };
+      best = { place: { box, laid, where, shift, held: boxHeld(room) }, rank };
   }
   return best;
 }
@@ -318,14 +338,15 @@ function placeAt(room: Room, size: number): Found | null {
     if (place !== null) return { place, rank };
   }
   let best: Found | null = null;
+  let margin: Found | null = null;
   for (let k = 0; k < room.spans.length; k++) {
     const found = inSpan(room, k, size);
-    if (found !== null && (best === null || worse(found.rank, best.rank) < 0)) best = found;
-    // A place that runs beside no other row is as good as any in a further span.
-    const next = room.spans[k + 1]?.d ?? Infinity;
-    if (best !== null && best.rank.beside === 0 && next > best.rank.d) return best;
+    if (found === null) continue;
+    if (found.place.where === "beside") {
+      if (best === null || worse(found.rank, best.rank) < 0) best = found;
+    } else if (margin === null || marginWorse(found.rank, margin.rank) < 0) margin = found;
   }
-  return best;
+  return margin !== null && (best === null || worse(margin.rank, best.rank) < 0) ? margin : best;
 }
 
 /** How many characters of the note's text, from its start and by whole words, have a place at the least size. */
@@ -342,18 +363,32 @@ function fitting(room: Room): number {
   return words.slice(0, lo).join(" ").length;
 }
 
+/** At the largest size up to `most` at which the note has a place; null where it has none even at the least. */
+function atMost(room: Room, most: number): PrintPlace | null {
+  for (const size of SIZES.filter((s) => s <= most + 0.01)) {
+    const found = placeAt(room, size);
+    if (found !== null) return found.place;
+  }
+  return null;
+}
+
 /**
- * The save's printed notes placed at one size: the largest at which every note takes a place as good as its best at
- * any size, each placed in turn clear of those before it on its page. A note with no place at the least size is
- * refused. `asks` in the order they are placed.
+ * The save's printed notes placed, each in turn clear of those before it on its page. A note on a page whose printed
+ * notes of ao's the save keeps have a size, `kept`, takes that size where it has a place at it, and a smaller one only
+ * where it has none. The others share one size: the largest at which each of them takes a place as good as its best at
+ * any size. A note with no place at the least size is refused. `asks` in the order they are placed.
  */
 export function placeSave(
   model: PdfModel,
   doc: ObjectDoc,
   asks: readonly PrintAsk[],
-): { readonly size: number; readonly placed: readonly (PrintPlace | PrintRefused)[] } {
-  const rooms = asks.map((ask) => roomOf(model, doc, ask, []));
-  const ranks = rooms.map((room) => SIZES.map((size) => placeAt(room, size)?.rank ?? null));
+  kept: ReadonlyMap<PageKey, number> = new Map(),
+): { readonly placed: readonly (PrintPlace | PrintRefused)[] } {
+  const ranks = asks.map((ask) => {
+    if (kept.has(ask.page.key)) return [];
+    const room = roomOf(model, doc, ask, []);
+    return SIZES.map((size) => placeAt(room, size)?.rank ?? null);
+  });
   const best = ranks.map((r) =>
     r.reduce<Rank | null>(
       (b, x) => (x !== null && (b === null || classWorse(x, b) < 0) ? x : b),
@@ -377,11 +412,18 @@ export function placeSave(
     const placed = asks.map((ask, n): PrintPlace | PrintRefused | null => {
       const own = taken.get(ask.page) ?? [];
       const room = roomOf(model, doc, ask, own);
-      const p = best[n] === null ? null : (placeAt(room, size)?.place ?? null);
+      const most = kept.get(ask.page.key);
+      const p =
+        most !== undefined
+          ? atMost(room, most)
+          : best[n] === null
+            ? null
+            : (placeAt(room, size)?.place ?? null);
       if (p !== null) taken.set(ask.page, [...own, p.box]);
-      return p ?? (last || best[n] === null ? { fits: fitting(room), of: ask.text.length } : null);
+      const refused = last || best[n] === null || most !== undefined;
+      return p ?? (refused ? { fits: fitting(room), of: ask.text.length } : null);
     });
-    if (placed.every((p): p is PrintPlace | PrintRefused => p !== null)) return { size, placed };
+    if (placed.every((p): p is PrintPlace | PrintRefused => p !== null)) return { placed };
   }
   throw new Error("the least size placed no save");
 }

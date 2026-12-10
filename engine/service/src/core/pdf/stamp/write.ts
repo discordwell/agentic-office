@@ -17,7 +17,7 @@ import {
 import { pageTree, type PageStamp, type PdfModel } from "../read/index.ts";
 import type { NoteStep } from "../notes/marks.ts";
 import { printedFont } from "../notes/printed.ts";
-import { planAnswers, type AnswerBuilt, type AnswerPlan } from "../answer/write.ts";
+import { answeredModel, type AnswerBuilt, type AnswerPlan } from "../answer/write.ts";
 import { openingStream, pageAfter, stampMark, type Draw } from "./page.ts";
 import { faultAt, moveOf, placeStamp } from "./place.ts";
 import { partsOf } from "./read.ts";
@@ -114,6 +114,8 @@ interface Plan {
   readonly gone: Set<PageStamp>;
   readonly draws: Map<PageKey, Draw[]>;
   readonly stamped: StampBuilt[];
+  /** The boxes the turn's notes hold on each page, which its stamps keep clear of as of the page's own text. */
+  readonly notes: ReadonlyMap<PageKey, readonly Rect[]>;
 }
 
 const add = <K, V>(m: Map<K, V[]>, k: K, v: V): void => {
@@ -136,7 +138,10 @@ function stampOne(
   const printed = new Map<PageKey, { text: string; draw: Draw }>();
   const faults: StampFault[] = [];
   const fonts = new Map<string, { pages: number[]; font: string; was: string }>();
-  const holdsOf = (key: PageKey): Rect[] => (p.draws.get(key) ?? []).map((d) => d.box);
+  const holdsOf = (key: PageKey): Rect[] => [
+    ...(p.draws.get(key) ?? []).map((d) => d.box),
+    ...(p.notes.get(key) ?? []),
+  ];
   const goneOf = (key: PageKey): Rect[] =>
     (model.pages.find((x) => x.key === key)?.stamps ?? [])
       .filter((x) => p.gone.has(x))
@@ -218,24 +223,28 @@ export interface PageMarksBuilt {
 }
 
 /**
- * The turn's stamps and answers on its base (core/pdf/answer), the first of their new objects being the `k`th new
- * object of the update, over the notes' `changes`: a page whose /Annots the notes write takes their keys in the same
- * change.
+ * The turn's stamps and its planned answers (core/pdf/answer) on its base, the first of their new objects being the
+ * `k`th new object of the update, over the notes' `changes`: a page whose /Annots the notes write takes their keys in
+ * the same change. A stamp keeps clear of the turn's answers and of `notes`, the boxes its notes hold on each page.
  */
 export function buildPageMarks(
   doc: ObjectDoc,
   model: PdfModel,
   steps: readonly NoteStep[],
   k: number,
-  changes: readonly ObjectChange[],
+  turn: {
+    readonly changes: readonly ObjectChange[];
+    readonly answers: AnswerPlan;
+    readonly notes: ReadonlyMap<PageKey, readonly Rect[]>;
+  },
 ): PageMarksBuilt | string {
-  const answers = planAnswers(doc, model, steps);
-  if (typeof answers === "string") return answers;
+  const { changes, answers } = turn;
   const ours = steps.filter(isStamp);
   if (ours.length === 0 && answers.built.length === 0)
     return { changes: [...changes], stamped: [], answered: [] };
   const no = (key: PageKey): number => model.pages.findIndex((x) => x.key === key) + 1;
-  const plan: Plan = { gone: new Set(), draws: new Map(), stamped: [] };
+  const plan: Plan = { gone: new Set(), draws: new Map(), stamped: [], notes: turn.notes };
+  const shown = answeredModel(model, answers);
   const outs: Out[] = [];
   for (const s of ours.filter((x) => x.note.op === "unstamp")) {
     const hits = taken(model, s.note.stamp, plan.gone);
@@ -250,7 +259,7 @@ export function buildPageMarks(
         !o.used && o.step.note.stamp.at === spec.at && spec.pages.some((key) => o.hits.has(key)),
     );
     if (out !== undefined) out.used = true;
-    stampOne(doc, model, s, out, plan);
+    stampOne(doc, shown, s, out, plan);
   }
   for (const o of outs) {
     const spec = o.step.note.stamp;

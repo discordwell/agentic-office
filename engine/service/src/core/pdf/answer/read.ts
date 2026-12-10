@@ -3,6 +3,7 @@
 // characters the page's lines leave out as a stamp's are, so the page reads, and finds its places, as it did.
 import type { ObjRef, Rect } from "@agentic-office/types";
 import type { PageAnswer } from "../read/model.ts";
+import type { PlaceFound } from "../read/places.ts";
 import { toDisplayPoint, type PageNode } from "../read/pages.ts";
 import { textString } from "../read/values.ts";
 import type { Run, Section } from "../stamp/walk.ts";
@@ -32,7 +33,8 @@ function inkOf(page: PageNode, r: Run): Rect {
   };
 }
 
-const union = (rs: readonly Rect[], or: Rect): Rect =>
+/** The box that holds every one of `rs`; `or` when there is none. */
+export const union = (rs: readonly Rect[], or: Rect): Rect =>
   rs.length === 0
     ? or
     : {
@@ -80,6 +82,26 @@ const same = (a: Rect, b: Rect): boolean =>
   Math.abs(a.x1 - b.x1) <= 1 &&
   Math.abs(a.top - b.top) <= 1 &&
   Math.abs(a.bottom - b.bottom) <= 1;
+
+/**
+ * The places a page's answers are read in: the page's places, `all` of them on a form with no fields and else those
+ * that hold an answer, with a box of its own for an answer whose place the page no longer prints as one, named by no
+ * words, so that every answer ao wrote reads back as a value a save can change or take out. Top to bottom, then left
+ * to right.
+ */
+export function answeredPlaces(
+  found: readonly PlaceFound[],
+  answers: readonly PageAnswer[],
+  o: { readonly body: number; readonly all: boolean },
+): PlaceFound[] {
+  const held = (r: Rect): boolean => answers.some((a) => same(a.box, r));
+  const own = answers
+    .filter((a) => !found.some((p) => same(p.rect, a.box)))
+    .map((a) => ({ kind: "box" as const, rect: a.box, cells: [], label: "", size: o.body }));
+  return [...found.filter((p) => o.all || held(p.rect)), ...own].sort(
+    (a, b) => a.rect.top - b.rect.top || a.rect.x0 - b.rect.x0,
+  );
+}
 
 /** Each answer given the place whose box it names; null where the page finds no such place. */
 export function placedAnswers(

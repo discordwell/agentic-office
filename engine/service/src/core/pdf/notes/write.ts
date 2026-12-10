@@ -49,9 +49,15 @@ import { NOTE_AFTER, NOTE_BOX, NOTE_IN, NOTE_ON } from "./names.ts";
 import { ICON } from "./place.ts";
 import type { PrintPlace } from "./printed-place.ts";
 import { editedOf, printedPlan, type Edited, type Unplaced } from "./printed-plan.ts";
-import { printedDa, printedResources, printedStream, type PrintedLayout } from "./printed.ts";
+import {
+  printedDa,
+  printedResources,
+  printedStream,
+  turnedKeys,
+  type PrintedLayout,
+} from "./printed.ts";
 import { REPLY_AP, REPLY_BLUE } from "./reply.ts";
-import type { AnswerBuilt } from "../answer/write.ts";
+import { answeredModel, planAnswers, type AnswerBuilt } from "../answer/write.ts";
 import { buildPageMarks, type StampBuilt } from "../stamp/write.ts";
 import { userBox, userQuads } from "./space.ts";
 
@@ -163,13 +169,14 @@ function stickyObjects(
   return [annot, pop, icon].map((value) => ({ ref: "new", value, why: "note" }));
 }
 
-/** A printed note's text drawing, in its own space. */
-function printedAp(doc: ObjectDoc, laid: PrintedLayout): PdfValue {
+/** A printed note's text drawing, in its own space, upright as its page is shown. */
+function printedAp(doc: ObjectDoc, page: PageModel, laid: PrintedLayout): PdfValue {
   return pdfStream(
     [
       ["Type", pdfName("XObject")],
       ["Subtype", pdfName("Form")],
       ["BBox", pdfArray([0, 0, laid.w, laid.h].map(pdfNum))],
+      ...turnedKeys(page),
       ...printedResources(),
     ],
     latin1Bytes(printedStream(doc, laid)),
@@ -183,9 +190,9 @@ interface Look {
   readonly frame: readonly [string, PdfValue][];
 }
 const NO_BORDER: [string, PdfValue] = ["BS", pdfDict([["W", pdfNum(0)]])];
-const printedLook = (doc: ObjectDoc, laid: PrintedLayout): Look => ({
+const printedLook = (doc: ObjectDoc, page: PageModel, laid: PrintedLayout): Look => ({
   da: printedDa(laid.size, laid.ink),
-  ap: printedAp(doc, laid),
+  ap: printedAp(doc, page, laid),
   frame: [NO_BORDER],
 });
 
@@ -283,11 +290,11 @@ function objectsOf(
       doc,
       at,
       { ...s, note: s.note },
-      { da: printedDa(p.inside.size), ...insideLook(doc, p.t.place, p.inside) },
+      { da: printedDa(p.inside.size), ...insideLook(doc, page, p.t.place, p.inside) },
       k,
     );
   if (p.laid !== null && s.note.op === "note")
-    return printedObjects(doc, at, { ...s, note: s.note }, printedLook(doc, p.laid), k);
+    return printedObjects(doc, at, { ...s, note: s.note }, printedLook(doc, page, p.laid), k);
   const icon = { ...b, x1: b.x0 + ICON, bottom: b.top + ICON };
   const after = s.note.op === "note" && "after" in s.note.on && s.note.on.after === true;
   const where: Where = {
@@ -325,7 +332,7 @@ function editOne(
   if (inside !== null) return { changes: inside, said: null };
   if (printed === undefined) return { changes: [{ ref, value, why: "edit_note" }], said: null };
   const { e, p } = printed;
-  const look = printedLook(doc, p.laid);
+  const look = printedLook(doc, page, p.laid);
   const keyed: [string, PdfValue][] = [
     ["Rect", pdfArray(userBox(page, p.box).map(pdfNum))],
     ["AP", pdfDict([["N", pdfRef(newRef(doc, k))]])],
@@ -343,8 +350,9 @@ function editOne(
 
 /**
  * The turn's notes on its base, the first of their new objects being the `k`th new object of the update. A change or a
- * removal names a note the base holds; the last change of a note wins, and a removal over a change. A printed note
- * the save cannot place on the line it marks stops the build, named with how much of its text would fit.
+ * removal names a note the base holds; the last change of a note wins, and a removal over a change. The notes keep
+ * clear of the answers the turn writes, and its stamps of both. A printed note the save cannot place on the line it
+ * marks stops the build, named with how much of its text would fit.
  */
 export function buildNotes(
   doc: ObjectDoc,
@@ -355,6 +363,9 @@ export function buildNotes(
   const taken = changedOrRemoved(doc, model, steps);
   if (typeof taken === "string") return taken;
   const { removed, edits, effect } = taken;
+  const answers = planAnswers(doc, model, steps);
+  if (typeof answers === "string") return answers;
+  const shown = answeredModel(model, answers);
   const changes: ObjectChange[] = [];
   const added: NotesBuilt["added"][number][] = [];
   const addedOn = new Map<PageKey, PdfValue[]>();
@@ -363,15 +374,24 @@ export function buildNotes(
     ...steps.flatMap((s) => (s.note.op === "note" ? [{ ...s, note: s.note }] : [])),
     ...steps.flatMap((s) => (s.note.op === "reply" ? [{ ...s, note: s.note }] : [])),
   ];
-  const targets = targetsOf(model, adds);
+  const targets = targetsOf(shown, adds);
   if (typeof targets === "string") return targets;
   const edited = [...edits]
     .filter(([ref]) => !removed.has(ref))
-    .flatMap(([ref, s]) => editedOf(model, ref, s) ?? []);
+    .flatMap(([ref, s]) => editedOf(shown, ref, s) ?? []);
   const gone = new Set([...removed, ...edited.map((e) => e.ref)]);
-  const plan = printedPlan(doc, model, targets, edited, gone);
+  const plan = printedPlan(doc, shown, targets, edited, gone);
   if ("unplaced" in plan) return plan;
-  const placed = placeAll(doc, model, targets, removed, plan.added);
+  const placed = placeAll(doc, shown, targets, removed, plan.added);
+  const held = new Map<PageKey, Rect[]>();
+  const hold = (key: PageKey, box: Rect): void => {
+    held.set(key, [...(held.get(key) ?? []), box]);
+  };
+  for (const p of placed.values()) hold(p.t.page.key, p.place.box);
+  for (const e of edited) {
+    const p = plan.edited.get(e.ref);
+    if (p !== undefined) hold(e.ask.page.key, p.box);
+  }
   for (const s of adds) {
     const p = placed.get(s.op);
     if (p === undefined) return `op ${s.op} was not placed`;
@@ -406,7 +426,7 @@ export function buildNotes(
     const c = annotsChange(doc, page, removed, addedOn.get(page.key) ?? []);
     if (c !== null) changes.push(c);
   }
-  const marks = buildPageMarks(doc, model, steps, k, changes);
+  const marks = buildPageMarks(doc, model, steps, k, { changes, answers, notes: held });
   if (typeof marks === "string") return marks;
   const { stamped, answered } = marks;
   return { changes: marks.changes, effect, added, moved, stamped, answered };

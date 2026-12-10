@@ -27,7 +27,7 @@ import type { DrawFont } from "../fill/fonts.ts";
 import { wrap } from "../fill/layout.ts";
 import type { PageModel, PagePlace, PdfModel } from "../read/index.ts";
 import { placeNamed } from "./names.ts";
-import { balanced, printedDa, printedFont, printedResources, wide } from "./printed.ts";
+import { balanced, printedDa, printedFont, printedResources, turnedKeys, wide } from "./printed.ts";
 
 /** The smallest size an answer is written at, and the step down to it. */
 const LEAST = 6;
@@ -179,6 +179,7 @@ export function overflowOf(doc: ObjectDoc, model: PdfModel, op: PdfOp): RefusalR
 /** A note's appearance inside its place, and the keys that draw it with no border, as typed onto the page. */
 export function insideLook(
   doc: ObjectDoc,
+  page: PageModel,
   place: PagePlace,
   laid: InsideLayout,
 ): { readonly ap: PdfValue; readonly frame: [string, PdfValue][] } {
@@ -188,6 +189,7 @@ export function insideLook(
       ["Type", pdfName("XObject")],
       ["Subtype", pdfName("Form")],
       ["BBox", pdfArray([0, 0, r.x1 - r.x0, r.bottom - r.top].map(pdfNum))],
+      ...turnedKeys(page),
       ...printedResources(),
     ],
     latin1Bytes(insideContent(doc, place, laid)),
@@ -223,7 +225,7 @@ export function insideEdit(
   const ap = withKey(e.value, "AP", pdfDict([["N", pdfRef(newRef(doc, k))]]));
   const da = pdfStr(latin1Bytes(printedDa(laid.size)));
   return [
-    { ref: "new", value: insideLook(doc, place, laid).ap, why: "note" },
+    { ref: "new", value: insideLook(doc, e.page, place, laid).ap, why: "note" },
     { ref: e.ref, value: withKey(ap, "DA", da), why: "edit_note" },
   ];
 }

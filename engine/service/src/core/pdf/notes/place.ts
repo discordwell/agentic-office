@@ -84,9 +84,9 @@ export const drawnNote = (r: Rect): Rect => ({
 });
 
 /**
- * The page's printed text and stamps, every field's box, its filled shapes, its black boxes and its drawn lines: what
- * parts a page's rows and lines, so a mark across them from its target reads as about another one. A black box drawn
- * as thin strips and a table's grid lines count, so no note covers them.
+ * The page's printed text, stamps and answers, every field's box, its filled shapes, its black boxes and its drawn
+ * lines: what parts a page's rows and lines, so a mark across them from its target reads as about another one. A black
+ * box drawn as thin strips and a table's grid lines count, so no note covers them.
  */
 function wallsOn(model: PdfModel, page: PageModel, lead = LEAD): Rect[] {
   // PDFium's character boxes are the glyphs' own; a reader's line is taller, by about a fifth of the size each way.
@@ -103,9 +103,10 @@ function wallsOn(model: PdfModel, page: PageModel, lead = LEAD): Rect[] {
   );
   // A shaded bar or box is drawn content too: a printed note set on one reads as part of the form.
   const dark = page.darkBoxes.map((b) => b.rect);
-  // A stamp is printed text too, though the page's lines leave it out (read/page-read.ts).
-  const stamps = page.stamps.map((s) => s.rect);
-  return [...text, ...stamps, ...boxes, ...page.fills, ...dark, ...page.strokes];
+  // A stamp and an answer ao wrote into a place are printed text too, though the page's lines leave them out
+  // (read/page-read.ts).
+  const ours = [...page.stamps.map((s) => s.rect), ...page.answers.map((a) => a.ink)];
+  return [...text, ...ours, ...boxes, ...page.fills, ...dark, ...page.strokes];
 }
 
 /** The walls and the page's images short of a scan: what the margins lie outside of; `lead` 0 keeps text to its glyphs. */
