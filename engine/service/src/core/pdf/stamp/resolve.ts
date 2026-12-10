@@ -1,6 +1,8 @@
 // A stamp item of pdf.annotate as its op: its pages as keys, its size, and its text checked against what a stamp can
-// draw. A file that declares PDF/A refuses it, since its font is not embedded; the rights gate is resolveNotes's. An
-// unstamp names a stamp the turn's base holds.
+// draw. A file that declares PDF/A refuses it, since its font is not embedded; the rights gate is resolveNotes's. A page
+// whose content restores a graphics state it never saved refuses it (stampRefused, with the base's objects): the "q" a
+// stamp sets before the page's content would answer that restore and change how the page draws. An unstamp names a
+// stamp the turn's base holds.
 import {
   endingNumber,
   STAMP_SIZE,
@@ -9,13 +11,30 @@ import {
   type RefusalReason,
 } from "@agentic-office/contracts";
 import { parsePages, type PageKey, type PdfOp } from "@agentic-office/types";
+import type { ObjectDoc } from "../objects/index.ts";
 import type { PdfModel } from "../read/index.ts";
 import { unprintable } from "../notes/printed.ts";
+import { ownData } from "./page.ts";
+import { balanceOf } from "./walk.ts";
 
-const issue = (i: number, key: string, problem: string, expected: string): RefusalReason => ({
+const issue = (
+  i: number,
+  key: string,
+  problem: string,
+  expected: string,
+  didYouMean: string | null = null,
+): RefusalReason => ({
   code: "invalid_input",
-  issues: [{ path: `items[${i}].${key}`, problem, expected, didYouMean: null }],
+  issues: [{ path: `items[${i}].${key}`, problem, expected, didYouMean }],
 });
+
+type Why = Extract<ReturnType<typeof parsePages>, { readonly ok: false }>["why"];
+const WHY: Readonly<Record<Why, (given: string, count: number) => string>> = {
+  empty: () => "its pages are empty",
+  syntax: (g, n) => `its pages, "${g}", are not page numbers from 1 to ${n}`,
+  reversed: (g) => `its pages, "${g}", run backwards`,
+  beyond_document: (g, n) => `its pages, "${g}", go past the file's last page, ${n}`,
+};
 
 /** The page keys `pages` names: "all", or a list as "1,4,7-9". */
 function pagesOf(
@@ -31,8 +50,9 @@ function pagesOf(
     return issue(
       i,
       `${key}.pages`,
-      `"${pages}" names no pages of the file`,
-      `"all", or pages from 1 to ${count} as "1,4,7-9"`,
+      WHY[parsed.why](pages, count),
+      `all pages, or pages from 1 to ${count}`,
+      parsed.didYouMean,
     );
   const numbers = parsed.spans.flatMap((s) =>
     Array.from({ length: s.last - s.first + 1 }, (_, k) => s.first + k),
@@ -46,26 +66,59 @@ function unfit(model: PdfModel, s: PdfStampInput, i: number, key: string): Refus
     return issue(
       i,
       key,
-      `cannot be used: the file declares PDF/A-${model.meta.pdfa}, which requires every font in it embedded, and a stamp's font is not`,
-      "a printed note, or no stamp",
+      `the file declares PDF/A-${model.meta.pdfa}, which needs every font in it embedded, and a stamp's font, Helvetica, is not`,
+      "a note whose text opens on screen (a PDF/A file takes no printed note either), or no stamp",
     );
   const missing = unprintable(s.text);
   if (missing.length > 0)
     return issue(
       i,
       `${key}.text`,
-      `holds ${missing.map((c) => `"${c}"`).join(", ")}, which a stamp's font cannot draw`,
-      "the text without those characters",
+      `its text holds ${missing.map((c) => `"${c}"`).join(", ")}, which a stamp's font, Helvetica, cannot draw`,
+      "the text without them",
     );
   if (/[\r\n]/u.test(s.text))
-    return issue(i, `${key}.text`, "holds a line break", "one line of text");
+    return issue(i, `${key}.text`, "its text holds a line break", "one line of text");
   if (s.numbered === true && endingNumber(s.text) === null)
     return issue(
       i,
       `${key}.text`,
-      "is numbered but does not end with a number",
-      'the first page\'s text ending with its number, as "ABC-000101"',
+      "it is numbered, and its text does not end with a number",
+      'a text that ends with the first page\'s number, as "ABC-000101", or no numbered',
     );
+  if (s.size !== undefined && (s.size < 4 || s.size > 72))
+    return issue(
+      i,
+      `${key}.size`,
+      `its size, ${s.size} pt, is not from 4 to 72 pt`,
+      "a size from 4 to 72 pt",
+    );
+  return null;
+}
+
+/**
+ * Why a stamp op of a call cannot be printed on the turn's base, `doc` read as `base`: one of its pages restores in
+ * its content a graphics state it never saved. Op `i` is item `i` of the call.
+ */
+export function stampRefused(
+  doc: ObjectDoc,
+  base: PdfModel,
+  ops: readonly PdfOp[],
+): RefusalReason | null {
+  for (const [i, op] of ops.entries()) {
+    if (op.op !== "stamp") continue;
+    for (const key of op.stamp.pages) {
+      const n = base.pages.findIndex((p) => p.key === key);
+      const page = base.pages[n];
+      if (page === undefined || !balanceOf(ownData(doc, doc.get(page.ref))).under) continue;
+      return issue(
+        i,
+        "stamp.pages",
+        `page ${n + 1}'s content restores a graphics state it never saved, so a stamp printed on it would change how the page draws`,
+        `pages without page ${n + 1}`,
+      );
+    }
+  }
   return null;
 }
 
@@ -100,15 +153,15 @@ export function stampOp(
       return issue(
         i,
         "unstamp",
-        `names "${texts[k] ?? ""}" at the ${s.at} of page ${n}, and the page has no such stamp`,
+        `it names "${texts[k] ?? ""}" at the ${s.at} of page ${n}, and the page has no such stamp`,
         "a stamp the file has, as a read lists it",
       );
     if (hit.in === null)
       return issue(
         i,
         "unstamp",
-        `names a stamp on page ${n} that the page draws across two of its content streams, which ao does not cut`,
-        "leave it",
+        `it names a stamp on page ${n} that the page draws across two of its content streams, which ao does not cut`,
+        "no unstamp: leave it",
       );
   }
   return { op: "unstamp", stamp };

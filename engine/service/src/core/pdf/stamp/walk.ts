@@ -5,7 +5,7 @@
 import type { ObjRef } from "@agentic-office/types";
 import { placedTokens, type PlacedToken, type Token } from "../fill/decode.ts";
 import { fontFrom, type DrawFont } from "../fill/fonts.ts";
-import { dictOf, nameOf, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { arrayOf, dictOf, nameOf, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { at, numbers } from "../read/values.ts";
 
 type Matrix = readonly [number, number, number, number, number, number];
@@ -25,7 +25,10 @@ const point = (m: Matrix, x: number, y: number): { x: number; y: number } => ({
   y: m[1] * x + m[3] * y + m[5],
 });
 
-/** A run of text one show operator draws: its characters, its baseline's ends in user space, its size as drawn. */
+/**
+ * A run of text one show operator draws: its characters, its baseline's ends in user space, its size as drawn, and its
+ * font as the resources it was drawn with hold it.
+ */
 export interface Run {
   readonly text: string;
   readonly from: { readonly x: number; readonly y: number };
@@ -33,12 +36,17 @@ export interface Run {
   readonly size: number;
   readonly ascent: number;
   readonly descent: number;
+  readonly font: { readonly name: string; readonly entry: PdfValue };
 }
 
-/** One pagination section of the content: where it starts and ends, by stream and byte, and what it draws. */
+/**
+ * One pagination section of the content: where it starts and ends, by stream and byte, the page edges its /Attached
+ * names (Top, Bottom, Left, Right), and what it draws.
+ */
 export interface Section {
   readonly start: { readonly stream: number; readonly at: number };
   end: { readonly stream: number; readonly at: number } | null;
+  readonly attached: readonly string[];
   readonly runs: Run[];
   /** It paints a path, an image or a shading, or shows text no one can see or no font of it reads. */
   painted: boolean;
@@ -97,6 +105,18 @@ function isPagination(doc: ObjectDoc, ops: readonly Token[], resources: PdfValue
   );
 }
 
+/** The page edges a pagination BDC's /Attached names: in its inline properties, or in its resources' property list. */
+function attachedOf(doc: ObjectDoc, ops: readonly Token[], resources: PdfValue | null): string[] {
+  const rest = ops.slice(1);
+  const named = rest.length === 1 && rest[0]?.t === "name" ? rest[0].v : null;
+  if (named !== null) {
+    const listed = at(doc, at(doc, at(doc, resources, "Properties"), named), "Attached");
+    return (arrayOf(listed) ?? []).flatMap((v) => (v.t === "name" ? [v.v] : []));
+  }
+  const list = rest.find((_, k) => rest[k - 1]?.t === "name" && rest[k - 1]?.v === "Attached");
+  return list?.t === "array" ? list.v.flatMap((t) => (t.t === "name" ? [t.v] : [])) : [];
+}
+
 /** The fonts of a resources dictionary, each read once. */
 function fontsOf(doc: ObjectDoc, resources: PdfValue | null): (name: string) => DrawFont | null {
   const cache = new Map<string, DrawFont | null>();
@@ -153,6 +173,7 @@ function show(w: Walk, parts: readonly Token[]): void {
     size,
     ascent: font.ascent / 1000,
     descent: font.descent / 1000,
+    font: { name: font.name, entry: font.entry },
   });
 }
 
@@ -236,7 +257,13 @@ function operate(
     if (w.open !== null) w.open.painted = true;
   } else if (stream >= 0 && (op === "BDC" || op === "BMC")) {
     if (w.depth === 0 && op === "BDC" && isPagination(w.doc, tokens, w.resources))
-      w.open = { start: { stream, at: ops[0]?.at ?? 0 }, end: null, runs: [], painted: false };
+      w.open = {
+        start: { stream, at: ops[0]?.at ?? 0 },
+        end: null,
+        attached: attachedOf(w.doc, tokens, w.resources),
+        runs: [],
+        painted: false,
+      };
     w.depth++;
   } else if (stream >= 0 && op === "EMC") {
     w.depth = Math.max(0, w.depth - 1);
@@ -310,4 +337,33 @@ export function sectionsOf(
   for (const [k, d] of data.entries())
     if (d instanceof Uint8Array) walkTokens(w, placedTokens(d), k, 0);
   return w.sections;
+}
+
+/**
+ * What content drawn in order leaves open at its end, in the order it opened them: graphics states it saved and did
+ * not restore ("q"), marked-content sequences it began and did not end ("BDC"); and whether it restores a state it
+ * never saved, which a "q" set before it would then answer, changing how the page draws.
+ */
+export interface Balance {
+  readonly open: readonly ("q" | "BDC")[];
+  readonly under: boolean;
+}
+
+export function balanceOf(data: readonly Uint8Array[]): Balance {
+  const open: ("q" | "BDC")[] = [];
+  let under = false;
+  const close = (kind: "q" | "BDC"): boolean => {
+    const k = open.lastIndexOf(kind);
+    if (k >= 0) open.splice(k, 1);
+    return k >= 0;
+  };
+  for (const d of data)
+    for (const { token } of placedTokens(d)) {
+      if (token.t !== "op") continue;
+      if (token.v === "q") open.push("q");
+      else if (token.v === "Q") under = !close("q") || under;
+      else if (token.v === "BDC" || token.v === "BMC") open.push("BDC");
+      else if (token.v === "EMC") close("BDC");
+    }
+  return { open, under };
 }

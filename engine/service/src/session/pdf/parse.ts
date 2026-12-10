@@ -13,6 +13,7 @@ import type {
 import type { DraftRev, OpId } from "@agentic-office/types";
 import { resolveFill } from "../../core/pdf/fill/index.ts";
 import { resolveNotes } from "../../core/pdf/notes/index.ts";
+import { stampRefused } from "../../core/pdf/stamp/resolve.ts";
 import type { PdfCall, PdfView } from "./types.ts";
 
 type Input = Readonly<Record<string, unknown>>;
@@ -36,6 +37,8 @@ export function parsePdfCall(
     const notes = input as unknown as PdfAnnotateInput;
     const r = resolveNotes(view.state.model, view.base.model, notes, arm.view);
     if (!r.ok) return { ok: false, reason: r.reason };
+    const page = stampRefused(view.base.doc, view.base.model, r.ops);
+    if (page !== null) return { ok: false, reason: page };
     const note = notes.note === undefined ? {} : { note: notes.note };
     return {
       ok: true,
