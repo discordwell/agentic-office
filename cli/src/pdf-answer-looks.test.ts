@@ -1,6 +1,6 @@
 // An answer written into a form with no fields looks written in by hand: its text keeps from its box's sides a share
-// of the box's height, a short value in a box sized for a few characters sits in its middle, and a long value wraps
-// at words into lines of about even length.
+// of the box's smaller side, which gives way before the text is set smaller, a short value in a box sized for a few
+// characters sits in its middle, and a long value wraps at words into lines of about even length.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -88,6 +88,10 @@ function answer(file: string, contents: string): Written | null {
 
 /** Helvetica's width of "2", in thousandths of its size (its AFM). */
 const TWO = 556;
+/** Helvetica's widths in thousandths (its AFM) of the characters the count column's answers use. */
+const WIDTHS: Readonly<Record<string, number>> = { ",": 278, A: 667, B: 667 };
+const widthOf = (s: string, size: number): number =>
+  (Array.from(s).reduce((n, c) => n + (WIDTHS[c] ?? TWO), 0) * size) / 1000;
 const LONG =
   "I would be glad to take a raised bed instead of a half plot if one is offered, as it would be easier on my knee.";
 
@@ -116,4 +120,43 @@ it("writes each answer as a person filling the form would: padded, a rank centre
   expect(lengths.length).toBe(2);
   expect(Math.min(...lengths)).toBeGreaterThanOrEqual(0.8 * Math.max(...lengths));
   expect((notes?.lines[0]?.x ?? 0) - NOTES[0]).toBeGreaterThanOrEqual((NOTES[3] - NOTES[1]) / 5);
+});
+
+/** Answer boxes taller than wide in a count column, each labelled at 10 pt: its label, its corners, its answer. */
+const COLUMN: readonly (readonly [string, Box, string])[] = [
+  ["Quantity", [190, 660, 224, 696], "1,250"],
+  ["Units", [190, 600, 210, 624], "12"],
+  ["Code", [190, 552, 220, 582], "AB1"],
+  ["Bay", [190, 488, 210, 528], "3"],
+];
+
+it("keeps an answer at the printed text's size in a box taller than wide, its padding giving way first", async () => {
+  const drawn = COLUMN.flatMap(([label, [x0, y0, x1, y1]]) => [
+    text(72, (y0 + y1) / 2 - 3.5, label),
+    `${x0} ${y0} ${x1 - x0} ${y1 - y0} re S`,
+  ]);
+  const file = written(
+    "Count.pdf",
+    pdfBytes([
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+      stream("", ["0.75 w", ...drawn].join("\n")),
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ]),
+  );
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  setValues(file, Object.fromEntries(COLUMN.map(([label, , value]) => [label, value])));
+  const said = await runAo(["save", file], {});
+  expect(said.text).not.toMatch(/not written/iu);
+  expect(said.exit).toBe(0);
+  // Each answer fits its box at the labels' 10 pt with 3 pt to each side, so no padding sets it smaller.
+  for (const [label, [x0, , x1], value] of COLUMN) {
+    expect(x1 - x0 - widthOf(value, 10), label).toBeGreaterThanOrEqual(6);
+    const a = answer(file, value);
+    expect(a?.size, label).toBe(10);
+    const left = a?.lines[0]?.x ?? 0;
+    expect(left, label).toBeGreaterThanOrEqual(x0);
+    expect(left + widthOf(value, 10), label).toBeLessThanOrEqual(x1);
+  }
 });

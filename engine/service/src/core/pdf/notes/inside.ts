@@ -1,10 +1,10 @@
 // A printed note written inside a place a page prints for an answer, as a typewriter note (/IT /FreeTextTypeWriter)
 // with no border and no ground, laid out as a person filling the form writes: a box's text padded by a share of its
-// height, at the size of the printed words beside it, or smaller to fit, down to 6 pt, on as many lines as its height
-// holds, wrapped at words into lines of about even length; a short value in a box sized for a few characters in its
-// middle; a row of character boxes one character to a box; a tick square a cross. A
-// value that fits nowhere inside is refused with how much fits, so no answer is drawn over its place's edges. An
-// answer to a form with no fields goes in its place, not in a bordered note beside its label.
+// smaller side, at the size of the printed words beside it, or smaller to fit, down to 6 pt, on as many lines as its
+// height holds, wrapped at words into lines of about even length; a short value in a box sized for a few characters
+// in its middle; a row of character boxes one character to a box; a tick square a cross. A value that fits nowhere
+// inside is refused with how much fits, so no answer is drawn over its place's edges. An answer to a form with no
+// fields goes in its place, not in a bordered note beside its label.
 import type { NoteModel, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, NotePlace, ObjRef, PageKey, PdfOp } from "@agentic-office/types";
 import {
@@ -34,10 +34,12 @@ const LEAST = 6;
 const STEP = 0.5;
 const LEADING = 1.15;
 /**
- * Between a box's text and its sides, as a share of the box's height, as a person writing in it leaves: about 3 pt in
- * a table's row, 6 pt in a box a line and a half high; never more than the printed text's size.
+ * Between a box's text and its sides, as a share of the box's smaller side, as a person writing in it leaves: about 3
+ * pt in a table's row, 6 pt in a box a line and a half high; never more than the text's size. It gives way, down to
+ * PAD_LEAST, before the text is set smaller or refused.
  */
 const PAD_SHARE = 1 / 4;
+const PAD_LEAST = 3;
 /** A box whose inside holds at most this many figures at its value's size is sized for a few characters. */
 const FEW = 16;
 /** Helvetica's cap height, in thousandths. */
@@ -88,20 +90,31 @@ function balanced(font: DrawFont, text: string, size: number, room: number): str
 }
 
 /**
- * The text on the fewest lines the box holds, at the largest size whose words each fit its width less its padding;
- * a value of one line in a box sized for a few characters, set in its middle.
+ * The text on the fewest lines the box holds, at the largest size whose words each fit its width less its padding,
+ * the padding as wide as lets it fit; a value of one line in a box sized for a few characters, set in its middle.
  */
 function textIn(font: DrawFont, place: PagePlace, text: string): InsideLayout | null {
   const [w, h] = [place.rect.x1 - place.rect.x0, place.rect.bottom - place.rect.top];
-  const pad = Math.min(place.size, h * PAD_SHARE);
-  const room = w - 2 * pad;
   const words = text.split(/\s+/u).filter((x) => x !== "");
+  const fits = (size: number, pad: number): boolean => {
+    const room = w - 2 * pad;
+    if (words.some((x) => wide(font, x, size) > room)) return false;
+    return wrap(font, text, size, room).length * size * LEADING <= h - 2;
+  };
   for (const size of sizesFrom(Math.min(place.size, (h - 2) / LEADING))) {
-    if (words.some((x) => wide(font, x, size) > room)) continue;
+    const most = Math.min(size, Math.min(w, h) * PAD_SHARE);
+    let [lo, hi] = [Math.min(most, PAD_LEAST), most];
+    if (!fits(size, lo)) continue;
+    if (fits(size, hi)) lo = hi;
+    while (hi - lo > 0.25) {
+      const mid = (lo + hi) / 2;
+      if (fits(size, mid)) lo = mid;
+      else hi = mid;
+    }
+    const room = w - 2 * lo;
     const lines = balanced(font, text, size, room);
-    if (lines.length * size * LEADING > h - 2) continue;
     const centred = lines.length === 1 && room <= FEW * wide(font, "0", size);
-    return { kind: "text", lines, size, pad, centred };
+    return { kind: "text", lines, size, pad: lo, centred };
   }
   return null;
 }
