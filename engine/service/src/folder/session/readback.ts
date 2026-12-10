@@ -224,8 +224,7 @@ function tagDiffers(wrote: BlockShown, now: BlockShown, style: Styles): string |
     // have (render/body.ts markerDefaults): a block that kept its style reads as written. A line made a list item
     // with no tag takes List Paragraph, as Word's list buttons give it (diff/block.ts), or the file's own List Bullet or
     // List Number (core/ops/format.ts newItemStyle), though the document's other items have none.
-    const listed =
-      wrote.marker?.m === "item" && LIST_STYLES.has(style.now?.toLowerCase() ?? "");
+    const listed = wrote.marker?.m === "item" && LIST_STYLES.has(style.now?.toLowerCase() ?? "");
     const same =
       tag === null &&
       style.now !== null &&

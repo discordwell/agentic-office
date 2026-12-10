@@ -146,7 +146,8 @@ export function finishCells(
   const kept = columnsKept(rows, theirs);
   // A column of its own aligns as the first of its kind; its borders and the rest are those of the cell in its place.
   const like = kept.map((j, k) => (j !== null ? -1 : kinds.findIndex((f) => f === figures[k])));
-  const own = (k: number): boolean => like[k] === -1 && kept[k] === null && defaults && figures[k] === true;
+  const own = (k: number): boolean =>
+    like[k] === -1 && kept[k] === null && defaults && figures[k] === true;
   const at = rowsKept(rows, theirs, kept);
   return {
     cells: rows.map((r, i) =>
