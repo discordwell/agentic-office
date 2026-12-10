@@ -1,6 +1,7 @@
 // The height a Word paragraph needs, measured as core/fit measures a slide's lines: each character's advance in its
 // run's face and size from pack 1's metrics, lines broken greedily at spaces and after hyphens (fit/lines.ts), a line
-// as tall as its tallest face's single line, then the paragraph's line spacing and its space before and after.
+// as tall as its tallest face's single line, then the paragraph's line spacing and its space before, and its space
+// after where another paragraph follows: the last one's is blank space below the words, which a box may cut.
 import { fallbackMetrics, packMetrics } from "../fit/index.ts";
 import { breakLines } from "../fit/lines.ts";
 import type { Glyph } from "../fit/measure.ts";
@@ -94,6 +95,11 @@ function spaced(single: number, p: ParaProps): number {
   return (single * line) / 240;
 }
 
+/** A paragraph's height to the foot of its last line, and the space after it. */
+interface Measured extends Needs {
+  readonly after: number;
+}
+
 /**
  * A paragraph's height in a column `width` points wide, with these properties; `wrap` false counts only the lines its
  * breaks make, which hold whatever the faces' widths.
@@ -104,7 +110,7 @@ function paragraph(
   p: ParaProps,
   width: number,
   wrap: boolean,
-): Needs {
+): Measured {
   const made = [...visible(para.pieces)].map(glyphOf);
   // An empty paragraph is as tall as its mark, whose own run properties stand over its style's.
   const markProps = effectiveProps(
@@ -127,7 +133,8 @@ function paragraph(
   );
   const tall = lines.reduce((h, l) => h + spaced(l.lh, p), 0) / EMU_PER_PT;
   return {
-    pt: tall + ((p.before ?? 0) + (p.after ?? 0)) / 20,
+    pt: tall + (p.before ?? 0) / 20,
+    after: (p.after ?? 0) / 20,
     lines: lines.length,
     approximate: made.some((x) => x.approximate),
   };
@@ -161,10 +168,10 @@ export function blocksNeed(
 ): Needs | null {
   const paras = blocks.flatMap((b) => (b.k === "p" ? [b] : []));
   if (paras.length !== blocks.length || width <= 0) return null;
-  const each = (styles: string | null | undefined, wrap: boolean): Needs[] =>
+  const each = (styles: string | null | undefined, wrap: boolean): Measured[] =>
     paras.map((p) => paragraph(sheet, p, propsOf(sheet, p, styles), width, wrap));
-  const sum = (ns: readonly Needs[]): Needs => ({
-    pt: ns.reduce((h, n) => h + n.pt, 0),
+  const sum = (ns: readonly Measured[]): Needs => ({
+    pt: ns.reduce((h, n, k) => h + n.pt + (k < ns.length - 1 ? n.after : 0), 0),
     lines: ns.reduce((k, n) => k + n.lines, 0),
     approximate: ns.some((n) => n.approximate),
   });
