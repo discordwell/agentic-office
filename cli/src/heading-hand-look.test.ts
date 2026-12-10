@@ -358,9 +358,9 @@ it("lines set apart in mixed ways each draw as the new heading style, and the re
   );
   const saved = await runAo(["save", file], {});
   expect(saved.exit, saved.text).toBe(0);
-  // Two of the three lines are black and not bold: each line draws so.
+  // Two of the three lines are black and not bold, the body's look, so the style is bold: each line draws so.
   for (const words of ["Alpha", "Beta", "Gamma"]) {
-    expect([words, drawnColour(file, words), drawsBold(file, words)]).toEqual([words, null, false]);
+    expect([words, drawnColour(file, words), drawsBold(file, words)]).toEqual([words, null, true]);
   }
   expect(saved.text).toMatch(
     /\{\w+\} was Calibri 11 pt bold black.*; \{\w+\} was Calibri 11 pt colour C00000;/u,
