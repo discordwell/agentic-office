@@ -92,6 +92,7 @@ export function pdfCore(deps: DocSessionDeps): PdfCore {
         if (o.op === "note")
           return "field" in o.on ? [o.on.field] : [`page ${o.on.page}`, quoteTarget(o.on.quoted)];
         if (o.op === "reply") return [o.to];
+        if (o.op === "stamp" || o.op === "unstamp") return o.stamp.pages.map((p) => `page ${p}`);
         return o.op === "edit_note" || o.op === "remove_note" ? [o.note] : [];
       }),
       ...(call.revert ?? []).map((n) => `op:${n}`),

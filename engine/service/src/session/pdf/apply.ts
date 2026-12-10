@@ -20,7 +20,7 @@ import {
   type FillBase,
   type FillStep,
 } from "../../core/pdf/fill/index.ts";
-import { foldedOurs, wholeOf, type NoteOp, type NoteStep } from "../../core/pdf/notes/index.ts";
+import { foldedOurs, isNoteOp, wholeOf, type NoteStep } from "../../core/pdf/notes/index.ts";
 import { openObjects, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import type { PdfModel } from "../../core/pdf/read/index.ts";
 import { writeFacts } from "./receipt.ts";
@@ -102,7 +102,10 @@ const hidden = (f: FieldModel): boolean =>
   holds(f.value) &&
   (f.defaultValue === null || JSON.stringify(f.defaultValue) !== JSON.stringify(f.value));
 
-/** The fields the turn's update gives a new value where they held one, and whether it changes or removes a note. */
+/**
+ * The fields the turn's update gives a new value where they held one, and whether it changes or removes a note or takes
+ * out a stamp.
+ */
 export function replacedBy(
   applied: FillApplied,
   notes: readonly NoteStep[],
@@ -110,7 +113,9 @@ export function replacedBy(
   const fields = [...applied.plan.writes.values()].map((w) => w.field).filter(hidden);
   return {
     fields: fields.map((f) => f.anchor),
-    notes: notes.some((s) => s.note.op === "edit_note" || s.note.op === "remove_note"),
+    notes: notes.some(
+      (s) => s.note.op === "edit_note" || s.note.op === "remove_note" || s.note.op === "unstamp",
+    ),
   };
 }
 
@@ -178,10 +183,8 @@ export async function applyPdf(
   const steps: FillStep[] = call.batch.ops.flatMap((o, k) =>
     o.op === "fill" ? [{ op: (ctx.firstOp + k) as OpId, fill: o }] : [],
   );
-  const isNote = (o: (typeof call.batch.ops)[number]): o is NoteOp =>
-    o.op === "note" || o.op === "edit_note" || o.op === "remove_note" || o.op === "reply";
   const sent: NoteStep[] = call.batch.ops.flatMap((o, k) =>
-    isNote(o) ? [{ op: (ctx.firstOp + k) as OpId, note: o, by: ctx.stamp }] : [],
+    isNoteOp(o) ? [{ op: (ctx.firstOp + k) as OpId, note: o, by: ctx.stamp }] : [],
   );
   const notes = [...view.state.notes, ...sent];
   const applied = fillPdf(

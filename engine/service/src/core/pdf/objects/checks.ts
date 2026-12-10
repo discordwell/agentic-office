@@ -52,6 +52,8 @@ export const ALLOWED_KEYS: Readonly<Record<ChangeWhy, readonly string[]>> = {
   // A printed note's box is laid out again for its new text, at the size that text takes.
   edit_note: ["Contents", "M", "Rect", "AP", "DA"],
   remove_note: ["Annots"],
+  // A page a stamp is written on; its /Annots too when a note of the same turn adds to them.
+  stamp: ["Contents", "Resources", "Annots"],
   pages: ["Kids", "Count", "Parent", "Rotate", "Dest", "A", "D", "Names", "Limits"],
   bookmark: ["Title", "Parent", "Prev", "Next", "First", "Last", "Count", "Dest", "A", "C", "F"],
 };
@@ -126,6 +128,7 @@ const INDIRECT: Readonly<Record<ChangeWhy, readonly PdfValue["t"][]>> = {
   note: ["array"],
   edit_note: ["str"],
   remove_note: ["array"],
+  stamp: [],
   pages: ["array", "num"],
   bookmark: ["str", "num"],
 };

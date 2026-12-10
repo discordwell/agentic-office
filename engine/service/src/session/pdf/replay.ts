@@ -22,7 +22,7 @@ import {
   type FillStep,
   type PdfReaders,
 } from "../../core/pdf/fill/index.ts";
-import type { NoteOp, NoteStep } from "../../core/pdf/notes/index.ts";
+import { isNoteOp, type NoteOp, type NoteStep } from "../../core/pdf/notes/index.ts";
 import { shownValue } from "../../core/pdf/projection/index.ts";
 import { noteAnchors, objectsOf, replacedBy, savedOf } from "./apply.ts";
 import { reopenDraft } from "./open.ts";
@@ -112,12 +112,8 @@ export function keptSteps(
     });
 }
 
-const noteOf = (e: PdfProposalEntry): NoteOp | null => {
-  const op = e.source.pdf;
-  return op.op === "note" || op.op === "edit_note" || op.op === "remove_note" || op.op === "reply"
-    ? op
-    : null;
-};
+const noteOf = (e: PdfProposalEntry): NoteOp | null =>
+  isNoteOp(e.source.pdf) ? e.source.pdf : null;
 
 /** The live note ops but `leaving`, each with the stamp it was written under, else this turn's. */
 export function keptNotes(
@@ -178,10 +174,11 @@ function displacedNote(e: PdfProposalEntry, note: NoteOp, by: ToolActor): Displa
       ? note.to
       : "note" in note
         ? note.note
-        : "field" in note.on
+        : "on" in note && "field" in note.on
           ? note.on.field
           : ("" as AnchorId);
-  return { op: e.op, anchor, yours: "text" in note ? note.text : "", theirs: "", actor: by };
+  const yours = "text" in note ? note.text : "stamp" in note ? note.stamp.text : "";
+  return { op: e.op, anchor, yours, theirs: "", actor: by };
 }
 
 /** The live fills onto the person's version: an op on a field they changed is displaced, the rest replayed. */

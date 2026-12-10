@@ -2,12 +2,13 @@
 // (each field a write changed, its sharers and its totals with it, by op), and the receipt once the kernel has moved
 // the draft. A revert's receipt names each field whose value came back, read from both drafts, and each total the
 // tools computed again as computed.
-import type {
-  DraftHistory,
-  FormatApply,
-  Landing,
-  PdfApplied,
-  PdfViewSwitches,
+import {
+  stampTexts,
+  type DraftHistory,
+  type FormatApply,
+  type Landing,
+  type PdfApplied,
+  type PdfViewSwitches,
 } from "@agentic-office/contracts";
 import type { OpId } from "@agentic-office/types";
 import { storedOf, storedText } from "../../core/pdf/fill/index.ts";
@@ -67,6 +68,34 @@ function annotationsOf(
       place: made === undefined ? null : placeWords(made, c.kind === "free_text"),
     };
   });
+}
+
+/** The stamps this call printed or took out, each held to how the written file reads its pages. */
+function stampsOf(now: PdfModel, facts: NonNullable<PdfDraft["facts"]>): PdfApplied["stamps"] {
+  const sent = new Set(facts.sentNotes.map((s) => s.op));
+  return facts.stamped
+    .filter((s) => sent.has(s.op))
+    .map((s) => {
+      const texts = stampTexts(s.stamp.text, s.stamp.numbered, s.stamp.pages.length);
+      const unread = s.stamp.pages.flatMap((key, k) => {
+        const page = now.pages.find((p) => p.key === key);
+        const there = page?.stamps.some((x) => x.at === s.stamp.at && x.text === texts[k]) ?? false;
+        return there === (s.change === "added") ? [] : [s.pages[k] ?? 0];
+      });
+      const { op, change, pages, first, last, inset, faults } = s;
+      return {
+        op,
+        change,
+        pages,
+        at: s.stamp.at,
+        first,
+        last,
+        size: s.stamp.size,
+        inset,
+        faults,
+        unread,
+      };
+    });
 }
 
 const INCH = 72;
@@ -188,6 +217,7 @@ export function landPdfWrite(w: WriteLanding): Landing<PdfDraft, string, "pdf"> 
         w.readBack,
         envelope,
         annotationsOf(w.prev, after.model, facts, w.arm, w.firstOp),
+        stampsOf(after.model, facts),
       );
     },
   };
@@ -278,6 +308,7 @@ export function landPdfRevert(r: RevertLanding): Landing<PdfDraft, string, "pdf"
       notComputed: [],
       secondLayer: { state: "none", fields: 0 },
       annotations: [],
+      stamps: [],
       pages: null,
       marks: [],
       marksElsewhere: [],

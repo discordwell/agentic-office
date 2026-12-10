@@ -172,7 +172,7 @@ function aloneOf(rows: readonly Row[], target: Rect, found: readonly Placed[]): 
 }
 
 /** Strips along the page's edges, PRINT_EDGE deep, that no printed box may cover. */
-function edgesOf(page: PageModel): Rect[] {
+export function edgesOf(page: PageModel): Rect[] {
   const a = bounds(page);
   const e = PRINT_EDGE;
   return [
@@ -187,7 +187,7 @@ function edgesOf(page: PageModel): Rect[] {
  * The page's own text and drawings that a printed box keeps CLEAR from: its glyphs, fields, filled shapes and images.
  * Its ruled lines it only never crosses, as place.ts keeps them, so a note about a table's cell can stay in its row.
  */
-function ownContent(model: PdfModel, page: PageModel): Rect[] {
+export function ownContent(model: PdfModel, page: PageModel): Rect[] {
   const lines = new Set(page.strokes);
   return contentOn(model, page, 0).filter((r) => !lines.has(r));
 }

@@ -165,6 +165,7 @@ export function writeFacts(
   );
   const target = (n: NoteStep["note"]): string => {
     if (n.op === "reply") return n.to;
+    if (n.op === "stamp" || n.op === "unstamp") return `pages ${n.stamp.pages.join(",")}`;
     return n.op !== "note" ? n.note : "field" in n.on ? n.on.field : `page ${n.on.page}`;
   };
   return {
@@ -179,6 +180,7 @@ export function writeFacts(
     sentNotes: sent,
     noted: applied.noted,
     moved: applied.moved,
+    stamped: applied.stamped,
     fill: {
       ...applied.facts,
       ...history,
@@ -198,6 +200,7 @@ export function pdfApplied(
   readBack: ReadBack,
   envelope: AppliedEnvelope<PdfNote>,
   annotations: PdfApplied["annotations"] = [],
+  stamps: PdfApplied["stamps"] = [],
 ): PdfApplied {
   return {
     ...envelope,
@@ -207,6 +210,7 @@ export function pdfApplied(
     ...facts.fill,
     shared,
     annotations,
+    stamps,
     pages: null,
     marks: [],
     marksElsewhere: [],

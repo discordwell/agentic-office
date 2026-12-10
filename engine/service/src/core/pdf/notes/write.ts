@@ -47,6 +47,7 @@ import { boxNamed, NOTE_AFTER, NOTE_BOX, NOTE_IN, NOTE_ON } from "./names.ts";
 import { ICON } from "./place.ts";
 import { placePrinted, printedDa, printedStream, type PrintedLayout } from "./printed.ts";
 import { REPLY_AP, REPLY_BLUE } from "./reply.ts";
+import { buildStamps, type StampBuilt } from "../stamp/write.ts";
 import { userBox, userQuads } from "./space.ts";
 
 export type { MarkSaid, NoteOp, NoteStep } from "./marks.ts";
@@ -251,6 +252,8 @@ export interface NotesBuilt {
   } & MarkSaid)[];
   /** Each changed printed note whose box was laid out and placed again, and where it went. */
   readonly moved: readonly ({ readonly op: OpId; readonly ref: ObjRef } & MarkSaid)[];
+  /** Each stamp printed or taken out, and where it went (core/pdf/stamp). */
+  readonly stamped: readonly StampBuilt[];
 }
 
 /**
@@ -384,5 +387,7 @@ export function buildNotes(
     const c = annotsChange(doc, page, removed, addedOn.get(page.key) ?? []);
     if (c !== null) changes.push(c);
   }
-  return { changes, effect, added, moved };
+  const stamps = buildStamps(doc, model, steps, k, changes);
+  if (typeof stamps === "string") return stamps;
+  return { changes: stamps.changes, effect, added, moved, stamped: stamps.stamped };
 }

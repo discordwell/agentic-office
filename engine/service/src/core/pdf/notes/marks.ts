@@ -29,10 +29,20 @@ import {
 import { placePrinted, type PrintedLayout, type PrintedPlace, type PrintFault } from "./printed.ts";
 import { answeredBox, replyMark } from "./reply.ts";
 
+/** The ops pdf.annotate sends: notes, and the stamps printed with them (core/pdf/stamp). */
 export type NoteOp = Extract<
   PdfOp,
-  { readonly op: "note" | "edit_note" | "remove_note" | "reply" }
+  { readonly op: "note" | "edit_note" | "remove_note" | "reply" | "stamp" | "unstamp" }
 >;
+const NOTE_OPS: ReadonlySet<PdfOp["op"]> = new Set([
+  "note",
+  "edit_note",
+  "remove_note",
+  "reply",
+  "stamp",
+  "unstamp",
+]);
+export const isNoteOp = (o: PdfOp): o is NoteOp => NOTE_OPS.has(o.op);
 /** One note op of the turn, with the stamp of the turn that sent it: its author and date. */
 export interface NoteStep {
   readonly op: OpId;
@@ -350,7 +360,7 @@ export function changedOrRemoved(
   const edits = new Map<ObjRef, NoteStep>();
   const effect: PdfEffect["notes"][number][] = [];
   for (const s of steps) {
-    if (s.note.op === "note" || s.note.op === "reply") continue;
+    if (s.note.op !== "edit_note" && s.note.op !== "remove_note") continue;
     const n = byAnchor.get(s.note.note);
     if (n === undefined) return `note {${s.note.note}} is not in the turn's base`;
     effect.push({ op: s.op, anchor: n.anchor, removed: s.note.op === "remove_note" });

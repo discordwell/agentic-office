@@ -4,7 +4,7 @@ import type { PdfBox, Rect } from "@agentic-office/types";
 import type { PageModel } from "../read/index.ts";
 
 /** The page's point of a display point. */
-function userPoint(page: PageModel, x: number, top: number): readonly [number, number] {
+export function userPoint(page: PageModel, x: number, top: number): readonly [number, number] {
   const [x0, y0, x1, y1] = page.boxes.crop;
   switch (page.rotate) {
     case 0:

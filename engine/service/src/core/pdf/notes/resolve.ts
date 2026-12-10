@@ -19,6 +19,7 @@ import { byField } from "../fill/resolve.ts";
 import type { PageModel, PdfModel, TextLine } from "../read/index.ts";
 import { placeAnchored } from "./inside.ts";
 import { unprintable } from "./printed.ts";
+import { stampOp } from "../stamp/resolve.ts";
 
 export type NotesResolved =
   | {
@@ -324,6 +325,18 @@ function itemOp(
   i: number,
   view: PdfViewSwitches,
 ): ItemOp {
+  if (item.stamp !== undefined || item.unstamp !== undefined) {
+    const { stamp, unstamp, ...rest } = item;
+    if (Object.keys(rest).length > 0 || (stamp !== undefined && unstamp !== undefined))
+      return issue(
+        i,
+        "",
+        "holds a stamp with a note's keys, or two stamps",
+        '{"stamp"} or {"unstamp"} alone',
+      );
+    const op = stampOp(model, base, item, i);
+    return "code" in op ? op : { op, note: null };
+  }
   const verbs = [item.field ?? item.at ?? item.spot, item.change, item.remove, item.reply].filter(
     (v) => v !== undefined,
   );
@@ -384,8 +397,16 @@ export function resolveNotes(
   // The rights gate comes before any item is read: a file that takes no notes refuses them all.
   if (!base.writable.ok)
     return { ok: false, reason: { code: "file_read_only", why: base.writable.why } };
-  const forbidden = forbiddenFor(base, "annotate");
-  if (forbidden !== null) return { ok: false, reason: forbidden };
+  // A stamp is part of the page's content: the text family's rights, which no signature allows.
+  const families = new Set(
+    input.items.map((it) =>
+      (it.stamp ?? it.unstamp) === undefined ? ("annotate" as const) : ("text" as const),
+    ),
+  );
+  for (const family of families) {
+    const forbidden = forbiddenFor(base, family);
+    if (forbidden !== null) return { ok: false, reason: forbidden };
+  }
   const ops: PdfOp[] = [];
   const notes: PdfReceiptNote[] = [];
   for (const [i, item] of input.items.entries()) {

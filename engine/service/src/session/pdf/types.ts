@@ -10,7 +10,7 @@ import type {
   PdfReceiptNote,
 } from "@agentic-office/contracts";
 import type { AnchorMap, ObjRef, OpId, PdfAnchorEntry } from "@agentic-office/types";
-import type { FillBase, FillStep, PdfFillFacts } from "../../core/pdf/fill/index.ts";
+import type { FillApplied, FillBase, FillStep, PdfFillFacts } from "../../core/pdf/fill/index.ts";
 import type { MarkSaid, NoteStep } from "../../core/pdf/notes/index.ts";
 import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
 import type { PdfModel } from "../../core/pdf/read/index.ts";
@@ -26,6 +26,8 @@ export interface WriteFacts {
   readonly noted: readonly ({ readonly op: OpId; readonly ref: ObjRef } & MarkSaid)[];
   /** Where each changed printed note's box went, placed again for its new text. */
   readonly moved: readonly ({ readonly op: OpId; readonly ref: ObjRef } & MarkSaid)[];
+  /** Each stamp the write printed or took out, and where it went. */
+  readonly stamped: FillApplied["stamped"];
 }
 
 export interface PdfDraft {
