@@ -20,7 +20,7 @@ import { unsafeShape } from "../revisions/read/refusal.ts";
 import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
 import { firstUse } from "./first-use.ts";
-import { listBeside, listsShown } from "./list-beside.ts";
+import { listBeside, listsShown, styleList } from "./list-beside.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import { resolveParagraph } from "./format-paragraph.ts";
 import { resolveRuns } from "./format-runs.ts";
@@ -198,8 +198,9 @@ function itemsStyle(c: Context, t: Target, kind: ListKind | null): string | unde
 
 /**
  * The style a Normal paragraph takes as it starts a new list: the look of the document's own lists of its kind, so
- * the items it has keep theirs (no style where theirs have none); with none of its kind, none where the document's
- * other items have none; else Word's (itemStyle). Another style stays.
+ * the items it has keep theirs (no style where theirs have none); with none of its kind, the list style the file
+ * defines for it (List Bullet, List Number); else none where the document's other items have none; else Word's
+ * (itemStyle). Another style stays.
  */
 function newItemStyle(c: Context, t: Target, p: WPara, kind: ListKind): ItemStyle | null {
   const sheet = c.wdoc.sheet;
@@ -207,7 +208,12 @@ function newItemStyle(c: Context, t: Target, p: WPara, kind: ListKind): ItemStyl
   if ((p.styleId ?? plain) !== plain) return null;
   const own = itemsStyle(c, t, kind);
   const word = itemStyle(sheet, p);
-  if (own === undefined) return itemsStyle(c, t, null) === plain ? null : word;
+  if (own === undefined) {
+    const listed = findStyle(sheet, kind === "bullet" ? "List Bullet" : "List Number", "paragraph");
+    if (listed.ok)
+      return { id: listed.style.id, shown: paragraphStyleName(sheet, listed.style.id) };
+    return itemsStyle(c, t, null) === plain ? null : word;
+  }
   if (own === plain) return null;
   return own === word?.id ? word : { id: own, shown: paragraphStyleName(sheet, own) };
 }
@@ -318,15 +324,15 @@ function resolveNewList(
   // An item already in a list of the kind starts a new one only in a form typed for it, a) where it read 1.
   const kept = typed === undefined && now !== null && now.level === level;
   if (kept && kindAt(numbering, sheet, now.listId, level) === kind) return refuse(already(index));
+  const style = newItemStyle(c, t, p, kind);
   const list = newList(
     numbering,
     listsShown(c),
     kind,
     level,
     typed,
-    typed === undefined ? null : listBeside(c, t, level),
+    typed === undefined ? styleList(c, style?.id ?? null, kind, level) : listBeside(c, t, level),
   );
-  const style = newItemStyle(c, t, p, kind);
   const added = style?.define === undefined ? [] : [style.define];
   return {
     ok: true,

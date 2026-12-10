@@ -1,8 +1,9 @@
 // A new list, as the Bullets and Numbering buttons make one: a w:num over a definition of the asked kind. A bulleted
 // list reuses the all-bullet definition of a list the document shows; a numbered one copies such a numbered definition
 // into a new one, because lists over one definition share its counter, so a reused one would number on from the old
-// list; one typed in a form of its own copies the list beside it (ops/list-beside.ts). Without one of its kind the
-// document gains Word's plain nine levels, Word's default bullet first.
+// list; one typed in a form of its own copies the list beside it, and one in a list style takes that style's own
+// (ops/list-beside.ts). Without one of its kind the document gains Word's plain nine levels, Word's default bullet
+// first.
 import { levelsOf, type Numbering } from "./numbering.ts";
 import type { TypedNumbers } from "./typed-numbers.ts";
 import type { StyleSheet } from "./styles.ts";
@@ -95,7 +96,8 @@ function ownOf(
 /**
  * The new list of `kind` that a format at `level` makes: ids one above every id the numbering part uses, the same for
  * every new list of a batch, which ops/new-lists.ts then moves apart. `shown`: the definitions the document's lists
- * show (ops/list-beside.ts listsShown); `from`: the definition it copies, when the caller names one (listBeside).
+ * show (ops/list-beside.ts listsShown); `from`: the definition it takes, when the caller names one (listBeside,
+ * styleList).
  */
 export function newList(
   numbering: Numbering,

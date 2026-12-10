@@ -208,6 +208,8 @@ interface Styles {
   readonly like?: string | null;
 }
 const factsIn = (meta: readonly string[]): string => meta.filter((m) => FACTS.has(m)).join("·");
+/** The styles a line made a list item takes with no tag of its own, by name in lower case. */
+const LIST_STYLES = new Set(["list paragraph", "list bullet", "list number"]);
 const itemLevel = (l: BlockShown): number | null =>
   l.marker?.m === "item" ? l.marker.level : null;
 
@@ -220,9 +222,10 @@ function tagDiffers(wrote: BlockShown, now: BlockShown, style: Styles): string |
   if (tag === null || style.now === null || tag.toLowerCase() !== style.now.toLowerCase()) {
     // A style its marker stopped giving shows as a tag once a save changes which style most of the marker's lines
     // have (render/body.ts markerDefaults): a block that kept its style reads as written. A line made a list item
-    // with no tag takes List Paragraph, as Word's list buttons give it (diff/block.ts), though the document's other
-    // items have none.
-    const listed = wrote.marker?.m === "item" && style.now?.toLowerCase() === "list paragraph";
+    // with no tag takes List Paragraph, as Word's list buttons give it (diff/block.ts), or the file's own List Bullet or
+    // List Number (core/ops/format.ts newItemStyle), though the document's other items have none.
+    const listed =
+      wrote.marker?.m === "item" && LIST_STYLES.has(style.now?.toLowerCase() ?? "");
     const same =
       tag === null &&
       style.now !== null &&

@@ -1,6 +1,7 @@
-// A new bulleted list takes the bullet of the document's own bulleted lists, and where the document shows none,
-// Word's default bullet: Symbol's U+F0B7 at normal weight. A definition no paragraph uses, as some generators leave
-// in every file they write, is no list of the document's.
+// A new bulleted list takes the bullet of the document's own bulleted lists; in a file that defines List Bullet or List
+// Number, a new list takes that style and the style's own bullet or numbering; where the document has none, Word's
+// default bullet: Symbol's U+F0B7 at normal weight. A definition no paragraph and no style uses, as some generators
+// leave in every file they write, is no list of the document's.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -100,5 +101,88 @@ describe("a new bulleted list", () => {
     const saved = await runAo(["save", file], {});
     expect(saved.exit, saved.text).toBe(0);
     expect(bulletOf(file, "Bring water.").glyph).toBe("●");
+  });
+});
+
+/** The file's numbering part's text through `edit`. */
+function editNumbering(file: string, edit: (xml: string) => string): void {
+  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
+  if (!opened.ok) throw new Error(opened.refusal.detail);
+  const read = partXml(opened.doc, NUMBERING);
+  const r = replaceParts(opened.doc, [
+    { part: NUMBERING, text: edit(read?.ok === true ? read.xml.text : "") },
+  ]);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  writeFileSync(file, savePackage(r.doc));
+}
+
+/** The paragraph style of the paragraph holding `words`. */
+const styleOf = (file: string, words: string): string | null =>
+  /<w:pStyle w:val="([^"]*)"/u.exec(
+    [...mainXml(file).matchAll(/<w:p\b[\s\S]*?<\/w:p>/gu)].find((m) => m[0].includes(words))?.[0] ??
+      "",
+  )?.[1] ?? null;
+
+describe("a new list in a file that defines List Bullet and List Number", () => {
+  it("takes those styles and their own bullet and numbering, not a definition nothing uses", async () => {
+    const file = wordFile(
+      "Report.docx",
+      [
+        "Points to note:",
+        "Bring water.",
+        "Wear boots.",
+        "Steps:",
+        "Book the hall.",
+        "Send the notice.",
+      ]
+        .map((t) => para(t))
+        .join(""),
+    );
+    // As a template ships them: List Bullet's dash and List Number's "1)", and a square and a "[1]" nothing uses.
+    const plain = (id: number, fmt: string, text: string): string =>
+      `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>`;
+    editNumbering(file, (xml) =>
+      xml
+        .replace(/(<w:abstractNum w:abstractNumId="0">[\s\S]*?<w:lvlText w:val=")[^"]*/u, "$1–")
+        .replace(/(<w:abstractNum w:abstractNumId="1">[\s\S]*?<w:lvlText w:val=")[^"]*/u, "$1%1)")
+        .replace(
+          /(<w:numbering[^>]*>)/u,
+          `$1${plain(30, "bullet", "▪")}${plain(31, "decimal", "[%1]")}`,
+        )
+        .replace(
+          "</w:numbering>",
+          '<w:num w:numId="30"><w:abstractNumId w:val="30"/></w:num><w:num w:numId="31"><w:abstractNumId w:val="31"/></w:num></w:numbering>',
+        ),
+    );
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    editBody(file, (lines) =>
+      lines.map((l) =>
+        l
+          .replace(/^(\{[0-9a-z]{6}\}) (Bring water\.|Wear boots\.)$/u, "$1 - $2")
+          .replace(/^(\{[0-9a-z]{6}\}) Book the hall\.$/u, "$1 1. Book the hall.")
+          .replace(/^(\{[0-9a-z]{6}\}) Send the notice\.$/u, "$1 2. Send the notice."),
+      ),
+    );
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    expect({
+      bullets: ["Bring water.", "Wear boots."].map((w) => [
+        styleOf(file, w),
+        bulletOf(file, w).glyph,
+      ]),
+      numbers: ["Book the hall.", "Send the notice."].map((w) => [
+        styleOf(file, w),
+        bulletOf(file, w).glyph,
+      ]),
+    }).toEqual({
+      bullets: [
+        ["ListBullet", "–"],
+        ["ListBullet", "–"],
+      ],
+      numbers: [
+        ["ListNumber", "%1)"],
+        ["ListNumber", "%1)"],
+      ],
+    });
   });
 });
