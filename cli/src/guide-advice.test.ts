@@ -1,8 +1,9 @@
 // What the Word and deck guides tell a model about the words it writes. Points for the user go in the reply,
 // and in a comment only where comments are asked for or the file is still a draft for review, so a finished file goes
-// out with none; a number and its unit are joined by a no-break space, so no line parts them; a card's words that do
-// not fit stay on slides, as fewer words, two slides or a table, the notes holding what the presenter says; and a
-// chart's categories and labels are the source's. Read from the guides of new files, as `ao new` lays them out.
+// out with none, tracked edits or not; a number and its unit the model writes are joined by a no-break space, so no
+// line parts them, and the file's own stay as written; a card's words that do not fit stay on slides, as fewer words,
+// two slides or a table, the notes holding what the presenter says; and a chart's categories and labels are the
+// source's. Read from the guides of new files, as `ao new` lays them out.
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -19,27 +20,31 @@ async function guide(name: string): Promise<string> {
 }
 
 describe("the Word guide", () => {
-  it("sends points for the user to the reply, comments only where asked or under review, none in a final file", async () => {
+  it("sends points for the user to the reply, comments only where asked or under review, none in a final file even with tracked edits", async () => {
     const text = await guide("Memo.docx");
     expect({
       reply: /Points for the user go in your reply/u.test(text),
       draft:
-        /comment in the file only if asked, if edits are tracked or on a draft for review/u.test(
+        /comment in the file only if asked, with tracked edits or on a draft for review/u.test(
           text,
         ),
-      final: /none of yours in a final file/u.test(text),
+      final: /a final file keeps none of yours, tracked or not/u.test(text),
       unasked: /even unasked/u.test(text),
     }).toEqual({ reply: true, draft: true, final: true, unasked: false });
   });
 
-  it("joins a number and its unit with ⍽", async () => {
-    expect(await guide("Memo.docx")).toMatch(/joining a number and its unit: 5⍽kg/u);
+  it("joins a number and unit the model writes with ⍽, not the file's own", async () => {
+    expect(await guide("Memo.docx")).toMatch(
+      /for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own/u,
+    );
   });
 });
 
 describe("the deck guide", () => {
-  it("joins a number and its unit with ⍽", async () => {
-    expect(await guide("Deck.pptx")).toMatch(/joining a number and its unit: 5⍽kg/u);
+  it("joins a number and unit the model writes with ⍽, not the deck's own", async () => {
+    expect(await guide("Deck.pptx")).toMatch(
+      /for a number and unit you write: 5⍽kg, 68⍽°F, not the deck's own/u,
+    );
   });
 
   it("keeps a card's words that do not fit on slides, and a chart's categories and labels to the source's", async () => {
