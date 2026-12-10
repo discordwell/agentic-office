@@ -58,6 +58,8 @@ export interface Restyle {
   readonly inherited: Inherited;
   /** Its face, when the format names one (one font). */
   readonly run?: RunFace;
+  /** A heading style's first use (ops/first-look.ts): the batch's first paragraph of it gives the face. */
+  readonly first?: true;
 }
 
 export type DefinitionEdits =
@@ -279,9 +281,11 @@ export function definitionEdits(doc: OpenDocument, defs: readonly Definition[]):
   const restyles = new Map<string, Restyle>();
   const lists = new Map<number, NewList>();
   let language: Relanguage | null = null;
+  // A built-in style is written as the first format that adds it says: a heading's first paragraph gives its look.
   for (const d of defs)
-    if (d.k === "style") styles.set(d.id, d.xml);
+    if (d.k === "style") styles.set(d.id, styles.get(d.id) ?? d.xml);
     else if (d.k === "language") language = d;
+    else if (d.k === "restyle" && d.first === true && restyles.has(d.id)) continue;
     else if (d.k === "restyle") {
       const run = { ...restyles.get(d.id)?.run, ...d.run };
       restyles.set(d.id, {

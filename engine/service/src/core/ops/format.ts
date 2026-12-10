@@ -19,7 +19,8 @@ import { typedNumbers } from "../styles/typed-numbers.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
-import { firstUse } from "./first-use.ts";
+import { firstLook, restyleTo, sheetWith } from "./first-look.ts";
+import { firstUse, withBuiltin } from "./first-use.ts";
 import { listBeside, listsShown, styleList } from "./list-beside.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import { resolveParagraph } from "./format-paragraph.ts";
@@ -103,7 +104,8 @@ function resolveStyle(
       });
     // A built-in style the document lacks is added untracked, as Word adds it, and applied tracked.
     const shown = builtinShown(sheet, built);
-    const first = firstUse(c.wdoc, built.id, shown, t.anchor, p, built);
+    const hand = firstLook(c.wdoc, sheet, built.id, p);
+    const first = firstUse(c.wdoc, built.id, shown, t.anchor, p, withBuiltin(sheet, built, hand));
     return {
       ok: true,
       value: formatPlan(op, index, t, n, p, {
@@ -113,7 +115,7 @@ function resolveStyle(
           { note: "definition_added", what: "style", name: shown },
           ...(first === null ? [] : [first]),
         ],
-        defines: [{ k: "style", id: built.id, xml: builtinXml(sheet, built) }],
+        defines: [{ k: "style", id: built.id, xml: builtinXml(sheet, built, hand) }],
       }),
     };
   }
@@ -121,13 +123,17 @@ function resolveStyle(
   const clear = op.clear === true && clearable(n, p);
   if ((p.styleId ?? sheet.defaultParagraph) === id && !clear) return refuse(already(index));
   const shown = paragraphStyleName(sheet, id);
-  const first = firstUse(c.wdoc, id, shown, t.anchor, p);
+  const hand = firstLook(c.wdoc, sheet, id, p);
+  const restyle = hand === null ? null : restyleTo(sheet, id, hand);
+  const after = restyle === null ? sheet : sheetWith(sheet, id, restyle.run);
+  const first = firstUse(c.wdoc, id, shown, t.anchor, p, after);
   return {
     ok: true,
     value: formatPlan(op, index, t, n, p, {
       paragraph: { style: id, ...(op.clear === true ? { clear: true } : {}) },
       declared: { what: "style", text: blockText(t), style: shown },
       ...(first === null ? {} : { notes: [first] }),
+      ...(restyle === null ? {} : { defines: [restyle.define] }),
     }),
   };
 }

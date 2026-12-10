@@ -15,6 +15,7 @@ export type Cut =
   | "revert"
   | "text"
   | "join"
+  | "style"
   | "start"
   | "format"
   | "cells"
@@ -33,12 +34,15 @@ export type Cut =
  * and merges follow its own look, since two set_table operations on one table in one batch overlap. The language
  * rewrites runs the batch's links and fills may rewrite too, so it goes after them. A set_section that gives a section
  * its own header or footer goes last: its copy is of the part as the batch's draft has it, so every other edit of the
- * save to that header or footer, the language included, goes before it.
+ * save to that header or footer, the language included, goes before it. A line whose hand-set look is cleared takes
+ * its new style before the clear, so the core sees the look the paragraph had (ops/first-look.ts); one that starts a
+ * new list too keeps its style after the list's start, which picks the list's definition from the paragraph's style.
  */
 export const CUTS: readonly Cut[] = [
   "revert",
   "text",
   "join",
+  "style",
   "start",
   "format",
   "cells",
@@ -105,9 +109,14 @@ export function cutBatches(
 ): { readonly batches: readonly OpBatch[]; readonly placed: readonly number[] } {
   const batches: OpBatch[] = [];
   const placed: number[] = Array.from({ length: ops.length }, () => -1);
+  const listed = new Set(
+    ops.flatMap((op) => (op.op === "set_list" && op.kind !== undefined ? [op.anchor] : [])),
+  );
+  const cutAt = (op: DocOp): Cut =>
+    op.op === "set_style" && op.clear === true && !listed.has(op.anchor) ? "style" : cutOf(op);
   let flat = 0;
   for (const cut of CUTS) {
-    const mine = ops.flatMap((op, i) => (cutOf(op) === cut ? [i] : []));
+    const mine = ops.flatMap((op, i) => (cutAt(op) === cut ? [i] : []));
     // No batch past MAX_OPS: the session journals each batch, and OpBatch holds at most that many, so a larger batch
     // would leave a state ao cannot read again. A decision an earlier batch took is done (trial.ts).
     const size = ALONE.has(cut) ? 1 : MAX_OPS;

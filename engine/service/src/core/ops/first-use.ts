@@ -10,7 +10,7 @@ import {
   type RunProps,
   type StyleSheet,
 } from "../styles/index.ts";
-import { builtinXml, type BuiltinStyle } from "../styles/builtins.ts";
+import { builtinXml, type BuiltinStyle, type HandLook } from "../styles/builtins.ts";
 import { nameElements, type WBlock, type WDoc, type WPara } from "../wml/index.ts";
 import { tokenizeXml } from "../xml/index.ts";
 
@@ -50,9 +50,15 @@ function alignOf(p: ParaProps): "left" | "center" | "right" | "justify" {
   return p.align === "both" || p.align === "distribute" ? "justify" : "left";
 }
 
-/** The sheet with built-in style `s` defined as the write will add it. */
-export function withBuiltin(sheet: StyleSheet, s: BuiltinStyle): StyleSheet {
-  const parsed = tokenizeXml(`<w:styles xmlns:w="${W}">${builtinXml(sheet, s)}</w:styles>`);
+/** The sheet with built-in style `s` defined as the write will add it, in `hand`'s look when given. */
+export function withBuiltin(
+  sheet: StyleSheet,
+  s: BuiltinStyle,
+  hand: HandLook | null = null,
+): StyleSheet {
+  const parsed = tokenizeXml(
+    `<w:styles xmlns:w="${W}">${builtinXml(sheet, s, hand)}</w:styles>`,
+  );
   if (!parsed.ok) return sheet;
   const def = readStyles(nameElements(parsed.tokens)).byId.get(s.id);
   return def === undefined ? sheet : { ...sheet, byId: new Map([...sheet.byId, [s.id, def]]) };
@@ -60,7 +66,7 @@ export function withBuiltin(sheet: StyleSheet, s: BuiltinStyle): StyleSheet {
 
 /**
  * The note for paragraph `p` at `anchor` given style `id` (shown as `shown`), or null when a paragraph of the document
- * has it already. `built`: the built-in style the write adds, when the document lacks it.
+ * has it already. `sheet`: the styles as the write leaves them, a style it adds or changes included.
  */
 export function firstUse(
   wdoc: WDoc,
@@ -68,10 +74,9 @@ export function firstUse(
   shown: string,
   anchor: AnchorId,
   p: WPara,
-  built: BuiltinStyle | null = null,
+  sheet: StyleSheet = wdoc.sheet,
 ): ReceiptNote | null {
   if (wdoc.stories.some((s) => used(s.blocks, id))) return null;
-  const sheet = built === null ? wdoc.sheet : withBuiltin(wdoc.sheet, built);
   const text = p.pieces.find((x) => x.k === "text");
   const was =
     text !== undefined && "props" in text ? text.props : effectiveProps(sheet, p.styleId, null, {});

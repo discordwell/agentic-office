@@ -3,8 +3,9 @@
 // heading levels, Subtitle the file's Title (familyLook). Else each keeps what sets it apart in Word's default (size,
 // weight, slant, indents, rules and keeps), as the standard's default style sheet and LibreOffice's templates show
 // them, but no font, colour or letter spacing of its own: it takes the document's body font and text colour, so it
-// reads as part of the document. Where Word's default is told apart by colour alone, bold stands in. Not copied from
-// any of Word's own files. Written with the w prefix; define.ts writes them under the part's own.
+// reads as part of the document. Where Word's default is told apart by colour alone, bold stands in. A heading given to
+// a line set apart by hand takes that line's colour and weight instead (ops/first-look.ts). Not copied from any of
+// Word's own files. Written with the w prefix; define.ts writes them under the part's own.
 import { FONT_SLOTS, mergeProps, NO_PROPS, THEME_ATTRS, type RunProps } from "./props.ts";
 import {
   displayName,
@@ -265,12 +266,35 @@ function familyLook(sheet: StyleSheet, s: BuiltinStyle): { pPr: string; rPr: str
   return { pPr: `${s.pPr}${jc}`, rPr: `${fonts}${slant}${colour}` };
 }
 
+/** A paragraph's own look that a heading style new to the document takes (ops/first-look.ts). */
+export interface HandLook {
+  /** Six hex digits; null for the body's colour. */
+  readonly color: string | null;
+  readonly bold: boolean;
+}
+
+/** The built-in in `hand`'s colour and weight, its slant and size its own, and no font: the body's. */
+function handRun(s: BuiltinStyle, hand: HandLook): { rPr: string } {
+  const rest = s.rPr.replace(BOLD, "").replace(ITALIC, "");
+  const slant = s.rPr.includes(ITALIC) ? ITALIC : "";
+  const colour = hand.color === null ? "" : `<w:color w:val="${hand.color}"/>`;
+  return { rPr: `${hand.bold ? BOLD : ""}${slant}${colour}${rest}` };
+}
+
 /**
  * The style's w:style element, under the w prefix: a paragraph style based on and followed by the default paragraph
- * style, a table style based on the default table style; Normal Table the default when the document has none.
+ * style, a table style based on the default table style; Normal Table the default when the document has none. With
+ * `hand`, a heading takes that look in place of its family's.
  */
-export function builtinXml(sheet: StyleSheet, builtin: BuiltinStyle): string {
-  const s = { ...builtin, ...familyLook(sheet, builtin) };
+export function builtinXml(
+  sheet: StyleSheet,
+  builtin: BuiltinStyle,
+  hand: HandLook | null = null,
+): string {
+  const s = {
+    ...builtin,
+    ...(hand === null ? familyLook(sheet, builtin) : handRun(builtin, hand)),
+  };
   const normal = s.type === "table" ? sheet.defaultTable : sheet.defaultParagraph;
   const val = (local: string, v: string): string => `<w:${local} w:val="${v}"/>`;
   const table = s.type === "table";
