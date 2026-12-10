@@ -75,7 +75,8 @@ function glyphOf([ch, props]: Char): { readonly g: Glyph; readonly approximate: 
   const own = answer.metrics.advance(cp) !== null;
   const m = own ? answer.metrics : fallbackMetrics(face, bold, italic);
   const em = sizeOf(props) * EMU_PER_PT;
-  const gap = answer.status === "substitute" ? 0 : (LINE_GAP[face.trim().toLowerCase()] ?? 0) / 2048;
+  const gap =
+    answer.status === "substitute" ? 0 : (LINE_GAP[face.trim().toLowerCase()] ?? 0) / 2048;
   const lh = ((m.winAscent + m.winDescent) / m.unitsPerEm + gap) * em;
   const approximate = !own || answer.status === "substitute" || !answer.heightsEqual;
   if (ch === "\n") return { g: { w: 0, lh, brk: "forced" }, approximate };

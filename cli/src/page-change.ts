@@ -80,7 +80,10 @@ export async function pageChangeSplits(
       limit.left(),
     );
     if (!drawn.ok) return null;
-    const pages = drawn.value.pages.map((g) => ({ page: g.page, lines: g.lines.map((l) => l.text) }));
+    const pages = drawn.value.pages.map((g) => ({
+      page: g.page,
+      lines: g.lines.map((l) => l.text),
+    }));
     drawn.value.close();
     const numbers = pages.map((g) => g.page);
     return tablePages(pageSpans(bodyLinesOf(pages), lines), numbers, lines);

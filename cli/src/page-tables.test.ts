@@ -42,19 +42,29 @@ const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 
 /** Each table of the main part: its grid, its w:tblW and each row's cells' w:tcW, in twips. */
 function tablesOf(file: string): { grid: number[]; tblW: number; rows: number[][] }[] {
-  const nums = (xml: string, re: RegExp): number[] => [...xml.matchAll(re)].map((m) => Number(m[1]));
+  const nums = (xml: string, re: RegExp): number[] =>
+    [...xml.matchAll(re)].map((m) => Number(m[1]));
   return mainXml(file)
     .split("</w:tbl>")
     .slice(0, -1)
     .map((t) => {
       const own = t.slice(t.lastIndexOf("<w:tbl>"));
       return {
-        grid: nums(own.replace(/<w:tblGridChange>[\s\S]*?<\/w:tblGridChange>/gu, ""), /<w:gridCol w:w="(\d+)"/gu),
-        tblW: nums(own.replace(/<w:tblPrChange[\s\S]*?<\/w:tblPrChange>/gu, ""), /<w:tblW w:w="(\d+)"/gu)[0] ?? 0,
+        grid: nums(
+          own.replace(/<w:tblGridChange>[\s\S]*?<\/w:tblGridChange>/gu, ""),
+          /<w:gridCol w:w="(\d+)"/gu,
+        ),
+        tblW:
+          nums(
+            own.replace(/<w:tblPrChange[\s\S]*?<\/w:tblPrChange>/gu, ""),
+            /<w:tblW w:w="(\d+)"/gu,
+          )[0] ?? 0,
         rows: own
           .split("</w:tr>")
           .slice(0, -1)
-          .map((r) => nums(r.replace(/<w:tcPrChange[\s\S]*?<\/w:tcPrChange>/gu, ""), /<w:tcW w:w="(\d+)"/gu)),
+          .map((r) =>
+            nums(r.replace(/<w:tcPrChange[\s\S]*?<\/w:tcPrChange>/gu, ""), /<w:tcW w:w="(\d+)"/gu),
+          ),
       };
     });
 }
@@ -74,7 +84,9 @@ it.each([[[]], [["--track"]]])(
     const [full, half, wide] = tablesOf(file);
     // The full table fills the Letter text; the half one keeps its half; each row of cells is as wide as its grid.
     expect(sum(full?.grid ?? [])).toBe(LETTER_TEXT);
-    expect(Math.abs(sum(half?.grid ?? []) / LETTER_TEXT - sum(HALF) / A4_TEXT)).toBeLessThan(1 / LETTER_TEXT);
+    expect(Math.abs(sum(half?.grid ?? []) / LETTER_TEXT - sum(HALF) / A4_TEXT)).toBeLessThan(
+      1 / LETTER_TEXT,
+    );
     for (const t of [full, half]) {
       expect(t?.tblW).toBe(sum(t?.grid ?? []));
       for (const r of t?.rows ?? []) expect(sum(r)).toBe(sum(t?.grid ?? []));

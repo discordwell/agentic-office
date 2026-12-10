@@ -21,7 +21,9 @@ const cell = (text: string): string =>
 const TABLE = `<w:tbl><w:tblPr><w:tblW w:w="9026" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4513"/><w:gridCol w:w="4513"/></w:tblGrid>${[
   1, 2, 3, 4, 5, 6,
 ]
-  .map((k) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(`Item ${k}`)}${cell(`Cost ${k}`)}</w:tr>`)
+  .map(
+    (k) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(`Item ${k}`)}${cell(`Cost ${k}`)}</w:tr>`,
+  )
   .join("")}</w:tbl><w:p/>`;
 /**
  * `lines` one-line paragraphs, then the table: in the starter's Normal (Calibri 11, line 1.08, 8 pt after) each line

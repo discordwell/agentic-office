@@ -54,7 +54,9 @@ describe("a row of an exact height", () => {
     const at = lineOf(file, "18:30 |");
     expect(saved.text).toContain(HEAD);
     // Two lines of Arial 7.5 pt in a row Word draws at 16.5 pt: the second is cut.
-    expect(saved.text).toMatch(new RegExp(`body\\.md line ${at}: cell 2 needs 2 lines[^\\n]*16\\.5 pt[^\\n]*cuts off`, "u"));
+    expect(saved.text).toMatch(
+      new RegExp(`body\\.md line ${at}: cell 2 needs 2 lines[^\\n]*16\\.5 pt[^\\n]*cuts off`, "u"),
+    );
     expect(saved.text).not.toMatch(/cell 3 needs/u);
   });
 
@@ -65,7 +67,9 @@ describe("a row of an exact height", () => {
     expect((await runAo(["save", file], {})).text).toContain(HEAD);
     editBody(file, roomAt("18:30", "Chess club ¶ not 1st Wednesday"));
     const rewritten = await runAo(["save", file], {});
-    expect(rewritten.text).toMatch(new RegExp(`line ${lineOf(file, "18:30 |")}: cell 2 needs 2 lines`, "u"));
+    expect(rewritten.text).toMatch(
+      new RegExp(`line ${lineOf(file, "18:30 |")}: cell 2 needs 2 lines`, "u"),
+    );
     editBody(file, roomAt("20:00", "Tidy up"));
     const other = await runAo(["save", file], {});
     expect(other.exit).toBe(0);
@@ -82,7 +86,8 @@ describe("a row of an exact height", () => {
   });
 });
 
-const body = (text: string): string => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+const body = (text: string): string =>
+  `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 /** A file whose Heading 1 keeps no line with the next, as some tools write their headings. */
 const unkept = (file: string): void =>
   editStyles(file, (xml) =>
@@ -91,7 +96,10 @@ const unkept = (file: string): void =>
 
 describe("a heading Word can leave alone at a page's foot", () => {
   it("names a heading a save writes in a style that is not kept with the next line, with the fix", async () => {
-    const file = wordFile("Handbook.docx", `${body("Welcome to the pantry.")}${body("Bring gloves.")}`);
+    const file = wordFile(
+      "Handbook.docx",
+      `${body("Welcome to the pantry.")}${body("Bring gloves.")}`,
+    );
     unkept(file);
     await runAo(["open", file], {});
     editBody(file, inserted("Welcome to the pantry.", "[Heading 1] Food safety"));
@@ -100,12 +108,18 @@ describe("a heading Word can leave alone at a page's foot", () => {
     const at = lineOf(file, "Food safety");
     expect(saved.text).toContain(HEAD);
     expect(saved.text).toMatch(
-      new RegExp(`body\\.md line ${at}: [^\\n]*Heading 1[^\\n]*no keep with next[^\\n]*styles\\.md`, "u"),
+      new RegExp(
+        `body\\.md line ${at}: [^\\n]*Heading 1[^\\n]*no keep with next[^\\n]*styles\\.md`,
+        "u",
+      ),
     );
   });
 
   it("names nothing for a heading whose style keeps it with the next line", async () => {
-    const file = wordFile("Handbook.docx", `${body("Welcome to the pantry.")}${body("Bring gloves.")}`);
+    const file = wordFile(
+      "Handbook.docx",
+      `${body("Welcome to the pantry.")}${body("Bring gloves.")}`,
+    );
     await runAo(["open", file], {});
     editBody(file, inserted("Welcome to the pantry.", "[Heading 1] Food safety"));
     const saved = await runAo(["save", file], {});

@@ -30,7 +30,9 @@ const framed = (runs: string): string =>
 describe("fixed heights that cut off words", () => {
   it("names a text box of a fixed size whose three lines need more than its 14.4 pt", () => {
     const base = state(box(p(r("Due Friday."))));
-    const draft = state(box([p(r("Due Friday.")), p(r("Sign here.")), p(r("Keep a copy."))].join("")));
+    const draft = state(
+      box([p(r("Due Friday.")), p(r("Sign here.")), p(r("Keep a copy."))].join("")),
+    );
     expect(drawnSince(base, base)).toEqual([]);
     expect(drawnSince(base, draft).map((d) => d.text)).toEqual([
       expect.stringMatching(/^a text box 14\.4 pt high holds words that need/u),

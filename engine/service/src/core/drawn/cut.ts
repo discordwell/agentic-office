@@ -119,7 +119,12 @@ function tableCut(
       const has = heights.reduce<number>((s, h) => s + (h ?? 0), 0) / 20;
       const m = marginsIn(n, propsOf(n, child(n, cell.at, "w:tcPr"), "w:tcMar"), own);
       const across = grid.slice(at, at + cell.span).reduce((s, w) => s + w, 0);
-      const need = blocksNeed(wdoc.sheet, cell.blocks, (across - m.left - m.right) / 20, table.styleId);
+      const need = blocksNeed(
+        wdoc.sheet,
+        cell.blocks,
+        (across - m.left - m.right) / 20,
+        table.styleId,
+      );
       if (need === null) continue;
       const total = { ...need, pt: need.pt + (m.top + m.bottom) / 20 };
       // A row a pending change deletes has no line of its own.
@@ -141,14 +146,18 @@ function boxOf(n: Named, el: number): { readonly width: number; readonly height:
   const extent = descendant(n, el, "wp:extent");
   const body = descendant(n, el, "wps:bodyPr");
   if (extent < 0 || body < 0) return null;
-  const fits = children(n, body).some((c) => n.name[c] === "a:spAutoFit" || n.name[c] === "a:normAutofit");
+  const fits = children(n, body).some(
+    (c) => n.name[c] === "a:spAutoFit" || n.name[c] === "a:normAutofit",
+  );
   if (fits || attr(n, body, "", "wrap") === "none") return null;
   const emu = (el2: number, local: string, fallback: number): number =>
     intAttr(n, el2, "", local) ?? fallback;
   const [cx, cy] = [emu(extent, "cx", 0), emu(extent, "cy", 0)];
   const width = cx - emu(body, "lIns", 91_440) - emu(body, "rIns", 91_440);
   const height = cy - emu(body, "tIns", 45_720) - emu(body, "bIns", 45_720);
-  return width > 0 && height > 0 ? { width: width / EMU_PER_PT, height: height / EMU_PER_PT } : null;
+  return width > 0 && height > 0
+    ? { width: width / EMU_PER_PT, height: height / EMU_PER_PT }
+    : null;
 }
 
 const isBox = (p: { readonly k: string }): p is ObjectPiece =>
@@ -216,7 +225,10 @@ export function cutOff(bound: BoundDoc): Drawn[] {
         b.source.k === "object"
           ? boxesCut(wdoc, n, fresh([b.source.piece]))
           : b.source.k === "p"
-            ? [...boxesCut(wdoc, n, fresh(b.source.para.pieces)), ...frameCut(wdoc, n, b.source.para)]
+            ? [
+                ...boxesCut(wdoc, n, fresh(b.source.para.pieces)),
+                ...frameCut(wdoc, n, b.source.para),
+              ]
             : [];
       return said.map((x) => ({ anchor, ...x }));
     });

@@ -236,8 +236,10 @@ export function resolveSection(
     JSON.stringify(page.margins) === JSON.stringify(was.margins);
   if (same && unlink.length === 0 && copies.length === 0)
     return refuse({ code: "no_change", index, why: "already_formatted" });
-  const across = (p: { readonly width: number; readonly margins: { left: number; right: number } }) =>
-    p.width - p.margins.left - p.margins.right;
+  const across = (p: {
+    readonly width: number;
+    readonly margins: { left: number; right: number };
+  }) => p.width - p.margins.left - p.margins.right;
   const text = { was: across(was), now: across(page) };
   return found({
     k: "section",
