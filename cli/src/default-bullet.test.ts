@@ -13,7 +13,7 @@ import {
 import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
-import { mainXml, wordFile } from "./testing/word.ts";
+import { editStyles, mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -23,9 +23,15 @@ const para = (text: string, numId?: number): string =>
 const level = (k: number, glyph: string): string =>
   `<w:lvl w:ilvl="${k}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${glyph}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 * (k + 1)}" w:hanging="360"/></w:pPr></w:lvl>`;
 
-/** A file whose numbering part also holds a heavy-dot bullet definition, numId 30, used by `blocks` or not. */
+/**
+ * A file whose numbering part also holds a heavy-dot bullet definition, numId 30, used by `blocks` or not, and which
+ * defines no List Bullet style, whose bullet a new list would take.
+ */
 function withDots(blocks: string): string {
   const file = wordFile("Guide.docx", blocks);
+  editStyles(file, (xml) =>
+    xml.replace(/<w:style [^>]*w:styleId="ListBullet"[\s\S]*?<\/w:style>/u, ""),
+  );
   const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
   if (!opened.ok) throw new Error(opened.refusal.detail);
   const read = partXml(opened.doc, NUMBERING);
