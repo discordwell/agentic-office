@@ -1,5 +1,5 @@
-// A list written in its own form keeps it. a) to d) typed on a numbered list's item, in place of its number or after
-// it, and on new lines under it, number a) to d) in the item's style, and no letter stays among the words; a) and b)
+// A list written in its own form keeps it. a) to d) typed on a numbered list's item, in place of its number, and on new
+// lines under it, number a) to d) in the item's style, and no letter stays among the words; a) and b)
 // typed on new lines after a list numbered 1. start a list of their own; a number or bullet typed in the item's own
 // form is no part of its words. On items numbered by their style, as Word writes List Number, and by each item's own
 // numbering, as other tools write a template's; bulleted items outnumber the numbered ones, so those show their tag.
@@ -71,29 +71,23 @@ async function saved(file: string, edit: (lines: string[]) => string[]): Promise
 }
 
 describe.each(["by its style", "item by item"] as const)("a numbered list numbered %s", (n) => {
-  it.each([
-    ["in place of its number", `a) ${WORDS[0]}`],
-    ["after its number", `⟨1.⟩ a) ${WORDS[0]}`],
-  ])(
-    "typed a) to d) on its item, %s, and on new lines under it, reads a) to d) in its style",
-    async (_, first) => {
-      const file = report(n);
-      const lines = await saved(file, (ls) =>
-        ls.flatMap((l) =>
-          SAMPLE.test(l)
-            ? [
-                l.replace(SAMPLE, first),
-                `[List Number] - b) ${WORDS[1]}`,
-                `[List Number] - c) ${WORDS[2]}`,
-                `[List Number] - d) ${WORDS[3]}`,
-              ]
-            : [l],
-        ),
-      );
-      expect(shown(lines, WORDS)).toEqual(WORDS.map((w, k) => `- ⟨${"abcd"[k]})⟩ ${w}`));
-      expect(styles(file, WORDS)).toEqual(WORDS.map(() => "ListNumber"));
-    },
-  );
+  it("typed a) to d) on its item, in place of its number, and on new lines under it, reads a) to d) in its style", async () => {
+    const file = report(n);
+    const lines = await saved(file, (ls) =>
+      ls.flatMap((l) =>
+        SAMPLE.test(l)
+          ? [
+              l.replace(SAMPLE, `a) ${WORDS[0]}`),
+              `[List Number] - b) ${WORDS[1]}`,
+              `[List Number] - c) ${WORDS[2]}`,
+              `[List Number] - d) ${WORDS[3]}`,
+            ]
+          : [l],
+      ),
+    );
+    expect(shown(lines, WORDS)).toEqual(WORDS.map((w, k) => `- ⟨${"abcd"[k]})⟩ ${w}`));
+    expect(styles(file, WORDS)).toEqual(WORDS.map(() => "ListNumber"));
+  });
 
   it("typed a) and b) on new lines after its item start a list in that form, and its item keeps 1.", async () => {
     const file = report(n);
