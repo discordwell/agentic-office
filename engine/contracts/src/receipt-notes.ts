@@ -119,6 +119,8 @@ export type ReceiptNote =
       readonly was: string;
       /** The alignment its paragraphs agreed on before, when the style draws another. */
       readonly align?: "left" | "center" | "right" | "justify";
+      /** What the style drew as before the write, in the same words, where the file defined it. */
+      readonly defined?: string;
     }
   /** Empty paragraphs a delete took, which spaced the text: the spacing they gave is gone. */
   | { readonly note: "spacers_removed"; readonly count: number; readonly anchor: AnchorId }
@@ -269,6 +271,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     draws: z.string(),
     was: z.string(),
     align: opt(z.enum(["left", "center", "right", "justify"])),
+    defined: opt(z.string()),
   }),
   z.strictObject({
     note: z.literal("spacers_removed"),

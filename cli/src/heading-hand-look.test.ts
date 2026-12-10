@@ -169,6 +169,94 @@ for (const [look, rPr] of [
       expect([drawsBold(file, "Sheds"), drawsBold(file, "Paths")]).toEqual([true, true]);
     });
 
+/** Heading 1 as a template gives it, not bold: a serif face, 18 pt, a dark red. */
+const TEMPLATE_H1 =
+  '<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:color w:val="7B1F1F"/><w:sz w:val="36"/><w:szCs w:val="36"/>';
+
+for (const marks of [false, true])
+  it(`a template's own Heading 1 keeps its look, and bold lines it is given ${marks ? "with" : "without"} their ** take it`, async () => {
+    const file = wordFile(
+      "Allotment rules.docx",
+      [
+        para("Sheds", BOLD),
+        para("A shed stands at the back of a plot, no taller than the hedge."),
+        para("Paths", BOLD),
+        para("Keep the paths clear of tools and barrows."),
+      ].join(""),
+    );
+    editStyles(file, (xml) =>
+      xml.replace(
+        /(<w:style [^>]*w:styleId="Heading1"[\s\S]*?<w:rPr>)[\s\S]*?(<\/w:rPr>)/u,
+        `$1${TEMPLATE_H1}$2`,
+      ),
+    );
+    const before = rPrOf(file, "Heading1");
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    editBody(file, (lines) =>
+      lines.map((l) => {
+        const m = /^(\{[0-9a-z]{6}\}) \*\*(Sheds|Paths)\*\*$/u.exec(l);
+        return m === null ? l : `${m[1]} [Heading 1] ${marks ? `**${m[2]}**` : m[2]}`;
+      }),
+    );
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    expect(rPrOf(file, "Heading1")).toBe(before);
+    // Written plain, the words take the style's weight; with **, they keep their own.
+    expect([drawsBold(file, "Sheds"), drawsBold(file, "Paths")]).toEqual([marks, marks]);
+    // The receipt says the style is the file's own, and the look the line had before.
+    expect(saved.text).toMatch(
+      /Heading 1 is new to this document: Georgia 18 pt colour 7B1F1F, as the file defines it; \{\w+\} was Calibri 11 pt bold black/u,
+    );
+  });
+
+it("a heading style the file defines as Word draws it is given the lines' look, and the receipt says what it was", async () => {
+  const file = wordFile(
+    "Allotment rules.docx",
+    [para("Sheds", `${BOLD}${size(28)}`), para("A shed stands at the back of a plot.")].join(""),
+  );
+  editStyles(file, (xml) =>
+    xml.replace(
+      /(<w:style [^>]*w:styleId="Heading1"[\s\S]*?<w:rPr>)[\s\S]*?(<\/w:rPr>)/u,
+      `$1${GENERATED_H1}$2`,
+    ),
+  );
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  editBody(file, retagged([["Heading 1", "Sheds"]]));
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  expect(saved.text).toMatch(
+    /Heading 1 is new to this document: Calibri 16 pt bold black, in place of the file's Calibri Light 16 pt colour 2E74B5;/u,
+  );
+});
+
+it("a bold heading style the file defines with no colour keeps its look under lines set apart in other ways", async () => {
+  const file = wordFile(
+    "Notice.docx",
+    [
+      para("Gamma", size(28)),
+      para("The first part of the notice."),
+      para("Alpha", BOLD),
+      para("The second part of the notice."),
+      para("Beta", '<w:color w:val="C00000"/>'),
+      para("The third part of the notice."),
+    ].join(""),
+  );
+  const before = rPrOf(file, "Heading2");
+  expect(faceOf(before).bold).toBe(true);
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  editBody(
+    file,
+    retagged([
+      ["Heading 2", "Gamma"],
+      ["Heading 2", "Alpha"],
+      ["Heading 2", "Beta"],
+    ]),
+  );
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  expect(rPrOf(file, "Heading2")).toBe(before);
+});
+
 it("a heading level new to a document whose headings use another level follows those, not the line's look", async () => {
   const file = wordFile(
     "Club guide.docx",

@@ -1,7 +1,8 @@
 // A heading style new to the document, given to a paragraph set apart by hand (bold, a colour or a larger size than
-// the body's), keeps that paragraph's look: the style takes its colour and its weight, and the body's font, whether the
-// file defines the style or the write adds Word's built-in. Its size stays the style's, which rises by level. Where
-// the document already has headings of another level, the new level follows them instead (styles/builtins.ts).
+// the body's), keeps that paragraph's look: the style takes its colour and its weight, and the body's font, where the
+// write adds Word's built-in or the file defines the style as Word draws it when a file brings none (WORD). A style a
+// template gave a look of its own keeps it, and its lines take it. Its size stays the style's, which rises by level.
+// Where the document already has headings of another level, the new level follows them (styles/builtins.ts).
 import type { Definition } from "../styles/define.ts";
 import { builtinNamed, type HandLook } from "../styles/builtins.ts";
 import {
@@ -9,17 +10,56 @@ import {
   mergeProps,
   styleHeadingLevel,
   type RunProps,
+  type StyleDef,
   type StyleSheet,
 } from "../styles/index.ts";
 import type { WBlock, WDoc, WPara } from "../wml/index.ts";
 
-/** The built-in heading styles the rule covers, by id: Heading 1 to 9 and Title. */
-const HEADINGS = new Set(["Title", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Heading${n}`)]);
+/**
+ * Word's look of Heading 1 to 9 and Title when a file brings none, by version: 2007 and 2010, 2013, 2016 to 2021,
+ * and 365 since 2023, each in its theme's accent 1 and its shades, or a grey: as each version draws a blank
+ * document, not taken from its files. The 2007 and 365 rows are inference. Each look is its size in half-points (0:
+ * the body's), its colour (-: none), then b and i where it is bold or italic.
+ */
+const WORD: Readonly<Record<string, readonly string[]>> = {
+  Heading1: ["28 365F91 b", "32 2E74B5", "32 2F5496", "40 0F4761"],
+  Heading2: ["26 4F81BD b", "26 2E74B5", "26 2F5496", "32 0F4761"],
+  Heading3: ["0 4F81BD b", "24 1F4D78", "24 1F3763", "28 0F4761"],
+  Heading4: ["0 4F81BD bi", "0 2E74B5 i", "0 2F5496 i", "0 0F4761 i"],
+  Heading5: ["0 243F60", "0 2E74B5", "0 2F5496", "0 0F4761"],
+  Heading6: ["0 243F60 i", "0 1F4D78", "0 1F3763", "0 595959 i"],
+  Heading7: ["0 404040 i", "0 1F4D78 i", "0 1F3763 i", "0 595959"],
+  Heading8: ["20 404040", "21 272727", "21 272727", "0 272727 i"],
+  Heading9: ["20 404040 i", "21 272727 i", "21 272727 i", "0 272727"],
+  Title: ["52 17365D", "56 -", "56 -", "56 -"],
+};
+/** Word's heading faces, besides the theme's heading font and none (the body's). */
+const WORD_FACES = new Set(["calibri light", "aptos display", "cambria"]);
 
-/** Whether style `id` is one of Word's heading styles or its Title, by its name. */
+/** Whether a style the file defines is drawn as Word draws built-in `id` when a file brings none, by its own w:rPr. */
+function drawnAsWord(def: StyleDef, id: string): boolean {
+  const own = def.rPr;
+  const slot = own.fonts?.ascii ?? own.fonts?.hAnsi;
+  const face = slot === undefined ? own.font : "face" in slot ? slot.face : undefined;
+  const themed = slot !== undefined && "theme" in slot && slot.theme.startsWith("major");
+  if (!themed && face !== undefined && !WORD_FACES.has(face.toLowerCase())) return false;
+  const colour = own.color === undefined || own.color === "auto" ? "-" : own.color.toUpperCase();
+  return (WORD[id] ?? []).some((look) => {
+    const [half, hex, marks = ""] = look.split(" ");
+    return (
+      (own.sz ?? "0") === half &&
+      colour === hex &&
+      (own.b === true) === marks.includes("b") &&
+      (own.i === true) === marks.includes("i")
+    );
+  });
+}
+
+/** Whether style `id` is a heading style or the Title that the rule may give a look: one Word or this write draws. */
 function isHeading(sheet: StyleSheet, id: string): boolean {
-  const name = sheet.byId.get(id)?.name ?? id;
-  return HEADINGS.has(builtinNamed(name, "paragraph")?.id ?? "");
+  const def = sheet.byId.get(id);
+  const builtin = builtinNamed(def?.name ?? id, "paragraph")?.id ?? "";
+  return builtin in WORD && (def === undefined || drawnAsWord(def, builtin));
 }
 
 const black = (c: string | undefined): boolean => c === undefined || c === "auto" || c === "000000";

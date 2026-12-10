@@ -100,12 +100,19 @@ const ALIGNED = {
   justify: "justified",
 };
 
-/** A style's first use, with `how` its look is set where the reader edits. */
-export const firstUseText = (
+/** A style's first use, with `how` its look is set where the reader edits: what it was where the file defined it. */
+export function firstUseText(
   n: Extract<ReceiptNote, { note: "style_first_use" }>,
   how: string,
-): string =>
-  `note: ${n.style} is new to this document: ${n.draws}; {${n.anchor}} was ${n.was}${n.align === undefined ? "" : `, ${ALIGNED[n.align]}`}; ${how}`;
+): string {
+  const defined =
+    n.defined === undefined
+      ? ""
+      : n.defined === n.draws
+        ? ", as the file defines it"
+        : `, in place of the file's ${n.defined}`;
+  return `note: ${n.style} is new to this document: ${n.draws}${defined}; {${n.anchor}} was ${n.was}${n.align === undefined ? "" : `, ${ALIGNED[n.align]}`}; ${how}`;
+}
 const isLook = (n: ReceiptNote): n is LookNote => LOOKS.has(n.note);
 
 /** A note on the look a write gave: a new table's, a table's, a style's, or the space spacers gave. */

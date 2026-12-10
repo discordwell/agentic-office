@@ -80,6 +80,7 @@ export function firstUse(
     text !== undefined && "props" in text ? text.props : effectiveProps(sheet, p.styleId, null, {});
   const before = alignOf(mergePara(styleParaProps(wdoc.sheet, p.styleId), p.para));
   const after = alignOf(styleParaProps(sheet, id));
+  const defined = wdoc.sheet.byId.has(id) ? words(effectiveProps(wdoc.sheet, id, null, {})) : null;
   return {
     note: "style_first_use",
     style: shown,
@@ -87,5 +88,6 @@ export function firstUse(
     draws: words(effectiveProps(sheet, id, null, {})),
     was: words(was),
     ...(before === after ? {} : { align: before }),
+    ...(defined === null ? {} : { defined }),
   };
 }

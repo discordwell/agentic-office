@@ -71,8 +71,10 @@ function notesOf(plans: readonly Plan[]): ReceiptNote[] {
       );
       const o = out[k];
       if (o === undefined) out.push(n);
-      else if (o.note === "style_first_use" && n.note === "style_first_use" && o.align !== n.align)
-        out[k] = { note: o.note, style: o.style, anchor: o.anchor, draws: o.draws, was: o.was };
+      else if (o.note === "style_first_use" && n.note === "style_first_use" && o.align !== n.align) {
+        const { align: _differs, ...agreed } = o;
+        out[k] = agreed;
+      }
     }
     if (p.k === "replace" && p.folds.length > 0) {
       const kinds: FoldKind[] = [...new Set(p.folds.map((f) => f.kind))];
