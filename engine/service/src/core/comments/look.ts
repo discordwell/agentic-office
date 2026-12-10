@@ -47,7 +47,7 @@ export function commentLook(
 export const personOf = (author: string): string => /\(([^()]+)\)\s*$/u.exec(author)?.[1] ?? author;
 
 /**
- * The initials Word labels an author's comments with: each word's first letter, as "Mara Holtby" gives "DO". An agent's
+ * The initials Word labels an author's comments with: each word's first letter, as "Mara Holtby" gives "MH". An agent's
  * author takes its person's initials.
  */
 export function initialsOf(author: string): string {
