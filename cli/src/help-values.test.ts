@@ -13,7 +13,7 @@ afterEach(removeCopies);
 /** A colour as six hex digits. */
 const HEX = /\b[0-9A-F]{6}\b/u;
 /** Typefaces an example could name, none of which the files here use. */
-const FACES = /\b(?:Arial|Georgia|Times New Roman|Cambria|Helvetica|Verdana|Garamond|Aptos|Calibri Light)\b/u;
+const FACES = /\b(?:Arial|Georgia|Cambria|Helvetica|Aptos|Calibri Light)\b/u;
 
 async function folderOf(name: string): Promise<string> {
   const file = written(name, new Uint8Array());

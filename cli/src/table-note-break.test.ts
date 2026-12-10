@@ -22,14 +22,14 @@ const lines = (note: string, after: readonly string[]): string[] => [
   "{hhhhh1} # Desk rota",
   "{ttttt1} ⟦table · 3 rows × 2 columns · header row · Table Grid⟧",
   "{rrrrr1} | Desk | Who |",
-  "{rrrrr2} | Front | Priya |",
-  "{rrrrr3} | Back | Tomas |",
+  "{rrrrr2} | Front | Ysolde |",
+  "{rrrrr3} | Back | Bramwell |",
   `{nnnnn1} ${note}`,
   ...after,
 ];
 const KEYS = ["{hhhhh2} # Keys", "{ppppp1} The keys hang in the back office."];
 const pages = (note: string): string[][] => [
-  ["Desk rota", "Desk Who", "Front Priya", "Back Tomas"],
+  ["Desk rota", "Desk Who", "Front Ysolde", "Back Bramwell"],
   [note, "Keys", "The keys hang in the back office."],
 ];
 
@@ -53,7 +53,7 @@ describe("a note a page break parts from its table", () => {
   it("is not named when the table starts on an earlier page", () => {
     const three = [
       ["Desk rota", "Desk Who"],
-      ["Front Priya", "Back Tomas"],
+      ["Front Ysolde", "Back Bramwell"],
       [NOTE, "Keys", "The keys hang in the back office."],
     ];
     const said = wordPages(three, [1, 2, 3], folderOf(lines(NOTE, KEYS))).breaks;

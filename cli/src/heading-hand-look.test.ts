@@ -51,7 +51,7 @@ it("a heading style the file defines but no line uses takes the bold black look 
   const file = wordFile(
     "Club guide.docx",
     [
-      para("Harbour Rowing Club", `${ARIAL}${BOLD}${size(40)}`, '<w:jc w:val="center"/>'),
+      para("Quarry Pond Rowing Club", `${ARIAL}${BOLD}${size(40)}`, '<w:jc w:val="center"/>'),
       para("Joining", `${BOLD}${size(32)}`),
       para("New members sign the safety sheet before their first outing."),
       para("Boats", `${ARIAL}${BOLD}${size(28)}`),
@@ -68,7 +68,7 @@ it("a heading style the file defines but no line uses takes the bold black look 
   editBody(
     file,
     retagged([
-      ["Title", "Harbour Rowing Club"],
+      ["Title", "Quarry Pond Rowing Club"],
       ["Heading 1", "Joining"],
       ["Heading 1", "Boats"],
     ]),
