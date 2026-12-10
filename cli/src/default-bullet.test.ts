@@ -49,12 +49,16 @@ function withDots(blocks: string): string {
   return file;
 }
 
-/** The first level's bullet and its font, of the list the paragraph holding `words` is in. */
-function bulletOf(file: string, words: string): { glyph: string | null; font: string | null } {
-  const p =
+/** The list the paragraph holding `words` is in, by its w:numId. */
+const numIdOf = (file: string, words: string): string | undefined =>
+  /<w:numId w:val="(\d+)"/u.exec(
     [...mainXml(file).matchAll(/<w:p\b[\s\S]*?<\/w:p>/gu)].find((m) => m[0].includes(words))?.[0] ??
-    "";
-  const numId = /<w:numId w:val="(\d+)"/u.exec(p)?.[1];
+      "",
+  )?.[1];
+
+/** The first level, as markup, of the list the paragraph holding `words` is in. */
+function firstLevel(file: string, words: string): string {
+  const numId = numIdOf(file, words);
   const numbering = mainXml(file, NUMBERING);
   const abstract = new RegExp(
     `<w:num w:numId="${numId}"[^>]*>\\s*<w:abstractNumId w:val="(\\d+)"`,
@@ -64,7 +68,12 @@ function bulletOf(file: string, words: string): { glyph: string | null; font: st
     `<w:abstractNum [^>]*w:abstractNumId="${abstract}"[\\s\\S]*?</w:abstractNum>`,
     "u",
   ).exec(numbering)?.[0];
-  const first = /<w:lvl w:ilvl="0"[\s\S]*?<\/w:lvl>/u.exec(def ?? "")?.[0] ?? "";
+  return /<w:lvl w:ilvl="0"[\s\S]*?<\/w:lvl>/u.exec(def ?? "")?.[0] ?? "";
+}
+
+/** The first level's bullet and its font, of the list the paragraph holding `words` is in. */
+function bulletOf(file: string, words: string): { glyph: string | null; font: string | null } {
+  const first = firstLevel(file, words);
   return {
     glyph: /<w:lvlText w:val="([^"]*)"/u.exec(first)?.[1] ?? null,
     font: /<w:rFonts [^>]*w:ascii="([^"]*)"/u.exec(first)?.[1] ?? null,
@@ -160,7 +169,7 @@ describe("a new list in a file that defines List Bullet and List Number", () => 
         l
           .replace(/^(\{[0-9a-z]{6}\}) (Bring water\.|Wear boots\.)$/u, "$1 - $2")
           .replace(/^(\{[0-9a-z]{6}\}) Book the hall\.$/u, "$1 1. Book the hall.")
-          .replace(/^(\{[0-9a-z]{6}\}) Send the notice\.$/u, "$1 1. Send the notice."),
+          .replace(/^(\{[0-9a-z]{6}\}) Send the notice\.$/u, "$1 2. Send the notice."),
       ),
     );
     const saved = await runAo(["save", file], {});
@@ -184,5 +193,30 @@ describe("a new list in a file that defines List Bullet and List Number", () => 
         ["ListNumber", "%1)"],
       ],
     });
+    expect(numIdOf(file, "Send the notice.")).toBe(numIdOf(file, "Book the hall."));
+  });
+
+  it("typed in a form of its own with no numbered list beside it, takes List Number's definition in that form", async () => {
+    const file = wordFile("Report.docx", ["Steps:", "Book the hall.", "End."].map((t) => para(t)).join(""));
+    // List Number's own indent, which Word's plain levels do not have.
+    editNumbering(file, (xml) =>
+      xml.replace(
+        /(<w:abstractNum w:abstractNumId="1">[\s\S]*?)<w:ind [^>]*\/>/u,
+        '$1<w:ind w:left="567" w:hanging="283"/>',
+      ),
+    );
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    editBody(file, (lines) =>
+      lines.map((l) => l.replace(/^(\{[0-9a-z]{6}\}) Book the hall\.$/u, "$1 - a) Book the hall.")),
+    );
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    const first = firstLevel(file, "Book the hall.");
+    expect({
+      style: styleOf(file, "Book the hall."),
+      format: /<w:numFmt w:val="([^"]*)"/u.exec(first)?.[1] ?? null,
+      text: /<w:lvlText w:val="([^"]*)"/u.exec(first)?.[1] ?? null,
+      indent: /<w:ind w:left="(\d+)"/u.exec(first)?.[1] ?? null,
+    }).toEqual({ style: "ListNumber", format: "lowerLetter", text: "%1)", indent: "567" });
   });
 });
