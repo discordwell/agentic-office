@@ -55,6 +55,12 @@ function* visible(pieces: readonly Piece[]): Generator<Char> {
   }
 }
 
+/** The words a run of blocks shows, a paragraph a line. */
+export const wordsIn = (blocks: readonly WBlock[]): string =>
+  blocks
+    .flatMap((b) => (b.k === "p" ? [[...visible(b.pieces)].map(([ch]) => ch).join("")] : []))
+    .join("\n");
+
 const sizeOf = (props: RunProps): number => {
   const half = Number(props.sz);
   return Number.isFinite(half) && half > 0 ? half / 2 : POINTS;

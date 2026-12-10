@@ -58,6 +58,20 @@ describe("a row of an exact height", () => {
     expect(saved.text).not.toMatch(/cell 3 needs/u);
   });
 
+  it("names a cut cell again when a save rewrites its words, and not when a save writes another row", async () => {
+    const file = wordFile("Timetable.docx", TIMETABLE);
+    await runAo(["open", file], {});
+    editBody(file, roomAt("18:30", "Chess club ¶ 18:30–21:00"));
+    expect((await runAo(["save", file], {})).text).toContain(HEAD);
+    editBody(file, roomAt("18:30", "Chess club ¶ not 1st Wednesday"));
+    const rewritten = await runAo(["save", file], {});
+    expect(rewritten.text).toMatch(new RegExp(`line ${lineOf(file, "18:30 |")}: cell 2 needs 2 lines`, "u"));
+    editBody(file, roomAt("20:00", "Tidy up"));
+    const other = await runAo(["save", file], {});
+    expect(other.exit).toBe(0);
+    expect(other.text).not.toContain(HEAD);
+  });
+
   it("names nothing for a cell whose one line fits its row", async () => {
     const file = wordFile("Timetable.docx", TIMETABLE);
     await runAo(["open", file], {});

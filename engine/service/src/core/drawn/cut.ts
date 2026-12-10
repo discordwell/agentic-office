@@ -18,11 +18,13 @@ import {
 } from "../wml/index.ts";
 import { intAttr } from "../wml/names.ts";
 import { descendant } from "../wml/objects.ts";
-import { blocksNeed, type Needs } from "./measure.ts";
+import { blocksNeed, wordsIn, type Needs } from "./measure.ts";
 
 export interface Drawn {
   readonly anchor: AnchorId;
   readonly text: string;
+  /** The words it holds, so a save that rewrites them and leaves the fault is said to have made it again. */
+  readonly words?: string;
 }
 
 const MEASURED_BAND = 0.02;
@@ -126,6 +128,7 @@ function tableCut(
       const rowsSaid = last === r ? "a row" : `${last - r + 1} merged rows`;
       out.push({
         anchor,
+        words: wordsIn(cell.blocks),
         text: `cell ${at + 1} needs ${total.lines} ${total.lines === 1 ? "line" : "lines"}, ${pts(total.pt)} pt, in ${rowsSaid} exactly ${pts(has)} pt high: Word cuts off its words below that; write them in fewer lines, or merge the cell with the cells below it (⟨merged above⟩ in each)`,
       });
     }
@@ -151,20 +154,25 @@ function boxOf(n: Named, el: number): { readonly width: number; readonly height:
 const isBox = (p: { readonly k: string }): p is ObjectPiece =>
   p.k === "object" && (p as ObjectPiece).construct === "textbox";
 
+type Said = Omit<Drawn, "anchor">;
+
 /** A paragraph's text boxes of a fixed size whose words need more height than the box gives. */
-function boxesCut(wdoc: WDoc, n: Named, boxes: readonly ObjectPiece[]): string[] {
+function boxesCut(wdoc: WDoc, n: Named, boxes: readonly ObjectPiece[]): Said[] {
   return boxes.flatMap((p) => {
     const box = boxOf(n, p.el);
     const need = box === null ? null : blocksNeed(wdoc.sheet, p.inner, box.width);
     if (box === null || need === null || !over(need, box.height)) return [];
     return [
-      `a text box ${pts(box.height)} pt high holds words that need ${pts(need.pt)} pt: Word cuts off what runs below; write fewer words in it`,
+      {
+        words: wordsIn(p.inner),
+        text: `a text box ${pts(box.height)} pt high holds words that need ${pts(need.pt)} pt: Word cuts off what runs below; write fewer words in it`,
+      },
     ];
   });
 }
 
 /** A paragraph in a frame of an exact height whose words need more: its framePr's width and height, in points. */
-function frameCut(wdoc: WDoc, n: Named, para: WPara): string[] {
+function frameCut(wdoc: WDoc, n: Named, para: WPara): Said[] {
   const pPr = child(n, para.at, "w:pPr");
   const frame = propsOf(n, pPr, "w:framePr");
   if (frame < 0 || attr(n, frame, "w", "hRule") !== "exact") return [];
@@ -172,7 +180,10 @@ function frameCut(wdoc: WDoc, n: Named, para: WPara): string[] {
   const need = w > 0 && h > 0 ? blocksNeed(wdoc.sheet, [para], w / 20) : null;
   if (need === null || !over(need, h / 20)) return [];
   return [
-    `its frame is exactly ${pts(h / 20)} pt high and its words need ${pts(need.pt)} pt: Word cuts off what runs below; write fewer words`,
+    {
+      words: wordsIn([para]),
+      text: `its frame is exactly ${pts(h / 20)} pt high and its words need ${pts(need.pt)} pt: Word cuts off what runs below; write fewer words`,
+    },
   ];
 }
 
@@ -207,7 +218,7 @@ export function cutOff(bound: BoundDoc): Drawn[] {
           : b.source.k === "p"
             ? [...boxesCut(wdoc, n, fresh(b.source.para.pieces)), ...frameCut(wdoc, n, b.source.para)]
             : [];
-      return said.map((text) => ({ anchor, text }));
+      return said.map((x) => ({ anchor, ...x }));
     });
   });
 }

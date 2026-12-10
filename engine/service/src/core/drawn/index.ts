@@ -14,8 +14,18 @@ function drawnIn(state: DocState): Drawn[] {
   return [...cutOff(bound), ...strandedHeadings(bound)];
 }
 
-/** Each fault of `draft` that `base` did not have at the same block in the same words. */
-export function drawnSince(base: DocState, draft: DocState): Drawn[] {
-  const had = new Set(drawnIn(base).map((d) => `${d.anchor}\u0000${d.text}`));
-  return drawnIn(draft).filter((d) => !had.has(`${d.anchor}\u0000${d.text}`));
+const key = (d: Drawn): string => `${d.anchor}\u0000${d.text}\u0000${d.words ?? ""}`;
+
+/**
+ * Each fault of `draft` that `base` did not have at the same block, in the same words and over the same words, as
+ * the card holds it: its anchor and its words.
+ */
+export function drawnSince(
+  base: DocState,
+  draft: DocState,
+): { readonly anchor: Drawn["anchor"]; readonly text: string }[] {
+  const had = new Set(drawnIn(base).map(key));
+  return drawnIn(draft)
+    .filter((d) => !had.has(key(d)))
+    .map((d) => ({ anchor: d.anchor, text: d.text }));
 }
