@@ -30,19 +30,30 @@ export interface StampFault {
   readonly free: StampShift | null;
 }
 
-/** A stamp a write printed or took out: its pages, its text on the first and last of them, and where it went. */
+/**
+ * A stamp a write printed or took out: the pages it printed or took out, with its text on each, and where it went. An
+ * added stamp that changes one the file has, at the same place, leaves the pages that already read its text as they
+ * are, and is printed on others in the old one's place and font where that font holds its text.
+ */
 export interface StampFact {
   readonly op: OpId;
   readonly change: "added" | "removed";
   readonly pages: readonly number[];
+  readonly texts: readonly string[];
   readonly at: StampAt;
-  readonly first: string;
-  readonly last: string;
   readonly size: number;
-  /** Points an added stamp sits further in from its edge than a quarter inch, to keep clear of the page's content. */
-  readonly inset: number;
+  /** The pages an added stamp left as they were. */
+  readonly kept: readonly number[];
+  /** The pages it was printed on in the place of the stamp it changed, by the font it used and that stamp's font. */
+  readonly inPlace: readonly {
+    readonly pages: readonly number[];
+    readonly font: string;
+    readonly was: string;
+  }[];
+  /** Points an added stamp moved from its place half an inch from its edge, inward positive, to keep its room. */
+  readonly move: number;
   readonly faults: readonly StampFault[];
-  /** The pages where the written file does not read the stamp back as written. */
+  /** The pages where the written file does not read the stamp back as written: its text, place and size. */
   readonly unread: readonly number[];
 }
 
@@ -58,11 +69,12 @@ export const StampFactSchema: Schema<StampFact> = z.strictObject({
   op: OpIdSchema,
   change: z.enum(["added", "removed"]),
   pages: z.array(page),
+  texts: z.array(z.string()),
   at: StampAtSchema,
-  first: z.string(),
-  last: z.string(),
   size: z.number(),
-  inset: z.number(),
+  kept: z.array(page),
+  inPlace: z.array(z.strictObject({ pages: z.array(page), font: z.string(), was: z.string() })),
+  move: z.number(),
   faults: z.array(
     z.strictObject({
       page,

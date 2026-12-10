@@ -1,6 +1,7 @@
-// A save's stamps in the receipt's words: each printed or taken out, by its line of notes.md, with where it went when
-// it moved in from its edge to keep clear of the page's own text, each page where it lies nearer the edge or that text
-// than a stamp keeps with the nearest place that does not, and each page the written file does not read it back on.
+// A save's stamps in the receipt's words: each printed, changed or taken out, by its line of notes.md, with where it
+// went when it moved from its place half an inch from its edge to keep clear of the page's own text, the font it was
+// printed in where it changed a stamp in that stamp's place, each page where it lies nearer the edge or that text than
+// a stamp keeps with the nearest place that does not, and each page the written file does not read it back on.
 import type { PdfApplied, StampFault, StampShift } from "@agentic-office/contracts";
 import { pageList, type NoteChange } from "@agentic-office/service/ao/pdf";
 import type { Sent } from "./send.ts";
@@ -8,15 +9,20 @@ import type { Sent } from "./send.ts";
 type Fact = PdfApplied["stamps"][number];
 
 const INCH = 72;
-const pagesOf = (pages: readonly number[]): string =>
+export const pagesWord = (pages: readonly number[]): string =>
   `${pages.length === 1 ? "page" : "pages"} ${pageList(pages)}`;
 const inches = (pt: number): string => `${(Math.abs(pt) / INCH).toFixed(1)} in`;
 
-/** Which way a stamp at `at` moved in from its edge. */
-function inward(at: Fact["at"]): string {
-  if (at.startsWith("top")) return "down from the page's top edge";
-  if (at.startsWith("bottom")) return "up from the page's foot";
-  return at === "middle left" ? "in from the page's left edge" : "in from the page's right edge";
+/** Which way a stamp at `at` moved `d` points from its place, inward positive. */
+function moved(at: Fact["at"], d: number): string {
+  const edge = at.startsWith("top")
+    ? ["down", "up", "below the page's top edge"]
+    : at.startsWith("bottom")
+      ? ["up", "down", "above the page's foot"]
+      : at === "middle left"
+        ? ["right", "left", "in from the page's left edge"]
+        : ["left", "right", "in from the page's right edge"];
+  return `${inches(d)} ${d > 0 ? edge[0] : edge[1]} from its place half an inch ${edge[2]}`;
 }
 
 /** A shift from where a stamp is, in words: "0.3 in up", "0.2 in left and 0.4 in down". */
@@ -51,37 +57,51 @@ function faultLines(faults: readonly StampFault[]): string[] {
     const words = faultWords(f);
     byWords.set(words, [...(byWords.get(words) ?? []), page]);
   }
-  return [...byWords].map(([words, pages]) => `  on ${pagesOf(pages)}, ${words}`);
+  return [...byWords].map(([words, pages]) => `  on ${pagesWord(pages)}, ${words}`);
 }
 
-const textWords = (s: Fact): string =>
-  s.first === s.last ? `"${s.first}"` : `"${s.first}" to "${s.last}"`;
+/** The texts a fact has on `pages`, as "X" or "X" to "Y". */
+function textWords(s: Fact, pages: readonly number[]): string {
+  const texts = pages.map((p) => s.texts[s.pages.indexOf(p)] ?? "");
+  const [first, last] = [texts[0] ?? "", texts.at(-1) ?? ""];
+  return first === last ? `"${first}"` : `"${first}" to "${last}"`;
+}
 
 function oneStamp(s: Fact, sent: NoteChange | undefined): string[] {
   const line =
     sent?.line === null || sent?.line === undefined ? "notes.md" : `notes.md line ${sent.line}`;
-  const on = pagesOf(s.pages);
+  const unread =
+    s.unread.length === 0
+      ? []
+      : [
+          `  the written file ${s.change === "added" ? "does not read it back" : "still reads it"} on ${pagesWord(s.unread)}: say so in your reply`,
+        ];
+  if (s.pages.length === 0) return [];
   if (s.change === "removed")
     return [
-      `${line}: the stamp ${textWords(s)} at the ${s.at} of ${on} taken out`,
-      ...(s.unread.length === 0
-        ? []
-        : [`  the written file still reads it on ${pagesOf(s.unread)}: say so in your reply`]),
+      `${line}: the stamp ${textWords(s, s.pages)} at the ${s.at} of ${pagesWord(s.pages)} taken out`,
+      ...unread,
     ];
-  const moved =
-    s.inset < 1
-      ? ""
-      : `, ${inches(s.inset)} ${inward(s.at)} past the quarter inch, to keep clear of the page's text`;
+  const there = new Set(s.inPlace.flatMap((g) => g.pages));
+  const fresh = s.pages.filter((p) => !there.has(p));
+  const away =
+    Math.abs(s.move) < 1 ? "" : `, ${moved(s.at, s.move)}, to keep clear of the page's text`;
   return [
-    `${line}: a stamp printed at the ${s.at} of ${on} at ${s.size} pt, ${textWords(s)}, as part of the page${moved}`,
-    ...faultLines(s.faults),
-    ...(s.unread.length === 0
+    ...(fresh.length === 0
       ? []
-      : [`  the written file does not read it back on ${pagesOf(s.unread)}: say so in your reply`]),
+      : [
+          `${line}: a stamp printed at the ${s.at} of ${pagesWord(fresh)} at ${s.size} pt, ${textWords(s, fresh)}, as part of the page${away}`,
+        ]),
+    ...s.inPlace.map(
+      (g) =>
+        `${line}: the stamp at the ${s.at} of ${pagesWord(g.pages)} now reads ${textWords(s, g.pages)}, at ${s.size} pt in its own place, ${g.font === g.was ? `in its own font, ${g.font}` : `in ${g.font}, since its own font, ${g.was}, lacks the new text`}`,
+    ),
+    ...faultLines(s.faults),
+    ...unread,
   ];
 }
 
-/** The receipt's lines for the stamps a save printed or took out, each by the line that asked for it. */
+/** The receipt's lines for the stamps a save printed, changed or took out, each by the line that asked for it. */
 export function stampLines(stamps: Sent<NoteChange>): string[] {
   const a = stamps.applied;
   if (a === null) return [];

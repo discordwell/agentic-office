@@ -2,19 +2,19 @@
 // (each field a write changed, its sharers and its totals with it, by op), and the receipt once the kernel has moved
 // the draft. A revert's receipt names each field whose value came back, read from both drafts, and each total the
 // tools computed again as computed.
-import {
-  stampTexts,
-  type DraftHistory,
-  type FormatApply,
-  type Landing,
-  type PdfApplied,
-  type PdfViewSwitches,
+import type {
+  DraftHistory,
+  FormatApply,
+  Landing,
+  PdfApplied,
+  PdfViewSwitches,
 } from "@agentic-office/contracts";
 import type { OpId } from "@agentic-office/types";
 import { storedOf, storedText } from "../../core/pdf/fill/index.ts";
 import { BESIDE, noteChanges, type MarkSaid } from "../../core/pdf/notes/index.ts";
 import { shownValue } from "../../core/pdf/projection/index.ts";
-import type { PdfModel } from "../../core/pdf/read/index.ts";
+import type { PageStamp, PdfModel } from "../../core/pdf/read/index.ts";
+import type { StampCheck } from "../../core/pdf/stamp/write.ts";
 import { pageOf, pdfApplied, sharedFields, shownFields } from "./receipt.ts";
 import type { PdfDraft, PdfView } from "./types.ts";
 
@@ -70,28 +70,40 @@ function annotationsOf(
   });
 }
 
-/** The stamps this call printed or took out, each held to how the written file reads its pages. */
+/** A stamp the written file reads with this text, size and box, within a point. */
+const reads = (x: PageStamp, c: StampCheck): boolean =>
+  x.text === c.text &&
+  Math.abs(x.size - c.size) <= 0.15 &&
+  Math.abs(x.rect.x0 - c.rect.x0) <= 1 &&
+  Math.abs(x.rect.x1 - c.rect.x1) <= 1 &&
+  Math.abs(x.rect.top - c.rect.top) <= 1 &&
+  Math.abs(x.rect.bottom - c.rect.bottom) <= 1;
+
+/**
+ * The stamps this call printed or took out, each held to how the written file reads its pages: a stamp printed reads
+ * back with its text, at its size, in its box; one taken out does not.
+ */
 function stampsOf(now: PdfModel, facts: NonNullable<PdfDraft["facts"]>): PdfApplied["stamps"] {
   const sent = new Set(facts.sentNotes.map((s) => s.op));
   return facts.stamped
     .filter((s) => sent.has(s.op))
     .map((s) => {
-      const texts = stampTexts(s.stamp.text, s.stamp.numbered, s.stamp.pages.length);
-      const unread = s.stamp.pages.flatMap((key, k) => {
-        const page = now.pages.find((p) => p.key === key);
-        const there = page?.stamps.some((x) => x.at === s.stamp.at && x.text === texts[k]) ?? false;
+      const unread = s.checks.flatMap((c, k) => {
+        const there =
+          now.pages.find((p) => p.key === c.key)?.stamps.some((x) => reads(x, c)) ?? false;
         return there === (s.change === "added") ? [] : [s.pages[k] ?? 0];
       });
-      const { op, change, pages, first, last, inset, faults } = s;
+      const { op, change, pages, texts, kept, inPlace, move, faults } = s;
       return {
         op,
         change,
         pages,
+        texts,
         at: s.stamp.at,
-        first,
-        last,
         size: s.stamp.size,
-        inset,
+        kept,
+        inPlace,
+        move,
         faults,
         unread,
       };
