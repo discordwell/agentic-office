@@ -134,7 +134,7 @@ function tableCut(
       out.push({
         anchor,
         words: wordsIn(cell.blocks),
-        text: `cell ${at + 1} needs ${total.lines} ${total.lines === 1 ? "line" : "lines"}, ${pts(total.pt)} pt, in ${rowsSaid} exactly ${pts(has)} pt high: Word cuts off its words below that; write them in fewer lines, or merge the cell with the cells below it (⟨merged above⟩ in each)`,
+        text: `cell ${at + 1} needs ${total.lines} ${total.lines === 1 ? "line" : "lines"}, ${pts(total.pt)} pt, in ${rowsSaid} exactly ${pts(has)} pt high: Word cuts off its words below that, though ao look may draw them whole; write them in fewer lines, or merge the cell with the cells below it (⟨merged above⟩ in each)`,
       });
     }
   });
