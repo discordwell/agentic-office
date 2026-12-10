@@ -8,8 +8,10 @@ import type { Drawn } from "./cut.ts";
 
 const ALONE = "Word can leave it alone at the foot of a page";
 
-const startsWithBreak = (b: ViewBlock): boolean =>
-  b.body.k === "text" && b.body.inline[0]?.t === "atom" && b.body.inline[0].atom === "page_break";
+function startsWithBreak(b: ViewBlock): boolean {
+  const first = b.body.k === "text" ? b.body.inline[0] : undefined;
+  return first?.t === "atom" && first.atom === "page_break";
+}
 
 /** What ends the page right after a heading: a page break at its end, a section break, a next line that starts one. */
 function breakAfter(sheet: StyleSheet, heading: ViewBlock, next: ViewBlock): string | null {

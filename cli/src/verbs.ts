@@ -27,6 +27,7 @@ import { aoHost } from "@agentic-office/host/host";
 import { contentsPass, showsContents } from "./contents.ts";
 import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
+import { pageChangeSplits } from "./page-change.ts";
 import { newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
 import {
   forgetLayout,
@@ -333,6 +334,7 @@ async function saved(
   }
   t.door.release();
   const before = t.door.onDisk().version;
+  const was = new Uint8Array(readFileSync(p.file));
   const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
   const lines = changedLines(t.base, now);
   if (lines > LONG_SAVE_LINES)
@@ -350,10 +352,13 @@ async function saved(
   if (closed.documents.some((d) => d.applied === "failed_checks"))
     return said(1, notWrittenAtClose(p.name));
   const unchecked = closed.unconfirmed ?? [];
+  const splits =
+    after === before ? [] : await pageChangeSplits(p, was, t.base, lineOfAnchor(p), env, limit);
   const saidLines = [
     aoReceipt(p.name, report, lineOfAnchor(p), lineIn(t.base)),
     ...uncheckedLines(unchecked, lineOfAnchor(p)),
     ...drawnLines(closed.documents[0]?.card.drawn, lineOfAnchor(p)),
+    ...splits,
     ...(result.outcome === "refused" ? [] : handHeadings(t.base, now)),
     ...(mostTaken(t.base, now)
       ? [

@@ -65,10 +65,15 @@ export function folderLines(folder: string): BodyLine[] {
           .sort()
           .map((f) => join(dir, f))
       : [];
+  return bodyLinesIn(files.map((f) => readFileSync(f, "utf8")));
+}
+
+/** The body lines of the folder's body files' texts, in their order. */
+export function bodyLinesIn(texts: readonly string[]): BodyLine[] {
   const out: BodyLine[] = [];
   let table: { table: string; repeats: boolean } | null = null;
-  for (const f of files)
-    for (const l of readFileSync(f, "utf8").split("\n")) {
+  for (const text of texts)
+    for (const l of text.split("\n")) {
       const m = /^\{([0-9a-z]{6})\} ?(.*)$/u.exec(l);
       if (m === null) continue;
       const anchor = m[1] ?? "";
@@ -181,6 +186,24 @@ export function pageAnchors(
     const b = lines[s.last]?.anchor ?? a;
     return a === b ? `{${a}}` : `{${a}} to {${b}}`;
   });
+}
+
+/** The pages each table's rows are on, by the table's anchor: a line is on the page whose span starts at or before it. */
+export function tablePages(
+  spans: readonly (PageSpan | null)[],
+  pages: readonly number[],
+  lines: readonly BodyLine[],
+): Map<string, Set<number>> {
+  const out = new Map<string, Set<number>>();
+  spans.forEach((s, k) => {
+    if (s === null) return;
+    const next = spans.slice(k + 1).find((x) => x !== null)?.first ?? lines.length;
+    for (let i = s.first; i < Math.max(next, s.last + 1); i++) {
+      const table = lines[i]?.row?.table;
+      if (table !== undefined) out.set(table, new Set([...(out.get(table) ?? []), pages[k] ?? 0]));
+    }
+  });
+  return out;
 }
 
 /** At most this many tables are named; the rest are counted. */
