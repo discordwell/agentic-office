@@ -11,6 +11,7 @@ import { resolveDelete, wholeOf, type DeletePlan, type DeleteTarget } from "./de
 import { rechained } from "./drop.ts";
 import { resolveTableFormat, type TableFormatPlan } from "./table-format.ts";
 import { resolveSection, type SectionPlan } from "./section.ts";
+import { sectionTables } from "./section-tables.ts";
 import { resolveInsert, type InsertPlan } from "./insert.ts";
 import { resolveFormat } from "./format.ts";
 import { listsApart } from "./new-lists.ts";
@@ -368,7 +369,7 @@ export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContex
     if (!r.ok) return { ok: false, reason: r.reason, index };
     resolved.push(r.value);
   }
-  const plans = listsApart(resolved);
+  const plans = listsApart([...resolved, ...sectionTables(c, resolved)]);
   const clash = overlap(plans) ?? formatOverlap(plans) ?? tableClash(plans);
   if (clash !== null)
     return {

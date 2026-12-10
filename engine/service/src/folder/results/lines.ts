@@ -47,7 +47,13 @@ function sectionWords(op: SetSection): string {
   const turned = op.orientation !== undefined && op.margins === undefined;
   const setup = setupSaid(rest);
   const margins = turned ? ", the margins turned with the page" : "";
-  const page = setup === "" ? [] : [`page setup of its section: ${setup}${margins}`];
+  // core/ops/section-tables.ts: a change of the text's width takes the section's tables with it.
+  const sides = op.margins?.left !== undefined || op.margins?.right !== undefined;
+  const across = op.orientation !== undefined || op.paper !== undefined || sides;
+  const tables = across
+    ? "; each of its tables no wider than its text keeps its share of the text's new width"
+    : "";
+  const page = setup === "" ? [] : [`page setup of its section: ${setup}${margins}${tables}`];
   return [...page, ...ownWords(own)].join("; ");
 }
 

@@ -49,6 +49,8 @@ export interface SectionPlan {
   /** The section mark of the break that ends the section; null for the body's last section. */
   readonly mark: AnchorId | null;
   readonly notes: readonly ReceiptNote[];
+  /** Its text's width in twips before and after, when the change moves it in a section of one column. */
+  readonly text: { readonly was: number; readonly now: number } | null;
 }
 
 const REFERENCE: Readonly<Record<string, HdrFtr>> = {
@@ -234,6 +236,9 @@ export function resolveSection(
     JSON.stringify(page.margins) === JSON.stringify(was.margins);
   if (same && unlink.length === 0 && copies.length === 0)
     return refuse({ code: "no_change", index, why: "already_formatted" });
+  const across = (p: { readonly width: number; readonly margins: { left: number; right: number } }) =>
+    p.width - p.margins.left - p.margins.right;
+  const text = { was: across(was), now: across(page) };
   return found({
     k: "section",
     index,
@@ -248,6 +253,7 @@ export function resolveSection(
     gone: goneWith(c, at, unlink, id),
     mark: markOf(c, at.sect),
     notes: [],
+    text: was.columns === 1 && page.columns === 1 && text.was !== text.now ? text : null,
   });
 }
 
