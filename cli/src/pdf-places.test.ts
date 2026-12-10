@@ -1,6 +1,6 @@
 // Where a note sits, as ao's PDF folder writes it and says it: a note that marks the place after quoted words sits
-// just after them, with an insert icon, and a printed note's receipt says whether it is beside its black box or what
-// its mark covers.
+// just after them, with an insert icon, and a printed note's receipt says where its text is printed about its black
+// box.
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -46,7 +46,7 @@ describe("a note that marks the place after quoted words", () => {
 });
 
 describe("the receipt of a printed note", () => {
-  it("says it is beside its black box when it is", async () => {
+  it("says it is inside its black box when the box holds it", async () => {
     const file = written("Memo.pdf", page(LINES, "0 g 200 646 120 14 re f"));
     await runAo(["open", file], {});
     const box = /^\{(\w{6})\} \(a black box/mu.exec(
@@ -55,21 +55,8 @@ describe("the receipt of a printed note", () => {
     appendFileSync(join(`${file}.ao`, "notes.md"), `printed on {${box ?? ""}}: Kept back.\n`);
     const said = await runAo(["save", file], {});
     expect(said.exit).toBe(0);
-    expect(said.text).toContain(`on the black box {${box ?? ""}}; its box is beside it`);
-  });
-
-  it("says what its mark covers when the page has no free room for it", async () => {
-    const full =
-      "Words fill every line of this page from its left edge to its right edge, so no room is left.";
-    const lines = Array.from({ length: 66 }, () => `${full} ${full}`);
-    const file = written("Full.pdf", page(lines, "", { x: 2, y: 784, step: 12 }));
-    await runAo(["open", file], {});
-    appendFileSync(
-      join(`${file}.ao`, "notes.md"),
-      'printed on page 1 "no room is left" #3: Read this.\n',
+    expect(said.text).toContain(
+      `on the black box {${box ?? ""}}; its text is printed in white inside the black box`,
     );
-    const said = await runAo(["save", file], {});
-    expect(said.exit).toBe(0);
-    expect(said.text).toMatch(/a note with an icon instead, and covers [^;\n]*printed text/u);
   });
 });

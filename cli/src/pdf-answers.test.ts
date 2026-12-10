@@ -1,6 +1,6 @@
 // A form with no fields is filled where it asks. Its pages print the places for answers: boxes by their labels, a row
 // of boxes for one character each, a table's column of empty cells, and tick squares. fields.md lists each place; a
-// save writes its value inside the place with no border, at the page's text size or smaller, one character to a box
+// save writes its value into the page inside the place, at the page's text size or smaller, one character to a box
 // in a row of boxes, and a cross inside a square. A value too long for its place is refused, so no answer is drawn
 // outside its box.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -9,10 +9,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+import { pageAnswers, printedNotes, type Answered, type Box } from "./testing/pdf-written.ts";
 
 afterEach(removeCopies);
-
-type Box = readonly [number, number, number, number];
 /** Each line from (x0, y0) to (x1, y1), drawn as a path of its own. */
 const lines = (ls: readonly (readonly [number, number, number, number])[]): string =>
   ls.map(([a, b, c, d]) => `${a} ${b} m ${c} ${d} l S`).join("\n");
@@ -95,54 +94,14 @@ function setValues(file: string, values: Readonly<Record<string, string>>): void
   writeFileSync(fieldsPath(file), out.join("\n"));
 }
 
-interface Typed {
-  readonly rect: Box;
-  readonly contents: string;
-  readonly drawing: string;
-  readonly border: number | null;
-  readonly size: number | null;
-}
-
-/** The free-text notes of the saved file that its last revision lists, each object as that revision writes it. */
-function typedNotes(file: string): Typed[] {
-  const objects = new Map<number, string>();
-  for (const m of readFileSync(file, "latin1").matchAll(/(\d+) 0 obj\b([\s\S]*?)endobj/gu))
-    objects.set(Number(m[1]), m[2] ?? "");
-  const listed = /\/Annots\s*\[([^\]]*)\]/u.exec(objects.get(3) ?? "")?.[1] ?? "";
-  return [...listed.matchAll(/(\d+)\s+0\s+R/gu)].flatMap((m) => {
-    const body = objects.get(Number(m[1])) ?? "";
-    if (!/\/Subtype\s*\/FreeText\b/u.test(body)) return [];
-    const ap = /\/AP\s*<<\s*\/N\s+(\d+)\s+0\s+R/u.exec(body)?.[1];
-    const rect = (/\/Rect\s*\[([^\]]*)\]/u.exec(body)?.[1] ?? "").trim().split(/\s+/u).map(Number);
-    const w = /\/BS\s*<<\s*\/W\s+([\d.]+)/u.exec(body)?.[1];
-    const size = /\/Helv\s+([\d.]+)\s+Tf/u.exec(body)?.[1];
-    return [
-      {
-        rect: [rect[0] ?? 0, rect[1] ?? 0, rect[2] ?? 0, rect[3] ?? 0] as const,
-        contents: /\/Contents\s*\(([^)]*)\)/u.exec(body)?.[1] ?? "",
-        drawing:
-          /stream\r?\n([\s\S]*?)\r?\nendstream/u.exec(objects.get(Number(ap)) ?? "")?.[1] ?? "",
-        border: w === undefined ? null : Number(w),
-        size: size === undefined ? null : Number(size),
-      },
-    ];
-  });
-}
-
 /** `inner` lies within `outer`, to a point. */
 const within = (outer: Box, inner: Box): boolean =>
   inner[0] >= outer[0] - 1 &&
   inner[1] >= outer[1] - 1 &&
   inner[2] <= outer[2] + 1 &&
   inner[3] <= outer[3] + 1;
-const noteOf = (notes: readonly Typed[], contents: string): Typed | undefined =>
-  notes.find((n) => n.contents === contents);
-/** Each run a drawing places, at its x in the page's space. */
-const runsAt = (n: Typed): { readonly x: number; readonly s: string }[] =>
-  [...n.drawing.matchAll(/1 0 0 1 ([\d.-]+) [\d.-]+ Tm \((.)\) Tj/gu)].map((m) => ({
-    x: n.rect[0] + Number(m[1]),
-    s: m[2] ?? "",
-  }));
+const answerOf = (all: readonly Answered[], text: string): Answered | undefined =>
+  all.find((a) => a.text === text);
 
 describe("a form with no fields", () => {
   it("lists the places its pages print for answers, and a save writes each value inside its place", async () => {
@@ -164,35 +123,36 @@ describe("a form with no fields", () => {
     const said = await runAo(["save", file], {});
     expect(said.text).not.toMatch(/not written/iu);
     expect(said.exit).toBe(0);
-    expect(said.text).toMatch(/Surname: "" → "Okafor"; it is written inside its printed box/u);
+    expect(said.text).toMatch(
+      /Surname: "" → "Okafor"; it is written into the page inside its printed box/u,
+    );
     expect(said.text).toMatch(/one character to a box in its 6 printed boxes/u);
-    expect(said.text).toMatch(/a cross is drawn inside its printed square/u);
+    expect(said.text).toMatch(/a cross is written into the page inside its printed square/u);
 
-    const notes = typedNotes(file);
+    expect(printedNotes(file)).toEqual([]);
+    const all = pageAnswers(file);
     for (const [value, box] of [
       ["Okafor", SURNAME],
       ["12 Mill Lane, Upper Town", STREET],
       ["AB12CD", CODE],
       ["1", APPLES],
     ] as const) {
-      const n = noteOf(notes, value);
-      expect({ value, inside: n === undefined ? null : within(box, n.rect) }).toEqual({
+      const n = answerOf(all, value);
+      expect({ value, inside: n === undefined ? null : within(box, n.box) }).toEqual({
         value,
         inside: true,
       });
-      expect({ value, border: n?.border }).toEqual({ value, border: 0 });
       expect(n?.size ?? 99).toBeLessThanOrEqual(10);
     }
-    const code = noteOf(notes, "AB12CD");
-    const runs = code === undefined ? [] : runsAt(code);
+    const runs = answerOf(all, "AB12CD")?.runs ?? [];
     expect(runs.map((r) => r.s).join("")).toBe("AB12CD");
     runs.forEach((r, k) => {
       expect(r.x).toBeGreaterThan(CODE[0] + 20 * k);
       expect(r.x).toBeLessThan(CODE[0] + 20 * (k + 1));
     });
-    const tick = noteOf(notes, "X");
-    expect(tick === undefined ? null : within(YES, tick.rect)).toBe(true);
-    expect(tick?.drawing).toMatch(/\bm\b[\s\S]*\bl\b[\s\S]*\bS\b/u);
+    const tick = answerOf(all, "X");
+    expect(tick === undefined ? null : within(YES, tick.box)).toBe(true);
+    expect(tick?.runs.map((r) => r.s)).toEqual(["X"]);
 
     await runAo(["open", file], {});
     expect(lineWith(file, "Surname")).toMatch(/: Okafor$/u);
@@ -216,10 +176,10 @@ describe("a form with no fields", () => {
     expect(said.text).toMatch(/Surname: "Okafor" → "Okafor-Banks"/u);
     expect(said.text).toMatch(/Apples · Rank: "1" → ""/u);
     expect(said.text).toMatch(/Pears · Rank: "" → "2"/u);
-    const notes = typedNotes(file);
-    expect(notes.map((n) => n.contents).sort()).toEqual(["2", "Okafor-Banks"]);
-    const changed = noteOf(notes, "Okafor-Banks");
-    expect(changed === undefined ? null : within(SURNAME, changed.rect)).toBe(true);
+    const all = pageAnswers(file);
+    expect(all.map((n) => n.text).sort()).toEqual(["2", "Okafor-Banks"]);
+    const changed = answerOf(all, "Okafor-Banks");
+    expect(changed === undefined ? null : within(SURNAME, changed.box)).toBe(true);
     expect(lineWith(file, "Code")).toMatch(/: ABCDEFGH$/u);
   });
 });
