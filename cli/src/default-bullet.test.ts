@@ -197,7 +197,10 @@ describe("a new list in a file that defines List Bullet and List Number", () => 
   });
 
   it("typed in a form of its own with no numbered list beside it, takes List Number's definition in that form", async () => {
-    const file = wordFile("Report.docx", ["Steps:", "Book the hall.", "End."].map((t) => para(t)).join(""));
+    const file = wordFile(
+      "Report.docx",
+      ["Steps:", "Book the hall.", "End."].map((t) => para(t)).join(""),
+    );
     // List Number's own indent, which Word's plain levels do not have.
     editNumbering(file, (xml) =>
       xml.replace(

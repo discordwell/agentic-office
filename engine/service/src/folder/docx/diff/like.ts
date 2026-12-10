@@ -1,6 +1,6 @@
-// Which block a new line copies (`like` by kind): an item the nearest item of its level in its own run of item lines,
-// below when the line opens the run, else above, so it never joins an earlier, unrelated list; a heading the nearest
-// heading of its level; a plain line the nearest plain block above with the same tag, else below. A new row copies the
+// Which block a new line copies (`like` by kind): an item an item of the list it joins (listPlan), as a rule the nearest
+// item of its level in its own run of item lines, below when the line opens the run, else above, so it never joins an
+// earlier, unrelated list; a heading the nearest heading of its level; a plain line the nearest plain block above with the same tag, else below. A new row copies the
 // nearest row above, else below, with no spanning cell; a new table the nearest table above.
 import type { RowBlock } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
@@ -89,13 +89,16 @@ function namedLike(seq: readonly Entry[], p: BlockParts): AnchorId | null {
 
 /**
  * The block a new line of these parts at `index` of its sequence copies, or null: no_model_block. A line that names
- * one with [like {anchor}] copies it; a plain line the nearest paragraph of its tag with no hand-set look, else the
- * nearest of its tag.
+ * one with [like {anchor}] copies it; an item an item of the list it joins (listPlan); a plain line the nearest
+ * paragraph of its tag with no hand-set look, else the nearest of its tag.
  */
 export function likeOf(seq: readonly Entry[], index: number, p: BlockParts): AnchorId | null {
   const named = namedLike(seq, p);
   if (named !== null) return named;
-  if (p.marker?.m === "item") return itemLike(seq, index, p.marker.level, true);
+  if (p.marker?.m === "item") {
+    const plan = listPlan(seq, index, p.marker.level, true);
+    return "like" in plan ? plan.like : null;
+  }
   if (p.marker?.m === "heading") return headingLike(seq, index, p.marker.level);
   const tag = tagOf(p.meta);
   return plainLike(seq, index, tag, true) ?? plainLike(seq, index, tag, false);

@@ -123,7 +123,9 @@ function readings(label: string | null): { readonly form: string; readonly value
 
 /** Whether the number `next` goes on by one from `prev` in its form: 2. after 1., b) after a), ii. after i. */
 export const followsOn = (prev: string | null, next: string): boolean =>
-  readings(next).some((n) => readings(prev).some((p) => p.form === n.form && p.value + 1 === n.value));
+  readings(next).some((n) =>
+    readings(prev).some((p) => p.form === n.form && p.value + 1 === n.value),
+  );
 
 /** An item line's level and label: the one typed on it when it is read (`typed`), else the one it shows. */
 interface Mark {
