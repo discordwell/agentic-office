@@ -10,7 +10,7 @@ export const LINES_AO =
   "A line is a paragraph, heading, list item or table row after its {anchor}; a long one goes on in {anchor}+ lines, a new one has none.";
 /** A list's bullet, and a new list's numbers in the form its first line was written (diff/lists.ts typedForm). */
 export const LISTS_AO =
-  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; - a) text or - (i) text keeps that form, other typed numbers and bullets go.";
+  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; - a) text, or a) in place of its ⟨1.⟩, takes that form.";
 /** ao's row lines show each cell paragraph after a cell's first behind its {anchor}. */
 export const TABLES_AO =
   "A row line is | cell | cell |, ¶ between a cell's paragraphs, each after the first behind its {anchor}. New row lines where no table is make one; the save adds its ⟦table⟧ line.";
@@ -53,7 +53,7 @@ export const MOVES_AO =
  * in the reply, and in a comment only where the request asks for comments or the document is still under review.
  */
 export const POINT_AO =
-  "Points for the user go in your reply; comment in the file only if asked, if edits are tracked or on a draft for review, and leave none of yours in a final file.";
+  "Points for the user go in your reply; comment in the file only if asked, with tracked edits or on a draft for review; a final file keeps none of yours, tracked or not.";
 
 /**
  * Where the body holds a table of contents (core/contents): whether ao keeps it (ao/contents.ts) and it shows its

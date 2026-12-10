@@ -95,11 +95,12 @@ const OBJECTS =
 const SIGNS = [LINES, MARKS, OBJECTS];
 /**
  * ao's marks line also says that a sign the document's own words hold shows after a backslash (marks/scan.ts), and
- * that a number and its unit are joined by a no-break space, so a line never ends between them.
+ * that a number and its unit the agent writes are joined by a no-break space, so a line never ends between them; the
+ * author's own spacing is theirs.
  */
 const SIGNS_AO = [
   LINES_AO,
-  `${MARKS}, joining a number and its unit: 5⍽kg, 68⍽°F · \\* or \\[ a sign as text`,
+  `${MARKS}, for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own · \\* or \\[ a sign as text`,
   OBJECTS,
 ];
 /** Told where a field's token shows its code (projection/field-code.ts), and how a save copies one where it can. */

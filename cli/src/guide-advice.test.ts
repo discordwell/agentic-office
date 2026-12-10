@@ -33,6 +33,11 @@ describe("the Word guide", () => {
     }).toEqual({ reply: true, draft: true, final: true, unasked: false });
   });
 
+  it("changes an item's form where its ⟨1.⟩ stands, in the list line", async () => {
+    const list = (await guide("Memo.docx")).split("\n").find((l) => l.startsWith("A list item"));
+    expect(list).toMatch(/a\) in place of its ⟨1\.⟩, takes that form/u);
+  });
+
   it("joins a number and unit the model writes with ⍽, not the file's own", async () => {
     expect(await guide("Memo.docx")).toMatch(
       /for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own/u,
