@@ -26,7 +26,7 @@ function used(blocks: readonly WBlock[], id: string): boolean {
   );
 }
 
-/** A look in words: "Calibri Light 16 pt colour 2F5496", "Calibri 12 pt bold black". */
+/** A look in words: "Calibri Light 16 pt colour 2F5496", "Calibri 12 pt bold italic black". */
 function words(p: RunProps): string {
   const color =
     p.color === undefined || p.color === "auto" || p.color === "000000"
@@ -36,6 +36,7 @@ function words(p: RunProps): string {
     p.font,
     p.sz === undefined ? null : `${Number(p.sz) / 2} pt`,
     p.b === true ? "bold" : null,
+    p.i === true ? "italic" : null,
     color,
   ]
     .filter((x): x is string => x !== null && x !== undefined)

@@ -1,7 +1,9 @@
 // The built-in styles a format may add when the document does not define them, as Word adds a built-in style a
-// person applies. Each is the few properties Word's default gives it, as the standard's default style sheet and
-// LibreOffice's templates show them: not copied from any of Word's own files, and not checked against Word. Written
-// with the w prefix; define.ts writes them under the part's own.
+// person applies. Each keeps what sets it apart in Word's default (size, weight, slant, indents, rules and keeps), as
+// the standard's default style sheet and LibreOffice's templates show them, but no font, colour or letter spacing of
+// its own: it takes the document's body font and text colour, so it reads as part of the document. Where Word's
+// default is told apart by colour alone, bold stands in. Not copied from any of Word's own files. Written with the w
+// prefix; define.ts writes them under the part's own.
 import { displayName, type StyleDef, type StyleSheet } from "./styles.ts";
 
 export interface BuiltinStyle {
@@ -20,25 +22,19 @@ export interface BuiltinStyle {
   readonly aliases?: readonly string[];
 }
 
-const MAJOR =
-  '<w:rFonts w:asciiTheme="majorHAnsi" w:eastAsiaTheme="majorEastAsia" w:hAnsiTheme="majorHAnsi" w:cstheme="majorBidi"/>';
-const color = (hex: string, theme: string, shade: string): string =>
-  `<w:color w:val="${hex}" w:themeColor="${theme}" ${shade}/>`;
-const ACCENT = color("2F5496", "accent1", 'w:themeShade="BF"');
-const DARK = color("1F3763", "accent1", 'w:themeShade="7F"');
-const GREY = color("272727", "text1", 'w:themeTint="D8"');
 const size = (half: number): string => `<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>`;
+const BOLD = "<w:b/><w:bCs/>";
 const ITALIC = "<w:i/><w:iCs/>";
 
-/** Heading n: kept with the next paragraph, an outline level, the theme's heading font. */
-function heading(level: number, before: number, rPr: string): BuiltinStyle {
+/** Heading n: bold, kept with the next paragraph, an outline level. */
+function heading(level: number, before: number, rPr = ""): BuiltinStyle {
   return {
     id: `Heading${level}`,
     name: `heading ${level}`,
     type: "paragraph",
     uiPriority: 9,
     pPr: `<w:keepNext/><w:keepLines/><w:spacing w:before="${before}" w:after="0"/><w:outlineLvl w:val="${level - 1}"/>`,
-    rPr: `${MAJOR}${rPr}`,
+    rPr: `${BOLD}${rPr}`,
     next: true,
   };
 }
@@ -63,7 +59,7 @@ const character = (id: string, name: string, uiPriority: number, rPr: string): B
 
 const QUOTE_INDENT = '<w:ind w:left="864" w:right="864"/><w:jc w:val="center"/>';
 const rule = (side: string): string =>
-  `<w:${side} w:val="single" w:sz="4" w:space="10" w:color="4472C4" w:themeColor="accent1"/>`;
+  `<w:${side} w:val="single" w:sz="4" w:space="10" w:color="auto"/>`;
 
 const edge = (side: string): string =>
   `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`;
@@ -96,35 +92,30 @@ const TABLES: readonly BuiltinStyle[] = [
 ];
 
 export const BUILTIN_STYLES: readonly BuiltinStyle[] = [
-  heading(1, 240, `${ACCENT}${size(32)}`),
-  heading(2, 40, `${ACCENT}${size(26)}`),
-  heading(3, 40, `${DARK}${size(24)}`),
-  heading(4, 40, `${ITALIC}${ACCENT}`),
-  heading(5, 40, ACCENT),
-  heading(6, 40, DARK),
-  heading(7, 40, `${ITALIC}${DARK}`),
-  heading(8, 40, `${GREY}${size(21)}`),
-  heading(9, 40, `${ITALIC}${GREY}${size(21)}`),
+  heading(1, 240, size(32)),
+  heading(2, 40, size(26)),
+  heading(3, 40, size(24)),
+  heading(4, 40, ITALIC),
+  heading(5, 40),
+  heading(6, 40),
+  heading(7, 40, ITALIC),
+  heading(8, 40, size(21)),
+  heading(9, 40, `${ITALIC}${size(21)}`),
   paragraph(
     "Title",
     "Title",
     10,
     '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:contextualSpacing/>',
-    `${MAJOR}<w:spacing w:val="-10"/><w:kern w:val="28"/>${size(56)}`,
+    `<w:kern w:val="28"/>${size(56)}`,
   ),
-  paragraph(
-    "Subtitle",
-    "Subtitle",
-    11,
-    '<w:spacing w:after="160"/>',
-    `${color("5A5A5A", "text1", 'w:themeTint="A5"')}<w:spacing w:val="15"/>`,
-  ),
+  // Word's is grey and letter spaced; plain italic stays with the body it heads.
+  paragraph("Subtitle", "Subtitle", 11, '<w:spacing w:after="160"/>', ITALIC),
   paragraph(
     "Quote",
     "Quote",
     29,
     `<w:spacing w:before="200" w:after="160"/>${QUOTE_INDENT}`,
-    `${ITALIC}${color("404040", "text1", 'w:themeTint="BF"')}`,
+    ITALIC,
   ),
   paragraph(
     "IntenseQuote",
@@ -132,7 +123,7 @@ export const BUILTIN_STYLES: readonly BuiltinStyle[] = [
     30,
     `<w:pBdr>${rule("top")}${rule("bottom")}</w:pBdr>` +
       `<w:spacing w:before="360" w:after="360"/>${QUOTE_INDENT}`,
-    `${ITALIC}<w:color w:val="4472C4" w:themeColor="accent1"/>`,
+    ITALIC,
   ),
   // A model reaches for these by name.
   paragraph("BodyText", "Body Text", 99, '<w:spacing w:after="120"/>', "", false),
@@ -155,20 +146,10 @@ export const BUILTIN_STYLES: readonly BuiltinStyle[] = [
   // A comment's text and its reference mark, which Word writes in these styles.
   paragraph("CommentText", "annotation text", 99, "", size(20), false),
   character("CommentReference", "annotation reference", 99, size(16)),
-  character("Strong", "Strong", 22, "<w:b/><w:bCs/>"),
+  character("Strong", "Strong", 22, BOLD),
   character("Emphasis", "Emphasis", 20, ITALIC),
-  character(
-    "SubtleEmphasis",
-    "Subtle Emphasis",
-    19,
-    `${ITALIC}${color("404040", "text1", 'w:themeTint="BF"')}`,
-  ),
-  character(
-    "IntenseEmphasis",
-    "Intense Emphasis",
-    21,
-    `${ITALIC}<w:color w:val="4472C4" w:themeColor="accent1"/>`,
-  ),
+  character("SubtleEmphasis", "Subtle Emphasis", 19, ITALIC),
+  character("IntenseEmphasis", "Intense Emphasis", 21, `${BOLD}${ITALIC}`),
   ...TABLES,
 ];
 
