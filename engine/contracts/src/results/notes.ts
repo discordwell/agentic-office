@@ -44,7 +44,9 @@ function tableLookText(n: Extract<ReceiptNote, { note: "table_look" }>): string 
       : `; its columns' longest words need ${n.over} pt more than the text width, so its widest columns break them`;
   const shade = n.shade === undefined ? "" : `; its header row is shaded ${n.shade}`;
   const right =
-    n.right === undefined ? "" : `; its figures are right-aligned, in column${n.right.length === 1 ? "" : "s"} ${andList(n.right.map(String))}`;
+    n.right === undefined
+      ? ""
+      : `; its figures are right-aligned, in column${n.right.length === 1 ? "" : "s"} ${andList(n.right.map(String))}`;
   return `the new table ${n.where} {${n.anchor}} has ${style} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${shade}${right}${over}`;
 }
 

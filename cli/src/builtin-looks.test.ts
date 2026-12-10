@@ -7,7 +7,8 @@ import { editStyles, mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
-const para = (text: string): string => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+const para = (text: string): string =>
+  `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 const TAGGED: readonly (readonly [string, string, string])[] = [
   ["Title", "Title", "Riverside allotments"],
   ["Subtitle", "Subtitle", "Members' guide, spring edition"],
@@ -21,7 +22,10 @@ it("a built-in style the document lacks takes the body's font and colour, with n
   const file = wordFile("Guide.docx", TAGGED.map(([, , text]) => para(text)).join(""));
   // As a file another program wrote: none of these styles defined.
   editStyles(file, (xml) =>
-    xml.replace(/<w:style [^>]*w:styleId="(Title|Subtitle|Heading\d|Quote)"[\s\S]*?<\/w:style>/gu, ""),
+    xml.replace(
+      /<w:style [^>]*w:styleId="(Title|Subtitle|Heading\d|Quote)"[\s\S]*?<\/w:style>/gu,
+      "",
+    ),
   );
   expect((await runAo(["open", file], {})).exit).toBe(0);
   editBody(file, (lines) =>
@@ -34,7 +38,9 @@ it("a built-in style the document lacks takes the body's font and colour, with n
   expect(saved.exit, saved.text).toBe(0);
   const styles = mainXml(file, "/word/styles.xml");
   const own = TAGGED.map(([, id]) => {
-    const def = new RegExp(`<w:style [^>]*w:styleId="${id}"[\\s\\S]*?</w:style>`, "u").exec(styles)?.[0];
+    const def = new RegExp(`<w:style [^>]*w:styleId="${id}"[\\s\\S]*?</w:style>`, "u").exec(
+      styles,
+    )?.[0];
     const rPr = /<w:rPr>([\s\S]*?)<\/w:rPr>/u.exec(def ?? "")?.[1] ?? "";
     return {
       id,

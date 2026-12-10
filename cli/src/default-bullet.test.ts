@@ -32,7 +32,10 @@ function withDots(blocks: string): string {
   const dots = `<w:abstractNum w:abstractNumId="30"><w:multiLevelType w:val="hybridMultilevel"/>${level(0, "●")}${level(1, "○")}</w:abstractNum>`;
   const text = (read?.ok === true ? read.xml.text : "")
     .replace(/(<w:numbering[^>]*>)/u, `$1${dots}`)
-    .replace("</w:numbering>", '<w:num w:numId="30"><w:abstractNumId w:val="30"/></w:num></w:numbering>');
+    .replace(
+      "</w:numbering>",
+      '<w:num w:numId="30"><w:abstractNumId w:val="30"/></w:num></w:numbering>',
+    );
   const r = replaceParts(opened.doc, [{ part: NUMBERING, text }]);
   if (!r.ok) throw new Error(r.refusal.detail);
   writeFileSync(file, savePackage(r.doc));
@@ -41,15 +44,19 @@ function withDots(blocks: string): string {
 
 /** The first level's bullet and its font, of the list the paragraph holding `words` is in. */
 function bulletOf(file: string, words: string): { glyph: string | null; font: string | null } {
-  const p = [...mainXml(file).matchAll(/<w:p\b[\s\S]*?<\/w:p>/gu)].find((m) => m[0].includes(words))?.[0] ?? "";
+  const p =
+    [...mainXml(file).matchAll(/<w:p\b[\s\S]*?<\/w:p>/gu)].find((m) => m[0].includes(words))?.[0] ??
+    "";
   const numId = /<w:numId w:val="(\d+)"/u.exec(p)?.[1];
   const numbering = mainXml(file, NUMBERING);
-  const abstract = new RegExp(`<w:num w:numId="${numId}"[^>]*>\\s*<w:abstractNumId w:val="(\\d+)"`, "u").exec(
-    numbering,
-  )?.[1];
-  const def = new RegExp(`<w:abstractNum [^>]*w:abstractNumId="${abstract}"[\\s\\S]*?</w:abstractNum>`, "u").exec(
-    numbering,
-  )?.[0];
+  const abstract = new RegExp(
+    `<w:num w:numId="${numId}"[^>]*>\\s*<w:abstractNumId w:val="(\\d+)"`,
+    "u",
+  ).exec(numbering)?.[1];
+  const def = new RegExp(
+    `<w:abstractNum [^>]*w:abstractNumId="${abstract}"[\\s\\S]*?</w:abstractNum>`,
+    "u",
+  ).exec(numbering)?.[0];
   const first = /<w:lvl w:ilvl="0"[\s\S]*?<\/w:lvl>/u.exec(def ?? "")?.[0] ?? "";
   return {
     glyph: /<w:lvlText w:val="([^"]*)"/u.exec(first)?.[1] ?? null,
@@ -62,7 +69,9 @@ const bulleted = (lines: string[]): string[] =>
 
 describe("a new bulleted list", () => {
   it("where the document shows no bulleted list, takes Word's default bullet, not a definition no list uses", async () => {
-    const file = withDots([para("Before the walk:"), para("Bring water."), para("Wear boots.")].join(""));
+    const file = withDots(
+      [para("Before the walk:"), para("Bring water."), para("Wear boots.")].join(""),
+    );
     expect((await runAo(["open", file], {})).exit).toBe(0);
     editBody(file, bulleted);
     const saved = await runAo(["save", file], {});
@@ -72,7 +81,13 @@ describe("a new bulleted list", () => {
 
   it("takes the bullet of the document's own bulleted list", async () => {
     const file = withDots(
-      [para("Kit:"), para("A map.", 30), para("Before the walk:"), para("Bring water."), para("Wear boots.")].join(""),
+      [
+        para("Kit:"),
+        para("A map.", 30),
+        para("Before the walk:"),
+        para("Bring water."),
+        para("Wear boots."),
+      ].join(""),
     );
     expect((await runAo(["open", file], {})).exit).toBe(0);
     editBody(file, bulleted);

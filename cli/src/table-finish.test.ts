@@ -15,7 +15,11 @@ const para = (text: string, style?: string): string =>
 const cell = (text: string, jc?: string): string =>
   `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:p>${jc === undefined ? "" : `<w:pPr><w:jc w:val="${jc}"/></w:pPr>`}<w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
 /** A table of these rows, its first a header row; `jc` aligns the cells of these columns, from 0. */
-const table = (rows: readonly (readonly string[])[], jc: ReadonlyMap<number, string> = new Map(), style = ""): string =>
+const table = (
+  rows: readonly (readonly string[])[],
+  jc: ReadonlyMap<number, string> = new Map(),
+  style = "",
+): string =>
   `<w:tbl><w:tblPr>${style === "" ? "" : `<w:tblStyle w:val="${style}"/>`}<w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>${'<w:gridCol w:w="3000"/>'.repeat(rows[0]?.length ?? 0)}</w:tblGrid>${rows
     .map(
       (r, i) =>
@@ -35,8 +39,10 @@ function tablesOf(file: string): string[][][] {
 /** Whether each column's cells, row by row, are right-aligned. */
 const rightIn = (rows: readonly (readonly string[])[]): boolean[][] =>
   rows.map((r) => r.map((c) => /<w:jc w:val="(right|end)"\/>/u.test(c)));
-const fillOf = (c: string): string | null => /<w:shd [^>]*w:fill="([0-9A-Fa-f]{6})"/u.exec(c)?.[1] ?? null;
-const channels = (hex: string): number[] => [0, 2, 4].map((k) => Number.parseInt(hex.slice(k, k + 2), 16));
+const fillOf = (c: string): string | null =>
+  /<w:shd [^>]*w:fill="([0-9A-Fa-f]{6})"/u.exec(c)?.[1] ?? null;
+const channels = (hex: string): number[] =>
+  [0, 2, 4].map((k) => Number.parseInt(hex.slice(k, k + 2), 16));
 
 async function saved(file: string, edit: (lines: string[]) => string[]): Promise<void> {
   expect((await runAo(["open", file], {})).exit).toBe(0);
@@ -65,7 +71,10 @@ describe("a table ao writes", () => {
 
   it("with nothing of the document's to follow, has a header row that repeats, shaded a light neutral grey, and room in its cells", async () => {
     const file = wordFile("Rota.docx", [para("Who is on when."), para("Thanks.")].join(""));
-    await saved(file, inserted("Who is on when.", "| Day | Lead |", "| Monday | Priya |", "| Friday | Tomas |"));
+    await saved(
+      file,
+      inserted("Who is on when.", "| Day | Lead |", "| Monday | Priya |", "| Friday | Tomas |"),
+    );
     const [rows = []] = tablesOf(file);
     const fills = (rows[0] ?? []).map(fillOf);
     const grey = channels(fills[0] ?? "FFFFFF");
@@ -74,10 +83,14 @@ describe("a table ao writes", () => {
       shaded: fills.every((f) => f !== null && f === fills[0]),
       neutral: new Set(grey).size === 1,
       light: grey.every((v) => v >= 0xc0 && v < 0xff),
-      bodyPlain: rows.slice(1).flat().every((c) => fillOf(c) === null),
+      bodyPlain: rows
+        .slice(1)
+        .flat()
+        .every((c) => fillOf(c) === null),
     }).toEqual({ repeats: true, shaded: true, neutral: true, light: true, bodyPlain: true });
     const margins = /<w:tblCellMar>([\s\S]*?)<\/w:tblCellMar>/u.exec(mainXml(file))?.[1] ?? "";
-    const side = (s: string): number => Number(new RegExp(`<w:${s} w:w="(\\d+)"`, "u").exec(margins)?.[1] ?? 0);
+    const side = (s: string): number =>
+      Number(new RegExp(`<w:${s} w:w="(\\d+)"`, "u").exec(margins)?.[1] ?? 0);
     expect([side("top") > 0, side("bottom") > 0]).toEqual([true, true]);
   });
 
@@ -87,10 +100,16 @@ describe("a table ao writes", () => {
       [para("Results", "Heading1"), para("The scores."), para("Thanks.")].join(""),
     );
     editStyles(file, (xml) =>
-      xml.replace(/(<w:style [^>]*w:styleId="Heading1"[\s\S]*?<w:rPr>)/u, '$1<w:color w:val="1F4E79"/>'),
+      xml.replace(
+        /(<w:style [^>]*w:styleId="Heading1"[\s\S]*?<w:rPr>)/u,
+        '$1<w:color w:val="1F4E79"/>',
+      ),
     );
     expect(mainXml(file, "/word/styles.xml")).toContain("1F4E79");
-    await saved(file, inserted("The scores.", "| Team | Score |", "| Reds | 31 |", "| Blues | 28 |"));
+    await saved(
+      file,
+      inserted("The scores.", "| Team | Score |", "| Reds | 31 |", "| Blues | 28 |"),
+    );
     const [rows = []] = tablesOf(file);
     const [r, g, b] = channels(fillOf(rows[0]?.[0] ?? "") ?? "000000");
     expect({
@@ -102,7 +121,18 @@ describe("a table ao writes", () => {
   it("takes the document's own table style, and no shade or room of its own", async () => {
     const file = wordFile(
       "Ledger.docx",
-      [para("Before."), table([["Item", "Note"], ["Rope", "Spare"]], new Map(), "HouseTable"), para("After.")].join(""),
+      [
+        para("Before."),
+        table(
+          [
+            ["Item", "Note"],
+            ["Rope", "Spare"],
+          ],
+          new Map(),
+          "HouseTable",
+        ),
+        para("After."),
+      ].join(""),
     );
     withStyles(
       file,
@@ -121,7 +151,14 @@ describe("a table ao writes", () => {
   it("rewritten with another column count, right-aligns its figures", async () => {
     const file = wordFile(
       "Costs.docx",
-      [para("Costs."), table([["Item", "Note"], ["[Item]", "[0]"]]), para("End.")].join(""),
+      [
+        para("Costs."),
+        table([
+          ["Item", "Note"],
+          ["[Item]", "[0]"],
+        ]),
+        para("End."),
+      ].join(""),
     );
     await saved(file, (lines) => {
       const rows = lines.filter((l) => /^\{[0-9a-z]{6}\} \|/u.test(l));
@@ -160,7 +197,9 @@ describe("a table only edited, or cut and pasted", () => {
   it("keeps each cell's own alignment where it moves to", async () => {
     const file = wordFile(
       "Stock.docx",
-      [para("Stock."), table(LEDGER, new Map([[2, "center"]])), para("Notes."), para("End.")].join(""),
+      [para("Stock."), table(LEDGER, new Map([[2, "center"]])), para("Notes."), para("End.")].join(
+        "",
+      ),
     );
     await saved(file, (lines) => {
       const moved = lines.filter((l) => l.includes("⟦table") || /^\{[0-9a-z]{6}\} \|/u.test(l));

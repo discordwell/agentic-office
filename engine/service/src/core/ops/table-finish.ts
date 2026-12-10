@@ -40,7 +40,8 @@ function headingColour(wdoc: WDoc): string | null {
     bs.flatMap((b) => (b.k === "sdt" ? blocks(b.blocks) : [b]));
   for (const b of blocks(wdoc.stories.find((s) => s.scope === "body")?.blocks ?? [])) {
     if (b.k !== "p") continue;
-    const head = headingLevel(wdoc.sheet, b.styleId, b.outlineLvl) !== null || b.styleId === "Title";
+    const head =
+      headingLevel(wdoc.sheet, b.styleId, b.outlineLvl) !== null || b.styleId === "Title";
     const text = b.pieces.find((p): p is TextPiece => p.k === "text" && p.text.trim() !== "");
     const colour = text?.props.color;
     if (head && colour !== undefined && /^[0-9A-F]{6}$/iu.test(colour) && colour !== "000000")
