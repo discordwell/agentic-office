@@ -12,7 +12,7 @@ import {
   type Problem,
 } from "@agentic-office/service/ao/pdf";
 import type { Sent } from "./send.ts";
-import { stampLines } from "./stamp-lines.ts";
+import { pagesWord, stampLines } from "./stamp-lines.ts";
 
 export interface SaveFacts {
   readonly name: string;
@@ -183,8 +183,10 @@ function historyLines(f: SaveFacts, last: PdfApplied): string[] {
       ? []
       : [`the earlier values of ${[...new Set(replaced)].map((a) => named(f, a)).join("; ")}`]),
     ...(notes ? ["the earlier text of the notes you changed or removed"] : []),
-    ...((f.stamps.applied?.stamps ?? []).some((s) => s.change === "removed")
-      ? ["the stamps you took out"]
+    ...((f.stamps.applied?.stamps ?? []).some(
+      (s) => (s.change === "removed" && s.pages.length > 0) || s.inPlace.length > 0,
+    )
+      ? ["the stamps you took out or changed"]
       : []),
   ].join(", and ");
   const why =
@@ -263,7 +265,10 @@ function problemLines(f: SaveFacts): string[] {
     })),
     ...[...f.notes.refused, ...f.stamps.refused].map((r) => ({
       where: `${r.item.file}${r.item.line === null ? "" : ` line ${r.item.line}`} ${r.item.name}`,
-      why: reasonWords(r.reason, nameOf(f), r.engine),
+      why:
+        r.by === null
+          ? reasonWords(r.reason, nameOf(f), r.engine)
+          : `not written: a save prints its stamps together or not at all, and ${r.by.line === null ? `the taking out of "${r.by.name}"` : `line ${r.by.line}`} was refused`,
     })),
   ];
   const lines = [
@@ -319,7 +324,19 @@ function keptLines(a: PdfApplied, alone: number, open: boolean): string[] {
       : [
           `Read back by PDFium and PDF.js: ${a.readBack.pdfium} and ${a.readBack.pdfjs} of ${a.readBack.of}${whole}.${layer}`,
         ];
-  const pages = a.surfaces.some((s) => "page" in s.surface && s.state === "proven_unchanged");
+  // Every page proven unchanged is "the pages' content"; else the pages that are.
+  const surfaces = a.surfaces.flatMap((s) =>
+    "page" in s.surface ? [{ page: s.surface.page, kept: s.state === "proven_unchanged" }] : [],
+  );
+  const proven = surfaces.flatMap((s) => (s.kept ? [s.page] : []));
+  const pages =
+    proven.length === 0
+      ? []
+      : [
+          proven.length === surfaces.length
+            ? "the pages' content"
+            : `the content of ${pagesWord(proven)}`,
+        ];
   // A file with no other field has none to name.
   const named = a.surfaces.flatMap((s) =>
     "named" in s.surface && s.state === "proven_unchanged" && s.surface.count !== 0
@@ -330,7 +347,7 @@ function keptLines(a: PdfApplied, alone: number, open: boolean): string[] {
         ]
       : [],
   );
-  const same = [...(pages ? ["the pages' content"] : []), ...named];
+  const same = [...pages, ...named];
   return [
     ...sigs,
     ...read,
@@ -349,7 +366,8 @@ function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): s
   const fields = f.fills.applied?.fields.filter((x) => !x.skipped).length ?? 0;
   const all = f.notes.applied?.annotations.length ?? 0;
   const places = f.notes.sent.slice(0, all).filter((s) => s.place !== null).length;
-  const stamps = f.stamps.applied?.stamps.length ?? 0;
+  // A stamp whose pages already read as asked printed nothing.
+  const stamps = (f.stamps.applied?.stamps ?? []).filter((s) => s.pages.length > 0).length;
   const what =
     [
       fields > 0 ? counted(fields, "field") : "",

@@ -245,7 +245,9 @@ const LINES: { readonly [K in RefusalCode]: (r: Of<K>) => Line[] } = {
     ]),
   ],
   core_fault: (r) => [
-    keep(`core_fault: ao's ${words(r.guard)} check stopped the write (${r.id}).`),
+    keep(
+      `core_fault: ao's ${words(r.guard).replace(/ check$/u, "")} check stopped the write (${r.id}).`,
+    ),
   ],
   comment_not_found: (r) => [
     keep(

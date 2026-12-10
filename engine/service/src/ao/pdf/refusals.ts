@@ -84,6 +84,14 @@ const signer = (s: string | null): string => (s === null ? "an unnamed signer" :
 type NameOf = (anchor: string) => string;
 type Words = { readonly [K in RefusalReason["code"]]?: (r: Of<K>, nameOf: NameOf) => string };
 const WORDS: Words = {
+  // The engine's first line only counts the problems; each issue says what is wrong and what to write.
+  invalid_input: (r) =>
+    r.issues
+      .map(
+        (i) =>
+          `${i.problem}: write ${i.expected} instead${i.didYouMean === null ? "" : ` (did you mean ${i.didYouMean}?)`}`,
+      )
+      .join("; "),
   value_not_a_choice: (r) =>
     `"${r.sent}" is not one of its choices: write one of ${r.choices.map((c) => c.shown || c.export).join(" | ")}`,
   value_format: (r) =>
@@ -128,8 +136,9 @@ const WORDS: Words = {
 export function reasonWords(r: RefusalReason, nameOf: NameOf, engine: string): string {
   const words = WORDS[r.code] as ((r: RefusalReason, n: NameOf) => string) | undefined;
   if (words !== undefined) return words(r, nameOf);
+  // The receipt ends each reason with its own full stop.
   return engine
     .replace(/^[a-z_]+: /u, "")
     .replace(/\{([0-9a-hjkmnp-tv-z]{6})\}/gu, (_, a: string) => nameOf(a))
-    .replace(/\s+$/u, "");
+    .replace(/[\s.]+$/u, "");
 }
