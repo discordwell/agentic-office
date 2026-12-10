@@ -67,7 +67,7 @@ export const NOTE_FORMS: readonly string[] = [
   "# Change a note of yours by its text; delete its line to remove it. (read only) marks another's.",
   '# A save\'s `--author "<name>"` signs new notes as the person you work for. Without it, none.',
   "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT on those pages as part of the page, at a corner, an edge's",
-  "# middle or the centre; `, 12 pt` sets its size (10 if none), `, numbered` counts the number TEXT ends with up a page.",
+  "# middle or the centre; `, N pt` sets its size (10 if none), `, numbered` counts the number TEXT ends with up a page.",
   "# The file's stamps are listed in that form: change a line to change its stamp, delete it to take the stamp out.",
 ];
 
