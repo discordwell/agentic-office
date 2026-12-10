@@ -2,6 +2,7 @@
 import type { ReceiptNote } from "../receipt-notes.ts";
 import type { ParaFacts } from "../para-facts.ts";
 import { plural } from "../view/lines.ts";
+import { andList } from "../pdf-view/words.ts";
 import { placeText } from "./text.ts";
 
 /** "Calc!B7:F7 (the claim of Calc!A7:F7 gave no value for them)": cells an accepted claim did not check. */
@@ -41,7 +42,10 @@ function tableLookText(n: Extract<ReceiptNote, { note: "table_look" }>): string 
     n.over === undefined
       ? ""
       : `; its columns' longest words need ${n.over} pt more than the text width, so its widest columns break them`;
-  return `the new table ${n.where} {${n.anchor}} has ${style} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${over}`;
+  const shade = n.shade === undefined ? "" : `; its header row is shaded ${n.shade}`;
+  const right =
+    n.right === undefined ? "" : `; its figures are right-aligned, in column${n.right.length === 1 ? "" : "s"} ${andList(n.right.map(String))}`;
+  return `the new table ${n.where} {${n.anchor}} has ${style} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${shade}${right}${over}`;
 }
 
 const fields = (p: ParaFacts): readonly (readonly [string, string])[] => [

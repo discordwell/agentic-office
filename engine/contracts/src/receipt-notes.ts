@@ -155,6 +155,10 @@ export type ReceiptNote =
       readonly like: AnchorId | null;
       /** Points the columns' longest words need past the text width, which the widest columns break. */
       readonly over?: number;
+      /** Its header row's fill, where it had no table of the document's to follow. */
+      readonly shade?: string;
+      /** The columns, from 1, that hold figures and are right-aligned. */
+      readonly right?: readonly number[];
     };
 export interface RenumberedNote {
   readonly kind: "fn" | "en";
@@ -296,5 +300,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     points: z.number(),
     like: z.union([AnchorIdSchema, z.null()]),
     over: opt(z.number()),
+    shade: opt(z.string()),
+    right: opt(z.array(z.number())),
   }),
 ]);

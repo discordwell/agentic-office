@@ -383,6 +383,8 @@ export interface TableLook {
   /** Every row but the last kept with the next, and each cell's space after (NewBlock.kept, cellSpaceAfter). */
   readonly kept?: boolean;
   readonly cellAfter?: number;
+  /** Each row's cells' w:jc values, null for none; a row past the last takes the last's. */
+  readonly align?: readonly (readonly (string | null)[])[];
 }
 
 /**
@@ -415,12 +417,25 @@ export function tableInsertion(
         keepNext: look.kept === true && r < rows.length - 1,
         ...(look.cellAfter === undefined ? {} : { after: look.cellAfter }),
       };
+      const aligns =
+        look.align === undefined ? [] : (look.align[Math.min(r, look.align.length - 1)] ?? []);
       const cells = texts
         .map((text, k) => {
           const tcW = `<${w.el("tcW")} ${w.el("w")}="${look.widths[k] ?? 0}" ${w.el("type")}="dxa"/>`;
           const fill = shdMarkup(n, at, fills[r * width + k]);
           const props = `${tcW}${fill === "" ? (head?.props ?? "") : fill}`;
-          return newCell(n, at, props, "", text, ids, stamp, marked[r]?.[k], cellLook, copies);
+          const jc = aligns[k] ?? null;
+          const aligned: CellLook =
+            jc === null
+              ? cellLook
+              : {
+                  ...cellLook,
+                  para: {
+                    spacing: cellLook.para?.spacing ?? "",
+                    jc: `<${w.el("jc")} ${w.el("val")}="${escapeAttribute(jc)}"/>`,
+                  },
+                };
+          return newCell(n, at, props, "", text, ids, stamp, marked[r]?.[k], aligned, copies);
         })
         .join("");
       return `<${w.el("tr")}><${w.el("trPr")}><${w.el("cantSplit")}/>${header}${mark}</${w.el("trPr")}>${cells}</${w.el("tr")}>`;

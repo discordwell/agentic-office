@@ -2,8 +2,8 @@
 // (by content when its column count differs, fitted to the text width), its cells' look and whether its first row is
 // a header row. Otherwise it fits the document (table-fit.ts): the style and borders of the document's tables, their
 // cells' look, and widths across the text width from its content or as stated. Its first row is a header row, since
-// an accessibility check asks a new table for one. A table that would touch another table or end its
-// container gets a paragraph beside it (newTablePlace).
+// an accessibility check asks a new table for one. A table written anew is finished as table-finish.ts says. A table
+// that would touch another table or end its container gets a paragraph beside it (newTablePlace).
 import type { RefusalReason, ReceiptNote } from "@agentic-office/contracts";
 import type { AnchorId, NewBlock } from "@agentic-office/types";
 import type { Definition } from "../styles/define.ts";
@@ -33,6 +33,7 @@ import {
   type FitLook,
 } from "./table-fit.ts";
 import { tableStyleOf } from "./table-format.ts";
+import { cellRoom, figureColumns, headerShade, shadeMarkup } from "./table-finish.ts";
 import { pendingIn, spanOf } from "./table-guard.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { usualLook } from "./usual.ts";
@@ -86,12 +87,13 @@ const fixedLayout = (w: ReturnType<typeof wAt>): string =>
 const AFTER_LAYOUT = new Set(["w:tblCellMar", "w:tblLook", "w:tblCaption", "w:tblDescription"]);
 
 /** A new table's own properties: a table style with Word's default look, then borders as markup; a fixed layout when
- * its words do not all fit. */
+ * its words do not all fit; `room`, its cells' margins as markup. */
 function ownProps(
   w: ReturnType<typeof wAt>,
   style: string | null,
   borders: string,
   fixed: boolean,
+  room: string,
 ): string {
   const tblW = autoWidth(w);
   const look =
@@ -99,7 +101,7 @@ function ownProps(
     `${w.el("firstColumn")}="1" ${w.el("lastColumn")}="0" ${w.el("noHBand")}="0" ${w.el("noVBand")}="1"/>`;
   const named =
     style === null ? "" : `<${w.el("tblStyle")} ${w.el("val")}="${escapeAttribute(style)}"/>`;
-  return `${named}${tblW}${borders}${fixed ? fixedLayout(w) : ""}${style === null ? "" : look}`;
+  return `${named}${tblW}${borders}${fixed ? fixedLayout(w) : ""}${room}${style === null ? "" : look}`;
 }
 
 const lightMarkup = (w: ReturnType<typeof wAt>): string => {
@@ -116,6 +118,12 @@ function anchorOfTable(t: Target, table: WTable): AnchorId | null {
   return t.story.anchors[k] ?? null;
 }
 
+/** What table-finish.ts gave a new table: its header row's shade, and each column's figure alignment. */
+interface Finish {
+  readonly shade: string | null;
+  readonly align: readonly ("right" | null)[];
+}
+
 /** What the receipt says of a new table. */
 function lookNote(
   sheet: StyleSheet,
@@ -126,8 +134,10 @@ function lookNote(
   fit: FitLook,
   model: WTable | null,
   over: number,
+  finish: Finish,
 ): ReceiptNote {
   const like = model === null ? null : anchorOfTable(t, model);
+  const right = finish.align.flatMap((a, k) => (a === "right" ? [k + 1] : []));
   return {
     note: "table_look",
     anchor: t.anchor,
@@ -139,6 +149,8 @@ function lookNote(
     points: fit.points,
     like,
     ...(over > 0 ? { over: Math.ceil(over / 20) } : {}),
+    ...(finish.shade === null ? {} : { shade: finish.shade }),
+    ...(right.length === 0 ? {} : { right }),
   };
 }
 
@@ -220,29 +232,37 @@ export function lookOf(
     ...styleBorders(sheet, style),
     ...(light ? LIGHT : readBorders(n, own)),
   };
-  // With no table to follow, cells sit close as Word's Table Grid sets them, not with Normal's space after each
-  // cell; a model table's cells keep their own spacing.
+  // With no table to follow, cells take no space after from Normal but room from the table (table-finish.ts), and
+  // the header row a shade; a model table's cells keep their own spacing.
   const cells = aroundFace(c, t, cellLookOf(sheet, n, model, style), model);
   const tight = (cell: FitLook["cell"]): FitLook["cell"] =>
     model === null ? { ...cell, after: 0 } : cell;
+  const shade = light ? headerShade(c.wdoc) : null;
+  const head =
+    cells.head ?? (shade === null ? null : { cell: cells.cell, props: shadeMarkup(w, shade) });
   const fit = {
     ...cells,
     cell: tight(cells.cell),
-    head: cells.head === null ? null : { ...cells.head, cell: tight(cells.head.cell) },
+    head: head === null ? null : { ...head, cell: tight(head.cell) },
   };
   const text = textWidth(c);
   const weights = asked.widths ?? contentWeights(rows);
   const floors = wordFloors(rows, fit.points);
   const over = overBy(floors, text);
+  const align = figureColumns(rows, true);
   return found({
     look: {
-      tblPr: ownProps(w, style, borders, over > 0),
+      tblPr: ownProps(w, style, borders, over > 0, light ? cellRoom(w) : ""),
       widths: fitted(weights, floors, text),
       header: true,
       cell: fit.cell,
       head: fit.head,
+      align: [align],
     },
-    note: lookNote(sheet, t, where, style, shown, fit, model, over),
+    note: lookNote(sheet, t, where, style, shown, fit, model, over, {
+      shade: cells.head === null ? shade : null,
+      align,
+    }),
     ...named.value.added,
   });
 }
@@ -307,17 +327,33 @@ function likeLook(
     ...styleBorders(c.wdoc.sheet, s.table.styleId),
     ...readBorders(n, child(n, tblPr, "w:tblBorders")),
   };
+  const header = s.table.rows[0]?.header === true;
+  // Its columns as the model's, as a table cut and pasted is, keep their cells' alignment; others are written anew.
+  const figures = widths.length === columns ? [] : figureColumns(rows, header);
   return found({
     look: {
       tblPr: props,
       widths: fitted(weights, floors, within),
-      header: s.table.rows[0]?.header === true,
+      header,
       cell: fit.cell,
       head: fit.head,
+      align: widths.length === columns ? alignsOf(s.table) : [figures],
     },
-    note: lookNote(c.wdoc.sheet, t, where, s.table.styleId, borders, fit, s.table, over),
+    note: lookNote(c.wdoc.sheet, t, where, s.table.styleId, borders, fit, s.table, over, {
+      shade: null,
+      align: figures,
+    }),
   });
 }
+
+/** Each row's cells' own alignment, w:jc's value from their first paragraph, null where it sets none. */
+const alignsOf = (table: WTable): (string | null)[][] =>
+  table.rows.map((r) =>
+    r.cells.map((cell) => {
+      const p = cell.blocks.find((b) => b.k === "p");
+      return p?.k === "p" ? (p.para.align ?? null) : null;
+    }),
+  );
 
 /**
  * The paragraph a new table beside paragraph `p` needs, since Word joins two tables that touch and ends a cell, a
