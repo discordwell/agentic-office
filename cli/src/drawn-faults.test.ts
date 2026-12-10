@@ -1,6 +1,6 @@
 // What Word draws wrong that a save made, named in its receipt at the line it is on: words a row of an exact height
-// cuts off (Word draws such a row at its height, whatever its cell holds), and a heading Word can leave alone at the
-// foot of a page (one not kept with the next line, or one a page break follows).
+// cuts off (Word draws such a row at its height, whatever its cell holds), and a heading a page break right after it
+// leaves alone at the foot of a page.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, inserted, removeCopies } from "./testing/files.ts";
@@ -94,8 +94,8 @@ const unkept = (file: string): void =>
     xml.replace(/(<w:style [^>]*w:styleId="Heading1"[\s\S]*?)<w:keepNext\/>/u, "$1"),
   );
 
-describe("a heading Word can leave alone at a page's foot", () => {
-  it("names a heading a save writes in a style that is not kept with the next line, with the fix", async () => {
+describe("a heading a break leaves alone at a page's foot", () => {
+  it("names nothing for a heading in a style not kept with the next line where no break follows it", async () => {
     const file = wordFile(
       "Handbook.docx",
       `${body("Welcome to the pantry.")}${body("Bring gloves.")}`,
@@ -105,14 +105,9 @@ describe("a heading Word can leave alone at a page's foot", () => {
     editBody(file, inserted("Welcome to the pantry.", "[Heading 1] Food safety"));
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(0);
-    const at = lineOf(file, "Food safety");
-    expect(saved.text).toContain(HEAD);
-    expect(saved.text).toMatch(
-      new RegExp(
-        `body\\.md line ${at}: [^\\n]*Heading 1[^\\n]*no keep with next[^\\n]*styles\\.md`,
-        "u",
-      ),
-    );
+    // Where the page ends decides whether Word leaves it alone, and the file alone does not say.
+    expect(saved.text).not.toContain(HEAD);
+    expect(saved.text).not.toContain("keep with next");
   });
 
   it("names nothing for a heading whose style keeps it with the next line", async () => {
