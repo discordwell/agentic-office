@@ -1,8 +1,11 @@
-// Where a stamp's text goes on each of its pages, as the page is shown. It keeps the room a printed note keeps: a
-// quarter inch from the page's edge and 6 pt from the page's own text and drawings. At an edge it moves in from that
-// edge, up to an inch from it, as little as keeps the room, and to the same place on every page of the stamp, so a run
-// of numbers sits in one place; where no such place keeps the room on a page, it keeps the place the most pages share,
-// and its fault names how near it is and the nearest place that keeps both.
+// Where a stamp's text goes on each of its pages, as the page is shown. A stamp at the top or the foot sits half an inch
+// from that edge, as a header and footer tool sets one, and at the side of the text block of the file's pages of its
+// size (an inch from the side where they have no text), or in the middle. It keeps the room a printed note keeps: a
+// quarter inch from the page's edge and 6 pt from the page's own text and drawings, moving up or down from its half
+// inch, as little as keeps that room, from a quarter inch to an inch from the edge, and to the same place on every page
+// of the stamp, so a run of numbers sits in one place; where no such place keeps the room on a page, it keeps the place
+// the most pages share, and its fault names how near it is and the nearest place that keeps both. A stamp at a side's
+// middle moves in from that side the same way.
 import type { StampFault } from "@agentic-office/contracts";
 import type { PageKey, Rect, StampAt } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
@@ -12,15 +15,19 @@ import { bounds, drawnNote, gapTo, nearMark } from "../notes/place.ts";
 import { CLEAR, edgesOf, ownContent, printedFont, PRINT_EDGE } from "../notes/printed.ts";
 import { partsOf } from "./read.ts";
 
-/** How far in from its quarter inch a stamp at an edge may move: to an inch from the edge. */
-const MOVE = 54;
+/** A stamp's place: half an inch from its edge. */
+const PLACE = 36;
+/** The farthest from its edge a stamp moves to keep its room: an inch. */
+const FARTHEST = 72;
+/** From the side of a page with no text: an inch. */
+const SIDE = 72;
 
 export interface StampPlaced {
   readonly page: PageModel;
   readonly text: string;
   /** In display space, the text's box: its advance across, its ascent and descent down. */
   readonly box: Rect;
-  /** Display points from the box's left end to its baseline. */
+  /** Display points from the box's top to its baseline. */
   readonly base: number;
   readonly fault: Omit<StampFault, "page"> | null;
 }
@@ -54,22 +61,50 @@ function roomOf(
   };
 }
 
-/** The box of a text `w` wide and `h` high at `at`, moved `d` points in from its edge. */
-function boxAt(area: Rect, at: StampAt, w: number, h: number, d: number): Rect {
+/** The sides of the text block of the file's pages shown at the page's size; an inch in where they have no text. */
+function sidesOf(
+  model: PdfModel,
+  page: PageModel,
+): { readonly left: number; readonly right: number } {
+  const { x1: w, bottom: h } = bounds(page);
+  const like = model.pages.filter((p) => {
+    const b = bounds(p);
+    return Math.abs(b.x1 - w) < 1 && Math.abs(b.bottom - h) < 1;
+  });
+  const lines = like.flatMap((p) => p.lines.filter((l) => !l.invisible).map((l) => l.rect));
+  if (lines.length === 0) return { left: SIDE, right: w - SIDE };
+  return { left: Math.min(...lines.map((r) => r.x0)), right: Math.max(...lines.map((r) => r.x1)) };
+}
+
+/** The box of a text `w` wide and `h` high at `at`, moved `d` points in from its half inch. */
+function boxAt(
+  area: Rect,
+  sides: { readonly left: number; readonly right: number },
+  at: StampAt,
+  w: number,
+  h: number,
+  d: number,
+): Rect {
   const { row, col } = partsOf(at);
-  const sideways = row === "middle" ? d : 0;
+  const within = (x0: number): number =>
+    Math.min(Math.max(x0, PRINT_EDGE), area.x1 - PRINT_EDGE - w);
   const x0 =
-    col === "left"
-      ? PRINT_EDGE + sideways
-      : col === "right"
-        ? area.x1 - PRINT_EDGE - sideways - w
-        : (area.x1 - w) / 2;
-  const down = row === "middle" ? 0 : d;
+    row === "middle"
+      ? col === "left"
+        ? PLACE + d
+        : col === "right"
+          ? area.x1 - PLACE - d - w
+          : (area.x1 - w) / 2
+      : col === "left"
+        ? within(sides.left)
+        : col === "right"
+          ? within(sides.right - w)
+          : (area.x1 - w) / 2;
   const top =
     row === "top"
-      ? PRINT_EDGE + down
+      ? PLACE + d
       : row === "bottom"
-        ? area.bottom - PRINT_EDGE - down - h
+        ? area.bottom - PLACE - d - h
         : (area.bottom - h) / 2;
   return { x0, top, x1: x0 + w, bottom: top + h };
 }
@@ -103,6 +138,37 @@ function freeOf(model: PdfModel, page: PageModel, room: Room, box: Rect): StampF
   return { right: near.place.box.x0 - box.x0, down: near.place.box.top - box.top };
 }
 
+/** How near a box lies to the page's edge and content, past the room a stamp keeps; null when it keeps it. */
+function faultOf(
+  model: PdfModel,
+  page: PageModel,
+  room: Room,
+  box: Rect,
+): Omit<StampFault, "page"> | null {
+  const r = roomOfBox(room, box);
+  const short = {
+    edge: r.edge < PRINT_EDGE - 0.5 ? r.edge : null,
+    clear: r.clear < CLEAR - 0.5 ? r.clear : null,
+  };
+  return short.edge === null && short.clear === null
+    ? null
+    : { ...short, free: freeOf(model, page, room, box) };
+}
+
+/**
+ * A stamp printed where the one it replaces was: how near it lies to the page's edge and content. `gone`: the boxes of
+ * stamps the turn takes out of the page; `taken`: the boxes this turn's stamps already hold on it.
+ */
+export function faultAt(
+  model: PdfModel,
+  page: PageModel,
+  box: Rect,
+  gone: readonly Rect[],
+  taken: readonly Rect[],
+): Omit<StampFault, "page"> | null {
+  return faultOf(model, page, roomOf(model, page, gone, taken), box);
+}
+
 export interface StampInput {
   readonly pages: readonly PageKey[];
   readonly texts: readonly string[];
@@ -110,8 +176,14 @@ export interface StampInput {
   readonly size: number;
 }
 
+/** The moves from a stamp's half inch, nearest first, inward before outward: to an inch, and to a quarter inch. */
+const MOVES: readonly number[] = Array.from(
+  { length: FARTHEST - PRINT_EDGE + 1 },
+  (_, k) => k + PRINT_EDGE - PLACE,
+).sort((a, b) => Math.abs(a) - Math.abs(b) || b - a);
+
 /**
- * Each page's place for the stamp: moved in from its edge by the least distance that keeps the room on every page,
+ * Each page's place for the stamp: moved from its half inch by the least distance that keeps the room on every page,
  * else by the least that keeps it on the most pages. `gone`: the boxes of stamps the turn takes out, by page; `taken`:
  * the boxes this turn's stamps already hold.
  */
@@ -130,40 +202,35 @@ export function placeStamp(
     if (page === undefined) return [];
     const w = textWidth(font, font.encode(text).codes, s.size);
     const room = roomOf(model, page, gone.get(key) ?? [], taken.get(key) ?? []);
-    return [{ page, text, w, room }];
+    return [{ page, text, w, room, sides: sidesOf(model, page) }];
   });
-  const moves = partsOf(s.at).col === "centre" && partsOf(s.at).row === "middle" ? [0] : steps();
-  const kept = (d: number): number =>
-    laid.filter((l) => keeps(l.room, boxAt(l.room.area, s.at, l.w, ascent + descent, d))).length;
-  const counts = moves.map(kept);
+  const box = (l: (typeof laid)[number], d: number): Rect =>
+    boxAt(l.room.area, l.sides, s.at, l.w, ascent + descent, d);
+  const moves = s.at === "centre" ? [0] : MOVES;
+  const counts = moves.map((d) => laid.filter((l) => keeps(l.room, box(l, d))).length);
   const most = Math.max(...counts);
   const d = most === 0 ? 0 : (moves[counts.indexOf(most)] ?? 0);
   return laid.map((l) => {
-    const box = boxAt(l.room.area, s.at, l.w, ascent + descent, d);
-    const r = roomOfBox(l.room, box);
-    const short = {
-      edge: r.edge < PRINT_EDGE - 0.5 ? r.edge : null,
-      clear: r.clear < CLEAR - 0.5 ? r.clear : null,
+    const at = box(l, d);
+    return {
+      page: l.page,
+      text: l.text,
+      box: at,
+      base: ascent,
+      fault: faultOf(model, l.page, l.room, at),
     };
-    const fault =
-      short.edge === null && short.clear === null
-        ? null
-        : { ...short, free: freeOf(model, l.page, l.room, box) };
-    return { page: l.page, text: l.text, box, base: ascent, fault };
   });
 }
 
-const steps = (): number[] => Array.from({ length: MOVE + 1 }, (_, k) => k);
-
-/** How far a stamp was moved in from its quarter inch: the same on each of its pages. */
-export function insetOf(placed: readonly StampPlaced[], at: StampAt): number {
+/** How far a stamp moved from its half inch, inward positive: the same on each of its pages. */
+export function moveOf(placed: readonly StampPlaced[], at: StampAt): number {
   const first = placed[0];
   if (first === undefined) return 0;
   const area = bounds(first.page);
   const b = first.box;
   const { row, col } = partsOf(at);
-  if (row === "top") return b.top - PRINT_EDGE;
-  if (row === "bottom") return area.bottom - PRINT_EDGE - b.bottom;
-  if (col === "left") return b.x0 - PRINT_EDGE;
-  return col === "right" ? area.x1 - PRINT_EDGE - b.x1 : 0;
+  if (row === "top") return b.top - PLACE;
+  if (row === "bottom") return area.bottom - PLACE - b.bottom;
+  if (col === "left") return b.x0 - PLACE;
+  return col === "right" ? area.x1 - PLACE - b.x1 : 0;
 }
