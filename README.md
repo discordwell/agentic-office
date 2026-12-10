@@ -14,7 +14,7 @@ The repository holds `ao`, the skill that tells an agent how to use it, and a Cl
 | Word (`.docx`) | Writes the edits as tracked changes when the file tracks changes or `--track` is given, else directly.                                   |
 | Workbook       | Writes cells, rows, sheets, formulas and charts, then works out every formula again.                                                     |
 | Deck (`.pptx`) | Writes slides with their text, tables, charts and notes, and draws the slides it changed where LibreOffice is installed.                 |
-| PDF            | Fills form fields and writes notes. A signed file gets one revision added after its own bytes, so the bytes its signature covers stay.   |
+| PDF            | Fills form fields, writes notes and stamps pages. A signed file gets one revision added after its own bytes, so its signed bytes stay.   |
 
 Tracked changes carry the name `--author` gives, "Agent" when none. `ao new` makes a new Word file (plain, or in
 another file's styles), a workbook or a deck. A PDF cannot be made from nothing, and a PDF's printed text is not

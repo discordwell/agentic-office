@@ -1,9 +1,10 @@
 // notes.md's lines: the file's notes and marks, one a line, after the forms that add one. A note of the agent's own, a
 // sticky note or a printed note under its author's name, is changed by its text and removed with its line; another's
 // is read only. A new line is a new note, on a field by its anchor or at quoted words of a page, as an icon or,
-// starting `printed`, as text on the page; `reply on` answers a note in its thread. The engine writes no highlight, so
-// none is offered.
+// starting `printed`, as text on the page; `reply on` answers a note in its thread. A `stamp` line, after the notes, is
+// text printed on pages as part of them (stamps.ts). The engine writes no highlight, so none is offered.
 import type { NoteLine, PdfAnnotateItem, PdfProjection } from "@agentic-office/contracts";
+import { stampEntries, type StampEntry } from "./stamps.ts";
 
 /** One note as notes.md lays it out. */
 export interface NoteEntry {
@@ -63,16 +64,28 @@ export const NOTE_FORMS: readonly string[] = [
   "# to print it on the page in a box, for a reader of the printed page. `reply on {anchor}: text` answers that note.",
   "# Change a note of yours by its text; delete its line to remove it. (read only) marks another's.",
   '# A save\'s `--author "<name>"` signs new notes with that name: the person you work for. Without it, none.',
+  "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT on those pages as part of the page, at a corner, an edge's",
+  "# middle or the centre; `, 12 pt` sets its size (10 if none), `, numbered` counts the number TEXT ends with up a page.",
+  "# The file's stamps are listed in that form: change a line to change its stamp, delete it to take the stamp out.",
 ];
 
-/** notes.md whole and its entries in line order; a note written in a printed place is that place's value in fields.md. */
-export function notesFile(name: string, x: PdfProjection): { text: string; entries: NoteEntry[] } {
+/**
+ * notes.md whole, its note entries in line order and its stamps after them; a note written in a printed place is that
+ * place's value in fields.md.
+ */
+export function notesFile(
+  name: string,
+  x: PdfProjection,
+): { text: string; entries: NoteEntry[]; stamps: StampEntry[] } {
   const places = new Set(x.pages.flatMap((p) => (p.places ?? []).map((q) => q.anchor)));
   const entries = x.notes
     .filter((n) => n.field === null || !places.has(n.field.anchor))
     .map(noteEntry);
-  const head = `# The notes and marks of ${name}, one a line${entries.length === 0 ? ": none yet" : ""}.`;
-  return { text: `${[head, ...NOTE_FORMS, ...entries.map(noteLine)].join("\n")}\n`, entries };
+  const stamps = stampEntries(x);
+  const none = entries.length + stamps.length === 0;
+  const head = `# The notes and marks of ${name}, one a line${none ? ": none yet" : ""}.`;
+  const lines = [head, ...NOTE_FORMS, ...entries.map(noteLine), ...stamps.map((s) => s.line)];
+  return { text: `${lines.join("\n")}\n`, entries, stamps };
 }
 
 /** A new note's line as an annotate item, or null when the line is not in either form. */

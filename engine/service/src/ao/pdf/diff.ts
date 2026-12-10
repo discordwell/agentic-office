@@ -5,6 +5,7 @@
 import type { PdfAnnotateItem, PdfFillValue } from "@agentic-office/contracts";
 import { wireValue, type FieldEntry } from "./fields.ts";
 import { newNote, type NoteEntry } from "./notes.ts";
+import { stampsDiff, type LaidStamps } from "./stamps.ts";
 
 export type FolderFile = "fields.md" | "notes.md";
 
@@ -148,10 +149,17 @@ function changed(e: NoteEntry, k: number, now: string, problems: Problem[]): Not
   };
 }
 
+/** notes.md against its layout: the notes, and the stamp lines after them (stamps.ts), which a save sends apart. */
 export function notesDiff(
   text: string,
   entries: readonly NoteEntry[],
-): { readonly notes: NoteChange[]; readonly problems: Problem[] } {
+  laid: LaidStamps,
+): {
+  readonly notes: NoteChange[];
+  readonly stamps: NoteChange[];
+  readonly problems: Problem[];
+} {
+  const stampLines: { line: number; text: string }[] = [];
   const byAnchor = new Map(entries.map((e) => [e.anchor, e] as const));
   const seen = new Set<string>();
   const notes: NoteChange[] = [];
@@ -163,6 +171,10 @@ export function notesDiff(
     const k = i + 1;
     if (skipped(line)) continue;
     const anchor = ANCHORED.exec(line)?.[1];
+    if (anchor === undefined && line.trim().startsWith("stamp ")) {
+      stampLines.push({ line: k, text: line });
+      continue;
+    }
     if (anchor === undefined) {
       const item = newNote(line.trim());
       if (item === null)
@@ -204,5 +216,6 @@ export function notesDiff(
       });
     else problem(null, `{${e.anchor}}`, "it is another's note, which ao does not remove: it stays");
   }
-  return { notes, problems };
+  const s = stampsDiff(stampLines, laid);
+  return { notes, stamps: s.stamps, problems: [...problems, ...s.problems] };
 }

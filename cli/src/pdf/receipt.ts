@@ -12,11 +12,13 @@ import {
   type Problem,
 } from "@agentic-office/service/ao/pdf";
 import type { Sent } from "./send.ts";
+import { stampLines } from "./stamp-lines.ts";
 
 export interface SaveFacts {
   readonly name: string;
   readonly fills: Sent<Fill>;
   readonly notes: Sent<NoteChange>;
+  readonly stamps: Sent<NoteChange>;
   readonly problems: readonly Problem[];
   /** Field lines the agent's fields.md no longer holds. */
   readonly gone: number;
@@ -181,6 +183,9 @@ function historyLines(f: SaveFacts, last: PdfApplied): string[] {
       ? []
       : [`the earlier values of ${[...new Set(replaced)].map((a) => named(f, a)).join("; ")}`]),
     ...(notes ? ["the earlier text of the notes you changed or removed"] : []),
+    ...((f.stamps.applied?.stamps ?? []).some((s) => s.change === "removed")
+      ? ["the stamps you took out"]
+      : []),
   ].join(", and ");
   const why =
     last.withdrawn === "kept_signed"
@@ -256,7 +261,7 @@ function problemLines(f: SaveFacts): string[] {
       where: named(f, r.item.entry.anchor),
       why: reasonWords(r.reason, nameOf(f), r.engine),
     })),
-    ...f.notes.refused.map((r) => ({
+    ...[...f.notes.refused, ...f.stamps.refused].map((r) => ({
       where: `${r.item.file}${r.item.line === null ? "" : ` line ${r.item.line}`} ${r.item.name}`,
       why: reasonWords(r.reason, nameOf(f), r.engine),
     })),
@@ -343,11 +348,13 @@ function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): s
   const fields = f.fills.applied?.fields.filter((x) => !x.skipped).length ?? 0;
   const all = f.notes.applied?.annotations.length ?? 0;
   const places = f.notes.sent.slice(0, all).filter((s) => s.place !== null).length;
+  const stamps = f.stamps.applied?.stamps.length ?? 0;
   const what =
     [
       fields > 0 ? counted(fields, "field") : "",
       places > 0 ? counted(places, "printed place") : "",
       all > places ? counted(all - places, "note") : "",
+      stamps > 0 ? counted(stamps, "stamp") : "",
     ]
       .filter((x) => x !== "")
       .join(" and ") || "nothing new";
@@ -405,9 +412,10 @@ export interface PdfReceipt {
 }
 
 export function pdfReceipt(f: SaveFacts): PdfReceipt {
-  const applied = [f.fills.applied, f.notes.applied].filter((a) => a !== null);
+  const applied = [f.fills.applied, f.notes.applied, f.stamps.applied].filter((a) => a !== null);
   const last = applied.at(-1);
-  const asked = f.problems.length + f.fills.refused.length + f.notes.refused.length > 0;
+  const refused = f.fills.refused.length + f.notes.refused.length + f.stamps.refused.length;
+  const asked = f.problems.length + refused > 0;
   const left = last === undefined ? [] : leftLines(f, last);
   const head = headLine(f, last, asked);
   const gone =
@@ -421,6 +429,7 @@ export function pdfReceipt(f: SaveFacts): PdfReceipt {
     head,
     ...(f.fills.applied === null ? [] : fillLines(f, f.fills.applied)),
     ...(f.notes.applied === null ? [] : noteLines(f, f.notes.applied)),
+    ...stampLines(f.stamps),
     ...(last === undefined ? [] : historyLines(f, last)),
     ...problemLines(f),
     ...gone,

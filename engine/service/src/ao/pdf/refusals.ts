@@ -105,8 +105,11 @@ const WORDS: Words = {
     `it has no place in the form's second (XFA) layer (${r.why}), and a fill would leave the two layers apart: leave it, and tell the user`,
   readers_disagree: (r) =>
     `PDFium reads it as "${r.pdfium}" and the file's objects as "${r.objects}", and ao does not write a field the two read differently: tell the user`,
+  // A stamp is written into the page's content, which a signature covers; a printed note is not, so it is offered.
   signature_forbids: (r) =>
-    `the ${SIGNATURE[r.kind] ?? r.kind} by ${signer(r.signer)} forbids ${FAMILY[r.family] ?? r.family}; it allows ${r.allows.map((f) => FAMILY[f] ?? f).join(", ") || "no change"}: tell the user, and do not put the change elsewhere`,
+    r.family === "text" && r.allows.includes("annotate")
+      ? `${r.kind === "permissions" ? "the file's own permissions forbid a change to its pages' content, which a stamp is written into" : `a stamp is written into the pages' own content, which the ${SIGNATURE[r.kind] ?? r.kind} by ${signer(r.signer)} covers, so it would break that signature`}: tell the user, and offer the text as printed notes instead (\`printed on page 3, 100% down: text\`), which the file allows`
+      : `the ${SIGNATURE[r.kind] ?? r.kind} by ${signer(r.signer)} forbids ${FAMILY[r.family] ?? r.family}; it allows ${r.allows.map((f) => FAMILY[f] ?? f).join(", ") || "no change"}: tell the user, and do not put the change elsewhere`,
   quote_not_found: (r) =>
     `"${r.quote}" is not on ${r.page === null ? "any page" : `page ${r.page}`}${r.onPages.length === 0 ? "" : ` (it is on page ${r.onPages.join(", ")})`}: copy the words from the page's file in pages/`,
   quote_ambiguous: (r) =>

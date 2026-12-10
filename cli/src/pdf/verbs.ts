@@ -24,6 +24,7 @@ import { withScratchNote } from "../working.ts";
 import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
 import {
   folderText,
+  laidStamps,
   layoutOf,
   readBase,
   unsavedOf,
@@ -162,9 +163,10 @@ async function saved(
     return said(2, `ao: no folder for ${p.name}: run ao open first`);
   const [fieldsNow, notesNow] = [folderText(p, base, "fields.md"), folderText(p, base, "notes.md")];
   const fd = fieldsDiff(fieldsNow, base.fields);
-  const nd = notesDiff(notesNow, base.notes);
+  const nd = notesDiff(notesNow, base.notes, laidStamps(base));
   const problems = [...fd.problems, ...nd.problems];
-  if (fd.fills.length + fd.places.length + nd.notes.length + problems.length === 0)
+  const asks = fd.fills.length + fd.places.length + nd.notes.length + nd.stamps.length;
+  if (asks + problems.length === 0)
     return said(0, `Nothing to save: no line of fields.md or notes.md differs from ${p.name}.`);
   const h = withAuthor(host, author);
   const ports = aoPorts(env, null, limit);
@@ -183,11 +185,13 @@ async function saved(
       throw new Error(`the save could not read ${p.name}: ${read.reason.code}`);
     const fills = await sendFills(t, fd.fills, read.projection.facts.draft);
     const notes = await sendNotes(t, [...fd.places, ...nd.notes], fills.draft);
+    // Stamps go in a call of their own: a file a signature covers refuses them all, and its notes still go.
+    const stamps = await sendNotes(t, nd.stamps, notes.draft);
     await t.s.closeTurn("end_of_turn");
     const x = await wholeProjection(t);
     await t.close([before]);
     const drawn =
-      close || (fills.applied === null && notes.applied === null)
+      close || [fills, notes, stamps].every((s) => s.applied === null)
         ? []
         : await drawnBy(t, p, x.facts.pageCount, limit);
     const after = t.door.onDisk().version;
@@ -201,6 +205,7 @@ async function saved(
       name: p.name,
       fills,
       notes,
+      stamps,
       problems,
       gone: fd.gone,
       entries: base.fields,
@@ -208,9 +213,10 @@ async function saved(
       author: noteAuthor(h),
     });
     const layout = layoutOf(p.name, t.door.onDisk().version, x);
-    const kept = keptLines({ fieldsNow, notesNow, layout, problems, fills, notes });
+    const kept = keptLines({ fieldsNow, notesNow, layout, problems, fills, notes, stamps });
     writeLayout(p, layout, kept);
-    const all = fills.refused.length + notes.refused.length + problems.length === 0;
+    const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
+    const all = refused + problems.length === 0;
     return said(
       all ? 0 : 1,
       receipt.text,

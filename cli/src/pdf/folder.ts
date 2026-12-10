@@ -10,8 +10,10 @@ import {
   notesFile,
   pdfGuide,
   type FieldEntry,
+  type LaidStamps,
   type NoteEntry,
 } from "@agentic-office/service/ao/pdf";
+import { STAMP_PLACES } from "@agentic-office/types";
 import { z } from "zod";
 import { changedFiles, textIn, writeFiles } from "../laid.ts";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
@@ -23,6 +25,7 @@ export interface PdfBase {
   readonly version: string;
   readonly fields: readonly FieldEntry[];
   readonly notes: readonly NoteEntry[];
+  readonly stamps?: LaidStamps;
   /** Each laid-out file's text, by path. */
   readonly files: Readonly<Record<string, string>>;
 }
@@ -46,11 +49,21 @@ const NoteEntrySchema = z.strictObject({
   text: z.string(),
   mine: z.boolean(),
 });
+const StampEntrySchema = z.strictObject({
+  line: z.string(),
+  pages: z.array(z.number()),
+  at: z.enum(STAMP_PLACES),
+  text: z.string(),
+  numbered: z.boolean(),
+  size: z.number(),
+});
 const BaseSchema = z.strictObject({
   schema: z.literal(1),
   version: z.string(),
   fields: z.array(FieldEntrySchema),
   notes: z.array(NoteEntrySchema),
+  // A folder laid out before stamps were read has none.
+  stamps: z.exactOptional(z.strictObject({ entries: z.array(StampEntrySchema), of: z.number() })),
   files: z.record(z.string(), z.string()),
 });
 
@@ -107,7 +120,8 @@ export function layoutOf(name: string, version: string, x: PdfProjection): Layou
     ),
   ]);
   const texts = Object.fromEntries([...files].map(([path, f]) => [path, f.text]));
-  const base = { version, fields: fields.entries, notes: notes.entries, files: texts };
+  const stamps = { entries: notes.stamps, of: x.facts.pageCount };
+  const base = { version, fields: fields.entries, notes: notes.entries, stamps, files: texts };
   return { base, files };
 }
 
@@ -131,3 +145,6 @@ export const unsavedOf = (p: Paths, base: PdfBase): string[] =>
 /** An editable file as the agent left it; the base's text when it is gone. */
 export const folderText = (p: Paths, base: PdfBase, path: (typeof EDITABLE)[number]): string =>
   textIn(p.folder, path) ?? base.files[path] ?? "";
+
+/** The stamps the layout listed; none for a folder laid out before stamps were read. */
+export const laidStamps = (base: PdfBase): LaidStamps => base.stamps ?? { entries: [], of: 0 };

@@ -14,7 +14,7 @@ import {
 } from "@agentic-office/service/ao/pdf";
 import type { Paths } from "@agentic-office/host/state";
 import { workingLine } from "../working.ts";
-import { folderText, type Layout, type PdfBase } from "./folder.ts";
+import { folderText, laidStamps, type Layout, type PdfBase } from "./folder.ts";
 import type { Sent } from "./send.ts";
 
 /** Claude Code shows a command's output whole up to about 30,000 characters; open prints at most this many. */
@@ -98,12 +98,13 @@ export function keptLines(x: {
   readonly problems: readonly Problem[];
   readonly fills: Sent<Fill>;
   readonly notes: Sent<NoteChange>;
+  readonly stamps: Sent<NoteChange>;
 }): Map<string, string> {
   const lineNumbers = (file: Problem["file"]): Set<number> =>
     new Set([
       ...x.problems.flatMap((q) => (q.file === file && q.line !== null ? [q.line] : [])),
       ...(file === "fields.md" ? x.fills.refused.map((r) => r.item.line) : []),
-      ...x.notes.refused.flatMap((r) =>
+      ...[...x.notes.refused, ...x.stamps.refused].flatMap((r) =>
         r.item.file !== file || r.item.line === null ? [] : [r.item.line],
       ),
     ]);
@@ -152,7 +153,7 @@ export function carriedOver(
   layout: Layout,
 ): { readonly keep: Map<string, string>; readonly lost: string[] } {
   const fd = fieldsDiff(folderText(p, base, "fields.md"), base.fields);
-  const nd = notesDiff(folderText(p, base, "notes.md"), base.notes);
+  const nd = notesDiff(folderText(p, base, "notes.md"), base.notes, laidStamps(base));
   const byName = new Map(layout.base.fields.map((e) => [e.fullName, e] as const));
   const lost: string[] = [];
   const lines: string[] = [];
@@ -175,8 +176,9 @@ export function carriedOver(
         `- fields.md line ${c.line ?? "?"} ${c.name}: the file now has "${now?.value ?? "no such place"}"`,
       );
   }
-  const notes = nd.notes.flatMap((n) => (n.text === null ? [] : [n.text]));
-  for (const n of nd.notes.filter((x) => x.text === null))
+  const changed = [...nd.notes, ...nd.stamps];
+  const notes = changed.flatMap((n) => (n.text === null ? [] : [n.text]));
+  for (const n of changed.filter((x) => x.text === null))
     lost.push(
       `- notes.md ${n.line === null ? "" : `line ${n.line} `}${n.name}: the file's notes changed, so this change of a note was not kept`,
     );
