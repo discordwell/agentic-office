@@ -32,6 +32,8 @@ export interface Entry {
   kind?: ListKind;
   /** The number typed on a numbered item line, "a)", which a new list it starts is numbered as (lists.ts typedForm). */
   numbers?: string | undefined;
+  /** The number typed on an item line as written, "1." too: whether it goes on from the item above (like.ts). */
+  typed?: string;
   /** An item whose line typed a number in another form than its list's: it leaves that list for one in its form. */
   reform?: boolean;
   /** A moved line the save refused: its block stays where the base has it, not where this line stands. */
