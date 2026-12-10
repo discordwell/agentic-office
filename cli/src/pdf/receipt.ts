@@ -320,8 +320,9 @@ function keptLines(a: PdfApplied, alone: number, open: boolean): string[] {
           `Read back by PDFium and PDF.js: ${a.readBack.pdfium} and ${a.readBack.pdfjs} of ${a.readBack.of}${whole}.${layer}`,
         ];
   const pages = a.surfaces.some((s) => "page" in s.surface && s.state === "proven_unchanged");
+  // A file with no other field has none to name.
   const named = a.surfaces.flatMap((s) =>
-    "named" in s.surface && s.state === "proven_unchanged"
+    "named" in s.surface && s.state === "proven_unchanged" && s.surface.count !== 0
       ? [
           s.surface.named === "fields"
             ? `the ${s.surface.count ?? "other"} fields not named`
