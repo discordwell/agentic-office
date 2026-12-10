@@ -31,7 +31,8 @@ export const TAGS_AO =
 /**
  * ao's styles.md shows and takes a style's font, size and colour (diff/styles.ts); its new words show as their line
  * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy). A style new to the
- * document takes its body's font and colour (styles/builtins.ts), and the receipt says how it draws.
+ * document follows the document's own of its kind, else its body's font and colour (styles/builtins.ts), and the
+ * receipt says how it draws.
  */
 export const KEEP_LOOK_AO =
   "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new table like the one above.";

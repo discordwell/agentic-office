@@ -1,10 +1,18 @@
 // The built-in styles a format may add when the document does not define them, as Word adds a built-in style a
-// person applies. Each keeps what sets it apart in Word's default (size, weight, slant, indents, rules and keeps), as
-// the standard's default style sheet and LibreOffice's templates show them, but no font, colour or letter spacing of
-// its own: it takes the document's body font and text colour, so it reads as part of the document. Where Word's
-// default is told apart by colour alone, bold stands in. Not copied from any of Word's own files. Written with the w
-// prefix; define.ts writes them under the part's own.
-import { displayName, type StyleDef, type StyleSheet } from "./styles.ts";
+// person applies. Where the file has the style's family, it follows the file's own: a heading level the file's other
+// heading levels, Subtitle the file's Title (familyLook). Else each keeps what sets it apart in Word's default (size,
+// weight, slant, indents, rules and keeps), as the standard's default style sheet and LibreOffice's templates show
+// them, but no font, colour or letter spacing of its own: it takes the document's body font and text colour, so it
+// reads as part of the document. Where Word's default is told apart by colour alone, bold stands in. Not copied from
+// any of Word's own files. Written with the w prefix; define.ts writes them under the part's own.
+import { FONT_SLOTS, mergeProps, NO_PROPS, THEME_ATTRS, type RunProps } from "./props.ts";
+import {
+  displayName,
+  styleChain,
+  styleParaProps,
+  type StyleDef,
+  type StyleSheet,
+} from "./styles.ts";
 
 export interface BuiltinStyle {
   readonly id: string;
@@ -198,11 +206,71 @@ export function builtinShown(sheet: StyleSheet, s: BuiltinStyle): string {
   return displayName({ ...sheet, byId: new Map([[s.id, def]]) }, s.id, s.id);
 }
 
+/** Word's default size of heading 1 to 9, in half points: a heading added beside the file's own steps by these. */
+const HEADING_HALF = [32, 26, 24, 22, 22, 22, 22, 21, 21];
+
+/** The file's own style of this built-in name, by name, letter case aside; null for none. */
+const own = (sheet: StyleSheet, name: string): StyleDef | null =>
+  [...sheet.byId.values()].find(
+    (d) => d.type === "paragraph" && (d.name ?? "").toLowerCase() === name,
+  ) ?? null;
+
+/** A style's own run properties along its chain, the default paragraph style's and the document's left out. */
+const chainRun = (sheet: StyleSheet, id: string): RunProps =>
+  styleChain(sheet, id)
+    .filter((d) => d.id !== sheet.defaultParagraph)
+    .reduce((acc, d) => mergeProps(acc, d.rPr), NO_PROPS);
+
+/** The font and colour of `p` as markup, bold too when `weight`. */
+function lookOf(p: RunProps, weight: boolean): { readonly fonts: string; readonly colour: string } {
+  const slots = FONT_SLOTS.flatMap((slot) => {
+    const ref = p.fonts?.[slot];
+    if (ref === undefined) return [];
+    return ["theme" in ref ? `w:${THEME_ATTRS[slot]}="${ref.theme}"` : `w:${slot}="${ref.face}"`];
+  });
+  const fonts = slots.length === 0 ? "" : `<w:rFonts ${slots.join(" ")}/>`;
+  const colour = p.color === undefined || p.color === "auto" ? "" : `<w:color w:val="${p.color}"/>`;
+  return { fonts: `${fonts}${weight && p.b === true ? BOLD : ""}`, colour };
+}
+
+/**
+ * A built-in's look where the file has its family: heading n in the font, colour and weight of the file's nearest
+ * other heading level, its size stepped from that level's as Word's sizes step; Subtitle in the font, colour and
+ * alignment of the file's Title. Null where the file has none of the family, and the built-in keeps its own.
+ */
+function familyLook(sheet: StyleSheet, s: BuiltinStyle): { pPr: string; rPr: string } | null {
+  const level = /^Heading([1-9])$/u.exec(s.id)?.[1];
+  const slant = s.rPr.includes("<w:i/>") ? ITALIC : "";
+  if (level !== undefined) {
+    const n = Number(level);
+    const near = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+      .filter((k) => k !== n && own(sheet, `heading ${k}`) !== null)
+      .sort((a, b) => Math.abs(a - n) - Math.abs(b - n) || a - b)[0];
+    const kin = near === undefined ? null : own(sheet, `heading ${near}`);
+    if (near === undefined || kin === null) return null;
+    const p = chainRun(sheet, kin.id);
+    const { fonts, colour } = lookOf(p, true);
+    const half = Number(p.sz);
+    const from = HEADING_HALF[near - 1] ?? 22;
+    const stepped = Number.isFinite(half) && half > 0;
+    const sz = stepped ? size(Math.round((half * (HEADING_HALF[n - 1] ?? from)) / from)) : "";
+    const kept = stepped ? "" : (/<w:sz [\s\S]*$/u.exec(s.rPr)?.[0] ?? "");
+    return { pPr: s.pPr, rPr: `${fonts}${slant}${colour}${sz}${kept}` };
+  }
+  const title = s.id === "Subtitle" ? own(sheet, "title") : null;
+  if (title === null) return null;
+  const { fonts, colour } = lookOf(chainRun(sheet, title.id), false);
+  const align = styleParaProps(sheet, title.id).align;
+  const jc = align === undefined ? "" : `<w:jc w:val="${align}"/>`;
+  return { pPr: `${s.pPr}${jc}`, rPr: `${fonts}${slant}${colour}` };
+}
+
 /**
  * The style's w:style element, under the w prefix: a paragraph style based on and followed by the default paragraph
  * style, a table style based on the default table style; Normal Table the default when the document has none.
  */
-export function builtinXml(sheet: StyleSheet, s: BuiltinStyle): string {
+export function builtinXml(sheet: StyleSheet, builtin: BuiltinStyle): string {
+  const s = { ...builtin, ...familyLook(sheet, builtin) };
   const normal = s.type === "table" ? sheet.defaultTable : sheet.defaultParagraph;
   const val = (local: string, v: string): string => `<w:${local} w:val="${v}"/>`;
   const table = s.type === "table";
