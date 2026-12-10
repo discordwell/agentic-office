@@ -3,7 +3,31 @@
 // only the number's form changes. The document's first plain definition can sit at another indent.
 import { levelsOf } from "../styles/numbering.ts";
 import { kindAt } from "../styles/lists.ts";
+import { styleNumbering } from "../styles/index.ts";
+import type { WBlock } from "../wml/index.ts";
 import type { Context, Target } from "./targets.ts";
+
+/**
+ * The abstract definitions the document's lists show: those its paragraphs number by, directly or through their
+ * style. A definition no paragraph uses, as a generator leaves one, is no look of the document's.
+ */
+export function listsShown(c: Context): ReadonlySet<string> {
+  const { numbering, sheet } = c.wdoc;
+  const out = new Set<string>();
+  const walk = (blocks: readonly WBlock[]): void => {
+    for (const b of blocks) {
+      if (b.k === "sdt") walk(b.blocks);
+      else if (b.k === "tbl") for (const r of b.rows) for (const cell of r.cells) walk(cell.blocks);
+      else {
+        const id = b.numPr?.numId ?? styleNumbering(sheet, b.styleId)?.numId ?? null;
+        const num = id === null ? undefined : numbering.nums.get(id);
+        if (num !== undefined) out.add(num.abstract).add(levelsOf(numbering, sheet, num.abstract));
+      }
+    }
+  };
+  for (const s of c.wdoc.stories) walk(s.blocks);
+  return out;
+}
 
 /** The abstract definition, with its levels, of a list numbered at `level`; null for none or a bulleted one. */
 function numberedDef(

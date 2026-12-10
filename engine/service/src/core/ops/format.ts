@@ -20,7 +20,7 @@ import { unsafeShape } from "../revisions/read/refusal.ts";
 import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
 import { firstUse } from "./first-use.ts";
-import { listBeside } from "./list-beside.ts";
+import { listBeside, listsShown } from "./list-beside.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import { resolveParagraph } from "./format-paragraph.ts";
 import { resolveRuns } from "./format-runs.ts";
@@ -320,6 +320,7 @@ function resolveNewList(
   if (kept && kindAt(numbering, sheet, now.listId, level) === kind) return refuse(already(index));
   const list = newList(
     numbering,
+    listsShown(c),
     kind,
     level,
     typed,

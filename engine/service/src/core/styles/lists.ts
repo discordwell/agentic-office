@@ -1,8 +1,8 @@
 // A new list, as the Bullets and Numbering buttons make one: a w:num over a definition of the asked kind. A bulleted
-// list reuses the document's own all-bullet definition; a numbered one copies the document's numbered definition
+// list reuses the all-bullet definition of a list the document shows; a numbered one copies such a numbered definition
 // into a new one, because lists over one definition share its counter, so a reused one would number on from the old
 // list; one typed in a form of its own copies the list beside it (ops/list-beside.ts). Without one of its kind the
-// document gains Word's plain nine levels.
+// document gains Word's plain nine levels, Word's default bullet first.
 import { levelsOf, type Numbering } from "./numbering.ts";
 import type { TypedNumbers } from "./typed-numbers.ts";
 import type { StyleSheet } from "./styles.ts";
@@ -69,10 +69,18 @@ export function kindAt(
   return def.fmt === "bullet" ? "bullet" : "number";
 }
 
-/** The document's first definition of the kind that is plain enough to share: no level tied to a style. */
-function ownOf(numbering: Numbering, kind: ListKind, level: number): string | null {
+/**
+ * The first definition of the kind among those the document's lists show (`shown`) that is plain enough to share: no
+ * level tied to a style.
+ */
+function ownOf(
+  numbering: Numbering,
+  shown: ReadonlySet<string>,
+  kind: ListKind,
+  level: number,
+): string | null {
   for (const [id, levels] of numbering.abstracts) {
-    if (numbering.links.has(id) || !levels.has(level)) continue;
+    if (!shown.has(id) || numbering.links.has(id) || !levels.has(level)) continue;
     const defs = [...levels.values()];
     if (defs.some((d) => d.pStyle !== null)) continue;
     const fits =
@@ -86,18 +94,19 @@ function ownOf(numbering: Numbering, kind: ListKind, level: number): string | nu
 
 /**
  * The new list of `kind` that a format at `level` makes: ids one above every id the numbering part uses, the same for
- * every new list of a batch, which ops/new-lists.ts then moves apart. `from`: the definition it copies, when the caller
- * names one (ops/list-beside.ts).
+ * every new list of a batch, which ops/new-lists.ts then moves apart. `shown`: the definitions the document's lists
+ * show (ops/list-beside.ts listsShown); `from`: the definition it copies, when the caller names one (listBeside).
  */
 export function newList(
   numbering: Numbering,
+  shown: ReadonlySet<string>,
   kind: ListKind,
   level: number,
   numbers?: TypedNumbers,
   from: string | null = null,
 ): NewList {
   const numId = highest(numbering.nums.keys()) + 1;
-  const own = from ?? ownOf(numbering, kind, level);
+  const own = from ?? ownOf(numbering, shown, kind, level);
   const fresh = String(
     highest([...numbering.abstracts.keys()].map((id) => Number.parseInt(id, 10) || 0)) + 1,
   );
