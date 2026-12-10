@@ -56,14 +56,16 @@ export function noteEntry(n: NoteLine): NoteEntry {
 }
 
 export const NOTE_FORMS: readonly string[] = [
-  "# Add a note: a line `on {anchor}: text` puts it on that field of fields.md or black box of pages/NN.md, or beside that note here;",
+  "# Add a note: `on {anchor}: text` puts it on that field of fields.md, black box of pages/NN.md or note here;",
   '# `on page 3 "words": text` puts it at those words, copied from pages/03.md (`"words" #2`: their second place);',
   '# `on page 3 after "words": text` marks the place just after them, where words were taken out or go in;',
   "# `on page 3: text` at the top of a page with no words to quote, `on page 3, 40% down: text` lower.",
-  "# A note is an icon whose text opens on screen. Start the line with `printed ` (`printed on {anchor}: text`)",
-  "# to print it on the page beside what it marks, for a reader of the printed page. `reply on {anchor}: text` answers it.",
+  "# A note is an icon whose text opens on screen; a line starting `printed ` (`printed on {anchor}: text`) prints it",
+  "# beside what it marks, its text never cut to fit. `reply on {anchor}: text` answers it.",
+  // General advice: a note read in a list of comments, away from its page, still says what to change.
+  "# A note asking for a change stands alone: names the section, quotes the words, gives the new text.",
   "# Change a note of yours by its text; delete its line to remove it. (read only) marks another's.",
-  '# A save\'s `--author "<name>"` signs new notes with that name: the person you work for. Without it, none.',
+  '# A save\'s `--author "<name>"` signs new notes as the person you work for. Without it, none.',
   "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT on those pages as part of the page, at a corner, an edge's",
   "# middle or the centre; `, 12 pt` sets its size (10 if none), `, numbered` counts the number TEXT ends with up a page.",
   "# The file's stamps are listed in that form: change a line to change its stamp, delete it to take the stamp out.",
