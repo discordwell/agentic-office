@@ -157,11 +157,12 @@ const CHANGE = {
 } as const;
 
 /**
- * What the saved file keeps of the values and notes of ours this save replaced: a value replaced stays readable in
- * its own earlier revision, and the user is to know which values those are.
+ * What the saved file keeps of the values and notes this save replaced or removed: one stays readable in an earlier
+ * revision of a signed file, which its signature covers, and the user is to know which values those are.
  */
 function historyLines(f: SaveFacts, last: PdfApplied): string[] {
-  if (last.withdrawn === null) return [];
+  // A file written whole says so in the receipt's first line.
+  if (last.withdrawn === null || last.write === "compacted") return [];
   if (last.withdrawn === "dropped")
     return [
       "History: the file is what came in plus one revision of yours, so no earlier value or note text of yours can be read from it.",
@@ -179,7 +180,7 @@ function historyLines(f: SaveFacts, last: PdfApplied): string[] {
   const why =
     last.withdrawn === "kept_signed"
       ? "the file is signed, and a signature covers its earlier revisions"
-      : "a revision not written by ao follows your earlier save";
+      : "the file did not read back the same when written whole, so this save added a revision instead";
   return [`History: ${why}, so ${what} can still be read from the file: say so in your reply.`];
 }
 
@@ -345,10 +346,14 @@ function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): s
     ]
       .filter((x) => x !== "")
       .join(" and ") || "nothing new";
-  // A save that folds the earlier saves of ours keeps the file as it came in, not the file it started from.
-  const where = last.folded
-    ? "with your earlier saves in one revision after the file as it came in, which is unchanged"
-    : `in one revision added after the file's first ${last.written?.prefixBytes.toLocaleString("en-US") ?? "?"} bytes, which are unchanged`;
+  // A save that folds the earlier saves of ours keeps the file as it came in, not the file it started from; one that
+  // replaced or removed something writes it whole.
+  const where =
+    last.write === "compacted"
+      ? "with the file written whole as one revision, so no earlier value or note text that this save or an earlier one replaced or removed stays in it"
+      : last.folded
+        ? "with your earlier saves in one revision after the file as it came in, which is unchanged"
+        : `in one revision added after the file's first ${last.written?.prefixBytes.toLocaleString("en-US") ?? "?"} bytes, which are unchanged`;
   return `Saved ${f.name}: ${what}, ${where}.`;
 }
 

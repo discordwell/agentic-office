@@ -1,6 +1,7 @@
 // A whole new file: the base's header, the kept objects with their numbers, the changes, one cross-reference
 // table and a trailer with no /Prev, so no earlier revision travels with it. An encrypted file's plain twin
-// (crypt/decrypt.ts) and a document's rewrite (doc.ts) are written by it.
+// (crypt/decrypt.ts) and a document's rewrite (doc.ts) are written by it; `seal` is an encrypted file's own rewrite,
+// each object sealed with the file's key as append.ts seals an update, and the trailer keeps /Encrypt and /ID.
 import type { ObjRef } from "@agentic-office/types";
 import { carried, concat, indirect, place, tableText, type Placed } from "./append.ts";
 import type { ObjectChange } from "./layer.ts";
@@ -26,6 +27,7 @@ export function rewriteFile(
   get: (ref: ObjRef) => PdfValue | null,
   keep: ReadonlySet<ObjRef>,
   changes: readonly ObjectChange[],
+  seal: ((p: Placed) => PdfValue) | null = null,
 ): Uint8Array {
   const changed = place(chain, changes);
   const replaced = new Set(changed.map((p) => p.num));
@@ -41,16 +43,20 @@ export function rewriteFile(
   const entries = new Map<number, { at: number; gen: number } | "free">();
   for (let n = 0; n < size; n++) entries.set(n, "free");
   for (const p of objects) {
-    const bytes = indirect(p);
+    const bytes = indirect(seal === null ? p : { ...p, value: seal(p) });
     entries.set(p.num, { at, gen: p.gen });
     parts.push(bytes);
     at += bytes.length;
   }
+  const encrypt = chain.trailer.get("Encrypt");
   const trailer: PdfValue = {
     t: "dict",
     v: new Map([
       ["Size", pdfNum(size)],
       ...carried(chain).filter(([k, v]) => k !== "Info" || keepsRef(keep, v)),
+      ...(seal === null || encrypt === undefined
+        ? []
+        : [["Encrypt", encrypt] as [string, PdfValue]]),
     ]),
   };
   return concat([

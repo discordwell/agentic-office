@@ -34,6 +34,7 @@ export type PdfFillFacts = Pick<
   | "withdrawn"
   | "replaced"
   | "folded"
+  | "write"
   | "surfaces"
 >;
 export interface FillApplied {
@@ -169,6 +170,7 @@ function factsOf(
     withdrawn: null,
     replaced: [],
     folded: false,
+    write: "appended",
     surfaces: surfacesOf(cx, plan, built),
   };
 }

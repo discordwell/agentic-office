@@ -1,7 +1,7 @@
 // core/pdf/notes: pdf.annotate's items as note ops, the sticky notes and popups the turn's one update writes beside
 // its fills, and what a turn did to the notes as its base and its draft read.
 export { noteChanges, type NoteChange } from "./changes.ts";
-export { foldedOurs, writtenByUs } from "./history.ts";
+export { foldedOurs, wholeOf } from "./history.ts";
 export { BESIDE } from "./place.ts";
 export { resolveNotes, type NotesResolved } from "./resolve.ts";
 export {

@@ -149,12 +149,20 @@ export function writeFacts(
   applied: FillApplied,
   view: PdfViewSwitches,
   sent: readonly NoteStep[],
-  history: Pick<PdfApplied, "withdrawn" | "replaced" | "folded"> = {
+  history: Pick<PdfApplied, "withdrawn" | "replaced" | "folded" | "write"> = {
     withdrawn: null,
     replaced: [],
     folded: false,
+    write: "appended",
   },
 ): WriteFacts {
+  // A file written whole holds no byte of its earlier self: what it keeps unchanged is proven by reading each object
+  // back equal (core/pdf/notes/history.ts), not by its bytes.
+  const surfaces = surfacesOf(start, applied).map((s) =>
+    history.write === "compacted" && s.state === "proven_unchanged"
+      ? { ...s, proof: "values_equal" as const }
+      : s,
+  );
   const target = (n: NoteStep["note"]): string => {
     if (n.op === "reply") return n.to;
     return n.op !== "note" ? n.note : "field" in n.on ? n.on.field : `page ${n.on.page}`;
@@ -174,9 +182,11 @@ export function writeFacts(
     fill: {
       ...applied.facts,
       ...history,
+      // No prefix of the file is kept when it is written whole.
+      written: history.write === "compacted" ? null : applied.facts.written,
       computed: computedOf(start.model, applied, view),
       notComputed: notComputedOf(applied),
-      surfaces: surfacesOf(start, applied),
+      surfaces,
     },
     notes: applied.notes,
   };
@@ -193,7 +203,6 @@ export function pdfApplied(
     ...envelope,
     format: "pdf",
     mode: "direct",
-    write: "appended",
     asked: facts.asked,
     ...facts.fill,
     shared,

@@ -154,12 +154,12 @@ export interface PdfApplied extends AppliedEnvelope<PdfNote> {
     readonly to: number;
   }[];
   /**
-   * What the saved file keeps of notes of ours this turn changed or removed: "dropped", saved from the revision
-   * before them; "kept_signed", a signed file keeps every revision; "kept", a revision with other changes holds
-   * them; null when the turn changed or removed none.
+   * What the saved file keeps of the values and notes this turn replaced or removed: "dropped", written whole or
+   * saved from the revision before our earlier saves; "kept_signed", a signed file keeps every revision; "kept", the
+   * file did not read back the same written whole, so a revision holds them; null when the turn replaced none.
    */
   readonly withdrawn: "dropped" | "kept_signed" | "kept" | null;
-  /** The fields whose value an earlier save of ours wrote and this write replaced. */
+  /** The fields this write gives a new value where they held one. */
   readonly replaced: readonly AnchorId[];
   /** The saved file is what came in plus one revision of ours: the earlier ones are folded into it. */
   readonly folded: boolean;

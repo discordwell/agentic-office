@@ -2,8 +2,10 @@
 // a later turn changes stays readable in the revision that wrote it, such as a dropped note or a replaced schedule.
 // On a file no signature covers, each save starts again from the revision before the run of revisions of ours at the
 // file's end and writes what they changed, at its latest, in one update: the file is what came in plus one update of
-// ours. A revision of ours starts with our mark (objects/append.ts), or, written before the mark, holds nothing but
-// our notes. A signed file keeps every revision, whose history is what its signature covers.
+// ours. A save that replaces or removes a value or a note writes the file whole instead (wholeOf), since a revision
+// another tool added after ours would keep the earlier text. A revision of ours starts with our mark
+// (objects/append.ts), or, written before the mark, holds nothing but our notes. A signed file keeps every revision,
+// whose history is what its signature covers.
 import type { ObjRef } from "@agentic-office/types";
 import {
   dictOf,
@@ -16,6 +18,7 @@ import {
   sameValue,
   type ObjectChange,
   type ObjectDoc,
+  type PdfDict,
   type PdfValue,
 } from "../objects/index.ts";
 import { latin1Bytes } from "../objects/syntax.ts";
@@ -144,6 +147,39 @@ export async function foldedOurs(doc: ObjectDoc, signed: boolean): Promise<Uint8
     ),
   );
   return base.append(changes, fresh).bytes;
+}
+
+/** Two values of one object read the same; a stream's /Length aside, which a writer sets to its data as written. */
+function sameObject(a: PdfValue | null, b: PdfValue | null): boolean {
+  if (a === null || b === null) return a === b;
+  if (a.t !== "stream" || b.t !== "stream") return sameValue(a, b);
+  const bare = (d: PdfDict): PdfValue => ({
+    t: "dict",
+    v: new Map([...d].filter(([k]) => k !== "Length")),
+  });
+  return (
+    sameValue(bare(a.v.dict), bare(b.v.dict)) &&
+    sameValue({ t: "str", v: a.v.raw }, { t: "str", v: b.v.raw })
+  );
+}
+
+/**
+ * The file written whole: every object its trailer still reaches, at its latest, under its own number, in one
+ * revision with no earlier one, an encrypted file sealed with its own key, so nothing an update replaced or removed
+ * stays in it. Null when the bytes written do not read back with each of those objects and the trailer as they were.
+ */
+export async function wholeOf(doc: ObjectDoc): Promise<Uint8Array | null> {
+  const keep = reachable(doc);
+  const bytes = doc.rewrite(keep, []);
+  const r = await openObjects(bytes);
+  if (!r.ok) return null;
+  const trailer = ["Root", "Info", "ID", "Encrypt"].every((k) => {
+    const [a, b] = [keyOf(doc.trailer, k), keyOf(r.doc.trailer, k)];
+    return a === null ? b === null : b !== null && sameValue(a, b);
+  });
+  return trailer && [...keep].every((ref) => sameObject(doc.get(ref), r.doc.get(ref)))
+    ? bytes
+    : null;
 }
 
 /** Of `refs`, those an earlier revision of ours wrote last: what an earlier save of ours put there stays readable. */

@@ -46,8 +46,9 @@ export interface PdfDraft {
   /** The write that made this draft; null for an opened version, a replay or a rebase. */
   readonly facts: WriteFacts | null;
   /**
-   * What the turn saves in place of `doc.bytes` when it changed or removed notes of ours: the file from the revision
-   * before them, with what remains in one update (core/pdf/notes/history.ts); null when it saves `doc.bytes`.
+   * What the turn saves in place of `doc.bytes` (apply.ts savedOf): the file written whole when it replaced or removed
+   * a value or a note, else the file from the revision before our earlier saves with what remains in one update
+   * (core/pdf/notes/history.ts); null when it saves `doc.bytes`.
    */
   readonly folded: Uint8Array | null;
 }

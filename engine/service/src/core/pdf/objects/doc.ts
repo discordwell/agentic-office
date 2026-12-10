@@ -4,7 +4,7 @@
 // by its scan of the file stands in for the chain's entries. An encrypted file's objects are crypt/decrypt.ts's,
 // opened as read, and pdf-lib parsed only its plain twin.
 import type { ObjRef } from "@agentic-office/types";
-import { appendUpdate } from "./append.ts";
+import { appendUpdate, type Placed } from "./append.ts";
 import type { Decrypted } from "./crypt/decrypt.ts";
 import { sealObject } from "./crypt/bodies.ts";
 import type { ObjectDoc } from "./layer.ts";
@@ -55,6 +55,11 @@ export function objectDoc(
     const entry = chain.repaired ? undefined : chain.live.get(num)?.entry;
     return entry?.kind === "n" ? atOffset(num, gen, entry.at) : bodies.get(num, gen);
   };
+  /** An encrypted file's object sealed under its key as written; a plain file's as it is. */
+  const seal =
+    decrypted === null
+      ? null
+      : (p: Placed): PdfValue => sealObject(p.value, p.num, p.gen, decrypted.handler);
   const stream = (ref: ObjRef): PdfValue & { t: "stream" } => {
     const value = get(ref);
     if (value?.t !== "stream") throw new Error(`object ${ref} is not a stream`);
@@ -88,16 +93,8 @@ export function objectDoc(
     },
     raw: (ref) => stream(ref).v.raw,
     decoded: (ref) => bodies.decode(stream(ref)),
-    append: (changes, fresh) =>
-      appendUpdate(
-        bytes,
-        chain,
-        changes,
-        decrypted === null ? null : (p) => sealObject(p.value, p.num, p.gen, decrypted.handler),
-        fresh,
-      ),
-    rewrite: (keep, changes) =>
-      decrypted === null ? rewriteFile(bytes, chain, get, keep, changes) : { refused: "encrypted" },
+    append: (changes, fresh) => appendUpdate(bytes, chain, changes, seal, fresh),
+    rewrite: (keep, changes) => rewriteFile(bytes, chain, get, keep, changes, seal),
   };
 }
 
