@@ -33,7 +33,8 @@ describe("a style's first use", () => {
         note: "style_first_use",
         style: "Heading 1",
         anchor: anchorOf(s, "Welcome"),
-        draws: "Calibri Light 16 pt colour 2F5496",
+        // Heading 1 is new to the file and its lines are set apart by bold: it takes their look, in the body's font.
+        draws: "Calibri 16 pt bold black",
         was: "Calibri 12 pt bold black",
       },
     ]);
