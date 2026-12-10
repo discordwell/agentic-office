@@ -18,6 +18,7 @@ import { SignatureKindSchema, type SignatureKind } from "./model-facts.ts";
 import { SigKeySchema } from "./model-values.ts";
 import { PdfNoteSchema, type PdfNote } from "./receipt-notes.ts";
 import { OpFamilySchema, type OpFamily } from "./rights.ts";
+import { StampFactSchema, type StampFact } from "./stamp-view.ts";
 
 /** What a PDF receipt's `asked` names: an op of the batch, or the revert a doc.revert receipt reports. */
 export type PdfAskedKind = PdfOp["op"] | "revert_ops";
@@ -113,6 +114,8 @@ export interface PdfApplied extends AppliedEnvelope<PdfNote> {
     /** Where an added note's mark went when not in the margin level with what it is about. */
     readonly place: string | null;
   }[];
+  /** The stamps a write printed or took out, one a stamp op. */
+  readonly stamps: readonly StampFact[];
   readonly pages: {
     readonly order: readonly {
       readonly now: number;
@@ -216,6 +219,8 @@ const PDF_ASKED_KINDS = [
   "remove_note",
   "note",
   "edit_note",
+  "stamp",
+  "unstamp",
   "rotate",
   "move",
   "delete_pages",
@@ -323,6 +328,7 @@ export const PdfAppliedSchema: Schema<PdfApplied> = z.strictObject({
       place: z.nullable(z.string()),
     }),
   ),
+  stamps: z.array(StampFactSchema),
   pages: z.nullable(
     z.strictObject({
       order: z.array(

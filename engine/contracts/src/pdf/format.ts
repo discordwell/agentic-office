@@ -23,6 +23,8 @@ export type ChangeWhy =
   | "note"
   | "edit_note"
   | "remove_note"
+  /** A stamp: a page's /Contents and /Resources, written as direct values. */
+  | "stamp"
   | "pages"
   | "bookmark";
 /**

@@ -1,0 +1,100 @@
+// A stamp as a read shows it on its page, and as a write's receipt reports it. A stamp is a line of text printed as
+// part of the page's content, marked as a pagination artifact, as a header and footer tool writes one.
+import { z } from "zod";
+import type { Schema } from "@agentic-office/tools";
+import type { OpId, StampAt } from "@agentic-office/types";
+import { OpIdSchema } from "../schemas.ts";
+import { StampAtSchema } from "./ops.ts";
+
+/** A stamp on one page: where it sits, its text and its size in points. */
+export interface StampView {
+  readonly at: StampAt;
+  readonly text: string;
+  readonly size: number;
+}
+
+/** A display distance in points, right and down from the stamp's place. */
+export interface StampShift {
+  readonly right: number;
+  readonly down: number;
+}
+
+/** A page where a stamp lies nearer the page's edge or its content than a stamp keeps. */
+export interface StampFault {
+  readonly page: number;
+  /** Points from the page's nearest edge, when under a quarter inch. */
+  readonly edge: number | null;
+  /** Points from the page's own text or drawings, when under 6. */
+  readonly clear: number | null;
+  /** The nearest place that keeps both, from where the stamp is; null when the page has none. */
+  readonly free: StampShift | null;
+}
+
+/** A stamp a write printed or took out: its pages, its text on the first and last of them, and where it went. */
+export interface StampFact {
+  readonly op: OpId;
+  readonly change: "added" | "removed";
+  readonly pages: readonly number[];
+  readonly at: StampAt;
+  readonly first: string;
+  readonly last: string;
+  readonly size: number;
+  /** Points an added stamp sits further in from its edge than a quarter inch, to keep clear of the page's content. */
+  readonly inset: number;
+  readonly faults: readonly StampFault[];
+  /** The pages where the written file does not read the stamp back as written. */
+  readonly unread: readonly number[];
+}
+
+export const StampViewSchema: Schema<StampView> = z.strictObject({
+  at: StampAtSchema,
+  text: z.string(),
+  size: z.number(),
+});
+
+const page = z.number().int().min(1);
+const shift = z.strictObject({ right: z.number(), down: z.number() });
+export const StampFactSchema: Schema<StampFact> = z.strictObject({
+  op: OpIdSchema,
+  change: z.enum(["added", "removed"]),
+  pages: z.array(page),
+  at: StampAtSchema,
+  first: z.string(),
+  last: z.string(),
+  size: z.number(),
+  inset: z.number(),
+  faults: z.array(
+    z.strictObject({
+      page,
+      edge: z.nullable(z.number()),
+      clear: z.nullable(z.number()),
+      free: z.nullable(shift),
+    }),
+  ),
+  unread: z.array(page),
+});
+
+/** The number a stamp's text ends with, after what comes before it; null when it ends with none. */
+export function endingNumber(
+  text: string,
+): { readonly before: string; readonly digits: string } | null {
+  const m = /^(.*?)(\d+)$/su.exec(text);
+  return m === null ? null : { before: m[1] ?? "", digits: m[2] ?? "" };
+}
+
+/**
+ * A stamp's text on each of `count` pages in page order: the same on each, or numbered, the number it ends with
+ * counting up one a page with as many digits as it has at least.
+ */
+export function stampTexts(text: string, numbered: boolean, count: number): string[] {
+  const n = numbered ? endingNumber(text) : null;
+  if (n === null) return Array.from({ length: count }, () => text);
+  const start = BigInt(n.digits);
+  return Array.from(
+    { length: count },
+    (_, k) => `${n.before}${(start + BigInt(k)).toString().padStart(n.digits.length, "0")}`,
+  );
+}
+
+/** The size a stamp is printed at when its item gives none, in points. */
+export const STAMP_SIZE = 10;

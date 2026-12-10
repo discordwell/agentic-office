@@ -10,6 +10,7 @@ export type * from "./engines.ts";
 export { NO_PDF_ENGINES, NO_PDFIUM, NO_PDFJS, PDFIUM_CALLS } from "./engines.ts";
 export * from "./projection.ts";
 export * from "./place-view.ts";
+export * from "./stamp-view.ts";
 export type * from "./refusal.ts";
 export * from "./refusal-schema.ts";
 export * from "./receipt-notes.ts";

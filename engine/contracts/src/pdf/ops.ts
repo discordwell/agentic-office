@@ -2,13 +2,16 @@
 // names. The batch, its key and the proposal entry are in batch.ts.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type {
-  CharRun,
-  FillValue,
-  MarkTarget,
-  PageSpan,
-  PagePlace,
-  PdfOp,
+import {
+  STAMP_PLACES,
+  type CharRun,
+  type FillValue,
+  type MarkTarget,
+  type PageSpan,
+  type PagePlace,
+  type PdfOp,
+  type StampAt,
+  type StampSpec,
 } from "@agentic-office/types";
 import { AnchorIdSchema, DraftRevSchema, FileIdSchema, opt, PageKeySchema } from "../schemas.ts";
 import { RectSchema } from "./model-values.ts";
@@ -44,6 +47,14 @@ export const MarkTargetSchema: Schema<MarkTarget> = z.union([
 ]);
 const pages = z.array(PageKeySchema).min(1);
 const spans = z.union([z.array(PageSpanSchema).min(1), z.literal("all")]);
+export const StampAtSchema: Schema<StampAt> = z.enum(STAMP_PLACES);
+const StampSpecSchema: Schema<StampSpec> = z.strictObject({
+  pages,
+  at: StampAtSchema,
+  text: z.string().min(1),
+  numbered: z.boolean(),
+  size: z.number().positive(),
+});
 const bookmark = z.union([
   z.strictObject({ add: z.string().min(1), page: PageKeySchema }),
   z.strictObject({ rename: AnchorIdSchema, to: z.string().min(1), expect: z.string() }),
@@ -92,6 +103,8 @@ export const PdfOpSchema: Schema<PdfOp> = z.union([
     text: z.string().min(1),
     expect: z.string(),
   }),
+  z.strictObject({ op: z.literal("stamp"), stamp: StampSpecSchema }),
+  z.strictObject({ op: z.literal("unstamp"), stamp: StampSpecSchema }),
   z.strictObject({
     op: z.literal("rotate"),
     pages,

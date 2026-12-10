@@ -7,6 +7,7 @@ import type { AnchorId, DraftRev, FileId, Rect } from "@agentic-office/types";
 import { PersonChangeNoteSchema, type PersonChangeNote } from "../projection.ts";
 import { AnchorIdSchema, DraftRevSchema, FileIdSchema, opt } from "../schemas.ts";
 import { PlaceViewSchema, type PlaceView } from "./place-view.ts";
+import { StampViewSchema, type StampView } from "./stamp-view.ts";
 import {
   PdfFindInputSchema,
   PdfReadInputSchema,
@@ -127,6 +128,8 @@ export interface PageView {
   readonly boxes: readonly { readonly anchor: AnchorId; readonly words: string }[];
   /** The empty places it prints for answers, on a file with no form fields; absent when it has none. */
   readonly places?: readonly PlaceView[];
+  /** The stamps printed as part of its content, each one line of text; absent when it has none. */
+  readonly stamps?: readonly StampView[];
   readonly blocks: readonly {
     readonly anchor: AnchorId;
     readonly kind: PdfBlockKind;
@@ -304,6 +307,7 @@ const PageViewSchema: Schema<PageView> = z.strictObject({
   firstLine: z.nullable(z.string()),
   boxes: z.array(z.strictObject({ anchor: AnchorIdSchema, words: z.string() })),
   places: opt(z.array(PlaceViewSchema)),
+  stamps: opt(z.array(StampViewSchema)),
   blocks: z.array(
     z.strictObject({
       anchor: AnchorIdSchema,

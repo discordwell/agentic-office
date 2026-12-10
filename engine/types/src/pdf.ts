@@ -133,6 +133,40 @@ export type NotePlace =
       readonly after?: boolean;
     };
 
+/** Where a stamp sits on a page as it is shown: a corner, an edge's middle, or the centre. */
+export type StampAt =
+  | "top left"
+  | "top centre"
+  | "top right"
+  | "middle left"
+  | "centre"
+  | "middle right"
+  | "bottom left"
+  | "bottom centre"
+  | "bottom right";
+export const STAMP_PLACES: readonly StampAt[] = [
+  "top left",
+  "top centre",
+  "top right",
+  "middle left",
+  "centre",
+  "middle right",
+  "bottom left",
+  "bottom centre",
+  "bottom right",
+];
+/**
+ * A line of text printed on pages as part of their content: the same on each, or `numbered`, the number it ends with
+ * counting up one a page in page order with its digits kept. `size` in points.
+ */
+export interface StampSpec {
+  readonly pages: readonly PageKey[];
+  readonly at: StampAt;
+  readonly text: string;
+  readonly numbered: boolean;
+  readonly size: number;
+}
+
 /**
  * One operation in the core's terms: pages are keys, fields, notes, bookmarks and marks are anchors, and a quote is
  * resolved to character runs of draft `base`.
@@ -168,6 +202,9 @@ export type PdfOp =
       readonly text: string;
       readonly expect: string;
     }
+  /** `stamp` prints one on its pages; `unstamp` takes out the one the base has at that place with those texts. */
+  | { readonly op: "stamp"; readonly stamp: StampSpec }
+  | { readonly op: "unstamp"; readonly stamp: StampSpec }
   | { readonly op: "rotate"; readonly pages: readonly PageKey[]; readonly by: 90 | 180 | 270 }
   | { readonly op: "move"; readonly pages: readonly PageKey[]; readonly place: PagePlace }
   | {

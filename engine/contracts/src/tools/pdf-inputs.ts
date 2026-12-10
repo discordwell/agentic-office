@@ -3,6 +3,7 @@
 // fill takes `label`, and pdf-plain's find has no `label` query.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
+import { STAMP_PLACES, type StampAt } from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 
 export interface PdfReadInput {
@@ -65,7 +66,8 @@ export interface QuoteInput {
 /**
  * One note per item: `note` with `field` or `at` adds one, as an icon, or with `printed` as text in a box on the page;
  * `change` with `note` and `expect` changes one of ours; `remove` with `expect` removes one. `reply` with `note`
- * answers a note in its thread. It adds no highlight.
+ * answers a note in its thread. It adds no highlight. `stamp` alone prints a line of text on pages as part of them;
+ * `unstamp` alone takes out one the file has.
  */
 export interface PdfAnnotateItem {
   readonly note?: string;
@@ -85,6 +87,19 @@ export interface PdfAnnotateItem {
   /** A note's anchor, which `note` answers in its thread, at its place. */
   readonly reply?: string;
   readonly expect?: string;
+  /** A line of text printed on pages as part of their content; `unstamp` takes out one the file has. */
+  readonly stamp?: PdfStampInput;
+  readonly unstamp?: PdfStampInput;
+}
+/**
+ * pages: "all", "3", "7-10" or "1,4,7-9"; numbered: the number `text` ends with counts up one a page; size in points.
+ */
+export interface PdfStampInput {
+  readonly text: string;
+  readonly pages: string;
+  readonly at: StampAt;
+  readonly numbered?: boolean;
+  readonly size?: number;
 }
 export interface PdfAnnotateInput {
   readonly doc?: string;
@@ -173,6 +188,15 @@ export const QuoteInputSchema: Schema<QuoteInput> = z.strictObject({
   every: opt(z.boolean()),
 });
 const quote = opt(QuoteInputSchema);
+const stampInput = opt(
+  z.strictObject({
+    text: z.string().min(1),
+    pages,
+    at: z.enum(STAMP_PLACES),
+    numbered: opt(z.boolean()),
+    size: opt(z.number().min(4).max(72)),
+  }),
+);
 export const PdfAnnotateInputSchema: Schema<PdfAnnotateInput> = z.strictObject({
   doc,
   base,
@@ -190,6 +214,8 @@ export const PdfAnnotateInputSchema: Schema<PdfAnnotateInput> = z.strictObject({
         remove: opt(anchor),
         reply: opt(anchor),
         expect: opt(z.string()),
+        stamp: stampInput,
+        unstamp: stampInput,
       }),
     )
     .min(1),
