@@ -3,9 +3,8 @@
 // alignment and own look (borders, vertical alignment, margins, wrap, direction). A column of its own takes the
 // alignment of the table's first column of the same kind, figures or words, and the own look of the cell in its place;
 // where the table has none of its kind, a column of figures is right-aligned (table-finish.ts), unless `defaults` is
-// off. A row takes the look of the table's row with
-// its words; a row of its own, that of the row before it. A column added to a table aligns as the table's first
-// column of its kind does (columnAligns).
+// off. A row takes the look of the table's row with its words; a row of its own, that of the row before it. A column
+// added to a table aligns as the table's first column of its kind does (columnAligns).
 import type { CellFinish } from "../revisions/write/index.ts";
 import type { Named, Piece, WCell, WTable } from "../wml/index.ts";
 import { figureColumns } from "./table-finish.ts";
