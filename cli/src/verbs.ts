@@ -13,6 +13,7 @@ import {
   changedLines,
   citedIn,
   citesIn,
+  drawnLines,
   handHeadings,
   LONG_SAVE_LINES,
   mostTaken,
@@ -352,6 +353,7 @@ async function saved(
   const saidLines = [
     aoReceipt(p.name, report, lineOfAnchor(p), lineIn(t.base)),
     ...uncheckedLines(unchecked, lineOfAnchor(p)),
+    ...drawnLines(closed.documents[0]?.card.drawn, lineOfAnchor(p)),
     ...(result.outcome === "refused" ? [] : handHeadings(t.base, now)),
     ...(mostTaken(t.base, now)
       ? [

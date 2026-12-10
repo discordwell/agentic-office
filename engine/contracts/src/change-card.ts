@@ -88,6 +88,11 @@ export interface ChangeCard {
     readonly scope: StoryScope;
     readonly shows: readonly StoryPlace[];
   }[];
+  /**
+   * What Word draws wrong that the turn made, each at its block: words a fixed height cuts off, a heading Word can
+   * leave alone at a page's foot. Absent: none.
+   */
+  readonly drawn?: readonly { readonly anchor: AnchorId; readonly text: string }[];
 }
 export const NotCheckedSchema: Schema<NotChecked> = z.strictObject({
   what: z.enum(["page_layout", "word_opens_without_repair", "render", "spelling"]),
@@ -140,4 +145,5 @@ export const ChangeCardSchema: Schema<ChangeCard> = z.strictObject({
   headersFooters: opt(
     z.array(z.strictObject({ scope: StoryScopeSchema, shows: z.array(StoryPlaceSchema) })),
   ),
+  drawn: opt(z.array(z.strictObject({ anchor: AnchorIdSchema, text: z.string() }))),
 });

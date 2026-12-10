@@ -327,6 +327,7 @@ function renderDocCard(c: ChangeCard): string {
   ];
   if (constructs.length > 0) lines.push(`Also: ${constructs.join(", ")}.`);
   lines.push(...notTrackedLine(c), ...figureLines(c), ...notDoneLine(c));
+  lines.push(...(c.drawn ?? []).map((d) => `Word draws: {${d.anchor}} ${d.text}.`));
   if (c.notChecked.length > 0)
     lines.push(`Not checked: ${c.notChecked.map((w) => NOT_CHECKED_WORDS[w]).join("; ")}.`);
   return lines.join("\n");

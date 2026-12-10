@@ -5,6 +5,7 @@
 export { citedIn, withCites, type Cite, type CiteOutcome } from "./cited.ts";
 export { updateContents, type ContentsOutcome, type Unchecked } from "./contents.ts";
 export { citesIn, type CiteMarker, type CitesRead, type KeptMarkers } from "./cites.ts";
+export { drawnLines } from "./drawn.ts";
 export { handHeadings } from "./hand-heading.ts";
 export { mergeLines, type Lost } from "./merge.ts";
 export { trackedOutside, type Outside } from "./outside.ts";

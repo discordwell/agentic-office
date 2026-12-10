@@ -1,7 +1,7 @@
 // The change card: computed from the base and the draft, never from the claim. It counts the turn's tracked
 // changes, the blocks and sections they touch, the words they insert and delete, the table rows and columns added
 // and deleted (rows.ts), the numbers, dates and amounts that changed, the links, controls and definitions written
-// untracked in tracked mode, and what the ledger says did not land.
+// untracked in tracked mode, what the ledger says did not land, and what Word draws wrong that the turn made (drawn/).
 import type { ChangeCard, DocState, NotDone, TurnLedger } from "@agentic-office/contracts";
 import type { ChangeMode, StoryScope } from "@agentic-office/types";
 import {
@@ -14,6 +14,7 @@ import {
 } from "../checks/index.ts";
 import { constructCounts, wrappersWritten } from "../checks/constructs.ts";
 import { commentFacts } from "../comments/threads.ts";
+import { drawnSince } from "../drawn/index.ts";
 import { words } from "../ops/words.ts";
 import { viewOf } from "../projection/view.ts";
 import { paneCount } from "../revisions/registry/index.ts";
@@ -110,6 +111,7 @@ export function buildChangeCard(
     figures.push(...figuresOf(x.anchor, before, after));
   }
   const styles = stylesChanged(base, draft);
+  const drawn = drawnSince(base, draft);
   return {
     doc: name,
     tracked: paneCount(base.doc, draft.doc),
@@ -128,6 +130,7 @@ export function buildChangeCard(
     notChecked: NOT_CHECKED.map((n) => n.what),
     ...(styles.length === 0 ? {} : { styles }),
     ...(parts.size === 0 ? {} : { headersFooters: placesOfParts(draft, [...parts]) }),
+    ...(drawn.length === 0 ? {} : { drawn }),
   };
 }
 
