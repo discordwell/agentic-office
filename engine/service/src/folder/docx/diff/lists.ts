@@ -83,11 +83,11 @@ export function numberedLine(line: BlockLine, base: BlockLine | null): BlockLine
 }
 
 /**
- * A number or bullet typed where an item's line showed its number, ⟨1.⟩, which the base's words do not start with:
- * the agent numbered the item, so it is no part of the words. null when the line keeps the number shown.
+ * A number or bullet typed at the start of a numbered or bulleted item's words, in place of its number ⟨1.⟩ or after
+ * it, which the base's words do not start with: the agent numbered the item, so it is no part of the words.
  */
 function retyped(line: BlockLine, base: BlockLine): ReturnType<typeof withoutTypedLabel> {
-  if (line.label !== null || base.label === null) return null;
+  if (base.label === null || (line.label !== null && line.label !== base.label)) return null;
   const typed = withoutTypedLabel(line.text);
   return typed === null || startOf(base.text).startsWith(typed.label) ? null : typed;
 }
