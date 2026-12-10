@@ -49,11 +49,11 @@ export const OWN_LOOK_AO =
 export const MOVES_AO =
   "To move a paragraph or a table, cut its lines (a table's ⟦table⟧ line too), anchors and all, and paste them where it goes; the save keeps its look.";
 /**
- * On a document under review, a point said only in the reply is easy to miss; in a finished document going out, a
- * comment left in it is a fault. So a point goes in a comment only where the document is still being worked on.
+ * A finished document that goes out with a comment in it must be cleaned by hand first, so a point for the user goes
+ * in the reply, and in a comment only where the request asks for comments or the document is still under review.
  */
 export const POINT_AO =
-  "When you track your edits, the file has comments or is not final, or comments are asked for, put a point the user or a reviewer must settle in a comment where it applies, even unasked; else in your reply.";
+  "A point the user must settle goes in your reply; in a comment on its words too only if comments are asked for, your edits are tracked or the file stays a draft for review. A file made final keeps no comment of yours.";
 
 /**
  * Where the body holds a table of contents (core/contents): whether ao keeps it (ao/contents.ts) and it shows its
