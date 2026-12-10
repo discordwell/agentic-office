@@ -47,9 +47,10 @@ async function saved(
 
 describe("a printed note's room", () => {
   it("keeps 12 pt from the page's edge, so a margin narrower than a quarter inch still holds it", async () => {
-    // A shaded bar across the page leaves its line free only in margins 30 pt wide.
+    // A shaded bar across the page leaves its line free only in margins 40 pt wide: "Seen." at the least size, 8 pt,
+    // is 21 pt across, so 6 pt clear of the bar it sits nearer the edge than a quarter inch.
     const { file } = await saved(
-      letterPage(["0.85 g 36 690 540 24 re f", text(200, 698, "Quarterly figures")]),
+      letterPage(["0.85 g 40 690 532 24 re f", text(200, 698, "Quarterly figures")]),
       () => ['printed on page 1 "Quarterly figures": Seen.'],
     );
     const n = noted(file, "Seen.");
@@ -63,11 +64,11 @@ describe("a printed note's room", () => {
   it("may touch the black box it labels, though it keeps 6 pt from the page's other content", async () => {
     const bytes = letterPage([
       rules([
-        [72, 700, 230, 700],
-        [72, 716, 230, 716],
+        [72, 700, 240, 700],
+        [72, 716, 240, 716],
         [72, 700, 72, 716],
         [160, 700, 160, 716],
-        [230, 700, 230, 716],
+        [240, 700, 240, 716],
       ]),
       text(76, 704, "Reference"),
       "0 g 164 702 30 12 re f",
@@ -75,25 +76,30 @@ describe("a printed note's room", () => {
     const { file } = await saved(bytes, (f) => [`printed on {${boxAnchors(f, 1)[0]}}: Kept back.`]);
     const n = noted(file, "Kept back.");
     if (n === undefined) throw new Error("no printed note");
-    // In the box's own cell, right of the box and nearer it than the room kept from other content.
+    // In the box's own cell, 45 pt across right of the box, which holds "Kept back." on one line at 9 pt, 42.5 pt; right
+    // of the box and nearer it than the room kept from other content.
     expect(n.rect[0]).toBeGreaterThanOrEqual(194 - 0.01);
-    expect(n.rect[2]).toBeLessThanOrEqual(230 + 0.01);
+    expect(n.rect[2]).toBeLessThanOrEqual(240 + 0.01);
     expect(n.rect[0] - 194).toBeLessThan(CLEAR);
     expect(level(n.rect, 702, 714)).toBe(true);
   });
 });
 
-/** A ledger row 14 pt high whose black box leaves a cell 110 pt wide, and a heading far below with the line free. */
+/**
+ * A ledger row 27.5 pt high whose black box leaves a cell 110 pt wide, and a heading far below with the line free. KEPT
+ * takes three lines in the cell at 9, 8.5 and 8 pt (Helvetica's widths), 29.3, 27.6 and 26 pt high: the row holds them at
+ * 8 pt only.
+ */
 const LEDGER = letterPage([
   rules([
     [72, 600, 330, 600],
-    [72, 614, 330, 614],
-    [72, 600, 72, 614],
-    [160, 600, 160, 614],
-    [330, 600, 330, 614],
+    [72, 627.5, 330, 627.5],
+    [72, 600, 72, 627.5],
+    [160, 600, 160, 627.5],
+    [330, 600, 330, 627.5],
   ]),
-  text(76, 603.5, "Holder"),
-  "0 g 164 602 56 10 re f",
+  text(76, 618, "Holder"),
+  "0 g 164 614 56 10 re f",
   text(72, 500, "Summary"),
 ]);
 const KEPT = "Kept back: private details under rule nine of the records act";
@@ -113,10 +119,10 @@ describe("a printed note with little room on its line", () => {
     expect(n.rect[0]).toBeGreaterThanOrEqual(220 - 0.01);
     expect(n.rect[2]).toBeLessThanOrEqual(330);
     expect(n.rect[1]).toBeGreaterThanOrEqual(600);
-    expect(n.rect[3]).toBeLessThanOrEqual(614);
-    expect(n.size).toBe(6);
-    expect([...n.drawing.matchAll(/\bTj\b/gu)].length).toBe(2);
-    expect(said).toMatch(/at 6 pt on 2 lines.*above that line's baseline/u);
+    expect(n.rect[3]).toBeLessThanOrEqual(627.5);
+    expect(n.size).toBe(8);
+    expect([...n.drawing.matchAll(/\bTj\b/gu)].length).toBe(3);
+    expect(said).toMatch(/at 8 pt on 3 lines.*above that line's baseline/u);
   });
 
   it("is refused with the room there is when its line has none, and is never made an icon", async () => {

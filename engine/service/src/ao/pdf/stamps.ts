@@ -99,7 +99,7 @@ function stampOf(
   const text = colon < 0 ? "" : line.slice(colon + 2).trim();
   const pages = PAGES.exec(head)?.[1];
   if (!line.startsWith("stamp on ") || text === "" || pages === undefined)
-    return "a stamp line is `stamp on pages 1-3, bottom right, 10 pt, numbered: TEXT`: its pages, its place, then a size and numbered if wanted";
+    return "a stamp line is `stamp on pages 1-3, bottom right, N pt, numbered: TEXT`: its pages, its place, then a size and numbered if wanted";
   let at: StampAt | null = null;
   let size = STAMP_SIZE;
   let numbered = false;

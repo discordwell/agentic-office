@@ -1,6 +1,7 @@
-// An answer written into a form with no fields looks written in by hand: its text keeps from its box's sides a share
-// of the box's smaller side, which gives way before the text is set smaller, a short value in a box sized for a few
-// characters sits in its middle, and a long value wraps at words into lines of about even length.
+// An answer written into a form with no fields looks written in by hand: its text keeps from its box's left side the
+// same room in a short box and a tall one, which gives way before the text is set smaller, a short value in a box sized
+// for a few characters sits in its middle, and a long value with no comma wraps at words into lines of about even
+// length.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -76,7 +77,7 @@ const WIDTHS: Readonly<Record<string, number>> = { ",": 278, A: 667, B: 667 };
 const widthOf = (s: string, size: number): number =>
   (Array.from(s).reduce((n, c) => n + (WIDTHS[c] ?? TWO), 0) * size) / 1000;
 const LONG =
-  "I would be glad to take a raised bed instead of a half plot if one is offered, as it would be easier on my knee.";
+  "I would be glad to take a raised bed instead of a half plot if one is offered as it would be easier on my knee.";
 
 it("writes each answer as a person filling the form would: padded, a rank centred, a long value in even lines", async () => {
   const file = written("Form.pdf", form());
@@ -86,10 +87,13 @@ it("writes each answer as a person filling the form would: padded, a rank centre
   expect(said.text).not.toMatch(/not written/iu);
   expect(said.exit).toBe(0);
 
-  // Text keeps from the box's left side a share of its height, at least a fifth, and no more than its size.
+  // Text keeps from the box's left side the same room in a box one line high as in one two lines high, so the answers
+  // of a column start in line, and no more than its size.
   const name = answer(file, "Ellen Marshwood");
   const nameLeft = (name?.lines[0]?.x ?? 0) - NAME[0];
-  expect(nameLeft).toBeGreaterThanOrEqual((NAME[3] - NAME[1]) / 5);
+  const notesLeft = (answer(file, LONG)?.lines[0]?.x ?? 0) - NOTES[0];
+  expect(nameLeft).toBeGreaterThan(0);
+  expect(Math.abs(notesLeft - nameLeft)).toBeLessThan(0.05);
   expect(nameLeft).toBeLessThanOrEqual(name?.size ?? 0);
 
   // A figure in a column's cell sits in the cell's middle.
@@ -97,12 +101,11 @@ it("writes each answer as a person filling the form would: padded, a rank centre
   const mid = (rank?.lines[0]?.x ?? 0) + (TWO * (rank?.size ?? 0)) / 2000;
   expect(Math.abs(mid - (APPLES[0] + APPLES[2]) / 2)).toBeLessThan(0.5);
 
-  // A long value wraps at words into lines of about even length, padded as the short ones are.
+  // A long value with no comma wraps at words into lines of about even length.
   const notes = answer(file, LONG);
   const lengths = notes?.lines.map((l) => l.s.length) ?? [];
   expect(lengths.length).toBe(2);
   expect(Math.min(...lengths)).toBeGreaterThanOrEqual(0.8 * Math.max(...lengths));
-  expect((notes?.lines[0]?.x ?? 0) - NOTES[0]).toBeGreaterThanOrEqual((NOTES[3] - NOTES[1]) / 5);
 });
 
 /** Answer boxes taller than wide in a count column, each labelled at 10 pt: its label, its corners, its answer. */

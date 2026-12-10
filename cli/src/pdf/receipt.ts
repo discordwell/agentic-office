@@ -450,7 +450,7 @@ function leftLines(f: SaveFacts, a: PdfApplied): string[] {
     ...(cut.length === 0
       ? []
       : [
-          `Left to fix: ${cut.join("; ")}: its box does not show the whole value, as its line above says. Write it shorter in fields.md and save, or say in your reply what is cut off.`,
+          `Left to fix: ${cut.join("; ")}: its box does not show the whole value, as its line above says. Write it shorter in fields.md and save only where that keeps every date, amount and name it gives; else say in your reply what is cut off.`,
         ]),
   ];
 }

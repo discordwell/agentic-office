@@ -7,6 +7,7 @@ import type { AnchorId, OpId } from "@agentic-office/types";
 import { noteLineOf, shownValue } from "../projection/index.ts";
 import type { PdfModel } from "../read/index.ts";
 import { overflowOf } from "../notes/inside.ts";
+import { LEAST_SIZE, MOST_LINES } from "../notes/printed.ts";
 import type { Unplaced } from "../notes/printed-plan.ts";
 import { buildNotes, type NotesBuilt, type NoteStep } from "../notes/write.ts";
 import { buildUpdate, type Built, type MoreChanges } from "./build.ts";
@@ -222,7 +223,8 @@ function overflowing(cx: FillContext, sent: readonly NoteStep[]): FillRefused | 
 
 /**
  * A printed note with no place on the line it marks: refused with how much of its text has room there, named by its
- * item in the batch, else by the batch's first.
+ * item in the batch, else by the batch's first. It offers the note on screen with its whole text first, and fewer
+ * words only where they lose nothing the note says.
  */
 function unplacedRefusal(
   u: { readonly op: OpId; readonly fits: number; readonly of: number },
@@ -238,9 +240,9 @@ function unplacedRefusal(
       issues: [
         {
           path: `items[${i}].note`,
-          problem: `has no room level with what it marks for a printed note, even at 6 pt on up to 5 lines: about ${u.fits} of its ${u.of} characters fit there`,
+          problem: `has no room level with what it marks for a printed note, even at ${LEAST_SIZE} pt on up to ${MOST_LINES} lines: about ${u.fits} of its ${u.of} characters fit there`,
           expected:
-            "its text shortened to fit, or the note without printed, as an icon whose text opens on screen",
+            "the note without printed, as an icon whose whole text opens on screen; or, only where fewer words keep every date, amount and name it gives, its text in those fewer words",
           didYouMean: null,
         },
       ],

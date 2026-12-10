@@ -1,7 +1,9 @@
-// An answer inside a place a page prints for one, laid out as a person filling the form writes: a box's text padded by
-// a share of its smaller side, at the size of the printed words beside it, or smaller to fit, down to 6 pt, on as many
-// lines as its height holds, wrapped at words into lines of about even length; a short value in a box sized for a few
-// characters in its middle; a row of character boxes one character to a box; a tick square a cross. A value that fits
+// An answer inside a place a page prints for one, laid out as a person filling the form writes: a box's text at the
+// size of the printed words that ask for it (places.ts), or smaller to fit, down to 6 pt, its first line level with
+// those words where they share its row, else at the box's top; padded alike in boxes short and tall, so a column's
+// answers start in line; on one line where it fits, else on as many as its height holds, broken at the last comma that
+// fits, as an address is written, or at words; a short value in a box sized for a few characters in its middle; a row
+// of character boxes one character to a box; a tick square a cross. A value that fits
 // nowhere inside is refused with how much fits, so no answer is drawn over its place's edges. The answer is written
 // into the page (core/pdf/answer); on a file that takes no change to its pages' content, and as a file an earlier ao
 // wrote holds it, it is a typewriter note (/IT /FreeTextTypeWriter) with no border and no ground.
@@ -35,15 +37,17 @@ const STEP = 0.5;
 const LEADING = 1.15;
 /**
  * Between a box's text and its sides, as a share of the box's smaller side, as a person writing in it leaves: about 3
- * pt in a table's row, 6 pt in a box a line and a half high; never more than the text's size. It gives way, down to
- * PAD_LEAST, before the text is set smaller or refused.
+ * pt in a table's row; never more than half the text's size, so a tall box's text starts where a short one's does. It
+ * gives way, down to PAD_LEAST, before the text is set smaller or refused.
  */
 const PAD_SHARE = 1 / 4;
+const PAD_SIZE = 1 / 2;
 const PAD_LEAST = 3;
 /** A box whose inside holds at most this many figures at its value's size is sized for a few characters. */
 const FEW = 16;
-/** Helvetica's cap height, in thousandths. */
+/** Helvetica's cap height and descender, in thousandths. */
 const CAP = 718;
+const DESCENT = 207;
 
 export type InsideLayout =
   | {
@@ -54,6 +58,8 @@ export type InsideLayout =
       readonly pad: number;
       /** A short value in a box sized for a few characters, set in its middle. */
       readonly centred: boolean;
+      /** Its first baseline's distance below the box's top. */
+      readonly top: number;
     }
   | { readonly kind: "chars"; readonly chars: readonly string[]; readonly size: number }
   | { readonly kind: "tick"; readonly size: number };
@@ -71,6 +77,45 @@ function sizesFrom(most: number): number[] {
 }
 
 /**
+ * The first baseline of `n` lines at `size` below the box's top: on the baseline of the words that ask for it where
+ * they share its row and the lines fit below it, else the box's top padded as its side is, or the middle of a box too
+ * short for that.
+ */
+function firstLine(place: PagePlace, n: number, size: number, pad: number): number {
+  const h = place.rect.bottom - place.rect.top;
+  const cap = (size * CAP) / 1000;
+  const down = (n - 1) * size * LEADING + (size * DESCENT) / 1000;
+  const level = place.level === null ? null : place.level - place.rect.top;
+  if (level !== null && level - cap >= 0.5 && level + down <= h - 0.5) return level;
+  return Math.min(pad, (h - (n - 1) * size * LEADING - cap) / 2) + cap;
+}
+
+/** Each line the most words that fit `room`, but broken after the last of them that ends in a comma, if one does. */
+function byCommas(font: DrawFont, text: string, size: number, room: number): string[] {
+  const words = text.split(" ").filter((w) => w !== "");
+  const out: string[] = [];
+  while (words.length > 0) {
+    let n = 1;
+    while (n < words.length && wide(font, words.slice(0, n + 1).join(" "), size) <= room) n++;
+    const comma = n < words.length ? words.slice(0, n).findLastIndex((w) => w.endsWith(",")) : -1;
+    out.push(words.splice(0, comma < 0 ? n : comma + 1).join(" "));
+  }
+  return out;
+}
+
+/**
+ * The text's lines as a hand writes them: one where it fits the box's width, however tall the box; else broken at the
+ * last ", " that fits, as an address is written, where that takes no more lines than breaking at spaces; else about
+ * even lines.
+ */
+function linesOf(font: DrawFont, text: string, size: number, room: number): string[] {
+  const even = balanced(font, text, size, room);
+  const parted = even.length < 2 ? even : byCommas(font, text, size, room);
+  const atComma = parted.slice(0, -1).some((l) => l.endsWith(","));
+  return atComma && parted.length <= even.length ? parted : even;
+}
+
+/**
  * The text on the fewest lines the box holds, at the largest size whose words each fit its width less its padding,
  * the padding as wide as lets it fit; a value of one line in a box sized for a few characters, set in its middle.
  */
@@ -83,7 +128,7 @@ function textIn(font: DrawFont, place: PagePlace, text: string): InsideLayout | 
     return wrap(font, text, size, room).length * size * LEADING <= h - 2;
   };
   for (const size of sizesFrom(Math.min(place.size, (h - 2) / LEADING))) {
-    const most = Math.min(size, Math.min(w, h) * PAD_SHARE);
+    const most = Math.min(size * PAD_SIZE, Math.min(w, h) * PAD_SHARE);
     let [lo, hi] = [Math.min(most, PAD_LEAST), most];
     if (!fits(size, lo)) continue;
     if (fits(size, hi)) lo = hi;
@@ -92,10 +137,10 @@ function textIn(font: DrawFont, place: PagePlace, text: string): InsideLayout | 
       if (fits(size, mid)) lo = mid;
       else hi = mid;
     }
-    const room = w - 2 * lo;
-    const lines = balanced(font, text, size, room);
-    const centred = lines.length === 1 && room <= FEW * wide(font, "0", size);
-    return { kind: "text", lines, size, pad: lo, centred };
+    const lines = linesOf(font, text, size, w - 2 * lo);
+    const centred = lines.length === 1 && w - 2 * lo <= FEW * wide(font, "0", size);
+    const top = firstLine(place, lines.length, size, lo);
+    return { kind: "text", lines, size, pad: lo, centred, top };
   }
   return null;
 }
@@ -239,8 +284,8 @@ export interface InsideRun {
 
 /**
  * Where each run of an answer's text starts inside its place: one character in the middle of each of a row's boxes, or
- * each line padded or centred, the block in the middle of the place's height. A tick is a run of its own: a cross in
- * the middle of its square, at the size whose capital fills three fifths of it.
+ * each line padded or centred, from the first baseline its layout sets. A tick is a run of its own: a cross in the
+ * middle of its square, at the size whose capital fills three fifths of it.
  */
 export function insideRuns(font: DrawFont, place: PagePlace, laid: InsideLayout): InsideRun[] {
   const r = place.rect;
@@ -259,10 +304,8 @@ export function insideRuns(font: DrawFont, place: PagePlace, laid: InsideLayout)
       return { text: c, x: mid - wide(font, c, laid.size) / 2, y };
     });
   const pitch = laid.size * LEADING;
-  const block = (laid.lines.length - 1) * pitch + cap;
-  const first = h - (h - block) / 2 - cap;
   const x = (l: string): number => (laid.centred ? (w - wide(font, l, laid.size)) / 2 : laid.pad);
-  return laid.lines.map((l, k) => ({ text: l, x: x(l), y: first - k * pitch }));
+  return laid.lines.map((l, k) => ({ text: l, x: x(l), y: h - laid.top - k * pitch }));
 }
 
 /** The size of a tick's cross typed into its square: its capital three fifths of the square's smaller side. */

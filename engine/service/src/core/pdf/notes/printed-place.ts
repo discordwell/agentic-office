@@ -1,17 +1,19 @@
 // Where a save's printed notes go. Each sits level with the line it marks, its first line on that line's baseline, in
-// the free span of that line nearest what it marks: a gap between its words, a table's cell, or a margin. Where its
-// text does not fit there it wraps to more lines and is set smaller, down to 6 pt, and only then shifts up or down
-// within that span, never further than a line's height. A label for a black box goes inside it, in white, where the
-// box holds it and no other note. A page keeps one size of printed note: a note on a page that holds ao's printed
-// notes takes their size where it fits at it; the save's other notes share one size, the largest at which each still
-// takes the best place it has at any size. A note with no place on its line is refused with the room there is: never
-// put further off, never an icon. Each keeps PRINT_EDGE from the page's edge and CLEAR from the page's own text and
+// the free span of that line nearest what it marks: a gap between its words, a table's cell, or a margin. A page's
+// notes take one margin, the one with more room: a note an earlier one keeps from its line there goes below that note,
+// still beside its line or a later one of its paragraph, and takes the other margin only where it has no place in this
+// one. Where its text does not fit there it wraps to more lines and is set smaller, down to LEAST_SIZE, and only then
+// shifts up or down within that span, never further than a line's height. A label for a black box goes inside it, in
+// white, where the box holds it and no other note. A page keeps one size of printed note: a note on a page that holds
+// ao's printed notes takes their size where it fits at it; the save's other notes share one size, the largest at which
+// each still takes the best place it has at any size. A note with no place beside its lines is refused with the room
+// there is: never put further off, never an icon. Each keeps PRINT_EDGE from the page's edge and CLEAR from the page's own text and
 // drawings, its stamps, the answers ao wrote into it and its notes, though a label may touch the box it labels; it
 // crosses no ruled line. Display space.
 import type { PageKey, Rect } from "@agentic-office/types";
 import type { DrawFont } from "../fill/fonts.ts";
 import type { ObjectDoc } from "../objects/index.ts";
-import type { PageModel, PdfModel } from "../read/index.ts";
+import type { PageModel, PdfModel, TextLine } from "../read/index.ts";
 import { othersBeside, rowsOf, type Row } from "./level.ts";
 import { bounds, contentOn, drawnNote, FOOT } from "./place.ts";
 import {
@@ -72,13 +74,17 @@ interface Line {
 const overlap = (a: Rect, top: number, bottom: number): number =>
   Math.min(a.bottom, bottom) - Math.max(a.top, top);
 
-/** The page's line level with the top of what a note marks: the one most within its first band. */
-function lineOf(page: PageModel, target: Rect): Line {
+/**
+ * The page's line level with the top of what a note marks, the one most within its first band; and, where that is a
+ * line of a paragraph of prose, the paragraph's lines below it, beside which a note may start under an earlier one.
+ */
+function lineOf(page: PageModel, target: Rect): { readonly line: Line; readonly below: Line[] } {
   const bottom = Math.min(target.bottom, target.top + FOOT);
   const line = page.lines
     .filter((l) => l.dir === 0 && !l.invisible && overlap(l.rect, target.top, bottom) > 0)
     .sort((a, b) => overlap(b.rect, target.top, bottom) - overlap(a.rect, target.top, bottom))[0];
-  if (line === undefined) return { base: null, top: target.top, bottom, pitch: 12, own: null };
+  if (line === undefined)
+    return { line: { base: null, top: target.top, bottom, pitch: 12, own: null }, below: [] };
   const k = page.lines.indexOf(line);
   // A paragraph of prose: lines across at least PROSE of the page's text, not a table's column read as one.
   const across = (r: Rect): number => r.x1 - r.x0;
@@ -91,31 +97,44 @@ function lineOf(page: PageModel, target: Rect): Line {
       b.lines.includes(k) &&
       across(b.rect) >= PROSE * width,
   );
-  const size = Math.max(...line.spans.map((s) => s.size));
-  return {
-    base: line.base,
-    top: line.rect.top,
-    bottom: line.rect.bottom,
-    pitch: size * 1.2,
-    own: block?.rect ?? null,
-  };
+  const own = block?.rect ?? null;
+  const of = (l: TextLine): Line => ({
+    base: l.base,
+    top: l.rect.top,
+    bottom: l.rect.bottom,
+    pitch: Math.max(...l.spans.map((s) => s.size)) * 1.2,
+    own,
+  });
+  const below = (block?.lines ?? [])
+    .flatMap((i) => page.lines[i] ?? [])
+    .filter(
+      (l) => l.dir === 0 && !l.invisible && (l.rect.top + l.rect.bottom) / 2 > line.rect.bottom,
+    )
+    .sort((a, b) => a.rect.top - b.rect.top);
+  return { line: of(line), below: below.map(of) };
 }
 
-/** A free stretch across the line's band, and how far it lies from what the note marks. */
+type Side = "left" | "right";
+/** A free stretch across the line's band, how far it lies from what the note marks, and its margin, if it is one. */
 interface Span {
   readonly x0: number;
   readonly x1: number;
   readonly d: number;
-  readonly margin: boolean;
+  readonly margin: Side | null;
 }
 
 interface Room {
   readonly ask: PrintAsk;
   readonly line: Line;
+  /** Its paragraph's lines below it, top down. */
+  readonly below: readonly Line[];
   readonly ink: readonly Rect[];
   /** The notes the page keeps and the marks the save placed there: a black box one of them is on holds no label. */
   readonly marks: readonly Rect[];
   readonly spans: readonly Span[];
+  readonly sides: Sides;
+  /** The page's margin with more room, which its notes take before the other. */
+  readonly side: Side;
   readonly rows: readonly Row[];
   readonly font: DrawFont;
 }
@@ -135,8 +154,27 @@ const grown = (r: Rect, by: number): Rect => ({
   bottom: r.bottom + by,
 });
 
+/** Where the page's content starts and ends across it, what the note marks included. */
+interface Sides {
+  readonly left: number;
+  readonly right: number;
+}
+function sidesOf(model: PdfModel, ask: PrintAsk): Sides {
+  const all = contentOn(model, ask.page);
+  return {
+    left: Math.min(...all.map((r) => r.x0), ask.target.x0),
+    right: Math.max(...all.map((r) => r.x1), ask.target.x1),
+  };
+}
+
+/** The page's margin with more room beside its content, the right one where the two are as wide. */
+function wideSide(page: PageModel, { left, right }: Sides): Side {
+  const area = bounds(page);
+  return area.x1 - right >= left - area.x0 - 0.5 ? "right" : "left";
+}
+
 /** The free stretches of the line's band, nearest what the note marks first, the side after it first among equals. */
-function spansOf(model: PdfModel, ask: PrintAsk, line: Line, ink: readonly Rect[]): Span[] {
+function spansOf(ask: PrintAsk, line: Line, ink: readonly Rect[], sides: Sides): Span[] {
   const area = bounds(ask.page);
   const cuts = ink
     .filter((r) => r.top < line.bottom && r.bottom > line.top)
@@ -149,17 +187,15 @@ function spansOf(model: PdfModel, ask: PrintAsk, line: Line, ink: readonly Rect[
     at = Math.max(at, b);
   }
   if (area.x1 > at) free.push([at, area.x1]);
-  const all = contentOn(model, ask.page);
-  const left = Math.min(...all.map((r) => r.x0), ask.target.x0);
-  const right = Math.max(...all.map((r) => r.x1), ask.target.x1);
+  const { left, right } = sides;
   const t = ask.target;
   const spans = free
-    .map(([x0, x1]) => ({
+    .map(([x0, x1]): Span => ({
       x0,
       x1,
       d: x1 <= t.x0 ? t.x0 - x1 : x0 >= t.x1 ? x0 - t.x1 : 0,
       // Within a stroke's width of the content's sides: a table's border is drawn half outside its rule.
-      margin: x0 >= right - 1 || x1 <= left + 1,
+      margin: x0 >= right - 1 ? "right" : x1 <= left + 1 ? "left" : null,
     }))
     .filter((s) => s.x1 - s.x0 >= 1);
   return spans.sort((a, b) => a.d - b.d || b.x0 - a.x0);
@@ -187,14 +223,16 @@ function halo(r: Rect, strokes: readonly Rect[]): Rect {
  * What a printed note keeps clear of on its page: the page's own content, its stamps, the answers ao wrote into it and
  * the notes it keeps, each grown by CLEAR up to the ruled lines that bound it (halo), but the black box it labels and
  * what that box covers, which its label may touch; the ruled lines, which it only never crosses; what it marks; the
- * page's edges; and `taken`, the marks the save already placed there.
+ * page's edges; and `taken`, the marks the save already placed there, CLEAR apart across a line, so two notes side by
+ * side read as two, though notes on neighbouring lines may sit closer.
  */
 function roomOf(model: PdfModel, doc: ObjectDoc, ask: PrintAsk, taken: readonly Rect[]): Room {
   const { page, target } = ask;
-  const line = lineOf(page, target);
-  // Only what a note within a line's height of its line could meet: a dense page draws thousands of runs.
+  const { line, below } = lineOf(page, target);
+  const last = below.at(-1) ?? line;
+  // Only what a note within a line's height of its lines could meet: a dense page draws thousands of runs.
   const near = (r: Rect): boolean =>
-    r.bottom > line.top - line.pitch - REACH && r.top < line.bottom + line.pitch + REACH;
+    r.bottom > line.top - line.pitch - REACH && r.top < last.bottom + last.pitch + REACH;
   const own = ownContent(model, page).filter((r) => near(r) && !(ask.box && within(r, target)));
   const strokes = page.strokes.filter(near);
   // A printed note draws its text in its box; a sticky note's icon takes the square PDFKit draws.
@@ -207,14 +245,18 @@ function roomOf(model: PdfModel, doc: ObjectDoc, ask: PrintAsk, taken: readonly 
     ...strokes,
     target,
     ...edgesOf(page),
-    ...taken,
+    ...taken.map((r) => ({ ...r, x0: r.x0 - CLEAR, x1: r.x1 + CLEAR })),
   ];
+  const sides = sidesOf(model, ask);
   return {
     ask,
     line,
+    below,
     ink,
     marks: [...notes, ...taken],
-    spans: spansOf(model, ask, line, ink),
+    spans: spansOf(ask, line, ink, sides),
+    sides,
+    side: wideSide(page, sides),
     rows: rowsOf(page),
     font: printedFont(doc),
   };
@@ -222,23 +264,24 @@ function roomOf(model: PdfModel, doc: ObjectDoc, ask: PrintAsk, taken: readonly 
 
 /**
  * How well a place keeps to what it marks, better first: running beside the fewest other rows, as a box beside a
- * table's row that runs down beside the rows under it reads as about them too; then the nearer span, by its own
- * distance; then on the line's baseline rather than shifted. The save's size keeps each note's best of these
- * (`classWorse`); among places of one size, the fewer lines then wins.
+ * table's row that runs down beside the rows under it reads as about them too; then starting beside the line it marks
+ * rather than a later line of its paragraph (`down`, how many lines later); then the nearer span, by its own distance;
+ * then on the line's baseline rather than shifted. The save's size keeps each note's best of these (`classWorse`);
+ * among places of one size, the fewer lines then wins.
  */
 interface Rank {
   readonly d: number;
   readonly shifted: boolean;
   readonly beside: number;
   readonly lines: number;
+  readonly down: number;
 }
 const classWorse = (a: Rank, b: Rank): number =>
-  a.beside - b.beside || a.d - b.d || Number(a.shifted) - Number(b.shifted);
+  a.beside - b.beside || a.down - b.down || a.d - b.d || Number(a.shifted) - Number(b.shifted);
 const worse = (a: Rank, b: Rank): number => classWorse(a, b) || a.lines - b.lines;
 /**
- * Between the page's two margins, the one that holds the note on fewer lines, the nearer among equals: a margin too
- * narrow for more than a few words a line is no nearer room than the other margin. Nearer gaps of the line still come
- * first.
+ * Between two places in one margin, as where the page's notes part it, the one that holds the note on fewer lines, the
+ * nearer among equals. The line's gaps nearer what it marks still come first.
  */
 const marginWorse = (a: Rank, b: Rank): number =>
   a.beside - b.beside || Number(a.shifted) - Number(b.shifted) || a.lines - b.lines || a.d - b.d;
@@ -321,8 +364,8 @@ function inSpan(room: Room, k: number, size: number): Found | null {
     if (d === undefined) continue;
     const box = { x0, top: at + d, x1: x0 + laid.w, bottom: at + d + laid.h };
     const beside = besideOf(room, box);
-    const rank = { d: s.d, shifted: Math.abs(d) > 0.01, beside, lines: laid.lines.length };
-    const where = s.margin ? "margin" : "beside";
+    const rank = { d: s.d, shifted: Math.abs(d) > 0.01, beside, lines: laid.lines.length, down: 0 };
+    const where = s.margin === null ? "beside" : "margin";
     const shift = Math.round(d * 10) / 10;
     if (best === null || worse(rank, best.rank) < 0)
       best = { place: { box, laid, where, shift, held: boxHeld(room) }, rank };
@@ -330,23 +373,78 @@ function inSpan(room: Room, k: number, size: number): Found | null {
   return best;
 }
 
-/** The note's best place at `size` and how well it keeps to what it marks; null when its line has none. */
+/**
+ * The parts of free stretches in margin `side`: CLEAR beyond the page's content, as its widest line's halo leaves it
+ * (the content's sides take a point more than the text, as spansOf reads a margin).
+ */
+function marginParts(room: Room, spans: readonly Span[], side: Side): Span[] {
+  const t = room.ask.target;
+  return spans.flatMap((s) => {
+    const x0 = side === "right" ? Math.max(s.x0, room.sides.right - 1 + CLEAR) : s.x0;
+    const x1 = side === "left" ? Math.min(s.x1, room.sides.left + 1 - CLEAR) : s.x1;
+    const d = side === "right" ? x0 - t.x1 : t.x0 - x1;
+    return x1 - x0 >= 1 ? [{ x0, x1, d: Math.max(0, d), margin: side }] : [];
+  });
+}
+
+/**
+ * The note's best place in margin `side` at `size` below an earlier note that holds it there, starting beside its own
+ * line or the first of its paragraph's later lines that has one. It keeps CLEAR from the save's notes too, so the two
+ * read apart. A line's margin is free where it is free at the line's foot, the lowest a box may start and still be
+ * level with it, and the margin of a short last line is the page's, not the gap after its words.
+ */
+function under(room: Room, side: Side, size: number): Found | undefined {
+  const ink = [...room.ink, ...room.marks.map((m) => grown(m, CLEAR))];
+  for (const [down, line] of [room.line, ...room.below].entries()) {
+    const foot = { ...line, top: line.bottom - 0.5 };
+    const spans = marginParts(room, spansOf(room.ask, foot, ink, room.sides), side);
+    const at = { ...room, line, spans, ink };
+    const found = spans
+      .flatMap((_, k) => inSpan(at, k, size) ?? [])
+      .sort((a, b) => marginWorse(a.rank, b.rank))[0];
+    if (found !== undefined) return { ...found, rank: { ...found.rank, down } };
+  }
+  return undefined;
+}
+
+/**
+ * The note's best place at `size` and how well it keeps to what it marks; null when its line has none. Of the two
+ * margins it takes the page's wider one, level with its line or else below an earlier note there (`under`), and the
+ * other only where it has no place in that one.
+ */
 function placeAt(room: Room, size: number): Found | null {
   if (room.ask.box) {
     const place = inBox(room, size);
-    const rank = { d: -1, shifted: false, beside: 0, lines: place?.laid.lines.length ?? 0 };
+    const rank = {
+      d: -1,
+      shifted: false,
+      beside: 0,
+      lines: place?.laid.lines.length ?? 0,
+      down: 0,
+    };
     if (place !== null) return { place, rank };
   }
   let best: Found | null = null;
-  let margin: Found | null = null;
-  for (let k = 0; k < room.spans.length; k++) {
+  const margins = new Map<Side, Found>();
+  for (const [k, s] of room.spans.entries()) {
     const found = inSpan(room, k, size);
     if (found === null) continue;
-    if (found.place.where === "beside") {
+    if (s.margin === null) {
       if (best === null || worse(found.rank, best.rank) < 0) best = found;
-    } else if (margin === null || marginWorse(found.rank, margin.rank) < 0) margin = found;
+      continue;
+    }
+    const held = margins.get(s.margin);
+    if (held === undefined || marginWorse(found.rank, held.rank) < 0) margins.set(s.margin, found);
   }
-  return margin !== null && (best === null || worse(margin.rank, best.rank) < 0) ? margin : best;
+  const other = room.side === "left" ? "right" : "left";
+  const margin =
+    margins.get(room.side) ??
+    under(room, room.side, size) ??
+    margins.get(other) ??
+    under(room, other, size);
+  return margin !== undefined && (best === null || worse(margin.rank, best.rank) < 0)
+    ? margin
+    : best;
 }
 
 /** How many characters of the note's text, from its start and by whole words, have a place at the least size. */

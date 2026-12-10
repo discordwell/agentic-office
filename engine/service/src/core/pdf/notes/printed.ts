@@ -19,9 +19,12 @@ import type { PageModel, PdfModel } from "../read/index.ts";
 import { bounds, contentOn } from "./place.ts";
 import { turnMatrix } from "./space.ts";
 
-/** The sizes a save's printed notes are tried at, from the largest down by a step to the floor small print reads at. */
+/**
+ * The sizes a save's printed notes are tried at, from the largest down by a step to the least a note reads at on
+ * paper. A note that has no room at the least size is refused, never cut or set smaller.
+ */
 export const PRINTED_SIZE = 9;
-export const LEAST_SIZE = 6;
+export const LEAST_SIZE = 8;
 export const SIZE_STEP = 0.5;
 /** Line pitch, as a share of the size. */
 const LEADING = 1.15;
@@ -29,7 +32,7 @@ const LEADING = 1.15;
 const ABOVE = 0.74;
 const BELOW = 0.21;
 /** The most lines a note is wrapped to, and the widest they run however wide the room. */
-const MOST_LINES = 5;
+export const MOST_LINES = 5;
 const LINE_W = 432;
 /**
  * The least room between a printed note and the page's edge, where a printer that leaves about 4 mm unprinted still

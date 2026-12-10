@@ -15,8 +15,13 @@ export interface PlaceFound {
   readonly cells: readonly Rect[];
   /** The printed words that ask for it. */
   readonly label: string;
-  /** The size of the printed words beside it, which a value is written at or under. */
+  /**
+   * The size a value is written at or under: that of the printed words that ask for it, or the page's body text where
+   * those are set smaller, as a form's labels often are.
+   */
   readonly size: number;
+  /** The baseline of the first line of those words where they share its row, which a value's first line is set on. */
+  readonly level: number | null;
 }
 
 /** Box characters a form prints as a tick square: Unicode's, and Wingdings' through a symbol font's private codes. */
@@ -45,6 +50,7 @@ const LABEL_MOST = 90;
 interface Named {
   readonly label: string;
   readonly size: number;
+  readonly level: number | null;
 }
 interface Page {
   readonly lines: readonly LineInfo[];
@@ -94,6 +100,14 @@ const textIn = (lines: readonly LineInfo[], r: Rect): string =>
 const sizeIn = (pg: Page, r: Rect): number =>
   pg.lines.flatMap((l) => l.chars.filter((c) => inside(r, c)))[0]?.c.size ?? pg.body;
 
+/** The baseline of the first upright line of printed words inside `r`. */
+function firstBase(pg: Page, r: Rect): number | null {
+  const bases = pg.lines
+    .filter((l) => l.dir === 0 && l.chars.some((c) => inside(r, c)))
+    .map((l) => l.base);
+  return bases.length === 0 ? null : Math.min(...bases);
+}
+
 /** The cells above and below `c` that share its sides, in a column with no gap: its column of the table. */
 function columnOf(pg: Page, c: Rect): Rect[] {
   const col = pg.columns.get(`${c.x0} ${c.x1}`) ?? [c];
@@ -138,8 +152,14 @@ function rowWords(pg: Page, r: Rect): Named | null {
     .sort((a, b) => (b.chars.at(-1)?.c.rect.x1 ?? 0) - (a.chars.at(-1)?.c.rect.x1 ?? 0))[0];
   const freeEnd = free?.chars.at(-1)?.c.rect.x1 ?? -1e9;
   if (cell !== undefined && cell.x1 >= freeEnd - SLACK)
-    return { label: pg.text.get(cell) ?? "", size: sizeIn(pg, cell) };
-  return free === undefined ? null : { label: wordsOf(free.chars), size: free.l.size };
+    return { label: pg.text.get(cell) ?? "", size: sizeIn(pg, cell), level: firstBase(pg, cell) };
+  return free === undefined
+    ? null
+    : {
+        label: wordsOf(free.chars),
+        size: free.l.size,
+        level: free.l.dir === 0 ? free.l.base : null,
+      };
 }
 
 /** The nearest filled cell above `c` in its column: the column's heading. */
@@ -166,10 +186,14 @@ function boxLabel(pg: Page, r: Rect): Named {
   const row = rowWords(pg, r);
   const col = columnWords(pg, r);
   if (row !== null)
-    return { label: col === null ? row.label : `${row.label} · ${col}`, size: row.size };
-  if (col !== null) return { label: col, size: sizeIn(pg, r) };
+    return {
+      label: col === null ? row.label : `${row.label} · ${col}`,
+      size: row.size,
+      level: row.level,
+    };
+  if (col !== null) return { label: col, size: sizeIn(pg, r), level: null };
   const above = lineAbove(pg, r);
-  return { label: above?.text ?? "", size: above?.size ?? pg.body };
+  return { label: above?.text ?? "", size: above?.size ?? pg.body, level: null };
 }
 
 /** Runs of ROW_LEAST or more narrow boxes of one width side by side on one band, each headed by a character or two. */
@@ -209,6 +233,7 @@ function rowPlace(pg: Page, run: readonly Rect[]): PlaceFound {
     cells: run,
     label: short([words?.label ?? "", guide].filter((x) => x !== "").join(": ")),
     size: words?.size ?? pg.body,
+    level: null,
   };
 }
 
@@ -232,6 +257,7 @@ function squareLabel(pg: Page, sq: Rect, squares: readonly Rect[]): Named {
   return {
     label: [lead, own].filter((x) => x !== "").join(" · "),
     size: band[0]?.size ?? pg.body,
+    level: null,
   };
 }
 
@@ -239,7 +265,7 @@ function squareLabel(pg: Page, sq: Rect, squares: readonly Rect[]): Named {
 const glyphSquares = (lines: readonly LineInfo[]): Rect[] =>
   lines.flatMap((l) => l.chars.filter(isSquare).map((c) => c.c.rect));
 
-const named = (x: Named): Named => ({ label: short(x.label), size: x.size });
+const named = (x: Named): Named => ({ label: short(x.label), size: x.size, level: x.level });
 
 /** The page's places for answers, top to bottom and left to right. */
 export function placesOf(
@@ -278,5 +304,7 @@ export function placesOf(
       ...named(squareLabel(pg, rect, squares)),
     })),
   ];
-  return out.sort((a, b) => a.rect.top - b.rect.top || a.rect.x0 - b.rect.x0);
+  return out
+    .map((p) => ({ ...p, size: Math.max(p.size, body) }))
+    .sort((a, b) => a.rect.top - b.rect.top || a.rect.x0 - b.rect.x0);
 }

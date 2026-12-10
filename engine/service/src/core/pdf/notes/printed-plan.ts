@@ -7,6 +7,7 @@ import { at, type PageModel, type PdfModel } from "../read/index.ts";
 import { insideOf, type NoteStep, type Targeted } from "./marks.ts";
 import { boxNamed, NOTE_ON, placeNamed } from "./names.ts";
 import { placeSave, type PrintAsk, type PrintPlace } from "./printed-place.ts";
+import { LEAST_SIZE } from "./printed.ts";
 
 /** A printed note of the base whose text changes, which is placed again about what it marked. */
 export interface Edited {
@@ -41,8 +42,9 @@ export interface PrintedPlan {
 }
 
 /**
- * The text size of the printed notes of ao's that `model`'s pages hold, by page, the largest where they differ: the
- * notes written in a place a page prints for an answer are answers, not printed notes.
+ * The text size of the printed notes of ao's that `model`'s pages hold, by page, the largest where they differ, and no
+ * less than the least size a note is set at, which an earlier ao's smaller notes hold no new one under: the notes
+ * written in a place a page prints for an answer are answers, not printed notes.
  */
 function keptSizes(doc: ObjectDoc, model: PdfModel): Map<PageKey, number> {
   const out = new Map<PageKey, number>();
@@ -53,7 +55,7 @@ function keptSizes(doc: ObjectDoc, model: PdfModel): Map<PageKey, number> {
       da?.t === "str"
         ? Number(/([\d.]+)\s+Tf/u.exec(new TextDecoder("latin1").decode(da.v))?.[1])
         : NaN;
-    if (size > 0) out.set(n.page, Math.max(out.get(n.page) ?? 0, size));
+    if (size > 0) out.set(n.page, Math.max(out.get(n.page) ?? LEAST_SIZE, size));
   }
   return out;
 }

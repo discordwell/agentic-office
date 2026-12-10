@@ -97,7 +97,14 @@ export function answeredPlaces(
   const held = (r: Rect): boolean => answers.some((a) => same(a.box, r));
   const own = answers
     .filter((a) => !found.some((p) => same(p.rect, a.box)))
-    .map((a) => ({ kind: "box" as const, rect: a.box, cells: [], label: "", size: o.body }));
+    .map((a) => ({
+      kind: "box" as const,
+      rect: a.box,
+      cells: [],
+      label: "",
+      size: o.body,
+      level: null,
+    }));
   return [...found.filter((p) => o.all || held(p.rect)), ...own].sort(
     (a, b) => a.rect.top - b.rect.top || a.rect.x0 - b.rect.x0,
   );
