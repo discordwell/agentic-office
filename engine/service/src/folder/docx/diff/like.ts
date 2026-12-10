@@ -41,7 +41,8 @@ function itemLike(
   const run = seq.slice(start, end + 1);
   for (const k of outward(run.length, index - start, index === start)) {
     const b = run[k]?.reform === true ? undefined : blockOf(run[k], moved);
-    if (b?.kind !== "list_item" || b.inCell !== null || (b.list?.level ?? 0) !== level - 1) continue;
+    if (b?.kind !== "list_item" || b.inCell !== null || (b.list?.level ?? 0) !== level - 1)
+      continue;
     if (form === undefined || sameForm(form, b.list?.label ?? null)) return b.anchor;
   }
   return null;
