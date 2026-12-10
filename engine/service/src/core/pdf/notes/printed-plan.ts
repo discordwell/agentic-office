@@ -1,0 +1,90 @@
+// The printed notes a save writes, new and changed, gathered with what each marks and placed together at one size
+// (printed-place.ts); or the first one with no place on its line, which stops the save.
+import type { ObjRef, OpId } from "@agentic-office/types";
+import type { ObjectDoc } from "../objects/index.ts";
+import type { PageModel, PdfModel } from "../read/index.ts";
+import { insideOf, type NoteStep, type Targeted } from "./marks.ts";
+import { boxNamed, NOTE_ON, placeNamed } from "./names.ts";
+import { placeSave, type PrintAsk, type PrintPlace } from "./printed-place.ts";
+
+/** A printed note of the base whose text changes, which is placed again about what it marked. */
+export interface Edited {
+  readonly ref: ObjRef;
+  readonly op: OpId;
+  readonly ask: PrintAsk;
+}
+
+/** A changed printed note beside what it marks, with what that is; null for any other changed note. */
+export function editedOf(model: PdfModel, ref: ObjRef, s: NoteStep): Edited | null {
+  const n = model.notes.find((x) => x.ref === ref);
+  const page = model.pages.find((p) => p.key === n?.page);
+  if (s.note.op !== "edit_note" || n?.kind !== "free_text" || page === undefined) return null;
+  // A note of ours in a place the page prints for an answer is drawn in it again (inside.ts).
+  const place = n.ours ? placeNamed(n.nm) : null;
+  if (place !== null && page.places[place] !== undefined) return null;
+  const field = model.form?.fields.find((f) => n.nm?.endsWith(`${NOTE_ON}${f.fullName}`) === true);
+  const box = boxNamed(n.nm);
+  const dark = box === null ? undefined : page.darkBoxes[box]?.rect;
+  const target = n.on?.quads[0] ?? field?.widgets[0]?.rect ?? dark ?? n.rect;
+  return { ref, op: s.op, ask: { page, target, text: s.note.text, box: dark !== undefined } };
+}
+
+/** A printed note the save could not place on the line it marks: its op, and about how much of its text would fit. */
+export interface Unplaced {
+  readonly unplaced: { readonly op: OpId; readonly fits: number; readonly of: number };
+}
+
+export interface PrintedPlan {
+  readonly added: ReadonlyMap<OpId, PrintPlace>;
+  readonly edited: ReadonlyMap<ObjRef, PrintPlace>;
+}
+
+/**
+ * The save's printed notes placed together, on the model less the notes the turn removes or changes, `gone`: each new
+ * one by its op, each changed one by its note; or the first that has no place.
+ */
+export function printedPlan(
+  doc: ObjectDoc,
+  model: PdfModel,
+  targets: readonly Targeted[],
+  edited: readonly Edited[],
+  gone: ReadonlySet<ObjRef>,
+): PrintedPlan | Unplaced {
+  const asks = [
+    ...targets.flatMap(({ s, t }) =>
+      s.note.op === "note" && s.note.printed && insideOf(doc, s, t) === null
+        ? [
+            {
+              op: s.op,
+              ref: null,
+              ask: { page: t.page, target: t.target, text: s.note.text, box: t.box },
+            },
+          ]
+        : [],
+    ),
+    ...edited.map((e) => ({ op: e.op, ref: e.ref, ask: e.ask })),
+  ];
+  const at = (p: PageModel): number => model.pages.indexOf(p);
+  asks.sort(
+    (a, b) =>
+      at(a.ask.page) - at(b.ask.page) ||
+      a.ask.target.top - b.ask.target.top ||
+      a.ask.target.x0 - b.ask.target.x0,
+  );
+  const others = { ...model, notes: model.notes.filter((n) => !gone.has(n.ref)) };
+  const plan = placeSave(
+    others,
+    doc,
+    asks.map((a) => a.ask),
+  );
+  const added = new Map<OpId, PrintPlace>();
+  const changed = new Map<ObjRef, PrintPlace>();
+  for (const [i, a] of asks.entries()) {
+    const p = plan.placed[i];
+    if (p === undefined) continue;
+    if ("fits" in p) return { unplaced: { op: a.op, fits: p.fits, of: p.of } };
+    if (a.ref === null) added.set(a.op, p);
+    else changed.set(a.ref, p);
+  }
+  return { added, edited: changed };
+}

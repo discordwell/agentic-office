@@ -185,6 +185,8 @@ export interface TextSpan {
 }
 export interface TextLine {
   readonly rect: Rect;
+  /** Its baseline across its direction, in display space: a printed note's first line is set on it. */
+  readonly base: number;
   readonly dir: 0 | 90 | 180 | 270;
   /** Render mode 3. */
   readonly invisible: boolean;

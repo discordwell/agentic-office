@@ -118,27 +118,29 @@ const INCH = 72;
  * about a box that covers part of what it notes lets a reply call the note beside it.
  */
 function placeWords(made: MarkSaid, printed: boolean): string | null {
-  const where = whereWords(made, printed);
-  const fault = made.fault === null ? null : faultWords(made.fault);
-  const said = where === null ? fault : fault === null ? where : `${where}; ${fault}`;
+  const said = made.printed === null ? whereWords(made, printed) : printedWords(made, made.printed);
   if (!made.after || made.where === "after") return said;
   return `it marks the place just after those words${said === null ? ", with its icon beside it" : `; ${said}`}`;
 }
 
-/** A printed box nearer the page's edge or its own text than a printed note keeps, and the nearest place that is not. */
-function faultWords(f: NonNullable<MarkSaid["fault"]>): string {
-  const near = [
-    f.edge === null
-      ? null
-      : `${Math.max(0, f.edge).toFixed(0)} pt from the page's edge, where a printer can cut it off`,
-    f.clear === null ? null : `${f.clear.toFixed(0)} pt from the page's own text or drawings`,
-  ].filter((x) => x !== null);
-  const rule = "a quarter inch from the edge and 6 pt from the page's text";
-  const free =
-    f.free === null
-      ? `no place on the page keeps ${rule}`
-      : `the nearest place that keeps ${rule} is ${(f.free.gap / INCH).toFixed(1)} in from what it is about${f.free.by === null ? "" : `, by "${f.free.by}"`}`;
-  return `its box lies ${near.join(" and ")}: ${free}`;
+/**
+ * Where a printed note's text went, at what size and on how many lines: inside the black box it labels, or beside what
+ * it marks or in the margin, on the baseline of the line it marks or shifted from it to fit.
+ */
+function printedWords(made: MarkSaid, p: NonNullable<MarkSaid["printed"]>): string {
+  const lines = p.lines === 1 ? "one line" : `${p.lines} lines`;
+  const at = `at ${p.size} pt on ${lines}`;
+  if (made.where === "in_box") return `its text is printed in white inside the black box, ${at}`;
+  const where = made.where === "margin" ? "in the margin" : "beside it";
+  const away = made.gap > BESIDE ? `, ${(made.gap / INCH).toFixed(1)} in away,` : "";
+  const level = levelWords(made);
+  const shift =
+    level === ""
+      ? ""
+      : p.shift === 0
+        ? ", its first line on that line's baseline"
+        : `, its first line ${Math.abs(p.shift)} pt ${p.shift < 0 ? "above" : "below"} that line's baseline, so that its ${lines} fit there`;
+  return `its text is printed ${where}${away} ${at}${level}${shift}`;
 }
 
 /**
@@ -183,8 +185,8 @@ function whereWords(made: MarkSaid, printed: boolean): string | null {
       return `its icon is drawn as a reply, ${made.gap < 4 ? "next to" : `${away} from`} the note it answers and not over it${covers}; a viewer that threads comments also shows it in that note's thread`;
     case "near":
       return `there is no room level with it, so ${mark} is in the nearest free space, ${away}${made.by === null ? "" : `, by "${made.by}"`}${covers}`;
-    case "as_icon":
-      return `no free space near it holds its text in a box, so it is a note with an icon instead${covers}`;
+    case "in_box":
+      return `${mark} is inside the black box it labels`;
     case "over":
       return `the page has no free space for ${mark}: it covers part of the page at its left edge${covers}`;
     case "inside":

@@ -2,10 +2,11 @@
 // printed note is a /FreeText annotation whose box draws its text (printed.ts). Each has as /T the person the agent
 // works for, as a Word comment does, the turn's date as /M and /CreationDate, a name of its own as /NM, the Print
 // flag, and is pushed onto its page's /Annots after what is there. Its mark sits beside what it is about (marks.ts),
-// or a printed note inside the place a page prints for an answer (inside.ts); what it is about stays written in it:
-// its /NM names a field, a black box or that place, its /QuadPoints hold quoted words. A change writes a new version
-// of a note with its new /Contents and /M, and a printed note's box drawn again; a removal takes the note and its
-// popup out of /Annots. No other key of any object changes, and no field's value.
+// a printed note where the save places it (printed-place.ts), or inside the place a page prints for an answer
+// (inside.ts); what it is about stays written in it: its /NM names a field, a black box or that place, its /QuadPoints
+// hold quoted words. A change writes a new version of a note with its new /Contents and /M, and a printed note's box
+// drawn again; a removal takes the note and its popup out of /Annots. No other key of any object changes, and no
+// field's value.
 import type { PdfEffect } from "@agentic-office/contracts";
 import type { ObjRef, OpId, PageKey, PdfBox, Rect } from "@agentic-office/types";
 import {
@@ -35,6 +36,7 @@ import {
   movedSaid,
   placeAll,
   saidOf,
+  targetsOf,
   type AddStep,
   type MarkSaid,
   type NoteStep,
@@ -43,9 +45,11 @@ import {
 } from "./marks.ts";
 import { ICON_AP, INSERT_AP, YELLOW } from "./icons.ts";
 import { insideEdit, insideLook } from "./inside.ts";
-import { boxNamed, NOTE_AFTER, NOTE_BOX, NOTE_IN, NOTE_ON } from "./names.ts";
+import { NOTE_AFTER, NOTE_BOX, NOTE_IN, NOTE_ON } from "./names.ts";
 import { ICON } from "./place.ts";
-import { placePrinted, printedDa, printedStream, type PrintedLayout } from "./printed.ts";
+import type { PrintPlace } from "./printed-place.ts";
+import { editedOf, printedPlan, type Edited, type Unplaced } from "./printed-plan.ts";
+import { printedDa, printedResources, printedStream, type PrintedLayout } from "./printed.ts";
 import { REPLY_AP, REPLY_BLUE } from "./reply.ts";
 import { buildStamps, type StampBuilt } from "../stamp/write.ts";
 import { userBox, userQuads } from "./space.ts";
@@ -158,30 +162,30 @@ function stickyObjects(
   return [annot, pop, icon].map((value) => ({ ref: "new", value, why: "note" }));
 }
 
-/** A printed note's box drawing, in its own space. */
+/** A printed note's text drawing, in its own space. */
 function printedAp(doc: ObjectDoc, laid: PrintedLayout): PdfValue {
-  const drawing = printedStream(doc, laid);
   return pdfStream(
     [
       ["Type", pdfName("XObject")],
       ["Subtype", pdfName("Form")],
       ["BBox", pdfArray([0, 0, laid.w, laid.h].map(pdfNum))],
-      ...drawing.dict,
+      ...printedResources(),
     ],
-    latin1Bytes(drawing.content),
+    latin1Bytes(printedStream(doc, laid)),
   );
 }
 
-/** A printed note's text size, its drawing, and its frame's keys: a thin border beside, none inside a place. */
+/** A printed note's default appearance, its drawing, and its frame's keys: no border. */
 interface Look {
-  readonly size: number;
+  readonly da: string;
   readonly ap: PdfValue;
   readonly frame: readonly [string, PdfValue][];
 }
-const bordered = (doc: ObjectDoc, laid: PrintedLayout): Look => ({
-  size: laid.size,
+const NO_BORDER: [string, PdfValue] = ["BS", pdfDict([["W", pdfNum(0)]])];
+const printedLook = (doc: ObjectDoc, laid: PrintedLayout): Look => ({
+  da: printedDa(laid.size, laid.ink),
   ap: printedAp(doc, laid),
-  frame: [["BS", pdfDict([["W", pdfNum(0.75)]])]],
+  frame: [NO_BORDER],
 });
 
 function printedObjects(
@@ -201,7 +205,7 @@ function printedObjects(
     ["CreationDate", dateOf(s)],
     ["NM", text(where.nm)],
     ["F", pdfNum(PRINT)],
-    ["DA", pdfStr(latin1Bytes(printedDa(look.size)))],
+    ["DA", pdfStr(latin1Bytes(look.da))],
     ["Q", pdfNum(0)],
     ...look.frame,
     ["P", pdfRef(where.page.ref)],
@@ -276,11 +280,11 @@ function objectsOf(
       doc,
       at,
       { ...s, note: s.note },
-      { size: p.inside.size, ...insideLook(doc, p.t.place, p.inside) },
+      { da: printedDa(p.inside.size), ...insideLook(doc, p.t.place, p.inside) },
       k,
     );
   if (p.laid !== null && s.note.op === "note")
-    return printedObjects(doc, at, { ...s, note: s.note }, bordered(doc, p.laid), k);
+    return printedObjects(doc, at, { ...s, note: s.note }, printedLook(doc, p.laid), k);
   const icon = { ...b, x1: b.x0 + ICON, bottom: b.top + ICON };
   const after = s.note.op === "note" && "after" in s.note.on && s.note.on.after === true;
   const where: Where = {
@@ -296,8 +300,8 @@ function objectsOf(
 }
 
 /**
- * A changed note: its new text and date; a printed one's box laid out and placed again for the new text, with where it
- * went.
+ * A changed note: its new text and date; a printed one's box laid out and placed again for the new text, at `printed`,
+ * with where it went.
  */
 function editOne(
   doc: ObjectDoc,
@@ -305,6 +309,7 @@ function editOne(
   ref: ObjRef,
   s: NoteStep,
   k: number,
+  printed: { readonly e: Edited; readonly p: PrintPlace } | undefined,
 ): { readonly changes: ObjectChange[]; readonly said: MarkSaid | null } {
   const old = doc.get(ref);
   if (old === null || s.note.op !== "edit_note") return { changes: [], said: null };
@@ -315,41 +320,35 @@ function editOne(
     return { changes: [{ ref, value, why: "edit_note" }], said: null };
   const inside = insideEdit(doc, { page, note: n, ref, value, text: s.note.text }, k);
   if (inside !== null) return { changes: inside, said: null };
-  const field = model.form?.fields.find((f) => n.nm?.endsWith(`${NOTE_ON}${f.fullName}`) === true);
-  const box = boxNamed(n.nm);
-  const target =
-    n.on?.quads[0] ??
-    field?.widgets[0]?.rect ??
-    (box === null ? undefined : page.darkBoxes[box]?.rect) ??
-    n.rect;
-  const others = { ...model, notes: model.notes.filter((x) => x.ref !== ref) };
-  const p = placePrinted(others, doc, page, target, s.note.text, []);
-  const redrawn = withKey(
-    withKey(
-      withKey(value, "Rect", pdfArray(userBox(page, p.place.box).map(pdfNum))),
-      "AP",
-      pdfDict([["N", pdfRef(newRef(doc, k))]]),
-    ),
-    "DA",
-    pdfStr(latin1Bytes(printedDa(p.laid.size))),
-  );
+  if (printed === undefined) return { changes: [{ ref, value, why: "edit_note" }], said: null };
+  const { e, p } = printed;
+  const look = printedLook(doc, p.laid);
+  const keyed: [string, PdfValue][] = [
+    ["Rect", pdfArray(userBox(page, p.box).map(pdfNum))],
+    ["AP", pdfDict([["N", pdfRef(newRef(doc, k))]])],
+    ["DA", pdfStr(latin1Bytes(look.da))],
+    ...look.frame,
+  ];
+  const redrawn = keyed.reduce((v, [key, x]) => withKey(v, key, x), value);
   const changes: ObjectChange[] = [
-    { ref: "new", value: printedAp(doc, p.laid), why: "note" },
+    { ref: "new", value: look.ap, why: "note" },
     { ref, value: redrawn, why: "edit_note" },
   ];
-  return { changes, said: movedSaid(others, page, target, p) };
+  const others = { ...model, notes: model.notes.filter((x) => x.ref !== ref) };
+  return { changes, said: movedSaid(others, page, e.ask.target, p) };
 }
 
 /**
  * The turn's notes on its base, the first of their new objects being the `k`th new object of the update. A change or a
- * removal names a note the base holds; the last change of a note wins, and a removal over a change.
+ * removal names a note the base holds; the last change of a note wins, and a removal over a change. A printed note
+ * the save cannot place on the line it marks stops the build, named with how much of its text would fit.
  */
 export function buildNotes(
   doc: ObjectDoc,
   model: PdfModel,
   steps: readonly NoteStep[],
   k: number,
-): NotesBuilt | string {
+): NotesBuilt | Unplaced | string {
   const taken = changedOrRemoved(doc, model, steps);
   if (typeof taken === "string") return taken;
   const { removed, edits, effect } = taken;
@@ -361,8 +360,15 @@ export function buildNotes(
     ...steps.flatMap((s) => (s.note.op === "note" ? [{ ...s, note: s.note }] : [])),
     ...steps.flatMap((s) => (s.note.op === "reply" ? [{ ...s, note: s.note }] : [])),
   ];
-  const placed = placeAll(doc, model, adds, removed);
-  if (typeof placed === "string") return placed;
+  const targets = targetsOf(model, adds);
+  if (typeof targets === "string") return targets;
+  const edited = [...edits]
+    .filter(([ref]) => !removed.has(ref))
+    .flatMap(([ref, s]) => editedOf(model, ref, s) ?? []);
+  const gone = new Set([...removed, ...edited.map((e) => e.ref)]);
+  const plan = printedPlan(doc, model, targets, edited, gone);
+  if ("unplaced" in plan) return plan;
+  const placed = placeAll(doc, model, targets, removed, plan.added);
   for (const s of adds) {
     const p = placed.get(s.op);
     if (p === undefined) return `op ${s.op} was not placed`;
@@ -379,9 +385,19 @@ export function buildNotes(
   const moved: NotesBuilt["moved"][number][] = [];
   for (const [ref, s] of edits) {
     if (removed.has(ref)) continue;
-    const e = editOne(doc, model, ref, s, k + changes.filter((c) => c.ref === "new").length);
-    changes.push(...e.changes);
-    if (e.said !== null) moved.push({ op: s.op, ref, ...e.said });
+    const e = edited.find((x) => x.ref === ref);
+    const p = plan.edited.get(ref);
+    const at0 = k + changes.filter((c) => c.ref === "new").length;
+    const one = editOne(
+      doc,
+      model,
+      ref,
+      s,
+      at0,
+      e === undefined || p === undefined ? undefined : { e, p },
+    );
+    changes.push(...one.changes);
+    if (one.said !== null) moved.push({ op: s.op, ref, ...one.said });
   }
   for (const page of model.pages) {
     const c = annotsChange(doc, page, removed, addedOn.get(page.key) ?? []);

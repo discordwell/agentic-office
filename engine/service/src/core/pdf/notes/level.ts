@@ -3,7 +3,6 @@
 // the receipt names them.
 import type { Rect } from "@agentic-office/types";
 import type { PageModel } from "../read/index.ts";
-import { FIRST_LINE, FOOT } from "./place.ts";
 
 /** Lines whose middles are this close, in points, are one row. */
 const ROW = 2;
@@ -42,10 +41,6 @@ export function rowsOf(page: PageModel): Row[] {
   }));
 }
 
-/** The middle of a printed box's first line of text, where place.ts sets it level: a tall box's first line, else its middle. */
-const firstLine = (box: Rect): number =>
-  box.bottom - box.top > FOOT ? box.top + FIRST_LINE : (box.top + box.bottom) / 2;
-
 /** How far, in points, a box may reach over a row's glyphs and still sit beside the rows around it alone. */
 const OVER = 1;
 /**
@@ -69,13 +64,13 @@ export function quoted(text: string): string {
   return `${(end > QUOTED / 2 ? cut.slice(0, end) : cut).trimEnd()}…`;
 }
 
-/** The row `box`'s first line of text is level with, and the other rows its height reaches beside. */
+/** The row the middle of `box`'s first line of text, at `y`, is level with, and the other rows its height reaches beside. */
 export function levelOf(
   page: PageModel,
   box: Rect,
+  y: number,
 ): { readonly level: string | null; readonly beside: readonly string[] } {
   const rows = rowsOf(page);
-  const y = firstLine(box);
   const level = rows.find((r) => y >= r.top - ROW && y <= r.bottom + ROW) ?? null;
   const beside = rows.filter((r) => r !== level && besideRow(box, r));
   return {

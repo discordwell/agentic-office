@@ -61,7 +61,7 @@ export const NOTE_FORMS: readonly string[] = [
   '# `on page 3 after "words": text` marks the place just after them, where words were taken out or go in;',
   "# `on page 3: text` at the top of a page with no words to quote, `on page 3, 40% down: text` lower.",
   "# A note is an icon whose text opens on screen. Start the line with `printed ` (`printed on {anchor}: text`)",
-  "# to print it on the page in a box, for a reader of the printed page. `reply on {anchor}: text` answers that note.",
+  "# to print it on the page beside what it marks, for a reader of the printed page. `reply on {anchor}: text` answers it.",
   "# Change a note of yours by its text; delete its line to remove it. (read only) marks another's.",
   '# A save\'s `--author "<name>"` signs new notes with that name: the person you work for. Without it, none.',
   "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT on those pages as part of the page, at a corner, an edge's",

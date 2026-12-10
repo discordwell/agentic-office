@@ -3,10 +3,11 @@
 // as the form view prints them, a total's result as its format shows it, a script's field with the value it still
 // shows. The session adds the envelope and the read-back from verifyPdfEffect.
 import type { FieldModel, PdfApplied, PdfEffect, PdfReceiptNote } from "@agentic-office/contracts";
-import type { AnchorId } from "@agentic-office/types";
+import type { AnchorId, OpId } from "@agentic-office/types";
 import { noteLineOf, shownValue } from "../projection/index.ts";
 import type { PdfModel } from "../read/index.ts";
 import { overflowOf } from "../notes/inside.ts";
+import type { Unplaced } from "../notes/printed-plan.ts";
 import { buildNotes, type NotesBuilt, type NoteStep } from "../notes/write.ts";
 import { buildUpdate, type Built, type MoreChanges } from "./build.ts";
 import { fieldValue, storedOf } from "./expect.ts";
@@ -211,6 +212,35 @@ function overflowing(cx: FillContext, sent: readonly NoteStep[]): FillRefused | 
 }
 
 /**
+ * A printed note with no place on the line it marks: refused with how much of its text has room there, named by its
+ * item in the batch, else by the batch's first.
+ */
+function unplacedRefusal(
+  u: { readonly op: OpId; readonly fits: number; readonly of: number },
+  sent: readonly NoteStep[],
+): FillRefused {
+  const i = Math.max(
+    0,
+    sent.findIndex((s) => s.op === u.op),
+  );
+  return refused(
+    {
+      code: "invalid_input",
+      issues: [
+        {
+          path: `items[${i}].note`,
+          problem: `has no room level with what it marks for a printed note, even at 6 pt on up to 5 lines: about ${u.fits} of its ${u.of} characters fit there`,
+          expected:
+            "its text shortened to fit, or the note without printed, as an icon whose text opens on screen",
+          didYouMean: null,
+        },
+      ],
+    },
+    i,
+  );
+}
+
+/**
  * A batch on the turn's base after its live fills and notes: the new bytes and their facts, or the first refusal.
  * `notes` are the turn's note ops, its live ones then the batch's; `sent` the batch's.
  */
@@ -228,12 +258,17 @@ export function fillPdf(
   let noted: FillApplied["noted"] = [];
   let moved: FillApplied["moved"] = [];
   let stamped: FillApplied["stamped"] = [];
+  let unplaced: Unplaced["unplaced"] | null = null;
   const more: MoreChanges | null =
     notes.all.length === 0
       ? null
       : (k) => {
           const r = buildNotes(cx.base.doc, cx.base.model, notes.all, k);
           if (typeof r === "string") return r;
+          if ("unplaced" in r) {
+            unplaced = r.unplaced;
+            return "a printed note has no place on its line";
+          }
           noted = r.added;
           moved = r.moved;
           stamped = r.stamped;
@@ -256,6 +291,7 @@ export function fillPdf(
     const id = `fill: ${error instanceof Error ? error.message : String(error)}`;
     return refused({ code: "core_fault", guard: "post_write_check", id });
   }
+  if (unplaced !== null) return unplacedRefusal(unplaced, notes.sent);
   if (!built.ok) return built;
   return {
     ok: true,

@@ -68,6 +68,7 @@ function textOf(
     }));
     return {
       rect: l.rect,
+      base: l.base,
       dir: l.dir,
       invisible: l.invisible,
       spans: l.spans,
