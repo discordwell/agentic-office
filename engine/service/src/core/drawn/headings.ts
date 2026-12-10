@@ -1,12 +1,11 @@
-// Headings Word can leave alone at the foot of a page: one whose paragraph is not kept with the next (its style has
-// no keep with next, or its own look turns it off), and one a break right after it ends the page under.
+// Headings a break leaves alone at the foot of a page, as the file alone shows: a page break at the heading's end, a
+// next-page section break right after it, or a next line that starts a page. A heading not kept with the next line is
+// not named from its style: whether Word leaves it at a page's foot depends on where the page ends.
 import type { AnchorId } from "@agentic-office/types";
 import type { BoundDoc } from "../anchors/bind.ts";
 import type { ViewBlock } from "../projection/model.ts";
-import { displayName, mergePara, styleParaProps, type StyleSheet } from "../styles/index.ts";
+import { mergePara, styleParaProps, type StyleSheet } from "../styles/index.ts";
 import type { Drawn } from "./cut.ts";
-
-const ALONE = "Word can leave it alone at the foot of a page";
 
 function startsWithBreak(b: ViewBlock): boolean {
   const first = b.body.k === "text" ? b.body.inline[0] : undefined;
@@ -29,19 +28,7 @@ function breakAfter(sheet: StyleSheet, heading: ViewBlock, next: ViewBlock): str
     : null;
 }
 
-/** Why a heading is not kept with the paragraph after it, or null when it is. */
-function notKept(sheet: StyleSheet, b: ViewBlock): string | null {
-  if (b.source.k !== "p") return null;
-  const para = b.source.para;
-  const style = styleParaProps(sheet, para.styleId);
-  if (mergePara(style, para.para).keepNext === true) return null;
-  const name = displayName(sheet, para.styleId, "Normal");
-  return style.keepNext === true
-    ? `the heading's own look turns keep with next off, so ${ALONE}: write keep with next in its line's [ ]`
-    : `the heading's style, ${name}, has no keep with next, so ${ALONE}: add keep with next to ${name}'s line in styles.md`;
-}
-
-/** The body's headings Word can leave alone at a page's foot, each at its anchor. */
+/** The body's headings a break leaves alone at a page's foot, each at its anchor. */
 export function strandedHeadings(bound: BoundDoc): Drawn[] {
   const sheet = bound.view.wdoc.sheet;
   const body = bound.stories.find((s) => s.story.scope === "body");
@@ -52,7 +39,7 @@ export function strandedHeadings(bound: BoundDoc): Drawn[] {
     const anchor = body.anchors[i];
     if (b.kind !== "heading" || b.body.k !== "text" || b.body.cell !== null) return [];
     if (b.body.text === "" || next === undefined || anchor === undefined) return [];
-    const text = breakAfter(sheet, b, next) ?? notKept(sheet, b);
+    const text = breakAfter(sheet, b, next);
     return text === null ? [] : [{ anchor: anchor as AnchorId, place: "heading", text }];
   });
 }

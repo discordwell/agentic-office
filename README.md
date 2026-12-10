@@ -40,10 +40,10 @@ changed.
 Each save prints a receipt. It says what changed, in the words a reader of the document would use. It names each
 edited line it could not write, with why and what to write instead; the rest of the edits are written. It names
 the parts of the file it proved unchanged. A Word file's receipt also names what Word will draw wrong that the save
-made: words a row, text box or frame of a fixed height cuts off, a heading Word can leave alone at the foot of a
-page, and, where LibreOffice is installed, a table that a change of page size or margins splits over two pages. A
-PDF's receipt also says that the signatures are kept and how many of the file's first bytes are as they were.
-`ao undo` takes a save back.
+made: words a row, text box or frame of a fixed height cuts off, a heading a page or section break leaves alone at
+the foot of a page, and, where LibreOffice is installed, a table that a change of page size or margins splits over
+two pages. A PDF's receipt also says that the signatures are kept and how many of the file's first bytes are as
+they were. `ao undo` takes a save back.
 
 ## Install
 

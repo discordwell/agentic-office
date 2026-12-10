@@ -13,8 +13,7 @@ import type { CallId, FileId } from "@agentic-office/types";
 
 /** What fixes a note of its kind, in the folder's own words. */
 const FIX: Partial<Record<LayoutNoteKind, string>> = {
-  heading_at_page_end:
-    "keep with next on its style's line in styles.md, or [keep with next] on its line",
+  heading_at_page_end: "[keep with next] on its line",
   caption_at_page_end: "[keep with next] on its line, or on its style's line in styles.md",
   lead_not_kept: "[keep with next] on its line, or on its style's line in styles.md",
   table_split: "[kept on one page] before the table's ⟦table⟧ line",
