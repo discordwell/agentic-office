@@ -60,19 +60,27 @@ function fieldNotes(a: PdfApplied, anchor: string): string[] {
   // A change beyond the value asked for, such as a box set to wrap, is the user's to know, so each one is said. A value
   // a point or more under the text printed level with it says why.
   const beside = a.belowPrinted.find((b) => b.anchor === anchor);
+  const level =
+    beside === undefined ? "" : `, under the ${beside.printed} pt text printed beside it`;
   const why =
     beside === undefined
       ? ""
-      : `, under the ${beside.printed} pt text printed beside it: its box, ${beside.width.toFixed(1)} by ${beside.height.toFixed(1)} pt, shows no larger size whole in every viewer`;
+      : `${level}: its box, ${beside.width.toFixed(1)} by ${beside.height.toFixed(1)} pt, shows no larger size whole in every viewer`;
+  // Each size is said against the form's own, which an earlier save may have stored smaller (r.form).
   const resized = a.resized
     .filter((r) => r.anchor === anchor)
-    .map((r) => `drawn at ${r.to} pt to fit, smaller than the form sets it${why}: ${TELL}`);
+    .map((r) => {
+      const form = r.form ?? r.from;
+      if (Math.abs(r.to - form) <= 0.05)
+        return `text size set back to ${form > 0 ? `the form's ${form} pt` : "automatic, as the form sets it"}${level}`;
+      const than =
+        form > 0 ? `smaller than the form's ${form} pt` : "in place of the form's automatic size";
+      return `drawn at ${r.to} pt to fit, ${than}${why}: ${TELL}`;
+    });
   const formSize =
     beside === undefined || resized.length > 0
       ? []
-      : [
-          `drawn at ${beside.size} pt as the form sets it, under the ${beside.printed} pt text printed beside it`,
-        ];
+      : [`drawn at ${beside.size} pt as the form sets it${level}`];
   const wrapped = a.wrapped
     .filter((r) => r.anchor === anchor)
     .map(

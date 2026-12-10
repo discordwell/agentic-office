@@ -4,7 +4,7 @@
 // advances.
 import type { ChangeWhy } from "@agentic-office/contracts";
 import type { ObjRef } from "@agentic-office/types";
-import { daKind, daResized } from "./da.ts";
+import { daResized } from "./da.ts";
 import type { ObjectChange, ObjectDoc } from "./layer.ts";
 import {
   arrayOf,
@@ -75,12 +75,16 @@ export function newestObjects(next: ObjectDoc): ObjRef[] {
   return next.refs().filter((ref) => next.revisionOf(ref) === last);
 }
 
-/** Rule 2. `added` are the refs append gave the changes whose ref was "new". */
+/**
+ * Rule 2. `added` are the refs append gave the changes whose ref was "new"; `formSizes`, the size the form itself sets
+ * each widget's /DA, which a fill may set it back to.
+ */
 export function checkNamedObjects(
   base: ObjectDoc,
   next: ObjectDoc,
   changes: readonly Pick<ObjectChange, "ref" | "why">[],
   added: readonly ObjRef[],
+  formSizes: ReadonlyMap<ObjRef, number> = new Map(),
 ): ObjectCheck {
   if (next.revisions.length !== base.revisions.length + 1)
     return fail(
@@ -102,7 +106,7 @@ export function checkNamedObjects(
     if (change === undefined)
       return fail("named_objects", ref, `object ${ref} was written again, and no change names it`);
     const why = differs(
-      { base, next, named: new Set(named.keys()) },
+      { base, next, named: new Set(named.keys()), formSizes },
       ref,
       change.why,
       before,
@@ -131,6 +135,8 @@ interface Pair {
   readonly next: ObjectDoc;
   /** The objects the changes name. */
   readonly named: ReadonlySet<ObjRef>;
+  /** The size the form itself sets each widget's /DA (read/form-sizes.ts). */
+  readonly formSizes: ReadonlyMap<ObjRef, number>;
 }
 
 /** Why the object differs more than its family allows, or null. */
@@ -148,7 +154,7 @@ function differs(
     const extra = changedKeys(before.v, after.v).filter(
       (k) =>
         !ALLOWED_KEYS[why].includes(k) &&
-        !(k === "DA" && FILL_FAMILY.has(why) && resizedDa(p, before, after)) &&
+        !(k === "DA" && FILL_FAMILY.has(why) && resizedDa(p, ref, before, after)) &&
         !(k === "Ff" && why === "fill" && wrapOnly(p.base, before, after)) &&
         !(k === "Rect" && why === "fill" && grownOnly(p, before, after)),
     );
@@ -210,7 +216,7 @@ function formOf(base: ObjectDoc): PdfValue | null {
 }
 
 /** The /DA a widget was drawn by in the base: its own, else its field's or a parent's, else the form's. */
-function drawnBy(base: ObjectDoc, widget: PdfValue): Uint8Array | null {
+export function drawnBy(base: ObjectDoc, widget: PdfValue): Uint8Array | null {
   let at: PdfValue | null = widget;
   for (let depth = 0; depth < 32 && at !== null; depth++) {
     const da = bytesOf(direct(base, keyOf(at, "DA")));
@@ -220,43 +226,16 @@ function drawnBy(base: ObjectDoc, widget: PdfValue): Uint8Array | null {
   return bytesOf(direct(base, keyOf(formOf(base), "DA")));
 }
 
-const latin1Of = (bytes: Uint8Array): string => String.fromCharCode(...bytes);
-
-/** Each fixed /DA kind of the base's form fields and widgets and the largest size it is set at (da.ts daKind). */
-const kindSizes = new WeakMap<ObjectDoc, Map<string, number>>();
-function largestOfKind(base: ObjectDoc, da: Uint8Array): number {
-  let sizes = kindSizes.get(base);
-  if (sizes === undefined) {
-    const found = new Map<string, number>();
-    const seen = new Set<ObjRef>();
-    const visit = (v: PdfValue | null, depth: number): void => {
-      const ref = refOf(v);
-      if (ref === null || seen.has(ref) || depth > 32) return;
-      seen.add(ref);
-      const node = base.get(ref);
-      const own = bytesOf(direct(base, keyOf(node, "DA")));
-      const k = own === null ? null : daKind(latin1Of(own));
-      if (k !== null) found.set(k.kind, Math.max(found.get(k.kind) ?? 0, k.size));
-      for (const kid of arrayOf(direct(base, keyOf(node, "Kids"))) ?? []) visit(kid, depth + 1);
-    };
-    for (const f of arrayOf(direct(base, keyOf(formOf(base), "Fields"))) ?? []) visit(f, 0);
-    sizes = found;
-    kindSizes.set(base, sizes);
-  }
-  const k = daKind(latin1Of(da));
-  return k === null ? 0 : (sizes.get(k.kind) ?? 0);
-}
-
 /**
  * The one /DA a fill may change: a widget the update redrew, whose /DA is the one it was drawn by with only its size
- * changed as daResized allows, raised to no more than the base sets its kind.
+ * changed as daResized allows, from that size or from the one the form itself sets the widget.
  */
-function resizedDa(p: Pair, before: PdfValue, after: PdfValue): boolean {
+function resizedDa(p: Pair, ref: ObjRef, before: PdfValue, after: PdfValue): boolean {
   const now = bytesOf(direct(p.next, keyOf(after, "DA")));
   const was = drawnBy(p.base, before);
   const n = refOf(dictOf(keyOf(after, "AP"))?.get("N"));
   if (now === null || was === null || n === null) return false;
-  return newestObjects(p.next).includes(n) && daResized(was, now, largestOfKind(p.base, was));
+  return newestObjects(p.next).includes(n) && daResized(was, now, p.formSizes.get(ref) ?? null);
 }
 
 /** Bit 13 of /Ff, a text field that wraps; bit 25, a comb, which never does. */

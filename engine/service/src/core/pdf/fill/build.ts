@@ -3,15 +3,16 @@
 // nothing, which is named Off (states.ts); a text, combo or list widget a new normal appearance, a new version of its
 // old /AP /N stream when that stream is its own, else a new object its /AP names; the datasets stream its spliced
 // packet; a widget whose fixed size was drawn smaller, or whose automatic multiline size PDFKit would cut, the size
-// drawn in its own /DA; a box that cuts its value or draws it under the form's size, on an unsigned form with no XFA
-// layer, a /Rect grown within its printed cell, or a one-line box the multi-line flag (fit.ts). Nothing else: no /DR,
+// drawn in its own /DA, and the form's own size back where an earlier save stored a smaller one; a box that cuts its
+// value or draws it under the form's size, on an unsigned form with no XFA layer, a /Rect grown within its printed
+// cell, or a one-line box the multi-line flag (fit.ts). Nothing else: no /DR,
 // /MK, other flags, /Info, XMP or /NeedAppearances. Strings are ASCII bytes when every character is ASCII, else
 // UTF-16BE with a byte order mark.
 import type { ChangeWhy, PdfApplied, PdfEffect, WidgetModel } from "@agentic-office/contracts";
 import type { AnchorId, ObjRef } from "@agentic-office/types";
 import { daBytes, onStatesOf } from "../form/widgets.ts";
 import {
-  daKind,
+  daSize,
   dictOf,
   newRef,
   pdfArray,
@@ -146,7 +147,7 @@ interface Drawn {
   readonly changes: ObjectChange[];
   readonly fonts: Set<string>;
   readonly cut: Map<AnchorId, string>;
-  readonly resized: Map<AnchorId, { readonly from: number; readonly to: number }>;
+  readonly resized: Map<AnchorId, Resized>;
   readonly wrapped: Map<AnchorId, { readonly lines: number; readonly size: number }>;
   readonly widened: Map<AnchorId, Omit<PdfApplied["widened"][number], "anchor">>;
   readonly belowPrinted: Map<AnchorId, Omit<PdfApplied["belowPrinted"][number], "anchor">>;
@@ -164,26 +165,29 @@ function normalUses(doc: ObjectDoc, widgets: readonly ObjRef[]): Map<ObjRef, num
   return out;
 }
 
+type Resized = Omit<PdfApplied["resized"][number], "anchor">;
+
 /**
- * The size a value is drawn at so every viewer shows it whole, written into the widget's own /DA, never a parent's or
- * the form's, which other fields read: PDFKit lays /V out itself at /DA's size, or at 12 pt for an automatic one, and
- * there it cut.
+ * The size viewers lay a value out at, `to`, written into the widget's own /DA where it holds another, `held`; never
+ * into a parent's or the form's, which other fields read. PDFKit lays /V out itself at /DA's size, or at 12 pt for an
+ * automatic one, and there it cut. The widget's look holds the size the form sets it (form-size.ts).
  */
 function sizeEdit(
   doc: ObjectDoc,
   edits: Edits,
   w: FieldWrite,
   widget: WidgetModel,
-  size: number,
-): { readonly from: number; readonly to: number } | null {
+  s: { readonly held: number; readonly to: number },
+): Resized | null {
   if (w.field.lockedBy.length > 0) return null;
-  const da = daBytes(doc, widget.ref, w.field.ref, at(doc, catalogOf(doc), "AcroForm"));
-  const next = da === null ? null : withDaSize(da, size);
-  if (next === null) return null;
-  edits.set(widget.ref, w.why, "DA", pdfStr(next));
-  // A fixed size raised back to its kind's (kind-size.ts) is no resize the receipt names; an automatic one made fixed is.
-  const named = widget.look.size <= 0 || size < widget.look.size - 0.05;
-  return named ? { from: widget.look.size, to: size } : null;
+  if (Math.abs(s.to - s.held) > 0.05) {
+    const da = daBytes(doc, widget.ref, w.field.ref, at(doc, catalogOf(doc), "AcroForm"));
+    const next = da === null ? null : withDaSize(da, s.to);
+    if (next === null) return null;
+    edits.set(widget.ref, w.why, "DA", pdfStr(next));
+  }
+  const form = widget.look.size;
+  return { from: s.held, to: s.to, ...(Math.abs(form - s.held) > 0.05 ? { form } : {}) };
 }
 
 /** Bit 13 of /Ff: the field's text wraps over several lines. */
@@ -222,7 +226,7 @@ function recordDrawn(
     readonly size: number;
     readonly lines: number;
     readonly cut: string | null;
-    readonly resized: { readonly from: number; readonly to: number } | null;
+    readonly resized: Resized | null;
     readonly printed: number | null;
     readonly viewed: number;
     readonly box: { readonly w: number; readonly h: number };
@@ -265,16 +269,22 @@ function drawEdits(
       drawn.underPrint.add(w.field.anchor);
     const laid = appearance(doc, value, field, as, font, d, rules);
     const { stream, size, cut, lines, box } = laid;
-    // A size under the floor is written whatever the form's was; viewers lay /V out at what /DA then holds. So is the
-    // size drawn in a box raised to its kind's (kind-size.ts) whose /DA holds another.
-    const held = daKind(widget.look.da ?? "")?.size ?? null;
-    const raised = held !== null && widget.look.size > held + 0.05 && Math.abs(size - held) > 0.05;
-    const store = laid.store || fit.below !== null || raised;
-    const viewed = store || widget.look.size <= 0 ? size : widget.look.size;
+    // A size under the floor is written whatever the form's was. Viewers lay /V out at what /DA then holds: the size
+    // drawn where it is under the form's, else the form's own, which an earlier save that drew smaller replaced.
+    const fitted = laid.store || fit.below !== null;
+    const kept = fitted ? size : widget.look.size;
+    const held = daSize(widget.look.da ?? "");
+    // The receipt names a size set, and one drawn under the form's that an earlier save already stored.
+    const resized =
+      held !== null &&
+      (Math.abs(kept - held) > 0.05 || (fitted && Math.abs(widget.look.size - held) > 0.05))
+        ? sizeEdit(doc, edits, w, widget, { held, to: kept })
+        : null;
+    const viewed = kept <= 0 ? size : kept;
     const ruledOver =
       field.flags.multiline &&
       d.kind === "text" &&
-      pdfkitOver(font, box, d.text, widget.look.size, { size, store }, ruled).length > 0;
+      pdfkitOver(font, box, d.text, widget.look.size, { size, store: fitted }, ruled).length > 0;
     recordDrawn(drawn, w.field.anchor, {
       wraps: fit.wraps,
       ruledOver,
@@ -282,7 +292,7 @@ function drawEdits(
       size,
       lines,
       cut,
-      resized: store ? sizeEdit(doc, edits, w, widget, size) : null,
+      resized,
       printed: printedBeside(model, as, viewed),
       viewed,
       box,

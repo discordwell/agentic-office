@@ -4,6 +4,7 @@
 // whose value the field already holds is skipped and lands no op.
 import type {
   ApplyContext,
+  FieldModel,
   FieldValue,
   FormatApply,
   PdfApplied,
@@ -93,14 +94,20 @@ const holds = (v: FieldValue): boolean =>
         ? v.exports.length > 0
         : v.v === "signed";
 
+/**
+ * Whether replacing the field's value leaves something to hide: it holds one, and not its default (/DV), the form's
+ * own value, such as a placeholder's "Write here", which the saved file keeps in /DV whatever the save does.
+ */
+const hidden = (f: FieldModel): boolean =>
+  holds(f.value) &&
+  (f.defaultValue === null || JSON.stringify(f.defaultValue) !== JSON.stringify(f.value));
+
 /** The fields the turn's update gives a new value where they held one, and whether it changes or removes a note. */
 export function replacedBy(
   applied: FillApplied,
   notes: readonly NoteStep[],
 ): { readonly fields: AnchorId[]; readonly notes: boolean } {
-  const fields = [...applied.plan.writes.values()]
-    .map((w) => w.field)
-    .filter((f) => holds(f.value));
+  const fields = [...applied.plan.writes.values()].map((w) => w.field).filter(hidden);
   return {
     fields: fields.map((f) => f.anchor),
     notes: notes.some((s) => s.note.op === "edit_note" || s.note.op === "remove_note"),

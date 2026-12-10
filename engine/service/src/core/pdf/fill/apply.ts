@@ -11,7 +11,7 @@ import { buildNotes, type NotesBuilt, type NoteStep } from "../notes/write.ts";
 import { buildUpdate, type Built, type MoreChanges } from "./build.ts";
 import { fieldValue, storedOf } from "./expect.ts";
 import { planFill, type FillContext, type FillPlan } from "./plan.ts";
-import { kindSized } from "./kind-size.ts";
+import { formSized } from "./form-size.ts";
 import { earlierInPreview } from "./preview.ts";
 import { refused, storedText, type FillRefused, type FillStep, type Stored } from "./types.ts";
 
@@ -236,11 +236,11 @@ export function fillPdf(
           return { changes: r.changes, notes: r.effect };
         };
   const forbidden = foreignEdit(cx, notes.sent) ?? overflowing(cx, notes.sent);
-  // Each value starts from the size of its kind on the form, not one an earlier save stored smaller (kind-size.ts).
+  // Each value starts from the size the form sets its box, not one an earlier save stored smaller (form-size.ts).
   const written = new Set([...live, ...batch].map((s) => s.fill.field));
   const sized: FillContext = {
     ...cx,
-    base: { ...cx.base, model: kindSized(cx.base.model, written) },
+    base: { ...cx.base, model: formSized(cx.base.model, written) },
   };
   if (forbidden !== null) return forbidden;
   try {

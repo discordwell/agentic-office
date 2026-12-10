@@ -12,7 +12,7 @@ import {
   keyOf,
   nameOf,
   openObjects,
-  OUR_UPDATE,
+  ourRevision,
   refOf,
   refParts,
   sameValue,
@@ -21,7 +21,6 @@ import {
   type PdfDict,
   type PdfValue,
 } from "../objects/index.ts";
-import { latin1Bytes } from "../objects/syntax.ts";
 import { OURS, textString } from "../read/index.ts";
 
 const NOTE_KINDS = new Set(["Text", "FreeText"]);
@@ -79,20 +78,9 @@ function onlyOurNotes(d: ObjectDoc, before: ObjectDoc): boolean {
   });
 }
 
-const MARK = latin1Bytes(OUR_UPDATE);
-
-/** Whether revision `i` starts with the mark every update of ours starts with (objects/append.ts). */
-function marked(doc: ObjectDoc, i: number): boolean {
-  const span = doc.revisions[i];
-  if (span === undefined) return false;
-  let at = span.start;
-  while (doc.bytes[at] === 0x0a || doc.bytes[at] === 0x0d) at++;
-  return MARK.every((b, k) => doc.bytes[at + k] === b);
-}
-
 /** Whether revision `i` is ours: marked, or, written before the mark, holding nothing but our notes. */
 async function ours(doc: ObjectDoc, i: number, before: ObjectDoc): Promise<boolean> {
-  if (marked(doc, i)) return true;
+  if (ourRevision(doc, i)) return true;
   const d = await writtenIn(doc, i);
   return d !== null && onlyOurNotes(d, before);
 }
@@ -186,6 +174,6 @@ export async function wholeOf(doc: ObjectDoc): Promise<Uint8Array | null> {
 export function writtenByUs(doc: ObjectDoc, refs: readonly ObjRef[]): ObjRef[] {
   return refs.filter((ref) => {
     const i = doc.revisionOf(ref);
-    return i >= 1 && marked(doc, i);
+    return i >= 1 && ourRevision(doc, i);
   });
 }

@@ -87,17 +87,23 @@ const sharedLines = (a: PdfApplied, f: Field, arm: PdfViewSwitches): Line[] =>
     });
 
 // Acrobat draws a form with an XFA packet from its template, so that line claims no more. An automatic size (0)
-// reads "from automatic".
+// reads "automatic". A size an earlier save stored is said against the form's own (r.form).
 function resizedLines(a: PdfApplied, anchor: string): Line[] {
   const where =
     a.secondLayer.state === "none" ? "in every viewer" : "in viewers that draw the form's fields";
+  const size = (n: number): string => (n === 0 ? "automatic" : `${pt(n)} pt`);
   return a.resized
     .filter((r) => r.anchor === anchor)
-    .map((r) =>
-      keep(
-        `  text size in {${r.anchor}} set from ${r.from === 0 ? "automatic" : `${pt(r.from)} pt`} to ${pt(r.to)} pt so the whole value shows ${where}`,
-      ),
-    );
+    .map((r) => {
+      const name = `  text size in {${r.anchor}}`;
+      const form = r.form ?? r.from;
+      if (Math.abs(r.to - form) <= 0.05)
+        return keep(`${name} set from ${size(r.from)} back to the form's ${size(form)}`);
+      const set =
+        r.from === r.to ? `kept at ${pt(r.to)} pt` : `set from ${size(r.from)} to ${pt(r.to)} pt`;
+      const than = r.form === undefined ? "" : `, in place of the form's ${size(r.form)}`;
+      return keep(`${name} ${set}${than} so the whole value shows ${where}`);
+    });
 }
 
 function fieldLines(a: PdfApplied, arm: PdfViewSwitches): Line[] {
