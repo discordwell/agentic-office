@@ -10,7 +10,9 @@ import type {
   PdfViewSwitches,
 } from "@agentic-office/contracts";
 import type { OpId } from "@agentic-office/types";
+import type { AnswerBuilt } from "../../core/pdf/answer/write.ts";
 import { storedOf, storedText } from "../../core/pdf/fill/index.ts";
+import { forbiddenFor } from "../../core/pdf/fill/plan.ts";
 import { BESIDE, noteChanges, type MarkSaid } from "../../core/pdf/notes/index.ts";
 import { shownValue } from "../../core/pdf/projection/index.ts";
 import type { PageStamp, PdfModel } from "../../core/pdf/read/index.ts";
@@ -46,10 +48,20 @@ function annotationsOf(
   arm: PdfViewSwitches,
   firstOp: OpId,
 ): PdfApplied["annotations"] {
+  // A file that takes no change to its pages' content has its answers typed onto the page as notes (core/pdf/answer).
+  const why = forbiddenFor(prev, "text");
+  const typed =
+    why?.code !== "signature_forbids"
+      ? ""
+      : why.kind === "permissions"
+        ? "; it is a note typed onto the page, as the file's own permissions forbid a change to its pages' content"
+        : "; it is a note typed onto the page, which keeps the file's signature valid where text written into the page would break it";
   return noteChanges(prev, now, arm).map((c) => {
     const made =
       facts.noted.find((n) => n.ref === c.ref) ?? facts.moved.find((n) => n.ref === c.ref);
     const replies = now.notes.find((n) => n.ref === c.ref)?.replyTo ?? null;
+    const place = made === undefined ? null : placeWords(made, c.kind === "free_text");
+    const kept = made?.where === "inside" ? typed : "";
     return {
       op:
         made?.op ??
@@ -65,9 +77,35 @@ function annotationsOf(
       on: replies === null ? c.on : null,
       change: c.change === "added" && replies !== null ? "replied" : c.change,
       text: c.text,
-      place: made === undefined ? null : placeWords(made, c.kind === "free_text"),
+      place: place === null ? null : `${place}${kept}`,
     };
   });
+}
+
+/** How an answer is written into the page, or that it is taken out of it. */
+function answerWords(a: AnswerBuilt, kind: string, boxes: number): string {
+  const l = a.laid;
+  if (l === null) return "it is taken out of the page";
+  if (l.kind === "tick") return "a cross is written into the page inside its printed square";
+  if (l.kind === "chars")
+    return `it is written into the page one character to a box in its ${boxes} printed boxes, at ${l.size} pt`;
+  const lines = l.lines.length === 1 ? "on one line" : `on ${l.lines.length} lines`;
+  return `it is written into the page inside its printed ${kind} ${lines} at ${l.size} pt`;
+}
+
+/** The answers this call wrote into, changed in or took out of the places its pages print for them. */
+function answersOf(prev: PdfModel, facts: NonNullable<PdfDraft["facts"]>): PdfApplied["answers"] {
+  const sent = new Set(facts.sentNotes.map((s) => s.op));
+  return facts.answered
+    .filter((a) => sent.has(a.op))
+    .flatMap((a) => {
+      const k = prev.pages.findIndex((p) => p.key === a.page);
+      const place = prev.pages[k]?.places[a.place];
+      if (place === undefined) return [];
+      const { op, change, text } = a;
+      const laid = answerWords(a, "box", place.cells.length);
+      return [{ op, place: place.anchor, page: k + 1, change, text, laid }];
+    });
 }
 
 /** A stamp the written file reads with this text, size and box, within a point. */
@@ -232,6 +270,7 @@ export function landPdfWrite(w: WriteLanding): Landing<PdfDraft, string, "pdf"> 
         envelope,
         annotationsOf(w.prev, after.model, facts, w.arm, w.firstOp),
         stampsOf(after.model, facts),
+        answersOf(w.prev, facts),
       );
     },
   };
@@ -323,6 +362,7 @@ export function landPdfRevert(r: RevertLanding): Landing<PdfDraft, string, "pdf"
       secondLayer: { state: "none", fields: 0 },
       annotations: [],
       stamps: [],
+      answers: [],
       pages: null,
       marks: [],
       marksElsewhere: [],

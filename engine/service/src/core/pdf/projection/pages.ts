@@ -193,19 +193,28 @@ export function pageView(
   };
 }
 
-/** The page's places for answers, each with the note of ours written in it; nothing when it has none. */
+/**
+ * The page's places for answers, each with the answer written into the page there or else the note of ours typed in
+ * it; nothing when it has none.
+ */
 function placesOn(model: PdfModel, page: PageModel): Pick<PageView, "places"> {
   if (page.places.length === 0) return {};
   const ours = model.notes.filter((n) => n.page === page.key && n.ours && n.kind === "free_text");
   return {
     places: page.places.map((p, k) => {
+      const a = page.answers.find((x) => x.place === k);
       const n = ours.find((x) => placeNamed(x.nm) === k);
       return {
         anchor: p.anchor,
         kind: p.kind,
         label: p.label,
         boxes: Math.max(1, p.cells.length),
-        written: n === undefined ? null : { note: n.anchor, text: n.text ?? "" },
+        written:
+          a !== undefined
+            ? { note: null, text: a.text }
+            : n === undefined
+              ? null
+              : { note: n.anchor, text: n.text ?? "" },
       };
     }),
   };

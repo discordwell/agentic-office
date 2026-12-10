@@ -93,7 +93,12 @@ export function frame(w: WidgetModel): { box: Box; matrix: number[] | null } {
 
 export function stringOf(font: DrawFont, codes: readonly number[]): string {
   if (font.twoByte) return `<${codes.map((c) => c.toString(16).padStart(4, "0")).join("")}>`;
-  const body = codes
+  return literalOf(codes);
+}
+
+/** Bytes as a literal string: parentheses and backslashes escaped, a byte outside printable ASCII in octal. */
+export function literalOf(bytes: readonly number[]): string {
+  const body = bytes
     .map((c) => {
       if (c === 0x28 || c === 0x29 || c === 0x5c) return `\\${String.fromCharCode(c)}`;
       return c >= 0x20 && c < 0x7f ? String.fromCharCode(c) : `\\${c.toString(8).padStart(3, "0")}`;

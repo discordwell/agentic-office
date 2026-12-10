@@ -51,7 +51,8 @@ import type { PrintPlace } from "./printed-place.ts";
 import { editedOf, printedPlan, type Edited, type Unplaced } from "./printed-plan.ts";
 import { printedDa, printedResources, printedStream, type PrintedLayout } from "./printed.ts";
 import { REPLY_AP, REPLY_BLUE } from "./reply.ts";
-import { buildStamps, type StampBuilt } from "../stamp/write.ts";
+import type { AnswerBuilt } from "../answer/write.ts";
+import { buildPageMarks, type StampBuilt } from "../stamp/write.ts";
 import { userBox, userQuads } from "./space.ts";
 
 export type { MarkSaid, NoteOp, NoteStep } from "./marks.ts";
@@ -258,6 +259,8 @@ export interface NotesBuilt {
   readonly moved: readonly ({ readonly op: OpId; readonly ref: ObjRef } & MarkSaid)[];
   /** Each stamp printed or taken out, and where it went (core/pdf/stamp). */
   readonly stamped: readonly StampBuilt[];
+  /** Each answer written into, changed in or taken out of a place a page prints for it (core/pdf/answer). */
+  readonly answered: readonly AnswerBuilt[];
 }
 
 /**
@@ -403,7 +406,8 @@ export function buildNotes(
     const c = annotsChange(doc, page, removed, addedOn.get(page.key) ?? []);
     if (c !== null) changes.push(c);
   }
-  const stamps = buildStamps(doc, model, steps, k, changes);
-  if (typeof stamps === "string") return stamps;
-  return { changes: stamps.changes, effect, added, moved, stamped: stamps.stamped };
+  const marks = buildPageMarks(doc, model, steps, k, changes);
+  if (typeof marks === "string") return marks;
+  const { stamped, answered } = marks;
+  return { changes: marks.changes, effect, added, moved, stamped, answered };
 }

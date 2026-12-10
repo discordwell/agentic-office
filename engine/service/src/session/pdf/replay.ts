@@ -177,7 +177,7 @@ function displacedNote(e: PdfProposalEntry, note: NoteOp, by: ToolActor): Displa
         : "on" in note && "field" in note.on
           ? note.on.field
           : ("" as AnchorId);
-  const yours = "text" in note ? note.text : "stamp" in note ? note.stamp.text : "";
+  const yours = "text" in note ? (note.text ?? "") : "stamp" in note ? note.stamp.text : "";
   return { op: e.op, anchor, yours, theirs: "", actor: by };
 }
 

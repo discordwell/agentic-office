@@ -7,9 +7,11 @@ import type { ObjectDoc } from "../objects/index.ts";
 import { fontRefs } from "./fonts.ts";
 import { coveredChars, darkBoxes, hasScan, pageTextFacts, unseen } from "./hidden.ts";
 import { linesOf, placedChars, type EngineChar, type LineInfo } from "./lines.ts";
-import type { PageImage, PageStamp } from "./model.ts";
+import type { PageAnswer, PageImage, PageStamp } from "./model.ts";
 import { contentStreams, displaySize, type PageNode } from "./pages.ts";
+import { answersOf } from "../answer/read.ts";
 import { stampsOf } from "../stamp/read.ts";
+import { sectionsOf } from "../stamp/walk.ts";
 import { coverOf, imagesOf, isBlank, isWhite, textKind } from "./text-kind.ts";
 
 type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
@@ -19,6 +21,8 @@ export interface PageRead {
   readonly chars: readonly EngineChar[];
   /** The stamps its content prints (core/pdf/stamp), whose characters its lines leave out. */
   readonly stamps: readonly PageStamp[];
+  /** The answers ao wrote into its places (core/pdf/answer), whose characters its lines leave out. */
+  readonly answers: readonly PageAnswer[];
   readonly objects: readonly PageObject[];
   readonly lines: readonly LineInfo[];
   /** The lines a person sees: no white on white, no invisible text but a scan's OCR layer. */
@@ -77,12 +81,17 @@ export async function readPage(
   const chars = inEngine ? await engine.chars(index) : [];
   const objects = inEngine ? await engine.objects(index) : [];
   const fonts = fontRefs(doc, node.resources);
-  // A stamp's characters are its line of notes.md, not the page's own text: a stamp printed or taken out leaves the
-  // page's lines, blocks and their anchors as they were. Their indexes stay PDFium's.
-  const stamps = stampsOf(doc, node, contentStreams(doc, node));
-  const placed = placedChars(chars, { w, h, rotate: node.rotate }).filter(
-    (p) => !(p.c.artifact && stamps.some((s) => holds(s.rect, p.c.rect))),
-  );
+  // A stamp's characters are its line of notes.md, and an answer's are its place's value in fields.md, not the page's
+  // own text: one printed or taken out leaves the page's lines, blocks, places and their anchors as they were. Their
+  // indexes stay PDFium's.
+  const streams = contentStreams(doc, node);
+  const sections = sectionsOf(doc, streams, node.resources);
+  const stamps = stampsOf(node, streams, sections);
+  const answers = answersOf(node, streams, sections);
+  const ours = (c: EngineChar): boolean =>
+    (c.artifact && stamps.some((s) => holds(s.rect, c.rect))) ||
+    answers.some((a) => holds(a.ink, c.rect) && a.drawn.includes(c.ch));
+  const placed = placedChars(chars, { w, h, rotate: node.rotate }).filter((p) => !ours(p.c));
   const lines = linesOf(chars, placed, fonts);
   const images = imagesOf(objects, w, h);
   const scan = hasScan(objects, w, h);
@@ -90,6 +99,7 @@ export async function readPage(
     node,
     chars,
     stamps,
+    answers,
     objects,
     lines,
     seen: lines.filter((l) => !l.chars.every((p) => unseen(p, objects, scan))),

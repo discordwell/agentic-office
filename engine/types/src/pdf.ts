@@ -205,6 +205,18 @@ export type PdfOp =
   /** `stamp` prints one on its pages; `unstamp` takes out the one the base has at that place with those texts. */
   | { readonly op: "stamp"; readonly stamp: StampSpec }
   | { readonly op: "unstamp"; readonly stamp: StampSpec }
+  /**
+   * An answer written into a place a page prints for one, by the place's order among the page's places, as part of the
+   * page's content: `text` in place of the one ao wrote there, whose text `was` holds (null for an empty place);
+   * `text` null takes that one out.
+   */
+  | {
+      readonly op: "answer";
+      readonly page: PageKey;
+      readonly place: number;
+      readonly text: string | null;
+      readonly was: string | null;
+    }
   | { readonly op: "rotate"; readonly pages: readonly PageKey[]; readonly by: 90 | 180 | 270 }
   | { readonly op: "move"; readonly pages: readonly PageKey[]; readonly place: PagePlace }
   | {

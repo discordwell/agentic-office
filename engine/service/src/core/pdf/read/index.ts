@@ -13,6 +13,7 @@ export type {
   PageImage,
   PageModel,
   PagePlace,
+  PageAnswer,
   PageStamp,
   PdfAnchorKey,
   PdfAnchors,

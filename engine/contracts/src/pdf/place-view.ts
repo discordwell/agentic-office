@@ -12,7 +12,8 @@ export interface PlaceView {
   readonly label: string;
   /** How many boxes a row of them has; 1 for a box or a square. */
   readonly boxes: number;
-  readonly written: { readonly note: AnchorId; readonly text: string } | null;
+  /** Its value: the answer written into the page there (note null), or the note of ours typed in it. */
+  readonly written: { readonly note: AnchorId | null; readonly text: string } | null;
 }
 
 export const PlaceViewSchema: Schema<PlaceView> = z.strictObject({
@@ -20,5 +21,5 @@ export const PlaceViewSchema: Schema<PlaceView> = z.strictObject({
   kind: z.enum(["box", "boxes", "square"]),
   label: z.string(),
   boxes: z.number().int().min(1),
-  written: z.nullable(z.strictObject({ note: AnchorIdSchema, text: z.string() })),
+  written: z.nullable(z.strictObject({ note: z.nullable(AnchorIdSchema), text: z.string() })),
 });

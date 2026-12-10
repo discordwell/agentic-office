@@ -106,6 +106,13 @@ export const PdfOpSchema: Schema<PdfOp> = z.union([
   z.strictObject({ op: z.literal("stamp"), stamp: StampSpecSchema }),
   z.strictObject({ op: z.literal("unstamp"), stamp: StampSpecSchema }),
   z.strictObject({
+    op: z.literal("answer"),
+    page: PageKeySchema,
+    place: z.number().int().min(0),
+    text: z.nullable(z.string().min(1)),
+    was: z.nullable(z.string()),
+  }),
+  z.strictObject({
     op: z.literal("rotate"),
     pages,
     by: z.union([z.literal(90), z.literal(180), z.literal(270)]),

@@ -1,10 +1,11 @@
-// A page as a turn's stamps leave it. ao draws its stamps in two streams of its own, named by /AOStamp in their
-// dictionaries: "q" before the page's own streams, and after them a stream that restores every graphics state the
-// page's content leaves saved and ends every marked-content sequence it leaves open, so each stamp is drawn in the
-// page's own space, then each stamp as a pagination section, as a header and footer tool writes one. A change writes
-// that stream whole; with no stamp of ao's left, both go, with the fonts ao added to the page's resources. A stamp
-// another tool drew is cut from a copy of its stream; no stream of the base is written again, since another page may
-// draw it.
+// A page as a turn's stamps and answers leave it. ao draws its stamps, and the answers it writes in the places a page
+// prints for them (core/pdf/answer), in two streams of its own, named by /AOStamp in their dictionaries: "q" before
+// the page's own streams, and after them a stream that restores every graphics state the page's content leaves saved
+// and ends every marked-content sequence it leaves open, so each is drawn in the page's own space, then each stamp as
+// a pagination section, as a header and footer tool writes one, and each answer as a section of its own. A change
+// writes that stream whole; with nothing of ao's left, both go, with the fonts ao added to the page's resources. A
+// stamp another tool drew is cut from a copy of its stream; no stream of the base is written again, since another page
+// may draw it.
 import { zlibSync } from "fflate";
 import type { ObjRef, Rect, StampAt } from "@agentic-office/types";
 import { num, stringOf } from "../fill/appearance.ts";
@@ -25,7 +26,7 @@ import {
   type PdfValue,
 } from "../objects/index.ts";
 import { latin1Bytes } from "../objects/syntax.ts";
-import { at, resolve, type PageModel, type PageStamp } from "../read/index.ts";
+import { at, resolve, type PageAnswer, type PageModel, type PageStamp } from "../read/index.ts";
 import { userBox, userPoint } from "../notes/space.ts";
 import { partsOf } from "./read.ts";
 import { balanceOf } from "./walk.ts";
@@ -74,11 +75,26 @@ export interface Draw {
   readonly text: string;
 }
 
+/**
+ * A section ao draws in its closing stream, a stamp's or an answer's: its font, whether that is a font the page draws
+ * with already, and its marked section with its text set in the font the page's resources name `font`.
+ */
+export interface Mark {
+  readonly font: DrawFont;
+  readonly kept: boolean;
+  readonly section: (font: string) => string;
+}
+
+/** The text matrix that sets a run's baseline from the display point (x, y), in the page's user space. */
+export function textMatrix(page: PageModel, x: number, y: number): string {
+  const [ox, oy] = userPoint(page, x, y);
+  const [rx, ry] = userPoint(page, x + 1, y);
+  const [ux, uy] = userPoint(page, x, y - 1);
+  return [rx - ox, ry - oy, ux - ox, uy - oy, ox, oy].map(num).join(" ");
+}
+
 /** One drawn stamp's section, in the page's user space whatever the page's turn. */
 function section(page: PageModel, d: Draw, font: string): string {
-  const [ox, oy] = userPoint(page, d.box.x0, d.box.top + d.base);
-  const [rx, ry] = userPoint(page, d.box.x0 + 1, d.box.top + d.base);
-  const [ux, uy] = userPoint(page, d.box.x0, d.box.top + d.base - 1);
   const { row, col } = partsOf(d.at);
   const attached = [
     row === "top" ? "/Top" : row === "bottom" ? "/Bottom" : "",
@@ -87,7 +103,7 @@ function section(page: PageModel, d: Draw, font: string): string {
   const subtype = row === "top" ? " /Subtype /Header" : row === "bottom" ? " /Subtype /Footer" : "";
   const where = attached.length === 0 ? "" : ` /Attached [${attached.join(" ")}]`;
   const bbox = userBox(page, d.box).map(num).join(" ");
-  const tm = [rx - ox, ry - oy, ux - ox, uy - oy, ox, oy].map(num).join(" ");
+  const tm = textMatrix(page, d.box.x0, d.box.top + d.base);
   const codes = stringOf(d.font, d.font.encode(d.text).codes);
   return [
     `/Artifact <</Type /Pagination${subtype}${where} /BBox [${bbox}]>> BDC`,
@@ -95,6 +111,13 @@ function section(page: PageModel, d: Draw, font: string): string {
     "EMC",
   ].join("\n");
 }
+
+/** A stamp to draw as the mark of its section. */
+export const stampMark = (page: PageModel, d: Draw): Mark => ({
+  font: d.font,
+  kept: d.kept,
+  section: (font) => section(page, d, font),
+});
 
 /** Byte parts joined, each after a line break but the first, with a line break at the end. */
 function lines(parts: readonly Uint8Array[]): Uint8Array {
@@ -155,15 +178,15 @@ const sameEntries = (a: PdfDict, b: PdfDict): boolean =>
     return w !== undefined && sameValue(v, w);
   });
 
-/** The page's /Font entries with the fonts the draws name, and the name each draw's font has there. */
+/** The page's /Font entries with the fonts the marks name, and the name each mark's font has there. */
 function fontsFor(
   doc: ObjectDoc,
   resources: PdfValue | null,
-  draws: readonly Draw[],
+  draws: readonly Mark[],
   helvetica: () => ObjRef,
-): { readonly fonts: Map<string, PdfValue>; readonly named: Map<Draw, string> } {
+): { readonly fonts: Map<string, PdfValue>; readonly named: Map<Mark, string> } {
   const fonts = new Map(dictOf(at(doc, resources, "Font")) ?? []);
-  const named = new Map<Draw, string>();
+  const named = new Map<Mark, string>();
   const free = (stem: string): string => {
     let k = 0;
     while (fonts.has(k === 0 ? stem : `${stem}${k}`)) k++;
@@ -210,8 +233,11 @@ function withFonts(doc: ObjectDoc, page: PdfValue, resources: PdfValue | null, f
   return withKey(page, "Resources", pdfDict([...others, ["Font", pdfDict(fonts)]]));
 }
 
+/** A marked section the page's content holds: a stamp, or an answer of ao's, with its bytes where it is whole. */
+type Held = PageStamp | PageAnswer;
+
 /**
- * The page dictionary `value` once `cuts` are taken out of its content and `draws` are drawn; `resources` are the ones
+ * The page dictionary `value` once `cuts` are taken out of its content and `marks` are drawn; `resources` are the ones
  * it draws with, its own or inherited.
  */
 export function pageAfter(
@@ -219,16 +245,17 @@ export function pageAfter(
   page: PageModel,
   value: PdfValue,
   resources: PdfValue | null,
-  change: { readonly cuts: readonly PageStamp[]; readonly draws: readonly Draw[] },
+  change: { readonly cuts: readonly Held[]; readonly marks: readonly Mark[] },
   make: NewObjects,
 ): PdfValue {
-  const gone = new Set(change.cuts);
+  const gone = new Set<Held>(change.cuts);
   const kept: Uint8Array[] = [];
   const own: { readonly ref: PdfValue; readonly data: Uint8Array }[] = [];
   let opening: PdfValue | null = null;
+  const held: readonly Held[] = [...page.stamps, ...page.answers];
   for (const c of contentsOf(doc, value)) {
     const ours = oursOf(doc, c);
-    const here = page.stamps.flatMap((s) =>
+    const here = held.flatMap((s) =>
       s.in !== null && c.t === "ref" && s.in.stream === c.v ? [{ s, in: s.in }] : [],
     );
     if (ours === "Open") opening = c;
@@ -245,11 +272,8 @@ export function pageAfter(
     const copy = make.stream(pdfStream([["Filter", pdfName("FlateDecode")]], zlibSync(data)));
     own.push({ ref: pdfRef(copy), data });
   }
-  const { fonts, named } = fontsFor(doc, resources, change.draws, make.helvetica);
-  const drawn = [
-    ...kept,
-    ...change.draws.map((d) => latin1Bytes(section(page, d, named.get(d) ?? ""))),
-  ];
+  const { fonts, named } = fontsFor(doc, resources, change.marks, make.helvetica);
+  const drawn = [...kept, ...change.marks.map((m) => latin1Bytes(m.section(named.get(m) ?? "")))];
   let list = own.map((o) => o.ref);
   if (drawn.length > 0) {
     // Closed in the reverse of the order the page opened them, then ao's own "q".

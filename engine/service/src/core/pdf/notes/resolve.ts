@@ -13,7 +13,13 @@ import type {
 } from "@agentic-office/contracts";
 import { PDF_MAX_OPS } from "@agentic-office/contracts";
 import { foldLookalikes } from "@agentic-office/contracts/fold";
-import { checkAnchor, type NotePlace, type PdfOp, type Rect } from "@agentic-office/types";
+import {
+  checkAnchor,
+  type NotePlace,
+  type PageKey,
+  type PdfOp,
+  type Rect,
+} from "@agentic-office/types";
 import { forbiddenFor } from "../fill/plan.ts";
 import { byField } from "../fill/resolve.ts";
 import type { PageModel, PdfModel, TextLine } from "../read/index.ts";
@@ -193,8 +199,46 @@ function quoted(model: PdfModel, q: QuoteInput): Hit | RefusalReason {
 
 type ItemOp = { op: PdfOp; note: PdfReceiptNote | null } | RefusalReason;
 
+/** The answer ao wrote into a place a page prints for one, by the place's anchor; null for any other anchor. */
+function answerAt(
+  model: PdfModel,
+  given: string,
+): { readonly page: PageKey; readonly place: number; readonly text: string | null } | null {
+  const parsed = checkAnchor(given.replace(/^\{|\}$/gu, ""));
+  const at = parsed.ok ? placeAnchored(model, parsed.anchor) : null;
+  if (at?.place === undefined) return null;
+  const place = at.place;
+  const page = model.pages.find((p) => p.key === at.page);
+  const text = page?.answers.find((a) => a.place === place)?.text ?? null;
+  return { page: at.page, place, text };
+}
+
+/** The answer written into a place taken out, named by the place's anchor, its text's start as `expect`. */
+function unanswered(model: PdfModel, item: PdfAnnotateItem, i: number): ItemOp | null {
+  const a = answerAt(model, item.remove ?? "");
+  if (a === null) return null;
+  if (a.text === null)
+    return issue(
+      i,
+      "remove",
+      "names a place with no answer written in it",
+      "the anchor of a place that holds one",
+    );
+  if (!flat(a.text).startsWith(flat(item.expect ?? "")))
+    return issue(
+      i,
+      "expect",
+      `is not the start of the place's answer, "${a.text}"`,
+      "its answer's start",
+    );
+  const op = { op: "answer", page: a.page, place: a.place, text: null, was: a.text } as const;
+  return { op, note: null };
+}
+
 /** A change or a removal of a note the turn's base holds, named by its anchor, its text's start as `expect`. */
 function changeOrRemove(model: PdfModel, base: PdfModel, item: PdfAnnotateItem, i: number): ItemOp {
+  const answer = unanswered(model, item, i);
+  if (answer !== null) return answer;
   const n = noteNamed(model, (item.remove ?? item.change ?? "").replace(/^\{|\}$/gu, ""));
   if ("code" in n) return n;
   if (!base.notes.some((b) => b.ref === n.ref))
@@ -286,12 +330,28 @@ function spotOn(
   return { page: page.key, x: Math.max(0, w - 44), top, words: [], quoted: "" };
 }
 
-/** A new note on a field or beside another note, named by anchor, at quoted words of a page, or at a spot of one. */
-function added(model: PdfModel, item: PdfAnnotateItem, i: number, view: PdfViewSwitches): ItemOp {
+/**
+ * A new note on a field or beside another note, named by anchor, at quoted words of a page, or at a spot of one. A
+ * printed note in a place a page prints for an answer is the answer, written into the page in place of the one ao wrote
+ * there where the file takes a change to its pages' content (`inPage`), else a note typed onto the page, which keeps
+ * a signature that covers the pages valid.
+ */
+function added(
+  model: PdfModel,
+  item: PdfAnnotateItem,
+  i: number,
+  view: PdfViewSwitches,
+  inPage: boolean,
+): ItemOp {
   if (item.note === undefined) return issue(i, "note", "is missing", "the note's text");
   const printed = item.printed === true;
   const unfit = printed ? printable(model, item.note, i) : null;
   if (unfit !== null) return unfit;
+  const answer = printed && inPage && item.field !== undefined ? answerAt(model, item.field) : null;
+  if (answer !== null) {
+    const { page, place, text: was } = answer;
+    return { op: { op: "answer", page, place, text: item.note, was }, note: null };
+  }
   const beside = item.field === undefined ? null : besideNote(model, item.field);
   if (beside !== null)
     return { op: { op: "note", on: beside, text: item.note, printed }, note: null };
@@ -325,6 +385,7 @@ function itemOp(
   i: number,
   view: PdfViewSwitches,
 ): ItemOp {
+  const inPage = forbiddenFor(base, "text") === null;
   if (item.stamp !== undefined || item.unstamp !== undefined) {
     const { stamp, unstamp, ...rest } = item;
     if (Object.keys(rest).length > 0 || (stamp !== undefined && unstamp !== undefined))
@@ -351,7 +412,7 @@ function itemOp(
   if (item.reply !== undefined) return replyTo(model, base, item, item.reply, i);
   return item.remove !== undefined || item.change !== undefined
     ? changeOrRemove(model, base, item, i)
-    : added(model, item, i, view);
+    : added(model, item, i, view, inPage);
 }
 
 /** A reply to a note the turn's base holds, of any author, with its text. */

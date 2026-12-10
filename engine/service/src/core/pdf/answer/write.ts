@@ -1,0 +1,104 @@
+// The answers a turn writes into the places its pages print for them, as part of the page: each a section under ao's
+// answer tag in ao's own closing stream (stamp/page.ts), naming its place's box as /BBox and holding the answer as
+// /ActualText, its text laid out as a person filling the form writes it (notes/inside.ts), in ao's Helvetica, black,
+// a tick a typed cross. So it prints in every viewer and cannot be dragged off, and ao reads it back as its place's
+// value (read.ts). An answer replaces the one ao wrote in its place; one taken out leaves the place as it was.
+import type { OpId, PageKey } from "@agentic-office/types";
+import { literalOf, num, stringOf } from "../fill/appearance.ts";
+import { textBytes } from "../fill/text-bytes.ts";
+import type { ObjectDoc } from "../objects/index.ts";
+import type { PageAnswer, PageModel, PagePlace, PdfModel } from "../read/index.ts";
+import { insideLayout, insideRuns, tickSize, type InsideLayout } from "../notes/inside.ts";
+import type { NoteStep } from "../notes/marks.ts";
+import { printedFont } from "../notes/printed.ts";
+import { userBox } from "../notes/space.ts";
+import { textMatrix, type Mark } from "../stamp/page.ts";
+import { ANSWER_TAG } from "../stamp/walk.ts";
+
+/** An answer the turn wrote, changed or took out, for the receipt: its place, its text and how it is laid out there. */
+export interface AnswerBuilt {
+  readonly op: OpId;
+  readonly page: PageKey;
+  readonly place: number;
+  readonly change: "added" | "changed" | "removed";
+  /** Its text after the turn; before it, for a removal. */
+  readonly text: string;
+  /** How it is laid out in its place; null for a removal. */
+  readonly laid: InsideLayout | null;
+}
+
+/** The turn's answers as sections to cut from its pages and marks to draw on them. */
+export interface AnswerPlan {
+  readonly cuts: ReadonlySet<PageAnswer>;
+  readonly marks: ReadonlyMap<PageKey, readonly Mark[]>;
+  readonly built: readonly AnswerBuilt[];
+}
+
+type AnswerStep = NoteStep & { readonly note: Extract<NoteStep["note"], { op: "answer" }> };
+const isAnswer = (s: NoteStep): s is AnswerStep => s.note.op === "answer";
+
+/** An answer's section: its place and box, its text as /ActualText, and each run of it in the page's user space. */
+function answerMark(
+  doc: ObjectDoc,
+  page: PageModel,
+  k: number,
+  place: PagePlace,
+  text: string,
+  laid: InsideLayout,
+): Mark {
+  const font = printedFont(doc);
+  const size = laid.kind === "tick" ? tickSize(place) : laid.size;
+  const r = place.rect;
+  const runs = insideRuns(font, place, laid).map(
+    (u) =>
+      `${textMatrix(page, r.x0 + u.x, r.bottom - u.y)} Tm ${stringOf(font, font.encode(u.text).codes)} Tj`,
+  );
+  const box = userBox(page, r).map(num).join(" ");
+  const actual = literalOf([...textBytes(text)]);
+  return {
+    font,
+    kept: false,
+    section: (name) =>
+      [
+        `/${ANSWER_TAG} <</Place ${k} /BBox [${box}] /ActualText ${actual}>> BDC`,
+        `BT /${name} ${num(size)} Tf 0 g`,
+        ...runs,
+        "ET",
+        "EMC",
+      ].join("\n"),
+  };
+}
+
+/**
+ * The turn's answers on its base: the last op of each place wins, the base's answer there cut. A place the base does
+ * not print, or a text its place does not hold, is a fault here: the call's checks refuse it first.
+ */
+export function planAnswers(
+  doc: ObjectDoc,
+  model: PdfModel,
+  steps: readonly NoteStep[],
+): AnswerPlan | string {
+  const last = new Map<string, AnswerStep>();
+  for (const s of steps.filter(isAnswer)) last.set(`${s.note.page} ${s.note.place}`, s);
+  const cuts = new Set<PageAnswer>();
+  const marks = new Map<PageKey, Mark[]>();
+  const built: AnswerBuilt[] = [];
+  for (const s of last.values()) {
+    const { page: key, place: k, text } = s.note;
+    const page = model.pages.find((p) => p.key === key);
+    const place = page?.places[k];
+    if (page === undefined || place === undefined) return `no place ${k} on page ${key}`;
+    const old = page.answers.find((a) => a.place === k);
+    if (old !== undefined) cuts.add(old);
+    const base = { op: s.op, page: key, place: k };
+    if (text === null) {
+      built.push({ ...base, change: "removed", text: old?.text ?? "", laid: null });
+      continue;
+    }
+    const laid = insideLayout(doc, place, text);
+    if ("max" in laid) return `the answer for place ${k} on page ${key} does not fit it`;
+    marks.set(key, [...(marks.get(key) ?? []), answerMark(doc, page, k, place, text, laid)]);
+    built.push({ ...base, change: old === undefined ? "added" : "changed", text, laid });
+  }
+  return { cuts, marks, built };
+}

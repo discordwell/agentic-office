@@ -54,6 +54,8 @@ export interface FillApplied {
   readonly moved: NotesBuilt["moved"];
   /** Each stamp printed or taken out, and where it went. */
   readonly stamped: NotesBuilt["stamped"];
+  /** Each answer written into, changed in or taken out of a place a page prints for it. */
+  readonly answered: NotesBuilt["answered"];
 }
 
 const pageOf = (model: PdfModel, f: FieldModel): number =>
@@ -258,6 +260,7 @@ export function fillPdf(
   let noted: FillApplied["noted"] = [];
   let moved: FillApplied["moved"] = [];
   let stamped: FillApplied["stamped"] = [];
+  let answered: FillApplied["answered"] = [];
   let unplaced: Unplaced["unplaced"] | null = null;
   const more: MoreChanges | null =
     notes.all.length === 0
@@ -272,6 +275,7 @@ export function fillPdf(
           noted = r.added;
           moved = r.moved;
           stamped = r.stamped;
+          answered = r.answered;
           return { changes: r.changes, notes: r.effect };
         };
   const forbidden = foreignEdit(cx, notes.sent) ?? overflowing(cx, notes.sent);
@@ -304,5 +308,6 @@ export function fillPdf(
     noted,
     moved,
     stamped,
+    answered,
   };
 }

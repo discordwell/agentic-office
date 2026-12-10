@@ -237,12 +237,21 @@ function noteLines(f: SaveFacts, a: PdfApplied): string[] {
       const where = n.on === null ? `on page ${n.page}` : `on page ${n.page}, on ${short(n.on)}`;
       return `notes.md${line === null ? "" : ` line ${line}`}: a ${n.kind} ${CHANGE[n.change]} ${where}${place}`;
     }),
+    // An answer written into the page, by its place's line.
+    ...a.answers.map(
+      (x) =>
+        `${named(f, x.place)}: ${placeValues(f, x.place, x)}${x.laid === null ? "" : `; ${x.laid}`}`,
+    ),
     ...signed,
   ];
 }
 
-/** A printed place's value before and after a save wrote, changed or took out the note written in it. */
-function placeValues(f: SaveFacts, anchor: string, n: PdfApplied["annotations"][number]): string {
+/** A printed place's value before and after a save wrote, changed or took out the answer or the note written in it. */
+function placeValues(
+  f: SaveFacts,
+  anchor: string,
+  n: { readonly change: string; readonly text: string | null },
+): string {
   const e = f.entries.find((x) => x.anchor === anchor);
   const box = e?.kind === "box";
   const was = box ? (e.value === "" ? "unchecked" : e.value) : `"${short(e?.value ?? "")}"`;
@@ -364,7 +373,8 @@ function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): s
       ? `Not saved: no line of ${f.name}'s folder could be written, and the file is as it was.`
       : `Nothing was written: no line of ${f.name}'s folder asks for a change.`;
   const fields = f.fills.applied?.fields.filter((x) => !x.skipped).length ?? 0;
-  const all = f.notes.applied?.annotations.length ?? 0;
+  const applied = f.notes.applied;
+  const all = (applied?.annotations.length ?? 0) + (applied?.answers.length ?? 0);
   const places = f.notes.sent.slice(0, all).filter((s) => s.place !== null).length;
   // A stamp whose pages already read as asked printed nothing.
   const stamps = (f.stamps.applied?.stamps ?? []).filter((s) => s.pages.length > 0).length;

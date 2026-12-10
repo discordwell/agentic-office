@@ -38,6 +38,7 @@ import {
   type PageNode,
 } from "./pages.ts";
 import { nameRepeats } from "./repeats.ts";
+import { placedAnswers } from "../answer/read.ts";
 import { earlierRead, keepReads } from "./reuse.ts";
 import { revisionsOf } from "./revisions.ts";
 import { readScripts } from "./scripts.ts";
@@ -219,6 +220,8 @@ export async function readPdf(
     // Given with their anchors after the boxes', below.
     places: [],
     stamps: r.stamps,
+    // Given their places with the places, below.
+    answers: r.answers,
     widgets: widgets.byPage[i] ?? [],
     // The form area is keyed one past the page's last block, so its anchor is kept as a block's is.
     formArea:
@@ -253,15 +256,15 @@ export async function readPdf(
   const pages =
     fields.length > 0
       ? boxed
-      : boxed.map((p, i) => ({
-          ...p,
-          places: placesOf(reads[i]?.strokes ?? [], reads[i]?.seen ?? [], body).map(
+      : boxed.map((p, i) => {
+          const places = placesOf(reads[i]?.strokes ?? [], reads[i]?.seen ?? [], body).map(
             (found, place) => ({
               ...found,
               anchor: anchors.anchorOf({ kind: "place", page: p.key, place }),
             }),
-          ),
-        }));
+          );
+          return { ...p, places, answers: placedAnswers(p.answers, places) };
+        });
   const revisions = revisionsOf(doc, signatures);
   const hidden: PdfHiddenFact[] = [
     ...widgets.hidden,

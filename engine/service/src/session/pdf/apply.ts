@@ -103,8 +103,8 @@ const hidden = (f: FieldModel): boolean =>
   (f.defaultValue === null || JSON.stringify(f.defaultValue) !== JSON.stringify(f.value));
 
 /**
- * The fields the turn's update gives a new value where they held one, and whether it changes or removes a note or takes
- * out a stamp.
+ * The fields the turn's update gives a new value where they held one, and whether it changes or removes a note, takes
+ * out a stamp, or writes over or takes out an answer written into a page.
  */
 export function replacedBy(
   applied: FillApplied,
@@ -114,7 +114,11 @@ export function replacedBy(
   return {
     fields: fields.map((f) => f.anchor),
     notes: notes.some(
-      (s) => s.note.op === "edit_note" || s.note.op === "remove_note" || s.note.op === "unstamp",
+      (s) =>
+        s.note.op === "edit_note" ||
+        s.note.op === "remove_note" ||
+        s.note.op === "unstamp" ||
+        (s.note.op === "answer" && s.note.was !== null),
     ),
   };
 }

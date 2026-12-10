@@ -40,13 +40,17 @@ export interface Run {
 }
 
 /**
- * One pagination section of the content: where it starts and ends, by stream and byte, the page edges its /Attached
- * names (Top, Bottom, Left, Right), and what it draws.
+ * One marked section of the content ao reads: a pagination artifact, or an answer ao wrote in a place a page prints
+ * for one (core/pdf/answer); where it starts and ends, by stream and byte, the page edges its /Attached names (Top,
+ * Bottom, Left, Right), an answer's properties, and what it draws.
  */
 export interface Section {
+  readonly tag: "pagination" | "answer";
   readonly start: { readonly stream: number; readonly at: number };
   end: { readonly stream: number; readonly at: number } | null;
   readonly attached: readonly string[];
+  /** An answer's /BBox, the place's box in user space, and its /ActualText, the answer's own text. */
+  readonly answer: { readonly box: readonly number[]; readonly text: Uint8Array | null } | null;
   readonly runs: Run[];
   /** It paints a path, an image or a shading, or shows text no one can see or no font of it reads. */
   painted: boolean;
@@ -86,6 +90,33 @@ const lastName = (ops: readonly Token[]): string | null => {
   const t = ops.at(-1);
   return t?.t === "name" ? t.v : null;
 };
+
+/** The tag ao writes an answer under, in a place a page prints for one: a tag of its own (core/pdf/answer). */
+export const ANSWER_TAG = "AOAnswer";
+
+/** An answer's properties as its BDC writes them inline: /BBox's numbers and /ActualText's bytes. */
+function answerOf(ops: readonly Token[]): NonNullable<Section["answer"]> {
+  const after = (key: string): Token | undefined => {
+    const k = ops.findIndex((t) => t.t === "name" && t.v === key);
+    return k < 0 ? undefined : ops[k + 1];
+  };
+  const box = after("BBox");
+  const text = after("ActualText");
+  return {
+    box: box?.t === "array" ? box.v.flatMap((t) => (t.t === "num" ? [t.v] : [])) : [],
+    text: text?.t === "str" ? text.v : null,
+  };
+}
+
+/** The section a BDC opens that ao reads: a pagination artifact or an answer of ao's; null for any other. */
+function tagOf(
+  doc: ObjectDoc,
+  ops: readonly Token[],
+  resources: PdfValue | null,
+): Section["tag"] | null {
+  if (ops[0]?.t === "name" && ops[0].v === ANSWER_TAG) return "answer";
+  return isPagination(doc, ops, resources) ? "pagination" : null;
+}
 
 /** Whether a BDC's operands mark a pagination artifact: inline, or as a property list of the resources. */
 function isPagination(doc: ObjectDoc, ops: readonly Token[], resources: PdfValue | null): boolean {
@@ -256,11 +287,14 @@ function operate(
   } else if (PAINT.has(op)) {
     if (w.open !== null) w.open.painted = true;
   } else if (stream >= 0 && (op === "BDC" || op === "BMC")) {
-    if (w.depth === 0 && op === "BDC" && isPagination(w.doc, tokens, w.resources))
+    const tag = w.depth === 0 && op === "BDC" ? tagOf(w.doc, tokens, w.resources) : null;
+    if (tag !== null)
       w.open = {
+        tag,
         start: { stream, at: ops[0]?.at ?? 0 },
         end: null,
-        attached: attachedOf(w.doc, tokens, w.resources),
+        attached: tag === "pagination" ? attachedOf(w.doc, tokens, w.resources) : [],
+        answer: tag === "answer" ? answerOf(tokens) : null,
         runs: [],
         painted: false,
       };
@@ -288,6 +322,7 @@ function walkTokens(w: Walk, tokens: readonly PlacedToken[], stream: number, dep
 }
 
 const PAGINATION = new TextEncoder().encode("Pagination");
+const ANSWER = new TextEncoder().encode(ANSWER_TAG);
 
 /** Whether `data` holds the bytes of `word`. */
 function holds(data: Uint8Array, word: Uint8Array): boolean {
@@ -297,8 +332,8 @@ function holds(data: Uint8Array, word: Uint8Array): boolean {
 }
 
 /**
- * The pagination sections of a page's content, its streams `streams` drawn in order with `resources`. A page whose
- * content and property lists name no pagination artifact is not walked.
+ * The pagination sections and ao's answers of a page's content, its streams `streams` drawn in order with
+ * `resources`. A page whose content and property lists name neither is not walked.
  */
 export function sectionsOf(
   doc: ObjectDoc,
@@ -310,7 +345,9 @@ export function sectionsOf(
   const named = [...(properties?.values() ?? [])].some(
     (p) => nameOf(at(doc, p, "Type")) === "Pagination",
   );
-  if (!named && !data.some((d) => d instanceof Uint8Array && holds(d, PAGINATION))) return [];
+  const marked = (d: unknown): boolean =>
+    d instanceof Uint8Array && (holds(d, PAGINATION) || holds(d, ANSWER));
+  if (!named && !data.some(marked)) return [];
   const state: State = {
     ctm: IDENTITY,
     font: null,

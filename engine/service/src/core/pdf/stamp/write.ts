@@ -17,7 +17,8 @@ import {
 import { pageTree, type PageStamp, type PdfModel } from "../read/index.ts";
 import type { NoteStep } from "../notes/marks.ts";
 import { printedFont } from "../notes/printed.ts";
-import { openingStream, pageAfter, type Draw } from "./page.ts";
+import { planAnswers, type AnswerBuilt, type AnswerPlan } from "../answer/write.ts";
+import { openingStream, pageAfter, stampMark, type Draw } from "./page.ts";
 import { faultAt, moveOf, placeStamp } from "./place.ts";
 import { partsOf } from "./read.ts";
 
@@ -210,24 +211,29 @@ function stampOne(
   });
 }
 
-export interface StampsBuilt {
+export interface PageMarksBuilt {
   readonly changes: ObjectChange[];
   readonly stamped: readonly StampBuilt[];
+  readonly answered: readonly AnswerBuilt[];
 }
 
 /**
- * The turn's stamps on its base, the first of their new objects being the `k`th new object of the update, over the
- * notes' `changes`: a page whose /Annots the notes write takes the stamp's keys in the same change.
+ * The turn's stamps and answers on its base (core/pdf/answer), the first of their new objects being the `k`th new
+ * object of the update, over the notes' `changes`: a page whose /Annots the notes write takes their keys in the same
+ * change.
  */
-export function buildStamps(
+export function buildPageMarks(
   doc: ObjectDoc,
   model: PdfModel,
   steps: readonly NoteStep[],
   k: number,
   changes: readonly ObjectChange[],
-): StampsBuilt | string {
+): PageMarksBuilt | string {
+  const answers = planAnswers(doc, model, steps);
+  if (typeof answers === "string") return answers;
   const ours = steps.filter(isStamp);
-  if (ours.length === 0) return { changes: [...changes], stamped: [] };
+  if (ours.length === 0 && answers.built.length === 0)
+    return { changes: [...changes], stamped: [], answered: [] };
   const no = (key: PageKey): number => model.pages.findIndex((x) => x.key === key) + 1;
   const plan: Plan = { gone: new Set(), draws: new Map(), stamped: [] };
   const outs: Out[] = [];
@@ -262,14 +268,23 @@ export function buildStamps(
       checks: cut.map(([key, x]) => ({ key, text: x.text, rect: x.rect, size: x.size })),
     });
   }
-  return { changes: written(doc, model, { k, changes, plan }), stamped: plan.stamped };
+  return {
+    changes: written(doc, model, { k, changes, plan, answers }),
+    stamped: plan.stamped,
+    answered: answers.built,
+  };
 }
 
-/** The objects: each page the turn's stamps change, then the new streams and fonts they draw. */
+/** The objects: each page the turn's stamps and answers change, then the new streams and fonts they draw. */
 function written(
   doc: ObjectDoc,
   model: PdfModel,
-  p: { readonly k: number; readonly changes: readonly ObjectChange[]; readonly plan: Plan },
+  p: {
+    readonly k: number;
+    readonly changes: readonly ObjectChange[];
+    readonly plan: Plan;
+    readonly answers: AnswerPlan;
+  },
 ): ObjectChange[] {
   const out = [...p.changes];
   const fresh: ObjectChange[] = [];
@@ -285,14 +300,20 @@ function written(
   const make = { stream: next, opening: once(openingStream), helvetica: once(() => HELVETICA) };
   const nodes = new Map(pageTree(doc).map((n) => [n.ref, n]));
   for (const page of model.pages) {
-    const draws = p.plan.draws.get(page.key) ?? [];
-    const cuts = page.stamps.filter((s) => p.plan.gone.has(s));
-    if (draws.length === 0 && cuts.length === 0) continue;
+    const marks = [
+      ...(p.plan.draws.get(page.key) ?? []).map((d) => stampMark(page, d)),
+      ...(p.answers.marks.get(page.key) ?? []),
+    ];
+    const cuts = [
+      ...page.stamps.filter((s) => p.plan.gone.has(s)),
+      ...page.answers.filter((a) => p.answers.cuts.has(a)),
+    ];
+    if (marks.length === 0 && cuts.length === 0) continue;
     const k = out.findIndex((c) => c.ref === page.ref);
     const value = out[k]?.value ?? doc.get(page.ref);
     if (value === null) continue;
     const resources = nodes.get(page.ref)?.resources ?? null;
-    const now = pageAfter(doc, page, value, resources, { cuts, draws }, make);
+    const now = pageAfter(doc, page, value, resources, { cuts, marks }, make);
     const change: ObjectChange = { ref: page.ref, value: now, why: "stamp" };
     if (k >= 0) out[k] = change;
     else out.push(change);

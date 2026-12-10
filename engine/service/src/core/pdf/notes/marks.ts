@@ -30,10 +30,13 @@ import type { PrintPlace } from "./printed-place.ts";
 import type { PrintedLayout } from "./printed.ts";
 import { answeredBox, replyMark } from "./reply.ts";
 
-/** The ops pdf.annotate sends: notes, and the stamps printed with them (core/pdf/stamp). */
+/**
+ * The ops pdf.annotate sends: notes, the stamps printed with them (core/pdf/stamp), and the answers written into the
+ * places a page prints for them (core/pdf/answer).
+ */
 export type NoteOp = Extract<
   PdfOp,
-  { readonly op: "note" | "edit_note" | "remove_note" | "reply" | "stamp" | "unstamp" }
+  { readonly op: "note" | "edit_note" | "remove_note" | "reply" | "stamp" | "unstamp" | "answer" }
 >;
 const NOTE_OPS: ReadonlySet<PdfOp["op"]> = new Set([
   "note",
@@ -42,6 +45,7 @@ const NOTE_OPS: ReadonlySet<PdfOp["op"]> = new Set([
   "reply",
   "stamp",
   "unstamp",
+  "answer",
 ]);
 export const isNoteOp = (o: PdfOp): o is NoteOp => NOTE_OPS.has(o.op);
 /** One note op of the turn, with the stamp of the turn that sent it: its author and date. */
