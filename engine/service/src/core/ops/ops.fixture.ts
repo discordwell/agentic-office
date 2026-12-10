@@ -41,7 +41,7 @@ import {
 } from "@agentic-office/contracts";
 
 export const STAMP: TurnStamp = {
-  author: "ao agent (Dana Okafor)",
+  author: "ao agent (Mara Holtby)",
   date: "2026-11-20T09:00:00Z",
 };
 export const ACTOR: ToolActor = { principal: "user-dana", kind: "agent", author: STAMP.author };

@@ -33,7 +33,7 @@ const VIEW: ViewContext = {
   name: "read.docx",
   draft: 0 as DraftRev,
   mode: "tracked",
-  viewer: { principal: "u", kind: "agent", author: "ao agent (Dana Okafor)" },
+  viewer: { principal: "u", kind: "agent", author: "ao agent (Mara Holtby)" },
   policy: {
     modeOf: () => "tracked",
     protectedParts: () => [],
@@ -61,7 +61,7 @@ function texts(parts: FixtureParts, scope: "body" | "fn" = "body"): TextBlock[] 
   );
 }
 
-const by = (id: number, author = "Priya Raman"): string =>
+const by = (id: number, author = "Talia Ferro"): string =>
   `w:id="${id}" w:author="${author}" w:date="2026-11-02T10:31:00Z"`;
 const fld = (type: string): string => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
 
@@ -137,17 +137,17 @@ describe("reading", () => {
       r("Fee "),
       `<w:ins ${by(1)}>${r("now ")}</w:ins>`,
       `<w:del ${by(2)}><w:r><w:delText>old </w:delText></w:r></w:del>`,
-      `<w:ins ${by(3)}><w:del ${by(4, "Sam Lee")}><w:r><w:delText>gone </w:delText></w:r></w:del></w:ins>`,
+      `<w:ins ${by(3)}><w:del ${by(4, "Jem Lee")}><w:r><w:delText>gone </w:delText></w:r></w:del></w:ins>`,
       `<w:moveTo ${by(5)}>${r("moved")}</w:moveTo>`,
     );
     const [b] = texts({ body });
     expect(b?.text).toBe("Fee now moved");
     expect(b?.pending.map((x) => `${x.key} ${x.kind} ${x.author} ${x.text}`)).toEqual([
-      "rev:1 insertion Priya Raman now ",
-      "rev:2 deletion Priya Raman old ",
-      "rev:3 insertion Priya Raman gone ",
-      "rev:4 deletion Sam Lee gone ",
-      "rev:5 move Priya Raman moved",
+      "rev:1 insertion Talia Ferro now ",
+      "rev:2 deletion Talia Ferro old ",
+      "rev:3 insertion Talia Ferro gone ",
+      "rev:4 deletion Jem Lee gone ",
+      "rev:5 move Talia Ferro moved",
     ]);
   });
 
@@ -215,7 +215,7 @@ describe("reading", () => {
       onRows: [
         [],
         [
-          ["row_deletion", "Priya Raman", "Gone"],
+          ["row_deletion", "Talia Ferro", "Gone"],
           ["row_insertion", "", "Added"],
         ],
       ],

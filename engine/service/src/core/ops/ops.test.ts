@@ -154,10 +154,10 @@ describe("insert_blocks and delete_blocks", () => {
 
 describe("refusals", () => {
   const field = `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${r("4")}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
-  const foreign = `<w:ins w:id="7" w:author="Priya Raman" w:date="2026-11-02T10:31:00Z">${r("the first ")}</w:ins>`;
+  const foreign = `<w:ins w:id="7" w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z">${r("the first ")}</w:ins>`;
   const cell = (text: string): string => `<w:tc>${p(r(text))}</w:tc>`;
   const table = `<w:tbl><w:tr>${cell("Cell one")}${cell("Cell two")}</w:tr></w:tbl>`;
-  const control = `<w:sdt><w:sdtContent>${r("Dana Okafor")}</w:sdtContent></w:sdt>`;
+  const control = `<w:sdt><w:sdtContent>${r("Mara Holtby")}</w:sdtContent></w:sdt>`;
   const simple = `<w:fldSimple w:instr=" NUMPAGES ">${r("2")}</w:fldSimple>`;
   const base = open({
     body: body(

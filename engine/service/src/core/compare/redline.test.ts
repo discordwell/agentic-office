@@ -13,13 +13,13 @@ import { elementRange } from "../xml/index.ts";
 import { body, lines, listOf, para, versions } from "./compare.fixture.ts";
 import { redline } from "./redline.ts";
 
-const STAMP: TurnStamp = { author: "Dana Okafor", date: "2026-11-21T08:00:00Z" };
+const STAMP: TurnStamp = { author: "Mara Holtby", date: "2026-11-21T08:00:00Z" };
 const H = "Section 4. Reporting deadlines";
 const P1 = "Clinics shall report Class A conditions within 24 hours.";
 const P2 = "Laboratories shall report positive results by the next business day.";
 const P3 = "Schools shall report clusters of three or more cases each week.";
 const T = "Questions go to the duty officer at the county office.";
-const FOREIGN = `<w:ins w:id="7" w:author="Priya Raman" w:date="2026-11-02T10:31:00Z">${r("the first ")}</w:ins>`;
+const FOREIGN = `<w:ins w:id="7" w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z">${r("the first ")}</w:ins>`;
 
 function written(a: DocState, b: DocState): Redline {
   const out = redline(a, b, STAMP);

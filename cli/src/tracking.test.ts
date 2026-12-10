@@ -9,7 +9,7 @@ import { mainXml, wordFile } from "./testing/word.ts";
 afterEach(removeCopies);
 
 const PENDING =
-  '<w:p><w:r><w:t xml:space="preserve">The gala was held on </w:t></w:r><w:ins w:id="1" w:author="Sam Reyes" w:date="2026-10-01T00:00:00Z"><w:r><w:t>Friday</w:t></w:r></w:ins><w:r><w:t xml:space="preserve"> at the pool.</w:t></w:r></w:p><w:p><w:r><w:t>Names were taken at the door.</w:t></w:r></w:p>';
+  '<w:p><w:r><w:t xml:space="preserve">The gala was held on </w:t></w:r><w:ins w:id="1" w:author="Jem Corso" w:date="2026-10-01T00:00:00Z"><w:r><w:t>Friday</w:t></w:r></w:ins><w:r><w:t xml:space="preserve"> at the pool.</w:t></w:r></w:p><w:p><w:r><w:t>Names were taken at the door.</w:t></w:r></w:p>';
 
 const readme = (file: string): string => readFileSync(join(`${file}.ao`, "README.md"), "utf8");
 const agentChanges = (file: string): number =>
@@ -37,7 +37,7 @@ describe("tracking", () => {
 
   it("a save that accepts more than a hundred pending changes leaves the folder readable", async () => {
     const one = (i: number): string =>
-      `<w:p><w:r><w:t xml:space="preserve">Item ${i} was </w:t></w:r><w:ins w:id="${i + 1}" w:author="Sam Reyes" w:date="2026-10-01T00:00:00Z"><w:r><w:t>moved</w:t></w:r></w:ins></w:p>`;
+      `<w:p><w:r><w:t xml:space="preserve">Item ${i} was </w:t></w:r><w:ins w:id="${i + 1}" w:author="Jem Corso" w:date="2026-10-01T00:00:00Z"><w:r><w:t>moved</w:t></w:r></w:ins></w:p>`;
     const file = wordFile("Report.docx", Array.from({ length: 101 }, (_, i) => one(i)).join(""));
     await runAo(["open", file], {});
     editBody(file, (lines) => lines.map((l) => l.replace(/^(\s*)↳ pending /u, "$1↳ accept ")));
@@ -50,7 +50,7 @@ describe("tracking", () => {
 
   it("accepting a paragraph mark's deletion joins the paragraphs and leaves the folder readable", async () => {
     const joined =
-      '<w:p><w:pPr><w:rPr><w:del w:id="5" w:author="Sam Reyes" w:date="2026-10-01T00:00:00Z"/></w:rPr></w:pPr><w:r><w:t xml:space="preserve">First half </w:t></w:r></w:p>';
+      '<w:p><w:pPr><w:rPr><w:del w:id="5" w:author="Jem Corso" w:date="2026-10-01T00:00:00Z"/></w:rPr></w:pPr><w:r><w:t xml:space="preserve">First half </w:t></w:r></w:p>';
     const file = wordFile("Report.docx", `${joined}<w:p><w:r><w:t>second half.</w:t></w:r></w:p>`);
     await runAo(["open", file], {});
     editBody(file, (lines) => lines.map((l) => l.replace(/^(\s*)↳ pending /u, "$1↳ accept ")));

@@ -83,13 +83,13 @@ describe("the inline parser", () => {
 
 describe("↳ lines read as what they say", () => {
   it("attach: a pending line, as written and turned to accept", () => {
-    const line = 'pending deletion by Priya Raman, 2026-11-02: "1 March"';
+    const line = 'pending deletion by Talia Ferro, 2026-11-02: "1 March"';
     expect(readAttach(line)).toEqual({
       k: "pending",
       verb: "pending",
       yours: false,
       kind: "deletion",
-      author: "Priya Raman",
+      author: "Talia Ferro",
       date: "2026-11-02",
       text: "1 March",
     });

@@ -99,11 +99,11 @@ describe("a table of contents", () => {
     const file = report(TEMPLATE);
     await runAo(["open", file], {});
     editBody(file, renamed);
-    const saved = await runAo(["save", file, "--track", "--author", "Dana Okafor"], {});
+    const saved = await runAo(["save", file, "--track", "--author", "Mara Holtby"], {});
     expect(saved.exit).toBe(0);
     const xml = mainXml(file);
-    expect(xml).toMatch(/<w:del [^>]*w:author="Dana Okafor"[^>]*>[^]*?\[Main heading\]/u);
-    expect(xml).toMatch(/<w:ins [^>]*w:author="Dana Okafor"[^>]*>[^]*?What we did/u);
+    expect(xml).toMatch(/<w:del [^>]*w:author="Mara Holtby"[^>]*>[^]*?\[Main heading\]/u);
+    expect(xml).toMatch(/<w:ins [^>]*w:author="Mara Holtby"[^>]*>[^]*?What we did/u);
   });
 
   it("leaves a table of contents that matches its headings as it is", async () => {

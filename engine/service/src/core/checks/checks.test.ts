@@ -14,7 +14,7 @@ import { anchorOf, applied, context, mainXml, open, STAMP } from "../ops/ops.fix
 import { docx, p, r } from "../wml/docx.fixture.ts";
 import { checkClaim, checkDraft, checkPackage, checkRoundTrip, claimsResult } from "./index.ts";
 
-const foreign = `<w:ins w:id="7" w:author="Priya Raman" w:date="2026-11-02T10:31:00Z">${r("the first ")}</w:ins>`;
+const foreign = `<w:ins w:id="7" w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z">${r("the first ")}</w:ins>`;
 const BODY = [
   p(r("Fee is $4.95 a month.")),
   p(r("The hearing is on "), foreign, r("Monday.")),
@@ -140,7 +140,7 @@ const plants: {
     results: () =>
       checkDraft(
         base,
-        planted(clean, (x) => x.replace('w:author="Priya Raman"', 'w:author="Someone Else"')),
+        planted(clean, (x) => x.replace('w:author="Talia Ferro"', 'w:author="Someone Else"')),
         [],
         ctx(),
       ),

@@ -89,7 +89,7 @@ describe("a hybrid form's calculations and unbound fields in ao's folder", () =>
       "Rate in cents": "70",
       "Miles driven": "40",
       "Tips paid": "12.00",
-      "Other names used": "Morgan Sample",
+      "Other names used": "Tamsin Sample",
     });
     const said = await runAo(["save", file], {});
     expect(said.text).toMatch(/Mileage owed, computed again: [^\n]*→ 28\.00/u);

@@ -84,14 +84,14 @@ describe("ao mcp on a Word file", () => {
   it("saves edits as tracked changes by the author open and save name, in a file that does not track", async () => {
     const file = wordFile("Notice.docx", "<w:p><w:r><w:t>Rent rises in May.</w:t></w:r></w:p>");
     const s = server();
-    await text(s, "open", { path: file, track: true, author: "Dana Okafor" });
+    await text(s, "open", { path: file, track: true, author: "Mara Holtby" });
     const body = join(`${file}.ao`, "body.md");
     writeFileSync(body, readFileSync(body, "utf8").replace("in May", "in June"));
-    await text(s, "save", { path: file, track: true, author: "Dana Okafor" });
+    await text(s, "save", { path: file, track: true, author: "Mara Holtby" });
     const xml = mainXml(file);
     expect({
-      inserted: /<w:ins\b[^>]*w:author="Dana Okafor"/u.test(xml),
-      deleted: /<w:del\b[^>]*w:author="Dana Okafor"/u.test(xml),
+      inserted: /<w:ins\b[^>]*w:author="Mara Holtby"/u.test(xml),
+      deleted: /<w:del\b[^>]*w:author="Mara Holtby"/u.test(xml),
     }).toEqual({ inserted: true, deleted: true });
   });
 });

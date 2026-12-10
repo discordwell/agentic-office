@@ -54,10 +54,10 @@ const WORDS = [
 ];
 export const text = (rnd: Rnd, max = 60): string =>
   Array.from({ length: 1 + int(rnd, max) }, () => pick(rnd, WORDS)).join(" ");
-const AGENT: ToolActor = { principal: "u", kind: "agent", author: "ao agent (Dana Okafor)" };
+const AGENT: ToolActor = { principal: "u", kind: "agent", author: "ao agent (Mara Holtby)" };
 const PEOPLE: readonly ToolActor[] = [
-  { principal: "u", kind: "person", author: "Dana Okafor" },
-  { principal: "v", kind: "person", author: "Priya Raman" },
+  { principal: "u", kind: "person", author: "Mara Holtby" },
+  { principal: "v", kind: "person", author: "Talia Ferro" },
 ];
 const place = (rnd: Rnd): Place => ({
   under: rnd() < 0.3 ? null : `${1 + int(rnd, 9)}. ${text(rnd, 4)}`,
@@ -190,7 +190,7 @@ export function reasonOf(code: RefusalCode, rnd: Rnd): RefusalReason {
       revision: {
         key: "rev:7" as RevisionKey,
         kind: "insertion",
-        author: "Priya Raman",
+        author: "Talia Ferro",
         date: "2026-11-02T10:31:00Z",
         yours: false,
         text: text(rnd, 30),
@@ -216,7 +216,7 @@ export function reasonOf(code: RefusalCode, rnd: Rnd): RefusalReason {
         {
           key: "rev:7" as RevisionKey,
           kind: "insertion",
-          author: "Priya Raman",
+          author: "Talia Ferro",
           text: text(rnd, 30),
         },
       ],

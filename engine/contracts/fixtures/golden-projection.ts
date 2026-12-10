@@ -105,7 +105,7 @@ export const GOLDEN_PROJECTION: Projection = {
     file: "file-1" as FileId,
     draft: 0 as DraftRev,
     mode: "tracked",
-    editAuthor: "ao agent (Dana Okafor)",
+    editAuthor: "ao agent (Mara Holtby)",
     changedSinceBase: [],
   },
   blocks: [
@@ -128,7 +128,7 @@ export const GOLDEN_PROJECTION: Projection = {
         {
           key: "rev:101" as RevisionKey,
           kind: "deletion",
-          author: "Priya Raman",
+          author: "Talia Ferro",
           date: "2026-11-02T10:31:00Z",
           yours: false,
           text: "1 March",
@@ -136,7 +136,7 @@ export const GOLDEN_PROJECTION: Projection = {
         {
           key: "rev:102" as RevisionKey,
           kind: "insertion",
-          author: "Priya Raman",
+          author: "Talia Ferro",
           date: "2026-11-02T10:31:00Z",
           yours: false,
           text: "1 April",

@@ -225,7 +225,7 @@ describe("refusals write nothing", () => {
   });
 
   test("another author's pending format change on the target is overlaps_foreign_revision", () => {
-    const pending = `<w:p><w:r><w:rPr><w:b/><w:rPrChange w:id="9" w:author="Priya Raman" w:date="2026-11-02T10:31:00Z"><w:rPr/></w:rPrChange></w:rPr><w:t>theirs</w:t></w:r></w:p>`;
+    const pending = `<w:p><w:r><w:rPr><w:b/><w:rPrChange w:id="9" w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z"><w:rPr/></w:rPrChange></w:rPr><w:t>theirs</w:t></w:r></w:p>`;
     const b = open({ body: pending, styles: STYLES });
     const a = anchorOf(b, "theirs");
     expect(apply(b, [{ op: "format_runs", anchor: a, italic: true }])).toMatchObject({

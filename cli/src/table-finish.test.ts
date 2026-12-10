@@ -73,7 +73,7 @@ describe("a table ao writes", () => {
     const file = wordFile("Rota.docx", [para("Who is on when."), para("Thanks.")].join(""));
     await saved(
       file,
-      inserted("Who is on when.", "| Day | Lead |", "| Monday | Priya |", "| Friday | Tomas |"),
+      inserted("Who is on when.", "| Day | Lead |", "| Monday | Talia |", "| Friday | Elias |"),
     );
     const [rows = []] = tablesOf(file);
     const fills = (rows[0] ?? []).map(fillOf);
@@ -161,8 +161,8 @@ describe("a table ao writes", () => {
         inserted(
           "Who is on.",
           "| [shaded 1F3864] Day | [shaded 1F3864] Lead |",
-          "| Monday | Priya |",
-          "| Friday | Tomas |",
+          "| Monday | Talia |",
+          "| Friday | Elias |",
         )(lines),
       ),
     );

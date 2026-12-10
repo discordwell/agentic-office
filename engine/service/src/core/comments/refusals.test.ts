@@ -21,7 +21,7 @@ const renderRefusalReason = (reason: RefusalReason): string =>
   reasonLines(reason)
     .map((l) => l.text)
     .join("\n");
-const theirs = `<w:ins w:id="7" w:author="Priya Raman" w:date="2026-11-02T10:31:00Z">${r("within 24 hours")}</w:ins>`;
+const theirs = `<w:ins w:id="7" w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z">${r("within 24 hours")}</w:ins>`;
 const base = openStories(
   storiesDocx({ thread: true, body: p(r("Report "), theirs, r(" each day.")) }),
 );
@@ -55,7 +55,7 @@ describe("a comment's span", () => {
       const block = textsOf(out.next, "body").find((b) => b.anchor === report);
       const ids = [
         ...(partText(out.next, "/word/document.xml") ?? "").matchAll(
-          /<w:ins w:id="(\d+)" w:author="Priya Raman"/gu,
+          /<w:ins w:id="(\d+)" w:author="Talia Ferro"/gu,
         ),
       ].map((m) => m[1]);
       const halves = new Set(ids).size === ids.length ? ids.length : 0;

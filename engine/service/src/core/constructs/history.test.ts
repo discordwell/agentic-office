@@ -49,7 +49,7 @@ const CONTROL: DocOp = {
   control: { tag: "t" },
 };
 const ENTRY: DocOp = { op: "set_custom_xml", namespace: CITE_NS, key: "b-2", value: "v" };
-const FILL: DocOp = { op: "fill_slot", by: "control", name: "name", text: "Rosa" };
+const FILL: DocOp = { op: "fill_slot", by: "control", name: "name", text: "Edda" };
 const OPS = [NOTE, LINK, CONTROL, ENTRY, FILL];
 
 const entry = (

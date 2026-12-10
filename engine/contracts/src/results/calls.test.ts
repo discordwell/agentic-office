@@ -195,7 +195,7 @@ const corrected: CorrectedCall[] = [
     input: { base: 2, formats: [{ action: "run", anchor: A, expect: "Lots", bold: true }] },
   },
   finishFix([
-    { anchor: A, now: "Dana's fee $7.40" },
+    { anchor: A, now: "Iris's fee $7.40" },
     { anchor: B, now: "" },
   ]),
 ];

@@ -14,24 +14,24 @@ import { p, r } from "../wml/docx.fixture.ts";
 import { applyOps } from "./apply.ts";
 import { anchorOf, applied, context, mainXml, open, reopen, STAMP, texts } from "./ops.fixture.ts";
 
-const PRIYA = 'w:author="Priya Raman" w:date="2026-11-02T10:31:00Z"';
+const TALIA = 'w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z"';
 const THEIRS = "rev:7" as RevisionKey;
 const inserted = open({
   body: p(
     r("Report "),
-    `<w:ins w:id="7" ${PRIYA}>${r("within 24 hours")}</w:ins>`,
+    `<w:ins w:id="7" ${TALIA}>${r("within 24 hours")}</w:ins>`,
     r(" each day."),
   ),
 });
 const deleted = open({
   body: p(
     r("Fees "),
-    `<w:del w:id="7" ${PRIYA}><w:r><w:delText>will </w:delText></w:r></w:del>`,
+    `<w:del w:id="7" ${TALIA}><w:r><w:delText>will </w:delText></w:r></w:del>`,
     r("rise now."),
   ),
 });
 
-const REVIEWER: TurnStamp = { author: "Sam Ortiz", date: "2026-11-24T09:00:00Z" };
+const REVIEWER: TurnStamp = { author: "Jem Ortiz", date: "2026-11-24T09:00:00Z" };
 const reviewer: ApplyContext = {
   ...context("tracked", 50),
   stamp: REVIEWER,
@@ -62,7 +62,7 @@ const textOf = (s: DocState): string =>
  * accepted, the halves are two changes, one each side of our words, as Word reads them. */
 const reviewTheirs = (s: DocState, choice: "accept" | "reject"): DocState =>
   revisionsOf(s.doc)
-    .entries.filter((e) => e.author === "Priya Raman")
+    .entries.filter((e) => e.author === "Talia Ferro")
     .reduce((x, e) => review(x, e.key, choice), s);
 
 /** Every pair of choices, theirs then ours and ours then theirs: one text each pair, whatever the order. */
@@ -91,7 +91,7 @@ function written(base: DocState, op: DocOp, theirText: string): Written {
   expect(verifyEffect(base, reopen(after), out.effect)).toEqual([]);
   const reg = revisionsOf(after.doc);
   const theirs = reg.byKey.get(THEIRS);
-  expect([theirs?.author, theirs?.text, theirs?.shape]).toEqual(["Priya Raman", theirText, null]);
+  expect([theirs?.author, theirs?.text, theirs?.shape]).toEqual(["Talia Ferro", theirText, null]);
   const ours = newRevisions(base.doc, after.doc);
   expect(ours.length).toBeGreaterThan(0);
   for (const e of ours)
@@ -130,7 +130,7 @@ const bold = (base: DocState, words: string, expect: string): DocOp => ({
 const INS = /<w:ins w:id="(\d+)" w:author="([^"]+)"/gu;
 /** The authors of the insertions in document order, one entry per w:ins element. */
 const insertions = (xml: string): string[] => [...xml.matchAll(INS)].map((m) => m[2] ?? "");
-const A = "Priya Raman";
+const A = "Talia Ferro";
 const B = STAMP.author;
 /** The agent's name as a pattern: it holds parentheses. */
 const OURS = B.replace(/[()]/gu, "\\$&");
@@ -144,7 +144,7 @@ describe("an edit inside another author's insertion: their insertion holds our d
     const w = written(inserted, edit(inserted, "Report", expect_, replace), "within 24 hours");
     expect(w.xml).toMatch(
       new RegExp(
-        `<w:ins w:id="7" ${PRIYA}>(?:(?!</w:ins>).)*<w:del [^>]*w:author="${OURS}"[^>]*>(?:(?!</w:del>).)*<w:delText xml:space="preserve"> ?${gone}`,
+        `<w:ins w:id="7" ${TALIA}>(?:(?!</w:ins>).)*<w:del [^>]*w:author="${OURS}"[^>]*>(?:(?!</w:del>).)*<w:delText xml:space="preserve"> ?${gone}`,
         "u",
       ),
     );
@@ -184,7 +184,7 @@ describe("a format of another author's inserted words: our w:rPrChange on their 
     const w = written(inserted, bold(inserted, "Report", words), "within 24 hours");
     expect(w.xml).toMatch(
       new RegExp(
-        `<w:ins w:id="7" ${PRIYA}>(?:(?!</w:ins>).)*<w:b/><w:rPrChange [^>]*w:author="${OURS}"`,
+        `<w:ins w:id="7" ${TALIA}>(?:(?!</w:ins>).)*<w:b/><w:rPrChange [^>]*w:author="${OURS}"`,
         "u",
       ),
     );
@@ -196,7 +196,7 @@ describe("beside another author's deletion: theirs stays theirs", () => {
   test("a replacement across it deletes the words on both sides and leaves their deletion as it was", () => {
     const w = written(deleted, edit(deleted, "Fees", "Fees rise", "Rates go"), "will ");
     expect(w.xml).toContain(
-      `<w:del w:id="7" ${PRIYA}><w:r><w:delText>will </w:delText></w:r></w:del>`,
+      `<w:del w:id="7" ${TALIA}><w:r><w:delText>will </w:delText></w:r></w:del>`,
     );
     expect(texts(w.after)[0]?.text).toBe("Rates go now.");
     bothOrders(w.after, w.ours);
@@ -205,7 +205,7 @@ describe("beside another author's deletion: theirs stays theirs", () => {
   test("an insertion where it sits goes beside it", () => {
     const w = written(deleted, edit(deleted, "Fees", "Fees rise", "Fees may rise"), "will ");
     expect(w.xml).toContain(
-      `<w:del w:id="7" ${PRIYA}><w:r><w:delText>will </w:delText></w:r></w:del>`,
+      `<w:del w:id="7" ${TALIA}><w:r><w:delText>will </w:delText></w:r></w:del>`,
     );
     bothOrders(w.after, w.ours);
   });
@@ -213,7 +213,7 @@ describe("beside another author's deletion: theirs stays theirs", () => {
   test("a format across it formats the words on both sides", () => {
     const w = written(deleted, bold(deleted, "Fees", "Fees rise"), "will ");
     expect(w.xml).toContain(
-      `<w:del w:id="7" ${PRIYA}><w:r><w:delText>will </w:delText></w:r></w:del>`,
+      `<w:del w:id="7" ${TALIA}><w:r><w:delText>will </w:delText></w:r></w:del>`,
     );
     expect(w.xml.match(/<w:rPrChange /gu)?.length).toBe(2);
     bothOrders(w.after, w.ours);

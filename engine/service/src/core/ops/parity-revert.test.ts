@@ -17,8 +17,8 @@ import { p, r } from "../wml/docx.fixture.ts";
 import { PARAGRAPH_BREAK } from "./diff.ts";
 import { anchorOf, context, open } from "./ops.fixture.ts";
 
-const PRIYA = 'w:author="Priya Raman" w:date="2026-11-02T10:31:00Z"';
-const theirs = `<w:ins w:id="7" ${PRIYA}>${r("within 24 hours")}</w:ins>`;
+const TALIA = 'w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z"';
+const theirs = `<w:ins w:id="7" ${TALIA}>${r("within 24 hours")}</w:ins>`;
 const bytes = (s: DocState): string => Buffer.from(savePackage(s.doc)).toString("base64");
 const entry = (op: number, source: DocOp, state: ProposalEntry["state"]): ProposalEntry => ({
   op: op as OpId,

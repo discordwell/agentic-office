@@ -8,8 +8,8 @@ import { body, para, versions } from "./compare.fixture.ts";
 import { compareDocs, openSide } from "./compare.ts";
 import { redline } from "./redline.ts";
 
-const STAMP: TurnStamp = { author: "Dana Okafor", date: "2026-11-21T08:00:00Z" };
-const by = 'w:author="Priya Raman" w:date="2026-11-02T10:31:00Z"';
+const STAMP: TurnStamp = { author: "Mara Holtby", date: "2026-11-21T08:00:00Z" };
+const by = 'w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z"';
 
 // The shapes core/revisions/read refuses: a revision with no author, and run revisions nested three deep.
 const SHAPES = [

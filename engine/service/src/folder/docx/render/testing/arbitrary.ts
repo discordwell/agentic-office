@@ -62,7 +62,7 @@ const ATOMS = [
   '⟦picture "Seal", alt text present⟧',
   '⟦hidden text: "x * [y]"⟧',
   "⟦page break⟧",
-  '⟦control "Ana Ruiz"⟧',
+  '⟦control "Ivo Saar"⟧',
   "⟦symbol F0E0 Wingdings⟧",
 ];
 const TARGETS = [

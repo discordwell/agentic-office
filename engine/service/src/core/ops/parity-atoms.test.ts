@@ -36,7 +36,7 @@ const ATOMS: readonly (readonly [string, string, string])[] = [
   ["a simple field", `<w:fldSimple w:instr=" NUMPAGES ">${r("2")}</w:fldSimple>`, "NUMPAGES"],
   [
     "an inline control",
-    `<w:sdt><w:sdtContent>${r("Dana Okafor")}</w:sdtContent></w:sdt>`,
+    `<w:sdt><w:sdtContent>${r("Mara Holtby")}</w:sdtContent></w:sdt>`,
     "<w:sdt>",
   ],
   ["a symbol", '<w:r><w:sym w:font="Wingdings" w:char="F0E0"/></w:r>', "<w:sym "],

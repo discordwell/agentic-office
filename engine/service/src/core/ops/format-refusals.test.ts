@@ -23,7 +23,7 @@ const STYLES =
 const NUMBERING =
   '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>' +
   '<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>';
-const PRIYA = 'w:author="Priya Raman" w:date="2026-11-02T10:31:00Z"';
+const TALIA = 'w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z"';
 const of = (body: string): DocState => open({ body, styles: STYLES, numbering: NUMBERING });
 
 /** The reason a call was refused, after proving it changed none of the package's bytes. */
@@ -105,8 +105,8 @@ describe("doc.format refuses as doc.edit does", () => {
       code: "unsafe_revision_shape",
       shape: "revision_without_author",
     });
-    const from = `<w:moveFromRangeStart w:id="7" w:name="m1" ${PRIYA}/><w:moveFrom w:id="8" ${PRIYA}>${r("moved words")}</w:moveFrom><w:moveFromRangeEnd w:id="7"/>`;
-    const to = `<w:moveToRangeStart w:id="10" w:name="m1" ${PRIYA}/><w:moveTo w:id="11" ${PRIYA}>${r("moved words")}</w:moveTo><w:moveToRangeEnd w:id="10"/>`;
+    const from = `<w:moveFromRangeStart w:id="7" w:name="m1" ${TALIA}/><w:moveFrom w:id="8" ${TALIA}>${r("moved words")}</w:moveFrom><w:moveFromRangeEnd w:id="7"/>`;
+    const to = `<w:moveToRangeStart w:id="10" w:name="m1" ${TALIA}/><w:moveTo w:id="11" ${TALIA}>${r("moved words")}</w:moveTo><w:moveToRangeEnd w:id="10"/>`;
     const m = of(p(r("Before "), from, r(" after.")) + p(r("Here are "), to, r(" now.")));
     expect(refused(m, [bold(anchorOf(m, "Here are"), "are moved")])).toMatchObject({
       code: "unsafe_revision_shape",
@@ -132,14 +132,14 @@ describe("another author's insertion or deletion under a format is written over"
   }
   const kept = (text: string, kind = "insertion"): unknown[] => [
     true,
-    "Priya Raman",
+    "Talia Ferro",
     kind,
     text,
     text,
   ];
 
   test("their inserted paragraph mark, for a style and for run formatting", () => {
-    const s = of(p(`<w:pPr><w:rPr><w:ins w:id="3" ${PRIYA}/></w:rPr></w:pPr>`, r("Split here.")));
+    const s = of(p(`<w:pPr><w:rPr><w:ins w:id="3" ${TALIA}/></w:rPr></w:pPr>`, r("Split here.")));
     const a = anchorOf(s, "Split here");
     expect(writes(s, [style(a)], "rev:3")).toEqual(kept("", "para_mark_insertion"));
     expect(writes(s, [bold(a)], "rev:3")).toEqual(kept("", "para_mark_insertion"));
@@ -147,7 +147,7 @@ describe("another author's insertion or deletion under a format is written over"
 
   test("their deleted paragraph mark", () => {
     const s = of(
-      p(`<w:pPr><w:rPr><w:del w:id="3" ${PRIYA}/></w:rPr></w:pPr>`, r("Joined ")) +
+      p(`<w:pPr><w:rPr><w:del w:id="3" ${TALIA}/></w:rPr></w:pPr>`, r("Joined ")) +
         p(r("to the next.")),
     );
     expect(writes(s, [style(anchorOf(s, "Joined"))], "rev:3")).toEqual(
@@ -157,7 +157,7 @@ describe("another author's insertion or deletion under a format is written over"
 
   test("text they inserted or deleted inside the span", () => {
     const ins = of(
-      p(r("Report "), `<w:ins w:id="4" ${PRIYA}>${r("within a day")}</w:ins>`, r(" now.")),
+      p(r("Report "), `<w:ins w:id="4" ${TALIA}>${r("within a day")}</w:ins>`, r(" now.")),
     );
     expect(writes(ins, [bold(anchorOf(ins, "Report"), "within a day now")], "rev:4")).toEqual(
       kept("within a day"),
@@ -165,7 +165,7 @@ describe("another author's insertion or deletion under a format is written over"
     const del = of(
       p(
         r("Report "),
-        `<w:del w:id="4" ${PRIYA}><w:r><w:delText>at once</w:delText></w:r></w:del>`,
+        `<w:del w:id="4" ${TALIA}><w:r><w:delText>at once</w:delText></w:r></w:del>`,
         r("now."),
       ),
     );
@@ -176,10 +176,10 @@ describe("another author's insertion or deletion under a format is written over"
 });
 
 describe("another author's property change under a format is overlaps_foreign_revision", () => {
-  const FOREIGN = { code: "overlaps_foreign_revision", revision: { author: "Priya Raman" } };
+  const FOREIGN = { code: "overlaps_foreign_revision", revision: { author: "Talia Ferro" } };
 
   test("their paragraph property change, for a style and for a list", () => {
-    const change = `<w:pPrChange w:id="4" ${PRIYA}><w:pPr/></w:pPrChange>`;
+    const change = `<w:pPrChange w:id="4" ${TALIA}><w:pPr/></w:pPrChange>`;
     const s = of(
       p(`<w:pPr><w:pStyle w:val="Heading2"/>${change}</w:pPr>`, r("Styled by them.")) +
         p(r("Other.")),
@@ -190,7 +190,7 @@ describe("another author's property change under a format is overlaps_foreign_re
   });
 
   test("their numbering insertion, for a list and for a style", () => {
-    const numPr = `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/><w:ins w:id="5" ${PRIYA}/></w:numPr>`;
+    const numPr = `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/><w:ins w:id="5" ${TALIA}/></w:numPr>`;
     const s = of(p(`<w:pPr>${numPr}</w:pPr>`, r("Listed by them.")));
     const a = anchorOf(s, "Listed by them");
     expect(refused(s, [{ op: "set_list", anchor: a, remove: true }])).toMatchObject(FOREIGN);

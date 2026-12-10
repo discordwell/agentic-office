@@ -28,7 +28,7 @@ const VIEW: ViewContext = {
   name: "lists.docx",
   draft: 0 as DraftRev,
   mode: "tracked",
-  viewer: { principal: "u", kind: "agent", author: "ao agent (Dana Okafor)" },
+  viewer: { principal: "u", kind: "agent", author: "ao agent (Mara Holtby)" },
   policy: {
     modeOf: () => "tracked",
     protectedParts: () => [],
@@ -79,7 +79,7 @@ const numPr = (numId: number, ilvl: number, extra = ""): string =>
   `<w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="${numId}"/>${extra}</w:numPr>`;
 const item = (text: string, ilvl = 0, numId = 1): string =>
   `<w:p><w:pPr>${numPr(numId, ilvl)}</w:pPr>${r(text)}</w:p>`;
-const WHO = 'w:author="Priya Raman" w:date="2026-11-02T10:31:00Z"';
+const WHO = 'w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z"';
 const by = (id: number): string => `w:id="${id}" ${WHO}`;
 
 describe("numbering definitions", () => {

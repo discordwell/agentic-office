@@ -23,8 +23,8 @@ import { applyNumbered } from "./apply.ts";
 import { PARAGRAPH_BREAK } from "./diff.ts";
 import { anchorOf, applied, context, mainXml, open, texts } from "./ops.fixture.ts";
 
-const PRIYA = 'w:author="Priya Raman" w:date="2026-11-02T10:31:00Z"';
-const theirs = `<w:ins w:id="7" ${PRIYA}>${r("within 24 hours")}</w:ins>`;
+const TALIA = 'w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z"';
+const theirs = `<w:ins w:id="7" ${TALIA}>${r("within 24 hours")}</w:ins>`;
 const ownKeys = (base: DocState, after: DocState) =>
   newRevisions(base.doc, after.doc).map((e) => e.key);
 const field = (instr: string, result: string): string =>
@@ -138,7 +138,7 @@ describe("edits in Word's form", () => {
   });
 
   test("accept all decides another author's section property change", () => {
-    const change = `<w:sectPrChange w:id="9" ${PRIYA}><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:sectPrChange>`;
+    const change = `<w:sectPrChange w:id="9" ${TALIA}><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:sectPrChange>`;
     const base = open({
       body:
         p(r("Section one.")) +
@@ -147,7 +147,7 @@ describe("edits in Word's form", () => {
     });
     const ctx: ApplyContext = {
       ...context("tracked", 9),
-      stamp: { author: "Sam Ortiz", date: "2026-11-24T09:00:00Z" },
+      stamp: { author: "Jem Ortiz", date: "2026-11-24T09:00:00Z" },
     };
     const review: DocOp = { op: "review_revisions", choice: "accept", select: { by: "all" } };
     const out = applyNumbered(base, [{ op: review, id: 9 as OpId }], ctx).outcome;
@@ -167,7 +167,7 @@ describe("edits in Word's form", () => {
     const xml = partText(out.next, "/word/document.xml") ?? "";
     expect(xml).toMatch(
       new RegExp(
-        `<w:ins w:id="7" ${PRIYA}>${r("within ")}</w:ins><w:commentRangeStart w:id="\\d+"/><w:ins w:id="(?!7")\\d+" ${PRIYA}>${r("24 hours")}</w:ins>`,
+        `<w:ins w:id="7" ${TALIA}>${r("within ")}</w:ins><w:commentRangeStart w:id="\\d+"/><w:ins w:id="(?!7")\\d+" ${TALIA}>${r("24 hours")}</w:ins>`,
         "u",
       ),
     );

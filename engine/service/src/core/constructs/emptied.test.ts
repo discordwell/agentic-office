@@ -7,7 +7,7 @@ import { revisionsOf } from "../revisions/registry/index.ts";
 import { decideRevisions } from "../revisions/write/index.ts";
 import { openTemplate, p, r } from "./template.fixture.ts";
 
-const REV = 'w:author="Priya Raman" w:date="2026-11-02T10:31:00Z"';
+const REV = 'w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z"';
 const ins = (id: number, text: string): string => `<w:ins w:id="${id}" ${REV}>${r(text)}</w:ins>`;
 const del = (id: number, text: string): string =>
   `<w:del w:id="${id}" ${REV}><w:r><w:delText xml:space="preserve">${text}</w:delText></w:r></w:del>`;

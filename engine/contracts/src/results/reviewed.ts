@@ -2,7 +2,7 @@
 import type { ChangeCard } from "../change-card.ts";
 import { plural } from "../view/lines.ts";
 
-/** "Reviewed: rejected 1 insertion by Joaquin Arden.": what the turn did to others' pending changes, and whose. */
+/** "Reviewed: rejected 1 insertion by Oskar Linnet.": what the turn did to others' pending changes, and whose. */
 export function reviewedLine(c: ChangeCard): string {
   const review = c.review ?? [];
   if (review.length === 0) return `Reviewed: ${plural(c.decided, "pending change")} by others.`;

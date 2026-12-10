@@ -46,7 +46,7 @@ const shown = (t: string): string => t.replaceAll(PARAGRAPH_BREAK, " ¶ ");
 
 /**
  * The words that differ between two texts, one span per change: changed words that only spaces or punctuation part
- * are one change, as "Kwame Okafor" → "Joss Whitcombe" is, and unchanged words part two. A join of a cell's
+ * are one change, as "Tobin Kowal" → "Elif Penry" is, and unchanged words part two. A join of a cell's
  * paragraphs (diff/cells.ts) is the kept paragraph's change, then the paragraph it took out, so no excerpt cuts words
  * across the paragraph mark, as "Form ¶ (    )⇥[Fill in…" → "Form" would.
  */

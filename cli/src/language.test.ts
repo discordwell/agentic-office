@@ -71,12 +71,12 @@ describe("the document's language", () => {
 
   it("records the runs' change as Word tracks a format change, the default untracked", async () => {
     const file = british();
-    await runAo(["open", file, "--track", "--author", "Dana Okafor"], {});
+    await runAo(["open", file, "--track", "--author", "Mara Holtby"], {});
     writeLanguage(file, "en-US");
-    const saved = await runAo(["save", file, "--track", "--author", "Dana Okafor"], {});
+    const saved = await runAo(["save", file, "--track", "--author", "Mara Holtby"], {});
     expect(saved.exit).toBe(0);
     const main = mainXml(file);
-    const changes = main.match(/<w:rPrChange [^>]*w:author="Dana Okafor"[^>]*>/gu) ?? [];
+    const changes = main.match(/<w:rPrChange [^>]*w:author="Mara Holtby"[^>]*>/gu) ?? [];
     expect(changes).toHaveLength(2);
     expect(main).toMatch(
       /<w:rPrChange [^>]*><w:rPr><w:lang w:val="en-GB"\/><\/w:rPr><\/w:rPrChange>/u,

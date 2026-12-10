@@ -26,12 +26,12 @@ const rule = (s: DocState) => anchorIn(s, "body", "Clinics shall report");
 const CASES: [string, (s: DocState) => DocOp[], Partial<ConstructCounts>][] = [
   [
     "a control fill",
-    () => [{ op: "fill_slot", by: "control", name: "client", text: "Rosa Lindqvist" }],
+    () => [{ op: "fill_slot", by: "control", name: "client", text: "Edda Thornvale" }],
     { fills: 1 },
   ],
   [
     "a merge field fill",
-    () => [{ op: "fill_slot", by: "merge_field", name: "FirstName", text: "Ana" }],
+    () => [{ op: "fill_slot", by: "merge_field", name: "FirstName", text: "Ivy" }],
     { fills: 1 },
   ],
   [

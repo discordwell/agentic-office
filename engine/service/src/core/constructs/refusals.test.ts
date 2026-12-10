@@ -12,12 +12,12 @@ const foreign = openTemplate({
   body:
     p(
       r("The hearing is on "),
-      `<w:ins w:id="7" w:author="Priya Raman" w:date="2026-11-02T10:31:00Z">${r("the first ")}</w:ins>`,
+      `<w:ins w:id="7" w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z">${r("the first ")}</w:ins>`,
       r("Monday."),
     ) +
     p(
       r("Due: "),
-      `<w:ins w:id="8" w:author="Priya Raman" w:date="2026-11-02T10:31:00Z"><w:sdt><w:sdtPr><w:tag w:val="due2"/></w:sdtPr><w:sdtContent>${r("soon")}</w:sdtContent></w:sdt></w:ins>`,
+      `<w:ins w:id="8" w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z"><w:sdt><w:sdtPr><w:tag w:val="due2"/></w:sdtPr><w:sdtContent>${r("soon")}</w:sdtContent></w:sdt></w:ins>`,
     ),
 });
 const at = (s: DocState, words: string) => anchorIn(s, "body", words);

@@ -7,7 +7,7 @@ import { p, r, type FixtureParts } from "../wml/docx.fixture.ts";
 import { body, listOf, para, versions } from "./compare.fixture.ts";
 import { redline } from "./redline.ts";
 
-const STAMP: TurnStamp = { author: "Dana Okafor", date: "2026-11-21T08:00:00Z" };
+const STAMP: TurnStamp = { author: "Mara Holtby", date: "2026-11-21T08:00:00Z" };
 const H = "Section 4. Reporting deadlines";
 const P1 = "Clinics shall report Class A conditions within 24 hours.";
 const T = "Questions go to the duty officer at the county office.";

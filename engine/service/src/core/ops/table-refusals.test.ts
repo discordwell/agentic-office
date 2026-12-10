@@ -10,7 +10,7 @@ import { p, r } from "../wml/docx.fixture.ts";
 import { anchorOf, apply, open } from "./ops.fixture.ts";
 import { blocksOf, CONTINUE, RESTART, rowsOf, tbl, tc, tr } from "./tables.fixture.ts";
 
-const priya = 'w:author="Priya Raman" w:date="2026-11-02T10:31:00Z"';
+const priya = 'w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z"';
 const GRID_CHANGE =
   '<w:tblGridChange w:id="0"><w:tblGrid><w:gridCol w:w="2500"/><w:gridCol w:w="2500"/></w:tblGrid></w:tblGridChange>';
 

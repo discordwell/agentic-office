@@ -27,13 +27,13 @@ describe("note authors", () => {
           index: 0,
         },
       ],
-      "Dana Okafor",
+      "Mara Holtby",
     );
     if ("reason" in done) throw new Error(done.reason.code);
     const notes = done.book.model.sheets[0]?.notes ?? [];
     const byRow = [...notes].sort((a, b) => a.at.row - b.at.row);
     expect(byRow.map((n) => [n.at.row, n.at.col, n.author])).toEqual([
-      [2, 2, "Dana Okafor"],
+      [2, 2, "Mara Holtby"],
       [5, 3, "Ann"],
     ]);
   });

@@ -71,7 +71,7 @@ describe("a save that leaves a value a viewer draws wrong", () => {
     set(file, "Home address", HOME);
     const first = await saved(file);
     // A later save of another field leaves the address as Preview draws it.
-    set(file, "Full name", "Morgan Sample");
+    set(file, "Full name", "Tamsin Sample");
     for (const text of [first, await saved(file)]) {
       expect(lastLine(text)).toMatch(/^Left to fix in Preview/u);
       expect(lastLine(text)).toContain(`fields.md line ${home} `);

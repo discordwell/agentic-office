@@ -164,7 +164,7 @@ describe("a new table like the one above", () => {
         para("Who is on."),
         table([
           ["Day", "Lead"],
-          ["Monday", "Priya"],
+          ["Monday", "Talia"],
         ]),
         para("Where."),
         para("End."),

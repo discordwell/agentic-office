@@ -75,8 +75,8 @@ describe("an empty paragraph written as one tag that ends its container", () => 
     (mode) => {
       const base = emptyCell();
       const a = empty(base);
-      const next = written(base, [fill(a, "Ada Byrne"), after(a, "Room 4")], mode);
-      expect(grid(next)).toEqual([["Name", "Ada Byrne Room 4"]]);
+      const next = written(base, [fill(a, "Una Byrne"), after(a, "Room 4")], mode);
+      expect(grid(next)).toEqual([["Name", "Una Byrne Room 4"]]);
     },
   );
 });

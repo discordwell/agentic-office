@@ -8,7 +8,7 @@ import { revisionsOf } from "../revisions/registry/index.ts";
 import { p, r } from "../wml/docx.fixture.ts";
 import { apply, mainXml, open, texts } from "./ops.fixture.ts";
 
-const PRIYA = 'w:author="Priya Raman" w:date="2026-11-02T10:31:00Z"';
+const TALIA = 'w:author="Talia Ferro" w:date="2026-11-02T10:31:00Z"';
 const START = '<w:bookmarkStart w:id="4" w:name="_Ref_fee"/>';
 const END = '<w:bookmarkEnd w:id="4"/>';
 
@@ -18,7 +18,7 @@ const holding = (change: "del" | "ins"): DocState => {
   return open({
     body: p(
       r("Fees "),
-      `<w:${change} w:id="7" ${PRIYA}>${START}${run}</w:${change}>`,
+      `<w:${change} w:id="7" ${TALIA}>${START}${run}</w:${change}>`,
       r("rise"),
       END,
       r(" now."),

@@ -199,7 +199,7 @@ function displacedLines(turn: Applied["turn"]): Line[] {
   ]);
 }
 
-/** One decision of a review: "accepted rev:12, insertion by Priya Raman (and rev:13 with it)". */
+/** One decision of a review: "accepted rev:12, insertion by Talia Ferro (and rev:13 with it)". */
 export function decisionLine(d: ReviewDecision): string {
   const verb = d.choice === "accept" ? "accepted" : "rejected";
   const who = d.author === "" ? "no author" : d.author;

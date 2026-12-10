@@ -49,12 +49,12 @@ const bodyText = (s: DocState, scope: "body" | "hdr1" = "body"): string[] =>
 describe("fill_slot on the template's controls and merge fields", () => {
   const base = openTemplate({ styles: true });
   const ops: DocOp[] = [
-    fill("client", { text: "Rosa Lindqvist" }),
+    fill("client", { text: "Edda Thornvale" }),
     fill("caseno", { text: "2026-0042" }),
     fill("office", { text: "South" }),
     fill("priority", { text: "High" }),
     fill("signer", { text: "J. Doe" }),
-    fill("FirstName", { by: "merge_field", text: "Ana" }),
+    fill("FirstName", { by: "merge_field", text: "Ivy" }),
     fill("summary", { blocks: [{ text: "One line of summary." }, { text: "Two." }] }),
   ];
 
@@ -63,13 +63,13 @@ describe("fill_slot on the template's controls and merge fields", () => {
       const out = ok(applyIn(base, ops, mode, OPEN_POLICY));
       expect(verifyEffect(base, reopened(out.next), out.effect)).toEqual([]);
       const texts = bodyText(out.next);
-      expect(texts).toContain('Client: ⟦control "Rosa Lindqvist"⟧.');
+      expect(texts).toContain('Client: ⟦control "Edda Thornvale"⟧.');
       expect(texts).toContain('Case number: ⟦control "2026-0042"⟧.');
       expect(texts).toContain('Priority: ⟦control "High"⟧');
       expect(texts).toContain(
         'Signed: ⟦control "J. Doe"⟧ and ⟦control "J. Doe"⟧ and ⟦control "J. Doe"⟧',
       );
-      expect(texts).toContain("Dear Ana,");
+      expect(texts).toContain("Dear Ivy,");
       expect(out.effect.constructs.filter((c) => c.kind === "fill").map((c) => c.key)).toEqual([
         "client",
         "caseno",
@@ -92,14 +92,14 @@ describe("fill_slot on the template's controls and merge fields", () => {
     expect(xml).not.toContain("MERGEFIELD  FirstName");
     expect(xml).not.toContain("Click to enter a name.");
     expect(xml.match(/<w:showingPlcHdr\/>/gu)).toBeNull();
-    expect(bodyText(accepted)).toContain("Dear Ana,");
+    expect(bodyText(accepted)).toContain("Dear Ivy,");
   });
 
   it("a placeholder's style does not reach the value, and the value keeps the merge field's formatting", () => {
     const out = ok(applyIn(base, ops, "direct", OPEN_POLICY));
     const xml = bodyXml(out.next);
-    expect(xml).toMatch(/<w:r><w:t xml:space="preserve">Rosa Lindqvist<\/w:t><\/w:r>/u);
-    expect(xml).toMatch(/<w:r><w:rPr><w:b\/><\/w:rPr><w:t xml:space="preserve">Ana<\/w:t><\/w:r>/u);
+    expect(xml).toMatch(/<w:r><w:t xml:space="preserve">Edda Thornvale<\/w:t><\/w:r>/u);
+    expect(xml).toMatch(/<w:r><w:rPr><w:b\/><\/w:rPr><w:t xml:space="preserve">Ivy<\/w:t><\/w:r>/u);
   });
 
   it("occurrence fills one of three controls that share a tag", () => {
@@ -112,9 +112,9 @@ describe("fill_slot on the template's controls and merge fields", () => {
   });
 
   it("a control in a header fills under a policy that leaves headers open, and is protected_part otherwise", () => {
-    const open = ok(applyIn(base, [fill("hdrname", { text: "Dana" })], "tracked", OPEN_POLICY));
-    expect(bodyText(open.next, "hdr1")).toEqual(['Memo for ⟦control "Dana"⟧']);
-    const closed = applyIn(base, [fill("hdrname", { text: "Dana" })], "tracked", DEFAULT_POLICY);
+    const open = ok(applyIn(base, [fill("hdrname", { text: "Iris" })], "tracked", OPEN_POLICY));
+    expect(bodyText(open.next, "hdr1")).toEqual(['Memo for ⟦control "Iris"⟧']);
+    const closed = applyIn(base, [fill("hdrname", { text: "Iris" })], "tracked", DEFAULT_POLICY);
     expect(closed.ok ? null : closed.reason.code).toBe("protected_part");
   });
 });

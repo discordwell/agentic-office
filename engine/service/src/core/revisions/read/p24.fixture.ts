@@ -24,7 +24,7 @@ const VIEW: ViewContext = {
   name: "shapes.docx",
   draft: 0 as DraftRev,
   mode: "tracked",
-  viewer: { principal: "u", kind: "agent", author: "ao agent (Dana Okafor)" },
+  viewer: { principal: "u", kind: "agent", author: "ao agent (Mara Holtby)" },
   policy: {
     modeOf: () => "tracked",
     protectedParts: () => [],
@@ -101,7 +101,7 @@ function xmlOf(s: Shape, k: number): string {
   const attrs = (author: Wrapper["author"], id: Wrapper["id"]): string => {
     n += 1;
     const i = id === "missing" ? "" : ` w:id="${id === "numeric" ? n : `r${n}`}"`;
-    const a = author === "absent" ? "" : ` w:author="${author === "blank" ? " " : "Priya Raman"}"`;
+    const a = author === "absent" ? "" : ` w:author="${author === "blank" ? " " : "Talia Ferro"}"`;
     return `${i}${a} w:date="2026-11-02T10:31:00Z"`;
   };
   const change =

@@ -49,7 +49,7 @@ describe("the turn's own words, cut", () => {
     expect(newRevisions(base.doc, gone.doc)).toEqual([]);
     const later = {
       ...context("tracked", 20),
-      stamp: { author: "ao agent (Dana Okafor)", date: "2026-11-21T09:00:00Z" },
+      stamp: { author: "ao agent (Mara Holtby)", date: "2026-11-21T09:00:00Z" },
     };
     const out = applyOps(added, { base: 0 as never, ops: [edit(line, "new line", "line")] }, later);
     if (!out.ok) throw new Error(JSON.stringify(out.reason));

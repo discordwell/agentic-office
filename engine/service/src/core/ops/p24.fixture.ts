@@ -22,7 +22,7 @@ function shapeXml(rand: () => number, k: number): string {
     const id = pick(rand, IDS, [8, 1, 1]);
     const author = pick(rand, AUTHORS, [8, 1, 1]);
     const i = id === "missing" ? "" : ` w:id="${id === "numeric" ? n : `r${n}`}"`;
-    const a = author === "absent" ? "" : ` w:author="${author === "blank" ? " " : "Priya Raman"}"`;
+    const a = author === "absent" ? "" : ` w:author="${author === "blank" ? " " : "Talia Ferro"}"`;
     return `${i}${a} w:date="2026-11-02T10:31:00Z"`;
   };
   const wrappers = Array.from({ length: Math.floor(rand() * 4) }, () => pick(rand, KINDS));
