@@ -1,7 +1,7 @@
 // An answer written into a form with no fields looks like the form's own hand: at the size of the words that ask for
 // it, or of the page's text where those are set smaller; its first line on their baseline where they share its row,
-// else at the top of its box; starting where the other answers of its column start, whatever the box's height; and,
-// in a box tall enough, a value of parts parted by commas set a part a line, as an address is written.
+// else at the top of its box; starting where the other answers of its column start, whatever the box's height; and an
+// address that fits one line of its box on that line, though the box is tall enough for a part a line.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -112,12 +112,9 @@ it("starts the answers of one column at one x, in a tall box as in a short one",
   expect(Math.max(...starts) - Math.min(...starts)).toBeLessThan(0.05);
 });
 
-it("sets an address a part a line in a box tall enough for them", async () => {
+it("keeps an address on one line where it fits its box, though the box holds two", async () => {
   const a = await filled();
-  expect(runsOf(a, "14 Mill Row, Thornbury").map((r) => r.s)).toEqual([
-    "14 Mill Row,",
-    "Thornbury",
-  ]);
+  expect(runsOf(a, "14 Mill Row, Thornbury").map((r) => r.s)).toEqual(["14 Mill Row, Thornbury"]);
   expect(runsOf(a, "Ivo Brevick").map((r) => r.s)).toEqual(["Ivo Brevick"]);
 });
 
