@@ -8,7 +8,7 @@ import { END_LINE } from "../parse/line.ts";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { FACTS } from "./block.ts";
 import { tableFaceChanged } from "./faces.ts";
-import { kindOfLabel, numberedLine, typedForm, withoutTypedLabel, type ListKind } from "./lists.ts";
+import type { ListKind } from "./lists.ts";
 import { lineText } from "./line.ts";
 import type { LineLook } from "./looks.ts";
 import { problem } from "./problems.ts";
@@ -32,6 +32,8 @@ export interface Entry {
   kind?: ListKind;
   /** The number typed on a numbered item line, "a)", which a new list it starts is numbered as (lists.ts typedForm). */
   numbers?: string | undefined;
+  /** An item whose line typed a number in another form than its list's: it leaves that list for one in its form. */
+  reform?: boolean;
   /** A moved line the save refused: its block stays where the base has it, not where this line stands. */
   away?: boolean;
   /** The look words read off the line (looks.ts). */
@@ -62,38 +64,6 @@ export interface Sink {
  * The sequence's lines in file order. `parsed`: the parser's problems; a line one names is refused already, and
  * the block a line it dropped starts with is not taken for deleted, since the line is still there.
  */
-/**
- * Each line that becomes a list item, read as one (lists.ts): "1. " before a plain line's text makes it a numbered
- * item, and a typed number or bullet after "- " goes, since the document numbers the item. Each is noted.
- */
-export function readLists(seq: Seq, out: Sink): void {
-  for (const e of seq.entries) {
-    if (e.line.kind !== "block" || e.refused) continue;
-    const base = e.base?.line.kind === "block" ? e.base.line : null;
-    const numbered = numberedLine(e.line, base);
-    if (numbered !== null) {
-      const typed = withoutTypedLabel(e.line.text);
-      e.line = numbered;
-      e.kind = "number";
-      e.numbers = typed === null ? undefined : typedForm(typed.label);
-      out.notes.push({ note: "label_dropped", at: e.line.at });
-      continue;
-    }
-    if (e.line.marker?.m !== "item") continue;
-    // An item keeps its list's kind wherever its line goes; any other "- " line is bulleted.
-    const b = e.base?.block;
-    e.kind =
-      (b !== undefined && "list" in b ? kindOfLabel(b.list?.label ?? null) : null) ?? "bullet";
-    const becomes = base === null || base.marker?.m !== "item";
-    const typed = becomes ? withoutTypedLabel(e.line.text) : null;
-    if (typed === null) continue;
-    e.line = { ...e.line, text: typed.text };
-    e.kind = typed.kind;
-    if (typed.kind === "number") e.numbers = typedForm(typed.label);
-    out.notes.push({ note: "label_dropped", at: e.line.at });
-  }
-}
-
 export function seqOf(
   view: BaseView,
   group: string,

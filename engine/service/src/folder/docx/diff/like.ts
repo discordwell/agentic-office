@@ -7,7 +7,7 @@ import type { AnchorId } from "@agentic-office/types";
 import { FACTS, tagOf, type ListFields } from "./block.ts";
 import { LIKE } from "./faces.ts";
 import type { BlockParts } from "./line.ts";
-import { kindOfLabel, type ListKind } from "./lists.ts";
+import { kindOfLabel, sameForm, type ListKind } from "./lists.ts";
 import type { Entry } from "./seq.ts";
 
 /** Entries' indexes from `index` outward: one direction, then the other. */
@@ -21,6 +21,10 @@ function* outward(length: number, index: number, below: boolean): Generator<numb
 const blockOf = (e: Entry | undefined, moved: boolean) =>
   e?.base?.block ?? (moved ? e?.from?.block : undefined);
 
+/**
+ * An item of `level` in the line's run whose list it joins: none that leaves its list (`reform`), and for a line
+ * typed with a number in a form, a) or (i), only one whose list shows that form.
+ */
 function itemLike(
   seq: readonly Entry[],
   index: number,
@@ -29,15 +33,16 @@ function itemLike(
 ): AnchorId | null {
   const isItem = (e: Entry | undefined): boolean =>
     e?.line.kind === "block" && e.line.marker?.m === "item";
+  const form = seq[index]?.numbers;
   let start = index;
   while (isItem(seq[start - 1])) start--;
   let end = index;
   while (isItem(seq[end + 1])) end++;
   const run = seq.slice(start, end + 1);
   for (const k of outward(run.length, index - start, index === start)) {
-    const b = blockOf(run[k], moved);
-    if (b?.kind === "list_item" && b.inCell === null && (b.list?.level ?? 0) === level - 1)
-      return b.anchor;
+    const b = run[k]?.reform === true ? undefined : blockOf(run[k], moved);
+    if (b?.kind !== "list_item" || b.inCell !== null || (b.list?.level ?? 0) !== level - 1) continue;
+    if (form === undefined || sameForm(form, b.list?.label ?? null)) return b.anchor;
   }
   return null;
 }
@@ -141,15 +146,40 @@ export function listPlan(
   const kind = seq[index]?.kind ?? "bullet";
   const bullet = kind === "bullet" ? bulletLike(seq, index, level, moved) : null;
   if (bullet !== null) return { like: bullet };
+  const numbers = kind === "number" ? seq[index]?.numbers : undefined;
+  const run = numbers === undefined ? itemRun(seq, index) : formRun(seq, index, level, numbers);
+  const first = run.find((k) => seq[k]?.base !== null) ?? run[0] ?? index;
+  if (first !== index) return { after: first };
+  return numbers === undefined ? { start: kind } : { start: kind, numbers };
+}
+
+/** The indexes of the run of item lines around `index`. */
+function itemRun(seq: readonly Entry[], index: number): number[] {
   let start = index;
   while (isItemLine(seq[start - 1])) start--;
   let end = index;
   while (isItemLine(seq[end + 1])) end++;
-  const run = [...Array(end - start + 1).keys()].map((k) => start + k);
-  const first = run.find((k) => seq[k]?.base !== null) ?? run[0] ?? index;
-  const numbers = kind === "number" ? seq[index]?.numbers : undefined;
-  if (first !== index) return { after: first };
-  return numbers === undefined ? { start: kind } : { start: kind, numbers };
+  return [...Array(end - start + 1).keys()].map((k) => start + k);
+}
+
+const levelOf = (e: Entry | undefined): number =>
+  e?.line.kind === "block" && e.line.marker?.m === "item" ? e.line.marker.level : 0;
+
+/**
+ * The item lines of `level` around `index` typed in the form of `numbers`, deeper items between them passed over:
+ * one list in that form, which another form or a shallower line ends.
+ */
+function formRun(seq: readonly Entry[], index: number, level: number, numbers: string): number[] {
+  const inForm = (k: number): boolean => {
+    const e = seq[k];
+    return levelOf(e) === level && e?.numbers !== undefined && sameForm(numbers, e.numbers);
+  };
+  const passes = (k: number): boolean => inForm(k) || levelOf(seq[k]) > level;
+  let start = index;
+  for (let k = index - 1; k >= 0 && passes(k); k--) if (inForm(k)) start = k;
+  let end = index;
+  for (let k = index + 1; k < seq.length && passes(k); k++) if (inForm(k)) end = k;
+  return [...Array(end - start + 1).keys()].map((k) => start + k).filter(inForm);
 }
 
 /** set_list's fields for a line that starts a new list at `level` (from 1). */

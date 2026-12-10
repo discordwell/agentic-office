@@ -37,6 +37,8 @@ export interface BlockContext {
   readonly headingStyle: (level: number) => string;
   /** How a paragraph turned into an item of `level` joins a list; null when it cannot. */
   readonly listOf: (level: number) => ListFields | null;
+  /** The item's line typed its number in another form: it leaves its list for one in that form (lists.ts). */
+  readonly reform?: boolean;
   /** Atoms the agent's lines hold as often as the base's (atomRefusal). */
   readonly elsewhere: ReadonlySet<string>;
   /** The tokens of fields a save can copy onto these lines (TextInput.copies). */
@@ -83,7 +85,7 @@ function partOps(a: AnchorId, was: BlockParts, now: BlockParts, ctx: BlockContex
     ops.push({ op: "set_style", anchor: a, style });
   }
   if (wasItem !== null && isItem === null) ops.push({ op: "set_list", anchor: a, remove: true });
-  else if (wasItem === null && isItem !== null) {
+  else if (isItem !== null && (wasItem === null || ctx.reform === true)) {
     const list = ctx.listOf(isItem);
     if (list === null) return null;
     ops.push({ op: "set_list", anchor: a, ...list });

@@ -82,6 +82,7 @@ class SeqWalk {
         const starter = this.seq.entries[p.after]?.base?.anchor;
         return starter === undefined ? null : { like: starter, level: level - 1 };
       },
+      ...(this.seq.entries[k]?.reform === true ? { reform: true } : {}),
     };
   }
 

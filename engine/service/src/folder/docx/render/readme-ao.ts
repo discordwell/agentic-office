@@ -8,9 +8,9 @@ import type { ContentsShown } from "../../../core/index.ts";
 /** A long line's continuation lines (marks/scan.ts). */
 export const LINES_AO =
   "A line is a paragraph, heading, list item or table row after its {anchor}; a long one goes on in {anchor}+ lines, a new one has none.";
-/** A list's bullet. */
+/** A list's bullet, and a new list's numbers in the form its first line was written (diff/lists.ts typedForm). */
 export const LISTS_AO =
-  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; a typed number or bullet is dropped, as a list keeps its own.";
+  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first. A list written - a) text or - (i) text keeps that form; any other typed number or bullet is dropped.";
 /** ao's row lines show each cell paragraph after a cell's first behind its {anchor}. */
 export const TABLES_AO =
   "A row line is | cell | cell |, ¶ between a cell's paragraphs, each after the first behind its {anchor}. New row lines where no table is make one; the save adds its ⟦table⟧ line.";
