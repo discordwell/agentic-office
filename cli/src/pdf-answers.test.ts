@@ -114,7 +114,7 @@ describe("a form with no fields", () => {
     expect(lineWith(file, "I accept the terms.")).toMatch(/\[printed square\]: unchecked$/u);
 
     setValues(file, {
-      Surname: "Okafor",
+      Surname: "Thistlewood",
       Street: "12 Mill Lane, Upper Town",
       Code: "AB12CD",
       "Apples · Rank": "1",
@@ -124,7 +124,7 @@ describe("a form with no fields", () => {
     expect(said.text).not.toMatch(/not written/iu);
     expect(said.exit).toBe(0);
     expect(said.text).toMatch(
-      /Surname: "" → "Okafor"; it is written into the page inside its printed box/u,
+      /Surname: "" → "Thistlewood"; it is written into the page inside its printed box/u,
     );
     expect(said.text).toMatch(/one character to a box in its 6 printed boxes/u);
     expect(said.text).toMatch(/a cross is written into the page inside its printed square/u);
@@ -132,7 +132,7 @@ describe("a form with no fields", () => {
     expect(printedNotes(file)).toEqual([]);
     const all = pageAnswers(file);
     for (const [value, box] of [
-      ["Okafor", SURNAME],
+      ["Thistlewood", SURNAME],
       ["12 Mill Lane, Upper Town", STREET],
       ["AB12CD", CODE],
       ["1", APPLES],
@@ -155,30 +155,30 @@ describe("a form with no fields", () => {
     expect(tick?.runs.map((r) => r.s)).toEqual(["X"]);
 
     await runAo(["open", file], {});
-    expect(lineWith(file, "Surname")).toMatch(/: Okafor$/u);
+    expect(lineWith(file, "Surname")).toMatch(/: Thistlewood$/u);
     expect(lineWith(file, "Member? · Yes")).toMatch(/: checked$/u);
-    expect(readFileSync(join(`${file}.ao`, "notes.md"), "utf8")).not.toContain("Okafor");
+    expect(readFileSync(join(`${file}.ao`, "notes.md"), "utf8")).not.toContain("Thistlewood");
   });
 
   it("changes, empties and adds values in place, says each as it is, and refuses one too long for its place", async () => {
     const file = written("Form.pdf", flatForm());
     await runAo(["open", file], {});
-    setValues(file, { Surname: "Okafor", "Apples · Rank": "1" });
+    setValues(file, { Surname: "Thistlewood", "Apples · Rank": "1" });
     expect((await runAo(["save", file], {})).exit).toBe(0);
     setValues(file, {
-      Surname: "Okafor-Banks",
+      Surname: "Thistlewood-Banks",
       "Apples · Rank": "",
       "Pears · Rank": "2",
       Code: "ABCDEFGH",
     });
     const said = await runAo(["save", file], {});
     expect(said.text).toMatch(/Code: it takes at most 6 characters, and the value has 8/u);
-    expect(said.text).toMatch(/Surname: "Okafor" → "Okafor-Banks"/u);
+    expect(said.text).toMatch(/Surname: "Thistlewood" → "Thistlewood-Banks"/u);
     expect(said.text).toMatch(/Apples · Rank: "1" → ""/u);
     expect(said.text).toMatch(/Pears · Rank: "" → "2"/u);
     const all = pageAnswers(file);
-    expect(all.map((n) => n.text).sort()).toEqual(["2", "Okafor-Banks"]);
-    const changed = answerOf(all, "Okafor-Banks");
+    expect(all.map((n) => n.text).sort()).toEqual(["2", "Thistlewood-Banks"]);
+    const changed = answerOf(all, "Thistlewood-Banks");
     expect(changed === undefined ? null : within(SURNAME, changed.box)).toBe(true);
     expect(lineWith(file, "Code")).toMatch(/: ABCDEFGH$/u);
   });
