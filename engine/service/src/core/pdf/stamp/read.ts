@@ -1,6 +1,6 @@
 // The stamps a page's content prints: each pagination section (walk.ts) that draws one line of text and nothing else,
-// placed on the page as it is shown. Where it sits, a corner, an edge's middle or the centre, is read from where it
-// lies, so a stamp another tool wrote reads as one ao wrote.
+// placed on the page as it is shown. Where it sits, a corner, an edge's middle or the centre, is read from the edges
+// its /Attached names, else from where it lies, so a stamp another tool wrote reads as one ao wrote.
 import type { ObjRef, Rect, StampAt } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
 import type { PageStamp } from "../read/model.ts";
@@ -33,10 +33,22 @@ function sideOf<T>(near: number, far: number, of: number, sides: readonly [T, T,
   return near < far ? sides[0] : sides[2];
 }
 
-/** Where a box lies on a page of display size `w` by `h`. */
-function stampAt(rect: Rect, w: number, h: number): StampAt {
-  const col = sideOf(rect.x0, w - rect.x1, w, ["left", "centre", "right"] as const);
-  const row = sideOf(rect.top, h - rect.bottom, h, ["top", "middle", "bottom"] as const);
+/**
+ * Where a box lies on a page of display size `w` by `h`: by the edges its section's /Attached names, as the page is
+ * shown, and else by where it lies. A stamp set at the side of a narrow text block keeps the side it was set at.
+ */
+function stampAt(rect: Rect, w: number, h: number, attached: readonly string[]): StampAt {
+  const has = (edge: string): boolean => attached.includes(edge);
+  const col = has("Left")
+    ? "left"
+    : has("Right")
+      ? "right"
+      : sideOf(rect.x0, w - rect.x1, w, ["left", "centre", "right"] as const);
+  const row = has("Top")
+    ? "top"
+    : has("Bottom")
+      ? "bottom"
+      : sideOf(rect.top, h - rect.bottom, h, ["top", "middle", "bottom"] as const);
   return named(row, col);
 }
 
@@ -55,17 +67,16 @@ function shownOf(page: PageNode, run: Run): Shown | null {
   return { x0: a.x, x1: b.x, base: a.y, run };
 }
 
-/** A section's one line of text, its box and its size; null when it is not one line of text alone. */
-function lineOf(
-  page: PageNode,
-  s: Section,
-): { readonly text: string; readonly rect: Rect; readonly size: number } | null {
+/** A section's one line of text, its box, baseline, size and first font; null when it is not one line of text alone. */
+function lineOf(page: PageNode, s: Section): Omit<PageStamp, "at" | "in"> | null {
   if (s.painted || s.runs.length === 0) return null;
   const runs = s.runs.map((r) => shownOf(page, r));
   if (runs.some((r) => r === null)) return null;
   const shown = (runs as Shown[]).sort((a, b) => a.x0 - b.x0);
+  const first = shown[0];
+  if (first === undefined) return null;
   const size = Math.max(...shown.map((r) => r.run.size));
-  const base = shown[0]?.base ?? 0;
+  const base = first.base;
   if (shown.some((r) => Math.abs(r.base - base) > LEVEL * size)) return null;
   let text = "";
   let end = -Infinity;
@@ -83,7 +94,7 @@ function lineOf(
     x1: end,
     bottom: base - Math.min(...shown.map((r) => r.run.descent * r.run.size)),
   };
-  return { text: line, rect, size: Math.round(size * 10) / 10 };
+  return { text: line, rect, base, size: Math.round(size * 10) / 10, font: first.run.font };
 }
 
 /** The stamps of a page whose content streams are `streams`, in content order. */
@@ -96,7 +107,7 @@ export function stampsOf(doc: ObjectDoc, page: PageNode, streams: readonly ObjRe
     const whole = s.end.stream === s.start.stream && stream !== undefined;
     return [
       {
-        at: stampAt(line.rect, w, h),
+        at: stampAt(line.rect, w, h, s.attached),
         ...line,
         in: whole ? { stream, from: s.start.at, to: s.end.at } : null,
       },

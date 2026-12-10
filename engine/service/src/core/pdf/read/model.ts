@@ -25,7 +25,7 @@ import type {
   SigKey,
   StampAt,
 } from "@agentic-office/types";
-import type { ObjectDoc, RevisionSpan, XrefForm } from "../objects/index.ts";
+import type { ObjectDoc, PdfValue, RevisionSpan, XrefForm } from "../objects/index.ts";
 import type { PlaceFound } from "./places.ts";
 
 export interface PdfModel {
@@ -154,14 +154,17 @@ export interface PageModel {
 }
 /**
  * A line of text the page's content prints as a pagination artifact and nothing else: where it sits as the page is
- * shown, its text, its size, its box in display space, and the content stream that holds its marked section whole with
- * the section's bytes in that stream's data (null when the section runs across streams).
+ * shown, its text, its size, its box and baseline in display space, the font its first run is drawn in as the
+ * resources it was drawn with hold it, and the content stream that holds its marked section whole with the section's
+ * bytes in that stream's data (null when the section runs across streams).
  */
 export interface PageStamp {
   readonly at: StampAt;
   readonly text: string;
   readonly size: number;
   readonly rect: Rect;
+  readonly base: number;
+  readonly font: { readonly name: string; readonly entry: PdfValue };
   readonly in: { readonly stream: ObjRef; readonly from: number; readonly to: number } | null;
 }
 /** A box, a row of character boxes or a tick square a page prints for an answer (places.ts), with its anchor. */
