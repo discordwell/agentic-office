@@ -24,11 +24,9 @@ it("the guide keeps a new section's header and footer and a merged cell whole un
   );
   expect((await runAo(["open", file], {})).exit).toBe(0);
   const guide = readFileSync(join(`${file}.ao`, "README.md"), "utf8");
-  expect(guide).toMatch(
-    /⟦section break · next page⟧ line ends a section there, same header and footer;/u,
-  );
-  expect(guide).toMatch(
-    /own footer or own header copies them into header-footer\.md if the user asks/u,
-  );
-  expect(guide).toMatch(/\| \| splits it, if the user asks/u);
+  // A new section shows the one before's header and footer; a copy of its own is made only if the user asks.
+  expect(guide).toMatch(/⟦section break · next page⟧ line ends a section, same header and footer;/u);
+  expect(guide).toMatch(/own footer or own header copies it to header-footer\.md if asked/u);
+  // A merged cell stays whole unless the user asks to split it.
+  expect(guide).toMatch(/\| \| splits it if asked/u);
 });
