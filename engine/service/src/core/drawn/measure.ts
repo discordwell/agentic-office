@@ -5,6 +5,7 @@ import { fallbackMetrics, packMetrics } from "../fit/index.ts";
 import { breakLines } from "../fit/lines.ts";
 import type { Glyph } from "../fit/measure.ts";
 import {
+  effectiveProps,
   mergePara,
   styleChain,
   styleParaProps,
@@ -97,9 +98,17 @@ function spaced(single: number, p: ParaProps): number {
  * A paragraph's height in a column `width` points wide, with these properties; `wrap` false counts only the lines its
  * breaks make, which hold whatever the faces' widths.
  */
-function paragraph(para: WPara, p: ParaProps, width: number, wrap: boolean): Needs {
+function paragraph(
+  sheet: StyleSheet,
+  para: WPara,
+  p: ParaProps,
+  width: number,
+  wrap: boolean,
+): Needs {
   const made = [...visible(para.pieces)].map(glyphOf);
-  const mark = glyphOf([" ", para.markProps]).g.lh;
+  // An empty paragraph is as tall as its mark, whose own run properties stand over its style's.
+  const markProps = effectiveProps(sheet, para.styleId ?? sheet.defaultParagraph, null, para.markProps);
+  const mark = glyphOf([" ", markProps]).g.lh;
   const left = (p.left ?? 0) * EMU_PER_TWIP;
   const lines = breakLines(
     made.map((x) => x.g),
@@ -148,7 +157,7 @@ export function blocksNeed(
   const paras = blocks.flatMap((b) => (b.k === "p" ? [b] : []));
   if (paras.length !== blocks.length || width <= 0) return null;
   const each = (styles: string | null | undefined, wrap: boolean): Needs[] =>
-    paras.map((p) => paragraph(p, propsOf(sheet, p, styles), width, wrap));
+    paras.map((p) => paragraph(sheet, p, propsOf(sheet, p, styles), width, wrap));
   const sum = (ns: readonly Needs[]): Needs => ({
     pt: ns.reduce((h, n) => h + n.pt, 0),
     lines: ns.reduce((k, n) => k + n.lines, 0),
