@@ -76,6 +76,47 @@ describe("a row of an exact height", () => {
     expect(other.text).not.toContain(HEAD);
   });
 
+  it("says a cell cut before the save, whose words the save rewrites, was cut before, not made by the save", async () => {
+    const file = wordFile(
+      "Timetable.docx",
+      TIMETABLE.replace(
+        `${cell(900, ["18:30"])}${cell(2900, [""])}`,
+        `${cell(900, ["18:30"])}${cell(2900, ["Chess club", "18:30–21:00"])}`,
+      ),
+    );
+    await runAo(["open", file], {});
+    editBody(file, (lines) => lines.map((l) => l.replace("Chess club", "Chess society")));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(0);
+    expect(saved.text).not.toContain(HEAD);
+    expect(saved.text).toContain("Word will still draw these wrong, as it did before this save:");
+    expect(saved.text).toMatch(
+      new RegExp(`body\\.md line ${lineOf(file, "18:30 |")}: cell 2 needs 2 lines`, "u"),
+    );
+  });
+
+  it("names nothing for a one-line cell whose space after runs past its row: the space is below its words", async () => {
+    // Arial 11 pt at Word's line 1.08 and 8 pt after: the line is 11 x 1.15 x 1.08, under 14 pt, in a 20 pt row.
+    const spaced = (text: string): string =>
+      `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r></w:p></w:tc>`;
+    const form = `<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${[
+      ["Room A", "Monday"],
+      ["Room C", "Tuesday"],
+    ]
+      .map(
+        ([a, b]) =>
+          `<w:tr><w:trPr><w:trHeight w:val="400" w:hRule="exact"/></w:trPr>${spaced(a ?? "")}${spaced(b ?? "")}</w:tr>`,
+      )
+      .join("")}</w:tbl><w:p/>`;
+    const file = wordFile("Form.docx", form);
+    await runAo(["open", file], {});
+    editBody(file, (lines) => lines.map((l) => l.replace("Room A", "Room B")));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(0);
+    expect(saved.text).toContain('"Room A" → "Room B"');
+    expect(saved.text).not.toContain("Word will");
+  });
+
   it("names nothing for a cell whose one line fits its row", async () => {
     const file = wordFile("Timetable.docx", TIMETABLE);
     await runAo(["open", file], {});

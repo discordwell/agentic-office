@@ -45,6 +45,16 @@ describe("fixed heights that cut off words", () => {
     expect(drawnSince(base, state(box(lines, "<a:spAutoFit/>")))).toEqual([]);
   });
 
+  it("names no box or frame whose one line fits and only its space after runs past: the space is below its words", () => {
+    // 8 pt after one 11.5 pt line: 19.5 pt in all, past the box's 14.4 pt and the frame's 15 pt, its words within.
+    const after = (runs: string, frame = ""): string =>
+      `<w:p><w:pPr>${frame}<w:spacing w:after="160"/></w:pPr>${runs}</w:p>`;
+    const draft = state(
+      `${box(after(r("Due Friday.")))}${after(r("Draft"), '<w:framePr w:w="2880" w:h="300" w:hRule="exact"/>')}`,
+    );
+    expect(drawnSince(state(""), draft)).toEqual([]);
+  });
+
   it("names a frame of an exact height whose two lines need more than its 15 pt, and not its one line", () => {
     const base = state(framed(r("Draft")));
     const draft = state(framed(`${r("Draft")}<w:r><w:br/></w:r>${r("Not for release")}`));

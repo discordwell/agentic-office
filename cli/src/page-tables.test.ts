@@ -1,6 +1,7 @@
 // A page's size or margins changed in a save: each table of the section no wider than its old text keeps its share of
-// the new text's width, so a table that filled an A4 page's text fills a Letter page's; a table set wider than the
-// text, as one put on a landscape page to fit, keeps its widths.
+// the new text's width, so a table that filled an A4 page's text fills a Letter page's, one in a content control too;
+// a table set wider than the text, as one put on a landscape page to fit, and one Word sizes to its words keep their
+// widths. The receipt counts and names each table it widened, and only those.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -102,3 +103,74 @@ it.each([[[]], [["--track"]]])(
     expect(Math.abs(sum(shown ?? []) - LETTER_TEXT / 20)).toBeLessThanOrEqual(shown?.length ?? 0);
   },
 );
+
+it.each([[[]], [["--track"]]])(
+  "the receipt counts and names each table a page change widens, and no other (%j)",
+  async (flags) => {
+    const file = wordFile("Guide.docx", BODY);
+    await runAo(["open", file], {});
+    const tables = bodyLines(file).flatMap((l, k) => (l.includes("⟦table") ? [k + 1] : []));
+    editBody(file, toLetter);
+    const saved = await runAo(["save", file, ...flags], {});
+    expect(saved.exit).toBe(0);
+    // The page's setup, and the two tables no wider than the A4 text; the wider one is as it was.
+    expect(saved.text).toContain("Saved Guide.docx: 3 changes,");
+    const [full, half, wide] = tables;
+    for (const at of [full, half])
+      expect(saved.text).toMatch(new RegExp(`body\\.md line ${at}: the table widened`, "u"));
+    expect(saved.text).not.toContain(`body.md line ${wide}:`);
+    // Each row's cells changed with its table, so no line says every other block is as it was.
+    expect(saved.text).not.toContain("every other block");
+  },
+);
+
+it("a page change that widens no table says nothing of tables, and every other block is as it was", async () => {
+  const file = wordFile("Guide.docx", [para("Plan"), table(WIDE)].join(""));
+  await runAo(["open", file], {});
+  editBody(file, toLetter);
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit).toBe(0);
+  expect(saved.text).toContain("Saved Guide.docx: 1 change,");
+  expect(saved.text).not.toMatch(/table/u);
+  expect(saved.text).toContain("every other block");
+});
+
+it("a table in a content control keeps its share of the text's width as the others do", async () => {
+  const control = `<w:sdt><w:sdtPr><w:id w:val="4242"/></w:sdtPr><w:sdtContent>${table(FULL)}</w:sdtContent></w:sdt>`;
+  const file = wordFile("Guide.docx", [para("The kit"), control, para("End")].join(""));
+  await runAo(["open", file], {});
+  editBody(file, toLetter);
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit).toBe(0);
+  const [held] = tablesOf(file);
+  expect(sum(held?.grid ?? [])).toBe(LETTER_TEXT);
+  for (const r of held?.rows ?? []) expect(sum(r)).toBe(LETTER_TEXT);
+});
+
+/** The w:tbl element whose cells hold `word`. */
+const tableXml = (file: string, word: string): string =>
+  mainXml(file)
+    .split("</w:tbl>")
+    .find((t) => t.includes(word))
+    ?.replace(/^[\s\S]*<w:tbl>/u, "") ?? "";
+
+it("a table Word sizes to its words keeps its widths through a page change and back; one of fixed cells widens", async () => {
+  // AutoFit as Word writes it: no table width, no cell width, no fixed layout. Its grid is Word's last layout.
+  const autoCell = (text: string): string =>
+    `<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>${para(text)}</w:tc>`;
+  const auto = `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1000"/></w:tblGrid><w:tr>${autoCell("Auto one")}${autoCell("Auto two")}</w:tr></w:tbl><w:p/>`;
+  // No table width or fixed layout, but each cell a fixed width, filling the A4 text: Word holds the cells to it.
+  const cells = `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4513"/><w:gridCol w:w="4513"/></w:tblGrid><w:tr>${cell(4513, "Fixed one")}${cell(4513, "Fixed two")}</w:tr></w:tbl><w:p/>`;
+  const file = wordFile("Guide.docx", [para("Kit"), auto, para("Plan"), cells].join(""));
+  const before = tableXml(file, "Auto one");
+  await runAo(["open", file], {});
+  editBody(file, toLetter);
+  expect((await runAo(["save", file], {})).exit).toBe(0);
+  expect(tableXml(file, "Auto one")).toBe(before);
+  expect(sum(tablesOf(file)[1]?.grid ?? [])).toBe(LETTER_TEXT);
+  editBody(file, (lines) =>
+    lines.map((l) => (l.includes("⟦end of the document⟧") ? l.replace("Letter", "A4") : l)),
+  );
+  expect((await runAo(["save", file], {})).exit).toBe(0);
+  expect(tableXml(file, "Auto one")).toBe(before);
+});
