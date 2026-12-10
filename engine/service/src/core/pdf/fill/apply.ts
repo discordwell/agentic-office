@@ -3,10 +3,11 @@
 // as the form view prints them, a total's result as its format shows it, a script's field with the value it still
 // shows. The session adds the envelope and the read-back from verifyPdfEffect.
 import type { FieldModel, PdfApplied, PdfEffect, PdfReceiptNote } from "@agentic-office/contracts";
-import type { AnchorId } from "@agentic-office/types";
+import type { AnchorId, OpId } from "@agentic-office/types";
 import { noteLineOf, shownValue } from "../projection/index.ts";
 import type { PdfModel } from "../read/index.ts";
 import { overflowOf } from "../notes/inside.ts";
+import type { Unplaced } from "../notes/printed-plan.ts";
 import { buildNotes, type NotesBuilt, type NoteStep } from "../notes/write.ts";
 import { buildUpdate, type Built, type MoreChanges } from "./build.ts";
 import { fieldValue, storedOf } from "./expect.ts";
@@ -53,6 +54,8 @@ export interface FillApplied {
   readonly moved: NotesBuilt["moved"];
   /** Each stamp printed or taken out, and where it went. */
   readonly stamped: NotesBuilt["stamped"];
+  /** Each answer written into, changed in or taken out of a place a page prints for it. */
+  readonly answered: NotesBuilt["answered"];
 }
 
 const pageOf = (model: PdfModel, f: FieldModel): number =>
@@ -85,7 +88,13 @@ function fieldsOf(cx: FillContext, plan: FillPlan): PdfApplied["fields"] {
   });
 }
 
-function surfacesOf(cx: FillContext, plan: FillPlan, built: Built): PdfApplied["surfaces"] {
+/** Each surface the write proved unchanged; the notes not, where it touched or took out any. */
+function surfacesOf(
+  cx: FillContext,
+  plan: FillPlan,
+  built: Built,
+  removed: boolean,
+): PdfApplied["surfaces"] {
   const { model } = cx.base;
   const touched = new Set(built.changes.flatMap((c) => (c.ref === "new" ? [] : [c.ref])));
   const pages = model.pages.map((p, i) => {
@@ -95,7 +104,8 @@ function surfacesOf(cx: FillContext, plan: FillPlan, built: Built): PdfApplied["
       : ({ surface: { page: i + 1 }, state: "not_proven" } as const);
   });
   const others = (model.form?.fields.length ?? 0) - plan.writes.size;
-  const notes = model.notes.every((n) => !touched.has(n.ref));
+  // A note taken out leaves its object as it was: only its page's /Annots changes.
+  const notes = !removed && model.notes.every((n) => !touched.has(n.ref));
   return [
     ...pages,
     {
@@ -125,7 +135,7 @@ function factsOf(
   cx: FillContext,
   plan: FillPlan,
   built: Built,
-  notes: { readonly all: number; readonly sent: number },
+  notes: { readonly all: number; readonly sent: number; readonly removed: boolean },
 ): PdfFillFacts {
   const { model } = cx.base;
   const bound = [...plan.writes.values()].filter((w) => w.field.xfaNode.kind === "bound").length;
@@ -174,7 +184,7 @@ function factsOf(
     replaced: [],
     folded: false,
     write: "appended",
-    surfaces: surfacesOf(cx, plan, built),
+    surfaces: surfacesOf(cx, plan, built, notes.removed),
   };
 }
 
@@ -211,6 +221,35 @@ function overflowing(cx: FillContext, sent: readonly NoteStep[]): FillRefused | 
 }
 
 /**
+ * A printed note with no place on the line it marks: refused with how much of its text has room there, named by its
+ * item in the batch, else by the batch's first.
+ */
+function unplacedRefusal(
+  u: { readonly op: OpId; readonly fits: number; readonly of: number },
+  sent: readonly NoteStep[],
+): FillRefused {
+  const i = Math.max(
+    0,
+    sent.findIndex((s) => s.op === u.op),
+  );
+  return refused(
+    {
+      code: "invalid_input",
+      issues: [
+        {
+          path: `items[${i}].note`,
+          problem: `has no room level with what it marks for a printed note, even at 6 pt on up to 5 lines: about ${u.fits} of its ${u.of} characters fit there`,
+          expected:
+            "its text shortened to fit, or the note without printed, as an icon whose text opens on screen",
+          didYouMean: null,
+        },
+      ],
+    },
+    i,
+  );
+}
+
+/**
  * A batch on the turn's base after its live fills and notes: the new bytes and their facts, or the first refusal.
  * `notes` are the turn's note ops, its live ones then the batch's; `sent` the batch's.
  */
@@ -228,15 +267,22 @@ export function fillPdf(
   let noted: FillApplied["noted"] = [];
   let moved: FillApplied["moved"] = [];
   let stamped: FillApplied["stamped"] = [];
+  let answered: FillApplied["answered"] = [];
+  let unplaced: Unplaced["unplaced"] | null = null;
   const more: MoreChanges | null =
     notes.all.length === 0
       ? null
       : (k) => {
           const r = buildNotes(cx.base.doc, cx.base.model, notes.all, k);
           if (typeof r === "string") return r;
+          if ("unplaced" in r) {
+            unplaced = r.unplaced;
+            return "a printed note has no place on its line";
+          }
           noted = r.added;
           moved = r.moved;
           stamped = r.stamped;
+          answered = r.answered;
           return { changes: r.changes, notes: r.effect };
         };
   const forbidden = foreignEdit(cx, notes.sent) ?? overflowing(cx, notes.sent);
@@ -256,17 +302,23 @@ export function fillPdf(
     const id = `fill: ${error instanceof Error ? error.message : String(error)}`;
     return refused({ code: "core_fault", guard: "post_write_check", id });
   }
+  if (unplaced !== null) return unplacedRefusal(unplaced, notes.sent);
   if (!built.ok) return built;
   return {
     ok: true,
     bytes: built.bytes,
     effect: built.effect,
-    facts: factsOf(sized, plan, built, { all: notes.all.length, sent: notes.sent.length }),
+    facts: factsOf(sized, plan, built, {
+      all: notes.all.length,
+      sent: notes.sent.length,
+      removed: notes.all.some((s) => s.note.op === "remove_note"),
+    }),
     notes: plan.notes,
     plan,
     built,
     noted,
     moved,
     stamped,
+    answered,
   };
 }

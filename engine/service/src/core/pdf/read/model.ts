@@ -139,6 +139,8 @@ export interface PageModel {
   readonly places: readonly PagePlace[];
   /** The stamps its content prints, in content order (core/pdf/stamp). */
   readonly stamps: readonly PageStamp[];
+  /** The answers ao wrote into its places as part of its content, in content order (core/pdf/answer). */
+  readonly answers: readonly PageAnswer[];
   /** The fields whose widgets sit on the page. */
   readonly widgets: readonly AnchorId[];
   /** The anchor of the page's form area, which fb folds the label lines into; null with no widget. */
@@ -167,6 +169,20 @@ export interface PageStamp {
   readonly font: { readonly name: string; readonly entry: PdfValue };
   readonly in: { readonly stream: ObjRef; readonly from: number; readonly to: number } | null;
 }
+/**
+ * An answer ao wrote into a place a page prints for one, as part of its content (core/pdf/answer): the place, by its
+ * order among the page's places once they are read (null when none has its box); the place's box it names; its text;
+ * the box its glyphs fill and the characters it draws, which the page's lines leave out; and the content stream that
+ * holds its marked section whole, with the section's bytes in that stream's data (null when it runs across streams).
+ */
+export interface PageAnswer {
+  readonly place: number | null;
+  readonly box: Rect;
+  readonly text: string;
+  readonly ink: Rect;
+  readonly drawn: string;
+  readonly in: { readonly stream: ObjRef; readonly from: number; readonly to: number } | null;
+}
 /** A box, a row of character boxes or a tick square a page prints for an answer (places.ts), with its anchor. */
 export interface PagePlace extends PlaceFound {
   readonly anchor: AnchorId;
@@ -185,6 +201,8 @@ export interface TextSpan {
 }
 export interface TextLine {
   readonly rect: Rect;
+  /** Its baseline across its direction, in display space: a printed note's first line is set on it. */
+  readonly base: number;
   readonly dir: 0 | 90 | 180 | 270;
   /** Render mode 3. */
   readonly invisible: boolean;

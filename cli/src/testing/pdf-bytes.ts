@@ -19,6 +19,37 @@ export function pdfBytes(bodies: readonly string[]): Uint8Array {
   return Uint8Array.from(text, (c) => c.charCodeAt(0) & 0xff);
 }
 
+/** The last definition of object `n` in a file whose objects are written in plain text. */
+export function lastBody(bytes: Uint8Array, n: number): string {
+  const text = Buffer.from(bytes).toString("latin1");
+  const all = [...text.matchAll(new RegExp(`(?:^|\\s)${n} 0 obj\\s*([\\s\\S]*?)\\s*endobj`, "gu"))];
+  return all.at(-1)?.[1] ?? "";
+}
+
+/**
+ * `bytes` with one more revision, as another tool adds one: each object (number, body) written after them, then a
+ * cross-reference table whose trailer keeps /Root 1 0 R and points back at the last one.
+ */
+export function appended(
+  bytes: Uint8Array,
+  objects: readonly (readonly [number, string])[],
+): Uint8Array {
+  let text = Buffer.from(bytes).toString("latin1");
+  const prev = Number([...text.matchAll(/startxref\s+(\d+)/gu)].at(-1)?.[1] ?? "0");
+  const size = Number([...text.matchAll(/\/Size\s+(\d+)/gu)].at(-1)?.[1] ?? "0");
+  if (!text.endsWith("\n")) text += "\n";
+  const rows: string[] = [];
+  for (const [n, body] of objects) {
+    rows.push(`${n} 1\n${String(text.length).padStart(10, "0")} 00000 n\r\n`);
+    text += `${n} 0 obj\n${body}\nendobj\n`;
+  }
+  const at = text.length;
+  const most = Math.max(size, ...objects.map(([n]) => n + 1));
+  text += `xref\n0 1\n0000000000 65535 f\r\n${rows.join("")}`;
+  text += `trailer\n<< /Size ${most} /Root 1 0 R /Prev ${prev} >>\nstartxref\n${at}\n%%EOF\n`;
+  return Uint8Array.from(text, (c) => c.charCodeAt(0) & 0xff);
+}
+
 /**
  * A PDF of `pages` A4 pages that all draw one content stream of `shapes` small filled triangles in many colours: a
  * page takes PDFium a second or more to draw, while the file stays small.

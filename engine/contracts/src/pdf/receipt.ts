@@ -116,6 +116,18 @@ export interface PdfApplied extends AppliedEnvelope<PdfNote> {
   }[];
   /** The stamps a write printed or took out, one a stamp op. */
   readonly stamps: readonly StampFact[];
+  /**
+   * The answers a write wrote into, changed in or took out of the places its pages print for them, as part of the page:
+   * the place by its anchor, the answer's text (before the write, for a removal), and how it is laid out there.
+   */
+  readonly answers: readonly {
+    readonly op: OpId;
+    readonly place: AnchorId;
+    readonly page: number;
+    readonly change: "added" | "changed" | "removed";
+    readonly text: string;
+    readonly laid: string | null;
+  }[];
   readonly pages: {
     readonly order: readonly {
       readonly now: number;
@@ -221,6 +233,7 @@ const PDF_ASKED_KINDS = [
   "edit_note",
   "stamp",
   "unstamp",
+  "answer",
   "rotate",
   "move",
   "delete_pages",
@@ -329,6 +342,16 @@ export const PdfAppliedSchema: Schema<PdfApplied> = z.strictObject({
     }),
   ),
   stamps: z.array(StampFactSchema),
+  answers: z.array(
+    z.strictObject({
+      op: OpIdSchema,
+      place: AnchorIdSchema,
+      page,
+      change: z.enum(["added", "changed", "removed"]),
+      text: z.string(),
+      laid: z.nullable(z.string()),
+    }),
+  ),
   pages: z.nullable(
     z.strictObject({
       order: z.array(

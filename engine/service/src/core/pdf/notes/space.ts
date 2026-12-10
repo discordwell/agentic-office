@@ -18,6 +18,19 @@ export function userPoint(page: PageModel, x: number, top: number): readonly [nu
   }
 }
 
+/**
+ * The /Matrix of an appearance drawn upright as the page is shown, whose /BBox is its display width by height, on a
+ * turned page: it turns the drawing with the page, so its box matches the note's turned /Rect and no viewer squashes
+ * it to fit; null on a page not turned, where none is needed.
+ */
+export function turnMatrix(page: PageModel): readonly number[] | null {
+  if (page.rotate === 0) return null;
+  const [ox, oy] = userPoint(page, 0, 0);
+  const [rx, ry] = userPoint(page, 1, 0);
+  const [ux, uy] = userPoint(page, 0, -1);
+  return [rx - ox, ry - oy, ux - ox, uy - oy, 0, 0];
+}
+
 /** A display rectangle as the page's user-space box. */
 export function userBox(page: PageModel, r: Rect): PdfBox {
   const [ax, ay] = userPoint(page, r.x0, r.top);

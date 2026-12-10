@@ -1,6 +1,6 @@
 // Where the notes a turn adds put their marks: what each is about, its mark placed clear of the page's content and of
-// the marks placed before it on its page, and how the receipt words where it went. write.ts writes the objects at
-// these places.
+// the marks placed before it on its page, and how the receipt words where it went. A printed note's place is the
+// save's (printed-place.ts); write.ts writes the objects at these places.
 import type {
   AnchorId,
   ObjRef,
@@ -26,13 +26,17 @@ import {
   type MarkPlace,
   type MarkWhere,
 } from "./place.ts";
-import { placePrinted, type PrintedLayout, type PrintedPlace, type PrintFault } from "./printed.ts";
+import type { PrintPlace } from "./printed-place.ts";
+import type { PrintedLayout } from "./printed.ts";
 import { answeredBox, replyMark } from "./reply.ts";
 
-/** The ops pdf.annotate sends: notes, and the stamps printed with them (core/pdf/stamp). */
+/**
+ * The ops pdf.annotate sends: notes, the stamps printed with them (core/pdf/stamp), and the answers written into the
+ * places a page prints for them (core/pdf/answer).
+ */
 export type NoteOp = Extract<
   PdfOp,
-  { readonly op: "note" | "edit_note" | "remove_note" | "reply" | "stamp" | "unstamp" }
+  { readonly op: "note" | "edit_note" | "remove_note" | "reply" | "stamp" | "unstamp" | "answer" }
 >;
 const NOTE_OPS: ReadonlySet<PdfOp["op"]> = new Set([
   "note",
@@ -41,6 +45,7 @@ const NOTE_OPS: ReadonlySet<PdfOp["op"]> = new Set([
   "reply",
   "stamp",
   "unstamp",
+  "answer",
 ]);
 export const isNoteOp = (o: PdfOp): o is NoteOp => NOTE_OPS.has(o.op);
 /** One note op of the turn, with the stamp of the turn that sent it: its author and date. */
@@ -58,7 +63,7 @@ function replyTarget(model: PdfModel, to: AnchorId): Target | null {
   const page = model.pages.find((p) => p.key === parent?.page);
   if (parent === undefined || page === undefined) return null;
   const box = answeredBox(parent.kind, parent.rect);
-  return { page, target: box, words: [], about: [box], after: false, place: null };
+  return { page, target: box, words: [], about: [box], after: false, place: null, box: false };
 }
 
 /**
@@ -67,24 +72,25 @@ function replyTarget(model: PdfModel, to: AnchorId): Target | null {
  */
 function targetOf(model: PdfModel, n: AddStep["note"]): Target | null {
   const on = n.on;
+  const plain = { words: [], after: false, place: null, box: false } as const;
   if ("field" in on) {
     const w = model.form?.fields.find((x) => x.anchor === on.field)?.widgets[0];
     const page = model.pages.find((p) => p.key === w?.page);
     if (w === undefined || page === undefined) return null;
-    return { page, target: w.rect, words: [], about: [w.rect], after: false, place: null };
+    return { ...plain, page, target: w.rect, about: [w.rect] };
   }
   const page = model.pages.find((p) => p.key === on.page);
   if (page === undefined) return null;
   const point = on.after === true ? afterPoint(page, on.words) : null;
   if (point !== null)
-    return { page, target: point, words: on.words, about: [point], after: true, place: null };
+    return { ...plain, page, target: point, words: on.words, about: [point], after: true };
   const place = on.place === undefined ? undefined : page.places[on.place];
   if (place !== undefined)
-    return { page, target: place.rect, words: [], about: [place.rect], after: false, place };
+    return { ...plain, page, target: place.rect, about: [place.rect], place };
   const box = on.box === undefined ? undefined : page.darkBoxes[on.box]?.rect;
   const first = box ?? on.words[0] ?? { x0: on.x, top: on.top, x1: on.x + 1, bottom: on.top + 10 };
   const about = on.words.length > 0 ? on.words : [first];
-  return { page, target: first, words: on.words, about, after: false, place: null };
+  return { ...plain, page, target: first, words: on.words, about, box: box !== undefined };
 }
 
 /**
@@ -130,14 +136,16 @@ export interface MarkSaid {
   readonly inside: InsideSaid | null;
   /** A printed box's row level with its first line of text, and the other rows it reaches beside (level.ts). */
   readonly level: { readonly row: string | null; readonly beside: readonly string[] } | null;
-  /** A printed box nearer the page's edge or its own text and drawings than printed.ts allows (printed.ts). */
-  readonly fault: FaultSaid | null;
-}
-export interface FaultSaid {
-  readonly edge: number | null;
-  readonly clear: number | null;
-  /** The nearest place clear of both: how far from what the note is about, and the line it sits by. */
-  readonly free: { readonly gap: number; readonly by: string | null } | null;
+  /**
+   * A printed note's text size and lines, how far its first line sits below the line it marks (above: less), and
+   * whether it is beside its black box because the box holds another note.
+   */
+  readonly printed: {
+    readonly size: number;
+    readonly lines: number;
+    readonly shift: number;
+    readonly held: boolean;
+  } | null;
 }
 export interface InsideSaid {
   readonly kind: PagePlace["kind"];
@@ -146,7 +154,7 @@ export interface InsideSaid {
   readonly boxes: number;
 }
 
-interface Target {
+export interface Target {
   readonly page: PageModel;
   /** What the mark is placed level with. */
   readonly target: Rect;
@@ -157,6 +165,8 @@ interface Target {
   readonly after: boolean;
   /** The place the page prints for an answer that a printed note goes inside. */
   readonly place: PagePlace | null;
+  /** It is a black box, which a printed note labels and may go inside. */
+  readonly box: boolean;
 }
 
 /** Where one added note goes: what it is about, its mark's place, and a printed note's layout beside or inside. */
@@ -166,7 +176,15 @@ export interface Placed {
   readonly laid: PrintedLayout | null;
   readonly inside: InsideLayout | null;
   readonly touches: readonly Touch[];
-  readonly fault: PrintFault | null;
+  readonly shift: number;
+  readonly held: boolean;
+}
+
+/** A note printed inside a place the page prints for an answer: the place, and how its text is laid out there. */
+export function insideOf(doc: ObjectDoc, s: AddStep | ReplyStep, t: Target): InsideLayout | null {
+  if (s.note.op !== "note" || !s.note.printed || t.place === null) return null;
+  const inside = insideLayout(doc, t.place, s.note.text);
+  return "max" in inside ? null : inside;
 }
 
 /** An added note's mark placed clear of `taken`, the marks this update already placed on its page. */
@@ -175,53 +193,46 @@ function placeOne(
   model: PdfModel,
   s: AddStep | ReplyStep,
   t: Target,
+  printed: PrintPlace | undefined,
   taken: Rect[],
 ): Placed {
+  const none = { laid: null, inside: null, touches: [], shift: 0, held: false } as const;
   if (s.note.op === "reply") {
     const p = replyMark(model, t.page, t.target, taken);
     taken.push(p.box);
-    return { t, place: p, laid: null, inside: null, touches: [], fault: null };
+    return { ...none, t, place: p };
   }
-  const inside =
-    s.note.printed && t.place !== null ? insideLayout(doc, t.place, s.note.text) : null;
-  if (inside !== null && !("max" in inside)) {
+  const inside = insideOf(doc, s, t);
+  if (inside !== null) {
     taken.push(t.target);
+    return { ...none, t, place: { page: t.page, box: t.target, where: "inside" }, inside };
+  }
+  if (printed !== undefined)
     return {
+      ...none,
       t,
-      place: { page: t.page, box: t.target, where: "inside" },
-      laid: null,
-      inside,
-      touches: [],
-      fault: null,
+      place: { page: t.page, box: printed.box, where: printed.where },
+      laid: printed.laid,
+      shift: printed.shift,
+      held: printed.held,
     };
-  }
-  if (s.note.printed) {
-    const p = placePrinted(model, doc, t.page, t.target, s.note.text, taken);
-    // A box no free space holds would cover the page: the note is a sticky note instead, and the receipt says so.
-    if (p.place.where !== "over") {
-      taken.push(p.place.box);
-      return { t, place: p.place, laid: p.laid, inside: null, touches: [], fault: p.fault };
-    }
-  }
   const icon = { w: FOOT, h: FOOT };
   // At the words, or the end of their line when that is nearer them than the margin: a long line's end can lie inches
   // from words that begin the line. A note that marks the place after its words has its icon at that place.
   const at = t.after
     ? atPlace(model, t.page, t.target, t.words, icon, taken)
     : atWords(model, t.page, t.words, icon, taken);
-  const near = [
-    s.note.printed ? null : at,
-    besideMark(model, t.page, t.target, icon, taken),
-  ].flatMap((c) => (c === null ? [] : [{ c, gap: gapTo(c.box, t.about) }]));
+  const near = [at, besideMark(model, t.page, t.target, icon, taken)].flatMap((c) =>
+    c === null ? [] : [{ c, gap: gapTo(c.box, t.about) }],
+  );
   // A place a note marks has its icon there when that is free, however near a margin is.
-  const there = t.after && !s.note.printed ? at : null;
+  const there = t.after ? at : null;
   const p =
     there ??
     near.sort((a, b) => a.gap - b.gap)[0]?.c ??
     placeMark(model, t.page, t.target, icon, taken);
   taken.push(p.box);
-  const where = s.note.printed ? { ...p, where: "as_icon" as const } : p;
-  return { t, place: where, laid: null, inside: null, touches: [], fault: null };
+  return { ...none, t, place: p };
 }
 
 const overlaps = (a: Rect, b: Rect): boolean =>
@@ -258,7 +269,8 @@ function lineBy(page: PageModel, box: Rect): string | null {
 /** A printed box's rows: the one level with its first line, the others it reaches beside. */
 function levelSaid(p: Placed): MarkSaid["level"] {
   if (p.laid === null) return null;
-  const { level, beside } = levelOf(p.t.page, p.place.box);
+  const first = p.place.box.top + p.laid.base - p.laid.size * 0.35;
+  const { level, beside } = levelOf(p.t.page, p.place.box, first);
   return { row: level, beside };
 }
 
@@ -278,17 +290,10 @@ export const saidOf = (p: Placed): MarkSaid => ({
           boxes: p.t.place.cells.length,
         },
   level: levelSaid(p),
-  fault:
-    p.fault === null
+  printed:
+    p.laid === null
       ? null
-      : {
-          edge: p.fault.edge,
-          clear: p.fault.clear,
-          free:
-            p.fault.free === null
-              ? null
-              : { gap: gapTo(p.fault.free, p.t.about), by: lineBy(p.t.page, p.fault.free) },
-        },
+      : { size: p.laid.size, lines: p.laid.lines.length, shift: p.shift, held: p.held },
 });
 
 /** Where a changed printed note's box went once laid out again for its new text, as a new note's is said. */
@@ -296,43 +301,80 @@ export function movedSaid(
   model: PdfModel,
   page: PageModel,
   target: Rect,
-  placed: PrintedPlace,
+  placed: PrintPlace,
 ): MarkSaid {
-  const t: Target = { page, target, words: [], about: [target], after: false, place: null };
-  const p: Placed = { t, ...placed, inside: null, touches: [] };
+  const t: Target = {
+    page,
+    target,
+    words: [],
+    about: [target],
+    after: false,
+    place: null,
+    box: false,
+  };
+  const p: Placed = {
+    t,
+    place: { page, box: placed.box, where: placed.where },
+    laid: placed.laid,
+    inside: null,
+    touches: [],
+    shift: placed.shift,
+    held: placed.held,
+  };
   return saidOf({ ...p, touches: touchesOf(model, p, []) });
 }
 
+/** An added note or reply, with what it is about. */
+export interface Targeted {
+  readonly s: AddStep | ReplyStep;
+  readonly t: Target;
+}
+
 /**
- * Each added note and reply placed, on the model less the notes the turn removes, whose marks no longer hold their room,
- * in the order of what they are about down each page, so the order of the lines that ask for them moves no mark and
- * notes taken off and written again land at their boxes, and clear of the marks placed on its own page only.
+ * What each added note and reply is about, in the order of what they are about down each page, so the order of the
+ * lines that ask for them moves no mark.
  */
-export function placeAll(
-  doc: ObjectDoc,
+export function targetsOf(
   model: PdfModel,
   adds: readonly (AddStep | ReplyStep)[],
-  removed: ReadonlySet<ObjRef>,
-): Map<OpId, Placed> | string {
-  const others = { ...model, notes: model.notes.filter((n) => !removed.has(n.ref)) };
-  const targets: { s: AddStep | ReplyStep; t: Target; page: number }[] = [];
+): Targeted[] | string {
+  const out: { s: AddStep | ReplyStep; t: Target; page: number }[] = [];
   for (const s of adds) {
     const t = s.note.op === "reply" ? replyTarget(model, s.note.to) : targetOf(model, s.note);
     if (t === null)
       return s.note.op === "reply"
         ? `note {${s.note.to}} is not in the turn's base`
         : `op ${s.op}'s place is not on a page of the base`;
-    targets.push({ s, t, page: model.pages.indexOf(t.page) });
+    out.push({ s, t, page: model.pages.indexOf(t.page) });
   }
-  targets.sort(
+  return out.sort(
     (a, b) => a.page - b.page || a.t.target.top - b.t.target.top || a.t.target.x0 - b.t.target.x0,
   );
+}
+
+/**
+ * Each added note and reply placed, on the model less the notes the turn removes, whose marks no longer hold their room:
+ * a printed note at the save's place for it, `printed`; the rest clear of those and of the marks placed before them on
+ * their own page, so notes taken off and written again land at their boxes.
+ */
+export function placeAll(
+  doc: ObjectDoc,
+  model: PdfModel,
+  targets: readonly Targeted[],
+  removed: ReadonlySet<ObjRef>,
+  printed: ReadonlyMap<OpId, PrintPlace>,
+): Map<OpId, Placed> {
+  const others = { ...model, notes: model.notes.filter((n) => !removed.has(n.ref)) };
   const taken = new Map<PageKey, Rect[]>();
+  for (const { s, t } of targets) {
+    const p = printed.get(s.op);
+    if (p !== undefined) taken.set(t.page.key, [...(taken.get(t.page.key) ?? []), p.box]);
+  }
   const out = new Map<OpId, Placed>();
   for (const { s, t } of targets) {
     const own = taken.get(t.page.key) ?? [];
     taken.set(t.page.key, own);
-    out.set(s.op, placeOne(doc, others, s, t, own));
+    out.set(s.op, placeOne(doc, others, s, t, printed.get(s.op), own));
   }
   // What each mark covers, against every other mark of its page: the receipt says it in words.
   for (const [op, p] of out) {

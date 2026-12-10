@@ -14,11 +14,9 @@ export const ICON = 20;
  * points square from that corner whatever the /Rect's size.
  */
 export const FOOT = 24;
-/** How far under a printed note's top the middle of its first line of text sits, in points (printed.ts). */
-export const FIRST_LINE = 8;
 /** Between a mark and the text beside it, and the least room left to the page's edge. */
 const GAP = 4;
-export const EDGE = 4;
+const EDGE = 4;
 /** A page image at least this share of the page is the page itself, a scan: its words are its text layer's. */
 const SCAN = 0.6;
 /** How far from the target a mark that finds no margin may go, and the step of that search. */
@@ -35,10 +33,9 @@ const TIGHT = 1 / 12;
 
 /**
  * Where a mark went: just after its quoted words or their line ("words"), a margin level with its target, level with it
- * on its row ("beside"), the nearest free space, or over the page's content; "as_icon", a printed note no free space
- * near it held, written as a sticky note instead (write.ts); "after", at the place after its words it marks; "reply",
- * next to the note a reply answers (reply.ts); "inside", a printed note written in a place the page prints for an
- * answer (inside.ts).
+ * on its row ("beside"), the nearest free space, or over the page's content; "after", at the place after its words it
+ * marks; "reply", next to the note a reply answers (reply.ts); "inside", a printed note written in a place the page
+ * prints for an answer (inside.ts); "in_box", a printed note inside the black box it labels (printed-place.ts).
  */
 export type MarkWhere =
   | "words"
@@ -46,10 +43,10 @@ export type MarkWhere =
   | "beside"
   | "near"
   | "over"
-  | "as_icon"
   | "after"
   | "reply"
-  | "inside";
+  | "inside"
+  | "in_box";
 export interface MarkPlace {
   readonly page: PageModel;
   /** The display rectangle the mark is kept free in. */
@@ -87,9 +84,9 @@ export const drawnNote = (r: Rect): Rect => ({
 });
 
 /**
- * The page's printed text and stamps, every field's box, its filled shapes, its black boxes and its drawn lines: what
- * parts a page's rows and lines, so a mark across them from its target reads as about another one. A black box drawn
- * as thin strips and a table's grid lines count, so no note covers them.
+ * The page's printed text, stamps and answers, every field's box, its filled shapes, its black boxes and its drawn
+ * lines: what parts a page's rows and lines, so a mark across them from its target reads as about another one. A black
+ * box drawn as thin strips and a table's grid lines count, so no note covers them.
  */
 function wallsOn(model: PdfModel, page: PageModel, lead = LEAD): Rect[] {
   // PDFium's character boxes are the glyphs' own; a reader's line is taller, by about a fifth of the size each way.
@@ -106,9 +103,10 @@ function wallsOn(model: PdfModel, page: PageModel, lead = LEAD): Rect[] {
   );
   // A shaded bar or box is drawn content too: a printed note set on one reads as part of the form.
   const dark = page.darkBoxes.map((b) => b.rect);
-  // A stamp is printed text too, though the page's lines leave it out (read/page-read.ts).
-  const stamps = page.stamps.map((s) => s.rect);
-  return [...text, ...stamps, ...boxes, ...page.fills, ...dark, ...page.strokes];
+  // A stamp and an answer ao wrote into a place are printed text too, though the page's lines leave them out
+  // (read/page-read.ts).
+  const ours = [...page.stamps.map((s) => s.rect), ...page.answers.map((a) => a.ink)];
+  return [...text, ...ours, ...boxes, ...page.fills, ...dark, ...page.strokes];
 }
 
 /** The walls and the page's images short of a scan: what the margins lie outside of; `lead` 0 keeps text to its glyphs. */
@@ -148,9 +146,6 @@ const free = (s: Search, c: Rect): boolean =>
   c.bottom <= s.area.bottom - EDGE &&
   !s.ink.some((i) => overlaps(c, i));
 
-/** Where a mark is level with a line: an icon by its middle, a printed box by its first line of text. */
-const anchorOf = (s: Search): number => (s.size.h > FOOT ? FIRST_LINE : s.size.h / 2);
-
 /**
  * The tops that keep a mark level with the target's first line, its own band, not its paragraph's: the mark's middle
  * on the line's middle, then a point up and down at a time while it stays on the line. A margin icon that may drift a
@@ -159,7 +154,7 @@ const anchorOf = (s: Search): number => (s.size.h > FOOT ? FIRST_LINE : s.size.h
 function levels(s: Search): number[] {
   const bottom = Math.min(s.target.bottom, s.target.top + FOOT);
   const half = Math.max(1, (bottom - s.target.top) / 2);
-  const top = s.target.top + half - anchorOf(s);
+  const top = s.target.top + half - s.size.h / 2;
   const out = [top];
   for (let d = 1; d <= half; d++) out.push(top - d, top + d);
   return out;
@@ -388,10 +383,3 @@ function levelWith(
 /** The distance from a mark to the nearest of the rectangles it is about, in points. */
 export const gapTo = (box: Rect, about: readonly Rect[]): number =>
   Math.min(...about.map((r) => gapOf(box, r)));
-
-/** The widest room the page's margins leave beside its content and `target`, for a mark's width. */
-export function marginRoom(model: PdfModel, page: PageModel, target: Rect): number {
-  const e = ends(contentOn(model, page), target);
-  const area = bounds(page);
-  return Math.max(0, e.left - GAP - EDGE - area.x0, area.x1 - EDGE - GAP - e.right);
-}

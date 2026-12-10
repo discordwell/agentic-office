@@ -55,7 +55,7 @@ export function written(
   const by = { author: "", date: "2026-12-01T00:00:00.000Z" };
   const steps = r.ops.map((note: PdfOp, i) => ({ op: (i + 1) as OpId, note, by })) as never;
   const built = buildNotes(doc, model, steps, 0);
-  if (typeof built === "string") throw new Error(built);
+  if (typeof built === "string" || "unplaced" in built) throw new Error(JSON.stringify(built));
   const notes = new Map<number, Written>();
   for (const c of built.changes) {
     const one = writtenOne(dictOf(c.value));

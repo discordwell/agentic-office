@@ -2,10 +2,9 @@
 // placed on the page as it is shown. Where it sits, a corner, an edge's middle or the centre, is read from the edges
 // its /Attached names, else from where it lies, so a stamp another tool wrote reads as one ao wrote.
 import type { ObjRef, Rect, StampAt } from "@agentic-office/types";
-import type { ObjectDoc } from "../objects/index.ts";
 import type { PageStamp } from "../read/model.ts";
 import { displaySize, toDisplayPoint, type PageNode } from "../read/pages.ts";
-import { sectionsOf, type Run, type Section } from "./walk.ts";
+import type { Run, Section } from "./walk.ts";
 
 /** Runs whose baselines lie within this share of the size of each other are on one line. */
 const LEVEL = 0.3;
@@ -97,11 +96,15 @@ function lineOf(page: PageNode, s: Section): Omit<PageStamp, "at" | "in"> | null
   return { text: line, rect, base, size: Math.round(size * 10) / 10, font: first.run.font };
 }
 
-/** The stamps of a page whose content streams are `streams`, in content order. */
-export function stampsOf(doc: ObjectDoc, page: PageNode, streams: readonly ObjRef[]): PageStamp[] {
+/** The stamps of a page whose content streams are `streams`, from its walked `sections`, in content order. */
+export function stampsOf(
+  page: PageNode,
+  streams: readonly ObjRef[],
+  sections: readonly Section[],
+): PageStamp[] {
   const { w, h } = displaySize(page);
-  return sectionsOf(doc, streams, page.resources).flatMap((s) => {
-    const line = lineOf(page, s);
+  return sections.flatMap((s) => {
+    const line = s.tag === "pagination" ? lineOf(page, s) : null;
     if (line === null || s.end === null) return [];
     const stream = streams[s.start.stream];
     const whole = s.end.stream === s.start.stream && stream !== undefined;

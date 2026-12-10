@@ -2,13 +2,9 @@
 // value`. The save reads a line's value as what follows the line's own prefix as it was laid out, so a label that
 // holds a colon or brackets reads the same. A box's value is a word, a choice is named by its shown word, and a field
 // the save cannot write carries `cannot be filled` with why. A file with no fields lists the places its pages print
-// for answers in the same form, each value the note of ours written in it.
-import type {
-  FieldLine,
-  PdfFillValue,
-  PdfProjection,
-  PlaceView,
-} from "@agentic-office/contracts";
+// for answers in the same form, each value the answer written into the page there or the note of ours typed in it; a
+// form lists after its fields the places that hold such an answer.
+import type { FieldLine, PdfFillValue, PdfProjection, PlaceView } from "@agentic-office/contracts";
 
 /** How a line's value is sent: text, a box's word, one choice, several, or not at all. */
 export type ValueKind = "text" | "box" | "one" | "several" | "fixed";
@@ -28,7 +24,7 @@ export interface FieldEntry {
   readonly expect: string | boolean | null;
   /** Why the save cannot write it, in a receipt's words; null when it can. */
   readonly why: string | null;
-  /** A place a page prints for an answer, on a file with no fields: the note of ours written in it and its text. */
+  /** A place a page prints for an answer: the note of ours typed in it, null for an answer in the page, and its text. */
   readonly place?: { readonly note: string | null; readonly text: string };
 }
 
@@ -166,38 +162,41 @@ function placeEntry(p: PlaceView, page: number): FieldEntry {
   };
 }
 
-/** The places a file with no form fields prints for answers, as fields.md lays them out; null when it has none. */
-function placesFile(
-  name: string,
+/** The places the projection's pages print for answers, a section a page under `title`, as fields.md lays them out. */
+function placeLines(
   x: PdfProjection,
-): { text: string; entries: FieldEntry[] } | null {
-  const pages = x.pages.filter((p) => (p.places ?? []).length > 0);
-  if (pages.length === 0) return null;
-  const lines = [
-    `# The places ${name}'s pages print for answers, one a line: {anchor} the words that ask [kind]: value`,
-  ];
+  title: string,
+): { readonly lines: string[]; readonly entries: FieldEntry[] } {
+  const lines: string[] = [];
   const entries: FieldEntry[] = [];
-  for (const pg of pages) {
-    lines.push(`## page ${pg.page}`);
+  for (const pg of x.pages.filter((p) => (p.places ?? []).length > 0)) {
+    lines.push(`## page ${pg.page}${title}`);
     for (const p of pg.places ?? []) {
       const e = placeEntry(p, pg.page);
       entries.push(e);
       lines.push(lineOf(e));
     }
   }
-  return { text: `${lines.join("\n")}\n`, entries };
+  return { lines, entries };
 }
 
-/** fields.md whole, its entries in line order, and each entry's line number. */
+/**
+ * fields.md whole, its entries in line order, and each entry's line number. A file with no form fields lists the places
+ * its pages print for answers; a form lists its fields, then the places that hold answers ao wrote into its pages.
+ */
 export function fieldsFile(
   name: string,
   x: PdfProjection,
 ): { text: string; entries: FieldEntry[] } {
-  const places = placesFile(name, x);
-  if (places !== null) return places;
+  const sections = x.form?.sections ?? [];
+  const places = placeLines(x, sections.length === 0 ? "" : " · answers written into the page");
+  if (sections.length === 0 && places.entries.length > 0) {
+    const head = `# The places ${name}'s pages print for answers, one a line: {anchor} the words that ask [kind]: value`;
+    return { text: `${[head, ...places.lines].join("\n")}\n`, entries: places.entries };
+  }
   const lines = [`# The form of ${name}, one field a line: {anchor} label [facts]: value`];
   const entries: FieldEntry[] = [];
-  for (const s of x.form?.sections ?? []) {
+  for (const s of sections) {
     lines.push(s.title === null ? `## page ${s.page}` : `## page ${s.page} · ${s.title}`);
     const bare = (e: FieldEntry): string => e.prefix.slice(e.prefix.indexOf(" "));
     const alike = s.fields.flatMap((f) => fieldEntry(f) ?? []).map(bare);
@@ -214,6 +213,8 @@ export function fieldsFile(
       lines.push(lineOf(e));
     }
   }
+  lines.push(...places.lines);
+  entries.push(...places.entries);
   return { text: `${lines.join("\n")}\n`, entries };
 }
 

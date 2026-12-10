@@ -1,6 +1,6 @@
-// Where a note sits on a page: a printed note never covers its own black box drawn as thin strips, or a table's grid
-// lines; it sits on its own row when the row has room, not in small type far out in the margin; and a note for the
-// place where words were taken out sits at that place, not on the line above it.
+// Where a note sits on a page: a printed note never covers part of its own black box drawn as thin strips, or a
+// table's grid lines; it stays level with its own line, in small type in the margin before it leaves the line; and a
+// note for the place where words were taken out sits at that place, not on the line above it.
 import type { Rect } from "@agentic-office/types";
 import { describe, expect, test } from "vitest";
 import { pathObject, type TextRun } from "../read/testing/engine.ts";
@@ -16,7 +16,7 @@ const across = (baseline: number): TextRun => ({
 const level = (a: Rect, b: Rect): boolean => a.top < b.bottom && b.top < a.bottom;
 
 describe("a printed note about a black box drawn as thin strips", () => {
-  test("sits beside the box and covers none of it", async () => {
+  test("covers none of it: sits beside it, level with it, or wholly inside it", async () => {
     const strips = Array.from({ length: 80 }, (_, k) =>
       pathObject(k, { x0: 130 + 2.4 * k, top: 106, x1: 132.4 + 2.4 * k, bottom: 118 }, "#000000"),
     );
@@ -29,8 +29,10 @@ describe("a printed note about a black box drawn as thin strips", () => {
     const { notes } = written(doc, model, [{ note: NOTE, field: box.anchor, printed: true }]);
     const note = notes.get(1)?.rect;
     if (note === undefined) throw new Error("no note");
-    expect(overlaps(note, box.rect)).toBe(false);
-    expect(level(note, box.rect)).toBe(true);
+    const b = box.rect;
+    const inside =
+      note.x0 >= b.x0 && note.x1 <= b.x1 && note.top >= b.top && note.bottom <= b.bottom;
+    expect(inside || (!overlaps(note, b) && level(note, b))).toBe(true);
   });
 });
 
@@ -75,7 +77,7 @@ describe("a printed note about a black box in a table's row", () => {
 });
 
 describe("a printed note whose row is full and whose page margin only small type fits", () => {
-  test("takes the nearer free place at a larger size, not the far margin at the smallest", async () => {
+  test("sits level with its line in the margin in small type before it leaves its line", async () => {
     const full = (baseline: number): TextRun => ({
       text: "Every line of this page is full across its width, so that the text reaches the right margin's edge.",
       x: 40,
@@ -90,8 +92,8 @@ describe("a printed note whose row is full and whose page margin only small type
     const note = notes.get(1);
     const text = model.pages[0]?.lines[1]?.rect;
     if (note === undefined || text === undefined) throw new Error("no note");
-    expect(note.rect.x1).toBeLessThanOrEqual(text.x1);
-    expect(note.size).toBeGreaterThan(6);
+    expect(note.rect.x0).toBeGreaterThanOrEqual(text.x1);
+    expect(level(note.rect, text)).toBe(true);
   });
 });
 

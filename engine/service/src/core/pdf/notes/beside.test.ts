@@ -10,7 +10,7 @@ import { buildPdf, streamBody } from "../objects/testing/build.ts";
 import { readPdf, textString, type PdfModel } from "../read/index.ts";
 import { fakeEngineDoc, type FakePage, type TextRun } from "../read/testing/engine.ts";
 import { countingAnchors, noForm } from "../read/testing/index.ts";
-import { placePrinted } from "./printed.ts";
+import { placeSave } from "./printed-place.ts";
 import { resolveNotes } from "./resolve.ts";
 import { buildNotes } from "./write.ts";
 
@@ -59,7 +59,7 @@ const by = { author: "", date: "2026-11-30T00:00:00.000Z" };
 function marksOf(doc: ObjectDoc, model: PdfModel, ops: readonly PdfOp[]): Map<number, Rect> {
   const steps = ops.map((note, i) => ({ op: (i + 1) as OpId, note, by })) as never;
   const built = buildNotes(doc, model, steps, 0);
-  if (typeof built === "string") throw new Error(built);
+  if (typeof built === "string" || "unplaced" in built) throw new Error(JSON.stringify(built));
   const out = new Map<number, Rect>();
   for (const c of built.changes) {
     const d = dictOf(c.value);
@@ -87,10 +87,12 @@ describe("a printed note about a box in a dense page", () => {
     const page = model.pages[0];
     if (page === undefined) throw new Error("no page");
     const box = { x0: 300, top: 300, x1: 400, bottom: 312 };
-    const p = placePrinted(model, doc, page, box, "Kept back under section 9(c) of the rules", []);
+    const text = "Kept back under section 9(c) of the rules";
+    const p = placeSave(model, doc, [{ page, target: box, text, box: false }]).placed[0];
+    if (p === undefined || "fits" in p) throw new Error("not placed");
     // Level with the box, in the margin left or right of the column.
-    expect(level(p.place.box, box)).toBe(true);
-    expect(p.place.box.x1 <= 100 || p.place.box.x0 >= 511).toBe(true);
+    expect(level(p.box, box)).toBe(true);
+    expect(p.box.x1 <= 100 || p.box.x0 >= 511).toBe(true);
   });
 });
 

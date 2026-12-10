@@ -47,8 +47,9 @@ const short = (s: string): string => (s.length <= 48 ? s : `${s.slice(0, 47).tri
 const IN_NOTES = { file: "notes.md", place: null } as const;
 
 /**
- * A place's new value as the note of ours written in it: added, changed, or taken out when the value is emptied
- * or the square unticked; a ticked square is a cross, its note's text "X".
+ * A place's new value: written into the place, in place of the answer written into the page there, or as a change of
+ * the note of ours typed in it; taken out when the value is emptied or the square unticked, by the place's anchor for
+ * an answer in the page. A ticked square is a cross, its text "X".
  */
 function placeChange(
   e: FieldEntry,
@@ -62,7 +63,10 @@ function placeChange(
   const expect = e.place?.text ?? "";
   const text = v.value === true ? "X" : typeof v.value === "string" ? v.value : null;
   const base = { line: k, name: e.name, text: line, file: "fields.md" as const, place: e.anchor };
-  if (text === null) return note === null ? null : { ...base, item: { remove: note, expect } };
+  if (text === null) {
+    if (note !== null) return { ...base, item: { remove: note, expect } };
+    return expect === "" ? null : { ...base, item: { remove: e.anchor, expect } };
+  }
   if (note === null) return { ...base, item: { note: text, field: e.anchor, printed: true } };
   return { ...base, item: { change: note, note: text, expect } };
 }

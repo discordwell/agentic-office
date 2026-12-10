@@ -178,11 +178,13 @@ function historyLines(f: SaveFacts, last: PdfApplied): string[] {
   const notes = (f.notes.applied?.annotations ?? []).some(
     (n) => n.change === "changed" || n.change === "removed",
   );
+  const answers = (f.notes.applied?.answers ?? []).some((x) => x.change !== "added");
   const what = [
     ...(replaced.length === 0
       ? []
       : [`the earlier values of ${[...new Set(replaced)].map((a) => named(f, a)).join("; ")}`]),
     ...(notes ? ["the earlier text of the notes you changed or removed"] : []),
+    ...(answers ? ["the answers you changed in the page or took out of it"] : []),
     ...((f.stamps.applied?.stamps ?? []).some(
       (s) => (s.change === "removed" && s.pages.length > 0) || s.inPlace.length > 0,
     )
@@ -196,6 +198,24 @@ function historyLines(f: SaveFacts, last: PdfApplied): string[] {
   return [`History: ${why}, so ${what} can still be read from the file: say so in your reply.`];
 }
 
+/** The printed place a line writes a value in: a fields.md line's own, or the one a notes.md line names. */
+function placeOf(f: SaveFacts, s: NoteChange | undefined): string | null {
+  const field = s?.item.field;
+  if (s === undefined || s.place !== null || field === undefined) return s?.place ?? null;
+  return f.entries.some((e) => e.anchor === field && e.place !== undefined) ? field : null;
+}
+
+/** The line a value in a printed place came from: its fields.md line, or the notes.md line that names the place. */
+function placeLine(f: SaveFacts, anchor: string, s: NoteChange | undefined): string {
+  if (s === undefined || s.file === "fields.md") return named(f, anchor);
+  const e = f.entries.find((x) => x.anchor === anchor);
+  return `notes.md${s.line === null ? "" : ` line ${s.line}`} ${short(e?.name ?? anchor)}`;
+}
+
+/** The line that wrote the value of a printed place, named by its anchor. */
+const sentIn = (f: SaveFacts, anchor: string): NoteChange | undefined =>
+  f.notes.sent.find((s) => placeOf(f, s) === anchor);
+
 /**
  * The line each note the save wrote answers: a value in a printed place by the place's anchor, a change or a removal
  * by the note's, a new note or reply in its turn. The notes come back in the file's order, not the lines'.
@@ -203,12 +223,12 @@ function historyLines(f: SaveFacts, last: PdfApplied): string[] {
 function sentFor(f: SaveFacts, a: PdfApplied): (NoteChange | undefined)[] {
   const sent = f.notes.sent;
   const fresh = sent.filter(
-    (s) => s.place === null && s.item.note !== undefined && s.item.change === undefined,
+    (s) => placeOf(f, s) === null && s.item.note !== undefined && s.item.change === undefined,
   );
   let k = 0;
   return a.annotations.map((n) => {
     const on = /^\{([^}\s]+)\}/u.exec(n.on ?? "")?.[1];
-    const byPlace = on === undefined ? undefined : sent.find((s) => s.place === on);
+    const byPlace = on === undefined ? undefined : sentIn(f, on);
     const byNote = sent.find((s) => s.item.change === n.anchor || s.item.remove === n.anchor);
     const added = n.change === "added" || n.change === "replied";
     return byPlace ?? byNote ?? (added ? fresh[k++] : undefined);
@@ -218,7 +238,7 @@ function sentFor(f: SaveFacts, a: PdfApplied): (NoteChange | undefined)[] {
 function noteLines(f: SaveFacts, a: PdfApplied): string[] {
   const sents = sentFor(f, a);
   const added = a.annotations.some(
-    (n, i) => (n.change === "added" || n.change === "replied") && sents[i]?.place === null,
+    (n, i) => (n.change === "added" || n.change === "replied") && placeOf(f, sents[i]) === null,
   );
   const signed = !added
     ? []
@@ -232,17 +252,27 @@ function noteLines(f: SaveFacts, a: PdfApplied): string[] {
       const sent = sents[i];
       const line = sent?.line ?? null;
       const place = n.place === null ? "" : `; ${n.place}`;
-      if (sent?.place !== null && sent?.place !== undefined)
-        return `${named(f, sent.place)}: ${placeValues(f, sent.place, n)}${place}`;
+      const anchor = placeOf(f, sent);
+      if (anchor !== null)
+        return `${placeLine(f, anchor, sent)}: ${placeValues(f, anchor, n)}${place}`;
       const where = n.on === null ? `on page ${n.page}` : `on page ${n.page}, on ${short(n.on)}`;
       return `notes.md${line === null ? "" : ` line ${line}`}: a ${n.kind} ${CHANGE[n.change]} ${where}${place}`;
     }),
+    // An answer written into the page, by the line that wrote it.
+    ...a.answers.map(
+      (x) =>
+        `${placeLine(f, x.place, sentIn(f, x.place))}: ${placeValues(f, x.place, x)}${x.laid === null ? "" : `; ${x.laid}`}`,
+    ),
     ...signed,
   ];
 }
 
-/** A printed place's value before and after a save wrote, changed or took out the note written in it. */
-function placeValues(f: SaveFacts, anchor: string, n: PdfApplied["annotations"][number]): string {
+/** A printed place's value before and after a save wrote, changed or took out the answer or the note written in it. */
+function placeValues(
+  f: SaveFacts,
+  anchor: string,
+  n: { readonly change: string; readonly text: string | null },
+): string {
   const e = f.entries.find((x) => x.anchor === anchor);
   const box = e?.kind === "box";
   const was = box ? (e.value === "" ? "unchecked" : e.value) : `"${short(e?.value ?? "")}"`;
@@ -364,7 +394,8 @@ function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): s
       ? `Not saved: no line of ${f.name}'s folder could be written, and the file is as it was.`
       : `Nothing was written: no line of ${f.name}'s folder asks for a change.`;
   const fields = f.fills.applied?.fields.filter((x) => !x.skipped).length ?? 0;
-  const all = f.notes.applied?.annotations.length ?? 0;
+  const applied = f.notes.applied;
+  const all = (applied?.annotations.length ?? 0) + (applied?.answers.length ?? 0);
   const places = f.notes.sent.slice(0, all).filter((s) => s.place !== null).length;
   // A stamp whose pages already read as asked printed nothing.
   const stamps = (f.stamps.applied?.stamps ?? []).filter((s) => s.pages.length > 0).length;

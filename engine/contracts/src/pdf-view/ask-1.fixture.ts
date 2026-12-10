@@ -132,6 +132,7 @@ export const ASK_1_APPLIED: PdfApplied = {
   secondLayer: { state: "in_step", fields: 11 },
   annotations: [],
   stamps: [],
+  answers: [],
   pages: null,
   marks: [],
   marksElsewhere: [],

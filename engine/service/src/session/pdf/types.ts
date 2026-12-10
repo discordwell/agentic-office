@@ -28,6 +28,7 @@ export interface WriteFacts {
   readonly moved: readonly ({ readonly op: OpId; readonly ref: ObjRef } & MarkSaid)[];
   /** Each stamp the write printed or took out, and where it went. */
   readonly stamped: FillApplied["stamped"];
+  readonly answered: FillApplied["answered"];
 }
 
 export interface PdfDraft {

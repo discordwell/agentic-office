@@ -1,7 +1,7 @@
 // Where a stamp's text goes on each of its pages, as the page is shown. A stamp at the top or the foot sits half an inch
 // from that edge, as a header and footer tool sets one, and at the side of the text block of the file's pages of its
-// size (an inch from the side where they have no text), or in the middle. It keeps the room a printed note keeps: a
-// quarter inch from the page's edge and 6 pt from the page's own text and drawings, moving up or down from its half
+// size (an inch from the side where they have no text), or in the middle. It keeps a quarter inch from the page's
+// edge and 6 pt from the page's own text and drawings, as a printed note keeps 6 pt, moving up or down from its half
 // inch, as little as keeps that room, from a quarter inch to an inch from the edge, and to the same place on every page
 // of the stamp, so a run of numbers sits in one place; where no such place keeps the room on a page, it keeps the place
 // the most pages share, and its fault names how near it is and the nearest place that keeps both. A stamp at a side's
@@ -12,11 +12,13 @@ import type { ObjectDoc } from "../objects/index.ts";
 import { textWidth } from "../fill/fonts.ts";
 import type { PageModel, PdfModel } from "../read/index.ts";
 import { bounds, drawnNote, gapTo, nearMark } from "../notes/place.ts";
-import { CLEAR, edgesOf, ownContent, printedFont, PRINT_EDGE } from "../notes/printed.ts";
+import { CLEAR, edgesOf, ownContent, printedFont } from "../notes/printed.ts";
 import { partsOf } from "./read.ts";
 
 /** A stamp's place: half an inch from its edge. */
 const PLACE = 36;
+/** The least room between a stamp and the page's edge: a quarter inch. */
+const STAMP_EDGE = 18;
 /** The farthest from its edge a stamp moves to keep its room: an inch. */
 const FARTHEST = 72;
 /** From the side of a page with no text: an inch. */
@@ -87,7 +89,7 @@ function boxAt(
 ): Rect {
   const { row, col } = partsOf(at);
   const within = (x0: number): number =>
-    Math.min(Math.max(x0, PRINT_EDGE), area.x1 - PRINT_EDGE - w);
+    Math.min(Math.max(x0, STAMP_EDGE), area.x1 - STAMP_EDGE - w);
   const x0 =
     row === "middle"
       ? col === "left"
@@ -120,7 +122,7 @@ function roomOfBox(room: Room, box: Rect): { readonly edge: number; readonly cle
 
 const keeps = (room: Room, box: Rect): boolean => {
   const r = roomOfBox(room, box);
-  return r.edge >= PRINT_EDGE - 0.01 && r.clear >= CLEAR - 0.01;
+  return r.edge >= STAMP_EDGE - 0.01 && r.clear >= CLEAR - 0.01;
 };
 
 /** The nearest place on the page that keeps both rooms, as a shift from the box; null when there is none. */
@@ -133,7 +135,7 @@ function freeOf(model: PdfModel, page: PageModel, room: Room, box: Rect): StampF
   }));
   const size = { w: box.x1 - box.x0, h: box.bottom - box.top };
   const reach = Math.max(room.area.x1, room.area.bottom);
-  const near = nearMark(model, page, box, size, [...halos, ...edgesOf(page)], reach);
+  const near = nearMark(model, page, box, size, [...halos, ...edgesOf(page, STAMP_EDGE)], reach);
   if (near === null) return null;
   return { right: near.place.box.x0 - box.x0, down: near.place.box.top - box.top };
 }
@@ -147,7 +149,7 @@ function faultOf(
 ): Omit<StampFault, "page"> | null {
   const r = roomOfBox(room, box);
   const short = {
-    edge: r.edge < PRINT_EDGE - 0.5 ? r.edge : null,
+    edge: r.edge < STAMP_EDGE - 0.5 ? r.edge : null,
     clear: r.clear < CLEAR - 0.5 ? r.clear : null,
   };
   return short.edge === null && short.clear === null
@@ -178,8 +180,8 @@ export interface StampInput {
 
 /** The moves from a stamp's half inch, nearest first, inward before outward: to an inch, and to a quarter inch. */
 const MOVES: readonly number[] = Array.from(
-  { length: FARTHEST - PRINT_EDGE + 1 },
-  (_, k) => k + PRINT_EDGE - PLACE,
+  { length: FARTHEST - STAMP_EDGE + 1 },
+  (_, k) => k + STAMP_EDGE - PLACE,
 ).sort((a, b) => Math.abs(a) - Math.abs(b) || b - a);
 
 /**

@@ -7,6 +7,7 @@ import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+import { pageAnswers } from "./testing/pdf-written.ts";
 
 afterEach(removeCopies);
 
@@ -57,33 +58,15 @@ function setValues(file: string, values: Readonly<Record<string, string>>): void
 }
 
 interface Written {
-  readonly rect: Box;
   readonly size: number;
-  /** Each line the drawing sets, at its x in the page's space. */
+  /** Each line the answer sets, at its x in the page's space. */
   readonly lines: readonly { readonly x: number; readonly s: string }[];
 }
 
-/** The answer whose text is `contents`, as the saved file's last definition of each object holds it. */
+/** The answer whose text is `contents`, as the saved file writes it into its page. */
 function answer(file: string, contents: string): Written | null {
-  const objects = new Map<number, string>();
-  for (const m of readFileSync(file, "latin1").matchAll(/(\d+) 0 obj\b([\s\S]*?)endobj/gu))
-    objects.set(Number(m[1]), m[2] ?? "");
-  for (const body of objects.values()) {
-    if (!/\/Subtype\s*\/FreeText\b/u.test(body) || !body.includes(`/Contents (${contents})`))
-      continue;
-    const ap = /\/AP\s*<<\s*\/N\s+(\d+)\s+0\s+R/u.exec(body)?.[1];
-    const rect = (/\/Rect\s*\[([^\]]*)\]/u.exec(body)?.[1] ?? "").trim().split(/\s+/u).map(Number);
-    const drawing = /stream\r?\n([\s\S]*?)\r?\nendstream/u.exec(objects.get(Number(ap)) ?? "")?.[1];
-    const x0 = rect[0] ?? 0;
-    return {
-      rect: [x0, rect[1] ?? 0, rect[2] ?? 0, rect[3] ?? 0],
-      size: Number(/\/Helv\s+([\d.]+)\s+Tf/u.exec(body)?.[1] ?? "0"),
-      lines: [...(drawing ?? "").matchAll(/1 0 0 1 ([\d.-]+) [\d.-]+ Tm \((.*?)\) Tj/gu)].map(
-        (m) => ({ x: x0 + Number(m[1]), s: m[2] ?? "" }),
-      ),
-    };
-  }
-  return null;
+  const a = pageAnswers(file).find((x) => x.text === contents);
+  return a === undefined ? null : { size: a.size, lines: a.runs };
 }
 
 /** Helvetica's width of "2", in thousandths of its size (its AFM). */

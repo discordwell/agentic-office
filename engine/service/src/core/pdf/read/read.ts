@@ -38,6 +38,7 @@ import {
   type PageNode,
 } from "./pages.ts";
 import { nameRepeats } from "./repeats.ts";
+import { answeredPlaces, placedAnswers } from "../answer/read.ts";
 import { earlierRead, keepReads } from "./reuse.ts";
 import { revisionsOf } from "./revisions.ts";
 import { readScripts } from "./scripts.ts";
@@ -68,6 +69,7 @@ function textOf(
     }));
     return {
       rect: l.rect,
+      base: l.base,
       dir: l.dir,
       invisible: l.invisible,
       spans: l.spans,
@@ -218,6 +220,8 @@ export async function readPdf(
     // Given with their anchors after the boxes', below.
     places: [],
     stamps: r.stamps,
+    // Given their places with the places, below.
+    answers: r.answers,
     widgets: widgets.byPage[i] ?? [],
     // The form area is keyed one past the page's last block, so its anchor is kept as a block's is.
     formArea:
@@ -248,19 +252,22 @@ export async function readPdf(
       })),
     }),
   );
-  // A file with no form fields has its printed places for answers read, their anchors asked after the boxes'.
-  const pages =
-    fields.length > 0
-      ? boxed
-      : boxed.map((p, i) => ({
-          ...p,
-          places: placesOf(reads[i]?.strokes ?? [], reads[i]?.seen ?? [], body).map(
-            (found, place) => ({
-              ...found,
-              anchor: anchors.anchorOf({ kind: "place", page: p.key, place }),
-            }),
-          ),
-        }));
+  // A file with no form fields has its printed places for answers read, their anchors asked after the boxes'. A form
+  // with fields has only the places that hold answers ao wrote into its pages, so each answer reads back whatever
+  // fields the form has gained.
+  const pages = boxed.map((p, i) => {
+    if (fields.length > 0 && p.answers.length === 0) return p;
+    const found = answeredPlaces(
+      placesOf(reads[i]?.strokes ?? [], reads[i]?.seen ?? [], body),
+      p.answers,
+      { body, all: fields.length === 0 },
+    );
+    const places = found.map((place, k) => ({
+      ...place,
+      anchor: anchors.anchorOf({ kind: "place", page: p.key, place: k }),
+    }));
+    return { ...p, places, answers: placedAnswers(p.answers, places) };
+  });
   const revisions = revisionsOf(doc, signatures);
   const hidden: PdfHiddenFact[] = [
     ...widgets.hidden,
