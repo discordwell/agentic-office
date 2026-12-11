@@ -1,7 +1,8 @@
 // What a PDF's folder tells a model about a note's words, once, in README.md or notes.md as ao open lays them out: a
 // note's text is never cut to fit, and a note that asks for a change reads without its page, as in a list of
-// comments: it names the section, quotes the words and gives the new text. A size it gives as a form, never a value
-// a model would copy as a design.
+// comments: it names the section, quotes the words and gives the new text. Words the request gives for a note go in
+// it whole. A stamp's kinds are named in general words, and its size as a form, never a value a model would copy as a
+// design.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -37,6 +38,18 @@ it("says once that a note asking for a change names the section, quotes the word
   const text = await guide();
   expect(times(text, /asking for a change stands alone/gu)).toBe(1);
   expect(text).toMatch(/names the section, quotes the words, gives the new text/u);
+});
+
+it("says once that the request's own words for a note go in it whole, any words of the model's only before them", async () => {
+  const text = await guide();
+  expect(times(text, /Words the request gives for a note go in it whole/gu)).toBe(1);
+  expect(text).toMatch(/yours may come before them, never in their place/u);
+});
+
+it("names what a stamp prints in general words, a running number with a prefix, and no one trade's word for it", async () => {
+  const text = await guide();
+  expect(text).toMatch(/`stamp` lines print page numbers, prefixed running numbers or a legend/u);
+  expect(text).not.toMatch(/Bates/u);
 });
 
 it("gives a stamp's size as a form, in notes.md and in the refusal of a stamp line it cannot read", async () => {

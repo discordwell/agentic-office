@@ -64,6 +64,8 @@ export const NOTE_FORMS: readonly string[] = [
   "# beside what it marks, its text never cut to fit. `reply on {anchor}: text` answers it.",
   // General advice: a note read in a list of comments, away from its page, still says what to change.
   "# A note asking for a change stands alone: names the section, quotes the words, gives the new text.",
+  // The words the user gave are the note; what ao adds only frames them.
+  "# Words the request gives for a note go in it whole; yours may come before them, never in their place.",
   "# Change a note of yours by its text; delete its line to remove it. (read only) marks another's.",
   '# A save\'s `--author "<name>"` signs new notes as the person you work for. Without it, none.',
   "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT on those pages as part of the page, at a corner, an edge's",
