@@ -35,7 +35,8 @@ const TIGHT = 1 / 12;
  * Where a mark went: just after its quoted words or their line ("words"), a margin level with its target, level with it
  * on its row ("beside"), the nearest free space, or over the page's content; "after", at the place after its words it
  * marks; "reply", next to the note a reply answers (reply.ts); "inside", a printed note written in a place the page
- * prints for an answer (inside.ts); "in_box", a printed note inside the black box it labels (printed-place.ts).
+ * prints for an answer (inside.ts); "in_box", a printed note inside the black box it labels (printed-place.ts);
+ * "in_room", a printed note inside the room of ruled lines that holds what it marks (printed-room.ts).
  */
 export type MarkWhere =
   | "words"
@@ -46,7 +47,8 @@ export type MarkWhere =
   | "after"
   | "reply"
   | "inside"
-  | "in_box";
+  | "in_box"
+  | "in_room";
 export interface MarkPlace {
   readonly page: PageModel;
   /** The display rectangle the mark is kept free in. */

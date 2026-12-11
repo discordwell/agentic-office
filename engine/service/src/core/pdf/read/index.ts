@@ -1,7 +1,7 @@
 // core/pdf/read: the PDF model a session holds. Pages and what they inherit, lines and blocks from PDFium's
 // characters, text kinds, fonts with fsType, notes, the outline, attachments, tags, scripts, hidden and kept facts.
 // Signatures and rights are core/pdf/sig's; the form is core/pdf/form's, through PdfFormReader.
-export { cellsOf, SLACK } from "./cells.ts";
+export { cellsOf, segmentsOf, SLACK, type Seg } from "./cells.ts";
 export { terminalFields } from "./fields.ts";
 export { fontFact, fsTypeOf } from "./fonts.ts";
 export { xfaPackets } from "./kept.ts";

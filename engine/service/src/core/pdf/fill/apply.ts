@@ -8,6 +8,7 @@ import { noteLineOf, shownValue } from "../projection/index.ts";
 import type { PdfModel } from "../read/index.ts";
 import { overflowOf } from "../notes/inside.ts";
 import { LEAST_SIZE, MOST_LINES } from "../notes/printed.ts";
+import { ROOM_LINES } from "../notes/printed-room.ts";
 import type { Unplaced } from "../notes/printed-plan.ts";
 import { buildNotes, type NotesBuilt, type NoteStep } from "../notes/write.ts";
 import { buildUpdate, type Built, type MoreChanges } from "./build.ts";
@@ -222,14 +223,14 @@ function overflowing(cx: FillContext, sent: readonly NoteStep[]): FillRefused | 
 }
 
 /**
- * A printed note with no place on the line it marks: refused with how much of its text has room there, named by its
- * item in the batch, else by the batch's first. It offers the note on screen with its whole text first, and fewer
- * words only where they lose nothing the note says.
+ * A printed note with no place on the line it marks, or in the drawing's room that holds what it marks: refused with
+ * how much of its text has room there, named by its item in the batch, else by the batch's first. It offers the note
+ * on screen with its whole text first, and fewer words only where they lose nothing the note says.
  */
-function unplacedRefusal(
-  u: { readonly op: OpId; readonly fits: number; readonly of: number },
-  sent: readonly NoteStep[],
-): FillRefused {
+function unplacedRefusal(u: Unplaced["unplaced"], sent: readonly NoteStep[]): FillRefused {
+  const where = u.room
+    ? `inside the box of ruled lines that holds what it marks for a printed note, even at ${LEAST_SIZE} pt on up to ${ROOM_LINES} lines`
+    : `level with what it marks for a printed note, even at ${LEAST_SIZE} pt on up to ${MOST_LINES} lines`;
   const i = Math.max(
     0,
     sent.findIndex((s) => s.op === u.op),
@@ -240,7 +241,7 @@ function unplacedRefusal(
       issues: [
         {
           path: `items[${i}].note`,
-          problem: `has no room level with what it marks for a printed note, even at ${LEAST_SIZE} pt on up to ${MOST_LINES} lines: about ${u.fits} of its ${u.of} characters fit there`,
+          problem: `has no room ${where}: about ${u.fits} of its ${u.of} characters fit there`,
           expected:
             "the note without printed, as an icon whose whole text opens on screen; or, only where fewer words keep every date, amount and name it gives, its text in those fewer words",
           didYouMean: null,

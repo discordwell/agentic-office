@@ -31,9 +31,17 @@ export function editedOf(model: PdfModel, ref: ObjRef, s: NoteStep): Edited | nu
   return { ref, op: s.op, ask: { page, target, text: s.note.text, box: dark !== undefined } };
 }
 
-/** A printed note the save could not place on the line it marks: its op, and about how much of its text would fit. */
+/**
+ * A printed note the save could not place on the line it marks, or in the drawing's room that holds what it marks: its
+ * op, and about how much of its text would fit.
+ */
 export interface Unplaced {
-  readonly unplaced: { readonly op: OpId; readonly fits: number; readonly of: number };
+  readonly unplaced: {
+    readonly op: OpId;
+    readonly fits: number;
+    readonly of: number;
+    readonly room: boolean;
+  };
 }
 
 export interface PrintedPlan {
@@ -104,7 +112,7 @@ export function printedPlan(
   for (const [i, a] of asks.entries()) {
     const p = plan.placed[i];
     if (p === undefined) continue;
-    if ("fits" in p) return { unplaced: { op: a.op, fits: p.fits, of: p.of } };
+    if ("fits" in p) return { unplaced: { op: a.op, fits: p.fits, of: p.of, room: p.room } };
     if (a.ref === null) added.set(a.op, p);
     else changed.set(a.ref, p);
   }

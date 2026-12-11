@@ -162,17 +162,19 @@ function placeWords(made: MarkSaid, printed: boolean): string | null {
 }
 
 /**
- * Where a printed note's text went, at what size and on how many lines: inside the black box it labels, or beside what
- * it marks or in the margin, on the baseline of the line it marks or shifted from it to fit; a label beside its box
- * says that the box holds another note.
+ * Where a printed note's text went, at what size and on how many lines: inside the black box it labels, inside the box
+ * of ruled lines that holds what it marks, or beside what it marks or in the margin, on the baseline of the line it
+ * marks or shifted from it to fit; a label beside its box says that the box holds another note.
  */
 function printedWords(made: MarkSaid, p: NonNullable<MarkSaid["printed"]>): string {
   const lines = p.lines === 1 ? "one line" : `${p.lines} lines`;
   const at = `at ${p.size} pt on ${lines}`;
   if (made.where === "in_box") return `its text is printed in white inside the black box, ${at}`;
+  const away = made.gap > BESIDE ? `, ${(made.gap / INCH).toFixed(1)} in away,` : "";
+  if (made.where === "in_room")
+    return `its text is printed inside the box of ruled lines that holds it${away} ${at}`;
   const held = p.held ? "the black box holds another note, so " : "";
   const where = made.where === "margin" ? "in the margin" : "beside it";
-  const away = made.gap > BESIDE ? `, ${(made.gap / INCH).toFixed(1)} in away,` : "";
   const level = levelWords(made);
   const shift =
     level === ""
@@ -227,6 +229,8 @@ function whereWords(made: MarkSaid, printed: boolean): string | null {
       return `there is no room level with it, so ${mark} is in the nearest free space, ${away}${made.by === null ? "" : `, by "${made.by}"`}${covers}`;
     case "in_box":
       return `${mark} is inside the black box it labels`;
+    case "in_room":
+      return `${mark} is inside the box of ruled lines that holds it`;
     case "over":
       return `the page has no free space for ${mark}: it covers part of the page at its left edge${covers}`;
     case "inside":
