@@ -1,5 +1,6 @@
-// The faults a reply must answer: each ⚑ overflow, words over another piece (the engine's overlap, a drawing's ink, a
-// line more) and words or ink past a slide's edge, by a key that stays while the fault does, with its size in inches.
+// The faults a reply must answer: each ⚑ overflow, words over or under another piece (the engine's overlap, a drawing's
+// ink, a piece in front, a line more), words or ink past a slide's edge and a placeholder's text set under its body's
+// size, by a key that stays while the fault does, with its size in inches where it has one.
 // ao open keeps the file's own; each save's receipt ends with those new since then that the file still has, on every
 // slide, and each it had that is now worse. Every slide is listed, since an earlier save may have left a fault on a
 // slide this one did not change.
@@ -35,7 +36,23 @@ function pastOf(
   });
 }
 
-/** A slide file's ⚑ overflows, and its pieces' words or ink past an edge. */
+/** A look ⚑ of a placeholder's body text, "⚑ 18 pt; class body.1 is 24 pt": its own look, then its class's. */
+const BODY =
+  /^ *⚑ (.*?); class body\.\d+(?:@.*?)? is (.*?)(?: \(delete this line to put it back\))?$/u;
+const SIZE = /(?:^| )(\d+(?:\.\d+)?) pt(?: |$)/u;
+
+/** The size a look ⚑ sets a placeholder's body text at, under its class's; null when it sets none or no smaller. */
+function underBody(line: string): { readonly set: number; readonly body: number } | null {
+  const m = BODY.exec(line);
+  const [set, body] = [m?.[1], m?.[2]].map((s) => Number(SIZE.exec(s ?? "")?.[1] ?? Number.NaN));
+  return set !== undefined && body !== undefined && set < body ? { set, body } : null;
+}
+
+/**
+ * A slide file's ⚑ overflows, its pieces' words or ink past an edge, and a placeholder whose body text is set under
+ * its class's size, once a piece: fewer words keep it, as they keep words in their box (a table's text has a class of
+ * its own, not a body's).
+ */
 function ownOf(text: string): Found[] {
   const out: Found[] = [];
   let piece: { readonly head: string; readonly anchor: string } | null = null;
@@ -53,6 +70,16 @@ function ownOf(text: string): Found[] {
         });
       continue;
     }
+    const small = underBody(l);
+    const key = `${piece?.anchor ?? ""}>text under its body size`;
+    if (small !== null && piece !== null && !out.some((f) => f.key === key))
+      out.push({
+        piece: piece.head,
+        key,
+        text: `text ${small.set} pt, under the ${small.body} pt of its placeholder's body: fewer words keep that size`,
+        line: i + 1,
+        size: null,
+      });
     const o = OVERFLOW.exec(l);
     if (o === null || piece === null) continue;
     const sure = o[1] !== undefined;
