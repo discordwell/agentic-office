@@ -298,12 +298,14 @@ export interface FreezePanes {
   readonly cols: number;
 }
 /**
- * A sheet's print set-up: titleRows, the rows printed again atop every page (null: none); fitWidth, one page
- * wide; landscape. Each undefined keeps what the sheet has.
+ * A sheet's print set-up: titleRows, the rows printed again atop every page (null: none); titleCols, the columns
+ * printed again at the left of every page across (null: none); fitWidth, one page wide; landscape. Each undefined
+ * keeps what the sheet has.
  */
 export interface PrintSetup {
   readonly sheet: SheetKey;
   readonly titleRows?: { readonly first: number; readonly last: number } | null;
+  readonly titleCols?: { readonly first: number; readonly last: number } | null;
   readonly fitWidth?: boolean;
   readonly landscape?: boolean;
 }

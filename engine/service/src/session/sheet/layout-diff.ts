@@ -1,7 +1,7 @@
 // The turn's net change to widths, panes and print set-up: each sheet of the base whose frozen panes, column widths or
 // print set-up differ in the draft, its columns read through the coordinate history. The card lists them; a claim
 // names a frozen pane or a print set-up by its sheet, and a width is a consequence it may name and need not.
-import type { RangeAt, SheetKey } from "@agentic-office/types";
+import { columnLetters, type RangeAt, type SheetKey } from "@agentic-office/types";
 import { panesText } from "../../core/regions/views.ts";
 import { columnWidth } from "../../core/regions/widths.ts";
 import type { PrintFacts } from "../../core/sml/index.ts";
@@ -25,8 +25,12 @@ export interface LayoutChange {
 function printWords(p: PrintFacts): string {
   const r = p.titleRows;
   const rows = r === null ? "no rows atop each page" : `rows ${r.first}:${r.last} atop each page`;
+  const c = p.titleCols;
   return [
     rows,
+    ...(c === null
+      ? []
+      : [`columns ${columnLetters(c.first)}:${columnLetters(c.last)} at the left of each page`]),
     p.fitWidth ? "one page wide" : "as wide as it is",
     p.landscape ? "landscape" : "portrait",
   ].join(" · ");

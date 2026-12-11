@@ -102,9 +102,13 @@ export interface SheetModel {
   readonly print: PrintFacts;
   readonly paper: PaperFacts;
 }
-/** A sheet's print set-up (sml/print.ts): the rows repeated atop each printed page, one page wide, landscape. */
+/**
+ * A sheet's print set-up (sml/print.ts): the rows repeated atop each printed page, the columns repeated at the left of
+ * each, one page wide, landscape.
+ */
 export interface PrintFacts {
   readonly titleRows: { readonly first: number; readonly last: number } | null;
+  readonly titleCols: { readonly first: number; readonly last: number } | null;
   readonly fitWidth: boolean;
   readonly landscape: boolean;
 }

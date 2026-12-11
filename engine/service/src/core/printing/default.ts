@@ -21,7 +21,11 @@ export function newPaper(model: WorkbookModel, sheet: SheetModel): number {
 
 export function defaultPrint(model: WorkbookModel, sheet: SheetModel): PrintSetup {
   const paper = sheet.paper.fixed ? sheet.paper : { ...sheet.paper, size: newPaper(model, sheet) };
-  const flat = { ...sheet, paper, print: { titleRows: null, fitWidth: false, landscape: false } };
+  const flat = {
+    ...sheet,
+    paper,
+    print: { titleRows: null, titleCols: null, fitWidth: false, landscape: false },
+  };
   const portrait = printEstimate(model, flat);
   const landscape = portrait.across.length > 1;
   const fitted = printEstimate(model, {
@@ -45,5 +49,6 @@ export const takesDefault = (was: SheetModel | undefined): boolean =>
   was === undefined ||
   (was.cells.count === 0 &&
     was.print.titleRows === null &&
+    was.print.titleCols === null &&
     !was.print.fitWidth &&
     !was.print.landscape);

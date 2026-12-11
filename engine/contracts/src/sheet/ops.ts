@@ -147,7 +147,14 @@ function formatKey(op: FormatCells): unknown[] {
   if (p === undefined) return [...base, ...rules];
   const rows =
     p.titleRows === undefined ? "keep" : p.titleRows && [p.titleRows.first, p.titleRows.last];
-  return [...base, ["print", p.sheet, rows, p.fitWidth ?? "keep", p.landscape ?? "keep"], ...rules];
+  // A set-up that names no columns keys as it did before columns could repeat.
+  const cols =
+    p.titleCols === undefined ? [] : [p.titleCols && [p.titleCols.first, p.titleCols.last]];
+  return [
+    ...base,
+    ["print", p.sheet, rows, p.fitWidth ?? "keep", p.landscape ?? "keep", ...cols],
+    ...rules,
+  ];
 }
 
 const kept = (v: string | null | undefined): string | null => (v === undefined ? "keep" : v);
@@ -291,6 +298,7 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
       z.strictObject({
         sheet: SheetKeySchema,
         titleRows: opt(z.nullable(z.strictObject({ first: line, last: line }))),
+        titleCols: opt(z.nullable(z.strictObject({ first: line, last: line }))),
         fitWidth: opt(z.boolean()),
         landscape: opt(z.boolean()),
       }),

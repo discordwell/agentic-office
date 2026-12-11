@@ -31,7 +31,7 @@ import type {
 } from "./model.ts";
 import { definedNames, sheetNames } from "./names.ts";
 import { mergeNotes, readComments, readThreaded } from "./notes.ts";
-import { NO_PAPER, NO_PRINT, pageOf, paperOf, titleRowsOf } from "./print.ts";
+import { NO_PAPER, NO_PRINT, pageOf, paperOf, titleColsOf, titleRowsOf } from "./print.ts";
 import { EMPTY_DRAFT, readSheet, type SheetDraft } from "./sheet.ts";
 import { buildCells } from "./store.ts";
 import { readTable } from "./tables.ts";
@@ -62,7 +62,7 @@ interface SheetRead {
   readonly draft: SheetDraft;
   readonly tables: readonly TableModel[];
   readonly notes: readonly Note[];
-  readonly page: Omit<PrintFacts, "titleRows">;
+  readonly page: Omit<PrintFacts, "titleRows" | "titleCols">;
   readonly paper: PaperFacts;
 }
 
@@ -242,7 +242,11 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter()):
       notes: s.notes,
       ext: d.ext,
       charts: s.part === null || s.kind !== "worksheet" ? [] : readCharts(doc, s.part),
-      print: { ...s.page, titleRows: titleRowsOf(defined, s.entry.key) },
+      print: {
+        ...s.page,
+        titleRows: titleRowsOf(defined, s.entry.key),
+        titleCols: titleColsOf(defined, s.entry.key),
+      },
       paper: s.paper,
     };
   });

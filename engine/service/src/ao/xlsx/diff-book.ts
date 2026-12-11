@@ -3,7 +3,7 @@
 // out, or by the name an earlier op of the call gave it. Only a removed line deletes a sheet: a line refused leaves
 // its sheet as it is.
 import type { FreezeInput, PrintInput, TabItem } from "@agentic-office/contracts";
-import { parseA1 } from "@agentic-office/types";
+import { columnLetters, columnNumber, parseA1 } from "@agentic-office/types";
 import { bookLine, type SheetLine } from "./book.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 
@@ -18,6 +18,7 @@ interface Line {
 
 const PATH = "book.md";
 const TITLES = /^prints rows? (\d+)(?: to (\d+))? atop each page$/u;
+const LEFT = /^prints columns? ([A-Z]{1,3})(?: to ([A-Z]{1,3}))? at the left of each page$/iu;
 
 /** The words after a name as a sheet's look, or the first word no form takes. */
 function lookOf(words: readonly string[]): Look | string {
@@ -25,18 +26,24 @@ function lookOf(words: readonly string[]): Look | string {
     hidden: false,
     frozen: null as string | null,
     titleRows: null as Look["titleRows"],
+    titleCols: null as Look["titleCols"],
     fitWidth: false,
     landscape: false,
   };
   for (const w of words) {
     const titles = TITLES.exec(w);
+    const left = LEFT.exec(w);
     if (w === "hidden") look.hidden = true;
     else if (w === "one page wide") look.fitWidth = true;
     else if (w === "landscape") look.landscape = true;
     else if (w.startsWith("frozen at ")) look.frozen = w.slice(10).trim().toUpperCase();
     else if (titles !== null)
       look.titleRows = { first: Number(titles[1]), last: Number(titles[2] ?? titles[1]) };
-    else return w;
+    else if (left !== null) {
+      const [a, z] = [columnNumber(left[1] ?? ""), columnNumber(left[2] ?? left[1] ?? "")];
+      if (z < a) return w;
+      look.titleCols = { first: a, last: z };
+    } else return w;
   }
   return look;
 }
@@ -56,7 +63,7 @@ function linesOf(text: string, problems: Problem[], held: Set<number>): Line[] {
         file: PATH,
         line: k + 1,
         text: t,
-        why: `"${look}" is no word of a sheet's line: hidden, frozen at A5, prints row 1 atop each page, one page wide, landscape`,
+        why: `"${look}" is no word of a sheet's line: hidden, frozen at A5, prints row 1 atop each page, prints column A at the left of each page, one page wide, landscape`,
       });
       continue;
     }
@@ -95,12 +102,21 @@ function viewEdit(was: Look, now: Look): { freeze: FreezeInput | null; print: Pr
   }
   const t = now.titleRows;
   const titles = t === null ? null : t.first === t.last ? String(t.first) : `${t.first}:${t.last}`;
+  const c = now.titleCols;
+  const left = c === null ? null : `${columnLetters(c.first)}:${columnLetters(c.last)}`;
+  const cols = JSON.stringify(was.titleCols) !== JSON.stringify(c);
   const changed =
+    cols ||
     JSON.stringify(was.titleRows) !== JSON.stringify(t) ||
     was.fitWidth !== now.fitWidth ||
     was.landscape !== now.landscape;
   const print = changed
-    ? { repeatRows: titles, fitWidth: now.fitWidth, landscape: now.landscape }
+    ? {
+        repeatRows: titles,
+        ...(cols ? { repeatCols: left } : {}),
+        fitWidth: now.fitWidth,
+        landscape: now.landscape,
+      }
     : null;
   return { freeze, print };
 }
@@ -109,6 +125,7 @@ const NONE: Look = {
   hidden: false,
   frozen: null,
   titleRows: null,
+  titleCols: null,
   fitWidth: false,
   landscape: false,
 };

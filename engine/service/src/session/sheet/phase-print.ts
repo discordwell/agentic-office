@@ -1,5 +1,5 @@
 // The print set-up a batch's format ops set, written after its widths and panes: each sheet's fit and orientation in
-// its own part, and its repeated rows as its Print_Titles name in the workbook part.
+// its own part, and its repeated rows and columns as its Print_Titles name in the workbook part.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { replaceParts } from "../../core/opc/index.ts";
@@ -37,7 +37,9 @@ export function printWritten(
   });
   if (asks.length === 0) return { after: book, parts: [] };
   const titled = asks.filter(
-    (a) => JSON.stringify(a.to.titleRows) !== JSON.stringify(a.sheet.print.titleRows),
+    (a) =>
+      JSON.stringify(a.to.titleRows) !== JSON.stringify(a.sheet.print.titleRows) ||
+      JSON.stringify(a.to.titleCols) !== JSON.stringify(a.sheet.print.titleCols),
   );
   const edits = printEdits(book.doc, book.model, asks, titled);
   const r = replaceParts(book.doc, edits);

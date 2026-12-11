@@ -25,6 +25,8 @@ export interface PrintPages {
   readonly lastRows: string | null;
   /** Rows repeat atop every page. */
   readonly titles: boolean;
+  /** The columns repeated at the left of every page across, "A" or "A:B"; absent when none repeat. */
+  readonly left?: string;
   /**
    * Pages at the end whose rows show nothing, such as formulas that give "": "page 3 of 3 down prints nothing: rows
    * 120 to 163 show nothing"; absent when the last page shows something.
@@ -47,8 +49,21 @@ export const PrintPagesSchema: Schema<PrintPages> = z.strictObject({
   charts: z.array(z.string()),
   lastRows: z.nullable(z.string()),
   titles: z.boolean(),
+  left: opt(z.string()),
   blank: opt(z.string()),
 });
+
+/** Whether the pages after the first across show what their rows are: a column repeats at their left. */
+function leftText(p: PrintPages): string[] {
+  if (p.wide === 1) return [];
+  if (p.left !== undefined)
+    return [
+      `${p.left.includes(":") ? `columns ${p.left} repeat` : `column ${p.left} repeats`} at the left of each page`,
+    ];
+  return [
+    `no column repeats at the left of ${p.wide > 2 ? `pages 2 to ${p.wide}` : "page 2"} across`,
+  ];
+}
 
 /** "prints about 3 pages wide and 1 tall at 100% on Letter: columns A:D | E:K | L:Q; chart 1 at... across". */
 export function printPagesText(p: PrintPages): string {
@@ -56,6 +71,7 @@ export function printPagesText(p: PrintPages): string {
   const cols = p.wide === 1 ? "" : `: columns ${p.columns.join(" | ")}`;
   return [
     `prints about ${wide} wide and ${p.tall} tall at about ${p.scale}% on ${p.paper}${cols}`,
+    ...leftText(p),
     ...(p.widest === null ? [] : [`columns ${p.widest}`]),
     ...(p.spill === null ? [] : [`${p.spill} and sets the printed width`]),
     ...p.charts,
