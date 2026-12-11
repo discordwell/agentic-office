@@ -44,14 +44,19 @@ export function shareOf(area: Box, frame: Box, p: PieceModel | null): Share {
   let [y0, y1] = [f(area.y, frame.y, frame.h), f(area.y + area.h, frame.y, frame.h)];
   if (p?.flipH === true) [x0, x1] = [1 - x1, 1 - x0];
   if (p?.flipV === true) [y0, y1] = [1 - y1, 1 - y0];
+  return cropped({ x0, x1, y0, y1 }, p);
+}
+
+/** A share of a picture's unflipped frame as a share of its image, through its crop. */
+export function cropped(s: Share, p: PieceModel | null): Share {
   const crop = p?.picture?.crop ?? { l: 0, t: 0, r: 0, b: 0 };
   const along = (v: number, lo: number, hi: number): number =>
     lo / 100_000 + v * (1 - (lo + hi) / 100_000);
   return {
-    x0: along(x0, crop.l, crop.r),
-    x1: along(x1, crop.l, crop.r),
-    y0: along(y0, crop.t, crop.b),
-    y1: along(y1, crop.t, crop.b),
+    x0: along(s.x0, crop.l, crop.r),
+    x1: along(s.x1, crop.l, crop.r),
+    y0: along(s.y0, crop.t, crop.b),
+    y1: along(s.y1, crop.t, crop.b),
   };
 }
 

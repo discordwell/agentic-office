@@ -205,7 +205,7 @@ export function drawnFacts(
     behind: drawingsBehind(deck, slide, ink),
     others: (p) => drawings.flatMap(([m, d]) => (m === p ? [] : [d])),
   };
-  const under: UnderCtx = { all, flags: fit.overlaps, pixels, anchorOf };
+  const under: UnderCtx = { slide, all, flags: fit.overlaps, pixels, anchorOf };
   for (const [i, [p, path, e]] of all.entries()) {
     const edge = e === undefined ? null : factOf(c, e, p);
     const body = bodies.get(path.join("."));
