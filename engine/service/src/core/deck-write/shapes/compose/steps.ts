@@ -1,9 +1,10 @@
 // A composed timeline: a numbered marker per step on a line, each step's date under its marker at the largest size,
 // down to the deck's floor for a card's words (pieces/house.ts), at which every date stays on one line, and what
 // happens under the date, every step's text from one top, so the dates sit level and none breaks (and bands of white
-// sat above and below). A step is a piece: its heading, label or first word is the date, its other words under it in
-// the order written, then its chip's; `icon` or `number` fills its marker, else its place in order; its badge sits
-// above its marker.
+// sat above and below). Where the floor leaves some dates on more lines than others, every date is broken into the
+// most lines any takes, as evenly as its words allow, so the words under them start level too. A step is a piece:
+// its heading, label or first word is the date, its other words under it in the order written, then its chip's;
+// `icon` or `number` fills its marker, else its place in order; its badge sits above its marker.
 import type { Box, Emu } from "@agentic-office/types";
 import type { BodyLayout } from "../../../fit/index.ts";
 import { fitted, measured, type LineKit } from "../line-up.ts";
@@ -16,13 +17,15 @@ import { box } from "./grid.ts";
 import { BASE, GAP, IN, pt } from "./looks.ts";
 import type { PartAt } from "./needs.ts";
 import type { Piece } from "./pieces.ts";
-import { oneLineSize } from "./widths.ts";
+import { lineWidth, ONE_LINE, oneLineSize } from "./widths.ts";
 
 const UNDER = Math.round(0.14 * IN);
 
 export interface StepsSized {
   readonly at: PartAt;
   readonly pieces: readonly Piece[];
+  /** Each step's date as drawn, ↵ where it is broken. */
+  readonly dates: readonly string[];
   readonly k: number;
   readonly datePt: number;
   readonly marker: number;
@@ -51,8 +54,53 @@ function stepWords(p: Piece): { readonly date: string; readonly rest: readonly s
 
 const column = (at: PartAt, n: number): number => at.w / n;
 
-function stepSpec(p: Piece, k: number, datePt: number, b: Box, id: number): SpSpec {
-  const { date, rest } = stepWords(p);
+/** How many lines a run of words takes, each line holding the words that fit it, as a box wraps them. */
+function linesOf(words: readonly string[], fits: (line: string) => boolean): number {
+  let n = 1;
+  let line = "";
+  for (const w of words) {
+    const next = line === "" ? w : `${line} ${w}`;
+    if (line !== "" && !fits(next)) {
+      n++;
+      line = w;
+    } else line = next;
+  }
+  return n;
+}
+
+/** The words in `n` lines whose widest is the narrowest; null when there are fewer words than lines. */
+function evenLines(
+  words: readonly string[],
+  n: number,
+  width: (line: string) => number,
+): string[] | null {
+  if (n === 1) return words.length === 0 ? null : [words.join(" ")];
+  let best: string[] | null = null;
+  const widest = (ls: readonly string[]): number => Math.max(...ls.map(width));
+  for (let k = 1; k <= words.length - n + 1; k++) {
+    const rest = evenLines(words.slice(k), n - 1, width);
+    const lines = rest === null ? null : [words.slice(0, k).join(" "), ...rest];
+    if (lines !== null && (best === null || widest(lines) < widest(best))) best = lines;
+  }
+  return best;
+}
+
+/**
+ * The dates as drawn at `datePt` in `room`: as written where each takes as many lines as the others, else each broken
+ * with ↵ into the most lines any takes, as evenly as its words allow, so a row of dates wraps alike.
+ */
+function evenDates(face: string, dates: readonly string[], room: number, datePt: number): string[] {
+  const width = (line: string): number => lineWidth(face, line, { bold: true, pt: datePt });
+  const fits = (line: string): boolean => width(line) <= room * ONE_LINE;
+  const words = dates.map((d) => d.split(" ").filter((w) => w !== ""));
+  const counts = words.map((w) => linesOf(w, fits));
+  const most = Math.max(...counts);
+  if (dates.some((d) => d.includes("↵")) || counts.every((c) => c === most)) return [...dates];
+  return words.map((w, i) => evenLines(w, most, width)?.join("↵") ?? dates[i] ?? "");
+}
+
+function stepSpec(p: Piece, k: number, datePt: number, b: Box, id: number, date: string): SpSpec {
+  const { rest } = stepWords(p);
   const paras: Para[] = [
     { text: date, sizePt: datePt, bold: true, color: p.tone.strong, align: "ctr" },
     ...rest.map((text): Para => ({
@@ -88,24 +136,30 @@ export function stepsNeeds(
 ): StepsSized | string {
   const n = pieces.length;
   const width = column(at, n) - GAP;
+  const written = pieces.map((p) => stepWords(p).date);
   const datePt = Math.max(
     houseFloor(kit.w.state.deck),
-    oneLineSize(
-      face,
-      pieces.map((p) => stepWords(p).date),
-      width,
-      true,
-      pt(BASE.step, k),
-    ),
+    oneLineSize(face, written, width, true, pt(BASE.step, k)),
   );
+  const dates = evenDates(face, written, width, datePt);
   const b = box(0, 0, width, 4 * IN);
-  const specs = pieces.map((p, i) => stepSpec(p, k, datePt, b, 2 + i));
+  const specs = pieces.map((p, i) => stepSpec(p, k, datePt, b, 2 + i, dates[i] ?? ""));
   const ls = measured(kit, specs);
   if (typeof ls === "string") return ls;
   const text = Math.max(...ls.map((l: BodyLayout) => fitted(l)));
   const marker = markerSize(k);
   const badge = pieces.some((p) => p.slots.badge !== null) ? badgeH(k) + MARKER_GAP(k) : 0;
-  return { at, pieces, k, datePt, marker, badge, text, natural: badge + marker + UNDER + text };
+  return {
+    at,
+    pieces,
+    dates,
+    k,
+    datePt,
+    marker,
+    badge,
+    text,
+    natural: badge + marker + UNDER + text,
+  };
 }
 
 /** The timeline drawn at `top`: lines between the markers, the markers and badges, then each step's text box. */
@@ -166,7 +220,7 @@ export function stepsItems(s: StepsSized, top0: number, kits: readonly DecorKit[
   });
   const texts = s.pieces.map((p, i) => {
     const b = box(centre(i) - (col - GAP) / 2, top + s.marker + UNDER, col - GAP, s.text);
-    const sp = stepSpec(p, s.k, s.datePt, b, kit.id());
+    const sp = stepSpec(p, s.k, s.datePt, b, kit.id(), s.dates[i] ?? "");
     return {
       xml: spXml(kit.x, sp),
       box: b,

@@ -70,10 +70,15 @@ function paraXml(x: Px, para: Para): string {
   const caps = para.caps === undefined ? "" : ` cap="all" spc="${para.caps}"`;
   const props = `lang="${escapeAttribute(x.lang)}"${sz}${b}${caps} dirty="0"`;
   const face = para.font === undefined ? "" : `<${a}latin typeface="${para.font}"/>`;
+  const rPr = `<${a}rPr ${props}>${fillXml(a, para.color)}${face}</${a}rPr>`;
+  // A ↵ in the words is a line break, as the folder writes one.
   const run =
     para.text === ""
       ? `<${a}endParaRPr ${props}/>`
-      : `<${a}r><${a}rPr ${props}>${fillXml(a, para.color)}${face}</${a}rPr><${a}t>${escapeText(para.text)}</${a}t></${a}r>`;
+      : para.text
+          .split("↵")
+          .map((t) => (t === "" ? "" : `<${a}r>${rPr}<${a}t>${escapeText(t)}</${a}t></${a}r>`))
+          .join(`<${a}br>${rPr}</${a}br>`);
   const space = (el: string, v: number | undefined): string =>
     v === undefined ? "" : `<${a}${el}><${a}spcPts val="${v}"/></${a}${el}>`;
   const inner = `${space("spcBef", para.before)}${space("spcAft", para.after)}`;
