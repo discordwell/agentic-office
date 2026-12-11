@@ -74,8 +74,9 @@ splitter finds, label lines included: `fb` folds the lines the label finder used
   the `Form SW-12` line and the signature captions, is `other`; and page 2 reads column by column, its left column
   first, though a person reads the footer last.
 - **A stamp line:** a line of text the page's content prints as a pagination artifact, as the packet's running footer
-  is, is no block and has no anchor: `running header`, `running footer` or `stamp` by its place, then the place (a
-  corner, an edge's middle or `centre`) and its text. One at the top prints before the page's blocks, any other after.
+  is, is no block and has no anchor: `header`, `footer` or `stamp` by its place, a header or footer `running` when
+  another page prints one there whose words differ at most in numbers, then the place (a corner, an edge's middle or
+  `centre`) and its text. One at the top prints before the page's blocks, any other after.
 - **Notes:** `{anchor} page n · note by "<author>", <date of /M> · on "<quote>" · "<text>"` in a full read's NOTES;
   under a page in a pages read, `note {anchor} by "<author>", <date> · on ... · ...`. A /Text note's `on` is the page
   text whose character boxes lie at least half inside its rectangle (each fixture's note rectangle covers its quote).

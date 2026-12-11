@@ -62,12 +62,12 @@ export function marked(b: PageView["blocks"][number]): string {
 
 /**
  * A line the page's content prints as a pagination artifact, which the page's blocks leave out (core/pdf/stamp): its
- * kind by where it sits, its place and its words. It has no anchor.
+ * kind by where it sits, running only where other pages print it too, its place and its words. It has no anchor.
  */
 export function stampLine(s: StampView): string {
   const row = s.at.split(" ")[0];
-  const kind = row === "top" ? "running header" : row === "bottom" ? "running footer" : "stamp";
-  return [kind, s.at, s.text].join(" · ");
+  const kind = row === "top" ? "header" : row === "bottom" ? "footer" : "stamp";
+  return [s.running && kind !== "stamp" ? `running ${kind}` : kind, s.at, s.text].join(" · ");
 }
 
 export function blockLine(b: PageView["blocks"][number]): string {

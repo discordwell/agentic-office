@@ -250,9 +250,9 @@ describe("the PDF results", () => {
       firstLine: "Fellmoor ledger",
       boxes: [],
       stamps: [
-        { at: "bottom left", text: "Fellmoor 2031-7", size: 9 },
-        { at: "top right", text: "Unconfirmed", size: 9 },
-        { at: "centre", text: "SPECIMEN", size: 40 },
+        { at: "bottom left", text: "Fellmoor 2031-7", size: 9, running: true },
+        { at: "top right", text: "Unconfirmed", size: 9, running: true },
+        { at: "centre", text: "SPECIMEN", size: 40, running: true },
       ],
       blocks: [
         {

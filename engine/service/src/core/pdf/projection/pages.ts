@@ -189,8 +189,26 @@ export function pageView(
     ...placesOn(model, page),
     ...(page.stamps.length === 0
       ? {}
-      : { stamps: page.stamps.map((s) => ({ at: s.at, text: s.text, size: s.size })) }),
+      : {
+          stamps: page.stamps.map((s) => ({
+            at: s.at,
+            text: s.text,
+            size: s.size,
+            running: runs(model, index, s),
+          })),
+        }),
   };
+}
+
+/** A stamp's words with each number left out: a running header's or footer's, alike on every page it is on. */
+const unnumbered = (text: string): string => text.replace(/\d+/gu, "#");
+
+/** Whether another page prints a stamp at the same place whose words differ from this one's at most in numbers. */
+function runs(model: PdfModel, index: number, s: PageModel["stamps"][number]): boolean {
+  const words = unnumbered(s.text);
+  return model.pages.some(
+    (q, k) => k !== index && q.stamps.some((t) => t.at === s.at && unnumbered(t.text) === words),
+  );
 }
 
 /**

@@ -11,6 +11,8 @@ export interface StampView {
   readonly at: StampAt;
   readonly text: string;
   readonly size: number;
+  /** Another page prints one at its place, its words the same but for numbers: a running header or footer. */
+  readonly running: boolean;
 }
 
 /** A display distance in points, right and down from the stamp's place. */
@@ -61,6 +63,7 @@ export const StampViewSchema: Schema<StampView> = z.strictObject({
   at: StampAtSchema,
   text: z.string(),
   size: z.number(),
+  running: z.boolean(),
 });
 
 const page = z.number().int().min(1);
