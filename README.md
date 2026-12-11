@@ -93,7 +93,7 @@ Each release has one executable a platform: `ao-darwin-arm64`, `ao-darwin-x64`, 
 and `ao-win32-x64.exe`, with `SHA256SUMS`. It needs no Node.js. On Linux on x64, for example:
 
 ```sh
-v=https://github.com/discordwell/agentic-office/releases/download/v0.1.7
+v=https://github.com/discordwell/agentic-office/releases/download/v0.1.8
 curl -fL -O "$v/ao-linux-x64" -O "$v/SHA256SUMS"
 grep ' ao-linux-x64$' SHA256SUMS | sha256sum -c
 mkdir -p ~/.local/bin && chmod +x ao-linux-x64 && mv ao-linux-x64 ~/.local/bin/ao
@@ -120,7 +120,7 @@ engine, the host on disk and `ao` as JavaScript with their type declarations, an
 It is not on the npm registry: install it from the release.
 
 ```sh
-pnpm add https://github.com/discordwell/agentic-office/releases/download/v0.1.7/agentic-office-0.1.7.tgz
+pnpm add https://github.com/discordwell/agentic-office/releases/download/v0.1.8/agentic-office-0.1.8.tgz
 ```
 
 Each folder of the repository with a `package.json` is a subpath, named as its package is without the scope:
