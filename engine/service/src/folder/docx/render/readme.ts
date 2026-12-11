@@ -25,9 +25,11 @@ import {
   MOVES_AO,
   OWN_LOOK_AO,
   POINT_AO,
+  REWRITE_AO,
   SPACING_AO,
   TABLES_AO,
   TAGS_AO,
+  UNTHREAD_AO,
 } from "./readme-ao.ts";
 import { sectionsSaid } from "./sections.ts";
 import type { BodyFile } from "./split.ts";
@@ -291,7 +293,7 @@ function attachLines(facts: ReadmeFacts): string[] {
         ]
       : []),
     ...(thread.length === 0 ? [] : [thread.join(" ")]),
-    ...(has("delete_comment") ? [UNTHREAD] : []),
+    ...(has("delete_comment") ? [ao ? UNTHREAD_AO : UNTHREAD] : []),
     ...kept,
   ];
   const head = "↳ lines are notes from the file: a save puts back one you remove or change";
@@ -387,7 +389,9 @@ export function renderReadme(facts: ReadmeFacts): string {
     ...sectionLines(facts),
     ...(ao ? contentsAo(facts.contents ?? []) : []),
     ...(facts.expressible.has("insert_blocks") && facts.expressible.has("delete_blocks")
-      ? [ao ? MOVES_AO : MOVES, REWRITE]
+      ? ao
+        ? [MOVES_AO, REWRITE_AO]
+        : [MOVES, REWRITE]
       : []),
     EARLIER,
     ...(ao ? [CLASH_AO] : []),
