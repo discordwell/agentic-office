@@ -11,7 +11,7 @@ const body = (...paragraphs: string[]): string => paragraphs.join("");
 const words = (state: Parameters<typeof texts>[0]): string[] => texts(state).map((b) => b.text);
 
 describe("replace_text", () => {
-  test("only the words that differ become a deletion and an insertion, with ids above every id in the package", () => {
+  test("changed words a short gap apart become one deletion and one insertion of their phrase, with ids above every id in the package", () => {
     const base = open({
       body: body(
         p(r("The hearing is on Monday, March 3, at the hall.")),
@@ -35,12 +35,10 @@ describe("replace_text", () => {
     ]);
     const xml = mainXml(out.next);
     expect([...xml.matchAll(/<w:delText[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual([
-      "Monday",
-      "3",
+      "Monday, March 3",
     ]);
     expect([...xml.matchAll(/<w:ins [^>]*><w:r><w:t[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual([
-      "Tuesday",
-      "4",
+      "Tuesday, March 4",
     ]);
     const ids = out.effect.revisions.map((k) => Number(k.slice(4)));
     expect(ids.length).toBeGreaterThan(0);
