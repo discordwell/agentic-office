@@ -137,7 +137,7 @@ export const ASK_1_APPLIED: PdfApplied = {
   marks: [],
   marksElsewhere: [],
   readBack: { pdfium: 11, pdfjs: 11, of: 11 },
-  written: { prefixBytes: 23_165, objects: 26 },
+  written: { prefixBytes: 23_164, objects: 26 },
   signatures: [
     {
       sig: "71" as SigKey,
