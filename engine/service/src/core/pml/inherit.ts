@@ -207,6 +207,23 @@ export function declaredRun(
   return r;
 }
 
+/** What the body gives the paragraph's runs: its own list style and the chain past it, not the run's or paragraph's. */
+export function bodyRun(
+  deck: DeckModel,
+  slide: SlideModel,
+  at: TextAt,
+  paragraph: number,
+): EffectiveRun {
+  const r = cached(deck, keyOf(slide, at, "body", paragraph), () => {
+    const c = chainOf(deck, slide, at, paragraph);
+    // headOf's first level is the run and paragraph; the rest is the body's list style.
+    const list = c === null ? [] : headOf(c.tail.body, c.p, null).slice(1);
+    return c === null ? null : runFrom([...list, ...c.tail.tail], c.tail);
+  });
+  if (r === null) throw new RangeError(`no paragraph ${paragraph} at ${JSON.stringify(at)}`);
+  return r;
+}
+
 function paraFrom(levels: readonly Level[]): EffectivePara {
   const align = firstPara(levels, "align");
   const marL = firstPara(levels, "marL");

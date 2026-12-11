@@ -36,21 +36,19 @@ function pastOf(
   });
 }
 
-/** A look ⚑ of a placeholder's body text, "⚑ 18 pt; class body.1 is 24 pt": its own look, then its class's. */
-const BODY =
-  /^ *⚑ (.*?); class body\.\d+(?:@.*?)? is (.*?)(?: \(delete this line to put it back\))?$/u;
-const SIZE = /(?:^| )(\d+(?:\.\d+)?) pt(?: |$)/u;
+/** A body's text set by hand under its body's size, as ao/deck runs.ts names it on the piece's line. */
+const UNDER = /^(\d+(?:\.\d+)?) pt under its placeholder's (\d+(?:\.\d+)?) pt$/u;
 
-/** The size a look ⚑ sets a placeholder's body text at, under its class's; null when it sets none or no smaller. */
+/** The size a piece line's fact says its body text is set at by hand, under its body's; null when none is. */
 function underBody(line: string): { readonly set: number; readonly body: number } | null {
-  const m = BODY.exec(line);
-  const [set, body] = [m?.[1], m?.[2]].map((s) => Number(SIZE.exec(s ?? "")?.[1] ?? Number.NaN));
-  return set !== undefined && body !== undefined && set < body ? { set, body } : null;
+  const facts = (line.split(": ")[0] ?? "").split(" · ");
+  const m = facts.map((f) => UNDER.exec(f)).find((x) => x !== null);
+  return m === undefined || m === null ? null : { set: Number(m[1]), body: Number(m[2]) };
 }
 
 /**
- * A slide file's ⚑ overflows, its pieces' words or ink past an edge, and a placeholder whose body text is set under
- * its class's size, once a piece: fewer words keep it, as they keep words in their box (a table's text has a class of
+ * A slide file's ⚑ overflows, its pieces' words or ink past an edge, and a placeholder whose body text is set by hand
+ * under its body's size: fewer words keep that size, as they keep words in their box (a table's text has a class of
  * its own, not a body's).
  */
 function ownOf(text: string): Found[] {
@@ -68,18 +66,17 @@ function ownOf(text: string): Found[] {
           line: i + 1,
           size: f.by,
         });
+      const small = underBody(l);
+      if (small !== null)
+        out.push({
+          piece: piece.head,
+          key: `${piece.anchor}>text under its body size`,
+          text: `text ${small.set} pt, under the ${small.body} pt of its placeholder's body: fewer words keep that size`,
+          line: i + 1,
+          size: null,
+        });
       continue;
     }
-    const small = underBody(l);
-    const key = `${piece?.anchor ?? ""}>text under its body size`;
-    if (small !== null && piece !== null && !out.some((f) => f.key === key))
-      out.push({
-        piece: piece.head,
-        key,
-        text: `text ${small.set} pt, under the ${small.body} pt of its placeholder's body: fewer words keep that size`,
-        line: i + 1,
-        size: null,
-      });
     const o = OVERFLOW.exec(l);
     if (o === null || piece === null) continue;
     const sure = o[1] !== undefined;

@@ -1,8 +1,15 @@
 // What a piece's runs and text body set that the folder showed nowhere: a font named on the runs that is not the
-// theme's, with what draws it here; letter spacing; and the line spacing an autofit took off. Without them a reader
-// has to look for each in the package's XML.
+// theme's, with what draws it here; letter spacing; the line spacing an autofit took off; and body text set by hand
+// under the size its placeholder gives it. Without them a reader has to look for each in the package's XML.
 import { packMetrics } from "../../core/fit/index.ts";
-import { masterOf, type DeckModel, type PieceModel } from "../../core/pml/index.ts";
+import { deckDepartures } from "../../core/pieces/departures.ts";
+import {
+  bodyRun,
+  masterOf,
+  pieceAt,
+  type DeckModel,
+  type PieceModel,
+} from "../../core/pml/index.ts";
 
 type Runs = NonNullable<PieceModel["text"]>["paragraphs"][number]["runs"];
 const runsOf = (p: PieceModel): Runs => p.text?.paragraphs.flatMap((x) => x.runs) ?? [];
@@ -41,6 +48,34 @@ function factsOf(p: PieceModel, theme: ReadonlySet<string>): string[] {
   ];
 }
 
+/**
+ * Each body placeholder of slide i whose paragraph a size departure sets by hand under the size its body gives it: its
+ * own list style, then its layout's and master's. A list style the slide's placeholder sets is its body, not a size set
+ * by hand; and a size most slides set by hand is the deck's own, which departs from nothing.
+ */
+function underBody(deck: DeckModel, i: number): Map<PieceModel, string> {
+  const out = new Map<PieceModel, string>();
+  const slide = deck.slides[i];
+  if (slide === undefined) return out;
+  for (const d of deckDepartures(deck)) {
+    const x = d.departure;
+    if (d.slideIndex !== i || d.cell !== null || d.paragraph === null) continue;
+    if (d.klass?.role !== "body" || x.kind !== "look_differs") continue;
+    const piece = pieceAt(slide.pieces, d.path);
+    if (piece === null || out.has(piece) || !x.diffs.some((y) => y.prop === "sizePt")) continue;
+    const body = bodyRun(deck, slide, { piece: d.path }, d.paragraph).sizePt;
+    const set = Math.min(
+      ...(piece.text?.paragraphs[d.paragraph]?.runs ?? []).flatMap((r) =>
+        r.kind === "text" && r.text.trim() !== "" && r.props.size !== undefined
+          ? [r.props.size / 100]
+          : [],
+      ),
+    );
+    if (set < body) out.set(piece, `${set} pt under its placeholder's ${body} pt`);
+  }
+  return out;
+}
+
 /** Each piece of slide i, members included, whose runs or text body set what factsOf names, with those facts. */
 export function runFacts(deck: DeckModel, i: number): Map<PieceModel, string[]> {
   const out = new Map<PieceModel, string[]>();
@@ -50,9 +85,11 @@ export function runFacts(deck: DeckModel, i: number): Map<PieceModel, string[]> 
   const theme = new Set(
     [fonts?.major.latin ?? "", fonts?.minor.latin ?? ""].filter((x) => x !== ""),
   );
+  const under = underBody(deck, i);
   const visit = (ps: readonly PieceModel[]): void => {
     for (const p of ps) {
-      const facts = factsOf(p, theme);
+      const small = under.get(p);
+      const facts = [...factsOf(p, theme), ...(small === undefined ? [] : [small])];
       if (facts.length > 0) out.set(p, facts);
       visit(p.children);
     }

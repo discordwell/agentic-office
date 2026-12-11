@@ -3,6 +3,7 @@
 export type * from "./model.ts";
 export { drawColor, type ColorContext } from "./color.ts";
 export {
+  bodyRun,
   declaredPara,
   declaredRun,
   effectiveBody,
