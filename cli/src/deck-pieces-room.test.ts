@@ -21,7 +21,7 @@ const lineWith = (text: string, find: RegExp): string | undefined =>
   text.split("\n").find((l) => find.test(l));
 
 /** A fault the save names of new pieces drawn over another piece, in its receipt or under a piece's line. */
-const OVER = /Words drawn over another piece|⚑ in front of/u;
+const OVER = /Words drawn over or under another piece|⚑ in front of/u;
 
 async function pythonPptx(): Promise<string> {
   const file = written("Deck.pptx", new Uint8Array(readFileSync(PYTHON_PPTX)));
