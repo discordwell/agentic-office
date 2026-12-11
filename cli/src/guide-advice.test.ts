@@ -5,7 +5,8 @@
 // its placeholder; a number and its unit the model writes are joined by a no-break space, so no
 // line parts them, and the file's own stay as written; a card's words that do not fit stay on slides, as fewer words,
 // two slides or a table, the notes holding what the presenter says; and a chart's categories and labels are the
-// source's. Read from the guides of new files, as `ao new` lays them out.
+// source's. In a workbook, what a reader must see to trust a figure is text on the sheet, since a cell's note does not
+// print. Read from the guides of new files, as `ao new` lays them out.
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -55,6 +56,16 @@ describe("the Word guide", () => {
     expect(await guide("Memo.docx")).toMatch(
       /for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own/u,
     );
+  });
+});
+
+describe("the workbook guide", () => {
+  it("puts what a reader must see to trust a figure on the sheet, which prints, and leaves detail to a cell's note", async () => {
+    const text = await guide("Book.xlsx");
+    expect({
+      sheet: /what a reader must see to trust a figure as text on the sheet/u.test(text),
+      detail: /detail as a note on the cell it governs/u.test(text),
+    }).toEqual({ sheet: true, detail: true });
   });
 });
 

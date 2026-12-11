@@ -237,6 +237,76 @@ describe("the PDF results", () => {
     );
   });
 
+  it("a running header and footer the page's blocks leave out print on the page, by their place, with their words", () => {
+    const page: PageView = {
+      page: 1,
+      label: null,
+      size: "Letter portrait",
+      text: "real",
+      blank: false,
+      tagged: true,
+      fields: 0,
+      notes: 0,
+      firstLine: "Fellmoor ledger",
+      boxes: [],
+      stamps: [
+        { at: "bottom left", text: "Fellmoor 2031-7", size: 9 },
+        { at: "top right", text: "Unconfirmed", size: 9 },
+        { at: "centre", text: "SPECIMEN", size: 40 },
+      ],
+      blocks: [
+        {
+          anchor: "hb7m2q" as AnchorId,
+          kind: "heading",
+          tag: "H1",
+          place: "top",
+          table: null,
+          text: "Fellmoor ledger",
+          fields: 0,
+          covered: [],
+        },
+      ],
+    };
+    const p: PdfProjection = {
+      read: { pages: "1" },
+      facts: {
+        doc: "Ledger.pdf",
+        file: "file-1" as FileId,
+        draft: 0 as DraftRev,
+        pageCount: 1,
+        sizes: "Letter portrait",
+        writeMode: "append",
+        compacts: true,
+        readOnlyWhy: null,
+        text: [{ kind: "real", pages: "1" }],
+        signatures: [],
+        form: null,
+        also: [],
+        hidden: [],
+        kept: [],
+        changedSinceBase: [],
+      },
+      form: null,
+      pages: [page],
+      notes: [],
+      footer: {
+        complete: true,
+        fields: null,
+        pages: { first: 1, last: 1, of: 1 },
+        cut: null,
+        next: null,
+      },
+    };
+    const lines = renderPdfProjection(p, FB, 16_000, MCP).split("\n");
+    const page1 = lines.slice(lines.findIndex((l) => l.startsWith("page 1 · ")) + 1, -1);
+    expect(page1).toEqual([
+      "  running header · top right · Unconfirmed",
+      "  {hb7m2q} heading H1 · top · Fellmoor ledger",
+      "  running footer · bottom left · Fellmoor 2031-7",
+      "  stamp · centre · SPECIMEN",
+    ]);
+  });
+
   it("a page whose facts count text under a box says so on its line, in the page list and with its blocks", () => {
     const facts: PdfFacts = {
       doc: "Notice.pdf",

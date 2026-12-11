@@ -8,7 +8,7 @@ import type { CallRenderer } from "@agentic-office/tools";
 import type { PdfProjection, PdfViewSwitches } from "../pdf/projection.ts";
 import { formHead, sectionLines } from "./form.ts";
 import { factsLines } from "./header.ts";
-import { blockLine, COVERED_PAGE, noteLine, pageLine, pageNoteLine } from "./pages.ts";
+import { blockLine, COVERED_PAGE, noteLine, pageLine, pageNoteLine, stampLine } from "./pages.ts";
 import { pagesWords, plural } from "./words.ts";
 
 /** The pages whose lines or blocks the window shows: "pages 1 to 3 of 3", "page 1 of 18"; none in a form window. */
@@ -62,22 +62,33 @@ function continues(p: PdfProjection): boolean {
 const coveredPages = (p: PdfProjection): ReadonlySet<number> =>
   new Set(p.facts.hidden.flatMap((h) => (h.fact === "covered_text" ? [h.page] : [])));
 
-/** Each page with its blocks, and in a read of pages its notes under it. */
+/**
+ * Each page with its blocks, and in a read of pages its notes under it. Its stamps print in the window that starts
+ * the page: one at the top before the blocks, any other after them.
+ */
 function pageBlocks(p: PdfProjection, notesUnder: boolean): string[] {
   const continued = continues(p) ? p.pages[0]?.page : undefined;
   const covered = coveredPages(p);
-  return p.pages.flatMap((page) => [
-    page.page === continued
-      ? [`page ${page.page}`, "continued", ...(covered.has(page.page) ? [COVERED_PAGE] : [])].join(
-          " · ",
-        )
-      : pageLine(page, false, covered.has(page.page)),
-    ...page.boxes.map((b) => `  black box {${b.anchor}}: ${b.words}`),
-    ...page.blocks.map((b) => `  ${blockLine(b)}`),
-    ...(notesUnder
-      ? p.notes.filter((n) => n.page === page.page).map((n) => `  ${pageNoteLine(n)}`)
-      : []),
-  ]);
+  return p.pages.flatMap((page) => {
+    const stamps = page.page === continued ? [] : (page.stamps ?? []);
+    const top = stamps.filter((s) => s.at.startsWith("top"));
+    return [
+      page.page === continued
+        ? [
+            `page ${page.page}`,
+            "continued",
+            ...(covered.has(page.page) ? [COVERED_PAGE] : []),
+          ].join(" · ")
+        : pageLine(page, false, covered.has(page.page)),
+      ...page.boxes.map((b) => `  black box {${b.anchor}}: ${b.words}`),
+      ...top.map((s) => `  ${stampLine(s)}`),
+      ...page.blocks.map((b) => `  ${blockLine(b)}`),
+      ...stamps.filter((s) => !top.includes(s)).map((s) => `  ${stampLine(s)}`),
+      ...(notesUnder
+        ? p.notes.filter((n) => n.page === page.page).map((n) => `  ${pageNoteLine(n)}`)
+        : []),
+    ];
+  });
 }
 
 function bodyLines(p: PdfProjection, arm: PdfViewSwitches): string[] {

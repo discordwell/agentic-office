@@ -1,6 +1,7 @@
 // Page lines, their text blocks with anchors, and notes. A block's metadata comes before its text, so a cut line
 // keeps it. Covered text stays inside its block, marked.
 import type { NoteLine, PageView } from "../pdf/projection.ts";
+import type { StampView } from "../pdf/stamp-view.ts";
 import { plural } from "./words.ts";
 
 const TEXT_WORDS: Readonly<Record<PageView["text"], string>> = {
@@ -57,6 +58,16 @@ export function marked(b: PageView["blocks"][number]): string {
     at = c.to;
   }
   return out + b.text.slice(at);
+}
+
+/**
+ * A line the page's content prints as a pagination artifact, which the page's blocks leave out (core/pdf/stamp): its
+ * kind by where it sits, its place and its words. It has no anchor.
+ */
+export function stampLine(s: StampView): string {
+  const row = s.at.split(" ")[0];
+  const kind = row === "top" ? "running header" : row === "bottom" ? "running footer" : "stamp";
+  return [kind, s.at, s.text].join(" · ");
 }
 
 export function blockLine(b: PageView["blocks"][number]): string {

@@ -33,7 +33,8 @@ const JUDGMENT = [
   "A formula column fills itself in new rows: leave its cell empty. A formula over a table's column names it, `Table[Column]`, so a row added to it counts.",
   "When the workbook will be read, printed or sent: fit its columns, freeze its header row, and give dates and money their formats. A width that shows values whole is part of the look.",
   "A figure worked out from the workbook's cells goes in as a formula, so the file shows its working and the next update reuses it; scripts are for checks and bulk changes.",
-  "Note on the cell it governs each choice the request left open (what you assumed, rounded or left out) and each doubt about the data, not only in your reply; on a sheet that goes to someone outside, keep them to your reply. When a value changes, update every text in the file that states or rests on it; where one fact is missing, write the rest, leave that cell empty, and say so.",
+  // A cell's note does not print, so what a figure rests on is written where a printout shows it.
+  "Each choice the request left open (what you assumed, rounded or left out) and each doubt about the data goes in the file, not only your reply: what a reader must see to trust a figure as text on the sheet, detail as a note on the cell it governs; on a sheet that goes to someone outside, keep them to your reply. When a value changes, update every text in the file that states or rests on it; where one fact is missing, write the rest, leave that cell empty, and say so.",
   "Asked why a figure changed, answer from a breakdown of the data by its other columns, not a guess.",
   "Ask only when no reasonable reading of the request can be acted on; else act on the likeliest and say what you assumed.",
 ];

@@ -106,8 +106,9 @@ export const ASK_1_APPLIED: PdfApplied = {
   belowPrinted: [],
   underPrint: [],
   overRules: [],
-  withdrawn: null,
-  replaced: [],
+  // The total's $0.00, which the fill works out again, is a held value it replaces; the signed file keeps it.
+  withdrawn: "kept_signed",
+  replaced: [a("frhb2y")],
   folded: false,
   computed: [
     {
@@ -137,7 +138,7 @@ export const ASK_1_APPLIED: PdfApplied = {
   marks: [],
   marksElsewhere: [],
   readBack: { pdfium: 11, pdfjs: 11, of: 11 },
-  written: { prefixBytes: 23_165, objects: 26 },
+  written: { prefixBytes: 23_164, objects: 26 },
   signatures: [
     {
       sig: "71" as SigKey,
