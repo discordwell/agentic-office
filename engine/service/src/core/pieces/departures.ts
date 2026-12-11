@@ -1,5 +1,7 @@
 // Departures: where a piece or paragraph differs from its class or its place. A member differs from its class in each
-// property the class has a value for, every differing one listed in one look_differs; a hex where the class uses a
+// property the class has a value for but bold and italic, every differing one listed in one look_differs: bold and
+// italic are the words' own emphasis, which the folder shows as marks, so a match that puts a look back keeps them
+// (as Word's clear of a line's hand-set look puts its marks back). A hex where the class uses a
 // slot, and draws another colour, is off_theme_color instead; a face that is neither a theme font nor the class's is
 // font_not_in_theme. A placeholder off its place class by more than K4 is place_differs; a shrink-fit body drawn
 // smaller than its class's usual scale is shrunk; a text box at the top in the title's size or larger over the
@@ -101,6 +103,7 @@ function memberDepartures(
   const out: DepartureAt[] = [];
   const diffs: { prop: LookProp; value: string; classValue: string }[] = [];
   for (const prop of LOOK_PROPS) {
+    if (prop === "bold" || prop === "italic") continue;
     const want = klass.value[prop];
     if (want === undefined || look[prop] === undefined) continue;
     if (prop === "color") {
