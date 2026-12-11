@@ -276,8 +276,10 @@ function drawPart(
     const all = stepsItems(s, y + row.titleH, kits);
     pen.back.push(...all.filter((i) => i.label === "line"));
     pen.front.push(...all.filter((i) => i.label !== "line"));
-    pen.said.push(
-      `a timeline of ${s.pieces.length} steps, dates at ${s.datePt} pt on one line each`,
-    );
+    const lines =
+      s.dateLines === 1
+        ? "on one line each"
+        : `on up to ${s.dateLines} lines, the words under them level`;
+    pen.said.push(`a timeline of ${s.pieces.length} steps, dates at ${s.datePt} pt ${lines}`);
   } else cards(pen, s, pieces, y + row.titleH, h - row.titleH, row.parts.length > 1);
 }
