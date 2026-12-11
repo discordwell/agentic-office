@@ -9,6 +9,7 @@ APPLIED pdf.fill · 10 fields · draft 0 → 1 · one revision added; the file's
 {xxe706} "8. Reason for waiver": none chosen → Low income [LI]
 {96m670} "9. Waiver percent": empty → 50%
 {mfzr3f} "Date": empty → "12/01/2026" (format_applied: sent "2026-12-01")
+history: the file is signed, so the save keeps every earlier revision, which a signature covers: the earlier values and note text you replaced or removed can still be read from them
 computed: {frhb2y} "7c. Total (add lines 7a and 7b)": $0.00 → $1,840.00 (stored 1840.00, as viewers without form scripts show it)
 not computed: {05vjqn} "Waiver amount" reads {96m670} and {frhb2y}; its script was not run here and it still shows $0.00. List it in doc_finish's unverified.
 second layer: XFA data kept in step for 11 of 11 changed fields

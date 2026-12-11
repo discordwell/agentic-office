@@ -80,7 +80,9 @@ splitter finds, label lines included: `fb` folds the lines the label finder used
   `END read · page 1 of 18 · next: pdf_read {"pages":"2-18"} · draft 0`, the next call naming every page after it.
 - **Receipts.** A field line: `{anchor} "<label>": <before> → <after as shown>`, then ` (2 lines)` for a multiline
   value, `, in 5 boxes` for a comb, and in brackets `<rule>: sent "<sent>"` for a repair and `stored <stored>` when the
-  stored value differs from the shown, joined by `; `. Line breaks print as `/`. Then `computed:`, `not computed:`
+  stored value differs from the shown, joined by `; `. Line breaks print as `/`. Then `history:` when the fill
+  replaced a value the file held (ask 1's total, $0.00, worked out again), saying what the file keeps of it; on a
+  signed file every earlier revision. Then `computed:`, `not computed:`
   with the fields its script reads, `second layer:`, `read back:` with the fonts drawn in, `signature:`, `proven
   unchanged:`, the turn line and END. Each field gets its own line.
 - **Refusals.** The first line, the reason lines of `engine/contracts/src/pdf/reason-lines.ts`, then `Send instead:` or

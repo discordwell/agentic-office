@@ -106,8 +106,9 @@ export const ASK_1_APPLIED: PdfApplied = {
   belowPrinted: [],
   underPrint: [],
   overRules: [],
-  withdrawn: null,
-  replaced: [],
+  // The total's $0.00, which the fill works out again, is a held value it replaces; the signed file keeps it.
+  withdrawn: "kept_signed",
+  replaced: [a("frhb2y")],
   folded: false,
   computed: [
     {
