@@ -1,12 +1,13 @@
 // Departures: where a piece or paragraph differs from its class or its place. A member differs from its class in each
-// property the class has a value for but bold and italic, every differing one listed in one look_differs: bold and
-// italic are the words' own emphasis, which the folder shows as marks, so a match that puts a look back keeps them
-// (as Word's clear of a line's hand-set look puts its marks back). A hex where the class uses a
-// slot, and draws another colour, is off_theme_color instead; a face that is neither a theme font nor the class's is
-// font_not_in_theme. A placeholder off its place class by more than K4 is place_differs; a shrink-fit body drawn
-// smaller than its class's usual scale is shrunk; a text box at the top in the title's size or larger over the
-// layout's empty title is title_in_text_box. A departure names its unit by slide and path here; the projection gives
-// it its anchor.
+// property the class has a value for, every differing one listed in one look_differs, but for bold or italic its words
+// add where the class draws none: that is the words' own emphasis, which the folder shows as marks, so a match that
+// puts a look back keeps it (as Word's clear of a line's hand-set look puts its marks back). A member set plain where
+// its class draws bold or italic departs, and so does a title's emphasis either way: titles follow the deck's look.
+// A hex where the class uses a slot, and draws another colour, is off_theme_color instead; a face that is neither a
+// theme font nor the class's is font_not_in_theme. A placeholder off its place class by more than K4 is place_differs;
+// a shrink-fit body drawn smaller than its class's usual scale is shrunk; a text box at the top in the title's size or
+// larger over the layout's empty title is title_in_text_box. A departure names its unit by slide and path here; the
+// projection gives it its anchor.
 import type { ColorRef, DeckDeparture, ThemeSlot } from "@agentic-office/contracts";
 import type { AnchorId, SlideKey } from "@agentic-office/types";
 import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
@@ -102,10 +103,11 @@ function memberDepartures(
   };
   const out: DepartureAt[] = [];
   const diffs: { prop: LookProp; value: string; classValue: string }[] = [];
+  const title = m.role === "title" || m.role === "cover.title";
   for (const prop of LOOK_PROPS) {
-    if (prop === "bold" || prop === "italic") continue;
     const want = klass.value[prop];
     if (want === undefined || look[prop] === undefined) continue;
+    if ((prop === "bold" || prop === "italic") && look[prop] === true && !title) continue;
     if (prop === "color") {
       const c = look.color;
       const k = klass.value.color;

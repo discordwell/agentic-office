@@ -46,17 +46,17 @@ export function paragraphUnit(
   p: number,
 ): { anchor: AnchorId; kind: DeckNodeKind } {
   const anchor = paragraphAnchor(w.d.bound, loc, p);
-  if (anchor !== loc.holder) return { anchor, kind: "paragraph" };
-  const kind: DeckNodeKind =
-    loc.path[0] === -1
-      ? "notes"
-      : loc.cell !== null
-        ? "cell"
-        : loc.path.length > 1
-          ? "member"
-          : "piece";
-  return { anchor, kind };
+  return anchor !== loc.holder ? { anchor, kind: "paragraph" } : { anchor, kind: holderKind(loc) };
 }
+
+const holderKind = (loc: BodyLoc): DeckNodeKind =>
+  loc.path[0] === -1
+    ? "notes"
+    : loc.cell !== null
+      ? "cell"
+      : loc.path.length > 1
+        ? "member"
+        : "piece";
 
 /** Writes the set on paragraph p of the body for op `id`; false when the paragraph already reads so. */
 export function writeParagraph(
@@ -73,6 +73,9 @@ export function writeParagraph(
   body.write(slot, next, id);
   const u = paragraphUnit(w, loc, p);
   w.d.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
+  // A body of one paragraph prints its words and their marks on its holder's line too (deck-write lines.ts).
+  if (u.anchor !== loc.holder && loc.body.paragraphs.length === 1)
+    w.d.declare({ op: id, anchor: loc.holder, kind: holderKind(loc), text: null, box: null });
   if (loc.piece !== null) {
     const top = w.d.bound.anchorOf(
       loc.slide.key,
