@@ -1,14 +1,15 @@
 // Words a piece drawn in front of them covers, on new decks: a save that moves a picture or a filled box over the
 // start of a text box's words names the text box, the piece in front, where it covers them and what clears it (its
 // line moved above, the box narrowed, or the piece moved), as a fault new with the save; a picture whose pixels over
-// the words are see-through covers nothing. The covers here are 0.03 in, under the 0.05 in an overlap ⚑ takes:
+// the words are see-through covers nothing, read alike from a plain PNG, an interlaced one and a GIF, and a picture
+// whose pixels cannot be read is not named. The covers here are 0.03 in, under the 0.05 in an overlap ⚑ takes:
 // PowerPoint sets a text box's words 0.10 in inside its left edge, and the piece in front ends 0.03 in past that.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ao, edit, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
-import { bandPng, framedSquarePng } from "./testing/png.ts";
+import { bandPng, framedSquarePng, interlacedStripPng, stripGif } from "./testing/png.ts";
 
 afterEach(removeCopies);
 
@@ -27,6 +28,10 @@ async function moved(
   rmSync(file);
   writeFileSync(join(dirname(file), "solid.png"), framedSquarePng(40, 10, 29));
   writeFileSync(join(dirname(file), "clear.png"), bandPng(40, 40, 36, 40));
+  // Dark on their left three quarters; the quarter over the words' start is see-through.
+  writeFileSync(join(dirname(file), "strip.png"), interlacedStripPng(40, 30));
+  writeFileSync(join(dirname(file), "strip.gif"), stripGif(40, 30));
+  writeFileSync(join(dirname(file), "unread.gif"), stripGif(40, 30, 12));
   await ao("new", file);
   writeFileSync(
     join(`${file}.ao`, "slides/01a.md"),
@@ -84,5 +89,18 @@ describe("words a piece drawn in front of them covers", () => {
       "picture · x 0.00 y 5.80 w 1.13 h 1.13: clear.png\n  alt: A band at the foot",
     );
     expect({ over: r.over !== "", named: under(r.text) }).toEqual({ over: true, named: [] });
+  });
+
+  it("are not named under the see-through part of an interlaced PNG or a GIF, nor under a picture ao cannot read", async () => {
+    const named = async (picture: string): Promise<{ over: boolean; named: string[] }> => {
+      const r = await moved(`picture · x 0.00 y 5.80 w 1.13 h 1.13: ${picture}\n  alt: A mark`);
+      return { over: r.over !== "", named: under(r.text) };
+    };
+    const none = { over: true, named: [] };
+    expect({
+      interlaced: await named("strip.png"),
+      gif: await named("strip.gif"),
+      unread: await named("unread.gif"),
+    }).toEqual({ interlaced: none, gif: none, unread: none });
   });
 });

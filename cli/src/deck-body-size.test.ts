@@ -1,10 +1,12 @@
 // Body text set under its placeholder's size is a fault to answer, as an overflow is, on new decks: the save that sets
 // it ends by naming it with both sizes and the fix, fewer words; body text set larger, and a text box's own size,
-// which no placeholder gives, are not named.
-import { rmSync, writeFileSync } from "node:fs";
+// which no placeholder gives, are not named. A size the slide's own placeholder sets in its list style is that
+// placeholder's body, not a size set by hand: a slide copied with it is not named, and text set by hand under it is.
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ao, edit } from "./testing/deck-folder.ts";
+import { ao, edit, slidePath } from "./testing/deck-folder.ts";
+import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -19,6 +21,12 @@ const SLIDE = [
   "",
 ].join("\n");
 
+/** A save's last lines: the faults new since ao open, or none. */
+const lastLines = (text: string): string[] => {
+  const at = text.indexOf("Faults new since ao open");
+  return at < 0 ? [] : text.slice(at).split("\n").slice(1);
+};
+
 /** The last lines of the save that sets `size` on the line `find` matches, after the slide's own save. */
 async function sized(find: RegExp, size: number): Promise<string[]> {
   const file = written("Sizes.pptx", new Uint8Array());
@@ -29,9 +37,41 @@ async function sized(find: RegExp, size: number): Promise<string[]> {
   edit(file, 2, find, (l) =>
     l.replace(/( · x [\d.]+ y [\d.]+ w [\d.]+ h [\d.]+)/u, `$1 · text ${size} pt`),
   );
-  const saved = await ao("save", file);
-  const at = saved.text.indexOf("Faults new since ao open");
-  return at < 0 ? [] : saved.text.slice(at).split("\n").slice(1);
+  return lastLines((await ao("save", file)).text);
+}
+
+/**
+ * A new deck whose second slide's body placeholder sets 20 pt in its own list style, opened afresh; then that slide
+ * copied as a new slide by its file, and saved: the copy's save, and the deck.
+ */
+async function ownList(): Promise<{
+  readonly copied: { exit: number; text: string };
+  readonly file: string;
+}> {
+  const made = written("Body style.pptx", new Uint8Array());
+  rmSync(made);
+  await ao("new", made);
+  writeFileSync(join(`${made}.ao`, "slides/01a.md"), SLIDE);
+  if ((await ao("save", made)).exit !== 0) throw new Error("the slide was not added");
+  const own = '<a:lstStyle><a:lvl1pPr><a:defRPr sz="2000"/></a:lvl1pPr></a:lstStyle>';
+  const bytes = partsRewritten(
+    new Uint8Array(readFileSync(made)),
+    (d) => (d.slides[1] === undefined ? [] : [d.slides[1].part]),
+    (xml) => {
+      const at = xml.indexOf('idx="1"');
+      const end = xml.indexOf("</p:sp>", at);
+      if (at < 0 || end < 0) throw new Error("the slide has no body placeholder");
+      const sp = xml.slice(at, end);
+      const next = sp.includes("<a:lstStyle/>")
+        ? sp.replace("<a:lstStyle/>", own)
+        : sp.replace(/(<a:bodyPr\b[^>]*\/>|<\/a:bodyPr>)/u, `$1${own}`);
+      return xml.slice(0, at) + next + xml.slice(end);
+    },
+  );
+  const file = written("Body style again.pptx", bytes);
+  if ((await ao("open", file)).exit !== 0) throw new Error("the deck does not open");
+  copyFileSync(slidePath(file, 2), join(`${file}.ao`, "slides", "02a.md"));
+  return { copied: await ao("save", file), file };
 }
 
 const UNDER =
@@ -58,5 +98,21 @@ describe("body text set under its placeholder's size", () => {
       larger: [],
       box: [],
     });
+  });
+
+  it("is not named on a slide whose placeholder sets its body's size in its own list style, and is named under it", async () => {
+    const { copied, file } = await ownList();
+    edit(file, 3, /^\{[a-z0-9]+\} content · /u, (l) =>
+      l.replace(/( · x [\d.]+ y [\d.]+ w [\d.]+ h [\d.]+)/u, "$1 · text 16 pt"),
+    );
+    const set = lastLines((await ao("save", file)).text).flatMap((l) => {
+      const m = UNDER.exec(l);
+      return m === null ? [] : [{ set: Number(m[1]), body: Number(m[2]) }];
+    });
+    expect({
+      copied: copied.exit,
+      named: lastLines(copied.text).filter((l) => UNDER.test(l)),
+      set,
+    }).toEqual({ copied: 0, named: [], set: [{ set: 16, body: 20 }] });
   });
 });

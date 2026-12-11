@@ -1,5 +1,6 @@
-// PNGs for the deck folder's tests: a white square of `size` pixels with a black square inside it, from pixel `from`
-// to pixel `to` (both included) on each axis, 8-bit RGB; and a see-through band with ink at its foot.
+// Pictures for the deck folder's tests: a white square of `size` pixels with a black square inside it, from pixel
+// `from` to pixel `to` (both included) on each axis, 8-bit RGB; a see-through band with ink at its foot; and a square
+// dark left of a column and see-through from it, as an interlaced PNG and as a GIF.
 import { deflateSync } from "node:zlib";
 
 const CRC = Array.from({ length: 256 }, (_, n) => {
@@ -61,5 +62,80 @@ export function bandPng(w: number, h: number, from: number, logo: number): Uint8
     chunk("IHDR", ihdr),
     chunk("IDAT", deflateSync(raw)),
     chunk("IEND", new Uint8Array(0)),
+  ]);
+}
+
+const range = (from: number, to: number, step: number): number[] =>
+  Array.from({ length: Math.max(0, Math.ceil((to - from) / step)) }, (_, k) => from + k * step);
+
+/** A square of `size` pixels, dark left of column `clear` and see-through from it, 8-bit RGBA in Adam7's passes. */
+export function interlacedStripPng(size: number, clear: number): Uint8Array {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr.set([8, 6, 0, 0, 1], 8);
+  const passes = [
+    [0, 0, 8, 8],
+    [4, 0, 8, 8],
+    [0, 4, 4, 8],
+    [2, 0, 4, 4],
+    [0, 2, 2, 4],
+    [1, 0, 2, 2],
+    [0, 1, 1, 2],
+  ] as const;
+  const raw: number[] = [];
+  for (const [x0, y0, dx, dy] of passes) {
+    const xs = range(x0, size, dx);
+    for (const _ of xs.length === 0 ? [] : range(y0, size, dy)) {
+      raw.push(0);
+      for (const x of xs) raw.push(...(x < clear ? [31, 78, 121, 255] : [255, 255, 255, 0]));
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(Buffer.from(raw))),
+    chunk("IEND", new Uint8Array(0)),
+  ]);
+}
+
+/**
+ * The same square as a GIF of two colours, the second see-through: LZW codes of 3 bits, a clear code before every two
+ * pixels, so no code grows. `min`: the LZW code size the file states, 2 for one any reader decodes.
+ */
+export function stripGif(size: number, clear: number, min = 2): Uint8Array {
+  const le = (v: number): number[] => [v & 255, v >> 8];
+  const codes: number[] = [];
+  for (let i = 0; i < size * size; i += 2) {
+    codes.push(4);
+    for (const k of [i, i + 1]) if (k < size * size) codes.push(k % size < clear ? 0 : 1);
+  }
+  codes.push(5);
+  const data: number[] = [];
+  let [bits, n] = [0, 0];
+  for (const c of codes) {
+    bits |= c << n;
+    n += 3;
+    for (; n >= 8; n -= 8, bits >>= 8) data.push(bits & 255);
+  }
+  if (n > 0) data.push(bits & 255);
+  const blocks = range(0, data.length, 255).flatMap((k) => {
+    const part = data.slice(k, k + 255);
+    return [part.length, ...part];
+  });
+  return Uint8Array.from([
+    ...Buffer.from("GIF89a", "latin1"),
+    ...le(size),
+    ...le(size),
+    0x80,
+    0,
+    0,
+    ...[31, 78, 121, 255, 255, 255],
+    ...[0x21, 0xf9, 4, 1, 0, 0, 1, 0],
+    ...[0x2c, 0, 0, 0, 0, ...le(size), ...le(size), 0],
+    min,
+    ...blocks,
+    0,
+    0x3b,
   ]);
 }

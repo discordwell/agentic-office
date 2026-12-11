@@ -52,6 +52,14 @@ it("names what a stamp prints in general words, a running number with a prefix, 
   expect(text).not.toMatch(/Bates/u);
 });
 
+/** README.md's length for this file, in characters, as it was before the stamp line took general words. */
+const CAP = 1247;
+
+it("keeps README.md at or under its length: a model reads it whole at every open", async () => {
+  const file = await opened();
+  expect(readFileSync(join(`${file}.ao`, "README.md"), "utf8").length).toBeLessThanOrEqual(CAP);
+});
+
 it("gives a stamp's size as a form, in notes.md and in the refusal of a stamp line it cannot read", async () => {
   const file = await opened();
   const head = readFileSync(join(`${file}.ao`, "notes.md"), "utf8")
