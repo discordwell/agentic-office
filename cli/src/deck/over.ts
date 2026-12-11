@@ -62,7 +62,7 @@ export function boxesMeet(boxes: readonly Box[]): Drawing["meets"] {
 }
 
 /** A piece drawn with ink a reader sees: a picture, or a shape with a fill of its own or its style's. */
-const inked = (p: PieceModel): boolean =>
+export const inked = (p: PieceModel): boolean =>
   p.kind === "picture" ||
   ((p.kind === "shape" || p.kind === "text") &&
     p.fill !== "none" &&

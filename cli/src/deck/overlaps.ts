@@ -1,6 +1,6 @@
 // What a save's receipt says of text drawn over another piece on the slides the save changed: each overlap the slide's
-// files show, the engine's ⚑ between two pieces and the folder's words over what the layout or master draws (over.ts),
-// with the move or size that clears it. Each is a fault to clear, one the file had before the save too: only a new one
+// files show, the engine's ⚑ between two pieces, the folder's words over what the layout or master draws (over.ts) and
+// under a piece in front of them (under.ts), with the move or size that clears it. Each is a fault to clear, one the file had before the save too: only a new one
 // is marked, since "already so" reads as leave it, and one the save made worse, with how much. Words just above a
 // drawing's ink are the same fault as words over it, keyed by the drawing alone.
 import type { DeckBase, Layout } from "./folder.ts";
@@ -20,8 +20,8 @@ export interface Overlap {
 }
 
 const PIECE = /^ *(\{([a-z0-9]+)\} .*?) · x ([\d.-]+) y ([\d.-]+) w ([\d.-]+) h ([\d.-]+)/u;
-/** Words over a drawing, or within PowerPoint's margin above its ink (over.ts). */
-const OVER = /^words (?:over |\d+\.\d\d in above )/u;
+/** Words over a drawing, or within PowerPoint's margin above its ink (over.ts), or under a piece in front (under.ts). */
+const OVER = /^words (?:over |under |\d+\.\d\d in above )/u;
 /** One fault, whatever its distance and the stretch of ink it names: the drawing and its frame. */
 const overKey = (fact: string): string =>
   fact.replace(/^words \d+\.\d\d in above /u, "words over ").split(/ \(|, /u)[0] ?? fact;

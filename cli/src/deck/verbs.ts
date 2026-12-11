@@ -458,7 +458,7 @@ function told(
     ...sized,
     ...section("What it moved or sized, drawn near an edge:", near),
     ...section(
-      "Words drawn over another piece on the slides it changed, each a fault to clear, whoever made it:",
+      "Words drawn over or under another piece on the slides it changed, each a fault to clear, whoever made it:",
       over,
     ),
     ...section(

@@ -38,7 +38,7 @@ interface Paint {
 const WHITE: Paint = { rgb: "FFFFFF", from: null };
 
 /** The region of `area` inside `frame`, as shares of the frame, through a picture's crop and flips. */
-function shareOf(area: Box, frame: Box, p: PieceModel | null): Share {
+export function shareOf(area: Box, frame: Box, p: PieceModel | null): Share {
   const f = (v: number, lo: number, n: number): number => Math.min(1, Math.max(0, (v - lo) / n));
   let [x0, x1] = [f(area.x, frame.x, frame.w), f(area.x + area.w, frame.x, frame.w)];
   let [y0, y1] = [f(area.y, frame.y, frame.h), f(area.y + area.h, frame.y, frame.h)];

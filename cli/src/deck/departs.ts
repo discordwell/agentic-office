@@ -224,15 +224,13 @@ export function withDepartures(x: DeckProjection, bytes: Uint8Array): Departed {
   const anchors = new Map(pairs.map(([v, m]) => [m, v.anchor] as const));
   const anchorOf = (m: PieceModel): string | null => anchors.get(m) ?? null;
   const fits = x.slides.map((_, i) => slideFit(deck.model, i));
+  const pixels = pixelsIn(opened.doc);
   const drawn = new Map(
-    fits.flatMap((sf) => (sf === null ? [] : [...drawnFacts(deck.model, sf, ink, anchorOf)])),
+    fits.flatMap((sf) =>
+      sf === null ? [] : [...drawnFacts(deck.model, sf, ink, pixels, anchorOf)],
+    ),
   );
-  const behind: BehindCtx = {
-    deck: deck.model,
-    doc: opened.doc,
-    xml,
-    pixels: pixelsIn(opened.doc),
-  };
+  const behind: BehindCtx = { deck: deck.model, doc: opened.doc, xml, pixels };
   const colors = new Map(
     fits.flatMap((sf, i) =>
       sf === null ? [] : [...colorFacts(behind, sf, colorsOf(deck.model, i))],

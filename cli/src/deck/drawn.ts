@@ -3,15 +3,11 @@
 // drawn within a quarter inch of a slide's edge, or past it, says so on its line in inches, so a margin can be kept
 // without measuring a drawing.
 import type { Box, Emu } from "@agentic-office/types";
-import {
-  fitSlide,
-  packMetrics,
-  union,
-  type PieceExtent,
-} from "@agentic-office/service/core/fit";
+import { fitSlide, packMetrics, union, type PieceExtent } from "@agentic-office/service/core/fit";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
-import { blankOf, type Columns } from "./ink.ts";
+import { blankOf, type Columns, type MeanColour } from "./ink.ts";
 import { boxesMeet, drawingsBehind, overFacts, type Drawing } from "./over.ts";
+import { underFacts, type UnderCtx } from "./under.ts";
 import { unsureFacts, type Unsure } from "./unsure.ts";
 
 /** A quarter inch: a piece drawn nearer an edge than this is named with its distance to it. */
@@ -181,14 +177,16 @@ export function nearEdges(
 }
 
 /**
- * Each piece of slide i drawn near an edge or with its words over or near what the layout or master draws (over.ts),
- * members included, with its line's facts, and a piece whose breaks are unsure with where a line more would put its
- * words (unsure.ts). `ink`: an image part's ink by column; `anchorOf`: the anchor the folder names a piece by.
+ * Each piece of slide i drawn near an edge, with its words over or near what the layout or master draws (over.ts) or
+ * under a piece drawn in front of them (under.ts), members included, with its line's facts, and a piece whose breaks are
+ * unsure with where a line more would put its words (unsure.ts). `ink`: an image part's ink by column; `pixels`: its
+ * mean colour over a region; `anchorOf`: the anchor the folder names a piece by.
  */
 export function drawnFacts(
   deck: DeckModel,
   sf: SlideFit,
   ink: (part: string) => Columns | null,
+  pixels: (part: string) => MeanColour | null,
   anchorOf: (p: PieceModel) => string | null,
 ): Map<PieceModel, string[]> {
   const out = new Map<PieceModel, string[]>();
@@ -207,13 +205,15 @@ export function drawnFacts(
     behind: drawingsBehind(deck, slide, ink),
     others: (p) => drawings.flatMap(([m, d]) => (m === p ? [] : [d])),
   };
-  for (const [p, path, e] of all) {
+  const under: UnderCtx = { all, flags: fit.overlaps, pixels, anchorOf };
+  for (const [i, [p, path, e]] of all.entries()) {
     const edge = e === undefined ? null : factOf(c, e, p);
     const body = bodies.get(path.join("."));
     const facts = [
       ...rowsFact(p),
       ...(edge === null ? [] : [edge]),
       ...(e === undefined ? [] : overFacts(deck, slide, p, e, u.behind)),
+      ...underFacts(under, i),
       ...(e === undefined || body === undefined ? [] : unsureFacts(u, p, body, e)),
     ];
     if (facts.length > 0) out.set(p, facts);
