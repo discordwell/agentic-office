@@ -1,7 +1,8 @@
 // What a save says of a sheet it wrote that prints more than one page across is true of what lies past the first page,
-// and its fixes help that. Rows of cells: one page wide, or the key column repeated. Only a chart: a repeated column
-// does not help it, so one page wide or a move onto the first page. A Letter page holds 511.2 points across at Excel's
-// Normal margins in portrait, 691.2 in landscape.
+// and its fixes help that. Rows of cells: one page wide, or the key column repeated, which cuts a text that runs past
+// that column, as a title in A1 does, on the later pages. Only a chart: a repeated column does not help it, so one page
+// wide or a move onto the first page. A Letter page holds 511.2 points across at Excel's Normal margins in portrait,
+// 691.2 in landscape.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -51,4 +52,46 @@ describe("a sheet whose rows fit the first page across and whose chart lies past
       ),
     }).toEqual({ rows: false, repeat: false, chart: true });
   });
+});
+
+/**
+ * Sheet "Trays": a title in A1 that runs over the empty cells beside it, the key column A 10 wide (60 points in print)
+ * and `n` columns 14 wide (84 points) headed in row 2, over ten rows, frozen below row 2 and right of column A.
+ */
+function trays(n: number): string {
+  const s = new XSheet("Trays");
+  s.cols.push({ min: 1, max: 1, width: 10 }, { min: 2, max: n + 1, width: 14 });
+  s.line(1, 1, [{ v: "Spring weighings of the drying trays, tray by tray" }]);
+  s.line(2, 1, [{ v: "Tray" }, ...Array.from({ length: n }, (_, k) => ({ v: `Tally ${k + 1}` }))]);
+  for (let r = 3; r <= 12; r++)
+    s.line(r, 1, [
+      { v: `Tray ${r - 2}` },
+      ...Array.from({ length: n }, (_, k) => ({ v: r * 10 + k })),
+    ]);
+  s.freeze = { rows: 2, cols: 1 };
+  return written(
+    "Trays.xlsx",
+    writeXlsx({ title: "Trays", sheets: [s], names: [], date1904: false }),
+  );
+}
+
+describe("a wide sheet whose column A holds a title that runs past it", () => {
+  it.each([
+    // 60 + 14 × 84 = 1236 points: one page wide comes to 55% in landscape, small type, so the repeated column first.
+    ["small one page wide", 14, ["prints column A at the left", "one page wide"]],
+    // 60 + 6 × 84 = 564 points: one page wide comes to 90%, so it comes first.
+    ["readable one page wide", 6, ["one page wide", "prints column A at the left"]],
+  ])(
+    "offers its repeated column saying it cuts the title on the later pages, at a %s in its order",
+    async (_what, n, order) => {
+      const lines = await savedLines(trays(n), "Trays", "A14");
+      const line = lines.find((l) => l.includes("only the first shows column A")) ?? "";
+      expect({
+        cut: /repeats column A on each page, though it cuts A1's text, which runs past column A/u.test(
+          line,
+        ),
+        order: [...order].sort((a, b) => line.indexOf(a) - line.indexOf(b)),
+      }).toEqual({ cut: true, order });
+    },
+  );
 });

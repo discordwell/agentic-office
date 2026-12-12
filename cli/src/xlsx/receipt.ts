@@ -21,7 +21,7 @@ import {
   type Problem,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
-import { columnLetters, parseA1, type XfIndex } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1, type XfIndex } from "@agentic-office/types";
 import type { Sent } from "./send.ts";
 
 /** Lines written that the receipt names one by one; past this many it counts the rest. */
@@ -213,15 +213,18 @@ const keyCount = (s: SheetModel): number => Math.max(1, s.frozen?.cols ?? 0);
 const keyColumns = (s: SheetModel): string =>
   keyCount(s) === 1 ? "column A" : `columns A to ${columnLetters(keyCount(s))}`;
 
+/** A default: below this one page wide is small type, so a repeated column that cuts a text comes first. */
+const READABLE = 70;
+
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
 /**
  * How a sheet that prints more than one page across, with no column repeated at the left of the pages after the
  * first, reads on paper, by what lies past its first page. Rows of cells: one page wide at the scale that comes to,
- * turned when that scale is faint, or its key columns repeated on each page. Only charts: a repeated column does not
- * help them, so one page wide or a move onto the first page. null where it prints one page across, repeats columns,
- * text sets its width, or nothing that shows lies past.
+ * turned when that scale is faint, or its key columns repeated on each page, which cuts a text that runs past them,
+ * as a title in A1 does. Only charts: a repeated column does not help them, so one page wide or a move onto the first
+ * page. null where it prints one page across, repeats columns, text sets its width, or nothing that shows lies past.
  */
 function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): string | null {
   if (now.wide === 1 || now.left !== undefined || now.spill !== null) return null;
@@ -232,15 +235,20 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): str
   const wide = turned === null ? "` · one page wide`" : "` · one page wide · landscape`";
   const scale = (turned ?? one).scale;
   const oneWide = `${wide} on its line in book.md prints it one page across at about ${scale}%`;
-  const past = pastFirstPage(after, s);
+  const past = pastFirstPage(after, s, keyCount(s));
   const charts = past.charts.map((n) => `chart ${n}`);
   if (!past.cells)
     return charts.length === 0
       ? null
       : `${s.name} prints ${now.wide} pages across only for ${listed(charts)}, past its first page, columns ${now.columns[0] ?? ""}; a repeated column does not help a chart: ${oneWide}, or a new \`at\` on its line in charts.md, within those columns, moves it onto the first page`;
   const key = keyColumns(s);
-  const repeat = `\` · prints ${key} at the left of each page\` repeats ${key} on each page`;
-  const offers = [oneWide, repeat];
+  const cut = past.cut[0];
+  const cuts =
+    cut === undefined
+      ? ""
+      : `, though it cuts ${formatA1({ top: cut.row, left: cut.col, bottom: cut.row, right: cut.col }, null)}'s text, which runs past ${key}, at ${key === "column A" ? "its" : "their"} edge on the pages after the first`;
+  const repeat = `\` · prints ${key} at the left of each page\` repeats ${key} on each page${cuts}`;
+  const offers = cut === undefined || scale >= READABLE ? [oneWide, repeat] : [repeat, oneWide];
   const also = charts.length === 0 ? "" : `, with ${listed(charts)}`;
   return `${s.name} prints its rows across ${now.wide} pages${also}, and only the first shows ${key}: ${offers.join(", or ")}`;
 }

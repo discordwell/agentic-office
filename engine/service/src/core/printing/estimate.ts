@@ -308,22 +308,31 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
 
 /**
  * What a sheet prints past its first page across: whether cells that hold something do, and the charts that reach
- * there.
+ * there; and the cells of columns 1 to `keys` whose text runs past them, which those columns repeated at the left of
+ * each page cut at their edge on the pages after the first.
  */
 export function pastFirstPage(
   model: WorkbookModel,
   sheet: SheetModel,
-): { readonly cells: boolean; readonly charts: readonly number[] } {
+  keys: number,
+): {
+  readonly cells: boolean;
+  readonly charts: readonly number[];
+  readonly cut: readonly CellAt[];
+} {
   const e = printEstimate(model, sheet);
   const [first, last] = [e.across[0]?.last ?? MAX_COLS, e.across.at(-1)?.last ?? MAX_COLS];
   let cells = false;
+  const cut: CellAt[] = [];
   for (const r of sheet.cells.rowNumbers())
     for (const c of sheet.cells.row(r)) {
       if (!holds(c) || r > e.bottom) continue;
       if (c.at.col > first && c.at.col <= last) cells = true;
+      if (c.at.col <= keys && runsTo(model, sheet, c) > keys) cut.push(c.at);
     }
   return {
     cells,
     charts: e.charts.filter((c) => c.pages.some((p) => p > 1)).map((c) => c.chart),
+    cut,
   };
 }
