@@ -1,22 +1,28 @@
 // The plugin's Stop hook holds only its own Claude Code session. ao records the session (CLAUDE_CODE_SESSION_ID) that
 // opened, saved or undid each document, and the hook gives ao pending the Stop event's session_id: a session's own
 // documents hold its stop however deep they lie under its folder, and another session's, or one only ao run by hand
-// touched, hold nothing. The hook runs ao from source through a stand-in launcher.
-import { spawnSync } from "node:child_process";
+// touched, hold nothing. A save holds a stop only while it runs: one killed part way holds none, whatever process its
+// number names by then, and the next call says what became of it. The hook runs ao from source through a stand-in
+// launcher.
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { pathsOf } from "@agentic-office/host/state";
 import { runAo } from "./cli.ts";
 import { edit } from "./testing/deck-folder.ts";
 import { generatedDeck } from "./testing/decks.ts";
+import { heavyPdf } from "./testing/pdf-bytes.ts";
 
 const MAIN = join(import.meta.dirname, "main.ts");
 const HOOK = join(import.meta.dirname, "../../plugin/hooks/stop.sh");
@@ -84,4 +90,47 @@ describe("the plugin's Stop hook", () => {
   it("lets another session's stop go, whatever the folders it works in hold", () => {
     expect(stop("session-two")).toEqual({ exit: 0, err: "" });
   }, 120_000);
+});
+
+describe("a save of the session's killed part way", () => {
+  it("holds a stop while it runs, and none once killed, though its process number now names another live process", async () => {
+    // A stand-in soffice holds the save in its drawing, after its write, until the test lets it go.
+    writeFileSync(join(root, "pages.pdf"), heavyPdf(12, 2));
+    const soffice = join(root, "soffice");
+    writeFileSync(
+      soffice,
+      `#!/bin/sh\n: > "${join(root, "drawing")}"\nwhile [ ! -e "${join(root, "go")}" ]; do sleep 0.05; done\nfor a in "$@"; do [ "$prev" = "--outdir" ] && out="$a"; prev="$a"; last="$a"; done\nb=$(basename "$last")\nmkdir -p "$out" && cp "${join(root, "pages.pdf")}" "$out/\${b%.*}.pdf"\n`,
+    );
+    chmodSync(soffice, 0o755);
+    await edited("kill/deck.pptx", "session-three");
+    const file = join(root, "work", "kill", "deck.pptx");
+    const env = { ...envOf("session-three"), PATH: process.env["PATH"] ?? "", SOFFICE: soffice };
+    const save = spawn(process.execPath, [MAIN, "save", file], {
+      env: { ...env, AO_LIMIT_S: "600" },
+      stdio: "ignore",
+    });
+    const gone = new Promise((done) => save.on("exit", done));
+    while (!existsSync(join(root, "drawing")) && save.exitCode === null)
+      await new Promise((r) => setTimeout(r, 50));
+    const during = stop("session-three", true);
+    save.kill("SIGKILL");
+    await gone;
+    writeFileSync(join(root, "go"), "");
+    // A restart can give the killed save's process number to another process: here, a live one of the same user.
+    const other = spawn("sleep", ["60"]);
+    const mark = join(pathsOf(file).state, "call.json");
+    writeFileSync(
+      mark,
+      JSON.stringify({ ...JSON.parse(readFileSync(mark, "utf8")), pid: other.pid }),
+    );
+    const after = stop("session-three", true);
+    const opened = await runAo(["open", file], envOf("session-three"));
+    other.kill();
+    expect({
+      during: during.exit,
+      saving: during.err.startsWith("ao is saving kill/deck.pptx"),
+      after,
+      said: opened.text.startsWith("ao was ended during its save of deck.pptx"),
+    }).toEqual({ during: 2, saving: true, after: { exit: 0, err: "" }, said: true });
+  }, 240_000);
 });

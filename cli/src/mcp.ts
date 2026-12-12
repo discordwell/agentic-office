@@ -140,7 +140,7 @@ export function aoServer(env: NodeJS.ProcessEnv): AoServer {
     tools: FILE_TOOLS,
     async call(name, args) {
       const path = typeof args["path"] === "string" && args["path"] !== "" ? args["path"] : null;
-      const ended = path === null ? null : endedCall(path);
+      const ended = path === null ? null : await endedCall(path);
       try {
         if (!isFileVerb(name)) return answer(`ao: no tool ${name}`);
         // A save or an undo is marked while it runs, by withStore.

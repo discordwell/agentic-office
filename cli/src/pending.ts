@@ -1,5 +1,5 @@
 // ao pending: the documents a Claude Code session worked on (sessions.ts) whose work is not finished, so its turn
-// does not end on them: one an ao command saves now (its mark, ended.ts), and one whose folder holds
+// does not end on them: one an ao command saves now (its mark's socket answers, ended.ts), and one whose folder holds
 // edits no save took. The plugin's Stop hook (plugin/hooks/stop.sh) asks it, with the session's id, before a turn
 // ends. Another session's documents, and documents only ao run by hand touched, hold nothing.
 import { existsSync } from "node:fs";
@@ -59,7 +59,7 @@ export async function aoPending(
     const p = pathsOf(file);
     if (!existsSync(p.file) || !existsSync(p.folder)) continue;
     const name = nameOf(p.file);
-    const now = writingNow(p.file);
+    const now = await writingNow(p.file);
     if (now !== null) {
       lines.push(
         `ao is ${now.call === "undo" ? "undoing a save of" : "saving"} ${name} in process ${now.pid}: wait for that command to end and read its answer before you end the turn.`,

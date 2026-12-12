@@ -13,7 +13,7 @@ import { deckNear } from "./deck/near.ts";
 import { deckNew } from "./deck/new.ts";
 import { deckUndo } from "./deck/undo.ts";
 import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
-import { marked } from "./ended.ts";
+import { endedCall, marked } from "./ended.ts";
 import { ChangedInStore, NotTakenByStore, pulled } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
@@ -149,9 +149,10 @@ const WORKS = new Set(["open", "save", "undo"]);
 
 /**
  * One verb on a file that may stand for a file of a store the host supplies: the host learns the path, the working
- * copy is brought to the store's head, the file goes in the record of the command's session (sessions.ts), a save or
- * an undo is marked while it runs (ended.ts), a save is whole or nothing (save-whole.ts), a save the store refuses is
- * answered with its reason (exit 1), and the host measures the command. The command line and ao mcp both run a verb so.
+ * copy is brought to the store's head, the file goes in the record of the command's session (sessions.ts), a mark no
+ * live call holds is cleared and what became of its call said first, a save or an undo is marked while it runs
+ * (ended.ts), a save is whole or nothing (save-whole.ts), a save the store refuses is answered with its reason (exit
+ * 1), and the host measures the command. The command line and ao mcp both run a verb so.
  */
 export async function withStore(
   verb: string,
@@ -163,6 +164,7 @@ export async function withStore(
   const start = performance.now();
   let said: Said;
   if (WORKS.has(verb)) noteSession(abs, env);
+  const ended = await endedCall(abs);
   try {
     await aoHost().ready([abs]);
     await pulled(abs);
@@ -178,7 +180,7 @@ export async function withStore(
   }
   const ms = Math.round(performance.now() - start);
   await aoHost().done({ verb, format: formatOf(file), exit: said.exit, ms });
-  return said;
+  return ended === null ? said : { ...said, text: `${ended}\n\n${said.text}` };
 }
 
 /**
