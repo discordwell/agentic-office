@@ -17,18 +17,21 @@ import { widgetVisibility } from "../read/widgets.ts";
 import { inherited } from "./fields.ts";
 
 /** An operator that paints: text, a path's fill or stroke, an image or a shading. */
-const PAINTS = /(?:^|\s)(?:Tj|TJ|'|"|f\*?|F|S|s|B\*?|b\*?|Do|sh|BI)(?=\s|$)/u;
+export const PAINTS: RegExp = /(?:^|\s)(?:Tj|TJ|'|"|f\*?|F|S|s|B\*?|b\*?|Do|sh|BI)(?=\s|$)/u;
+
+/** A drawing's operators and operands with its strings and array brackets blanked, so a string reads as no operator. */
+export const opsOf = (data: Uint8Array): string =>
+  new TextDecoder("latin1")
+    .decode(data)
+    .replace(/\((?:\\[\s\S]|[^\\)])*\)|<[0-9a-fA-F\s]*>/gu, " ")
+    .replace(/[[\]]/gu, " ");
 
 /** Whether a look's stream paints anything; one that cannot be decoded counts as painting. */
 function paints(doc: ObjectDoc, look: PdfValue | undefined): boolean {
   const ref = refOf(look ?? null);
   const data = ref === null ? null : doc.decoded(ref);
   if (!(data instanceof Uint8Array)) return true;
-  const ops = new TextDecoder("latin1")
-    .decode(data)
-    .replace(/\((?:\\[\s\S]|[^\\)])*\)|<[0-9a-fA-F\s]*>/gu, " ")
-    .replace(/[[\]]/gu, " ");
-  return PAINTS.test(ops);
+  return PAINTS.test(opsOf(data));
 }
 
 /**

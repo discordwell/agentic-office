@@ -1,8 +1,8 @@
 // The effect guard for a PDF: the six checks after each write, the first that fails named as core_fault's id,
 // so nothing is written. 1 prefix, 2 named_objects and 6 xref are core/pdf/objects' checks; 3 readers loads the new
 // bytes cold in PDFium and PDF.js and reads each written value; 4 appearance decodes each stream the write drew
-// through its font and holds it to the value as the format shows it, one character per cell for a comb; 5 second_layer
-// reads each written datasets node.
+// through its font and holds it to the value as the format shows it, one character per cell for a comb, and holds a
+// box turned on to a look that draws its mark with its own resources; 5 second_layer reads each written datasets node.
 import type {
   FieldModel,
   PdfEffect,
@@ -26,6 +26,7 @@ import { xfaSources } from "../form/index.ts";
 import { at, nameText } from "../read/index.ts";
 import { drawingProblem, drawnRuns } from "./decode.ts";
 import { fontFrom } from "./fonts.ts";
+import { lookProblem } from "./states.ts";
 import type { FillBase } from "./types.ts";
 import { datasetsValues } from "./xfa.ts";
 
@@ -152,15 +153,27 @@ function widgetProblem(
   return drawingProblem(runs, w.shown, cells);
 }
 
+/** A box or radio button the write turned on: the look of the state its widget shows draws its mark by itself. */
+function boxProblem(next: ObjectDoc, widget: ObjRef): string | null {
+  const as = at(next, { t: "ref", v: widget }, "AS");
+  const state = as?.t === "name" ? as.v : "Off";
+  const look = refOf(dictOf(at(next, at(next, { t: "ref", v: widget }, "AP"), "N"))?.get(state));
+  if (state === "Off" || look === null) return null;
+  const problem = lookProblem(next, look);
+  return problem === null ? null : `the look of its state /${state} ${problem}`;
+}
+
 function appearanceCheck(base: FillBase, next: ObjectDoc, effect: PdfEffect): PdfEffectDiff | null {
   const fields = new Map<AnchorId, FieldModel>(
     (base.model.form?.fields ?? []).map((f) => [f.anchor, f]),
   );
   for (const w of effect.fields) {
     const f = fields.get(w.anchor);
-    if (f === undefined || (f.kind !== "text" && f.kind !== "combo" && f.kind !== "list")) continue;
+    if (f === undefined) continue;
+    const box = f.kind === "checkbox" || f.kind === "radio";
+    if (!box && f.kind !== "text" && f.kind !== "combo" && f.kind !== "list") continue;
     for (const widget of f.widgets) {
-      const problem = widgetProblem(next, f, w, widget);
+      const problem = box ? boxProblem(next, widget.ref) : widgetProblem(next, f, w, widget);
       if (problem !== null)
         return { check: "appearance", ref: widget.ref, detail: `{${f.anchor}}: ${problem}` };
     }

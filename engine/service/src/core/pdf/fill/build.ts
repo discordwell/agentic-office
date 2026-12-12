@@ -1,6 +1,7 @@
 // The turn's one update: rebuilt from the turn's base with every write the plan holds. A field gets /V (a list /I too,
 // and a combo that has one); a box or radio each widget's /AS, its own appearances kept but a second on look that draws
-// nothing, which is named Off (states.ts); a text, combo or list widget a new normal appearance, a new version of its
+// nothing, which is named Off, and a new version of the look it shows where that look draws only with the form's /DR
+// (states.ts); a text, combo or list widget a new normal appearance, a new version of its
 // old /AP /N stream when that stream is its own, else a new object its /AP names; the datasets stream its spliced
 // packet; a widget whose fixed size was drawn smaller, or whose automatic multiline size PDFKit would cut, the size
 // drawn in its own /DA, and the form's own size back where an earlier save stored a smaller one; a box that cuts its
@@ -41,7 +42,7 @@ import {
   type FillBase,
   type FillRefused,
 } from "./types.ts";
-import { blankLooksOff } from "./states.ts";
+import { blankLooksOff, selfDrawn } from "./states.ts";
 import { textBytes } from "./text-bytes.ts";
 import { splicedDatasets, xfaOutChanges } from "./xfa.ts";
 
@@ -133,13 +134,24 @@ function valueEdits(doc: ObjectDoc, edits: Edits, w: FieldWrite): void {
   edits.set(ref, w.why, "I", ix.length === 0 ? null : pdfArray(ix.map(pdfNum)));
 }
 
-function stateEdits(doc: ObjectDoc, edits: Edits, w: FieldWrite, widgets: readonly ObjRef[]): void {
+/** Each widget's /AS, and the look of the state it shows made to draw by itself, once for a look widgets share. */
+function stateEdits(
+  doc: ObjectDoc,
+  edits: Edits,
+  w: FieldWrite,
+  widgets: readonly ObjRef[],
+  looks: ObjectChange[],
+): void {
   if (w.stored.k !== "state") return;
   const state = w.stored.state;
   for (const ref of widgets) {
     const on = onStatesOf(doc, ref).map((s) => `/${s}`);
-    edits.set(ref, w.why, "AS", pdfName(on.includes(state) ? state.slice(1) : "Off"));
+    const shown = on.includes(state) ? state.slice(1) : "Off";
+    edits.set(ref, w.why, "AS", pdfName(shown));
     for (const s of blankLooksOff(doc, ref)) edits.set(s.ref, w.why, s.key, s.value);
+    const look = selfDrawn(doc, ref, shown, w.field.kind === "radio");
+    if (look !== null && !looks.some((c) => c.ref === look.ref))
+      looks.push({ ref: look.ref, value: look.value, why: w.why });
   }
 }
 
@@ -370,7 +382,7 @@ export function buildUpdate(
   };
   for (const w of plan.writes.values()) {
     valueEdits(doc, edits, w);
-    stateEdits(doc, edits, w, widgets.get(w.field.ref) ?? []);
+    stateEdits(doc, edits, w, widgets.get(w.field.ref) ?? [], drawn.changes);
     const may = { may: mayWrap, flags: flags.get(w.field.ref) ?? 0 };
     const fit = fitEdits(doc, base.model, edits, drawn, w, may);
     drawEdits(doc, edits, w, uses, drawn, fit, base.model);
