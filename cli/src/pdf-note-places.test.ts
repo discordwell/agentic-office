@@ -99,7 +99,7 @@ describe("a note at a label on a turned plan", () => {
     async (rotate) => {
       const file = written("Plan.pdf", plan(rotate));
       await runAo(["open", file], {});
-      addNote(file, 'on page 1 "STAIR": Clear the stair.');
+      addNote(file, 'icon on page 1 "STAIR": Clear the stair.');
       const saved = await runAo(["save", file], {});
       const icon = drawnIcon(file, rotate);
       expect({

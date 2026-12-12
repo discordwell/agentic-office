@@ -154,7 +154,7 @@ describe("a reply ao writes", () => {
     await runAo(["open", file], {});
     appendFileSync(
       join(`${file}.ao`, "notes.md"),
-      'on page 1 "Rent rises": Ask for the old figure.\n',
+      'icon on page 1 "Rent rises": Ask for the old figure.\n',
     );
     expect((await runAo(["save", file], {})).exit).toBe(0);
     const mine = anchorOf(file, "Ask for the old figure.");

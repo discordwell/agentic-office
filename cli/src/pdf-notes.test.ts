@@ -147,7 +147,10 @@ describe("a note's icon far from its words", () => {
     const long = "The tenant pays the rent on the first day of each month by transfer.";
     const file = written("Memo.pdf", memo([long, long, long]));
     await runAo(["open", file], {});
-    appendFileSync(join(`${file}.ao`, "notes.md"), 'on page 1 "rent on the" #2: Which account?\n');
+    appendFileSync(
+      join(`${file}.ao`, "notes.md"),
+      'icon on page 1 "rent on the" #2: Which account?\n',
+    );
     const said = await runAo(["save", file], {});
     expect(said.exit).toBe(0);
     expect(said.text).toMatch(
