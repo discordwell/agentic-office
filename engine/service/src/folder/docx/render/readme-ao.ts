@@ -59,10 +59,12 @@ export const UNTHREAD_AO =
   "To delete a comment and its replies, delete its ↳ comment line; another's only if asked.";
 /**
  * A finished document that goes out with a comment in it must be cleaned by hand first, so a point for the user goes
- * in the reply, and in a comment only where the request asks for comments or the document is still under review.
+ * in the reply, and in a comment only where the request asks for comments or the document is still under review. A
+ * place the user must still settle is the exception: said only in the reply, it is missed at the place, and the file
+ * is not final until it is settled.
  */
 export const POINT_AO =
-  "Points for the user go in your reply; comment in the file only if asked, with tracked edits or on a draft for review; a final file keeps none of yours, tracked or not.";
+  "Points for the user go in your reply; one they must decide or check at a place in the file gets a comment there too; else comment in the file only if asked, with tracked edits or on a draft for review; a final file keeps none of yours, tracked or not.";
 
 /**
  * Where the body holds a table of contents (core/contents): whether ao keeps it (ao/contents.ts) and it shows its
@@ -97,7 +99,6 @@ export const CLASH_AO =
 export const AO_SAVE: readonly string[] = [
   "ao save <file> names each line it cannot write, why, and what to write instead, and writes the rest unless one holds them back.",
   "A save lays the folder out again: read just the files its receipt names, never ao open.",
-  "If the file changed on disk, ao save refuses; ao open brings the changes in, keeping your edits.",
   // Said here, where a model reads it, so a new document made from this one leaves this file as it is.
   "A new document in this one's look, this file left as is: ao new <new.docx> --like <file>.",
   "Your reply is about the document, never about the folder or the save.",
