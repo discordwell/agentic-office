@@ -1,5 +1,5 @@
 // The plugin's Stop hook, with a stand-in for ao: Claude Code's Stop input goes in on standard input, and the hook
-// blocks the stop (exit 2, its reason on standard error) while ao pending names a document under the session's folder,
+// blocks the stop (exit 2, its reason on standard error) while ao pending names a document of the session, by its id,
 // asks only for saves that run once a hook has already blocked the turn (stop_hook_active), and lets the turn end when
 // nothing is pending or ao cannot run.
 import { spawnSync } from "node:child_process";
@@ -45,12 +45,12 @@ function stop(hook: string, active: boolean): { exit: number | null; err: string
 }
 
 describe("the plugin's Stop hook", () => {
-  it("blocks the stop with ao's words while a document under the session's folder is pending", () => {
+  it("blocks the stop with ao's words while a document of the session is pending", () => {
     const p = plugin(1, "ao is saving Plan.pptx in process 7: wait for it");
     expect({ ...stop(p.hook, false), args: readFileSync(p.args, "utf8").trim() }).toEqual({
       exit: 2,
       err: "ao is saving Plan.pptx in process 7: wait for it",
-      args: "pending /work/papers",
+      args: "pending --session s",
     });
   });
 
@@ -59,7 +59,7 @@ describe("the plugin's Stop hook", () => {
     expect({ ...stop(p.hook, true), args: readFileSync(p.args, "utf8").trim() }).toEqual({
       exit: 0,
       err: "",
-      args: "pending /work/papers --saving",
+      args: "pending --session s --saving",
     });
   });
 
