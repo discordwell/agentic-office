@@ -21,6 +21,7 @@ import { pdfLook } from "./pdf/look.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoNew } from "./new.ts";
+import { savedWhole } from "./save-whole.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
@@ -125,8 +126,8 @@ export async function runAo(
 
 /**
  * One verb on a file that may stand for a file of a store the host supplies: the host learns the path, the working
- * copy is brought to the store's head, a save the store refuses is answered with its reason (exit 1), and the host
- * measures the command. The command line and ao mcp both run a verb so.
+ * copy is brought to the store's head, a save is whole or nothing (save-whole.ts), a save the store refuses is
+ * answered with its reason (exit 1), and the host measures the command. The command line and ao mcp both run a verb so.
  */
 export async function withStore(
   verb: string,
@@ -139,7 +140,7 @@ export async function withStore(
   try {
     await aoHost().ready([abs]);
     await pulled(abs);
-    said = await work();
+    said = verb === "save" ? await savedWhole(abs, work) : await work();
   } catch (error) {
     if (!(error instanceof ChangedInStore || error instanceof NotTakenByStore)) throw error;
     said = { exit: 1, text: error.message };
