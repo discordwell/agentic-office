@@ -79,7 +79,7 @@ export const readThese = (paths: readonly string[]): string =>
 
 /** What ao look draws of the file: all of it as it prints, unless a workbook's look asks for less or larger. */
 export interface LookView {
-  /** The bytes drawn in place of the file's: a workbook with one sheet or one range printing. */
+  /** The bytes drawn in place of the file's: a workbook copy that prints one sheet or range, or no hidden sheet. */
   readonly bytes: Uint8Array | null;
   readonly pages: readonly number[] | null;
   /** Each image's size, as a multiple of the usual. */

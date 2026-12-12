@@ -1,7 +1,7 @@
 // ao look on a workbook: its printed pages drawn as a Word file's are (look.ts), with each sheet's print estimate,
 // pages across and down and the scale. --sheet draws one sheet and --range one cell range of it, on a copy where the
 // other sheets are hidden and the range is the print area; --pages draws some pages; --zoom draws them larger, for
-// small print.
+// small print. No drawing holds a hidden sheet's print area, which LibreOffice draws and Excel does not print.
 import { readFileSync } from "node:fs";
 import { printPagesText, type OpenDocument } from "@agentic-office/contracts";
 import {
@@ -48,13 +48,17 @@ export function pagesOf(text: string): number[] | null {
   return out;
 }
 
-/** A copy of the workbook with only `sheet` printing, and `range` as its print area when given. */
+/**
+ * A copy of the workbook with only `sheet` printing, the others hidden, and `range` as its print area when given; with
+ * no sheet, its visible sheets. Either way no sheet that does not print keeps its print area. null when that copy is
+ * the file as it is.
+ */
 function printingOnly(
   doc: OpenDocument,
   model: WorkbookModel,
-  sheet: SheetModel,
+  sheet: SheetModel | null,
   range: string | null,
-): Uint8Array {
+): Uint8Array | null {
   const read = partXml(doc, model.part);
   if (read === undefined || !read.ok) throw new Error(`${model.part} does not read`);
   const t = read.xml.tokens;
@@ -67,33 +71,39 @@ function printingOnly(
     const at = t.nameEnd[el] ?? 0;
     return { from: at, to: at, text: ` ${name}="${value}"` };
   };
-  const index = model.sheets.indexOf(sheet);
+  const index = sheet === null ? -1 : model.sheets.indexOf(sheet);
   const splices: XmlSplice[] = [];
   const sheets = kids(t.root, "sheets")[0] ?? -1;
-  kids(sheets, "sheet").forEach((el, k) => {
-    if (k === index) splices.push(set(el, "state", "visible"));
-    else if (attr(el, "state")?.raw !== "veryHidden") splices.push(set(el, "state", "hidden"));
+  if (sheet !== null) {
+    kids(sheets, "sheet").forEach((el, k) => {
+      if (k === index) splices.push(set(el, "state", "visible"));
+      else if (attr(el, "state")?.raw !== "veryHidden") splices.push(set(el, "state", "hidden"));
+    });
+    for (const view of kids(kids(t.root, "bookViews")[0] ?? -1, "workbookView"))
+      splices.push(set(view, "activeTab", String(index)), set(view, "firstSheet", String(index)));
+  }
+  const names = kids(t.root, "definedNames")[0];
+  const areas = (names === undefined ? [] : kids(names, "definedName")).filter(
+    (el) => attr(el, "name")?.raw === "_xlnm.Print_Area",
+  );
+  const whole = (el: number) => ({
+    from: t.start[el] ?? 0,
+    to: t.start[(t.pair[el] ?? el) + 1] ?? 0,
   });
-  for (const view of kids(kids(t.root, "bookViews")[0] ?? -1, "workbookView"))
-    splices.push(set(view, "activeTab", String(index)), set(view, "firstSheet", String(index)));
+  const own = (el: number): boolean => attr(el, "localSheetId")?.raw === String(index);
+  const prints = (el: number): boolean => {
+    const k = attr(el, "localSheetId")?.raw;
+    return (
+      k === undefined || (sheet === null ? model.sheets[Number(k)]?.state === "visible" : own(el))
+    );
+  };
+  // LibreOffice draws a hidden sheet's print area.
+  for (const el of areas.filter((a) => !prints(a))) splices.push({ ...whole(el), text: "" });
   if (range !== null) {
     const area = `<definedName name="_xlnm.Print_Area" localSheetId="${index}">${range}</definedName>`;
-    const names = kids(t.root, "definedNames")[0];
-    const old =
-      names === undefined
-        ? undefined
-        : kids(names, "definedName").find(
-            (el) =>
-              attr(el, "name")?.raw === "_xlnm.Print_Area" &&
-              attr(el, "localSheetId")?.raw === String(index),
-          );
+    const old = areas.find(own);
     const close = (el: number): number => t.start[t.pair[el] ?? el] ?? 0;
-    if (old !== undefined)
-      splices.push({
-        from: t.start[old] ?? 0,
-        to: t.start[(t.pair[old] ?? old) + 1] ?? 0,
-        text: area,
-      });
+    if (old !== undefined) splices.push({ ...whole(old), text: area });
     else if (names !== undefined)
       splices.push({ from: close(names), to: close(names), text: area });
     else {
@@ -101,6 +111,7 @@ function printingOnly(
       splices.push({ from: after, to: after, text: `<definedNames>${area}</definedNames>` });
     }
   }
+  if (splices.length === 0) return null;
   const edited = replaceParts(doc, [{ part: model.part, text: spliceXml(t.source, splices) }]);
   if (!edited.ok) throw new Error(edited.refusal.detail);
   return savePackage(edited.doc);
@@ -163,10 +174,7 @@ export async function xlsxLook(
   if (!Number.isInteger(zoom) || zoom < 1 || zoom > 4) return said("--zoom takes 1, 2, 3 or 4");
   const alone = range ?? (sheet === null ? null : `sheet ${JSON.stringify(sheet.name)}`);
   const view: LookView = {
-    bytes:
-      sheet === null
-        ? null
-        : printingOnly(doc, model, sheet, range === null ? null : printArea(range)),
+    bytes: printingOnly(doc, model, sheet, range === null ? null : printArea(range)),
     pages,
     zoom,
     of: alone === null ? "" : ` (${alone} alone)`,
