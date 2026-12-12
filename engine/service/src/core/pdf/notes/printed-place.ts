@@ -5,7 +5,8 @@
 // one. Where its text does not fit there it wraps to more lines and is set smaller, down to LEAST_SIZE, and only then
 // shifts up or down within that span, never further than a line's height. A label for a black box goes inside it, in
 // white, where the box holds it and no other note; a note about what a room of ruled lines holds, as a drawing's room
-// holds its name, goes inside that room where it has room (printed-room.ts). A page keeps one size of printed note: a
+// holds its name, goes inside that room where it has room (printed-room.ts), else beside its line as any note, unless
+// that place lies inside another room (refused then). A page keeps one size of printed note: a
 // note on a page that holds ao's printed notes takes their size where it fits at it; the save's other notes share one
 // size, the largest at which each still takes the best place it has at any size. A note with no place beside its lines
 // is refused with the room there is: never put further off, never an icon. Each keeps PRINT_EDGE from the page's edge
@@ -17,7 +18,7 @@ import type { ObjectDoc } from "../objects/index.ts";
 import type { PageModel, PdfModel, TextLine } from "../read/index.ts";
 import { othersBeside, rowsOf, type Row } from "./level.ts";
 import { bounds, contentOn, drawnNote, FOOT } from "./place.ts";
-import { inRoom, keptIn, roomsAround } from "./printed-room.ts";
+import { inAnother, inRoom, roomsAround } from "./printed-room.ts";
 import {
   CLEAR,
   edgesOf,
@@ -49,10 +50,12 @@ export interface PrintPlace {
   readonly shift: number;
   /** A label beside its black box, which holds another note. */
   readonly held: boolean;
+  /** Beside what it marks outside the room of ruled lines that holds that, which has no place for it. */
+  readonly outside: boolean;
 }
 /**
- * A note with no place on its line, or in the drawing's room that holds what it marks (`room`): about `fits` characters
- * of its `of` would fit at the least size.
+ * A note with no place on its line, or none in the room of ruled lines that holds what it marks nor beside it outside
+ * another such box (`room`): about `fits` characters of its `of` would fit at the least size.
  */
 export interface PrintRefused {
   readonly fits: number;
@@ -330,6 +333,7 @@ function inBox(room: Room, size: number): PrintPlace | null {
     where: "in_box",
     shift: 0,
     held: false,
+    outside: false,
   };
 }
 
@@ -383,7 +387,7 @@ function inSpan(room: Room, k: number, size: number): Found | null {
     const where = s.margin === null ? "beside" : "margin";
     const shift = Math.round(d * 10) / 10;
     if (best === null || worse(rank, best.rank) < 0)
-      best = { place: { box, laid, where, shift, held: boxHeld(room) }, rank };
+      best = { place: { box, laid, where, shift, held: boxHeld(room), outside: false }, rank };
   }
   return best;
 }
@@ -423,9 +427,9 @@ function under(room: Room, side: Side, size: number): Found | undefined {
 }
 
 /**
- * The note's best place at `size` and how well it keeps to what it marks; null when its line has none. Of the two
- * margins it takes the page's wider one, level with its line or else below an earlier note there (`under`), and the
- * other only where it has no place in that one.
+ * The note's best place at `size` and how well it keeps to what it marks; null when its line has none. A label goes
+ * inside its black box, a note about what a room holds inside the room; else beside its line (besideLine), outside
+ * that room but in no other.
  */
 function placeAt(room: Room, size: number): Found | null {
   if (room.ask.box) {
@@ -443,10 +447,22 @@ function placeAt(room: Room, size: number): Found | null {
     const p = inRoom(r, room.ask.target, room.ink, room.font, room.ask.text, size);
     if (p === null) continue;
     const lines = p.laid.lines.length;
-    const place = { box: p.box, laid: p.laid, where: "in_room" as const, shift: 0, held: false };
+    const where = "in_room" as const;
+    const place = { box: p.box, laid: p.laid, where, shift: 0, held: false, outside: false };
     return { place, rank: { d: p.d, shifted: false, beside: 0, lines, down: 0 } };
   }
-  if (keptIn(room.rooms)) return null;
+  const found = besideLine(room, size);
+  if (found === null || room.rooms.length === 0) return found;
+  // Outside the room that holds what it marks: beside it, unless that place lies inside another room.
+  if (inAnother(room.ask.page, found.place.box, room.rooms, bounds(room.ask.page))) return null;
+  return { ...found, place: { ...found.place, outside: true } };
+}
+
+/**
+ * The note's best place beside its line at `size`. Of the two margins it takes the page's wider one, level with its
+ * line or else below an earlier note there (`under`), and the other only where it has no place in that one.
+ */
+function besideLine(room: Room, size: number): Found | null {
   let best: Found | null = null;
   const margins = new Map<Side, Found>();
   for (const [k, s] of room.spans.entries()) {
@@ -544,7 +560,7 @@ export function placeSave(
       const refused = last || best[n] === null || most !== undefined;
       return (
         p ??
-        (refused ? { fits: fitting(room), of: ask.text.length, room: keptIn(room.rooms) } : null)
+        (refused ? { fits: fitting(room), of: ask.text.length, room: room.rooms.length > 0 } : null)
       );
     });
     if (placed.every((p): p is PrintPlace | PrintRefused => p !== null)) return { placed };

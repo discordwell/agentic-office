@@ -32,8 +32,8 @@ export function editedOf(model: PdfModel, ref: ObjRef, s: NoteStep): Edited | nu
 }
 
 /**
- * A printed note the save could not place on the line it marks, or in the drawing's room that holds what it marks: its
- * op, and about how much of its text would fit.
+ * A printed note the save could not place on the line it marks, or in the room of ruled lines that holds what it marks
+ * nor beside it outside another (`room`): its op, and about how much of its text would fit.
  */
 export interface Unplaced {
   readonly unplaced: {

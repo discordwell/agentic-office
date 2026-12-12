@@ -109,3 +109,86 @@ describe("a printed note about the name of a room with steps drawn in it", () =>
     ).toEqual([]);
   });
 });
+
+/** The note written, with where the update says it went; null where the save refused it. */
+function placedOrNot(
+  page: Awaited<ReturnType<typeof onePage>>,
+  note: string,
+  text: string,
+): { rect: Rect; outside: boolean | undefined } | null {
+  try {
+    const w = written(page.doc, page.model, [{ note, at: { text, page: "1" }, printed: true }]);
+    const rect = w.notes.get(1)?.rect;
+    return rect === undefined ? null : { rect, outside: w.added[0]?.printed?.outside };
+  } catch {
+    return null;
+  }
+}
+
+describe("a printed note about an entry of a table ruled down its columns, with no rules between its rows", () => {
+  test("keeps the entry's row: its first line is level with that row", async () => {
+    // Ruled round its edge and down its five columns, a rule under its head, ten rows of 9 pt text 14 pt apart.
+    const cols = [60, 160, 260, 360, 460, 560];
+    const [top, head, bottom] = [270, 288, 434];
+    const rules = [
+      ...[top, head, bottom].map((y) => ({ x0: 60, top: y - 0.5, x1: 560, bottom: y + 0.5 })),
+      ...cols.map((x) => ({ x0: x - 0.5, top, x1: x + 0.5, bottom })),
+    ];
+    const rows = Array.from({ length: 10 }, (_, r) =>
+      [`P${r + 1}`, r === 4 ? "T-48" : `G${r + 1}`, `${20 + r}`, "Done", "Ann"].map((text, c) => ({
+        text,
+        x: (cols[c] ?? 0) + 6,
+        baseline: head + 12 + 14 * r,
+        size: 9,
+      })),
+    ).flat();
+    const page = await onePage({
+      runs: rows,
+      objects: rules.map((r, k) => pathObject(k, r, null, "#000000")),
+    });
+    const at = placedOrNot(
+      page,
+      "Tag T-48 was swapped at the dock: write the new tag number in this row.",
+      "T-48",
+    );
+    const baseline = head + 12 + 14 * 4;
+    expect(at !== null && at.rect.top < baseline && at.rect.top > baseline - 14).toBe(true);
+  });
+});
+
+describe("a printed note about a name in a small ruled box on a page of text", () => {
+  // An 80 by 70 box with a name in it, and a paragraph far above it: no other box of ruled lines on the page.
+  const box = { x0: 450, top: 600, x1: 530, bottom: 670 };
+  const page = (): ReturnType<typeof onePage> =>
+    onePage({
+      runs: [
+        { text: "The night crew checks each bay before the morning shift.", x: 60, baseline: 80 },
+        { text: "Larder", x: 456, baseline: 640, size: 9 },
+      ],
+      objects: sides(box).map((r, k) => pathObject(k, r, null, "#000000")),
+    });
+
+  test("goes beside the box, level with the name, where it has no room inside, and says it is outside", async () => {
+    const long =
+      "The back door does not shut by itself and its latch has gone, so the door stands open all night; fit a closer and a new latch before the next check.";
+    const at = placedOrNot(await page(), long, "Larder");
+    expect(
+      at === null
+        ? null
+        : {
+            inside: inside(at.rect, box),
+            level: at.rect.top < 640 && at.rect.bottom > 630,
+            outside: at.outside,
+          },
+    ).toEqual({ inside: false, level: true, outside: true });
+  });
+
+  test("sits inside the box, level with the name, where it fits there", async () => {
+    const at = placedOrNot(await page(), "Fit a closer.", "Larder");
+    expect(
+      at === null
+        ? null
+        : { inside: inside(at.rect, box), level: at.rect.top < 640 && at.rect.bottom > 630 },
+    ).toEqual({ inside: true, level: true });
+  });
+});

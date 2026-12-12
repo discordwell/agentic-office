@@ -1,9 +1,11 @@
-// A printed note about what a box of ruled lines holds, as a drawing's room holds its name, goes inside that box,
-// beside, under or over what it marks, nearest first: on a drawing the page's free space level with a name lies in the
-// rooms beside it, and a note there reads as about them. The box is the nearest one whose sides all reach past what
-// the note marks, or past the small box drawn around it, with no line inside it from side to side, little text and
-// under a quarter of the page. Where a drawing's room has no place for the note, it is refused with the room it has;
-// where only a smaller box holds what it marks, as a table's cell, printed-place.ts places it beside. Display space.
+// A printed note about what a room of ruled lines holds, as a drawing's room holds its name, goes inside that room:
+// level with its line where it fits there, else beside, under or over what it marks, nearest first. On a drawing the
+// page's free space level with a name lies in the rooms beside it, and a note there reads as about them. A room is the
+// nearest box ruled on all four sides past what the note marks, or past the small box drawn around it, with no line
+// inside it from side to side, little text and under a quarter of the page; a table's column between two rules, which
+// holds a row of entries above and below what the note marks, is none. Where the note has no place inside, it goes
+// beside the room as any note goes beside its line, unless that place lies inside another room, where it would read as
+// about what that room holds (printed-place.ts). Display space.
 import type { Rect } from "@agentic-office/types";
 import type { DrawFont } from "../fill/fonts.ts";
 import { segmentsOf, SLACK, type PageModel, type Seg } from "../read/index.ts";
@@ -15,8 +17,8 @@ const FRAME = 0.25;
 const TEXT = 0.25;
 /** The most lines a note is wrapped to in a room narrower than a line of MOST_LINES. */
 export const ROOM_LINES = 12;
-/** A room at least this tall, in points, is a drawing's room, not a table's row. */
-const TALL = 48;
+/** A box with this many lines of text above or below what the note marks, across from it, is a column of entries. */
+const ENTRIES = 3;
 /** How many boxes, each around the one before, are looked through: a name's own box, its room. */
 const DEPTH = 3;
 /** The step of the search down a room, in points. */
@@ -91,8 +93,24 @@ function textShare(page: PageModel, box: Rect): number {
 }
 
 /**
+ * Whether `box` holds ENTRIES lines of text or more above or below `target` and across from it: the rows of a table's
+ * column whose rules run down its sides but not between its rows. A room holds its name, perhaps a number under it.
+ */
+function column(page: PageModel, box: Rect, target: Rect): boolean {
+  const rows = page.lines.filter(
+    (l) =>
+      l.rect.top >= box.top &&
+      l.rect.bottom <= box.bottom &&
+      l.rect.x0 < target.x1 &&
+      l.rect.x1 > target.x0 &&
+      (l.rect.bottom <= target.top || l.rect.top >= target.bottom),
+  );
+  return rows.length >= ENTRIES;
+}
+
+/**
  * The boxes of ruled lines around `target` that could be its room, nearest first: each around the one before, with no
- * other line inside it, little text, and under FRAME of the page.
+ * other line inside it, little text, no column of entries, and under FRAME of the page.
  */
 export function roomsAround(page: PageModel, target: Rect, pageBox: Rect): Rect[] {
   const out: Rect[] = [];
@@ -100,6 +118,7 @@ export function roomsAround(page: PageModel, target: Rect, pageBox: Rect): Rect[
   for (let k = 0; k < DEPTH; k++) {
     const box = around(page, inner);
     if (box === null || area(box) > FRAME * area(pageBox) || !bare(page, box)) break;
+    if (column(page, box, target)) break;
     if (textShare(page, box) <= TEXT) out.push(box);
     inner = box;
   }
@@ -121,11 +140,21 @@ export interface RoomPlace {
   readonly laid: PrintedLayout;
   /** Points from what it marks. */
   readonly d: number;
+  /** Its first line is level with the line it marks, within that line's height. */
+  readonly level: boolean;
+}
+
+/** Whether place `a` is better than `b`: level with its line first, then nearer, then on fewer lines. */
+function better(a: RoomPlace, b: RoomPlace | null): boolean {
+  if (b === null) return true;
+  if (a.level !== b.level) return a.level;
+  if (Math.abs(a.d - b.d) > 0.01) return a.d < b.d;
+  return a.laid.lines.length < b.laid.lines.length;
 }
 
 /**
- * The note's nearest free place inside `room` at `size`, GAP inside its lines and clear of `ink`, the page's content
- * and the marks placed already; among places as near, the fewer lines. null where the room has none.
+ * The note's best free place inside `room` at `size`, GAP inside its lines and clear of `ink`, the page's content and
+ * the marks placed already: level with the line it marks where one is free, else the nearest. null where it has none.
  */
 export function inRoom(
   room: Rect,
@@ -162,20 +191,37 @@ export function inRoom(
         const ideal = (target.x0 + target.x1 - laid.w) / 2;
         const x0 = Math.min(Math.max(ideal, from), to - laid.w);
         const box = { x0, top, x1: x0 + laid.w, bottom: top + laid.h };
-        const d = gapOf(box, target);
-        const fewer =
-          Math.abs(d - (best?.d ?? 0)) <= 0.01 &&
-          laid.lines.length < (best?.laid.lines.length ?? 0);
-        if (best === null || d < best.d - 0.01 || fewer) best = { box, laid, d };
+        const level = Math.abs(top - target.top) <= target.bottom - target.top;
+        const place = { box, laid, d: gapOf(box, target), level };
+        if (better(place, best)) best = place;
       }
     }
   }
   return best;
 }
 
+const same = (a: Rect, b: Rect): boolean =>
+  Math.abs(a.x0 - b.x0) <= SLACK &&
+  Math.abs(a.x1 - b.x1) <= SLACK &&
+  Math.abs(a.top - b.top) <= SLACK &&
+  Math.abs(a.bottom - b.bottom) <= SLACK;
+
 /**
- * Whether a note about what one of `rooms` holds stays in it: where one is a drawing's room, a note with no place in
- * it is refused with the room it has, never set level with its line in the rooms beside it.
+ * Whether a note at `box`, beside what one of `rooms` holds, lies inside another box ruled on all four sides, a room,
+ * a cell or a title block's panel, with no line inside it from side to side: there it would read as about what that
+ * box holds, so the note is refused with the room it has.
  */
-export const keptIn = (rooms: readonly Rect[]): boolean =>
-  rooms.some((r) => r.bottom - r.top >= TALL);
+export function inAnother(
+  page: PageModel,
+  box: Rect,
+  rooms: readonly Rect[],
+  pageBox: Rect,
+): boolean {
+  const other = around(page, box);
+  return (
+    other !== null &&
+    area(other) <= FRAME * area(pageBox) &&
+    bare(page, other) &&
+    !rooms.some((r) => same(r, other))
+  );
+}

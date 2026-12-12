@@ -169,7 +169,8 @@ function placeWords(made: MarkSaid, printed: boolean): string | null {
 /**
  * Where a printed note's text went, at what size and on how many lines: inside the black box it labels, inside the box
  * of ruled lines that holds what it marks, or beside what it marks or in the margin, on the baseline of the line it
- * marks or shifted from it to fit; a label beside its box says that the box holds another note.
+ * marks or shifted from it to fit; a label beside its box says that the box holds another note, and a note outside
+ * the box of ruled lines that holds what it marks says that box has no room for it.
  */
 function printedWords(made: MarkSaid, p: NonNullable<MarkSaid["printed"]>): string {
   const lines = p.lines === 1 ? "one line" : `${p.lines} lines`;
@@ -178,8 +179,13 @@ function printedWords(made: MarkSaid, p: NonNullable<MarkSaid["printed"]>): stri
   const away = made.gap > BESIDE ? `, ${(made.gap / INCH).toFixed(1)} in away,` : "";
   if (made.where === "in_room")
     return `its text is printed inside the box of ruled lines that holds it${away} ${at}`;
-  const held = p.held ? "the black box holds another note, so " : "";
-  const where = made.where === "margin" ? "in the margin" : "beside it";
+  const held = p.held
+    ? "the black box holds another note, so "
+    : p.outside
+      ? "the box of ruled lines that holds it has no room for it, so "
+      : "";
+  const beside = made.where === "margin" ? "in the margin" : "beside it";
+  const where = p.outside ? `outside that box, ${beside}` : beside;
   const level = levelWords(made);
   const shift =
     level === ""

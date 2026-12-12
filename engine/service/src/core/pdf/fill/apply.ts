@@ -226,13 +226,14 @@ function overflowing(cx: FillContext, sent: readonly NoteStep[]): FillRefused | 
 }
 
 /**
- * A printed note with no place on the line it marks, or in the drawing's room that holds what it marks: refused with
- * how much of its text has room there, named by its item in the batch, else by the batch's first. It offers the note
- * on screen with its whole text first, and fewer words only where they lose nothing the note says.
+ * A printed note with no place on the line it marks, or none in the room of ruled lines that holds what it marks nor
+ * beside it outside another such box: refused with how much of its text has room there, named by its item in the
+ * batch, else by the batch's first. It offers the note on screen with its whole text first, and fewer words only where
+ * they lose nothing the note says.
  */
 function unplacedRefusal(u: Unplaced["unplaced"], sent: readonly NoteStep[]): FillRefused {
   const where = u.room
-    ? `inside the box of ruled lines that holds what it marks for a printed note, even at ${LEAST_SIZE} pt on up to ${ROOM_LINES} lines`
+    ? `inside the box of ruled lines that holds what it marks for a printed note, even at ${LEAST_SIZE} pt on up to ${ROOM_LINES} lines, nor beside it outside another such box`
     : `level with what it marks for a printed note, even at ${LEAST_SIZE} pt on up to ${MOST_LINES} lines`;
   const i = Math.max(
     0,
