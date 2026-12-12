@@ -62,8 +62,8 @@ claude plugin install office@agentic-office
 
 The plugin brings the skill, `ao` on the Bash tool's PATH, `ao mcp` as an MCP server, and a Stop hook: a turn does
 not end while an `ao` save runs on a document the session opened, saved or undid, nor, once, while such a document's
-folder holds edits no save took (`ao pending` names them to the model). The first time it runs,
-its launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the machine from this repository's
+folder holds edits no save took (`ao pending` names them to the model); the hook downloads nothing. The first time
+it runs, its launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the machine from this repository's
 release of the plugin's version. It checks the file's SHA-256 against the table that the plugin itself carries
 (`plugin/skills/office/scripts/release.txt`), never against one it downloads, and runs nothing whose SHA-256
 differs. It keeps the executable in the plugin's data folder, else in `~/.cache/agentic-office`, else in a folder of
