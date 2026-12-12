@@ -25,6 +25,7 @@ import {
 import type { CallId } from "@agentic-office/types";
 import { aoHost } from "@agentic-office/host/host";
 import { contentsPass, showsContents } from "./contents.ts";
+import { shortLastPage } from "./last-page.ts";
 import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { pageChangeSplits } from "./page-change.ts";
@@ -376,6 +377,7 @@ async function saved(
       ? { laid: await lay(), line: null }
       : await contentsPass(p, before, lay, env, limit);
   const { written: again, dropped, gone } = laid;
+  const ending = after === before ? [] : await shortLastPage(p, t.base, env, limit);
   const ok =
     unchecked.length === 0 &&
     kept.length === 0 &&
@@ -385,6 +387,7 @@ async function saved(
     ok ? 0 : 1,
     receipt,
     ...(line === null ? [] : [line]),
+    ...ending,
     ...(again.length === 0
       ? []
       : [`Read again before editing, laid out anew: ${again.join(", ")}.`]),

@@ -23,6 +23,7 @@ import {
   LINES_AO,
   LISTS_AO,
   MOVES_AO,
+  NEW_DOC_AO,
   OWN_LOOK_AO,
   POINT_AO,
   REWRITE_AO,
@@ -345,6 +346,12 @@ const sectionLines = (facts: ReadmeFacts): readonly string[] =>
     ? [sectionsSaid(facts.headersProtected === false)]
     : [];
 
+/** The body holds no text: a new document as ao new makes it, or one emptied. */
+const blank = (blocks: readonly ProjectedBlock[]): boolean =>
+  blocks.every(
+    (b) => b.scope !== "body" || b.kind === "section_mark" || ("text" in b && b.text === ""),
+  );
+
 /** The sentences ao says in its own words (indent and tab words) or the folder's. */
 const voiced = (
   ao: boolean,
@@ -385,6 +392,7 @@ export function renderReadme(facts: ReadmeFacts): string {
       : []),
     ...(facts.expressible.has("set_list") ? [ao ? LISTS_AO : LISTS] : []),
     ...(facts.expressible.has("set_style") ? [voiced(ao).tags, ao ? KEEP_LOOK_AO : KEEP_LOOK] : []),
+    ...(ao && blank(facts.blocks) ? [NEW_DOC_AO] : []),
     ...(facts.expressible.has("set_paragraph") ? [voiced(ao).spacing, voiced(ao).own] : []),
     ...sectionLines(facts),
     ...(ao ? contentsAo(facts.contents ?? []) : []),

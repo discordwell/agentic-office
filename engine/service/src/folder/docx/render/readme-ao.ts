@@ -37,6 +37,14 @@ export const TAGS_AO =
  */
 export const KEEP_LOOK_AO =
   "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names, a new table like the one above; a new section or row carries all its siblings carry.";
+/**
+ * A new document made for another reader than its source's: the look's exception the guide allows. Said only while
+ * the body holds no text (readme.ts), so a document being written reads it and no other guide pays for it. A save
+ * cannot set a different first page (diff/placements.ts) or make a footer, so first-page space is a line's space
+ * before, and page numbers are the footer's own.
+ */
+export const NEW_DOC_AO =
+  "A new document for another reader keeps its source's fonts and colours at a size that reader reads easily, body text 10 to 12 pt. Space only its first page needs, as room for a letterhead, is [N pt before] on its first line, not a margin. Past one page it keeps page numbers: cut a footer's words, not its ⟦field PAGE⟧.";
 export const SPACING_AO =
   "Space paragraphs in styles.md, not with empty lines; an empty line deleted takes its space. A divider is a style's top or bottom rule, not typed characters.";
 /**
