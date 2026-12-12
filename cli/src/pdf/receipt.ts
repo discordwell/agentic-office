@@ -46,6 +46,8 @@ const nameOf = (f: SaveFacts) => (anchor: string) => named(f, anchor);
 const RESHAPED: ReadonlySet<string> = new Set(["format_applied", "mask_applied", "comb_stripped"]);
 
 const TELL = "say so in your reply";
+/** The least text size a filled value reads well at in print: a default, inferred from common fine-print floors. */
+const READABLE = 6;
 
 /** What the form made of one written field: a repair of the value, a cut, a smaller size. */
 function fieldNotes(a: PdfApplied, anchor: string): string[] {
@@ -77,7 +79,9 @@ function fieldNotes(a: PdfApplied, anchor: string): string[] {
         return `text size set back to ${form > 0 ? `the form's ${form} pt` : "automatic, as the form sets it"}${level}`;
       const than =
         form > 0 ? `smaller than the form's ${form} pt` : "in place of the form's automatic size";
-      return `drawn at ${r.to} pt to fit, ${than}${why}: ${TELL}`;
+      const small =
+        r.to < READABLE ? `, below ${READABLE} pt, too small to read well on paper` : "";
+      return `drawn at ${r.to} pt to fit${small}, ${than}${why}: ${TELL}`;
     });
   const formSize =
     beside === undefined || resized.length > 0
@@ -144,7 +148,7 @@ function fillLines(f: SaveFacts, a: PdfApplied): string[] {
       `${named(f, x.item.entry.anchor)}: unticked by the tick of fields.md line ${x.with.line}, one choice`,
     );
   const alone = aloneOf(f, a);
-  if (alone.length > 0)
+  if (alone.length > 0 && a.secondLayer.state !== "taken_out")
     out.push(
       `Kept only in the form's AcroForm layer, since its XFA data has no place for them: ${alone.map((x) => named(f, x)).join("; ")}. A viewer that draws this form from its XFA layer may show them blank.`,
     );
@@ -329,16 +333,20 @@ function keptLines(a: PdfApplied, alone: number, open: boolean): string[] {
       : "";
     const noted = s.annotated ? annotatedRevision(s.kind) : null;
     const strict = noted === null ? "" : ` But ${noted}.`;
+    if (s.kind === "usage_rights" && a.secondLayer.state === "taken_out")
+      return `The usage rights signature${by}: ${state}, but with the XFA layer out Reader no longer grants its rights; it says so when it opens the file, and still fills and saves the form.`;
     return `The ${KIND[s.kind] ?? s.kind}${by} allows this, and ${state}.${lock}${strict}`;
   });
   const layer =
-    a.secondLayer.state !== "in_step"
-      ? ""
-      : alone === 0
-        ? " The form's second (XFA) layer is kept in step."
-        : a.secondLayer.fields > 0
-          ? " The form's second (XFA) layer is kept in step for the other fields."
-          : "";
+    a.secondLayer.state === "taken_out"
+      ? " The form's XFA layer is taken out, since its XFA data had no place for a value written: Acrobat and Reader now draw the form's fields, as every other viewer does."
+      : a.secondLayer.state !== "in_step"
+        ? ""
+        : alone === 0
+          ? " The form's second (XFA) layer is kept in step."
+          : a.secondLayer.fields > 0
+            ? " The form's second (XFA) layer is kept in step for the other fields."
+            : "";
   const all = a.readBack.pdfium === a.readBack.of && a.readBack.pdfjs === a.readBack.of;
   // A form that computes fields this save did not is not whole, whatever the read-back says.
   const whole = !all

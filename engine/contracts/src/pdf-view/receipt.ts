@@ -90,7 +90,9 @@ const sharedLines = (a: PdfApplied, f: Field, arm: PdfViewSwitches): Line[] =>
 // reads "automatic". A size an earlier save stored is said against the form's own (r.form).
 function resizedLines(a: PdfApplied, anchor: string): Line[] {
   const where =
-    a.secondLayer.state === "none" ? "in every viewer" : "in viewers that draw the form's fields";
+    a.secondLayer.state === "in_step"
+      ? "in viewers that draw the form's fields"
+      : "in every viewer";
   const size = (n: number): string => (n === 0 ? "automatic" : `${pt(n)} pt`);
   return a.resized
     .filter((r) => r.anchor === anchor)
@@ -192,7 +194,9 @@ function checkLines(a: PdfApplied): Line[] {
       ? []
       : [
           keep(
-            `second layer: XFA data kept in step for ${a.secondLayer.fields} of ${a.secondLayer.fields} changed fields`,
+            a.secondLayer.state === "taken_out"
+              ? "second layer: XFA taken out, so every viewer draws the form's fields"
+              : `second layer: XFA data kept in step for ${a.secondLayer.fields} of ${a.secondLayer.fields} changed fields`,
           ),
         ]),
     ...(r.of === 0

@@ -7,7 +7,18 @@ import { zlibSync } from "fflate";
 import type { FieldModel } from "@agentic-office/contracts";
 import type { AnchorId, ObjRef } from "@agentic-office/types";
 import { readXfa, xfaSources, type XfaRead, type XfaTemplateField } from "../form/index.ts";
-import { dictOf, nameOf, pdfName, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import {
+  dictOf,
+  keyOf,
+  nameOf,
+  pdfDict,
+  pdfName,
+  refOf,
+  withKey,
+  type ObjectChange,
+  type ObjectDoc,
+  type PdfValue,
+} from "../objects/index.ts";
 import {
   childElements,
   decodeXmlBytes,
@@ -226,6 +237,29 @@ export function splicedDatasets(
   }
   const text = spliceXml(ds.text, splices);
   return { ref: ds.ref, value: streamOf(doc, ds.ref, encodeXmlText(text, ds.encoding)) };
+}
+
+/**
+ * The change that takes the form's XFA layer out (FillPlan.xfaOut): its /AcroForm without /XFA, or the catalog with
+ * such an /AcroForm when it holds it directly; null for a file with no /AcroForm.
+ */
+export function xfaOutChange(doc: ObjectDoc): ObjectChange | null {
+  const root = refOf(keyOf(doc.trailer, "Root"));
+  const catalog = root === null ? null : doc.get(root);
+  const form = keyOf(catalog, "AcroForm");
+  const at = refOf(form);
+  const without = (v: PdfValue | null): PdfValue | null => {
+    const d = dictOf(v);
+    return d === null ? null : pdfDict([...d].filter(([k]) => k !== "XFA"));
+  };
+  if (at !== null) {
+    const value = without(doc.get(at));
+    return value === null ? null : { ref: at, value, why: "xfa_out" };
+  }
+  const value = without(form);
+  return root === null || catalog === null || value === null
+    ? null
+    : { ref: root, value: withKey(catalog, "AcroForm", value), why: "xfa_out" };
 }
 
 /** The datasets stream's new version: its dictionary kept, its data Flate-compressed when it was. */

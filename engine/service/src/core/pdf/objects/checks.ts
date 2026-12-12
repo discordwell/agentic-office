@@ -56,6 +56,8 @@ export const ALLOWED_KEYS: Readonly<Record<ChangeWhy, readonly string[]>> = {
   stamp: ["Contents", "Resources", "Annots"],
   pages: ["Kids", "Count", "Parent", "Rotate", "Dest", "A", "D", "Names", "Limits"],
   bookmark: ["Title", "Parent", "Prev", "Next", "First", "Last", "Count", "Dest", "A", "C", "F"],
+  // The /AcroForm loses its /XFA; a catalog that holds the /AcroForm directly changes it so alone (xfaOnlyOut).
+  xfa_out: ["XFA"],
 };
 
 /** Rule 1: the base is an unchanged prefix of the new bytes, and they are longer. */
@@ -131,6 +133,7 @@ const INDIRECT: Readonly<Record<ChangeWhy, readonly PdfValue["t"][]>> = {
   stamp: [],
   pages: ["array", "num"],
   bookmark: ["str", "num"],
+  xfa_out: [],
 };
 
 interface Pair {
@@ -159,12 +162,21 @@ function differs(
         !ALLOWED_KEYS[why].includes(k) &&
         !(k === "DA" && FILL_FAMILY.has(why) && resizedDa(p, ref, before, after)) &&
         !(k === "Ff" && why === "fill" && wrapOnly(p.base, before, after)) &&
-        !(k === "Rect" && why === "fill" && grownOnly(p, before, after)),
+        !(k === "Rect" && why === "fill" && grownOnly(p, before, after)) &&
+        !(k === "AcroForm" && why === "xfa_out" && xfaOnlyOut(before, after)),
     );
     return extra.length === 0 ? null : `a ${why} changed /${extra.join(", /")} of object ${ref}`;
   }
   if (before.t === after.t && INDIRECT[why].includes(before.t)) return null;
   return `object ${ref} went from a ${before.t} to a ${after.t} under a ${why}, which changes no indirect ${before.t}`;
+}
+
+/** A catalog whose direct /AcroForm lost its /XFA and nothing else. */
+function xfaOnlyOut(before: PdfValue, after: PdfValue): boolean {
+  const [a, b] = [dictOf(keyOf(before, "AcroForm")), dictOf(keyOf(after, "AcroForm"))];
+  if (a === null || b === null || b.has("XFA")) return false;
+  const keys = changedKeys(a, b);
+  return keys.length === 1 && keys[0] === "XFA";
 }
 
 function streamDiffers(

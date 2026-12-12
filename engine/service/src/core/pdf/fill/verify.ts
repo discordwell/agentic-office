@@ -22,6 +22,7 @@ import {
   type ObjectCheck,
   type ObjectDoc,
 } from "../objects/index.ts";
+import { xfaSources } from "../form/index.ts";
 import { at, nameText } from "../read/index.ts";
 import { drawingProblem, drawnRuns } from "./decode.ts";
 import { fontFrom } from "./fonts.ts";
@@ -168,6 +169,14 @@ function appearanceCheck(base: FillBase, next: ObjectDoc, effect: PdfEffect): Pd
 }
 
 function secondLayer(next: ObjectDoc, effect: PdfEffect): PdfEffectDiff | null {
+  if (effect.objects.some((o) => o.why === "xfa_out"))
+    return xfaSources(next) === null
+      ? null
+      : {
+          check: "second_layer",
+          ref: null,
+          detail: "the XFA layer the update takes out reads back",
+        };
   if (effect.nodes.length === 0) return null;
   const held = datasetsValues(
     next,

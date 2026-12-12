@@ -162,7 +162,10 @@ function factsOf(
           ? f.calc.mentions.filter((m: AnchorId) => plan.writes.has(m))
           : [],
     })),
-    secondLayer: { state: plan.x.read.layer.kind === "hybrid" ? "in_step" : "none", fields: bound },
+    secondLayer: {
+      state: plan.xfaOut ? "taken_out" : plan.x.read.layer.kind === "hybrid" ? "in_step" : "none",
+      fields: bound,
+    },
     written: { prefixBytes: cx.base.doc.bytes.length, objects: built.changes.length },
     signatures: model.signatures.map((s) => ({
       sig: s.key,
