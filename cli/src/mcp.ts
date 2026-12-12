@@ -135,7 +135,7 @@ export function aoServer(env: NodeJS.ProcessEnv): AoServer {
   const service: McpService = {
     name: "ao",
     // The release's version, as plugin.json names it.
-    version: "0.1.8",
+    version: "0.1.9",
     instructions: AO_INSTRUCTIONS,
     tools: FILE_TOOLS,
     async call(name, args) {
