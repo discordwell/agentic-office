@@ -31,6 +31,17 @@ export function turnMatrix(page: PageModel): readonly number[] | null {
   return [rx - ox, ry - oy, ux - ox, uy - oy, 0, 0];
 }
 
+/**
+ * A sticky note's /Rect for its icon's display box. A viewer draws a text note upright from its /Rect's top left
+ * corner in user space, whatever the page's /Rotate (ISO 32000-2 12.5.6.4 and NoRotate, 12.5.3; PDFium does), so
+ * that corner goes at the box's top left as the page is shown; on a turned page the box's own corners would put the
+ * icon a side's length off.
+ */
+export function iconRect(page: PageModel, r: Rect): PdfBox {
+  const [x, y] = userPoint(page, r.x0, r.top);
+  return [x, y - (r.bottom - r.top), x + (r.x1 - r.x0), y];
+}
+
 /** A display rectangle as the page's user-space box. */
 export function userBox(page: PageModel, r: Rect): PdfBox {
   const [ax, ay] = userPoint(page, r.x0, r.top);

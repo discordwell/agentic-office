@@ -156,7 +156,12 @@ const INCH = 72;
  * about a box that covers part of what it notes lets a reply call the note beside it.
  */
 function placeWords(made: MarkSaid, printed: boolean): string | null {
-  const said = made.printed === null ? whereWords(made, printed) : printedWords(made, made.printed);
+  const where =
+    made.printed === null ? whereWords(made, printed) : printedWords(made, made.printed);
+  const by = made.clear === null || made.clear === "" ? "another note" : `a note by ${made.clear}`;
+  const clear =
+    made.clear === null ? null : `${by} is at that place, so its icon sits clear of that note's`;
+  const said = where === null ? clear : clear === null ? where : `${where}; ${clear}`;
   if (!made.after || made.where === "after") return said;
   return `it marks the place just after those words${said === null ? ", with its icon beside it" : `; ${said}`}`;
 }
@@ -224,7 +229,7 @@ function whereWords(made: MarkSaid, printed: boolean): string | null {
     case "reply":
       return `its icon is drawn as a reply, ${made.gap < 4 ? "next to" : `${away} from`} the note it answers and not over it${covers}; a viewer that threads comments also shows it in that note's thread`;
     case "near":
-      return `there is no room level with it, so ${mark} is in the nearest free space, ${away}${made.by === null ? "" : `, by "${made.by}"`}${covers}`;
+      return `there is no room level with it, so ${mark} is in the nearest free space, ${made.gap < 4 ? "next to it" : away}${made.by === null ? "" : `, by "${made.by}"`}${covers}`;
     case "in_box":
       return `${mark} is inside the black box it labels`;
     case "over":

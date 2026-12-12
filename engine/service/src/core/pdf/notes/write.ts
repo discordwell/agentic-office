@@ -59,7 +59,7 @@ import {
 import { REPLY_AP, REPLY_BLUE } from "./reply.ts";
 import { answeredModel, planAnswers, type AnswerBuilt } from "../answer/write.ts";
 import { buildPageMarks, type StampBuilt } from "../stamp/write.ts";
-import { userBox, userQuads } from "./space.ts";
+import { iconRect, userBox, userQuads } from "./space.ts";
 
 export type { MarkSaid, NoteOp, NoteStep } from "./marks.ts";
 
@@ -299,7 +299,7 @@ function objectsOf(
   const after = s.note.op === "note" && "after" in s.note.on && s.note.on.after === true;
   const where: Where = {
     page,
-    box: userBox(page, icon),
+    box: iconRect(page, icon),
     nm,
     words,
     icon: after ? "Insert" : "Comment",

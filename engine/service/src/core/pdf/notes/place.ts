@@ -20,7 +20,7 @@ const EDGE = 4;
 /** A page image at least this share of the page is the page itself, a scan: its words are its text layer's. */
 const SCAN = 0.6;
 /** How far from the target a mark that finds no margin may go, and the step of that search. */
-const NEAR = 216;
+export const NEAR = 216;
 const STEP = 3;
 /** A mark level with what it is about and at most this far from it is beside it, as the receipt says. */
 export const BESIDE = 36;
@@ -130,6 +130,39 @@ interface Search {
   readonly size: MarkSize;
   /** How far from the target the nearest free place is looked for. */
   readonly reach: number;
+  /** The drawn lines no place may have between it and the target (across), or null when any may. */
+  readonly lines: readonly Rect[] | null;
+}
+
+const centre = (r: Rect): readonly [number, number] => [(r.x0 + r.x1) / 2, (r.top + r.bottom) / 2];
+
+/**
+ * Whether one of the drawn `lines` lies between a mark and what it is about, on the way from one's centre to the
+ * other's, but a line under or through either: a wall of a plan's room, a table's rule. A mark across one reads as
+ * about the room or the cell on its side.
+ */
+export function across(lines: readonly Rect[], mark: Rect, target: Rect): boolean {
+  const [ax, ay] = centre(mark);
+  const [bx, by] = centre(target);
+  const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)));
+  const way = {
+    x0: Math.min(ax, bx) - 1,
+    top: Math.min(ay, by) - 1,
+    x1: Math.max(ax, bx) + 1,
+    bottom: Math.max(ay, by) + 1,
+  };
+  const hits = lines.filter((l) => overlaps(l, way) && !overlaps(l, target) && !overlaps(l, mark));
+  if (hits.length === 0) return false;
+  for (let k = 0; k <= steps; k++) {
+    const [x, y] = [ax + ((bx - ax) * k) / steps, ay + ((by - ay) * k) / steps];
+    if (
+      hits.some(
+        (l) => x >= l.x0 - 0.5 && x <= l.x1 + 0.5 && y >= l.top - 0.5 && y <= l.bottom + 0.5,
+      )
+    )
+      return true;
+  }
+  return false;
 }
 
 const at = (s: Search, x0: number, top: number): Rect => ({
@@ -239,7 +272,8 @@ function nearest(s: Search, row: boolean): { rect: Rect; d: number } | null {
       // Off to a side counts the reach more, so any place in line within reach comes first.
       const d = Math.round(gapOf(c, t)) + (inLine(s, c) ? 0 : s.reach);
       const dy = Math.abs(top - t.top);
-      if (best === null || d < best.d || (d === best.d && dy < best.dy)) best = { rect: c, d, dy };
+      const better = best === null || d < best.d || (d === best.d && dy < best.dy);
+      if (better && (s.lines === null || !across(s.lines, c, t))) best = { rect: c, d, dy };
     }
   return best === null ? null : { rect: best.rect, d: best.d };
 }
@@ -252,6 +286,7 @@ function searchOf(
   taken: readonly Rect[],
   reach = NEAR,
   lead = LEAD,
+  sameSide = false,
 ): Search {
   // Only what lies near enough to matter is kept, beside what bounds the margins: a dense page has thousands.
   const near = {
@@ -262,7 +297,8 @@ function searchOf(
   };
   const ink = inkOn(model, page, taken, lead).filter((r) => overlaps(r, near));
   const walls = wallsOn(model, page, lead).filter((r) => overlaps(r, near));
-  return { ink, walls, area: bounds(page), target, size, reach };
+  const lines = sameSide ? page.strokes.filter((r) => overlaps(r, near)) : null;
+  return { ink, walls, area: bounds(page), target, size, reach, lines };
 }
 
 /**
@@ -302,13 +338,26 @@ export function placeMark(
   const near = nearMark(model, page, target, size, taken, reach);
   if (near !== null) return near.place;
   const bottom = bounds(page).bottom;
-  const top = Math.min(Math.max(target.top, EDGE), bottom - EDGE - size.h);
-  return { page, box: { x0: EDGE, top, x1: EDGE + size.w, bottom: top + size.h }, where: "over" };
+  const level = Math.min(Math.max(target.top, EDGE), bottom - EDGE - size.h);
+  // Over the content, but never over another note: the nearest top down the edge, then up, that clears them all.
+  const notes = [
+    ...model.notes.filter((n) => n.page === page.key).map((n) => drawnNote(n.rect)),
+    ...taken,
+  ];
+  const box = (top: number): Rect => ({ x0: EDGE, top, x1: EDGE + size.w, bottom: top + size.h });
+  const tops = [level];
+  for (let d = STEP; d < bottom; d += STEP) tops.push(level + d, level - d);
+  const top =
+    tops.find(
+      (y) => y >= EDGE && y + size.h <= bottom - EDGE && !notes.some((r) => overlaps(r, box(y))),
+    ) ?? level;
+  return { page, box: box(top), where: "over" };
 }
 
 /**
  * The free place nearest the target within `reach`, in line with it before off to a side, and how near it is when
- * places are compared: one off to a side counts the reach more; null when none.
+ * places are compared: one off to a side counts the reach more; null when none. `sameSide`: only a place with no drawn
+ * line between it and the target (across).
  */
 export function nearMark(
   model: PdfModel,
@@ -317,8 +366,10 @@ export function nearMark(
   size: MarkSize,
   taken: readonly Rect[],
   reach: number = NEAR,
+  sameSide = false,
 ): { readonly place: MarkPlace; readonly d: number } | null {
-  const near = nearest(searchOf(model, page, target, size, taken, reach), false);
+  const s = searchOf(model, page, target, size, taken, reach, LEAD, sameSide);
+  const near = nearest(s, false);
   return near === null ? null : { place: { page, box: near.rect, where: "near" }, d: near.d };
 }
 
