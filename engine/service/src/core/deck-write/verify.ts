@@ -12,7 +12,7 @@ import { bindDeckAnchors } from "../anchors/deck-bind.ts";
 import { prefixFor } from "../deck-refs/run-rels.ts";
 import { slideDeckDiffs } from "../deck-refs/slide-guard.ts";
 import { namedSpids } from "../deck-refs/timing.ts";
-import { packageParts, partBytes, partKey, partXml, relationshipsOf } from "../opc/index.ts";
+import { packageParts, partKey, partXml, relationshipsOf, samePart } from "../opc/index.ts";
 import type { DeckState } from "../pieces/state.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import { descendants, kid, P, R } from "../pml/xml.ts";
@@ -142,9 +142,6 @@ function fitDiffs(
   });
 }
 
-const sameBytes = (x: Uint8Array, y: Uint8Array): boolean =>
-  x.length === y.length && x.every((v, k) => v === y[k]);
-
 function partDiffs(before: DeckState, after: DeckState, effect: DeckEffect): Diff[] {
   const allowed = new Set(effect.parts.map(partKey));
   const out: Diff[] = [];
@@ -153,10 +150,7 @@ function partDiffs(before: DeckState, after: DeckState, effect: DeckEffect): Dif
   );
   for (const name of names) {
     if (allowed.has(partKey(name))) continue;
-    const x = partBytes(before.doc, name);
-    const y = partBytes(after.doc, name);
-    const same = x !== undefined && y !== undefined && x.ok && y.ok && sameBytes(x.bytes, y.bytes);
-    if (!same)
+    if (!samePart(before.doc, after.doc, name))
       out.push(diff(null, "part_outside_effect", `${name} changed outside the effect's parts`));
   }
   return out;

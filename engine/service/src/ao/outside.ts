@@ -9,9 +9,10 @@ import {
   DEFAULT_LIMITS,
   mintInitialAnchors,
   openPackage,
+  packagePart,
   packageParts,
-  partBytes,
   readDocument,
+  samePart,
   savePackage,
   trackedSince,
   type Untracked,
@@ -62,12 +63,8 @@ function partsChanged(saved: OpenDocument, now: OpenDocument): string[] {
     const type = part.contentType ?? "";
     if (read.has(part.name) || PLUMBING.test(part.name) || /(styles|numbering)\+xml$/u.test(type))
       return [];
-    const was = partBytes(saved, part.name);
-    const is = partBytes(now, part.name);
-    if (was?.ok !== true || is?.ok !== true) return [];
-    const same =
-      was.bytes.length === is.bytes.length && was.bytes.every((b, i) => b === is.bytes[i]);
-    return same ? [] : [`the part ${part.name}`];
+    if (packagePart(saved, part.name) === undefined) return [];
+    return samePart(saved, now, part.name) ? [] : [`the part ${part.name}`];
   });
 }
 

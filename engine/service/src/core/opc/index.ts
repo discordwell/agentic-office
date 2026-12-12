@@ -29,6 +29,7 @@ export {
   partBytes,
   partXml,
   relationshipsOf,
+  samePart,
   savePackage,
   type PackagePart,
   type PackageResult,
