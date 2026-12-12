@@ -305,3 +305,25 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
     charts,
   };
 }
+
+/**
+ * What a sheet prints past its first page across: whether cells that hold something do, and the charts that reach
+ * there.
+ */
+export function pastFirstPage(
+  model: WorkbookModel,
+  sheet: SheetModel,
+): { readonly cells: boolean; readonly charts: readonly number[] } {
+  const e = printEstimate(model, sheet);
+  const [first, last] = [e.across[0]?.last ?? MAX_COLS, e.across.at(-1)?.last ?? MAX_COLS];
+  let cells = false;
+  for (const r of sheet.cells.rowNumbers())
+    for (const c of sheet.cells.row(r)) {
+      if (!holds(c) || r > e.bottom) continue;
+      if (c.at.col > first && c.at.col <= last) cells = true;
+    }
+  return {
+    cells,
+    charts: e.charts.filter((c) => c.pages.some((p) => p > 1)).map((c) => c.chart),
+  };
+}

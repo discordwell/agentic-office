@@ -1,3 +1,9 @@
 export { defaultPrint, newPaper, takesDefault } from "./default.ts";
-export { columnPoints, pagesAcross, printEstimate, type PrintEstimate } from "./estimate.ts";
+export {
+  columnPoints,
+  pagesAcross,
+  pastFirstPage,
+  printEstimate,
+  type PrintEstimate,
+} from "./estimate.ts";
 export { printPagesOf } from "./pages.ts";

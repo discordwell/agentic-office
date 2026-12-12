@@ -3,7 +3,7 @@
 // wrote (appeared.ts); what an insert or a delete moved; text and numbers that print cut off now and did not
 // before; and what else the save did, each under its own heading. Short for a small edit.
 import { FAINT, printPagesText, type PrintPages } from "@agentic-office/contracts";
-import { printPagesOf } from "@agentic-office/service/core/printing";
+import { pastFirstPage, printPagesOf } from "@agentic-office/service/core/printing";
 import { narrowColumns } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
@@ -206,16 +206,22 @@ function noValueLine(x: ReceiptInput, facts: Facts): string | null {
   return `${now.count} formula ${now.count === 1 ? "cell holds" : "cells hold"} no stored value now: ${areas}${because}. Excel works them out when it opens the file; a viewer that does not recalculate shows them empty.`;
 }
 
-/** The columns that tell a sheet's rows apart in print, in book.md's words: those frozen at its left, else its first. */
-function keyColumns(s: SheetModel): string {
-  const n = Math.max(1, s.frozen?.cols ?? 0);
-  return n === 1 ? "column A" : `columns A to ${columnLetters(n)}`;
-}
+/** How many columns tell a sheet's rows apart in print: those frozen at its left, else its first. */
+const keyCount = (s: SheetModel): number => Math.max(1, s.frozen?.cols ?? 0);
+
+/** Those columns in book.md's words. */
+const keyColumns = (s: SheetModel): string =>
+  keyCount(s) === 1 ? "column A" : `columns A to ${columnLetters(keyCount(s))}`;
+
+const listed = (xs: readonly string[]): string =>
+  xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
 /**
  * How a sheet that prints more than one page across, with no column repeated at the left of the pages after the
- * first, reads on paper: one page wide at the scale that comes to, turned when that scale is faint, or its key
- * columns repeated on each page. null where it prints one page across, repeats columns, or text sets its width.
+ * first, reads on paper, by what lies past its first page. Rows of cells: one page wide at the scale that comes to,
+ * turned when that scale is faint, or its key columns repeated on each page. Only charts: a repeated column does not
+ * help them, so one page wide or a move onto the first page. null where it prints one page across, repeats columns,
+ * text sets its width, or nothing that shows lies past.
  */
 function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): string | null {
   if (now.wide === 1 || now.left !== undefined || now.spill !== null) return null;
@@ -224,8 +230,19 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): str
   const one = fit(s.print.landscape);
   const turned = !s.print.landscape && one.scale < FAINT ? fit(true) : null;
   const wide = turned === null ? "` · one page wide`" : "` · one page wide · landscape`";
+  const scale = (turned ?? one).scale;
+  const oneWide = `${wide} on its line in book.md prints it one page across at about ${scale}%`;
+  const past = pastFirstPage(after, s);
+  const charts = past.charts.map((n) => `chart ${n}`);
+  if (!past.cells)
+    return charts.length === 0
+      ? null
+      : `${s.name} prints ${now.wide} pages across only for ${listed(charts)}, past its first page, columns ${now.columns[0] ?? ""}; a repeated column does not help a chart: ${oneWide}, or a new \`at\` on its line in charts.md, within those columns, moves it onto the first page`;
   const key = keyColumns(s);
-  return `${s.name} prints its rows across ${now.wide} pages, and only the first shows ${key}: ${wide} on its line in book.md prints it one page across at about ${(turned ?? one).scale}%, or \` · prints ${key} at the left of each page\` repeats ${key} on each page`;
+  const repeat = `\` · prints ${key} at the left of each page\` repeats ${key} on each page`;
+  const offers = [oneWide, repeat];
+  const also = charts.length === 0 ? "" : `, with ${listed(charts)}`;
+  return `${s.name} prints its rows across ${now.wide} pages${also}, and only the first shows ${key}: ${offers.join(", or ")}`;
 }
 
 /**
