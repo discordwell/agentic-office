@@ -94,10 +94,13 @@ const WORDS: Words = {
       .join("; "),
   value_not_a_choice: (r) =>
     `"${r.sent}" is not one of its choices: write one of ${r.choices.map((c) => c.shown || c.export).join(" | ")}`,
+  // A qualifier on a figure goes where words are taken: a text field of the form, or the reply.
   value_format: (r) =>
-    r.readings.length > 1
-      ? `"${r.sent}" reads more than one way under its format, ${r.format}: write ${r.readings.map(readingOf).join(" or ")}`
-      : `"${r.sent}" does not read as its format, ${r.format}: write it like ${r.example}`,
+    r.words !== undefined
+      ? `it takes ${r.format}, and "${r.sent}" holds words: write the number alone, like ${r.example}, and put "${r.words}" in a text field of the form or in your reply`
+      : r.readings.length > 1
+        ? `"${r.sent}" reads more than one way under its format, ${r.format}: write ${r.readings.map(readingOf).join(" or ")}`
+        : `"${r.sent}" does not read as its format, ${r.format}: write it like ${r.example}`,
   // A value is offered in fewer words only where they lose nothing it says.
   value_too_long: (r) =>
     `it takes at most ${r.max} characters, and the value has ${r.got}: write it in fewer only where they keep every date, amount and name it gives; else leave it, and ask the user`,

@@ -72,6 +72,8 @@ export type PdfRefusal =
       readonly sent: string;
       readonly readings: readonly CorrectedCall[];
       readonly example: string;
+      /** The words a value sent for a number holds, such as "about": they go in a text field or the reply. */
+      readonly words?: string;
     }
   | {
       readonly code: "value_too_long";

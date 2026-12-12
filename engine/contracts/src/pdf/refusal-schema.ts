@@ -1,7 +1,7 @@
 // The schemas of the PDF's refusal reasons (refusal.ts), in three groups so each union stays readable.
 import { z } from "zod";
 import { CorrectedCallSchema, type Schema } from "@agentic-office/tools";
-import { AnchorIdSchema } from "../schemas.ts";
+import { AnchorIdSchema, opt } from "../schemas.ts";
 import { NoteKindSchema, SignatureKindSchema } from "./model-facts.ts";
 import { ChoiceOptionSchema, SigKeySchema } from "./model-values.ts";
 import type { PdfRefusal } from "./refusal.ts";
@@ -64,6 +64,7 @@ const FieldRefusalSchemas = [
     sent: z.string(),
     readings: z.array(CorrectedCallSchema),
     example: z.string(),
+    words: opt(z.string().min(1)),
   }),
   z.strictObject({
     code: z.literal("value_too_long"),

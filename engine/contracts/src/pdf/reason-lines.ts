@@ -129,7 +129,9 @@ export const PDF_LINES: { readonly [K in PdfRefusal["code"]]: (r: Of<K>) => Line
   ],
   value_format: (r) => [
     keep(
-      `value_format: ${named(r.field, r.label)} takes ${r.format}; "${r.sent}" ${r.readings.length > 1 ? "has more than one reading" : "does not read as one"}.`,
+      r.words === undefined
+        ? `value_format: ${named(r.field, r.label)} takes ${r.format}; "${r.sent}" ${r.readings.length > 1 ? "has more than one reading" : "does not read as one"}.`
+        : `value_format: ${named(r.field, r.label)} takes ${r.format}; "${r.sent}" holds words ("${r.words}"): send the number alone, and put the words in a text field or the reply.`,
     ),
     ...(r.readings.length > 1 ? options(r.readings) : [keep(`example: ${r.example}`)]),
   ],

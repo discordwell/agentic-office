@@ -4,6 +4,7 @@
 // two readings is refused with both.
 import type {
   ChoiceOption,
+  FieldFormat,
   FieldModel,
   PdfRepairRule,
   RefusalReason,
@@ -128,9 +129,69 @@ function combStripped(f: FieldModel, text: string): string | null {
   return digits.length <= f.maxLen ? digits : null;
 }
 
+/** The formats that store a number's digits: AFNumber, AFPercent and AFSpecial's, a mask of digits among them. */
+const NUMBER_FORMATS: ReadonlySet<FieldFormat["f"]> = new Set([
+  "number",
+  "percent",
+  "zip",
+  "zip4",
+  "phone",
+  "ssn",
+]);
+const WORD = /\p{L}[\p{L}.'’-]*/gu;
+/** A currency sign that stands for the unit of an answer, not one inside an amount the label quotes ("£500"). */
+const UNIT = /\p{Sc}(?!\s*\d)/u;
+
+/** What a field asks for when it asks for a number: its format's words, or the currency its own words show. */
+function numberAsked(f: FieldModel, sent: string): { format: string; example: string } | null {
+  const format = f.format;
+  if (format === null) {
+    const sign = UNIT.exec([f.label.text, f.label.hint, f.tooltip].join(" "))?.[0];
+    return sign === undefined
+      ? null
+      : { format: `an amount in ${sign}, as its label shows`, example: "1240" };
+  }
+  if (!NUMBER_FORMATS.has(format.f) && !(format.f === "mask" && digitsOnly(format))) return null;
+  const read = formatValue(sent, format, f.maxLen);
+  return read.ok ? { format: "a number", example: "1240" } : read;
+}
+
+/**
+ * Words sent with a number to a field whose format stores a number, or whose label, hint or tooltip shows a currency
+ * sign: refused, with the number alone as the example and the words named. A qualifier such as "about" goes in words,
+ * in a text field of the form or in the reply; a field that asks for an amount holds the plain number.
+ */
+function wordsInNumber(f: FieldModel, cx: ValueContext, sent: string): ValueRead | null {
+  const words = sent.match(WORD);
+  const asked = words === null ? null : numberAsked(f, sent);
+  if (words === null || asked === null) return null;
+  const bare = sent
+    .replace(WORD, " ")
+    .replace(/\(\s*\)/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  const plain = f.format === null ? null : formatValue(bare, f.format, f.maxLen);
+  const number = plain === null ? (/\d/u.test(bare) ? bare : null) : plain.ok ? plain.stored : null;
+  return {
+    ok: false,
+    reason: {
+      code: "value_format",
+      field: f.anchor,
+      label: cx.label,
+      format: asked.format,
+      sent,
+      readings: [],
+      example: number ?? asked.example,
+      words: words.join(" "),
+    },
+  };
+}
+
 export function textValue(f: FieldModel, cx: ValueContext, sent: string): ValueRead {
   const line = lineRule(f, cx, sent);
   if (line !== null) return line;
+  const words = wordsInNumber(f, cx, sent);
+  if (words !== null) return words;
   let text = sent;
   let rule: PdfRepairRule | null = null;
   const stripped = combStripped(f, text);
