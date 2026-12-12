@@ -237,10 +237,13 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): str
   const oneWide = `${wide} on its line in book.md prints it one page across at about ${scale}%`;
   const past = pastFirstPage(after, s, keyCount(s));
   const charts = past.charts.map((n) => `chart ${n}`);
-  if (!past.cells)
-    return charts.length === 0
-      ? null
-      : `${s.name} prints ${now.wide} pages across only for ${listed(charts)}, past its first page, columns ${now.columns[0] ?? ""}; a repeated column does not help a chart: ${oneWide}, or a new \`at\` on its line in charts.md, within those columns, moves it onto the first page`;
+  if (!past.cells) {
+    if (charts.length === 0) return null;
+    const first = (now.columns[0] ?? "").split(":");
+    const shows = first.length === 1 ? `column ${first[0]}` : `columns ${first.join(" to ")}`;
+    const run = charts.length === 1 ? "runs" : "run";
+    return `${s.name} prints ${now.wide} pages across because ${listed(charts)} ${run} past the first page, which shows ${shows}; a repeated column does not help a chart: ${oneWide}, or a new \`at\` on its line in charts.md, within those columns, moves it onto the first page`;
+  }
   const key = keyColumns(s);
   const cut = past.cut[0];
   const cuts =
