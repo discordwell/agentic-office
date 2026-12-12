@@ -1,9 +1,9 @@
-// A printed note sits beside what it marks. It keeps 12 pt from the page's edge and 6 pt from the page's own text,
-// though a label may touch the box it labels. It sits level with the line it marks, in the nearest gap or margin on
-// that line; where its text does not fit there it wraps and is set smaller, and only then shifts, never further than
-// a line's height. A label goes inside a black box in white where the box holds it. One save's notes share one size and
-// one colour, with no border, each first line on the baseline of the line it marks. A note with no room on its line is
-// refused with the room there is, and never becomes an icon.
+// A printed note sits beside what it marks. It keeps 6 pt from the page's own text, though a label may touch the box
+// it labels; its room to the page's edge is pdf-marks-clear's. It sits level with the line it marks, in the nearest gap
+// or margin on that line; where its text does not fit there it wraps and is set smaller, and only then shifts, never
+// further than a line's height. A label goes inside a black box in white where the box holds it. One save's notes
+// share one size and one colour, with no border, each first line on the baseline of the line it marks. A note with
+// no room on its line is refused with the room there is, and never becomes an icon.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -20,7 +20,6 @@ import {
 
 afterEach(removeCopies);
 
-const EDGE = 12;
 const CLEAR = 6;
 /** The page's own text, Helvetica 10 pt at a baseline: its glyphs reach about 2 pt below it and 7 pt above. */
 const text = (x: number, y: number, s: string): string =>
@@ -46,21 +45,6 @@ async function saved(
 }
 
 describe("a printed note's room", () => {
-  it("keeps 12 pt from the page's edge, so a margin narrower than a quarter inch still holds it", async () => {
-    // A shaded bar across the page leaves its line free only in margins 40 pt wide: "Seen." at the least size, 8 pt,
-    // is 21 pt across, so 6 pt clear of the bar it sits nearer the edge than a quarter inch.
-    const { file } = await saved(
-      letterPage(["0.85 g 40 690 532 24 re f", text(200, 698, "Quarterly figures")]),
-      () => ['printed on page 1 "Quarterly figures": Seen.'],
-    );
-    const n = noted(file, "Seen.");
-    if (n === undefined) throw new Error("no printed note");
-    const r = n.rect;
-    expect(Math.min(r[0], r[1], 612 - r[2], 792 - r[3])).toBeGreaterThanOrEqual(EDGE - 0.01);
-    expect(Math.min(r[0], 612 - r[2])).toBeLessThan(18);
-    expect(level(r, 696, 705)).toBe(true);
-  });
-
   it("may touch the black box it labels, though it keeps 6 pt from the page's other content", async () => {
     const bytes = letterPage([
       rules([

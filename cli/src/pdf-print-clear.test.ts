@@ -173,7 +173,7 @@ describe("the printed notes of a page across saves", () => {
   const PAGE = letterPage([
     text(72, 700, "First line of the page with some words"),
     text(
-      60,
+      66,
       650,
       "Second line of the page with other words that run on and on toward the right side of the body column here and there",
     ),
@@ -193,7 +193,7 @@ describe("the printed notes of a page across saves", () => {
   });
 
   it("and a smaller size only where a note does not fit at it", async () => {
-    // The second line's margins are 42 and 21 pt wide: a 9 pt "Agreement", 43 pt, fits in neither.
+    // The second line's margins are 41 and 8 pt wide: "Agreement" is 44 pt across at 9 pt, 39 pt at 8 pt.
     const file = written("Saves.pdf", PAGE);
     await runAo(["open", file], {});
     addNotes(file, ['printed on page 1 "Third line": Seen.']);

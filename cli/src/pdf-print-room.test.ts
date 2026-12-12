@@ -1,4 +1,4 @@
-// A printed note keeps 12 pt from the page's edge, where a printer that leaves about 4 mm unprinted still prints it,
+// A printed note keeps 19 pt from the page's edge, where a printer that leaves up to 18.6 pt unprinted still prints it,
 // and 6 pt from the page's own text and drawings, so it reads apart from them: a number at a page's foot sits clear of
 // the page's footer, not pressed under or onto it.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
 afterEach(removeCopies);
 
 type Box = readonly [number, number, number, number];
-const EDGE = 12;
+const EDGE = 19;
 const CLEAR = 6;
 
 const HELVETICA =
@@ -72,7 +72,7 @@ const gap = (a: Box, b: Box): number =>
   Math.hypot(Math.max(0, b[0] - a[2], a[0] - b[2]), Math.max(0, b[1] - a[3], a[1] - b[3]));
 const fromEdge = (r: Box, w: number, h: number): number => Math.min(r[0], r[1], w - r[2], h - r[3]);
 
-it("sets a printed note 12 pt from the page's edge and 6 pt clear of the page's footer", async () => {
+it("sets a printed note 19 pt from the page's edge and 6 pt clear of the page's footer", async () => {
   const file = written("Production.pdf", FOOTED);
   expect((await runAo(["open", file], {})).exit).toBe(0);
   addNotes(file, [
