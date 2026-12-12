@@ -194,7 +194,8 @@ function frameXml(
 
 /**
  * The chart part, reading the block its own workbook holds, in its look; a deck always has a theme. A chart the deck
- * holds gives its legend and, when it draws one, its value axis (chart-like.ts).
+ * holds gives its legend, its title's look, its gridlines, tick marks and axis lines, and, when it draws a value axis,
+ * that axis and its data labels; one with no value axis leaves a few bars labelled with none (chart-like.ts).
  */
 function chartXml(
   op: AddOp,
@@ -204,7 +205,7 @@ function chartXml(
   like: LikeChart | null,
 ): string {
   const refs = newRefs(op.categories.length, op.series.length);
-  const labelled = like?.valueAxis === true ? false : look.labelled;
+  const axis = like?.valueAxis === true;
   return newChartXml({
     kind: op.kind,
     title: look.title,
@@ -220,9 +221,10 @@ function chartXml(
     book,
     themed: true,
     numberFormat: look.format,
-    labels: labelled,
-    onLabels: labelled,
+    labels: axis ? like?.look.labels === true : look.labelled,
+    onLabels: !axis && look.labelled,
     ...(like?.legend == null ? {} : { legendAt: like.legend }),
+    ...(like === null ? {} : { like: like.look }),
   });
 }
 

@@ -9,6 +9,7 @@ import { XML_DECLARATION } from "../opc/edits.ts";
 import { OFFICE_THEME } from "../starters/theme.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
 import { A, CHART } from "./read.ts";
+import type { AxisLook, TakenLook } from "./taken-look.ts";
 
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
@@ -56,6 +57,8 @@ export interface NewChart {
   readonly legendAt?: string | null;
   /** The category labels' c:tickLblPos; absent: low when a value is below zero, else next to the axis. */
   readonly tickLabels?: string;
+  /** The title's text look and the axes' gridlines, tick marks and lines a chart the file holds gives it. */
+  readonly like?: TakenLook;
 }
 type Answer = Pick<NewChart, "marked" | "labels" | "numberFormat"> & {
   /** The labels' size in hundredths of a point when they carry the values alone; absent: the chart's text. */
@@ -300,7 +303,20 @@ function scatterAxesXml(c: NewChart, paint: Paint, sz: number): string {
   );
 }
 
-/** The axes. A chart with a value below zero puts its category labels at the low end, clear of the bars. */
+const NO_LINE = `<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>`;
+
+/** An axis line as a chart the file holds draws it: none, its own, or the application's where it states nothing. */
+function lineXml(l: AxisLook["line"]): string {
+  if (l === null) return NO_LINE;
+  if (l.colour === null && l.w === null) return "";
+  const w = l.w === null ? "" : ` w="${l.w}"`;
+  return `<c:spPr><a:ln${w}>${l.colour === null ? "" : `<a:solidFill>${l.colour}</a:solidFill>`}</a:ln></c:spPr>`;
+}
+
+/**
+ * The axes. A chart with a value below zero puts its category labels at the low end, clear of the bars. Gridlines,
+ * tick marks and axis lines are a chart's the file holds (`like`), else gridlines across the values and no tick marks.
+ */
 function axesXml(c: NewChart, paint: Paint, sz: number): string {
   if (c.kind === "pie") return "";
   if (c.kind === "scatter") return scatterAxesXml(c, paint, sz);
@@ -310,10 +326,17 @@ function axesXml(c: NewChart, paint: Paint, sz: number): string {
   const title = (text: string | null | undefined, pos: string): string =>
     text == null ? "" : axisTitleXml(text, paint, sz, pos === "l");
   const bare = c.onLabels === true;
-  const grid = bare ? "" : `<c:majorGridlines>${line}</c:majorGridlines>`;
+  const gridlines = `<c:majorGridlines>${line}</c:majorGridlines>`;
+  const [across, up] = [c.like?.category, c.like?.value];
+  const catGrid = across?.gridlines === true ? gridlines : "";
+  const valGrid = bare || up?.gridlines === false ? "" : gridlines;
+  const catLine = across == null ? line : lineXml(across.line);
+  const valLine = up == null ? NO_LINE : lineXml(up.line);
+  const ticks = (look: AxisLook | null | undefined): string =>
+    `<c:majorTickMark val="${look?.ticks ?? "none"}"/><c:minorTickMark val="none"/>`;
   return (
-    `<c:catAx><c:axId val="500000001"/>${common}<c:axPos val="${cat}"/>${title(c.axes?.categories, cat)}<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="${labelsAt(c)}"/>${line}${txPr(paint, sz)}<c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
-    `<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="${bare ? 1 : 0}"/><c:axPos val="${val}"/>${grid}${title(c.axes?.values, val)}${valueFormat(c)}<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txPr(paint, sz)}<c:crossAx val="500000001"/><c:crosses val="${c.kind === "bar" ? "max" : "autoZero"}"/><c:crossBetween val="between"/></c:valAx>`
+    `<c:catAx><c:axId val="500000001"/>${common}<c:axPos val="${cat}"/>${catGrid}${title(c.axes?.categories, cat)}<c:numFmt formatCode="General" sourceLinked="1"/>${ticks(across)}<c:tickLblPos val="${labelsAt(c)}"/>${catLine}${txPr(paint, sz)}<c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
+    `<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="${bare ? 1 : 0}"/><c:axPos val="${val}"/>${valGrid}${title(c.axes?.values, val)}${valueFormat(c)}${ticks(up)}<c:tickLblPos val="nextTo"/>${valLine}${txPr(paint, sz)}<c:crossAx val="500000001"/><c:crosses val="${c.kind === "bar" ? "max" : "autoZero"}"/><c:crossBetween val="between"/></c:valAx>`
   );
 }
 
@@ -327,10 +350,16 @@ function sizes(height: number): { readonly text: number; readonly title: number 
       : { text: 1400, title: 1600 };
 }
 
+/** The title: in the look of a chart's the file holds (`like`), else at `sz`, not bold, in a 65% grey. */
 function titleXml(c: NewChart, paint: Paint, sz: number): string {
   if (c.title === null) return "";
-  const face = c.themed ? `<a:latin typeface="+mn-lt"/>` : "";
-  return `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="0">${paint.grey(65_000)}${face}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${sz}" b="0"/><a:t>${x(c.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  const like = c.like?.title ?? null;
+  const typeface = like?.face ?? (c.themed ? "+mn-lt" : null);
+  const face = typeface === null ? "" : `<a:latin typeface="${attr(typeface)}"/>`;
+  const size = like?.sz ?? sz;
+  const b = like?.bold === true ? "1" : "0";
+  const fill = like === null ? paint.grey(65_000) : `<a:solidFill>${like.colour}</a:solidFill>`;
+  return `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}" b="${b}">${fill}${face}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${size}" b="${b}"/><a:t>${x(c.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
 }
 
 /** The chart part's text. */

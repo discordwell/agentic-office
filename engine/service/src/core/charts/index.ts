@@ -49,6 +49,7 @@ export {
 } from "./colours.ts";
 export { idxOf, keptColour, perPoint } from "./series-look.ts";
 export { chartTextSizes, textSizeSplices, type ChartTextSize } from "./text-sizes.ts";
+export { takenLook, type AxisLook, type TakenLook, type TitleLook } from "./taken-look.ts";
 export {
   newChartXml,
   newRefs,
