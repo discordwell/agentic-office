@@ -6,7 +6,7 @@ import type { Named } from "../../wml/index.ts";
 import { children } from "../../wml/index.ts";
 import { elementRange, TOKEN, type XmlSplice } from "../../xml/index.ts";
 import type { RevisionIds } from "./ids.ts";
-import { changeProperties, PROPERTIES, type PropertyWrite } from "./props.ts";
+import { changeProperties, ownInserted, PROPERTIES, type PropertyWrite } from "./props.ts";
 import { wAt } from "./xml.ts";
 
 /** CT_PPrBase's elements before w:numPr. */
@@ -46,7 +46,10 @@ export function numberingChange(
       ? ""
       : `<${w.el("numPr")}><${w.el("ilvl")} ${w.el("val")}="${num.ilvl}"/><${w.el("numId")} ${w.el("val")}="${num.numId}"/>${mark}</${w.el("numPr")}>`;
   if (had === undefined && num !== null) {
-    const fresh = numPr(`<${w.el("ins")}${w.revision(ids.next(), stamp)}/>`);
+    // An own new paragraph takes its numbering untracked, as its other properties (ownInserted).
+    const fresh = numPr(
+      ownInserted(n, p, stamp) ? "" : `<${w.el("ins")}${w.revision(ids.next(), stamp)}/>`,
+    );
     if (pPr === undefined || n.t.kind[pPr] === TOKEN.empty) {
       const r =
         pPr === undefined

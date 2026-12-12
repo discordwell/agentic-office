@@ -63,8 +63,30 @@ function earlier(n: Named, props: number, stamp: TurnStamp): string | null {
 }
 
 /**
+ * Whether element `el` is itself an insertion this author's turns made: a run in their w:ins, a paragraph whose mark
+ * they inserted, a row they inserted or a cell of one. Its properties change with no change element, as Word records
+ * none on a person's own new text: rejecting the insertion takes the element out whole.
+ */
+export function ownInserted(n: Named, el: number, stamp: TurnStamp): boolean {
+  const own = (x: number | undefined): boolean =>
+    x !== undefined && ownStamp(stamp, attr(n, x, "w", "author"), attr(n, x, "w", "date"));
+  const marked = (props: number, mark: string): boolean =>
+    props >= 0 && own(children(n, props).find((c) => n.name[c] === mark));
+  const name = n.name[el];
+  const up = n.t.parent[el] ?? -1;
+  if (name === "w:r") return n.name[up] === "w:ins" && own(up);
+  if (name === "w:p")
+    return marked(propertiesOf(n, propertiesOf(n, el, "w:pPr"), "w:rPr"), "w:ins");
+  if (name === "w:tr") return marked(propertiesOf(n, el, "w:trPr"), "w:ins");
+  if (name === "w:tc")
+    return marked(propertiesOf(n, el, "w:tcPr"), "w:cellIns") || ownInserted(n, up, stamp);
+  return false;
+}
+
+/**
  * The splice that gives properties element `props` the properties `next` (markup of its property children, in schema
- * order) as a tracked change: the earlier properties are recorded whole in its change element, which goes last.
+ * order) as a tracked change: the earlier properties are recorded whole in its change element, which goes last. On
+ * an element of the author's own insertion there is no change element (ownInserted).
  */
 export function propertyChange(
   n: Named,
@@ -84,7 +106,9 @@ export function propertyChange(
     .map((c) => source(n, c))
     .join("");
   const local = name.slice(2);
-  const change = `<${w.el(spec.change)}${w.revision(ids.next(), stamp)}><${w.el(local)}>${was}</${w.el(local)}></${w.el(spec.change)}>`;
+  const change = ownInserted(n, n.t.parent[props] ?? -1, stamp)
+    ? ""
+    : `<${w.el(spec.change)}${w.revision(ids.next(), stamp)}><${w.el(local)}>${was}</${w.el(local)}></${w.el(spec.change)}>`;
   const inner = spec.first ? `${kept}${next}${change}` : `${next}${kept}${change}`;
   const open = n.t.source.slice(n.t.start[props] ?? 0, n.t.nameEnd[props] ?? 0);
   const attrs =
@@ -133,7 +157,9 @@ export function changeProperties(
   const w = wAt(n.t, el);
   const local = props.slice(2);
   const spec = PROPERTIES[props];
-  const change = `<${w.el(spec.change)}${w.revision(ids.next(), stamp)}><${w.el(local)}/></${w.el(spec.change)}>`;
+  const change = ownInserted(n, el, stamp)
+    ? ""
+    : `<${w.el(spec.change)}${w.revision(ids.next(), stamp)}><${w.el(local)}/></${w.el(spec.change)}>`;
   const at = newPropertiesSplice(n, el, props).from;
   return {
     ok: true,

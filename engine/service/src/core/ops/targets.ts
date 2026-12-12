@@ -42,6 +42,8 @@ export interface Context {
   readonly literal?: boolean;
   /** DocPolicy.dropBlocks: a deletion takes a block content control or a section break (drop.ts). */
   readonly drops?: boolean;
+  /** The batch is written as tracked changes: a replacement's changed words close together go as one phrase. */
+  readonly tracked?: boolean;
   /** ApplyContext.words: a typed tool's call, whose refusals name tools and fields. */
   readonly words?: "tools";
   /** The batch's operations, which a heading style's first look reads together (first-look.ts). */

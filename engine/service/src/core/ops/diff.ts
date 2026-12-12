@@ -231,20 +231,85 @@ function wordsWhole(
   }
 }
 
+/** A kept stretch between two changes with fewer words than this is part of one changed phrase (phrasesJoined). */
+const PHRASE_GAP = 3;
+/** What a phrase is never retyped across: an object, a line break or a paragraph break. */
+const FIXED = (t: string): boolean => isAtom(t) || t === "↵" || t === "￿";
+
+/**
+ * The pairs less each kept stretch that has a change before and after it, fewer than PHRASE_GAP words and nothing
+ * FIXED: changed words close together in one phrase become one deletion and one insertion of that phrase, as a person
+ * retypes it, not a word-by-word patchwork. A default for tracked changes; without it a change is tracked word by word.
+ */
+function phrasesJoined(
+  pairs: readonly [number, number][],
+  a: readonly Token[],
+  b: readonly Token[],
+): [number, number][] {
+  const out: [number, number][] = [];
+  const next = (x: number): boolean => {
+    const [p, q] = [pairs[x], pairs[x + 1]];
+    return p !== undefined && q !== undefined && q[0] === p[0] + 1 && q[1] === p[1] + 1;
+  };
+  let k = 0;
+  while (k < pairs.length) {
+    let e = k;
+    while (next(e)) e++;
+    const [i0, j0] = pairs[k] ?? [0, 0];
+    const [i1, j1] = pairs[e] ?? [0, 0];
+    const [pi, pj] = pairs[k - 1] ?? [-1, -1];
+    const [ni, nj] = pairs[e + 1] ?? [a.length, b.length];
+    const run = a.slice(i0, i1 + 1).map((t) => t.text);
+    const inside =
+      (i0 - pi > 1 || j0 - pj > 1) &&
+      (ni - i1 > 1 || nj - j1 > 1) &&
+      run.filter(isWord).length < PHRASE_GAP &&
+      !run.some(FIXED);
+    if (!inside) out.push(...pairs.slice(k, e + 1));
+    k = e + 1;
+  }
+  return spaceEdgesKept(out, a, b);
+}
+
+/**
+ * The pairs with the same run of spaces kept where both sides of a change begin or end with it: a retyped phrase
+ * leaves the spaces around it as they were.
+ */
+function spaceEdgesKept(
+  pairs: readonly [number, number][],
+  a: readonly Token[],
+  b: readonly Token[],
+): [number, number][] {
+  const same = (x: number, y: number): boolean =>
+    SPACE.test(a[x]?.text ?? "") && a[x]?.text === b[y]?.text;
+  const out: [number, number][] = [];
+  let [s, t] = [0, 0];
+  for (const [i, j] of [...pairs, [a.length, b.length] as const]) {
+    if (s < i && t < j && same(s, t)) out.push([s++, t++]);
+    if (s < i && t < j && same(i - 1, j - 1)) out.push([i - 1, j - 1]);
+    if (i < a.length) out.push([i, j]);
+    [s, t] = [i + 1, j + 1];
+  }
+  return out;
+}
+
 /**
  * The regions that turn `docText` (the span of the document, at offset `base` in its block) into `replace`, and the
  * words kept between them. Equal words are kept as the document has them; folding decides equality unless `exact`.
+ * `phrases`: changed words close together go as one phrase (phrasesJoined), as a tracked change reads best.
  */
 export function wordDiff(
   docText: string,
   base: number,
   replace: string,
   exact: boolean,
+  phrases = false,
 ): { readonly regions: Region[]; readonly kept: Kept[] } {
   const a = tokenize(docText);
   const b = tokenize(replace);
   const eq = equalFn(exact);
-  const pairs = spacesJoined(wordsWhole(pairsOf(a, b, eq), a, b), a, b);
+  const whole = wordsWhole(pairsOf(a, b, eq), a, b);
+  const pairs = spacesJoined(phrases ? phrasesJoined(whole, a, b) : whole, a, b);
   const out: Region[] = [];
   const kept: Kept[] = [];
   let i = 0;
