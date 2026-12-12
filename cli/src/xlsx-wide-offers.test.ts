@@ -1,8 +1,9 @@
 // What a save says of a sheet it wrote that prints more than one page across is true of what lies past the first page,
 // and its fixes help that. Rows of cells: one page wide, or the key column repeated, which cuts a text that runs past
 // that column, as a title in A1 does, on the later pages. Only a chart: a repeated column does not help it, so one page
-// wide or a move onto the first page. A Letter page holds 511.2 points across at Excel's Normal margins in portrait,
-// 691.2 in landscape.
+// wide or a move onto the first page. Text that runs past the last value and sets the width: wrapping it first, the
+// rest for the sheet so wrapped. A Letter page holds 511.2 points across at Excel's Normal margins in portrait, 691.2
+// in landscape; a column at Excel's default width prints 50.25 points.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -96,4 +97,68 @@ describe("a wide sheet whose column A holds a title that runs past it", () => {
       }).toEqual({ cut: true, order });
     },
   );
+});
+
+/** A remark of about 450 points in Calibri 11, wider than any column here and than a page's room left. */
+const REMARK =
+  "Recounted twice after the lid came loose; the second count matched the slip line by line.";
+
+/**
+ * A sheet `name`: the key column A 10 wide (60 points in print), `n` columns 14 wide (84 points), then a remarks
+ * column 16 wide (96 points) whose row 4 holds REMARK, which runs past it over the empty cells beside; frozen right of
+ * column A.
+ */
+function remarks(name: string, n: number): string {
+  const s = new XSheet(name);
+  const last = n + 2;
+  s.cols.push(
+    { min: 1, max: 1, width: 10 },
+    { min: 2, max: n + 1, width: 14 },
+    { min: last, max: last, width: 16 },
+  );
+  const counts = (r: number): { v: number }[] =>
+    Array.from({ length: n }, (_, k) => ({ v: r * 7 + k }));
+  s.line(1, 1, [
+    { v: "Bin" },
+    ...Array.from({ length: n }, (_, k) => ({ v: `Count ${k + 1}` })),
+    { v: "Remarks" },
+  ]);
+  for (let r = 2; r <= 9; r++)
+    s.line(r, 1, [{ v: `Bin ${r - 1}` }, ...counts(r), { v: r === 4 ? REMARK : "Fine" }]);
+  s.freeze = { rows: 1, cols: 1 };
+  return written(
+    `${name}.xlsx`,
+    writeXlsx({ title: name, sheets: [s], names: [], date1904: false }),
+  );
+}
+
+describe("a wide sheet whose width a text past its last value sets", () => {
+  it("is named, with wrapping that text first, where the text alone takes it past the first page", async () => {
+    // 60 + 4 × 84 + 96 = 492 points fit one page; F4's remark runs past F onto a second.
+    const [line = ""] = await savedLines(remarks("Shelves", 4), "Shelves", "A11");
+    expect({
+      named: line.includes("Shelves prints 2 pages across because F4's text runs to column"),
+      wrap: line.includes("`wrap` on a line for column F's cells in format.md"),
+      wrapped: line.endsWith("so the sheet prints one page across"),
+    }).toEqual({ named: true, wrap: true, wrapped: true });
+  });
+
+  it("is named for its rows, its other offers for the sheet with that text wrapped", async () => {
+    // A:F on page 1 (480 points); G:I (264) and the remark's run on pages 2 and 3. Wrapped, A:I is 744 points: 2 pages,
+    // and one page wide is 511.2 / 744, 68%, in portrait (with the run, under 60%: faint, so it would be landscape).
+    const [line = ""] = await savedLines(remarks("Tallies", 7), "Tallies", "A11");
+    expect({
+      rows: line.includes(
+        "Tallies prints its rows across 3 pages, and only the first shows column A;",
+      ),
+      wrap: line.includes("`wrap` on a line for column I's cells in format.md"),
+      wrapped: line.includes("so the sheet prints 2 pages across; after that,"),
+      oneWide: line.includes(
+        "` · one page wide` on its line in book.md prints it one page across at about 68%",
+      ),
+      repeat: line.includes(
+        "` · prints column A at the left of each page` repeats column A on each page",
+      ),
+    }).toEqual({ rows: true, wrap: true, wrapped: true, oneWide: true, repeat: true });
+  });
 });

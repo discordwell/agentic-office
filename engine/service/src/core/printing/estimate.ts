@@ -49,6 +49,11 @@ export interface PrintEstimate {
   readonly blank: { readonly first: number; readonly page: number } | null;
   /** The text that runs furthest past the last column holding a value, and the column it reaches. */
   readonly spill: { readonly at: CellAt; readonly to: number } | null;
+  /**
+   * Pages across and the scale were no text to run past its cell, as wrapped text prints: `across`'s length and
+   * `scale` where spill is null.
+   */
+  readonly bare: { readonly wide: number; readonly scale: number };
   readonly charts: readonly {
     readonly chart: number;
     readonly title: string | null;
@@ -302,6 +307,7 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
     bottom: ext.bottom,
     blank,
     spill: spills ? ext.spill : null,
+    bare: { wide: bare.across.length, scale: bare.scale },
     charts,
   };
 }

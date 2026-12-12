@@ -3,7 +3,12 @@
 // wrote (appeared.ts); what an insert or a delete moved; text and numbers that print cut off now and did not
 // before; and what else the save did, each under its own heading. Short for a small edit.
 import { FAINT, printPagesText, type PrintPages } from "@agentic-office/contracts";
-import { pastFirstPage, printPagesOf } from "@agentic-office/service/core/printing";
+import {
+  pastFirstPage,
+  printEstimate,
+  printPagesOf,
+  type PrintEstimate,
+} from "@agentic-office/service/core/printing";
 import { narrowColumns } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
@@ -219,30 +224,45 @@ const READABLE = 70;
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
+/** Text that sets the printed width, with what the sheet prints once that text is wrapped in its column. */
+function runsText(spill: NonNullable<PrintEstimate["spill"]>, wrapped: number): string {
+  const { row, col } = spill.at;
+  const at = formatA1({ top: row, left: col, bottom: row, right: col }, null);
+  const pages = wrapped === 1 ? "one page" : `${wrapped} pages`;
+  return `${at}'s text runs to column ${columnLetters(spill.to)} and sets that width: \`wrap\` on a line for column ${columnLetters(col)}'s cells in format.md keeps it in its column, so the sheet prints ${pages} across`;
+}
+
 /**
  * How a sheet that prints more than one page across, with no column repeated at the left of the pages after the
  * first, reads on paper, by what lies past its first page. Rows of cells: one page wide at the scale that comes to,
  * turned when that scale is faint, or its key columns repeated on each page, which cuts a text that runs past them,
  * as a title in A1 does. Only charts: a repeated column does not help them, so one page wide or a move onto the first
- * page. null where it prints one page across, repeats columns, text sets its width, or nothing that shows lies past.
+ * page. Where text that runs past the last value sets the width, wrapping it comes first and the rest are for the
+ * sheet so wrapped. null where it prints one page across, repeats columns, or nothing that shows lies past.
  */
 function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): string | null {
-  if (now.wide === 1 || now.left !== undefined || now.spill !== null) return null;
-  const fit = (landscape: boolean): PrintPages =>
-    printPagesOf(after, { ...s, print: { ...s.print, fitWidth: true, landscape } });
+  if (now.wide === 1 || now.left !== undefined) return null;
+  const e = printEstimate(after, s);
+  const runs = e.spill === null ? null : runsText(e.spill, e.bare.wide);
+  const fit = (landscape: boolean): number => {
+    const f = printEstimate(after, { ...s, print: { ...s.print, fitWidth: true, landscape } });
+    return runs === null ? f.scale : f.bare.scale;
+  };
   const one = fit(s.print.landscape);
-  const turned = !s.print.landscape && one.scale < FAINT ? fit(true) : null;
+  const turned = !s.print.landscape && one < FAINT ? fit(true) : null;
   const wide = turned === null ? "` · one page wide`" : "` · one page wide · landscape`";
-  const scale = (turned ?? one).scale;
+  const scale = turned ?? one;
   const oneWide = `${wide} on its line in book.md prints it one page across at about ${scale}%`;
+  const then = (fix: string): string => (runs === null ? fix : `${runs}; after that, ${fix}`);
   const past = pastFirstPage(after, s, keyCount(s));
   const charts = past.charts.map((n) => `chart ${n}`);
   if (!past.cells) {
-    if (charts.length === 0) return null;
+    if (charts.length === 0)
+      return runs === null ? null : `${s.name} prints ${now.wide} pages across because ${runs}`;
     const first = (now.columns[0] ?? "").split(":");
     const shows = first.length === 1 ? `column ${first[0]}` : `columns ${first.join(" to ")}`;
     const run = charts.length === 1 ? "runs" : "run";
-    return `${s.name} prints ${now.wide} pages across because ${listed(charts)} ${run} past the first page, which shows ${shows}; a repeated column does not help a chart: ${oneWide}, or a new \`at\` on its line in charts.md, within those columns, moves it onto the first page`;
+    return `${s.name} prints ${now.wide} pages across because ${listed(charts)} ${run} past the first page, which shows ${shows}; ${then(`a repeated column does not help a chart: ${oneWide}, or a new \`at\` on its line in charts.md, within those columns, moves it onto the first page`)}`;
   }
   const key = keyColumns(s);
   const cut = past.cut[0];
@@ -253,7 +273,7 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): str
   const repeat = `\` · prints ${key} at the left of each page\` repeats ${key} on each page${cuts}`;
   const offers = cut === undefined || scale >= READABLE ? [oneWide, repeat] : [repeat, oneWide];
   const also = charts.length === 0 ? "" : `, with ${listed(charts)}`;
-  return `${s.name} prints its rows across ${now.wide} pages${also}, and only the first shows ${key}: ${offers.join(", or ")}`;
+  return `${s.name} prints its rows across ${now.wide} pages${also}, and only the first shows ${key}${runs === null ? ":" : ";"} ${then(offers.join(", or "))}`;
 }
 
 /**
