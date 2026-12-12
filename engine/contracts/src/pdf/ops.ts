@@ -92,6 +92,7 @@ export const PdfOpSchema: Schema<PdfOp> = z.union([
         quoted: z.string(),
         box: opt(z.number().int().min(0)),
         after: opt(z.boolean()),
+        mark: opt(z.enum(["highlight", "underline"])),
       }),
     ]),
     text: z.string().min(1),

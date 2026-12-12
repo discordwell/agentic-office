@@ -4,7 +4,7 @@
 // note. Where the page has no free place, the mark goes over its content; either way the receipt says where. The note
 // still points at what it is about: its /NM names a field or a black box, its /QuadPoints hold quoted words (write.ts).
 // Display space.
-import type { Rect } from "@agentic-office/types";
+import type { NoteMark, Rect } from "@agentic-office/types";
 import type { PageModel, PdfModel } from "../read/index.ts";
 
 /** The side of a note's icon, its /Rect, in points: PDFium draws the icon's appearance over it. */
@@ -36,7 +36,8 @@ const TIGHT = 1 / 12;
  * on its row ("beside"), the nearest free space, or over the page's content; "after", at the place after its words it
  * marks; "reply", next to the note a reply answers (reply.ts); "inside", a printed note written in a place the page
  * prints for an answer (inside.ts); "in_box", a printed note inside the black box it labels (printed-place.ts);
- * "in_room", a printed note inside the room of ruled lines that holds what it marks (printed-room.ts).
+ * "in_room", a printed note inside the room of ruled lines that holds what it marks (printed-room.ts); "highlight" and
+ * "underline", the quoted words themselves marked, the note's text on that mark.
  */
 export type MarkWhere =
   | "words"
@@ -48,7 +49,8 @@ export type MarkWhere =
   | "reply"
   | "inside"
   | "in_box"
-  | "in_room";
+  | "in_room"
+  | NoteMark;
 export interface MarkPlace {
   readonly page: PageModel;
   /** The display rectangle the mark is kept free in. */

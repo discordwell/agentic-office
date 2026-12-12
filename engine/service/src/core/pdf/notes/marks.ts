@@ -11,6 +11,7 @@ import type {
   TurnStamp,
 } from "@agentic-office/types";
 import type { PdfEffect } from "@agentic-office/contracts";
+import { union } from "../answer/read.ts";
 import { dictOf, refOf, type ObjectDoc } from "../objects/index.ts";
 import type { PageModel, PagePlace, PdfModel } from "../read/index.ts";
 import { insideLayout, type InsideLayout } from "./inside.ts";
@@ -243,6 +244,10 @@ function placeOne(
     taken.push(t.target);
     return { ...none, t, place: { page: t.page, box: t.target, where: "inside" }, inside };
   }
+  // Marked words carry the note on themselves: the mark is the words' own boxes, and takes no room from other marks.
+  const mark = s.note.op === "note" && "page" in s.note.on ? s.note.on.mark : undefined;
+  if (mark !== undefined)
+    return { ...none, t, place: { page: t.page, box: union(t.words, t.target), where: mark } };
   if (printed !== undefined)
     return {
       ...none,
@@ -429,8 +434,10 @@ export function placeAll(
   // What each mark covers, against every other mark of its page: the receipt says it in words.
   for (const [op, p] of out) {
     const rest = (taken.get(p.t.page.key) ?? []).filter((r) => r !== p.place.box);
-    // A note inside its place sits within the lines that draw the place, by design.
-    out.set(op, { ...p, touches: p.inside === null ? touchesOf(others, p, rest) : [] });
+    // A note inside its place sits within the lines that draw the place, and marked words are the mark, by design.
+    const designed =
+      p.inside !== null || p.place.where === "highlight" || p.place.where === "underline";
+    out.set(op, { ...p, touches: designed ? [] : touchesOf(others, p, rest) });
   }
   return out;
 }

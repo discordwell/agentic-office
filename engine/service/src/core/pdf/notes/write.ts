@@ -1,5 +1,6 @@
 // The notes the turn's update writes: a sticky note is a /Text annotation with its popup and an icon the core draws; a
-// printed note is a /FreeText annotation whose box draws its text (printed.ts). Each has as /T the person the agent
+// printed note is a /FreeText annotation whose box draws its text (printed.ts); a note that marks its words is their
+// /Highlight or /Underline with its popup (marked.ts). Each has as /T the person the agent
 // works for, as a Word comment does, the turn's date as /M and /CreationDate, a name of its own as /NM, the Print
 // flag, and is pushed onto its page's /Annots after what is there. Its mark sits beside what it is about (marks.ts),
 // a printed note where the save places it (printed-place.ts), or inside the place a page prints for an answer
@@ -8,7 +9,7 @@
 // drawn again; a removal takes the note and its popup out of /Annots. No other key of any object changes, and no
 // field's value.
 import type { PdfEffect } from "@agentic-office/contracts";
-import type { ObjRef, OpId, PageKey, PdfBox, Rect } from "@agentic-office/types";
+import type { NoteMark, ObjRef, OpId, PageKey, PdfBox, Rect } from "@agentic-office/types";
 import {
   arrayOf,
   dictOf,
@@ -45,6 +46,7 @@ import {
 } from "./marks.ts";
 import { ICON_AP, INSERT_AP, YELLOW } from "./icons.ts";
 import { insideEdit, insideLook } from "./inside.ts";
+import { MARK_COLOUR, markAppearance, markSubtype } from "./marked.ts";
 import { NOTE_AFTER, NOTE_BOX, NOTE_IN, NOTE_ON } from "./names.ts";
 import { ICON } from "./place.ts";
 import type { PrintPlace } from "./printed-place.ts";
@@ -111,6 +113,48 @@ const quads = (where: Where): [string, PdfValue][] =>
     ? []
     : [["QuadPoints", pdfArray(userQuads(where.page, where.words).map(pdfNum))]];
 
+/** A note's popup, closed, to the right of its mark's top right corner (x1, y1). */
+const popupOf = (parent: PdfValue, x1: number, y1: number): PdfValue =>
+  pdfDict([
+    ["Type", pdfName("Annot")],
+    ["Subtype", pdfName("Popup")],
+    ["Rect", pdfArray([x1, y1 - 100, x1 + 220, y1].map(pdfNum))],
+    ["Parent", parent],
+    ["Open", pdfBool(false)],
+    ["F", pdfNum(FLAGS)],
+  ]);
+
+/** A note on the words it is about: their highlight or underline, its text on it, with a popup (marked.ts). */
+function markedObjects(
+  doc: ObjectDoc,
+  where: Where,
+  s: AddStep,
+  mark: NoteMark,
+  k: number,
+): ObjectChange[] {
+  const [, , x1, y1] = where.box;
+  const q = userQuads(where.page, where.words);
+  const annot = pdfDict([
+    ["Type", pdfName("Annot")],
+    ["Subtype", markSubtype(mark)],
+    ["Rect", pdfArray(where.box.map(pdfNum))],
+    ["QuadPoints", pdfArray(q.map(pdfNum))],
+    ["Contents", text(s.note.text)],
+    ...signed(s),
+    ["M", dateOf(s)],
+    ["CreationDate", dateOf(s)],
+    ["NM", text(where.nm)],
+    ["F", pdfNum(PRINT)],
+    ["C", pdfArray(MARK_COLOUR[mark].map(pdfNum))],
+    ["P", pdfRef(where.page.ref)],
+    ["Popup", pdfRef(newRef(doc, k + 1))],
+    ["AP", pdfDict([["N", pdfRef(newRef(doc, k + 2))]])],
+  ]);
+  const pop = popupOf(pdfRef(newRef(doc, k)), x1, y1);
+  const look = markAppearance(mark, where.box, q);
+  return [annot, pop, look].map((value) => ({ ref: "new", value, why: "note" }));
+}
+
 /**
  * A sticky note, or with `irt` a reply to that note (/IRT, /RT /R), which a viewer that shows replies threads and one
  * that draws each note by itself shows in a reply's own look (reply.ts).
@@ -150,14 +194,7 @@ function stickyObjects(
     ["AP", pdfDict([["N", pdfRef(newRef(doc, k + 2))]])],
     ...quads(where),
   ]);
-  const pop = pdfDict([
-    ["Type", pdfName("Annot")],
-    ["Subtype", pdfName("Popup")],
-    ["Rect", pdfArray([x1, y1 - 100, x1 + 220, y1].map(pdfNum))],
-    ["Parent", self],
-    ["Open", pdfBool(false)],
-    ["F", pdfNum(FLAGS)],
-  ]);
+  const pop = popupOf(self, x1, y1);
   const icon = pdfStream(
     [
       ["Type", pdfName("XObject")],
@@ -295,6 +332,9 @@ function objectsOf(
     );
   if (p.laid !== null && s.note.op === "note")
     return printedObjects(doc, at, { ...s, note: s.note }, printedLook(doc, page, p.laid), k);
+  const mark = s.note.op === "note" && "page" in s.note.on ? s.note.on.mark : undefined;
+  if (mark !== undefined && s.note.op === "note")
+    return markedObjects(doc, at, { ...s, note: s.note }, mark, k);
   const icon = { ...b, x1: b.x0 + ICON, bottom: b.top + ICON };
   const after = s.note.op === "note" && "after" in s.note.on && s.note.on.after === true;
   const where: Where = {

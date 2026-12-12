@@ -62,10 +62,17 @@ function noteNamed(model: PdfModel, given: string): NoteModel | RefusalReason {
   };
 }
 
+/** The kinds of note whose text a change sets: a sticky note, a printed note, and words marked with a note's text. */
+const WORDED: ReadonlySet<NoteModel["kind"]> = new Set([
+  "note",
+  "free_text",
+  "highlight",
+  "underline",
+]);
+
 /** `expect` holds the start of the note's text, blanks and look-alikes folded. */
 function expectHolds(n: NoteModel, expect: string, i: number): RefusalReason | null {
-  if (n.kind !== "note" && n.kind !== "free_text")
-    return { code: "not_a_note", note: n.anchor, kind: n.kind };
+  if (!WORDED.has(n.kind)) return { code: "not_a_note", note: n.anchor, kind: n.kind };
   const text = n.text ?? "";
   if (flat(text).startsWith(flat(expect))) return null;
   if (expect.trim() === "")
@@ -408,6 +415,14 @@ function added(
 ): ItemOp {
   if (item.note === undefined) return issue(i, "note", "is missing", "the note's text");
   const printed = item.printed === true;
+  // A highlight or underline marks quoted words: a field, a spot or the place after words has none to mark.
+  if (item.mark !== undefined && (item.at === undefined || item.after === true || printed))
+    return issue(
+      i,
+      "mark",
+      "marks only quoted words, and goes with neither after nor printed",
+      'a new note {"note","at","mark"}, or the note without "mark" as an icon',
+    );
   const at = printed && item.field !== undefined ? answerAt(model, item.field) : null;
   const unfit = printed ? printable(model, item.note, i, at !== null) : null;
   if (unfit !== null) return unfit;
@@ -435,6 +450,7 @@ function added(
     words: hit.words,
     quoted: item.at?.text ?? "",
     ...(item.after === true ? { after: true } : {}),
+    ...(item.mark === undefined ? {} : { mark: item.mark }),
   };
   return { op: { op: "note", on, text: item.note, printed }, note: null };
 }
@@ -467,7 +483,7 @@ function itemOp(
       i,
       "",
       "names no note, or more than one, or after with no at",
-      'one of {"note","field"}, {"note","at"} with "after" or not, {"note","spot"}, {"reply","note"}, {"change","note","expect"} or {"remove","expect"}',
+      'one of {"note","field"}, {"note","at"} with "after" or "mark" or neither, {"note","spot"}, {"reply","note"}, {"change","note","expect"} or {"remove","expect"}',
     );
   if (item.reply !== undefined) return replyTo(model, base, item, item.reply, i);
   return item.remove !== undefined || item.change !== undefined

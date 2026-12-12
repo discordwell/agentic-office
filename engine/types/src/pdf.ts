@@ -131,7 +131,12 @@ export type NotePlace =
       readonly place?: number;
       /** The note marks the place just after the words, where words were taken out or go in. */
       readonly after?: boolean;
+      /** The words are highlighted or underlined, the note's text on that mark, in place of an icon beside them. */
+      readonly mark?: NoteMark;
     };
+
+/** How a note about particular words marks them. */
+export type NoteMark = "highlight" | "underline";
 
 /** Where a stamp sits on a page as it is shown: a corner, an edge's middle, or the centre. */
 export type StampAt =

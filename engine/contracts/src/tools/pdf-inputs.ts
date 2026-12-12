@@ -3,7 +3,7 @@
 // fill takes `label`, and pdf-plain's find has no `label` query.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import { STAMP_PLACES, type StampAt } from "@agentic-office/types";
+import { STAMP_PLACES, type NoteMark, type StampAt } from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 
 export interface PdfReadInput {
@@ -64,10 +64,10 @@ export interface QuoteInput {
   readonly every?: boolean;
 }
 /**
- * One note per item: `note` with `field` or `at` adds one, as an icon, or with `printed` as text in a box on the page;
- * `change` with `note` and `expect` changes one of ours; `remove` with `expect` removes one. `reply` with `note`
- * answers a note in its thread. It adds no highlight. `stamp` alone prints a line of text on pages as part of them;
- * `unstamp` alone takes out one the file has.
+ * One note per item: `note` with `field` or `at` adds one, as an icon, with `at` and `mark` as a highlight or an
+ * underline of the quoted words, or with `printed` as text in a box on the page; `change` with `note` and `expect`
+ * changes one of ours; `remove` with `expect` removes one. `reply` with `note` answers a note in its thread. `stamp`
+ * alone prints a line of text on pages as part of them; `unstamp` alone takes out one the file has.
  */
 export interface PdfAnnotateItem {
   readonly note?: string;
@@ -79,6 +79,8 @@ export interface PdfAnnotateItem {
    * insert icon there; between their line and the next when they end it.
    */
   readonly after?: boolean;
+  /** With `at`: the quoted words are highlighted or underlined, the note's text on that mark, in place of an icon. */
+  readonly mark?: NoteMark;
   /** A place on a page with no words to quote, as a scan has none: its page and how far down, 0 the top, 1 the foot. */
   readonly spot?: { readonly page: string; readonly down: number };
   readonly printed?: boolean;
@@ -209,6 +211,7 @@ export const PdfAnnotateInputSchema: Schema<PdfAnnotateInput> = z.strictObject({
         field: opt(anchor),
         at: quote,
         after: opt(z.boolean()),
+        mark: opt(z.enum(["highlight", "underline"])),
         spot: opt(z.strictObject({ page: pages, down: z.number().min(0).max(1) })),
         printed: opt(z.boolean()),
         change: opt(anchor),

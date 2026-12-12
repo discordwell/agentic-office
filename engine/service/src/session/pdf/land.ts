@@ -246,6 +246,10 @@ function whereWords(made: MarkSaid, printed: boolean): string | null {
       return `the page has no free space for ${mark}: it covers part of the page at its left edge${covers}`;
     case "inside":
       return insideWords(made.inside);
+    case "highlight":
+      return "it highlights those words, and its text shows on the highlight";
+    case "underline":
+      return "it underlines those words, and its text shows on the underline";
   }
 }
 

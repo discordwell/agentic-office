@@ -185,7 +185,7 @@ export function notesDiff(
         problem(
           k,
           short(line),
-          'a new note is a line `on {anchor}: text`, `on page 3 "words": text` or `on page 3: text`, any one after `printed ` for text on the page; a reply is `reply on {anchor}: text`',
+          'a new note is a line `on {anchor}: text`, `on page 3 "words": text` or `on page 3: text`, any one after `printed ` for text on the page, and quoted words after `underline ` or `icon ` too; a reply is `reply on {anchor}: text`',
         );
       else notes.push({ line: k, item, name: "new note", text: line, ...IN_NOTES });
       continue;

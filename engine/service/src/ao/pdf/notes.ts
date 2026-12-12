@@ -1,8 +1,9 @@
 // notes.md's lines: the file's notes and marks, one a line, after the forms that add one. A note of the agent's own, a
-// sticky note or a printed note under its author's name, is changed by its text and removed with its line; another's
-// is read only. A new line is a new note, on a field by its anchor or at quoted words of a page, as an icon or,
-// starting `printed`, as text on the page; `reply on` answers a note in its thread. A `stamp` line, after the notes, is
-// text printed on pages as part of them (stamps.ts). The engine writes no highlight, so none is offered.
+// sticky note, a printed note or marked words under its author's name, is changed by its text and removed with its
+// line; another's is read only. A new line is a new note: at quoted words of a page, those words highlighted, or
+// underlined, with its text on the mark; on a field, a box or a place on a page, or starting `icon`, an icon; starting
+// `printed`, text on the page. `reply on` answers a note in its thread. A `stamp` line, after the notes, is text
+// printed on pages as part of them (stamps.ts).
 import type { NoteLine, PdfAnnotateItem, PdfProjection } from "@agentic-office/contracts";
 import { stampEntries, type StampEntry } from "./stamps.ts";
 
@@ -29,6 +30,14 @@ const KIND: Partial<Record<NoteLine["kind"], string>> = {
   file: "attached file",
 };
 
+/** The kinds of note ao writes, whose text a line of its own changes. */
+const OWN_KINDS: ReadonlySet<NoteLine["kind"]> = new Set([
+  "note",
+  "free_text",
+  "highlight",
+  "underline",
+]);
+
 function where(n: NoteLine): string {
   if (n.replyTo !== null) return ` replying to {${n.replyTo}}`;
   if (n.field !== null) return ` on {${n.field.anchor}} ${n.field.name}`;
@@ -41,7 +50,7 @@ function where(n: NoteLine): string {
  * written before a close without --author stays the agent's to change.
  */
 export function noteEntry(n: NoteLine): NoteEntry {
-  const mine = (n.kind === "note" || n.kind === "free_text") && n.ours;
+  const mine = OWN_KINDS.has(n.kind) && n.ours;
   const by = n.author === null ? "" : mine ? `, written by ao as ${n.author}` : `, by ${n.author}`;
   const date = n.date === null ? "" : `, ${n.date.slice(0, 10)}`;
   const kind = KIND[n.kind] ?? n.kind;
@@ -56,21 +65,23 @@ export function noteEntry(n: NoteLine): NoteEntry {
 }
 
 export const NOTE_FORMS: readonly string[] = [
-  "# Add a note: `on {anchor}: text` puts it on that field of fields.md, black box of pages/NN.md or note here;",
-  '# `on page 3 "words": text` puts it at those words, copied from pages/03.md (`"words" #2`: their second place);',
-  '# `on page 3 after "words": text` marks the place just after them, where words were taken out or go in;',
-  "# `on page 3: text` at the top of a page with no words to quote, `on page 3, 40% down: text` lower.",
-  "# A note is an icon whose text opens on screen; a line starting `printed ` (`printed on {anchor}: text`) prints it",
+  "# Add a note: `on {anchor}: text` puts an icon on that field, black box (pages/NN.md) or note;",
+  // A note about particular words marks them, so a reader on screen sees which; an icon alone is for an area.
+  '# `on page 3 "words": text` highlights those words of pages/03.md, its text on the highlight; `underline on ...`',
+  "# underlines them; `icon on ...` puts an icon by them, for an area they name.",
+  '# `on page 3 after "words": text` marks the place after them, where words went out or go in;',
+  "# `on page 3: text` on a page with no words to quote, `on page 3, 40% down: text` lower.",
+  "# An icon's text shows only on screen; a line starting `printed ` prints it",
   "# beside what it marks, for pages read on paper, its text never cut to fit. `reply on {anchor}: text` answers it.",
   // General advice: a note read in a list of comments, away from its page, still says what to change.
   "# A note asking for a change stands alone: names the section, quotes the words, gives the new text.",
   // The words the user gave are the note; what ao adds only frames them.
   "# Words the request gives for a note go in it whole; yours may come before them, never in their place.",
   "# Change a note of yours by its text; delete its line to remove it. (read only) marks another's.",
-  '# A save\'s `--author "<name>"` signs new notes as the person you work for. Without it, none.',
-  "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT on those pages as part of the page, at a corner, an edge's",
-  "# middle or the centre; `, N pt` sets its size (10 if none), `, numbered` counts the number TEXT ends with up a page.",
-  "# The file's stamps are listed in that form: change a line to change its stamp, delete it to take the stamp out.",
+  '# A save\'s `--author "<name>"` signs new notes as the person you work for.',
+  "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT as part of those pages, at a corner, an edge's middle or the",
+  "# centre; `, N pt` sets its size, `, numbered` counts up the number TEXT ends with. Change or delete its line to",
+  "# change or take it out.",
 ];
 
 /**
@@ -92,35 +103,51 @@ export function notesFile(
   return { text: `${lines.join("\n")}\n`, entries, stamps };
 }
 
-/** A new note's line as an annotate item, or null when the line is not in either form. */
+/** How a new note's line asks it shown: printed on the page, its words highlighted or underlined, or an icon. */
+type Shown = "printed" | "highlight" | "underline" | "icon" | null;
+
+/** A new note's line as an annotate item, or null when the line is not in any form. */
 export function newNote(line: string): PdfAnnotateItem | null {
   const reply = /^reply on \{?([0-9a-hjkmnp-tv-z]{6})\}?:\s*(.+)$/u.exec(line);
   if (reply !== null) return { reply: reply[1] ?? "", note: reply[2] ?? "" };
-  const printed = /^printed\s+/u.exec(line);
-  const rest = printed === null ? line : line.slice(printed[0].length);
-  const kind = printed === null ? {} : { printed: true };
+  const lead = /^(printed|highlight|underline|icon)\s+/u.exec(line);
+  const shown = (lead?.[1] ?? null) as Shown;
+  const rest = lead === null ? line : line.slice(lead[0].length);
+  const kind = shown === "printed" ? { printed: true } : {};
+  // Only quoted words can be marked: a field, a box or a place on a page has no words to mark.
+  const marks = shown === "highlight" || shown === "underline";
   const field = /^on \{?([0-9a-hjkmnp-tv-z]{6})\}?:\s*(.+)$/u.exec(rest);
-  if (field !== null) return { note: field[2] ?? "", field: field[1] ?? "", ...kind };
+  if (field !== null)
+    return marks ? null : { note: field[2] ?? "", field: field[1] ?? "", ...kind };
   // A page with no words to quote, as a scan: its top, or a share of the way down.
   const spot = /^on page (\d+)(?:,? (\d{1,3})% down)?:\s*(.+)$/u.exec(rest);
   if (spot !== null && Number(spot[2] ?? "0") <= 100)
-    return {
-      note: spot[3] ?? "",
-      spot: { page: spot[1] ?? "", down: Number(spot[2] ?? "0") / 100 },
-      ...kind,
-    };
-  return quotedNote(rest, kind);
+    return marks
+      ? null
+      : {
+          note: spot[3] ?? "",
+          spot: { page: spot[1] ?? "", down: Number(spot[2] ?? "0") / 100 },
+          ...kind,
+        };
+  return quotedNote(rest, shown);
 }
 
-/** A note at quoted words of a page; `after "words"` marks the place just after them. */
-function quotedNote(rest: string, kind: { readonly printed?: boolean }): PdfAnnotateItem | null {
+/**
+ * A note at quoted words of a page: those words highlighted, or underlined, unless the line asks for an icon or
+ * printed text; `after "words"` marks the place just after them with an icon, as no word is there to mark.
+ */
+function quotedNote(rest: string, shown: Shown): PdfAnnotateItem | null {
   const at = /^on page (\d+) (after )?"(.+?)"(?: #(\d+))?:\s*(.+)$/u.exec(rest);
   if (at === null) return null;
+  const after = at[2] !== undefined;
+  if (after && (shown === "highlight" || shown === "underline")) return null;
+  const mark = after || shown === "printed" || shown === "icon" ? null : (shown ?? "highlight");
   const occurrence = at[4] === undefined ? {} : { occurrence: Number(at[4]) };
   return {
     note: at[5] ?? "",
     at: { text: at[3] ?? "", page: at[1] ?? "", ...occurrence },
-    ...(at[2] === undefined ? {} : { after: true }),
-    ...kind,
+    ...(after ? { after: true } : {}),
+    ...(shown === "printed" ? { printed: true } : {}),
+    ...(mark === null ? {} : { mark }),
   };
 }
