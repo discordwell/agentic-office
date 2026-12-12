@@ -3,7 +3,13 @@
 // fill takes `label`, and pdf-plain's find has no `label` query.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import { STAMP_PLACES, type NoteMark, type StampAt } from "@agentic-office/types";
+import {
+  NOTE_INKS,
+  STAMP_PLACES,
+  type NoteInk,
+  type NoteMark,
+  type StampAt,
+} from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 
 export interface PdfReadInput {
@@ -84,6 +90,8 @@ export interface PdfAnnotateItem {
   /** A place on a page with no words to quote, as a scan has none: its page and how far down, 0 the top, 1 the foot. */
   readonly spot?: { readonly page: string; readonly down: number };
   readonly printed?: boolean;
+  /** With `printed`: the colour its text prints in, red when none; one colour for each person or action. */
+  readonly ink?: NoteInk;
   readonly change?: string;
   readonly remove?: string;
   /** A note's anchor, which `note` answers in its thread, at its place. */
@@ -214,6 +222,7 @@ export const PdfAnnotateInputSchema: Schema<PdfAnnotateInput> = z.strictObject({
         mark: opt(z.enum(["highlight", "underline"])),
         spot: opt(z.strictObject({ page: pages, down: z.number().min(0).max(1) })),
         printed: opt(z.boolean()),
+        ink: opt(z.enum(NOTE_INKS)),
         change: opt(anchor),
         remove: opt(anchor),
         reply: opt(anchor),

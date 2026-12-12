@@ -415,31 +415,24 @@ function added(
 ): ItemOp {
   if (item.note === undefined) return issue(i, "note", "is missing", "the note's text");
   const printed = item.printed === true;
-  // A highlight or underline marks quoted words: a field, a spot or the place after words has none to mark.
-  if (item.mark !== undefined && (item.at === undefined || item.after === true || printed))
-    return issue(
-      i,
-      "mark",
-      "marks only quoted words, and goes with neither after nor printed",
-      'a new note {"note","at","mark"}, or the note without "mark" as an icon',
-    );
+  const misused = misusedKeys(item, printed, i);
+  if (misused !== null) return misused;
   const at = printed && item.field !== undefined ? answerAt(model, item.field) : null;
   const unfit = printed ? printable(model, item.note, i, at !== null) : null;
   if (unfit !== null) return unfit;
   const value = at === null ? null : inPlace(model, base, at, item.note, i);
   if (value !== null) return value;
+  const shown = { text: item.note, printed, ...(item.ink === undefined ? {} : { ink: item.ink }) };
   const beside = item.field === undefined ? null : besideNote(model, item.field);
-  if (beside !== null)
-    return { op: { op: "note", on: beside, text: item.note, printed }, note: null };
+  if (beside !== null) return { op: { op: "note", on: beside, ...shown }, note: null };
   if (item.spot !== undefined) {
     const on = spotOn(model, item.spot, i);
-    return "code" in on ? on : { op: { op: "note", on, text: item.note, printed }, note: null };
+    return "code" in on ? on : { op: { op: "note", on, ...shown }, note: null };
   }
   if (item.field !== undefined) {
     const f = byField(model.form?.fields ?? [], item.field, view);
     if ("code" in f) return f;
-    const op = { op: "note", on: { field: f.field.anchor }, text: item.note, printed } as const;
-    return { op, note: f.note };
+    return { op: { op: "note", on: { field: f.field.anchor }, ...shown }, note: f.note };
   }
   const hit = quoted(model, item.at ?? { text: "" });
   if ("code" in hit) return hit;
@@ -452,7 +445,29 @@ function added(
     ...(item.after === true ? { after: true } : {}),
     ...(item.mark === undefined ? {} : { mark: item.mark }),
   };
-  return { op: { op: "note", on, text: item.note, printed }, note: null };
+  return { op: { op: "note", on, ...shown }, note: null };
+}
+
+/**
+ * A mark with no quoted words to mark (a field, a spot, the place after words, or text printed beside them), or an
+ * ink on a note whose text prints nowhere.
+ */
+function misusedKeys(item: PdfAnnotateItem, printed: boolean, i: number): RefusalReason | null {
+  if (item.mark !== undefined && (item.at === undefined || item.after === true || printed))
+    return issue(
+      i,
+      "mark",
+      "marks only quoted words, and goes with neither after nor printed",
+      'a new note {"note","at","mark"}, or the note without "mark" as an icon',
+    );
+  if (item.ink !== undefined && !printed)
+    return issue(
+      i,
+      "ink",
+      "colours only a printed note's text",
+      'the note with "printed": true, or without "ink"',
+    );
+  return null;
 }
 
 function itemOp(

@@ -138,6 +138,10 @@ export type NotePlace =
 /** How a note about particular words marks them. */
 export type NoteMark = "highlight" | "underline";
 
+/** The colours a printed note prints in, each clear on paper; red, the default, is for warnings. */
+export const NOTE_INKS = ["red", "blue", "green", "purple", "orange"] as const;
+export type NoteInk = (typeof NOTE_INKS)[number];
+
 /** Where a stamp sits on a page as it is shown: a corner, an edge's middle, or the centre. */
 export type StampAt =
   | "top left"
@@ -192,14 +196,15 @@ export type PdfOp =
   | { readonly op: "reply"; readonly to: AnchorId; readonly text: string; readonly expect: string }
   | { readonly op: "remove_note"; readonly note: AnchorId; readonly expect: string }
   /**
-   * A sticky note with its popup, or with `printed` its text in a box on the page: `note` adds one, `edit_note`
-   * changes the text of one of ours.
+   * A sticky note with its popup, or with `printed` its text in a box on the page, in `ink` (red when none): `note`
+   * adds one, `edit_note` changes the text of one of ours.
    */
   | {
       readonly op: "note";
       readonly on: NotePlace;
       readonly text: string;
       readonly printed: boolean;
+      readonly ink?: NoteInk;
     }
   | {
       readonly op: "edit_note";

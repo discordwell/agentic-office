@@ -3,6 +3,7 @@
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import {
+  NOTE_INKS,
   STAMP_PLACES,
   type CharRun,
   type FillValue,
@@ -97,6 +98,7 @@ export const PdfOpSchema: Schema<PdfOp> = z.union([
     ]),
     text: z.string().min(1),
     printed: z.boolean(),
+    ink: opt(z.enum(NOTE_INKS)),
   }),
   z.strictObject({
     op: z.literal("edit_note"),

@@ -2,9 +2,10 @@
 // sticky note, a printed note or marked words under its author's name, is changed by its text and removed with its
 // line; another's is read only. A new line is a new note: at quoted words of a page, those words highlighted, or
 // underlined, with its text on the mark; on a field, a box or a place on a page, or starting `icon`, an icon; starting
-// `printed`, text on the page. `reply on` answers a note in its thread. A `stamp` line, after the notes, is text
-// printed on pages as part of them (stamps.ts).
+// `printed`, text on the page, in red or `printed in blue` an ink of its own. `reply on` answers a note in its thread.
+// A `stamp` line, after the notes, is text printed on pages as part of them (stamps.ts).
 import type { NoteLine, PdfAnnotateItem, PdfProjection } from "@agentic-office/contracts";
+import type { NoteInk } from "@agentic-office/types";
 import { stampEntries, type StampEntry } from "./stamps.ts";
 
 /** One note as notes.md lays it out. */
@@ -65,14 +66,16 @@ export function noteEntry(n: NoteLine): NoteEntry {
 }
 
 export const NOTE_FORMS: readonly string[] = [
-  "# Add a note: `on {anchor}: text` puts an icon on that field, black box (pages/NN.md) or note;",
+  "# Add a note: `on {anchor}: text` puts an icon on that field, black box or note;",
   // A note about particular words marks them, so a reader on screen sees which; an icon alone is for an area.
   '# `on page 3 "words": text` highlights those words of pages/03.md, its text on the highlight; `underline on ...`',
   "# underlines them; `icon on ...` puts an icon by them, for an area they name.",
   '# `on page 3 after "words": text` marks the place after them, where words went out or go in;',
-  "# `on page 3: text` on a page with no words to quote, `on page 3, 40% down: text` lower.",
+  "# `on page 3: text` at the top of a page with no words, `on page 3, 40% down: text` lower.",
   "# An icon's text shows only on screen; a line starting `printed ` prints it",
   "# beside what it marks, for pages read on paper, its text never cut to fit. `reply on {anchor}: text` answers it.",
+  // General advice: a reader acting on the page finds their own notes by their colour; red reads as a warning.
+  "# `printed in blue ` (green, purple, orange) sets its ink: one per person or action; red, the default, warns.",
   // General advice: a note read in a list of comments, away from its page, still says what to change.
   "# A note asking for a change stands alone: names the section, quotes the words, gives the new text.",
   // The words the user gave are the note; what ao adds only frames them.
@@ -110,10 +113,13 @@ type Shown = "printed" | "highlight" | "underline" | "icon" | null;
 export function newNote(line: string): PdfAnnotateItem | null {
   const reply = /^reply on \{?([0-9a-hjkmnp-tv-z]{6})\}?:\s*(.+)$/u.exec(line);
   if (reply !== null) return { reply: reply[1] ?? "", note: reply[2] ?? "" };
-  const lead = /^(printed|highlight|underline|icon)\s+/u.exec(line);
+  const lead =
+    /^(printed|highlight|underline|icon)(?: in (red|blue|green|purple|orange))?\s+/u.exec(line);
   const shown = (lead?.[1] ?? null) as Shown;
+  const ink = (lead?.[2] ?? null) as NoteInk | null;
+  if (ink !== null && shown !== "printed") return null;
   const rest = lead === null ? line : line.slice(lead[0].length);
-  const kind = shown === "printed" ? { printed: true } : {};
+  const kind = shown === "printed" ? { printed: true, ...(ink === null ? {} : { ink }) } : {};
   // Only quoted words can be marked: a field, a box or a place on a page has no words to mark.
   const marks = shown === "highlight" || shown === "underline";
   const field = /^on \{?([0-9a-hjkmnp-tv-z]{6})\}?:\s*(.+)$/u.exec(rest);
@@ -129,14 +135,18 @@ export function newNote(line: string): PdfAnnotateItem | null {
           spot: { page: spot[1] ?? "", down: Number(spot[2] ?? "0") / 100 },
           ...kind,
         };
-  return quotedNote(rest, shown);
+  return quotedNote(rest, shown, kind);
 }
 
 /**
  * A note at quoted words of a page: those words highlighted, or underlined, unless the line asks for an icon or
  * printed text; `after "words"` marks the place just after them with an icon, as no word is there to mark.
  */
-function quotedNote(rest: string, shown: Shown): PdfAnnotateItem | null {
+function quotedNote(
+  rest: string,
+  shown: Shown,
+  kind: Pick<PdfAnnotateItem, "printed" | "ink">,
+): PdfAnnotateItem | null {
   const at = /^on page (\d+) (after )?"(.+?)"(?: #(\d+))?:\s*(.+)$/u.exec(rest);
   if (at === null) return null;
   const after = at[2] !== undefined;
@@ -147,7 +157,7 @@ function quotedNote(rest: string, shown: Shown): PdfAnnotateItem | null {
     note: at[5] ?? "",
     at: { text: at[3] ?? "", page: at[1] ?? "", ...occurrence },
     ...(after ? { after: true } : {}),
-    ...(shown === "printed" ? { printed: true } : {}),
+    ...kind,
     ...(mark === null ? {} : { mark }),
   };
 }

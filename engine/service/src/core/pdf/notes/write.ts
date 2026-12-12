@@ -9,7 +9,7 @@
 // drawn again; a removal takes the note and its popup out of /Annots. No other key of any object changes, and no
 // field's value.
 import type { PdfEffect } from "@agentic-office/contracts";
-import type { NoteMark, ObjRef, OpId, PageKey, PdfBox, Rect } from "@agentic-office/types";
+import type { NoteInk, NoteMark, ObjRef, OpId, PageKey, PdfBox, Rect } from "@agentic-office/types";
 import {
   arrayOf,
   dictOf,
@@ -52,6 +52,7 @@ import { ICON } from "./place.ts";
 import type { PrintPlace } from "./printed-place.ts";
 import { editedOf, printedPlan, type Edited, type Unplaced } from "./printed-plan.ts";
 import {
+  inkOfDa,
   printedDa,
   printedResources,
   printedStream,
@@ -227,6 +228,9 @@ interface Look {
   readonly frame: readonly [string, PdfValue][];
 }
 const NO_BORDER: [string, PdfValue] = ["BS", pdfDict([["W", pdfNum(0)]])];
+/** A printed note's text in its ink; a label inside a black box stays white, which alone reads on black. */
+const inked = (laid: PrintedLayout, ink: NoteInk): PrintedLayout =>
+  laid.ink === "white" ? laid : { ...laid, ink };
 const printedLook = (doc: ObjectDoc, page: PageModel, laid: PrintedLayout): Look => ({
   da: printedDa(laid.size, laid.ink),
   ap: printedAp(doc, page, laid),
@@ -330,8 +334,10 @@ function objectsOf(
       { da: printedDa(p.inside.size), ...insideLook(doc, page, p.t.place, p.inside) },
       k,
     );
-  if (p.laid !== null && s.note.op === "note")
-    return printedObjects(doc, at, { ...s, note: s.note }, printedLook(doc, page, p.laid), k);
+  if (p.laid !== null && s.note.op === "note") {
+    const laid = inked(p.laid, s.note.ink ?? "red");
+    return printedObjects(doc, at, { ...s, note: s.note }, printedLook(doc, page, laid), k);
+  }
   const mark = s.note.op === "note" && "page" in s.note.on ? s.note.on.mark : undefined;
   if (mark !== undefined && s.note.op === "note")
     return markedObjects(doc, at, { ...s, note: s.note }, mark, k);
@@ -372,7 +378,10 @@ function editOne(
   if (inside !== null) return { changes: inside, said: null };
   if (printed === undefined) return { changes: [{ ref, value, why: "edit_note" }], said: null };
   const { e, p } = printed;
-  const look = printedLook(doc, page, p.laid);
+  // A changed note keeps the ink it was printed in.
+  const da = dictOf(old)?.get("DA");
+  const ink = inkOfDa(da?.t === "str" ? new TextDecoder("latin1").decode(da.v) : "");
+  const look = printedLook(doc, page, inked(p.laid, ink));
   const keyed: [string, PdfValue][] = [
     ["Rect", pdfArray(userBox(page, p.box).map(pdfNum))],
     ["AP", pdfDict([["N", pdfRef(newRef(doc, k))]])],
