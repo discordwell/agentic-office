@@ -13,6 +13,7 @@ import { deckNear } from "./deck/near.ts";
 import { deckNew } from "./deck/new.ts";
 import { deckUndo } from "./deck/undo.ts";
 import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
+import { marked } from "./ended.ts";
 import { ChangedInStore, NotTakenByStore, pulled } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
@@ -21,6 +22,7 @@ import { pdfLook } from "./pdf/look.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoNew } from "./new.ts";
+import { aoPending } from "./pending.ts";
 import { savedWhole } from "./save-whole.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import { twinOpen } from "./twin.ts";
@@ -42,6 +44,7 @@ export const USAGE: string = [
   "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
   "       ao find <file.pptx> <words>                         every place a deck holds the words: the folder's lines, then its charts' data and workbooks, properties and other parts",
   "       ao close <file> [--discard]                         remove the folder; refused while it holds edits no save took",
+  "       ao pending [<folder>] [--saving]                    name each document under the folder (the current one if none) that an ao command saves now, and, but with --saving, each whose folder holds edits no save took; exit 1 when one is named",
   "       ao mcp    serve these over MCP on standard input and output",
   "A Word file's edits are tracked when it tracks changes or --track was given, as <name> (\"Agent\" unless --author names one); else written directly. A deck's are written directly. A PDF's are written as a new revision, its notes under <name>.",
   "The folder's guide is <file>.ao/README.md, which open prints. --fresh lays the folder out anew from the file and drops edits no save took.",
@@ -59,6 +62,7 @@ const TAKES: Readonly<Record<string, readonly string[]>> = {
   look: ["out", "sheet", "range", "pages", "zoom", "near"],
   close: ["discard"],
   find: [],
+  pending: ["saving"],
 };
 
 /** `limit`: the call's, from its start unless the command line gives the process's (limit.ts). */
@@ -86,6 +90,7 @@ export async function runAo(
         pages: { type: "string" },
         zoom: { type: "string" },
         near: { type: "string" },
+        saving: { type: "boolean" },
       },
     });
   } catch {
@@ -98,6 +103,8 @@ export async function runAo(
     return /\.pptx$/iu.test(file)
       ? deckFind(file, rest.join(" "))
       : { exit: 2, text: `ao find: it searches a deck, and ${file} is not one` };
+  if (verb === "pending" && rest.length === 0 && given.every((flag) => flag === "saving"))
+    return aoPending(file ?? ".", parsed.values.saving === true);
   if (verb === undefined || file === undefined || rest.length > 0 || takes === undefined)
     return usage;
   if (!given.every((flag) => takes.includes(flag))) return usage;
@@ -126,8 +133,9 @@ export async function runAo(
 
 /**
  * One verb on a file that may stand for a file of a store the host supplies: the host learns the path, the working
- * copy is brought to the store's head, a save is whole or nothing (save-whole.ts), a save the store refuses is
- * answered with its reason (exit 1), and the host measures the command. The command line and ao mcp both run a verb so.
+ * copy is brought to the store's head, a save or an undo is marked while it runs (ended.ts), a save is whole or
+ * nothing (save-whole.ts), a save the store refuses is answered with its reason (exit 1), and the host measures the
+ * command. The command line and ao mcp both run a verb so.
  */
 export async function withStore(
   verb: string,
@@ -140,7 +148,12 @@ export async function withStore(
   try {
     await aoHost().ready([abs]);
     await pulled(abs);
-    said = verb === "save" ? await savedWhole(abs, work) : await work();
+    said =
+      verb === "save"
+        ? await marked(abs, verb, () => savedWhole(abs, work))
+        : verb === "undo"
+          ? await marked(abs, verb, work)
+          : await work();
   } catch (error) {
     if (!(error instanceof ChangedInStore || error instanceof NotTakenByStore)) throw error;
     said = { exit: 1, text: error.message };

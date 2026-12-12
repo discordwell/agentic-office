@@ -410,11 +410,16 @@ export async function aoClose(file: string, discard: boolean): Promise<Said> {
   if (!discard) {
     const why = cannotOpen(p);
     if (why !== null) return said(2, why);
-    const t = await openTurn(p, host);
-    const added = filesUnder(p.folder).filter((path) => !t.base.has(path));
-    const edits = [...(await unsaved(t)), ...added];
-    await t.close();
-    return closedUnless(p, edits);
+    return closedUnless(p, await wordEdits(p, host));
   }
   return closeFolder(p);
+}
+
+/** The files of a Word file's folder that hold edits no save took, and those ao did not lay out. */
+export async function wordEdits(p: Paths, host: HostRecord): Promise<string[]> {
+  const t = await openTurn(p, host);
+  const added = filesUnder(p.folder).filter((path) => !t.base.has(path));
+  const edits = [...(await unsaved(t)), ...added];
+  await t.close();
+  return edits;
 }

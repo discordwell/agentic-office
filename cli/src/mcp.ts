@@ -12,7 +12,7 @@ import { deckLookAt } from "./deck/look-at.ts";
 import { newIn, withStore } from "./cli.ts";
 import { deckUndo } from "./deck/undo.ts";
 import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
-import { endedCall, marked } from "./ended.ts";
+import { endedCall } from "./ended.ts";
 import { settled } from "./limit.ts";
 import { aoLook } from "./look.ts";
 import { endConversions } from "@agentic-office/host/soffice";
@@ -114,8 +114,6 @@ const isBook = (path: string): boolean => /\.xls[xm]$/iu.test(path);
 type FileVerb = "open" | "new" | "save" | "undo" | "look" | "find" | "close";
 const FILE_VERBS = new Set<string>(["open", "new", "save", "undo", "look", "find", "close"]);
 const isFileVerb = (name: string): name is FileVerb => FILE_VERBS.has(name);
-/** The calls that write their file, each marked while it runs (ended.ts). */
-const WRITES = new Set<string>(["save", "undo"]);
 
 const answer = (text: string): McpAnswer => ({ text, isError: true });
 
@@ -145,8 +143,8 @@ export function aoServer(env: NodeJS.ProcessEnv): AoServer {
       const ended = path === null ? null : endedCall(path);
       try {
         if (!isFileVerb(name)) return answer(`ao: no tool ${name}`);
-        const work = (): Promise<McpAnswer> => fileCall(name, args);
-        const a = path !== null && WRITES.has(name) ? await marked(path, name, work) : await work();
+        // A save or an undo is marked while it runs, by withStore.
+        const a = await fileCall(name, args);
         return ended === null ? a : { ...a, text: `${ended}\n\n${a.text}` };
       } catch (error) {
         return answer(
