@@ -27,6 +27,7 @@ import {
   NEAR,
   nearMark,
   placeMark,
+  textHalos,
   type MarkPlace,
   type MarkWhere,
 } from "./place.ts";
@@ -259,12 +260,14 @@ function placeOne(
       outside: printed.outside,
     };
   const icon = { w: FOOT, h: FOOT };
+  // An icon keeps clear of the words beside it, but one that marks the place after its words sits among them.
+  const avoid = t.after ? taken : [...taken, ...textHalos(t.page)];
   // At the words, or the end of their line when that is nearer them than the margin: a long line's end can lie inches
   // from words that begin the line. A note that marks the place after its words has its icon at that place.
   const at = t.after
-    ? atPlace(model, t.page, t.target, t.words, icon, taken)
-    : atWords(model, t.page, t.words, icon, taken);
-  const near = [at, besideMark(model, t.page, t.target, icon, taken)]
+    ? atPlace(model, t.page, t.target, t.words, icon, avoid)
+    : atWords(model, t.page, t.words, icon, avoid);
+  const near = [at, besideMark(model, t.page, t.target, icon, avoid)]
     .flatMap((c) => (c === null ? [] : [{ c, gap: gapTo(c.box, t.about) }]))
     .sort((a, b) => a.gap - b.gap);
   // A place a note marks has its icon there when that is free, however near a margin is. Else a place with no drawn
@@ -274,9 +277,9 @@ function placeOne(
   const p =
     there ??
     near.find((x) => sameSide(x.c))?.c ??
-    nearMark(model, t.page, t.target, icon, taken, NEAR, true)?.place ??
+    nearMark(model, t.page, t.target, icon, avoid, NEAR, true)?.place ??
     near[0]?.c ??
-    placeMark(model, t.page, t.target, icon, taken);
+    placeMark(model, t.page, t.target, icon, avoid);
   taken.push(p.box);
   return { ...none, t, place: p, clear: noteThere(model, t) };
 }

@@ -36,10 +36,11 @@ const BELOW = 0.21;
 export const MOST_LINES = 5;
 const LINE_W = 432;
 /**
- * The least room between a printed note and the page's edge, where a printer that leaves about 4 mm unprinted still
- * prints it.
+ * The least room between a printed note and the page's edge, where a printer still prints it: the most macOS's generic
+ * printer leaves unprinted, 18.6 pt at a Letter page's top and foot (16.6 at its sides, 16.84 round A4; ImageableArea
+ * in PrintCore's Generic.ppd), rounded up.
  */
-export const PRINT_EDGE = 12;
+export const PRINT_EDGE = 19;
 /** The least room between a printed note and the page's own text and drawings, so it reads apart from them. */
 export const CLEAR = 6;
 

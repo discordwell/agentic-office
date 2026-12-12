@@ -14,9 +14,14 @@ export const ICON = 20;
  * points square from that corner whatever the /Rect's size.
  */
 export const FOOT = 24;
-/** Between a mark and the text beside it, and the least room left to the page's edge. */
+/** Between a mark and what it marks, and the least room left to the page's edge. */
 const GAP = 4;
 const EDGE = 4;
+/**
+ * Between an icon and the printed text beside it, which a viewer draws the icon up against edge to edge: as much as a
+ * printed note keeps (printed.ts's CLEAR), so it reads apart from the words.
+ */
+const TEXT_GAP = 6;
 /** A page image at least this share of the page is the page itself, a scan: its words are its text layer's. */
 const SCAN = 0.6;
 /** How far from the target a mark that finds no margin may go, and the step of that search. */
@@ -222,7 +227,9 @@ function inMargin(s: Search, content: readonly Rect[]): Rect | null {
   );
   const row = ends(band, s.target);
   const sides = (e: { left: number; right: number }): number[] =>
-    leftFirst ? [e.left - GAP - s.size.w, e.right + GAP] : [e.right + GAP, e.left - GAP - s.size.w];
+    leftFirst
+      ? [e.left - TEXT_GAP - s.size.w, e.right + TEXT_GAP]
+      : [e.right + TEXT_GAP, e.left - TEXT_GAP - s.size.w];
   for (const x0 of [...sides(page), ...sides(row)]) {
     const c = levelAt(s, x0);
     if (c !== null) return c;
@@ -391,9 +398,23 @@ export function atWords(
   const last = words.at(-1);
   if (last === undefined) return null;
   const line = page.lines.find((l) => overlaps(l.rect, last))?.rect ?? last;
-  const xs = [last.x1 + GAP, line.x1 + GAP];
+  const xs = [last.x1 + TEXT_GAP, line.x1 + TEXT_GAP];
   return levelWith(model, page, last, xs, size, taken, { where: "words", lead: LEAD });
 }
+
+/**
+ * The page's printed text widened by TEXT_GAP each side: an icon placed clear of these stays that far from the words
+ * level with it. A mark at the place after words (atPlace) sits among them by design, and is not held off them.
+ */
+export const textHalos = (page: PageModel): Rect[] =>
+  page.lines.flatMap((l) =>
+    l.spans.map((s) => ({
+      x0: s.rect.x0 - TEXT_GAP,
+      top: s.rect.top,
+      x1: s.rect.x1 + TEXT_GAP,
+      bottom: s.rect.bottom,
+    })),
+  );
 
 /**
  * An icon at the place just after quoted words: level with that place, between their line and the next when they end
