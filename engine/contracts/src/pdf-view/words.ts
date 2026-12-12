@@ -8,11 +8,11 @@ export { plural };
 
 /**
  * A hybrid form's fact for a field its XFA data has no place for. A save that fills it takes the XFA layer out
- * (FillPlan.xfaOut), so Acrobat and Reader draw the fields as every other viewer does, but on a form whose scripts
- * must still compute a field, where the value stays in the AcroForm layer alone and the receipt says so.
+ * (FillPlan.xfaOut), so Acrobat and Reader draw the fields as every other viewer does, but on a form whose own
+ * scripts compute or check values, where the value stays in the AcroForm layer alone and the receipt says so.
  */
 export const ONE_LAYER =
-  "its XFA data has no place for it: filling it takes the XFA layer out, so every viewer shows the fields, unless the form's scripts still compute one";
+  "its XFA data has no place for it: filling it takes the XFA layer out, so every viewer shows the fields, unless the form's own scripts compute or check values; then Acrobat and Reader will not show it";
 
 /** "1-5,7-10,13" as its spans. */
 export function spansOf(pages: string): { first: number; last: number }[] {

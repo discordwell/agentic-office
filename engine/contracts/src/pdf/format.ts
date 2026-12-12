@@ -27,7 +27,10 @@ export type ChangeWhy =
   | "stamp"
   | "pages"
   | "bookmark"
-  /** The form's XFA layer taken out of its /AcroForm, by a fill that writes a value its XFA data has no place for. */
+  /**
+   * The form's XFA layer taken out of its /AcroForm, and its usage rights signature out of /Perms, by a fill that
+   * writes a value its XFA data has no place for.
+   */
   | "xfa_out";
 /**
  * What a PDF batch did, for the effect guard: the prefix the new bytes keep, every object the turn's update writes with

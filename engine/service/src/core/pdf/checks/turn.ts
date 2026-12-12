@@ -96,10 +96,14 @@ function diffStatement(
   }
 }
 
-function signatureStatements(base: PdfModel, now: PdfModel): PdfStatement[] {
+// A usage rights signature an update takes out with the XFA layer (xfa_out) is gone by design, not broken.
+function signatureStatements(base: PdfModel, now: PdfModel, effect: PdfEffect): PdfStatement[] {
   const after = new Map(now.signatures.map((s) => [s.key, s]));
+  const out = effect.objects.some((o) => o.why === "xfa_out");
   return base.signatures.flatMap((s): PdfStatement[] =>
-    s.digest === "intact" && after.get(s.key)?.digest !== "intact"
+    s.digest === "intact" &&
+    after.get(s.key)?.digest !== "intact" &&
+    !(out && s.kind === "usage_rights")
       ? [{ kind: "signatures.digest_broken", sig: s.key, signer: s.signer }]
       : [],
   );
@@ -173,7 +177,7 @@ export async function pdfTurnChecks(i: PdfTurnInput): Promise<TurnChecked> {
     results: [
       result("package", at("package")),
       result("scope", at("scope")),
-      result("signatures", signatureStatements(i.base.model, i.model)),
+      result("signatures", signatureStatements(i.base.model, i.model, i.effect)),
       result("rights", rightsStatements(i.base.model, i.effect)),
       result("values", at("values")),
       result("second_layer", at("second_layer")),

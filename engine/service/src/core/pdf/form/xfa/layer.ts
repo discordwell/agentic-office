@@ -5,7 +5,7 @@ import type { FieldKind, XfaLayer, XfaNode } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { fileKind, type ObjectDoc } from "../../objects/index.ts";
 import { bindTemplate, type XfaBindingRead, type XfaTemplateField } from "./bind.ts";
-import { xfaCalcs, type XfaCalcs } from "./calc.ts";
+import { scriptsItself, xfaCalcs, type XfaCalcs } from "./calc.ts";
 import { xfaSources } from "./packets.ts";
 
 export interface XfaField {
@@ -22,6 +22,8 @@ export interface XfaRead {
   readonly template: ReadonlyMap<string, XfaTemplateField>;
   /** The template's calculate scripts, by the AcroForm field of the same name. */
   readonly calcs: XfaCalcs;
+  /** The template computes or checks a value with a script of its own (scriptsItself). */
+  readonly scripted: boolean;
 }
 
 const NONE: XfaNode = { kind: "none" };
@@ -45,6 +47,7 @@ export function readXfa(doc: ObjectDoc, fields: readonly XfaField[]): XfaRead {
     bindings: new Map(),
     template: new Map(),
     calcs: { byField: new Map(), order: [] },
+    scripted: false,
   };
   const sources = xfaSources(doc);
   if (sources === null) return none;
@@ -91,6 +94,7 @@ export function readXfa(doc: ObjectDoc, fields: readonly XfaField[]): XfaRead {
       template,
       new Map(fields.map((f) => [f.fullName, f.anchor])),
     ),
+    scripted: scriptsItself(sources.template.tokens),
   };
 }
 

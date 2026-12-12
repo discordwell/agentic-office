@@ -12,6 +12,7 @@ import {
   localName,
   tagName,
   textContent,
+  TOKEN,
   type XmlTokens,
 } from "../../../xml/index.ts";
 import type { XfaTemplateField } from "./bind.ts";
@@ -187,6 +188,20 @@ function ordered(byField: Map<AnchorId, FieldCalc>): AnchorId[] {
       byField.set(a, { kind: "script", mentions: c.of });
   }
   return out;
+}
+
+/**
+ * Whether the template computes or checks a value itself: a <calculate> or <validate> script of any language, which
+ * lives in the XFA layer alone, so taking the layer out would drop it.
+ */
+export function scriptsItself(t: XmlTokens): boolean {
+  for (let i = 0; i < t.count; i++) {
+    if (t.kind[i] !== TOKEN.start || localName(tagName(t, i)) !== "script") continue;
+    const host = t.parent[i] ?? -1;
+    const of = host < 0 ? "" : localName(tagName(t, host));
+    if ((of === "calculate" || of === "validate") && textContent(t, i).trim() !== "") return true;
+  }
+  return false;
 }
 
 /** Each template field's calculation, by the anchor of the AcroForm field of its SOM name. */

@@ -150,7 +150,7 @@ function fillLines(f: SaveFacts, a: PdfApplied): string[] {
   const alone = aloneOf(f, a);
   if (alone.length > 0 && a.secondLayer.state !== "taken_out")
     out.push(
-      `Kept only in the form's AcroForm layer, since its XFA data has no place for them: ${alone.map((x) => named(f, x)).join("; ")}. A viewer that draws this form from its XFA layer may show them blank.`,
+      `Kept only in the form's AcroForm layer, since its XFA data has no place for them: ${alone.map((x) => named(f, x)).join("; ")}. Acrobat and Reader draw this form from its XFA layer and will not show them; every other viewer does. The layer stays since the form's own scripts compute or check its values.`,
     );
   return out;
 }
@@ -334,7 +334,7 @@ function keptLines(a: PdfApplied, alone: number, open: boolean): string[] {
     const noted = s.annotated ? annotatedRevision(s.kind) : null;
     const strict = noted === null ? "" : ` But ${noted}.`;
     if (s.kind === "usage_rights" && a.secondLayer.state === "taken_out")
-      return `The usage rights signature${by}: ${state}, but with the XFA layer out Reader no longer grants its rights; it says so when it opens the file, and still fills and saves the form.`;
+      return `The usage rights signature${by} is taken out with the XFA layer: the form no longer carries Reader's extended rights.`;
     return `The ${KIND[s.kind] ?? s.kind}${by} allows this, and ${state}.${lock}${strict}`;
   });
   const layer =

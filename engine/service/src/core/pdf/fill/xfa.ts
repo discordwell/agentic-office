@@ -240,26 +240,34 @@ export function splicedDatasets(
 }
 
 /**
- * The change that takes the form's XFA layer out (FillPlan.xfaOut): its /AcroForm without /XFA, or the catalog with
- * such an /AcroForm when it holds it directly; null for a file with no /AcroForm.
+ * What taking the XFA layer out drops from the catalog's dictionaries: the /AcroForm's /XFA, and the usage rights
+ * signature in /Perms, whose rights Reader grants only to the form as signed, so it would say the form changed.
  */
-export function xfaOutChange(doc: ObjectDoc): ObjectChange | null {
+export const XFA_OUT: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["AcroForm", new Set(["XFA"])],
+  ["Perms", new Set(["UR3", "UR"])],
+]);
+
+/**
+ * The changes that take the form's XFA layer out (FillPlan.xfaOut): each of XFA_OUT's dictionaries less its keys, in
+ * its own object, or in the catalog where the catalog holds it directly; none for a file with neither.
+ */
+export function xfaOutChanges(doc: ObjectDoc): ObjectChange[] {
   const root = refOf(keyOf(doc.trailer, "Root"));
   const catalog = root === null ? null : doc.get(root);
-  const form = keyOf(catalog, "AcroForm");
-  const at = refOf(form);
-  const without = (v: PdfValue | null): PdfValue | null => {
-    const d = dictOf(v);
-    return d === null ? null : pdfDict([...d].filter(([k]) => k !== "XFA"));
-  };
-  if (at !== null) {
-    const value = without(doc.get(at));
-    return value === null ? null : { ref: at, value, why: "xfa_out" };
+  if (root === null || catalog === null) return [];
+  const out: ObjectChange[] = [];
+  let direct = catalog;
+  for (const [key, keys] of XFA_OUT) {
+    const v = keyOf(catalog, key);
+    const at = refOf(v);
+    const d = dictOf(at === null ? v : doc.get(at));
+    if (d === null || ![...keys].some((k) => d.has(k))) continue;
+    const value = pdfDict([...d].filter(([k]) => !keys.has(k)));
+    if (at !== null) out.push({ ref: at, value, why: "xfa_out" });
+    else direct = withKey(direct, key, value);
   }
-  const value = without(form);
-  return root === null || catalog === null || value === null
-    ? null
-    : { ref: root, value: withKey(catalog, "AcroForm", value), why: "xfa_out" };
+  return direct === catalog ? out : [...out, { ref: root, value: direct, why: "xfa_out" }];
 }
 
 /** The datasets stream's new version: its dictionary kept, its data Flate-compressed when it was. */
