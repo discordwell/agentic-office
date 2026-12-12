@@ -15,11 +15,20 @@ import { unsafeShape } from "../revisions/read/refusal.ts";
 import { occurrences } from "../projection/span.ts";
 import type { WPara } from "../wml/index.ts";
 import { across, breakProblem, paragraphsAfter, type Joined } from "./breaks.ts";
-import { applyRegions, isAtom, PARAGRAPH_BREAK, tokenize, wordDiff, type Region } from "./diff.ts";
+import {
+  applyRegions,
+  isAtom,
+  PARAGRAPH_BREAK,
+  tokenize,
+  wordDiff,
+  type Joinable,
+  type Region,
+} from "./diff.ts";
 import type { Layout } from "./layout.ts";
 import { layoutOf } from "./layout.ts";
 import { keptMarksProblem, runsOf } from "./marked.ts";
 import { copiesOf } from "./field-copy.ts";
+import { phraseJoinable } from "./phrase-span.ts";
 import { editProblem } from "./regions.ts";
 import {
   elsewhere,
@@ -241,8 +250,9 @@ function markedDiff(
   index: number,
   span: { from: number; to: number },
   docSpan: string,
+  joinable: Joinable | null,
 ): Found<Region[]> {
-  const diff = wordDiff(docSpan, span.from, op.replace, op.exact === true);
+  const diff = wordDiff(docSpan, span.from, op.replace, op.exact === true, joinable);
   if (op.marks === undefined || op.marks.length === 0) return found(diff.regions);
   const inline = t.block.body.k === "text" ? t.block.body.inline : [];
   const drop = dropOf(inline, styleMarksOf(c.wdoc.sheet, para));
@@ -321,17 +331,25 @@ export function resolveReplace(
   const atoms = atomProblem(t, layout, span, op.replace, kept, new Set(copies.keys()));
   if (atoms !== null) return refuse(atoms);
   const docSpan = layout.text.slice(span.from, span.to);
-  const diffed = markedDiff(c, t, para.value, op, index, span, docSpan);
-  if (!diffed.ok) return diffed;
-  const regions = diffed.value;
-  const fault = diffFault(t, layout.text, span, op, regions);
-  if (fault !== null) return refuse(fault);
-  if (regions.length === 0) return refuse({ code: "no_change", index, why: "same_text" });
-  const problem =
-    editProblem(t, layout, regions, new Set(copies.keys())) ??
-    markProblem(t, para.value, layout, regions) ??
-    breakProblem(c, t, para.value, layout, regions, joined, index);
-  if (problem !== null) return refuse(problem);
+  const regionsBy = (joinable: Joinable | null): Found<Region[]> => {
+    const diffed = markedDiff(c, t, para.value, op, index, span, docSpan, joinable);
+    if (!diffed.ok) return diffed;
+    const regions = diffed.value;
+    const fault = diffFault(t, layout.text, span, op, regions);
+    if (fault !== null) return refuse(fault);
+    if (regions.length === 0) return refuse({ code: "no_change", index, why: "same_text" });
+    const problem =
+      editProblem(t, layout, regions, new Set(copies.keys())) ??
+      markProblem(t, para.value, layout, regions) ??
+      breakProblem(c, t, para.value, layout, regions, joined, index);
+    return problem === null ? found(regions) : refuse(problem);
+  };
+  // A tracked change goes by phrases over plain text (phrase-span.ts), or word by word where a phrase would cross
+  // what a region may not touch.
+  const byPhrase = c.tracked === true ? regionsBy(phraseJoinable(c, t, layout, op.marks)) : null;
+  const planned = byPhrase?.ok === true ? byPhrase : regionsBy(null);
+  if (!planned.ok) return planned;
+  const regions = planned.value;
   const again = reapplies(t, layout.text, applyRegions(layout.text, regions), displaced);
   if (again !== null)
     return refuse({ code: "reapply_displaced", anchor: t.anchor, displaced: again });

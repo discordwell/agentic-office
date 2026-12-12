@@ -43,7 +43,7 @@ import {
 } from "./types.ts";
 import { blankLooksOff } from "./states.ts";
 import { textBytes } from "./text-bytes.ts";
-import { splicedDatasets } from "./xfa.ts";
+import { splicedDatasets, xfaOutChanges } from "./xfa.ts";
 
 export interface Built {
   readonly ok: true;
@@ -382,12 +382,14 @@ export function buildUpdate(
       fields: plan.nodes.map((n) => n.anchor),
       why: datasets.failed,
     });
+  const out = plan.xfaOut ? xfaOutChanges(doc) : [];
   const own = [
     ...drawn.changes,
     ...edits.changes(doc),
     ...(datasets === null
       ? []
       : [{ ref: datasets.ref, value: datasets.value, why: "datasets" as const }]),
+    ...out,
   ];
   const extra = more?.(own.filter((c) => c.ref === "new").length) ?? { changes: [], notes: [] };
   if (typeof extra === "string")

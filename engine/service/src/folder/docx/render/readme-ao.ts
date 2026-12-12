@@ -36,7 +36,7 @@ export const TAGS_AO =
  * (styles/builtins.ts), and the receipt says how it draws.
  */
 export const KEEP_LOOK_AO =
-  "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new table like the one above.";
+  "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names, a new table like the one above; a new section or row carries all its siblings carry.";
 export const SPACING_AO =
   "Space paragraphs in styles.md, not with empty lines; an empty line deleted takes its space. A divider is a style's top or bottom rule, not typed characters.";
 /**
@@ -44,13 +44,19 @@ export const SPACING_AO =
  * column widths, each set there too.
  */
 export const OWN_LOOK_AO =
-  "A paragraph's own look shows and is set in its line's [ ], in styles.md's words: [indent N pt · hanging N pt · tabs N pt right dotted]; a table's line takes its style and [kept on one page · rows not split · cells N pt after · widths N pt, N pt].";
+  "A paragraph's own look is in its line's [ ]: [indent N pt · hanging N pt · tabs N pt right dotted]; a table's line takes its style and [kept on one page · rows not split · cells N pt after · widths N pt, N pt].";
 /**
  * A table cut and pasted is saved as a new table like the old one (diff/replace.ts); a moved paragraph's new block
  * copies the old one's own look (NewBlock.copy).
  */
 export const MOVES_AO =
-  "To move a paragraph or a table, cut its lines (a table's ⟦table⟧ line too), anchors and all, and paste them where it goes; the save keeps its look.";
+  "To move a paragraph or a table, cut its lines (a table's ⟦table⟧ line too), anchors and all, and paste them where it goes.";
+/** Restructuring, and a length met by cutting what matters least, the look kept. */
+export const REWRITE_AO =
+  "To restructure is to rewrite: what a new summary says is cut below, so nothing is said twice. To meet a length, cut or condense what matters least before margins, spacing or type size, and say what you cut.";
+/** A comment is its author's: another's thread is deleted only where the user asks. */
+export const UNTHREAD_AO =
+  "To delete a comment and its replies, delete its ↳ comment line; another's only if asked.";
 /**
  * A finished document that goes out with a comment in it must be cleaned by hand first, so a point for the user goes
  * in the reply, and in a comment only where the request asks for comments or the document is still under review.
@@ -89,11 +95,11 @@ export const CLASH_AO =
 
 /** The agentic office's save, said once in place of the closing: no claim, no turn; each receipt names ao undo. */
 export const AO_SAVE: readonly string[] = [
-  "ao save <file> names each line it cannot write, why, and what to write instead, and writes the rest unless one holds them back; such a line stays as written.",
+  "ao save <file> names each line it cannot write, why, and what to write instead, and writes the rest unless one holds them back.",
   "A save lays the folder out again: read just the files its receipt names, never ao open.",
-  "If the file changed on disk, ao save refuses; ao open brings the changes in, keeping your edits. ao look draws the pages.",
+  "If the file changed on disk, ao save refuses; ao open brings the changes in, keeping your edits.",
   // Said here, where a model reads it, so a new document made from this one leaves this file as it is.
-  "A new document in this one's look, this file left as it is: ao new <new.docx> --like <file>.",
+  "A new document in this one's look, this file left as is: ao new <new.docx> --like <file>.",
   "Your reply is about the document, never about the folder or the save.",
 ];
 

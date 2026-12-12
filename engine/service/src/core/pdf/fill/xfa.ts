@@ -7,7 +7,18 @@ import { zlibSync } from "fflate";
 import type { FieldModel } from "@agentic-office/contracts";
 import type { AnchorId, ObjRef } from "@agentic-office/types";
 import { readXfa, xfaSources, type XfaRead, type XfaTemplateField } from "../form/index.ts";
-import { dictOf, nameOf, pdfName, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import {
+  dictOf,
+  keyOf,
+  nameOf,
+  pdfDict,
+  pdfName,
+  refOf,
+  withKey,
+  type ObjectChange,
+  type ObjectDoc,
+  type PdfValue,
+} from "../objects/index.ts";
 import {
   childElements,
   decodeXmlBytes,
@@ -226,6 +237,37 @@ export function splicedDatasets(
   }
   const text = spliceXml(ds.text, splices);
   return { ref: ds.ref, value: streamOf(doc, ds.ref, encodeXmlText(text, ds.encoding)) };
+}
+
+/**
+ * What taking the XFA layer out drops from the catalog's dictionaries: the /AcroForm's /XFA, and the usage rights
+ * signature in /Perms, whose rights Reader grants only to the form as signed, so it would say the form changed.
+ */
+export const XFA_OUT: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["AcroForm", new Set(["XFA"])],
+  ["Perms", new Set(["UR3", "UR"])],
+]);
+
+/**
+ * The changes that take the form's XFA layer out (FillPlan.xfaOut): each of XFA_OUT's dictionaries less its keys, in
+ * its own object, or in the catalog where the catalog holds it directly; none for a file with neither.
+ */
+export function xfaOutChanges(doc: ObjectDoc): ObjectChange[] {
+  const root = refOf(keyOf(doc.trailer, "Root"));
+  const catalog = root === null ? null : doc.get(root);
+  if (root === null || catalog === null) return [];
+  const out: ObjectChange[] = [];
+  let direct = catalog;
+  for (const [key, keys] of XFA_OUT) {
+    const v = keyOf(catalog, key);
+    const at = refOf(v);
+    const d = dictOf(at === null ? v : doc.get(at));
+    if (d === null || ![...keys].some((k) => d.has(k))) continue;
+    const value = pdfDict([...d].filter(([k]) => !keys.has(k)));
+    if (at !== null) out.push({ ref: at, value, why: "xfa_out" });
+    else direct = withKey(direct, key, value);
+  }
+  return direct === catalog ? out : [...out, { ref: root, value: direct, why: "xfa_out" }];
 }
 
 /** The datasets stream's new version: its dictionary kept, its data Flate-compressed when it was. */

@@ -2,8 +2,8 @@
 // reason; every cell that now shows an error, and each that showed nothing and now shows a value in a gap a fill
 // wrote (appeared.ts); what an insert or a delete moved; text and numbers that print cut off now and did not
 // before; and what else the save did, each under its own heading. Short for a small edit.
-import { printPagesText } from "@agentic-office/contracts";
-import { printPagesOf } from "@agentic-office/service/core/printing";
+import { FAINT, printPagesText, type PrintPages } from "@agentic-office/contracts";
+import { pastFirstPage, printPagesOf } from "@agentic-office/service/core/printing";
 import { narrowColumns } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
@@ -21,7 +21,7 @@ import {
   type Problem,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
-import { columnLetters, parseA1, type XfIndex } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1, type XfIndex } from "@agentic-office/types";
 import type { Sent } from "./send.ts";
 
 /** Lines written that the receipt names one by one; past this many it counts the rest. */
@@ -206,9 +206,57 @@ function noValueLine(x: ReceiptInput, facts: Facts): string | null {
   return `${now.count} formula ${now.count === 1 ? "cell holds" : "cells hold"} no stored value now: ${areas}${because}. Excel works them out when it opens the file; a viewer that does not recalculate shows them empty.`;
 }
 
+/** How many columns tell a sheet's rows apart in print: those frozen at its left, else its first. */
+const keyCount = (s: SheetModel): number => Math.max(1, s.frozen?.cols ?? 0);
+
+/** Those columns in book.md's words. */
+const keyColumns = (s: SheetModel): string =>
+  keyCount(s) === 1 ? "column A" : `columns A to ${columnLetters(keyCount(s))}`;
+
+/** A default: below this one page wide is small type, so a repeated column that cuts a text comes first. */
+const READABLE = 70;
+
+const listed = (xs: readonly string[]): string =>
+  xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
+
+/**
+ * How a sheet that prints more than one page across, with no column repeated at the left of the pages after the
+ * first, reads on paper, by what lies past its first page. Rows of cells: one page wide at the scale that comes to,
+ * turned when that scale is faint, or its key columns repeated on each page, which cuts a text that runs past them,
+ * as a title in A1 does. Only charts: a repeated column does not help them, so one page wide or a move onto the first
+ * page. null where it prints one page across, repeats columns, text sets its width, or nothing that shows lies past.
+ */
+function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): string | null {
+  if (now.wide === 1 || now.left !== undefined || now.spill !== null) return null;
+  const fit = (landscape: boolean): PrintPages =>
+    printPagesOf(after, { ...s, print: { ...s.print, fitWidth: true, landscape } });
+  const one = fit(s.print.landscape);
+  const turned = !s.print.landscape && one.scale < FAINT ? fit(true) : null;
+  const wide = turned === null ? "` · one page wide`" : "` · one page wide · landscape`";
+  const scale = (turned ?? one).scale;
+  const oneWide = `${wide} on its line in book.md prints it one page across at about ${scale}%`;
+  const past = pastFirstPage(after, s, keyCount(s));
+  const charts = past.charts.map((n) => `chart ${n}`);
+  if (!past.cells)
+    return charts.length === 0
+      ? null
+      : `${s.name} prints ${now.wide} pages across only for ${listed(charts)}, past its first page, columns ${now.columns[0] ?? ""}; a repeated column does not help a chart: ${oneWide}, or a new \`at\` on its line in charts.md, within those columns, moves it onto the first page`;
+  const key = keyColumns(s);
+  const cut = past.cut[0];
+  const cuts =
+    cut === undefined
+      ? ""
+      : `, though it cuts ${formatA1({ top: cut.row, left: cut.col, bottom: cut.row, right: cut.col }, null)}'s text, which runs past ${key}, at ${key === "column A" ? "its" : "their"} edge on the pages after the first`;
+  const repeat = `\` · prints ${key} at the left of each page\` repeats ${key} on each page${cuts}`;
+  const offers = cut === undefined || scale >= READABLE ? [oneWide, repeat] : [repeat, oneWide];
+  const also = charts.length === 0 ? "" : `, with ${listed(charts)}`;
+  return `${s.name} prints its rows across ${now.wide} pages${also}, and only the first shows ${key}: ${offers.join(", or ")}`;
+}
+
 /**
  * Each sheet the save wrote that now prints more pages across, or a page of nothing, where no print set-up said so:
- * else only ao look shows it, often after the folder is closed.
+ * else only ao look shows it, often after the folder is closed. A sheet the save wrote that prints more than one page
+ * across with nothing to tell its rows apart on the later pages is named with how to print it readably.
  */
 function printsMore(x: ReceiptInput, said: readonly string[]): string[] {
   const wrote = new Set(
@@ -217,11 +265,17 @@ function printsMore(x: ReceiptInput, said: readonly string[]): string[] {
   return x.after.sheets.flatMap((s) => {
     const b = x.before.sheets.find((y) => y.name === s.name);
     if (s.kind !== "worksheet" || b === undefined || !wrote.has(s.name)) return [];
-    if (said.some((l) => l.startsWith(`${s.name} `))) return [];
     const [was, now] = [printPagesOf(x.before, b), printPagesOf(x.after, s)];
-    if (now.wide <= was.wide && (now.blank === undefined || was.blank !== undefined)) return [];
+    const readable = readableLine(x.after, s, now);
+    const more = now.wide > was.wide || (now.blank !== undefined && was.blank === undefined);
+    const told = said.some((l) => l.startsWith(`${s.name} `));
     return [
-      `${s.name} ${printPagesText(now)}; before this save, ${was.wide} wide and ${was.tall} tall`,
+      ...(told || !more
+        ? []
+        : [
+            `${s.name} ${printPagesText(now)}; before this save, ${was.wide} wide and ${was.tall} tall`,
+          ]),
+      ...(readable === null ? [] : [readable]),
     ];
   });
 }

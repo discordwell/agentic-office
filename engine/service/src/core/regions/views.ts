@@ -110,6 +110,7 @@ export function panesText(
 /** How the sheet prints when it is not as a new sheet prints; null when it is. */
 function printText(p: SheetModel["print"]): string | null {
   const r = p.titleRows;
+  const c = p.titleCols;
   const parts = [
     ...(r === null
       ? []
@@ -117,6 +118,13 @@ function printText(p: SheetModel["print"]): string | null {
           r.first === r.last
             ? `row ${r.first} atop each page`
             : `rows ${r.first}:${r.last} atop each page`,
+        ]),
+    ...(c === null
+      ? []
+      : [
+          c.first === c.last
+            ? `column ${columnLetters(c.first)} at the left of each page`
+            : `columns ${columnLetters(c.first)}:${columnLetters(c.last)} at the left of each page`,
         ]),
     ...(p.fitWidth ? ["one page wide"] : []),
     ...(p.landscape ? ["landscape"] : []),

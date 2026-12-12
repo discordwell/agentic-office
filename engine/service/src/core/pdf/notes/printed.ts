@@ -118,7 +118,7 @@ export interface PrintedLayout {
   readonly base: number;
 }
 
-const laidOf = (font: DrawFont, lines: string[], size: number, ink: Ink): PrintedLayout => ({
+export const laidOf = (font: DrawFont, lines: string[], size: number, ink: Ink): PrintedLayout => ({
   lines,
   size,
   ink,

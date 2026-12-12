@@ -16,12 +16,15 @@ import type { PageModel, PagePlace, PdfModel } from "../read/index.ts";
 import { insideLayout, type InsideLayout } from "./inside.ts";
 import { levelOf, quoted } from "./level.ts";
 import {
+  across,
   atPlace,
   atWords,
   besideMark,
   drawnNote,
   FOOT,
   gapTo,
+  NEAR,
+  nearMark,
   placeMark,
   type MarkPlace,
   type MarkWhere,
@@ -132,19 +135,23 @@ export interface MarkSaid {
   readonly touches: readonly Touch[];
   /** The note marks the place just after its words. */
   readonly after: boolean;
+  /** The author of a note already at the place an icon marks, "" for one with none: the icon sits clear of it. */
+  readonly clear: string | null;
   /** A printed note written inside a place the page prints for an answer: the place's kind, size and lines. */
   readonly inside: InsideSaid | null;
   /** A printed box's row level with its first line of text, and the other rows it reaches beside (level.ts). */
   readonly level: { readonly row: string | null; readonly beside: readonly string[] } | null;
   /**
-   * A printed note's text size and lines, how far its first line sits below the line it marks (above: less), and
-   * whether it is beside its black box because the box holds another note.
+   * A printed note's text size and lines, how far its first line sits below the line it marks (above: less), whether
+   * it is beside its black box because the box holds another note, and whether it is outside the room of ruled lines
+   * that holds what it marks, which has no place for it.
    */
   readonly printed: {
     readonly size: number;
     readonly lines: number;
     readonly shift: number;
     readonly held: boolean;
+    readonly outside: boolean;
   } | null;
 }
 export interface InsideSaid {
@@ -178,6 +185,27 @@ export interface Placed {
   readonly touches: readonly Touch[];
   readonly shift: number;
   readonly held: boolean;
+  readonly outside: boolean;
+  /** MarkSaid's clear. */
+  readonly clear: string | null;
+}
+
+/**
+ * The author of a sticky note already at the place an icon marks, its words or the note it is on, with an icon's
+ * square after them; "" for one with none, null when there is none. The icon goes clear of it, as of any note.
+ */
+function noteThere(model: PdfModel, t: Target): string | null {
+  const place = {
+    x0: t.target.x0,
+    top: t.target.top,
+    x1: t.target.x1 + FOOT,
+    bottom: Math.max(t.target.bottom, t.target.top + FOOT),
+  };
+  const n = model.notes.find(
+    (x) =>
+      x.page === t.page.key && x.kind === "note" && !x.hidden && overlaps(drawnNote(x.rect), place),
+  );
+  return n === undefined ? null : (n.author ?? "");
 }
 
 /** A note printed inside a place the page prints for an answer: the place, and how its text is laid out there. */
@@ -196,7 +224,15 @@ function placeOne(
   printed: PrintPlace | undefined,
   taken: Rect[],
 ): Placed {
-  const none = { laid: null, inside: null, touches: [], shift: 0, held: false } as const;
+  const none = {
+    laid: null,
+    inside: null,
+    touches: [],
+    shift: 0,
+    held: false,
+    outside: false,
+    clear: null,
+  } as const;
   if (s.note.op === "reply") {
     const p = replyMark(model, t.page, t.target, taken);
     taken.push(p.box);
@@ -215,6 +251,7 @@ function placeOne(
       laid: printed.laid,
       shift: printed.shift,
       held: printed.held,
+      outside: printed.outside,
     };
   const icon = { w: FOOT, h: FOOT };
   // At the words, or the end of their line when that is nearer them than the margin: a long line's end can lie inches
@@ -222,17 +259,21 @@ function placeOne(
   const at = t.after
     ? atPlace(model, t.page, t.target, t.words, icon, taken)
     : atWords(model, t.page, t.words, icon, taken);
-  const near = [at, besideMark(model, t.page, t.target, icon, taken)].flatMap((c) =>
-    c === null ? [] : [{ c, gap: gapTo(c.box, t.about) }],
-  );
-  // A place a note marks has its icon there when that is free, however near a margin is.
+  const near = [at, besideMark(model, t.page, t.target, icon, taken)]
+    .flatMap((c) => (c === null ? [] : [{ c, gap: gapTo(c.box, t.about) }]))
+    .sort((a, b) => a.gap - b.gap);
+  // A place a note marks has its icon there when that is free, however near a margin is. Else a place with no drawn
+  // line between it and the words, such as a plan's wall, comes before any across one, the nearest of each first.
   const there = t.after ? at : null;
+  const sameSide = (c: MarkPlace): boolean => !across(t.page.strokes, c.box, t.target);
   const p =
     there ??
-    near.sort((a, b) => a.gap - b.gap)[0]?.c ??
+    near.find((x) => sameSide(x.c))?.c ??
+    nearMark(model, t.page, t.target, icon, taken, NEAR, true)?.place ??
+    near[0]?.c ??
     placeMark(model, t.page, t.target, icon, taken);
   taken.push(p.box);
-  return { ...none, t, place: p };
+  return { ...none, t, place: p, clear: noteThere(model, t) };
 }
 
 const overlaps = (a: Rect, b: Rect): boolean =>
@@ -280,6 +321,7 @@ export const saidOf = (p: Placed): MarkSaid => ({
   by: lineBy(p.t.page, p.place.box),
   touches: p.touches,
   after: p.t.after,
+  clear: p.clear,
   inside:
     p.inside === null || p.t.place === null
       ? null
@@ -293,7 +335,13 @@ export const saidOf = (p: Placed): MarkSaid => ({
   printed:
     p.laid === null
       ? null
-      : { size: p.laid.size, lines: p.laid.lines.length, shift: p.shift, held: p.held },
+      : {
+          size: p.laid.size,
+          lines: p.laid.lines.length,
+          shift: p.shift,
+          held: p.held,
+          outside: p.outside,
+        },
 });
 
 /** Where a changed printed note's box went once laid out again for its new text, as a new note's is said. */
@@ -320,6 +368,8 @@ export function movedSaid(
     touches: [],
     shift: placed.shift,
     held: placed.held,
+    outside: placed.outside,
+    clear: null,
   };
   return saidOf({ ...p, touches: touchesOf(model, p, []) });
 }

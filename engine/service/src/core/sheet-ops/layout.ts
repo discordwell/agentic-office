@@ -115,7 +115,8 @@ function asked(model: WorkbookModel, ask: LayoutAsk): Map<SheetKey, Map<number, 
 export const samePrint = (a: PrintFacts, b: PrintFacts): boolean =>
   a.fitWidth === b.fitWidth &&
   a.landscape === b.landscape &&
-  JSON.stringify(a.titleRows) === JSON.stringify(b.titleRows);
+  JSON.stringify(a.titleRows) === JSON.stringify(b.titleRows) &&
+  JSON.stringify(a.titleCols) === JSON.stringify(b.titleCols);
 
 /** Each sheet whose print set-up an op changes, from what it has to what it will have. */
 function printPlans(
@@ -129,6 +130,7 @@ function printPlans(
     const was = out.get(p.sheet)?.to ?? from;
     const to: PrintFacts = {
       titleRows: p.titleRows === undefined ? was.titleRows : p.titleRows,
+      titleCols: p.titleCols === undefined ? was.titleCols : p.titleCols,
       fitWidth: p.fitWidth ?? was.fitWidth,
       landscape: p.landscape ?? was.landscape,
     };

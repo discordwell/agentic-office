@@ -161,7 +161,12 @@ async function saved(
     const draft = read.projection.header.draft;
     const within = await sendWithin(t, h.file, draft, calls, limit, layoutMs);
     const sent = await sendAgain(t, h.file, now.layout.model, collected.edits, within.sent);
-    await t.close();
+    // The close keeps the version the folder was laid out from, which ao undo puts back.
+    await t.close([base.version]);
+    // The undo record goes with the write, before the read back.
+    const wrote = t.door.onDisk().version;
+    if (wrote !== base.version)
+      writeUndos(p, [...readUndos(p), { before: base.version, after: wrote }]);
     const after = laidOutNow(p, h);
     if (typeof after === "string")
       throw new Error(`the save wrote ${p.name} so it reads no more: ${after}`);
@@ -181,7 +186,7 @@ interface Saving {
   readonly notes: readonly string[];
 }
 
-/** The save's answer from the file as it left it: the undo record, the folder laid out again, and the receipt. */
+/** The save's answer from the file as it left it: the folder laid out again, and the receipt. */
 function answered(
   s: Saving,
   after: { readonly version: XlsxBase["version"]; readonly layout: WorkbookLayout },
@@ -189,8 +194,6 @@ function answered(
   sent: Sent,
 ): Said {
   const { p, base } = s;
-  if (after.version !== base.version)
-    writeUndos(p, [...readUndos(p), { before: base.version, after: after.version }]);
   const moved = editedSince(p, base, s.seen);
   const kept = keptLines(p, s.now, after.layout, s.changed, problems, sent);
   if (moved.length === 0) writeLayout(p, after.version, after.layout, kept);
@@ -244,17 +247,16 @@ export function xlsxClose(file: string, discard: boolean): Said {
   return closedUnless(p, discard || base === null ? [] : unsavedOf(p, base));
 }
 
-/** The kept version a save went from, when the file on disk is still what that save wrote. */
-async function lastBefore(
-  p: Paths,
-  host: HostRecord,
-  base: XlsxBase | null,
-): Promise<Uint8Array | string> {
+/**
+ * The kept version a save went from, when the file on disk is still what that save wrote, whether or not the folder
+ * was laid out from it (a save does not lay it out over edits made while it ran).
+ */
+async function lastBefore(p: Paths, host: HostRecord): Promise<Uint8Array | string> {
   const last = readUndos(p).at(-1);
   if (last === undefined)
     return `Nothing to undo: no save of ${p.name} through its folder is kept.`;
   const door = new DiskVersionDoor(p, host.file, null);
-  if (base?.version !== last.after || door.onDisk().version !== last.after)
+  if (door.onDisk().version !== last.after)
     return `Not undone: ${p.name} changed on disk since the folder's last save, and is left as it is.`;
   return (await door.read(host.file, last.before)).bytes;
 }
@@ -266,7 +268,7 @@ export async function xlsxUndo(file: string): Promise<Said> {
   if (host === null) return said(2, `ao: no folder for ${p.name}: run ao open first`);
   const base = readBase(p);
   const edits = base === null ? [] : unsavedOf(p, base);
-  const back = await lastBefore(p, host, base);
+  const back = await lastBefore(p, host);
   if (typeof back === "string") return said(back.startsWith("Nothing") ? 0 : 1, back);
   await new DiskVersionDoor(p, host.file, null).putBack(back);
   writeUndos(p, readUndos(p).slice(0, -1));

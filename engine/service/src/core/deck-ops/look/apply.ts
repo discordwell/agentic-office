@@ -23,7 +23,7 @@ import type {
 import { AnchorMapMismatch } from "../../anchors/bind.ts";
 import { bindDeckAnchors } from "../../anchors/deck-bind.ts";
 import { inheritDeckAnchors } from "../../anchors/deck-inherit.ts";
-import { packagePart, partBytes } from "../../opc/index.ts";
+import { packagePart, partBytes, samePart } from "../../opc/index.ts";
 import type { DeckState } from "../../pieces/state.ts";
 import { readDeck } from "../../pml/index.ts";
 import { settleGroups } from "../../deck-write/anchors.ts";
@@ -134,12 +134,9 @@ function plan(w: LookWork, op: DeckLookOp, index: number, id: OpId): RefusalReas
 }
 
 function sameBytes(draft: DeckState, doc: DeckState["doc"], part: PartName): boolean {
-  const a = partBytes(draft.doc, part);
-  const b = partBytes(doc, part);
-  if (a === undefined || b === undefined) return a === b;
-  return (
-    a.ok && b.ok && a.bytes.length === b.bytes.length && a.bytes.every((v, k) => v === b.bytes[k])
-  );
+  const a = packagePart(draft.doc, part);
+  const b = packagePart(doc, part);
+  return a === undefined || b === undefined ? a === b : samePart(draft.doc, doc, part);
 }
 
 const refused = (reason: RefusalReason, index: number | null): DeckLookOutcome => ({

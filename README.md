@@ -33,6 +33,7 @@ written whole; any other save adds one revision.
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed.                   |
 | `ao find <file.pptx> <words>`                       | Names every place a deck holds the words, its charts' data and properties too.                              |
 | `ao close <file> [--discard]`                       | Removes the folder. It refuses while the folder holds edits that no save took.                              |
+| `ao pending [--session <id>] [--saving]`            | Names each document the session worked on that `ao` saves now, or whose folder holds unsaved edits.         |
 | `ao mcp`                                            | Serves `open`, `new`, `save`, `undo`, `look`, `find` and `close` as MCP tools on standard input and output. |
 
 `ao` with no arguments prints every option.
@@ -59,8 +60,10 @@ claude plugin marketplace add discordwell/agentic-office
 claude plugin install office@agentic-office
 ```
 
-The plugin brings the skill, `ao` on the Bash tool's PATH, and `ao mcp` as an MCP server. The first time it runs,
-its launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the machine from this repository's
+The plugin brings the skill, `ao` on the Bash tool's PATH, `ao mcp` as an MCP server, and a Stop hook: a turn does
+not end while an `ao` save runs on a document the session opened, saved or undid, nor, once, while such a document's
+folder holds edits no save took (`ao pending` names them to the model); the hook downloads nothing. The first time
+it runs, its launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the machine from this repository's
 release of the plugin's version. It checks the file's SHA-256 against the table that the plugin itself carries
 (`plugin/skills/office/scripts/release.txt`), never against one it downloads, and runs nothing whose SHA-256
 differs. It keeps the executable in the plugin's data folder, else in `~/.cache/agentic-office`, else in a folder of

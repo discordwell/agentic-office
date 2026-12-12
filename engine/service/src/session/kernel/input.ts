@@ -75,7 +75,7 @@ const SHEET_FIELDS: Readonly<Record<string, Readonly<Record<string, readonly str
       "table",
     ],
     "notes[]": ["at", "text", "expect"],
-    print: ["repeatRows", "fitWidth", "landscape"],
+    print: ["repeatRows", "repeatCols", "fitWidth", "landscape"],
   },
   "sheet.tabs": {
     "": ["doc", "base", "ops", "note"],

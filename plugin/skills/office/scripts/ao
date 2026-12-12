@@ -23,6 +23,18 @@ usable() {
     && (: > "$1/.ao-probe.$$") 2> /dev/null && rm -f "$1/.ao-probe.$$"
 }
 cache=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
+# AO_FETCH=no (the Stop hook): run only an executable a folder of ao's keeps already, with that folder as AO_DATA, and
+# exit 3 with none, fetching nothing: a session that never ran ao has nothing for the hook to ask.
+if [ "${AO_FETCH:-}" = no ]; then
+  for d in "${CLAUDE_PLUGIN_DATA:-}" "${cache:+$cache/agentic-office}" "${TMPDIR:-/tmp}/agentic-office-$(id -u)"; do
+    if [ -n "$d" ] && [ -O "$d" ] && [ -x "$d/$sha/ao" ]; then
+      AO_DATA=$d
+      export AO_DATA
+      exec "$d/$sha/ao" "$@"
+    fi
+  done
+  exit 3
+fi
 data=
 for d in "${CLAUDE_PLUGIN_DATA:-}" "${cache:+$cache/agentic-office}" "${TMPDIR:-/tmp}/agentic-office-$(id -u)"; do
   if usable "$d"; then data=$d; break; fi

@@ -6,7 +6,7 @@ import type { ObjRef, PageKey, Rect } from "@agentic-office/types";
 import { dictOf, refOf, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { isGenerated, type EngineChar } from "./lines.ts";
 import type { PdfAnchors } from "./model.ts";
-import { boxOf, toDisplay, type PageNode } from "./pages.ts";
+import { boxOf, toDisplay, uprightDisplay, type PageNode } from "./pages.ts";
 import { arrayAt, at, nameAt, numAt, numbers, pdfDate, textAt } from "./values.ts";
 
 const KINDS: Readonly<Record<string, NoteKind>> = {
@@ -33,6 +33,8 @@ const KINDS: Readonly<Record<string, NoteKind>> = {
 export const OURS = "ao-";
 /** Annotation flags Hidden (bit 2) and NoView (bit 6), ISO 32000-2 12.5.3. */
 export const HIDDEN_FLAGS: number = 2 | 32;
+/** Annotation flag NoRotate (bit 5). */
+const NO_ROTATE = 16;
 
 export interface AnnotRef {
   readonly ref: ObjRef;
@@ -117,7 +119,11 @@ export function readNotes(input: NoteInput, annots: readonly AnnotRef[]): NoteMo
     const anchor = anchorOf(a.ref);
     if (page === undefined || anchor === null) return [];
     const v: PdfValue = { t: "ref", v: a.ref };
-    const rect = toDisplay(page, boxOf(doc, at(doc, v, "Rect")) ?? [0, 0, 0, 0]);
+    const box = boxOf(doc, at(doc, v, "Rect")) ?? [0, 0, 0, 0];
+    const flags = numAt(doc, v, "F") ?? 0;
+    // A sticky note, or a note flagged NoRotate, is drawn upright whatever the page's turn: where it shows.
+    const upright = a.subtype === "Text" || (flags & NO_ROTATE) !== 0;
+    const rect = upright ? uprightDisplay(page, box) : toDisplay(page, box);
     const quads = quadsOf(doc, v, page);
     const under = quads.length > 0 ? quads : [rect];
     const quoted = textUnder(input.chars[a.page] ?? [], under);
@@ -136,7 +142,7 @@ export function readNotes(input: NoteInput, annots: readonly AnnotRef[]): NoteMo
         rect,
         on: quoted === "" ? null : { quads: under, quoted },
         replyTo: irt === null ? null : anchorOf(irt),
-        hidden: ((numAt(doc, v, "F") ?? 0) & HIDDEN_FLAGS) !== 0,
+        hidden: (flags & HIDDEN_FLAGS) !== 0,
         ours: nm?.startsWith(OURS) ?? false,
         nm,
       },

@@ -134,6 +134,16 @@ export function toDisplayPoint(
   }
 }
 
+/**
+ * Where a viewer draws an annotation that does not turn with its page, a sticky note or one flagged NoRotate
+ * (ISO 32000-2 12.5.6.4, 12.5.3): upright, of its /Rect's width and height, from the display point of its user-space
+ * top left corner. On a page not turned that is its /Rect.
+ */
+export function uprightDisplay(page: Pick<PageNode, "boxes" | "rotate">, box: PdfBox): Rect {
+  const at = toDisplayPoint(page, box[0], box[3]);
+  return { x0: at.x, top: at.y, x1: at.x + (box[2] - box[0]), bottom: at.y + (box[3] - box[1]) };
+}
+
 /** A user-space box in display space. */
 export function toDisplay(page: Pick<PageNode, "boxes" | "rotate">, box: PdfBox): Rect {
   const a = toDisplayPoint(page, box[0], box[1]);

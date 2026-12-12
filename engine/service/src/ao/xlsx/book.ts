@@ -1,8 +1,9 @@
 // A workbook's book.md and names.md. book.md is the sheets in tab order, a line each with its number, its name and
-// how it shows and prints: `2. Staff · frozen at A5 · prints row 4 atop each page · one page wide · landscape`. A
-// save renames, moves, adds, hides and removes sheets, and sets panes and printing, from it. names.md is the defined
-// names with what each refers to and shows, read only: no operation writes a name.
-import { formatA1, type Area } from "@agentic-office/types";
+// how it shows and prints: `2. Staff · frozen at A5 · prints row 4 atop each page · prints column A at the left of
+// each page · one page wide · landscape`. A save renames, moves, adds, hides and removes sheets, and sets panes and
+// printing, from it. names.md is the defined names with what each refers to and shows, read only: no operation writes
+// a name.
+import { columnLetters, formatA1, type Area } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { cellKey } from "./sheet.ts";
 import { cellText } from "./text.ts";
@@ -15,6 +16,7 @@ export interface SheetLine {
   /** The top-left cell of the scrolling pane, "A5"; null when nothing is frozen. */
   readonly frozen: string | null;
   readonly titleRows: { readonly first: number; readonly last: number } | null;
+  readonly titleCols: { readonly first: number; readonly last: number } | null;
   readonly fitWidth: boolean;
   readonly landscape: boolean;
 }
@@ -32,6 +34,7 @@ export const sheetLineOf = (sheet: SheetModel, n: number): SheetLine => ({
       ? null
       : cellKey(sheet.frozen.rows + 1, sheet.frozen.cols + 1),
   titleRows: sheet.print.titleRows,
+  titleCols: sheet.print.titleCols,
   fitWidth: sheet.print.fitWidth,
   landscape: sheet.print.landscape,
 });
@@ -39,6 +42,8 @@ export const sheetLineOf = (sheet: SheetModel, n: number): SheetLine => ({
 /** The words after a sheet's name: how it shows and prints. */
 export function wordsOf(s: Omit<SheetLine, "n" | "name">): string[] {
   const t = s.titleRows;
+  const c = s.titleCols;
+  const [a, z] = c === null ? ["", ""] : [columnLetters(c.first), columnLetters(c.last)];
   return [
     ...(s.hidden ? ["hidden"] : []),
     ...(s.frozen === null ? [] : [`frozen at ${s.frozen}`]),
@@ -47,6 +52,9 @@ export function wordsOf(s: Omit<SheetLine, "n" | "name">): string[] {
       : [
           `prints ${t.first === t.last ? `row ${t.first}` : `rows ${t.first} to ${t.last}`} atop each page`,
         ]),
+    ...(c === null
+      ? []
+      : [`prints ${a === z ? `column ${a}` : `columns ${a} to ${z}`} at the left of each page`]),
     ...(s.fitWidth ? ["one page wide"] : []),
     ...(s.landscape ? ["landscape"] : []),
   ];

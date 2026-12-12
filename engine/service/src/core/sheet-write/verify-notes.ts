@@ -3,10 +3,21 @@
 import type { SheetEffect, SheetEffectDiff } from "@agentic-office/contracts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 
-const printKey = (p: SheetModel["print"], rows: boolean): string =>
-  JSON.stringify([rows ? p.titleRows : null, p.fitWidth, p.landscape]);
+type Print = NonNullable<NonNullable<SheetEffect["layout"]>[number]["print"]>;
 
-/** A sheet's print set-up as declared, else as before; its repeated rows not compared where rows moved undeclared. */
+/** An effect declared before columns could repeat declares none. */
+const printKey = (p: Print, rows: boolean, cols: boolean): string =>
+  JSON.stringify([
+    rows ? p.titleRows : null,
+    p.fitWidth,
+    p.landscape,
+    cols ? (p.titleCols ?? null) : null,
+  ]);
+
+/**
+ * A sheet's print set-up as declared, else as before; its repeated rows or columns not compared where rows or
+ * columns moved undeclared.
+ */
 export function printDiffs(
   s: SheetModel,
   was: SheetModel | undefined,
@@ -15,15 +26,17 @@ export function printDiffs(
 ): SheetEffectDiff[] {
   const want = said?.print ?? was?.print;
   if (want === undefined) return [];
-  const moved = effect.coordinates.shifts.some((x) => x.sheet === s.key && x.axis === "row");
-  const rows = said?.print !== undefined || !moved;
-  return printKey(s.print, rows) === printKey(want, rows)
+  const moved = (axis: "row" | "col"): boolean =>
+    effect.coordinates.shifts.some((x) => x.sheet === s.key && x.axis === axis);
+  const rows = said?.print !== undefined || !moved("row");
+  const cols = said?.print !== undefined || !moved("col");
+  return printKey(s.print, rows, cols) === printKey(want, rows, cols)
     ? []
     : [
         {
           at: s.name,
           what: "layout_differs",
-          detail: `prints ${printKey(s.print, true)}, not ${printKey(want, true)}`,
+          detail: `prints ${printKey(s.print, true, true)}, not ${printKey(want, true, true)}`,
         },
       ];
 }

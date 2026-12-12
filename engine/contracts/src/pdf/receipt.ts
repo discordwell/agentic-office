@@ -100,7 +100,11 @@ export interface PdfApplied extends AppliedEnvelope<PdfNote> {
     readonly shown: string;
     readonly reads: readonly AnchorId[];
   }[];
-  readonly secondLayer: { readonly state: "in_step" | "none"; readonly fields: number };
+  /** taken_out: the XFA layer is out of the form, so every viewer draws its fields (FillPlan.xfaOut). */
+  readonly secondLayer: {
+    readonly state: "in_step" | "none" | "taken_out";
+    readonly fields: number;
+  };
   /** The notes and highlights a write added, replied to or removed; `notes` is the envelope's receipt notes. */
   readonly annotations: readonly {
     readonly op: OpId;
@@ -328,7 +332,7 @@ export const PdfAppliedSchema: Schema<PdfApplied> = z.strictObject({
       reads: anchors,
     }),
   ),
-  secondLayer: z.strictObject({ state: z.enum(["in_step", "none"]), fields: n }),
+  secondLayer: z.strictObject({ state: z.enum(["in_step", "none", "taken_out"]), fields: n }),
   annotations: z.array(
     z.strictObject({
       op: OpIdSchema,

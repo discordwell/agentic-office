@@ -50,6 +50,14 @@ export interface FillPlan {
   /** The batch's repairs, skipped items and sharers. */
   readonly notes: readonly PdfReceiptNote[];
   readonly x: XfaContext;
+  /**
+   * The update takes the form's XFA layer out: it writes a value the XFA data has no place for, which Acrobat and
+   * Reader, drawing the form from its XFA layer, would never show. Without the layer they draw the fields, as every
+   * other viewer does, and its usage rights signature goes with it; else the XFA data is kept in step (nodes). A form
+   * whose template computes or checks a value with a script, or whose scripts must still compute a field it changes,
+   * keeps the layer, and the value stays in the AcroForm layer alone, as its receipt says.
+   */
+  readonly xfaOut: boolean;
 }
 
 /** The rights gate for one family, as the model read it at open: signatures, locks and the file's /P. */
@@ -307,14 +315,22 @@ export function planFill(
       node: b?.kind === "bound" ? b.node : null,
     });
   }
+  // A form whose template computes or checks a value with a script, or whose scripts must still compute a field, keeps
+  // its XFA layer, where those scripts live.
+  const xfaOut =
+    x.read.layer.kind === "hybrid" &&
+    !x.read.scripted &&
+    t.notComputed.length === 0 &&
+    [...writes.values()].some((w) => w.field.xfaNode.kind !== "bound");
   return {
     ok: true,
     items,
     writes,
     computed: t.computed,
     notComputed: t.notComputed,
-    nodes: [...nodes.values()],
+    nodes: xfaOut ? [] : [...nodes.values()],
     notes: notesOf(items, shared),
     x,
+    xfaOut,
   };
 }

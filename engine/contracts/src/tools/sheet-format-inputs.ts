@@ -9,9 +9,13 @@ export interface FreezeInput {
   readonly rows?: number;
   readonly columns?: number;
 }
-/** How the sheet prints: rows repeated atop each page ("1" or "1:3", null for none), one page wide, landscape. */
+/**
+ * How the sheet prints: rows repeated atop each page ("1" or "1:3", null for none), columns repeated at the left of
+ * each page ("A" or "A:B", null for none), one page wide, landscape.
+ */
 export interface PrintInput {
   readonly repeatRows?: string | null;
+  readonly repeatCols?: string | null;
   readonly fitWidth?: boolean;
   readonly landscape?: boolean;
 }
@@ -27,6 +31,7 @@ export const FreezeInputSchema: Schema<FreezeInput> = z.strictObject({
 });
 export const PrintInputSchema: Schema<PrintInput> = z.strictObject({
   repeatRows: opt(z.nullable(z.string().min(1))),
+  repeatCols: opt(z.nullable(z.string().min(1))),
   fitWidth: opt(z.boolean()),
   landscape: opt(z.boolean()),
 });

@@ -61,7 +61,7 @@ export const NOTE_FORMS: readonly string[] = [
   '# `on page 3 after "words": text` marks the place just after them, where words were taken out or go in;',
   "# `on page 3: text` at the top of a page with no words to quote, `on page 3, 40% down: text` lower.",
   "# A note is an icon whose text opens on screen; a line starting `printed ` (`printed on {anchor}: text`) prints it",
-  "# beside what it marks, its text never cut to fit. `reply on {anchor}: text` answers it.",
+  "# beside what it marks, for pages read on paper, its text never cut to fit. `reply on {anchor}: text` answers it.",
   // General advice: a note read in a list of comments, away from its page, still says what to change.
   "# A note asking for a change stands alone: names the section, quotes the words, gives the new text.",
   // The words the user gave are the note; what ao adds only frames them.

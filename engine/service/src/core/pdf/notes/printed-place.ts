@@ -4,18 +4,21 @@
 // still beside its line or a later one of its paragraph, and takes the other margin only where it has no place in this
 // one. Where its text does not fit there it wraps to more lines and is set smaller, down to LEAST_SIZE, and only then
 // shifts up or down within that span, never further than a line's height. A label for a black box goes inside it, in
-// white, where the box holds it and no other note. A page keeps one size of printed note: a note on a page that holds
-// ao's printed notes takes their size where it fits at it; the save's other notes share one size, the largest at which
-// each still takes the best place it has at any size. A note with no place beside its lines is refused with the room
-// there is: never put further off, never an icon. Each keeps PRINT_EDGE from the page's edge and CLEAR from the page's own text and
-// drawings, its stamps, the answers ao wrote into it and its notes, though a label may touch the box it labels; it
-// crosses no ruled line. Display space.
+// white, where the box holds it and no other note; a note about what a room of ruled lines holds, as a drawing's room
+// holds its name, goes inside that room where it has room (printed-room.ts), else beside its line as any note, unless
+// that place lies inside another room (refused then). A page keeps one size of printed note: a
+// note on a page that holds ao's printed notes takes their size where it fits at it; the save's other notes share one
+// size, the largest at which each still takes the best place it has at any size. A note with no place beside its lines
+// is refused with the room there is: never put further off, never an icon. Each keeps PRINT_EDGE from the page's edge
+// and CLEAR from the page's own text and drawings, its stamps, the answers ao wrote into it and its notes, though a
+// label may touch the box it labels; it crosses no ruled line. Display space.
 import type { PageKey, Rect } from "@agentic-office/types";
 import type { DrawFont } from "../fill/fonts.ts";
 import type { ObjectDoc } from "../objects/index.ts";
 import type { PageModel, PdfModel, TextLine } from "../read/index.ts";
 import { othersBeside, rowsOf, type Row } from "./level.ts";
 import { bounds, contentOn, drawnNote, FOOT } from "./place.ts";
+import { inAnother, inRoom, roomsAround } from "./printed-room.ts";
 import {
   CLEAR,
   edgesOf,
@@ -38,17 +41,26 @@ export interface PrintPlace {
   /** The text's box, its /Rect. */
   readonly box: Rect;
   readonly laid: PrintedLayout;
-  /** In a gap of its line, in a margin of the page, or inside the black box it labels. */
-  readonly where: "beside" | "margin" | "in_box";
+  /**
+   * In a gap of its line, in a margin of the page, inside the black box it labels, or inside the room of ruled lines
+   * that holds what it marks (printed-room.ts).
+   */
+  readonly where: "beside" | "margin" | "in_box" | "in_room";
   /** Points its first line sits below the baseline of the line it marks, above when negative. */
   readonly shift: number;
   /** A label beside its black box, which holds another note. */
   readonly held: boolean;
+  /** Beside what it marks outside the room of ruled lines that holds that, which has no place for it. */
+  readonly outside: boolean;
 }
-/** A note with no place on its line: about `fits` characters of its `of` would fit at the least size. */
+/**
+ * A note with no place on its line, or none in the room of ruled lines that holds what it marks nor beside it outside
+ * another such box (`room`): about `fits` characters of its `of` would fit at the least size.
+ */
 export interface PrintRefused {
   readonly fits: number;
   readonly of: number;
+  readonly room: boolean;
 }
 
 /** Between what a note marks and its text, where the span leaves the room. */
@@ -137,6 +149,8 @@ interface Room {
   readonly side: Side;
   readonly rows: readonly Row[];
   readonly font: DrawFont;
+  /** The boxes of ruled lines around what it marks that could be its room, nearest first. */
+  readonly rooms: readonly Rect[];
 }
 
 /** Overlapping by more than a hundredth of a point: a box that fills its span exactly only touches its ends. */
@@ -230,9 +244,12 @@ function roomOf(model: PdfModel, doc: ObjectDoc, ask: PrintAsk, taken: readonly 
   const { page, target } = ask;
   const { line, below } = lineOf(page, target);
   const last = below.at(-1) ?? line;
-  // Only what a note within a line's height of its lines could meet: a dense page draws thousands of runs.
+  const rooms = ask.box ? [] : roomsAround(page, target, bounds(page));
+  // Only what a note within a line's height of its lines, or in a room around what it marks, could meet: a dense page
+  // draws thousands of runs.
   const near = (r: Rect): boolean =>
-    r.bottom > line.top - line.pitch - REACH && r.top < last.bottom + last.pitch + REACH;
+    (r.bottom > line.top - line.pitch - REACH && r.top < last.bottom + last.pitch + REACH) ||
+    rooms.some((room) => overlaps(r, room));
   const own = ownContent(model, page).filter((r) => near(r) && !(ask.box && within(r, target)));
   const strokes = page.strokes.filter(near);
   // A printed note draws its text in its box; a sticky note's icon takes the square PDFKit draws.
@@ -259,6 +276,7 @@ function roomOf(model: PdfModel, doc: ObjectDoc, ask: PrintAsk, taken: readonly 
     side: wideSide(page, sides),
     rows: rowsOf(page),
     font: printedFont(doc),
+    rooms,
   };
 }
 
@@ -315,6 +333,7 @@ function inBox(room: Room, size: number): PrintPlace | null {
     where: "in_box",
     shift: 0,
     held: false,
+    outside: false,
   };
 }
 
@@ -368,7 +387,7 @@ function inSpan(room: Room, k: number, size: number): Found | null {
     const where = s.margin === null ? "beside" : "margin";
     const shift = Math.round(d * 10) / 10;
     if (best === null || worse(rank, best.rank) < 0)
-      best = { place: { box, laid, where, shift, held: boxHeld(room) }, rank };
+      best = { place: { box, laid, where, shift, held: boxHeld(room), outside: false }, rank };
   }
   return best;
 }
@@ -408,9 +427,9 @@ function under(room: Room, side: Side, size: number): Found | undefined {
 }
 
 /**
- * The note's best place at `size` and how well it keeps to what it marks; null when its line has none. Of the two
- * margins it takes the page's wider one, level with its line or else below an earlier note there (`under`), and the
- * other only where it has no place in that one.
+ * The note's best place at `size` and how well it keeps to what it marks; null when its line has none. A label goes
+ * inside its black box, a note about what a room holds inside the room; else beside its line (besideLine), outside
+ * that room but in no other.
  */
 function placeAt(room: Room, size: number): Found | null {
   if (room.ask.box) {
@@ -424,6 +443,26 @@ function placeAt(room: Room, size: number): Found | null {
     };
     if (place !== null) return { place, rank };
   }
+  for (const r of room.rooms) {
+    const p = inRoom(r, room.ask.target, room.ink, room.font, room.ask.text, size);
+    if (p === null) continue;
+    const lines = p.laid.lines.length;
+    const where = "in_room" as const;
+    const place = { box: p.box, laid: p.laid, where, shift: 0, held: false, outside: false };
+    return { place, rank: { d: p.d, shifted: false, beside: 0, lines, down: 0 } };
+  }
+  const found = besideLine(room, size);
+  if (found === null || room.rooms.length === 0) return found;
+  // Outside the room that holds what it marks: beside it, unless that place lies inside another room.
+  if (inAnother(room.ask.page, found.place.box, room.rooms, bounds(room.ask.page))) return null;
+  return { ...found, place: { ...found.place, outside: true } };
+}
+
+/**
+ * The note's best place beside its line at `size`. Of the two margins it takes the page's wider one, level with its
+ * line or else below an earlier note there (`under`), and the other only where it has no place in that one.
+ */
+function besideLine(room: Room, size: number): Found | null {
   let best: Found | null = null;
   const margins = new Map<Side, Found>();
   for (const [k, s] of room.spans.entries()) {
@@ -519,7 +558,10 @@ export function placeSave(
             : (placeAt(room, size)?.place ?? null);
       if (p !== null) taken.set(ask.page, [...own, p.box]);
       const refused = last || best[n] === null || most !== undefined;
-      return p ?? (refused ? { fits: fitting(room), of: ask.text.length } : null);
+      return (
+        p ??
+        (refused ? { fits: fitting(room), of: ask.text.length, room: room.rooms.length > 0 } : null)
+      );
     });
     if (placed.every((p): p is PrintPlace | PrintRefused => p !== null)) return { placed };
   }

@@ -156,23 +156,36 @@ const INCH = 72;
  * about a box that covers part of what it notes lets a reply call the note beside it.
  */
 function placeWords(made: MarkSaid, printed: boolean): string | null {
-  const said = made.printed === null ? whereWords(made, printed) : printedWords(made, made.printed);
+  const where =
+    made.printed === null ? whereWords(made, printed) : printedWords(made, made.printed);
+  const by = made.clear === null || made.clear === "" ? "another note" : `a note by ${made.clear}`;
+  const clear =
+    made.clear === null ? null : `${by} is at that place, so its icon sits clear of that note's`;
+  const said = where === null ? clear : clear === null ? where : `${where}; ${clear}`;
   if (!made.after || made.where === "after") return said;
   return `it marks the place just after those words${said === null ? ", with its icon beside it" : `; ${said}`}`;
 }
 
 /**
- * Where a printed note's text went, at what size and on how many lines: inside the black box it labels, or beside what
- * it marks or in the margin, on the baseline of the line it marks or shifted from it to fit; a label beside its box
- * says that the box holds another note.
+ * Where a printed note's text went, at what size and on how many lines: inside the black box it labels, inside the box
+ * of ruled lines that holds what it marks, or beside what it marks or in the margin, on the baseline of the line it
+ * marks or shifted from it to fit; a label beside its box says that the box holds another note, and a note outside
+ * the box of ruled lines that holds what it marks says that box has no room for it.
  */
 function printedWords(made: MarkSaid, p: NonNullable<MarkSaid["printed"]>): string {
   const lines = p.lines === 1 ? "one line" : `${p.lines} lines`;
   const at = `at ${p.size} pt on ${lines}`;
   if (made.where === "in_box") return `its text is printed in white inside the black box, ${at}`;
-  const held = p.held ? "the black box holds another note, so " : "";
-  const where = made.where === "margin" ? "in the margin" : "beside it";
   const away = made.gap > BESIDE ? `, ${(made.gap / INCH).toFixed(1)} in away,` : "";
+  if (made.where === "in_room")
+    return `its text is printed inside the box of ruled lines that holds it${away} ${at}`;
+  const held = p.held
+    ? "the black box holds another note, so "
+    : p.outside
+      ? "the box of ruled lines that holds it has no room for it, so "
+      : "";
+  const beside = made.where === "margin" ? "in the margin" : "beside it";
+  const where = p.outside ? `outside that box, ${beside}` : beside;
   const level = levelWords(made);
   const shift =
     level === ""
@@ -224,9 +237,11 @@ function whereWords(made: MarkSaid, printed: boolean): string | null {
     case "reply":
       return `its icon is drawn as a reply, ${made.gap < 4 ? "next to" : `${away} from`} the note it answers and not over it${covers}; a viewer that threads comments also shows it in that note's thread`;
     case "near":
-      return `there is no room level with it, so ${mark} is in the nearest free space, ${away}${made.by === null ? "" : `, by "${made.by}"`}${covers}`;
+      return `there is no room level with it, so ${mark} is in the nearest free space, ${made.gap < 4 ? "next to it" : away}${made.by === null ? "" : `, by "${made.by}"`}${covers}`;
     case "in_box":
       return `${mark} is inside the black box it labels`;
+    case "in_room":
+      return `${mark} is inside the box of ruled lines that holds it`;
     case "over":
       return `the page has no free space for ${mark}: it covers part of the page at its left edge${covers}`;
     case "inside":

@@ -226,6 +226,7 @@ function defaulted(
     const d = defaultPrint(book.model, sheet);
     const to: PrintFacts = {
       titleRows: d.titleRows ?? null,
+      titleCols: d.titleCols ?? null,
       fitWidth: d.fitWidth ?? true,
       landscape: d.landscape ?? false,
     };

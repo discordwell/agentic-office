@@ -197,6 +197,8 @@ export interface LayoutEffect {
   /** Set when the batch changed how the sheet prints. */
   readonly print?: {
     readonly titleRows: { readonly first: number; readonly last: number } | null;
+    /** Absent where an effect was declared before columns could repeat: none. */
+    readonly titleCols?: { readonly first: number; readonly last: number } | null;
     readonly fitWidth: boolean;
     readonly landscape: boolean;
   };
@@ -219,6 +221,7 @@ export const LayoutEffectSchema: Schema<LayoutEffect> = z.strictObject({
   print: opt(
     z.strictObject({
       titleRows: z.nullable(z.strictObject({ first: line, last: line })),
+      titleCols: opt(z.nullable(z.strictObject({ first: line, last: line }))),
       fitWidth: z.boolean(),
       landscape: z.boolean(),
     }),

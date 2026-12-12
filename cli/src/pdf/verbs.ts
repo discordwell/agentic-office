@@ -188,14 +188,15 @@ async function saved(
     // Stamps go in a call of their own: a file a signature covers refuses them all, and its notes still go.
     const stamps = await sendStamps(t, nd.stamps, notes.draft);
     await t.s.closeTurn("end_of_turn");
+    // The undo record goes with the write, before the read back and the drawing.
+    const after = t.door.onDisk().version;
+    if (after !== before) writeUndos(p, [...readUndos(p), { before, after }]);
     const x = await wholeProjection(t);
     await t.close([before]);
     const drawn =
       close || [fills, notes, stamps].every((s) => s.applied === null)
         ? []
         : await drawnBy(t, p, x.facts.pageCount, limit);
-    const after = t.door.onDisk().version;
-    if (after !== before) writeUndos(p, [...readUndos(p), { before, after }]);
     const lines = fieldsNow.split("\n");
     const lineOf = (anchor: string): number | null => {
       const k = lines.findIndex((l) => l.startsWith(`{${anchor}}`));

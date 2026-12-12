@@ -26,7 +26,12 @@ export type ChangeWhy =
   /** A stamp: a page's /Contents and /Resources, written as direct values. */
   | "stamp"
   | "pages"
-  | "bookmark";
+  | "bookmark"
+  /**
+   * The form's XFA layer taken out of its /AcroForm, and its usage rights signature out of /Perms, by a fill that
+   * writes a value its XFA data has no place for.
+   */
+  | "xfa_out";
 /**
  * What a PDF batch did, for the effect guard: the prefix the new bytes keep, every object the turn's update writes with
  * the family its keys belong to, each value both readers must read back and each appearance must show, each XFA node,

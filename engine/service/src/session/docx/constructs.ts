@@ -14,7 +14,7 @@ import { bindAnchors } from "../../core/anchors/index.ts";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
 import { boxesIn } from "../../core/constructs/check.ts";
 import { wrappersIn } from "../../core/constructs/edges.ts";
-import { FILE_PROPERTIES, packagePart, packageParts, partBytes } from "../../core/opc/index.ts";
+import { FILE_PROPERTIES, packagePart, packageParts, samePart } from "../../core/opc/index.ts";
 import { viewOf } from "../../core/projection/view.ts";
 import { readDocument } from "../../core/wml/index.ts";
 
@@ -87,17 +87,7 @@ export function partsDiffer(a: DocState, b: DocState): boolean {
       if (tx !== ty) return true;
       continue;
     }
-    const bx = partBytes(a.doc, name);
-    const by = partBytes(b.doc, name);
-    if (
-      !(
-        bx?.ok === true &&
-        by?.ok === true &&
-        bx.bytes.length === by.bytes.length &&
-        bx.bytes.every((v, i) => v === by.bytes[i])
-      )
-    )
-      return true;
+    if (!samePart(a.doc, b.doc, name)) return true;
   }
   return false;
 }

@@ -18,6 +18,7 @@ import {
   writeUndos,
   type HostRecord,
   type Paths,
+  type Undo,
 } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { closedAfter, closedUnless, type Said } from "../verbs.ts";
@@ -56,9 +57,22 @@ const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: li
 const section = (head: string, lines: readonly string[]): string[] =>
   lines.length === 0 ? [] : [head, ...lines];
 
-/** One pass of a save: whether a second pass must write copied slides, and the faults its answer ends with. */
-type Pass = Said & { readonly again: boolean; readonly open: readonly string[] };
-const once = (exit: Said["exit"], text: string): Pass => ({ exit, text, again: false, open: [] });
+/**
+ * One pass of a save: whether a second pass must write copied slides, the faults its answer ends with, and the undo
+ * record it left, which a second pass widens to both, so one undo takes the whole save back.
+ */
+type Pass = Said & {
+  readonly again: boolean;
+  readonly open: readonly string[];
+  readonly wrote: Undo | null;
+};
+const once = (exit: Said["exit"], text: string): Pass => ({
+  exit,
+  text,
+  again: false,
+  open: [],
+  wrote: null,
+});
 const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
   ...h,
   author: author ?? h.author,
@@ -233,9 +247,9 @@ export async function deckSave(
   close = false,
   limit: Limit = limitOf(env),
 ): Promise<Said> {
-  const first = await saved(file, author, env, close, true, limit);
+  const first = await saved(file, author, env, close, null, limit);
   // A copied slide's lines added or deleted, laid onto the new slide's file, are written by a second pass.
-  const next = first.again ? await saved(file, author, env, close, false, limit) : null;
+  const next = first.again ? await saved(file, author, env, close, first, limit) : null;
   const last = next === null || next.text.startsWith("Nothing to") ? first : next;
   const s: Said =
     last === first
@@ -258,14 +272,16 @@ export async function deckSave(
   return close ? closedAfter(file, ended) : ended;
 }
 
+/** `first`: the first pass, when this is the second, which writes the copied slides' lines. */
 async function saved(
   file: string,
   author: string | null,
   env: NodeJS.ProcessEnv,
   close: boolean,
-  copies: boolean,
+  first: Pass | null,
   limit: Limit,
 ): Promise<Pass> {
+  const copies = first === null;
   const p = pathsOf(file);
   if (!existsSync(p.file)) return once(2, `ao: no file ${p.file}`);
   const host = readHost(p);
@@ -296,7 +312,13 @@ async function saved(
     const touched = touchedOf(sent, diff.deleted, base);
     await t.close([before]);
     const after = t.door.onDisk().version;
-    if (after !== before) writeUndos(p, [...readUndos(p), { before: before, after }]);
+    const joins = first?.wrote ?? null;
+    let wrote = joins;
+    if (after !== before) {
+      wrote = { before: joins?.before ?? before, after };
+      const undos = readUndos(p);
+      writeUndos(p, [...(joins === null ? undos : undos.slice(0, -1)), wrote]);
+    }
     // The receipt and the new layout are the file read back in a turn of its own, never the draft the save made.
     const layout = await laidOut(p, readHost(p) ?? host, ports);
     const { done, respelled } = outcomeOf(sent, failed, {
@@ -345,6 +367,7 @@ async function saved(
       drawn: drawn.drawn,
       again: onto.texts.size > 0,
       open: stillOpen(p, base, layout.base),
+      wrote,
     };
   } finally {
     await ports.close();
