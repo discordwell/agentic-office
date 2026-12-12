@@ -85,6 +85,11 @@ export function chartUnsent(file: string, c: ChartNode | null, problems: Problem
     "a new chart is made in the deck's look: once it is made, change this on its line and save again";
   if (c?.sizes != null) named(c.sizes.line, later);
   for (const s of c?.series ?? []) if (s.colour !== null) named(s.line, later);
+  if (c?.valueAxis != null)
+    named(
+      c.valueAxis.line,
+      "a new chart is made with its value axis as the application sets it: once it is made, write this line under it and save again",
+    );
 }
 
 const field = (it: ItemNode, key: string): string | undefined =>

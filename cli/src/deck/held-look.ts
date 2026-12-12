@@ -1,6 +1,7 @@
 // A chart's look the save wrote, against its lines in the file read back: each size the op set, to the hundredth of
-// a point, each series' colour, as the chart's lines name them now, and the number format a data op set.
-import { allPieces, type SlideDoc } from "@agentic-office/service/ao/deck";
+// a point, each series' colour, as the chart's lines name them now, its value axis's ends, and the number format a
+// data op set.
+import { allPieces, axisRangeOf, type SlideDoc } from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
 import { sizesOf } from "./diff-chart-look.ts";
 
@@ -31,10 +32,18 @@ export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
     const series = chart.series.find((x) => x.name === field(s, "series"));
     return series?.colour?.toUpperCase() !== String(field(s, "colour")).toUpperCase();
   });
-  if (!offSize && !offColour) return null;
+  const axis: unknown = c.op.valueAxis;
+  const range = axisRangeOf(chart.valueAxis?.text ?? "auto to auto");
+  const offAxis =
+    axis !== undefined &&
+    (typeof range === "string" ||
+      range.min !== field(axis, "min") ||
+      range.max !== field(axis, "max"));
+  if (!offSize && !offColour && !offAxis) return null;
   return [
     `text size: ${chart.sizes?.text ?? ""}`,
     ...chart.series.map((x) => `series "${x.name}" · colour ${x.colour ?? "none named"}`),
+    ...(axis === undefined ? [] : [`value axis: ${chart.valueAxis?.text ?? "auto to auto"}`]),
   ].join("; ");
 }
 

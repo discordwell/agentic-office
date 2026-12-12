@@ -60,6 +60,8 @@ export interface ChartNode {
   readonly sizes: { readonly text: string; readonly line: number } | null;
   /** The `number format:` line's value; null with no such line, for General. */
   readonly numberFormat: { readonly text: string; readonly line: number } | null;
+  /** The `value axis:` line's value, `0 to auto`; null with no such line, where the application sets both ends. */
+  readonly valueAxis: { readonly text: string; readonly line: number } | null;
 }
 
 /** One composed piece of a `pieces` block: its keys as written, `text` possibly several times, each with its line. */

@@ -1,5 +1,5 @@
-// deck.chart's input as deck ops: an op with `chart` changes that chart's data, or with `sizes` and
-// `seriesColours` its look; one with `add` makes a new chart on `slide`, in its empty placeholder `into` or at
+// deck.chart's input as deck ops: an op with `chart` changes that chart's data, or with `sizes`, `seriesColours` and
+// `valueAxis` its look; one with `add` makes a new chart on `slide`, in its empty placeholder `into` or at
 // `x` `y` `w` `h` in inches. A category sent as a number is its text.
 import type { DeckChartInput } from "@agentic-office/contracts";
 import type { Box, DeckChartOp } from "@agentic-office/types";
@@ -24,6 +24,8 @@ function addOp(k: ParseKit, o: Item, i: number, kind: NonNullable<Item["add"]>):
   const box = boxOf(k, o, i);
   if (o.colours !== undefined)
     throw issue(`ops[${i}].colours`, "colours with add", "a new chart takes the deck's colours");
+  if (o.valueAxis !== undefined)
+    throw issue(`ops[${i}].valueAxis`, "valueAxis with add", "valueAxis on the chart once made");
   if (box !== null && o.into !== undefined)
     throw issue(`ops[${i}].into`, "both into and a place", "into, or x, y, w and h");
   return {
@@ -46,7 +48,21 @@ function addOp(k: ParseKit, o: Item, i: number, kind: NonNullable<Item["add"]>):
 const POINTS = { min: 1, max: 4000 };
 const COLOUR = /^(?:[0-9A-Fa-f]{6}|[dl]k[12]|lt[12]|tx[12]|bg[12]|accent[1-6]|hlink|folHlink)$/u;
 
-/** A chart's look: its texts' sizes and its series' colours, never beside a change of its data. */
+/** Where a value axis starts and ends: finite numbers, the start below the end where both are set. */
+function axisOf(o: Item, i: number): { min: number | null; max: number | null } | undefined {
+  const a = o.valueAxis;
+  if (a === undefined) return undefined;
+  const bad = [a.min, a.max].some((v) => v !== null && !Number.isFinite(v));
+  if (bad || (a.min !== null && a.max !== null && a.min >= a.max))
+    throw issue(
+      `ops[${i}].valueAxis`,
+      `min ${String(a.min)}, max ${String(a.max)}`,
+      "a start below the end, each a number or null for the application's own",
+    );
+  return { min: a.min, max: a.max };
+}
+
+/** A chart's look: its texts' sizes, its series' colours and its value axis's ends, never beside its data. */
 function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
   const stray = (
     ["slide", "into", "x", "y", "w", "h", "title", "alt", "categories", "series", "remove"] as const
@@ -55,8 +71,9 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     throw issue(
       `ops[${i}].${stray ?? (o.colours === undefined ? "numberFormat" : "colours")}`,
       "a chart's data beside its look",
-      "sizes and seriesColours in an op of their own",
+      "sizes, seriesColours and valueAxis in an op of their own",
     );
+  const axis = axisOf(o, i);
   const sizes = o.sizes ?? [];
   sizes.forEach((s, j) => {
     if (!(s.pt >= POINTS.min && s.pt <= POINTS.max))
@@ -80,6 +97,7 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     expect: need(o.expect, `ops[${i}].expect`, "the chart's title as a read shows it"),
     sizes: sizes.map((s) => ({ part: s.part, pt: Math.round(s.pt * 100) / 100 })),
     colours,
+    ...(axis === undefined ? {} : { axis }),
   };
 }
 
@@ -121,7 +139,7 @@ export function chartOps(k: ParseKit, input: DeckChartInput): DeckChartOp[] {
         '{"chart":…} or {"add":"column",…}',
       );
     if (o.add !== undefined) return addOp(k, o, i, o.add);
-    return o.sizes !== undefined || o.seriesColours !== undefined
+    return o.sizes !== undefined || o.seriesColours !== undefined || o.valueAxis !== undefined
       ? lookOp(k, o, i, o.chart ?? "")
       : dataOp(k, o, i, o.chart ?? "");
   });

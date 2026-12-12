@@ -1,8 +1,14 @@
 // A chart's look on its lines: its `text size:` line, each of its texts' size in points by part (title, an axis, an
 // axis title, data labels, legend), and a series line's `· colour X`, a theme colour such as accent1 or six hex
-// digits. A changed size or colour goes as deck.chart's look op, which PowerPoint's own font size and series fill
-// write. A new slide size leaves a chart's text at its size: only this line sets it.
-import { nbsp, type ChartNode, type SeriesNode } from "@agentic-office/service/ao/deck";
+// digits, and its `value axis:` line, its start and end, each a number or auto. A changed size, colour or end goes as
+// deck.chart's look op, which PowerPoint's own font size, series fill and axis bounds write. A new slide size leaves a
+// chart's text at its size: only this line sets it.
+import {
+  axisRangeOf,
+  nbsp,
+  type ChartNode,
+  type SeriesNode,
+} from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { colourOf } from "./diff-colours.ts";
 
@@ -84,7 +90,23 @@ function colourAsks(
   });
 }
 
-/** The chart's look op for the lines that changed its sizes or its series' colours; none when no line did. */
+/** The value axis's ends its line asks for, both auto where the line was deleted; or why the line is not written. */
+function axisAsk(
+  c: ChartCtx,
+  base: ChartNode,
+  now: ChartNode,
+  problems: Problem[],
+): { readonly min: number | null; readonly max: number | null } | null {
+  const was = axisRangeOf(base.valueAxis?.text ?? "auto to auto");
+  const is = axisRangeOf(now.valueAxis?.text ?? "auto to auto");
+  if (typeof is === "string") {
+    problems.push({ at: { file: c.file, line: now.valueAxis?.line ?? null }, why: is });
+    return null;
+  }
+  return typeof was !== "string" && was.min === is.min && was.max === is.max ? null : is;
+}
+
+/** The chart's look op for lines that changed its sizes, its series' colours or its value axis; none where none did. */
 export function chartLookChanges(
   c: ChartCtx,
   base: ChartNode,
@@ -93,19 +115,23 @@ export function chartLookChanges(
 ): Change[] {
   const sizes = sizeAsks(c, base, now, problems);
   const colours = colourAsks(c, base, now, problems);
-  if (sizes.length === 0 && colours.length === 0) return [];
-  const at: At = { file: c.file, line: now.sizes?.line ?? colours[0]?.line ?? null };
+  const axis = axisAsk(c, base, now, problems);
+  if (sizes.length === 0 && colours.length === 0 && axis === null) return [];
+  const line = sizes.length > 0 ? now.sizes?.line : (colours[0]?.line ?? now.valueAxis?.line);
+  const at: At = { file: c.file, line: line ?? now.sizes?.line ?? null };
   const what = [
     ...(sizes.length === 0
       ? []
       : [`text size set: ${sizes.map((s) => `${s.part} ${s.pt} pt`).join(", ")}`]),
     ...colours.map((x) => `series "${x.series}" coloured ${x.colour}`),
+    ...(axis === null ? [] : [`value axis set: ${axis.min ?? "auto"} to ${axis.max ?? "auto"}`]),
   ].join("; ");
   const op = {
     chart: c.chart,
     expect: c.expect,
     sizes,
     seriesColours: colours.map(({ series, colour }) => ({ series, colour })),
+    ...(axis === null ? {} : { valueAxis: axis }),
   };
   return [change(at, `{${c.chart}} ${what}`, "deck.chart", op, [c.chart], c.slide)];
 }

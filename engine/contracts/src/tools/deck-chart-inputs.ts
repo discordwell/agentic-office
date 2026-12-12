@@ -40,9 +40,9 @@ export interface DeckChartFill {
   readonly numberFormat?: string;
 }
 /**
- * One of: `chart` with `expect` to change a chart's data, or with `sizes` and `seriesColours` its look; `add` with
- * `slide` to make a new chart. A category sent as a number is taken as its text; a scatter's categories are its x
- * values.
+ * One of: `chart` with `expect` to change a chart's data, or with `sizes`, `seriesColours` and `valueAxis` its look;
+ * `add` with `slide` to make a new chart. A category sent as a number is taken as its text; a scatter's categories are
+ * its x values.
  */
 export interface DeckChartInput {
   readonly doc?: string;
@@ -71,6 +71,8 @@ export interface DeckChartInput {
     readonly sizes?: readonly { readonly part: ChartTextPart; readonly pt: number }[];
     /** A series' colour by its name: a theme colour such as accent1, or six hex digits. */
     readonly seriesColours?: readonly { readonly series: string; readonly colour: string }[];
+    /** Where the value axis starts and ends, null for an end the application sets. */
+    readonly valueAxis?: { readonly min: number | null; readonly max: number | null };
   }[];
   readonly note?: string;
 }
@@ -104,6 +106,7 @@ export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
       numberFormat: opt(z.string().min(1)),
       sizes: opt(z.array(z.strictObject({ part: z.enum(CHART_TEXT_PARTS), pt: z.number() }))),
       seriesColours: opt(z.array(z.strictObject({ series: z.string(), colour: z.string() }))),
+      valueAxis: opt(z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) })),
     }),
   ),
   note: opt(z.string()),

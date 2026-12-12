@@ -34,6 +34,7 @@ export type LookFlag = Extract<
       | "sparse_box"
       | "same_notes"
       | "bare_axis"
+      | "axis_above_zero"
       | "dense_pieces";
   }
 >;
@@ -47,6 +48,7 @@ const LOOKS: ReadonlySet<string> = new Set([
   "sparse_box",
   "same_notes",
   "bare_axis",
+  "axis_above_zero",
   "dense_pieces",
 ]);
 export const isLook = (f: DeckFlag): f is LookFlag => LOOKS.has(f.flag);

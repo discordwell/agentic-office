@@ -6,7 +6,7 @@ import type { DeckFlag, DeckHeader, SlideLine } from "@agentic-office/contracts"
 import type { AnchorId } from "@agentic-office/types";
 import { bindDeckAnchors } from "../anchors/deck-bind.ts";
 import type { SlideModel } from "../pml/index.ts";
-import { bareAxes, chartTexts } from "./chart.ts";
+import { chartAxisFlags, chartTexts } from "./chart.ts";
 import { textClasses } from "./classes.ts";
 import { notesTwins } from "./twins.ts";
 import { deckDepartures } from "./departures.ts";
@@ -57,7 +57,7 @@ function titleOf(slide: SlideModel): string | null {
 }
 
 /**
- * A slide's geometry with its look flags: a placeholder's off_layout and a chart's bare_axis added, then every look flag
+ * A slide's geometry with its look flags: a placeholder's off_layout and a chart's axis flags added, then every look flag
  * past LOOK_CAP in the read dropped. Slides are asked in order, every one before any is shown, so the cap keeps the
  * first slides' flags.
  */
@@ -68,11 +68,14 @@ function lookBudget(state: DeckState): (i: number, g: Geometry) => Geometry {
   return (i, g) => {
     offs ??= offLayout(state.deck);
     const slide = state.deck.slides[i];
-    const bare = slide === undefined ? new Map<string, LookFlag>() : bareAxes(state.doc, slide);
+    const axes =
+      slide === undefined
+        ? new Map<string, readonly LookFlag[]>()
+        : chartAxisFlags(state.doc, slide);
     const kept = new Map<string, PieceGeometry>();
     for (const [k, v] of g) {
       const off = k.includes(".") ? undefined : offs.get(`${i}.${k}`);
-      const added = [off, bare.get(k)].filter((f) => f !== undefined);
+      const added = [off, ...(axes.get(k) ?? [])].filter((f) => f !== undefined);
       const flags: DeckFlag[] = [];
       for (const f of [...v.flags, ...added]) {
         if (isLook(f) && left === 0) continue;

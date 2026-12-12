@@ -237,6 +237,11 @@ function axesOf(t: XmlTokens, area: number): ChartAxis[] {
     const del = kid(t, a, "delete", CHART);
     const fmt = kid(t, a, "numFmt", CHART);
     const code = fmt === undefined ? undefined : attr(t, fmt, "formatCode");
+    const scaling = kid(t, a, "scaling", CHART);
+    const bound = (end: "min" | "max"): number | null => {
+      const b = scaling === undefined ? undefined : kid(t, scaling, end, CHART);
+      return b === undefined ? null : num(attr(t, b, "val"));
+    };
     return [
       {
         kind,
@@ -247,6 +252,8 @@ function axesOf(t: XmlTokens, area: number): ChartAxis[] {
           fmt === undefined || code === undefined
             ? null
             : { code, linked: bool(attr(t, fmt, "sourceLinked"), false) },
+        min: bound("min"),
+        max: bound("max"),
       },
     ];
   });

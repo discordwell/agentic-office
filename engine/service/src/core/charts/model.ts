@@ -54,6 +54,9 @@ export interface ChartAxis {
   readonly deleted: boolean;
   /** Its c:numFmt: the code, and whether it shows its source's format instead; null when it has none. */
   readonly format: { readonly code: string; readonly linked: boolean } | null;
+  /** c:scaling's c:min and c:max; null where the application sets that end. */
+  readonly min: number | null;
+  readonly max: number | null;
 }
 
 export interface ChartPlot {

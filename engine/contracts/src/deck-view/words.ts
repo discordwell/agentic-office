@@ -129,6 +129,7 @@ const LOOKS: Readonly<Record<LookFlag["flag"], true>> = {
   sparse_box: true,
   same_notes: true,
   bare_axis: true,
+  axis_above_zero: true,
   dense_pieces: true,
   off_layout: true,
 };
@@ -168,6 +169,10 @@ export function flagText(
   }
 }
 
+/** A value axis that starts above zero, the start of its flag's words for the tools and the folder alike. */
+export const aboveZero = (starts: string | null): string =>
+  `⚑ its value axis starts ${starts === null ? "above zero, as its bars are close in value" : `at ${starts}, not zero`}, so its bars' lengths overstate their differences`;
+
 /** A look flag's words. */
 function lookText(f: LookFlag): string {
   switch (f.flag) {
@@ -189,6 +194,8 @@ function lookText(f: LookFlag): string {
       return `⚑ its pieces' words are ${f.pt} pt, under the ${f.floor} pt a card's words take at the least: split the slide in two, or drop a row of pieces`;
     case "bare_axis":
       return `⚑ its value axis shows bare numbers such as ${f.shows}: deck.chart's numberFormat on it gives them separators and a currency sign`;
+    case "axis_above_zero":
+      return `${aboveZero(f.starts)}: deck.chart's valueAxis {"min":0,"max":null} starts it at zero`;
     case "off_layout":
       return offLayoutText(f);
   }

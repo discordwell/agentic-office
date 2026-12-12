@@ -34,6 +34,31 @@ export const SIZES_KEY = "text size";
 /** The key of a chart's number format line, `number format: #,##0`. */
 export const FORMAT_KEY = "number format";
 
+/** The key of a chart's line of where its value axis starts and ends, `value axis: 0 to auto`. */
+export const AXIS_KEY = "value axis";
+
+/** A `value axis:` line's value: each end a number, or auto where the application sets it. */
+export const axisText = (min: number | null, max: number | null): string =>
+  `${min ?? "auto"} to ${max ?? "auto"}`;
+
+/** A `value axis:` line's two ends, null for auto; a string says why the line is none. */
+export function axisRangeOf(
+  text: string,
+): { readonly min: number | null; readonly max: number | null } | string {
+  const ends = /^(\S+) to (\S+)$/u.exec(text.trim());
+  const end = (s: string): number | null | undefined => {
+    if (s === "auto") return null;
+    const n = Number(s.replaceAll(",", ""));
+    return s.trim() !== "" && Number.isFinite(n) ? n : undefined;
+  };
+  const [min, max] = [end(ends?.[1] ?? ""), end(ends?.[2] ?? "")];
+  if (min === undefined || max === undefined)
+    return "a value axis is its start and end, each a number or auto, as `0 to auto`";
+  if (min !== null && max !== null && min >= max)
+    return `a value axis starts below its end: ${min} is not below ${max}`;
+  return { min, max };
+}
+
 /** A `number format:` line's codes: the values' own, then each part drawn in another, as `value axis 0%`. */
 export function formatsOf(text: string): {
   readonly own: string;

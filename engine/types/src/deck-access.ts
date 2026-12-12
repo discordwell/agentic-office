@@ -5,7 +5,8 @@ import type { AnchorId } from "./ids.ts";
 
 /**
  * A chart's look, written in its own part as PowerPoint writes it: each part's text size in points, and each named
- * series' colour, a theme colour by its name or six hex digits.
+ * series' colour, a theme colour by its name or six hex digits; `axis`: where its value axis starts and ends, null
+ * for an end the application sets.
  */
 export interface ChartLookOp {
   readonly op: "chart_look";
@@ -13,6 +14,7 @@ export interface ChartLookOp {
   readonly expect: string;
   readonly sizes: readonly { readonly part: ChartTextPart; readonly pt: number }[];
   readonly colours: readonly { readonly series: string; readonly colour: string }[];
+  readonly axis?: { readonly min: number | null; readonly max: number | null };
 }
 
 /** A table's first row marked as the header row a screen reader announces with each cell, or unmarked. */

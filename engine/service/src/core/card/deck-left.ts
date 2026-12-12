@@ -3,14 +3,14 @@
 import type { FontMetricsSource } from "@agentic-office/contracts";
 import { bindDeckAnchors } from "../anchors/deck-bind.ts";
 import { geometryByAnchor } from "../deck-write/fit.ts";
-import { bareAxes } from "../pieces/chart.ts";
+import { chartAxisFlags } from "../pieces/chart.ts";
 import { notesTwins } from "../pieces/twins.ts";
 import { pieceAt } from "../pml/index.ts";
 import type { DeckState } from "./deck-units.ts";
 
 /**
  * Each picture the draft draws stretched, each slide whose notes repeat another's word for word, each chart whose
- * value axis draws bare numbers, and each section that holds no slides.
+ * value axis draws bare numbers or, for bars, starts above zero, and each section that holds no slides.
  */
 export function leftToFix(s: DeckState, fonts: FontMetricsSource): string[] {
   const bound = bindDeckAnchors(s.deck, s.anchors);
@@ -28,9 +28,13 @@ export function leftToFix(s: DeckState, fonts: FontMetricsSource): string[] {
   for (const [i, n] of notesTwins(s.deck))
     out.push(`slide ${i + 1} notes repeat slide ${n}'s word for word`);
   for (const [i, slide] of s.deck.slides.entries())
-    for (const f of bareAxes(s.doc, slide).values())
+    for (const f of [...chartAxisFlags(s.doc, slide).values()].flat())
       if (f.flag === "bare_axis")
         out.push(`slide ${i + 1} chart's value axis shows bare numbers such as ${f.shows}`);
+      else if (f.flag === "axis_above_zero")
+        out.push(
+          `slide ${i + 1} chart's value axis starts ${f.starts === null ? "above zero" : `at ${f.starts}`}, not zero`,
+        );
   for (const x of s.deck.sections)
     if (x.slides.length === 0) out.push(`section "${x.name}" holds no slides`);
   return out;

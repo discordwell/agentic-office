@@ -50,6 +50,11 @@ export type LookFlag =
   | { readonly flag: "same_notes"; readonly slide: number }
   /** A chart whose value axis draws its numbers with no separator at five digits or more, `shows` the largest. */
   | { readonly flag: "bare_axis"; readonly shows: string }
+  /**
+   * A bar or column chart whose value axis starts above zero, so its bars' lengths overstate their differences:
+   * `starts` its minimum as the axis draws it, or null where the application starts it so for values close together.
+   */
+  | { readonly flag: "axis_above_zero"; readonly starts: string | null }
   /** A composed group whose words are set at `pt`, under `floor`: 14 pt, or the least the deck's own cards take. */
   | { readonly flag: "dense_pieces"; readonly pt: number; readonly floor: number }
   /** A placeholder `dx` right and `dy` down of where it sits on `slides`, the other slides of its layout, all at `at`. */
@@ -91,6 +96,7 @@ export const LookFlagSchema: Schema<LookFlag> = z.discriminatedUnion("flag", [
   z.strictObject({ flag: z.literal("sparse_box"), fills: n, others: n }),
   z.strictObject({ flag: z.literal("same_notes"), slide: slideNumber }),
   z.strictObject({ flag: z.literal("bare_axis"), shows: z.string() }),
+  z.strictObject({ flag: z.literal("axis_above_zero"), starts: z.nullable(z.string()) }),
   z.strictObject({
     flag: z.literal("dense_pieces"),
     pt: z.number().positive(),

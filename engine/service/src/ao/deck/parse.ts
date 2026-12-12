@@ -2,6 +2,7 @@
 // new slides. Two spaces are one depth; a piece's children are the lines deeper than it, up to the next line at its
 // depth or above. An anchor the base knows as a piece starts a piece; any other a paragraph.
 import {
+  AXIS_KEY,
   FORMAT_KEY,
   lineTail,
   pieceHeadOf,
@@ -73,7 +74,7 @@ function withoutBullet(s: string, anchor: string | null, known: Known): string {
 }
 
 const CHART_KEY =
-  /^(title|categories|legend|text size|number format|(?:category|value|date|series) axis title): ?(.*)$/u;
+  /^(title|categories|legend|text size|number format|value axis|(?:category|value|date|series) axis title): ?(.*)$/u;
 /** A series line's last part `colour accent1`: the series' colour, where it has one the line names. */
 const COLOUR = /(?:^|·)\s*colour:?\s+([^·]+?)\s*$/u;
 
@@ -101,6 +102,7 @@ function chartLine(chart: ChartDraft, l: Line): boolean {
   else if (key === "legend") chart.legend = { text: value.trim(), line: l.n };
   else if (key === SIZES_KEY) chart.sizes = { text: value.trim(), line: l.n };
   else if (key === FORMAT_KEY) chart.numberFormat = { text: value.trim(), line: l.n };
+  else if (key === AXIS_KEY) chart.valueAxis = { text: value.trim(), line: l.n };
   else if (key === "categories") chart.categories = { ...splitList(value), line: l.n };
   else if (key.endsWith("axis title"))
     chart.axes.push({ axis: key.split(" ")[0] ?? "", text: lineTail(value), line: l.n });
@@ -116,6 +118,7 @@ interface ChartDraft {
   legend: ChartNode["legend"];
   sizes: ChartNode["sizes"];
   numberFormat: ChartNode["numberFormat"];
+  valueAxis: ChartNode["valueAxis"];
 }
 
 interface Draft {
@@ -223,6 +226,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
             legend: null,
             sizes: null,
             numberFormat: null,
+            valueAxis: null,
           }
         : null,
     alt: null,

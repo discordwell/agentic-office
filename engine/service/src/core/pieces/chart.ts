@@ -21,6 +21,7 @@ import {
   readChart,
   seriesColours,
   type CacheDifference,
+  type ChartAxis,
   type ChartPoints,
   type ChartRead,
 } from "../charts/index.ts";
@@ -200,16 +201,17 @@ const BARE = /^(General|0(\.0+)?)$/iu;
 /** A number this large drawn bare reads as unfinished. */
 const FIVE_DIGITS = 10_000;
 
-/** A chart whose value axis draws its numbers bare at five digits or more; null for any other piece. */
-function bareAxis(doc: OpenDocument, p: PieceModel): LookFlag | null {
-  const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
-  const x = part === undefined ? undefined : partXml(doc, part);
-  if (part === undefined || x?.ok !== true) return null;
-  const read = readChart(x.xml.tokens);
+/** The code a value axis draws its numbers in: its own, else the values'. */
+function axisCode(read: ChartRead, axis: ChartAxis): string {
+  const own = read.series[0]?.values.formatCode ?? null;
+  return axis.format === null || axis.format.linked ? (own ?? "General") : axis.format.code;
+}
+
+/** A value axis that draws its numbers bare at five digits or more. */
+function bareAxis(read: ChartRead): LookFlag | null {
   const axis = read.axes.find((a) => a.kind === "value" && !a.deleted);
   if (axis === undefined) return null;
-  const own = read.series[0]?.values.formatCode ?? null;
-  const code = axis.format === null || axis.format.linked ? (own ?? "General") : axis.format.code;
+  const code = axisCode(read, axis);
   if (!BARE.test(code.trim())) return null;
   const values = read.series.flatMap((s) =>
     s.values.points.map((v) => (typeof v === "number" ? Math.abs(v) : 0)),
@@ -220,14 +222,54 @@ function bareAxis(doc: OpenDocument, p: PieceModel): LookFlag | null {
     : { flag: "bare_axis", shows: pointText(largest, code, read.date1904) };
 }
 
-/** Each chart of the slide, a group's member among them, whose value axis draws bare numbers, by its path ("2.1"). */
-export function bareAxes(doc: OpenDocument, slide: SlideModel): ReadonlyMap<string, LookFlag> {
-  const out = new Map<string, LookFlag>();
+const BARS: ReadonlySet<string> = new Set(["barChart", "bar3DChart"]);
+/**
+ * An automatic value axis starts above zero where every value is above zero and the smallest is more than five-sixths
+ * of the largest (inference: Excel's automatic axis limits as chart writers describe them).
+ */
+const CLOSE = 5 / 6;
+
+/** A bar or column chart's value axis that starts above zero: at its own minimum, or on its own for close values. */
+function raisedAxis(read: ChartRead): LookFlag | null {
+  const bars = new Set(read.plots.flatMap((p, i) => (BARS.has(p.local) ? [i] : [])));
+  const axis = read.axes.find((a) => a.kind === "value");
+  if (bars.size === 0 || axis === undefined) return null;
+  if (axis.min !== null)
+    return axis.min > 0
+      ? {
+          flag: "axis_above_zero",
+          starts: pointText(axis.min, axisCode(read, axis), read.date1904),
+        }
+      : null;
+  const values = read.series.flatMap((s) =>
+    bars.has(s.plot) ? s.values.points.filter((v): v is number => typeof v === "number") : [],
+  );
+  const [lo, hi] = [Math.min(...values), Math.max(...values)];
+  return values.length > 0 && lo > 0 && lo > hi * CLOSE
+    ? { flag: "axis_above_zero", starts: null }
+    : null;
+}
+
+/** A chart's value axis flags: bare numbers, and bars drawn from above zero; none for any other piece. */
+function axisFlags(doc: OpenDocument, p: PieceModel): LookFlag[] {
+  const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
+  const x = part === undefined ? undefined : partXml(doc, part);
+  if (part === undefined || x?.ok !== true) return [];
+  const read = readChart(x.xml.tokens);
+  return [bareAxis(read), raisedAxis(read)].filter((f) => f !== null);
+}
+
+/** Each chart of the slide, a group's member among them, with its value axis flags, by its path ("2.1"). */
+export function chartAxisFlags(
+  doc: OpenDocument,
+  slide: SlideModel,
+): ReadonlyMap<string, readonly LookFlag[]> {
+  const out = new Map<string, readonly LookFlag[]>();
   const walk = (ps: readonly PieceModel[], base: readonly number[]): void =>
     ps.forEach((p, i) => {
       const path = [...base, i];
-      const f = bareAxis(doc, p);
-      if (f !== null) out.set(path.join("."), f);
+      const fs = axisFlags(doc, p);
+      if (fs.length > 0) out.set(path.join("."), fs);
       walk(p.children, path);
     });
   walk(slide.pieces, []);

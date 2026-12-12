@@ -50,4 +50,5 @@ export const ChartLookSchema: Schema<ChartLook> = z.strictObject({
   expect: z.string(),
   sizes: z.array(z.strictObject({ part: z.enum(CHART_TEXT_PARTS), pt: z.number() })),
   colours: z.array(z.strictObject({ series: z.string(), colour: z.string() })),
+  axis: opt(z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) })),
 });

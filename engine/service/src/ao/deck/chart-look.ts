@@ -1,12 +1,14 @@
 // What a chart's lines show of its look: the size each of its texts draws at, its own or the one it inherits, on its
 // `text size:` line, each series' colour on its series line where it is one colour the folder can name: a theme
 // colour (with "darker" or "lighter" where shaded) or six hex digits, and its number format on its `number format:`
-// line. A save writes each.
+// line, and where its value axis starts and ends on its `value axis:` line where the file sets either. A save writes
+// each.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { chartTextSizes, readChart, valueFormatsOf } from "../../core/charts/index.ts";
 import { partXml } from "../../core/opc/index.ts";
 import { chartColours } from "../../core/pieces/chart.ts";
 import type { PieceModel } from "../../core/pml/index.ts";
+import { axisText } from "./parse-line.ts";
 
 export interface ChartLook {
   /** The `text size:` line's value, "title 18 pt · value axis 10 pt"; "" for a chart with no text. */
@@ -18,6 +20,8 @@ export interface ChartLook {
    * draw in another, "General · value axis #,##0"; "" for General throughout.
    */
   readonly format: string;
+  /** The `value axis:` line's value, `0 to auto`; "" where the application sets both ends, or it has no value axis. */
+  readonly axis: string;
 }
 
 const NAMED =
@@ -43,5 +47,10 @@ export function chartLookOf(doc: OpenDocument, p: PieceModel): ChartLook | null 
   const format = [f.own, ...other("value axis", f.axis), ...other("data labels", f.labels)].join(
     " · ",
   );
-  return { sizes, colours, format: format === "General" ? "" : format };
+  const value = read.axes.find((a) => a.kind === "value");
+  const axis =
+    value === undefined || (value.min === null && value.max === null)
+      ? ""
+      : axisText(value.min, value.max);
+  return { sizes, colours, format: format === "General" ? "" : format, axis };
 }

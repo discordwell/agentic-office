@@ -1,12 +1,14 @@
-// chart_look: a chart's text sizes and its series' colours, written in the chart's own part as PowerPoint writes them:
-// a size on each element of its part (core/charts/text-sizes.ts), a series' colour as its own fill, a line's in its
-// a:ln, a theme colour as a scheme colour so it follows the theme. A part the chart does not draw or a series it does
-// not hold is refused with what it has, and so is a series' colour where a plot draws one per point.
+// chart_look: a chart's text sizes, its series' colours and its value axis's ends, written in the chart's own part as
+// PowerPoint writes them: a size on each element of its part (core/charts/text-sizes.ts), a series' colour as its own
+// fill, a line's in its a:ln, a theme colour as a scheme colour so it follows the theme, an end as c:min or c:max in
+// the axis's c:scaling. A part the chart does not draw or a series it does not hold is refused with what it has, and
+// so is a series' colour where a plot draws one per point.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { ChartTextPart, DeckChartOp, OpId } from "@agentic-office/types";
 import {
   A,
   boundPrefix,
+  CHART,
   chartTextSizes,
   keptColour,
   LINE_PLOTS,
@@ -16,7 +18,8 @@ import {
 } from "../charts/index.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { tagName } from "../xml/access.ts";
+import { kid } from "../sml/xml.ts";
+import { elementRange, tagName } from "../xml/access.ts";
 import { chartClash, chartOf, chartUnit } from "./chart-words.ts";
 import { mismatch, pieceExpectOk, pieceLabels } from "./expect.ts";
 import { wrongUnit } from "./target.ts";
@@ -94,6 +97,39 @@ function colourSplices(
   return out;
 }
 
+/**
+ * The value axis's c:scaling with the ends the op asks for, its other children kept, in the schema's order (logBase,
+ * orientation, max, min); none where it has those ends now.
+ */
+function axisSplices(
+  t: XmlTokens,
+  read: ChartRead,
+  op: LookOp,
+  index: number,
+): XmlSplice[] | RefusalReason {
+  if (op.axis === undefined) return [];
+  const axis = read.axes.find((a) => a.kind === "value");
+  if (axis === undefined)
+    return invalid(`ops[${index}].valueAxis`, "the chart draws no value axis", "a chart with one");
+  if (axis.min === op.axis.min && axis.max === op.axis.max) return [];
+  const scaling = kid(t, axis.el, "scaling", CHART);
+  const c = tagName(t, axis.el).replace(/[^:]*$/u, "");
+  const kept = (name: string): string => {
+    const k = scaling === undefined ? undefined : kid(t, scaling, name, CHART);
+    if (k === undefined) return "";
+    const r = elementRange(t, k);
+    return t.source.slice(r.from, r.to);
+  };
+  const end = (name: string, v: number | null): string =>
+    v === null ? "" : `<${c}${name} val="${v}"/>`;
+  const orientation = kept("orientation") || `<${c}orientation val="minMax"/>`;
+  const xml = `<${c}scaling>${kept("logBase")}${orientation}${end("max", op.axis.max)}${end("min", op.axis.min)}${kept("extLst")}</${c}scaling>`;
+  if (scaling !== undefined) return [{ ...elementRange(t, scaling), text: xml }];
+  const id = kid(t, axis.el, "axId", CHART);
+  const at = id === undefined ? (t.start[axis.el + 1] ?? 0) : elementRange(t, id).to;
+  return [{ from: at, to: at, text: xml }];
+}
+
 export function planChartLook(
   w: DeckWork,
   op: LookOp,
@@ -119,11 +155,13 @@ export function planChartLook(
   if (!Array.isArray(sizes)) return sizes;
   const colours = colourSplices(t, chart.read, op, index);
   if (!Array.isArray(colours)) return colours;
-  if (sizes.length + colours.length === 0)
+  const axis = axisSplices(t, chart.read, op, index);
+  if (!Array.isArray(axis)) return axis;
+  if (sizes.length + colours.length + axis.length === 0)
     return { code: "no_change", index, why: "already_formatted" };
   const clash = chartClash(w, chart.part, "look", index, op.anchor);
   if (clash !== null) return clash;
-  for (const s of [...sizes, ...colours]) w.plan.splice(chart.part, s);
+  for (const s of [...sizes, ...colours, ...axis]) w.plan.splice(chart.part, s);
   w.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
   return null;
 }
