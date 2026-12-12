@@ -1,7 +1,7 @@
 // Where a bundled ao finds its worker modules and PDFium's WebAssembly (bundle.ts rewrites each `new URL` of a
 // worker or a WebAssembly file to aoAsset). Beside the bundle they are files next to ao.mjs. Inside the single
 // executable they are its assets, written once to ao's folder under the build's name, since a worker starts from a
-// file and the worker host reads its files from disk. Only the bundle and its test import this module.
+// file and the worker host reads its files from disk. The bundle, its test and sessions.ts (ao's folder) import it.
 import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAsset, getAssetKeys, getRawAsset, isSea } from "node:sea";
@@ -38,18 +38,24 @@ function usable(dir: string): boolean {
 }
 
 /**
- * ao's folder, as the launcher chooses it: its choice (AO_DATA), else the first usable of CLAUDE_PLUGIN_DATA, the
- * user's cache folder, and one of this user's in the temporary folder.
+ * The folders ao may keep its files in, in the launcher's order: its choice (AO_DATA), CLAUDE_PLUGIN_DATA, the user's
+ * cache folder, and one of this user's in the temporary folder. A command run by Claude Code's Bash tool has no
+ * CLAUDE_PLUGIN_DATA, and a hook or ao mcp has it, so their choices can differ.
  */
-export function aoData(env: NodeJS.ProcessEnv): string {
+export function aoFolders(env: NodeJS.ProcessEnv): string[] {
   const home = named(env, "HOME");
   const cache = named(env, "XDG_CACHE_HOME") ?? (home === null ? null : join(home, ".cache"));
-  const tried = [
+  return [
     named(env, "AO_DATA"),
     named(env, "CLAUDE_PLUGIN_DATA"),
     cache === null ? null : join(cache, "agentic-office"),
     join(named(env, "TMPDIR") ?? "/tmp", `agentic-office-${String(process.getuid?.())}`),
   ].filter((d) => d !== null);
+}
+
+/** ao's folder, as the launcher chooses it: the first usable of aoFolders. */
+export function aoData(env: NodeJS.ProcessEnv): string {
+  const tried = aoFolders(env);
   const dir = tried.find(usable);
   if (dir === undefined) throw new Error(`ao: none of ${tried.join(", ")} can be written`);
   return dir;

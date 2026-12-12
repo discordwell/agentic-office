@@ -184,10 +184,15 @@ export function aoServer(env: NodeJS.ProcessEnv): AoServer {
     const path = typeof args["path"] === "string" ? args["path"] : null;
     if (path === null || path === "") return verbCall(name, args);
     const box: { answer?: McpAnswer } = {};
-    const s = await withStore(name, path, async () => {
-      box.answer = await verbCall(name, args);
-      return { exit: box.answer.isError ? 2 : 0, text: box.answer.text };
-    });
+    const s = await withStore(
+      name,
+      path,
+      async () => {
+        box.answer = await verbCall(name, args);
+        return { exit: box.answer.isError ? 2 : 0, text: box.answer.text };
+      },
+      env,
+    );
     // No answer of the verb's: the host's store refused the save, and withStore's words are the answer.
     return box.answer ?? said(s);
   };

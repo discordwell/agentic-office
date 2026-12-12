@@ -24,6 +24,7 @@ import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoNew } from "./new.ts";
 import { aoPending } from "./pending.ts";
 import { savedWhole } from "./save-whole.ts";
+import { noteSession, sessionId } from "./sessions.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
@@ -44,7 +45,7 @@ export const USAGE: string = [
   "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
   "       ao find <file.pptx> <words>                         every place a deck holds the words: the folder's lines, then its charts' data and workbooks, properties and other parts",
   "       ao close <file> [--discard]                         remove the folder; refused while it holds edits no save took",
-  "       ao pending [<folder>] [--saving]                    name each document under the folder (the current one if none) that an ao command saves now, and, but with --saving, each whose folder holds edits no save took; exit 1 when one is named",
+  "       ao pending [--session <id>] [--saving]              name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took; exit 1 when one is named",
   "       ao mcp    serve these over MCP on standard input and output",
   "A Word file's edits are tracked when it tracks changes or --track was given, as <name> (\"Agent\" unless --author names one); else written directly. A deck's are written directly. A PDF's are written as a new revision, its notes under <name>.",
   "The folder's guide is <file>.ao/README.md, which open prints. --fresh lays the folder out anew from the file and drops edits no save took.",
@@ -62,7 +63,7 @@ const TAKES: Readonly<Record<string, readonly string[]>> = {
   look: ["out", "sheet", "range", "pages", "zoom", "near"],
   close: ["discard"],
   find: [],
-  pending: ["saving"],
+  pending: ["saving", "session"],
 };
 
 /** `limit`: the call's, from its start unless the command line gives the process's (limit.ts). */
@@ -91,6 +92,7 @@ export async function runAo(
         zoom: { type: "string" },
         near: { type: "string" },
         saving: { type: "boolean" },
+        session: { type: "string" },
       },
     });
   } catch {
@@ -103,8 +105,14 @@ export async function runAo(
     return /\.pptx$/iu.test(file)
       ? deckFind(file, rest.join(" "))
       : { exit: 2, text: `ao find: it searches a deck, and ${file} is not one` };
-  if (verb === "pending" && rest.length === 0 && given.every((flag) => flag === "saving"))
-    return aoPending(file ?? ".", parsed.values.saving === true);
+  if (verb === "pending")
+    return file === undefined && given.every((f) => f === "saving" || f === "session")
+      ? aoPending(
+          sessionId(parsed.values.session ?? env["CLAUDE_CODE_SESSION_ID"]),
+          parsed.values.saving === true,
+          env,
+        )
+      : usage;
   if (verb === undefined || file === undefined || rest.length > 0 || takes === undefined)
     return usage;
   if (!given.every((flag) => takes.includes(flag))) return usage;
@@ -125,26 +133,36 @@ export async function runAo(
   const twin =
     verb === "open"
       ? await twinOpen(file, limit, (copy) =>
-          withStore(verb, copy, () => byFormat({ ...call, file: copy }, parsed.values, env, limit)),
+          withStore(
+            verb,
+            copy,
+            () => byFormat({ ...call, file: copy }, parsed.values, env, limit),
+            env,
+          ),
         )
       : null;
-  return twin ?? withStore(verb, file, () => byFormat(call, parsed.values, env, limit));
+  return twin ?? withStore(verb, file, () => byFormat(call, parsed.values, env, limit), env);
 }
+
+/** The verbs that make a file one of the command's Claude Code session's (sessions.ts). */
+const WORKS = new Set(["open", "save", "undo"]);
 
 /**
  * One verb on a file that may stand for a file of a store the host supplies: the host learns the path, the working
- * copy is brought to the store's head, a save or an undo is marked while it runs (ended.ts), a save is whole or
- * nothing (save-whole.ts), a save the store refuses is answered with its reason (exit 1), and the host measures the
- * command. The command line and ao mcp both run a verb so.
+ * copy is brought to the store's head, the file goes in the record of the command's session (sessions.ts), a save or
+ * an undo is marked while it runs (ended.ts), a save is whole or nothing (save-whole.ts), a save the store refuses is
+ * answered with its reason (exit 1), and the host measures the command. The command line and ao mcp both run a verb so.
  */
 export async function withStore(
   verb: string,
   file: string,
   work: () => Promise<Said>,
+  env: NodeJS.ProcessEnv,
 ): Promise<Said> {
   const abs = pathsOf(file).file;
   const start = performance.now();
   let said: Said;
+  if (WORKS.has(verb)) noteSession(abs, env);
   try {
     await aoHost().ready([abs]);
     await pulled(abs);
@@ -184,6 +202,7 @@ export async function newIn(
     ? await deckNew(file, like, asked.author, env)
     : await aoNew(file, like, asked);
   if (made.exit !== 0 || !existsSync(abs)) return made;
+  noteSession(abs, env);
   const refused = await aoHost().made(abs, new Uint8Array(readFileSync(abs)));
   if (refused === null) return made;
   rmSync(pathsOf(abs).folder, { recursive: true, force: true });

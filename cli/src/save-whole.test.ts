@@ -22,10 +22,15 @@ describe("a save that stops on an error after it wrote", () => {
     await ao("open", file);
     edit(file, 3, TITLE, (l) => `${l} for the spring`);
     const mine = readFileSync(slidePath(file, 3), "utf8");
-    const stopped = withStore("save", file, async () => {
-      await deckSave(file, null, NO_RENDERER);
-      throw new Error("a fault after the write");
-    });
+    const stopped = withStore(
+      "save",
+      file,
+      async () => {
+        await deckSave(file, null, NO_RENDERER);
+        throw new Error("a fault after the write");
+      },
+      {},
+    );
     await expect(stopped).rejects.toThrow(/put back as they were before the save/u);
     const same = Buffer.compare(was, readFileSync(file));
     const folder = readFileSync(slidePath(file, 3), "utf8") === mine;
