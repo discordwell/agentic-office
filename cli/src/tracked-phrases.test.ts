@@ -1,10 +1,11 @@
 // A tracked redline reads like a person's: changed words close together in one phrase are one deletion and one
-// insertion of that phrase (a kept stretch of fewer than three words between two changes goes with them), and a
-// paragraph that is itself a tracked insertion carries no tracked formatting change of its own.
+// insertion of that phrase (a kept stretch of fewer than three words between two changes goes with them, when it is
+// plain text in the look of its neighbours and holds nothing else), and a paragraph that is itself a tracked
+// insertion carries no tracked formatting change of its own.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, inserted, removeCopies } from "./testing/files.ts";
-import { mainXml, wordFile } from "./testing/word.ts";
+import { mainXml, withComments, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -69,6 +70,95 @@ describe("a tracked replacement", () => {
     }).toEqual({
       near: { del: ["two boxes by road"], ins: ["four boxes by rail"] },
       far: { del: ["two", "road"], ins: ["four", "rail"] },
+    });
+  });
+});
+
+const t = (text: string, rPr = ""): string =>
+  `<w:r>${rPr === "" ? "" : `<w:rPr>${rPr}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+const OTHER = 'w:author="Rui Costa" w:date="2026-10-05T08:00:00Z"';
+/** "Water the beds on Monday first noon each day." with the kept word "first" held as each case says. */
+const GAPS: readonly (readonly [string, string, RegExp])[] = [
+  ["bold", t("first", "<w:b/>"), /<w:rPr><w:b\/><\/w:rPr><w:t[^>]*>first</u],
+  [
+    "in a colour",
+    t("first", '<w:color w:val="2E75B6"/>'),
+    /<w:color w:val="2E75B6"\/><\/w:rPr><w:t[^>]*>first</u,
+  ],
+  [
+    "a link",
+    `<w:hyperlink w:anchor="beds">${t("first")}</w:hyperlink>`,
+    /<w:hyperlink w:anchor="beds">(?:(?!<\/w:hyperlink>).)*<w:t[^>]*>first</u,
+  ],
+  [
+    "a comment's anchor",
+    `<w:commentRangeStart w:id="7"/>${t("first")}<w:commentRangeEnd w:id="7"/><w:r><w:commentReference w:id="7"/></w:r>`,
+    /<w:commentRangeStart [^>]*\/>(?:(?!<w:commentRangeEnd).)*>first<\/w:t>/u,
+  ],
+  [
+    "a bookmark",
+    `<w:bookmarkStart w:id="3" w:name="beds"/>${t("first")}<w:bookmarkEnd w:id="3"/>`,
+    /<w:bookmarkStart [^>]*w:name="beds"\/>(?:(?!<w:bookmarkEnd).)*>first<\/w:t>/u,
+  ],
+  [
+    "another author's insertion",
+    `<w:ins w:id="40" ${OTHER}>${t("first")}</w:ins>`,
+    /<w:ins [^>]*w:author="Rui Costa"[^>]*>(?:(?!<\/w:ins>).)*<w:t[^>]*>first</u,
+  ],
+];
+
+/** The agent's own deletions' and insertions' text in a paragraph, in order, one per span Word shows as one. */
+const agents = (p: string): { del: string[]; ins: string[] } =>
+  changes(
+    p
+      .replace(/<w:(ins|del) [^>]*w:author="(?!Agent")[^"]*"[^>]*>.*?<\/w:\1>/gu, "")
+      .replace(/<\/w:(ins|del)><w:\1 [^>]*w:author="Agent"[^>]*>/gu, ""),
+  );
+
+describe("a tracked replacement around a word that holds more than plain text", () => {
+  it.each(GAPS)(
+    "tracks the changes beside a word %s word by word, and keeps the word as it was",
+    async (_what, gap, holds) => {
+      const file = wordFile(
+        "Beds.docx",
+        `<w:p>${t("Water the beds on Monday ")}${gap}${t(" noon each day.")}</w:p>`,
+      );
+      withComments(
+        file,
+        `<w:comment w:id="7" ${OTHER} w:initials="RC"><w:p>${t("Which tap?")}</w:p></w:comment>`,
+      );
+      await runAo(["open", file, "--track"], {});
+      editBody(file, (lines) =>
+        lines.map((l) =>
+          l.includes("Water") ? l.replace("Monday", "Friday").replace(" noon", " dusk") : l,
+        ),
+      );
+      const saved = await runAo(["save", file], {});
+      const p = paragraphWith(file, "Water the beds");
+      expect({ exit: saved.exit, changes: agents(p), holds: holds.test(p) }).toEqual({
+        exit: 0,
+        changes: { del: ["Monday", "noon"], ins: ["Friday", "dusk"] },
+        holds: true,
+      });
+    },
+  );
+
+  it("joins the changes over plain text in the look of its neighbours, though split into runs", async () => {
+    const look = '<w:color w:val="2E75B6"/>';
+    const file = wordFile(
+      "Beds.docx",
+      `<w:p>${t("Water the beds on Monday ", look)}${t("first", look)}${t(" noon each day.", look)}</w:p>`,
+    );
+    await runAo(["open", file, "--track"], {});
+    editBody(file, (lines) =>
+      lines.map((l) =>
+        l.includes("Water") ? l.replace("Monday", "Friday").replace(" noon", " dusk") : l,
+      ),
+    );
+    const saved = await runAo(["save", file], {});
+    expect({ exit: saved.exit, changes: agents(paragraphWith(file, "Water the beds")) }).toEqual({
+      exit: 0,
+      changes: { del: ["Monday first noon"], ins: ["Friday first dusk"] },
     });
   });
 });

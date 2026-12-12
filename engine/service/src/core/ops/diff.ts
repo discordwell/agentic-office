@@ -236,21 +236,36 @@ const PHRASE_GAP = 3;
 /** What a phrase is never retyped across: an object, a line break or a paragraph break. */
 const FIXED = (t: string): boolean => isAtom(t) || t === "↵" || t === "￿";
 
+/** A span of text: offsets from..to. */
+export interface Span {
+  readonly from: number;
+  readonly to: number;
+}
+/**
+ * Whether a phrase may be retyped over `doc`, the block's text from the start of the change it joins to the end of the
+ * change after the kept stretch `given` (offsets in the replacement): the document's own test (phrase-span.ts).
+ */
+export type Joinable = (doc: Span, given: Span) => boolean;
+
 /**
  * The pairs less each kept stretch that has a change before and after it, fewer than PHRASE_GAP words and nothing
- * FIXED: changed words close together in one phrase become one deletion and one insertion of that phrase, as a person
- * retypes it, not a word-by-word patchwork. A default for tracked changes; without it a change is tracked word by word.
+ * FIXED, where `joinable` lets the phrase be retyped: changed words close together in one phrase become one deletion
+ * and one insertion of that phrase, as a person retypes it, not a word-by-word patchwork. A default for tracked
+ * changes; without it a change is tracked word by word.
  */
 function phrasesJoined(
   pairs: readonly [number, number][],
   a: readonly Token[],
   b: readonly Token[],
+  base: number,
+  joinable: Joinable,
 ): [number, number][] {
   const out: [number, number][] = [];
   const next = (x: number): boolean => {
     const [p, q] = [pairs[x], pairs[x + 1]];
     return p !== undefined && q !== undefined && q[0] === p[0] + 1 && q[1] === p[1] + 1;
   };
+  const end = (t: Token | undefined): number => (t === undefined ? 0 : t.at + t.text.length);
   let k = 0;
   while (k < pairs.length) {
     let e = k;
@@ -260,11 +275,17 @@ function phrasesJoined(
     const [pi, pj] = pairs[k - 1] ?? [-1, -1];
     const [ni, nj] = pairs[e + 1] ?? [a.length, b.length];
     const run = a.slice(i0, i1 + 1).map((t) => t.text);
+    // The joined change starts after the last pair kept, so a chain of joins is tested over all it retypes.
+    const from = a[(out.at(-1)?.[0] ?? -1) + 1]?.at ?? 0;
     const inside =
       (i0 - pi > 1 || j0 - pj > 1) &&
       (ni - i1 > 1 || nj - j1 > 1) &&
       run.filter(isWord).length < PHRASE_GAP &&
-      !run.some(FIXED);
+      !run.some(FIXED) &&
+      joinable(
+        { from: base + from, to: base + end(a[ni - 1]) },
+        { from: b[j0]?.at ?? 0, to: end(b[j1]) },
+      );
     if (!inside) out.push(...pairs.slice(k, e + 1));
     k = e + 1;
   }
@@ -296,20 +317,22 @@ function spaceEdgesKept(
 /**
  * The regions that turn `docText` (the span of the document, at offset `base` in its block) into `replace`, and the
  * words kept between them. Equal words are kept as the document has them; folding decides equality unless `exact`.
- * `phrases`: changed words close together go as one phrase (phrasesJoined), as a tracked change reads best.
+ * `joinable`: changed words close together go as one phrase where it allows (phrasesJoined), as a tracked change reads
+ * best.
  */
 export function wordDiff(
   docText: string,
   base: number,
   replace: string,
   exact: boolean,
-  phrases = false,
+  joinable: Joinable | null = null,
 ): { readonly regions: Region[]; readonly kept: Kept[] } {
   const a = tokenize(docText);
   const b = tokenize(replace);
   const eq = equalFn(exact);
   const whole = wordsWhole(pairsOf(a, b, eq), a, b);
-  const pairs = spacesJoined(phrases ? phrasesJoined(whole, a, b) : whole, a, b);
+  const joined = joinable === null ? whole : phrasesJoined(whole, a, b, base, joinable);
+  const pairs = spacesJoined(joined, a, b);
   const out: Region[] = [];
   const kept: Kept[] = [];
   let i = 0;

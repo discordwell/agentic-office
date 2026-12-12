@@ -306,3 +306,37 @@ export function editStyles(file: string, edit: (xml: string) => string): void {
 /** The Word file on disk with these w:style elements added to its styles part. */
 export const withStyles = (file: string, styles: string): void =>
   editStyles(file, (xml) => xml.replace("</w:styles>", `${styles}</w:styles>`));
+
+/** Adds to the file on disk a comments part of these w:comment elements, as Word writes one. */
+export function withComments(file: string, comments: string): void {
+  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
+  if (!opened.ok) throw new Error(opened.refusal.detail);
+  const doc = opened.doc;
+  const part = mainDocumentPart(doc);
+  const dir = part.slice(0, part.lastIndexOf("/"));
+  const rels = `${dir}/_rels/document.xml.rels` as PartName;
+  const r = replaceParts(doc, [
+    {
+      part: `${dir}/comments.xml` as PartName,
+      text: `${XML_DECLARATION}<w:comments ${NS}>${comments}</w:comments>`,
+    },
+    {
+      part: rels,
+      text: added(
+        doc,
+        rels,
+        '<Relationship Id="rIdComments1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>',
+      ),
+    },
+    {
+      part: CONTENT_TYPES_PART,
+      text: added(
+        doc,
+        CONTENT_TYPES_PART,
+        `<Override PartName="${dir}/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>`,
+      ),
+    },
+  ]);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  writeFileSync(file, savePackage(r.doc));
+}
