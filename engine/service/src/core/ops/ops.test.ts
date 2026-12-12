@@ -5,10 +5,41 @@ import { describe, expect, test } from "vitest";
 import { verifyEffect } from "../guard/index.ts";
 import { acceptRevisions, rejectRevisions } from "../revisions/write/index.ts";
 import { p, r } from "../wml/docx.fixture.ts";
+import { pick, random } from "../wml/seeded.fixture.ts";
 import { anchorOf, apply, applied, mainXml, open, reopen, texts } from "./ops.fixture.ts";
 
 const body = (...paragraphs: string[]): string => paragraphs.join("");
 const words = (state: Parameters<typeof texts>[0]): string[] => texts(state).map((b) => b.text);
+
+const OLD_WORDS = ["fennel", "wicker", "marlin", "tundra", "basalt", "nimbus", "garnet", "pewter"];
+const NEW_WORDS = ["lichen", "thistle", "quartz", "falcon", "ochre", "maple", "40"];
+const LOOKS = ["", "<w:b/>", '<w:color w:val="7A3E9D"/>'];
+const SEEDS = 120;
+
+/**
+ * Seed `seed`'s paragraph, in one run or cut anywhere, inside a word too, into up to three runs of one look, and its
+ * edit: two or three changed words, each one or two kept words after the one before.
+ */
+function drawnEdit(seed: number) {
+  const rnd = random(seed);
+  const words = Array.from({ length: 6 + Math.floor(rnd() * 5) }, () => pick(rnd, OLD_WORDS));
+  const text = `${words.join(" ")}.`;
+  const look = pick(rnd, LOOKS);
+  const cuts = Array.from(
+    { length: Math.floor(rnd() * 3) },
+    () => 1 + Math.floor(rnd() * (text.length - 1)),
+  );
+  const at = [0, ...new Set(cuts.sort((a, b) => a - b)), text.length];
+  const runs = at.slice(1).map((to, k) => r(text.slice(at[k] ?? 0, to), look));
+  const want = 2 + Math.floor(rnd() * 2);
+  const changed = [...words];
+  let changes = 0;
+  for (let w = Math.floor(rnd() * 3); changes < want && w < words.length; changes++) {
+    changed[w] = pick(rnd, NEW_WORDS);
+    w += 2 + Math.floor(rnd() * 2);
+  }
+  return { runs, text, replace: `${changed.join(" ")}.`, changes };
+}
 
 describe("replace_text", () => {
   test("changed words a short gap apart become one deletion and one insertion of their phrase, with ids above every id in the package", () => {
@@ -83,6 +114,24 @@ describe("replace_text", () => {
     expect(mainXml(direct.next)).toContain(
       '<w:rPr><w:b/></w:rPr><w:t xml:space="preserve">$5.40</w:t>',
     );
+  });
+
+  test("direct mode writes tracked mode's bytes accepted where changes one or two kept words apart join, in one run or across runs of one look", () => {
+    const differ: string[] = [];
+    let phrases = 0;
+    for (let seed = 0; seed < SEEDS; seed++) {
+      const { runs, text, replace, changes } = drawnEdit(seed);
+      const base = open({ body: body(p(...runs), p(r("Next."))) });
+      const op: DocOp = { op: "replace_text", anchor: anchorOf(base, text), expect: text, replace };
+      const tracked = applied(base, [op]);
+      const accepted = mainXml(acceptRevisions(tracked.next, tracked.effect.revisions));
+      if (mainXml(applied(base, [op], "direct").next) !== accepted)
+        differ.push(`seed ${seed}: ${runs.join("")} to ${replace}`);
+      if ((mainXml(tracked.next).match(/<w:ins /gu) ?? []).length < changes) phrases++;
+    }
+    expect(differ).toEqual([]);
+    // The draws are what the rule is about: most seeds' changes are tracked as one phrase.
+    expect(phrases).toBeGreaterThan(SEEDS / 2);
   });
 
   test("text inside a hyperlink and across split runs is replaced in place", () => {

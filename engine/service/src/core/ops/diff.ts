@@ -250,8 +250,8 @@ export type Joinable = (doc: Span, given: Span) => boolean;
 /**
  * The pairs less each kept stretch that has a change before and after it, fewer than PHRASE_GAP words and nothing
  * FIXED, where `joinable` lets the phrase be retyped: changed words close together in one phrase become one deletion
- * and one insertion of that phrase, as a person retypes it, not a word-by-word patchwork. A default for tracked
- * changes; without it a change is tracked word by word.
+ * and one insertion of that phrase, as a person retypes it, not a word-by-word patchwork. Direct mode takes the same
+ * regions, so it writes what accepting the tracked phrase gives.
  */
 function phrasesJoined(
   pairs: readonly [number, number][],
@@ -317,8 +317,7 @@ function spaceEdgesKept(
 /**
  * The regions that turn `docText` (the span of the document, at offset `base` in its block) into `replace`, and the
  * words kept between them. Equal words are kept as the document has them; folding decides equality unless `exact`.
- * `joinable`: changed words close together go as one phrase where it allows (phrasesJoined), as a tracked change reads
- * best.
+ * `joinable`: changed words close together go as one phrase where it allows (phrasesJoined).
  */
 export function wordDiff(
   docText: string,

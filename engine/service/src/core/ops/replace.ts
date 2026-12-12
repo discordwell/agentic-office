@@ -344,10 +344,10 @@ export function resolveReplace(
       breakProblem(c, t, para.value, layout, regions, joined, index);
     return problem === null ? found(regions) : refuse(problem);
   };
-  // A tracked change goes by phrases over plain text (phrase-span.ts), or word by word where a phrase would cross
-  // what a region may not touch.
-  const byPhrase = c.tracked === true ? regionsBy(phraseJoinable(c, t, layout, op.marks)) : null;
-  const planned = byPhrase?.ok === true ? byPhrase : regionsBy(null);
+  // One plan for both modes, so direct mode writes what accepting the tracked changes gives: by phrases over plain
+  // text (phrase-span.ts), or word by word where a phrase would cross what a region may not touch.
+  const byPhrase = regionsBy(phraseJoinable(c, t, layout, op.marks));
+  const planned = byPhrase.ok ? byPhrase : regionsBy(null);
   if (!planned.ok) return planned;
   const regions = planned.value;
   const again = reapplies(t, layout.text, applyRegions(layout.text, regions), displaced);

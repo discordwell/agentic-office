@@ -1,4 +1,4 @@
-// Where changes close together may be retyped as one tracked phrase: only over plain text of one look that holds
+// Where changes close together may be retyped as one phrase: only over plain text of one look that holds
 // nothing else, so the phrase's deletion and insertion lose no anchor, link, field, note, look or other change.
 import type { MarkSpan } from "@agentic-office/types";
 import { child, type Named } from "../wml/index.ts";
@@ -32,9 +32,9 @@ function onlyPlain(n: Named, first: number, last: number): boolean {
 }
 
 /**
- * The test a tracked replacement's phrases take (diff.ts Joinable): the document's text over the span is plain text
- * of one look in runs of a paragraph itself, with no tracked change, link, field, control, comment anchor or bookmark
- * among them, and the agent marked none of the kept words; else its changes go word by word.
+ * The test a replacement's phrases take in both modes (diff.ts Joinable): the document's text over the span is plain
+ * text of one look in runs of a paragraph itself, with no tracked change, link, field, control, comment anchor or
+ * bookmark among them, and the agent marked none of the kept words; else its changes go word by word.
  */
 export function phraseJoinable(
   c: Context,

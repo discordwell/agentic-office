@@ -243,7 +243,6 @@ export function applyNumbered(
     parts: applyParts(ctx),
     literal: ctx.policy.literalText === true,
     drops: ctx.policy.dropBlocks === true,
-    tracked: ctx.mode === "tracked",
     ...(ctx.words === undefined ? {} : { words: ctx.words }),
   };
   const planned = planBatch(c, ops, ctx);
