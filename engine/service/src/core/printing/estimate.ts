@@ -176,13 +176,20 @@ function extentOf(model: WorkbookModel, sheet: SheetModel): Extent {
   };
 }
 
-/** Columns `left` to `right` laid onto pages `room` points wide at `scale`. */
+/**
+ * Columns `left` to `right` laid onto pages `room` points wide at `scale`; every page after the first prints the
+ * repeated columns at its left first.
+ */
 function acrossOf(
   sheet: SheetModel,
   [left, right]: readonly [number, number],
   room: number,
   scale: number,
 ): PrintEstimate["across"] {
+  const t = sheet.print.titleCols;
+  let titles = 0;
+  if (t !== null) for (let c = t.first; c <= t.last; c++) titles += columnPoints(sheet, c);
+  titles = (titles * scale) / 100;
   const out: { first: number; last: number }[] = [];
   let used = 0;
   for (let col = left; col <= right; col++) {
@@ -190,7 +197,7 @@ function acrossOf(
     const last = out.at(-1);
     if (last === undefined || used + w > room + 0.01) {
       out.push({ first: col, last: col });
-      used = w;
+      used = (last === undefined ? 0 : titles) + w;
     } else {
       last.last = col;
       used += w;

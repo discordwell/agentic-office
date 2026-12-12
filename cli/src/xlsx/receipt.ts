@@ -2,7 +2,7 @@
 // reason; every cell that now shows an error, and each that showed nothing and now shows a value in a gap a fill
 // wrote (appeared.ts); what an insert or a delete moved; text and numbers that print cut off now and did not
 // before; and what else the save did, each under its own heading. Short for a small edit.
-import { printPagesText } from "@agentic-office/contracts";
+import { FAINT, printPagesText, type PrintPages } from "@agentic-office/contracts";
 import { printPagesOf } from "@agentic-office/service/core/printing";
 import { narrowColumns } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
@@ -206,9 +206,32 @@ function noValueLine(x: ReceiptInput, facts: Facts): string | null {
   return `${now.count} formula ${now.count === 1 ? "cell holds" : "cells hold"} no stored value now: ${areas}${because}. Excel works them out when it opens the file; a viewer that does not recalculate shows them empty.`;
 }
 
+/** The columns that tell a sheet's rows apart in print, in book.md's words: those frozen at its left, else its first. */
+function keyColumns(s: SheetModel): string {
+  const n = Math.max(1, s.frozen?.cols ?? 0);
+  return n === 1 ? "column A" : `columns A to ${columnLetters(n)}`;
+}
+
+/**
+ * How a sheet that prints more than one page across, with no column repeated at the left of the pages after the
+ * first, reads on paper: one page wide at the scale that comes to, turned when that scale is faint, or its key
+ * columns repeated on each page. null where it prints one page across, repeats columns, or text sets its width.
+ */
+function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): string | null {
+  if (now.wide === 1 || now.left !== undefined || now.spill !== null) return null;
+  const fit = (landscape: boolean): PrintPages =>
+    printPagesOf(after, { ...s, print: { ...s.print, fitWidth: true, landscape } });
+  const one = fit(s.print.landscape);
+  const turned = !s.print.landscape && one.scale < FAINT ? fit(true) : null;
+  const wide = turned === null ? "` · one page wide`" : "` · one page wide · landscape`";
+  const key = keyColumns(s);
+  return `${s.name} prints its rows across ${now.wide} pages, and only the first shows ${key}: ${wide} on its line in book.md prints it one page across at about ${(turned ?? one).scale}%, or \` · prints ${key} at the left of each page\` repeats ${key} on each page`;
+}
+
 /**
  * Each sheet the save wrote that now prints more pages across, or a page of nothing, where no print set-up said so:
- * else only ao look shows it, often after the folder is closed.
+ * else only ao look shows it, often after the folder is closed. A sheet the save wrote that prints more than one page
+ * across with nothing to tell its rows apart on the later pages is named with how to print it readably.
  */
 function printsMore(x: ReceiptInput, said: readonly string[]): string[] {
   const wrote = new Set(
@@ -217,11 +240,17 @@ function printsMore(x: ReceiptInput, said: readonly string[]): string[] {
   return x.after.sheets.flatMap((s) => {
     const b = x.before.sheets.find((y) => y.name === s.name);
     if (s.kind !== "worksheet" || b === undefined || !wrote.has(s.name)) return [];
-    if (said.some((l) => l.startsWith(`${s.name} `))) return [];
     const [was, now] = [printPagesOf(x.before, b), printPagesOf(x.after, s)];
-    if (now.wide <= was.wide && (now.blank === undefined || was.blank !== undefined)) return [];
+    const readable = readableLine(x.after, s, now);
+    const more = now.wide > was.wide || (now.blank !== undefined && was.blank === undefined);
+    const told = said.some((l) => l.startsWith(`${s.name} `));
     return [
-      `${s.name} ${printPagesText(now)}; before this save, ${was.wide} wide and ${was.tall} tall`,
+      ...(told || !more
+        ? []
+        : [
+            `${s.name} ${printPagesText(now)}; before this save, ${was.wide} wide and ${was.tall} tall`,
+          ]),
+      ...(readable === null ? [] : [readable]),
     ];
   });
 }

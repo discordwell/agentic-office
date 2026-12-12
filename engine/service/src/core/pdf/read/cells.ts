@@ -10,7 +10,7 @@ export const SLACK = 1.6;
 const THIN = 3;
 
 /** A line along one axis: `at` across it, from `from` to `to` along it. */
-interface Seg {
+export interface Seg {
   at: number;
   from: number;
   to: number;
@@ -30,7 +30,8 @@ function joined(segs: readonly Seg[]): Seg[] {
   return out;
 }
 
-function segmentsOf(strokes: readonly Rect[]): { readonly h: Seg[]; readonly v: Seg[] } {
+/** The page's ruled lines, across (h) and down (v), collinear pieces that meet joined into one. */
+export function segmentsOf(strokes: readonly Rect[]): { readonly h: Seg[]; readonly v: Seg[] } {
   const h: Seg[] = [];
   const v: Seg[] = [];
   for (const r of strokes) {

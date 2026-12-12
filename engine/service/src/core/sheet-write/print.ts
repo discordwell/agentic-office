@@ -1,11 +1,11 @@
 // A sheet's print set-up written (ECMA-376 Part 1): one page wide is <pageSetUpPr fitToPage="1"> in <sheetPr> with
 // <pageSetup fitToWidth="1" fitToHeight="0">, landscape is the page set-up's orientation, and the rows printed atop
-// every page are the sheet's _xlnm.Print_Titles name in the workbook part, scoped to the sheet by its place in
-// <sheets>. Every other attribute and character of both parts is kept.
+// every page and the columns at the left of every page are the sheet's _xlnm.Print_Titles name in the workbook part,
+// scoped to the sheet by its place in <sheets>. Every other attribute and character of both parts is kept.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { quoteSheet } from "@agentic-office/types";
+import { columnLetters, quoteSheet } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
-import { childNamed, childrenNamed, removal, textOf, tokensOf } from "../refs/sheet-xml.ts";
+import { childNamed, childrenNamed, removal, tokensOf } from "../refs/sheet-xml.ts";
 import { newPaper } from "../printing/index.ts";
 import type { PrintFacts, SheetModel, WorkbookModel } from "../sml/index.ts";
 import {
@@ -118,11 +118,15 @@ function sheetEdit(doc: OpenDocument, model: WorkbookModel, ask: PrintAsk): Part
   return { part: ask.sheet.part, text: spliceXml(t.source, splices) };
 }
 
-/** The Print_Titles text of a sheet: its columns part kept, its rows part as `rows` says; "" for neither. */
-function titlesText(name: string, old: string, rows: PrintFacts["titleRows"]): string {
-  const cols = old.split(",").filter((s) => /!\$?[A-Z]+:\$?[A-Z]+$/iu.test(s.trim()));
-  const own = rows === null ? [] : [`${quoteSheet(name)}!$${rows.first}:$${rows.last}`];
-  return [...cols, ...own].join(",");
+/** The Print_Titles text of a sheet, its columns part then its rows part, as Excel writes them; "" for neither. */
+function titlesText(name: string, to: PrintFacts): string {
+  const { titleCols: c, titleRows: r } = to;
+  return [
+    ...(c === null
+      ? []
+      : [`${quoteSheet(name)}!$${columnLetters(c.first)}:$${columnLetters(c.last)}`]),
+    ...(r === null ? [] : [`${quoteSheet(name)}!$${r.first}:$${r.last}`]),
+  ].join(",");
 }
 
 function namesSplices(t: XmlTokens, p: string, asks: readonly PrintAsk[]): XmlSplice[] {
@@ -139,8 +143,7 @@ function namesSplices(t: XmlTokens, p: string, asks: readonly PrintAsk[]): XmlSp
         attrs.find((x) => x.name === "localSheetId")?.raw === String(a.index)
       );
     });
-    const old = el === undefined ? "" : (textOf(t, el)?.text ?? "");
-    const text = titlesText(a.sheet.name, old, a.to.titleRows);
+    const text = titlesText(a.sheet.name, a.to);
     const item = `<${p}definedName name="_xlnm.Print_Titles" localSheetId="${a.index}">${escapeText(text)}</${p}definedName>`;
     if (el !== undefined)
       out.push(text === "" ? removal(t, el) : { ...elementRange(t, el), text: item });
@@ -158,7 +161,10 @@ function namesSplices(t: XmlTokens, p: string, asks: readonly PrintAsk[]): XmlSp
   return [...out, { from: end, to: end, text: added.join("") }];
 }
 
-/** Each asked sheet's part, and the workbook part when `titled`, the asks whose repeated rows change, is not empty. */
+/**
+ * Each asked sheet's part, and the workbook part when `titled`, the asks whose repeated rows or columns change, is not
+ * empty.
+ */
 export function printEdits(
   doc: OpenDocument,
   model: WorkbookModel,

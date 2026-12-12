@@ -1,11 +1,17 @@
 // A sheet's print set-up (ECMA-376 Part 1, and the _xlnm.Print_Titles name of 18.2.5): the rows printed again at
-// the top of every page, whether it prints one page wide, and whether it prints landscape.
-import type { SheetKey } from "@agentic-office/types";
+// the top of every page and the columns at the left of every page, whether it prints one page wide, and whether it
+// prints landscape.
+import { columnNumber, type SheetKey } from "@agentic-office/types";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { DefinedName, PaperFacts, PrintFacts } from "./model.ts";
 import { attr, bool, int, kid, num } from "./xml.ts";
 
-export const NO_PRINT: PrintFacts = { titleRows: null, fitWidth: false, landscape: false };
+export const NO_PRINT: PrintFacts = {
+  titleRows: null,
+  titleCols: null,
+  fitWidth: false,
+  landscape: false,
+};
 /** Excel's Normal margins, for a part with no <pageMargins>; paper 1 is Letter. */
 export const NO_PAPER: PaperFacts = {
   size: 1,
@@ -29,7 +35,7 @@ export function paperOf(t: XmlTokens): PaperFacts {
 }
 
 /** One page wide and landscape, from the worksheet part. */
-export function pageOf(t: XmlTokens): Omit<PrintFacts, "titleRows"> {
+export function pageOf(t: XmlTokens): Omit<PrintFacts, "titleRows" | "titleCols"> {
   const pr = kid(t, t.root, "sheetPr");
   const fit = pr === undefined ? undefined : kid(t, pr, "pageSetUpPr");
   const setup = kid(t, t.root, "pageSetup");
@@ -50,5 +56,18 @@ export function titleRowsOf(
   const m = name === undefined ? null : /!\$?(\d+):\$?(\d+)(?:,|$)/u.exec(name.formula);
   if (m === null) return null;
   const [first, last] = [Number(m[1]), Number(m[2])];
+  return first >= 1 && last >= first ? { first, last } : null;
+}
+
+/** The columns a sheet's Print_Titles name repeats, "Weekly!$A:$B" as 1 to 2; null when it repeats none. */
+export function titleColsOf(
+  names: readonly DefinedName[],
+  sheet: SheetKey,
+): PrintFacts["titleCols"] {
+  const name = names.find((n) => n.builtin === "print_titles" && n.scope === sheet);
+  const m =
+    name === undefined ? null : /!\$?([A-Z]{1,3}):\$?([A-Z]{1,3})(?:,|$)/iu.exec(name.formula);
+  if (m === null) return null;
+  const [first, last] = [columnNumber(m[1] ?? ""), columnNumber(m[2] ?? "")];
   return first >= 1 && last >= first ? { first, last } : null;
 }

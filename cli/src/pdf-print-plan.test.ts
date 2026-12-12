@@ -1,0 +1,53 @@
+// A printed note about a name in a plan's room stays in that room. Where the room has a place for it, it prints there;
+// where it has none, the note is refused with the room there is, never printed in the room beside it.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { addNotes, letterPage, printedNotes } from "./testing/pdf-written.ts";
+
+afterEach(removeCopies);
+
+/** A plan from x 100 to 400 and y 300 to 500 in the page's space, cut in a room 50 wide and two wider ones. */
+const PLAN = letterPage([
+  "0 0 0 RG 1 w 100 300 300 200 re S",
+  "0 0 0 RG 1 w 150 300 m 150 500 l S 260 300 m 260 500 l S",
+  "BT /F1 8 Tf 106 460 Td (Dovecote) Tj ET",
+  "BT /F1 8 Tf 190 460 Td (Loomhall) Tj ET",
+  "BT /F1 8 Tf 310 460 Td (Glazing lab) Tj ET",
+  "BT /F1 12 Tf 100 520 Td (Ground floor) Tj ET",
+]);
+const NARROW = [100, 300, 150, 500] as const;
+
+async function saved(note: string): Promise<{ file: string; said: string }> {
+  const file = written("Plan.pdf", PLAN);
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  addNotes(file, [`printed on page 1 "Dovecote": ${note}`]);
+  const said = (await runAo(["save", file], {})).text;
+  return { file, said };
+}
+
+describe("a printed note about a name in a narrow room of a plan", () => {
+  it("prints inside that room where it has a place there", async () => {
+    const note = "Two crates block the door. Move them.";
+    const { file } = await saved(note);
+    const n = printedNotes(file).find((p) => p.text === note);
+    if (n === undefined) throw new Error("no printed note");
+    const [x0, y0, x1, y1] = n.rect;
+    expect(x0 >= NARROW[0] && x1 <= NARROW[2] && y0 >= NARROW[1] && y1 <= NARROW[3]).toBe(true);
+  });
+
+  it("is refused with the room there is where the room has none, and printed in no other room", async () => {
+    const note = `${"Two crates stand in front of the door here, with a ladder across them and a box of tiles on top. ".repeat(3)}Move them all.`;
+    const { file, said } = await saved(note);
+    expect(said).toMatch(
+      /has no room inside the box of ruled lines that holds what it marks for a printed note, even at 8 pt/u,
+    );
+    expect(said).toMatch(/about \d+ of its \d+ characters fit there/u);
+    expect(printedNotes(file)).toEqual([]);
+    expect(readFileSync(join(`${file}.ao`, "notes.md"), "utf8")).toMatch(
+      /printed on page 1 "Dovecote"/u,
+    );
+  });
+});

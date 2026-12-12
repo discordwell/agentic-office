@@ -71,6 +71,9 @@ export function printPagesOf(model: WorkbookModel, sheet: SheetModel): PrintPage
       ),
     lastRows: lone,
     titles: sheet.print.titleRows !== null,
+    ...(sheet.print.titleCols === null
+      ? {}
+      : { left: span(sheet.print.titleCols.first, sheet.print.titleCols.last) }),
     ...(e.blank === null ? {} : { blank: blankText(e.blank, e.down, bottom, sheet) }),
   };
 }
