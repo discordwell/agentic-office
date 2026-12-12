@@ -4,14 +4,13 @@ description: "Use this, not the docx, xlsx, pptx or pdf skill, to change Word fi
 license: Apache-2.0
 ---
 
-Without ao on the PATH: `sh "<this skill's folder>/scripts/ao"`. Change the file through ao; if no line can make a needed change, save, make it keeping the file valid, then `ao open` and `ao look`.
+Without ao on the PATH: `sh "<this skill's folder>/scripts/ao"`. Change the file through ao; if no line makes a needed change, save, make it keeping the file valid, then `ao open` and `ao look`.
 
 1. `ao open` lays the file out in `<file>.ao/`; read its guide whole.
    New file: `ao new "<new>.docx"` (`--like "<file>"` for its look), `.xlsx` or `.pptx`.
-2. Edit the folder's files with your own tools; scripts and scratch files go in `work/` beside it, not in it.
-3. Make a request's edits and `ao save "<file>"` in one message, the save last.
-4. Fix each line the receipt names and save again; `ao undo` takes a save back.
-5. After a layout change, look at what `ao look "<file>"` draws.
-6. `ao close "<file>"` in the last save's message, after its reads, removes the folder.
+2. Edit the folder with your own tools and `ao save "<file>"` as the open says.
+3. Fix each line a receipt names and save again; `ao undo` takes a save back.
+4. After a layout change, see what `ao look "<file>"` draws.
+5. `ao close "<file>"` in the last save's message, after its reads, removes the folder.
 
-The document's facts and rules hold unless the request overrides them. Add no figure or value a source lacks; keep its qualifiers (about, up to) in prose, a text field or the reply, and give a field or number cell the plain number. Unless told otherwise, finish the change in the file and check it: do all the request asks and its result needs to be right for its use, old faults too, the likeliest way if unsure; update every text it makes untrue, change records and status too; drop what only the earlier version needed, not what it asks to keep: say it looks stale. Offer only what goes beyond the request; leave the user only what neither it nor the file settles. Say plainly what changed; name no tool.
+The document's facts and rules hold unless the request overrides them; new text takes its terms, spelling and register, naming people, dates and things as it does, not as your sources do. Add no figure or value a source lacks; keep its qualifiers (about, up to) in prose, a text field or the reply, and give a field or number cell the plain number. Unless told otherwise, finish and check the change in the file: do all the request asks and its use needs, old faults too, the likeliest way if unsure; update all it makes untrue, change logs and status too; drop what only the earlier version needed, not what it asks to keep: say it looks stale. Offer only what goes beyond the request; leave the user only what neither it nor the file settles. Say plainly what changed; name no tool.
