@@ -48,7 +48,9 @@ describe("a sheet whose rows fit the first page across and whose chart lies past
       rows: lines.some((l) => l.includes("prints its rows across")),
       repeat: lines.some((l) => l.includes("at the left of each page`")),
       chart: lines.some((l) =>
-        /Yields prints 2 pages across only for chart 1\b.*one page wide.*charts\.md/u.test(l),
+        /Yields prints 2 pages across because chart 1 runs past the first page, which shows columns A to [A-Z]+; a repeated column does not help a chart: .*one page wide.*charts\.md/u.test(
+          l,
+        ),
       ),
     }).toEqual({ rows: false, repeat: false, chart: true });
   });
