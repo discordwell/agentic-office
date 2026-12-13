@@ -16,7 +16,14 @@ import {
   type NoteContext,
   type TableExtent,
 } from "./word-measure.ts";
-import { cutFromTables, emptyLast, tableSplits, tightAfterTables } from "./word-tables.ts";
+import {
+  cutFromTables,
+  emptyLast,
+  tableRows,
+  tableSplits,
+  tightAfterTables,
+} from "./word-tables.ts";
+import { keptWhole } from "../core/ops/table-keep.ts";
 
 /** Past a margin by less than 3 mm a drawing is not noted: Word itself draws a table's borders a cell margin out. */
 const MARGIN_SLACK = 8.5;
@@ -333,10 +340,12 @@ function movedWhole(
     const next = starts(p.page + 1);
     const b = ctx.layout.blocks.find((x) => x.anchor === next?.anchor);
     if (used < EMPTY_SHARE || used >= MOVED_SHARE || next === null || next.breaks) continue;
-    // A table moves whole when its rows are kept with the next (the folder's [kept on one page]).
+    // A table moves whole when its rows are kept with the next (the folder's [kept on one page]); one the save's rule
+    // keeps whole (keptWhole) is not asked to split.
     const table =
       b?.kind === "table" && ctx.layout.blocks.some((x) => x.cell?.table === b.anchor && x.keep);
     if (b === undefined || (b.kind !== "heading" && !table && !b.keep)) continue;
+    if (b.kind === "table" && keptWhole(tableRows(ctx, b.anchor).size)) continue;
     const what = b.kind === "table" ? `the table {${b.anchor}}` : `{${b.anchor}}`;
     const kept = b.kind === "table" ? "kept on one page" : "kept with the text after it";
     // The note names a way out of the blank, not only the blank.

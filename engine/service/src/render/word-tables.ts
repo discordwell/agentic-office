@@ -2,6 +2,7 @@
 // paragraph that sits right under a table with no space between, and a body that ends with an empty paragraph Word
 // can set alone on a blank last page.
 import type { LayoutNote } from "@agentic-office/contracts/render";
+import { keptWhole } from "../core/ops/table-keep.ts";
 import type { Margins } from "./place.ts";
 import { length, quote, tableExtents, type NoteContext } from "./word-measure.ts";
 
@@ -10,7 +11,14 @@ const TIGHT = 4;
 /** A table this share of the text area tall or less is short: split, it reads as broken (a longer one may break). */
 const FITS = 0.5;
 
-/** Each short table that starts on one page and runs on to the next, though it would fit on one. */
+/** A table's rows, by the rows its paragraphs are in. */
+export const tableRows = (ctx: NoteContext, table: string): ReadonlySet<string> =>
+  new Set(ctx.layout.blocks.flatMap((b) => (b.cell?.table === table ? [b.cell.row] : [])));
+
+/**
+ * Each short table that starts on one page and runs on to the next, though it would fit on one, where the save's rule
+ * keeps such a table whole (keptWhole): a longer one may break, its last two rows together.
+ */
 export function tableSplits(ctx: NoteContext, m: Margins): LayoutNote[] {
   const out: LayoutNote[] = [];
   const extents = tableExtents(ctx);
@@ -18,7 +26,8 @@ export function tableSplits(ctx: NoteContext, m: Margins): LayoutNote[] {
     const own = extents.filter((e) => e.table === t.anchor).sort((a, b) => a.page - b.page);
     const first = own[0];
     const p = first === undefined ? undefined : ctx.pages[first.page - 1];
-    if (first === undefined || p === undefined || own.length < 2) continue;
+    const rows = tableRows(ctx, t.anchor);
+    if (first === undefined || p === undefined || own.length < 2 || !keptWhole(rows.size)) continue;
     const tall = own.reduce((h, e) => h + (e.rect.bottom - e.rect.top), 0);
     if (tall > FITS * (p.h - m.top - m.bottom)) continue;
     const rowsOn = (page: number): number =>
@@ -29,9 +38,6 @@ export function tableSplits(ctx: NoteContext, m: Margins): LayoutNote[] {
             : [],
         ),
       ).size;
-    const rows = new Set(
-      ctx.layout.blocks.flatMap((b) => (b.cell?.table === t.anchor ? [b.cell.row] : [])),
-    );
     const next = own[1]?.page ?? first.page + 1;
     out.push({
       kind: "table_split",

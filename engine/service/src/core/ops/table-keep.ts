@@ -1,12 +1,22 @@
 // Whether a new table fits on one page, so that keeping its rows together (NewBlock.kept) can hold: an estimate from
 // its texts in the cells' size and its columns' widths, against the page's height less its margins. A table taller
 // than a page breaks however it is kept, and a kept one first moves whole to a new page, leaving a gap: it is not kept,
-// but its last row keeps with the note after it (NewBlock.withNext), so the note starts no page alone.
+// but its last row keeps with the note after it (NewBlock.withNext), so the note starts no page alone. keptWhole is
+// the one rule of where a table may break: the save's keeps follow it and the look's notes judge by it.
 import { effectiveProps, styleParaProps } from "../styles/index.ts";
 import type { TableLook } from "../revisions/write/index.ts";
 import { child } from "../wml/index.ts";
 import { intAttr } from "../wml/names.ts";
 import type { Context } from "./targets.ts";
+
+/** The most rows a table holds and is still kept whole on a page. */
+const WHOLE_ROWS = 5;
+
+/**
+ * Whether a table of `rows` rows is kept whole on a page, where it fits; a longer one may break across pages, its
+ * last two rows kept together, since kept whole it moves on whole and can leave much of a page empty.
+ */
+export const keptWhole = (rows: number): boolean => rows <= WHOLE_ROWS;
 
 /** US Letter less one-inch margins, in twentieths of a point: the text height when the section names none. */
 const TEXT_HEIGHT = 12960;

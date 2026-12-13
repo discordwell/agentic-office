@@ -7,6 +7,7 @@ import type { LineAt } from "@agentic-office/contracts/folder";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import {
   DEFAULT_LIMITS,
+  keptWhole,
   openPackage,
   readDocument,
   sectionProps,
@@ -21,6 +22,7 @@ import {
   bodyLinesOf,
   folderLines,
   pageSpans,
+  rowsIn,
   tablePages,
   type BodyLine,
 } from "./page-lines.ts";
@@ -91,8 +93,12 @@ export async function pageChangeSplits(
   try {
     const texts = [...base].filter(([path]) => isBody(path)).sort(([a], [b]) => (a < b ? -1 : 1));
     const had = await layout(was, bodyLinesIn(texts.map(([, t]) => t)));
-    const has = had === null ? null : await layout(now, folderLines(p.folder));
-    const said = had === null || has === null ? [] : moved(had, has);
+    const lines = folderLines(p.folder);
+    const has = had === null ? null : await layout(now, lines);
+    // A table the save's rule lets break (keptWhole) breaks as it may.
+    const said = (had === null || has === null ? [] : moved(had, has)).filter((m) =>
+      keptWhole(rowsIn(lines, m.table).length),
+    );
     if (said.length === 0) return [];
     return [
       "Since the page's size or margins changed, as LibreOffice lays the pages out:",

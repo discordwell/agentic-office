@@ -8,3 +8,4 @@ export { expectSpans } from "./replace.ts";
 export { MAX_TEXT } from "./text.ts";
 export { formatFactsOf } from "./format-facts.ts";
 export { declaredMarks } from "./format-runs.ts";
+export { keptWhole } from "./table-keep.ts";

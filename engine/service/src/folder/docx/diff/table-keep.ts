@@ -8,6 +8,7 @@
 import type { FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, NewBlock, SetParagraph } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
+import { keptWhole } from "../../../core/ops/table-keep.ts";
 import type { BaseView } from "./base.ts";
 import { HEADING_TAG, tagOf } from "./block.ts";
 import { ALL, KEPT, LAST, readLook } from "./looks.ts";
@@ -17,8 +18,6 @@ import type { Entry } from "./seq.ts";
 
 /** A note of a few lines, as a table's note runs: more words read as text of its own. */
 export const NOTE_WORDS = 50;
-/** The most rows a new table holds and still keeps whole. */
-const FEW = 5;
 
 /** A heading's line: a # marker, or a tag naming a heading style or the Title. */
 const isHeading = (e: Entry): boolean =>
@@ -48,7 +47,7 @@ export function keepOf(
   const after = entries[end + 1];
   const closes = after === undefined || isHeading(after) || isSectionLine(after.line);
   return {
-    ...(rows <= FEW ? { kept: true as const } : {}),
+    ...(keptWhole(rows) ? { kept: true as const } : {}),
     ...(isNote(entries[end]) && closes ? { withNext: true as const } : {}),
   };
 }

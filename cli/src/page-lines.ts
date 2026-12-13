@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { readJson, writeAtomic } from "@agentic-office/host/state";
+import { keptWhole } from "@agentic-office/service/core";
 import { NOTE_WORDS } from "@agentic-office/service/folder";
 
 export interface PageText {
@@ -286,8 +287,12 @@ export function headlessBreaks(
       ...new Set(lines.flatMap((l) => (l.row?.table === after.table ? [l.anchor] : []))),
     ];
     const there = rows.length - rows.indexOf(lines[s.first]?.anchor ?? "");
+    // A table the save's rule lets break (keptWhole) is not asked to keep whole.
+    const whole = keptWhole(rows.length)
+      ? "; [kept on one page] keeps the table on one page where it fits"
+      : "";
     out.push(
-      `page ${page - 1}: the table {${after.table}} runs onto page ${page} (${there} of its ${rows.length} rows), where its first row does not repeat: [header row] on its ⟦table⟧ line repeats that row at the top of each page; [kept on one page] keeps the table on one page where it fits.`,
+      `page ${page - 1}: the table {${after.table}} runs onto page ${page} (${there} of its ${rows.length} rows), where its first row does not repeat: [header row] on its ⟦table⟧ line repeats that row at the top of each page${whole}.`,
     );
   });
   return out.length <= NAMED
@@ -336,7 +341,7 @@ export function strandedNotes(
 }
 
 /** A table's row anchors, in order: a row's {anchor}+ lines are its own. */
-const rowsIn = (lines: readonly BodyLine[], table: string): string[] => [
+export const rowsIn = (lines: readonly BodyLine[], table: string): string[] => [
   ...new Set(lines.flatMap((l) => (l.row?.table === table ? [l.anchor] : []))),
 ];
 
@@ -370,7 +375,8 @@ const GAP = 0.7;
 
 /**
  * Each page that ends well short of its foot before a table kept whole on one page opens the next page, the table or
- * the heading over it: the table moved there whole. `feet`: how far down each page its text runs.
+ * the heading over it: the table moved there whole, though the save's rule lets a table that long break (keptWhole).
+ * `feet`: how far down each page its text runs.
  */
 export function wholeGaps(
   pages: readonly number[],
@@ -394,6 +400,7 @@ export function wholeGaps(
           : null;
     const own = lines.find((l) => l.anchor === table && l.table !== undefined);
     if (table === null || own?.table?.whole !== true) return [];
+    if (keptWhole(rowsIn(lines, table).length)) return [];
     return [
       `page ${page}: its text ends ${Math.round(foot * 100)}% of the way down the page, since the table {${table}}, kept on one page, moved whole to page ${page + 1}: ${KEEP_LAST} in place of its whole keep, so the table starts on page ${page}.`,
     ];
