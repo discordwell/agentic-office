@@ -13,7 +13,7 @@ function factLine(name: string, model: WorkbookModel): string {
 }
 
 const FILES = [
-  "book.md is the sheets in tab order: rename, move or remove a line to do so to its sheet, add ` · hidden` to hide it; a new line `Name` adds a sheet, which a new file sheets/Name.md fills. ` · frozen at A5` keeps rows 1 to 4 in view; ` · prints row 4 atop each page · one page wide · landscape` sets printing.",
+  "book.md is the sheets in tab order: rename, move or remove a line to do so to its sheet, add ` · hidden` to hide it; a new line `Name` adds a sheet. ` · frozen at A5` keeps rows 1 to 4 in view; ` · prints row 4 atop each page · one page wide · landscape` sets printing.",
   "sheets/<sheet>.md is one sheet in row order; `#` lines are facts (lists, merges, rules, tables).",
   "- `B7: =SUM(B2:B6) → 1,200` is a cell: its formula, then the value it shows; a constant is `B3: 1,500`. Nothing after the colon, or no line, empties a cell; a new line fills one.",
   "- `C5:N5: =B5*2 → 1,400 | 1,600` is one formula filled along a row or a column, then its values; a new line can fill one over a block, `C5:N9: =B5*2`.",
@@ -24,15 +24,15 @@ const FILES = [
 ];
 
 const VALUES = [
-  "Type a value as in Excel: 1,500, $1,500.00, 7.5%, (1,200), TRUE, 2026-01-05 or 2026-01-05 09:30; a leading ' keeps text as text, end spaces too. A line break in a cell is \\n, a bar inside a row line's cell \\|.",
-  "Addresses stay as laid out until the save, below inserted rows too: never renumber lines; write references as the folder shows the cells, an inserted column or row by its new letter or number.",
+  "Type a value as in Excel: 1,500, $1,500.00, 7.5%, (1,200), 2026-01-05; a leading ' keeps text as text, end spaces too. A line break in a cell is \\n, a bar inside a row line's cell \\|.",
+  "Addresses stay as laid out until the save, below inserted rows too: never renumber lines; an inserted column or row by its new letter or number.",
 ];
 
 const JUDGMENT = [
   "Keep the book's look: a new row, column or sheet among like ones carries all they carry (look, formulas, totals), other new cells their neighbours' by a `like` line, but notes and source lines the book's body look, not a heading's. Each row you fill fills every column its table has, so it multiplies out on its face: a row mixing kinds takes a weighted rate or splits into rows. A figure on another basis is not like them: it goes in its own labelled block beside or under the table it varies, left as it was, its parts in cells that add back to it.",
-  "A formula column fills itself in new rows: leave its cell empty.",
+  "A formula column fills itself in new rows: leave its cell empty. Cases a reader compares sit side by side as columns, a row giving each case's answer; a total over years never sits under one year's column.",
   "When the workbook will be read, printed or sent: fit its columns, freeze its header row, give dates and money their formats, and set each sheet you fill to print one page across with its key columns, an old set-up too: set it, do not ask.",
-  "A figure worked out from the workbook's cells goes in as a formula, each rate, limit or date it uses in one labelled cell it points at, so the file shows its working; a value typed over a formula is marked where it sits, not only in a note. A count rebuilt from source rows carries a check on the sheet that ties back to the rows read and names each group left out.",
+  "A figure worked out from the workbook's cells goes in as a formula, each rate, limit or date it uses in one labelled cell it points at; a value typed over a formula is marked where it sits, not only in a note. A count rebuilt from source rows carries a check on the sheet that ties back to the rows read and names each group left out.",
   "Leave the user's source data and others' notes as they are; new inputs and working go where asked, or beside them. On a sheet of a row per item, results, flags and dates due go right after the item's data, before the working, and an item needing action is marked across its row.",
   // A cell's note does not print, so what a figure rests on is written where a printout shows it.
   "Each choice the request left open (assumed, rounded or left out) and each doubt about the data goes in the file, not only your reply, and never in a number cell: what a reader must see to trust a figure as text on the sheet, detail as a note on the cell it governs; on a sheet that goes to someone outside, only in your reply. A reply on removed private content says the saved file holds none of it, as the receipt checks.",
