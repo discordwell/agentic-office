@@ -23,6 +23,7 @@ import {
   type XmlSplice,
   type XmlTokens,
 } from "../xml/index.ts";
+import { bookMarks } from "./marks.ts";
 import { retitledApp } from "./titles.ts";
 
 const ML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -94,7 +95,10 @@ export interface SheetAdded {
   readonly edits: readonly PartEdit[];
 }
 
-/** A new empty worksheet named `name`, after the sheet `after`, or first when it is null. */
+/**
+ * A new empty worksheet named `name`, after the sheet `after`, or first when it is null, with the print header and
+ * footer the book's sheets carry alike (marks.ts).
+ */
 export function addSheetEdits(
   doc: OpenDocument,
   model: WorkbookModel,
@@ -130,7 +134,7 @@ export function addSheetEdits(
   const body =
     `<worksheet xmlns="${ML}" xmlns:r="${R}"><dimension ref="A1"/><sheetViews><sheetView workbookViewId="0"/>` +
     `</sheetViews><sheetFormatPr defaultRowHeight="15"/><sheetData/><pageMargins left="0.7" right="0.7" ` +
-    `top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>`;
+    `top="0.75" bottom="0.75" header="0.3" footer="0.3"/>${bookMarks(doc, model) ?? ""}</worksheet>`;
   const tabs = (from: number, to?: number): string[] =>
     worksheetNames({ ...model, sheets: model.sheets.slice(from, to) });
   const app = retitledApp(doc, worksheetNames(model), [

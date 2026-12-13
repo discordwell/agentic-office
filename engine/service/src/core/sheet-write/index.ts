@@ -16,6 +16,7 @@ export {
   type TextSlot,
 } from "./cell-xml.ts";
 export { chainDrop, type ChainDrop } from "./chain.ts";
+export { bookMarks, marksOf, marksText } from "./marks.ts";
 export { placeCells, type Placement } from "./rows.ts";
 export { groupMembers } from "./shared.ts";
 export { blankOrphanStrings, StringTable, stringIndexes, type StringsState } from "./strings.ts";

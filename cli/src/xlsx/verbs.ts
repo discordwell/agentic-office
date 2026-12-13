@@ -38,6 +38,7 @@ import {
 import { keptLines } from "./kept.ts";
 import type { WorkbookLayout } from "./layout.ts";
 import { openedLines } from "./lines.ts";
+import { marksSaid } from "./marks-said.ts";
 import { xlsxReceipt } from "./receipt.ts";
 import { callsOf, type Sent } from "./send.ts";
 import { workedOutAgain } from "./stale.ts";
@@ -205,6 +206,7 @@ function answered(
       ...s.notes,
       ...wentInto(s.now, after.layout, written),
       ...belowFilters(s.now.model, after.layout),
+      ...marksSaid(p.file, s.now.model, after.layout.model),
     ],
     sent,
     before: s.now.model,
