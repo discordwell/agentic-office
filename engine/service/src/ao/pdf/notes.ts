@@ -91,8 +91,10 @@ export const NOTE_FORMS: readonly string[] = [
   "# underlines them; `icon on ...` puts an icon by them, for an area they name.",
   '# `on page 3 after "words": text` marks the place after them, where words went out or go in;',
   "# `on page 3: text` at the top of a page with no words, `on page 3, 40% down: text` lower.",
-  "# An icon's text shows only on screen; a line starting `printed ` prints it",
-  "# beside what it marks, for pages read on paper, its text never cut to fit. `reply on {anchor}: text` answers it.",
+  // A pop-up prints nowhere: what the file's reader must see is printed, whatever the file holds.
+  "# Words the file's reader must see (a reason beside a withheld passage, a date to act on, a summary): `printed ` prints it",
+  "# beside what it marks, for pages read on paper, its text never cut to fit. An icon's text shows only on screen,",
+  "# for a review comment to one who opens the file in a viewer. `reply on {anchor}: text` answers a note.",
   // General advice: a reader finds a finding's notes, or their own, by their colour; red reads as a warning.
   "# An ink after the first word (`highlight in green `, `icon in red `, `printed in blue `; or purple, orange) says",
   "# what the note finds or whom it is for; red warns. A note about a figure marks that figure, not its row's label;",

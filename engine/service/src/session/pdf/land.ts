@@ -156,6 +156,23 @@ const INCH = 72;
  * about a box that covers part of what it notes lets a reply call the note beside it.
  */
 function placeWords(made: MarkSaid, printed: boolean): string | null {
+  const said = placeSaid(made, printed);
+  const flag = printed ? runsPast(made) : null;
+  return flag === null ? said : `${said ?? "its box is beside it"}; ${flag}`;
+}
+
+/**
+ * A ⚑ for a printed box beside a line of text or a table's row that runs down past that row beside the next: a reader
+ * takes it to be about those rows too.
+ */
+function runsPast(made: MarkSaid): string | null {
+  const beside = made.where === "beside" || made.where === "margin" || made.where === "words";
+  const n = !beside || made.level?.row === null ? 0 : (made.level?.beside.length ?? 0);
+  if (n === 0) return null;
+  return `⚑ it runs past its row beside ${n === 1 ? "the next" : `the next ${n}`}, which a reader may take it to be about: shorten its text so it keeps to its row, or say it at a line with room beside it`;
+}
+
+function placeSaid(made: MarkSaid, printed: boolean): string | null {
   const where =
     made.printed === null ? whereWords(made, printed) : printedWords(made, made.printed);
   const by = made.clear === null || made.clear === "" ? "another note" : `a note by ${made.clear}`;
