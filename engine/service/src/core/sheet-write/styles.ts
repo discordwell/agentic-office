@@ -202,6 +202,23 @@ export class StyleWriter {
     return this.index(this.xfs, next) as XfIndex;
   }
 
+  /**
+   * The xf equal to `from` with `ink` as a font colour of its own, where its font's colour element is its cell
+   * style's: Excel draws a table style's font colour over such a cell's, so its own fill would show the style's font.
+   */
+  withOwnInk(from: XfIndex, ink: string): XfIndex {
+    const x = this.xfs.items[from] ?? this.xfs.items[0];
+    if (x === undefined) return from;
+    const style = this.styleXfs.items[Number(x.attrs.get("xfId") ?? "0")];
+    const colour = (font: string | undefined): string => {
+      const c = this.fonts.items[Number(font ?? "0")]?.kids.find((k) => k.name === "color");
+      return c === undefined ? "" : keyOf(c);
+    };
+    return colour(x.attrs.get("fontId")) === colour(style?.attrs.get("fontId"))
+      ? this.withProps(from, { color: ink })
+      : from;
+  }
+
   /** The styles part with every appended entry and moved count, or null when nothing was appended. */
   edit(): PartEdit | null {
     const t = this.tokens;

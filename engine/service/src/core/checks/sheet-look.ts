@@ -9,7 +9,7 @@ import type { CellModel, SheetModel, TableModel, WorkbookModel } from "../sml/in
 import { OFFICE_THEME } from "../starters/theme.ts";
 
 type Accent = `accent${1 | 2 | 3 | 4 | 5 | 6}`;
-type Ink = "lt1" | "dk1" | Accent | null;
+export type Ink = "lt1" | "dk1" | Accent | null;
 /** Excel's theme index of each slot an ink names: lt1 0, dk1 1, then lt2, dk2 and the accents from 4. */
 const SLOT: Readonly<Record<Exclude<Ink, null>, number>> = {
   lt1: 0,
@@ -57,6 +57,31 @@ export function styleInks(
   const hit = (INKS[m?.[1] ?? ""] ?? []).find(([first, last]) => n >= first && n <= last);
   return hit === undefined ? null : { header: hit[2], body: hit[3] };
 }
+
+const HEADER_FILLS = [
+  "dk1",
+  "accent1",
+  "accent2",
+  "accent3",
+  "accent4",
+  "accent5",
+  "accent6",
+] as const;
+
+/**
+ * The fill a built-in style draws its header row in, as a theme slot, where it draws one in white on a theme colour:
+ * Light 8 to 14 and Medium 1 to 21, each group of seven in dk1 then accent1 to accent6; null for the rest.
+ */
+export function headerFill(style: string | null): Ink {
+  const m = /^TableStyle(Light|Medium)(\d{1,2})$/u.exec(style ?? "");
+  const n = Number(m?.[2] ?? 0);
+  const drawn = m?.[1] === "Light" ? n >= 8 && n <= 14 : m !== null && n >= 1 && n <= 21;
+  return drawn ? (HEADER_FILLS[(n - 1) % 7] ?? null) : null;
+}
+
+/** A theme slot's colour as RRGGBB, from the workbook's own theme, else the Office theme's. */
+export const inkHex = (model: WorkbookModel, ink: Exclude<Ink, null>): string =>
+  model.styles.theme[SLOT[ink]] ?? OFFICE.get(ink) ?? "000000";
 
 function luminance(rgb: string): number {
   const [r, g, b] = [0, 2, 4].map((k) => {

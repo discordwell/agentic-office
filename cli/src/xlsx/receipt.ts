@@ -18,6 +18,7 @@ import {
   cutLine,
   cutWritten,
   factsAfter,
+  faintLines,
   offListLines,
   unfilledLines,
   unvalued,
@@ -382,6 +383,10 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...section(
       "Drawn over what the sheet shows, each a fault to clear:",
       chartsOver(x.sent, x.before, x.after),
+    ),
+    ...section(
+      "Text Excel draws too faint to read, each a fault to clear:",
+      faintLines(x.before, x.after, written),
     ),
     ...sections(x, facts, none),
   ];

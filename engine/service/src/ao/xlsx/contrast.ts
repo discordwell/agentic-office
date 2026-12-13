@@ -1,0 +1,113 @@
+// The receipt's ⚑ for text a save styled that Excel draws too faint to read: each cell a look line set, and the header
+// row of each table the save made, in the font and fill Excel draws it in (its own where it has them, else its table
+// style's, else its font's colour on white), from the file's own theme, where their contrast is below 4.5 to 1.
+import { contrast, headerFill, inkHex, styleInks } from "../../core/checks/sheet-look.ts";
+import type { CellModel, SheetModel, TableModel, WorkbookModel } from "../../core/sml/index.ts";
+import { formatA1, parseA1 } from "@agentic-office/types";
+import type { SheetEdit } from "./edits.ts";
+
+/** WCAG 2's least contrast for text of normal size. */
+const READS = 4.5;
+
+const inside = (t: TableModel, row: number, col: number): boolean =>
+  row >= t.range.top && row <= t.range.bottom && col >= t.range.left && col <= t.range.right;
+
+/**
+ * The font and fill Excel draws a cell's text in; null where it draws a table style's fill this does not hold (a body
+ * row on its style's own banding, under a white font).
+ */
+function drawn(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  c: CellModel,
+): { readonly font: string; readonly fill: string } | null {
+  const xf = model.styles.xf(c.xf);
+  const cls = model.styles.classOf(c.xf);
+  const t = sheet.tables.find((x) => inside(x, c.at.row, c.at.col));
+  const head = t !== undefined && t.header && c.at.row === t.range.top;
+  const inks = t === undefined ? null : styleInks(t.style);
+  const styleFont = inks === null ? null : head ? inks.header : inks.body;
+  const font =
+    xf?.own.color === true || styleFont === null
+      ? (cls?.font.color ?? inkHex(model, "dk1"))
+      : inkHex(model, styleFont);
+  if (xf?.own.fill === true) return { font, fill: cls?.fill ?? "FFFFFF" };
+  const styleFill = head ? headerFill(t?.style ?? null) : null;
+  if (styleFill !== null) return { font, fill: inkHex(model, styleFill) };
+  if (t !== undefined && !head && styleFont === "lt1") return null;
+  return { font, fill: cls?.fill ?? "FFFFFF" };
+}
+
+/** The cells the save styled that show text: each look line's range, and each new table's header row. */
+function styledCells(
+  before: WorkbookModel,
+  after: WorkbookModel,
+  edits: readonly SheetEdit[],
+): Map<SheetModel, CellModel[]> {
+  const out = new Map<SheetModel, Map<string, CellModel>>();
+  const take = (sheet: SheetModel, top: number, left: number, bottom: number, right: number) => {
+    const m = out.get(sheet) ?? new Map<string, CellModel>();
+    for (let row = top; row <= bottom; row++)
+      for (const c of sheet.cells.row(row))
+        if (
+          c.at.col >= left &&
+          c.at.col <= right &&
+          (c.input.kind !== "empty" || c.cached !== null)
+        )
+          m.set(`${row},${c.at.col}`, c);
+    out.set(sheet, m);
+  };
+  for (const e of edits) {
+    if (e.kind !== "look" || e.from.after === "") continue;
+    const sheet = after.sheets.find((s) => s.name === e.sheet);
+    const p = parseA1(e.target.range);
+    if (sheet === undefined || !p.ok) continue;
+    take(
+      sheet,
+      p.range.top,
+      p.range.left,
+      Math.min(p.range.bottom, sheet.used?.bottom ?? 0),
+      p.range.right,
+    );
+  }
+  const had = new Set(before.sheets.flatMap((s) => s.tables.map((t) => t.name.toLowerCase())));
+  for (const s of after.sheets)
+    for (const t of s.tables)
+      if (t.header && !had.has(t.name.toLowerCase()))
+        take(s, t.range.top, t.range.left, t.range.top, t.range.right);
+  return new Map([...out].map(([s, m]) => [s, [...m.values()]]));
+}
+
+/** One ⚑ line for each run of cells the save styled on one sheet that Excel draws in one faint font and fill. */
+export function faintLines(
+  before: WorkbookModel,
+  after: WorkbookModel,
+  edits: readonly SheetEdit[],
+): string[] {
+  const out: string[] = [];
+  for (const [sheet, cells] of styledCells(before, after, edits)) {
+    const groups = new Map<string, CellModel[]>();
+    for (const c of cells) {
+      const d = drawn(after, sheet, c);
+      if (d === null || contrast(d.font, d.fill) >= READS) continue;
+      const key = `${d.font} ${d.fill}`;
+      groups.set(key, [...(groups.get(key) ?? []), c]);
+    }
+    for (const [key, group] of groups) {
+      const [font = "", fill = ""] = key.split(" ");
+      const rows = group.map((c) => c.at.row);
+      const cols = group.map((c) => c.at.col);
+      const box = {
+        top: Math.min(...rows),
+        left: Math.min(...cols),
+        bottom: Math.max(...rows),
+        right: Math.max(...cols),
+      };
+      const what = group.length === 1 ? "its text" : `the text of its ${group.length} cells`;
+      out.push(
+        `⚑ ${formatA1(box, sheet.name)}: Excel draws ${what} in ${font} on ${fill}, contrast ${contrast(font, fill)} to 1, under ${READS}: give them a font colour or fill of their own that reads, or another table style`,
+      );
+    }
+  }
+  return out;
+}

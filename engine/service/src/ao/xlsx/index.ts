@@ -7,6 +7,7 @@ export { bookText, namesText, sheetLineOf, usedOf, type SheetLine } from "./book
 export { CELLS, chunks, item, withLooks, type Call, type Item } from "./calls.ts";
 export { mapped, valuesChanged } from "./changed.ts";
 export { chartsLayout, type ChartsLayout } from "./charts.ts";
+export { faintLines } from "./contrast.ts";
 export { cutLine, cutWritten } from "./cut.ts";
 export { bookEdits } from "./diff-book.ts";
 export { chartsEdits } from "./diff-charts.ts";

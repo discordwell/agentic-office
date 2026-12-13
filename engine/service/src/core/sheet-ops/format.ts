@@ -9,6 +9,7 @@ import {
   type FormatCells,
   type FormatProps,
   type OpId,
+  type RangeAt,
   type RuleMove,
   type XfIndex,
 } from "@agentic-office/types";
@@ -150,15 +151,45 @@ export const formatsCells = (t: Target): boolean => "like" in t || "style" in t 
 export const cellsFormatted = (t: Target): number =>
   formatsCells(t) ? sizeOf(t.range) : t.table === undefined ? 0 : t.range.right - t.range.left + 1;
 
+const cellKey = (at: CellAt): string => `${String(at.sheet)}!${at.row},${at.col}`;
+
+/** Each cell of a table's header row: the workbook's tables' and those the op makes. */
+function headerCells(ctx: PlanContext, op: FormatCells): Set<string> {
+  const out = new Set<string>();
+  const add = (r: RangeAt): void => {
+    for (const at of cellsOf({ ...r, bottom: r.top })) out.add(cellKey(at));
+  };
+  for (const s of ctx.model.sheets) for (const t of s.tables) if (t.header) add(t.range);
+  for (const t of op.targets) if (t.table !== undefined) add(t.range);
+  return out;
+}
+
+/**
+ * A fill a target sets on a table's header cell, with no font colour, gives the cell a font colour of its own, the
+ * theme's text colour, where its font's is its style's: else Excel draws the table style's font on that fill, as a
+ * table style's white header font drawn over a pale fill set after the table was made.
+ */
+function inked(
+  ctx: PlanContext,
+  t: Target,
+  heads: ReadonlySet<string>,
+): (at: CellAt, x: XfIndex) => XfIndex {
+  if (!("props" in t) || typeof t.props.fill !== "string" || t.props.color !== undefined)
+    return (_at, x) => x;
+  const ink = ctx.model.styles.theme[1] ?? "000000";
+  return (at, x) => (heads.has(cellKey(at)) ? ctx.styles.withOwnInk(x, ink) : x);
+}
+
 /**
  * Targets apply in the order sent, and a later one that reaches a cell an earlier one formatted builds on it, as
  * formatting a range in Excel and then part of it does: a style, then bold on its last row. A table's header row
  * then loses its own font and fill: Excel draws a table style under them, so a header filled pale with the Normal
- * font shows the style's white font on that fill.
+ * font shows the style's white font on that fill. A fill set on a header after that takes a font colour too (inked).
  */
 export function planFormat(ctx: PlanContext, op: FormatCells, id: OpId): Planned {
   const writes: CellWrite[] = [];
   const planned = new Map<string, number>();
+  const heads = headerCells(ctx, op);
   for (const [k, t] of op.targets.entries()) {
     const sheet = writableSheet(ctx.model, t.range.sheet);
     if ("code" in sheet) return refuse(sheet);
@@ -173,8 +204,9 @@ export function planFormat(ctx: PlanContext, op: FormatCells, id: OpId): Planned
       );
     const xf = xfOf(ctx, t, k);
     if (typeof xf !== "function") return refuse(xf);
+    const own = inked(ctx, t, heads);
     const put = (at: CellAt, next: (from: XfIndex) => XfIndex): void => {
-      const key = `${String(at.sheet)}!${at.row},${at.col}`;
+      const key = cellKey(at);
       const was = planned.get(key);
       const first = (): XfIndex => ctx.xfBefore?.(at) ?? startXf(sheet, at);
       const from = was === undefined ? first() : (writes[was]?.xf ?? first());
@@ -182,7 +214,8 @@ export function planFormat(ctx: PlanContext, op: FormatCells, id: OpId): Planned
       if (was === undefined) planned.set(key, writes.push(w) - 1);
       else writes[was] = w;
     };
-    if (formatsCells(t)) for (const at of cellsOf(t.range)) put(at, (from) => xf(at, from));
+    if (formatsCells(t))
+      for (const at of cellsOf(t.range)) put(at, (from) => own(at, xf(at, from)));
     if (t.table !== undefined)
       for (const at of cellsOf({ ...t.range, bottom: t.range.top }))
         put(at, (from) => ctx.styles.styleFontAndFill(from));
