@@ -1,7 +1,7 @@
-// A table a save writes keeps whole on its page where it fits one, as Word's keep with next on its rows holds it, and
-// stays with a short paragraph after it that comes before the next heading or the end: a note a page break between
-// them would strand. A table taller than a page is not kept whole: it breaks wherever it is kept, after moving to a new
-// page. Its last row still keeps with the note, so the note never starts a page alone.
+// A table a save writes of a few rows keeps whole on its page where it fits one, as Word's keep with next on its rows
+// holds it, and stays with a short paragraph after it that comes before the next heading or the end: a note a page
+// break between them would strand. A longer table, or one taller than a page, is not kept whole: its last two rows keep
+// together, and its last row still keeps with the note, so the note never starts a page alone.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, reopenedLines, removeCopies } from "./testing/files.ts";
@@ -76,15 +76,16 @@ describe("a new table", () => {
     );
   });
 
-  it("of short rows that fit a page keeps whole, row by row, with the note after it", async () => {
-    // 26 rows of one line and a header fit an A4 page with a line to spare (the rows of a new table add no space after).
+  it("of more than five short rows that fit a page keeps its last two rows together, and with the note after it", async () => {
+    // 26 rows of one line and a header fit an A4 page; kept whole, such a table can move on and leave a page part empty.
     const file = await saved("Swap a shift by Friday noon.", 26);
-    expect(keeps(file)).toEqual(Array.from({ length: 27 }, () => true));
+    const k = keeps(file);
+    expect([k.slice(1, -2).some((x) => x), k.at(-2), k.at(-1)]).toEqual([false, true, true]);
   });
 
-  it("taller than a page is not kept whole, but its last row keeps with the short note after it", async () => {
+  it("taller than a page is not kept whole, but its last two rows keep together and with the short note after it", async () => {
     const file = await saved("Swap a shift by Friday noon.", 60);
     const k = keeps(file);
-    expect([k.slice(0, -1).some((x) => x), k.at(-1)]).toEqual([false, true]);
+    expect([k.slice(1, -2).some((x) => x), k.at(-2), k.at(-1)]).toEqual([false, true, true]);
   });
 });
