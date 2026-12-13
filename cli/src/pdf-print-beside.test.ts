@@ -70,17 +70,17 @@ describe("a printed note's room", () => {
 });
 
 /**
- * A ledger row 27.5 pt high whose black box leaves a cell 110 pt wide, and a heading far below with the line free. KEPT
- * takes three lines in the cell at 9, 8.5 and 8 pt (Helvetica's widths), 29.3, 27.6 and 26 pt high: the row holds them at
- * 8 pt only.
+ * A ledger row 31.5 pt high whose black box leaves a cell 110 pt wide, and a heading far below with the line free. KEPT
+ * takes three lines in the cell at 9, 8.5 and 8 pt (Helvetica's widths), 33.3, 31.6 and 30 pt high with the 2 pt its
+ * box leaves round its text: the row holds them at 8 pt only.
  */
 const LEDGER = letterPage([
   rules([
     [72, 600, 330, 600],
-    [72, 627.5, 330, 627.5],
-    [72, 600, 72, 627.5],
-    [160, 600, 160, 627.5],
-    [330, 600, 330, 627.5],
+    [72, 631.5, 330, 631.5],
+    [72, 600, 72, 631.5],
+    [160, 600, 160, 631.5],
+    [330, 600, 330, 631.5],
   ]),
   text(76, 618, "Holder"),
   "0 g 164 614 56 10 re f",
@@ -103,7 +103,7 @@ describe("a printed note with little room on its line", () => {
     expect(n.rect[0]).toBeGreaterThanOrEqual(220 - 0.01);
     expect(n.rect[2]).toBeLessThanOrEqual(330);
     expect(n.rect[1]).toBeGreaterThanOrEqual(600);
-    expect(n.rect[3]).toBeLessThanOrEqual(627.5);
+    expect(n.rect[3]).toBeLessThanOrEqual(631.5);
     expect(n.size).toBe(8);
     expect([...n.drawing.matchAll(/\bTj\b/gu)].length).toBe(3);
     expect(said).toMatch(/at 8 pt on 3 lines.*above that line's baseline/u);
