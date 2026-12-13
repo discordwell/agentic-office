@@ -2,8 +2,9 @@
 // sticky note, a printed note or marked words under its author's name, is changed by its text and removed with its
 // line; another's is read only. A new line is a new note: at quoted words of a page, those words highlighted, or
 // underlined, with its text on the mark; on a field, a box or a place on a page, or starting `icon`, an icon; starting
-// `printed`, text on the page, in red or `printed in blue` an ink of its own. `reply on` answers a note in its thread.
-// A `stamp` line, after the notes, is text printed on pages as part of them (stamps.ts).
+// `printed`, text on the page, in red. An ink after the first word, `highlight in green`, colours any of them by what
+// its note finds; a note of ours shows its ink after its kind, where a line changes it. `reply on` answers a note in
+// its thread. A `stamp` line, after the notes, is text printed on pages as part of them (stamps.ts).
 import type { NoteLine, PdfAnnotateItem, PdfProjection } from "@agentic-office/contracts";
 import type { NoteInk } from "@agentic-office/types";
 import { stampEntries, type StampEntry } from "./stamps.ts";
@@ -17,7 +18,23 @@ export interface NoteEntry {
   readonly text: string;
   /** A note ao wrote, which a save may change or remove. */
   readonly mine: boolean;
+  /**
+   * A note of ours that takes an ink: where in the prefix its ink words stand, after its kind, and its ink, null for
+   * its kind's own colour; a line may name another there (diff.ts).
+   */
+  readonly ink?: { readonly at: number; readonly ink: NoteInk | null };
 }
+
+/** The kinds of note whose colour a line names: a mark, an icon, a printed note. */
+const INKED: ReadonlySet<NoteLine["kind"]> = new Set([
+  "note",
+  "free_text",
+  "highlight",
+  "underline",
+]);
+
+/** The words that name an ink after a note's kind, as a new note's first word takes them. */
+export const inkWords = (ink: NoteInk | null): string => (ink === null ? "" : ` in ${ink}`);
 
 export const noteLine = (n: Pick<NoteEntry, "prefix" | "text">): string =>
   n.text === "" ? n.prefix : `${n.prefix} ${n.text}`;
@@ -54,14 +71,16 @@ export function noteEntry(n: NoteLine): NoteEntry {
   const mine = OWN_KINDS.has(n.kind) && n.ours;
   const by = n.author === null ? "" : mine ? `, written by ao as ${n.author}` : `, by ${n.author}`;
   const date = n.date === null ? "" : `, ${n.date.slice(0, 10)}`;
-  const kind = KIND[n.kind] ?? n.kind;
-  const prefix = `{${n.anchor}} page ${n.page}, ${kind}${where(n)}${by}${date}${mine ? "" : " (read only)"}:`;
+  const head = `{${n.anchor}} page ${n.page}, ${KIND[n.kind] ?? n.kind}`;
+  const inked = mine && INKED.has(n.kind) && n.replyTo === null;
+  const prefix = `${head}${inked ? inkWords(n.ink) : ""}${where(n)}${by}${date}${mine ? "" : " (read only)"}:`;
   return {
     anchor: n.anchor,
     page: n.page,
     prefix,
     text: (n.text ?? "").replace(/\r\n?|\n/gu, " "),
     mine,
+    ...(inked ? { ink: { at: head.length, ink: n.ink } } : {}),
   };
 }
 
@@ -74,13 +93,15 @@ export const NOTE_FORMS: readonly string[] = [
   "# `on page 3: text` at the top of a page with no words, `on page 3, 40% down: text` lower.",
   "# An icon's text shows only on screen; a line starting `printed ` prints it",
   "# beside what it marks, for pages read on paper, its text never cut to fit. `reply on {anchor}: text` answers it.",
-  // General advice: a reader acting on the page finds their own notes by their colour; red reads as a warning.
-  "# `printed in blue ` (green, purple, orange) sets its ink: one per person or action; red, the default, warns.",
+  // General advice: a reader finds a finding's notes, or their own, by their colour; red reads as a warning.
+  "# An ink after the first word (`highlight in green `, `icon in red `, `printed in blue `; or purple, orange) says",
+  "# what the note finds or whom it is for; red warns.",
   // General advice: a note read in a list of comments, away from its page, still says what to change.
   "# A note asking for a change stands alone: names the section, quotes the words, gives the new text.",
   // The words the user gave are the note; what ao adds only frames them.
   "# Words the request gives for a note go in it whole; yours may come before them, never in their place.",
-  "# Change a note of yours by its text; delete its line to remove it. (read only) marks another's.",
+  "# Change a note of yours by its text, and its ink after its kind when its finding changes; delete its line to",
+  "# remove it. (read only) marks another's.",
   '# A save\'s `--author "<name>"` signs new notes as the person you work for.',
   "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT as part of those pages, at a corner, an edge's middle or the",
   "# centre; `, N pt` sets its size, `, numbered` counts up the number TEXT ends with. Change or delete its line to",
@@ -117,9 +138,11 @@ export function newNote(line: string): PdfAnnotateItem | null {
     /^(printed|highlight|underline|icon)(?: in (red|blue|green|purple|orange))?\s+/u.exec(line);
   const shown = (lead?.[1] ?? null) as Shown;
   const ink = (lead?.[2] ?? null) as NoteInk | null;
-  if (ink !== null && shown !== "printed") return null;
   const rest = lead === null ? line : line.slice(lead[0].length);
-  const kind = shown === "printed" ? { printed: true, ...(ink === null ? {} : { ink }) } : {};
+  const kind = {
+    ...(shown === "printed" ? { printed: true } : {}),
+    ...(ink === null ? {} : { ink }),
+  };
   // Only quoted words can be marked: a field, a box or a place on a page has no words to mark.
   const marks = shown === "highlight" || shown === "underline";
   const field = /^on \{?([0-9a-hjkmnp-tv-z]{6})\}?:\s*(.+)$/u.exec(rest);

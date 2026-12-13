@@ -5,6 +5,7 @@ import type { Schema } from "@agentic-office/tools";
 import type {
   AnchorId,
   MarkTarget,
+  NoteInk,
   ObjRef,
   PageKey,
   Rect,
@@ -166,6 +167,11 @@ export interface NoteModel {
   readonly ours: boolean;
   /** /NM: a note pdf.annotate puts on a field names that field after "-on-" (notes/write.ts). */
   readonly nm: string | null;
+  /**
+   * The ink a note of ours is drawn in, read from its colour (notes/marked.ts, printed.ts): null for its kind's own
+   * colour, a printed note's red, and for another's note.
+   */
+  readonly ink: NoteInk | null;
 }
 export interface OutlineItem {
   readonly title: string;

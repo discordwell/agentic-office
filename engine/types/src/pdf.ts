@@ -138,7 +138,10 @@ export type NotePlace =
 /** How a note about particular words marks them. */
 export type NoteMark = "highlight" | "underline";
 
-/** The colours a printed note prints in, each clear on paper; red, the default, is for warnings. */
+/**
+ * The colours a printed note prints in, each clear on paper, red, the default, for warnings; a mark or an icon takes
+ * them too, so its colour says what its note finds.
+ */
 export const NOTE_INKS = ["red", "blue", "green", "purple", "orange"] as const;
 export type NoteInk = (typeof NOTE_INKS)[number];
 
@@ -196,8 +199,9 @@ export type PdfOp =
   | { readonly op: "reply"; readonly to: AnchorId; readonly text: string; readonly expect: string }
   | { readonly op: "remove_note"; readonly note: AnchorId; readonly expect: string }
   /**
-   * A sticky note with its popup, or with `printed` its text in a box on the page, in `ink` (red when none): `note`
-   * adds one, `edit_note` changes the text of one of ours.
+   * A sticky note with its popup, or with `printed` its text in a box on the page, or the words it marks; in `ink`, a
+   * printed note's text red when none, a mark or an icon its kind's own colour (core/pdf/notes/marked.ts): `note` adds
+   * one, `edit_note` changes the text of one of ours, and with `ink` its colour, as what the note finds changes.
    */
   | {
       readonly op: "note";
@@ -211,6 +215,7 @@ export type PdfOp =
       readonly note: AnchorId;
       readonly text: string;
       readonly expect: string;
+      readonly ink?: NoteInk;
     }
   /** `stamp` prints one on its pages; `unstamp` takes out the one the base has at that place with those texts. */
   | { readonly op: "stamp"; readonly stamp: StampSpec }

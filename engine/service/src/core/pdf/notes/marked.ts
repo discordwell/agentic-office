@@ -2,17 +2,14 @@
 // quoted words' boxes, one a line they cross, with the note's text as its /Contents and a popup, so a viewer shows the
 // words marked and the text on hover or in its list of comments. Its drawing is the mark alone, in the page's own
 // space, so it lies on the words however the page is turned: a highlight multiplies its colour into what is under it,
-// so the words stay as dark as they were.
-import type { NoteMark } from "@agentic-office/types";
+// so the words stay as dark as they were. A mark takes the ink its line names, so its colour says what its note finds;
+// with none, its kind's own colour (inks.ts).
+import type { NoteInk, NoteMark } from "@agentic-office/types";
 import { latin1Bytes } from "../objects/syntax.ts";
 import { pdfArray, pdfDict, pdfName, pdfNum, pdfStream, type PdfValue } from "../objects/index.ts";
 import { num } from "../fill/appearance.ts";
+import { markColour } from "./inks.ts";
 
-/** A highlighter's yellow, and a blue for an underline that reads apart from the page's black text. */
-export const MARK_COLOUR: Readonly<Record<NoteMark, readonly number[]>> = {
-  highlight: [1, 0.92, 0.23],
-  underline: [0.1, 0.35, 0.85],
-};
 const SUBTYPE: Readonly<Record<NoteMark, string>> = {
   highlight: "Highlight",
   underline: "Underline",
@@ -36,8 +33,8 @@ function quadsOf(quads: readonly number[]): [Point, Point, Point, Point][] {
  * The mark's drawing for each quad: a highlight fills it; an underline strokes its foot, a fourteenth of the line's
  * height thick and at least three quarters of a point, just inside it.
  */
-function drawing(mark: NoteMark, quads: readonly number[]): string {
-  const colour = MARK_COLOUR[mark].map(num).join(" ");
+function drawing(mark: NoteMark, quads: readonly number[], ink: NoteInk | null): string {
+  const colour = markColour(mark, ink).map(num).join(" ");
   const parts = quadsOf(quads).map(([tl, tr, bl, br]) => {
     if (mark === "highlight")
       return `${num(tl[0])} ${num(tl[1])} m ${num(tr[0])} ${num(tr[1])} l ${num(br[0])} ${num(br[1])} l ${num(bl[0])} ${num(bl[1])} l h f`;
@@ -51,11 +48,12 @@ function drawing(mark: NoteMark, quads: readonly number[]): string {
   return ["q", paint, ...parts, "Q"].join("\n");
 }
 
-/** The mark's normal appearance over `box`, the annotation's /Rect, in the page's own space. */
+/** The mark's normal appearance over `box`, the annotation's /Rect, in the page's own space, in `ink`. */
 export function markAppearance(
   mark: NoteMark,
   box: readonly number[],
   quads: readonly number[],
+  ink: NoteInk | null = null,
 ): PdfValue {
   const multiply = pdfDict([["Mark", pdfDict([["BM", pdfName("Multiply")]])]]);
   return pdfStream(
@@ -67,6 +65,6 @@ export function markAppearance(
         ? [["Resources", pdfDict([["ExtGState", multiply]])] as [string, PdfValue]]
         : []),
     ],
-    latin1Bytes(drawing(mark, quads)),
+    latin1Bytes(drawing(mark, quads, ink)),
   );
 }

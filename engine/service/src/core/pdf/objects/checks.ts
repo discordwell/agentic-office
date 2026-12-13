@@ -49,8 +49,9 @@ export const ALLOWED_KEYS: Readonly<Record<ChangeWhy, readonly string[]>> = {
   calculation: FILL,
   datasets: [],
   note: ["Annots", "K", "Nums", "Kids", "Limits", "ParentTreeNextKey"],
-  // A printed note's box is laid out again for its new text, at the size that text takes, and drawn with no border.
-  edit_note: ["Contents", "M", "Rect", "AP", "DA", "BS"],
+  // A printed note's box is laid out again for its new text, at the size that text takes, and drawn with no border; a
+  // mark or an icon in a new ink takes its colour /C and is drawn again (notes/write.ts recoloured).
+  edit_note: ["Contents", "M", "Rect", "AP", "DA", "BS", "C"],
   remove_note: ["Annots"],
   // A page a stamp is written on; its /Annots too when a note of the same turn adds to them.
   stamp: ["Contents", "Resources", "Annots"],

@@ -2,8 +2,9 @@
 // their quads (or under a note's rectangle) through PDFium's character boxes, the note they reply to, and whether
 // they are hidden. Widgets and links are not notes; popups belong to their parent.
 import type { NoteKind, NoteModel } from "@agentic-office/contracts";
-import type { ObjRef, PageKey, Rect } from "@agentic-office/types";
+import type { NoteInk, ObjRef, PageKey, Rect } from "@agentic-office/types";
 import { dictOf, refOf, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { inkOfColour, inkOfDa } from "../notes/inks.ts";
 import { isGenerated, type EngineChar } from "./lines.ts";
 import type { PdfAnchors } from "./model.ts";
 import { boxOf, toDisplay, uprightDisplay, type PageNode } from "./pages.ts";
@@ -51,6 +52,25 @@ export function annotsOf(doc: ObjectDoc, pages: readonly PageNode[]): AnnotRef[]
       return ref === null || subtype === null ? [] : [{ ref, subtype, page }];
     }),
   );
+}
+
+/**
+ * The ink a note of ours is drawn in, from its colour: a mark's or a sticky note's /C, a printed note's /DA; null for
+ * its kind's own colour, a printed note's red, a reply, and any other kind.
+ */
+function inkOf(doc: ObjectDoc, a: PdfValue, subtype: string): NoteInk | null {
+  const kind =
+    subtype === "Highlight"
+      ? "highlight"
+      : subtype === "Underline"
+        ? "underline"
+        : subtype === "Text" && at(doc, a, "IRT") === null
+          ? "icon"
+          : null;
+  if (kind !== null) return inkOfColour(kind, numbers(doc, at(doc, a, "C")) ?? []);
+  if (subtype !== "FreeText") return null;
+  const ink = inkOfDa(textAt(doc, a, "DA") ?? "");
+  return ink === "red" ? null : ink;
 }
 
 /** The quads of a markup annotation, each as a display rectangle. */
@@ -145,6 +165,7 @@ export function readNotes(input: NoteInput, annots: readonly AnnotRef[]): NoteMo
         hidden: (flags & HIDDEN_FLAGS) !== 0,
         ours: nm?.startsWith(OURS) ?? false,
         nm,
+        ink: nm?.startsWith(OURS) === true ? inkOf(doc, v, a.subtype) : null,
       },
     ];
   });

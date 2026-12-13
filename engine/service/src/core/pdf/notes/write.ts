@@ -13,7 +13,9 @@ import type { NoteInk, NoteMark, ObjRef, OpId, PageKey, PdfBox, Rect } from "@ag
 import {
   arrayOf,
   dictOf,
+  nameOf,
   newRef,
+  numOf,
   pdfArray,
   pdfBool,
   pdfDict,
@@ -44,15 +46,15 @@ import {
   type Placed,
   type ReplyStep,
 } from "./marks.ts";
-import { ICON_AP, INSERT_AP, YELLOW } from "./icons.ts";
+import { iconAp, insertAp } from "./icons.ts";
 import { insideEdit, insideLook } from "./inside.ts";
-import { MARK_COLOUR, markAppearance, markSubtype } from "./marked.ts";
+import { inkOfDa, markColour } from "./inks.ts";
+import { markAppearance, markSubtype } from "./marked.ts";
 import { NOTE_AFTER, NOTE_BOX, NOTE_IN, NOTE_ON } from "./names.ts";
 import { ICON } from "./place.ts";
 import type { PrintPlace } from "./printed-place.ts";
 import { editedOf, printedPlan, type Edited, type Unplaced } from "./printed-plan.ts";
 import {
-  inkOfDa,
   printedDa,
   printedResources,
   printedStream,
@@ -135,6 +137,7 @@ function markedObjects(
 ): ObjectChange[] {
   const [, , x1, y1] = where.box;
   const q = userQuads(where.page, where.words);
+  const ink = s.note.ink ?? null;
   const annot = pdfDict([
     ["Type", pdfName("Annot")],
     ["Subtype", markSubtype(mark)],
@@ -146,13 +149,13 @@ function markedObjects(
     ["CreationDate", dateOf(s)],
     ["NM", text(where.nm)],
     ["F", pdfNum(PRINT)],
-    ["C", pdfArray(MARK_COLOUR[mark].map(pdfNum))],
+    ["C", pdfArray(markColour(mark, ink).map(pdfNum))],
     ["P", pdfRef(where.page.ref)],
     ["Popup", pdfRef(newRef(doc, k + 1))],
     ["AP", pdfDict([["N", pdfRef(newRef(doc, k + 2))]])],
   ]);
   const pop = popupOf(pdfRef(newRef(doc, k)), x1, y1);
-  const look = markAppearance(mark, where.box, q);
+  const look = markAppearance(mark, where.box, q, ink);
   return [annot, pop, look].map((value) => ({ ref: "new", value, why: "note" }));
 }
 
@@ -169,6 +172,7 @@ function stickyObjects(
 ): ObjectChange[] {
   const self = pdfRef(newRef(doc, k));
   const [, , x1, y1] = where.box;
+  const fill = markColour("icon", s.note.op === "note" ? s.note.ink : null);
   const reply: [string, PdfValue][] =
     irt === null
       ? []
@@ -188,7 +192,7 @@ function stickyObjects(
     ["NM", text(where.nm)],
     ["F", pdfNum(FLAGS)],
     ["Name", pdfName(where.icon ?? "Comment")],
-    ["C", pdfArray((irt === null ? YELLOW : REPLY_BLUE).map(pdfNum))],
+    ["C", pdfArray((irt === null ? fill : REPLY_BLUE).map(pdfNum))],
     ["Open", pdfBool(false)],
     ["P", pdfRef(where.page.ref)],
     ["Popup", pdfRef(newRef(doc, k + 1))],
@@ -196,15 +200,57 @@ function stickyObjects(
     ...quads(where),
   ]);
   const pop = popupOf(self, x1, y1);
-  const icon = pdfStream(
+  const icon = iconStream(
+    irt !== null ? REPLY_AP : where.icon === "Insert" ? insertAp(fill) : iconAp(fill),
+  );
+  return [annot, pop, icon].map((value) => ({ ref: "new", value, why: "note" }));
+}
+
+/** A sticky note's icon drawing, in its ICON-point box. */
+const iconStream = (drawn: Uint8Array): PdfValue =>
+  pdfStream(
     [
       ["Type", pdfName("XObject")],
       ["Subtype", pdfName("Form")],
       ["BBox", pdfArray([0, 0, ICON, ICON].map(pdfNum))],
     ],
-    irt !== null ? REPLY_AP : where.icon === "Insert" ? INSERT_AP : ICON_AP,
+    drawn,
   );
-  return [annot, pop, icon].map((value) => ({ ref: "new", value, why: "note" }));
+
+const numbers = (v: PdfValue | undefined): number[] => (arrayOf(v) ?? []).map((x) => numOf(x) ?? 0);
+
+/**
+ * A mark or an icon of ours in a new ink, as what its note finds changed: its colour /C and its drawing made again,
+ * the drawing the `k`th new object; null for any other note, and for a reply, whose colour says it is one.
+ */
+function recoloured(
+  doc: ObjectDoc,
+  ref: ObjRef,
+  value: PdfValue,
+  kind: string,
+  ink: NoteInk,
+  k: number,
+): ObjectChange[] | null {
+  const old = dictOf(value);
+  if (old === null || old.has("IRT")) return null;
+  let ap: PdfValue;
+  let colour: readonly number[];
+  if (kind === "highlight" || kind === "underline") {
+    ap = markAppearance(kind, numbers(old.get("Rect")), numbers(old.get("QuadPoints")), ink);
+    colour = markColour(kind, ink);
+  } else if (kind === "note") {
+    colour = markColour("icon", ink);
+    ap = iconStream(nameOf(old.get("Name")) === "Insert" ? insertAp(colour) : iconAp(colour));
+  } else return null;
+  const keyed = withKey(
+    withKey(value, "C", pdfArray(colour.map(pdfNum))),
+    "AP",
+    pdfDict([["N", pdfRef(newRef(doc, k))]]),
+  );
+  return [
+    { ref: "new", value: ap, why: "note" },
+    { ref, value: keyed, why: "edit_note" },
+  ];
 }
 
 /** A printed note's text drawing, in its own space, upright as its page is shown. */
@@ -372,16 +418,20 @@ function editOne(
   const value = withKey(withKey(old, "Contents", text(s.note.text)), "M", dateOf(s));
   const n = model.notes.find((x) => x.ref === ref);
   const page = model.pages.find((p) => p.key === n?.page);
+  const ink = s.note.ink;
+  const recolour =
+    ink === undefined || n === undefined ? null : recoloured(doc, ref, value, n.kind, ink, k);
+  if (recolour !== null) return { changes: recolour, said: null };
   if (n?.kind !== "free_text" || page === undefined)
     return { changes: [{ ref, value, why: "edit_note" }], said: null };
   const inside = insideEdit(doc, { page, note: n, ref, value, text: s.note.text }, k);
   if (inside !== null) return { changes: inside, said: null };
   if (printed === undefined) return { changes: [{ ref, value, why: "edit_note" }], said: null };
   const { e, p } = printed;
-  // A changed note keeps the ink it was printed in.
+  // A changed note keeps the ink it was printed in, unless its line names another.
   const da = dictOf(old)?.get("DA");
-  const ink = inkOfDa(da?.t === "str" ? new TextDecoder("latin1").decode(da.v) : "");
-  const look = printedLook(doc, page, inked(p.laid, ink));
+  const was = inkOfDa(da?.t === "str" ? new TextDecoder("latin1").decode(da.v) : "");
+  const look = printedLook(doc, page, inked(p.laid, ink ?? was));
   const keyed: [string, PdfValue][] = [
     ["Rect", pdfArray(userBox(page, p.box).map(pdfNum))],
     ["AP", pdfDict([["N", pdfRef(newRef(doc, k))]])],

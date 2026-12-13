@@ -3,7 +3,7 @@
 // it labels. Where it goes
 // is printed-place.ts's. It is for what a reader of the printed page must see; a sticky note's text shows only on
 // screen, when its icon is opened.
-import { NOTE_INKS, type NoteInk, type Rect } from "@agentic-office/types";
+import type { NoteInk, Rect } from "@agentic-office/types";
 import {
   pdfArray,
   pdfDict,
@@ -18,6 +18,7 @@ import { fontFrom, textWidth, type DrawFont } from "../fill/fonts.ts";
 import { wrap } from "../fill/layout.ts";
 import type { PageModel, PdfModel } from "../read/index.ts";
 import { bounds, contentOn } from "./place.ts";
+import { inkFill } from "./inks.ts";
 import { turnMatrix } from "./space.ts";
 
 /**
@@ -46,26 +47,14 @@ export const CLEAR = 6;
 
 /**
  * A text's colour: black typed into a form's place, white inside a black box, and beside what a note marks red or the
- * ink its line names. Each ink is dark enough for small text on white paper, in colour or grey: a contrast of at least
- * 4.5 to 1 (WCAG's for body text).
+ * ink its line names (inks.ts).
  */
 export type Ink = "black" | "white" | NoteInk;
-const INK: Readonly<Record<Ink, string>> = {
-  black: "0 g",
-  white: "1 g",
-  red: "0.8 0 0 rg",
-  blue: "0 0.2 0.7 rg",
-  green: "0 0.45 0.15 rg",
-  purple: "0.45 0.1 0.6 rg",
-  orange: "0.7 0.3 0 rg",
-};
+const fillOf = (ink: Ink): string =>
+  ink === "black" ? "0 g" : ink === "white" ? "1 g" : inkFill(ink);
 /** A printed text's default appearance, Helvetica at its size in its colour. */
 export const printedDa = (size: number, ink: Ink = "black"): string =>
-  `/Helv ${size} Tf ${INK[ink]}`;
-
-/** The ink of a printed note of ours, read from the colour its /DA sets; red when it sets none of them. */
-export const inkOfDa = (da: string): NoteInk =>
-  NOTE_INKS.find((ink) => da.trimEnd().endsWith(INK[ink])) ?? "red";
+  `/Helv ${size} Tf ${fillOf(ink)}`;
 
 const HELVETICA: PdfValue = pdfDict([
   ["Type", pdfName("Font")],

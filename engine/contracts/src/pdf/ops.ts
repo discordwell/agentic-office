@@ -105,6 +105,7 @@ export const PdfOpSchema: Schema<PdfOp> = z.union([
     note: AnchorIdSchema,
     text: z.string().min(1),
     expect: z.string(),
+    ink: opt(z.enum(NOTE_INKS)),
   }),
   z.strictObject({ op: z.literal("stamp"), stamp: StampSpecSchema }),
   z.strictObject({ op: z.literal("unstamp"), stamp: StampSpecSchema }),

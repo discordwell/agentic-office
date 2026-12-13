@@ -3,7 +3,14 @@
 // facts, anchors, values and page blocks; they differ only in labels and sections.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { AnchorId, DraftRev, FileId, Rect } from "@agentic-office/types";
+import {
+  NOTE_INKS,
+  type AnchorId,
+  type DraftRev,
+  type FileId,
+  type NoteInk,
+  type Rect,
+} from "@agentic-office/types";
 import { PersonChangeNoteSchema, type PersonChangeNote } from "../projection.ts";
 import { AnchorIdSchema, DraftRevSchema, FileIdSchema, opt } from "../schemas.ts";
 import { PlaceViewSchema, type PlaceView } from "./place-view.ts";
@@ -161,6 +168,8 @@ export interface NoteLine {
   readonly box: AnchorId | null;
   /** A note of ours that marks the place just after its words, as its /NM says. */
   readonly after: boolean;
+  /** The ink a note of ours is drawn in, null for its kind's own colour (NoteModel.ink). */
+  readonly ink: NoteInk | null;
 }
 /** The END line's facts: complete, or the read that prints the rest. */
 export interface PdfFooter {
@@ -254,6 +263,7 @@ export const NoteLineSchema: Schema<NoteLine> = z.strictObject({
   ours: z.boolean(),
   box: z.nullable(AnchorIdSchema),
   after: z.boolean(),
+  ink: z.nullable(z.enum(NOTE_INKS)),
 });
 const PdfFactsSchema: Schema<PdfFacts> = z.strictObject({
   doc: z.string(),

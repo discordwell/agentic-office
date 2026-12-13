@@ -90,7 +90,10 @@ export interface PdfAnnotateItem {
   /** A place on a page with no words to quote, as a scan has none: its page and how far down, 0 the top, 1 the foot. */
   readonly spot?: { readonly page: string; readonly down: number };
   readonly printed?: boolean;
-  /** With `printed`: the colour its text prints in, red when none; one colour for each person or action. */
+  /**
+   * The colour a printed note's text prints in, red when none, or a mark's or an icon's, its kind's own colour when
+   * none; with `change`, the note's new colour. One colour for each finding, person or action.
+   */
   readonly ink?: NoteInk;
   readonly change?: string;
   readonly remove?: string;

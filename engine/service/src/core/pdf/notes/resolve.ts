@@ -289,7 +289,8 @@ function changeOrRemove(model: PdfModel, base: PdfModel, item: PdfAnnotateItem, 
   const typed = n.ours && placeNamed(n.nm) !== null;
   const unfit = n.kind === "free_text" ? printable(model, item.note, i, typed) : null;
   if (unfit !== null) return unfit;
-  return { op: { op: "edit_note", note: n.anchor, text: item.note, expect }, note: null };
+  const ink = item.ink === undefined ? {} : { ink: item.ink };
+  return { op: { op: "edit_note", note: n.anchor, text: item.note, expect, ...ink }, note: null };
 }
 
 /**
@@ -448,10 +449,7 @@ function added(
   return { op: { op: "note", on, ...shown }, note: null };
 }
 
-/**
- * A mark with no quoted words to mark (a field, a spot, the place after words, or text printed beside them), or an
- * ink on a note whose text prints nowhere.
- */
+/** A mark with no quoted words to mark: a field, a spot, the place after words, or text printed beside them. */
 function misusedKeys(item: PdfAnnotateItem, printed: boolean, i: number): RefusalReason | null {
   if (item.mark !== undefined && (item.at === undefined || item.after === true || printed))
     return issue(
@@ -459,13 +457,6 @@ function misusedKeys(item: PdfAnnotateItem, printed: boolean, i: number): Refusa
       "mark",
       "marks only quoted words, and goes with neither after nor printed",
       'a new note {"note","at","mark"}, or the note without "mark" as an icon',
-    );
-  if (item.ink !== undefined && !printed)
-    return issue(
-      i,
-      "ink",
-      "colours only a printed note's text",
-      'the note with "printed": true, or without "ink"',
     );
   return null;
 }

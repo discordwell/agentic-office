@@ -68,6 +68,7 @@ export function noteLineOf(
     ours: n.ours,
     box: box === null ? null : (page?.darkBoxes[box]?.anchor ?? null),
     after: n.ours && (n.nm?.endsWith(NOTE_AFTER) ?? false),
+    ink: n.ink,
   };
 }
 

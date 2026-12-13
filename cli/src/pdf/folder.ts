@@ -13,7 +13,7 @@ import {
   type LaidStamps,
   type NoteEntry,
 } from "@agentic-office/service/ao/pdf";
-import { STAMP_PLACES } from "@agentic-office/types";
+import { NOTE_INKS, STAMP_PLACES } from "@agentic-office/types";
 import { z } from "zod";
 import { changedFiles, textIn, writeFiles } from "../laid.ts";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
@@ -48,6 +48,7 @@ const NoteEntrySchema = z.strictObject({
   prefix: z.string(),
   text: z.string(),
   mine: z.boolean(),
+  ink: z.exactOptional(z.strictObject({ at: z.number(), ink: z.nullable(z.enum(NOTE_INKS)) })),
 });
 const StampEntrySchema = z.strictObject({
   line: z.string(),

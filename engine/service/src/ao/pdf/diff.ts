@@ -3,8 +3,9 @@
 // note item. A line the save cannot read is a problem with its whole reason and what to write instead; the rest
 // still goes. A field line that is gone changes nothing.
 import type { PdfAnnotateItem, PdfFillValue } from "@agentic-office/contracts";
+import type { NoteInk } from "@agentic-office/types";
 import { wireValue, type FieldEntry } from "./fields.ts";
-import { newNote, type NoteEntry } from "./notes.ts";
+import { inkWords, newNote, type NoteEntry } from "./notes.ts";
 import { stampsDiff, type LaidStamps } from "./stamps.ts";
 
 export type FolderFile = "fields.md" | "notes.md";
@@ -136,7 +137,13 @@ export function fieldsDiff(
   return { fills, places, problems, gone: entries.filter((e) => !seen.has(e.anchor)).length };
 }
 
-function changed(e: NoteEntry, k: number, now: string, problems: Problem[]): NoteChange | null {
+function changed(
+  e: NoteEntry,
+  k: number,
+  now: string,
+  problems: Problem[],
+  ink: NoteInk | null,
+): NoteChange | null {
   const problem = (why: string): null => {
     problems.push({ file: "notes.md", line: k, name: `{${e.anchor}}`, why });
     return null;
@@ -146,11 +153,26 @@ function changed(e: NoteEntry, k: number, now: string, problems: Problem[]): Not
   if (now === "") return problem("a note needs text: delete its line to remove it");
   return {
     line: k,
-    item: { change: e.anchor, note: now, expect: e.text },
+    item: { change: e.anchor, note: now, expect: e.text, ...(ink === null ? {} : { ink }) },
     name: `{${e.anchor}}`,
     text: null,
     ...IN_NOTES,
   };
+}
+
+/**
+ * A line of a note of ours whose ink word after its kind names another ink: its text and that ink; null where its
+ * prefix is otherwise changed, or names no ink.
+ */
+function reinked(e: NoteEntry, line: string): { text: string; ink: NoteInk } | null {
+  if (e.ink === undefined) return null;
+  const head = e.prefix.slice(0, e.ink.at);
+  const tail = e.prefix.slice(e.ink.at + inkWords(e.ink.ink).length);
+  if (!line.startsWith(head)) return null;
+  const m = / in (red|blue|green|purple|orange)(?=[ ,:])/uy.exec(line.slice(head.length));
+  const rest = line.slice(head.length + (m?.[0].length ?? 0));
+  if (m === null || !rest.startsWith(tail)) return null;
+  return { text: rest.slice(tail.length).trim(), ink: m[1] as NoteInk };
 }
 
 /** notes.md against its layout: the notes, and the stamp lines after them (stamps.ts), which a save sends apart. */
@@ -185,7 +207,7 @@ export function notesDiff(
         problem(
           k,
           short(line),
-          'a new note is a line `on {anchor}: text`, `on page 3 "words": text` or `on page 3: text`, any one after `printed ` or `printed in blue ` (red, green, purple, orange) for text on the page, and quoted words after `underline ` or `icon ` too; a reply is `reply on {anchor}: text`',
+          'a new note is a line `on {anchor}: text`, `on page 3 "words": text` or `on page 3: text`, any one after `printed ` for text on the page, and quoted words after `highlight `, `underline ` or `icon ` too, each with an ink after it if you like (`printed in blue `: red, blue, green, purple, orange); a reply is `reply on {anchor}: text`',
         );
       else notes.push({ line: k, item, name: "new note", text: line, ...IN_NOTES });
       continue;
@@ -200,13 +222,19 @@ export function notesDiff(
       continue;
     }
     seen.add(anchor);
-    if (!line.startsWith(e.prefix)) {
-      problem(k, `{${anchor}}`, `the words before its text changed: keep \`${e.prefix}\``);
+    const re = reinked(e, line);
+    if (!line.startsWith(e.prefix) && re === null) {
+      const ink =
+        e.ink === undefined
+          ? ""
+          : ", but for an ink after its kind (red, blue, green, purple, orange)";
+      problem(k, `{${anchor}}`, `the words before its text changed: keep \`${e.prefix}\`${ink}`);
       continue;
     }
-    const now = line.slice(e.prefix.length).trim();
-    if (now === e.text.trim()) continue;
-    const c = changed(e, k, now, problems);
+    const now = re?.text ?? line.slice(e.prefix.length).trim();
+    const ink = re !== null && re.ink !== e.ink?.ink ? re.ink : null;
+    if (now === e.text.trim() && ink === null) continue;
+    const c = changed(e, k, now, problems, ink);
     if (c !== null) notes.push(c);
   }
   for (const e of entries.filter((x) => !seen.has(x.anchor))) {
