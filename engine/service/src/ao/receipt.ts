@@ -20,6 +20,7 @@ import { writtenAs } from "@agentic-office/contracts/results";
 import { plural } from "@agentic-office/contracts/view";
 import { folderReason } from "./refusal.ts";
 import { saidOnce } from "./taken.ts";
+import type { ReviewCount } from "./track.ts";
 
 /** A quoted text is cut to this many characters, so a small edit's receipt stays near 600. */
 const QUOTE = 72;
@@ -354,13 +355,38 @@ function pageLines(pages: readonly string[] | undefined): string[] {
   return ["New page notes (pages.md):", ...pages.map((p) => `- ${p}`)];
 }
 
+/**
+ * The saved file's tracked changes and comments as the file holds them, which a count in the reply quotes: the
+ * receipt's changes are changed lines, not those.
+ */
+function countLines(c: ReviewCount | null): string[] {
+  if (c === null) return [];
+  const kinds = [
+    c.insertions > 0 ? plural(c.insertions, "insertion") : "",
+    c.deletions > 0 ? plural(c.deletions, "deletion") : "",
+    c.moves > 0 ? `${c.moves} moved` : "",
+  ].filter((k) => k !== "");
+  const tracked = c.insertions + c.deletions + c.moves;
+  const parts = [
+    tracked > 0 ? `${plural(tracked, "tracked change")} (${kinds.join(", ")})` : "",
+    c.comments > 0 ? plural(c.comments, "comment") : "",
+  ].filter((k) => k !== "");
+  return parts.length === 0
+    ? []
+    : [`The saved file holds ${parts.join(" and ")}: a count of them in your reply takes these.`];
+}
+
 /** The receipt of one document's save. */
-/** `wasOf`: where an anchor's line was in the folder the save read, for the lines it took out. */
+/**
+ * `wasOf`: where an anchor's line was in the folder the save read, for the lines it took out. `held`: the saved
+ * file's tracked changes and comments.
+ */
 export function aoReceipt(
   name: string,
   r: SaveReport,
   lineOf: LineOfAnchor,
   wasOf: LineOfAnchor = () => null,
+  held: ReviewCount | null = null,
 ): string {
   if (r.outcome === "refused") {
     const lines = refusedLines([...r.problems], lineOf);
@@ -389,6 +415,7 @@ export function aoReceipt(
         ]
       : [
           `Saved ${name}: ${plural(lines.length, "change")}, ${how}.`,
+          ...countLines(held),
           ...looks,
           ...listed(lines, changeText, "change"),
         ];

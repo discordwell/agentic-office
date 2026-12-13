@@ -33,6 +33,11 @@ const LEADING = 1.15;
 /** Helvetica's reach above and below the baseline, its parentheses' included, as shares of the size. */
 const ABOVE = 0.74;
 const BELOW = 0.21;
+/**
+ * The room a printed note's box leaves on each side of its text: Preview draws a free-text box's text again inset by
+ * about this, and a box exactly the text's height loses its last line's descenders there.
+ */
+export const PRINT_PAD = 2;
 /** The most lines a note is wrapped to, and the widest they run however wide the room. */
 export const MOST_LINES = 5;
 const LINE_W = 432;
@@ -130,9 +135,9 @@ export const laidOf = (font: DrawFont, lines: string[], size: number, ink: Ink):
   size,
   ink,
   centred: ink === "white",
-  w: Math.max(...lines.map((l) => wide(font, l, size))),
-  h: size * (ABOVE + BELOW + LEADING * (lines.length - 1)),
-  base: size * ABOVE,
+  w: Math.max(...lines.map((l) => wide(font, l, size))) + 2 * PRINT_PAD,
+  h: size * (ABOVE + BELOW + LEADING * (lines.length - 1)) + 2 * PRINT_PAD,
+  base: size * ABOVE + PRINT_PAD,
 });
 
 /**
@@ -146,7 +151,7 @@ export function layoutsIn(
   room: number,
   ink: Ink,
 ): PrintedLayout[] {
-  const across = Math.min(room, LINE_W);
+  const across = Math.min(room, LINE_W) - 2 * PRINT_PAD;
   const word = Math.max(...text.split(/\s+/u).map((w) => wide(font, w, size)));
   if (word > across) return [];
   const one = wide(font, text.replace(/\s+/gu, " "), size);
@@ -171,7 +176,7 @@ export function printedStream(doc: ObjectDoc, laid: PrintedLayout): string {
   const font = printedFont(doc);
   const pitch = laid.size * LEADING;
   const lines = laid.lines.map((l, i) => {
-    const x = laid.centred ? (laid.w - wide(font, l, laid.size)) / 2 : 0;
+    const x = laid.centred ? (laid.w - wide(font, l, laid.size)) / 2 : PRINT_PAD;
     const y = laid.h - laid.base - i * pitch;
     return `1 0 0 1 ${num(x)} ${num(y)} Tm ${stringOf(font, font.encode(l).codes)} Tj`;
   });

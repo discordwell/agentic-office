@@ -34,3 +34,68 @@ export function holdsRevisions(bytes: Uint8Array): boolean {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
   return opened.ok && REVISION.test(textOf(opened.doc, mainDocumentPart(opened.doc)));
 }
+
+/** A file's tracked changes, by kind, and its comments, replies among them. */
+export interface ReviewCount {
+  readonly insertions: number;
+  readonly deletions: number;
+  readonly moves: number;
+  readonly comments: number;
+}
+
+/** The parts whose paragraphs hold tracked changes a reviewer goes through: the body, notes, headers and footers. */
+const STORY = /wordprocessingml\.(?:document\.main|footnotes|endnotes|header|footer)\+xml$/u;
+const COMMENTS = /wordprocessingml\.comments\+xml$/u;
+const PARA = /<w:p(?:\s[^>]*[^/])?>[\s\S]*?<\/w:p>/gu;
+/**
+ * A revision's start or end, or a whole run; a revision that marks a paragraph's or a row's mark closes itself, and
+ * runs do not nest.
+ */
+const MARK =
+  /<w:(ins|del|moveFrom|moveTo)\b([^>]*?)(\/?)>|<\/w:(?:ins|del|moveFrom|moveTo)>|<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/gu;
+/** A run's words: a comment's or a note's reference holds none, and is no change a reviewer reads. */
+const WORDS = /<w:(?:t|delText)\b/u;
+
+/**
+ * Counted as a reviewer reads them: in each paragraph, the runs of words one after another under revisions of one
+ * kind, author and date are one change, and the next run under another starts the next.
+ */
+function changesIn(xml: string, out: Record<"ins" | "del" | "move", number>): void {
+  for (const p of xml.match(PARA) ?? []) {
+    const open: { kind: string; key: string }[] = [];
+    let last: string | null = null;
+    for (const m of p.matchAll(MARK)) {
+      if (m[1] !== undefined && m[3] === "/") continue;
+      if (m[1] !== undefined) {
+        open.push({ kind: m[1], key: `${m[1]} ${m[2] ?? ""}`.replace(/\s*w:id="[^"]*"/u, "") });
+        continue;
+      }
+      if (m[0].startsWith("</")) {
+        open.pop();
+        continue;
+      }
+      if (!WORDS.test(m[0])) continue;
+      const top = open.at(-1);
+      if (top !== undefined && top.key !== last) {
+        const kind = top.kind === "ins" ? "ins" : top.kind === "del" ? "del" : "move";
+        out[kind] += 1;
+      }
+      last = top?.key ?? null;
+    }
+  }
+}
+
+/** The saved file's tracked changes and comments, as a reviewer counts them; null for a file the reader refuses. */
+export function reviewCount(bytes: Uint8Array): ReviewCount | null {
+  const opened = openPackage(bytes, DEFAULT_LIMITS);
+  if (!opened.ok) return null;
+  const out = { ins: 0, del: 0, move: 0 };
+  let comments = 0;
+  for (const part of packageParts(opened.doc)) {
+    const type = part.contentType ?? "";
+    if (STORY.test(type)) changesIn(textOf(opened.doc, part.name), out);
+    if (COMMENTS.test(type))
+      comments += (textOf(opened.doc, part.name).match(/<w:comment\b/gu) ?? []).length;
+  }
+  return { insertions: out.ins, deletions: out.del, moves: out.move, comments };
+}

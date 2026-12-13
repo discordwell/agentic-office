@@ -9,7 +9,14 @@
 import type { Rect } from "@agentic-office/types";
 import type { DrawFont } from "../fill/fonts.ts";
 import { segmentsOf, SLACK, type PageModel, type Seg } from "../read/index.ts";
-import { balanced, laidOf, layoutsIn, MOST_LINES, type PrintedLayout } from "./printed.ts";
+import {
+  balanced,
+  laidOf,
+  layoutsIn,
+  MOST_LINES,
+  PRINT_PAD,
+  type PrintedLayout,
+} from "./printed.ts";
 
 /** A box over this share of the page is its frame, not a room. */
 const FRAME = 0.25;
@@ -129,7 +136,7 @@ export function roomsAround(page: PageModel, target: Rect, pageBox: Rect): Rect[
 function layoutsFor(font: DrawFont, text: string, size: number, width: number): PrintedLayout[] {
   const out = layoutsIn(font, text, size, width, "red");
   if (out.length > 0) return out;
-  const lines = balanced(font, text, size, width);
+  const lines = balanced(font, text, size, width - 2 * PRINT_PAD);
   const fits = lines.length > MOST_LINES && lines.length <= ROOM_LINES;
   const laid = fits ? laidOf(font, lines, size, "red") : null;
   return laid !== null && laid.w <= width ? [laid] : [];

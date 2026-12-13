@@ -24,6 +24,7 @@ import {
   edgesOf,
   layoutsIn,
   ownContent,
+  PRINT_PAD,
   printedFont,
   SIZES,
   type PrintedLayout,
@@ -321,8 +322,10 @@ const boxHeld = (room: Room): boolean =>
 function inBox(room: Room, size: number): PrintPlace | null {
   const t = room.ask.target;
   if (boxHeld(room)) return null;
-  const laid = layoutsIn(room.font, room.ask.text, size, t.x1 - t.x0 - 2 * INSET, "white").find(
-    (l) => l.h <= t.bottom - t.top - 2 * INSET,
+  // The label's own box leaves PRINT_PAD round its text, inside the INSET its text keeps from the black box's edge.
+  const inner = 2 * (INSET - PRINT_PAD);
+  const laid = layoutsIn(room.font, room.ask.text, size, t.x1 - t.x0 - inner, "white").find(
+    (l) => l.h <= t.bottom - t.top - inner,
   );
   if (laid === undefined) return null;
   const x0 = (t.x0 + t.x1 - laid.w) / 2;

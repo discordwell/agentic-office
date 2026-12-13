@@ -18,6 +18,7 @@ import {
   LONG_SAVE_LINES,
   mostTaken,
   progress,
+  reviewCount,
   trackedOutside,
   uncheckedLines,
   withCites,
@@ -361,7 +362,13 @@ async function saved(
       ? []
       : unsourcedDates(addedLines(t.base, now), [...t.base.values()]);
   const saidLines = [
-    aoReceipt(p.name, report, lineOfAnchor(p), lineIn(t.base)),
+    aoReceipt(
+      p.name,
+      report,
+      lineOfAnchor(p),
+      lineIn(t.base),
+      after === before ? null : reviewCount(new Uint8Array(readFileSync(p.file))),
+    ),
     ...unsourcedSection(dates),
     ...uncheckedLines(unchecked, lineOfAnchor(p)),
     ...drawnLines(closed.documents[0]?.card.drawn, lineOfAnchor(p)),
