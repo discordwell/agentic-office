@@ -93,7 +93,7 @@ export interface NewBlock {
   readonly tableStyle?: string;
   /**
    * A new table's rows kept on one page where the table fits one, every row but the last kept with the next, and its
-   * cells' space after in points.
+   * cells' space after in points; a new row's cells kept with the row after it.
    */
   readonly kept?: true;
   /** A new table's last row kept with the next, kept or not, so the paragraph after it starts no page alone. */

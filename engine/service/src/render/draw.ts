@@ -144,7 +144,11 @@ export async function renderPages(
       if (ask.goOn?.() === false) break;
       const facts = await drawnPage(o.doc, node, page - 1);
       const img = await pngOf(o, page, ask.longSidePx);
-      pages.push({ ...img, lines: facts.lines.map((l) => l.text) });
+      pages.push({
+        ...img,
+        lines: facts.lines.map((l) => l.text),
+        feet: facts.lines.map((l) => l.rect.bottom / facts.h),
+      });
     }
     return { ok: true, value: { pageCount: o.nodes.length, pages, engine: o.engine } };
   } finally {

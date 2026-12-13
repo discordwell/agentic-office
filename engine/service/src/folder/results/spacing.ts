@@ -112,11 +112,19 @@ export function tableLookWords(
     return null;
   const sample = ops.find((op) => op.keepWithNext !== true) ?? ops[0];
   const { keepWithNext: _kept, ...cells } = sample ?? { op: "set_paragraph", anchor: c.anchor };
+  // Keeps on one row's cells alone are the row before the last kept with the last (diff/table-keep.ts, looks.ts).
+  const kept = ops.flatMap((op) => (op.keepWithNext === true ? [op.anchor] : []));
+  const one = [...base.blocks.values()].some(
+    ({ block: b }) =>
+      b.kind === "row" && b.table === c.anchor && kept.every((a) => b.cells.flat().includes(a)),
+  );
   const said = [
     ...own.map(tableWords),
-    ops.some((op) => op.keepWithNext === true)
-      ? "kept on one page: each row but the last kept with the next"
-      : null,
+    kept.length === 0
+      ? null
+      : one
+        ? "its last two rows kept together"
+        : "kept on one page: each row but the last kept with the next",
     Object.keys(cells).length > 2 ? `cells ${spacingWords(cells)}` : null,
   ].filter((w): w is string => w !== null);
   return said.length === 0 ? null : said.join("; ");

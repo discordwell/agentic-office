@@ -84,7 +84,7 @@ function writeRows(w: Writer, n: Named, splices: XmlSplice[], plan: RowsPlan): v
   const at = plan.t.row?.w.at ?? -1;
   for (const r of plan.rows) {
     const marked = r.texts.map((text, k) => piecesOf(text, r.marks?.[k]));
-    const looks = cellLooks(n, r.like.w.at);
+    const looks = cellLooks(n, r.like.w.at, r.keep === true);
     const opts = {
       like: r.like.w.at,
       header: r.header,

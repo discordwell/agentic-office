@@ -49,16 +49,17 @@ export const SPACING_AO =
   "Space paragraphs in styles.md, not with empty lines; an empty line deleted takes its space. A divider is a style's top or bottom rule, not typed characters.";
 /**
  * ao's lines show a paragraph's own look where it differs from its style's, its indent and tab stops, and a table's
- * column widths, each set there too.
+ * column widths, each set there too. A long table kept whole moves to a new page whole and can leave much of a page
+ * empty, so it keeps its last two rows together instead, as a save does (diff/table-keep.ts).
  */
 export const OWN_LOOK_AO =
-  "A paragraph's own look is in its line's [ ]: [indent N pt · hanging N pt · tabs N pt right dotted]; a table's line takes its style and [kept on one page · rows not split · cells N pt after · widths N pt, N pt].";
+  "A paragraph's own look is in its line's [ ]: [indent N pt · hanging N pt · tabs N pt right dotted]; a table's line takes its style and [kept on one page (past five rows, last rows kept) · rows not split · cells N pt after · widths N pt, N pt].";
 /**
  * A table cut and pasted is saved as a new table like the old one (diff/replace.ts); a moved paragraph's new block
  * copies the old one's own look (NewBlock.copy).
  */
 export const MOVES_AO =
-  "To move a paragraph or a table, cut its lines (a table's ⟦table⟧ line too), anchors and all, and paste them where it goes.";
+  "To move a paragraph or a table, cut its lines, ⟦table⟧ line and anchors too, and paste them where it goes.";
 /** Restructuring, and a length met by cutting what matters least, the look kept. */
 export const REWRITE_AO =
   "To restructure is to rewrite: what a new summary says is cut below, so nothing is said twice. To meet a length, cut or condense what matters least before margins, spacing or type size, and say what you cut.";

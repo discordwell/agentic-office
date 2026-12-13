@@ -399,7 +399,9 @@ export interface CellFinish {
 /**
  * A new table beside element `at` (a w:p), holding `rows` of texts, every row a tracked insertion: Word records an
  * inserted table as its rows inserted, so rejecting them all takes the table. Each cell is one grid column wide. No
- * row breaks across a page (Word's "allow row to break across pages" off): a row taller than a page still does.
+ * row breaks across a page (Word's "allow row to break across pages" off): a row taller than a page still does. Kept
+ * or not, the row before the last keeps with the last, so a table that runs onto a new page takes two rows there, and
+ * a header row keeps with the row under it, so it ends no page alone.
  */
 export function tableInsertion(
   n: Named,
@@ -423,7 +425,10 @@ export function tableInsertion(
       const head = look.header && r === 0 ? (look.head ?? null) : null;
       const cellLook: CellLook = {
         ...(head?.cell ?? look.cell),
-        keepNext: r < rows.length - 1 ? look.kept === true : look.withNext === true,
+        keepNext:
+          r < rows.length - 1
+            ? look.kept === true || r === rows.length - 2 || header !== ""
+            : look.withNext === true,
         ...(look.cellAfter === undefined ? {} : { after: look.cellAfter }),
       };
       const cells = texts

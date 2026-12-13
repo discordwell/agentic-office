@@ -17,7 +17,7 @@ import {
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { pathsOf, readHost, readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
-import { bodyLinesOf, changedPages, NO_PAGES, wordPages } from "./page-lines.ts";
+import { bodyFeetOf, bodyLinesOf, changedPages, NO_PAGES, wordPages } from "./page-lines.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, undrawn, type Limit } from "./limit.ts";
 import { wordLook } from "./word-look.ts";
@@ -156,7 +156,8 @@ export async function aoLook(
     const word = /\.docx$/iu.test(p.name);
     const body = word ? bodyLinesOf(drawn.value.pages) : drawn.value.pages.map((g) => g.lines);
     const numbers = drawn.value.pages.map((g) => g.page);
-    const { anchors, breaks } = word ? wordPages(body, numbers, p.folder) : NO_PAGES;
+    const feet = word ? bodyFeetOf(drawn.value.pages) : [];
+    const { anchors, breaks } = word ? wordPages(body, numbers, p.folder, feet) : NO_PAGES;
     const changed = word
       ? changedPages(p.state, body, view.pages === null && late.length === 0)
       : [];

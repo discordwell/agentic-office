@@ -17,6 +17,8 @@ export interface PlannedRow {
   readonly marks?: readonly (readonly MarkSpan[])[];
   /** Each cell's fill, as NewBlock.fills gives them. */
   readonly fills?: readonly (string | null)[];
+  /** Its cells kept with the row after it, as NewBlock.kept asks. */
+  readonly keep?: true;
 }
 
 const issue = (path: string, problem: string, expected: string): RefusalReason => ({

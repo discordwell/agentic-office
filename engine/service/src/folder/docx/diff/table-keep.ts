@@ -1,15 +1,23 @@
-// A table a save writes keeps whole on a page, as Word's keep with next on its rows holds it, and stays with the line
-// after it where that line is a short paragraph before the next heading or the end: a note that reads with the table,
-// which a page break between them strands. The core keeps them only where the table fits on a page
-// (core/ops/table-keep.ts).
-import type { NewBlock } from "@agentic-office/types";
+// A table a save writes keeps whole on a page where it holds a few rows, as Word's keep with next on its rows holds it;
+// a longer one keeps only its last two rows together, since kept whole it moves to a new page whole and can leave much
+// of a page empty. Either stays with the line after it where that line is a short paragraph before the next heading or
+// the end: a note that reads with the table, which a page break between them strands. The core keeps them only where
+// the table fits on a page (core/ops/table-keep.ts), and keeps a new table's row before the last with the last. A table
+// the save changes keeps its row before the last with the last too, so it runs onto no page with one row there.
+import type { FolderChange } from "@agentic-office/contracts/folder";
+import type { NewBlock, SetParagraph } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
+import type { BaseView } from "./base.ts";
 import { HEADING_TAG, tagOf } from "./block.ts";
+import { ALL, KEPT, LAST, readLook } from "./looks.ts";
+import { rowsOf, type TableRun } from "./rows.ts";
 import { isSectionLine } from "./section-lines.ts";
 import type { Entry } from "./seq.ts";
 
 /** A note of a few lines, as a table's note runs: more words read as text of its own. */
 export const NOTE_WORDS = 50;
+/** The most rows a new table holds and still keeps whole. */
+const FEW = 5;
 
 /** A heading's line: a # marker, or a tag naming a heading style or the Title. */
 const isHeading = (e: Entry): boolean =>
@@ -27,12 +35,81 @@ function isNote(e: Entry | undefined): boolean {
   return words > 0 && words <= NOTE_WORDS;
 }
 
-/** The keep of a new table whose lines end before entry `end`: whole, and with the note after it where one follows. */
+/**
+ * The keep of a new table of `rows` rows whose lines end before entry `end`: whole where it holds a few rows, and with
+ * the note after it where one follows.
+ */
 export function keepOf(
   entries: readonly Entry[],
   end: number,
+  rows: number,
 ): Pick<NewBlock, "kept" | "withNext"> {
   const after = entries[end + 1];
   const closes = after === undefined || isHeading(after) || isSectionLine(after.line);
-  return { kept: true, ...(isNote(entries[end]) && closes ? { withNext: true as const } : {}) };
+  return {
+    ...(rows <= FEW ? { kept: true as const } : {}),
+    ...(isNote(entries[end]) && closes ? { withNext: true as const } : {}),
+  };
+}
+
+/** The row line a table's run ends on before its last, which keeps with the last. */
+export const penOf = (run: TableRun): Entry | undefined =>
+  run.rows.filter((e) => !e.refused).at(-2);
+
+/**
+ * Whether the row before the last keeps its paragraphs through the save, and every row of the table its cells: a
+ * paragraph the save takes out, or a column, takes no keep with it.
+ */
+function sameParagraphs(run: TableRun): boolean {
+  const shape = (l: Entry["line"] | undefined): readonly number[] | null =>
+    l?.kind === "row" && !(l.above ?? []).some((x) => x) ? l.cells.map((c) => c.length) : null;
+  const pen = penOf(run);
+  const now = shape(pen?.line);
+  const was = shape(pen?.base?.line);
+  const cells = run.rows.every((e) => {
+    const b = e.base?.line;
+    return (
+      b === undefined ||
+      b.kind !== "row" ||
+      e.line.kind !== "row" ||
+      b.cells.length === e.line.cells.length
+    );
+  });
+  return cells && now !== null && was !== null && now.join() === was.join();
+}
+
+/**
+ * The keep with next a table the save changes takes on its row before the last, where that row is one the table has
+ * and does not keep yet; null where the save leaves the table's rows as they were, or its line's words set its keeps,
+ * or it takes out a paragraph of that row or a column. `changed`: a row of it changed or was added; a row taken out
+ * changes it too. A new row there keeps as it is written (rows.ts).
+ */
+export function lastRowsKeep(
+  view: BaseView,
+  group: string,
+  run: TableRun,
+  head: Entry | undefined,
+  changed: boolean,
+): Extract<FolderChange, { c: "format" }> | null {
+  const pen = penOf(run);
+  const own = pen?.base ?? null;
+  if (run.table === null || pen === undefined || own === null) return null;
+  const base = rowsOf(view, group, run.table);
+  const gone = base.some((b) => !run.rows.some((e) => e.base?.anchor === b.anchor));
+  if (!changed && !gone) return null;
+  const line = head?.base?.block.kind === "table" ? head : undefined;
+  const shown = line?.base?.line;
+  const was = shown?.kind === "fixed" ? (readLook(shown.meta ?? [], true).look?.words ?? []) : [];
+  if ([KEPT, LAST, ALL].some((w) => line?.look?.words.includes(w) === true && !was.includes(w)))
+    return null;
+  const at = base.findIndex((b) => b.anchor === own.anchor);
+  const keeps =
+    was.includes(ALL) ||
+    (was.includes(KEPT) && at < base.length - 1) ||
+    (was.includes(LAST) && at === base.length - 2);
+  if (keeps || !sameParagraphs(run)) return null;
+  const ops = (own.cells ?? [])
+    .flat()
+    .map((anchor): SetParagraph => ({ op: "set_paragraph", anchor, keepWithNext: true }));
+  return ops.length === 0 ? null : { c: "format", anchor: run.table, at: pen.line.at, ops };
 }

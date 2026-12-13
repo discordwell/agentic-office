@@ -213,12 +213,14 @@ function columnChange(
   for (const e of paired) diffRow(view, besideColumn(e, col), ctx, out);
 }
 
+/** `pen`: the row line that ends before the table's last, which keeps with it where it is new (table-keep.ts). */
 export function diffTable(
   view: BaseView,
   group: string,
   run: TableRun,
   ctx: BlockContext,
   out: Collect,
+  pen?: Entry,
 ): void {
   if (run.table === null) return;
   const base = rowsOf(view, group, run.table);
@@ -273,6 +275,7 @@ export function diffTable(
       index,
       ...cellsOf(made),
       ...(fills === undefined ? {} : { fills }),
+      ...(e === pen ? { kept: true as const } : {}),
     });
   }
   const looks = cellLooks(run.table, run.rows, base, held);

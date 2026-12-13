@@ -186,6 +186,8 @@ export type FolderChange =
       readonly fills?: readonly (string | null)[];
       /** The field tokens the new cells copy, each a copy of a field of the body (NewBlock.fields). */
       readonly fields?: readonly string[];
+      /** A new row kept with the row after it: the row before the table's last (NewBlock.kept). */
+      readonly kept?: true;
     }
   | {
       readonly c: "moved";

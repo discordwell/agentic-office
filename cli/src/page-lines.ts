@@ -10,6 +10,8 @@ import { NOTE_WORDS } from "@agentic-office/service/folder";
 export interface PageText {
   readonly page: number;
   readonly lines: readonly string[];
+  /** Each line's foot as a share of the page's height, where the drawing gives it. */
+  readonly feet?: readonly number[];
 }
 
 const norm = (s: string): string =>
@@ -26,17 +28,51 @@ const shape = (s: string): string =>
     .map((w) => (w !== "" && ROMAN.test(w) ? "#" : w.replace(/\p{N}+/gu, "#")))
     .join(" ");
 
+/**
+ * How far apart, as a share of the page's height, a line's place on two pages may be and still be one header's or
+ * footer's: a table's rows of one shape ("Day 13", "Day 14") on two pages sit at other places, and are the body's.
+ */
+const SAME_PLACE = 0.01;
+
+/**
+ * Whether each line of each page is the body's: not one that repeats on at least half the pages, two at least, at the
+ * same place on each where the drawing gives its place.
+ */
+function bodyFlags(pages: readonly PageText[]): boolean[][] {
+  const at = new Map<string, { page: number; foot: number | undefined }[]>();
+  pages.forEach((p, page) =>
+    p.lines.forEach((l, k) => {
+      const s = shape(l);
+      const list = at.get(s) ?? [];
+      list.push({ page, foot: p.feet?.[k] });
+      at.set(s, list);
+    }),
+  );
+  const often = Math.max(2, Math.ceil(pages.length / 2));
+  const repeats = (s: string, foot: number | undefined): boolean => {
+    const near = (at.get(s) ?? []).filter(
+      (x) => foot === undefined || x.foot === undefined || Math.abs(x.foot - foot) <= SAME_PLACE,
+    );
+    return new Set(near.map((x) => x.page)).size >= often;
+  };
+  return pages.map((p) =>
+    p.lines.map((l, k) => norm(l) !== "" && (pages.length < 2 || !repeats(shape(l), p.feet?.[k]))),
+  );
+}
+
 /** Each page's lines less those that repeat on at least half the pages, two at least. */
 export function bodyLinesOf(pages: readonly PageText[]): string[][] {
-  const seen = new Map<string, number>();
-  for (const p of pages)
-    for (const k of new Set(p.lines.map(shape))) seen.set(k, (seen.get(k) ?? 0) + 1);
-  const often = Math.max(2, Math.ceil(pages.length / 2));
-  return pages.map((p) =>
-    p.lines.filter(
-      (l) => norm(l) !== "" && (pages.length < 2 || (seen.get(shape(l)) ?? 0) < often),
-    ),
-  );
+  const flags = bodyFlags(pages);
+  return pages.map((p, i) => p.lines.filter((_, k) => flags[i]?.[k] === true));
+}
+
+/** How far down each page its body's text runs, as a share of the page's height; null where the drawing says not. */
+export function bodyFeetOf(pages: readonly PageText[]): (number | null)[] {
+  const flags = bodyFlags(pages);
+  return pages.map((p, i) => {
+    const feet = (p.feet ?? []).filter((_, k) => flags[i]?.[k] === true);
+    return feet.length === 0 ? null : Math.max(...feet);
+  });
 }
 
 /** A folder body line: its anchor and words, and for a table's row, its table and whether its first row repeats. */
@@ -44,11 +80,16 @@ export interface BodyLine {
   readonly anchor: string;
   readonly words: string;
   readonly row?: { readonly table: string; readonly repeats: boolean };
+  /** A ⟦table⟧ line: whether its words keep the table whole on one page. */
+  readonly table?: { readonly whole: boolean };
   /** A # heading line. */
   readonly heading?: true;
   /** A list item's line. */
   readonly item?: true;
 }
+
+/** A table line's words that keep the table whole on one page (folder/docx/render/table-look.ts). */
+const WHOLE = ["kept on one page", "cells keep with next"];
 
 /** A ⟦table⟧ line's table, and whether its first row repeats on each page; null for any other line. */
 function tableOf(anchor: string, rest: string): { table: string; repeats: boolean } | null {
@@ -89,7 +130,12 @@ export function bodyLinesIn(texts: readonly string[]): BodyLine[] {
       const words = norm(rest.replace(/\]\{[^}]*\}/gu, ""));
       const heading = !goesOn && /^#{1,9} /u.test(rest) ? { heading: true as const } : {};
       const item = !goesOn && /^ *- /u.test(rest) ? { item: true as const } : {};
-      out.push({ anchor, words, ...(row === null ? {} : { row }), ...heading, ...item });
+      const look = /^\[([^\]]*)\] /u.exec(raw)?.[1]?.split(" · ") ?? [];
+      const own =
+        table?.table === anchor && !goesOn
+          ? { table: { whole: WHOLE.some((w) => look.includes(w)) } }
+          : {};
+      out.push({ anchor, words, ...(row === null ? {} : { row }), ...own, ...heading, ...item });
     }
   return out;
 }
@@ -289,6 +335,71 @@ export function strandedNotes(
   return out;
 }
 
+/** A table's row anchors, in order: a row's {anchor}+ lines are its own. */
+const rowsIn = (lines: readonly BodyLine[], table: string): string[] => [
+  ...new Set(lines.flatMap((l) => (l.row?.table === table ? [l.anchor] : []))),
+];
+
+const KEEP_LAST = "[last rows kept] on its ⟦table⟧ line keeps its last two rows together";
+
+/**
+ * Each page a table runs onto with one row of it alone, under the rows that repeat there: the row the page before ends
+ * on is the table's last but one. `pages`: each span's page number.
+ */
+export function loneRows(
+  pages: readonly number[],
+  spans: readonly (PageSpan | null)[],
+  lines: readonly BodyLine[],
+): string[] {
+  return spans.flatMap((_, i) => {
+    const prev = spans[i - 1];
+    const page = pages[i] ?? 0;
+    if (i === 0 || prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
+    const ends = lines[prev.last];
+    if (ends?.row === undefined) return [];
+    const rows = rowsIn(lines, ends.row.table);
+    if (rows.indexOf(ends.anchor) !== rows.length - 2) return [];
+    return [
+      `page ${page}: the table {${ends.row.table}} runs onto it with its last row alone, {${rows.at(-1) ?? ""}}: ${KEEP_LAST}.`,
+    ];
+  });
+}
+
+/** A page whose body text ends above this share of its height leaves much of it empty. */
+const GAP = 0.7;
+
+/**
+ * Each page that ends well short of its foot before a table kept whole on one page opens the next page, the table or
+ * the heading over it: the table moved there whole. `feet`: how far down each page its text runs.
+ */
+export function wholeGaps(
+  pages: readonly number[],
+  spans: readonly (PageSpan | null)[],
+  lines: readonly BodyLine[],
+  feet: readonly (number | null)[],
+): string[] {
+  return spans.flatMap((_, i) => {
+    const next = spans[i + 1];
+    const foot = feet[i] ?? null;
+    const page = pages[i] ?? 0;
+    if (next === null || next === undefined || foot === null || foot >= GAP) return [];
+    if (pages[i + 1] !== page + 1) return [];
+    const open = lines[next.first];
+    const under = lines[next.first + 1];
+    const table =
+      open?.row !== undefined && rowsIn(lines, open.row.table)[0] === open.anchor
+        ? open.row.table
+        : open?.heading === true && under?.table !== undefined
+          ? under.anchor
+          : null;
+    const own = lines.find((l) => l.anchor === table && l.table !== undefined);
+    if (table === null || own?.table?.whole !== true) return [];
+    return [
+      `page ${page}: its text ends ${Math.round(foot * 100)}% of the way down the page, since the table {${table}}, kept on one page, moved whole to page ${page + 1}: ${KEEP_LAST} in place of its whole keep, so the table starts on page ${page}.`,
+    ];
+  });
+}
+
 /** What ao look says of a Word file's drawn pages from its folder: each page's lines, and its tables' faults. */
 export interface WordPages {
   readonly anchors: readonly string[];
@@ -296,16 +407,22 @@ export interface WordPages {
 }
 export const NO_PAGES: WordPages = { anchors: [], breaks: [] };
 
-/** `body`: each drawn page's words, `pages` its number. */
+/** `body`: each drawn page's words, `pages` its number, `feet` how far down each runs. */
 export function wordPages(
   body: readonly (readonly string[])[],
   pages: readonly number[],
   folder: string,
+  feet: readonly (number | null)[] = [],
 ): WordPages {
   const lines = folderLines(folder);
   const spans = pageSpans(body, lines);
   return {
     anchors: pageAnchors(body, lines),
-    breaks: [...headlessBreaks(pages, spans, lines), ...strandedNotes(pages, spans, lines)],
+    breaks: [
+      ...headlessBreaks(pages, spans, lines),
+      ...loneRows(pages, spans, lines),
+      ...wholeGaps(pages, spans, lines, feet),
+      ...strandedNotes(pages, spans, lines),
+    ],
   };
 }

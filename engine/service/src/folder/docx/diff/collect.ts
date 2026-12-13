@@ -44,6 +44,11 @@ export class Collect {
     this.changes.push({ key, n: this.changes.length, change });
   }
 
+  /** How many changes so far. */
+  get size(): number {
+    return this.changes.length;
+  }
+
   /** The place of the first change from `from` up to `to`, or null when there is none. */
   firstBetween(from: number, to: number): number | null {
     let first: number | null = null;

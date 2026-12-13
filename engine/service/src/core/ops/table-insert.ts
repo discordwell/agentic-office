@@ -177,6 +177,7 @@ function resolveRows(
       ...shaped.value,
       ...(b.cellMarks === undefined ? {} : { marks: b.cellMarks }),
       ...(b.fills === undefined ? {} : { fills: b.fills }),
+      ...(b.kept === true ? { keep: true as const } : {}),
     });
   }
   const shown = shownRows(tt.value.grid);

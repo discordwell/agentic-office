@@ -1,8 +1,8 @@
 // One line's own look: styles.md's words written in a line's [ ], read off the line as typed numbers are, and saved
 // as set_paragraph on that paragraph alone, the one write path the typed doc.format takes. A table's line takes a
-// table style, "kept on one page", every row but the last kept with the next, "rows not split", "header row", its
-// first row repeated on each page, and "cells …" words, every cell's paragraph spaced, so a table can be kept whole
-// and spaced from the text around it.
+// table style, "kept on one page", every row but the last kept with the next, "last rows kept", the row before the last
+// kept with the last alone, "rows not split", "header row", its first row repeated on each page, and "cells …" words,
+// every cell's paragraph spaced, so a table can be kept whole or end on two rows, and spaced from the text around it.
 import type { FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, SetParagraph } from "@agentic-office/types";
 import { isFaceWord, widthsOf } from "@agentic-office/contracts/marks";
@@ -21,6 +21,8 @@ export type LookFields = Omit<SetParagraph, "op" | "anchor" | "toStyle" | "font"
 export interface LineLook {
   readonly para: LookFields | null;
   readonly kept: boolean;
+  /** "last rows kept": the row before the last keeps with the last, and no row before it with the next. */
+  readonly last: boolean;
   readonly cells: LookFields | null;
   /** A table style named on a table's line, as [Table Grid], and its rows kept whole on a page. */
   readonly style: string | null;
@@ -34,6 +36,9 @@ export interface LineLook {
 }
 
 export const KEPT = "kept on one page";
+export const LAST = "last rows kept";
+/** Every row kept with the next, the last too: the table keeps with the line after it. */
+export const ALL = "cells keep with next";
 const WHOLE = "rows not split";
 export const HEADER = "header row";
 const CELLS = "cells ";
@@ -67,6 +72,7 @@ export function readLook(
   const rest = meta.filter((m) => {
     const look = table
       ? m === KEPT ||
+        m === LAST ||
         m === WHOLE ||
         m === HEADER ||
         widthsOf(m) !== null ||
@@ -85,6 +91,7 @@ export function readLook(
   const look = {
     para: fieldsOf(own),
     kept,
+    last: table && words.includes(LAST),
     cells: fieldsOf(cells),
     words,
     style,
@@ -117,13 +124,36 @@ const set = (anchor: AnchorId, f: LookFields): SetParagraph => ({
   ...f,
 });
 
-/** A table's look as operations on its cells' paragraphs: each row but the last kept with the next, cells spaced. */
-function tableOps(view: BaseView, table: AnchorId, look: LineLook): DocOp[] {
+/** The words a table's base line showed, those in effect (render/table-look.ts). */
+const shownOn = (e: Entry): readonly string[] => {
+  const base = e.base?.line;
+  return base?.kind === "fixed" ? (readLook(base.meta ?? [], true).look?.words ?? []) : [];
+};
+
+/**
+ * A table's look as operations on its cells' paragraphs: each row but the last kept with the next, or the row before
+ * the last alone, which a whole keep the line no longer shows (`was`, `now`) leaves to it; cells spaced.
+ */
+function tableOps(
+  view: BaseView,
+  table: AnchorId,
+  look: LineLook,
+  was: readonly string[],
+  now: readonly string[],
+): DocOp[] {
   const rows = rowsOfTable(view.base, table);
+  const n = rows.length;
+  const dropped = (w: string): boolean => was.includes(w) && !now.includes(w);
+  const whole = was.includes(KEPT) || was.includes(ALL);
+  const off = look.last && (dropped(KEPT) || dropped(ALL));
+  const rowKeep = (k: number): { keepWithNext?: boolean } => {
+    if (look.kept && k < n - 1) return { keepWithNext: true };
+    if (look.last && k === n - 2) return whole ? {} : { keepWithNext: true };
+    return off && (k < n - 2 || (k === n - 1 && dropped(ALL))) ? { keepWithNext: false } : {};
+  };
   return rows.flatMap((r, k) =>
     r.cells.flat().flatMap((a) => {
-      const keep = look.kept && k < rows.length - 1 ? { keepWithNext: true } : {};
-      const f = { ...look.cells, ...keep };
+      const f = { ...look.cells, ...rowKeep(k) };
       return Object.keys(f).length === 0 ? [] : [set(a, f)];
     }),
   );
@@ -134,8 +164,7 @@ function tableOps(view: BaseView, table: AnchorId, look: LineLook): DocOp[] {
  * and a style the table has already is no change.
  */
 function added(e: Entry, look: LineLook): LineLook | null {
-  const base = e.base?.line;
-  const shown = base?.kind === "fixed" ? (readLook(base.meta ?? [], true).look?.words ?? []) : [];
+  const shown = shownOn(e);
   const b = e.base?.block;
   const had = b !== undefined && "style" in b ? b.style.toLowerCase() : null;
   const style = look.style === null || look.style.toLowerCase() === had ? [] : [look.style];
@@ -214,7 +243,7 @@ export function lookChange(view: BaseView, e: Entry): FolderChange | null {
           },
         ]
       : [];
-  const ops: DocOp[] = [...styled, ...tableOps(view, b.anchor, fresh)];
+  const ops: DocOp[] = [...styled, ...tableOps(view, b.anchor, fresh, shownOn(e), e.look.words)];
   return ops.length === 0 ? null : { c: "format", anchor: b.anchor, at: e.line.at, ops };
 }
 

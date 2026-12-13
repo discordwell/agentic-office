@@ -19,7 +19,7 @@ import { newProblems, refusedNew } from "./new-refusal.ts";
 import { problem, SPACER, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable, type TableRun } from "./rows.ts";
-import { keepOf } from "./table-keep.ts";
+import { keepOf, lastRowsKeep, penOf } from "./table-keep.ts";
 import { newTable } from "./new-cells.ts";
 import { placeOf } from "./place.ts";
 import type { Entry, Seq } from "./seq.ts";
@@ -197,15 +197,18 @@ class SeqWalk {
       const last = r.rows.at(-1);
       const moved = this.seq.entries[r.first]?.relocated !== undefined;
       const end = last === undefined ? to : this.seq.entries.indexOf(last) + 1;
-      const keep = moved ? {} : keepOf(this.seq.entries, end);
+      const keep = moved ? {} : keepOf(this.seq.entries, end, r.rows.length);
+      const head = this.seq.entries[r.first];
       if (beside !== undefined) {
-        const head = this.seq.entries[r.first];
         const own = head?.base?.block.kind === "table" ? head : undefined;
         replaceTable(this.view, this.seq.group, r, own, beside, this.copies, this.out, keep);
         continue;
       }
       if (r.table !== null) {
-        diffTable(this.view, this.seq.group, r, this.ctx(r.first), this.out);
+        const before = this.out.size;
+        diffTable(this.view, this.seq.group, r, this.ctx(r.first), this.out, penOf(r));
+        const kept = lastRowsKeep(this.view, this.seq.group, r, head, this.out.size > before);
+        if (kept !== null) this.out.change(this.out.key(kept.at), kept);
         continue;
       }
       const made = newTable(r.rows, this.out, this.copies);

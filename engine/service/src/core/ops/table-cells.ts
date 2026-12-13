@@ -3,6 +3,7 @@
 // agrees, so a new header cell beside bold ones is bold too; a body row whose cells are aligned left and right gives
 // none. Never numbering, keeps or breaks.
 import { NOT_COPIED_LOOK, type CellLook, type RunItem } from "../revisions/write/index.ts";
+import { wAt } from "../revisions/write/xml.ts";
 import { child, children, type Named, type WPara } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
 import type { GridSlot } from "./table-grid.ts";
@@ -47,9 +48,10 @@ const itemsOf = (n: Named, rPr: number): RunItem[] =>
 /**
  * What each cell of a new row takes from the cell of row `tr` in its place: the first paragraph's properties whole,
  * its mark's run properties, and its first text run's look for the text, bold and italics included, as Word's
- * Insert Row copies a row's look.
+ * Insert Row copies a row's look. `keep`: each paragraph keeps with the next too, after its style (CT_PPrBase's order).
  */
-export function cellLooks(n: Named, tr: number): CellLook[] {
+export function cellLooks(n: Named, tr: number, keep = false): CellLook[] {
+  const keepNext = `<${wAt(n.t, tr).el("keepNext")}/>`;
   return children(n, tr)
     .filter((c) => n.name[c] === "w:tc")
     .map((tc) => {
@@ -61,12 +63,15 @@ export function cellLooks(n: Named, tr: number): CellLook[] {
       // A link's run carries the link's character style, which new words that are no link do not take.
       const linked = run >= 0 && n.name[n.t.parent[run] ?? -1] === "w:hyperlink";
       const words = itemsOf(n, run < 0 ? -1 : child(n, run, "w:rPr"));
+      const own = kept.map((c) => source(n, c));
+      if (keep && !kept.some((c) => n.name[c] === "w:keepNext"))
+        own.splice(n.name[kept[0] ?? -1] === "w:pStyle" ? 1 : 0, 0, keepNext);
       return {
         style: null,
         run: run < 0 ? mark : words.filter((i) => !(linked && i.name === "w:rStyle")),
         mark,
         flush: false,
-        pPr: kept.map((c) => source(n, c)).join(""),
+        pPr: own.join(""),
       };
     });
 }
