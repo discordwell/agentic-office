@@ -12,7 +12,7 @@ import type {
   RefusalReason,
 } from "@agentic-office/contracts";
 import { PDF_MAX_OPS } from "@agentic-office/contracts";
-import { foldLookalikes } from "@agentic-office/contracts/fold";
+import { foldLookalikes, foldMap } from "@agentic-office/contracts/fold";
 import {
   checkAnchor,
   type NotePlace,
@@ -22,7 +22,7 @@ import {
 } from "@agentic-office/types";
 import { forbiddenFor } from "../fill/plan.ts";
 import { byField } from "../fill/resolve.ts";
-import type { PageModel, PdfModel, TextLine } from "../read/index.ts";
+import type { PageModel, PdfModel, TextLine, TextSpan } from "../read/index.ts";
 import { placeAnchored } from "./inside.ts";
 import { placeNamed } from "./names.ts";
 import { unprintable } from "./printed.ts";
@@ -96,8 +96,51 @@ interface Hit {
   readonly words: readonly Rect[];
 }
 
-/** Where on a line its folded text's character `at` sits: its span's left edge moved by the share of the span before it. */
+/**
+ * Each character of the span's folded text, as flat() folds it, with its glyph's left and right (TextSpan.xs); null
+ * where the boxes do not match its characters.
+ */
+function glyphsOf(s: TextSpan): (readonly [number, number])[] | null {
+  if (s.xs.length !== 2 * s.text.length) return null;
+  const m = foldMap(s.text);
+  const out: (readonly [number, number])[] = [];
+  let blank = false;
+  for (let i = 0; i < m.folded.length; i++) {
+    const src = m.source[i] ?? 0;
+    const box = [s.xs[2 * src] ?? 0, s.xs[2 * src + 1] ?? 0] as const;
+    if (/\s/u.test(m.folded[i] ?? "")) {
+      blank = true;
+      continue;
+    }
+    const last = out.at(-1);
+    if (blank && last !== undefined) out.push([last[1], box[0]]);
+    blank = false;
+    out.push(box);
+  }
+  return out;
+}
+
+/**
+ * The glyph box of a line's folded character `at`, a line in the page's reading direction alone; null where its span
+ * gives none: a line joins its spans by one space, which spans the gap between them.
+ */
+function glyphOn(line: TextLine, at: number): readonly [number, number] | null {
+  if (line.dir !== 0) return null;
+  let seen = 0;
+  for (const [k, s] of line.spans.entries()) {
+    const n = flat(s.text).length;
+    if (at < seen + n) return glyphsOf(s)?.[at - seen] ?? null;
+    const next = line.spans[k + 1];
+    if (at === seen + n && next !== undefined) return [s.rect.x1, next.rect.x0];
+    seen += n + 1;
+  }
+  return null;
+}
+
+/** Where on a line its folded text's character `at` sits: its glyph's left, else its span's share before it. */
 function xOn(line: TextLine, at: number): number {
+  const glyph = glyphOn(line, at);
+  if (glyph !== null) return glyph[0];
   let seen = 0;
   for (const s of line.spans) {
     const n = flat(s.text).length;
@@ -112,8 +155,9 @@ function xOn(line: TextLine, at: number): number {
 
 /**
  * The box of `length` folded characters from character `from` of the run's line `i`, one a line they cross: a block
- * joins its lines by one space, which no line holds. A character's place is its span's share, so each end reaches half
- * a character further, inside the line: the read takes the characters whose centres the box holds.
+ * joins its lines by one space, which no line holds. A character's place is its glyph's box, as its font sets it;
+ * where a span gives none, its span's share, so each end reaches half a character further, inside the line: the read
+ * takes the characters whose centres the box holds.
  */
 function wordsOn(
   page: PageModel,
@@ -130,8 +174,10 @@ function wordsOn(
     const chars = flat(line.text).length;
     const end = Math.min(chars, start + left);
     const half = (line.rect.x1 - line.rect.x0) / Math.max(1, chars) / 2;
-    const x0 = Math.max(line.rect.x0, xOn(line, start) - half);
-    const x1 = Math.min(line.rect.x1, xOn(line, end) + half);
+    const first = glyphOn(line, start);
+    const last = glyphOn(line, end - 1);
+    const x0 = first?.[0] ?? Math.max(line.rect.x0, xOn(line, start) - half);
+    const x1 = last?.[1] ?? Math.min(line.rect.x1, xOn(line, end) + half);
     if (end > start) out.push({ x0, top: line.rect.top, x1, bottom: line.rect.bottom });
     left -= end - start + 1;
     [k, start] = [k + 1, 0];

@@ -95,7 +95,8 @@ export const NOTE_FORMS: readonly string[] = [
   "# beside what it marks, for pages read on paper, its text never cut to fit. `reply on {anchor}: text` answers it.",
   // General advice: a reader finds a finding's notes, or their own, by their colour; red reads as a warning.
   "# An ink after the first word (`highlight in green `, `icon in red `, `printed in blue `; or purple, orange) says",
-  "# what the note finds or whom it is for; red warns.",
+  "# what the note finds or whom it is for; red warns. A note about a figure marks that figure, not its row's label;",
+  "# one about a sum or a group marks each part, a line each.",
   // General advice: a note read in a list of comments, away from its page, still says what to change.
   "# A note asking for a change stands alone: names the section, quotes the words, gives the new text.",
   // The words the user gave are the note; what ao adds only frames them.

@@ -198,6 +198,11 @@ export interface TextSpan {
   readonly rect: Rect;
   /** PDFium character indexes. */
   readonly chars: { readonly first: number; readonly count: number };
+  /**
+   * Each UTF-16 unit of `text`, its glyph's left then its right in display space, as PDFium sets the glyph from its
+   * font's widths; a space the read put between words spans the gap between them.
+   */
+  readonly xs: readonly number[];
 }
 export interface TextLine {
   readonly rect: Rect;

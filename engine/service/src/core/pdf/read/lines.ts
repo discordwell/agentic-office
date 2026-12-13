@@ -283,6 +283,7 @@ function spansOf(
   const spans: TextSpan[] = [];
   let cur: PlacedChar[] = [];
   let text = "";
+  let xs: number[] = [];
   const flush = (): void => {
     const head = cur[0];
     if (head === undefined) return;
@@ -296,18 +297,24 @@ function spansOf(
       color: head.c.color,
       rect: union(cur.map((p) => p.c.rect)),
       chars: { first, count: Math.max(...idx) - first + 1 },
+      xs,
     });
     cur = [];
     text = "";
+    xs = [];
   };
   run.forEach((p, k) => {
     const prev = run[k - 1];
     const gap = prev !== undefined && spaced(prev, p, all);
     const jump = prev !== undefined && Math.abs(p.i - prev.i) > 3;
     if (prev !== undefined && (spanKey(prev) !== spanKey(p) || jump)) flush();
-    else if (gap) text += " ";
+    else if (gap && prev !== undefined) {
+      text += " ";
+      xs.push(prev.c.rect.x1, p.c.rect.x0);
+    }
     cur.push(p);
     text += p.c.ch;
+    for (let u = 0; u < p.c.ch.length; u++) xs.push(p.c.rect.x0, p.c.rect.x1);
   });
   flush();
   return spans;
