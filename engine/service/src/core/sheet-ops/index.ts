@@ -7,4 +7,4 @@ export { departuresAt } from "./departures.ts";
 export { dateSerial, numberFromText } from "./values.ts";
 export type { SheetTabOp } from "./sheets.ts";
 export type { CellOp, SheetCellOp, SheetDraft, SheetOpsContext } from "./types.ts";
-export { coveredBy, drawnArea, type Covered } from "./chart-room.ts";
+export { coveredBy, type Covered } from "./chart-room.ts";

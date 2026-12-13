@@ -30,20 +30,47 @@ function tokens(doc: OpenDocument, part: PartName): XmlTokens | null {
   return r?.ok === true ? r.xml.tokens : null;
 }
 
-function corner(t: XmlTokens, el: number | undefined): { row: number; col: number } | null {
-  const col = el === undefined ? undefined : kid(t, el, "col", XDR);
-  const row = el === undefined ? undefined : kid(t, el, "row", XDR);
-  const c = col === undefined ? null : int(textContent(t, col));
-  const r = row === undefined ? null : int(textContent(t, row));
-  return c === null || r === null ? null : { row: r + 1, col: c + 1 };
+interface Corner {
+  /** The cell it lies in, from 1. */
+  readonly row: number;
+  readonly col: number;
+  /** It lies on that cell's top or left edge: no offset into the cell. */
+  readonly onTop: boolean;
+  readonly onLeft: boolean;
 }
 
+function corner(t: XmlTokens, el: number | undefined): Corner | null {
+  const at = (name: string): number | null => {
+    const k = el === undefined ? undefined : kid(t, el, name, XDR);
+    return k === undefined ? null : int(textContent(t, k));
+  };
+  const [c, r] = [at("col"), at("row")];
+  return c === null || r === null
+    ? null
+    : {
+        row: r + 1,
+        col: c + 1,
+        onTop: (at("rowOff") ?? 0) === 0,
+        onLeft: (at("colOff") ?? 0) === 0,
+      };
+}
+
+/**
+ * The cells an anchor spans, from 1. A frame whose end corner lies on a cell's top left edge ends on the cell before,
+ * as ao writes a frame over whole cells: read as that cell, an unchanged chart line would grow by a row and a column
+ * at each save that writes it again.
+ */
 function areaOf(t: XmlTokens, anchor: number): Area | null {
   const from = corner(t, kid(t, anchor, "from", XDR));
   const to = isEl(t, anchor, "twoCellAnchor", XDR) ? corner(t, kid(t, anchor, "to", XDR)) : from;
-  return from === null || to === null
-    ? null
-    : { top: from.row, left: from.col, bottom: to.row, right: to.col };
+  if (from === null || to === null) return null;
+  const end = to === from ? null : to;
+  return {
+    top: from.row,
+    left: from.col,
+    bottom: end === null ? from.row : Math.max(from.row, end.onTop ? end.row - 1 : end.row),
+    right: end === null ? from.col : Math.max(from.col, end.onLeft ? end.col - 1 : end.col),
+  };
 }
 
 /** A text's cell reference, else its typed text in quotes; null for none. */

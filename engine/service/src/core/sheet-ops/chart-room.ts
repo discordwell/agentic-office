@@ -1,6 +1,5 @@
-// What a chart's frame covers on its sheet: the other charts it lies over and the filled cells under it. A frame's
-// anchor ends at the top left of the cell after its last, as ao and the generators write it with no offset, so the
-// model's anchor area (core/sml/charts.ts) reaches one row and one column past what it draws; this reads it back.
+// What a chart's frame covers on its sheet: the other charts it lies over and the filled cells under it, each frame
+// over the cells its anchor spans (core/sml/charts.ts).
 import { formatA1, type Area } from "@agentic-office/types";
 import type { ChartModel, SheetModel } from "../sml/index.ts";
 
@@ -11,25 +10,13 @@ export interface Covered {
   readonly cells: { readonly count: number; readonly at: string } | null;
 }
 
-/** The cells a chart's frame draws over; null for one with no cell anchor. */
-export function drawnArea(c: ChartModel): Area | null {
-  const a = c.at;
-  if (a === null) return null;
-  return {
-    top: a.top,
-    left: a.left,
-    bottom: Math.max(a.top, a.bottom - 1),
-    right: Math.max(a.left, a.right - 1),
-  };
-}
-
 const meets = (a: Area, b: Area): boolean =>
   a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
 
 /** What a frame over `area` covers on `sheet`, leaving out its own chart, number `own`. */
 export function coveredBy(sheet: SheetModel, area: Area, own: number | null = null): Covered {
   const charts = sheet.charts.filter((c) => {
-    const d = drawnArea(c);
+    const d = c.at;
     return c.n !== own && d !== null && meets(d, area);
   });
   let count = 0;
@@ -53,7 +40,7 @@ export function clearOf(sheet: SheetModel, area: Area): Area {
     const c = coveredBy(sheet, at);
     if (c.charts.length === 0 && c.cells === null) return at;
     const below = Math.max(
-      ...c.charts.map((x) => drawnArea(x)?.bottom ?? at.top),
+      ...c.charts.map((x) => x.at?.bottom ?? at.top),
       ...(c.cells === null ? [] : [lastFilled(sheet, at)]),
     );
     const top = below + 2;

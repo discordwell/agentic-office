@@ -1,7 +1,7 @@
 // A chart a save placed over another chart or over filled cells: Excel and LibreOffice draw one over the other, so
 // the receipt names what each covers with a ⚑, as a fault to clear. A chart the save changed counts only where it
 // moved.
-import { coveredBy, drawnArea } from "@agentic-office/service/core/sheet-ops";
+import { coveredBy } from "@agentic-office/service/core/sheet-ops";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { Sent } from "./send.ts";
@@ -17,7 +17,7 @@ export function chartsOver(sent: Sent, before: WorkbookModel, after: WorkbookMod
     const sheet = after.sheets.find((s) => s.name === f.sheet);
     if (f.did === "deleted" || p === null || !p.ok || sheet === undefined) continue;
     const was = before.sheets.find((s) => s.name === f.sheet)?.charts.find((c) => c.n === f.chart);
-    const wasAt = was === undefined ? null : drawnArea(was);
+    const wasAt = was?.at ?? null;
     if (f.did === "changed" && wasAt !== null && formatA1(wasAt, null) === formatA1(p.range, null))
       continue;
     const c = coveredBy(sheet, p.range, f.chart);
