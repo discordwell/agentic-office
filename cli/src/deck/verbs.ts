@@ -22,6 +22,7 @@ import {
 } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { closedAfter, closedUnless, type Said } from "../verbs.ts";
+import { UNSOURCED, unsourcedDates } from "../dates-said.ts";
 import { withScratchNote } from "../working.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
 import type { Change } from "./change.ts";
@@ -487,6 +488,17 @@ function told(
     ...section(
       "Words a line more would put past an edge or over another piece, where the line breaks are unsure here, each a fault to clear:",
       more,
+    ),
+    ...section(
+      UNSOURCED,
+      x.failed.length > 0
+        ? []
+        : unsourcedDates(
+            layout.base.slides
+              .filter((s) => x.touched.has(s.anchor))
+              .map((s) => ({ at: s.file, text: layout.files.get(s.file)?.text ?? "" })),
+            Object.values(base.files),
+          ).map((l) => `- ${l}`),
     ),
     ...section("A chart draws these otherwise than written:", back),
     ...section(

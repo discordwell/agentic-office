@@ -1,8 +1,9 @@
 // A workbook save's receipt: each line written, in the folder's words; each line not written with its whole
 // reason; every cell that now shows an error, and each that showed nothing and now shows a value in a gap a fill
-// wrote (appeared.ts); each row it wrote that leaves empty a cell the rest of its table fills (unfilled.ts); what an
-// insert or a delete moved; text and numbers that print cut off now and did not before; and what else the save did,
-// each under its own heading. Short for a small edit.
+// wrote (appeared.ts); each row it wrote that leaves empty a cell the rest of its table fills (unfilled.ts); each date
+// it wrote that the workbook gave nowhere (dates-said.ts); what an insert or a delete moved; text and numbers that
+// print cut off now and did not before; and what else the save did, each under its own heading. Short for a small
+// edit.
 import { FAINT, printPagesText, type PrintPages } from "@agentic-office/contracts";
 import {
   pastFirstPage,
@@ -29,6 +30,8 @@ import {
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1, parseA1, type XfIndex } from "@agentic-office/types";
+import { UNSOURCED, unsourcedDates } from "../dates-said.ts";
+import { bookTexts, writtenWords } from "./dates.ts";
 import type { Sent } from "./send.ts";
 
 /** Lines written that the receipt names one by one; past this many it counts the rest. */
@@ -374,6 +377,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...(errors.length === 0 ? [] : [`Cells that now show an error: ${errors.join("; ")}.`]),
     ...(shows === "" ? [] : [`Cells that showed nothing and now show a value: ${shows}.`]),
     ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
+    ...section(UNSOURCED, unsourcedDates(writtenWords(written), bookTexts(x.before))),
     ...sections(x, facts, none),
   ];
   // "As it was" only when the receipt names nothing else the save changed.
