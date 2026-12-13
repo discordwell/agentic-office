@@ -49,6 +49,7 @@ import { clearDrawings } from "./look-at.ts";
 import { overlapLines } from "./overlaps.ts";
 import { placedLines } from "./placed.ts";
 import { chartBooks, chartReadback } from "./readback.ts";
+import { FINER, finerFigures } from "./rounding.ts";
 import { deckReceipt, newFlags } from "./receipt.ts";
 import { drawnNow, refitsOf } from "./refits.ts";
 import { sendAll, type Sent } from "./send.ts";
@@ -517,6 +518,17 @@ function told(
               .filter((s) => x.touched.has(s.anchor))
               .map((s) => ({ at: s.file, text: layout.files.get(s.file)?.text ?? "" })),
             Object.values(base.files),
+          ).map((l) => `- ${l}`),
+    ),
+    ...section(
+      FINER,
+      x.failed.length > 0
+        ? []
+        : finerFigures(
+            layout.base.slides
+              .filter((s) => x.touched.has(s.anchor))
+              .map((s) => ({ at: s.file, text: layout.files.get(s.file)?.text ?? "" })),
+            base.files,
           ).map((l) => `- ${l}`),
     ),
     ...section("A chart draws these otherwise than written:", back),
