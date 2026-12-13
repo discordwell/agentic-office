@@ -31,6 +31,7 @@ import {
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1, parseA1, type XfIndex } from "@agentic-office/types";
 import { UNSOURCED, unsourcedDates } from "../dates-said.ts";
+import { chartsOver } from "./charts-over.ts";
 import { bookTexts, writtenWords } from "./dates.ts";
 import type { Sent } from "./send.ts";
 
@@ -378,6 +379,10 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...(shows === "" ? [] : [`Cells that showed nothing and now show a value: ${shows}.`]),
     ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
     ...section(UNSOURCED, unsourcedDates(writtenWords(written), bookTexts(x.before))),
+    ...section(
+      "Drawn over what the sheet shows, each a fault to clear:",
+      chartsOver(x.sent, x.before, x.after),
+    ),
     ...sections(x, facts, none),
   ];
   // "As it was" only when the receipt names nothing else the save changed.

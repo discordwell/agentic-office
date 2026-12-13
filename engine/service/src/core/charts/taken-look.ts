@@ -1,28 +1,37 @@
 // The look a new chart takes from a chart the file holds (ECMA-376 Part 1): its title's size, weight, colour and face
-// as the title draws them, each axis's gridlines, tick marks and line, and whether its series label their values.
+// as the title draws them; each axis's gridlines, tick marks, line and label text; and the text of its data labels
+// and legend. A text's size and colour are as the chart draws them, its own else the chart's, else the default, so
+// the new chart can state each one and every reader draws it as Office draws the old one.
 import { attr, bool, int, kid, kids } from "../sml/xml.ts";
 import { childElements, elementRange } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { ChartAxis, ChartRead } from "./model.ts";
 import { A, CHART } from "./read.ts";
-import { chartTextSizes } from "./text-sizes.ts";
+import { chartTextSizes, type ChartTextSize } from "./text-sizes.ts";
 
-export interface TitleLook {
+/** A text's size and colour as the chart draws it. */
+export interface TextLook {
   /** Hundredths of a point. */
   readonly sz: number;
+  /** Its colour element, in prefix a:; null where none is stated, so the text colour tx1. */
+  readonly colour: string | null;
+}
+
+export interface TitleLook extends TextLook {
   readonly bold: boolean;
-  /** Its colour element, in prefix a:. */
-  readonly colour: string;
   /** Its a:latin typeface; null where none is stated, so the theme's body face. */
   readonly face: string | null;
 }
 
 export interface AxisLook {
-  /** c:majorTickMark: none, in, out or cross. */
+  /** c:majorTickMark and c:minorTickMark: none, in, out or cross. */
   readonly ticks: string;
+  readonly minor: string;
   readonly gridlines: boolean;
   /** Its line, each part null where none is stated (a colour element in prefix a:, a width in EMU); null: none. */
   readonly line: { readonly colour: string | null; readonly w: number | null } | null;
+  /** Its labels' text; null where it draws no labels. */
+  readonly text: TextLook | null;
 }
 
 export interface TakenLook {
@@ -33,6 +42,9 @@ export interface TakenLook {
   readonly value: AxisLook | null;
   /** Its series draw their values as labels. */
   readonly labels: boolean;
+  /** Its data labels' and its legend's text; where it draws none, its own text's at large. */
+  readonly labelText: TextLook;
+  readonly legend: TextLook;
 }
 
 /** The colour element of `holder`'s a:solidFill, in prefix a:; null where it has none. */
@@ -51,6 +63,9 @@ function defaults(t: XmlTokens, body: number | undefined): number | undefined {
   return ppr === undefined ? undefined : kid(t, ppr, "defRPr", A);
 }
 
+/** The chart's own text properties, which every text with none of its own draws with. */
+const chartProps = (t: XmlTokens): number | undefined => defaults(t, kid(t, t.root, "txPr", CHART));
+
 /** The run properties a title's text draws with, nearest first: its first run's, its paragraph's, its, the chart's. */
 function titleProps(t: XmlTokens, title: number): number[] {
   const tx = kid(t, title, "tx", CHART);
@@ -61,15 +76,20 @@ function titleProps(t: XmlTokens, title: number): number[] {
     run === undefined ? undefined : kid(t, run, "rPr", A),
     defaults(t, rich),
     defaults(t, kid(t, title, "txPr", CHART)),
-    defaults(t, kid(t, t.root, "txPr", CHART)),
+    chartProps(t),
   ].filter((x): x is number => x !== undefined);
 }
 
+/** The first colour `props` state, nearest first; null where none does. */
+const firstColour = (t: XmlTokens, props: readonly number[]): string | null =>
+  props.map((p) => colourOf(t, p)).find((c) => c !== null) ?? null;
+
 /**
- * The title's look. Unstated, a title is bold and in the text colour tx1 (inference: PowerPoint, Excel and
- * LibreOffice draw a chart title with no weight or colour of its own so).
+ * The title's look. Unstated, a title draws in the text colour tx1 at 18 pt, and plain: PowerPoint drew such a title
+ * plain beside a new chart's bold one (seen in its drawing of a deck holding both), though LibreOffice draws it bold;
+ * the new chart states its weight, so both draw it as PowerPoint draws the old one.
  */
-function titleLook(t: XmlTokens, read: ChartRead): TitleLook | null {
+function titleLook(t: XmlTokens, sizes: readonly ChartTextSize[]): TitleLook | null {
   const chart = kid(t, t.root, "chart", CHART);
   const title = chart === undefined ? undefined : kid(t, chart, "title", CHART);
   if (title === undefined) return null;
@@ -77,21 +97,46 @@ function titleLook(t: XmlTokens, read: ChartRead): TitleLook | null {
   const b = props.map((p) => attr(t, p, "b")).find((v) => v !== undefined);
   const latin = props.map((p) => kid(t, p, "latin", A)).find((l) => l !== undefined);
   return {
-    sz: chartTextSizes(t, read).find((s) => s.part === "title")?.sz ?? 1800,
-    bold: bool(b, true),
-    colour: props.map((p) => colourOf(t, p)).find((c) => c !== null) ?? `<a:schemeClr val="tx1"/>`,
+    sz: sizes.find((s) => s.part === "title")?.sz ?? 1800,
+    bold: bool(b, false),
+    colour: firstColour(t, props),
     face: latin === undefined ? null : (attr(t, latin, "typeface") ?? null),
   };
 }
 
-/** An axis's look; with no c:majorTickMark it draws cross, the schema's default. */
-function axisLook(t: XmlTokens, a: ChartAxis | undefined): AxisLook | null {
+/** The text of a part the chart draws on `els`: its size as drawn, its colour its own else the chart's. */
+function textLook(t: XmlTokens, size: ChartTextSize | undefined): TextLook | null {
+  if (size === undefined) return null;
+  const own = size.els.map((el) => defaults(t, kid(t, el, "txPr", CHART)));
+  const props = [...own, chartProps(t)].filter((x): x is number => x !== undefined);
+  return { sz: size.sz, colour: firstColour(t, props) };
+}
+
+/** The text a part the chart lacks would draw: the chart's own size and colour, else 10 pt in the text colour. */
+function baseText(t: XmlTokens): TextLook {
+  const props = chartProps(t);
+  return {
+    sz: (props === undefined ? null : int(attr(t, props, "sz"))) ?? 1000,
+    colour: props === undefined ? null : colourOf(t, props),
+  };
+}
+
+/** An axis's look; with no c:majorTickMark or c:minorTickMark it draws cross, the schema's default. */
+function axisLook(
+  t: XmlTokens,
+  a: ChartAxis | undefined,
+  sizes: readonly ChartTextSize[],
+): AxisLook | null {
   if (a === undefined || a.deleted) return null;
-  const tick = kid(t, a.el, "majorTickMark", CHART);
+  const mark = (name: string): string => {
+    const el = kid(t, a.el, name, CHART);
+    return el === undefined ? "cross" : (attr(t, el, "val") ?? "cross");
+  };
   const sp = kid(t, a.el, "spPr", CHART);
   const ln = sp === undefined ? undefined : kid(t, sp, "ln", A);
   return {
-    ticks: tick === undefined ? "cross" : (attr(t, tick, "val") ?? "cross"),
+    ticks: mark("majorTickMark"),
+    minor: mark("minorTickMark"),
     gridlines: kid(t, a.el, "majorGridlines", CHART) !== undefined,
     line:
       ln === undefined
@@ -99,20 +144,37 @@ function axisLook(t: XmlTokens, a: ChartAxis | undefined): AxisLook | null {
         : kid(t, ln, "noFill", A) !== undefined
           ? null
           : { colour: colourOf(t, ln), w: int(attr(t, ln, "w")) },
+    text: textLook(
+      t,
+      sizes.find((s) => s.els.includes(a.el) && s.part === `${a.kind} axis`),
+    ),
   };
 }
 
 export function takenLook(t: XmlTokens, read: ChartRead): TakenLook {
+  const sizes = chartTextSizes(t, read);
   return {
-    title: titleLook(t, read),
+    title: titleLook(t, sizes),
     category: axisLook(
       t,
       read.axes.find((a) => a.kind === "category" || a.kind === "date"),
+      sizes,
     ),
     value: axisLook(
       t,
       read.axes.find((a) => a.kind === "value"),
+      sizes,
     ),
     labels: read.series.some((s) => s.showsValues),
+    labelText:
+      textLook(
+        t,
+        sizes.find((s) => s.part === "data labels"),
+      ) ?? baseText(t),
+    legend:
+      textLook(
+        t,
+        sizes.find((s) => s.part === "legend"),
+      ) ?? baseText(t),
   };
 }

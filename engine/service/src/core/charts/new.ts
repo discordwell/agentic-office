@@ -11,7 +11,7 @@ import { OFFICE_THEME } from "../starters/theme.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
 import { A, CHART } from "./read.ts";
 import { GROUPING } from "./stack.ts";
-import type { AxisLook, TakenLook } from "./taken-look.ts";
+import type { AxisLook, TakenLook, TextLook } from "./taken-look.ts";
 
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
@@ -59,7 +59,10 @@ export interface NewChart {
   readonly legendAt?: string | null;
   /** The category labels' c:tickLblPos; absent: low when a value is below zero, else next to the axis. */
   readonly tickLabels?: string;
-  /** The title's text look and the axes' gridlines, tick marks and lines a chart the file holds gives it. */
+  /**
+   * The look a chart the file holds gives it: its title's text, the axes' gridlines, tick marks, lines and label text,
+   * and the data labels' and legend's text.
+   */
   readonly like?: TakenLook;
   /** A bar, column or area chart's series one on another; absent or null: side by side. */
   readonly stack?: ChartStack | null;
@@ -67,6 +70,8 @@ export interface NewChart {
 type Answer = Pick<NewChart, "marked" | "labels" | "numberFormat"> & {
   /** The labels' size in hundredths of a point when they carry the values alone; absent: the chart's text. */
   readonly labelSz?: number;
+  /** The labels' text as a chart the file holds draws its own; absent: the chart's text. */
+  readonly labelLook?: TextLook;
 };
 
 export const NEW_SHEET = "Sheet1";
@@ -123,9 +128,15 @@ const pts = (p: string, values: readonly (string | number | null)[]): string =>
     .map((v, i) => (v === null ? "" : `<${p}pt idx="${i}"><${p}v>${x(String(v))}</${p}v></${p}pt>`))
     .join("")}`;
 
-/** Text in the body face, at `sz` hundredths of a point. */
-const txPr = (paint: Paint, sz: number): string =>
-  `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="0">${paint.grey(65_000)}${paint.face}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
+/** A text look's fill in prefix `a`: its own colour, else the text colour tx1. */
+const inkOf = (paint: Paint, look: TextLook, a = "a:"): string =>
+  look.colour === null
+    ? paint.fill("tx1")
+    : `<${a}solidFill>${look.colour.replace(/<(\/?)a:/gu, `<$1${a}`)}</${a}solidFill>`;
+
+/** Text in the body face, at `sz` hundredths of a point in a 65% grey, or at the size and colour `look` gives. */
+const txPr = (paint: Paint, sz: number, look: TextLook | null = null): string =>
+  `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${look?.sz ?? sz}" b="0">${look === null ? paint.grey(65_000) : inkOf(paint, look)}${paint.face}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
 
 /** A series' name, categories and values, each with its reference and its cache, in prefix `p`. */
 export const nameXml = (p: string, n: NewSeries["name"]): string =>
@@ -212,10 +223,14 @@ function answerXml(
     c.numberFormat === undefined || c.numberFormat === null
       ? ""
       : `<${p}numFmt formatCode="${attr(c.numberFormat)}" sourceLinked="0"/>`;
+  const run = (sz: number, b: string, ink: string): string =>
+    `<${p}txPr><${a}bodyPr/><${a}lstStyle/><${a}p><${a}pPr><${a}defRPr sz="${sz}" b="${b}">${ink}${paint.face}</${a}defRPr></${a}pPr><${a}endParaRPr lang="en-US"/></${a}p></${p}txPr>`;
   const text =
-    c.labelSz === undefined
-      ? ""
-      : `<${p}txPr><${a}bodyPr/><${a}lstStyle/><${a}p><${a}pPr><${a}defRPr sz="${c.labelSz}" b="1">${paint.grey(85_000)}${paint.face}</${a}defRPr></${a}pPr><${a}endParaRPr lang="en-US"/></${a}p></${p}txPr>`;
+    c.labelSz !== undefined
+      ? run(c.labelSz, "1", paint.grey(85_000))
+      : c.labelLook === undefined
+        ? ""
+        : run(c.labelLook.sz, "0", inkOf(paint, c.labelLook, a));
   const at = LABEL_AT[kind];
   const pos = at === null ? "" : `<${p}dLblPos val="${at}"/>`;
   return `${points}<${p}dLbls>${fmt}<${p}spPr><${a}noFill/><${a}ln><${a}noFill/></${a}ln></${p}spPr>${text}${pos}<${p}showLegendKey val="0"/><${p}showVal val="1"/><${p}showCatName val="0"/><${p}showSerName val="0"/><${p}showPercent val="0"/><${p}showBubbleSize val="0"/></${p}dLbls>`;
@@ -327,7 +342,8 @@ function lineXml(l: AxisLook["line"]): string {
 
 /**
  * The axes. A chart with a value below zero puts its category labels at the low end, clear of the bars. Gridlines,
- * tick marks and axis lines are a chart's the file holds (`like`), else gridlines across the values and no tick marks.
+ * tick marks, axis lines and label text are a chart's the file holds (`like`), else gridlines across the values, no
+ * tick marks and grey labels.
  */
 function axesXml(c: NewChart, paint: Paint, sz: number): string {
   if (c.kind === "pie") return "";
@@ -345,10 +361,11 @@ function axesXml(c: NewChart, paint: Paint, sz: number): string {
   const catLine = across == null ? line : lineXml(across.line);
   const valLine = up == null ? NO_LINE : lineXml(up.line);
   const ticks = (look: AxisLook | null | undefined): string =>
-    `<c:majorTickMark val="${look?.ticks ?? "none"}"/><c:minorTickMark val="none"/>`;
+    `<c:majorTickMark val="${look?.ticks ?? "none"}"/><c:minorTickMark val="${look?.minor ?? "none"}"/>`;
+  const labels = (look: AxisLook | null | undefined): string => txPr(paint, sz, look?.text ?? null);
   return (
-    `<c:catAx><c:axId val="500000001"/>${common}<c:axPos val="${cat}"/>${catGrid}${title(c.axes?.categories, cat)}<c:numFmt formatCode="General" sourceLinked="1"/>${ticks(across)}<c:tickLblPos val="${labelsAt(c)}"/>${catLine}${txPr(paint, sz)}<c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
-    `<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="${bare ? 1 : 0}"/><c:axPos val="${val}"/>${valGrid}${title(c.axes?.values, val)}${valueFormat(c)}${ticks(up)}<c:tickLblPos val="nextTo"/>${valLine}${txPr(paint, sz)}<c:crossAx val="500000001"/><c:crosses val="${c.kind === "bar" ? "max" : "autoZero"}"/><c:crossBetween val="between"/></c:valAx>`
+    `<c:catAx><c:axId val="500000001"/>${common}<c:axPos val="${cat}"/>${catGrid}${title(c.axes?.categories, cat)}<c:numFmt formatCode="General" sourceLinked="1"/>${ticks(across)}<c:tickLblPos val="${labelsAt(c)}"/>${catLine}${labels(across)}<c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
+    `<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="${bare ? 1 : 0}"/><c:axPos val="${val}"/>${valGrid}${title(c.axes?.values, val)}${valueFormat(c)}${ticks(up)}<c:tickLblPos val="nextTo"/>${valLine}${labels(up)}<c:crossAx val="500000001"/><c:crosses val="${c.kind === "bar" ? "max" : "autoZero"}"/><c:crossBetween val="between"/></c:valAx>`
   );
 }
 
@@ -370,7 +387,7 @@ function titleXml(c: NewChart, paint: Paint, sz: number): string {
   const face = typeface === null ? "" : `<a:latin typeface="${attr(typeface)}"/>`;
   const size = like?.sz ?? sz;
   const b = like?.bold === true ? "1" : "0";
-  const fill = like === null ? paint.grey(65_000) : `<a:solidFill>${like.colour}</a:solidFill>`;
+  const fill = like === null ? paint.grey(65_000) : inkOf(paint, like);
   return `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}" b="${b}">${fill}${face}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${size}" b="${b}"/><a:t>${x(c.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
 }
 
@@ -378,7 +395,13 @@ function titleXml(c: NewChart, paint: Paint, sz: number): string {
 export function newChartXml(c: NewChart): string {
   const paint = paintOf(c.themed);
   const sz = sizes(c.height);
-  const answer: Answer = c.onLabels === true ? { ...c, labelSz: sz.text } : c;
+  const taken = c.like?.labelText ?? null;
+  const answer: Answer =
+    c.onLabels === true
+      ? { ...c, labelSz: sz.text }
+      : taken === null
+        ? c
+        : { ...c, labelLook: taken };
   const sers = c.series
     .map((s, i) =>
       seriesXml(c.kind, i, s, c.categories, { themed: c.themed, p: "c:", a: "a:" }, answer),
@@ -395,7 +418,7 @@ export function newChartXml(c: NewChart): string {
   const legend =
     at === null
       ? ""
-      : `<c:legend><c:legendPos val="${attr(at)}"/><c:overlay val="0"/>${txPr(paint, sz.text)}</c:legend>`;
+      : `<c:legend><c:legendPos val="${attr(at)}"/><c:overlay val="0"/>${txPr(paint, sz.text, c.like?.legend ?? null)}</c:legend>`;
   const backdrop =
     c.book === null
       ? `<c:spPr>${paint.fill("bg1")}<a:ln w="9525">${paint.grey(15_000)}</a:ln></c:spPr>`
@@ -406,7 +429,7 @@ export function newChartXml(c: NewChart): string {
     `<c:date1904 val="0"/><c:roundedCorners val="0"/><c:chart>${titleXml(c, paint, sz.title)}<c:autoTitleDeleted val="${c.title === null ? 1 : 0}"/>`,
     `<c:plotArea><c:layout/>${plotXml(c, sers)}${axesXml(c, paint, sz.text)}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>`,
     `${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>`,
-    `${backdrop}${txPr(paint, sz.text)}`,
+    `${backdrop}${txPr(paint, sz.text, c.like?.value?.text ?? c.like?.category?.text ?? null)}`,
     c.book === null
       ? ""
       : `<c:externalData r:id="${c.book}"><c:autoUpdate val="0"/></c:externalData>`,

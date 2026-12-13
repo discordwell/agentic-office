@@ -41,6 +41,7 @@ import {
 } from "../sml/index.ts";
 import { bad, finishProblem, markedOf, named, seriesProblem, type Failed } from "./chart-checks.ts";
 import { likeChart } from "./chart-like.ts";
+import { clearOf } from "./chart-room.ts";
 import { seesOf } from "./chart-sees.ts";
 import { sheetOf, writableSheet } from "./context.ts";
 import type { SheetDraft } from "./types.ts";
@@ -119,7 +120,8 @@ function rangeOfRef(model: WorkbookModel, ref: string | null): RangeAt | null {
 
 /**
  * Where a chart with no `at` goes, 8 columns by 15 rows: two columns right of the sheet's content, or below it when
- * beside it would print across a page edge and below would not.
+ * beside it would print across a page edge and below would not; each moved down past the charts and filled cells it
+ * would cover, so it sits clear.
  */
 function placed(model: WorkbookModel, sheet: SheetModel, at: RangeAt | null): Area {
   if (at !== null && (at.top !== at.bottom || at.left !== at.right)) return at;
@@ -130,8 +132,8 @@ function placed(model: WorkbookModel, sheet: SheetModel, at: RangeAt | null): Ar
     right: left + 7,
   });
   if (at !== null) return box(at.top, at.left);
-  const beside = box(sheet.used?.top ?? 1, (sheet.used?.right ?? 0) + 2);
-  const below = box((sheet.used?.bottom ?? 0) + 2, sheet.used?.left ?? 1);
+  const beside = clearOf(sheet, box(sheet.used?.top ?? 1, (sheet.used?.right ?? 0) + 2));
+  const below = clearOf(sheet, box((sheet.used?.bottom ?? 0) + 2, sheet.used?.left ?? 1));
   const one = (a: Area): boolean => pagesAcross(model, sheet, a.left, a.right).length === 1;
   return one(beside) || !one(below) ? beside : below;
 }
