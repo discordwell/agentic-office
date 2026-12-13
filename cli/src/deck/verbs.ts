@@ -53,6 +53,7 @@ import { drawnNow, refitsOf } from "./refits.ts";
 import { sendAll, type Sent } from "./send.ts";
 import { sizedLines, sizeWritten } from "./sized.ts";
 import { lineMoreLines } from "./unsure.ts";
+import { widthsOf } from "./lone-words.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
 const section = (head: string, lines: readonly string[]): string[] =>
@@ -80,12 +81,17 @@ const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
 });
 
 /** The file laid out as it is on disk now, from the projection whole, in a turn of its own. */
-async function laidOut(p: Paths, host: HostRecord, ports: Ports): Promise<Layout> {
+async function laidOut(
+  p: Paths,
+  host: HostRecord,
+  ports: Ports,
+  was: ReadonlyMap<string, number> | null = null,
+): Promise<Layout> {
   const t = openDeckTurn(p, host, ports);
   const version = t.door.onDisk().version;
   const x = await wholeProjection(t);
   await t.close();
-  const d = withDepartures(x, new Uint8Array(readFileSync(p.file)));
+  const d = withDepartures(x, new Uint8Array(readFileSync(p.file)), was);
   return layoutOf(version, d.x, { deckLines: d.deckLines, bands: d.bands });
 }
 
@@ -320,8 +326,10 @@ async function saved(
       const undos = readUndos(p);
       writeUndos(p, [...(joins === null ? undos : undos.slice(0, -1)), wrote]);
     }
-    // The receipt and the new layout are the file read back in a turn of its own, never the draft the save made.
-    const layout = await laidOut(p, readHost(p) ?? host, ports);
+    // The receipt and the new layout are the file read back in a turn of its own, never the draft the save made; the
+    // pieces' widths before it name the words a box it made or narrowed leaves alone (lone-words.ts).
+    const was = widthsOf(Object.values(base.files));
+    const layout = await laidOut(p, readHost(p) ?? host, ports, was);
     const { done, respelled } = outcomeOf(sent, failed, {
       agent: mine,
       base,

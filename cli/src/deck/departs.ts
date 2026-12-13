@@ -22,6 +22,7 @@ import { cellFacts, chartLookOf, runFacts, type ChartLook } from "@agentic-offic
 import { emptyBands } from "./bands.ts";
 import { colorFacts, type BehindCtx } from "./behind.ts";
 import { drawnFacts, slideFit } from "./drawn.ts";
+import { loneOf } from "./lone-words.ts";
 import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
 import { jpegMeans } from "./jpeg.ts";
 import { langsOf, languagesLine } from "./languages.ts";
@@ -202,7 +203,15 @@ function withStyle(facts: readonly string[], style: string | undefined): string[
   return at < 0 ? [style, ...facts] : [...facts.slice(0, at + 1), style, ...facts.slice(at + 1)];
 }
 
-export function withDepartures(x: DeckProjection, bytes: Uint8Array): Departed {
+/**
+ * `was`: at a save, each piece's width before it by anchor, so a box it made or narrowed names the words it leaves alone
+ * on a line (lone-words.ts); null at an open.
+ */
+export function withDepartures(
+  x: DeckProjection,
+  bytes: Uint8Array,
+  was: ReadonlyMap<string, number> | null = null,
+): Departed {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) return { x, deckLines: [], bands: new Map() };
   const deck = readDeck(opened.doc);
@@ -237,6 +246,8 @@ export function withDepartures(x: DeckProjection, bytes: Uint8Array): Departed {
     ),
   );
   const usual = usualColors(colors);
+  const lone =
+    was === null ? new Map<PieceModel, string[]>() : loneOf(deck.model, fits, anchorOf, was);
   const c: LineCtx = {
     xml,
     deckLang,
@@ -258,13 +269,18 @@ export function withDepartures(x: DeckProjection, bytes: Uint8Array): Departed {
     const more = lineFacts(c, v, m, ctx);
     if (more.length > 0) facts.set(v, more);
   }
-  // The alt title and a chart's look are ao's: the projection the typed tools read has no field for them (render.ts).
+  const loneBy = new Map(
+    pairs.flatMap(([v, m]) => (lone.has(m) ? [[v, lone.get(m)] as const] : [])),
+  );
+  // The alt title, a chart's look and words left alone are ao's: the projection the typed tools read has no field for
+  // them (render.ts).
   const grown = (v: PieceView): PieceView => ({
     ...v,
     facts: [...withStyle(v.facts, styles.get(v)), ...(facts.get(v) ?? [])],
     children: v.children.map(grown),
     ...(titles.has(v) ? { altTitle: titles.get(v) } : {}),
     ...(looks.has(v) ? { chartLook: looks.get(v) } : {}),
+    ...(loneBy.has(v) ? { loneWords: loneBy.get(v) } : {}),
   });
   const deckLines = [
     languagesLine(deck.model, xml),

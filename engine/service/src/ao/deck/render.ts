@@ -143,6 +143,12 @@ function chartLookIn(p: PieceView): ChartLook | null {
   return isChartLook(x) ? x : null;
 }
 
+/** The ⚑ lines of words a box a save made or narrowed leaves alone on a line, which ao's save adds (lone-words.ts). */
+function loneIn(p: PieceView): readonly string[] {
+  const x: unknown = "loneWords" in p ? p.loneWords : null;
+  return Array.isArray(x) ? x.filter((l): l is string => typeof l === "string") : [];
+}
+
 /** A chart's words and values, each on a line the save can read back, and its look's lines where ao read it. */
 export function chartLines(c: ChartView, depth: number, look: ChartLook | null = null): string[] {
   const inner = pad(depth);
@@ -199,6 +205,7 @@ export function pieceLines(
     ...p.flags
       .filter((f) => p.fit === null || (f.flag !== "overflows" && f.flag !== "may_overflow"))
       .map((f) => `${pad(depth + 1)}${flagLine(f, pieces)}`),
+    ...loneIn(p).map((l) => `${pad(depth + 1)}${l}`),
     ...(p.chart === null ? [] : chartLines(p.chart, depth + 1, chartLookIn(p))),
     ...(own
       ? []
