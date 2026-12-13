@@ -29,6 +29,7 @@ import type { Change } from "./change.ts";
 import { copiedOnto, type CopiedOnto } from "./copies.ts";
 import { withDepartures } from "./departs.ts";
 import { folderDiff, type FolderDiff } from "./diff-deck.ts";
+import { goneSlides } from "./gone.ts";
 import { DeckUnreadable, openDeckTurn, wholeProjection, type DeckTurn } from "./engine.ts";
 import { unheldOf, type ReadBack, type Respelled } from "./held.ts";
 import {
@@ -369,7 +370,16 @@ async function saved(
       close || notSaved || sent.written.length === 0
         ? NO_DRAWINGS
         : await drawSlides(t, p.file, touched, { env, limit, lower: receipt.lower });
-    const text = [receipt.text, ...unmapped, ...drawn.lines].join("\n");
+    const gone =
+      diff.deleted.size === 0 || after === before
+        ? []
+        : goneSlides(
+            (await new DiskVersionDoor(p, host.file, null).read(host.file, before)).bytes,
+            p.file,
+            base,
+            diff.deleted,
+          );
+    const text = [receipt.text, ...gone, ...unmapped, ...drawn.lines].join("\n");
     return {
       exit: unmapped.length > 0 ? 1 : receipt.exit,
       text,
