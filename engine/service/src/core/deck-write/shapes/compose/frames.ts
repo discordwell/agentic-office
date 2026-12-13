@@ -171,6 +171,7 @@ export function writeFrames(
         series: chart.series,
         alt: null,
         numberFormat: chart.numberFormat ?? null,
+        ...(chart.stack === undefined ? {} : { stack: chart.stack }),
       },
       c.index,
       id,

@@ -2,6 +2,7 @@
 // whose language also becomes every run's proofing language; and a chart's look.
 import type { ChartTextPart } from "./deck-compose.ts";
 import type { AnchorId } from "./ids.ts";
+import type { ChartStack } from "./sheet.ts";
 
 /**
  * A chart's look, written in its own part as PowerPoint writes it: each part's text size in points, and each named
@@ -15,6 +16,8 @@ export interface ChartLookOp {
   readonly sizes: readonly { readonly part: ChartTextPart; readonly pt: number }[];
   readonly colours: readonly { readonly series: string; readonly colour: string }[];
   readonly axis?: { readonly min: number | null; readonly max: number | null };
+  /** Its series stacked, a bar, column or area chart's; null: side by side. */
+  readonly stack?: ChartStack | null;
 }
 
 /** A table's first row marked as the header row a screen reader announces with each cell, or unmarked. */

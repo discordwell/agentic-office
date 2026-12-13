@@ -1,8 +1,9 @@
-// chart_look: a chart's text sizes, its series' colours and its value axis's ends, written in the chart's own part as
-// PowerPoint writes them: a size on each element of its part (core/charts/text-sizes.ts), a series' colour as its own
-// fill, a line's in its a:ln, a theme colour as a scheme colour so it follows the theme, an end as c:min or c:max in
-// the axis's c:scaling. A part the chart does not draw or a series it does not hold is refused with what it has, and
-// so is a series' colour where a plot draws one per point.
+// chart_look: a chart's text sizes, its series' colours, its value axis's ends and its stacking, written in the
+// chart's own part as PowerPoint writes them: a size on each element of its part (core/charts/text-sizes.ts), a series'
+// colour as its own fill, a line's in its a:ln, a theme colour as a scheme colour so it follows the theme, an end as
+// c:min or c:max in the axis's c:scaling, a stack as its plot's c:grouping (core/charts/stack.ts). A part the chart does
+// not draw or a series it does not hold is refused with what it has, and so is a series' colour where a plot draws one
+// per point, and a stack where its plot's series do not stack.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { ChartTextPart, DeckChartOp, OpId } from "@agentic-office/types";
 import {
@@ -13,6 +14,7 @@ import {
   keptColour,
   LINE_PLOTS,
   perPoint,
+  stackSplices,
   textSizeSplices,
   type ChartRead,
 } from "../charts/index.ts";
@@ -130,6 +132,29 @@ function axisSplices(
   return [{ from: at, to: at, text: xml }];
 }
 
+/** Plots whose series stack; a line's only come apart again. */
+const STACKS = new Set(["barChart", "bar3DChart", "areaChart", "area3DChart"]);
+const UNSTACKS = new Set([...STACKS, "lineChart", "line3DChart"]);
+
+/** The chart's one plot stacked as the op asks; none where it stacks so now. */
+function stackOf(
+  t: XmlTokens,
+  read: ChartRead,
+  op: LookOp,
+  index: number,
+): XmlSplice[] | RefusalReason {
+  if (op.stack === undefined) return [];
+  const [plot, more] = read.plots;
+  const can = op.stack === null ? UNSTACKS : STACKS;
+  if (plot === undefined || more !== undefined || !can.has(plot.local))
+    return invalid(
+      `ops[${index}].stack`,
+      `a ${read.plots.map((x) => x.words).join(" and ") || "chart"} does not stack its series`,
+      "a bar, column or area chart",
+    );
+  return plot.stack === op.stack ? [] : stackSplices(t, plot.el, op.stack);
+}
+
 export function planChartLook(
   w: DeckWork,
   op: LookOp,
@@ -157,11 +182,13 @@ export function planChartLook(
   if (!Array.isArray(colours)) return colours;
   const axis = axisSplices(t, chart.read, op, index);
   if (!Array.isArray(axis)) return axis;
-  if (sizes.length + colours.length + axis.length === 0)
+  const stack = stackOf(t, chart.read, op, index);
+  if (!Array.isArray(stack)) return stack;
+  if (sizes.length + colours.length + axis.length + stack.length === 0)
     return { code: "no_change", index, why: "already_formatted" };
   const clash = chartClash(w, chart.part, "look", index, op.anchor);
   if (clash !== null) return clash;
-  for (const s of [...sizes, ...colours, ...axis]) w.plan.splice(chart.part, s);
+  for (const s of [...sizes, ...colours, ...axis, ...stack]) w.plan.splice(chart.part, s);
   w.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
   return null;
 }

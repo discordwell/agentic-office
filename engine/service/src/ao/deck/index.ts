@@ -10,6 +10,7 @@ export {
   nbsp,
   pieceHeadOf,
   plainOf,
+  STACK_LINES,
 } from "./parse-line.ts";
 export { parseSlide } from "./parse.ts";
 export { slidePath, slideText } from "./render.ts";

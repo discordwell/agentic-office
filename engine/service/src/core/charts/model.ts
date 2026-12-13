@@ -1,6 +1,7 @@
 // A DrawingML chart part as a reader sees it (ECMA-376 Part 1), for a chart in a deck or on a worksheet: its plots,
 // title, axes, legend and series, each series with its name, categories and values as the part's caches hold them
 // and the cell references they were read from. Every element keeps its token, so a writer splices in place.
+import type { ChartStack } from "@agentic-office/types";
 
 /** A text the chart draws: rich text runs, a cell's cached text, or a typed value. */
 export interface ChartText {
@@ -65,6 +66,8 @@ export interface ChartPlot {
   readonly el: number;
   /** As a person names it: "clustered column", "line", "pie". */
   readonly words: string;
+  /** Its c:grouping where it stacks its series; null where they stand side by side, or it has none. */
+  readonly stack: ChartStack | null;
 }
 
 export interface ChartRead {

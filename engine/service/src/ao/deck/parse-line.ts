@@ -1,5 +1,6 @@
 // One line of a slide file read back: a piece line's anchor, label, box, facts and words, a table row's cells, a ` ·
 // `-list of chart values, and the `\n` a line writes for a line break.
+import type { ChartStack } from "@agentic-office/types";
 import type { CellNode, InchBox, NewKind } from "./tree.ts";
 
 /**
@@ -36,6 +37,12 @@ export const FORMAT_KEY = "number format";
 
 /** The key of a chart's line of where its value axis starts and ends, `value axis: 0 to auto`. */
 export const AXIS_KEY = "value axis";
+
+/** A chart's line of how its series stack, by stacking: `stacked`, `100% stacked`. */
+export const STACK_LINES: Readonly<Record<ChartStack, string>> = {
+  stacked: "stacked",
+  percent: "100% stacked",
+};
 
 /** A `value axis:` line's value: each end a number, or auto where the application sets it. */
 export const axisText = (min: number | null, max: number | null): string =>

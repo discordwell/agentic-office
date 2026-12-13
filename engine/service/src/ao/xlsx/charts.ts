@@ -3,7 +3,12 @@
 // removed one deletes it, and a `chart:` line with no number adds one. A chart the writer cannot change is a line of
 // its own kind, kept as it is. A legend and the category labels' place are parts in Excel's words: sheet.chart's wire
 // has neither, so a save lays them on the parsed op (diff-charts.ts, edits.ts).
-import { formatA1, type ChartLegendAt, type ChartTickLabels } from "@agentic-office/types";
+import {
+  formatA1,
+  type ChartLegendAt,
+  type ChartStack,
+  type ChartTickLabels,
+} from "@agentic-office/types";
 import type { ChartModel, WorkbookModel } from "../../core/sml/index.ts";
 
 export interface ChartSeries {
@@ -23,6 +28,8 @@ export interface ChartParts {
   readonly legend: ChartLegendAt | "none" | null;
   /** Where the category axis's labels sit; null: not written, next to the axis or a new chart's default. */
   readonly labels: ChartTickLabels | null;
+  /** How its series stack; null: side by side. */
+  readonly stack: ChartStack | null;
 }
 export interface ChartLine {
   readonly sheet: string;
@@ -43,7 +50,10 @@ export const CHARTS_HEAD: readonly string[] = [
   '# remove the line to delete it, or add `chart: column "Title" · at H2:N18 · categories A2:A9 · series B2:B9 named B1`',
   "# (kinds: column, bar, line, pie, area, and scatter, whose categories are its x values) to add one. Other parts:",
   '# `axes "Month" / "Sales"`, `values as $#,##0` (the code its value axis and data labels draw in), `legend bottom`',
-  "# (top, left, right, top right, none), `labels low` (the category axis's labels: low, high, none, next to axis).",
+  "# (top, left, right, top right, none), `labels low` (the category axis's labels: low, high, none, next to axis),",
+  "# `stacked` or `100% stacked` (a column, bar or area chart's series one on another, so each stack is their total).",
+  "# A chart made to answer a question plots the measure the answer is about (the total or the rate quoted), not only",
+  "# its parts, and its title gives the basis.",
 ];
 
 /** Excel's words for a legend's place and an axis's label position, by the values the file holds. */
@@ -59,6 +69,10 @@ const LABEL_WORDS: Readonly<Record<ChartTickLabels, string>> = {
   low: "low",
   high: "high",
   none: "none",
+};
+const STACK_WORDS: Readonly<Record<ChartStack, string>> = {
+  stacked: "stacked",
+  percent: "100% stacked",
 };
 const keyOf = <K extends string>(words: Readonly<Record<K, string>>, word: string): K | undefined =>
   (Object.keys(words) as K[]).find((k) => words[k] === word);
@@ -80,6 +94,7 @@ export function chartText(n: number | null, p: ChartParts): string {
     ...(p.numberFormat === null ? [] : [`values as ${p.numberFormat}`]),
     ...(legend === null ? [] : [`legend ${legend}`]),
     ...(p.labels === null ? [] : [`labels ${LABEL_WORDS[p.labels]}`]),
+    ...(p.stack === null ? [] : [STACK_WORDS[p.stack]]),
   ].join(" · ");
 }
 
@@ -103,6 +118,7 @@ function partsOf(c: ChartModel): ChartParts | null {
     numberFormat: c.numberFormat,
     legend: legendOf(c.legend),
     labels: labelsOf(c.tickLabels),
+    stack: c.stack,
   };
 }
 
@@ -169,13 +185,16 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
     numberFormat: null,
     legend: null,
     labels: null,
+    stack: null,
   };
   for (const seg of rest) {
     const [word = "", ...tail] = seg.trim().split(" ");
     const value = tail.join(" ").trim();
     const look = lookPart(word, value);
+    const stack = keyOf(STACK_WORDS, seg.trim());
     if (typeof look === "string") return look;
     if (look !== null) Object.assign(parts, look);
+    else if (stack !== undefined) parts.stack = stack;
     else if (word === "at") parts.at = value;
     else if (word === "categories") parts.categories = unquoted(value);
     else if (word === "series") {
@@ -189,7 +208,7 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
       parts.axes = { categories: unquoted(cat), values: unquoted(val) };
     } else if (word === "values" && tail[0] === "as") parts.numberFormat = tail.slice(1).join(" ");
     else
-      return `"${seg.trim()}" is no part of a chart line: at, categories, series, axes, values as, legend, labels`;
+      return `"${seg.trim()}" is no part of a chart line: at, categories, series, axes, values as, legend, labels, stacked, 100% stacked`;
   }
   return { n: m[1] === undefined ? null : Number(m[1]), parts };
 }

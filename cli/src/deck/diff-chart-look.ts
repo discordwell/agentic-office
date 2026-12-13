@@ -1,11 +1,13 @@
 // A chart's look on its lines: its `text size:` line, each of its texts' size in points by part (title, an axis, an
 // axis title, data labels, legend), and a series line's `· colour X`, a theme colour such as accent1 or six hex
-// digits, and its `value axis:` line, its start and end, each a number or auto. A changed size, colour or end goes as
-// deck.chart's look op, which PowerPoint's own font size, series fill and axis bounds write. A new slide size leaves a
-// chart's text at its size: only this line sets it.
+// digits, its `value axis:` line, its start and end, each a number or auto, and its `stacked` or `100% stacked` line,
+// none for side by side. A changed size, colour, end or stack goes as deck.chart's look op, which PowerPoint's own font
+// size, series fill, axis bounds and chart type write. A new slide size leaves a chart's text at its size: only this
+// line sets it.
 import {
   axisRangeOf,
   nbsp,
+  STACK_LINES,
   type ChartNode,
   type SeriesNode,
 } from "@agentic-office/service/ao/deck";
@@ -106,7 +108,10 @@ function axisAsk(
   return typeof was !== "string" && was.min === is.min && was.max === is.max ? null : is;
 }
 
-/** The chart's look op for lines that changed its sizes, its series' colours or its value axis; none where none did. */
+/**
+ * The chart's look op for lines that changed its sizes, its series' colours, its value axis or its stacking; none
+ * where none did.
+ */
 export function chartLookChanges(
   c: ChartCtx,
   base: ChartNode,
@@ -116,8 +121,13 @@ export function chartLookChanges(
   const sizes = sizeAsks(c, base, now, problems);
   const colours = colourAsks(c, base, now, problems);
   const axis = axisAsk(c, base, now, problems);
-  if (sizes.length === 0 && colours.length === 0 && axis === null) return [];
-  const line = sizes.length > 0 ? now.sizes?.line : (colours[0]?.line ?? now.valueAxis?.line);
+  const [was, is] = [base.stack?.stack ?? null, now.stack?.stack ?? null];
+  const stack = was === is ? undefined : is;
+  if (sizes.length === 0 && colours.length === 0 && axis === null && stack === undefined) return [];
+  const line =
+    sizes.length > 0
+      ? now.sizes?.line
+      : (colours[0]?.line ?? now.valueAxis?.line ?? now.stack?.line ?? base.stack?.line);
   const at: At = { file: c.file, line: line ?? now.sizes?.line ?? null };
   const what = [
     ...(sizes.length === 0
@@ -125,6 +135,9 @@ export function chartLookChanges(
       : [`text size set: ${sizes.map((s) => `${s.part} ${s.pt} pt`).join(", ")}`]),
     ...colours.map((x) => `series "${x.series}" coloured ${x.colour}`),
     ...(axis === null ? [] : [`value axis set: ${axis.min ?? "auto"} to ${axis.max ?? "auto"}`]),
+    ...(stack === undefined
+      ? []
+      : [stack === null ? "series set side by side" : `series ${STACK_LINES[stack]}`]),
   ].join("; ");
   const op = {
     chart: c.chart,
@@ -132,6 +145,7 @@ export function chartLookChanges(
     sizes,
     seriesColours: colours.map(({ series, colour }) => ({ series, colour })),
     ...(axis === null ? {} : { valueAxis: axis }),
+    ...(stack === undefined ? {} : { stack }),
   };
   return [change(at, `{${c.chart}} ${what}`, "deck.chart", op, [c.chart], c.slide)];
 }

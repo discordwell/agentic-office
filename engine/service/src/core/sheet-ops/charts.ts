@@ -1,7 +1,8 @@
 // Chart ops: each checked against the draft the batch applies to, then all written through one package plan. An edit
 // or a delete names a chart by its number on its sheet and its title now, so a miscounted number is refused with the
 // sheet's charts (chart-checks.ts). A chart whose plot the core does not model is refused, never rewritten. Each
-// added or changed chart's fact says what a reader sees of it (chart-sees.ts).
+// added or changed chart's fact says what a reader sees of it (chart-sees.ts); a new one takes the look of the
+// workbook's chart nearest it (chart-like.ts).
 import type { SheetChartFact, SheetEffect } from "@agentic-office/contracts";
 import {
   columnLetters,
@@ -39,6 +40,7 @@ import {
   type WorkbookModel,
 } from "../sml/index.ts";
 import { bad, finishProblem, markedOf, named, seriesProblem, type Failed } from "./chart-checks.ts";
+import { likeChart } from "./chart-like.ts";
 import { seesOf } from "./chart-sees.ts";
 import { sheetOf, writableSheet } from "./context.ts";
 import type { SheetDraft } from "./types.ts";
@@ -178,6 +180,9 @@ function addOne(
   const texts = points.map((p) => (typeof p === "string" ? p : ""));
   const marked = markedOf(o.index, op, texts);
   if (!Array.isArray(marked)) return marked;
+  const at = placed(model, sheet, op.at);
+  const like = likeChart(plan, model, sheet, at);
+  const labels = op.labels ?? like?.labels === true;
   const spec: ChartSpec = {
     kind: op.kind,
     title: op.title,
@@ -186,11 +191,12 @@ function addOne(
     axes: { categories: op.axes?.categories ?? null, values: op.axes?.values ?? null },
     numberFormat: op.numberFormat ?? null,
     marked,
-    labels: op.labels === true,
+    labels,
     ...(op.legend === undefined ? {} : { legend: op.legend }),
     ...(op.tickLabels === undefined ? {} : { tickLabels: op.tickLabels }),
+    stack: op.stack ?? null,
+    ...(like === null ? {} : { like }),
   };
-  const at = placed(model, sheet, op.at);
   const across = pagesAcross(model, sheet, at.left, at.right);
   const part = addChart(plan, sheet, spec, at, room);
   const series = describe(model, spec);
@@ -205,7 +211,7 @@ function addOne(
     series,
     ...(across.length > 1 ? { across } : {}),
     ...(marked.length > 0 ? { marked: marked.map((k) => texts[k] ?? "") } : {}),
-    ...(op.labels === true ? { labels: true } : {}),
+    ...(labels ? { labels: true } : {}),
   };
   const declared: Declared = {
     sheet: sheet.key,
@@ -232,6 +238,7 @@ function editOf(
     ...(op.numberFormat === undefined ? {} : { numberFormat: op.numberFormat }),
     ...(op.legend === undefined ? {} : { legend: op.legend }),
     ...(op.tickLabels === undefined ? {} : { tickLabels: op.tickLabels }),
+    ...(op.stack === undefined ? {} : { stack: op.stack }),
   };
 }
 

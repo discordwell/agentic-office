@@ -12,6 +12,7 @@ import type {
 } from "./deck-compose.ts";
 import type { ChartLookOp, MarkHeader, SetFile } from "./deck-access.ts";
 import type { FormatRuns } from "./ops.ts";
+import type { ChartStack } from "./sheet.ts";
 
 /** 914,400 per inch, 12,700 per point: the file's own unit. */
 export type Emu = Brand<number, "Emu">;
@@ -335,6 +336,8 @@ export type DeckChartOp =
       readonly alt: string | null;
       /** The values' format code, "$#,##0"; null: separators, and the sign the chart's words name. */
       readonly numberFormat: string | null;
+      /** A bar or column chart's series one on another; absent: side by side. */
+      readonly stack?: ChartStack;
     }
   | ChartLookOp;
 export type SlideOp =

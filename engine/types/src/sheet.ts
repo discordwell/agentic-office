@@ -338,6 +338,11 @@ export type TabOp =
 
 /** A scatter's categories are its x values, numbers, and each series' values its y values. */
 export type ChartKind = "column" | "bar" | "line" | "pie" | "area" | "scatter";
+/**
+ * Series drawn one on another, so a category's bar or area is their total; percent: each category's stack fills the
+ * axis, its series as shares. c:grouping stacked and percentStacked (ECMA-376 21.2.2.76).
+ */
+export type ChartStack = "stacked" | "percent";
 /** values: one row or one column of cells. name: the cell that names the series, or its text. */
 export interface ChartSeriesIn {
   readonly values: RangeAt;
@@ -359,6 +364,8 @@ export type ChartTickLabels = "nextTo" | "low" | "high" | "none";
 export interface ChartLookIn {
   readonly legend?: ChartLegendAt | null;
   readonly tickLabels?: ChartTickLabels;
+  /** A bar, column or area chart's series stacked; null draws them side by side. */
+  readonly stack?: ChartStack | null;
 }
 /**
  * A chart on a sheet. chart: its number on the sheet, from 1, as a read lists it; expect: its title now, or

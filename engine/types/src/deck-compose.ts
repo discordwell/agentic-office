@@ -3,6 +3,7 @@
 // row's parts side by side, each part's pieces in a row, a column, a grid or a timeline, joined by arrows or operators.
 // The core sizes the pieces' type to the area and their boxes to their words. A part may instead hold a table, one
 // column or row emphasised, or a native chart.
+import type { ChartStack } from "./sheet.ts";
 
 /** How a card is drawn: tint the theme's light fill (bg2), plain white with a hairline, dark the title colour (tx2)
  * with light text, accent accent1 with light text, none no box at all (a line of text or an icon row on the slide). */
@@ -55,6 +56,8 @@ export interface ChartFill {
   readonly series: readonly DeckChartSeriesIn[];
   /** The values' format code, "$#,##0"; absent: separators, and the sign the chart's words name. */
   readonly numberFormat?: string;
+  /** A bar or column chart's series one on another; absent: side by side. */
+  readonly stack?: ChartStack;
 }
 /** The chart types deck.chart makes. A scatter's categories are its x values, numbers as text. */
 export type NewChartKind = "bar" | "column" | "line" | "pie" | "scatter";

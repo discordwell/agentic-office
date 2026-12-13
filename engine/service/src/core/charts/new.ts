@@ -1,14 +1,16 @@
 // A new chart part (ECMA-376 Part 1), the one writer for a slide's chart and a worksheet's: a bar, column, line, area
-// or pie chart of categories and series, or a scatter of x and y values, read from the cells its references name,
-// whose values the caches repeat so every reader draws them at once. Every fill, line and text names its colour. A
-// file with a theme gets the theme's accents and body face; a file with none gets the Office theme's own values,
-// because a viewer resolves a theme colour through the file's theme part, and LibreOffice draws nothing for a colour
-// it cannot resolve: a workbook with no theme drew a chart's bars, axes and gridlines empty.
-import { columnLetters, type ChartKind } from "@agentic-office/types";
+// or pie chart of categories and series, its bars or areas stacked where asked, or a scatter of x and y values, read
+// from the cells its references name, whose values the caches repeat so every reader draws them at once. Every fill,
+// line and text names its colour. A file with a theme gets the theme's accents and body face; a file with none gets
+// the Office theme's own values, because a viewer resolves a theme colour through the file's theme part, and
+// LibreOffice draws nothing for a colour it cannot resolve: a workbook with no theme drew a chart's bars, axes and
+// gridlines empty.
+import { columnLetters, type ChartKind, type ChartStack } from "@agentic-office/types";
 import { XML_DECLARATION } from "../opc/edits.ts";
 import { OFFICE_THEME } from "../starters/theme.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
 import { A, CHART } from "./read.ts";
+import { GROUPING } from "./stack.ts";
 import type { AxisLook, TakenLook } from "./taken-look.ts";
 
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -59,6 +61,8 @@ export interface NewChart {
   readonly tickLabels?: string;
   /** The title's text look and the axes' gridlines, tick marks and lines a chart the file holds gives it. */
   readonly like?: TakenLook;
+  /** A bar, column or area chart's series one on another; absent or null: side by side. */
+  readonly stack?: ChartStack | null;
 }
 type Answer = Pick<NewChart, "marked" | "labels" | "numberFormat"> & {
   /** The labels' size in hundredths of a point when they carry the values alone; absent: the chart's text. */
@@ -255,14 +259,17 @@ export function seriesXml(
 
 function plotXml(c: NewChart, sers: string): string {
   const axes = `<c:axId val="500000001"/><c:axId val="500000002"/>`;
+  const stack = c.stack ?? null;
+  const group = (side: string): string =>
+    `<c:grouping val="${stack === null ? side : GROUPING[stack]}"/>`;
   switch (c.kind) {
     case "bar":
     case "column":
-      return `<c:barChart><c:barDir val="${c.kind === "bar" ? "bar" : "col"}"/><c:grouping val="clustered"/><c:varyColors val="0"/>${sers}<c:gapWidth val="80"/><c:overlap val="-10"/>${axes}</c:barChart>`;
+      return `<c:barChart><c:barDir val="${c.kind === "bar" ? "bar" : "col"}"/>${group("clustered")}<c:varyColors val="0"/>${sers}<c:gapWidth val="80"/><c:overlap val="${stack === null ? -10 : 100}"/>${axes}</c:barChart>`;
     case "line":
       return `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:marker val="1"/>${axes}</c:lineChart>`;
     case "area":
-      return `<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}${axes}</c:areaChart>`;
+      return `<c:areaChart>${group("standard")}<c:varyColors val="0"/>${sers}${axes}</c:areaChart>`;
     case "pie":
       return `<c:pieChart><c:varyColors val="1"/>${sers}<c:firstSliceAng val="0"/></c:pieChart>`;
     case "scatter":
@@ -276,10 +283,15 @@ export function axisTitleXml(text: string, paint: Paint, sz: number, left: boole
   return `<c:title><c:tx><c:rich>${body}<a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="0">${paint.grey(65_000)}${paint.face}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${sz}" b="0"/><a:t>${x(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
 }
 
-/** The value axis's number format: the code named, else the values' own, linked to its source. */
+/**
+ * The value axis's number format: the code named, else a 100% stack's shares in percent, else the values' own, linked
+ * to its source.
+ */
 const valueFormat = (c: NewChart): string =>
   c.numberFormat == null
-    ? `<c:numFmt formatCode="${attr(c.series[0]?.values.formatCode ?? "General")}" sourceLinked="1"/>`
+    ? c.stack === "percent"
+      ? `<c:numFmt formatCode="0%" sourceLinked="0"/>`
+      : `<c:numFmt formatCode="${attr(c.series[0]?.values.formatCode ?? "General")}" sourceLinked="1"/>`
     : `<c:numFmt formatCode="${attr(c.numberFormat)}" sourceLinked="0"/>`;
 
 /** Where the labels of the axis across sit: as asked, else low when a value is below zero, clear of the bars. */

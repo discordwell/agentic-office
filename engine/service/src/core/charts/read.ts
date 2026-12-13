@@ -1,6 +1,7 @@
 // The one reader of a DrawingML chart part (ECMA-376 Part 1), for decks and workbooks alike: plots, title, axes,
 // legend and series, the caches as the part holds them and the references they were read from. It reads and never
 // writes, so the part stays byte-identical until a writer splices it at the tokens this gives.
+import type { ChartStack } from "@agentic-office/types";
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { attr, bool, descendants, int, isEl, kid, kids, num, relId } from "../sml/xml.ts";
@@ -40,6 +41,10 @@ const GROUPING: Readonly<Record<string, string>> = {
   stacked: "stacked",
   percentStacked: "100% stacked",
   standard: "",
+};
+const STACKS: Readonly<Record<string, ChartStack>> = {
+  stacked: "stacked",
+  percentStacked: "percent",
 };
 const AXES: Readonly<Record<string, ChartAxis["kind"]>> = {
   catAx: "category",
@@ -275,6 +280,7 @@ export function readChart(t: XmlTokens): ChartRead {
       local: "series",
       el: s,
       words: attr(t, s, "layoutId") ?? "chart",
+      stack: null,
     }));
     return { ...EMPTY, ex: true, plots, data: null, autoUpdate: false, date1904: false };
   }
@@ -296,7 +302,9 @@ export function readChart(t: XmlTokens): ChartRead {
   });
   const plots = plotEls.map((el) => {
     const local = localName(tagName(t, el));
-    return { local, el, words: plotWords(t, el, local) };
+    const g = kid(t, el, "grouping", CHART);
+    const stack = STACKS[(g === undefined ? undefined : attr(t, g, "val")) ?? ""] ?? null;
+    return { local, el, words: plotWords(t, el, local), stack };
   });
   const deleted = kid(t, chart, "autoTitleDeleted", CHART);
   const legend = kid(t, chart, "legend", CHART);

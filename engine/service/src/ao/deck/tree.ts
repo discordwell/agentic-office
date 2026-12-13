@@ -1,5 +1,6 @@
 // A slide file read back: the tree parse.ts builds from a slide file's lines, the one shape the save compares, the
 // base's file against the agent's. Line numbers count from 1, as an editor shows them.
+import type { ChartStack } from "@agentic-office/types";
 
 /** A box in inches, as a piece line writes it. */
 export interface InchBox {
@@ -62,6 +63,8 @@ export interface ChartNode {
   readonly numberFormat: { readonly text: string; readonly line: number } | null;
   /** The `value axis:` line's value, `0 to auto`; null with no such line, where the application sets both ends. */
   readonly valueAxis: { readonly text: string; readonly line: number } | null;
+  /** How its series stack, as its `stacked` or `100% stacked` line says; null with no such line: side by side. */
+  readonly stack: { readonly stack: ChartStack; readonly line: number } | null;
 }
 
 /** One composed piece of a `pieces` block: its keys as written, `text` possibly several times, each with its line. */

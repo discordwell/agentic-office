@@ -9,6 +9,7 @@ import type {
   ChartKind,
   ChartLegendAt,
   ChartLookIn,
+  ChartStack,
   ChartTickLabels,
   PartName,
 } from "@agentic-office/types";
@@ -18,12 +19,14 @@ import {
   nameXml,
   newChartXml,
   seriesXml,
+  stackSplices,
   valXml,
   xValXml,
   yValXml,
   type NewCategories,
   type NewChart,
   type NewSeries,
+  type TakenLook,
 } from "../charts/index.ts";
 import { relType, type PartPlan } from "../deck-write/parts.ts";
 import { setAxes } from "./chart-axes.ts";
@@ -69,6 +72,10 @@ export interface ChartSpec {
   /** undefined: the writer's default, a legend for more than one series and low labels for values below zero. */
   readonly legend?: ChartLegendAt | null;
   readonly tickLabels?: ChartTickLabels;
+  /** Its series one on another; null: side by side. */
+  readonly stack: ChartStack | null;
+  /** The look of the workbook's chart nearest it, where the workbook holds one. */
+  readonly like?: TakenLook;
 }
 /** Where a batch's new charts go: the part names earlier ops took, the drawings it makes, and the book's theme. */
 export interface ChartRoom {
@@ -328,8 +335,8 @@ function setSeries(
   plan.splice(part, { from: at, to: at, text: added });
 }
 
-/** The chart's title, series, axes, value format and legend as `e` says, written into its part; a series it adds is in
- * the book's colours. */
+/** The chart's title, series, axes, value format, legend and stacking as `e` says, written into its part; a series it
+ * adds is in the book's colours. */
 export function editChart(
   plan: PartPlan,
   chart: ChartModel,
@@ -356,6 +363,8 @@ export function editChart(
       plan.splice(chart.part, s);
   }
   if (e.legend !== undefined) setLegend(plan, chart.part, t, c, e.legend);
+  if (e.stack !== undefined)
+    for (const s of stackSplices(t, plot, e.stack)) plan.splice(chart.part, s);
 }
 
 /** The chart's frame out of its drawing and its relationship dropped: build() then removes the parts only it reached. */

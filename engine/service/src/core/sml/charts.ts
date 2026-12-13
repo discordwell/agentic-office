@@ -102,6 +102,7 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
       legend: null,
       tickLabels: null,
       numberFormat: null,
+      stack: null,
     };
   const names = c.plots.map((x) => x.local);
   const [only, more] = c.plots;
@@ -121,6 +122,7 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
     legend: c.legend,
     tickLabels: labelsOf(t, c.axes),
     numberFormat: formatOf(t, c, kind),
+    stack: kind === null ? null : (only?.stack ?? null),
   };
   return { ...frame, part, plots: names, kind, why, title, series, axes, ...look };
 }

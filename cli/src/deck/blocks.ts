@@ -25,7 +25,8 @@ export interface BlockCtx {
 const KINDS = ["bar", "column", "line", "pie"] as const;
 
 /**
- * A new chart's kind, title, categories, series and number format from its lines, or why they cannot be written. With
+ * A new chart's kind, title, categories, series, number format and stacking from its lines, or why they cannot be
+ * written. With
  * no `number format:` line, the engine takes one from the chart's words, and a value's `%` is a hundredth.
  */
 export function chartFill(
@@ -59,6 +60,7 @@ export function chartFill(
       categories: c.categories.list.map(plainOf),
       series,
       ...(format === null ? {} : { numberFormat: format.own }),
+      ...(c.stack === null ? {} : { stack: c.stack.stack }),
     },
   };
 }

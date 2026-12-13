@@ -15,7 +15,7 @@ export const bad = (index: number, path: string, problem: string, expected: stri
 const folded = (s: string): string => foldLookalikes(s.trim()).folded.toLowerCase();
 const oneLine = (r: RangeAt): boolean => r.top === r.bottom || r.left === r.right;
 
-/** A number format that does not parse, or axes on a pie, which has none. */
+/** A number format that does not parse, axes on a pie, which has none, or stacking where series do not stack. */
 export function finishProblem(
   index: number,
   kind: ChartKind,
@@ -25,6 +25,13 @@ export function finishProblem(
     return bad(index, "axes", "a pie has no axes", "no axes and no numberFormat for a pie");
   if (kind === "pie" && op.tickLabels !== undefined)
     return bad(index, "tickLabels", "a pie has no axis labels", "no axis labels for a pie");
+  if (op.stack != null && kind !== "column" && kind !== "bar" && kind !== "area")
+    return bad(
+      index,
+      "stack",
+      `a ${kind} chart's series do not stack`,
+      "a column, bar or area chart",
+    );
   const code = op.numberFormat == null ? null : formatProblem(op.numberFormat);
   return code === null
     ? null

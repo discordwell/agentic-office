@@ -21,6 +21,7 @@ export const chartFill: Schema<ChartFill> = z.strictObject({
   categories: z.array(z.string()),
   series: z.array(seriesIn),
   numberFormat: opt(z.string().min(1)),
+  stack: opt(z.enum(["stacked", "percent"])),
 });
 export const ChartDataSchema: Schema<ChartData> = z.strictObject({
   op: z.literal("chart_data"),
@@ -43,6 +44,7 @@ export const AddChartSchema: Schema<AddChart> = z.strictObject({
   series: z.array(seriesIn),
   alt: z.nullable(z.string()),
   numberFormat: z.nullable(z.string().min(1)),
+  stack: opt(z.enum(["stacked", "percent"])),
 });
 export const ChartLookSchema: Schema<ChartLook> = z.strictObject({
   op: z.literal("chart_look"),
@@ -51,4 +53,5 @@ export const ChartLookSchema: Schema<ChartLook> = z.strictObject({
   sizes: z.array(z.strictObject({ part: z.enum(CHART_TEXT_PARTS), pt: z.number() })),
   colours: z.array(z.strictObject({ series: z.string(), colour: z.string() })),
   axis: opt(z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) })),
+  stack: opt(z.nullable(z.enum(["stacked", "percent"]))),
 });

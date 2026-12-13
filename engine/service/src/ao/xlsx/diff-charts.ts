@@ -23,12 +23,16 @@ interface Asked {
 }
 const legendOf = (p: ChartParts): ChartLegendAt | null => (p.legend === "none" ? null : p.legend);
 
-/** The legend and labels a changed line asks for: a part taken off is no legend, or labels next to the axis. */
+/**
+ * The legend, labels and stacking a changed line asks for: a part taken off is no legend, labels next to the axis, or
+ * series side by side.
+ */
 function lookChange(was: ChartParts, now: ChartParts): ChartLookIn | null {
   const legend = legendOf(now) === legendOf(was) ? {} : { legend: legendOf(now) };
   const labels = now.labels ?? "nextTo";
   const tick = labels === (was.labels ?? "nextTo") ? {} : { tickLabels: labels };
-  const look = { ...legend, ...tick };
+  const stack = now.stack === was.stack ? {} : { stack: now.stack };
+  const look = { ...legend, ...tick, ...stack };
   return Object.keys(look).length === 0 ? null : look;
 }
 
@@ -49,6 +53,7 @@ function addItem(p: ChartParts): Asked {
   const look = {
     ...(p.legend === null ? {} : { legend: legendOf(p) }),
     ...(p.labels === null ? {} : { tickLabels: p.labels }),
+    ...(p.stack === null ? {} : { stack: p.stack }),
   };
   const item: ChartItem = {
     add: p.kind as NonNullable<ChartItem["add"]>,

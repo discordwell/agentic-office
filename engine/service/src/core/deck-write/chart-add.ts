@@ -195,7 +195,8 @@ function frameXml(
 /**
  * The chart part, reading the block its own workbook holds, in its look; a deck always has a theme. A chart the deck
  * holds gives its legend, its title's look, its gridlines, tick marks and axis lines, and, when it draws a value axis,
- * that axis and its data labels; one with no value axis leaves a few bars labelled with none (chart-like.ts).
+ * that axis and its data labels; one with no value axis leaves a few bars labelled with none (chart-like.ts). Stacked
+ * bars keep their value axis, which reads each stack's total, and a 100% stack's axis reads in percent.
  */
 function chartXml(
   op: AddOp,
@@ -206,6 +207,7 @@ function chartXml(
 ): string {
   const refs = newRefs(op.categories.length, op.series.length);
   const axis = like?.valueAxis === true;
+  const bare = look.labelled && op.stack === undefined;
   return newChartXml({
     kind: op.kind,
     title: look.title,
@@ -220,9 +222,10 @@ function chartXml(
     height,
     book,
     themed: true,
-    numberFormat: look.format,
-    labels: axis ? like?.look.labels === true : look.labelled,
-    onLabels: !axis && look.labelled,
+    numberFormat: op.stack === "percent" ? null : look.format,
+    labels: axis ? like?.look.labels === true : bare,
+    onLabels: !axis && bare,
+    stack: op.stack ?? null,
     ...(like?.legend == null ? {} : { legendAt: like.legend }),
     ...(like === null ? {} : { like: like.look }),
   });
@@ -252,6 +255,13 @@ function checkData(op: AddOp, index: number): RefusalReason | null {
       "series",
       `${op.series.length} series in a pie`,
       "one series: a pie draws one",
+    );
+  if (op.stack !== undefined && op.kind !== "bar" && op.kind !== "column")
+    return invalid(
+      index,
+      "stack",
+      `a ${op.kind} chart's series do not stack`,
+      "a bar or column chart",
     );
   const bad = op.series.find((s) => s.values.length !== op.categories.length);
   if (bad !== undefined)

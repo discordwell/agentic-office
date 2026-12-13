@@ -1,5 +1,5 @@
 // A chart frame of a sheet's drawing as the workbook model holds it (core/sml/charts.ts reads it).
-import type { Area, ChartKind, PartName } from "@agentic-office/types";
+import type { Area, ChartKind, ChartStack, PartName } from "@agentic-office/types";
 
 /** A series' references as stored, "Summary!$C$4:$C$10"; a typed name or value in quotes; null when it has none. */
 export interface ChartSeriesModel {
@@ -31,4 +31,6 @@ export interface ChartModel {
   readonly tickLabels: string | null;
   /** The code its value axis draws in, else its data labels, else its values' own; null for General or a pie. */
   readonly numberFormat: string | null;
+  /** How its series stack; null where they stand side by side or it cannot stack them. */
+  readonly stack: ChartStack | null;
 }

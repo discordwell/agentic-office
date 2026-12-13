@@ -1,6 +1,7 @@
 // A slide file read back into its tree: the forms render.ts writes, and the forms the guide gives for new pieces and
 // new slides. Two spaces are one depth; a piece's children are the lines deeper than it, up to the next line at its
 // depth or above. An anchor the base knows as a piece starts a piece; any other a paragraph.
+import type { ChartStack } from "@agentic-office/types";
 import {
   AXIS_KEY,
   FORMAT_KEY,
@@ -8,6 +9,7 @@ import {
   pieceHeadOf,
   SIZES_KEY,
   splitList,
+  STACK_LINES,
   splitValues,
   unescapeCells,
 } from "./parse-line.ts";
@@ -89,6 +91,13 @@ function chartLine(chart: ChartDraft, l: Line): boolean {
     return true;
   }
   if (/^and \d+ more series/u.test(l.s)) return true;
+  const stack = (Object.keys(STACK_LINES) as ChartStack[]).find(
+    (k) => STACK_LINES[k] === l.s.trim(),
+  );
+  if (stack !== undefined) {
+    chart.stack = { stack, line: l.n };
+    return true;
+  }
   const label = /^label "(.*)" (\d+): ?(.*)$/u.exec(l.s);
   if (label !== null) {
     const [series, point, text] = [label[1] ?? "", Number(label[2]), label[3] ?? ""];
@@ -119,6 +128,7 @@ interface ChartDraft {
   sizes: ChartNode["sizes"];
   numberFormat: ChartNode["numberFormat"];
   valueAxis: ChartNode["valueAxis"];
+  stack: ChartNode["stack"];
 }
 
 interface Draft {
@@ -227,6 +237,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
             sizes: null,
             numberFormat: null,
             valueAxis: null,
+            stack: null,
           }
         : null,
     alt: null,
