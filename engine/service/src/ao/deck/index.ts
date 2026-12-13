@@ -13,7 +13,7 @@ export {
   STACK_LINES,
 } from "./parse-line.ts";
 export { parseSlide } from "./parse.ts";
-export { slidePath, slideText } from "./render.ts";
+export { cellText, oneLine, slidePath, slideText } from "./render.ts";
 export { withoutRepeats } from "./repeats.ts";
 export { runFacts } from "./runs.ts";
 export {

@@ -1,10 +1,14 @@
-// A body line a save's box leaves one or two words alone on: in a box the save made, or made narrower, a paragraph of
-// four words or more that now ends on a line of one or two, and did not at the box's old width, as cards narrowed to
-// take one more leave "month" alone. A save's layout names each with a ⚑ under its piece; a title is title_break's
-// (core/pieces/look.ts), a composed piece's heading and label compose's own (compose/needs.ts).
+// What a save's boxes break where the deck's do not. A body line a box leaves one or two words alone on: in a box the
+// save made, or made narrower, a paragraph of four words or more that now ends on a line of one or two, and did not at
+// the box's old width, as cards narrowed to take one more leave "month" alone. And a new or rewritten paragraph that
+// takes more lines than any other in its box, or a cell than any other in its column, where every other takes one, as
+// a new risk wrapped where the deck's are one line each. A save's layout names each with a ⚑ under its piece; a title
+// is title_break's (core/pieces/look.ts), a composed piece's heading and label compose's own (compose/needs.ts).
 import { layoutBody, packMetrics, type BodyFit } from "@agentic-office/service/core/fit";
 import { plainText } from "@agentic-office/service/core/pieces";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
+import { cellText, oneLine } from "@agentic-office/service/ao/deck";
+import type { PieceView } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
 import type { SlideFit } from "./drawn.ts";
 
@@ -12,14 +16,42 @@ const IN = 914_400;
 const TITLES: ReadonlySet<string> = new Set(["title", "ctrTitle"]);
 /** A paragraph of fewer words breaks as it may. */
 const WORDS = 4;
-const PIECE = /^ *\{([a-z0-9]+)\} .*? · x [\d.-]+ y [\d.-]+ w ([\d.]+) h /gmu;
+const PIECE = /^( *)\{([a-z0-9]+)\} .*? · x [\d.-]+ y [\d.-]+ w ([\d.]+) h /u;
+const CELL = /\{([a-z0-9]+)\} ((?:[^|\\]|\\.)*?) \|/gu;
 
-/** Each piece's width in EMU before the save, by anchor, from the piece lines of the folder's files then. */
-export function widthsOf(files: readonly string[]): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const t of files)
-    for (const m of t.matchAll(PIECE)) out.set(m[1] ?? "", Math.round(Number(m[2]) * IN));
-  return out;
+/** What the folder's files held before a save: each piece's width, its lines' words, and each table cell's words. */
+export interface Before {
+  /** In EMU, by the piece's anchor. */
+  readonly widths: ReadonlyMap<string, number>;
+  /** Each piece's own line and the lines under it, by its anchor. */
+  readonly lines: ReadonlyMap<string, readonly string[]>;
+  /** Each cell's words as its row line wrote them, by the cell's anchor. */
+  readonly cells: ReadonlyMap<string, string>;
+}
+
+/** The pieces' widths, lines and cells before the save, from the folder's files then. */
+export function beforeOf(files: readonly string[]): Before {
+  const widths = new Map<string, number>();
+  const lines = new Map<string, string[]>();
+  const cells = new Map<string, string>();
+  for (const t of files) {
+    const open: { depth: number; anchor: string }[] = [];
+    for (const raw of t.split("\n")) {
+      const depth = (/^ */u.exec(raw)?.[0].length ?? 0) / 2;
+      while (open.length > 0 && (open.at(-1)?.depth ?? 0) >= depth && raw.trim() !== "") open.pop();
+      const head = PIECE.exec(raw);
+      if (head !== null) {
+        const anchor = head[2] ?? "";
+        widths.set(anchor, Math.round(Number(head[3]) * IN));
+        open.push({ depth, anchor });
+      }
+      const owner = open.at(-1)?.anchor;
+      if (owner !== undefined) lines.set(owner, [...(lines.get(owner) ?? []), raw.trim()]);
+      if (raw.trim().startsWith("| "))
+        for (const m of raw.matchAll(CELL)) cells.set(m[1] ?? "", m[2] ?? "");
+    }
+  }
+  return { widths, lines, cells };
 }
 
 /** A paragraph's lines as the fit laid them, or null where its counts do not cover its text. */
@@ -79,24 +111,114 @@ export function loneWords(
   });
 }
 
-/** Each piece's ⚑ lines on the deck's fitted slides, where `was` names its width before the save or it is new. */
+/** Whether a paragraph's words stand on one of the piece's lines before the save. */
+const heldBefore = (text: string, lines: readonly string[]): boolean => {
+  const words = oneLine(text);
+  return lines.some((l) => l === words || l.endsWith(` ${words}`));
+};
+
+const LONGER = (what: string, n: number, others: string): string =>
+  `${what} takes ${n} lines where every other ${others} takes one: match their length, and put the detail in the notes`;
+
+/**
+ * The ⚑ lines of a text piece's paragraphs the save wrote anew that take more lines than one, where every other
+ * paragraph of the box takes one.
+ */
+function longerLines(p: PieceModel, body: BodyFit, before: readonly string[] | null): string[] {
+  if (TITLES.has(p.placeholder?.type ?? "") || p.text === null) return [];
+  const paras = p.text.paragraphs.map((para, i) => ({
+    text: plainText(para),
+    n: (body.layout.counts[i] ?? []).length,
+  }));
+  if (paras.length < 2) return [];
+  return paras.flatMap((x, i) =>
+    x.n > 1 &&
+    x.text.trim() !== "" &&
+    (before === null || !heldBefore(x.text, before)) &&
+    paras.every((y, j) => j === i || y.n <= 1)
+      ? [`⚑ ${LONGER(`"${x.text}"`, x.n, "line in its box")}`]
+      : [],
+  );
+}
+
+/**
+ * The ⚑ lines of a table's cells the save wrote anew that take more lines than one, where every other cell of the
+ * column takes one; `cells` are the table's cell fits, `view` its rows with each cell's anchor.
+ */
+function longerCells(
+  cells: readonly BodyFit[],
+  view: PieceView["table"],
+  before: Before,
+): string[] {
+  const lines = new Map(
+    cells.flatMap((b) =>
+      b.cell === undefined
+        ? []
+        : [
+            [
+              `${b.cell[0]},${b.cell[1]}`,
+              b.layout.counts.reduce((n, c) => n + c.length, 0),
+            ] as const,
+          ],
+    ),
+  );
+  const out: string[] = [];
+  const rows = view ?? [];
+  for (let c = 0; c < (rows[0]?.length ?? 0); c++) {
+    const column = rows.flatMap((row, r) => {
+      const cell = row[c];
+      return cell === undefined ? [] : [{ ...cell, n: lines.get(`${r},${c}`) ?? 1 }];
+    });
+    if (column.length < 2) continue;
+    for (const x of column)
+      if (
+        x.n > 1 &&
+        before.cells.get(x.anchor) !== cellText(x.text) &&
+        column.every((y) => y === x || y.n <= 1)
+      )
+        out.push(`⚑ ${LONGER(`cell {${x.anchor}} "${x.text}"`, x.n, "cell of its column")}`);
+  }
+  return out;
+}
+
+/**
+ * Each piece's ⚑ lines on the deck's fitted slides: words a box made or narrowed leaves alone, and new lines longer
+ * than their siblings; `before` holds each piece's width and words before the save.
+ */
 export function loneOf(
   deck: DeckModel,
   fits: readonly (SlideFit | null)[],
-  anchorOf: (p: PieceModel) => string | null,
-  was: ReadonlyMap<string, number>,
+  viewOf: (p: PieceModel) => PieceView | null,
+  before: Before,
 ): Map<PieceModel, string[]> {
   const out = new Map<PieceModel, string[]>();
   for (const sf of fits) {
     if (sf === null) continue;
-    const bodies = new Map(
-      sf.fit.bodies.flatMap((b) => (b.cell === undefined ? [[b.path.join("."), b] as const] : [])),
-    );
+    const bodies = new Map<string, BodyFit>();
+    const cells = new Map<string, BodyFit[]>();
+    for (const b of sf.fit.bodies) {
+      const key = b.path.join(".");
+      if (b.cell === undefined) bodies.set(key, b);
+      else cells.set(key, [...(cells.get(key) ?? []), b]);
+    }
     for (const [p, path] of sf.all) {
-      const anchor = anchorOf(p);
+      const view = viewOf(p);
+      if (view === null) continue;
       const body = bodies.get(path.join("."));
-      if (anchor === null || body === undefined) continue;
-      const lines = loneWords(deck, sf.slide, { p, path, body }, was.get(anchor) ?? null);
+      const lines = [
+        ...(body === undefined
+          ? []
+          : [
+              ...loneWords(
+                deck,
+                sf.slide,
+                { p, path, body },
+                before.widths.get(view.anchor) ?? null,
+              ),
+              ...longerLines(p, body, before.lines.get(view.anchor) ?? null),
+            ]),
+        ...longerCells(cells.get(path.join(".")) ?? [], view.table, before),
+      ];
       if (lines.length > 0) out.set(p, lines);
     }
   }

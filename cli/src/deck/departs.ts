@@ -22,7 +22,7 @@ import { cellFacts, chartLookOf, runFacts, type ChartLook } from "@agentic-offic
 import { emptyBands } from "./bands.ts";
 import { colorFacts, type BehindCtx } from "./behind.ts";
 import { drawnFacts, slideFit } from "./drawn.ts";
-import { loneOf } from "./lone-words.ts";
+import { loneOf, type Before } from "./lone-words.ts";
 import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
 import { jpegMeans } from "./jpeg.ts";
 import { langsOf, languagesLine } from "./languages.ts";
@@ -204,13 +204,13 @@ function withStyle(facts: readonly string[], style: string | undefined): string[
 }
 
 /**
- * `was`: at a save, each piece's width before it by anchor, so a box it made or narrowed names the words it leaves alone
- * on a line (lone-words.ts); null at an open.
+ * `was`: at a save, each piece's width and words before it, so a box it made or narrowed names the words it leaves alone
+ * on a line and a line it wrote longer than its siblings (lone-words.ts); null at an open.
  */
 export function withDepartures(
   x: DeckProjection,
   bytes: Uint8Array,
-  was: ReadonlyMap<string, number> | null = null,
+  was: Before | null = null,
 ): Departed {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) return { x, deckLines: [], bands: new Map() };
@@ -246,8 +246,11 @@ export function withDepartures(
     ),
   );
   const usual = usualColors(colors);
+  const views = new Map(pairs.map(([v, m]) => [m, v] as const));
   const lone =
-    was === null ? new Map<PieceModel, string[]>() : loneOf(deck.model, fits, anchorOf, was);
+    was === null
+      ? new Map<PieceModel, string[]>()
+      : loneOf(deck.model, fits, (m) => views.get(m) ?? null, was);
   const c: LineCtx = {
     xml,
     deckLang,
