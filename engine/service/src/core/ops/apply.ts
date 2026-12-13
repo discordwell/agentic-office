@@ -269,12 +269,39 @@ export function applyNumbered(
   const tracked = refs.state;
   const written = { ...first, effect: refs.effect, perOp: refs.perOp };
   const notes = [...notesOf(planned.plans), ...refs.notes];
-  if (ctx.mode === "tracked")
+  // The engine's own keeps (SetParagraph.rule) are written direct in a tracked draft too: none is the agent's to review.
+  // A revision that also records an op of the agent's, as two formats of one paragraph write one, stays tracked.
+  const keysOf = (rule: boolean): RevisionKey[] =>
+    ops.flatMap((o) =>
+      (o.op.op === "set_paragraph" && o.op.rule === true) === rule
+        ? (written.perOp.get(o.id) ?? [])
+        : [],
+    );
+  const agents = new Set(keysOf(false));
+  const ruled = new Set(keysOf(true).filter((k) => !agents.has(k)));
+  if (ctx.mode === "tracked" && ruled.size === 0)
     return {
       outcome: { ok: true, next: tracked, effect: written.effect, notes },
       perOp: written.perOp,
       decisions: new Map(),
     };
+  if (ctx.mode === "tracked") {
+    const direct = acceptRevisions(tracked, [...ruled]);
+    const next: DocState = { doc: direct.doc, anchors: tracked.anchors };
+    if (!binds(next)) return refused(fault("the kept draft and its anchors differ"), null);
+    const effect: OpEffect = {
+      ...written.effect,
+      revisions: written.effect.revisions.filter((k) => !ruled.has(k)),
+      parts: [...written.effect.parts, ...rewritten(tracked, direct, written.effect.parts)],
+    };
+    const perOp = new Map(
+      [...written.perOp].map(([k, keys]): [OpId, RevisionKey[]] => [
+        k,
+        keys.filter((x) => !ruled.has(x)),
+      ]),
+    );
+    return { outcome: { ok: true, next, effect, notes }, perOp, decisions: new Map() };
+  }
   // The tracked draft already shows the accepted one's blocks but a deleted column's cells and the comments the
   // acceptance takes, so its anchors carry over exactly, each retired by the op that deleted its block.
   const accepted = acceptRevisions(tracked, written.effect.revisions);

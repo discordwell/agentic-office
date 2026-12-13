@@ -7,7 +7,13 @@ import type {
   FolderNote,
   FolderProblem,
 } from "@agentic-office/contracts/folder";
-import { diffFolder, readFolderFile, STYLES_FILE, type Places } from "../docx/diff/index.ts";
+import {
+  diffFolder,
+  readFolderFile,
+  STYLES_FILE,
+  type Places,
+  type TableKeep,
+} from "../docx/diff/index.ts";
 import type { DocFolder, DocSave, SessionState } from "./types.ts";
 
 export interface ReadDoc extends DocSave {
@@ -16,6 +22,8 @@ export interface ReadDoc extends DocSave {
   readonly lines: ReadonlyMap<string, readonly FolderLine[]>;
   /** Which changes and problems go together. */
   readonly places: Places;
+  /** The engine's keeps, which go with the changes they follow and are none of them. */
+  readonly keeps: readonly TableKeep[];
 }
 
 export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDoc> {
@@ -50,5 +58,6 @@ export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDo
     notes: [...noted, ...diff.notes],
     problems: [...parsed, ...diff.problems],
     places: diff.places,
+    keeps: diff.keeps,
   };
 }

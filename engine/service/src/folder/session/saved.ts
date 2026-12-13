@@ -321,6 +321,7 @@ export async function landed(
     changes: l.read.changes,
     notes: l.read.notes,
     byChange: l.plan.byChange,
+    kept: l.plan.kept,
     claim,
     after: l.rendered.files,
     agent: l.read.agent,

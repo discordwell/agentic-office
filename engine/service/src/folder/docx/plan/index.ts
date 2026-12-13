@@ -1,14 +1,13 @@
 // planFolder: the diff's changes as the core's operations in batches cut by the rules of cut.ts, batch k on the
 // folder's draft plus k, and for each change the operations it became, as their indexes in the batches flattened.
 // Only operations in FolderSwitches.expressible reach it: the diff refused the rest. `done`: the operations the
-// trial found already in effect (trial.ts), left out.
+// trial found already in effect (trial.ts), left out. `keeps`: the engine's keeps (diff/table-keep.ts), which a save
+// writes with the first change it writes to each table, so a change held back holds its keep and a revert of that
+// change takes it; a plan of the changes alone has none.
 import type { OpBatch } from "@agentic-office/contracts";
-import type {
-  FolderBase,
-  FolderChange,
-  FolderSwitches,
-} from "@agentic-office/contracts/folder";
-import type { DocOp } from "@agentic-office/types";
+import type { FolderBase, FolderChange, FolderSwitches } from "@agentic-office/contracts/folder";
+import type { AnchorId, DocOp } from "@agentic-office/types";
+import type { TableKeep } from "../diff/table-keep.ts";
 import { cutBatches } from "./cut.ts";
 import { opsOf, type Saved } from "./ops.ts";
 
@@ -20,6 +19,29 @@ export { hasPending, mintedOf, resolved } from "./pending.ts";
 export interface FolderPlan {
   readonly batches: readonly OpBatch[];
   readonly byChange: readonly (readonly number[])[];
+  /** The tables the plan writes the engine's keep on. */
+  readonly kept: readonly AnchorId[];
+}
+
+/** Whether a change writes to a keep's table: its row, a cell's paragraph, the table's look, or its rows. */
+function writesTo(c: FolderChange, keep: TableKeep): boolean {
+  if ("table" in c) return c.table === keep.table;
+  if (c.c === "deleted") return c.anchors.some((a) => keep.blocks.has(a));
+  return c.c !== "inserted" && keep.blocks.has(c.anchor);
+}
+
+/** Each keep by the change it goes with: its new row's, else the first that writes to its table. */
+function keptBy(
+  changes: readonly FolderChange[],
+  keeps: readonly TableKeep[],
+): Map<number, TableKeep> {
+  const out = new Map<number, TableKeep>();
+  for (const keep of keeps) {
+    const k =
+      keep.row === null ? changes.findIndex((c) => writesTo(c, keep)) : changes.indexOf(keep.row);
+    if (k >= 0) out.set(k, keep);
+  }
+  return out;
 }
 
 export function planFolder(
@@ -28,12 +50,20 @@ export function planFolder(
   sw: FolderSwitches,
   saved: Saved | null = null,
   done: (change: number, op: DocOp) => boolean = () => false,
+  keeps: readonly TableKeep[] = [],
 ): FolderPlan {
   const revertable = sw.expressible.has("revert_ops");
+  const keptAt = keptBy(changes, keeps);
+  const kept: AnchorId[] = [];
   const ops: DocOp[] = [];
   const from: number[] = [];
   changes.forEach((c, k) => {
-    for (const op of opsOf(base, c, saved, revertable, k)) {
+    const keep = keptAt.get(k);
+    const own = opsOf(base, c, saved, revertable, k, keep?.row === c);
+    // A line put back reverts what the turn wrote to it: no keep goes with that.
+    const rule = own.some((op) => op.op === "revert_ops") ? [] : (keep?.ops ?? []);
+    if (keep !== undefined && (keep.row === c || rule.length > 0)) kept.push(keep.table);
+    for (const op of [...own, ...rule]) {
       if (done(k, op)) continue;
       ops.push(op);
       from.push(k);
@@ -43,5 +73,5 @@ export function planFolder(
   const byChange = changes.map((_, k) =>
     from.flatMap((c, i) => (c === k ? [placed[i] ?? -1] : [])),
   );
-  return { batches, byChange };
+  return { batches, byChange, kept };
 }

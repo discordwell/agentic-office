@@ -340,6 +340,8 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
       .max(64)
       .nullable(),
   ),
+  // Read back from the journal; no tool's input schema takes it.
+  rule: opt(z.literal(true)),
 });
 export const CellSetSchema: Schema<CellSet> = z.strictObject({
   anchor: AnchorIdSchema,

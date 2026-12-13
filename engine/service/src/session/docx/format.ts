@@ -65,9 +65,17 @@ export function formatUnits(
   );
 }
 
-/** The blocks whose formatting alone differs from the base, as the turn statement names them. */
-export function netFormatUnits(base: DocState, draft: DocState, actor: ToolActor): ChangedUnit[] {
-  return (formattedBlocks(base, draft) ?? []).map((anchor) => {
+/**
+ * The blocks whose formatting alone differs from the base, as the turn statement names them; `engine`'s, whose only
+ * write is the engine's own keep, are none.
+ */
+export function netFormatUnits(
+  base: DocState,
+  draft: DocState,
+  actor: ToolActor,
+  engine: ReadonlySet<AnchorId>,
+): ChangedUnit[] {
+  return (formattedBlocks(base, draft, engine) ?? []).map((anchor) => {
     const whole = [{ from: 0, to: Number.MAX_SAFE_INTEGER }];
     const was = formatFactsOf(base, anchor, whole, true);
     const now = formatFactsOf(draft, anchor, whole, true);

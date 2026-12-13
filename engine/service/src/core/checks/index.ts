@@ -10,6 +10,7 @@ import type {
 } from "@agentic-office/contracts";
 import { savePackage } from "../opc/index.ts";
 import { checkHonesty } from "./honesty.ts";
+import { engineKeeps } from "./kept.ts";
 import { checkPackage, checkRoundTrip } from "./package.ts";
 import { checkScope } from "./scope.ts";
 
@@ -32,6 +33,7 @@ export { checkPackage, checkRoundTrip } from "./package.ts";
 export { scan, type Scan } from "./scan.ts";
 export { canonical, storyPrints, type Print, type StoryPrint } from "./structure.ts";
 export { checkHonesty, withDecisions } from "./honesty.ts";
+export { engineKept } from "./kept.ts";
 
 /** What the checks never cover. Every report lists all four. */
 export const NOT_CHECKED: readonly NotChecked[] = [
@@ -48,13 +50,13 @@ export const NOT_CHECKED: readonly NotChecked[] = [
 export function checkDraft(
   base: DocState,
   draft: DocState,
-  _entries: readonly ProposalEntry[],
+  entries: readonly ProposalEntry[],
   ctx: CheckContext,
 ): readonly CheckResult[] {
   const bytes = savePackage(draft.doc);
   return [
     checkPackage(base, draft, bytes, ctx.limits),
-    checkHonesty(base, draft, ctx),
+    checkHonesty(base, draft, ctx, engineKeeps(entries)),
     checkScope(base, draft, ctx),
     checkRoundTrip(draft, bytes, ctx.limits),
   ];

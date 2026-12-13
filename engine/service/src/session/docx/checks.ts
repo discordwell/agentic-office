@@ -21,6 +21,7 @@ import {
   checkClaim,
   checkDraft,
   differences,
+  engineKept,
   formattedBlocks,
   kindOnly,
   labelsOf,
@@ -104,7 +105,10 @@ function netParts(doc: WordView): {
     .map((anchor) => ({ anchor, now: now.get(anchor)?.text ?? "" }));
   for (const c of commented) named.add(c.anchor);
   const formatted = [
-    ...new Set([...(formattedBlocks(doc.base.doc, doc.state.doc) ?? []), ...lookAnchors(doc)]),
+    ...new Set([
+      ...(formattedBlocks(doc.base.doc, doc.state.doc, engineKept(doc.entries)) ?? []),
+      ...lookAnchors(doc),
+    ]),
   ]
     .filter((a) => !named.has(a))
     .map((anchor) => ({ anchor, now: now.get(anchor)?.text ?? "" }));
@@ -238,6 +242,7 @@ function card(doc: WordView, ledger: TurnLedger, marks: boolean): CheckReport["c
     ledger,
     decisions.length,
     doc.mode,
+    engineKept(doc.entries),
   );
   const c =
     decisions.length === 0
@@ -304,7 +309,7 @@ export function statementOf(
         doc.actor,
       ),
       ...netCommentUnits(doc.base.doc, doc.state.doc, doc.actor),
-      ...netFormatUnits(doc.base.doc, doc.state.doc, doc.actor),
+      ...netFormatUnits(doc.base.doc, doc.state.doc, doc.actor, engineKept(doc.entries)),
     ],
     card: card(doc, ledger, marks),
   };

@@ -34,6 +34,8 @@ export interface SaveFacts {
   readonly changes: readonly FolderChange[];
   readonly notes: readonly FolderNote[];
   readonly byChange: readonly (readonly number[])[];
+  /** The tables this save wrote the engine's keep on (diff/table-keep.ts), said once and counted as no change. */
+  readonly kept?: readonly AnchorId[];
   /** The claim the save carried, as parseClaim read it. */
   readonly claim: FinishInput | null;
   /** The folder the save left, which the rewritten lines are read from, and each file as the agent left it. */
@@ -221,6 +223,7 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
     marks: r.notes.flatMap((n) => (n.note === "marks_given" ? [n] : [])),
     notes: r.notes,
     looks: r.receipts.flatMap((x) => x.notes.filter((n) => LOOKS.has(n.note))),
+    kept: f.kept ?? [],
     claim: claimOf(f, r),
     rewritten: w.rewritten,
     unchanged: unchangedOf(f.base, f.changes, r.receipts),
@@ -259,6 +262,7 @@ function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial"
     rewritten: w.rewritten,
     problems: r.problems,
     held: heldOf(f, r.changes),
+    kept: f.kept ?? [],
     ...(r.pages === undefined ? {} : { pages: r.pages }),
   };
 }

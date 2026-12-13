@@ -19,7 +19,7 @@ import { newProblems, refusedNew } from "./new-refusal.ts";
 import { problem, SPACER, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable, type TableRun } from "./rows.ts";
-import { keepOf, lastRowsKeep, penOf } from "./table-keep.ts";
+import { keepOf, lastRowsKeep } from "./table-keep.ts";
 import { newTable } from "./new-cells.ts";
 import { placeOf } from "./place.ts";
 import type { Entry, Seq } from "./seq.ts";
@@ -206,9 +206,9 @@ class SeqWalk {
       }
       if (r.table !== null) {
         const before = this.out.size;
-        diffTable(this.view, this.seq.group, r, this.ctx(r.first), this.out, penOf(r));
-        const kept = lastRowsKeep(this.view, this.seq.group, r, head, this.out.size > before);
-        if (kept !== null) this.out.change(this.out.key(kept.at), kept);
+        diffTable(this.view, this.seq.group, r, this.ctx(r.first), this.out);
+        const kept = lastRowsKeep(this.view, this.seq.group, r, head, this.out.since(before));
+        if (kept !== null) this.out.keeps.push(kept);
         continue;
       }
       const made = newTable(r.rows, this.out, this.copies);

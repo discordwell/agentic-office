@@ -376,9 +376,21 @@ function fixedOf(content: string, anchored: boolean): Content | null {
   if (SECTION_LINE.test(raw) || (!anchored && raw === END_LINE))
     return { k: "fixed", raw, ...words };
   if (anchored && meta === null && isFixed(content)) return { k: "fixed", raw: content };
-  if (anchored && meta !== null && raw.startsWith("⟦table · ") && isFixed(raw))
-    return { k: "fixed", raw, ...words };
-  return null;
+  return anchored && meta !== null ? tableLook(content) : null;
+}
+
+/**
+ * A table's line with its look in [ ] before it, in one [ ] or several: a word written in a [ ] of its own before the
+ * line's, as [kept on one page] before the [last rows kept] a save showed, is a word of the same look.
+ */
+function tableLook(content: string): Content | null {
+  const meta: string[] = [];
+  let rest = content;
+  for (let m = META.exec(rest); m !== null; m = META.exec(rest)) {
+    meta.push(...(m[1] ?? "").split(" · "));
+    rest = rest.slice(m[0].length + 1);
+  }
+  return rest.startsWith("⟦table · ") && isFixed(rest) ? { k: "fixed", raw: rest, meta } : null;
 }
 
 const isFixed = (content: string): boolean =>

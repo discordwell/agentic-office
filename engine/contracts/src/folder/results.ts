@@ -147,6 +147,10 @@ export function folderLookText(n: ReceiptNote): string {
 const lookLines = (looks: readonly ReceiptNote[]): Line[] =>
   looks.map((n) => keep(folderLookText(n)));
 
+/** The engine's keep of each table a save changed, said once: no change of the agent's, so no line of its own. */
+const keptLines = (kept: readonly string[] | undefined): Line[] =>
+  (kept ?? []).map((a) => keep(`note: table {${a}} keeps its last two rows together`));
+
 /** What a save proved unchanged, in words; null when it proved nothing. */
 export function unchangedText(u: Unchanged): string | null {
   const notes = (n: number, one: string): string | null =>
@@ -262,6 +266,7 @@ function appliedText(r: AppliedReport, budget: number): string {
       ...body,
       ...(final ? noteLine(r.notes) : []),
       ...lookLines(r.looks ?? []),
+      ...keptLines(r.kept),
       ...restoredLines(r.notes),
       ...repairLines(r.repaired),
       ...(r.built === undefined ? claimLines(r.claim, r.lines) : r.built.body.map(keep)),
@@ -358,6 +363,7 @@ function partialText(r: PartialReport, budget: number): string {
       keep([name, saved, ...rest, draft, how].join(" · ")),
       ...r.lines.flatMap((c) => changeLines(c, false)),
       ...noteLine(r.notes),
+      ...keptLines(r.kept),
       ...restoredLines(r.notes),
       ...(open === null ? lines : []),
       ...held,

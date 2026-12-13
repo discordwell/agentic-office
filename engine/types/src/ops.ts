@@ -275,6 +275,11 @@ export interface SetParagraph {
   readonly indent?: ParaIndent | null;
   /** Its own tab stops, in place of those it has; null or none takes them off. Not with toStyle. */
   readonly tabs?: readonly TabStop[] | null;
+  /**
+   * The engine's own keep, set by its rule and not asked by the agent: a table's row before the last kept with the
+   * last. Written direct in a tracked draft too, and named by no check or count of the agent's changes.
+   */
+  readonly rule?: true;
 }
 export type ParagraphBorder = "box" | "top" | "bottom" | "left" | "none";
 /** A paragraph's own indent in points from the margins; `first` the first line's, negative for a hanging indent. */

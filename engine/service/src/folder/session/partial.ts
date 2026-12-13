@@ -189,6 +189,7 @@ export async function partialLanded(
       changes: x.d.changes,
       notes: notesOf(x, i),
       byChange,
+      kept: x.w?.plan.kept ?? [],
       claim,
       after: x.files,
       agent: x.d.agent,

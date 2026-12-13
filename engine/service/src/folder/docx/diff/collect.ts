@@ -7,6 +7,7 @@ import type {
   LineAt,
 } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp } from "@agentic-office/types";
+import type { TableKeep } from "./table-keep.ts";
 
 /** Where an agent's cell paragraph goes: the base paragraph it pairs with, or the operations of its new paragraph. */
 export type CellPart = { readonly anchor: AnchorId } | { readonly formats: DocOp[] };
@@ -22,6 +23,8 @@ export class Collect {
   readonly replaced: Set<AnchorId> = new Set();
   /** Each changed row line's cell paragraphs as cells.ts paired them, by "file:line" (attach.ts newComment). */
   readonly cellParts: Map<string, readonly (readonly (CellPart | null)[])[]> = new Map();
+  /** The engine's keeps of the tables the save changes, apart from the changes (table-keep.ts). */
+  readonly keeps: TableKeep[] = [];
   private readonly changes: {
     readonly key: number;
     readonly n: number;
@@ -47,6 +50,11 @@ export class Collect {
   /** How many changes so far. */
   get size(): number {
     return this.changes.length;
+  }
+
+  /** The changes made since there were `n`. */
+  since(n: number): FolderChange[] {
+    return this.changes.slice(n).map((c) => c.change);
   }
 
   /** The place of the first change from `from` up to `to`, or null when there is none. */

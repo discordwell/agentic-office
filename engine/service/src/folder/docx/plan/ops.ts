@@ -55,7 +55,12 @@ export function expectOf(base: FolderBase, anchor: AnchorId): string {
 const cellAt = (row: RowBlock | undefined, place: number): GridCell | undefined =>
   row?.grid.find((g) => g.column <= place + 1 && place + 1 < g.column + g.span);
 
-function rowsOps(base: FolderBase, c: Extract<FolderChange, { c: "rows" | "column" }>): DocOp[] {
+/** `kept`: a new row the engine keeps with the row after it (diff/table-keep.ts). */
+function rowsOps(
+  base: FolderBase,
+  c: Extract<FolderChange, { c: "rows" | "column" }>,
+  kept: boolean,
+): DocOp[] {
   const rows = rowsOfTable(base, c.table);
   if (c.c === "rows") {
     const like = rowLike(rows, c.index - 1);
@@ -65,7 +70,7 @@ function rowsOps(base: FolderBase, c: Extract<FolderChange, { c: "rows" | "colum
       ...(c.marks === undefined ? {} : { cellMarks: c.marks }),
       ...(c.fills === undefined ? {} : { fills: c.fills }),
       ...(c.fields === undefined ? {} : { fields: c.fields }),
-      ...(c.kept === true ? { kept: true as const } : {}),
+      ...(kept ? { kept: true as const } : {}),
     };
     const at = c.index === 0 ? rows[0] : rows[c.index - 1];
     if (at === undefined) return [];
@@ -107,13 +112,14 @@ function rowsOps(base: FolderBase, c: Extract<FolderChange, { c: "rows" | "colum
   ];
 }
 
-/** One change's operations, in the order its batches take them. */
+/** One change's operations, in the order its batches take them. `kept`: a new row written kept with the next. */
 export function opsOf(
   base: FolderBase,
   c: FolderChange,
   saved: Saved | null,
   revertable: boolean,
   index = 0,
+  kept = false,
 ): DocOp[] {
   switch (c.c) {
     case "text": {
@@ -154,7 +160,7 @@ export function opsOf(
       ];
     case "rows":
     case "column":
-      return rowsOps(base, c);
+      return rowsOps(base, c, kept);
     case "format":
       return [...c.ops];
     case "moved":

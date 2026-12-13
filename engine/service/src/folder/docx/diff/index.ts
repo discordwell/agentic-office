@@ -27,6 +27,7 @@ import { diffStyles, STYLES_FILE } from "./styles.ts";
 import { passNotes } from "./notes.ts";
 import { quoteKinds, typeQuotes } from "./quotes.ts";
 import { NOTES_FILE } from "../parse/file.ts";
+import type { TableKeep } from "./table-keep.ts";
 import { walkSeq } from "./walk.ts";
 
 export { likeness, RESTORE_AT, AMBIGUOUS_WITHIN } from "./repair.ts";
@@ -39,6 +40,7 @@ export { normalizedText, readFolderFile } from "./read.ts";
 export { isBody } from "./base.ts";
 export { keptStyles, STYLES_FILE } from "./styles.ts";
 export { Places, WHOLE } from "./places.ts";
+export type { TableKeep } from "./table-keep.ts";
 export { numberedLine, withoutTypedLabel } from "./lists.ts";
 
 export interface FolderDiff {
@@ -47,6 +49,8 @@ export interface FolderDiff {
   readonly notes: readonly FolderNote[];
   /** Which changes and problems go together. */
   readonly places: Places;
+  /** The engine's keeps of the tables the changes change, which are no change of the agent's (table-keep.ts). */
+  readonly keeps: readonly TableKeep[];
 }
 
 /**
@@ -140,7 +144,7 @@ export function diffFolder(
   }
   for (const [p, a] of out.pinned) places.pinned.set(p, a);
   for (const ats of out.joined) places.join(ats);
-  return { ...out.result(), places };
+  return { ...out.result(), places, keeps: out.keeps };
 }
 
 /** The blocks the body's changes delete, restyle or put in a list or out of one. */

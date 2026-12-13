@@ -116,6 +116,7 @@ export async function write(
         st.switches,
         { start: k.read.doc.start, ops: k.read.doc.ops },
         (c, op) => done[i]?.has(doneKey(k.idx[c] ?? -1, op)) === true,
+        k.read.keeps,
       ),
     );
     const { found: tried, more } = await trial(st, kept, plans, call, done);
@@ -127,7 +128,9 @@ export async function write(
       continue;
     }
     const sending: DocBatches[] = kept.flatMap((k, i) => {
-      const placed = batchesOf(placedOf(plans[i] ?? { batches: [], byChange: [] }, k.draft));
+      const placed = batchesOf(
+        placedOf(plans[i] ?? { batches: [], byChange: [], kept: [] }, k.draft),
+      );
       const ops = placed.flatMap((b) => b.placed);
       const batches = placed.map((b) => b.batch);
       const resolve = (b: OpBatch, done: readonly Applied[]): OpBatch =>

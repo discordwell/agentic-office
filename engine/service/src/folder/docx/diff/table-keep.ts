@@ -3,9 +3,10 @@
 // of a page empty. Either stays with the line after it where that line is a short paragraph before the next heading or
 // the end: a note that reads with the table, which a page break between them strands. The core keeps them only where
 // the table fits on a page (core/ops/table-keep.ts), and keeps a new table's row before the last with the last. A table
-// the save changes keeps its row before the last with the last too, so it runs onto no page with one row there.
+// the save changes keeps its row before the last with the last too, so it runs onto no page with one row there: that
+// keep is the engine's (TableKeep), not a change of the agent's.
 import type { FolderChange } from "@agentic-office/contracts/folder";
-import type { NewBlock, SetParagraph } from "@agentic-office/types";
+import type { AnchorId, NewBlock, SetParagraph } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { BaseView } from "./base.ts";
 import { HEADING_TAG, tagOf } from "./block.ts";
@@ -53,8 +54,7 @@ export function keepOf(
 }
 
 /** The row line a table's run ends on before its last, which keeps with the last. */
-export const penOf = (run: TableRun): Entry | undefined =>
-  run.rows.filter((e) => !e.refused).at(-2);
+const penOf = (run: TableRun): Entry | undefined => run.rows.filter((e) => !e.refused).at(-2);
 
 /**
  * Whether the row before the last keeps its paragraphs through the save, and every row of the table its cells: a
@@ -79,24 +79,50 @@ function sameParagraphs(run: TableRun): boolean {
 }
 
 /**
- * The keep with next a table the save changes takes on its row before the last, where that row is one the table has
- * and does not keep yet; null where the save leaves the table's rows as they were, or its line's words set its keeps,
- * or it takes out a paragraph of that row or a column. `changed`: a row of it changed or was added; a row taken out
- * changes it too. A new row there keeps as it is written (rows.ts).
+ * The engine's keep of a table the save changes, by its rule: the row before the last kept with the last. Not the
+ * agent's change, so no count, claim or listing of the agent's changes holds it; the save writes it with the first
+ * change of the table it writes, which holds it back or reverts it with that change (plan/index.ts).
+ */
+export interface TableKeep {
+  readonly table: AnchorId;
+  /** The table, its rows and their cells' paragraphs as the base has them: the blocks a change of it names. */
+  readonly blocks: ReadonlySet<AnchorId>;
+  /** Keep with next on the paragraphs of the row the table has there (SetParagraph.rule). */
+  readonly ops: readonly SetParagraph[];
+  /** The new row the save adds there, written kept with the next (NewBlock.kept); null where the table has it. */
+  readonly row: Extract<FolderChange, { c: "rows" | "column" }> | null;
+}
+
+/**
+ * The keep a table the save changes takes on its row before the last: a new row there is written kept, and a row the
+ * table has takes keep with next where it does not keep yet; null where the save leaves the table's rows as they were,
+ * or its line's words set its keeps, or it takes out a paragraph of that row or a column. `made`: the changes the
+ * table's rows made; a row taken out changes it too.
  */
 export function lastRowsKeep(
   view: BaseView,
   group: string,
   run: TableRun,
   head: Entry | undefined,
-  changed: boolean,
-): Extract<FolderChange, { c: "format" }> | null {
+  made: readonly FolderChange[],
+): TableKeep | null {
   const pen = penOf(run);
-  const own = pen?.base ?? null;
-  if (run.table === null || pen === undefined || own === null) return null;
+  if (run.table === null || pen === undefined) return null;
   const base = rowsOf(view, group, run.table);
+  const blocks = new Set([
+    run.table,
+    ...base.flatMap((b) => [b.anchor, ...(b.cells ?? []).flat()]),
+  ]);
+  const own = pen.base;
+  if (own === null) {
+    const row = made.find(
+      (c): c is Extract<FolderChange, { c: "rows" | "column" }> =>
+        c.c === "rows" && c.at === pen.line.at,
+    );
+    return row === undefined ? null : { table: run.table, blocks, ops: [], row };
+  }
   const gone = base.some((b) => !run.rows.some((e) => e.base?.anchor === b.anchor));
-  if (!changed && !gone) return null;
+  if (made.length === 0 && !gone) return null;
   const line = head?.base?.block.kind === "table" ? head : undefined;
   const shown = line?.base?.line;
   const was = shown?.kind === "fixed" ? (readLook(shown.meta ?? [], true).look?.words ?? []) : [];
@@ -108,8 +134,11 @@ export function lastRowsKeep(
     (was.includes(KEPT) && at < base.length - 1) ||
     (was.includes(LAST) && at === base.length - 2);
   if (keeps || !sameParagraphs(run)) return null;
-  const ops = (own.cells ?? [])
-    .flat()
-    .map((anchor): SetParagraph => ({ op: "set_paragraph", anchor, keepWithNext: true }));
-  return ops.length === 0 ? null : { c: "format", anchor: run.table, at: pen.line.at, ops };
+  const ops = (own.cells ?? []).flat().map((anchor): SetParagraph => ({
+    op: "set_paragraph",
+    anchor,
+    keepWithNext: true,
+    rule: true,
+  }));
+  return ops.length === 0 ? null : { table: run.table, blocks, ops, row: null };
 }

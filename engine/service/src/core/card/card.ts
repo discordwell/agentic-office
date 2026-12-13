@@ -3,7 +3,7 @@
 // and deleted (rows.ts), the numbers, dates and amounts that changed, the links, controls and definitions written
 // untracked in tracked mode, what the ledger says did not land, and what Word draws wrong that the turn made (drawn/).
 import type { ChangeCard, DocState, NotDone, TurnLedger } from "@agentic-office/contracts";
-import type { ChangeMode, StoryScope } from "@agentic-office/types";
+import type { AnchorId, ChangeMode, StoryScope } from "@agentic-office/types";
 import {
   byAnchor,
   differences,
@@ -77,6 +77,7 @@ function commentCounts(base: DocState, draft: DocState): ChangeCard["comments"] 
   return { added, replies, resolved: resolved.size };
 }
 
+/** `engine`: blocks whose only write is the engine's own keep, which the card counts as no change (formattedBlocks). */
 export function buildChangeCard(
   base: DocState,
   draft: DocState,
@@ -84,6 +85,7 @@ export function buildChangeCard(
   ledger: TurnLedger,
   decided: number,
   mode: ChangeMode,
+  engine: ReadonlySet<AnchorId> = new Set(),
 ): ChangeCard {
   const b = keyedStories(base) ?? [];
   const d = keyedStories(draft) ?? [];
@@ -117,7 +119,7 @@ export function buildChangeCard(
     tracked: paneCount(base.doc, draft.doc),
     decided,
     blocks: diffs.length,
-    formatted: formattedBlocks(base, draft)?.length ?? 0,
+    formatted: formattedBlocks(base, draft, engine)?.length ?? 0,
     sections: [...sections],
     words: { inserted, deleted },
     ...rowAndColumnCounts(base, draft),

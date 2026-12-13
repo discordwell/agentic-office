@@ -124,6 +124,8 @@ export type SaveReport =
       readonly notes: readonly FolderNote[];
       /** What the core noted of a new table's look, a style's spacing and removed spacer lines. */
       readonly looks?: readonly ReceiptNote[];
+      /** The tables whose last two rows the save kept together, by its own rule and not as a change. */
+      readonly kept?: readonly AnchorId[];
       readonly claim: ClaimReport;
       readonly rewritten: readonly Rewritten[];
       readonly unchanged: Unchanged | null;
@@ -147,6 +149,8 @@ export type SaveReport =
       readonly rewritten: readonly Rewritten[];
       readonly problems: readonly FolderProblem[];
       readonly held: readonly Held[];
+      /** The tables whose last two rows the save kept together, by its own rule and not as a change. */
+      readonly kept?: readonly AnchorId[];
       /** pages.md's notes this turn made, which held a save with no refused line open. */
       readonly pages?: readonly string[];
     }

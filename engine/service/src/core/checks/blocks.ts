@@ -256,9 +256,19 @@ const formatted = new WeakMap<
 
 /**
  * The blocks outside the comments whose formatting alone differs between two drafts, by the compare engine, each
- * by its anchor in `draft`. null when the compare refuses one of them.
+ * by its anchor in `draft`. null when the compare refuses one of them. `engine`: blocks whose only write is the
+ * engine's own keep (SetParagraph.rule), which are no change of the agent's.
  */
-export function formattedBlocks(base: DocState, draft: DocState): AnchorId[] | null {
+export function formattedBlocks(
+  base: DocState,
+  draft: DocState,
+  engine: ReadonlySet<AnchorId> = new Set(),
+): AnchorId[] | null {
+  const all = comparedFormat(base, draft);
+  return all === null ? null : all.filter((a) => !engine.has(a));
+}
+
+function comparedFormat(base: DocState, draft: DocState): AnchorId[] | null {
   const byDraft = formatted.get(base.doc) ?? new WeakMap();
   formatted.set(base.doc, byDraft);
   const hit = byDraft.get(draft.doc);

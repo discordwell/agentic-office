@@ -23,6 +23,7 @@ import { byAnchor, keyedStories, shownStories, type Shown } from "./blocks.ts";
 import { constructStatements } from "./constructs.ts";
 import { commentFacts, type CommentFact } from "../comments/threads.ts";
 import { commentStatements, rootIn } from "./comments.ts";
+import { lessKeep } from "./kept.ts";
 import { storyPrints, type Print } from "./structure.ts";
 import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
 import { attr, readDocument, relTypeIs } from "../wml/index.ts";
@@ -66,16 +67,26 @@ function firstDifferences(
 const SHOWN = 160;
 const cut = (s: string): string => (s.length > SHOWN ? `${s.slice(0, SHOWN)}…` : s);
 
-/** The first print where two lists of a story's prints part, as a statement. */
+/**
+ * The first print where two lists of a story's prints part, as a statement. A paragraph the engine's keep wrote
+ * (`engine`) is compared without its keep with next, which the engine's rule decides and no revision records.
+ */
 function firstPrintDifference(
   want: readonly Print[],
   have: readonly Print[],
   anchorOf: (p: Print) => AnchorId | null,
+  engine: ReadonlySet<AnchorId>,
 ): CheckStatement | null {
+  const ruled = (w: Print | undefined): boolean => {
+    const a = w?.what === "paragraph" ? anchorOf(w) : null;
+    return a !== null && engine.has(a);
+  };
   for (let i = 0; i < Math.max(want.length, have.length); i++) {
     const w = want[i];
     const h = have[i];
     if (w?.what === h?.what && w?.text === h?.text) continue;
+    if (w?.what === h?.what && ruled(w) && lessKeep(w?.text ?? "") === lessKeep(h?.text ?? ""))
+      continue;
     return {
       kind: "honesty.properties_differ",
       anchor: w === undefined ? null : anchorOf(w),
@@ -93,13 +104,15 @@ function structureDifferences(
   got: DocState,
   skip: ReadonlySet<string>,
   fresh: ReadonlySet<string>,
+  engine: ReadonlySet<AnchorId>,
 ): CheckStatement[] {
   const have = storyPrints(got, fresh, true);
   const index = blockIndex(bindAnchors(viewOf(expected.doc), expected.anchors));
   return storyPrints(expected, fresh, true).flatMap((story) => {
     if (skip.has(story.scope) || story.scope === "cmt") return [];
     const other = have.find((h) => h.part === story.part)?.prints ?? [];
-    const d = firstPrintDifference(story.prints, other, (p) => index.anchorAt(story.part, p.at));
+    const anchorOf = (p: Print): AnchorId | null => index.anchorAt(story.part, p.at);
+    const d = firstPrintDifference(story.prints, other, anchorOf, engine);
     return d === null ? [] : [d];
   });
 }
@@ -244,7 +257,13 @@ const result = (statements: CheckStatement[]): CheckResult => ({
   statements,
 });
 
-export function checkHonesty(base: DocState, draft: DocState, ctx: CheckContext): CheckResult {
+/** `engine`: the paragraphs the engine's keeps wrote (kept.ts). */
+export function checkHonesty(
+  base: DocState,
+  draft: DocState,
+  ctx: CheckContext,
+  engine: ReadonlySet<AnchorId> = new Set(),
+): CheckResult {
   const own = newRevisions(base.doc, draft.doc);
   const stamped: CheckStatement[] = own
     .filter((r) => r.author !== ctx.stamp.author || r.date !== ctx.stamp.date)
@@ -287,6 +306,7 @@ export function checkHonesty(base: DocState, draft: DocState, ctx: CheckContext)
             ...ownBookmarks(draft, ctx),
             ...newReferences(base, draft),
           ]),
+          engine,
         )
       : [];
   return result([
