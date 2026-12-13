@@ -29,6 +29,7 @@ import { shortLastPage } from "./last-page.ts";
 import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { pageChangeSplits } from "./page-change.ts";
+import { addedLines, unsourcedDates, unsourcedSection } from "./dates-said.ts";
 import { newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
 import {
   forgetLayout,
@@ -355,8 +356,13 @@ async function saved(
   const unchecked = closed.unconfirmed ?? [];
   const splits =
     after === before ? [] : await pageChangeSplits(p, was, t.base, lineOfAnchor(p), env, limit);
+  const dates =
+    result.outcome === "refused"
+      ? []
+      : unsourcedDates(addedLines(t.base, now), [...t.base.values()]);
   const saidLines = [
     aoReceipt(p.name, report, lineOfAnchor(p), lineIn(t.base)),
+    ...unsourcedSection(dates),
     ...uncheckedLines(unchecked, lineOfAnchor(p)),
     ...drawnLines(closed.documents[0]?.card.drawn, lineOfAnchor(p)),
     ...splits,

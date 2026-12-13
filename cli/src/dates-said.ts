@@ -1,5 +1,5 @@
-// Dates a save's own words add that the file gives nowhere: a date no source gives reads as fact, so a workbook's and
-// a deck's receipt name each, and the agent checks it came from the request. A date is read with its month by name
+// Dates a save's own words add that the file gives nowhere: a date no source gives reads as fact, so the receipt of a
+// save of each format names each, and the agent checks it came from the request. A date is read with its month by name
 // (16 July 2027, July 16, 2027, 16 July, July 2027), as 2027-07-16, or in digits with slashes, 16/07/2027 read either
 // way round. A date the new words give matches one of the file's on what they give: "July 2027" matches 16 July 2027,
 // and a year left out on either side matches any year.
@@ -89,6 +89,24 @@ export function unsourcedDates(
   return [...out];
 }
 
-/** The receipt's heading over those lines. */
+/**
+ * Each line of a folder's files that the file before the save did not hold, by file and line: the words a Word save
+ * wrote, its runs, comments and notes alike, as `unsourcedDates` takes them.
+ */
+export function addedLines(
+  base: ReadonlyMap<string, string>,
+  now: ReadonlyMap<string, string>,
+): { at: string; text: string }[] {
+  return [...now].flatMap(([path, text]) => {
+    const had = new Set((base.get(path) ?? "").split("\n"));
+    return text
+      .split("\n")
+      .flatMap((line, k) => (had.has(line) ? [] : [{ at: `${path} line ${k + 1}`, text: line }]));
+  });
+}
+
+/** The receipt's heading over those lines, and the lines under it; none where there are none. */
 export const UNSOURCED =
   "Dates this save wrote that the file gives nowhere, each to check against the request:";
+export const unsourcedSection = (lines: readonly string[]): string[] =>
+  lines.length === 0 ? [] : [UNSOURCED, ...lines.map((l) => `- ${l}`)];

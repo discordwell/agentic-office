@@ -20,6 +20,7 @@ import {
 } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { closedAfter, closedUnless, type Said } from "../verbs.ts";
+import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import { withScratchNote } from "../working.ts";
 import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
 import {
@@ -213,6 +214,16 @@ async function saved(
       lineOf,
       author: noteAuthor(h),
     });
+    // The values and the notes' words the save wrote, against the file's text, values and notes before it.
+    const wrote = [
+      ...fills.sent.map((f) => ({ at: `fields.md line ${f.line}`, text: f.text })),
+      ...notes.sent.flatMap((n) =>
+        n.item.note === undefined
+          ? []
+          : [{ at: `${n.file}${n.line === null ? "" : ` line ${n.line}`}`, text: n.item.note }],
+      ),
+    ];
+    const dates = unsourcedDates(wrote, Object.values(base.files));
     const layout = layoutOf(p.name, t.door.onDisk().version, x);
     const kept = keptLines({ fieldsNow, notesNow, layout, problems, fills, notes, stamps });
     writeLayout(p, layout, kept);
@@ -221,6 +232,7 @@ async function saved(
     return said(
       all ? 0 : 1,
       receipt.text,
+      ...unsourcedSection(dates),
       ...drawn,
       ...(kept.size === 0
         ? []
