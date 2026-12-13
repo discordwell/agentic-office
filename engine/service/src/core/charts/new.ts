@@ -391,6 +391,21 @@ function titleXml(c: NewChart, paint: Paint, sz: number): string {
   return `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}" b="${b}">${fill}${face}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${size}" b="${b}"/><a:t>${x(c.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
 }
 
+/**
+ * The chart area's border: a chart the file holds gives its own, or none; else a worksheet's chart takes a light grey
+ * line and a slide's none.
+ */
+function frameLine(c: NewChart, paint: Paint): string {
+  const l = c.like?.frame.line;
+  if (l === null) return `<a:ln><a:noFill/></a:ln>`;
+  if (l === undefined || (l.colour === null && l.w === null))
+    return c.book === null
+      ? `<a:ln w="9525">${paint.grey(15_000)}</a:ln>`
+      : `<a:ln><a:noFill/></a:ln>`;
+  const w = l.w === null ? "" : ` w="${l.w}"`;
+  return `<a:ln${w}>${l.colour === null ? "" : `<a:solidFill>${l.colour}</a:solidFill>`}</a:ln>`;
+}
+
 /** The chart part's text. */
 export function newChartXml(c: NewChart): string {
   const paint = paintOf(c.themed);
@@ -419,14 +434,11 @@ export function newChartXml(c: NewChart): string {
     at === null
       ? ""
       : `<c:legend><c:legendPos val="${attr(at)}"/><c:overlay val="0"/>${txPr(paint, sz.text, c.like?.legend ?? null)}</c:legend>`;
-  const backdrop =
-    c.book === null
-      ? `<c:spPr>${paint.fill("bg1")}<a:ln w="9525">${paint.grey(15_000)}</a:ln></c:spPr>`
-      : `<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>`;
+  const backdrop = `<c:spPr>${c.book === null ? paint.fill("bg1") : "<a:noFill/>"}${frameLine(c, paint)}</c:spPr>`;
   return [
     XML_DECLARATION,
     `<c:chartSpace xmlns:c="${CHART}" xmlns:a="${A}" xmlns:r="${R}">`,
-    `<c:date1904 val="0"/><c:roundedCorners val="0"/><c:chart>${titleXml(c, paint, sz.title)}<c:autoTitleDeleted val="${c.title === null ? 1 : 0}"/>`,
+    `<c:date1904 val="0"/><c:roundedCorners val="${c.like?.frame.rounded === true ? 1 : 0}"/><c:chart>${titleXml(c, paint, sz.title)}<c:autoTitleDeleted val="${c.title === null ? 1 : 0}"/>`,
     `<c:plotArea><c:layout/>${plotXml(c, sers)}${axesXml(c, paint, sz.text)}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>`,
     `${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>`,
     `${backdrop}${txPr(paint, sz.text, c.like?.value?.text ?? c.like?.category?.text ?? null)}`,

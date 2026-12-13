@@ -53,6 +53,7 @@ export { chartTextSizes, textSizeSplices, type ChartTextSize } from "./text-size
 export {
   takenLook,
   type AxisLook,
+  type FrameLook,
   type TakenLook,
   type TextLook,
   type TitleLook,

@@ -1,6 +1,6 @@
 // The look a new chart takes from a chart the file holds (ECMA-376 Part 1): its title's size, weight, colour and face
-// as the title draws them; each axis's gridlines, tick marks, line and label text; and the text of its data labels
-// and legend. A text's size and colour are as the chart draws them, its own else the chart's, else the default, so
+// as the title draws them; each axis's gridlines, tick marks, line and label text; the text of its data labels and
+// legend; and its frame's corners and border. A text's size and colour are as the chart draws them, its own else the chart's, else the default, so
 // the new chart can state each one and every reader draws it as Office draws the old one.
 import { attr, bool, int, kid, kids } from "../sml/xml.ts";
 import { childElements, elementRange } from "../xml/access.ts";
@@ -45,6 +45,15 @@ export interface TakenLook {
   /** Its data labels' and its legend's text; where it draws none, its own text's at large. */
   readonly labelText: TextLook;
   readonly legend: TextLook;
+  readonly frame: FrameLook;
+}
+
+/** The chart area's frame. */
+export interface FrameLook {
+  /** c:roundedCorners; with none, Excel draws the corners round (seen in its drawing of such a workbook). */
+  readonly rounded: boolean;
+  /** Its border, as an axis's line. */
+  readonly line: AxisLook["line"];
 }
 
 /** The colour element of `holder`'s a:solidFill, in prefix a:; null where it has none. */
@@ -121,6 +130,16 @@ function baseText(t: XmlTokens): TextLook {
   };
 }
 
+/** The line of `holder`'s c:spPr: null for none, each part null where none is stated, so the application's. */
+function lineOf(t: XmlTokens, holder: number): AxisLook["line"] {
+  const sp = kid(t, holder, "spPr", CHART);
+  const ln = sp === undefined ? undefined : kid(t, sp, "ln", A);
+  if (ln === undefined) return { colour: null, w: null };
+  return kid(t, ln, "noFill", A) !== undefined
+    ? null
+    : { colour: colourOf(t, ln), w: int(attr(t, ln, "w")) };
+}
+
 /** An axis's look; with no c:majorTickMark or c:minorTickMark it draws cross, the schema's default. */
 function axisLook(
   t: XmlTokens,
@@ -132,18 +151,11 @@ function axisLook(
     const el = kid(t, a.el, name, CHART);
     return el === undefined ? "cross" : (attr(t, el, "val") ?? "cross");
   };
-  const sp = kid(t, a.el, "spPr", CHART);
-  const ln = sp === undefined ? undefined : kid(t, sp, "ln", A);
   return {
     ticks: mark("majorTickMark"),
     minor: mark("minorTickMark"),
     gridlines: kid(t, a.el, "majorGridlines", CHART) !== undefined,
-    line:
-      ln === undefined
-        ? { colour: null, w: null }
-        : kid(t, ln, "noFill", A) !== undefined
-          ? null
-          : { colour: colourOf(t, ln), w: int(attr(t, ln, "w")) },
+    line: lineOf(t, a.el),
     text: textLook(
       t,
       sizes.find((s) => s.els.includes(a.el) && s.part === `${a.kind} axis`),
@@ -176,5 +188,12 @@ export function takenLook(t: XmlTokens, read: ChartRead): TakenLook {
         t,
         sizes.find((s) => s.part === "legend"),
       ) ?? baseText(t),
+    frame: {
+      rounded: (() => {
+        const r = kid(t, t.root, "roundedCorners", CHART);
+        return r === undefined || bool(attr(t, r, "val"), true);
+      })(),
+      line: lineOf(t, t.root),
+    },
   };
 }
