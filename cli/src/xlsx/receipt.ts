@@ -1,7 +1,8 @@
 // A workbook save's receipt: each line written, in the folder's words; each line not written with its whole
 // reason; every cell that now shows an error, and each that showed nothing and now shows a value in a gap a fill
-// wrote (appeared.ts); what an insert or a delete moved; text and numbers that print cut off now and did not
-// before; and what else the save did, each under its own heading. Short for a small edit.
+// wrote (appeared.ts); each row it wrote that leaves empty a cell the rest of its table fills (unfilled.ts); what an
+// insert or a delete moved; text and numbers that print cut off now and did not before; and what else the save did,
+// each under its own heading. Short for a small edit.
 import { FAINT, printPagesText, type PrintPages } from "@agentic-office/contracts";
 import {
   pastFirstPage,
@@ -17,6 +18,7 @@ import {
   cutWritten,
   factsAfter,
   offListLines,
+  unfilledLines,
   unvalued,
   valuesChanged,
   whyNot,
@@ -368,6 +370,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...(refused.length === 0 ? [] : ["Not written, to fix:", ...refused]),
     ...(errors.length === 0 ? [] : [`Cells that now show an error: ${errors.join("; ")}.`]),
     ...(shows === "" ? [] : [`Cells that showed nothing and now show a value: ${shows}.`]),
+    ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
     ...sections(x, facts, none),
   ];
   // "As it was" only when the receipt names nothing else the save changed.

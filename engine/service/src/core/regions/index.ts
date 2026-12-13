@@ -4,7 +4,7 @@
 export { DETECTION } from "./detect.ts";
 export { findCells, FIND_LIMIT, type FindContext, type FindResult } from "./find.ts";
 export type { FindRefusal } from "./find-match.ts";
-export { valueOf } from "./grid.ts";
+export { isFilled, valueOf } from "./grid.ts";
 export { MAX_BREAK } from "./groups.ts";
 export { projectWorkbook, type ReadContext, type ReadRefusal, type ReadResult } from "./project.ts";
 export { regionsOf } from "./regions.ts";

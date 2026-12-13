@@ -26,4 +26,5 @@ export { parseSheet, type Parsed } from "./parse.ts";
 export { whyNot } from "./refusals.ts";
 export { cellKey, noteKey, rowKey, sheetLayout, type SheetLayout } from "./sheet.ts";
 export { cellText, roundedOf } from "./text.ts";
+export { unfilledLines } from "./unfilled.ts";
 export { unvalued } from "./unvalued.ts";
