@@ -98,12 +98,14 @@ describe("page notes for blank space", () => {
       (k) => `Welcome to the pantry, paragraph ${k + 1} of the opening text.`,
     );
     const p1 = text.map((t, k) => line(t, 80 + k * 20, k));
-    const p2 = [line("Shift Monday morning", 80, 100), line("Shift Tuesday evening", 100, 101)];
+    const shifts = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(
+      (d) => `Shift ${d} morning`,
+    );
+    const p2 = shifts.map((s, k) => line(s, 80 + k * 20, 100 + k));
     const blocks = [
       ...text.map((t, k) => block(`p${String(k).padStart(5, "0")}`, t)),
       block("tbl001", "", { kind: "table" }),
-      cell("c00001", "Shift Monday morning", "r00001", true),
-      cell("c00002", "Shift Tuesday evening", "r00002"),
+      ...shifts.map((s, k) => cell(`c0000${k + 1}`, s, `r0000${k + 1}`, k < shifts.length - 1)),
     ];
     const moved = notes([page(1, p1), page(2, p2)], blocks).filter((n) => n.kind === "moved_whole");
     expect(moved.map((n) => n.text.split(": ").slice(1).join(": "))).toEqual([

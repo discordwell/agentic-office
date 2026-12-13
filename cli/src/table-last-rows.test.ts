@@ -195,6 +195,8 @@ describe("ao look", () => {
     "{rrrrr2} | Loom 1 | 900 threads |",
     "{rrrrr3} | Loom 2 | 910 threads |",
     "{rrrrr4} | Loom 3 | 920 threads |",
+    "{rrrrr5} | Loom 4 | 930 threads |",
+    "{rrrrr6} | Loom 5 | 940 threads |",
     "{ppppp4} Ask the technician before each weave.",
   ];
   const pages = [
@@ -205,10 +207,12 @@ describe("ao look", () => {
       "Loom 1 900 threads",
       "Loom 2 910 threads",
       "Loom 3 920 threads",
+      "Loom 4 930 threads",
+      "Loom 5 940 threads",
       "Ask the technician before each weave.",
     ],
   ];
-  const KEPT = "[kept on one page] ⟦table · 4 rows × 2 columns · Table Grid⟧";
+  const KEPT = "[kept on one page] ⟦table · 6 rows × 2 columns · Table Grid⟧";
   const gaps = (table: string, feet: (number | null)[]): string[] =>
     wordPages(pages, [1, 2], folderOf(rules(table)), feet).breaks.filter((s) =>
       s.includes("of the way down"),
@@ -222,6 +226,6 @@ describe("ao look", () => {
 
   it("names no such page where the page runs near its foot, or the table opening the next is not kept whole", () => {
     expect(gaps(KEPT, [0.86, 0.6])).toEqual([]);
-    expect(gaps("⟦table · 4 rows × 2 columns · Table Grid⟧", [0.42, 0.6])).toEqual([]);
+    expect(gaps("⟦table · 6 rows × 2 columns · Table Grid⟧", [0.42, 0.6])).toEqual([]);
   });
 });
