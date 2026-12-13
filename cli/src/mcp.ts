@@ -22,6 +22,7 @@ import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoUndo } from "./undo.ts";
 import { aoClose, aoOpen, aoSave, type Asked } from "./verbs.ts";
 import { xlsxLook } from "./xlsx/look.ts";
+import { AO_VERSION } from "./version.ts";
 import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
 
 export const AO_INSTRUCTIONS: string = [
@@ -134,8 +135,7 @@ export function aoServer(env: NodeJS.ProcessEnv): AoServer {
   };
   const service: McpService = {
     name: "ao",
-    // The release's version, as plugin.json names it.
-    version: "0.1.12",
+    version: AO_VERSION,
     instructions: AO_INSTRUCTIONS,
     tools: FILE_TOOLS,
     async call(name, args) {

@@ -29,6 +29,7 @@ import { pathsOf } from "@agentic-office/host/state";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
 import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
+import { AO_VERSION } from "./version.ts";
 import { pagesOf, xlsxLook, type XlsxLookAsk } from "./xlsx/look.ts";
 import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
 
@@ -46,6 +47,7 @@ export const USAGE: string = [
   "       ao find <file.pptx> <words>                         every place a deck holds the words: the folder's lines, then its charts' data and workbooks, properties and other parts",
   "       ao close <file> [--discard]                         remove the folder; refused while it holds edits no save took",
   "       ao pending [--session <id>] [--saving]              name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took; exit 1 when one is named",
+  "       ao --version, ao version                            print ao's version",
   "       ao mcp    serve these over MCP on standard input and output",
   "A Word file's edits are tracked when it tracks changes or --track was given, as <name> (\"Agent\" unless --author names one); else written directly. A deck's are written directly. A PDF's are written as a new revision, its notes under <name>.",
   "The folder's guide is <file>.ao/README.md, which open prints. --fresh lays the folder out anew from the file and drops edits no save took.",
@@ -93,6 +95,7 @@ export async function runAo(
         near: { type: "string" },
         saving: { type: "boolean" },
         session: { type: "string" },
+        version: { type: "boolean" },
       },
     });
   } catch {
@@ -101,6 +104,13 @@ export async function runAo(
   const [verb, file, ...rest] = parsed.positionals;
   const takes = verb !== undefined && Object.hasOwn(TAKES, verb) ? TAKES[verb] : undefined;
   const given = Object.keys(parsed.values);
+  if (parsed.values.version === true || verb === "version") {
+    const alone =
+      verb === "version"
+        ? parsed.positionals.length === 1 && given.length === 0
+        : verb === undefined && given.length === 1;
+    return alone ? { exit: 0, text: AO_VERSION } : usage;
+  }
   if (verb === "find" && file !== undefined && rest.length > 0)
     return /\.pptx$/iu.test(file)
       ? deckFind(file, rest.join(" "))
