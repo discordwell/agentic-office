@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { plural } from "@agentic-office/contracts/view";
 import { readJson, writeAtomic } from "@agentic-office/host/state";
 import { keptWhole } from "@agentic-office/service/core";
 import { NOTE_WORDS } from "@agentic-office/service/folder";
@@ -87,10 +88,14 @@ export interface BodyLine {
   readonly heading?: true;
   /** A list item's line. */
   readonly item?: true;
+  /** A line of a page or section break alone, which draws no words. */
+  readonly breaks?: true;
 }
 
 /** A table line's words that keep the table whole on one page (folder/docx/render/table-look.ts). */
 const WHOLE = ["kept on one page", "cells keep with next"];
+/** A line that holds only page and section breaks. */
+const BREAK = /^(?:⟦(?:page break|section break · [^⟧]*)⟧)+$/u;
 
 /** A ⟦table⟧ line's table, and whether its first row repeats on each page; null for any other line. */
 function tableOf(anchor: string, rest: string): { table: string; repeats: boolean } | null {
@@ -131,12 +136,21 @@ export function bodyLinesIn(texts: readonly string[]): BodyLine[] {
       const words = norm(rest.replace(/\]\{[^}]*\}/gu, ""));
       const heading = !goesOn && /^#{1,9} /u.test(rest) ? { heading: true as const } : {};
       const item = !goesOn && /^ *- /u.test(rest) ? { item: true as const } : {};
+      const breaks = BREAK.test(rest) ? { breaks: true as const } : {};
       const look = /^\[([^\]]*)\] /u.exec(raw)?.[1]?.split(" · ") ?? [];
       const own =
         table?.table === anchor && !goesOn
           ? { table: { whole: WHOLE.some((w) => look.includes(w)) } }
           : {};
-      out.push({ anchor, words, ...(row === null ? {} : { row }), ...own, ...heading, ...item });
+      out.push({
+        anchor,
+        words,
+        ...(row === null ? {} : { row }),
+        ...own,
+        ...heading,
+        ...item,
+        ...breaks,
+      });
     }
   return out;
 }
@@ -340,6 +354,57 @@ export function strandedNotes(
   return out;
 }
 
+/** A page's body of at most this many drawn lines, all the end of one section, holds that end alone. */
+const TAIL = 5;
+
+/**
+ * Each page that holds only the end of a section begun on an earlier page, at most TAIL drawn lines (so a page Word
+ * breaks a few lines earlier is named too), before the next section's heading or the document's end; with the one-line
+ * moves that keep that end with what is before it or start the section on a new page. `drawn`: each page's count of
+ * body lines; `named`: the pages a table's note names already, which get no second note.
+ */
+export function strandedTails(
+  pages: readonly number[],
+  spans: readonly (PageSpan | null)[],
+  lines: readonly BodyLine[],
+  drawn: readonly number[],
+  named: ReadonlySet<number>,
+): string[] {
+  return spans.flatMap((s, i) => {
+    const prev = spans[i - 1];
+    const page = pages[i] ?? 0;
+    const n = drawn[i] ?? 0;
+    if (s === null || prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
+    if (n === 0 || n > TAIL || named.has(page)) return [];
+    const head = lines.findLastIndex((l, k) => k < s.first && l.heading === true);
+    if (head < 0 || head > prev.last || lines.slice(s.first, s.last + 1).some((l) => l.heading))
+      return [];
+    const next = lines.slice(s.last + 1).find((l) => l.words !== "" && l.breaks !== true);
+    if (next !== undefined && next.heading !== true) return [];
+    const first = lines[s.first]?.anchor;
+    // The drawn line before them: a ⟦table⟧ line draws none.
+    const before = lines.findLast(
+      (l, k) => k < s.first && l.anchor !== first && l.words !== "" && l.table === undefined,
+    );
+    const table = before?.row?.table;
+    const keep =
+      before === undefined || before.heading === true
+        ? null
+        : table === undefined
+          ? `[keep with next] on the line before them, {${before.anchor}}, keeps it with them`
+          : lines[s.first]?.row?.table === table && keptWhole(rowsIn(lines, table).length)
+            ? `[kept on one page] on the ⟦table⟧ line {${table}} keeps its rows together`
+            : null;
+    const start = spans.some((x) => x?.first === head)
+      ? null
+      : "[page break before] on its heading's line starts the section on a new page";
+    const moves = [keep, start].filter((m) => m !== null);
+    return [
+      `page ${page}: it holds only the end of the section {${lines[head]?.anchor ?? ""}}, ${plural(n, "line")} carried over from page ${page - 1}, before ${next === undefined ? "the document's end" : "the next section's heading"}: ${moves.length === 0 ? `cut or condense the section so it ends on page ${page - 1}` : moves.join(", or ")}.`,
+    ];
+  });
+}
+
 /** A table's row anchors, in order: a row's {anchor}+ lines are its own. */
 export const rowsIn = (lines: readonly BodyLine[], table: string): string[] => [
   ...new Set(lines.flatMap((l) => (l.row?.table === table ? [l.anchor] : []))),
@@ -423,13 +488,19 @@ export function wordPages(
 ): WordPages {
   const lines = folderLines(folder);
   const spans = pageSpans(body, lines);
+  const tables = [
+    ...headlessBreaks(pages, spans, lines),
+    ...loneRows(pages, spans, lines),
+    ...wholeGaps(pages, spans, lines, feet),
+    ...strandedNotes(pages, spans, lines),
+  ];
+  // One note a page: a page a table's note names is not named again for a section's end.
+  const named = new Set(
+    tables.flatMap((t) => [...t.matchAll(/\bpage (\d+)\b/gu)].map((m) => Number(m[1]))),
+  );
+  const drawn = body.map((b) => b.length);
   return {
     anchors: pageAnchors(body, lines),
-    breaks: [
-      ...headlessBreaks(pages, spans, lines),
-      ...loneRows(pages, spans, lines),
-      ...wholeGaps(pages, spans, lines, feet),
-      ...strandedNotes(pages, spans, lines),
-    ],
+    breaks: [...tables, ...strandedTails(pages, spans, lines, drawn, named)],
   };
 }
