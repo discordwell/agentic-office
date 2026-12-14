@@ -108,13 +108,15 @@ export function toneOf(w: DeckWork, slide: SlideModel, tone: PieceTone): Tone {
       ? { ref: "bg1" }
       : { ref: "accent2" };
   const ink: Paint = tone === "accent" && dark ? { ref: "accent1" } : textOn(w, slide, marker);
+  // An accent card's heading and figure take its text colour, on a light accent as on a dark one: tx2 or accent1 on
+  // an accent fill can fall under 2 to 1.
   if (!dark)
     return {
       fill,
       line,
       text: { ref: "tx1" },
-      strong: { ref: "tx2" },
-      stat: { ref: "accent1" },
+      strong: tone === "accent" ? { ref: "tx1" } : { ref: "tx2" },
+      stat: tone === "accent" ? { ref: "tx1" } : { ref: "accent1" },
       muted: { ref: "tx1", mod: "muted" },
       marker,
       ink,

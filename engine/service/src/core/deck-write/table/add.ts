@@ -8,6 +8,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Emu, NewTable, OpId, TableOp } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
+import { masterOf } from "../../pml/index.ts";
 import { A, P } from "../../pml/xml.ts";
 import { deletePiece } from "../delete.ts";
 import { wrongUnit } from "../target.ts";
@@ -143,6 +144,10 @@ export interface Measured {
   readonly prefixes: { readonly p: string; readonly a: string };
 }
 
+/** The theme colours of the slide a table goes on. */
+const colorsOf = (w: DeckWork, target: Placed) =>
+  masterOf(w.state.deck, target.slide.slide)?.theme.colors;
+
 /** The table's frame at `target`'s place with these widths and heights. */
 function frameAt(
   target: Placed,
@@ -191,7 +196,8 @@ export function measureTable(
     target.slide.slide,
     frameAt(target, { look, cells, prefixes }, 1, even, []),
     (plan) => {
-      if (style) writeThemeStyle(plan, w.state.deck.part, look.part, w.ctx.usedParts);
+      if (style)
+        writeThemeStyle(plan, w.state.deck.part, look.part, w.ctx.usedParts, colorsOf(w, target));
     },
   );
   if (typeof drawn === "string") return fault(drawn);
@@ -228,7 +234,7 @@ export function writeTable(
     if (gone !== null) return gone;
   }
   if (m.look.write && !w.themeStyle) {
-    writeThemeStyle(w.plan, w.state.deck.part, m.look.part, w.ctx.usedParts);
+    writeThemeStyle(w.plan, w.state.deck.part, m.look.part, w.ctx.usedParts, colorsOf(w, target));
     w.themeStyle = true;
   }
   const anchor = w.mint(at.id);

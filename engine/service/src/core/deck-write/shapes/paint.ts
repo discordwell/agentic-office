@@ -1,8 +1,9 @@
 // A new shape's colours: a theme slot or mapped name is written as sent, "none" draws nothing, a hex the slide's
-// theme holds is written as that slot, and any other hex is off_theme with the nearest slots. Text on a fill is dark
-// (tx1) where the fill drawn is light and light (bg1) where it is dark, so it reads on every theme.
+// theme holds is written as that slot, and any other hex is off_theme with the nearest slots. Text on a fill takes the
+// slide's text or background colour, whichever has the higher contrast on the fill drawn, so it reads on every theme.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, ThemeSlot } from "@agentic-office/types";
+import { contrast } from "../../checks/sheet-look.ts";
 import { layoutOf, masterOf, type SlideModel } from "../../pml/index.ts";
 import type { DeckWork } from "../work.ts";
 
@@ -121,8 +122,14 @@ export function onDark(w: DeckWork, slide: SlideModel): boolean {
   return rgb !== null && !isLight(rgb);
 }
 
-/** Text that reads on the fill, or on the slide's background where the fill is none: tx1 on light, bg1 on dark. */
+/**
+ * Text that reads on the fill, or on the slide's background where the fill is none: of the slide's text and
+ * background colours (tx1, bg1, through its colour map), the one with the higher contrast on it.
+ */
 export function textOn(w: DeckWork, slide: SlideModel, fill: Paint): Paint {
   const rgb = fill === "none" ? backgroundOf(w, slide) : rgbOf(w, slide, fill);
-  return { ref: rgb === null || isLight(rgb) ? "tx1" : "bg1" };
+  const text = rgbOf(w, slide, { ref: "tx1" });
+  const back = rgbOf(w, slide, { ref: "bg1" });
+  if (rgb === null || text === null || back === null) return { ref: "tx1" };
+  return { ref: contrast(back, rgb) > contrast(text, rgb) ? "bg1" : "tx1" };
 }
