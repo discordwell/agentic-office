@@ -6,7 +6,10 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { pathsOf, readHost } from "@agentic-office/host/state";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
+import { openDeckTurn } from "./deck/engine.ts";
+import { aoPorts } from "./ports.ts";
 import { ao } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
@@ -140,5 +143,53 @@ describe("an accent the composer gives a dark card's figure", () => {
   ])("keeps its colour only where it reads on the card: %s", async (_name, colours, ink) => {
     const file = await deckWith(colours, [FUND]);
     expect(inksOf(file, "41%")).toEqual([ink]);
+  });
+});
+
+/** The deck's last slide given a part of one table, `emphasis` its column marked with `badge`, by deck.shapes. */
+async function tablePart(file: string, emphasis: string, badge: string): Promise<void> {
+  const p = pathsOf(file);
+  const host = readHost(p);
+  if (host === null) throw new Error("the deck is not open");
+  const ports = aoPorts({ PATH: "" });
+  const t = openDeckTurn(p, host, ports);
+  try {
+    const read = await t.s.read({ slides: "1" }, t.call(), t.render);
+    if ("outcome" in read || !("projection" in read)) throw new Error("the deck was not read");
+    const { header, lines } = read.projection;
+    const table = [
+      ["Kite", "Sled", "Dart"],
+      ["Price", "18", "26"],
+    ];
+    const out = await t.write("deck.shapes", {
+      base: header.draft,
+      ops: [{ add: lines.at(-1)?.anchor, parts: [{ table, emphasis, badge }] }],
+    });
+    if (out.outcome !== "applied") throw new Error(JSON.stringify(out.reason));
+  } finally {
+    await t.close();
+    await ports.close();
+  }
+}
+
+/** The theme colour a composed table cell's list style sets its badge's words in. */
+function badgeInk(file: string): string | undefined {
+  const xml = partsText(file, /^\/ppt\/slides\/slide\d+\.xml$/u);
+  const level = /<a:lvl2pPr\b[^>]*><a:defRPr\b[^>]*cap="all"[^>]*>(.*?)<\/a:defRPr>/u.exec(xml);
+  return /<a:schemeClr val="(\w+)"/u.exec(level?.[1] ?? "")?.[1];
+}
+
+// A composed table's emphasised column heads with a cell filled tx2, its badge above in accent2 where that reads on
+// tx2 at the badge's size (WCAG 2), else in the ink textOn picks on tx2, bg1 in Office's theme (lt1 on dk2 7.7).
+describe("an accent the composer gives a composed table's head badge", () => {
+  it.each([
+    ["Office's theme, accent2 on dk2 2.8 to 1", OFFICE, "bg1"],
+    ["the starter's theme, 5.1 to 1", {}, "accent2"],
+  ])("keeps its colour only where it reads on the head: %s", async (_name, colours, ink) => {
+    const file = await deckWith(colours, [
+      ['# slide · layout "Title Only"', "title: Kite prices", ""].join("\n"),
+    ]);
+    await tablePart(file, "Dart", "Best buy");
+    expect(badgeInk(file)).toBe(ink);
   });
 });
