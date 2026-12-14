@@ -19,6 +19,7 @@ import {
   CELLS_AO,
   CLASH_AO,
   contentsAo,
+  EARLIER_AO,
   KEEP_LOOK_AO,
   LINES_AO,
   LISTS_AO,
@@ -401,7 +402,7 @@ export function renderReadme(facts: ReadmeFacts): string {
         ? [MOVES_AO, REWRITE_AO]
         : [MOVES, REWRITE]
       : []),
-    EARLIER,
+    ao ? EARLIER_AO : EARLIER,
     ...(ao ? [CLASH_AO] : []),
     ...attachLines(facts),
     ...faceLines(facts),

@@ -36,7 +36,7 @@ export const TAGS_AO =
  * (styles/builtins.ts), and the receipt says how it draws.
  */
 export const KEEP_LOOK_AO =
-  "Keep the document's look unless the user asks otherwise or wants it fixed: a new line looks like the nearest of its kind or the line [like {anchor}] names, a new table like the one above; a new section or row carries all its siblings carry.";
+  "Keep the document's look: a new line looks like the nearest of its kind or the line [like {anchor}] names, a new table like the one above; a new section or row carries all its siblings carry.";
 /**
  * A new document made for another reader than its source's: the look's exception the guide allows. Said only while
  * the body holds no text (readme.ts), so a document being written reads it and no other guide pays for it. A save
@@ -99,18 +99,21 @@ export function contentsAo(shown: readonly ContentsShown[]): string[] {
 /**
  * A request that half applies leaves a file that contradicts itself: a clash the file's own rule settles is written as
  * the rule settles it, and only an open choice waits for the user's answer. A required field left on its placeholder
- * is a form the user cannot send.
+ * is a form the user cannot send, and a placeholder written into text that prints goes out on paper.
  */
 export const CLASH_AO =
-  "Where the file's rule settles a clash with the request, write its answer and say why; where the choice is open, leave that part out and ask. No required field keeps its placeholder.";
+  "Where the file's rule settles a clash with the request, write its answer and say why; where the choice is open, leave that part out and ask. No required field keeps its placeholder; text to print or send gets none unasked (TBC, XX): leave it blank, say so.";
+/** A document of a kind with an earlier one (readme.ts EARLIER); a template made from a finished one keeps no value. */
+export const EARLIER_AO =
+  "A document that follows an earlier one of its kind keeps that one's headings, order and standing wording; a template made from one turns its values, names too, into prompts.";
 
 /** The agentic office's save, said once in place of the closing: no claim, no turn; each receipt names ao undo. */
 export const AO_SAVE: readonly string[] = [
-  "ao save <file> names each line it cannot write, why, and what to write instead, and writes the rest unless one holds them back.",
+  "ao save <file> writes every line it can, unless one it cannot holds the rest back.",
   "A save lays the folder out again: read just the files its receipt names, never ao open.",
   // Said here, where a model reads it, so a new document made from this one leaves this file as it is.
   "A new document in this one's look, this file left as is: ao new <new.docx> --like <file>.",
-  "Your reply is about the document, never about the folder or the save.",
+  "Your reply is about the document, not the folder or the save.",
 ];
 
 /** What turned tracking on (FolderSwitches.trackedBy). */
