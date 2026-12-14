@@ -52,7 +52,8 @@ interface Row {
   readonly text: string;
 }
 
-const ALIGNS: Readonly<Record<string, Spacing["align"]>> = {
+/** The alignment words a line says, by the alignment each sets; a cell paragraph's [ ] takes them too. */
+export const ALIGNS: Readonly<Record<string, Spacing["align"]>> = {
   centered: "center",
   "right-aligned": "right",
   justified: "justify",

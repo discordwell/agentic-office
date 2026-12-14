@@ -32,7 +32,7 @@ export interface LineContext {
   /** Each text block's and table's faces, where lines show hand-set faces (faces.ts). */
   readonly faces?: ReadonlyMap<AnchorId, LineFaces>;
   /**
-   * Each text block's own indent and tab words, where lines show them; with it, a row shows each cell paragraph's
+   * Each text block's own look words, where lines show them; with it, a row shows each cell paragraph's
    * anchor but its cell's first, and its words in [ ].
    */
   readonly paraLooks?: ReadonlyMap<AnchorId, readonly string[]>;
@@ -187,8 +187,8 @@ function placeOf(
 }
 
 /**
- * A cell paragraph after its cell's first behind its {anchor}, and its own indent and tab words in [ ]; the cell's
- * first paragraph has its cell's fill first there.
+ * A cell paragraph after its cell's first behind its {anchor}, and its own indent, tab and alignment words in [ ]; the
+ * cell's first paragraph has its cell's fill first there.
  */
 function partHead(
   anchor: AnchorId,

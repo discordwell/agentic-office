@@ -43,7 +43,7 @@ import {
 import { dateForms, type DateForm } from "../../../core/constructs/index.ts";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
-import { alignOf, ownLookWords, type SpacingLook } from "./look-words.ts";
+import { alignOf, ownAlignWord, ownLookWords, type SpacingLook } from "./look-words.ts";
 import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
 import { shownLanguages } from "./properties.ts";
@@ -86,7 +86,10 @@ export interface FolderSource {
   readonly properties?: Partial<Record<FileProperty | "language", string>>;
   /** Each table of contents of the body: current, out of date or left as it is, where lines show their faces. */
   readonly contents?: readonly ContentsShown[];
-  /** Each text block's own indent and tab stops in look words, where faces show; one with none is absent. */
+  /**
+   * Each text block's own look words (a cell paragraph's indent, tabs and alignment), where faces show; one with none
+   * is absent.
+   */
   readonly paraLooks?: ReadonlyMap<AnchorId, readonly string[]>;
   /** Each table cell's own fill, upper-case hex, by the cell's anchor, where faces show; one with none is absent. */
   readonly cellFills?: ReadonlyMap<AnchorId, string>;
@@ -139,18 +142,23 @@ function ownParaWords(n: Named, para: WPara): string[] {
 
 /**
  * A text block's own indent and tab words into `into`, where faces show; with its style's look, a body line's
- * own spacing, alignment, border and fill words too.
+ * own spacing, alignment, border and fill words too, and a cell paragraph's own alignment where its style gives another,
+ * the one of them a cell's [ ] takes (parse/line.ts).
  */
 function ownLooksInto(
   into: Map<AnchorId, readonly string[]>,
   anchor: AnchorId,
   named: Named | undefined,
   para: WPara,
-  style: StyleLook | undefined,
+  style: StyleLook | { readonly cellAlign: string },
 ): void {
+  const own: (string | null)[] =
+    "cellAlign" in style
+      ? [ownAlignWord(para.para, style.cellAlign)]
+      : ownLookWords(para.para, style);
   const words = [
     ...(named === undefined ? [] : ownParaWords(named, para)),
-    ...(style === undefined ? [] : ownLookWords(para.para, style)),
+    ...own.filter((w): w is string => w !== null),
   ];
   if (words.length > 0) into.set(anchor, words);
 }
@@ -302,7 +310,8 @@ export function folderSource(
       if (face !== null) {
         inlines.set(b.anchor, face.inline);
         faces.set(b.anchor, face.style);
-        ownLooksInto(paraLooks, b.anchor, named, source.para, style);
+        const look = style ?? { cellAlign: alignOf(styleParaProps(sheet, id).align ?? "left") };
+        ownLooksInto(paraLooks, b.anchor, named, source.para, look);
       }
       const kept = source.para.para.keepNext ?? styleParaProps(sheet, id).keepNext === true;
       if (b.style.toLowerCase() === "caption" && p.blocks[i + 1]?.kind === "table" && !kept)

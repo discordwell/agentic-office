@@ -49,7 +49,7 @@ export function blockContent(p: BlockParts, face?: FaceOf): string {
 export const blockText = (anchor: AnchorId | null, p: BlockParts, face?: FaceOf): string =>
   withAnchor(anchor, blockContent(p, face));
 
-/** A cell paragraph's {anchor} and its own indent and tab words, which ao's row lines print before it. */
+/** A cell paragraph's {anchor} and its own indent, tab and alignment words, which ao's row lines print before it. */
 export interface PartHead {
   readonly id: AnchorId | null;
   readonly look: readonly string[];

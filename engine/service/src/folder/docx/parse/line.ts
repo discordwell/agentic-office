@@ -12,7 +12,7 @@ import {
   tokensMatchText,
   unreadParaWord,
 } from "@agentic-office/contracts/marks";
-import { spacingWord } from "../diff/styles.ts";
+import { ALIGNS, spacingWord } from "../diff/styles.ts";
 
 export interface Marker {
   readonly m: "heading" | "item";
@@ -167,14 +167,18 @@ function anchorHead(h: Head): Head {
   return { ...h, id: anchor[1] as AnchorId, rest: h.rest.slice(anchor[0].length) };
 }
 
+/** An alignment word, as a cell paragraph's [ ] takes it: "centered", "right-aligned" or "justified". */
+const isAlignWord = (w: string): boolean => Object.hasOwn(ALIGNS, w);
+
 /**
- * Leading [look words] of `h.rest` read onto `h`, where it has none yet and every word is an indent or tab word or a
- * cell's fill.
+ * Leading [look words] of `h.rest` read onto `h`, where it has none yet and every word is an indent, tab or alignment
+ * word or a cell's fill.
  */
 function lookHead(h: Head): Head {
   const look = h.look.length === 0 && h.fill === null ? PART_LOOK.exec(h.rest) : null;
   const words = look === null ? [] : (look[1] ?? "").split(" · ");
-  if (look === null || !words.every((w) => isParaLookWord(w) || FILL_WORD.test(w))) return h;
+  const read = (w: string): boolean => isParaLookWord(w) || isAlignWord(w) || FILL_WORD.test(w);
+  if (look === null || !words.every(read)) return h;
   const fill = words.flatMap((w) => FILL_WORD.exec(w)?.[1] ?? []).at(-1) ?? null;
   return {
     ...h,
@@ -210,7 +214,7 @@ interface Cell {
 function cellLookOf(rest: string): string | null {
   const look = PART_LOOK.exec(rest);
   const words = look === null ? [] : (look[1] ?? "").split(" · ");
-  const some = words.some((w) => spacingWord(w, {}) && !FILL_WORD.test(w));
+  const some = words.some((w) => spacingWord(w, {}) && !FILL_WORD.test(w) && !isAlignWord(w));
   return some && words.every((w) => spacingWord(w, {}) || isParaLookWord(w))
     ? (look?.[1] ?? null)
     : null;
@@ -308,11 +312,12 @@ function rowContent(content: string): {
 function cellLookSlip(words: string): Slip {
   const every = words
     .split(" · ")
+    .filter((w) => !isAlignWord(w))
     .map((w) => `cells ${w}`)
     .join(" · ");
   return {
     code: "line_unparsed",
-    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded RRGGBB], and its paragraph's indent and tab stops. To space or rule every cell's paragraph, write [${every}] on the table's ⟦table⟧ line. Or write \\[ for the sign itself.`,
+    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded RRGGBB], and its paragraph's alignment, indent and tab stops. To space or rule every cell's paragraph, write [${every}] on the table's ⟦table⟧ line. Or write \\[ for the sign itself.`,
     instead: null,
   };
 }

@@ -71,17 +71,22 @@ function spaceWords(para: WPara["para"], style: SpacingLook): (string | null)[] 
   ];
 }
 
+/** Its own alignment's word where it differs from its style's, `styleAlign`; null where none does or no word says it. */
+export function ownAlignWord(para: WPara["para"], styleAlign: string): string | null {
+  const align = para.align === undefined ? null : alignOf(para.align);
+  return align === null || align === styleAlign ? null : (ALIGNED[align] ?? null);
+}
+
 /** Its own keep with next, page break, alignment, border and fill. */
 function markWords(para: WPara["para"], style: SpacingLook): (string | null)[] {
   const border = para.borders === undefined ? null : borderOf(para);
   const bordered =
     border !== null && (border.sides !== style.border.sides || border.color !== style.border.color);
-  const align = para.align === undefined ? null : alignOf(para.align);
   const fill = para.fill === undefined || para.fill === "none" ? style.fill : para.fill;
   return [
     para.keepNext === true && !style.keep ? "keep with next" : null,
     para.pageBreak === true && !style.pageBreak ? "page break before" : null,
-    align === null || align === style.align ? null : (ALIGNED[align] ?? null),
+    ownAlignWord(para, style.align),
     bordered ? borderWords(border) : null,
     fill === style.fill ? null : `shaded ${fill}`,
   ];

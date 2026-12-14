@@ -6,12 +6,13 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import { readFace, tokensMatchText, type FaceOf } from "@agentic-office/contracts/marks";
-import type { AnchorId, DocOp, MarkSpan } from "@agentic-office/types";
+import type { AnchorId, DocOp, MarkSpan, SetParagraph } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
 import type { CellPart, Collect } from "./collect.ts";
 import { printFace, shownFaces } from "./faces.ts";
-import { ownLookFields } from "./own-look.ts";
+import { cellLookFields } from "./own-look.ts";
+import { styleSpacing } from "./styles.ts";
 import type { PartHead } from "./line.ts";
 import type { Refusal } from "./problems.ts";
 import { diffText, withTrail } from "./text.ts";
@@ -179,7 +180,7 @@ export function commentCell(
   return at === undefined ? null : { anchor: at };
 }
 
-/** A cell paragraph's own indent and tab words, as its base line and the agent's line give them. */
+/** A cell paragraph's own indent, tab and alignment words, as its base line and the agent's line give them. */
 export interface CellLooks {
   readonly base: readonly (readonly string[])[];
   readonly now: readonly (readonly string[])[];
@@ -294,8 +295,8 @@ const written = (tokens: Part, print: FaceOf): Part =>
 
 /**
  * A new paragraph of the cell, after the last base paragraph paired before it, else before the cell's first. Its
- * operations once made: its indent and tab words where they differ from the paragraph it copies, and a comment on
- * its words, as "@0" (attach.ts newComment).
+ * operations once made: its indent, tab and alignment words where they differ from the paragraph it copies, and a
+ * comment on its words, as "@0" (attach.ts newComment).
  */
 function addPart(
   p: CellPlace,
@@ -314,7 +315,8 @@ function addPart(
     ...(made.fields === undefined ? {} : { fields: made.fields }),
   };
   const before = after === null ? like : null;
-  const fields = words.length === 0 ? {} : ownLookFields(p.looks.base[0] ?? [], words);
+  const fields =
+    words.length === 0 ? {} : cellLookFields(p.looks.base[0] ?? [], words, styleAlign(p, like));
   const at = "@0" as AnchorId;
   const formats: DocOp[] =
     Object.keys(fields).length === 0 ? [] : [{ op: "set_paragraph", anchor: at, ...fields }];
@@ -322,18 +324,25 @@ function addPart(
   return formats;
 }
 
+/** A cell paragraph's style's alignment as styles.md says it, else left: what its alignment word taken off leaves. */
+function styleAlign(p: CellPlace, anchor: AnchorId): NonNullable<SetParagraph["align"]> {
+  const block = p.view.base.blocks.get(anchor)?.block;
+  const style = block !== undefined && "style" in block ? block.style : null;
+  return (style === null ? null : styleSpacing(p.view.base, style)?.align) ?? "left";
+}
+
 /**
- * A paired paragraph's indent and tab words changed: a set_paragraph of them on it. A part written with no head,
- * neither its anchor nor words in [ ], is a cell's text written again and keeps its paragraph's look, unless its words
- * are the base's: then only its look words were taken off, and its own look goes, a hanging indent included.
+ * A paired paragraph's indent, tab and alignment words changed: a set_paragraph of them on it. A part written with no
+ * head, neither its anchor nor words in [ ], is a cell's text written again and keeps its paragraph's look, unless its
+ * words are the base's: then only its look words were taken off, and its own look goes, a hanging indent included.
  */
 function lookPart(p: CellPlace, b: number, n: number, key: number, out: Collect): void {
   const words = p.looks.now[n] ?? [];
   const same = tokensMatchText(p.base[b] ?? []) === tokensMatchText(p.now[n] ?? []);
   if ((p.nowIds[n] ?? null) === null && words.length === 0 && !same) return;
-  const fields = ownLookFields(p.looks.base[b] ?? [], words);
-  if (Object.keys(fields).length === 0) return;
   const anchor = p.ids[b] as AnchorId;
+  const fields = cellLookFields(p.looks.base[b] ?? [], words, styleAlign(p, anchor));
+  if (Object.keys(fields).length === 0) return;
   out.change(key, {
     c: "format",
     anchor,
