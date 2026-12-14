@@ -87,28 +87,29 @@ export function noteEntry(n: NoteLine): NoteEntry {
 export const NOTE_FORMS: readonly string[] = [
   "# Add a note: `on {anchor}: text` puts an icon on that field, black box or note;",
   // A note about particular words marks them, so a reader on screen sees which; an icon alone is for an area.
-  '# `on page 3 "words": text` highlights those words of pages/03.md, its text on the highlight; `underline on ...`',
-  "# underlines them; `icon on ...` puts an icon by them, for an area they name.",
+  '# `on page 3 "words": text` highlights those words of pages/03.md, its text on the mark; `underline on ...`',
+  "# underlines them; `icon on ...` puts an icon by them, for an area.",
   '# `on page 3 after "words": text` marks the place after them, where words went out or go in;',
   "# `on page 3: text` at the top of a page with no words, `on page 3, 40% down: text` lower.",
-  // A pop-up prints nowhere: what the file's reader must see is printed, whatever the file holds.
-  "# Words the file's reader must see (a reason beside a withheld passage, a date to act on, a summary): `printed ` prints it",
-  "# beside what it marks, for pages read on paper, its text never cut to fit. An icon's text shows only on screen,",
-  "# for a review comment to one who opens the file in a viewer. `reply on {anchor}: text` answers a note.",
+  // A pop-up prints nowhere: what the file's reader must see is printed, whatever the file holds. A note copied into a
+  // calendar or a list is read without its page, so it carries what each entry needs.
+  "# A note on a printout, a form or contract to send, or one a reader needs: `printed ` prints it",
+  "# beside what it marks, for pages read on paper, its text never cut to fit. A highlight's or icon's text is a pop-up",
+  "# on screen only. A note's dates or actions to copy each carry their amount and condition; leave out what does not apply.",
   // General advice: a reader finds a finding's notes, or their own, by their colour; red reads as a warning.
-  "# An ink after the first word (`highlight in green `, `icon in red `, `printed in blue `; or purple, orange) says",
+  "# An ink after the first word (`highlight in green `, `printed in blue `; or red, purple, orange) says",
   "# what the note finds or whom it is for; red warns. A note about a figure marks that figure, not its row's label;",
   "# one about a sum or a group marks each part, a line each.",
   // General advice: a note read in a list of comments, away from its page, still says what to change.
   "# A note asking for a change stands alone: names the section, quotes the words, gives the new text.",
   // The words the user gave are the note; what ao adds only frames them.
   "# Words the request gives for a note go in it whole; yours may come before them, never in their place.",
-  "# Change a note of yours by its text, and its ink after its kind when its finding changes; delete its line to",
-  "# remove it. (read only) marks another's.",
+  "# Change a note of yours by its text, its ink after its kind as its finding changes; delete its line to",
+  "# remove it. (read only) marks another's; `reply on {anchor}: text` answers one.",
   '# A save\'s `--author "<name>"` signs new notes as the person you work for.',
   "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT as part of those pages, at a corner, an edge's middle or the",
-  "# centre; `, N pt` sets its size, `, numbered` counts up the number TEXT ends with. Change or delete its line to",
-  "# change or take it out.",
+  "# centre; `, N pt` sets its size, `, numbered` counts up the number TEXT ends with. Edit or delete its line to",
+  "# change or remove it.",
 ];
 
 /**
