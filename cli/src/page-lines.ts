@@ -7,7 +7,7 @@ import { z } from "zod";
 import { plural } from "@agentic-office/contracts/view";
 import { readJson, writeAtomic } from "@agentic-office/host/state";
 import { keptWhole } from "@agentic-office/service/core";
-import { NOTE_WORDS } from "@agentic-office/service/folder";
+import { NOTE_WORDS, PAPERS } from "@agentic-office/service/folder";
 
 export interface PageText {
   readonly page: number;
@@ -77,6 +77,24 @@ export function bodyFeetOf(pages: readonly PageText[]): (number | null)[] {
   });
 }
 
+/**
+ * Each page's step from one body line to the next, as a share of the page's height: the median gap between the feet
+ * of its lines one under another; null where fewer than two lie so.
+ */
+export function bodyStepsOf(pages: readonly PageText[]): (number | null)[] {
+  const flags = bodyFlags(pages);
+  return pages.map((p, i) => {
+    const feet = (p.feet ?? []).filter((_, k) => flags[i]?.[k] === true).sort((a, b) => a - b);
+    // Cells of one row share a foot.
+    const gaps = feet
+      .slice(1)
+      .map((f, k) => f - (feet[k] ?? f))
+      .filter((g) => g > 0.002)
+      .sort((a, b) => a - b);
+    return gaps[Math.floor(gaps.length / 2)] ?? null;
+  });
+}
+
 /** A folder body line: its anchor and words, and for a table's row, its table and whether its first row repeats. */
 export interface BodyLine {
   readonly anchor: string;
@@ -90,12 +108,75 @@ export interface BodyLine {
   readonly item?: true;
   /** A line of a page or section break alone, which draws no words. */
   readonly breaks?: true;
+  /** Its own or its style's page break before. */
+  readonly pageBreak?: true;
+  /** Where its space before and after is set: `its line's own [6 pt after]`, or its style's line in styles.md. */
+  readonly spacing?: string;
+  /**
+   * A line a section ends with, its ⟦section break⟧ or the body's last: how far down a page that section's text may
+   * run, as a share of the page's height.
+   */
+  readonly foot?: number;
 }
 
 /** A table line's words that keep the table whole on one page (folder/docx/render/table-look.ts). */
 const WHOLE = ["kept on one page", "cells keep with next"];
 /** A line that holds only page and section breaks. */
 const BREAK = /^(?:⟦(?:page break|section break · [^⟧]*)⟧)+$/u;
+/** The body's last line, which holds the last section's page setup and no anchor. */
+const END = /^\[([^\]]*)\] ⟦end of the document⟧$/u;
+
+/**
+ * How far down a page its text may run, as a share of the page's height, from a section's page setup as its line
+ * shows it: "A4 portrait" or "595.3 × 841.9 pt portrait", and "margins 72 pt" or "margins … pt bottom …".
+ */
+function textFoot(look: readonly string[]): number | undefined {
+  const paper = look.map((w) => /^(.+) (portrait|landscape)$/u.exec(w)).find((m) => m !== null);
+  const size = /^([\d.]+) × ([\d.]+) pt$/u.exec(paper?.[1] ?? "");
+  const named = PAPERS.find(([name]) => name === paper?.[1]);
+  const height =
+    size !== null
+      ? Number(size[2])
+      : named === undefined
+        ? NaN
+        : (paper?.[2] === "landscape" ? named[1] : named[2]) / 20;
+  const margins = look.find((w) => w.startsWith("margins ")) ?? "";
+  const bottom = Number(
+    /^margins ([\d.]+) pt$|([\d.]+) pt bottom/u.exec(margins)?.slice(1).find(Boolean),
+  );
+  const foot = (height - bottom) / height;
+  return Number.isFinite(foot) && foot > 0 ? foot : undefined;
+}
+
+/** A styles.md line's spacing words, which a save reads back (folder/docx/render/styles.ts). */
+const SPACING = /^[\d.]+ pt (?:before|after)$/u;
+
+interface StyleRow {
+  readonly breaks: boolean;
+  /** The line by its key, its style's name and spacing: `the "no marker" line of styles.md (Normal · 6 pt after)`. */
+  readonly said: string;
+  readonly spaced: boolean;
+}
+
+/** Each styles.md line by its key ("#", "no marker", "[Caption]"). */
+function styleRows(text: string): Map<string, StyleRow> {
+  const out = new Map<string, StyleRow>();
+  for (const l of text.split("\n")) {
+    const m = /^(\[[^\]]+\]|#{1,9}|-|no marker) +(.+)$/u.exec(l);
+    if (m === null) continue;
+    const key = m[1] ?? "";
+    const items = (m[2] ?? "").split(" · ");
+    const spacing = items.filter((w) => SPACING.test(w));
+    // A [tag] line names its style; a marker's line names it first.
+    const words = [...(key.startsWith("[") ? [] : [items[0] ?? ""]), ...spacing].join(" · ");
+    out.set(key, {
+      breaks: items.includes("page break before"),
+      said: `the "${key}" line of styles.md (${words})`,
+      spaced: spacing.length > 0,
+    });
+  }
+  return out;
+}
 
 /** A ⟦table⟧ line's table, and whether its first row repeats on each page; null for any other line. */
 function tableOf(anchor: string, rest: string): { table: string; repeats: boolean } | null {
@@ -115,15 +196,25 @@ export function folderLines(folder: string): BodyLine[] {
           .sort()
           .map((f) => join(dir, f))
       : [];
-  return bodyLinesIn(files.map((f) => readFileSync(f, "utf8")));
+  const styles = join(folder, "styles.md");
+  return bodyLinesIn(
+    files.map((f) => readFileSync(f, "utf8")),
+    existsSync(styles) ? readFileSync(styles, "utf8") : "",
+  );
 }
 
-/** The body lines of the folder's body files' texts, in their order. */
-export function bodyLinesIn(texts: readonly string[]): BodyLine[] {
+/** The body lines of the folder's body files' texts, in their order; `styles`: styles.md's text. */
+export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
   const out: BodyLine[] = [];
+  const rows = styleRows(styles);
   let table: { table: string; repeats: boolean } | null = null;
   for (const text of texts)
     for (const l of text.split("\n")) {
+      const end = END.exec(l);
+      const last = out.at(-1);
+      // The body's last line ends the last section, unless a section break ends the body.
+      if (end !== null && last !== undefined && last.foot === undefined)
+        out[out.length - 1] = withFoot(last, (end[1] ?? "").split(" · "));
       const m = /^\{([0-9a-z]{6})\} ?(.*)$/u.exec(l);
       if (m === null) continue;
       const anchor = m[1] ?? "";
@@ -142,7 +233,7 @@ export function bodyLinesIn(texts: readonly string[]): BodyLine[] {
         table?.table === anchor && !goesOn
           ? { table: { whole: WHOLE.some((w) => look.includes(w)) } }
           : {};
-      out.push({
+      const line: BodyLine = {
         anchor,
         words,
         ...(row === null ? {} : { row }),
@@ -150,9 +241,43 @@ export function bodyLinesIn(texts: readonly string[]): BodyLine[] {
         ...heading,
         ...item,
         ...breaks,
-      });
+        ...(goesOn || row !== null ? {} : styleFacts(rows, look, rest)),
+      };
+      out.push(/⟦section break · /u.test(rest) ? withFoot(line, look) : line);
     }
   return out;
+}
+
+/**
+ * A paragraph's page break before and where its spacing is set, from its [ ] words (`look`) and its style's line,
+ * the style its [ ] names first, else its marker's.
+ */
+function styleFacts(
+  rows: ReadonlyMap<string, StyleRow>,
+  look: readonly string[],
+  rest: string,
+): Pick<BodyLine, "pageBreak" | "spacing"> {
+  const marker = /^(#{1,9}) /u.exec(rest)?.[1] ?? (/^ *- /u.test(rest) ? "-" : "no marker");
+  const style = rows.get(`[${look[0] ?? ""}]`) ?? rows.get(marker);
+  const own = look.filter((w) => SPACING.test(w));
+  const spacing =
+    own.length > 0
+      ? `its line's own [${own.join(" · ")}]`
+      : style?.spaced === true
+        ? style.said
+        : undefined;
+  return {
+    ...(look.includes("page break before") || style?.breaks === true
+      ? { pageBreak: true as const }
+      : {}),
+    ...(spacing === undefined ? {} : { spacing }),
+  };
+}
+
+/** The line given the text foot of the section it ends, where its page setup words give one. */
+function withFoot(line: BodyLine, look: readonly string[]): BodyLine {
+  const foot = textFoot(look);
+  return foot === undefined ? line : { ...line, foot };
 }
 
 /** A page number as a drawn line ends with one, its words made plain: digits, roman numerals or a letter. */
@@ -405,6 +530,72 @@ export function strandedTails(
   });
 }
 
+/** A page whose text ends a section with at most this many lines of room left in ao's layout is named. */
+const SPARE = 2;
+
+/** A page or section break line that starts a new page: not a continuous or next-column section break. */
+const breaksPage = (l: BodyLine): boolean => l.breaks === true && /\bpage\b/u.test(l.words);
+
+/** Whether the line at `k` opens a page: its page break before, a page break line before it, or the body's start. */
+function opensPage(lines: readonly BodyLine[], k: number): boolean {
+  if (lines[k]?.pageBreak === true) return true;
+  const before = lines.slice(0, k).findLast((l) => l.words !== "");
+  return before === undefined || breaksPage(before);
+}
+
+/** What the text after the line at `k` ends at, a new page after it; null where the text runs on. */
+function endAfter(lines: readonly BodyLine[], k: number): string | null {
+  const next = lines.slice(k + 1).find((l) => l.words !== "");
+  if (next === undefined) return "the document's end";
+  if (next.heading === true && next.pageBreak === true)
+    return "the next heading, which starts a new page";
+  return breaksPage(next) || next.pageBreak === true ? "a page break" : null;
+}
+
+/**
+ * Each page whose text ends a section run on from an earlier page, before the document's end, a page break or a
+ * heading that starts a new page, with at most SPARE lines of room left: Word sets text a little longer than ao's
+ * layout and can carry the section's last entry onto a page of its own. `ends`: each page's last body line; `feet` and
+ * `steps`: how far down each page its text runs and its step from line to line; `named`: pages a note names already.
+ */
+export function fullEnds(
+  pages: readonly number[],
+  spans: readonly (PageSpan | null)[],
+  lines: readonly BodyLine[],
+  ends: readonly string[],
+  room: { readonly feet: readonly (number | null)[]; readonly steps: readonly (number | null)[] },
+  named: ReadonlySet<number>,
+): string[] {
+  return spans.flatMap((s, i) => {
+    const prev = spans[i - 1];
+    const page = pages[i] ?? 0;
+    const foot = room.feet[i] ?? null;
+    const step = room.steps[i] ?? null;
+    if (s === null || prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
+    if (foot === null || step === null || named.has(page) || opensPage(lines, s.first)) return [];
+    // The page's last drawn line ends its folder line: the paragraph does not run on.
+    const last = lines[s.last];
+    const tail = norm(ends[i] ?? "")
+      .split(" ")
+      .slice(-5)
+      .join(" ");
+    if (last === undefined || tail === "" || !last.words.endsWith(tail)) return [];
+    const after = endAfter(lines, s.last);
+    const text = lines.slice(s.last).find((l) => l.foot !== undefined)?.foot;
+    if (after === null || text === undefined) return [];
+    const left = (text - foot) / step;
+    if (left > SPARE) return [];
+    const head = lines.findLast((l, k) => k <= s.last && l.heading === true);
+    const fix =
+      last.spacing === undefined
+        ? `make room on page ${page}: cut or condense the section by a line or two`
+        : `make room on page ${page} in one line: less space before or after its paragraphs, on ${last.spacing}`;
+    return [
+      `page ${page}: it ends ${head === undefined ? "a section" : `the section {${head.anchor}}`} before ${after}, with ${left < 1 ? "less than a line" : `about ${plural(Math.round(left), "line")}`} of room left in ao's layout; Word sets text a little longer and may carry its last entry, {${last.anchor}}, onto a page of its own: ${fix}.`,
+    ];
+  });
+}
+
 /** A table's row anchors, in order: a row's {anchor}+ lines are its own. */
 export const rowsIn = (lines: readonly BodyLine[], table: string): string[] => [
   ...new Set(lines.flatMap((l) => (l.row?.table === table ? [l.anchor] : []))),
@@ -479,12 +670,16 @@ export interface WordPages {
 }
 export const NO_PAGES: WordPages = { anchors: [], breaks: [] };
 
-/** `body`: each drawn page's words, `pages` its number, `feet` how far down each runs. */
+/**
+ * `body`: each drawn page's words, `pages` its number, `feet` how far down each runs and `steps` its step from one
+ * line to the next.
+ */
 export function wordPages(
   body: readonly (readonly string[])[],
   pages: readonly number[],
   folder: string,
   feet: readonly (number | null)[] = [],
+  steps: readonly (number | null)[] = [],
 ): WordPages {
   const lines = folderLines(folder);
   const spans = pageSpans(body, lines);
@@ -499,8 +694,9 @@ export function wordPages(
     tables.flatMap((t) => [...t.matchAll(/\bpage (\d+)\b/gu)].map((m) => Number(m[1]))),
   );
   const drawn = body.map((b) => b.length);
-  return {
-    anchors: pageAnchors(body, lines),
-    breaks: [...tables, ...strandedTails(pages, spans, lines, drawn, named)],
-  };
+  const tails = strandedTails(pages, spans, lines, drawn, named);
+  const tailed = tails.map((t) => Number(/^page (\d+):/u.exec(t)?.[1]));
+  const ends = body.map((b) => b.at(-1) ?? "");
+  const full = fullEnds(pages, spans, lines, ends, { feet, steps }, new Set([...named, ...tailed]));
+  return { anchors: pageAnchors(body, lines), breaks: [...tables, ...tails, ...full] };
 }
