@@ -14,6 +14,7 @@ import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
 import { numberedComments } from "./attach.ts";
 import { bodyUnits, markerDefaults } from "./body.ts";
 import { facesOf } from "./faces.ts";
+import { pendingOf } from "./holds.ts";
 import { factsOf, rowContent, type LineContext } from "./lines.ts";
 import { drawnParts, noteCounts, renderHeaderFooter, renderNotes } from "./notes.ts";
 import type { Properties } from "./properties.ts";
@@ -126,6 +127,7 @@ export function renderFolder(
     closing: sw.closing,
     voice: sw.voice,
     trackedBy: sw.trackedBy,
+    changes: pendingOf([...blocks.values()].map((b) => b.block)),
     cites: sw.cites === true,
     dates: src.dates ?? [],
     sections: src.sections !== undefined,

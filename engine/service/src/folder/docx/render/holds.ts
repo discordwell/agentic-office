@@ -27,7 +27,7 @@ const count = <B extends ProjectedBlock>(blocks: readonly B[], test: (b: B) => b
   blocks.filter(test).length;
 const construct = (c: string) => (b: ProjectedBlock) => b.kind === "opaque" && b.construct === c;
 
-/** Every pending change the body lists, once each: text blocks', rows' and cells', by key. */
+/** Every pending change the blocks list, once each: text blocks', rows' and cells', by key. */
 export function pendingOf(body: readonly ProjectedBlock[]): PendingChange[] {
   const all = body.flatMap((b): readonly PendingChange[] => {
     if ("text" in b) return b.pending;

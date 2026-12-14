@@ -76,11 +76,11 @@ export const UNTHREAD_AO =
 /**
  * A file that goes out with a comment in it must be cleaned by hand first, so a point for the user goes in the reply,
  * and the place gets the likeliest answer (CLASH_AO); a comment at a place is for a draft its author reviews, tracked
- * edits, or a request that asks for comments. No clause sends a point to a comment ahead of the rule for a file that
- * goes out.
+ * edits (in the tracked state), or a request that asks for comments. No clause sends a point to a comment ahead of the
+ * rule for a file that goes out.
  */
-export const POINT_AO =
-  "Points for the user go in your reply; a file to sign, approve, send or print keeps no comment of yours; else comment in the file only if asked, with tracked edits or on a draft for review.";
+export const pointAo = (tracked: boolean): string =>
+  `Points for the user go in your reply; a file to sign, approve, send or print keeps no comment of yours; else comment in the file only if asked${tracked ? ", with tracked edits" : ""} or on a draft for review.`;
 
 /**
  * Where the body holds a table of contents (core/contents): whether ao keeps it (ao/contents.ts) and it shows its
@@ -135,7 +135,10 @@ const BY: Readonly<Record<string, string>> = {
   asked: ", as --track asked",
 };
 
-export const aoModeLine = (view: ViewContext, by?: string): string =>
+/** Outside the tracked state, only the one switch a request for tracked changes needs. */
+export const aoModeLine = (view: ViewContext, tracked: boolean, by?: string): string =>
   view.mode === "tracked"
     ? `Tracked changes on${BY[by ?? ""] ?? ""}: ao save records your edits as "${view.viewer.author}".`
-    : `Tracked changes off: ao save --track tracks edits, --author "Name" names them.`;
+    : tracked
+      ? `Tracked changes off: ao save --track tracks edits, --author "Name" names them.`
+      : "Asked for tracked changes or a redline: ao save --track.";
