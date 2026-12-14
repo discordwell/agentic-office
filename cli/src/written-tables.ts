@@ -1,9 +1,9 @@
 // What ao look says of the cells a session wrote into a Word file's tables, read from the file as the session first
 // laid it out (its seed) and as it is now: a column of figures it wrote that are not set right while their widths
-// differ, so their digits do not line up; and a total row whose bold label sets it apart and whose figures it wrote are
-// not bold. A cell's text the seed's table holds in the same column is the document's, and a table the seed lacks is
-// the save's own finish (core/ops/table-finish.ts): neither is named, so a table's look as the document has it is never
-// noted.
+// differ, so their digits do not line up; a total row whose bold label sets it apart and whose figures it wrote are not
+// bold; and a cell whose paragraphs it wrote run on with no space between them. A cell's text the seed's table holds in
+// the same column is the document's, and a table the seed lacks is the save's own finish (core/ops/table-finish.ts):
+// neither is named, so a table's look as the document has it is never noted.
 import {
   DEFAULT_LIMITS,
   figureColumns,
@@ -25,6 +25,10 @@ interface Para {
   readonly text: string;
   readonly align: "right" | "center" | "left";
   readonly bold: boolean;
+  /** Its space before and after, in points: its own, else its style's. */
+  readonly before: number;
+  readonly after: number;
+  readonly list: boolean;
 }
 interface Cell {
   /** Its first grid column, from 0. */
@@ -68,6 +72,9 @@ function paraOf(p: WPara, table: string | null, wdoc: WDoc): Para {
     text: shown.text.trim(),
     align: Object.hasOwn(ALIGN, look.align ?? "") ? (ALIGN[look.align ?? ""] ?? "left") : "left",
     bold: words.length > 0 && words.every((t) => t.marks.includes("b")),
+    before: (look.before ?? 0) / 20,
+    after: (look.after ?? 0) / 20,
+    list: p.numPr !== null,
   };
 }
 
@@ -148,6 +155,8 @@ function seedTables(now: readonly Table[], was: readonly Table[]): (Table | null
 
 /** A column of figures is noted when the session wrote at least this many of them not set right. */
 const FIGURES = 3;
+/** A paragraph of at least this many words is prose; shorter ones run on as an address's lines or a list's. */
+const PROSE = 8;
 
 const cellAt = (row: Row | undefined, k: number): Cell | undefined =>
   row?.find((c) => c.column === k);
@@ -238,6 +247,24 @@ function figuresNote(t: Table, written: ReadonlySet<Cell>, named: Named): string
   return parts.length === 0 ? null : `${named.table}: ${parts.join("; ")}.`;
 }
 
+/** Whether a cell holds two paragraphs of prose the session wrote with no space between them. */
+function runsOn(c: Cell, fresh: (text: string) => boolean): boolean {
+  const prose = (p: Para | undefined): p is Para =>
+    p !== undefined && !p.list && p.text.split(/\s+/u).length >= PROSE && fresh(p.text);
+  return c.paras.some((a, i) => {
+    const b = c.paras[i + 1];
+    return prose(a) && prose(b) && a.after + b.before === 0;
+  });
+}
+
+/** The note on a table's cells whose paragraphs the session wrote run on, or null. */
+function runOnNote(now: Table, was: Table, named: Named): string | null {
+  const old = new Set(was.flat().flatMap((c) => c.paras.map((p) => p.text)));
+  const row = now.findIndex((r) => r.some((c) => runsOn(c, (text) => !old.has(text))));
+  if (row < 0) return null;
+  return `${named.table}: cells this session wrote hold paragraphs with no space between them, as in its row${named.row(row)}: [cells 6 pt after] in its ⟦table⟧ line's [ ] spaces every cell's paragraphs.`;
+}
+
 interface Named {
   /** "table {abc123}", or "table 2" where the folder does not show it. */
   readonly table: string;
@@ -256,8 +283,8 @@ function namedBy(lines: readonly BodyLine[], k: number, rows: number): Named {
 }
 
 /**
- * The look's notes on the tables of `now` the session wrote into since `seed`, one a table for its figures; none
- * without a seed. `lines`: the folder's body lines, which name each table by its anchor.
+ * The look's notes on the tables of `now` the session wrote into since `seed`, one a table for its figures and one for
+ * its run-on paragraphs; none without a seed. `lines`: the folder's body lines, which name each table by its anchor.
  */
 export function writtenTableNotes(
   seed: Uint8Array | null,
@@ -273,6 +300,6 @@ export function writtenTableNotes(
     if (old === null || old === undefined) return [];
     const named = namedBy(lines, k, t.length);
     const written = writtenCells(t, old);
-    return [figuresNote(t, written, named)].filter((n) => n !== null);
+    return [figuresNote(t, written, named), runOnNote(t, old, named)].filter((n) => n !== null);
   });
 }
