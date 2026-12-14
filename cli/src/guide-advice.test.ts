@@ -23,14 +23,12 @@ async function guide(name: string): Promise<string> {
 }
 
 describe("the Word guide", () => {
-  it("sends points for the user to the reply, keeps none in a file that goes out, and comments only where asked, with tracked edits or under review", async () => {
+  it("sends points for the user to the reply, keeps none in a file that goes out, and comments only where asked or under review", async () => {
     const text = await guide("Memo.docx");
     expect({
       reply: /Points for the user go in your reply/u.test(text),
       out: /a file to sign, approve, send or print keeps no comment of yours/u.test(text),
-      draft: /comment in the file only if asked, with tracked edits or on a draft for review/u.test(
-        text,
-      ),
+      draft: /comment in the file only if asked or on a draft for review/u.test(text),
       atPlace: /gets a comment there too/u.test(text),
     }).toEqual({ reply: true, out: true, draft: true, atPlace: false });
   });
