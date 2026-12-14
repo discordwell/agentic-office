@@ -7,7 +7,7 @@
 import type { Box, Emu, PieceSlots } from "@agentic-office/types";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type SpSpec } from "../xml.ts";
-import { onDark, textOn, type Paint } from "../paint.ts";
+import { inkOn, onDark, textOn, type Paint } from "../paint.ts";
 import { cardSpec, chipOnly, SIDE_GAP, sideSpec, type Frame, type Look } from "./card.ts";
 import { chip, decorOf, type DecorKit } from "./decor.ts";
 import { box, cellsOf, gapOf, shapeOf } from "./grid.ts";
@@ -177,9 +177,21 @@ function cards(
   );
 }
 
+/** The look with its figure and heading in the tone's inks only where they read on the card at their sizes (inkOn). */
+function readable(pen: Pen, look: Look): Look {
+  const [w, slide] = [pen.c.w, pen.c.at.slide.slide];
+  const heading = pt(BASE.heading, look.k);
+  const tone = {
+    ...look.tone,
+    strong: inkOn(w, slide, look.tone.strong, look.fill, heading, true),
+    stat: inkOn(w, slide, look.tone.stat, look.fill, look.statPt, true),
+  };
+  return { ...look, tone };
+}
+
 /** Card i of a part in its cell, with its side heading and decor; with `fill`, its words centred down it. */
 function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box, fill: boolean): void {
-  const look = s.looks[i] as Look;
+  const look = readable(pen, s.looks[i] as Look);
   if (chipOnly(q.s, q.slots)) {
     const at = { x: cell.x, y: cell.y, most: cell.w };
     pen.front.push(...chip(kitOf(pen, null, q.slots), q.slots, look, at));

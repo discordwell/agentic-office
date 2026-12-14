@@ -1,7 +1,8 @@
 // Words a save colours because of the fill they sit on take the slide's text or background colour, whichever has the
 // higher contrast on that fill, as a header a workbook save fills does: a badge's pill and an accent card on a dark
 // slide in a deck whose second colour is a mid orange (white on it is 2.8 to 1, the deck's dark text 5.6), and a new
-// table's header in a deck whose first colour is a pale amber (white 1.7 to 1).
+// table's header in a deck whose first colour is a pale amber (white 1.7 to 1). An accent the composer gives words for
+// emphasis, such as a dark card's figure, keeps its colour only where it reads on the card at the words' size.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -24,8 +25,8 @@ async function deckWith(
   for (const [slot, rgb] of Object.entries(colours))
     text = text.replace(new RegExp(`\\b${slot} [0-9A-F]{6}\\b`, "u"), `${slot} ${rgb}`);
   writeFileSync(theme, text);
-  const first = await ao("save", file);
-  if (first.exit !== 0) throw new Error(first.text);
+  const first = Object.keys(colours).length === 0 ? null : await ao("save", file);
+  if (first !== null && first.exit !== 0) throw new Error(first.text);
   slides.forEach((s, i) => writeFileSync(join(`${file}.ao`, `slides/01${"abc"[i] ?? "z"}.md`), s));
   const second = await ao("save", file);
   if (second.exit !== 0) throw new Error(second.text);
@@ -100,5 +101,44 @@ describe("words a save draws on a fill", () => {
     const styles = partsText(file, /^\/ppt\/tableStyles\d*\.xml$/u);
     const head = /<a:firstRow><a:tcTxStyle\b[^>]*>(.*?)<\/a:tcTxStyle>/u.exec(styles)?.[1] ?? "";
     expect(/<a:schemeClr val="(\w+)"\/>$/u.exec(head)?.[1]).toBe("dk1");
+  });
+});
+
+/** Office's theme's colours, and a theme of warm browns whose second colour is a dark teal. */
+const OFFICE = {
+  dk1: "000000",
+  lt1: "FFFFFF",
+  dk2: "44546A",
+  lt2: "E7E6E6",
+  accent1: "4472C4",
+  accent2: "ED7D31",
+};
+const BROWNS = {
+  dk1: "262222",
+  dk2: "3A2E2A",
+  lt2: "F5EEE8",
+  accent1: "A63D2A",
+  accent2: "2F6F8F",
+};
+
+const FUND = [
+  '# slide · layout "Title and Content"',
+  "title: The kite fund",
+  "content: pieces · row",
+  "- stat: 41%\n  text: of kites sold online\n  tone: dark",
+  "- stat: 9\n  text: shops that stock them",
+  "",
+].join("\n");
+
+// A dark card is filled tx2 and sets its figure, 28 pt or more in bold, in accent2: kept at 3 to 1 or more (WCAG 2's
+// least for large text), else the ink textOn picks on tx2, bg1 in each theme here (lt1 on dk2 7.7 and 13.1).
+describe("an accent the composer gives a dark card's figure", () => {
+  it.each([
+    ["Office's theme, accent2 on dk2 2.8 to 1", OFFICE, "bg1"],
+    ["a theme of warm browns, 2.4 to 1", BROWNS, "bg1"],
+    ["the starter's theme, 5.1 to 1", {}, "accent2"],
+  ])("keeps its colour only where it reads on the card: %s", async (_name, colours, ink) => {
+    const file = await deckWith(colours, [FUND]);
+    expect(inksOf(file, "41%")).toEqual([ink]);
   });
 });

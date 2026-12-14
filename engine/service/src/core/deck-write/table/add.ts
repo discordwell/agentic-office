@@ -11,6 +11,7 @@ import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { masterOf } from "../../pml/index.ts";
 import { A, P } from "../../pml/xml.ts";
 import { deletePiece } from "../delete.ts";
+import { inkOn, type Paint } from "../shapes/paint.ts";
 import { wrongUnit } from "../target.ts";
 import { clearOf, crowdedBy, placeOf, type Placed } from "../content-area.ts";
 import { unitAt } from "../units.ts";
@@ -54,7 +55,11 @@ export interface TableMarks {
   readonly badgePt: number;
 }
 
-function markOf(m: TableMarks | null, r: number, c: number): CellMark | undefined {
+function markOf(
+  m: (TableMarks & { readonly badgeInk: Paint }) | null,
+  r: number,
+  c: number,
+): CellMark | undefined {
   if (m === null) return undefined;
   const head = (m.column === c && r === 0) || (m.row === r && c === 0);
   const body = m.column === c || m.row === r;
@@ -63,6 +68,7 @@ function markOf(m: TableMarks | null, r: number, c: number): CellMark | undefine
     emphasis: head ? "head" : body ? "body" : null,
     badge: head ? m.badge : null,
     badgePt: m.badgePt,
+    badgeInk: m.badgeInk,
   };
 }
 
@@ -76,6 +82,7 @@ interface Cells {
 /** Each row's cells as XML with their plain text, or the refusal one earns. */
 function cellsOf(
   w: DeckWork,
+  target: Placed,
   a: string,
   op: NewTable,
   look: TableLook,
@@ -83,6 +90,21 @@ function cellsOf(
   index: number,
 ): Cells | RefusalReason {
   const right = numberColumns(op.rows, op.header).map((n) => n && look.figuresRight);
+  // The head's badge in accent2 on its tx2 fill (cells.ts), where that reads.
+  const inked =
+    marks === null
+      ? null
+      : {
+          ...marks,
+          badgeInk: inkOn(
+            w,
+            target.slide.slide,
+            { ref: "accent2" },
+            { ref: "tx2" },
+            marks.badgePt,
+            true,
+          ),
+        };
   const xml: string[][] = [];
   const text: string[][] = [];
   const badged: boolean[][] = [];
@@ -96,7 +118,7 @@ function cellsOf(
     text.push([]);
     badged.push([]);
     for (const [c, t] of row.entries()) {
-      const mark = markOf(marks, r, c);
+      const mark = markOf(inked, r, c);
       badged.at(-1)?.push(mark?.badge != null);
       const spec = {
         text: t,
@@ -185,7 +207,7 @@ export function measureTable(
   const a = prefixFor(t, A);
   if (p === null || a === null) return fault(`prefixes of ${part}`);
   const look = tableLook(w, target.slide.slide, op.header);
-  const cells = cellsOf(w, `${a}:`, op, look, marks, index);
+  const cells = cellsOf(w, target, `${a}:`, op, look, marks, index);
   if ("code" in cells) return cells;
   const prefixes = { p: `${p}:`, a: `${a}:` };
   const n = op.rows[0]?.length ?? 1;

@@ -11,6 +11,8 @@ import { newEl, PPR_ATTRS, RPR_ATTRS, withAttr } from "../el.ts";
 import { written } from "../marks.ts";
 import { newParagraph } from "../newpara.ts";
 import { paraText, writePara, type Para } from "../para.ts";
+import type { Paint } from "../shapes/paint.ts";
+import { fillXml } from "../shapes/xml.ts";
 import type { DeckWork } from "../work.ts";
 import type { CellLook } from "./look.ts";
 
@@ -29,6 +31,8 @@ export interface CellMark {
   readonly emphasis: "head" | "body" | null;
   readonly badge: string | null;
   readonly badgePt: number;
+  /** The badge's ink: accent2 where it reads on the head's fill, else the ink that does (inkOn). */
+  readonly badgeInk: Paint;
 }
 
 export interface CellSpec {
@@ -67,7 +71,7 @@ function markedLst(a: string, m: CellMark): string {
     `<${a}solidFill><${a}schemeClr val="${slot}"/></${a}solidFill>`;
   const lvl1 = `<${a}lvl1pPr><${a}defRPr b="1">${m.emphasis === "head" ? ink("bg1") : ""}</${a}defRPr></${a}lvl1pPr>`;
   const sz = Math.round(m.badgePt * 100);
-  const lvl2 = `<${a}lvl2pPr marL="0" indent="0"><${a}defRPr sz="${sz}" b="1" cap="all">${ink("accent2")}</${a}defRPr></${a}lvl2pPr>`;
+  const lvl2 = `<${a}lvl2pPr marL="0" indent="0"><${a}defRPr sz="${sz}" b="1" cap="all">${fillXml(a, m.badgeInk)}</${a}defRPr></${a}lvl2pPr>`;
   return `<${a}lstStyle>${lvl1}${m.badge === null ? "" : lvl2}</${a}lstStyle>`;
 }
 

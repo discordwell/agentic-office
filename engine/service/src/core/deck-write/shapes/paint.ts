@@ -133,3 +133,24 @@ export function textOn(w: DeckWork, slide: SlideModel, fill: Paint): Paint {
   if (rgb === null || text === null || back === null) return { ref: "tx1" };
   return { ref: contrast(back, rgb) > contrast(text, rgb) ? "bg1" : "tx1" };
 }
+
+/** WCAG 2's least contrast for text: 3 to 1 at 18 pt and over, or 14 pt and over in bold; 4.5 to 1 under that. */
+const leastFor = (pt: number, bold: boolean): number => (pt >= 18 || (bold && pt >= 14) ? 3 : 4.5);
+
+/**
+ * An ink given to words for emphasis, such as an accent, kept where it reads on the fill under them at their size,
+ * else the ink textOn picks on that fill.
+ */
+export function inkOn(
+  w: DeckWork,
+  slide: SlideModel,
+  ink: Paint,
+  fill: Paint,
+  pt: number,
+  bold: boolean,
+): Paint {
+  const own = rgbOf(w, slide, ink);
+  const under = fill === "none" ? backgroundOf(w, slide) : rgbOf(w, slide, fill);
+  if (own === null || under === null) return ink;
+  return contrast(own, under) >= leastFor(pt, bold) ? ink : textOn(w, slide, fill);
+}
