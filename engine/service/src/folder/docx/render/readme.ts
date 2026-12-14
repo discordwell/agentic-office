@@ -87,9 +87,12 @@ const OTHER_FORMATTING =
 /** Where lines show their faces (render/faces.ts), the tag is only words lacking their style's mark. */
 const OTHER_FACED =
   "[other formatting]: words lack a mark their style gives. Taking it off clears the line's own look.";
-/** Spoken when a line shows a face (render/faces.ts, diff/faces.ts): read, set and cleared in the same words. */
+/**
+ * Spoken when a line shows a face (render/faces.ts, diff/faces.ts): read, set and cleared in the same words. New words
+ * take their line's look, its [ ] being the paragraph's (diff/faces.ts), as the look line says of what is new.
+ */
 const FACES =
-  "[ ] shows a paragraph's own font, size and colour, as [<font> N pt · colour RRGGBB], and [words]{highlight yellow} words' own; write or delete them to set or clear them. New words take their line's look.";
+  "[ ] shows a paragraph's own font, size and colour, as [<font> N pt · colour RRGGBB], and [words]{highlight yellow} words' own; write or delete them to set or clear them.";
 
 const LINES =
   "A line is a paragraph, heading, list item or table row after its {anchor}. A new line has no anchor.";
@@ -282,7 +285,7 @@ function attachLines(facts: ReadmeFacts): string[] {
         ]
       : has("review_revisions") && ao
         ? [
-            'To accept or reject a pending change, change "pending" on its ↳ line to "accept" or "reject" (a reject edits the line above for you).',
+            'To accept or reject a pending change, write "accept" or "reject" for "pending" on its ↳ line (a reject edits the line above).',
           ]
         : []),
     ...(has("add_comment")

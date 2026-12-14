@@ -47,7 +47,7 @@ export const KEEP_LOOK_AO =
 export const NEW_DOC_AO =
   "A new document for another reader keeps its source's fonts and colours at a size that reader reads easily, body text 10 to 12 pt. Space only its first page needs, as room for a letterhead, is [N pt before] on its first line, not a margin. Past one page it keeps page numbers: cut a footer's words, not its ⟦field PAGE⟧.";
 export const SPACING_AO =
-  "Space paragraphs in styles.md, not with empty lines; an empty line deleted takes its space. A divider is a style's top or bottom rule, not typed characters.";
+  "Space paragraphs and draw dividers in styles.md, not with empty lines or typed characters; an empty line deleted takes its space.";
 /**
  * ao's lines show a paragraph's own look where it differs from its style's, its indent and tab stops, and a table's
  * column widths, each set there too. A long table kept whole moves to a new page whole and can leave much of a page
@@ -104,11 +104,11 @@ export function contentsAo(shown: readonly ContentsShown[]): string[] {
  * A request that half applies leaves a file that contradicts itself: a clash the file's own rule settles is written as
  * the rule settles it. A part the file or notes point to is written as the likeliest reading and said to be one: left
  * out and asked, it hands back a file less finished than it could be (the skill: only what nothing settles is left). A
- * required field left on its placeholder is a form the user cannot send, and a placeholder or an empty field written
- * into text that prints goes out on paper.
+ * placeholder or an empty field in text that prints or is sent goes out so, a required one too; but the lines a signer
+ * fills by hand, and a field the file's own rule leaves blank, are blank on purpose and take no prompt either.
  */
 export const CLASH_AO =
-  "Where the file's rule settles a clash with the request, write its answer and say why; where the file or notes point to a value, rating or wording, write it and say it is your reading, from what. No required field keeps its placeholder; text to print or send gets none unasked, nor empty fields: write what is known (to 3 Nov 2025), say what is missing.";
+  "Where the file's rule settles a clash with the request, write its answer and say why; where the file or notes point to a value, rating or wording, write it and say it is your reading, from what. Text to print or send keeps no placeholder or empty field unasked: write what is known (to 3 Nov 2025), say what is missing; a signer's lines (signature, printed name, date) and fields the file says to leave blank stay blank.";
 /**
  * A document of a kind with an earlier one (readme.ts EARLIER); a template made from a finished one keeps no value
  * and no name, in its text or its properties (styles.md's last line).
@@ -121,7 +121,7 @@ export const EARLIER_AO =
  * the lines it held back. The skill says the reply names no tool, and that a file something is made from stays as it is.
  */
 export const AO_SAVE: readonly string[] = [
-  "A save lays the folder out again: read just the files its receipt names, never ao open.",
+  "A save lays the folder out again: read only what its receipt names, never ao open.",
   "A new document in this one's look: ao new <new.docx> --like <file>.",
 ];
 
