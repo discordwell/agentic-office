@@ -1,8 +1,8 @@
-// What the Word and deck guides tell a model about the words it writes. Points for the user go in the reply,
-// and in a comment only where comments are asked for or the file is still a draft for review, so a finished file goes
-// out with none, tracked edits or not; a clash the file's own rule settles is written as it settles it and said, and
-// only an open choice is left out and asked about, so the file never contradicts itself and no required field keeps
-// its placeholder; a number and its unit the model writes are joined by a no-break space, so no
+// What the Word and deck guides tell a model about the words it writes. Points for the user go in the reply, and a
+// file to sign, approve, send or print keeps no comment of the model's; a clash the file's own rule settles is written
+// as it settles it and said, and what the file or notes point to is written as the model's reading and said, so the
+// file never contradicts itself and goes out finished, with no placeholder or empty field but a signer's lines; a
+// number and its unit the model writes are joined by a no-break space, so no
 // line parts them, and the file's own stay as written; a card's words that do not fit stay on slides, as fewer words,
 // two slides or a table, the notes holding what the presenter says; and a chart's categories and labels are the
 // source's. In a workbook, what a reader must see to trust a figure is text on the sheet, since a cell's note does not
@@ -23,28 +23,36 @@ async function guide(name: string): Promise<string> {
 }
 
 describe("the Word guide", () => {
-  it("sends points for the user to the reply, comments only where asked or under review, none in a final file even with tracked edits", async () => {
+  it("sends points for the user to the reply, keeps none in a file that goes out, and comments only where asked, with tracked edits or under review", async () => {
     const text = await guide("Memo.docx");
     expect({
       reply: /Points for the user go in your reply/u.test(text),
+      out: /a file to sign, approve, send or print keeps no comment of yours/u.test(text),
       draft: /comment in the file only if asked, with tracked edits or on a draft for review/u.test(
         text,
       ),
-      final: /a final file keeps none of yours, tracked or not/u.test(text),
-      unasked: /even unasked/u.test(text),
-    }).toEqual({ reply: true, draft: true, final: true, unasked: false });
+      atPlace: /gets a comment there too/u.test(text),
+    }).toEqual({ reply: true, out: true, draft: true, atPlace: false });
   });
 
-  it("writes what the file's own rule settles in a clash and says why, leaves out and asks only an open choice, and leaves no required field on its placeholder", async () => {
+  it("writes what the file's own rule settles in a clash and what the file or notes point to as its reading, and leaves no placeholder or empty field in text that goes out but a signer's lines", async () => {
     const text = await guide("Memo.docx");
     expect({
       settled:
         /the file's rule settles a clash with the request, write its answer and say why/u.test(
           text,
         ),
-      open: /where the choice is open, leave that part out and ask/u.test(text),
-      placeholder: /No required field keeps its placeholder/u.test(text),
-    }).toEqual({ settled: true, open: true, placeholder: true });
+      reading:
+        /where the file or notes point to a value, rating or wording, write it and say it is your reading, from what/u.test(
+          text,
+        ),
+      open: /leave that part out and ask/u.test(text),
+      placeholder: /Text to print or send keeps no placeholder or empty field unasked/u.test(text),
+      signer:
+        /a signer's lines \(signature, printed name, date\) and fields the file says to leave blank stay blank/u.test(
+          text,
+        ),
+    }).toEqual({ settled: true, reading: true, open: false, placeholder: true, signer: true });
   });
 
   it("changes an item's form where its ⟨1.⟩ stands, in the list line", async () => {
