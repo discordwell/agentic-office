@@ -71,13 +71,13 @@ export const REWRITE_AO =
 export const UNTHREAD_AO =
   "To delete a comment and its replies, delete its ↳ comment line; another's only if asked.";
 /**
- * A finished document that goes out with a comment in it must be cleaned by hand first, so a point for the user goes
- * in the reply, and in a comment only where the request asks for comments or the document is still under review. A
- * place the user must still settle is the exception: said only in the reply, it is missed at the place, and the file
- * is not final until it is settled.
+ * A file that goes out with a comment in it must be cleaned by hand first, so a point for the user goes in the reply,
+ * and the place gets the likeliest answer (CLASH_AO); a comment at a place is for a draft its author reviews, tracked
+ * edits, or a request that asks for comments. No clause sends a point to a comment ahead of the rule for a file that
+ * goes out.
  */
 export const POINT_AO =
-  "Points for the user go in your reply; one to decide or check at a place gets a comment there too; else comment in the file only if asked, with tracked edits or on a draft for review; a final file keeps none of yours, tracked or not.";
+  "Points for the user go in your reply; a file to sign, approve, send or print keeps no comment of yours; else comment in the file only if asked, with tracked edits or on a draft for review.";
 
 /**
  * Where the body holds a table of contents (core/contents): whether ao keeps it (ao/contents.ts) and it shows its

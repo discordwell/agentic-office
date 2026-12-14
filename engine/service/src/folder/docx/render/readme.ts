@@ -291,7 +291,8 @@ function attachLines(facts: ReadmeFacts): string[] {
     ...(has("add_comment")
       ? [
           'To comment on words, add under their line: ↳ comment on "the words": your comment.',
-          // An open point said only in the reply never reaches the document's next reader.
+          // The folder arm's: a point said only in the reply never reaches the next reader. ao's keeps a file that
+          // goes out clean of comments (POINT_AO).
           ao
             ? POINT_AO
             : "An open point the next reader must see, such as a figure you could not confirm, goes in a comment on its words in the document, not only in your reply, and your reply says so.",
