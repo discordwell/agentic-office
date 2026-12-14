@@ -9,3 +9,4 @@ export { MAX_TEXT } from "./text.ts";
 export { formatFactsOf } from "./format-facts.ts";
 export { declaredMarks } from "./format-runs.ts";
 export { keptWhole } from "./table-keep.ts";
+export { figureColumns } from "./table-finish.ts";

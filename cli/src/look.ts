@@ -22,9 +22,11 @@ import {
   bodyLinesOf,
   bodyStepsOf,
   changedPages,
+  folderLines,
   NO_PAGES,
   wordPages,
 } from "./page-lines.ts";
+import { writtenTableNotes } from "./written-tables.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, undrawn, type Limit } from "./limit.ts";
 import { wordLook } from "./word-look.ts";
@@ -60,13 +62,19 @@ const PagesSchema = z.strictObject({ version: z.string(), pages: z.number().int(
 
 type Draw = (bytes: Uint8Array, pages: readonly number[] | null) => ReturnType<typeof renderPages>;
 
+type Seed = ReturnType<DiskVersionDoor["seed"]>;
+
+/** The file as the session first laid it out; null when no session has or the version is no longer kept. */
+function seedOf(p: Paths): Seed {
+  const host = readHost(p);
+  return host === null ? null : new DiskVersionDoor(p, host.file, null).seed();
+}
+
 /**
  * The page count of the file as the session first laid it out, when a save has changed it since; counted once and
  * kept in the state folder. LATE when its drawing did not finish within the call's limit.
  */
-async function pagesBefore(p: Paths, draw: Draw): Promise<number | null | typeof LATE> {
-  const host = readHost(p);
-  const seed = host === null ? null : new DiskVersionDoor(p, host.file, null).seed();
+async function pagesBefore(p: Paths, seed: Seed, draw: Draw): Promise<number | null | typeof LATE> {
   if (seed === null || Buffer.from(seed.bytes).equals(readFileSync(p.file))) return null;
   const kept = join(p.state, "pages-before.json");
   const known = readJson(kept, PagesSchema);
@@ -156,7 +164,8 @@ export async function aoLook(
     const done = new Set(drawn.value.pages.map((g) => g.page));
     const asked = view.pages ?? Array.from({ length: pageCount }, (_, i) => i + 1);
     const late = asked.filter((n) => n <= pageCount && !done.has(n));
-    const before = view.bytes === null ? await pagesBefore(p, draw) : null;
+    const seed = seedOf(p);
+    const before = view.bytes === null ? await pagesBefore(p, seed, draw) : null;
     const as =
       !pdf && holdsRevisions(bytes) ? ", as it reads with its tracked changes accepted" : "";
     const count = `${pageCount} pages of ${p.name}${view.of}${as}${beforeText(before, limit)}:`;
@@ -169,6 +178,7 @@ export async function aoLook(
     const changed = word
       ? changedPages(p.state, body, view.pages === null && late.length === 0)
       : [];
+    const tables = word ? writtenTableNotes(seed?.bytes ?? null, bytes, folderLines(p.folder)) : [];
     const pages = drawn.value.pages.map((page, i) => {
       const at = anchors[i] === undefined || anchors[i] === "" ? "" : ` · ${anchors[i]}`;
       const since = changed[i] === true ? " · changed since the last look" : "";
@@ -185,7 +195,17 @@ export async function aoLook(
     const cut = late.length === 0 ? [] : [undrawn("page", late, p.file)];
     // The count again at the end, so a run cut to its tail keeps it.
     const again = `${pageCount} pages in all${beforeText(before, limit)}.`;
-    const all = [count, read, ...pages, ...breaks, ...some, ...cut, ...view.after, again];
+    const all = [
+      count,
+      read,
+      ...pages,
+      ...breaks,
+      ...tables,
+      ...some,
+      ...cut,
+      ...view.after,
+      again,
+    ];
     return {
       exit: late.length === 0 ? 0 : 1,
       text: [...all, drawnIn(dir)].join("\n"),
