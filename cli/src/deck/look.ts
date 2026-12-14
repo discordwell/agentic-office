@@ -1,19 +1,21 @@
 // A deck's slides drawn as the typed tools' doc.render draws them: LibreOffice through the session's converter, each
 // slide a PNG 1,000 px on its long side, with the render's layout notes (text past its box or over other text, an empty
-// lower part, text off the slide). `ao look` draws every slide; a save draws every slide it changed, so a look after it
-// is one read. Each drawing's name is known before the call (slidePng), and a call replaces only the drawings of the
+// lower part, text off the slide). `ao look` draws every slide, and names each slide this session's removals left
+// mostly empty (emptied.ts); a save draws every slide it changed, so a look after it is one read. Each drawing's name is known before the call (slidePng), and a call replaces only the drawings of the
 // slides it draws.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RENDER_IMAGES } from "@agentic-office/contracts";
 import type { RenderOutput } from "@agentic-office/contracts/render";
 import { beforeLimit, LATE, limitOf, spans, undrawn, type Limit } from "../limit.ts";
+import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { drawnIn } from "../look.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
 import { pathsOf, readHost } from "@agentic-office/host/state";
 import type { Drawings, Said } from "../verbs.ts";
+import { emptiedNote, emptiedSlides } from "./emptied.ts";
 import { openDeckTurn, type DeckTurn } from "./engine.ts";
 import { clearDrawings, hiddenSlides, slideAnchors, slidePng } from "./look-at.ts";
 
@@ -233,7 +235,15 @@ export async function deckLook(
     const numbers = Array.from({ length: count }, (_, i) => i + 1);
     const dir = out ?? `${p.file}.pages`;
     const hidden = hiddenSlides(p.file);
-    const { failed, late } = await drawPages(t, dir, { numbers, anchors }, hidden, d, limit);
+    const host = readHost(p);
+    const seed = host === null ? null : new DiskVersionDoor(p, host.file, null).seed();
+    const emptied =
+      seed === null ? [] : emptiedSlides(seed.bytes, new Uint8Array(readFileSync(p.file)));
+    // A slide named emptied is not named again for its empty lower part.
+    const lower = new Set(emptied.map((e) => anchors[e.index] ?? ""));
+    const deck = { numbers, anchors, lower };
+    const { failed, late } = await drawPages(t, dir, deck, hidden, d, limit);
+    d.notes.push(...emptied.map((e) => `- ${emptiedNote(e, e.index + 1)}`));
     if (d.paths.length === 0 && late.length === 0) {
       const why = count === 0 ? "the deck could not be read" : (failed[0] ?? "no image");
       return { exit: 2, text: `ao look: no slide of ${p.name} could be drawn: ${why}` };

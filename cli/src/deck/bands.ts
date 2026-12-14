@@ -72,8 +72,11 @@ const inksOf = (es: readonly PieceExtent[]): Box[] =>
 const meets = (at: number, length: number, from: number, span: number): boolean =>
   length === 0 ? at >= from && at <= from + span : at < from + span && at + length > from;
 
-/** The slide's bands with no ink in its content area, as a receipt says them; null when it has none. */
-export function emptyBands(deck: DeckModel, sf: SlideFit): string | null {
+/** The slide's content area and the spans down it its pieces' ink covers, in order; null where it has no such area. */
+function inkSpans(
+  deck: DeckModel,
+  sf: SlideFit,
+): { readonly area: Box; readonly spans: (readonly [number, number])[] } | null {
   const area = contentArea(deck, sf.slide);
   if (area === null) return null;
   const [top, bottom] = [area.y, area.y + area.h];
@@ -84,6 +87,27 @@ export function emptyBands(deck: DeckModel, sf: SlideFit): string | null {
         : [],
     )
     .sort((a, b) => a[0] - b[0]);
+  return { area, spans };
+}
+
+/** The share of its content area's height the slide's ink covers; null where it has no content area. */
+export function inkShare(deck: DeckModel, sf: SlideFit): number | null {
+  const ink = inkSpans(deck, sf);
+  if (ink === null || ink.area.h <= 0) return null;
+  let [at, covered] = [ink.area.y as number, 0];
+  for (const [y0, y1] of ink.spans) {
+    covered += Math.max(0, y1 - Math.max(at, y0));
+    at = Math.max(at, y1);
+  }
+  return covered / ink.area.h;
+}
+
+/** The slide's bands with no ink in its content area, as a receipt says them; null when it has none. */
+export function emptyBands(deck: DeckModel, sf: SlideFit): string | null {
+  const ink = inkSpans(deck, sf);
+  if (ink === null) return null;
+  const { area, spans } = ink;
+  const [top, bottom] = [area.y, area.y + area.h];
   if (spans.length === 0)
     return `no ink in its content area (y ${inch(top)} to ${inch(bottom)} in, ${inch(area.h)} in high)`;
   const gaps: (readonly [string, number, number])[] = [];
