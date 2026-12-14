@@ -18,11 +18,14 @@ export const TABLES_AO =
 export const CELLS_AO =
   "A cell's [shaded RRGGBB] is its fill; ⟨merged above⟩ joins the cell above, | | splits it if asked.";
 /**
- * An operation's words where the guide says the rest in a sentence of its own (SPACING_AO, OWN_LOOK_AO, and styles.md's
- * file properties line); null where that sentence says it all (LISTS_AO).
+ * An operation's words where the guide says the rest in a sentence of its own (styles.md's file properties line); null
+ * where a sentence said under the same operation says it all: the marks line (format_runs), TAGS_AO (set_style),
+ * SPACING_AO and OWN_LOOK_AO (set_paragraph), LISTS_AO (set_list).
  */
 export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
-  set_paragraph: "space, border and shade paragraphs",
+  format_runs: null,
+  set_style: null,
+  set_paragraph: null,
   set_list: null,
   set_properties: "set the file's properties and language",
 };
@@ -110,11 +113,12 @@ export function contentsAo(shown: readonly ContentsShown[]): string[] {
 export const CLASH_AO =
   "Where the file's rule settles a clash with the request, write its answer and say why; where the file or notes point to a value, rating or wording, write it and say it is your reading, from what. Text to print or send keeps no placeholder or empty field unasked: write what is known (to 3 Nov 2025), say what is missing; a signer's lines (signature, printed name, date) and fields the file says to leave blank stay blank.";
 /**
- * A document of a kind with an earlier one (readme.ts EARLIER); a template made from a finished one keeps no value
- * and no name, in its text or its properties (styles.md's last line).
+ * A form someone else issued is theirs to read back: its unused rows and cells are cleared, never deleted, and nothing
+ * goes outside the places it gives. A document of a kind with an earlier one (readme.ts EARLIER); a template made from
+ * a finished one keeps no value and no name, in its text or its properties (styles.md's last line).
  */
 export const EARLIER_AO =
-  "A document that follows an earlier one of its kind keeps that one's headings, order and standing wording; a template made from one makes its values and every name, an officer's too, prompts, and clears them from its properties.";
+  "An issued form, or a document following an earlier one of its kind, keeps its rows, columns, headings, order and standing wording; a form's unused row or cell loses only its prompt, and it takes words only in its places; a template made from one makes its values and every name, an officer's too, prompts, and clears them from its properties.";
 
 /**
  * The agentic office's save, said once in place of the closing: no claim, no turn; each receipt names ao undo and
