@@ -10,7 +10,7 @@ import { slideFit } from "./drawn.ts";
 /** A slide's content area under this share of ink is mostly empty. */
 const FULL = 1 / 3;
 
-function deckOf(bytes: Uint8Array): DeckModel | null {
+export function deckOf(bytes: Uint8Array): DeckModel | null {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) return null;
   const deck = readDeck(opened.doc);

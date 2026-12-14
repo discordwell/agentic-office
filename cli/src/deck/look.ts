@@ -1,7 +1,7 @@
 // A deck's slides drawn as the typed tools' doc.render draws them: LibreOffice through the session's converter, each
 // slide a PNG 1,000 px on its long side, with the render's layout notes (text past its box or over other text, an empty
 // lower part, text off the slide). `ao look` draws every slide, and names each slide this session's removals left
-// mostly empty (emptied.ts); a save draws every slide it changed, so a look after it is one read. Each drawing's name is known before the call (slidePng), and a call replaces only the drawings of the
+// mostly empty (emptied.ts) and each whose body text crowds a footer (footer-gap.ts); a save draws every slide it changed, so a look after it is one read. Each drawing's name is known before the call (slidePng), and a call replaces only the drawings of the
 // slides it draws.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +15,8 @@ import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
 import { pathsOf, readHost } from "@agentic-office/host/state";
 import type { Drawings, Said } from "../verbs.ts";
-import { emptiedNote, emptiedSlides } from "./emptied.ts";
+import { deckOf, emptiedNote, emptiedSlides } from "./emptied.ts";
+import { crowdedFeet, crowdedNote } from "./footer-gap.ts";
 import { openDeckTurn, type DeckTurn } from "./engine.ts";
 import { clearDrawings, hiddenSlides, slideAnchors, slidePng } from "./look-at.ts";
 
@@ -237,13 +238,16 @@ export async function deckLook(
     const hidden = hiddenSlides(p.file);
     const host = readHost(p);
     const seed = host === null ? null : new DiskVersionDoor(p, host.file, null).seed();
-    const emptied =
-      seed === null ? [] : emptiedSlides(seed.bytes, new Uint8Array(readFileSync(p.file)));
+    const bytes = new Uint8Array(readFileSync(p.file));
+    const emptied = seed === null ? [] : emptiedSlides(seed.bytes, bytes);
+    const deckNow = deckOf(bytes);
+    const crowded = deckNow === null ? [] : crowdedFeet(deckNow);
     // A slide named emptied is not named again for its empty lower part.
     const lower = new Set(emptied.map((e) => anchors[e.index] ?? ""));
     const deck = { numbers, anchors, lower };
     const { failed, late } = await drawPages(t, dir, deck, hidden, d, limit);
     d.notes.push(...emptied.map((e) => `- ${emptiedNote(e, e.index + 1)}`));
+    d.notes.push(...crowded.map((c) => `- ${crowdedNote(c)}`));
     if (d.paths.length === 0 && late.length === 0) {
       const why = count === 0 ? "the deck could not be read" : (failed[0] ?? "no image");
       return { exit: 2, text: `ao look: no slide of ${p.name} could be drawn: ${why}` };
