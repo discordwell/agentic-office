@@ -4,6 +4,7 @@
 // what a viewer still draws wrong, with its fix. No anchor, draft, call or claim.
 import type { PdfApplied } from "@agentic-office/contracts";
 import { annotatedRevision, ONE_LAYER } from "@agentic-office/contracts/pdf-view";
+import { AO_AUTHOR } from "@agentic-office/host/session";
 import {
   reasonWords,
   type FieldEntry,
@@ -249,7 +250,9 @@ function noteLines(f: SaveFacts, a: PdfApplied): string[] {
     : [
         f.author === ""
           ? "The new notes carry no author's name; a save's --author \"<name>\" signs them."
-          : `The new notes are signed "${f.author}".`,
+          : f.author === AO_AUTHOR
+            ? `The new notes are signed "${AO_AUTHOR}", as this session's other changes are; a save's --author "<name>" signs them as the person you work for.`
+            : `The new notes are signed "${f.author}".`,
       ];
   return [
     ...a.annotations.map((n, i) => {

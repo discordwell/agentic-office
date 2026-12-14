@@ -1,7 +1,7 @@
 // The notes the turn's update writes: a sticky note is a /Text annotation with its popup and an icon the core draws; a
 // printed note is a /FreeText annotation whose box draws its text (printed.ts); a note that marks its words is their
-// /Highlight or /Underline with its popup (marked.ts). Each has as /T the person the agent
-// works for, as a Word comment does, the turn's date as /M and /CreationDate, a name of its own as /NM, the Print
+// /Highlight or /Underline with its popup (marked.ts). Each has as /T the session's author,
+// as a Word comment does, the turn's date as /M and /CreationDate, a name of its own as /NM, the Print
 // flag, and is pushed onto its page's /Annots after what is there. Its mark sits beside what it is about (marks.ts),
 // a printed note where the save places it (printed-place.ts), or inside the place a page prints for an answer
 // (inside.ts); what it is about stays written in it: its /NM names a field, a black box or that place, its /QuadPoints
@@ -103,10 +103,7 @@ interface Where {
 
 const text = (t: string): PdfValue => pdfStr(textBytes(t));
 const dateOf = (s: NoteStep): PdfValue => pdfStr(latin1Bytes(pdfDate(s.by.date)));
-/**
- * The note's author, /T: the person the agent works for; none when the session names no one, rather than a product or
- * role word a reader would have to take off before sending.
- */
+/** The note's author, /T: the session's author, as a Word comment carries it; none when that is empty. */
 function signed(s: NoteStep): [string, PdfValue][] {
   const who = personOf(s.by.author).trim();
   return who === "" ? [] : [["T", text(who)]];
