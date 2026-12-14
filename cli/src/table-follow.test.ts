@@ -45,9 +45,9 @@ async function saved(file: string, edit: (lines: string[]) => string[]): Promise
   expect(out.exit, out.text).toBe(0);
 }
 
-/** A row line of the body with a cell added at its end. */
+/** A row line of the body with a cell added at its end: the row with a cell that ends in `words`, after any [ ]. */
 const plusCell = (words: string, added: string) => (lines: string[]) =>
-  lines.map((l) => (l.includes(`| ${words} |`) ? `${l.trimEnd()} ${added} |` : l));
+  lines.map((l) => (l.includes(` ${words} |`) ? `${l.trimEnd()} ${added} |` : l));
 const chain =
   (...edits: ((lines: string[]) => string[])[]) =>
   (lines: string[]): string[] =>
