@@ -17,8 +17,8 @@ const SKILL = readFileSync(
 const [, head = "", body = ""] = SKILL.split("---");
 const description = /description: "(.*)"/u.exec(head)?.[1] ?? "";
 
-it("keeps the skill's body within 1,500 characters and its description within Claude Code's 1,024", () => {
-  expect(body.trim().length).toBeLessThanOrEqual(1_500);
+it("keeps the skill's body within 1,461 characters and its description within Claude Code's 1,024", () => {
+  expect(body.trim().length).toBeLessThanOrEqual(1_461);
   expect(description.length).toBeLessThanOrEqual(1_024);
 });
 
