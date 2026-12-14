@@ -60,9 +60,12 @@ export const OWN_LOOK_AO =
  */
 export const MOVES_AO =
   "To move a paragraph or a table, cut its lines, ⟦table⟧ line and anchors too, and paste them where it goes.";
-/** Restructuring, and a length met by cutting what matters least, the look kept. */
+/**
+ * Restructuring, and a length met by cutting what matters least, the look kept. Pages are as LibreOffice lays them
+ * out, and Word sets the same text a little longer, so a page count or number in a reply is not exact.
+ */
 export const REWRITE_AO =
-  "To restructure is to rewrite: what a new summary says is cut below, so nothing is said twice. To meet a length, cut or condense what matters least before margins, spacing or type size, and say what you cut.";
+  "To restructure is to rewrite: what a new summary says is cut below, so nothing is said twice. To meet a length, cut or condense what matters least before margins, spacing or type size, and say what you cut. Page counts and numbers are ao look's; Word may run longer: say about or name the section.";
 /** A comment is its author's: another's thread is deleted only where the user asks. */
 export const UNTHREAD_AO =
   "To delete a comment and its replies, delete its ↳ comment line; another's only if asked.";
@@ -73,7 +76,7 @@ export const UNTHREAD_AO =
  * is not final until it is settled.
  */
 export const POINT_AO =
-  "Points for the user go in your reply; one they must decide or check at a place in the file gets a comment there too; else comment in the file only if asked, with tracked edits or on a draft for review; a final file keeps none of yours, tracked or not.";
+  "Points for the user go in your reply; one to decide or check at a place gets a comment there too; else comment in the file only if asked, with tracked edits or on a draft for review; a final file keeps none of yours, tracked or not.";
 
 /**
  * Where the body holds a table of contents (core/contents): whether ao keeps it (ao/contents.ts) and it shows its
@@ -99,21 +102,24 @@ export function contentsAo(shown: readonly ContentsShown[]): string[] {
 /**
  * A request that half applies leaves a file that contradicts itself: a clash the file's own rule settles is written as
  * the rule settles it, and only an open choice waits for the user's answer. A required field left on its placeholder
- * is a form the user cannot send, and a placeholder written into text that prints goes out on paper.
+ * is a form the user cannot send, and a placeholder or an empty field written into text that prints goes out on paper.
  */
 export const CLASH_AO =
-  "Where the file's rule settles a clash with the request, write its answer and say why; where the choice is open, leave that part out and ask. No required field keeps its placeholder; text to print or send gets none unasked (TBC, XX): leave it blank, say so.";
-/** A document of a kind with an earlier one (readme.ts EARLIER); a template made from a finished one keeps no value. */
+  "Where the file's rule settles a clash with the request, write its answer and say why; where the choice is open, leave that part out and ask. No required field keeps its placeholder; text to print or send gets none unasked, nor empty fields: write what is known (to 3 Nov 2025), say what is missing.";
+/**
+ * A document of a kind with an earlier one (readme.ts EARLIER); a template made from a finished one keeps no value
+ * and no name, in its text or its properties (styles.md's last line).
+ */
 export const EARLIER_AO =
-  "A document that follows an earlier one of its kind keeps that one's headings, order and standing wording; a template made from one turns its values, names too, into prompts.";
+  "A document that follows an earlier one of its kind keeps that one's headings, order and standing wording; a template made from one makes its values and every name, an officer's too, prompts, and clears them from its properties.";
 
-/** The agentic office's save, said once in place of the closing: no claim, no turn; each receipt names ao undo. */
+/**
+ * The agentic office's save, said once in place of the closing: no claim, no turn; each receipt names ao undo and
+ * the lines it held back. The skill says the reply names no tool, and that a file something is made from stays as it is.
+ */
 export const AO_SAVE: readonly string[] = [
-  "ao save <file> writes every line it can, unless one it cannot holds the rest back.",
   "A save lays the folder out again: read just the files its receipt names, never ao open.",
-  // Said here, where a model reads it, so a new document made from this one leaves this file as it is.
-  "A new document in this one's look, this file left as is: ao new <new.docx> --like <file>.",
-  "Your reply is about the document, not the folder or the save.",
+  "A new document in this one's look: ao new <new.docx> --like <file>.",
 ];
 
 /** What turned tracking on (FolderSwitches.trackedBy). */
