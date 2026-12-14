@@ -1,5 +1,6 @@
-// The file's own properties Word shows in File > Info: the title, author and last editor are the package's core
-// properties (docProps/core.xml), the company an extended property (docProps/app.xml).
+// The file's own properties Word shows in File > Info that name a work, a person or an organisation: the title,
+// author, last editor and subject are the package's core properties (docProps/core.xml), the company and manager
+// extended properties (docProps/app.xml).
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import {
@@ -21,7 +22,14 @@ import { partXml } from "./package.ts";
 export const CORE_PROPS_PART = "/docProps/core.xml" as PartName;
 export const APP_PROPS_PART = "/docProps/app.xml" as PartName;
 
-export const FILE_PROPERTIES = ["title", "author", "lastModifiedBy", "company"] as const;
+export const FILE_PROPERTIES = [
+  "title",
+  "author",
+  "lastModifiedBy",
+  "company",
+  "subject",
+  "manager",
+] as const;
 export type FileProperty = (typeof FILE_PROPERTIES)[number];
 
 const DC = "http://purl.org/dc/elements/1.1/";
@@ -33,8 +41,10 @@ export const PROPERTY_AT: Readonly<
   Record<FileProperty, { readonly part: PartName; readonly ns: string; readonly local: string }>
 > = {
   title: { part: CORE_PROPS_PART, ns: DC, local: "title" },
+  subject: { part: CORE_PROPS_PART, ns: DC, local: "subject" },
   author: { part: CORE_PROPS_PART, ns: DC, local: "creator" },
   lastModifiedBy: { part: CORE_PROPS_PART, ns: CP, local: "lastModifiedBy" },
+  manager: { part: APP_PROPS_PART, ns: EXT, local: "Manager" },
   company: { part: APP_PROPS_PART, ns: EXT, local: "Company" },
 };
 

@@ -241,8 +241,10 @@ export const SetCheckSchema: Schema<SetCheck> = z.strictObject({
 export const SetPropertiesSchema: Schema<SetProperties> = z.strictObject({
   op: z.literal("set_properties"),
   title: opt(z.string()),
+  subject: opt(z.string()),
   author: opt(z.string()),
   lastModifiedBy: opt(z.string()),
+  manager: opt(z.string()),
   company: opt(z.string()),
   language: opt(z.string().regex(LANGUAGE_TAGS)),
 });

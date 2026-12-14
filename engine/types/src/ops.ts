@@ -371,8 +371,9 @@ export interface SetCheck {
   readonly checked: boolean;
 }
 /**
- * The file's own properties Word shows in File > Info: the title, author and last editor in docProps/core.xml, the
- * company in docProps/app.xml. A field left out stays as it is; "" empties it. Not a revision, as Word tracks none.
+ * The file's own properties Word shows in File > Info: the title, subject, author and last editor in docProps/core.xml,
+ * the manager and company in docProps/app.xml. A field left out stays as it is; "" empties it. Not a revision, as Word
+ * tracks none.
  * `language`, a language tag such as "en-US", or up to three comma-separated: the document's proofing languages, as
  * Word's Set Proofing Language for the whole document sets them. Word keeps one for Latin text (w:val), one for East
  * Asian text (w:eastAsia) and one for complex scripts (w:bidi); each tag goes where its kind says, and a kind not named
@@ -383,8 +384,10 @@ export interface SetCheck {
 export interface SetProperties {
   readonly op: "set_properties";
   readonly title?: string;
+  readonly subject?: string;
   readonly author?: string;
   readonly lastModifiedBy?: string;
+  readonly manager?: string;
   readonly company?: string;
   readonly language?: string;
 }

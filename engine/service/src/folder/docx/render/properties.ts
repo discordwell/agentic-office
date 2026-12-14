@@ -30,8 +30,10 @@ export const SHOWN_PROPERTIES: readonly ShownProperty[] = [...FILE_PROPERTIES, "
 
 const WORDS: Readonly<Record<ShownProperty, string>> = {
   title: "title",
+  subject: "subject",
   author: "author",
   lastModifiedBy: "last modified by",
+  manager: "manager",
   company: "company",
   language: "language",
 };

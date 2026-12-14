@@ -34,25 +34,32 @@ function added(doc: OpenDocument, part: PartName, add: string): string {
 export interface WordProps {
   readonly author?: string;
   readonly company?: string;
+  readonly subject?: string;
+  readonly lastModifiedBy?: string;
+  readonly manager?: string;
 }
 
-/** The property parts for this title, author and company, and what registers them: relationships, content types. */
+/** An element of this text, or nothing when the text is undefined. */
+const el = (name: string, text: string | undefined): string =>
+  text === undefined ? "" : `<${name}>${text}</${name}>`;
+
+/** The property parts for this title and these properties, and what registers them: relationships, content types. */
 function propertyEdits(doc: OpenDocument, title: string, props: WordProps): PartEdit[] {
   const rels = "/_rels/.rels" as PartName;
-  const author = props.author === undefined ? "" : `<dc:creator>${props.author}</dc:creator>`;
+  const core = `<dc:title>${title}</dc:title>${el("dc:subject", props.subject)}${el("dc:creator", props.author)}${el("cp:lastModifiedBy", props.lastModifiedBy)}`;
   const edits: PartEdit[] = [
     {
       part: "/docProps/core.xml" as PartName,
-      text: `${XML_DECLARATION}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${title}</dc:title>${author}</cp:coreProperties>`,
+      text: `${XML_DECLARATION}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">${core}</cp:coreProperties>`,
     },
   ];
   const links = [
     '<Relationship Id="rIdCore" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>',
   ];
-  if (props.company !== undefined) {
+  if (props.company !== undefined || props.manager !== undefined) {
     edits.push({
       part: "/docProps/app.xml" as PartName,
-      text: `${XML_DECLARATION}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Company>${props.company}</Company></Properties>`,
+      text: `${XML_DECLARATION}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">${el("Manager", props.manager)}${el("Company", props.company)}</Properties>`,
     });
     links.push(
       '<Relationship Id="rIdApp" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>',
@@ -149,7 +156,7 @@ export function wordFile(
       : [
           '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>',
         ]),
-    ...(title === undefined || props.company === undefined
+    ...(title === undefined || (props.company === undefined && props.manager === undefined)
       ? []
       : [
           '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>',
