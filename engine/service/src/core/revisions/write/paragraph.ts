@@ -16,7 +16,14 @@ import { child, children, type Named } from "../../wml/index.ts";
 import { elementRange, tagName, TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
 import { breakMarkup, firstHalf, halvesOf, parentAt } from "./breaks.ts";
 import type { RevisionIds } from "./ids.ts";
-import { atomRuns, deletedSimpleField, deletedSource, rewriteRun, type RunWork } from "./runs.ts";
+import {
+  atomRuns,
+  deletedSimpleField,
+  deletedSource,
+  EQUATIONS,
+  rewriteRun,
+  type RunWork,
+} from "./runs.ts";
 import { takenBack } from "./taken-back.ts";
 import { closeRevision, newRun, openRevision, reopenTags, wAt, type W } from "./xml.ts";
 
@@ -121,7 +128,7 @@ function ownInserted(e: ParagraphEdit, el: number): boolean {
   return false;
 }
 
-/** An atom the region covers, deleted as Word writes it: its runs' elements in a w:del, a control whole in one. */
+/** An atom the region covers, deleted as Word writes it: its runs' elements in a w:del, a control or equation whole. */
 function deleteAtom(
   e: ParagraphEdit,
   w: W,
@@ -132,7 +139,7 @@ function deleteAtom(
 ): void {
   const n = e.n;
   const name = n.name[s.first] ?? "";
-  if (name !== "w:sdt" && name !== "w:fldSimple") {
+  if (name !== "w:sdt" && name !== "w:fldSimple" && !EQUATIONS.has(name)) {
     for (const r of atomRuns(n, e.layout, e.para, s))
       for (const c of r.children) workFor(e, plan, r.run).atoms?.add(c);
     return;

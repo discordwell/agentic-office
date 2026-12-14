@@ -1,8 +1,8 @@
 // Each atom kind, deleted alone by a replacement that leaves it out and with its paragraph by a delete, each in
-// Word's form: its runs inside a w:del, an inline control whole inside one, a simple field as the complex field it
-// stands for. Reject brings each back as it was; Accept takes it. A footnote reference's note leaves the line with
-// it, as Accept takes the note. A container's last paragraph that holds one is emptied, as any last paragraph is,
-// the atom marked deleted.
+// Word's form: its runs inside a w:del, an inline control or an equation whole inside one, a simple field as the
+// complex field it stands for. Reject brings each back as it was; Accept takes it. A footnote reference's note leaves
+// the line with it, as Accept takes the note. A container's last paragraph that holds one is emptied, as any last
+// paragraph is, the atom marked deleted.
 import type { DocState, OpEffect } from "@agentic-office/contracts";
 import type { AnchorId, ChangeMode, DocOp } from "@agentic-office/types";
 import { describe, expect, test } from "vitest";
@@ -40,6 +40,11 @@ const ATOMS: readonly (readonly [string, string, string])[] = [
     "<w:sdt>",
   ],
   ["a symbol", '<w:r><w:sym w:font="Wingdings" w:char="F0E0"/></w:r>', "<w:sym "],
+  [
+    "an equation",
+    '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>a = 2</m:t></m:r></m:oMath>',
+    "<m:oMath",
+  ],
   [
     "hidden text",
     "<w:r><w:rPr><w:vanish/></w:rPr><w:t>for staff only</w:t></w:r>",

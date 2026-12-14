@@ -18,7 +18,7 @@ import type { PartName } from "@agentic-office/types";
 import { written } from "./files.ts";
 
 const NS =
-  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:v="urn:schemas-microsoft-com:vml"';
+  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
 const SECTION =
   '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>';
 
@@ -120,9 +120,9 @@ export function wordFileWithNotes(name: string, blocks: string, notes: readonly 
 }
 
 /**
- * `name` in a folder of its own, its body these blocks (w, r and w14 bound) and one A4 section; with `header`, the
- * section's header holds those blocks (`lastRefers` false: the blocks' own section properties refer to it, as
- * rIdHeader1); with `title`, the file's core properties hold that title, and `props` more.
+ * `name` in a folder of its own, its body these blocks (w, r, w14, v, m and wp bound, as Word binds them) and one A4
+ * section; with `header`, the section's header holds those blocks (`lastRefers` false: the blocks' own section
+ * properties refer to it, as rIdHeader1); with `title`, the file's core properties hold that title, and `props` more.
  */
 export function wordFile(
   name: string,

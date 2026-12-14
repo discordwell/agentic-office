@@ -244,14 +244,16 @@ export function atomRuns(
   return out;
 }
 
+/** An equation sits beside runs, not in one, so no run of it can be deleted: it goes whole in a w:del (17.13.5.14). */
+export const EQUATIONS: ReadonlySet<string> = new Set(["m:oMath", "m:oMathPara"]);
 const OWN_INSERTS = new Set(["w:ins", "w:moveTo"]);
-const WHOLE = new Set(["w:r", "w:sdt", "w:fldSimple"]);
+const WHOLE = new Set(["w:r", "w:sdt", "w:fldSimple", ...EQUATIONS]);
 
 /**
  * The splices that delete everything paragraph `p` shows, as Word deletes a selected paragraph: each run in a w:del,
- * an inline control whole in one, a simple field as the complex field it stands for, the turn's own insertion
- * dropped, and what a pending deletion already removes left as it is, whoever's it is. Range markers stay where they
- * are, so a comment's reference run is deleted and its range kept. `own`: nothing of p is left but the turn's own
+ * an inline control or an equation whole in one, a simple field as the complex field it stands for, the turn's own
+ * insertion dropped, and what a pending deletion already removes left as it is, whoever's it is. Range markers stay where
+ * they are, so a comment's reference run is deleted and its range kept. `own`: nothing of p is left but the turn's own
  * insertions, so p itself may go.
  */
 export function deletedParagraph(
