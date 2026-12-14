@@ -1,9 +1,11 @@
 // The plugin's one skill: a body short enough to load whole when a document comes up, and a description that names
 // each of the four formats, so the skill is picked for any of them, and offers a new file in each format ao new makes.
+// Every format's session reads the body and ao mcp's instructions, so neither speaks of tracked changes.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
+import { AO_INSTRUCTIONS } from "./mcp.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -18,6 +20,15 @@ const description = /description: "(.*)"/u.exec(head)?.[1] ?? "";
 it("keeps the skill's body within 1,500 characters and its description within Claude Code's 1,024", () => {
   expect(body.trim().length).toBeLessThanOrEqual(1_500);
   expect(description.length).toBeLessThanOrEqual(1_024);
+});
+
+it("names tracked changes once, in the description that picks it for a redline: the rest is the Word guide's, which no other format's session reads", () => {
+  const said = (text: string): number => text.match(/track|redline/giu)?.length ?? 0;
+  expect({
+    description: said(description),
+    body: said(body),
+    mcp: said(AO_INSTRUCTIONS),
+  }).toEqual({ description: 1, body: 0, mcp: 0 });
 });
 
 it("names each of the four formats by its name and its extension", () => {
