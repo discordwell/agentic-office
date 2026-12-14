@@ -14,7 +14,7 @@ import {
 } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { editBody, removeCopies } from "./testing/files.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -65,6 +65,7 @@ function tracked(text: string, mode: RegExp): Record<string, boolean> {
   };
 }
 const ON = { mode: true, review: false, comment: true, unnamed: true, madeFrom: true };
+const NONE = { mode: false, review: false, comment: false, unnamed: false, madeFrom: false };
 const ASKED = /^Tracked changes on, as --track asked: .*"Agent"/u;
 
 describe("words on tracked changes", () => {
@@ -120,5 +121,35 @@ describe("words on tracked changes", () => {
       kept: true,
       pending: false,
     });
+  });
+
+  it("a plain session gets the tracked lines at the save that asks --track", async () => {
+    const file = wordFile("Walk.docx", PLAIN);
+    await runAo(["open", file], {});
+    expect(tracked(guide(file), ASKED)).toEqual(NONE);
+    editBody(file, (lines) => lines.map((l) => l.replace("north gate", "south gate")));
+    const out = await runAo(["save", file, "--track"], {});
+    expect(out.exit).toBe(0);
+    expect(out.text).toMatch(/^Read again before editing, laid out anew: README\.md/mu);
+    expect(tracked(guide(file), ASKED)).toEqual({ ...ON, review: true });
+    expect(mainXml(file)).toMatch(/<w:ins\b[^>]*w:author="Agent"/u);
+  });
+
+  it("a plain session gets them at a save that asks --track with nothing to save", async () => {
+    const file = wordFile("Walk.docx", PLAIN);
+    await runAo(["open", file], {});
+    expect(tracked(guide(file), ASKED)).toEqual(NONE);
+    const out = await runAo(["save", file, "--track"], {});
+    expect(out.text).toMatch(/^Read again before editing, laid out anew: README\.md/mu);
+    expect(tracked(guide(file), ASKED)).toEqual(ON);
+  });
+
+  it("a plain session gets them printed by an open that asks --track", async () => {
+    const file = wordFile("Walk.docx", PLAIN);
+    await runAo(["open", file], {});
+    expect(tracked(guide(file), ASKED)).toEqual(NONE);
+    const out = await runAo(["open", file, "--track"], {});
+    expect(out.exit).toBe(0);
+    expect(tracked(out.text, ASKED)).toEqual(ON);
   });
 });

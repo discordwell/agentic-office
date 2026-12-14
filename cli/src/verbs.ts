@@ -108,6 +108,22 @@ function laidOutLines(p: Paths): string[] {
   ];
 }
 
+/**
+ * README.md as this turn laid it out, written where the folder's copy differs: --track given now turns the guide's
+ * tracked lines on. True when written, so the command hands the guide over; a save's own layout rewrites it unsaid.
+ */
+function guideAgain(p: Paths, t: Turn): boolean {
+  const guide = t.base.get("README.md");
+  const at = join(p.folder, "README.md");
+  if (guide === undefined || (existsSync(at) && readFileSync(at, "utf8") === guide)) return false;
+  t.store.rewrite(new Map([["README.md", guide]]));
+  return true;
+}
+
+/** The receipt's line naming the folder's files laid out anew, which the agent reads again. */
+const readAgain = (paths: readonly string[]): string[] =>
+  paths.length === 0 ? [] : [`Read again before editing, laid out anew: ${paths.join(", ")}.`];
+
 /** --fresh: the folder's laid-out files go, or the whole folder when it holds no ao state, so open lays it out anew. */
 function cleared(p: Paths, host: HostRecord | null): void {
   if (host === null) rmSync(p.folder, { recursive: true, force: true });
@@ -141,6 +157,7 @@ export async function aoOpen(
   const edits = await unsaved(t);
   if (t.door.onDisk().version !== t.laidOut)
     return said(0, ...(await broughtUp(p, t, edits)), ...laidOutLines(p));
+  guideAgain(p, t);
   await t.close();
   return said(
     0,
@@ -320,13 +337,14 @@ async function saved(
   if (host === null || filesUnder(p.folder).length === 0)
     return said(2, `ao: no folder for ${p.name}: run ao open first`);
   const t = await openTurn(p, withAsked(host, asked));
+  const guide = guideAgain(p, t) ? ["README.md"] : [];
   const edits = await unsaved(t);
   const moved = t.door.onDisk().version !== t.laidOut;
   if (edits.length === 0) {
     const nothing = `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`;
     if (moved) return said(0, nothing, ...(await broughtUp(p, t, [])));
     await t.close();
-    return said(0, nothing);
+    return said(0, nothing, ...readAgain(guide));
   }
   if (moved) {
     await t.close();
@@ -353,7 +371,7 @@ async function saved(
   if (report === undefined) throw new Error(`the save of ${p.name} gave no report`);
   // The file's own checks run as the turn closes: changes they refuse are not written, though the save made them.
   if (closed.documents.some((d) => d.applied === "failed_checks"))
-    return said(1, notWrittenAtClose(p.name));
+    return said(1, notWrittenAtClose(p.name), ...readAgain(guide));
   const unchecked = closed.unconfirmed ?? [];
   const splits =
     after === before ? [] : await pageChangeSplits(p, was, t.base, lineOfAnchor(p), env, limit);
@@ -382,14 +400,14 @@ async function saved(
   ].join("\n");
   const changes = report.outcome === "refused" ? 0 : report.changes;
   const receipt = withCites(p.name, saidLines, changes, cited, kept);
-  if (result.outcome === "refused") return said(1, receipt);
+  if (result.outcome === "refused") return said(1, receipt, ...readAgain(guide));
   const held = result.outcome === "partial" ? heldIn(result.problems) : new Set<string>();
   const lay = () => laidOutAgain(p, held, new Set(t.base.keys()));
   const { laid, line } =
     after === before || !showsContents(t.base)
       ? { laid: await lay(), line: null }
       : await contentsPass(p, before, lay, env, limit);
-  const { written: again, dropped, gone } = laid;
+  const { written, dropped, gone } = laid;
   const ending = after === before ? [] : await shortLastPage(p, t.base, env, limit);
   const ok =
     unchecked.length === 0 &&
@@ -401,9 +419,7 @@ async function saved(
     receipt,
     ...(line === null ? [] : [line]),
     ...ending,
-    ...(again.length === 0
-      ? []
-      : [`Read again before editing, laid out anew: ${again.join(", ")}.`]),
+    ...readAgain([...new Set([...guide, ...written])]),
     ...(gone.length === 0 ? [] : [`No longer in the folder: ${gone.join(", ")}.`]),
     ...(dropped.length === 0
       ? []
