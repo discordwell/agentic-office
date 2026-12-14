@@ -1,5 +1,5 @@
 // ao look on a workbook: its printed pages drawn as a Word file's are (look.ts), with each sheet's print estimate,
-// pages across and down and the scale. --sheet draws one sheet and --range one cell range of it, on a copy where the
+// pages across and down and the scale, and its pages that hold no value or past twenty (printed.ts). --sheet draws one sheet and --range one cell range of it, on a copy where the
 // other sheets are hidden and the range is the print area; --pages draws some pages; --zoom draws them larger, for
 // small print. No drawing holds a hidden sheet's print area, which LibreOffice draws and Excel does not print.
 import { readFileSync } from "node:fs";
@@ -24,6 +24,7 @@ import { aoLook, type LookView } from "../look.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import type { Said } from "../verbs.ts";
 import { modelOf } from "./layout.ts";
+import { printedNote } from "./printed.ts";
 
 export interface XlsxLookAsk {
   readonly sheet?: string | undefined;
@@ -117,12 +118,21 @@ function printingOnly(
   return savePackage(edited.doc);
 }
 
-/** Each printing sheet's estimate: "sheet "Items" prints about 2 pages wide and 5 tall at about 62% on Letter". */
-const estimates = (model: WorkbookModel, only: SheetModel | null): string[] =>
-  model.sheets
+/**
+ * Each printing sheet's estimate, "sheet "Items" prints about 2 pages wide and 5 tall at about 62% on Letter", then
+ * the notes on its pages that hold no value or that it prints more than twenty (printed.ts).
+ */
+function estimates(model: WorkbookModel, only: SheetModel | null): string[] {
+  const sheets = model.sheets
     .filter((s) => s.kind === "worksheet" && s.state === "visible" && s.cells.count > 0)
-    .filter((s) => only === null || s === only)
-    .map((s) => `sheet ${JSON.stringify(s.name)} ${printPagesText(printPagesOf(model, s))}`);
+    .filter((s) => only === null || s === only);
+  return [
+    ...sheets.map(
+      (s) => `sheet ${JSON.stringify(s.name)} ${printPagesText(printPagesOf(model, s))}`,
+    ),
+    ...sheets.flatMap((s) => printedNote(model, s) ?? []),
+  ];
+}
 
 /** The sheet and the range asked, or why they name none. */
 function placeOf(

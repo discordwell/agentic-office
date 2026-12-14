@@ -7,3 +7,4 @@ export {
   type PrintEstimate,
 } from "./estimate.ts";
 export { printPagesOf } from "./pages.ts";
+export { emptyPages, type Band, type EmptyPages } from "./empty.ts";
