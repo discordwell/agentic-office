@@ -2,7 +2,7 @@
 // Word's form: its runs inside a w:del, an inline control or an equation whole inside one, a simple field as the
 // complex field it stands for. Reject brings each back as it was; Accept takes it. A footnote reference's note leaves
 // the line with it, as Accept takes the note. A container's last paragraph that holds one is emptied, as any last
-// paragraph is, the atom marked deleted.
+// paragraph is, the atom marked deleted. A control left out of a line in direct mode is declared gone by the line.
 import type { DocState, OpEffect } from "@agentic-office/contracts";
 import type { AnchorId, ChangeMode, DocOp } from "@agentic-office/types";
 import { describe, expect, test } from "vitest";
@@ -12,7 +12,7 @@ import { DEFAULT_LIMITS, packagePart } from "../opc/index.ts";
 import { newRevisions } from "../revisions/registry/index.ts";
 import { decideRevisions } from "../revisions/write/index.ts";
 import { p, r } from "../wml/docx.fixture.ts";
-import { applied, mainXml, open, reopen, STAMP, texts } from "./ops.fixture.ts";
+import { apply, applied, mainXml, open, reopen, STAMP, texts } from "./ops.fixture.ts";
 import { verifyEffect } from "../guard/index.ts";
 
 const fldChar = (type: string): string => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
@@ -145,6 +145,44 @@ describe("an atom left out or deleted with its paragraph", () => {
       }
     },
   );
+
+  test.each(ATOMS.filter((a) => a[2] !== NOTE_REF))(
+    "%s left out in direct mode, alone and with its paragraph, is gone and the draft passes the checks",
+    (_kind, atom, shows) => {
+      const { base, ops } = writesOf(atom);
+      for (const op of ops) {
+        const out = apply(base, [op], "direct");
+        expect(out.ok ? null : out.reason).toBeNull();
+        if (!out.ok) continue;
+        expect(verifyEffect(base, reopen(out.next), out.effect)).toEqual([]);
+        expect(hardChecks(base, out.next, out.effect.parts, "direct")).toEqual([]);
+        expect(words(out.next)[0]).toBe(op.op === "replace_text" ? "Before after." : "Other.");
+        expect(mainXml(out.next)).not.toContain(shows);
+      }
+    },
+  );
+
+  test("a control the writer drops while its line keeps it fails honesty", () => {
+    const control = ATOMS.find(([kind]) => kind === "an inline control")?.[1] ?? "";
+    const { base, ops, anchor } = writesOf(control);
+    const out = applied(base, ops.slice(0, 1), "direct");
+    const kept = words(base)[0] ?? "";
+    const ctx = {
+      mode: "direct" as const,
+      stamp: STAMP,
+      limits: DEFAULT_LIMITS,
+      declared: [{ anchor, text: kept }],
+      parts: out.effect.parts,
+      decisions: [],
+      comments: [],
+    };
+    expect(kept).toContain("⟦control ");
+    expect(checkHonesty(base, out.next, ctx).statements).toContainEqual({
+      kind: "honesty.construct_undeclared",
+      anchor,
+      what: "control",
+    });
+  });
 });
 
 const inCell = (para: string): string =>

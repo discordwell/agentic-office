@@ -85,6 +85,10 @@ function wrapperStatements(base: DocState, draft: DocState, ctx: CheckContext): 
   const declared = ctx.constructs ?? [];
   // A block the receipts say was deleted takes its links and controls with it: the delete declared that change.
   const deleted = new Set(ctx.declared.filter((x) => x.text === null).map((x) => x.anchor));
+  // A line that leaves its every ⟦control …⟧ out deletes them, and its declared text, holding none, declared that.
+  const texts = new Map(ctx.declared.map((x) => [x.anchor, x.text]));
+  const leftOut = (anchor: AnchorId, now: string): boolean =>
+    now === "" && !(texts.get(anchor) ?? "⟦control ").includes("⟦control ");
   const out: CheckStatement[] = [];
   const changed = new Set<AnchorId>();
   for (const anchor of new Set([...b.keys(), ...d.keys()])) {
@@ -94,16 +98,13 @@ function wrapperStatements(base: DocState, draft: DocState, ctx: CheckContext): 
     changed.add(anchor);
     if (deleted.has(anchor)) continue;
     for (const what of ["link", "control"] as const) {
-      const differs =
-        was
-          .split("\u0000")
-          .filter((x) => x.startsWith(what))
-          .join() !==
-        now
+      const of = (facts: string): string =>
+        facts
           .split("\u0000")
           .filter((x) => x.startsWith(what))
           .join();
-      if (differs && !declared.some((c) => c.kind === what && c.on === anchor))
+      if (what === "control" && leftOut(anchor, of(now))) continue;
+      if (of(was) !== of(now) && !declared.some((c) => c.kind === what && c.on === anchor))
         out.push({ kind: "honesty.construct_undeclared", anchor, what });
     }
   }
