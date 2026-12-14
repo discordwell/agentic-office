@@ -113,6 +113,12 @@ export function contentsAo(shown: readonly ContentsShown[]): string[] {
 export const CLASH_AO =
   "Where the file's rule settles a clash with the request, write its answer and say why; where the file or notes point to a value, rating or wording, write it and say it is your reading, from what. Text to print or send keeps no placeholder or empty field unasked: write what is known (to 3 Nov 2025), say what is missing; a signer's lines (signature, printed name, date) and fields the file says to leave blank stay blank.";
 /**
+ * The skill's rules on parts a request does not name and on a file something is made from, as they stand where changes
+ * are tracked: a tracked fix is never silent, and the owner of a source file sees what an update changed.
+ */
+export const TRACKED_AO =
+  "Where edits are tracked, a fix in a part the request does not name may be made, tracked, not only proposed; a file you make something from is updated, when asked, tracked.";
+/**
  * A form someone else issued is theirs to read back: its unused rows and cells are cleared, never deleted, and nothing
  * goes outside the places it gives. A document of a kind with an earlier one (readme.ts EARLIER); a template made from
  * a finished one keeps no value and no name, in its text or its properties (styles.md's last line).

@@ -32,6 +32,7 @@ import {
   SPACING_AO,
   TABLES_AO,
   TAGS_AO,
+  TRACKED_AO,
   UNTHREAD_AO,
 } from "./readme-ao.ts";
 import { sectionsSaid } from "./sections.ts";
@@ -409,6 +410,7 @@ export function renderReadme(facts: ReadmeFacts): string {
       : []),
     ao ? EARLIER_AO : EARLIER,
     ...(ao ? [CLASH_AO] : []),
+    ...(ao && tracked ? [TRACKED_AO] : []),
     ...attachLines(facts, tracked),
     ...faceLines(facts),
     ...saveLines(facts),
