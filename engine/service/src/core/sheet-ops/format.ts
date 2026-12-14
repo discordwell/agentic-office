@@ -13,6 +13,7 @@ import {
   type RuleMove,
   type XfIndex,
 } from "@agentic-office/types";
+import { contrast, inkHex } from "../checks/sheet-look.ts";
 import { argbOf } from "../sheet-write/index.ts";
 import type { StyleClass, WorkbookModel } from "../sml/index.ts";
 import { startXf } from "./classes.ts";
@@ -165,18 +166,23 @@ function headerCells(ctx: PlanContext, op: FormatCells): Set<string> {
 }
 
 /**
- * A fill a target sets on a table's header cell, with no font colour, gives the cell a font colour of its own, the
- * theme's text colour, where its font's is its style's: else Excel draws the table style's font on that fill, as a
- * table style's white header font drawn over a pale fill set after the table was made.
+ * A fill a target sets on a table's header cell, with no font colour, gives the cell a font colour of its own where
+ * its font's is its style's: else Excel draws the table style's font on that fill, as a table style's white header
+ * font drawn over a pale fill set after the table was made. The colour is the theme's text or background colour (dk1,
+ * lt1), whichever has the higher contrast on the fill.
  */
 function inked(
   ctx: PlanContext,
   t: Target,
   heads: ReadonlySet<string>,
 ): (at: CellAt, x: XfIndex) => XfIndex {
-  if (!("props" in t) || typeof t.props.fill !== "string" || t.props.color !== undefined)
-    return (_at, x) => x;
-  const ink = ctx.model.styles.theme[1] ?? "000000";
+  const fill =
+    "props" in t && typeof t.props.fill === "string" && t.props.color === undefined
+      ? argbOf(t.props.fill)?.slice(2)
+      : undefined;
+  if (fill === undefined) return (_at, x) => x;
+  const [text, back] = [inkHex(ctx.model, "dk1"), inkHex(ctx.model, "lt1")];
+  const ink = contrast(back, fill) > contrast(text, fill) ? back : text;
   return (at, x) => (heads.has(cellKey(at)) ? ctx.styles.withOwnInk(x, ink) : x);
 }
 
