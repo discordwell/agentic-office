@@ -30,13 +30,14 @@ export const TAGS_AO =
   "A line takes the style named in [ ] at its start, as [Title]; a built-in one the document lacks is added.";
 /**
  * ao's styles.md shows and takes a style's font, size and colour (diff/styles.ts); its new words show as their line
- * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy). A heading style new to
- * the document keeps the colour and weight of lines set apart by hand that take it (core/ops/first-look.ts); else a
- * style new to the document follows the document's own of its kind, else its body's font and colour
- * (styles/builtins.ts), and the receipt says how it draws.
+ * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy). A table's rows are
+ * lines, so a new table is like the one above (core/ops/table-follow.ts). A heading style new to the document keeps the
+ * colour and weight of lines set apart by hand that take it (core/ops/first-look.ts); else a style new to the document
+ * follows the document's own of its kind, else its body's font and colour (styles/builtins.ts), and the receipt says
+ * how it draws.
  */
 export const KEEP_LOOK_AO =
-  "Keep the document's look: a new line looks like the nearest of its kind or the line [like {anchor}] names, a new table like the one above; a new section or row carries all its siblings carry.";
+  "Keep the document's look: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new section or row carries all its siblings carry.";
 /**
  * A new document made for another reader than its source's: the look's exception the guide allows. Said only while
  * the body holds no text (readme.ts), so a document being written reads it and no other guide pays for it. A save
@@ -101,11 +102,13 @@ export function contentsAo(shown: readonly ContentsShown[]): string[] {
 
 /**
  * A request that half applies leaves a file that contradicts itself: a clash the file's own rule settles is written as
- * the rule settles it, and only an open choice waits for the user's answer. A required field left on its placeholder
- * is a form the user cannot send, and a placeholder or an empty field written into text that prints goes out on paper.
+ * the rule settles it. A part the file or notes point to is written as the likeliest reading and said to be one: left
+ * out and asked, it hands back a file less finished than it could be (the skill: only what nothing settles is left). A
+ * required field left on its placeholder is a form the user cannot send, and a placeholder or an empty field written
+ * into text that prints goes out on paper.
  */
 export const CLASH_AO =
-  "Where the file's rule settles a clash with the request, write its answer and say why; where the choice is open, leave that part out and ask. No required field keeps its placeholder; text to print or send gets none unasked, nor empty fields: write what is known (to 3 Nov 2025), say what is missing.";
+  "Where the file's rule settles a clash with the request, write its answer and say why; where the file or notes point to a value, rating or wording, write it and say it is your reading, from what. No required field keeps its placeholder; text to print or send gets none unasked, nor empty fields: write what is known (to 3 Nov 2025), say what is missing.";
 /**
  * A document of a kind with an earlier one (readme.ts EARLIER); a template made from a finished one keeps no value
  * and no name, in its text or its properties (styles.md's last line).
@@ -131,4 +134,4 @@ const BY: Readonly<Record<string, string>> = {
 export const aoModeLine = (view: ViewContext, by?: string): string =>
   view.mode === "tracked"
     ? `Tracked changes on${BY[by ?? ""] ?? ""}: ao save records your edits as "${view.viewer.author}".`
-    : `Tracked changes off: ao save writes edits directly; --track tracks them, --author "Name" names them.`;
+    : `Tracked changes off: ao save --track tracks edits, --author "Name" names them.`;
