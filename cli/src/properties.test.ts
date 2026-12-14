@@ -129,7 +129,7 @@ describe("the file's properties", () => {
     const was = stylesOf(file);
     const line = was.split("\n").find((l) => l.startsWith("File properties: "));
     expect(line).toBe(
-      'File properties: title "" · author "" · last modified by "" · company "" · language "en-US"',
+      'File properties: title "" · author "" · last modified by "" · company "" · subject "" · manager "" · language "en-US"',
     );
     const path = join(`${file}.ao`, "styles.md");
     chmodSync(path, 0o644);
