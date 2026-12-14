@@ -40,7 +40,9 @@ export type PdfReceiptNote =
       readonly now: number;
     }
   /** The fields that share a target's XFA node, written with it. */
-  | { readonly note: "xfa_shared"; readonly field: AnchorId; readonly with: readonly AnchorId[] };
+  | { readonly note: "xfa_shared"; readonly field: AnchorId; readonly with: readonly AnchorId[] }
+  /** A value written to a field whose format is a script a save does not run: it is drawn as stored. */
+  | { readonly note: "format_not_run"; readonly field: AnchorId };
 /** What a PDF receipt's notes hold: the shared notes and the PDF's. */
 export type PdfNote = ReceiptNote | PdfReceiptNote;
 
@@ -69,5 +71,6 @@ export const PdfReceiptNoteSchema: Schema<PdfReceiptNote> = z.union([
     field: AnchorIdSchema,
     with: z.array(AnchorIdSchema).min(1),
   }),
+  z.strictObject({ note: z.literal("format_not_run"), field: AnchorIdSchema }),
 ]);
 export const PdfNoteSchema: Schema<PdfNote> = z.union([ReceiptNoteSchema, PdfReceiptNoteSchema]);

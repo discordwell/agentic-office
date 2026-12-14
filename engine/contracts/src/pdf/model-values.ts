@@ -161,9 +161,12 @@ export type FieldFormat =
       readonly decimals: number;
       readonly separators: 0 | 1 | 2 | 3 | 4;
       readonly currency: string | null;
-      readonly negative: "minus" | "parens" | "red";
+      /** The currency sign follows the number: AFNumber_Format's bCurrencyPrepend is false. */
+      readonly currencyAfter?: boolean;
+      /** negStyle 0 to 3: a minus, the number in red with no minus, parentheses, parentheses in red. */
+      readonly negative: "minus" | "parens" | "red" | "red_parens";
     }
-  | { readonly f: "percent"; readonly decimals: number }
+  | { readonly f: "percent"; readonly decimals: number; readonly separators?: 0 | 1 | 2 | 3 | 4 }
   | { readonly f: "date"; readonly pattern: string }
   | { readonly f: "time"; readonly pattern: string }
   /** AFSpecial_Format 0 to 3. */

@@ -46,20 +46,29 @@ function special(stored: string, f: "zip" | "zip4" | "phone" | "ssn"): string {
   return stored;
 }
 
-/** A stored text as its format shows it; a format that is a script, a date or a mask shows the text as stored. */
+/**
+ * A stored text as its format shows it, as Acrobat's AF scripts write it: the currency before or after the number, a
+ * negative in parentheses or with a minus, which in words stands for the red of a red style (drawnValue draws that);
+ * a format that is a script, a date or a mask shows the text as stored, which a fill stores in the pattern or mask.
+ */
 export function formatted(stored: string, format: FieldFormat | null): string {
   if (format === null) return stored;
   switch (format.f) {
     case "number": {
       const n = numberOf(stored, format.separators);
       if (n === null) return stored;
-      const digits = `${format.currency ?? ""}${grouped(n, format.decimals, format.separators)}`;
+      const body = grouped(n, format.decimals, format.separators);
+      const sign = format.currency ?? "";
+      const digits = format.currencyAfter === true ? `${body}${sign}` : `${sign}${body}`;
       if (n >= 0) return digits;
-      return format.negative === "parens" ? `(${digits})` : `-${digits}`;
+      const parens = format.negative === "parens" || format.negative === "red_parens";
+      return parens ? `(${digits})` : `-${digits}`;
     }
     case "percent": {
       const n = numberOf(stored, 0);
-      return n === null ? stored : `${(n * 100).toFixed(format.decimals)}%`;
+      if (n === null) return stored;
+      const body = grouped(n * 100, format.decimals, format.separators ?? 1);
+      return `${n < 0 ? "-" : ""}${body}%`;
     }
     case "zip":
     case "zip4":
@@ -72,6 +81,21 @@ export function formatted(stored: string, format: FieldFormat | null): string {
     case "script":
       return stored;
   }
+}
+
+/**
+ * A stored text as a widget draws it: as formatted gives it, but a negative under a red style drawn red, with no minus
+ * where the style is red alone, as Acrobat draws it.
+ */
+export function drawnValue(
+  stored: string,
+  format: FieldFormat | null,
+): { readonly text: string; readonly red: boolean } {
+  const text = formatted(stored, format);
+  if (format?.f !== "number" || (numberOf(stored, format.separators) ?? 0) >= 0)
+    return { text, red: false };
+  if (format.negative === "red") return { text: text.replace(/^-/u, ""), red: true };
+  return { text, red: format.negative === "red_parens" };
 }
 
 const lines = (s: string): string => s.replace(/\r\n?|\n/gu, " / ");

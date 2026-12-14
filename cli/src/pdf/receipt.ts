@@ -60,6 +60,13 @@ function fieldNotes(a: PdfApplied, anchor: string): string[] {
       ? [`written as the form takes it, from "${n.sent}"`]
       : [],
   );
+  const script = a.notes.some(
+    (n) => "note" in n && n.note === "format_not_run" && n.field === anchor,
+  )
+    ? [
+        "its format is a script, which this save did not run: its box shows the value as written, and a viewer that runs the form's scripts may show it otherwise",
+      ]
+    : [];
   const cut = a.cut.filter((c) => c.anchor === anchor).map((c) => c.what);
   const every = cut.length === 0 ? " in every viewer" : "";
   // A change beyond the value asked for, such as a box set to wrap, is the user's to know, so each one is said. A value
@@ -118,7 +125,17 @@ function fieldNotes(a: PdfApplied, anchor: string): string[] {
         "drawn between the rules printed across its box; Preview lays the value out itself from the box's top and draws a line of it over one of those rules; a value that starts with \\n starts a line lower there",
       ]
     : [];
-  return [...repaired, ...widened, ...resized, ...formSize, ...wrapped, ...under, ...ruled, ...cut];
+  return [
+    ...repaired,
+    ...script,
+    ...widened,
+    ...resized,
+    ...formSize,
+    ...wrapped,
+    ...under,
+    ...ruled,
+    ...cut,
+  ];
 }
 
 function fillLines(f: SaveFacts, a: PdfApplied): string[] {

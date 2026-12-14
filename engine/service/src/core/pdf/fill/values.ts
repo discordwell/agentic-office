@@ -11,7 +11,7 @@ import type {
 } from "@agentic-office/contracts";
 import { foldLookalikes } from "@agentic-office/contracts/fold";
 import type { FillValue } from "@agentic-office/types";
-import { formatted } from "../projection/index.ts";
+import { drawnValue } from "../projection/index.ts";
 import type { Drawing } from "./appearance.ts";
 import { digitsOnly, formatValue } from "./formats.ts";
 import type { Stored } from "./types.ts";
@@ -187,6 +187,12 @@ function wordsInNumber(f: FieldModel, cx: ValueContext, sent: string): ValueRead
   };
 }
 
+/** A stored text as its widgets draw it: as its format shows it, in red where the format shows a negative so. */
+export function textDrawing(stored: string, format: FieldFormat | null): Drawing {
+  const { text, red } = drawnValue(stored, format);
+  return { kind: "text", text, ...(red ? { red } : {}) };
+}
+
 export function textValue(f: FieldModel, cx: ValueContext, sent: string): ValueRead {
   const line = lineRule(f, cx, sent);
   if (line !== null) return line;
@@ -210,7 +216,7 @@ export function textValue(f: FieldModel, cx: ValueContext, sent: string): ValueR
   return {
     ok: true,
     stored: { k: "text", text },
-    drawing: { kind: "text", text: formatted(text, f.format) },
+    drawing: textDrawing(text, f.format),
     repaired: rule === null ? null : { rule, sent },
   };
 }

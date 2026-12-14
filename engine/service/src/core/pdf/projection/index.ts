@@ -14,6 +14,6 @@ export {
   type PdfRenderContext,
   type PdfRenderResult,
 } from "./render.ts";
-export { formatted, isBox, shownValue } from "./shown.ts";
+export { drawnValue, formatted, isBox, shownValue } from "./shown.ts";
 export { spansText } from "./spans.ts";
 export { noteLineOf, readPieces } from "./views.ts";

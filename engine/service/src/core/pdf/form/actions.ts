@@ -73,7 +73,7 @@ const DATE_PATTERNS = [
 const TIME_PATTERNS = ["HH:MM", "h:MM tt", "HH:MM:ss", "h:MM:ss tt"];
 const SPECIAL = ["zip", "zip4", "phone", "ssn"] as const;
 // AFNumber_Format's negStyle: 0 minus, 1 red, 2 parentheses, 3 parentheses and red.
-const NEGATIVE = ["minus", "red", "parens", "parens"] as const;
+const NEGATIVE = ["minus", "red", "parens", "red_parens"] as const;
 
 const SCRIPT: FieldFormat = { f: "script" };
 
@@ -85,7 +85,7 @@ const pattern = (a: Arg | undefined): string | null =>
 
 /** AFNumber_Format(nDec, sepStyle, negStyle, currStyle, strCurrency, bCurrencyPrepend): all six, each in range. */
 function numberFormat(args: readonly Arg[]): FieldFormat {
-  const [dec, sep, neg, , currency] = args;
+  const [dec, sep, neg, , currency, prepend] = args;
   const d = whole(dec, 20);
   const s = whole(sep, 4);
   const n = whole(neg, 3);
@@ -96,15 +96,20 @@ function numberFormat(args: readonly Arg[]): FieldFormat {
     decimals: d,
     separators: s as 0 | 1 | 2 | 3 | 4,
     currency: currency === "" ? null : currency,
+    ...(currency !== "" && (prepend === false || prepend === 0) ? { currencyAfter: true } : {}),
     negative: NEGATIVE[n] ?? "minus",
   };
 }
 
 type Reader = (args: readonly Arg[]) => FieldFormat;
 
+/** AFPercent_Format(nDec, sepStyle). */
 const percentFormat: Reader = ([first, second]) => {
   const d = whole(first, 20);
-  return d === null || whole(second, 4) === null ? SCRIPT : { f: "percent", decimals: d };
+  const s = whole(second, 4);
+  return d === null || s === null
+    ? SCRIPT
+    : { f: "percent", decimals: d, separators: s as 0 | 1 | 2 | 3 | 4 };
 };
 const patterned =
   (f: "date" | "time"): Reader =>

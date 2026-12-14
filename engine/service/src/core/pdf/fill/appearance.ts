@@ -41,7 +41,8 @@ import {
 
 /** What one widget draws: a single line, a comb's cells, wrapped lines, or a list's rows with the chosen marked. */
 export type Drawing =
-  | { readonly kind: "text"; readonly text: string }
+  /** red: a negative its number format shows in red, as Acrobat's AFNumber_Format colours it. */
+  | { readonly kind: "text"; readonly text: string; readonly red?: boolean }
   | {
       readonly kind: "rows";
       readonly rows: readonly string[];
@@ -309,7 +310,7 @@ export function appearance(
     `${num(PAD / 2)} ${num(PAD / 2)} ${num(box.w - PAD)} ${num(box.h - PAD)} re W n`,
     ...marks,
     "BT",
-    `/${font.name} ${num(size)} Tf ${daColor(w.look.da)}`,
+    `/${font.name} ${num(size)} Tf ${d.kind === "text" && d.red === true ? "1 0 0 rg" : daColor(w.look.da)}`,
     ...text,
     "ET",
     "Q",

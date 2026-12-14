@@ -9,11 +9,11 @@ import type {
 } from "@agentic-office/contracts";
 import { OP_FAMILIES } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
-import { formatted } from "../projection/index.ts";
 import type { PdfModel } from "../read/index.ts";
 import { calculations } from "./calc.ts";
 import { storedOf } from "./expect.ts";
 import { glyphProblem, planItem, type ItemContext, type PlannedItem } from "./items.ts";
+import { textDrawing } from "./values.ts";
 import {
   refused,
   type FieldWrite,
@@ -115,9 +115,7 @@ function nodeOverlap(items: readonly PlannedItem[]): FillRefused | null {
 
 const drawingFor = (f: FieldModel, s: Stored): FieldWrite["drawing"] => {
   if (s.k === "text")
-    return f.kind === "text" || f.kind === "combo"
-      ? { kind: "text", text: formatted(s.text, f.format) }
-      : null;
+    return f.kind === "text" || f.kind === "combo" ? textDrawing(s.text, f.format) : null;
   if (s.k === "state") return null;
   if (f.kind === "list")
     return {
@@ -215,6 +213,11 @@ function notesOf(
 ): PdfReceiptNote[] {
   return items.flatMap((p): PdfReceiptNote[] => {
     if (p.skipped) return [{ note: "already_set", field: p.field.anchor }];
+    const s = p.value.stored;
+    const script: PdfReceiptNote[] =
+      p.field.format?.f === "script" && s.k === "text" && s.text !== ""
+        ? [{ note: "format_not_run", field: p.field.anchor }]
+        : [];
     const r = p.value.repaired;
     const repaired: PdfReceiptNote[] =
       r === null
@@ -230,8 +233,8 @@ function notesOf(
           ];
     const with_ = shared.get(p.field.anchor) ?? [];
     return with_.length === 0
-      ? repaired
-      : [...repaired, { note: "xfa_shared", field: p.field.anchor, with: with_ }];
+      ? [...repaired, ...script]
+      : [...repaired, ...script, { note: "xfa_shared", field: p.field.anchor, with: with_ }];
   });
 }
 
