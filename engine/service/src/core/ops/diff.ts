@@ -63,9 +63,25 @@ function equalFn(exact: boolean): (a: string, b: string) => boolean {
 }
 
 /**
- * The longest common subsequence's pairs (i in a, j in b), in order. `atoms`: a kept ⟦…⟧ outweighs every word, so an
- * object both texts hold is paired before any word is.
+ * What keeping each token of `a` is worth, where a pairing holds at most `most` pairs: a counted token outweighs all
+ * the letters kept, and a letter all the spaces, so the diff marks the fewest words, then the fewest letters. Of two
+ * pairings that keep as many words, the one keeping the longer word wins, so a list that grows keeps its nouns and
+ * types a short "and" again; spaces never decide which word is deleted and typed again.
+ * `atoms`: a ⟦…⟧ outweighs all the rest, so an object both texts hold is paired before any word is.
  */
+function keepWeights(a: readonly Token[], most: number, atoms: boolean): number[] {
+  const letters = (t: string): number => (SPACE.test(t) ? 0 : [...t].length);
+  const letter = most + 1;
+  const counted = letter * (a.reduce((n, t) => n + letters(t.text), 0) + 1);
+  const plain = a.map((t) =>
+    SPACE.test(t.text) ? 1 : (isCounted(t.text) ? counted : 0) + letter * letters(t.text),
+  );
+  if (!atoms) return plain;
+  const atom = plain.reduce((n, w) => n + w, 1);
+  return a.map((t, i) => (isAtom(t.text) ? atom : (plain[i] ?? 0)));
+}
+
+/** The pairs (i in a, j in b), in order, of the common subsequence that keepWeights values most. */
 function lcsPairs(
   a: readonly Token[],
   b: readonly Token[],
@@ -74,13 +90,11 @@ function lcsPairs(
 ): [number, number][] {
   const n = a.length;
   const m = b.length;
-  const atomWeight = atoms ? Math.min(n, m) + 1 : 1;
-  const weight = (i: number, j: number): number => {
-    const x = a[i]?.text ?? "";
-    if (!eq(x, b[j]?.text ?? "")) return 0;
-    return isAtom(x) ? atomWeight : 1;
-  };
-  const table = new Uint32Array((n + 1) * (m + 1));
+  const worth = keepWeights(a, Math.min(n, m), atoms);
+  const weight = (i: number, j: number): number =>
+    eq(a[i]?.text ?? "", b[j]?.text ?? "") ? (worth[i] ?? 0) : 0;
+  // Float64: the weights pass 2^32 on a long block, and stay exact integers to 2^53.
+  const table = new Float64Array((n + 1) * (m + 1));
   const at = (i: number, j: number): number => table[i * (m + 1) + j] ?? 0;
   for (let i = n - 1; i >= 0; i--)
     for (let j = m - 1; j >= 0; j--) {
@@ -192,6 +206,31 @@ function spacesJoined(
   });
 }
 
+/**
+ * The pairs with each kept space that has a change on both sides moved, where the same space ends or starts the words
+ * one text alone adds or takes out beside it, to the far side of those words: the change is then on one side of the
+ * space, and spacesJoined does not strike the space and type it again.
+ */
+function spacesOutside(
+  pairs: readonly [number, number][],
+  a: readonly Token[],
+  b: readonly Token[],
+): [number, number][] {
+  return pairs.map(([i, j], k): [number, number] => {
+    const [pi, pj] = pairs[k - 1] ?? [-1, -1];
+    const [ni, nj] = pairs[k + 1] ?? [a.length, b.length];
+    const space = a[i]?.text ?? "";
+    const before = i - pi > 1 || j - pj > 1;
+    const after = ni - i > 1 || nj - j > 1;
+    if (!SPACE.test(space) || !before || !after) return [i, j];
+    if (ni - i === 1 && b[nj - 1]?.text === b[j]?.text) return [i, nj - 1];
+    if (nj - j === 1 && a[ni - 1]?.text === space) return [ni - 1, j];
+    if (i - pi === 1 && b[pj + 1]?.text === b[j]?.text) return [i, pj + 1];
+    if (j - pj === 1 && a[pi + 1]?.text === space) return [pi + 1, j];
+    return [i, j];
+  });
+}
+
 /** A token between a reader's words: a run of spaces, an object, a tab or a break. */
 const apart = (t: Token | undefined): boolean =>
   t === undefined || SPACE.test(t.text) || isAtom(t.text) || /^[⇥↵￿]$/u.test(t.text);
@@ -231,107 +270,21 @@ function wordsWhole(
   }
 }
 
-/** A kept stretch between two changes with fewer words than this is part of one changed phrase (phrasesJoined). */
-const PHRASE_GAP = 3;
-/** What a phrase is never retyped across: an object, a line break or a paragraph break. */
-const FIXED = (t: string): boolean => isAtom(t) || t === "↵" || t === "￿";
-
-/** A span of text: offsets from..to. */
-export interface Span {
-  readonly from: number;
-  readonly to: number;
-}
-/**
- * Whether a phrase may be retyped over `doc`, the block's text from the start of the change it joins to the end of the
- * change after the kept stretch `given` (offsets in the replacement): the document's own test (phrase-span.ts).
- */
-export type Joinable = (doc: Span, given: Span) => boolean;
-
-/**
- * The pairs less each kept stretch that has a change before and after it, fewer than PHRASE_GAP words and nothing
- * FIXED, where `joinable` lets the phrase be retyped: changed words close together in one phrase become one deletion
- * and one insertion of that phrase, as a person retypes it, not a word-by-word patchwork. Direct mode takes the same
- * regions, so it writes what accepting the tracked phrase gives.
- */
-function phrasesJoined(
-  pairs: readonly [number, number][],
-  a: readonly Token[],
-  b: readonly Token[],
-  base: number,
-  joinable: Joinable,
-): [number, number][] {
-  const out: [number, number][] = [];
-  const next = (x: number): boolean => {
-    const [p, q] = [pairs[x], pairs[x + 1]];
-    return p !== undefined && q !== undefined && q[0] === p[0] + 1 && q[1] === p[1] + 1;
-  };
-  const end = (t: Token | undefined): number => (t === undefined ? 0 : t.at + t.text.length);
-  let k = 0;
-  while (k < pairs.length) {
-    let e = k;
-    while (next(e)) e++;
-    const [i0, j0] = pairs[k] ?? [0, 0];
-    const [i1, j1] = pairs[e] ?? [0, 0];
-    const [pi, pj] = pairs[k - 1] ?? [-1, -1];
-    const [ni, nj] = pairs[e + 1] ?? [a.length, b.length];
-    const run = a.slice(i0, i1 + 1).map((t) => t.text);
-    // The joined change starts after the last pair kept, so a chain of joins is tested over all it retypes.
-    const from = a[(out.at(-1)?.[0] ?? -1) + 1]?.at ?? 0;
-    const inside =
-      (i0 - pi > 1 || j0 - pj > 1) &&
-      (ni - i1 > 1 || nj - j1 > 1) &&
-      run.filter(isWord).length < PHRASE_GAP &&
-      !run.some(FIXED) &&
-      joinable(
-        { from: base + from, to: base + end(a[ni - 1]) },
-        { from: b[j0]?.at ?? 0, to: end(b[j1]) },
-      );
-    if (!inside) out.push(...pairs.slice(k, e + 1));
-    k = e + 1;
-  }
-  return spaceEdgesKept(out, a, b);
-}
-
-/**
- * The pairs with the same run of spaces kept where both sides of a change begin or end with it: a retyped phrase
- * leaves the spaces around it as they were.
- */
-function spaceEdgesKept(
-  pairs: readonly [number, number][],
-  a: readonly Token[],
-  b: readonly Token[],
-): [number, number][] {
-  const same = (x: number, y: number): boolean =>
-    SPACE.test(a[x]?.text ?? "") && a[x]?.text === b[y]?.text;
-  const out: [number, number][] = [];
-  let [s, t] = [0, 0];
-  for (const [i, j] of [...pairs, [a.length, b.length] as const]) {
-    if (s < i && t < j && same(s, t)) out.push([s++, t++]);
-    if (s < i && t < j && same(i - 1, j - 1)) out.push([i - 1, j - 1]);
-    if (i < a.length) out.push([i, j]);
-    [s, t] = [i + 1, j + 1];
-  }
-  return out;
-}
-
 /**
  * The regions that turn `docText` (the span of the document, at offset `base` in its block) into `replace`, and the
  * words kept between them. Equal words are kept as the document has them; folding decides equality unless `exact`.
- * `joinable`: changed words close together go as one phrase where it allows (phrasesJoined).
+ * A word kept between two changes leaves them two changes, in both modes.
  */
 export function wordDiff(
   docText: string,
   base: number,
   replace: string,
   exact: boolean,
-  joinable: Joinable | null = null,
 ): { readonly regions: Region[]; readonly kept: Kept[] } {
   const a = tokenize(docText);
   const b = tokenize(replace);
   const eq = equalFn(exact);
-  const whole = wordsWhole(pairsOf(a, b, eq), a, b);
-  const joined = joinable === null ? whole : phrasesJoined(whole, a, b, base, joinable);
-  const pairs = spacesJoined(joined, a, b);
+  const pairs = spacesJoined(spacesOutside(wordsWhole(pairsOf(a, b, eq), a, b), a, b), a, b);
   const out: Region[] = [];
   const kept: Kept[] = [];
   let i = 0;

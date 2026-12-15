@@ -74,6 +74,75 @@ describe("a tracked replacement", () => {
   });
 });
 
+/** The words of each change, in order, its spaces and marks aside. */
+const wordsOf = (pieces: readonly string[]): string[] =>
+  pieces.flatMap((s) => s.match(/[\p{L}\p{N}£,]*[\p{L}\p{N}]/gu) ?? []);
+
+describe("a tracked save marks the fewest words that differ", () => {
+  it("keeps a word both texts hold where a list grows around it, never deleting it and typing it again", async () => {
+    const file = await trackedSave(
+      "Cover means wiring and lighting repairs.",
+      "wiring and lighting repairs.",
+      "wiring, lighting and heating repairs, and boiler and pump servicing.",
+    );
+    const c = changes(paragraphWith(file, "Cover means"));
+    expect({ del: wordsOf(c.del), ins: wordsOf(c.ins) }).toEqual({
+      del: ["and"],
+      ins: ["and", "heating", "and", "boiler", "and", "pump", "servicing"],
+    });
+  });
+
+  it("keeps it too where the list shrinks back", async () => {
+    const file = await trackedSave(
+      "Cover means wiring, lighting and heating repairs, and boiler and pump servicing.",
+      "wiring, lighting and heating repairs, and boiler and pump servicing.",
+      "wiring and lighting repairs.",
+    );
+    const c = changes(paragraphWith(file, "Cover means"));
+    expect({ del: wordsOf(c.del), ins: wordsOf(c.ins) }).toEqual({
+      del: ["and", "heating", "and", "boiler", "and", "pump", "servicing"],
+      ins: ["and"],
+    });
+  });
+
+  it("tracks two changed words with one kept word between them as two changes", async () => {
+    const file = await trackedSave(
+      "Water the beds on Monday at noon.",
+      "Monday at noon",
+      "Friday at dusk",
+    );
+    expect(changes(paragraphWith(file, "Water the beds"))).toEqual({
+      del: ["Monday", "noon"],
+      ins: ["Friday", "dusk"],
+    });
+  });
+
+  it("adds words between two kept words as one insertion, striking no space", async () => {
+    const file = await trackedSave(
+      "Store each kit below 8 degrees in the cold room.",
+      "degrees in",
+      "degrees, not frozen, in",
+    );
+    expect(changes(paragraphWith(file, "Store each kit"))).toEqual({
+      del: [],
+      ins: [", not frozen,"],
+    });
+  });
+
+  it("marks only the changed sums and months of a schedule that gains a part, its kept words unmarked", async () => {
+    const file = await trackedSave(
+      "The fee is paid in two parts: £4,000 by 1 March and £4,000 by 1 June.",
+      "two parts: £4,000 by 1 March and £4,000 by 1 June.",
+      "three parts: £3,000 by 1 April, £3,000 by 1 June and £2,000 by 1 August.",
+    );
+    const c = changes(paragraphWith(file, "The fee is paid"));
+    expect({ del: c.del.map((s) => s.trim()), ins: c.ins.map((s) => s.trim()) }).toEqual({
+      del: ["two", "£4,000", "March and £4,000"],
+      ins: ["three", "£3,000", "April, £3,000", "and £2,000 by 1 August"],
+    });
+  });
+});
+
 const t = (text: string, rPr = ""): string =>
   `<w:r>${rPr === "" ? "" : `<w:rPr>${rPr}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r>`;
 const OTHER = 'w:author="Rui Costa" w:date="2026-10-05T08:00:00Z"';
