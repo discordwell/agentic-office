@@ -20,13 +20,16 @@ export const CELLS_AO =
 /**
  * An operation's words where the guide says the rest in a sentence of its own (styles.md's file properties line); null
  * where a sentence said under the same operation says it all: the marks line (format_runs), TAGS_AO (set_style),
- * SPACING_AO and OWN_LOOK_AO (set_paragraph), LISTS_AO (set_list).
+ * SPACING_AO and OWN_LOOK_AO (set_paragraph), LISTS_AO (set_list), the form field and date lines wherever a line
+ * shows a control (fill_slot), the section line (set_section).
  */
 export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   format_runs: null,
   set_style: null,
   set_paragraph: null,
   set_list: null,
+  fill_slot: null,
+  set_section: null,
   set_properties: "set the file's properties and language",
 };
 export const TAGS_AO =
@@ -121,10 +124,11 @@ export const TRACKED_AO =
 /**
  * A form someone else issued is theirs to read back: its unused rows and cells are cleared, never deleted, and nothing
  * goes outside the places it gives. A document of a kind with an earlier one (readme.ts EARLIER); a template made from
- * a finished one keeps no value and no name, in its text or its properties (styles.md's last line).
+ * a finished one keeps whose form it is, the owner's name and what every use shares, and keeps no value and no name of
+ * the one project or person, in its text or its properties (styles.md's last line).
  */
 export const EARLIER_AO =
-  "An issued form, or a document following an earlier one of its kind, keeps its rows, columns, headings, order and standing wording; a form's unused row or cell loses only its prompt, and it takes words only in its places; a template made from one makes its values and every name, an officer's too, prompts, and clears them from its properties.";
+  "An issued form, or a document following an earlier one of its kind, keeps its rows, columns, headings, order and standing wording; a form's unused row or cell loses only its prompt, and it takes words only in its places; a template made from one keeps its owner's name and what every use shares, and makes the one project's values and names, an officer's too, prompts, and clears them from its properties.";
 
 /**
  * The agentic office's save, said once in place of the closing: no claim, no turn; each receipt names ao undo and
