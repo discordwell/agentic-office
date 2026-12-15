@@ -42,7 +42,7 @@ function drawnEdit(seed: number) {
 }
 
 describe("replace_text", () => {
-  test("changed words a short gap apart become one deletion and one insertion of their phrase, with ids above every id in the package", () => {
+  test("only the words that differ become a deletion and an insertion, with ids above every id in the package", () => {
     const base = open({
       body: body(
         p(r("The hearing is on Monday, March 3, at the hall.")),
@@ -66,10 +66,12 @@ describe("replace_text", () => {
     ]);
     const xml = mainXml(out.next);
     expect([...xml.matchAll(/<w:delText[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual([
-      "Monday, March 3",
+      "Monday",
+      "3",
     ]);
     expect([...xml.matchAll(/<w:ins [^>]*><w:r><w:t[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual([
-      "Tuesday, March 4",
+      "Tuesday",
+      "4",
     ]);
     const ids = out.effect.revisions.map((k) => Number(k.slice(4)));
     expect(ids.length).toBeGreaterThan(0);
@@ -116,9 +118,9 @@ describe("replace_text", () => {
     );
   });
 
-  test("direct mode writes tracked mode's bytes accepted where changes one or two kept words apart join, in one run or across runs of one look", () => {
+  test("direct mode writes tracked mode's bytes accepted where changes are one or two kept words apart, in one run or across runs of one look", () => {
     const differ: string[] = [];
-    let phrases = 0;
+    let apart = 0;
     for (let seed = 0; seed < SEEDS; seed++) {
       const { runs, text, replace, changes } = drawnEdit(seed);
       const base = open({ body: body(p(...runs), p(r("Next."))) });
@@ -127,11 +129,11 @@ describe("replace_text", () => {
       const accepted = mainXml(acceptRevisions(tracked.next, tracked.effect.revisions));
       if (mainXml(applied(base, [op], "direct").next) !== accepted)
         differ.push(`seed ${seed}: ${runs.join("")} to ${replace}`);
-      if ((mainXml(tracked.next).match(/<w:ins /gu) ?? []).length < changes) phrases++;
+      if ((mainXml(tracked.next).match(/<w:ins /gu) ?? []).length === changes) apart++;
     }
     expect(differ).toEqual([]);
-    // The draws are what the rule is about: most seeds' changes are tracked as one phrase.
-    expect(phrases).toBeGreaterThan(SEEDS / 2);
+    // Each changed word is its own insertion: the kept words between them keep them apart.
+    expect(apart).toBe(SEEDS);
   });
 
   test("text inside a hyperlink and across split runs is replaced in place", () => {

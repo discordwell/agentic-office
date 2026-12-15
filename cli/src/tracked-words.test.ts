@@ -1,7 +1,6 @@
-// A tracked redline reads like a person's: changed words close together in one phrase are one deletion and one
-// insertion of that phrase (a kept stretch of fewer than three words between two changes goes with them, when it is
-// plain text in the look of its neighbours and holds nothing else), and a paragraph that is itself a tracked
-// insertion carries no tracked formatting change of its own.
+// A tracked redline marks what Word marks: the fewest words that differ, each change apart from the next where a kept
+// word sits between them, a kept word never struck and typed again; a word that holds more than plain text stays as it
+// was; and a paragraph that is itself a tracked insertion carries no tracked formatting change of its own.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, inserted, removeCopies } from "./testing/files.ts";
@@ -39,40 +38,6 @@ async function trackedSave(text: string, from: string, to: string): Promise<stri
   if (saved.exit !== 0) throw new Error(saved.text);
   return file;
 }
-
-describe("a tracked replacement", () => {
-  it("strikes and inserts changed words with one kept word between them as one phrase", async () => {
-    const file = await trackedSave(
-      "Store each kit below 8 degrees in the cold room.",
-      "below 8 degrees in",
-      "between 2 and 5 degrees, not frozen, in",
-    );
-    expect(changes(paragraphWith(file, "Store each kit"))).toEqual({
-      del: ["below 8 degrees"],
-      ins: ["between 2 and 5 degrees, not frozen,"],
-    });
-  });
-
-  it("joins two changes two words apart, and keeps two changes three words apart apart", async () => {
-    const near = await trackedSave(
-      "Ship two boxes by road to the depot.",
-      "two boxes by road",
-      "four boxes by rail",
-    );
-    const far = await trackedSave(
-      "Ship two large boxes by road to the depot.",
-      "two large boxes by road",
-      "four large boxes by rail",
-    );
-    expect({
-      near: changes(paragraphWith(near, "Ship")),
-      far: changes(paragraphWith(far, "Ship")),
-    }).toEqual({
-      near: { del: ["two boxes by road"], ins: ["four boxes by rail"] },
-      far: { del: ["two", "road"], ins: ["four", "rail"] },
-    });
-  });
-});
 
 /** The words of each change, in order, its spaces and marks aside. */
 const wordsOf = (pieces: readonly string[]): string[] =>
@@ -211,25 +176,6 @@ describe("a tracked replacement around a word that holds more than plain text", 
       });
     },
   );
-
-  it("joins the changes over plain text in the look of its neighbours, though split into runs", async () => {
-    const look = '<w:color w:val="2E75B6"/>';
-    const file = wordFile(
-      "Beds.docx",
-      `<w:p>${t("Water the beds on Monday ", look)}${t("first", look)}${t(" noon each day.", look)}</w:p>`,
-    );
-    await runAo(["open", file, "--track"], {});
-    editBody(file, (lines) =>
-      lines.map((l) =>
-        l.includes("Water") ? l.replace("Monday", "Friday").replace(" noon", " dusk") : l,
-      ),
-    );
-    const saved = await runAo(["save", file], {});
-    expect({ exit: saved.exit, changes: agents(paragraphWith(file, "Water the beds")) }).toEqual({
-      exit: 0,
-      changes: { del: ["Monday first noon"], ins: ["Friday first dusk"] },
-    });
-  });
 });
 
 describe("a new paragraph in a tracked save", () => {
