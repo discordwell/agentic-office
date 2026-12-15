@@ -2,6 +2,7 @@
 import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
 import type { DocOp, SetParagraph, SetTable } from "@agentic-office/types";
 import { paraLookWords } from "@agentic-office/contracts/marks";
+import { plural } from "@agentic-office/contracts/view";
 import { STYLES_FILE } from "../docx/diff/index.ts";
 import { BORDER_WORDS } from "../docx/render/look-words.ts";
 
@@ -118,6 +119,16 @@ export function tableLookWords(
     ({ block: b }) =>
       b.kind === "row" && b.table === c.anchor && kept.every((a) => b.cells.flat().includes(a)),
   );
+  // A keep word the line took off: its rows' keeps off (looks.ts tableOps).
+  const off = new Set(
+    ops.flatMap((op) =>
+      op.keepWithNext !== false
+        ? []
+        : [...base.blocks.values()].flatMap(({ block: b }) =>
+            b.kind === "row" && b.cells.flat().includes(op.anchor) ? [b.anchor] : [],
+          ),
+    ),
+  );
   const said = [
     ...own.map(tableWords),
     kept.length === 0
@@ -125,6 +136,7 @@ export function tableLookWords(
       : one
         ? "its last two rows kept together"
         : "kept on one page: each row but the last kept with the next",
+    off.size === 0 ? null : `${plural(off.size, "row")} no longer kept with the next`,
     Object.keys(cells).length > 2 ? `cells ${spacingWords(cells)}` : null,
   ].filter((w): w is string => w !== null);
   return said.length === 0 ? null : said.join("; ");

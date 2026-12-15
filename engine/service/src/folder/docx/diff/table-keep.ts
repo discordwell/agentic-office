@@ -96,7 +96,8 @@ export interface TableKeep {
  * The keep a table the save changes takes on its row before the last: a new row there is written kept, and a row the
  * table has takes keep with next where it does not keep yet; null where the save leaves the table's rows as they were,
  * or its line's words set its keeps, or it takes out a paragraph of that row or a column. `made`: the changes the
- * table's rows made; a row taken out changes it too.
+ * table's rows made; a row taken out changes it too. A table an earlier save of the session kept is the agent's to
+ * keep or not: a keep taken off its line stays off.
  */
 export function lastRowsKeep(
   view: BaseView,
@@ -106,7 +107,8 @@ export function lastRowsKeep(
   made: readonly FolderChange[],
 ): TableKeep | null {
   const pen = penOf(run);
-  if (run.table === null || pen === undefined) return null;
+  if (run.table === null || pen === undefined || view.keptBefore?.has(run.table) === true)
+    return null;
   const base = rowsOf(view, group, run.table);
   const blocks = new Set([
     run.table,

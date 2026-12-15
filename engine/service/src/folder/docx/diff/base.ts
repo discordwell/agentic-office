@@ -1,11 +1,6 @@
 // Body files form one sequence; any other editable file is a sequence of its own.
 import type { ProjectedBlock } from "@agentic-office/contracts";
-import type {
-  FolderBase,
-  FolderFile,
-  FolderLine,
-  LineAt,
-} from "@agentic-office/contracts/folder";
+import type { FolderBase, FolderFile, FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { readFolderFile } from "./read.ts";
 import { markerDefaults } from "../render/body.ts";
@@ -40,6 +35,10 @@ export interface BaseView {
   readonly moveSafe: boolean;
   /** The save tracks its changes (the document's mode). */
   readonly tracked?: boolean;
+  /** The tables an earlier save of the session kept by its rule (table-keep.ts): whether they keep is the agent's now. */
+  readonly keptBefore?: ReadonlySet<AnchorId>;
+  /** Those of this turn's saves: their keep goes back with the change it was written with, not by a line (looks.ts). */
+  readonly keptNow?: ReadonlySet<AnchorId>;
 }
 
 export const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");

@@ -34,6 +34,7 @@ import { addedLines, unsourcedDates, unsourcedSection } from "./dates-said.ts";
 import { newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
 import {
   forgetLayout,
+  keepTables,
   pathsOf,
   readHost,
   readUndos,
@@ -369,6 +370,7 @@ async function saved(
   const after = t.door.onDisk().version;
   if (after !== before) writeUndos(p, [...readUndos(p), { before, after }]);
   if (report === undefined) throw new Error(`the save of ${p.name} gave no report`);
+  if (after !== before && report.outcome !== "refused") keepTables(p, report.kept ?? []);
   // The file's own checks run as the turn closes: changes they refuse are not written, though the save made them.
   if (closed.documents.some((d) => d.applied === "failed_checks"))
     return said(1, notWrittenAtClose(p.name), ...readAgain(guide));

@@ -102,6 +102,22 @@ function captionsKept(
   };
 }
 
+/**
+ * The tables whose last two rows the save kept together by its own rule (diff/table-keep.ts), in one line: no line
+ * of the agent's asked it, and its line now shows the keep, which the agent may take off.
+ */
+function rowsKept(r: Exclude<SaveReport, { outcome: "refused" }>, lineOf: LineOfAnchor): string[] {
+  const at = (r.kept ?? []).flatMap((a) => {
+    const line = lineOf(a);
+    return line === null ? [] : [lineRef(line)];
+  });
+  return at.length === 0
+    ? []
+    : [
+        `- note: ${at.join(", ")}: ${at.length === 1 ? "the table" : "each table"} now keeps its last two rows together, so no page starts with its last row alone; take [last rows kept] or [kept on one page] off its line to undo it.`,
+      ];
+}
+
 /** The table lines whose font words a save read and left as their cells have them, in one line. */
 function facesKept(notes: readonly FolderNote[]): string[] {
   const at = notes.flatMap((n) => (n.note === "table_face_kept" ? [lineRef(n.at)] : []));
@@ -405,7 +421,7 @@ export function aoReceipt(
   );
   const captions = captionsKept(withMoves(r.lines, r.notes), r.notes);
   const lines = captions.lines;
-  const said = [...captions.said, ...facesKept(r.notes), ...saidOnce(r)];
+  const said = [...captions.said, ...facesKept(r.notes), ...rowsKept(r, lineOf), ...saidOnce(r)];
   const looks = [...(r.outcome === "applied" ? noteLines(r.looks ?? []) : []), ...said];
   const changed =
     r.changes === 0

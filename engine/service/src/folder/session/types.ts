@@ -1,12 +1,7 @@
 // What a folder session holds for one turn: per document, the rendering its folder is compared with and what this
 // turn's saves did to it; for the turn, the failed-edit ledger, the stored results a repeat is answered from, and
 // the facts of the last save, which its text is rendered from.
-import type {
-  DisplacedOp,
-  DocSession,
-  OpBatch,
-  ProjectionHeader,
-} from "@agentic-office/contracts";
+import type { DisplacedOp, DocSession, OpBatch, ProjectionHeader } from "@agentic-office/contracts";
 import type {
   FolderBase,
   FolderChange,
@@ -81,6 +76,10 @@ export interface DocFolder {
   readonly commented: Set<AnchorId>;
   /** Each style this turn's styles.md lines spaced, by its name in lower case, to the paragraph its op named. */
   readonly styled: Map<string, AnchorId>;
+  /** The tables a save of the session kept by its rule (diff/table-keep.ts), which no later save keeps again. */
+  readonly kept: Set<AnchorId>;
+  /** Those this turn's saves kept. */
+  readonly keptNow: Set<AnchorId>;
 }
 
 /** One document's part of a save: what it read and what the diff and plan made of it. */

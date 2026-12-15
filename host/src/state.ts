@@ -121,6 +121,22 @@ export function writeLayout(p: Paths, l: Layout): void {
 /** The next turn lays the body out anew: ao open --fresh. */
 export const forgetLayout = (p: Paths): void => rmSync(layoutPath(p), { force: true });
 
+/**
+ * The tables a save of the session kept its last two rows together in by its own rule: no later save keeps them again,
+ * so a keep the agent took off stays off.
+ */
+const KeptSchema = z.array(z.string());
+const keptPath = (p: Paths): string => join(p.state, "kept-tables.json");
+
+export const readKeptTables = (p: Paths): AnchorId[] =>
+  (readJson(keptPath(p), KeptSchema) ?? []) as AnchorId[];
+
+export function keepTables(p: Paths, tables: readonly AnchorId[]): void {
+  if (tables.length === 0) return;
+  const all = [...new Set([...readKeptTables(p), ...tables])];
+  writeAtomic(keptPath(p), `${JSON.stringify(all)}\n`);
+}
+
 /** A save ao undo can take back: the version on disk before it, and the one it wrote. */
 export interface Undo {
   readonly before: VersionId;

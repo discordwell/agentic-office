@@ -49,7 +49,16 @@ export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDo
   }
   if (restore.length > 0) await st.store.write(d.file, restore);
   const tracked = d.header.mode === "tracked";
-  const diff = diffFolder(d.base, lines, st.switches, parsed, agent.get(STYLES_FILE), tracked);
+  const diff = diffFolder(
+    d.base,
+    lines,
+    st.switches,
+    parsed,
+    agent.get(STYLES_FILE),
+    tracked,
+    d.kept,
+    d.keptNow,
+  );
   return {
     doc: d,
     agent,

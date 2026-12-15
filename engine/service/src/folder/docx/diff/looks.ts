@@ -131,29 +131,32 @@ const shownOn = (e: Entry): readonly string[] => {
 };
 
 /**
- * A table's look as operations on its cells' paragraphs: each row but the last kept with the next, or the row before
- * the last alone, which a whole keep the line no longer shows (`was`, `now`) leaves to it; cells spaced.
+ * A table's look as operations on its cells' paragraphs: each row kept with the next as the keep words the line shows
+ * now ask, where the base line's (`was`) kept it otherwise, so a keep word taken off takes its keep off; cells spaced.
  */
 function tableOps(
   view: BaseView,
   table: AnchorId,
-  look: LineLook,
+  look: LineLook | null,
   was: readonly string[],
   now: readonly string[],
 ): DocOp[] {
   const rows = rowsOfTable(view.base, table);
   const n = rows.length;
-  const dropped = (w: string): boolean => was.includes(w) && !now.includes(w);
-  const whole = was.includes(KEPT) || was.includes(ALL);
-  const off = look.last && (dropped(KEPT) || dropped(ALL));
-  const rowKeep = (k: number): { keepWithNext?: boolean } => {
-    if (look.kept && k < n - 1) return { keepWithNext: true };
-    if (look.last && k === n - 2) return whole ? {} : { keepWithNext: true };
-    return off && (k < n - 2 || (k === n - 1 && dropped(ALL))) ? { keepWithNext: false } : {};
-  };
+  const keeps = (words: readonly string[], k: number): boolean =>
+    words.includes(ALL) ||
+    (words.includes(KEPT) && k < n - 1) ||
+    (words.includes(LAST) && k === n - 2);
+  // The keep this turn's save gave the table is all its line shows (table-keep.ts): a line put back without it is the
+  // revert of the change it went with, which takes it.
+  const off = view.keptNow?.has(table) !== true;
+  const rowKeep = (k: number): { keepWithNext?: boolean } =>
+    keeps(now, k) === keeps(was, k) || (!keeps(now, k) && !off)
+      ? {}
+      : { keepWithNext: keeps(now, k) };
   return rows.flatMap((r, k) =>
     r.cells.flat().flatMap((a) => {
-      const f = { ...look.cells, ...rowKeep(k) };
+      const f = { ...look?.cells, ...rowKeep(k) };
       return Object.keys(f).length === 0 ? [] : [set(a, f)];
     }),
   );
@@ -225,13 +228,11 @@ export function lookChange(view: BaseView, e: Entry): FolderChange | null {
     if (Object.keys(fields).length === 0) return null;
     return { c: "format", anchor: b.anchor, at: e.line.at, ops: [set(b.anchor, fields)] };
   }
-  if (e.look === undefined) return null;
-  const fresh = added(e, e.look);
-  if (fresh === null) return null;
+  const fresh = e.look === undefined ? null : added(e, e.look);
   // A table whose first row repeats shows it in its ⟦table⟧ line, so the word asks for nothing there.
-  const header = fresh.header && !b.headerRow;
+  const header = fresh?.header === true && !b.headerRow;
   const styled: DocOp[] =
-    fresh.style !== null || fresh.whole || header || fresh.widths !== null
+    fresh !== null && (fresh.style !== null || fresh.whole || header || fresh.widths !== null)
       ? [
           {
             op: "set_table",
@@ -243,7 +244,8 @@ export function lookChange(view: BaseView, e: Entry): FolderChange | null {
           },
         ]
       : [];
-  const ops: DocOp[] = [...styled, ...tableOps(view, b.anchor, fresh, shownOn(e), e.look.words)];
+  const now = e.look?.words ?? [];
+  const ops: DocOp[] = [...styled, ...tableOps(view, b.anchor, fresh, shownOn(e), now)];
   return ops.length === 0 ? null : { c: "format", anchor: b.anchor, at: e.line.at, ops };
 }
 

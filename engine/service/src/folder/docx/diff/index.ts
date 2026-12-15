@@ -2,6 +2,7 @@
 // that refuse it, and the repairs with one right reading. Pure: the session reads the files, parses them, and
 // passes their lines.
 import type { InlineToken } from "@agentic-office/contracts";
+import type { AnchorId } from "@agentic-office/types";
 import type {
   FolderBase,
   FolderChange,
@@ -109,8 +110,10 @@ export function diffFolder(
   parsed: readonly FolderProblem[] = [],
   styles?: string,
   tracked = false,
+  keptBefore: ReadonlySet<AnchorId> = new Set(),
+  keptNow: ReadonlySet<AnchorId> = new Set(),
 ): FolderDiff {
-  const view = { ...baseView(base), tracked };
+  const view = { ...baseView(base), tracked, keptBefore, keptNow };
   const out = new Collect(base.files.map((f) => f.path));
   const spaced = base.files.some((f) => f.path === STYLES_FILE && f.writable === true);
   fence(view, now, out, new Set(spaced ? [STYLES_FILE] : []));

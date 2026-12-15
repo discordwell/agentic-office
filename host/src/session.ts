@@ -45,6 +45,7 @@ import { regexRunner } from "@agentic-office/tools/regex";
 import { DiskVersionDoor } from "./door.ts";
 import { aoHost } from "./host.ts";
 import {
+  readKeptTables,
   readLayout,
   readUndos,
   writeHost,
@@ -182,6 +183,7 @@ export async function openTurn(p: Paths, host: HostRecord): Promise<Turn> {
   if (laidOut !== null) store.quiet();
   const kept = laidOut === null ? null : readLayout(p);
   const layout = kept !== null && kept.paths.length > 0 ? kept : null;
+  const tables = readKeptTables(p);
   const folder = await openFolderSession(
     doc,
     store,
@@ -191,6 +193,7 @@ export async function openTurn(p: Paths, host: HostRecord): Promise<Turn> {
       ...(aoHost().citations() === null ? {} : { cites: true as const }),
     },
     () => layout,
+    () => tables,
   );
   const base = store.loud();
   writeLayout(p, layoutOf(store.last()));

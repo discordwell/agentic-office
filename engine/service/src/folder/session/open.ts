@@ -15,7 +15,7 @@ import type {
   SaveReport,
   SaveResult,
 } from "@agentic-office/contracts/folder";
-import type { CallId, FileId } from "@agentic-office/types";
+import type { AnchorId, CallId, FileId } from "@agentic-office/types";
 import type { Layout } from "../docx/render/index.ts";
 import { renderSave, saveReport } from "../results/index.ts";
 import { folderCheck } from "./check.ts";
@@ -60,6 +60,7 @@ function docFolder(
   name: string,
   folder: string,
   header: ProjectionHeader,
+  kept: readonly AnchorId[],
 ): DocFolder {
   return {
     file,
@@ -80,6 +81,8 @@ function docFolder(
     threads: new Map(),
     commented: new Set(),
     styled: new Map(),
+    kept: new Set(kept),
+    keptNow: new Set(),
   };
 }
 
@@ -98,6 +101,7 @@ export async function openFolderSession(
   store: FolderStore,
   switches: FolderSwitches,
   laidOut: (file: FileId) => Layout | null = () => null,
+  kept: (file: FileId) => readonly AnchorId[] = () => [],
 ): Promise<OpenedFolderSession> {
   let n = 0;
   const st: SessionState = {
@@ -135,7 +139,7 @@ export async function openFolderSession(
   const names = folderNames(listed.map((d) => d.name));
   for (const [i, d] of listed.entries()) {
     const r = await renderDraft(doc, d.file, switches, () => st.call(), null, laidOut(d.file));
-    const folder = docFolder(d.file, d.name, names[i] ?? d.name, r.header);
+    const folder = docFolder(d.file, d.name, names[i] ?? d.name, r.header, kept(d.file));
     renderedAs(folder, r);
     await store.write(d.file, r.files);
     st.docs.push(folder);
