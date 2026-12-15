@@ -330,7 +330,10 @@ export function changedPages(
   return texts.map((t, i) => before !== null && before[i] !== t);
 }
 
-/** The folder line from `from` on whose words hold `probe`'s first or last words; -1 for none. */
+/**
+ * The folder line from `from` on whose words hold `probe`'s first or last words, as whole words: a page that opens
+ * with the one-letter heading "A" is not found inside "back" on the line before it. -1 for none.
+ */
 function lineOf(
   lines: readonly { readonly words: string }[],
   probe: string,
@@ -340,7 +343,7 @@ function lineOf(
   const words = norm(probe).split(" ");
   const key = (end ? words.slice(-5) : words.slice(0, 5)).join(" ");
   if (key === "") return -1;
-  const at = lines.findIndex((l, i) => i >= from && l.words.includes(key));
+  const at = lines.findIndex((l, i) => i >= from && ` ${l.words} `.includes(` ${key} `));
   return at;
 }
 
@@ -605,21 +608,23 @@ const KEEP_LAST = "[last rows kept] on its ⟦table⟧ line keeps its last two r
 
 /**
  * Each page a table runs onto with one row of it alone, under the rows that repeat there: the row the page before ends
- * on is the table's last but one. `pages`: each span's page number.
+ * on is the table's last but one, and the page does not open past the last. A last row with no words is found on no
+ * page, so the page before ends on the row above it wherever it is drawn. `pages`: each span's page number.
  */
 export function loneRows(
   pages: readonly number[],
   spans: readonly (PageSpan | null)[],
   lines: readonly BodyLine[],
 ): string[] {
-  return spans.flatMap((_, i) => {
+  return spans.flatMap((s, i) => {
     const prev = spans[i - 1];
     const page = pages[i] ?? 0;
-    if (i === 0 || prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
+    if (prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
     const ends = lines[prev.last];
     if (ends?.row === undefined) return [];
     const rows = rowsIn(lines, ends.row.table);
-    if (rows.indexOf(ends.anchor) !== rows.length - 2) return [];
+    const last = lines.findLastIndex((l) => l.anchor === rows.at(-1));
+    if (rows.indexOf(ends.anchor) !== rows.length - 2 || (s?.first ?? -1) > last) return [];
     return [
       `page ${page}: the table {${ends.row.table}} runs onto it with its last row alone, {${rows.at(-1) ?? ""}}: ${KEEP_LAST}.`,
     ];
