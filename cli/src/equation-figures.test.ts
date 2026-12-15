@@ -167,20 +167,27 @@ describe("an equation's line", () => {
     });
   });
 
-  it("with --track, deletes the equation and inserts its rewritten copy, which Reject takes back and Accept keeps", async () => {
+  it("with --track, marks the changed figure inside the equation, which Reject takes back and Accept keeps", async () => {
+    // Adjacent runs of the equation's look joined: the tracked edit cuts the run at its changed figure.
+    const joined = (xml: string): string =>
+      xml.replaceAll(`</m:t></m:r><m:r>${LOOK}<m:t xml:space="preserve">`, "");
     for (const choice of ["reject", "accept"] as const) {
       const file = barrel();
       const said = await saved(file, "= 0.30 m³", "= 0.48 m³", true);
       expect(said.exit).toBe(0);
       const xml = mainXml(file);
-      expect(xml).toMatch(/<w:del [^>]*><m:oMathPara><m:oMath><m:sSub>/u);
-      expect(xml).toMatch(/<w:ins [^>]*><m:oMathPara><m:oMath><m:sSub>/u);
+      expect(xml).toContain(
+        `<m:oMathPara><m:oMath>${sub("Q", "in")}${mr(" = ")}${frac(mr("A × r"), mr("1000"))}`,
+      );
+      expect(xml).toMatch(
+        /<w:del [^>]*><m:r>(?:(?!<\/m:r>).)*0\.30<\/m:t><\/m:r><\/w:del><w:ins [^>]*><m:r>(?:(?!<\/m:r>).)*0\.48<\/m:t><\/m:r><\/w:ins>/u,
+      );
       const lines = bodyLines(file);
       expect(lines.map(words)).toContain(token(FLOW_FORM.replace("0.30", "0.48")));
-      expect(lines.some((l) => /↳ .*pending deletion.*0\.30 m³/u.test(l))).toBe(true);
+      expect(lines.some((l) => /↳ .*pending deletion.*: "0\.30"$/u.test(l))).toBe(true);
       editBody(file, (ls) => ls.map((l) => (/^\s*↳ /u.test(l) ? l.replace("pending", choice) : l)));
       expect((await runAo(["save", file], {})).exit).toBe(0);
-      const now = mainXml(file);
+      const now = joined(mainXml(file));
       expect([now.includes("<w:del "), now.includes("<w:ins ")]).toEqual([false, false]);
       expect(now.includes(FLOW)).toBe(choice === "reject");
       expect(now.includes(FLOW.replace(" = 0.30 m³", " = 0.48 m³"))).toBe(choice === "accept");
