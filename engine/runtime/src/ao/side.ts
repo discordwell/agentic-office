@@ -101,9 +101,12 @@ const empty = (): SideHeld => ({
 export class SideStore implements AoSideStore {
   readonly #rows: SideRows;
   readonly #held: Promise<SideHeld>;
+  readonly #dated: Date | null;
 
-  constructor(rows: SideRows) {
+  /** `dated`: the date every turn's stamp takes in place of the turn's start, as the host's SOURCE_DATE_EPOCH sets it. */
+  constructor(rows: SideRows, dated: Date | null = null) {
     this.#rows = rows;
+    this.#dated = dated;
     this.#held = rows.load().then((h) => h ?? empty());
     // A load that fails throws at the first call; until then nothing waits on it.
     this.#held.catch(() => undefined);
@@ -156,7 +159,7 @@ export class SideStore implements AoSideStore {
     const h = await this.#held;
     const used = (h.stamps[file] ??= []);
     const earlier = [...used];
-    let ms = Math.floor(startedAt.getTime() / 1000) * 1000;
+    let ms = Math.floor((this.#dated ?? startedAt).getTime() / 1000) * 1000;
     while (used.includes(wDate(ms))) ms += 1000;
     const date = wDate(ms);
     used.push(date);

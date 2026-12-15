@@ -49,7 +49,7 @@ export const USAGE: string = [
   "       ao pending [--session <id>] [--saving]              name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took; exit 1 when one is named",
   "       ao --version, ao version                            print ao's version",
   "       ao mcp    serve these over MCP on standard input and output",
-  "A Word file's edits are tracked when it tracks changes or --track was given, as <name> (\"Agent\" unless --author names one); else written directly. A deck's are written directly. A PDF's are written as a new revision, its notes under <name>.",
+  "A Word file's edits are tracked when it tracks changes or --track was given, as <name> (\"Agent\" unless --author names one); else written directly. A deck's are written directly. A PDF's are written as a new revision, its notes under <name>. Changes, comments and notes are dated SOURCE_DATE_EPOCH when it is set.",
   "The folder's guide is <file>.ao/README.md, which open prints. --fresh lays the folder out anew from the file and drops edits no save took.",
   `Each command answers within ${LIMIT_VAR} seconds (90 unless set): a save writes its file first, and what was not drawn by then is named with the look that draws it. A workbook's save that takes longer goes on, and its answer says how to wait for it.`,
 ].join("\n");

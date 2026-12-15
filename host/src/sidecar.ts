@@ -67,8 +67,18 @@ export function diskRows(p: Paths): SideRows {
   };
 }
 
+/**
+ * The date SOURCE_DATE_EPOCH gives, whole seconds since 1970 as reproducible builds set it, which every tracked change,
+ * comment and note a save writes takes; null, and the clock's, when it is unset or not a whole number of seconds.
+ */
+function sourceDate(env: NodeJS.ProcessEnv): Date | null {
+  const s = env["SOURCE_DATE_EPOCH"] ?? "";
+  const d = /^\d+$/u.test(s) ? new Date(Number(s) * 1000) : null;
+  return d === null || Number.isNaN(d.getTime()) ? null : d;
+}
+
 export class DiskSidecarStore extends SideStore {
   constructor(p: Paths) {
-    super(diskRows(p));
+    super(diskRows(p), sourceDate(process.env));
   }
 }
