@@ -1,0 +1,91 @@
+// A deck save names each line it does not write: words after the `: ` of a piece line whose words sit on lines under
+// it, with the form that writes them.
+import { readFileSync, writeFileSync } from "node:fs";
+import { box, writePptx } from "@agentic-office/bench/generator/pptx";
+import { afterEach, expect, it } from "vitest";
+import { ao, slidePath } from "./testing/deck-folder.ts";
+import { removeCopies, written } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+/** One slide: a title, and a box of two paragraphs, so its words are on lines under its piece line. */
+const fete = (): Uint8Array =>
+  writePptx({
+    title: "Fete",
+    theme: {
+      name: "Office",
+      colors: {
+        dk1: "000000",
+        lt1: "FFFFFF",
+        dk2: "44546A",
+        lt2: "E7E6E6",
+        accent1: "4472C4",
+        accent2: "ED7D31",
+        accent3: "A5A5A5",
+        accent4: "FFC000",
+        accent5: "5B9BD5",
+        accent6: "70AD47",
+        hlink: "0563C1",
+        folHlink: "954F72",
+      },
+      major: "Calibri Light",
+      minor: "Calibri",
+    },
+    sectionTitleSize: 40,
+    slides: [
+      {
+        layout: "Title Only",
+        pieces: [
+          {
+            kind: "shape",
+            name: "Title 1",
+            ph: { type: "title", idx: 0 },
+            body: { paras: [{ runs: [{ text: "Summer fete" }] }] },
+          },
+          {
+            kind: "shape",
+            name: "Notice 2",
+            textBox: true,
+            box: box(1, 2, 8, 1.5),
+            body: {
+              paras: [
+                { runs: [{ text: "Gates open at noon on the green.", size: 18 }] },
+                { runs: [{ text: "Bring a flask and a folding chair.", size: 18 }] },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+    charts: [],
+    media: [],
+  });
+
+it("names words moved onto a piece line whose words are on lines under it as not written, with the form that writes them", async () => {
+  const file = written("Fete.pptx", fete());
+  await ao("open", file);
+  const path = slidePath(file, 1);
+  const lines = readFileSync(path, "utf8").split("\n");
+  const piece = lines.findIndex((l) => /^\{[a-z0-9]+\} text box /u.test(l));
+  const child = lines.findIndex((l) => l.includes("Gates open at noon on the green."));
+  expect([piece >= 0, child > piece]).toEqual([true, true]);
+  const moved = lines.flatMap((l, k) =>
+    k === piece ? [`${l}: Gates open at noon on the green.`] : k === child ? [] : [l],
+  );
+  writeFileSync(path, moved.join("\n"));
+  const saved = await ao("save", file);
+  const notWritten = saved.text
+    .split("\n")
+    .slice(saved.text.split("\n").findIndex((l) => l.startsWith("Not written")));
+  expect({
+    exit: saved.exit,
+    named: notWritten.some(
+      (l) =>
+        l.includes(`line ${piece + 1}`) &&
+        l.includes("not written: {") &&
+        l.includes(
+          'are on the lines under it, not after its line\'s `: `: write "Gates open at noon on the green." on a line of its own under it',
+        ),
+    ),
+  }).toEqual({ exit: 1, named: true });
+});

@@ -1,11 +1,6 @@
 // One piece of a slide compared with the base: its own words, its box, its alt text, a departure's ⚑ line
 // deleted (match), its header row, then its paragraphs, rows and chart.
-import {
-  plainOf,
-  wordEdit,
-  type InchBox,
-  type PieceNode,
-} from "@agentic-office/service/ao/deck";
+import { plainOf, wordEdit, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { TEXT_SIZE, WIDTHS } from "./departs.ts";
 import { chartChanges } from "./diff-chart.ts";
@@ -36,12 +31,30 @@ export const isUndoable = (flag: string): boolean =>
 /** A table line's fact when its first row is not marked as the header row. */
 const UNMARKED = /\bno header row marked\b/u;
 
-function ownWords(c: PieceCtx, a: string, at: At, base: PieceNode, now: PieceNode): Change[] {
+function ownWords(
+  c: PieceCtx,
+  a: string,
+  at: At,
+  base: PieceNode,
+  now: PieceNode,
+  problems: Problem[],
+): Change[] {
   // An empty placeholder's line has no words and no `: `: words written after one fill it.
   const empty =
     base.text === null && base.paras.length === 0 && base.rows.length === 0 && base.chart === null;
   const was = base.text ?? (empty ? "" : null);
-  if (was === null || now.text === null || was === now.text) return [];
+  if (now.text === null || was === now.text) return [];
+  // A piece whose words are on lines under it, or that holds none, takes no words after its line's `: `.
+  if (was === null) {
+    problems.push({
+      at,
+      why:
+        base.paras.length > 0
+          ? `{${a}}'s words are on the lines under it, not after its line's \`: \`: write ${q(now.text)} on a line of its own under it, indented as those are`
+          : `{${a}} takes no words after its line's \`: \`, so ${q(now.text)} has nowhere to go`,
+    });
+    return [];
+  }
   if (was === "")
     return [
       change(
@@ -329,7 +342,7 @@ export function pieceChanges(
     whole: false,
   };
   return [
-    ...ownWords(c, a, at, base, now),
+    ...ownWords(c, a, at, base, now, problems),
     ...(base.box !== null && now.box !== null
       ? boxMove(
           c,
