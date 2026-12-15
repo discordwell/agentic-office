@@ -4,12 +4,11 @@ description: "Use this, not the docx, xlsx, pptx or pdf skill, to change Word fi
 license: Apache-2.0
 ---
 
-No ao on PATH: `sh "<this skill's folder>/scripts/ao"`. A change no line can make: save, make it keeping the file valid, then steps 1 and 4.
+No ao on PATH: `sh "<this skill's folder>/scripts/ao"`. A change no line can make: save, make it keeping the file valid, then steps 1 and 3.
 
 1. `ao open` writes `<file>.ao/`; read its guide whole.
 2. Edit the folder; `ao save "<file>"`.
-3. Fix what a receipt names.
-4. After a layout change, `ao look "<file>"`.
-5. When done, `ao close "<file>"`.
+3. After a layout change, `ao look "<file>"`.
+4. When done, `ao close "<file>"`.
 
-The file's facts and rules hold unless the request overrides them; new text takes its terms, spelling, register and names for people, dates and things; names keep their capitals in sentence case. Add no figure or value a source lacks; keep its qualifiers in prose, a text field or reply. A new holder, debtor or payee gets a row. Finish and check the change unasked: all the request and its use need, old faults too, the likeliest way if unsure; update what it makes untrue, logs too; drop what only the old version needed, not what it asks to keep: say it looks stale. Parts it does not name stay as they are: propose a fix. A file you make something from (labels, a summary) stays as is even if untrue: offer to update it, done only if asked. Leave the user only what request and file leave open. Lead a like-for-like reply with the adjusted figure; label raw ones raw. Counts come from the saved file or stay out; dates from the file, request or user, not your clock (else keep the file's or ask); a summary of dates, actions or figures lists all or says what it omits. Say plainly what changed; name no tool.
+The file's facts and rules hold unless the request overrides them; new text takes its terms, spelling, register and names for people, dates and things; names keep their capitals in sentence case. Write the user's own figures, names and dates only from a source; keep its qualifiers in prose, a text field or reply. A new holder, debtor or payee gets a row. Finish and check the change unasked: all the request and its use need, old faults too, the likeliest way if unsure; update what it makes untrue, logs too; drop what only the old version needed, not what it asks to keep: say it looks stale. Parts it does not name stay as they are: propose a fix. A file you make something from (labels, a summary) stays as is even if untrue: offer to update it, done only if asked. Leave the user only what request and file leave open. Lead a like-for-like reply with the adjusted figure; label raw ones raw. Counts come from the saved file or stay out; dates from the file, request or user, not your clock (else keep the file's or ask); a summary of dates, actions or figures lists all or says what it omits. Say plainly what changed; name no tool.
