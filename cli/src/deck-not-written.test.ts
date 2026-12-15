@@ -1,9 +1,10 @@
-// A deck save names each line it does not write: words after the `: ` of a piece line whose words sit on lines under
-// it, with the form that writes them.
+// A deck save names each line it does not write, and only what of it was not written: words after the `: ` of a piece
+// line whose words sit on lines under it, with the form that writes them; a new chart's series colour, whose values
+// the save writes.
 import { readFileSync, writeFileSync } from "node:fs";
 import { box, writePptx } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
-import { ao, slidePath } from "./testing/deck-folder.ts";
+import { ao, pieceAdded, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -88,4 +89,25 @@ it("names words moved onto a piece line whose words are on lines under it as not
         ),
     ),
   }).toEqual({ exit: 1, named: true });
+});
+
+it("names a new chart's series colour as not written, and its values as written", async () => {
+  const file = written("Fete.pptx", fete());
+  await ao("open", file);
+  pieceAdded(
+    file,
+    1,
+    'chart column · x 1.00 y 4.00 w 6.00 h 3.00\n  title: Stalls by hour\n  categories: Noon · One · Two\n  series "Stalls": 12 · 18 · 9 · colour 2E7D32',
+  );
+  const saved = await ao("save", file);
+  const lines = saved.text.split("\n");
+  expect({
+    added: lines.some((l) => / chart added/u.test(l)),
+    colour: lines.filter((l) => l.includes("its colour")),
+  }).toEqual({
+    added: true,
+    colour: [
+      expect.stringContaining("not written: its values are written, its colour not:") as unknown,
+    ],
+  });
 });

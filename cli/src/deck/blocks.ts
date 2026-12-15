@@ -86,7 +86,13 @@ export function chartUnsent(file: string, c: ChartNode | null, problems: Problem
   const later =
     "a new chart is made in the deck's look: once it is made, change this on its line and save again";
   if (c?.sizes != null) named(c.sizes.line, later);
-  for (const s of c?.series ?? []) if (s.colour !== null) named(s.line, later);
+  // A series line's values are the chart's data, which the save writes: only its colour waits.
+  for (const s of c?.series ?? [])
+    if (s.colour !== null)
+      named(
+        s.line,
+        "its values are written, its colour not: a new chart is made in the deck's look: once it is made, write the colour on this line again and save",
+      );
   if (c?.valueAxis != null)
     named(
       c.valueAxis.line,

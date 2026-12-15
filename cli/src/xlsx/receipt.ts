@@ -84,7 +84,8 @@ function writtenLines(edits: readonly SheetEdit[]): string[] {
     const key = `${where(e.from)}`;
     byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e)]);
   }
-  const lines = [...byLine].map(([at, xs]) => `- ${at}: ${xs.join("; ")}`);
+  // A line two edits wrote, a new sheet and its view, says its words once.
+  const lines = [...byLine].map(([at, xs]) => `- ${at}: ${[...new Set(xs)].join("; ")}`);
   return lines.length <= NAMED
     ? lines
     : [

@@ -146,10 +146,10 @@ function boxMove(
 }
 
 /**
- * A piece line's facts from its departures (departs.ts): a new `text N pt` sets the piece's text size, a table's new
- * `widths` its columns and its `cell fills` and `cell text` its cells' colours (diff-cells.ts), and a new `words X
- * on Y` or `fill X` its own colours (diff-colours.ts). A fact the folder shows only is read as nothing: a line
- * copied from another piece carries that piece's.
+ * A piece line's facts from its departures (departs.ts): a new `text N pt` sets the piece's text size, a table's
+ * `cell fills` and `cell text` its cells' colours (diff-cells.ts), and a new `words X on Y` or `fill X` its own
+ * colours (diff-colours.ts). A fact the folder shows only is read as nothing: a line copied from another piece carries
+ * that piece's. A table's `widths` go after its columns change (pieceChanges).
  */
 function factChanges(
   c: PieceCtx,
@@ -161,14 +161,16 @@ function factChanges(
 ): Change[] {
   const target = { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide };
   return [
-    ...widthsChange(c, a, at, base, now, problems),
     ...sizeChange(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual }, problems),
     ...cellColourChanges(at, target, { base, now }, problems),
   ];
 }
 
-/** A table line's new `widths 2.00, 3.00 in`: each column's width, the table as wide as their sum. */
+/**
+ * A table line's new `widths 2.00, 3.00 in`: each column's width, the table as wide as their sum. It counts the columns
+ * the save leaves, as the agent's rows have them, since it is sent after a column the same save adds or deletes.
+ */
 function widthsChange(
   c: PieceCtx,
   a: string,
@@ -181,7 +183,7 @@ function widthsChange(
   const [was, is] = [of(base), of(now)];
   if (is === undefined || is === was) return [];
   const list = WIDTHS.exec(is)?.[1]?.split(", ").map(Number);
-  const columns = base.rows[0]?.cells.length ?? 0;
+  const columns = (now.rows[0] ?? base.rows[0])?.cells.length ?? 0;
   if (list?.length !== columns) {
     problems.push({
       at,
@@ -361,6 +363,7 @@ export function pieceChanges(
     ...(base.rows.length > 0
       ? tableChanges({ file: c.file, slide: c.slide, table: a }, base.rows, now.rows, problems)
       : []),
+    ...widthsChange(c, a, at, base, now, problems),
     ...charts(c, a, base, now, problems),
   ];
 }
