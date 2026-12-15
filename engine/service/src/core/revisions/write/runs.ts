@@ -123,6 +123,8 @@ function unitsOf(
       continue;
     }
     const cuts = cutsOf(work, seg.from, seg.to);
+    // A deleted run's text cut at a comment's marker stays deleted text (comments/struck.ts).
+    const struck = n.name[c] === "w:delText";
     for (let k = 0; k + 1 < cuts.length; k++) {
       const from = cuts[k] ?? 0;
       const to = cuts[k + 1] ?? 0;
@@ -132,7 +134,7 @@ function unitsOf(
         from,
         to,
         deleted: inDel(work, from, to),
-        xml: (deleted) => (whole && !deleted ? src : textElement(w, text, deleted)),
+        xml: (deleted) => (whole && !deleted ? src : textElement(w, text, deleted || struck)),
         shows: true,
       });
     }

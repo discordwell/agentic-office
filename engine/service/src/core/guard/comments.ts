@@ -4,11 +4,44 @@
 import type { EffectDiff, OpEffect } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import type { BoundDoc } from "../anchors/bind.ts";
-import { listedSets, listedUnder, rootOf, threadOf } from "../comments/threads.ts";
+import {
+  listedSets,
+  listedUnder,
+  movable,
+  rootOf,
+  struckMarks,
+  threadOf,
+} from "../comments/threads.ts";
 
-function expected(before: BoundDoc, after: BoundDoc, effect: OpEffect): Map<AnchorId, string> {
+/**
+ * The comments the guard does not place: those threads.ts `movable` names, and those an acceptance took with their
+ * mark (struckMarks), whose own paragraphs it declares deleted (ops/apply.ts takenComments). A comment whose mark no
+ * deletion held stays placed, so one Accept loses is caught.
+ */
+function loosed(bound: BoundDoc, deleted: ReadonlySet<AnchorId>): Set<string> {
+  const out = movable(bound, deleted);
+  const taken = new Set<number>();
+  for (const s of bound.stories)
+    s.story.blocks.forEach((b, i) => {
+      const anchor = s.anchors[i];
+      if (b.source.k === "p" && b.scope === "cmt" && anchor !== undefined && deleted.has(anchor))
+        taken.add(b.source.para.at);
+    });
+  const struck = struckMarks(bound.view.wdoc);
+  for (const c of bound.view.wdoc.comments.values())
+    if (struck.has(c.id) && c.blocks.some((p) => taken.has(p.at))) out.add(c.id);
+  return out;
+}
+
+function expected(
+  before: BoundDoc,
+  after: BoundDoc,
+  effect: OpEffect,
+  loose: ReadonlySet<string>,
+): Map<AnchorId, string> {
   const wdoc = before.view.wdoc;
   const on = listedUnder(before);
+  for (const id of loose) on.delete(id);
   const done = new Map([...wdoc.comments.values()].map((c) => [c.id, c.resolved]));
   const resolving = new Set(effect.comments.filter((c) => c.action === "resolve").map((c) => c.id));
   for (const c of effect.comments) {
@@ -32,11 +65,13 @@ function expected(before: BoundDoc, after: BoundDoc, effect: OpEffect): Map<Anch
 }
 
 export function commentDiffs(before: BoundDoc, after: BoundDoc, effect: OpEffect): EffectDiff[] {
-  const want = expected(before, after, effect);
-  const got = listedSets(after);
-  const declared = new Set(effect.comments.map((c) => c.on));
-  // A deleted block's comments stay in the file with their range, listed under no block.
+  // A deleted block's comments stay in the file with their range, listed under no block, or, where the deletion is
+  // tracked, under the block that lists it (projection/flatten.ts).
   const deleted = new Set(effect.deleted.map((d) => d.anchor));
+  const loose = loosed(before, deleted);
+  const want = expected(before, after, effect, loose);
+  const declared = new Set(effect.comments.map((c) => c.on));
+  const got = listedSets(after, (id) => !loose.has(id));
   const out: EffectDiff[] = [];
   for (const anchor of new Set([...want.keys(), ...got.keys()])) {
     if (deleted.has(anchor) && !got.has(anchor)) continue;

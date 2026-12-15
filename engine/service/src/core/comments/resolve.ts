@@ -3,7 +3,7 @@
 import type { ListedComment, ReceiptNote } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { AnchorId, CommentKey, CommentOp, OpId, PartName } from "@agentic-office/types";
-import { layoutOf, type Layout } from "../ops/layout.ts";
+import { layoutOf, type CharSeg, type Layout, type TextSeg } from "../ops/layout.ts";
 import { pickSpan } from "../ops/replace.ts";
 import {
   found,
@@ -20,6 +20,7 @@ import { commentText } from "../projection/blocks.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import type { CommentInfo } from "../wml/index.ts";
 import { endMarker, startMarker, type Marker } from "./place.ts";
+import { struckSpan } from "./struck.ts";
 import { listedUnder, rootOf, threadOf } from "./threads.ts";
 import { keptStart } from "./visible.ts";
 
@@ -36,6 +37,8 @@ export interface AddPlan extends PlanBase {
   readonly text: string;
   readonly quote: string;
   readonly markers: readonly Marker[];
+  /** Segments its markers cut beside the layout's: deleted words, a deleted paragraph's (struck.ts). */
+  readonly segs?: readonly (TextSeg | CharSeg)[];
 }
 export interface ReplyPlan extends PlanBase {
   readonly k: "reply";
@@ -126,12 +129,19 @@ function resolveAdd(
     return refuse({ code: "core_fault", guard: "post_write_check", id: `layout ${t.anchor}` });
   if (op.expect.trim() === "")
     return issue(`comments[${base.index}].expect`, "empty", "the text the comment is on", null);
+  const place = { t: n.t, layout, anchor: t.anchor, index: base.index, own: ownBy(c.stamp) };
   const picked = pickSpan(op, base.index, t, layout.text);
-  if (!picked.ok) return picked;
+  if (!picked.ok) {
+    const struck =
+      picked.reason.code === "expected_text_mismatch"
+        ? struckSpan(c, op, t, para.value, place, n)
+        : null;
+    if (struck === null) return picked;
+    return struck.ok ? found({ ...base, k: "add", text: op.text, ...struck.value }) : struck;
+  }
   const { span, notes } = picked.value;
   const cut = atomCut(layout, span, base.index);
   if (cut !== null) return cut;
-  const place = { t: n.t, layout, anchor: t.anchor, index: base.index, own: ownBy(c.stamp) };
   const start = startMarker(place, span.from, "start");
   if (!("k" in start)) return refuse(start);
   const end = endMarker(place, span.to, "end");

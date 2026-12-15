@@ -8,6 +8,8 @@
 // its paragraphs' texts for a table of contents, and its list items still count; one whose every paragraph a pending
 // change deletes whole is not shown, as Accept takes it.
 // A note whose every reference a pending change deletes is not shown, as Accept takes it.
+// The block that lists a paragraph deleted whole lists its comments too, and names the paragraph (ViewText.gone), so a
+// comment can be put on its struck words from that block's line (comments/struck.ts).
 import type { Editability, Place } from "@agentic-office/contracts";
 import type { BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import { removes } from "../revisions/read/shape.ts";
@@ -42,6 +44,10 @@ class Flattener implements TableHost {
   private ordinal = 0;
   private heading: { readonly under: string; readonly ordinal: number } | null = null;
   private carried: RawPending[] = [];
+  private gone: { paras: WPara[]; comments: ViewText["comments"][number][] } = {
+    paras: [],
+    comments: [],
+  };
   private readonly attached = new Set<string>();
   private readonly counter: ListCounter;
   private readonly story: Story;
@@ -124,10 +130,32 @@ class Flattener implements TableHost {
   settleCarry(): void {
     const at = this.blocks.findLastIndex((b) => b.body.k === "text");
     const last = this.blocks[at];
-    if (this.carried.length === 0 || last?.body.k !== "text") return;
-    const pending = [...last.body.pending, ...this.carried];
-    this.blocks[at] = { ...last, body: { ...last.body, pending } };
+    const body = last?.body;
+    if (this.carried.length === 0 || last === undefined || body?.k !== "text") return;
+    const pending = [...body.pending, ...this.carried];
+    this.blocks[at] = { ...last, body: listing({ ...body, pending }, this.gone) };
     this.carried = [];
+    this.gone = { paras: [], comments: [] };
+  }
+
+  /** Paragraphs deleted whole, whose comments the next text block lists with their changes. */
+  carryGone(paras: readonly WPara[]): void {
+    for (const p of paras) {
+      this.gone.paras.push(p);
+      this.gone.comments.push(...this.ownComments(p));
+    }
+  }
+
+  /** Paragraphs deleted whole whose changes text block `at` lists already: it lists them and their comments too. */
+  giveGone(at: number, paras: readonly WPara[]): void {
+    const body = this.blocks[at]?.body;
+    if (body?.k !== "text" || paras.length === 0) return;
+    this.setBody(at, listing(body, { paras, comments: paras.flatMap((p) => this.ownComments(p)) }));
+  }
+
+  /** The comments a paragraph lists that no block before it listed. */
+  private ownComments(p: WPara): ViewText["comments"][number][] {
+    return present(p.pieces, this.wdoc).comments.filter((c) => this.attach(c.id));
   }
 
   nextOrdinal(cell: CellContext | null): number {
@@ -161,6 +189,7 @@ class Flattener implements TableHost {
       p.mark === null ? [] : [{ ...pendingOf(p.mark, ""), kind: markKind(p.mark.kind) }];
     if (deletedWhole(p, pres)) {
       this.carry([...pres.pending, ...markPending]);
+      this.carryGone([p]);
       return [];
     }
     const ordinal = this.nextOrdinal(cell);
@@ -204,7 +233,11 @@ class Flattener implements TableHost {
       comments: pres.comments.filter((c) => this.attach(c.id)),
     };
     this.carried = [];
-    return body;
+    const gone = this.gone;
+    this.gone = { paras: [], comments: [] };
+    return gone.paras.length === 0
+      ? body
+      : { ...body, gone: gone.paras, comments: [...gone.comments, ...body.comments] };
   }
 
   private sectionMark(p: WPara, path: BlockPath, ordinal: number, place: Place): number {
@@ -313,6 +346,21 @@ class Flattener implements TableHost {
 function joinsNext(p: WPara): boolean {
   return p.mark !== null && removes([p.mark]);
 }
+
+interface Gone {
+  readonly paras: readonly WPara[];
+  readonly comments: readonly ViewText["comments"][number][];
+}
+
+/** A text body that lists paragraphs deleted whole after its own, and their comments after its own. */
+const listing = (body: ViewText, gone: Gone): ViewText =>
+  gone.paras.length === 0
+    ? body
+    : {
+        ...body,
+        gone: [...(body.gone ?? []), ...gone.paras],
+        comments: [...body.comments, ...gone.comments],
+      };
 
 /** A paragraph a pending change deletes whole: its mark and all it shows. */
 function deletedWhole(p: WPara, pres: Presented): boolean {

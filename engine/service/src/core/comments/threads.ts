@@ -5,8 +5,9 @@ import type { DeclaredComment, DocState, ProposalEntry } from "@agentic-office/c
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { commentText } from "../projection/blocks.ts";
+import { present } from "../projection/present.ts";
 import { viewOf } from "../projection/view.ts";
-import type { CommentInfo, WDoc } from "../wml/index.ts";
+import { attr, type CommentInfo, type WDoc } from "../wml/index.ts";
 
 export interface CommentFact {
   readonly id: string;
@@ -48,11 +49,57 @@ export function listedUnder(bound: BoundDoc): Map<string, AnchorId> {
   return out;
 }
 
-/** Each block that lists comments: the ids it lists, sorted, each with its done flag. */
-export function listedSets(bound: BoundDoc): Map<AnchorId, string> {
+/**
+ * The comments blocks list for paragraphs deleted whole (projection/flatten.ts), which a decision of that deletion
+ * lists under the paragraph it gives back, or leaves where they are.
+ */
+export function carriedComments(bound: BoundDoc): Set<string> {
+  const out = new Set<string>();
+  for (const s of bound.stories)
+    for (const b of s.story.blocks)
+      for (const p of b.body.k === "text" ? (b.body.gone ?? []) : [])
+        for (const c of present(p.pieces, bound.view.wdoc).comments) out.add(c.id);
+  return out;
+}
+
+/**
+ * The comments a check of blocks' lists may find elsewhere after a turn: those listed for a paragraph deleted whole,
+ * and those of the blocks in `deleted`, which a tracked deletion lists under the block it merges into.
+ */
+export function movable(bound: BoundDoc, deleted: ReadonlySet<AnchorId>): Set<string> {
+  const out = carriedComments(bound);
+  for (const [id, on] of listedUnder(bound)) if (deleted.has(on)) out.add(id);
+  return out;
+}
+
+/**
+ * The comments whose reference sits in a pending deletion or move away, with their replies: accepting it takes them,
+ * as Word deletes a comment with its mark (visible.ts, revisions/write/notes.ts). Accept takes no other.
+ */
+export function struckMarks(wdoc: WDoc): Set<string> {
+  const out = new Set<string>();
+  for (const { named: n } of wdoc.stories)
+    for (let i = 0; i < n.t.count; i++) {
+      if (n.name[i] !== "w:commentReference") continue;
+      for (let a = n.t.parent[i] ?? -1; a !== -1; a = n.t.parent[a] ?? -1)
+        if (n.name[a] === "w:del" || n.name[a] === "w:moveFrom") {
+          out.add(attr(n, i, "w", "id") ?? "");
+          break;
+        }
+    }
+  for (const c of wdoc.comments.values()) if (out.has(rootOf(wdoc, c.id))) out.add(c.id);
+  return out;
+}
+
+/** Each block that lists comments: the ids it lists, sorted, each with its done flag; only the ids `keep` takes. */
+export function listedSets(
+  bound: BoundDoc,
+  keep: (id: string) => boolean = () => true,
+): Map<AnchorId, string> {
   const wdoc = bound.view.wdoc;
   const out = new Map<AnchorId, string[]>();
   for (const [id, anchor] of listedUnder(bound)) {
+    if (!keep(id)) continue;
     const done = wdoc.comments.get(id)?.resolved === true ? "+" : "";
     out.set(anchor, [...(out.get(anchor) ?? []), `${id}${done}`]);
   }

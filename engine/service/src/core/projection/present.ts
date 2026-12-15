@@ -74,6 +74,11 @@ class Presenter {
   private readonly starts = new Map<string, number>();
   private readonly ends = new Map<string, number>();
   private readonly order: string[] = [];
+  /** Each comment range's words as Reject gives them back, and whether it holds deleted or inserted words. */
+  private readonly readings = new Map<
+    string,
+    { struck: string; deleted: boolean; inserted: boolean; open: boolean }
+  >();
   private readonly signatures = new Set<string>();
   private visible = false;
   private hasHidden = false;
@@ -161,11 +166,28 @@ class Presenter {
   private mark(mark: "comment_start" | "comment_end" | "comment_ref", id: string): void {
     if (mark === "comment_end") {
       this.ends.set(id, this.pos);
+      const r = this.readings.get(id);
+      if (r !== undefined) r.open = false;
       return;
     }
+    if (mark === "comment_start" && !this.readings.has(id))
+      this.readings.set(id, { struck: "", deleted: false, inserted: false, open: true });
     if (!this.starts.has(id)) {
       this.starts.set(id, this.pos);
       this.order.push(id);
+    }
+  }
+
+  /** A leaf's words in each open comment range's Reject reading. */
+  private read(p: Leaf, shown: string): void {
+    if (p.k === "object") return;
+    const gone = p.revs.length > 0 && p.revs.every((r) => r.kind === "del");
+    const added = p.revs.some((r) => r.kind === "ins" || r.kind === "moveTo");
+    for (const r of this.readings.values()) {
+      if (!r.open) continue;
+      if (added) r.inserted = true;
+      else if (gone || !removes(p.revs)) r.struck += shown;
+      if (gone) r.deleted = true;
     }
   }
 
@@ -187,6 +209,7 @@ class Presenter {
   private leaf(p: Leaf): void {
     const shown = this.shownOf(p);
     this.record(p.revs, shown);
+    this.read(p, shown);
     // An equation's own pending changes are the paragraph's, listed and decided as any other.
     if (p.k === "object") for (const x of p.within ?? []) this.record(x.revs, x.text);
     if (removes(p.revs)) return;
@@ -309,10 +332,13 @@ class Presenter {
     if (this.hasHidden) facts.push(this.visible ? "hidden_text" : "all_hidden");
     if (this.signatures.size > 1) facts.push("mixed_formatting");
     else if (this.signatures.size === 1 && !this.signatures.has("")) facts.push("other_formatting");
+    // A range that holds deleted words and no inserted ones quotes them, as Reject gives them back: the agent's quote.
     const comments = this.order.map((id) => {
       const from = this.starts.get(id) ?? 0;
       const to = this.ends.get(id) ?? text.length;
-      return { id, quote: text.slice(from, Math.max(from, to)) };
+      const r = this.readings.get(id);
+      const struck = r !== undefined && r.deleted && !r.inserted;
+      return { id, quote: struck ? r.struck : text.slice(from, Math.max(from, to)) };
     });
     return {
       inline: this.root,

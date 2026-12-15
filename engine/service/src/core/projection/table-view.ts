@@ -3,11 +3,12 @@
 // names it: its deletion, with the text it takes, and the changes its cells hold stay at its place, on the row
 // shown next or after the last row shown, never under another row's cells. A table whose every row is deleted
 // is not shown, and its rows' changes go to the next text block, as a paragraph deleted whole does. A cell keeps
-// its place whatever its pending change.
+// its place whatever its pending change. A row left out's cells' comments are listed by the first paragraph of the row
+// that lists its deletion.
 import type { Editability, Place, RevisionKind } from "@agentic-office/contracts";
 import type { BlockKind, BlockPath } from "@agentic-office/types";
 import { removes } from "../revisions/read/shape.ts";
-import type { Revision, WBlock, WCell, WDoc, WRow, WTable } from "../wml/index.ts";
+import type { Revision, WBlock, WCell, WDoc, WPara, WRow, WTable } from "../wml/index.ts";
 import type { LeftOutRow, ViewBody, ViewSource } from "./model.ts";
 import { pendingOf, present, type Presented, type RawPending } from "./present.ts";
 
@@ -39,6 +40,10 @@ export interface TableHost {
   ): number;
   setBody(at: number, body: ViewBody): void;
   carry(pending: readonly RawPending[]): void;
+  /** Paragraphs deleted whole: the next text block lists their comments and names them (ViewText.gone). */
+  carryGone(paras: readonly WPara[]): void;
+  /** Paragraphs deleted whole that text block `at` lists, with their comments. */
+  giveGone(at: number, paras: readonly WPara[]): void;
   /** The blocks of a container; the view indexes of its direct blocks. */
   container(blocks: readonly WBlock[], prefix: BlockPath, cell: CellContext | null): number[];
 }
@@ -160,7 +165,12 @@ function carryRow(h: TableHost, row: WRow): void {
   if (row.mark === null) return;
   const held: RawPending[] = [];
   h.carry([rowDeletion(row, pendingOf(row.mark, rowText(row, h.wdoc, held)), []), ...held]);
+  h.carryGone(cellParas([row]));
 }
+
+/** The paragraphs of rows' cells, those of a table in a cell left out. */
+const cellParas = (rows: readonly WRow[]): WPara[] =>
+  rows.flatMap((r) => r.cells.flatMap((c) => c.blocks.filter((b): b is WPara => b.k === "p")));
 
 /** For each grid column, the view index of the cell above that a vertical merge there would continue. */
 type Above = Map<number, number>;
@@ -292,18 +302,26 @@ export function viewTable(
   let shown = 0;
   let above: Above = new Map();
   let dropped: LeftOutRow[] = [];
+  let droppedRows: WRow[] = [];
   let last: { readonly at: number; readonly body: RowBody } | null = null;
   for (const w of t.rows) {
     if (w.mark !== null && rowDeleted(w)) {
       dropped.push(leftOut(h.wdoc, w, w.mark));
+      droppedRows.push(w);
       continue;
     }
+    // The rows left out before this one: its first cell's first paragraph lists their comments.
+    h.carryGone(cellParas(droppedRows));
     const r = row(h, w, shown++, of, above, dropped);
     above = r.now;
     dropped = [];
+    droppedRows = [];
     last = r;
   }
-  if (last !== null && dropped.length > 0)
+  if (last !== null && dropped.length > 0) {
     h.setBody(last.at, { ...last.body, deletedAfter: dropped });
+    const first = last.body.cells[0]?.[0];
+    if (first !== undefined) h.giveGone(first, cellParas(droppedRows));
+  }
   return [at];
 }

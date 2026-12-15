@@ -113,6 +113,7 @@ function writeAdd(w: Writer, plan: AddPlan): void {
   const at = plan.target.block.source.k === "p" ? plan.target.block.source.para.at : 0;
   for (const seg of plan.layout.segments)
     if (seg.k === "text" || seg.k === "char") s.segs.set(seg.leaf.el, seg);
+  for (const seg of plan.segs ?? []) s.segs.set(seg.leaf.el, seg);
   for (const m of plan.markers) {
     const marker = markerXml((m.k === "offset" ? m.xml : m.insert.xml) as Role, id, s.n, at);
     const xml =

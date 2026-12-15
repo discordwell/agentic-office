@@ -210,3 +210,68 @@ describe("another author's thread", () => {
     });
   });
 });
+
+// Accept takes a comment with its mark, as Word does (visible.ts): only a comment whose reference sits in a deletion
+// the turn's changes hold may be gone once they are accepted. Any other comment gone is stated.
+describe("a comment gone once the turn's changes are accepted", () => {
+  const cut: DocOp = { op: "replace_text", anchor: last, expect: "last ", replace: "" };
+  /** The turn: "last " struck, then a comment of `expect`; the receipts' texts, the comment's own paragraph's too. */
+  function turn(expect: string): { next: DocState; parts: PartName[]; id: string } {
+    const struck = applyIn(base, [cut]);
+    if (!struck.ok) throw new Error(JSON.stringify(struck.reason));
+    const op: DocOp = { op: "add_comment", anchor: last, expect, text: "Shorten this." };
+    const r = applyIn(struck.next, [op], "tracked", undefined, 2);
+    if (!r.ok) throw new Error(JSON.stringify(r.reason));
+    return {
+      next: reopened(r.next),
+      parts: [...new Set([...struck.effect.parts, ...r.effect.parts])],
+      id: r.effect.comments[0]?.id ?? "",
+    };
+  }
+  const accepting = (draft: DocState, parts: readonly PartName[]): CheckStatement[] => {
+    const note = anchorIn(draft, "cmt", "Shorten this.");
+    const ops: DocOp[] = [{ op: "add_comment", anchor: last, expect: "", text: "Shorten this." }];
+    const declared = [
+      { anchor: last, text: "The paragraph." },
+      { anchor: note, text: "Shorten this." },
+    ];
+    return checkDraft(base, draft, [], { ...ctx(parts, ops), declared })
+      .flatMap((r) => r.statements)
+      .filter((s) => s.kind === "honesty.accept_differs");
+  };
+
+  it("passes one whose reference its deletion holds", () => {
+    const t = turn("last");
+    expect(partText(t.next, "/word/document.xml")).toMatch(
+      new RegExp(`<w:del [^>]*>(?:(?!</w:del>).)*<w:commentReference w:id="${t.id}"/>`, "su"),
+    );
+    expect(accepting(t.next, t.parts)).toEqual([]);
+  });
+
+  it("states one whose reference no deletion holds", () => {
+    const t = turn("paragraph");
+    // Its markers moved into the struck words, its reference taken out: Accept takes it with no mark of it struck.
+    const draft = planted(t.next, "/word/document.xml", (x) =>
+      x
+        .replace(`<w:commentRangeStart w:id="${t.id}"/>`, "")
+        .replace(`<w:commentRangeEnd w:id="${t.id}"/>`, "")
+        .replace(
+          new RegExp(
+            `<w:r>(?:<w:rPr>(?:(?!</w:rPr>).)*</w:rPr>)?<w:commentReference w:id="${t.id}"/></w:r>`,
+            "su",
+          ),
+          "",
+        )
+        .replace(
+          /(<w:delText[^>]*>last <\/w:delText><\/w:r>)/u,
+          `$1<w:commentRangeStart w:id="${t.id}"/><w:commentRangeEnd w:id="${t.id}"/>`,
+        ),
+    );
+    expect(accepting(draft, t.parts)).toContainEqual({
+      kind: "honesty.accept_differs",
+      anchor: anchorIn(draft, "cmt", "Shorten this."),
+      receipt: "Shorten this.",
+      got: "",
+    });
+  });
+});

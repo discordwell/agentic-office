@@ -17,6 +17,7 @@ import { lineText } from "./line.ts";
 import { problem, type Refusal } from "./problems.ts";
 import { rejectTouch } from "./reject-edit.ts";
 import type { Entry, Seq } from "./seq.ts";
+import { struckTarget } from "./struck.ts";
 
 type AttachLine = Extract<FolderLine, { kind: "attach" }>;
 
@@ -107,9 +108,13 @@ function turned(view: BaseView, line: AttachLine, base: AttachEntry, nth: number
   return op === null ? RESTORED : { k: "op", op };
 }
 
-/** A new comment on `quote`: on the anchored line above it, or on the row's cell paragraph that holds the words. */
+/**
+ * A new comment on `quote`: on the anchored line above it, on the row's cell paragraph that holds the words, or on
+ * words a deletion strikes (struck.ts). `kept`: the base anchors the agent's lines keep.
+ */
 function newComment(
   view: BaseView,
+  kept: ReadonlySet<string>,
   owner: AnchorId | null,
   quote: string,
   text: string,
@@ -124,6 +129,11 @@ function newComment(
       "add_comment",
       `A comment quotes words of the line just above it, and that line does not hold "${quote}", or is a row of a new table, which takes a comment once a save has made the table: save, then add the comment under its row.`,
     );
+  const entry = view.entries.get(owner);
+  const struck = entry === undefined ? null : struckTarget(view, kept, entry, now, quote, expect);
+  if (struck?.k === "refused") return cannotBuild("add_comment", struck.said);
+  if (struck?.k === "on")
+    return { k: "op", op: { op: "add_comment", anchor: struck.anchor, expect, text } };
   if ("text" in held.block)
     return { k: "op", op: { op: "add_comment", anchor: owner, expect, text } };
   const part = commentCell(held.cells ?? [], now, expect, parts);
@@ -175,6 +185,7 @@ function newReply(
 /** A ↳ line the agent wrote: a comment or a reply. `now`: its line. */
 function written(
   view: BaseView,
+  kept: ReadonlySet<string>,
   line: AttachLine,
   base: readonly AttachEntry[],
   now?: FolderLine,
@@ -182,7 +193,7 @@ function written(
 ): Asked {
   const fact = readAttach(line.raw);
   if (fact.k === "new_comment")
-    return newComment(view, line.owner, fact.quote, fact.text, now, parts);
+    return newComment(view, kept, line.owner, fact.quote, fact.text, now, parts);
   if (fact.k === "reply") return newReply(view, base, fact);
   return RESTORED;
 }
@@ -331,7 +342,8 @@ export function diffAttach(
     const owner = owners.get(n.owner ?? "")?.line;
     const parts =
       owner === undefined ? undefined : out.cellParts.get(`${owner.at.file}:${owner.at.line}`);
-    const asked = written(view, n, base, owner, sw.has("add_comment") ? parts : undefined);
+    const kept = new Set(owners.keys());
+    const asked = written(view, kept, n, base, owner, sw.has("add_comment") ? parts : undefined);
     // A document's ↳ line rewritten in no form a save writes, as a replace_all does, is one put-back on its line.
     const k = asked.k === "restored" ? gone.findIndex((b) => b.owner === n.owner) : -1;
     emit(asked, n, k < 0 ? null : (gone.splice(k, 1)[0] ?? null), sw, out);

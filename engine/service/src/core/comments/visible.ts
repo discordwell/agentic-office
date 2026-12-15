@@ -2,6 +2,13 @@
 // deletion. Word draws the thread and its reply once the range takes in kept words. So a reply to such a thread
 // starts the thread's range at the kept words before it, where Word shows it; with none before it in the paragraph,
 // it ends the range at the kept words after it.
+// Word's own files, written with changes tracked: (a) a comment on words then all deleted has its range start before
+// the w:del, its range end and reference inside it; Word draws no balloon, and Accept removes it. (b) A comment on a
+// kept word and the words after it, the later ones then deleted, has its start before the kept word, its end and
+// reference inside the w:del; Word draws it, and Accept removes it, kept word and all. (c) Words deleted, then
+// commented: the range is around the w:del, the reference after it, outside; no balloon, and Accept removes it. A
+// comment whose range takes in a kept word and whose reference is outside the deletion Word draws, and Accept keeps.
+// A comment ao puts on struck words takes (b)'s form (struck.ts).
 import { attr, type Named } from "../wml/index.ts";
 import { decodeText } from "../xml/index.ts";
 

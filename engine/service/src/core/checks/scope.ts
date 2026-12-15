@@ -9,7 +9,7 @@ import type {
   DocState,
 } from "@agentic-office/contracts";
 import type { AnchorId, PartName } from "@agentic-office/types";
-import { boundOf, listedSets } from "../comments/threads.ts";
+import { boundOf, listedSets, movable } from "../comments/threads.ts";
 import { compareDocs } from "../compare/compare.ts";
 import { packageParts, partBytes } from "../opc/index.ts";
 import {
@@ -59,13 +59,21 @@ function rewrittenParts(
 
 const inText = (x: Difference): boolean => (x.after ?? x.before)?.scope !== "cmt";
 
-/** Blocks whose listed comments differ between the drafts. */
-function commentsMoved(base: DocState, draft: DocState): AnchorId[] {
+/**
+ * Blocks whose listed comments differ between the drafts, but for those a deleted block's or a paragraph deleted whole
+ * had, which a tracked deletion or its decision lists elsewhere (threads.ts movable).
+ */
+function commentsMoved(
+  base: DocState,
+  draft: DocState,
+  deleted: ReadonlySet<AnchorId>,
+): AnchorId[] {
   const b = boundOf(base);
   const d = boundOf(draft);
   if (b === null || d === null) return [];
-  const was = listedSets(b);
-  const now = listedSets(d);
+  const loose = movable(b, deleted);
+  const was = listedSets(b, (id) => !loose.has(id));
+  const now = listedSets(d, (id) => !loose.has(id));
   return [...new Set([...was.keys(), ...now.keys()])].filter((a) => was.get(a) !== now.get(a));
 }
 
@@ -133,7 +141,10 @@ export function checkScope(base: DocState, draft: DocState, ctx: CheckContext): 
   if (changed === null) return { check: "scope", state: "silent", statements: [] };
   const named = new Set(ctx.declared.map((x) => x.anchor));
   const commented = new Set(ctx.comments.map((c) => c.on));
-  const moved = commentsMoved(base, draft).filter((a) => !named.has(a) && !commented.has(a));
+  const deleted = new Set(ctx.declared.filter((x) => x.text === null).map((x) => x.anchor));
+  const moved = commentsMoved(base, draft, deleted).filter(
+    (a) => !named.has(a) && !commented.has(a),
+  );
   const statements: CheckStatement[] = changed
     .filter((anchor) => !named.has(anchor))
     .map((anchor) => ({ kind: "scope.unreceipted_change", anchor }));

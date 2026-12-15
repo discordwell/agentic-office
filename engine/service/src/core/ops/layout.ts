@@ -42,6 +42,8 @@ export interface GoneSeg {
   readonly el: number;
   /** What it would show, in match text; null for a field, a control or an object. */
   readonly text: string | null;
+  /** The deleted text, tab or line break it is; none for a field, a control or an object. */
+  readonly leaf?: Leaf;
 }
 export type Segment = TextSeg | CharSeg | AtomSeg | GoneSeg;
 
@@ -131,14 +133,15 @@ class Layouter {
     }
   }
 
-  private gone(revs: readonly Revision[], el: number, text: string | null): void {
-    this.segments.push({ k: "gone", from: this.pos, to: this.pos, revs, el, text });
+  private gone(revs: readonly Revision[], el: number, text: string | null, leaf?: Leaf): void {
+    const seg: GoneSeg = { k: "gone", from: this.pos, to: this.pos, revs, el, text };
+    this.segments.push(leaf === undefined ? seg : { ...seg, leaf });
   }
 
   private leaf(p: Leaf): void {
     if (removes(p.revs)) {
       const text = p.k === "text" ? p.text : p.k === "tab" ? "⇥" : p.k === "break" ? "↵" : null;
-      this.gone(p.revs, p.el, text);
+      this.gone(p.revs, p.el, text, text === null ? undefined : p);
       return;
     }
     if (p.k === "object") {

@@ -21,7 +21,7 @@ import { bindAnchors } from "../anchors/bind.ts";
 import { viewOf } from "../projection/view.ts";
 import { byAnchor, keyedStories, shownStories, type Shown } from "./blocks.ts";
 import { constructStatements } from "./constructs.ts";
-import { commentFacts, type CommentFact } from "../comments/threads.ts";
+import { commentFacts, struckMarks, type CommentFact } from "../comments/threads.ts";
 import { commentStatements, rootIn } from "./comments.ts";
 import { lessKeep } from "./kept.ts";
 import { storyPrints, type Print } from "./structure.ts";
@@ -195,12 +195,35 @@ function acceptDiffers(
   const want = acceptedTexts(draft, ctx);
   if (stories === null || want === null) return null;
   const now = byAnchor(stories);
+  const taken = takenWithMark(draft);
   const out: CheckStatement[] = [];
   for (const [anchor, text] of want) {
     const got = now.get(anchor)?.text;
     if (text === null ? got === undefined : got === text) continue;
+    if (got === undefined && taken.has(anchor)) continue;
     out.push({ kind: "honesty.accept_differs", anchor, receipt: text ?? "", got: got ?? "" });
   }
+  return out;
+}
+
+/**
+ * The anchors of the paragraphs of the comments whose mark sits in a pending deletion: Accept takes them with it, as
+ * Word does (comments/threads.ts struckMarks), such as one put on struck words (comments/struck.ts).
+ */
+function takenWithMark(draft: DocState): Set<AnchorId> {
+  const bound = bindAnchors(viewOf(draft.doc), draft.anchors);
+  const wdoc = bound.view.wdoc;
+  const ids = struckMarks(wdoc);
+  const paras = new Set(
+    [...wdoc.comments.values()].flatMap((c) => (ids.has(c.id) ? c.blocks.map((p) => p.at) : [])),
+  );
+  const out = new Set<AnchorId>();
+  for (const s of bound.stories)
+    s.story.blocks.forEach((b, i) => {
+      const anchor = s.anchors[i];
+      if (anchor === undefined || b.scope !== "cmt" || b.source.k !== "p") return;
+      if (paras.has(b.source.para.at)) out.add(anchor);
+    });
   return out;
 }
 

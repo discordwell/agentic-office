@@ -36,6 +36,8 @@ export interface ViewText {
   readonly facts: readonly BlockFact[];
   readonly pending: readonly RawPending[];
   readonly comments: readonly { readonly id: string; readonly quote: string }[];
+  /** The paragraphs deleted whole whose changes and comments it lists (flatten.ts), a deleted row's cells' too. */
+  readonly gone?: readonly WPara[];
 }
 /** A paragraph a block content control holds, which the view shows only as the control's one block. */
 export interface HeldText {
