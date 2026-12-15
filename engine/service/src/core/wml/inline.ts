@@ -330,6 +330,7 @@ export class InlineReader {
       alt: facts.alt,
       note: null,
       inner,
+      ...(facts.within === undefined ? {} : { within: facts.within }),
     });
   }
 

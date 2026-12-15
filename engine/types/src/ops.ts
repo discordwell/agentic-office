@@ -374,7 +374,8 @@ export interface SetCheck {
 /**
  * Writes equation `equation` (1-based, in reading order) of the block as `text`, its linear form with figures, symbols
  * or words changed (contracts marks/equation.ts): each run of the equation takes its new text in place, its structure
- * and look kept. Tracked, the equation goes in a deletion and its rewritten copy in an insertion beside it.
+ * and look kept. Tracked, each changed run's old words go in a deletion and its new ones in an insertion inside the
+ * equation, as Word marks them.
  */
 export interface SetEquation {
   readonly op: "set_equation";

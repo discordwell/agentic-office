@@ -1,6 +1,8 @@
 // set_equation resolved: the block's equations in reading order, the one the op names, and the new text of each of
-// its runs from the line's form (contracts marks/equation.ts). An equation in another author's pending change, or one
-// the form cannot show, is refused; one in the turn's own insertion is rewritten in place.
+// its runs from the line's form (contracts marks/equation.ts). An equation inside another author's pending change
+// whole, or one the form cannot show, is refused: no insertion of ours can close around part of an m:oMath. One in the
+// turn's own insertion is rewritten in place. Pending changes inside it are its runs' (write-equation.ts); a save that
+// tracks nothing may not change words of another author's insertion among them.
 import type { ReceiptNote } from "@agentic-office/contracts";
 import { equationEdit, type EquationWhy } from "@agentic-office/contracts/marks";
 import type { OpId, SetEquation } from "@agentic-office/types";
@@ -54,6 +56,7 @@ export function resolveEquation(
   op: SetEquation,
   index: number,
   id: OpId,
+  tracked: boolean,
 ): Found<EquationPlan> {
   const at = c.bound.at.get(op.anchor);
   const story = at === undefined ? undefined : c.bound.stories[at.story];
@@ -97,6 +100,18 @@ export function resolveEquation(
         `ops[${index}].text`,
         EQUATION_WHY[edit.why],
         "the equation's form with only figures, symbols and words changed",
+      ),
+    );
+  // Untracked, new words in their insertion would change their change, which the save's own check forbids.
+  const theirs = parts.some(
+    (p, k) => (edit.texts[k] ?? p.text) !== p.text && p.revs.some((r) => !own(r)),
+  );
+  if (theirs && !tracked)
+    return refuse(
+      issue(
+        `ops[${index}].text`,
+        "it changes words of another author's pending insertion, which a save that tracks nothing would alter",
+        "a save with --track, or that change accepted or rejected first",
       ),
     );
   return found({

@@ -18,6 +18,7 @@ import { breakMarkup, firstHalf, halvesOf, parentAt } from "./breaks.ts";
 import type { RevisionIds } from "./ids.ts";
 import {
   atomRuns,
+  deletedEquation,
   deletedSimpleField,
   deletedSource,
   EQUATIONS,
@@ -150,7 +151,9 @@ function deleteAtom(
     ? ""
     : name === "w:fldSimple"
       ? deletedSimpleField(n, w, s.first, ids, stamp)
-      : `${openRevision(w, "del", ids, stamp)}${deletedSource(n, s.first, end)}${closeRevision(w, "del")}`;
+      : EQUATIONS.has(name)
+        ? deletedEquation(n, w, s.first, e.own, ids, stamp)
+        : `${openRevision(w, "del", ids, stamp)}${deletedSource(n, s.first, end)}${closeRevision(w, "del")}`;
   plan.offsets.push({ from: range.from, to: range.to, text: xml });
 }
 

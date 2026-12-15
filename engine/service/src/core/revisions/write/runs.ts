@@ -3,7 +3,7 @@
 // copied as it was, and every fragment keeps the run's start tag and properties. A deleted fragment of the turn's own
 // insertion is dropped, not wrapped: Word removes your own inserted words when you delete them.
 import { ownStamp, type TurnStamp } from "@agentic-office/types";
-import type { Named, ObjectPiece, Piece, WPara } from "../../wml/index.ts";
+import type { Named, ObjectPiece, Piece, Revision, WPara } from "../../wml/index.ts";
 import { attr, children } from "../../wml/index.ts";
 import {
   childElements,
@@ -12,6 +12,7 @@ import {
   escapeText,
   prefixOf,
   resolvePrefix,
+  spliceXml,
   tagName,
   TOKEN,
   tokenText,
@@ -246,6 +247,42 @@ export function atomRuns(
 
 /** An equation sits beside runs, not in one, so no run of it can be deleted: it goes whole in a w:del (17.13.5.14). */
 export const EQUATIONS: ReadonlySet<string> = new Set(["m:oMath", "m:oMathPara"]);
+
+/**
+ * Equation `el` in a w:del of the turn: its own insertions inside it dropped and its own deletions' words kept, as Word
+ * folds your own changes into a deletion of what holds them, so no revision of the turn nests in another.
+ */
+export function deletedEquation(
+  n: Named,
+  w: W,
+  el: number,
+  own: (r: Revision) => boolean,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): string {
+  const t = n.t;
+  const range = elementRange(t, el);
+  const splices: XmlSplice[] = [];
+  let gone = -1;
+  for (let i = el + 1; i < (t.pair[el] ?? el); i++) {
+    const name = n.name[i] ?? "";
+    if (i <= gone || t.kind[i] !== TOKEN.start || (name !== "w:ins" && name !== "w:del")) continue;
+    if (!own(readRevision(n, i, name === "w:ins" ? "ins" : "del"))) continue;
+    const at = (k: number): XmlSplice => ({
+      from: (t.start[k] ?? 0) - range.from,
+      to: (t.start[k + 1] ?? 0) - range.from,
+      text: "",
+    });
+    if (name === "w:del") splices.push(at(i), at(t.pair[i] ?? i));
+    else {
+      const r = elementRange(t, i);
+      splices.push({ from: r.from - range.from, to: r.to - range.from, text: "" });
+      gone = t.pair[i] ?? i;
+    }
+  }
+  const xml = spliceXml(t.source.slice(range.from, range.to), splices);
+  return `${openRevision(w, "del", ids, stamp)}${xml}${closeRevision(w, "del")}`;
+}
 const OWN_INSERTS = new Set(["w:ins", "w:moveTo"]);
 const WHOLE = new Set(["w:r", "w:sdt", "w:fldSimple", ...EQUATIONS]);
 
@@ -281,7 +318,9 @@ export function deletedParagraph(
       const text =
         name === "w:fldSimple"
           ? deletedSimpleField(n, w, i, ids, stamp)
-          : `${openRevision(w, "del", ids, stamp)}${deletedSource(n, i, end + 1)}${closeRevision(w, "del")}`;
+          : EQUATIONS.has(name)
+            ? deletedEquation(n, w, i, (x) => ownStamp(stamp, x.author, x.date), ids, stamp)
+            : `${openRevision(w, "del", ids, stamp)}${deletedSource(n, i, end + 1)}${closeRevision(w, "del")}`;
       splices.push({ ...range, text });
     } else {
       if (name.startsWith("w:comment") || name.startsWith("w:bookmark")) theirs = true;

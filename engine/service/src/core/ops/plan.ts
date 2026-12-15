@@ -306,7 +306,7 @@ function resolveOne(c: Context, n: Numbered, index: number, ctx: ApplyContext) {
   if (op.op === "set_section") return resolveSection(c, op, index, id, ctx.mode === "tracked");
   if (op.op === "update_toc") return resolveContents(c, op, index, id);
   if (op.op === "revert_ops" || op.op === "review_revisions") return null;
-  return resolveWrite(c, op, index, id);
+  return resolveWrite(c, op, index, id, ctx.mode === "tracked");
 }
 
 type Routed =
@@ -319,7 +319,13 @@ type Routed =
   | "update_toc";
 
 /** A comment, format or construct operation resolved. */
-function resolveWrite(c: Context, op: Exclude<DocOp, { op: Routed }>, index: number, id: OpId) {
+function resolveWrite(
+  c: Context,
+  op: Exclude<DocOp, { op: Routed }>,
+  index: number,
+  id: OpId,
+  tracked: boolean,
+) {
   switch (op.op) {
     case "add_comment":
     case "reply_comment":
@@ -342,7 +348,7 @@ function resolveWrite(c: Context, op: Exclude<DocOp, { op: Routed }>, index: num
     case "set_check":
     case "set_equation":
     case "set_properties":
-      return resolveConstruct(c, op, index, id);
+      return resolveConstruct(c, op, index, id, tracked);
   }
 }
 

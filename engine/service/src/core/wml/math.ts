@@ -1,14 +1,29 @@
 // An equation's Office Math (ECMA-376 Part 1 22.1) read as the parts of its linear form: a sign for each piece of
 // structure, the text of each m:t. Each sign comes from the structure alone, never from the text in it, so a form whose
-// texts change reads back as written. An equation holding anything else (a revision, a field, a break, an element
-// this reader does not know) has no form.
+// texts change reads back as written. Pending changes of math runs inside it (a w:ins or w:del holding m:r, 17.13.5.14)
+// read as their accepted view: an insertion's runs shown, a deletion's not. An equation holding anything else (another
+// revision, a field, a break, an element this reader does not know) has no form.
 import type { EquationPart } from "@agentic-office/contracts/marks";
-import { textContent } from "../xml/index.ts";
+import { enterProblems, readRevision } from "../revisions/read/shape.ts";
+import { elementRange, textContent, TOKEN, tokenText } from "../xml/index.ts";
+import type { InnerText, Revision } from "./model.ts";
 import { attr, child, children, type Named } from "./names.ts";
 
-/** A part with the m:t element its text is in; -1 for a sign. */
+const source = (n: Named, el: number): string => {
+  const r = elementRange(n.t, el);
+  return n.t.source.slice(r.from, r.to);
+};
+
+/** A part with the m:t element its text is in (-1 for a sign), and the insertions inside the equation around it. */
 export interface MathPart extends EquationPart {
   readonly el: number;
+  readonly revs: readonly Revision[];
+}
+
+/** An equation's form as its parts, and every text that a pending change inside it holds, deleted ones too. */
+export interface MathRead {
+  readonly parts: readonly MathPart[];
+  readonly changed: readonly InnerText[];
 }
 
 /** A form longer than this is not shown: a line stays readable, and the alignment stays small. */
@@ -23,13 +38,20 @@ const MARKS = new Set([
   "w:commentRangeEnd",
 ]);
 const REVISIONS = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo", "w:rPrChange"]);
+const KINDS: Readonly<Record<string, "ins" | "del">> = { "w:ins": "ins", "w:del": "del" };
+/** A deleted math run's text: m:t as Word writes it, or WordprocessingML's own text elements. */
+const DELETED_TEXT = new Set(["m:t", "w:t", "w:delText"]);
 const UNREADABLE = /[⟦⟧\p{Cc}]/u;
 
 class Unreadable extends Error {}
 
 class Reader {
   readonly parts: MathPart[] = [];
+  readonly changed: InnerText[] = [];
+  /** The revision elements read, which must be every one the equation holds. */
+  entered = 0;
   private args = 0;
+  private readonly revs: Revision[] = [];
   private readonly n: Named;
 
   constructor(n: Named) {
@@ -37,7 +59,7 @@ class Reader {
   }
 
   sign(text: string): void {
-    if (text !== "") this.parts.push({ sign: true, text, arg: -1, depth: -1, el: -1 });
+    if (text !== "") this.parts.push({ sign: true, text, arg: -1, depth: -1, el: -1, revs: [] });
   }
 
   content(el: number, arg: number, depth: number): void {
@@ -48,11 +70,34 @@ class Reader {
   arg(of: number, name: string, depth: number, wrap: "always" | "more"): void {
     const el = this.must(of, name);
     const own = ++this.args;
-    const kids = children(this.n, el).filter((c) => !this.skipped(c));
-    const bare = wrap === "more" && kids.length === 1 && this.n.name[kids[0] ?? -1] === "m:r";
+    const bare = wrap === "more" && this.oneRun(el);
     if (!bare) this.sign("(");
     this.content(el, own, depth + 1);
     if (!bare) this.sign(")");
+  }
+
+  /**
+   * True when the argument shows one run, adjacent runs of one look taken as one: a tracked edit cuts a run where it
+   * edits, and its form must read the same before, while pending, and after Accept or Reject.
+   */
+  private oneRun(el: number): boolean {
+    const looks: string[] = [];
+    const add = (r: number): void => {
+      const look = [r, ...children(this.n, r).filter((k) => this.skipped(k))]
+        .map((k) => (k === r ? tokenText(this.n.t, r) : source(this.n, k)))
+        .join("");
+      if (looks.at(-1) !== look) looks.push(look);
+    };
+    for (const c of children(this.n, el)) {
+      const name = this.n.name[c] ?? "";
+      if (name === "m:r") add(c);
+      else if (name === "w:ins")
+        children(this.n, c)
+          .filter((k) => this.n.name[k] === "m:r")
+          .forEach(add);
+      else if (name !== "w:del" && !this.skipped(c)) return false;
+    }
+    return looks.length === 1;
   }
 
   /** A property of the structure's properties: its element, or -1. */
@@ -87,15 +132,35 @@ class Reader {
     return name.endsWith("Pr") || MARKS.has(name);
   }
 
-  private run(r: number, arg: number, depth: number): void {
+  /** A run's texts: shown as parts, or, under a deletion, only as what the deletion holds. */
+  private run(r: number, arg: number, depth: number, shown: boolean): void {
     for (const c of children(this.n, r)) {
       const name = this.n.name[c] ?? "";
       if (name === "m:rPr" || name === "w:rPr") continue;
-      if (name !== "m:t" && name !== "w:t") throw new Unreadable();
+      if (shown ? name !== "m:t" && name !== "w:t" : !DELETED_TEXT.has(name))
+        throw new Unreadable();
       const text = textContent(this.n.t, c);
       if (UNREADABLE.test(text)) throw new Unreadable();
-      this.parts.push({ sign: false, text, arg, depth, el: c });
+      const revs = [...this.revs];
+      if (shown) this.parts.push({ sign: false, text, arg, depth, el: c, revs });
+      if (revs.length > 0) this.changed.push({ text, revs });
     }
+  }
+
+  /** A w:ins or w:del of math runs (a deletion may sit in an insertion), well formed as the body's are. */
+  private revision(c: number, kind: "ins" | "del", arg: number, depth: number): void {
+    const r = readRevision(this.n, c, kind);
+    if (enterProblems(this.revs, r).length > 0) throw new Unreadable();
+    this.entered++;
+    this.revs.push(r);
+    for (const k of children(this.n, c)) {
+      const name = this.n.name[k] ?? "";
+      if (this.skipped(k)) continue;
+      if (name === "m:r") this.run(k, arg, depth, kind === "ins");
+      else if (name === "w:del" && kind === "ins") this.revision(k, "del", arg, depth);
+      else throw new Unreadable();
+    }
+    this.revs.pop();
   }
 
   private list(of: number, name: string, between: string, depth: number): void {
@@ -110,9 +175,14 @@ class Reader {
   element(c: number, arg: number, depth: number): void {
     const name = this.n.name[c] ?? "";
     if (this.skipped(c)) return;
+    const kind = KINDS[name];
+    if (kind !== undefined) {
+      this.revision(c, kind, arg, depth);
+      return;
+    }
     const s = name === "m:r" ? null : STRUCTURES[name];
     if (s === undefined) throw new Unreadable();
-    if (s === null) this.run(c, arg, depth);
+    if (s === null) this.run(c, arg, depth, true);
     else s(this, c, depth);
   }
 
@@ -242,16 +312,21 @@ const STRUCTURES: Readonly<Record<string, Structure>> = {
   },
 };
 
-/** True when the element holds a pending change anywhere inside it. */
-function revised(n: Named, el: number): boolean {
+/** How many pending changes the element holds anywhere inside it, in properties too. */
+function revisions(n: Named, el: number): number {
   const end = n.t.pair[el] ?? el;
-  for (let i = el + 1; i < end; i++) if (REVISIONS.has(n.name[i] ?? "")) return true;
-  return false;
+  let count = 0;
+  for (let i = el + 1; i < end; i++)
+    if (REVISIONS.has(n.name[i] ?? "") && n.t.kind[i] !== TOKEN.end) count++;
+  return count;
 }
 
-/** The parts of an m:oMath's or m:oMathPara's linear form, or null when it has none. */
-export function mathParts(n: Named, el: number): readonly MathPart[] | null {
-  if (revised(n, el)) return null;
+/**
+ * An m:oMath's or m:oMathPara's form, as its accepted view shows it, and what its pending changes hold; null when it
+ * has no form: a revision other than a w:ins or w:del of math runs among its arguments, or a part this reader cannot
+ * show.
+ */
+export function mathRead(n: Named, el: number): MathRead | null {
   const r = new Reader(n);
   try {
     if (n.name[el] === "m:oMathPara") {
@@ -264,9 +339,14 @@ export function mathParts(n: Named, el: number): readonly MathPart[] | null {
     if (e instanceof Unreadable) return null;
     throw e;
   }
+  if (r.entered !== revisions(n, el)) return null;
   const form = r.parts.map((p) => p.text).join("");
-  return form.trim() === "" || form.length > MOST ? null : r.parts;
+  return form.trim() === "" || form.length > MOST ? null : { parts: r.parts, changed: r.changed };
 }
+
+/** The parts of an equation's linear form, or null when it has none (mathRead). */
+export const mathParts = (n: Named, el: number): readonly MathPart[] | null =>
+  mathRead(n, el)?.parts ?? null;
 
 /** The form the parts show. */
 export const formOf = (parts: readonly MathPart[]): string => parts.map((p) => p.text).join("");

@@ -57,6 +57,14 @@ export interface ObjectPiece extends Leaf {
   readonly note: { readonly kind: "fn" | "en"; readonly id: string; readonly own: boolean } | null;
   /** A text box's paragraphs. They are counted, never shown or searched in v1. */
   readonly inner: readonly WBlock[];
+  /** The texts pending changes inside it hold, an equation's (math.ts), each with those changes. */
+  readonly within?: readonly InnerText[];
+}
+
+/** A text inside an object, shown or deleted, and the pending changes inside the object around it, outermost first. */
+export interface InnerText {
+  readonly text: string;
+  readonly revs: readonly Revision[];
 }
 
 export type Piece =

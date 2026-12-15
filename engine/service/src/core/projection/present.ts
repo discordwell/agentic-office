@@ -183,6 +183,8 @@ class Presenter {
   private leaf(p: Leaf): void {
     const shown = this.shownOf(p);
     this.record(p.revs, shown);
+    // An equation's own pending changes are the paragraph's, listed and decided as any other.
+    if (p.k === "object") for (const x of p.within ?? []) this.record(x.revs, x.text);
     if (removes(p.revs)) return;
     if (p.k === "object") {
       this.object(p);

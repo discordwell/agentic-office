@@ -49,7 +49,8 @@ export interface PartProblem {
   readonly shape: RevisionShape;
 }
 
-const TEXT = new Set(["w:t", "w:delText"]);
+/** A math run's text is m:t, deleted or not (wml/math.ts). */
+const TEXT = new Set(["w:t", "w:delText", "m:t"]);
 const NUMERIC = /^-?\d+$/u;
 
 /** What a revision inserts or removes, as match text: its text, ⇥ for a tab and ↵ for a line break. */

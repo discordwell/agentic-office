@@ -90,6 +90,41 @@ export function canonical(n: Named, el: number, skip: ReadonlySet<string> = new 
   return `<${name} ${attrs}>${body}</${name}>`;
 }
 
+const MATH_TEXT = new Set(["m:t", "w:t", "w:delText"]);
+const ownProps = (n: Named, el: number): boolean => (n.name[el] ?? "").endsWith("rPr");
+
+/**
+ * An equation, canonical, but adjacent math runs of one set of properties are one, their texts joined: a tracked edit
+ * splits a run where it edits inside an equation too (constructs/write-equation.ts), and Reject leaves it split.
+ */
+function mathCanonical(n: Named, el: number): string {
+  const name = n.name[el] ?? "";
+  const kids = children(n, el);
+  if (n.t.kind[el] === TOKEN.empty || kids.length === 0) return canonical(n, el);
+  // Each child: a run's key (its attributes and properties) and joined texts, or another element's canonical form.
+  const out: { key: string | null; body: string }[] = [];
+  for (const c of kids) {
+    if (n.name[c] !== "m:r") {
+      out.push({ key: null, body: mathCanonical(n, c) });
+      continue;
+    }
+    const parts = children(n, c);
+    const key = `${attributes(n, c)}|${parts
+      .filter((k) => ownProps(n, k))
+      .map((k) => canonical(n, k))
+      .join("")}`;
+    const body = parts
+      .filter((k) => !ownProps(n, k))
+      .map((k) => (MATH_TEXT.has(n.name[k] ?? "") ? text(n, k) : canonical(n, k)))
+      .join("");
+    const last = out.at(-1);
+    if (last !== undefined && last.key === key) last.body += body;
+    else out.push({ key, body });
+  }
+  const shown = out.map((x) => (x.key === null ? x.body : `<m:r ${x.key}>${x.body}</m:r>`));
+  return `<${name} ${attributes(n, el)}>${shown.join("")}</${name}>`;
+}
+
 function runContent(n: Named, run: number, fresh: ReadonlySet<string>): string {
   return children(n, run)
     .filter((c) => n.name[c] !== "w:rPr" && !freshMark(n, c, fresh))
@@ -147,7 +182,9 @@ function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: boolean)
         add(key, "<w:fldChar w:fldCharType=end/>");
       } else if (WRAPPERS.has(name)) {
         walk(c, `${context}<${name} ${attributes(n, c)}>`);
-      } else items.push({ key: canonical(n, c), body: "" });
+      } else if (name === "m:oMath" || name === "m:oMathPara")
+        items.push({ key: mathCanonical(n, c), body: "" });
+      else items.push({ key: canonical(n, c), body: "" });
     }
   };
   walk(p, "");

@@ -42,11 +42,13 @@ export type ConstructPlan =
   | EquationPlan
   | PropertiesPlan;
 
+/** `tracked`: the save tracks its changes, which an equation's write reads (equation.ts). */
 export function resolveConstruct(
   c: Context,
   op: ConstructOp,
   index: number,
   id: OpId,
+  tracked: boolean,
 ): Found<ConstructPlan> {
   switch (op.op) {
     case "fill_slot":
@@ -63,7 +65,7 @@ export function resolveConstruct(
     case "set_check":
       return resolveCheck(c, op, index, id);
     case "set_equation":
-      return resolveEquation(c, op, index, id);
+      return resolveEquation(c, op, index, id, tracked);
     case "set_properties":
       return resolveProperties(c, op, index, id);
   }

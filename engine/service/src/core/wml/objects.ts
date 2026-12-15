@@ -3,7 +3,8 @@
 import type { ConstructId } from "@agentic-office/contracts";
 import { equationLabel } from "@agentic-office/contracts/marks";
 import { TOKEN } from "../xml/index.ts";
-import { formOf, mathParts } from "./math.ts";
+import { formOf, mathRead } from "./math.ts";
+import type { InnerText } from "./model.ts";
 import { attr, type Named } from "./names.ts";
 
 export interface ObjectFacts {
@@ -12,6 +13,8 @@ export interface ObjectFacts {
   readonly alt: "present" | "absent" | "n/a";
   /** The w:txbxContent of a text box, or -1. */
   readonly content: number;
+  /** What the pending changes inside an equation hold. */
+  readonly within?: readonly InnerText[];
 }
 
 /** The first element named `name` inside element i, or -1. */
@@ -68,11 +71,12 @@ function symbol(n: Named, i: number): ObjectFacts {
   };
 }
 
-/** An equation, with its linear form where it has one (math.ts). */
+/** An equation, with its linear form where it has one, and its pending changes (math.ts). */
 function equation(n: Named, i: number): ObjectFacts {
-  const parts = mathParts(n, i);
-  const label = equationLabel(parts === null ? null : formOf(parts));
-  return { construct: "symbol", label, alt: "n/a", content: -1 };
+  const read = mathRead(n, i);
+  const label = equationLabel(read === null ? null : formOf(read.parts));
+  const within = read === null || read.changed.length === 0 ? {} : { within: read.changed };
+  return { construct: "symbol", label, alt: "n/a", content: -1, ...within };
 }
 const EMBEDDED: ObjectFacts = {
   construct: "drawing.inline",
