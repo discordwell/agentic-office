@@ -31,6 +31,15 @@ it("names tracked changes once, in the description that picks it for a redline: 
   }).toEqual({ description: 1, body: 0, mcp: 0 });
 });
 
+it("keeps a file something is made from as it is, a comparison among what is made, in the skill and ao mcp's instructions", () => {
+  const made = (text: string): string =>
+    /file you make something from \(([^)]*)\)/u.exec(text)?.[1] ?? "";
+  expect({
+    skill: made(body).includes("a comparison"),
+    mcp: made(AO_INSTRUCTIONS).includes("a comparison"),
+  }).toEqual({ skill: true, mcp: true });
+});
+
 it("names each of the four formats by its name and its extension", () => {
   for (const word of ["Word", "workbook", "deck", "PDF", "docx", "xlsx", "pptx", "pdf"])
     expect(description).toContain(word);
