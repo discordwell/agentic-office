@@ -2,8 +2,10 @@
 // paste in Word copies a field: its code and its last result, each run as the field has it. Only a field of plain runs
 // in one paragraph is copied: one over paragraphs, with a pending change, a form field, or one whose runs hold more
 // than text, as a picture or a note, has parts a second copy would break.
+import { isEquation } from "@agentic-office/contracts/marks";
 import type { PartName } from "@agentic-office/types";
 import { present } from "../projection/present.ts";
+import { LEFT_OUT, newEquation, type EquationSpot } from "./equation-copy.ts";
 import {
   allPieces,
   children,
@@ -27,16 +29,6 @@ const RUN_PARTS: ReadonlySet<string> = new Set([
   "w:softHyphen",
   "w:lastRenderedPageBreak",
   "w:sym",
-]);
-/** Marks between a field's runs that a copy leaves out: a bookmark's second start would repeat its name. */
-const LEFT_OUT: ReadonlySet<string> = new Set([
-  "w:bookmarkStart",
-  "w:bookmarkEnd",
-  "w:commentRangeStart",
-  "w:commentRangeEnd",
-  "w:proofErr",
-  "w:permStart",
-  "w:permEnd",
 ]);
 
 type Field = Extract<Piece, { k: "field" }>;
@@ -78,21 +70,28 @@ export function fieldCopies(story: Story, wdoc: WDoc): ReadonlyMap<string, strin
   return copies;
 }
 
-/** The copies of the fields `tokens` name in the part, and the tokens no field of it shows or lets copy. */
+/**
+ * The markup `tokens` make in the part: a copy of the field each ⟦field …⟧ names, a new equation for each ⟦equation …⟧
+ * where `spot` writes it (equation-copy.ts); and the tokens that make none.
+ */
 export function copiesOf(
   wdoc: WDoc,
   part: PartName,
   tokens: readonly string[] | undefined,
+  spot: EquationSpot,
 ): { readonly copies: ReadonlyMap<string, string>; readonly missing: readonly string[] } {
   if (tokens === undefined || tokens.length === 0) return { copies: new Map(), missing: [] };
   const story = wdoc.stories.find((s) => s.part === part);
   const all = story === undefined ? new Map<string, string>() : fieldCopies(story, wdoc);
   const copies = new Map<string, string>();
   for (const t of tokens) {
-    const xml = all.get(t);
+    const xml =
+      story !== undefined && isEquation(t)
+        ? (newEquation(story, t, spot) ?? undefined)
+        : all.get(t);
     if (xml !== undefined) copies.set(t, xml);
   }
-  return { copies, missing: [...new Set(tokens)].filter((t) => !all.has(t)) };
+  return { copies, missing: [...new Set(tokens)].filter((t) => !copies.has(t)) };
 }
 
 /** `text` written by `write`, each copy's token in it replaced by the copy's markup. */

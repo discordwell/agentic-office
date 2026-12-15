@@ -3,7 +3,14 @@
 // one paste fixes the line.
 import type { AtomKind, Capability } from "@agentic-office/contracts";
 import type { FolderProblem, FolderProblemCode, LineAt } from "@agentic-office/contracts/folder";
-import { atomKindOfToken, atomText } from "@agentic-office/contracts/marks";
+import {
+  atomKindOfToken,
+  atomText,
+  EQUATION_FORMS,
+  equationForm,
+  isEquation,
+  parseEquation,
+} from "@agentic-office/contracts/marks";
 
 /** A part of a line the save refuses, before the line's `instead` is known. */
 export interface Refusal {
@@ -46,11 +53,19 @@ const NOUN: Readonly<Record<AtomKind, string>> = {
   symbol: "A symbol",
 };
 
+/** An equation's form a line cannot write: why, and the forms a line writes (contracts marks/equation-form.ts). */
+export const equationRefused = (typed: string, why: string): Refusal => ({
+  code: "read_only_changed",
+  capability: null,
+  said: `${typed} was not written: ${why}. A line writes an equation in Word's linear form, as ${EQUATION_FORMS}. Write it in that form, or write the working as words, or keep it as it was and say so in your reply.`,
+});
+
 /**
  * What a token is, in its own first words where no kind names it: the scan reads every other ⟦…⟧ as a control, so a
- * typed ⟦section break · next page⟧ would be refused as "A content control".
+ * typed ⟦section break · next page⟧ would be refused as "A content control", and an equation is a symbol to it.
  */
 function nounOf(token: string): string {
+  if (isEquation(token)) return "An equation";
   const kind = atomKindOfToken(token);
   if (kind !== "control" || /^⟦control[ "]/u.test(token)) return NOUN[kind];
   const name = (token.slice(1, -1).split(/ · |"/u)[0] ?? "")
@@ -100,6 +115,16 @@ export function atomRefusal(
       typed,
       "is not a field a save can copy here: it copies a field a body line shows onto another body line, when the field is plain text in one paragraph with no tracked change. Leave it out, or write its words.",
     );
+  if (typed !== undefined && isEquation(typed)) {
+    const form = equationForm(typed);
+    const parsed = form === null ? null : parseEquation(form);
+    return parsed?.ok === true
+      ? says(
+          typed,
+          "is not in the document here, and a save adds an equation to the body's lines only.",
+        )
+      : equationRefused(typed, parsed?.why ?? "the token holds no form");
+  }
   if (typed !== undefined)
     return says(typed, "is not in the document here. NOUN is not text, and a save cannot add one.");
   if (moved === undefined && missing !== undefined)

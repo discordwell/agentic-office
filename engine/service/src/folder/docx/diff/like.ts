@@ -1,8 +1,10 @@
 // Which block a new line copies (`like` by kind): an item an item of the list it joins (listPlan), as a rule the nearest
 // item of its level in its own run of item lines, below when the line opens the run, else above, so it never joins an
-// earlier, unrelated list; a heading the nearest heading of its level; a plain line the nearest plain block above with the same tag, else below. A new row copies the
+// earlier, unrelated list; a heading the nearest heading of its level; an equation alone on its line the nearest such
+// line, whole; a plain line the nearest plain block above with the same tag, else below. A new row copies the
 // nearest row above, else below, with no spanning cell; a new table the nearest table above.
-import type { RowBlock } from "@agentic-office/contracts";
+import type { InlineToken, RowBlock } from "@agentic-office/contracts";
+import { isEquation } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { FACTS, tagOf, type ListFields } from "./block.ts";
 import { LIKE } from "./faces.ts";
@@ -80,6 +82,24 @@ function plainLike(
   return null;
 }
 
+/** True when a line's words are one equation alone: a display equation (core ops/equation-copy.ts). */
+export const isEquationLine = (text: readonly InlineToken[]): boolean => {
+  const shown = text.filter((t) => !(t.t === "text" && t.text.trim() === ""));
+  const only = shown[0];
+  return shown.length === 1 && only?.t === "atom" && isEquation(only.token);
+};
+
+/** The nearest paragraph, above else below, whose line is one equation alone, for its paragraph's look. */
+function equationLike(seq: readonly Entry[], index: number): AnchorId | null {
+  for (const k of outward(seq.length, index, false)) {
+    const e = seq[k];
+    const b = e?.base?.block;
+    if (e?.base?.line.kind !== "block" || b?.kind !== "paragraph" || b.inCell !== null) continue;
+    if (isEquationLine(e.base.line.text)) return b.anchor;
+  }
+  return null;
+}
+
 /** The line a new line's [like {anchor}] names, when it is a text line of the base. */
 function namedLike(seq: readonly Entry[], p: BlockParts): AnchorId | null {
   const named = p.meta.map((m) => LIKE.exec(m)?.[1]).find((a) => a !== undefined);
@@ -89,12 +109,18 @@ function namedLike(seq: readonly Entry[], p: BlockParts): AnchorId | null {
 
 /**
  * The block a new line of these parts at `index` of its sequence copies, or null: no_model_block. A line that names
- * one with [like {anchor}] copies it; an item an item of the list it joins (listPlan); a plain line the nearest
- * paragraph of its tag with no hand-set look, else the nearest of its tag.
+ * one with [like {anchor}] copies it; an item an item of the list it joins (listPlan); a plain line of one equation
+ * alone the nearest such line, whole (walk.ts); any other plain line the nearest paragraph of its tag with no hand-set
+ * look, else the nearest of its tag.
  */
 export function likeOf(seq: readonly Entry[], index: number, p: BlockParts): AnchorId | null {
   const named = namedLike(seq, p);
   if (named !== null) return named;
+  const equation =
+    p.marker === null && tagOf(p.meta) === null && isEquationLine(p.text)
+      ? equationLike(seq, index)
+      : null;
+  if (equation !== null) return equation;
   if (p.marker?.m === "item") {
     const plan = listPlan(seq, index, p.marker.level, true);
     return "like" in plan ? plan.like : null;

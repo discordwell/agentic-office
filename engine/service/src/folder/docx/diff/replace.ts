@@ -5,6 +5,7 @@
 import type { AnchorId, NewBlock } from "@agentic-office/types";
 import type { BaseEntry, BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
+import type { Makes } from "./copies.ts";
 import { reshaped, rowsOf, type TableRun } from "./rows.ts";
 import { newTable } from "./new-cells.ts";
 import type { Entry, Seq } from "./seq.ts";
@@ -73,7 +74,7 @@ export function replacements(
 /**
  * The old table's rows as a new table like it at `beside`, then the old table deleted, saved together; a row that
  * cannot be a new row is told as a problem. `head`: the table's own line, whose look words the new table takes;
- * `copies`: the fields a cell's token copies; `keep`: how it keeps on a page (table-keep.ts).
+ * `copies`: the tokens a cell's text makes; `keep`: how it keeps on a page (table-keep.ts).
  */
 export function replaceTable(
   view: BaseView,
@@ -81,7 +82,7 @@ export function replaceTable(
   run: TableRun,
   head: Entry | undefined,
   beside: Beside,
-  copies: ReadonlySet<string>,
+  copies: Makes,
   out: Collect,
   keep: Pick<NewBlock, "kept" | "withNext">,
 ): void {

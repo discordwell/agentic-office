@@ -8,6 +8,7 @@ import { foldChar, foldMap } from "@agentic-office/contracts/fold";
 import { boxState, isEquation, type EquationPart } from "@agentic-office/contracts/marks";
 import type { FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, MarkSpan } from "@agentic-office/types";
+import type { Makes } from "./copies.ts";
 import { equationWrite } from "./equations.ts";
 import { spanOps, type Kept } from "./marks.ts";
 import { atomRefusal, formatRefusal, type Refusal } from "./problems.ts";
@@ -44,8 +45,11 @@ export interface TextInput {
   readonly expressible: ReadonlySet<DocOp["op"]>;
   /** Atoms the agent's lines hold as often as the base's (atomRefusal). */
   readonly elsewhere: ReadonlySet<string>;
-  /** The tokens of fields a save can copy here: one typed where the base has none is a copy, not a refusal. */
-  readonly copies: ReadonlySet<string>;
+  /**
+   * The tokens a save makes here: one typed where the base has none is a field's copy or a new equation, not a
+   * refusal, and an equation whose changed form cannot be written in place is made anew from it.
+   */
+  readonly copies: Makes;
   /** The block's content controls by tag, in order, where a save can fill one; empty where it cannot. */
   readonly controls: readonly string[];
   /** The block's equations in order, as the parts of their forms (FolderBase.equations); empty where none. */
@@ -181,8 +185,9 @@ class TextWalk {
   /**
    * A stretch whose only change among its atoms is a content control's words, a box's state or an equation's form:
    * each such control filled by its tag (fill_slot), box ticked (set_check) or equation rewritten (set_equation), and
-   * the stretch's text with those atoms as the file has them, which the op then writes. An equation's form a line
-   * cannot write is refused, and the agent's text takes it back as it was. null when it is none of these.
+   * the stretch's text with those atoms as the file has them, which the op then writes. An equation whose new form has
+   * a new structure keeps its new token, a new equation in its place (TextInput.copies); one whose form a line cannot
+   * write is refused, and the agent's text takes it back as it was. null when it is none of these.
    */
   private filled(was: readonly Unit[], typed: readonly Unit[], from: number): Unit[] | null {
     const w = was.filter((u) => u.kind === "atom");
@@ -200,13 +205,17 @@ class TextWalk {
     const before = this.a.base.units.slice(0, from);
     const ops: DocOp[] = [];
     const refused: Refusal[] = [];
+    /** Equations whose new form only a new equation writes: the old one is left out, so deleted, and the new made. */
+    const remade = new Set<number>();
     for (const i of changed) {
       const now = (t[i] as Unit).ch;
       if (writes(i)) {
         const shape = before.filter(isEq).length + w.slice(0, i).filter(isEq).length;
         const number = this.after.filter(isEq).length + t.slice(0, i).filter(isEq).length + 1;
-        const r = equationWrite(this.input.anchor, this.input.equations[shape], now, number);
+        const parts = this.input.equations[shape];
+        const r = equationWrite(this.input.anchor, parts, now, number);
         if ("op" in r) ops.push(r);
+        else if (parts !== null && parts !== undefined && this.input.copies.has(now)) remade.add(i);
         else {
           refused.push(r);
           this.back.set(t[i] as Unit, w[i] as Unit);
@@ -232,7 +241,9 @@ class TextWalk {
     }
     this.fills.push(...ops);
     this.refused.push(...refused);
-    return typed.map((u) => (u.kind === "atom" ? (w[t.indexOf(u)] ?? u) : u));
+    return typed.map((u) =>
+      u.kind === "atom" && !remade.has(t.indexOf(u)) ? (w[t.indexOf(u)] ?? u) : u,
+    );
   }
 
   stretch(s: Stretch): void {
@@ -344,7 +355,10 @@ export function diffText(input: TextInput): TextDiff {
   const after = exact ? nT : textOf(w.after);
   const count = (units: readonly Unit[], a: string): number =>
     units.filter((u) => u.kind === "atom" && u.ch === a).length;
-  const fields = [...input.copies].filter((a) => count(w.after, a) > count(base, a));
+  const atoms = new Set(w.after.flatMap((u) => (u.kind === "atom" ? [u.ch] : [])));
+  const fields = [...atoms].filter(
+    (a) => input.copies.has(a) && count(w.after, a) > count(base, a),
+  );
   return {
     text: after === bT ? null : { after, exact },
     ops: [...spans.ops, ...w.fills],

@@ -49,7 +49,10 @@ export interface ReplaceText extends SpanRef {
   readonly replace: string;
   /** The spans of `replace` the agent marked. Text outside them takes what it replaces. */
   readonly marks?: readonly MarkSpan[];
-  /** ⟦field …⟧ tokens `replace` adds, each a copy of the field of the block's part that shows it. */
+  /**
+   * ⟦field …⟧ tokens `replace` adds, each a copy of the field of the block's part that shows it, and ⟦equation …⟧
+   * tokens, each a new equation of its linear form.
+   */
   readonly fields?: readonly string[];
 }
 /** Offsets from..to of a new text written with exactly these marks, as its line shows them. */
@@ -71,7 +74,10 @@ export interface InsertBlocks {
 export interface NewBlock {
   /** May hold ⇥ and ↵, never a ⟦…⟧ token but those `fields` names, or an anchor. Cells' and rows' texts likewise. */
   readonly text?: string;
-  /** ⟦field …⟧ tokens of `text`, `cells` or `rows`, each a copy of the field of the part that shows it. */
+  /**
+   * ⟦field …⟧ tokens of `text`, `cells` or `rows`, each a copy of the field of the part that shows it, and
+   * ⟦equation …⟧ tokens, each a new equation of its linear form: alone in its paragraph a display one.
+   */
   readonly fields?: readonly string[];
   readonly cells?: readonly string[];
   readonly rows?: readonly (readonly string[])[];

@@ -43,7 +43,7 @@ export interface EquationPlan {
   readonly own: boolean;
 }
 
-/** What a refused form changed, as the folder's refusal says it (diff/problems.ts equationRefusal). */
+/** What a refused form changed, as the folder's refusal says it (diff/problems.ts equationRefused). */
 export const EQUATION_WHY: Readonly<Record<EquationWhy, string>> = {
   sign: "it changes a sign of the equation's structure",
   new_sign: "it types a new fraction, script or root",

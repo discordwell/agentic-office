@@ -120,10 +120,17 @@ export function blocksProblem(
   return null;
 }
 
-/** The copies of the fields the blocks' texts name in `t`'s part, or the refusal of one no field there lets copy. */
+/** What the blocks' texts' tokens make in `t`'s part (copiesOf), or the refusal of one that makes none there. */
 function copiesIn(c: Context, t: Target, blocks: readonly NewBlock[]): Found<Pick<Base, "copies">> {
   const tokens = blocks.flatMap((b) => b.fields ?? []);
-  const { copies, missing } = copiesOf(c.wdoc, t.story.story.part, tokens);
+  const texts = blocks.flatMap((b) => [...(b.cells ?? []), ...(b.rows ?? []).flat()]);
+  const s = t.block.source;
+  const at = s.k === "tbl" || s.k === "row" ? s.table.at : s.k === "sdt" ? s.sdt.at : s.para.at;
+  const { copies, missing } = copiesOf(c.wdoc, t.story.story.part, tokens, {
+    at,
+    cell: true,
+    texts,
+  });
   if (missing.length > 0)
     return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
   return found(copies.size === 0 ? {} : { copies });

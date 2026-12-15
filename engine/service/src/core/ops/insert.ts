@@ -26,6 +26,7 @@ import {
   type Target,
 } from "./targets.ts";
 import { markupIn } from "./text.ts";
+import { PARAGRAPH_BREAK } from "./diff.ts";
 import { copiesOf } from "./field-copy.ts";
 import { tabLook, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
@@ -263,7 +264,11 @@ function newBlocks(
     }
     const text = b.text ?? "";
     const path = `ops[${index}].blocks[${k}].text`;
-    const { copies, missing } = copiesOf(c.wdoc, spot.part, b.fields);
+    const { copies, missing } = copiesOf(c.wdoc, spot.part, b.fields, {
+      at: element,
+      cell: spot.inCell,
+      texts: text.split(PARAGRAPH_BREAK),
+    });
     if (missing.length > 0)
       return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
     // A copy's token is the one ⟦…⟧ the text may hold.

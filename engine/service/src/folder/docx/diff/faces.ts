@@ -3,12 +3,7 @@
 // changed is set on its words, or taken off with null so their styles' shows.
 import type { InlineToken, RunLook } from "@agentic-office/contracts";
 import type { FolderLine, LineFaces } from "@agentic-office/contracts/folder";
-import {
-  faceWord,
-  isFaceWord,
-  isParaLookWord,
-  type FaceOf,
-} from "@agentic-office/contracts/marks";
+import { faceWord, isFaceWord, isParaLookWord, type FaceOf } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { plainFace, spanOf } from "../render/faces.ts";
 import { spanOps, type Kept } from "./marks.ts";
@@ -36,14 +31,18 @@ export const LIKE: RegExp = /^like \{([0-9a-z]{6})\}$/u;
 
 /**
  * A new block copies its like whole, its paragraph's own look and its mark's run look (NewBlock.copy), when its line
- * names it with [like {anchor}] or is a moved line, whose block keeps its indent, tabs and spacing.
+ * names it with [like {anchor}], is a moved line, whose block keeps its indent, tabs and spacing, or is an equation
+ * alone copying one (`whole`), whose paragraph's look a new equation takes.
  */
 export const copied = (
   like: AnchorId | null,
   moved: string | null,
   meta: readonly string[],
+  whole = false,
 ): { readonly copy?: true } =>
-  like !== null && (moved !== null || meta.some((m) => LIKE.test(m))) ? { copy: true } : {};
+  like !== null && (whole || moved !== null || meta.some((m) => LIKE.test(m)))
+    ? { copy: true }
+    : {};
 
 /** A line's [ ] without its face words, its indent and tab words, and its like: a rendering's looks and a copy. */
 export const withoutFaces = (meta: readonly string[]): string[] =>

@@ -10,6 +10,14 @@ export {
   type EquationPart,
   type EquationWhy,
 } from "./equation.ts";
+export {
+  EQUATION_FORMS,
+  isOperand,
+  parseEquation,
+  type EquationParse,
+  type MathNode,
+  type MathSeq,
+} from "./equation-form.ts";
 export { minimalEscapes } from "./escape.ts";
 export { escapedForm, quoteOf, writtenOf, type Given, type Written } from "./given.ts";
 export { dropOf, lineSlice, lineText, markedText, sliceTokens } from "./line.ts";

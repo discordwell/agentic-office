@@ -1,9 +1,11 @@
 // An equation's Office Math (ECMA-376 Part 1 22.1) read as the parts of its linear form: a sign for each piece of
-// structure, the text of each m:t. Each sign comes from the structure alone, never from the text in it, so a form whose
-// texts change reads back as written. Pending changes of math runs inside it (a w:ins or w:del holding m:r, 17.13.5.14)
+// structure, the text of each m:t. Each sign comes from the structure, never from the text in it, but for the brackets
+// of a script's or a function's part of one run, shown only when its text is more than a name or a number, so the
+// form reads back as one structure (contracts marks/equation-form.ts parses it); its parts carry `bare`, so an edit
+// that would change them is told apart. Pending changes of math runs inside it (a w:ins or w:del holding m:r, 17.13.5.14)
 // read as their accepted view: an insertion's runs shown, a deletion's not. An equation holding anything else (another
 // revision, a field, a break, an element this reader does not know) has no form.
-import type { EquationPart } from "@agentic-office/contracts/marks";
+import { isOperand, type EquationPart } from "@agentic-office/contracts/marks";
 import { enterProblems, readRevision } from "../revisions/read/shape.ts";
 import { elementRange, textContent, TOKEN, tokenText } from "../xml/index.ts";
 import type { InnerText, Revision } from "./model.ts";
@@ -66,27 +68,40 @@ class Reader {
     for (const c of children(this.n, el)) this.element(c, arg, depth);
   }
 
-  /** Argument `name` of a structure: bracketed always, or only when it is more than one run. */
-  arg(of: number, name: string, depth: number, wrap: "always" | "more"): void {
+  /**
+   * Argument `name` of a structure: bracketed always; or, a script's part, bare when it is one run of a name or a
+   * number; or, a base or a function's part, bare also when it is one structure, which shows its own signs.
+   */
+  arg(of: number, name: string, depth: number, wrap: "always" | "script" | "operand"): void {
     const el = this.must(of, name);
     const own = ++this.args;
-    const bare = wrap === "more" && this.oneRun(el);
+    const text = wrap === "always" ? null : this.soleRunText(el);
+    const bare = text === null ? wrap === "operand" && this.soleStructure(el) : isOperand(text);
     if (!bare) this.sign("(");
+    const from = this.parts.length;
     this.content(el, own, depth + 1);
+    if (text !== null)
+      for (let k = from; k < this.parts.length; k++) {
+        const p = this.parts[k] as MathPart;
+        if (!p.sign && p.arg === own) this.parts[k] = { ...p, bare };
+      }
     if (!bare) this.sign(")");
   }
 
   /**
-   * True when the argument shows one run, adjacent runs of one look taken as one: a tracked edit cuts a run where it
-   * edits, and its form must read the same before, while pending, and after Accept or Reject.
+   * The argument's text when it shows one run, adjacent runs of one look taken as one, else null: a tracked edit cuts
+   * a run where it edits, and its form must read the same before, while pending, and after Accept or Reject.
    */
-  private oneRun(el: number): boolean {
+  private soleRunText(el: number): string | null {
     const looks: string[] = [];
+    let text = "";
     const add = (r: number): void => {
       const look = [r, ...children(this.n, r).filter((k) => this.skipped(k))]
         .map((k) => (k === r ? tokenText(this.n.t, r) : source(this.n, k)))
         .join("");
       if (looks.at(-1) !== look) looks.push(look);
+      for (const k of children(this.n, r))
+        if (this.n.name[k] === "m:t" || this.n.name[k] === "w:t") text += textContent(this.n.t, k);
     };
     for (const c of children(this.n, el)) {
       const name = this.n.name[c] ?? "";
@@ -95,9 +110,15 @@ class Reader {
         children(this.n, c)
           .filter((k) => this.n.name[k] === "m:r")
           .forEach(add);
-      else if (name !== "w:del" && !this.skipped(c)) return false;
+      else if (name !== "w:del" && !this.skipped(c)) return null;
     }
-    return looks.length === 1;
+    return looks.length === 1 ? text : null;
+  }
+
+  /** True when the argument holds one structure and nothing else. */
+  private soleStructure(el: number): boolean {
+    const kids = children(this.n, el).filter((c) => !this.skipped(c));
+    return kids.length === 1 && STRUCTURES[this.n.name[kids[0] ?? -1] ?? ""] !== undefined;
   }
 
   /** A property of the structure's properties: its element, or -1. */
@@ -238,21 +259,21 @@ const STRUCTURES: Readonly<Record<string, Structure>> = {
     r.arg(c, "m:den", depth, "always");
   },
   "m:sSub": (r, c, depth) => {
-    r.arg(c, "m:e", depth, "more");
+    r.arg(c, "m:e", depth, "operand");
     r.sign("_");
-    r.arg(c, "m:sub", depth, "more");
+    r.arg(c, "m:sub", depth, "script");
   },
   "m:sSup": (r, c, depth) => {
-    r.arg(c, "m:e", depth, "more");
+    r.arg(c, "m:e", depth, "operand");
     r.sign("^");
-    r.arg(c, "m:sup", depth, "more");
+    r.arg(c, "m:sup", depth, "script");
   },
   "m:sSubSup": (r, c, depth) => {
-    r.arg(c, "m:e", depth, "more");
+    r.arg(c, "m:e", depth, "operand");
     r.sign("_");
-    r.arg(c, "m:sub", depth, "more");
+    r.arg(c, "m:sub", depth, "script");
     r.sign("^");
-    r.arg(c, "m:sup", depth, "more");
+    r.arg(c, "m:sup", depth, "script");
   },
   "m:sPre": (r, c, depth) => {
     r.sign("_");
@@ -277,9 +298,9 @@ const STRUCTURES: Readonly<Record<string, Structure>> = {
     r.arg(c, "m:e", depth, "always");
   },
   "m:func": (r, c, depth) => {
-    r.arg(c, "m:fName", depth, "more");
+    r.arg(c, "m:fName", depth, "operand");
     r.sign(" ");
-    r.arg(c, "m:e", depth, "more");
+    r.arg(c, "m:e", depth, "operand");
   },
   "m:acc": (r, c, depth) => {
     r.arg(c, "m:e", depth, "always");
@@ -291,12 +312,12 @@ const STRUCTURES: Readonly<Record<string, Structure>> = {
   "m:phant": wrapped(() => ""),
   "m:groupChr": wrapped((r, c) => r.val(c, "m:groupChrPr", "m:chr", "⏟")),
   "m:limLow": (r, c, depth) => {
-    r.arg(c, "m:e", depth, "more");
+    r.arg(c, "m:e", depth, "operand");
     r.sign("┬");
     r.arg(c, "m:lim", depth, "always");
   },
   "m:limUpp": (r, c, depth) => {
-    r.arg(c, "m:e", depth, "more");
+    r.arg(c, "m:e", depth, "operand");
     r.sign("┴");
     r.arg(c, "m:lim", depth, "always");
   },

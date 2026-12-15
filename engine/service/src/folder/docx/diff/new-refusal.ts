@@ -3,6 +3,7 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { FACTS } from "./block.ts";
+import type { Makes } from "./copies.ts";
 import { blockText, type BlockLine } from "./line.ts";
 import { atomRefusal, problem, readOnly, type Refusal } from "./problems.ts";
 
@@ -28,8 +29,8 @@ export function refusedNew(
   return refused.map((r) => problem(r, line.at, blockText(null, line), instead));
 }
 
-/** The problems of one new text line, before its `like` is known; `copies`: the fields a typed token copies. */
-export function newProblems(line: BlockLine, copies: ReadonlySet<string>): Refusal[] {
+/** The problems of one new text line, before its `like` is known; `copies`: the tokens the save makes. */
+export function newProblems(line: BlockLine, copies: Makes): Refusal[] {
   const out: Refusal[] = [];
   if (line.meta.some((m) => FACTS.has(m)))
     out.push(
@@ -38,7 +39,10 @@ export function newProblems(line: BlockLine, copies: ReadonlySet<string>): Refus
       ),
     );
   const atoms = line.text.flatMap((t) => (t.t === "atom" ? [t.token] : []));
-  const atom = atomRefusal([], atoms.filter((a) => !copies.has(a)));
+  const atom = atomRefusal(
+    [],
+    atoms.filter((a) => !copies.has(a)),
+  );
   if (atom !== null) out.push(atom);
   if (line.text.some((t) => t.t === "link"))
     out.push({

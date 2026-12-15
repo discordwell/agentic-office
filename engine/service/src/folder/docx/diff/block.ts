@@ -17,6 +17,7 @@ import {
   type FaceOf,
 } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp, SetList } from "@agentic-office/types";
+import type { Makes } from "./copies.ts";
 import { LIKE, metaFace, printFace, restoredOps, shownFaces } from "./faces.ts";
 import { blockText, type BlockLine, type BlockParts } from "./line.ts";
 import { formatRefusal, problem, readOnly, type Refusal } from "./problems.ts";
@@ -44,8 +45,8 @@ export interface BlockContext {
   readonly reform?: boolean;
   /** Atoms the agent's lines hold as often as the base's (atomRefusal). */
   readonly elsewhere: ReadonlySet<string>;
-  /** The tokens of fields a save can copy onto these lines (TextInput.copies). */
-  readonly copies: ReadonlySet<string>;
+  /** The tokens a save makes on these lines (TextInput.copies). */
+  readonly copies: Makes;
   /** A block's content controls by tag, in order, where a save can fill one. */
   readonly controls: (anchor: AnchorId) => readonly string[];
   /** A block's equations, as the parts of their forms (FolderBase.equations). */

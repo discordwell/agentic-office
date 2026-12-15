@@ -1,10 +1,12 @@
 // New cells from row lines: a new row's, a new column's, a new table's, and a cell's new paragraph. Each holds one
-// paragraph of words, with its marks; a ⟦field …⟧ token the body lets copy is a copy of that field, as on a body line
-// (core/ops/field-copy.ts); any other atom, a link or a second paragraph is refused with the line to write instead.
+// paragraph of words, with its marks; a ⟦field …⟧ token the body lets copy is a copy of that field, and a ⟦equation …⟧
+// a new equation, as on a body line (copies.ts); any other atom, a link or a second paragraph is refused with the line
+// to write instead.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { MarkSpan } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { Collect } from "./collect.ts";
+import type { Makes } from "./copies.ts";
 import { lineText, rowText, type RowLine } from "./line.ts";
 import { atomRefusal, formatRefusal, problem, tableShape, type Refusal } from "./problems.ts";
 import type { Entry } from "./seq.ts";
@@ -20,7 +22,7 @@ const rowLine = (e: Entry): RowLine => e.line as RowLine;
 const SPACE: InlineToken = { t: "text", text: " ", marks: [] };
 
 /** Words as a new cell can hold them: a link as its words, and each atom no field of the body lets copy left out. */
-const plainOf = (tokens: readonly InlineToken[], copies: ReadonlySet<string>): InlineToken[] =>
+const plainOf = (tokens: readonly InlineToken[], copies: Makes): InlineToken[] =>
   tokens.flatMap((t): InlineToken[] =>
     t.t === "link"
       ? plainOf(t.children, copies)
@@ -34,7 +36,7 @@ const plainOf = (tokens: readonly InlineToken[], copies: ReadonlySet<string>): I
  * cannot be one and the place to write instead: its parts joined into the one paragraph a new cell holds, links as
  * their words, and no atom it cannot copy.
  */
-export function newPlace(p: Place, copies: ReadonlySet<string>, what: NewWhat): Made {
+export function newPlace(p: Place, copies: Makes, what: NewWhat): Made {
   if (p.length === 0) return { text: "", marks: [] };
   const plain = p.map((t) => plainOf(t, copies));
   const instead = [plain.flatMap((t, i): InlineToken[] => (i === 0 ? t : [SPACE, ...t]))];
@@ -65,7 +67,7 @@ export function newCells(
   line: RowLine,
   width: number,
   out: Collect,
-  copies: ReadonlySet<string>,
+  copies: Makes,
 ): NewCell[] | null {
   const wrote = rowText(null, line.cells);
   if (line.cells.length !== width) {
@@ -106,7 +108,7 @@ export function cellsOf(cells: readonly NewCell[]): {
 export function newColumn(
   paired: readonly Entry[],
   at: number,
-  copies: ReadonlySet<string>,
+  copies: Makes,
   out: Collect,
 ): NewCell[] | null {
   const made = paired.map((e) =>
@@ -134,7 +136,7 @@ export function newColumn(
 export function newTable(
   lines: readonly Entry[],
   out: Collect,
-  copies: ReadonlySet<string>,
+  copies: Makes,
 ): {
   readonly rows: string[][];
   readonly cellMarks?: (readonly MarkSpan[])[];

@@ -85,8 +85,8 @@ export const MarkSpanSchema: Schema<MarkSpan> = z.strictObject({
   to: z.number().int().min(0),
   marks: z.array(z.enum(["b", "i", "u", "s", "sup", "sub"])),
 });
-/** A field's token, as the projection shows it (NewBlock.fields, ReplaceText.fields). */
-const FIELD_TOKEN = z.string().regex(/^⟦field [^⟦⟧]+⟧$/u);
+/** A field's or an equation's token, as the projection shows it (NewBlock.fields, ReplaceText.fields). */
+const FIELD_TOKEN = z.string().regex(/^⟦(?:field|equation) [^⟦⟧]+⟧$/u);
 export const ReplaceTextSchema: Schema<ReplaceText> = z.strictObject({
   op: z.literal("replace_text"),
   anchor: AnchorIdSchema,

@@ -325,7 +325,12 @@ export function resolveReplace(
   const { span, notes, layout, joined } = picked.value;
   const mark = noteMark(para.value);
   const kept = mark === undefined ? null : present([mark], c.wdoc).text;
-  const { copies, missing } = copiesOf(c.wdoc, t.story.story.part, op.fields);
+  const after = `${layout.text.slice(0, span.from)}${op.replace}${layout.text.slice(span.to)}`;
+  const { copies, missing } = copiesOf(c.wdoc, t.story.story.part, op.fields, {
+    at: para.value.at,
+    cell: t.block.body.k === "text" && t.block.body.cell !== null,
+    texts: after.split(PARAGRAPH_BREAK),
+  });
   if (missing.length > 0)
     return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
   const atoms = atomProblem(t, layout, span, op.replace, kept, new Set(copies.keys()));

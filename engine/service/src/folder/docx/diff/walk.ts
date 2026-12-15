@@ -9,7 +9,8 @@ import type { BaseEntry, BaseView } from "./base.ts";
 import { diffBlock, tagOf, type BlockContext, type ListFields } from "./block.ts";
 import { copied } from "./faces.ts";
 import type { Collect } from "./collect.ts";
-import { kindsIn, likeOf, listPlan, startFields, tableLike } from "./like.ts";
+import { copiesOf, madeIn, type Makes } from "./copies.ts";
+import { isEquationLine, kindsIn, likeOf, listPlan, startFields, tableLike } from "./like.ts";
 import { kindOfLabel, withoutTypedLabel } from "./lists.ts";
 import { markSpans } from "./marks.ts";
 import { blockText, type BlockLine } from "./line.ts";
@@ -37,7 +38,7 @@ class SeqWalk {
   private readonly seq: Seq;
   private readonly sw: FolderSwitches;
   private readonly elsewhere: ReadonlySet<string>;
-  private readonly copies: ReadonlySet<string>;
+  private readonly copies: Makes;
   private readonly out: Collect;
   /** The tables whose rows no longer fit them, which this save replaces. */
   private replacing: ReadonlyMap<AnchorId, Beside> = new Map();
@@ -57,7 +58,11 @@ class SeqWalk {
     this.seq = seq;
     this.sw = sw;
     // The body's fields a line may copy, as a copy stays in its part; one cut and typed elsewhere is a copy there.
-    this.copies = new Set(seq.group === "body" ? (view.base.copies ?? []) : []);
+    const body = seq.group === "body";
+    this.copies = copiesOf(
+      body ? (view.base.copies ?? []) : [],
+      body && sw.expressible.has("set_equation"),
+    );
     this.elsewhere = new Set([...elsewhere].filter((a) => !this.copies.has(a)));
     this.out = out;
   }
@@ -336,13 +341,16 @@ class SeqWalk {
     const tokens = this.newTokens(line, like);
     const marks = markSpans(tokens);
     const words = tokensMatchText(tokens);
-    const fields = [...this.copies].filter((a) => words.includes(a));
+    const fields = madeIn(this.copies, words);
+    const model = like === null ? undefined : this.view.entries.get(like)?.line;
+    const whole =
+      isEquationLine(line.text) && model?.kind === "block" && isEquationLine(model.text);
     return {
       text: moved === null ? words : withTrail(moved, words),
       ...(like === null ? {} : { like }),
       ...(marks.length === 0 ? {} : { marks }),
       ...(fields.length === 0 ? {} : { fields }),
-      ...copied(like, moved, line.meta),
+      ...copied(like, moved, line.meta, whole),
     };
   }
 

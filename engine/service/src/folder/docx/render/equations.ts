@@ -8,6 +8,12 @@ import type { Named, WPara } from "../../../core/wml/index.ts";
 export function equationShapes(n: Named, para: WPara): (readonly EquationPart[] | null)[] {
   return equationsIn(para.pieces).map(
     (p) =>
-      mathParts(n, p.el)?.map(({ sign, text, arg, depth }) => ({ sign, text, arg, depth })) ?? null,
+      mathParts(n, p.el)?.map(({ sign, text, arg, depth, bare }) => ({
+        sign,
+        text,
+        arg,
+        depth,
+        ...(bare === undefined ? {} : { bare }),
+      })) ?? null,
   );
 }
