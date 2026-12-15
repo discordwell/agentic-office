@@ -136,6 +136,19 @@ describe("a save of a line that holds an equation", () => {
     }
   });
 
+  it("with --track, counts the deleted equation as a change in the receipt's count of the file's tracked changes", async () => {
+    const file = cistern();
+    const said = await saved(
+      file,
+      (ls) => ls.map((l) => (isDisplay(l) ? l.replace(SHOWN, IN_WORDS) : l)),
+      true,
+    );
+    expect(said.exit).toBe(0);
+    expect(/^The saved file holds ([^:]*):/mu.exec(said.text)?.[1]).toBe(
+      "2 tracked changes (1 insertion, 1 deletion)",
+    );
+  });
+
   it("keeps each equation as it was, in its place, when the words around it change", async () => {
     const file = cistern();
     const said = await saved(file, (ls) =>
@@ -195,9 +208,9 @@ const OBJECTS: readonly (readonly [string, string, string, string, string])[] = 
   ],
 ];
 
-/** The objects' file, with the picture part its drawing names, as Word stores one. */
-function shed(): string {
-  const file = wordFileWithNotes("Shed.docx", OBJECTS.map((o) => o[1]).join(""), [
+/** The objects' file, then `more`, with the picture part its drawings name, as Word stores one. */
+function shed(more = ""): string {
+  const file = wordFileWithNotes("Shed.docx", OBJECTS.map((o) => o[1]).join("") + more, [
     "Scrubbed by hand.",
   ]);
   const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
@@ -251,6 +264,21 @@ describe("a save of a line that holds another object", () => {
       expect((await reopenedLines(file)).map(words)).toContain(wrote);
     },
   );
+
+  it("with --track, counts a deleted picture as a change in the receipt's count", async () => {
+    // Alone in its paragraph, so no word or space goes with it.
+    const file = shed(para(PICTURE.replace('id="1" name="Picture 1"', 'id="2" name="Picture 2"')));
+    const said = await saved(
+      file,
+      (ls) => ls.filter((l) => !l.includes('⟦picture "Picture 2"')),
+      true,
+    );
+    expect(said.exit, said.text).toBe(0);
+    expect(mainXml(file)).toMatch(/<w:del [^>]*><w:r><w:drawing>/u);
+    expect(/^The saved file holds ([^:]*):/mu.exec(said.text)?.[1]).toBe(
+      "1 tracked change (1 deletion)",
+    );
+  });
 
   it("deletes a content control left out of its line", async () => {
     const file = shed();

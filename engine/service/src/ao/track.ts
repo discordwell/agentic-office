@@ -48,17 +48,20 @@ const STORY = /wordprocessingml\.(?:document\.main|footnotes|endnotes|header|foo
 const COMMENTS = /wordprocessingml\.comments\+xml$/u;
 const PARA = /<w:p(?:\s[^>]*[^/])?>[\s\S]*?<\/w:p>/gu;
 /**
- * A revision's start or end, or a whole run; a revision that marks a paragraph's or a row's mark closes itself, and
- * runs do not nest.
+ * A revision's start or end, a whole run, a whole math run, or an equation's start; a revision that marks a
+ * paragraph's or a row's mark closes itself, and runs do not nest.
  */
 const MARK =
-  /<w:(ins|del|moveFrom|moveTo)\b([^>]*?)(\/?)>|<\/w:(?:ins|del|moveFrom|moveTo)>|<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/gu;
-/** A run's words: a comment's or a note's reference holds none, and is no change a reviewer reads. */
-const WORDS = /<w:(?:t|delText)\b/u;
+  /<w:(ins|del|moveFrom|moveTo)\b([^>]*?)(\/?)>|<\/w:(?:ins|del|moveFrom|moveTo)>|<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>|<m:r(?:\s[^>]*)?>[\s\S]*?<\/m:r>|<m:oMath(?:Para)?\b[^>]*>/gu;
+/**
+ * What a reviewer reads as changed: a run's or a math run's words, a picture, an embedded object, a symbol, or an
+ * equation whole. A comment's or a note's reference holds none of these, and is no change a reviewer reads.
+ */
+const SHOWS = /^<m:oMath|<(?:w:(?:t|delText|drawing|pict|object|sym)|m:t)\b/u;
 
 /**
- * Counted as a reviewer reads them: in each paragraph, the runs of words one after another under revisions of one
- * kind, author and date are one change, and the next run under another starts the next.
+ * Counted as a reviewer reads them: in each paragraph, the runs of words, objects and equations one after another
+ * under revisions of one kind, author and date are one change, and the next one under another starts the next.
  */
 function changesIn(xml: string, out: Record<"ins" | "del" | "move", number>): void {
   for (const p of xml.match(PARA) ?? []) {
@@ -74,7 +77,7 @@ function changesIn(xml: string, out: Record<"ins" | "del" | "move", number>): vo
         open.pop();
         continue;
       }
-      if (!WORDS.test(m[0])) continue;
+      if (!SHOWS.test(m[0])) continue;
       const top = open.at(-1);
       if (top !== undefined && top.key !== last) {
         const kind = top.kind === "ins" ? "ins" : top.kind === "del" ? "del" : "move";
