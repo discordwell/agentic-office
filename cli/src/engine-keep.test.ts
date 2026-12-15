@@ -1,7 +1,8 @@
 // The keep a save gives a table it changes, its row before the last kept with the last, is the engine's: no claim,
-// read-back, change count, unsaved count or table line's [ ] of the agent's holds it, a revert of the change takes it, a
-// tracked save does not track it, and the saved file carries it, said once. Through a turn that asks for the agent's
-// claim, as a library host runs one.
+// read-back, change count, unsaved count or table line's [ ] of the agent's holds it, a revert of the change takes it,
+// and the saved file carries it, said once. A tracked save writes none on a row the table has, since Reject of its
+// changes would leave it: the save that accepts them keeps the table. Through a turn that asks for the agent's claim,
+// as a library host runs one.
 import { afterEach, describe, expect, it } from "vitest";
 import type { FinishInput } from "@agentic-office/contracts";
 import type { SaveResult } from "@agentic-office/contracts/folder";
@@ -115,14 +116,14 @@ describe("a save that changes a table", () => {
     });
   });
 
-  it("is tracked as the agent's changes alone in a tracked turn: the keep is written as is", async () => {
+  it("is tracked as the agent's changes alone in a tracked turn, which keeps no row it would not track", async () => {
     const file = toolShed();
     const t = await statedTurn(file, "tracked");
     const last = lineWith(t, "| Saw horse |");
     t.edit(replace("| Bay 6 |", "| Bay 9 |"));
     expect(mismatches(await t.save(edited([{ anchor: last.anchor, now: "Bay 9" }])))).toEqual([]);
     expect({ keeps: keeps(file), tracked: mainXml(file).includes("w:pPrChange") }).toEqual({
-      keeps: PEN,
+      keeps: NONE,
       tracked: false,
     });
   });
@@ -138,7 +139,7 @@ describe("a save that changes a table", () => {
     expect({ mismatches: mismatches(r), next: said[head + 1], keeps: keeps(file) }).toEqual({
       mismatches: [],
       next: "  landed as: 1 word deleted, 1 word inserted",
-      keeps: PEN,
+      keeps: NONE,
     });
   });
 });
