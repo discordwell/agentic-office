@@ -21,7 +21,7 @@ describe("where a formula converts a text", () => {
 
   it("is a function's number argument, or a value it may not take as a number", () => {
     expect(sites("HOUR(B2)+LEN(B2)")).toEqual(["number:B2"]);
-    expect(sites('FIXED(B2,1)&IF(A1>0,"x",VALUE(A2))')).toEqual(["argument:B2", "value:VALUE(A2)"]);
+    expect(sites('SIN(B2)&IF(A1>0,"x",VALUE(A2))')).toEqual(["argument:B2", "value:VALUE(A2)"]);
   });
 
   it("is not read in a formula with an intersection", () => {

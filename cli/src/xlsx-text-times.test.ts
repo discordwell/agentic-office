@@ -97,10 +97,10 @@ describe("hours worked out from times typed as text", () => {
   });
 
   it("are left for Excel where a function ao does not know to take a number reads the text", async () => {
-    const { file, text } = await saved("Stints.xlsx", stints(ATTACHED), ["D2:D4: =FIXED(B2,1)"]);
+    const { file, text } = await saved("Stints.xlsx", stints(ATTACHED), ["D2:D4: =SIN(B2)"]);
     expect(stored(file, ["D2", "D3", "D4"])).toEqual([null, null, null]);
     expect(text).toMatch(
-      /no stored value now: .*Stints!D2, Stints!D3, Stints!D4: it hands a text to FIXED/u,
+      /no stored value now: .*Stints!D2, Stints!D3, Stints!D4: it hands a text to SIN/u,
     );
   });
 });
