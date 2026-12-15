@@ -88,7 +88,8 @@ function aligned(
 
 /**
  * The texts each part takes when the form `parts` show is written as `next`, or why it cannot be: a sign must stay,
- * typed text goes into the run beside it (the outer one where two runs meet), and no argument may be left empty.
+ * typed text goes into the run whose characters it replaces, else into the run beside it (the outer one where two runs
+ * meet), and no argument may be left empty.
  */
 export function equationEdit(parts: readonly EquationPart[], next: string): EquationEdit {
   const owner: number[] = [];
@@ -104,25 +105,24 @@ export function equationEdit(parts: readonly EquationPart[], next: string): Equa
   if (steps.some((s) => s.k === "drop" && signs[s.i] === true)) return { ok: false, why: "sign" };
   const texts = parts.map((p) => (p.sign ? p.text : ""));
   let last = -1;
+  /** The step before typed text dropped a character, which is a text's: the typed text takes its place. */
+  let replaces = false;
   for (let s = 0; s < steps.length;) {
     const step = steps[s] as Step;
     if (step.k !== "add") {
       if (step.k === "keep" && !(signs[step.i] ?? false))
         texts[owner[step.i] ?? 0] += old[step.i] ?? "";
       last = step.i;
+      replaces = step.k === "drop";
       s++;
       continue;
     }
     let typed = "";
     for (let a = steps[s]; a?.k === "add"; a = steps[++s]) typed += a.ch;
     const right = steps[s];
-    const into = beside(
-      parts,
-      owner,
-      signs,
-      last,
-      right === undefined || right.k === "add" ? -1 : right.i,
-    );
+    const into = replaces
+      ? (owner[last] ?? null)
+      : beside(parts, owner, signs, last, right === undefined || right.k === "add" ? -1 : right.i);
     if (into === null) return { ok: false, why: "between" };
     if (NEW_SIGN.test(typed)) return { ok: false, why: "new_sign" };
     texts[into] += typed;

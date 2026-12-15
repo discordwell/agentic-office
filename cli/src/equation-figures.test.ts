@@ -108,6 +108,17 @@ describe("an equation's line", () => {
     );
   });
 
+  it("writes a word typed in place of a script's whole word into the script", async () => {
+    const file = barrel();
+    const said = await saved(file, "Q_in =", "Q_out =");
+    expect(said.exit, said.text).toBe(0);
+    const xml = mainXml(file);
+    expect(xml).toContain(`<m:oMathPara><m:oMath>${sub("Q", "out")}${mr(" = ")}`);
+    expect((await reopenedLines(file)).map(words)).toContain(
+      token(FLOW_FORM.replace("Q_in", "Q_out")),
+    );
+  });
+
   it.each([
     ["a sign deleted", "(12 × 25)/(1000 (mm/m))", "12 × 25/1000 (mm/m)"],
     ["a new fraction typed", "= 0.30 m³", "= 0.30 m³ + (1)/(2)"],
