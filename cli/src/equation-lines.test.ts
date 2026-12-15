@@ -31,7 +31,10 @@ const frac = (num: string, den: string): string =>
 /** An equation alone in its paragraph, as Word writes a display equation, and one among words. */
 const DISPLAY = `<m:oMathPara><m:oMath>${mr("V = ")}${frac("40", "2")}${mr(" × 3 = 60")}</m:oMath></m:oMathPara>`;
 const INLINE = `<m:oMath>${mr("Q = ")}${frac("V", "t")}</m:oMath>`;
-const FLOW = "The flow is ⟦equation⟧ litres a minute, near enough.";
+/** Each equation's token, which shows its form. */
+const SHOWN = "⟦equation V = (40)/(2) × 3 = 60⟧";
+const INLINE_SHOWN = "⟦equation Q = (V)/(t)⟧";
+const FLOW = `The flow is ${INLINE_SHOWN} litres a minute, near enough.`;
 const cistern = (): string =>
   wordFile(
     "Cistern.docx",
@@ -45,15 +48,17 @@ const cistern = (): string =>
 
 /** A line's words, after its anchor. */
 const words = (line: string): string => line.replace(/^\{[0-9a-z]{6}\} /u, "");
-const isDisplay = (l: string): boolean => l.endsWith("⟦equation⟧") && !l.includes("flow");
+const isDisplay = (l: string): boolean => l.endsWith(SHOWN);
 const IN_WORDS = "V = 40 / 2 × 3 = 60 litres.";
 
-/** The words of the paragraph that holds the equation's markup as it was, the equation as ⟦equation⟧; else null. */
+/** The words of the paragraph that holds the equation's markup as it was, the equation as its token; else null. */
 function around(xml: string, equation: string): string | null {
   const at = xml.indexOf(equation);
   if (at < 0) return null;
   const paragraph = xml.slice(xml.lastIndexOf("<w:p>", at), xml.indexOf("</w:p>", at));
-  return paragraph.replace(equation, "⟦equation⟧").replace(/<[^>]+>/gu, "");
+  return paragraph
+    .replace(equation, equation === DISPLAY ? SHOWN : INLINE_SHOWN)
+    .replace(/<[^>]+>/gu, "");
 }
 
 async function saved(file: string, edit: (lines: string[]) => string[], track = false) {
@@ -67,9 +72,7 @@ describe("a save of a line that holds an equation", () => {
     const file = cistern();
     const said = await saved(file, (ls) =>
       ls.map((l) =>
-        isDisplay(l)
-          ? l.replace("⟦equation⟧", IN_WORDS)
-          : l.replace("four minutes", "five minutes"),
+        isDisplay(l) ? l.replace(SHOWN, IN_WORDS) : l.replace("four minutes", "five minutes"),
       ),
     );
     expect(said.exit).toBe(0);
@@ -88,11 +91,11 @@ describe("a save of a line that holds an equation", () => {
   it("deletes an equation among words that words replace, and keeps the words around it", async () => {
     const file = cistern();
     const said = await saved(file, (ls) =>
-      ls.map((l) => (l.includes("flow") ? l.replace("⟦equation⟧", "Q = V / t =") : l)),
+      ls.map((l) => (l.includes("flow") ? l.replace(INLINE_SHOWN, "Q = V / t =") : l)),
     );
     expect(said.exit).toBe(0);
     const xml = mainXml(file);
-    expect(around(xml, DISPLAY)).toBe("⟦equation⟧");
+    expect(around(xml, DISPLAY)).toBe(SHOWN);
     expect(xml.split("<m:oMath>").length - 1).toBe(1);
     expect((await reopenedLines(file)).map(words)).toContain(
       "The flow is Q = V / t = litres a minute, near enough.",
@@ -109,7 +112,7 @@ describe("a save of a line that holds an equation", () => {
     expect(xml).not.toContain("<m:oMathPara");
     expect(around(xml, INLINE)).toBe(FLOW);
     const lines = (await reopenedLines(file)).map(words);
-    expect(lines.filter((l) => l.includes("⟦equation⟧"))).toEqual([FLOW]);
+    expect(lines.filter((l) => l.includes("⟦equation"))).toEqual([FLOW]);
   });
 
   it("with --track, puts the equation in a deletion that Reject brings back and Accept takes", async () => {
@@ -117,17 +120,18 @@ describe("a save of a line that holds an equation", () => {
       const file = cistern();
       const said = await saved(
         file,
-        (ls) => ls.map((l) => (isDisplay(l) ? l.replace("⟦equation⟧", IN_WORDS) : l)),
+        (ls) => ls.map((l) => (isDisplay(l) ? l.replace(SHOWN, IN_WORDS) : l)),
         true,
       );
       expect(said.exit).toBe(0);
       expect(mainXml(file)).toMatch(/<w:del [^>]*><m:oMathPara>/u);
-      expect(bodyLines(file).some((l) => /↳ .*pending deletion.*⟦equation⟧/u.test(l))).toBe(true);
+      const pending = (l: string): boolean => /↳ .*pending deletion/u.test(l) && l.includes(SHOWN);
+      expect(bodyLines(file).some(pending)).toBe(true);
       editBody(file, (ls) => ls.map((l) => (/^\s*↳ /u.test(l) ? l.replace("pending", choice) : l)));
       expect((await runAo(["save", file], {})).exit).toBe(0);
       const xml = mainXml(file);
       expect([xml.includes("<w:del "), xml.includes("<w:ins ")]).toEqual([false, false]);
-      expect(around(xml, DISPLAY)).toBe(choice === "reject" ? "⟦equation⟧" : null);
+      expect(around(xml, DISPLAY)).toBe(choice === "reject" ? SHOWN : null);
       expect(xml.includes(IN_WORDS)).toBe(choice === "accept");
     }
   });
@@ -137,18 +141,18 @@ describe("a save of a line that holds an equation", () => {
     const said = await saved(file, (ls) =>
       ls.map((l) =>
         isDisplay(l)
-          ? l.replace("⟦equation⟧", "Given: ⟦equation⟧ litres")
+          ? l.replace(SHOWN, `Given: ${SHOWN} litres`)
           : l.replace("near enough", "or close to it"),
       ),
     );
     expect(said.exit).toBe(0);
     const xml = mainXml(file);
-    expect(around(xml, DISPLAY)).toBe("Given: ⟦equation⟧ litres");
+    expect(around(xml, DISPLAY)).toBe(`Given: ${SHOWN} litres`);
     expect(around(xml, INLINE)).toBe(FLOW.replace("near enough", "or close to it"));
     expect((await reopenedLines(file)).map(words)).toEqual(
       expect.arrayContaining([
-        "[3 pt before · 6 pt after] Given: ⟦equation⟧ litres",
-        "The flow is ⟦equation⟧ litres a minute, or close to it.",
+        `[3 pt before · 6 pt after] Given: ${SHOWN} litres`,
+        FLOW.replace("near enough", "or close to it"),
       ]),
     );
   });
