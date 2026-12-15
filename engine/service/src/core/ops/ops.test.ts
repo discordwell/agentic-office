@@ -136,6 +136,27 @@ describe("replace_text", () => {
     expect(apart).toBe(SEEDS);
   });
 
+  test("a rewritten sentence is one deletion and one insertion, and direct mode writes tracked mode's bytes accepted", () => {
+    const before =
+      "Guests may park two cars in the north yard after six on weekdays, if they leave the gate open and tell the porter at the lodge.";
+    const after = "No one may stay overnight without a pass from the office.";
+    const base = open({ body: body(p(r(before)), p(r("Next."))) });
+    const op: DocOp = {
+      op: "replace_text",
+      anchor: anchorOf(base, "Guests"),
+      expect: before,
+      replace: after,
+    };
+    const tracked = applied(base, [op]);
+    const xml = mainXml(tracked.next);
+    const accepted = mainXml(acceptRevisions(tracked.next, tracked.effect.revisions));
+    expect({
+      deletions: (xml.match(/<w:del /gu) ?? []).length,
+      insertions: (xml.match(/<w:ins /gu) ?? []).length,
+      direct: mainXml(applied(base, [op], "direct").next) === accepted,
+    }).toEqual({ deletions: 1, insertions: 1, direct: true });
+  });
+
   test("text inside a hyperlink and across split runs is replaced in place", () => {
     const link = `<w:hyperlink r:id="rLink"><w:r><w:t>county portal</w:t></w:r></w:hyperlink>`;
     const base = open({

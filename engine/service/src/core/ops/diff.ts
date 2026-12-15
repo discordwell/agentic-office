@@ -57,6 +57,26 @@ const SPACE = /^\s+$/u;
 /** Above this many token pairs the diff keeps the common head and tail and replaces the middle whole. */
 const MAX_CELLS = 4_000_000;
 
+/**
+ * Below this share kept, a text is rewritten, not edited: one deletion and one insertion. A compared pair of blocks
+ * measures it in characters (compare/words.ts), a stretch of a replacement in counted words (stretchesRewritten).
+ */
+export const REWRITE_KEEPS: number = 1 / 8;
+/** Changes with fewer counted words kept between them than this are one stretch (stretchesRewritten). */
+const STRETCH_GAP = 3;
+
+/** A span of text: offsets from..to. */
+export interface Span {
+  readonly from: number;
+  readonly to: number;
+}
+/**
+ * Whether a rewritten stretch may be struck and typed whole over `doc`, its span in the block, as `given`, its span in
+ * the replacement: the document's own test (rewrite-span.ts).
+ */
+export type Rewritable = (doc: Span, given: Span) => boolean;
+type Pair = [number, number];
+
 function equalFn(exact: boolean): (a: string, b: string) => boolean {
   if (exact) return (a, b) => a === b;
   return (a, b) => a === b || (!isAtom(a) && !isAtom(b) && foldMap(a).folded === foldMap(b).folded);
@@ -270,21 +290,119 @@ function wordsWhole(
   }
 }
 
+const endOf = (t: Token | undefined): number => (t === undefined ? 0 : t.at + t.text.length);
+const countIn = (ts: readonly Token[], from: number, to: number): number =>
+  ts.slice(Math.max(from, 0), to).filter((t) => isCounted(t.text)).length;
+
+/** The run kept from pair k to pair e paired instead with the same tokens at the far end of a one-sided change. */
+function slideOver(
+  p: readonly Pair[],
+  k: number,
+  e: number,
+  a: readonly Token[],
+  b: readonly Token[],
+) {
+  const at = (x: number): Pair => p[x] ?? (x < 0 ? [-1, -1] : [a.length, b.length]);
+  const [[pi, pj], [i0, j0], [ie, je], [ni, nj]] = [at(k - 1), at(k), at(e), at(e + 1)];
+  const len = e - k + 1;
+  const same = (ts: readonly Token[], from: number, run: number): boolean =>
+    Array.from({ length: len }, (_, t) => ts[from + t]?.text === ts[run + t]?.text).every(Boolean);
+  const moved = (to: (t: number) => Pair): Pair[] => [
+    ...p.slice(0, k),
+    ...Array.from({ length: len }, (_, t) => to(t)),
+    ...p.slice(e + 1),
+  ];
+  if (ni === ie + 1 && nj - je - 1 >= len && same(b, nj - len, j0))
+    return moved((t) => [i0 + t, nj - len + t]);
+  if (nj === je + 1 && ni - ie - 1 >= len && same(a, ni - len, i0))
+    return moved((t) => [ni - len + t, j0 + t]);
+  if (i0 === pi + 1 && j0 - pj - 1 >= len && same(b, pj + 1, j0))
+    return moved((t) => [i0 + t, pj + 1 + t]);
+  if (j0 === pj + 1 && i0 - pi - 1 >= len && same(a, pi + 1, i0))
+    return moved((t) => [pi + 1 + t, j0 + t]);
+  return null;
+}
+
+/**
+ * Of two pairings that keep the same words and letters, the one with fewer changes: a run kept between two changes is
+ * paired instead with the same tokens where words one text alone adds or takes out beside it end or start, so the two
+ * changes are one, as words added in one place are one insertion; never where that leaves a kept word touching a
+ * changed one (wordsWhole).
+ */
+function changesSlid(pairs: readonly Pair[], a: readonly Token[], b: readonly Token[]): Pair[] {
+  let out = [...pairs];
+  const gapAfter = (x: number): boolean => {
+    const [i, j] = out[x] ?? [-1, -1];
+    const [ni, nj] = out[x + 1] ?? [a.length, b.length];
+    return ni - i > 1 || nj - j > 1;
+  };
+  for (let k = 0; k < out.length;) {
+    let e = k;
+    while (e < out.length - 1 && !gapAfter(e)) e++;
+    const slid = gapAfter(k - 1) && gapAfter(e) ? slideOver(out, k, e, a, b) : null;
+    if (slid !== null && wordsWhole(slid, a, b).length === slid.length) [out, k] = [slid, 0];
+    else k = e + 1;
+  }
+  return out;
+}
+
+/**
+ * The pairs less those kept inside each rewritten stretch, as a person who rewrites a sentence strikes it whole and
+ * types it whole. A stretch is changes that each strike a counted word, fewer than STRETCH_GAP counted words kept
+ * between one and the next; it is rewritten when it keeps under REWRITE_KEEPS of its counted words (the more of its
+ * old and its new side) and `rewritable` lets it be retyped. A change that strikes nothing joins none, so words only
+ * added never pull a kept word into a deletion.
+ */
+function stretchesRewritten(
+  pairs: readonly Pair[],
+  a: readonly Token[],
+  b: readonly Token[],
+  base: number,
+  rewritable: Rewritable,
+): Pair[] {
+  const at = (x: number): Pair => pairs[x] ?? (x < 0 ? [-1, -1] : [a.length, b.length]);
+  // Change k lies between pairs k - 1 and k.
+  const strikes = Array.from({ length: pairs.length + 1 }, (_, k) => k).filter(
+    (k) => countIn(a, at(k - 1)[0] + 1, at(k)[0]) > 0,
+  );
+  const kept = (from: number, to: number): number =>
+    pairs.slice(from, to).filter(([i]) => isCounted(a[i]?.text ?? "")).length;
+  const drop = new Set<number>();
+  for (let s = 0; s < strikes.length;) {
+    let e = s;
+    while (e + 1 < strikes.length && kept(strikes[e] ?? 0, strikes[e + 1] ?? 0) < STRETCH_GAP) e++;
+    const [k0, k1] = [strikes[s] ?? 0, strikes[e] ?? 0];
+    const [[pi, pj], [ni, nj]] = [at(k0 - 1), at(k1)];
+    const words = Math.max(countIn(a, pi + 1, ni), countIn(b, pj + 1, nj));
+    const from = b[pj + 1]?.at ?? endOf(b.at(-1));
+    const doc = { from: base + (a[pi + 1]?.at ?? 0), to: base + endOf(a[ni - 1]) };
+    const given = { from, to: nj > pj + 1 ? endOf(b[nj - 1]) : from };
+    if (e > s && kept(k0, k1) < REWRITE_KEEPS * words && rewritable(doc, given))
+      for (let x = k0; x < k1; x++) drop.add(x);
+    s = e + 1;
+  }
+  return pairs.filter((_, x) => !drop.has(x));
+}
+
 /**
  * The regions that turn `docText` (the span of the document, at offset `base` in its block) into `replace`, and the
  * words kept between them. Equal words are kept as the document has them; folding decides equality unless `exact`.
- * A word kept between two changes leaves them two changes, in both modes.
+ * A word kept between two changes leaves them two changes, in both modes, but inside a stretch `rewritable` lets
+ * stretchesRewritten strike and type whole.
  */
 export function wordDiff(
   docText: string,
   base: number,
   replace: string,
   exact: boolean,
+  rewritable: Rewritable | null = null,
 ): { readonly regions: Region[]; readonly kept: Kept[] } {
   const a = tokenize(docText);
   const b = tokenize(replace);
   const eq = equalFn(exact);
-  const pairs = spacesJoined(spacesOutside(wordsWhole(pairsOf(a, b, eq), a, b), a, b), a, b);
+  const slid = changesSlid(wordsWhole(pairsOf(a, b, eq), a, b), a, b);
+  const whole = rewritable === null ? slid : stretchesRewritten(slid, a, b, base, rewritable);
+  const pairs = spacesJoined(spacesOutside(whole, a, b), a, b);
   const out: Region[] = [];
   const kept: Kept[] = [];
   let i = 0;

@@ -1,9 +1,8 @@
 // The word diff inside a paired block, through the one word diff (ops/diff.ts), and the rewrite rule: Word edits a
 // pair in place only while its diff keeps about an eighth of the longer block's text.
-import { isCounted, tokenize, wordRegions, type Region } from "../ops/diff.ts";
+import { isCounted, REWRITE_KEEPS, tokenize, wordRegions, type Region } from "../ops/diff.ts";
 
-/** Below this share of the longer block's text kept, a pair reads as a deletion and an insertion. */
-export const REWRITE_KEEPS: number = 1 / 8;
+export { REWRITE_KEEPS };
 
 export interface WordDiff {
   /** Regions of the before text, as the writer takes them. Exact: a quote that differs differs. */

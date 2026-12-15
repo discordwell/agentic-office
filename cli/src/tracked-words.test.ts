@@ -214,3 +214,78 @@ describe("a new paragraph in a tracked save", () => {
     },
   );
 });
+
+const RULE =
+  "The tenant may keep one small dog in the flat, provided that it is kept on a lead in the shared hallways and garden at all times and is never left alone";
+const NEW_RULE =
+  "No animals of any kind may be brought into the building without the written consent of the landlord";
+
+describe("a rewritten stretch is struck whole and typed whole, an edit word by word", () => {
+  it("strikes a rewritten sentence whole and types it whole, though it keeps three words by chance", async () => {
+    const file = await trackedSave(`${RULE}.`, RULE, NEW_RULE);
+    expect(changes(paragraphWith(file, "landlord"))).toEqual({ del: [RULE], ins: [NEW_RULE] });
+  });
+
+  it("keeps it word by word where a word it keeps has a look of its own", async () => {
+    const [head, tail] = [RULE.slice(0, 11), RULE.slice(14)];
+    const file = wordFile(
+      "Rules.docx",
+      `<w:p>${t(head)}${t("may", "<w:b/>")}${t(`${tail}.`)}</w:p>`,
+    );
+    await runAo(["open", file, "--track"], {});
+    editBody(file, (lines) =>
+      lines.map((l) =>
+        l.includes("tenant")
+          ? l.replace(/The tenant.*alone/u, NEW_RULE.replace("may", "**may**"))
+          : l,
+      ),
+    );
+    const saved = await runAo(["save", file], {});
+    const p = paragraphWith(file, "landlord");
+    expect({
+      exit: saved.exit,
+      bold: /<w:rPr><w:b\/><\/w:rPr><w:t[^>]*>may</u.test(p),
+      apart: changes(p).del.length > 1,
+    }).toEqual({ exit: 0, bold: true, apart: true });
+  });
+
+  it("keeps three figures swapped two words apart as three changes", async () => {
+    const file = await trackedSave(
+      "Tickets cost 12 for adults, 8 for children, 5 for members.",
+      "12 for adults, 8 for children, 5 for",
+      "14 for adults, 9 for children, 6 for",
+    );
+    expect(changes(paragraphWith(file, "Tickets cost"))).toEqual({
+      del: ["12", "8", "5"],
+      ins: ["14", "9", "6"],
+    });
+  });
+
+  it("keeps its nouns when a list grows long around them: words only added strike nothing", async () => {
+    const file = await trackedSave(
+      "Cover means wiring and lighting repairs.",
+      "wiring and lighting repairs.",
+      "wiring, lighting, heating, plumbing, roofing, glazing, guttering and drainage repairs, and boiler, pump, tank, valve and meter servicing.",
+    );
+    const c = changes(paragraphWith(file, "Cover means"));
+    expect({ del: wordsOf(c.del), ins: wordsOf(c.ins) }).toEqual({
+      del: ["and"],
+      ins: [
+        ...["heating", "plumbing", "roofing", "glazing", "guttering", "and", "drainage"],
+        ...["and", "boiler", "pump", "tank", "valve", "and", "meter", "servicing"],
+      ],
+    });
+  });
+
+  it("adds words in one place as one insertion, though they hold a word kept beside them", async () => {
+    const file = await trackedSave(
+      "The buyer pays at most the price shown.",
+      "at most the price",
+      "at most £500, and the seller pays at most the price",
+    );
+    expect(changes(paragraphWith(file, "The buyer"))).toEqual({
+      del: [],
+      ins: ["£500, and the seller pays at most "],
+    });
+  });
+});
