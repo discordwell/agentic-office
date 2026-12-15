@@ -1,0 +1,149 @@
+// Where a formula converts a text into a number, and what it converts there: the argument of TIMEVALUE, DATEVALUE and
+// VALUE; each operand of arithmetic, negation and percent; and a value argument of another function (IronCalc 0.9.1
+// converts a text there with its arithmetic's reader: HOUR("7:00pm") is 19 to it, an error to Excel). A comparison
+// converts nothing, in Excel or in the engine, and nor does a leading +.
+import { argKind, FUNCTION_CATALOG } from "@agentic-office/contracts";
+import {
+  expressionOf,
+  functionName,
+  tokenizeFormula,
+  type FormulaNode,
+  type Tokens,
+} from "../formula/index.ts";
+import { KEPT, NUMBER_ARGS, NUMERIC, PICKS } from "./reading-functions.ts";
+import type { ReadAs } from "./text-reading.ts";
+
+/** argument: a value a function takes that reading-functions.ts does not know to be a number or a text. */
+export type SiteAs = ReadAs | "argument";
+/** A text the formula holds, a reference (by where it starts in the formula), or an expression worked out first. */
+export type Operand =
+  | { readonly kind: "text"; readonly s: string }
+  | { readonly kind: "ref"; readonly start: number }
+  | { readonly kind: "expression"; readonly node: FormulaNode; readonly builds: boolean };
+export interface Site {
+  readonly as: SiteAs;
+  /** The function whose argument it is: null but for an argument. */
+  readonly fn: string | null;
+  /** The characters Excel's reading takes the place of: the call of TIMEVALUE, DATEVALUE or VALUE, else the operand. */
+  readonly span: readonly [number, number];
+  readonly operand: Operand;
+}
+export interface Plan {
+  readonly tokens: Tokens;
+  readonly sites: readonly Site[];
+}
+
+const EXPLICIT: Readonly<Record<string, ReadAs>> = {
+  TIMEVALUE: "time",
+  DATEVALUE: "date",
+  VALUE: "value",
+};
+const ARITHMETIC: ReadonlySet<string> = new Set(["+", "-", "*", "/", "^"]);
+const COMPARE: ReadonlySet<string> = new Set(["=", "<>", "<", ">", "<=", ">="]);
+
+const nameOf = (n: Extract<FormulaNode, { kind: "call" }>): string => functionName(n.name);
+const maker = (fn: string): boolean => !NUMERIC.has(fn) && !PICKS.has(fn);
+
+/** Whether a formula may make a text of its own: it joins with &, or calls a function neither numeric nor a pick. */
+export const buildsText = (functions: readonly string[], stored: string): boolean =>
+  stored.includes("&") || functions.some(maker);
+
+/** Whether the expression may make a text of its own: a join, or a function that is neither numeric nor a pick. */
+function builds(n: FormulaNode | null): boolean {
+  if (n === null) return false;
+  switch (n.kind) {
+    case "leaf":
+    case "array":
+      return false;
+    case "group":
+      return builds(n.inner);
+    case "prefix":
+    case "postfix":
+      return builds(n.arg);
+    case "binary":
+      return n.op === "&" || builds(n.left) || builds(n.right);
+    case "call":
+      return maker(nameOf(n)) || n.args.some(builds);
+  }
+}
+
+/** What a site converts there, or null where only a number, a truth value or an error can be. */
+function operandOf(n: FormulaNode, t: Tokens): Operand | null {
+  switch (n.kind) {
+    case "leaf": {
+      const k = t.list[n.from];
+      if (k?.kind === "string")
+        return { kind: "text", s: t.text.slice(k.start + 1, k.end - 1).replaceAll('""', '"') };
+      return k?.kind === "ref" ? { kind: "ref", start: k.start } : null;
+    }
+    case "group":
+      return operandOf(n.inner, t);
+    case "prefix":
+      // A leading + or @ passes its value on; a minus makes a number.
+      return n.op === "-" ? null : operandOf(n.arg, t);
+    case "postfix":
+      return n.op === "%" ? null : { kind: "expression", node: n, builds: false };
+    case "binary":
+      if (ARITHMETIC.has(n.op) || COMPARE.has(n.op)) return null;
+      return { kind: "expression", node: n, builds: builds(n) };
+    case "array":
+      return { kind: "expression", node: n, builds: false };
+    case "call":
+      return NUMERIC.has(nameOf(n)) ? null : { kind: "expression", node: n, builds: builds(n) };
+  }
+}
+
+/** How a function's argument reads a text: as a number, not at all (null), or as a value ao does not know. */
+function argumentAs(fn: string, i: number): SiteAs | null {
+  const entry = FUNCTION_CATALOG.functions.get(fn);
+  if (entry === undefined || argKind(entry, i) !== "value") return null;
+  const k = KEPT.get(fn);
+  if (k === "all" || (k?.includes(i) ?? false)) return null;
+  return NUMBER_ARGS.has(fn) ? "number" : "argument";
+}
+
+function sitesIn(root: FormulaNode, t: Tokens): Site[] {
+  const out: Site[] = [];
+  const span = (n: FormulaNode): readonly [number, number] => [
+    t.list[n.from]?.start ?? 0,
+    t.list[n.to - 1]?.end ?? 0,
+  ];
+  const site = (as: SiteAs, n: FormulaNode, fn: string | null, at = span(n)): void => {
+    const operand = operandOf(n, t);
+    if (operand !== null) out.push({ as, fn, span: at, operand });
+  };
+  const walk = (n: FormulaNode | null): void => {
+    if (n === null) return;
+    if (n.kind === "group") walk(n.inner);
+    else if (n.kind === "prefix" || n.kind === "postfix") {
+      if (n.op === "-" || n.op === "%") site("number", n.arg, null);
+      walk(n.arg);
+    } else if (n.kind === "binary") {
+      if (ARITHMETIC.has(n.op)) for (const side of [n.left, n.right]) site("number", side, null);
+      walk(n.left);
+      walk(n.right);
+    } else if (n.kind === "call") {
+      const name = nameOf(n);
+      const explicit = EXPLICIT[name];
+      n.args.forEach((arg, i) => {
+        if (arg === null) return;
+        const as = explicit === undefined ? argumentAs(name, i) : null;
+        if (explicit !== undefined && n.args.length === 1) site(explicit, arg, null, span(n));
+        else if (as !== null) site(as, arg, name);
+        walk(arg);
+      });
+    }
+  };
+  walk(root);
+  return out;
+}
+
+/** Each place the stored formula converts a text, or null where its text gives no tree. */
+export function planOf(stored: string): Plan | null {
+  const tokenized = tokenizeFormula(stored);
+  if (!tokenized.ok) return null;
+  const root = expressionOf(tokenized.tokens);
+  return root === null
+    ? null
+    : { tokens: tokenized.tokens, sites: sitesIn(root, tokenized.tokens) };
+}

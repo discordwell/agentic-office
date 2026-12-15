@@ -63,6 +63,11 @@ export type NotComputedWhy =
   | "depends_on_not_computed"
   | "spill_resized"
   | "not_checked_at_open";
+/**
+ * Why a region's Excel reads a text otherwise than a US English one: a date in numbers whose day and month a
+ * day-first region swaps (3/4/2026, 14/12/2026), a currency sign other than $ and € (£5), a decimal comma (1,5).
+ */
+export type TextRegion = "day_first" | "currency" | "decimal_comma";
 export type RecalcFacts =
   | {
       readonly ran: true;
@@ -91,6 +96,15 @@ export type RecalcFacts =
         readonly at: string;
         readonly why: NotComputedWhy;
         readonly detail: string;
+      }[];
+      /**
+       * Each formula cell worked out whose value the reader's region decides, by a text it reads as a number: a
+       * date in numbers, a currency other than $ and €, or a decimal comma. Absent when there is none.
+       */
+      readonly regional?: readonly {
+        readonly at: string;
+        readonly text: string;
+        readonly region: TextRegion;
       }[];
     }
   | {
@@ -255,6 +269,15 @@ export const RecalcFactsSchema: Schema<RecalcFacts> = z.union([
         ]),
         detail: text,
       }),
+    ),
+    regional: opt(
+      z.array(
+        z.strictObject({
+          at: text,
+          text,
+          region: z.enum(["day_first", "currency", "decimal_comma"]),
+        }),
+      ),
     ),
   }),
   z.strictObject({

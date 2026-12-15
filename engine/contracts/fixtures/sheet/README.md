@@ -9,6 +9,7 @@ Written by hand, as the texts the workbook code must reproduce.
 | `ask-1.txt`, `ask-6.txt` | The receipts of asks 1 and 6; 6 runs after 1, in one turn | `src/sheet/golden.test.ts` |
 | `ask-2.txt`, `ask-7.txt` | The receipts of asks 2 and 7, each from draft 0 of a fresh session | `src/sheet/golden.test.ts` |
 | `ironcalc-0.9.1-functions.tsv`, `functions-sources.md` | IronCalc's Function enum and the catalog's sources | `src/sheet/functions.test.ts` |
+| `excel-text-readings.tsv` | 98 texts through TIMEVALUE, DATEVALUE, VALUE, text*1, text+0, N and --text, as Excel 16.115 for Mac, set to a US English region, showed them on 2026-12-15: `ERR` where it showed an error, each value as General shows it | `cli/src/xlsx-text-readings.test.ts` |
 
 `src/sheet-view/golden.test.ts` renders the projection and compares X-A and X-B byte for byte. The receipts are checked
 for their shape only.

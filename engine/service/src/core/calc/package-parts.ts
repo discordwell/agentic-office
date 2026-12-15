@@ -60,10 +60,14 @@ export function tableRels(first: number, count: number): string {
 
 /**
  * Every sheet in tab order, sheet n at rId{n}, each a worksheet whatever its kind, so a formula that names a chart
- * sheet still finds a sheet of that name. date1904 sits on workbookPr: calcPr has no such attribute.
+ * sheet still finds a sheet of that name; then each sheet of `more`. date1904 sits on workbookPr: calcPr has no such
+ * attribute.
  */
-export function workbookXml(model: WorkbookModel): string {
-  const sheets = model.sheets.map(
+export function workbookXml(
+  model: WorkbookModel,
+  more: readonly { readonly name: string; readonly key: number }[] = [],
+): string {
+  const sheets = [...model.sheets, ...more].map(
     (s, i) =>
       `<sheet name="${escapeAttribute(s.name)}" sheetId="${String(s.key)}" r:id="rId${i + 1}"/>`,
   );

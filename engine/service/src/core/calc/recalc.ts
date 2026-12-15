@@ -1,4 +1,4 @@
-// After every batch: the affected set, the calculation package, one evaluation under the batch deadline, and the
+// After every batch: the affected set, the workbook worked out under the batch deadline (readings.ts), and the
 // value each affected cell gets in the file. The engine never writes the file; this returns the part edits the
 // patch writer applies, and the facts the receipt carries.
 import type {
@@ -17,7 +17,7 @@ import { affectedSet, graphOf } from "./affected.ts";
 import { allCells, asCellValue, keyOf, sameValue, sheetOf } from "./cells.ts";
 import { addressOf, recalcFacts, type Decided, type ValueDecision } from "./facts.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
-import { writeCalcPackage } from "./package.ts";
+import { evaluateBook } from "./readings.ts";
 import { calcFlagEdit, valueEdits } from "./splice.ts";
 import { membersOf } from "./trust.ts";
 
@@ -45,6 +45,8 @@ export interface BatchRecalc {
   /** Every cell whose <v> was written or removed. */
   readonly recalculated: readonly CellAt[];
   readonly fullCalcOnLoad: boolean;
+  /** The values the decisions were made from. */
+  readonly outcome: CalcOutcome;
 }
 
 const KEEP_TRUSTS: ReadonlySet<Trust> = new Set(["agrees", "no_cache", "volatile_env"]);
@@ -96,8 +98,9 @@ interface Context {
 function fromEngine(x: Context, c: CellModel, volatile: boolean): ValueDecision | "keep" {
   const key = keyOf(c.at);
   const lacking = x.outcome.unsupported.get(key);
-  if (lacking !== undefined)
-    return { kind: "blank", why: "engine_lacks", detail: `the engine gave ${lacking}` };
+  // The engine's own error text, #N/IMPL, or why ao does not work the cell out (readings.ts).
+  const detail = lacking?.startsWith("#") === true ? `the engine gave ${lacking}` : lacking;
+  if (detail !== undefined) return { kind: "blank", why: "engine_lacks", detail };
   if (x.circular.has(key))
     return { kind: "blank", why: "circular", detail: "a circular reference" };
   const v = x.outcome.values.get(key);
@@ -238,8 +241,10 @@ function flagEdits(input: BatchInput, uncached: boolean): { edits: PartEdit[]; o
 export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
   const graph = graphOf(input.model);
   const affected = affectedSet(input.model, graph, [...input.set, ...input.rewritten]);
-  const outcome = await input.calculator.evaluate(
-    writeCalcPackage(input.doc, input.model),
+  const { outcome, texts } = await evaluateBook(
+    input.calculator,
+    input.doc,
+    input.model,
     input.deadlineMs,
   );
   const engine = `${input.calculator.engine.name} ${input.calculator.engine.version}`;
@@ -275,6 +280,7 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
       facts: { ran: false, why: outcome.why, detail: outcome.detail, blanked: blanked.length },
       recalculated: blanked.map((d) => d.cell.at),
       fullCalcOnLoad: flag.on,
+      outcome,
     };
   }
   const x: Context = {
@@ -302,9 +308,11 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
       ms: outcome.ms,
       today: input.today,
       values: outcome.values,
+      texts,
       placeOf: input.placeOf ?? (() => ({ label: null, header: null })),
     }),
     recalculated: decided.map((d) => d.cell.at),
     fullCalcOnLoad: flag.on,
+    outcome,
   };
 }

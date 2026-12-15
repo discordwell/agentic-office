@@ -1,0 +1,178 @@
+// The one way core/calc works a workbook out: the engine evaluates it once, and where a formula converts a text that
+// IronCalc may read otherwise than Excel (reading-pass.ts), the engine evaluates it again with Excel's reading of each
+// such text written in place of the conversion, until the texts settle. The open check, a save's recalculation, the
+// work-out of a file changed outside the tools and the session's check all evaluate here.
+import type { CalcOutcome, Calculator, OpenDocument } from "@agentic-office/contracts";
+import type { SheetKey } from "@agentic-office/types";
+import type { CellModel, WorkbookModel } from "../sml/index.ts";
+import { allCells, keyOf } from "./cells.ts";
+import { bookFacts } from "./features.ts";
+import { writeCalcPackage, type PackageEdits } from "./package.ts";
+import {
+  decidePass,
+  type BookReading,
+  type PassDecision,
+  type ProbeNeed,
+  type Swap,
+  type TextRead,
+} from "./reading-pass.ts";
+
+export interface BookEvaluation {
+  /** The values as Excel works them out; a cell whose texts ao cannot read as Excel does is among unsupported. */
+  readonly outcome: CalcOutcome;
+  /** Each text a formula converts, as Excel reads it. */
+  readonly texts: readonly TextRead[];
+}
+
+/** Evaluations after the first, at most: each settles one more link of a chain of texts made from texts. */
+const MORE = 3;
+/** Sheet counts change with the probes' sheets. */
+const COUNTS_SHEETS: ReadonlySet<string> = new Set(["SHEET", "SHEETS", "INFO"]);
+const NOT_SETTLED = "its texts read as numbers did not settle while ao worked the workbook out";
+const NO_TIME = "the engine did not finish working out Excel's reading of its texts";
+
+type Ok = Extract<CalcOutcome, { ok: true }>;
+interface Sent {
+  readonly swaps: ReadonlyMap<string, Swap>;
+  readonly probes: readonly ProbeNeed[];
+  /** Each probe's cell in the package's values, by its site. */
+  readonly where: ReadonlyMap<string, string>;
+  readonly probeSheets: ReadonlySet<string>;
+}
+const NOTHING_SENT: Sent = {
+  swaps: new Map(),
+  probes: [],
+  where: new Map(),
+  probeSheets: new Set(),
+};
+
+/** The stored formula with each outermost swap's characters replaced by its literal. */
+function swapped(c: CellModel, swaps: readonly Swap[]): string {
+  const stored = c.formula?.stored ?? "";
+  let out = "";
+  let at = 0;
+  for (const s of swaps.toSorted((a, z) => a.span[0] - z.span[0] || z.span[1] - a.span[1])) {
+    if (s.span[0] < at) continue;
+    out += stored.slice(at, s.span[0]) + s.literal;
+    at = s.span[1];
+  }
+  return out + stored.slice(at);
+}
+
+function packageOf(
+  model: WorkbookModel,
+  d: Pick<PassDecision, "swaps" | "probes">,
+): { readonly edits: PackageEdits; readonly sent: Sent } {
+  const byCell = new Map<string, { cell: CellModel; swaps: Swap[] }>();
+  for (const s of d.swaps.values()) {
+    const key = keyOf(s.cell.at);
+    byCell.set(key, { cell: s.cell, swaps: [...(byCell.get(key)?.swaps ?? []), s] });
+  }
+  const formulas = new Map([...byCell].map(([key, x]) => [key, swapped(x.cell, x.swaps)] as const));
+  const taken = new Set(model.sheets.map((s) => s.name.toLowerCase()));
+  const top = model.sheets.reduce((n, s) => Math.max(n, Number(s.key)), 0);
+  const probes: {
+    name: string;
+    key: SheetKey;
+    cells: { row: number; col: number; formula: string }[];
+  }[] = [];
+  const nth = new Map<string, number>();
+  const where = new Map<string, string>();
+  for (const p of d.probes) {
+    const k = nth.get(keyOf(p.cell.at)) ?? 0;
+    nth.set(keyOf(p.cell.at), k + 1);
+    let name = `ao probe ${k + 1}`;
+    while (taken.has(name.toLowerCase())) name = `${name}'`;
+    const sheet = (probes[k] ??= { name, key: (top + k + 1) as SheetKey, cells: [] });
+    sheet.cells.push({ row: p.cell.at.row, col: p.cell.at.col, formula: p.formula });
+    where.set(p.id, keyOf({ ...p.cell.at, sheet: sheet.key }));
+  }
+  const probeSheets = new Set(probes.map((p) => String(p.key)));
+  return {
+    edits: { formulas, probes },
+    sent: { swaps: d.swaps, probes: d.probes, where, probeSheets },
+  };
+}
+
+const sameSent = (d: PassDecision, sent: Sent): boolean =>
+  d.swaps.size === sent.swaps.size &&
+  [...d.swaps].every(([id, s]) => sent.swaps.get(id)?.literal === s.literal) &&
+  d.probes.length === sent.probes.length &&
+  d.probes.every((p) => sent.probes.some((q) => q.id === p.id && q.formula === p.formula));
+
+/** The cells whose swaps or probes the decision changed from what the last evaluation was sent. */
+function unsettled(d: PassDecision, sent: Sent): Set<string> {
+  const out = new Set<string>();
+  for (const [id, s] of d.swaps)
+    if (sent.swaps.get(id)?.literal !== s.literal) out.add(keyOf(s.cell.at));
+  for (const [id, s] of sent.swaps) if (!d.swaps.has(id)) out.add(keyOf(s.cell.at));
+  for (const p of d.probes)
+    if (!sent.probes.some((q) => q.id === p.id && q.formula === p.formula))
+      out.add(keyOf(p.cell.at));
+  return out;
+}
+
+/** The evaluation as the workbook's: the probes' sheets gone, and each cell not computed among unsupported. */
+function finish(
+  outcome: Ok,
+  sent: Sent,
+  d: PassDecision,
+  more: ReadonlyMap<string, string>,
+): BookEvaluation {
+  const own = (key: string): boolean => !sent.probeSheets.has(key.split("!")[0] ?? "");
+  const unsupported = new Map([...outcome.unsupported].filter(([k]) => own(k)));
+  for (const [k, why] of [...d.notComputed, ...more]) unsupported.set(k, why);
+  return {
+    outcome: {
+      ...outcome,
+      values: new Map([...outcome.values].filter(([k]) => own(k))),
+      unsupported,
+      circular: outcome.circular.filter(own),
+    },
+    texts: d.texts.filter((t) => !unsupported.has(t.at)),
+  };
+}
+
+/** The workbook worked out with Excel's reading of each text its formulas convert, within `deadlineMs` in all. */
+export async function evaluateBook(
+  calculator: Calculator,
+  doc: OpenDocument,
+  model: WorkbookModel,
+  deadlineMs: number,
+): Promise<BookEvaluation> {
+  const started = performance.now();
+  let probing = true;
+  for (const c of allCells(model))
+    if (c.formula?.functions.some((f) => COUNTS_SHEETS.has(f))) probing = false;
+  const b: BookReading = {
+    model,
+    book: bookFacts(model),
+    cx: { year: new Date().getUTCFullYear(), date1904: model.date1904 },
+    plans: new Map(),
+    probing,
+  };
+  let sent = NOTHING_SENT;
+  let outcome = await calculator.evaluate(writeCalcPackage(doc, model), deadlineMs);
+  if (!outcome.ok) return { outcome, texts: [] };
+  for (let more = 0; ; more++) {
+    const last: Ok = outcome;
+    const d = decidePass(b, last, (id) => {
+      const at = sent.where.get(id);
+      return at === undefined ? undefined : last.values.get(at);
+    });
+    if (!d.pending && sameSent(d, sent)) return finish(last, sent, d, new Map());
+    const left = deadlineMs - (performance.now() - started);
+    const why = more >= MORE ? NOT_SETTLED : left <= 0 ? NO_TIME : null;
+    const next = why === null ? packageOf(model, d) : null;
+    const again =
+      next === null
+        ? null
+        : await calculator.evaluate(writeCalcPackage(doc, model, next.edits), left);
+    if (next === null || again === null || !again.ok) {
+      const cut = why ?? NO_TIME;
+      return finish(last, sent, d, new Map([...unsettled(d, sent)].map((k) => [k, cut])));
+    }
+    sent = next.sent;
+    outcome = again;
+  }
+}

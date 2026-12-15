@@ -1,6 +1,7 @@
 // What a workbook save did beyond the lines it wrote, in the folder's words: what an insert or a delete moved with
 // it, every cell that now shows an error, values left for Excel, widths and heights the tools set, notes the engine
-// adds to a write (a value off a cell's list, a table column to name), and charts redrawn.
+// adds to a write (a value off a cell's list, a table column to name), charts redrawn, and the cells whose values the
+// reader's region decides.
 import { printPagesText, type SheetApplied } from "@agentic-office/contracts";
 import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
@@ -188,6 +189,28 @@ function printLine(f: Extract<SheetApplied["layout"][number], { fact: "print" }>
   return `${how}. This save set it up as for every new sheet, ${set.join(" · ")}: change it on the sheet's line in book.md`;
 }
 
+type Regional = NonNullable<Extract<SheetApplied["recalc"], { ran: true }>["regional"]>[number];
+const REGION: Readonly<Record<Regional["region"], string>> = {
+  day_first:
+    "a date in numbers, whose day and month a region that writes the day first reads swapped",
+  currency: "a sum in a currency other than $ and €, which only a region of that currency reads",
+  decimal_comma:
+    "a number with a decimal comma, which only a region that writes one reads as that number",
+};
+
+/** One line for the save: the cells whose values the reader's region decides, and why the first does. */
+function regionLine(cells: readonly Regional[]): string | null {
+  const first = cells[0];
+  if (first === undefined) return null;
+  const ats = cells.map((c) => c.at);
+  const named =
+    ats.length <= 4
+      ? ats.join(", ").replace(/, ([^,]*)$/u, " and $1")
+      : `${ats.slice(0, 4).join(", ")} and ${ats.length - 4} more cells`;
+  const one = cells.length === 1;
+  return `${named} ${one ? "reads" : "read"} "${first.text}", ${REGION[first.region]}: ${one ? "its value depends" : "their values depend"} on the reader's region, and ao shows what a US English Excel shows`;
+}
+
 export interface Facts {
   readonly moved: string[];
   readonly errors: string[];
@@ -212,6 +235,7 @@ export function factsAfter(applied: readonly SheetApplied[], after: WorkbookMode
   const printing = new Map<string, string>();
   const why = new Map<string, string>();
   const notRun: string[] = [];
+  const regional = new Map<string, Regional>();
   for (const a of applied) {
     out.moved.push(...structureLines(a));
     const r = a.recalc;
@@ -223,6 +247,7 @@ export function factsAfter(applied: readonly SheetApplied[], after: WorkbookMode
         ),
       );
       for (const x of r.notComputed) why.set(x.at.replaceAll("$", ""), x.detail);
+      for (const x of r.regional ?? []) regional.set(x.at, x);
     }
     const laid = layoutLines(a, after, printing);
     readable.push(...laid.readable);
@@ -242,6 +267,8 @@ export function factsAfter(applied: readonly SheetApplied[], after: WorkbookMode
       applied.flatMap((a) => a.departures.added),
     ),
   );
+  const region = regionLine([...regional.values()]);
+  if (region !== null) out.other.push(region);
   const once = (xs: readonly string[]): string[] => [...new Set(xs)];
   return {
     moved: out.moved,

@@ -17,7 +17,7 @@ import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { graphOf } from "./affected.ts";
 import { allCells, asCellValue, keyOf, sameValue } from "./cells.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
-import { writeCalcPackage } from "./package.ts";
+import { evaluateBook } from "./readings.ts";
 import { valueEdits } from "./splice.ts";
 
 export interface Book {
@@ -106,11 +106,11 @@ export async function staleWorkedOut(
   deadlineMs: number,
 ): Promise<StaleWorked> {
   const none = (notRun: string): StaleWorked => ({ edits: [], written: [], notRun });
-  const outcome = await calculator.evaluate(writeCalcPackage(now.doc, now.model), deadlineMs);
+  const { outcome } = await evaluateBook(calculator, now.doc, now.model, deadlineMs);
   if (!outcome.ok) return none(outcome.detail);
   const held: { before: CalcOutcome | null } = { before: null };
   const agreed = async (old: CellModel): Promise<boolean> => {
-    held.before ??= await calculator.evaluate(writeCalcPackage(was.doc, was.model), deadlineMs);
+    held.before ??= (await evaluateBook(calculator, was.doc, was.model, deadlineMs)).outcome;
     return held.before.ok && sameValue(held.before.values.get(keyOf(old.at)), old.cached);
   };
   const stale = await staleOf(now, was, outcome, agreed);

@@ -1,0 +1,393 @@
+// One evaluation's account of the texts a workbook's formulas convert: for each place a formula converts a text
+// (reading-sites.ts), the text it converts there, from what the evaluation gave, and Excel's reading of it. A text with
+// a digit that is not a plain number is one IronCalc may read otherwise than Excel, so the engine is handed Excel's
+// reading in its place; a text Excel's reading of which is not settled, or one another function takes, leaves the
+// cell not computed. Only formulas that can meet such a text are read: one that joins or makes text, holds one, or
+// reads a cell that holds one.
+import type { CalcOutcome, EngineValue, TextRegion } from "@agentic-office/contracts";
+import { formatA1, type CellAt, type RangeAt, type SheetKey } from "@agentic-office/types";
+import { functionName, type FormulaNode, type FormulaRef, type Tokens } from "../formula/index.ts";
+import type { CellModel, DefinedName, TableModel, WorkbookModel } from "../sml/index.ts";
+import { allCells, keyOf } from "./cells.ts";
+import { formulaFacts, type BookFacts } from "./features.ts";
+import { engineFormula } from "./package.ts";
+import { buildsText, planOf, type Plan, type Site } from "./reading-sites.ts";
+import { formExcelReads, regionOf } from "./text-forms.ts";
+import { readText, type ReadAs, type ReadContext } from "./text-reading.ts";
+
+/** A text a formula converts, as Excel reads it. */
+export interface TextRead {
+  /** The formula cell, "1!D2". */
+  readonly at: string;
+  readonly text: string;
+  readonly as: ReadAs;
+  /** The cell that holds the text, "C2" or "Rates!B4"; null for a text the formula holds or builds. */
+  readonly from: string | null;
+  /** Excel reads no time, date or number in it, and the form of it Excel reads, where there is one. */
+  readonly unread: boolean;
+  readonly form: string | null;
+  readonly region: TextRegion | null;
+}
+/** Excel's reading written over the characters of the cell's formula that convert the text. */
+export interface Swap {
+  readonly cell: CellModel;
+  readonly span: readonly [number, number];
+  readonly literal: string;
+}
+/** A probe: the expression a site converts, worked out at its cell's address on a sheet of its own. */
+export interface ProbeNeed {
+  readonly id: string;
+  readonly cell: CellModel;
+  readonly formula: string;
+}
+export interface PassDecision {
+  /** Excel's reading of each text, in place of the engine's, by site. */
+  readonly swaps: ReadonlyMap<string, Swap>;
+  readonly probes: readonly ProbeNeed[];
+  /** A probe was asked for that this evaluation did not have. */
+  readonly pending: boolean;
+  /** Each cell left for Excel to work out, with why. */
+  readonly notComputed: ReadonlyMap<string, string>;
+  readonly texts: readonly TextRead[];
+}
+export interface BookReading {
+  readonly model: WorkbookModel;
+  readonly book: BookFacts;
+  readonly cx: ReadContext;
+  /** Each formula cell's plan, read once and kept across evaluations. */
+  readonly plans: Map<string, { readonly plan: Plan; readonly cell: CellModel } | null>;
+  /** Whether a sheet more in the package changes no formula's value: none counts sheets. */
+  readonly probing: boolean;
+}
+
+type Ok = Extract<CalcOutcome, { ok: true }>;
+type Holders = ReadonlyMap<SheetKey, readonly CellAt[]>;
+type Found =
+  | { readonly kind: "text"; readonly s: string; readonly from: string | null }
+  | { readonly kind: "none" | "pending" }
+  | { readonly kind: "not"; readonly why: string };
+
+const PLAIN = /^\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?\s*$/u;
+const NOUN: Readonly<Record<ReadAs, string>> = {
+  time: "time",
+  date: "date",
+  value: "number",
+  number: "number",
+};
+const UNPROBED: ReadonlySet<string> = new Set(["INDIRECT", "SHEET", "SHEETS", "CELL", "INFO"]);
+
+/** A text IronCalc may read otherwise than Excel: it holds a digit and is no plain number. */
+export const suspect = (s: string): boolean =>
+  /\d/u.test(s) && !(PLAIN.test(s) && Number.isFinite(Number(s)));
+
+const NONE: Found = { kind: "none" };
+
+/**
+ * A number as a formula literal the engine reads back to the same double. It keeps 15 digits of a literal, so 19:00
+ * written as 0.7916666666666666 would come back 0.791666666666667: the rest is added on.
+ */
+function literalOf(n: number): string {
+  const hi = Number(n.toPrecision(15));
+  const lo = n - hi;
+  const text = (x: number): string => String(x).toUpperCase();
+  return lo === 0 ? `(${text(hi)})` : `(${text(hi)}${lo < 0 ? "" : "+"}${text(lo)})`;
+}
+
+function valueAt(model: WorkbookModel, outcome: Ok, at: CellAt): EngineValue | null {
+  const c = model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);
+  if (c === undefined) return null;
+  return c.formula === null ? c.cached : (outcome.values.get(keyOf(at)) ?? null);
+}
+
+/** Each cell, by sheet, whose value is a text IronCalc may read otherwise than Excel. */
+export function holdersOf(model: WorkbookModel, outcome: Ok): Holders {
+  const out = new Map<SheetKey, CellAt[]>();
+  for (const c of allCells(model)) {
+    const v = c.formula === null ? c.cached : outcome.values.get(keyOf(c.at));
+    if (v?.kind !== "text" || !suspect(v.s)) continue;
+    const list = out.get(c.at.sheet) ?? [];
+    list.push(c.at);
+    out.set(c.at.sheet, list);
+  }
+  return out;
+}
+
+const within = (holders: Holders, a: RangeAt): boolean =>
+  (holders.get(a.sheet) ?? []).some(
+    (h) => h.row >= a.top && h.row <= a.bottom && h.col >= a.left && h.col <= a.right,
+  );
+
+/** Whether the reference reaches a cell that holds such a text; one it cannot place reaches every cell. */
+function touches(r: FormulaRef, own: CellAt, b: BookReading, holders: Holders): boolean {
+  if (holders.size === 0) return false;
+  if (r.kind === "cell" || r.kind === "range")
+    return within(holders, { sheet: r.sheet ?? own.sheet, ...r.range });
+  if (r.kind === "whole_rows" || r.kind === "whole_cols")
+    return (holders.get(r.sheet ?? own.sheet) ?? []).some((h) => {
+      const n = r.kind === "whole_rows" ? h.row : h.col;
+      return n >= r.first && n <= r.last;
+    });
+  if (r.kind === "name") {
+    const n = nameOf(b, r.name, r.sheet ?? own.sheet);
+    const at = { ...own, sheet: n?.scope ?? own.sheet };
+    return n === undefined || n.refs.some((x) => touches(x, at, b, holders));
+  }
+  if (r.kind === "structured") {
+    const t = tableOf(b, r.table, own);
+    return t === undefined || within(holders, t.range);
+  }
+  return true;
+}
+
+function nameOf(b: BookReading, name: string, sheet: SheetKey): DefinedName | undefined {
+  const key = name.toLowerCase();
+  const all = b.model.names.filter((n) => n.name.toLowerCase() === key);
+  return all.find((n) => n.scope === sheet) ?? all.find((n) => n.scope === null);
+}
+
+/** The table a structured reference names; a table's own formula names its own. */
+function tableOf(b: BookReading, name: string | null, at: CellAt): TableModel | undefined {
+  const tables = b.model.sheets.flatMap((s) => s.tables);
+  if (name !== null) return tables.find((t) => t.name.toLowerCase() === name.toLowerCase());
+  return tables.find(
+    (t) =>
+      t.range.sheet === at.sheet &&
+      at.row >= t.range.top &&
+      at.row <= t.range.bottom &&
+      at.col >= t.range.left &&
+      at.col <= t.range.right,
+  );
+}
+
+/** The one cell a reference reads: a cell, a name of one cell, or a table column's cell in the formula's row. */
+function oneCell(b: BookReading, r: FormulaRef, c: CellModel): CellAt | null {
+  if (r.kind === "cell")
+    return { sheet: r.sheet ?? c.at.sheet, row: r.range.top, col: r.range.left };
+  if (r.kind === "name") {
+    const n = nameOf(b, r.name, r.sheet ?? c.at.sheet);
+    const only = n?.refs.length === 1 ? n.refs[0] : undefined;
+    return only?.kind === "cell"
+      ? { sheet: only.sheet ?? n?.scope ?? c.at.sheet, row: only.range.top, col: only.range.left }
+      : null;
+  }
+  if (r.kind !== "structured" || r.item !== "this_row" || r.column === null || r.toColumn !== null)
+    return null;
+  const t = tableOf(b, r.table, c.at);
+  const i = t?.columns.findIndex((x) => x.name.toLowerCase() === r.column?.toLowerCase()) ?? -1;
+  return t === undefined || i < 0
+    ? null
+    : { sheet: t.range.sheet, row: c.at.row, col: t.range.left + i };
+}
+
+const LITERAL = /"((?:[^"]|"")*)"/gu;
+const holdsSuspect = (text: string): boolean =>
+  [...text.matchAll(LITERAL)].some((m) => suspect((m[1] ?? "").replaceAll('""', '"')));
+
+/** Whether the formula can meet a text IronCalc may read otherwise than Excel. */
+function meets(c: CellModel, b: BookReading, holders: Holders): boolean {
+  const f = c.formula;
+  if (f === null || !engineFormula(c) || c.role === "spill_member" || c.role === "array_member")
+    return false;
+  const can =
+    buildsText(f.functions, f.stored) ||
+    holdsSuspect(f.stored) ||
+    (f.volatile === "indirect" && holders.size > 0) ||
+    f.refs.some((r) => touches(r, c.at, b, holders));
+  if (!can) return false;
+  // A formula ao leaves for Excel on its own count is not worked out here either.
+  const facts = formulaFacts(c, b.book);
+  return facts !== null && !facts.external && facts.lacks === null && facts.risky === null;
+}
+
+function planFor(
+  b: BookReading,
+  c: CellModel,
+): { readonly plan: Plan; readonly cell: CellModel } | null {
+  const key = keyOf(c.at);
+  let p = b.plans.get(key);
+  if (p === undefined) {
+    const plan = c.formula === null ? null : planOf(c.formula.stored);
+    p = plan === null ? null : { plan, cell: c };
+    b.plans.set(key, p);
+  }
+  return p;
+}
+
+const spanOf = (t: Tokens, n: FormulaNode): readonly [number, number] => [
+  t.list[n.from]?.start ?? 0,
+  t.list[n.to - 1]?.end ?? 0,
+];
+
+/** Whether the expression works out the same at its cell's address on another sheet, its references named. */
+function probeable(b: BookReading, c: CellModel, t: Tokens, n: FormulaNode): boolean {
+  const f = c.formula;
+  if (!b.probing || f === null || f.storage === "array" || f.storage === "dynamic_array")
+    return false;
+  if (f.functions.includes("LET") || f.functions.includes("LAMBDA")) return false;
+  for (let i = n.from; i < n.to; i++) {
+    const k = t.list[i];
+    if (k?.kind === "func" && UNPROBED.has(functionName(k.name))) return false;
+    if (k?.kind !== "ref" || k.prefix !== null) continue;
+    const g = k.target;
+    if (g.kind === "structured" && (g.table === "" || /@|#this row/iu.test(g.body))) return false;
+    if (g.kind === "name" && nameOf(b, g.name, c.at.sheet)?.scope !== null) return false;
+  }
+  return true;
+}
+
+function refFound(
+  b: BookReading,
+  c: CellModel,
+  outcome: Ok,
+  holders: Holders,
+  start: number,
+): Found {
+  const r = c.formula?.refs.find((x) => x.span[0] === start);
+  if (r === undefined) return NONE;
+  const one = oneCell(b, r, c);
+  if (one === null)
+    return touches(r, c.at, b, holders)
+      ? {
+          kind: "not",
+          why: "it reads the texts of a range as numbers, which ao does not work out as Excel does",
+        }
+      : NONE;
+  const v = valueAt(b.model, outcome, one);
+  if (v?.kind !== "text") return NONE;
+  const name = b.model.sheets.find((s) => s.key === one.sheet)?.name ?? null;
+  const at = { top: one.row, left: one.col, bottom: one.row, right: one.col };
+  return { kind: "text", s: v.s, from: formatA1(at, one.sheet === c.at.sheet ? null : name) };
+}
+
+interface Pass {
+  readonly b: BookReading;
+  readonly outcome: Ok;
+  readonly holders: Holders;
+  readonly probe: (id: string) => EngineValue | undefined;
+  readonly needs: { id: string; cell: CellModel; t: Tokens; node: FormulaNode }[];
+}
+
+function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
+  const o = s.operand;
+  if (o.kind === "text") return { kind: "text", s: o.s, from: null };
+  if (o.kind === "ref") return refFound(x.b, c, x.outcome, x.holders, o.start);
+  const [a, z] = spanOf(t, o.node);
+  const inside = (c.formula?.refs ?? []).filter((r) => r.span[0] >= a && r.span[1] <= z);
+  const may =
+    o.builds ||
+    holdsSuspect(t.text.slice(a, z)) ||
+    inside.some((r) => touches(r, c.at, x.b, x.holders)) ||
+    ((c.formula?.volatile ?? "none") === "indirect" && x.holders.size > 0);
+  if (!may) return NONE;
+  if (!probeable(x.b, c, t, o.node))
+    return {
+      kind: "not",
+      why: `it reads a text it makes as a ${NOUN[s.as === "argument" ? "number" : s.as]}, which ao cannot learn first`,
+    };
+  x.needs.push({ id, cell: c, t, node: o.node });
+  const v = x.probe(id);
+  if (v === undefined) return { kind: "pending" };
+  return v.kind === "text" ? { kind: "text", s: v.s, from: null } : NONE;
+}
+
+/** Each site's text and Excel's reading of it, and what the next evaluation needs. */
+export function decidePass(
+  b: BookReading,
+  outcome: Ok,
+  probe: (id: string) => EngineValue | undefined,
+): PassDecision {
+  const holders = holdersOf(b.model, outcome);
+  const x: Pass = { b, outcome, holders, probe, needs: [] };
+  const swaps = new Map<string, Swap>();
+  const notComputed = new Map<string, string>();
+  const texts: TextRead[] = [];
+  for (const c of allCells(b.model)) {
+    if (!meets(c, b, holders)) continue;
+    const p = planFor(b, c);
+    const key = keyOf(c.at);
+    if (p === null) continue;
+    for (const s of p.plan.sites) {
+      const id = `${key}@${s.span[0]}-${s.span[1]}`;
+      const f = found(x, c, p.plan.tokens, s, id);
+      if (f.kind === "not") notComputed.set(key, f.why);
+      if (f.kind !== "text") continue;
+      // A why names no text, so the receipt counts the cells of one cause together.
+      if (s.as === "argument") {
+        if (suspect(f.s))
+          notComputed.set(
+            key,
+            `it hands a text to ${s.fn ?? "a function"}, which ao does not work out as Excel does`,
+          );
+        continue;
+      }
+      const r = readText(f.s, s.as, b.cx);
+      if (r.kind === "unknown") {
+        notComputed.set(key, `how Excel reads its text as a ${NOUN[s.as]} is not settled here`);
+        continue;
+      }
+      const unread = r.kind === "error";
+      const form = unread ? formExcelReads(f.s, s.as, b.cx) : null;
+      texts.push({
+        at: key,
+        text: f.s,
+        as: s.as,
+        from: f.from,
+        unread,
+        form,
+        region: regionOf(f.s, b.cx),
+      });
+      if (suspect(f.s))
+        swaps.set(id, { cell: c, span: s.span, literal: unread ? "#VALUE!" : literalOf(r.n) });
+    }
+  }
+  for (const id of swaps.keys()) if (notComputed.has(id.split("@")[0] ?? "")) swaps.delete(id);
+  const live = x.needs.filter((n) => !notComputed.has(keyOf(n.cell.at)));
+  const pending = live.some((n) => probe(n.id) === undefined);
+  const probes = live.map((n) => ({
+    id: n.id,
+    cell: n.cell,
+    formula: probeFormula(b, n.cell, n.t, n.node, swaps),
+  }));
+  const kept = texts.filter((t) => !notComputed.has(t.at));
+  return { swaps, probes, pending, notComputed, texts: kept };
+}
+
+/** The expression as a formula of its own: Excel's readings inside it written in, and each reference given its sheet. */
+function probeFormula(
+  b: BookReading,
+  c: CellModel,
+  t: Tokens,
+  n: FormulaNode,
+  swaps: ReadonlyMap<string, Swap>,
+): string {
+  const [a, z] = spanOf(t, n);
+  const own = keyOf(c.at);
+  const sheet = b.model.sheets.find((s) => s.key === c.at.sheet)?.name ?? "";
+  const edits: { from: number; to: number; text: string }[] = [];
+  for (const [id, s] of swaps)
+    if (
+      id.startsWith(`${own}@`) &&
+      s.span[0] >= a &&
+      s.span[1] <= z &&
+      !(s.span[0] === a && s.span[1] === z)
+    )
+      edits.push({ from: s.span[0], to: s.span[1], text: s.literal });
+  for (let i = n.from; i < n.to; i++) {
+    const k = t.list[i];
+    if (
+      k?.kind === "ref" &&
+      k.prefix === null &&
+      k.target.kind !== "structured" &&
+      k.target.kind !== "name"
+    )
+      edits.push({ from: k.start, to: k.start, text: `'${sheet.replaceAll("'", "''")}'!` });
+  }
+  let out = "";
+  let at = a;
+  for (const e of edits.sort((p, q) => p.from - q.from || q.to - p.to)) {
+    if (e.from < at) continue;
+    out += t.text.slice(at, e.from) + e.text;
+    at = e.to;
+  }
+  return out + t.text.slice(at, z);
+}

@@ -1,4 +1,4 @@
-// The trust map: the base evaluated once at open, every formula cell compared with Excel's stored value, and each
+// The trust map: the base worked out at open, every formula cell compared with Excel's stored value, and each
 // cell given the first trust that fits, in TRUST_ORDER. Untrusted cells show Excel's value and are not computed
 // once a write reaches them.
 import {
@@ -13,7 +13,7 @@ import {
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { allCells, keyOf, sameValue } from "./cells.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
-import { writeCalcPackage } from "./package.ts";
+import { evaluateBook } from "./readings.ts";
 
 export interface TrustCheck {
   readonly trust: TrustMap;
@@ -82,14 +82,14 @@ export function trustCounts(trust: TrustMap): Record<Trust, number> {
   return counts;
 }
 
-/** The check at open: one evaluation of the base under the open deadline. The caller caches it by content hash. */
+/** The check at open: the base worked out under the open deadline. The caller caches it by content hash. */
 export async function checkAtOpen(
   doc: OpenDocument,
   model: WorkbookModel,
   calculator: Calculator,
   deadlineMs: number = CALC_DEADLINES.openMs,
 ): Promise<TrustCheck> {
-  const outcome = await calculator.evaluate(writeCalcPackage(doc, model), deadlineMs);
+  const { outcome } = await evaluateBook(calculator, doc, model, deadlineMs);
   const trust = trustMap(model, outcome);
   return {
     trust,

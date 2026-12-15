@@ -1,5 +1,5 @@
 // The receipt's recalculation facts, from the decisions of one batch: what changed downstream, the largest changes,
-// every new error with its cause, and every cell not computed with why.
+// every new error with its cause, every cell not computed with why, and each value the reader's region decides.
 import type {
   CellValue,
   ErrorValue,
@@ -10,6 +10,8 @@ import type {
 import { formatA1, type CellAt } from "@agentic-office/types";
 import { generalText, renderNumber, type CellModel, type WorkbookModel } from "../sml/index.ts";
 import { keyOf } from "./cells.ts";
+import type { TextRead } from "./reading-pass.ts";
+import type { ReadAs } from "./text-reading.ts";
 
 export type ValueDecision =
   | { readonly kind: "write"; readonly value: CellValue; readonly volatile: boolean }
@@ -27,8 +29,17 @@ export interface FactsInput {
   readonly ms: number;
   readonly today: string;
   readonly values: ReadonlyMap<string, EngineValue>;
+  /** Each text a formula converts, as Excel reads it. */
+  readonly texts: readonly TextRead[];
   readonly placeOf: (at: CellAt) => { label: string | null; header: string | null };
 }
+
+const NOUN: Readonly<Record<ReadAs, string>> = {
+  time: "time",
+  date: "date",
+  value: "number",
+  number: "number",
+};
 
 const TOP = 12;
 const ERRORS_LISTED = 20;
@@ -57,10 +68,26 @@ function errorOf(v: CellValue | null): ErrorValue | null {
   return v?.kind === "error" ? v.e : null;
 }
 
-/** The cell a #DIV/0! divides by, or the #REF! reference, when the formula's text names one. */
+/** A #VALUE! of a text Excel reads no number in: the text, the cell it is in, and the form of it Excel reads. */
+function unreadCause(i: FactsInput, c: CellModel): string | null {
+  const t = i.texts.find((x) => x.at === keyOf(c.at) && x.unread);
+  if (t === undefined) return null;
+  const from = t.from === null ? "" : ` (${t.from})`;
+  const form = t.form === null ? "" : `; it reads "${t.form}" as one`;
+  return `Excel reads no ${NOUN[t.as]} in "${t.text}"${from}${form}`;
+}
+
+/**
+ * The text a #VALUE! could not read, the cell a #DIV/0! divides by, or the #REF! reference, when the formula's text
+ * names one.
+ */
 function causeOf(i: FactsInput, c: CellModel, error: ErrorValue): string | null {
   const f = c.formula;
   if (f === null) return null;
+  if (error === "#VALUE!") {
+    const unread = unreadCause(i, c);
+    if (unread !== null) return unread;
+  }
   if (error === "#REF!") {
     const broken = /(?:'[^']*'|[^\s(),+\-*/&=<>^!]+)?!?#REF!/u.exec(f.stored);
     if (broken !== null) return broken[0];
@@ -130,6 +157,7 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
     )
     .slice(0, TOP)
     .map(({ at, label, header, before, after }) => ({ at, label, header, before, after }));
+  const regional = regionalOf(i);
   return {
     ran: true,
     engine: i.engine,
@@ -140,5 +168,25 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
     newErrors: newErrors.slice(0, ERRORS_LISTED),
     fixedErrors,
     notComputed,
+    ...(regional.length === 0 ? {} : { regional }),
   };
+}
+
+/** Each cell the batch gave a value, once, whose value a text the reader's region reads its own way decides. */
+function regionalOf(i: FactsInput): NonNullable<Extract<RecalcFacts, { ran: true }>["regional"]> {
+  const written = new Map(
+    i.decided
+      .filter((d) => d.decision.kind === "write")
+      .map((d) => [keyOf(d.cell.at), d.cell] as const),
+  );
+  const out = new Map<
+    string,
+    { at: string; text: string; region: NonNullable<TextRead["region"]> }
+  >();
+  for (const t of i.texts) {
+    const c = written.get(t.at);
+    if (c === undefined || t.region === null || out.has(t.at)) continue;
+    out.set(t.at, { at: addressOf(i.model, c.at), text: t.text, region: t.region });
+  }
+  return [...out.values()];
 }

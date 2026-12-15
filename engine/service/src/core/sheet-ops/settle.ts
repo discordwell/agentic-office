@@ -1,13 +1,7 @@
 // Phase 7 of a batch: recalculation of what the batch reached, through core/calc's recalculate and the Calculator seam,
 // then the calculation chain, then the draft read again. What the engine wrote is kept beside it, so the effect
 // guard can hold each written value to the engine's.
-import type {
-  CalcOutcome,
-  Calculator,
-  CellValue,
-  RecalcFacts,
-  RefusalReason,
-} from "@agentic-office/contracts";
+import type { CalcOutcome, CellValue, RecalcFacts, RefusalReason } from "@agentic-office/contracts";
 import type { CellAt, PartName } from "@agentic-office/types";
 import { addressOf, keyOf, recalculate } from "../calc/index.ts";
 import { asCellValue } from "../calc/cells.ts";
@@ -33,30 +27,15 @@ const fault = (id: string): RefusalReason => ({
   id,
 });
 
-/** The calculator, with the last outcome it gave kept. */
-function recording(c: Calculator): { readonly calculator: Calculator; last(): CalcOutcome | null } {
-  let seen: CalcOutcome | null = null;
-  return {
-    calculator: {
-      engine: c.engine,
-      async evaluate(pkg, deadlineMs) {
-        seen = await c.evaluate(pkg, deadlineMs);
-        return seen;
-      },
-    },
-    last: () => seen,
-  };
-}
-
 /** Each recalculated cell's value as the engine gave it, or null where the batch left it with no value. */
 function engineWrites(
   after: SheetDraft,
   cells: readonly CellAt[],
   facts: RecalcFacts,
-  outcome: CalcOutcome | null,
+  outcome: CalcOutcome,
 ): EngineWrites {
   const out = new Map<string, CellValue | null>();
-  if (outcome === null || !outcome.ok || !facts.ran) {
+  if (!outcome.ok || !facts.ran) {
     for (const at of cells) out.set(keyOf(at), null);
     return out;
   }
@@ -83,7 +62,6 @@ export async function settle(
   writes: readonly CellWrite[],
   rewritten: readonly CellAt[] = [],
 ): Promise<Settled | RefusalReason> {
-  const rec = recording(ctx.calculator);
   const recalc = await recalculate({
     doc: after.doc,
     model: after.model,
@@ -91,7 +69,7 @@ export async function settle(
     rewritten,
     trustAt: ctx.trustAt,
     baseFlag: ctx.baseFlag,
-    calculator: rec.calculator,
+    calculator: ctx.calculator,
     deadlineMs: ctx.deadlineMs,
     today: ctx.today,
     placeOf: (at) => placeOf(after.model, at),
@@ -117,7 +95,7 @@ export async function settle(
     edits,
     removed,
     recalculated: recalc.recalculated,
-    engine: engineWrites(after, recalc.recalculated, recalc.facts, rec.last()),
+    engine: engineWrites(after, recalc.recalculated, recalc.facts, recalc.outcome),
     facts: recalc.facts,
     chainDropped: drop !== null,
   };

@@ -10,7 +10,7 @@ import type {
 import { CALC_DEADLINES, calcDeadlineOf, printWorthSaying } from "@agentic-office/contracts";
 import { checkNames } from "@agentic-office/contracts/results";
 import type { CellAt, DraftRev } from "@agentic-office/types";
-import { addressOf, cellOfKey, keyOf, sameValue, writeCalcPackage } from "../../core/calc/index.ts";
+import { addressOf, cellOfKey, evaluateBook, keyOf, sameValue } from "../../core/calc/index.ts";
 import { asCellValue } from "../../core/calc/cells.ts";
 import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
 import { tableContrast } from "../../core/checks/sheet-look.ts";
@@ -208,8 +208,10 @@ async function values(view: SheetView, deps: DocSessionDeps): Promise<SheetState
   const out: SheetStatement[] = [];
   const affected = [...view.state.turn.affected, ...view.state.turn.declared.keys()];
   if (affected.length === 0) return out;
-  const outcome = await deps.calculator.evaluate(
-    writeCalcPackage(view.state.doc, draft),
+  const { outcome } = await evaluateBook(
+    deps.calculator,
+    view.state.doc,
+    draft,
     calcDeadlineOf(deps.policy, CALC_DEADLINES.batchMs),
   );
   const circular = new Set(outcome.ok ? outcome.circular : []);
