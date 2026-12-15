@@ -33,9 +33,29 @@ export const NUMBER_ARGS: ReadonlySet<string> = new Set(
   words(`
     HOUR MINUTE SECOND DAY MONTH YEAR WEEKDAY WEEKNUM ISOWEEKNUM DATE TIME EDATE EOMONTH DAYS DAYS360 DATEDIF
     NETWORKDAYS NETWORKDAYS.INTL WORKDAY WORKDAY.INTL YEARFRAC ROUND ROUNDUP ROUNDDOWN MROUND INT TRUNC MOD ABS SIGN
-    SQRT POWER EXP LN LOG LOG10 QUOTIENT CEILING FLOOR CEILING.MATH FLOOR.MATH EVEN ODD
+    SQRT POWER EXP LN LOG LOG10 QUOTIENT CEILING FLOOR CEILING.MATH FLOOR.MATH EVEN ODD FIXED DOLLAR
   `),
 );
+
+/**
+ * Functions that read a text written or made straight into an argument as arithmetic does, SUM("5"&"0",1) being 51,
+ * and pass over one a reference reaches.
+ */
+export const TOTALS: ReadonlySet<string> = new Set(words("SUM MAX MIN AVERAGE PRODUCT"));
+/**
+ * Functions that take a text as a number where Excel reads one and pass over it where it reads none: COUNT counts a
+ * text written into it only then, and TEXT shows its value as a number only then, else the text. unread: what the
+ * engine is handed for a text Excel reads no number in. IronCalc 0.9.1's COUNT counts "5" but not "7:00 pm", and no
+ * error; its TEXT gives back every text it is handed.
+ */
+export const READABLE: ReadonlyMap<string, Readable> = new Map<string, Readable>([
+  ["COUNT", { arg: "all", unread: "#VALUE!" }],
+  ["TEXT", { arg: 0, unread: null }],
+]);
+export interface Readable {
+  readonly arg: number | "all";
+  readonly unread: string | null;
+}
 
 /** Functions whose result is a number, a truth value or an error, never a text. */
 export const NUMERIC: ReadonlySet<string> = new Set([

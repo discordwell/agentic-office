@@ -10,8 +10,9 @@ import { functionName, type FormulaNode, type FormulaRef, type Tokens } from "..
 import type { CellModel, DefinedName, TableModel, WorkbookModel } from "../sml/index.ts";
 import { allCells, keyOf } from "./cells.ts";
 import { formulaFacts, type BookFacts } from "./features.ts";
-import { engineFormula } from "./package.ts";
-import { buildsText, planOf, type Plan, type Site } from "./reading-sites.ts";
+import { engineFormula, literalOf } from "./package.ts";
+import { READABLE, TOTALS } from "./reading-functions.ts";
+import { buildsText, planOf, type Plan, type Site, type SiteAs } from "./reading-sites.ts";
 import { formExcelReads, regionOf } from "./text-forms.ts";
 import { readText, type ReadAs, type ReadContext } from "./text-reading.ts";
 
@@ -75,23 +76,15 @@ const NOUN: Readonly<Record<ReadAs, string>> = {
   number: "number",
 };
 const UNPROBED: ReadonlySet<string> = new Set(["INDIRECT", "SHEET", "SHEETS", "CELL", "INFO"]);
+/** A function's argument reads a text as arithmetic does. */
+const readAs = (as: SiteAs): ReadAs =>
+  as === "argument" || as === "total" || as === "readable" ? "number" : as;
 
 /** A text IronCalc may read otherwise than Excel: it holds a digit and is no plain number. */
 export const suspect = (s: string): boolean =>
   /\d/u.test(s) && !(PLAIN.test(s) && Number.isFinite(Number(s)));
 
 const NONE: Found = { kind: "none" };
-
-/**
- * A number as a formula literal the engine reads back to the same double. It keeps 15 digits of a literal, so 19:00
- * written as 0.7916666666666666 would come back 0.791666666666667: the rest is added on.
- */
-function literalOf(n: number): string {
-  const hi = Number(n.toPrecision(15));
-  const lo = n - hi;
-  const text = (x: number): string => String(x).toUpperCase();
-  return lo === 0 ? `(${text(hi)})` : `(${text(hi)}${lo < 0 ? "" : "+"}${text(lo)})`;
-}
 
 function valueAt(model: WorkbookModel, outcome: Ok, at: CellAt): EngineValue | null {
   const c = model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);
@@ -191,6 +184,7 @@ function meets(c: CellModel, b: BookReading, holders: Holders): boolean {
   const can =
     buildsText(f.functions, f.stored) ||
     holdsSuspect(f.stored) ||
+    (f.stored.includes('"') && f.functions.some((fn) => TOTALS.has(fn) || fn === "COUNT")) ||
     (f.volatile === "indirect" && holders.size > 0) ||
     f.refs.some((r) => touches(r, c.at, b, holders));
   if (!can) return false;
@@ -282,7 +276,7 @@ function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
   if (!probeable(x.b, c, t, o.node))
     return {
       kind: "not",
-      why: `it reads a text it makes as a ${NOUN[s.as === "argument" ? "number" : s.as]}, which ao cannot learn first`,
+      why: `it reads a text it makes as a ${NOUN[readAs(s.as)]}, which ao cannot learn first`,
     };
   x.needs.push({ id, cell: c, t, node: o.node });
   const v = x.probe(id);
@@ -320,23 +314,23 @@ export function decidePass(
           );
         continue;
       }
-      const r = readText(f.s, s.as, b.cx);
+      const as = readAs(s.as);
+      const r = readText(f.s, as, b.cx);
       if (r.kind === "unknown") {
-        notComputed.set(key, `how Excel reads its text as a ${NOUN[s.as]} is not settled here`);
+        notComputed.set(key, `how Excel reads its text as a ${NOUN[as]} is not settled here`);
         continue;
       }
       const unread = r.kind === "error";
-      const form = unread ? formExcelReads(f.s, s.as, b.cx) : null;
-      texts.push({
-        at: key,
-        text: f.s,
-        as: s.as,
-        from: f.from,
-        unread,
-        form,
-        region: regionOf(f.s, b.cx),
-      });
-      if (suspect(f.s))
+      if (s.as === "readable") {
+        const literal = unread ? (READABLE.get(s.fn ?? "")?.unread ?? null) : literalOf(r.n);
+        if (literal !== null) swaps.set(id, { cell: c, span: s.span, literal });
+        continue;
+      }
+      const form = unread ? formExcelReads(f.s, as, b.cx) : null;
+      const region = regionOf(f.s, b.cx);
+      texts.push({ at: key, text: f.s, as, from: f.from, unread, form, region });
+      // SUM and the like may read even a plain text otherwise than Excel: each is written in.
+      if (s.as === "total" || suspect(f.s))
         swaps.set(id, { cell: c, span: s.span, literal: unread ? "#VALUE!" : literalOf(r.n) });
     }
   }

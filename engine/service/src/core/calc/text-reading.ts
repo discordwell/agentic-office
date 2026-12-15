@@ -28,17 +28,18 @@ const ERROR: Reading = { kind: "error" };
 const UNKNOWN: Reading = { kind: "unknown" };
 const DAY_MS = 86_400_000;
 
-const DIGITS = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+`;
+// Thousands: groups of three between commas, and three or more after the last: "1,2345" is 12345, "12,34" no number.
+const DIGITS = String.raw`(?:\d{1,3}(?:,\d{3})*,\d{3,}|\d+)(?:\.\d*)?|\.\d+`;
 const NUMBER = new RegExp(
-  String.raw`^([-+])?([$€])?([-+])?(${DIGITS})([eE][-+]?\d+)?(\s*%)?$`,
+  String.raw`^([-+])?([$€]\s*)?([-+])?(${DIGITS})([eE][-+]?\d+)?(\s*%)?(\s+€)?$`,
   "u",
 );
 const ACCOUNTING = new RegExp(String.raw`^\(([$€])?(${DIGITS})\)$`, "u");
 const FRACTION = /^([-+])?(\d+) +(\d+)\/(\d+)$/u;
-const CLOCK = /^(\d{1,4}):(\d{0,2})(?::(\d{1,2})(\.\d+)?)?(?:\s+([ap])m?)?$/iu;
+const CLOCK = /^(\d+):(\d{0,2})(?::(\d{1,2})(\.\d+)?)?(?:\s+([ap])m?)?$/iu;
 const HOUR = /^(\d{1,2})\s+([ap])m?$/iu;
 export const MONTH =
-  "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+  "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
 const NUMERIC_DATE = /^(\d+)([/-])(\d+)(?:\2(\d+))?$/u;
 const DOTTED_DATE = /^\d+\.\d+\.\d+$/u;
 const DAY_MONTH = new RegExp(String.raw`^(\d{1,2})([ -])(${MONTH})(?:\2(\d{2}|\d{4}))?$`, "iu");
@@ -48,10 +49,10 @@ const MONTH_YEAR = new RegExp(String.raw`^(${MONTH})[ -](\d{4})$`, "iu");
 const MONTH_DAY = new RegExp(String.raw`^(${MONTH})[ -](\d{1,2})$`, "iu");
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-/** Shapes the table shows Excel reads as no number: digit groups apart, a sign after, a leading colon, 7.30 pm. */
+/** Shapes the tables show Excel reads as no number: digit groups apart, a sign or a $ after, a leading colon, 7.30 pm. */
 const NOT_READ = [
   /^\d+(?:\s+\d+)+$/u,
-  /\d[-+]$/u,
+  /\d[-+$]$/u,
   /^:/u,
   /^\d+\.\d+\s+[ap]m?$/iu,
   /^[-+$€(]*[\d.,]+[)%]*$/u,
@@ -62,7 +63,7 @@ const SIGNS = /^[\d\s/\-.,:$€%()+]*$/u;
 
 const monthOf = (name: string): number => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
 const twoDigitYear = (y: string): number =>
-  y.length === 2 ? (Number(y) < 30 ? 2000 : 1900) + Number(y) : Number(y);
+  y.length <= 2 ? (Number(y) < 30 ? 2000 : 1900) + Number(y) : Number(y);
 
 /** Days in the month; Excel counts 29 February 1900, which never was. */
 function daysIn(year: number, month: number): number {
@@ -84,21 +85,27 @@ function numberOf(t: string): Parse | null {
   const n = NUMBER.exec(t);
   if (n !== null) {
     if (n[1] !== undefined && n[3] !== undefined) return "unknown";
+    if (n[2] !== undefined && n[7] !== undefined) return "unknown";
     const sign = (n[1] ?? n[3]) === "-" ? -1 : 1;
     const digits = Number(`${(n[4] ?? "").replaceAll(",", "")}${n[5] ?? ""}`);
     const v = (sign * digits) / (n[6] === undefined ? 1 : 100);
-    return Number.isFinite(v) ? { form: "number", n: v } : "unknown";
+    // A number past what a double holds, 1e400, is no number to Excel.
+    return Number.isFinite(v) ? { form: "number", n: v } : "error";
   }
   const a = ACCOUNTING.exec(t);
   if (a !== null) return { form: "number", n: -Number((a[2] ?? "").replaceAll(",", "")) };
   const f = FRACTION.exec(t);
   if (f === null) return null;
+  // "1 3/2" is 2.5.
   const [num, den] = [Number(f[3]), Number(f[4])];
-  if (den === 0 || num >= den) return "unknown";
+  if (den === 0) return "unknown";
   return { form: "number", n: (f[1] === "-" ? -1 : 1) * (Number(f[2]) + num / den) };
 }
 
-/** A time of day as a fraction of a day; past 24 hours it counts on, as "25:00" does. */
+/**
+ * A time of day as a fraction of a day; past 24 hours it counts on, as "25:00" does, to 9999 hours. Minutes run to 99
+ * ("7:99" is 8:39) and seconds to 60; with am or pm the hour is 0 to 12.
+ */
 function clockOf(t: string): Part {
   const c = CLOCK.exec(t);
   const h = c === null ? HOUR.exec(t) : null;
@@ -109,8 +116,8 @@ function clockOf(t: string): Part {
     Number(c?.[3] ?? 0),
   ];
   const half = (c?.[5] ?? h?.[2])?.toLowerCase();
-  if (minutes > 60 || seconds > 59) return "unknown";
-  if (half !== undefined && (hours < 1 || hours > 12 || minutes > 59)) return "unknown";
+  if (hours > 9999 || (half !== undefined && hours > 12)) return "error";
+  if (seconds > 60 || (half !== undefined && minutes > 59)) return "unknown";
   const hour = half === undefined ? hours : (hours % 12) + (half === "p" ? 12 : 0);
   return (hour * 3600 + minutes * 60 + seconds + Number(c?.[4] ?? 0)) / 86_400;
 }
@@ -121,9 +128,8 @@ function numericDate(t: string, cx: ReadContext): Part {
   if (m === null) return null;
   const [a = "", b = "", c] = [m[1], m[3], m[4]];
   if (c === undefined) {
-    if (a.length > 2 || b.length > 2 || Number(a) > 12) return "unknown";
-    if (Number(b) > daysIn(cx.year, Number(a))) return "unknown";
-    return serialOf(cx.year, Number(a), Number(b), cx);
+    if (a.length > 2 || Number(a) > 12) return "unknown";
+    return dayOrYear(Number(a), b, cx);
   }
   if (a.length === 4) return b.length > 2 || c.length > 2 ? "unknown" : serialOf(+a, +b, +c, cx);
   if (a.length > 2 || b.length > 2 || (c.length !== 2 && c.length !== 4)) return "unknown";
@@ -146,11 +152,18 @@ function namedDate(t: string, cx: ReadContext): Part {
   const my = MONTH_YEAR.exec(t);
   if (my !== null) return serialOf(Number(my[2]), monthOf(my[1] ?? ""), 1, cx);
   const md = MONTH_DAY.exec(t);
-  if (md === null) return null;
-  const month = monthOf(md[1] ?? "");
-  return Number(md[2]) > daysIn(cx.year, month)
-    ? "unknown"
-    : serialOf(cx.year, month, +(md[2] ?? 0), cx);
+  return md === null ? null : dayOrYear(monthOf(md[1] ?? ""), md[2] ?? "", cx);
+}
+
+/**
+ * A month and a number after it: a day of this year where it can be one ("1/2", "Dec-26"), else a year whose first
+ * day of the month it is ("12/45" and "Dec-45" are December 1945, "1/2026" January 2026, "1/0" January 2000).
+ */
+function dayOrYear(month: number, n: string, cx: ReadContext): Part {
+  const v = Number(n);
+  if (n.length <= 2 && v >= 1 && v <= daysIn(cx.year, month)) return serialOf(cx.year, month, v, cx);
+  if ((v === 0 || v >= 32) && n.length !== 3) return serialOf(twoDigitYear(n), month, 1, cx);
+  return "unknown";
 }
 
 const dateOf = (t: string, cx: ReadContext): Part => numericDate(t, cx) ?? namedDate(t, cx);
@@ -192,8 +205,8 @@ export function readText(text: string, as: ReadAs, cx: ReadContext): Reading {
   if (p === "unknown") return UNKNOWN;
   if (p.form === "number")
     return as === "time" || as === "date" ? ERROR : { kind: "number", n: p.n };
-  // Arithmetic reads a plain number with spaces about it, and no date or time with spaces about it.
-  if (as === "number" && text !== text.trim()) return ERROR;
+  // Arithmetic reads a plain number with spaces about it, and no date or time after a leading space.
+  if (as === "number" && /^\s/u.test(text)) return ERROR;
   // A time past 24 hours carries its whole days into the date: "25:00" is day 1 and 1:00.
   const time = p.time ?? 0;
   const days = Math.floor(time);

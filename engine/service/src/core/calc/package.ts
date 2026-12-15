@@ -29,6 +29,17 @@ export function engineFormula(c: CellModel): boolean {
 
 const area = (r: RangeAt): string => formatA1(r, null);
 
+/**
+ * A number as a formula literal the engine reads back to the same double. It keeps 15 digits of a literal, so 19:00
+ * written as 0.7916666666666666 would come back 0.791666666666667: the rest is added on.
+ */
+export function literalOf(n: number): string {
+  const hi = Number(n.toPrecision(15));
+  const lo = n - hi;
+  const text = (x: number): string => String(x).toUpperCase();
+  return lo === 0 ? `(${text(hi)})` : `(${text(hi)}${lo < 0 ? "" : "+"}${text(lo)})`;
+}
+
 /** What the engine is handed besides the model: Excel's readings of texts in place, and sheets that learn texts. */
 export interface PackageEdits {
   /** A formula's text in place of the one the file stores, by cell key "1!D2". */

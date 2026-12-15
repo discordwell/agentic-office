@@ -24,6 +24,12 @@ describe("where a formula converts a text", () => {
     expect(sites('SIN(B2)&IF(A1>0,"x",VALUE(A2))')).toEqual(["argument:B2", "value:VALUE(A2)"]);
   });
 
+  it("is a text written or made straight into SUM, COUNT or TEXT, and no text a reference reaches", () => {
+    expect(sites('SUM(A1:A3,"5"&"0",B1)')).toEqual(['total:"5"&"0"']);
+    expect(sites('COUNT("7:00 pm",A1)+MAX(A1)')).toEqual(['readable:"7:00 pm"']);
+    expect(sites('TEXT(A2,"h:mm")')).toEqual(["readable:A2"]);
+  });
+
   it("is not read in a formula with an intersection", () => {
     expect(sites("SUM(A1:A3 B2:B3)")).toBeNull();
   });

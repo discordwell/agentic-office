@@ -10,6 +10,8 @@ Written by hand, as the texts the workbook code must reproduce.
 | `ask-2.txt`, `ask-7.txt` | The receipts of asks 2 and 7, each from draft 0 of a fresh session | `src/sheet/golden.test.ts` |
 | `ironcalc-0.9.1-functions.tsv`, `functions-sources.md` | IronCalc's Function enum and the catalog's sources | `src/sheet/functions.test.ts` |
 | `excel-text-readings.tsv` | 98 texts through TIMEVALUE, DATEVALUE, VALUE, text*1, text+0, N and --text, as Excel 16.115 for Mac, set to a US English region, showed them on 2026-12-15: `ERR` where it showed an error, each value as General shows it | `cli/src/xlsx-text-readings.test.ts` |
+| `excel-text-readings-2.tsv` | 40 more texts through the same formulas, from the same Excel on the same day | `cli/src/xlsx-text-readings.test.ts` |
+| `excel-formula-readings.tsv` | 34 formulas that hand a text to a function or an operator, each inside `IFERROR(…,"ERR")`, and what the same Excel showed on the same day | `cli/src/xlsx-text-readings.test.ts` |
 
 `src/sheet-view/golden.test.ts` renders the projection and compares X-A and X-B byte for byte. The receipts are checked
 for their shape only.

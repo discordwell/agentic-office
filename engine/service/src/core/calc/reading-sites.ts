@@ -10,11 +10,15 @@ import {
   type FormulaNode,
   type Tokens,
 } from "../formula/index.ts";
-import { KEPT, NUMBER_ARGS, NUMERIC, PICKS } from "./reading-functions.ts";
+import { KEPT, NUMBER_ARGS, NUMERIC, PICKS, READABLE, TOTALS } from "./reading-functions.ts";
 import type { ReadAs } from "./text-reading.ts";
 
-/** argument: a value a function takes that reading-functions.ts does not know to be a number or a text. */
-export type SiteAs = ReadAs | "argument";
+/**
+ * argument: a value a function takes that reading-functions.ts does not know to be a number or a text. total: a text
+ * SUM and the like take straight, read as arithmetic reads it, every one. readable: a text COUNT or TEXT takes as a
+ * number only where Excel reads one.
+ */
+export type SiteAs = ReadAs | "argument" | "total" | "readable";
 /** A text the formula holds, a reference (by where it starts in the formula), or an expression worked out first. */
 export type Operand =
   | { readonly kind: "text"; readonly s: string }
@@ -95,11 +99,20 @@ function operandOf(n: FormulaNode, t: Tokens): Operand | null {
 
 /** How a function's argument reads a text: as a number, not at all (null), or as a value ao does not know. */
 function argumentAs(fn: string, i: number): SiteAs | null {
+  if (TOTALS.has(fn)) return "total";
+  const readable = READABLE.get(fn)?.arg;
+  if (readable === "all" || readable === i) return "readable";
   const entry = FUNCTION_CATALOG.functions.get(fn);
   if (entry === undefined || argKind(entry, i) !== "value") return null;
   const k = KEPT.get(fn);
   if (k === "all" || (k?.includes(i) ?? false)) return null;
   return NUMBER_ARGS.has(fn) ? "number" : "argument";
+}
+
+/** A text written into the formula, or one it makes. */
+function made(n: FormulaNode, t: Tokens): boolean {
+  const o = operandOf(n, t);
+  return o?.kind === "text" || (o?.kind === "expression" && o.builds);
 }
 
 function sitesIn(root: FormulaNode, t: Tokens): Site[] {
@@ -125,11 +138,13 @@ function sitesIn(root: FormulaNode, t: Tokens): Site[] {
     } else if (n.kind === "call") {
       const name = nameOf(n);
       const explicit = EXPLICIT[name];
+      // SUM and COUNT pass over a text a reference reaches, or a pick: only a text written or made in counts.
+      const straight = TOTALS.has(name) || name === "COUNT";
       n.args.forEach((arg, i) => {
         if (arg === null) return;
         const as = explicit === undefined ? argumentAs(name, i) : null;
         if (explicit !== undefined && n.args.length === 1) site(explicit, arg, null, span(n));
-        else if (as !== null) site(as, arg, name);
+        else if (as !== null && (!straight || made(arg, t))) site(as, arg, name);
         walk(arg);
       });
     }
