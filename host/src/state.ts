@@ -122,19 +122,26 @@ export function writeLayout(p: Paths, l: Layout): void {
 export const forgetLayout = (p: Paths): void => rmSync(layoutPath(p), { force: true });
 
 /**
- * The tables a save of the session kept its last two rows together in by its own rule: no later save keeps them again,
- * so a keep the agent took off stays off.
+ * The tables a save of the session kept its last two rows together in by its own rule, each by the version that save
+ * wrote: no later save keeps them again, so a keep the agent took off stays off; ao undo of that save, which takes the
+ * keep back, forgets them, so a later save may keep them again.
  */
-const KeptSchema = z.array(z.string());
+const KeptSchema = z.record(z.string(), VersionIdSchema);
 const keptPath = (p: Paths): string => join(p.state, "kept-tables.json");
+const keptOf = (p: Paths): Record<string, VersionId> => readJson(keptPath(p), KeptSchema) ?? {};
 
-export const readKeptTables = (p: Paths): AnchorId[] =>
-  (readJson(keptPath(p), KeptSchema) ?? []) as AnchorId[];
+export const readKeptTables = (p: Paths): AnchorId[] => Object.keys(keptOf(p)) as AnchorId[];
 
-export function keepTables(p: Paths, tables: readonly AnchorId[]): void {
+export function keepTables(p: Paths, tables: readonly AnchorId[], save: VersionId): void {
   if (tables.length === 0) return;
-  const all = [...new Set([...readKeptTables(p), ...tables])];
+  const all = { ...Object.fromEntries(tables.map((t) => [t, save])), ...keptOf(p) };
   writeAtomic(keptPath(p), `${JSON.stringify(all)}\n`);
+}
+
+/** The tables the save that wrote `save` kept, forgotten as ao undo takes that save back. */
+export function forgetKept(p: Paths, save: VersionId): void {
+  const all = Object.entries(keptOf(p)).filter(([, v]) => v !== save);
+  writeAtomic(keptPath(p), `${JSON.stringify(Object.fromEntries(all))}\n`);
 }
 
 /** A save ao undo can take back: the version on disk before it, and the one it wrote. */

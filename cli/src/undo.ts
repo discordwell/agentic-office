@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openTurn, unsaved } from "@agentic-office/host/session";
-import { pathsOf, readHost, readUndos, writeUndos } from "@agentic-office/host/state";
+import { forgetKept, pathsOf, readHost, readUndos, writeUndos } from "@agentic-office/host/state";
 import { aoOpen, numbered, type Said } from "./verbs.ts";
 
 export async function aoUndo(file: string): Promise<Said> {
@@ -27,6 +27,7 @@ export async function aoUndo(file: string): Promise<Said> {
     };
   await t.door.putBack(back);
   writeUndos(p, undos.slice(0, -1));
+  forgetKept(p, last.after);
   // The body keeps the files the agent works in, so the agent need not list the folder again after an undo.
   const open = await aoOpen(file, { track: false, author: null }, true, false);
   if (open.exit !== 0) return open;
