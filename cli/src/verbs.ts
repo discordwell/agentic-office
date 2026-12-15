@@ -19,6 +19,7 @@ import {
   mostTaken,
   progress,
   reviewCount,
+  staleEquations,
   trackedOutside,
   uncheckedLines,
   withCites,
@@ -394,6 +395,7 @@ async function saved(
     ...drawnLines(closed.documents[0]?.card.drawn, lineOfAnchor(p)),
     ...splits,
     ...(result.outcome === "refused" ? [] : handHeadings(t.base, now)),
+    ...(result.outcome === "refused" ? [] : staleEquations(t.base, now)),
     ...(mostTaken(t.base, now)
       ? [
           `This save takes out most of the body. A new document in this one's look, with this file left as it is, is made by ao new "<new>.docx" --like "${p.name}".`,

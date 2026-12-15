@@ -262,6 +262,7 @@ function editPart(
     elsewhere: p.ctx.elsewhere,
     copies: p.ctx.copies,
     controls: p.ctx.controls(id),
+    equations: p.ctx.equations(id),
     typedMarks: p.ctx.typedMarks,
   });
   refused.push(...d.refused);

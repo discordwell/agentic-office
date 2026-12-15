@@ -70,7 +70,8 @@ export function atomKindOfToken(token: string): AtomKind {
   if (label.startsWith("picture") || label.startsWith("embedded object")) return "picture";
   if (label.startsWith("hidden text")) return "hidden";
   if (label === "page break" || label === "column break") return "page_break";
-  if (label.startsWith("symbol ") || label === "equation") return "symbol";
+  if (label.startsWith("symbol ") || label === "equation" || label.startsWith("equation "))
+    return "symbol";
   return "control";
 }
 

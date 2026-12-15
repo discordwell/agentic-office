@@ -162,6 +162,7 @@ function opLines(
     add_bookmark: "added a bookmark on ",
     set_custom_xml: "wrote an entry ",
     set_check: "ticked a box on ",
+    set_equation: "rewrote an equation on ",
     set_properties: "set the file's properties ",
     set_section: "set the page setup of ",
     update_toc: "updated the table of contents ",

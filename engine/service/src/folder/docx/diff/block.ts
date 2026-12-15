@@ -13,6 +13,7 @@ import {
   isFaceWord,
   isParaLookWord,
   tokensMatchText,
+  type EquationPart,
   type FaceOf,
 } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp, SetList } from "@agentic-office/types";
@@ -47,6 +48,8 @@ export interface BlockContext {
   readonly copies: ReadonlySet<string>;
   /** A block's content controls by tag, in order, where a save can fill one. */
   readonly controls: (anchor: AnchorId) => readonly string[];
+  /** A block's equations, as the parts of their forms (FolderBase.equations). */
+  readonly equations: (anchor: AnchorId) => readonly (readonly EquationPart[] | null)[];
   /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
   readonly typedMarks: boolean;
   /** A block's faces where the folder shows them (render/faces.ts). */
@@ -193,6 +196,7 @@ function faceText(
     elsewhere: ctx.elsewhere,
     copies: ctx.copies,
     controls: ctx.controls(a),
+    equations: ctx.equations(a),
     typedMarks: ctx.typedMarks,
   });
   return { text, print: printFace(own, style) };

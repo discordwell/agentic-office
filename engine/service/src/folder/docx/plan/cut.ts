@@ -76,6 +76,7 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
   add_bookmark: "construct",
   set_custom_xml: "construct",
   set_check: "construct",
+  set_equation: "construct",
   set_properties: "construct",
   // The folder never writes it: ao updates a table of contents after a save's own batches (ao/contents.ts).
   update_toc: "construct",

@@ -7,6 +7,7 @@ export { updateContents, type ContentsOutcome, type Unchecked } from "./contents
 export { citesIn, type CiteMarker, type CitesRead, type KeptMarkers } from "./cites.ts";
 export { drawnLines } from "./drawn.ts";
 export { handHeadings } from "./hand-heading.ts";
+export { staleEquations } from "./stale-equations.ts";
 export { mergeLines, type Lost } from "./merge.ts";
 export { trackedOutside, type Outside } from "./outside.ts";
 export { changedLines, LONG_SAVE_LINES, mostTaken, progress, progressTo } from "./progress.ts";

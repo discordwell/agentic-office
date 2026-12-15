@@ -181,9 +181,18 @@ export function renderFolder(
   const pointing = src.pointing === undefined ? {} : { pointing: src.pointing };
   const spans = src.spans === undefined || src.spans.length === 0 ? {} : { spans: src.spans };
   const copies = src.copies === undefined || src.copies.length === 0 ? {} : { copies: src.copies };
+  const equations = src.equations === undefined ? {} : { equations: src.equations };
   return {
     files,
-    base: { ...base, ...captionsOf(src), ...facesOfBase(ctx), ...pointing, ...spans, ...copies },
+    base: {
+      ...base,
+      ...captionsOf(src),
+      ...facesOfBase(ctx),
+      ...pointing,
+      ...spans,
+      ...copies,
+      ...equations,
+    },
   };
 }
 

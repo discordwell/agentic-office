@@ -1,7 +1,9 @@
 // Objects inside a run that the reader keeps whole: pictures, text boxes, embedded objects and symbols. Which
 // construct each one is decides how the projection shows it (coverage table); this file only names it.
 import type { ConstructId } from "@agentic-office/contracts";
+import { equationLabel } from "@agentic-office/contracts/marks";
 import { TOKEN } from "../xml/index.ts";
+import { formOf, mathParts } from "./math.ts";
 import { attr, type Named } from "./names.ts";
 
 export interface ObjectFacts {
@@ -66,7 +68,12 @@ function symbol(n: Named, i: number): ObjectFacts {
   };
 }
 
-const EQUATION: ObjectFacts = { construct: "symbol", label: "equation", alt: "n/a", content: -1 };
+/** An equation, with its linear form where it has one (math.ts). */
+function equation(n: Named, i: number): ObjectFacts {
+  const parts = mathParts(n, i);
+  const label = equationLabel(parts === null ? null : formOf(parts));
+  return { construct: "symbol", label, alt: "n/a", content: -1 };
+}
 const EMBEDDED: ObjectFacts = {
   construct: "drawing.inline",
   label: "embedded object",
@@ -78,8 +85,8 @@ const OBJECTS: Readonly<Record<string, (n: Named, i: number) => ObjectFacts>> = 
   "w:pict": pict,
   "w:object": () => EMBEDDED,
   "w:sym": symbol,
-  "m:oMath": () => EQUATION,
-  "m:oMathPara": () => EQUATION,
+  "m:oMath": equation,
+  "m:oMathPara": equation,
 };
 
 /** The facts of a run's object child, or null when the element is not one. */

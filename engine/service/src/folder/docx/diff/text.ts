@@ -5,9 +5,10 @@
 // (revisions/write/paragraph.ts), noted.
 import type { FoldKind, InlineToken, Mark } from "@agentic-office/contracts";
 import { foldChar, foldMap } from "@agentic-office/contracts/fold";
-import { boxState } from "@agentic-office/contracts/marks";
+import { boxState, isEquation, type EquationPart } from "@agentic-office/contracts/marks";
 import type { FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, MarkSpan } from "@agentic-office/types";
+import { equationWrite } from "./equations.ts";
 import { spanOps, type Kept } from "./marks.ts";
 import { atomRefusal, formatRefusal, type Refusal } from "./problems.ts";
 import {
@@ -47,6 +48,8 @@ export interface TextInput {
   readonly copies: ReadonlySet<string>;
   /** The block's content controls by tag, in order, where a save can fill one; empty where it cannot. */
   readonly controls: readonly string[];
+  /** The block's equations in order, as the parts of their forms (FolderBase.equations); empty where none. */
+  readonly equations: readonly (readonly EquationPart[] | null)[];
   /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
   readonly typedMarks: boolean;
 }
@@ -124,6 +127,7 @@ class Folds {
 const CONTROL = /^⟦control "(.*)"⟧$/u;
 const isControl = (u: Unit): boolean => u.kind === "atom" && CONTROL.test(u.ch);
 const isBox = (u: Unit): boolean => u.kind === "atom" && boxState(u.ch) !== null;
+const isEq = (u: Unit): boolean => u.kind === "atom" && isEquation(u.ch);
 
 /** Each run of text and tab units with one set of marks, plain ones too, by offset in the text from `at`. */
 function spansOf(units: readonly Unit[], at: number): MarkSpan[] {
@@ -149,6 +153,8 @@ class TextWalk {
   readonly after: Unit[] = [];
   readonly instead: Unit[] = [];
   readonly folds = new Folds();
+  /** A typed atom the save refused, and the base's, which the agent's text takes back. */
+  private readonly back = new Map<Unit, Unit>();
   private readonly a: Alignment;
   private readonly input: TextInput;
 
@@ -173,9 +179,10 @@ class TextWalk {
   }
 
   /**
-   * A stretch whose only change among its atoms is a content control's words: each such control filled by its tag
-   * (fill_slot), and the stretch's text with the controls as the file has them, which the fill then writes. null when
-   * it is no fill.
+   * A stretch whose only change among its atoms is a content control's words, a box's state or an equation's form:
+   * each such control filled by its tag (fill_slot), box ticked (set_check) or equation rewritten (set_equation), and
+   * the stretch's text with those atoms as the file has them, which the op then writes. An equation's form a line
+   * cannot write is refused, and the agent's text takes it back as it was. null when it is none of these.
    */
   private filled(was: readonly Unit[], typed: readonly Unit[], from: number): Unit[] | null {
     const w = was.filter((u) => u.kind === "atom");
@@ -186,11 +193,26 @@ class TextWalk {
       this.input.controls.length > 0 && isControl(w[i] as Unit) && isControl(t[i] as Unit);
     const ticks = (i: number): boolean =>
       this.input.expressible.has("set_check") && isBox(w[i] as Unit) && isBox(t[i] as Unit);
-    if (changed.length === 0 || changed.some((i) => !fills(i) && !ticks(i))) return null;
+    const writes = (i: number): boolean =>
+      this.input.expressible.has("set_equation") && isEq(w[i] as Unit) && isEq(t[i] as Unit);
+    if (changed.length === 0 || changed.some((i) => !fills(i) && !ticks(i) && !writes(i)))
+      return null;
     const before = this.a.base.units.slice(0, from);
     const ops: DocOp[] = [];
+    const refused: Refusal[] = [];
     for (const i of changed) {
       const now = (t[i] as Unit).ch;
+      if (writes(i)) {
+        const shape = before.filter(isEq).length + w.slice(0, i).filter(isEq).length;
+        const number = this.after.filter(isEq).length + t.slice(0, i).filter(isEq).length + 1;
+        const r = equationWrite(this.input.anchor, this.input.equations[shape], now, number);
+        if ("op" in r) ops.push(r);
+        else {
+          refused.push(r);
+          this.back.set(t[i] as Unit, w[i] as Unit);
+        }
+        continue;
+      }
       if (ticks(i)) {
         const box = before.filter(isBox).length + w.slice(0, i).filter(isBox).length + 1;
         ops.push({
@@ -209,6 +231,7 @@ class TextWalk {
       ops.push({ op: "fill_slot", by: "control", name, text: CONTROL.exec(now)?.[1] ?? "" });
     }
     this.fills.push(...ops);
+    this.refused.push(...refused);
     return typed.map((u) => (u.kind === "atom" ? (w[t.indexOf(u)] ?? u) : u));
   }
 
@@ -240,7 +263,7 @@ class TextWalk {
     if (differ && this.input.typedMarks)
       this.spans.push(...spansOf(typed, textOf(this.after).length));
     this.fresh(typed, core);
-    this.instead.push(...asTyped);
+    this.instead.push(...asTyped.map((u) => this.back.get(u) ?? u));
     this.after.push(...typed);
     if (differ && !this.input.typedMarks)
       this.notes.push({

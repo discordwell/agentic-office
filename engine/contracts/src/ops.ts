@@ -29,6 +29,7 @@ import type {
   SetControl,
   SetCustomXml,
   SetCheck,
+  SetEquation,
   SetLink,
   SetList,
   SetProperties,
@@ -238,6 +239,12 @@ export const SetCheckSchema: Schema<SetCheck> = z.strictObject({
   box: z.number().int().min(1),
   checked: z.boolean(),
 });
+export const SetEquationSchema: Schema<SetEquation> = z.strictObject({
+  op: z.literal("set_equation"),
+  anchor: AnchorIdSchema,
+  equation: z.number().int().min(1),
+  text: z.string().min(1),
+});
 export const SetPropertiesSchema: Schema<SetProperties> = z.strictObject({
   op: z.literal("set_properties"),
   title: opt(z.string()),
@@ -386,6 +393,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   AddBookmarkSchema,
   SetCustomXmlSchema,
   SetCheckSchema,
+  SetEquationSchema,
   SetPropertiesSchema,
   SetSectionSchema,
   UpdateTocSchema,
@@ -412,6 +420,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "add_bookmark",
   "set_custom_xml",
   "set_check",
+  "set_equation",
   "set_properties",
   "set_section",
   "update_toc",

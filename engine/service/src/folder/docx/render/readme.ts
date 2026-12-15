@@ -12,7 +12,7 @@ import { pendingLine, plural } from "@agentic-office/contracts/view";
 import type { DocOp } from "@agentic-office/types";
 import type { ContentsShown } from "../../../core/index.ts";
 import { editLines } from "./edit-lines.ts";
-import { atoms, boxes, fieldCodes, holdsLine } from "./holds.ts";
+import { atoms, boxes, equations, fieldCodes, holdsLine } from "./holds.ts";
 import {
   AO_SAVE,
   aoModeLine,
@@ -142,6 +142,9 @@ function dateLines(facts: ReadmeFacts): string[] {
 /** How a check box is ticked, told when a save can tick one and the document holds one. */
 const BOX =
   "A check box is ⟦check box ☐⟧, ticked ⟦check box ☒⟧: write the other sign in it to tick or clear it.";
+/** Told where a line shows an equation in its linear form (core/wml/math.ts). */
+const EQUATION =
+  "An equation is ⟦equation …⟧ in Word's linear form: change its figures and symbols there, and keep its signs ( )/( ) _ ^ √ as they are.";
 
 function modeLine(facts: ReadmeFacts, tracked: boolean): string {
   const { view, voice } = facts;
@@ -393,6 +396,9 @@ export function renderReadme(facts: ReadmeFacts): string {
       : []),
     ...dateLines(facts),
     ...(facts.expressible.has("set_check") && boxes(facts.blocks) > 0 ? [BOX] : []),
+    ...(facts.expressible.has("set_equation") && equations(facts.blocks, true) > 0
+      ? [EQUATION]
+      : []),
     ...(facts.expressible.has("insert_blocks") ? [voiced(ao).tables] : []),
     ...(ao && facts.expressible.has("set_table") && facts.blocks.some((b) => b.kind === "table")
       ? [CELLS_AO]

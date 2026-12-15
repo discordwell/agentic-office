@@ -178,6 +178,7 @@ function opWords(op: DocOp, receipt: Applied | undefined): string {
   if (op.op === "set_table") return tableWords(op);
   if (op.op === "fill_slot") return `form field filled: "${op.text ?? ""}"`;
   if (op.op === "set_check") return `check box ${op.box} ${op.checked ? "ticked" : "cleared"}`;
+  if (op.op === "set_equation") return `equation ${op.equation} written: ${op.text}`;
   if (op.op === "set_properties") return propertiesLine(op) ?? op.op;
   if (op.op === "set_section") return sectionWords(op);
   return WORDED.has(op.op) ? wordsOf(op as Worded) : op.op;

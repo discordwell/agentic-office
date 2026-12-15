@@ -1,7 +1,7 @@
 // README.md's Holds line: what the body holds that is not plain text, each kind counted, and its pending changes
 // by author; and the counts the guide's other sentences are told by.
 import type { PendingChange, ProjectedBlock, TextBlock } from "@agentic-office/contracts";
-import { boxState } from "@agentic-office/contracts/marks";
+import { boxState, equationForm, isEquation } from "@agentic-office/contracts/marks";
 import { plural } from "@agentic-office/contracts/view";
 
 const tokensOf = (b: ProjectedBlock): TextBlock["inline"] => ("text" in b ? b.inline : []);
@@ -21,6 +21,16 @@ export const fieldCodes = (blocks: readonly ProjectedBlock[]): boolean =>
 export const boxes = (blocks: readonly ProjectedBlock[]): number =>
   blocks.reduce(
     (n, b) => n + tokensOf(b).filter((t) => t.t === "atom" && boxState(t.token) !== null).length,
+    0,
+  );
+/** The equations the blocks show, which are symbol atoms too; `formed`: only those shown in their linear form. */
+export const equations = (blocks: readonly ProjectedBlock[], formed = false): number =>
+  blocks.reduce(
+    (n, b) =>
+      n +
+      tokensOf(b).filter(
+        (t) => t.t === "atom" && (formed ? equationForm(t.token) !== null : isEquation(t.token)),
+      ).length,
     0,
   );
 const count = <B extends ProjectedBlock>(blocks: readonly B[], test: (b: B) => boolean): number =>
@@ -68,7 +78,8 @@ export function holdsLine(
     [atoms(body, "field"), "field", "fields"],
     [atoms(body, "picture"), "picture", "pictures"],
     [atoms(body, "control"), "control", "controls"],
-    [atoms(body, "symbol"), "symbol", "symbols"],
+    [atoms(body, "symbol") - equations(body), "symbol", "symbols"],
+    [equations(body), "equation", "equations"],
     [atoms(body, "page_break"), "page break", "page breaks"],
     [count(texts, (b) => b.facts.includes("all_hidden")), "hidden paragraph", "hidden paragraphs"],
     [

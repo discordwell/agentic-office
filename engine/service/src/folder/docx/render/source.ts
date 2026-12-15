@@ -15,7 +15,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { AnchorId, StoryScope, TabStop } from "@agentic-office/types";
 import type { FieldSpan, OwnPages, Pointing } from "@agentic-office/contracts/folder";
-import { paraLookWords } from "@agentic-office/contracts/marks";
+import { paraLookWords, type EquationPart } from "@agentic-office/contracts/marks";
 import {
   attr,
   borderOf,
@@ -43,6 +43,7 @@ import {
 import { dateForms, type DateForm } from "../../../core/constructs/index.ts";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
+import { equationShapes } from "./equations.ts";
 import { alignOf, ownAlignWord, ownLookWords, type SpacingLook } from "./look-words.ts";
 import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
@@ -99,6 +100,8 @@ export interface FolderSource {
   readonly spans?: readonly FieldSpan[];
   /** The tokens of the body's fields a save can copy, where faces show (core/ops/field-copy.ts). */
   readonly copies?: readonly string[];
+  /** Each line's equations, as the parts of their forms, where a line shows one (equations.ts). */
+  readonly equations?: ReadonlyMap<AnchorId, readonly (readonly EquationPart[] | null)[]>;
   /** The paragraph and table styles the file defines that no line uses, where faces show (unused-styles.ts). */
   readonly unused?: readonly string[];
   /** The date pickers a fill takes, with the format each shows its date in. */
@@ -262,6 +265,7 @@ export function folderSource(
   const inlines = new Map<AnchorId, readonly InlineToken[]>();
   const paraLooks = new Map<AnchorId, readonly string[]>();
   const cellFills = new Map<AnchorId, string>();
+  const equations = new Map<AnchorId, (readonly EquationPart[] | null)[]>();
   let pointing: Pointing[] = [];
   let spans: FieldSpan[] = [];
   let copies: string[] = [];
@@ -304,6 +308,8 @@ export function folderSource(
           if (fill !== "none") cellFills.set(g.anchor, fill);
         });
       if (!("text" in b) || source?.k !== "p") return;
+      const shapes = named === undefined ? [] : equationShapes(named, source.para);
+      if (shapes.length > 0) equations.set(b.anchor, shapes);
       const id = source.para.styleId ?? sheet.defaultParagraph;
       const style = b.inCell === null ? styleLook(looks, sheet, b.style, id) : undefined;
       const face = withFaces ? faced(b, source.para, view.wdoc) : null;
@@ -342,6 +348,7 @@ export function folderSource(
     placement: placementOf(doc),
     ownPages: ownPagesOf(doc),
     captions,
+    ...(equations.size === 0 ? {} : { equations }),
     ...(withFaces
       ? {
           faces,

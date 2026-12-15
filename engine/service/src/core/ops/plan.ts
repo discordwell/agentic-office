@@ -53,12 +53,12 @@ function overlapping(a: Region, b: Region): boolean {
 function constructTouches(p: ConstructPlan): AnchorId[] {
   if (p.k === "wrap" || p.k === "note" || p.k === "bookmark") return [p.words.target.anchor];
   if (p.k === "fill") return p.items.map((i) => i.target.anchor);
-  if (p.k === "check") return [p.target.anchor];
+  if (p.k === "check" || p.k === "equation") return [p.target.anchor];
   return [];
 }
 
 export const isConstruct = (p: Plan): p is ConstructPlan =>
-  ["wrap", "bookmark", "note", "fill", "entry", "check", "properties"].includes(p.k);
+  ["wrap", "bookmark", "note", "fill", "entry", "check", "equation", "properties"].includes(p.k);
 
 /**
  * A construct and a text edit or a deletion in one block, or two fills of one slot: the runs would be written twice.
@@ -340,6 +340,7 @@ function resolveWrite(c: Context, op: Exclude<DocOp, { op: Routed }>, index: num
     case "add_bookmark":
     case "set_custom_xml":
     case "set_check":
+    case "set_equation":
     case "set_properties":
       return resolveConstruct(c, op, index, id);
   }

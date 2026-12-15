@@ -114,6 +114,7 @@ function laterAsked(
     case "add_bookmark":
     case "set_custom_xml":
     case "set_check":
+    case "set_equation":
     case "set_properties":
     case "set_table":
     case "set_section":

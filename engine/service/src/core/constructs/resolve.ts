@@ -7,6 +7,7 @@ import type {
   OpId,
   SetCheck,
   SetControl,
+  SetEquation,
   SetCustomXml,
   SetLink,
   SetProperties,
@@ -15,6 +16,7 @@ import type { Context, Found } from "../ops/targets.ts";
 import { resolveBookmark, type BookmarkPlan } from "./bookmarks.ts";
 import { resolveCheck, type CheckPlan } from "./check.ts";
 import { resolveEntry, type EntryPlan } from "./entry.ts";
+import { resolveEquation, type EquationPlan } from "./equation.ts";
 import { resolveFill, type FillPlan } from "./fill.ts";
 import { resolveNote, type NotePlan } from "./note.ts";
 import { resolveProperties, type PropertiesPlan } from "./properties.ts";
@@ -28,6 +30,7 @@ export type ConstructOp =
   | AddBookmark
   | SetCustomXml
   | SetCheck
+  | SetEquation
   | SetProperties;
 export type ConstructPlan =
   | FillPlan
@@ -36,6 +39,7 @@ export type ConstructPlan =
   | BookmarkPlan
   | EntryPlan
   | CheckPlan
+  | EquationPlan
   | PropertiesPlan;
 
 export function resolveConstruct(
@@ -58,6 +62,8 @@ export function resolveConstruct(
       return resolveEntry(c, op, index, id);
     case "set_check":
       return resolveCheck(c, op, index, id);
+    case "set_equation":
+      return resolveEquation(c, op, index, id);
     case "set_properties":
       return resolveProperties(c, op, index, id);
   }

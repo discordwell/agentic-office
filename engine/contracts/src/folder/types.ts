@@ -13,6 +13,7 @@ import type {
   OpId,
   Sha256,
 } from "@agentic-office/types";
+import type { EquationPart } from "../marks/equation.ts";
 import { FinishResultSchema, type FinishResult } from "../claim.ts";
 import { FoldKindSchema, type FoldKind } from "../ops.ts";
 import {
@@ -95,6 +96,8 @@ export interface FolderBase {
   readonly spans?: readonly FieldSpan[];
   /** The tokens of the body's fields a save can copy to another line (ao). */
   readonly copies?: readonly string[];
+  /** Each line's equations, in the order it shows them, as the parts of their forms; null where one shows none. */
+  readonly equations?: ReadonlyMap<AnchorId, readonly (readonly EquationPart[] | null)[]>;
   /** Which sections' first pages, and whether even pages, draw a header and footer of their own. */
   readonly ownPages?: OwnPages;
 }
