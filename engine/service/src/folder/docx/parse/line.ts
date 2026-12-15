@@ -5,6 +5,7 @@ import {
   atomEnd,
   breaksOf,
   ESCAPABLE,
+  isFaceWord,
   isParaLookWord,
   PARA_LOOK_FORMS,
   PARAGRAPH_BREAK,
@@ -210,12 +211,17 @@ interface Cell {
   readonly strayFill: boolean;
 }
 
-/** The words of a cell paragraph's leading [ ] when they are look words a cell paragraph does not take; else null. */
+/**
+ * The words of a cell paragraph's leading [ ] when they hold look words a cell paragraph does not take, beside face
+ * words or none; else null, and a [ ] of other words is the cell's text.
+ */
 function cellLookOf(rest: string): string | null {
   const look = PART_LOOK.exec(rest);
   const words = look === null ? [] : (look[1] ?? "").split(" · ");
-  const some = words.some((w) => spacingWord(w, {}) && !FILL_WORD.test(w) && !isAlignWord(w));
-  return some && words.every((w) => spacingWord(w, {}) || isParaLookWord(w))
+  const some = words.some(
+    (w) => (spacingWord(w, {}) && !FILL_WORD.test(w) && !isAlignWord(w)) || isFaceWord(w),
+  );
+  return some && words.every((w) => spacingWord(w, {}) || isParaLookWord(w) || isFaceWord(w))
     ? (look?.[1] ?? null)
     : null;
 }
@@ -310,14 +316,21 @@ function rowContent(content: string): {
 
 /** Look words in a cell's [ ] that a cell paragraph does not take: refused, not written into the cell as text. */
 function cellLookSlip(words: string): Slip {
-  const every = words
-    .split(" · ")
-    .filter((w) => !isAlignWord(w))
+  const all = words.split(" · ");
+  const face = all.filter((w) => isFaceWord(w) && !spacingWord(w, {}));
+  const every = all
+    .filter((w) => !isAlignWord(w) && spacingWord(w, {}) && !face.includes(w))
     .map((w) => `cells ${w}`)
     .join(" · ");
+  const faced =
+    face.length === 0 ? "" : ` A face goes on the words it marks, as [words]{${face.join(" · ")}}.`;
+  const spaced =
+    every === ""
+      ? ""
+      : ` To space or rule every cell's paragraph, write [${every}] on the table's ⟦table⟧ line.`;
   return {
     code: "line_unparsed",
-    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded RRGGBB], and its paragraph's alignment, indent and tab stops. To space or rule every cell's paragraph, write [${every}] on the table's ⟦table⟧ line. Or write \\[ for the sign itself.`,
+    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded RRGGBB], and its paragraph's alignment, indent and tab stops.${faced}${spaced} Or write \\[ for the sign itself.`,
     instead: null,
   };
 }

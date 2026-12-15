@@ -251,6 +251,12 @@ export function blockChange(c: BlockCtx, p: PieceNode, problems: Problem[]): Cha
       });
       return null;
     }
+    const size = p.facts.find((f) => /^text \d/u.test(f));
+    if (size !== undefined)
+      problems.push({
+        at: { file: c.file, line: p.line },
+        why: `${q(size)} waits: a new text box is made in the deck's look: once it is made, write it on its line again and save`,
+      });
     const texts =
       p.text !== null ? [p.text, ...p.paras.map((x) => x.text)] : p.paras.map((x) => x.text);
     return change(

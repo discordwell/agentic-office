@@ -1,7 +1,8 @@
 // A deck save names each line it does not write, and only what of it was not written: words after the `: ` of a piece
 // line whose words sit on lines under it, with the form that writes them; a new chart's series colour, whose values
-// the save writes.
-import { readFileSync, writeFileSync } from "node:fs";
+// the save writes; a new text box's size. A piece's line copied under a new slide's box is no words of that box.
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { box, writePptx } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
 import { ao, pieceAdded, slidePath } from "./testing/deck-folder.ts";
@@ -108,6 +109,43 @@ it("names a new chart's series colour as not written, and its values as written"
     added: true,
     colour: [
       expect.stringContaining("not written: its values are written, its colour not:") as unknown,
+    ],
+  });
+});
+
+it("reads a piece's line copied under a new slide's text box as a piece's line, not as the box's words", async () => {
+  const file = written("New.pptx", new Uint8Array());
+  rmSync(file);
+  await ao("new", file);
+  writeFileSync(
+    join(`${file}.ao`, "slides/01a.md"),
+    [
+      '# slide · layout "Title Only"',
+      "title: Gate times",
+      "text box · x 0.90 y 5.60 w 11.50 h 0.45: Gates open at noon.",
+      "date · x 0.92 y 6.95 w 3.00 h 0.40: 24 June 2027",
+      "",
+    ].join("\n"),
+  );
+  const saved = await ao("save", file);
+  expect(saved.text.split("\n").filter((l) => l.includes("a text box added"))).toEqual([
+    expect.stringMatching(/a text box added: "Gates open at noon\."$/u) as unknown,
+  ]);
+});
+
+it("names a new text box's text size as not written, the box and its words written", async () => {
+  const file = written("Fete.pptx", fete());
+  await ao("open", file);
+  pieceAdded(file, 1, "text box · x 1.00 y 6.00 w 8.00 h 0.50 · text 12 pt: Raffle drawn at four.");
+  const saved = await ao("save", file);
+  const lines = saved.text.split("\n");
+  expect({
+    added: lines.some((l) => l.includes('a text box added: "Raffle drawn at four."')),
+    size: lines.filter((l) => l.includes('"text 12 pt"')),
+  }).toEqual({
+    added: true,
+    size: [
+      expect.stringContaining('not written: "text 12 pt" waits: a new text box is made') as unknown,
     ],
   });
 });

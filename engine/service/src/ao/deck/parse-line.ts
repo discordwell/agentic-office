@@ -116,6 +116,9 @@ const BOX = new RegExp(
   "u",
 );
 
+/** Whether a line gives a box, as a piece's line does. */
+export const holdsBox = (s: string): boolean => BOX.test(s);
+
 /** The box a line writes, in inches, and where it sits in the line; `x center` and `y middle` centre it on the slide. */
 function boxIn(
   rest: string,
