@@ -49,11 +49,15 @@ export interface CellNeed {
   readonly hashes: boolean;
 }
 
-/** What a cell needs of its column; null for one no width concerns: empty, wrapped, or in a merge across columns. */
+/**
+ * What a cell needs of its column; null for one no width concerns: empty, wrapped text, or in a merge across columns.
+ * Excel wraps only text: a number or a date in a wrapped cell still shows "###" in too narrow a column.
+ */
 export function cellNeed(model: WorkbookModel, sheet: SheetModel, c: CellModel): CellNeed | null {
   const v = valueOf(c);
   const cls = model.styles.classOf(c.xf);
-  if (v === null || cls?.align.wrap === true || inMerge(sheet, c)) return null;
+  if (v === null || (cls?.align.wrap === true && v.kind === "text") || inMerge(sheet, c))
+    return null;
   const text = shownText(c, model).shown;
   if (text.trim() === "") return null;
   const kind = cls?.numberFormat.kind ?? "general";
