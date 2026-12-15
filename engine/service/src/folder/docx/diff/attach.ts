@@ -2,11 +2,12 @@
 // send it. A new line that asks for a write the save cannot build
 // is refused, never put back: the document never had it. A reject changes the line above it: beside an edit of that
 // line it follows the edit, unless the edit changes the rejected words (reject-edit.ts).
-import type { ProjectedBlock, ProjectedComment, TextBlock } from "@agentic-office/contracts";
+import type { PendingChange, ProjectedComment, TextBlock } from "@agentic-office/contracts";
 import { pendingLine } from "@agentic-office/contracts/view";
 import type { FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { readAttach, type AttachFact } from "../parse/attach.ts";
+import { listedUnder } from "../render/attach.ts";
 import { matchText } from "@agentic-office/contracts/marks";
 import { authorless, identity, untouched } from "./attach-lines.ts";
 import type { AttachEntry, BaseView } from "./base.ts";
@@ -51,32 +52,35 @@ function holderOf(
   return null;
 }
 
-/** The pending change a turned line names: in the block it is under first, since two blocks may show the same line. */
+const reviewOf = (p: PendingChange, choice: "accept" | "reject"): DocOp => ({
+  op: "review_revisions",
+  choice,
+  select: { by: "keys", keys: [p.key, ...(p.parts ?? [])] },
+});
+
+/**
+ * The pending change a turned base line names: the change listed at its place under its line, the `nth` of the lines
+ * there that read as it does. Else, as for a line under no block, the first change that reads so.
+ */
 function reviewOp(
   view: BaseView,
-  raw: string,
+  base: AttachEntry,
+  nth: number,
   choice: "accept" | "reject",
-  owner: AnchorId | null,
 ): DocOp | null {
-  const was = identity(raw);
-  const all = [...view.base.blocks.values()];
-  for (const b of [...all.filter((x) => x.block.anchor === owner), ...all]) {
-    const block: ProjectedBlock = b.block;
-    const pending =
-      "text" in block
-        ? block.pending
-        : block.kind === "row"
-          ? [
-              ...block.pending,
-              ...(block.after ?? []),
-              ...block.grid.flatMap((g) => (g.pending === null ? [] : [g.pending])),
-            ]
-          : [];
-    const p =
-      pending.find((x) => pendingLine(x).slice(2) === was) ??
-      pending.find((x) => authorless(pendingLine(x).slice(2)) === authorless(raw));
-    if (p !== undefined)
-      return { op: "review_revisions", choice, select: { by: "keys", keys: [p.key] } };
+  const words = authorless(base.raw);
+  const reads = (x: PendingChange): boolean => authorless(pendingLine(x).slice(2)) === words;
+  const listed = listedUnder(view.base);
+  const owner = base.owner === null ? undefined : view.base.blocks.get(base.owner)?.block;
+  const placed = owner === undefined ? [] : listed(owner).filter(reads);
+  const at = placed[nth];
+  if (at !== undefined) return reviewOf(at, choice);
+  if (placed.length > 0) return null;
+  const was = identity(base.raw);
+  for (const { block } of view.base.blocks.values()) {
+    const pending = listed(block);
+    const p = pending.find((x) => pendingLine(x).slice(2) === was) ?? pending.find(reads);
+    if (p !== undefined) return reviewOf(p, choice);
   }
   return null;
 }
@@ -88,12 +92,15 @@ function resolveOp(view: BaseView, id: string): DocOp | null {
     : { op: "resolve_comment", anchor: held.block.anchor, comment: held.c.text };
 }
 
-/** A base ↳ line the agent turned to accept, reject or resolved; any other change is put back. */
-function turned(view: BaseView, line: AttachLine, base: AttachEntry): Asked {
+/**
+ * A base ↳ line the agent turned to accept, reject or resolved; any other change is put back. `nth`: how many base
+ * lines under its line before it read as it does.
+ */
+function turned(view: BaseView, line: AttachLine, base: AttachEntry, nth: number): Asked {
   const fact = readAttach(line.raw);
   const op =
     fact.k === "pending" && fact.verb !== "pending"
-      ? reviewOp(view, line.raw, fact.verb, base.owner)
+      ? reviewOp(view, base, nth, fact.verb)
       : fact.k === "comment" && fact.state === "resolved" && base.raw.startsWith("comment #")
         ? resolveOp(view, fact.id)
         : null;
@@ -300,7 +307,11 @@ export function diffAttach(
   const base = view.attach.get(seq.group) ?? [];
   const owners = new Map(seq.entries.map((e) => [e.base?.anchor ?? "", e] as const));
   const gone: AttachEntry[] = [];
+  const seen = new Map<string, number>();
   for (const b of base) {
+    const same = `${b.owner ?? ""}\u0000${authorless(b.raw)}`;
+    const nth = seen.get(same) ?? 0;
+    seen.set(same, nth + 1);
     const at = left.findIndex((n) => identity(n.raw) === identity(b.raw));
     const k = at >= 0 ? at : left.findIndex((n) => authorless(n.raw) === authorless(b.raw));
     const n = k < 0 ? undefined : left.splice(k, 1)[0];
@@ -309,7 +320,7 @@ export function diffAttach(
       continue;
     }
     if (untouched(n.raw, b.raw)) continue;
-    const asked = turned(view, n, b);
+    const asked = turned(view, n, b, nth);
     if (!rejectBesideEdit(asked, owners.get(b.owner ?? ""), sw, out)) emit(asked, n, b, sw, out);
   }
   for (const n of left) {

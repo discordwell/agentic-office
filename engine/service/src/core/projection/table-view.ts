@@ -113,9 +113,34 @@ const structureChange = (
   text: string,
 ): RawPending => ({ ...pendingOf(mark, text), kind: kinds[mark.kind] });
 
+/** The marks of the paragraphs under blocks, a nested table's included. */
+const marksIn = (blocks: readonly WBlock[]): Revision[] =>
+  blocks.flatMap((b) =>
+    b.k === "sdt"
+      ? marksIn(b.blocks)
+      : b.k === "tbl"
+        ? b.rows.flatMap((r) => r.cells.flatMap((c) => marksIn(c.blocks)))
+        : b.mark === null
+          ? []
+          : [b.mark],
+  );
+
+/**
+ * A row deletion with `parts`, and its row's paragraph marks its author deleted: no line lists a mark under a deleted
+ * row, which goes with the row's deletion, as Word and the core write one, so Reject of it gives them back too.
+ */
+function rowDeletion(row: WRow, deletion: RawPending, parts: readonly RawPending[]): RawPending {
+  const marks = row.cells
+    .flatMap((c) => marksIn(c.blocks))
+    .filter((m) => m.kind === "del" && (m.author ?? "") === deletion.author)
+    .map((m) => pendingOf(m, ""));
+  const keys = [...parts, ...marks].map((p) => p.key);
+  return keys.length === 0 ? deletion : { ...deletion, parts: keys };
+}
+
 /**
  * A row a pending change deletes, as its place lists it: the deletion names the text the row takes, cell by cell. Its
- * author's deletions of the row's words are part of it, as Word and the core write a row deletion; the holds are the rest.
+ * author's deletions of the row's words are part of it; the holds are the rest.
  */
 function leftOut(wdoc: WDoc, row: WRow, mark: Revision): LeftOutRow {
   const held: RawPending[] = [];
@@ -123,9 +148,10 @@ function leftOut(wdoc: WDoc, row: WRow, mark: Revision): LeftOutRow {
     .map((c) => shownTexts(c.blocks, wdoc, held, takenText).join(" "))
     .join(" | ");
   const author = mark.author ?? "";
+  const own = (p: RawPending): boolean => p.kind === "deletion" && p.author === author;
   return {
-    deletion: structureChange(mark, ROW_KIND, text),
-    holds: held.filter((p) => p.kind !== "deletion" || p.author !== author),
+    deletion: rowDeletion(row, structureChange(mark, ROW_KIND, text), held.filter(own)),
+    holds: held.filter((p) => !own(p)),
   };
 }
 
@@ -133,7 +159,7 @@ function leftOut(wdoc: WDoc, row: WRow, mark: Revision): LeftOutRow {
 function carryRow(h: TableHost, row: WRow): void {
   if (row.mark === null) return;
   const held: RawPending[] = [];
-  h.carry([pendingOf(row.mark, rowText(row, h.wdoc, held)), ...held]);
+  h.carry([rowDeletion(row, pendingOf(row.mark, rowText(row, h.wdoc, held)), []), ...held]);
 }
 
 /** For each grid column, the view index of the cell above that a vertical merge there would continue. */

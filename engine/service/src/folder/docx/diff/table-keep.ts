@@ -8,13 +8,17 @@
 import type { FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, NewBlock, SetParagraph } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
+import { pendingLine } from "@agentic-office/contracts/view";
 import { keptWhole } from "../../../core/ops/table-keep.ts";
+import { readAttach } from "../parse/attach.ts";
+import { listedUnder } from "../render/attach.ts";
+import { authorless } from "./attach-lines.ts";
 import type { BaseView } from "./base.ts";
 import { HEADING_TAG, tagOf } from "./block.ts";
 import { ALL, KEPT, LAST, readLook } from "./looks.ts";
 import { rowsOf, type TableRun } from "./rows.ts";
 import { isSectionLine } from "./section-lines.ts";
-import type { Entry } from "./seq.ts";
+import type { Entry, Seq } from "./seq.ts";
 
 /** A note of a few lines, as a table's note runs: more words read as text of its own. */
 export const NOTE_WORDS = 50;
@@ -50,6 +54,24 @@ export function keepOf(
     ...(keptWhole(rows) ? { kept: true as const } : {}),
     ...(isNote(entries[end]) && closes ? { withNext: true as const } : {}),
   };
+}
+
+/**
+ * Whether a ↳ line under one of the table's rows accepts a change of the session's own in the table: a change listed
+ * there for a paragraph deleted before the table (carried) is none of the table's.
+ */
+function acceptsOwn(view: BaseView, attach: Seq["attach"], rows: ReadonlySet<AnchorId>): boolean {
+  const listed = listedUnder(view.base);
+  return attach.some((a) => {
+    const fact = readAttach(a.raw);
+    const row = a.owner !== null && rows.has(a.owner) ? view.base.blocks.get(a.owner) : undefined;
+    if (row === undefined || fact.k !== "pending" || fact.verb !== "accept" || !fact.yours)
+      return false;
+    const words = authorless(a.raw);
+    return listed(row.block).some(
+      (p) => p.carried !== true && authorless(pendingLine(p).slice(2)) === words,
+    );
+  });
 }
 
 /** The row line a table's run ends on before its last, which keeps with the last. */
@@ -97,7 +119,9 @@ export interface TableKeep {
  * table has takes keep with next where it does not keep yet; null where the save leaves the table's rows as they were,
  * or its line's words set its keeps, or it takes out a paragraph of that row or a column. `made`: the changes the
  * table's rows made; a row taken out changes it too. A table an earlier save of the session kept is the agent's to
- * keep or not: a keep taken off its line stays off.
+ * keep or not: a keep taken off its line stays off. A tracked save keeps only inside a new row: a keep on a row the
+ * table has would be no tracked change, which Reject of the save's changes leaves. A save that accepts the session's
+ * own changes under the table's rows (`attach`) changes the table: it keeps it as the direct save does.
  */
 export function lastRowsKeep(
   view: BaseView,
@@ -105,6 +129,7 @@ export function lastRowsKeep(
   run: TableRun,
   head: Entry | undefined,
   made: readonly FolderChange[],
+  attach: Seq["attach"],
 ): TableKeep | null {
   const pen = penOf(run);
   if (run.table === null || pen === undefined || view.keptBefore?.has(run.table) === true)
@@ -122,8 +147,10 @@ export function lastRowsKeep(
     );
     return row === undefined ? null : { table: run.table, blocks, ops: [], row };
   }
+  const accepts = acceptsOwn(view, attach, blocks);
+  if (view.tracked === true && !accepts) return null;
   const gone = base.some((b) => !run.rows.some((e) => e.base?.anchor === b.anchor));
-  if (made.length === 0 && !gone) return null;
+  if (made.length === 0 && !gone && !accepts) return null;
   const line = head?.base?.block.kind === "table" ? head : undefined;
   const shown = line?.base?.line;
   const was = shown?.kind === "fixed" ? (readLook(shown.meta ?? [], true).look?.words ?? []) : [];

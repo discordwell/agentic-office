@@ -136,12 +136,31 @@ class Flattener implements TableHost {
     return this.ordinal;
   }
 
+  /**
+   * A new last paragraph holds the old last one's mark, whose look its w:pPrChange records (revisions/write/blocks.ts
+   * endProps): that change is part of the paragraph break its author inserted before it, decided with it.
+   */
+  private endLook(p: WPara): void {
+    const f = p.markFormat;
+    if (f === null || p.mark !== null || p !== this.story.blocks.at(-1)) return;
+    const at = this.blocks.findLastIndex((b) => b.body.k === "text");
+    const body = this.blocks[at]?.body;
+    if (body?.k !== "text") return;
+    const pending = body.pending.map((x) =>
+      x.kind === "para_mark_insertion" && x.author === (f.author ?? "") && x.date === (f.date ?? "")
+        ? { ...x, parts: [...(x.parts ?? []), pendingOf(f, "").key] }
+        : x,
+    );
+    this.setBody(at, { ...body, pending });
+  }
+
   private paragraph(p: WPara, path: BlockPath, cell: CellContext | null): number[] {
+    this.endLook(p);
     const pres = present(p.pieces, this.wdoc);
     const markPending =
       p.mark === null ? [] : [{ ...pendingOf(p.mark, ""), kind: markKind(p.mark.kind) }];
     if (deletedWhole(p, pres)) {
-      this.carried.push(...pres.pending, ...markPending);
+      this.carry([...pres.pending, ...markPending]);
       return [];
     }
     const ordinal = this.nextOrdinal(cell);
@@ -278,7 +297,7 @@ class Flattener implements TableHost {
   }
 
   carry(pending: readonly RawPending[]): void {
-    this.carried.push(...pending);
+    this.carried.push(...pending.map((p): RawPending => ({ ...p, carried: true })));
   }
 
   setBody(at: number, body: ViewBody): void {

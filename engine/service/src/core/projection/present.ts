@@ -23,6 +23,10 @@ export interface RawPending {
   readonly author: string;
   readonly date: string;
   text: string;
+  /** PendingChange.parts. */
+  readonly parts?: readonly RevisionKey[];
+  /** PendingChange.carried. */
+  readonly carried?: true;
 }
 export interface Presented {
   readonly inline: readonly InlineToken[];

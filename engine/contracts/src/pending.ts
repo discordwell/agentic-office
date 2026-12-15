@@ -15,6 +15,10 @@ export interface PendingChange {
   readonly text: string;
   /** The first revision of the tracked change this one is part of, when that is another. */
   readonly change?: RevisionKey;
+  /** The revisions no line lists that this change holds, so a decision of it decides them too. */
+  readonly parts?: readonly RevisionKey[];
+  /** Listed with this block for a paragraph deleted whole, or a table every row of which is deleted, before it. */
+  readonly carried?: true;
 }
 export interface ProjectedComment {
   readonly key: CommentKey;
@@ -32,6 +36,8 @@ export const PendingChangeSchema: Schema<PendingChange> = z.strictObject({
   yours: z.boolean(),
   text: z.string(),
   change: opt(RevisionKeySchema),
+  parts: opt(z.array(RevisionKeySchema)),
+  carried: opt(z.literal(true)),
 });
 export const ProjectedCommentSchema: Schema<ProjectedComment> = z.strictObject({
   key: CommentKeySchema,

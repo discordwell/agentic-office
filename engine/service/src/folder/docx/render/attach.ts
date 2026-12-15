@@ -8,6 +8,7 @@ import type {
   RowBlock,
   TextBlock,
 } from "@agentic-office/contracts";
+import type { FolderBase } from "@agentic-office/contracts/folder";
 import { pendingLine } from "@agentic-office/contracts/view";
 import type { CommentKey, RevisionKey } from "@agentic-office/types";
 
@@ -69,12 +70,39 @@ export function rowKeys(blocks: readonly ProjectedBlock[]): Set<RevisionKey> {
   return new Set(blocks.flatMap((b) => (b.kind === "row" ? gridChanges(b).map((p) => p.key) : [])));
 }
 
+/** One ↳ line's source: a pending change or a comment. */
+type Under = PendingChange | ProjectedComment;
+const isPending = (u: Under): u is PendingChange => "kind" in u;
+const attachLine = (u: Under): string => ATTACH + (isPending(u) ? pendingLine(u) : commentWords(u));
+
+/** A text block's ↳ lines' sources: its pending changes but those a row lists, then its comments. */
+const textUnder = (b: TextBlock, listed: ReadonlySet<RevisionKey>): Under[] => [
+  ...b.pending.filter((p) => !listed.has(p.key)),
+  ...b.comments,
+];
+
+/** A row's: rows left out before it, its own and its cells' changes, its paragraphs', rows left out after it. */
+function rowUnder(
+  row: RowBlock,
+  byAnchor: ReadonlyMap<string, ProjectedBlock>,
+  listed: ReadonlySet<RevisionKey>,
+): Under[] {
+  const own = new Set(gridChanges(row).map((p) => p.key));
+  const paras = row.cells
+    .flat()
+    .map((a) => byAnchor.get(a))
+    .flatMap((b) => (b !== undefined && "text" in b ? textUnder(b, listed) : []));
+  return [
+    ...row.pending.filter((p) => !own.has(p.key)),
+    ...gridChanges(row),
+    ...paras,
+    ...(row.after ?? []),
+  ];
+}
+
 /** The ↳ lines of a text block: its pending changes but those a row lists, then its comments. */
 export function textAttach(b: TextBlock, listed: ReadonlySet<RevisionKey>): string[] {
-  return [
-    ...b.pending.filter((p) => !listed.has(p.key)).map((p) => ATTACH + pendingLine(p)),
-    ...b.comments.map((c) => ATTACH + commentWords(c)),
-  ];
+  return textUnder(b, listed).map(attachLine);
 }
 
 /** The ↳ lines of a row: rows left out before it, its own and its cells' changes, its paragraphs' lines, rows left out after it. */
@@ -83,16 +111,29 @@ export function rowAttach(
   byAnchor: ReadonlyMap<string, ProjectedBlock>,
   listed: ReadonlySet<RevisionKey>,
 ): string[] {
-  const own = new Set(gridChanges(row).map((p) => p.key));
-  const before = row.pending.filter((p) => !own.has(p.key));
-  const paras = row.cells
-    .flat()
-    .map((a) => byAnchor.get(a))
-    .flatMap((b) => (b !== undefined && "text" in b ? textAttach(b, listed) : []));
-  return [
-    ...before.map((p) => ATTACH + pendingLine(p)),
-    ...gridChanges(row).map((p) => ATTACH + pendingLine(p)),
-    ...paras,
-    ...(row.after ?? []).map((p) => ATTACH + pendingLine(p)),
-  ];
+  return rowUnder(row, byAnchor, listed).map(attachLine);
+}
+
+const listings = new WeakMap<FolderBase, (b: ProjectedBlock) => PendingChange[]>();
+
+/**
+ * The pending changes each block's line lists, in the order of its ↳ lines, for the base a folder was written from. A
+ * turned line names the change at its place here (diff/attach.ts): two lines can read alike, as two new cells'
+ * paragraph marks do.
+ */
+export function listedUnder(base: FolderBase): (b: ProjectedBlock) => PendingChange[] {
+  const hit = listings.get(base);
+  if (hit !== undefined) return hit;
+  const blocks = [...base.blocks.values()].map((b) => b.block);
+  const byAnchor = new Map(blocks.map((b) => [b.anchor as string, b] as const));
+  const listed = rowKeys(blocks);
+  const of = (b: ProjectedBlock): PendingChange[] =>
+    ("text" in b
+      ? textUnder(b, listed)
+      : b.kind === "row"
+        ? rowUnder(b, byAnchor, listed)
+        : []
+    ).filter(isPending);
+  listings.set(base, of);
+  return of;
 }

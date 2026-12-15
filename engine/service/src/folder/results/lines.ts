@@ -172,7 +172,14 @@ function opWords(op: DocOp, receipt: Applied | undefined): string {
   if (op.op === "review_revisions") {
     const mine = op.select.by === "keys" ? new Set<string>(op.select.keys) : null; // reviews share a batch
     const own = (receipt?.decisions ?? []).filter((d) => mine === null || mine.has(d.key));
-    return own.map(decisionLine).join("; ") || `${op.choice}ed`;
+    // A line's change decides its parts too (PendingChange.parts): they are told as going with it.
+    const head = op.select.by === "keys" ? op.select.keys[0] : undefined;
+    const lead = own.find((d) => d.key === head);
+    const told =
+      lead === undefined
+        ? own
+        : [{ ...lead, with: own.flatMap((d) => (d === lead ? d.with : [d.key, ...d.with])) }];
+    return told.map(decisionLine).join("; ") || `${op.choice}ed`;
   }
   if (op.op === "set_paragraph") return spacingWords(op);
   if (op.op === "set_table") return tableWords(op);
