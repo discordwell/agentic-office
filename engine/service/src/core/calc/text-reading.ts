@@ -161,7 +161,8 @@ function namedDate(t: string, cx: ReadContext): Part {
  */
 function dayOrYear(month: number, n: string, cx: ReadContext): Part {
   const v = Number(n);
-  if (n.length <= 2 && v >= 1 && v <= daysIn(cx.year, month)) return serialOf(cx.year, month, v, cx);
+  if (n.length <= 2 && v >= 1 && v <= daysIn(cx.year, month))
+    return serialOf(cx.year, month, v, cx);
   if ((v === 0 || v >= 32) && n.length !== 3) return serialOf(twoDigitYear(n), month, 1, cx);
   return "unknown";
 }
