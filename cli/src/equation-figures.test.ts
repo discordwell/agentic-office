@@ -1,7 +1,8 @@
 // An equation's line shows what the equation says in Word's linear form, and a save writes a changed figure, symbol
-// or word into the equation in place: its fractions, scripts and run looks kept, directly or tracked. A change the
-// form cannot say (a sign deleted, a new fraction or script) is refused with what to write instead, and leaves the
-// equation as it was. An equation the line shows unchanged is byte for byte as it was.
+// or word into the equation in place: its fractions, scripts and run looks kept, directly or tracked. A new structure
+// (a sign deleted, a new fraction or script) writes the equation anew in its place; a form a line cannot write is
+// refused with what to write instead, and leaves the equation as it was. An equation the line shows unchanged is byte
+// for byte as it was.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies, reopenedLines } from "./testing/files.ts";
@@ -123,21 +124,28 @@ describe("an equation's line", () => {
     ["a sign deleted", "(12 × 25)/(1000 (mm/m))", "12 × 25/1000 (mm/m)"],
     ["a new fraction typed", "= 0.30 m³", "= 0.30 m³ + (1)/(2)"],
     ["a new script typed", "(A × r)", "(A_r × r)"],
-    ["a part of a fraction emptied", "(A × r)/(1000)", "()/(1000)"],
   ])(
-    "refuses %s, names what to write instead, and leaves the equation as it was",
+    "writes the equation anew in its place when %s, as its line shows it",
     async (_how, from, to) => {
       const file = barrel();
-      const was = mainXml(file);
       const said = await saved(file, from, to);
-      expect(said.text).toContain("was not written");
-      expect(said.text).toContain("write the working as words in its place");
+      expect(said.exit, said.text).toBe(0);
       const xml = mainXml(file);
-      expect(xml).toContain(FLOW);
-      expect(xml).toBe(was);
-      expect((await reopenedLines(file)).map(words)).toContain(token(FLOW_FORM));
+      expect(xml).not.toContain(FLOW);
+      expect(xml).toContain(VOLUME);
+      expect((await reopenedLines(file)).map(words)).toContain(token(FLOW_FORM.replace(from, to)));
     },
   );
+
+  it("refuses a part of a fraction emptied, names what a line writes, and leaves the equation as it was", async () => {
+    const file = barrel();
+    const was = mainXml(file);
+    const said = await saved(file, "(A × r)/(1000)", "()/(1000)");
+    expect(said.text).toContain("was not written: a fraction's part is empty");
+    expect(said.text).toContain("write the working as words");
+    expect(mainXml(file)).toBe(was);
+    expect((await reopenedLines(file)).map(words)).toContain(token(FLOW_FORM));
+  });
 
   it("is named in the receipt when the save replaced a figure in the text that the equation still shows", async () => {
     const STALE =
