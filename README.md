@@ -30,11 +30,12 @@ written whole; any other save adds one revision.
 | `ao save <file> [--track] [--author <n>] [--close]` | Writes the folder's edits into the file, and prints the receipt.                                            |
 | `ao new <file> [--like <other.docx>]`               | Makes a new `.docx`, `.xlsx` or `.pptx`, and lays it out as `open` does.                                    |
 | `ao undo <file>`                                    | Puts the file back as it was before the folder's last save.                                                 |
+| `ao bring <file.docx> <copy.docx>...`               | Brings other copies' tracked changes and comments into a Word file, each under its own author and date.     |
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed.                   |
 | `ao find <file.pptx> <words>`                       | Names every place a deck holds the words, its charts' data and properties too.                              |
 | `ao close <file> [--discard]`                       | Removes the folder. It refuses while the folder holds edits that no save took.                              |
 | `ao pending [--session <id>] [--saving]`            | Names each document the session worked on that `ao` saves now, or whose folder holds unsaved edits.         |
-| `ao mcp`                                            | Serves `open`, `new`, `save`, `undo`, `look`, `find` and `close` as MCP tools on standard input and output. |
+| `ao mcp`                                            | Serves `open`, `new`, `save`, `undo`, `bring`, `look`, `find` and `close` as MCP tools on stdin and stdout. |
 
 `ao` with no arguments prints every option.
 

@@ -21,6 +21,7 @@ import { aoLook, WHOLE } from "./look.ts";
 import { pdfLook } from "./pdf/look.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
+import { aoBring } from "./bring.ts";
 import { aoNew } from "./new.ts";
 import { aoPending } from "./pending.ts";
 import { savedWhole } from "./save-whole.ts";
@@ -40,6 +41,7 @@ export const USAGE: string = [
   "       ao new <file.xlsx>                                    make a new workbook of one empty sheet, and lay it out as open does",
   "       ao new <file.pptx>                                    make a new deck from ao's starter, and lay it out as open does",
   "       ao undo <file>                                       put a file back as it was before its folder's last save, and lay the folder out again",
+  "       ao bring <file.docx> <copy.docx>...                  bring other copies' tracked changes and comments into a Word file, each under its own author and date, and print the receipt",
   "       ao look <file> [--out <dir>] [--pages <3-5>]        draw its pages as PNG files: a PDF always, with each field's anchor; a Word file, a workbook or a deck where LibreOffice is installed",
   "       ao look <file.xlsx> [--sheet <name>] [--range <A1:H40>] [--pages <3-5>] [--zoom <2>]  a workbook's one sheet, one cell range of it alone, some pages, or larger images; it says how each sheet prints",
   '       ao look <file.pptx> [--pages <3-5>] [--zoom <2>] [--range "x 1 y 5 w 4 h 2"]  some slides, a hidden one too, larger, or one region of each in inches',
@@ -115,6 +117,10 @@ export async function runAo(
     return /\.pptx$/iu.test(file)
       ? deckFind(file, rest.join(" "))
       : { exit: 2, text: `ao find: it searches a deck, and ${file} is not one` };
+  if (verb === "bring")
+    return file !== undefined && rest.length > 0 && given.length === 0
+      ? withStore(verb, file, () => aoBring(file, rest), env)
+      : usage;
   if (verb === "pending")
     return file === undefined && given.every((f) => f === "saving" || f === "session")
       ? aoPending(
@@ -155,7 +161,7 @@ export async function runAo(
 }
 
 /** The verbs that make a file one of the command's Claude Code session's (sessions.ts). */
-const WORKS = new Set(["open", "save", "undo"]);
+const WORKS = new Set(["open", "save", "undo", "bring"]);
 
 /**
  * One verb on a file that may stand for a file of a store the host supplies: the host learns the path, the working
@@ -181,7 +187,7 @@ export async function withStore(
     said =
       verb === "save"
         ? await marked(abs, verb, () => savedWhole(abs, work))
-        : verb === "undo"
+        : verb === "undo" || verb === "bring"
           ? await marked(abs, verb, work)
           : await work();
   } catch (error) {

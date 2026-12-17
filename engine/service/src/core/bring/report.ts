@@ -1,0 +1,77 @@
+// What a bring did, for its receipt: what each copy's authors brought, each thing not brought as it stood and why,
+// and what the file then holds. Words are the receipt's (service/ao/bring.ts); this is the data.
+
+/** A change as the receipt names it: its copy, its author, and the words it deletes and types. */
+export interface ChangeSaid {
+  readonly copy: number;
+  readonly author: string;
+  readonly deleted: string;
+  readonly inserted: string;
+}
+
+export type Left =
+  /** The copy changed a paragraph without tracking: the file's words and the copy's, both with tracked changes rejected. */
+  | {
+      readonly k: "untracked";
+      readonly copy: number;
+      readonly file: string;
+      readonly theirs: string;
+    }
+  /** A paragraph the copy lacks, or one only the copy has, with no tracked change saying so. */
+  | { readonly k: "only_file" | "only_copy"; readonly copy: number; readonly text: string }
+  /** Two copies' changes, or a copy's and the file's own pending change: see clash.ts. */
+  | {
+      readonly k: "same" | "beside" | "clash" | "pending";
+      readonly change: ChangeSaid;
+      readonly other: ChangeSaid | null;
+      readonly where: string;
+    }
+  /** The copy does not hold a pending change or a comment of the file's as the file does. */
+  | {
+      readonly k: "taken_back";
+      readonly copy: number;
+      readonly what: string;
+      readonly where: string;
+    }
+  /** A change with something ao cannot carry across: a picture, link or container the copy added. */
+  | { readonly k: "unsupported"; readonly change: ChangeSaid; readonly where: string }
+  /** A tracked formatting change (w:rPrChange, w:pPrChange) to words or a paragraph the file has. */
+  | { readonly k: "format"; readonly copy: number; readonly author: string; readonly where: string }
+  /** Tracked changes in a part the bring does not read: a header, footer or note. */
+  | { readonly k: "part"; readonly copy: number; readonly part: string; readonly count: number }
+  /** A comment not brought: its marks are not in what was brought, it is another copy's same one, or its thread is not. */
+  | {
+      readonly k: "comment";
+      readonly copy: number;
+      readonly author: string;
+      readonly text: string;
+      readonly why: "unplaced" | "same" | "thread";
+    }
+  /** A table row a copy inserts or deletes that the bring leaves: another copy's same one, or one naming a part. */
+  | {
+      readonly k: "row";
+      readonly copy: number;
+      readonly author: string;
+      readonly text: string;
+      readonly why: "same" | "unsupported";
+    }
+  /** A table the copy inserts whole, tracked, which the bring does not carry. */
+  | { readonly k: "new_table"; readonly copy: number }
+  /** Too few of the copy's paragraphs line up with the file's for it to be the same document. */
+  | { readonly k: "other_document"; readonly copy: number };
+
+export interface Count {
+  readonly copy: number;
+  readonly author: string;
+  readonly changes: number;
+  readonly comments: number;
+}
+
+export interface BringReport {
+  readonly copies: readonly string[];
+  readonly counts: readonly Count[];
+  readonly left: readonly Left[];
+  /** The file's pending changes after, by author, and its comments. */
+  readonly pending: readonly { readonly author: string; readonly n: number }[];
+  readonly comments: number;
+}

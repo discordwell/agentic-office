@@ -1,0 +1,177 @@
+// The bring's own check, made with ao's review (revisions/write/review.ts) and compare (core/compare), not with the
+// bring's code: rejecting every revision it brought gives the file, in the accepted view and with every revision
+// rejected, and the file's comments keep their words; for each copy, rejecting the other copies' brought revisions
+// gives that copy's accepted text in each paragraph the receipt names nothing in for it, and each comment it brought
+// quotes what it quotes in the copy. The first failure is returned in words; null when it holds.
+import type { DocState, OpenDocument } from "@agentic-office/contracts";
+import type { RevisionKey } from "@agentic-office/types";
+import { counter } from "../anchors/counter.ts";
+import { mintInitialAnchors } from "../anchors/index.ts";
+import { compareDocs } from "../compare/compare.ts";
+import { viewOf } from "../projection/view.ts";
+import { revisionsOf } from "../revisions/registry/index.ts";
+import { decideRevisions } from "../revisions/write/review.ts";
+import { isDeletion, type Atom } from "./atoms.ts";
+import { bodyOf, rejectedKeys, type Body, type Group } from "./blocks.ts";
+import type { Brought } from "./comments.ts";
+import { rowsAgree } from "./rows.ts";
+
+export interface CheckInput {
+  /** The w:id of each revision element the bring wrote, to the copy it came from. */
+  readonly ids: ReadonlyMap<number, number>;
+  /** Per copy: the file's unit index to the copy's. */
+  readonly pairs: readonly ReadonlyMap<number, number>[];
+  /** "copy:unit" of each unit a receipt line names for that copy. */
+  readonly excused: ReadonlySet<string>;
+  readonly comments: readonly Brought[];
+}
+
+const state = (doc: OpenDocument): DocState => ({
+  doc,
+  anchors: mintInitialAnchors(doc, counter()),
+});
+
+/** The revisions of `doc` whose copy `keep` does not hold: those of the bring when `keep` is null. */
+function keysOf(
+  doc: OpenDocument,
+  ids: ReadonlyMap<number, number>,
+  keep: (owner: number | undefined) => boolean,
+): RevisionKey[] {
+  return revisionsOf(doc).entries.flatMap((e) =>
+    keep(ids.get(Number(e.key.slice(4)))) ? [e.key] : [],
+  );
+}
+
+function rejected(doc: OpenDocument, keys: readonly RevisionKey[]): OpenDocument | string {
+  if (keys.length === 0) return doc;
+  const d = decideRevisions(state(doc), keys, "reject");
+  return d.ok ? d.state.doc : `ao's review cannot reject ${d.key} (${d.shape})`;
+}
+
+/** True when compare finds no change between the two but in the comments' own text, which no revision holds. */
+function same(a: OpenDocument, b: OpenDocument): boolean {
+  const r = compareDocs({ doc: a, anchors: null }, { doc: b, anchors: null });
+  return r.ok && r.list.changes.every((c) => c.scope === "cmt");
+}
+
+/** Each comment's quote, by id. */
+function quotes(doc: OpenDocument): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const s of viewOf(doc).stories)
+    for (const b of s.blocks)
+      if (b.body.k === "text") for (const c of b.body.comments) out.set(c.id, c.quote);
+  return out;
+}
+
+/** A group as Accept All leaves it: its words, a paragraph's end where its mark stays, and a joined last mark. */
+function accepted(g: Group): string {
+  const words = g.atoms
+    .filter((a: Atom) => !a.chain.some(isDeletion))
+    .map((a) =>
+      a.k === "char" ? (a.code ? "" : a.ch) : a.k === "item" ? a.key : a.k === "split" ? "¶" : "",
+    )
+    .join("");
+  const mark = g.paras.at(-1)?.mark?.kind;
+  return mark === "del" || mark === "moveFrom" ? `${words}⏎` : words;
+}
+
+function fileAgain(
+  file: OpenDocument,
+  merged: OpenDocument,
+  ids: ReadonlyMap<number, number>,
+): string | null {
+  const m0 = rejected(
+    merged,
+    keysOf(merged, ids, (o) => o !== undefined),
+  );
+  if (typeof m0 === "string") return m0;
+  if (!same(m0, file)) return "rejecting every change it brought does not give the file back";
+  const all = (doc: OpenDocument) =>
+    rejected(
+      doc,
+      keysOf(doc, new Map(), () => true),
+    );
+  const [a, b] = [all(m0), all(file)];
+  if (typeof a === "string") return a;
+  if (typeof b === "string") return b;
+  if (!same(a, b)) return "with every change rejected, the file and the result differ";
+  const was = quotes(file);
+  const now = quotes(m0);
+  for (const [id, quote] of was)
+    if (now.get(id) !== quote) return `the file's comment ${id} no longer quotes "${quote}"`;
+  return null;
+}
+
+function copyAgain(
+  k: number,
+  copy: Body,
+  mine: Body,
+  input: CheckInput,
+  copyDoc: OpenDocument,
+  mineDoc: OpenDocument,
+  file: Body,
+): string | null {
+  const pairs = input.pairs[k] ?? new Map<number, number>();
+  for (const u of file.units) {
+    const at = mine.units[u.index];
+    const cu = copy.units[pairs.get(u.index) ?? -1];
+    if (
+      (u.cls === "row" || u.cls === "table") &&
+      at !== undefined &&
+      cu?.cls === u.cls &&
+      !input.excused.has(`${k}:${u.index}`)
+    )
+      if (!rowsAgree(mine, at, copy, cu))
+        return `${copy.name}'s row changes alone do not give its rows at "${u.text.slice(0, 40)}"`;
+    if (u.cls !== "text" || at?.group == null || u.group === null) continue;
+    if (rejectedKeys(at.group.atoms).join("\u0000") !== rejectedKeys(u.group.atoms).join("\u0000"))
+      return `rejecting the other copies' changes does not give the file's words in "${u.text.slice(0, 40)}"`;
+    const c = copy.units[pairs.get(u.index) ?? -1];
+    if (c?.group == null || input.excused.has(`${k}:${u.index}`)) continue;
+    if (accepted(at.group) !== accepted(c.group))
+      return `${copy.name}'s changes alone do not give its words in "${u.text.slice(0, 40)}": "${accepted(at.group).slice(0, 60)}" for "${accepted(c.group).slice(0, 60)}"`;
+  }
+  const theirs = quotes(copyDoc);
+  const ours = quotes(mineDoc);
+  const excusedText = file.units
+    .filter((u) => input.excused.has(`${k}:${u.index}`))
+    .map((u) => copy.units[pairs.get(u.index) ?? -1]?.group)
+    .flatMap((g) => (g == null ? [] : [accepted(g)]));
+  for (const b of input.comments) {
+    if (b.copy !== k) continue;
+    const q = theirs.get(b.from.id) ?? "";
+    if (ours.get(b.id) !== q && !excusedText.some((t) => t.includes(q)))
+      return `the comment "${b.text.slice(0, 40)}" does not quote "${q}" as in ${copy.name}`;
+  }
+  return null;
+}
+
+/** Why the merged file is not right, or null. `copies` in the order given. */
+export function checked(
+  file: OpenDocument,
+  merged: OpenDocument,
+  copies: readonly { readonly name: string; readonly doc: OpenDocument }[],
+  input: CheckInput,
+): string | null {
+  const back = fileAgain(file, merged, input.ids);
+  if (back !== null) return back;
+  const fileBody = bodyOf("file", file, "f");
+  for (const [k, c] of copies.entries()) {
+    const mine = rejected(
+      merged,
+      keysOf(merged, input.ids, (o) => o !== undefined && o !== k),
+    );
+    if (typeof mine === "string") return mine;
+    const problem = copyAgain(
+      k,
+      bodyOf(c.name, c.doc, `c${k}`),
+      bodyOf("mine", mine, "m"),
+      input,
+      c.doc,
+      mine,
+      fileBody,
+    );
+    if (problem !== null) return problem;
+  }
+  return null;
+}

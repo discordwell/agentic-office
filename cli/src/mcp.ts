@@ -1,10 +1,11 @@
 // ao mcp: a stdio MCP server over the files a client names, in one process. new, open, save, undo, look and close
-// serve a Word file's, a workbook's, a deck's and a PDF's folder as the command line does, with its switches, and find
-// searches a deck; look and a deck's save answer with their drawings as images (carried.ts). Opening a file adds no
+// serve a Word file's, a workbook's, a deck's and a PDF's folder as the command line does, with its switches, find
+// searches a deck, and bring brings other copies' changes into a Word file; look and a deck's save answer with their drawings as images (carried.ts). Opening a file adds no
 // tool: the list is fixed.
 import { toJsonSchema } from "@agentic-office/tools";
 import { serveMcp, type McpAnswer, type McpService, type McpTool } from "@agentic-office/tools/mcp";
 import { z } from "zod";
+import { aoBring } from "./bring.ts";
 import { ANSWER_IMAGES, answerOf } from "./carried.ts";
 import { deckFind } from "./deck/find.ts";
 import { deckLook } from "./deck/look.ts";
@@ -65,6 +66,10 @@ const NewInput = z.strictObject({
 const ASKED_TEXT =
   "`track`: a Word file's edits are tracked though the file does not track changes; `author`: the name its tracked changes carry, and a PDF's new notes.";
 const FindInput = z.strictObject({ path: z.string().min(1), words: z.string().min(1) });
+const BringInput = z.strictObject({
+  path: z.string().min(1),
+  copies: z.array(z.string().min(1)).min(1),
+});
 
 const FILE_TOOLS: readonly McpTool[] = [
   {
@@ -87,6 +92,12 @@ const FILE_TOOLS: readonly McpTool[] = [
     description:
       "Put a file back as it was before its folder's last save, and lay the folder out again from it; each call takes back one more save.",
     inputSchema: toJsonSchema(PathInput),
+  },
+  {
+    name: "bring",
+    description:
+      "Bring the tracked changes and comments of other copies of a Word file (`copies`, paths of .docx files) into the file at `path`, each under its own author and date as its copy has it, and get the receipt: what each copy brought, each change not brought as it stood (a clash, the same change twice, a change made without tracking) and why, and the folder laid out again. Refused while the folder holds edits no save took; undo takes it back.",
+    inputSchema: toJsonSchema(BringInput),
   },
   {
     name: "look",
@@ -112,8 +123,17 @@ const said = answerOf;
 const isPdf = (path: string): boolean => /\.pdf$/iu.test(path);
 const isDeck = (path: string): boolean => /\.pptx$/iu.test(path);
 const isBook = (path: string): boolean => /\.xls[xm]$/iu.test(path);
-type FileVerb = "open" | "new" | "save" | "undo" | "look" | "find" | "close";
-const FILE_VERBS = new Set<string>(["open", "new", "save", "undo", "look", "find", "close"]);
+type FileVerb = "open" | "new" | "save" | "undo" | "bring" | "look" | "find" | "close";
+const FILE_VERBS = new Set<string>([
+  "open",
+  "new",
+  "save",
+  "undo",
+  "bring",
+  "look",
+  "find",
+  "close",
+]);
 const isFileVerb = (name: string): name is FileVerb => FILE_VERBS.has(name);
 
 const answer = (text: string): McpAnswer => ({ text, isError: true });
@@ -202,6 +222,12 @@ export function aoServer(env: NodeJS.ProcessEnv): AoServer {
   ): Promise<McpAnswer> => {
     if (name === "close") return closeFile(args);
     if (name === "look") return lookAt(args);
+    if (name === "bring") {
+      const bring = z.safeParse(BringInput, args);
+      return bring.success
+        ? said(await aoBring(bring.data.path, bring.data.copies))
+        : answer("ao: bring takes path and copies, the paths of the other copies");
+    }
     if (name === "open") {
       const opened = z.safeParse(OpenInput, args);
       return opened.success

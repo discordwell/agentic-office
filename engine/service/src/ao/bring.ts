@@ -1,0 +1,92 @@
+// The receipt of ao bring: what each copy's authors brought, a line for each thing not brought as it stood and why,
+// then what the file holds and what the bring checked. The data is the core's (core/bring/report.ts).
+import type { BringReport, ChangeSaid, Left } from "../core/index.ts";
+
+const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+const q = (s: string): string => `"${s.length <= 60 ? s : `${s.slice(0, 59).trimEnd()}…`}"`;
+
+/** What a change does, in a reader's words. */
+function did(c: ChangeSaid): string {
+  if (c.deleted !== "" && c.inserted !== "")
+    return `replaced ${q(c.deleted)} with ${q(c.inserted)}`;
+  return c.deleted !== "" ? `deleted ${q(c.deleted)}` : `typed ${q(c.inserted)}`;
+}
+
+function line(l: Left, copy: (k: number) => string): string {
+  switch (l.k) {
+    case "untracked":
+      return `${copy(l.copy)} changed ${q(l.file)} without tracking, to ${q(l.theirs)}: left as the file has it, with none of that copy's changes to it.`;
+    case "only_file":
+      return `${copy(l.copy)} lacks ${q(l.text)}, and no tracked change deletes it: left as the file has it.`;
+    case "only_copy":
+      return `${copy(l.copy)} holds ${q(l.text)}, which the file lacks, and no tracked change inserts it: not brought.`;
+    case "same":
+      return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) made the same change as ${l.other?.author ?? "another"}: brought once, under ${l.other?.author ?? "the first"}.`;
+    case "beside":
+      return l.change.deleted !== "" && l.other !== null
+        ? `In ${q(l.where)}, ${l.other.author} and ${l.change.author} both replaced ${q(l.change.deleted)}, with ${q(l.other.inserted)} and ${q(l.change.inserted)}: both insertions are pending side by side, the deletion under ${l.other.author}. Accept one and reject the other.`
+        : `In ${q(l.where)}, ${l.other?.author ?? "another"} typed ${q(l.other?.inserted ?? "")} and ${l.change.author} typed ${q(l.change.inserted)} at one place: both are pending side by side. Keep one or both.`;
+    case "clash":
+      return `Clash in ${q(l.where)}: ${l.other?.author ?? "another"} ${l.other === null ? "changed it" : did(l.other)}, and ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)}. ${l.other?.author ?? "The first"}'s is brought; ${l.change.author}'s is left out: raise it in a comment if it matters.`;
+    case "pending":
+      return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)} where the file's own pending change is: left out, so neither is written over the other.`;
+    case "taken_back":
+      return `${copy(l.copy)} does not hold ${l.what} in ${q(l.where)} as the file does: the file's stays.`;
+    case "unsupported":
+      return `In ${q(l.where)}, ${l.change.author}'s change (${did(l.change)}) holds a picture, link, note or field that ao does not carry from one file to another: not brought.`;
+    case "format":
+      return `In ${q(l.where)}, ${l.author} (${copy(l.copy)}) changed the formatting, tracked, which ao bring does not carry: not brought.`;
+    case "part":
+      return `${copy(l.copy)} holds ${plural(l.count, "tracked change")} in ${l.part}, which ao bring does not read: not brought.`;
+    case "comment":
+      return l.why === "same"
+        ? `${l.author}'s comment ${q(l.text)} is in ${copy(l.copy)} and an earlier copy: brought once.`
+        : l.why === "thread"
+          ? `${l.author}'s reply ${q(l.text)} (${copy(l.copy)}) answers a comment that is not brought: not brought.`
+          : `${l.author}'s comment ${q(l.text)} (${copy(l.copy)}) sits on words that are not brought: not brought.`;
+    case "row":
+      return l.why === "same"
+        ? `${l.author} (${copy(l.copy)}) made the same row change to ${q(l.text)} as an earlier copy: brought once.`
+        : `${l.author}'s new row ${q(l.text)} (${copy(l.copy)}) holds a picture, link or field that ao does not carry from one file to another: not brought.`;
+    case "new_table":
+      return `${copy(l.copy)} inserts a whole table, tracked, which ao bring does not carry: not brought.`;
+    case "other_document":
+      return `${copy(l.copy)} is not a copy of this document: too few of its paragraphs line up with the file's. Nothing of it is brought.`;
+  }
+}
+
+/** What became of the bring: written, nothing to bring, or refused by its own check. */
+export type Brought = "written" | "nothing" | "refused";
+
+const HEAD: Readonly<Record<Brought, string>> = {
+  written: "Brought into",
+  nothing: "Nothing to bring into",
+  refused: "Not brought into",
+};
+
+/** The receipt. */
+export function bringReceipt(name: string, r: BringReport, done: Brought): string {
+  const written = done === "written";
+  const copy = (k: number): string => r.copies[k] ?? `copy ${k + 1}`;
+  const per = r.copies.map((c, k) => {
+    const mine = r.counts.filter((x) => x.copy === k && (x.changes > 0 || x.comments > 0));
+    const said = mine.map(
+      (x) => `${x.author} ${plural(x.changes, "change")}, ${plural(x.comments, "comment")}`,
+    );
+    return `- ${c}: ${said.length === 0 ? "nothing new" : said.join("; ")}`;
+  });
+  const left = r.left.map((l) => `- ${line(l, copy)}`);
+  const total = r.pending.reduce((n, p) => n + p.n, 0);
+  const by = r.pending.map((p) => `${p.author || "no author"} ${p.n}`).join(", ");
+  return [
+    `${HEAD[done]} ${name} from ${r.copies.length} ${r.copies.length === 1 ? "copy" : "copies"}:`,
+    ...per,
+    ...(left.length === 0 ? [] : ["Not brought as it stood:", ...left]),
+    `${name} now holds ${plural(total, "pending change")}${total === 0 ? "" : ` (${by})`} and ${plural(r.comments, "comment")}.`,
+    ...(written
+      ? [
+          "Checked before writing: rejecting every brought change gives the file as it was, and each copy's changes alone give that copy's text, but where a line above says otherwise.",
+        ]
+      : []),
+  ].join("\n");
+}

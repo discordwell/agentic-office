@@ -44,6 +44,8 @@ export interface NewComment {
   /** The paraId of the comment it replies to. */
   readonly parent: string | null;
   readonly done: boolean;
+  /** Its w:comment element whole, as another copy of the document holds it with new ids (core/bring); else made. */
+  readonly xml?: string;
 }
 /** A comment of the base whose done flag is set, or that gains the paraId it lacked. */
 export interface MarkedComment {
@@ -79,6 +81,7 @@ function prefixes(n: Named | null, at: number): (p: Prefix) => { p: string; decl
 }
 
 function commentXml(c: NewComment, ns: ReturnType<typeof prefixes>, look: CommentLook): string {
+  if (c.xml !== undefined) return c.xml;
   const w = ns("w");
   const w14 = ns("w14");
   const el = (local: string): string => `${w.p}:${local}`;

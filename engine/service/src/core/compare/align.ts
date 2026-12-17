@@ -2,7 +2,13 @@
 // blocks whose content is unique on both sides form a spine in order; each gap between spine pairs fills in order
 // from both ends, and the rest pair by similarity. What stays unpaired is inserted or deleted. Blocks pair only with
 // blocks of their class and depth.
-import type { Item } from "./sides.ts";
+import type { Item as SideItem } from "./sides.ts";
+
+/** What the alignment reads of a block, so the bring's blocks (core/bring) align as the compare's do. */
+export type Item = Pick<
+  SideItem,
+  "index" | "anchor" | "cls" | "nested" | "text" | "key" | "row" | "column"
+>;
 
 /** a's item index to b's. */
 export type Pairs = Map<number, number>;
