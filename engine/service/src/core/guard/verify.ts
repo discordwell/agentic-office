@@ -253,7 +253,8 @@ export function verifyEffect(
         what: "block_unexpected",
         detail: `a block the write did not declare reads ${JSON.stringify(textOf(block))}`,
       });
-  out.push(...commentDiffs(b, a, effect));
+  const deleted = new Set(effect.deleted.map((d) => d.anchor));
+  out.push(...commentDiffs(b, a, effect, new Set([...deleted, ...under(b, deleted)])));
   out.push(...widthDiffs(b, a, effect, tableOf(a)));
   for (const e of reopened.anchors.entries)
     if (!got.has(e.anchor) && !want.has(e.anchor))

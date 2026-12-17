@@ -18,7 +18,7 @@ import {
   type LineAt,
   type SaveReport,
 } from "@agentic-office/contracts/folder";
-import { threadMovedText, writtenAs } from "@agentic-office/contracts/results";
+import { commentTakenText, threadMovedText, writtenAs } from "@agentic-office/contracts/results";
 import { plural } from "@agentic-office/contracts/view";
 import { folderReason } from "./refusal.ts";
 import { saidOnce, where } from "./taken.ts";
@@ -129,7 +129,8 @@ function facesKept(notes: readonly FolderNote[]): string[] {
 /**
  * A note in ao's words: an emptied paragraph says the reason that holds wherever it is; fields left with old numbers
  * leave out the table of contents, which ao's save brings to the headings after (its own line says so), or which the
- * guide says it leaves as it is; a comment's range taken in to a kept word names the line that lists the comment.
+ * guide says it leaves as it is; a comment's range taken in to a kept word, or a comment taken with its words, names
+ * the line that lists the comment.
  */
 function noteText(n: ReceiptNote, lineOf: LineOfAnchor): string | null {
   if (n.note === "paragraph_emptied")
@@ -138,6 +139,13 @@ function noteText(n: ReceiptNote, lineOf: LineOfAnchor): string | null {
     const at = lineOf(n.anchor);
     const quote = n.quote === undefined ? {} : { quote: cut(n.quote) };
     return threadMovedText({ ...n, ...quote }, at === null ? `{${n.anchor}}` : lineRef(at));
+  }
+  if (n.note === "comment_taken") {
+    const at = lineOf(n.anchor);
+    return commentTakenText(
+      { ...n, words: cut(n.words) },
+      at === null ? `{${n.anchor}}` : lineRef(at),
+    );
   }
   if (n.note !== "fields_left") return folderLookText(n);
   const fields = n.fields.filter((f) => f !== "the table of contents");

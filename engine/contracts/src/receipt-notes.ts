@@ -91,6 +91,17 @@ export type ReceiptNote =
       readonly ends?: true;
       readonly quote?: string;
     }
+  /**
+   * A thread no write deleted went with its mark, as Word deletes a comment with it: `by` "accept", an accepted
+   * deletion held its mark; "reject", a rejected insertion; "delete", words this write deleted directly. `anchor`: the
+   * block whose line listed it, a cell paragraph's row; `words`: the comment's text.
+   */
+  | {
+      readonly note: "comment_taken";
+      readonly anchor: AnchorId;
+      readonly words: string;
+      readonly by: "accept" | "reject" | "delete";
+    }
   /** An accepted workbook claim of a range gave no value for these cells, so they were not checked. */
   | { readonly note: "claim_cells_unchecked"; readonly anchor: string; readonly cells: string }
   /** A paragraph style's spacing changed, which its paragraphs follow; written directly, as Word tracks no style. */
@@ -254,6 +265,12 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     words: z.string(),
     ends: opt(z.literal(true)),
     quote: opt(z.string()),
+  }),
+  z.strictObject({
+    note: z.literal("comment_taken"),
+    anchor: AnchorIdSchema,
+    words: z.string(),
+    by: z.enum(["accept", "reject", "delete"]),
   }),
   z.strictObject({ note: z.literal("item_renumbered"), anchor: AnchorIdSchema, label: z.string() }),
   z.strictObject({

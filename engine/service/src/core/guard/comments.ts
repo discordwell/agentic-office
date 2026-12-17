@@ -8,15 +8,17 @@ import {
   listedSets,
   listedUnder,
   movable,
+  PENDING,
   rootOf,
   struckMarks,
   threadOf,
 } from "../comments/threads.ts";
 
 /**
- * The comments the guard does not place: those threads.ts `movable` names, and those an acceptance took with their
- * mark (struckMarks), whose own paragraphs it declares deleted (ops/apply.ts takenComments). A comment whose mark no
- * deletion held stays placed, so one Accept loses is caught.
+ * The comments the guard does not place: those threads.ts `movable` names, and those a decision took with their mark
+ * (an accepted deletion or a rejected insertion held it), whose own paragraphs it declares deleted (ops/apply.ts
+ * takenComments, ops/review.ts). A comment whose mark no pending change held stays placed, so one a decision loses is
+ * caught.
  */
 function loosed(bound: BoundDoc, deleted: ReadonlySet<AnchorId>): Set<string> {
   const out = movable(bound, deleted);
@@ -27,7 +29,7 @@ function loosed(bound: BoundDoc, deleted: ReadonlySet<AnchorId>): Set<string> {
       if (b.source.k === "p" && b.scope === "cmt" && anchor !== undefined && deleted.has(anchor))
         taken.add(b.source.para.at);
     });
-  const struck = struckMarks(bound.view.wdoc);
+  const struck = struckMarks(bound.view.wdoc, PENDING);
   for (const c of bound.view.wdoc.comments.values())
     if (struck.has(c.id) && c.blocks.some((p) => taken.has(p.at))) out.add(c.id);
   return out;
@@ -64,10 +66,17 @@ function expected(
   return new Map([...out].map(([a, ids]) => [a, ids.sort().join(" ")]));
 }
 
-export function commentDiffs(before: BoundDoc, after: BoundDoc, effect: OpEffect): EffectDiff[] {
-  // A deleted block's comments stay in the file with their range, listed under no block, or, where the deletion is
-  // tracked, under the block that lists it (projection/flatten.ts).
-  const deleted = new Set(effect.deleted.map((d) => d.anchor));
+/**
+ * `deleted`: the blocks the effect deletes and those under them, a row's cells and their paragraphs, a table's rows. A
+ * deleted block's comments stay in the file with their range, listed under no block, or, where the deletion is
+ * tracked, under the block that lists it (projection/flatten.ts).
+ */
+export function commentDiffs(
+  before: BoundDoc,
+  after: BoundDoc,
+  effect: OpEffect,
+  deleted: ReadonlySet<AnchorId>,
+): EffectDiff[] {
   const loose = loosed(before, deleted);
   const want = expected(before, after, effect, loose);
   const declared = new Set(effect.comments.map((c) => c.on));

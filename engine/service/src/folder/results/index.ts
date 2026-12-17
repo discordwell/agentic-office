@@ -186,8 +186,8 @@ function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly L
 
 /**
  * The receipt notes a folder save says, each a thing the save did that no line asked for: the look the core gave what
- * it wrote, stale fields, a definition written directly, atoms a format kept, and a comment's range taken in to kept
- * words so that Word shows it.
+ * it wrote, stale fields, a definition written directly, atoms a format kept, a comment's range taken in to kept
+ * words so that Word shows it, and a comment that went with the words it sat on.
  */
 const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
   "table_look",
@@ -199,6 +199,7 @@ const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
   "definition_added",
   "atoms_unformatted",
   "thread_moved",
+  "comment_taken",
 ]);
 const looksOf = (receipts: readonly Applied[]): ReceiptNote[] =>
   receipts.flatMap((x) => x.notes.filter((n) => LOOKS.has(n.note)));

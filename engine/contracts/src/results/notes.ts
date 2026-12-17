@@ -78,6 +78,21 @@ export const threadMovedText = (
     ? `note: the thread in ${where} was on deleted words only, which Word does not show, so it now ${n.ends === true ? "ends" : "starts"} at the kept words "${n.words}"`
     : `note: ${where}: the comment on "${n.quote}" also takes in the kept word "${n.words}", as Word shows no comment on deleted words alone`;
 
+const TAKEN = {
+  accept: ["the deletion", "accepting a deletion removes its comments", " before the accept"],
+  reject: ["the insertion", "rejecting an insertion removes its comments", " before the reject"],
+  delete: ["the words", "deleting words removes their comments", ""],
+} as const;
+
+/** A thread that went with its mark, as Word deletes a comment with it; `where` names the line that listed it. */
+export const commentTakenText = (
+  n: Extract<ReceiptNote, { note: "comment_taken" }>,
+  where = `{${n.anchor}}`,
+): string => {
+  const [what, rule, when] = TAKEN[n.by];
+  return `note: ${where}: the comment "${n.words}" went with ${what} it sat on: ${rule}, as Word does. To keep its point, comment on kept words${when}, or say it in your reply`;
+};
+
 /** "space after 0 pt → 8 pt, keep with next off → on": the facts that differ. */
 export function paraChanges(before: ParaFacts, after: ParaFacts): string {
   const now = fields(after);
@@ -215,6 +230,8 @@ export function noteText(n: ReceiptNote): string {
       return `note: ${pagesUncheckedText(n)}`;
     case "thread_moved":
       return threadMovedText(n);
+    case "comment_taken":
+      return commentTakenText(n);
     case "table_refit":
       return `note: table {${n.anchor}} ${refitText(n)}, as its section's text width changed`;
   }

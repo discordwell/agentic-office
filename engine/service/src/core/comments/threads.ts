@@ -1,13 +1,18 @@
 // Comment threads as the checks, the guard, the card and the writer read them: each comment with its text, author,
 // date, parent and done flag, and the block it is listed under. A comment is listed under the block where its range
 // starts, or where its reference is when it has no range (projection/present.ts).
-import type { DeclaredComment, DocState, ProposalEntry } from "@agentic-office/contracts";
+import type {
+  DeclaredComment,
+  DocState,
+  ProposalEntry,
+  ReceiptNote,
+} from "@agentic-office/contracts";
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { commentText } from "../projection/blocks.ts";
 import { present } from "../projection/present.ts";
 import { viewOf } from "../projection/view.ts";
-import { attr, type CommentInfo, type WDoc } from "../wml/index.ts";
+import { attr, readDocument, type CommentInfo, type WDoc } from "../wml/index.ts";
 
 export interface CommentFact {
   readonly id: string;
@@ -72,17 +77,22 @@ export function movable(bound: BoundDoc, deleted: ReadonlySet<AnchorId>): Set<st
   return out;
 }
 
+const STRUCK: ReadonlySet<string> = new Set(["w:del", "w:moveFrom"]);
+/** A pending change of either kind, which one decision or the other takes with what it holds. */
+export const PENDING: ReadonlySet<string> = new Set(["w:del", "w:moveFrom", "w:ins", "w:moveTo"]);
+
 /**
  * The comments whose reference sits in a pending deletion or move away, with their replies: accepting it takes them,
- * as Word deletes a comment with its mark (visible.ts, revisions/write/notes.ts). Accept takes no other.
+ * as Word deletes a comment with its mark (visible.ts, revisions/write/notes.ts). Accept takes no other. `within`
+ * PENDING: those in an insertion or a move to as well, which Reject takes.
  */
-export function struckMarks(wdoc: WDoc): Set<string> {
+export function struckMarks(wdoc: WDoc, within: ReadonlySet<string> = STRUCK): Set<string> {
   const out = new Set<string>();
   for (const { named: n } of wdoc.stories)
     for (let i = 0; i < n.t.count; i++) {
       if (n.name[i] !== "w:commentReference") continue;
       for (let a = n.t.parent[i] ?? -1; a !== -1; a = n.t.parent[a] ?? -1)
-        if (n.name[a] === "w:del" || n.name[a] === "w:moveFrom") {
+        if (within.has(n.name[a] ?? "")) {
           out.add(attr(n, i, "w", "id") ?? "");
           break;
         }
@@ -135,6 +145,48 @@ export function commentFacts(state: DocState): Map<string, CommentFact> | null {
       },
     ]),
   );
+}
+
+/** Each cell paragraph's row, whose line the folder shows it on. */
+function rowLines(bound: BoundDoc): Map<AnchorId, AnchorId> {
+  const out = new Map<AnchorId, AnchorId>();
+  for (const s of bound.stories)
+    s.story.blocks.forEach((b, i) => {
+      const row = s.anchors[i];
+      if (b.body.k !== "row" || row === undefined) return;
+      for (const k of b.body.cells.flat()) {
+        const a = s.anchors[k];
+        if (a !== undefined) out.set(a, row);
+      }
+    });
+  return out;
+}
+
+/**
+ * A note for each thread of `before` that `after` lacks, on the line that listed it: taken with its mark by a review
+ * (an accepted deletion or a rejected insertion held it), or with `deleted`, by words a direct write deleted. The
+ * threads in `asked` went by a delete_comment of the write; any other gone went with its mark, as the guard holds.
+ */
+export function takenThreads(
+  before: DocState,
+  after: DocState,
+  deleted: boolean,
+  asked: ReadonlySet<string> = new Set(),
+): ReceiptNote[] {
+  const bound = boundOf(before);
+  if (bound === null) return [];
+  const wdoc = bound.view.wdoc;
+  const now = readDocument(after.doc).comments;
+  const struck = struckMarks(wdoc);
+  const on = listedUnder(bound);
+  const rows = rowLines(bound);
+  return [...wdoc.comments.values()].flatMap((c): ReceiptNote[] => {
+    const listed = on.get(c.id);
+    const anchor = listed === undefined ? undefined : (rows.get(listed) ?? listed);
+    if (now.has(c.id) || asked.has(c.id) || c.replyTo !== null || anchor === undefined) return [];
+    const by = deleted ? "delete" : struck.has(c.id) ? "accept" : "reject";
+    return [{ note: "comment_taken", anchor, words: commentText(wdoc, c.id), by }];
+  });
 }
 
 /** What each operation declares of comments: the comment writes, and none for every other operation. */

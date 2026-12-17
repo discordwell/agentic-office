@@ -15,6 +15,7 @@ import type {
 import type { AnchorId, OpId, PartName, RevisionKey } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { inheritAnchors, type StoryParts } from "../anchors/inherit.ts";
+import { takenThreads } from "../comments/threads.ts";
 import { packagePart, packageParts } from "../opc/index.ts";
 import { deletedNotes, noteAt } from "../projection/flatten.ts";
 import type { ViewBlock } from "../projection/model.ts";
@@ -213,7 +214,7 @@ function reviewed(
   if (!r.ok) return refused(r.reason, r.index);
   if (!binds(r.next)) return refused(fault("the reviewed draft and its anchors differ"), null);
   return {
-    outcome: { ok: true, next: r.next, effect: r.effect, notes: [] },
+    outcome: { ok: true, next: r.next, effect: r.effect, notes: takenThreads(base, r.next, false) },
     perOp: new Map(reviews.map((o) => [o.id, []])),
     decisions: new Map(r.decisions),
   };
@@ -320,7 +321,13 @@ export function applyNumbered(
     parts: [...written.effect.parts, ...rewritten(tracked, accepted, written.effect.parts)],
   };
   const perOp = new Map([...written.perOp.keys()].map((k): [OpId, RevisionKey[]] => [k, []]));
-  return { outcome: { ok: true, next, effect, notes }, perOp, decisions: new Map() };
+  const asked = new Set(effect.comments.flatMap((c) => (c.action === "delete" ? [c.id] : [])));
+  const taken = takenThreads(base, accepted, true, asked);
+  return {
+    outcome: { ok: true, next, effect, notes: [...notes, ...taken] },
+    perOp,
+    decisions: new Map(),
+  };
 }
 
 /** Applies a batch to a draft. Operation k of the batch has id ctx.firstOp + k. */

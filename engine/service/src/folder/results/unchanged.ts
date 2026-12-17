@@ -2,7 +2,7 @@
 // unchanged only when every receipt proves it so. "Every other block" is said unless a table row or column came or
 // went, which changes its table, or a page change took a table with it, which changes its rows' cells: a block that
 // came or went moves the lines after it, which `rewritten` names, and changes no other block. A comment is said only
-// when its block did not change.
+// when its block did not change, nor, in a cell, its row or its table.
 import type { Applied } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange, Unchanged } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
@@ -41,8 +41,18 @@ export function unchangedOf(
   const blocks = [...base.blocks.values()].map((b) => b.block);
   const notes = noteCounts(blocks);
   const changed = new Set(changes.flatMap(anchorsOf));
+  const rowOf = new Map(
+    blocks.flatMap((b) =>
+      b.kind === "row" ? b.cells.flat().map((a) => [a, b.anchor] as const) : [],
+    ),
+  );
+  // A cell's comment changes with its row or its table, as a deleted one takes it.
   const threads = blocks.flatMap((b) =>
-    "text" in b ? b.comments.filter((c) => c.replyTo === null).map(() => b.anchor) : [],
+    "text" in b
+      ? b.comments
+          .filter((c) => c.replyTo === null)
+          .map(() => [b.anchor, rowOf.get(b.anchor), b.inCell?.table].flatMap((a) => a ?? []))
+      : [],
   );
   const headers = stories.filter(isHeaderFooter);
   return {
@@ -56,7 +66,10 @@ export function unchangedOf(
     headersFooters: headers.length > 0 && headers.every((s) => proven(`story:${s}`)),
     footnotes: proven("story:fn") ? notes.footnotes : 0,
     endnotes: proven("story:en") ? notes.endnotes : 0,
-    comments: { kept: threads.filter((a) => !changed.has(a)).length, of: threads.length },
+    comments: {
+      kept: threads.filter((as) => as.every((a) => !changed.has(a))).length,
+      of: threads.length,
+    },
     parts: parts.filter((p) => proven(`part:${p}`)).length,
   };
 }
