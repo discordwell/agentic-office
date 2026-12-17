@@ -1,20 +1,30 @@
 // The two looks of a Word file: its pending changes as markup, or the document as it reads once they are accepted.
 // LibreOffice draws a .docx as its settings part's w:revisionView asks: every kind of change shown, or none shown,
 // which leaves the deletions out and the insertions in. So a look is that one setting, written through the core's
-// package writer; the file is otherwise as it was. ao look draws the clean one.
+// package writer. The clean one also leaves out the comments Accept takes away (withoutTaken); the file is otherwise
+// as it was. ao look draws the clean one.
+import type { OpenDocument } from "@agentic-office/contracts";
 import {
+  attr,
   DEFAULT_LIMITS,
+  elementRange,
   freeName,
   mainDocumentPart,
+  nameElements,
   openPackage,
   partXml,
   registryEdits,
   relationshipsOf,
+  relTypeIs,
   replaceParts,
   savePackage,
+  spliceXml,
   XML_DECLARATION,
   type PartEdit,
+  type XmlSplice,
+  type XmlTokens,
 } from "@agentic-office/service/core";
+import type { PartName } from "@agentic-office/types";
 
 /** markup: every pending change shown and comments in the margin; clean: the changes accepted. */
 export type Look = "markup" | "clean";
@@ -22,6 +32,9 @@ export type Look = "markup" | "clean";
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const SETTINGS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings";
 const SETTINGS_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
+const STORIES = ["header", "footer", "footnotes", "endnotes"] as const;
+const DELETING = new Set(["w:del", "w:moveFrom"]);
+const MARKS = new Set(["w:commentRangeStart", "w:commentRangeEnd", "w:commentReference"]);
 
 /** The look's w:revisionView. Under a default namespace the attributes still need a prefix, so one is declared. */
 const view = (prefix: string, look: Look): string => {
@@ -48,6 +61,35 @@ function withView(text: string, look: Look): string {
     : `${cut.slice(0, at)}${view(prefix, look)}${cut.slice(at)}`;
 }
 
+/** The parts beside the main one that hold comment marks: its headers, footers and notes. */
+const stories = (doc: OpenDocument, main: PartName): PartName[] =>
+  relationshipsOf(doc, main).flatMap((r) =>
+    r.part !== null && !r.external && STORIES.some((k) => relTypeIs(r.type, k)) ? [r.part] : [],
+  );
+
+/**
+ * A part's text without the marks of each comment whose reference a deletion holds, or null for none. Accept takes
+ * such a comment away, as Word does. LibreOffice reads its whole range as deleted, so a kept word the range takes
+ * in would be missing from the clean look.
+ */
+function withoutTaken(t: XmlTokens): string | null {
+  const n = nameElements(t);
+  const deleted = (i: number): boolean => {
+    for (let e = t.parent[i] ?? -1; e !== -1; e = t.parent[e] ?? -1)
+      if (DELETING.has(n.name[e] ?? "")) return true;
+    return false;
+  };
+  const taken = new Set<string>();
+  for (let i = 0; i < t.count; i++)
+    if (n.name[i] === "w:commentReference" && deleted(i)) taken.add(attr(n, i, "w", "id") ?? "");
+  if (taken.size === 0) return null;
+  const splices: XmlSplice[] = [];
+  for (let i = 0; i < t.count; i++)
+    if (MARKS.has(n.name[i] ?? "") && taken.has(attr(n, i, "w", "id") ?? ""))
+      splices.push({ ...elementRange(t, i), text: "" });
+  return spliceXml(t.source, splices);
+}
+
 /** The file set to draw in the look, or why it cannot be: a package the core cannot open or write. */
 export function wordLook(bytes: Uint8Array, look: Look): Uint8Array | string {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
@@ -70,6 +112,12 @@ export function wordLook(bytes: Uint8Array, look: Look): Uint8Array | string {
     if (read === undefined || !read.ok) return `${settings} cannot be read`;
     edits = [{ part: settings, text: withView(read.xml.text, look) }];
   }
+  if (look === "clean")
+    for (const part of [main, ...stories(doc, main)]) {
+      const read = partXml(doc, part);
+      const text = read?.ok === true ? withoutTaken(read.xml.tokens) : null;
+      if (text !== null) edits.push({ part, text });
+    }
   const written = replaceParts(doc, edits);
   return written.ok
     ? savePackage(written.doc)
