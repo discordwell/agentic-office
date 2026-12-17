@@ -31,6 +31,7 @@ import { shortLastPage } from "./last-page.ts";
 import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { pageChangeSplits } from "./page-change.ts";
+import { givenTexts } from "./dates-given.ts";
 import { addedLines, unsourcedDates, unsourcedSection } from "./dates-said.ts";
 import { newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
 import {
@@ -381,7 +382,10 @@ async function saved(
   const dates =
     result.outcome === "refused"
       ? []
-      : unsourcedDates(addedLines(t.base, now), [...t.base.values()]);
+      : unsourcedDates(
+          addedLines(t.base, now),
+          givenTexts(p.file, was, t.base, withAsked(host, asked).author, env),
+        );
   const saidLines = [
     aoReceipt(
       p.name,

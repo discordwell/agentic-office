@@ -1,0 +1,50 @@
+// The texts that give the dates a Word save may write, as dates-said.ts reads them: the folder the save read, less
+// ao's guide and the day each ↳ line stamps on a change of the session's own, which is the session's clock; each
+// comment's date, which Word shows and no line does; and what the other files of the command's Claude Code session
+// give (sessions.ts): a Word file's words and comments' dates read from the file, open or closed, and another file's
+// folder while it is open. ao keeps no record of a file the session did not open, save or undo.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { wordGiven } from "@agentic-office/service/ao";
+import { pathsOf } from "@agentic-office/host/state";
+import { filesUnder } from "@agentic-office/host/store";
+import { sessionFiles, sessionId } from "./sessions.ts";
+
+/** "↳ your pending insertion, 2027-01-20": the stamp of a change of the session's own, as pendingLine writes it. */
+const OWN_STAMP = /(↳ your pending [^,:\n]+), (?:\d{4}-\d{2}-\d{2}|no date)/gu;
+/** ao's guide, whose example dates no file gives. */
+const GUIDE = "README.md";
+
+/** What another file of the session gives; nothing where ao cannot read it. */
+function besideGiven(file: string, self: string): string[] {
+  try {
+    if (/\.docx$/iu.test(file))
+      return existsSync(file) ? wordGiven(new Uint8Array(readFileSync(file)), self) : [];
+    const folder = pathsOf(file).folder;
+    return filesUnder(folder)
+      .filter((path) => path.endsWith(".md") && path !== GUIDE)
+      .map((path) => readFileSync(join(folder, path), "utf8"));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * `file`: the Word file saved, absolute; `was`: its bytes before the save; `base`: its folder as the save read it;
+ * `self`: the author the session writes as.
+ */
+export function givenTexts(
+  file: string,
+  was: Uint8Array,
+  base: ReadonlyMap<string, string>,
+  self: string,
+  env: NodeJS.ProcessEnv,
+): string[] {
+  const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
+  const beside = id === null ? [] : sessionFiles(id, env).filter((f) => f !== file);
+  return [
+    ...[...base].flatMap(([path, text]) => (path === GUIDE ? [] : [text.replace(OWN_STAMP, "$1")])),
+    ...wordGiven(was, self),
+    ...beside.flatMap((f) => besideGiven(f, self)),
+  ];
+}
