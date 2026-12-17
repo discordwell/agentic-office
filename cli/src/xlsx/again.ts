@@ -41,7 +41,10 @@ function newRowNotes(
     );
     const at = `${e.at.replace(/\d+$/u, "")}${(mapped(u.after, "rows", lines) ?? u.after) + u.k}`;
     const wire = { at, text: e.text };
-    bySheet.set(e.sheet, [...(bySheet.get(e.sheet) ?? []), item({ ...e, at }, "notes", wire)]);
+    const items = bySheet.get(e.sheet);
+    const one = item({ ...e, at }, "notes", wire);
+    if (items === undefined) bySheet.set(e.sheet, [one]);
+    else items.push(one);
   }
   const calls = [...bySheet].flatMap(([sheet, items]) =>
     chunks("sheet.format", sheet, items, CELLS, 100),

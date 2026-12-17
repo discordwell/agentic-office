@@ -71,7 +71,9 @@ function columnFormula(sheet: SheetModel, col: number, span: Span): ColumnFormul
     if (c === undefined || f === null || f === undefined || c.role !== "own") continue;
     if (f.storage === "array" || f.storage === "dynamic_array" || f.storage === "data_table")
       continue;
-    byForm.set(f.relative, [...(byForm.get(f.relative) ?? []), c]);
+    const cells = byForm.get(f.relative);
+    if (cells === undefined) byForm.set(f.relative, [c]);
+    else cells.push(c);
   }
   const [relative, cells] = [...byForm].toSorted((a, b) => b[1].length - a[1].length)[0] ?? [];
   const head = cells?.[0];

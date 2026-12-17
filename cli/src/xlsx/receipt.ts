@@ -187,8 +187,10 @@ function reasons(why: ReadonlyMap<string, string>, after: WorkbookModel): string
     const p = parseA1(at);
     const sheet = p.ok ? after.sheets.find((s) => s.name === (p.sheet ?? s.name)) : undefined;
     const c = p.ok ? sheet?.cells.get(p.range.top, p.range.left) : undefined;
-    if (c !== undefined && c.formula !== null && c.cached === null)
-      by.set(detail, [...(by.get(detail) ?? []), at]);
+    if (c === undefined || c.formula === null || c.cached !== null) continue;
+    const ats = by.get(detail);
+    if (ats === undefined) by.set(detail, [at]);
+    else ats.push(at);
   }
   return [...by].map(
     ([detail, ats]) =>

@@ -1,7 +1,7 @@
 // The one way core/calc works a workbook out: the engine evaluates it once, and where a formula converts a text that
 // IronCalc may read otherwise than Excel (reading-pass.ts), the engine evaluates it again with Excel's reading of each
-// such text written in place of the conversion, until the texts settle. The open check, a save's recalculation, the
-// work-out of a file changed outside the tools and the session's check all evaluate here.
+// such text written in place of the conversion, until the texts settle or the deadline passes. The open check, a
+// save's recalculation, the work-out of a file changed outside the tools and the session's check all evaluate here.
 import type { CalcOutcome, Calculator, OpenDocument } from "@agentic-office/contracts";
 import type { SheetKey } from "@agentic-office/types";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
@@ -10,6 +10,7 @@ import { bookFacts } from "./features.ts";
 import { writeCalcPackage, type PackageEdits } from "./package.ts";
 import {
   decidePass,
+  reachOf,
   type BookReading,
   type PassDecision,
   type ProbeNeed,
@@ -133,7 +134,34 @@ function finish(
   };
 }
 
-/** The workbook worked out with Excel's reading of each text its formulas convert, within `deadlineMs` in all. */
+/** What the texts of a book need read: its facts, the year a date reads in, and the plans read so far. */
+function readingOf(model: WorkbookModel): BookReading {
+  let probing = true;
+  for (const c of allCells(model))
+    if (c.formula?.functions.some((f) => COUNTS_SHEETS.has(f))) probing = false;
+  return {
+    model,
+    book: bookFacts(model),
+    cx: { year: new Date().getUTCFullYear(), date1904: model.date1904 },
+    plans: new Map(),
+    forms: new Map(),
+    probing,
+  };
+}
+
+const NO_DECISION: PassDecision = {
+  swaps: new Map(),
+  probes: [],
+  pending: false,
+  notComputed: new Map(),
+  texts: [],
+};
+
+/**
+ * The workbook worked out with Excel's reading of each text its formulas convert, within `deadlineMs` in all. A book
+ * whose formulas convert no such text takes the first evaluation as it is; past the deadline, the cells that convert
+ * one are named, not read.
+ */
 export async function evaluateBook(
   calculator: Calculator,
   doc: OpenDocument,
@@ -141,22 +169,19 @@ export async function evaluateBook(
   deadlineMs: number,
 ): Promise<BookEvaluation> {
   const started = performance.now();
-  let probing = true;
-  for (const c of allCells(model))
-    if (c.formula?.functions.some((f) => COUNTS_SHEETS.has(f))) probing = false;
-  const b: BookReading = {
-    model,
-    book: bookFacts(model),
-    cx: { year: new Date().getUTCFullYear(), date1904: model.date1904 },
-    plans: new Map(),
-    probing,
-  };
-  let sent = NOTHING_SENT;
   let outcome = await calculator.evaluate(writeCalcPackage(doc, model), deadlineMs);
   if (!outcome.ok) return { outcome, texts: [] };
+  const b = readingOf(model);
+  let sent = NOTHING_SENT;
   for (let more = 0; ; more++) {
     const last: Ok = outcome;
-    const d = decidePass(b, last, (id) => {
+    const reach = reachOf(b, last);
+    if (more === 0 && reach.cells.length === 0) return { outcome: last, texts: [] };
+    if (deadlineMs - (performance.now() - started) <= 0) {
+      const cut = new Map(reach.cells.map((c) => [keyOf(c.at), NO_TIME] as const));
+      return finish(last, sent, NO_DECISION, cut);
+    }
+    const d = decidePass(b, last, reach, (id) => {
       const at = sent.where.get(id);
       return at === undefined ? undefined : last.values.get(at);
     });

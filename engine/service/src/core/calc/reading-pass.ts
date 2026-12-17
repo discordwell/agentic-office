@@ -3,7 +3,7 @@
 // a digit that is not a plain number is one IronCalc may read otherwise than Excel, so the engine is handed Excel's
 // reading in its place; a text Excel's reading of which is not settled, or one another function takes, leaves the
 // cell not computed. Only formulas that can meet such a text are read: one that joins or makes text, holds one, or
-// reads a cell that holds one.
+// reads a cell that holds one, and whose form converts a text somewhere (one parse a form).
 import type { CalcOutcome, EngineValue, TextRegion } from "@agentic-office/contracts";
 import { formatA1, type CellAt, type RangeAt, type SheetKey } from "@agentic-office/types";
 import { functionName, type FormulaNode, type FormulaRef, type Tokens } from "../formula/index.ts";
@@ -57,12 +57,15 @@ export interface BookReading {
   readonly cx: ReadContext;
   /** Each formula cell's plan, read once and kept across evaluations. */
   readonly plans: Map<string, { readonly plan: Plan; readonly cell: CellModel } | null>;
+  /** Whether formulas of each R1C1 form convert a text anywhere, read once a form. */
+  readonly forms: Map<string, boolean>;
   /** Whether a sheet more in the package changes no formula's value: none counts sheets. */
   readonly probing: boolean;
 }
 
 type Ok = Extract<CalcOutcome, { ok: true }>;
-type Holders = ReadonlyMap<SheetKey, readonly CellAt[]>;
+/** By sheet and column, the rows in order. */
+type Holders = ReadonlyMap<SheetKey, ReadonlyMap<number, readonly number[]>>;
 type Found =
   | { readonly kind: "text"; readonly s: string; readonly from: string | null }
   | { readonly kind: "none" | "pending" }
@@ -92,33 +95,59 @@ function valueAt(model: WorkbookModel, outcome: Ok, at: CellAt): EngineValue | n
   return c.formula === null ? c.cached : (outcome.values.get(keyOf(at)) ?? null);
 }
 
-/** Each cell, by sheet, whose value is a text IronCalc may read otherwise than Excel. */
-export function holdersOf(model: WorkbookModel, outcome: Ok): Holders {
-  const out = new Map<SheetKey, CellAt[]>();
+/** Each cell whose value is a text IronCalc may read otherwise than Excel. */
+function holdersOf(model: WorkbookModel, outcome: Ok): Holders {
+  const out = new Map<SheetKey, Map<number, number[]>>();
   for (const c of allCells(model)) {
     const v = c.formula === null ? c.cached : outcome.values.get(keyOf(c.at));
     if (v?.kind !== "text" || !suspect(v.s)) continue;
-    const list = out.get(c.at.sheet) ?? [];
-    list.push(c.at);
-    out.set(c.at.sheet, list);
+    const cols = out.get(c.at.sheet) ?? new Map<number, number[]>();
+    out.set(c.at.sheet, cols);
+    const rows = cols.get(c.at.col);
+    if (rows === undefined) cols.set(c.at.col, [c.at.row]);
+    else rows.push(c.at.row);
   }
+  for (const cols of out.values()) for (const rows of cols.values()) rows.sort((x, y) => x - y);
   return out;
 }
 
-const within = (holders: Holders, a: RangeAt): boolean =>
-  (holders.get(a.sheet) ?? []).some(
-    (h) => h.row >= a.top && h.row <= a.bottom && h.col >= a.left && h.col <= a.right,
-  );
+/** Whether rows in order hold one from `top` to `bottom`. */
+function anyIn(rows: readonly number[], top: number, bottom: number): boolean {
+  let [lo, hi] = [0, rows.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((rows[mid] ?? 0) < top) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < rows.length && (rows[lo] ?? 0) <= bottom;
+}
+
+/** Whether a holder of the sheet lies in the columns `left` to `right` and the rows `top` to `bottom`. */
+function within(holders: Holders, sheet: SheetKey, a: Omit<RangeAt, "sheet">): boolean {
+  for (const [col, rows] of holders.get(sheet) ?? [])
+    if (col >= a.left && col <= a.right && anyIn(rows, a.top, a.bottom)) return true;
+  return false;
+}
 
 /** Whether the reference reaches a cell that holds such a text; one it cannot place reaches every cell. */
 function touches(r: FormulaRef, own: CellAt, b: BookReading, holders: Holders): boolean {
   if (holders.size === 0) return false;
+  const all = Number.MAX_SAFE_INTEGER;
   if (r.kind === "cell" || r.kind === "range")
-    return within(holders, { sheet: r.sheet ?? own.sheet, ...r.range });
-  if (r.kind === "whole_rows" || r.kind === "whole_cols")
-    return (holders.get(r.sheet ?? own.sheet) ?? []).some((h) => {
-      const n = r.kind === "whole_rows" ? h.row : h.col;
-      return n >= r.first && n <= r.last;
+    return within(holders, r.sheet ?? own.sheet, r.range);
+  if (r.kind === "whole_rows")
+    return within(holders, r.sheet ?? own.sheet, {
+      top: r.first,
+      bottom: r.last,
+      left: 0,
+      right: all,
+    });
+  if (r.kind === "whole_cols")
+    return within(holders, r.sheet ?? own.sheet, {
+      top: 0,
+      bottom: all,
+      left: r.first,
+      right: r.last,
     });
   if (r.kind === "name") {
     const n = nameOf(b, r.name, r.sheet ?? own.sheet);
@@ -127,7 +156,7 @@ function touches(r: FormulaRef, own: CellAt, b: BookReading, holders: Holders): 
   }
   if (r.kind === "structured") {
     const t = tableOf(b, r.table, own);
-    return t === undefined || within(holders, t.range);
+    return t === undefined || within(holders, t.range.sheet, t.range);
   }
   return true;
 }
@@ -205,6 +234,32 @@ function planFor(
     b.plans.set(key, p);
   }
   return p;
+}
+
+/** Whether formulas of the cell's R1C1 form convert a text anywhere: the first cell of a form is read for all. */
+function converts(b: BookReading, c: CellModel): boolean {
+  const form = c.formula?.relative;
+  if (form === undefined) return false;
+  let known = b.forms.get(form);
+  if (known === undefined) {
+    known = (planFor(b, c)?.plan.sites.length ?? 0) > 0;
+    b.forms.set(form, known);
+  }
+  return known;
+}
+
+/** The cells whose value is a text IronCalc may read otherwise, and the formulas that can meet and convert one. */
+export interface Reach {
+  readonly holders: Holders;
+  readonly cells: readonly CellModel[];
+}
+
+export function reachOf(b: BookReading, outcome: Ok): Reach {
+  const holders = holdersOf(b.model, outcome);
+  return {
+    holders,
+    cells: [...allCells(b.model)].filter((c) => converts(b, c) && meets(c, b, holders)),
+  };
 }
 
 const spanOf = (t: Tokens, n: FormulaNode): readonly [number, number] => [
@@ -288,15 +343,14 @@ function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
 export function decidePass(
   b: BookReading,
   outcome: Ok,
+  reach: Reach,
   probe: (id: string) => EngineValue | undefined,
 ): PassDecision {
-  const holders = holdersOf(b.model, outcome);
-  const x: Pass = { b, outcome, holders, probe, needs: [] };
+  const x: Pass = { b, outcome, holders: reach.holders, probe, needs: [] };
   const swaps = new Map<string, Swap>();
   const notComputed = new Map<string, string>();
   const texts: TextRead[] = [];
-  for (const c of allCells(b.model)) {
-    if (!meets(c, b, holders)) continue;
+  for (const c of reach.cells) {
     const p = planFor(b, c);
     const key = keyOf(c.at);
     if (p === null) continue;

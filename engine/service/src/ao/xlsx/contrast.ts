@@ -91,7 +91,9 @@ export function faintLines(
       const d = drawn(after, sheet, c);
       if (d === null || contrast(d.font, d.fill) >= READS) continue;
       const key = `${d.font} ${d.fill}`;
-      groups.set(key, [...(groups.get(key) ?? []), c]);
+      const group = groups.get(key);
+      if (group === undefined) groups.set(key, [c]);
+      else group.push(c);
     }
     for (const [key, group] of groups) {
       const [font = "", fill = ""] = key.split(" ");

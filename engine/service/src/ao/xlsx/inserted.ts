@@ -226,7 +226,9 @@ export function writtenAgain(model: WorkbookModel, edits: readonly SheetEdit[]):
     const was = text === null ? null : asLeft(src, host.key, [], model, moves);
     const area = moved(e.kind === "fill" ? e.range : e.at, e.sheet, moves);
     if (text === null || was === null || area === null) continue;
-    bySheet.set(e.sheet, [...(bySheet.get(e.sheet) ?? []), ...cellItems(e, area, text, was)]);
+    const items = bySheet.get(e.sheet);
+    if (items === undefined) bySheet.set(e.sheet, cellItems(e, area, text, was));
+    else items.push(...cellItems(e, area, text, was));
     const refs = keep.map((k) => src.slice(k.start, k.end)).join(", ");
     const cells = (area.bottom - area.top + 1) * (area.right - area.left + 1);
     said.push(

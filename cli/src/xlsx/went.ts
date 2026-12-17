@@ -56,7 +56,10 @@ export function wentInto(
     const { top: row, left: col } = p.range;
     if (!ownLine(was, row, col)) continue;
     const where = holder(now, row, col);
-    if (where !== null) into.set(where, [...(into.get(where) ?? []), e.at]);
+    if (where === null) continue;
+    const cells = into.get(where);
+    if (cells === undefined) into.set(where, [e.at]);
+    else cells.push(e.at);
   }
   return [...into].map(([where, cells]) => {
     const named =
