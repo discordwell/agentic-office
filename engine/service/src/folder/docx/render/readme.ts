@@ -30,6 +30,7 @@ import {
   pointAo,
   REWRITE_AO,
   SPACING_AO,
+  STRUCK_AO,
   TABLES_AO,
   TAGS_AO,
   TRACKED_AO,
@@ -287,12 +288,14 @@ function attachLines(facts: ReadmeFacts, tracked: boolean): string[] {
   const forms = [
     ...(has("review_revisions") && pending !== undefined
       ? [
-          `To accept or reject a pending change, change "pending" to "accept" or "reject" (a reject edits the line above for you): ${pending.replace(/^↳ (your )?pending /u, "↳ $1accept ")}`,
+          `To accept or reject a pending change, change "pending" to "accept" or "reject" (a reject edits the line above):${pending.replace(/^↳ (your )?pending /u, "↳ $1accept ")}`,
         ]
       : []),
     ...(has("add_comment")
       ? [
-          'To comment on words, add under their line: ↳ comment on "the words": your comment.',
+          ao && tracked
+            ? STRUCK_AO
+            : 'To comment on words, add under their line: ↳ comment on "the words": your comment.',
           // The folder arm's: a point said only in the reply never reaches the next reader. ao's keeps a file that
           // goes out clean of comments (pointAo).
           ao

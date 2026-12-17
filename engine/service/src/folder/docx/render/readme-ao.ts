@@ -73,6 +73,12 @@ export const MOVES_AO =
  */
 export const REWRITE_AO =
   "To restructure is to rewrite: what a new summary says is cut below, so nothing is said twice. To meet a length, cut or condense what matters least before margins, spacing or type size, and say what you cut. Page counts and numbers are ao look's; Word may run longer: say about or name the section.";
+/**
+ * The comment form line in the tracked state (ruling 2026-12-14 in readme.ts): a comment may quote words a tracked
+ * deletion strikes (core/comments/struck.ts), and an agent that reads the wider range in the file knows why.
+ */
+export const STRUCK_AO =
+  'To comment on words, deleted ones too, add under their line: ↳ comment on "the words": your comment; Word shows none on deleted words alone, so its range takes in a word beside them.';
 /** A comment is its author's: another's thread is deleted only where the user asks. */
 export const UNTHREAD_AO =
   "To delete a comment and its replies, delete its ↳ comment line; another's only if asked.";
@@ -120,7 +126,7 @@ export const CLASH_AO =
  * are tracked: a tracked fix is never silent, and the owner of a source file sees what an update changed.
  */
 export const TRACKED_AO =
-  "Where edits are tracked, a fix in a part the request does not name may be made, tracked, not only proposed; a file you make something from is updated, when asked, tracked.";
+  "Where edits are tracked, a fix in a part the request does not name may be made, not only proposed; a file you make something from is updated, when asked, tracked.";
 /**
  * A form someone else issued is theirs to read back: its unused rows and cells are cleared, never deleted, and nothing
  * goes outside the places it gives. A document of a kind with an earlier one (readme.ts EARLIER); a template made from
