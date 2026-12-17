@@ -86,18 +86,26 @@ export function textElement(w: W, text: string, deleted: boolean): string {
   return `<${tag} xml:space="preserve">${escapeText(text)}</${tag}>`;
 }
 
-/** A run's content for text in match notation: ⇥ is a tab and ↵ a line break. */
+/**
+ * The characters a run writes as an element of their own: ⇥ a tab, ↵ a line break, and the non-breaking and soft
+ * hyphens as Word writes them, which the reader reads back as those characters (wml/inline.ts).
+ */
+const SIGNS: Readonly<Record<string, string>> = {
+  "⇥": "tab",
+  "↵": "br",
+  "\u2011": "noBreakHyphen",
+  "\u00ad": "softHyphen",
+};
+
+/** A run's content for text in match notation. */
 export function runContent(w: W, text: string): string {
   return text
-    .split(/([⇥↵])/u)
+    .split(/([⇥↵\u2011\u00ad])/u)
     .filter((piece) => piece !== "")
-    .map((piece) =>
-      piece === "⇥"
-        ? `<${w.el("tab")}/>`
-        : piece === "↵"
-          ? `<${w.el("br")}/>`
-          : textElement(w, piece, false),
-    )
+    .map((piece) => {
+      const sign = SIGNS[piece];
+      return sign === undefined ? textElement(w, piece, false) : `<${w.el(sign)}/>`;
+    })
     .join("");
 }
 
