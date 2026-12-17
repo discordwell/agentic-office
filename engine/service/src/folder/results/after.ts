@@ -26,10 +26,16 @@ function ownPending(files: readonly FolderFile[], anchor: AnchorId): string[] {
   return [];
 }
 
+/** The text of the line of `anchor`, or "". */
+const lineOf = (files: readonly FolderFile[], anchor: AnchorId): string =>
+  files.flatMap((f) => f.text.split("\n")).find((l) => l.startsWith(`{${anchor}} `)) ?? "";
+
 /**
  * The pending deletions and insertions this save wrote under a line, as the changes a reader of the file sees: a
- * deletion and the insertion after it are one, struck and typed whole. Null where they are as many as the folder
- * diff's `spans` or more, as when each change stayed word by word, or where the save wrote none.
+ * deletion and the insertion after it are one, struck and typed whole. Two deletions whose words stand side by side
+ * on the base line are one, as Word shows them: a stretch over two runs is struck a deletion a run, which the folder
+ * lists apart. Null where they are as many as the folder diff's `spans` or more, as when each change stayed word by
+ * word, or where the save wrote none.
  */
 export function wholeSpans(
   base: readonly FolderFile[],
@@ -44,12 +50,16 @@ export function wholeSpans(
     had.splice(k, 1);
     return false;
   });
+  const line = lineOf(base, anchor);
   const out: Excerpt[] = [];
   for (const p of fresh) {
     const [kind, text] = [p.slice(0, p.indexOf("\n")), p.slice(p.indexOf("\n") + 1)];
     const last = out.at(-1);
-    if (kind === "insertion" && last !== undefined && last.now === "" && last.was !== "")
+    const struck = last !== undefined && last.now === "" && last.was !== "";
+    if (kind === "insertion" && struck)
       out[out.length - 1] = { was: last.was, now: text, whole: true };
+    else if (kind === "deletion" && struck && line.includes(`${last.was}${text}`))
+      out[out.length - 1] = { was: `${last.was}${text}`, now: "" };
     else out.push(kind === "deletion" ? { was: text, now: "" } : { was: "", now: text });
   }
   return out.length > 0 && out.length < spans && out.some((x) => x.whole === true) ? out : null;

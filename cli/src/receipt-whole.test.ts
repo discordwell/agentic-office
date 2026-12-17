@@ -51,3 +51,41 @@ describe("a tracked save's change line", () => {
     });
   });
 });
+
+const run = (text: string): string => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+
+/** The change line of a tracked save that replaces RULE with NEW_RULE in a paragraph of `runs`, and takes off `cut`. */
+async function rewritten(runs: string, cut = ""): Promise<string> {
+  const file = wordFile("Notes.docx", `<w:p>${runs}</w:p>`);
+  await runAo(["open", file, "--track"], {});
+  editBody(file, (lines) =>
+    lines.map((l) => (/^\s*↳ /u.test(l) ? l : l.replace(RULE, NEW_RULE).replace(cut, ""))),
+  );
+  const out = await runAo(["save", file], {});
+  expect(out.exit, out.text).toBe(0);
+  return out.text.split("\n").find((l) => l.startsWith("- body.md line 1")) ?? "";
+}
+
+describe("a tracked save's change line where the file holds two deletions", () => {
+  it("names two side by side, one a run, as one deletion struck and typed whole", async () => {
+    // Two runs of one look, as an accepted insertion that a comment split leaves them.
+    const cut = RULE.indexOf(",");
+    const line = await rewritten(run(RULE.slice(0, cut)) + run(`${RULE.slice(cut)}.`));
+    expect({
+      struck: /struck "The tenant may keep one small dog in the flat, provided/u.test(line),
+      typed: /typed "No animals of any kind/u.test(line),
+      spans: (line.match(/→/gu) ?? []).length,
+    }).toEqual({ struck: true, typed: true, spans: 0 });
+  });
+
+  it("names a deletion with a kept sentence between it and a stretch struck whole as two changes", async () => {
+    const line = await rewritten(
+      run(`Rent is due by cheque. Keep the hall clean. ${RULE}.`),
+      " by cheque",
+    );
+    expect({
+      typed: /typed "No animals of any kind/u.test(line),
+      spans: (line.match(/→/gu) ?? []).length,
+    }).toEqual({ typed: true, spans: 1 });
+  });
+});
