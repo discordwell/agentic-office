@@ -1,8 +1,8 @@
 # The ao executable for each platform: its SHA-256, then where the launcher takes it from, this repository's release
 # of the plugin's version. scripts/release.sh writes these lines; scripts/build-local.sh puts a local build in place
 # of this machine's line.
-darwin-arm64 e4b0a819378248b9ce7c1cb970f4dbae1264569f45744b805f44d82b4b584b3b https://github.com/discordwell/agentic-office/releases/download/v0.1.18/ao-darwin-arm64
-darwin-x64 61272a56e8e980c24be92f50cdb7dfd61888ceac7f370eac01435e50f2e58749 https://github.com/discordwell/agentic-office/releases/download/v0.1.18/ao-darwin-x64
-linux-arm64 a0f603646f460cde9910dbb0d21e1754bb330c78fc53edb89f25acc03ec5ea4d https://github.com/discordwell/agentic-office/releases/download/v0.1.18/ao-linux-arm64
-linux-x64 353cdcde491f2141bfc708801aa8c400a0bb18bdfa25b6f468e1a3186c9b219e https://github.com/discordwell/agentic-office/releases/download/v0.1.18/ao-linux-x64
-win32-x64 824574e87ab4f7f49d8d27a089d89c4a24a7ee75d4e016a2a2bc2ee3834ceb26 https://github.com/discordwell/agentic-office/releases/download/v0.1.18/ao-win32-x64.exe
+darwin-arm64 3687aca706046b736d8af0f10185ca429039cb28c7a6c11f2fa7a8c9a2f822e5 https://github.com/discordwell/agentic-office/releases/download/v0.1.19/ao-darwin-arm64
+darwin-x64 9fdbc8493597cf839c0b4214fda9732297fe6298196b1bd800d4a5de13735244 https://github.com/discordwell/agentic-office/releases/download/v0.1.19/ao-darwin-x64
+linux-arm64 47fbd59d6bf94cbb22b20fd34f99ac971012d60fa03dc0bc658e7bba9296b06c https://github.com/discordwell/agentic-office/releases/download/v0.1.19/ao-linux-arm64
+linux-x64 929eecab8b1445a49fb27e94d2a325187d54da5c2d13e820bd1839a7a876fa72 https://github.com/discordwell/agentic-office/releases/download/v0.1.19/ao-linux-x64
+win32-x64 7da0f08d50a22e3a372e2b3dfd618d63e03179eab5ba2c35bf22174f1a796dba https://github.com/discordwell/agentic-office/releases/download/v0.1.19/ao-win32-x64.exe
