@@ -160,7 +160,6 @@ const UNSAID = [
   "label_dropped",
   "table_replaced",
   "table_look_unset",
-  "table_comments_lost",
 ] as const;
 
 /** One line for each kind of those notes, naming its lines. */

@@ -103,7 +103,6 @@ const OTHER_NOTES: {
     "the table's rows no longer fit its columns, so it was saved as a new table in the old one's style and look, in its place",
   table_look_unset:
     "the new table kept its rows on one page and spaced its cells after as its line says; its line's other look words were not set: write them again and save",
-  table_comments_lost: "the comments in the old table's cells went with it",
   caption_kept: "the caption keeps with its table below it, as Word keeps one",
   table_face_kept: TABLE_FACE_KEPT,
   quotes_typed: "straight quotes in its new words were written curly, as the document's own are",

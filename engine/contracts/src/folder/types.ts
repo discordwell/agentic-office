@@ -270,7 +270,6 @@ export type FolderNote =
         | "last_kept"
         | "table_replaced"
         | "table_look_unset"
-        | "table_comments_lost"
         | "caption_kept"
         | "table_face_kept"
         /** The line's new words had straight quotes the save wrote curly (diff/quotes.ts). */
@@ -372,7 +371,6 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "last_kept",
       "table_replaced",
       "table_look_unset",
-      "table_comments_lost",
       "caption_kept",
       "table_face_kept",
       "quotes_typed",

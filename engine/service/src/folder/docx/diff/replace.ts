@@ -3,22 +3,12 @@
 // (core/ops/table-insert.ts), so it goes after the paragraph before the old table, or else before the one after it;
 // Word then needs a paragraph between it and the old table, which the core adds (table-look.ts).
 import type { AnchorId, NewBlock } from "@agentic-office/types";
-import type { BaseEntry, BaseView } from "./base.ts";
+import type { BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import type { Makes } from "./copies.ts";
 import { reshaped, rowsOf, type TableRun } from "./rows.ts";
 import { newTable } from "./new-cells.ts";
 import type { Entry, Seq } from "./seq.ts";
-
-/** Whether a cell of these rows holds a comment, which goes with the old table. */
-function commented(view: BaseView, rows: readonly BaseEntry[]): boolean {
-  return rows.some((r) =>
-    (r.cells ?? []).flat().some((a) => {
-      const b = view.base.blocks.get(a)?.block;
-      return b !== undefined && "comments" in b && b.comments.length > 0;
-    }),
-  );
-}
 
 export interface Beside {
   readonly after: AnchorId | null;
@@ -105,6 +95,5 @@ export function replaceTable(
   out.change(key, { c: "deleted", anchors: [table], was: [line] });
   out.notes.push({ note: "table_replaced", at: line });
   if (look.rest) out.notes.push({ note: "table_look_unset", at: line });
-  if (commented(view, rows)) out.notes.push({ note: "table_comments_lost", at: line });
   out.joined.push([line, ...at]);
 }
