@@ -17,6 +17,7 @@ import {
   type Held,
   type LineAt,
   type SaveReport,
+  type Unshown,
 } from "@agentic-office/contracts/folder";
 import { commentTakenText, threadMovedText, writtenAs } from "@agentic-office/contracts/results";
 import { plural } from "@agentic-office/contracts/view";
@@ -167,6 +168,19 @@ const unsaidLines = (notes: readonly FolderNote[]): string[] =>
   UNSAID.flatMap((kind) => {
     const ats = notes.flatMap((n) => (n.note === kind ? [n.at] : []));
     return ats.length === 0 ? [] : [`- note: ${where(ats)}: ${otherNoteText(kind)}`];
+  });
+
+/**
+ * Each existing comment the save left on deleted words only, on a line of its own: Word shows it once the change is
+ * decided, or once a reply takes in the kept words beside them (core/comments/visible.ts); the save does not move it.
+ */
+const unshownLines = (unshown: readonly Unshown[]): string[] =>
+  unshown.map((u) => {
+    const reply = `↳ reply #${/#(\S+)/u.exec(u.comment)?.[1] ?? "N"}: your reply`;
+    // The quote is cut, not the comment's number and author before it.
+    const on = /^(.*? on ")([\s\S]*)"$/u.exec(u.comment);
+    const comment = on === null ? cut(u.comment) : `${on[1] ?? ""}${cut(on[2] ?? "")}"`;
+    return `- note: ${lineRef(u.at)}: ${comment} is now on deleted words only: Word does not show it until the change is decided. To show it now, reply to it (${reply}), which takes in the kept words beside them`;
   });
 
 /** The notes of what no line asked for, each once: empty lines that went are counted together. */
@@ -478,6 +492,7 @@ export function aoReceipt(
     ...rowsKept(r, lineOf),
     ...saidOnce(r),
     ...unsaidLines(r.notes),
+    ...unshownLines(r.unshown ?? []),
   ];
   const looks = [...noteLines(r.looks ?? [], lineOf), ...said];
   const changed =

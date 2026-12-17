@@ -21,7 +21,7 @@ import { foldMap } from "@agentic-office/contracts/fold";
 import { builtBody, differLine, openText, recordedAs } from "@agentic-office/contracts/results";
 import type { AnchorId, ChangeMode } from "@agentic-office/types";
 import { lineOf } from "../docx/plan/lines.ts";
-import { wholeSpans } from "./after.ts";
+import { unshownOf, wholeSpans } from "./after.ts";
 import { changeLines, decidedLines, refitLines, type LineFacts } from "./lines.ts";
 import { unchangedOf } from "./unchanged.ts";
 
@@ -236,6 +236,7 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
     notes: r.notes,
     looks: looksOf(r.receipts),
     kept: f.kept ?? [],
+    unshown: unshownOf(f.base.files, f.after),
     claim: claimOf(f, r),
     rewritten: w.rewritten,
     unchanged: unchangedOf(f.base, f.changes, r.receipts),
@@ -276,6 +277,7 @@ function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial"
     problems: r.problems,
     held: heldOf(f, r.changes),
     kept: f.kept ?? [],
+    unshown: unshownOf(f.base.files, f.after),
     ...(r.pages === undefined ? {} : { pages: r.pages }),
   };
 }

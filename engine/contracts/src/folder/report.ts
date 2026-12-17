@@ -65,6 +65,14 @@ export type ChangeLine =
       /** What the save did that no line asked, such as a table it widened with its section's text. */
       readonly unasked?: true;
     };
+/**
+ * An existing comment a tracked save left on deleted words only, which Word does not show until the change is decided:
+ * its line in the folder the save left, and that line's words up to the mark (after.ts in folder/results).
+ */
+export interface Unshown {
+  readonly at: LineAt;
+  readonly comment: string;
+}
 /** The words a change deleted and inserted, as its receipt counts them. */
 export interface Landed {
   readonly deleted: number;
@@ -135,6 +143,7 @@ export type SaveReport =
       readonly looks?: readonly ReceiptNote[];
       /** The tables whose last two rows the save kept together, by its own rule and not as a change. */
       readonly kept?: readonly AnchorId[];
+      readonly unshown?: readonly Unshown[];
       readonly claim: ClaimReport;
       readonly rewritten: readonly Rewritten[];
       readonly unchanged: Unchanged | null;
@@ -162,6 +171,7 @@ export type SaveReport =
       readonly held: readonly Held[];
       /** The tables whose last two rows the save kept together, by its own rule and not as a change. */
       readonly kept?: readonly AnchorId[];
+      readonly unshown?: readonly Unshown[];
       /** pages.md's notes this turn made, which held a save with no refused line open. */
       readonly pages?: readonly string[];
     }

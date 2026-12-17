@@ -1,6 +1,7 @@
 // What a save's receipt reads from the folder it left, beside the base it read: the pending changes this save wrote
-// under a line.
-import type { FolderFile } from "@agentic-office/contracts/folder";
+// under a line, and the comments it left on deleted words only.
+import type { FolderFile, LineAt } from "@agentic-office/contracts/folder";
+import { NOT_SHOWN } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
 import { readAttach } from "../docx/parse/attach.ts";
 import type { Excerpt } from "./excerpts.ts";
@@ -52,4 +53,28 @@ export function wholeSpans(
     else out.push(kind === "deletion" ? { was: text, now: "" } : { was: "", now: text });
   }
   return out.length > 0 && out.length < spans && out.some((x) => x.whole === true) ? out : null;
+}
+
+/**
+ * The comment lines of the folder the save left that read as on deleted words only, where the base listed the same
+ * comment without it: the comments this save left where Word does not show them. Each with its line and its words up
+ * to the mark.
+ */
+export function unshownOf(
+  base: readonly FolderFile[],
+  after: readonly FolderFile[],
+): { readonly at: LineAt; readonly comment: string }[] {
+  const mark = ` (${NOT_SHOWN}): `;
+  const shown = base.flatMap((f) =>
+    f.text.split("\n").filter((l) => /^\s*↳ comment #/u.test(l) && !l.includes(mark)),
+  );
+  return after.flatMap((f) =>
+    f.text.split("\n").flatMap((l, k) => {
+      const cut = l.indexOf(mark);
+      if (cut < 0 || !/^\s*↳ comment #/u.test(l)) return [];
+      const text = l.slice(cut + mark.length);
+      if (!shown.some((s) => s.endsWith(`: ${text}`))) return [];
+      return [{ at: { file: f.path, line: k + 1 }, comment: l.slice(0, cut).replace(UNDER, "") }];
+    }),
+  );
 }
