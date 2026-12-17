@@ -51,7 +51,7 @@ describe("a comment a decision takes with its mark", () => {
     expect({
       count: /holds 1 comment\b/u.test(text),
       named:
-        /^- note: body\.md line \d+: the comment "Lighting stays in\." went with the deletion it sat on: accepting a deletion removes its comments, as Word does\. To keep its point, comment on kept words before the accept, or say it in your reply$/mu.test(
+        /^- note: body\.md line \d+: the comment "Lighting stays in\." went with the deletion it sat on: accepting a deletion removes its comments, as Word does\. To keep its point, add it again on kept words, or say it in your reply$/mu.test(
           text,
         ),
     }).toEqual({ count: true, named: true });
@@ -99,7 +99,7 @@ describe("a comment a direct save takes with the words it sat on", () => {
       exit: out.exit,
       count: /holds 1 comment\b/u.test(out.text),
       named:
-        /^- note: (?:body\.md line \d+|\{[0-9a-z]{6}\}): the comment "Lighting stays in\." went with the words it sat on: deleting words removes their comments, as Word does\. To keep its point, comment on kept words, or say it in your reply$/mu.test(
+        /^- note: (?:body\.md line \d+|\{[0-9a-z]{6}\}): the comment "Lighting stays in\." went with the words it sat on: deleting words removes their comments, as Word does\. To keep its point, add it again on kept words, or say it in your reply$/mu.test(
           out.text,
         ),
       // The other comment alone is proven unchanged, not the one that went.

@@ -79,18 +79,21 @@ export const threadMovedText = (
     : `note: ${where}: the comment on "${n.quote}" also takes in the kept word "${n.words}", as Word shows no comment on deleted words alone`;
 
 const TAKEN = {
-  accept: ["the deletion", "accepting a deletion removes its comments", " before the accept"],
-  reject: ["the insertion", "rejecting an insertion removes its comments", " before the reject"],
-  delete: ["the words", "deleting words removes their comments", ""],
+  accept: ["the deletion", "accepting a deletion removes its comments"],
+  reject: ["the insertion", "rejecting an insertion removes its comments"],
+  delete: ["the words", "deleting words removes their comments"],
 } as const;
 
-/** A thread that went with its mark, as Word deletes a comment with it; `where` names the line that listed it. */
+/**
+ * A thread that went with its mark, as Word deletes a comment with it; `where` names the line that listed it. The
+ * advice is what the agent can do once the save is written.
+ */
 export const commentTakenText = (
   n: Extract<ReceiptNote, { note: "comment_taken" }>,
   where = `{${n.anchor}}`,
 ): string => {
-  const [what, rule, when] = TAKEN[n.by];
-  return `note: ${where}: the comment "${n.words}" went with ${what} it sat on: ${rule}, as Word does. To keep its point, comment on kept words${when}, or say it in your reply`;
+  const [what, rule] = TAKEN[n.by];
+  return `note: ${where}: the comment "${n.words}" went with ${what} it sat on: ${rule}, as Word does. To keep its point, add it again on kept words, or say it in your reply`;
 };
 
 /** "space after 0 pt → 8 pt, keep with next off → on": the facts that differ. */
