@@ -3,7 +3,7 @@
 // paragraph. A wrapper the bring makes (a change brought from a copy) gets a new w:id; one of the file's own written
 // twice, as a copy's atom splits it, keeps its id on the first and takes a new one on the second.
 import { escapeAttribute, escapeText } from "../xml/index.ts";
-import { isDeletion, type Atom, type Para, type Run, type Wrap } from "./atoms.ts";
+import type { Atom, Para, Run, Wrap } from "./atoms.ts";
 
 /** Hands out the w:ids of the revision elements the bring writes, and records whose each is. */
 export interface Ids {
@@ -53,8 +53,9 @@ export class Writer {
   }
 
   private run(atoms: readonly Atom[], run: Run): string {
+    // Deleted text is w:delText; text a move takes from its place stays w:t, as Word writes it.
     const deleted = atoms[0]?.chain.findLast((w) => w.rev !== null);
-    const struck = deleted !== undefined && isDeletion(deleted);
+    const struck = deleted?.rev?.kind === "del";
     const out: string[] = [];
     let text = "";
     let code = false;
