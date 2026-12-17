@@ -50,6 +50,8 @@ function line(l: Left, copy: (k: number) => string): string {
         : `${l.author}'s new row ${q(l.text)} (${copy(l.copy)}) holds a picture, link or field that ao does not carry from one file to another: not brought.`;
     case "new_table":
       return `${copy(l.copy)} inserts a whole table, tracked, which ao bring does not carry: not brought.`;
+    case "hidden":
+      return `${l.author}'s comment ${q(l.text)} (${copy(l.copy)}) is brought on words another copy deletes, so Word does not show it until that deletion is decided.`;
     case "other_document":
       return `${copy(l.copy)} is not a copy of this document: too few of its paragraphs line up with the file's. Nothing of it is brought.`;
   }

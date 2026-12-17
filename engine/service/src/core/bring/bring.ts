@@ -7,6 +7,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { replaceParts } from "../opc/index.ts";
 import { commentPartEdits } from "../comments/parts.ts";
+import { struckRanges } from "../comments/visible.ts";
 import { commentText } from "../projection/blocks.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
 import { revisionsOf, type RawEntry } from "../revisions/registry/index.ts";
@@ -340,6 +341,14 @@ export function bringCopies(file: OpenDocument, copies: readonly CopyFile[]): Br
   const broughtComments = kept
     .filter((c) => comments.brought?.has(keyOf(c)) === true)
     .map((c) => c.b);
+  // A comment on words another copy deletes now holds deleted words only, which Word does not draw.
+  const struck = struckRanges(readDocument(merged.doc));
+  for (const b of broughtComments) {
+    const was = ins[b.copy]?.comments.wdoc;
+    if (b.from.replyTo !== null || struck.get(b.id)?.kept !== null || was === undefined) continue;
+    if (struckRanges(was).get(b.from.id)?.kept !== null)
+      left.push({ k: "hidden", copy: b.copy, author: b.from.author, text: b.text });
+  }
   const problem = checked(file, merged.doc, copies, {
     ids: ids.owner,
     pairs: p.pairs,

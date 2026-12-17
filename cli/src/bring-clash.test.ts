@@ -2,7 +2,8 @@
 // two reviewers' different words for the same words are both pending side by side, the deletion once; deletions
 // that overlap but differ write the first copy's and leave the other's out, both named; a change made without
 // tracking is named with both texts and left as the file has it; a change to the file's own pending change is left
-// out and named; a comment on words another copy deletes keeps its range.
+// out and named; a comment on words another copy deletes keeps its range, and the receipt says Word does not show it
+// until that deletion is decided; what the bring does not carry is named.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, removeCopies } from "./testing/files.ts";
@@ -210,6 +211,9 @@ describe("ao bring, where copies meet", () => {
     expect(said.exit, said.text).toBe(0);
     expect(said.text).toContain("Isolde Varnham 0 changes, 1 comment");
     expect(said.text).toContain("Tobin Oakhurst 1 change, 0 comments");
+    expect(said.text).toContain(
+      `Isolde Varnham's comment "Twice a season?" (Rules (Isolde).docx) is brought on words another copy deletes, so Word does not show it until that deletion is decided.`,
+    );
     const lines = bodyLines(file);
     expect(lines).toEqual(
       expect.arrayContaining([

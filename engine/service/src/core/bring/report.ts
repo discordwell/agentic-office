@@ -57,6 +57,8 @@ export type Left =
     }
   /** A table the copy inserts whole, tracked, which the bring does not carry. */
   | { readonly k: "new_table"; readonly copy: number }
+  /** A comment brought whole whose words another copy deletes, so that Word does not draw it until that is decided. */
+  | { readonly k: "hidden"; readonly copy: number; readonly author: string; readonly text: string }
   /** Too few of the copy's paragraphs line up with the file's for it to be the same document. */
   | { readonly k: "other_document"; readonly copy: number };
 
