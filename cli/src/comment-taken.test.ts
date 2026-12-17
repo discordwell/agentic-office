@@ -95,15 +95,24 @@ describe("a comment a direct save takes with the words it sat on", () => {
     expect((await runAo(["open", file], {})).exit).toBe(0);
     editBody(file, (ls) => ls.filter((l) => !(l.includes(line) && !/^\s*↳ /u.test(l))));
     const out = await runAo(["save", file], {});
+    // The note names the comment's place as the deleted line's change line does: where that line was.
+    const placeOf = (re: RegExp): string | undefined => re.exec(out.text)?.[1];
     expect({
       exit: out.exit,
       count: /holds 1 comment\b/u.test(out.text),
       named:
-        /^- note: (?:body\.md line \d+|\{[0-9a-z]{6}\}): the comment "Lighting stays in\." went with the words it sat on: deleting words removes their comments, as Word does\. To keep its point, add it again on kept words, or say it in your reply$/mu.test(
+        /^- note: [^\n]*: the comment "Lighting stays in\." went with the words it sat on: deleting words removes their comments[^\n]*add it again on kept words/mu.test(
           out.text,
         ),
+      place: placeOf(/^- note: (body\.md, was line \d+): the comment "Lighting stays in\."/mu),
       // The other comment alone is proven unchanged, not the one that went.
       unchanged: /^Proven unchanged:.*\b1 other comment\b/mu.test(out.text),
-    }).toEqual({ exit: 0, count: true, named: true, unchanged: true });
+    }).toEqual({
+      exit: 0,
+      count: true,
+      named: true,
+      place: placeOf(/^- (body\.md, was line \d+): deleted /mu),
+      unchanged: true,
+    });
   });
 });

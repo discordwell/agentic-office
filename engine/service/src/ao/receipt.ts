@@ -131,9 +131,9 @@ function facesKept(notes: readonly FolderNote[]): string[] {
  * A note in ao's words: an emptied paragraph says the reason that holds wherever it is; fields left with old numbers
  * leave out the table of contents, which ao's save brings to the headings after (its own line says so), or which the
  * guide says it leaves as it is; a comment's range taken in to a kept word, or a comment taken with its words, names
- * the line that lists the comment.
+ * the line that lists the comment, or where that line was, as a deleted line's change line does.
  */
-function noteText(n: ReceiptNote, lineOf: LineOfAnchor): string | null {
+function noteText(n: ReceiptNote, lineOf: LineOfAnchor, wasOf: LineOfAnchor): string | null {
   if (n.note === "paragraph_emptied")
     return `note: {${n.anchor}} was emptied, not deleted: it ends its part of the document, which always ends with a paragraph`;
   if (n.note === "thread_moved") {
@@ -143,10 +143,14 @@ function noteText(n: ReceiptNote, lineOf: LineOfAnchor): string | null {
   }
   if (n.note === "comment_taken") {
     const at = lineOf(n.anchor);
-    return commentTakenText(
-      { ...n, words: cut(n.words) },
-      at === null ? `{${n.anchor}}` : lineRef(at),
-    );
+    const was = at === null ? wasOf(n.anchor) : null;
+    const where =
+      at !== null
+        ? lineRef(at)
+        : was !== null
+          ? `${was.file}, was line ${was.line}`
+          : `{${n.anchor}}`;
+    return commentTakenText({ ...n, words: cut(n.words) }, where);
   }
   if (n.note !== "fields_left") return folderLookText(n);
   const fields = n.fields.filter((f) => f !== "the table of contents");
@@ -184,7 +188,11 @@ const unshownLines = (unshown: readonly Unshown[]): string[] =>
   });
 
 /** The notes of what no line asked for, each once: empty lines that went are counted together. */
-function noteLines(looks: readonly ReceiptNote[], lineOf: LineOfAnchor): string[] {
+function noteLines(
+  looks: readonly ReceiptNote[],
+  lineOf: LineOfAnchor,
+  wasOf: LineOfAnchor,
+): string[] {
   const count = looks.reduce((k, n) => k + (n.note === "spacers_removed" ? n.count : 0), 0);
   const first = looks.find((n) => n.note === "spacers_removed");
   const merged = looks.flatMap((n): ReceiptNote[] => {
@@ -194,7 +202,7 @@ function noteLines(looks: readonly ReceiptNote[], lineOf: LineOfAnchor): string[
   return [
     ...new Set(
       merged.flatMap((n) => {
-        const text = noteText(n, lineOf);
+        const text = noteText(n, lineOf, wasOf);
         return text === null ? [] : [`- ${text}`];
       }),
     ),
@@ -494,7 +502,7 @@ export function aoReceipt(
     ...unsaidLines(r.notes),
     ...unshownLines(r.unshown ?? []),
   ];
-  const looks = [...noteLines(r.looks ?? [], lineOf), ...said];
+  const looks = [...noteLines(r.looks ?? [], lineOf, wasOf), ...said];
   const changed =
     r.changes === 0
       ? [
