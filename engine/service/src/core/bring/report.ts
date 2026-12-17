@@ -59,6 +59,14 @@ export type Left =
   | { readonly k: "new_table"; readonly copy: number }
   /** A comment brought whole whose words another copy deletes, so that Word does not draw it until that is decided. */
   | { readonly k: "hidden"; readonly copy: number; readonly author: string; readonly text: string }
+  /** A comment on words another copy deletes whose range now takes in the kept words `kept` beside them (widen.ts). */
+  | {
+      readonly k: "widened";
+      readonly copy: number;
+      readonly author: string;
+      readonly text: string;
+      readonly kept: string;
+    }
   /** Too few of the copy's paragraphs line up with the file's for it to be the same document. */
   | { readonly k: "other_document"; readonly copy: number };
 

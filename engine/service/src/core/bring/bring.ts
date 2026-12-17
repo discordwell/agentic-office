@@ -24,6 +24,7 @@ import { mergedAtoms, type CopyPart } from "./merge.ts";
 import { firstWords, paired, type CopyIn, type UnitIn } from "./pair.ts";
 import type { BringReport, ChangeSaid, Count, Left } from "./report.ts";
 import { rowWork } from "./rows.ts";
+import { widened } from "./widen.ts";
 
 export interface CopyFile {
   readonly name: string;
@@ -293,15 +294,35 @@ export function bringCopies(file: OpenDocument, copies: readonly CopyFile[]): Br
       }
   const writer = new Writer({ next: (owner) => ids.next(owner) });
   const splices: XmlSplice[] = [];
+  // The brought comments Word showed in their copy: one the merge leaves on deleted words only is widened.
+  const shown = new Map(
+    work.added.flatMap((a) => {
+      const c = kept.find((x) => x.b.id === a.id);
+      const was = c === undefined ? undefined : ins[c.b.copy]?.comments.wdoc;
+      return c === undefined ||
+        was === undefined ||
+        struckRanges(was).get(c.b.from.id)?.kept === null
+        ? []
+        : [[a.id, c.b] as const];
+    }),
+  );
+  const widenedIds = new Set<string>();
   for (const u of p.units.values()) {
     const m = mergedAtoms(u.laid, partsOf(u), r.fates);
     if (!m.touched) continue;
+    const w = widened(m.atoms, shown.keys());
+    for (const [id, words] of w.widened) {
+      const b = shown.get(id);
+      widenedIds.add(id);
+      if (b !== undefined && b.from.replyTo === null)
+        left.push({ k: "widened", copy: b.copy, author: b.from.author, text: b.text, kept: words });
+    }
     const last = u.group.paras.at(-1) as Para;
     const para =
       m.markDel === null
         ? last
         : { ...last, pPr: withDeletedMark(last.pPr, m.markDel.rev, ids.next(m.markDel.copy)) };
-    splices.push({ from: u.group.from, to: u.group.to, text: writer.paragraphs(m.atoms, para) });
+    splices.push({ from: u.group.from, to: u.group.to, text: writer.paragraphs(w.atoms, para) });
   }
   const rows = rowWork(
     body,
@@ -353,6 +374,7 @@ export function bringCopies(file: OpenDocument, copies: readonly CopyFile[]): Br
     ids: ids.owner,
     pairs: p.pairs,
     excused: p.excused,
+    widened: widenedIds,
     comments: broughtComments,
   });
   if (problem !== null) return { ok: false, why: problem, report: report(counts, file) };

@@ -2,8 +2,8 @@
 // two reviewers' different words for the same words are both pending side by side, the deletion once; deletions
 // that overlap but differ write the first copy's and leave the other's out, both named; a change made without
 // tracking is named with both texts and left as the file has it; a change to the file's own pending change is left
-// out and named; a comment on words another copy deletes keeps its range, and the receipt says Word does not show it
-// until that deletion is decided; what the bring does not carry is named.
+// out and named; a comment on words another copy deletes takes in the kept word before them, in ao's own form for a
+// comment on struck words, so that Word shows it, and the receipt says so; what the bring does not carry is named.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, removeCopies } from "./testing/files.ts";
@@ -212,13 +212,17 @@ describe("ao bring, where copies meet", () => {
     expect(said.text).toContain("Isolde Varnham 0 changes, 1 comment");
     expect(said.text).toContain("Tobin Oakhurst 1 change, 0 comments");
     expect(said.text).toContain(
-      `Isolde Varnham's comment "Twice a season?" (Rules (Isolde).docx) is brought on words another copy deletes, so Word does not show it until that deletion is decided.`,
+      `Isolde Varnham's comment "Twice a season?" (Rules (Isolde).docx) sits on words another copy deletes, so its range now takes in "row" beside them, as Word shows no comment on deleted words alone.`,
+    );
+    // ao's own form for a comment on struck words: from the kept word before, end and reference after the deletion.
+    expect(mainXml(file)).toMatch(
+      /<w:commentRangeStart w:id="(\d+)"\/><w:r><w:t xml:space="preserve">row <\/w:t><\/w:r><w:del w:id="\d+" w:author="Tobin Oakhurst"[^>]*><w:r><w:delText xml:space="preserve">once a season <\/w:delText><\/w:r><\/w:del><w:commentRangeEnd w:id="\1"\/><w:r><w:commentReference w:id="\1"\/><\/w:r>/u,
     );
     const lines = bodyLines(file);
     expect(lines).toEqual(
       expect.arrayContaining([
         expect.stringMatching(
-          /↳ comment #1 by Isolde Varnham on "once a season".*: Twice a season\?$/u,
+          /↳ comment #1 by Isolde Varnham on "once a season" \(its range takes in "row" so that Word shows it.*: Twice a season\?$/u,
         ),
       ]),
     );

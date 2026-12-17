@@ -23,6 +23,8 @@ export interface CheckInput {
   readonly pairs: readonly ReadonlyMap<number, number>[];
   /** "copy:unit" of each unit a receipt line names for that copy. */
   readonly excused: ReadonlySet<string>;
+  /** The new ids of brought comments whose range takes in a kept word beside the words it quotes (widen.ts). */
+  readonly widened: ReadonlySet<string>;
   readonly comments: readonly Brought[];
 }
 
@@ -140,7 +142,9 @@ function copyAgain(
   for (const b of input.comments) {
     if (b.copy !== k) continue;
     const q = theirs.get(b.from.id) ?? "";
-    if (ours.get(b.id) !== q && !excusedText.some((t) => t.includes(q)))
+    const mine = ours.get(b.id) ?? "";
+    const holds = input.widened.has(b.id) ? mine.includes(q) : mine === q;
+    if (!holds && !excusedText.some((t) => t.includes(q)))
       return `the comment "${b.text.slice(0, 40)}" does not quote "${q}" as in ${copy.name}`;
   }
   return null;

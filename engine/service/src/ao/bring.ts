@@ -52,6 +52,8 @@ function line(l: Left, copy: (k: number) => string): string {
       return `${copy(l.copy)} inserts a whole table, tracked, which ao bring does not carry: not brought.`;
     case "hidden":
       return `${l.author}'s comment ${q(l.text)} (${copy(l.copy)}) is brought on words another copy deletes, so Word does not show it until that deletion is decided.`;
+    case "widened":
+      return `${l.author}'s comment ${q(l.text)} (${copy(l.copy)}) sits on words another copy deletes, so its range now takes in ${q(l.kept)} beside them, as Word shows no comment on deleted words alone.`;
     case "other_document":
       return `${copy(l.copy)} is not a copy of this document: too few of its paragraphs line up with the file's. Nothing of it is brought.`;
   }
