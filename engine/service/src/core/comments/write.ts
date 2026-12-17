@@ -21,6 +21,7 @@ import {
 } from "../wml/index.ts";
 import { elementRange, spliceXml, tokenizeXml, type XmlSplice } from "../xml/index.ts";
 import { definitionEdits } from "../styles/define.ts";
+import { endsAfterDeletion } from "./end-after.ts";
 import { DURABLE_LIMIT, HexIds, PARA_LIMIT, usedIds } from "./ids.ts";
 import { commentLook } from "./look.ts";
 import { keptStart, type KeptStart } from "./visible.ts";
@@ -58,6 +59,8 @@ interface Writer {
   readonly effect: CommentEffect[];
   /** The base comments deleted threads take (writeUnthread). */
   readonly gone: CommentInfo[];
+  /** The comments this batch adds, and the threads it replies to: their ends move out of a deletion (end-after.ts). */
+  readonly touched: Set<string>;
 }
 
 /** A marker's markup, in the WordprocessingML prefix of the paragraph it goes in. */
@@ -111,6 +114,7 @@ function newComment(w: Writer, plan: AddPlan | ReplyPlan, parent: string | null,
     done,
   };
   w.added.push(c);
+  w.touched.add(id);
   const block = mintForOp(w.ctx.proposal, plan.op, 0, w.issued);
   w.issued.add(block);
   const action = plan.k;
@@ -172,6 +176,7 @@ function writeReply(w: Writer, plan: ReplyPlan): boolean {
   const root = plan.root;
   const parent = paraIdOf(w, root, `${w.ctx.proposal}:${plan.op}:parent`);
   const ids = threadOf(w.wdoc, root.id).map((c) => c.id);
+  for (const x of ids) w.touched.add(x);
   const id = newComment(w, plan, parent, root.resolved || w.resolving.has(root.id));
   w.replyRoot.set(id, root.id);
   const s = storyOf(w, plan.part);
@@ -286,7 +291,16 @@ function storyEdits(w: Writer): PartText[] {
       return { from: range.from, to: range.to, text };
     });
     const text = spliceXml(s.n.t.source, [...s.offsets, ...runs]);
-    return { part, text: s.unthreaded ? rejoined(w, part, text) : text };
+    const joined = s.unthreaded ? rejoined(w, part, text) : text;
+    return {
+      part,
+      text: endsAfterDeletion(
+        joined,
+        (e) => w.touched.has(e.id),
+        w.ctx.stamp,
+        () => ++w.next,
+      ),
+    };
   });
 }
 
@@ -314,6 +328,7 @@ export function writeComments(
     marked: new Map(),
     effect: [],
     gone: [],
+    touched: new Set(),
   };
   for (const plan of plans) {
     if (plan.k === "add") writeAdd(w, plan);

@@ -8,7 +8,8 @@
 // reference inside the w:del; Word draws it, and Accept removes it, kept word and all. (c) Words deleted, then
 // commented: the range is around the w:del, the reference after it, outside; no balloon, and Accept removes it. A
 // comment whose range takes in a kept word and whose reference is outside the deletion Word draws, and Accept keeps.
-// A comment ao puts on struck words takes (b)'s form (struck.ts).
+// A comment ao puts on struck words ends its range after the deletion, its reference inside it (end-after.ts); (b)
+// and that form read alike here.
 import { attr, type Named, type WDoc } from "../wml/index.ts";
 import { decodeText } from "../xml/index.ts";
 
