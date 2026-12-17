@@ -33,7 +33,7 @@ export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   set_properties: "set the file's properties and language",
 };
 export const TAGS_AO =
-  "A line takes the style named in [ ] at its start, as [Title]; a built-in one the document lacks is added.";
+  "A line takes the style named in [ ] at its start, as [Title]; a built-in one the file lacks is added.";
 /**
  * ao's styles.md shows and takes a style's font, size and colour (diff/styles.ts); its new words show as their line
  * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy). A table's rows are
@@ -43,7 +43,7 @@ export const TAGS_AO =
  * how it draws.
  */
 export const KEEP_LOOK_AO =
-  "Keep the document's look: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new section or row carries all its siblings carry.";
+  "Keep the look: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new section or row carries all its siblings carry.";
 /**
  * A new document made for another reader than its source's: the look's exception the guide allows. Said only while
  * the body holds no text (readme.ts), so a document being written reads it and no other guide pays for it. A save
@@ -69,10 +69,11 @@ export const MOVES_AO =
   "To move a paragraph or a table, cut its lines, ⟦table⟧ line and anchors too, and paste them where it goes.";
 /**
  * Restructuring, and a length met by cutting what matters least, the look kept. Pages are as LibreOffice lays them
- * out, and Word sets the same text a little longer, so a page count or number in a reply is not exact.
+ * out, and Word sets the same text a little longer, so a page count or number in a reply is not exact. A fault ao
+ * look flags names the setting that fixes it: fixed before the reply, it is no point left for the user.
  */
 export const REWRITE_AO =
-  "To restructure is to rewrite: what a new summary says is cut below, so nothing is said twice. To meet a length, cut or condense what matters least before margins, spacing or type size, and say what you cut. Page counts and numbers are ao look's; Word may run longer: say about or name the section.";
+  "To restructure is to rewrite: what a new summary says is cut below, not said twice. To meet a length, cut or condense what matters least before margins, spacing or type size, and say what you cut. Pages are ao look's: fix what it flags before you reply, or say why not. Word may run longer: say about or name the section.";
 /**
  * The comment form line in the tracked state (ruling 2026-12-14 in readme.ts): a comment may quote words a tracked
  * deletion strikes (core/comments/struck.ts), and an agent that reads the wider range in the file knows why.
@@ -106,7 +107,7 @@ export function contentsAo(shown: readonly ContentsShown[]): string[] {
             "Each save that changes the file keeps the table of contents up to date; never write its lines.",
           ]
         : [
-            "The table of contents is out of date until a save that changes the file; never write its lines.",
+            "The table of contents is out of date until a save changes the file; never write its lines.",
           ]),
     ...left.map((why) => `A save leaves the table of contents as it is: ${why}.`),
   ];
@@ -134,7 +135,7 @@ export const TRACKED_AO =
  * the one project or person, in its text or its properties (styles.md's last line).
  */
 export const EARLIER_AO =
-  "An issued form, or a document following an earlier one of its kind, keeps its rows, columns, headings, order and standing wording; a form's unused row or cell loses only its prompt, and it takes words only in its places; a template made from one keeps its owner's name and what every use shares, and makes the one project's values and names, an officer's too, prompts, and clears them from its properties.";
+  "An issued form, or a document after an earlier one of its kind, keeps its rows, columns, headings, order and standing wording; a form's unused row or cell loses only its prompt, and it takes words only in its places; a template made from one keeps its owner's name and what every use shares, and makes the one project's values and names, an officer's too, prompts, and clears them from its properties.";
 
 /**
  * The agentic office's save, said once in place of the closing: no claim, no turn; each receipt names ao undo and
