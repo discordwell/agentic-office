@@ -19,7 +19,7 @@ import {
   type Paths,
 } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
-import { closedAfter, closedUnless, type Said } from "../verbs.ts";
+import { closeFolder, closedAfter, closedUnless, folderThere, type Said } from "../verbs.ts";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import { withScratchNote } from "../working.ts";
 import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
@@ -91,7 +91,7 @@ export async function pdfOpen(
   const p = pathsOf(file);
   if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
   const host = readHost(p);
-  if (host === null && existsSync(p.folder))
+  if (host === null && folderThere(p))
     return said(
       2,
       `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
@@ -247,6 +247,7 @@ async function saved(
 export function pdfClose(file: string, discard: boolean): Said {
   const p = pathsOf(file);
   if (!existsSync(p.folder)) return said(0, `Nothing to close: ${p.name} has no folder.`);
+  if (!folderThere(p)) return closeFolder(p);
   if (readHost(p) === null)
     return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
   const base = readBase(p);

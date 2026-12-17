@@ -4,8 +4,9 @@
 // closing, prints ao's receipt and lays the saved file out again; it refuses when the file changed on disk since the
 // folder was laid out. With no edit there is nothing to save, and none runs. Close removes the folder, a working copy
 // and not something a person keeps beside the file, unless it holds unsaved edits, after moving its scratch files out
-// (working.ts); so does save --close, the last save of a request, once the save wrote every line.
-import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
+// (working.ts); so does save --close, the last save of a request, once the save wrote every line. A folder the
+// caller's shell is in stays, empty, and counts as closed.
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import type { LineAt } from "@agentic-office/contracts/folder";
 import {
@@ -146,7 +147,7 @@ export async function aoOpen(
   if (fresh) cleared(p, readHost(p));
   if (anew) forgetLayout(p);
   const host = readHost(p);
-  if (host === null && existsSync(p.folder))
+  if (host === null && folderThere(p))
     return said(
       2,
       `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
@@ -248,25 +249,41 @@ function shellInside(dir: string): boolean {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
+/**
+ * `dir` removed with all it holds, but for the folders on the way to the shell's, which stay, empty: a shell whose
+ * folder is gone fails its next command, and one that records its folder after each command (cmd && pwd -P) fails
+ * the close itself, as Claude Code's Bash tool reported exit 1 after a good close. Whether a folder stayed.
+ */
+function removedAround(dir: string): boolean {
+  if (!shellInside(dir)) {
+    rmSync(dir, { recursive: true, force: true });
+    return false;
+  }
+  for (const e of readdirSync(dir, { withFileTypes: true }))
+    if (e.isDirectory()) removedAround(join(dir, e.name));
+    else rmSync(join(dir, e.name), { force: true });
+  return true;
+}
+
+/** Whether the folder is there: one a close left empty for the shell inside it (removedAround) is closed. */
+export const folderThere = (p: Paths): boolean =>
+  existsSync(p.folder) &&
+  readdirSync(p.folder, { recursive: true, withFileTypes: true }).some((e) => !e.isDirectory());
+
 /** The folder and the pages ao drew beside it removed, its work/ moved out first (working.ts scratchOut). */
-function closeFolder(p: Paths): Said {
+export function closeFolder(p: Paths): Said {
   const scratch = scratchOut(p);
   if (scratch?.ok === false) return said(1, scratch.said);
   const pages = `${p.file}.pages`;
   const drawn = existsSync(pages);
-  // A shell left in a removed folder fails its next command.
-  const inside = shellInside(p.folder) || (drawn && shellInside(pages));
-  rmSync(p.folder, { recursive: true, force: true });
-  rmSync(pages, { recursive: true, force: true });
-  const gone = inside
-    ? ` Your shell's folder was inside it and is gone: cd "${dirname(p.file)}" before the next command.`
-    : "";
+  const inside = [removedAround(p.folder), removedAround(pages)].some((x) => x);
+  const what = drawn ? `${p.folder}/ and ${pages}/ are` : `${p.folder}/ is`;
   return said(
     0,
     ...(scratch === null ? [] : [scratch.said]),
-    drawn
-      ? `Closed: ${p.folder}/ and ${pages}/ are removed.${gone}`
-      : `Closed: ${p.folder}/ is removed.${gone}`,
+    inside
+      ? `Closed: ${what} removed, but for the folder your shell is in, which stays empty and closed: cd "${dirname(p.file)}" before the next command.`
+      : `Closed: ${what} removed.`,
   );
 }
 
@@ -447,6 +464,7 @@ const notWrittenAtClose = (name: string): string =>
 export async function aoClose(file: string, discard: boolean): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.folder)) return said(0, `Nothing to close: ${p.name} has no folder.`);
+  if (!folderThere(p)) return closeFolder(p);
   const host = readHost(p);
   if (host === null) return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
   if (!discard) {
