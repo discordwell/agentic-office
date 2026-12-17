@@ -11,7 +11,7 @@ import { compareDocs } from "../compare/compare.ts";
 import { viewOf } from "../projection/view.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import { decideRevisions } from "../revisions/write/review.ts";
-import { isDeletion, type Atom } from "./atoms.ts";
+import { isDeletion, isInsertion, isResult, type Atom } from "./atoms.ts";
 import { bodyOf, rejectedKeys, type Body, type Group } from "./blocks.ts";
 import type { Brought } from "./comments.ts";
 import { rowsAgree } from "./rows.ts";
@@ -67,8 +67,9 @@ function quotes(doc: OpenDocument): Map<string, string> {
 
 /** A group as Accept All leaves it: its words, a paragraph's end where its mark stays, and a joined last mark. */
 function accepted(g: Group): string {
+  // A field's result is Word's to work out again: a copy may hold it anew (atoms.ts isResult).
   const words = g.atoms
-    .filter((a: Atom) => !a.chain.some(isDeletion))
+    .filter((a: Atom) => !a.chain.some(isDeletion) && !(isResult(a) && !a.chain.some(isInsertion)))
     .map((a) =>
       a.k === "char" ? (a.code ? "" : a.ch) : a.k === "item" ? a.key : a.k === "split" ? "¶" : "",
     )

@@ -12,7 +12,7 @@ import { commentText } from "../projection/blocks.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
 import { revisionsOf, type RawEntry } from "../revisions/registry/index.ts";
 import { readDocument, type CommentInfo } from "../wml/index.ts";
-import { spliceXml, type XmlSplice } from "../xml/index.ts";
+import { escapeAttribute, spliceXml, type XmlSplice } from "../xml/index.ts";
 import type { Atom, Para, Rev } from "./atoms.ts";
 import { bodyOf, rowMarkOf } from "./blocks.ts";
 import type { Change } from "./changes.ts";
@@ -24,6 +24,7 @@ import { mergedAtoms, type CopyPart } from "./merge.ts";
 import { firstWords, paired, type CopyIn, type UnitIn } from "./pair.ts";
 import type { BringReport, ChangeSaid, Count, Left } from "./report.ts";
 import { rowWork } from "./rows.ts";
+import { stylesBrought } from "./styles.ts";
 import { widened } from "./widen.ts";
 
 export interface CopyFile {
@@ -131,8 +132,7 @@ function withDeletedMark(pPr: string, rev: Rev, id: number): string {
   const at = end?.index ?? pPr.length;
   return `${pPr.slice(0, at)}<w:rPr>${del}</w:rPr>${pPr.slice(at)}`;
 }
-const esc = (s: string): string =>
-  s.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/"/gu, "&quot;");
+const esc = (s: string): string => escapeAttribute(s, '"');
 
 /** Tracked changes in a copy's parts that the bring does not read (headers, footers, notes), by part. */
 function otherParts(file: OpenDocument, copies: readonly CopyFile[]): Left[] {
@@ -351,7 +351,13 @@ export function bringCopies(file: OpenDocument, copies: readonly CopyFile[]): Br
     work.added.length + work.marked.length === 0
       ? []
       : commentPartEdits(file, { added: work.added, marked: work.marked }, [body.part]);
-  const merged = replaceParts(file, [main, ...parts]);
+  const named = [...splices.map((s) => s.text), ...work.added.map((a) => a.xml ?? "")];
+  const styled = stylesBrought(
+    file,
+    copies.map((c) => c.doc),
+    named,
+  ).filter((s) => !parts.some((x) => x.part === s.part));
+  const merged = replaceParts(file, [main, ...parts, ...styled]);
   if (!merged.ok)
     return {
       ok: false,

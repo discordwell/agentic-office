@@ -4,16 +4,15 @@
 // The same row inserted or deleted by two copies is written once. A row that names a part (a picture, a link) is not
 // carried, and is named.
 import { children, type Named } from "../wml/names.ts";
-import { elementRange, type XmlSplice } from "../xml/index.ts";
+import { elementRange, escapeAttribute, type XmlSplice } from "../xml/index.ts";
 import { atomsOf, isDeletion, type Rev } from "./atoms.ts";
 import type { Body, Unit } from "./blocks.ts";
 import type { Left } from "./report.ts";
 
 const removes = (r: Rev | null): boolean =>
   r !== null && (r.kind === "del" || r.kind === "moveFrom");
-const esc = (s: string): string =>
-  s.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/"/gu, "&quot;");
-const RELATED = /\sr:(?:id|embed|link|pict|dm|lo|qs|cs)\s*=/u;
+const esc = (s: string): string => escapeAttribute(s, '"');
+const RELATED = /\sr:(?:id|embed|link|pict|dm|lo|qs|cs)\s*=|<w:(?:foot|end)noteReference\b/u;
 
 /** A row's words as Accept All leaves them, its cells' paragraphs in order. */
 export function rowText(n: Named, tr: number): string {

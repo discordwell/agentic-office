@@ -3,7 +3,15 @@
 // gives them, in the copies' order. A copy's atom keeps the copy's wrappers: a container it shares with the file is
 // the file's, a revision of a written change is a new element of its own, one of a change left out is dropped (an
 // insertion with its words, a deletion around a mark), and one the file has already is the file's.
-import { isDeletion, isInsertion, type Atom, type Para, type Rev, type Wrap } from "./atoms.ts";
+import {
+  isDeletion,
+  isInsertion,
+  isResult,
+  type Atom,
+  type Para,
+  type Rev,
+  type Wrap,
+} from "./atoms.ts";
 import type { Change } from "./changes.ts";
 import type { Fate } from "./clash.ts";
 import { newWrap } from "./emit.ts";
@@ -120,8 +128,21 @@ export function mergedAtoms(
   const failed = new Set<Change>();
   let touched = false;
   const n = file.r.length;
+  const delAt = (s: number): Wrap | undefined =>
+    parts.flatMap((part) => {
+      const w = part.edits.dels[s];
+      return w != null && fateOf(part, fates, w) === "whole" ? [newWrap(part.copy, w)] : [];
+    })[0];
+  const dels = file.r.map((_, s) => delAt(s));
   for (let s = 0; s <= n; s++) {
-    const own = file.slots[s] ?? [];
+    // A field's result between two characters one written deletion takes goes with them: the field goes whole.
+    const around = dels[s - 1];
+    const struck = around !== undefined && dels[s]?.key === around.key ? around : undefined;
+    const own = (file.slots[s] ?? []).map((a) =>
+      struck !== undefined && isResult(a) && !a.chain.some(isDeletion)
+        ? { ...a, chain: [...a.chain, struck] }
+        : a,
+    );
     const before = (g: number): Atom | undefined => (g > 0 ? own[g - 1] : file.r[s - 1]);
     const after = (g: number): Atom | undefined => (g < own.length ? own[g] : file.r[s]);
     for (let g = 0; g <= own.length; g++) {
@@ -142,10 +163,7 @@ export function mergedAtoms(
     }
     const r = file.r[s];
     if (r === undefined) continue;
-    const del = parts.flatMap((part) => {
-      const w = part.edits.dels[s];
-      return w != null && fateOf(part, fates, w) === "whole" ? [newWrap(part.copy, w)] : [];
-    })[0];
+    const del = dels[s];
     if (del !== undefined) touched = true;
     out.push(del === undefined ? r : { ...r, chain: [...r.chain, del] });
   }

@@ -2,7 +2,15 @@
 // rejected and hold the same characters there, so a deletion is new where the copy deletes a character the file
 // keeps, and an insertion or a mark is new where the copy's place between two such characters holds what the file's
 // does not, matched as the longest common run of what each holds, by the words and who wrote them, never by run.
-import { inRejected, isDeletion, type Atom, type Rev, type Wrap } from "./atoms.ts";
+import {
+  inRejected,
+  isDeletion,
+  isInsertion,
+  isResult,
+  type Atom,
+  type Rev,
+  type Wrap,
+} from "./atoms.ts";
 
 /** A group's atoms as the rejected view's characters and the places before, between and after them. */
 export interface Laid {
@@ -40,6 +48,7 @@ export type CommentKey = (id: string) => string;
 export function identity(a: Atom, comment: CommentKey, bare = false): string | null {
   const chain = bare ? a.chain.filter((w) => w !== deletionOf(a)) : a.chain;
   const revs = revsOf(chain);
+  if (isResult(a) && !a.chain.some(isInsertion)) return null;
   switch (a.k) {
     case "char":
       return `c${a.code ? 1 : 0}${a.ch}|${revs}`;

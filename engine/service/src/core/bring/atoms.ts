@@ -38,6 +38,8 @@ export type Atom =
       readonly ch: string;
       /** A character of a field code (w:instrText), not of the text. */
       readonly code: boolean;
+      /** In a field's result, which Word works out again and may write anew in a copy it saves. */
+      readonly result?: true;
       readonly run: Run;
       readonly chain: readonly Wrap[];
     }
@@ -46,6 +48,7 @@ export type Atom =
       /** What it stands for in the rejected view; "" for an item of no width there (a rendered page break). */
       readonly key: string;
       readonly xml: string;
+      readonly result?: true;
       /** null for an item outside a run, such as an equation. */
       readonly run: Run | null;
       readonly chain: readonly Wrap[];
@@ -120,7 +123,13 @@ export const isInsertion = (w: Wrap): boolean => w.rev?.kind === "ins" || w.rev?
 export const isDeletion = (w: Wrap): boolean => w.rev?.kind === "del" || w.rev?.kind === "moveFrom";
 /** In the rejected view: a character or an item of width that no insertion holds. */
 export const inRejected = (a: Atom): boolean =>
-  (a.k === "char" || (a.k === "item" && a.key !== "")) && !a.chain.some(isInsertion);
+  (a.k === "char" || (a.k === "item" && a.key !== "")) &&
+  !isResult(a) &&
+  !a.chain.some(isInsertion);
+/** A field's result: the copies do not line up on it, as Word writes it anew; the file's stays as it is. */
+export const isResult = (a: Atom): boolean =>
+  (a.k === "char" || a.k === "item") &&
+  (a.result === true || a.chain.some((w) => w.name === "w:fldSimple"));
 
 const src = (n: Named, i: number): string => {
   const r = elementRange(n.t, i);
@@ -151,6 +160,8 @@ function itemKey(n: Named, c: number): string {
 
 class Reader {
   readonly atoms: Atom[] = [];
+  /** The complex fields open at this point, innermost last: in their code, or past their separator in their result. */
+  private readonly fields: ("code" | "result")[] = [];
   private readonly n: Named;
   private readonly side: string;
 
@@ -178,8 +189,26 @@ class Reader {
         name === "w:delInstrText"
       ) {
         const code = name.endsWith("nstrText");
+        const result = this.fields.includes("result");
         for (const ch of n.t.kind[c] === TOKEN.start ? text(n, c) : "")
-          this.atoms.push({ k: "char", ch, code, run, chain });
+          this.atoms.push({ k: "char", ch, code, run, chain, ...(result ? { result } : {}) });
+      } else if (name === "w:fldChar") {
+        const type = attr(n, c, "w", "fldCharType");
+        if (type === "end") this.fields.pop();
+        const result = this.fields
+          .slice(0, type === "separate" ? -1 : undefined)
+          .includes("result");
+        this.atoms.push({
+          k: "item",
+          key: itemKey(n, c),
+          xml: src(n, c),
+          run,
+          chain,
+          ...(result ? { result } : {}),
+        });
+        if (type === "begin") this.fields.push("code");
+        if (type === "separate" && this.fields.length > 0)
+          this.fields[this.fields.length - 1] = "result";
       } else if (name === "w:commentReference")
         this.atoms.push({
           k: "mark",
@@ -189,7 +218,17 @@ class Reader {
           run,
           chain,
         });
-      else this.atoms.push({ k: "item", key: itemKey(n, c), xml: src(n, c), run, chain });
+      else {
+        const result = this.fields.includes("result");
+        this.atoms.push({
+          k: "item",
+          key: itemKey(n, c),
+          xml: src(n, c),
+          run,
+          chain,
+          ...(result ? { result } : {}),
+        });
+      }
     }
   }
 
