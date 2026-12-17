@@ -406,12 +406,13 @@ async function saved(
   const receipt = withCites(p.name, saidLines, changes, cited, kept);
   if (result.outcome === "refused") return said(1, receipt, ...readAgain(guide));
   const held = result.outcome === "partial" ? heldIn(result.problems) : new Set<string>();
-  const lay = () => laidOutAgain(p, held, new Set(t.base.keys()), true);
+  const lay = (since?: ReadonlyMap<string, string>) =>
+    laidOutAgain(p, held, new Set(t.base.keys()), true, since);
   const { laid, line } =
     after === before || !showsContents(t.base)
       ? { laid: await lay(), line: null }
       : await contentsPass(p, before, lay, env, limit);
-  const { written, dropped, gone } = laid;
+  const { written, dropped, gone, lost } = laid;
   const ending = after === before ? [] : await shortLastPage(p, t.base, env, limit);
   const ok =
     unchecked.length === 0 &&
@@ -422,6 +423,7 @@ async function saved(
     ok ? 0 : 1,
     receipt,
     ...(line === null ? [] : [line]),
+    ...lostLines(lost),
     ...ending,
     ...readAgain([...new Set([...guide, ...written])]),
     ...(gone.length === 0 ? [] : [`No longer in the folder: ${gone.join(", ")}.`]),

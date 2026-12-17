@@ -29,6 +29,8 @@ export const showsContents = (base: ReadonlyMap<string, string>): boolean =>
 interface Turned {
   readonly outcome: ContentsOutcome;
   readonly unchecked: Unchecked | null;
+  /** The folder as the file laid it out before the turn wrote: what the files a save kept were laid out from. */
+  readonly base?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -44,13 +46,16 @@ async function contentsTurn(
   if (host === null) return { outcome: "refused", unchecked: null };
   const t = await openTurn(p, host);
   const was = t.door.onDisk().version;
-  let out: Turned = { outcome: "refused", unchecked: null };
+  let out: Turned = { outcome: "refused", unchecked: null, base: t.base };
   try {
-    out = await updateContents(t.doc, t.file, pages, `ao-contents-${host.turns + 1}` as CallId);
+    out = {
+      ...(await updateContents(t.doc, t.file, pages, `ao-contents-${host.turns + 1}` as CallId)),
+      base: t.base,
+    };
   } finally {
     const closed = await t.close([before]);
     if (closed.documents.some((d) => d.applied === "failed_checks"))
-      out = { outcome: "refused", unchecked: null };
+      out = { outcome: "refused", unchecked: null, base: t.base };
   }
   const now = t.door.onDisk().version;
   const undos = readUndos(p);
@@ -114,18 +119,18 @@ type Laid = Awaited<ReturnType<typeof laidOutAgain>>;
 
 /**
  * After a save's own turn wrote the file: its tables of contents brought to the headings, then, as any edit can move
- * a heading to another page, given the pages of a layout; the folder laid out again by `lay`; the line the receipt
- * adds.
+ * a heading to another page, given the pages of a layout; the folder laid out again by `lay`, from the layout each
+ * turn opened on, so a file the save kept for its refused lines takes the new entries too; the line the receipt adds.
  */
 export async function contentsPass(
   p: Paths,
   before: VersionId,
-  lay: () => Promise<Laid>,
+  lay: (since?: ReadonlyMap<string, string>) => Promise<Laid>,
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<{ readonly laid: Laid; readonly line: string | null }> {
   const toc = await contentsTurn(p, null, before);
-  const laid = await lay();
+  const laid = await lay(toc.base);
   if (toc.outcome === "refused")
     return {
       laid,
@@ -133,10 +138,12 @@ export async function contentsPass(
     };
   const drawn = await linePages(p, env, limit);
   let pages: PagesOutcome = drawn.k === "pages" ? { k: "refused" } : drawn;
+  let since: ReadonlyMap<string, string> | undefined;
   if (drawn.k === "pages")
     try {
       const paged = await contentsTurn(p, drawn.pages, before);
       const wrote = paged.outcome === "updated";
+      since = paged.base;
       // An update that changed no number says nothing of the entries no layout checks: the first one did.
       pages =
         paged.outcome === "refused"
@@ -145,9 +152,13 @@ export async function contentsPass(
     } catch (error) {
       pages = { k: "failed", why: error instanceof Error ? error.message : String(error) };
     }
-  const again = pages.k === "checked" && pages.wrote ? await lay() : null;
+  const again = pages.k === "checked" && pages.wrote ? await lay(since) : null;
   const written = [...new Set([...laid.written, ...(again?.written ?? [])])].sort();
-  return { laid: { ...laid, written }, line: contentsLine(toc.outcome === "updated", pages) };
+  const lost = [...laid.lost, ...(again?.lost ?? [])];
+  return {
+    laid: { ...laid, written, lost },
+    line: contentsLine(toc.outcome === "updated", pages),
+  };
 }
 
 /**
