@@ -107,25 +107,51 @@ function occurrence(text: string, words: string, from: number): { occurrence?: n
 }
 
 /**
- * Where a format names its words: trimmed, or for a face change the span's own characters exactly, its edge spaces
- * and a span of only spaces included.
+ * Where a format names its words, `from` its offset in the text: the span's own characters exactly where it starts or
+ * ends with a space or holds only spaces, so the spaces inside a marked span get the mark with its words.
  */
 function spanAt(
   anchor: AnchorId,
   text: string,
   raw: string,
-  s: Span,
-): Pick<FormatRuns, "anchor" | "expect" | "occurrence" | "exact"> | null {
+  from: number,
+): Pick<FormatRuns, "anchor" | "expect" | "occurrence" | "exact"> {
   const words = raw.trim();
-  if (s.delta.face !== undefined && words !== raw) {
-    const hits: number[] = [];
-    for (let at = text.indexOf(raw); at >= 0; at = text.indexOf(raw, at + 1)) hits.push(at);
-    const mine = hits.indexOf(s.from) + 1;
-    return { anchor, expect: raw, exact: true, ...(hits.length > 1 ? { occurrence: mine } : {}) };
+  if (words === raw) return { anchor, expect: words, ...occurrence(text, words, from) };
+  const hits: number[] = [];
+  for (let at = text.indexOf(raw); at >= 0; at = text.indexOf(raw, at + 1)) hits.push(at);
+  const mine = hits.indexOf(from) + 1;
+  return { anchor, expect: raw, exact: true, ...(hits.length > 1 ? { occurrence: mine } : {}) };
+}
+
+/** Marks written as **, * and ~~: their delimiters never open or close on a space (marks/render.ts). */
+const DELIMITED: readonly Mark[] = ["b", "i", "s"];
+const isSpace = (u: Unit | undefined): boolean => u?.kind === "text" && /^\s$/u.test(u.ch);
+
+/** The marks of the nearest character on one side of `at` that is text and no space; null at the line's edge. */
+function beside(after: readonly Unit[], at: number, step: 1 | -1): readonly Mark[] | null {
+  for (let i = at + step; i >= 0 && i < after.length; i += step) {
+    const u = after[i];
+    if (u?.kind === "text" && !isSpace(u)) return u.marks;
   }
-  if (words === "") return null;
-  const start = s.from + (raw.length - raw.trimStart().length);
-  return { anchor, expect: words, ...occurrence(text, words, start) };
+  return null;
+}
+
+/**
+ * A kept space as its line writes it. A line gives a space bold, italic or strike only between words that both have
+ * it, since the delimiters cannot open or close on the space; where a word beside it lacks one, the line cannot say,
+ * and the space keeps the base's.
+ */
+function asWritten(after: readonly Unit[], k: Kept): Kept {
+  if (k.fresh === true || !isSpace(k.base)) return k;
+  const left = beside(after, k.at, -1) ?? [];
+  const right = beside(after, k.at, 1) ?? [];
+  const has = (m: Mark): boolean =>
+    DELIMITED.includes(m) && !(left.includes(m) && right.includes(m))
+      ? k.base.marks.includes(m)
+      : k.now.marks.includes(m);
+  const marks = [...new Set([...k.base.marks, ...k.now.marks])].filter(has);
+  return { ...k, now: { ...k.now, marks } };
 }
 
 function runFields(d: Delta): Partial<FormatRuns> {
@@ -177,10 +203,9 @@ export function spanOps(
   const ops: DocOp[] = [];
   const refused: Refusal[] = [];
   const revert: { slot: number; to: Partial<Unit> }[] = [];
-  for (const s of spansOf(kept)) {
+  for (const s of spansOf(kept.map((k) => asWritten(after, k)))) {
     const raw = textOf(after.slice(s.from, s.to));
-    const at = spanAt(anchor, text, raw, s);
-    if (at === null) continue;
+    const at = spanAt(anchor, text, raw, textOf(after.slice(0, s.from)).length);
     const words = at.expect ?? raw;
     const back = (to: (u: Unit) => Partial<Unit>): void => {
       for (const k of s.kept) revert.push({ slot: k.slot, to: to(k.base) });
@@ -201,6 +226,7 @@ export function spanOps(
           anchor: at.anchor,
           expect: words,
           ...(at.occurrence === undefined ? {} : { occurrence: at.occurrence }),
+          ...(at.exact === true ? { exact: true } : {}),
           target: target(s.delta.link),
         });
       else {
