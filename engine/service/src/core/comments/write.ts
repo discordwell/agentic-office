@@ -6,11 +6,20 @@ import type { AnchorId, PartName } from "@agentic-office/types";
 import { mintForOp } from "../anchors/mint.ts";
 import type { CharSeg, TextSeg } from "../ops/layout.ts";
 import { commentText } from "../projection/blocks.ts";
+import { revisionsOf } from "../revisions/registry/index.ts";
 import { maxPackageId, RevisionIds } from "../revisions/write/index.ts";
+import { rejoinSplices } from "../revisions/write/rejoin.ts";
 import { rewriteRun, type RunWork } from "../revisions/write/runs.ts";
 import { reopenTags, wAt } from "../revisions/write/xml.ts";
-import { attr, children, type CommentInfo, type Named, type WDoc } from "../wml/index.ts";
-import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
+import {
+  attr,
+  children,
+  nameElements,
+  type CommentInfo,
+  type Named,
+  type WDoc,
+} from "../wml/index.ts";
+import { elementRange, spliceXml, tokenizeXml, type XmlSplice } from "../xml/index.ts";
 import { definitionEdits } from "../styles/define.ts";
 import { DURABLE_LIMIT, HexIds, PARA_LIMIT, usedIds } from "./ids.ts";
 import { commentLook } from "./look.ts";
@@ -27,6 +36,8 @@ interface StoryWork {
   readonly works: Map<number, RunWork>;
   readonly offsets: XmlSplice[];
   readonly segs: Map<number, TextSeg | CharSeg>;
+  /** A deleted thread's markers came out of it, which may leave the halves of a split revision side by side. */
+  unthreaded: boolean;
 }
 
 interface Writer {
@@ -69,7 +80,7 @@ function storyOf(w: Writer, part: PartName): StoryWork {
   if (s === undefined) {
     const n = w.wdoc.stories.find((x) => x.part === part)?.named;
     if (n === undefined) throw new RangeError(`no story is written in ${part}`);
-    s = { n, works: new Map(), offsets: [], segs: new Map() };
+    s = { n, works: new Map(), offsets: [], segs: new Map(), unthreaded: false };
     w.stories.set(part, s);
   }
   return s;
@@ -231,6 +242,7 @@ function writeUnthread(w: Writer, plan: UnthreadPlan): void {
       if (MARKERS.has(n.name[i] ?? "") && ids.has(attr(n, i, "w", "id") ?? "")) hits.push(i);
     if (hits.length === 0) continue;
     const s = storyOf(w, story.part);
+    s.unthreaded = true;
     for (const el of hits) {
       const at = n.name[el] === "w:commentReference" ? referenceSpan(n, el) : el;
       s.offsets.push({ ...elementRange(n.t, at), text: "" });
@@ -252,6 +264,19 @@ export type CommentsWritten =
   | { readonly ok: true; readonly edits: PartText[]; readonly effect: CommentEffect[] }
   | { readonly ok: false; readonly id: string };
 
+/**
+ * A part's text with the halves of each split revision that a deleted thread's markers alone kept apart joined again
+ * (revisions/write/rejoin.ts): else they read as two changes, and a decision of the one change the agent saw takes
+ * only its first half.
+ */
+function rejoined(w: Writer, part: PartName, text: string): string {
+  const tokens = tokenizeXml(text);
+  if (!tokens.ok) throw new RangeError(`${part} no longer reads: ${tokens.fault.detail}`);
+  const entries = revisionsOf(w.state.doc).entries.filter((e) => e.part === part);
+  const splices = rejoinSplices(nameElements(tokens.tokens), entries);
+  return splices.length === 0 ? text : spliceXml(text, splices);
+}
+
 function storyEdits(w: Writer): PartText[] {
   const ids = new RevisionIds(0);
   return [...w.stories].map(([part, s]) => {
@@ -260,7 +285,8 @@ function storyEdits(w: Writer): PartText[] {
       const text = rewriteRun(s.n, wAt(s.n.t, work.run), work, s.segs, ids, w.ctx.stamp);
       return { from: range.from, to: range.to, text };
     });
-    return { part, text: spliceXml(s.n.t.source, [...s.offsets, ...runs]) };
+    const text = spliceXml(s.n.t.source, [...s.offsets, ...runs]);
+    return { part, text: s.unthreaded ? rejoined(w, part, text) : text };
   });
 }
 
