@@ -27,6 +27,11 @@ export interface ProjectedComment {
   readonly text: string;
   readonly replyTo: CommentKey | null;
   readonly resolved: boolean;
+  /**
+   * A thread on deleted words, its quote those words: `kept` is the one kept word beside them its range also takes in,
+   * so that Word shows it; null when its range holds deleted words only, which Word does not show.
+   */
+  readonly struck?: { readonly kept: string | null };
 }
 export const PendingChangeSchema: Schema<PendingChange> = z.strictObject({
   key: RevisionKeySchema,
@@ -46,4 +51,5 @@ export const ProjectedCommentSchema: Schema<ProjectedComment> = z.strictObject({
   text: z.string(),
   replyTo: z.nullable(CommentKeySchema),
   resolved: z.boolean(),
+  struck: opt(z.strictObject({ kept: z.nullable(z.string()) })),
 });

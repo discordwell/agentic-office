@@ -13,6 +13,7 @@ import type { BoundStory } from "../anchors/bind.ts";
 import { styleMarksOf } from "../marks/index.ts";
 import { paneChanges } from "../revisions/registry/index.ts";
 import type { WDoc } from "../wml/index.ts";
+import { struckRanges } from "../comments/visible.ts";
 import type { LeftOutRow, ViewText } from "./model.ts";
 import type { RawPending } from "./present.ts";
 import { editabilityOf } from "./policy.ts";
@@ -37,17 +38,23 @@ export function commentText(wdoc: WDoc, id: string): string {
 
 const key = (id: string): CommentKey => `cmt:${id}` as CommentKey;
 
+/**
+ * A thread on deleted words quotes those words, and says whether Word shows it (comments/visible.ts): a range that
+ * takes in a kept word beside them for Word's sake quotes the deleted words alone, as the agent's comment line did.
+ */
 function commentsOf(wdoc: WDoc, body: ViewText): ProjectedComment[] {
   return body.comments.map((c) => {
     const info = wdoc.comments.get(c.id);
     const parent = info?.replyTo ?? null;
+    const struck = parent === null ? struckRanges(wdoc).get(c.id) : undefined;
     return {
       key: key(c.id),
       author: info?.author ?? "",
-      quote: c.quote,
+      quote: struck?.quote ?? c.quote,
       text: commentText(wdoc, c.id),
       replyTo: parent === null ? null : key(parent),
       resolved: info?.resolved ?? false,
+      ...(struck === undefined ? {} : { struck: { kept: struck.kept } }),
     };
   });
 }

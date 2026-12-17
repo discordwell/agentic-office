@@ -9,7 +9,7 @@ import type {
   TextBlock,
 } from "@agentic-office/contracts";
 import type { FolderBase } from "@agentic-office/contracts/folder";
-import { pendingLine } from "@agentic-office/contracts/view";
+import { pendingLine, struckSaid } from "@agentic-office/contracts/view";
 import type { CommentKey, RevisionKey } from "@agentic-office/types";
 
 const ATTACH = "  ";
@@ -18,7 +18,7 @@ const number = (key: string): string => key.replace(/^cmt:/u, "");
 export function commentWords(c: ProjectedComment): string {
   if (c.replyTo !== null) return `↳ reply #${number(c.replyTo)} by ${c.author}: ${c.text}`;
   const on = c.quote === "" ? "" : ` on "${c.quote}"`;
-  return `↳ ${c.resolved ? "resolved" : "comment"} #${number(c.key)} by ${c.author}${on}: ${c.text}`;
+  return `↳ ${c.resolved ? "resolved" : "comment"} #${number(c.key)} by ${c.author}${on}${struckSaid(c)}: ${c.text}`;
 }
 
 /** The comment a reply's thread starts with: the reply itself when its chain leaves the document. */

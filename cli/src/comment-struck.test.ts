@@ -56,9 +56,13 @@ interface Case {
   /** The save's edit of the lines, and its comment line. */
   readonly edit: Edit;
   readonly note: Edit;
-  /** The line the comment is listed under, and the words it quotes there. */
+  /**
+   * The line the comment is listed under, the words it quotes there, and the kept word its range takes in only so
+   * that Word shows it (null: none).
+   */
   readonly under: string;
   readonly quote: string;
+  readonly kept: string | null;
   /** The comment stays once Accept takes its deletion: its mark is on kept words. */
   readonly stays: boolean;
 }
@@ -69,7 +73,8 @@ const CASES: readonly Case[] = [
     edit: swap("each day before seven "),
     note: comment("The baker brings", "before seven", "Why no hour?"),
     under: "The baker brings bread to the booth.",
-    quote: "bread each day before seven",
+    quote: "each day before seven",
+    kept: "bread",
     stays: false,
   },
   {
@@ -77,7 +82,8 @@ const CASES: readonly Case[] = [
     edit: swap(" and on public holidays"),
     note: comment("The van comes", "and on public holidays", "Holidays are out."),
     under: "The van comes on trading days.",
-    quote: "days and on public holidays",
+    quote: "and on public holidays",
+    kept: "days",
     stays: false,
   },
   {
@@ -86,6 +92,7 @@ const CASES: readonly Case[] = [
     note: comment("The booth pays", "every bill within nineteen days", "No term now."),
     under: "The booth pays every bill of delivery.",
     quote: "every bill within nineteen days",
+    kept: null,
     stays: false,
   },
   {
@@ -94,6 +101,7 @@ const CASES: readonly Case[] = [
     note: comment("Either of us", "Prices are fixed for the opening season.", "Prices may move."),
     under: "Either of us may end",
     quote: "Prices are fixed for the opening season.",
+    kept: "Either",
     stays: true,
   },
   {
@@ -102,6 +110,7 @@ const CASES: readonly Case[] = [
     note: comment("The booth pays", "Prices are fixed for the opening season.", "Prices may move."),
     under: "Either of us may end",
     quote: "Prices are fixed for the opening season.",
+    kept: "Either",
     stays: true,
   },
   {
@@ -109,10 +118,15 @@ const CASES: readonly Case[] = [
     edit: drop("| Bun |"),
     note: comment("| Loaf |", "Bun", "No buns now."),
     under: "| Loaf |",
-    quote: "",
+    quote: "Bun",
+    kept: "Loaf 2.10",
     stays: false,
   },
 ];
+
+/** The words after "on" of a comment line on deleted words, and the mark of the kept word its range takes in. */
+const onWords = (quote: string, kept: string | null): string =>
+  `on "${quote}"${kept === null ? "" : ` (its range takes in "${kept}" so that Word shows it)`}: `;
 
 /** The kept and the deleted words a comment's range holds, in document order. */
 function ranged(xml: string): { kept: string; deleted: string } {
@@ -176,10 +190,10 @@ describe("a comment on words a tracked save deletes", () => {
     const words = ranged(mainXml(file));
     expect({ kept: words.kept.trim() !== "", deleted: words.deleted }).toEqual({
       kept: true,
-      deleted: expect.stringContaining(c.quote === "" ? "Bun" : (c.quote.split(" ").at(-1) ?? "")),
+      deleted: expect.stringContaining(c.quote.split(" ").at(-1) ?? ""),
     });
     const said = listed(file, c.under).find((l) => l.startsWith("↳ comment #"));
-    expect(said).toMatch(c.quote === "" ? /: No buns now\.$/u : `on "${c.quote}": `);
+    expect(said).toContain(onWords(c.quote, c.kept));
   });
 
   it.each(CASES)(
@@ -223,9 +237,11 @@ describe("a comment on words a tracked save deletes", () => {
     const second = await runAo(["save", file, "--track"], {});
     expect(second.exit, second.text).toBe(0);
     expect({
-      hers: listed(file, "Agreed by").some((l) => /on "Agreed in spring": Her cut\.$/u.test(l)),
+      hers: listed(file, "Agreed by").some((l) =>
+        l.endsWith(`${onWords("in spring", "Agreed")}Her cut.`),
+      ),
       ours: listed(file, "The baker brings").some((l) =>
-        /on "bread each day before seven": Why no hour\?$/u.test(l),
+        l.endsWith(`${onWords("each day before seven", "bread")}Why no hour?`),
       ),
       herDeletion: mainXml(file).includes('w:author="Tamsin Brask"'),
     }).toEqual({ hers: true, ours: true, herDeletion: true });

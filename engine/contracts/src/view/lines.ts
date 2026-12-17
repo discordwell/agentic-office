@@ -127,11 +127,22 @@ export function pendingLine(p: PendingChange): string {
   return p.text === "" ? `↳ ${what}` : `↳ ${what}: "${p.text}"`;
 }
 
+/** A thread on deleted words only: Word does not show it. */
+export const NOT_SHOWN = "on deleted words only, which Word does not show";
+
+/** After a thread's quote of deleted words: the kept word its range takes in so that Word shows it, or that it does not. */
+export function struckSaid(c: ProjectedComment): string {
+  if (c.struck === undefined) return "";
+  return c.struck.kept === null
+    ? ` (${NOT_SHOWN})`
+    : ` (its range takes in "${c.struck.kept}" so that Word shows it)`;
+}
+
 export function commentLine(c: ProjectedComment): string {
   const resolved = c.resolved ? " (resolved)" : "";
   if (c.replyTo !== null) return `↳ reply by ${c.author}${resolved}: "${c.text}"`;
   const on = c.quote === "" ? "" : ` on "${c.quote}"`;
-  return `↳ comment by ${c.author}${on}${resolved}: "${c.text}"`;
+  return `↳ comment by ${c.author}${on}${struckSaid(c)}${resolved}: "${c.text}"`;
 }
 
 /** The ↳ lines under a block: pending changes, then comments. */
