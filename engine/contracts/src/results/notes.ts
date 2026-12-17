@@ -60,15 +60,23 @@ const fields = (p: ParaFacts): readonly (readonly [string, string])[] => [
   ["shading", p.shade ?? "none"],
 ];
 
-/** A reply's thread moved off deleted words, to start or, with none kept before them, end at kept words. */
 /** The look a new block took from its style's paragraphs, after its style. */
 const usualText = (look: readonly string[] | undefined): string =>
   look === undefined || look.length === 0
     ? ""
     : `, with the look most of its paragraphs have: ${look.join(" · ")}`;
 
-const threadMovedText = (n: Extract<ReceiptNote, { note: "thread_moved" }>): string =>
-  `note: the thread in {${n.anchor}} was on deleted words only, which Word does not show, so it now ${n.ends === true ? "ends" : "starts"} at the kept words "${n.words}"`;
+/**
+ * A thread moved off deleted words, to start or, with none kept before them, end at kept words; `where` names its
+ * line. A new comment on deleted words names its quote and the kept word its range takes in.
+ */
+export const threadMovedText = (
+  n: Extract<ReceiptNote, { note: "thread_moved" }>,
+  where = `{${n.anchor}}`,
+): string =>
+  n.quote === undefined
+    ? `note: the thread in ${where} was on deleted words only, which Word does not show, so it now ${n.ends === true ? "ends" : "starts"} at the kept words "${n.words}"`
+    : `note: ${where}: the comment on "${n.quote}" also takes in the kept word "${n.words}", as Word shows no comment on deleted words alone`;
 
 /** "space after 0 pt → 8 pt, keep with next off → on": the facts that differ. */
 export function paraChanges(before: ParaFacts, after: ParaFacts): string {

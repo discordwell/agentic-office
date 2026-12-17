@@ -1,9 +1,11 @@
 // ao save's receipt: what the save did that no line asked for, then what changed in the reader's words, as many as it
 // counts, each line that could not be written with what to write instead, the page notes new with this save, and one
-// line of what is proven unchanged; about 600 characters for a small edit.
+// line of what is proven unchanged; about 600 characters for a small edit. What no line asked for is said whatever the
+// count, in an applied or a partial save: a note on its own line, or a change line that says it, never folded.
 import type { ReceiptNote } from "@agentic-office/contracts";
 import {
   folderLookText,
+  otherNoteText,
   restoredText,
   TABLE_FACE_KEPT,
   unchangedText,
@@ -16,10 +18,10 @@ import {
   type LineAt,
   type SaveReport,
 } from "@agentic-office/contracts/folder";
-import { writtenAs } from "@agentic-office/contracts/results";
+import { threadMovedText, writtenAs } from "@agentic-office/contracts/results";
 import { plural } from "@agentic-office/contracts/view";
 import { folderReason } from "./refusal.ts";
-import { saidOnce } from "./taken.ts";
+import { saidOnce, where } from "./taken.ts";
 import type { ReviewCount } from "./track.ts";
 
 /** A quoted text is cut to this many characters, so a small edit's receipt stays near 600. */
@@ -127,18 +129,41 @@ function facesKept(notes: readonly FolderNote[]): string[] {
 /**
  * A note in ao's words: an emptied paragraph says the reason that holds wherever it is; fields left with old numbers
  * leave out the table of contents, which ao's save brings to the headings after (its own line says so), or which the
- * guide says it leaves as it is.
+ * guide says it leaves as it is; a comment's range taken in to a kept word names the line that lists the comment.
  */
-function noteText(n: ReceiptNote): string | null {
+function noteText(n: ReceiptNote, lineOf: LineOfAnchor): string | null {
   if (n.note === "paragraph_emptied")
     return `note: {${n.anchor}} was emptied, not deleted: it ends its part of the document, which always ends with a paragraph`;
+  if (n.note === "thread_moved") {
+    const at = lineOf(n.anchor);
+    const quote = n.quote === undefined ? {} : { quote: cut(n.quote) };
+    return threadMovedText({ ...n, ...quote }, at === null ? `{${n.anchor}}` : lineRef(at));
+  }
   if (n.note !== "fields_left") return folderLookText(n);
   const fields = n.fields.filter((f) => f !== "the table of contents");
   return fields.length === 0 ? null : folderLookText({ ...n, fields });
 }
 
+/** The folder's notes of what a save did to lines that no line asked for, and no other line of the receipt says. */
+const UNSAID = [
+  "read_only_restored",
+  "last_kept",
+  "row_from_line",
+  "label_dropped",
+  "table_replaced",
+  "table_look_unset",
+  "table_comments_lost",
+] as const;
+
+/** One line for each kind of those notes, naming its lines. */
+const unsaidLines = (notes: readonly FolderNote[]): string[] =>
+  UNSAID.flatMap((kind) => {
+    const ats = notes.flatMap((n) => (n.note === kind ? [n.at] : []));
+    return ats.length === 0 ? [] : [`- note: ${where(ats)}: ${otherNoteText(kind)}`];
+  });
+
 /** The notes of what no line asked for, each once: empty lines that went are counted together. */
-function noteLines(looks: readonly ReceiptNote[]): string[] {
+function noteLines(looks: readonly ReceiptNote[], lineOf: LineOfAnchor): string[] {
   const count = looks.reduce((k, n) => k + (n.note === "spacers_removed" ? n.count : 0), 0);
   const first = looks.find((n) => n.note === "spacers_removed");
   const merged = looks.flatMap((n): ReceiptNote[] => {
@@ -148,7 +173,7 @@ function noteLines(looks: readonly ReceiptNote[]): string[] {
   return [
     ...new Set(
       merged.flatMap((n) => {
-        const text = noteText(n);
+        const text = noteText(n, lineOf);
         return text === null ? [] : [`- ${text}`];
       }),
     ),
@@ -208,6 +233,19 @@ const listed = <T>(items: readonly T[], text: (x: T) => string, what: string): s
   ...items.slice(0, SHOWN).map((x) => `- ${text(x)}`),
   ...(items.length > SHOWN ? [`- and ${plural(items.length - SHOWN, what)} more`] : []),
 ];
+
+/** A change line that says what the save did and no line asked: a table it widened, a paragraph it kept empty. */
+const unasked = (c: Shown): boolean =>
+  (c.k === "op" && c.unasked === true) || (c.k === "deleted" && c.emptied === true);
+
+/** The first SHOWN change lines of what was asked, and every line of what no line asked; the rest counted. */
+function changeLines(lines: readonly Shown[]): string[] {
+  let asked = 0;
+  const out: string[] = [];
+  for (const c of lines) if (unasked(c) || asked++ < SHOWN) out.push(`- ${changeText(c)}`);
+  const more = lines.length - out.length;
+  return more === 0 ? out : [...out, `- and ${plural(more, "change")} more`];
+}
 
 /** Where an anchor's line is in the folder now, for a problem the save could not place on a line. */
 export type LineOfAnchor = (anchor: string) => LineAt | null;
@@ -421,8 +459,14 @@ export function aoReceipt(
   );
   const captions = captionsKept(withMoves(r.lines, r.notes), r.notes);
   const lines = captions.lines;
-  const said = [...captions.said, ...facesKept(r.notes), ...rowsKept(r, lineOf), ...saidOnce(r)];
-  const looks = [...(r.outcome === "applied" ? noteLines(r.looks ?? []) : []), ...said];
+  const said = [
+    ...captions.said,
+    ...facesKept(r.notes),
+    ...rowsKept(r, lineOf),
+    ...saidOnce(r),
+    ...unsaidLines(r.notes),
+  ];
+  const looks = [...noteLines(r.looks ?? [], lineOf), ...said];
   const changed =
     r.changes === 0
       ? [
@@ -433,7 +477,7 @@ export function aoReceipt(
           `Saved ${name}: ${plural(lines.length, "change")}, ${how}.`,
           ...countLines(held),
           ...looks,
-          ...listed(lines, changeText, "change"),
+          ...changeLines(lines),
         ];
   const undo =
     r.changes === 0 ? [] : [`ao undo "${name}" puts the file back as it was before this save.`];

@@ -137,6 +137,7 @@ function endsOf(
     anchor: t.anchor,
     words,
     ...(ends ? { ends: true as const } : {}),
+    quote: r.text.slice(span.from, span.to),
   });
   const before = wordBefore(r, span.from);
   if (before !== null)

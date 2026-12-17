@@ -55,6 +55,8 @@ export type ChangeLine =
       readonly words: string;
       /** A decision's words, when it took or brought back some; null for any other op. */
       readonly landed: Landed | null;
+      /** What the save did that no line asked, such as a table it widened with its section's text. */
+      readonly unasked?: true;
     };
 /** The words a change deleted and inserted, as its receipt counts them. */
 export interface Landed {
@@ -146,6 +148,8 @@ export type SaveReport =
       readonly kinds: readonly DocOp["op"][];
       readonly lines: readonly ChangeLine[];
       readonly notes: readonly FolderNote[];
+      /** What the core noted of what it wrote, as the applied report's. */
+      readonly looks?: readonly ReceiptNote[];
       readonly rewritten: readonly Rewritten[];
       readonly problems: readonly FolderProblem[];
       readonly held: readonly Held[];

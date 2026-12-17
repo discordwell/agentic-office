@@ -184,7 +184,11 @@ function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly L
   };
 }
 
-/** The receipt notes a folder save says: what the core noted of the look it wrote, and stale fields. */
+/**
+ * The receipt notes a folder save says, each a thing the save did that no line asked for: the look the core gave what
+ * it wrote, stale fields, a definition written directly, atoms a format kept, and a comment's range taken in to kept
+ * words so that Word shows it.
+ */
 const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
   "table_look",
   "style_changed",
@@ -192,7 +196,12 @@ const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
   "paragraph_emptied",
   "style_first_use",
   "fields_left",
+  "definition_added",
+  "atoms_unformatted",
+  "thread_moved",
 ]);
+const looksOf = (receipts: readonly Applied[]): ReceiptNote[] =>
+  receipts.flatMap((x) => x.notes.filter((n) => LOOKS.has(n.note)));
 
 /** A built closing save's record (built.ts), as doc.finish prints its body. */
 function builtOf(finish: Extract<SaveResult, { outcome: "applied" }>["finish"]) {
@@ -222,7 +231,7 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
     lines: [...f.changes.flatMap((c, k) => changeLines(w.facts, c, k)), ...refit],
     marks: r.notes.flatMap((n) => (n.note === "marks_given" ? [n] : [])),
     notes: r.notes,
-    looks: r.receipts.flatMap((x) => x.notes.filter((n) => LOOKS.has(n.note))),
+    looks: looksOf(r.receipts),
     kept: f.kept ?? [],
     claim: claimOf(f, r),
     rewritten: w.rewritten,
@@ -259,6 +268,7 @@ function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial"
       ...refit,
     ],
     notes: r.notes,
+    looks: looksOf(r.receipts),
     rewritten: w.rewritten,
     problems: r.problems,
     held: heldOf(f, r.changes),

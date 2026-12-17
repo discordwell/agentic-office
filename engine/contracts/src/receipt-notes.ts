@@ -81,14 +81,15 @@ export type ReceiptNote =
   /** A delete emptied the last paragraph of its container, which keeps one paragraph. */
   | { readonly note: "paragraph_emptied"; readonly anchor: AnchorId }
   /**
-   * A reply's thread held only deleted words, which Word does not draw: it now starts at these kept words, or with
-   * `ends`, ends at them, the kept words after it.
+   * A thread's range held only deleted words, which Word does not draw: it now starts at these kept words, or with
+   * `ends`, ends at them, the kept words after it. `quote`: a new comment's words, which its range takes them in for.
    */
   | {
       readonly note: "thread_moved";
       readonly anchor: AnchorId;
       readonly words: string;
       readonly ends?: true;
+      readonly quote?: string;
     }
   /** An accepted workbook claim of a range gave no value for these cells, so they were not checked. */
   | { readonly note: "claim_cells_unchecked"; readonly anchor: string; readonly cells: string }
@@ -252,6 +253,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     anchor: AnchorIdSchema,
     words: z.string(),
     ends: opt(z.literal(true)),
+    quote: opt(z.string()),
   }),
   z.strictObject({ note: z.literal("item_renumbered"), anchor: AnchorIdSchema, label: z.string() }),
   z.strictObject({

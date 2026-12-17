@@ -65,7 +65,8 @@ export function refitLines(
       const at = n.note === "table_refit" ? lineOf(n.anchor) : null;
       if (n.note !== "table_refit" || at === null) return [];
       const what = base.blocks.get(n.anchor)?.block.kind === "table" ? "the table" : "its table";
-      return [{ k: "op", at, anchor: n.anchor, words: `${what} ${refitText(n)}`, landed: null }];
+      const words = `${what} ${refitText(n)}`;
+      return [{ k: "op", at, anchor: n.anchor, words, landed: null, unasked: true }];
     }),
   );
 }

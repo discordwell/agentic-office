@@ -19,7 +19,7 @@ function runs(lines: readonly number[]): string {
 }
 
 /** Lines by file, as "body/00-start.md line 4" or "body/00-start.md lines 4-9, 11". */
-function where(ats: readonly LineAt[]): string {
+export function where(ats: readonly LineAt[]): string {
   const files = [...new Set(ats.map((a) => a.file))];
   return files
     .map((f) => {

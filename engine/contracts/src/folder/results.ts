@@ -112,6 +112,10 @@ const OTHER_NOTES: {
     "this save left the line pointing at nothing: a field whose bookmark went, or a break before an empty page",
 };
 
+type OtherNote = keyof typeof OTHER_NOTES;
+/** What a folder note says of its line. */
+export const otherNoteText = (note: OtherNote): string => OTHER_NOTES[note];
+
 /** Each ↳ line the save put back, on its own line: it is printed in every applied save, since it names what to write. */
 function restoredLines(notes: readonly FolderNote[]): Line[] {
   return notes.flatMap((n) =>
@@ -363,6 +367,7 @@ function partialText(r: PartialReport, budget: number): string {
       keep([name, saved, ...rest, draft, how].join(" · ")),
       ...r.lines.flatMap((c) => changeLines(c, false)),
       ...noteLine(r.notes),
+      ...lookLines(r.looks ?? []),
       ...keptLines(r.kept),
       ...restoredLines(r.notes),
       ...(open === null ? lines : []),
