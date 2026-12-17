@@ -94,7 +94,8 @@ function inFolder(st: SessionState, path: string): string {
 
 /**
  * `laidOut`: a document's body files from an earlier turn of the same session, kept by this turn's first rendering so
- * a save or an undo renames no file the agent works in; null lays the body out anew.
+ * its base is the folder the agent edits and an undo renames no file it works in (after a save, see split.ts
+ * splitOf); null lays the body out anew.
  */
 export async function openFolderSession(
   doc: DocSession,

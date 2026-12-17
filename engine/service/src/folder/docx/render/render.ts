@@ -20,7 +20,7 @@ import { drawnParts, noteCounts, renderHeaderFooter, renderNotes } from "./notes
 import type { Properties } from "./properties.ts";
 import { renderReadme } from "./readme.ts";
 import type { FolderSource } from "./source.ts";
-import { FILE_LINES, splitAs, splitBody, type Layout } from "./split.ts";
+import { FILE_LINES, splitOf, type Layout } from "./split.ts";
 import { renderStyles } from "./styles.ts";
 
 /** Why the agent may not change each read-only file: README.md's reason, the hook's and the restore's. */
@@ -78,7 +78,7 @@ function propertiesShown(src: FolderSource, sw: FolderSwitches): { properties?: 
 
 /**
  * The folder's files in the order README.md names them, and the base: every block with the line that shows it. A
- * rendering later in a turn passes the turn's `layout`, so the body keeps its files.
+ * rendering later in a turn passes the turn's `layout`, so the body keeps its files (split.ts splitOf).
  */
 export function renderFolder(
   source: FolderSource,
@@ -90,10 +90,7 @@ export function renderFolder(
   const ctx = contextOf(src);
   const faced = ctx.faces !== undefined;
   const units = bodyUnits(src.blocks, ctx);
-  const body =
-    layout === undefined
-      ? splitBody(units, { chars: sw.fileChars, lines: FILE_LINES })
-      : splitAs(units, layout);
+  const body = splitOf(units, { chars: sw.fileChars, lines: FILE_LINES }, layout);
   const blocks = new Map<AnchorId, FolderBaseBlock>();
   const at = new Map<AnchorId, LineAt>();
   for (const f of body) {

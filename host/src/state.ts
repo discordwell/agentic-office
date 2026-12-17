@@ -97,8 +97,8 @@ export function writeHost(p: Paths, h: HostRecord): void {
 }
 
 /**
- * The body files the session laid out, in order, and the file each anchor's line is in: later turns keep them, as a
- * save that moved the body past a file's size laid it out anew and the agent's next command found no file.
+ * The body files the session laid out, in order, and the file each anchor's line is in: later turns keep them, so the
+ * agent's next command finds the files it was editing. A save lays the body out anew, and its receipt names the files.
  */
 const LayoutSchema = z.strictObject({
   paths: z.array(z.string()),

@@ -152,8 +152,16 @@ function layoutOf(files: ReadonlyMap<string, string>): Layout {
 const trackedBy = (p: Paths, host: HostRecord): FolderSwitches["trackedBy"] =>
   host.track ? "asked" : fileTracks(new Uint8Array(readFileSync(p.file))) ? "file" : undefined;
 
-/** A new turn: the folder is written at the first open, and rebuilt without a write after it. */
-export async function openTurn(p: Paths, host: HostRecord): Promise<Turn> {
+/**
+ * A new turn: the folder is written at the first open, and rebuilt without a write after it, the body in the files
+ * laid out before. After a save, `refusedIn` names the files holding a line it refused, and the body is laid out anew
+ * unless that moves a block of theirs (render/split.ts splitOf).
+ */
+export async function openTurn(
+  p: Paths,
+  host: HostRecord,
+  refusedIn?: ReadonlySet<string>,
+): Promise<Turn> {
   const turns = host.turns + 1;
   writeHost(p, { ...host, turns });
   const sidecar = aoHost().sidecar(p.file);
@@ -183,7 +191,12 @@ export async function openTurn(p: Paths, host: HostRecord): Promise<Turn> {
   const store = new DiskFolderStore(host.file, p.folder);
   if (laidOut !== null) store.quiet();
   const kept = laidOut === null ? null : readLayout(p);
-  const layout = kept !== null && kept.paths.length > 0 ? kept : null;
+  const layout =
+    kept === null || kept.paths.length === 0
+      ? null
+      : refusedIn === undefined
+        ? kept
+        : { ...kept, refusedIn };
   const tables = readKeptTables(p);
   const folder = await openFolderSession(
     doc,

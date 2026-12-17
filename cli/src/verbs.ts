@@ -406,7 +406,7 @@ async function saved(
   const receipt = withCites(p.name, saidLines, changes, cited, kept);
   if (result.outcome === "refused") return said(1, receipt, ...readAgain(guide));
   const held = result.outcome === "partial" ? heldIn(result.problems) : new Set<string>();
-  const lay = () => laidOutAgain(p, held, new Set(t.base.keys()));
+  const lay = () => laidOutAgain(p, held, new Set(t.base.keys()), true);
   const { laid, line } =
     after === before || !showsContents(t.base)
       ? { laid: await lay(), line: null }

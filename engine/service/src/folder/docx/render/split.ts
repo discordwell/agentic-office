@@ -85,13 +85,18 @@ export function slugOf(words: string): string {
 export interface Layout {
   readonly paths: readonly string[];
   readonly fileOf: ReadonlyMap<AnchorId, string>;
+  /**
+   * After a save, the files that hold a line it refused: the body is laid out anew, as an open of the saved file lays
+   * it out, unless that gives one of these files other blocks than the turn's files give it.
+   */
+  readonly refusedIn?: ReadonlySet<string>;
 }
 
 /**
  * The body in the turn's files, since names are fixed for the turn and the fence lists the files the turn opened with:
  * a block stays in its file, a new one joins the block before it, and a file whose blocks are gone stays empty.
  */
-export function splitAs(units: readonly Unit[], layout: Layout): BodyFile[] {
+function splitAs(units: readonly Unit[], layout: Layout): BodyFile[] {
   const index = new Map(layout.paths.map((p, i) => [p, i] as const));
   const files = layout.paths.map((path) => ({ path, units: [] as Unit[] }));
   let at = 0;
@@ -106,8 +111,30 @@ export function splitAs(units: readonly Unit[], layout: Layout): BodyFile[] {
   return files;
 }
 
+/**
+ * The body's files: laid out anew with no layout, in the turn's files with one, and after a save anew unless that
+ * moves a block into or out of a file holding a refused line. That file stays as the agent left it, so a block moved
+ * would be in two files or in none: the body then keeps the turn's files until a save writes every line.
+ */
+export function splitOf(units: readonly Unit[], cap: Cap, layout?: Layout): BodyFile[] {
+  if (layout === undefined) return splitBody(units, cap);
+  const turn = splitAs(units, layout);
+  if (layout.refusedIn === undefined) return turn;
+  const fresh = splitBody(units, cap);
+  const blocks = (files: readonly BodyFile[], path: string): readonly Unit[] | undefined =>
+    files.find((f) => f.path === path)?.units;
+  const kept = (path: string): boolean => {
+    const now = blocks(fresh, path);
+    const was = blocks(turn, path);
+    return now !== undefined && was?.length === now.length && now.every((u, i) => u === was[i]);
+  };
+  return [...layout.refusedIn].filter((path) => layout.paths.includes(path)).every(kept)
+    ? fresh
+    : turn;
+}
+
 /** The body as files: body.md when it fits the cap, else body/NN-slug.md files in order. */
-export function splitBody(units: readonly Unit[], cap: Cap): BodyFile[] {
+function splitBody(units: readonly Unit[], cap: Cap): BodyFile[] {
   if (fits(units, cap)) return [{ path: "body.md", units }];
   const top = Math.min(...units.flatMap((u) => (u.heading === null ? [] : [u.heading.level])));
   const sections = Number.isFinite(top) ? cutAtHeadings(units, top) : [[...units]];

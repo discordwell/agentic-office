@@ -1,7 +1,9 @@
 // The folder brought to a fresh layout of the file. A save's rewrite, and a sync's levelling, can differ from a
 // fresh layout of the same version (a body file split anew, a new line's look tag), and the next command's base is
-// the fresh one. A file that holds edits no save took keeps them: a save's refused lines stay as written, and an
-// open after the file changed on disk merges the agent's edits onto the fresh layout.
+// the fresh one. After a save the body is split as an open of the saved file splits it; an open after the file
+// changed on disk keeps the turn's files and merges the agent's edits onto them. A file that holds edits no save
+// took keeps them: a save's refused lines stay as written, and the body keeps the turn's files where a split anew
+// would move a block into or out of their files.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { mergeLines, type Lost } from "@agentic-office/service/ao";
@@ -10,13 +12,15 @@ import { readHost, writeAtomic, type Paths } from "@agentic-office/host/state";
 
 /**
  * Every file of the folder written as a fresh layout of the file on disk, but those in `keep`; a file of the layout
- * `before` that the fresh one has not is removed, a kept one too, since no save reads it any more. The paths written,
- * in order; the kept files removed; the fresh layout by path.
+ * `before` that the fresh one has not is removed, a kept one too, since no save reads it any more. `saved`: after a
+ * save, whose refused lines `keep` holds, the body is split anew. The paths written, in order; the kept files removed;
+ * the fresh layout by path.
  */
 export async function laidOutAgain(
   p: Paths,
   keep: ReadonlySet<string>,
   before: ReadonlySet<string>,
+  saved = false,
 ): Promise<{
   readonly written: string[];
   readonly dropped: string[];
@@ -25,7 +29,7 @@ export async function laidOutAgain(
 }> {
   const host = readHost(p);
   if (host === null) throw new Error(`${p.host} is gone after a save`);
-  const t = await openTurn(p, host);
+  const t = await openTurn(p, host, saved ? keep : undefined);
   const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
   const changed = new Map(
     [...t.base].filter(([path, text]) => !keep.has(path) && now.get(path) !== text),
