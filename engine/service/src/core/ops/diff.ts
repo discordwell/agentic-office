@@ -58,10 +58,12 @@ const SPACE = /^\s+$/u;
 const MAX_CELLS = 4_000_000;
 
 /**
- * Below this share kept, a text is rewritten, not edited: one deletion and one insertion. A compared pair of blocks
- * measures it in characters (compare/words.ts), a stretch of a replacement in counted words (stretchesRewritten).
+ * Below this share of the counted words of its shorter side kept, a stretch of a replacement is rewritten, not edited:
+ * one deletion and one insertion (stretchesRewritten). Both its old and its new words then change three in four or
+ * more, while a list that grows around its kept nouns keeps most of its old words, and swapped figures or words a word
+ * or two apart keep a third of either side or more.
  */
-export const REWRITE_KEEPS: number = 1 / 8;
+const STRETCH_KEEPS = 1 / 4;
 /** Changes with fewer counted words kept between them than this are one stretch (stretchesRewritten). */
 const STRETCH_GAP = 3;
 
@@ -346,12 +348,34 @@ function changesSlid(pairs: readonly Pair[], a: readonly Token[], b: readonly To
   return out;
 }
 
+const SENTENCE_END = /^[.?!]$/u;
+
+/** Whether pairs from..to keep a whole sentence: its words and the stops before and after it, none between changed. */
+function sentenceKept(
+  pairs: readonly Pair[],
+  a: readonly Token[],
+  from: number,
+  to: number,
+): boolean {
+  let stop = false;
+  let words = false;
+  for (let x = from; x < to; x++) {
+    const [[i, j], [pi, pj]] = [pairs[x] ?? [0, 0], pairs[x - 1] ?? [-2, -2]];
+    if (i !== pi + 1 || j !== pj + 1) [stop, words] = [false, false];
+    const t = a[i]?.text ?? "";
+    if (SENTENCE_END.test(t)) {
+      if (stop && words) return true;
+      [stop, words] = [true, false];
+    } else if (isCounted(t)) words = true;
+  }
+  return false;
+}
+
 /**
  * The pairs less those kept inside each rewritten stretch, as a person who rewrites a sentence strikes it whole and
- * types it whole. A stretch is changes that each strike a counted word, fewer than STRETCH_GAP counted words kept
- * between one and the next; it is rewritten when it keeps under REWRITE_KEEPS of its counted words (the more of its
- * old and its new side) and `rewritable` lets it be retyped. A change that strikes nothing joins none, so words only
- * added never pull a kept word into a deletion.
+ * types it whole. A stretch is changes of counted words, fewer than STRETCH_GAP counted words and no whole sentence
+ * kept between one and the next; it is rewritten when it keeps under STRETCH_KEEPS of the counted words of its shorter
+ * side and `rewritable` lets it be retyped.
  */
 function stretchesRewritten(
   pairs: readonly Pair[],
@@ -362,22 +386,25 @@ function stretchesRewritten(
 ): Pair[] {
   const at = (x: number): Pair => pairs[x] ?? (x < 0 ? [-1, -1] : [a.length, b.length]);
   // Change k lies between pairs k - 1 and k.
-  const strikes = Array.from({ length: pairs.length + 1 }, (_, k) => k).filter(
-    (k) => countIn(a, at(k - 1)[0] + 1, at(k)[0]) > 0,
-  );
+  const changes = Array.from({ length: pairs.length + 1 }, (_, k) => k).filter((k) => {
+    const [[pi, pj], [ni, nj]] = [at(k - 1), at(k)];
+    return countIn(a, pi + 1, ni) > 0 || countIn(b, pj + 1, nj) > 0;
+  });
   const kept = (from: number, to: number): number =>
     pairs.slice(from, to).filter(([i]) => isCounted(a[i]?.text ?? "")).length;
+  const joins = (from: number, to: number): boolean =>
+    kept(from, to) < STRETCH_GAP && !sentenceKept(pairs, a, from, to);
   const drop = new Set<number>();
-  for (let s = 0; s < strikes.length;) {
+  for (let s = 0; s < changes.length;) {
     let e = s;
-    while (e + 1 < strikes.length && kept(strikes[e] ?? 0, strikes[e + 1] ?? 0) < STRETCH_GAP) e++;
-    const [k0, k1] = [strikes[s] ?? 0, strikes[e] ?? 0];
+    while (e + 1 < changes.length && joins(changes[e] ?? 0, changes[e + 1] ?? 0)) e++;
+    const [k0, k1] = [changes[s] ?? 0, changes[e] ?? 0];
     const [[pi, pj], [ni, nj]] = [at(k0 - 1), at(k1)];
-    const words = Math.max(countIn(a, pi + 1, ni), countIn(b, pj + 1, nj));
+    const words = Math.min(countIn(a, pi + 1, ni), countIn(b, pj + 1, nj));
     const from = b[pj + 1]?.at ?? endOf(b.at(-1));
     const doc = { from: base + (a[pi + 1]?.at ?? 0), to: base + endOf(a[ni - 1]) };
     const given = { from, to: nj > pj + 1 ? endOf(b[nj - 1]) : from };
-    if (e > s && kept(k0, k1) < REWRITE_KEEPS * words && rewritable(doc, given))
+    if (e > s && kept(k0, k1) < STRETCH_KEEPS * words && rewritable(doc, given))
       for (let x = k0; x < k1; x++) drop.add(x);
     s = e + 1;
   }

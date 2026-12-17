@@ -226,6 +226,68 @@ describe("a rewritten stretch is struck whole and typed whole, an edit word by w
     expect(changes(paragraphWith(file, "landlord"))).toEqual({ del: [RULE], ins: [NEW_RULE] });
   });
 
+  it.each([
+    [
+      "a few words kept among long changes",
+      "The hall may be booked for private parties on Saturdays only, and the person who books it must be over twenty-one and must sign the hire form in person at the office",
+      "Private parties may use the hall on any evening of the week if the booking is made online at least ten days ahead",
+    ],
+    [
+      "words added before its first kept word",
+      "Members may borrow up to six books at a time for a period of three weeks, and a book that comes back late costs ten pence for each day it is overdue, payable at the front desk before any further loan is made",
+      "The library no longer charges for late returns. Members who keep a book past its date are reminded by email and may not borrow again until it is back",
+    ],
+  ])(
+    "strikes a rewritten sentence whole and types it whole, %s, under a quarter of either side kept",
+    async (_what, old, now) => {
+      const file = await trackedSave(`${old}.`, old, now);
+      expect(changes(paragraphWith(file, old.split(" ")[1] ?? ""))).toEqual({
+        del: [old],
+        ins: [now],
+      });
+    },
+  );
+
+  it("keeps a whole sentence kept between two rewritten ones, though it is one word", async () => {
+    const [a, b] = [
+      "Bikes are left in the rack by the north gate overnight",
+      "Staff park their cars behind the kitchen block",
+    ];
+    const [c, d] = [
+      "All cycles go into a locked shed at the back",
+      "Visitors use a public car park across from here",
+    ];
+    const file = await trackedSave(`${a}. No. ${b}.`, `${a}. No. ${b}`, `${c}. No. ${d}`);
+    expect(changes(paragraphWith(file, "Bikes"))).toEqual({ del: [a, b], ins: [c, d] });
+  });
+
+  it("strikes it whole and types it whole where a comment's range ends inside it, the comment's markers kept", async () => {
+    const [head, tail] = [RULE.slice(0, 33), RULE.slice(33)];
+    const file = wordFile(
+      "Rules.docx",
+      `<w:p><w:commentRangeStart w:id="7"/>${t(head)}<w:commentRangeEnd w:id="7"/><w:r><w:commentReference w:id="7"/></w:r>${t(`${tail}.`)}</w:p>`,
+    );
+    withComments(
+      file,
+      `<w:comment w:id="7" ${OTHER} w:initials="RC"><w:p>${t("Cats too?")}</w:p></w:comment>`,
+    );
+    await runAo(["open", file, "--track"], {});
+    editBody(file, (lines) =>
+      lines.map((l) => (l.includes("tenant") ? l.replace(RULE, NEW_RULE) : l)),
+    );
+    const saved = await runAo(["save", file], {});
+    const p = paragraphWith(file, "landlord");
+    const unmarked = p.replace(
+      /<w:commentRange(?:Start|End) w:id="7"\/>|<w:r><w:commentReference w:id="7"\/><\/w:r>/gu,
+      "",
+    );
+    expect({
+      exit: saved.exit,
+      changes: agents(unmarked),
+      markers: (p.match(/<w:comment(?:RangeStart|RangeEnd|Reference) w:id="7"\/>/gu) ?? []).length,
+    }).toEqual({ exit: 0, changes: { del: [RULE], ins: [NEW_RULE] }, markers: 3 });
+  });
+
   it("keeps it word by word where a word it keeps has a look of its own", async () => {
     const [head, tail] = [RULE.slice(0, 11), RULE.slice(14)];
     const file = wordFile(

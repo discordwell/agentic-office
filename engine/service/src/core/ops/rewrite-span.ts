@@ -1,5 +1,7 @@
 // Where a rewritten stretch may be struck and typed whole: only over plain text of one look that holds nothing
-// else, so its deletion and insertion lose no anchor, link, field, note, look or other change.
+// else but comment markers, so its deletion and insertion lose no bookmark, link, field, note, look or other change.
+// A comment's markers stay where they are, the deletion around them and the insertion after it, as Word leaves them
+// when a person selects the words and types over them.
 import type { MarkSpan } from "@agentic-office/types";
 import { child, type Named } from "../wml/index.ts";
 import { elementRange, TOKEN } from "../xml/index.ts";
@@ -8,7 +10,15 @@ import type { Layout } from "./layout.ts";
 import type { Context, Target } from "./targets.ts";
 
 /** What a stretch of plain text may hold besides its runs' looks: anything else is a construct a rewrite would cross. */
-const PLAIN = new Set(["w:r", "w:t", "w:proofErr", "w:lastRenderedPageBreak"]);
+const PLAIN = new Set([
+  "w:r",
+  "w:t",
+  "w:proofErr",
+  "w:lastRenderedPageBreak",
+  "w:commentRangeStart",
+  "w:commentRangeEnd",
+  "w:commentReference",
+]);
 
 /** A run's look: its w:rPr as written, "" for none. */
 function lookOf(n: Named, run: number): string {
@@ -33,8 +43,8 @@ function onlyPlain(n: Named, first: number, last: number): boolean {
 
 /**
  * The test a rewritten stretch takes in both modes (diff.ts Rewritable): the document's text over the span is plain
- * text of one look in runs of a paragraph itself, with no tracked change, link, field, control, comment anchor or
- * bookmark among them, and the agent marked none of its words; else its changes go word by word.
+ * text of one look in runs of a paragraph itself, with no tracked change, link, field, control or bookmark among them
+ * (a comment's markers may be), and the agent marked none of its words; else its changes go word by word.
  */
 export function rewritable(
   c: Context,
