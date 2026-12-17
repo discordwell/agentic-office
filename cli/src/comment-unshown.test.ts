@@ -1,9 +1,11 @@
 // A comment whose range holds deleted words only is one Word does not show, as another tool or a person in Word may
-// leave it: commented, then deleted, or deleted, then commented. Its line in the folder says so. A comment on a kept word
-// and the deleted words after it, which Word shows, is marked with that word; a comment on kept words is not marked.
+// leave it: commented, then deleted, or deleted, then commented. Its line in the folder says so, and ao look names it
+// on the page that holds its line. A comment on a kept word and the deleted words after it, which Word shows, is marked
+// with that word; a comment on kept words is not marked.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, removeCopies, reopenedLines } from "./testing/files.ts";
+import { drawing } from "./testing/toc.ts";
 import { withComments, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -63,5 +65,25 @@ describe("comments on deleted words in a file from another tool", () => {
       open: comments(bodyLines(file)),
       reopened: comments(await reopenedLines(file)),
     }).toEqual({ open: WANTED, reopened: WANTED });
+  });
+
+  it("are named by ao look on the page that holds their lines", async () => {
+    const file = notice();
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    const look = await runAo(
+      ["look", file],
+      drawing([
+        ["Moorings notice", "Boats moor for a week.", "Fees are paid by Friday."],
+        ["Keys are held.", "Gates shut at ten."],
+      ]),
+    );
+    expect(look.exit, look.text).toBe(0);
+    const pages = look.text.split("\n").filter((l) => /^page \d/u.test(l));
+    expect({
+      first: pages[0]?.includes(
+        " · comments #1, #2 on deleted words only, which Word does not show: ",
+      ),
+      second: pages[1]?.includes("Word does not show"),
+    }).toEqual({ first: true, second: false });
   });
 });

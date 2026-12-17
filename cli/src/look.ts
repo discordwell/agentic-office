@@ -21,11 +21,13 @@ import {
   bodyFeetOf,
   bodyLinesOf,
   bodyStepsOf,
+  bodyTexts,
   changedPages,
   folderLines,
   NO_PAGES,
   wordPages,
 } from "./page-lines.ts";
+import { unshownOnPages } from "./unshown.ts";
 import { writtenTableNotes } from "./written-tables.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, undrawn, type Limit } from "./limit.ts";
@@ -179,10 +181,11 @@ export async function aoLook(
       ? changedPages(p.state, body, view.pages === null && late.length === 0)
       : [];
     const tables = word ? writtenTableNotes(seed?.bytes ?? null, bytes, folderLines(p.folder)) : [];
+    const unshown = word ? unshownOnPages(body, folderLines(p.folder), bodyTexts(p.folder)) : [];
     const pages = drawn.value.pages.map((page, i) => {
       const at = anchors[i] === undefined || anchors[i] === "" ? "" : ` · ${anchors[i]}`;
       const since = changed[i] === true ? " · changed since the last look" : "";
-      return `page ${page.page}${at}${since}: ${firstWords(body[i] ?? page.lines)}`;
+      return `page ${page.page}${at}${since}${unshown[i] ?? ""}: ${firstWords(body[i] ?? page.lines)}`;
     });
     const read = readThese(paths);
     const sheet = /\.xls[xm]$/iu.test(p.name) ? ", or one sheet with --sheet" : "";

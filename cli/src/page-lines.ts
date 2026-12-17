@@ -184,8 +184,8 @@ function tableOf(anchor: string, rest: string): { table: string; repeats: boolea
   return head === undefined ? null : { table: anchor, repeats: head.includes(" · header row · ") };
 }
 
-/** The folder's body lines, in order; none when the file has no folder. A {anchor}+ line goes on its line's row. */
-export function folderLines(folder: string): BodyLine[] {
+/** The texts of the folder's body files, in order; none when the file has no folder. */
+export function bodyTexts(folder: string): string[] {
   const one = join(folder, "body.md");
   const dir = join(folder, "body");
   const files = existsSync(one)
@@ -196,11 +196,13 @@ export function folderLines(folder: string): BodyLine[] {
           .sort()
           .map((f) => join(dir, f))
       : [];
+  return files.map((f) => readFileSync(f, "utf8"));
+}
+
+/** The folder's body lines, in order; none when the file has no folder. A {anchor}+ line goes on its line's row. */
+export function folderLines(folder: string): BodyLine[] {
   const styles = join(folder, "styles.md");
-  return bodyLinesIn(
-    files.map((f) => readFileSync(f, "utf8")),
-    existsSync(styles) ? readFileSync(styles, "utf8") : "",
-  );
+  return bodyLinesIn(bodyTexts(folder), existsSync(styles) ? readFileSync(styles, "utf8") : "");
 }
 
 /** The body lines of the folder's body files' texts, in their order; `styles`: styles.md's text. */
