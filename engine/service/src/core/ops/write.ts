@@ -11,7 +11,6 @@ import type {
 } from "@agentic-office/contracts";
 import type { OpId, PartName, RevisionKey } from "@agentic-office/types";
 import { issuedBy, mintForOp } from "../anchors/mint.ts";
-import { endsAfterDeletion, endsInside, type EndInside } from "../comments/end-after.ts";
 import type { CommentPlan } from "../comments/resolve.ts";
 import { writeComments } from "../comments/write.ts";
 import { ConstructState, linkedParagraphs, writeConstructs } from "../constructs/index.ts";
@@ -374,17 +373,8 @@ export function writePlans(
     return { ok: false, reason: { code: "core_fault", guard: "post_write_check", id: defined.id } };
   const edits: { part: PartName; text: string }[] = [...constructs.edits, ...defined.edits];
   try {
-    for (const [part, { n, splices }] of w.parts) {
-      // A comment this batch's deletion now ends inside, after kept words, ends after it (comments/end-after.ts).
-      const had = endsInside(n);
-      const ran = (e: EndInside): boolean =>
-        !had.has(e.id) && e.author === ctx.stamp.author && e.date === ctx.stamp.date;
-      const text = spliceXml(n.t.source, splices);
-      edits.push({
-        part,
-        text: endsAfterDeletion(text, ran, ctx.stamp, () => w.ids.unrecorded()),
-      });
-    }
+    for (const [part, { n, splices }] of w.parts)
+      edits.push({ part, text: spliceXml(n.t.source, splices) });
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     return {

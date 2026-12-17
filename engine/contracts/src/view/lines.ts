@@ -130,12 +130,19 @@ export function pendingLine(p: PendingChange): string {
 /** A thread on deleted words only: Word does not show it. */
 export const NOT_SHOWN = "on deleted words only, which Word does not show";
 
-/** After a thread's quote of deleted words: the kept word its range takes in so that Word shows it, or that it does not. */
+/** What Accept of a comment's deletion does to a comment whose reference no deletion holds. */
+export const staysSaid = (kept: string): string =>
+  `it stays on "${kept}" if the deletion is accepted`;
+
+/**
+ * After a thread's quote of deleted words: the kept word its range takes in so that Word shows it, and that it stays
+ * there once the deletion is accepted; or that Word does not show it.
+ */
 export function struckSaid(c: ProjectedComment): string {
   if (c.struck === undefined) return "";
-  return c.struck.kept === null
-    ? ` (${NOT_SHOWN})`
-    : ` (its range takes in "${c.struck.kept}" so that Word shows it)`;
+  if (c.struck.kept === null) return ` (${NOT_SHOWN})`;
+  const stays = c.struck.stays === true ? `; ${staysSaid(c.struck.kept)}` : "";
+  return ` (its range takes in "${c.struck.kept}" so that Word shows it${stays})`;
 }
 
 export function commentLine(c: ProjectedComment): string {

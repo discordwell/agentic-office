@@ -296,7 +296,7 @@ function storyEdits(w: Writer): PartText[] {
       part,
       text: endsAfterDeletion(
         joined,
-        (e) => w.touched.has(e.id),
+        (id) => w.touched.has(id),
         w.ctx.stamp,
         () => ++w.next,
       ),

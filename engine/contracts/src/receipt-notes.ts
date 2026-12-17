@@ -83,6 +83,7 @@ export type ReceiptNote =
   /**
    * A thread's range held only deleted words, which Word does not draw: it now starts at these kept words, or with
    * `ends`, ends at them, the kept words after it. `quote`: a new comment's words, which its range takes them in for.
+   * `stays`: no deletion holds its reference, so Accept of the deletion leaves it on those words.
    */
   | {
       readonly note: "thread_moved";
@@ -90,6 +91,7 @@ export type ReceiptNote =
       readonly words: string;
       readonly ends?: true;
       readonly quote?: string;
+      readonly stays?: true;
     }
   /**
    * A thread no write deleted went with its mark, as Word deletes a comment with it: `by` "accept", an accepted
@@ -265,6 +267,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     words: z.string(),
     ends: opt(z.literal(true)),
     quote: opt(z.string()),
+    stays: opt(z.literal(true)),
   }),
   z.strictObject({
     note: z.literal("comment_taken"),

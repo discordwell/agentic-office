@@ -242,10 +242,24 @@ describe("a comment gone once the turn's changes are accepted", () => {
 
   it("passes one whose reference its deletion holds", () => {
     const t = turn("last");
-    expect(partText(t.next, "/word/document.xml")).toMatch(
+    // ao writes the comment's end and reference after the deletion (end-after.ts), where Accept leaves the comment;
+    // Word's own form has them inside it, where Accept takes it.
+    const draft = planted(t.next, "/word/document.xml", (x) =>
+      x.replace(
+        new RegExp(
+          `</w:del>(<w:commentRangeEnd w:id="${t.id}"/><w:r>(?:<w:rPr>(?:(?!</w:rPr>).)*</w:rPr>)?<w:commentReference w:id="${t.id}"/></w:r>)`,
+          "u",
+        ),
+        "$1</w:del>",
+      ),
+    );
+    expect(partText(draft, "/word/document.xml")).toMatch(
       new RegExp(`<w:del [^>]*>(?:(?!</w:del>).)*<w:commentReference w:id="${t.id}"/>`, "su"),
     );
-    expect(accepting(t.next, t.parts)).toEqual([]);
+    expect({ word: accepting(draft, t.parts), own: accepting(t.next, t.parts) }).toEqual({
+      word: [],
+      own: [],
+    });
   });
 
   it("states one whose reference no deletion holds", () => {

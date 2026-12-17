@@ -6,7 +6,7 @@
 // word of the paragraph a deleted paragraph merges into. A marker at a deleted word's edge sits inside its deletion, and
 // the reference with the range's end: where that is deleted, Accept takes the comment with its mark, as Word does
 // (revisions/write/notes.ts), and Reject leaves it on the words it gives back. A range from a kept word before then
-// ends directly after the deletion, its reference left inside it (end-after.ts).
+// has its end and reference moved directly after the deletion (end-after.ts): Accept leaves it on that word.
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import type { CommentOp } from "@agentic-office/types";
 import { layoutOf, type CharSeg, type Layout, type TextSeg } from "../ops/layout.ts";

@@ -13,6 +13,7 @@ import { commentText } from "../projection/blocks.ts";
 import { present } from "../projection/present.ts";
 import { viewOf } from "../projection/view.ts";
 import { attr, readDocument, type CommentInfo, type WDoc } from "../wml/index.ts";
+import { takenBy } from "./visible.ts";
 
 export interface CommentFact {
   readonly id: string;
@@ -82,21 +83,17 @@ const STRUCK: ReadonlySet<string> = new Set(["w:del", "w:moveFrom"]);
 export const PENDING: ReadonlySet<string> = new Set(["w:del", "w:moveFrom", "w:ins", "w:moveTo"]);
 
 /**
- * The comments whose reference sits in a pending deletion or move away, with their replies: accepting it takes them,
- * as Word deletes a comment with its mark (visible.ts, revisions/write/notes.ts). Accept takes no other. `within`
- * PENDING: those in an insertion or a move to as well, which Reject takes.
+ * The comments whose reference sits in a pending deletion or move away, or in a row deleted whole, with their
+ * replies: accepting it takes them, as Word deletes a comment with its mark (visible.ts, revisions/write/notes.ts).
+ * Accept takes no other. `within` PENDING: those in an insertion, a move to or an inserted row as well, which Reject
+ * takes.
  */
 export function struckMarks(wdoc: WDoc, within: ReadonlySet<string> = STRUCK): Set<string> {
   const out = new Set<string>();
   for (const { named: n } of wdoc.stories)
-    for (let i = 0; i < n.t.count; i++) {
-      if (n.name[i] !== "w:commentReference") continue;
-      for (let a = n.t.parent[i] ?? -1; a !== -1; a = n.t.parent[a] ?? -1)
-        if (within.has(n.name[a] ?? "")) {
-          out.add(attr(n, i, "w", "id") ?? "");
-          break;
-        }
-    }
+    for (let i = 0; i < n.t.count; i++)
+      if (n.name[i] === "w:commentReference" && takenBy(n, i, within))
+        out.add(attr(n, i, "w", "id") ?? "");
   for (const c of wdoc.comments.values()) if (out.has(rootOf(wdoc, c.id))) out.add(c.id);
   return out;
 }

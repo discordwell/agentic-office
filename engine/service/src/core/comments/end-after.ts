@@ -1,7 +1,8 @@
 // A comment whose range takes in kept words and then words a deletion strikes ends its range directly after those
-// deleted words, outside the deletion, with its reference inside the deletion before the end. Ruling 2026-12-17: this
-// form, not Word's own with the end and the reference both inside the deletion. Word draws both alike, and Accept takes
-// the comment with its deletion in both; LibreOffice reads Word's own as deleting the whole range, kept words too.
+// deleted words, outside the deletion, its reference right after the end, before any insertion that follows. Ruling
+// 2026-12-17: this form, not Word's own with the end and the reference inside the deletion. With it no word and no
+// comment is lost in Word or LibreOffice in any view, and the comment stays on the kept word if the deletion is
+// accepted; LibreOffice reads Word's own as deleting the whole range, the kept word too.
 // Where the session's own deletion runs on past the range, it is split there, as Word splits a revision at a comment's
 // mark: the halves read as one change (revisions/read/halves.ts). A range on deleted words alone is left as it is.
 import { ownStamp, type TurnStamp } from "@agentic-office/types";
@@ -19,15 +20,6 @@ const SLOT: Readonly<Record<string, number>> = {
   "w:commentReference": 2,
 };
 
-/** A comment's end mark inside a deletion and its reference run beside it. */
-interface Inside {
-  readonly end: number;
-  readonly ref: number;
-  /** The deletion that holds the end, or with `between`, the deletion of runs the end directly follows. */
-  readonly del: number;
-  readonly between: boolean;
-}
-
 /** The nearest w:del or w:moveFrom around element `i` within its paragraph, or -1. */
 function around(n: Named, i: number, names: ReadonlySet<string>): number {
   for (let p = n.t.parent[i] ?? -1; p >= 0 && n.name[p] !== "w:p"; p = n.t.parent[p] ?? -1)
@@ -38,13 +30,6 @@ function around(n: Named, i: number, names: ReadonlySet<string>): number {
 /** A comment's range mark or a run that holds only a comment's reference: what a range's end sits among. */
 const passed = (n: Named, i: number): boolean =>
   n.name[i] === "w:commentRangeStart" || n.name[i] === "w:commentRangeEnd" || referenceRun(n, i);
-
-/** The sibling elements of `i` that are not passed: the nearest before it and after it, -1 for none. */
-function beside(n: Named, i: number): { before: number; after: number } {
-  const kin = children(n, n.t.parent[i] ?? -1).filter((c) => c === i || !passed(n, c));
-  const k = kin.indexOf(i);
-  return { before: kin[k - 1] ?? -1, after: kin[k + 1] ?? -1 };
-}
 
 /** Each comment's start, end and reference element in story `n`, by w:id, where it has exactly one of each. */
 function marksOf(n: Named): Map<string, number[]> {
@@ -64,17 +49,17 @@ function marksOf(n: Named): Map<string, number[]> {
 }
 
 /**
- * Where comment `marks` ends inside a deletion after kept words its range takes in, or null: its start is in no
- * deletion, kept words lie in its range and deleted ones last, and its end is in a deletion or between two deletions
- * of runs, with its reference's run beside it, after it among marks.
+ * The deletion that holds comment `marks`'s end and its reference's run, after kept words its range takes in, or -1:
+ * its start is in no deletion, kept words lie in its range and deleted ones last, and its end and reference's run are
+ * children of one deletion.
  */
-function insideOf(n: Named, marks: readonly number[]): Inside | null {
+function deletionOf(n: Named, marks: readonly number[]): number {
   const [start, end, reference] = marks;
-  if (start === undefined || end === undefined || reference === undefined) return null;
+  if (start === undefined || end === undefined || reference === undefined) return -1;
   const ref = n.t.parent[reference] ?? -1;
-  if (end < start || around(n, start, DELETING) >= 0 || !referenceRun(n, ref)) return null;
-  const next = beside(n, end).after;
-  if (n.t.parent[ref] !== n.t.parent[end] || (next >= 0 && next < ref)) return null;
+  const del = n.t.parent[end] ?? -1;
+  if (end < start || around(n, start, DELETING) >= 0 || !referenceRun(n, ref)) return -1;
+  if (!DELETING.has(n.name[del] ?? "") || n.t.parent[ref] !== del) return -1;
   let kept = false;
   let gone = false;
   for (let i = start + 1; i < end; i++) {
@@ -84,53 +69,18 @@ function insideOf(n: Named, marks: readonly number[]): Inside | null {
     gone = around(n, i, DELETING) >= 0;
     if (!gone && around(n, i, ADDING) < 0) kept = true;
   }
-  if (!kept || !gone) return null;
-  const del = around(n, end, DELETING);
-  if (del >= 0) return { end, ref, del, between: false };
-  const { before, after } = beside(n, end);
-  if (!DELETING.has(n.name[before] ?? "") || !DELETING.has(n.name[after] ?? "")) return null;
-  return { end, ref, del: before, between: true };
-}
-
-/** The comments of story `n` whose range ends inside a deletion after kept words, by w:id. */
-export function endsInside(n: Named): Set<string> {
-  if (!n.t.source.includes("commentRangeEnd")) return new Set();
-  return new Set([...marksOf(n)].flatMap(([id, m]) => (insideOf(n, m) === null ? [] : [id])));
-}
-
-const source = (n: Named, i: number): string => {
-  const r = elementRange(n.t, i);
-  return n.t.source.slice(r.from, r.to);
-};
-
-/**
- * What follows element `i` inside its deletion, but marks and reference runs: "none", "space" for runs of white space
- * alone, or "words".
- */
-function rest(n: Named, i: number): "none" | "space" | "words" {
-  const kin = children(n, n.t.parent[i] ?? -1);
-  const after = kin.slice(kin.indexOf(i) + 1).filter((c) => !passed(n, c));
-  if (after.length === 0) return "none";
-  return after.every((c) => n.name[c] === "w:r" && text(n, c).trim() === "") ? "space" : "words";
-}
-
-/** A comment whose range ends inside a deletion after kept words: its w:id, and the author of that deletion. */
-export interface EndInside {
-  readonly id: string;
-  readonly author: string;
-  readonly date: string;
+  return kept && gone ? del : -1;
 }
 
 /**
- * `xml`, a story part's text, with each comment `which` names whose range ends inside a deletion after kept words
- * moved to form F2: its reference's run inside the deletion, its end directly after the deleted words. A deletion
- * that runs on past the range is split there only where it is the session's own (`stamp`), `fresh` giving its second
- * half's id. Another author's stays whole: the end goes after it where only white space follows, else the comment is
- * left as it is.
+ * `xml`, a story part's text, with the end and the reference of each comment `which` names that sit inside a deletion
+ * after kept words moved out, directly after the deleted words. A deletion that runs on past them is split there only
+ * where it is the session's own (`stamp`), `fresh` giving its second half's id. Another author's stays whole: the
+ * marks go after it where only white space follows, else they stay where they are.
  */
 export function endsAfterDeletion(
   xml: string,
-  which: (end: EndInside) => boolean,
+  which: (id: string) => boolean,
   stamp: TurnStamp,
   fresh: () => number,
 ): string {
@@ -139,55 +89,33 @@ export function endsAfterDeletion(
   if (!read.ok) throw new RangeError(`a story no longer reads: ${read.fault.detail}`);
   const n = nameElements(read.tokens);
   const t = n.t;
-  const moves = [...marksOf(n)]
-    .flatMap(([id, m]) => {
-      const inside = insideOf(n, m);
-      if (inside === null) return [];
-      const end = {
-        id,
-        author: attr(n, inside.del, "w", "author") ?? "",
-        date: attr(n, inside.del, "w", "date") ?? "",
-      };
-      // The session's own deletion is split where words or white space follow the end; another author's is not.
-      const own = ownStamp(stamp, end.author, end.date);
-      const after = inside.between ? "none" : rest(n, inside.end);
-      if (!which(end) || (!own && after === "words")) return [];
-      return [{ ...inside, whole: after === "none" || !own }];
-    })
-    .sort((a, b) => a.end - b.end);
-  const splices: XmlSplice[] = [];
-  // The ends that split one deletion at one place, among marks: their references before the split, their ends in it.
-  const splits: { first: number; del: number; refs: string[]; ends: string[] }[] = [];
-  for (const m of moves) {
-    splices.push({ ...elementRange(t, m.ref), text: "" }, { ...elementRange(t, m.end), text: "" });
-    if (m.whole) {
-      const close = t.start[t.pair[m.del] ?? m.del] ?? 0;
-      const behind = elementRange(t, m.del).to;
-      splices.push(
-        { from: close, to: close, text: source(n, m.ref) },
-        { from: behind, to: behind, text: source(n, m.end) },
-      );
-      continue;
-    }
-    const kin = children(n, t.parent[m.end] ?? -1);
-    const prior = splits.find(
-      (s) => s.del === m.del && kin.every((c) => c <= s.first || c >= m.end || passed(n, c)),
-    );
-    const split = prior ?? { first: m.end, del: m.del, refs: [], ends: [] };
-    split.refs.push(source(n, m.ref));
-    split.ends.push(source(n, m.end));
-    if (prior === undefined) splits.push(split);
+  // The marks to move, by the deletion that holds them.
+  const byDel = new Map<number, number[]>();
+  for (const [id, m] of marksOf(n)) {
+    const del = which(id) ? deletionOf(n, m) : -1;
+    if (del < 0) continue;
+    byDel.set(del, [...(byDel.get(del) ?? []), m[1] ?? -1, n.t.parent[m[2] ?? -1] ?? -1]);
   }
-  for (const s of splits) {
-    const chain: number[] = [];
-    for (let p = t.parent[s.first] ?? -1; p >= 0; p = t.parent[p] ?? -1) {
-      chain.push(p);
-      if (p === s.del) break;
+  const splices: XmlSplice[] = [];
+  for (const [del, marks] of byDel) {
+    const kin = children(n, del);
+    const [first, last] = [Math.min(...marks), Math.max(...marks)];
+    const block = kin.filter((c) => c >= first && c <= last);
+    if (block.some((c) => !passed(n, c))) continue;
+    const after = kin.filter((c) => c > last);
+    const space = after.every((c) => n.name[c] === "w:r" && text(n, c).trim() === "");
+    const own = ownStamp(stamp, attr(n, del, "w", "author"), attr(n, del, "w", "date"));
+    if (after.length > 0 && !own && !space) continue;
+    const from = elementRange(t, first).from;
+    const to = elementRange(t, last).to;
+    const moved = t.source.slice(from, to);
+    if (after.length === 0 || !own) {
+      const behind = elementRange(t, del).to;
+      splices.push({ from, to, text: "" }, { from: behind, to: behind, text: moved });
+    } else {
+      const shut = `</${tagName(t, del)}>`;
+      splices.push({ from, to, text: `${shut}${moved}${reopenTags(t, [del], fresh)}` });
     }
-    const shut = chain.map((p) => `</${tagName(t, p)}>`).join("");
-    const at = elementRange(t, s.first).from;
-    const markup = `${s.refs.join("")}${shut}${s.ends.join("")}${reopenTags(t, chain, fresh)}`;
-    splices.push({ from: at, to: at, text: markup });
   }
   return splices.length === 0 ? xml : spliceXml(xml, splices);
 }

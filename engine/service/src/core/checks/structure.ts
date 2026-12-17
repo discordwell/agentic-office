@@ -12,7 +12,6 @@ import { attributesOf, decodeAttribute, TOKEN } from "../xml/index.ts";
 import type { Named } from "../wml/index.ts";
 import { attr, children, text } from "../wml/names.ts";
 import { followingReferences } from "../wml/sections.ts";
-import { referenceRun } from "../revisions/read/halves.ts";
 
 export type PrintKind = "paragraph" | "run" | "table" | "row" | "cell" | "section";
 export interface Print {
@@ -138,22 +137,6 @@ function runContent(n: Named, run: number, fresh: ReadonlySet<string>): string {
     .join("");
 }
 
-/**
- * Sibling elements, a comment's reference run that directly precedes its own range end put after it: Reject of a
- * comment whose end ao writes after the deletion that holds its reference (comments/end-after.ts) gives the two
- * back in that order, which shows nothing other than the order Word writes.
- */
-function endFirst(n: Named, kids: readonly number[]): number[] {
-  const out = [...kids];
-  for (let k = 0; k + 1 < out.length; k++) {
-    const [run, end] = [out[k] ?? -1, out[k + 1] ?? -1];
-    if (n.name[end] !== "w:commentRangeEnd" || !referenceRun(n, run)) continue;
-    const ref = children(n, run).find((c) => n.name[c] === "w:commentReference") ?? -1;
-    if (attr(n, ref, "w", "id") === attr(n, end, "w", "id")) [out[k], out[k + 1]] = [end, run];
-  }
-  return out;
-}
-
 /** A paragraph's inline content: runs merged by their wrappers and properties, other markup in place. */
 function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: boolean): string {
   const items: { key: string; body: string }[] = [];
@@ -163,7 +146,7 @@ function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: boolean)
     else items.push({ key, body });
   };
   const walk = (el: number, context: string): void => {
-    for (const c of endFirst(n, children(n, el))) {
+    for (const c of children(n, el)) {
       const name = n.name[c] ?? "";
       if (name === "w:pPr" || name === "w:rPr" || SKIPPED.has(name) || freshMark(n, c, fresh))
         continue;

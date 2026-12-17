@@ -2,8 +2,9 @@
 // paragraph deleted with its mark, a deleted row, another author's pending deletion, and words an earlier save struck.
 // Each is written and listed under the line the deletion is listed under. Word draws no comment whose range holds
 // deleted words only, so its range takes in a kept word too. Reject of all gives the file back with the comment on the
-// words it restores; Accept of all is the same save made directly, and the comment goes with its deletion where its
-// mark is in it, as Word deletes a comment with its mark. Outside tracking the words go, and the refusal says so.
+// words it restores; Accept of all is the same save made directly. The comment's end and mark sit after its deletion
+// (end-after.ts), so Accept leaves it on the kept words, but where a deleted row holds its mark, which goes with the
+// row. Outside tracking the words go, and the refusal says so.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, copied, editBody, removeCopies } from "./testing/files.ts";
@@ -63,7 +64,7 @@ interface Case {
   readonly under: string;
   readonly quote: string;
   readonly kept: string | null;
-  /** The comment stays once Accept takes its deletion: its mark is on kept words. */
+  /** The comment stays once Accept takes its deletion: its mark is outside it, on or after kept words. */
   readonly stays: boolean;
 }
 
@@ -75,7 +76,7 @@ const CASES: readonly Case[] = [
     under: "The baker brings bread to the booth.",
     quote: "each day before seven",
     kept: "bread",
-    stays: false,
+    stays: true,
   },
   {
     name: "a whole deletion",
@@ -84,7 +85,7 @@ const CASES: readonly Case[] = [
     under: "The van comes on trading days.",
     quote: "and on public holidays",
     kept: "days",
-    stays: false,
+    stays: true,
   },
   {
     name: "kept words and the deletion after them",
@@ -93,7 +94,7 @@ const CASES: readonly Case[] = [
     under: "The booth pays every bill of delivery.",
     quote: "every bill within nineteen days",
     kept: null,
-    stays: false,
+    stays: true,
   },
   {
     name: "a paragraph deleted with its mark, the comment under the next line",
@@ -124,9 +125,14 @@ const CASES: readonly Case[] = [
   },
 ];
 
-/** The words after "on" of a comment line on deleted words, and the mark of the kept word its range takes in. */
-const onWords = (quote: string, kept: string | null): string =>
-  `on "${quote}"${kept === null ? "" : ` (its range takes in "${kept}" so that Word shows it)`}: `;
+/**
+ * The words after "on" of a comment line on deleted words, and the mark of the kept word its range takes in, with,
+ * where it `stays`, that Accept leaves it there.
+ */
+const onWords = (quote: string, kept: string | null, stays: boolean): string => {
+  const after = stays ? `; it stays on "${kept ?? ""}" if the deletion is accepted` : "";
+  return `on "${quote}"${kept === null ? "" : ` (its range takes in "${kept}" so that Word shows it${after})`}: `;
+};
 
 /** The kept and the deleted words a comment's range holds, in document order. */
 function ranged(xml: string): { kept: string; deleted: string } {
@@ -193,7 +199,7 @@ describe("a comment on words a tracked save deletes", () => {
       deleted: expect.stringContaining(c.quote.split(" ").at(-1) ?? ""),
     });
     const said = listed(file, c.under).find((l) => l.startsWith("↳ comment #"));
-    expect(said).toContain(onWords(c.quote, c.kept));
+    expect(said).toContain(onWords(c.quote, c.kept, c.stays));
   });
 
   it.each(CASES)(
@@ -238,10 +244,10 @@ describe("a comment on words a tracked save deletes", () => {
     expect(second.exit, second.text).toBe(0);
     expect({
       hers: listed(file, "Agreed by").some((l) =>
-        l.endsWith(`${onWords("in spring", "Agreed")}Her cut.`),
+        l.endsWith(`${onWords("in spring", "Agreed", true)}Her cut.`),
       ),
       ours: listed(file, "The baker brings").some((l) =>
-        l.endsWith(`${onWords("each day before seven", "bread")}Why no hour?`),
+        l.endsWith(`${onWords("each day before seven", "bread", true)}Why no hour?`),
       ),
       herDeletion: mainXml(file).includes('w:author="Tamsin Brask"'),
     }).toEqual({ hers: true, ours: true, herDeletion: true });

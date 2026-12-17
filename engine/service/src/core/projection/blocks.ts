@@ -54,7 +54,14 @@ function commentsOf(wdoc: WDoc, body: ViewText): ProjectedComment[] {
       text: commentText(wdoc, c.id),
       replyTo: parent === null ? null : key(parent),
       resolved: info?.resolved ?? false,
-      ...(struck === undefined ? {} : { struck: { kept: struck.kept } }),
+      ...(struck === undefined
+        ? {}
+        : {
+            struck: {
+              kept: struck.kept,
+              ...(struck.kept !== null && struck.stays ? { stays: true as const } : {}),
+            },
+          }),
     };
   });
 }

@@ -1,6 +1,7 @@
 // A comment on words a tracked save deletes has its range take in a kept word beside them, since Word shows no comment
 // on deleted words alone. The comment's line in the folder quotes the deleted words, with a mark that its range takes
-// in that kept word so that Word shows it: after the save, and on a fresh open of a copy of the saved file.
+// in that kept word so that Word shows it, and stays there if the deletion is accepted: after the save, and on a fresh
+// open of a copy of the saved file.
 import { afterEach, describe, expect, it } from "vitest";
 import { bodyLines, removeCopies, reopenedLines } from "./testing/files.ts";
 import { isUnder, savedLicence, STRUCK } from "./testing/struck-licence.ts";
@@ -16,7 +17,7 @@ const struckLines = (lines: readonly string[]): string[] =>
   );
 const WANTED = STRUCK.map(
   (s) =>
-    `↳ comment #N by Agent on "${s.quote}" (its range takes in "${s.kept}" so that Word shows it): ${s.text}`,
+    `↳ comment #N by Agent on "${s.quote}" (its range takes in "${s.kept}" so that Word shows it; it stays on "${s.kept}" if the deletion is accepted): ${s.text}`,
 );
 
 describe("a comment on words a tracked save deletes", () => {

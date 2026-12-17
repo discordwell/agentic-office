@@ -1,7 +1,7 @@
 // The text of each receipt note, for a write's result and a finish's: one line, "note: " and what it says.
 import type { ReceiptNote } from "../receipt-notes.ts";
 import type { ParaFacts } from "../para-facts.ts";
-import { plural } from "../view/lines.ts";
+import { plural, staysSaid } from "../view/lines.ts";
 import { andList } from "../pdf-view/words.ts";
 import { placeText } from "./text.ts";
 
@@ -68,15 +68,18 @@ const usualText = (look: readonly string[] | undefined): string =>
 
 /**
  * A thread moved off deleted words, to start or, with none kept before them, end at kept words; `where` names its
- * line. A new comment on deleted words names its quote and the kept word its range takes in.
+ * line. A new comment on deleted words names its quote and the kept word its range takes in. Either says that it
+ * stays on those words once the deletion is accepted, where it does.
  */
 export const threadMovedText = (
   n: Extract<ReceiptNote, { note: "thread_moved" }>,
   where = `{${n.anchor}}`,
-): string =>
-  n.quote === undefined
-    ? `note: the thread in ${where} was on deleted words only, which Word does not show, so it now ${n.ends === true ? "ends" : "starts"} at the kept words "${n.words}"`
-    : `note: ${where}: the comment on "${n.quote}" also takes in the kept word "${n.words}", as Word shows no comment on deleted words alone`;
+): string => {
+  const stays = n.stays === true ? `; ${staysSaid(n.words)}` : "";
+  return n.quote === undefined
+    ? `note: the thread in ${where} was on deleted words only, which Word does not show, so it now ${n.ends === true ? "ends" : "starts"} at the kept words "${n.words}"${stays}`
+    : `note: ${where}: the comment on "${n.quote}" also takes in the kept word "${n.words}", as Word shows no comment on deleted words alone${stays}`;
+};
 
 const TAKEN = {
   accept: ["the deletion", "accepting a deletion removes its comments"],

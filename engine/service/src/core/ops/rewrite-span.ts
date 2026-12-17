@@ -1,8 +1,7 @@
 // Where a rewritten stretch may be struck and typed whole: only over plain text of one look that holds nothing
 // else but comment markers, so its deletion and insertion lose no bookmark, link, field, note, look or other change.
 // A comment's markers stay where they are, the deletion around them and the insertion after it, as Word leaves them
-// when a person selects the words and types over them; a range from kept words that ends inside the deletion ends
-// directly after the deleted words it takes in, its reference inside the deletion (comments/end-after.ts).
+// when a person selects the words and types over them.
 import type { MarkSpan } from "@agentic-office/types";
 import { child, type Named } from "../wml/index.ts";
 import { elementRange, TOKEN } from "../xml/index.ts";

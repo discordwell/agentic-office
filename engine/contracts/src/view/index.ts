@@ -11,6 +11,7 @@ export {
   NOT_SHOWN,
   pendingLine,
   plural,
+  staysSaid,
   storyName,
   struckSaid,
   textLine,

@@ -8,9 +8,9 @@
 // reference inside the w:del; Word draws it, and Accept removes it, kept word and all. (c) Words deleted, then
 // commented: the range is around the w:del, the reference after it, outside; no balloon, and Accept removes it. A
 // comment whose range takes in a kept word and whose reference is outside the deletion Word draws, and Accept keeps.
-// A comment ao puts on struck words ends its range after the deletion, its reference inside it (end-after.ts); (b)
-// and that form read alike here.
-import { attr, type Named, type WDoc } from "../wml/index.ts";
+// A comment ao puts on struck words ends its range and has its reference directly after the deletion (end-after.ts),
+// which Word and LibreOffice draw and Accept keeps on the kept word; it and (b) read alike here, but for `stays`.
+import { attr, child, children, type Named, type WDoc } from "../wml/index.ts";
 import { decodeText } from "../xml/index.ts";
 
 /**
@@ -100,6 +100,8 @@ export function keptStart(n: Named, ids: readonly string[]): KeptStart | null {
 export interface StruckRange {
   readonly quote: string;
   readonly kept: string | null;
+  /** Its reference is in no deletion: Accept leaves it on the kept words. */
+  readonly stays: boolean;
 }
 
 type Kind = "kept" | "gone" | "added";
@@ -132,8 +134,8 @@ function keptSide(text: string, apart: string): string | null {
   return words !== "" && (!words.includes(" ") || apart.includes("\n")) ? words : null;
 }
 
-/** A range's segments as a StruckRange; null for a range of any other kind. */
-function struckOf(segs: readonly Seg[]): StruckRange | null {
+/** A range's segments as a StruckRange but for `stays`; null for a range of any other kind. */
+function struckOf(segs: readonly Seg[]): Omit<StruckRange, "stays"> | null {
   const gone = segs.flatMap((s, k) => (s.kind === "gone" && worded(s) ? [k] : []));
   const first = gone[0];
   const last = gone.at(-1);
@@ -159,7 +161,7 @@ const ranges = new WeakMap<WDoc, ReadonlyMap<string, StruckRange>>();
 export function struckRanges(wdoc: WDoc): ReadonlyMap<string, StruckRange> {
   const known = ranges.get(wdoc);
   if (known !== undefined) return known;
-  const out = new Map<string, StruckRange>();
+  const found = new Map<string, Omit<StruckRange, "stays">>();
   for (const { named: n } of wdoc.stories) {
     const open = new Map<string, Seg[]>();
     for (let i = 0; i < n.t.count; i++) {
@@ -171,7 +173,7 @@ export function struckRanges(wdoc: WDoc): ReadonlyMap<string, StruckRange> {
         if (name === "w:commentRangeEnd" && segs !== undefined) {
           open.delete(id);
           const s = struckOf(segs);
-          if (s !== null) out.set(id, s);
+          if (s !== null) found.set(id, s);
         }
         continue;
       }
@@ -188,6 +190,38 @@ export function struckRanges(wdoc: WDoc): ReadonlyMap<string, StruckRange> {
       if (seg !== null) for (const segs of open.values()) segs.push(seg);
     }
   }
+  const stay = staysOnAccept(wdoc);
+  const out = new Map(
+    [...found].map(([id, s]): [string, StruckRange] => [id, { ...s, stays: stay.has(id) }]),
+  );
   ranges.set(wdoc, out);
+  return out;
+}
+
+const GONE = new Set(["w:del", "w:moveFrom"]);
+
+/**
+ * Whether a pending change of `kinds` takes element `i` with it once decided: such an element around it, or a table
+ * row whose properties mark the row so.
+ */
+export function takenBy(n: Named, i: number, kinds: ReadonlySet<string>): boolean {
+  for (let p = n.t.parent[i] ?? -1; p >= 0; p = n.t.parent[p] ?? -1) {
+    if (kinds.has(n.name[p] ?? "")) return true;
+    const props = n.name[p] === "w:tr" ? child(n, p, "w:trPr") : -1;
+    if (props >= 0 && children(n, props).some((c) => kinds.has(n.name[c] ?? ""))) return true;
+  }
+  return false;
+}
+
+/**
+ * The comments, by w:id, whose reference Accept leaves in place: no deletion, move away or deleted row holds it, so
+ * accepting the deletions beside the comment leaves it on its kept words.
+ */
+export function staysOnAccept(wdoc: WDoc): Set<string> {
+  const out = new Set<string>();
+  for (const { named: n } of wdoc.stories)
+    for (let i = 0; i < n.t.count; i++)
+      if (n.name[i] === "w:commentReference" && !takenBy(n, i, GONE))
+        out.add(attr(n, i, "w", "id") ?? "");
   return out;
 }

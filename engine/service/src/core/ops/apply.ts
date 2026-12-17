@@ -16,6 +16,7 @@ import type { AnchorId, OpId, PartName, RevisionKey } from "@agentic-office/type
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { inheritAnchors, type StoryParts } from "../anchors/inherit.ts";
 import { takenThreads } from "../comments/threads.ts";
+import { staysOnAccept } from "../comments/visible.ts";
 import { packagePart, packageParts } from "../opc/index.ts";
 import { deletedNotes, noteAt } from "../projection/flatten.ts";
 import type { ViewBlock } from "../projection/model.ts";
@@ -57,6 +58,29 @@ const refused = (reason: RefusalReason, index: number | null): NumberedOutcome =
   perOp: new Map(),
   decisions: new Map(),
 });
+
+/**
+ * The notes with each thread_moved note of a comment whose reference no deletion holds in the written file marked
+ * `stays`: Accept of the deletion leaves it on the kept words (comments/visible.ts staysOnAccept).
+ */
+function staying(
+  notes: ReceiptNote[],
+  plans: readonly Plan[],
+  effect: OpEffect,
+  doc: OpenDocument,
+): ReceiptNote[] {
+  const moved = plans.flatMap((p) =>
+    (p.k === "add" || p.k === "reply") && p.notes.some((n) => n.note === "thread_moved") ? [p] : [],
+  );
+  if (moved.length === 0) return notes;
+  const stays = staysOnAccept(readDocument(doc));
+  const stay = new Set(
+    moved.flatMap((p) =>
+      effect.comments.some((c) => c.op === p.op && stays.has(c.id)) ? p.notes : [],
+    ),
+  );
+  return notes.map((n) => (n.note === "thread_moved" && stay.has(n) ? { ...n, stays: true } : n));
+}
 
 function notesOf(plans: readonly Plan[]): ReceiptNote[] {
   const out: ReceiptNote[] = [];
@@ -269,7 +293,10 @@ export function applyNumbered(
   if (refs === null) return refused(fault("the cross-references' part no longer reads"), null);
   const tracked = refs.state;
   const written = { ...first, effect: refs.effect, perOp: refs.perOp };
-  const notes = [...notesOf(planned.plans), ...refs.notes];
+  const notes = [
+    ...staying(notesOf(planned.plans), planned.plans, written.effect, tracked.doc),
+    ...refs.notes,
+  ];
   // The engine's own keeps (SetParagraph.rule) are written direct in a tracked draft too: none is the agent's to review.
   // A revision that also records an op of the agent's, as two formats of one paragraph write one, stays tracked.
   const keysOf = (rule: boolean): RevisionKey[] =>
