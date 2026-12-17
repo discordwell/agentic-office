@@ -288,7 +288,7 @@ function attachLines(facts: ReadmeFacts, tracked: boolean): string[] {
   const forms = [
     ...(has("review_revisions") && pending !== undefined
       ? [
-          `To accept or reject a pending change, change "pending" to "accept" or "reject" (a reject edits the line above):${pending.replace(/^↳ (your )?pending /u, "↳ $1accept ")}`,
+          `To accept or reject a pending change, change "pending" to "accept" or "reject" (a reject edits the line above): ${pending.replace(/^↳ (your )?pending /u, "↳ $1accept ")}`,
         ]
       : []),
     ...(has("add_comment")
