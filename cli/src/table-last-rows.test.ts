@@ -1,5 +1,5 @@
-// A table that runs onto a new page takes two rows there at least: a table a save writes or changes keeps its row
-// before the last with the last (Word's keep with next on that row's paragraphs); a new one of more than five rows
+// A table that runs onto a new page takes two rows there at least: a table a save writes or adds a row to keeps its
+// row before the last with the last (Word's keep with next on that row's paragraphs); a new one of more than five rows
 // keeps only that, not the whole table, which kept whole moves on and can leave much of a page empty; and
 // [last rows kept] on a table's line asks for it. ao look names a page a table runs onto with one row of it alone, and
 // a page left part empty because a table kept whole moved to the next.
@@ -93,11 +93,9 @@ describe("a new table", () => {
 });
 
 describe("a table the save changes", () => {
-  it("keeps its row before the last with the last, its other rows as they were", async () => {
-    const file = await saved(studio(6), (lines) =>
-      lines.map((l) => l.replace("| Loom 2 |", "| Loom 2, relined |")),
-    );
-    expect(keeps(file)).toEqual(onlyRow(5, 7));
+  it("keeps its row before the last with the last where a row is added among its rows, its other rows as they were", async () => {
+    const file = await saved(studio(6), inserted("Loom 2 |", "| Loom 2b | 915 threads |"));
+    expect(keeps(file)).toEqual(onlyRow(6, 8));
   });
 
   it("keeps the row before a row added at its end, and a new row added before the last", async () => {

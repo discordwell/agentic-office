@@ -1,5 +1,5 @@
-// The keep a save gives a table the agent wrote in, its last two rows kept together, is said in the receipt in one
-// line; a table the save did not write keeps its line; and a keep the agent takes off its table's line is written,
+// The keep a save gives a table the agent added a row to, its last two rows kept together, is said in the receipt in
+// one line; a table the save did not write keeps its line; and a keep the agent takes off its table's line is written,
 // named, and stays off through the saves after it.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -45,8 +45,12 @@ function keeps(file: string): boolean[] {
     return paras.length > 0 && paras.every((p) => p[0].includes("<w:keepNext/>"));
   });
 }
-const NONE = [false, false, false, false, false, false, false];
-const PEN = [false, false, false, false, false, true, false];
+/** Whether each of `n` rows keeps with the next: none, or only the row before the last. */
+const none = (n: number): boolean[] => Array.from({ length: n }, () => false);
+const pen = (n: number): boolean[] => none(n).map((_, k) => k === n - 2);
+/** The seed table's lines with a new row after its last: a save that adds a row keeps the table. */
+const added = (seed: string, plot: string) => (lines: string[]) =>
+  lines.flatMap((l) => (l.includes("| Shallots |") ? [l, `| ${seed} | ${plot} |`] : [l]));
 
 /** The folder's ⟦table⟧ lines, and the line number of the first. */
 function tableLines(file: string): { readonly lines: string[]; readonly first: number } {
@@ -63,12 +67,12 @@ async function save(file: string): Promise<string[]> {
   return out.text.split("\n");
 }
 
-describe("a save that writes in a table", () => {
+describe("a save that adds a row to a table", () => {
   it("says the keep it gives the table in one line, and leaves the line of a table it did not write as it was", async () => {
     const file = seedSwap();
     expect((await runAo(["open", file], {})).exit).toBe(0);
     const before = tableLines(file);
-    editBody(file, (lines) => lines.map((l) => l.replace("| Plot 6 |", "| Plot 9 |")));
+    editBody(file, added("Pumpkin", "Plot 7"));
     const said = await save(file);
     const after = tableLines(file);
     expect({
@@ -76,7 +80,7 @@ describe("a save that writes in a table", () => {
       said: said.filter((l) => l.includes("last two rows")),
       rota: after.lines[1],
     }).toEqual({
-      keeps: PEN,
+      keeps: pen(8),
       said: [
         `- note: body.md line ${after.first}: the table now keeps its last two rows together, so no page starts with its last row alone; take [last rows kept] or [kept on one page] off its line to undo it.`,
       ],
@@ -86,10 +90,10 @@ describe("a save that writes in a table", () => {
 });
 
 describe("a keep taken off a table's line", () => {
-  it("is written and named, and a later save that writes in the table does not keep it again", async () => {
+  it("is written and named, and a later save that adds a row to the table does not keep it again", async () => {
     const file = seedSwap();
     expect((await runAo(["open", file], {})).exit).toBe(0);
-    editBody(file, (lines) => lines.map((l) => l.replace("| Plot 6 |", "| Plot 9 |")));
+    editBody(file, added("Pumpkin", "Plot 7"));
     await save(file);
     const head = tableLines(file).lines[0] ?? "";
     expect(head).toContain("last rows kept");
@@ -101,7 +105,7 @@ describe("a keep taken off a table's line", () => {
     const off = await save(file);
     const offKeeps = keeps(file);
     const offLine = tableLines(file).lines[0] ?? "";
-    editBody(file, (lines) => lines.map((l) => l.replace("| Plot 9 |", "| Plot 7 |")));
+    editBody(file, added("Garlic", "Plot 8"));
     const later = await save(file);
     expect({
       off: off.filter((l) => l.includes("kept")),
@@ -111,10 +115,10 @@ describe("a keep taken off a table's line", () => {
       laterKeeps: keeps(file),
     }).toEqual({
       off: [expect.stringContaining("1 row no longer kept with the next") as unknown],
-      offKeeps: NONE,
+      offKeeps: none(8),
       offLine: false,
       later: [],
-      laterKeeps: NONE,
+      laterKeeps: none(9),
     });
   });
 });

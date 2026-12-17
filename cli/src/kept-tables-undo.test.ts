@@ -1,6 +1,6 @@
 // The record of the tables a save kept its last two rows together in follows the file: ao undo of that save takes the
-// keep back with it, so a later save that writes the table keeps it again; a keep the agent took off stays off through
-// ao open --fresh, which lays the folder out anew from the same session, and through an undo of a later save.
+// keep back with it, so a later save that adds a row to the table keeps it again; a keep the agent took off stays off
+// through ao open --fresh, which lays the folder out anew from the same session, and through an undo of a later save.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -36,8 +36,9 @@ const kept = (file: string): boolean => {
   return rows.at(-2)?.includes("<w:keepNext/>") === true;
 };
 
-const lent = (from: string, to: string) => (lines: string[]) =>
-  lines.map((l) => l.replace(`| ${from} |`, `| ${to} |`));
+/** A tool lent from a new row after the last: a save that adds a row keeps the table. */
+const lent = (tool: string, bed: string) => (lines: string[]) =>
+  lines.flatMap((l) => (l.includes("| Trowel |") ? [l, `| ${tool} | ${bed} |`] : [l]));
 
 async function run(file: string, ...args: string[]): Promise<void> {
   const out = await runAo([...args, file], {});
@@ -51,15 +52,15 @@ const takenOff = (lines: string[]): string[] =>
   );
 
 describe("the record of a table a save kept", () => {
-  it("goes with an ao undo of that save, so a later save that writes the table keeps it again", async () => {
+  it("goes with an ao undo of that save, so a later save that adds a row keeps it again", async () => {
     const file = loanBook();
     await run(file, "open");
-    editBody(file, lent("Bed 6", "Bed 9"));
+    editBody(file, lent("Dibber", "Bed 7"));
     await run(file, "save");
     const first = kept(file);
     await run(file, "undo");
     const undone = kept(file);
-    editBody(file, lent("Bed 6", "Bed 8"));
+    editBody(file, lent("Sieve", "Bed 8"));
     await run(file, "save");
     expect({ first, undone, again: kept(file) }).toEqual({
       first: true,
@@ -71,17 +72,17 @@ describe("the record of a table a save kept", () => {
   it("keeps a keep the agent took off off through ao open --fresh and an undo of a later save", async () => {
     const file = loanBook();
     await run(file, "open");
-    editBody(file, lent("Bed 6", "Bed 9"));
+    editBody(file, lent("Dibber", "Bed 7"));
     await run(file, "save");
     editBody(file, takenOff);
     await run(file, "save");
     const off = kept(file);
     await run(file, "open", "--fresh");
-    editBody(file, lent("Bed 9", "Bed 7"));
+    editBody(file, lent("Sieve", "Bed 8"));
     await run(file, "save");
     const fresh = kept(file);
     await run(file, "undo");
-    editBody(file, lent("Bed 9", "Bed 5"));
+    editBody(file, lent("Edger", "Bed 9"));
     await run(file, "save");
     expect({
       off,

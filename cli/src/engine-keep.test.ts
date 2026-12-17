@@ -1,8 +1,8 @@
-// The keep a save gives a table it changes, its row before the last kept with the last, is the engine's: no claim,
-// read-back, change count, unsaved count or table line's [ ] of the agent's holds it, a revert of the change takes it,
-// and the saved file carries it, said once. A tracked save writes none on a row the table has, since Reject of its
-// changes would leave it: the save that accepts them keeps the table. Through a turn that asks for the agent's claim,
-// as a library host runs one.
+// The keep a save gives a table it adds a row to, its row before the last kept with the last, is the engine's: no
+// claim, read-back, change count, unsaved count or table line's [ ] of the agent's holds it, and the saved file carries
+// it, said once. A save that changes a table's cells or deletes a row keeps nothing. A tracked save writes none on a
+// row the table has, since Reject of its changes would leave it. Through a turn that asks for the agent's claim, as a
+// library host runs one.
 import { afterEach, describe, expect, it } from "vitest";
 import type { FinishInput } from "@agentic-office/contracts";
 import type { SaveResult } from "@agentic-office/contracts/folder";
@@ -68,19 +68,19 @@ function keeps(file: string): boolean[] {
     return paras.length > 0 && paras.every((p) => p[0].includes("<w:keepNext/>"));
   });
 }
-/** Only the row before the last of seven keeps with the next. */
-const PEN = [false, false, false, false, false, true, false];
-const NONE = PEN.map(() => false);
+/** No row of the seven keeps with the next. */
+const NONE = Array.from({ length: 7 }, () => false);
 
 describe("a save that changes a table", () => {
-  it("is claimed by the rows the agent changed, and the saved file keeps the row before the last with the last", async () => {
+  it("is claimed by the row the agent added, and the saved file keeps the row before the last with the last", async () => {
     const file = toolShed();
     const t = await statedTurn(file);
-    const last = lineWith(t, "| Saw horse |");
-    t.edit(replace("| Bay 6 |", "| Bay 9 |"));
-    const r = await t.save(edited([{ anchor: last.anchor, now: "Bay 9" }]));
+    t.edit((lines) =>
+      lines.flatMap((l) => (l.includes("| Saw horse |") ? [l, "| Step stool | Bay 7 |"] : [l])),
+    );
+    const r = await t.save(edited([{ anchor: "+", now: "Step stool" }]));
     expect(mismatches(r)).toEqual([]);
-    expect(keeps(file)).toEqual(PEN);
+    expect(keeps(file)).toEqual([...NONE.slice(0, -1), true, false]);
     const said = t.text(r).split("\n");
     expect(said.filter((l) => l.includes("last two rows"))).toEqual([
       `note: table {${lineWith(t, "⟦table").anchor}} keeps its last two rows together`,
@@ -102,7 +102,7 @@ describe("a save that changes a table", () => {
     const gone = lineWith(t, "| Drill |");
     t.edit((lines) => lines.filter((l) => !l.includes("| Drill |")));
     expect(mismatches(await t.save(edited([{ anchor: gone.anchor, now: "" }])))).toEqual([]);
-    expect(keeps(file)).toEqual(PEN.slice(1));
+    expect(keeps(file)).toEqual(NONE.slice(1));
   });
 
   it("takes back the anchor of the row before the last retyped without it, with no core fault", async () => {
@@ -170,7 +170,7 @@ describe("a table line a save gave its keep", () => {
 });
 
 describe("a cell a save changed", () => {
-  it("put back is a revert of that save, which takes its keep with it", async () => {
+  it("put back is a revert of that save, which leaves the table's keeps as they were", async () => {
     const file = toolShed();
     const t = await statedTurn(file);
     const start = t.body();
