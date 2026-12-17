@@ -53,7 +53,13 @@ function landedLines(landed: Landed | null, short: boolean, kept = ""): Line[] {
 
 function changeLines(c: ChangeLine, short: boolean): Line[] {
   if (c.k === "text") {
-    const spans = c.spans.map((x) => `"${x.was}" → "${x.now}"`).join(", ");
+    const spans = c.spans
+      .map((x) =>
+        x.whole === true
+          ? `struck "${x.was}" and typed "${x.now}", whole: one deletion and one insertion`
+          : `"${x.was}" → "${x.now}"`,
+      )
+      .join(", ");
     const head = `${lineRef(c.at)} · {${c.anchor}}${short ? "" : where(c.where)}: ${spans}${objectsText(c.objects)}`;
     const kept = c.kept.length === 0 ? "" : ` · kept: ${c.kept.join(", ")}`;
     return [keep(head), ...landedLines(c.landed, short, kept)];

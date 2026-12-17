@@ -32,7 +32,7 @@ import { spacingWords, styledWords, tableLookWords, tableWords } from "./spacing
 import { atomText } from "@agentic-office/contracts/marks";
 import { cellLines } from "./cell-words.ts";
 import { commentWords, isCommentOp } from "./comment-words.ts";
-import { excerpts } from "./excerpts.ts";
+import { excerpts, type Excerpt } from "./excerpts.ts";
 import { faceSaid, shortWords } from "./face-words.ts";
 
 /** Headers and footers a section took as its own, in a receipt's words, which send the agent to their lines. */
@@ -247,10 +247,18 @@ export interface LineFacts {
   ) => readonly { readonly asked: AskedChange; readonly receipt: Applied }[];
   /** The line a block starts after the save, its anchor taken off; null when no line starts with it. */
   readonly after: (anchor: AnchorId) => string | null;
+  /** The changes this save wrote under a line where it struck and typed a stretch whole (after.ts), else null. */
+  readonly whole?: (anchor: AnchorId, spans: number) => readonly Excerpt[] | null;
 }
 
 const where = (block: ProjectedBlock | undefined): Where =>
   block === undefined || block.place.under === null ? null : { under: block.place.under };
+
+/** A line's changes as the file holds them: a stretch struck and typed whole is one; else the folder diff's spans. */
+function spansOf(f: LineFacts, c: Extract<FolderChange, { c: "text" }>): readonly Excerpt[] {
+  const spans = excerpts(c.before, c.after);
+  return f.whole?.(c.anchor, spans.length) ?? spans;
+}
 
 function textLine(f: LineFacts, c: Extract<FolderChange, { c: "text" }>, k: number): ChangeLine {
   const block = f.base.blocks.get(c.anchor)?.block;
@@ -278,7 +286,7 @@ function textLine(f: LineFacts, c: Extract<FolderChange, { c: "text" }>, k: numb
     anchor: cell?.row.anchor ?? c.anchor,
     where:
       cell === null ? where(block) : { row: rowNumber(f.base, cell.row), column: cell.place + 1 },
-    spans: excerpts(c.before, c.after),
+    spans: cell === null ? spansOf(f, c) : excerpts(c.before, c.after),
     landed:
       evidence === undefined
         ? null

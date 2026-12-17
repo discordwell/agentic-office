@@ -16,6 +16,8 @@ const words = (a: Alignment["base"], from: number, to: number): string =>
 export interface Excerpt {
   readonly was: string;
   readonly now: string;
+  /** A stretch the save struck whole and typed whole: one deletion and one insertion in the file (after.ts). */
+  readonly whole?: true;
 }
 type Bounds = { b0: number; b1: number; n0: number; n1: number };
 

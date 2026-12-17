@@ -202,7 +202,13 @@ function parted(was: string, now: string): string {
 function changeText(c: Shown): string {
   if (c.k === "text") {
     const under = c.where !== null && "under" in c.where ? ` under "${cut(c.where.under)}"` : "";
-    const spans = c.spans.map((x) => parted(x.was, x.now)).join(", ");
+    const spans = c.spans
+      .map((x) =>
+        x.whole === true
+          ? `struck ${quoted(x.was)} and typed ${quoted(x.now)}, whole: one deletion and one insertion`
+          : parted(x.was, x.now),
+      )
+      .join(", ");
     const gone = c.objects.length === 0 ? "" : ` (deleted ${c.objects.join(", ")})`;
     return `${lineRef(c.at)}${under}: ${spans}${gone}`;
   }

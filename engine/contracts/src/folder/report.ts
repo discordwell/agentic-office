@@ -17,8 +17,15 @@ export type ChangeLine =
       readonly at: LineAt;
       readonly anchor: AnchorId;
       readonly where: Where;
-      /** Each change in the line, its words before and now: two changes parted by unchanged words are two spans. */
-      readonly spans: readonly { readonly was: string; readonly now: string }[];
+      /**
+       * Each change in the line, its words before and now: two changes parted by unchanged words are two spans. `whole`:
+       * a stretch a tracked save struck whole and typed whole, one deletion and one insertion in the file.
+       */
+      readonly spans: readonly {
+        readonly was: string;
+        readonly now: string;
+        readonly whole?: true;
+      }[];
       readonly landed: Landed | null;
       readonly kept: readonly string[];
       /** The objects the change deleted, as a receipt names them: "⟦picture⟧". */

@@ -21,6 +21,7 @@ import { foldMap } from "@agentic-office/contracts/fold";
 import { builtBody, differLine, openText, recordedAs } from "@agentic-office/contracts/results";
 import type { AnchorId, ChangeMode } from "@agentic-office/types";
 import { lineOf } from "../docx/plan/lines.ts";
+import { wholeSpans } from "./after.ts";
 import { changeLines, decidedLines, refitLines, type LineFacts } from "./lines.ts";
 import { unchangedOf } from "./unchanged.ts";
 
@@ -152,6 +153,7 @@ function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly L
     base: f.base,
     asked: (c) => (f.byChange[c] ?? []).flatMap((k) => (flat[k] === undefined ? [] : [flat[k]])),
     after,
+    whole: (anchor, spans) => wholeSpans(f.base.files, f.after, anchor, spans),
   };
   const decided = new Set(receipts.flatMap((x) => decidedLines(x, after).map((l) => l.anchor)));
   const starts = new Set(
