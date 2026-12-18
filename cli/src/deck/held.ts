@@ -219,14 +219,14 @@ function sameRow(s: Sides, mine: Row, now: Row): Found {
     : HELD;
 }
 
-/** A row line: an anchored row's cells by its first cell; a new row among the rows the file holds new. */
+/** A row line: an anchored row's cells by its first anchored cell; a new row among the rows the file holds new. */
 function rowHeld(s: Sides, table: PieceNode, row: PieceNode["rows"][number]): Found {
   const disk = allPieces(s.disk.pieces);
   const tables =
     table.anchor === null
       ? disk.filter((x) => isNew(s, x.anchor))
       : disk.filter((x) => x.anchor === table.anchor);
-  const first = row.cells[0]?.anchor ?? null;
+  const first = row.cells.find((x) => x.anchor !== null)?.anchor ?? null;
   const rows = tables.flatMap((t) => t.rows);
   if (first === null) {
     const fresh = rows.filter((r) => r.cells.every((c) => isNew(s, c.anchor) || c.anchor === null));
@@ -241,7 +241,7 @@ function rowHeld(s: Sides, table: PieceNode, row: PieceNode["rows"][number]): Fo
       rows.flatMap((r) => r.cells).find((x) => x.anchor === cell.anchor)?.text,
       s.moved,
     );
-  const match = rows.find((r) => r.cells[0]?.anchor === first);
+  const match = rows.find((r) => r.cells.some((x) => x.anchor === first));
   return match === undefined ? not(null) : sameRow(s, row, match);
 }
 
@@ -321,6 +321,15 @@ function lineHeld(s: Sides, n: number): Found {
   return note === undefined ? HELD : paraHeld(s, box, { ...note, box });
 }
 
+/**
+ * A change that deletes what its anchor names: a piece or paragraph, a slide, a table's row or column. Its line is the
+ * base's, which the agent's file may give to another unit, so it is read back by its anchor alone.
+ */
+const isDeletion = (c: Change): boolean =>
+  c.tool === "doc.delete" ||
+  (c.tool === "deck.slides" && "delete" in c.op) ||
+  (c.tool === "deck.table" && ("deleteRow" in c.op || "deleteColumn" in c.op));
+
 /** A deletion: the anchor it named is on no line of the file now. */
 function goneHeld(r: ReadBack, c: Change): Found {
   const a = c.anchors[0] ?? "";
@@ -390,8 +399,7 @@ function heldOne(
   copies: ReadonlySet<string>,
   moved: readonly Mark[],
 ): Found {
-  if (c.tool === "doc.delete" || (c.tool === "deck.slides" && "delete" in c.op))
-    return goneHeld(r, c);
+  if (isDeletion(c)) return goneHeld(r, c);
   const made = r.made.get(c.at.file);
   if (made !== undefined) return madeHeld(r, c, made, old, copies.has(c.at.file));
   if (c.tool === "deck.slides" && "move" in c.op) return movedHeld(r, c);

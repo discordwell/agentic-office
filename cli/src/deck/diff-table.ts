@@ -1,5 +1,6 @@
-// A table's rows compared with the base: a cell's words (doc.edit), a row with no anchors (add row), a row gone
-// (delete row), a cell more or fewer in every row at one place (add or delete column).
+// A table's rows compared with the base: a cell's words (doc.edit), written under its anchor or with none in the place
+// of its row's cell, a row with no anchors (add row), a row gone (delete row), a cell more or fewer in every row at one
+// place (add or delete column). A cell under an anchor the table does not have is named, not written.
 import { wordEdit, type CellNode, type RowNode } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
@@ -42,6 +43,24 @@ function columnChange(
   return lost.size === 1 ? { del: [...lost][0] ?? 0 } : null;
 }
 
+/**
+ * The base cell a kept row's cell with no anchor stands in for: the one at its column, in a row of the base's width,
+ * that no line names now; null for any other.
+ */
+function ownCell(
+  base: readonly RowNode[],
+  row: RowNode,
+  k: number,
+  present: ReadonlySet<string>,
+): string | null {
+  const named = new Set(row.cells.flatMap((x) => (x.anchor === null ? [] : [x.anchor])));
+  const was = base.find((b) => b.cells.some((x) => x.anchor !== null && named.has(x.anchor)));
+  if (was === undefined || was.cells.length !== row.cells.length) return null;
+  const own = was.cells[k]?.anchor ?? null;
+  return own === null || present.has(own) ? null : own;
+}
+
+/** Each cell's changed words; a cell whose anchor is none of the table's is named, not written. */
 function cellEdits(
   c: TableCtx,
   base: readonly RowNode[],
@@ -50,24 +69,34 @@ function cellEdits(
   problems: Problem[],
 ): void {
   const old = new Map(base.flatMap((r) => r.cells.map((x) => [x.anchor ?? "", x.text] as const)));
+  const present = new Set(
+    now.flatMap((r) => r.cells.flatMap((x) => (x.anchor === null ? [] : [x.anchor]))),
+  );
   for (const r of now)
-    for (const x of r.cells) {
-      if (x.anchor === null) continue;
-      const before = old.get(x.anchor);
-      if (before === undefined || before === x.text) continue;
+    for (const [k, x] of r.cells.entries()) {
       const at = { file: c.file, line: r.line };
+      if (x.anchor !== null && !old.has(x.anchor)) {
+        problems.push({
+          at,
+          why: `{${x.anchor}} is no cell of this table: leave the cell's own anchor, or none`,
+        });
+        continue;
+      }
+      const anchor = x.anchor ?? ownCell(base, r, k, present);
+      const before = anchor === null ? undefined : old.get(anchor);
+      if (anchor === null || before === undefined || before === x.text) continue;
       if (before === "")
         out.push(
           change(
             at,
-            `{${x.anchor}}: ${q(x.text)}`,
+            `{${anchor}}: ${q(x.text)}`,
             "doc.insert",
-            { anchor: x.anchor, where: "start", blocks: [{ text: x.text }] },
-            [x.anchor],
+            { anchor, where: "start", blocks: [{ text: x.text }] },
+            [anchor],
             c.slide,
           ),
         );
-      else out.push(...cellEdit(c, at, x.anchor, [before, x.text], problems));
+      else out.push(...cellEdit(c, at, anchor, [before, x.text], problems));
     }
 }
 

@@ -146,11 +146,21 @@ export function withKept(
   return `${out.join("\n")}\n`;
 }
 
-const anchorOf = (l: string): string | null => /^\s*#?\s*\{([a-z0-9]+)\}/u.exec(l)?.[1] ?? null;
+/** The anchors a line names: a table row's, each of its cells'; any other line's, the one it starts with. */
+function anchorsOf(l: string): string[] {
+  if (l.trimStart().startsWith("|"))
+    return [...l.matchAll(/\| \{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "");
+  const own = /^\s*#?\s*\{([a-z0-9]+)\}/u.exec(l)?.[1];
+  return own === undefined ? [] : [own];
+}
+
+const shares = (anchors: readonly string[], l: string): boolean =>
+  anchorsOf(l).some((x) => anchors.includes(x));
 
 /**
- * Agent's line n put back: in place of the fresh line with its anchor (-1), else just after `after`, where the line
- * above it in its run went, else after the fresh line holding the anchor nearest above it; where it went.
+ * Agent's line n put back: in place of the fresh line with its anchor (-1), a row's in place of the row that shares a
+ * cell's, else just after `after`, where the line above it in its run went, else after the fresh line holding the
+ * anchor nearest above it; where it went.
  */
 function placeKept(
   out: string[],
@@ -159,8 +169,8 @@ function placeKept(
   l: string,
   after: number,
 ): number {
-  const a = anchorOf(l);
-  const at = a === null ? -1 : out.findIndex((x) => anchorOf(x) === a);
+  const a = anchorsOf(l);
+  const at = a.length === 0 ? -1 : out.findIndex((x) => shares(a, x));
   if (at >= 0) {
     out[at] = l;
     return -1;
@@ -172,9 +182,9 @@ function placeKept(
   const above = agent
     .slice(0, n - 1)
     .reverse()
-    .map(anchorOf)
-    .find((x) => x !== null && out.some((y) => anchorOf(y) === x));
-  const k = above === undefined ? 0 : out.findIndex((y) => anchorOf(y) === above);
+    .map(anchorsOf)
+    .find((xs) => xs.length > 0 && out.some((y) => shares(xs, y)));
+  const k = above === undefined ? 0 : out.findIndex((y) => shares(above, y));
   let end = k + 1;
   const depth = (s: string): number => s.length - s.trimStart().length;
   while (above !== undefined && end < out.length && depth(out[end] ?? "") > depth(out[k] ?? ""))
