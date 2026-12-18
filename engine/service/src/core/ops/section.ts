@@ -115,7 +115,8 @@ export function sectionFrom(n: Named, x: number, after = false): number {
 /**
  * The section a batch's new section break goes into (section-breaks.ts): its properties and its mark. Refused inside a
  * table, a control, a header or a note, with words, and at the body's end, where it would leave an empty last section
- * that Word prints as a blank page.
+ * that Word prints as a blank page; a later insert of the batch after the same block goes after the break, so the
+ * break is not at the end.
  */
 export function breaksAt(
   c: Context,
@@ -145,7 +146,12 @@ export function breaksAt(
   const sect = sectionFrom(n, element, op.where === "after");
   if (sect < 0) return no(`no section of the body follows {${t.anchor}}`);
   const last = op.blocks.at(-1);
-  if (op.where === "after" && last?.section !== undefined && endsContainer(n, element))
+  const stacked = (c.batch ?? []).some(
+    (o, k) =>
+      k > index && o.op === "insert_blocks" && o.where === "after" && o.anchor === op.anchor,
+  );
+  const ends = op.where === "after" && last?.section !== undefined && endsContainer(n, element);
+  if (ends && !stacked)
     return no("a section break at the end of the document leaves an empty last section");
   return found({ sect, mark: markOf(c, sect) });
 }
