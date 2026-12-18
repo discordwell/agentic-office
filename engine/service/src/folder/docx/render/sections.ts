@@ -53,6 +53,14 @@ export function paperWords(width: number, height: number): string {
   return `${size} ${width > height ? "landscape" : "portrait"}`;
 }
 
+/** Whether the body's last section is on a paper of ISO 216 (A3, A4, A5): a metric page, whose lengths show in mm. */
+export function metricPage(n: Named): boolean {
+  const last = sectionProps(n).at(-1);
+  if (last === undefined) return false;
+  const s = setupOf(n, last);
+  return /^A\d /u.test(paperWords(s.width, s.height));
+}
+
 export function marginWords(m: Margins): string {
   if ([m.right, m.bottom, m.left].every((x) => x === m.top)) return `margins ${pt(m.top)} pt`;
   return `margins ${pt(m.top)} pt top, ${pt(m.right)} pt right, ${pt(m.bottom)} pt bottom, ${pt(m.left)} pt left`;

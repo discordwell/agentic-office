@@ -82,6 +82,7 @@ export function freshRow(
     index,
     ...cellsOf(firstsOf(made)),
     ...(line.fills === undefined ? {} : { fills: line.fills }),
+    ...(line.height === undefined ? {} : { heights: [line.height] }),
     ...(own === null ? {} : { like: own.anchor }),
     ...(formats.length === 0 ? {} : { formats }),
   });

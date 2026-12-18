@@ -138,6 +138,7 @@ function resolveRows(
       ...(b.cellMarks === undefined ? {} : { marks: b.cellMarks }),
       ...(b.fills === undefined ? {} : { fills: b.fills }),
       ...(b.kept === true ? { keep: true as const } : {}),
+      ...(b.heights?.[0] === undefined ? {} : { height: b.heights[0] }),
     });
   }
   const shown = shownRows(tt.value.grid);
@@ -291,6 +292,7 @@ function resolveTable(
       withNext: b.withNext === true,
       ...(b.layout === true ? { ownKeeps: true } : {}),
       ...(b.cellSpaceAfter === undefined ? {} : { cellAfter: Math.round(b.cellSpaceAfter * 20) }),
+      ...(b.heights === undefined ? {} : { heights: b.heights }),
     },
     place: place.value,
     gap,

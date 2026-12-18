@@ -1,5 +1,6 @@
 // Block-level content (ECMA-376 17.2 to 17.4): paragraphs with their properties, tables with rows and cells,
 // block-level content controls, and the custom XML that wraps blocks without being one.
+import type { RowHeight } from "@agentic-office/types";
 import { controlProps } from "./controls.ts";
 import {
   CELL_REVISIONS,
@@ -171,6 +172,18 @@ function readCell(r: BlockReader, tc: number, cell: CellStyle): WCell {
   };
 }
 
+/**
+ * A row's w:trHeight (ECMA-376 17.4.81), its w:val in twentieths of a point; with no w:hRule it is at least so high,
+ * as Word reads it (MS-OI29500 2.1.180), and null for none, for "auto" and for 0, which are as high as its words.
+ */
+function rowHeight(n: Named, trPr: number): RowHeight | null {
+  const h = trPr < 0 ? -1 : child(n, trPr, "w:trHeight");
+  const rule = h < 0 ? undefined : (attr(n, h, "w", "hRule") ?? "atLeast");
+  const twips = h < 0 ? null : intAttr(n, h, "w", "val");
+  if ((rule !== "exact" && rule !== "atLeast") || twips === null || twips <= 0) return null;
+  return { points: twips / 20, rule };
+}
+
 function readRow(r: BlockReader, tr: number, table: TableLook, row: number, rows: number): WRow {
   const n = r.n;
   const pr = child(n, tr, "w:trPr");
@@ -189,7 +202,7 @@ function readRow(r: BlockReader, tr: number, table: TableLook, row: number, rows
       return readCell(r, tc, { style: table.style, conditions });
     }),
   );
-  return { at: tr, header, whole, mark, cells };
+  return { at: tr, header, whole, height: rowHeight(n, pr), mark, cells };
 }
 
 function readTable(r: BlockReader, tbl: number): WTable {

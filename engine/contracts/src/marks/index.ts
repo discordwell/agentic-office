@@ -34,6 +34,7 @@ export {
   widthsWord,
   type ParaLook,
 } from "./para-look.ts";
+export { HEIGHT_FORMS, heightOf, heightWord } from "./row-height.ts";
 export {
   MARK_ORDER,
   matchText,

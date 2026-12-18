@@ -16,7 +16,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { AnchorId, StoryScope } from "@agentic-office/types";
 import type { FieldSpan, OwnPages, Pointing } from "@agentic-office/contracts/folder";
-import type { EquationPart } from "@agentic-office/contracts/marks";
+import { heightWord, type EquationPart } from "@agentic-office/contracts/marks";
 import {
   borderOf,
   bordersText,
@@ -52,7 +52,7 @@ import { indentWords, ownLooksInto } from "./own-para.ts";
 import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
 import { shownLanguages } from "./properties.ts";
-import { sectionLines, type SectionLines } from "./sections.ts";
+import { metricPage, sectionLines, type SectionLines } from "./sections.ts";
 import { tableLookWords } from "./table-look.ts";
 import { unusedStyles } from "./unused-styles.ts";
 
@@ -98,6 +98,8 @@ export interface FolderSource {
   readonly paraLooks?: ReadonlyMap<AnchorId, readonly string[]>;
   /** Each table cell's own fill, upper-case hex, by the cell's anchor, where faces show; one with none is absent. */
   readonly cellFills?: ReadonlyMap<AnchorId, string>;
+  /** Each row's height as its line's word, by the row's anchor (sections.ts metricPage); one with none is absent. */
+  readonly rowHeights?: ReadonlyMap<AnchorId, string>;
   /** Each body list item's indent as look words, where faces show (core/projection/describe.ts listIndent). */
   readonly listIndents?: ReadonlyMap<AnchorId, readonly string[]>;
   /** The body's lines that point at nothing, where faces show (pointing.ts). */
@@ -223,6 +225,9 @@ export function folderSource(
   const inlines = new Map<AnchorId, readonly InlineToken[]>();
   const paraLooks = new Map<AnchorId, readonly string[]>();
   const cellFills = new Map<AnchorId, string>();
+  const rowHeights = new Map<AnchorId, string>();
+  const bodyPart = view.wdoc.stories.find((s) => s.scope === "body")?.named;
+  const metric = bodyPart !== undefined && metricPage(bodyPart);
   const listIndents = new Map<AnchorId, readonly string[]>();
   const cells = new Map<AnchorId, TextBlock>();
   const equations = new Map<AnchorId, (readonly EquationPart[] | null)[]>();
@@ -260,6 +265,8 @@ export function folderSource(
         const words = tableLookWords(named, source.table, withFaces);
         if (words.length > 0) tableLooks.set(b.anchor, words);
       }
+      if (b.kind === "row" && source?.k === "row" && source.row.height !== null)
+        rowHeights.set(b.anchor, heightWord(source.row.height, metric));
       // A row's grid names its cells in the order its w:tr holds them (projection/table-view.ts).
       if (withFaces && b.kind === "row" && source?.k === "row" && named !== undefined)
         b.grid.forEach((g, k) => {
@@ -317,6 +324,7 @@ export function folderSource(
     looks,
     tableBorders,
     tableLooks,
+    ...(rowHeights.size === 0 ? {} : { rowHeights }),
     placement: placementOf(doc),
     ownPages: ownPagesOf(doc),
     captions,

@@ -29,6 +29,8 @@ export interface LineContext {
   readonly byAnchor: ReadonlyMap<AnchorId, ProjectedBlock>;
   /** Each table's look words its line shows (table-look.ts); absent: none shown. */
   readonly tableLooks?: ReadonlyMap<AnchorId, readonly string[]>;
+  /** Each row's height word, which its line shows in [ ] before its first "|" (source.ts); absent: none. */
+  readonly rowHeights?: ReadonlyMap<AnchorId, string>;
   /** Each text block's and table's faces, where lines show hand-set faces (faces.ts). */
   readonly faces?: ReadonlyMap<AnchorId, LineFaces>;
   /**
@@ -295,6 +297,7 @@ export function rowContent(
       cells.push([]);
     }
   });
-  const content = `| ${texts.join(" | ")} |`;
+  const height = ctx.rowHeights?.get(row.anchor);
+  const content = `${height === undefined ? "" : `[${height}] `}| ${texts.join(" | ")} |`;
   return { content: minimalEscapes(content, readBlock(true)), cells };
 }

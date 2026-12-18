@@ -1,6 +1,11 @@
 // One line of a folder file read into its form and content. The renderer escapes by this reading too (render/lines.ts).
 import type { InlineToken } from "@agentic-office/contracts";
-import { ANCHOR_ALPHABET, nearestIssued, type AnchorId } from "@agentic-office/types";
+import {
+  ANCHOR_ALPHABET,
+  nearestIssued,
+  type AnchorId,
+  type RowHeight,
+} from "@agentic-office/types";
 import {
   atomEnd,
   breaksOf,
@@ -12,11 +17,11 @@ import {
   parseInline,
   tokensMatchText,
   unreadParaWord,
-  widthsOf,
 } from "@agentic-office/contracts/marks";
 import type { CellForm } from "@agentic-office/contracts/folder";
 import { ALIGNS, spacingWord } from "../diff/styles.ts";
 import { NESTED, nestedRead } from "./nested.ts";
+import { rowLead, withHeight } from "./table-words.ts";
 
 export interface Marker {
   readonly m: "heading" | "item";
@@ -46,6 +51,8 @@ export type Content =
       readonly forms?: readonly (readonly (CellForm | null)[])[];
       /** Indented: a row of a table in the cell of the row above it. */
       readonly nested?: true;
+      /** Its height, as its [height …] before its first "|" writes it (table-words.ts). */
+      readonly height?: RowHeight;
     }
   | {
       readonly k: "fixed";
@@ -455,19 +462,6 @@ export const END_LINE = "⟦end of the document⟧";
 /** A new table's line, written above its rows with no anchor: ⟦table⟧, or with words, as ⟦table · 2 columns⟧. */
 export const NEW_TABLE_LINE: RegExp = /^⟦table(?: · [^⟧]*)?⟧$/u;
 
-/** The words a new table's line takes besides a table style's name and its widths (diff/table-line.ts). */
-export const TABLE_LOOKS = [
-  "no lines",
-  "fixed columns",
-  "header row",
-  "no header row",
-  "kept on one page",
-] as const;
-
-/** A word of a new table's look: one of TABLE_LOOKS, or widths N pt, N pt. */
-export const isTableLook = (w: string): boolean =>
-  (TABLE_LOOKS as readonly string[]).includes(w) || widthsOf(w) !== null;
-
 /**
  * A fixed line's content, or null: an anchored object's line, a table's with its look in [ ] before it, a new
  * table's, and a section break's or the body's last line with its page setup in [ ], new or anchored.
@@ -531,6 +525,9 @@ export function readContent(
     indent === 0 ? null : nestedRead(unindented, readContent(unindented, anchored));
   if (nested !== null) return nested;
   if (content.startsWith("| ")) return rowContent(content);
+  const lead = rowLead(content);
+  if (lead !== null)
+    return lead.slip !== null ? lead : withHeight(rowContent(lead.rest), lead.height);
   const fixed = fixedOf(content, anchored);
   if (fixed !== null) return { content: fixed, slip: null };
   const meta = META.exec(content);

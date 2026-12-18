@@ -35,6 +35,8 @@ export function blocksProblem(
         cells ? "`cells` alone" : "`text` alone, or one block of `rows` for a new table",
       );
     if (want === "text") continue;
+    if (want === "cells" && b.heights !== undefined && b.heights.length !== 1)
+      return issue(`${path}.heights`, `${b.heights.length} heights`, "one height or null");
     if (b.links !== undefined)
       return issue(
         `${path}.links`,
@@ -74,6 +76,12 @@ export function tableBlockProblem(b: NewBlock, index: number, width: number): Re
       `ops[${index}].blocks[0].widths`,
       `${b.widths.length} widths for ${width} columns`,
       `${width} positive numbers, each column's share of the text width`,
+    );
+  if (b.heights !== undefined && b.heights.length !== rows.length)
+    return issue(
+      `ops[${index}].blocks[0].heights`,
+      `${b.heights.length} heights for ${rows.length} rows`,
+      "one height or null per row",
     );
   return linedIssue(b.lined, index, width);
 }

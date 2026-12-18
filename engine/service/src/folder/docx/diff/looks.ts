@@ -1,11 +1,12 @@
 // One line's own look: styles.md's words written in a line's [ ], read off the line as typed numbers are, and saved
 // as set_paragraph on that paragraph alone, the one write path the typed doc.format takes. A table's line takes a
 // table style, "kept on one page", every row but the last kept with the next, "last rows kept", the row before the last
-// kept with the last alone, "rows not split", "header row", its first row repeated on each page, and "cells …" words,
-// every cell's paragraph spaced, so a table can be kept whole or end on two rows, and spaced from the text around it.
+// kept with the last alone, "rows not split", "header row", its first row repeated on each page, "rows 143.5 mm", every
+// row's height, and "cells …" words, every cell's paragraph spaced, so a table can be kept whole or end on two rows,
+// and spaced from the text around it.
 import type { FolderChange } from "@agentic-office/contracts/folder";
-import type { AnchorId, DocOp, SetParagraph, SetTable } from "@agentic-office/types";
-import { isFaceWord, tableWidthOf, widthsOf } from "@agentic-office/contracts/marks";
+import type { AnchorId, DocOp, RowHeight, SetParagraph, SetTable } from "@agentic-office/types";
+import { heightOf, isFaceWord, tableWidthOf, widthsOf } from "@agentic-office/contracts/marks";
 import { ownLookFields } from "./own-look.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { BaseView } from "./base.ts";
@@ -39,6 +40,8 @@ export interface LineLook {
   readonly width: { readonly points: number } | { readonly percent: number } | null;
   /** "fixed columns": the columns keep their widths whatever their words. */
   readonly fixed: boolean;
+  /** "rows 143.5 mm": every row's height. */
+  readonly rows: RowHeight | null;
   /** The words as written, for the save's result. */
   readonly words: readonly string[];
 }
@@ -90,6 +93,7 @@ export function readLook(
         m === FIXED ||
         widthsOf(m) !== null ||
         tableWidthOf(m) !== null ||
+        heightOf(m, "rows") !== null ||
         (m.startsWith(CELLS) && spacingWord(m.slice(CELLS.length), cells))
       : spacingWord(m, own);
     if (table && m === KEPT) kept = true;
@@ -115,6 +119,7 @@ export function readLook(
     widths,
     width: words.map(tableWidthOf).find((x) => x !== null) ?? null,
     fixed: table && words.includes(FIXED),
+    rows: words.map((w) => heightOf(w, "rows")).find((h) => h !== null) ?? null,
   };
   return { meta: table ? [] : rest, look };
 }
@@ -276,7 +281,11 @@ export function lookChange(view: BaseView, e: Entry): FolderChange | null {
   const laid = laidAsked(shownOn(e), e.look?.words ?? []);
   const styled: DocOp[] =
     (fresh !== null &&
-      (fresh.style !== null || fresh.whole || header !== null || fresh.widths !== null)) ||
+      (fresh.style !== null ||
+        fresh.whole ||
+        header !== null ||
+        fresh.widths !== null ||
+        fresh.rows !== null)) ||
     Object.keys(laid).length > 0
       ? [
           {
@@ -284,6 +293,7 @@ export function lookChange(view: BaseView, e: Entry): FolderChange | null {
             anchor: b.anchor,
             ...(fresh === null || fresh.style === null ? {} : { tableStyle: fresh.style }),
             ...(fresh?.whole === true ? { breakAcrossPages: false } : {}),
+            ...(fresh === null || fresh.rows === null ? {} : { rowHeight: fresh.rows }),
             ...(header === null ? {} : { headerRow: header }),
             ...(fresh === null ? {} : widthsAsked(e, fresh)),
             ...laid,

@@ -55,6 +55,16 @@ const mergeRefusal = (k: number, covered: boolean): Refusal => ({
     : `Cell ${k + 1} of this row is not merged across columns: write ⟨merged above⟩ to merge it into the cell above.`,
 });
 
+/** A paired row's height as its line writes it, where its base line has another: a set_table of that row alone. */
+function heightChange(e: Entry, out: Collect): void {
+  const now = rowLine(e).height ?? null;
+  const anchor = e.base?.anchor;
+  if (anchor === undefined || JSON.stringify(now) === JSON.stringify(baseRow(e).height ?? null))
+    return;
+  const op = { op: "set_table" as const, anchor, rowHeight: now };
+  out.change(out.key(e.line.at), { c: "format", anchor, at: e.line.at, ops: [op] });
+}
+
 /**
  * One paired row: each place's paragraphs, edited, inserted or deleted as cell paragraphs; a cell typed ⟨merged
  * above⟩ is emptied, as its merge shows no words of its own. Returns whether a problem holds the row.
@@ -323,6 +333,7 @@ export function diffTable(
       );
     }
   }
+  for (const e of paired) if (!held.has(e)) heightChange(e, out);
   for (const e of fresh) {
     const above = run.rows
       .slice(0, run.rows.indexOf(e))

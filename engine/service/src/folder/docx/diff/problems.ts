@@ -167,4 +167,4 @@ export const tableShape = (said: string): Refusal => ({
 export const rowLineSaid = (anchor: string, meta: readonly string[]): string =>
   meta.length === 0
     ? `{${anchor}} is a table row: its line keeps its cells between | signs.`
-    : `{${anchor}} is a table row: its line keeps its cells between | signs, with no [ ] before them. A save cannot shade or space one row: [cells ${meta.join(" · cells ")}] on the table's ⟦table⟧ line does every cell's paragraph.`;
+    : `{${anchor}} is a table row: its line keeps its cells between | signs, with no [ ] before them but its height, as [height 20 mm]. A save cannot shade or space one row: [cells ${meta.join(" · cells ")}] on the table's ⟦table⟧ line does every cell's paragraph.`;

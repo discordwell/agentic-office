@@ -2,7 +2,7 @@
 // row below it is too (inference: a new row between the header and the body is body), and a cell that a vertical
 // merge passes through continues the merge and holds no text of its own.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { MarkSpan } from "@agentic-office/types";
+import type { MarkSpan, RowHeight } from "@agentic-office/types";
 import type { GridRow, TableTarget } from "./table-grid.ts";
 import { found, refuse, type Found } from "./targets.ts";
 
@@ -19,6 +19,8 @@ export interface PlannedRow {
   readonly fills?: readonly (string | null)[];
   /** Its cells kept with the row after it, as NewBlock.kept asks. */
   readonly keep?: true;
+  /** Its height, as NewBlock.heights gives it; absent: the copied row's. */
+  readonly height?: RowHeight | null;
 }
 
 const issue = (path: string, problem: string, expected: string): RefusalReason => ({

@@ -78,6 +78,7 @@ function rowsOps(
       ...(like === null ? {} : { like }),
       ...(c.marks === undefined ? {} : { cellMarks: c.marks }),
       ...(c.fills === undefined ? {} : { fills: c.fills }),
+      ...(c.heights === undefined ? {} : { heights: c.heights }),
       ...(c.fields === undefined ? {} : { fields: c.fields }),
       ...(kept ? { kept: true as const } : {}),
     };

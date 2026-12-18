@@ -11,6 +11,7 @@ import { foldMap } from "@agentic-office/contracts/fold";
 import type { AnchorId } from "@agentic-office/types";
 import { matchText, tokensMatchText } from "@agentic-office/contracts/marks";
 import { readContent, splitOutside } from "../docx/parse/line.ts";
+import { ROW_LEAD } from "../docx/parse/table-words.ts";
 import type { DocFolder } from "./types.ts";
 
 export interface CoreClaim {
@@ -104,7 +105,11 @@ function rowHolds(d: DocFolder, line: AnchorId, now: string): boolean {
 /** Each cell paragraph of row `line` with its text, when `now` is that whole row line as body.md prints it; else null. */
 function rowNow(d: DocFolder, line: AnchorId, now: string): Map<AnchorId, string> | null {
   const grid = d.base.blocks.get(line)?.cells;
-  const row = now.trim().replace(/^\{[0-9a-z]{6}\} /u, "");
+  // A row line's [height …] before its first "|" is no cell's words.
+  const row = now
+    .trim()
+    .replace(/^\{[0-9a-z]{6}\} /u, "")
+    .replace(ROW_LEAD, "");
   if (grid === null || grid === undefined || !row.startsWith("| ") || !row.endsWith(" |"))
     return null;
   const cells = splitOutside(row.slice(2, -2), " | ");

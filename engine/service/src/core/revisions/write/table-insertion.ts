@@ -1,11 +1,11 @@
 // A new table as a tracked insertion: its rows, each marked inserted in its w:trPr, and their cells (tables.ts newCell).
-import type { TurnStamp } from "@agentic-office/types";
+import type { RowHeight, TurnStamp } from "@agentic-office/types";
 import type { Named } from "../../wml/index.ts";
 import { elementRange, escapeAttribute, type XmlSplice } from "../../xml/index.ts";
 import type { FieldCopy } from "../../ops/field-copy.ts";
 import type { MarkedPieces } from "./blocks.ts";
 import type { RevisionIds } from "./ids.ts";
-import { newCell, shdMarkup, type CellLook } from "./tables.ts";
+import { heightXml, newCell, shdMarkup, type CellLook } from "./tables.ts";
 import { markRevision, wAt } from "./xml.ts";
 
 /** What a new table takes: its w:tblPr children as markup, each grid column's width, a header row. */
@@ -25,6 +25,8 @@ export interface TableLook {
   readonly cellAfter?: number;
   /** Each row's cells' own look, by row and cell (ops/table-follow.ts). */
   readonly cells?: readonly (readonly CellFinish[])[];
+  /** Each row's height, by row (NewBlock.heights); null or absent: as high as its words. */
+  readonly heights?: readonly (RowHeight | null)[];
 }
 
 /** A new table's cell's own look: its paragraph's w:jc value (null: none), and its borders and the tcPr after the fill. */
@@ -91,7 +93,9 @@ export function tableInsertion(
           return newCell(n, at, props, "", text, ids, stamp, marked[r]?.[k], aligned, copies);
         })
         .join("");
-      return `<${w.el("tr")}><${w.el("trPr")}><${w.el("cantSplit")}/>${header}${mark}</${w.el("trPr")}>${cells}</${w.el("tr")}>`;
+      const height = look.heights?.[r];
+      const high = height === undefined || height === null ? "" : heightXml(w, height);
+      return `<${w.el("tr")}><${w.el("trPr")}><${w.el("cantSplit")}/>${high}${header}${mark}</${w.el("trPr")}>${cells}</${w.el("tr")}>`;
     })
     .join("");
   const table = `<${w.el("tbl")}><${w.el("tblPr")}>${look.tblPr}</${w.el("tblPr")}><${w.el("tblGrid")}>${grid}</${w.el("tblGrid")}>${body}</${w.el("tbl")}>`;

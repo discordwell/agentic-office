@@ -1,7 +1,7 @@
 // A paragraph format as a result line says it, and a styles.md line's, which names its style.
 import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
-import type { DocOp, SetParagraph, SetTable } from "@agentic-office/types";
-import { paraLookWords } from "@agentic-office/contracts/marks";
+import type { DocOp, RowHeight, SetParagraph, SetTable } from "@agentic-office/types";
+import { heightWord, paraLookWords } from "@agentic-office/contracts/marks";
 import { plural } from "@agentic-office/contracts/view";
 import { STYLES_FILE } from "../docx/diff/index.ts";
 import { BORDER_WORDS } from "../docx/render/look-words.ts";
@@ -81,6 +81,12 @@ export function styledWords(
   return b !== undefined && "style" in b ? `the ${b.style} ${spacingWords(op)}` : null;
 }
 
+/** A row height set: in mm and in points, since the receipt knows not the page; null takes it off. */
+const heightSaid = (h: RowHeight | null): string =>
+  h === null
+    ? "row height taken off, as high as its words"
+    : `row ${heightWord(h, true)} (${Math.round(h.points * 10) / 10} pt)`;
+
 /** A table's own look: its style, its rows kept whole, its borders. */
 export function tableWords(op: SetTable): string {
   const said = [
@@ -112,6 +118,7 @@ export function tableWords(op: SetTable): string {
         ? "columns fixed at their widths"
         : "columns fit their words",
     op.cells === undefined ? null : `fills or merges of ${op.cells.length} cells`,
+    op.rowHeight === undefined ? null : heightSaid(op.rowHeight),
   ].filter((w): w is string => w !== null);
   return `table set: ${said.join(", ")}`;
 }

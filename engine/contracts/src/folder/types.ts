@@ -13,6 +13,7 @@ import type {
   NewStory,
   OpId,
   Sha256,
+  RowHeight,
 } from "@agentic-office/types";
 import type { EquationPart } from "../marks/equation.ts";
 import { FinishResultSchema, type FinishResult } from "../claim.ts";
@@ -143,6 +144,8 @@ export type FolderLine =
       readonly forms?: readonly (readonly (CellForm | null)[])[];
       /** Indented under the row above it: a row of a table in that row's cell. */
       readonly nested?: true;
+      /** Its height, as its line's [height …] before its first "|" writes it; absent where the line writes none. */
+      readonly height?: RowHeight;
     }
   | {
       readonly kind: "fixed";
@@ -216,6 +219,8 @@ export type FolderChange =
       readonly marks?: readonly (readonly MarkSpan[])[];
       /** A new row's cells' fills, as NewBlock.fills. */
       readonly fills?: readonly (string | null)[];
+      /** A new row's height its line writes, as NewBlock.heights; absent: the row it copies'. */
+      readonly heights?: readonly (RowHeight | null)[];
       /** The field tokens the new cells copy, each a copy of a field of the body (NewBlock.fields). */
       readonly fields?: readonly string[];
       /** A new row's cells' paragraphs' operations once it exists, as an insert's `formats` (plan/pending.ts). */

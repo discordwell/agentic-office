@@ -1,7 +1,7 @@
 // The document model: what the reader found in each story, as blocks of pieces, with the token index of every
 // element so a writer can find it again. It says what the file holds; the projection decides how to show it.
 import type { ConstructId, RevisionShape, StoryPlace } from "@agentic-office/contracts";
-import type { PartName, StoryScope } from "@agentic-office/types";
+import type { PartName, RowHeight, StoryScope } from "@agentic-office/types";
 import type { Numbering } from "../styles/numbering.ts";
 import type { ParaProps } from "../styles/para.ts";
 import type { RunProps } from "../styles/props.ts";
@@ -145,6 +145,8 @@ export interface WRow {
   readonly header: boolean;
   /** w:cantSplit: Word keeps the row whole on one page. */
   readonly whole: boolean;
+  /** w:trHeight, exact or at least (rowHeight in blocks.ts); null for none, or a height of its words. */
+  readonly height: RowHeight | null;
   /** A pending insertion or deletion of the row, trPr's w:ins or w:del. */
   readonly mark: Revision | null;
   readonly cells: readonly WCell[];

@@ -5,7 +5,7 @@
 // paragraph is refused with the line to write instead.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { CellForm } from "@agentic-office/contracts/folder";
-import type { AnchorId, MarkSpan } from "@agentic-office/types";
+import type { AnchorId, MarkSpan, RowHeight } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { Collect } from "./collect.ts";
 import type { Makes } from "./copies.ts";
@@ -212,7 +212,7 @@ export function newTable(
   return null;
 }
 
-/** A new table's block fields from its rows' first paragraphs and its row lines' fills. */
+/** A new table's block fields from its rows' first paragraphs and its row lines' fills and heights. */
 export function tableFields(
   lines: readonly Entry[],
   rows: readonly (readonly (readonly MadePart[])[])[],
@@ -221,13 +221,16 @@ export function tableFields(
   readonly cellMarks?: (readonly MarkSpan[])[];
   readonly fills?: (string | null)[];
   readonly fields?: string[];
+  readonly heights?: (RowHeight | null)[];
 } {
   const all = cellsOf(rows.flatMap(firstsOf));
   const fills = lines.flatMap((e) => rowLine(e).cells.map((_, k) => rowLine(e).fills?.[k] ?? null));
+  const heights = lines.map((e) => rowLine(e).height ?? null);
   return {
     rows: rows.map((r) => firstsOf(r).map((c) => c.text)),
     ...(all.marks === undefined ? {} : { cellMarks: all.marks }),
     ...(fills.some((f) => f !== null) ? { fills } : {}),
     ...(all.fields === undefined ? {} : { fields: all.fields }),
+    ...(heights.some((h) => h !== null) ? { heights } : {}),
   };
 }

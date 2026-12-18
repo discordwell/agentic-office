@@ -69,12 +69,9 @@ const propsOf = (n: Named, el: number, name: string): number => (el < 0 ? -1 : c
 
 /** A row's exact height in twips, or null when it may grow; and the grid columns it skips before its first cell. */
 function rowFacts(n: Named, row: WRow): { readonly exact: number | null; readonly before: number } {
-  const trPr = child(n, row.at, "w:trPr");
-  const h = propsOf(n, trPr, "w:trHeight");
-  const skip = propsOf(n, trPr, "w:gridBefore");
+  const skip = propsOf(n, child(n, row.at, "w:trPr"), "w:gridBefore");
   const before = skip < 0 ? 0 : (intAttr(n, skip, "w", "val") ?? 0);
-  const exact = h >= 0 && attr(n, h, "w", "hRule") === "exact" ? intAttr(n, h, "w", "val") : null;
-  return { exact: exact !== null && exact > 0 ? exact : null, before };
+  return { exact: row.height?.rule === "exact" ? Math.round(row.height.points * 20) : null, before };
 }
 
 /** Each row's cells by the grid column each starts at, from 0. */

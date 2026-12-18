@@ -118,7 +118,7 @@ function overlap(plans: readonly Plan[]): RefusalReason | null {
               ...tableTouches(p),
             ]
           : p.k === "tablefmt"
-            ? [{ anchor: p.anchor, regions: null, table: p.table }]
+            ? p.touches.map((anchor) => ({ anchor, regions: null, table: p.table }))
             : p.k === "section"
               ? [{ anchor: p.anchor, regions: null }]
               : [];

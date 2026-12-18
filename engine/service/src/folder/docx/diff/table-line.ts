@@ -1,11 +1,12 @@
 // A new table's own ⟦table⟧ line, written with no anchor directly above its new rows: its look is the new table's, set
 // in the save that makes it, in the words an old table's line shows: a table style's name, widths in points, fixed
-// columns, header row or no header row, and kept on one page, which a new table that fits one is already; and no
-// lines. A count the line carries, as ⟦table · 2 columns⟧, is the save's to write. Any other word is refused with the
-// words it takes, and a ⟦table⟧ line with no new rows under it with where its rows go.
+// columns, header row or no header row, and kept on one page, which a new table that fits one is already; no lines;
+// and rows 143.5 mm, the height of every row whose own line gives none. A count the line carries, as ⟦table · 2
+// columns⟧, is the save's to write. Any other word is refused with the words it takes, and a ⟦table⟧ line with no new
+// rows under it with where its rows go.
 import type { NewBlock } from "@agentic-office/types";
-import { isFaceWord, widthsOf } from "@agentic-office/contracts/marks";
-import { isTableLook, TABLE_LOOKS } from "../parse/line.ts";
+import { heightOf, isFaceWord, widthsOf } from "@agentic-office/contracts/marks";
+import { isTableLook, TABLE_LOOKS } from "../parse/table-words.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { Collect } from "./collect.ts";
 import { problem, tableShape } from "./problems.ts";
@@ -14,9 +15,9 @@ import type { Entry } from "./seq.ts";
 /** A count a table's line shows, as "2 columns", "3 rows" or "3 rows × 2 columns". */
 const COUNT = /^\d+ (?:rows? × \d+ columns?|rows?|columns?)$/u;
 const [NO_LINES, FIXED, HEADER, NO_HEADER, KEPT] = TABLE_LOOKS;
-const TAKES = `a table style's name, as [Table Grid], and widths N pt, N pt · ${FIXED} · ${NO_LINES} · ${HEADER} · ${NO_HEADER} · ${KEPT}, joined by " · "`;
+const TAKES = `a table style's name, as [Table Grid], and widths N pt, N pt · ${FIXED} · ${NO_LINES} · ${HEADER} · ${NO_HEADER} · ${KEPT} · rows 143.5 mm, joined by " · "`;
 
-type Fields = Pick<NewBlock, "tableStyle" | "lined" | "kept">;
+type Fields = Pick<NewBlock, "tableStyle" | "lined" | "kept" | "heights">;
 
 /** The line's words: those of its [ ] and those after its count in ⟦ ⟧. */
 function wordsOf(e: Entry): string[] {
@@ -61,8 +62,12 @@ export function newTableLine(
   }
   const header = words.includes(NO_HEADER) ? false : words.includes(HEADER) ? true : undefined;
   const style = named[0];
+  // Every row takes the line's [rows …] height, but a row whose own line writes one.
+  const all = words.map((w) => heightOf(w, "rows")).find((h) => h !== null) ?? null;
+  const heights = rows.map((e) => (e.line.kind === "row" ? e.line.height : undefined) ?? all);
   return {
     ...(style === undefined ? {} : { tableStyle: style }),
+    ...(all === null ? {} : { heights }),
     ...(words.includes(KEPT) ? { kept: true as const } : {}),
     ...(words.length === 0
       ? {}

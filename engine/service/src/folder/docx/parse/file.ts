@@ -12,14 +12,8 @@ import type {
 } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { breaksOf, parseInline } from "@agentic-office/contracts/marks";
-import {
-  isTableLook,
-  lineForm,
-  readContent,
-  readPlaced,
-  type Content,
-  type Slip,
-} from "./line.ts";
+import { lineForm, readContent, readPlaced, type Content, type Slip } from "./line.ts";
+import { isTableLook, ROW_LEAD } from "./table-words.ts";
 
 export interface FolderParse {
   readonly lines: readonly FolderLine[];
@@ -47,7 +41,7 @@ function anchorInside(
   own: AnchorId | "new",
   issued: ReadonlySet<AnchorId>,
 ): AnchorId | null {
-  const inside = content.startsWith("| ")
+  const inside = content.replace(ROW_LEAD, "").startsWith("| ")
     ? /(?<!\\|like |\| |¶ )\{([0-9a-z]{6})\}(?= )/gu
     : /(?<!\\|like )\{([0-9a-z]{6})\}(?= )/gu;
   for (const m of content.matchAll(inside))
@@ -163,6 +157,7 @@ function lineOf(content: Content, anchor: AnchorId | "new", at: LineAt): FolderL
       ...(above === undefined ? {} : { above }),
       ...(forms === undefined ? {} : { forms }),
       ...(content.nested === true ? { nested: true as const } : {}),
+      ...(content.height === undefined ? {} : { height: content.height }),
     };
   }
   if (content.k === "fixed")

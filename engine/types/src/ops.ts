@@ -119,6 +119,11 @@ export interface NewBlock {
    */
   readonly lined?: TableLined;
   /**
+   * Each new row's height, in the order of `rows` (a new table) or for the one row of `cells`; null: a new table's row
+   * as high as its words, a new row as high as the row it copies.
+   */
+  readonly heights?: readonly (RowHeight | null)[];
+  /**
    * An empty paragraph, as Word keeps between two tables, before a new table, after it or both, where the save puts
    * another table beside it that the draft does not show there yet.
    */
@@ -134,6 +139,14 @@ export interface NewBlock {
    * `start` says. The half below follows the half above's headers and footers. No text, cells or rows.
    */
   readonly section?: { readonly start: SectionStart; readonly setup?: PageLayout };
+}
+/**
+ * A table row's height in points (w:trHeight, ECMA-376 17.4.81): exactly so high, its words cut off where they run
+ * over (w:hRule "exact"), or at least so high, growing with its words ("atLeast").
+ */
+export interface RowHeight {
+  readonly points: number;
+  readonly rule: "exact" | "atLeast";
 }
 /** A new table's look as its line writes it (NewBlock.lined). */
 export interface TableLined {
@@ -346,7 +359,7 @@ export interface TabStop {
  */
 export interface SetTable {
   readonly op: "set_table";
-  /** A table's anchor, or a row's for breakAcrossPages alone. */
+  /** A table's anchor, or a row's for breakAcrossPages and rowHeight alone. */
   readonly anchor: AnchorId;
   /** false: each row it names stays whole on one page, Word's "allow row to break across pages" off. */
   readonly breakAcrossPages?: boolean;
@@ -365,6 +378,8 @@ export interface SetTable {
   readonly fixedColumns?: boolean;
   /** Cells' own fills and vertical merges, each cell by its own anchor; a table's anchor, and no other field. */
   readonly cells?: readonly CellSet[];
+  /** Each row's height it names, a table's every row or a row alone; null: as high as its words (no w:trHeight). */
+  readonly rowHeight?: RowHeight | null;
 }
 /** One cell's fill and its place in a vertical merge, each left as it is when absent. */
 export interface CellSet {

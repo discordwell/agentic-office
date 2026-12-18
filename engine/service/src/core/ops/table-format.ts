@@ -46,6 +46,11 @@ export interface TableFormatPlan {
    * style's), so the effect guard reads them as reshaped.
    */
   readonly members: readonly AnchorId[];
+  /**
+   * The blocks it writes on, which no other write of its batch may (plan.ts overlap): a row's format its row; a table's
+   * the table and each row whose w:trPr it writes too.
+   */
+  readonly touches: readonly AnchorId[];
   readonly notes: readonly ReceiptNote[];
   /** A built-in table style the document lacked, added untracked as Word adds it. */
   readonly defines?: readonly Definition[];
@@ -231,12 +236,15 @@ export function resolveTableFormat(
   const at = formattedTable(t, op, index);
   if (!at.ok) return at;
   const path = at.value.path;
-  const members = t.story.story.blocks.flatMap((b, k) => {
-    const inside = b.path.length > path.length && path.every((x, i) => b.path[i] === x);
+  const inside = t.story.story.blocks.flatMap((b, k) => {
+    const under = b.path.length > path.length && path.every((x, i) => b.path[i] === x);
     const a = t.story.anchors[k];
-    return inside && a !== undefined ? [a] : [];
+    const row = b.source.k === "row" ? b.source.row.at : -1;
+    return under && a !== undefined ? [{ a, row }] : [];
   });
-  return formatTableAt(c, t.story.story.part, at.value, members, op, index, id);
+  const members = inside.map((m) => m.a);
+  const rows = new Map(inside.flatMap((m) => (m.row < 0 ? [] : [[m.row, m.a] as const])));
+  return formatTableAt(c, t.story.story.part, at.value, members, op, index, id, rows);
 }
 
 /**
@@ -251,12 +259,16 @@ export function formatTableAt(
   op: SetTable,
   index: number,
   id: OpId,
+  rowAnchors: ReadonlyMap<number, AnchorId> = new Map(),
 ): Found<TableFormatPlan> {
   const { table, rows } = at;
   const n = c.wdoc.stories.find((x) => x.part === part)?.named;
   if (n === undefined)
     return refuse({ code: "core_fault", guard: "post_write_check", id: "no part" });
-  const base = { k: "tablefmt" as const, index, op: id, anchor: at.anchor, part };
+  const rowed = rowChanges(n, rows, op.breakAcrossPages, op.headerRow, op.rowHeight);
+  const own = rowed.flatMap((r) => rowAnchors.get(r.row) ?? []);
+  const touches = at.row === undefined ? [at.anchor, ...own] : [at.row];
+  const base = { k: "tablefmt" as const, index, op: id, anchor: at.anchor, part, touches };
   if (op.cells !== undefined) return cellsFormat(c, n, at, op, { ...base, members });
   const props = [table.at, ...rows.map((r) => r.at)]
     .map((el, k) => child(n, el, k === 0 ? "w:tblPr" : "w:trPr"))
@@ -272,7 +284,6 @@ export function formatTableAt(
   if (stop !== null) return refuse(stop);
   const look = tableProps(c, n, at, op, widths.value.tblW);
   if (!look.ok) return look;
-  const rowed = rowChanges(n, rows, op.breakAcrossPages, op.headerRow);
   if (look.value.tblPr === null && rowed.length === 0 && widths.value.grid === null)
     return refuse({ code: "no_change", index, why: "already_formatted" });
   const defines = look.value.style?.defines ?? [];
@@ -302,7 +313,7 @@ function cellsFormat(
   n: Named,
   at: FormattedTable,
   op: SetTable,
-  base: Pick<TableFormatPlan, "k" | "index" | "op" | "anchor" | "part" | "members">,
+  base: Pick<TableFormatPlan, "k" | "index" | "op" | "anchor" | "part" | "members" | "touches">,
 ): Found<TableFormatPlan> {
   const { cells: _cells, op: _op, anchor: _anchor, ...rest } = op;
   const beside = Object.entries(rest).flatMap(([k, v]) => (v === undefined ? [] : [k]));

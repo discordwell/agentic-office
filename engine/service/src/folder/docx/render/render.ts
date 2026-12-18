@@ -224,6 +224,7 @@ function contextOf(src: FolderSource): LineContext {
     defaults: markerDefaults(src.blocks),
     byAnchor: new Map(src.blocks.map((b) => [b.anchor, b])),
     tableLooks: src.tableLooks,
+    ...(src.rowHeights === undefined ? {} : { rowHeights: src.rowHeights }),
     nested: nestedTables(src.blocks.filter((b) => b.scope === "body")),
     ...(src.sections === undefined ? {} : { sections: src.sections }),
   };

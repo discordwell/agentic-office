@@ -93,6 +93,7 @@ function writeRows(w: Writer, n: Named, splices: XmlSplice[], plan: RowsPlan): v
       looks,
       ...(r.fills === undefined ? {} : { fills: r.fills }),
       ...(plan.copies === undefined ? {} : { copies: plan.copies }),
+      ...(r.height === undefined ? {} : { height: r.height }),
     };
     const s = rowInsertion(n, at, plan.where, r.texts, w.ids, w.ctx.stamp, opts);
     if (s === null) throw new RangeError("a planned row does not fit its cells");

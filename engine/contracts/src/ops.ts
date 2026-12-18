@@ -16,6 +16,7 @@ import type {
   LinkTarget,
   MarkSpan,
   NewBlock,
+  RowHeight,
   NewLink,
   OpId,
   ReplaceText,
@@ -108,6 +109,11 @@ export const NewLinkSchema: Schema<NewLink> = z.strictObject({
 });
 /** A cell's fill: six hex digits, or "none". */
 const FILL = /^(?:[0-9A-Fa-f]{6}|none)$/u;
+/** A row at most 1584 pt high, Word's tallest (MS-OI29500 2.1.180), and more than 0, which Word requires of exact. */
+const RowHeightSchema: Schema<RowHeight> = z.strictObject({
+  points: z.number().positive().max(1584),
+  rule: z.enum(["exact", "atLeast"]),
+});
 export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   text: opt(z.string()),
   fields: opt(z.array(FIELD_TOKEN)),
@@ -133,6 +139,7 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
       words: z.array(z.string()),
     }),
   ),
+  heights: opt(z.array(z.nullable(RowHeightSchema))),
   apart: opt(z.enum(["before", "after", "both"])),
   copy: opt(z.literal(true)),
   section: opt(
@@ -389,6 +396,7 @@ export const SetTableSchema: Schema<SetTable> = z.strictObject({
   ),
   fixedColumns: opt(z.boolean()),
   cells: opt(z.array(CellSetSchema).min(1)),
+  rowHeight: opt(z.nullable(RowHeightSchema)),
 });
 export const UpdateTocSchema: Schema<UpdateToc> = z.strictObject({
   op: z.literal("update_toc"),

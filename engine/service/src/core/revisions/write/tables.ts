@@ -2,7 +2,7 @@
 // in its w:tcPr, and the text they bring or take is tracked as well, since a row's mark "shall not imply any revision
 // state about the table cells in this row or their contents". A vertical merge records the cell's earlier merge in
 // w:cellMerge. The row and cell edits of core/ops call these.
-import type { TurnStamp } from "@agentic-office/types";
+import type { RowHeight, TurnStamp } from "@agentic-office/types";
 import type { Named } from "../../wml/index.ts";
 import { child, children } from "../../wml/index.ts";
 import { attr } from "../../wml/names.ts";
@@ -126,6 +126,8 @@ export interface RowOptions {
   readonly fills?: readonly (string | null)[];
   /** The fields the cells' texts name by their tokens (ops/field-copy.ts). */
   readonly copies?: ReadonlyMap<string, FieldCopy>;
+  /** Its height; null: none, as high as its words; absent: the copied row's. */
+  readonly height?: RowHeight | null;
 }
 
 /**
@@ -172,8 +174,18 @@ export function shdMarkup(n: Named, el: number, fill: string | null | undefined)
   return `<${w.el("shd")} ${w.el("val")}="clear" ${w.el("color")}="auto" ${w.el("fill")}="${escapeAttribute(fill.toUpperCase())}"/>`;
 }
 
-/** The row properties a new row copies, its marks left out and its header flag as asked. */
-function rowProps(n: Named, tr: number, header: boolean | undefined): string {
+/** A row's w:trHeight element (ECMA-376 17.4.81), its w:val in twentieths of a point and its w:hRule written. */
+export function heightXml(w: { readonly el: (local: string) => string }, h: RowHeight): string {
+  return `<${w.el("trHeight")} ${w.el("val")}="${Math.round(h.points * 20)}" ${w.el("hRule")}="${h.rule}"/>`;
+}
+
+/** The row properties a new row copies, its marks left out and its header flag and height as asked. */
+function rowProps(
+  n: Named,
+  tr: number,
+  header: boolean | undefined,
+  height: RowHeight | null | undefined,
+): string {
   const trPr = children(n, tr).find((c) => n.name[c] === "w:trPr");
   const kept =
     trPr === undefined
@@ -181,10 +193,12 @@ function rowProps(n: Named, tr: number, header: boolean | undefined): string {
       : children(n, trPr).filter(
           (c) =>
             !ROW_MARKS.has(n.name[c] ?? "") &&
-            (header === undefined || n.name[c] !== "w:tblHeader"),
+            (header === undefined || n.name[c] !== "w:tblHeader") &&
+            (height === undefined || n.name[c] !== "w:trHeight"),
         );
   const w = wAt(n.t, tr);
-  return `${kept.map((c) => source(n, c)).join("")}${header === true ? `<${w.el("tblHeader")}/>` : ""}`;
+  const high = height === undefined || height === null ? "" : heightXml(w, height);
+  return `${kept.map((c) => source(n, c)).join("")}${high}${header === true ? `<${w.el("tblHeader")}/>` : ""}`;
 }
 
 /**
@@ -204,7 +218,7 @@ export function rowInsertion(
   const cells = children(n, shape).filter((c) => n.name[c] === "w:tc");
   if (cells.length !== texts.length) return null;
   const w = wAt(n.t, tr);
-  const kept = rowProps(n, shape, opts.header);
+  const kept = rowProps(n, shape, opts.header, opts.height);
   const mark = markRevision(w, "ins", ids, stamp);
   const body = cells
     .map((c, k) => {
