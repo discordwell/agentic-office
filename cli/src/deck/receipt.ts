@@ -90,8 +90,16 @@ function headOf(x: ReceiptOf, notWritten: number): string[] {
 
 export function deckReceipt(x: ReceiptOf): string {
   const { sent } = x;
-  const notWritten = sent.refused.length + x.problems.length;
-  const head = headOf(x, notWritten);
+  // Two refusals that say the same of one line, as a cell's fill and its text colour may, are one entry.
+  const refused = [
+    ...new Set([
+      ...sent.refused.map(
+        (r) => `- ${where(r.change.at)}: ${r.change.what}. Not written: ${r.why}`,
+      ),
+      ...x.problems.map((p) => `- ${where(p.at)}: not written: ${p.why}`),
+    ]),
+  ];
+  const head = headOf(x, refused.length);
   const written = sent.written
     .filter((c) => c.quiet !== true)
     .map((c) => `- ${where(c.at)}: ${c.what}`);
@@ -102,10 +110,6 @@ export function deckReceipt(x: ReceiptOf): string {
           `- and ${written.length - LISTED} more, each as the folder now shows it`,
         ]
       : written;
-  const refused = [
-    ...sent.refused.map((r) => `- ${where(r.change.at)}: ${r.change.what}. Not written: ${r.why}`),
-    ...x.problems.map((p) => `- ${where(p.at)}: not written: ${p.why}`),
-  ];
   const proof =
     x.failed.length > 0 || sent.written.length === 0
       ? null

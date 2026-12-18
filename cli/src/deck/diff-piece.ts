@@ -2,7 +2,7 @@
 // deleted (match), its header row, then its paragraphs, rows and chart.
 import { plainOf, wordEdit, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
-import { TEXT_SIZE, WIDTHS } from "./departs.ts";
+import { TEXT_SIZE } from "./departs.ts";
 import { chartChanges } from "./diff-chart.ts";
 import { cellColourChanges } from "./diff-cells.ts";
 import { chartLookChanges } from "./diff-chart-look.ts";
@@ -10,6 +10,7 @@ import { colourChanges } from "./diff-colours.ts";
 import { boxChanges, type ParaBase } from "./diff-paras.ts";
 import { rowAdds } from "./diff-row.ts";
 import { tableChanges } from "./diff-table.ts";
+import { tableBox, tableWidths } from "./diff-table-box.ts";
 import { withEmphasis } from "./emphasis.ts";
 import { putBacks } from "./put-back.ts";
 
@@ -147,7 +148,7 @@ function boxMove(
  * A piece line's facts from its departures (departs.ts): a new `text N pt` sets the piece's text size, a table's
  * `cell fills` and `cell text` its cells' colours (diff-cells.ts), and a new `words X on Y` or `fill X` its own
  * colours (diff-colours.ts). A fact the folder shows only is read as nothing: a line copied from another piece carries
- * that piece's. A table's `widths` go after its columns change (pieceChanges).
+ * that piece's. A table's `widths` and w go after its columns change (pieceChanges, diff-table-box.ts).
  */
 function factChanges(
   c: PieceCtx,
@@ -162,42 +163,6 @@ function factChanges(
     ...sizeChange(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual }, problems),
     ...cellColourChanges(at, target, { base, now }, problems),
-  ];
-}
-
-/**
- * A table line's new `widths 2.00, 3.00 in`: each column's width, the table as wide as their sum. It counts the columns
- * the save leaves, as the agent's rows have them, since it is sent after a column the same save adds or deletes.
- */
-function widthsChange(
-  c: PieceCtx,
-  a: string,
-  at: At,
-  base: PieceNode,
-  now: PieceNode,
-  problems: Problem[],
-): Change[] {
-  const of = (p: PieceNode): string | undefined => p.facts.find((f) => f.startsWith("widths "));
-  const [was, is] = [of(base), of(now)];
-  if (is === undefined || is === was) return [];
-  const list = WIDTHS.exec(is)?.[1]?.split(", ").map(Number);
-  const columns = (now.rows[0] ?? base.rows[0])?.cells.length ?? 0;
-  if (list?.length !== columns) {
-    problems.push({
-      at,
-      why: `${q(is)} is not ${columns} widths: write one width in inches a column, as \`widths 2.00, 3.50 in\``,
-    });
-    return [];
-  }
-  return [
-    change(
-      at,
-      `{${a}} columns set to ${list.map((w) => w.toFixed(2)).join(", ")} in`,
-      "deck.table",
-      { table: a, expect: c.names.get(a) ?? "", widths: list },
-      [a],
-      c.slide,
-    ),
   ];
 }
 
@@ -310,36 +275,6 @@ function looks(
   return out;
 }
 
-/**
- * The box a table's line can write: a table is drawn at its rows' own heights, and the engine sizes no table's frame
- * by its height, so a new h is named as not written with why and the rest of the line goes. A text size, widths, width
- * or words the same save writes may give its rows another height, which the line shows after the save.
- */
-function tableBox(
-  a: string,
-  at: At,
-  base: PieceNode,
-  now: PieceNode,
-  box: InchBox,
-  problems: Problem[],
-): InchBox {
-  if (base.box === null || base.rows.length === 0 || sameInch(base.box.h, box.h)) return box;
-  const h = base.box.h.toFixed(2);
-  const cells = (p: PieceNode): string => JSON.stringify(p.rows.map((r) => r.cells));
-  const regrown =
-    now.facts.join(" · ") !== base.facts.join(" · ") ||
-    cells(now) !== cells(base) ||
-    !sameInch(base.box.w, box.w);
-  const stays = regrown
-    ? "its h is its rows' height once this save's other changes are written, as its line then shows"
-    : `its h stays ${h}: write h ${h}`;
-  problems.push({
-    at,
-    why: `{${a}} is a table, drawn at its rows' own heights: a save moves a table and sets its widths, never its frame's height, so ${stays}`,
-  });
-  return { ...box, h: base.box.h };
-}
-
 /** The changes of one piece that stays; members are compared on their own. */
 export function pieceChanges(
   c: PieceCtx,
@@ -377,7 +312,13 @@ export function pieceChanges(
     ...(base.rows.length > 0
       ? tableChanges({ file: c.file, slide: c.slide, table: a }, base.rows, now.rows, problems)
       : []),
-    ...widthsChange(c, a, at, base, now, problems),
+    ...tableWidths(
+      { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide },
+      at,
+      base,
+      now,
+      problems,
+    ),
     ...charts(c, a, base, now, problems),
   ];
 }
