@@ -1,7 +1,6 @@
 // A deck save names each line it does not write, and only what of it was not written: words after the `: ` of a piece
-// line whose words sit on lines under it, with the form that writes them; a new chart's series colour, whose values
-// the save writes. A piece's line copied under a new slide's box is no words of that box. A new text box's size is
-// written with it.
+// line whose words sit on lines under it, with the form that writes them. A piece's line copied under a new slide's
+// box is no words of that box. A new text box's size and a new chart's series colour are written with them.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { box, writePptx } from "@agentic-office/bench/generator/pptx";
@@ -93,7 +92,7 @@ it("names words moved onto a piece line whose words are on lines under it as not
   }).toEqual({ exit: 1, named: true });
 });
 
-it("names a new chart's series colour as not written, and its values as written", async () => {
+it("writes a new chart's series colour with its values, in the save that makes the chart", async () => {
   const file = written("Fete.pptx", fete());
   await ao("open", file);
   pieceAdded(
@@ -105,12 +104,10 @@ it("names a new chart's series colour as not written, and its values as written"
   const lines = saved.text.split("\n");
   expect({
     added: lines.some((l) => / chart added/u.test(l)),
-    colour: lines.filter((l) => l.includes("its colour")),
+    colour: lines.filter((l) => l.includes("colour")),
   }).toEqual({
     added: true,
-    colour: [
-      expect.stringContaining("not written: its values are written, its colour not:") as unknown,
-    ],
+    colour: [expect.stringMatching(/: \{[a-z0-9]+\} series "Stalls" coloured 2E7D32$/u) as unknown],
   });
 });
 
