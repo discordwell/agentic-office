@@ -10,6 +10,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { OpId, RevisionKey } from "@agentic-office/types";
 import { applyNumbered } from "../ops/apply.ts";
+import { idFloor } from "../revisions/write/index.ts";
 
 /** Consecutive live entries of one call: the batches as they were sent, less what is no longer live. */
 export function liveGroups(entries: readonly ProposalEntry[]): ProposalEntry[][] {
@@ -37,7 +38,7 @@ export interface Replayed {
 /**
  * Applies the groups in order. A group that is refused is applied one operation at a time, and each operation that
  * is still refused is left out and reported, so every dependent of a revert is found in one pass. Every block the
- * groups delete retires its anchor in ctx.draft, the draft the replay makes.
+ * groups delete retires its anchor in ctx.draft, the draft the replay makes. Their new ids are above the base's.
  */
 export function applyGroups(
   base: DocState,
@@ -45,7 +46,7 @@ export function applyGroups(
   ctx: ApplyContext,
 ): Replayed {
   // The proposal's own operations were checked against displaced values when they were sent.
-  const replaying: ApplyContext = { ...ctx, displaced: [] };
+  const replaying: ApplyContext = { ...ctx, displaced: [], floor: idFloor(base.doc, ctx.floor) };
   let state = base;
   const revisions = new Map<OpId, readonly RevisionKey[]>();
   const decisions = new Map<OpId, readonly ReviewDecision[]>();

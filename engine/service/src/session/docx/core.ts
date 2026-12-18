@@ -35,6 +35,7 @@ import { applyNumbered } from "../../core/ops/index.ts";
 import { rebase, targetsOf } from "../../core/rebase/index.ts";
 import { applyGroups, liveGroups } from "../../core/replay/index.ts";
 import { revisionsOf } from "../../core/revisions/registry/index.ts";
+import { idFloor } from "../../core/revisions/write/index.ts";
 import { parseInput, type WireSchema } from "../kernel/input.ts";
 import { findByText } from "./by-text.ts";
 import {
@@ -272,8 +273,10 @@ export function wordCore(deps: DocSessionDeps): WordCore {
     resolve: (view, b) => baseRule(view, b, marks(view)),
     async apply(view, b, ctx, call) {
       const numbered = b.batch.ops.map((op, k) => ({ op, id: (ctx.firstOp + k) as OpId }));
-      // A batch with a caller's path is a typed tool's call; one with none is the folder's (terms.ts).
-      const called = b.path === undefined ? ctx : { ...ctx, words: "tools" as const };
+      // A batch with a caller's path is a typed tool's call; one with none is the folder's (terms.ts). Its new ids
+      // are above the turn's base's, which a decision earlier in the turn may have taken out of the draft.
+      const floor = idFloor(view.base.doc.doc, ctx.floor);
+      const called = b.path === undefined ? { ...ctx, floor } : { ...ctx, floor, words: "tools" as const };
       const r = applyNumbered(view.state.doc, numbered, called);
       if (!r.outcome.ok) {
         const reason = withOps(view, r.outcome.reason);

@@ -1,5 +1,7 @@
 // New revision ids: every one is above the highest id a raw scan finds in any XML part, parsed or not, so a
-// new revision never takes the id of a reviewer's revision hidden in markup the model does not read.
+// new revision never takes the id of a reviewer's revision hidden in markup the model does not read; and above the
+// highest the turn's base held (ApplyContext.floor), so it never takes the id of one a decision earlier in the turn
+// took out, which the turn's checks and receipts still name.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { RevisionKey } from "@agentic-office/types";
 import { packageParts } from "../../opc/index.ts";
@@ -15,6 +17,9 @@ export function maxPackageId(doc: OpenDocument): number {
   }
   return max;
 }
+
+/** The floor of a write's new ids: the highest id the document holds, or `floor` where that is higher. */
+export const idFloor = (doc: OpenDocument, floor = 0): number => Math.max(maxPackageId(doc), floor);
 
 /** Hands out ids above a floor, in order, and remembers each one as a revision key. */
 export class RevisionIds {

@@ -131,6 +131,11 @@ export interface ApplyContext {
   readonly draft: DraftRev;
   /** A typed tool's call: a refusal names the ways that work in tools and fields. Absent, in the core's ops. */
   readonly words?: "tools";
+  /**
+   * The highest id the turn's base holds, which every new id is above (core/revisions/write/ids.ts): a revision an
+   * earlier decision of the turn took out lends its id to none. Absent: the document's own highest alone.
+   */
+  readonly floor?: number;
 }
 /** A construct write the turn's live operations declare, which the checks take as a declared change. */
 export interface DeclaredConstruct {

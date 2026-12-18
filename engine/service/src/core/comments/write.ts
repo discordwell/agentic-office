@@ -7,7 +7,7 @@ import { mintForOp } from "../anchors/mint.ts";
 import type { CharSeg, TextSeg } from "../ops/layout.ts";
 import { commentText } from "../projection/blocks.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
-import { maxPackageId, RevisionIds } from "../revisions/write/index.ts";
+import { idFloor, RevisionIds } from "../revisions/write/index.ts";
 import { rejoinSplices } from "../revisions/write/rejoin.ts";
 import { rewriteRun, type RunWork } from "../revisions/write/runs.ts";
 import { reopenTags, wAt } from "../revisions/write/xml.ts";
@@ -318,7 +318,7 @@ export function writeComments(
     wdoc,
     ctx,
     issued,
-    next: maxPackageId(state.doc),
+    next: idFloor(state.doc, ctx.floor),
     para: new HexIds(used.para, PARA_LIMIT),
     durable: new HexIds(used.durable, DURABLE_LIMIT),
     stories: new Map(),

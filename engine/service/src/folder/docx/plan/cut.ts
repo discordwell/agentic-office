@@ -1,9 +1,10 @@
 // The cut rules for the agent's save. A batch of the core's operations takes them all or none, and the core
 // refuses some groupings: a comment write beside text (`mixed`, core/ops/plan.ts), a review beside anything but reviews
-// (core/ops/apply.ts), a construct beside a format of its block (`formatOverlap`). So: a save's text operations in one
-// batch, then its format operations in line order, then its links and other constructs, then the document's language,
-// then its comment writes, then its reviews together, then a section's own header or footer; a saved line put back is
-// its own batch first, since apply routes a batch by its first operation. At most MAX_OPS operations go in one batch.
+// (core/ops/apply.ts), a construct beside a format of its block (`formatOverlap`). So: the decisions of other
+// authors' insertions whose words the text takes out (decided.ts), then a save's text operations in one batch, then
+// its format operations in line order, then its links and other constructs, then the document's language, then its
+// comment writes, then its reviews together, then a section's own header or footer; a saved line put back is its own
+// batch first, since apply routes a batch by its first operation. At most MAX_OPS operations go in one batch.
 // Batch k's base is the folder's draft plus k, the draft the batches before it leave: on the folder's draft itself, a
 // later batch that touches a block an earlier one changed is refused stale_target by your_op.
 import type { OpBatch } from "@agentic-office/contracts";
@@ -16,6 +17,7 @@ import { isPending } from "./pending.ts";
 export type Cut =
   | "revert"
   | "make"
+  | "decide"
   | "text"
   | "columns"
   | "join"
@@ -56,6 +58,7 @@ export type Cut =
 export const CUTS: readonly Cut[] = [
   "revert",
   "make",
+  "decide",
   "text",
   "columns",
   "join",
@@ -126,13 +129,14 @@ const ALONE: ReadonlySet<Cut> = new Set(["revert", "make", "columns"]);
 /**
  * The ops cut into batches in CUTS' order, each on the draft the batches before it leave, and where each input op
  * went, as its index in the batches flattened. `late`: the indexes of deletions of paragraphs moved into new cells;
- * `columns`: of a table's column edits at several places.
+ * `columns`: of a table's column edits at several places; `first`: of decisions written before the text (decided.ts).
  */
 export function cutBatches(
   ops: readonly DocOp[],
   draft: DraftRev,
   late: ReadonlySet<number> = new Set(),
   columns: ReadonlySet<number> = new Set(),
+  first: ReadonlySet<number> = new Set(),
 ): { readonly batches: readonly OpBatch[]; readonly placed: readonly number[] } {
   const batches: OpBatch[] = [];
   const placed: number[] = Array.from({ length: ops.length }, () => -1);
@@ -141,7 +145,15 @@ export function cutBatches(
   const styled = (op: DocOp): boolean =>
     op.op === "set_style" && (!listed.has(op.anchor) || HEADING_TAG.test(op.style));
   const cutAt = (op: DocOp, i: number): Cut =>
-    late.has(i) ? "away" : columns.has(i) ? "columns" : styled(op) ? "style" : cutOf(op);
+    first.has(i)
+      ? "decide"
+      : late.has(i)
+        ? "away"
+        : columns.has(i)
+          ? "columns"
+          : styled(op)
+            ? "style"
+            : cutOf(op);
   let flat = 0;
   for (const cut of CUTS) {
     const mine = ops.flatMap((op, i) => (cutAt(op, i) === cut ? [i] : []));

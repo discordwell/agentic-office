@@ -18,7 +18,7 @@ import { replaceParts } from "../opc/index.ts";
 import { deletedParagraph } from "../revisions/write/runs.ts";
 import {
   endsContainer,
-  maxPackageId,
+  idFloor,
   newParagraphs,
   paragraphSplices,
   RevisionIds,
@@ -295,7 +295,7 @@ export function writePlans(
   if (comments.length > 0) return writeCommentPlans(state, wdoc, comments, ctx);
   const w: Writer = {
     ctx,
-    ids: new RevisionIds(maxPackageId(state.doc)),
+    ids: new RevisionIds(idFloor(state.doc, ctx.floor)),
     issued: issuedBy(state.anchors),
     parts: new Map(),
     effect: {

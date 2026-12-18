@@ -10,7 +10,7 @@ import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import { removes } from "../revisions/read/shape.ts";
 import { deletedRun } from "../revisions/write/blocks.ts";
-import { maxPackageId, RevisionIds } from "../revisions/write/index.ts";
+import { idFloor, RevisionIds } from "../revisions/write/index.ts";
 import { closeRevision, newRun, openRevision, wAt } from "../revisions/write/xml.ts";
 import { attr, child, fieldName, type Named, type Piece, type WPara } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
@@ -131,8 +131,9 @@ export function withRefs(
   w: Written,
   first: OpId,
   stamp: TurnStamp,
+  floor?: number,
 ): (Written & { readonly state: DocState; readonly notes: ReceiptNote[] }) | null {
-  const ids = new RevisionIds(maxPackageId(draft.doc));
+  const ids = new RevisionIds(idFloor(draft.doc, floor));
   const r = refreshRefs(base, draft, ids, stamp);
   const notes: ReceiptNote[] = r.left.length === 0 ? [] : [{ note: "fields_left", fields: r.left }];
   if (r.part === null || r.splices.length === 0) return { ...w, state: draft, notes };

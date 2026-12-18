@@ -9,6 +9,7 @@ import type { FolderBase, FolderChange, FolderSwitches } from "@agentic-office/c
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import type { TableKeep } from "../diff/table-keep.ts";
 import { cutBatches } from "./cut.ts";
+import { decidedFirst } from "./decided.ts";
 import { opsOf, type Saved } from "./ops.ts";
 
 export { CUTS, cutOf, type Cut } from "./cut.ts";
@@ -54,6 +55,8 @@ export function planFolder(
 ): FolderPlan {
   const revertable = sw.expressible.has("revert_ops");
   const keptAt = keptBy(changes, keeps);
+  const decided = decidedFirst(changes, base);
+  const early = new Set<number>();
   const kept: AnchorId[] = [];
   const ops: DocOp[] = [];
   const from: number[] = [];
@@ -65,7 +68,7 @@ export function planFolder(
   const alone = new Set<number>();
   changes.forEach((c, k) => {
     const keep = keptAt.get(k);
-    const own = opsOf(base, c, saved, revertable, k, keep?.row === c);
+    const own = opsOf(decided.base, decided.changes[k] ?? c, saved, revertable, k, keep?.row === c);
     // A line put back reverts what the turn wrote to it: no keep goes with that.
     const rule = own.some((op) => op.op === "revert_ops") ? [] : (keep?.ops ?? []);
     if (keep !== undefined && (keep.row === c || rule.length > 0)) kept.push(keep.table);
@@ -73,11 +76,12 @@ export function planFolder(
       if (done(k, op)) continue;
       if (c.c === "deleted" && c.copied === true) late.add(ops.length);
       if (c.c === "column" && (columns.get(c.table) ?? 0) > 1) alone.add(ops.length);
+      if (decided.first.has(k)) early.add(ops.length);
       ops.push(op);
       from.push(k);
     }
   });
-  const { batches, placed } = cutBatches(ops, base.draft, late, alone);
+  const { batches, placed } = cutBatches(ops, base.draft, late, alone, early);
   const byChange = changes.map((_, k) =>
     from.flatMap((c, i) => (c === k ? [placed[i] ?? -1] : [])),
   );

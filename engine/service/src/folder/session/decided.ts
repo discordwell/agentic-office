@@ -1,6 +1,7 @@
 // What a save's decisions did, for the read-back: the reviews' batch receipt names each block their decisions changed.
 // A reject changes its line, which the agent left as it was, so such a line reads back as the decision's text; a row
-// whose cell it changed, and a block it added or took out, are left out.
+// whose cell it changed, and a block it added or took out, are left out. A decision the save's text follows on its
+// line (plan/decided.ts) leaves the line as the agent wrote it, which reads back so.
 import type { Applied } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 
@@ -24,15 +25,23 @@ export function decidedOf(
 ): Decided {
   const texts = new Map<string, DecidedText>();
   const lines = new Set<string>();
+  const edited = new Set<string>();
   for (const r of receipts) {
-    if (!r.asked.some((a) => a.kind === "review_revisions")) continue;
+    const review = r.asked.some((a) => a.kind === "review_revisions");
     for (const u of r.changed) {
-      if (u.change !== "text" && u.change !== "inserted" && u.change !== "deleted") continue;
       const line = lineOf(u.anchor);
-      if (u.change !== "text" || line !== u.anchor) lines.add(line);
-      else texts.set(line, { before: texts.get(line)?.before ?? u.before, after: u.after });
+      if (!review) {
+        if (texts.has(line) || lines.has(line)) edited.add(line);
+      } else if (u.change === "text" && line === u.anchor)
+        texts.set(line, { before: texts.get(line)?.before ?? u.before, after: u.after });
+      else if (u.change === "text" || u.change === "inserted" || u.change === "deleted")
+        lines.add(line);
     }
   }
   for (const l of lines) texts.delete(l);
+  for (const l of edited) {
+    texts.delete(l);
+    lines.delete(l);
+  }
   return { texts, lines };
 }

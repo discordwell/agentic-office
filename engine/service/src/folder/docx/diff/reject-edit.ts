@@ -1,9 +1,11 @@
 // A reject beside an edit of its own line: the edit goes in the save's text batch and the reject after it in its
 // review batch, so both are written when the edit leaves the rejected words as the line showed them. An edit that
-// changes those words, or types a rejected deletion's words back, would write them twice, so that line is refused with
-// the line to write.
+// takes every word of a rejected insertion out goes after the reject instead (plan/decided.ts). One that otherwise
+// changes those words, or types a rejected deletion's words back, would write them twice, so that line is refused
+// with the line to write.
 import type { InlineToken, PendingChange } from "@agentic-office/contracts";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
+import { isCounted, tokenize, wordDiff } from "../../../core/ops/diff.ts";
 import type { Anchored } from "./base.ts";
 import type { Refusal } from "./problems.ts";
 import { align, textOf, tokensOfUnits, unitsOf, type Unit } from "./units.ts";
@@ -73,14 +75,39 @@ function withoutTyped(now: readonly Unit[], words: string): Unit[] {
 }
 
 /**
+ * What an edit of a text, `before` to `after` by the core's word diff, does to the words of a pending insertion in
+ * it: leaves them as the text showed them, takes every word of theirs out, or else touches them. null where the words
+ * are not in the text just once, so no place of theirs is known.
+ */
+export function insertionFate(
+  before: string,
+  after: string,
+  words: string,
+  exact: boolean,
+): "kept" | "touched" | "taken" | null {
+  const from = before.indexOf(words);
+  if (words === "" || from < 0 || before.indexOf(words, from + 1) >= 0) return null;
+  const to = from + words.length;
+  const { regions, kept } = wordDiff(before, 0, after, exact);
+  const stays = new Set(kept.map((k) => k.doc));
+  const theirs = tokenize(before).filter((t) => t.at >= from && t.at < to && isCounted(t.text));
+  if (theirs.length > 0 && theirs.every((t) => !stays.has(t.at))) return "taken";
+  const over = (r: (typeof regions)[number]): boolean =>
+    r.from === r.to ? r.from > from && r.from < to : r.from < to && r.to > from;
+  return regions.some(over) ? "touched" : "kept";
+}
+
+/**
  * Why a save cannot write an edit of a line and a reject of its pending change `p` in turn, or null when it can: the
- * edit leaves the rejected words as the line showed them.
+ * edit leaves the rejected words as the line showed them, or takes every word of theirs out, when the reject goes
+ * first and the edit is written on what it leaves (plan/decided.ts).
  */
 export function rejectTouch(base: Anchored, now: Anchored, p: PendingChange): RejectTouch | null {
   if (base.kind !== "block" || now.kind !== "block") return { refusal: OTHER, text: null };
   const b = tokensMatchText(base.text);
   const n = tokensMatchText(now.text);
   if (b === n) return null;
+  if (p.kind === "insertion" && insertionFate(b, n, p.text, true) === "taken") return null;
   if (p.kind === "deletion") {
     if (count(n, p.text) <= count(b, p.text)) return null;
     const refusal = said(
