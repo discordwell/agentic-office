@@ -135,6 +135,28 @@ describe("a cell emptied, its ↳ line deciding the pending insertion its words 
   );
 });
 
+describe("a table deleted whose cell holds a pending insertion, its ↳ line deciding it", () => {
+  it.each([
+    ["directly", "reject", false],
+    ["directly", "accept", false],
+    ["tracked", "reject", true],
+    ["tracked", "accept", true],
+  ] as const)("%s, with %s: one save decides it and deletes the table", async (_, choice, track) => {
+    const file = wordFile("Desk rules.docx", BODY);
+    const mode = track ? ["--track"] : [];
+    expect((await runAo(["open", file, ...mode], {})).exit).toBe(0);
+    editBody(file, (ls) =>
+      ls.flatMap((l) => (l.includes("⟦table") || l.includes("Keys are kept") ? [] : [decide(choice)(l)])),
+    );
+    const saved = await runAo(["save", file, ...mode], {});
+    expect(saved.exit, saved.text).toBe(0);
+    expect(saved.text).toContain(`${choice}ed rev:4, insertion by Ines Vardy`);
+    expect(theirs(file)).toEqual([]);
+    expect(accepted(file)).toBe("Desk rules.Ask at the desk.");
+    if (!track) expect(mainXml(file)).not.toContain("<w:tbl>");
+  });
+});
+
 describe("a line edited to take out every word of a pending insertion, its ↳ line deciding it", () => {
   const LOBBY = [
     p(r("Desk rules.")),

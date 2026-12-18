@@ -40,12 +40,22 @@ function decisionOf(base: FolderBase, c: FolderChange): Decision | null {
   return null;
 }
 
+/** Whether deleting block `gone` takes block `anchor` with it: it is that block, or a row or table that holds it. */
+function takes(base: FolderBase, gone: AnchorId, anchor: AnchorId): boolean {
+  if (gone === anchor) return true;
+  for (const [a, { block, cells }] of base.blocks) {
+    const holder = a === gone || (block.kind === "row" && block.table === gone);
+    if (holder && (cells ?? []).some((c) => c.includes(anchor))) return true;
+  }
+  return false;
+}
+
 /** Whether the save's change of the decision's block, if any, takes the insertion's words out or touches them. */
-function goesFirst(changes: readonly FolderChange[], d: Decision): boolean {
+function goesFirst(base: FolderBase, changes: readonly FolderChange[], d: Decision): boolean {
   const edit = changes.find(
     (x) =>
       (x.c === "text" && x.anchor === d.anchor) ||
-      (x.c === "deleted" && x.anchors.includes(d.anchor)),
+      (x.c === "deleted" && x.anchors.some((a) => takes(base, a, d.anchor))),
   );
   if (edit?.c === "deleted") return true;
   if (edit?.c !== "text") return false;
@@ -63,7 +73,7 @@ export function decidedFirst(changes: readonly FolderChange[], base: FolderBase)
   const gone = new Map<AnchorId, string[]>();
   changes.forEach((c, k) => {
     const d = decisionOf(base, c);
-    if (d === null || !goesFirst(changes, d)) return;
+    if (d === null || !goesFirst(base, changes, d)) return;
     first.add(k);
     if (d.choice === "reject") gone.set(d.anchor, [...(gone.get(d.anchor) ?? []), d.pending.text]);
   });
