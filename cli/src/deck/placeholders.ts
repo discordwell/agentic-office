@@ -1,8 +1,9 @@
-// A placeholder of a slide's layout that the slide does not hold, made by a save from a text box whose line's word
-// after its anchor names it (`{a3c8be} title · …`). It goes to deck.slides as one placeholder op: the box deleted and
-// the placeholder made where it was read, with no box or look of its own, so it takes the layout's place and look,
-// and the box's words. A line's bold or italic on every word is the box's own look, which goes with its box. A layout
-// with no placeholder of that name, or a slide that holds it already, names the line with why and what to write.
+// A placeholder of a slide's layout that the slide does not hold, made by a save: a text box whose line's word after
+// its anchor names it (`{a3c8be} title · …`), or a line `title: words`, as a new slide's line names one. Either goes to
+// deck.slides as one placeholder op: the placeholder with no box or look of its own, so it takes the layout's place
+// and look, and the words; a text box goes in the same op, its place in the reading order the new placeholder's. A
+// line's bold or italic on every word is the box's own look, which goes with its box. A layout with no placeholder of
+// that name, or a slide that holds it already, names the line with why and what to write.
 import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
 import type { PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
@@ -125,6 +126,32 @@ export function boxesMade(
     ];
   });
   return { changes, done };
+}
+
+/**
+ * A new line `title: words` on a slide that keeps its layout and lacks that placeholder: the placeholder made with
+ * the words, as a new slide's line makes it, read before the next line's piece that stays; else why it cannot be.
+ */
+export function placeholderMade(
+  c: PlaceCtx,
+  base: SlideDoc,
+  now: SlideDoc,
+  p: PieceNode,
+  going: ReadonlySet<string>,
+  problems: Problem[],
+): Change | string | null {
+  const why = refusal(c, base, p.label);
+  if (why !== null) return why;
+  const words = wordsOf(c, p, false, problems);
+  if (words === null || words.length === 0) return null;
+  return change(
+    { file: c.file, line: p.line },
+    `${p.label}: ${q(textOf(words[0] ?? ""))}, a new ${p.label} of the layout, in its place and look`,
+    "deck.slides",
+    op(c, now, p, words, going),
+    [c.slide],
+    c.slide,
+  );
 }
 
 /**

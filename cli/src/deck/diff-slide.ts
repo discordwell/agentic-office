@@ -6,7 +6,7 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { newBlocks } from "./blocks.ts";
 import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
-import { boxesMade } from "./placeholders.ts";
+import { boxesMade, placeholderMade } from "./placeholders.ts";
 
 export interface SlideCtx extends PieceCtx {
   /** Where each piece is now, by anchor: the file it is in. */
@@ -128,14 +128,15 @@ function emptySlot(base: SlideDoc, label: string): PieceNode | undefined {
 
 /**
  * A new line `title: words` on a slide that stays: the words of the slide's empty placeholder of that name, as a new
- * slide's line gives them. A slide with no such empty placeholder names the line; when the head line's new layout has
- * one, the relayout adds it empty, so the line is written by the next save.
+ * slide's line gives them; on a slide that keeps its layout and lacks that placeholder, the placeholder made with them
+ * (placeholders.ts). When the head line's new layout has one, the relayout adds it empty, so the next save writes it.
  */
 function placeholderFill(
   c: SlideCtx,
   base: SlideDoc,
   now: SlideDoc,
   p: PieceNode,
+  going: ReadonlySet<string>,
   problems: Problem[],
 ): Change[] {
   const at = { file: c.file, line: p.line };
@@ -144,9 +145,15 @@ function placeholderFill(
     ...(p.text === null || p.text === "" ? [] : [p.text]),
     ...p.paras.map((x) => x.text),
   ];
+  const to = now.head?.layout ?? base.head?.layout ?? null;
+  const relaid = to !== base.head?.layout;
+  if (slot?.anchor == null && texts.length > 0 && !relaid) {
+    const made = placeholderMade(c, base, now, p, going, problems);
+    if (typeof made === "string") problems.push({ at, why: made });
+    return made === null || typeof made === "string" ? [] : [made];
+  }
   if (slot?.anchor == null || texts.length === 0) {
-    const to = now.head?.layout ?? null;
-    const later = to !== base.head?.layout && (c.layouts[to ?? ""] ?? []).includes(p.label);
+    const later = relaid && (c.layouts[to ?? ""] ?? []).includes(p.label);
     problems.push({
       at,
       why: later
@@ -196,7 +203,7 @@ export function slideChanges(
     ...deletions(c, base, problems),
     ...notesChanges(c, base, now, problems),
     ...boxes.changes,
-    ...named.flatMap((p) => placeholderFill(c, whole, mine, p, problems)),
+    ...named.flatMap((p) => placeholderFill(c, whole, mine, p, boxes.done, problems)),
     ...newBlocks({ file: c.file, slide: c.slide, after: null }, fresh, problems),
     ...readingOrder(c, base, now),
     ...relayout(c, base, now, problems),

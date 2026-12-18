@@ -1,7 +1,7 @@
 // A slide whose title is a loose text box, where its layout's title placeholder was deleted, as decks made by hand
 // often have: changing the box line's word to `title` makes the layout's title placeholder with its words, with no box,
-// size, font or bold of its own, so it takes the layout's place and look. A layout with no title, or a slide that holds
-// one, names the line and what to write instead.
+// size, font or bold of its own, so it takes the layout's place and look; deleting the box and writing `title: words`
+// gives the same slide. A layout with no title, or a slide that holds one, names the line and what to write instead.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -99,6 +99,26 @@ describe("a slide whose title is a loose text box", () => {
       listed: true,
       shape: { found: true, words: true, own: false, box: false },
       again: true,
+    });
+  });
+
+  it("takes the same title from a new title line written where the box's line was", async () => {
+    const byWord = await looseDeck("By word");
+    edit(byWord.file, 2, BOX, (l) => l.replace(" text box · ", " title · "));
+    await ao("save", byWord.file);
+    const { file } = await looseDeck("By line");
+    edit(file, 2, BOX, () => `title: ${WORDS}`);
+    const saved = await ao("save", file);
+    expect({
+      exit: saved.exit,
+      refused: /not written/u.test(saved.text),
+      same: slideXml(file, 2) === slideXml(byWord.file, 2),
+      shape: titleShape(slideXml(file, 2)),
+    }).toEqual({
+      exit: 0,
+      refused: false,
+      same: true,
+      shape: { found: true, words: true, own: false, box: false },
     });
   });
 
