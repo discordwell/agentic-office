@@ -11,7 +11,7 @@ import { blockText } from "./line.ts";
 import { newLookOps } from "./looks.ts";
 import { markSpans } from "./marks.ts";
 import { newProblems, refusedNew } from "./new-refusal.ts";
-import { problem, SPACER } from "./problems.ts";
+import { problem, spacer } from "./problems.ts";
 import type { Entry, NewPlace, Seq } from "./seq.ts";
 
 /** A block of section `n` (from 1) set_section names: the mark of the break that ends it, else a block of the last. */
@@ -37,7 +37,7 @@ function madeBlock(
   const line = e.line;
   const empty = line.text.every((t) => t.t === "text" && t.text.trim() === "");
   if (empty && j > 0) {
-    out.problems.push(problem(SPACER, line.at, blockText(null, line), null));
+    out.problems.push(problem(spacer(null), line.at, blockText(null, line), null));
     return null;
   }
   const refused = newProblems(line, copies);
