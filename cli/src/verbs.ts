@@ -377,6 +377,7 @@ async function saved(
   t.door.release();
   const before = t.door.onDisk().version;
   const was = new Uint8Array(readFileSync(p.file));
+  const seed = t.door.seed()?.bytes ?? null;
   const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
   const lines = changedLines(t.base, now);
   if (lines > LONG_SAVE_LINES)
@@ -402,7 +403,7 @@ async function saved(
       ? []
       : unsourcedDates(
           addedLines(t.base, now),
-          givenTexts(p.file, was, t.base, withAsked(host, asked).author, env),
+          givenTexts(p.file, [was, seed], t.base, withAsked(host, asked).author, env),
         );
   const saidLines = [
     aoReceipt(

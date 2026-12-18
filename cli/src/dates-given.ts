@@ -30,12 +30,13 @@ function besideGiven(file: string, self: string): string[] {
 }
 
 /**
- * `file`: the Word file saved, absolute; `was`: its bytes before the save; `base`: its folder as the save read it;
- * `self`: the author the session writes as.
+ * `file`: the Word file saved, absolute; `was`: its bytes before the save, and as the session first laid it out (its
+ * seed, null once ao no longer keeps it), so a date an earlier save took out is still the file's; `base`: its folder
+ * as the save read it; `self`: the author the session writes as.
  */
 export function givenTexts(
   file: string,
-  was: Uint8Array,
+  was: readonly (Uint8Array | null)[],
   base: ReadonlyMap<string, string>,
   self: string,
   env: NodeJS.ProcessEnv,
@@ -44,7 +45,7 @@ export function givenTexts(
   const beside = id === null ? [] : sessionFiles(id, env).filter((f) => f !== file);
   return [
     ...[...base].flatMap(([path, text]) => (path === GUIDE ? [] : [text.replace(OWN_STAMP, "$1")])),
-    ...wordGiven(was, self),
+    ...was.flatMap((bytes) => (bytes === null ? [] : wordGiven(bytes, self))),
     ...beside.flatMap((f) => besideGiven(f, self)),
   ];
 }

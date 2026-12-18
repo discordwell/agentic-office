@@ -101,9 +101,9 @@ const OTHER_NOTES: {
   label_dropped: "the typed number was dropped; the document numbers the line",
   anchor_braces: "the anchor was read as written",
   moved_as_delete_insert:
-    "the moved line was saved as a deletion where it was and an insertion here, each tracked as such",
+    "the moved line was saved as a deletion where it was and an insertion here",
   row_from_line:
-    "the line became a row of a new table: its paragraph went into the cell that holds its words, a deletion here and an insertion there, each tracked as such",
+    "the line became a row of a new table: its paragraph went into the cell that holds its words, a deletion here and an insertion there",
   read_only_restored: "the file is read only and was put back",
   last_kept: "the body's last paragraph stays, empty, since a document ends with one",
   table_replaced:

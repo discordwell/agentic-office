@@ -169,11 +169,12 @@ const UNSAID = [
   "apart_kept",
 ] as const;
 
-/** One line for each kind of those notes, naming its lines. */
-const unsaidLines = (notes: readonly FolderNote[]): string[] =>
+/** One line for each kind of those notes, naming its lines; a moved line's is tracked only in a tracked save. */
+const unsaidLines = (notes: readonly FolderNote[], tracked: boolean): string[] =>
   UNSAID.flatMap((kind) => {
     const ats = notes.flatMap((n) => (n.note === kind ? [n.at] : []));
-    return ats.length === 0 ? [] : [`- note: ${where(ats)}: ${otherNoteText(kind)}`];
+    const how = kind === "row_from_line" && tracked ? ", each tracked as such" : "";
+    return ats.length === 0 ? [] : [`- note: ${where(ats)}: ${otherNoteText(kind)}${how}`];
   });
 
 /**
@@ -504,7 +505,7 @@ export function aoReceipt(
     ...facesKept(r.notes),
     ...rowsKept(r, lineOf),
     ...saidOnce(r),
-    ...unsaidLines(r.notes),
+    ...unsaidLines(r.notes, r.mode === "tracked"),
     ...unshownLines(r.unshown ?? []),
   ];
   const looks = [...noteLines(r.looks ?? [], lineOf, wasOf), ...said];
