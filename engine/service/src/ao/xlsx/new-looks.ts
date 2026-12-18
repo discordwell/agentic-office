@@ -19,8 +19,8 @@ function added(moves: readonly SheetEdit[], axis: "rows" | "cols"): [number, num
 /** Whether a new look line's range takes in a line the save's inserts on its sheet add. */
 function namesAdded(e: Look, edits: readonly SheetEdit[]): boolean {
   const p = parseA1(e.target.range);
-  if (!p.ok || e.from.before !== "" || e.from.after === "" || e.target.width !== undefined)
-    return false;
+  const line = e.from.file === "format.md" && e.from.before === "" && e.from.after !== "";
+  if (!p.ok || !line || e.target.width !== undefined) return false;
   const moves = edits.filter(
     (m) => (m.kind === "insert" || m.kind === "delete") && m.sheet === e.sheet,
   );

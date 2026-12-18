@@ -26,6 +26,7 @@ import { onFilterLine } from "./filter-line.ts";
 import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine } from "./new-lines.ts";
 import { filledByLine, fillParts, rowLines } from "./own-values.ts";
 import { parseSheet, type Parsed } from "./parse.ts";
+import { blockAbove, looksFromAbove } from "./row-below.ts";
 import { cellKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
 
@@ -144,8 +145,10 @@ function setRange(c: Ctx, p: Parsed, area: Area, text: string, from: SheetEdit["
 
 function onRow(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
   const e = c.base.entries.get(rowKey(p.row));
-  const left = e?.kind === "row" ? e.left : (blockOf(c.base.blocks, p.row)?.left ?? 1);
+  const above = blockAbove(c, p.row);
+  const left = e?.kind === "row" ? e.left : (blockOf(c.base.blocks, p.row) ?? above)?.left ?? 1;
   const was = e?.kind === "row" ? e.cells : [];
+  if (above !== undefined) looksFromAbove(c, p, above);
   for (let k = 0; k < Math.max(was.length, p.cells.length); k++) {
     // A cell the file names on its own line is that line's: a row line written before a save took the cell in
     // lacks it, and would empty it.

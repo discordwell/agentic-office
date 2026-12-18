@@ -4,6 +4,7 @@
 // is written once for each such run of rows, as a range line, and its cells read `→ value`; a range line never covers
 // a cell that does not hold its formula. Everything else is a cell a line.
 import { regionsOf } from "../../core/regions/index.ts";
+import { startXf } from "../../core/sheet-ops/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 
 /** A column's formula, shared by data rows of a block: the runs of rows its range lines cover. */
@@ -37,6 +38,11 @@ export interface Block {
   /** The table that covers the block, by name. */
   readonly table: string | null;
   readonly formulas: readonly ColumnFormula[];
+  /**
+   * The columns whose cell right under the block has no look of its own while the block's last row's has one, which a
+   * row line written there takes (row-below.ts); none under a total row.
+   */
+  readonly below: readonly number[];
 }
 
 /** At least this many data rows make a region a block: fewer read as well a cell a line. */
@@ -93,6 +99,16 @@ function columnFormula(sheet: SheetModel, col: number, span: Span): ColumnFormul
   return { col, runs, relative, rows };
 }
 
+/** The block's columns that a row right under it takes the look of the row above in. */
+function belowOf(sheet: SheetModel, span: Span, left: number, right: number): number[] {
+  if (span.bottom > span.data.last) return [];
+  const look = (row: number, col: number): number => startXf(sheet, { sheet: sheet.key, row, col });
+  const out: number[] = [];
+  for (let col = left; col <= right; col++)
+    if (look(span.bottom, col) !== 0 && look(span.bottom + 1, col) === 0) out.push(col);
+  return out;
+}
+
 export const blockOf = (blocks: readonly Block[], row: number): Block | undefined =>
   blocks.find((b) => row >= b.top && row <= b.bottom);
 
@@ -119,6 +135,7 @@ export function blocksOf(sheet: SheetModel, model: WorkbookModel): Block[] {
         header: span.header,
         table: span.table,
         formulas,
+        below: belowOf(sheet, span, left, right),
       },
     ];
   });
