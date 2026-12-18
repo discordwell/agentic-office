@@ -68,7 +68,9 @@ export type Left =
       readonly kept: string;
     }
   /** Too few of the copy's paragraphs line up with the file's for it to be the same document. */
-  | { readonly k: "other_document"; readonly copy: number };
+  | { readonly k: "other_document"; readonly copy: number }
+  /** A change that goes with one not brought: the other half of a move, or words in a new paragraph. */
+  | { readonly k: "linked"; readonly change: ChangeSaid; readonly where: string };
 
 export interface Count {
   readonly copy: number;

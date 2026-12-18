@@ -4,7 +4,7 @@
 import { align } from "../compare/align.ts";
 import { isDeletion, type Atom, type Rev } from "./atoms.ts";
 import { rejectedKeys, rejectedText, type Body, type Group, type Unit } from "./blocks.ts";
-import { changesOf, type Change } from "./changes.ts";
+import { changesOf, type Change, type MoveOf } from "./changes.ts";
 import type { CopyComments } from "./comments.ts";
 import { fileKey } from "./comments.ts";
 import type { Left } from "./report.ts";
@@ -26,6 +26,7 @@ export interface UnitIn {
 export interface CopyIn {
   readonly body: Body;
   readonly comments: CopyComments;
+  readonly moveOf: MoveOf;
 }
 
 /** A unit's first words, which name it in the receipt. */
@@ -89,7 +90,7 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
   const pairsOf: ReadonlyMap<number, number>[] = [];
   const excused = new Set<string>();
   const texts = file.units.filter((u) => u.cls === "text");
-  copies.forEach(({ body, comments }, k) => {
+  copies.forEach(({ body, comments, moveOf }, k) => {
     const pairs = align(file.units, body.units, false);
     const paired = texts.filter((u) => pairs.has(u.index)).length;
     if (paired * 2 < texts.length) {
@@ -146,7 +147,7 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
           other: null,
           where,
         });
-      const changes = changesOf(k, u.index, edits, at.laid, mark);
+      const changes = changesOf(k, u.index, edits, at.laid, mark, moveOf);
       const adds = edits.added.some((p) => p.length > 0);
       if (changes.length === 0 && !adds) continue;
       at.parts.push({ copy: k, edits, changes });

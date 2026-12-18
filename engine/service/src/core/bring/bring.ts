@@ -1,9 +1,10 @@
 // bringCopies: the tracked changes and comments of other copies of a Word document, brought into the file, each under
 // its own author and date with the extent its copy gives it. Each copy lines up with the file on what each holds with
 // tracked changes rejected (pair.ts); each copy's new atoms per paragraph make its changes (changes.ts); where copies
-// meet, the first is written and the meeting named (clash.ts); the file's paragraphs are written again only where a
-// change or a comment lands (merge.ts, emit.ts); new comments are copied whole (comments.ts). The result is checked
-// with ao's own review and compare before it is returned (check.ts): one that fails is never returned.
+// meet, the first is written and the meeting named (clash.ts); a move, or a new paragraph and the words typed in it,
+// is written whole or left out whole; the file's paragraphs are written again only where a change or a comment lands
+// (merge.ts, emit.ts); new comments are copied whole (comments.ts). The result is checked with ao's own review and
+// compare before it is returned (check.ts): one that fails is never returned.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { replaceParts } from "../opc/index.ts";
 import { commentPartEdits } from "../comments/parts.ts";
@@ -21,7 +22,8 @@ import { resolve, type Fate } from "./clash.ts";
 import { commentWork, copyComments, type Brought, type CopyComments } from "./comments.ts";
 import { Writer } from "./emit.ts";
 import { mergedAtoms, type CopyPart } from "./merge.ts";
-import { firstWords, paired, type CopyIn, type UnitIn } from "./pair.ts";
+import { movesOf } from "./moves.ts";
+import { firstWords, paired, type UnitIn } from "./pair.ts";
 import type { BringReport, ChangeSaid, Count, Left } from "./report.ts";
 import { rowWork } from "./rows.ts";
 import { stylesBrought } from "./styles.ts";
@@ -117,9 +119,10 @@ class Comments {
 
 const commentWords = (c: CopyComments, from: CommentInfo): string => commentText(c.wdoc, from.id);
 
-/** The paragraph's properties with its mark deleted by `rev`, under `id`. */
-function withDeletedMark(pPr: string, rev: Rev, id: number): string {
-  const del = `<w:del w:id="${id}" w:author="${esc(rev.author)}" w:date="${esc(rev.date)}"/>`;
+/** The paragraph's properties with its mark deleted or moved away by `rev`, under `id`. */
+function withRemovedMark(pPr: string, rev: Rev, id: number): string {
+  const el = rev.kind === "moveFrom" ? "w:moveFrom" : "w:del";
+  const del = `<${el} w:id="${id}" w:author="${esc(rev.author)}" w:date="${esc(rev.date)}"/>`;
   if (pPr === "" || /^<w:pPr\s*\/>$/u.test(pPr)) return `<w:pPr><w:rPr>${del}</w:rPr></w:pPr>`;
   const rPr = /<w:rPr(?=[\s>/])[^>]*?(\/?)>/u.exec(pPr);
   if (rPr !== null) {
@@ -173,26 +176,71 @@ function resolved(
   return { fates, left };
 }
 
+/** Changes that go together, per copy: those that share a link, and so on. */
+function linkGroups(changes: readonly Change[]): Change[][] {
+  const groups: Change[][] = [];
+  const byLink = new Map<string, Change[]>();
+  for (const c of changes) {
+    const joined = [...c.links].flatMap((l) => {
+      const g = byLink.get(`${c.copy}|${l}`);
+      return g === undefined ? [] : [g];
+    });
+    const into = joined[0] ?? [];
+    if (joined.length === 0) groups.push(into);
+    for (const g of joined.slice(1))
+      if (g !== into) {
+        into.push(...g);
+        groups.splice(groups.indexOf(g), 1);
+        for (const x of g) for (const l of x.links) byLink.set(`${x.copy}|${l}`, into);
+      }
+    into.push(c);
+    for (const l of c.links) byLink.set(`${c.copy}|${l}`, into);
+  }
+  return groups;
+}
+
+/** Each group with a change left out is left out whole; the changes so turned off. */
+function whole(groups: readonly Change[][], fates: Map<Change, Fate>): Change[] {
+  const off: Change[] = [];
+  for (const g of groups)
+    if (g.some((c) => (fates.get(c) ?? "none") === "none"))
+      for (const c of g)
+        if ((fates.get(c) ?? "none") !== "none") {
+          fates.set(c, "none");
+          off.push(c);
+        }
+  return off;
+}
+
 export function bringCopies(file: OpenDocument, copies: readonly CopyFile[]): BringOutcome {
   const fileW = readDocument(file);
   const body = bodyOf("file", file, "f");
-  const ins: CopyIn[] = copies.map((c, k) => ({
-    body: bodyOf(c.name, c.doc, `c${k}`),
-    comments: copyComments(fileW, readDocument(c.doc), c.doc, k),
-  }));
+  const ins = copies.map((c, k) => {
+    const b = bodyOf(c.name, c.doc, `c${k}`);
+    const moves = movesOf(c.doc, b.n);
+    const comments = copyComments(fileW, readDocument(c.doc), c.doc, k);
+    return { body: b, comments, moveOf: moves.of, moves };
+  });
   const p = paired(body, ins);
   const left: Left[] = [...p.left, ...otherParts(file, copies)];
   const r = resolved(p.units, p.excused);
   left.push(...r.left);
+  const units = [...p.units.values()];
+  const all = units.flatMap((u) => u.parts.flatMap((x) => x.changes));
+  const groups = linkGroups(all);
   const ids = new Ids(maxPackageId(file));
   const comments = new Comments(
     ids,
     ins.map((c) => c.comments),
   );
-  // A move's range marks pair by w:name and close by w:id: both kept unique, one map per copy.
+  // A move's range marks pair by w:name and close by w:id: both kept unique, one map per copy. A range is written
+  // only with its move.
   const moved = new Map<string, number>();
-  const moveXml = (k: number, xml: string): string =>
-    xml
+  const writtenMoves = new Set<string>();
+  const moveXml = (k: number, xml: string): string | null => {
+    const name = ins[k]?.moves.ranged(xml) ?? null;
+    if (name === null || !writtenMoves.has(`${k}|${name}`)) return null;
+    return xml
       .replace(/(\sw:id=)(["'])([^"']*)\2/u, (_m, pre: string, _q: string, id: string) => {
         const key = `${k}:${id}`;
         const to = moved.get(key) ?? ids.next(null);
@@ -201,8 +249,9 @@ export function bringCopies(file: OpenDocument, copies: readonly CopyFile[]): Br
       })
       .replace(
         /(\sw:name=)(["'])([^"']*)\2/u,
-        (_m, pre: string, _q: string, name: string) => `${pre}"${name}-${k + 1}"`,
+        (_m, pre: string, _q: string, n: string) => `${pre}"${n}-${k + 1}"`,
       );
+  };
   const partsOf = (u: UnitIn): CopyPart[] =>
     u.parts.map((x) => ({
       ...x,
@@ -216,15 +265,33 @@ export function bringCopies(file: OpenDocument, copies: readonly CopyFile[]): Br
         ),
       }),
     }));
+  const unitOf = new Map(units.map((u) => [u.unit.index, u] as const));
+  const settle = (): void => {
+    for (const c of whole(groups, r.fates)) {
+      p.excused.add(`${c.copy}:${c.unit}`);
+      left.push({
+        k: "linked",
+        change: said(c),
+        where: firstWords(unitOf.get(c.unit)?.unit.text ?? ""),
+      });
+    }
+    writtenMoves.clear();
+    for (const c of all)
+      if ((r.fates.get(c) ?? "none") !== "none")
+        for (const l of c.links)
+          if (l.startsWith("move:")) writtenMoves.add(`${c.copy}|${l.slice(5)}`);
+  };
+  settle();
   // First pass: changes that cannot be written here are left out; second: the comment marks placed.
-  for (const u of p.units.values())
+  for (const u of units)
     for (const c of mergedAtoms(u.laid, partsOf(u), r.fates).failed) {
       r.fates.set(c, "none");
       left.push({ k: "unsupported", change: said(c), where: firstWords(u.unit.text) });
       p.excused.add(`${c.copy}:${u.unit.index}`);
     }
+  settle();
   for (const c of comments.byKey.values()) c?.placed.clear();
-  for (const u of p.units.values()) mergedAtoms(u.laid, partsOf(u), r.fates);
+  for (const u of units) mergedAtoms(u.laid, partsOf(u), r.fates);
   const placed = [...comments.byKey.values()].flatMap((c) => (c === null ? [] : [c]));
   const keyOf = (c: Candidate): string => `${c.b.copy}:${c.b.from.id}`;
   let kept = placed.filter((c) => c.placed.has("ref"));
@@ -307,7 +374,7 @@ export function bringCopies(file: OpenDocument, copies: readonly CopyFile[]): Br
     }),
   );
   const widenedIds = new Set<string>();
-  for (const u of p.units.values()) {
+  for (const u of units) {
     const m = mergedAtoms(u.laid, partsOf(u), r.fates);
     if (!m.touched) continue;
     const w = widened(m.atoms, shown.keys());
@@ -321,7 +388,7 @@ export function bringCopies(file: OpenDocument, copies: readonly CopyFile[]): Br
     const para =
       m.markDel === null
         ? last
-        : { ...last, pPr: withDeletedMark(last.pPr, m.markDel.rev, ids.next(m.markDel.copy)) };
+        : { ...last, pPr: withRemovedMark(last.pPr, m.markDel.rev, ids.next(m.markDel.copy)) };
     splices.push({ from: u.group.from, to: u.group.to, text: writer.paragraphs(w.atoms, para) });
   }
   const rows = rowWork(

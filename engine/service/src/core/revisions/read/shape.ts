@@ -83,8 +83,9 @@ function nestingProblem(outer: readonly Revision[], r: Revision): ShapeProblem |
     };
   const parent = outer.at(-1);
   if (parent === undefined) return null;
-  // The one nesting Word writes is a deletion inside an insertion: another author deleted inserted text.
-  if (parent.kind === "ins" && r.kind === "del") return null;
+  // The one nesting Word writes is a deletion inside an insertion or a move's new place: words deleted after they
+  // were typed or moved there.
+  if ((parent.kind === "ins" || parent.kind === "moveTo") && r.kind === "del") return null;
   return {
     shape: "malformed_markup",
     at: r.at,

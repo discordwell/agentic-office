@@ -79,7 +79,8 @@ function drawShape(rand: () => number): Shape {
 /**
  * The shapes a reader must refuse, from the markup's rules and not from the reader: every revision names its author
  * and has a numeric w:id; deleted text is w:delText and only deleted text is; revisions nest at most two deep, and
- * the one nesting is a deletion of an insertion; a move half has its other half and its range.
+ * the one nesting is a deletion inside an insertion or a move's new place; a move half has its other half and its
+ * range.
  */
 function expectedShapes(s: Shape): Set<RevisionShape> {
   const out = new Set<RevisionShape>();
@@ -88,7 +89,7 @@ function expectedShapes(s: Shape): Set<RevisionShape> {
     out.add("revision_without_author");
   if (ws.some((w) => w.id !== "numeric")) out.add("malformed_markup");
   if (ws.length > 2) out.add("nested_too_deep");
-  if (ws.slice(1).some((w, i) => !(ws[i]?.kind === "ins" && w.kind === "del")))
+  if (ws.slice(1).some((w, i) => !(ws[i]?.kind !== "del" && w.kind === "del")))
     out.add("malformed_markup");
   if (ws.some((w) => w.kind === "del") !== (s.text === "w:delText")) out.add("malformed_markup");
   // A move half outside a move range, with no other half, is a move the core cannot resolve.

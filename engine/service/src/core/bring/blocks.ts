@@ -6,7 +6,16 @@ import type { PartName } from "@agentic-office/types";
 import { mainDocumentPart, packagePart } from "../opc/index.ts";
 import { children, nameElements, type Named } from "../wml/names.ts";
 import { elementRange } from "../xml/index.ts";
-import { atomsOf, inRejected, paraOf, revOf, type Atom, type Para, type Rev } from "./atoms.ts";
+import {
+  atomsOf,
+  inRejected,
+  paraOf,
+  rangeMark,
+  revOf,
+  type Atom,
+  type Para,
+  type Rev,
+} from "./atoms.ts";
 
 /** Paragraphs that are one paragraph in the rejected view: each but the last ends in an inserted mark. */
 export interface Group {
@@ -47,6 +56,33 @@ export interface Body {
 }
 
 const INSERTED = new Set(["ins", "moveTo"]);
+const MOVE_RANGES = new Set([
+  "w:moveFromRangeStart",
+  "w:moveFromRangeEnd",
+  "w:moveToRangeStart",
+  "w:moveToRangeEnd",
+]);
+
+/** The move range marks that stand directly before and after a paragraph, between blocks. */
+interface Around {
+  readonly before: number[];
+  readonly after: number[];
+}
+
+/**
+ * A moved paragraph's atoms, with the end of its move's range after its last words read as standing after the
+ * paragraph, where Word writes it: LibreOffice writes it inside.
+ */
+function endsAfter(p: Para, atoms: readonly Atom[]): Atom[] {
+  const side = p.mark?.kind === "moveFrom" ? "From" : p.mark?.kind === "moveTo" ? "To" : null;
+  let k = atoms.length;
+  while (k > 0 && atoms[k - 1]?.k === "mark") k--;
+  return atoms.map((a, i): Atom =>
+    side !== null && i >= k && a.k === "mark" && a.xml.startsWith(`<w:move${side}RangeEnd`)
+      ? { ...a, outside: "after" }
+      : a,
+  );
+}
 
 /** The rejected view's keys of a group: one per character or item; a field code's characters marked apart. */
 export const rejectedKeys = (atoms: readonly Atom[]): string[] =>
@@ -82,19 +118,40 @@ class Units {
     return unit;
   }
 
-  /** The blocks of a body, a cell or a block content control. */
+  /**
+   * The blocks of a body, a cell or a block content control. A move range's mark between paragraphs is read with the
+   * paragraph it stands directly before, or an end with the one it directly follows.
+   */
   blocks(parent: number, row: number, column: number): void {
     const n = this.n;
     let pending: number[] = [];
+    let ready = false;
+    let lead: number[] = [];
+    let after: number | null = null;
+    const around = new Map<number, Around>();
+    const of = (p: number): Around => {
+      const a = around.get(p) ?? { before: [], after: [] };
+      around.set(p, a);
+      return a;
+    };
     const flush = (): void => {
-      if (pending.length > 0) this.group(pending, row, column);
+      if (pending.length > 0) this.group(pending, row, column, around);
       pending = [];
+      ready = false;
     };
     for (const c of children(n, parent)) {
       const name = n.name[c] ?? "";
+      if (MOVE_RANGES.has(name)) {
+        if (name.endsWith("End") && after !== null && lead.length === 0) of(after).after.push(c);
+        else lead.push(c);
+        continue;
+      }
+      if (ready) flush();
+      after = name === "w:p" ? c : null;
       if (name === "w:p") {
+        if (lead.length > 0) of(c).before.push(...lead);
         pending.push(c);
-        if (!INSERTED.has(paraOf(n, c).mark?.kind ?? "")) flush();
+        ready = !INSERTED.has(paraOf(n, c).mark?.kind ?? "");
       } else if (name === "w:tbl") {
         flush();
         this.table(c, row >= 0);
@@ -103,16 +160,25 @@ class Units {
         const inner = children(n, c).find((k) => n.name[k] === "w:sdtContent");
         this.blocks(inner ?? c, row, column);
       }
+      lead = [];
     }
     flush();
   }
 
-  private group(ps: readonly number[], row: number, column: number): void {
+  private group(
+    ps: readonly number[],
+    row: number,
+    column: number,
+    around: ReadonlyMap<number, Around>,
+  ): void {
     const n = this.n;
     const paras = ps.map((p) => paraOf(n, p));
     const atoms: Atom[] = [];
     paras.forEach((p, k) => {
-      atoms.push(...atomsOf(n, p.at, this.side));
+      const marks = around.get(p.at);
+      atoms.push(...(marks?.before ?? []).map((c) => rangeMark(n, c, "before")));
+      atoms.push(...endsAfter(p, atomsOf(n, p.at, this.side)));
+      atoms.push(...(marks?.after ?? []).map((c) => rangeMark(n, c, "after")));
       if (k < paras.length - 1) atoms.push({ k: "split", p, chain: [] });
     });
     const first = ps[0] ?? 0;
@@ -120,8 +186,8 @@ class Units {
     const group: Group = {
       paras,
       atoms,
-      from: elementRange(n.t, first).from,
-      to: elementRange(n.t, last).to,
+      from: elementRange(n.t, around.get(first)?.before[0] ?? first).from,
+      to: elementRange(n.t, around.get(last)?.after.at(-1) ?? last).to,
     };
     this.push({
       cls: "text",

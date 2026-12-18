@@ -116,7 +116,11 @@ export class Writer {
     return out.join("");
   }
 
+  /** A paragraph, with the move range marks that stand outside it written before and after it. */
   private paragraph(p: Para, atoms: readonly Atom[]): string {
-    return `${opened(p.open)}${p.pPr}${this.content(atoms)}</${nameOf(p.open)}>`;
+    const out = (side: "before" | "after"): string =>
+      atoms.map((a) => (a.k === "mark" && a.outside === side ? a.xml : "")).join("");
+    const inside = atoms.filter((a) => a.k !== "mark" || a.outside === undefined);
+    return `${out("before")}${opened(p.open)}${p.pPr}${this.content(inside)}</${nameOf(p.open)}>${out("after")}`;
   }
 }

@@ -62,6 +62,8 @@ export type Atom =
       /** A comment reference's run; null for a mark outside a run. */
       readonly run: Run | null;
       readonly chain: readonly Wrap[];
+      /** A move range's mark that stands between paragraphs: before or after the paragraph it is read with. */
+      readonly outside?: "before" | "after";
     }
   | {
       readonly k: "split";
@@ -304,6 +306,17 @@ export function paraOf(n: Named, p: number): Para {
     mark: markAt === undefined ? null : revOf(n, markAt),
   };
 }
+
+/** A move range's mark between paragraphs, read with the paragraph it stands before or after. */
+export const rangeMark = (n: Named, c: number, outside: "before" | "after"): Atom => ({
+  k: "mark",
+  kind: "move",
+  id: attr(n, c, "w", "id") ?? null,
+  xml: src(n, c),
+  run: null,
+  chain: [],
+  outside,
+});
 
 /** A paragraph's atoms, read from its own XML. `side` keeps one document's runs and wrappers apart from another's. */
 export function atomsOf(n: Named, p: number, side: string): Atom[] {

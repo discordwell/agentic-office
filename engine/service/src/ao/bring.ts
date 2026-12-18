@@ -56,8 +56,12 @@ function line(l: Left, copy: (k: number) => string): string {
       return `${l.author}'s comment ${q(l.text)} (${copy(l.copy)}) sits on words another copy deletes, so its range now takes in ${q(l.kept)} beside them, as Word shows no comment on deleted words alone.`;
     case "other_document":
       return `${copy(l.copy)} is not a copy of this document: too few of its paragraphs line up with the file's. Nothing of it is brought.`;
+    case "linked":
+      return `In ${q(l.where)}, ${who(l.change.author)}'s change (${did(l.change)}) goes with a change of ${copy(l.change.copy)} that is not brought: not brought either.`;
   }
 }
+
+const who = (author: string): string => (author === "" ? "an author with no name" : author);
 
 /** What became of the bring: written, nothing to bring, or refused by its own check. */
 export type Brought = "written" | "nothing" | "refused";

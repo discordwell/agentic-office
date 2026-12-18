@@ -1,7 +1,7 @@
 // A copy's new atoms in one paragraph, as the changes its reviewer made: a run of characters one revision deletes,
 // with that author's insertions at its ends or inside it (a rewrite: one deletion and one insertion), or an insertion
 // alone. A deleted last paragraph mark belongs to the deletion that reaches it. Marks are no change: they go with
-// their comment.
+// their comment, or a move range's with its move.
 import { isInsertion, type Atom, type Rev, type Wrap } from "./atoms.ts";
 import type { Laid, UnitEdits } from "./slots.ts";
 
@@ -23,7 +23,15 @@ export interface Change {
   readonly wraps: ReadonlySet<string>;
   /** Its deletion of the last paragraph mark, as the copy dates it, or null. */
   readonly mark: Rev | null;
+  /**
+   * What it is written or left out with: the move it is half of ("move:" and the copy's move name), and the new
+   * paragraph it makes or sits in ("para:" and that paragraph's mark).
+   */
+  readonly links: ReadonlySet<string>;
 }
+
+/** The name of the move a revision of the copy is half of, by its w:id; null for none. */
+export type MoveOf = (id: string) => string | null;
 
 const stamp = (r: Rev): string => `${r.author}\u0000${r.date}`;
 const words = (a: Atom): string =>
@@ -47,10 +55,17 @@ interface Draft {
   inserted: string;
   wraps: Set<string>;
   mark: Rev | null;
+  links: Set<string>;
 }
 
+/** The link of a revision that is half of a move, or none. */
+const moveLinks = (rev: Rev, moveOf: MoveOf): string[] => {
+  const name = rev.kind === "moveFrom" || rev.kind === "moveTo" ? moveOf(rev.id) : null;
+  return name === null ? [] : [`move:${name}`];
+};
+
 /** The deletions: runs of characters one author and date delete, the last mark joined to the run that reaches it. */
-function deletions(e: UnitEdits, file: Laid, mark: Rev | null): Draft[] {
+function deletions(e: UnitEdits, file: Laid, mark: Rev | null, moveOf: MoveOf): Draft[] {
   const out: Draft[] = [];
   e.dels.forEach((w: Wrap | null, i) => {
     if (w?.rev == null) return;
@@ -64,6 +79,7 @@ function deletions(e: UnitEdits, file: Laid, mark: Rev | null): Draft[] {
       last.to = i + 1;
       last.deleted += ch;
       last.wraps.add(w.key);
+      for (const l of moveLinks(w.rev, moveOf)) last.links.add(l);
     } else
       out.push({
         ...w.rev,
@@ -74,6 +90,7 @@ function deletions(e: UnitEdits, file: Laid, mark: Rev | null): Draft[] {
         inserted: "",
         wraps: new Set([w.key]),
         mark: null,
+        links: new Set(moveLinks(w.rev, moveOf)),
       });
   });
   if (mark !== null) {
@@ -83,6 +100,7 @@ function deletions(e: UnitEdits, file: Laid, mark: Rev | null): Draft[] {
       last.to = n + 1;
       last.mark = mark;
       last.deleted += "¶";
+      for (const l of moveLinks(mark, moveOf)) last.links.add(l);
     } else
       out.push({
         ...mark,
@@ -93,21 +111,27 @@ function deletions(e: UnitEdits, file: Laid, mark: Rev | null): Draft[] {
         inserted: "",
         wraps: new Set(),
         mark,
+        links: new Set(moveLinks(mark, moveOf)),
       });
   }
   return out;
 }
 
-/** The changes of one copy in one unit. `mark`: the copy's deletion of the last paragraph mark the file keeps. */
+/**
+ * The changes of one copy in one unit. `mark`: the copy's deletion of the last paragraph mark the file keeps. A change
+ * typed inside a new paragraph another change makes is linked to it, as the words cannot stand without the paragraph.
+ */
 export function changesOf(
   copy: number,
   unit: number,
   e: UnitEdits,
   file: Laid,
   mark: Rev | null,
+  moveOf: MoveOf,
 ): Change[] {
-  const drafts = deletions(e, file, mark);
+  const drafts = deletions(e, file, mark, moveOf);
   const alone: Draft[] = [];
+  const of = new Map<Atom, Draft>();
   e.added.forEach((placed, s) => {
     for (const { atom } of placed) {
       const ins = insertionOf(atom);
@@ -129,11 +153,20 @@ export function changesOf(
         inserted: "",
         wraps: new Set<string>(),
         mark: null,
+        links: new Set<string>(),
       };
       if (host === undefined) alone.push(into);
       if (!into.slots.includes(s)) into.slots.push(s);
       into.inserted += words(atom);
       into.wraps.add(ins.key);
+      for (const l of moveLinks(ins.rev, moveOf)) into.links.add(l);
+      of.set(atom, into);
+    }
+    // The atoms before an inserted mark, back to the one before it, are in the paragraph that mark ends.
+    let para: string | null = null;
+    for (const { atom } of [...placed].reverse()) {
+      if (atom.k === "split") para = atom.p.mark === null ? null : `para:${atom.p.at}`;
+      if (para !== null) of.get(atom)?.links.add(para);
     }
   });
   return [...drafts, ...alone]

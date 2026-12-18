@@ -56,7 +56,9 @@ export function identity(a: Atom, comment: CommentKey, bare = false): string | n
       return a.key === "" ? null : `i${a.key}|${revs}`;
     case "mark":
       if (a.kind === "bookmark" || a.kind === "other") return null;
-      if (a.kind === "move") return `v${a.xml}|${revs}`;
+      // A move range's mark by its kind, author and date: a copy Word saved again numbers and names it anew.
+      if (a.kind === "move")
+        return `v${/^<([^\s/>]+)/u.exec(a.xml)?.[1] ?? ""}|${/\sw:author="([^"]*)"/u.exec(a.xml)?.[1] ?? ""}|${/\sw:date="([^"]*)"/u.exec(a.xml)?.[1] ?? ""}|${revs}`;
       return `m${a.kind}${comment(a.id ?? "")}|${revs}`;
     case "split":
       return `s|${a.p.mark === null ? "" : revWords(a.p.mark)}|${revs}`;

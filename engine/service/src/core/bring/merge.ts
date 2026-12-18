@@ -93,6 +93,8 @@ export function mapped(
       d++;
     } else if (w.rev === null) return "fail";
     else if (isInsertion(w)) return "skip";
+    // A deletion of words inside a brought insertion, such as a reviewer's within a paragraph they moved, comes too.
+    else if (fresh) chain.push(newWrap(part.copy, w));
   }
   if (a.k === "split") {
     const fate = fateOf(part, fates, `split:${a.p.at}`);
@@ -101,7 +103,10 @@ export function mapped(
   if (a.k === "mark") {
     if (a.kind === "bookmark" || a.kind === "other") return "skip";
     const xml = part.mark(a);
-    return xml === null ? "skip" : { ...a, xml, chain };
+    if (xml === null) return "skip";
+    // A brought move range starts inside its first paragraph, after its properties, as Word writes it.
+    const { outside, ...mark } = a;
+    return { ...mark, xml, chain, ...(outside === "after" ? { outside } : {}) };
   }
   if (a.k === "item" && (RELATED.test(a.xml) || (a.run !== null && RELATED.test(a.run.rPr))))
     return "fail";
