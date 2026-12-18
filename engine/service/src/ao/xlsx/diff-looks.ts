@@ -1,6 +1,7 @@
 // format.md against its layout: a look line's added and removed words as one sheet.format target, a new line's words
-// as another, a changed width as a width target. Words a target cannot set are named, but for those a line states as
-// its cells have them already.
+// as another, a changed width as a width target. A word replaces the word of the same kind it stands for (a fill
+// another fill), and a second line for a range adds its words to the first's, each replacing the word of its kind.
+// Words a target cannot set are named, but for those a line states as its cells have them already.
 import type { FormatTargetInput } from "@agentic-office/contracts";
 import { parseA1, type Area } from "@agentic-office/types";
 import type { WorkbookModel } from "../../core/sml/index.ts";
@@ -47,13 +48,26 @@ const tableOf = (rest: readonly string[]): NonNullable<Props["table"]> =>
 interface Read {
   readonly sheet: string;
   readonly line: number;
+  /** Every line for the range, the first's and any written after it. */
+  readonly lines: readonly number[];
   readonly range: string;
   readonly words: string[];
   readonly text: string;
 }
 
+/** A word's kind, which a word of the same kind replaces: its first word, a width's columns. */
+const kindOf = (word: string): string => word.split(" ")[0] ?? word;
+
+/** `words` with each of `later` in place of the word of its kind, the new kinds after. */
+const over = (words: readonly string[], later: readonly string[]): string[] => [
+  ...words.filter((w) => !later.some((x) => kindOf(x) === kindOf(w))),
+  ...later,
+];
+
+/** The file's look lines, one read a range: a second line for a range is read into the first. */
 function linesOf(text: string, problems: Problem[], rules: RuleLine[]): Read[] {
   const out: Read[] = [];
+  const byKey = new Map<string, number>();
   let sheet: string | null = null;
   for (const [k, raw] of text.replace(/\n$/u, "").split("\n").entries()) {
     const t = raw.trim();
@@ -79,16 +93,18 @@ function linesOf(text: string, problems: Problem[], rules: RuleLine[]): Read[] {
       continue;
     }
     const range = m[1] === "widths" ? "widths" : (m[1] ?? "").toUpperCase();
-    out.push({
-      sheet,
-      line: k + 1,
-      range,
-      words: (m[2] ?? "")
-        .split(" · ")
-        .map((w) => w.trim())
-        .filter((w) => w !== ""),
-      text: t,
-    });
+    const words = (m[2] ?? "")
+      .split(" · ")
+      .map((w) => w.trim())
+      .filter((w) => w !== "");
+    const first = byKey.get(`${sheet}!${range}`);
+    const was = first === undefined ? undefined : out[first];
+    if (first !== undefined && was !== undefined)
+      out[first] = { ...was, lines: [...was.lines, k + 1], words: over(was.words, words) };
+    else {
+      byKey.set(`${sheet}!${range}`, out.length);
+      out.push({ sheet, line: k + 1, lines: [k + 1], range, words, text: t });
+    }
   }
   return out;
 }
@@ -128,7 +144,7 @@ function widthEdits(
       kind: "look",
       sheet: r.sheet,
       target,
-      from: { file: PATH, lines: [r.line], before: before.join(" · "), after: w },
+      from: { file: PATH, lines: r.lines, before: before.join(" · "), after: w },
     });
   }
 }
@@ -180,7 +196,10 @@ function wordsAsProps(
     }
   };
   turned(words.added, true);
-  turned(words.removed, false);
+  turned(
+    words.removed.filter((w) => !words.added.some((x) => kindOf(x) === kindOf(w))),
+    false,
+  );
   for (const y of why) problems.push({ file: PATH, line: r.line, text: r.text, why: y });
   return props;
 }
@@ -235,7 +254,7 @@ export function looksEdits(
       kind: "look",
       sheet: r.sheet,
       target: { range: r.range, ...props },
-      from: { file: PATH, lines: [r.line], before: was.join(" · "), after: r.words.join(" · ") },
+      from: { file: PATH, lines: r.lines, before: was.join(" · "), after: r.words.join(" · ") },
     });
   }
   // A look line removed clears its look from its range; a narrower line on part of it sets that part again after.
@@ -243,7 +262,7 @@ export function looksEdits(
   for (const [key, l] of base.lines) {
     if (seen.has(key) || l.range === "widths" || replaced(l, reads)) continue;
     const text = `${l.range}: ${l.words.join(" · ")}`;
-    const gone: Read = { sheet: l.sheet, line: l.line, range: l.range, words: [], text };
+    const gone: Read = { sheet: l.sheet, line: l.line, lines: [l.line], range: l.range, words: [], text };
     // A shown word that the file's lines state again over the whole range is kept, not taken off.
     const removed = l.words.filter((w) => !SHOWN_ONLY.test(w) || !restated(l, w, reads));
     const props = wordsAsProps(gone, { added: [], removed }, shown, problems);
