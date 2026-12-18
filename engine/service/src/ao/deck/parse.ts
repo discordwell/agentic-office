@@ -339,6 +339,8 @@ export function parseSlide(
     k = end;
     if (l === undefined) continue;
     if (/^notes(?: \{[a-z0-9]+\})?:/u.test(l.s)) notes = notesOf(block, known);
+    // The slide's own ⚑ lines under its head say what a viewer sees; a save reads them as nothing.
+    else if (l.depth > 0 && l.s.startsWith("⚑") && pieces.length === 0 && notes === null) continue;
     else if (l.depth > 0)
       strays.push({ line: l.n, why: "it is indented with no line above it to belong to" });
     else {

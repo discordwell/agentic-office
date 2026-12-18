@@ -26,6 +26,7 @@ import { loneOf, type Before } from "./lone-words.ts";
 import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
 import { jpegMeans } from "./jpeg.ts";
 import { langsOf, languagesLine } from "./languages.ts";
+import { NO_TITLE, titleless } from "./titleless.ts";
 
 export const TEXT_SIZE: RegExp = /^text (\d+(?:\.\d+)?) pt$/u;
 export const WIDTHS: RegExp = /^widths (\d+(?:\.\d+)?(?:, \d+(?:\.\d+)?)*) in$/u;
@@ -299,11 +300,15 @@ export function withDepartures(
       return band === null || anchor === undefined ? [] : [[anchor, band] as const];
     }),
   );
-  return {
-    x: { ...x, slides: x.slides.map((s) => ({ ...s, pieces: s.pieces.map(grown) })) },
-    deckLines,
-    bands,
-  };
+  // A slide's own ⚑ lines are ao's too, and count among deck.md's ⚑ of its slide.
+  const untitled = new Set([...titleless(deck.model)].map((i) => x.slides[i]?.anchor));
+  const slides = x.slides.map((s) => ({
+    ...s,
+    pieces: s.pieces.map(grown),
+    ...(untitled.has(s.anchor) ? { slideFlags: [NO_TITLE] } : {}),
+  }));
+  const lines = x.lines.map((l) => (untitled.has(l.anchor) ? { ...l, flags: l.flags + 1 } : l));
+  return { x: { ...x, slides, lines }, deckLines, bands };
 }
 
 /** An image part, a PNG or a JPEG, read once a deck for its mean colours: a master's picture is behind every slide. */

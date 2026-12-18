@@ -17,7 +17,9 @@ function flagsOf(text: string): Map<string, string> {
   text.split("\n").forEach((l, i) => {
     const s = l.trim();
     if (/^\{[a-z0-9]+\} /u.test(s) && / · x [\d.-]+ y /u.test(s)) piece = s.split(" · ")[0] ?? "";
-    if (s.startsWith("⚑")) out.set(`${piece} ${s}`, `line ${i + 1} ${piece}: ${s}`);
+    // A slide's own ⚑ line sits under its head, above every piece.
+    if (s.startsWith("⚑"))
+      out.set(`${piece} ${s}`, piece === "" ? `line ${i + 1}: ${s}` : `line ${i + 1} ${piece}: ${s}`);
   });
   return out;
 }

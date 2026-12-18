@@ -1,5 +1,6 @@
-// A slide as its folder file: the head line, each piece as a line with its anchor, label, box in inches and fit,
-// then indented under it its paragraphs, table rows, chart lines, alt text and ⚑ flags, then the speaker notes.
+// A slide as its folder file: the head line and the slide's own ⚑ lines under it, each piece as a line with its anchor,
+// label, box in inches and fit, then indented under it its paragraphs, table rows, chart lines, alt text and ⚑ flags,
+// then the speaker notes.
 // Members of a group are indented under the group. parse.ts reads the same forms back.
 import type {
   ChartView,
@@ -238,11 +239,18 @@ export function slideHeadLine(s: SlideView): string {
   ].join(" · ");
 }
 
+/** The ⚑ lines of the slide itself, which ao's read of the file adds to the view (titleless.ts): a title it lacks. */
+function slideFlagsIn(s: SlideView): readonly string[] {
+  const x: unknown = "slideFlags" in s ? s.slideFlags : null;
+  return Array.isArray(x) ? x.filter((l): l is string => typeof l === "string") : [];
+}
+
 /** The slide's file text. */
 export function slideText(s: SlideView): string {
   const pieces = piecesByAnchor(s.pieces);
   return `${[
     slideHeadLine(s),
+    ...slideFlagsIn(s).map((l) => `${pad(1)}${l}`),
     ...s.pieces.flatMap((p) => pieceLines(p, 0, pieces)),
     `notes {${s.notes.anchor}}:`,
     ...s.notes.paragraphs.flatMap((x) => paragraphLines(x, 1, pieces)),
