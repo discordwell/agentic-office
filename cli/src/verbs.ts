@@ -21,10 +21,12 @@ import {
   progress,
   reviewCount,
   staleEquations,
+  takeReceipt,
   trackedOutside,
   uncheckedLines,
   withCites,
 } from "@agentic-office/service/ao";
+import type { TakeAsk } from "@agentic-office/service/core";
 import type { CallId } from "@agentic-office/types";
 import { aoHost } from "@agentic-office/host/host";
 import { contentsPass, showsContents } from "./contents.ts";
@@ -47,6 +49,8 @@ import {
   type Paths,
 } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
+import { takenFile, takesIn } from "./take.ts";
+import { versionWritten } from "./versions.ts";
 import { isScratch, scratchOut, withScratchNote, workingLine } from "./working.ts";
 
 /** What a command prints, and its exit code: 0 done or nothing to do, 1 the save refused, 2 usage or cannot open. */
@@ -334,6 +338,32 @@ async function folderSaved(t: Turn, now: ReadonlyMap<string, string>, call: Call
   return { result, cited, kept: read.kept };
 }
 
+/**
+ * A save whose only edits make comments their changes (take.ts), written as a version of its own under each comment's
+ * author and date, and the folder laid out again; nothing written when one cannot be made.
+ */
+async function tookSaved(file: string, t: Turn, asks: readonly TakeAsk[]): Promise<Said> {
+  const p = pathsOf(file);
+  const took = takenFile(p.file, asks);
+  if (!took.ok) {
+    await t.close();
+    return said(
+      1,
+      `Not saved: ${took.why}. Nothing was written, and the folder is as you left it.`,
+    );
+  }
+  // The turned lines are done once the file holds their changes: the folder goes back to its base, then is laid out.
+  t.store.rewrite(t.base);
+  await t.close();
+  const failed = await versionWritten(file, took.bytes, "Not saved");
+  if (failed !== null) return failed;
+  const open = await aoOpen(file);
+  if (open.exit !== 0) return open;
+  const lines = open.text.split("\n");
+  const at = lines.findIndex((l) => l.startsWith(`${p.folder}/ holds the document`));
+  return said(0, takeReceipt(p.name, took.taken), "", ...lines.slice(Math.max(at, 0)));
+}
+
 export async function aoSave(
   file: string,
   asked: Asked = NOT_ASKED,
@@ -379,6 +409,8 @@ async function saved(
   const was = new Uint8Array(readFileSync(p.file));
   const seed = t.door.seed()?.bytes ?? null;
   const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
+  const asks = takesIn(t.base, now, (path) => t.store.mayChange(path));
+  if (asks !== null) return tookSaved(file, t, asks);
   const lines = changedLines(t.base, now);
   if (lines > LONG_SAVE_LINES)
     progress(

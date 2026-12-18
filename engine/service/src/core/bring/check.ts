@@ -58,17 +58,25 @@ const KIND_WORDS: Partial<Record<RevisionKind, string>> = {
   row_deletion: "deleted row",
 };
 
-function rejected(doc: OpenDocument, keys: readonly RevisionKey[]): OpenDocument | string {
+/** The document with these revisions decided by ao's review, or why it cannot decide one, in words. */
+export function decidedAs(
+  doc: OpenDocument,
+  keys: readonly RevisionKey[],
+  choice: "accept" | "reject",
+): OpenDocument | string {
   if (keys.length === 0) return doc;
-  const d = decideRevisions(state(doc), keys, "reject");
+  const d = decideRevisions(state(doc), keys, choice);
   if (d.ok) return d.state.doc;
   const e = revisionsOf(doc).byKey.get(d.key);
   const words = e === undefined || e.text === "" ? "" : ` "${firstWords(e.text)}"`;
-  return `ao's review cannot reject ${e?.author || "an unnamed author"}'s ${KIND_WORDS[e?.kind ?? "format"] ?? "change"}${words}, as it is marked in a way ao does not decide`;
+  return `ao's review cannot ${choice} ${e?.author || "an unnamed author"}'s ${KIND_WORDS[e?.kind ?? "format"] ?? "change"}${words}, as it is marked in a way ao does not decide`;
 }
 
+const rejected = (doc: OpenDocument, keys: readonly RevisionKey[]): OpenDocument | string =>
+  decidedAs(doc, keys, "reject");
+
 /** True when compare finds no change between the two but in the comments' own text, which no revision holds. */
-function same(a: OpenDocument, b: OpenDocument): boolean {
+export function same(a: OpenDocument, b: OpenDocument): boolean {
   const r = compareDocs({ doc: a, anchors: null }, { doc: b, anchors: null });
   return r.ok && r.list.changes.every((c) => c.scope === "cmt");
 }

@@ -99,6 +99,12 @@ function resolveOp(view: BaseView, id: string): DocOp | null {
  */
 function turned(view: BaseView, line: AttachLine, base: AttachEntry, nth: number): Asked {
   const fact = readAttach(line.raw);
+  // A comment made the change it says is a save of its own (cli/src/take.ts), as it is written under its author.
+  if (fact.k === "take" && base.raw.startsWith("comment #"))
+    return cannotBuild(
+      "delete_comment",
+      "A comment made into its change is saved on its own: this line stays as you turned it, and the next save makes the change.",
+    );
   const op =
     fact.k === "pending" && fact.verb !== "pending"
       ? reviewOp(view, base, nth, fact.verb)

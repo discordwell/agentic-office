@@ -1,6 +1,7 @@
 // The receipt of ao bring: what each copy's authors brought, a line for each thing not brought as it stood and why,
 // then what the file holds and what the bring checked. The data is the core's (core/bring/report.ts).
-import type { BringReport, ChangeSaid, Failed, Left } from "../core/index.ts";
+import { KIND_WORDS } from "@agentic-office/contracts/view";
+import type { BringReport, ChangeSaid, Failed, Left, Taken } from "../core/index.ts";
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 const q = (s: string): string => `"${s.length <= 60 ? s : `${s.slice(0, 59).trimEnd()}…`}"`;
@@ -69,9 +70,9 @@ function line(l: Left, copy: (k: number) => string): string {
 
 const who = (author: string): string => (author === "" ? "an author with no name" : author);
 
-/** Where a left-out change stands: its words in a comment under its author. */
+/** Where a left-out change stands: its words in a comment under its author, and the one word that makes it a change. */
 const noted = (c: ChangeSaid): string =>
-  `${who(c.author)}'s is their comment on those words, under their name and date, as a word holds one deletion.`;
+  `${who(c.author)}'s is their comment on those words, under their name and date, as a word holds one deletion: to make it their change instead, turn that ↳ comment line's "comment" into "pending" (or "accept") and save.`;
 
 /** What the reviewer did, in a reader's words: who, where, and the words before and after. */
 function failed(f: Failed, copy: (k: number) => string): string {
@@ -120,5 +121,28 @@ export function bringReceipt(name: string, r: BringReport, done: Brought): strin
           "Checked before writing: rejecting every brought change gives the file as it was, and each copy's changes alone give that copy's text, but where a line above says otherwise.",
         ]
       : []),
+  ].join("\n");
+}
+
+/** One comment made into the change it says: where, whose, its words before and after, and what it rejected. */
+function takenLine(t: Taken): string {
+  const how =
+    t.ask.mode === "pending"
+      ? `pending under ${who(t.ask.author)}, ${t.date.slice(0, 10) || "no date"}`
+      : "written directly";
+  const now =
+    t.inserted === "" ? `${q(t.deleted)} is deleted` : `${q(t.deleted)} reads ${q(t.inserted)}`;
+  const gone = t.rejected.map(
+    (r) => `${who(r.author)}'s pending ${KIND_WORDS[r.kind]} ${q(r.text)}`,
+  );
+  return `- In ${q(t.where)}, ${who(t.ask.author)}'s comment is now their change: ${now}, ${how}.${gone.length === 0 ? "" : ` Rejected, as it changes the same words: ${gone.join("; ")}.`}`;
+}
+
+/** The receipt of a save that made comments into the changes they say (cli/src/take.ts). */
+export function takeReceipt(name: string, taken: readonly Taken[]): string {
+  return [
+    `Saved ${name}: ${plural(taken.length, "comment")} made into the change it says, the comment gone:`,
+    ...taken.map(takenLine),
+    "Checked before writing: rejecting it gives the file with those changes rejected, and accepting it gives the words the comment said.",
   ].join("\n");
 }

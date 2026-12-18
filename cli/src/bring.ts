@@ -12,11 +12,11 @@ import {
   savePackage,
   type CopyFile,
 } from "@agentic-office/service/core";
-import { aoHost } from "@agentic-office/host/host";
 import { openTurn, unsaved } from "@agentic-office/host/session";
-import { pathsOf, readHost, readUndos, writeUndos } from "@agentic-office/host/state";
+import { pathsOf, readHost } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { aoOpen, type Said } from "./verbs.ts";
+import { versionWritten } from "./versions.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
 
@@ -53,27 +53,7 @@ async function written(file: string, bytes: Uint8Array): Promise<Said | null> {
     const first = await aoOpen(file);
     if (first.exit !== 0) return first;
   }
-  const host = readHost(p);
-  if (host === null) return said(2, `ao: no folder for ${p.name}`);
-  const t = await openTurn(p, host);
-  t.door.release();
-  const before = t.door.onDisk().version;
-  await t.close();
-  const w = await t.door.commitWrite({
-    file: t.file,
-    baseVersion: before,
-    bytes,
-    via: "tool",
-    actor: aoHost().actor(host.author),
-    provenance: null,
-  });
-  if ("staleBase" in w)
-    return said(
-      1,
-      `Not brought: ${p.name} changed on disk while ao read it, and nothing was written.`,
-    );
-  writeUndos(p, [...readUndos(p), { before, after: w.committed }]);
-  return null;
+  return versionWritten(file, bytes, "Not brought");
 }
 
 export async function aoBring(file: string, copies: readonly string[]): Promise<Said> {

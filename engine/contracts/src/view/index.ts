@@ -6,6 +6,7 @@ export {
   commentLine,
   DATA_NOTICE,
   headerLines,
+  KIND_WORDS,
   metaItems,
   modeLine,
   NOT_SHOWN,
