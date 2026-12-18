@@ -165,11 +165,16 @@ function headerCells(ctx: PlanContext, op: FormatCells): Set<string> {
   return out;
 }
 
+/** The theme's text or background colour (dk1, lt1), whichever has the higher contrast on `fill`. */
+function inkOn(ctx: PlanContext, fill: string): string {
+  const [text, back] = [inkHex(ctx.model, "dk1"), inkHex(ctx.model, "lt1")];
+  return contrast(back, fill) > contrast(text, fill) ? back : text;
+}
+
 /**
  * A fill a target sets on a table's header cell, with no font colour, gives the cell a font colour of its own where
- * its font's is its style's: else Excel draws the table style's font on that fill, as a table style's white header
- * font drawn over a pale fill set after the table was made. The colour is the theme's text or background colour (dk1,
- * lt1), whichever has the higher contrast on the fill.
+ * its font's is its style's (inkOn): else Excel draws the table style's font on that fill, as a table style's white
+ * header font drawn over a pale fill set after the table was made.
  */
 function inked(
   ctx: PlanContext,
@@ -181,16 +186,25 @@ function inked(
       ? argbOf(t.props.fill)?.slice(2)
       : undefined;
   if (fill === undefined) return (_at, x) => x;
-  const [text, back] = [inkHex(ctx.model, "dk1"), inkHex(ctx.model, "lt1")];
-  const ink = contrast(back, fill) > contrast(text, fill) ? back : text;
+  const ink = inkOn(ctx, fill);
   return (at, x) => (heads.has(cellKey(at)) ? ctx.styles.withOwnInk(x, ink) : x);
+}
+
+/** A cell a new table heads, in its own look: a fill of its own gives it a font colour that reads there, as inked. */
+function headed(ctx: PlanContext, x: XfIndex): XfIndex {
+  const s = ctx.model.styles;
+  // The model reads the file's entries, theme colours worked out; the writer the ones this save appended.
+  const fill =
+    x < s.xfs.length ? s.xf(x)?.own.fill === true && s.classOf(x)?.fill : ctx.styles.ownFill(x);
+  return typeof fill === "string" ? ctx.styles.withOwnInk(x, inkOn(ctx, fill)) : x;
 }
 
 /**
  * Targets apply in the order sent, and a later one that reaches a cell an earlier one formatted builds on it, as
  * formatting a range in Excel and then part of it does: a style, then bold on its last row. A table's header row
- * then loses its own font and fill: Excel draws a table style under them, so a header filled pale with the Normal
- * font shows the style's white font on that fill. A fill set on a header after that takes a font colour too (inked).
+ * keeps the look its cells had or an earlier target gave them; Excel draws a table style's font colour over a cell's
+ * that is its style's, so a header with a fill of its own takes a font colour that reads on it (headed), as a fill set
+ * on a header after the table takes one (inked).
  */
 export function planFormat(ctx: PlanContext, op: FormatCells, id: OpId): Planned {
   const writes: CellWrite[] = [];
@@ -224,7 +238,7 @@ export function planFormat(ctx: PlanContext, op: FormatCells, id: OpId): Planned
       for (const at of cellsOf(t.range)) put(at, (from) => own(at, xf(at, from)));
     if (t.table !== undefined)
       for (const at of cellsOf({ ...t.range, bottom: t.range.top }))
-        put(at, (from) => ctx.styles.styleFontAndFill(from));
+        put(at, (from) => headed(ctx, from));
   }
   const rules = rulesMoved(ctx, op);
   if (!Array.isArray(rules)) return refuse(rules);

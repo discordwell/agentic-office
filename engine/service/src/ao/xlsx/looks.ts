@@ -1,7 +1,7 @@
-// A workbook's format.md: per sheet, its column widths on one line, then its cells' looks, a range a line with the
-// look in words, `A4:H4: bold · color FFFFFF · fill 1F4E78 · border`. Cells of the workbook's default look are left
-// out. A save writes a changed or added line as a sheet.format target; words a format target cannot set (border,
-// underlined, size, font) are shown and named when changed.
+// A workbook's format.md: per sheet, its column widths on one line, its tables a line each, `A1:D9: table Fares`, then
+// its cells' looks, a range a line with the look in words, `A4:H4: bold · color FFFFFF · fill 1F4E78 · border`. Cells
+// of the workbook's default look are left out. A save writes a changed or added line as a sheet.format target; words a
+// format target cannot set (border, underlined, size, font) are shown and named when changed.
 import { columnLetters, formatA1, type Area, type XfIndex } from "@agentic-office/types";
 import type { SheetModel, StyleClass, WorkbookModel } from "../../core/sml/index.ts";
 import { ruleText, sheetRules, type RuleLine } from "./rules.ts";
@@ -55,18 +55,18 @@ export function wordsOfClass(c: StyleClass, base: StyleClass | undefined): strin
   ];
 }
 
-interface Rect {
+interface Block {
   readonly id: string;
   area: Area;
 }
 
 /** The cells of each class but the default's, as rectangles: runs along each row, joined down where they match. */
-function rectangles(sheet: SheetModel, model: WorkbookModel): Rect[] {
+function rectangles(sheet: SheetModel, model: WorkbookModel): Block[] {
   const plain = model.styles.classOf(0 as XfIndex)?.id;
-  const done: Rect[] = [];
-  let open = new Map<string, Rect>();
+  const done: Block[] = [];
+  let open = new Map<string, Block>();
   for (const row of sheet.cells.rowNumbers()) {
-    const runs: Rect[] = [];
+    const runs: Block[] = [];
     for (const c of sheet.cells.row(row)) {
       const id = model.styles.classOf(c.xf)?.id;
       if (id === undefined || id === plain) continue;
@@ -75,7 +75,7 @@ function rectangles(sheet: SheetModel, model: WorkbookModel): Rect[] {
         last.area = { ...last.area, right: c.at.col };
       else runs.push({ id, area: { top: row, left: c.at.col, bottom: row, right: c.at.col } });
     }
-    const next = new Map<string, Rect>();
+    const next = new Map<string, Block>();
     for (const r of runs) {
       const key = `${r.id}|${r.area.left}|${r.area.right}`;
       const above = open.get(key);
@@ -131,18 +131,8 @@ export function looksLayout(model: WorkbookModel): LooksLayout {
         words: widths,
       });
     }
-    const rects = rectangles(sheet, model).toSorted(
-      (a, b) => a.area.top - b.area.top || a.area.left - b.area.left,
-    );
-    // Past MOST, the first and the last halves show and the middle is counted: rows a save adds at a sheet's end
-    // keep their lines, so a search for the new rows' look finds them.
-    const half = MOST / 2;
-    const folded = rects.length > MOST ? rects.slice(half, rects.length - half) : [];
-    const shown = (r: Rect): void => {
-      const c = byId.get(r.id);
-      const words = c === undefined ? [] : wordsOfClass(c, base);
+    const line = (range: string, words: string[]): void => {
       if (words.length === 0) return;
-      const range = formatA1(r.area, null);
       lines.push(`${range}: ${words.join(" · ")}`);
       entries.push({
         sheet: sheet.name,
@@ -152,6 +142,25 @@ export function looksLayout(model: WorkbookModel): LooksLayout {
         words,
       });
     };
+    const wordsOf = (r: Block): string[] => {
+      const c = byId.get(r.id);
+      return c === undefined ? [] : wordsOfClass(c, base);
+    };
+    const all = rectangles(sheet, model);
+    // A table's line takes the look of cells over exactly its range, so a range keys one line.
+    const tables = new Map(sheet.tables.map((t) => [formatA1(t.range, null), t.name] as const));
+    for (const [range, name] of tables) {
+      const look = all.find((r) => formatA1(r.area, null) === range);
+      line(range, [...(look === undefined ? [] : wordsOf(look)), `table ${name}`]);
+    }
+    const rects = all
+      .filter((r) => !tables.has(formatA1(r.area, null)))
+      .toSorted((a, b) => a.area.top - b.area.top || a.area.left - b.area.left);
+    // Past MOST, the first and the last halves show and the middle is counted: rows a save adds at a sheet's end
+    // keep their lines, so a search for the new rows' look finds them.
+    const half = MOST / 2;
+    const folded = rects.length > MOST ? rects.slice(half, rects.length - half) : [];
+    const shown = (r: Block): void => line(formatA1(r.area, null), wordsOf(r));
     for (const r of folded.length === 0 ? rects : rects.slice(0, half)) shown(r);
     if (folded.length > 0) {
       const [a, z] = [folded[0]?.area.top ?? 0, Math.max(...folded.map((r) => r.area.bottom))];

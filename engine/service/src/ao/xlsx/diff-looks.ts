@@ -31,6 +31,8 @@ function propOf(word: string, on: boolean, props: Props): string | null {
     props.align = value as "left" | "center" | "right";
   } else if (head === "like" && on) props.like = value;
   else if (head === "table" && on) props.table = tableOf(rest);
+  else if (head === "table")
+    return `a save makes a table but neither removes nor moves one: write \`${word}\` back on its line`;
   else
     return `"${word}" is no word of a look: number, bold, italic, color, fill, align, wrap, like, table`;
   return null;

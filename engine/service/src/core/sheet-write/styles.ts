@@ -186,23 +186,6 @@ export class StyleWriter {
   }
 
   /**
-   * The xf equal to `from` with its cell style's font and fill, so none of its own: Excel draws a table style's font
-   * colour and fill only where the cell's own equal its style's.
-   */
-  styleFontAndFill(from: XfIndex): XfIndex {
-    const x = this.xfs.items[from] ?? this.xfs.items[0];
-    if (x === undefined) return from;
-    const style = this.styleXfs.items[Number(x.attrs.get("xfId") ?? "0")];
-    let next = x;
-    for (const [attr, apply] of [
-      ["fontId", "applyFont"],
-      ["fillId", "applyFill"],
-    ] as const)
-      next = withAttr(withAttr(next, attr, style?.attrs.get(attr) ?? "0"), apply, null);
-    return this.index(this.xfs, next) as XfIndex;
-  }
-
-  /**
    * The xf equal to `from` with `ink` as a font colour of its own, where its font's colour element is its cell
    * style's: Excel draws a table style's font colour over such a cell's, so its own fill would show the style's font.
    */
@@ -217,6 +200,22 @@ export class StyleWriter {
     return colour(x.attrs.get("fontId")) === colour(style?.attrs.get("fontId"))
       ? this.withProps(from, { color: ink })
       : from;
+  }
+
+  /**
+   * The colour of `from`'s solid fill where its fill is its own, not its cell style's: six hex digits, or null for
+   * none or a fill of no rgb colour. For an entry appended here; the model reads the file's own.
+   */
+  ownFill(from: XfIndex): string | null {
+    const x = this.xfs.items[from];
+    if (x === undefined) return null;
+    const style = this.styleXfs.items[Number(x.attrs.get("xfId") ?? "0")];
+    const id = x.attrs.get("fillId") ?? "0";
+    if (id === (style?.attrs.get("fillId") ?? "0")) return null;
+    const pattern = this.fills.items[Number(id)]?.kids.find((k) => k.name === "patternFill");
+    const rgb = pattern?.kids.find((k) => k.name === "fgColor")?.attrs.get("rgb");
+    const solid = pattern?.attrs.get("patternType") === "solid";
+    return rgb === undefined || !solid ? null : rgb.slice(-6);
   }
 
   /** The styles part with every appended entry and moved count, or null when nothing was appended. */
