@@ -13,6 +13,7 @@ import { formatKind } from "@agentic-office/service/core/sml";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { TEXT_SIZE, WIDTHS } from "./departs.ts";
 import { valueOf } from "./diff-chart.ts";
+import { boxSize, pieceKey } from "./new-piece.ts";
 
 /** Where the blocks go: a slide's anchor, or a new slide's file whose anchor the slide's add gives. */
 export interface BlockCtx {
@@ -252,8 +253,8 @@ function sizeOf(c: BlockCtx, p: PieceNode, problems: Problem[]): { size?: number
 const boxOf = (p: PieceNode): Record<string, number> | null =>
   p.box === null ? null : { x: p.box.x, y: p.box.y, w: p.box.w, h: p.box.h };
 
-/** One new block that is not a pieces block: a text box, a table or a chart. */
-export function blockChange(c: BlockCtx, p: PieceNode, problems: Problem[]): Change | null {
+/** One new block that is not a pieces block: a text box, a table or a chart, and what its add takes once made. */
+export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Change[] {
   const at = { file: c.file, line: p.line, lines: blockLines([p]) };
   const box = boxOf(p);
   if (p.kind === "text box") {
@@ -262,17 +263,12 @@ export function blockChange(c: BlockCtx, p: PieceNode, problems: Problem[]): Cha
         at,
         why: "a new text box gives its box: `text box · x 1.00 y 6.40 w 11.00 h 0.50: words`",
       });
-      return null;
+      return [];
     }
-    const size = p.facts.find((f) => /^text \d/u.test(f));
-    if (size !== undefined)
-      problems.push({
-        at: { file: c.file, line: p.line },
-        why: `${q(size)} waits: a new text box is made in the deck's look: once it is made, write it on its line again and save`,
-      });
+    const key = pieceKey(c.file, p.line);
     const texts =
       p.text !== null ? [p.text, ...p.paras.map((x) => x.text)] : p.paras.map((x) => x.text);
-    return change(
+    const add = change(
       at,
       `a text box added: ${q(texts.join(" / "))}`,
       "doc.insert",
@@ -281,57 +277,62 @@ export function blockChange(c: BlockCtx, p: PieceNode, problems: Problem[]): Cha
       c.slide,
       c.after,
     );
+    return [{ ...add, makes: key }, ...boxSize({ ...c, line: p.line, key }, p, problems)];
   }
   if (p.kind === "table") {
     const rows = p.rows.map((r) => r.cells.map((x) => x.text));
     if (rows.length === 0) {
       problems.push({ at, why: "a new table gives its rows under its line: `| Name | Cost |`" });
-      return null;
+      return [];
     }
     const header = !p.facts.some((f) => /no header/u.test(f));
     const alt = p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) };
     const set = p.facts.map((f) => WIDTHS.exec(f)?.[1]).find((w) => w !== undefined);
     const widths = set === undefined ? {} : { widths: set.split(", ").map(Number) };
     const size = sizeOf(c, p, problems);
-    if (size === null) return null;
-    return change(
-      at,
-      `a table of ${rows.length} rows added${size.size === undefined ? "" : ` at ${size.size} pt`}`,
-      "deck.table",
-      {
-        add: c.slide,
-        rows,
-        header,
-        ...(box === null ? {} : { at: box }),
-        ...widths,
-        ...size,
-        ...alt,
-      },
-      [c.slide],
-      c.slide,
-      c.after,
-    );
+    if (size === null) return [];
+    return [
+      change(
+        at,
+        `a table of ${rows.length} rows added${size.size === undefined ? "" : ` at ${size.size} pt`}`,
+        "deck.table",
+        {
+          add: c.slide,
+          rows,
+          header,
+          ...(box === null ? {} : { at: box }),
+          ...widths,
+          ...size,
+          ...alt,
+        },
+        [c.slide],
+        c.slide,
+        c.after,
+      ),
+    ];
   }
   if (p.kind === "chart") {
     const f = chartFill(p.label, p.chart);
     if ("why" in f) {
       problems.push({ at, why: f.why });
-      return null;
+      return [];
     }
     chartUnsent(c.file, p.chart, problems);
     const { chart, ...rest } = f.fill;
     // With no box the engine takes the slide's empty content placeholder, else where its layout has one.
     const place = box ?? {};
     const alt = p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) };
-    return change(
-      at,
-      `a ${String(chart)} chart added`,
-      "deck.chart",
-      { add: chart, slide: c.slide, ...place, ...rest, ...alt },
-      [c.slide],
-      c.slide,
-      c.after,
-    );
+    return [
+      change(
+        at,
+        `a ${String(chart)} chart added`,
+        "deck.chart",
+        { add: chart, slide: c.slide, ...place, ...rest, ...alt },
+        [c.slide],
+        c.slide,
+        c.after,
+      ),
+    ];
   }
   if (p.kind === "picture") return pictureChange(c, p, box, problems);
   problems.push({
@@ -340,7 +341,7 @@ export function blockChange(c: BlockCtx, p: PieceNode, problems: Problem[]): Cha
       ? "a piece's `- ` item goes under its pieces block's line, indented two spaces (`  - heading: …`)"
       : `${q(p.label)} is no form a slide takes here: a new piece is a text box, a table, a chart, a picture or pieces (the guide's forms)`,
   });
-  return null;
+  return [];
 }
 
 /** A new picture from an image file beside the deck: `picture · x … y … w … h …: <file>`, with its `alt:` under it. */
@@ -349,7 +350,7 @@ function pictureChange(
   p: PieceNode,
   box: Record<string, number> | null,
   problems: Problem[],
-): Change | null {
+): Change[] {
   const at = { file: c.file, line: p.line, lines: blockLines([p]) };
   const image = (p.text ?? "").trim();
   if (box === null || image === "") {
@@ -357,18 +358,20 @@ function pictureChange(
       at,
       why: "a new picture gives its box and the image file beside the deck: `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png`, then `alt:` under it",
     });
-    return null;
+    return [];
   }
   const alt = plainOf(p.alt?.text ?? "");
-  return change(
-    at,
-    `a picture added from ${image}`,
-    "deck.picture",
-    { slide: c.slide, image, alt, at: box },
-    [c.slide],
-    c.slide,
-    c.after,
-  );
+  return [
+    change(
+      at,
+      `a picture added from ${image}`,
+      "deck.picture",
+      { slide: c.slide, image, alt, at: box },
+      [c.slide],
+      c.slide,
+      c.after,
+    ),
+  ];
 }
 
 /** The new blocks of a slide, in order: runs of pieces blocks as one deck.shapes op each. */
@@ -388,8 +391,7 @@ export function newBlocks(
     if (b.kind === "pieces") run.push(b);
     else {
       flush();
-      const x = blockChange(c, b, problems);
-      if (x !== null) out.push(x);
+      out.push(...blockChanges(c, b, problems));
     }
   }
   flush();

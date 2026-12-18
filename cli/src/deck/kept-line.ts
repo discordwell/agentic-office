@@ -80,11 +80,26 @@ function factsOf(base: Parts, mine: Parts, fresh: Parts): string[] {
 }
 
 /**
+ * The line a new piece's add wrote, as the base of the agent's line of it: its box and words as the agent wrote them,
+ * and each fact the agent wrote as the fresh line holds it, so only a fact the save did not write differs from it.
+ */
+const madeBase = (m: Parts, f: Parts): Parts => ({
+  ...m,
+  facts: m.facts.flatMap((x) => {
+    const kind = kindOf(x);
+    const now = kind === null ? undefined : factOf(f, kind);
+    return now === undefined ? [] : [now];
+  }),
+});
+
+/**
  * The agent's piece line `mine`, not written, laid onto `fresh`, the new layout's line of the same piece, against
- * `base`, the line the folder showed before the save; `mine` as it is when one of them is no piece line with a box.
+ * `base`, the line the folder showed before the save, or, for a piece the save made (no such line), the line its add
+ * wrote; `mine` as it is when one of them is no piece line with a box.
  */
 export function keptPieceLine(base: string | undefined, mine: string, fresh: string): string {
-  const [b, m, f] = [partsOf(base ?? ""), partsOf(mine), partsOf(fresh)];
+  const [m, f] = [partsOf(mine), partsOf(fresh)];
+  const b = base === undefined ? (m === null || f === null ? null : madeBase(m, f)) : partsOf(base);
   if (b === null || m === null || f === null) return mine;
   const box = (i: 0 | 1 | 2 | 3): string =>
     i === 3 && TABLE.test(f.lead) ? f.box[3] : pick(b.box[i], m.box[i], f.box[i]);

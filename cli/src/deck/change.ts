@@ -22,8 +22,13 @@ export interface Change {
   readonly anchors: readonly string[];
   /** The slide it changes, by anchor; null for the deck's own (its properties). */
   readonly slide: string | null;
-  /** A new slide's file whose added slide this change needs first; null when it names only existing anchors. */
+  /**
+   * What this change needs made first: a new slide's file, or the key of a new piece (new-piece.ts) another change's
+   * add makes; null when it names only existing anchors.
+   */
   readonly after: string | null;
+  /** The key of the new piece this add makes, which its follow-ups name as their `after`. */
+  readonly makes?: string;
   /** Written as a step of another change (a section set again whose slides stay): the receipt does not list it. */
   readonly quiet?: boolean;
 }

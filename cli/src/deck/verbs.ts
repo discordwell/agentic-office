@@ -52,6 +52,7 @@ import { chartBooks, chartReadback } from "./readback.ts";
 import { FINER, finerFigures } from "./rounding.ts";
 import { deckReceipt, newFlags } from "./receipt.ts";
 import { drawnNow, refitsOf } from "./refits.ts";
+import { withMadeAnchors } from "./new-piece.ts";
 import { sendAll, type Sent } from "./send.ts";
 import { sizedLines, sizeWritten } from "./sized.ts";
 import { lineMoreLines } from "./unsure.ts";
@@ -333,14 +334,18 @@ async function saved(
     // longer than its siblings (lone-words.ts).
     const was = beforeOf(Object.values(base.files));
     const layout = await laidOut(p, readHost(p) ?? host, ports, was);
+    // A new piece's lines are the piece's once its add made it, whatever of them the save did not write.
+    const pieces = [...sent.pieces.values()].filter((x) => layout.base.pieces.includes(x.anchor));
+    const agent = withMadeAnchors(mine, pieces);
     const { done, respelled } = outcomeOf(sent, failed, {
-      agent: mine,
+      agent,
       base,
       disk: layout,
       made: sent.made,
+      pieces: pieces.map((x) => x.anchor),
     });
     const kept = keptFiles(
-      mine,
+      agent,
       base,
       layout,
       done,

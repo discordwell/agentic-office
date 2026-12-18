@@ -116,8 +116,8 @@ export function withSettings(fresh: string, mine: string, lines: readonly number
  * The text of a fresh file with the agent's lines that were not written put back: an anchored line in place of the
  * fresh line with its anchor (a piece's line laid onto it, kept-line.ts, against `base`, the file the folder showed),
  * any other after the fresh line holding the anchor nearest above it in the agent's file, a run of lines in their
- * order. With `made`, the agent's file was a new slide's, whose lines hold no anchor: its runs go after the slide's
- * pieces, before its notes, in the form of the slide its add made.
+ * order. With `made`, the agent's file was a new slide's, whose lines hold no anchor but a new piece's the save
+ * made: its other runs go after the slide's pieces, before its notes, in the form of the slide its add made.
  */
 export function withKept(
   fresh: string,
@@ -138,7 +138,7 @@ export function withKept(
     else runs.push({ first: n, lines: [l] });
   }
   for (const run of runs) {
-    if (made) {
+    if (made && !madeBlock(out, agent, run.first)) {
       const notes = out.findIndex((x) => /^notes\b/u.test(x));
       out.splice(notes < 0 ? out.length : notes, 0, ...asMade(run.lines));
       continue;
@@ -160,6 +160,19 @@ function anchorsOf(l: string): string[] {
 
 const shares = (anchors: readonly string[], l: string): boolean =>
   anchorsOf(l).some((x) => anchors.includes(x));
+
+/**
+ * Whether agent's line n is in the block of a piece the new layout holds: on a new slide's file, a new piece the save
+ * made, whose line carries its anchor (new-piece.ts), and whose lines go with it.
+ */
+function madeBlock(out: readonly string[], agent: readonly string[], n: number): boolean {
+  const head = agent
+    .slice(0, n)
+    .reverse()
+    .find((l) => l.trim() !== "" && !/^\s/u.test(l));
+  const a = head === undefined ? [] : anchorsOf(head);
+  return a.length > 0 && out.some((x) => shares(a, x));
+}
 
 /**
  * Agent's line n put back: in place of the fresh line with its anchor (-1), laid onto it against the line `shown` holds

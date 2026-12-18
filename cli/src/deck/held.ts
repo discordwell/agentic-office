@@ -31,7 +31,15 @@ export interface ReadBack {
   readonly disk: Layout;
   /** Each new slide's file, with the anchor its add gave. */
   readonly made: ReadonlyMap<string, string>;
+  /** The anchors of the new pieces the save made, which the agent's lines of them now carry. */
+  readonly pieces: readonly string[];
 }
+
+/** The pieces an agent's line may name: the base's, and the new ones the save made. */
+const knownMine = (r: ReadBack): ReturnType<typeof knownOf> => {
+  const k = knownOf(r.base);
+  return { ...k, pieces: new Set([...k.pieces, ...r.pieces]) };
+};
 
 /** A line the file does not hold, with what it holds instead. */
 export interface Unheld {
@@ -383,7 +391,7 @@ function madeHeld(
   if (now === undefined) return not(null);
   if (c.at.line !== 1) return HELD;
   const sides: Sides = {
-    mine: parseSlide(r.agent.get(c.at.file) ?? "", knownOf(r.base), r.base.layouts),
+    mine: parseSlide(r.agent.get(c.at.file) ?? "", knownMine(r), r.base.layouts),
     disk: parseSlide(now, knownOf(r.disk.base), r.disk.base.layouts),
     old,
     place: {},
@@ -415,7 +423,7 @@ function heldOne(
   const now = slide === undefined ? undefined : r.disk.files.get(slide.file)?.text;
   if (now === undefined) return not(null);
   const sides: Sides = {
-    mine: asWritten(c, parseSlide(text, knownOf(r.base), r.base.layouts)),
+    mine: asWritten(c, parseSlide(text, knownMine(r), r.base.layouts)),
     disk: parseSlide(now, knownOf(r.disk.base), r.disk.base.layouts),
     old,
     place: c.tool === "deck.place" ? placed(c.op) : {},
