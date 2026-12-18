@@ -15,7 +15,7 @@ import type {
 import { plural } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
 import type { CellForm, LineFaces } from "@agentic-office/contracts/folder";
-import { MERGED_ABOVE, readContent } from "../parse/line.ts";
+import { MERGED_ABOVE, readContent, readPlaced } from "../parse/line.ts";
 import { minimalEscapes, renderMarked, type FaceOf } from "@agentic-office/contracts/marks";
 import { cutMore } from "./escape.ts";
 import { ownWords, spanOf } from "./faces.ts";
@@ -150,8 +150,13 @@ export function metaOf(
 
 const readBlock = (anchored: boolean) => (content: string) =>
   JSON.stringify(readContent(content, anchored));
+/** A header's or footer's line, which reads a [ ] after its placement's as its own (parse/line.ts readPlaced). */
+const readPlacedBlock = (content: string): string => JSON.stringify(readPlaced(content, true));
 
-/** A text block's content: [META], marker, ⟨label⟩ and text, escaped as little as the parser allows. */
+/**
+ * A text block's content: [META], marker, ⟨label⟩ and text, escaped as little as the parser allows; `lead`: a header's
+ * or footer's placement, read as header-footer.md reads its lines.
+ */
 export function blockContent(
   b: TextBlock,
   ctx: LineContext,
@@ -165,7 +170,10 @@ export function blockContent(
     label === null || label === "" ? null : `⟨${label}⟩`,
   ].filter((p): p is string => p !== null);
   const text = renderMarked(b.inline, ctx.styleMarks.get(b.anchor) ?? [], spanFor(ctx, b.anchor));
-  return minimalEscapes([...pieces, text].join(" "), readBlock(true));
+  return minimalEscapes(
+    [...pieces, text].join(" "),
+    lead === null ? readBlock(true) : readPlacedBlock,
+  );
 }
 
 /** The lines of one logical line: the anchored line and its `more` lines. */

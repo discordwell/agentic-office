@@ -12,7 +12,7 @@ import type {
 } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { breaksOf, parseInline } from "@agentic-office/contracts/marks";
-import { lineForm, readContent, type Content, type Slip } from "./line.ts";
+import { lineForm, readContent, readPlaced, type Content, type Slip } from "./line.ts";
 
 export interface FolderParse {
   readonly lines: readonly FolderLine[];
@@ -248,6 +248,11 @@ function readProtected(file: FolderFile, text: string): FolderParse {
 export function parseFolderFile(file: FolderFile, text: string): FolderParse {
   if (DESCRIPTIONS.has(file.path)) return { lines: [], problems: [], notes: [] };
   if (file.path === HEADER_FOOTER_FILE && !file.editable) return readProtected(file, text);
-  const read = file.path === NOTES_FILE ? readNote : readContent;
+  const read =
+    file.path === NOTES_FILE
+      ? readNote
+      : file.path === HEADER_FOOTER_FILE
+        ? readPlaced
+        : readContent;
   return new Reader(file.path, read).run(text, anchorsIn(file.text));
 }

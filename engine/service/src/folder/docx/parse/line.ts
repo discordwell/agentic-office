@@ -521,6 +521,23 @@ export function readContent(
   return { content: block, slip };
 }
 
+/**
+ * A header-footer.md line: a [ ] written after its placement's, as [section 1 · header] [Header] words, holds words of
+ * that [ ], as a body line's [ ] holds its style and look; the style a header's or footer's lines take (Header, Footer)
+ * changes nothing and is read as no word. A sign typed as text is escaped, \[, so it starts no [ ].
+ */
+export function readPlaced(content: string, anchored: boolean): ReturnType<typeof readContent> {
+  const words: string[] = [];
+  let rest = content;
+  for (let m = META.exec(rest); m !== null; m = META.exec(rest)) {
+    words.push(...(m[1] ?? "").split(" · "));
+    rest = rest.slice(m[0].length + 1);
+  }
+  const own = /footer/u.test(words[1] ?? "") ? "footer" : "header";
+  const kept = words.filter((w, i) => i < 2 || w.toLowerCase() !== own);
+  return readContent(kept.length === 0 ? content : `[${kept.join(" · ")}] ${rest}`, anchored);
+}
+
 /** What a line's words get wrong: a sign opened and never closed, a span's look no save sets, or a bare ¶. */
 function textSlip(text: ReturnType<typeof parseInline>): Slip | null {
   if (text.unclosed !== null) return unclosedSlip(text.unclosed);
