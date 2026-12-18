@@ -64,11 +64,17 @@ const moveLinks = (rev: Rev, moveOf: MoveOf): string[] => {
   return name === null ? [] : [`move:${name}`];
 };
 
-/** The deletions: runs of characters one author and date delete, the last mark joined to the run that reaches it. */
+/**
+ * The deletions: runs of characters one author and date delete, the last mark joined to the run that reaches it. A run
+ * goes on over characters the file's own pending change deletes too (`over`), which it writes nothing for, so that a
+ * later bring meets that change as the clash it is (clash.ts).
+ */
 function deletions(e: UnitEdits, file: Laid, mark: Rev | null, moveOf: MoveOf): Draft[] {
   const out: Draft[] = [];
-  e.dels.forEach((w: Wrap | null, i) => {
+  e.dels.forEach((d: Wrap | null, i) => {
+    const w = d ?? e.over[i] ?? null;
     if (w?.rev == null) return;
+    const keys = d === null ? [] : [w.key];
     const last = out.at(-1);
     const ch = words(file.r[i] as Atom);
     if (
@@ -78,7 +84,7 @@ function deletions(e: UnitEdits, file: Laid, mark: Rev | null, moveOf: MoveOf): 
     ) {
       last.to = i + 1;
       last.deleted += ch;
-      last.wraps.add(w.key);
+      for (const k of keys) last.wraps.add(k);
       for (const l of moveLinks(w.rev, moveOf)) last.links.add(l);
     } else
       out.push({
@@ -88,7 +94,7 @@ function deletions(e: UnitEdits, file: Laid, mark: Rev | null, moveOf: MoveOf): 
         slots: [],
         deleted: ch,
         inserted: "",
-        wraps: new Set([w.key]),
+        wraps: new Set(keys),
         mark: null,
         links: new Set(moveLinks(w.rev, moveOf)),
       });

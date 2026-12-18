@@ -277,7 +277,17 @@ export function built(base: Base, leave: Leave): Built {
     (key) => asked === null || asked.comments.has(key),
   );
   const look = commentLook(file, base.fileW.sheet);
-  const made = base.notes.map((x) => ({ ...x, id: String(ids.next(null)) }));
+  // A clash's comment the file holds already, from a bring of the same copy before, is not written again.
+  const who = (author: string, date: string, text: string): string =>
+    `${author}\u0000${date}\u0000${text}`;
+  const had = new Set(
+    [...base.fileW.comments.values()].map((c) =>
+      who(c.author, c.date, commentText(base.fileW, c.id)),
+    ),
+  );
+  const made = base.notes
+    .filter((x) => !had.has(who(x.change.author, x.change.date, noteText(x.change))))
+    .map((x) => ({ ...x, id: String(ids.next(null)) }));
   const notesIn = new Map<number, NoteMarks[]>();
   for (const x of made)
     notesIn.set(x.change.unit, [

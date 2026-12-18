@@ -48,6 +48,24 @@ describe("ao bring, where two reviewers change the same words", () => {
     );
   });
 
+  it("meets the file's own pending change as the same clash when a copy comes in a later bring", async () => {
+    const file = pondRules("Pond rules.docx");
+    expect((await runAo(["bring", file, wenna()], {})).exit).toBe(0);
+    const later = await runAo(["bring", file, caspian()], {});
+    expect(later.exit, later.text).toBe(0);
+    expect(marks(between(file, "The pond holds", "litres of water"))).toEqual([
+      'del Wenna Polglaze 2026-12-01T09:00:00Z "4,000"',
+      'ins Wenna Polglaze 2026-12-01T09:00:00Z "4,500"',
+    ]);
+    const caspians = [
+      'Caspian Threlfall 2026-12-02T10:30:00Z: Replace "about 4,000" with "nearly 5,000"',
+    ];
+    expect(comments(file)).toEqual(caspians);
+    // The same copy again: the file holds that comment already.
+    expect((await runAo(["bring", file, caspian()], {})).exit).toBe(0);
+    expect(comments(file)).toEqual(caspians);
+  });
+
   it("writes a deletion of words another replaces as its reviewer's comment", async () => {
     const file = pondRules("Pond rules.docx");
     const said = await runAo(["bring", file, caspian(), elowen()], {});

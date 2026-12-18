@@ -74,6 +74,8 @@ export interface Placed {
 export interface UnitEdits {
   /** By character: the copy's deletion of it, which the file lacks; else null. */
   readonly dels: readonly (Wrap | null)[];
+  /** By character: the copy's deletion of it where the file's own pending change, another, deletes it too; else null. */
+  readonly over: readonly (Wrap | null)[];
   /** By place: the copy's atoms the file lacks there. */
   readonly added: readonly (readonly Placed[])[];
   /** The file's pending changes and comment marks the copy does not hold as the file does. */
@@ -162,6 +164,12 @@ export function unitEdits(
     if (fd !== null || cd === null) return null;
     return cd;
   });
+  const over = file.r.map((f, i) => {
+    const c = copy.r[i];
+    const fd = deletionOf(f)?.rev ?? null;
+    const cd = c === undefined ? null : deletionOf(c);
+    return fd === null || cd?.rev == null || revWords(cd.rev) === revWords(fd) ? null : cd;
+  });
   const lost: Atom[] = file.r.filter((f, i) => {
     const fd = deletionOf(f)?.rev ?? null;
     const c = copy.r[i];
@@ -175,5 +183,5 @@ export function unitEdits(
     struck.push(...p.struck);
     return p.added;
   });
-  return { dels, added, lost, struck };
+  return { dels, over, added, lost, struck };
 }
