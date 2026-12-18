@@ -1,6 +1,7 @@
 // A deck save names each line it does not write, and only what of it was not written: words after the `: ` of a piece
 // line whose words sit on lines under it, with the form that writes them; a new chart's series colour, whose values
-// the save writes; a new text box's size. A piece's line copied under a new slide's box is no words of that box.
+// the save writes. A piece's line copied under a new slide's box is no words of that box. A new text box's size is
+// written with it.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { box, writePptx } from "@agentic-office/bench/generator/pptx";
@@ -133,7 +134,7 @@ it("reads a piece's line copied under a new slide's text box as a piece's line, 
   ]);
 });
 
-it("names a new text box's text size as not written, the box and its words written", async () => {
+it("writes a new text box's text size in the save that makes the box and its words", async () => {
   const file = written("Fete.pptx", fete());
   await ao("open", file);
   pieceAdded(file, 1, "text box · x 1.00 y 6.00 w 8.00 h 0.50 · text 12 pt: Raffle drawn at four.");
@@ -141,11 +142,12 @@ it("names a new text box's text size as not written, the box and its words writt
   const lines = saved.text.split("\n");
   expect({
     added: lines.some((l) => l.includes('a text box added: "Raffle drawn at four."')),
-    size: lines.filter((l) => l.includes('"text 12 pt"')),
+    size: lines.filter((l) => l.includes("12 pt")),
   }).toEqual({
     added: true,
     size: [
-      expect.stringContaining('not written: "text 12 pt" waits: a new text box is made') as unknown,
+      expect.stringMatching(/: its text set to 12 pt$/u) as unknown,
+      expect.stringMatching(/ text box · .* · text 12 pt\b.*: Raffle drawn at four\.$/u) as unknown,
     ],
   });
 });
