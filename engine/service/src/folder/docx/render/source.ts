@@ -271,7 +271,12 @@ export function folderSource(
       const shapes = named === undefined ? [] : equationShapes(named, source.para);
       if (shapes.length > 0) equations.set(b.anchor, shapes);
       const id = source.para.styleId ?? sheet.defaultParagraph;
-      if (withFaces && b.inCell !== null) cells.set(b.anchor, ownCell(b, source.para, sheet));
+      // A cell paragraph shows its own style, whose look styles.md shows as a body line's (styles.ts).
+      const own = withFaces && b.inCell !== null ? ownCell(b, source.para, sheet) : null;
+      if (own !== null) {
+        cells.set(b.anchor, own);
+        styleLook(looks, sheet, own.style, id);
+      }
       if (withFaces && b.kind === "list_item" && b.inCell === null)
         listIndents.set(b.anchor, indentWords(listIndent(view.wdoc, source.para, id)));
       const style = b.inCell === null ? styleLook(looks, sheet, b.style, id) : undefined;
@@ -325,7 +330,7 @@ export function folderSource(
           pointing,
           spans,
           copies,
-          unused: unusedStyles(sheet, blocks),
+          unused: unusedStyles(sheet, [...blocks, ...cells.values()]),
           contents: contentsShown(doc),
         }
       : {}),

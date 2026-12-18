@@ -162,7 +162,8 @@ export function renderFolder(
   const styles = renderStyles({
     blocks: src.blocks,
     at,
-    defaults: ctx.defaults,
+    // A marker only cells use gives their style, as a row line reads it (lines.ts cellForm).
+    defaults: new Map([...(ctx.cellDefaults ?? []), ...ctx.defaults]),
     looks: src.looks,
     styleMarks: src.styleMarks,
     tableBorders: src.tableBorders,

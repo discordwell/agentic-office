@@ -1,5 +1,5 @@
-// styles.md: the paragraph styles the body's lines have, each with its look and count; the style a line with no
-// tag has, per marker; the tables' styles; and every line formatted by hand.
+// styles.md: the paragraph styles the body's lines and its cells' paragraphs have, each with its look and count; the
+// style a line with no tag has, per marker; the tables' styles; and every line formatted by hand.
 import type { Mark, ProjectedBlock, TextBlock } from "@agentic-office/contracts";
 import type { LineAt } from "@agentic-office/contracts/folder";
 import { plural } from "@agentic-office/contracts/view";
@@ -193,7 +193,8 @@ const PROPERTIES_HINT =
 export function renderStyles(facts: StylesFacts): string {
   const body = facts.blocks.filter((b) => b.scope === "body");
   const texts = body.filter((b): b is TextBlock => "text" in b);
-  const lines = texts.filter((b) => b.inCell === null);
+  // A cell's paragraphs count with the body's lines where they show their own style (source.ts ownCell).
+  const lines = facts.faced === true ? texts : texts.filter((b) => b.inCell === null);
   const hand = byHand(texts, facts);
   const props = facts.properties === undefined ? null : propertiesLine(facts.properties);
   return [

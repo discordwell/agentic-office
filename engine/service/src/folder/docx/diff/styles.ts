@@ -265,7 +265,7 @@ function rowOutcome(
  * The style changes styles.md asks for against the base's, or the problems that refuse it. `touched`: the paragraphs
  * this save's body changes delete, restyle or list, which cannot name their style's spacing: the op would land on the
  * style they take, or on no block. A style shows on one line per marker, as Normal on "no marker" and on "-": one op
- * spaces it.
+ * spaces it, through a body line, else a cell's paragraph, as a style only cells use has its line (render/styles.ts).
  */
 export function diffStyles(
   base: FolderBase,
@@ -278,9 +278,9 @@ export function diffStyles(
   const changes: FormatChange[] = [];
   const spaced = new Map<string, Row>();
   const problems: FolderProblem[] = [];
-  const texts = [...base.blocks.values()].flatMap(({ block }) =>
-    "text" in block && block.scope === "body" && block.inCell === null ? [block] : [],
-  );
+  const texts = [...base.blocks.values()]
+    .flatMap(({ block }) => ("text" in block && block.scope === "body" ? [block] : []))
+    .sort((a, b) => Number(a.inCell !== null) - Number(b.inCell !== null));
   for (const row of rowsOf(was)) {
     const now = nowRows.find((r) => r.key === row.key && r.style === row.style);
     if (now?.text === row.text) continue;
