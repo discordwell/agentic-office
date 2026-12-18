@@ -369,7 +369,9 @@ function restoreGone(
     const id = fact.k === "comment" ? fact.id : fact.k === "reply" ? fact.to : null;
     if (id !== null && unthreaded.has(id)) continue;
     const at = owners.get(b.owner ?? "")?.line.at ?? b.at;
-    out.notes.push({ note: "attach_restored", at, was: `↳ ${b.raw}` });
+    // A deleted line's ↳ lines go with its block, unless the save keeps the block (a story's last paragraph, emptied).
+    const gone = b.owner !== null && !owners.has(b.owner) ? { gone: b.owner } : {};
+    out.notes.push({ note: "attach_restored", at, was: `↳ ${b.raw}`, ...gone });
   }
 }
 

@@ -320,10 +320,13 @@ function refusedLines(problems: readonly FolderProblem[], lineOf: LineOfAnchor):
   );
 }
 
-/** A ↳ line the save put back: an edit that did not reach the document. */
-const restored = (notes: readonly FolderNote[]): FolderProblem[] =>
+/**
+ * A ↳ line the save put back: an edit that did not reach the document. One under a line the agent deleted went with
+ * its block, which the folder the save left lacks; it is put back only where the save kept that block.
+ */
+const restored = (notes: readonly FolderNote[], lineOf: LineOfAnchor): FolderProblem[] =>
   notes.flatMap((n) =>
-    n.note === "attach_restored"
+    n.note === "attach_restored" && (n.gone === undefined || lineOf(n.gone) !== null)
       ? [
           {
             code: "folder_unchanged",
@@ -489,7 +492,7 @@ export function aoReceipt(
   }
   const how = writtenAs(r.kinds, r.mode, r.author);
   const notWritten = refusedLines(
-    [...(r.outcome === "partial" ? r.problems : []), ...restored(r.notes)],
+    [...(r.outcome === "partial" ? r.problems : []), ...restored(r.notes, lineOf)],
     lineOf,
   );
   const captions = captionsKept(withMoves(r.lines, r.notes), r.notes);

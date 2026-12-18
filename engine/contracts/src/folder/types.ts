@@ -278,7 +278,13 @@ export type FolderNote =
       readonly kinds: readonly FoldKind[];
     }
   /** A ↳ line put back: the document's line as body.md prints it, or null for one the agent wrote in no form. */
-  | { readonly note: "attach_restored"; readonly at: LineAt; readonly was: string | null }
+  | {
+      readonly note: "attach_restored";
+      readonly at: LineAt;
+      readonly was: string | null;
+      /** The line it stood under, which the agent deleted: the ↳ line goes with its block unless the save keeps it. */
+      readonly gone?: AnchorId;
+    }
   | {
       readonly note:
         | "anchor_restored"
@@ -379,6 +385,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
     note: z.literal("attach_restored"),
     at: LineAtSchema,
     was: z.nullable(z.string()),
+    gone: opt(AnchorIdSchema),
   }),
   z.strictObject({
     note: z.enum([
