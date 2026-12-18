@@ -31,12 +31,8 @@ import { copiesOf, type FieldCopy } from "./field-copy.ts";
 import { tabLook, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
 import { breaksAt } from "./section.ts";
-import {
-  blocksProblem,
-  isTableBlock,
-  resolveTableInsert,
-  type TableInsertPlan,
-} from "./table-insert.ts";
+import { blocksProblem, isTableBlock } from "./table-blocks.ts";
+import { resolveTableInsert, type TableInsertPlan } from "./table-insert.ts";
 
 export interface NewParagraph {
   readonly text: string;

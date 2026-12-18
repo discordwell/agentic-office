@@ -64,7 +64,7 @@ const PLAIN: CellLook = { style: null, run: [], flush: false };
  * the text as the pieces the agent marked, each a run with what its format sets; `copies`: fields its text names by
  * their tokens (ops/field-copy.ts).
  */
-function newCell(
+export function newCell(
   n: Named,
   at: number,
   props: string,
@@ -166,7 +166,7 @@ function withMerge(
 }
 
 /** A cell's w:shd for `fill`, a clear pattern over it, as Word writes a cell's shading; "" for none or null. */
-function shdMarkup(n: Named, el: number, fill: string | null | undefined): string {
+export function shdMarkup(n: Named, el: number, fill: string | null | undefined): string {
   if (fill === null || fill === undefined || fill === "none") return "";
   const w = wAt(n.t, el);
   return `<${w.el("shd")} ${w.el("val")}="clear" ${w.el("color")}="auto" ${w.el("fill")}="${escapeAttribute(fill.toUpperCase())}"/>`;
@@ -370,95 +370,4 @@ export function cellMerge(
     return { from: at, to: at, text: props };
   }
   return { ...elementRange(n.t, tcPr), text: props };
-}
-
-/** What a new table takes: its w:tblPr children as markup, each grid column's width, a header row. */
-export interface TableLook {
-  readonly tblPr: string;
-  readonly widths: readonly number[];
-  readonly header: boolean;
-  readonly cell: CellLook;
-  /** The header row's cells, when it has a look of its own: their look and fill (tcPr markup). */
-  readonly head?: { readonly cell: CellLook; readonly props: string } | null;
-  /** Every row but the last kept with the next, and each cell's space after (NewBlock.kept, cellSpaceAfter). */
-  readonly kept?: boolean;
-  /** The last row kept with the next, kept or not: the paragraph after starts no page alone (NewBlock.withNext). */
-  readonly withNext?: boolean;
-  /** No row kept with the next by the rules below: its cells keep only as their paragraphs do (NewBlock.layout). */
-  readonly ownKeeps?: boolean;
-  readonly cellAfter?: number;
-  /** Each row's cells' own look, by row and cell (ops/table-follow.ts). */
-  readonly cells?: readonly (readonly CellFinish[])[];
-}
-
-/** A new table's cell's own look: its paragraph's w:jc value (null: none), and its borders and the tcPr after the fill. */
-export interface CellFinish {
-  readonly jc: string | null;
-  readonly borders: string;
-  readonly rest: string;
-}
-
-/**
- * A new table beside element `at` (a w:p), holding `rows` of texts, every row a tracked insertion: Word records an
- * inserted table as its rows inserted, so rejecting them all takes the table. Each cell is one grid column wide. No
- * row breaks across a page (Word's "allow row to break across pages" off): a row taller than a page still does. Kept
- * or not, the row before the last keeps with the last, so a table that runs onto a new page takes two rows there, and
- * a header row keeps with the row under it, so it ends no page alone.
- */
-export function tableInsertion(
-  n: Named,
-  at: number,
-  where: "before" | "after",
-  rows: readonly (readonly string[])[],
-  ids: RevisionIds,
-  stamp: TurnStamp,
-  look: TableLook,
-  marked: readonly (readonly (MarkedPieces | undefined)[])[] = [],
-  fills: readonly (string | null)[] = [],
-  copies?: ReadonlyMap<string, FieldCopy>,
-): XmlSplice {
-  const w = wAt(n.t, at);
-  const width = rows[0]?.length ?? 0;
-  const grid = look.widths.map((x) => `<${w.el("gridCol")} ${w.el("w")}="${x}"/>`).join("");
-  const body = rows
-    .map((texts, r) => {
-      const header = look.header && r === 0 ? `<${w.el("tblHeader")}/>` : "";
-      const mark = markRevision(w, "ins", ids, stamp);
-      const head = look.header && r === 0 ? (look.head ?? null) : null;
-      const cellLook: CellLook = {
-        ...(head?.cell ?? look.cell),
-        keepNext:
-          look.ownKeeps === true
-            ? false
-            : r < rows.length - 1
-              ? look.kept === true || r === rows.length - 2 || header !== ""
-              : look.withNext === true,
-        ...(look.cellAfter === undefined ? {} : { after: look.cellAfter }),
-      };
-      const cells = texts
-        .map((text, k) => {
-          const tcW = `<${w.el("tcW")} ${w.el("w")}="${look.widths[k] ?? 0}" ${w.el("type")}="dxa"/>`;
-          const fill = shdMarkup(n, at, fills[r * width + k]);
-          const own = look.cells?.[r]?.[k];
-          const props = `${tcW}${own?.borders ?? ""}${fill === "" ? (head?.props ?? "") : fill}${own?.rest ?? ""}`;
-          const jc = own?.jc ?? null;
-          const aligned: CellLook =
-            jc === null
-              ? cellLook
-              : {
-                  ...cellLook,
-                  para: {
-                    spacing: cellLook.para?.spacing ?? "",
-                    jc: `<${w.el("jc")} ${w.el("val")}="${escapeAttribute(jc)}"/>`,
-                  },
-                };
-          return newCell(n, at, props, "", text, ids, stamp, marked[r]?.[k], aligned, copies);
-        })
-        .join("");
-      return `<${w.el("tr")}><${w.el("trPr")}><${w.el("cantSplit")}/>${header}${mark}</${w.el("trPr")}>${cells}</${w.el("tr")}>`;
-    })
-    .join("");
-  const table = `<${w.el("tbl")}><${w.el("tblPr")}>${look.tblPr}</${w.el("tblPr")}><${w.el("tblGrid")}>${grid}</${w.el("tblGrid")}>${body}</${w.el("tbl")}>`;
-  const to = where === "before" ? (n.t.start[at] ?? 0) : elementRange(n.t, at).to;
-  return { from: to, to, text: table };
 }

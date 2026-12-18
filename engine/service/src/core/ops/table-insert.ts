@@ -1,14 +1,7 @@
 // insert_blocks with `cells` or `rows`: rows at a row anchor, columns at a cell anchor, a new table at a paragraph
 // anchor. Each is resolved against the draft the batch applies to and refused, typed, before any write.
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
-import type {
-  BlockKind,
-  InsertBlocks,
-  MarkSpan,
-  NewBlock,
-  OpId,
-  PartName,
-} from "@agentic-office/types";
+import type { InsertBlocks, MarkSpan, NewBlock, OpId, PartName } from "@agentic-office/types";
 import type { TableLook } from "../revisions/write/index.ts";
 import { gridWidths, type WDoc } from "../wml/index.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
@@ -18,12 +11,12 @@ import { shownRows, tableTarget, type GridRow, type TableTarget } from "./table-
 import { pendingIn, shapesIn, spanOf } from "./table-guard.ts";
 import type { Definition } from "../styles/define.ts";
 import { lookOf, newTablePlace, type TableGap } from "./table-look.ts";
-import { lined, linedIssue } from "./table-lined.ts";
+import { lined } from "./table-lined.ts";
+import { tableBlockProblem } from "./table-blocks.ts";
 import { fitsOnPage } from "./table-keep.ts";
 import { rowShapes, type PlannedRow } from "./table-rows.ts";
 import { columnNeeds } from "./column-needs.ts";
 import { gridWithColumns } from "./table-widths.ts";
-import { markupIn } from "./text.ts";
 import { copiesOf, type FieldCopy } from "./field-copy.ts";
 
 interface Base {
@@ -79,49 +72,6 @@ const issue = (path: string, problem: string, expected: string): RefusalReason =
   code: "invalid_input",
   issues: [{ path, problem, expected, didYouMean: null }],
 });
-
-/** True when the block is a row, a column or a table rather than a paragraph. */
-export const isTableBlock = (b: NewBlock): boolean => b.cells !== undefined || b.rows !== undefined;
-
-/**
- * Each block has exactly one of text, cells and rows, of the kind its anchor takes: `cells` at a row or cell anchor,
- * else `text` in every block or one block of `rows`; and no markup in a row's or a column's texts.
- */
-export function blocksProblem(
-  op: InsertBlocks,
-  index: number,
-  kind: BlockKind,
-  literal?: boolean,
-): RefusalReason | null {
-  const cells = kind === "row" || kind === "cell";
-  const want = cells ? "cells" : op.blocks.some((b) => b.rows !== undefined) ? "rows" : "text";
-  for (const [k, b] of op.blocks.entries()) {
-    const path = `ops[${index}].blocks[${k}]`;
-    const given = (["text", "cells", "rows"] as const).filter((f) => b[f] !== undefined);
-    if (given.length !== 1 || given[0] !== want)
-      return issue(
-        path,
-        `has ${given.join(" and ") || "none of text, cells and rows"}`,
-        cells ? "`cells` alone" : "`text` alone, or one block of `rows` for a new table",
-      );
-    if (want === "text") continue;
-    if (b.links !== undefined)
-      return issue(
-        `${path}.links`,
-        `a block of \`${want}\` has no text to link`,
-        "links on a block of `text`",
-      );
-    const texts = want === "cells" ? (b.cells ?? []) : (b.rows ?? []).flat();
-    // A copy's token is the one ⟦…⟧ a text may hold.
-    const bare = (x: string): string =>
-      (b.fields ?? []).reduce((s, f) => s.replaceAll(f, " ".repeat(f.length)), x);
-    for (const [j, text] of texts.entries()) {
-      const markup = markupIn(bare(text), index, `${path}.${want}[${j}]`, false, "", literal);
-      if (markup !== null) return markup;
-    }
-  }
-  return null;
-}
 
 /** What the blocks' texts' tokens make in `t`'s part (copiesOf), or the refusal of one that makes none there. */
 function copiesIn(c: Context, t: Target, blocks: readonly NewBlock[]): Found<Pick<Base, "copies">> {
@@ -267,31 +217,6 @@ function newGrid(
 export function widthsOf(wdoc: WDoc, t: TableTarget): number[] {
   const n = wdoc.stories.find((s) => s.part === t.target.story.story.part)?.named;
   return n === undefined ? [] : gridWidths(n, t.grid.w.at);
-}
-
-/** A new table's block that is not one: uneven or empty rows, tableStyle with like, widths of the wrong count. */
-function tableBlockProblem(b: NewBlock, index: number, width: number): RefusalReason | null {
-  const rows = b.rows ?? [];
-  const bad = rows.findIndex((r) => r.length !== width || r.length === 0);
-  if (rows.length === 0 || bad >= 0)
-    return issue(
-      `ops[${index}].blocks[0].rows`,
-      bad >= 0 ? `row ${bad + 1} has ${rows[bad]?.length ?? 0} cells` : "no rows",
-      `rows of ${width || 1} or more cells each, all of one length`,
-    );
-  if (b.tableStyle !== undefined && b.like !== undefined)
-    return issue(
-      `ops[${index}].blocks[0].tableStyle`,
-      "tableStyle with like",
-      "like to copy a table, or tableStyle to name a table style",
-    );
-  if (b.widths !== undefined && b.widths.length !== width)
-    return issue(
-      `ops[${index}].blocks[0].widths`,
-      `${b.widths.length} widths for ${width} columns`,
-      `${width} positive numbers, each column's share of the text width`,
-    );
-  return linedIssue(b.lined, index, width);
 }
 
 /**

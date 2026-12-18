@@ -35,10 +35,8 @@ export {
   cellMerge,
   rowDeletion,
   rowInsertion,
-  tableInsertion,
-  type CellFinish,
   type CellLook,
   type RowOptions,
   type RunItem,
-  type TableLook,
 } from "./tables.ts";
+export { tableInsertion, type CellFinish, type TableLook } from "./table-insertion.ts";
