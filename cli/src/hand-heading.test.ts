@@ -46,4 +46,43 @@ describe("a line made by hand to look like a heading", () => {
     );
     expect(text).not.toContain("Made to look like");
   });
+
+  it("is not said of bold spaced lines that share their look, nor of one with no text after it", async () => {
+    const runOf = await saved(
+      "[6 pt after] **Monday**",
+      "[6 pt after] **Tuesday**",
+      "[6 pt after] **Wednesday**",
+    );
+    const last = await saved("[centered · 10 pt after] **Questions about the rota**");
+    expect([runOf, last].filter((t) => t.includes("Made to look like"))).toEqual([]);
+  });
+});
+
+/** A note line as a running order sets it: a time, a tab, the note, under a hanging indent with a tab stop. */
+const note = (time: string, words: string): string =>
+  `<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1134"/></w:tabs><w:spacing w:after="80"/><w:ind w:left="1134" w:hanging="1134"/></w:pPr><w:r><w:t>${time}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t xml:space="preserve">${words}</w:t></w:r></w:p>`;
+
+it("a note line whose words alone change, its indent and spacing those of the notes around it, is no heading", async () => {
+  const file = wordFile(
+    "Running order.docx",
+    [
+      heading("Chair's notes"),
+      note(
+        "10.00",
+        "Welcome everyone, cover the fire exits, and ask delegates to sign the attendance sheet.",
+      ),
+      note("10.50", "Give the speaker a five-minute warning."),
+      note(
+        "11.25",
+        "Announce the break, and send the first workshop's delegates to the seminar rooms.",
+      ),
+    ].join(""),
+  );
+  await runAo(["open", file], {});
+  editBody(file, (ls) => ls.map((l) => l.replace("10.50", "10.55")));
+  const s = await runAo(["save", file], {});
+  expect({ exit: s.exit, said: s.text.includes("Made to look like") }, s.text).toEqual({
+    exit: 0,
+    said: false,
+  });
 });

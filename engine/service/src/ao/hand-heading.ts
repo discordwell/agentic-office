@@ -1,6 +1,7 @@
 // A line made by hand to look like a heading: a short line a save wrote with its own bold or a larger size and its
 // own spacing, in a document whose headings use a heading style, reads as a heading on the page but not to a reader
-// that lists headings.
+// that lists headings. A line that shares its look with the line before or after it is one of a run of like lines,
+// and a line with no text line after it heads nothing: neither is said.
 
 /** A paragraph's own spacing and alignment words, as styles.md writes them. */
 const SPACING =
@@ -8,6 +9,8 @@ const SPACING =
 /** A face word, an own indent or tab stops: words of a line's look that name no style. */
 const LOOK =
   /(?:^| )\d+(?:\.\d+)? pt$|^colou?r |^highlight |^font |^indent |^right indent |^first line |^hanging |^tabs /u;
+/** An indent or tab stops in points, which is no type size. */
+const PLACE = /^(?:indent|right indent|first line|hanging|tabs) /u;
 const SIZE = /(?:^| )(\d+(?:\.\d+)?) pt$/u;
 const LINE = /^(?:\{[0-9a-z]{6}\} )?(?:\[([^\]]*)\] )?(.*)$/u;
 const HEADING_ROW = /^(#{1,9})\s+([^·]+?)(?: · .*)? · (\d+) lines?$/u;
@@ -30,19 +33,43 @@ function headingStyles(styles: string): { readonly marker: string; readonly styl
     .sort((a, b) => b.count - a.count);
 }
 
+/** A line's look words and its words. */
+function partsOf(line: string): { readonly meta: string[]; readonly words: string } {
+  const m = LINE.exec(line);
+  return {
+    meta: m?.[1]?.split(" · ").map((w) => w.trim()) ?? [],
+    words: (m?.[2] ?? "").trim(),
+  };
+}
+
 /** Whether a line's look and words make it look like a heading by hand: short, bold or larger, and spaced. */
 function handMade(line: string, size: number | null): boolean {
-  const m = LINE.exec(line);
-  const meta = m?.[1]?.split(" · ").map((w) => w.trim()) ?? [];
-  const words = (m?.[2] ?? "").trim();
+  const { meta, words } = partsOf(line);
   if (/^(?:#|-|\||↳|⟦|\{)/u.test(words) || meta.some((w) => !SPACING.test(w) && !LOOK.test(w)))
     return false;
   const plain = words.replace(/\*\*|<\/?u>|\\/gu, "").trim();
   if (plain === "" || plain.length > SHORT) return false;
   const bold = /^\*\*[^*].*\*\*$/u.test(words);
   const larger =
-    size !== null && meta.some((w) => Number(SIZE.exec(w)?.[1] ?? "0") > size && !SPACING.test(w));
+    size !== null &&
+    meta.some((w) => !PLACE.test(w) && !SPACING.test(w) && Number(SIZE.exec(w)?.[1] ?? "0") > size);
   return (bold || larger) && meta.some((w) => SPACING.test(w));
+}
+
+/** Whether the line at k of a file's lines heads text: no line beside it shares its look, and a text line follows. */
+function heads(lines: readonly string[], k: number): boolean {
+  const shown = (j: number): boolean => !/^\s*↳ /u.test(lines[j] ?? "");
+  const near = (step: number): string | undefined => {
+    let j = k + step;
+    while (j >= 0 && j < lines.length && !shown(j)) j += step;
+    return lines[j];
+  };
+  const look = partsOf(lines[k] ?? "").meta.join(" · ");
+  const [before, after] = [near(-1), near(1)];
+  const alike = (l: string | undefined): boolean =>
+    l !== undefined && partsOf(l).meta.join(" · ") === look;
+  const text = after === undefined ? "" : partsOf(after).words;
+  return !alike(before) && !alike(after) && text !== "" && !/^(?:#|⟦)/u.test(text);
 }
 
 /**
@@ -61,11 +88,12 @@ export function handHeadings(
   const had = new Set([...base].filter(([p]) => isBody(p)).flatMap(([, t]) => t.split("\n")));
   const hits = [...now]
     .filter(([path]) => isBody(path))
-    .flatMap(([path, text]) =>
-      text
-        .split("\n")
-        .flatMap((l, k) => (had.has(l) || !handMade(l, size) ? [] : [`${path} line ${k + 1}`])),
-    );
+    .flatMap(([path, text]) => {
+      const lines = text.split("\n");
+      return lines.flatMap((l, k) =>
+        had.has(l) || !handMade(l, size) || !heads(lines, k) ? [] : [`${path} line ${k + 1}`],
+      );
+    });
   if (hits.length === 0) return [];
   const one = hits.length === 1;
   return [
