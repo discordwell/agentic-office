@@ -75,8 +75,8 @@ export function editLines(facts: EditFacts): string[] {
     ...(facts.expressible.has("set_paragraph")
       ? [
           ao
-            ? "styles.md, each style's spacing and look"
-            : "styles.md, the spacing and look on a style's line, which all its paragraphs take",
+            ? "styles.md, styles and file properties"
+            : "styles.md, the spacing and look on a style's line, which all its paragraphs take, and the file's properties",
         ]
       : []),
   ];
