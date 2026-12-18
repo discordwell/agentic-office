@@ -312,7 +312,7 @@ function attachLines(facts: ReadmeFacts, tracked: boolean): string[] {
     ...(has("delete_comment") ? [ao ? UNTHREAD_AO : UNTHREAD] : []),
     ...kept,
   ];
-  const head = "↳ lines come from the file: a save puts back one you remove or change";
+  const head = `↳ lines ${ao ? "are the file's" : "come from the file"}: a save puts back one you remove or change`;
   return [forms.length === 0 ? `${head}.` : `${head}, except in these forms.`, ...forms];
 }
 
@@ -329,13 +329,16 @@ function notesWords(facts: ReadmeFacts, adds: boolean): string[] {
   return [adds ? "changing notes" : "notes"];
 }
 
-/** What a save writes in this session, from FolderSwitches.expressible, and what it does not. */
+/**
+ * What a save writes in this session, from FolderSwitches.expressible, and what it does not. ao's guide leaves out
+ * that a save changes text, which its every line says.
+ */
 function saveLines(facts: ReadmeFacts): string[] {
   const has = (op: DocOp["op"]): boolean =>
     facts.expressible.has(op) && (op !== "set_properties" || facts.properties === true);
   const ao = facts.voice === "ao";
   const can = [
-    ...(has("replace_text") ? ["change text"] : []),
+    ...(has("replace_text") && !ao ? ["change text"] : []),
     ...addOrDelete(has),
     ...CAN.filter(([op]) => has(op)).flatMap(([op, words]) => {
       const said = ao && op in CAN_AO ? CAN_AO[op] : words;
