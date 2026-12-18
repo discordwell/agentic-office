@@ -199,13 +199,19 @@ export function inheritAnchors(
 
 type Find = (a: AnchorId) => { node: Node; tree: StoryTree } | null;
 
-/** Each inserted block in its place; one that goes where an earlier one of the batch went follows it. */
+/**
+ * Each inserted block in its place; one that goes where an earlier one of the batch went follows it, and so follows
+ * what that one's operation put after it too: a new table's paragraph after it, or a table after its own paragraph
+ * before it, as the writer puts each operation's markup after the one before's (ops/table-write.ts).
+ */
 function placeInserted(
   trees: Map<StoryScope, StoryTree>,
   find: Find,
   inserted: OpEffect["inserted"],
 ): void {
   const lastAt = new Map<string, AnchorId>();
+  /** The place whose run of inserts a block ends last, by the block. */
+  const ends = new Map<AnchorId, string>();
   for (const ins of inserted) {
     // A new note's block goes last in its story, as its note goes last in the notes part.
     if (ins.into !== undefined && ins.afterAnchor === null) {
@@ -215,7 +221,16 @@ function placeInserted(
     const kind = ins.kind ?? "paragraph";
     const at = ins.firstIn === undefined ? `after|${ins.afterAnchor ?? ""}` : `in|${ins.firstIn}`;
     const prior = lastAt.get(at);
-    lastAt.set(at, ins.anchor);
+    const run =
+      prior === undefined && ins.firstIn === undefined && ins.afterAnchor !== null
+        ? ends.get(ins.afterAnchor)
+        : undefined;
+    for (const place of run === undefined ? [at] : [at, run]) {
+      const was = lastAt.get(place);
+      if (was !== undefined && ends.get(was) === place) ends.delete(was);
+      lastAt.set(place, ins.anchor);
+      ends.set(ins.anchor, place);
+    }
     if (prior !== undefined) insertAfter(trees, find, prior, ins.anchor, kind);
     else if (ins.firstIn !== undefined) insertFirstIn(find, ins.firstIn, ins.anchor, kind);
     else insertAfter(trees, find, ins.afterAnchor, ins.anchor, kind);

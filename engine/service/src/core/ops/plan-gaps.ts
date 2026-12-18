@@ -100,7 +100,14 @@ function sharedGaps(plans: readonly Plan[]): Plan[] {
     if (p.k !== "table" || p.gap === "none") return p;
     const text = (q: Plan): boolean =>
       q.k === "insert" && q.where === p.where && q.target.anchor === p.target.anchor;
+    // A later new table there that asks for a paragraph before it is parted from this one by that paragraph.
+    const parted = (q: Plan): boolean =>
+      q.k === "table" &&
+      q.where === p.where &&
+      q.target.anchor === p.target.anchor &&
+      (q.apart === "before" || q.apart === "both");
     const around = p.gap === "lead" ? plans.slice(0, k) : plans.slice(k + 1);
-    return around.some(text) ? { ...p, gap: "none" as const } : p;
+    const shared = around.some(text) || (p.gap === "split" && plans.slice(k + 1).some(parted));
+    return shared ? { ...p, gap: "none" as const } : p;
   });
 }
