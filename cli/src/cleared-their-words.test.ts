@@ -71,7 +71,9 @@ describe("a cell emptied whose words hold another author's pending insertion", (
     const saved = await runAo(["save", file], {});
     expect(saved.exit, saved.text).toBe(1);
     expect(saved.text).toContain('"the desk" → "the front desk"');
-    expect(saved.text).toMatch(/its words hold Ines Vardy's pending insertion " Badges go back/u);
+    expect(saved.text).toContain(
+      "the words hold Ines Vardy's pending insertion; to clear them too, reject it on its ↳ line in this save (or accept it, then the words are yours to delete)",
+    );
     expect(saved.text).toContain(
       '↳ reject insertion by Ines Vardy, 2026-12-04: " Badges go back at the gate."',
     );

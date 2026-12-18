@@ -78,7 +78,7 @@ function theirs(r: Of<"overlaps_foreign_revision">): string {
   if (p.kind !== "insertion")
     return `it would rewrite a pending ${words(p.kind)} by ${who(p.author)} ("${p.text}"), which stays theirs: accept or reject that change on its ↳ line first, or ${LEAVE}.`;
   const reject = pendingLine(p).replace(/^↳ pending /u, "↳ reject ");
-  return `its words hold ${who(p.author)}'s pending insertion "${p.text}", which stays theirs until it is decided: to clear them too, first save its ↳ line alone as ${reject} (or as accept, and then the words are yours to delete); or ${LEAVE}.`;
+  return `the words hold ${who(p.author)}'s pending insertion; to clear them too, reject it on its ↳ line in this save (or accept it, then the words are yours to delete): write ${reject}; or ${LEAVE}.`;
 }
 
 /** Each code a folder save can meet; null for one that is no fault: a line already as asked. */
