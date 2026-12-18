@@ -341,13 +341,14 @@ function rowContent(content: string): {
   readonly content: Content | null;
   readonly slip: Slip | null;
 } {
-  if (!(content.length >= 4 && content.endsWith(" |"))) {
+  // "| |" is an empty cell, as the folder's refusals write it: its one space serves both separators, so "| |" is a
+  // row of one empty cell and "| | |" of two.
+  const spaced = content.replace(/(?<!\\)\|(?= \|)/gu, "| ");
+  if (!(spaced.length >= 4 && spaced.endsWith(" |"))) {
     const fixed = content.endsWith("|") ? `${content.slice(0, -1).trimEnd()} |` : `${content} |`;
     const said = "A row line ends with ' |'.";
     return { content: null, slip: { code: "line_unparsed", said, instead: fixed } };
   }
-  // "| |" is an empty cell, as the folder's refusals write it: its one space serves both separators.
-  const spaced = content.replace(/(?<!\\)\|(?= \|)/gu, "| ");
   const cells = splitOutside(spaced.slice(2, -2), " | ").map(cellOf);
   const open = cells.find((c) => c.unclosed !== null)?.unclosed ?? null;
   const bad = cells.find((c) => c.badLook !== null)?.badLook ?? null;
