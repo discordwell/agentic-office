@@ -1,6 +1,6 @@
 import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
 import type { InlineToken } from "@agentic-office/contracts";
-import type { FolderSwitches } from "@agentic-office/contracts/folder";
+import type { FolderSwitches, LineAt } from "@agentic-office/contracts/folder";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { carried } from "./attach.ts";
 import { deletions } from "./deletions.ts";
@@ -20,7 +20,7 @@ import { endsIn, isSectionLine, newBreak, sectionSetups, type LastSetup } from "
 import { sectionPlan, type SectionPlan } from "./section-plan.ts";
 import { newProblems, refusedNew } from "./new-refusal.ts";
 import { noteOps } from "./new-notes.ts";
-import { problem, SPACER, tableShape, type Refusal } from "./problems.ts";
+import { problem, spacer, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable, type TableRun } from "./rows.ts";
 import { keepOf, lastRowsKeep } from "./table-keep.ts";
@@ -340,6 +340,25 @@ class SeqWalk {
     return null;
   }
 
+  /**
+   * The line an empty line's space goes on, written with it (problems.ts spacer): the next text line given [12 pt
+   * before], else the one before it given [12 pt after]; null where neither is a text line.
+   */
+  private spaced(k: number): { readonly at: LineAt; readonly line: string } | null {
+    const words = (e: Entry | undefined): BlockLine | null =>
+      e?.line.kind === "block" && e.line.text.some((t) => t.t !== "text" || t.text.trim() !== "")
+        ? e.line
+        : null;
+    const next = words(this.seq.entries[k + 1]);
+    const line = next ?? words(this.seq.entries[k - 1]);
+    if (line === null) return null;
+    const meta = [...line.meta, next === null ? "12 pt after" : "12 pt before"];
+    return {
+      at: line.at,
+      line: blockText(line.anchor === "new" ? null : line.anchor, { ...line, meta }),
+    };
+  }
+
   private refuseNew(line: BlockLine, refused: readonly Refusal[], plain: boolean): void {
     this.out.problems.push(...refusedNew(line, refused, plain));
   }
@@ -356,7 +375,7 @@ class SeqWalk {
   ): { readonly block: NewBlock; readonly formats: readonly DocOp[] } | null {
     const self = `@${j}` as AnchorId;
     if (line.text.every((t) => t.t === "text" && t.text.trim() === "")) {
-      this.out.problems.push(problem(SPACER, line.at, blockText(null, line), null));
+      this.out.problems.push(problem(spacer(this.spaced(k)), line.at, blockText(null, line), null));
       return null;
     }
     const refused = newProblems(line, this.copies);

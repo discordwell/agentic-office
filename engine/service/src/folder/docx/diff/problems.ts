@@ -19,12 +19,19 @@ export interface Refusal {
   readonly said: string;
 }
 
-/** A new line with no text: an empty paragraph typed to space the text, which the folder spaces by look words. */
-export const SPACER: Refusal = {
+/**
+ * A new line with no text: an empty paragraph typed to space the text, which the folder spaces by look words. `beside`:
+ * the line next to it written with that space, the one after it given [12 pt before] or else the one before it [12 pt
+ * after], where one can take it.
+ */
+export const spacer = (beside: { readonly at: LineAt; readonly line: string } | null): Refusal => ({
   code: "not_expressible",
   capability: "format_change",
-  said: "An empty line spaces nothing in the document, so it was not written: delete it, and give the next line its space as [12 pt before], or space its style on its line in styles.md.",
-};
+  said:
+    beside === null
+      ? "An empty line spaces nothing in the document, so it was not written: delete it, and give the next line its space as [12 pt before], or space its style on its line in styles.md."
+      : `An empty line spaces nothing in the document, so it was not written: delete it, and give ${beside.at.file} line ${beside.at.line} its space: ${beside.line}`,
+});
 
 export function problem(
   r: Refusal,
