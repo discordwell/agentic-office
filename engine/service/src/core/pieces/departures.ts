@@ -6,8 +6,9 @@
 // A hex where the class uses a slot, and draws another colour, is off_theme_color instead; a face that is neither a
 // theme font nor the class's is font_not_in_theme. A placeholder off its place class by more than K4 is place_differs;
 // a shrink-fit body drawn smaller than its class's usual scale is shrunk; a text box at the top in the title's size or
-// larger over the layout's empty title is title_in_text_box. A departure names its unit by slide and path here; the
-// projection gives it its anchor.
+// larger over the layout's empty title is title_in_text_box. A table whose runs state one size departs from its body's
+// class once, as a piece, and a column of figures from no class's alignment (table-looks.ts). A departure names its
+// unit by slide and path here; the projection gives it its anchor.
 import type { ColorRef, DeckDeparture, ThemeSlot } from "@agentic-office/contracts";
 import type { AnchorId, SlideKey } from "@agentic-office/types";
 import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
@@ -17,6 +18,7 @@ import { alignWord, bulletWord } from "./labels.ts";
 import { LOOK_PROPS, valueKey, type Look, type LookProp } from "./looks.ts";
 import { hasText, type Member } from "./members.ts";
 import { departsFrom, placeClasses } from "./places.ts";
+import { departingLook, tableDeparts } from "./table-looks.ts";
 import { HABIT_MIN_SLIDES, HABIT_SHARE } from "./thresholds.ts";
 
 type WithoutAt<T> = T extends unknown ? Omit<T, "at" | "emptyTitle"> : never;
@@ -248,6 +250,35 @@ function titleInTextBox(set: ClassSet, slide: SlideModel, slideIndex: number): D
   });
 }
 
+/** Each table of one size that departs from its body's class: one departure on the table, none in its cells. */
+function tableSizeDepartures(set: ClassSet): DepartureAt[] {
+  const tables = new Map<string, Member[]>();
+  for (const m of set.members) {
+    if (m.cell === null || m.piece?.table == null) continue;
+    const key = `${m.slideIndex}|${m.path.join()}`;
+    tables.set(key, [...(tables.get(key) ?? []), m]);
+  }
+  return [...tables.values()].flatMap((cells): DepartureAt[] => {
+    const first = cells[0];
+    const d = first?.piece == null ? null : tableDeparts(first.piece, cells, (m) => set.of.get(m));
+    if (first === undefined || d === null) return [];
+    const classValue = shownValue("sizePt", d.klass.value, d.klass);
+    const diffs = [{ prop: "sizePt" as const, value: String(d.size), classValue }];
+    return [
+      {
+        slideIndex: first.slideIndex,
+        slide: first.slide.key,
+        path: first.path,
+        cell: null,
+        paragraph: null,
+        klass: d.klass,
+        departure: { kind: "look_differs", klass: d.klass.id, diffs },
+        emptyTitle: null,
+      },
+    ];
+  });
+}
+
 const cache = new WeakMap<DeckModel, readonly DepartureAt[]>();
 
 /** Every departure of the deck, slide by slide. */
@@ -265,9 +296,9 @@ export function deckDepartures(deck: DeckModel): readonly DepartureAt[] {
     const grouped = m.cell === null && m.path.length > 1;
     if (k === undefined || look === undefined || m.role === "notes" || set.quiet.has(m) || grouped)
       continue;
-    out.push(...memberDepartures(m, k, look, faces));
+    out.push(...memberDepartures(m, k, departingLook(m, look), faces));
   }
-  out.push(...placeDepartures(deck, set), ...shrunkDepartures(set));
+  out.push(...tableSizeDepartures(set), ...placeDepartures(deck, set), ...shrunkDepartures(set));
   deck.slides.forEach((s, i) => out.push(...titleInTextBox(set, s, i)));
   out.sort((a, b) => a.slideIndex - b.slideIndex);
   cache.set(deck, out);

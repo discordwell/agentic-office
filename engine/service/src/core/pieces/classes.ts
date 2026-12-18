@@ -29,6 +29,7 @@ import {
 } from "./looks.ts";
 import { membersOf, type Member } from "./members.ts";
 import { inShapeClass } from "./shapes.ts";
+import { votingLook } from "./table-looks.ts";
 import { HABIT_MIN_SLIDES, HABIT_SHARE, SMALL_DECK } from "./thresholds.ts";
 
 type Declared = Look & { readonly faceRef: FontRef };
@@ -281,7 +282,9 @@ export function textClasses(deck: DeckModel): ClassSet {
         m.cell === null && m.path.length > 1 && shaped.has(`${m.slideIndex}|${m.path[0] ?? -1}`),
     ),
   );
-  const voting = new Map([...looks].filter(([m]) => !quiet.has(m)));
+  const voting = new Map(
+    [...looks].flatMap(([m, look]) => (quiet.has(m) ? [] : [[m, votingLook(m, look)] as const])),
+  );
   const draftOf = draftsOf(deck, members);
   const masters = deck.masters.filter((x) => deck.slides.some((s) => s.master === x.part));
   const taken = new Set<string>();

@@ -11,6 +11,7 @@ import { boxChanges, type ParaBase } from "./diff-paras.ts";
 import { rowAdds } from "./diff-row.ts";
 import { tableChanges } from "./diff-table.ts";
 import { withEmphasis } from "./emphasis.ts";
+import { putBacks } from "./put-back.ts";
 
 export interface PieceCtx {
   readonly file: string;
@@ -24,10 +25,6 @@ export interface PieceCtx {
   /** deck.md's usual colours of a text piece, `words X on Y`, which a line that names none has. */
   readonly usual: string | null;
 }
-
-/** A ⚑ line that deleting puts its piece back: a departure from the deck's look or place, or a shrink. */
-export const isUndoable = (flag: string): boolean =>
-  flag.endsWith("(delete this line to put it back)") || /^⚑ shrunk to \d+%/u.test(flag);
 
 /** A table line's fact when its first row is not marked as the header row. */
 const UNMARKED = /\bno header row marked\b/u;
@@ -293,22 +290,7 @@ function looks(
         c.slide,
       ),
     );
-  // A flag is its paragraph and its words: three paragraphs may carry the same words.
-  const key = (f: { readonly paragraph: string | null; readonly text: string }): string =>
-    `${f.paragraph ?? ""}|${f.text}`;
-  const kept = new Set(now.flags.map(key));
-  const undone = base.flags.filter((f) => isUndoable(f.text) && !kept.has(key(f)));
-  if (undone.length > 0)
-    out.push(
-      change(
-        { file: c.file, line: undone[0]?.line ?? null },
-        `{${a}} put back to its look and place (${undone.length === 1 ? "a ⚑ line" : `${undone.length} ⚑ lines`} deleted)`,
-        "deck.style",
-        { match: [a] },
-        [a],
-        c.slide,
-      ),
-    );
+  out.push(...putBacks(at, { ...target, slide: c.slide }, base, now));
   out.push(...factChanges(c, a, at, base, now, problems));
   const [had, has] = [
     !base.facts.some((f) => UNMARKED.test(f)),
