@@ -105,8 +105,8 @@ export function apartOf(
 
 /**
  * A new table lays out the document's own lines (NewBlock.layout): a row holds a line moved into it, a cell names a
- * paragraph by its {anchor}, or its first row holds a heading, a styled line or a list item. Plain words in its first
- * row are labels, and make a table of data.
+ * paragraph by its {anchor}, or a cell holds a heading, a styled line, a list item or more than one paragraph. Cells of
+ * one paragraph of plain words each make a table of data, its first row's words its labels.
  */
 export function laysOut(
   rows: readonly Entry[],
@@ -114,8 +114,12 @@ export function laysOut(
 ): boolean {
   if (rows.some((e) => e.moved) || made.some((r) => r.some((c) => c.some((p) => p.id !== null))))
     return true;
-  return (made[0] ?? []).some((c) =>
-    c.some((p) => p.typed !== null || p.form?.marker !== undefined || p.form?.tag !== undefined),
+  return made.some((r) =>
+    r.some(
+      (c) =>
+        c.length > 1 ||
+        c.some((p) => p.typed !== null || p.form?.marker !== undefined || p.form?.tag !== undefined),
+    ),
   );
 }
 

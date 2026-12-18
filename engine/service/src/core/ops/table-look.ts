@@ -291,8 +291,8 @@ const NO_LINES = "Normal Table";
 
 /**
  * A table that lays out the document's own lines (NewBlock.layout): the style asked for, else Normal Table; no header
- * row, no first-row look, no shade, no figure alignment; its cells in the face around it, spaced as their paragraphs
- * are, with room from the table.
+ * row, no first-row look, no shade, no figure alignment; its columns equal, but as the widths asked or a longest word
+ * needs; its cells in the face around it, spaced as their paragraphs are, with room from the table.
  */
 function layoutLook(
   c: Context,
@@ -318,7 +318,7 @@ function layoutLook(
   return {
     look: {
       tblPr: noFirstRow(props),
-      widths: fitted(asked.widths ?? contentWeights(rows), floors, text),
+      widths: fitted(asked.widths ?? (rows[0] ?? []).map(() => 1), floors, text),
       header: false,
       cell: fit.cell,
       head: null,
