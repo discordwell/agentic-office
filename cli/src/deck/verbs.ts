@@ -199,7 +199,7 @@ function keptFiles(
     const to = anchor === undefined ? undefined : fileOfSlide.get(anchor);
     const fresh = out.get(to ?? "") ?? layout.files.get(to ?? "")?.text ?? "";
     if (to === undefined) out.set(file, mine);
-    else out.set(to, withKept(fresh, mine, lines, made !== undefined));
+    else out.set(to, withKept(fresh, mine, lines, base.files[file] ?? "", made !== undefined));
   }
   return out;
 }

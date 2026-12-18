@@ -7,6 +7,7 @@ import type { Paths } from "@agentic-office/host/state";
 import { workingLine } from "../working.ts";
 import type { At } from "./change.ts";
 import type { Layout } from "./folder.ts";
+import { keptPieceLine } from "./kept-line.ts";
 
 /**
  * Claude Code saves a command's output to a file past about 30,000 bytes and shows 2 KB of it: open prints at most
@@ -113,18 +114,21 @@ export function withSettings(fresh: string, mine: string, lines: readonly number
 
 /**
  * The text of a fresh file with the agent's lines that were not written put back: an anchored line in place of the
- * fresh line with its anchor, any other after the fresh line holding the anchor nearest above it in the agent's file,
- * a run of lines in their order. With `made`, the agent's file was a new slide's, whose lines hold no anchor: its runs
- * go after the slide's pieces, before its notes, in the form of the slide its add made.
+ * fresh line with its anchor (a piece's line laid onto it, kept-line.ts, against `base`, the file the folder showed),
+ * any other after the fresh line holding the anchor nearest above it in the agent's file, a run of lines in their
+ * order. With `made`, the agent's file was a new slide's, whose lines hold no anchor: its runs go after the slide's
+ * pieces, before its notes, in the form of the slide its add made.
  */
 export function withKept(
   fresh: string,
   mine: string,
   lines: readonly number[],
+  base: string,
   made = false,
 ): string {
   const out = fresh.replace(/\n$/u, "").split("\n");
   const agent = mine.split("\n");
+  const shown = base.split("\n");
   const runs: { first: number; lines: string[] }[] = [];
   for (const n of [...new Set(lines)].sort((a, b) => a - b)) {
     const l = agent[n - 1];
@@ -141,7 +145,7 @@ export function withKept(
     }
     let after = -1;
     for (const [i, l] of run.lines.entries())
-      after = placeKept(out, agent, run.first + i, l, after);
+      after = placeKept(out, agent, shown, run.first + i, l, after);
   }
   return `${out.join("\n")}\n`;
 }
@@ -158,13 +162,14 @@ const shares = (anchors: readonly string[], l: string): boolean =>
   anchorsOf(l).some((x) => anchors.includes(x));
 
 /**
- * Agent's line n put back: in place of the fresh line with its anchor (-1), a row's in place of the row that shares a
- * cell's, else just after `after`, where the line above it in its run went, else after the fresh line holding the
- * anchor nearest above it; where it went.
+ * Agent's line n put back: in place of the fresh line with its anchor (-1), laid onto it against the line `shown` holds
+ * with that anchor, a row's in place of the row that shares a cell's, else just after `after`, where the line above it
+ * in its run went, else after the fresh line holding the anchor nearest above it; where it went.
  */
 function placeKept(
   out: string[],
   agent: readonly string[],
+  shown: readonly string[],
   n: number,
   l: string,
   after: number,
@@ -172,7 +177,8 @@ function placeKept(
   const a = anchorsOf(l);
   const at = a.length === 0 ? -1 : out.findIndex((x) => shares(a, x));
   if (at >= 0) {
-    out[at] = l;
+    const was = shown.find((x) => anchorsOf(x)[0] === a[0]);
+    out[at] = keptPieceLine(was, l, out[at] ?? "");
     return -1;
   }
   if (after >= 0) {
