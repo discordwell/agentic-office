@@ -116,6 +116,11 @@ export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Pr
   const a = base.anchor ?? "";
   const runs = new Map<string, { readonly line: number; readonly texts: string[] }>();
   const copies: Change[] = [];
+  for (const x of now.paras.filter((p) => p.anchor !== null))
+    problems.push({
+      at: { file: c.file, line: x.line },
+      why: `{${x.anchor ?? ""}} is no member of this group: leave the member's own anchor, or write a new line with none`,
+    });
   for (const x of now.paras.filter((p) => p.anchor === null)) {
     const above = now.members.filter((m) => m.anchor !== null && m.line < x.line).at(-1);
     const own = ownBox(x.text, now.members);

@@ -60,7 +60,7 @@ export function colourChanges(
   const fill = factOf(now, FILL)?.[1];
   const had = factOf(base, FILL)?.[1];
   const asked: Asked[] = [
-    ...(fill !== undefined && had !== undefined && fill !== had
+    ...(fill !== undefined && fill !== had
       ? [{ key: "fill" as const, sent: fill, colour: colourOf(fill) }]
       : []),
     ...wordsAsked(now, base, sides.usual),

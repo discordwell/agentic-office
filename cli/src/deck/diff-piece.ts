@@ -266,7 +266,8 @@ function looks(
   problems: Problem[],
 ): Change[] {
   const out: Change[] = [];
-  const nowAlt = now.alt?.text ?? null;
+  // A deleted `alt:` line empties the alt text, as an emptied one does.
+  const nowAlt = now.alt?.text ?? (base.alt === null ? null : "");
   const target = { anchor: a, expect: c.names.get(a) ?? "" };
   if (nowAlt !== null && nowAlt !== (base.alt?.text ?? ""))
     out.push(
