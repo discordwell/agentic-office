@@ -48,7 +48,11 @@ function cellOps(
   k: number,
   at: MadeAt,
   above: PartRef | null,
-  out: { readonly formats: DocOp[]; readonly copied: Set<AnchorId> },
+  out: {
+    readonly formats: DocOp[];
+    readonly copied: Set<AnchorId>;
+    readonly bullets: Map<number, AnchorId>;
+  },
 ): PartRef | null {
   const first = `@r${r}c${k}` as AnchorId;
   const blocks: NewBlock[] = [];
@@ -77,7 +81,11 @@ function cellOps(
           made: i === 0,
           before,
           typed: part.typed,
+          bullets: out.bullets,
         });
+    for (const op of plan.formats)
+      if (op.op === "set_list" && op.kind === "bullet" && !out.bullets.has(op.level ?? 0))
+        out.bullets.set(op.level ?? 0, self);
     if (source !== null && !whole) out.copied.add(source);
     for (const a of usedBy(plan)) out.copied.add(a);
     out.formats.push(...plan.formats, ...(whole ? [] : facesOn(self, [], part.tokens)));
@@ -99,7 +107,8 @@ function cellOps(
 
 /**
  * The operations a new row's or table's change carries for its cells, row by row, and the paragraphs moved into them
- * (`copied`), which are deleted after their copies.
+ * (`copied`), which are deleted after their copies. The first bulleted item that starts a list starts the table's:
+ * a bulleted item after it with no item before it in its column joins it.
  */
 export function madeFormats(
   view: BaseView,
@@ -107,7 +116,7 @@ export function madeFormats(
   at: MadeAt,
   copied: Set<AnchorId>,
 ): DocOp[] {
-  const out = { formats: [] as DocOp[], copied };
+  const out = { formats: [] as DocOp[], copied, bullets: new Map<number, AnchorId>() };
   const last: (PartRef | null)[] = [];
   rows.forEach((row, r) =>
     row.forEach((cell, k) => {

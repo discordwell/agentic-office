@@ -23,8 +23,8 @@ export interface PartRef {
   /** An item's number as typed, or its list's label. */
   readonly number: string | null;
   /**
-   * The document's item whose list a new item joins: one after it joins that item too, since joins are made in one
-   * batch, each judged on the draft before it (plan/cut.ts).
+   * The item whose list a new item joins, the document's or one the save starts a list on: one after it joins that
+   * item too, since joins are made in one batch, each judged on the draft before it (plan/cut.ts).
    */
   readonly joined?: AnchorId | null;
 }
@@ -34,7 +34,7 @@ export interface PartPlan {
   readonly like: AnchorId | null;
   readonly copy: boolean;
   readonly formats: DocOp[];
-  /** The document's item whose list it joins, as PartRef.joined. */
+  /** The item whose list it joins, as PartRef.joined. */
   readonly joined: AnchorId | null;
 }
 
@@ -62,6 +62,8 @@ export interface NewPart {
   readonly before: PartRef | null;
   /** A number typed before its words, "1.", which makes a numbered item. */
   readonly typed: string | null;
+  /** The first bulleted item of each level, from 0, that its new table starts a list on, which its others join. */
+  readonly bullets?: ReadonlyMap<number, AnchorId>;
 }
 
 /** The form of a paragraph the document has, as its cell or its line would show it. */
@@ -158,7 +160,8 @@ function listOf(
   const goesOn = typed === null || kind === "bullet" || followsOn(prior?.number ?? null, typed);
   const join = prior?.anchor ?? prior?.joined ?? prior?.pending ?? null;
   if (join !== null && goesOn) return { like: join, level: level - 1 };
-  const bullet = kind === "bullet" ? bulletOf(view, level) : null;
+  const bullet =
+    kind === "bullet" ? (bulletOf(view, level) ?? p.bullets?.get(level - 1) ?? null) : null;
   if (bullet !== null) return { like: bullet, level: level - 1 };
   // A paragraph already numbered (a new row's cell copies its row's) starts a new list only in a typed form, 1. too.
   const already = p.made && p.near?.item === true;
@@ -264,7 +267,12 @@ export function partPlan(view: BaseView, p: NewPart): PartPlan {
       const formats = p.form?.tag === undefined ? [] : styleOps(view, { ...p, near }, list);
       return { like: joined, copy: false, formats, joined };
     }
-    return { like: own, copy: false, formats: [...styleOps(view, p, list), set], joined };
+    return {
+      like: own,
+      copy: false,
+      formats: [...styleOps(view, p, list), set],
+      joined: list.like ?? null,
+    };
   }
   const kind = p.made || p.form === null ? null : kindLike(view, p.form);
   if (kind !== null) return { like: kind, copy: false, formats: [], joined: null };
