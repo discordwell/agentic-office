@@ -104,11 +104,10 @@ export function departedLines(
 ): string[] {
   const departs = called.length === 0 ? [] : stillTrue(model, called);
   if (departs.length === 0) return [];
-  const named = `${departs.slice(0, NAMED).join("; ")}${departs.length > NAMED ? ` and ${departs.length - NAMED} more` : ""}`;
-  const likes = likeLines(
-    model,
-    departs.filter((d) => !asked.has(cellOf(d))),
-  );
+  // A cell unlike its column two ways, a typed text in a formula column of numbers, is named once, by the first.
+  const once = departs.filter((d, k) => departs.findIndex((x) => cellOf(x) === cellOf(d)) === k);
+  const named = `${once.slice(0, NAMED).join("; ")}${once.length > NAMED ? ` and ${once.length - NAMED} more` : ""}`;
+  const likes = likeLines(model, departs.filter((d) => !asked.has(cellOf(d))));
   const fix =
     likes.length === 0
       ? ""
