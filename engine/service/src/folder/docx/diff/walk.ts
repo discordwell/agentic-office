@@ -19,6 +19,7 @@ import { blockText, type BlockLine } from "./line.ts";
 import { endsIn, isSectionLine, newBreak, sectionSetups, type LastSetup } from "./section-lines.ts";
 import { sectionPlan, type SectionPlan } from "./section-plan.ts";
 import { newProblems, refusedNew } from "./new-refusal.ts";
+import { noteOps } from "./new-notes.ts";
 import { problem, SPACER, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable, type TableRun } from "./rows.ts";
@@ -188,6 +189,15 @@ class SeqWalk {
     for (const c of o.changes) this.out.change(this.out.key(e.line.at), c);
     this.out.problems.push(...o.problems);
     this.out.notes.push(...o.notes);
+    // A new note goes on the words the line's text change leaves, in the construct batch after it (cut.ts).
+    const notes = noteOps(e.notes, b.anchor);
+    if (notes.length > 0 && o.problems.length === 0)
+      this.out.change(this.out.key(e.line.at), {
+        c: "format",
+        anchor: b.anchor,
+        at: e.line.at,
+        ops: notes,
+      });
   }
 
   private runsIn(
@@ -360,6 +370,7 @@ class SeqWalk {
     const formats: DocOp[] = [
       ...(set === null ? [] : [{ op: "set_list" as const, anchor: self, ...set }]),
       ...(style === null ? [] : [{ op: "set_style" as const, anchor: self, style }]),
+      ...noteOps(this.seq.entries[k]?.notes, self),
     ];
     if (like === null && formats.length === 0)
       refused.push({

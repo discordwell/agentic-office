@@ -62,4 +62,10 @@ export {
   type CustomXmlPart,
   type Entry,
 } from "./custom-xml.ts";
-export { NOTE_PARTS, noteIdsIn, noteStyles, type NotePartKind } from "./note-parts.ts";
+export {
+  NOTE_PARTS,
+  noteIdsIn,
+  noteStyles,
+  settingsWithNotes,
+  type NotePartKind,
+} from "./note-parts.ts";

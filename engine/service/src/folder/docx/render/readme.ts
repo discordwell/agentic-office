@@ -27,6 +27,9 @@ import {
   LISTS_AO,
   MOVES_AO,
   NEW_DOC_AO,
+  NOTE_HERE_AO,
+  NOTES_AO,
+  OBJECTS_AO,
   OWN_LOOK_AO,
   pointAo,
   REWRITE_AO,
@@ -114,8 +117,8 @@ const SIGNS = [LINES, MARKS, OBJECTS];
  */
 const SIGNS_AO = [
   LINES_AO,
-  `${MARKS}, for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own · \\* or \\[ a sign as text`,
-  OBJECTS,
+  `${MARKS.replace(" [^1] footnote ·", "")}, for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own · \\* or \\[ a sign as text`,
+  OBJECTS_AO,
 ];
 /** Told where a field's token shows its code (projection/field-code.ts), and how a save copies one where it can. */
 const CODES =
@@ -309,14 +312,21 @@ function attachLines(facts: ReadmeFacts, tracked: boolean): string[] {
     ...(has("delete_comment") ? [ao ? UNTHREAD_AO : UNTHREAD] : []),
     ...kept,
   ];
-  const head = "↳ lines are notes from the file: a save puts back one you remove or change";
+  const head = "↳ lines come from the file: a save puts back one you remove or change";
   return [forms.length === 0 ? `${head}.` : `${head}, except in these forms.`, ...forms];
 }
 
-/** What a save cannot write of the notes: new ones where notes.md takes a note's words, else changes or all. */
-function notesWords(facts: ReadmeFacts, adds: boolean): string {
-  if (facts.notesEdited === true) return "new notes";
-  return adds ? "changing notes" : "notes";
+/** ao's save adds a note written in the body and notes.md (diff/new-notes.ts): the guide says how. */
+const addsNotes = (facts: ReadmeFacts): boolean =>
+  facts.voice === "ao" && facts.expressible.has("insert_note") && facts.notesEdited === true;
+
+/**
+ * What a save cannot write of the notes: nothing where it adds them and notes.md takes their words; new ones where
+ * notes.md takes a note's words alone; else changes or all.
+ */
+function notesWords(facts: ReadmeFacts, adds: boolean): string[] {
+  if (facts.notesEdited === true) return adds ? [] : ["new notes"];
+  return [adds ? "changing notes" : "notes"];
 }
 
 /** What a save writes in this session, from FolderSwitches.expressible, and what it does not. */
@@ -335,7 +345,7 @@ function saveLines(facts: ReadmeFacts): string[] {
   const cannot = [
     ...CANNOT.filter(([op]) => !has(op)).map(([, words]) => words),
     ...(facts.headersProtected === false ? [] : ["headers, footers"]),
-    notesWords(facts, has("insert_note")),
+    ...notesWords(facts, has("insert_note")),
   ];
   const canWords = can.length === 0 ? "nothing in this session" : can.join("; ");
   return [`A save can: ${canWords}.`, `A save cannot here: ${cannot.join(", ")}.`];
@@ -389,7 +399,9 @@ export function renderReadme(facts: ReadmeFacts): string {
     ...editLines({
       ...facts,
       editedNotes:
-        facts.notes !== null && facts.notesEdited === true ? noteKinds(facts.notes) : null,
+        facts.notes !== null && facts.notesEdited === true
+          ? `${noteKinds(facts.notes)}${addsNotes(facts) ? NOTE_HERE_AO : ""}`
+          : null,
     }),
     ...readOnlyLine(facts),
     holdsLine(facts.blocks, facts.notes),
@@ -409,6 +421,7 @@ export function renderReadme(facts: ReadmeFacts): string {
       ? [CELLS_AO]
       : []),
     ...(facts.expressible.has("set_list") ? [ao ? LISTS_AO : LISTS] : []),
+    ...(addsNotes(facts) && facts.notes === null ? [NOTES_AO] : []),
     ...(facts.expressible.has("set_style") ? [voiced(ao).tags, ao ? KEEP_LOOK_AO : KEEP_LOOK] : []),
     ...(ao && blank(facts.blocks) ? [NEW_DOC_AO] : []),
     ...(facts.expressible.has("set_paragraph") ? [voiced(ao).spacing, voiced(ao).own] : []),

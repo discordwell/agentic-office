@@ -2,6 +2,7 @@
 // put back on a retyped line, a copied anchor taken off the copy, and each typed label dropped. The diff's notes
 // carry no anchor, so a retyped line with no change of its own is the base block no line names that is most like it,
 // as the diff's pairing found.
+import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine, FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { likeness, numberedLine, readFolderFile, withoutTypedLabel } from "../docx/diff/index.ts";
@@ -49,6 +50,19 @@ function take(left: Unnamed[], line: Editable): AnchorId | undefined {
   return best?.anchor;
 }
 
+/**
+ * A line without the references of the notes deleted in notes.md, which the save took off it (diff/new-notes.ts). A new
+ * note's notes.md lines are left out: the core writes a note where its reference stands, which is not their order.
+ */
+function unnoted(l: FolderLine, d: ReadDoc): FolderLine {
+  const gone = d.newNotes.dropped;
+  if (gone.size === 0) return l;
+  const keep = (ts: readonly InlineToken[]): InlineToken[] =>
+    ts.filter((t) => !(t.t === "atom" && gone.has(t.token)));
+  if (l.kind === "block") return { ...l, text: keep(l.text) };
+  return l.kind === "row" ? { ...l, cells: l.cells.map((c) => c.map(keep)) } : l;
+}
+
 export function restored(d: ReadDoc): Map<string, readonly FolderLine[]> {
   const notedAt = (note: FolderNote["note"]): Set<string> =>
     new Set(d.notes.flatMap((n) => (n.note === note ? [key(n.at)] : [])));
@@ -70,14 +84,17 @@ export function restored(d: ReadDoc): Map<string, readonly FolderLine[]> {
   for (const [path, lines] of d.lines)
     out.set(
       path,
-      lines.map((l): FolderLine => {
-        const line = dropped.has(key(l.at)) ? unlabelled(l) : l;
-        if (line.kind !== "block" && line.kind !== "row") return line;
-        if (copies.has(key(l.at))) return { ...line, anchor: "new" };
-        if (line.anchor !== "new") return line;
-        const a = changed.get(key(l.at)) ?? (retyped.has(key(l.at)) ? take(left, line) : undefined);
-        return a === undefined ? line : { ...line, anchor: a };
-      }),
+      lines
+        .flatMap((l): FolderLine[] => (d.newNotes.lines.has(key(l.at)) ? [] : [unnoted(l, d)]))
+        .map((l): FolderLine => {
+          const line = dropped.has(key(l.at)) ? unlabelled(l) : l;
+          if (line.kind !== "block" && line.kind !== "row") return line;
+          if (copies.has(key(l.at))) return { ...line, anchor: "new" };
+          if (line.anchor !== "new") return line;
+          const a =
+            changed.get(key(l.at)) ?? (retyped.has(key(l.at)) ? take(left, line) : undefined);
+          return a === undefined ? line : { ...line, anchor: a };
+        }),
     );
   return out;
 }

@@ -1,6 +1,7 @@
 // A save's read: each document's folder read through the store, a read-only file whose hash differs from the base's
 // put back from the base (a second fence, behind a host's hook), every file parsed, and diffFolder over the lines. A
-// file the agent added is not read.
+// file the agent added is not read, but notes.md where the folder has none and a save can add a note: its lines are
+// the new notes (diff/new-notes.ts).
 import type {
   FolderFile,
   FolderLine,
@@ -12,10 +13,12 @@ import {
   readFolderFile,
   STYLES_FILE,
   typedPages,
+  type FolderDiff,
   type Places,
   type TableKeep,
 } from "../docx/diff/index.ts";
-import { HEADER_FOOTER_FILE } from "../docx/parse/file.ts";
+import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
+import { folderFile } from "./file.ts";
 import type { DocFolder, DocSave, SessionState } from "./types.ts";
 
 export interface ReadDoc extends DocSave {
@@ -26,6 +29,8 @@ export interface ReadDoc extends DocSave {
   readonly places: Places;
   /** The engine's keeps, which go with the changes they follow and are none of them. */
   readonly keeps: readonly TableKeep[];
+  /** The notes.md lines of new notes, and the references of notes deleted there (diff/new-notes.ts). */
+  readonly newNotes: FolderDiff["newNotes"];
 }
 
 export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDoc> {
@@ -55,6 +60,13 @@ export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDo
     }
   }
   if (restore.length > 0) await st.store.write(d.file, restore);
+  const made = read.get(NOTES_FILE);
+  const notes = st.switches.notes === "edit" && st.switches.expressible.has("insert_note");
+  if (made !== undefined && notes && !lines.has(NOTES_FILE)) {
+    const r = readFolderFile(folderFile(NOTES_FILE, "", null), made.text);
+    lines.set(NOTES_FILE, r.lines);
+    parsed.push(...r.problems);
+  }
   const tracked = d.header.mode === "tracked";
   const diff = diffFolder(
     d.base,
@@ -75,5 +87,6 @@ export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDo
     problems: [...parsed, ...diff.problems],
     places: diff.places,
     keeps: diff.keeps,
+    newNotes: diff.newNotes,
   };
 }

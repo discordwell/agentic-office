@@ -21,6 +21,7 @@ import type {
   CommentOp,
   DocOp,
   FormatOp,
+  InsertNote,
   NewBlock,
   NewStory,
   SetLink,
@@ -196,8 +197,13 @@ function opWords(op: DocOp, receipt: Applied | undefined): string {
   if (op.op === "set_equation") return `equation ${op.equation} written: ${op.text}`;
   if (op.op === "set_properties") return propertiesLine(op) ?? op.op;
   if (op.op === "set_section") return sectionWords(op);
+  if (op.op === "insert_note") return noteWords(op);
   return WORDED.has(op.op) ? wordsOf(op as Worded) : op.op;
 }
+
+/** A new note as its receipt line says it: its kind, the words its mark follows, and its words. */
+const noteWords = (op: InsertNote): string =>
+  `${op.kind === "fn" ? "footnote" : "endnote"} added after "${shortWords(op.expect)}": "${op.blocks.map((b) => b.text ?? "").join(" ¶ ")}"`;
 
 /** The lines a decision changed as they read after it; `own`, one review's blocks of several (docx/reviews.ts). */
 export function decidedLines(
@@ -357,17 +363,27 @@ function insertedLines(
     (c.formats ?? []).find(
       (op): op is SetSection => op.op === "set_section" && op.anchor === `@${i}`,
     );
-  const lines = c.blocks.map((b, i): ChangeLine =>
+  // A new line's notes are told under it, each on a line of its own.
+  const noted = (i: number): ChangeLine[] =>
+    (c.formats ?? []).flatMap((op): ChangeLine[] =>
+      op.op === "insert_note" && op.anchor === `@${i}`
+        ? [{ k: "op", at: at(i), anchor: minted[i] ?? null, words: noteWords(op), landed: null }]
+        : [],
+    );
+  const each = c.blocks.map((b, i): ChangeLine[] =>
     b.section === undefined
-      ? newLineOf(f, c, k, i, minted)
-      : {
-          k: "op",
-          at: at(i),
-          anchor: minted[i] ?? null,
-          words: breakWords(b.section, at(i), set(i)),
-          landed: null,
-        },
+      ? [newLineOf(f, c, k, i, minted), ...noted(i)]
+      : [
+          {
+            k: "op",
+            at: at(i),
+            anchor: minted[i] ?? null,
+            words: breakWords(b.section, at(i), set(i)),
+            landed: null,
+          },
+        ],
   );
+  const lines = each.flat();
   // The end line's set_section, on the last section's first new block, is told on the end line, right after the break
   // that starts that section, so the receipt's count of a long insert's lines does not hide it.
   const ends = c.ends;
@@ -378,7 +394,7 @@ function insertedLines(
       : [{ k: "op", at: ends, anchor: minted[i] ?? null, words: sectionWords(op), landed: null }];
   });
   const last = c.blocks.map((b) => b.section !== undefined).lastIndexOf(true);
-  const cut = last < 0 ? lines.length : last + 1;
+  const cut = last < 0 ? lines.length : each.slice(0, last + 1).flat().length;
   return [...lines.slice(0, cut), ...end, ...lines.slice(cut)];
 }
 

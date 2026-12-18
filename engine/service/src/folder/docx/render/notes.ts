@@ -30,25 +30,35 @@ export interface Rendered {
 const isNoteRef = (t: TextBlock["inline"][number] | undefined, scope: StoryScope): boolean =>
   t?.t === "atom" && t.atom === "note_ref" && t.token.startsWith(`⟦${scope} `);
 
-/** notes.md: the footnotes, then the endnotes. */
+/**
+ * notes.md: the footnotes, then the endnotes, each kind in the order of its numbers, which is the body's: a note a save
+ * adds is last in its part (core/constructs/write-notes.ts) wherever its reference stands.
+ */
 export function renderNotes(blocks: readonly ProjectedBlock[], ctx: LineContext): Rendered {
   const lines: string[] = [];
   const at = new Map<AnchorId, LineAt>();
   const listed = new Set<never>();
   for (const scope of ["fn", "en"] as const) {
-    let mark = "0";
+    const notes: { mark: string; blocks: TextBlock[] }[] = [];
     for (const b of blocks) {
       if (b.scope !== scope || !("text" in b)) continue;
-      const [first, ...rest] = b.inline;
-      const own = isNoteRef(first, scope) && first?.t === "atom";
-      if (own) mark = atomText(first.token).slice(2, -1);
-      const meta = factsOf(b, ctx.styleMarks.get(b.anchor) ?? []);
-      const text = renderMarked(own ? rest : b.inline, ctx.styleMarks.get(b.anchor) ?? []);
-      const head = `${meta.length === 0 ? "" : `[${meta.join(" · ")}] `}[^${mark}]${own ? ":" : " "}`;
-      const content = minimalEscapes(`${head}${text}`, (c) => JSON.stringify(readNote(c)));
-      at.set(b.anchor, { file: "notes.md", line: lines.length + 1 });
-      lines.push(...anchoredLines(b.anchor, content), ...textAttach(b, listed));
+      const first = b.inline[0];
+      if (isNoteRef(first, scope) && first?.t === "atom")
+        notes.push({ mark: atomText(first.token).slice(2, -1), blocks: [] });
+      if (notes.length === 0) notes.push({ mark: "0", blocks: [] });
+      notes.at(-1)?.blocks.push(b);
     }
+    const number = (mark: string): number => Number.parseInt(mark.replace(/^e/u, ""), 10) || 0;
+    for (const { mark, blocks: own } of notes.sort((a, b) => number(a.mark) - number(b.mark)))
+      for (const [k, b] of own.entries()) {
+        const meta = factsOf(b, ctx.styleMarks.get(b.anchor) ?? []);
+        const words = k === 0 && mark !== "0" ? b.inline.slice(1) : b.inline;
+        const text = renderMarked(words, ctx.styleMarks.get(b.anchor) ?? []);
+        const head = `${meta.length === 0 ? "" : `[${meta.join(" · ")}] `}[^${mark}]${k === 0 && mark !== "0" ? ":" : " "}`;
+        const content = minimalEscapes(`${head}${text}`, (c) => JSON.stringify(readNote(c)));
+        at.set(b.anchor, { file: "notes.md", line: lines.length + 1 });
+        lines.push(...anchoredLines(b.anchor, content), ...textAttach(b, listed));
+      }
   }
   return { text: lines.map((l) => `${l}\n`).join(""), at };
 }

@@ -8,9 +8,20 @@ import type { ContentsShown } from "../../../core/index.ts";
 /** A long line's continuation lines (marks/scan.ts). */
 export const LINES_AO =
   "A line is a paragraph, heading, list item or table row after its {anchor}; a long one goes on in {anchor}+ lines, a new one has none.";
+/**
+ * A new note (diff/new-notes.ts): its mark in the body and its words in notes.md, said on notes.md's line where the
+ * folder has one (NOTE_HERE_AO), else of a notes.md the agent makes.
+ */
+export const NOTES_AO =
+  "A new note is [^N] after its words (N unused, [^eN] endnote) and a line [^N]: its words in a new notes.md.";
+export const NOTE_HERE_AO =
+  "; a new one is [^N] after its words (N unused, [^eN] endnote) and a line [^N]: its words here";
 /** A list's bullet, and a new list's numbers in the form its first line was written (diff/lists.ts typedForm). */
 export const LISTS_AO =
   "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; - a) text, or a) in place of its ⟨1.⟩, takes that form.";
+/** The objects line, a note's mark among them: leaving it out deletes the note (diff/text.ts, diff/new-notes.ts). */
+export const OBJECTS_AO =
+  "⟨…⟩ is computed: never type it. ⟦…⟧ is an object: never change it; leaving one or a [^1] out deletes it.";
 /**
  * ao's row lines show each cell paragraph as a line, its [Style], marker and ⟨label⟩ too (render/lines.ts partLead),
  * after a cell's first behind its {anchor}. An empty line between two tables' lines parts them (diff/apart.ts).
@@ -24,7 +35,7 @@ export const CELLS_AO =
  * An operation's words where the guide says the rest in a sentence of its own (styles.md's file properties line); null
  * where a sentence said under the same operation says it all: the marks line (format_runs), TAGS_AO (set_style),
  * SPACING_AO and OWN_LOOK_AO (set_paragraph), LISTS_AO (set_list), the form field and date lines wherever a line
- * shows a control (fill_slot), the section line (set_section).
+ * shows a control (fill_slot), the section line (set_section), NOTES_AO (insert_note).
  */
 export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   format_runs: null,
@@ -33,10 +44,11 @@ export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   set_list: null,
   fill_slot: null,
   set_section: null,
+  insert_note: null,
   set_properties: "set the file's properties and language",
 };
 export const TAGS_AO =
-  "A line takes the style named in [ ] at its start, as [Title]; a built-in one the file lacks is added.";
+  "A line takes the style named in [ ] at its start, as [Title], a built-in one added if missing.";
 /**
  * ao's styles.md shows and takes a style's font, size and colour (diff/styles.ts); its new words show as their line
  * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy). A table's rows are
@@ -46,7 +58,7 @@ export const TAGS_AO =
  * how it draws.
  */
 export const KEEP_LOOK_AO =
-  "Keep the look: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new section or row carries all its siblings carry.";
+  "Keep the look: a new line is like the nearest of its kind or the line [like {anchor}] names; a new section or row carries all its siblings carry.";
 /**
  * A new document made for another reader than its source's: the look's exception the guide allows. Said only while
  * the body holds no text (readme.ts), so a document being written reads it and no other guide pays for it. Space a
@@ -56,7 +68,7 @@ export const KEEP_LOOK_AO =
 export const NEW_DOC_AO =
   "A new document for another reader keeps its source's fonts and colours at a size that reader reads easily, body text 10 to 12 pt. Space only its first page needs, as room for a letterhead, is [N pt before] on its first line, not a margin. Past one page it keeps page numbers: cut a footer's words, not its ⟦field PAGE⟧.";
 export const SPACING_AO =
-  "Space paragraphs and draw dividers in styles.md, not with empty lines or typed characters; an empty line deleted takes its space.";
+  "Space paragraphs and draw dividers in styles.md, not by empty lines or typed characters.";
 /**
  * ao's lines show a paragraph's own look where it differs from its style's, its indent and tab stops, and a table's
  * column widths, each set there too. A long table kept whole moves to a new page whole and can leave much of a page

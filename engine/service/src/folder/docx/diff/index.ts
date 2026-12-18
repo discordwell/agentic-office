@@ -26,6 +26,7 @@ import { holdSources } from "./sources.ts";
 import { readLooks } from "./looks.ts";
 import { diffStyles, STYLES_FILE } from "./styles.ts";
 import { passNotes } from "./notes.ts";
+import { readNoteRefs, readNotes, unreferenced, type NotesRead } from "./new-notes.ts";
 import { quoteKinds, typeQuotes } from "./quotes.ts";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { TableKeep } from "./table-keep.ts";
@@ -53,6 +54,8 @@ export interface FolderDiff {
   readonly places: Places;
   /** The engine's keeps of the tables the changes change, which are no change of the agent's (table-keep.ts). */
   readonly keeps: readonly TableKeep[];
+  /** The notes.md lines of new notes, as "file:line", and the references of notes deleted there (new-notes.ts). */
+  readonly newNotes: Pick<NotesRead, "lines" | "dropped">;
 }
 
 /**
@@ -119,6 +122,8 @@ export function diffFolder(
   const spaced = base.files.some((f) => f.path === STYLES_FILE && f.writable === true);
   fence(view, now, out, new Set(spaced ? [STYLES_FILE] : []));
   const first = out.problems.length;
+  const notes = readNotes(view, now, sw.notes === "edit" && sw.expressible.has("insert_note"));
+  const used = new Set<string>();
   const elsewhere = heldAtoms(view, now);
   const quotes = sw.voice === "ao" ? quoteKinds(base) : null;
   const places = new Places();
@@ -135,11 +140,13 @@ export function diffFolder(
     const deleted = repairAnchors(view, seq, into);
     places.add(view, seq);
     if (quotes !== null) typeQuotes(view, seq, quotes, into);
+    readNoteRefs(seq, notes, used, into);
     walkSeq(view, seq, deleted, sw, elsewhere, into);
     diffAttach(view, seq, sw.expressible, into);
     if (sw.voice === "ao") keepCaptions(view, seq, into);
-    if (into !== out) passNotes(view, into, now, out);
+    if (into !== out) passNotes(view, into, now, out, notes.dropped);
   }
+  unreferenced(notes, used, out);
   holdSources(view, now, out);
   if (spaced) {
     const d = diffStyles(base, styles, restyled(out.result().changes));
@@ -149,7 +156,12 @@ export function diffFolder(
   for (const [p, a] of out.pinned) places.pinned.set(p, a);
   for (const ats of out.joined) places.join(ats);
   for (const [a, at] of out.follows) places.follow(a, at);
-  return { ...out.result(), places, keeps: out.keeps };
+  return {
+    ...out.result(),
+    places,
+    keeps: out.keeps,
+    newNotes: { lines: notes.lines, dropped: notes.dropped },
+  };
 }
 
 /** The blocks the body's changes delete, restyle or put in a list or out of one. */

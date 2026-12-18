@@ -1,5 +1,6 @@
 // A NotePlan written: the reference run right after the words, and the note last in its part, with an id above every
-// note id there. A package without the part gains one with Word's separators, its relationship and content type.
+// note id there. A package without the part gains one with Word's separators, its relationship and content type, and
+// the settings' note properties that name the separators.
 // In tracked mode the reference, the note's runs and its paragraph marks but the last are the turn's insertion:
 // Word cannot reject an inserted mark that ends a story (revisions/write/blocks.ts), and rejecting the reference
 // removes the note (revisions/write/notes.ts). A link in a note is related from the note part.
@@ -12,7 +13,14 @@ import {
   XML_DECLARATION,
 } from "../opc/index.ts";
 import { closeRevision, markRevision, openRevision, runContent } from "../revisions/write/xml.ts";
-import { NOTE_PARTS, noteIdsIn, noteStyles, related, type NotePartKind } from "../wml/index.ts";
+import {
+  namedPart,
+  NOTE_PARTS,
+  noteIdsIn,
+  related,
+  settingsWithNotes,
+  type NotePartKind,
+} from "../wml/index.ts";
 import { escapeAttribute } from "../xml/index.ts";
 import type { ConstructState, NotesWork } from "./host.ts";
 import type { NotePlan } from "./note.ts";
@@ -56,9 +64,9 @@ function noteXml(
   id: number,
   m: Markup,
 ): string {
-  const { ids, ctx, wdoc } = s.host;
+  const { ids, ctx } = s.host;
   const el = (local: string): string => m.w.el(local);
-  const styles = noteStyles(wdoc.sheet, work.kind);
+  const styles = plan.look;
   const linkPr = styledProps(m, hyperlinkStyle(s), null);
   const paras = plan.blocks.map((b, k) => {
     const last = k === plan.blocks.length - 1;
@@ -87,13 +95,12 @@ function freshNotesXml(k: NotePartKind, notes: string): string {
 export function writeNote(s: ConstructState, plan: NotePlan): void {
   const w = plan.words;
   const body = w.target.story.story.part;
-  const { ids, ctx, wdoc } = s.host;
+  const { ids, ctx } = s.host;
   const work = notesWork(s, plan.kind);
   const id = work.next++;
   s.laidOut(body, w.layout);
   const m = markupAt(w.n, w.para.at);
-  const styles = noteStyles(wdoc.sheet, work.kind);
-  const run = `<${m.w.el("r")}>${styledProps(m, styles.reference, "superscript")}${m.tag(work.kind.reference, [["w:id", String(id)]], true)}</${m.w.el("r")}>`;
+  const run = `<${m.w.el("r")}>${styledProps(m, plan.look.reference, "superscript")}${m.tag(work.kind.reference, [["w:id", String(id)]], true)}</${m.w.el("r")}>`;
   const joins = w.n.name[plan.at.parent] === "w:ins";
   const ref = joins
     ? run
@@ -139,19 +146,29 @@ function freshMarkup(): Markup {
   };
 }
 
-/** The notes parts' edits: appended to a part the package has, or a new part with its relationship. */
+/**
+ * The notes parts' edits: appended to a part the package has, or a new part with its relationship, and the settings'
+ * note properties naming its separators, as Word writes them.
+ */
 export function finishNotes(s: ConstructState): void {
-  const main = mainDocumentPart(s.host.state.doc);
+  const doc = s.host.state.doc;
+  const main = mainDocumentPart(doc);
+  const made: NotePartKind[] = [];
   for (const work of s.notes.values()) {
     const notes = work.xml.join("");
     if (work.exists) {
       s.host.part(work.part).splices.push(appendToRoot(s.host.part(work.part).n.t, notes));
       continue;
     }
+    made.push(work.kind);
     s.fresh.push({ part: work.part, text: freshNotesXml(work.kind, notes) });
     s.registry.push({
       source: main,
       fresh: [{ name: work.part, rel: work.kind.relType, type: work.kind.contentType }],
     });
   }
+  const settings = related(relationshipsOf(doc, main), "settings");
+  const n = made.length === 0 ? null : namedPart(doc, settings);
+  const text = n === null ? null : settingsWithNotes(n, made);
+  if (settings !== null && text !== null) s.fresh.push({ part: settings, text });
 }

@@ -36,6 +36,8 @@ export interface BuiltinStyle {
   readonly tblPr?: string;
   /** Other names a person calls it by: Word's interface calls "Normal Table" "Table Normal". */
   readonly aliases?: readonly string[];
+  /** Out of the style gallery until used, as Word writes its note styles: semiHidden and unhideWhenUsed. */
+  readonly hidden?: true;
 }
 
 const size = (half: number): string => `<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>`;
@@ -74,6 +76,8 @@ const character = (id: string, name: string, uiPriority: number, rPr: string): B
 });
 
 const QUOTE_INDENT = '<w:ind w:left="864" w:right="864"/><w:jc w:val="center"/>';
+const SINGLE = '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/>';
+const SUPERSCRIPT = '<w:vertAlign w:val="superscript"/>';
 const rule = (side: string): string =>
   `<w:${side} w:val="single" w:sz="4" w:space="10" w:color="auto"/>`;
 
@@ -162,6 +166,17 @@ export const BUILTIN_STYLES: readonly BuiltinStyle[] = [
   // A comment's text and its reference mark, which Word writes in these styles.
   paragraph("CommentText", "annotation text", 99, "", size(20), false),
   character("CommentReference", "annotation reference", 99, size(16)),
+  // A footnote's and an endnote's text and reference mark, as Word adds them with a document's first note.
+  ...(["Footnote", "Endnote"] as const).flatMap((kind): BuiltinStyle[] => [
+    {
+      ...paragraph(`${kind}Text`, `${kind.toLowerCase()} text`, 99, SINGLE, size(20), false),
+      hidden: true,
+    },
+    {
+      ...character(`${kind}Reference`, `${kind.toLowerCase()} reference`, 99, SUPERSCRIPT),
+      hidden: true,
+    },
+  ]),
   character("Strong", "Strong", 22, BOLD),
   character("Emphasis", "Emphasis", 20, ITALIC),
   character("SubtleEmphasis", "Subtle Emphasis", 19, ITALIC),
@@ -329,7 +344,9 @@ export function builtinXml(
   const fallback = table && s.id === "TableNormal" && normal === null ? ' w:default="1"' : "";
   // Word lists Table Grid in its gallery and hides Normal Table until used; a paragraph style is in the style gallery.
   const shown = !table
-    ? "<w:qFormat/>"
+    ? s.hidden === true
+      ? "<w:semiHidden/><w:unhideWhenUsed/>"
+      : "<w:qFormat/>"
     : s.uiPriority === 99
       ? "<w:semiHidden/><w:unhideWhenUsed/>"
       : "";

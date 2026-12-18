@@ -1,6 +1,7 @@
 // notes.md as a save reads it where a note's words may change (FolderSwitches.notes): a changed line is a text change
 // of its note's paragraph, as a body line's. A note goes with its reference, so a deleted note line is no change when
-// the body drops its [^n] too, and refused when the body keeps it; a new line is refused.
+// the body drops its [^n] too, or when every line of its note is deleted, which drops it (new-notes.ts); a deleted
+// later paragraph alone is refused. A new note's lines are read apart (new-notes.ts); any other new line is refused.
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
@@ -11,12 +12,12 @@ import { problem, type Refusal } from "./problems.ts";
 const KEPT: Refusal = {
   code: "not_expressible",
   capability: null,
-  said: "A note's line stays: change its words here, and delete a note by deleting its [^n] from the line in the body that holds it.",
+  said: "A note's later paragraph stays while its note does: change its words here, or delete all its note's lines to delete the note.",
 };
 const NEW: Refusal = {
   code: "not_expressible",
   capability: null,
-  said: "A new line here makes no note: a note's words go on its own line, and a new note is not written yet.",
+  said: "A new line here adds no paragraph to a note the document has. A new note is a line [^N]: its words, N a number no note has, with [^N] right after its words in the body.",
 };
 
 /** The note reference tokens the agent's lines outside notes.md still hold. */
@@ -34,15 +35,17 @@ function heldRefs(now: ReadonlyMap<string, readonly FolderLine[]>): Set<string> 
 
 /**
  * The notes group's changes, walked into `mine`, passed on to `out`: text and format changes as they are, a deleted
- * note's lines when the body no longer holds its reference, and a problem for every other deletion or new line.
+ * note's lines when the body no longer holds its reference or the note is `dropped` (all its lines deleted), and a
+ * problem for every other deletion or new line.
  */
 export function passNotes(
   view: BaseView,
   mine: Collect,
   now: ReadonlyMap<string, readonly FolderLine[]>,
   out: Collect,
+  dropped: ReadonlySet<string>,
 ): void {
-  const held = heldRefs(now);
+  const held = new Set([...heldRefs(now)].filter((r) => !dropped.has(r)));
   out.problems.push(...mine.problems);
   out.notes.push(...mine.notes);
   for (const [p, a] of mine.pinned) out.pinned.set(p, a);

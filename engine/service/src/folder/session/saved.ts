@@ -9,12 +9,14 @@ import {
   type TurnStatement,
 } from "@agentic-office/contracts";
 import type {
+  FolderBase,
   FolderNote,
   FolderProblem,
   LineAt,
   SaveResult,
 } from "@agentic-office/contracts/folder";
 import type { AnchorId, CallId } from "@agentic-office/types";
+import { NOTES_FILE } from "../docx/parse/file.ts";
 import { BUILT_FIELDS } from "../../session/kernel/built.ts";
 import { parseInput } from "../../session/kernel/input.ts";
 import { changedSinceLines } from "@agentic-office/contracts/view";
@@ -157,6 +159,12 @@ const keptLast = (read: ReadDoc): string[] =>
         ),
   );
 
+/** The rendering's notes.md lines of the notes this save added, whose agent's lines restored() leaves out. */
+const newNoteLines = (read: ReadDoc, rendered: FolderBase): AnchorId[] =>
+  [...rendered.blocks].flatMap(([a, b]) =>
+    b.at.file === NOTES_FILE && !read.doc.base.blocks.has(a) ? [a] : [],
+  );
+
 async function readBack(
   st: SessionState,
   docs: readonly ReadDoc[],
@@ -190,6 +198,7 @@ async function readBack(
           ...replacedTables(read),
           // A header the save made whose paragraph holds a line the agent wrote is read back as that line.
           ...sectionBlocks(a.receipts).filter((x) => !minted.includes(x)),
+          ...newNoteLines(read, rendered.base),
         ]),
         decided: decided.texts,
         blame,

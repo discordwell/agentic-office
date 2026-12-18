@@ -101,7 +101,7 @@ export function atomRefusal(
   if (typed !== undefined && atomKindOfToken(typed) === "note_ref")
     return says(
       typed,
-      "is not in the document here: a save cannot add a note yet. Write its words in the line itself, and say in your reply that the note is not added.",
+      `is no note of this document. A new note is ${atomText(typed)} right after its words in a body paragraph's line, not a table row's, and a line ${atomText(typed)}: its words in notes.md.`,
     );
   // A new page is a paragraph's look.
   if (typed !== undefined && atomKindOfToken(typed) === "page_break")

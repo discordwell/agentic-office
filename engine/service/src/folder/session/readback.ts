@@ -4,7 +4,8 @@
 // notes.md, as the core keys notes by id; and the marks of new words, which become marks_given notes. Look-alike
 // characters compare folded, as the save wrote them. A new line, and a moved line, takes the next anchor the core
 // minted. A line a decision changed is compared in text alone, the agent's with the decision's text before it and the
-// rendering's with its text after (decided.ts). Any other difference is the core's fault.
+// rendering's with its text after (decided.ts). A new note's notes.md line is left out on both sides (restored.ts,
+// saved.ts), and its reference compared by its kind. Any other difference is the core's fault.
 import type { InlineToken, Mark } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type {
@@ -399,7 +400,11 @@ export function readsAsFolder(
     anchorsFor(typed, new Set(lines.map((l) => l.anchor)), [...minted]),
     lines,
   );
-  const notes = { wrote: notesOf(before ?? rendered), now: notesOf(rendered) };
+  // A note new with this save is compared by its kind, as the agent's [^N] for it names no note of the base.
+  const notes = {
+    wrote: notesOf(before ?? rendered),
+    now: new Map([...notesOf(rendered)].filter(([, a]) => !isNew(a))),
+  };
   const styleIn = (base: FolderBase | null, l: Shown): string | null => {
     const b = base?.blocks.get(l.anchor as AnchorId)?.block;
     return b !== undefined && "style" in b ? b.style : null;

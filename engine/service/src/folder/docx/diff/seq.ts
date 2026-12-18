@@ -2,7 +2,7 @@
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderLine, FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
 import { atomText } from "@agentic-office/contracts/marks";
-import { nearestIssued, type AnchorId, type NewStory } from "@agentic-office/types";
+import { nearestIssued, type AnchorId, type InsertNote, type NewStory } from "@agentic-office/types";
 import { readFolderFile } from "./read.ts";
 import { END_LINE } from "../parse/line.ts";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
@@ -44,12 +44,16 @@ export interface Entry {
   relocated?: { readonly after: AnchorId | null; readonly before: AnchorId | null };
   /** A header-footer.md line of a header or footer its section draws none of, which the save makes (made.ts). */
   made?: NewPlace;
+  /** The new notes read off the line (new-notes.ts): each one's words it follows and its paragraphs. */
+  notes?: readonly NoteRef[];
 }
 /** A header or footer a save gives a section, from 1, as a new line's [section N · first-page header] names it. */
 export interface NewPlace {
   readonly section: number;
   readonly story: NewStory;
 }
+/** A new note's reference in a line: the words it goes after, as insert_note names words, and the note's paragraphs. */
+export type NoteRef = Pick<InsertNote, "kind" | "expect" | "occurrence" | "blocks">;
 export interface Seq {
   readonly group: string;
   readonly entries: Entry[];
