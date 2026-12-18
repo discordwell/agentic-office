@@ -29,9 +29,9 @@ it("reads a new slide's anchored lines as new pieces and keeps its title, table,
       "  alt: Crates of damsons from each farm",
       "  | Farm | Crates |",
       "  | Wyecombe | 31 |",
-      "  | Holloway End | 46 |",
+      "  | Hollowby End | 46 |",
       "notes {qq7003}:",
-      "Holloway End sent the most.",
+      "Hollowby End sent the most.",
       "",
     ].join("\n"),
   );
@@ -44,11 +44,11 @@ it("reads a new slide's anchored lines as new pieces and keeps its title, table,
     notWritten: /Not written/u.test(saved.text),
     title: lines.some((l) => /^\{[a-z0-9]+\} Damson crates by farm$/u.test(l)),
     table: / table 3 × 2 /u.test(slide),
-    rows: [/\} Farm \|/u, /\} Wyecombe \|/u, /\} Holloway End \|/u].map((re) =>
+    rows: [/\} Farm \|/u, /\} Wyecombe \|/u, /\} Hollowby End \|/u].map((re) =>
       re.test(slide),
     ),
     alt: lines.includes("alt: Crates of damsons from each farm"),
-    notes: lines.some((l) => /^\{[a-z0-9]+\} Holloway End sent the most\.$/u.test(l)),
+    notes: lines.some((l) => /^\{[a-z0-9]+\} Hollowby End sent the most\.$/u.test(l)),
     empty: /empty placeholder/u.test(slide),
     files: slideFiles(file).length,
   }).toEqual({
@@ -73,10 +73,10 @@ it("writes the alt text of a new slide's table written with no anchors", async (
       '# slide · layout "Title and Content"',
       "title: Pear boxes by week",
       "content:",
-      "  | Week | Boxes |",
+      "  | Week | Trays |",
       "  | First | 12 |",
       "  | Second | 19 |",
-      "  alt: Boxes of pears packed each week",
+      "  alt: Trays of pears packed each week",
       "",
     ].join("\n"),
   );
@@ -85,6 +85,6 @@ it("writes the alt text of a new slide's table written with no anchors", async (
   expect({
     exit: saved.exit,
     notWritten: /Not written/u.test(saved.text),
-    alt: lines.includes("alt: Boxes of pears packed each week"),
+    alt: lines.includes("alt: Trays of pears packed each week"),
   }).toEqual({ exit: 0, notWritten: false, alt: true });
 });

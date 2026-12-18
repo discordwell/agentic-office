@@ -18,7 +18,7 @@ const SLIDE = [
   "  | Maker | Kind | Kites |",
   "  | Bryn Talwar | Box | 140 |",
   "  | Maren Fenn | Delta | 95 |",
-  "  | Kasim Rowe | Sled | 72 |",
+  "  | Kasim Rove | Sled | 72 |",
   "  | Neve Allard | Box | 51 |",
   "  | Tobin Hale | Delta | 33 |",
   "  | Total |  | 391 |",
@@ -90,10 +90,10 @@ it("names row deletions written and cells with another table's anchor not writte
     rowsWritten: [true, true, true],
     renamed: true,
     cellsNotWritten: 3,
-    file: ["Kasim Rowe | Sled | 72", "Neve Allard | Box | 51", "Tobin Hale | Delta | 33"],
+    file: ["Kasim Rove | Sled | 72", "Neve Allard | Box | 51", "Tobin Hale | Delta | 33"],
     folderRows: [
       "  | Maker | Cost | Kites |",
-      expect.stringMatching(/^ {2}\| Kasim Rowe \| £\d+ \| 72 \|$/u),
+      expect.stringMatching(/^ {2}\| Kasim Rove \| £\d+ \| 72 \|$/u),
       expect.stringMatching(/^ {2}\| Neve Allard \| £\d+ \| 51 \|$/u),
       expect.stringMatching(/^ {2}\| Tobin Hale \| £\d+ \| 33 \|$/u),
     ],
@@ -117,7 +117,7 @@ it("writes a cell's words written with no anchor in its row's place", async () =
   rewrite(file, (lines) =>
     lines
       .map((l) => l.replace(/\| \{[a-z0-9]+\} Sled \|/u, "| £9 |"))
-      .map((l) => l.replace(/^ {2}\| \{[a-z0-9]+\} Tobin Hale \|/u, "  | Tobin Hale-Ruiz |")),
+      .map((l) => l.replace(/^ {2}\| \{[a-z0-9]+\} Tobin Hale \|/u, "  | Tobin Hale-Ruse |")),
   );
   const saved = await ao("save", file);
   expect({
@@ -128,7 +128,7 @@ it("writes a cell's words written with no anchor in its row's place", async () =
   }).toEqual({
     exit: 0,
     not: [],
-    rows: ["Kasim Rowe | £9 | 72", "Tobin Hale-Ruiz | Delta | 33"],
+    rows: ["Kasim Rove | £9 | 72", "Tobin Hale-Ruse | Delta | 33"],
     again: expect.stringMatching(/Nothing to save/u),
   });
 });
