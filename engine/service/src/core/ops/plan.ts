@@ -126,9 +126,13 @@ function overlap(plans: readonly Plan[]): RefusalReason | null {
       const prior = seen.get(t.anchor);
       // Two tables one content control holds, refit under its anchor (section-tables.ts), are two places.
       const apart = prior?.table !== undefined && t.table !== undefined && prior.table !== t.table;
+      // A table a set_section refits is written with the section, under its op, even where the section's anchor
+      // names that table, as for a new file's first table that replaces its only paragraph.
+      const own = p.k === "tablefmt" && prior?.index === p.index;
       const clash =
         prior !== undefined &&
         !apart &&
+        !own &&
         (prior.regions === null ||
           t.regions === null ||
           prior.regions.some((a) => t.regions?.some((b) => overlapping(a, b))));
