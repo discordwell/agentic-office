@@ -4,7 +4,7 @@ import type { ApplyContext, OpEffect } from "@agentic-office/contracts";
 import type { AnchorId, OpId, PartName } from "@agentic-office/types";
 import type { ConstructState } from "../constructs/index.ts";
 import type { RevisionIds } from "../revisions/write/index.ts";
-import type { Named, WDoc } from "../wml/index.ts";
+import { child, type Named, type WDoc } from "../wml/index.ts";
 import type { XmlSplice } from "../xml/index.ts";
 
 export type Mutable<T> = {
@@ -41,10 +41,23 @@ export function partOf(
   return p;
 }
 
+/**
+ * Asks for paragraph `p`'s mark to be marked `tag`, once. A mark that already carries one keeps it, as the cell
+ * paragraph of a table or row this save inserted, tracked, does when a paragraph goes after it: a paragraph mark's
+ * properties hold one w:ins and one w:del at most (ECMA-376 CT_ParaRPr).
+ */
 export function markFor(w: Writer, part: PartName, p: number, tag: "ins" | "del", op: OpId): void {
+  const n = w.parts.get(part)?.n;
+  if (n !== undefined && markHas(n, p, `w:${tag}`)) return;
   const byPara = w.marks.get(part) ?? new Map<number, { tag: "ins" | "del"; op: OpId }[]>();
   w.marks.set(part, byPara);
   const tags = byPara.get(p) ?? [];
   if (!tags.some((x) => x.tag === tag)) tags.push({ tag, op });
   byPara.set(p, tags);
+}
+
+function markHas(n: Named, p: number, name: string): boolean {
+  const pPr = child(n, p, "w:pPr");
+  const rPr = pPr < 0 ? -1 : child(n, pPr, "w:rPr");
+  return rPr >= 0 && child(n, rPr, name) >= 0;
 }
