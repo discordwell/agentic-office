@@ -117,7 +117,8 @@ export function withSettings(fresh: string, mine: string, lines: readonly number
  * fresh line with its anchor (a piece's line laid onto it, kept-line.ts, against `base`, the file the folder showed),
  * any other after the fresh line holding the anchor nearest above it in the agent's file, a run of lines in their
  * order. With `made`, the agent's file was a new slide's, whose lines hold no anchor but a new piece's the save
- * made: its other runs go after the slide's pieces, before its notes, in the form of the slide its add made.
+ * made: a run in the block of such a piece, or under a placeholder the slide's add filled, goes with that piece;
+ * the others after the slide's pieces, before its notes, in the form of the slide its add made.
  */
 export function withKept(
   fresh: string,
@@ -137,15 +138,16 @@ export function withKept(
     if (last !== undefined && last.first + last.lines.length === n) last.lines.push(l);
     else runs.push({ first: n, lines: [l] });
   }
+  const anchored = made ? placesAnchored(out, agent) : agent;
   for (const run of runs) {
-    if (made && !madeBlock(out, agent, run.first)) {
+    if (made && !withPiece(out, agent, anchored, run.first)) {
       const notes = out.findIndex((x) => /^notes\b/u.test(x));
       out.splice(notes < 0 ? out.length : notes, 0, ...asMade(run.lines));
       continue;
     }
     let after = -1;
     for (const [i, l] of run.lines.entries())
-      after = placeKept(out, agent, shown, run.first + i, l, after);
+      after = placeKept(out, anchored, shown, run.first + i, l, after);
   }
   return `${out.join("\n")}\n`;
 }
@@ -161,23 +163,60 @@ function anchorsOf(l: string): string[] {
 const shares = (anchors: readonly string[], l: string): boolean =>
   anchorsOf(l).some((x) => anchors.includes(x));
 
+/** The index of the line that heads agent's line n's block: the last line at the left edge at or above it. */
+function headAt(agent: readonly string[], n: number): number {
+  for (let k = n - 1; k >= 0; k--) {
+    const l = agent[k] ?? "";
+    if (l.trim() !== "" && !/^\s/u.test(l)) return k;
+  }
+  return -1;
+}
+
 /**
- * Whether agent's line n is in the block of a piece the new layout holds: on a new slide's file, a new piece the save
- * made, whose line carries its anchor (new-piece.ts), and whose lines go with it.
+ * A new slide's file with each placeholder's line (`content: chart column`) given the anchor of the placeholder the
+ * slide's add filled, as the new layout names it.
  */
-function madeBlock(out: readonly string[], agent: readonly string[], n: number): boolean {
-  const head = agent
-    .slice(0, n)
-    .reverse()
-    .find((l) => l.trim() !== "" && !/^\s/u.test(l));
-  const a = head === undefined ? [] : anchorsOf(head);
-  return a.length > 0 && out.some((x) => shares(a, x));
+function placesAnchored(out: readonly string[], agent: readonly string[]): string[] {
+  return agent.map((l) => {
+    const name = /^([A-Za-z][\w ]*):(?: |$)/u.exec(l)?.[1];
+    const line = new RegExp(`^\\{[a-z0-9]+\\} ${name ?? ""}(?: · |:|$)`, "u");
+    const a = name === undefined ? [] : anchorsOf(out.find((x) => line.test(x)) ?? "");
+    return a.length === 0 ? l : `{${a[0] ?? ""}} ${l}`;
+  });
+}
+
+/**
+ * Whether agent's line n, on a new slide's file, goes with the piece the new layout holds of its block: a new piece
+ * the save made, whose line carries its anchor (new-piece.ts), or, for a line under it, a placeholder the slide's add
+ * filled. A placeholder's own line not written goes as a new piece's, in the form of the slide its add made.
+ */
+function withPiece(
+  out: readonly string[],
+  agent: readonly string[],
+  anchored: readonly string[],
+  n: number,
+): boolean {
+  const k = headAt(agent, n);
+  const a = k < 0 ? [] : anchorsOf(anchored[k] ?? "");
+  if (a.length === 0 || !out.some((x) => shares(a, x))) return false;
+  return k < n - 1 || anchorsOf(agent[k] ?? "").length > 0;
+}
+
+/** A line under a piece that sets one thing of it, which the piece's block holds once, unanchored. */
+const KEYED =
+  /^\s+(series "[^"]*"|label "[^"]*" \d+|title|categories|legend|text size|number format|value axis|alt|alt title|(?:category|value|date|series) axis title|stacked|100% stacked)(?=:|$| ·)/u;
+
+/** What a line under a piece sets: a chart's `series "Name"`, `legend` or stacking, an `alt:`; null for words. */
+function keyOf(l: string): string | null {
+  const m = KEYED.exec(l)?.[1];
+  return m === undefined ? null : m.endsWith("stacked") ? "stacked" : m;
 }
 
 /**
  * Agent's line n put back: in place of the fresh line with its anchor (-1), laid onto it against the line `shown` holds
- * with that anchor, a row's in place of the row that shares a cell's, else just after `after`, where the line above it
- * in its run went, else after the fresh line holding the anchor nearest above it; where it went.
+ * with that anchor, a row's in place of the row that shares a cell's; a line that sets one thing of the piece above it
+ * in place of the fresh line that sets it; else just after `after`, where the line above it in its run went, else after
+ * the fresh line holding the anchor nearest above it and the lines under that; where it went.
  */
 function placeKept(
   out: string[],
@@ -194,10 +233,6 @@ function placeKept(
     out[at] = keptPieceLine(was, l, out[at] ?? "");
     return -1;
   }
-  if (after >= 0) {
-    out.splice(after + 1, 0, l);
-    return after + 1;
-  }
   const above = agent
     .slice(0, n - 1)
     .reverse()
@@ -208,6 +243,16 @@ function placeKept(
   const depth = (s: string): number => s.length - s.trimStart().length;
   while (above !== undefined && end < out.length && depth(out[end] ?? "") > depth(out[k] ?? ""))
     end++;
+  const key = above === undefined ? null : keyOf(l);
+  const same = key === null ? -1 : out.findIndex((x, i) => i > k && i < end && keyOf(x) === key);
+  if (same >= 0) {
+    out[same] = l;
+    return same;
+  }
+  if (after >= 0) {
+    out.splice(after + 1, 0, l);
+    return after + 1;
+  }
   out.splice(end, 0, l);
   return end;
 }

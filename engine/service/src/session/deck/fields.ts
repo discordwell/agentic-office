@@ -73,6 +73,7 @@ export const DECK_FIELDS: FieldTable = {
       "at",
       "widths",
       "size",
+      "alt",
       "addRow",
       "addColumn",
       "deleteRow",

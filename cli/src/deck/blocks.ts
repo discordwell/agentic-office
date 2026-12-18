@@ -2,17 +2,10 @@
 // (deck.chart add), a picture from an image file beside the deck (deck.picture add) and a block of composed pieces
 // (deck.shapes), on a slide that exists or on a new slide once it is added. Each maps to the typed tool's own wire
 // form.
-import {
-  formatsOf,
-  plainOf,
-  type ChartNode,
-  type ItemNode,
-  type PieceNode,
-} from "@agentic-office/service/ao/deck";
-import { formatKind } from "@agentic-office/service/core/sml";
+import { plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { TEXT_SIZE, WIDTHS } from "./departs.ts";
-import { valueOf } from "./diff-chart.ts";
+import { newChart } from "./new-chart.ts";
 import { boxSize, pieceKey } from "./new-piece.ts";
 
 /** Where the blocks go: a slide's anchor, or a new slide's file whose anchor the slide's add gives. */
@@ -21,84 +14,6 @@ export interface BlockCtx {
   readonly slide: string;
   /** The new slide's file the slide anchor stands for, or null on a slide that exists. */
   readonly after: string | null;
-}
-
-const KINDS = ["bar", "column", "line", "pie"] as const;
-
-/**
- * A new chart's kind, title, categories, series, number format and stacking from its lines, or why they cannot be
- * written. With
- * no `number format:` line, the engine takes one from the chart's words, and a value's `%` is a hundredth.
- */
-export function chartFill(
-  label: string,
-  c: ChartNode | null,
-): { readonly fill: Record<string, unknown> } | { readonly why: string } {
-  const kind = KINDS.find((k) => new RegExp(`\\b${k}\\b`, "u").test(label));
-  if (kind === undefined)
-    return {
-      why: "a new chart names its kind: `chart column`, `chart bar`, `chart line` or `chart pie`",
-    };
-  if (c?.categories == null || c.series.length === 0)
-    return { why: 'a new chart needs a `categories:` line and at least one `series "Name":` line' };
-  const format = c.numberFormat === null ? null : formatsOf(c.numberFormat.text);
-  if (format !== null && (format.own === "" || format.parts.length > 0))
-    return {
-      why: "a new chart takes one number format: write one code, as `number format: #,##0`",
-    };
-  const pct = format === null || formatKind(format.own) === "percent";
-  const series: { name: string; values: (number | null)[] }[] = [];
-  for (const s of c.series) {
-    const values = s.values.map((v) => valueOf(v, pct));
-    const bad = values.findIndex((v) => v === undefined);
-    if (bad >= 0) return { why: `${q(s.values[bad] ?? "")} in series "${s.name}" is not a number` };
-    series.push({ name: plainOf(s.name), values: values.map((v) => v ?? null) });
-  }
-  return {
-    fill: {
-      chart: kind,
-      ...(c.title === null || c.title.text === "" ? {} : { title: plainOf(c.title.text) }),
-      categories: c.categories.list.map(plainOf),
-      series,
-      ...(format === null ? {} : { numberFormat: format.own }),
-      ...(c.stack === null ? {} : { stack: c.stack.stack }),
-    },
-  };
-}
-
-/** Why a new piece's `alt:` line waits, where the save that makes it takes none. */
-export const LATER_ALT =
-  "the save that makes this piece takes no alt text for it: once it is made, write the words on its own alt: line and save again";
-
-/** The lines under a new chart that no save writes, each named with why; its title, data and alt text are written. */
-export function chartUnsent(file: string, c: ChartNode | null, problems: Problem[]): void {
-  const named = (line: number, why: string): void => {
-    problems.push({ at: { file, line }, why });
-  };
-  for (const a of c?.axes ?? [])
-    named(a.line, "a new chart is made with no axis titles, and a save adds none to a chart");
-  for (const l of c?.labels ?? [])
-    named(l.line, "a new chart's data labels show its values; a save gives a label no words");
-  if (c?.legend != null)
-    named(
-      c.legend.line,
-      "a save sets no chart's legend: a new chart's legend is its look's, which its line shows after the save",
-    );
-  const later =
-    "a new chart is made in the deck's look: once it is made, change this on its line and save again";
-  if (c?.sizes != null) named(c.sizes.line, later);
-  // A series line's values are the chart's data, which the save writes: only its colour waits.
-  for (const s of c?.series ?? [])
-    if (s.colour !== null)
-      named(
-        s.line,
-        "its values are written, its colour not: a new chart is made in the deck's look: once it is made, write the colour on this line again and save",
-      );
-  if (c?.valueAxis != null)
-    named(
-      c.valueAxis.line,
-      "a new chart is made with its value axis as the application sets it: once it is made, write this line under it and save again",
-    );
 }
 
 const field = (it: ItemNode, key: string): string | undefined =>
@@ -311,29 +226,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
       ),
     ];
   }
-  if (p.kind === "chart") {
-    const f = chartFill(p.label, p.chart);
-    if ("why" in f) {
-      problems.push({ at, why: f.why });
-      return [];
-    }
-    chartUnsent(c.file, p.chart, problems);
-    const { chart, ...rest } = f.fill;
-    // With no box the engine takes the slide's empty content placeholder, else where its layout has one.
-    const place = box ?? {};
-    const alt = p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) };
-    return [
-      change(
-        at,
-        `a ${String(chart)} chart added`,
-        "deck.chart",
-        { add: chart, slide: c.slide, ...place, ...rest, ...alt },
-        [c.slide],
-        c.slide,
-        c.after,
-      ),
-    ];
-  }
+  if (p.kind === "chart") return newChart(c, at, p, box, problems);
   if (p.kind === "picture") return pictureChange(c, p, box, problems);
   problems.push({
     at,

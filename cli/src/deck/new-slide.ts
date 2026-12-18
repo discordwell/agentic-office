@@ -3,7 +3,8 @@
 // gives the slide its anchor.
 import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { blockLines, chartFill, chartUnsent, LATER_ALT, newBlocks, shapesOp } from "./blocks.ts";
+import { blockLines, newBlocks, shapesOp } from "./blocks.ts";
+import { chartFill, chartUnsent, LATER_ALT } from "./new-chart.ts";
 
 /** What stands for a new slide's anchor in a follow-up op until its add has run. */
 export const newToken = (file: string): string => `@new:${file}`;
