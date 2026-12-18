@@ -11,9 +11,12 @@ export const LINES_AO =
 /** A list's bullet, and a new list's numbers in the form its first line was written (diff/lists.ts typedForm). */
 export const LISTS_AO =
   "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; - a) text, or a) in place of its ⟨1.⟩, takes that form.";
-/** ao's row lines show each cell paragraph after a cell's first behind its {anchor}. */
+/**
+ * ao's row lines show each cell paragraph as a line, its [Style], marker and ⟨label⟩ too (render/lines.ts partLead),
+ * after a cell's first behind its {anchor}.
+ */
 export const TABLES_AO =
-  "A row line is | cell | cell |, ¶ between a cell's paragraphs, each after the first behind its {anchor}. New row lines where no table is make one; the save adds its ⟦table⟧ line.";
+  "A row line is | cell | cell |; a cell holds lines, ¶ between, each but the first behind its {anchor}. Row lines where no table is make one; the save adds its ⟦table⟧ line.";
 /** A table cell's fill and vertical merge (render/lines.ts, diff/cell-looks.ts); said where the document has a table. */
 export const CELLS_AO =
   "A cell's [shaded RRGGBB] is its fill; ⟨merged above⟩ joins the cell above, | | splits it if asked.";
@@ -63,10 +66,11 @@ export const OWN_LOOK_AO =
   "A paragraph's own look is in its line's [ ]: [indent N pt · hanging N pt · tabs N pt right dotted]; a table's line takes its style and [kept on one page (past five rows, last rows kept) · rows not split · cells N pt after · widths N pt, N pt].";
 /**
  * A table cut and pasted is saved as a new table like the old one (diff/replace.ts); a moved paragraph's new block
- * copies the old one's own look (NewBlock.copy).
+ * copies the old one's own look (NewBlock.copy), in a cell too (diff/cell-made.ts); a moved row is a new row like it
+ * (diff/row-new.ts).
  */
 export const MOVES_AO =
-  "To move a paragraph or a table, cut its lines, ⟦table⟧ line and anchors too, and paste them where it goes.";
+  "To move a line or table, cut its lines, ⟦table⟧ line and anchors too, and paste them where it goes, a cell too.";
 /**
  * Restructuring, and a length met by cutting what matters least, the look kept. Pages are as LibreOffice lays them
  * out, and Word sets the same text a little longer, so a page count or number in a reply is not exact. A fault ao
