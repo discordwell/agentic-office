@@ -3,7 +3,7 @@
 // as it settles it and said, and what the file or notes point to is written as the model's reading and said, so the
 // file never contradicts itself and goes out finished, with no placeholder or empty field but a signer's lines; a
 // number and its unit the model writes are joined by a no-break space, so no
-// line parts them, and the file's own stay as written; a card's words that do not fit stay on slides, as fewer words,
+// line parts them, and the file's own stay as written; a hyphen no line end may split is a no-break hyphen; a card's words that do not fit stay on slides, as fewer words,
 // two slides or a table, the notes holding what the presenter says; and a chart's categories and labels are the
 // source's. In a workbook, what a reader must see to trust a figure is text on the sheet, since a cell's note does not
 // print. Read from the guides of new files, as `ao new` lays them out.
@@ -61,6 +61,12 @@ describe("the Word guide", () => {
   it("joins a number and unit the model writes with ⍽, not the file's own", async () => {
     expect(await guide("Memo.docx")).toMatch(
       /for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own/u,
+    );
+  });
+
+  it("names the no-break hyphen for a hyphen no line end may split, with a name and a number in words", async () => {
+    expect(await guide("Memo.docx")).toMatch(
+      /\u2011 \(U\+2011\) for a hyphen no line end may split: Lee\u2011Hart, forty\u2011two/u,
     );
   });
 });

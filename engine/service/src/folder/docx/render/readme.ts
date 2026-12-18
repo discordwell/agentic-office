@@ -113,11 +113,12 @@ const SIGNS = [LINES, MARKS, OBJECTS];
 /**
  * ao's marks line also says that a sign the document's own words hold shows after a backslash (marks/scan.ts), and
  * that a number and its unit the agent writes are joined by a no-break space, so a line never ends between them; the
- * author's own spacing is theirs.
+ * author's own spacing is theirs. A hyphen that no line end may split (a name's, a number's in words) is U+2011, which
+ * a save writes as Word's no-break hyphen (core/revisions/write/xml.ts).
  */
 const SIGNS_AO = [
   LINES_AO,
-  `${MARKS.replace(" [^1] footnote ·", "")}, for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own · \\* or \\[ a sign as text`,
+  `${MARKS.replace(" [^1] footnote ·", "")}, for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own; ‑ (U+2011) for a hyphen no line end may split: Lee‑Hart, forty‑two · \\* or \\[ a sign as text`,
   OBJECTS_AO,
 ];
 /** Told where a field's token shows its code (projection/field-code.ts), and how a save copies one where it can. */
