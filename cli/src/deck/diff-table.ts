@@ -16,6 +16,9 @@ function namer(cells: readonly CellNode[]): CellNode | undefined {
   return cells.find((c) => c.anchor !== null && c.text.trim() !== "") ?? cells[0];
 }
 
+/** A cell's words as a row or column op's expect names them: its paragraphs' (` ¶ ` parts them on its line). */
+const wordsOf = (cell: CellNode): string => cell.text.split(" ¶ ").join(" ");
+
 /** The column every row gained (a cell with no anchor at one index) or lost; null when the rows say neither. */
 function columnChange(
   base: readonly RowNode[],
@@ -169,7 +172,7 @@ function columnOps(
         at,
         `column ${col.del + 1} deleted`,
         "deck.table",
-        { deleteColumn: cell.anchor, expect: cell.text },
+        { deleteColumn: cell.anchor, expect: wordsOf(cell) },
         [cell.anchor],
         c.slide,
       ),
@@ -186,7 +189,7 @@ function columnOps(
       at,
       `column added ${where} {${beside.anchor}}: ${q(cells.join(" / "))}`,
       "deck.table",
-      { addColumn: cells, [where]: beside.anchor, expect: beside.text },
+      { addColumn: cells, [where]: beside.anchor, expect: wordsOf(beside) },
       [beside.anchor],
       c.slide,
     ),
@@ -211,7 +214,7 @@ function rowOps(
         { file: c.file, line: r.line },
         `row deleted: ${q(r.cells.map((x) => x.text).join(" | "))}`,
         "deck.table",
-        { deleteRow: cell.anchor, expect: cell.text },
+        { deleteRow: cell.anchor, expect: wordsOf(cell) },
         [cell.anchor],
         c.slide,
       ),
@@ -234,7 +237,7 @@ function rowOps(
       { file: c.file, line: r.line },
       `row added: ${q(cells.join(" | "))}`,
       "deck.table",
-      { addRow: cells, [where]: ref.anchor, expect: ref.text },
+      { addRow: cells, [where]: ref.anchor, expect: wordsOf(ref) },
       [ref.anchor],
       c.slide,
     );

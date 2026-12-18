@@ -38,9 +38,13 @@ function cellsOf(base: PieceNode, key: string, named: ReadonlySet<string>): Cell
   return cells.flatMap((c) =>
     c.anchor === null || (row === null ? `{${c.anchor}}` !== key : named.has(`{${c.anchor}}`))
       ? []
-      : [{ anchor: c.anchor, expect: plainOf(c.text.split("↵")[0] ?? "") }],
+      : [{ anchor: c.anchor, expect: wordsOf(c.text) }],
   );
 }
+
+/** A cell's words a target's expect names: its first paragraph's (` ¶ ` parts them on its line), to a line break. */
+const wordsOf = (text: string): string =>
+  plainOf((text.split(" ¶ ")[0] ?? "").split("↵")[0] ?? "");
 
 interface CellRef {
   readonly anchor: string;
