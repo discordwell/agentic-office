@@ -14,16 +14,14 @@ import type {
   TextBlock,
   ViewContext,
 } from "@agentic-office/contracts";
-import type { AnchorId, StoryScope, TabStop } from "@agentic-office/types";
+import type { AnchorId, StoryScope } from "@agentic-office/types";
 import type { FieldSpan, OwnPages, Pointing } from "@agentic-office/contracts/folder";
-import { paraLookWords, type EquationPart } from "@agentic-office/contracts/marks";
+import type { EquationPart } from "@agentic-office/contracts/marks";
 import {
-  attr,
   borderOf,
   bordersText,
   cellFill,
   child,
-  children,
   effectiveProps,
   contentsShown,
   fileProperties,
@@ -49,7 +47,8 @@ import { dateForms, type DateForm } from "../../../core/constructs/index.ts";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
 import { equationShapes } from "./equations.ts";
-import { alignOf, ownAlignWord, ownLookWords, type SpacingLook } from "./look-words.ts";
+import { alignOf, type SpacingLook } from "./look-words.ts";
+import { indentWords, ownLooksInto } from "./own-para.ts";
 import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
 import { shownLanguages } from "./properties.ts";
@@ -122,69 +121,6 @@ export interface FolderSource {
    * a section one (render.ts noParts). The session sets it, which alone reads the policy.
    */
   readonly partsOpen?: boolean;
-}
-
-const pt = (twips: number | undefined): number | undefined =>
-  twips === undefined ? undefined : twips / 20;
-
-/** An indent in twips as look words: indent 35.45 pt · hanging 35.45 pt. */
-const indentWords = (twips: { readonly left?: number; readonly first?: number } | null): string[] =>
-  paraLookWords(
-    twips === null ? null : { left: pt(twips.left) ?? 0, first: pt(twips.first) ?? 0 },
-    [],
-  );
-
-/** A paragraph's own indent and tab stops as look words; none for a list item, whose list sets its indent. */
-function ownParaWords(n: Named, para: WPara): string[] {
-  if (para.numPr !== null) return [];
-  const own = para.para;
-  const tabs = child(n, child(n, para.at, "w:pPr"), "w:tabs");
-  const stops = (tabs < 0 ? [] : children(n, tabs)).flatMap((t) => {
-    const val = attr(n, t, "w", "val");
-    const leader = attr(n, t, "w", "leader");
-    if (val === "clear" || n.name[t] !== "w:tab") return [];
-    const align = ["center", "right", "decimal", "bar"].find(
-      (a) => a === val || (a === "right" && val === "end"),
-    );
-    const lead = ["dot", "hyphen", "underscore", "heavy", "middleDot"].find((l) => l === leader);
-    return [
-      {
-        pos: Number(attr(n, t, "w", "pos") ?? 0) / 20,
-        ...(align === undefined ? {} : { align: align as NonNullable<TabStop["align"]> }),
-        ...(lead === undefined ? {} : { leader: lead as NonNullable<TabStop["leader"]> }),
-      },
-    ];
-  });
-  const indent = Object.fromEntries(
-    (["left", "right", "first"] as const).flatMap((k) => {
-      const v = pt(own[k]);
-      return v === undefined ? [] : [[k, v]];
-    }),
-  );
-  return paraLookWords(indent, stops);
-}
-
-/**
- * A text block's own indent and tab words into `into`, where faces show; with its style's look, a body line's
- * own spacing, alignment, border and fill words too, and a cell paragraph's own alignment where its style gives another,
- * the one of them a cell's [ ] takes (parse/line.ts).
- */
-function ownLooksInto(
-  into: Map<AnchorId, readonly string[]>,
-  anchor: AnchorId,
-  named: Named | undefined,
-  para: WPara,
-  style: StyleLook | { readonly cellAlign: string },
-): void {
-  const own: (string | null)[] =
-    "cellAlign" in style
-      ? [ownAlignWord(para.para, style.cellAlign)]
-      : ownLookWords(para.para, style);
-  const words = [
-    ...(named === undefined ? [] : ownParaWords(named, para)),
-    ...own.filter((w): w is string => w !== null),
-  ];
-  if (words.length > 0) into.set(anchor, words);
 }
 
 /** Every story of the draft read whole, as doc.read would read it with no window and grid on. */
