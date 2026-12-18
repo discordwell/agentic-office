@@ -57,9 +57,9 @@ const freshMark = (n: Named, el: number, fresh: ReadonlySet<string>): boolean =>
   return (MARKS.has(name) && fresh.has(id)) || (BOOKMARKS.has(name) && fresh.has(`bookmark ${id}`));
 };
 
-const attributes = (n: Named, el: number): string =>
+const attributes = (n: Named, el: number, id = true): string =>
   attributesOf(n.t, el)
-    .filter((a) => !a.name.startsWith("xmlns"))
+    .filter((a) => !a.name.startsWith("xmlns") && (id || !a.name.endsWith(":id")))
     .map((a) => `${a.name}=${decodeAttribute(a.raw)}`)
     .sort()
     .join(" ");
@@ -132,6 +132,10 @@ function runContent(n: Named, run: number, fresh: ReadonlySet<string>): string {
       const name = n.name[c] ?? "";
       if (name === "w:t" || name === "w:delText") return text(n, c);
       if (name === "w:instrText" || name === "w:delInstrText") return `⟨${text(n, c)}⟩`;
+      // A note's ids go in reference order when a note comes or goes (wml/note-parts.ts idsInOrder): the text check
+      // compares the note each reference names.
+      if (name === "w:footnoteReference" || name === "w:endnoteReference")
+        return `<${name} ${attributes(n, c, false)}/>`;
       return canonical(n, c);
     })
     .join("");

@@ -10,13 +10,12 @@ import type {
   RenumberedNote,
 } from "@agentic-office/contracts";
 import type { AnchorId, OpId, StoryScope } from "@agentic-office/types";
-import { bindAnchors } from "../../core/anchors/index.ts";
+import { bindAnchors, matchedNotes } from "../../core/anchors/index.ts";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
 import { boxesIn } from "../../core/constructs/check.ts";
 import { wrappersIn } from "../../core/constructs/edges.ts";
 import { FILE_PROPERTIES, packagePart, packageParts, samePart } from "../../core/opc/index.ts";
 import { viewOf } from "../../core/projection/view.ts";
-import { readDocument } from "../../core/wml/index.ts";
 
 export function declaredConstructs(
   entries: readonly ProposalEntry[],
@@ -111,11 +110,17 @@ export function constructBlocks(
   });
 }
 
-/** The notes whose number a write changed, each by its id's number before and after, as the receipt names them. */
+/**
+ * The notes whose number a write changed, each by its number before and after, as the receipt names them. A note is
+ * the one it was before the write by core/anchors/note-names.ts, not by its id, which a new note moves.
+ */
 export function renumberedNotes(before: DocState, after: DocState): ReceiptNote[] {
-  const was = readDocument(before.doc).noteNumbers;
-  const notes = [...readDocument(after.doc).noteNumbers].flatMap(([key, now]): RenumberedNote[] => {
-    const old = was.get(key);
+  const b = bindAnchors(viewOf(before.doc), before.anchors);
+  const a = bindAnchors(viewOf(after.doc), after.anchors);
+  const matched = matchedNotes(b, a);
+  const notes = [...a.view.wdoc.noteNumbers].flatMap(([key, now]): RenumberedNote[] => {
+    const was = matched.get(key);
+    const old = was === null || was === undefined ? undefined : b.view.wdoc.noteNumbers.get(was);
     return old === undefined || old === now
       ? []
       : [{ kind: key.startsWith("fn:") ? "fn" : "en", was: old, now }];

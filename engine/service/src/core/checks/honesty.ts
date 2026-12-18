@@ -332,12 +332,12 @@ export function checkHonesty(
   const prior = decideRevisions(expected, earlierOwn(expected, ctx), "reject");
   if (!rejected.ok || !accepted.ok || !prior.ok)
     return { check: "honesty", state: "silent", statements: [] };
-  const want = keyedStories(prior.state);
-  const back = keyedStories(rejected.state);
+  const keyed = keyedStories(prior.state, rejected.state);
   const accept = acceptDiffers(accepted.state, draft, ctx);
   const comments = commentStatements(base, draft, ctx, expected);
-  if (want === null || back === null || accept === null || comments === null)
+  if (keyed === null || accept === null || comments === null)
     return { check: "honesty", state: "silent", statements: [] };
+  const [want, back] = keyed;
   const text =
     ctx.mode === "tracked"
       ? firstDifferences(texts(want), texts(back))

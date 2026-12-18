@@ -87,8 +87,7 @@ export function buildChangeCard(
   mode: ChangeMode,
   engine: ReadonlySet<AnchorId> = new Set(),
 ): ChangeCard {
-  const b = keyedStories(base) ?? [];
-  const d = keyedStories(draft) ?? [];
+  const [b, d] = keyedStories(base, draft) ?? [[], []];
   // A table, a row or a cell shows no text of its own: rowAndColumnCounts counts them.
   const diffs = differences(byAnchor(b), byAnchor(d)).filter((x) => {
     const shown = x.after ?? x.before;

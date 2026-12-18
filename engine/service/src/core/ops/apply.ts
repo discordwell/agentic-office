@@ -17,13 +17,13 @@ import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.t
 import { inheritAnchors, type StoryParts } from "../anchors/inherit.ts";
 import { takenThreads } from "../comments/threads.ts";
 import { staysOnAccept } from "../comments/visible.ts";
-import { packagePart, packageParts } from "../opc/index.ts";
+import { packagePart, packageParts, replaceParts } from "../opc/index.ts";
 import { deletedNotes, noteAt } from "../projection/flatten.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { applyParts } from "../projection/policy.ts";
 import { viewOf } from "../projection/view.ts";
 import { acceptRevisions } from "../revisions/write/index.ts";
-import { allPieces, readDocument } from "../wml/index.ts";
+import { allPieces, idsInOrder, readDocument, type WDoc } from "../wml/index.ts";
 import { planBatch, type Numbered, type Plan } from "./plan.ts";
 import { withRefs } from "./refs.ts";
 import { applyReviews } from "./review.ts";
@@ -177,6 +177,21 @@ function takenNotes(bound: BoundDoc, doc: OpenDocument, effect: OpEffect): OpEff
   });
 }
 
+/**
+ * `doc` with the ids of each kind of note a note came to or left since `was` in reference order, as Word saves them
+ * (wml/note-parts.ts idsInOrder), and the parts that changes; null when the parts no longer read. A note goes when an
+ * acceptance takes it, so a tracked deletion moves no id. Ids change in place, so every anchor stays.
+ */
+function notesInOrder(
+  was: WDoc,
+  doc: OpenDocument,
+): { readonly doc: OpenDocument; readonly parts: PartName[] } | null {
+  const edits = idsInOrder(was, readDocument(doc));
+  if (edits.length === 0) return { doc, parts: [] };
+  const r = replaceParts(doc, edits);
+  return r.ok ? { doc: r.doc, parts: edits.map((e) => e.part) } : null;
+}
+
 /** The comment blocks of `tracked` whose comment the acceptance took with its last marker (notes.ts commentPass). */
 function takenComments(tracked: DocState, accepted: DocState, op: OpId): OpEffect["deleted"] {
   const now = readDocument(accepted.doc).comments;
@@ -275,9 +290,16 @@ export function applyNumbered(
   const done = writePlans(base, c.wdoc, planned.plans, ctx);
   if (!done.ok) return refused(done.reason, null);
   const notesGo = takenNotes(bound, done.doc, done.effect);
+  const ordered = notesInOrder(bound.view.wdoc, done.doc);
+  if (ordered === null) return refused(fault("the notes' ids no longer read"), null);
   const first = {
     ...done,
-    effect: { ...done.effect, deleted: [...done.effect.deleted, ...notesGo] },
+    doc: ordered.doc,
+    effect: {
+      ...done.effect,
+      deleted: [...done.effect.deleted, ...notesGo],
+      parts: [...done.effect.parts, ...ordered.parts],
+    },
   };
   let anchors;
   try {
@@ -339,13 +361,19 @@ export function applyNumbered(
     gone.length === 0
       ? tracked.anchors
       : inheritAnchors(tracked.anchors, { ...NOTHING, deleted: gone }, ctx.draft);
-  const next: DocState = { doc: accepted.doc, anchors: kept };
+  const settled = notesInOrder(readDocument(tracked.doc), accepted.doc);
+  if (settled === null) return refused(fault("the notes' ids no longer read"), null);
+  const next: DocState = { doc: settled.doc, anchors: kept };
   if (!binds(next)) return refused(fault("the accepted draft and its anchors differ"), null);
   const effect: OpEffect = {
     ...written.effect,
     revisions: [],
     deleted: [...written.effect.deleted, ...gone],
-    parts: [...written.effect.parts, ...rewritten(tracked, accepted, written.effect.parts)],
+    parts: [
+      ...written.effect.parts,
+      ...rewritten(tracked, accepted, written.effect.parts),
+      ...settled.parts,
+    ],
   };
   const perOp = new Map([...written.perOp.keys()].map((k): [OpId, RevisionKey[]] => [k, []]));
   const asked = new Set(effect.comments.flatMap((c) => (c.action === "delete" ? [c.id] : [])));

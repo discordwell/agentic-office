@@ -123,10 +123,10 @@ function changedAnchors(base: DocState, draft: DocState): AnchorId[] | null {
 /** The anchors less those whose text differs only in note numbers: a new note renumbers the notes after it. */
 function renumberedOnly(base: DocState, draft: DocState, anchors: AnchorId[]): AnchorId[] {
   const raw = [shownStories(base), shownStories(draft)];
-  const keyed = [keyedStories(base), keyedStories(draft)];
-  if (raw.includes(null) || keyed.includes(null)) return anchors;
+  const keyed = keyedStories(base, draft);
+  if (raw.includes(null) || keyed === null) return anchors;
   const [rb, rd] = raw.map((x) => byAnchor(x ?? []));
-  const [kb, kd] = keyed.map((x) => byAnchor(x ?? []));
+  const [kb, kd] = keyed.map((x) => byAnchor(x));
   return anchors.filter((a) => {
     const same = kb?.get(a)?.text === kd?.get(a)?.text && rb?.get(a)?.text !== rd?.get(a)?.text;
     const renumbered =

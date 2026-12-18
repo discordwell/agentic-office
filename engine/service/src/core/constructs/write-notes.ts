@@ -1,6 +1,6 @@
 // A NotePlan written: the reference run right after the words, and the note last in its part, with an id above every
-// note id there. A package without the part gains one with Word's separators, its relationship and content type, and
-// the settings' note properties that name the separators.
+// note id there, which the batch then puts in reference order (ops/apply.ts). A package without the part gains one
+// with Word's separators, its relationship and content type, and the settings' note properties that name them.
 // In tracked mode the reference, the note's runs and its paragraph marks but the last are the turn's insertion:
 // Word cannot reject an inserted mark that ends a story (revisions/write/blocks.ts), and rejecting the reference
 // removes the note (revisions/write/notes.ts). A link in a note is related from the note part.
@@ -109,17 +109,27 @@ export function writeNote(s: ConstructState, plan: NotePlan): void {
   const notesN = work.exists ? s.host.part(work.part).n : null;
   const nm = notesN === null ? freshMarkup() : markupAt(notesN, notesN.t.root);
   work.xml.push(noteXml(s, plan, work, id, nm));
-  const token = `⟦${plan.kind} @${id}⟧`;
+  const blocks = plan.blocks.map((b, k) => {
+    const anchor = mintForOp(ctx.proposal, plan.op, k, s.host.issued);
+    s.host.issued.add(anchor);
+    return { anchor, text: b.text };
+  });
+  // The token names the note as the guard keys it (anchors/note-names.ts): its id moves when the ids go in order.
+  const token = `⟦${plan.kind} @${blocks[0]?.anchor ?? id}⟧`;
   s.region(w.target.anchor, plan.op, w.layout.text, {
     from: w.span.to,
     to: w.span.to,
     text: token,
   });
-  plan.blocks.forEach((b, k) => {
-    const anchor = mintForOp(ctx.proposal, plan.op, k, s.host.issued);
-    s.host.issued.add(anchor);
+  blocks.forEach((b, k) => {
     const text = k === 0 ? `${token} ${b.text}` : b.text;
-    s.host.effect.inserted.push({ op: plan.op, anchor, afterAnchor: null, text, into: plan.kind });
+    s.host.effect.inserted.push({
+      op: plan.op,
+      anchor: b.anchor,
+      afterAnchor: null,
+      text,
+      into: plan.kind,
+    });
   });
   s.declare({
     op: plan.op,

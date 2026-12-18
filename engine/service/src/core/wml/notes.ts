@@ -41,14 +41,18 @@ export function noteNumbers(stories: readonly Story[]): ReadonlyMap<string, numb
 }
 
 /**
- * Rewrites each ⟦fn N⟧ and ⟦en N⟧ of a match text to ⟦fn @id⟧, by the note number N names in this document, so a
- * text is compared by the note it names, not by its number: a new note renumbers the notes after it.
+ * Rewrites each ⟦fn N⟧ and ⟦en N⟧ of a match text to ⟦fn @name⟧, by the note number N names in this document and the
+ * name `names` gives that note by "fn:<w:id>" (else its id), so a text is compared by the note it names, not by its
+ * number or its id: a new note renumbers the notes after it, and their ids (note-parts.ts idsInOrder).
  */
-export function noteKeyed(numbers: ReadonlyMap<string, number>): (text: string) => string {
+export function noteKeyed(
+  numbers: ReadonlyMap<string, number>,
+  names: ReadonlyMap<string, string>,
+): (text: string) => string {
   const byNumber = new Map<string, string>();
   for (const [key, n] of numbers) {
     const [kind, id] = key.split(":") as [string, string];
-    byNumber.set(`${kind} ${n}`, id);
+    byNumber.set(`${kind} ${n}`, names.get(key) ?? id);
   }
   return (text) =>
     text.replace(/⟦(fn|en) (\d+)⟧/gu, (all, kind: string, n: string) => {

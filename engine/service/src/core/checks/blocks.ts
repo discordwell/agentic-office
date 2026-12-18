@@ -9,12 +9,12 @@ import type {
   StoryScope,
   TurnStamp,
 } from "@agentic-office/types";
-import { AnchorMapMismatch, bindAnchors } from "../anchors/bind.ts";
+import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
+import { keyedNotes } from "../anchors/note-names.ts";
 import { compareDocs } from "../compare/compare.ts";
 import type { ViewBlock, ViewBody } from "../projection/model.ts";
 import type { RawPending } from "../projection/present.ts";
 import { viewOf } from "../projection/view.ts";
-import { noteKeyed, readDocument } from "../wml/index.ts";
 
 export interface Shown {
   readonly anchor: AnchorId;
@@ -71,39 +71,56 @@ export function flattenControls(shown: string): string {
   }
 }
 
+type ShownStories = readonly (readonly Shown[])[];
+
 /**
- * shownStories with each text keyed for the checks: a note token names its note, not its number, so a new note does
- * not change the blocks after it; and a control token reads as its words, so a declared control, which no revision
- * records, does not read as an untracked change. Honesty compares the controls themselves apart.
+ * shownStories of two drafts with each text keyed for the checks: a note token names its note alike in both, not by
+ * its number or its id (anchors/note-names.ts), so a new note does not change the blocks after it; and a control token
+ * reads as its words, so a declared control, which no revision records, does not read as an untracked change. Honesty
+ * compares the controls themselves apart. Null when either state's anchors do not fit its document.
  */
-export function keyedStories(state: DocState): readonly (readonly Shown[])[] | null {
-  const stories = shownStories(state);
-  if (stories === null) return null;
-  const key = noteKeyed(readDocument(state.doc).noteNumbers);
-  return stories.map((s) => s.map((b) => ({ ...b, text: flattenControls(key(b.text)) })));
+export function keyedStories(
+  before: DocState,
+  after: DocState,
+): readonly [ShownStories, ShownStories] | null {
+  const b = bindOrNull(before);
+  const a = bindOrNull(after);
+  if (b === null || a === null) return null;
+  const keys = keyedNotes(b, a);
+  const keyed = (bound: BoundDoc, key: (text: string) => string): ShownStories =>
+    shownOf(bound).map((s) => s.map((x) => ({ ...x, text: flattenControls(key(x.text)) })));
+  return [keyed(b, keys[0]), keyed(a, keys[1])];
 }
 
-/** Each story's blocks in reading order, or null when the state's anchors do not fit its document. */
-export function shownStories(state: DocState): readonly (readonly Shown[])[] | null {
+function bindOrNull(state: DocState): BoundDoc | null {
   try {
-    const bound = bindAnchors(viewOf(state.doc), state.anchors);
-    return bound.stories.map((s) =>
-      s.story.blocks.map((b, i): Shown => {
-        const body = b.body;
-        return {
-          anchor: s.anchors[i] ?? ("" as AnchorId),
-          scope: b.scope,
-          kind: b.kind,
-          text: body.k === "text" ? body.text : "",
-          pending: pendingOf(body, s.story.blocks, i),
-          place: b.place,
-        };
-      }),
-    );
+    return bindAnchors(viewOf(state.doc), state.anchors);
   } catch (error) {
     if (error instanceof AnchorMapMismatch) return null;
     throw error;
   }
+}
+
+function shownOf(bound: BoundDoc): (readonly Shown[])[] {
+  return bound.stories.map((s) =>
+    s.story.blocks.map((b, i): Shown => {
+      const body = b.body;
+      return {
+        anchor: s.anchors[i] ?? ("" as AnchorId),
+        scope: b.scope,
+        kind: b.kind,
+        text: body.k === "text" ? body.text : "",
+        pending: pendingOf(body, s.story.blocks, i),
+        place: b.place,
+      };
+    }),
+  );
+}
+
+/** Each story's blocks in reading order, or null when the state's anchors do not fit its document. */
+export function shownStories(state: DocState): readonly (readonly Shown[])[] | null {
+  const bound = bindOrNull(state);
+  return bound === null ? null : shownOf(bound);
 }
 
 /** Each list item's and numbered heading's computed label, by anchor; empty when the anchors do not fit. */

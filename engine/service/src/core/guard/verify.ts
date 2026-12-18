@@ -6,13 +6,13 @@
 import type { DocState, EffectDiff, FormatEffect, OpEffect } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
+import { keyedNotes } from "../anchors/note-names.ts";
 import { commentDiffs } from "./comments.ts";
 import { formatProblem } from "./format.ts";
 import { widthDiffs } from "./widths.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import type { StyleSheet } from "../styles/index.ts";
-import { noteKeyed } from "../wml/index.ts";
 
 type Expected =
   | { readonly k: "same"; readonly text: string; readonly sig: string; readonly loose: boolean }
@@ -105,16 +105,17 @@ function under(bound: BoundDoc, anchors: ReadonlySet<AnchorId>): AnchorId[] {
   return out;
 }
 
-/** A block's text with each note token naming its note, not its number (wml/notes.ts noteKeyed). */
-const keyedText = (bound: BoundDoc): ((b: ViewBlock) => string) => {
-  const key = noteKeyed(bound.view.wdoc.noteNumbers);
-  return (b) => key(textOf(b));
-};
-
-function expectations(before: BoundDoc, effect: OpEffect): Map<AnchorId, Expected> {
+/**
+ * What each block of `before` should read after the write. `key` names each note token's note alike before and after
+ * the write, not by its number or its id (anchors/note-names.ts).
+ */
+function expectations(
+  before: BoundDoc,
+  effect: OpEffect,
+  key: (text: string) => string,
+): Map<AnchorId, Expected> {
   const out = new Map<AnchorId, Expected>();
-  const key = noteKeyed(before.view.wdoc.noteNumbers);
-  const text = keyedText(before);
+  const text = (b: ViewBlock): string => key(textOf(b));
   const reshaped = new Set((effect.reshaped ?? []).map((r) => r.anchor));
   const tables = tableOf(before);
   const blocks = blocksOf(before);
@@ -238,14 +239,15 @@ export function verifyEffect(
         detail: `the reopened write does not bind its anchors: ${a}`,
       },
     ];
-  const want = expectations(b, effect);
+  const [was, now] = keyedNotes(b, a);
+  const want = expectations(b, effect, was);
   const got = blocksOf(a);
   const byText = new Map<string, AnchorId[]>();
   for (const [anchor, w] of want)
     if (w.k !== "deleted") byText.set(w.text, [...(byText.get(w.text) ?? []), anchor]);
   const out: EffectDiff[] = [];
   for (const [anchor, w] of want) {
-    const d = judge(anchor, w, got.get(anchor), byText, keyedText(a), a.view.wdoc.sheet);
+    const d = judge(anchor, w, got.get(anchor), byText, (x) => now(textOf(x)), a.view.wdoc.sheet);
     if (d !== null) out.push(d);
   }
   for (const [anchor, block] of got)

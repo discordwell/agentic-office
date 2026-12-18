@@ -63,6 +63,7 @@ export {
   type Entry,
 } from "./custom-xml.ts";
 export {
+  idsInOrder,
   NOTE_PARTS,
   noteIdsIn,
   noteStyles,

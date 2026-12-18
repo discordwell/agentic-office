@@ -1,8 +1,10 @@
 // The footnotes and endnotes parts (ECMA-376 Part 1): what a new note needs to know of them. Each is related from
 // the main part; a new one holds Word's separator and continuation separator, ids -1 and 0 as Word writes them.
+import type { PartName } from "@agentic-office/types";
 import { appendToRoot } from "../opc/edits.ts";
 import type { StyleSheet } from "../styles/index.ts";
-import { spliceXml, tagName, type XmlSplice } from "../xml/index.ts";
+import { attributesOf, spliceXml, tagName, type XmlSplice } from "../xml/index.ts";
+import type { WDoc } from "./model.ts";
 import { attr, children, type Named } from "./names.ts";
 
 export interface NotePartKind {
@@ -61,6 +63,75 @@ export function noteIdsIn(n: Named, kind: NotePartKind): number[] {
       const id = Number.parseInt(attr(n, i, "w", "id") ?? "", 10);
       if (Number.isFinite(id)) out.push(id);
     }
+  return out;
+}
+
+const NOTE_ELEMENTS: Readonly<Record<string, "fn" | "en">> = {
+  "w:footnote": "fn",
+  "w:footnoteReference": "fn",
+  "w:endnote": "en",
+  "w:endnoteReference": "en",
+};
+
+/** Each normal note's w:id, in part order. */
+function heldIds(n: Named, kind: NotePartKind): string[] {
+  return children(n, n.t.root).flatMap((c) =>
+    n.name[c] === `w:${kind.note}` && (attr(n, c, "w", "type") ?? "normal") === "normal"
+      ? [attr(n, c, "w", "id") ?? ""]
+      : [],
+  );
+}
+
+/**
+ * The parts of `wdoc` whose text changes when each kind of note a write added to or took from its part since `was`
+ * takes its ids in reference order, as Word writes them on save: the note numbered k takes the k-th lowest id of its
+ * kind's notes, in its part and at each reference. LibreOffice pairs the k-th reference with the note of the k-th
+ * lowest id, whatever id the reference names. Separators keep theirs, and so does a kind whose ids are not distinct
+ * integers, or that no note came to or left: a file whose ids are out of order goes back as it came. Empty when no id
+ * moves.
+ */
+export function idsInOrder(was: WDoc, wdoc: WDoc): { part: PartName; text: string }[] {
+  const moves = new Map<string, string>();
+  for (const s of wdoc.stories) {
+    if (s.scope !== "fn" && s.scope !== "en") continue;
+    const held = heldIds(s.named, NOTE_PARTS[s.scope]);
+    const story = was.stories.find((x) => x.scope === s.scope);
+    const before = story === undefined ? [] : heldIds(story.named, NOTE_PARTS[s.scope]);
+    if (held.length === before.length && held.every((id) => before.includes(id))) continue;
+    if (new Set(held).size !== held.length || !held.every((id) => /^-?[0-9]+$/u.test(id))) continue;
+    const numbered = [...wdoc.noteNumbers]
+      .filter(([key]) => key.startsWith(`${s.scope}:`))
+      .sort((a, b) => a[1] - b[1])
+      .map(([key]) => key.slice(3))
+      .filter((id) => held.includes(id));
+    const ids = held.map(Number).sort((a, b) => a - b);
+    [...numbered, ...held.filter((id) => !numbered.includes(id))].forEach((id, k) => {
+      const to = String(ids[k]);
+      if (to !== id) moves.set(`${s.scope}:${id}`, to);
+    });
+  }
+  if (moves.size === 0) return [];
+  const out: { part: PartName; text: string }[] = [];
+  for (const part of new Set(wdoc.stories.map((s) => s.part))) {
+    const n = wdoc.stories.find((s) => s.part === part)?.named;
+    if (n === undefined) continue;
+    const splices: XmlSplice[] = [];
+    for (let i = 0; i < n.t.count; i++) {
+      const kind = NOTE_ELEMENTS[n.name[i] ?? ""];
+      const to = moves.get(`${kind}:${attr(n, i, "w", "id")}`);
+      if (
+        kind === undefined ||
+        to === undefined ||
+        (attr(n, i, "w", "type") ?? "normal") !== "normal"
+      )
+        continue;
+      const id = attributesOf(n.t, i).find(
+        (a) => a.name.endsWith(":id") && n.scope[i]?.get(a.name.slice(0, -3)) === "w",
+      );
+      if (id !== undefined) splices.push({ from: id.valueStart, to: id.valueEnd, text: to });
+    }
+    if (splices.length > 0) out.push({ part, text: spliceXml(n.t.source, splices) });
+  }
   return out;
 }
 

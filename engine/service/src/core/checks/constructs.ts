@@ -11,6 +11,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { AnchorId, PartName } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors } from "../anchors/bind.ts";
+import { matchedNotes } from "../anchors/note-names.ts";
 import { boxChecked, boxesIn } from "../constructs/check.ts";
 import { wrappersIn } from "../constructs/edges.ts";
 import {
@@ -33,9 +34,7 @@ import {
   entriesOf,
   nameElements,
   NOTE_PARTS,
-  readDocument,
   related,
-  type WDoc,
 } from "../wml/index.ts";
 import { mainDocumentPart } from "../opc/index.ts";
 
@@ -214,9 +213,16 @@ export function constructPackageStatements(base: DocState, draft: DocState): Che
   return [...duplicateNoteIds(draft), ...unregisteredParts(base, draft)];
 }
 
-/** Note ids of every normal note, as "fn:<id>". */
-function noteIds(wdoc: WDoc): Set<string> {
-  return new Set(wdoc.noteNumbers.keys());
+/** How many of the draft's notes the base has no note for (anchors/note-names.ts matchedNotes). */
+function newNotes(base: DocState, draft: DocState): number {
+  try {
+    const was = bindAnchors(viewOf(base.doc), base.anchors);
+    const now = bindAnchors(viewOf(draft.doc), draft.anchors);
+    return [...matchedNotes(was, now).values()].filter((k) => k === null).length;
+  } catch (error) {
+    if (error instanceof AnchorMapMismatch) return 0;
+    throw error;
+  }
 }
 
 /** Each fill slot's content, by block, name and order: a control's words, whether a merge field or a tag shows. */
@@ -277,8 +283,7 @@ export function constructCounts(base: DocState, draft: DocState): ConstructCount
   const bs = slotFacts(base);
   const ds = slotFacts(draft);
   const fills = [...bs].filter(([key, text]) => ds.get(key) !== text).length;
-  const was = noteIds(readDocument(base.doc));
-  const notes = [...noteIds(readDocument(draft.doc))].filter((k) => !was.has(k)).length;
+  const notes = newNotes(base, draft);
   const b = wrapperFacts(base) ?? new Map<AnchorId, string>();
   const d = wrapperFacts(draft) ?? new Map<AnchorId, string>();
   let links = 0;
