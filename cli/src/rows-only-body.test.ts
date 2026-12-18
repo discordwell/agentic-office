@@ -71,7 +71,12 @@ const rowsRead = (file: string): string[] =>
         .replaceAll("[shaded D9D9D9] ", ""),
     );
 
-const CASES: readonly { readonly name: string; readonly rows: readonly string[]; readonly table: string }[] = [
+interface Case {
+  readonly name: string;
+  readonly rows: readonly string[];
+  readonly table: string;
+}
+const CASES: readonly Case[] = [
   { name: "one row of one cell", rows: ["| Box 1 |"], table: "T Box 1" },
   {
     name: "cells of a styled line between plain ones",
