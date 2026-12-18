@@ -12,7 +12,14 @@ import type {
 } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { breaksOf, parseInline } from "@agentic-office/contracts/marks";
-import { lineForm, readContent, readPlaced, type Content, type Slip } from "./line.ts";
+import {
+  isTableLook,
+  lineForm,
+  readContent,
+  readPlaced,
+  type Content,
+  type Slip,
+} from "./line.ts";
 
 export interface FolderParse {
   readonly lines: readonly FolderLine[];
@@ -246,15 +253,27 @@ function readProtected(file: FolderFile, text: string): FolderParse {
   return { lines, problems, notes: [] };
 }
 
+/**
+ * A new line of [ ] words alone, a table's look among them, directly above a new row: that new table's line, as
+ * [ … ] ⟦table⟧ is (diff/table-line.ts), where it would be an empty paragraph of a style its words do not name.
+ */
+function tableHead(line: FolderLine, next: FolderLine | undefined): FolderLine {
+  if (line.kind !== "block" || line.anchor !== "new" || line.marker !== null) return line;
+  const empty =
+    line.label === null && line.text.every((t) => t.t === "text" && t.text.trim() === "");
+  const above = next?.kind === "row" && next.anchor === "new" && next.nested !== true;
+  if (!empty || !above || !line.meta.some(isTableLook)) return line;
+  return { kind: "fixed", at: line.at, anchor: "new", raw: "⟦table⟧", meta: line.meta };
+}
+
 /** README.md and styles.md hold no block. */
 export function parseFolderFile(file: FolderFile, text: string): FolderParse {
   if (DESCRIPTIONS.has(file.path)) return { lines: [], problems: [], notes: [] };
   if (file.path === HEADER_FOOTER_FILE && !file.editable) return readProtected(file, text);
-  const read =
-    file.path === NOTES_FILE
-      ? readNote
-      : file.path === HEADER_FOOTER_FILE
-        ? readPlaced
-        : readContent;
-  return new Reader(file.path, read).run(text, anchorsIn(file.text));
+  if (file.path === NOTES_FILE)
+    return new Reader(file.path, readNote).run(text, anchorsIn(file.text));
+  if (file.path === HEADER_FOOTER_FILE)
+    return new Reader(file.path, readPlaced).run(text, anchorsIn(file.text));
+  const read = new Reader(file.path, readContent).run(text, anchorsIn(file.text));
+  return { ...read, lines: read.lines.map((l, i) => tableHead(l, read.lines[i + 1])) };
 }

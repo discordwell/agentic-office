@@ -12,6 +12,7 @@ import {
   parseInline,
   tokensMatchText,
   unreadParaWord,
+  widthsOf,
 } from "@agentic-office/contracts/marks";
 import type { CellForm } from "@agentic-office/contracts/folder";
 import { ALIGNS, spacingWord } from "../diff/styles.ts";
@@ -453,6 +454,19 @@ export const END_LINE = "⟦end of the document⟧";
 
 /** A new table's line, written above its rows with no anchor: ⟦table⟧, or with words, as ⟦table · 2 columns⟧. */
 export const NEW_TABLE_LINE: RegExp = /^⟦table(?: · [^⟧]*)?⟧$/u;
+
+/** The words a new table's line takes besides a table style's name and its widths (diff/table-line.ts). */
+export const TABLE_LOOKS = [
+  "no lines",
+  "fixed columns",
+  "header row",
+  "no header row",
+  "kept on one page",
+] as const;
+
+/** A word of a new table's look: one of TABLE_LOOKS, or widths N pt, N pt. */
+export const isTableLook = (w: string): boolean =>
+  (TABLE_LOOKS as readonly string[]).includes(w) || widthsOf(w) !== null;
 
 /**
  * A fixed line's content, or null: an anchored object's line, a table's with its look in [ ] before it, a new
