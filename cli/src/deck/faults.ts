@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
 import type { DeckBase } from "./folder.ts";
-import { overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
+import { largestByKey, overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
 import { lineMoreIn } from "./unsure.ts";
 
 interface Found extends Overlap {
@@ -99,9 +99,7 @@ const faultsIn = (text: string): Found[] => [
 
 /** Each fault of a laid-out deck, by key, with its size. */
 const sizesOf = (b: DeckBase): Map<string, number | null> =>
-  new Map(
-    b.slides.flatMap((s) => faultsIn(b.files[s.file] ?? "").map((f) => [f.key, f.size] as const)),
-  );
+  largestByKey(b.slides.flatMap((s) => faultsIn(b.files[s.file] ?? "")));
 
 const OpenedSchema = z.strictObject({
   schema: z.literal(1),

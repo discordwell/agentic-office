@@ -46,10 +46,26 @@ export function sinceSave(was: number | null | undefined, text: string): string 
   return ` (this save made it ${(now - was).toFixed(2)} in worse: ${was.toFixed(2)} in cleared it before)`;
 }
 
+/**
+ * Each fault by its key, with its size: a key's largest, since the stretches a key gathers (words over one drawing,
+ * or over several the line names alike) are one fault, cleared by the move that clears them all.
+ */
+export function largestByKey(
+  faults: readonly { readonly key: string; readonly size: number | null }[],
+): Map<string, number | null> {
+  const out = new Map<string, number | null>();
+  for (const { key, size } of faults) {
+    const was = out.get(key) ?? null;
+    out.set(key, was === null || size === null ? (size ?? was) : Math.max(was, size));
+  }
+  return out;
+}
+
 /** Each fault of a slide file before the save, by its key, with the move that cleared it. */
 export const reachByKey = <T extends { readonly key: string; readonly text: string }>(
   faults: readonly T[],
-): Map<string, number | null> => new Map(faults.map((f) => [f.key, reachOf(f.text)]));
+): Map<string, number | null> =>
+  largestByKey(faults.map((f) => ({ key: f.key, size: reachOf(f.text) })));
 
 /** The move of the front piece that clears an overlap of w × h inches, toward the side the other leaves free. */
 function moveOf(front: Box | undefined, other: Box | undefined, w: string, h: string): string {
