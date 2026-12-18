@@ -8,6 +8,7 @@ import { bookLine, type SheetLine } from "./book.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 
 type Look = Omit<SheetLine, "n" | "name">;
+type Held = Pick<Line, "n" | "name">;
 interface Line {
   readonly line: number;
   readonly n: number | null;
@@ -48,8 +49,8 @@ function lookOf(words: readonly string[]): Look | string {
   return look;
 }
 
-/** The file's sheet lines; `held` takes the number of each line refused, whose sheet stays as it is. */
-function linesOf(text: string, problems: Problem[], held: Set<number>): Line[] {
+/** The file's sheet lines; `held` takes each line refused, whose sheet stays as it is. */
+function linesOf(text: string, problems: Problem[], held: Held[]): Line[] {
   const out: Line[] = [];
   for (const [k, raw] of text.replace(/\n$/u, "").split("\n").entries()) {
     const t = raw.trim();
@@ -58,7 +59,7 @@ function linesOf(text: string, problems: Problem[], held: Set<number>): Line[] {
     const [name = "", ...words] = (m === null ? t : (m[2] ?? "")).split(" · ").map((w) => w.trim());
     const look = lookOf(words);
     if (typeof look === "string") {
-      if (m !== null) held.add(Number(m[1]));
+      held.push({ n: m === null ? null : Number(m[1]), name });
       problems.push({
         file: PATH,
         line: k + 1,
@@ -141,17 +142,28 @@ function rank(e: SheetEdit): number {
 }
 
 /**
- * The lines with the number of the sheet each stands for, null for a new sheet. A line numbered past the layout's
- * sheets is a new sheet, numbered as the agent saw the others numbered. Two lines of one number: the one that keeps the
- * sheet's name is the sheet, the other a new one.
+ * The lines with the number of the sheet each stands for, null for a new sheet. A line that names a sheet of the
+ * layout is that sheet, wherever it stands; the first, when two do. A name the layout lacks renames the sheet whose
+ * number the line carries, when no line names that sheet and no other new name carries its number; any other line is
+ * a new sheet.
  */
 function sheetsOf(base: readonly SheetLine[], read: readonly Line[]): Line[] {
-  const names = new Map(base.map((b) => [b.n, b.name] as const));
-  const holder = new Map<number, Line>();
-  for (const l of read)
-    if (l.n !== null && names.has(l.n) && (!holder.has(l.n) || l.name === names.get(l.n)))
-      holder.set(l.n, l);
-  return read.map((l) => (l.n !== null && holder.get(l.n) !== l ? { ...l, n: null } : l));
+  const byName = new Map(base.map((b) => [b.name, b.n] as const));
+  const gone = new Set(base.map((b) => b.n));
+  const own = read.map((l) => {
+    const n = byName.get(l.name);
+    if (n === undefined || !gone.has(n)) return null;
+    gone.delete(n);
+    return n;
+  });
+  const renames = read.flatMap((l) =>
+    l.n !== null && !byName.has(l.name) && gone.has(l.n) ? [l.n] : [],
+  );
+  const renamed = (l: Line): number | null =>
+    l.n !== null && !byName.has(l.name) && renames.filter((n) => n === l.n).length === 1
+      ? l.n
+      : null;
+  return read.map((l, k) => ({ ...l, n: own[k] ?? renamed(l) }));
 }
 
 /** A laid-out sheet's rename, hide or show, and panes and printing, as its line now asks. */
@@ -175,8 +187,9 @@ export function bookEdits(
   text: string,
 ): { readonly edits: SheetEdit[]; readonly problems: Problem[] } {
   const problems: Problem[] = [];
-  const held = new Set<number>();
-  const lines = sheetsOf(base, linesOf(text, problems, held));
+  const refused: Held[] = [];
+  const lines = sheetsOf(base, linesOf(text, problems, refused));
+  const held = new Set(refused.map((r) => base.find((b) => b.name === r.name)?.n ?? r.n));
   const byN = new Map(lines.flatMap((l) => (l.n === null ? [] : [[l.n, l] as const])));
   const edits: SheetEdit[] = [];
   const order: string[] = [];
@@ -194,7 +207,8 @@ export function bookEdits(
   for (const [k, l] of lines.entries()) {
     if (l.n !== null) continue;
     const after = k === 0 ? "" : (lines[k - 1]?.name ?? "");
-    edits.push({ kind: "tab", item: { add: l.name, after }, from: from(l, null) });
+    const said = { ...from(l, null), after: `${l.name} added` };
+    edits.push({ kind: "tab", item: { add: l.name, after }, from: said });
     order.splice(after === "" ? 0 : order.indexOf(after) + 1, 0, l.name);
     const v = viewEdit(NONE, l.look);
     if (v.freeze !== null || v.print !== null)
