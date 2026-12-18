@@ -50,6 +50,7 @@ export const USAGE: string = [
   "       ao close <file> [--discard]                         remove the folder; refused while it holds edits no save took",
   "       ao pending [--session <id>] [--saving]              name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took; exit 1 when one is named",
   "       ao --version, ao version                            print ao's version",
+  "       ao --help, ao help                                  print this",
   "       ao mcp    serve these over MCP on standard input and output",
   "A Word file's edits are tracked when it tracks changes or --track was given, as <name> (\"Agent\" unless --author names one); else written directly. A deck's are written directly. A PDF's are written as a new revision, its notes under <name>. Changes, comments and notes are dated SOURCE_DATE_EPOCH when it is set.",
   "The folder's guide is <file>.ao/README.md, which open prints. --fresh lays the folder out anew from the file and drops edits no save took.",
@@ -98,6 +99,7 @@ export async function runAo(
         saving: { type: "boolean" },
         session: { type: "string" },
         version: { type: "boolean" },
+        help: { type: "boolean" },
       },
     });
   } catch {
@@ -106,6 +108,9 @@ export async function runAo(
   const [verb, file, ...rest] = parsed.positionals;
   const takes = verb !== undefined && Object.hasOwn(TAKES, verb) ? TAKES[verb] : undefined;
   const given = Object.keys(parsed.values);
+  // A call for help is answered, not refused: --help beside any verb too.
+  if (parsed.values.help === true || (verb === "help" && parsed.positionals.length === 1))
+    return { exit: 0, text: USAGE };
   if (parsed.values.version === true || verb === "version") {
     const alone =
       verb === "version"
