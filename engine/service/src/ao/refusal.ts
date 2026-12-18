@@ -131,6 +131,9 @@ const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
       ? "the save's own check found the file would not match your folder once this line was written, a fault of the save and not of the line: save the other lines, then this one in a save of its own; if it is refused again, put it back as the file has it and tell the user."
       : readBack(r, back);
   },
+  // The cut (folder/docx/plan/cut.ts) puts two writes of one place in two batches: one that meets is the save's fault.
+  batch_overlap: () =>
+    "this line and another of this save would change one place at once, which is the save's fault and not the line's: save the other lines, then this one in a save of its own; if it is refused again, put it back as the file has it and tell the user.",
   own_revision: () =>
     "the change it decides is one this same save writes, which a save cannot accept or reject: leave the ↳ line pending, and write the words you want in the line above.",
 };
@@ -140,6 +143,6 @@ export function folderReason(r: RefusalReason): string | null {
   // The table is keyed by code, so each entry takes its own reason; TypeScript cannot follow the key to the entry.
   const said = SAID[r.code] as ((r: RefusalReason) => string | null) | undefined;
   return said === undefined
-    ? `the save could not write this line (${words(r.code)}): put it back as the file has it, and tell the user what it asked.`
+    ? "the save could not write this line: put it back as the file has it, and tell the user what it asked."
     : said(r);
 }

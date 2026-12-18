@@ -257,6 +257,9 @@ class SeqWalk {
       }
       const made = newTable(r.rows, this.out, this.copies);
       if (made === null) continue;
+      // Word ends the body with a paragraph: the core writes an empty one after a new table no line follows.
+      if (this.seq.group === "body" && end === this.seq.entries.length && head !== undefined)
+        this.out.notes.push({ note: "table_last", at: head.line.at });
       // A table of the document's own lines takes no look of a table to follow, and no keep of the engine's.
       const layout = laysOut(r.rows, made);
       const like = layout ? null : tableLike(this.seq.entries, r.first);

@@ -320,6 +320,8 @@ export type FolderNote =
         | "quotes_typed"
         /** The save wrote the empty paragraph Word keeps between two tables, beside the new table of this line. */
         | "table_apart"
+        /** The save wrote the empty paragraph Word ends a document with after the new table of this line. */
+        | "table_last"
         /** The empty paragraph between two tables, at its line in the base, stayed though its line was deleted. */
         | "apart_kept";
       readonly at: LineAt;
@@ -424,6 +426,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "table_face_kept",
       "quotes_typed",
       "table_apart",
+      "table_last",
       "apart_kept",
     ]),
     at: LineAtSchema,

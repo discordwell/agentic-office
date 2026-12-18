@@ -115,6 +115,8 @@ const OTHER_NOTES: {
   quotes_typed: "straight quotes in its new words were written curly, as the document's own are",
   table_apart:
     "the save wrote an empty paragraph between this table and the one beside it, since Word joins two tables that touch into one",
+  table_last:
+    "the save wrote an empty paragraph after this table, since a document ends with one",
   apart_kept:
     "the empty paragraph between two tables stays, since Word joins two tables that touch into one",
   look_taken: "the new line took look words its line did not write, from the lines beside it",

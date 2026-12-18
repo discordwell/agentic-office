@@ -177,7 +177,10 @@ function formatOverlap(plans: readonly Plan[]): RefusalReason | null {
   return null;
 }
 
-/** A deleted paragraph that ends its container is emptied, unless a paragraph goes after it or it goes `whole`. */
+/**
+ * A deleted paragraph that ends its container is emptied, unless a paragraph goes after it, a new table's "split" one
+ * too (table-look.ts), or it goes `whole`.
+ */
 function endsAlone(plans: readonly Plan[], whole: (t: DeleteTarget) => boolean): Planned {
   const out: Plan[] = [];
   for (const p of plans) {
@@ -189,7 +192,10 @@ function endsAlone(plans: readonly Plan[], whole: (t: DeleteTarget) => boolean):
     const emptied: Plan[] = [];
     for (const t of p.targets) {
       const followed = plans.some(
-        (q) => q.k === "insert" && q.where === "after" && q.target.anchor === t.target.anchor,
+        (q) =>
+          (q.k === "insert" || (q.k === "table" && q.gap === "split")) &&
+          q.where === "after" &&
+          q.target.anchor === t.target.anchor,
       );
       if (!followed && whole(t)) targets.push({ ...t, whole: true });
       else if (t.last === null || followed) {

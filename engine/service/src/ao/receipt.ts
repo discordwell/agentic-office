@@ -166,6 +166,7 @@ const UNSAID = [
   "table_replaced",
   "table_look_unset",
   "table_apart",
+  "table_last",
   "apart_kept",
 ] as const;
 
