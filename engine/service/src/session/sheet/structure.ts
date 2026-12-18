@@ -12,6 +12,7 @@ import {
 } from "@agentic-office/types";
 import { rowLabel } from "../../core/regions/find-hits.ts";
 import { regionsOf } from "../../core/regions/index.ts";
+import type { Between } from "../../core/refs/between.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { BatchFacts } from "./phases.ts";
@@ -231,6 +232,32 @@ function withNoteText(before: WorkbookModel, removed: readonly string[]): string
   });
 }
 
+/** Between facts an insert's structure line names; past this many the rest are counted. */
+const BETWEEN = 8;
+
+/**
+ * Each column of an insert's new rows between two formulas: "Sheet1!E5 takes the formula of E4 and E6", or "Sheet1!C5
+ * left empty, as C4 and C6 hold different formulas".
+ */
+function betweenFacts(after: WorkbookModel, cols: readonly Between[]): string[] {
+  const text = cols.map((b) => {
+    const name = after.sheets.find((x) => x.key === b.at.sheet)?.name ?? null;
+    const area = { top: b.at.row, left: b.at.col, bottom: b.last, right: b.at.col };
+    const [up, down] = [b.at.row - 1, b.last + 1].map((row) => `${columnLetters(b.at.col)}${row}`);
+    const one = b.last === b.at.row;
+    if (b.took)
+      return `${formatA1(area, name)} ${one ? "takes" : "take"} the formula of ${up} and ${down}`;
+    const [a, z] = b.value === "above" ? ["value", "formula"] : ["formula", "value"];
+    const why =
+      b.value === null
+        ? `${up} and ${down} hold different formulas`
+        : `${up} holds a ${a} and ${down} a ${z}`;
+    return `${formatA1(area, name)} left empty, as ${why}`;
+  });
+  if (text.length <= BETWEEN) return text;
+  return [...text.slice(0, BETWEEN), `and ${text.length - BETWEEN} more columns between formulas`];
+}
+
 export function structureOf(
   before: WorkbookModel,
   after: WorkbookModel,
@@ -243,12 +270,13 @@ export function structureOf(
   const ins = c.delta > 0;
   const above = ins && c.at > 1 ? c.at - 1 : null;
   const classes = above === null || c.axis !== "row" ? [] : [`classes from row ${above}`];
+  const between = betweenFacts(after, facts.between.filter((b) => b.op === s.op));
   return {
     ...s,
     what: whatOf(before, after, c) ?? s.what,
     moved: total === null ? s.moved : `${s.moved}. The total row is ${total}`,
     rewrites: rewritesOf(before, after, facts.rewrites.get(s.op) ?? s.rewrites, c),
     removed: withNoteText(before, s.removed),
-    facts: classes,
+    facts: [...classes, ...between],
   };
 }

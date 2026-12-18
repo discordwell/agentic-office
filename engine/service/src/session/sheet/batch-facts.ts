@@ -11,6 +11,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { CellAt, OpId, XfIndex } from "@agentic-office/types";
 import { factsOf } from "../../core/refs/apply.ts";
+import type { Between } from "../../core/refs/between.ts";
 import type { Phase4, phase5 } from "../../core/refs/phases.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import type { StyleTable } from "../../core/sml/index.ts";
@@ -26,6 +27,8 @@ export interface BatchFacts {
   readonly recalc: RecalcFacts;
   readonly departures: { readonly added: readonly string[]; readonly fixed: readonly string[] };
   readonly structure: readonly StructureFact[];
+  /** Each column of an insert's new rows between two formulas, filled or left empty, where the batch leaves it. */
+  readonly between: readonly Between[];
   /** The batch's line changes in the order phase 4 ran them, on addresses of the draft before. */
   readonly changes: readonly HolderChange[];
   /** Formula cells whose span grew over inserted lines, where the batch leaves them. */
@@ -104,6 +107,7 @@ export function factsOfBatch(
     recalc,
     departures: departureChanges(was, next.model, [...cellsNow.map((c) => c.at), ...made]),
     structure: [...(lines?.p4.done.map((d) => d.fact) ?? []), ...ph.tabs.structure],
+    between: lines?.p5.between ?? [],
     changes: ph.changes,
     grown,
     rewrites: new Map((lines?.p4.done ?? []).map((d) => [d.change.op, d.rw.rewrites])),

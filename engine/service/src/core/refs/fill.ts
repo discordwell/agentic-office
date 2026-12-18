@@ -1,8 +1,9 @@
 // Phase 5 of a batch: what the new lines hold. Each new cell takes the xf of the cell before it, the row above or
 // the column to the left, as a plain insert does in every arm. Inside a region, a new row's formula columns fill
 // from their groups, translated to the row, and a new column takes its header, its formula filled down the data
-// rows, and its number format. The values an insert carries go through core/sheet-ops' set planning, so they meet its
-// guards and its classes; a value for a formula column is refused unless it is sent as a departure.
+// rows, and its number format. Anywhere else a new row's cell between two cells of one formula takes it (between.ts).
+// The values an insert carries go through core/sheet-ops' set planning, so they meet its guards and its classes; a
+// value for a formula column is refused unless it is sent as a departure.
 import type { CellInput, RefusalReason } from "@agentic-office/contracts";
 import {
   columnLetters,
@@ -20,6 +21,7 @@ import type { CellChange } from "../sheet-write/index.ts";
 import { StyleWriter } from "../sheet-write/index.ts";
 import { addressAt, type CellWrite, type PlanContext } from "../sheet-ops/context.ts";
 import { planSet } from "../sheet-ops/set.ts";
+import { between, type Between } from "./between.ts";
 import { shiftStored, siteOf } from "./formulas.ts";
 import { invalid } from "./guards.ts";
 import type { HolderBook } from "./types.ts";
@@ -175,19 +177,24 @@ function headed(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
   }
 }
 
-/** The cells phase 5's first write places: style-only cells, the formula columns' fills and a table's headers. */
+/**
+ * The cells phase 5's first write places: style-only cells, the formula columns' fills, the formulas new rows take
+ * between two of one form (between.ts), and a table's headers; with each column between two formulas.
+ */
 export function newLineCells(
   book: HolderBook,
   blocks: readonly Block[],
   styles: StyleWriter,
-): NewCell[] {
+): { readonly cells: NewCell[]; readonly between: Between[] } {
   const out = new Map<string, NewCell>();
+  const cols: Between[] = [];
   for (const b of blocks) {
     styled(book, b, styles, out);
     filled(book, b, out);
+    cols.push(...between(sheetOf(book, b), b, out));
     headed(book, b, out);
   }
-  return [...out.values()];
+  return { cells: [...out.values()], between: cols };
 }
 
 /** The region's formula column at a base column, which the region fills. */

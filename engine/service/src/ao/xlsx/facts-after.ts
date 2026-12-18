@@ -5,7 +5,7 @@
 import { printPagesText, type SheetApplied } from "@agentic-office/contracts";
 import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
-import { columnNumber, parseA1 } from "@agentic-office/types";
+import { columnNumber, formatA1, parseA1 } from "@agentic-office/types";
 import { departedLines } from "./departs.ts";
 
 type Note = SheetApplied["notes"][number];
@@ -13,7 +13,25 @@ type Note = SheetApplied["notes"][number];
 const counted = (n: number, one: string, many: string): string[] =>
   n === 0 ? [] : [`${n} ${n === 1 ? one : many}`];
 
-function structureLines(a: SheetApplied): string[] {
+const BETWEEN =
+  /^((?:'(?:[^']|'')*'|[^'\s!]+)![A-Z]+\d+(?::[A-Z]+\d+)?) (?:takes|take|left empty)\b/u;
+
+/**
+ * Whether an insert's fact on its new cells between two formulas ("Sheet1!E5 takes the formula of E4 and E6") still
+ * holds: a later call of the save that wrote one of them, as a new row's line does, has the last word.
+ */
+function standing(fact: string, call: number, wrote: ReadonlyMap<string, number>): boolean {
+  const m = BETWEEN.exec(fact);
+  const p = m === null ? null : parseA1(m[1] ?? "");
+  if (p?.ok !== true) return true;
+  for (let row = p.range.top; row <= p.range.bottom; row++) {
+    const at = formatA1({ ...p.range, top: row, bottom: row }, p.sheet ?? null);
+    if ((wrote.get(at) ?? -1) > call) return false;
+  }
+  return true;
+}
+
+function structureLines(a: SheetApplied, stands: (fact: string) => boolean): string[] {
   return a.structure.map((s) => {
     const r = s.rewritten;
     const moved = [
@@ -38,7 +56,7 @@ function structureLines(a: SheetApplied): string[] {
           ]),
       ...(s.removed.length === 0 ? [] : [`gone with it: ${s.removed.join(", ")}`]),
       // The sheet session says "classes" for the looks a new row copies; the folder says looks.
-      ...s.facts.map((f) => f.replace(/^classes from/u, "looks from")),
+      ...s.facts.filter(stands).map((f) => f.replace(/^classes from/u, "looks from")),
     ].join("; ");
   });
 }
@@ -236,8 +254,10 @@ export function factsAfter(applied: readonly SheetApplied[], after: WorkbookMode
   const why = new Map<string, string>();
   const notRun: string[] = [];
   const regional = new Map<string, Regional>();
-  for (const a of applied) {
-    out.moved.push(...structureLines(a));
+  // Each cell's last writer among the calls, by its address.
+  const wrote = new Map(applied.flatMap((a, k) => a.cells.map((c) => [c.at, k] as const)));
+  for (const [k, a] of applied.entries()) {
+    out.moved.push(...structureLines(a, (f) => standing(f, k, wrote)));
     const r = a.recalc;
     if (!r.ran) notRun.push(r.detail);
     else {

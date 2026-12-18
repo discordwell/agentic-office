@@ -7,6 +7,7 @@ import type { PartEdit } from "../opc/index.ts";
 import type { SheetOpsContext, SheetDraft, SheetOpsOutcome } from "../sheet-ops/index.ts";
 import type { CellWrite, PlanContext } from "../sheet-ops/context.ts";
 import { StringTable, StyleWriter, writeCells, type CellChange } from "../sheet-write/index.ts";
+import type { Between } from "./between.ts";
 import { columnFormula, newLineCells, planPayload, type Block, type NewCell } from "./fill.ts";
 import { deleteExpectProblem, insertProblem, lineSheet, splitProblem } from "./guards.ts";
 import { rewriteAll, type Rewritten } from "./holders.ts";
@@ -136,15 +137,24 @@ export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
   });
 }
 
+export interface Phase5 {
+  readonly book: HolderBook;
+  readonly edits: PartEdit[];
+  readonly made: NewCell[];
+  /** Each column of a rows insert between two formulas, filled or left empty (between.ts). */
+  readonly between: Between[];
+  readonly payload: CellWrite[];
+}
+
 /** Phase 5's two writes: the new lines' styles and fills, then the payload planned on the draft that holds them. */
 export function phase5(
   book: HolderBook,
   blocks: readonly Block[],
   ctx: SheetOpsContext,
   notes: SheetReceiptNote[],
-): { book: HolderBook; edits: PartEdit[]; made: NewCell[]; payload: CellWrite[] } | LineOpsOutcome {
+): Phase5 | LineOpsOutcome {
   const styles = new StyleWriter(book.doc, book.model);
-  const made = newLineCells(book, blocks, styles);
+  const { cells: made, between } = newLineCells(book, blocks, styles);
   const first = writeAll(
     book,
     made.map((m) => m.change),
@@ -170,7 +180,7 @@ export function phase5(
   }));
   const second = writeAll(first.book, changes, pc.styles, "payload");
   if ("code" in second.book) return refused(second.book, null);
-  return { book: second.book, edits: [...first.edits, ...second.edits], made, payload };
+  return { book: second.book, edits: [...first.edits, ...second.edits], made, between, payload };
 }
 
 function writeAll(
