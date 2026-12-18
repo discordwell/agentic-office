@@ -4,6 +4,7 @@ export {
   registryOf,
   revisionsIn,
   revisionsOf,
+  sameChange,
   type RawEntry,
   type RawRegistry,
   type Registry,

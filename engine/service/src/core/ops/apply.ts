@@ -24,6 +24,7 @@ import { applyParts } from "../projection/policy.ts";
 import { viewOf } from "../projection/view.ts";
 import { acceptRevisions } from "../revisions/write/index.ts";
 import { allPieces, idsInOrder, readDocument, type WDoc } from "../wml/index.ts";
+import { foreignTaken } from "./foreign-kept.ts";
 import { planBatch, type Numbered, type Plan } from "./plan.ts";
 import { withRefs } from "./refs.ts";
 import { applyReviews } from "./review.ts";
@@ -259,14 +260,19 @@ function reviewed(
   };
 }
 
-/** applyOps with each operation's id given, as a replay of a proposal gives them. */
+/** applyOps with each operation's id given, as a replay of a proposal gives them; foreign-kept.ts's refusal last. */
 export function applyNumbered(
   base: DocState,
   ops: readonly Numbered[],
   ctx: ApplyContext,
 ): NumberedOutcome {
-  const review = reviewed(base, ops, ctx);
-  if (review !== null) return review;
+  const out = reviewed(base, ops, ctx) ?? written(base, ops, ctx);
+  if (!out.outcome.ok || ops.some((o) => o.op.op === "review_revisions")) return out;
+  const theirs = foreignTaken(base, out.outcome.next, ctx.stamp, out.outcome.effect, ops);
+  return theirs === null ? out : refused(theirs.reason, theirs.index);
+}
+
+function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): NumberedOutcome {
   let bound;
   try {
     bound = bindAnchors(viewOf(base.doc), base.anchors);

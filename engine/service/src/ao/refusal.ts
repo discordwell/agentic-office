@@ -2,6 +2,7 @@
 // as what to change in the line. The typed tools' words (an item of a call, a field path, a tool to send) never reach
 // ao's receipt; each reason the core gives a folder save keeps its whole data.
 import type { RefusalReason } from "@agentic-office/contracts";
+import { pendingLine } from "@agentic-office/contracts/view";
 
 type Code = RefusalReason["code"];
 type Of<K extends Code> = Extract<RefusalReason, { readonly code: K }>;
@@ -44,9 +45,20 @@ const CHECK: Readonly<Record<string, string>> = {
   "honesty.comment_missing": "the file would not hold the comment this line writes",
   "scope.unreceipted_change": "the file would change in more than this line asks",
   "round_trip.anchor_lost": "its paragraph would not survive the file being saved and opened again",
+  "round_trip.revision_lost":
+    "a tracked change in it would not survive the file being saved and opened again",
+  "honesty.foreign_revision_changed": "another author's pending change in it would change",
+  "honesty.decision_missing": "a change its ↳ line decides would still be pending",
+  "honesty.own_revision_unsafe": "a tracked change in it would have markup no review can decide",
+  "honesty.wrong_author": "a tracked change in it would not carry this save's author and date",
+  "honesty.comment_changed": "a comment the document holds there would change",
+  "honesty.comment_undeclared": "it would hold a comment no line of this save writes",
 };
 const checked = (kind: string): string =>
   `once written, ${CHECK[kind] ?? `the file fails the save's own check (${kind})`}; so this save held it back, with the lines that go in with it: save it alone, after the rest; if it is held again, put it back as the file has it and tell the user.`;
+/** A check the written file fails on no line of the save: the save writes nothing rather than that file. */
+const wholeChecked = (said: string): string =>
+  `once written, the file would fail the save's own check (${said}) on no line this save changes, so nothing was written: save the lines in smaller parts to find the one that does it, and leave that line as the file has it.`;
 /** The read-back's words, its line as the save would leave it and why. */
 function readBack(r: Of<"core_fault">, back: string): string {
   if (back === "joins the list")
@@ -60,14 +72,22 @@ function readBack(r: Of<"core_fault">, back: string): string {
   return `once saved, ${read} (${back}), which is the save's fault and not the line's: put the line back as the file has it, or take it out if it is new, and tell the user what the save could not write.`;
 }
 
+/** Another author's pending change in what the line rewrites, and the ↳ line that decides it. */
+function theirs(r: Of<"overlaps_foreign_revision">): string {
+  const p = r.revision;
+  if (p.kind !== "insertion")
+    return `it would rewrite a pending ${words(p.kind)} by ${who(p.author)} ("${p.text}"), which stays theirs: accept or reject that change on its ↳ line first, or ${LEAVE}.`;
+  const reject = pendingLine(p).replace(/^↳ pending /u, "↳ reject ");
+  return `its words hold ${who(p.author)}'s pending insertion "${p.text}", which stays theirs until it is decided: to clear them too, first save its ↳ line alone as ${reject} (or as accept, and then the words are yours to delete); or ${LEAVE}.`;
+}
+
 /** Each code a folder save can meet; null for one that is no fault: a line already as asked. */
 const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
   no_change: () => null,
   markup_in_text: (r) => MARKUP[r.found],
   invalid_input: (r) =>
     `the save could not turn this line into a change of the document: ${r.issues.map((i) => `${i.problem}; it needs ${i.expected}`).join("; ")}.`,
-  overlaps_foreign_revision: (r) =>
-    `it would rewrite a pending ${words(r.revision.kind)} by ${who(r.revision.author)} ("${r.revision.text}"), which stays theirs: accept or reject that change on its ↳ line first, or ${LEAVE}.`,
+  overlaps_foreign_revision: theirs,
   unsafe_revision_shape: (r) =>
     `it holds tracked changes of a kind a save cannot change safely (${words(r.shape)}): ${LEAVE}.`,
   would_drop_atom: (r) =>
@@ -99,6 +119,8 @@ const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
   core_fault: (r) => {
     const check = /^check: (.+)$/u.exec(r.id)?.[1];
     if (check !== undefined) return checked(check);
+    const whole = /^whole check: (.+)$/u.exec(r.id)?.[1];
+    if (whole !== undefined) return wholeChecked(whole);
     // The id is the core's own (a check's or the read-back's name): only what the read-back found reaches the model.
     const back = /^readback: (.*?)(?: of \{[0-9a-z]{6}\})?$/u.exec(r.id)?.[1];
     const tag = /^the line's \[tag\]: (.+)$/u.exec(back ?? "")?.[1];

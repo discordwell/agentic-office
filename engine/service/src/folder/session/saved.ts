@@ -23,7 +23,7 @@ import { changedSinceLines } from "@agentic-office/contracts/view";
 import { opLines, type FolderPlan } from "../docx/plan/index.ts";
 import type { SaveFacts } from "../results/index.ts";
 import { takeBack, type AppliedDoc } from "./apply.ts";
-import { blameOf, checkFaults } from "./checked.ts";
+import { blameOf, checkFaults, failingOf } from "./checked.ts";
 import { claimedLines, inCoreTerms, inFolderTerms, type CoreClaim } from "./claim.ts";
 import { decidedOf } from "./decided.ts";
 import { displacedLine, displacedProblem, learnDisplaced, named } from "./displaced.ts";
@@ -294,7 +294,7 @@ export async function landed(
   const unseen = made.some((n) => !st.shown.includes(n));
   // ao judges a whole save before the folder takes the draft: a failing check holds its lines back (checked.ts).
   const early = aoWhole(st, part === null && !unseen) ? await judge(st, claim, call, input) : null;
-  const held = checkFaults(early, docs, back.landed);
+  const held = checkFaults(await failingOf(st, docs, early), docs, back.landed);
   if (held !== null) {
     await takeBack(st.doc, applied, call, new Set(fresh.map((x) => x.op.op)));
     return { retry: held };

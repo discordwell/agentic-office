@@ -197,6 +197,14 @@ export function registryOf(state: DocState): Registry {
   return out;
 }
 
+/** Whether `later` is the pending change `r` as it was: of the same kind, author, date and text. */
+export const sameChange = (r: RawEntry, later: RawEntry | undefined): boolean =>
+  later !== undefined &&
+  later.kind === r.kind &&
+  later.author === r.author &&
+  later.date === r.date &&
+  later.text === r.text;
+
 /** The revisions of `draft` that `base` lacks: what a turn wrote. */
 export function newRevisions(base: OpenDocument, draft: OpenDocument): RawEntry[] {
   const known = revisionsOf(base).byKey;

@@ -15,7 +15,7 @@ import type {
 } from "@agentic-office/contracts";
 import { ownStamp, type AnchorId, type OpId, type RevisionKey } from "@agentic-office/types";
 import { blockIndex } from "../revisions/registry/blocks.ts";
-import { newRevisions, revisionsOf } from "../revisions/registry/index.ts";
+import { newRevisions, revisionsOf, sameChange } from "../revisions/registry/index.ts";
 import { decideRevisions } from "../revisions/write/index.ts";
 import { bindAnchors } from "../anchors/bind.ts";
 import { viewOf } from "../projection/view.ts";
@@ -150,13 +150,7 @@ function foreignChanged(base: DocState, draft: DocState, ctx: CheckContext): Che
       if (later !== undefined) out.push({ kind: "honesty.decision_missing", rev: r.key });
       continue;
     }
-    const same =
-      later !== undefined &&
-      later.kind === r.kind &&
-      later.author === r.author &&
-      later.date === r.date &&
-      later.text === r.text;
-    if (!same) out.push({ kind: "honesty.foreign_revision_changed", rev: r.key });
+    if (!sameChange(r, later)) out.push({ kind: "honesty.foreign_revision_changed", rev: r.key });
   }
   return out;
 }
