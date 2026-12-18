@@ -5,6 +5,7 @@ import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder"
 import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
 import { isCounted, tokenize } from "../../../core/ops/diff.ts";
 import { rowLike } from "../diff/like.ts";
+import { shownGrid } from "../render/lines.ts";
 import { pendingIn } from "./pending.ts";
 
 /** What earlier saves of the turn did, for a saved line put back. */
@@ -51,9 +52,11 @@ export function expectOf(base: FolderBase, anchor: AnchorId): string {
   return "";
 }
 
-/** The cell of a row that covers grid place `place`, from 0. */
+/** The cell of a row that covers grid place `place` of its line, from 0 (render/lines.ts shownGrid). */
 const cellAt = (row: RowBlock | undefined, place: number): GridCell | undefined =>
-  row?.grid.find((g) => g.column <= place + 1 && place + 1 < g.column + g.span);
+  (row === undefined ? [] : shownGrid(row)).find(
+    (g) => g.column <= place + 1 && place + 1 < g.column + g.span,
+  );
 
 /**
  * `kept`: a new row the engine keeps with the row after it (diff/table-keep.ts). A new row's formats follow its
@@ -99,12 +102,16 @@ function rowsOps(
           },
         ];
   }
-  const cell = cellAt(rows[0], c.index === 0 ? 0 : c.index - 1);
+  const beside = c.beside ?? {
+    base: c.index === 0 ? 0 : c.index - 1,
+    where: c.index === 0 ? ("before" as const) : ("after" as const),
+  };
+  const cell = cellAt(rows[0], beside.base);
   if (cell === undefined) return [];
   return [
     {
       op: "insert_blocks",
-      where: c.index === 0 ? "before" : "after",
+      where: beside.where,
       anchor: cell.anchor,
       blocks: [
         {

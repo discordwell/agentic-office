@@ -58,6 +58,11 @@ export function planFolder(
   const ops: DocOp[] = [];
   const from: number[] = [];
   const late = new Set<number>();
+  // A table with several column edits takes each in a batch of its own (cut.ts "columns").
+  const columns = new Map<AnchorId, number>();
+  for (const c of changes)
+    if (c.c === "column") columns.set(c.table, (columns.get(c.table) ?? 0) + 1);
+  const alone = new Set<number>();
   changes.forEach((c, k) => {
     const keep = keptAt.get(k);
     const own = opsOf(base, c, saved, revertable, k, keep?.row === c);
@@ -67,11 +72,12 @@ export function planFolder(
     for (const op of [...own, ...rule]) {
       if (done(k, op)) continue;
       if (c.c === "deleted" && c.copied === true) late.add(ops.length);
+      if (c.c === "column" && (columns.get(c.table) ?? 0) > 1) alone.add(ops.length);
       ops.push(op);
       from.push(k);
     }
   });
-  const { batches, placed } = cutBatches(ops, base.draft, late);
+  const { batches, placed } = cutBatches(ops, base.draft, late, alone);
   const byChange = changes.map((_, k) =>
     from.flatMap((c, i) => (c === k ? [placed[i] ?? -1] : [])),
   );

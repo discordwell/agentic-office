@@ -1,7 +1,7 @@
 // A table's row lines against its base: cells by grid place, a cell's paragraphs by " ¶ " (cells.ts), a column when
-// every row gains or loses one cell at one place, a new row line as a row, cells' fills and vertical merges
-// (cell-looks.ts); a merge across columns never changes. Rows of one other width are a new table in its place
-// (reshaped); any other shape is table_shape.
+// every row gains or loses one cell at one place, columns at several places (columns.ts), a new row line as a row,
+// cells' fills and vertical merges (cell-looks.ts); a merge across columns never changes. Rows of one other width that
+// say no column change are a new table in its place (reshaped); any other shape is table_shape.
 import type { LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
@@ -14,6 +14,8 @@ import type { Entry } from "./seq.ts";
 import { diffCell } from "./cells.ts";
 import type { PartRef } from "./cell-form.ts";
 import { cellsOf, newColumn, newPlace, type Place } from "./new-cells.ts";
+import { addedRuns, aligned, keptOnly, type Aligned } from "./columns.ts";
+import type { NewCell } from "./cells.ts";
 import { cellLooks, unmergeable } from "./cell-looks.ts";
 import { freshRow, rowAbove } from "./row-new.ts";
 
@@ -203,8 +205,8 @@ export function reshaped(view: BaseView, group: string, run: TableRun): boolean 
   const widths = new Set(run.rows.map((e) => rowLine(e).cells.length));
   if (widths.size !== 1 || widths.has(width)) return false;
   const paired = run.rows.filter((e) => e.base !== null);
-  const fresh = run.rows.length - paired.length;
-  return !(column(paired) !== null && paired.length === base.length && fresh === 0);
+  const whole = paired.length === base.length && run.rows.length === paired.length;
+  return !(whole && (column(paired) ?? aligned(paired, whole)) !== null);
 }
 
 /** A column added or deleted in every row, then each row's other cells as cell changes. */
@@ -232,6 +234,46 @@ function columnChange(
   for (const e of paired) diffRow(view, besideColumn(e, col), ctx, out);
 }
 
+/** Columns added and deleted at several places (columns.ts), each its own change, then each row's kept cells. */
+function columnsChange(
+  view: BaseView,
+  table: AnchorId,
+  paired: readonly Entry[],
+  a: Aligned,
+  ctx: BlockContext,
+  out: Collect,
+): void {
+  const made = new Map<number, NewCell[]>();
+  for (const j of a.added) {
+    const cells = newColumn(paired, j, ctx.copies, out);
+    if (cells === null) return;
+    made.set(j, cells);
+  }
+  const at = paired[0]?.line.at as LineAt;
+  const key = out.key(at);
+  for (const run of addedRuns(a))
+    for (const j of run.places)
+      out.change(key, {
+        c: "column",
+        table,
+        at,
+        change: "added",
+        index: j,
+        beside: run.beside,
+        ...cellsOf(made.get(j) ?? []),
+      });
+  for (const i of a.deleted)
+    out.change(key, {
+      c: "column",
+      table,
+      at,
+      change: "deleted",
+      index: i,
+      cells: paired.map((e) => placeWords(baseRow(e).cells[i] ?? [])),
+    });
+  for (const e of paired) diffRow(view, keptOnly(e, a), ctx, out);
+}
+
 export function diffTable(
   view: BaseView,
   group: string,
@@ -245,8 +287,14 @@ export function diffTable(
   const paired = run.rows.filter((e) => e.base !== null && !e.refused);
   const fresh = run.rows.filter((e) => e.base === null && !e.refused);
   const col = column(paired);
-  if (col !== null && paired.length === base.length && fresh.length === 0) {
+  const whole = paired.length === base.length && fresh.length === 0;
+  if (col !== null && whole) {
     columnChange(view, run.table, paired, col, ctx, out);
+    return;
+  }
+  const many = col === null ? aligned(paired, whole) : null;
+  if (many !== null) {
+    columnsChange(view, run.table, paired, many, ctx, out);
     return;
   }
   const held = new Set<Entry>();

@@ -251,6 +251,20 @@ function partHead(
 }
 
 /** A row's content by grid place, and the cell paragraph anchors each place shows, for the base map. */
+/** A cell a pending deletion takes, which the line leaves out as Accept leaves it, as a row's line leaves out a row. */
+const deleted = (g: GridCell): boolean => g.pending?.kind === "cell_deletion";
+
+/** A row's cells as its line shows them, each at its grid column among them: those pending deletion left out. */
+export function shownGrid(row: RowBlock): GridCell[] {
+  let column = 1;
+  return row.grid.flatMap((g) => {
+    if (deleted(g)) return [];
+    const shown = { ...g, column };
+    column += g.span;
+    return [shown];
+  });
+}
+
 export function rowContent(
   row: RowBlock,
   ctx: LineContext,
@@ -258,6 +272,7 @@ export function rowContent(
   const texts: string[] = [];
   const cells: AnchorId[][] = [];
   row.grid.forEach((g, k) => {
+    if (deleted(g)) return;
     const place = placeOf(row, k, ctx);
     texts.push(place.text);
     cells.push(place.anchors);

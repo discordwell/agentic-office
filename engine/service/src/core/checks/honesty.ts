@@ -196,11 +196,12 @@ function acceptDiffers(
   if (stories === null || want === null) return null;
   const now = byAnchor(stories);
   const taken = takenWithMark(draft);
+  const cells = cellsTaken(draft, ctx);
   const out: CheckStatement[] = [];
   for (const [anchor, text] of want) {
     const got = now.get(anchor)?.text;
     if (text === null ? got === undefined : got === text) continue;
-    if (got === undefined && taken.has(anchor)) continue;
+    if (got === undefined && (taken.has(anchor) || cells.has(anchor))) continue;
     out.push({ kind: "honesty.accept_differs", anchor, receipt: text ?? "", got: got ?? "" });
   }
   return out;
@@ -210,6 +211,29 @@ function acceptDiffers(
  * The anchors of the paragraphs of the comments whose mark sits in a pending deletion: Accept takes them with it, as
  * Word does (comments/threads.ts struckMarks), such as one put on struck words (comments/struck.ts).
  */
+/**
+ * The cells the turn's own pending deletion takes, and the blocks in them: Accept takes them whole, so none is left to
+ * hold a text, a column an earlier batch of the save deleted included.
+ */
+function cellsTaken(draft: DocState, ctx: CheckContext): Set<AnchorId> {
+  const bound = bindAnchors(viewOf(draft.doc), draft.anchors);
+  const out = new Set<AnchorId>();
+  for (const s of bound.stories) {
+    const gone: (readonly number[])[] = [];
+    s.story.blocks.forEach((b, i) => {
+      const anchor = s.anchors[i];
+      const mark = b.source.k === "row" ? (b.source.cell?.mark ?? null) : null;
+      if (mark?.kind === "del" && mark.author === ctx.stamp.author && mark.date === ctx.stamp.date)
+        gone.push(b.path);
+      const under = gone.some(
+        (p) => p.length <= b.path.length && p.every((x, k) => b.path[k] === x),
+      );
+      if (anchor !== undefined && under) out.add(anchor);
+    });
+  }
+  return out;
+}
+
 function takenWithMark(draft: DocState): Set<AnchorId> {
   const bound = bindAnchors(viewOf(draft.doc), draft.anchors);
   const wdoc = bound.view.wdoc;

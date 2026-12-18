@@ -218,6 +218,11 @@ export type FolderChange =
       readonly formats?: readonly DocOp[];
       /** A moved row's own row, which the new row copies; absent: the nearest row above it, else below. */
       readonly like?: AnchorId;
+      /**
+       * An added column of several: the base grid place of the first row's cell it goes beside, and on which side;
+       * absent: after the cell at `index - 1`, or before the first at index 0.
+       */
+      readonly beside?: { readonly base: number; readonly where: "before" | "after" };
     }
   | {
       readonly c: "moved";

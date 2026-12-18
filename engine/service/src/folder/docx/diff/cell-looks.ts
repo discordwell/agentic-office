@@ -11,6 +11,7 @@ import type { BaseEntry } from "./base.ts";
 import type { RowLine } from "./line.ts";
 import type { Refusal } from "./problems.ts";
 import type { Entry } from "./seq.ts";
+import { shownGrid } from "../render/lines.ts";
 
 /** A row of the table after the save: its line as written, and for a paired row its block and base line. */
 interface After {
@@ -35,9 +36,9 @@ interface Top {
 
 const above = (r: RowLine | null | undefined, k: number): boolean => r?.above?.[k] === true;
 const fillAt = (r: RowLine | null, k: number): string => r?.fills?.[k] ?? "none";
-/** The cell whose own place is grid place `k`, from 0. */
+/** The cell whose own place is grid place `k` of its line, from 0 (render/lines.ts shownGrid). */
 const cellAt = (row: RowBlock | null | undefined, k: number): GridCell | undefined =>
-  row?.grid.find((g) => g.column === k + 1);
+  (row === null || row === undefined ? [] : shownGrid(row)).find((g) => g.column === k + 1);
 const mergeOf = (self: boolean, next: boolean): Merge =>
   self ? "continue" : next ? "restart" : "none";
 const rowBlock = (e: Entry | undefined): RowBlock | null =>

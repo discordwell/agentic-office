@@ -16,6 +16,7 @@ export type Cut =
   | "revert"
   | "make"
   | "text"
+  | "columns"
   | "join"
   | "into"
   | "style"
@@ -48,11 +49,14 @@ export type Cut =
  * batch that makes it. A paragraph moved into a new cell is deleted after the formats that copy its style and list.
  * A set_section that makes a header or footer goes before the text, whose words go into it, each in a batch of its
  * own, since two set_section operations of one section in one batch would each rewrite its properties.
+ * A table's columns edited at several places go one a batch after the text, since the core lets a batch edit a
+ * table's columns once.
  */
 export const CUTS: readonly Cut[] = [
   "revert",
   "make",
   "text",
+  "columns",
   "join",
   "into",
   "style",
@@ -116,22 +120,30 @@ export function cutOf(op: DocOp): Cut {
  * One batch alone for each of these: apply reads a revert as the batch's only operation. Reviews share batches of
  * MAX_OPS, which the core decides in one pass each, since a review alone in each batch is slow on a long document.
  */
-const ALONE: ReadonlySet<Cut> = new Set(["revert", "make"]);
+const ALONE: ReadonlySet<Cut> = new Set(["revert", "make", "columns"]);
 
 /**
  * The ops cut into batches in CUTS' order, each on the draft the batches before it leave, and where each input op
- * went, as its index in the batches flattened. `late`: the indexes of deletions of paragraphs moved into new cells.
+ * went, as its index in the batches flattened. `late`: the indexes of deletions of paragraphs moved into new cells;
+ * `columns`: of a table's column edits at several places.
  */
 export function cutBatches(
   ops: readonly DocOp[],
   draft: DraftRev,
   late: ReadonlySet<number> = new Set(),
+  columns: ReadonlySet<number> = new Set(),
 ): { readonly batches: readonly OpBatch[]; readonly placed: readonly number[] } {
   const batches: OpBatch[] = [];
   const placed: number[] = Array.from({ length: ops.length }, () => -1);
   const listed = new Set(ops.flatMap((op) => (op.op === "set_list" ? [op.anchor] : [])));
   const cutAt = (op: DocOp, i: number): Cut =>
-    late.has(i) ? "away" : op.op === "set_style" && !listed.has(op.anchor) ? "style" : cutOf(op);
+    late.has(i)
+      ? "away"
+      : columns.has(i)
+        ? "columns"
+        : op.op === "set_style" && !listed.has(op.anchor)
+          ? "style"
+          : cutOf(op);
   let flat = 0;
   for (const cut of CUTS) {
     const mine = ops.flatMap((op, i) => (cutAt(op, i) === cut ? [i] : []));
