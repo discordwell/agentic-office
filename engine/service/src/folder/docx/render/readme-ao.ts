@@ -63,7 +63,7 @@ export const SPACING_AO =
  * empty, so it keeps its last two rows together instead, as a save does (diff/table-keep.ts).
  */
 export const OWN_LOOK_AO =
-  "A paragraph's own look is in its line's [ ]: [indent N pt · hanging N pt · tabs N pt right dotted]; a table's line takes its style and [kept on one page (past five rows, last rows kept) · rows not split · cells N pt after · widths N pt, N pt].";
+  "A paragraph's own look is in its line's [ ]: [indent N pt · hanging N pt · tabs N pt right dotted · keep lines together]; a table's line takes its style and [kept on one page (past five rows, last rows kept) · rows not split · cells N pt after · widths N pt, N pt].";
 /**
  * A table cut and pasted is saved as a new table like the old one (diff/replace.ts); a moved paragraph's new block
  * copies the old one's own look (NewBlock.copy), in a cell too (diff/cell-made.ts); a moved row is a new row like it

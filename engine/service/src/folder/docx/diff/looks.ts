@@ -50,6 +50,7 @@ function fieldsOf(w: Written): LookFields | null {
   if (w.line !== undefined) out.lineSpacing = w.line;
   if (w.keep !== undefined) out.keepWithNext = w.keep;
   if (w.pageBreak !== undefined) out.pageBreakBefore = w.pageBreak;
+  if (w.lines !== undefined) out.keepLines = w.lines;
   if (w.align !== undefined) out.align = w.align;
   if (w.border !== undefined) {
     out.border = w.border;
@@ -193,6 +194,7 @@ const PLAIN: Written = {
   line: 1,
   keep: false,
   pageBreak: false,
+  lines: false,
   align: "left",
   border: "none",
   shade: "none",

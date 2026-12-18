@@ -258,6 +258,8 @@ export interface SetParagraph {
   /** In lines: 1 single, 1.15, 1.5, 2 double. */
   readonly lineSpacing?: number;
   readonly keepWithNext?: boolean;
+  /** Its lines stay on one page (w:keepLines), Word's Keep lines together. */
+  readonly keepLines?: boolean;
   readonly align?: "left" | "center" | "right" | "justify";
   /** The paragraph starts a new page (w:pageBreakBefore). */
   readonly pageBreakBefore?: boolean;

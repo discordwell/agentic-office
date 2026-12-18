@@ -15,6 +15,8 @@ export interface ParaProps {
   readonly line?: number;
   readonly lineRule?: LineRule;
   readonly keepNext?: boolean;
+  /** w:keepLines: the paragraph's lines stay on one page. */
+  readonly keepLines?: boolean;
   /** w:pageBreakBefore: the paragraph starts a new page. */
   readonly pageBreak?: boolean;
   /** w:jc's value: "left", "center", "right", "both", "start", "end" and the others of ST_Jc. */
@@ -60,6 +62,8 @@ export function readParaProps(n: Named, pPr: number): ParaProps {
   }
   const keep = child(n, pPr, "w:keepNext");
   if (keep >= 0) out.keepNext = toggleOn(n, keep);
+  const lines = child(n, pPr, "w:keepLines");
+  if (lines >= 0) out.keepLines = toggleOn(n, lines);
   const page = child(n, pPr, "w:pageBreakBefore");
   if (page >= 0) out.pageBreak = toggleOn(n, page);
   const jc = attr(n, child(n, pPr, "w:jc"), "w", "val");
@@ -147,12 +151,17 @@ const LEFT = new Set(["left", "start"]);
 /** True when `now` already has every value `set` names, `line` under rule auto; no alignment reads as left. */
 export function holds(
   now: ParaProps,
-  set: Pick<ParaProps, "before" | "after" | "line" | "keepNext" | "pageBreak" | "align"> & LookSet,
+  set: Pick<
+    ParaProps,
+    "before" | "after" | "line" | "keepNext" | "keepLines" | "pageBreak" | "align"
+  > &
+    LookSet,
 ): boolean {
   const align = now.align === undefined || LEFT.has(now.align) ? "left" : now.align;
   return (
     looksHold(now, set) &&
     (set.pageBreak === undefined || (now.pageBreak === true) === set.pageBreak) &&
+    (set.keepLines === undefined || (now.keepLines === true) === set.keepLines) &&
     (set.before === undefined || (now.before ?? 0) === set.before) &&
     (set.after === undefined || (now.after ?? 0) === set.after) &&
     (set.line === undefined ||

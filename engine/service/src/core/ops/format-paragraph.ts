@@ -32,6 +32,7 @@ export function paraSet(op: SetParagraph): ParaSet {
   if (op.spaceAfter !== undefined) set.after = Math.round(op.spaceAfter * 20);
   if (op.lineSpacing !== undefined) set.line = Math.round(op.lineSpacing * 240);
   if (op.keepWithNext !== undefined) set.keepNext = op.keepWithNext;
+  if (op.keepLines !== undefined) set.keepLines = op.keepLines;
   if (op.pageBreakBefore !== undefined) set.pageBreak = op.pageBreakBefore;
   if (op.align !== undefined) set.align = ALIGN[op.align];
   if (op.border !== undefined) set.border = { sides: op.border, color: op.borderColor ?? "auto" };
@@ -115,6 +116,7 @@ function inheritedOf(sheet: StyleSheet, id: string | null): Inherited {
   const p = id === null ? sheet.paraDefaults : styleParaProps(sheet, id);
   return {
     keep: p.keepNext === true,
+    lines: p.keepLines === true,
     border: borderOf(p).sides !== "none",
     shade: (p.fill ?? "none") !== "none",
   };

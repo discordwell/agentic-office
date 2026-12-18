@@ -46,6 +46,11 @@ export function spacingWords(op: SetParagraph): string {
       : op.keepWithNext
         ? "keep with next"
         : "not kept with next",
+    op.keepLines === undefined
+      ? null
+      : op.keepLines
+        ? "keep lines together"
+        : "lines not kept together",
     op.align === undefined ? null : `aligned ${op.align}`,
     op.pageBreakBefore === undefined
       ? null

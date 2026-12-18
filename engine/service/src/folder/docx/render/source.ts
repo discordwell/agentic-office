@@ -222,6 +222,7 @@ function lookOf(sheet: StyleSheet, id: string | null): StyleLook {
     line: auto ? Math.round(((para.line ?? 240) / 240) * 100) / 100 : null,
     keep: para.keepNext === true,
     pageBreak: para.pageBreak === true,
+    lines: para.keepLines === true,
     align,
     border: borderOf(para),
     fill: para.fill ?? "none",

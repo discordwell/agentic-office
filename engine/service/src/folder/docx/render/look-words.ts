@@ -10,6 +10,8 @@ export interface SpacingLook {
   readonly line: number | null;
   readonly keep: boolean;
   readonly pageBreak: boolean;
+  /** Keep lines together (w:keepLines). */
+  readonly lines: boolean;
   readonly align: string;
   readonly border: ReturnType<typeof borderOf>;
   /** Upper-case hex, or "none". */
@@ -85,6 +87,7 @@ function markWords(para: WPara["para"], style: SpacingLook): (string | null)[] {
   const fill = para.fill === undefined || para.fill === "none" ? style.fill : para.fill;
   return [
     para.keepNext === true && !style.keep ? "keep with next" : null,
+    para.keepLines === true && !style.lines ? "keep lines together" : null,
     para.pageBreak === true && !style.pageBreak ? "page break before" : null,
     ownAlignWord(para, style.align),
     bordered ? borderWords(border) : null,

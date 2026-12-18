@@ -32,6 +32,8 @@ export interface Spacing {
   readonly shade: string;
   /** "page break before": the paragraph starts a new page. */
   readonly pageBreak?: boolean;
+  /** "keep lines together": the paragraph's lines stay on one page. */
+  readonly lines?: boolean;
 }
 /** A style's face as its line says it: "Georgia 14 bold", the font left out when the style names none. */
 interface Face {
@@ -103,6 +105,8 @@ function lookWord(item: string, s: Written): boolean {
 
 /** A line's or a style's paragraph starts a new page (w:pageBreakBefore). */
 export const PAGE_BREAK = "page break before";
+/** A line's or a style's paragraph keeps its lines on one page (w:keepLines). */
+export const KEEP_LINES = "keep lines together";
 
 /** One item of a line read into `s`, true when it is a spacing or look word (a line's own look reads these too). */
 export function spacingWord(item: string, s: Written): boolean {
@@ -116,9 +120,11 @@ export function spacingWord(item: string, s: Written): boolean {
   if (line !== null) s.line = Number(line[1]);
   if (item === "keep with next") s.keep = true;
   if (item === PAGE_BREAK) s.pageBreak = true;
+  if (item === KEEP_LINES) s.lines = true;
   const align = ALIGNS[item];
   if (align !== undefined) s.align = align;
-  return line !== null || item === "keep with next" || item === PAGE_BREAK || align !== undefined;
+  const kept = item === "keep with next" || item === PAGE_BREAK || item === KEEP_LINES;
+  return line !== null || kept || align !== undefined;
 }
 
 /** The style lines of styles.md: its first line, the table lines and "Set by hand" are no style's. */
@@ -192,6 +198,7 @@ function changeOf(row: Row, next: Row, anchor: TextBlock["anchor"]): SetParagrap
   if (now.keep !== was.keep) op.keepWithNext = now.keep;
   if ((now.pageBreak ?? false) !== (was.pageBreak ?? false))
     op.pageBreakBefore = now.pageBreak ?? false;
+  if ((now.lines ?? false) !== (was.lines ?? false)) op.keepLines = now.lines ?? false;
   if (now.align !== was.align) op.align = now.align;
   if (now.border !== was.border || (now.border !== "none" && now.color !== was.color)) {
     op.border = now.border;
@@ -202,7 +209,7 @@ function changeOf(row: Row, next: Row, anchor: TextBlock["anchor"]): SetParagrap
 }
 
 const SAID =
-  "styles.md changes a style's look only: its font, size, bold and italic as <font> N bold, colour RRGGBB, N pt before, N pt after, line N, keep with next, centered, right-aligned or justified, boxed, top rule, bottom rule or left bar (with in RRGGBB), shaded RRGGBB on its line. Keep the rest as it was.";
+  "styles.md changes a style's look only: its font, size, bold and italic as <font> N bold, colour RRGGBB, N pt before, N pt after, line N, keep with next, keep lines together, centered, right-aligned or justified, boxed, top rule, bottom rule or left bar (with in RRGGBB), shaded RRGGBB on its line. Keep the rest as it was.";
 const KEPT_BY_NONE = (style: string): string =>
   `No paragraph keeps the style ${style} through this save, so its spacing waits: save the body first, then its line here.`;
 const TWO_LINES = (style: string, line: number): string =>

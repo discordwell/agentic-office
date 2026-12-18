@@ -59,6 +59,7 @@ function lookWords(look: StyleLook | undefined, ink: boolean): string[] {
     look.after > 0 ? `${sizeWords(look.after) ?? ""} pt after` : null,
     look.line !== null && look.line !== 1 ? `line ${look.line}` : null,
     look.keep ? "keep with next" : null,
+    look.lines ? "keep lines together" : null,
     look.pageBreak ? "page break before" : null,
     ALIGNED[look.align] ?? null,
     borderWords(look.border),
@@ -183,7 +184,7 @@ const LOOK_LINE =
  * a model takes an example's values as a design.
  */
 const LOOK_LINE_AO =
-  "To change a style's look, edit its line: its font, size, bold and italic, as <font> N bold · colour RRGGBB · N pt before · N pt after · line N · keep with next · page break before · centered, right-aligned or justified · boxed, top rule, bottom rule or left bar, as top rule in RRGGBB · shaded RRGGBB";
+  "To change a style's look, edit its line: its font, size, bold and italic, as <font> N bold · colour RRGGBB · N pt before · N pt after · line N · keep with next · keep lines together · page break before · centered, right-aligned or justified · boxed, top rule, bottom rule or left bar, as top rule in RRGGBB · shaded RRGGBB";
 
 export function renderStyles(facts: StylesFacts): string {
   const body = facts.blocks.filter((b) => b.scope === "body");

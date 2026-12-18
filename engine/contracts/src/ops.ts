@@ -317,6 +317,7 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
   spaceAfter: opt(z.number().min(0).max(1584)),
   lineSpacing: opt(z.number().min(0.5).max(5)),
   keepWithNext: opt(z.boolean()),
+  keepLines: opt(z.boolean()),
   align: opt(z.enum(["left", "center", "right", "justify"])),
   pageBreakBefore: opt(z.boolean()),
   toStyle: opt(z.boolean()),

@@ -13,6 +13,8 @@ export type ParaSet = Omit<ParaSetEffect, "toStyle">;
 /** What the style under the properties gives, which turning a property off must override: Word reads each on its own. */
 export interface Inherited {
   readonly keep: boolean;
+  /** Keep lines together. */
+  readonly lines?: boolean;
   readonly border: boolean;
   readonly shade: boolean;
 }
@@ -172,6 +174,10 @@ export function withParagraph(
   if (set.keepNext !== undefined) {
     const off = inherited.keep ? `<${w.el("keepNext")} ${w.el("val")}="0"/>` : null;
     put("w:keepNext", set.keepNext ? `<${w.el("keepNext")}/>` : off);
+  }
+  if (set.keepLines !== undefined) {
+    const off = inherited.lines === true ? `<${w.el("keepLines")} ${w.el("val")}="0"/>` : null;
+    put("w:keepLines", set.keepLines ? `<${w.el("keepLines")}/>` : off);
   }
   if (set.pageBreak !== undefined)
     put("w:pageBreakBefore", set.pageBreak ? `<${w.el("pageBreakBefore")}/>` : null);
