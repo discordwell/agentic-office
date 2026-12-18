@@ -32,6 +32,7 @@ import { shortLastPage } from "./last-page.ts";
 import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { pageChangeSplits } from "./page-change.ts";
+import { pageCountPass } from "./page-count.ts";
 import { givenTexts } from "./dates-given.ts";
 import { addedLines, unsourcedDates, unsourcedSection } from "./dates-said.ts";
 import { newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
@@ -433,7 +434,13 @@ async function saved(
     after === before || !showsContents(t.base)
       ? { laid: await lay(), line: null }
       : await contentsPass(p, before, lay, env, limit);
-  const { written, dropped, gone, lost } = laid;
+  const counted =
+    after === before
+      ? { laid: null, line: null }
+      : await pageCountPass(p, before, t.base, lay, env, limit);
+  const { dropped, gone } = counted.laid ?? laid;
+  const written = [...new Set([...laid.written, ...(counted.laid?.written ?? [])])].sort();
+  const lost = [...laid.lost, ...(counted.laid?.lost ?? [])];
   const ending = after === before ? [] : await shortLastPage(p, t.base, env, limit);
   const ok =
     unchecked.length === 0 &&
@@ -444,6 +451,7 @@ async function saved(
     ok ? 0 : 1,
     receipt,
     ...(line === null ? [] : [line]),
+    ...(counted.line === null ? [] : [counted.line]),
     ...lostLines(lost),
     ...ending,
     ...readAgain([...new Set([...guide, ...written])]),
