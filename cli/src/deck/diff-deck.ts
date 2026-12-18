@@ -129,6 +129,30 @@ function propChanges(base: string, now: string | undefined, problems: Problem[])
   return out;
 }
 
+/** The footer deck.md's line sets in this save, as the line writes it; null when it sets none. */
+function footerSet(base: string, now: string | undefined): string | null {
+  const is = now === undefined ? undefined : readProps(now).get(FOOTER_KEY);
+  const was = readProps(base).get(FOOTER_KEY) ?? "";
+  return is === undefined || is === "" || is === was ? null : is;
+}
+
+/**
+ * A slide as the save's word edits find it once deck.md's footer is written (its op goes before them): each footer of
+ * one paragraph whose line the save changes holds the footer's words, so a line that says them is no change of its
+ * own, and other words replace them. A footer line left as it was stays out of the save.
+ */
+function withFooter(base: SlideDoc, now: SlideDoc, footer: string): SlideDoc {
+  const said = new Map(now.pieces.map((p) => [p.anchor, p.text] as const));
+  return {
+    ...base,
+    pieces: base.pieces.map((p) =>
+      /^footer\b/u.test(p.label) && p.text !== null && (said.get(p.anchor) ?? p.text) !== p.text
+        ? { ...p, text: footer }
+        : p,
+    ),
+  };
+}
+
 /** The slide files now, in name order, each with the base slide its head names. */
 function slidesNow(base: DeckBase, files: ReadonlyMap<string, string>, problems: Problem[]): Now[] {
   const known = knownOf(base);
@@ -251,6 +275,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     ...themeChanges(base.files["theme.md"] ?? "", files.get("theme.md"), problems),
   ];
   readOnlyLines(base.files["deck.md"] ?? "", files.get("deck.md"), problems);
+  const footer = footerSet(deckMd, files.get("deck.md"));
   for (const x of staying) {
     const s = x.slide;
     const b = s === null ? undefined : baseDocs.get(s.file);
@@ -267,7 +292,8 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       layouts: base.layouts,
       usual: usual === undefined ? null : `words ${usual}`,
     };
-    changes.push(...slideChanges(ctx, b.doc, x.doc, problems));
+    const was = footer === null ? b.doc : withFooter(b.doc, x.doc, footer);
+    changes.push(...slideChanges(ctx, was, x.doc, problems));
   }
   for (const s of base.slides.filter((x) => deleted.has(x.anchor)))
     changes.push(

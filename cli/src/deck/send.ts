@@ -87,12 +87,19 @@ function strings(x: unknown, out: string[] = []): string[] {
   return out;
 }
 
-/** The op a refusal names: by its index, by an issue's path, or by an anchor only one change names. */
+/**
+ * The op a refusal names: by its index, by the anchor the reason is of, by an issue's path, or by the first change
+ * that names an anchor the reason holds (one it found the words in, say).
+ */
 export function namedOp(r: RefusalReason, changes: readonly Change[]): number | null {
   const n = changes.length;
   const rec = r as unknown as Record<string, unknown>;
   if (r.code === "batch_overlap") return r.second < n ? r.second : null;
   if (typeof rec.index === "number" && rec.index < n) return rec.index;
+  const { anchor } = rec;
+  const own =
+    typeof anchor === "string" ? changes.findIndex((c) => c.anchors.includes(anchor)) : -1;
+  if (own >= 0) return own;
   for (const s of strings(rec)) {
     const m = /\b(?:ops|edits|targets|blocks)\.?\[?(\d+)\]?/u.exec(s);
     if (m !== null && Number(m[1]) < n) return Number(m[1]);
