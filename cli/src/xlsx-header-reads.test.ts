@@ -23,14 +23,10 @@ afterEach(removeCopies);
 
 const NO_RENDERER = { PATH: "" };
 
-/** Sheet "Fares": a header bold on pale blue over four ferry routes, and a note under them. */
+/** Sheet "Fares": a header with no look of its own over four ferry routes, and a note under them. */
 function fares(): Uint8Array {
   const s = new XSheet("Fares");
-  s.line(
-    1,
-    1,
-    ["Route", "Adult", "Child", "Car"].map((v) => ({ v, s: "header" as const })),
-  );
+  s.line(1, 1, ["Route", "Adult", "Child", "Car"].map((v) => ({ v })));
   const rows: [string, number, number, number][] = [
     ["Quay to Point", 6, 3, 14],
     ["Point to Isle", 9, 4, 21],
