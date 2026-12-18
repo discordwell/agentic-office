@@ -13,7 +13,7 @@ import {
 } from "../formula/index.ts";
 import { formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
 import { rangeAsOne } from "./array-args.ts";
-import { digitPlaces } from "./text-round.ts";
+import { workedOut } from "./text-round.ts";
 
 export interface FormulaFacts {
   readonly external: boolean;
@@ -144,12 +144,15 @@ const text = (t: Tokens, i: number | null): string => {
 const kind = (t: Tokens, i: number | null): Token["kind"] | null =>
   i === null ? null : (t.list[i]?.kind ?? null);
 
-function textFormat(t: Tokens, range: readonly [number, number] | undefined): boolean {
-  if (range === undefined) return true;
-  const i = soleToken(t.list, range);
-  if (kind(t, i) !== "string") return true;
+/**
+ * What a TEXT call's code makes risky, or null: a code TEXT stores no value for is named, with a form that stores.
+ */
+function textFormat(t: Tokens, range: readonly [number, number] | undefined): string | null {
+  const i = range === undefined ? null : soleToken(t.list, range);
+  if (kind(t, i) !== "string") return "TEXT with a custom format code";
   const code = text(t, i).slice(1, -1).replaceAll('""', '"');
-  return !BUILTIN_CODES.has(code.toLowerCase()) && digitPlaces(code) === null;
+  if (BUILTIN_CODES.has(code.toLowerCase()) || workedOut(code)) return null;
+  return `TEXT with the format code "${code}", which ao does not work out: write one section of digits with a sign or words around it, as "$#,##0.00", or DOLLAR(value, 2)`;
 }
 
 function earlySerial(t: Tokens, range: readonly [number, number] | undefined): boolean {
@@ -165,8 +168,8 @@ function callFeature(t: Tokens): FormulaFacts["risky"] {
   for (const call of calls) {
     const tok = t.list[call.func];
     const name = tok?.kind === "func" ? functionName(tok.name) : "";
-    if (name === "TEXT" && textFormat(t, call.args[1]))
-      return { feature: "text_custom_format", what: "TEXT with a custom format code" };
+    const code = name === "TEXT" ? textFormat(t, call.args[1]) : null;
+    if (code !== null) return { feature: "text_custom_format", what: code };
     if (name === "DATE") {
       const year = soleToken(t.list, call.args[0] ?? [0, 0]);
       const month = soleToken(t.list, call.args[1] ?? [0, 0]);

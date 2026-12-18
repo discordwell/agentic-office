@@ -1,9 +1,11 @@
 // TEXT as Excel rounds it. IronCalc 0.9.1's TEXT rounds a half to even (TEXT(2.5,"0") is 2) and drops the minus of
 // some negatives (TEXT(-0.1,"0.0") is 0.1). Excel rounds half away from zero after its 15-digit step, and keeps the
 // minus unless the value rounds to zero. IronCalc's ROUND rounds as Excel's does. So the engine is handed
-// TEXT(ROUND(x,places),"code;-code") for a number.
+// TEXT(ROUND(x,places),"code;-code") for a number. A code of one section that dresses digits in a currency sign or
+// words, "$#,##0.00" or #,##0 "kg", is handed as its parts joined, the minus first as Excel draws a one-section code.
 import { soleToken } from "../formula/calls.ts";
 import { callsOf, functionName, tokenizeFormula, type Tokens } from "../formula/index.ts";
+import { literalOf, parseCode } from "../sml/numfmt-parse.ts";
 
 /** One section: 0 or #,##0, then decimals of 0, then an optional percent sign. Excel's table covers these shapes. */
 const DIGIT_CODE = /^(?:0|#,##0)(?:\.(0+))?(%?)$/u;
@@ -14,12 +16,44 @@ export function digitPlaces(code: string): number | null {
   return m === null ? null : (m[1]?.length ?? 0) + (m[2] === "%" ? 2 : 0);
 }
 
+/** A one-section code of digits with fixed text around them: "$" and "#,##0.00" and "" for "$#,##0.00". */
+interface Dressed {
+  readonly before: string;
+  readonly digits: string;
+  readonly after: string;
+}
+
+const DIGIT_TOKENS: ReadonlySet<string> = new Set(["digit", "comma", "point", "percent"]);
+
+/** A code's fixed text before and after a digit code, for one section, no condition; null for any other code. */
+export function dressedCode(code: string): Dressed | null {
+  const [section, ...more] = parseCode(code);
+  if (section === undefined || more.length > 0 || section.cond !== null) return null;
+  const parts = ["", "", ""];
+  let at = 0;
+  for (const t of section.toks) {
+    const digit = DIGIT_TOKENS.has(t.k);
+    if (digit && at === 2) return null;
+    if (digit) at = 1;
+    else if (at === 1) at = 2;
+    const text = t.k === "digit" ? t.ch : literalOf(t);
+    if (text === null) return null;
+    parts[at] += text;
+  }
+  const [before = "", digits = "", after = ""] = parts;
+  return digitPlaces(digits) === null ? null : { before, digits, after };
+}
+
+/** Whether TEXT stores a value for this code: Excel's own digit codes, alone or dressed. */
+export const workedOut = (code: string): boolean =>
+  digitPlaces(code) !== null || dressedCode(code) !== null;
+
 interface Span {
   readonly from: number;
   readonly to: number;
   readonly arg: string;
+  /** The code as the formula writes it, its quotes doubled. */
   readonly code: string;
-  readonly places: number;
 }
 
 function spansOf(t: Tokens): Span[] {
@@ -32,21 +66,33 @@ function spansOf(t: Tokens): Span[] {
     const code = t.list[soleToken(t.list, format) ?? -1];
     if (code?.kind !== "string") continue;
     const text = t.text.slice(code.start + 1, code.end - 1);
-    const places = digitPlaces(text);
     const first = t.list[value[0]];
     const last = t.list[value[1] - 1];
     const close = t.list[call.close];
-    if (places === null || first === undefined || last === undefined || close === undefined)
+    if (!workedOut(text.replaceAll('""', '"')) || first === undefined || last === undefined)
       continue;
+    if (close === undefined) continue;
     const arg = t.text.slice(first.start, last.end);
-    out.push({ from: func.start, to: close.end, arg, code: text, places });
+    out.push({ from: func.start, to: close.end, arg, code: text });
   }
   return out.sort((a, b) => a.from - b.from);
 }
 
+const quoted = (s: string): string => `"${s.replaceAll('"', '""')}"`;
+
+/** TEXT of the number `x` for the code, rounded as Excel rounds it; a dressed code as its parts joined. */
+function numberText(x: string, code: string): string {
+  const places = digitPlaces(code.replaceAll('""', '"'));
+  if (places !== null) return `TEXT(ROUND(${x},${places}),"${code};-${code}")`;
+  const d = dressedCode(code.replaceAll('""', '"'));
+  if (d === null) return `TEXT(${x},"${code}")`;
+  const r = `ROUND(${x},${digitPlaces(d.digits) ?? 0})`;
+  return `IF(${r}<0,"-","")&${quoted(d.before)}&TEXT(ABS(${r}),${quoted(d.digits)})&${quoted(d.after)}`;
+}
+
 /**
- * The formula the engine computes for this stored text: each outermost TEXT with a digit code rounds a number first.
- * Text, a blank and anything else that is not a number still go to TEXT as written.
+ * The formula the engine computes for this stored text: each outermost TEXT with a digit code, alone or dressed,
+ * rounds a number first. Text, a blank and anything else that is not a number still go to TEXT as written.
  */
 export function engineText(stored: string): string {
   if (!/TEXT/iu.test(stored)) return stored;
@@ -57,7 +103,7 @@ export function engineText(stored: string): string {
   for (const s of spansOf(tokenized.tokens)) {
     if (s.from < at) continue;
     const x = engineText(s.arg);
-    out += `${stored.slice(at, s.from)}IF(ISNUMBER(${x}),TEXT(ROUND(${x},${s.places}),"${s.code};-${s.code}"),TEXT(${x},"${s.code}"))`;
+    out += `${stored.slice(at, s.from)}IF(ISNUMBER(${x}),${numberText(x, s.code)},TEXT(${x},"${s.code}"))`;
     at = s.to;
   }
   return out + stored.slice(at);
