@@ -20,7 +20,7 @@ export interface NewSlide {
 type FillValue = string | (string | { text: string; level: number })[] | Record<string, unknown>;
 
 /** A placeholder's fill, or a pieces block that follows the add. */
-function fillOf(
+export function fillOf(
   p: PieceNode,
   file: string,
   problems: Problem[],

@@ -334,6 +334,15 @@ const SlideOpSchemas = [
     layout: z.string(),
     put: z.record(z.string(), z.string()),
   }),
+  z.strictObject({
+    op: z.literal("add_placeholder"),
+    slide: AnchorIdSchema,
+    expect: z.string(),
+    name: z.string().min(1),
+    paragraphs: z.array(NewParagraphSchema).min(1),
+    before: opt(AnchorIdSchema),
+    replaces: opt(AnchorIdSchema),
+  }),
 ] as const;
 export const DeckOpSchema: Schema<DeckOp> = z.union([
   ...TextOpSchemas,

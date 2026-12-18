@@ -1,7 +1,7 @@
 // The slide phase of a deck batch: every slide and `expect` checked against the draft the batch names, the overlaps
-// among slide ops refused (overlap.ts), then the ops in phase order: layout changes, then adds and duplicates in list
-// order, then moves, hides and deletes; then docProps/app.xml. Each op runs on the draft the one before left
-// (chain.ts), so a refusal anywhere writes nothing. FormatCore runs this after core/deck-write's and
+// among slide ops refused (overlap.ts), then the ops in phase order: layout changes and new placeholders, then adds
+// and duplicates in list order, then moves, hides and deletes; then docProps/app.xml. Each op runs on the draft the
+// one before left (chain.ts), so a refusal anywhere writes nothing. FormatCore runs this after core/deck-write's and
 // core/deck-ops/look's phases and owns the save, the reopen and the receipt text.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, SlideOp } from "@agentic-office/types";
@@ -18,15 +18,17 @@ import { hideSlide } from "./hide.ts";
 import { applyLayout } from "./layout.ts";
 import { moveSlide } from "./move.ts";
 import { overlap } from "./overlap.ts";
+import { addPlaceholder } from "./placeholder.ts";
 import { slideAt } from "./resolve.ts";
 import { editSection, sectionLines } from "./sections.ts";
 
 /** A deck call holds up to 400 ops: a deck-wide rename is often more than 100 edits. */
 const MAX_OPS = 400;
 
-/** The slide ops' order: layout changes, then adds and duplicates, then moves, then hides, then deletes. */
+/** The slide ops' order: layout changes and new placeholders, then adds and duplicates, moves, hides and deletes. */
 const PHASE: Readonly<Record<SlideOp["op"], number>> = {
   apply_layout: 0,
+  add_placeholder: 0,
   add_slide: 1,
   duplicate_slide: 1,
   move_slide: 2,
@@ -67,6 +69,8 @@ function run(chain: SlideChain, op: SlideOp, index: number, id: OpId): RefusalRe
   switch (op.op) {
     case "apply_layout":
       return applyLayout(chain, op, index, id);
+    case "add_placeholder":
+      return addPlaceholder(chain, op, id);
     case "add_slide":
       return addSlide(chain, op, id);
     case "duplicate_slide":

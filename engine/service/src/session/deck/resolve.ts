@@ -62,6 +62,7 @@ function lookOrSlideNamed(op: Extract<DeckOp, StyleOp | SlideOp>): Named[] {
     case "hide_slide":
     case "unhide_slide":
     case "apply_layout":
+    case "add_placeholder":
       return [pair(op.slide, op.expect)];
   }
 }

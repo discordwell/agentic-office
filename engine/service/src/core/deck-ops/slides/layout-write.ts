@@ -75,7 +75,7 @@ function placeEdits(t: XmlTokens, r: Remap): { cut: TokenEdit[]; splices: XmlSpl
 }
 
 /** Where new pieces go: in front of every piece, before the shape tree's p:extLst. */
-function frontOf(t: XmlTokens): number {
+export function frontOf(t: XmlTokens): number {
   const cSld = kid(t, t.root, "cSld", P);
   const tree = cSld === undefined ? undefined : kid(t, cSld, "spTree", P);
   if (tree === undefined) return t.source.length;

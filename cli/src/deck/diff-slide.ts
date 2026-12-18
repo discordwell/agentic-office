@@ -6,6 +6,7 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { newBlocks } from "./blocks.ts";
 import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
+import { boxesMade } from "./placeholders.ts";
 
 export interface SlideCtx extends PieceCtx {
   /** Where each piece is now, by anchor: the file it is in. */
@@ -170,12 +171,18 @@ function placeholderFill(
   ];
 }
 
+/** The slide without the pieces whose lines a placeholder op writes, or names as not written, whole. */
+const without = (doc: SlideDoc, done: ReadonlySet<string>): SlideDoc =>
+  done.size === 0 ? doc : { ...doc, pieces: doc.pieces.filter((p) => !done.has(p.anchor ?? "")) };
+
 export function slideChanges(
   c: SlideCtx,
-  base: SlideDoc,
-  now: SlideDoc,
+  whole: SlideDoc,
+  mine: SlideDoc,
   problems: Problem[],
 ): Change[] {
+  const boxes = boxesMade(c, whole, mine, problems);
+  const [base, now] = [without(whole, boxes.done), without(mine, boxes.done)];
   const nowPieces = new Map(allPieces(now.pieces).map((p) => [p.anchor ?? "", p] as const));
   const staying = allPieces(base.pieces).flatMap((b) => {
     const n = nowPieces.get(b.anchor ?? "");
@@ -188,7 +195,8 @@ export function slideChanges(
     ...staying.flatMap(([b, n]) => pieceChanges(c, b, n, problems)),
     ...deletions(c, base, problems),
     ...notesChanges(c, base, now, problems),
-    ...named.flatMap((p) => placeholderFill(c, base, now, p, problems)),
+    ...boxes.changes,
+    ...named.flatMap((p) => placeholderFill(c, whole, mine, p, problems)),
     ...newBlocks({ file: c.file, slide: c.slide, after: null }, fresh, problems),
     ...readingOrder(c, base, now),
     ...relayout(c, base, now, problems),

@@ -61,6 +61,7 @@ const PHASE_OF: Readonly<Record<DeckOp["op"], Phase>> = {
   hide_slide: "slides",
   unhide_slide: "slides",
   apply_layout: "slides",
+  add_placeholder: "slides",
   section_start: "slides",
   section_rename: "slides",
   section_delete: "slides",

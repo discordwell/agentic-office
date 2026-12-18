@@ -234,6 +234,7 @@ const DECK_ASKED_KINDS = [
   "hide_slide",
   "unhide_slide",
   "apply_layout",
+  "add_placeholder",
   "section_start",
   "section_rename",
   "section_delete",

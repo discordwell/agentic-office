@@ -113,7 +113,16 @@ function fileOp(k: ParseKit, f: NonNullable<StyleItem["file"]>, i: number): Styl
 export const styleOps = (k: ParseKit, input: DeckStyleInput): DeckOp[] =>
   input.ops.map((o, i) => styleOp(k, o, i));
 
-const VERBS = ["add", "duplicate", "move", "delete", "hide", "unhide", "layout"] as const;
+const VERBS = [
+  "add",
+  "duplicate",
+  "move",
+  "delete",
+  "hide",
+  "unhide",
+  "layout",
+  "placeholder",
+] as const;
 
 type Verb = (typeof VERBS)[number];
 
@@ -212,7 +221,38 @@ function namedSlideOp(k: ParseKit, o: SlideItem, i: number, verb: Exclude<Verb, 
           Object.entries(o.put ?? {}).map(([a, name]) => [anchorOf(k, a), name]),
         ),
       };
+    case "placeholder":
+      return placeholderOp(k, o, i, slide, expect);
   }
+}
+
+/** A placeholder op: one placeholder of `fill` with its words, as an add's fill writes them. */
+function placeholderOp(
+  k: ParseKit,
+  o: SlideItem,
+  i: number,
+  slide: AnchorId,
+  expect: string,
+): DeckOp {
+  const fills = Object.entries(o.fill ?? {});
+  const [name, value] = fills[0] ?? ["", ""];
+  const all = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+  const words = all.filter((w) => w !== "");
+  if (fills.length !== 1 || words.length === 0)
+    throw issue(
+      `ops[${i}].fill`,
+      "a placeholder op fills exactly one placeholder with words",
+      '{"placeholder":"<slide>","expect":"<its title>","fill":{"title":"Words"}}',
+    );
+  return {
+    op: "add_placeholder",
+    slide,
+    expect,
+    name,
+    paragraphs: words.map((w) => (typeof w === "string" ? { text: w } : w)),
+    ...(o.before === undefined ? {} : { before: anchorOf(k, o.before) }),
+    ...(o.replaces === undefined ? {} : { replaces: anchorOf(k, o.replaces) }),
+  };
 }
 
 export function slideOps(k: ParseKit, input: DeckSlidesInput): DeckOp[] {

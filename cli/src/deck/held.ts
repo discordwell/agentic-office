@@ -22,6 +22,7 @@ import { themesOf } from "./diff-theme.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { wordsOf as lineWords } from "./diff-row.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
+import { asWritten } from "./placeholders.ts";
 
 /** Where the save's lines are read: the agent's files, the base they were laid out from, the file laid out now. */
 export interface ReadBack {
@@ -405,7 +406,7 @@ function heldOne(
   const now = slide === undefined ? undefined : r.disk.files.get(slide.file)?.text;
   if (now === undefined) return not(null);
   const sides: Sides = {
-    mine: parseSlide(text, knownOf(r.base), r.base.layouts),
+    mine: asWritten(c, parseSlide(text, knownOf(r.base), r.base.layouts)),
     disk: parseSlide(now, knownOf(r.disk.base), r.disk.base.layouts),
     old,
     place: c.tool === "deck.place" ? placed(c.op) : {},

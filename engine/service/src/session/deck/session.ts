@@ -97,7 +97,12 @@ const TOOL_OF: Readonly<Partial<Record<DeckBatch["ops"][number]["op"], DeckTool>
 /** The tool a typed batch is sent as, by its first op: what its refusal names. */
 function toolOfOps(batch: DeckBatch): DeckTool {
   const op = batch.ops[0]?.op ?? "replace_words";
-  if (op.endsWith("_slide") || op === "apply_layout" || op.startsWith("section_"))
+  if (
+    op.endsWith("_slide") ||
+    op === "apply_layout" ||
+    op === "add_placeholder" ||
+    op.startsWith("section_")
+  )
     return "deck.slides";
   return TOOL_OF[op] ?? "doc.edit";
 }

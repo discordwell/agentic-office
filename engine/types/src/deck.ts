@@ -392,6 +392,20 @@ export type SlideOp =
       /** Piece anchor to placeholder name. */
       readonly put: Readonly<Record<string, string>>;
     }
+  /**
+   * A placeholder of the slide's own layout that the slide does not hold, made with these paragraphs. `before`: the
+   * piece it is read before and drawn behind; absent, it is read last and drawn in front. `replaces`: a text box of
+   * the slide that goes first.
+   */
+  | {
+      readonly op: "add_placeholder";
+      readonly slide: AnchorId;
+      readonly expect: string;
+      readonly name: string;
+      readonly paragraphs: readonly NewParagraph[];
+      readonly before?: AnchorId;
+      readonly replaces?: AnchorId;
+    }
   /** Section `name` from this slide on: a new section, or that section's first slide moved here. */
   | {
       readonly op: "section_start";

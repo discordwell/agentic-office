@@ -75,7 +75,7 @@ export type DeckFill = Readonly<
     | DeckChartFill
   >
 >;
-/** Exactly one verb field per op: add, duplicate, move, delete, hide, unhide or layout. */
+/** Exactly one verb field per op: add, duplicate, move, delete, hide, unhide, layout or placeholder. */
 export interface DeckSlidesInput {
   readonly doc?: string;
   readonly base: number;
@@ -97,6 +97,13 @@ export interface DeckSlidesInput {
     readonly fill?: DeckFill;
     readonly replace?: readonly { readonly expect: string; readonly replace: string }[];
     readonly put?: Readonly<Record<string, string>>;
+    /**
+     * A slide that takes its layout's placeholder `fill` names, which it lacks, with those words; `before`: the piece
+     * it is read before; `replaces`: the slide's text box that goes for it.
+     */
+    readonly placeholder?: string;
+    readonly before?: string;
+    readonly replaces?: string;
     /** With `section` and no verb: the slide the section starts at, its new name, or true to delete it. */
     readonly from?: string;
     readonly rename?: string;
@@ -277,6 +284,9 @@ export const DeckSlidesInputSchema: Schema<DeckSlidesInput> = z.strictObject({
       ),
       replace: opt(z.array(z.strictObject({ expect: z.string(), replace: z.string() }))),
       put: opt(z.record(z.string(), z.string())),
+      placeholder: opt(z.string()),
+      before: opt(z.string()),
+      replaces: opt(z.string()),
       from: opt(z.string()),
       rename: opt(z.string()),
       remove: opt(z.boolean()),

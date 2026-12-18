@@ -1,0 +1,146 @@
+// A placeholder of a slide's layout that the slide does not hold, made by a save from a text box whose line's word
+// after its anchor names it (`{a3c8be} title · …`). It goes to deck.slides as one placeholder op: the box deleted and
+// the placeholder made where it was read, with no box or look of its own, so it takes the layout's place and look,
+// and the box's words. A line's bold or italic on every word is the box's own look, which goes with its box. A layout
+// with no placeholder of that name, or a slide that holds it already, names the line with why and what to write.
+import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
+import type { PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
+import { change, q, type Change, type Problem } from "./change.ts";
+import { fillOf } from "./new-slide.ts";
+
+export interface PlaceCtx {
+  readonly file: string;
+  readonly slide: string;
+  /** The slide's title in the base, null for none. */
+  readonly title: string | null;
+  readonly layouts: Readonly<Record<string, readonly string[]>>;
+}
+
+const TEXT_BOX = "text box";
+const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
+
+/** Why the slide cannot take a new placeholder `name`, with what to write instead; null when it can. */
+function refusal(c: PlaceCtx, base: SlideDoc, name: string): string | null {
+  const layout = base.head?.layout ?? "";
+  const held = base.pieces.find((p) => nameOf(p) === name);
+  if (held !== undefined)
+    return `this slide holds its ${name} already, {${held.anchor ?? ""}}: write the words on that line, and delete this one`;
+  if ((c.layouts[layout] ?? []).includes(name)) return null;
+  const others = Object.entries(c.layouts).flatMap(([l, ps]) =>
+    ps.includes(name) ? [`"${l}"`] : [],
+  );
+  return others.length === 0
+    ? `no layout in theme.md has a ${name} placeholder`
+    : `the slide's layout "${layout}" has no ${name} placeholder; ${others.join(", ")} ${others.length === 1 ? "has" : "have"} one: change the layout on the head line, then write this line`;
+}
+
+/** The anchored top-level piece after line `p` that stays, which the new placeholder is read before. */
+function nextOf(now: SlideDoc, p: PieceNode, going: ReadonlySet<string>): string | null {
+  const after = now.pieces.slice(now.pieces.indexOf(p) + 1);
+  return after.find((x) => x.anchor !== null && !going.has(x.anchor))?.anchor ?? null;
+}
+
+/** A line's words without a bold or italic that every one of its words carries. */
+function bare(text: string): string {
+  const { tokens } = parseInline(text);
+  return markedText(tokens, dropOf(tokens, ["b", "i"]));
+}
+
+type Para = string | { readonly text: string; readonly level: number };
+const textOf = (x: Para): string => (typeof x === "string" ? x : x.text);
+
+/** A line's words as a placeholder op's fill; null, with the problem named, for a table, chart or pieces. */
+function wordsOf(c: PlaceCtx, p: PieceNode, own: boolean, problems: Problem[]): Para[] | null {
+  const f = fillOf(p, c.file, problems);
+  const fill = f !== null && "fill" in f ? f.fill : null;
+  const list = typeof fill === "string" ? [fill] : Array.isArray(fill) ? fill : null;
+  if (list === null) {
+    problems.push({
+      at: { file: c.file, line: p.line },
+      why: `a ${nameOf(p)} this slide lacks takes words only: write its words, save, then the rest on its line`,
+    });
+    return null;
+  }
+  const out = list.filter((x) => textOf(x) !== "");
+  if (!own) return out;
+  return out.map((x) => (typeof x === "string" ? bare(x) : { ...x, text: bare(x.text) }));
+}
+
+function op(
+  c: PlaceCtx,
+  now: SlideDoc,
+  p: PieceNode,
+  words: readonly Para[],
+  going: ReadonlySet<string>,
+): Readonly<Record<string, unknown>> {
+  const before = nextOf(now, p, going);
+  return {
+    placeholder: c.slide,
+    expect: c.title ?? "untitled",
+    fill: { [nameOf(p)]: words },
+    ...(before === null ? {} : { before }),
+    ...(p.anchor === null ? {} : { replaces: p.anchor }),
+  };
+}
+
+/** ` (x 0.70 y 0.35 w 8.00 h 1.00)`, a piece's box as its line wrote it. */
+const placeOf = (p: PieceNode | undefined): string => {
+  const b = p?.box;
+  if (b == null) return "";
+  return ` (x ${b.x.toFixed(2)} y ${b.y.toFixed(2)} w ${b.w.toFixed(2)} h ${b.h.toFixed(2)})`;
+};
+
+/** The text boxes whose line's word changed, each the placeholder it names or a problem; their anchors are done. */
+export function boxesMade(
+  c: PlaceCtx,
+  base: SlideDoc,
+  now: SlideDoc,
+  problems: Problem[],
+): { readonly changes: Change[]; readonly done: ReadonlySet<string> } {
+  const was = new Map(base.pieces.map((b) => [b.anchor ?? "", b] as const));
+  const turned = now.pieces.filter((p) => {
+    const b = was.get(p.anchor ?? "");
+    return b !== undefined && nameOf(b) === TEXT_BOX && nameOf(p) !== TEXT_BOX;
+  });
+  const done = new Set(turned.map((p) => p.anchor ?? ""));
+  const relaid = (now.head?.layout ?? base.head?.layout) !== base.head?.layout;
+  const changes = turned.flatMap((p) => {
+    const at = { file: c.file, line: p.line };
+    const name = nameOf(p);
+    const why = relaid
+      ? "the slide's layout changes in this save: change the head line or this word, not both in one save"
+      : refusal(c, base, name);
+    const words = why === null ? wordsOf(c, p, true, problems) : null;
+    if (why !== null) problems.push({ at, why });
+    if (words === null || words.length === 0) return [];
+    return [
+      change(
+        at,
+        `{${p.anchor ?? ""}} text box → ${name}: ${q(textOf(words[0] ?? ""))} is now the layout's ${name}, in its place and look; the box's own place${placeOf(was.get(p.anchor ?? ""))} and look went`,
+        "deck.slides",
+        op(c, now, p, words, done),
+        [c.slide, p.anchor ?? ""],
+        c.slide,
+      ),
+    ];
+  });
+  return { changes, done };
+}
+
+/**
+ * The agent's slide as a read-back compares it: the text box a placeholder op replaced read as a new line of that
+ * placeholder with the words the op wrote.
+ */
+export function asWritten(c: Change, doc: SlideDoc): SlideDoc {
+  const box = c.op.replaces;
+  const fill = Object.entries((c.op.fill ?? {}) as Record<string, readonly Para[]>)[0];
+  if (typeof box !== "string" || fill === undefined) return doc;
+  const [label, words] = fill;
+  const text = textOf(words[0] ?? "");
+  return {
+    ...doc,
+    pieces: doc.pieces.map((p) =>
+      p.anchor === box ? { ...p, anchor: null, kind: "placeholder", label, text, paras: [] } : p,
+    ),
+  };
+}

@@ -15,6 +15,7 @@ const ASPECT: Readonly<Partial<Record<SlideOp["op"], Aspect>>> = {
   hide_slide: "show",
   unhide_slide: "show",
   apply_layout: "layout",
+  add_placeholder: "layout",
 };
 
 export function overlap(
