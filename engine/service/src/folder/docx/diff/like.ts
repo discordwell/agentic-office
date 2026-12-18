@@ -1,7 +1,7 @@
-// Which block a new line copies (`like` by kind): an item an item of the list it joins (listPlan), as a rule the nearest
-// item of its level in its own run of item lines, below when the line opens the run, else above, so it never joins an
-// earlier, unrelated list but one its typed number goes on from; a heading the nearest heading of its level; an
-// equation alone on its line the nearest such
+// Which block a new line copies (`like` by kind): an item an item of the list it joins (listPlan), for a typed number
+// one of its form, as a rule the nearest such item of its level in its own run of item lines, below when the line
+// opens the run, else above, so it never joins an earlier, unrelated list but one its typed number goes on from; a
+// heading the nearest heading of its level; an equation alone on its line the nearest such
 // line, whole; a plain line the nearest plain block above with the same tag, else below. A new row copies the
 // nearest row above, else below, with no spanning cell; a new table the nearest table above.
 import type { InlineToken, RowBlock } from "@agentic-office/contracts";
@@ -25,8 +25,17 @@ const blockOf = (e: Entry | undefined, moved: boolean) =>
   e?.base?.block ?? (moved ? e?.from?.block : undefined);
 
 /**
- * An item of `level` in the line's run whose list it joins: none that leaves its list (`reform`), and for a line
- * typed with a number in a form, a) or (i), only one whose list shows that form.
+ * Whether item line `e`, as written, joins a list whose item shows `label`: a "- " line any list, as it is how every
+ * item reads; a numbered line only one numbered in its typed form, "1." for a bare number, so a typed number never
+ * joins bullets or a list of another form.
+ */
+function fits(e: Entry | undefined, label: string | null): boolean {
+  return (e?.kind ?? "bullet") === "bullet" || sameForm(e?.numbers ?? "1.", label);
+}
+
+/**
+ * An item of `level` in the line's run whose list it joins: none that leaves its list (`reform`), and for a line typed
+ * with a number only one whose list is numbered in that form (fits).
  */
 function itemLike(
   seq: readonly Entry[],
@@ -36,7 +45,6 @@ function itemLike(
 ): AnchorId | null {
   const isItem = (e: Entry | undefined): boolean =>
     e?.line.kind === "block" && e.line.marker?.m === "item";
-  const form = seq[index]?.numbers;
   let start = index;
   while (isItem(seq[start - 1])) start--;
   let end = index;
@@ -46,7 +54,7 @@ function itemLike(
     const b = run[k]?.reform === true ? undefined : blockOf(run[k], moved);
     if (b?.kind !== "list_item" || b.inCell !== null || (b.list?.level ?? 0) !== level - 1)
       continue;
-    if (form === undefined || sameForm(form, b.list?.label ?? null)) return b.anchor;
+    if (fits(seq[index], b.list?.label ?? null)) return b.anchor;
   }
   return null;
 }
@@ -164,11 +172,12 @@ function bulletLike(
 }
 
 /**
- * How the item line at `index` joins a list. One typed with a number joins the list of the nearest item of its level
- * and form above it (typedPlan). Otherwise: an item of its level in its own run of item lines; else, for a bulleted
- * line, the document's nearest bulleted item of that level, which looks the same wherever it is; else the new list
- * that the run's first line becoming an item starts, a line the document has before a new one. `moved`: a new block,
- * which copies its like in the save that deletes a moved block, joins a moved item's own list too.
+ * How the item line at `index` joins a list, a numbered line only one of its form (fits). One typed with a number
+ * joins the list of the nearest item of its level and form above it (typedPlan). Otherwise: an item of its level in
+ * its own run of item lines; else, for a bulleted line, the document's nearest bulleted item of that level, which
+ * looks the same wherever it is; else the new list that the run's first line becoming an item starts, a line the
+ * document has before a new one. `moved`: a new block, which copies its like in the save that deletes a moved block,
+ * joins a moved item's own list too.
  */
 export function listPlan(
   seq: readonly Entry[],
@@ -187,7 +196,8 @@ export function listPlan(
   if (own !== null) return { like: own };
   const bullet = kind === "bullet" ? bulletLike(seq, index, level, moved) : null;
   if (bullet !== null) return { like: bullet };
-  const run = numbers === undefined ? itemRun(seq, index) : formRun(seq, index, level, numbers);
+  const run =
+    numbers === undefined ? itemRun(seq, index, level, moved) : formRun(seq, index, level, numbers);
   const first = run.find((k) => seq[k]?.base !== null) ?? run[0] ?? index;
   if (first !== index) return { after: first };
   return numbers === undefined ? { start: kind } : { start: kind, numbers };
@@ -264,14 +274,24 @@ function joined(seq: readonly Entry[], above: number, level: number, moved: bool
   return "start" in p ? { after: above } : p;
 }
 
-/** The indexes of the run of item lines around `index`. */
-function itemRun(seq: readonly Entry[], index: number): number[] {
+/**
+ * The indexes of the run of item lines around `index` whose new list the line joins: for a numbered line, an item line
+ * of its level that lists as bullets or in another form (fits) ends it, as the list the line starts is not that line's.
+ */
+function itemRun(seq: readonly Entry[], index: number, level: number, moved: boolean): number[] {
+  const holds = (k: number): boolean =>
+    isItemLine(seq[k]) &&
+    (levelOf(seq[k]) !== level || fits(seq[index], listedAs(seq[k], moved)));
   let start = index;
-  while (isItemLine(seq[start - 1])) start--;
+  while (holds(start - 1)) start--;
   let end = index;
-  while (isItemLine(seq[end + 1])) end++;
+  while (holds(end + 1)) end++;
   return [...Array(end - start + 1).keys()].map((k) => start + k);
 }
+
+/** The number or bullet an item line lists under: the one it shows (numberOf), else as a new line it was written. */
+const listedAs = (e: Entry | undefined, moved: boolean): string | null =>
+  numberOf(e, moved) ?? e?.outline?.form ?? (e?.kind === "number" ? "1." : "•");
 
 const levelOf = (e: Entry | undefined): number =>
   e?.line.kind === "block" && e.line.marker?.m === "item" ? e.line.marker.level : 0;
