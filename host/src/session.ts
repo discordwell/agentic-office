@@ -163,13 +163,15 @@ export async function openTurn(
   p: Paths,
   host: HostRecord,
   refusedIn?: ReadonlySet<string>,
+  direct = false,
 ): Promise<Turn> {
   const turns = host.turns + 1;
   writeHost(p, { ...host, turns });
   const sidecar = aoHost().sidecar(p.file);
   const laidOut = (await sidecar.carried(host.session, host.file))?.version ?? null;
   const door = new DiskVersionDoor(p, host.file, laidOut);
-  const by = trackedBy(p, host);
+  // `direct`: a turn that writes what Word writes untracked, as a page count it lays out, where edits are tracked too.
+  const by = direct ? undefined : trackedBy(p, host);
   const doc = openDocSession(
     {
       door,

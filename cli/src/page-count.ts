@@ -1,9 +1,10 @@
-// A save's page counts, once its own turn has written the agent's lines: each ⟦field NUMPAGES⟧ the save typed in a
-// header or footer holds as its stored result the count of the saved file's pages as ao look's converter lays them out
-// (the clean look, word-look.ts), so a viewer that does not count the pages again shows what ao look shows. Where the
-// count differs, a turn of its own writes it: the field replaced by one holding the count, inside the save's own
-// change when it is tracked. ao undo's record of the save ends at the version that turn writes. With no converter, or
-// a layout that fails, the field keeps the count it was typed with, and the receipt says nothing.
+// A save's page counts, once its own turn has written the agent's lines: each ⟦field NUMPAGES⟧ of a header or footer
+// that the saved file holds keeps as its stored result the count of the saved file's pages as ao look's converter lays
+// them out (the clean look, word-look.ts), so a viewer that does not count the pages again shows what ao look shows,
+// after a later save that moves the pages too. Where the count differs, a turn of its own writes it: the field
+// replaced by one holding the count, inside the agent's own pending insertion where it is one, else directly, as Word
+// writes a count it lays out, tracked edits or not (inference). ao undo's record of the save ends at the version that
+// turn writes. With no converter, or a layout that fails, the field keeps its count, and the receipt says nothing.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AnchorId, CallId, DocOp, VersionId } from "@agentic-office/types";
@@ -21,32 +22,50 @@ type Laid = Awaited<ReturnType<typeof laidOutAgain>>;
 const FILE = "header-footer.md";
 const COUNT = /⟦field NUMPAGES: "(\d+)"⟧/gu;
 
-/** Each line of header-footer.md, by its anchor, with the NUMPAGES tokens it holds. */
-function countsOf(text: string): Map<string, string[]> {
-  const out = new Map<string, string[]>();
+/** A line's NUMPAGES tokens, and whether the agent's own pending insertion under it holds one. */
+interface Counts {
+  readonly tokens: string[];
+  own: boolean;
+}
+
+/** Each line of header-footer.md, by its anchor, with its NUMPAGES tokens (Counts). */
+function countsOf(text: string): Map<string, Counts> {
+  const out = new Map<string, Counts>();
+  let at: Counts | undefined;
   for (const line of text.split("\n")) {
     const anchor = /^\{([0-9a-z]{6})\} /u.exec(line)?.[1];
-    if (anchor !== undefined)
-      out.set(
-        anchor,
-        [...line.matchAll(COUNT)].map((m) => m[0]),
-      );
+    if (anchor !== undefined) {
+      at = { tokens: [...line.matchAll(COUNT)].map((m) => m[0]), own: false };
+      out.set(anchor, at);
+    } else if (
+      at !== undefined &&
+      /^\s*↳ your pending insertion, [^:]*: ".*⟦field NUMPAGES/u.test(line)
+    )
+      at.own = true;
   }
   return out;
 }
 
-/** The NUMPAGES tokens the save typed: on lines of the folder now that the base's same line did not hold. */
-function typedCounts(
-  base: ReadonlyMap<string, string>,
-  folder: string,
-): { readonly anchor: AnchorId; readonly token: string }[] {
+/** A NUMPAGES field of header-footer.md: its line, its token, whether the save typed it, whether it is the agent's own. */
+interface Field {
+  readonly anchor: AnchorId;
+  readonly token: string;
+  readonly typed: boolean;
+  readonly own: boolean;
+}
+
+/** Each NUMPAGES token of the folder the save left; typed: one the base's same line did not hold. */
+function countFields(base: ReadonlyMap<string, string>, folder: string): Field[] {
   const path = join(folder, FILE);
   if (!existsSync(path)) return [];
   const was = countsOf(base.get(FILE) ?? "");
-  return [...countsOf(readFileSync(path, "utf8"))].flatMap(([anchor, tokens]) =>
-    tokens
-      .filter((t) => !(was.get(anchor) ?? []).includes(t))
-      .map((token) => ({ anchor: anchor as AnchorId, token })),
+  return [...countsOf(readFileSync(path, "utf8"))].flatMap(([anchor, c]) =>
+    c.tokens.map((token) => ({
+      anchor: anchor as AnchorId,
+      token,
+      typed: !(was.get(anchor)?.tokens ?? []).includes(token),
+      own: c.own,
+    })),
   );
 }
 
@@ -74,16 +93,20 @@ async function pageCount(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): Promis
   }
 }
 
-/** One turn that writes `count` into each typed field; the folder it opened on, or null when nothing was written. */
+/**
+ * One turn that writes `count` into each field, `direct` or as the session tracks; the folder it opened on, or null
+ * when nothing was written.
+ */
 async function countTurn(
   p: Paths,
-  fields: readonly { readonly anchor: AnchorId; readonly token: string }[],
+  fields: readonly Field[],
   count: number,
   before: VersionId,
+  direct: boolean,
 ): Promise<ReadonlyMap<string, string> | null> {
   const host = readHost(p);
-  if (host === null) return null;
-  const t = await openTurn(p, host);
+  if (host === null || fields.length === 0) return null;
+  const t = await openTurn(p, host, undefined, direct);
   const was = t.door.onDisk().version;
   let wrote = false;
   try {
@@ -113,8 +136,9 @@ async function countTurn(
 }
 
 /**
- * After a save's own turn and its tables of contents: each NUMPAGES field the save typed given the saved file's page
- * count, the folder laid out again by `lay` from the layout the turn opened on where it wrote, and the receipt's line.
+ * After a save's own turn and its tables of contents: each NUMPAGES field of the saved file given its page count, the
+ * folder laid out again by `lay` from the layout the first turn opened on where one wrote, and the receipt's line where
+ * the save typed a field or a count changed.
  */
 export async function pageCountPass(
   p: Paths,
@@ -124,14 +148,28 @@ export async function pageCountPass(
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<{ readonly laid: Laid | null; readonly line: string | null }> {
-  const typed = typedCounts(base, p.folder);
-  if (typed.length === 0) return { laid: null, line: null };
+  const fields = countFields(base, p.folder);
+  if (fields.length === 0) return { laid: null, line: null };
   const count = await pageCount(p, env, limit);
   if (count === null) return { laid: null, line: null };
-  const off = typed.filter((f) => f.token !== `⟦field NUMPAGES: "${count}"⟧`);
+  const off = fields.filter((f) => f.token !== `⟦field NUMPAGES: "${count}"⟧`);
   const said = `⟦field NUMPAGES⟧ holds ${count}, the pages of the file as LibreOffice lays it out; Word counts them again as it opens the file.`;
-  if (off.length === 0) return { laid: null, line: said };
-  const since = await countTurn(p, off, count, before);
+  if (off.length === 0) return { laid: null, line: fields.some((f) => f.typed) ? said : null };
+  const own = await countTurn(
+    p,
+    off.filter((f) => f.own),
+    count,
+    before,
+    false,
+  );
+  const plain = await countTurn(
+    p,
+    off.filter((f) => !f.own),
+    count,
+    before,
+    true,
+  );
+  const since = own ?? plain;
   if (since === null) return { laid: null, line: null };
   return { laid: await lay(since), line: said };
 }
