@@ -1,13 +1,16 @@
-// New cells from row lines: a new row's, a new column's, a new table's, and a cell's new paragraph. Each holds one
-// paragraph of words, with its marks; a ⟦field …⟧ token the body lets copy is a copy of that field, and a ⟦equation …⟧
-// a new equation, as on a body line (copies.ts); any other atom, a link or a second paragraph is refused with the line
-// to write instead.
+// New cells from row lines: a new row's, a new table's, a new column's, and a cell's new paragraph. A new row's or
+// table's cell holds its paragraphs as the row line gives them, each with its form (cell-form.ts); a new column's cell
+// holds one. Each paragraph's words keep their marks; a ⟦field …⟧ token the body lets copy is a copy of that field,
+// and a ⟦equation …⟧ a new equation, as on a body line (copies.ts); any other atom, a link or a new column's second
+// paragraph is refused with the line to write instead.
 import type { InlineToken } from "@agentic-office/contracts";
-import type { MarkSpan } from "@agentic-office/types";
+import type { CellForm } from "@agentic-office/contracts/folder";
+import type { AnchorId, MarkSpan } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { Collect } from "./collect.ts";
 import type { Makes } from "./copies.ts";
 import { lineText, rowText, type RowLine } from "./line.ts";
+import { withoutTypedLabel } from "./lists.ts";
 import { atomRefusal, formatRefusal, problem, tableShape, type Refusal } from "./problems.ts";
 import type { Entry } from "./seq.ts";
 import { markSpans } from "./marks.ts";
@@ -17,6 +20,13 @@ export type Place = readonly (readonly InlineToken[])[];
 type Made = NewCell | { readonly refused: Refusal; readonly instead: Place };
 /** What a new paragraph is in the words of a refusal. */
 type NewWhat = "A new row's cell" | "A new column's cell" | "A cell's new paragraph";
+
+/** A new cell paragraph: its words, its form, the paragraph its {anchor} names, and a number typed before its words. */
+export interface MadePart extends NewCell {
+  readonly form: CellForm | null;
+  readonly id: AnchorId | null;
+  readonly typed: string | null;
+}
 
 const rowLine = (e: Entry): RowLine => e.line as RowLine;
 const SPACE: InlineToken = { t: "text", text: " ", marks: [] };
@@ -31,21 +41,9 @@ const plainOf = (tokens: readonly InlineToken[], copies: Makes): InlineToken[] =
         : [t],
   );
 
-/**
- * One place of a new row or column as the text a cell takes, with its marks and the fields it copies, or why it
- * cannot be one and the place to write instead: its parts joined into the one paragraph a new cell holds, links as
- * their words, and no atom it cannot copy.
- */
-export function newPlace(p: Place, copies: Makes, what: NewWhat): Made {
-  if (p.length === 0) return { text: "", marks: [] };
-  const plain = p.map((t) => plainOf(t, copies));
-  const instead = [plain.flatMap((t, i): InlineToken[] => (i === 0 ? t : [SPACE, ...t]))];
-  if (p.length > 1)
-    return {
-      refused: tableShape(`${what} holds one paragraph: join its parts without ¶.`),
-      instead,
-    };
-  const tokens = p[0] ?? [];
+/** One paragraph's words as a new cell paragraph takes them, or why not and the words to write instead. */
+function onePart(tokens: readonly InlineToken[], copies: Makes, what: NewWhat): Made {
+  const instead = [plainOf(tokens, copies)];
   const atoms = tokens.flatMap((t) => (t.t === "atom" ? [t.token] : []));
   const atom = atomRefusal(
     [],
@@ -62,20 +60,73 @@ export function newPlace(p: Place, copies: Makes, what: NewWhat): Made {
   };
 }
 
-/** A new row line's cells, or its problems. */
+/**
+ * One place of a new column, or a cell's new paragraph, as the one paragraph it holds, or why it cannot be one and the
+ * place to write instead: its parts joined, links as their words, and no atom it cannot copy.
+ */
+export function newPlace(p: Place, copies: Makes, what: NewWhat): Made {
+  if (p.length === 0) return { text: "", marks: [] };
+  if (p.length > 1) {
+    const plain = p.map((t) => plainOf(t, copies));
+    const instead = [plain.flatMap((t, i): InlineToken[] => (i === 0 ? t : [SPACE, ...t]))];
+    return {
+      refused: tableShape(`${what} holds one paragraph: join its parts without ¶.`),
+      instead,
+    };
+  }
+  return onePart(p[0] ?? [], copies, what);
+}
+
+/** "1. " before a plain paragraph's words: a numbered item, the number taken off, as on a body line (lists.ts). */
+export function typedOf(
+  tokens: readonly InlineToken[],
+  form: CellForm | null,
+): {
+  readonly typed: string | null;
+  readonly tokens: readonly InlineToken[];
+} {
+  const first = tokens[0];
+  if (form?.marker !== undefined || first?.t !== "text" || !/^[0-9]{1,3}[.)] /u.test(first.text))
+    return { typed: null, tokens };
+  const t = withoutTypedLabel(tokens);
+  return t === null ? { typed: null, tokens } : { typed: t.label, tokens: t.text };
+}
+
+/** A new row's or table's cell's paragraphs, or the first refusal and the place to write instead. */
+function newParts(
+  p: Place,
+  forms: readonly (CellForm | null)[],
+  ids: readonly (AnchorId | null)[],
+  copies: Makes,
+): MadePart[] | { readonly refused: Refusal; readonly instead: Place } {
+  const parts = p.length === 0 ? [[]] : p;
+  const made = parts.map((tokens, i) => {
+    const form = forms[i] ?? null;
+    const typed = typedOf(tokens, form);
+    const one = onePart(typed.tokens, copies, "A new row's cell");
+    return "refused" in one ? one : { ...one, form, id: ids[i] ?? null, typed: typed.typed };
+  });
+  const refused = made.find((m) => "refused" in m);
+  if (refused === undefined || !("refused" in refused)) return made as MadePart[];
+  return { refused: refused.refused, instead: parts.map((t) => plainOf(t, copies)) };
+}
+
+/** A new row line's cells, each its paragraphs, or its problems. */
 export function newCells(
   line: RowLine,
   width: number,
   out: Collect,
   copies: Makes,
-): NewCell[] | null {
-  const wrote = rowText(null, line.cells);
+): MadePart[][] | null {
+  const wrote = lineText(line);
   if (line.cells.length !== width) {
     const said = `This row has ${line.cells.length} cells and the table ${width} columns: write one cell per column, | | for an empty one.`;
     out.problems.push(problem(tableShape(said), line.at, wrote, null));
     return null;
   }
-  const made = line.cells.map((p) => newPlace(p, copies, "A new row's cell"));
+  const made = line.cells.map((p, k) =>
+    newParts(p, line.forms?.[k] ?? [], line.ids?.[k] ?? [], copies),
+  );
   const cells = made.flatMap((c) => ("refused" in c ? [] : [c]));
   if (cells.length === made.length) return cells;
   const instead = rowText(
@@ -100,6 +151,10 @@ export function cellsOf(cells: readonly NewCell[]): {
     ...(fields.length === 0 ? {} : { fields }),
   };
 }
+
+/** A new row's or table's cells' first paragraphs, which the row's or table's insert writes. */
+export const firstsOf = (row: readonly (readonly MadePart[])[]): MadePart[] =>
+  row.map((c) => c[0] as MadePart);
 
 /**
  * A new column's cells at grid place `at` of each row line, or null when one cannot be a cell: each row it refuses is
@@ -132,34 +187,40 @@ export function newColumn(
   return null;
 }
 
-/** The rows of a new table, their cells' marks and fills and the fields they copy, or null when one cannot be built. */
+/** The rows of a new table, each cell its paragraphs, or null when one cannot be built. */
 export function newTable(
   lines: readonly Entry[],
   out: Collect,
   copies: Makes,
+): MadePart[][][] | null {
+  const width = rowLine(lines[0] as Entry).cells.length;
+  const rows = lines.map((e) => newCells(rowLine(e), width, out, copies));
+  if (rows.every((r) => r !== null)) return rows;
+  // A new table goes in whole, so each row it holds back with a refused one is named too.
+  const said =
+    "This row goes in with its new table, which a row named here holds back: fix that row and save again.";
+  lines.forEach((e, k) => {
+    const line = rowLine(e);
+    if (rows[k] === null) return;
+    out.problems.push(problem(tableShape(said), line.at, lineText(line), null));
+  });
+  return null;
+}
+
+/** A new table's block fields from its rows' first paragraphs and its row lines' fills. */
+export function tableFields(
+  lines: readonly Entry[],
+  rows: readonly (readonly (readonly MadePart[])[])[],
 ): {
   readonly rows: string[][];
   readonly cellMarks?: (readonly MarkSpan[])[];
   readonly fills?: (string | null)[];
   readonly fields?: string[];
-} | null {
-  const width = rowLine(lines[0] as Entry).cells.length;
-  const rows = lines.map((e) => newCells(rowLine(e), width, out, copies));
-  if (!rows.every((r) => r !== null)) {
-    // A new table goes in whole, so each row it holds back with a refused one is named too.
-    const said =
-      "This row goes in with its new table, which a row named here holds back: fix that row and save again.";
-    lines.forEach((e, k) => {
-      const line = rowLine(e);
-      if (rows[k] === null) return;
-      out.problems.push(problem(tableShape(said), line.at, rowText(null, line.cells), null));
-    });
-    return null;
-  }
-  const all = cellsOf(rows.flat());
+} {
+  const all = cellsOf(rows.flatMap(firstsOf));
   const fills = lines.flatMap((e) => rowLine(e).cells.map((_, k) => rowLine(e).fills?.[k] ?? null));
   return {
-    rows: rows.map((r) => r.map((c) => c.text)),
+    rows: rows.map((r) => firstsOf(r).map((c) => c.text)),
     ...(all.marks === undefined ? {} : { cellMarks: all.marks }),
     ...(fills.some((f) => f !== null) ? { fills } : {}),
     ...(all.fields === undefined ? {} : { fields: all.fields }),

@@ -13,6 +13,7 @@ import {
   tokensMatchText,
   unreadParaWord,
 } from "@agentic-office/contracts/marks";
+import type { CellForm } from "@agentic-office/contracts/folder";
 import { ALIGNS, spacingWord } from "../diff/styles.ts";
 
 export interface Marker {
@@ -39,6 +40,8 @@ export type Content =
       readonly fills?: readonly (string | null)[];
       /** Each place that is ⟨merged above⟩; absent where none is. */
       readonly above?: readonly boolean[];
+      /** Each cell paragraph's tag, marker, label and like, null for none; absent where none has one. */
+      readonly forms?: readonly (readonly (CellForm | null)[])[];
     }
   | { readonly k: "fixed"; readonly raw: string; readonly meta?: readonly string[] };
 export type LineForm =
@@ -158,6 +161,9 @@ interface Head {
   readonly look: readonly string[];
   /** A fill word's value, upper-case hex or "none"; null where the [ ] has none. */
   readonly fill: string | null;
+  /** The [ ]'s style tag, as a block line's (diff/block.ts tagOf), and the line its [like {anchor}] names. */
+  readonly tag: string | null;
+  readonly like: AnchorId | null;
   readonly rest: string;
 }
 
@@ -171,32 +177,77 @@ function anchorHead(h: Head): Head {
 /** An alignment word, as a cell paragraph's [ ] takes it: "centered", "right-aligned" or "justified". */
 const isAlignWord = (w: string): boolean => Object.hasOwn(ALIGNS, w);
 
+const CELL_LIKE = /^like \{([0-9a-z]{6})\}$/u;
+const isLookWord = (w: string): boolean => isParaLookWord(w) || isAlignWord(w) || FILL_WORD.test(w);
+/** A word a cell's [ ] reads as its paragraph's style: none of a look, a face, spacing, a fact or a like. */
+const isTagWord = (w: string): boolean =>
+  w !== "" &&
+  !isLookWord(w) &&
+  !CELL_LIKE.test(w) &&
+  !isFaceWord(w) &&
+  !spacingWord(w, {}) &&
+  !unreadParaWord(w) &&
+  w !== "all hidden" &&
+  w !== "other formatting";
+
 /**
  * Leading [look words] of `h.rest` read onto `h`, where it has none yet and every word is an indent, tab or alignment
- * word or a cell's fill.
+ * word, a cell's fill, a [like {anchor}], or at most one style tag.
  */
 function lookHead(h: Head): Head {
   const look = h.look.length === 0 && h.fill === null ? PART_LOOK.exec(h.rest) : null;
   const words = look === null ? [] : (look[1] ?? "").split(" · ");
-  const read = (w: string): boolean => isParaLookWord(w) || isAlignWord(w) || FILL_WORD.test(w);
-  if (look === null || !words.every(read)) return h;
+  const others = words.filter((w) => !isLookWord(w) && !CELL_LIKE.test(w));
+  if (look === null || others.length > 1 || !others.every(isTagWord)) return h;
   const fill = words.flatMap((w) => FILL_WORD.exec(w)?.[1] ?? []).at(-1) ?? null;
+  const like = words.flatMap((w) => CELL_LIKE.exec(w)?.[1] ?? []).at(-1) ?? null;
   return {
     ...h,
-    look: words.filter((w) => !FILL_WORD.test(w)),
+    look: words.filter((w) => isLookWord(w) && !FILL_WORD.test(w)),
     fill: fill === null || fill === "none" ? fill : fill.toUpperCase(),
+    tag: others[0] ?? null,
+    like: like === null || !isAnchor(like) ? null : like,
     rest: h.rest.slice(look[0].length),
   };
 }
 
 /** A cell paragraph's leading {anchor} and [look words], in either order, and the text after them. */
 const partHead = (part: string): Head =>
-  anchorHead(lookHead(anchorHead({ id: null, look: [], fill: null, rest: part })));
+  anchorHead(
+    lookHead(anchorHead({ id: null, look: [], fill: null, tag: null, like: null, rest: part })),
+  );
+
+/** A cell paragraph's marker: as a block line's, but always before words, so a lone "-" or "#" stays words. */
+const CELL_HEADING = /^(#{1,9}) (?=\S)/u;
+const CELL_ITEM = /^((?: {2})*)- (?=\S)/u;
+
+/** A cell paragraph's form after its head: its marker and ⟨label⟩, and the words after them. */
+function partForm(head: Head): { readonly form: CellForm | null; readonly rest: string } {
+  const heading = CELL_HEADING.exec(head.rest);
+  const item = heading === null ? CELL_ITEM.exec(head.rest) : null;
+  const marker: Marker | null =
+    heading !== null
+      ? { m: "heading", level: heading[1]?.length ?? 1 }
+      : item !== null
+        ? { m: "item", level: (item[1]?.length ?? 0) / 2 + 1 }
+        : null;
+  let rest = head.rest.slice((heading ?? item)?.[0].length ?? 0);
+  const label = marker === null ? null : LABEL.exec(rest);
+  if (label !== null) rest = rest.slice(label[0].length);
+  const form: CellForm = {
+    ...(head.tag === null ? {} : { tag: head.tag }),
+    ...(marker === null ? {} : { marker }),
+    ...(label === null ? {} : { label: label[1] ?? "" }),
+    ...(head.like === null ? {} : { like: head.like }),
+  };
+  return { form: Object.keys(form).length === 0 ? null : form, rest };
+}
 
 interface Cell {
   readonly paras: InlineToken[][];
   readonly ids: (AnchorId | null)[];
   readonly looks: (readonly string[])[];
+  readonly forms: (CellForm | null)[];
   /** The cell's fill its first paragraph's [ ] gives, as Head.fill. */
   readonly fill: string | null;
   /** ⟨merged above⟩: the cell continues the vertical merge of the cell above it. */
@@ -221,15 +272,16 @@ function cellLookOf(rest: string): string | null {
   const some = words.some(
     (w) => (spacingWord(w, {}) && !FILL_WORD.test(w) && !isAlignWord(w)) || isFaceWord(w),
   );
-  return some && words.every((w) => spacingWord(w, {}) || isParaLookWord(w) || isFaceWord(w))
-    ? (look?.[1] ?? null)
-    : null;
+  // A style tag may stand beside them, as on a block line: the [ ] is still no words of the cell.
+  const others = words.filter((w) => !spacingWord(w, {}) && !isParaLookWord(w) && !isFaceWord(w));
+  return some && others.length <= 1 && others.every(isTagWord) ? (look?.[1] ?? null) : null;
 }
 
 const EMPTY: Cell = {
   paras: [],
   ids: [],
   looks: [],
+  forms: [],
   fill: null,
   above: false,
   unclosed: null,
@@ -254,22 +306,26 @@ function cellOf(text: string): Cell {
   const parts = splitOutside(text, "¶");
   const ids: (AnchorId | null)[] = [];
   const looks: (readonly string[])[] = [];
+  const forms: (CellForm | null)[] = [];
   const paras = parts.map((p, i) => {
     const from = i > 0 && p.startsWith(" ") ? 1 : 0;
     const to = i < parts.length - 1 && p.endsWith(" ") ? p.length - 1 : p.length;
     const head = partHead(p.slice(from, Math.max(from, to)));
+    const { form, rest } = partForm(head);
     ids.push(head.id);
     looks.push(head.look);
+    forms.push(form);
     if (i === 0) fill = head.fill;
     else strayFill ||= head.fill !== null;
-    cellLook ??= cellLookOf(head.rest);
-    unread ??= PART_LOOK.exec(head.rest)?.[1]?.split(" · ").find(unreadParaWord) ?? null;
-    const read = parseInline(head.rest, true);
+    cellLook ??= cellLookOf(rest);
+    unread ??= PART_LOOK.exec(rest)?.[1]?.split(" · ").find(unreadParaWord) ?? null;
+    const read = parseInline(rest, true);
     unclosed ??= read.unclosed;
     badLook ??= read.badLook ?? null;
     return [...read.tokens];
   });
-  return { paras, ids, looks, fill, above: false, unclosed, badLook, cellLook, unread, strayFill };
+  const shown = { paras, ids, looks, forms, fill, above: false };
+  return { ...shown, unclosed, badLook, cellLook, unread, strayFill };
 }
 
 function rowContent(content: string): {
@@ -290,6 +346,7 @@ function rowContent(content: string): {
   const unread = cells.find((c) => c.unread !== null)?.unread ?? null;
   const fills = cells.map((c) => c.fill);
   const above = cells.map((c) => c.above);
+  const formed = cells.some((c) => c.forms.some((f) => f !== null));
   return {
     content: {
       k: "row",
@@ -298,6 +355,7 @@ function rowContent(content: string): {
       looks: cells.map((c) => c.looks),
       ...(fills.some((f) => f !== null) ? { fills } : {}),
       ...(above.some((a) => a) ? { above } : {}),
+      ...(formed ? { forms: cells.map((c) => c.forms) } : {}),
     },
     slip:
       open !== null

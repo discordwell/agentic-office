@@ -4,15 +4,25 @@
 // last paragraph taken out is emptied by the core and keeps its mark, as Word keeps a cell's end, and a delete of it
 // under tracking is refused; direct, with a paragraph before it that stays, it goes whole.
 import type { InlineToken } from "@agentic-office/contracts";
-import type { FolderLine, LineAt } from "@agentic-office/contracts/folder";
+import type { CellForm, FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import { readFace, tokensMatchText, type FaceOf } from "@agentic-office/contracts/marks";
-import type { AnchorId, DocOp, MarkSpan, SetParagraph } from "@agentic-office/types";
+import type { AnchorId, MarkSpan } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
+import type { PartRef } from "./cell-form.ts";
+import {
+  addPart,
+  flushRun,
+  formPart,
+  newRun,
+  refOf,
+  styleAlign,
+  type PartMaker,
+  type Run,
+} from "./cell-new.ts";
 import type { CellPart, Collect } from "./collect.ts";
 import { printFace, shownFaces } from "./faces.ts";
 import { cellLookFields } from "./own-look.ts";
-import { styleSpacing } from "./styles.ts";
 import type { PartHead } from "./line.ts";
 import type { Refusal } from "./problems.ts";
 import { diffText, withTrail } from "./text.ts";
@@ -35,7 +45,7 @@ interface Pair {
 const wordsOf = (t: string): string[] => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** How alike two parts read, 0 to 1: the words they share over the words of the longer; two empty parts are alike. */
-function likeness(a: string, b: string): number {
+export function likeness(a: string, b: string): number {
   const x = wordsOf(a);
   const left = wordsOf(b);
   if (x.length === 0 && left.length === 0) return a.trim() === b.trim() ? 1 : 0;
@@ -194,6 +204,13 @@ export interface CellPlace {
   /** Each of the agent's parts' {anchor}, null where it gives none. */
   readonly nowIds: readonly (AnchorId | null)[];
   readonly looks: CellLooks;
+  /** Each base paragraph's and each of the agent's paragraphs' tag, marker and label. */
+  readonly forms: {
+    readonly base: readonly (CellForm | null)[];
+    readonly now: readonly (CellForm | null)[];
+  };
+  /** The last paragraph of the cell above, which a list in this cell may go on from. */
+  readonly above: PartRef | null;
   readonly at: LineAt;
   /** The line the row was on in the base, where a deleted paragraph was. */
   readonly was: LineAt;
@@ -201,14 +218,14 @@ export interface CellPlace {
 }
 
 /**
- * What one cell's paragraphs write: text edits, deletions and new paragraphs; the place as it can be written; and
- * where each of the agent's paragraphs went, which a comment on its words follows.
+ * What one cell's paragraphs write: text edits, form changes, deletions and runs of new paragraphs (cell-new.ts); the
+ * place as it can be written; and where each of the agent's paragraphs went, which a comment on its words follows.
  */
 export function diffCell(
   p: CellPlace,
   out: Collect,
   refused: Refusal[],
-  newPart: (part: Part) => NewCell | { readonly refused: Refusal; readonly instead: Part },
+  newPart: PartMaker,
 ): { readonly parts: Part[]; readonly heads: PartHead[]; readonly placed: (CellPart | null)[] } {
   const key = out.key(p.at);
   const parts: Part[] = [];
@@ -216,27 +233,38 @@ export function diffCell(
   const placed: (CellPart | null)[] = p.now.map(() => null);
   const gone: number[] = [];
   let paired = -1;
+  let before = p.above;
+  let run: Run | null = null;
   const text = (b: number): boolean => {
     const x = p.view.base.blocks.get(p.ids[b] as AnchorId)?.block;
     return x !== undefined && "text" in x;
   };
   const was = p.base.map(tokensMatchText);
   for (const { b, n } of pairAnchored(p.ids, p.nowIds, was, p.now.map(tokensMatchText), text)) {
-    if (n !== null)
-      heads.push({ id: b === null ? null : (p.ids[b] ?? null), look: p.looks.now[n] ?? [] });
+    if (n !== null) {
+      const id = b === null ? null : (p.ids[b] ?? null);
+      heads.push({ id, look: p.looks.now[n] ?? [], form: p.forms.now[n] ?? null });
+    }
     if (b !== null && n !== null) {
+      flushRun(p, run, key, out);
+      run = null;
       paired = b;
       placed[n] = { anchor: p.ids[b] as AnchorId };
       parts.push(editPart(p, b, n, key, out, refused));
       lookPart(p, b, n, key, out);
+      formPart(p, b, n, key, out, before);
+      before = refOf(p, b, n);
     } else if (b !== null) gone.push(b);
     else if (n !== null) {
-      const made = newPart(p.now[n] ?? []);
-      parts.push("refused" in made ? made.instead : (p.now[n] ?? []));
-      if ("refused" in made) refused.push(made.refused);
-      else placed[n] = { formats: addPart(p, paired, made, key, out, p.looks.now[n] ?? []) };
+      run ??= newRun(p, paired);
+      const made = addPart(p, n, run, before, out, newPart);
+      parts.push(made.part);
+      if (made.refused !== null) refused.push(made.refused);
+      placed[n] = made.placed;
+      before = made.ref;
     }
   }
+  flushRun(p, run, key, out);
   const anchors = gone.map((b) => p.ids[b] as AnchorId);
   if (anchors.length > 0) out.change(key, { c: "deleted", anchors, was: anchors.map(() => p.was) });
   return { parts, heads, placed };
@@ -293,44 +321,6 @@ const written = (tokens: Part, print: FaceOf): Part =>
       ? { t: "tab", ...look, ...(t.marks === undefined ? {} : { marks: t.marks }) }
       : { t: "text", text: t.text, marks: t.marks, ...look };
   });
-
-/**
- * A new paragraph of the cell, after the last base paragraph paired before it, else before the cell's first. Its
- * operations once made: its indent, tab and alignment words where they differ from the paragraph it copies, and a
- * comment on its words, as "@0" (attach.ts newComment).
- */
-function addPart(
-  p: CellPlace,
-  paired: number,
-  made: NewCell,
-  key: number,
-  out: Collect,
-  words: readonly string[],
-): DocOp[] {
-  const like = p.ids[0] as AnchorId;
-  const after = paired < 0 ? null : (p.ids[paired] as AnchorId);
-  const block = {
-    text: made.text,
-    like,
-    ...(made.marks.length > 0 ? { marks: made.marks } : {}),
-    ...(made.fields === undefined ? {} : { fields: made.fields }),
-  };
-  const before = after === null ? like : null;
-  const fields =
-    words.length === 0 ? {} : cellLookFields(p.looks.base[0] ?? [], words, styleAlign(p, like));
-  const at = "@0" as AnchorId;
-  const formats: DocOp[] =
-    Object.keys(fields).length === 0 ? [] : [{ op: "set_paragraph", anchor: at, ...fields }];
-  out.change(key, { c: "inserted", at: [p.at], after, before, blocks: [block], formats });
-  return formats;
-}
-
-/** A cell paragraph's style's alignment as styles.md says it, else left: what its alignment word taken off leaves. */
-function styleAlign(p: CellPlace, anchor: AnchorId): NonNullable<SetParagraph["align"]> {
-  const block = p.view.base.blocks.get(anchor)?.block;
-  const style = block !== undefined && "style" in block ? block.style : null;
-  return (style === null ? null : styleSpacing(p.view.base, style)?.align) ?? "left";
-}
 
 /**
  * A paired paragraph's indent, tab and alignment words changed: a set_paragraph of them on it. A part written with no

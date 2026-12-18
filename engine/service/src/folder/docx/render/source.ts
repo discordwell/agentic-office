@@ -11,6 +11,7 @@ import type {
   Projection,
   ProjectionHeader,
   RunLook,
+  TextBlock,
   ViewContext,
 } from "@agentic-office/contracts";
 import type { AnchorId, StoryScope, TabStop } from "@agentic-office/types";
@@ -26,7 +27,9 @@ import {
   effectiveProps,
   contentsShown,
   fileProperties,
+  headingLevel,
   marksOf,
+  paragraphStyleName,
   present,
   project,
   readBorders,
@@ -265,6 +268,7 @@ export function folderSource(
   const inlines = new Map<AnchorId, readonly InlineToken[]>();
   const paraLooks = new Map<AnchorId, readonly string[]>();
   const cellFills = new Map<AnchorId, string>();
+  const cells = new Map<AnchorId, TextBlock>();
   const equations = new Map<AnchorId, (readonly EquationPart[] | null)[]>();
   let pointing: Pointing[] = [];
   let spans: FieldSpan[] = [];
@@ -311,6 +315,7 @@ export function folderSource(
       const shapes = named === undefined ? [] : equationShapes(named, source.para);
       if (shapes.length > 0) equations.set(b.anchor, shapes);
       const id = source.para.styleId ?? sheet.defaultParagraph;
+      if (withFaces && b.inCell !== null) cells.set(b.anchor, ownCell(b, source.para, sheet));
       const style = b.inCell === null ? styleLook(looks, sheet, b.style, id) : undefined;
       const face = withFaces ? faced(b, source.para, view.wdoc) : null;
       if (face !== null) {
@@ -340,7 +345,10 @@ export function folderSource(
   const language = shownLanguages(doc, texts);
   return {
     header,
-    blocks: inlines.size === 0 ? blocks : blocks.map((b) => withInline(b, inlines.get(b.anchor))),
+    blocks:
+      inlines.size === 0 && cells.size === 0
+        ? blocks
+        : blocks.map((b) => withInline(cells.get(b.anchor) ?? b, inlines.get(b.anchor))),
     styleMarks,
     looks,
     tableBorders,
@@ -371,3 +379,13 @@ const withInline = (
   b: ProjectedBlock,
   inline: readonly InlineToken[] | undefined,
 ): ProjectedBlock => (inline === undefined || !("text" in b) ? b : { ...b, inline });
+
+/**
+ * A cell paragraph as the folder's row lines show it: its own style and heading level, where the projection gives
+ * its table's style and no heading (core/projection/flatten.ts), as a body line's.
+ */
+function ownCell(b: TextBlock, p: WPara, sheet: StyleSheet): TextBlock {
+  const level = headingLevel(sheet, p.styleId ?? sheet.defaultParagraph, p.outlineLvl);
+  const kind = level !== null ? "heading" : b.kind;
+  return { ...b, style: paragraphStyleName(sheet, p.styleId), headingLevel: level, kind };
+}

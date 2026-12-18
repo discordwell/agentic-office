@@ -32,14 +32,18 @@ export function anchorsIn(text: string): Set<AnchorId> {
 
 /**
  * Another anchor of the file inside a line's words, where one line ran into the next (and the save wrote the second's
- * anchor and tags as words); null for none.
+ * anchor and tags as words); null for none. A row line's cell paragraph may start with a line's anchor: that line is
+ * moved into the cell (diff/cell-made.ts).
  */
 function anchorInside(
   content: string,
   own: AnchorId | "new",
   issued: ReadonlySet<AnchorId>,
 ): AnchorId | null {
-  for (const m of content.matchAll(/(?<!\\|like )\{([0-9a-z]{6})\}(?= )/gu))
+  const inside = content.startsWith("| ")
+    ? /(?<!\\|like |\| |¶ )\{([0-9a-z]{6})\}(?= )/gu
+    : /(?<!\\|like )\{([0-9a-z]{6})\}(?= )/gu;
+  for (const m of content.matchAll(inside))
     if (m[1] !== own && issued.has(m[1] as AnchorId)) return m[1] as AnchorId;
   return null;
 }
@@ -138,7 +142,7 @@ class Reader {
 
 function lineOf(content: Content, anchor: AnchorId | "new", at: LineAt): FolderLine {
   if (content.k === "row") {
-    const { ids, looks, fills, above } = content;
+    const { ids, looks, fills, above, forms } = content;
     const named = ids?.some((c) => c.some((id) => id !== null)) === true;
     const looked = looks?.some((c) => c.some((l) => l.length > 0)) === true;
     return {
@@ -150,6 +154,7 @@ function lineOf(content: Content, anchor: AnchorId | "new", at: LineAt): FolderL
       ...(looked && looks !== undefined ? { looks } : {}),
       ...(fills === undefined ? {} : { fills }),
       ...(above === undefined ? {} : { above }),
+      ...(forms === undefined ? {} : { forms }),
     };
   }
   if (content.k === "fixed")

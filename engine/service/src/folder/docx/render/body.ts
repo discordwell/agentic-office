@@ -40,11 +40,18 @@ export interface Unit {
   readonly table: boolean;
 }
 
+/** The style most of the body's table cell paragraphs of each marker key have: it needs no tag in a cell. */
+export const cellDefaults = (blocks: readonly ProjectedBlock[]): Map<string, string> =>
+  markerDefaults(blocks, true);
+
 /** Each style's count per marker key, and the one most body lines of that key have: it needs no tag. */
-export function markerDefaults(blocks: readonly ProjectedBlock[]): Map<string, string> {
+export function markerDefaults(
+  blocks: readonly ProjectedBlock[],
+  cells = false,
+): Map<string, string> {
   const counts = new Map<string, Map<string, number>>();
   for (const b of blocks) {
-    if (!("text" in b) || b.inCell !== null || b.scope !== "body") continue;
+    if (!("text" in b) || (b.inCell !== null) !== cells || b.scope !== "body") continue;
     const key = markerKey(b);
     const per = counts.get(key) ?? new Map<string, number>();
     per.set(b.style, (per.get(b.style) ?? 0) + 1);

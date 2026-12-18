@@ -7,7 +7,8 @@ import type { BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import type { Makes } from "./copies.ts";
 import { reshaped, rowsOf, type TableRun } from "./rows.ts";
-import { newTable } from "./new-cells.ts";
+import { newTable, tableFields } from "./new-cells.ts";
+import { newTableCells } from "./moved-cells.ts";
 import type { Entry, Seq } from "./seq.ts";
 
 export interface Beside {
@@ -86,13 +87,18 @@ export function replaceTable(
   for (const r of rows) out.replaced.add(r.anchor);
   const key = out.key(at[0] ?? line);
   const look = carried(head?.look);
+  const had = out.copied.size;
+  const formats = newTableCells(view, run.rows, made, out);
   out.change(key, {
     c: "inserted",
     at,
     ...beside,
-    blocks: [{ ...made, like: table, ...keep, ...look.block }],
+    blocks: [{ ...tableFields(run.rows, made), like: table, ...keep, ...look.block }],
+    ...(formats.length === 0 ? {} : { formats }),
   });
-  out.change(key, { c: "deleted", anchors: [table], was: [line] });
+  // Its cells' paragraphs the new table copies go after the copies.
+  const copied = out.copied.size > had ? { copied: true as const } : {};
+  out.change(key, { c: "deleted", anchors: [table], was: [line], ...copied });
   out.notes.push({ note: "table_replaced", at: line });
   if (look.rest) out.notes.push({ note: "table_look_unset", at: line });
   out.joined.push([line, ...at]);

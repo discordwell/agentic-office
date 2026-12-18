@@ -12,8 +12,10 @@ import { lineText, rowText, type PartHead, type RowLine } from "./line.ts";
 import { problem, tableShape, type Refusal } from "./problems.ts";
 import type { Entry } from "./seq.ts";
 import { diffCell } from "./cells.ts";
-import { cellsOf, newCells, newColumn, newPlace, type Place } from "./new-cells.ts";
+import type { PartRef } from "./cell-form.ts";
+import { cellsOf, newColumn, newPlace, type Place } from "./new-cells.ts";
 import { cellLooks, unmergeable } from "./cell-looks.ts";
+import { freshRow, rowAbove } from "./row-new.ts";
 
 export interface TableRun {
   /** null: rows with no table above them, a new table. */
@@ -53,12 +55,18 @@ const mergeRefusal = (k: number, covered: boolean): Refusal => ({
  * One paired row: each place's paragraphs, edited, inserted or deleted as cell paragraphs; a cell typed ⟨merged
  * above⟩ is emptied, as its merge shows no words of its own. Returns whether a problem holds the row.
  */
-function diffRow(view: BaseView, e: Entry, ctx: BlockContext, out: Collect): boolean {
+function diffRow(
+  view: BaseView,
+  e: Entry,
+  ctx: BlockContext,
+  out: Collect,
+  above: (k: number) => PartRef | null = () => null,
+): boolean {
   const was = baseRow(e);
   const now = rowLine(e);
   // A row line as its base has it holds nothing to write, and nothing to refuse.
   const same = (r: RowLine): string =>
-    JSON.stringify([r.cells, r.looks ?? [], r.fills ?? [], r.above ?? []]);
+    JSON.stringify([r.cells, r.looks ?? [], r.fills ?? [], r.above ?? [], r.forms ?? []]);
   if (same(was) === same(now)) return false;
   const at: LineAt = now.at;
   const anchors = e.base?.cells ?? [];
@@ -75,7 +83,13 @@ function diffRow(view: BaseView, e: Entry, ctx: BlockContext, out: Collect): boo
     const place: Place = nowAbove && ids.length > 0 ? [[]] : written;
     const keep = (): void => {
       fixed.push(wasAbove ? [] : base);
-      heads.push(base.map((_, i) => ({ id: ids[i] ?? null, look: was.looks?.[k]?.[i] ?? [] })));
+      heads.push(
+        base.map((_, i) => ({
+          id: ids[i] ?? null,
+          look: was.looks?.[k]?.[i] ?? [],
+          form: was.forms?.[k]?.[i] ?? null,
+        })),
+      );
       kept.fills.push(was.fills?.[k] ?? null);
       kept.above.push(wasAbove);
     };
@@ -98,6 +112,11 @@ function diffRow(view: BaseView, e: Entry, ctx: BlockContext, out: Collect): boo
         base: wasAbove ? base.map(() => []) : (was.looks?.[k] ?? []),
         now: nowAbove ? [[]] : (now.looks?.[k] ?? []),
       },
+      forms: {
+        base: wasAbove ? base.map(() => null) : (was.forms?.[k] ?? []),
+        now: nowAbove ? [null] : (now.forms?.[k] ?? []),
+      },
+      above: above(k),
       at,
       was: e.base?.line.at ?? at,
       ctx,
@@ -239,7 +258,8 @@ export function diffTable(
       const wrote = lineText(rowLine(e));
       out.problems.push(problem(no, e.line.at, wrote, lineText(baseRow(e))));
     } else if (rowLine(e).cells.length === baseRow(e).cells.length) {
-      if (diffRow(view, e, ctx, out)) held.add(e);
+      const above = rowAbove(view, run.rows[run.rows.indexOf(e) - 1]);
+      if (diffRow(view, e, ctx, out, above)) held.add(e);
     } else {
       held.add(e);
       const said = `This row has ${rowLine(e).cells.length} cells and had ${baseRow(e).cells.length}. A column is added or deleted at one place in every row, with no other change to the table.`;
@@ -254,8 +274,6 @@ export function diffTable(
     }
   }
   for (const e of fresh) {
-    const made = newCells(rowLine(e), width, out, ctx.copies);
-    if (made === null) continue;
     const above = run.rows
       .slice(0, run.rows.indexOf(e))
       .reverse()
@@ -264,16 +282,8 @@ export function diffTable(
       above?.base === null || above === undefined
         ? 0
         : base.findIndex((b) => b.anchor === above.base?.anchor) + 1;
-    const fills = rowLine(e).fills;
-    out.change(out.key(e.line.at), {
-      c: "rows",
-      table: run.table,
-      at: e.line.at,
-      change: "added",
-      index,
-      ...cellsOf(made),
-      ...(fills === undefined ? {} : { fills }),
-    });
+    const prior = run.rows[run.rows.indexOf(e) - 1];
+    freshRow(view, run.table, e, index, prior, width, ctx, out);
   }
   const looks = cellLooks(run.table, run.rows, base, held);
   if (looks === null) return;

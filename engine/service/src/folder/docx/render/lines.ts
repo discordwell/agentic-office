@@ -14,7 +14,7 @@ import type {
 } from "@agentic-office/contracts";
 import { plural } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
-import type { LineFaces } from "@agentic-office/contracts/folder";
+import type { CellForm, LineFaces } from "@agentic-office/contracts/folder";
 import { MERGED_ABOVE, readContent } from "../parse/line.ts";
 import { minimalEscapes, renderMarked, type FaceOf } from "@agentic-office/contracts/marks";
 import { cutMore } from "./escape.ts";
@@ -43,6 +43,53 @@ export interface LineContext {
   readonly cellFills?: ReadonlyMap<AnchorId, string>;
   /** Each section's page setup on the line where it ends, where a save can set it (sections.ts). */
   readonly sections?: SectionLines;
+  /** The style a cell paragraph of each marker key has with no tag (body.ts cellDefaults). */
+  readonly cellDefaults?: ReadonlyMap<string, string>;
+}
+
+/** A cell paragraph's words before its text: its [tag · fill · look · like], its marker and its ⟨label⟩. */
+export function partLead(
+  form: CellForm | null | undefined,
+  look: readonly string[],
+  fill: string | null,
+): string[] {
+  const words = [
+    ...(form?.tag === undefined ? [] : [form.tag]),
+    ...(fill === null ? [] : [`shaded ${fill}`]),
+    ...look,
+    ...(form?.like === undefined ? [] : [`like {${form.like}}`]),
+  ];
+  const m = form?.marker;
+  const marker =
+    m === undefined
+      ? null
+      : m.m === "heading"
+        ? "#".repeat(m.level)
+        : `${"  ".repeat(m.level - 1)}-`;
+  return [
+    ...(words.length === 0 ? [] : [`[${words.join(" · ")}]`]),
+    ...(marker === null ? [] : [marker]),
+    ...(form?.label === undefined ? [] : [`⟨${form.label}⟩`]),
+  ];
+}
+
+/** A cell paragraph's form as its row line shows it: its tag where its style is not its kind's in cells. */
+export function cellForm(b: TextBlock, ctx: LineContext): CellForm | null {
+  const key = markerKey(b);
+  const plain = ctx.cellDefaults?.get(key) ?? ctx.defaults.get(key);
+  const label = b.list?.label ?? null;
+  const marker =
+    b.kind === "heading"
+      ? { m: "heading" as const, level: b.headingLevel ?? 1 }
+      : b.kind === "list_item"
+        ? { m: "item" as const, level: (b.list?.level ?? 0) + 1 }
+        : null;
+  const form: CellForm = {
+    ...(plain === b.style ? {} : { tag: b.style }),
+    ...(marker === null ? {} : { marker }),
+    ...(marker === null || label === null || label === "" ? {} : { label }),
+  };
+  return Object.keys(form).length === 0 ? null : form;
 }
 
 /** What a text's face prints in a span on its line, where the folder shows faces. */
@@ -187,8 +234,8 @@ function placeOf(
 }
 
 /**
- * A cell paragraph after its cell's first behind its {anchor}, and its own indent, tab and alignment words in [ ]; the
- * cell's first paragraph has its cell's fill first there.
+ * A cell paragraph after its cell's first behind its {anchor}, its style tag, its cell's fill (the first paragraph's)
+ * and its own indent, tab and alignment words in [ ], and its marker and label, as a block line's.
  */
 function partHead(
   anchor: AnchorId,
@@ -197,15 +244,10 @@ function partHead(
   ctx: LineContext,
   fill: string | undefined,
 ): string {
-  const looks = [
-    ...(fill === undefined ? [] : [`shaded ${fill}`]),
-    ...(ctx.paraLooks?.get(anchor) ?? []),
-  ];
-  const head = [
-    i === 0 ? null : `{${anchor}}`,
-    looks.length === 0 ? null : `[${looks.join(" · ")}]`,
-  ].filter((x): x is string => x !== null);
-  return [...head, text].filter((x) => x !== "").join(" ");
+  const b = ctx.byAnchor.get(anchor);
+  const form = b !== undefined && "text" in b ? cellForm(b, ctx) : null;
+  const lead = partLead(form, ctx.paraLooks?.get(anchor) ?? [], fill ?? null);
+  return [...(i === 0 ? [] : [`{${anchor}}`]), ...lead, text].filter((x) => x !== "").join(" ");
 }
 
 /** A row's content by grid place, and the cell paragraph anchors each place shows, for the base map. */

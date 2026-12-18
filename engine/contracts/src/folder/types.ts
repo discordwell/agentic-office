@@ -101,6 +101,16 @@ export interface FolderBase {
   /** Which sections' first pages, and whether even pages, draw a header and footer of their own. */
   readonly ownPages?: OwnPages;
 }
+/**
+ * A cell paragraph's own form, as a block line's: the style tag of its [ ], a heading's or list item's marker, its
+ * shown ⟨label⟩, and the line its [like {anchor}] names.
+ */
+export interface CellForm {
+  readonly tag?: string;
+  readonly marker?: { readonly m: "heading" | "item"; readonly level: number };
+  readonly label?: string;
+  readonly like?: AnchorId;
+}
 /** One parsed line of a body file. anchor "new": a line with no anchor. */
 export type FolderLine =
   | {
@@ -124,6 +134,8 @@ export type FolderLine =
       readonly fills?: readonly (string | null)[];
       /** By grid place: ⟨merged above⟩, the cell continuing the vertical merge above it; absent where none is. */
       readonly above?: readonly boolean[];
+      /** As `cells`: each paragraph's style tag, marker and label, null where it has none; absent where none has. */
+      readonly forms?: readonly (readonly (CellForm | null)[])[];
     }
   | {
       readonly kind: "fixed";
@@ -162,7 +174,8 @@ export type FolderChange =
       readonly blocks: readonly NewBlock[];
       /**
        * Format operations on the new blocks once they exist: a block's anchor is "@" and its index in `blocks`,
-       * which the save fills with the anchor the core mints for it.
+       * which the save fills with the anchor the core mints for it; a new table's cell paragraph "@rRcC" by its row
+       * and grid place, and an insert after one its blocks "@rRcC.N" (plan/pending.ts).
        */
       readonly formats?: readonly DocOp[];
       /**
@@ -175,6 +188,8 @@ export type FolderChange =
       readonly c: "deleted";
       readonly anchors: readonly AnchorId[];
       readonly was: readonly LineAt[];
+      /** Paragraphs moved into new cells, whose copies take their style and list first: deleted after them. */
+      readonly copied?: true;
     }
   | {
       readonly c: "rows" | "column";
@@ -189,6 +204,8 @@ export type FolderChange =
       readonly fills?: readonly (string | null)[];
       /** The field tokens the new cells copy, each a copy of a field of the body (NewBlock.fields). */
       readonly fields?: readonly string[];
+      /** A new row's cells' paragraphs' operations once it exists, as an insert's `formats` (plan/pending.ts). */
+      readonly formats?: readonly DocOp[];
     }
   | {
       readonly c: "moved";

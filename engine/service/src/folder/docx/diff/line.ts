@@ -2,9 +2,10 @@
 // it, or with the refused part as the base had it. The renderer's own pieces print it, so the line reads back as the
 // parts it was built from.
 import type { InlineToken } from "@agentic-office/contracts";
-import type { FolderLine } from "@agentic-office/contracts/folder";
+import type { CellForm, FolderLine } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { END_LINE, MERGED_ABOVE, readContent, SECTION_LINE } from "../parse/line.ts";
+import { partLead } from "../render/lines.ts";
 import {
   faceWords,
   minimalEscapes,
@@ -49,10 +50,14 @@ export function blockContent(p: BlockParts, face?: FaceOf): string {
 export const blockText = (anchor: AnchorId | null, p: BlockParts, face?: FaceOf): string =>
   withAnchor(anchor, blockContent(p, face));
 
-/** A cell paragraph's {anchor} and its own indent, tab and alignment words, which ao's row lines print before it. */
+/**
+ * A cell paragraph's {anchor}, its own indent, tab and alignment words, and its form (its tag, marker and label), which
+ * ao's row lines print before its words.
+ */
 export interface PartHead {
   readonly id: AnchorId | null;
   readonly look: readonly string[];
+  readonly form?: CellForm | null;
 }
 
 /** A row's places' fills and merges, as a row line gives them (FolderLine row's `fills` and `above`). */
@@ -78,9 +83,8 @@ function placeText(
     .map((p, i) => {
       const h = heads[i];
       const id = h === undefined || h.id === null || i === 0 ? [] : [`{${h.id}}`];
-      const words = [...(i === 0 && fill !== null ? [`shaded ${fill}`] : []), ...(h?.look ?? [])];
-      const look = words.length === 0 ? [] : [`[${words.join(" · ")}]`];
-      return [...id, ...look, renderMarked(p, [], face)].filter((x) => x !== "").join(" ");
+      const lead = partLead(h?.form, h?.look ?? [], i === 0 ? fill : null);
+      return [...id, ...lead, renderMarked(p, [], face)].filter((x) => x !== "").join(" ");
     })
     .join(" ¶ ");
 }
@@ -109,7 +113,11 @@ export function lineText(line: FolderLine): string {
       line.cells,
       writtenFace,
       line.cells.map((c, k) =>
-        c.map((_, i) => ({ id: line.ids?.[k]?.[i] ?? null, look: line.looks?.[k]?.[i] ?? [] })),
+        c.map((_, i) => ({
+          id: line.ids?.[k]?.[i] ?? null,
+          look: line.looks?.[k]?.[i] ?? [],
+          form: line.forms?.[k]?.[i] ?? null,
+        })),
       ),
       line,
     );

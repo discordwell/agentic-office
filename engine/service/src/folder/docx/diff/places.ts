@@ -71,6 +71,12 @@ export class Places {
     }
   }
 
+  /** A block moved into a cell saves with the row line it went to, or not at all. */
+  follow(anchor: AnchorId, at: LineAt): void {
+    const from = this.ofAnchor.get(anchor);
+    if (from !== undefined) this.union(from, this.line(at));
+  }
+
   /** These lines save together or not at all. */
   join(ats: readonly LineAt[]): void {
     const [first, ...rest] = ats;

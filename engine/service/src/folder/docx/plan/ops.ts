@@ -55,11 +55,15 @@ export function expectOf(base: FolderBase, anchor: AnchorId): string {
 const cellAt = (row: RowBlock | undefined, place: number): GridCell | undefined =>
   row?.grid.find((g) => g.column <= place + 1 && place + 1 < g.column + g.span);
 
-/** `kept`: a new row the engine keeps with the row after it (diff/table-keep.ts). */
+/**
+ * `kept`: a new row the engine keeps with the row after it (diff/table-keep.ts). A new row's formats follow its
+ * insert, by their pending anchors (pending.ts).
+ */
 function rowsOps(
   base: FolderBase,
   c: Extract<FolderChange, { c: "rows" | "column" }>,
   kept: boolean,
+  index: number,
 ): DocOp[] {
   const rows = rowsOfTable(base, c.table);
   if (c.c === "rows") {
@@ -81,6 +85,7 @@ function rowsOps(
         anchor: at.anchor,
         blocks: [block],
       },
+      ...(c.formats ?? []).map((op) => pendingIn(op, index)),
     ];
   }
   if (c.change === "deleted") {
@@ -160,7 +165,7 @@ export function opsOf(
       ];
     case "rows":
     case "column":
-      return rowsOps(base, c, kept);
+      return rowsOps(base, c, kept, index);
     case "format":
       return [...c.ops];
     case "moved":

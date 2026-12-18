@@ -1,0 +1,107 @@
+// A new row's or table's cells as the operations its change carries beside its insert, which writes each cell's first
+// paragraph's words: that paragraph's form as operations on it, "@rRcC" by its row and grid place in the insert, and
+// the cell's further paragraphs as one insert after it, each made as a new cell paragraph is (cell-form.ts), its
+// blocks "@rRcC.N" (plan/pending.ts). A paragraph moved into a cell is copied, and deleted after its copies.
+import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
+import type { BaseView } from "./base.ts";
+import { nearOf, partPlan, usedBy, type Near, type PartRef } from "./cell-form.ts";
+import type { MadePart } from "./new-cells.ts";
+
+/** Where a new row's or table's cells start from. */
+export interface MadeAt {
+  /** The paragraph the insert's cell (row r, place k) copies: a new row's like row's cell's; null for none. */
+  readonly near: (r: number, k: number) => AnchorId | null;
+  /** The paragraph above the first new row's cell k, which a list may go on from. */
+  readonly above: (k: number) => PartRef | null;
+  /** The paragraph a part is, moved there, which it copies; null for a new one. */
+  readonly source: (part: MadePart, r: number, k: number, i: number) => AnchorId | null;
+}
+
+const isItem = (p: MadePart): boolean => p.typed !== null || p.form?.marker?.m === "item";
+
+/** A part's form as the parts after it read it: a typed number makes it a numbered item. */
+const formOf = (p: MadePart): PartRef["form"] =>
+  p.typed === null ? p.form : { ...(p.form ?? {}), marker: { m: "item", level: 1 } };
+
+/** The block an insert after a new cell's first paragraph makes of one of its further paragraphs. */
+function blockOf(p: MadePart, like: AnchorId | null, copy: boolean): NewBlock {
+  return {
+    text: p.text,
+    ...(like === null ? {} : { like }),
+    ...(copy ? { copy: true as const } : {}),
+    ...(p.marks.length === 0 ? {} : { marks: p.marks }),
+    ...(p.fields === undefined ? {} : { fields: p.fields }),
+  };
+}
+
+/** One new cell's operations; returns the reference its last paragraph gives the cell below it. */
+function cellOps(
+  view: BaseView,
+  cell: readonly MadePart[],
+  r: number,
+  k: number,
+  at: MadeAt,
+  above: PartRef | null,
+  out: { readonly formats: DocOp[]; readonly copied: Set<AnchorId> },
+): PartRef | null {
+  const first = `@r${r}c${k}` as AnchorId;
+  const blocks: NewBlock[] = [];
+  let before = above;
+  cell.forEach((part, i) => {
+    const self = (i === 0 ? first : `${first}.${i - 1}`) as AnchorId;
+    const source = at.source(part, r, k, i);
+    const made = at.near(r, k);
+    const head = cell[0] as MadePart;
+    const near: Near | null =
+      i > 0
+        ? { anchor: first, plain: head.form === null && head.typed === null, item: isItem(head) }
+        : made === null
+          ? null
+          : nearOf(view, made);
+    const plan = partPlan(view, {
+      form: part.form,
+      source,
+      self,
+      near,
+      made: i === 0,
+      before,
+      typed: part.typed,
+    });
+    if (source !== null) out.copied.add(source);
+    for (const a of usedBy(plan)) out.copied.add(a);
+    out.formats.push(...plan.formats);
+    if (i > 0) blocks.push(blockOf(part, plan.like, plan.copy));
+    const src = source === null ? null : (view.base.blocks.get(source)?.block ?? null);
+    const shown = src !== null && "list" in src ? (src.list?.label ?? null) : null;
+    before = {
+      anchor: source,
+      pending: self,
+      form: formOf(part),
+      number: part.typed ?? part.form?.label ?? shown,
+      joined: plan.joined,
+    };
+  });
+  if (blocks.length > 0)
+    out.formats.push({ op: "insert_blocks", where: "after", anchor: first, blocks });
+  return before;
+}
+
+/**
+ * The operations a new row's or table's change carries for its cells, row by row, and the paragraphs moved into them
+ * (`copied`), which are deleted after their copies.
+ */
+export function madeFormats(
+  view: BaseView,
+  rows: readonly (readonly (readonly MadePart[])[])[],
+  at: MadeAt,
+  copied: Set<AnchorId>,
+): DocOp[] {
+  const out = { formats: [] as DocOp[], copied };
+  const last: (PartRef | null)[] = [];
+  rows.forEach((row, r) =>
+    row.forEach((cell, k) => {
+      last[k] = cellOps(view, cell, r, k, at, r === 0 ? at.above(k) : (last[k] ?? null), out);
+    }),
+  );
+  return out.formats;
+}

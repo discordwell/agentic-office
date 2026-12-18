@@ -21,7 +21,8 @@ import { problem, SPACER, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable, type TableRun } from "./rows.ts";
 import { keepOf, lastRowsKeep } from "./table-keep.ts";
-import { newTable } from "./new-cells.ts";
+import { newTable, tableFields } from "./new-cells.ts";
+import { newTableCells } from "./moved-cells.ts";
 import { placeOf } from "./place.ts";
 import type { Entry, Seq } from "./seq.ts";
 import { withTrail } from "./text.ts";
@@ -220,16 +221,26 @@ class SeqWalk {
       }
       const made = newTable(r.rows, this.out, this.copies);
       if (made === null) continue;
-      const where = placeOf(this.view, this.seq, r.first, r.first + r.rows.length);
       const like = tableLike(this.seq.entries, r.first);
       const ends = endsIn(this.last, new Map(r.rows.map((_, i) => [r.first + i, 0] as const)));
       if (ends !== null) this.last = null;
+      const cells = newTableCells(this.view, r.rows, made, this.out);
+      const formats = [...cells, ...(ends?.ops ?? [])];
+      // Lines moved into the table from the top of the body: it goes where the first stood, above their deletions,
+      // so a tracked one's last struck mark meets a paragraph, not the table.
+      const top = r.rows[0]?.moved === true ? r.rows[0].line.anchor : "new";
+      const placed = placeOf(this.view, this.seq, r.first, r.first + r.rows.length);
+      const where =
+        placed.after === null && top !== "new" && this.out.copied.has(top)
+          ? { after: null, before: top }
+          : placed;
       this.out.change(this.out.key(r.rows[0]?.line.at ?? null), {
         c: "inserted",
         at: r.rows.map((e) => e.line.at),
         ...where,
-        blocks: [{ ...made, ...(like === null ? {} : { like }), ...keep }],
-        ...(ends === null ? {} : { formats: ends.ops, ends: ends.at }),
+        blocks: [{ ...tableFields(r.rows, made), ...(like === null ? {} : { like }), ...keep }],
+        ...(formats.length === 0 ? {} : { formats }),
+        ...(ends === null ? {} : { ends: ends.at }),
       });
     }
   }

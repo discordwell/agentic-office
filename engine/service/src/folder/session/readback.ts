@@ -198,10 +198,14 @@ function keptMarks(
   return null;
 }
 
-/** A row's cells as words, a cell's trailing empty paragraphs out: a last one taken out is emptied. */
+/**
+ * A row's cells as words, a cell's trailing empty paragraphs out: a last one taken out is emptied. A number typed
+ * before a cell paragraph's words is no word on either side: typed, it makes a numbered item (diff/new-cells.ts).
+ */
 const trimmed = (cell: string): string => cell.replace(/(?: ¶ )+$/u, "");
+const untyped = (words: string): string => words.replace(/^[0-9]{1,3}[.)] /u, "");
 const cellsOf = (l: Extract<FolderLine, { kind: "row" }>, notes: Notes): string =>
-  l.cells.map((c) => trimmed(c.map((p) => plain(p, notes)).join(" ¶ "))).join(" | ");
+  l.cells.map((c) => trimmed(c.map((p) => untyped(plain(p, notes))).join(" ¶ "))).join(" | ");
 
 /** The notes each side's references name: the agent's in the base it wrote against, the rendering's in its own. */
 interface NoteSides {

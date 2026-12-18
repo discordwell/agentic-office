@@ -1,18 +1,24 @@
 // Operations on blocks a save makes: a new list's set_list names its new block before the core has minted an
-// anchor for it, as "@change.block". The save fills each from the receipt of the insert that made the block: the
-// trial's for the trial, the apply's for the apply, so no anchor is guessed.
-import type { Applied, OpBatch } from "@agentic-office/contracts";
-import type { AnchorId, DocOp } from "@agentic-office/types";
+// anchor for it, as "@change.block". A new row's or table's cell paragraph is "@change.rRcC", by its row and grid place
+// in the insert, and a block of an insert after it "@change.rRcC.N". The save fills each from the receipt of the
+// insert that made the block: the trial's for the trial, the apply's for the apply, so no anchor is guessed.
+import type { Applied, OpBatch, RowBlock } from "@agentic-office/contracts";
+import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
 
-const LOCAL = /^@(\d+)$/u;
-const PENDING = /^@\d+\.\d+$/u;
+const LOCAL = /^@(\d+|r\d+c\d+(?:\.\d+)?)$/u;
+const PENDING = /^@\d+\.(?:\d+|r\d+c\d+(?:\.\d+)?)$/u;
 
 export const isPending = (a: string | undefined): boolean => a !== undefined && PENDING.test(a);
 
-/** An op with its anchor, and a set_list's `like`, given by `at`. */
+const likeIn = (b: NewBlock, at: (a: AnchorId) => AnchorId): NewBlock =>
+  b.like === undefined ? b : { ...b, like: at(b.like) };
+
+/** An op with its anchor, a set_list's `like` and a new block's `like`, given by `at`. */
 function reanchored(op: DocOp, at: (a: AnchorId) => AnchorId): DocOp {
   if (!("anchor" in op)) return op;
   const anchored = { ...op, anchor: at(op.anchor) };
+  if (anchored.op === "insert_blocks")
+    return { ...anchored, blocks: anchored.blocks.map((b) => likeIn(b, at)) };
   return anchored.op === "set_list" && anchored.like !== undefined
     ? { ...anchored, like: at(anchored.like) }
     : anchored;
@@ -24,11 +30,24 @@ export function pendingIn(op: DocOp, change: number): DocOp {
 }
 
 export const hasPending = (op: DocOp): boolean =>
-  ("anchor" in op && isPending(op.anchor)) || (op.op === "set_list" && isPending(op.like));
+  ("anchor" in op && isPending(op.anchor)) ||
+  (op.op === "set_list" && isPending(op.like)) ||
+  (op.op === "insert_blocks" && op.blocks.some((b) => isPending(b.like)));
+
+/** The rows an insert made, in order, as its receipt projects them; a row insert's from its anchors alone. */
+function rowsOf(asked: Applied["asked"][number] | undefined, op: DocOp): RowBlock["cells"][] {
+  const rows = (asked?.blocks ?? []).flatMap((b) => (b.kind === "row" ? [b.cells] : []));
+  if (rows.length > 0 || op.op !== "insert_blocks" || op.blocks[0]?.cells === undefined)
+    return rows;
+  // A new row declares itself, then each cell and its paragraph (core/ops/table-write.ts).
+  const a = asked?.anchors ?? [];
+  return [(op.blocks[0].cells ?? []).map((_, k) => [a[2 + 2 * k] as AnchorId])];
+}
 
 /**
  * The anchor each new block took: `ops` are the operations sent, each with the change it came from, in the order of
- * the receipts' asked entries.
+ * the receipts' asked entries. A change's own insert names its blocks and its cells' paragraphs; an insert after a
+ * new cell paragraph, which it names pending, names its blocks after that name.
  */
 export function mintedOf(
   ops: readonly { readonly op: DocOp; readonly change: number }[],
@@ -37,8 +56,20 @@ export function mintedOf(
   const asked = receipts.flatMap((r) => r.asked);
   const out = new Map<string, AnchorId>();
   ops.forEach((x, i) => {
-    if (x.op.op !== "insert_blocks") return;
-    (asked[i]?.anchors ?? []).forEach((a, j) => out.set(`@${x.change}.${j}`, a));
+    const op = x.op;
+    if (op.op !== "insert_blocks") return;
+    const anchors = asked[i]?.anchors ?? [];
+    if (isPending(op.anchor)) {
+      anchors.forEach((a, j) => out.set(`${op.anchor}.${j}`, a));
+      return;
+    }
+    anchors.forEach((a, j) => out.set(`@${x.change}.${j}`, a));
+    rowsOf(asked[i], x.op).forEach((cells, r) =>
+      cells.forEach((paras, k) => {
+        const first = paras[0];
+        if (first !== undefined) out.set(`@${x.change}.r${r}c${k}`, first);
+      }),
+    );
   });
   return out;
 }

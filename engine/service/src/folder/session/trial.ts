@@ -218,26 +218,30 @@ export function problemFor(
 
 /**
  * The batches through the trial door. A batch that names a block the save makes is tried after the batches
- * before it, whose receipts give that block's anchor.
+ * before it, whose receipts give that block's anchor; a block made by such a batch (an insert after a new cell's
+ * paragraph) is named after it in turn.
  */
 async function tried(
   f: TrialFacts,
   batches: readonly { readonly batch: OpBatch; readonly placed: readonly Placed[] }[],
 ): Promise<readonly (Applied | Refused)[]> {
-  const k = batches.findIndex((b) => b.batch.ops.some(hasPending));
   const all = batches.map((b) => b.batch);
-  if (k <= 0) return f.doc.trial(f.file, all, f.call);
-  const head = await f.doc.trial(f.file, all.slice(0, k), f.call);
-  if (head.some((r) => r.outcome === "refused")) return head;
-  const minted = mintedOf(
-    batches.slice(0, k).flatMap((b) => b.placed),
-    head as readonly Applied[],
-  );
-  return f.doc.trial(
-    f.file,
-    all.map((b) => resolved(b, minted)),
-    f.call,
-  );
+  let now = all;
+  for (;;) {
+    const k = now.findIndex((b) => b.ops.some(hasPending));
+    if (k <= 0) return f.doc.trial(f.file, now, f.call);
+    const head = await f.doc.trial(f.file, now.slice(0, k), f.call);
+    if (head.some((r) => r.outcome === "refused")) return head;
+    const minted = mintedOf(
+      batches.slice(0, k).flatMap((b) => b.placed),
+      head as readonly Applied[],
+    );
+    const next = all.map((b) => resolved(b, minted));
+    // A name no receipt so far fills is left for the door to refuse.
+    if (next.findIndex((b) => b.ops.some(hasPending)) <= k)
+      return f.doc.trial(f.file, next, f.call);
+    now = next;
+  }
 }
 
 /**

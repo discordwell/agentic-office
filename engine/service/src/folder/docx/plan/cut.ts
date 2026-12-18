@@ -10,16 +10,19 @@ import type { OpBatch } from "@agentic-office/contracts";
 import type { DocOp, DraftRev } from "@agentic-office/types";
 import { PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
 import { MAX_OPS } from "../../../core/ops/plan.ts";
+import { isPending } from "./pending.ts";
 
 export type Cut =
   | "revert"
   | "text"
   | "join"
+  | "into"
   | "style"
   | "start"
   | "format"
   | "keep"
   | "cells"
+  | "away"
   | "construct"
   | "language"
   | "comment"
@@ -40,17 +43,20 @@ export type Cut =
  * save to that header or footer, the language included, goes before it. Every line takes its new style in one batch
  * before the clears, so the core sees the look each paragraph had and decides a new heading's look from all of them
  * (ops/first-look.ts); one that joins, starts or leaves a list takes it in the format batch, since its list change
- * reads its style.
+ * reads its style. An insert beside a cell paragraph a new row or table makes names it pending, so it follows the text
+ * batch that makes it. A paragraph moved into a new cell is deleted after the formats that copy its style and list.
  */
 export const CUTS: readonly Cut[] = [
   "revert",
   "text",
   "join",
+  "into",
   "style",
   "start",
   "format",
   "keep",
   "cells",
+  "away",
   "construct",
   "language",
   "comment",
@@ -89,6 +95,7 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
 
 export function cutOf(op: DocOp): Cut {
   if (op.op === "replace_text" && op.expect.includes(PARAGRAPH_BREAK)) return "join";
+  if (op.op === "insert_blocks" && isPending(op.anchor)) return "into";
   const start =
     (op.op === "set_list" && op.kind !== undefined) ||
     (op.op === "format_runs" && op.clear === true && op.expect === undefined) ||
@@ -108,20 +115,21 @@ const ALONE: ReadonlySet<Cut> = new Set(["revert"]);
 
 /**
  * The ops cut into batches in CUTS' order, each on the draft the batches before it leave, and where each input op
- * went, as its index in the batches flattened.
+ * went, as its index in the batches flattened. `late`: the indexes of deletions of paragraphs moved into new cells.
  */
 export function cutBatches(
   ops: readonly DocOp[],
   draft: DraftRev,
+  late: ReadonlySet<number> = new Set(),
 ): { readonly batches: readonly OpBatch[]; readonly placed: readonly number[] } {
   const batches: OpBatch[] = [];
   const placed: number[] = Array.from({ length: ops.length }, () => -1);
   const listed = new Set(ops.flatMap((op) => (op.op === "set_list" ? [op.anchor] : [])));
-  const cutAt = (op: DocOp): Cut =>
-    op.op === "set_style" && !listed.has(op.anchor) ? "style" : cutOf(op);
+  const cutAt = (op: DocOp, i: number): Cut =>
+    late.has(i) ? "away" : op.op === "set_style" && !listed.has(op.anchor) ? "style" : cutOf(op);
   let flat = 0;
   for (const cut of CUTS) {
-    const mine = ops.flatMap((op, i) => (cutAt(op) === cut ? [i] : []));
+    const mine = ops.flatMap((op, i) => (cutAt(op, i) === cut ? [i] : []));
     // No batch past MAX_OPS: the session journals each batch, and OpBatch holds at most that many, so a larger batch
     // would leave a state ao cannot read again. A decision an earlier batch took is done (trial.ts).
     const size = ALONE.has(cut) ? 1 : MAX_OPS;

@@ -9,8 +9,13 @@ import type {
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import type { TableKeep } from "./table-keep.ts";
 
-/** Where an agent's cell paragraph goes: the base paragraph it pairs with, or the operations of its new paragraph. */
-export type CellPart = { readonly anchor: AnchorId } | { readonly formats: DocOp[] };
+/**
+ * Where an agent's cell paragraph goes: the base paragraph it pairs with, or the operations of the insert that makes
+ * it, which name it `self`.
+ */
+export type CellPart =
+  | { readonly anchor: AnchorId }
+  | { readonly formats: DocOp[]; readonly self: AnchorId };
 
 export class Collect {
   readonly problems: FolderProblem[] = [];
@@ -25,6 +30,10 @@ export class Collect {
   readonly cellParts: Map<string, readonly (readonly (CellPart | null)[])[]> = new Map();
   /** The engine's keeps of the tables the save changes, apart from the changes (table-keep.ts). */
   readonly keeps: TableKeep[] = [];
+  /** Paragraphs new cells copy, moved there: deleted after the copies (cut.ts "away"). */
+  readonly copied: Set<AnchorId> = new Set();
+  /** Each paragraph moved into a cell, and its row's line: saved together or not at all. */
+  readonly follows: [AnchorId, LineAt][] = [];
   private readonly changes: {
     readonly key: number;
     readonly n: number;

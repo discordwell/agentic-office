@@ -57,6 +57,7 @@ export function planFolder(
   const kept: AnchorId[] = [];
   const ops: DocOp[] = [];
   const from: number[] = [];
+  const late = new Set<number>();
   changes.forEach((c, k) => {
     const keep = keptAt.get(k);
     const own = opsOf(base, c, saved, revertable, k, keep?.row === c);
@@ -65,11 +66,12 @@ export function planFolder(
     if (keep !== undefined && (keep.row === c || rule.length > 0)) kept.push(keep.table);
     for (const op of [...own, ...rule]) {
       if (done(k, op)) continue;
+      if (c.c === "deleted" && c.copied === true) late.add(ops.length);
       ops.push(op);
       from.push(k);
     }
   });
-  const { batches, placed } = cutBatches(ops, base.draft);
+  const { batches, placed } = cutBatches(ops, base.draft, late);
   const byChange = changes.map((_, k) =>
     from.flatMap((c, i) => (c === k ? [placed[i] ?? -1] : [])),
   );

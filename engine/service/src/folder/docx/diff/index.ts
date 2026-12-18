@@ -147,6 +147,7 @@ export function diffFolder(
   }
   for (const [p, a] of out.pinned) places.pinned.set(p, a);
   for (const ats of out.joined) places.join(ats);
+  for (const [a, at] of out.follows) places.follow(a, at);
   return { ...out.result(), places, keeps: out.keeps };
 }
 

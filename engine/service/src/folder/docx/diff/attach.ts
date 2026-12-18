@@ -138,7 +138,7 @@ function newComment(
     return { k: "op", op: { op: "add_comment", anchor: owner, expect, text } };
   const part = commentCell(held.cells ?? [], now, expect, parts);
   if (part !== null && "formats" in part) {
-    part.formats.push({ op: "add_comment", anchor: "@0" as AnchorId, expect, text });
+    part.formats.push({ op: "add_comment", anchor: part.self, expect, text });
     return { k: "rides" };
   }
   const cell =

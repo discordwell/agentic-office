@@ -3,7 +3,7 @@ import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderBase, FolderFile, FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { readFolderFile } from "./read.ts";
-import { markerDefaults } from "../render/body.ts";
+import { cellDefaults, markerDefaults } from "../render/body.ts";
 
 export type Anchored = Exclude<FolderLine, { kind: "attach" }>;
 export interface BaseEntry {
@@ -31,6 +31,8 @@ export interface BaseView {
   readonly readOnly: ReadonlyMap<string, readonly FolderLine[]>;
   /** The style a line of each marker key has with no tag (render/body.ts). */
   readonly defaults: ReadonlyMap<string, string>;
+  /** The style a table cell's paragraph of each marker key has with no tag, where it has its own (render/body.ts). */
+  readonly cellDefaults: ReadonlyMap<string, string>;
   /** No internal link and no REF or PAGEREF field, so a delete loses no bookmark anything names. */
   readonly moveSafe: boolean;
   /** The save tracks its changes (the document's mode). */
@@ -97,6 +99,7 @@ export function baseView(base: FolderBase): BaseView {
     files,
     readOnly,
     defaults: markerDefaults(blocks),
+    cellDefaults: cellDefaults(blocks),
     moveSafe: !refersToBookmarks(blocks),
   };
 }

@@ -97,6 +97,9 @@ export function deletions(
       !(b.block.kind === "row" && (gone.has(b.block.table) || out.replaced.has(b.block.table))),
   );
   let run: BaseEntry[] = [];
+  // A block whose paragraphs new cells copy goes after the copies (cut.ts "away").
+  const copied = (b: BaseEntry): boolean =>
+    out.copied.has(b.anchor) || (b.cells ?? []).flat().some((a) => out.copied.has(a));
   const flush = (): void => {
     const first = run[0];
     if (first !== undefined)
@@ -104,6 +107,7 @@ export function deletions(
         c: "deleted",
         anchors: run.map((b) => b.anchor),
         was: run.map((b) => b.line.at),
+        ...(run.some(copied) ? { copied: true as const } : {}),
       });
     run = [];
   };
