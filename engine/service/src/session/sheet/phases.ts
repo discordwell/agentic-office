@@ -36,7 +36,7 @@ import type { StyleTable } from "../../core/sml/index.ts";
 import { numberedAs } from "./classes.ts";
 import { factsOfBatch, type BatchFacts, type LinePhase } from "./batch-facts.ts";
 import { cellPhase, cellsWritten, isCellOp } from "./phase-cells.ts";
-import { layoutPhase, type FormatAt } from "./phase-layout.ts";
+import { layoutPhase, tablesFirst, type FormatAt } from "./phase-layout.ts";
 import { addHideUnhide, isEditTab, type TabPhaseOut } from "./phase-tabs.ts";
 
 export type { BatchFacts } from "./batch-facts.ts";
@@ -319,10 +319,16 @@ async function settled(
     const was = cellBefore(at, changes);
     return was === null ? undefined : ctx.trustAt(was);
   };
-  const s = await settle({ ...ctx, trustAt }, draft, book, writes, [...re.all, ...tabs.seeds]);
+  // Tables first: a formula over a new table's column is worked out with the table there.
+  const tabled = tablesFirst(book, ph.formats, changes);
+  if ("reason" in tabled) return refused(tabled.reason, tabled.index);
+  const s = await settle({ ...ctx, trustAt }, draft, tabled.book, writes, [
+    ...re.all,
+    ...tabs.seeds,
+  ]);
   if ("code" in s) return refused(s, null);
   const shown = [...writes.map((w) => w.at), ...s.recalculated];
-  const laid = layoutPhase(s.next, ph.formats, ph.quiet, changes, shown, {
+  const laid = layoutPhase({ ...tabled, book: s.next }, ph.formats, ph.quiet, changes, shown, {
     takes: ctx.printDefault,
     widenText: ctx.widenText,
   });

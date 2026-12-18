@@ -1,6 +1,6 @@
 // The layout phase of a batch, after its recalculation: the widths and panes its format ops set, and the width every
 // value it changed needs and the height its wrapped text needs, written into each sheet's part; the draft read again;
-// what changed as the receipt's facts and the effect's layout. A format op whose cells already were so and whose
+// what changed as the receipt's facts and the effect's layout. Its tables are made before the recalculation. A format op whose cells already were so and whose
 // widths and panes change nothing is no_change, as any op that changes nothing is.
 import type { RefusalReason, SheetEffect, SheetLayoutFact } from "@agentic-office/contracts";
 import {
@@ -145,8 +145,8 @@ function factsOf(
   });
 }
 
-/** The batch's tables, made first; with none, the book as it is. */
-function tablesFirst(
+/** The batch's tables, made before its recalculation; with none, the book as it is. */
+export function tablesFirst(
   book: SheetDraft,
   ops: readonly FormatAt[],
   changes: readonly HolderChange[],
@@ -248,19 +248,17 @@ function defaulted(
 }
 
 /**
- * Phase 8: `ops` are the batch's format ops, `shown` every cell whose value or format it changed, where it leaves them;
- * `widenText`: DocPolicy.widenCutText.
+ * Phase 8, on the book recalculated with the tables `t` made: `ops` are the batch's format ops, `shown` every cell
+ * whose value or format it changed, where it leaves them; `widenText`: DocPolicy.widenCutText.
  */
 export function layoutPhase(
-  book: SheetDraft,
+  t: TablesDone,
   ops: readonly FormatAt[],
   quiet: readonly number[],
   changes: readonly HolderChange[],
   shown: readonly CellAt[],
   host: { readonly takes: (sheet: SheetKey) => boolean; readonly widenText: boolean },
 ): LayoutOut | Failed {
-  const t = tablesFirst(book, ops, changes);
-  if ("reason" in t) return t;
   const idle = quietOp(t, ops, quiet, changes);
   if (idle !== null) return idle;
   const before = { parts: t.parts, facts: t.facts, tables: t.declared };
