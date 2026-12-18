@@ -26,6 +26,7 @@ import { diffTable } from "./rows.ts";
 import { diffNested, isNested, nestedLines, tableRuns, type RunAt } from "./nested.ts";
 import { keepOf, lastRowsKeep } from "./table-keep.ts";
 import { newTable, tableFields } from "./new-cells.ts";
+import { newTableLine } from "./table-line.ts";
 import { newTableCells } from "./moved-cells.ts";
 import { apartOf, isTableLine, laysOut, partings, type Partings } from "./apart.ts";
 import { placeOf } from "./place.ts";
@@ -255,6 +256,8 @@ class SeqWalk {
         if (kept !== null) this.out.keeps.push(kept);
         continue;
       }
+      const line = newTableLine(head, r.rows, this.out);
+      if (line === null) continue;
       const made = newTable(r.rows, this.out, this.copies);
       if (made === null) continue;
       // Word ends the body with a paragraph: the core writes an empty one after a new table no line follows.
@@ -262,9 +265,11 @@ class SeqWalk {
         this.out.notes.push({ note: "table_last", at: head.line.at });
       // A table of the document's own lines takes no look of a table to follow, and no keep of the engine's.
       const layout = laysOut(r.rows, made);
-      const like = layout ? null : tableLike(this.seq.entries, r.first);
+      const like =
+        layout || line.tableStyle !== undefined ? null : tableLike(this.seq.entries, r.first);
       const shaped = layout ? { layout: true as const, ...apart } : { ...keep, ...apart };
-      const ends = endsIn(this.last, new Map(r.rows.map((_, i) => [r.first + i, 0] as const)));
+      const rowAt = r.rows.map((e) => [this.seq.entries.indexOf(e), 0] as const);
+      const ends = endsIn(this.last, new Map(rowAt));
       if (ends !== null) this.last = null;
       const cells = newTableCells(this.view, r.rows, made, this.out);
       const formats = [...cells, ...(ends?.ops ?? [])];
@@ -280,7 +285,9 @@ class SeqWalk {
         c: "inserted",
         at: r.rows.map((e) => e.line.at),
         ...where,
-        blocks: [{ ...tableFields(r.rows, made), ...(like === null ? {} : { like }), ...shaped }],
+        blocks: [
+          { ...tableFields(r.rows, made), ...(like === null ? {} : { like }), ...shaped, ...line },
+        ],
         ...(formats.length === 0 ? {} : { formats }),
         ...(ends === null ? {} : { ends: ends.at }),
       });

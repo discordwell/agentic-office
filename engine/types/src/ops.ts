@@ -113,6 +113,12 @@ export interface NewBlock {
    */
   readonly layout?: true;
   /**
+   * A new table's look as a table's line writes it, over the look it would take: its columns' widths in points, held
+   * as they are; its columns fixed; no lines, whatever its style draws; its first row a header row or, false, a row like
+   * the others, neither repeated, shaded nor styled as one. `words`: the line's words, which the receipt names.
+   */
+  readonly lined?: TableLined;
+  /**
    * An empty paragraph, as Word keeps between two tables, before a new table, after it or both, where the save puts
    * another table beside it that the draft does not show there yet.
    */
@@ -128,6 +134,14 @@ export interface NewBlock {
    * `start` says. The half below follows the half above's headers and footers. No text, cells or rows.
    */
   readonly section?: { readonly start: SectionStart; readonly setup?: PageLayout };
+}
+/** A new table's look as its line writes it (NewBlock.lined). */
+export interface TableLined {
+  readonly widths?: readonly number[];
+  readonly fixed?: true;
+  readonly lines?: false;
+  readonly header?: boolean;
+  readonly words: readonly string[];
 }
 /** A link on words of a new block: `expect` in its text, as a span names them. */
 export interface NewLink {

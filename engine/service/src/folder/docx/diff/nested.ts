@@ -7,6 +7,7 @@ import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderProblem } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { INDENT, TABLE_HERE } from "../render/lines.ts";
+import { isNewTableLine } from "./apart.ts";
 import type { BaseEntry, BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
 import type { Collect } from "./collect.ts";
@@ -46,7 +47,9 @@ export function tableRuns(
     if (!nested) inner = undefined;
     let cur = nested ? inner : outer;
     if (table !== undefined && cur?.table !== table) cur = undefined;
-    else if (!nested && table === undefined && parted.has(e)) cur = undefined;
+    // A new table's own line starts it.
+    else if (!nested && table === undefined && (parted.has(e) || isNewTableLine(e)))
+      cur = undefined;
     if (cur === undefined) {
       cur = { table: table ?? null, rows: [], first: k, ...(nested ? { nested: true } : {}) };
       runs.push(cur);

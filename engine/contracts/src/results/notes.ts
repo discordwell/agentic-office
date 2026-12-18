@@ -42,18 +42,24 @@ function tableLookText(n: Extract<ReceiptNote, { note: "table_look" }>): string 
     n.over === undefined
       ? ""
       : `; its columns' longest words need ${n.over} pt more than the text width, so its widest columns break them`;
+  // A header row its line asked for, or asked off, is as the line says.
+  const asked = n.taken?.some((w) => w === "header row" || w === "no header row") === true;
   const header =
     n.header === undefined
       ? ""
-      : n.header
-        ? "; its first row, of plain words as labels are, is a header row, repeated on each page ([no header row] on its line takes it off)"
-        : "; it lays out lines of the document, as its rows hold moved lines or its first row a styled or listed one, so it has no lines and no header row (on its line, a table style's name, as [Table Grid], gives it lines, and [header row] a header row)";
+      : asked
+        ? `; its first row is ${n.header ? "a header row, repeated on each page" : "a row like the others"}`
+        : n.header
+          ? "; its first row, of plain words as labels are, is a header row, repeated on each page ([no header row] on its line takes it off)"
+          : "; it lays out lines of the document, as its rows hold moved lines or its first row a styled or listed one, so it has no lines and no header row (on its line, a table style's name, as [Table Grid], gives it lines, and [header row] a header row)";
+  const taken =
+    n.taken === undefined ? "" : `; it took from its ⟦table⟧ line: ${n.taken.join(" · ")}`;
   const shade = n.shade === undefined ? "" : `; its header row is shaded ${n.shade}`;
   const right =
     n.right === undefined
       ? ""
       : `; its figures are right-aligned, in column${n.right.length === 1 ? "" : "s"} ${andList(n.right.map(String))}`;
-  return `the new table ${n.where} {${n.anchor}} has ${style} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${right}${over}`;
+  return `the new table ${n.where} {${n.anchor}} has ${style} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${right}${over}${taken}`;
 }
 
 const fields = (p: ParaFacts): readonly (readonly [string, string])[] => [

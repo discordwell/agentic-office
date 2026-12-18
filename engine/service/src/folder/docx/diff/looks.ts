@@ -7,6 +7,7 @@ import type { FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, SetParagraph, SetTable } from "@agentic-office/types";
 import { isFaceWord, tableWidthOf, widthsOf } from "@agentic-office/contracts/marks";
 import { ownLookFields } from "./own-look.ts";
+import { isNewTableLine } from "./apart.ts";
 import type { BaseView } from "./base.ts";
 import { newFaceOps } from "./faces.ts";
 import { rowsOfTable } from "../plan/ops.ts";
@@ -125,8 +126,8 @@ export function readLook(
 export function readLooks(seq: Seq): void {
   for (const e of seq.entries) {
     if (e.refused || (e.line.kind !== "block" && e.line.kind !== "fixed")) continue;
-    // A section break's [ ] is its page setup, which diff/sections.ts reads.
-    if (e.line.kind === "fixed" && SECTION_LINE.test(e.line.raw)) continue;
+    // A section break's [ ] is its page setup, which diff/sections.ts reads; a new table's, table-line.ts.
+    if (e.line.kind === "fixed" && (SECTION_LINE.test(e.line.raw) || isNewTableLine(e))) continue;
     const r = readLook(e.line.meta ?? [], e.line.kind === "fixed");
     if (r.look === null) continue;
     if (e.line.kind === "fixed") e.line = { ...e.line, meta: r.meta };

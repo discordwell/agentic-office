@@ -451,9 +451,12 @@ export const SECTION_LINE: RegExp = /^⟦section break(?: · ([^⟧]*))?⟧$/u;
 /** The body's last line, which holds the last section's page setup and no block. */
 export const END_LINE = "⟦end of the document⟧";
 
+/** A new table's line, written above its rows with no anchor: ⟦table⟧, or with words, as ⟦table · 2 columns⟧. */
+export const NEW_TABLE_LINE: RegExp = /^⟦table(?: · [^⟧]*)?⟧$/u;
+
 /**
- * A fixed line's content, or null: an anchored object's line, a table's with its look in [ ] before it, and a section
- * break's or the body's last line with its page setup in [ ], new or anchored.
+ * A fixed line's content, or null: an anchored object's line, a table's with its look in [ ] before it, a new
+ * table's, and a section break's or the body's last line with its page setup in [ ], new or anchored.
  */
 function fixedOf(content: string, anchored: boolean): Content | null {
   const meta = META.exec(content);
@@ -462,21 +465,23 @@ function fixedOf(content: string, anchored: boolean): Content | null {
   if (SECTION_LINE.test(raw) || (!anchored && raw === END_LINE))
     return { k: "fixed", raw, ...words };
   if (anchored && meta === null && isFixed(content)) return { k: "fixed", raw: content };
-  return anchored && meta !== null ? tableLook(content) : null;
+  if (!anchored) return tableLook(content, (rest) => NEW_TABLE_LINE.test(rest));
+  const old = (rest: string): boolean => rest.startsWith("⟦table · ") && isFixed(rest);
+  return meta !== null ? tableLook(content, old) : null;
 }
 
 /**
  * A table's line with its look in [ ] before it, in one [ ] or several: a word written in a [ ] of its own before the
  * line's, as [kept on one page] before the [last rows kept] a save showed, is a word of the same look.
  */
-function tableLook(content: string): Content | null {
+function tableLook(content: string, table: (rest: string) => boolean): Content | null {
   const meta: string[] = [];
   let rest = content;
   for (let m = META.exec(rest); m !== null; m = META.exec(rest)) {
     meta.push(...(m[1] ?? "").split(" · "));
     rest = rest.slice(m[0].length + 1);
   }
-  return rest.startsWith("⟦table · ") && isFixed(rest) ? { k: "fixed", raw: rest, meta } : null;
+  return table(rest) ? { k: "fixed", raw: rest, meta } : null;
 }
 
 const isFixed = (content: string): boolean =>

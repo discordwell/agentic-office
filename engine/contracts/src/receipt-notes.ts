@@ -181,6 +181,8 @@ export type ReceiptNote =
       readonly right?: readonly number[];
       /** Whether its first row is a header row, repeated on each page it runs onto. */
       readonly header?: boolean;
+      /** The look words its ⟦table⟧ line wrote, which it took (NewBlock.lined). */
+      readonly taken?: readonly string[];
     };
 export interface RenumberedNote {
   readonly kind: "fn" | "en";
@@ -336,5 +338,6 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     shade: opt(z.string()),
     right: opt(z.array(z.number())),
     header: opt(z.boolean()),
+    taken: opt(z.array(z.string())),
   }),
 ]);

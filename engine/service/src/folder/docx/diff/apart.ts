@@ -6,12 +6,19 @@
 // that stay is kept. A new table made of the document's own lines lays them out (NewBlock.layout).
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import type { AnchorId, NewBlock } from "@agentic-office/types";
+import { NEW_TABLE_LINE } from "../parse/line.ts";
 import type { BaseEntry } from "./base.ts";
 import type { MadePart } from "./new-cells.ts";
 import type { Entry, Seq } from "./seq.ts";
 
+/** A new table's line, which heads the new rows under it (parse/line.ts NEW_TABLE_LINE). */
+export const isNewTableLine = (e: Entry): boolean =>
+  e.base === null && e.line.kind === "fixed" && NEW_TABLE_LINE.test(e.line.raw);
+
 export const isTableLine = (e: Entry): boolean =>
-  e.line.kind === "row" || (e.line.kind === "fixed" && e.base?.block.kind === "table");
+  e.line.kind === "row" ||
+  (e.line.kind === "fixed" && e.base?.block.kind === "table") ||
+  isNewTableLine(e);
 
 /** The table an entry's line is of, or null for a new row and any other line. */
 const tableOf = (e: Entry): AnchorId | null => {

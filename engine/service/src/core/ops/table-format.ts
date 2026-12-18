@@ -52,7 +52,7 @@ export interface TableFormatPlan {
 }
 
 /** CT_TblPr's children in schema order. */
-const TBLPR_ORDER = [
+export const TBLPR_ORDER: readonly string[] = [
   "w:tblStyle",
   "w:tblpPr",
   "w:tblOverlap",
@@ -72,7 +72,7 @@ const TBLPR_ORDER = [
   "w:tblDescription",
 ];
 
-const EDGES: Readonly<Record<NonNullable<SetTable["borders"]>, string>> = {
+export const EDGES: Readonly<Record<NonNullable<SetTable["borders"]>, string>> = {
   none: 'w:val="nil"',
   light: 'w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"',
   single: 'w:val="single" w:sz="4" w:space="0" w:color="auto"',

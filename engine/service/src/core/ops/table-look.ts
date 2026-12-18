@@ -344,7 +344,7 @@ function layoutLook(
 }
 
 /** A table's properties with its style's first-row look off: tblLook's firstRow, and bit 0x0020 of its w:val. */
-function noFirstRow(tblPr: string): string {
+export function noFirstRow(tblPr: string): string {
   return tblPr.replace(/<((?:\w+:)?)tblLook\b[^>]*\/>/u, (look, ns: string) =>
     look
       .replace(new RegExp(`${ns}firstRow="[^"]*"`, "u"), `${ns}firstRow="0"`)

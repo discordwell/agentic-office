@@ -132,6 +132,12 @@ export function atomRefusal(
         )
       : equationRefused(typed, parsed?.why ?? "the token holds no form");
   }
+  // Rows make a new table, its ⟦table⟧ line above them (table-line.ts).
+  if (typed !== undefined && /^⟦table[ ⟧]/u.test(typed))
+    return says(
+      typed,
+      "is a table's line, not text: write a new table's ⟦table⟧ line alone on its line, with its rows under it as | cell | cell |.",
+    );
   if (typed !== undefined)
     return says(typed, "is not in the document here. NOUN is not text, and a save cannot add one.");
   if (moved === undefined && missing !== undefined)

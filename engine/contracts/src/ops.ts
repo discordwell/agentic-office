@@ -124,6 +124,15 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   withNext: opt(z.literal(true)),
   cellSpaceAfter: opt(z.number().min(0).max(1584)),
   layout: opt(z.literal(true)),
+  lined: opt(
+    z.strictObject({
+      widths: opt(z.array(z.number().positive().max(1584))),
+      fixed: opt(z.literal(true)),
+      lines: opt(z.literal(false)),
+      header: opt(z.boolean()),
+      words: z.array(z.string()),
+    }),
+  ),
   apart: opt(z.enum(["before", "after", "both"])),
   copy: opt(z.literal(true)),
   section: opt(
