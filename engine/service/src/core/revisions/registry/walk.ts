@@ -75,7 +75,7 @@ function enclosing(n: Named, el: number): number[] {
   return out;
 }
 
-/** The nesting rule: at most two deep, and the one nesting is a deletion inside an insertion. */
+/** The nesting rule: at most two deep, and the one nesting is a deletion inside an insertion or a move's new place. */
 function nestingShape(
   n: Named,
   el: number,
@@ -84,7 +84,8 @@ function nestingShape(
 ): RevisionShape | null {
   if (outer.length === 0) return null;
   if (outer.length >= 2) return "nested_too_deep";
-  return n.name[outer[0] ?? -1] === "w:ins" && name === "w:del" ? null : "malformed_markup";
+  const up = n.name[outer[0] ?? -1];
+  return (up === "w:ins" || up === "w:moveTo") && name === "w:del" ? null : "malformed_markup";
 }
 
 function ownShape(
@@ -137,14 +138,26 @@ interface OpenRange {
   readonly name: string;
 }
 
+/** The last move range of a side to start or end, and where. */
+type LastRange = Map<OpenRange["side"], { readonly at: number; readonly name: string }>;
+
 /** A move range's start opens it and its end closes it; true when the element is one. */
-function trackRange(n: Named, el: number, name: string, open: OpenRange[]): boolean {
+function trackRange(
+  n: Named,
+  el: number,
+  name: string,
+  open: OpenRange[],
+  last: LastRange,
+): boolean {
   const range = MOVE_RANGES.get(name);
   if (range === undefined) return false;
   const id = attr(n, el, "w", "id") ?? "";
-  if (range[1] === "start") open.push({ side: range[0], id, name: attr(n, el, "w", "name") ?? "" });
-  else {
+  if (range[1] === "start") {
+    open.push({ side: range[0], id, name: attr(n, el, "w", "name") ?? "" });
+    last.set(range[0], { at: el, name: attr(n, el, "w", "name") ?? "" });
+  } else {
     const k = open.findLastIndex((r) => r.side === range[0] && r.id === id);
+    if (k >= 0) last.set(range[0], { at: el, name: open[k]?.name ?? "" });
     if (k >= 0) open.splice(k, 1);
   }
   return true;
@@ -155,11 +168,25 @@ export function walkPart(n: Named, part: PartName): { found: Found[]; problems: 
   const found = new Map<number, Found>();
   const problems: PartProblem[] = [];
   const open: OpenRange[] = [];
+  // A moved paragraph mark stands at its paragraph's end, so it takes the range open there: Word writes the range's
+  // start after the w:pPr that holds the mark, and its end after the paragraph. LibreOffice ends the range inside the
+  // paragraph, after its words: then the mark takes the range that ended there.
+  const marks = new Map<number, number[]>();
+  const last: LastRange = new Map();
   for (let el = 0; el < n.t.count; el++) {
+    for (const m of marks.get(el) ?? []) {
+      const f = found.get(m) as Found;
+      const side = f.name === "w:moveFrom" ? "from" : "to";
+      const ended = last.get(side);
+      const name =
+        open.findLast((r) => r.side === side)?.name ??
+        (ended !== undefined && ended.at > f.para ? ended.name : null);
+      found.set(m, { ...f, moveName: name });
+    }
     const kind = n.t.kind[el];
     if (kind !== TOKEN.start && kind !== TOKEN.empty) continue;
     const name = n.name[el] ?? "";
-    if (trackRange(n, el, name, open)) continue;
+    if (trackRange(n, el, name, open, last)) continue;
     if (CUSTOM_XML_MOVE_RANGES.has(name)) {
       problems.push({ part, at: el, shape: "custom_xml_move_range" });
       continue;
@@ -169,6 +196,11 @@ export function walkPart(n: Named, part: PartName): { found: Found[]; problems: 
     const outer = enclosing(n, el);
     const side = name === "w:moveFrom" ? "from" : "to";
     const moveName = MOVES.has(name) ? (open.findLast((r) => r.side === side)?.name ?? null) : null;
+    const para = paragraphOf(n, el);
+    if (MOVES.has(name) && placement.k === "mark" && para >= 0) {
+      const end = n.t.pair[para] ?? para;
+      marks.set(end, [...(marks.get(end) ?? []), el]);
+    }
     found.set(el, {
       part,
       el,
@@ -180,7 +212,7 @@ export function walkPart(n: Named, part: PartName): { found: Found[]; problems: 
       author: attr(n, el, "w", "author") ?? "",
       date: attr(n, el, "w", "date") ?? "",
       within: outer[0] ?? -1,
-      para: paragraphOf(n, el),
+      para,
       moveName,
       text: placement.k === "run" ? revisionText(n, el) : "",
       shape: ownShape(n, el, name, placement, outer),
