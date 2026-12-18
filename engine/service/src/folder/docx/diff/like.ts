@@ -1,6 +1,7 @@
 // Which block a new line copies (`like` by kind): an item an item of the list it joins (listPlan), as a rule the nearest
 // item of its level in its own run of item lines, below when the line opens the run, else above, so it never joins an
-// earlier, unrelated list; a heading the nearest heading of its level; an equation alone on its line the nearest such
+// earlier, unrelated list but one its typed number goes on from; a heading the nearest heading of its level; an
+// equation alone on its line the nearest such
 // line, whole; a plain line the nearest plain block above with the same tag, else below. A new row copies the
 // nearest row above, else below, with no spanning cell; a new table the nearest table above.
 import type { InlineToken, RowBlock } from "@agentic-office/contracts";
@@ -163,13 +164,11 @@ function bulletLike(
 }
 
 /**
- * How the item line at `index` joins a list. One typed with a number under an item line of its level joins that
- * item's list where its number goes on from that item's (2. after 1., b) after a)), and else starts a list at its
- * number. Otherwise: an item of its level in its own run of item lines; else, for a bulleted
- * line, the document's nearest bulleted item of that level, which looks the same wherever it is; else the new list that
- * the run's first line becoming an item starts, a line the document has before a new one. A numbered line never joins a
- * list away from it, which would go on with that list's numbers. `moved`: a new block, which copies its like in the
- * save that deletes a moved block, joins a moved item's own list too.
+ * How the item line at `index` joins a list. One typed with a number joins the list of the nearest item of its level
+ * and form above it (typedPlan). Otherwise: an item of its level in its own run of item lines; else, for a bulleted
+ * line, the document's nearest bulleted item of that level, which looks the same wherever it is; else the new list
+ * that the run's first line becoming an item starts, a line the document has before a new one. `moved`: a new block,
+ * which copies its like in the save that deletes a moved block, joins a moved item's own list too.
  */
 export function listPlan(
   seq: readonly Entry[],
@@ -182,12 +181,8 @@ export function listPlan(
   if (outlined !== undefined) return outlined;
   const kind = seq[index]?.kind ?? "bullet";
   const numbers = kind === "number" ? seq[index]?.numbers : undefined;
-  // A typed number under an item of its level joins that item's list where it goes on from it, else starts its own.
-  const above = numbers === undefined ? null : itemAbove(seq, index, level);
-  if (numbers !== undefined && above !== null)
-    return followsOn(numberOf(seq[above], moved), seq[index]?.typed ?? numbers)
-      ? joined(seq, above, level, moved)
-      : { start: kind, numbers };
+  const typed = numbers === undefined ? null : typedPlan(seq, index, level, numbers, moved);
+  if (typed !== null) return typed;
   const own = itemLike(seq, index, level, moved);
   if (own !== null) return { like: own };
   const bullet = kind === "bullet" ? bulletLike(seq, index, level, moved) : null;
@@ -196,6 +191,52 @@ export function listPlan(
   const first = run.find((k) => seq[k]?.base !== null) ?? run[0] ?? index;
   if (first !== index) return { after: first };
   return numbers === undefined ? { start: kind } : { start: kind, numbers };
+}
+
+/**
+ * The list a line typed with a number joins: that of the nearest item of its level and form above it, in its run of
+ * item lines (deeper ones passed over) or, away from it, one the document has, where the typed number goes on from
+ * that item's (3. after 2., b) after a)), as that list numbers it there; else a list it starts at its number. null
+ * where neither its run nor the body above holds such an item, nor its run an item of its level.
+ */
+function typedPlan(
+  seq: readonly Entry[],
+  index: number,
+  level: number,
+  numbers: string,
+  moved: boolean,
+): ListPlan | null {
+  const above = itemAbove(seq, index, level);
+  const near =
+    above !== null && sameForm(numbers, numberOf(seq[above], moved))
+      ? above
+      : formAbove(seq, index, level, numbers, moved);
+  if (near !== null && followsOn(numberOf(seq[near], moved), seq[index]?.typed ?? numbers))
+    return joined(seq, near, level, moved);
+  return above === null ? null : { start: "number", numbers };
+}
+
+/**
+ * The nearest item line of `level` above `index` numbered in the form of `numbers`: in the line's run of item lines
+ * any, away from it only an item the document has outside a table, since a new line there is another insert's, whose
+ * list this one cannot name; null for none.
+ */
+function formAbove(
+  seq: readonly Entry[],
+  index: number,
+  level: number,
+  numbers: string,
+  moved: boolean,
+): number | null {
+  let run = index;
+  while (isItemLine(seq[run - 1])) run--;
+  for (let k = index - 1; k >= 0; k--) {
+    if (!isItemLine(seq[k]) || levelOf(seq[k]) !== level) continue;
+    if (!sameForm(numbers, numberOf(seq[k], moved))) continue;
+    const b = seq[k]?.reform === true ? undefined : blockOf(seq[k], moved);
+    return k >= run || (b?.kind === "list_item" && b.inCell === null) ? k : null;
+  }
+  return null;
 }
 
 /** The item line of `level` just above `index` in its run of item lines, deeper ones passed over; null for none. */

@@ -1,10 +1,11 @@
 // A new list, as the Bullets and Numbering buttons make one: a w:num over a definition of the asked kind. A bulleted
 // list reuses the all-bullet definition of a list the document shows; a numbered one copies such a numbered definition
-// into a new one, because lists over one definition share its counter, so a reused one would number on from the old
-// list; one typed in a form of its own copies the list beside it, and one in a list style takes that style's own
+// in its own form (1. for one typed so, not R1) into a new one, because lists over one definition share its counter, so
+// a reused one would number on from the old list; one typed in a form of its own copies the list beside it, and one in
+// a list style takes that style's own
 // (ops/list-beside.ts). Without one of its kind the document gains Word's plain nine levels, Word's default bullet
 // first.
-import { levelsOf, type Numbering } from "./numbering.ts";
+import { levelsOf, type LevelDef, type Numbering } from "./numbering.ts";
 import type { OutlineLevel, TypedNumbers } from "./typed-numbers.ts";
 import type { StyleSheet } from "./styles.ts";
 
@@ -93,6 +94,22 @@ export function levelsOfKind(kind: ListKind): string[] {
 
 const highest = (ids: Iterable<number>): number => Math.max(0, ...ids);
 
+/** The level a list numbers at: its override's, else its definition's; undefined when it has no such level. */
+function levelAt(
+  numbering: Numbering,
+  sheet: StyleSheet,
+  numId: number,
+  ilvl: number,
+): LevelDef | undefined {
+  const num = numbering.nums.get(numId);
+  return (
+    num?.overrides.get(ilvl)?.level ??
+    (num === undefined
+      ? undefined
+      : numbering.abstracts.get(levelsOf(numbering, sheet, num.abstract))?.get(ilvl))
+  );
+}
+
 /** The kind a list shows at a level: bullet when its level is one, else number; null when it has no such level. */
 export function kindAt(
   numbering: Numbering,
@@ -100,37 +117,55 @@ export function kindAt(
   numId: number,
   ilvl: number,
 ): ListKind | null {
-  const num = numbering.nums.get(numId);
-  const def =
-    num?.overrides.get(ilvl)?.level ??
-    (num === undefined
-      ? undefined
-      : numbering.abstracts.get(levelsOf(numbering, sheet, num.abstract))?.get(ilvl));
+  const def = levelAt(numbering, sheet, numId, ilvl);
   if (def === undefined) return null;
   return def.fmt === "bullet" ? "bullet" : "number";
 }
 
+/** The form a level numbers in: its format and its text with "%" for its own number, "decimal %." for "%1.". */
+const formOf = (d: LevelDef | undefined, ilvl: number): string | null =>
+  d === undefined ? null : `${d.fmt} ${d.text.replaceAll(`%${ilvl + 1}`, "%")}`;
+
+/** The form a list shows at a level (formOf); null when it has no such level. */
+export const formAt = (
+  numbering: Numbering,
+  sheet: StyleSheet,
+  numId: number,
+  ilvl: number,
+): string | null => formOf(levelAt(numbering, sheet, numId, ilvl), ilvl);
+
+/** The form a new numbered list's level takes: the typed number's, else 1.'s, as Word's Numbering button gives it. */
+export const numberedForm = (typed?: TypedNumbers): string =>
+  typed === undefined ? "decimal %." : `${typed.fmt} ${typed.text}`;
+
 /**
  * The first definition of the kind among those the document's lists show (`shown`) that is plain enough to share: no
- * level tied to a style.
+ * level tied to a style. A numbered one is in the new list's form (numberedForm): at its first level for a list typed
+ * 1., so that one never takes an R1 or a 1) list's numbers; at `level` for one typed in a form of its own (`numbers`),
+ * which where none is takes the first from a decimal first level, as the copy's level is then numbered as typed.
  */
 function ownOf(
   numbering: Numbering,
   shown: ReadonlySet<string>,
   kind: ListKind,
   level: number,
+  numbers?: TypedNumbers,
 ): string | null {
-  for (const [id, levels] of numbering.abstracts) {
-    if (!shown.has(id) || numbering.links.has(id) || !levels.has(level)) continue;
-    const defs = [...levels.values()];
-    if (defs.some((d) => d.pStyle !== null)) continue;
-    const fits =
-      kind === "bullet"
-        ? defs.every((d) => d.fmt === "bullet")
-        : levels.get(0)?.fmt === "decimal" && defs.every((d) => d.fmt !== "bullet");
-    if (fits) return id;
-  }
-  return null;
+  const only = (defs: readonly LevelDef[], bullet: boolean): boolean =>
+    defs.every((d) => (d.fmt === "bullet") === bullet);
+  const plain = [...numbering.abstracts].filter(
+    ([id, levels]) =>
+      shown.has(id) &&
+      !numbering.links.has(id) &&
+      levels.has(level) &&
+      [...levels.values()].every((d) => d.pStyle === null),
+  );
+  if (kind === "bullet") return plain.find(([, l]) => only([...l.values()], true))?.[0] ?? null;
+  const numbered = plain.filter(([, l]) => only([...l.values()], false));
+  const [form, at] = [numberedForm(numbers), numbers === undefined ? 0 : level];
+  const own = numbered.find(([, l]) => formOf(l.get(at), at) === form);
+  if (own !== undefined || numbers === undefined) return own?.[0] ?? null;
+  return numbered.find(([, l]) => l.get(0)?.fmt === "decimal")?.[0] ?? null;
 }
 
 /**
@@ -152,7 +187,7 @@ export function newList(
   // A multi-level list copies only the document's own multi-level list, else takes Word's.
   const own =
     outline === undefined
-      ? (from ?? ownOf(numbering, shown, kind, level))
+      ? (from ?? ownOf(numbering, shown, kind, level, numbers))
       : outlineOf(numbering, shown);
   const fresh = String(
     highest([...numbering.abstracts.keys()].map((id) => Number.parseInt(id, 10) || 0)) + 1,
