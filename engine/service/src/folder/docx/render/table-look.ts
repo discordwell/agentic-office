@@ -1,9 +1,18 @@
 // A table's look words on its line, read back from the document: the rows kept on one page, every row but the last kept
 // with the next, or its last rows kept, the row before the last kept with the last, the cells' space after, every cell
-// kept with the next, the last row too, and its grid columns' widths. A line that hid them would be written again
-// with them, and the save would refuse them as changing nothing (diff/looks.ts reads them).
-import { widthsWord } from "@agentic-office/contracts/marks";
-import { gridWidths, type Named, type WPara, type WRow, type WTable } from "../../../core/index.ts";
+// kept with the next, the last row too, its grid columns' widths, its whole width where it is a share of the text width
+// or other than its columns' sum, and its columns fixed. A line that hid them would be written again with them, and
+// the save would refuse them as changing nothing (diff/looks.ts reads them).
+import { tableWidthWord, widthsWord } from "@agentic-office/contracts/marks";
+import {
+  attr,
+  child,
+  gridWidths,
+  type Named,
+  type WPara,
+  type WRow,
+  type WTable,
+} from "../../../core/index.ts";
 
 const parasOf = (r: WRow): WPara[] =>
   r.cells.flatMap((c) => c.blocks.flatMap((b) => (b.k === "p" ? [b] : [])));
@@ -11,7 +20,26 @@ const parasOf = (r: WRow): WPara[] =>
 /** Twentieths of a point as points, to a tenth. */
 const points = (twips: number): string => String(Math.round(twips / 2) / 10);
 
-/** `widths`: the line shows its columns' widths, where lines show faces (ao). */
+/** The table's whole width and fixed layout as words: a w:tblW of a percent, or of points its grid does not sum to. */
+function laidWords(n: Named, t: WTable, grid: readonly number[]): string[] {
+  const tblPr = child(n, t.at, "w:tblPr");
+  const tblW = child(n, tblPr, "w:tblW");
+  const type = tblW < 0 ? null : (attr(n, tblW, "w", "type") ?? "dxa");
+  const raw = tblW < 0 ? "" : (attr(n, tblW, "w", "w") ?? "");
+  const value = Number.parseFloat(raw);
+  const sum = grid.reduce((a, b) => a + b, 0);
+  const width =
+    type === "pct" && value > 0
+      ? tableWidthWord({ percent: raw.endsWith("%") ? value : value / 50 })
+      : type === "dxa" && value > 0 && Math.abs(value - sum) > 20
+        ? tableWidthWord({ points: Math.round(value / 2) / 10 })
+        : null;
+  const layout = child(n, tblPr, "w:tblLayout");
+  const fixed = layout >= 0 && attr(n, layout, "w", "type") === "fixed";
+  return [...(width === null ? [] : [width]), ...(fixed ? ["fixed columns"] : [])];
+}
+
+/** `widths`: the line shows its columns' widths, its whole width and fixed columns, where lines show faces (ao). */
 export function tableLookWords(n: Named, t: WTable, widths: boolean): string[] {
   const keeps = (r: WRow): boolean => {
     const ps = parasOf(r);
@@ -32,6 +60,7 @@ export function tableLookWords(n: Named, t: WTable, widths: boolean): string[] {
     ...(last ? ["last rows kept"] : []),
     ...(spaced ? [`cells ${points(after)} pt after`] : []),
     ...(withNext ? ["cells keep with next"] : []),
+    ...(widths ? laidWords(n, t, grid) : []),
     ...(grid.length === 0 ? [] : [widthsWord(grid.map((x) => Math.round(x / 20)))]),
   ];
 }

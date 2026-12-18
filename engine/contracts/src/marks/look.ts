@@ -2,7 +2,7 @@
 // · " in a line's [ ] and in a span's braces, [words]{colour FF0000}. Read and written here alone.
 import { HIGHLIGHTS } from "@agentic-office/types";
 import type { RunLook } from "../projection.ts";
-import { isParaLookWord, widthsOf } from "./para-look.ts";
+import { isParaLookWord, tableWidthOf, widthsOf } from "./para-look.ts";
 
 const FACE = /^(.+\S) (\d+(?:\.\d+)?) pt$/u;
 const SIZE = /^(\d+(?:\.\d+)?) pt$/u;
@@ -18,8 +18,8 @@ export function faceWord(
   item: string,
   out: { -readonly [K in keyof RunLook]: RunLook[K] },
 ): boolean {
-  // "indent 18 pt" reads as a font and a size: an indent word is no face word, nor a table's widths.
-  if (isParaLookWord(item) || widthsOf(item) !== null) return false;
+  // "indent 18 pt" reads as a font and a size: an indent word is no face word, nor a table's width or widths.
+  if (isParaLookWord(item) || widthsOf(item) !== null || tableWidthOf(item) !== null) return false;
   const face = FACE.exec(item);
   if (face !== null) {
     out.font = face[1] ?? "";

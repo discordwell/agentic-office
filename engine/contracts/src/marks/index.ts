@@ -28,6 +28,8 @@ export {
   paraLookWord,
   paraLookWords,
   unreadParaWord,
+  tableWidthOf,
+  tableWidthWord,
   widthsOf,
   widthsWord,
   type ParaLook,

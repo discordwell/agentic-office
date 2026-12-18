@@ -268,7 +268,8 @@ export interface SetParagraph {
   readonly spaceAfter?: number;
   /** In lines: 1 single, 1.15, 1.5, 2 double. */
   readonly lineSpacing?: number;
-  readonly keepWithNext?: boolean;
+  /** null: its own keep with next taken off, so it keeps as its style says. */
+  readonly keepWithNext?: boolean | null;
   /** Its lines stay on one page (w:keepLines), Word's Keep lines together. */
   readonly keepLines?: boolean;
   readonly align?: "left" | "center" | "right" | "justify";
@@ -333,6 +334,10 @@ export interface SetTable {
   readonly widths?: readonly (number | null)[];
   /** true: the first row repeats at the top of each page the table runs onto, Word's "repeat as header row". */
   readonly headerRow?: boolean;
+  /** The table's whole width: points, a percent of the text width, or null for as wide as its columns (w:tblW). */
+  readonly width?: { readonly points: number } | { readonly percent: number } | null;
+  /** true: its columns keep their widths whatever their words, Word's fixed layout; false: they fit their words. */
+  readonly fixedColumns?: boolean;
   /** Cells' own fills and vertical merges, each cell by its own anchor; a table's anchor, and no other field. */
   readonly cells?: readonly CellSet[];
 }

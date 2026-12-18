@@ -55,9 +55,10 @@ export function paraSet(op: SetParagraph): ParaSet {
   return set;
 }
 
-/** The own indent and tab stops `set` names, which `p` already has. */
+/** The own indent and tab stops `set` names, which `p` already has, and no own keep where `set` takes it off. */
 function ownHolds(n: Named, p: WPara, set: ParaSet): boolean {
   const own = p.para;
+  if (set.keepNext === null && own.keepNext !== undefined) return false;
   const want = set.indent;
   const indent =
     want === undefined ||
@@ -86,7 +87,8 @@ function tabsXml(n: Named, p: WPara): string {
 
 /** The properties `set` gives over `now`, as a style or a paragraph then reads them. */
 function applied(now: ParaProps, set: ParaSet): ParaProps {
-  const { border, shade, ...spacing } = set;
+  const { border, shade, keepNext, ...rest } = set;
+  const spacing = { ...rest, ...(keepNext === null || keepNext === undefined ? {} : { keepNext }) };
   const drawn = border === undefined ? [] : (SIDES_OF[border.sides] ?? []);
   const edge = { val: "single", sz: null, color: border?.color ?? null };
   const borders =

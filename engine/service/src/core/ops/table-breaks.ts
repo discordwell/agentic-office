@@ -34,6 +34,8 @@ export function formattedTable(t: Target, op: SetTable, index: number): Found<Fo
     op.borders !== undefined ||
     op.widths !== undefined ||
     op.headerRow !== undefined ||
+    op.width !== undefined ||
+    op.fixedColumns !== undefined ||
     op.cells !== undefined
   )
     return refuse(

@@ -99,6 +99,18 @@ export function tableWords(op: SetTable): string {
     op.widths === undefined
       ? null
       : `column widths ${op.widths.map((x) => (x === null ? "kept" : `${x} pt`)).join(", ")}`,
+    op.width === undefined
+      ? null
+      : op.width === null
+        ? "as wide as its columns"
+        : "points" in op.width
+          ? `${op.width.points} pt wide`
+          : `${op.width.percent}% of the text width`,
+    op.fixedColumns === undefined
+      ? null
+      : op.fixedColumns
+        ? "columns fixed at their widths"
+        : "columns fit their words",
     op.cells === undefined ? null : `fills or merges of ${op.cells.length} cells`,
   ].filter((w): w is string => w !== null);
   return `table set: ${said.join(", ")}`;
@@ -124,10 +136,10 @@ export function tableLookWords(
     ({ block: b }) =>
       b.kind === "row" && b.table === c.anchor && kept.every((a) => b.cells.flat().includes(a)),
   );
-  // A keep word the line took off: its rows' keeps off (looks.ts tableOps).
+  // A keep word the line took off: its rows' keeps off (looks.ts tableOps), a heading's own keep too.
   const off = new Set(
     ops.flatMap((op) =>
-      op.keepWithNext !== false
+      op.keepWithNext !== false && op.keepWithNext !== null
         ? []
         : [...base.blocks.values()].flatMap(({ block: b }) =>
             b.kind === "row" && b.cells.flat().includes(op.anchor) ? [b.anchor] : [],

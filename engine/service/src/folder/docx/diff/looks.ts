@@ -4,8 +4,8 @@
 // kept with the last alone, "rows not split", "header row", its first row repeated on each page, and "cells …" words,
 // every cell's paragraph spaced, so a table can be kept whole or end on two rows, and spaced from the text around it.
 import type { FolderChange } from "@agentic-office/contracts/folder";
-import type { AnchorId, DocOp, SetParagraph } from "@agentic-office/types";
-import { isFaceWord, widthsOf } from "@agentic-office/contracts/marks";
+import type { AnchorId, DocOp, SetParagraph, SetTable } from "@agentic-office/types";
+import { isFaceWord, tableWidthOf, widthsOf } from "@agentic-office/contracts/marks";
 import { ownLookFields } from "./own-look.ts";
 import type { BaseView } from "./base.ts";
 import { newFaceOps } from "./faces.ts";
@@ -33,6 +33,10 @@ export interface LineLook {
   readonly unheaded: boolean;
   /** A table's grid columns' widths in points, as [widths 120 pt, 216 pt]. */
   readonly widths: readonly number[] | null;
+  /** A table's whole width, as [width 450 pt] or [width 100%]. */
+  readonly width: { readonly points: number } | { readonly percent: number } | null;
+  /** "fixed columns": the columns keep their widths whatever their words. */
+  readonly fixed: boolean;
   /** The words as written, for the save's result. */
   readonly words: readonly string[];
 }
@@ -44,6 +48,7 @@ export const ALL = "cells keep with next";
 const WHOLE = "rows not split";
 export const HEADER = "header row";
 const NO_HEADER = "no header row";
+const FIXED = "fixed columns";
 const CELLS = "cells ";
 
 function fieldsOf(w: Written): LookFields | null {
@@ -80,7 +85,9 @@ export function readLook(
         m === WHOLE ||
         m === HEADER ||
         m === NO_HEADER ||
+        m === FIXED ||
         widthsOf(m) !== null ||
+        tableWidthOf(m) !== null ||
         (m.startsWith(CELLS) && spacingWord(m.slice(CELLS.length), cells))
       : spacingWord(m, own);
     if (table && m === KEPT) kept = true;
@@ -104,6 +111,8 @@ export function readLook(
     header,
     unheaded: table && words.includes(NO_HEADER),
     widths,
+    width: words.map(tableWidthOf).find((x) => x !== null) ?? null,
+    fixed: table && words.includes(FIXED),
   };
   return { meta: table ? [] : rest, look };
 }
@@ -156,10 +165,12 @@ function tableOps(
   // The keep this turn's save gave the table is all its line shows (table-keep.ts): a line put back without it is the
   // revert of the change it went with, which takes it.
   const off = view.keptNow?.has(table) !== true;
-  const rowKeep = (k: number): { keepWithNext?: boolean } =>
+  // A keep taken off takes off the paragraphs' own keeps only: a heading whose style keeps with next keeps so, and no
+  // w:val 0 is left behind.
+  const rowKeep = (k: number): { keepWithNext?: true | null } =>
     keeps(now, k) === keeps(was, k) || (!keeps(now, k) && !off)
       ? {}
-      : { keepWithNext: keeps(now, k) };
+      : { keepWithNext: keeps(now, k) ? true : null };
   return rows.flatMap((r, k) =>
     r.cells.flat().flatMap((a) => {
       const f = { ...look?.cells, ...rowKeep(k) };
@@ -190,6 +201,22 @@ function widthsAsked(e: Entry, fresh: LineLook): { widths?: (number | null)[] } 
   const base = e.base?.line;
   const was = (base?.kind === "fixed" ? readLook(base.meta ?? [], true).look?.widths : null) ?? [];
   return { widths: now.map((x, k) => (was.length === now.length && was[k] === x ? null : x)) };
+}
+
+/**
+ * The whole width and fixed columns a table's line asks for against its base line's: a word new or changed sets it, a
+ * word taken off makes the table as wide as its columns, or its columns fit their words.
+ */
+function laidAsked(
+  was: readonly string[],
+  now: readonly string[],
+): Pick<SetTable, "width" | "fixedColumns"> {
+  const widthIn = (ws: readonly string[]) => ws.map(tableWidthOf).find((x) => x !== null) ?? null;
+  const [a, b] = [widthIn(was), widthIn(now)];
+  const width = JSON.stringify(a) === JSON.stringify(b) ? {} : { width: b };
+  const fixed =
+    was.includes(FIXED) === now.includes(FIXED) ? {} : { fixedColumns: now.includes(FIXED) };
+  return { ...width, ...fixed };
 }
 
 /** A paragraph look no word changes: no space, single lines, left, no border, no fill. */
@@ -243,17 +270,20 @@ export function lookChange(view: BaseView, e: Entry): FolderChange | null {
       : fresh?.unheaded === true && b.headerRow
         ? false
         : null;
+  const laid = laidAsked(shownOn(e), e.look?.words ?? []);
   const styled: DocOp[] =
-    fresh !== null &&
-    (fresh.style !== null || fresh.whole || header !== null || fresh.widths !== null)
+    (fresh !== null &&
+      (fresh.style !== null || fresh.whole || header !== null || fresh.widths !== null)) ||
+    Object.keys(laid).length > 0
       ? [
           {
             op: "set_table",
             anchor: b.anchor,
-            ...(fresh.style === null ? {} : { tableStyle: fresh.style }),
-            ...(fresh.whole ? { breakAcrossPages: false } : {}),
+            ...(fresh === null || fresh.style === null ? {} : { tableStyle: fresh.style }),
+            ...(fresh?.whole === true ? { breakAcrossPages: false } : {}),
             ...(header === null ? {} : { headerRow: header }),
-            ...widthsAsked(e, fresh),
+            ...(fresh === null ? {} : widthsAsked(e, fresh)),
+            ...laid,
           },
         ]
       : [];

@@ -118,13 +118,28 @@ export function tableStyleOf(c: Context, name: string): Found<TableStyle> {
   });
 }
 
-/** The table's properties with `style`, `borders` and a new w:tblW set, in schema order; and what they show. */
+/** The w:tblW of a width set_table asks for: twentieths of a point, fiftieths of a percent, or auto. */
+function widthXml(w: ReturnType<typeof wAt>, width: NonNullable<SetTable["width"]> | null): string {
+  const [v, type] =
+    width === null
+      ? [0, "auto"]
+      : "points" in width
+        ? [Math.round(width.points * 20), "dxa"]
+        : [Math.round(width.percent * 50), "pct"];
+  return `<${w.el("tblW")} ${w.el("w")}="${v}" ${w.el("type")}="${type}"/>`;
+}
+
+/**
+ * The table's properties with `style`, `borders`, a new w:tblW, the asked width and fixed layout set, in schema order;
+ * and what they show.
+ */
 function nextProps(
   n: Named,
   tbl: number,
   style: string | null,
   borders: SetTable["borders"],
   tblW: string | null,
+  laid: Pick<SetTable, "width" | "fixedColumns"> = {},
 ): { readonly xml: string; readonly own: boolean } {
   const w = wAt(n.t, tbl);
   const tblPr = child(n, tbl, "w:tblPr");
@@ -143,6 +158,12 @@ function nextProps(
     put("w:tblBorders", `<${w.el("tblBorders")}>${sides}</${w.el("tblBorders")}>`);
   } else if (style !== null) put("w:tblBorders", null);
   if (tblW !== null) put("w:tblW", tblW);
+  if (laid.width !== undefined) put("w:tblW", widthXml(w, laid.width));
+  if (laid.fixedColumns !== undefined)
+    put(
+      "w:tblLayout",
+      laid.fixedColumns ? `<${w.el("tblLayout")} ${w.el("type")}="fixed"/>` : null,
+    );
   const rank = (name: string): number => {
     const at = TBLPR_ORDER.indexOf(name);
     return at < 0 ? TBLPR_ORDER.length : at;
@@ -171,12 +192,17 @@ function tableProps(
   const style = op.tableStyle === undefined ? null : tableStyleOf(c, op.tableStyle);
   if (style !== null && !style.ok) return style;
   const table = at.table;
-  const next = nextProps(n, table.at, style?.value.id ?? null, op.borders, tblW);
+  const next = nextProps(n, table.at, style?.value.id ?? null, op.borders, tblW, op);
   const before = children(n, child(n, table.at, "w:tblPr"))
     .filter((x) => n.name[x] !== "w:tblPrChange")
     .map((x) => source(n, x))
     .join("");
-  const asks = op.tableStyle !== undefined || op.borders !== undefined || tblW !== null;
+  const asks =
+    op.tableStyle !== undefined ||
+    op.borders !== undefined ||
+    tblW !== null ||
+    op.width !== undefined ||
+    op.fixedColumns !== undefined;
   const shown = style?.value.id ?? table.styleId;
   const own: Borders = next.own ? ownBorders(n, table.at, op.borders) : {};
   const sheet = style?.value.sheet ?? c.wdoc.sheet;

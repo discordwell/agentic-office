@@ -173,7 +173,10 @@ export function withParagraph(
   if (space !== null) put("w:spacing", space);
   if (set.keepNext !== undefined) {
     const off = inherited.keep ? `<${w.el("keepNext")} ${w.el("val")}="0"/>` : null;
-    put("w:keepNext", set.keepNext ? `<${w.el("keepNext")}/>` : off);
+    put(
+      "w:keepNext",
+      set.keepNext === true ? `<${w.el("keepNext")}/>` : set.keepNext === false ? off : null,
+    );
   }
   if (set.keepLines !== undefined) {
     const off = inherited.lines === true ? `<${w.el("keepLines")} ${w.el("val")}="0"/>` : null;

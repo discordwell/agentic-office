@@ -102,6 +102,17 @@ export function widthsOf(word: string): number[] | null {
   return all.every((m) => m !== null) ? all.map((m) => Number(m?.[1])) : null;
 }
 
+/** A table line's "width 450 pt" or "width 100%": its whole width, as set_table's width; null for any other word. */
+export function tableWidthOf(word: string): { points: number } | { percent: number } | null {
+  const m = /^width (\d+(?:\.\d+)?)( pt|%)$/u.exec(word);
+  if (m === null) return null;
+  return m[2] === "%" ? { percent: Number(m[1]) } : { points: Number(m[1]) };
+}
+
+/** A table's whole width as its line's word. */
+export const tableWidthWord = (w: { points: number } | { percent: number }): string =>
+  "points" in w ? `width ${pt(w.points)}` : `width ${Math.round(w.percent * 10) / 10}%`;
+
 /** A table's grid column widths in points as its line's word. */
 export const widthsWord = (points: readonly number[]): string =>
   `widths ${points.map(pt).join(", ")}`;

@@ -151,11 +151,9 @@ const LEFT = new Set(["left", "start"]);
 /** True when `now` already has every value `set` names, `line` under rule auto; no alignment reads as left. */
 export function holds(
   now: ParaProps,
-  set: Pick<
-    ParaProps,
-    "before" | "after" | "line" | "keepNext" | "keepLines" | "pageBreak" | "align"
-  > &
-    LookSet,
+  set: Pick<ParaProps, "before" | "after" | "line" | "keepLines" | "pageBreak" | "align"> & {
+    readonly keepNext?: boolean | null;
+  } & LookSet,
 ): boolean {
   const align = now.align === undefined || LEFT.has(now.align) ? "left" : now.align;
   return (
@@ -166,7 +164,10 @@ export function holds(
     (set.after === undefined || (now.after ?? 0) === set.after) &&
     (set.line === undefined ||
       ((now.lineRule ?? "auto") === "auto" && (now.line ?? 240) === set.line)) &&
-    (set.keepNext === undefined || (now.keepNext === true) === set.keepNext) &&
+    // An own keep taken off holds whatever the style keeps: format-paragraph.ts asks the paragraph's own.
+    (set.keepNext === undefined ||
+      set.keepNext === null ||
+      (now.keepNext === true) === set.keepNext) &&
     (set.align === undefined || align === set.align)
   );
 }

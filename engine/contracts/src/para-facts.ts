@@ -34,7 +34,8 @@ export interface ParaSetEffect {
   readonly before?: number;
   readonly after?: number;
   readonly line?: number;
-  readonly keepNext?: boolean;
+  /** null: its own keep with next taken off, so its style's shows. */
+  readonly keepNext?: boolean | null;
   /** Its lines stay on one page (w:keepLines). */
   readonly keepLines?: boolean;
   /** The paragraph starts a new page. */

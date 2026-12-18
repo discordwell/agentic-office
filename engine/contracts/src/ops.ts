@@ -318,7 +318,7 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
   spaceBefore: opt(z.number().min(0).max(1584)),
   spaceAfter: opt(z.number().min(0).max(1584)),
   lineSpacing: opt(z.number().min(0.5).max(5)),
-  keepWithNext: opt(z.boolean()),
+  keepWithNext: opt(z.nullable(z.boolean())),
   keepLines: opt(z.boolean()),
   align: opt(z.enum(["left", "center", "right", "justify"])),
   pageBreakBefore: opt(z.boolean()),
@@ -368,6 +368,15 @@ export const SetTableSchema: Schema<SetTable> = z.strictObject({
   breakAcrossPages: opt(z.boolean()),
   widths: opt(z.array(z.number().positive().max(1584).nullable()).min(1).max(63)),
   headerRow: opt(z.boolean()),
+  width: opt(
+    z.nullable(
+      z.union([
+        z.strictObject({ points: z.number().positive().max(1584) }),
+        z.strictObject({ percent: z.number().positive().max(100) }),
+      ]),
+    ),
+  ),
+  fixedColumns: opt(z.boolean()),
   cells: opt(z.array(CellSetSchema).min(1)),
 });
 export const UpdateTocSchema: Schema<UpdateToc> = z.strictObject({
