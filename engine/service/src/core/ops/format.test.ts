@@ -108,14 +108,29 @@ describe("set_list", () => {
   const labels = (s: DocState): (string | null)[] =>
     texts(s).flatMap((b) => (b.list === null ? [] : [b.list.label]));
 
-  test("joining a list gives the paragraph a w:numPr with a w:ins and renumbers the list", () => {
+  test("joining a list is a w:pPrChange that records the properties before, and renumbers the list", () => {
     const b = base();
     const like = anchorOf(b, "first");
     const next = tracked(b, [{ op: "set_list", anchor: anchorOf(b, "not yet listed"), like }]);
     expect(labels(b)).toEqual(["1.", "2.", "3."]);
     expect(labels(next)).toEqual(["1.", "2.", "3.", "4."]);
-    expect(mainXml(next)).toMatch(/<w:numPr><w:ilvl w:val="0"\/><w:numId w:val="1"\/><w:ins /);
+    expect(mainXml(next)).toMatch(
+      /<w:pPr><w:numPr><w:ilvl w:val="0"\/><w:numId w:val="1"\/><\/w:numPr><w:pPrChange [^>]*><w:pPr\/><\/w:pPrChange><\/w:pPr>/,
+    );
     expect(labels(rejectRevisions(next, keys(next)))).toEqual(labels(b));
+  });
+
+  test("numbering another tool tracked as a w:numPr with a w:ins is read numbered, accepted and rejected", () => {
+    const theirs = '<w:ins w:id="41" w:author="Orla Penhale" w:date="2026-11-30T09:00:00Z"/>';
+    const listed = `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/>${theirs}</w:numPr></w:pPr>${r("fourth")}</w:p>`;
+    const b = open({ body: BODY + listed, styles: STYLES, numbering: NUMBERING });
+    expect(labels(b)).toEqual(["1.", "2.", "3.", "4."]);
+    const accepted = acceptRevisions(b, keys(b));
+    expect([labels(accepted), mainXml(accepted).includes(theirs)]).toEqual([
+      ["1.", "2.", "3.", "4."],
+      false,
+    ]);
+    expect(labels(rejectRevisions(b, keys(b)))).toEqual(["1.", "2.", "3."]);
   });
 
   test("changing a level and removing an item recompute every label of the list", () => {
