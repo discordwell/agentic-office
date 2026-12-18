@@ -106,10 +106,9 @@ function paragraphOf(
     r.kind === "run" && sz !== null
       ? { ...r, rPr: withAttr(r.rPr ?? newEl(`${a}rPr`), "sz", sz, RPR_ATTRS) }
       : r;
+  // Every paragraph's end mark takes the size too, as PowerPoint writes a table set to one size.
   const end =
-    sz === null || p.items.length > 0
-      ? p.end
-      : withAttr(newEl(`${a}endParaRPr`), "sz", sz, RPR_ATTRS);
+    sz === null ? p.end : withAttr(p.end ?? newEl(`${a}endParaRPr`), "sz", sz, RPR_ATTRS);
   return { ...p, pPr, items: p.items.map(sized), end };
 }
 

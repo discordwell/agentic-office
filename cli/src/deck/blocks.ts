@@ -11,7 +11,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { formatKind } from "@agentic-office/service/core/sml";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { WIDTHS } from "./departs.ts";
+import { TEXT_SIZE, WIDTHS } from "./departs.ts";
 import { valueOf } from "./diff-chart.ts";
 
 /** Where the blocks go: a slide's anchor, or a new slide's file whose anchor the slide's add gives. */
@@ -236,6 +236,19 @@ export function shapesOp(
   );
 }
 
+/** A new table's `text N pt` as deck.table's size, {} with none; null for a fact that is no size, named. */
+function sizeOf(c: BlockCtx, p: PieceNode, problems: Problem[]): { size?: number } | null {
+  const fact = p.facts.find((f) => /^text \d/u.test(f));
+  if (fact === undefined) return {};
+  const pt = TEXT_SIZE.exec(fact)?.[1];
+  if (pt !== undefined) return { size: Number(pt) };
+  problems.push({
+    at: { file: c.file, line: p.line },
+    why: `${q(fact)} is no text size: write one size, as \`text 14 pt\``,
+  });
+  return null;
+}
+
 const boxOf = (p: PieceNode): Record<string, number> | null =>
   p.box === null ? null : { x: p.box.x, y: p.box.y, w: p.box.w, h: p.box.h };
 
@@ -280,11 +293,13 @@ export function blockChange(c: BlockCtx, p: PieceNode, problems: Problem[]): Cha
     const header = !p.facts.some((f) => /no header/u.test(f));
     const set = p.facts.map((f) => WIDTHS.exec(f)?.[1]).find((w) => w !== undefined);
     const widths = set === undefined ? {} : { widths: set.split(", ").map(Number) };
+    const size = sizeOf(c, p, problems);
+    if (size === null) return null;
     return change(
       at,
-      `a table of ${rows.length} rows added`,
+      `a table of ${rows.length} rows added${size.size === undefined ? "" : ` at ${size.size} pt`}`,
       "deck.table",
-      { add: c.slide, rows, header, ...(box === null ? {} : { at: box }), ...widths },
+      { add: c.slide, rows, header, ...(box === null ? {} : { at: box }), ...widths, ...size },
       [c.slide],
       c.slide,
       c.after,

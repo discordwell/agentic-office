@@ -1,11 +1,11 @@
 // What the folder shows of a piece where it departs from the deck, read from the file's own model beside the
-// projection: its runs' language where it is not the deck's, the text size set on the piece itself, a text inset other
-// than the default, a table's cells (cells.ts) and style, a shape that draws nothing, where it is drawn when that is
-// near a slide's edge (drawn.ts), and its words' colours and what is behind them where those are not the usual ones
-// (behind.ts), and a wordless shape's fill. Each is a fact on the piece's line; `text N pt`, a table's `widths` and
-// cell colours, `words X on Y` and `fill X` are written by a save (diff-piece.ts, diff-colours.ts, diff-cells.ts), the
-// others are shown only and a save reads them as nothing. A chart's text sizes and its series' colours go on its own
-// lines (ao/deck chart-look.ts), which a save writes too (diff-chart-look.ts).
+// projection: its runs' language where it is not the deck's, the text size set on the piece itself or on a table's
+// cells, a text inset other than the default, a table's cells (cells.ts) and style, a shape that draws nothing, where
+// it is drawn when that is near a slide's edge (drawn.ts), and its words' colours and what is behind them where those
+// are not the usual ones (behind.ts), and a wordless shape's fill. Each is a fact on the piece's line; `text N pt`, a
+// table's `widths` and cell colours, `words X on Y` and `fill X` are written by a save (diff-piece.ts,
+// diff-colours.ts, diff-cells.ts), the others are shown only and a save reads them as nothing. A chart's text sizes
+// and its series' colours go on its own lines (ao/deck chart-look.ts), which a save writes too (diff-chart-look.ts).
 import type { DeckProjection, OpenDocument, PieceView } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, openPackage, packageParts, partBytes } from "@agentic-office/service/core";
 import {
@@ -49,12 +49,20 @@ function styleFact(deck: DeckModel, p: PieceModel): string | null {
 const inch = (emu: number): string => (emu / 914_400).toFixed(2);
 const DEFAULT_INSET = { l: 91_440, r: 91_440, t: 45_720, b: 45_720 } as const;
 
+/** A piece's text: its own body's, or a table's cells'. */
+const bodiesOf = (p: PieceModel): (TextBody | null)[] => [
+  p.text,
+  ...(p.table?.rows.flatMap((r) => r.cells.map((c) => c.text)) ?? []),
+];
+
 function textFacts(p: PieceModel): string[] {
   const sizes = [
     ...new Set(
-      runsOf(p.text).flatMap((r) =>
-        r.kind === "math" || r.props.size === undefined ? [] : [r.props.size / 100],
-      ),
+      bodiesOf(p)
+        .flatMap(runsOf)
+        .flatMap((r) =>
+          r.kind === "math" || r.props.size === undefined ? [] : [r.props.size / 100],
+        ),
     ),
   ].sort((a, b) => a - b);
   const size =

@@ -1,9 +1,9 @@
 // deck.table's input as deck ops: exactly one verb per op. A new table names a slide or an empty placeholder, with its
 // rows, an optional box and widths in inches and a size in points; a row or column is named by any cell of it, with
 // that cell's text as expect. `table` names a table or a cell of it whose columns are sized: to their text, within a
-// width or the content area's, or each to a width sent.
+// width or the content area's, or each to a width sent; or whose cells' text takes a size.
 import type { DeckFillTable, DeckTableInput } from "@agentic-office/contracts";
-import type { DeckOp, Emu, NewTable } from "@agentic-office/types";
+import type { AnchorId, DeckOp, Emu, NewTable } from "@agentic-office/types";
 import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
 
 type Item = DeckTableInput["ops"][number];
@@ -36,8 +36,7 @@ function addOp(k: ParseKit, o: Item, i: number): DeckOp {
   const widths = o.widths?.map((w, c) => lengthAt(k, w, `ops[${i}].widths[${c}]`));
   if (widths !== undefined && widths.length !== (rows[0]?.length ?? 0))
     throw issue(`ops[${i}].widths`, `${widths.length} widths`, "one width per column");
-  if (o.size !== undefined && (o.size < 6 || o.size > 72))
-    throw issue(`ops[${i}].size`, `${o.size} pt`, "a text size from 6 to 72 points");
+  if (o.size !== undefined) pointsOf(o.size, `ops[${i}].size`);
   return {
     op: "add_table",
     anchor: anchorOf(k, o.add ?? ""),
@@ -89,22 +88,41 @@ function addLineOp(k: ParseKit, o: Item, i: number, verb: "addRow" | "addColumn"
   };
 }
 
+/** A text size from 6 to 72 points, a new table's or a table's own. */
+function pointsOf(size: number, path: string): number {
+  if (size < 6 || size > 72) throw issue(path, `${size} pt`, "a text size from 6 to 72 points");
+  return size;
+}
+
+/** The table a `table` op names, with its expect. */
+const namedTable = (k: ParseKit, o: Item, i: number): { anchor: AnchorId; expect: string } => ({
+  anchor: anchorOf(k, o.table ?? ""),
+  expect: need(
+    o.expect,
+    `ops[${i}].expect`,
+    "the table's label as a read shows it, or a cell's text",
+  ),
+});
+
 function sizeOp(k: ParseKit, o: Item, i: number): DeckOp {
   const sizes = o.widths !== undefined || o.width !== undefined || o.fit !== undefined;
   if (o.header !== undefined && sizes)
     throw issue(`ops[${i}]`, "header with a size", '"header" alone, or a size in an op of its own');
-  if (o.header !== undefined)
+  if (o.size !== undefined && (sizes || o.header !== undefined))
+    throw issue(
+      `ops[${i}]`,
+      "size with widths, fit or header",
+      '"size" alone, the text size of every cell, or the others in an op of their own',
+    );
+  if (o.size !== undefined)
     return {
       op: "edit_table",
-      anchor: anchorOf(k, o.table ?? ""),
-      expect: need(
-        o.expect,
-        `ops[${i}].expect`,
-        "the table's label as a read shows it, or a cell's text",
-      ),
-      edit: "mark_header",
-      header: o.header,
+      ...namedTable(k, o, i),
+      edit: "size_text",
+      sizePt: pointsOf(o.size, `ops[${i}].size`),
     };
+  if (o.header !== undefined)
+    return { op: "edit_table", ...namedTable(k, o, i), edit: "mark_header", header: o.header };
   if (o.widths !== undefined && (o.width !== undefined || o.fit !== undefined))
     throw issue(
       `ops[${i}]`,
@@ -115,17 +133,12 @@ function sizeOp(k: ParseKit, o: Item, i: number): DeckOp {
     throw issue(
       `ops[${i}]`,
       "nothing to change",
-      '"fit":"content", "width":"content" or a width in inches, "widths", or "header"',
+      '"fit":"content", "width":"content" or a width in inches, "widths", "size" or "header"',
     );
   const width = o.width;
   return {
     op: "edit_table",
-    anchor: anchorOf(k, o.table ?? ""),
-    expect: need(
-      o.expect,
-      `ops[${i}].expect`,
-      "the table's label as a read shows it, or a cell's text",
-    ),
+    ...namedTable(k, o, i),
     edit: "size_columns",
     width:
       width === undefined

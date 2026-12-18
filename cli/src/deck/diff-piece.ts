@@ -228,10 +228,23 @@ function sizeChange(
     problems.push({ at, why: `${q(is)} is no text size: write one size, as \`text 24 pt\`` });
     return [];
   }
+  const said = `{${a}} text set to ${pt} pt`;
+  // A table's text is its cells': deck.table sets each and sizes the rows to it.
+  if (base.rows.length > 0)
+    return [
+      change(
+        at,
+        said,
+        "deck.table",
+        { table: a, expect: c.names.get(a) ?? "", size: Number(pt) },
+        [a],
+        c.slide,
+      ),
+    ];
   return [
     change(
       at,
-      `{${a}} text set to ${pt} pt`,
+      said,
       "deck.style",
       {
         set: { size: Number(pt) },

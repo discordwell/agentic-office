@@ -134,11 +134,12 @@ interface Sides {
   readonly moved: readonly Mark[];
 }
 
-/** The fact a deck.style size or a deck.table widths op sets, as the piece's line shows it. */
+/** The fact a deck.style size or a deck.table size or widths op sets, as the piece's line shows it. */
 function factSet(c: Change): string | undefined {
-  const { set, widths } = c.op;
+  const { set, widths, size } = c.op;
   if (c.tool === "deck.style" && typeof set === "object" && set !== null && "size" in set)
     return `text ${String(set.size)} pt`;
+  if (c.tool === "deck.table" && typeof size === "number") return `text ${String(size)} pt`;
   if (c.tool === "deck.table" && Array.isArray(widths)) return widthsFact(widths.map(Number));
   return undefined;
 }

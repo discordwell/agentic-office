@@ -152,6 +152,15 @@ export type TableOp =
       /** One per column, the table then as wide as their sum; null: each column sized to its text. */
       readonly widths: readonly Emu[] | null;
     }
+  | {
+      readonly op: "edit_table";
+      /** The table, or any cell of it. */
+      readonly anchor: AnchorId;
+      readonly expect: string;
+      /** Every run and end mark of its cells set to this size, its rows then as tall as their text needs. */
+      readonly edit: "size_text";
+      readonly sizePt: number;
+    }
   | MarkHeader;
 export interface ReplaceWords {
   readonly op: "replace_words";

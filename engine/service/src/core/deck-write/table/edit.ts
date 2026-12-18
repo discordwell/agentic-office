@@ -24,9 +24,10 @@ import { drawnWith } from "./measure.ts";
 import { footerTop } from "./rows.ts";
 import { frameOf } from "./rewrite.ts";
 import { cellsMade, tableTold } from "./said.ts";
+import { cellAtSize, declarationsAt } from "./text-size.ts";
 
 type Edit = Extract<TableOp, { op: "edit_table" }>;
-type Size = Extract<Edit, { edit: "size_columns" | "mark_header" }>;
+type Size = Extract<Edit, { edit: "size_columns" | "mark_header" | "size_text" }>;
 type Cell = Extract<Unit, { kind: "cell" }>;
 /** A table piece, or a cell of one: its slide, the table and the table's path. */
 type Holder = Pick<Cell, "slide" | "path" | "piece">;
@@ -46,6 +47,8 @@ interface Held {
   fit: Fit | null;
   /** Its first row marked as the header row, or unmarked; null: as it is. */
   header: boolean | null;
+  /** Its cells' text set to this size in points, its rows then as tall as their text; null: as it is. */
+  sizePt: number | null;
 }
 const HELD = new WeakMap<DeckWork, Map<AnchorId, Held>>();
 
@@ -119,6 +122,7 @@ function heldOf(w: DeckWork, u: Holder, index: number, id: OpId): Held | Refusal
     changes: [],
     fit: null,
     header: null,
+    sizePt: null,
   };
   map.set(anchor, held);
   return held;
@@ -252,7 +256,10 @@ function columnEdit(
   return null;
 }
 
-/** size_columns and mark_header: the table, by itself or a cell, sized or its header marked in finishTables. */
+/**
+ * size_columns, size_text and mark_header: the table, by itself or a cell, sized, its text sized or its header marked
+ * in finishTables.
+ */
 function planSize(w: DeckWork, op: Size, index: number, id: OpId): RefusalReason | null {
   const r = unitAt(w.bound, op.anchor);
   if (!r.ok) return r.reason;
@@ -269,6 +276,9 @@ function planSize(w: DeckWork, op: Size, index: number, id: OpId): RefusalReason
   if (op.edit === "mark_header") {
     h.header = op.header;
     h.changes.push(op.header ? "first row marked as the header row" : "header row unmarked");
+  } else if (op.edit === "size_text") {
+    h.sizePt = op.sizePt;
+    h.changes.push(`text set to ${op.sizePt} pt`);
   } else h.fit = { why: "asked", width: op.width, widths: op.widths, index };
   return null;
 }
@@ -279,7 +289,8 @@ export function planEditTable(
   index: number,
   id: OpId,
 ): RefusalReason | null {
-  if (op.edit === "size_columns" || op.edit === "mark_header") return planSize(w, op, index, id);
+  if (op.edit === "size_columns" || op.edit === "mark_header" || op.edit === "size_text")
+    return planSize(w, op, index, id);
   const r = unitAt(w.bound, op.anchor);
   if (!r.ok) return r.reason;
   const u = r.value;
@@ -299,11 +310,27 @@ export function planEditTable(
 }
 
 const headerOnly = (h: Held): boolean =>
-  h.header !== null && h.fit === null && h.grid.rows.every((r, i) => r.origin === i);
+  h.header !== null &&
+  h.fit === null &&
+  h.sizePt === null &&
+  h.grid.rows.every((r, i) => r.origin === i);
+
+/** Every cell of the grid at its new text size, each row then free to be as tall as its text at that size. */
+function sizeText(h: Held): void {
+  const pt = h.sizePt;
+  if (pt === null) return;
+  const declared = declarationsAt(h.t, h.piece.src.token);
+  h.grid.rows = h.grid.rows.map((row) => ({
+    ...row,
+    h: 0,
+    cells: row.cells.map((c) => ({ ...c, xml: cellAtSize(c.xml, h.a, declared, pt) })),
+  }));
+}
 
 /** Each held grid written back once, measured, mapped and told. */
 export function finishTables(w: DeckWork): RefusalReason | null {
   for (const h of HELD.get(w)?.values() ?? []) {
+    sizeText(h);
     const first = frameOf(
       h,
       h.grid.rows.map((r) => r.h),

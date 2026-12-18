@@ -186,6 +186,7 @@ const TableOpSchemas = [
     width: z.nullable(z.union([EmuSchema, z.literal("content")])),
     widths: z.nullable(z.array(EmuSchema).min(1)),
   }),
+  z.strictObject({ ...EditTable, edit: z.literal("size_text"), sizePt: z.number().positive() }),
   z.strictObject({ ...EditTable, edit: z.literal("mark_header"), header: z.boolean() }),
 ] as const;
 const BoxShape = z.strictObject({ x: EmuSchema, y: EmuSchema, w: EmuSchema, h: EmuSchema });
