@@ -149,10 +149,11 @@ export const TRACKED_AO =
   "Where edits are tracked, a fix in a part the request does not name may be made, not only proposed; a file you make something from is updated, when asked, tracked.";
 /**
  * Reviewers' copies merged by ao bring (cli/src/bring.ts), never by a script: it keeps each reviewer's own name, date
- * and extent, which a tracked save cannot, and names what it leaves for the agent to settle.
+ * and extent, which a tracked save cannot. A clash it cannot track both ways leaves the second side a comment that
+ * one word of its ↳ line makes that reviewer's change (cli/src/take.ts).
  */
 export const BRING_AO =
-  "Reviewers' copies of a file, each with tracked changes or comments: ao bring <file> <copy>... brings them all in under each reviewer's name and date; settle each line its receipt names (a clash, a change made without tracking), as a comment if it is the user's call.";
+  'Reviewers\' copies: ao bring <file> <copy>... brings in their tracked changes and comments under each reviewer\'s name and date. Two changes to the same words leave one pending and one a comment saying it: to take that one, turn its ↳ line\'s "comment" into "pending".';
 /**
  * A form someone else issued is theirs to read back: its unused rows and cells are cleared, never deleted, and nothing
  * goes outside the places it gives. A document of a kind with an earlier one (readme.ts EARLIER); a template made from
