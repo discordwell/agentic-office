@@ -90,6 +90,8 @@ export interface Paired {
   readonly pairs: ReadonlyMap<number, number>[];
   /** "copy:unit" for each unit a line of `left` names for that copy. */
   readonly excused: Set<string>;
+  /** The file's unit each line of `left` about one paragraph is about. */
+  readonly at: ReadonlyMap<Left, number>;
 }
 
 export function paired(file: Body, copies: readonly CopyIn[]): Paired {
@@ -97,6 +99,11 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
   const left: Left[] = [];
   const pairsOf: ReadonlyMap<number, number>[] = [];
   const excused = new Set<string>();
+  const at = new Map<Left, number>();
+  const about = (u: { index: number }, l: Left): void => {
+    left.push(l);
+    at.set(l, u.index);
+  };
   const texts = file.units.filter((u) => u.cls === "text");
   copies.forEach(({ body, comments, moveOf }, k) => {
     const pairs = align(file.units, body.units, false);
@@ -114,12 +121,12 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
       const fg = u.group;
       if (fg === null) continue;
       if (c === undefined || c.group === null) {
-        if (u.text.trim() !== "") left.push({ k: "only_file", copy: k, text: firstWords(u.text) });
+        if (u.text.trim() !== "") about(u, { k: "only_file", copy: k, text: firstWords(u.text) });
         continue;
       }
       const cg = c.group;
       if (rejectedKeys(fg.atoms).join("\u0000") !== rejectedKeys(cg.atoms).join("\u0000")) {
-        left.push({
+        about(u, {
           k: "untracked",
           copy: k,
           file: rejectedText(fg.atoms),
@@ -128,12 +135,12 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
         excused.add(`${k}:${u.index}`);
         continue;
       }
-      const at = units.get(u.index) ?? { unit: u, group: fg, laid: laid(fg.atoms), parts: [] };
+      const into = units.get(u.index) ?? { unit: u, group: fg, laid: laid(fg.atoms), parts: [] };
       const theirs = laid(cg.atoms);
-      const edits = unitEdits(at.laid, theirs, fileKey, comments.key);
-      const styled = formatted(at.laid, theirs, fg, cg);
+      const edits = unitEdits(into.laid, theirs, fileKey, comments.key);
+      const styled = formatted(into.laid, theirs, fg, cg);
       if (styled !== null)
-        left.push({ k: "format", copy: k, author: styled, where: firstWords(u.text) });
+        about(u, { k: "format", copy: k, author: styled, where: firstWords(u.text) });
       const fm = lastMark(fg);
       const cm = lastMark(cg);
       const mark = removes(cm) && !removes(fm) ? cm : null;
@@ -145,7 +152,7 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
       lacked.add(lost);
       const struck = edits.struck[0];
       if (struck !== undefined)
-        left.push({
+        about(u, {
           k: "pending",
           change: {
             copy: k,
@@ -157,11 +164,11 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
           where,
           noted: false,
         });
-      const changes = changesOf(k, u.index, edits, at.laid, mark, moveOf);
+      const changes = changesOf(k, u.index, edits, into.laid, mark, moveOf);
       const adds = edits.added.some((p) => p.length > 0);
       if (changes.length === 0 && !adds) continue;
-      at.parts.push({ copy: k, edits, changes });
-      units.set(u.index, at);
+      into.parts.push({ copy: k, edits, changes });
+      units.set(u.index, into);
     }
     left.push(...lacks(file, k, lacked));
     for (const c of body.units) {
@@ -172,5 +179,5 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
         left.push({ k: "new_table", copy: k });
     }
   });
-  return { units, left, pairs: pairsOf, excused };
+  return { units, left, pairs: pairsOf, excused, at };
 }

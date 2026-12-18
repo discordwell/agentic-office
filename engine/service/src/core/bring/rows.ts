@@ -100,8 +100,8 @@ export interface RowWork {
 }
 
 /**
- * The rows the copies insert and delete, written once each, but those whose key `skip` holds. `id`: a new revision id
- * for a copy's element.
+ * The rows the copies insert and delete, written once each, but those whose key `skip` holds and those whose words
+ * `asked` does not take (ao bring --only), which no line names. `id`: a new revision id for a copy's element.
  */
 export function rowWork(
   file: Body,
@@ -109,6 +109,7 @@ export function rowWork(
   pairs: readonly ReadonlyMap<number, number>[],
   id: (copy: number) => number,
   skip: ReadonlySet<string>,
+  asked: (text: string) => boolean,
 ): RowWork {
   const splices: XmlSplice[] = [];
   const left: Left[] = [];
@@ -121,7 +122,9 @@ export function rowWork(
       const c = copy.units[pairs[k]?.get(u.index) ?? -1];
       if (c === undefined || c.cls !== u.cls || (u.cls !== "row" && u.cls !== "table")) continue;
       const del = `${k}:${u.index}:del`;
-      if (u.cls === "row" && removes(c.rowMark) && u.rowMark === null && !skip.has(del)) {
+      const deletes = u.cls === "row" && removes(c.rowMark) && u.rowMark === null;
+      if (deletes && !asked(u.text)) excused.push(`${k}:${u.index}`);
+      else if (deletes && !skip.has(del)) {
         const rev = c.rowMark as Rev;
         if (deleted.has(u.index)) {
           left.push({ k: "row", copy: k, author: rev.author, text: u.text, why: "same" });
@@ -144,6 +147,10 @@ export function rowWork(
         const text = rowText(copy.n, tr);
         const key = `${k}:${u.index}:${tr}`;
         if (own.has(text) || skip.has(key)) continue;
+        if (!asked(text)) {
+          excused.push(`${k}:${u.index}`);
+          continue;
+        }
         const author =
           /w:author="([^"]*)"/u.exec(copy.n.t.source.slice(elementRange(copy.n.t, tr).from))?.[1] ??
           "";

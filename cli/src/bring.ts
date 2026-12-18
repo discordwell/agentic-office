@@ -56,7 +56,12 @@ async function written(file: string, bytes: Uint8Array): Promise<Said | null> {
   return versionWritten(file, bytes, "Not brought");
 }
 
-export async function aoBring(file: string, copies: readonly string[]): Promise<Said> {
+/** `only`: words that name the changes and comments to bring (core/bring/only.ts); none brings them all. */
+export async function aoBring(
+  file: string,
+  copies: readonly string[],
+  only: readonly string[] = [],
+): Promise<Said> {
   const why = refused(file, copies);
   if (why !== null) return said(2, why);
   const p = pathsOf(file);
@@ -75,7 +80,7 @@ export async function aoBring(file: string, copies: readonly string[]): Promise<
     if (!o.ok) return said(2, `ao: ${c} does not open: ${o.refusal.detail}`);
     others.push({ name: basename(c), doc: o.doc });
   }
-  const r = bringCopies(mine.doc, others);
+  const r = bringCopies(mine.doc, others, only);
   if (!r.ok)
     return said(
       1,

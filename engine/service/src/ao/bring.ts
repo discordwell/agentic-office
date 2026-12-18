@@ -66,6 +66,8 @@ function line(l: Left, copy: (k: number) => string): string {
       return `${l.author}'s comment ${q(l.text)} (${copy(l.copy)}) sits on words another copy deletes, so its range now takes in ${q(l.kept)} beside them, as Word shows no comment on deleted words alone.`;
     case "other_document":
       return `${copy(l.copy)} is not a copy of this document: too few of its paragraphs line up with the file's. Nothing of it is brought.`;
+    case "unasked":
+      return `No change, comment, paragraph or row of the copies holds ${q(l.words)}: nothing is brought for it.`;
     case "failed":
       return `${failed(l.what, copy)}: not brought, as the bring's own check found that ${l.why}. Everything else is brought; if it should stand, make it yourself with --author.`;
     case "linked":

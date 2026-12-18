@@ -21,7 +21,7 @@ it("brings a copy's changes through the bring tool", async () => {
   const tool = s.service.tools.find((t) => t.name === "bring");
   expect(
     Object.keys((tool?.inputSchema as { properties?: object } | undefined)?.properties ?? {}),
-  ).toEqual(["path", "copies"]);
+  ).toEqual(["path", "copies", "only"]);
   const file = wordFile("Rules.docx", p(r("Juniors row only with a coach on the bank.")));
   const copy = wordFile(
     "Rules (Tobin).docx",

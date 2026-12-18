@@ -21,6 +21,7 @@ import { commentWork, type Brought, type CopyComments } from "./comments.ts";
 import { Writer } from "./emit.ts";
 import { mergedAtoms, type CopyPart, type NoteMarks } from "./merge.ts";
 import type { Moves } from "./moves.ts";
+import type { Asked } from "./only.ts";
 import { firstWords, type CopyIn, type Paired, type UnitIn } from "./pair.ts";
 import type { ChangeSaid, Count, Left } from "./report.ts";
 import { rowWork, type RowDone } from "./rows.ts";
@@ -45,6 +46,8 @@ export interface Base {
   readonly excused: ReadonlySet<string>;
   /** The left-out changes of clashes whose words go in a comment, and where the comment sits (clash.ts). */
   readonly notes: readonly Note[];
+  /** What `--only` asks for (only.ts); null brings everything. */
+  readonly asked: Asked | null;
 }
 
 /** A left-out change whose words the merge writes as a comment under its own author and date. */
@@ -117,10 +120,13 @@ class Comments {
   brought: ReadonlySet<string> | null = null;
   private readonly ids: Ids;
   private readonly copies: readonly CopyComments[];
+  /** Whether a copy's comment, by "copy:id", is asked for. */
+  readonly asked: (key: string) => boolean;
 
-  constructor(ids: Ids, copies: readonly CopyComments[]) {
+  constructor(ids: Ids, copies: readonly CopyComments[], asked: (key: string) => boolean) {
     this.ids = ids;
     this.copies = copies;
+    this.asked = asked;
   }
 
   private candidate(k: number, id: string): Candidate | null {
@@ -129,7 +135,7 @@ class Comments {
     if (had !== undefined) return had;
     const c = this.copies[k];
     const from = c?.wdoc.comments.get(id);
-    if (c === undefined || from === undefined || c.matched.has(id)) {
+    if (c === undefined || from === undefined || c.matched.has(id) || !this.asked(key)) {
       this.byKey.set(key, null);
       return null;
     }
@@ -212,7 +218,7 @@ function withRemovedMark(pPr: string, rev: Rev, id: number): string {
 }
 
 /** Changes that go together, per copy: those that share a link, and so on. */
-function linkGroups(changes: readonly Change[]): Change[][] {
+export function linkGroups(changes: readonly Change[]): Change[][] {
   const groups: Change[][] = [];
   const byLink = new Map<string, Change[]>();
   for (const c of changes) {
@@ -264,9 +270,11 @@ export function built(base: Base, leave: Leave): Built {
   };
   for (const c of leave.changes) off(c);
   const ids = new Ids(maxPackageId(file));
+  const asked = base.asked;
   const comments = new Comments(
     ids,
     ins.map((c) => c.comments),
+    (key) => asked === null || asked.comments.has(key),
   );
   const look = commentLook(file, base.fileW.sheet);
   const made = base.notes.map((x) => ({ ...x, id: String(ids.next(null)) }));
@@ -364,7 +372,7 @@ export function built(base: Base, leave: Leave): Built {
         });
     kept = next;
   }
-  const work = commentWork(
+  const every = commentWork(
     file,
     base.fileW,
     ins.map((c) => c.comments),
@@ -376,6 +384,13 @@ export function built(base: Base, leave: Leave): Built {
       text: noteText(x.change),
     })),
   );
+  // A done flag a copy set on the file's own comment comes, with --only, when that comment's words are asked for.
+  const doneAsked = (paraId: string): boolean => {
+    const c = [...base.fileW.comments.values()].find((x) => x.paraId === paraId);
+    return c !== undefined && asked?.holds(commentText(base.fileW, c.id)) === true;
+  };
+  const work =
+    asked === null ? every : { ...every, marked: every.marked.filter((m) => doneAsked(m.paraId)) };
   comments.brought = new Set(
     work.added
       .map((a) => kept.find((c) => c.b.id === a.id))
@@ -392,7 +407,11 @@ export function built(base: Base, leave: Leave): Built {
   left.push(...comments.left);
   for (const [k, c] of ins.entries())
     for (const id of c.comments.wdoc.comments.keys())
-      if (!c.comments.matched.has(id) && !comments.byKey.has(`${k}:${id}`)) {
+      if (
+        !c.comments.matched.has(id) &&
+        !comments.byKey.has(`${k}:${id}`) &&
+        comments.asked(`${k}:${id}`)
+      ) {
         const from = c.comments.wdoc.comments.get(id) as CommentInfo;
         left.push({
           k: "comment",
@@ -441,6 +460,7 @@ export function built(base: Base, leave: Leave): Built {
     p.pairs,
     (k) => ids.next(k),
     leave.rows,
+    asked === null ? () => true : asked.holds,
   );
   splices.push(...rows.splices);
   left.push(...rows.left);

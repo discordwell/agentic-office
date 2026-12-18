@@ -8,9 +8,10 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import { readDocument } from "../wml/index.ts";
-import { bodyOf } from "./blocks.ts";
+import { bodyOf, type Body } from "./blocks.ts";
 import {
   built,
+  linkGroups,
   listed,
   said,
   type Base,
@@ -25,8 +26,10 @@ import { accepted } from "./check.ts";
 import { resolve, type Fate } from "./clash.ts";
 import { copyComments } from "./comments.ts";
 import { movesOf } from "./moves.ts";
-import { firstWords, paired, type UnitIn } from "./pair.ts";
+import { askedOf, type Asked } from "./only.ts";
+import { firstWords, paired, type Paired, type UnitIn } from "./pair.ts";
 import type { BringReport, Failed, Left } from "./report.ts";
+import { rowText } from "./rows.ts";
 
 export type { CopyFile } from "./build.ts";
 
@@ -80,7 +83,35 @@ function resolved(
   return { fates, left, notes };
 }
 
-function prepared(file: OpenDocument, copies: readonly CopyFile[]): Base {
+/** The words of the rows the file has and those the copies insert: the rows `--only` can name. */
+function rowTexts(body: Body, copies: readonly Body[]): string[] {
+  return [
+    ...body.units.filter((u) => u.cls === "row").map((u) => u.text),
+    ...copies.flatMap((c) => c.units.flatMap((u) => u.added.map((tr) => rowText(c.n, tr)))),
+  ];
+}
+
+/**
+ * The units with only the changes `asked` names, each unit where a copy's change is not asked excused for that copy;
+ * and of the lines about the copies, those of the units asked for, and the copy that is another document.
+ */
+function narrowed(p: Paired, asked: Asked): Left[] {
+  for (const u of p.units.values())
+    u.parts.forEach((part, i) => {
+      const changes = part.changes.filter((c) => asked.changes.has(c));
+      if (changes.length < part.changes.length) p.excused.add(`${part.copy}:${u.unit.index}`);
+      u.parts[i] = { ...part, changes };
+    });
+  return [
+    ...p.left.filter((l) => {
+      const at = p.at.get(l);
+      return l.k === "other_document" || (at !== undefined && asked.units.has(at));
+    }),
+    ...asked.none.map((words): Left => ({ k: "unasked", words })),
+  ];
+}
+
+function prepared(file: OpenDocument, copies: readonly CopyFile[], only: readonly string[]): Base {
   const fileW = readDocument(file);
   const body = bodyOf("file", file, "f");
   const ins = copies.map((c, k) => {
@@ -90,8 +121,23 @@ function prepared(file: OpenDocument, copies: readonly CopyFile[]): Base {
     return { body: b, comments, moveOf: moves.of, moves };
   });
   const p = paired(body, ins);
+  const changes = [...p.units.values()].flatMap((u) => u.parts.flatMap((x) => x.changes));
+  const asked =
+    only.length === 0
+      ? null
+      : askedOf(
+          only,
+          p.units,
+          ins,
+          linkGroups(changes),
+          rowTexts(
+            body,
+            ins.map((c) => c.body),
+          ),
+        );
+  const lines = asked === null ? [...p.left, ...otherParts(file, copies)] : narrowed(p, asked);
   const r = resolved(p.units, p.excused);
-  const left = [...p.left, ...otherParts(file, copies), ...r.left];
+  const left = [...lines, ...r.left];
   return {
     file,
     copies,
@@ -103,6 +149,7 @@ function prepared(file: OpenDocument, copies: readonly CopyFile[]): Base {
     fates: r.fates,
     excused: p.excused,
     notes: r.notes,
+    asked,
   };
 }
 
@@ -202,8 +249,13 @@ function reportOf(base: Base, b: Built, failed: readonly Left[], doc: OpenDocume
   };
 }
 
-export function bringCopies(file: OpenDocument, copies: readonly CopyFile[]): BringOutcome {
-  const base = prepared(file, copies);
+/** `only`: words that name what to bring (only.ts); none brings everything. */
+export function bringCopies(
+  file: OpenDocument,
+  copies: readonly CopyFile[],
+  only: readonly string[] = [],
+): BringOutcome {
+  const base = prepared(file, copies, only);
   let leave: Leave = { changes: new Set(), rows: new Set(), comments: new Set() };
   const failed: Left[] = [];
   // Each round leaves out one more of a finite set of things, so the rounds end.

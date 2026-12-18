@@ -73,6 +73,8 @@ export type Left =
     }
   /** Too few of the copy's paragraphs line up with the file's for it to be the same document. */
   | { readonly k: "other_document"; readonly copy: number }
+  /** Words `--only` gave that no change, comment, paragraph or row of the copies holds. */
+  | { readonly k: "unasked"; readonly words: string }
   /** A thing the bring's own check found it cannot write right, left out so that the rest is brought (bring.ts). */
   | { readonly k: "failed"; readonly what: Failed; readonly why: string }
   /** A change that goes with one not brought: the other half of a move, or words in a new paragraph. */
