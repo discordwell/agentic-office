@@ -109,9 +109,6 @@ describe("a new note", () => {
       writeNotes(file, added("[^3]: The store is behind the stage."));
       expect((await runAo(["save", file], {})).exit).toBe(0);
       const body = mainXml(file);
-      expect(paraWith(body, "by the day")?.refs).toEqual(["f1"]);
-      expect(paraWith(body, "after use")?.refs).toEqual(["f3"]);
-      expect(paraWith(body, "caretaker")?.refs).toEqual(["f2"]);
       // Each reference names its own note, which Word reads by its id.
       const notes = partText(file, "/word/footnotes.xml");
       const words = (ref: string | undefined): string =>

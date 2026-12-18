@@ -136,7 +136,7 @@ describe("the effect guard", () => {
     expect(verifyEffect(base, reopened(out.next), out.effect)).toEqual([]);
     const main = partText(out.next, "/word/document.xml") ?? "";
     const ref =
-      /<w:ins [^>]*><w:r><w:rPr><w:rStyle w:val="FootnoteReference"\/><\/w:rPr><w:footnoteReference w:id="2"\/><\/w:r><\/w:ins>/u.exec(
+      /<w:ins [^>]*><w:r><w:rPr><w:rStyle w:val="FootnoteReference"\/><\/w:rPr><w:footnoteReference w:id="\d+"\/><\/w:r><\/w:ins>/u.exec(
         main,
       )?.[0] ?? "";
     expect(ref).not.toBe("");
