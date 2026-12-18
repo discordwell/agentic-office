@@ -7,7 +7,7 @@ import { resolveComment, type CommentPlan } from "../comments/resolve.ts";
 import { resolveContents, type ContentsPlan } from "./contents.ts";
 import { constructClash, resolveConstruct, type ConstructPlan } from "../constructs/index.ts";
 import type { Region } from "./diff.ts";
-import { resolveDelete, wholeOf, type DeletePlan, type DeleteTarget } from "./delete.ts";
+import { resolveDelete, wholeOf, type DeletePlan } from "./delete.ts";
 import { rechained } from "./drop.ts";
 import { resolveTableFormat, type TableFormatPlan } from "./table-format.ts";
 import { resolveSection, type SectionPlan } from "./section.ts";
@@ -15,11 +15,11 @@ import { sectionTables } from "./section-tables.ts";
 import { resolveInsert, type InsertPlan } from "./insert.ts";
 import { resolveFormat } from "./format.ts";
 import { listsApart } from "./new-lists.ts";
+import { placedGaps } from "./plan-gaps.ts";
 import type { FormatPlan } from "./format-plan.ts";
 import { resolveReplace, type ReplacePlan } from "./replace.ts";
 import { tableClash, tableTouches } from "./table-clash.ts";
 import type { TableInsertPlan } from "./table-insert.ts";
-import { tableBeside } from "./table-look.ts";
 import type { Context } from "./targets.ts";
 
 export type Plan =
@@ -177,96 +177,6 @@ function formatOverlap(plans: readonly Plan[]): RefusalReason | null {
   return null;
 }
 
-/**
- * A deleted paragraph that ends its container is emptied, unless a paragraph goes after it, a new table's "split" one
- * too (table-look.ts), or it goes `whole`.
- */
-function endsAlone(plans: readonly Plan[], whole: (t: DeleteTarget) => boolean): Planned {
-  const out: Plan[] = [];
-  for (const p of plans) {
-    if (p.k !== "delete") {
-      out.push(p);
-      continue;
-    }
-    const targets: DeleteTarget[] = [];
-    const emptied: Plan[] = [];
-    for (const t of p.targets) {
-      const followed = plans.some(
-        (q) =>
-          (q.k === "insert" || (q.k === "table" && q.gap === "split")) &&
-          q.where === "after" &&
-          q.target.anchor === t.target.anchor,
-      );
-      if (!followed && whole(t)) targets.push({ ...t, whole: true });
-      else if (t.last === null || followed) {
-        const kept = t.last?.kept ?? null;
-        if (kept !== null) return { ok: false, reason: kept, index: p.index };
-        targets.push(t);
-      } else if (!t.last.empty.ok)
-        return { ok: false, reason: t.last.empty.reason, index: p.index };
-      else if (t.last.empty.value !== null) emptied.push(t.last.empty.value);
-    }
-    if (targets.length + emptied.length + (p.tables?.length ?? 0) === 0)
-      return {
-        ok: false,
-        reason: { code: "no_change", index: p.index, why: "already_empty" },
-        index: p.index,
-      };
-    out.push({ ...p, targets }, ...emptied);
-  }
-  return { ok: true, plans: out };
-}
-
-/**
- * A new table beside a table the same batch deletes needs no paragraph between them when changes are direct: the old
- * one goes (a table replaced in its place). Tracked, the deleted table stays, and Word needs one.
- */
-function gapless(c: Context, plans: readonly Plan[], ctx: ApplyContext): Plan[] {
-  if (ctx.mode !== "direct") return [...plans];
-  const gone = new Set(
-    plans.flatMap((p) =>
-      p.k === "delete"
-        ? (p.tables ?? []).flatMap((d) =>
-            d.k === "rows" && d.whole && d.t.target.block.source.k === "tbl"
-              ? [d.t.target.block.source.table.at]
-              : [],
-          )
-        : [],
-    ),
-  );
-  return plans.map((p) =>
-    p.k === "table" &&
-    (p.gap === "lead" || p.gap === "split") &&
-    gone.has(tableBeside(c, p.target, p.element, p.where))
-      ? { ...p, gap: "none" as const }
-      : p,
-  );
-}
-
-/**
- * A new table needs no empty paragraph of its own where a paragraph insert of the batch at its place stands there:
- * inserts at one place follow each other (anchors/inherit.ts), so a later one follows the table and an earlier one
- * parts it from the table before it. Written with the gap, a later insert landed after the gap paragraph while the
- * anchors put it before, and the save failed on every line of a new file's first save. Only the last insert after a
- * container's last paragraph keeps its mark (Reject left an empty paragraph).
- */
-function sharedGaps(plans: readonly Plan[]): Plan[] {
-  return plans.map((p, k) => {
-    if (p.k === "insert") {
-      const later = (q: Plan): boolean =>
-        (q.k === "insert" || q.k === "table") &&
-        q.where === "after" &&
-        q.target.anchor === p.target.anchor;
-      return p.where === "after" && plans.slice(k + 1).some(later) ? { ...p, ends: false } : p;
-    }
-    if (p.k !== "table" || p.gap === "none") return p;
-    const text = (q: Plan): boolean =>
-      q.k === "insert" && q.where === p.where && q.target.anchor === p.target.anchor;
-    const around = p.gap === "lead" ? plans.slice(0, k) : plans.slice(k + 1);
-    return around.some(text) ? { ...p, gap: "none" as const } : p;
-  });
-}
-
 const COMMENT_OPS = new Set<DocOp["op"]>([
   "add_comment",
   "reply_comment",
@@ -409,7 +319,7 @@ export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContex
     ctx,
     carried.plans.filter((p): p is DeletePlan => p.k === "delete"),
   );
-  return endsAlone(sharedGaps(gapless(c, carried.plans, ctx)), whole);
+  return placedGaps(c, carried.plans, ctx, whole);
 }
 
 /**

@@ -1,0 +1,106 @@
+// The empty paragraphs a batch's new tables and deletions leave beside them: a table's own gap paragraph, shared
+// with a paragraph or a table of the batch at its place, dropped beside a table the batch deletes, and the paragraph
+// a deletion empties where nothing follows it in its container.
+import type { ApplyContext } from "@agentic-office/contracts";
+import type { DeleteTarget } from "./delete.ts";
+import type { Plan, Planned } from "./plan.ts";
+import { tableBeside } from "./table-look.ts";
+import type { Context } from "./targets.ts";
+
+/** The batch's plans with each new table's gap and each deletion's last paragraph settled. */
+export const placedGaps = (
+  c: Context,
+  plans: readonly Plan[],
+  ctx: ApplyContext,
+  whole: (t: DeleteTarget) => boolean,
+): Planned => endsAlone(sharedGaps(gapless(c, plans, ctx)), whole);
+
+/**
+ * A deleted paragraph that ends its container is emptied, unless a paragraph goes after it, a new table's "split" one
+ * too (table-look.ts), or it goes `whole`.
+ */
+function endsAlone(plans: readonly Plan[], whole: (t: DeleteTarget) => boolean): Planned {
+  const out: Plan[] = [];
+  for (const p of plans) {
+    if (p.k !== "delete") {
+      out.push(p);
+      continue;
+    }
+    const targets: DeleteTarget[] = [];
+    const emptied: Plan[] = [];
+    for (const t of p.targets) {
+      const followed = plans.some(
+        (q) =>
+          (q.k === "insert" || (q.k === "table" && q.gap === "split")) &&
+          q.where === "after" &&
+          q.target.anchor === t.target.anchor,
+      );
+      if (!followed && whole(t)) targets.push({ ...t, whole: true });
+      else if (t.last === null || followed) {
+        const kept = t.last?.kept ?? null;
+        if (kept !== null) return { ok: false, reason: kept, index: p.index };
+        targets.push(t);
+      } else if (!t.last.empty.ok)
+        return { ok: false, reason: t.last.empty.reason, index: p.index };
+      else if (t.last.empty.value !== null) emptied.push(t.last.empty.value);
+    }
+    if (targets.length + emptied.length + (p.tables?.length ?? 0) === 0)
+      return {
+        ok: false,
+        reason: { code: "no_change", index: p.index, why: "already_empty" },
+        index: p.index,
+      };
+    out.push({ ...p, targets }, ...emptied);
+  }
+  return { ok: true, plans: out };
+}
+
+/**
+ * A new table beside a table the same batch deletes needs no paragraph between them when changes are direct: the old
+ * one goes (a table replaced in its place). Tracked, the deleted table stays, and Word needs one.
+ */
+function gapless(c: Context, plans: readonly Plan[], ctx: ApplyContext): Plan[] {
+  if (ctx.mode !== "direct") return [...plans];
+  const gone = new Set(
+    plans.flatMap((p) =>
+      p.k === "delete"
+        ? (p.tables ?? []).flatMap((d) =>
+            d.k === "rows" && d.whole && d.t.target.block.source.k === "tbl"
+              ? [d.t.target.block.source.table.at]
+              : [],
+          )
+        : [],
+    ),
+  );
+  return plans.map((p) =>
+    p.k === "table" &&
+    (p.gap === "lead" || p.gap === "split") &&
+    gone.has(tableBeside(c, p.target, p.element, p.where))
+      ? { ...p, gap: "none" as const }
+      : p,
+  );
+}
+
+/**
+ * A new table needs no empty paragraph of its own where a paragraph insert of the batch at its place stands there:
+ * inserts at one place follow each other (anchors/inherit.ts), so a later one follows the table and an earlier one
+ * parts it from the table before it. Written with the gap, a later insert landed after the gap paragraph while the
+ * anchors put it before, and the save failed on every line of a new file's first save. Only the last insert after a
+ * container's last paragraph keeps its mark (Reject left an empty paragraph).
+ */
+function sharedGaps(plans: readonly Plan[]): Plan[] {
+  return plans.map((p, k) => {
+    if (p.k === "insert") {
+      const later = (q: Plan): boolean =>
+        (q.k === "insert" || q.k === "table") &&
+        q.where === "after" &&
+        q.target.anchor === p.target.anchor;
+      return p.where === "after" && plans.slice(k + 1).some(later) ? { ...p, ends: false } : p;
+    }
+    if (p.k !== "table" || p.gap === "none") return p;
+    const text = (q: Plan): boolean =>
+      q.k === "insert" && q.where === p.where && q.target.anchor === p.target.anchor;
+    const around = p.gap === "lead" ? plans.slice(0, k) : plans.slice(k + 1);
+    return around.some(text) ? { ...p, gap: "none" as const } : p;
+  });
+}
