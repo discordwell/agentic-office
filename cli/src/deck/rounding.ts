@@ -112,6 +112,6 @@ export function finerFigures(
   return [...out];
 }
 
-/** The receipt's heading over those lines. */
+/** The receipt's heading over those lines: the request may give such a figure, so it says to check, not to round. */
 export const FINER =
-  "Figures this save wrote finer than the deck writes them, each to round to its neighbours' form:";
+  "Figures this save wrote finer than the deck writes them, each to check against the request:";
