@@ -1,5 +1,6 @@
 // One line of a slide file read back: a piece line's anchor, label, box, facts and words, a table row's cells, a ` ·
-// `-list of chart values, and the `\n` a line writes for a line break.
+// `-list of chart values, the `\n` a line writes for a line break, and a * that pairs with nothing, a literal star.
+import { readInline } from "@agentic-office/contracts/marks";
 import type { ChartStack } from "@agentic-office/types";
 import type { CellNode, InchBox, NewKind } from "./tree.ts";
 
@@ -12,6 +13,28 @@ export const lineTail = (s: string): string =>
     .replace(/\\\\n|\\n/gu, (m) => (m === "\\n" ? "↵" : "\\n"))
     .replace(/\t/gu, "⇥")
     .replace(/ /gu, "⍽");
+
+/**
+ * A line's words read as Word's folder reads them, a run of * or ~~ that pairs with nothing a literal one, in the
+ * strict notation the typed tools take: each such character escaped, one at a time while the words read the same.
+ */
+function notationOf(s: string): string {
+  const read = (t: string): string => JSON.stringify(readInline(t).tokens);
+  const same = read(s);
+  let out = s;
+  for (let u = readInline(out).stray; u !== null; u = readInline(out).stray) {
+    const now = out;
+    const next = [u.at, u.at + u.what.length - 1]
+      .map((i) => `${now.slice(0, i)}\\${now.slice(i)}`)
+      .find((t) => read(t) === same);
+    if (next === undefined) return s;
+    out = next;
+  }
+  return out;
+}
+
+/** A line's words as lineTail gives them, in the strict notation (notationOf). */
+export const wordsIn = (s: string): string => notationOf(lineTail(s));
 
 /** ⍽ as the no-break space it stands for, in words the engine takes as written. */
 export const nbsp = (s: string): string => s.replaceAll("⍽", " ");
@@ -105,8 +128,8 @@ export function unescapeCells(s: string): CellNode[] {
     const t = seg.replace(/^ /u, "").replace(/ $/u, "");
     const m = /^\{([a-z0-9]+)\}(?: (.*))?$/u.exec(t);
     return m === null
-      ? { anchor: null, text: lineTail(t.trim()) }
-      : { anchor: m[1] ?? null, text: lineTail(m[2] ?? "") };
+      ? { anchor: null, text: wordsIn(t.trim()) }
+      : { anchor: m[1] ?? null, text: wordsIn(m[2] ?? "") };
   });
 }
 
@@ -168,10 +191,12 @@ export function pieceHeadOf(s: string): PieceHead {
   const headPart =
     at === null ? (colon < 0 ? before.replace(/:$/u, "") : before.slice(0, colon)) : before;
   const tailPart = at === null ? "" : colon < 0 ? after : after.slice(0, colon);
-  const text =
-    colon < 0 ? (bare ? "" : null) : lineTail((at === null ? before : after).slice(colon + 2));
   const segments = headPart.split(" · ");
   const label = at === null ? (segments[0] ?? "") : headPart;
+  const kind = anchor === null ? newKind(label.trim()) : null;
+  // A picture's words are its image file's name.
+  const words = kind === "picture" ? lineTail : wordsIn;
+  const text = colon < 0 ? (bare ? "" : null) : words((at === null ? before : after).slice(colon + 2));
   const facts = [
     ...(at === null ? segments.slice(1) : []),
     ...tailPart.split(" · ").filter((x) => x !== ""),
@@ -179,7 +204,7 @@ export function pieceHeadOf(s: string): PieceHead {
   return {
     anchor,
     label: label.trim(),
-    kind: anchor === null ? newKind(label.trim()) : null,
+    kind,
     box: at?.box ?? null,
     facts,
     text,

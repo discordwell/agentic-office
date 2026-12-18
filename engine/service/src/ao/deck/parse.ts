@@ -13,6 +13,7 @@ import {
   STACK_LINES,
   splitValues,
   unescapeCells,
+  wordsIn,
 } from "./parse-line.ts";
 import type {
   ChartNode,
@@ -187,7 +188,7 @@ function child(draft: Draft, lines: readonly Line[], k: number, d: number, known
   draft.paras.push({
     anchor,
     level: Math.max(1, l.depth - d),
-    text: lineTail(withoutBullet(words, anchor, known)),
+    text: wordsIn(withoutBullet(words, anchor, known)),
     line: l.n,
   });
   return 1;
@@ -198,10 +199,10 @@ function item(draft: Draft, l: Line): number {
   if (m === null) {
     draft.items
       .at(-1)
-      ?.fields.push({ key: "text", value: lineTail(l.s.replace(/^- /u, "")), line: l.n });
+      ?.fields.push({ key: "text", value: wordsIn(l.s.replace(/^- /u, "")), line: l.n });
     return 1;
   }
-  const field = { key: m[2] ?? "", value: lineTail(m[3] ?? ""), line: l.n };
+  const field = { key: m[2] ?? "", value: wordsIn(m[3] ?? ""), line: l.n };
   if (m[1] !== undefined || draft.items.length === 0)
     draft.items.push({ fields: [field], line: l.n });
   else draft.items.at(-1)?.fields.push(field);
@@ -289,7 +290,7 @@ function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
   const paras =
     inline === undefined || inline === "none"
       ? draft.paras
-      : [{ anchor: null, level: 1, text: lineTail(inline), line: first?.n ?? 0 }, ...draft.paras];
+      : [{ anchor: null, level: 1, text: wordsIn(inline), line: first?.n ?? 0 }, ...draft.paras];
   return { anchor, paras };
 }
 
