@@ -312,15 +312,32 @@ function looks(
 
 /**
  * The box a table's line can write: a table is drawn at its rows' own heights, and the engine sizes no table's frame
- * by its height, so a new h is named as not written with why and the rest of the line goes.
+ * by its height, so a new h is named as not written with why and the rest of the line goes. A text size, widths, width
+ * or words the same save writes may give its rows another height, which the line shows after the save.
  */
-function tableBox(a: string, at: At, base: PieceNode, now: InchBox, problems: Problem[]): InchBox {
-  if (base.box === null || base.rows.length === 0 || sameInch(base.box.h, now.h)) return now;
+function tableBox(
+  a: string,
+  at: At,
+  base: PieceNode,
+  now: PieceNode,
+  box: InchBox,
+  problems: Problem[],
+): InchBox {
+  if (base.box === null || base.rows.length === 0 || sameInch(base.box.h, box.h)) return box;
+  const h = base.box.h.toFixed(2);
+  const cells = (p: PieceNode): string => JSON.stringify(p.rows.map((r) => r.cells));
+  const regrown =
+    now.facts.join(" · ") !== base.facts.join(" · ") ||
+    cells(now) !== cells(base) ||
+    !sameInch(base.box.w, box.w);
+  const stays = regrown
+    ? "its h is its rows' height once this save's other changes are written, as its line then shows"
+    : `its h stays ${h}: write h ${h}`;
   problems.push({
     at,
-    why: `{${a}} is a table, drawn at its rows' own heights: a save moves a table and sets its widths, never its frame's height, so its h stays ${base.box.h.toFixed(2)}`,
+    why: `{${a}} is a table, drawn at its rows' own heights: a save moves a table and sets its widths, never its frame's height, so ${stays}`,
   });
-  return { ...now, h: base.box.h };
+  return { ...box, h: base.box.h };
 }
 
 /** The changes of one piece that stays; members are compared on their own. */
@@ -348,7 +365,7 @@ export function pieceChanges(
           a,
           at,
           base.box,
-          tableBox(a, at, base, now.box, problems),
+          tableBox(a, at, base, now, now.box, problems),
           /\bpicture\b/u.test(base.label),
         )
       : []),

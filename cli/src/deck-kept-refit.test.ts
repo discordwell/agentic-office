@@ -73,3 +73,31 @@ it("keeps a text piece's line at the place a layout change moved it to, beside t
     second: { exit: 0, head: expect.stringMatching(/^Nothing to save\b/u) },
   });
 });
+
+it("names a table's refused h by the height its rows take when the same save sizes its text", async () => {
+  const file = written("Plum tiers.pptx", generatedDeck("briefing.6"));
+  await ao("open", file);
+  const table = / content · table \d+ × \d+ · /u;
+  const was = boxOf(lineOf(file, 4, table))[3] ?? "";
+  edit(file, 4, table, (l) =>
+    l.replace(` h ${was} `, " h 6.00 ").replace(/ · widths /u, " · text 10 pt · widths "),
+  );
+  const first = await ao("save", file);
+  const refit = / table \d+ × \d+: x [\d.]+ y [\d.]+ w [\d.]+ h [\d.]+ → x [\d.]+ y [\d.]+ w [\d.]+ h ([\d.]+)/u;
+  const after = refit.exec(first.text)?.[1];
+  const kept = lineOf(file, 4, table);
+  const second = await ao("save", file);
+  expect({
+    said: /text set to 10 pt/u.test(first.text),
+    refused: / never its frame's height, so its h is its rows' height once /u.test(first.text),
+    stale: first.text.includes(`its h stays ${was}`),
+    h: boxOf(kept)[3],
+    second: second.text.split("\n")[0],
+  }).toEqual({
+    said: true,
+    refused: true,
+    stale: false,
+    h: after,
+    second: expect.stringMatching(/^Nothing to save\b/u),
+  });
+});
