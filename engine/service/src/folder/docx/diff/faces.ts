@@ -70,10 +70,17 @@ export function shownFaces(
  * under its spans', is not plain. A line that names no face keeps the one its insert copies from the line it is like.
  * A face the block already has is the core's no_change, which a save leaves out.
  */
-export function newFaceOps(
+export const newFaceOps = (
   meta: readonly string[],
   tokens: readonly InlineToken[],
   j: number,
+): DocOp[] => facesOn(`@${j}` as AnchorId, meta, tokens);
+
+/** The formats of newFaceOps on a block a save makes, by its pending anchor: a new cell paragraph's too. */
+export function facesOn(
+  anchor: AnchorId,
+  meta: readonly string[],
+  tokens: readonly InlineToken[],
 ): DocOp[] {
   const units = unitsOf(shownFaces(tokens, metaFace(meta), {}));
   if (units.every((u) => u.look === undefined)) return [];
@@ -82,7 +89,7 @@ export function newFaceOps(
     const { look: _drop, ...plain } = u;
     return [{ at: i, slot: i, base: plain, now: u, fresh: true as const }];
   });
-  return [...spanOps(`@${j}` as AnchorId, units, kept, FORMATS).ops];
+  return [...spanOps(anchor, units, kept, FORMATS).ops];
 }
 const FORMATS: ReadonlySet<DocOp["op"]> = new Set(["format_runs"]);
 

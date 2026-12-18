@@ -5,6 +5,7 @@
 import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import { nearOf, partPlan, usedBy, type Near, type PartRef } from "./cell-form.ts";
+import { facesOn } from "./faces.ts";
 import type { MadePart } from "./new-cells.ts";
 
 /** Where a new row's or table's cells start from. */
@@ -79,7 +80,7 @@ function cellOps(
         });
     if (source !== null && !whole) out.copied.add(source);
     for (const a of usedBy(plan)) out.copied.add(a);
-    out.formats.push(...plan.formats);
+    out.formats.push(...plan.formats, ...(whole ? [] : facesOn(self, [], part.tokens)));
     if (i > 0) blocks.push(blockOf(part, plan.like, plan.copy));
     const src = source === null ? null : (view.base.blocks.get(source)?.block ?? null);
     const shown = src !== null && "list" in src ? (src.list?.label ?? null) : null;

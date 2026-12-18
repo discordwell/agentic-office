@@ -15,6 +15,7 @@ import {
 } from "./cell-form.ts";
 import type { CellPlace, NewCell } from "./cells.ts";
 import type { CellPart, Collect } from "./collect.ts";
+import { facesOn } from "./faces.ts";
 import { typedOf } from "./new-cells.ts";
 import { cellLookFields } from "./own-look.ts";
 import type { Refusal } from "./problems.ts";
@@ -139,6 +140,7 @@ export function addPart(
     ...(Object.keys(fields).length === 0
       ? []
       : [{ op: "set_paragraph" as const, anchor: self, ...fields }]),
+    ...facesOn(self, [], typed.tokens),
   );
   const item =
     typed.typed !== null ? { ...(form ?? {}), marker: { m: "item" as const, level: 1 } } : form;

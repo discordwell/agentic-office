@@ -21,11 +21,15 @@ type Made = NewCell | { readonly refused: Refusal; readonly instead: Place };
 /** What a new paragraph is in the words of a refusal. */
 type NewWhat = "A new row's cell" | "A new column's cell" | "A cell's new paragraph";
 
-/** A new cell paragraph: its words, its form, the paragraph its {anchor} names, and a number typed before its words. */
+/**
+ * A new cell paragraph: its words, its form, the paragraph its {anchor} names, a number typed before its words, and
+ * its words as written, whose [words]{…} faces it takes once made (cell-made.ts).
+ */
 export interface MadePart extends NewCell {
   readonly form: CellForm | null;
   readonly id: AnchorId | null;
   readonly typed: string | null;
+  readonly tokens: readonly InlineToken[];
 }
 
 const rowLine = (e: Entry): RowLine => e.line as RowLine;
@@ -104,7 +108,8 @@ function newParts(
     const form = forms[i] ?? null;
     const typed = typedOf(tokens, form);
     const one = onePart(typed.tokens, copies, "A new row's cell");
-    return "refused" in one ? one : { ...one, form, id: ids[i] ?? null, typed: typed.typed };
+    if ("refused" in one) return one;
+    return { ...one, form, id: ids[i] ?? null, typed: typed.typed, tokens: typed.tokens };
   });
   const refused = made.find((m) => "refused" in m);
   if (refused === undefined || !("refused" in refused)) return made as MadePart[];
