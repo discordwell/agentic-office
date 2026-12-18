@@ -14,6 +14,11 @@ const LOOK = /^(.+)!([A-Z]+)(\d+) is (S\d+)$/u;
 const AT = /^(.+)!([A-Z]+\d+)[: ]/u;
 const unquoteSheet = (s: string): string =>
   s.startsWith("'") && s.endsWith("'") ? s.slice(1, -1).replaceAll("''", "'") : s;
+/** A departure's cell, as its sheet's name and address. */
+const cellOf = (d: string): string => {
+  const m = AT.exec(d);
+  return m === null ? "" : `${m[1] ?? ""}!${m[2] ?? ""}`;
+};
 /** A departure's cell and kind: a look's class id is left out, as each draft of a session numbers classes its own way. */
 const kindOf = (d: string): string => d.replace(/ is S\d+$/u, " is S");
 
@@ -89,13 +94,21 @@ function likeLines(model: WorkbookModel, departs: readonly string[]): string[] {
 
 /**
  * The line of cells unlike the rest of their column in the saved workbook `model`, of those the calls named, and the
- * look lines that make them alike; none for none.
+ * look lines that make them alike; none for none. A cell in `asked`, whose look a format line of the save gave it, is
+ * named but given no like line: that line would take the look asked off again.
  */
-export function departedLines(model: WorkbookModel, called: readonly string[]): string[] {
+export function departedLines(
+  model: WorkbookModel,
+  called: readonly string[],
+  asked: ReadonlySet<string>,
+): string[] {
   const departs = called.length === 0 ? [] : stillTrue(model, called);
   if (departs.length === 0) return [];
   const named = `${departs.slice(0, NAMED).join("; ")}${departs.length > NAMED ? ` and ${departs.length - NAMED} more` : ""}`;
-  const likes = likeLines(model, departs);
+  const likes = likeLines(
+    model,
+    departs.filter((d) => !asked.has(cellOf(d))),
+  );
   const fix =
     likes.length === 0
       ? ""

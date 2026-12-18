@@ -229,6 +229,12 @@ function regionLine(cells: readonly Regional[]): string | null {
   return `${named} ${one ? "reads" : "read"} "${first.text}", ${REGION[first.region]}: ${one ? "its value depends" : "their values depend"} on the reader's region, and ao shows what a US English Excel shows`;
 }
 
+/** The cells a call's format ops wrote, whose look is the one a format line asked for. */
+function formatted(a: SheetApplied): string[] {
+  const formats = new Set(a.asked.flatMap((x) => (x.kind === "format" ? [x.op] : [])));
+  return a.cells.flatMap((c) => (formats.has(c.op) ? [c.at] : []));
+}
+
 export interface Facts {
   readonly moved: string[];
   readonly errors: string[];
@@ -285,6 +291,7 @@ export function factsAfter(applied: readonly SheetApplied[], after: WorkbookMode
     ...departedLines(
       after,
       applied.flatMap((a) => a.departures.added),
+      new Set(applied.flatMap(formatted)),
     ),
   );
   const region = regionLine([...regional.values()]);
