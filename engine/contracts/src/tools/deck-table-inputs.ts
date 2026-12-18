@@ -20,6 +20,8 @@ export interface DeckTableInput {
     };
     readonly widths?: readonly Length[];
     readonly size?: number;
+    /** A new table's alt text, for people who cannot see it. */
+    readonly alt?: string;
     readonly addRow?: readonly string[];
     readonly addColumn?: readonly string[];
     readonly deleteRow?: string;
@@ -47,6 +49,7 @@ export const DeckTableInputSchema: Schema<DeckTableInput> = z.strictObject({
       at: opt(z.strictObject({ x: length, y: length, w: length, h: length })),
       widths: opt(z.array(length)),
       size: opt(z.number()),
+      alt: opt(z.string()),
       addRow: opt(z.array(z.string())),
       addColumn: opt(z.array(z.string())),
       deleteRow: opt(z.string()),

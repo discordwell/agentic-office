@@ -288,9 +288,8 @@ export function blockChange(c: BlockCtx, p: PieceNode, problems: Problem[]): Cha
       problems.push({ at, why: "a new table gives its rows under its line: `| Name | Cost |`" });
       return null;
     }
-    if (p.alt !== null && p.alt.text !== "")
-      problems.push({ at: { file: c.file, line: p.alt.line }, why: LATER_ALT });
     const header = !p.facts.some((f) => /no header/u.test(f));
+    const alt = p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) };
     const set = p.facts.map((f) => WIDTHS.exec(f)?.[1]).find((w) => w !== undefined);
     const widths = set === undefined ? {} : { widths: set.split(", ").map(Number) };
     const size = sizeOf(c, p, problems);
@@ -299,7 +298,15 @@ export function blockChange(c: BlockCtx, p: PieceNode, problems: Problem[]): Cha
       at,
       `a table of ${rows.length} rows added${size.size === undefined ? "" : ` at ${size.size} pt`}`,
       "deck.table",
-      { add: c.slide, rows, header, ...(box === null ? {} : { at: box }), ...widths, ...size },
+      {
+        add: c.slide,
+        rows,
+        header,
+        ...(box === null ? {} : { at: box }),
+        ...widths,
+        ...size,
+        ...alt,
+      },
       [c.slide],
       c.slide,
       c.after,

@@ -72,6 +72,7 @@ const tableOf = (t: PartTable, sizePt: number): NewTable => ({
   header: true,
   widths: null,
   sizePt,
+  alt: null,
 });
 
 const placed = (

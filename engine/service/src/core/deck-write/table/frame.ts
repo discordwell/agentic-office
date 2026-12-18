@@ -18,18 +18,22 @@ export interface FrameSpec {
   readonly styleId: string;
   /** The a:tblPr attributes, each with its leading space. */
   readonly flags: string;
+  /** Its alt text, p:cNvPr's descr; null: none. */
+  readonly alt: string | null;
 }
 
 /** `p` and `a` are the slide's prefixes with their colons, "p:" and "a:". */
 export function frameXml(p: string, a: string, f: FrameSpec): string {
   const w = f.cols.reduce((s, c) => s + c, 0);
   const h = f.rows.reduce((s, r) => s + r.h, 0);
+  const descr = f.alt === null || f.alt === "" ? "" : ` descr="${escapeAttribute(f.alt, '"')}"`;
   const ph =
     f.placeholder === null
       ? ""
       : `<${p}ph${f.placeholder.type === null ? "" : ` type="${f.placeholder.type}"`} idx="${f.placeholder.idx}"/>`;
   return (
-    `<${p}graphicFrame><${p}nvGraphicFramePr><${p}cNvPr id="${f.id}" name="${escapeAttribute(f.name, '"')}"/>` +
+    `<${p}graphicFrame><${p}nvGraphicFramePr>` +
+    `<${p}cNvPr id="${f.id}" name="${escapeAttribute(f.name, '"')}"${descr}/>` +
     `<${p}cNvGraphicFramePr><${a}graphicFrameLocks noGrp="1"/></${p}cNvGraphicFramePr><${p}nvPr>${ph}</${p}nvPr></${p}nvGraphicFramePr>` +
     `<${p}xfrm><${a}off x="${f.x}" y="${f.y}"/><${a}ext cx="${w}" cy="${h}"/></${p}xfrm>` +
     `<${a}graphic><${a}graphicData uri="${TABLE_URI}"><${a}tbl>` +

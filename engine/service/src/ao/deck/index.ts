@@ -8,6 +8,7 @@ export {
   formatsOf,
   lineTail,
   nbsp,
+  newKind,
   pieceHeadOf,
   plainOf,
   STACK_LINES,

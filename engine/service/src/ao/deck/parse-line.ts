@@ -133,7 +133,7 @@ function boxIn(
 }
 
 /** What a top-level line with no anchor starts. */
-function newKind(label: string): NewKind | null {
+export function newKind(label: string): NewKind | null {
   if (/^text box\b/u.test(label)) return "text box";
   if (/^table\b/u.test(label)) return "table";
   if (/^chart\b/u.test(label)) return "chart";

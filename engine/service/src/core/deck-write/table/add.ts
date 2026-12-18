@@ -170,13 +170,14 @@ export interface Measured {
 const colorsOf = (w: DeckWork, target: Placed) =>
   masterOf(w.state.deck, target.slide.slide)?.theme.colors;
 
-/** The table's frame at `target`'s place with these widths and heights. */
+/** The table's frame at `target`'s place with these widths and heights, and its alt text. */
 function frameAt(
   target: Placed,
   m: Pick<Measured, "look" | "cells" | "prefixes">,
   id: number,
   cols: readonly Emu[],
   heights: readonly Emu[],
+  alt: string | null = null,
 ): string {
   const ph = target.placeholder?.piece.placeholder ?? null;
   const spec: FrameSpec = {
@@ -189,6 +190,7 @@ function frameAt(
     rows: m.cells.xml.map((xs, r) => ({ h: heights[r] ?? (370_840 as Emu), cells: xs })),
     styleId: m.look.styleId,
     flags: m.look.flags,
+    alt,
   };
   return frameXml(m.prefixes.p, m.prefixes.a, spec);
 }
@@ -264,7 +266,7 @@ export function writeTable(
   w.pieces.push({
     op: at.id,
     slide: target.slide.slide,
-    xml: frameAt(target, m, shapeId, m.widths, heights),
+    xml: frameAt(target, m, shapeId, m.widths, heights, op.alt),
     anchor,
     paragraphs: [],
     id: shapeId,

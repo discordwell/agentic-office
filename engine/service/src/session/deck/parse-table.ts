@@ -1,7 +1,7 @@
 // deck.table's input as deck ops: exactly one verb per op. A new table names a slide or an empty placeholder, with its
-// rows, an optional box and widths in inches and a size in points; a row or column is named by any cell of it, with
-// that cell's text as expect. `table` names a table or a cell of it whose columns are sized: to their text, within a
-// width or the content area's, or each to a width sent; or whose cells' text takes a size.
+// rows, an optional box and widths in inches, a size in points and its alt text; a row or column is named by any cell
+// of it, with that cell's text as expect. `table` names a table or a cell of it whose columns are sized: to their
+// text, within a width or the content area's, or each to a width sent; or whose cells' text takes a size.
 import type { DeckFillTable, DeckTableInput } from "@agentic-office/contracts";
 import type { AnchorId, DeckOp, Emu, NewTable } from "@agentic-office/types";
 import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
@@ -26,7 +26,13 @@ export function rowsOf(rows: readonly (readonly string[])[], path: string): void
 /** A fill entry's table, as add_slide takes it. */
 export function fillTableOf(t: DeckFillTable, path: string): NewTable {
   rowsOf(t.table, `${path}.table`);
-  return { rows: t.table, header: t.header ?? true, widths: null, sizePt: null };
+  return {
+    rows: t.table,
+    header: t.header ?? true,
+    widths: null,
+    sizePt: null,
+    alt: t.alt ?? null,
+  };
 }
 
 function addOp(k: ParseKit, o: Item, i: number): DeckOp {
@@ -53,6 +59,7 @@ function addOp(k: ParseKit, o: Item, i: number): DeckOp {
           },
     widths: widths ?? null,
     sizePt: o.size ?? null,
+    alt: o.alt ?? null,
   };
 }
 
@@ -162,6 +169,12 @@ function tableOp(k: ParseKit, o: Item, i: number): DeckOp {
   const verb = verbs[0];
   if (verb === undefined || verbs.length > 1)
     throw issue(`ops[${i}]`, "an op is exactly one verb", VERBS.join(", "));
+  if (o.alt !== undefined && verb !== "add")
+    throw issue(
+      `ops[${i}].alt`,
+      "alt text beside an op that makes no table",
+      "alt with add, or deck.picture's alt for a table there is",
+    );
   if (verb === "table") return sizeOp(k, o, i);
   if (verb === "add") return addOp(k, o, i);
   if (verb === "deleteRow" || verb === "deleteColumn") return deleteOp(k, o, i, verb);

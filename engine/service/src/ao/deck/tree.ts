@@ -126,6 +126,8 @@ export interface SlideDoc {
   readonly notes: { readonly anchor: string | null; readonly paras: readonly ParaNode[] } | null;
   /** Lines no form reads, each with why. */
   readonly strays: readonly { readonly line: number; readonly why: string }[];
+  /** On a new slide's file, the anchors its piece lines carry that the deck does not have. */
+  readonly foreign: readonly string[];
 }
 
 /** What the base knows of the anchors a file may name: which are pieces, and each paragraph's drawn bullet. */

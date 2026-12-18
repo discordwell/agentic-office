@@ -331,6 +331,7 @@ export function parseSlide(
   const body = head?.anchor == null ? underBlocks(rest, places) : rest;
   const pieces: PieceNode[] = [];
   const strays: { line: number; why: string }[] = [];
+  const foreign: string[] = [];
   let notes: SlideDoc["notes"] = null;
   for (let k = 0; k < body.length;) {
     const end = blockEnd(body, k);
@@ -345,10 +346,15 @@ export function parseSlide(
       strays.push({ line: l.n, why: "it is indented with no line above it to belong to" });
     else {
       const m = ANCHORED.exec(l.s);
-      if (m !== null && !known.pieces.has(m[1] ?? ""))
-        strays.push({ line: l.n, why: `{${m[1] ?? ""}} is not a piece of this deck` });
-      else pieces.push(pieceOf(block, known));
+      const mine = m === null || known.pieces.has(m[1] ?? "");
+      // A new slide's line with an anchor the deck lacks is read as a new piece (ao's new-slide.ts).
+      if (!mine && head?.anchor != null)
+        strays.push({ line: l.n, why: `{${m?.[1] ?? ""}} is not a piece of this deck` });
+      else {
+        if (!mine) foreign.push(m?.[1] ?? "");
+        pieces.push(pieceOf(block, known));
+      }
     }
   }
-  return { head, pieces, notes, strays };
+  return { head, pieces, notes, strays, foreign };
 }

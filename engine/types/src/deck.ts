@@ -113,6 +113,8 @@ export interface NewTable {
   readonly widths: readonly Emu[] | null;
   /** null: the size the deck's tables or its defaults give. */
   readonly sizePt: number | null;
+  /** Its alt text, for people who cannot see it; null: none. */
+  readonly alt: string | null;
 }
 export type TableOp =
   | (NewTable & {

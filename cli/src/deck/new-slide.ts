@@ -1,7 +1,7 @@
 // A new slide's file: its head names a layout, each top-level line a placeholder of it, and the notes follow. It
 // maps to one deck.slides add with its fill; pieces, and blocks that are not a placeholder's, follow once the add
 // gives the slide its anchor.
-import type { PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
+import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, chartFill, chartUnsent, LATER_ALT, newBlocks, shapesOp } from "./blocks.ts";
 
@@ -39,9 +39,13 @@ export function fillOf(
       problems.push({ at: { file, line: p.alt.line }, why: LATER_ALT });
     return { fill: f.fill };
   }
-  if (p.rows.length > 0 && p.alt !== null && p.alt.text !== "")
-    problems.push({ at: { file, line: p.alt.line }, why: LATER_ALT });
-  if (p.rows.length > 0) return { fill: { table: p.rows.map((r) => r.cells.map((c) => c.text)) } };
+  if (p.rows.length > 0)
+    return {
+      fill: {
+        table: p.rows.map((r) => r.cells.map((c) => c.text)),
+        ...(p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) }),
+      },
+    };
   if (p.paras.length > 0) {
     const lead = text === "" ? [] : [text];
     return {
@@ -56,16 +60,99 @@ export function fillOf(
 
 /**
  * A line copied from another slide, read as new: a placeholder's line as that placeholder's, a text box's as a new
- * text box; null for a piece a new slide cannot take a copy of. A line with no anchor is as written.
+ * text box; null for a piece a new slide cannot take a copy of. A line whose anchor the deck does not have is read as
+ * the new piece its words name (`table`, `chart`, `picture`, `pieces`), and one with no anchor as written.
  */
-function asNew(p: PieceNode, places: readonly string[]): PieceNode | null {
+function asNew(p: PieceNode, places: readonly string[], foreign: boolean): PieceNode | null {
   if (p.anchor === null) return p;
   const name = p.label.split(" · ")[0] ?? "";
   if (places.includes(name))
     return { ...p, anchor: null, kind: "placeholder", label: name, box: null };
   if (name === "text box" && p.box !== null)
     return { ...p, anchor: null, kind: "text box", label: name };
-  return null;
+  const kind = foreign ? newKind(name) : null;
+  return kind === null || kind === "placeholder" ? null : { ...p, anchor: null, kind };
+}
+
+/** Why a piece line of a new slide is not read as new. */
+const notNew = (p: PieceNode, foreign: boolean): string =>
+  foreign
+    ? `{${p.anchor ?? ""}} is no anchor of this deck, and ${q(p.label.split(" · ")[0] ?? "")} no piece a new slide takes: write it as a placeholder's line, \`title: words\`, or a new \`table\`, \`chart\`, \`picture\` or \`text box\` line, with no anchor`
+    : `{${p.anchor ?? ""}} is a piece of another slide: a new slide takes its placeholders' words and new pieces, not a copy of a picture, group, table or chart`;
+
+/** A line whose anchor the deck does not have, read as new: its anchor, and whether its box gave way to its layout's. */
+interface Unanchored {
+  readonly anchor: string;
+  readonly placed: boolean;
+}
+
+/** The add's words for the lines whose anchors the deck does not have, read as new pieces without them; "" for none. */
+function foreignSaid(lines: readonly Unanchored[]): string {
+  if (lines.length === 0) return "";
+  const list = lines.map((x) => `{${x.anchor}}`);
+  const named =
+    list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list.at(-1) ?? ""}`;
+  const [is, read, them] =
+    list.length === 1
+      ? ["is no anchor", "its line is", "it"]
+      : ["are no anchors", "their lines are", "them"];
+  const placed = lines.some((x) => x.placed) ? ", a placeholder in its layout's place" : "";
+  return `; ${named} ${is} of this deck: ${read} read as new pieces without ${them}${placed}`;
+}
+
+/** A new slide's lines: its placeholders' fill, the pieces blocks that go with its content, its other new pieces. */
+interface Lines {
+  readonly fill: Record<string, FillValue>;
+  readonly pieces: PieceNode[];
+  readonly others: PieceNode[];
+  readonly unanchored: Unanchored[];
+}
+
+function linesOf(
+  file: string,
+  doc: SlideDoc,
+  layout: string,
+  places: readonly string[],
+  problems: Problem[],
+): Lines {
+  const out: Lines = { fill: {}, pieces: [], others: [], unanchored: [] };
+  const foreign = new Set(doc.foreign);
+  for (const s of doc.strays) problems.push({ at: { file, line: s.line }, why: s.why });
+  // Pieces blocks right after the content's are one op with it, as a run of them is on a slide that exists.
+  let run = false;
+  for (const piece of doc.pieces) {
+    const theirs = piece.anchor !== null && foreign.has(piece.anchor);
+    const p = asNew(piece, places, theirs);
+    if (p === null) {
+      problems.push({ at: { file, line: piece.line }, why: notNew(piece, theirs) });
+      continue;
+    }
+    if (theirs)
+      out.unanchored.push({
+        anchor: piece.anchor ?? "",
+        placed: p.kind === "placeholder" && piece.box !== null,
+      });
+    if (p.kind !== "placeholder") {
+      if (run && p.kind === "pieces") out.pieces.push(p);
+      else out.others.push(p);
+      run = run && p.kind === "pieces";
+      continue;
+    }
+    run = false;
+    if (!places.includes(p.label)) {
+      problems.push({
+        at: { file, line: p.line, lines: blockLines([p]) },
+        why: `"${p.label}" is no placeholder of the layout "${layout}", whose placeholders are ${places.join(", ")}`,
+      });
+      continue;
+    }
+    const f = fillOf(p, file, problems);
+    if (f !== null && "pieces" in f) {
+      out.pieces.push(f.pieces);
+      run = true;
+    } else if (f !== null) out.fill[p.label] = f.fill;
+  }
+  return out;
 }
 
 export function newSlide(
@@ -89,46 +176,14 @@ export function newSlide(
     return { add: null, follow: [], title: "untitled" };
   }
   const token = newToken(file);
-  const fill: Record<string, FillValue> = {};
-  const pieces: PieceNode[] = [];
-  const others: PieceNode[] = [];
-  // Pieces blocks right after the content's are one op with it, as a run of them is on a slide that exists.
-  let run = false;
-  for (const piece of doc.pieces) {
-    const p = asNew(piece, places);
-    if (p === null) {
-      problems.push({
-        at: { file, line: piece.line },
-        why: `{${piece.anchor ?? ""}} is a piece of another slide: a new slide takes its placeholders' words and new pieces, not a copy of a picture, group, table or chart`,
-      });
-      continue;
-    }
-    if (p.kind !== "placeholder") {
-      if (run && p.kind === "pieces") pieces.push(p);
-      else others.push(p);
-      run = run && p.kind === "pieces";
-      continue;
-    }
-    run = false;
-    if (!places.includes(p.label)) {
-      problems.push({
-        at: { file, line: p.line, lines: blockLines([p]) },
-        why: `"${p.label}" is no placeholder of the layout "${layout}", whose placeholders are ${places.join(", ")}`,
-      });
-      continue;
-    }
-    const f = fillOf(p, file, problems);
-    if (f !== null && "pieces" in f) {
-      pieces.push(f.pieces);
-      run = true;
-    } else if (f !== null) fill[p.label] = f.fill;
-  }
+  const { fill, pieces, others, unanchored } = linesOf(file, doc, layout, places, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
   // Its section is set with the deck's others once every slide is in place (sections.ts).
+  const named = title === null ? "" : `: ${q(title)}`;
   const add = change(
     at,
-    `slide added from layout "${layout}"${title === null ? "" : `: ${q(title)}`}`,
+    `slide added from layout "${layout}"${named}${foreignSaid(unanchored)}`,
     "deck.slides",
     { add: layout, fill, ...(notes === "" ? {} : { notes }) },
     [],

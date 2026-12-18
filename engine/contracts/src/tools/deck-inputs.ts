@@ -65,6 +65,8 @@ export interface DeckPlaceInput {
 export interface DeckFillTable {
   readonly table: readonly (readonly string[])[];
   readonly header?: boolean;
+  /** Its alt text, for people who cannot see it. */
+  readonly alt?: string;
 }
 export type DeckFill = Readonly<
   Record<
@@ -259,7 +261,11 @@ export const DeckPlaceInputExpectOptionalSchema: Schema<
 > = placeSchema(looseTarget);
 const fillItem = z.union([z.string(), z.strictObject({ text: z.string(), level: opt(level) })]);
 const cellRows = z.array(z.array(z.string()));
-const fillTable = z.strictObject({ table: cellRows, header: opt(z.boolean()) });
+const fillTable = z.strictObject({
+  table: cellRows,
+  header: opt(z.boolean()),
+  alt: opt(z.string()),
+});
 export const DeckSlidesInputSchema: Schema<DeckSlidesInput> = z.strictObject({
   doc,
   base,

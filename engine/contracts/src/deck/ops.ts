@@ -160,6 +160,7 @@ const NewTableFields = {
   header: z.boolean(),
   widths: z.nullable(z.array(EmuSchema).min(1)),
   sizePt: z.nullable(z.number().positive()),
+  alt: z.nullable(z.string()),
 };
 /** What every edit_table op names: a table or a cell of it, and its text. */
 const EditTable = { op: z.literal("edit_table"), anchor: AnchorIdSchema, expect: z.string() };
