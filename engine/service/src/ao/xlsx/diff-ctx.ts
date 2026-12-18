@@ -4,7 +4,7 @@ import { translateFormula } from "../../core/formula/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import type { Problem, SheetEdit } from "./edits.ts";
 import type { Parsed } from "./parse.ts";
-import type { SheetLayout } from "./sheet.ts";
+import { rowKey, type SheetLayout } from "./sheet.ts";
 import { decimalsOf, padded, typed, unescaped, writtenPart } from "./text.ts";
 
 export interface Ctx {
@@ -32,6 +32,13 @@ export interface Ctx {
 const compared = (s: string): string =>
   s.trimStart().startsWith("'") ? s.trimStart() : writtenPart(s.trim());
 export const same = (a: string, b: string): boolean => compared(a) === compared(b);
+
+/** The text a cell shows in its row's line at the layout, for a cell line or note that names it. */
+export function rowCellText(base: SheetLayout, row: number, col: number): string | null {
+  const e = base.entries.get(rowKey(row));
+  if (e?.kind !== "row" || col < e.left) return null;
+  return e.cells[col - e.left] ?? "";
+}
 
 export const problem = (c: Ctx, p: Parsed, text: string, why: string): void => {
   c.problems.push({ file: c.path, line: p.line, text, why });

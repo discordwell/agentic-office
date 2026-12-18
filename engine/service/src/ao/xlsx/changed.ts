@@ -9,15 +9,19 @@ import { ARROW, cellText } from "./text.ts";
 /** Cells named with their values; past this many the rest are counted. */
 const TOP = 4;
 
+type Ins = Extract<SheetEdit, { kind: "insert" }>;
+type Del = Extract<SheetEdit, { kind: "delete" }>;
+/** An edit as `mapped` reads it: an insert's or a delete's lines, or another kind, which moves none. */
+export type Moving =
+  | Pick<Ins, "kind" | "axis" | "after" | "count">
+  | Pick<Del, "kind" | "axis" | "first" | "last">
+  | { readonly kind: Exclude<SheetEdit["kind"], "insert" | "delete"> };
+
 /**
  * Where a row or column of the save's base is after its inserts and deletes, all planned at that base; null: gone.
  * `edits` are one sheet's.
  */
-export function mapped(
-  n: number,
-  axis: "rows" | "cols",
-  edits: readonly SheetEdit[],
-): number | null {
+export function mapped(n: number, axis: "rows" | "cols", edits: readonly Moving[]): number | null {
   let to = n;
   for (const e of edits) {
     if ((e.kind !== "insert" && e.kind !== "delete") || e.axis !== axis) continue;
@@ -28,11 +32,24 @@ export function mapped(
   return to;
 }
 
-/** The cells of one sheet the save wrote, as base addresses "row:col". */
+/** Where the save leaves a row or column an edit names: a new line's by its place among the lines its insert adds. */
+export function placed(
+  n: number,
+  axis: "rows" | "cols",
+  e: SheetEdit,
+  edits: readonly Moving[],
+): number | null {
+  const u = e.kind === "set" || e.kind === "note" ? e.under : undefined;
+  if (u?.axis !== axis) return mapped(n, axis, edits);
+  const at = mapped(u.after, axis, edits);
+  return at === null ? null : at + n - u.after;
+}
+
+/** The cells of one sheet the save wrote, as base addresses "row:col"; a new line's cell is none of them. */
 function written(edits: readonly SheetEdit[]): Set<string> {
   const out = new Set<string>();
   for (const e of edits) {
-    const at = e.kind === "set" ? e.at : e.kind === "fill" ? e.range : null;
+    const at = e.kind === "set" && e.under === undefined ? e.at : e.kind === "fill" ? e.range : null;
     const p = at === null ? null : parseA1(at);
     if (p?.ok !== true) continue;
     for (let row = p.range.top; row <= p.range.bottom; row++)

@@ -1,6 +1,7 @@
 // A sheet's file against its layout: each line the agent changed, added or removed, as the edits a save writes. A
 // cell line removed empties its cell, a row line removed deletes its row, a `+ |` line inserts a row below the row
-// line above it. The value after a formula's arrow is computed: a change there alone is no edit.
+// line above it, and the lines right under an insert line fill the lines it adds (new-lines.ts). The value after a
+// formula's arrow is computed: a change there alone is no edit.
 import { columnLetters, formatA1, type Area, type ValueInput } from "@agentic-office/types";
 import { blockOf } from "./blocks.ts";
 import {
@@ -13,6 +14,7 @@ import {
   movedTo,
   narrowed,
   problem,
+  rowCellText,
   same,
   within,
   type Ctx,
@@ -21,6 +23,7 @@ import { onNote, type Note } from "./diff-note.ts";
 import { expectOf, type Collected, type SheetEdit } from "./edits.ts";
 import { factRefusal } from "./facts.ts";
 import { onFilterLine } from "./filter-line.ts";
+import { keyed, namesAdded, newKey, newLinesOf, onNewLine } from "./new-lines.ts";
 import { parseSheet, type Parsed } from "./parse.ts";
 import { cellKey, noteKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
@@ -72,13 +75,6 @@ function setCell(c: Ctx, p: Parsed, at: string, before: string, after: string): 
     departure: !formula,
     from: { file: c.path, lines: [p.line], before, after },
   });
-}
-
-/** The text a cell shows in its row's line at the layout, for a cell line or note that names it. */
-function rowCellText(base: SheetLayout, row: number, col: number): string | null {
-  const e = base.entries.get(rowKey(row));
-  if (e?.kind !== "row" || col < e.left) return null;
-  return e.cells[col - e.left] ?? "";
 }
 
 function onCell(c: Ctx, p: Extract<Parsed, { kind: "cell" }>): void {
@@ -326,8 +322,10 @@ export function sheetEdits(
   rounded: Ctx["rounded"],
 ): Collected {
   const parsed = parseSheet(text);
+  const lines = text.replace(/\n$/u, "").split("\n");
+  const nl = newLinesOf(parsed, base, lines);
   const ranges = parsed.flatMap((p) => {
-    if (p.kind !== "range") return [];
+    if (p.kind !== "range" || nl.fills.has(p.line)) return [];
     const e = base.entries.get(p.key);
     const changed = e?.kind !== "range" || !same(e.formula, p.text);
     return [{ area: p.area, formula: unescaped(writtenPart(p.text)), changed }];
@@ -342,9 +340,10 @@ export function sheetEdits(
     rounded,
     seen: new Set(),
     ranges,
-    named: new Set(parsed.flatMap((p) => (p.kind === "cell" ? [p.key] : []))),
+    named: new Set(
+      parsed.flatMap((p) => (p.kind === "cell" && !nl.fills.has(p.line) ? [p.key] : [])),
+    ),
   };
-  const lines = text.replace(/\n$/u, "").split("\n");
   const heads = new Set(base.text.split("\n").filter((l) => l.startsWith("#")));
   let lastRow: number | null = null;
   let run: Extract<Parsed, { kind: "new_row" }>[] = [];
@@ -352,7 +351,10 @@ export function sheetEdits(
   const flush = (): void => {
     const ok = onNewRows(c, run, lastRow);
     for (const [n, k] of held)
-      if (ok) onNote(c, n, { after: lastRow ?? 0, k });
+      if (ok) {
+        const under = { axis: "rows", after: lastRow ?? 0 } as const;
+        onNote(c, n, { under, at: cellKey(under.after + k, n.col) });
+      }
       else problem(c, n, lines[n.line - 1] ?? "", "the `+ |` line above it inserts no row");
     [run, held] = [[], []];
   };
@@ -368,13 +370,16 @@ export function sheetEdits(
       continue;
     }
     if (p.kind !== "note") flush();
-    const key = keyOf(p);
+    const [name, fills] = [keyOf(p), nl.fills.get(p.line)];
+    const key = name === null || fills === undefined ? name : newKey(fills, name);
     if (key !== null && c.seen.has(key)) {
-      problem(c, p, line, `a second line for ${key}: only the first is read`);
+      problem(c, p, line, `a second line for ${name}: only the first is read`);
       continue;
     }
     if (key !== null) c.seen.add(key);
-    if (p.kind !== "row") onLine(c, p, line, heads);
+    if (fills !== undefined && keyed(p)) onNewLine(c, p, fills);
+    else if (namesAdded(c, nl, p, line)) continue;
+    else if (p.kind !== "row") onLine(c, p, line, heads);
     else {
       if (lastRow !== null && p.row < lastRow)
         problem(c, p, line, "rows are not moved by moving their lines: this row stays where it is");

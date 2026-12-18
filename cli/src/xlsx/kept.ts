@@ -5,6 +5,7 @@
 // cell would read as emptied.
 import {
   blockOf,
+  newLine,
   noteKey,
   parseSheet,
   rowKey,
@@ -71,8 +72,10 @@ export function keptLines(
   const note = (file: string, line: number | null): void => {
     if (line !== null) lines.set(file, new Set([...(lines.get(file) ?? []), line]));
   };
-  for (const x of problems) note(x.file, x.line);
-  for (const r of sent.refused) for (const l of r.edit.from.lines) note(r.edit.from.file, l);
+  // A line that names a cell of the lines an insert adds holds no address the new layout keeps: the receipt quotes it.
+  for (const x of problems) if (x.anew !== true) note(x.file, x.line);
+  for (const r of sent.refused)
+    if (!newLine(r.edit)) for (const l of r.edit.from.lines) note(r.edit.from.file, l);
   const out = whole;
   for (const path of changed) {
     if (out.has(path)) continue;

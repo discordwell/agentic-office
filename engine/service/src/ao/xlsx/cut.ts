@@ -4,7 +4,7 @@
 import { cellNeed, cutOff, widthFor } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, columnNumber, parseA1 } from "@agentic-office/types";
-import { mapped } from "./changed.ts";
+import { mapped, placed } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 
 /** Cells named one by one; past this many they are counted. */
@@ -29,7 +29,7 @@ function writtenAfter(edits: readonly SheetEdit[]): [number, number][] {
     if (p?.ok !== true) continue;
     for (let row = p.range.top; row <= p.range.bottom; row++)
       for (let col = p.range.left; col <= p.range.right; col++)
-        put(mapped(row, "rows", lines), mapped(col, "cols", lines));
+        put(placed(row, "rows", e, lines), placed(col, "cols", e, lines));
   }
   return [...out.values()];
 }

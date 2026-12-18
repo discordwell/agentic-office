@@ -1,18 +1,23 @@
-// A note line of a sheet's file against its layout. A note under a `+ |` line is that new row's: its edit carries
-// `under`, and send writes it once the insert has made the row.
+// A note line of a sheet's file against its layout. A note of a new row, under a `+ |` line or an insert line, is that
+// row's: its edit carries `under`, and send writes it once the insert has made the row.
 import { problem, type Ctx } from "./diff-ctx.ts";
-import type { SheetEdit } from "./edits.ts";
+import type { Under } from "./edits.ts";
 import type { Parsed } from "./parse.ts";
 import { cellKey, noteKey } from "./sheet.ts";
 import { unescaped } from "./text.ts";
 
 export type Note = Extract<Parsed, { kind: "note" }>;
-type Under = NonNullable<Extract<SheetEdit, { kind: "note" }>["under"]>;
 
-export function onNote(c: Ctx, p: Note, under?: Under): void {
-  const e = under === undefined ? c.base.entries.get(noteKey(p.row, p.col)) : undefined;
+/** A new row's note: the insert that adds the row, and the cell by its new number. */
+export interface NewNote {
+  readonly under: Under;
+  readonly at: string;
+}
+
+export function onNote(c: Ctx, p: Note, place?: NewNote): void {
+  const e = place === undefined ? c.base.entries.get(noteKey(p.row, p.col)) : undefined;
   const before = e?.kind === "note" ? e.text : null;
-  const at = cellKey(under === undefined ? p.row : under.after + under.k, p.col);
+  const at = place?.at ?? cellKey(p.row, p.col);
   if (before !== null && before.trim() === p.text) {
     if (e?.kind === "note" && p.author !== null && p.author !== e.author)
       problem(
@@ -33,6 +38,6 @@ export function onNote(c: Ctx, p: Note, under?: Under): void {
     text: unescaped(p.text),
     expect: before === null ? null : unescaped(before),
     from,
-    ...(under === undefined ? {} : { under }),
+    ...(place === undefined ? {} : { under: place.under }),
   });
 }

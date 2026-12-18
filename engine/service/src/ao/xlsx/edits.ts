@@ -19,6 +19,15 @@ export interface From {
   readonly after: string;
 }
 
+/**
+ * A cell of the lines an insert adds, which the insert's own lines name: `at` names it by its new number or letter, as
+ * the folder's numbers run with those lines put in after line `after`, and a save writes it once the insert has made it.
+ */
+export interface Under {
+  readonly axis: "rows" | "cols";
+  readonly after: number;
+}
+
 export type SheetEdit =
   | {
       readonly kind: "set";
@@ -28,6 +37,7 @@ export type SheetEdit =
       readonly expect: Expect | null;
       readonly departure: boolean;
       readonly from: From;
+      readonly under?: Under;
     }
   | {
       readonly kind: "fill";
@@ -44,8 +54,7 @@ export type SheetEdit =
       readonly text: string | null;
       readonly expect: string | null;
       readonly from: From;
-      /** Written under the k-th `+ |` line after laid-out row `after`: the note is that new row's. */
-      readonly under?: { readonly after: number; readonly k: number };
+      readonly under?: Under;
     }
   | {
       readonly kind: "insert";
@@ -115,7 +124,13 @@ export interface Problem {
   readonly line: number | null;
   readonly text: string;
   readonly why: string;
+  /** The line names a cell whose number the save's inserts change, so the folder shows it laid out anew, not kept. */
+  readonly anew?: true;
 }
+
+/** A new line's cell or note, which goes once the insert has made its line. */
+export const newLine = (e: SheetEdit): e is Extract<SheetEdit, { kind: "set" | "note" }> =>
+  (e.kind === "set" || e.kind === "note") && e.under !== undefined;
 
 /** A file's reading: the edits it asks for, the lines no save writes, and what the receipt says besides. */
 export interface Collected {

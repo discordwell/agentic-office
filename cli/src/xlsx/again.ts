@@ -1,61 +1,88 @@
 // A save's writes after its inserts: the formulas it wrote that name the lines it inserted, written again as written,
-// and the notes of new rows at their rows, as one more core batch (whole.ts).
+// and the cells and notes of the new lines, written where the inserts made them, as one more core batch (whole.ts).
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import {
   CELLS,
   chunks,
   item,
-  mapped,
+  newLine,
+  newLineFormula,
+  placed,
   writtenAgain,
   type Call,
   type Item,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
-import type { FileId } from "@agentic-office/types";
+import { formatA1, parseA1, type FileId } from "@agentic-office/types";
 import type { SheetTurn } from "./engine.ts";
-import { newRowNote, type Sent } from "./send.ts";
+import type { Sent } from "./send.ts";
 import { ALWAYS, sendWhole } from "./whole.ts";
 
+type New = Extract<SheetEdit, { kind: "set" | "note" }>;
+
+/** A new line's cell where the save leaves it; null when a delete of the same save takes it. */
+function placedAt(e: New, lines: readonly SheetEdit[]): string | null {
+  const p = parseA1(e.at);
+  if (!p.ok) return null;
+  const row = placed(p.range.top, "rows", e, lines);
+  const col = placed(p.range.left, "cols", e, lines);
+  return row === null || col === null
+    ? null
+    : formatA1({ top: row, left: col, bottom: row, right: col }, null);
+}
+
+/** A new line's cell or note as the item that writes it at `at`, a formula's references as the save leaves them. */
+function newItem(model: WorkbookModel, e: New, at: string, moves: readonly SheetEdit[]): Item {
+  if (e.kind === "note") return item(e, "notes", { at, text: e.text });
+  const value =
+    typeof e.value === "string" && e.value.startsWith("=")
+      ? (newLineFormula(model, moves, e.sheet, e.value) ?? e.value)
+      : e.value;
+  return item(e, "cells", { at, value, ...(e.departure ? { departure: true } : {}) });
+}
+
 /**
- * The notes written under `+ |` lines, each at its new row as the save leaves the sheet. A note whose insert
- * was refused is refused for the same reason, so its line stays to fix.
+ * The cells and notes of the lines inserts added, each where the save leaves it. One whose insert was refused is
+ * refused for the same reason, and the receipt quotes its line to write again.
  */
-function newRowNotes(
+function newLines(
+  model: WorkbookModel,
   edits: readonly SheetEdit[],
   sent: Sent,
 ): Pick<Sent, "refused"> & { calls: Call[] } {
   const applied = sent.applied.flatMap((a) => a.edits);
+  const moves = applied.filter((x) => x.kind === "insert" || x.kind === "delete");
   const refused: Sent["refused"][number][] = [];
-  const bySheet = new Map<string, Item[]>();
-  for (const e of edits.filter(newRowNote)) {
+  const cells = new Map<string, Item[]>();
+  const notes = new Map<string, Item[]>();
+  for (const e of edits.filter(newLine)) {
     const u = e.under;
     const ofIt = (x: SheetEdit): boolean =>
-      x.kind === "insert" && x.sheet === e.sheet && x.axis === "rows" && x.after === u?.after;
+      x.kind === "insert" && x.sheet === e.sheet && x.axis === u?.axis && x.after === u.after;
     const no = sent.refused.find((r) => ofIt(r.edit));
     if (u === undefined || no !== undefined || !applied.some(ofIt)) {
       if (no !== undefined) refused.push({ edit: e, reason: no.reason });
       continue;
     }
-    const lines = applied.filter(
-      (x) => (x.kind === "insert" || x.kind === "delete") && x.sheet === e.sheet,
+    const at = placedAt(
+      e,
+      moves.filter((x) => "sheet" in x && x.sheet === e.sheet),
     );
-    const at = `${e.at.replace(/\d+$/u, "")}${(mapped(u.after, "rows", lines) ?? u.after) + u.k}`;
-    const wire = { at, text: e.text };
-    const items = bySheet.get(e.sheet);
-    const one = item({ ...e, at }, "notes", wire);
-    if (items === undefined) bySheet.set(e.sheet, [one]);
-    else items.push(one);
+    if (at === null) continue;
+    const into = e.kind === "note" ? notes : cells;
+    into.set(e.sheet, [...(into.get(e.sheet) ?? []), newItem(model, e, at, moves)]);
   }
-  const calls = [...bySheet].flatMap(([sheet, items]) =>
-    chunks("sheet.format", sheet, items, CELLS, 100),
-  );
+  const calls = [
+    ...[...cells].flatMap(([sheet, items]) => chunks("sheet.set", sheet, items, CELLS)),
+    ...[...notes].flatMap(([sheet, items]) => chunks("sheet.format", sheet, items, CELLS, 100)),
+  ];
   return { calls, refused };
 }
 
 /**
  * After the inserts, the formulas the save wrote that name the lines it inserted, written again as written; their
- * applied calls carry no edit of their own, so the receipt names each written line once, and says why. The notes of
- * new rows go then too, and the receipt names each.
+ * applied calls carry no edit of their own, so the receipt names each written line once, and says why. The cells and
+ * notes of the new lines go then too, and the receipt names each.
  */
 export async function sendAgain(
   t: SheetTurn,
@@ -68,16 +95,16 @@ export async function sendAgain(
     model,
     sent.applied.flatMap((a) => a.edits),
   );
-  const notes = newRowNotes(edits, sent);
-  const calls = [...again.calls, ...notes.calls];
+  const fresh = newLines(model, edits, sent);
+  const calls = [...again.calls, ...fresh.calls];
   const draft = sent.applied.at(-1)?.result.draft.after;
-  const was = { ...sent, refused: [...sent.refused, ...notes.refused] };
+  const was = { ...sent, refused: [...sent.refused, ...fresh.refused] };
   if (calls.length === 0 || draft === undefined) return was;
   const more = await sendWhole(t, file, draft, calls, ALWAYS);
   return {
     applied: [
       ...sent.applied,
-      ...more.sent.applied.map((a) => ({ edits: a.edits.filter(newRowNote), result: a.result })),
+      ...more.sent.applied.map((a) => ({ edits: a.edits.filter(newLine), result: a.result })),
     ],
     refused: [...was.refused, ...more.sent.refused],
     said: [...sent.said, ...again.said],

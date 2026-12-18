@@ -112,15 +112,23 @@ function areaOf(t: Ref): Area | null {
   };
 }
 
-/** Whether a reference names only lines the save inserts, at cells that hold nothing as laid out. */
-function namesInserted(t: Ref, host: string, moves: ReadonlyMap<string, Moves>): boolean {
+/**
+ * Whether a reference names only lines the save inserts, at cells that hold nothing as laid out; in a formula of a new
+ * line itself, `fresh`, whatever they hold.
+ */
+function namesInserted(
+  t: Ref,
+  host: string,
+  moves: ReadonlyMap<string, Moves>,
+  fresh = false,
+): boolean {
   const p = t.prefix;
   if (p !== null && (p.book !== null || p.last !== null)) return false;
   const m = named(moves, p?.first ?? host);
   const a = areaOf(t);
   if (m === undefined || a === null) return false;
   const rows = t.target.kind !== "cols" && within(a.top, a.bottom, m.rows);
-  return (within(a.left, a.right, m.cols) || rows) && !holds(m.sheet, a);
+  return (within(a.left, a.right, m.cols) || rows) && (fresh || !holds(m.sheet, a));
 }
 
 /** The formula as the save leaves its sheets: names of inserted lines as written, every other reference moved. */
@@ -239,4 +247,25 @@ export function writtenAgain(model: WorkbookModel, edits: readonly SheetEdit[]):
     calls: [...bySheet].flatMap(([sheet, items]) => chunks("sheet.set", sheet, items, CELLS)),
     said,
   };
+}
+
+/**
+ * A formula written on a line of the lines an insert adds, as the save leaves its sheets: its references to the lines
+ * the save inserts as written, every other moved. null when it cannot be read.
+ */
+export function newLineFormula(
+  model: WorkbookModel,
+  edits: readonly SheetEdit[],
+  sheet: string,
+  formula: string,
+): string | null {
+  const moves = movesOf(model, edits);
+  const host = model.sheets.find((s) => s.name === sheet);
+  const t = tokenizeFormula(formula.replace(/^=/u, ""));
+  if (host === undefined || !t.ok) return null;
+  const keep = t.tokens.list.filter(
+    (k): k is Ref => k.kind === "ref" && namesInserted(k, host.name, moves, true),
+  );
+  const text = asLeft(t.tokens.text, host.key, keep, model, moves);
+  return text === null ? null : `=${text}`;
 }

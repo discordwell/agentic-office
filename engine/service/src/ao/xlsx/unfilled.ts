@@ -5,7 +5,7 @@
 import { isFilled, regionsOf } from "../../core/regions/index.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
-import { mapped } from "./changed.ts";
+import { mapped, placed } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 
 /** The rows of one sheet the save wrote, as the save leaves the sheet. `edits` are that sheet's. */
@@ -22,7 +22,7 @@ function rowsWritten(edits: readonly SheetEdit[]): Set<number> {
     const p = at === null ? null : parseA1(at);
     if (p?.ok !== true || (e.kind === "fill" && p.range.top !== p.range.bottom)) continue;
     for (let row = p.range.top; row <= p.range.bottom; row++) {
-      const to = mapped(row, "rows", edits);
+      const to = placed(row, "rows", e, edits);
       if (to !== null) out.add(to);
     }
   }

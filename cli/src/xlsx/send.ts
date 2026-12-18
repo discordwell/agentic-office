@@ -1,8 +1,8 @@
 // A save's writes: its edits as the workbook tools' calls, in one turn, every call at the folder's own draft. Sheets
 // are added and renamed first; then each sheet's cells, fills, looks and notes, and charts; then rows and columns
-// inserted and deleted; sheets deleted last. The calls go as few core batches (whole.ts); sendAll sends calls one by
-// one: a refusal that names one line drops that line, with its reason, and the rest of the call goes again (sendAll
-// says when one that names none splits the call).
+// inserted and deleted; sheets deleted last. The cells and notes of the lines an insert adds go after it (again.ts).
+// The calls go as few core batches (whole.ts); sendAll sends calls one by one: a refusal that names one line drops
+// that line, with its reason, and the rest of the call goes again (sendAll says when one that names none splits it).
 import type { RefusalReason, Refused, SheetApplied } from "@agentic-office/contracts";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
@@ -20,6 +20,7 @@ import {
   formatCalls,
   item,
   lineOp,
+  newLine,
   opNamed,
   withLooks,
   type Call,
@@ -155,12 +156,19 @@ export function callsOf(model: WorkbookModel, edits: readonly SheetEdit[]): Call
   // Rules move first: a fill below a rule grows it, and the rule's line then names areas the file no longer holds.
   const perSheet = sheets.flatMap((sheet) => [
     ...ruleCalls(model, sheet, of(sheet, "rule")),
-    ...chunks("sheet.set", sheet, of(sheet, "set").map(cellItem), CELLS),
+    ...chunks(
+      "sheet.set",
+      sheet,
+      of(sheet, "set")
+        .filter((e) => !newLine(e))
+        .map(cellItem),
+      CELLS,
+    ),
     ...chunks("sheet.fill", sheet, of(sheet, "fill").flatMap(fillItems(model)), CELLS),
     ...formatCalls(
       model,
       sheet,
-      edits.filter((e) => e.kind !== "tab" && e.sheet === sheet && !newRowNote(e)),
+      edits.filter((e) => e.kind !== "tab" && e.sheet === sheet && !newLine(e)),
     ),
     ...chunks(
       "sheet.chart",
@@ -271,9 +279,6 @@ function unchangedNamed(r: RefusalReason, items: readonly Item[]): number | null
   const one = items.every((i) => i.field === items[0]?.field);
   return one && r.index < items.length ? r.index : null;
 }
-
-export const newRowNote = (e: SheetEdit): e is Extract<SheetEdit, { kind: "note" }> =>
-  e.kind === "note" && e.under !== undefined;
 
 /**
  * Runs each call. A refused one goes again without the line it names; one of SPLIT that names none goes again in

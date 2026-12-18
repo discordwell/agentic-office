@@ -51,7 +51,7 @@ function writtenText(e: SheetEdit): string {
   const f = e.from;
   switch (e.kind) {
     case "set":
-      return `${e.at} ${f.before === "" ? "(empty)" : shortText(f.before.split(" → ")[0] ?? "")} → ${f.after === "" ? "(empty)" : shortText(f.after.split(" → ")[0] ?? "")}`;
+      return `${e.at} ${e.under !== undefined ? `(new ${e.under.axis === "rows" ? "row" : "column"})` : f.before === "" ? "(empty)" : shortText(f.before.split(" → ")[0] ?? "")} → ${f.after === "" ? "(empty)" : shortText(f.after.split(" → ")[0] ?? "")}`;
     case "fill":
       return `${e.range} filled with ${e.formula}`;
     case "note":
