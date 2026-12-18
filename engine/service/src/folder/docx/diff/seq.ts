@@ -187,6 +187,7 @@ export function checkAnchors(view: BaseView, seq: Seq, out: Sink): void {
  * list are the new line's, as for any new line.
  */
 function unmovable(b: ProjectedBlock, line: Anchored): string | null {
+  if (b.kind === "row") return "a row moves only among its own table's rows";
   if (line.kind !== "block" || !("text" in b) || b.inCell !== null) return "it is not a paragraph";
   if (b.kind !== "paragraph" && b.kind !== "list_item" && b.kind !== "heading")
     return "it is not a paragraph";
@@ -305,6 +306,22 @@ function movedTables(
   return out;
 }
 
+/**
+ * A row line moved among its own table's lines, which a new row like it at its place and the old row deleted rebuild
+ * (diff/row-new.ts): the nearest line above it that keeps its block is its table's or one of its rows.
+ */
+function rowStays(seq: Seq, k: number, b: BaseEntry): boolean {
+  if (b.block.kind !== "row" || seq.entries[k]?.line.kind !== "row") return false;
+  const table = b.block.table;
+  for (let j = k - 1; j >= 0; j--) {
+    const x = seq.entries[j];
+    if (x === undefined || (x.base === null && x.line.kind === "row")) continue;
+    const a = x.base?.block;
+    return a !== undefined && (a.anchor === table || (a.kind === "row" && a.table === table));
+  }
+  return false;
+}
+
 /** The spine check: blocks off the longest run in order moved, rebuilt as a delete and an insert, or refused. */
 export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
   const pairs = seq.entries
@@ -335,7 +352,7 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
       return;
     }
     const b = e.base;
-    const why = rebuildable(view, e);
+    const why = rowStays(seq, k, b) ? null : rebuildable(view, e);
     if (why === null) {
       e.base = null;
       e.moved = true;

@@ -1,15 +1,17 @@
 // A new row line in a table the document has: a new row at its place, each cell's paragraphs written as a new row's
-// are (cell-made.ts).
+// are (cell-made.ts). A row line moved within its table is a new row like its own row (seq.ts checkSpine), whose
+// further paragraphs copy the old ones; the old row is deleted after the copies.
+import type { RowBlock } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { rowsOfTable } from "../plan/ops.ts";
 import type { BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
-import type { PartRef } from "./cell-form.ts";
+import { formKey, type PartRef } from "./cell-form.ts";
 import { madeFormats } from "./cell-made.ts";
 import type { Collect } from "./collect.ts";
 import { rowLike } from "./like.ts";
 import type { RowLine } from "./line.ts";
-import { cellsOf, firstsOf, newCells } from "./new-cells.ts";
+import { cellsOf, firstsOf, newCells, type MadePart } from "./new-cells.ts";
 import type { Entry } from "./seq.ts";
 
 /** A paragraph of the document a part names by its {anchor}: copied there. */
@@ -48,16 +50,23 @@ export function freshRow(
   const made = newCells(line, width, out, ctx.copies);
   if (made === null) return;
   const rows = rowsOfTable(view.base, table);
-  const likeId = rowLike(rows, index - 1);
+  const own = e.from?.block.kind === "row" ? (e.from.block as RowBlock) : null;
+  const was = own === null ? null : ((e.from?.line as RowLine | undefined) ?? null);
+  const likeId = own?.anchor ?? rowLike(rows, index - 1);
   const like = rows.find((r) => r.anchor === likeId);
+  // A moved row's paragraphs are its old ones, by place: its first copied whole by the row, where its form is kept.
+  const moved = (k: number, i: number, form: MadePart["form"]): AnchorId | null =>
+    i > 0 || formKey(form) === formKey(was?.forms?.[k]?.[0] ?? null)
+      ? (own?.cells[k]?.[i] ?? null)
+      : null;
   const formats = madeFormats(
     view,
     [made],
     {
       near: (_, k) => like?.cells[k]?.[0] ?? null,
       above: rowAbove(view, above),
-      source: (part) => {
-        const src = textAt(view, part.id);
+      source: (part, _, k, i) => {
+        const src = own === null ? textAt(view, part.id) : moved(k, i, part.form);
         if (src !== null) out.follows.push([src, line.at]);
         return src;
       },
@@ -72,6 +81,7 @@ export function freshRow(
     index,
     ...cellsOf(firstsOf(made)),
     ...(line.fills === undefined ? {} : { fills: line.fills }),
+    ...(own === null ? {} : { like: own.anchor }),
     ...(formats.length === 0 ? {} : { formats }),
   });
 }

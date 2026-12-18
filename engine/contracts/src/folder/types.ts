@@ -206,6 +206,8 @@ export type FolderChange =
       readonly fields?: readonly string[];
       /** A new row's cells' paragraphs' operations once it exists, as an insert's `formats` (plan/pending.ts). */
       readonly formats?: readonly DocOp[];
+      /** A moved row's own row, which the new row copies; absent: the nearest row above it, else below. */
+      readonly like?: AnchorId;
     }
   | {
       readonly c: "moved";

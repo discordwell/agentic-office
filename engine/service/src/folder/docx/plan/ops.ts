@@ -67,7 +67,7 @@ function rowsOps(
 ): DocOp[] {
   const rows = rowsOfTable(base, c.table);
   if (c.c === "rows") {
-    const like = rowLike(rows, c.index - 1);
+    const like = c.like ?? rowLike(rows, c.index - 1);
     const block = {
       cells: c.cells,
       ...(like === null ? {} : { like }),

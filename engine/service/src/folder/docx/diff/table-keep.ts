@@ -149,15 +149,16 @@ export function lastRowsKeep(
   ]);
   const own = pen.base;
   if (own === null) {
+    // A row moved within the table (its change's `like`) grows nothing: it keeps as its own row did.
     const row = made.find(
       (c): c is Extract<FolderChange, { c: "rows" | "column" }> =>
-        c.c === "rows" && c.at === pen.line.at,
+        c.c === "rows" && c.at === pen.line.at && c.like === undefined,
     );
     return row === undefined ? null : { table: run.table, blocks, ops: [], row };
   }
   const accepts = acceptsOwnRow(view, attach, blocks);
   if (view.tracked === true && !accepts) return null;
-  const grew = made.some((c) => c.c === "rows" && c.change === "added");
+  const grew = made.some((c) => c.c === "rows" && c.change === "added" && c.like === undefined);
   if (!grew && !accepts) return null;
   const line = head?.base?.block.kind === "table" ? head : undefined;
   const shown = line?.base?.line;

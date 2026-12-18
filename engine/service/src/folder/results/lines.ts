@@ -438,7 +438,8 @@ export function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLin
           k: "op",
           at: c.at,
           anchor: minted,
-          words: `new row of the table: "${c.cells.join(" | ")}"`,
+          // A moved row (its change's `like`) is written as this new row and its old one deleted.
+          words: `${c.like === undefined ? "new row of the table" : "row moved here, a new row like it"}: "${c.cells.join(" | ")}"`,
           landed: null,
         },
       ];

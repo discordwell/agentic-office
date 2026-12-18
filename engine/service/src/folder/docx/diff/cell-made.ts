@@ -19,6 +19,11 @@ export interface MadeAt {
 
 const isItem = (p: MadePart): boolean => p.typed !== null || p.form?.marker?.m === "item";
 
+const textOf = (view: BaseView, a: AnchorId | null) => {
+  const b = a === null ? undefined : view.base.blocks.get(a)?.block;
+  return b !== undefined && "text" in b ? b : null;
+};
+
 /** A part's form as the parts after it read it: a typed number makes it a numbered item. */
 const formOf = (p: MadePart): PartRef["form"] =>
   p.typed === null ? p.form : { ...(p.form ?? {}), marker: { m: "item", level: 1 } };
@@ -58,16 +63,21 @@ function cellOps(
         : made === null
           ? null
           : nearOf(view, made);
-    const plan = partPlan(view, {
-      form: part.form,
-      source,
-      self,
-      near,
-      made: i === 0,
-      before,
-      typed: part.typed,
-    });
-    if (source !== null) out.copied.add(source);
+    // A moved row's first paragraph the row's insert copies whole already, from its own row (row-new.ts).
+    const whole = i === 0 && source !== null && source === made;
+    const item = textOf(view, source)?.kind === "list_item" ? source : null;
+    const plan = whole
+      ? { like: null, copy: false, formats: [], joined: item }
+      : partPlan(view, {
+          form: part.form,
+          source,
+          self,
+          near,
+          made: i === 0,
+          before,
+          typed: part.typed,
+        });
+    if (source !== null && !whole) out.copied.add(source);
     for (const a of usedBy(plan)) out.copied.add(a);
     out.formats.push(...plan.formats);
     if (i > 0) blocks.push(blockOf(part, plan.like, plan.copy));
