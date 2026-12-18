@@ -106,7 +106,7 @@ export interface NarrowColumn {
   /** Text cells cut off by a filled neighbour. */
   readonly cut: number;
   readonly width: number;
-  /** The width that shows them all. */
+  /** The width that shows them all, past the widest a write makes (widthFor) too: always more than `width`. */
   readonly needs: number;
 }
 
@@ -140,7 +140,7 @@ export function narrowColumns(model: WorkbookModel, sheet: SheetModel): readonly
       cells: f.cells,
       cut: f.cut,
       width: columnWidth(sheet, col),
-      needs: widthFor(f.need),
+      needs: Math.ceil(f.need + MARGIN),
     }));
   book.set(sheet, out);
   return out;
