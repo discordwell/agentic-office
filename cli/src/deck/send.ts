@@ -25,7 +25,7 @@ export interface Sent {
 const INSTEAD: readonly (readonly [RegExp, string])[] = [
   [
     /marks it is given differ/u,
-    "a line's **…** and *…* are its words' bold and italic: keep them as they are on the words you keep",
+    "a line's **…** and *…* are its words' bold and italic: put them at a word's ends, and change them in one save and the words around them in the next",
   ],
   [
     /^outside_group_box/u,
@@ -61,10 +61,10 @@ function reasonOf(t: DeckTurn, tool: DeckTool, r: Refused): string {
     .join(" ")
     .replace(/\s+/gu, " ")
     .replace(/\bitem \d+ of the call\b/gu, "the line")
-    // The folder has no tool for marks; the save keeps them.
+    // A save sets the marks of whole words a line keeps at its start and end, not of one among changed words.
     .replace(
       /doc\.format changes the marks of words that stay/gu,
-      "a save sets no marks on words that stay",
+      "a save sets no marks on part of a word, nor on a word among words it changes",
     )
     // A typed call's input paths name nothing in the folder: the line is the input.
     .replace(/^invalid_input: \d+ problems? with the input\.\s*/u, "")

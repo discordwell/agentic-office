@@ -2,6 +2,7 @@
 // (delete row), a cell more or fewer in every row at one place (add or delete column).
 import { wordEdit, type CellNode, type RowNode } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
+import { withEmphasis } from "./emphasis.ts";
 
 interface TableCtx {
   readonly file: string;
@@ -90,9 +91,9 @@ function cellEdit(
 ): Change[] {
   const what = `{${anchor}}: ${beforeAfter(before, after)}`;
   if (!before.includes(PARA) && !after.includes(PARA))
-    return [
+    return withEmphasis(at, anchor, c.slide, [before, after], [
       change(at, what, "doc.edit", { anchor, ...wordEdit(before, after) }, [anchor], c.slide),
-    ];
+    ]);
   const [olds, news] = [before.split(PARA), after.split(PARA)];
   // An edit stays inside one paragraph, so a cell keeps its count of them.
   if (olds.length !== news.length) {

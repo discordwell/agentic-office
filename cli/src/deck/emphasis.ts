@@ -1,0 +1,114 @@
+// Bold and italic added to or taken from words a line keeps, the `**` and `*` it gains or loses on them, as
+// doc.format calls on the base's words. They go before the line's word edit, which then finds its kept words marked
+// as it gives them. The words kept are the line's head and tail that read as before.
+import type { InlineToken, Mark } from "@agentic-office/contracts";
+import { escapeAll, parseInline, tokensMatchText } from "@agentic-office/contracts/marks";
+import { change, q, type At, type Change } from "./change.ts";
+
+interface Units {
+  readonly text: string;
+  /** The marks each unit of the text shows: null for a tab, a line break or an atom. */
+  readonly marks: readonly (readonly Mark[] | null)[];
+}
+
+function unitsOf(line: string): Units {
+  const walk = (tokens: readonly InlineToken[]): (readonly Mark[] | null)[] =>
+    tokens.flatMap((t) => {
+      if (t.t === "link") return walk(t.children);
+      if (t.t === "text") return Array.from({ length: t.text.length }, () => t.marks);
+      return Array.from({ length: t.t === "atom" ? t.token.length : 1 }, () => null);
+    });
+  const tokens = parseInline(line).tokens;
+  return { text: tokensMatchText(tokens), marks: walk(tokens) };
+}
+
+interface Run {
+  readonly from: number;
+  to: number;
+  readonly on: boolean;
+}
+
+/** The runs of the base's kept units whose `mark` the line turns on or off, each with what it turns it to. */
+function runsOf(before: Units, after: Units, mark: Mark): Run[] {
+  const [a, z] = [before.text, after.text];
+  let head = 0;
+  while (head < a.length && head < z.length && a[head] === z[head]) head++;
+  let tail = 0;
+  while (tail < Math.min(a.length, z.length) - head && a.at(-1 - tail) === z.at(-1 - tail)) tail++;
+  const out: Run[] = [];
+  for (let k = 0; k < a.length; k++) {
+    const j = k < head ? k : k >= a.length - tail ? k + z.length - a.length : -1;
+    const was = before.marks[k];
+    const now = after.marks[j];
+    if (was == null || now == null || was.includes(mark) === now.includes(mark)) continue;
+    const last = out.at(-1);
+    if (last?.to === k && last.on === now.includes(mark)) last.to = k + 1;
+    else out.push({ from: k, to: k + 1, on: now.includes(mark) });
+  }
+  return out;
+}
+
+/** Where each occurrence of `words` starts in `text`, overlapping ones too, as a write's `expect` counts them. */
+function startsOf(text: string, words: string): number[] {
+  const out: number[] = [];
+  for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) out.push(at);
+  return out;
+}
+
+const WORD = { b: "bold", i: "italic" } as const;
+
+const LETTER = /[\p{L}\p{N}]/u;
+
+/** Whether a run starts or ends inside a word, which is a mark slipped by a letter more often than one meant. */
+const cuts = (text: string, r: Run): boolean =>
+  [r.from, r.to].some((k) => LETTER.test(text[k - 1] ?? "") && LETTER.test(text[k] ?? ""));
+
+/**
+ * The doc.format calls that turn the bold and italic of the kept words of `anchor`, a paragraph, a one-paragraph
+ * piece or a cell, from those its line `before` shows to those of `after`: none when no kept word's mark changes,
+ * or when a change starts or ends inside a word, which the line's word edit then refuses.
+ */
+function emphasisChanges(
+  at: At,
+  anchor: string,
+  slide: string,
+  [before, after]: readonly [string, string],
+): Change[] {
+  const [b, n] = [unitsOf(before), unitsOf(after)];
+  const runs = (["b", "i"] as const).flatMap((m) => runsOf(b, n, m).map((r) => ({ ...r, m })));
+  if (runs.some((r) => cuts(b.text, r))) return [];
+  return runs.map(({ from, to, on, m }) => {
+    const words = b.text.slice(from, to);
+    const starts = startsOf(b.text, words);
+    const op = {
+      action: "run",
+      anchor,
+      // A run of the whole line names no words: the paragraph is all of them.
+      ...(from === 0 && to === b.text.length ? {} : { expect: escapeAll(words), exact: true }),
+      ...(starts.length < 2 ? {} : { occurrence: starts.indexOf(from) + 1 }),
+      [WORD[m]]: on,
+      departure: true,
+    };
+    const what = `{${anchor}}: ${WORD[m]} ${on ? "set on" : "taken off"} ${q(words)}`;
+    return change(at, what, "doc.format", op, [anchor], slide);
+  });
+}
+
+/** A line's words and every mark of them but bold and italic. */
+const restOf = (line: string): string => {
+  const u = unitsOf(line);
+  return JSON.stringify([u.text, u.marks.map((m) => m?.filter((x) => x !== "b" && x !== "i"))]);
+};
+
+/** A line's changes: its kept words' bold and italic first, then `edits`, unless all else of the line is as before. */
+export function withEmphasis(
+  at: At,
+  anchor: string,
+  slide: string,
+  lines: readonly [string, string],
+  edits: readonly Change[],
+): Change[] {
+  const formats = emphasisChanges(at, anchor, slide, lines);
+  const same = restOf(lines[0]) === restOf(lines[1]);
+  return formats.length > 0 && same ? formats : [...formats, ...edits];
+}

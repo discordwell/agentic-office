@@ -10,6 +10,7 @@ import { colourChanges } from "./diff-colours.ts";
 import { boxChanges, type ParaBase } from "./diff-paras.ts";
 import { rowAdds } from "./diff-row.ts";
 import { tableChanges } from "./diff-table.ts";
+import { withEmphasis } from "./emphasis.ts";
 
 export interface PieceCtx {
   readonly file: string;
@@ -66,7 +67,7 @@ function ownWords(
         c.slide,
       ),
     ];
-  return [
+  return withEmphasis(at, a, c.slide, [was, now.text], [
     change(
       at,
       `{${a}}: ${beforeAfter(was, now.text)}`,
@@ -75,7 +76,7 @@ function ownWords(
       [a],
       c.slide,
     ),
-  ];
+  ]);
 }
 
 /** A box's change as deck.place calls: a move, a size, and a centring on the slide, each axis as the line writes it. */

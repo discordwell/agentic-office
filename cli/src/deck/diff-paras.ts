@@ -1,8 +1,9 @@
-// The paragraphs of one box, a piece's or the notes', compared with the base: changed words (doc.edit), a changed
-// indent (deck.bullets level), a line moved within the box or in from another (deck.bullets move), new lines
-// (doc.insert, one call a run of them) and lines gone from the whole folder (doc.delete).
+// The paragraphs of one box, a piece's or the notes', compared with the base: changed words (doc.edit) and marks
+// (doc.format), a changed indent (deck.bullets level), a line moved within the box or in from another (deck.bullets
+// move), new lines (doc.insert, one call a run of them) and lines gone from the whole folder (doc.delete).
 import { wordEdit, type ParaNode } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, type Change, type Problem } from "./change.ts";
+import { withEmphasis } from "./emphasis.ts";
 
 /** Where a paragraph sits in the base: its box, its slide, its words and level, and its place in the box. */
 export interface ParaBase {
@@ -78,14 +79,16 @@ function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, out: Change[]): void
   const at = { file: c.file, line: x.line };
   if (x.text !== b.text)
     out.push(
-      change(
-        at,
-        `{${a}}: ${beforeAfter(b.text, x.text)}`,
-        "doc.edit",
-        { anchor: a, ...wordEdit(b.text, x.text) },
-        [a],
-        c.slide,
-      ),
+      ...withEmphasis(at, a, c.slide, [b.text, x.text], [
+        change(
+          at,
+          `{${a}}: ${beforeAfter(b.text, x.text)}`,
+          "doc.edit",
+          { anchor: a, ...wordEdit(b.text, x.text) },
+          [a],
+          c.slide,
+        ),
+      ]),
     );
   // A level and a move run after the save's word edits, so they expect the words as the line leaves them.
   if (x.level !== b.level)

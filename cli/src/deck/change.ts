@@ -51,9 +51,10 @@ export const OPS_KEY: Readonly<Record<DeckTool, string | null>> = {
   "deck.chart": "ops",
 };
 
-/** The order a save sends its tools in: words first, slides and their new pieces last. */
+/** The order a save sends its tools in: kept words' marks, then words, and slides and their new pieces last. */
 export const TOOL_ORDER: readonly DeckTool[] = [
   "deck.style",
+  "doc.format",
   "doc.edit",
   "doc.delete",
   "deck.bullets",
