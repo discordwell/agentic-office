@@ -30,12 +30,12 @@ export type Left =
       readonly where: string;
       readonly noted: boolean;
     }
-  /** The copy does not hold a pending change or a comment of the file's as the file does. */
+  /** How many of the file's pending changes, as the folder lists them, and comments the copy does not hold as it does. */
   | {
-      readonly k: "taken_back";
+      readonly k: "lacks";
       readonly copy: number;
-      readonly what: string;
-      readonly where: string;
+      readonly changes: number;
+      readonly comments: number;
     }
   /** A change with something ao cannot carry across: a picture, link or container the copy added. */
   | { readonly k: "unsupported"; readonly change: ChangeSaid; readonly where: string }

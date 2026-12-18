@@ -35,8 +35,13 @@ function line(l: Left, copy: (k: number) => string): string {
       return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)} where the file's own pending change is: ${l.noted ? noted(l.change) : "left out, so neither is written over the other."}`;
     case "inside":
       return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)} ${l.other === null ? "around or inside the file's own pending change" : `where ${l.other.author} ${did(l.other)}`}: both are pending, the words typed inside the deletion. Accept one and reject the other.`;
-    case "taken_back":
-      return `${copy(l.copy)} does not hold ${l.what} in ${q(l.where)} as the file does: the file's stays.`;
+    case "lacks": {
+      const what = [
+        ...(l.changes === 0 ? [] : [`${l.changes} of the file's pending changes`]),
+        ...(l.comments === 0 ? [] : [`${l.comments} of its comments`]),
+      ];
+      return `${copy(l.copy)} does not hold ${what.join(" or ")} as the file does: they stay as the file has them.`;
+    }
     case "unsupported":
       return `In ${q(l.where)}, ${l.change.author}'s change (${did(l.change)}) holds a picture, link, note or field that ao does not carry from one file to another: not brought.`;
     case "format":

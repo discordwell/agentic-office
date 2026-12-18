@@ -2,6 +2,7 @@
 // (core/compare's aligner). A paragraph both hold alike in that view gives the copy's changes to it; one they hold
 // otherwise, or one only one side holds, was changed without tracking and is named, never guessed at.
 import { align } from "../compare/align.ts";
+import { revisionsOf } from "../revisions/registry/index.ts";
 import { isDeletion, type Atom, type Rev } from "./atoms.ts";
 import { rejectedKeys, rejectedText, type Body, type Group, type Unit } from "./blocks.ts";
 import { changesOf, type Change, type MoveOf } from "./changes.ts";
@@ -41,23 +42,30 @@ const lastMark = (g: Group): Rev | null => g.paras.at(-1)?.mark ?? null;
 const removes = (r: Rev | null): boolean =>
   r !== null && (r.kind === "del" || r.kind === "moveFrom");
 
-/** What the file's pending changes and comments the copy does not hold as the file does come to, in words. */
-function lostWords(lost: readonly Atom[]): string {
-  const chars = lost.filter((a) => a.k === "char" || a.k === "item" || a.k === "split");
-  const rev = chars.flatMap((a) => a.chain.flatMap((w) => (w.rev === null ? [] : [w.rev])))[0];
-  const words = chars.map((a) => (a.k === "char" ? a.ch : a.k === "item" ? a.key : "¶")).join("");
-  const comments = lost.filter(
-    (a) => a.k === "mark" && (a.kind === "start" || a.kind === "end" || a.kind === "ref"),
+/** The file's pending changes, by their w:ids, and its comments, that copies do not hold as the file does. */
+class Lacked {
+  readonly changes = new Set<string>();
+  readonly comments = new Set<string>();
+
+  add(lost: readonly Atom[]): void {
+    for (const a of lost) {
+      if (a.k === "mark" && (a.kind === "start" || a.kind === "end" || a.kind === "ref"))
+        this.comments.add(a.id ?? "");
+      if (a.k === "mark") continue;
+      for (const w of a.chain) if (w.rev !== null) this.changes.add(w.rev.id);
+      if (a.k === "split" && a.p.mark !== null) this.changes.add(a.p.mark.id);
+    }
+  }
+}
+
+/** One line for all a copy lacks: how many of the file's pending changes, as the folder lists them, and comments. */
+function lacks(file: Body, copy: number, lacked: Lacked): Left[] {
+  if (lacked.changes.size === 0 && lacked.comments.size === 0) return [];
+  const keyOf = new Map(
+    revisionsOf(file.doc).entries.flatMap((e) => e.elements.map((f) => [f.id, e.key] as const)),
   );
-  const parts = [
-    ...(words === ""
-      ? []
-      : [
-          `${rev === undefined ? "a" : `${rev.author}'s`} pending ${rev !== undefined && chars.some((a) => a.chain.some(isDeletion)) ? "deletion" : "change"} "${firstWords(words)}"`,
-        ]),
-    ...(comments.length === 0 ? [] : ["a comment's place"]),
-  ];
-  return parts.join(" and ");
+  const changes = new Set([...lacked.changes].map((id) => keyOf.get(id) ?? id)).size;
+  return [{ k: "lacks", copy, changes, comments: lacked.comments.size }];
 }
 
 const FORMAT = /<w:(?:rPrChange|pPrChange)\b[^>]*?\sw:author=(["'])([^"']*)\1/u;
@@ -100,6 +108,7 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
     }
     pairsOf.push(pairs);
     const taken = new Set(pairs.values());
+    const lacked = new Lacked();
     for (const u of texts) {
       const c = body.units[pairs.get(u.index) ?? -1];
       const fg = u.group;
@@ -133,7 +142,7 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
       if (removes(fm) && !removes(cm))
         lost.push({ k: "split", p: fg.paras.at(-1) as Group["paras"][number], chain: [] });
       if (lost.length > 0 || edits.struck.length > 0) excused.add(`${k}:${u.index}`);
-      if (lost.length > 0) left.push({ k: "taken_back", copy: k, what: lostWords(lost), where });
+      lacked.add(lost);
       const struck = edits.struck[0];
       if (struck !== undefined)
         left.push({
@@ -154,6 +163,7 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
       at.parts.push({ copy: k, edits, changes });
       units.set(u.index, at);
     }
+    left.push(...lacks(file, k, lacked));
     for (const c of body.units) {
       if (taken.has(c.index)) continue;
       if (c.cls === "text" && c.text.trim() !== "")
