@@ -13,7 +13,6 @@ export { maxPackageId, RevisionIds } from "./ids.ts";
 export { paragraphSplices, type ParagraphEdit } from "./paragraph.ts";
 export { acceptRevisions, decideRevisions, rejectRevisions, type Decided } from "./review.ts";
 export { moveParagraphs } from "./moves.ts";
-export { numberingChange, type NumberingRef } from "./numbering.ts";
 export {
   formattedRunProps,
   NOT_COPIED_LOOK,

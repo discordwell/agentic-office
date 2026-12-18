@@ -1,13 +1,12 @@
 // doc.format's writes as formatting revisions (ECMA-376 17.13.5): a paragraph's style, list membership and clearing
-// as one w:pPrChange, or numbering alone added as a w:numPr with a w:ins (numbering.ts); and run formatting, each run
-// of the span split at the span's ends with its text and properties as they were, the part inside given new
-// properties with a w:rPrChange that records the earlier ones (props.ts).
+// as one w:pPrChange, numbering alone included; and run formatting, each run of the span split at the span's ends with
+// its text and properties as they were, the part inside given new properties with a w:rPrChange that records the
+// earlier ones (props.ts).
 import type { TurnStamp } from "@agentic-office/types";
 import type { Named } from "../../wml/index.ts";
 import { child, children } from "../../wml/index.ts";
 import { elementRange, escapeAttribute } from "../../xml/index.ts";
 import type { RevisionIds } from "./ids.ts";
-import { numberingChange, type NumberingRef } from "./numbering.ts";
 import { withParagraph, type Inherited, type ParaSet } from "./para.ts";
 import { changeProperties, PROPERTIES, type PropertyWrite } from "./props.ts";
 import { wAt } from "./xml.ts";
@@ -22,7 +21,7 @@ export interface ParagraphFormat {
   /** The paragraph style's id. */
   readonly style?: string;
   readonly clear?: boolean;
-  readonly num?: NumberingRef | null;
+  readonly num?: { readonly numId: number; readonly ilvl: number } | null;
   /** The style the paragraph will have numbers it, so leaving the list writes numId 0. */
   readonly styleNumbers?: boolean;
   /** Its spacing, keep with next, alignment, border and fill. */
@@ -69,7 +68,10 @@ function withContextual(
   return at < 0 ? [...items, item] : [...items.slice(0, at), item, ...items.slice(at)];
 }
 
-/** Paragraph `p`'s properties as `f` sets them, as a tracked change, or a w:numPr with a w:ins for numbering alone. */
+/**
+ * Paragraph `p`'s properties as `f` sets them, as one w:pPrChange that records the earlier ones, or untracked on the
+ * author's own new paragraph (props.ts). Numbering alone too: Word's Accept All leaves a w:numPr's w:ins pending.
+ */
 export function paragraphFormat(
   n: Named,
   p: number,
@@ -86,20 +88,6 @@ export function paragraphFormat(
       : children(n, pPr).filter(
           (c) => !kept.includes(n.name[c] ?? "") && n.name[c] !== "w:pPrChange",
         );
-  const hasNum = props.some((c) => n.name[c] === "w:numPr");
-  const hasInd = props.some((c) => n.name[c] === "w:ind");
-  const pending = pPr >= 0 && child(n, pPr, "w:pPrChange") >= 0;
-  if (
-    f.style === undefined &&
-    f.clear !== true &&
-    f.props === undefined &&
-    f.num !== undefined &&
-    f.num !== null &&
-    !hasNum &&
-    !hasInd &&
-    !pending
-  )
-    return numberingChange(n, p, f.num, ids, stamp);
   let items = props.map((c) => ({ name: n.name[c] ?? "", xml: source(n, c) }));
   if (f.clear === true) items = items.filter((x) => KEPT_BY_CLEAR.has(x.name));
   if (f.style !== undefined) {
