@@ -29,8 +29,9 @@ export function columnWidth(sheet: SheetModel, col: number): number {
   return sheet.cols.get(col)?.size ?? sheet.defaultWidth;
 }
 
-/** The width a write gives a column whose widest value needs `need`. */
-export const widthFor = (need: number): number => Math.min(MAX_WIDTH, Math.ceil(need + MARGIN));
+/** The width a write gives a column whose widest value needs `need`, up to `most`. */
+export const widthFor = (need: number, most: number = MAX_WIDTH): number =>
+  Math.min(most, Math.ceil(need + MARGIN));
 
 const inMerge = (sheet: SheetModel, c: CellModel): boolean =>
   sheet.merges.some(

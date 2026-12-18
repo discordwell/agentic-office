@@ -1,6 +1,8 @@
 // Text a workbook save wrote that a filled neighbour cuts off. The folder's save widens no text column, since a
 // width nobody asked for changes the sheet's look; the receipt names the cells and the width that shows them whole,
-// and the model decides: widen the column in format.md, or wrap them.
+// which format.md's widths line sets up to Excel's widest column, and the model decides: widen the column, or wrap
+// them. Only text wider than that column is told to wrap alone.
+import { WIDEST_COLUMN } from "@agentic-office/contracts";
 import { cellNeed, cutOff, widthFor } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, columnNumber, parseA1 } from "@agentic-office/types";
@@ -47,7 +49,7 @@ export function cutLine(c: CutColumn): string {
   const named = c.rows.slice(0, NAMED).map((r) => `${letters}${r}`);
   const more = c.rows.length > NAMED ? ` and ${c.rows.length - NAMED} more` : "";
   const them = c.rows.length === 1 ? "it" : "them";
-  const width = widthFor(c.need);
+  const width = widthFor(c.need, WIDEST_COLUMN);
   const now = Math.round((c.sheet.cols.get(c.col)?.size ?? c.sheet.defaultWidth) * 100) / 100;
   const how =
     width >= c.need

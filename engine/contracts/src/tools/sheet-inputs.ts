@@ -285,7 +285,9 @@ const props = {
   align: opt(z.enum(["left", "center", "right"])),
   wrap: opt(z.boolean()),
 };
-const width = opt(z.union([z.number().min(1).max(255), z.literal("fit")]));
+/** The widest column a width target sets, in characters, as Excel's widest column. */
+export const WIDEST_COLUMN = 255;
+const width = opt(z.union([z.number().min(1).max(WIDEST_COLUMN), z.literal("fit")]));
 const table = opt(
   z.union([
     z.literal(true),
