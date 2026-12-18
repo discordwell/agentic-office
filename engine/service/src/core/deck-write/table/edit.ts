@@ -8,9 +8,8 @@ import { foldMap } from "@agentic-office/contracts/fold";
 import type { AnchorId, OpId, TableOp } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import type { PieceModel, SlideModel } from "../../pml/index.ts";
-import { A, descendants, kids } from "../../pml/xml.ts";
+import { A } from "../../pml/xml.ts";
 import { plainText } from "../../pieces/text.ts";
-import { childElements, elementRange, localName, tagName } from "../../xml/access.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 import { mismatch, pieceExpectOk, pieceLabels } from "../expect.ts";
 import { wrongUnit } from "../target.ts";
@@ -19,7 +18,7 @@ import type { DeckWork } from "../work.ts";
 import { cellXml } from "./cells.ts";
 import * as G from "./grid.ts";
 import { asDrawn, gridSized, type Fit, type Sized } from "./fit.ts";
-import { cellLookAt } from "./look.ts";
+import { gridOf, type Holder } from "./grid-read.ts";
 import { drawnWith } from "./measure.ts";
 import { footerTop } from "./rows.ts";
 import { frameOf } from "./rewrite.ts";
@@ -29,8 +28,6 @@ import { cellAtSize, declarationsAt } from "./text-size.ts";
 type Edit = Extract<TableOp, { op: "edit_table" }>;
 type Size = Extract<Edit, { edit: "size_columns" | "mark_header" | "size_text" }>;
 type Cell = Extract<Unit, { kind: "cell" }>;
-/** A table piece, or a cell of one: its slide, the table and the table's path. */
-type Holder = Pick<Cell, "slide" | "path" | "piece">;
 
 interface Held {
   readonly grid: G.Grid;
@@ -54,47 +51,6 @@ const HELD = new WeakMap<DeckWork, Map<AnchorId, Held>>();
 
 const fold = (s: string): string => foldMap(s).folded.replace(/\s+/gu, " ").trim().toLowerCase();
 const cellText = (u: Cell): string => u.body.body.paragraphs.map(plainText).join(" ");
-
-function gridOf(w: DeckWork, u: Holder, t: XmlTokens, a: string): G.Grid {
-  const table = u.piece.table;
-  const tbl = descendants(t, u.piece.src.token, "tbl", A)[0] ?? -1;
-  const rows = tbl < 0 ? [] : kids(t, tbl, "tr", A);
-  return {
-    widths: [...(table?.cols ?? [])],
-    rows: rows.map((tr, r) => {
-      const model = table?.rows[r];
-      const tcs = kids(t, tr, "tc", A);
-      const tail = childElements(t, tr)
-        .filter((c) => localName(tagName(t, c)) !== "tc")
-        .map((c) => {
-          const g = elementRange(t, c);
-          return t.source.slice(g.from, g.to);
-        })
-        .join("");
-      return {
-        open: `<${a}tr`,
-        h: model?.h ?? 0,
-        tail,
-        origin: r,
-        cells: tcs.map((tc, c): G.GridCell => {
-          const m = model?.cells[c];
-          const g = elementRange(t, tc);
-          return {
-            xml: t.source.slice(g.from, g.to),
-            text: m === undefined ? "" : m.text.paragraphs.map(plainText).join(" "),
-            origin: [r, c],
-            anchor: w.bound.anchorOf(u.slide.key, "cell", [...u.path, r, c]),
-            look: m === undefined ? null : cellLookAt(t, m),
-            gridSpan: m?.gridSpan ?? 1,
-            rowSpan: m?.rowSpan ?? 1,
-            hMerge: m?.hMerge ?? false,
-            vMerge: m?.vMerge ?? false,
-          };
-        }),
-      };
-    }),
-  };
-}
 
 function heldOf(w: DeckWork, u: Holder, index: number, id: OpId): Held | RefusalReason {
   const anchor = w.bound.anchorOf(u.slide.key, u.path.length > 1 ? "member" : "piece", u.path);
