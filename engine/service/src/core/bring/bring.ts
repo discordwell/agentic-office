@@ -18,6 +18,7 @@ import {
   type CopyFile,
   type Item,
   type Leave,
+  type Note,
 } from "./build.ts";
 import type { Change } from "./changes.ts";
 import { accepted } from "./check.ts";
@@ -46,13 +47,18 @@ function otherParts(file: OpenDocument, copies: readonly CopyFile[]): Left[] {
   });
 }
 
-/** The copies' changes in every unit resolved, and the clashes named; each named change's unit excused for its copy. */
+/**
+ * The copies' changes in every unit resolved, and the clashes named; each named change's unit excused for its copy,
+ * but where both changes are written (the check then holds each copy to its words), and the left-out changes whose
+ * words go in a comment.
+ */
 function resolved(
   units: ReadonlyMap<number, UnitIn>,
   excused: Set<string>,
-): { fates: Map<Change, Fate>; left: Left[] } {
+): { fates: Map<Change, Fate>; left: Left[]; notes: Note[] } {
   const fates = new Map<Change, Fate>();
   const left: Left[] = [];
+  const notes: Note[] = [];
   for (const u of units.values()) {
     const r = resolve(
       u.parts.flatMap((p) => p.changes),
@@ -65,11 +71,13 @@ function resolved(
         change: said(x.change),
         other: x.other === null ? null : said(x.other),
         where: firstWords(u.unit.text),
+        noted: x.noted !== null,
       });
-      excused.add(`${x.change.copy}:${u.unit.index}`);
+      if (x.noted !== null) notes.push({ change: x.change, at: x.noted });
+      if (x.k !== "inside") excused.add(`${x.change.copy}:${u.unit.index}`);
     }
   }
-  return { fates, left };
+  return { fates, left, notes };
 }
 
 function prepared(file: OpenDocument, copies: readonly CopyFile[]): Base {
@@ -84,7 +92,18 @@ function prepared(file: OpenDocument, copies: readonly CopyFile[]): Base {
   const p = paired(body, ins);
   const r = resolved(p.units, p.excused);
   const left = [...p.left, ...otherParts(file, copies), ...r.left];
-  return { file, copies, fileW, body, ins, p, left, fates: r.fates, excused: p.excused };
+  return {
+    file,
+    copies,
+    fileW,
+    body,
+    ins,
+    p,
+    left,
+    fates: r.fates,
+    excused: p.excused,
+    notes: r.notes,
+  };
 }
 
 const leaving = (leave: Leave, items: readonly Item[]): Leave => ({

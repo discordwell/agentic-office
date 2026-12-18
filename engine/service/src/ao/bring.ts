@@ -23,13 +23,17 @@ function line(l: Left, copy: (k: number) => string): string {
     case "same":
       return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) made the same change as ${l.other?.author ?? "another"}: brought once, under ${l.other?.author ?? "the first"}.`;
     case "beside":
+      if (l.change.deleted !== "" && l.other?.inserted === "")
+        return `In ${q(l.where)}, ${l.other.author} deleted ${q(l.change.deleted)} and ${l.change.author} replaced it with ${q(l.change.inserted)}: the deletion is pending under ${l.other.author}, the insertion beside it. Accept the deletion, and accept or reject the insertion.`;
       return l.change.deleted !== "" && l.other !== null
         ? `In ${q(l.where)}, ${l.other.author} and ${l.change.author} both replaced ${q(l.change.deleted)}, with ${q(l.other.inserted)} and ${q(l.change.inserted)}: both insertions are pending side by side, the deletion under ${l.other.author}. Accept one and reject the other.`
         : `In ${q(l.where)}, ${l.other?.author ?? "another"} typed ${q(l.other?.inserted ?? "")} and ${l.change.author} typed ${q(l.change.inserted)} at one place: both are pending side by side. Keep one or both.`;
     case "clash":
-      return `Clash in ${q(l.where)}: ${l.other?.author ?? "another"} ${l.other === null ? "changed it" : did(l.other)}, and ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)}. ${l.other?.author ?? "The first"}'s is brought; ${l.change.author}'s is left out: raise it in a comment if it matters.`;
+      return `Clash in ${q(l.where)}: ${l.other?.author ?? "another"} ${l.other === null ? "changed it" : did(l.other)}, and ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)}. ${l.other?.author ?? "The first"}'s is pending; ${l.noted ? noted(l.change) : `${l.change.author}'s is left out: raise it in a comment if it matters.`}`;
     case "pending":
-      return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)} where the file's own pending change is: left out, so neither is written over the other.`;
+      return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)} where the file's own pending change is: ${l.noted ? noted(l.change) : "left out, so neither is written over the other."}`;
+    case "inside":
+      return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)} ${l.other === null ? "around or inside the file's own pending change" : `where ${l.other.author} ${did(l.other)}`}: both are pending, the words typed inside the deletion. Accept one and reject the other.`;
     case "taken_back":
       return `${copy(l.copy)} does not hold ${l.what} in ${q(l.where)} as the file does: the file's stays.`;
     case "unsupported":
@@ -64,6 +68,10 @@ function line(l: Left, copy: (k: number) => string): string {
 }
 
 const who = (author: string): string => (author === "" ? "an author with no name" : author);
+
+/** Where a left-out change stands: its words in a comment under its author. */
+const noted = (c: ChangeSaid): string =>
+  `${who(c.author)}'s is their comment on those words, under their name and date, as a word holds one deletion.`;
 
 /** What the reviewer did, in a reader's words: who, where, and the words before and after. */
 function failed(f: Failed, copy: (k: number) => string): string {

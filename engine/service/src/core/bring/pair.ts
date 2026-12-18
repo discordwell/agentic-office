@@ -146,6 +146,7 @@ export function paired(file: Body, copies: readonly CopyIn[]): Paired {
           },
           other: null,
           where,
+          noted: false,
         });
       const changes = changesOf(k, u.index, edits, at.laid, mark, moveOf);
       const adds = edits.added.some((p) => p.length > 0);

@@ -123,33 +123,91 @@ export interface Merged {
   readonly failed: Set<Change>;
 }
 
-/** The group's atoms with every written change of the copies, and the deletion of its last mark if one is written. */
+/** A comment the merge writes on the words between two places: its start mark, and its end and reference marks. */
+export interface NoteMarks {
+  readonly id: string;
+  readonly from: number;
+  readonly to: number;
+  readonly start: Atom;
+  readonly end: readonly Atom[];
+}
+
+/** A written deletion of one character: its wrapper, and the copy and change it is of. */
+interface Del {
+  readonly wrap: Wrap;
+  readonly copy: number;
+  readonly change: Change;
+}
+
+const content = (a: Atom): boolean => a.k === "char" || a.k === "item";
+const struckIn = (a: Atom, by: Wrap): Atom => ({ ...a, chain: [...a.chain, by] });
+const freshIns = (a: Atom, copy: number): boolean =>
+  a.chain.some((w) => isInsertion(w) && w.key.startsWith(`${copy}|`));
+
+/** The file's own deletion on both sides of a place, as a new element of that revision; else undefined. */
+function fileDeletion(l: Atom | undefined, r: Atom | undefined): Wrap | undefined {
+  const [a, b] = [l?.chain.findLast(isDeletion), r?.chain.findLast(isDeletion)];
+  if (
+    a?.rev == null ||
+    b?.rev == null ||
+    a.rev.kind !== "del" ||
+    revWords(a.rev) !== revWords(b.rev)
+  )
+    return undefined;
+  return { name: a.name, open: "", close: a.close, key: `f|${a.key}`, rev: a.rev };
+}
+
+/**
+ * The group's atoms with every written change of the copies, and the deletion of its last mark if one is written. An
+ * insertion inside words another change deletes takes that deletion inside it (clash.ts "inside"): one of another
+ * copy, or the file's own where the inserting copy lacks it, as Word writes a deletion over another author's words.
+ */
 export function mergedAtoms(
   file: Laid,
   parts: readonly CopyPart[],
   fates: ReadonlyMap<Change, Fate>,
+  notes: readonly NoteMarks[] = [],
 ): Merged {
   const out: Atom[] = [];
   const failed = new Set<Change>();
-  let touched = false;
+  let touched = notes.length > 0;
   const n = file.r.length;
-  const delAt = (s: number): Wrap | undefined =>
-    parts.flatMap((part) => {
+  const delAt = (s: number): Del | undefined => {
+    for (const part of parts) {
       const w = part.edits.dels[s];
-      return w != null && fateOf(part, fates, w) === "whole" ? [newWrap(part.copy, w)] : [];
-    })[0];
+      const c = w == null ? undefined : part.changes.find((x) => x.wraps.has(w.key));
+      if (w != null && c !== undefined && fateOf(part, fates, w) === "whole")
+        return { wrap: newWrap(part.copy, w), copy: part.copy, change: c };
+    }
+    return undefined;
+  };
   const dels = file.r.map((_, s) => delAt(s));
+  const lacks = (copy: number, a: Atom | undefined): boolean =>
+    a !== undefined && parts.some((p) => p.copy === copy && p.edits.lost.includes(a));
+  const containers = (s: number): Wrap[] =>
+    context(file.r[s - 1], file.r[s]).filter((w) => w.rev === null);
   for (let s = 0; s <= n; s++) {
-    // A field's result between two characters one written deletion takes goes with them: the field goes whole.
+    for (const note of notes)
+      if (note.from === s) out.push({ ...note.start, chain: containers(s) });
+    // Between two characters one written deletion takes: a field's result goes with them, the field whole; an
+    // insertion of another copy, or the file's own one the deleting copy lacks, is struck inside its insertion.
     const around = dels[s - 1];
-    const struck = around !== undefined && dels[s]?.key === around.key ? around : undefined;
+    const struck = around !== undefined && dels[s]?.change === around.change ? around : undefined;
+    const filed = s > 0 && s < n ? fileDeletion(file.r[s - 1], file.r[s]) : undefined;
     const own = (file.slots[s] ?? []).map((a) =>
-      struck !== undefined && isResult(a) && !a.chain.some(isDeletion)
-        ? { ...a, chain: [...a.chain, struck] }
+      struck !== undefined &&
+      !a.chain.some(isDeletion) &&
+      (isResult(a) || (content(a) && a.chain.some(isInsertion) && lacks(struck.copy, a)))
+        ? struckIn(a, struck.wrap)
         : a,
     );
     const before = (g: number): Atom | undefined => (g > 0 ? own[g - 1] : file.r[s - 1]);
     const after = (g: number): Atom | undefined => (g < own.length ? own[g] : file.r[s]);
+    const inside = (m: Atom, copy: number): Atom => {
+      if (!content(m) || !freshIns(m, copy) || m.chain.some(isDeletion)) return m;
+      if (struck !== undefined && struck.copy !== copy) return struckIn(m, struck.wrap);
+      return filed !== undefined && lacks(copy, file.r[s]) ? struckIn(m, filed) : m;
+    };
     for (let g = 0; g <= own.length; g++) {
       const ctx = context(before(g), after(g));
       for (const part of parts)
@@ -160,17 +218,19 @@ export function mergedAtoms(
             const c = changeOf(p.atom, part);
             if (c !== undefined) failed.add(c);
           } else if (m !== "skip") {
-            out.push(m);
+            out.push(inside(m, part.copy));
             touched = true;
           }
         }
       if (g < own.length) out.push(own[g] as Atom);
     }
+    for (const note of notes)
+      if (note.to === s) out.push(...note.end.map((a) => ({ ...a, chain: containers(s) })));
     const r = file.r[s];
     if (r === undefined) continue;
     const del = dels[s];
     if (del !== undefined) touched = true;
-    out.push(del === undefined ? r : { ...r, chain: [...r.chain, del] });
+    out.push(del === undefined ? r : { ...r, chain: [...r.chain, del.wrap] });
   }
   const markDel =
     parts.flatMap((part) =>

@@ -96,15 +96,24 @@ export interface CommentWork {
   readonly orphans: { copy: number; from: CommentInfo }[];
 }
 
+/** A comment the bring writes itself: a left-out change's words, under that change's author and date. */
+export interface Made {
+  readonly id: string;
+  readonly author: string;
+  readonly date: string;
+  readonly text: string;
+}
+
 /**
- * The parts' work for the brought comments, given their new ids in the order the copies hold them, and the done
- * flags the copies set on the file's own comments.
+ * The parts' work for the brought comments, given their new ids in the order the copies hold them, the comments the
+ * bring makes, and the done flags the copies set on the file's own comments.
  */
 export function commentWork(
   fileDoc: OpenDocument,
   file: WDoc,
   copies: readonly CopyComments[],
   brought: readonly Brought[],
+  made: readonly Made[],
 ): CommentWork {
   const used = usedIds(fileDoc);
   const para = new HexIds(used.para, PARA_LIMIT);
@@ -145,6 +154,14 @@ export function commentWork(
       xml: written.xml,
     });
   }
+  for (const m of made)
+    added.push({
+      ...m,
+      paraId: para.next(`made:${m.id}`),
+      durableId: durable.next(`made:${m.id}`),
+      parent: null,
+      done: false,
+    });
   const marked: MarkedComment[] = [];
   for (const c of copies)
     for (const [copyId, fileId] of c.matched) {

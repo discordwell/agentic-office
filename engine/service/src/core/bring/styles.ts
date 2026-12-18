@@ -24,20 +24,24 @@ function stylesOf(doc: OpenDocument): Map<string, string> {
   return out;
 }
 
-/** The part edits that add, from the first copy that defines it, each style `xml` names that the file lacks. */
+/**
+ * The part edits that add, from the first copy that defines it, each style `xml` names that the file lacks; `own`:
+ * definitions the bring adds itself (the look of a comment it makes), which no copy's replaces.
+ */
 export function stylesBrought(
   file: OpenDocument,
   copies: readonly OpenDocument[],
   xml: readonly string[],
+  own: readonly Definition[] = [],
 ): PartText[] {
   const has = readDocument(file).sheet.byId;
   const wanted = [
     ...new Set(xml.flatMap((x) => [...x.matchAll(NAMED)].map((m) => m[2] ?? ""))),
   ].filter((id) => id !== "" && !has.has(id));
-  if (wanted.length === 0) return [];
+  if (wanted.length === 0 && own.length === 0) return [];
   const theirs = copies.map(stylesOf);
-  const defs: Definition[] = [];
-  const seen = new Set<string>();
+  const defs: Definition[] = [...own];
+  const seen = new Set<string>(own.flatMap((d) => (d.k === "style" ? [d.id] : [])));
   for (let id = wanted.pop(); id !== undefined; id = wanted.pop()) {
     if (seen.has(id) || has.has(id)) continue;
     seen.add(id);

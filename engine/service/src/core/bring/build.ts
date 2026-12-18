@@ -4,6 +4,7 @@
 // bring can merge again with one more thing left out (bring.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
 import { replaceParts } from "../opc/index.ts";
+import { commentLook, type CommentLook } from "../comments/look.ts";
 import { commentPartEdits } from "../comments/parts.ts";
 import { struckRanges } from "../comments/visible.ts";
 import { commentText } from "../projection/blocks.ts";
@@ -15,10 +16,10 @@ import type { Atom, Para, Rev } from "./atoms.ts";
 import { rowMarkOf, type Body } from "./blocks.ts";
 import type { Change } from "./changes.ts";
 import { checked } from "./check.ts";
-import type { Fate } from "./clash.ts";
+import type { Fate, Noted } from "./clash.ts";
 import { commentWork, type Brought, type CopyComments } from "./comments.ts";
 import { Writer } from "./emit.ts";
-import { mergedAtoms, type CopyPart } from "./merge.ts";
+import { mergedAtoms, type CopyPart, type NoteMarks } from "./merge.ts";
 import type { Moves } from "./moves.ts";
 import { firstWords, type CopyIn, type Paired, type UnitIn } from "./pair.ts";
 import type { ChangeSaid, Count, Left } from "./report.ts";
@@ -42,7 +43,19 @@ export interface Base {
   readonly left: readonly Left[];
   readonly fates: ReadonlyMap<Change, Fate>;
   readonly excused: ReadonlySet<string>;
+  /** The left-out changes of clashes whose words go in a comment, and where the comment sits (clash.ts). */
+  readonly notes: readonly Note[];
 }
+
+/** A left-out change whose words the merge writes as a comment under its own author and date. */
+export interface Note {
+  readonly change: Change;
+  readonly at: Noted;
+}
+
+/** What a left-out change did, as its comment says it: in the words a later save turns back into the change. */
+export const noteText = (c: Change): string =>
+  c.inserted === "" ? `Delete "${c.deleted}"` : `Replace "${c.deleted}" with "${c.inserted}"`;
 
 /** What the check has left out: changes, rows by their key (rows.ts), comments by "copy:id". */
 export interface Leave {
@@ -151,6 +164,36 @@ class Comments {
 
 const esc = (s: string): string => escapeAttribute(s, '"');
 
+/** A left-out change's comment marks: its start at `at.from`, its end and reference at `at.to`, as ao writes them. */
+function noteMarks(id: string, at: Noted, look: CommentLook): NoteMarks {
+  const mark = (kind: "start" | "end", el: string): Atom => ({
+    k: "mark",
+    kind,
+    id,
+    xml: `<w:${el} w:id="${id}"/>`,
+    run: null,
+    chain: [],
+  });
+  const rPr = look.ref === null ? "" : `<w:rPr><w:rStyle w:val="${esc(look.ref)}"/></w:rPr>`;
+  return {
+    id,
+    from: at.from,
+    to: at.to,
+    start: mark("start", "commentRangeStart"),
+    end: [
+      mark("end", "commentRangeEnd"),
+      {
+        k: "mark",
+        kind: "ref",
+        id,
+        xml: `<w:commentReference w:id="${id}"/>`,
+        run: { key: `note:${id}`, open: "<w:r>", rPr },
+        chain: [],
+      },
+    ],
+  };
+}
+
 /** The paragraph's properties with its mark deleted or moved away by `rev`, under `id`. */
 function withRemovedMark(pPr: string, rev: Rev, id: number): string {
   const el = rev.kind === "moveFrom" ? "w:moveFrom" : "w:del";
@@ -225,6 +268,14 @@ export function built(base: Base, leave: Leave): Built {
     ids,
     ins.map((c) => c.comments),
   );
+  const look = commentLook(file, base.fileW.sheet);
+  const made = base.notes.map((x) => ({ ...x, id: String(ids.next(null)) }));
+  const notesIn = new Map<number, NoteMarks[]>();
+  for (const x of made)
+    notesIn.set(x.change.unit, [
+      ...(notesIn.get(x.change.unit) ?? []),
+      noteMarks(x.id, x.at, look.look),
+    ]);
   // A move's range marks pair by w:name and close by w:id: both kept unique, one map per copy. A range is written
   // only with its move.
   const moved = new Map<string, number>();
@@ -318,6 +369,12 @@ export function built(base: Base, leave: Leave): Built {
     base.fileW,
     ins.map((c) => c.comments),
     kept.map((c) => c.b),
+    made.map((x) => ({
+      id: x.id,
+      author: x.change.author,
+      date: x.change.date,
+      text: noteText(x.change),
+    })),
   );
   comments.brought = new Set(
     work.added
@@ -361,9 +418,10 @@ export function built(base: Base, leave: Leave): Built {
   );
   const widenedIds = new Set<string>();
   for (const u of units) {
-    const m = mergedAtoms(u.laid, partsOf(u), fates);
+    const here = notesIn.get(u.unit.index) ?? [];
+    const m = mergedAtoms(u.laid, partsOf(u), fates, here);
     if (!m.touched) continue;
-    const w = widened(m.atoms, shown.keys());
+    const w = widened(m.atoms, [...shown.keys(), ...here.map((x) => x.id)]);
     for (const [id, words] of w.widened) {
       const b = shown.get(id);
       widenedIds.add(id);
@@ -406,12 +464,15 @@ export function built(base: Base, leave: Leave): Built {
   const parts =
     work.added.length + work.marked.length === 0
       ? []
-      : commentPartEdits(file, { added: work.added, marked: work.marked }, [body.part]);
+      : commentPartEdits(file, { added: work.added, marked: work.marked, look: look.look }, [
+          body.part,
+        ]);
   const named = [...splices.map((s) => s.text), ...work.added.map((a) => a.xml ?? "")];
   const styled = stylesBrought(
     file,
     copies.map((c) => c.doc),
     named,
+    made.length === 0 ? [] : look.defs,
   ).filter((s) => !parts.some((x) => x.part === s.part));
   const merged = replaceParts(file, [main, ...parts, ...styled]);
   if (!merged.ok) return result(null, [], "the merged file would not read as a Word file");

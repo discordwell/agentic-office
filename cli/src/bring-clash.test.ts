@@ -1,6 +1,6 @@
 // ao bring where copies meet: the same change in two copies is written once and the receipt names who else made it;
 // two reviewers' different words for the same words are both pending side by side, the deletion once; deletions
-// that overlap but differ write the first copy's and leave the other's out, both named; a change made without
+// that overlap but differ write the first copy's and the other's as a comment, both named; a change made without
 // tracking is named with both texts and left as the file has it; a change to the file's own pending change is left
 // out and named; a comment on words another copy deletes takes in the kept word before them, in ao's own form for a
 // comment on struck words, so that Word shows it, and the receipt says so; what the bring does not carry is named.
@@ -109,7 +109,7 @@ describe("ao bring, where copies meet", () => {
     expect(said.exit, said.text).toBe(0);
     expect(elements(mainXml(file), "del")).toEqual(["Isolde Varnham: in the rack "]);
     expect(said.text).toContain(
-      'Clash in "Oars are kept in the rack by the north wall.": Isolde Varnham deleted "in the rack ", and Tobin Oakhurst (Rules (Tobin).docx) deleted "rack by the north ". Isolde Varnham\'s is brought; Tobin Oakhurst\'s is left out',
+      'Clash in "Oars are kept in the rack by the north wall.": Isolde Varnham deleted "in the rack ", and Tobin Oakhurst (Rules (Tobin).docx) deleted "rack by the north ". Isolde Varnham\'s is pending; Tobin Oakhurst\'s is their comment on those words',
     );
   });
 

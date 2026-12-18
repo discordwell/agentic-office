@@ -19,12 +19,16 @@ export type Left =
     }
   /** A paragraph the copy lacks, or one only the copy has, with no tracked change saying so. */
   | { readonly k: "only_file" | "only_copy"; readonly copy: number; readonly text: string }
-  /** Two copies' changes, or a copy's and the file's own pending change: see clash.ts. */
+  /**
+   * Two copies' changes, or a copy's and the file's own pending change: see clash.ts. `noted`: the left-out change's
+   * words are a comment under its author and date on the words both change.
+   */
   | {
-      readonly k: "same" | "beside" | "clash" | "pending";
+      readonly k: "same" | "beside" | "clash" | "pending" | "inside";
       readonly change: ChangeSaid;
       readonly other: ChangeSaid | null;
       readonly where: string;
+      readonly noted: boolean;
     }
   /** The copy does not hold a pending change or a comment of the file's as the file does. */
   | {
