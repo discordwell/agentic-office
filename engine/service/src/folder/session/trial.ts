@@ -187,9 +187,12 @@ function problemOf(f: Lines, reason: RefusalReason, c: number): FolderProblem {
           : "anchor" in change
             ? change.anchor
             : change.table;
-  // A styles.md line names its style by a body paragraph, whose body line is no line to write there.
-  const instead =
-    (change?.c === "rows" && change.change === "added") || at?.file === STYLES_FILE
+  // A styles.md line names its style by a body paragraph, whose body line is no line to write there. A ↳ line that
+  // decides a change is put back pending, not to the line above it.
+  const review = change?.c === "format" && change.ops.every((o) => o.op === "review_revisions");
+  const instead = review
+    ? (wrote?.trim().replace(/^(↳ (?:your )?)(?:accept|reject) /u, "$1pending ") ?? null)
+    : (change?.c === "rows" && change.change === "added") || at?.file === STYLES_FILE
       ? null
       : baseLine(f.base, anchor);
   return coreProblem(reason, at, wrote, instead);

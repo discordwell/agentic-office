@@ -28,6 +28,7 @@ import {
   contentsShown,
   fileProperties,
   headingLevel,
+  listIndent,
   marksOf,
   paragraphStyleName,
   present,
@@ -97,6 +98,8 @@ export interface FolderSource {
   readonly paraLooks?: ReadonlyMap<AnchorId, readonly string[]>;
   /** Each table cell's own fill, upper-case hex, by the cell's anchor, where faces show; one with none is absent. */
   readonly cellFills?: ReadonlyMap<AnchorId, string>;
+  /** Each body list item's indent as look words, where faces show (core/projection/describe.ts listIndent). */
+  readonly listIndents?: ReadonlyMap<AnchorId, readonly string[]>;
   /** The body's lines that point at nothing, where faces show (pointing.ts). */
   readonly pointing?: readonly Pointing[];
   /** The body's fields over more than one paragraph, where faces show (pointing.ts). */
@@ -115,6 +118,13 @@ export interface FolderSource {
 
 const pt = (twips: number | undefined): number | undefined =>
   twips === undefined ? undefined : twips / 20;
+
+/** An indent in twips as look words: indent 35.45 pt · hanging 35.45 pt. */
+const indentWords = (twips: { readonly left?: number; readonly first?: number } | null): string[] =>
+  paraLookWords(
+    twips === null ? null : { left: pt(twips.left) ?? 0, first: pt(twips.first) ?? 0 },
+    [],
+  );
 
 /** A paragraph's own indent and tab stops as look words; none for a list item, whose list sets its indent. */
 function ownParaWords(n: Named, para: WPara): string[] {
@@ -268,6 +278,7 @@ export function folderSource(
   const inlines = new Map<AnchorId, readonly InlineToken[]>();
   const paraLooks = new Map<AnchorId, readonly string[]>();
   const cellFills = new Map<AnchorId, string>();
+  const listIndents = new Map<AnchorId, readonly string[]>();
   const cells = new Map<AnchorId, TextBlock>();
   const equations = new Map<AnchorId, (readonly EquationPart[] | null)[]>();
   let pointing: Pointing[] = [];
@@ -316,6 +327,8 @@ export function folderSource(
       if (shapes.length > 0) equations.set(b.anchor, shapes);
       const id = source.para.styleId ?? sheet.defaultParagraph;
       if (withFaces && b.inCell !== null) cells.set(b.anchor, ownCell(b, source.para, sheet));
+      if (withFaces && b.kind === "list_item" && b.inCell === null)
+        listIndents.set(b.anchor, indentWords(listIndent(view.wdoc, source.para, id)));
       const style = b.inCell === null ? styleLook(looks, sheet, b.style, id) : undefined;
       const face = withFaces ? faced(b, source.para, view.wdoc) : null;
       if (face !== null) {
@@ -362,6 +375,7 @@ export function folderSource(
           faces,
           paraLooks,
           cellFills,
+          listIndents,
           pointing,
           spans,
           copies,

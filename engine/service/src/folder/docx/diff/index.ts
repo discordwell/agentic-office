@@ -32,7 +32,7 @@ import type { TableKeep } from "./table-keep.ts";
 import { walkSeq } from "./walk.ts";
 
 export { likeness, RESTORE_AT, AMBIGUOUS_WITHIN } from "./repair.ts";
-export { blockText, lineText, rowText } from "./line.ts";
+export { blockContent, blockText, lineText, rowText } from "./line.ts";
 export { counted } from "./seq.ts";
 export { FACTS, tagOf } from "./block.ts";
 export { LIKE, withoutFaces } from "./faces.ts";

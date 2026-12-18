@@ -179,6 +179,7 @@ export function renderFolder(
   const spans = src.spans === undefined || src.spans.length === 0 ? {} : { spans: src.spans };
   const copies = src.copies === undefined || src.copies.length === 0 ? {} : { copies: src.copies };
   const equations = src.equations === undefined ? {} : { equations: src.equations };
+  const indents = src.listIndents === undefined ? {} : { listIndents: src.listIndents };
   return {
     files,
     base: {
@@ -189,6 +190,7 @@ export function renderFolder(
       ...spans,
       ...copies,
       ...equations,
+      ...indents,
     },
   };
 }

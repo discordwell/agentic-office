@@ -27,6 +27,7 @@ import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { END_LINE } from "../docx/parse/line.ts";
 import type { DecidedText } from "./decided.ts";
 import { coreFault } from "./problems.ts";
+import { KIND, readFault } from "./read-faults.ts";
 import {
   anchorsFor,
   faultAt,
@@ -249,16 +250,14 @@ function tagDiffers(wrote: BlockShown, now: BlockShown, style: Styles): string |
     // A face the line names may be its style's, which the rendering then leaves out: faces are the formats' to check.
     const written = unplaced(withoutFaces(wrote.meta));
     if (written.join("·") !== shown.join("·")) return tagRead(shown, written);
-    return JSON.stringify(wrote.marker) === JSON.stringify(now.marker)
-      ? null
-      : "the line's kind or level";
+    return JSON.stringify(wrote.marker) === JSON.stringify(now.marker) ? null : KIND;
   }
   if (factsIn(wrote.meta) !== factsIn(now.meta))
     return tagRead(
       now.meta.filter((m) => FACTS.has(m)),
       wrote.meta.filter((m) => FACTS.has(m)),
     );
-  return itemLevel(wrote) === itemLevel(now) ? null : "the line's kind or level";
+  return itemLevel(wrote) === itemLevel(now) ? null : KIND;
 }
 
 /** What differs between the agent's line and the rendering's, or null. `style`: the block's style, now and before. */
@@ -410,7 +409,10 @@ export function readsAsFolder(
           })
         : decidedDiffers(a, r, text, notes);
     const d = seen ?? refDiffers(a, r, o.refreshed);
-    if (d !== null) problems.push(coreFault(at, `readback: ${d} of {${r.anchor}}`, lineText(a)));
+    if (d !== null)
+      problems.push(
+        readFault(at, d, a, r, { lines, at: i, was: wasBy, indents: rendered.listIndents }),
+      );
     noteTaken(a, r, o.taken);
   }
   return problems;

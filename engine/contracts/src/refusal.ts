@@ -169,6 +169,8 @@ export type RefusalReason =
       readonly code: "core_fault";
       readonly guard: "effect_mismatch" | "post_write_check";
       readonly id: string;
+      /** A read-back's: what the line would read once saved, in the folder's words. */
+      readonly reads?: string;
     }
   | {
       /** `comment`: the words sent. `listed`: every comment listed under the block. */
@@ -368,6 +370,7 @@ const WordReasonSchema = z.discriminatedUnion("code", [
     code: z.literal("core_fault"),
     guard: z.enum(["effect_mismatch", "post_write_check"]),
     id: z.string(),
+    reads: opt(z.string()),
   }),
   z.strictObject({
     code: z.literal("comment_not_found"),

@@ -34,6 +34,7 @@ import { openPackage, savePackage } from "../../core/opc/index.ts";
 import { applyNumbered } from "../../core/ops/index.ts";
 import { rebase, targetsOf } from "../../core/rebase/index.ts";
 import { applyGroups, liveGroups } from "../../core/replay/index.ts";
+import { revisionsOf } from "../../core/revisions/registry/index.ts";
 import { parseInput, type WireSchema } from "../kernel/input.ts";
 import { findByText } from "./by-text.ts";
 import {
@@ -221,6 +222,8 @@ export function wordCore(deps: DocSessionDeps): WordCore {
       return { ok: true, state: fresh({ doc: opened.doc, anchors }) };
     },
     save: (state) => savePackage(state.doc.doc),
+    heldDates: (state, author) =>
+      revisionsOf(state.doc.doc).entries.flatMap((e) => (e.author === author ? [e.date] : [])),
     saved: (version, state) => deps.sidecar.putAnchorMap(version, state.doc.anchors),
     async reopen(next) {
       const reopened = openPackage(savePackage(next.doc.doc), deps.limits);

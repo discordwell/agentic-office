@@ -105,7 +105,12 @@ export async function draftOf<X extends Parts>(
   const from = carried?.version ?? head.version;
   const core = coreForName(s, name);
   const base = await openVersion(s, core, file, from);
-  const stamp = await s.deps.sidecar.allocateStamp(file, s.actor.author, s.deps.clock.now());
+  const stamp = await s.deps.sidecar.allocateStamp(
+    file,
+    s.actor.author,
+    s.deps.clock.now(),
+    core.heldDates?.(base, s.actor.author) ?? [],
+  );
   const proposal = await s.deps.sidecar.openProposal(s.session, s.turn, file, from, stamp);
   const draft = carried?.draft ?? (0 as DraftRev);
   const doc: Draft<X> = {

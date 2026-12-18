@@ -100,6 +100,8 @@ export interface FolderBase {
   readonly equations?: ReadonlyMap<AnchorId, readonly (readonly EquationPart[] | null)[]>;
   /** Which sections' first pages, and whether even pages, draw a header and footer of their own. */
   readonly ownPages?: OwnPages;
+  /** Each body list item's indent as look words, which its line does not show: the list sets it (ao). */
+  readonly listIndents?: ReadonlyMap<AnchorId, readonly string[]>;
 }
 /**
  * A cell paragraph's own form, as a block line's: the style tag of its [ ], a heading's or list item's marker, its

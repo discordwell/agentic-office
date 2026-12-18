@@ -3,9 +3,12 @@
 import {
   effectiveProps,
   headingLevel,
+  listLevel,
   styleLevel,
   styleNumbering,
+  styleParaProps,
   type ListCounter,
+  type ParaProps,
   type StyleSheet,
 } from "../styles/index.ts";
 import { attr, child, wVal, type Named, type WDoc, type WPara } from "../wml/index.ts";
@@ -31,6 +34,24 @@ function numberingOf(
     direct?.ilvl ??
     (own ? 0 : (style?.ilvl ?? styleLevel(wdoc.numbering, wdoc.sheet, numId, pStyle)));
   return { numId, ilvl };
+}
+
+/**
+ * A list item's indent in twentieths of a point, as Word lays it out: its own w:ind, else its list level's, else its
+ * style's; null for a paragraph in no list. `first`: its first line's, or minus its hanging indent.
+ */
+export function listIndent(
+  wdoc: WDoc,
+  p: WPara,
+  pStyle: string | null,
+): Pick<ParaProps, "left" | "first"> | null {
+  const num = numberingOf(wdoc, p, pStyle);
+  if (num === null) return null;
+  const level = listLevel(wdoc.numbering, wdoc.sheet, num.numId, num.ilvl)?.indent ?? {};
+  const style = styleParaProps(wdoc.sheet, pStyle);
+  const left = p.para.left ?? level.left ?? style.left;
+  const first = p.para.first ?? level.first ?? style.first;
+  return { ...(left === undefined ? {} : { left }), ...(first === undefined ? {} : { first }) };
 }
 
 /** The language of a paragraph's mark, which its list label is written in: its own, its style's, the defaults'. */

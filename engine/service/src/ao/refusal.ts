@@ -46,14 +46,26 @@ const CHECK: Readonly<Record<string, string>> = {
   "round_trip.anchor_lost": "its paragraph would not survive the file being saved and opened again",
 };
 const checked = (kind: string): string =>
-  `once written, ${CHECK[kind] ?? `the file fails the save's own check (${kind})`}; so this save held it back, with the lines that go in with it. Write the line another way, or alone in a save of its own; if it is held again, put it back as the file has it.`;
+  `once written, ${CHECK[kind] ?? `the file fails the save's own check (${kind})`}; so this save held it back, with the lines that go in with it: save it alone, after the rest; if it is held again, put it back as the file has it and tell the user.`;
+/** The read-back's words, its line as the save would leave it and why. */
+function readBack(r: Of<"core_fault">, back: string): string {
+  if (back === "joins the list")
+    return `once saved, this line would join the list beside it as ${r.reads ?? "one of its items"}: to keep a typed number out of the list, write the line with no - and no [like] of an item, and the items' indent as its own, as below.`;
+  const reads = r.reads ?? null;
+  const cut = reads !== null && reads.length > 72 ? `${reads.slice(0, 71).trimEnd()}…` : reads;
+  const read =
+    cut === null
+      ? "the folder would not read as you wrote it"
+      : `this line would read "${cut}", not as you wrote it`;
+  return `once saved, ${read} (${back}), which is the save's fault and not the line's: put the line back as the file has it, or take it out if it is new, and tell the user what the save could not write.`;
+}
 
 /** Each code a folder save can meet; null for one that is no fault: a line already as asked. */
 const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
   no_change: () => null,
   markup_in_text: (r) => MARKUP[r.found],
   invalid_input: (r) =>
-    `the save could not turn this line into a change of the document: ${r.issues.map((i) => `${i.problem}; it needs ${i.expected}`).join("; ")}. Write the line another way.`,
+    `the save could not turn this line into a change of the document: ${r.issues.map((i) => `${i.problem}; it needs ${i.expected}`).join("; ")}.`,
   overlaps_foreign_revision: (r) =>
     `it would rewrite a pending ${words(r.revision.kind)} by ${who(r.revision.author)} ("${r.revision.text}"), which stays theirs: accept or reject that change on its ↳ line first, or ${LEAVE}.`,
   unsafe_revision_shape: (r) =>
@@ -94,9 +106,11 @@ const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
       return `once saved, the line's tag would read ${tag}. Write the tag it would read, or put the line back as the file has it.`;
     // The writer's own fault, found by its check. The text names it, so a model does not split its lines to find it.
     return back === undefined
-      ? "the save's own check found the file would not match your folder once this line was written, a fault of the save and not of the line: save the other lines, then this one in a save of its own; if it is refused again, write it another way or put it back as the file has it."
-      : `once saved, ${back} would not read as you wrote it. Write the line another way, or put it back as the file has it.`;
+      ? "the save's own check found the file would not match your folder once this line was written, a fault of the save and not of the line: save the other lines, then this one in a save of its own; if it is refused again, put it back as the file has it and tell the user."
+      : readBack(r, back);
   },
+  own_revision: () =>
+    "the change it decides is one this same save writes, which a save cannot accept or reject: leave the ↳ line pending, and write the words you want in the line above.",
 };
 
 /** One sentence of why, then what to do, for a refusal on a line; null for a reason that is no fault (no_change). */
@@ -104,6 +118,6 @@ export function folderReason(r: RefusalReason): string | null {
   // The table is keyed by code, so each entry takes its own reason; TypeScript cannot follow the key to the entry.
   const said = SAID[r.code] as ((r: RefusalReason) => string | null) | undefined;
   return said === undefined
-    ? "the save could not write this line. Write it another way, or put it back as the file has it."
+    ? `the save could not write this line (${words(r.code)}): put it back as the file has it, and tell the user what it asked.`
     : said(r);
 }

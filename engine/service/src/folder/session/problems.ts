@@ -1,11 +1,7 @@
 // The problems the session finds itself, each one sentence the agent reads, with the line it came from and the line
 // to write where one fits. The diff's own problems are in folder/docx/diff.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type {
-  FolderProblem,
-  FolderProblemCode,
-  LineAt,
-} from "@agentic-office/contracts/folder";
+import type { FolderProblem, FolderProblemCode, LineAt } from "@agentic-office/contracts/folder";
 import { reasonLines } from "@agentic-office/contracts/results";
 import type { SaveFacts } from "../results/index.ts";
 
@@ -53,13 +49,24 @@ export const folderUnchanged = (): FolderProblem =>
 export const STOP_CLAIM =
   'end the turn with doc_save, outcome "declined", why "not_possible_with_tools", and in text what you tell the user';
 
-export function coreFault(at: LineAt | null, id: string, wrote: string | null): FolderProblem {
-  const reason: RefusalReason = { code: "core_fault", guard: "effect_mismatch", id };
+/** `reads`: the line as the save would leave it; `instead`: the line that works. */
+export function coreFault(
+  at: LineAt | null,
+  id: string,
+  wrote: string | null,
+  read: { readonly reads?: string; readonly instead?: string | null } = {},
+): FolderProblem {
+  const reason: RefusalReason = {
+    code: "core_fault",
+    guard: "effect_mismatch",
+    id,
+    ...(read.reads === undefined ? {} : { reads: read.reads }),
+  };
   return problem(
     "core",
     at,
     `The document would not read back as your folder (${id}). Nothing was saved: ${STOP_CLAIM}.`,
-    { reason, wrote },
+    { reason, wrote, instead: read.instead ?? null },
   );
 }
 

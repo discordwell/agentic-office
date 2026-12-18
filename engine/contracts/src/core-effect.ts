@@ -323,6 +323,8 @@ export interface FormatCore<State, Batch, Target extends string, F extends DocFo
   /** A version the door holds, with the identities the format keeps for it. */
   open(bytes: Uint8Array, version: VersionId, limits: OpenLimits): Promise<Opened<State>>;
   save(state: State): Uint8Array;
+  /** The dates the document's own tracked changes by `author` carry: a turn's stamp takes none of them. */
+  heldDates?(state: State, author: string): readonly string[];
   /** The draft as the turn's save writes it, when the format changes it there; null: as it is (a workbook). */
   closing?(view: DraftView<State, Target, F>): State | null;
   /** The door committed `state` as `version`. */

@@ -4,6 +4,7 @@
 // computed".
 import { attr, child, children, intAttr, wVal, type Named } from "../wml/names.ts";
 import { formatNumber } from "./formats.ts";
+import { readParaProps, type ParaProps } from "./para.ts";
 import type { StyleSheet } from "./styles.ts";
 
 export interface LevelDef {
@@ -14,6 +15,8 @@ export interface LevelDef {
   readonly legal: boolean;
   /** w:lvlRestart: the 1-based level whose use restarts this one, 0 for never; null restarts after any higher level. */
   readonly restart: number | null;
+  /** The level's own w:ind, which its items take where they set none. */
+  readonly indent: Pick<ParaProps, "left" | "first">;
 }
 interface NumDef {
   readonly abstract: string;
@@ -39,7 +42,9 @@ function readLevel(n: Named, lvl: number): LevelDef {
   };
   const legal = child(n, lvl, "w:isLgl");
   const restart = child(n, lvl, "w:lvlRestart");
+  const { left, first } = readParaProps(n, child(n, lvl, "w:pPr"));
   return {
+    indent: { ...(left === undefined ? {} : { left }), ...(first === undefined ? {} : { first }) },
     // 17.9.25: "If this element is omitted, the starting value shall be zero (0)."
     start: Number.parseInt(v("w:start") ?? "0", 10) || 0,
     restart: restart < 0 ? null : intAttr(n, restart, "w", "val"),
@@ -116,6 +121,19 @@ export function levelsOf(numbering: Numbering, sheet: StyleSheet, abstract: stri
     at = next;
   }
   return at;
+}
+
+/** Level `ilvl` of list `numId`: its level override's, else its definition's. */
+export function listLevel(
+  numbering: Numbering,
+  sheet: StyleSheet,
+  numId: number,
+  ilvl: number,
+): LevelDef | undefined {
+  const num = numbering.nums.get(numId);
+  if (num === undefined) return undefined;
+  const levels = numbering.abstracts.get(levelsOf(numbering, sheet, num.abstract));
+  return num.overrides.get(ilvl)?.level ?? levels?.get(ilvl);
 }
 
 /** True when list `numId` has level `ilvl`: in its definition, or in a level override of the list. */

@@ -153,14 +153,21 @@ export class SideStore implements AoSideStore {
 
   /**
    * Each command is a turn: a change the author made in an earlier one is the agent's own in this one, and so is any
-   * other change under the author's name, which a folder closed and opened again has no date of (byAuthor).
+   * other change under the author's name, which a folder closed and opened again has no date of (byAuthor). That
+   * folder's store starts empty, so the file's own dates (`held`) keep a SOURCE_DATE_EPOCH turn off an earlier one's.
    */
-  async allocateStamp(file: FileId, author: string, startedAt: Date): Promise<TurnStamp> {
+  async allocateStamp(
+    file: FileId,
+    author: string,
+    startedAt: Date,
+    held: readonly string[] = [],
+  ): Promise<TurnStamp> {
     const h = await this.#held;
     const used = (h.stamps[file] ??= []);
     const earlier = [...used];
+    const taken = new Set([...used, ...held]);
     let ms = Math.floor((this.#dated ?? startedAt).getTime() / 1000) * 1000;
-    while (used.includes(wDate(ms))) ms += 1000;
+    while (taken.has(wDate(ms))) ms += 1000;
     const date = wDate(ms);
     used.push(date);
     await this.#rows.save(h);

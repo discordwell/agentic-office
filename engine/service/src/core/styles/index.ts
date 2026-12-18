@@ -11,6 +11,7 @@ export { findStyle, type StyleLookup } from "./lookup.ts";
 export {
   hasLevel,
   levelsOf,
+  listLevel,
   ListCounter,
   NO_NUMBERING,
   readNumbering,
