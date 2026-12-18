@@ -12,34 +12,24 @@ interface Target {
 }
 
 /**
- * The box a table's line can write: its x and y. Its w goes as its widths (tableWidths). A text size, widths, width or
- * words the same save writes may give its rows another height, which the line shows after the save.
+ * The box a table's line can write: its x and y. Its w goes as its widths (tableWidths). Its h is its rows' height
+ * after the save, a text size, widths or words the same save writes included, which the line then shows (kept-line.ts).
  */
 export function tableBox(
   a: string,
   at: At,
   base: PieceNode,
-  now: PieceNode,
   box: InchBox,
   problems: Problem[],
 ): InchBox {
   if (base.box === null || base.rows.length === 0) return box;
-  const out = { ...box, w: base.box.w };
-  if (sameInch(base.box.h, box.h)) return out;
-  const h = base.box.h.toFixed(2);
-  const cells = (p: PieceNode): string => JSON.stringify(p.rows.map((r) => r.cells));
-  const regrown =
-    now.facts.join(" · ") !== base.facts.join(" · ") ||
-    cells(now) !== cells(base) ||
-    !sameInch(base.box.w, box.w);
-  const stays = regrown
-    ? "its h is its rows' height once this save's other changes are written, as its line then shows"
-    : `its h stays ${h}: write h ${h}`;
-  problems.push({
-    at,
-    why: `{${a}} is a table, drawn at its rows' own heights: a save moves a table and sets its widths, never its frame's height, so ${stays}`,
-  });
-  return { ...out, h: base.box.h };
+  const out = { ...box, w: base.box.w, h: base.box.h };
+  if (!sameInch(base.box.h, box.h))
+    problems.push({
+      at,
+      why: `{${a}} is a table, drawn at its rows' own heights: a save moves a table and sets its widths, never its frame's height, so its line now shows the h its rows take`,
+    });
+  return out;
 }
 
 const widthsOf = (p: PieceNode): string | undefined =>

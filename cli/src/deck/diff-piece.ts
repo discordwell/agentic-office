@@ -300,7 +300,7 @@ export function pieceChanges(
           a,
           at,
           base.box,
-          tableBox(a, at, base, now, now.box, problems),
+          tableBox(a, at, base, now.box, problems),
           /\bpicture\b/u.test(base.label),
         )
       : []),

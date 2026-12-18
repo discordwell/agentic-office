@@ -89,7 +89,7 @@ it("names a table's refused h by the height its rows take when the same save siz
   const second = await ao("save", file);
   expect({
     said: /text set to 10 pt/u.test(first.text),
-    refused: / never its frame's height, so its h is its rows' height once /u.test(first.text),
+    refused: / its frame's height, so its line now shows the h its rows take$/mu.test(first.text),
     stale: first.text.includes(`its h stays ${was}`),
     h: boxOf(kept)[3],
     second: second.text.split("\n")[0],
@@ -99,5 +99,28 @@ it("names a table's refused h by the height its rows take when the same save siz
     stale: false,
     h: after,
     second: expect.stringMatching(/^Nothing to save\b/u),
+  });
+});
+
+it("keeps a table's line at its rows' height when the h written alone is refused", async () => {
+  const file = written("Plum stacks.pptx", generatedDeck("briefing.6"));
+  await ao("open", file);
+  const table = / content · table \d+ × \d+ · /u;
+  const was = boxOf(lineOf(file, 4, table))[3] ?? "";
+  edit(file, 4, table, (l) => l.replace(` h ${was} `, " h 6.00 "));
+  const first = await ao("save", file);
+  const kept = lineOf(file, 4, table);
+  const second = await ao("save", file);
+  const closed = await ao("close", file);
+  expect({
+    first: first.text.split("\n")[0],
+    h: boxOf(kept)[3],
+    second: second.text.split("\n")[0],
+    closed: closed.exit,
+  }).toEqual({
+    first: "Not saved: no line of the folder was written to Plum stacks.pptx.",
+    h: was,
+    second: expect.stringMatching(/^Nothing to save\b/u),
+    closed: 0,
   });
 });

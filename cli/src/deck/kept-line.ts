@@ -2,7 +2,8 @@
 // table frame refit to its rows, a placeholder a layout change moved, a column's width a written fact set), so the
 // line kept is the fresh one with the agent's own edits on it: each box number, editable fact and the words take the
 // agent's where the agent changed them from the line the folder showed and the save did not, else the fresh line's.
-// The facts the folder only shows come from the fresh line. The only difference left is what the agent wrote.
+// The facts the folder only shows come from the fresh line, and so does a table's h, which no save writes. The only
+// difference left is what the agent wrote that a save can write.
 
 interface Parts {
   /** The indent, anchor and label: everything before the box. */
@@ -49,6 +50,9 @@ const kindOf = (fact: string): string | null =>
 const factOf = (p: Parts, kind: string): string | undefined =>
   p.facts.find((f) => kindOf(f) === kind);
 
+/** A table's line, whose h is its rows' height after the save: no line writes it, so it is the fresh line's. */
+const TABLE = /(?:\} | · )table \d+ × \d+$/u;
+
 /** The agent's where the agent changed it and the save did not; else the fresh one. */
 const pick = <T>(base: T, mine: T, fresh: T): T => (mine !== base && fresh === base ? mine : fresh);
 
@@ -82,7 +86,8 @@ function factsOf(base: Parts, mine: Parts, fresh: Parts): string[] {
 export function keptPieceLine(base: string | undefined, mine: string, fresh: string): string {
   const [b, m, f] = [partsOf(base ?? ""), partsOf(mine), partsOf(fresh)];
   if (b === null || m === null || f === null) return mine;
-  const box = (i: 0 | 1 | 2 | 3): string => pick(b.box[i], m.box[i], f.box[i]);
+  const box = (i: 0 | 1 | 2 | 3): string =>
+    i === 3 && TABLE.test(f.lead) ? f.box[3] : pick(b.box[i], m.box[i], f.box[i]);
   const facts = factsOf(b, m, f).map((x) => ` · ${x}`);
   const words = pick(b.words, m.words, f.words);
   return `${pick(b.lead, m.lead, f.lead)} · x ${box(0)} y ${box(1)} w ${box(2)} h ${box(3)}${facts.join("")}${words}`;
