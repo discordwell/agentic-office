@@ -1,13 +1,14 @@
 // A ↳ line read for what it names, whatever form the agent turned it to or whose words name its author (attach.ts).
 
 /**
- * A ↳ line as it was before the agent turned it: "accept …" and "reject …" read as "pending …"; "resolved #", and
- * "pending #" or "accept #" (a comment made a change), as "comment #".
+ * A ↳ line as it was before the agent turned it: "accept …", "reject …" and "comment …" (a change made its author's
+ * comment) read as "pending …"; "resolved #", and "pending #" or "accept #" (a comment made a change), as "comment #".
  */
 export const identity = (raw: string): string =>
   raw
     .replace(/^(resolved|pending|accept) #/u, "comment #")
     .replace(/^(accept|reject) /u, "pending ")
+    .replace(/^comment (?!#|on ")/u, "pending ")
     .replace(/^your (accept|reject) /u, "your pending ");
 
 /**

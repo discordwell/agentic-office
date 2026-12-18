@@ -45,10 +45,24 @@ export type TakeOutcome =
   | { readonly ok: true; readonly doc: OpenDocument; readonly taken: readonly Taken[] }
   | { readonly ok: false; readonly why: string };
 
+/** A change a comment says: words it deletes and types, and for an insertion alone the words it goes after or before. */
+interface Said {
+  readonly deleted: string;
+  readonly inserted: string;
+  readonly beside?: { readonly words: string; readonly before: boolean };
+}
+
 /** The change a comment's words say, or null. */
-export function saidChange(text: string): { deleted: string; inserted: string } | null {
+export function saidChange(text: string): Said | null {
   const r = /^Replace "([\s\S]+)" with "([\s\S]+)"$/u.exec(text);
   if (r !== null) return { deleted: r[1] ?? "", inserted: r[2] ?? "" };
+  const i = /^Insert "([\s\S]+)" (after|before) "([\s\S]+)"$/u.exec(text);
+  if (i !== null)
+    return {
+      deleted: "",
+      inserted: i[1] ?? "",
+      beside: { words: i[3] ?? "", before: i[2] === "before" },
+    };
   const d = /^Delete "([\s\S]+)"$/u.exec(text);
   return d === null ? null : { deleted: d[1] ?? "", inserted: "" };
 }
@@ -78,16 +92,28 @@ function rangeOf(
 const groupOf = (doc: OpenDocument, unit: number): Group | null =>
   bodyOf("file", doc, "f").units[unit]?.group ?? null;
 
-/** A group's words as Accept All leaves them, with the atoms of `x` read as `y`. */
-function acceptedWith(g: Group, x: ReadonlySet<Atom>, y: string): string {
+/**
+ * A group's words as Accept All leaves them, with the atoms of `x` read as `y`, or with no `x`, `y` after the atom
+ * `at` (before it with `before`).
+ */
+function acceptedWith(
+  g: Group,
+  x: ReadonlySet<Atom>,
+  y: string,
+  at: Atom,
+  before: boolean,
+): string {
   const atoms: Atom[] = [];
+  const typed = (a: Atom): Atom[] => [...y].map((ch) => ({ ...a, ch, chain: [] }) as Atom);
   let put = false;
   for (const a of g.atoms) {
+    if (x.size === 0 && before && a === at) atoms.push(...typed(a));
     if (!x.has(a)) atoms.push(a);
     else if (!put) {
       put = true;
-      for (const ch of y) atoms.push({ ...a, ch, chain: [] } as Atom);
+      atoms.push(...typed(a));
     }
+    if (x.size === 0 && !before && a === at) atoms.push(...typed(a));
   }
   return accepted({ ...g, atoms });
 }
@@ -95,7 +121,7 @@ function acceptedWith(g: Group, x: ReadonlySet<Atom>, y: string): string {
 function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: Taken } | string {
   const change = saidChange(ask.text);
   if (change === null)
-    return `the comment "${firstWords(ask.text)}" does not say a change: only one that reads Replace "..." with "..." or Delete "..." turns into one`;
+    return `the comment "${firstWords(ask.text)}" does not say a change: only one that reads Replace "..." with "...", Delete "..." or Insert "..." after "..." turns into one`;
   const wdoc = readDocument(doc);
   const all = [...wdoc.comments.values()];
   const mine = all.filter(
@@ -129,12 +155,15 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
   const { g, s, e } = again;
   const words = g.atoms.map((a, i) => ({ a, i })).filter(({ a, i }) => i > s && i < e && kept(a));
   const text = words.map(({ a }) => (a.k === "char" && !a.code ? a.ch : "\u0000")).join("");
-  const at = text.indexOf(change.deleted);
-  if (at < 0 || text.indexOf(change.deleted, at + 1) >= 0)
-    return `the words under ${ask.author}'s comment no longer read "${firstWords(change.deleted)}" once: write the change yourself, with --author`;
-  const x = words.slice(at, at + change.deleted.length);
-  const xs = new Set(x.map((w) => w.a));
-  const last = x.at(-1)?.a as Atom;
+  // The words it deletes, or for an insertion alone the words it goes beside.
+  const found = change.beside?.words ?? change.deleted;
+  const at = text.indexOf(found);
+  if (at < 0 || text.indexOf(found, at + 1) >= 0)
+    return `the words under ${ask.author}'s comment no longer read "${firstWords(found)}" once: write the change yourself, with --author`;
+  const x = words.slice(at, at + found.length);
+  const before = change.beside?.before === true;
+  const xs = new Set(change.beside === undefined ? x.map((w) => w.a) : []);
+  const last = (before ? x[0]?.a : x.at(-1)?.a) as Atom;
   const rev = (kind: "ins" | "del"): Wrap => ({
     name: `w:${kind}`,
     open: "",
@@ -160,9 +189,10 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
   const out: Atom[] = [];
   for (const a of g.atoms) {
     if (gone.has(a)) continue;
+    if (before && a === last) out.push(...typed());
     if (xs.has(a) && ask.mode === "pending") out.push({ ...a, chain: [...a.chain, rev("del")] });
     else if (!xs.has(a)) out.push(a);
-    if (a === last) out.push(...typed());
+    if (!before && a === last) out.push(...typed());
   }
   let id = maxPackageId(doc1);
   const writer = new Writer({ next: () => (id += 1) });
@@ -188,14 +218,15 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
   if (ask.mode === "pending" && !same(back, doc1))
     return "rejecting the change it would write does not give the file back";
   const now = groupOf(on, again.unit);
-  if (now === null || accepted(now) !== acceptedWith(g, xs, change.inserted))
+  if (now === null || accepted(now) !== acceptedWith(g, xs, change.inserted, last, before))
     return "the change it would write does not read as the comment says";
   return {
     doc: r.doc,
     taken: {
       ask,
       date: c.date,
-      ...change,
+      deleted: change.deleted,
+      inserted: change.inserted,
       where: firstWords(
         g.atoms
           .filter(kept)

@@ -105,6 +105,12 @@ function turned(view: BaseView, line: AttachLine, base: AttachEntry, nth: number
       "delete_comment",
       "A comment made into its change is saved on its own: this line stays as you turned it, and the next save makes the change.",
     );
+  // Another author's change made their comment is a save of its own too, as the comment is written under their name.
+  if (fact.k === "leave" && base.raw.startsWith("pending "))
+    return cannotBuild(
+      "add_comment",
+      "A pending change made into its author's comment is saved on its own: this line stays as you turned it, and the next save makes the comment.",
+    );
   const op =
     fact.k === "pending" && fact.verb !== "pending"
       ? reviewOp(view, base, nth, fact.verb)

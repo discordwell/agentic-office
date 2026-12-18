@@ -1,0 +1,110 @@
+// A clash left for the person to decide: turning another author's pending change's ↳ line from "pending" into
+// "comment" rejects the change and leaves their comment, under their own name and date, on the words in question,
+// saying the change as ao bring writes a clash's other side; turning that comment's "comment" back into "pending"
+// gives their change again. A deletion and the insertion beside it are one change, either line naming both. More than
+// one change goes in one save; beside other edits, the turned line is held. The bring's receipt and the guide say it.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { editBody, removeCopies } from "./testing/files.ts";
+import {
+  between,
+  caspian,
+  comments,
+  lineOf,
+  marks,
+  pondRules,
+  turn,
+  wenna,
+} from "./testing/pond.ts";
+import { mainXml } from "./testing/word.ts";
+
+afterEach(removeCopies);
+
+const WENNA = "Wenna Polglaze 2026-12-01T09:00:00Z";
+const wennas =
+  (words: string) =>
+  (l: string): boolean =>
+    new RegExp(`↳ pending (deletion|insertion) by Wenna Polglaze, [^:]*: "${words}"$`, "u").test(l);
+const hers = (l: string): boolean => /↳ comment #\d+ by Wenna Polglaze /u.test(l);
+
+describe("another author's pending change turned into a comment", () => {
+  it("is rejected and becomes their comment saying it, under their name and date; turned back, their change again", async () => {
+    const file = pondRules("Pond rules.docx");
+    const brought = await runAo(["bring", file, wenna(), caspian()], {});
+    expect(brought.exit, brought.text).toBe(0);
+    // One line of a replacement is the whole replacement.
+    turn(file, wennas("4,000"), "pending", "comment");
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    expect(marks(between(file, "The pond holds", "litres of water"))).toEqual([]);
+    expect(comments(file)).toContain(`${WENNA}: Replace "4,000" with "4,500"`);
+    expect(comments(file)).toContain(
+      'Caspian Threlfall 2026-12-02T10:30:00Z: Replace "about 4,000" with "nearly 5,000"',
+    );
+    expect(lineOf(file, "The pond holds")).toMatch(
+      /The pond holds about 4,000 litres of water\.$/u,
+    );
+    // Her other changes stay pending.
+    expect(marks(mainXml(file))).toContain(`del ${WENNA} " only"`);
+    turn(file, hers, "comment", "pending");
+    const back = await runAo(["save", file], {});
+    expect(back.exit, back.text).toBe(0);
+    expect(marks(between(file, "The pond holds", "litres of water"))).toEqual([
+      `del ${WENNA} "4,000"`,
+      `ins ${WENNA} "4,500"`,
+    ]);
+    expect(comments(file)).not.toContain(`${WENNA}: Replace "4,000" with "4,500"`);
+  });
+
+  it("takes more than one change in a save: a deletion alone and an insertion alone, said as Delete and Insert after", async () => {
+    const file = pondRules("Pond rules.docx");
+    expect((await runAo(["bring", file, wenna()], {})).exit).toBe(0);
+    turn(file, (l) => wennas(" only")(l) || wennas("wedding ")(l), "pending", "comment");
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    expect(comments(file)).toEqual(
+      expect.arrayContaining([
+        `${WENNA}: Delete " only"`,
+        `${WENNA}: Insert "wedding " after "a "`,
+      ]),
+    );
+    expect(marks(mainXml(file))).toEqual([`del ${WENNA} "4,000"`, `ins ${WENNA} "4,500"`]);
+    turn(file, hers, "comment", "pending");
+    expect((await runAo(["save", file], {})).exit).toBe(0);
+    expect(marks(between(file, "The bench by the gate", "gift."))).toEqual([
+      `ins ${WENNA} "wedding "`,
+    ]);
+    expect(marks(between(file, "The sluice", "warden."))).toEqual([`del ${WENNA} " only"`]);
+  });
+
+  it("beside another edit is held, and the other edit saved", async () => {
+    const file = pondRules("Pond rules.docx");
+    expect((await runAo(["bring", file, wenna()], {})).exit).toBe(0);
+    turn(file, wennas(" only"), "pending", "comment");
+    editBody(file, (ls) =>
+      ls.map((l) => l.replace("on the last Saturday", "on the first Saturday")),
+    );
+    const saved = await runAo(["save", file], {});
+    expect(saved.text).toContain(
+      "A pending change made into its author's comment is saved on its own",
+    );
+    expect(lineOf(file, "Volunteers meet")).toMatch(/on the first Saturday\.$/u);
+    expect(marks(between(file, "The sluice", "warden."))).toEqual([`del ${WENNA} " only"`]);
+  });
+});
+
+describe("a clash's receipt and the guide", () => {
+  it("say how to leave neither side pending, as well as how to take the comment's side", async () => {
+    const file = pondRules("Pond rules.docx");
+    const brought = await runAo(["bring", file, wenna(), caspian()], {});
+    expect(brought.text).toContain(
+      'To leave neither pending, turn Wenna Polglaze\'s ↳ line\'s "pending" into "comment" and save.',
+    );
+    const guide = readFileSync(join(`${file}.ao`, "README.md"), "utf8");
+    expect(guide).toMatch(
+      /turn its ↳ "comment" into "pending" to take it, the other's "pending" into "comment" for neither\./u,
+    );
+  });
+});

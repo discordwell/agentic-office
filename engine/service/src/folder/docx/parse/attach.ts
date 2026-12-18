@@ -25,6 +25,14 @@ export type AttachFact =
       readonly author: string | null;
       readonly text: string;
     }
+  /** Another author's pending change whose "pending" the agent turned into "comment": make it their comment. */
+  | {
+      readonly k: "leave";
+      readonly kind: string;
+      readonly author: string;
+      readonly date: string;
+      readonly text: string | null;
+    }
   /** A comment line whose "comment" the agent turned into "pending" or "accept": make the change it says. */
   | {
       readonly k: "take";
@@ -61,6 +69,16 @@ const FORMS: readonly (readonly [RegExp, (g: Groups) => AttachFact])[] = [
       author: g[3] ?? "",
       quote: g[4] ?? null,
       text: g[5] ?? "",
+    }),
+  ],
+  [
+    /^comment ((?!#|on ")\S.*?) by (.+), (\d{4}-\d{2}-\d{2}|no date)(?:: "([\s\S]*)")?$/u,
+    (g) => ({
+      k: "leave",
+      kind: g[1] ?? "",
+      author: g[2] ?? "",
+      date: g[3] ?? "",
+      text: g[4] ?? null,
     }),
   ],
   [
