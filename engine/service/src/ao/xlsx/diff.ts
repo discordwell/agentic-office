@@ -24,6 +24,7 @@ import { expectOf, type Collected, type SheetEdit } from "./edits.ts";
 import { factRefusal } from "./facts.ts";
 import { onFilterLine } from "./filter-line.ts";
 import { keyed, namesAdded, newKey, newLinesOf, onNewLine } from "./new-lines.ts";
+import { filledByLine, fillParts, rowLines } from "./own-values.ts";
 import { parseSheet, type Parsed } from "./parse.ts";
 import { cellKey, noteKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
@@ -101,7 +102,8 @@ function onRange(c: Ctx, p: Extract<Parsed, { kind: "range" }>): void {
   for (const col of columnsOf(p.area)) {
     const own = movedTo(formula, p.area, a1(col));
     const held = e === undefined ? grownFrom(c, col, own) : undefined;
-    for (const part of held === undefined ? [col] : beyond(col, held))
+    const parts = held === undefined ? [col] : beyond(col, held);
+    for (const part of parts.flatMap((a) => fillParts(c, a, p.key)))
       c.edits.push({
         kind: "fill",
         sheet: c.sheet,
@@ -148,6 +150,7 @@ function onRow(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
     // A cell the file names on its own line is that line's: a row line written before a save took the cell in
     // lacks it, and would empty it.
     if (c.named.has(cellKey(p.row, left + k))) continue;
+    if (filledByLine(c, p.row, left + k, p.cells[k] ?? "")) continue;
     setCell(c, p, cellKey(p.row, left + k), was[k] ?? "", p.cells[k] ?? "");
   }
 }
@@ -340,6 +343,7 @@ export function sheetEdits(
     rounded,
     seen: new Set(),
     ranges,
+    rows: rowLines(parsed, nl.fills),
     named: new Set(
       parsed.flatMap((p) => (p.kind === "cell" && !nl.fills.has(p.line) ? [p.key] : [])),
     ),

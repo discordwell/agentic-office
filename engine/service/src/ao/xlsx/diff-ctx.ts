@@ -24,6 +24,8 @@ export interface Ctx {
     readonly formula: string;
     readonly changed: boolean;
   }[];
+  /** The file's row lines now: each row's cells, from its block's left column. */
+  readonly rows: ReadonlyMap<number, readonly string[]>;
   /** The cells the file names on cell lines of their own. */
   readonly named: ReadonlySet<string>;
 }
