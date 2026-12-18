@@ -15,13 +15,16 @@ const propsLine = (text: string): string | undefined =>
   text.split("\n").find((l) => l.includes('"A. Writer"'));
 
 describe("the file's properties", () => {
-  it("are named in the guide as styles.md's to edit", async () => {
+  it("are named in the guide as styles.md's to edit, and styles.md says how on its first line", async () => {
     const file = wordFile("Report.docx", "<w:p><w:r><w:t>Body.</w:t></w:r></w:p>", undefined, "Old title");
     expect((await runAo(["open", file], {})).exit).toBe(0);
     const also = readFileSync(join(`${file}.ao`, "README.md"), "utf8")
       .split("\n")
       .find((l) => l.startsWith("Edit also: "));
     expect(also).toMatch(/styles\.md, [^·]*file properties/u);
+    expect(stylesOf(file).split("\n")[0]).toContain(
+      "the last line is the file's properties: change the words in its quotes, or empty them",
+    );
   });
 
   it("shows the title, author, last editor and company, and a save writes the new ones", async () => {

@@ -186,6 +186,10 @@ const LOOK_LINE =
 const LOOK_LINE_AO =
   "To change a style's look, edit its line: its font, size, bold and italic, as <font> N bold · colour RRGGBB · N pt before · N pt after · line N · keep with next · keep lines together · page break before · centered, right-aligned or justified · boxed, top rule, bottom rule or left bar, as top rule in RRGGBB · shaded RRGGBB";
 
+/** Said on the first line when the last one is the properties': a reader of style rows takes that line for a fact. */
+const PROPERTIES_HINT =
+  " · the last line is the file's properties: change the words in its quotes, or empty them";
+
 export function renderStyles(facts: StylesFacts): string {
   const body = facts.blocks.filter((b) => b.scope === "body");
   const texts = body.filter((b): b is TextBlock => "text" in b);
@@ -193,7 +197,7 @@ export function renderStyles(facts: StylesFacts): string {
   const hand = byHand(texts, facts);
   const props = facts.properties === undefined ? null : propertiesLine(facts.properties);
   return [
-    "Styles in use · a line with no [tag] has the style its marker gives",
+    `Styles in use · a line with no [tag] has the style its marker gives${props === null ? "" : PROPERTIES_HINT}`,
     facts.voice === "ao" ? LOOK_LINE_AO : LOOK_LINE,
     ...defaultRows(lines, facts),
     ...tagRows(lines, facts),
