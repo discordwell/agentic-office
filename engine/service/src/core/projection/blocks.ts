@@ -11,7 +11,7 @@ import type {
 import type { AnchorId, CommentKey, ToolActor } from "@agentic-office/types";
 import type { BoundStory } from "../anchors/bind.ts";
 import { styleMarksOf } from "../marks/index.ts";
-import { paneChanges } from "../revisions/registry/index.ts";
+import { moveParts, paneChanges } from "../revisions/registry/index.ts";
 import type { WDoc } from "../wml/index.ts";
 import { struckRanges } from "../comments/visible.ts";
 import type { LeftOutRow, ViewText } from "./model.ts";
@@ -71,14 +71,19 @@ const yours = (p: RawPending, viewer: ToolActor): PendingChange => ({
   yours: p.author === viewer.author,
 });
 
-/** A text block's pending changes, each that is part of another's tracked change naming it, as Word's pane does. */
+/**
+ * A text block's pending changes, each that is part of another's tracked change naming it, as Word's pane does; a
+ * move once, at its words where they land.
+ */
 function pendingOf(body: ViewText, viewer: ToolActor, wdoc: WDoc): PendingChange[] {
   const changes = paneChanges(wdoc);
-  return body.pending.map((p) => {
+  const parts = moveParts(wdoc);
+  return body.pending.flatMap((p) => {
+    if (parts.has(p.key)) return [];
     const change = changes.get(p.key);
-    return change === undefined || change === p.key
-      ? yours(p, viewer)
-      : { ...yours(p, viewer), change };
+    return [
+      change === undefined || change === p.key ? yours(p, viewer) : { ...yours(p, viewer), change },
+    ];
   });
 }
 

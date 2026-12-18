@@ -143,6 +143,28 @@ export function paneChanges(wdoc: WDoc): ReadonlyMap<RevisionKey, RevisionKey> {
   return out;
 }
 
+const halvesCache = new WeakMap<WDoc, ReadonlySet<RevisionKey>>();
+
+/**
+ * The keys of a move's parts that no line lists: Word's pane shows a move once, so it is listed once, at its moved
+ * words where they land, and a decision of that line decides the whole move, which the registry keeps one entry.
+ */
+export function moveParts(wdoc: WDoc): ReadonlySet<RevisionKey> {
+  const hit = halvesCache.get(wdoc);
+  if (hit !== undefined) return hit;
+  const out = new Set<RevisionKey>();
+  for (const e of revisionsIn(wdoc).entries) {
+    if (e.kind !== "move" || e.also.length === 0) continue;
+    const to = e.elements.filter((f) => f.name === "w:moveTo");
+    const shown = to.find((f) => f.text !== "") ?? to[0];
+    // A line's key is its change's (projection/present.ts): a half's names its first half.
+    const keep = shown === undefined ? e.key : (`rev:${shown.change}` as RevisionKey);
+    for (const k of [e.key, ...e.also]) if (k !== keep) out.add(k);
+  }
+  halvesCache.set(wdoc, out);
+  return out;
+}
+
 /** How many tracked changes of `author` the document holds pending, counted as paneCount counts a turn's. */
 export function pendingChanges(doc: OpenDocument, author: string): number {
   const { wdoc } = viewOf(doc);

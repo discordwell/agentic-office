@@ -8,6 +8,6 @@ export {
   type RawRegistry,
   type Registry,
 } from "./registry.ts";
-export { paneChanges, paneCount, pendingChanges } from "./pane.ts";
+export { moveParts, paneChanges, paneCount, pendingChanges } from "./pane.ts";
 export { revisionText, type Found } from "./walk.ts";
 export { REMOVING, REVISION_ELEMENTS, RUN_LEVEL } from "./classify.ts";
