@@ -7,18 +7,22 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { editBody, removeCopies } from "./testing/files.ts";
+import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
 import {
   between,
   caspian,
   comments,
+  del,
+  ins,
   lineOf,
   marks,
+  p,
   pondRules,
+  r,
   turn,
   wenna,
 } from "./testing/pond.ts";
-import { mainXml } from "./testing/word.ts";
+import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -77,6 +81,52 @@ describe("another author's pending change turned into a comment", () => {
       `ins ${WENNA} "wedding "`,
     ]);
     expect(marks(between(file, "The sluice", "warden."))).toEqual([`del ${WENNA} " only"`]);
+  });
+
+  it("in a table cell is made their comment on the cell's words, and turned back, their change again", async () => {
+    const ROSE = 'w:author="Rosenwyn Trevail" w:date="2026-12-04T11:00:00Z"';
+    const cell = (para: string): string =>
+      `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para}</w:tc>`;
+    const row = (a: string, b: string): string => `<w:tr>${cell(p(r(a)))}${cell(b)}</w:tr>`;
+    const table =
+      '<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+      row("Item", p(r("Price"))) +
+      row("Fender", p(r("Each costs "), del(61, ROSE, "30"), ins(62, ROSE, "35"), r(" pounds"))) +
+      row("Boat hook", p(r("Sold"), del(63, ROSE, " only"), r(" at the hut"))) +
+      row("Bilge pump", p(r("Ask the "), ins(64, ROSE, "duty "), r("bosun"))) +
+      "</w:tbl>";
+    const file = wordFile("Chandlery.docx", `${p(r("Chandlery prices."))}${table}`);
+    const ROSENWYN = "Rosenwyn Trevail 2026-12-04T11:00:00Z";
+    const roses = (l: string): boolean =>
+      /↳ pending (deletion|insertion) by Rosenwyn Trevail, [^:]*: "(30|duty | only)"$/u.test(l);
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    turn(file, roses, "pending", "comment");
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    expect({ marks: marks(mainXml(file)), comments: comments(file).sort() }).toEqual({
+      marks: [],
+      comments: [
+        `${ROSENWYN}: Delete " only"`,
+        `${ROSENWYN}: Insert "duty " after "the "`,
+        `${ROSENWYN}: Replace "30" with "35"`,
+      ],
+    });
+    expect(lineOf(file, "Fender")).toMatch(/\| Fender \| Each costs 30 pounds \|$/u);
+    expect(bodyLines(file)).toContain(
+      '  ↳ comment #1 by Rosenwyn Trevail on "30": Replace "30" with "35"',
+    );
+    turn(file, (l) => /↳ comment #\d+ by Rosenwyn Trevail /u.test(l), "comment", "pending");
+    const back = await runAo(["save", file], {});
+    expect(back.exit, back.text).toBe(0);
+    expect({ marks: marks(mainXml(file)), comments: comments(file) }).toEqual({
+      marks: [
+        `del ${ROSENWYN} "30"`,
+        `ins ${ROSENWYN} "35"`,
+        `del ${ROSENWYN} " only"`,
+        `ins ${ROSENWYN} "duty "`,
+      ],
+      comments: [],
+    });
   });
 
   it("beside another edit is held, and the other edit saved", async () => {
