@@ -154,7 +154,7 @@ export function phase5(
   notes: SheetReceiptNote[],
 ): Phase5 | LineOpsOutcome {
   const styles = new StyleWriter(book.doc, book.model);
-  const { cells: made, between } = newLineCells(book, blocks, styles);
+  const { cells: made, between } = newLineCells(book, blocks, styles, ctx.classes);
   const first = writeAll(
     book,
     made.map((m) => m.change),

@@ -1,19 +1,30 @@
 // Where a sheet's folder file reads a row a line: the rows of each data region the workbook engine finds
 // (core/regions), a table or a header over typed columns, joined where they share rows and widened to every column
-// those rows fill, so a row line holds its whole row. Each column's formula that two or more data rows share is
-// written once, as a range line, and its cells read `→ value`. Everything else is a cell a line.
+// those rows fill, so a row line holds its whole row. Each column's formula that two or more data rows in a row share
+// is written once for each such run of rows, as a range line, and its cells read `→ value`; a range line never covers
+// a cell that does not hold its formula. Everything else is a cell a line.
 import { regionsOf } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 
-/** A column's formula, shared by data rows of a block: its range line's rows and the formula of its first cell. */
+/** A column's formula, shared by data rows of a block: the runs of rows its range lines cover. */
 export interface ColumnFormula {
   readonly col: number;
-  readonly first: number;
-  readonly last: number;
-  readonly formula: string;
-  /** The R1C1 form the cells share, and the rows that hold it. */
+  /** Each run of two or more rows in a row that hold it, first and last. */
+  readonly runs: readonly (readonly [number, number])[];
+  /** The R1C1 form the cells share, and the rows of the runs. */
   readonly relative: string;
   readonly rows: ReadonlySet<number>;
+}
+
+/** The runs of two or more consecutive rows among `rows`, which are in order. */
+function runsOf(rows: readonly number[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const row of rows) {
+    const last = out.at(-1);
+    if (last !== undefined && last[1] + 1 === row) last[1] = row;
+    else out.push([row, row]);
+  }
+  return out.filter(([a, z]) => z > a);
 }
 
 export interface Block {
@@ -62,7 +73,7 @@ function spansOf(sheet: SheetModel, model: WorkbookModel): Span[] {
   return spans;
 }
 
-/** The formula most data rows of the column share, when two or more do. */
+/** The formula most data rows of the column share, over the runs of two or more rows in a row that hold it. */
 function columnFormula(sheet: SheetModel, col: number, span: Span): ColumnFormula | null {
   const byForm = new Map<string, CellModel[]>();
   for (let row = span.data.first; row <= span.data.last; row++) {
@@ -76,18 +87,10 @@ function columnFormula(sheet: SheetModel, col: number, span: Span): ColumnFormul
     else cells.push(c);
   }
   const [relative, cells] = [...byForm].toSorted((a, b) => b[1].length - a[1].length)[0] ?? [];
-  const head = cells?.[0];
-  if (relative === undefined || cells === undefined || head === undefined || cells.length < 2)
-    return null;
-  const input = head.input;
-  return {
-    col,
-    first: head.at.row,
-    last: cells.at(-1)?.at.row ?? head.at.row,
-    formula: input.kind === "formula" ? input.text : "",
-    relative,
-    rows: new Set(cells.map((c) => c.at.row)),
-  };
+  const runs = runsOf((cells ?? []).map((c) => c.at.row));
+  if (relative === undefined || runs.length === 0) return null;
+  const rows = new Set(runs.flatMap(([a, z]) => Array.from({ length: z - a + 1 }, (_, k) => a + k)));
+  return { col, runs, relative, rows };
 }
 
 export const blockOf = (blocks: readonly Block[], row: number): Block | undefined =>

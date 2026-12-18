@@ -1,5 +1,5 @@
-// A block's range line stands for the cells that held its formula. A cell under it that showed a value of its own in
-// its row is not the line's: when the line changes, a cell that still shows its own value keeps it, and the receipt
+// A block's range lines stand for the cells that held its formula. A cell between them that showed a value of its own
+// in its row is not the lines': when the line changes, a cell that still shows its own value keeps it, and the receipt
 // names it with the formula to write for it; one the same save empties or writes `→` in takes the line's formula.
 import type { Area } from "@agentic-office/types";
 import { movedTo, rowCellText, same, within, type Ctx } from "./diff-ctx.ts";
@@ -17,14 +17,18 @@ const cellArea = (row: number, col: number): Area => ({
 const ownText = (text: string | null): text is string =>
   text !== null && text.trim() !== "" && !text.trimStart().startsWith("→");
 
-/** The text a cell under a range line of the layout showed of its own in its row, or null. */
+/**
+ * The text a cell showed of its own in its row, or null, where its column's range lines in the layout reach above and
+ * below it: the column formula's span, which a range line written over it again covers.
+ */
 export function ownAtLayout(base: SheetLayout, row: number, col: number): string | null {
   const text = rowCellText(base, row, col);
   if (!ownText(text)) return null;
-  const under = [...base.entries.values()].some(
-    (e) => e.kind === "range" && within(cellArea(row, col), e.area),
+  const areas = [...base.entries.values()].flatMap((e) =>
+    e.kind === "range" && e.column && e.area.left <= col && e.area.right >= col ? [e.area] : [],
   );
-  return under ? text : null;
+  const spans = areas.some((a) => a.top <= row) && areas.some((a) => a.bottom >= row);
+  return spans ? text : null;
 }
 
 /** The file's row lines by row: each one's cells, from its block's left column; not the lines an insert fills. */

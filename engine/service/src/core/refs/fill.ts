@@ -185,13 +185,14 @@ export function newLineCells(
   book: HolderBook,
   blocks: readonly Block[],
   styles: StyleWriter,
+  classes: boolean,
 ): { readonly cells: NewCell[]; readonly between: Between[] } {
   const out = new Map<string, NewCell>();
   const cols: Between[] = [];
   for (const b of blocks) {
     styled(book, b, styles, out);
     filled(book, b, out);
-    cols.push(...between(sheetOf(book, b), b, out));
+    cols.push(...between(sheetOf(book, b), b, out, classes));
     headed(book, b, out);
   }
   return { cells: [...out.values()], between: cols };

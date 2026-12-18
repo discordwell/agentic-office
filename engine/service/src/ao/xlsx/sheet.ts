@@ -101,15 +101,13 @@ function blockLines(o: Out, model: WorkbookModel, sheet: SheetModel, b: Block): 
   );
   const byCol = new Map(b.formulas.map((f) => [f.col, f] as const));
   const formulaLines = (): void => {
-    for (const f of b.formulas) {
-      const area = { top: f.first, left: f.col, bottom: f.last, right: f.col };
-      put(
-        o,
-        `${a1(area)}: ${escaped(f.formula)}`,
-        { kind: "range", area, formula: escaped(f.formula), column: true },
-        a1(area),
-      );
-    }
+    for (const f of b.formulas)
+      for (const [top, bottom] of f.runs) {
+        const area = { top, left: f.col, bottom, right: f.col };
+        const input = sheet.cells.get(top, f.col)?.input;
+        const formula = escaped(input?.kind === "formula" ? input.text : "");
+        put(o, `${a1(area)}: ${formula}`, { kind: "range", area, formula, column: true }, a1(area));
+      }
   };
   if (b.header === null) formulaLines();
   for (let row = b.top; row <= b.bottom; row++) {

@@ -70,7 +70,8 @@ function whatOf(before: WorkbookModel, after: WorkbookModel, c: HolderChange): s
   const into = region === null ? "" : `, in region ${areaText(region)}`;
   if (c.delta > 0) {
     if (first === 1) return `${now.name} ${span} inserted at the start${into}`;
-    const label = labelOfLine(after, now, c, first - 1);
+    // The line above as the base numbers it: a batch applies its changes from the bottom up, so none has moved it.
+    const label = labelOfLine(before, was, c, first - 1);
     const named = label === null ? "" : ` ("${label}")`;
     return `${now.name} ${span} inserted after ${one} ${lineWord(c, first - 1)}${named}${into}`;
   }
@@ -236,17 +237,18 @@ function withNoteText(before: WorkbookModel, removed: readonly string[]): string
 const BETWEEN = 8;
 
 /**
- * Each column of an insert's new rows between two formulas: "Sheet1!E5 takes the formula of E4 and E6", or "Sheet1!C5
- * left empty, as C4 and C6 hold different formulas".
+ * Each column of an insert's new rows between two formulas: "Sheet1!E5 takes the formula of E4 and E6", "Sheet1!O12
+ * takes the formula of O11, over its own row", or "Sheet1!C5 left empty, as C4 and C6 hold different formulas"; the
+ * cells that take one first.
  */
 function betweenFacts(after: WorkbookModel, cols: readonly Between[]): string[] {
-  const text = cols.map((b) => {
+  const text = cols.toSorted((x, y) => Number(y.took) - Number(x.took)).map((b) => {
     const name = after.sheets.find((x) => x.key === b.at.sheet)?.name ?? null;
     const area = { top: b.at.row, left: b.at.col, bottom: b.last, right: b.at.col };
     const [up, down] = [b.at.row - 1, b.last + 1].map((row) => `${columnLetters(b.at.col)}${row}`);
     const one = b.last === b.at.row;
-    if (b.took)
-      return `${formatA1(area, name)} ${one ? "takes" : "take"} the formula of ${up} and ${down}`;
+    const takes = `${formatA1(area, name)} ${one ? "takes" : "take"} the formula of ${up}`;
+    if (b.took) return b.ownRow ? `${takes}, over its own row` : `${takes} and ${down}`;
     const [a, z] = b.value === "above" ? ["value", "formula"] : ["formula", "value"];
     const why =
       b.value === null
