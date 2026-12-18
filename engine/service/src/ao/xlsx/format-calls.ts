@@ -11,11 +11,21 @@ interface Reach {
   readonly right: number;
 }
 
-/** A sheet's used rows and columns once the save's own cells and fills are in, which its looks follow. */
-function reachOf(model: WorkbookModel, sheet: string, edits: readonly SheetEdit[]): Reach {
+/**
+ * A sheet's used rows and columns once the save's own cells and fills are in, which its looks follow; with the lines
+ * its inserts add, for looks that go after them.
+ */
+function reachOf(
+  model: WorkbookModel,
+  sheet: string,
+  edits: readonly SheetEdit[],
+  late: boolean,
+): Reach {
   const used = model.sheets.find((s) => s.name === sheet)?.used;
   let [bottom, right] = [used?.bottom ?? 0, used?.right ?? 0];
   for (const e of edits) {
+    if (late && e.kind === "insert" && e.axis === "rows") bottom += e.count;
+    if (late && e.kind === "insert" && e.axis === "cols") right += e.count;
     const p = e.kind === "set" ? parseA1(e.at) : e.kind === "fill" ? parseA1(e.range) : null;
     if (p?.ok !== true) continue;
     [bottom, right] = [Math.max(bottom, p.range.bottom), Math.max(right, p.range.right)];
@@ -54,8 +64,9 @@ export function formatCalls(
   model: WorkbookModel,
   sheet: string,
   edits: readonly SheetEdit[],
+  late = false,
 ): Call[] {
-  const reach = reachOf(model, sheet, edits);
+  const reach = reachOf(model, sheet, edits, late);
   // A look line removed clears its range in calls of their own first: a call writes each cell once, and a narrower
   // line on part of that range sets it again.
   const looksOf = (clear: boolean): Item[] =>

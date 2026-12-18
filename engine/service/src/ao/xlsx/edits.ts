@@ -92,6 +92,8 @@ export type SheetEdit =
       readonly sheet: string;
       readonly target: FormatTargetInput;
       readonly from: From;
+      /** Its range names lines as the save's inserts leave the sheet: it goes once they are made (new-looks.ts). */
+      readonly late?: true;
     }
   /** One chart line: an add, an edit or a delete of sheet.chart, and its legend and labels laid on the op it parses to. */
   | {
@@ -131,6 +133,10 @@ export interface Problem {
 /** A new line's cell or note, which goes once the insert has made its line. */
 export const newLine = (e: SheetEdit): e is Extract<SheetEdit, { kind: "set" | "note" }> =>
   (e.kind === "set" || e.kind === "note") && e.under !== undefined;
+
+/** A new line's cell or note, or a look over lines an insert adds: each goes once the inserts are made. */
+export const goesLate = (e: SheetEdit): boolean =>
+  newLine(e) || (e.kind === "look" && e.late === true);
 
 /** A file's reading: the edits it asks for, the lines no save writes, and what the receipt says besides. */
 export interface Collected {

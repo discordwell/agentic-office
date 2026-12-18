@@ -20,6 +20,7 @@ import {
   formatCalls,
   item,
   lineOp,
+  goesLate,
   newLine,
   opNamed,
   withLooks,
@@ -168,7 +169,7 @@ export function callsOf(model: WorkbookModel, edits: readonly SheetEdit[]): Call
     ...formatCalls(
       model,
       sheet,
-      edits.filter((e) => e.kind !== "tab" && e.sheet === sheet && !newLine(e)),
+      edits.filter((e) => e.kind !== "tab" && e.sheet === sheet && !goesLate(e)),
     ),
     ...chunks(
       "sheet.chart",

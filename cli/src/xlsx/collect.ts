@@ -3,6 +3,7 @@
 import {
   bookEdits,
   chartsEdits,
+  lateLooks,
   looksEdits,
   roundedOf,
   sheetEdits,
@@ -81,7 +82,7 @@ export function collectEdits(
       why: `no sheet ${name}: add its line \`${name}\` to book.md to make it`,
     });
   return {
-    edits: edits.filter((e) => e.kind === "tab" || !orphans.has(e.sheet)),
+    edits: lateLooks(edits.filter((e) => e.kind === "tab" || !orphans.has(e.sheet))),
     problems,
     notes,
   };

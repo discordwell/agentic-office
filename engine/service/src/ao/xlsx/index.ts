@@ -14,13 +14,21 @@ export { chartsEdits } from "./diff-charts.ts";
 export { looksEdits } from "./diff-looks.ts";
 export { sheetEdits } from "./diff.ts";
 export { drawingsOf } from "./drawings.ts";
-export { newLine, type Collected, type From, type Problem, type SheetEdit } from "./edits.ts";
+export {
+  goesLate,
+  newLine,
+  type Collected,
+  type From,
+  type Problem,
+  type SheetEdit,
+} from "./edits.ts";
 export { factsAfter, type Facts } from "./facts-after.ts";
 export { fillWires } from "./fills.ts";
 export { formatCalls } from "./format-calls.ts";
 export { offListLines } from "./lists.ts";
 export { xlsxGuide } from "./guide.ts";
 export { newLineFormula, writtenAgain } from "./inserted.ts";
+export { lateLooks } from "./new-looks.ts";
 export { lineOp, opNamed } from "./line-ops.ts";
 export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
 export { parseSheet, type Parsed } from "./parse.ts";

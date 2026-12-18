@@ -1,9 +1,12 @@
 // A save's writes after its inserts: the formulas it wrote that name the lines it inserted, written again as written,
-// and the cells and notes of the new lines, written where the inserts made them, as one more core batch (whole.ts).
+// the cells and notes of the new lines, written where the inserts made them, and the looks over the lines they add,
+// as one more core batch (whole.ts).
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import {
   CELLS,
   chunks,
+  formatCalls,
+  goesLate,
   item,
   newLine,
   newLineFormula,
@@ -80,6 +83,30 @@ function newLines(
 }
 
 /**
+ * The looks over lines the inserts add, by their ranges as the inserts leave each sheet. One on a sheet whose insert
+ * was refused is refused for the same reason, as its range names lines the sheet does not have.
+ */
+function lateLooks(
+  model: WorkbookModel,
+  edits: readonly SheetEdit[],
+  sent: Sent,
+): Pick<Sent, "refused"> & { calls: Call[] } {
+  const inserts = sent.applied.flatMap((a) => a.edits).filter((x) => x.kind === "insert");
+  const refused: Sent["refused"][number][] = [];
+  const looks = new Map<string, SheetEdit[]>();
+  for (const e of edits) {
+    if (e.kind !== "look" || e.late !== true) continue;
+    const no = sent.refused.find((r) => r.edit.kind === "insert" && r.edit.sheet === e.sheet);
+    if (no !== undefined) refused.push({ edit: e, reason: no.reason });
+    else looks.set(e.sheet, [...(looks.get(e.sheet) ?? []), e]);
+  }
+  const calls = [...looks].flatMap(([sheet, xs]) =>
+    formatCalls(model, sheet, [...inserts.filter((x) => x.sheet === sheet), ...xs], true),
+  );
+  return { calls, refused };
+}
+
+/**
  * After the inserts, the formulas the save wrote that name the lines it inserted, written again as written; their
  * applied calls carry no edit of their own, so the receipt names each written line once, and says why. The cells and
  * notes of the new lines go then too, and the receipt names each.
@@ -96,15 +123,16 @@ export async function sendAgain(
     sent.applied.flatMap((a) => a.edits),
   );
   const fresh = newLines(model, edits, sent);
-  const calls = [...again.calls, ...fresh.calls];
+  const looks = lateLooks(model, edits, sent);
+  const calls = [...again.calls, ...fresh.calls, ...looks.calls];
   const draft = sent.applied.at(-1)?.result.draft.after;
-  const was = { ...sent, refused: [...sent.refused, ...fresh.refused] };
+  const was = { ...sent, refused: [...sent.refused, ...fresh.refused, ...looks.refused] };
   if (calls.length === 0 || draft === undefined) return was;
   const more = await sendWhole(t, file, draft, calls, ALWAYS);
   return {
     applied: [
       ...sent.applied,
-      ...more.sent.applied.map((a) => ({ edits: a.edits.filter(newLine), result: a.result })),
+      ...more.sent.applied.map((a) => ({ edits: a.edits.filter(goesLate), result: a.result })),
     ],
     refused: [...was.refused, ...more.sent.refused],
     said: [...sent.said, ...again.said],
