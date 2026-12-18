@@ -136,6 +136,8 @@ function expectations(before: BoundDoc, effect: OpEffect): Map<AnchorId, Expecte
       if (b !== undefined && anchor !== undefined)
         out.set(anchor, { k: "same", text: text(b), sig: signature(b), loose: false });
     });
+  // A made story is one empty paragraph.
+  for (const m of effect.made ?? []) out.set(m.anchor, { k: "inserted", text: key("") });
   for (const c of effect.changed) out.set(c.anchor, { k: "changed", text: key(c.after) });
   for (const i of effect.inserted) out.set(i.anchor, { k: "inserted", text: key(i.text) });
   const deleted = new Set(effect.deleted.map((d) => d.anchor));

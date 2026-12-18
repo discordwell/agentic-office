@@ -62,19 +62,25 @@ export function editLines(facts: EditFacts): string[] {
   );
   const top = Math.min(...levels);
   const ao = facts.voice === "ao";
-  const also = [
-    ...(facts.editedNotes === null ? [] : [`Edit also: notes.md, ${facts.editedNotes}`]),
+  // The other files the agent edits, on one line.
+  const others = [
+    ...(facts.editedNotes === null ? [] : [`notes.md, ${facts.editedNotes}`]),
     ...(facts.headersProtected === false
-      ? [`Edit also: header-footer.md, ${plural(facts.headerLines, "line")}`]
+      ? [
+          facts.headerLines === 0
+            ? "header-footer.md, empty: no section has a header or footer yet"
+            : `header-footer.md, ${plural(facts.headerLines, "line")}`,
+        ]
       : []),
     ...(facts.expressible.has("set_paragraph")
       ? [
           ao
-            ? "Edit also: styles.md, each style's spacing and look"
-            : "Edit also: styles.md, the spacing and look on a style's line, which all its paragraphs take",
+            ? "styles.md, each style's spacing and look"
+            : "styles.md, the spacing and look on a style's line, which all its paragraphs take",
         ]
       : []),
   ];
+  const also = others.length === 0 ? [] : [`Edit also: ${others.join(" · ")}`];
   const [only] = facts.body;
   if (facts.body.length === 1 && only !== undefined)
     return [`Edit: ${fileLine(only, top, false)}`, ...also];

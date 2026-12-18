@@ -106,6 +106,7 @@ function declareWrite(
   for (const i of effect.inserted) created.set(i.op, [...(created.get(i.op) ?? []), i.anchor]);
   for (const c of effect.copied ?? [])
     created.set(c.op, [...(created.get(c.op) ?? []), ...c.anchors]);
+  for (const m of effect.made ?? []) created.set(m.op, [...(created.get(m.op) ?? []), m.anchor]);
   return { ...after, declared, created, parts: new Set([...after.parts, ...effect.parts]) };
 }
 

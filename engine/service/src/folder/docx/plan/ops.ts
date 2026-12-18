@@ -117,6 +117,44 @@ function rowsOps(
   ];
 }
 
+/**
+ * A header or footer a section is given (diff/made.ts): set_section makes it, its paragraph "@k.0" (pending.ts) takes
+ * the first line's words, the other lines go in after it as "@k.0.N", and each line's formats follow, "@j" named so.
+ */
+function madeOps(
+  c: Extract<FolderChange, { c: "inserted" }>,
+  into: NonNullable<Extract<FolderChange, { c: "inserted" }>["into"]>,
+  index: number,
+): DocOp[] {
+  const self = `@${index}.0` as AnchorId;
+  const named = (j: number): AnchorId => (j === 0 ? self : (`${self}.${j - 1}` as AnchorId));
+  const [first, ...rest] = c.blocks;
+  const words = first?.text ?? "";
+  return [
+    { op: "set_section", anchor: into.section, make: [into.story] },
+    ...(words === ""
+      ? []
+      : [
+          {
+            op: "replace_text" as const,
+            anchor: self,
+            expect: "",
+            replace: words,
+            ...(first?.marks === undefined ? {} : { marks: first.marks }),
+            ...(first?.fields === undefined ? {} : { fields: first.fields }),
+          },
+        ]),
+    ...(rest.length === 0
+      ? []
+      : [{ op: "insert_blocks" as const, where: "after" as const, anchor: self, blocks: rest }]),
+    ...(c.formats ?? []).map((op) =>
+      "anchor" in op && /^@\d+$/u.test(op.anchor)
+        ? ({ ...op, anchor: named(Number(op.anchor.slice(1))) } as DocOp)
+        : op,
+    ),
+  ];
+}
+
 /** One change's operations, in the order its batches take them. `kept`: a new row written kept with the next. */
 export function opsOf(
   base: FolderBase,
@@ -144,6 +182,7 @@ export function opsOf(
       ];
     }
     case "inserted": {
+      if (c.into !== undefined) return madeOps(c, c.into, index);
       const anchor = c.after ?? c.before;
       if (anchor === null) return [];
       return [

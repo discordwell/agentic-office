@@ -11,9 +11,11 @@ import {
   diffFolder,
   readFolderFile,
   STYLES_FILE,
+  typedPages,
   type Places,
   type TableKeep,
 } from "../docx/diff/index.ts";
+import { HEADER_FOOTER_FILE } from "../docx/parse/file.ts";
 import type { DocFolder, DocSave, SessionState } from "./types.ts";
 
 export interface ReadDoc extends DocSave {
@@ -41,7 +43,12 @@ export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDo
     const fenced = !f.editable && f.writable !== true;
     if (fenced && now !== undefined && now.sha256 !== f.sha256) restore.push(f);
     const r = readFolderFile(f, text);
-    lines.set(f.path, r.lines);
+    // A typed page field reads as the field the save writes, its stored result in it (diff/copies.ts).
+    const paged =
+      f.path === HEADER_FOOTER_FILE && f.editable
+        ? typedPages(r.lines, readFolderFile(f, f.text).lines, d.base.pageCount ?? 1)
+        : r.lines;
+    lines.set(f.path, paged);
     if (f.editable) {
       parsed.push(...r.problems);
       noted.push(...r.notes);

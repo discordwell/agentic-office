@@ -27,6 +27,7 @@ export {
   evenAndOddPages,
   firstPageSections,
   followingReferences,
+  partsAt,
   tracksRevisions,
 } from "./sections.ts";
 export {

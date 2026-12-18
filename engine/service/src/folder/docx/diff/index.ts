@@ -43,6 +43,7 @@ export { keptStyles, STYLES_FILE } from "./styles.ts";
 export { Places, WHOLE } from "./places.ts";
 export type { TableKeep } from "./table-keep.ts";
 export { numberedLine, withoutTypedLabel } from "./lists.ts";
+export { typedPages } from "./copies.ts";
 
 export interface FolderDiff {
   readonly changes: readonly FolderChange[];

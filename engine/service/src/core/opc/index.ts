@@ -52,6 +52,7 @@ export {
   NEW_PROPERTY_PART,
   PROPERTY_AT,
   propertySplice,
+  storedPages,
   type FileProperty,
 } from "./properties.ts";
 export type { Relationship } from "./relationships.ts";

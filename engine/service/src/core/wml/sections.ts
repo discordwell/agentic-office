@@ -80,6 +80,33 @@ export function followingReferences(n: Named, rels: readonly Relationship[]): Se
   return out;
 }
 
+/**
+ * The header and footer parts section properties `sect` would draw of each kind, as "hdr first", whether or not its
+ * pages show that kind: its own, else the nearest section's before it (Same as Previous). `own`: the keys it names.
+ */
+export function partsAt(
+  n: Named,
+  rels: readonly Relationship[],
+  sect: number,
+): { readonly parts: ReadonlyMap<string, PartName>; readonly own: ReadonlySet<string> } {
+  const byId = new Map(rels.map((r) => [r.id, r.part]));
+  const follows = followingReferences(n, rels);
+  const parts = new Map<string, PartName>();
+  for (const s of sectionProps(n)) {
+    const own = new Set<string>();
+    for (const c of children(n, s)) {
+      const which = REFERENCES[n.name[c] ?? ""];
+      const part = byId.get(attr(n, c, "r", "id") ?? "") ?? null;
+      const key = `${which ?? ""} ${attr(n, c, "w", "type") ?? "default"}`;
+      if (which === undefined || part === null || follows.has(c)) continue;
+      parts.set(key, part);
+      own.add(key);
+    }
+    if (s === sect) return { parts, own };
+  }
+  return { parts, own: new Set() };
+}
+
 /** Each header and footer part with the sections and pages it shows on, from the main part's section properties. */
 export function placesOf(
   n: Named,

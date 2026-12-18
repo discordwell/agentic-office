@@ -2,13 +2,15 @@
 // a paper by name or in points, centimetres, millimetres or inches, how it lies, the margins, the text columns, and
 // whether its header and its footer are its own or the section before's.
 import type { HeadersAndFooters, PageLayout, PageSetup } from "@agentic-office/types";
-import { PAPERS } from "../render/sections.ts";
+import { FIRST_PAGE, PAPERS } from "../render/sections.ts";
 
 type Link = "linked" | "own";
 export interface SetupWords extends PageLayout {
   /** What its header words say: the section before's, or its own; absent when its line says nothing of it. */
   readonly header?: Link;
   readonly footer?: Link;
+  /** "different first page": Word's Different First Page. */
+  readonly firstPage?: true;
 }
 
 const UNITS: Readonly<Record<string, number>> = {
@@ -95,6 +97,10 @@ export function readSetupWords(meta: readonly string[]): {
       words = { ...words, ...link };
       continue;
     }
+    if (m.toLowerCase() === FIRST_PAGE) {
+      words = { ...words, firstPage: true };
+      continue;
+    }
     const columns = /^(\d+) columns?$|^columns? (\d+)$/iu.exec(m);
     const paper = columns === null ? paperOf(m) : null;
     const margins = columns === null && paper === null ? marginsOf(m) : null;
@@ -155,6 +161,7 @@ export function changedSetup(was: SetupWords, now: SetupWords): PageSetup {
       : { columns: now.columns }),
     ...(linked === undefined ? {} : { linked }),
     ...(own === undefined ? {} : { own }),
+    ...(now.firstPage === was.firstPage ? {} : { firstPage: now.firstPage === true }),
   };
 }
 
@@ -184,6 +191,7 @@ export function setupSaid(s: PageSetup): string {
     ...(s.columns === undefined ? [] : [`${s.columns} ${s.columns === 1 ? "column" : "columns"}`]),
     ...(s.linked === undefined ? [] : [`${kindsSaid(s.linked)} as the section before`]),
     ...(s.own === undefined ? [] : [`own ${kindsSaid(s.own)}`]),
+    ...(s.firstPage === undefined ? [] : [s.firstPage ? FIRST_PAGE : `no ${FIRST_PAGE}`]),
   ].join(" · ");
 }
 

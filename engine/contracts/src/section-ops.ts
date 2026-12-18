@@ -27,4 +27,16 @@ export const SetSectionSchema: Schema<SetSection> = z.strictObject({
   ...PAGE_LAYOUT,
   linked: opt(headersAndFooters),
   own: opt(headersAndFooters),
+  firstPage: opt(z.boolean()),
+  make: opt(
+    z
+      .array(
+        z.strictObject({
+          which: z.enum(["header", "footer"]),
+          pages: z.enum(["every", "first"]),
+        }),
+      )
+      .min(1)
+      .max(4),
+  ),
 });

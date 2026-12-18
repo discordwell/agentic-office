@@ -139,13 +139,28 @@ async function readOnce(
     policy: POLICY_NOT_READ,
     changedSinceBase: header.changedSinceBase,
   };
+  const bare = stories.every((p) => !/^(hdr|ftr)\d+$/u.test(p.blocks[0]?.scope ?? "body"));
+  const open = bare && sw.expressible.has("set_section") && (await partsOpen(doc, file, call()));
   const src = {
     ...folderSource(stories, opened.doc, sw.voice === "ao"),
     ...(pages === null ? {} : { pages: pages.text }),
+    ...(open ? { partsOpen: true } : {}),
   };
   const fresh = pages?.fresh ?? [];
   if (turn === null) return { ...renderFolder(src, view, sw, laidOut ?? undefined), header, fresh };
   return { ...inTurnFiles(renderFolder(src, view, sw, layoutOf(turn)), turn), header, fresh };
+}
+
+/** The parts a policy may protect that a new header or footer would be: none of them is, by doc.outline. */
+const CLOSED: ReadonlySet<string> = new Set([
+  "header",
+  "footer",
+  "letterhead",
+  "section_properties",
+]);
+async function partsOpen(doc: DocSession, file: FileId, call: CallId): Promise<boolean> {
+  const out = await doc.outline({ doc: file }, call);
+  return "protectedParts" in out && !out.protectedParts.some((p) => CLOSED.has(p));
 }
 
 /** The slots a line shows as ⟦control "…"⟧. */

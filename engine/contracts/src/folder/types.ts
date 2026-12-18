@@ -10,6 +10,7 @@ import type {
   FileId,
   MarkSpan,
   NewBlock,
+  NewStory,
   OpId,
   Sha256,
 } from "@agentic-office/types";
@@ -102,6 +103,8 @@ export interface FolderBase {
   readonly ownPages?: OwnPages;
   /** Each body list item's indent as look words, which its line does not show: the list sets it (ao). */
   readonly listIndents?: ReadonlyMap<AnchorId, readonly string[]>;
+  /** The page count the file keeps (docProps/app.xml), a new NUMPAGES field's stored result where none is typed. */
+  readonly pageCount?: number;
 }
 /**
  * A cell paragraph's own form, as a block line's: the style tag of its [ ], a heading's or list item's marker, its
@@ -185,6 +188,11 @@ export type FolderChange =
        * section: its receipt line stands there.
        */
       readonly ends?: LineAt;
+      /**
+       * A header or footer the save gives the section that holds `section` (set_section make), which the blocks go
+       * into, the first into its one paragraph; `after` and `before` are then null.
+       */
+      readonly into?: { readonly section: AnchorId; readonly story: NewStory };
     }
   | {
       readonly c: "deleted";

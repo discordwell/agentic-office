@@ -167,7 +167,8 @@ function noteKinds(n: NonNullable<ReadmeFacts["notes"]>): string {
   return kinds.filter((k) => k !== null).join(", ");
 }
 
-function readOnlyLine(facts: ReadmeFacts): string {
+/** The files the agent may read but not change, besides README.md itself, which says what it is: none, no line. */
+function readOnlyLine(facts: ReadmeFacts): string[] {
   const files = ["README.md"];
   const n = facts.notes;
   if (n !== null && facts.notesEdited !== true) files.push(`notes.md (${noteKinds(n)})`);
@@ -175,7 +176,7 @@ function readOnlyLine(facts: ReadmeFacts): string {
   if (!facts.expressible.has("set_paragraph")) files.push("styles.md");
   if (facts.pages)
     files.push("pages.md (the pages as drawn after the last save, and the layout notes)");
-  return `Read only: ${files.join(", ")}`;
+  return files.length === 1 ? [] : [`Read only: ${files.join(", ")}`];
 }
 
 const UNITS = "paragraphs, list items, tables, table rows and columns";
@@ -390,7 +391,7 @@ export function renderReadme(facts: ReadmeFacts): string {
       editedNotes:
         facts.notes !== null && facts.notesEdited === true ? noteKinds(facts.notes) : null,
     }),
-    readOnlyLine(facts),
+    ...readOnlyLine(facts),
     holdsLine(facts.blocks, facts.notes),
     ...(ao ? SIGNS_AO : SIGNS),
     ...(fieldCodes(facts.blocks) ? [`${CODES}${facts.copies === true ? COPIES : ""}.`] : []),

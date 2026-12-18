@@ -6,7 +6,7 @@
 import type { TurnStamp } from "@agentic-office/types";
 import type { AtomSeg, CharSeg, Layout, Segment, TextSeg } from "../../ops/layout.ts";
 import { PARAGRAPH_BREAK, type Region } from "../../ops/diff.ts";
-import { withCopies } from "../../ops/field-copy.ts";
+import { withCopies, type FieldCopy } from "../../ops/field-copy.ts";
 import { formatFor } from "../../ops/marked.ts";
 import { readRevision } from "../read/shape.ts";
 import { nextRunProps, withFormat } from "./format.ts";
@@ -37,7 +37,7 @@ export interface ParagraphEdit {
   /** True for a revision this turn wrote. */
   readonly own: (r: Revision) => boolean;
   /** The markup of a copy of each field the new text names by its token (ops/field-copy.ts). */
-  readonly copies?: ReadonlyMap<string, string>;
+  readonly copies?: ReadonlyMap<string, FieldCopy>;
 }
 
 type Shown = TextSeg | CharSeg;

@@ -6,6 +6,7 @@ import { isEquation } from "@agentic-office/contracts/marks";
 import type { PartName } from "@agentic-office/types";
 import { present } from "../projection/present.ts";
 import { LEFT_OUT, newEquation, type EquationSpot } from "./equation-copy.ts";
+import { holdsPageFields, newPageField, pageFieldOf } from "./page-fields.ts";
 import {
   allPieces,
   children,
@@ -70,25 +71,33 @@ export function fieldCopies(story: Story, wdoc: WDoc): ReadonlyMap<string, strin
   return copies;
 }
 
+/** A token's markup: a copy's, as it stands, or a new field's, whose runs are written as `write` writes words. */
+export type FieldCopy = string | ((write: (words: string) => string) => string);
+
 /**
- * The markup `tokens` make in the part: a copy of the field each ⟦field …⟧ names, a new equation for each ⟦equation …⟧
- * where `spot` writes it (equation-copy.ts); and the tokens that make none.
+ * The markup `tokens` make in the part: a copy of the field each ⟦field …⟧ names, a new page field in a header or
+ * footer (page-fields.ts), a new equation for each ⟦equation …⟧ where `spot` writes it (equation-copy.ts); and the
+ * tokens that make none.
  */
 export function copiesOf(
   wdoc: WDoc,
   part: PartName,
   tokens: readonly string[] | undefined,
   spot: EquationSpot,
-): { readonly copies: ReadonlyMap<string, string>; readonly missing: readonly string[] } {
+): { readonly copies: ReadonlyMap<string, FieldCopy>; readonly missing: readonly string[] } {
   if (tokens === undefined || tokens.length === 0) return { copies: new Map(), missing: [] };
   const story = wdoc.stories.find((s) => s.part === part);
   const all = story === undefined ? new Map<string, string>() : fieldCopies(story, wdoc);
-  const copies = new Map<string, string>();
+  const paged = story !== undefined && holdsPageFields(story.scope);
+  const copies = new Map<string, FieldCopy>();
   for (const t of tokens) {
+    const page = paged ? pageFieldOf(t) : null;
     const xml =
-      story !== undefined && isEquation(t)
-        ? (newEquation(story, t, spot) ?? undefined)
-        : all.get(t);
+      page !== null
+        ? newPageField(page.name, page.result)
+        : story !== undefined && isEquation(t)
+          ? (newEquation(story, t, spot) ?? undefined)
+          : all.get(t);
     if (xml !== undefined) copies.set(t, xml);
   }
   return { copies, missing: [...new Set(tokens)].filter((t) => !copies.has(t)) };
@@ -97,15 +106,16 @@ export function copiesOf(
 /** `text` written by `write`, each copy's token in it replaced by the copy's markup. */
 export function withCopies(
   text: string,
-  copies: ReadonlyMap<string, string> | undefined,
+  copies: ReadonlyMap<string, FieldCopy> | undefined,
   write: (words: string) => string,
 ): string {
   if (copies === undefined || copies.size === 0) return write(text);
   let out = "";
   let at = 0;
   for (const m of text.matchAll(/⟦[^⟦⟧]*⟧/gu)) {
-    const xml = copies.get(m[0]);
-    if (xml === undefined) continue;
+    const copy = copies.get(m[0]);
+    if (copy === undefined) continue;
+    const xml = typeof copy === "string" ? copy : copy(write);
     const words = text.slice(at, m.index);
     out += `${words === "" ? "" : write(words)}${xml}`;
     at = m.index + m[0].length;

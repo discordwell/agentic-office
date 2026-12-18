@@ -32,6 +32,7 @@ import {
   anchorsFor,
   faultAt,
   fixedDiffers,
+  inStoryOrder,
   likeStyle,
   noteTaken,
   tagRead,
@@ -372,7 +373,7 @@ export function readsAsFolder(
   const lines = drawn.filter((l, i) => kept(l) && !emptied.has(l.anchor) && !gap(l, i));
   const order = (before ?? rendered).files.filter((f) => f.editable).map((f) => f.path);
   const left = new Set([...unsaved, ...notesGone(now, new Set(drawn.map((l) => l.anchor)))]);
-  const wrote = [...order, ...[...now.keys()].filter((p) => !order.includes(p))].flatMap((p) =>
+  const typed = [...order, ...[...now.keys()].filter((p) => !order.includes(p))].flatMap((p) =>
     rendered.files.some((f) => f.path === p && !f.editable)
       ? []
       : shown(now.get(p)).filter((l) => kept(l) && !left.has(`${l.at.file}:${l.at.line}`)),
@@ -380,7 +381,11 @@ export function readsAsFolder(
   const wasBy = new Map(
     (before === null ? [] : linesOf(before)).map((l) => [l.anchor, l] as const),
   );
-  const expected = anchorsFor(wrote, new Set(lines.map((l) => l.anchor)), [...minted]);
+  const { wrote, expected } = inStoryOrder(
+    typed,
+    anchorsFor(typed, new Set(lines.map((l) => l.anchor)), [...minted]),
+    lines,
+  );
   const notes = { wrote: notesOf(before ?? rendered), now: notesOf(rendered) };
   const styleIn = (base: FolderBase | null, l: Shown): string | null => {
     const b = base?.blocks.get(l.anchor as AnchorId)?.block;

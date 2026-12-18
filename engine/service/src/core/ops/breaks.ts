@@ -11,6 +11,7 @@ import { paragraphSplices } from "../revisions/write/paragraph.ts";
 import type { WDoc, WPara } from "../wml/index.ts";
 import { TOKEN } from "../xml/index.ts";
 import { applyRegions, PARAGRAPH_BREAK, type Region } from "./diff.ts";
+import type { FieldCopy } from "./field-copy.ts";
 import { layoutOf, type CharSeg, type Layout, type Segment, type TextSeg } from "./layout.ts";
 import { notEditable, ownBy, pendingChange, type Context, type Target } from "./targets.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
@@ -167,7 +168,7 @@ export function writeJoined(
     readonly target: Target;
     readonly para: WPara;
     readonly regions: readonly Region[];
-    readonly copies?: ReadonlyMap<string, string>;
+    readonly copies?: ReadonlyMap<string, FieldCopy>;
   },
   j: Joined,
 ): void {

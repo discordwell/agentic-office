@@ -71,6 +71,18 @@ export function fileProperties(doc: OpenDocument): Partial<Record<FileProperty, 
   return out;
 }
 
+/** The page count the extended properties keep (<Pages>), as the program that last saved the file counted; null if none. */
+export function storedPages(doc: OpenDocument): number | null {
+  const read = partXml(doc, APP_PROPS_PART);
+  if (read === undefined || !read.ok) return null;
+  const t = read.xml.tokens;
+  const el = childElements(t, t.root).find(
+    (c) => namespaceOf(t, c) === EXT && localName(tagName(t, c)) === "Pages",
+  );
+  const n = el === undefined ? NaN : Number(textContent(t, el).trim());
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 /** A property part as Word writes one that holds no property yet, the relationship type that reaches it and its type. */
 export const NEW_PROPERTY_PART: Readonly<
   Record<string, { readonly text: string; readonly rel: string; readonly type: string }>

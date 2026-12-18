@@ -27,7 +27,7 @@ import {
 } from "./targets.ts";
 import { markupIn } from "./text.ts";
 import { PARAGRAPH_BREAK } from "./diff.ts";
-import { copiesOf } from "./field-copy.ts";
+import { copiesOf, type FieldCopy } from "./field-copy.ts";
 import { tabLook, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
 import { breaksAt } from "./section.ts";
@@ -50,7 +50,7 @@ export interface NewParagraph {
   /** A section break's (NewBlock.section): the paragraph is empty and ends a section (section-breaks.ts). */
   readonly section?: NonNullable<NewBlock["section"]>;
   /** The markup of a copy of each field `text` names (NewBlock.fields, field-copy.ts). */
-  readonly copies?: ReadonlyMap<string, string>;
+  readonly copies?: ReadonlyMap<string, FieldCopy>;
 }
 
 export interface InsertPlan {

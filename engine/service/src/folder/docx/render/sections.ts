@@ -1,8 +1,8 @@
 // Each section's page setup as the folder shows it: in the [ ] of the line where the section ends, its ⟦section
 // break⟧ line or the body's last line, ⟦end of the document⟧, in words a save reads back (diff/sections.ts): the
-// paper and how it lies, the margins, the text columns where more than one, and, after the first section, whether the
-// header and footer it shows are its own or the section before's (core/wml/sections.ts). A break says how the
-// section after it starts.
+// paper and how it lies, the margins, the text columns where more than one, Different First Page where set, and, after
+// the first section, whether the header and footer it shows are its own or the section before's
+// (core/wml/sections.ts). A break says how the section after it starts.
 import type { StoryPlace } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import {
@@ -41,6 +41,9 @@ export const START_WORDS: Readonly<Record<SectionSetup["start"], string>> = {
 
 /** Points to one decimal place. */
 const pt = (twips: number): string => String(Math.round(twips / 2) / 10);
+
+/** Word's Different First Page (w:titlePg): the section's first page draws its own header and footer. */
+export const FIRST_PAGE = "different first page";
 
 /** "A4 portrait", or the page's width and height in points and how it lies. */
 export function paperWords(width: number, height: number): string {
@@ -105,6 +108,7 @@ export function sectionLines(
         paperWords(s.width, s.height),
         marginWords(s.margins),
         ...(s.columns > 1 ? [`${s.columns} columns`] : []),
+        ...(s.firstPage ? [FIRST_PAGE] : []),
         ...(i > 0 ? linkWords(shows.get(i + 1)) : []),
       ],
       start: START_WORDS[setups[i + 1]?.start ?? "nextPage"],
@@ -122,9 +126,10 @@ export function sectionLines(
 /**
  * README's sentences on sections, in general words: where a save sets a section's page setup, and, where
  * header-footer.md takes edits (`ownable`), that own words there give a section its own header or footer
- * (diff/sections.ts). The guide has a length cap, so the second is the first with words cut to pay for it.
+ * (diff/sections.ts), that a placement line there makes one a section lacks (diff/made.ts), and the page fields it may
+ * type (diff/copies.ts). The guide has a length cap, so the second is the first with words cut to pay for it.
  */
 export const sectionsSaid = (ownable: boolean): string =>
   ownable
-    ? "A section's page setup is in the [ ] of the line where it ends, its ⟦section break⟧ or ⟦end of the document⟧: landscape turns its margins too. A new [landscape] ⟦section break · next page⟧ line ends a section, same header and footer; own footer or own header copies it to header-footer.md if asked. Deleting one joins the two."
-    : "A section's page setup is in the [ ] of the line where it ends, its ⟦section break⟧ or ⟦end of the document⟧: landscape turns its margins too. A new [landscape] ⟦section break · next page⟧ line ends a section, same header and footer. Deleting one joins the two.";
+    ? "A section's page setup is in the [ ] of its ⟦section break⟧ or ⟦end of the document⟧ line: landscape turns its margins. A new ⟦section break · next page⟧ line ends a section, same header and footer; own footer or own header copies it to header-footer.md if asked, where [section 1 · header] makes one, ⟦field PAGE⟧ of ⟦field NUMPAGES⟧ its numbers."
+    : "A section's page setup is in the [ ] of its ⟦section break⟧ or ⟦end of the document⟧ line: landscape turns its margins. A new ⟦section break · next page⟧ line ends a section, same header and footer. Deleting one joins the two.";

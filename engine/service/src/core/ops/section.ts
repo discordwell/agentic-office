@@ -2,9 +2,17 @@
 // a section's change (w:sectPrChange, ECMA-376 17.13.5.32). Linking its headers and footers to the section before
 // takes out its own references, which no tracked change can record, so that alone is not tracked; a part no section
 // names any more leaves the view, its blocks deleted. Taking them as its own copies them (section-own.ts), each copy's
-// reference in place of one that names the part the section before shows.
+// reference in place of one that names the part the section before shows; a kind it shows none of, or `make` asks,
+// is a new part (section-made.ts).
 import type { OpEffect, ReceiptNote, RefusalReason } from "@agentic-office/contracts";
-import type { AnchorId, InsertBlocks, OpId, PartName, SetSection } from "@agentic-office/types";
+import type {
+  AnchorId,
+  InsertBlocks,
+  NewStory,
+  OpId,
+  PartName,
+  SetSection,
+} from "@agentic-office/types";
 import { ownStamp } from "@agentic-office/types";
 import type { ViewBlock } from "../projection/model.ts";
 import { endsContainer } from "../revisions/write/blocks.ts";
@@ -23,6 +31,8 @@ import {
   type WDoc,
 } from "../wml/index.ts";
 import { elementRange, tokenText, type XmlSplice } from "../xml/index.ts";
+import type { Definition } from "../styles/define.ts";
+import { madeStories, writeMade, type MadeStory } from "./section-made.ts";
 import { pageOf, roomProblem, setupChildren } from "./section-markup.ts";
 import { kindsOf, ownCopies, writeCopies, type HdrFtr, type OwnCopy } from "./section-own.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
@@ -42,6 +52,9 @@ export interface SectionPlan {
   readonly unlink: readonly number[];
   /** The headers and footers it takes as its own. */
   readonly copies: readonly OwnCopy[];
+  /** The headers and footers it is given new (section-made.ts), and the styles they add. */
+  readonly made: readonly MadeStory[];
+  readonly defines: readonly Definition[];
   /** Its references that follow the section before's (wml/sections.ts) and that a copy's reference replaces. */
   readonly replaced: readonly number[];
   /** The blocks of each part the link leaves no section naming. */
@@ -213,16 +226,28 @@ export function resolveSection(
     const kind = REFERENCE[at.n.name[r] ?? ""];
     return kind !== undefined && linked.has(kind) && !follows.has(r);
   });
-  const owned = ownCopies(c, sectionProps(at.n).indexOf(at.sect) + 1, own);
+  const section = sectionProps(at.n).indexOf(at.sect) + 1;
+  const owned = ownCopies(c, section, own);
+  const defines: Definition[] = [];
+  const fresh = ("none" in owned ? owned.none : []).map((which): NewStory => ({
+    which: which === "hdr" ? "header" : "footer",
+    pages: "every",
+  }));
+  const make = [...(op.make ?? []), ...fresh];
+  const given = madeStories(c, at, section, { ...op, make }, defines);
   const problem: readonly [string, string] | null = [...linked].some((k) => own.has(k))
     ? ["a section's header or footer is either its own or the section before's", "linked or own"]
     : "problem" in owned
       ? owned.problem
-      : setupProblem(c, at, roomProblem(page), unlink, tracked);
+      : "problem" in given
+        ? given.problem
+        : setupProblem(c, at, roomProblem(page), unlink, tracked);
   if (problem !== null) return refuse(sectionRefusal(index, ...problem));
   const copies = "copies" in owned ? owned.copies : [];
+  const { stories: made, firstPage } =
+    "stories" in given ? given : { stories: [], firstPage: null };
   const replaced = referencesOf(at.n, at.sect).filter((r) =>
-    copies.some(
+    [...copies, ...made].some(
       (x) =>
         follows.has(r) &&
         REFERENCE[at.n.name[r] ?? ""] === x.which &&
@@ -230,11 +255,12 @@ export function resolveSection(
     ),
   );
   const same =
+    firstPage === null &&
     page.width === was.width &&
     page.height === was.height &&
     page.columns === was.columns &&
     JSON.stringify(page.margins) === JSON.stringify(was.margins);
-  if (same && unlink.length === 0 && copies.length === 0)
+  if (same && unlink.length === 0 && copies.length === 0 && made.length === 0)
     return refuse({ code: "no_change", index, why: "already_formatted" });
   const across = (p: {
     readonly width: number;
@@ -248,9 +274,13 @@ export function resolveSection(
     anchor: op.anchor,
     part: at.part,
     sect: at.sect,
-    props: same ? null : setupChildren(at.n, at.sect, page, was.start, wAt(at.n.t, at.sect)),
+    props: same
+      ? null
+      : setupChildren(at.n, at.sect, page, was.start, wAt(at.n.t, at.sect), false, firstPage),
     unlink,
     copies,
+    made,
+    defines,
     replaced,
     gone: goneWith(c, at, unlink, id),
     mark: markOf(c, at.sect),
@@ -333,7 +363,9 @@ function startTagEnd(text: string): number {
 export function writeSection(w: Writer, wdoc: WDoc, plan: SectionPlan): void {
   const part = partOf(w, wdoc, plan.part);
   const at = { n: part.n, sect: plan.sect, part: plan.part };
-  const refs = plan.copies.length === 0 ? "" : writeCopies(w, wdoc, plan.op, plan.copies, at);
+  const copied = plan.copies.length === 0 ? "" : writeCopies(w, wdoc, plan.op, plan.copies, at);
+  const minted = plan.copies.reduce((k, x) => k + x.from.length, 0);
+  const refs = `${copied}${writeMade(w, plan.op, plan.made, at, minted)}`;
   const drop = [...plan.unlink, ...plan.replaced];
   part.splices.push(sectionSplice(w, part.n, plan.sect, plan.props, drop, refs));
   w.effect.deleted.push(...plan.gone);

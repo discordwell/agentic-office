@@ -1,14 +1,10 @@
 // Pieces of the read-back's compares (readback.ts), apart for the file's size: a tag that reads otherwise once saved,
 // named with both readings; the style a new line's [like {anchor}] gives it; a ⟦table⟧ line against the rendering's;
 // where a fault is told and which anchor each line must have; the look words a new line took and did not write.
-import type {
-  FolderBase,
-  FolderLine,
-  FolderNote,
-  LineAt,
-} from "@agentic-office/contracts/folder";
+import type { FolderBase, FolderLine, FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { counted, FACTS, LIKE, readLook, tagOf } from "../docx/diff/index.ts";
+import { HEADER_FOOTER_FILE } from "../docx/parse/file.ts";
 import { SECTION_LINE } from "../docx/parse/line.ts";
 
 type Fixed = Extract<FolderLine, { kind: "fixed" }>;
@@ -74,6 +70,29 @@ export function anchorsFor(
     used.add(a.anchor);
     return a.anchor;
   });
+}
+
+/**
+ * The agent's lines and their anchors with header-footer.md's in the order the rendering lays its stories out, headers
+ * first: a header or footer the save made goes where its part falls among the stories, wherever its line was typed.
+ */
+export function inStoryOrder(
+  wrote: readonly Shown[],
+  expected: readonly (string | undefined)[],
+  drawn: readonly Shown[],
+): { readonly wrote: Shown[]; readonly expected: (string | undefined)[] } {
+  const slots = wrote.flatMap((l, i) => (l.at.file === HEADER_FOOTER_FILE ? [i] : []));
+  const at = new Map<string, number>(drawn.map((l, k) => [l.anchor, k]));
+  const place = (i: number): number => at.get(expected[i] ?? "") ?? Number.MAX_SAFE_INTEGER;
+  const sorted = [...slots].sort((a, b) => place(a) - place(b) || a - b);
+  const w = [...wrote];
+  const e = [...expected];
+  slots.forEach((slot, j) => {
+    const from = sorted[j] ?? slot;
+    w[slot] = wrote[from] as Shown;
+    e[slot] = expected[from];
+  });
+  return { wrote: w, expected: e };
 }
 
 /**

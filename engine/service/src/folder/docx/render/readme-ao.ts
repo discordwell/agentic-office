@@ -49,9 +49,9 @@ export const KEEP_LOOK_AO =
   "Keep the look: a new line looks like the nearest of its kind or the line [like {anchor}] names; a new section or row carries all its siblings carry.";
 /**
  * A new document made for another reader than its source's: the look's exception the guide allows. Said only while
- * the body holds no text (readme.ts), so a document being written reads it and no other guide pays for it. A save
- * cannot set a different first page (diff/placements.ts) or make a footer, so first-page space is a line's space
- * before, and page numbers are the footer's own.
+ * the body holds no text (readme.ts), so a document being written reads it and no other guide pays for it. Space a
+ * letterhead needs is its first line's space before, not a margin, which every page would keep; page numbers its
+ * source has stay.
  */
 export const NEW_DOC_AO =
   "A new document for another reader keeps its source's fonts and colours at a size that reader reads easily, body text 10 to 12 pt. Space only its first page needs, as room for a letterhead, is [N pt before] on its first line, not a margin. Past one page it keeps page numbers: cut a footer's words, not its ⟦field PAGE⟧.";
@@ -145,7 +145,7 @@ export const BRING_AO =
  * the one project or person, in its text or its properties (styles.md's last line).
  */
 export const EARLIER_AO =
-  "An issued form, or a document after an earlier one of its kind, keeps its rows, columns, headings, order and standing wording; a form's unused row or cell loses only its prompt, and it takes words only in its places; a template made from one keeps its owner's name and what every use shares, and makes the one project's values and names, an officer's too, prompts, and clears them from its properties.";
+  "An issued form, or a document after an earlier one of its kind, keeps its rows, columns, headings, order and standing wording; a form's unused row or cell loses only its prompt, and words go only in its places; a template made from one keeps its owner's name and what every use shares, makes the one project's values and names, an officer's too, prompts, and clears them from its properties.";
 
 /**
  * The agentic office's save, said once in place of the closing: no claim, no turn; each receipt names ao undo and

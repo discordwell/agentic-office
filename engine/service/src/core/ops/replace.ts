@@ -27,7 +27,7 @@ import {
 import type { Layout } from "./layout.ts";
 import { layoutOf } from "./layout.ts";
 import { keptMarksProblem, runsOf } from "./marked.ts";
-import { copiesOf } from "./field-copy.ts";
+import { copiesOf, type FieldCopy } from "./field-copy.ts";
 import { editProblem } from "./regions.ts";
 import { rewritable } from "./rewrite-span.ts";
 import {
@@ -59,7 +59,7 @@ export interface ReplacePlan {
   /** The texts of the paragraphs a replacement whose new text holds breaks leaves, the block's first. */
   readonly paragraphs?: readonly string[];
   /** The markup of a copy of each field the replacement adds, by its token (field-copy.ts). */
-  readonly copies?: ReadonlyMap<string, string>;
+  readonly copies?: ReadonlyMap<string, FieldCopy>;
 }
 
 /** Every span of `expect` in the text, after folding unless exact, as source offsets. */

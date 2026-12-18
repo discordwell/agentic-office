@@ -177,37 +177,33 @@ async function readBack(
     const person = moved ? personLines(read.doc, rendered) : new Set<string>();
     const blame = blameOf(read, plan, a.receipts, rendered);
     const taken: FolderNote[] = [];
+    const minted = mintedLines(read.changes, asked, rendered);
     problems[i] = [
-      ...readsAsFolder(
-        rendered.base,
-        restored(read),
-        mintedLines(read.changes, asked, rendered),
-        read.doc.base,
-        {
-          excused: new Set([
-            ...person,
-            ...decided.lines,
-            ...(part?.anchors[i] ?? []),
-            ...replacedTables(read),
-            ...sectionBlocks(a.receipts),
-          ]),
-          decided: decided.texts,
-          blame,
-          unsaved: part?.lines[i] ?? new Set(),
-          emptied: new Set([
-            ...a.receipts.flatMap((x) =>
-              x.notes.flatMap((n) => (n.note === "paragraph_emptied" ? [n.anchor] : [])),
-            ),
-            ...keptLast(read),
-          ]),
-          refreshed: new Set(
-            a.receipts.flatMap((x) =>
-              x.changed.map((u) => lineOfBlock(read.doc, rendered, u.anchor)),
-            ),
+      ...readsAsFolder(rendered.base, restored(read), minted, read.doc.base, {
+        excused: new Set([
+          ...person,
+          ...decided.lines,
+          ...(part?.anchors[i] ?? []),
+          ...replacedTables(read),
+          // A header the save made whose paragraph holds a line the agent wrote is read back as that line.
+          ...sectionBlocks(a.receipts).filter((x) => !minted.includes(x)),
+        ]),
+        decided: decided.texts,
+        blame,
+        unsaved: part?.lines[i] ?? new Set(),
+        emptied: new Set([
+          ...a.receipts.flatMap((x) =>
+            x.notes.flatMap((n) => (n.note === "paragraph_emptied" ? [n.anchor] : [])),
           ),
-          taken,
-        },
-      ),
+          ...keptLast(read),
+        ]),
+        refreshed: new Set(
+          a.receipts.flatMap((x) =>
+            x.changed.map((u) => lineOfBlock(read.doc, rendered, u.anchor)),
+          ),
+        ),
+        taken,
+      }),
     ];
     out.push({ read, applied: a, plan, rendered, before: read.doc.base, moved, blame, taken });
   }

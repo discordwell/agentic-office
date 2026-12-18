@@ -61,22 +61,25 @@ export function opsByChange(
 
 /**
  * The anchors the save's inserts minted that start a line the agent wrote, in the order the lines were written: a new
- * table's head line is the core's, not the agent's.
+ * table's head line is the core's, not the agent's. A header or footer the save made (FolderChange.into) starts with
+ * the paragraph its set_section made, the first after its anchor.
  */
 export function mintedLines(
   changes: readonly FolderChange[],
   asked: readonly Applied["asked"][number][][],
   r: Rendered,
 ): AnchorId[] {
-  return changes.flatMap((_, k) =>
-    (asked[k] ?? []).flatMap((x) =>
-      x.kind !== "insert_blocks"
+  return changes.flatMap((c, k) =>
+    (asked[k] ?? []).flatMap((x) => {
+      if (x.kind === "set_section")
+        return c.c === "inserted" && c.into !== undefined ? x.anchors.slice(1, 2) : [];
+      return x.kind !== "insert_blocks"
         ? []
         : x.anchors.filter((a) => {
             const b = r.base.blocks.get(a);
             return b !== undefined && b.block.kind !== "table" && ownerAt(r.files, b.at) === a;
-          }),
-    ),
+          });
+    }),
   );
 }
 

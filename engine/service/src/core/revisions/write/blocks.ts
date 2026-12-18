@@ -3,7 +3,7 @@
 // direct mode writes (revisions/write/review.ts).
 import type { TurnStamp } from "@agentic-office/types";
 import { child, children, type Named } from "../../wml/index.ts";
-import { withCopies } from "../../ops/field-copy.ts";
+import { withCopies, type FieldCopy } from "../../ops/field-copy.ts";
 import { firstRun, tabRunLooks } from "../../ops/usual.ts";
 import { NOT_COPIED_LOOK, nextRunProps, withFormat, type RunFormat } from "./format.ts";
 import {
@@ -168,7 +168,7 @@ export function newParagraphs(
   stamp: TurnStamp,
   endOf: number | null = null,
   marked: readonly (MarkedPieces | undefined)[] = [],
-  copies: readonly (ReadonlyMap<string, string> | undefined)[] = [],
+  copies: readonly (ReadonlyMap<string, FieldCopy> | undefined)[] = [],
 ): string {
   const w = wAt(n.t, at);
   return texts

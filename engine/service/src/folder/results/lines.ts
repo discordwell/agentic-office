@@ -22,6 +22,7 @@ import type {
   DocOp,
   FormatOp,
   NewBlock,
+  NewStory,
   SetLink,
   SetParagraph,
   SetSection,
@@ -39,7 +40,9 @@ import { faceSaid, shortWords } from "./face-words.ts";
 const ownWords = (own: SetSection["own"]): string[] =>
   own === undefined
     ? []
-    : [`its own ${kindsSaid(own)}, a copy of the one it showed: header-footer.md shows its lines`];
+    : [
+        `its own ${kindsSaid(own)}, a copy of the one it showed or a new empty one: header-footer.md shows its lines`,
+      ];
 
 /** A section's page setup changed, in a receipt's words; a turned page's margins turn with it. */
 function sectionWords(op: SetSection): string {
@@ -48,7 +51,11 @@ function sectionWords(op: SetSection): string {
   const setup = setupSaid(rest);
   const margins = turned ? ", the margins turned with the page" : "";
   const page = setup === "" ? [] : [`page setup of its section: ${setup}${margins}`];
-  return [...page, ...ownWords(own)].join("; ");
+  const first =
+    op.firstPage === true
+      ? ["its first page's own header and footer start empty: header-footer.md shows their lines"]
+      : [];
+  return [...page, ...ownWords(own), ...first].join("; ");
 }
 
 /**
@@ -313,11 +320,36 @@ function landedOf(asked: ReturnType<LineFacts["asked"]>): Landed | null {
   return { deleted: sum("deletedWords"), inserted: sum("insertedWords") };
 }
 
+/** A header or footer a section was given (diff/made.ts), in a receipt's words: a line for each of its lines. */
+function madeLines(
+  f: LineFacts,
+  c: Extract<FolderChange, { c: "inserted" }>,
+  story: NewStory,
+  k: number,
+): ChangeLine[] {
+  const asked = f.asked(k);
+  const made = asked[0]?.asked.anchors[1] ?? null;
+  const later = asked.find((a) => a.asked.kind === "insert_blocks")?.asked.anchors ?? [];
+  const what = `${story.pages === "first" ? "first-page " : ""}${story.which}`;
+  const style = story.which === "header" ? "Header" : "Footer";
+  return c.blocks.map((b, i) => ({
+    k: "op",
+    at: c.at[i] ?? c.at[0] ?? { file: "", line: 1 },
+    anchor: i === 0 ? made : (later[i - 1] ?? null),
+    words:
+      i === 0
+        ? `new ${what} of its section, in the ${style} style: "${b.text ?? ""}"`
+        : `new line of that ${what}: "${b.text ?? ""}"`,
+    landed: null,
+  }));
+}
+
 function insertedLines(
   f: LineFacts,
   c: Extract<FolderChange, { c: "inserted" }>,
   k: number,
 ): ChangeLine[] {
+  if (c.into !== undefined) return madeLines(f, c, c.into.story, k);
   const minted = f.asked(k).flatMap((a) => a.asked.anchors);
   const at = (i: number): LineAt => c.at[i] ?? c.at[0] ?? ({ file: "", line: 1 } satisfies LineAt);
   // A new section break says what moved to another page, and the headers and footers its section took.

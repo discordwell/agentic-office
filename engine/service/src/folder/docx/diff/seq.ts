@@ -2,7 +2,7 @@
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderLine, FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
 import { atomText } from "@agentic-office/contracts/marks";
-import { nearestIssued, type AnchorId } from "@agentic-office/types";
+import { nearestIssued, type AnchorId, type NewStory } from "@agentic-office/types";
 import { readFolderFile } from "./read.ts";
 import { END_LINE } from "../parse/line.ts";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
@@ -42,6 +42,13 @@ export interface Entry {
   look?: LineLook;
   /** A line of a table moved whole: the unmoved paragraph its new table goes beside (replace.ts). */
   relocated?: { readonly after: AnchorId | null; readonly before: AnchorId | null };
+  /** A header-footer.md line of a header or footer its section draws none of, which the save makes (made.ts). */
+  made?: NewPlace;
+}
+/** A header or footer a save gives a section, from 1, as a new line's [section N · first-page header] names it. */
+export interface NewPlace {
+  readonly section: number;
+  readonly story: NewStory;
 }
 export interface Seq {
   readonly group: string;

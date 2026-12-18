@@ -123,6 +123,20 @@ function placeCopies(
   }
 }
 
+/** Each made story: its one empty paragraph, the first block of its part's scope. */
+function placeMade(
+  trees: Map<StoryScope, StoryTree>,
+  made: OpEffect["made"],
+  parts: StoryParts | undefined,
+): void {
+  for (const m of made ?? []) {
+    const scope = parts?.after.get(m.part);
+    if (scope === undefined || trees.has(scope))
+      throw new AnchorMapMismatch(`the story made in ${m.part} is no new story`);
+    trees.set(scope, treeOf([{ anchor: m.anchor, scope, path: [0], kind: "paragraph" }]));
+  }
+}
+
 /**
  * The anchor map after a batch with this effect, in draft `inDraft`. An inserted block with `firstIn` goes first in
  * that block; a note's block (`into`) goes last in its story; any other whose afterAnchor is null goes first in the
@@ -149,6 +163,7 @@ export function inheritAnchors(
     return null;
   };
   placeCopies(trees, find, effect.copied, parts);
+  placeMade(trees, effect.made, parts);
   placeInserted(trees, find, effect.inserted);
   // A new comment's paragraph goes last in the comments story, as its w:comment goes last in comments.xml.
   for (const c of effect.comments) if (c.block !== null) lastIn(trees, "cmt", c.block);

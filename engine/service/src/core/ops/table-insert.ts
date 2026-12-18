@@ -23,7 +23,7 @@ import { rowShapes, type PlannedRow } from "./table-rows.ts";
 import { columnNeeds } from "./column-needs.ts";
 import { gridWithColumns } from "./table-widths.ts";
 import { markupIn } from "./text.ts";
-import { copiesOf } from "./field-copy.ts";
+import { copiesOf, type FieldCopy } from "./field-copy.ts";
 
 interface Base {
   readonly index: number;
@@ -31,7 +31,7 @@ interface Base {
   readonly where: "before" | "after";
   readonly part: PartName;
   /** The markup of a copy of each field the new cells' texts name (NewBlock.fields, field-copy.ts). */
-  readonly copies?: ReadonlyMap<string, string>;
+  readonly copies?: ReadonlyMap<string, FieldCopy>;
 }
 /** New rows beside a row, each shaped like that row or the row its `like` names. */
 export interface RowsPlan extends Base {

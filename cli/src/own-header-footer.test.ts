@@ -263,7 +263,7 @@ describe("a section's own header and footer", () => {
     expect(mainXml(file, footerPart(file, 1))).toMatch(bold);
   });
 
-  it("a section's line names only the kinds it shows, and own of both where it shows one copies none", async () => {
+  it("a section's line names only the kinds it shows, and own of both where it shows one copies it and makes the other", async () => {
     const file = letters();
     await runAo(["open", file], {});
     const shown = endLine(file);
@@ -273,16 +273,17 @@ describe("a section's own header and footer", () => {
       ),
     );
     const saved = await runAo(["save", file], {});
-    expect(saved.text).toContain(
-      "section 2 shows no header, and a save cannot make one where none shows",
-    );
-    expect(saved.text).toContain("it needs own footer alone");
-    expect(saved.text).not.toContain("its own header and footer");
-    expect(footerPart(file, 1)).toBe(footerPart(file, 0));
+    expect(saved.exit, saved.text).toBe(0);
+    expect(saved.text).toContain("its own header and footer");
+    expect(footerPart(file, 1)).not.toBe(footerPart(file, 0));
+    expect(footerText(file, 1)).toBe("Ref 0412");
+    // Section 2 showed no header: it is given an empty one, as Word's Link to Previous turned off leaves it.
+    expect(sections(file)[1]).toMatch(/<w:headerReference w:type="default"/u);
+    expect(sections(file)[0]).not.toMatch(/<w:headerReference/u);
     expect(shown).toContain("· footer as the section before]");
   });
 
-  it("own header where a section shows none, by its line or by a header-footer.md line, is refused in words the agent can write", async () => {
+  it("own header where a section shows none, by its line or by a header-footer.md line, gives it one", async () => {
     const file = letters();
     await runAo(["open", file], {});
     editBody(file, (ls) =>
@@ -293,18 +294,16 @@ describe("a section's own header and footer", () => {
       ),
     );
     const saved = await runAo(["save", file], {});
-    expect(saved.text).toContain(
-      "section 2 shows no header, and a save cannot make one where none shows",
-    );
-    expect(saved.text).toContain("it needs the line without own header");
+    expect(saved.exit, saved.text).toBe(0);
+    expect(sections(file)[1]).toMatch(/<w:headerReference w:type="default"/u);
+    expect(hfLines(file).some((l) => /\[section 2 · header\]$/u.test(l.trimEnd()))).toBe(true);
     const fresh = letters();
     await runAo(["open", fresh], {});
-    editHf(fresh, (t) => `${t}[section 2 · header] Letterhead\n`);
+    editHf(fresh, (t) => `${t}[section 2 · header] Notepaper\n`);
     const placed = await runAo(["save", fresh], {});
-    expect(placed.text).toContain(
-      "Section 2 shows no header, and a save cannot make one where none shows",
-    );
-    expect(placed.text).not.toContain("write own header");
+    expect(placed.exit, placed.text).toBe(0);
+    expect(hfLines(fresh).some((l) => l.endsWith("[section 2 · header] Notepaper"))).toBe(true);
+    expect(footerPart(fresh, 1)).toBe(footerPart(fresh, 0));
   });
 
   it("a copy gives its VML shapes and permission ranges ids of their own", async () => {

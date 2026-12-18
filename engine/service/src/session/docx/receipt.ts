@@ -133,7 +133,9 @@ function constructAsked(
 ): AskedChange {
   const diffs = opDifferences(id, before, after, effect);
   const named = "anchor" in op ? [op.anchor] : [];
-  const anchors = [...new Set([...named, ...diffs.map((d) => d.anchor)])];
+  // A set_section's made stories follow its anchor in its `make` order, so a later batch can name them (SetSection).
+  const made = (effect.made ?? []).filter((m) => m.op === id).map((m) => m.anchor);
+  const anchors = [...new Set([...named, ...made, ...diffs.map((d) => d.anchor)])];
   const first = anchors[0];
   const was = first === undefined ? "" : (before.get(first)?.text ?? "");
   const now = first === undefined ? "" : (after.get(first)?.text ?? "");
@@ -171,6 +173,7 @@ function opDifferences(
     ...(effect.copied ?? [])
       .filter((c) => c.op === id)
       .flatMap((c) => c.anchors.map((a) => of(a, "inserted"))),
+    ...(effect.made ?? []).filter((m) => m.op === id).map((m) => of(m.anchor, "inserted")),
     ...effect.deleted.filter((c) => c.op === id).map((c) => of(c.anchor, "deleted")),
   ];
 }

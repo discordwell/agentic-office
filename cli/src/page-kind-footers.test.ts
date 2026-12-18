@@ -1,13 +1,14 @@
 // A header-footer.md line for a first page or even pages that draw no footer of their own. Word draws a first-page
 // footer only in a section with Different First Page (w:titlePg) and an even-page one only under Different Odd & Even
-// Pages (w:evenAndOddHeaders), ISO 29500 §17.10.5 and §17.10.1; else those pages show the footer every page shows. The
-// refusal says so, and the way it names works: following it does not bring the same refusal back.
+// Pages (w:evenAndOddHeaders), ISO 29500 §17.10.5 and §17.10.1; else those pages show the footer every page shows. A
+// first-page line gives its section Different First Page and that footer; an even-page one is refused, the refusal
+// saying so, and the way it names works: following it does not bring the same refusal back.
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
-import { wordFileWithParts, type StoryPart } from "./testing/word.ts";
+import { mainXml, wordFileWithParts, type StoryPart } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -72,10 +73,7 @@ function ownFooterOnSection2(file: string): void {
 }
 
 describe("a footer line for a page kind a section does not draw", () => {
-  it.each([
-    ["first page", cover, "first-page footer"],
-    ["even pages", evenOff, "even-page footer"],
-  ] as const)(
+  it.each([["even pages", evenOff, "even-page footer"]] as const)(
     "of the last section's %s is told what it shows, and the way out holds",
     async (_, make, kind) => {
       const file = make();
@@ -100,14 +98,29 @@ describe("a footer line for a page kind a section does not draw", () => {
     },
   );
 
-  it("of the first section's first page names the footer that page shows", async () => {
-    const file = twoSections(ref("default", "rIdF1"), "", [footer("rIdF1", "Default footer")]);
-    await runAo(["open", file], {});
-    addFooterLine(file, "[section 1 · first-page footer] New words");
-    const saved = await runAo(["save", file], {});
-    expect(saved.exit).toBe(1);
-    expect(saidOn(saved.text)).toContain("[sections 1, 2 · footer]");
-  });
+  it.each([
+    ["the last section's", cover, 1],
+    [
+      "the first section's",
+      () => twoSections(ref("default", "rIdF1"), "", [footer("rIdF1", "Default footer")]),
+      0,
+    ],
+  ] as const)(
+    "of %s first page gives that section a different first page, its footer there those words",
+    async (_, make, k) => {
+      const file = make();
+      await runAo(["open", file], {});
+      addFooterLine(file, `[section ${k + 1} · first-page footer] New words`);
+      const saved = await runAo(["save", file], {});
+      expect(saved.exit, saved.text).toBe(0);
+      const sect = mainXml(file).match(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/gu)?.[k] ?? "";
+      expect(sect).toMatch(/<w:titlePg\/>/u);
+      expect(sect).toMatch(/<w:footerReference w:type="first"/u);
+      expect(
+        hfLines(file).some((l) => l.endsWith(`[section ${k + 1} · first-page footer] New words`)),
+      ).toBe(true);
+    },
+  );
 });
 
 describe("a footer line for a section's every page", () => {
@@ -119,11 +132,13 @@ describe("a footer line for a section's every page", () => {
     expect(saidOn(saved.text)).toContain("own footer");
   });
 
-  it("of the first section, which shows none, is told none shows", async () => {
+  it("of the first section, which shows none, makes it one, and the section after keeps its own", async () => {
     const file = twoSections("", ref("default", "rIdF1"), [footer("rIdF1", "Body footer")]);
     await runAo(["open", file], {});
     addFooterLine(file, "[section 1 · footer] New words");
     const saved = await runAo(["save", file], {});
-    expect(saidOn(saved.text)).toContain("shows no footer");
+    expect(saved.exit, saved.text).toBe(0);
+    expect(hfLines(file).some((l) => l.endsWith("[section 1 · footer] New words"))).toBe(true);
+    expect(hfLines(file).some((l) => l.endsWith("[section 2 · footer] Body footer"))).toBe(true);
   });
 });

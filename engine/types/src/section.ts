@@ -29,9 +29,25 @@ export interface PageSetup extends PageLayout {
    * a copy in a part of its own, as Word's Link to Previous turned off does.
    */
   readonly own?: HeadersAndFooters;
+  /**
+   * Word's Different First Page (w:titlePg): the section's first page shows a header and footer of its own, each
+   * blank where none is written, as Word gives a first page when the box is ticked.
+   */
+  readonly firstPage?: boolean;
+}
+/** A header or footer a section is given new: which, and whether for its first page or for every page. */
+export interface NewStory {
+  readonly which: "header" | "footer";
+  readonly pages: "every" | "first";
 }
 /** The page setup of the section that holds `anchor`: its break's section mark, or any block of it. */
 export interface SetSection extends PageSetup {
   readonly op: "set_section";
   readonly anchor: AnchorId;
+  /**
+   * Headers and footers made new where the section has none of its own of that kind, as Word's Insert > Header does:
+   * each one empty paragraph in the Header or Footer style, untracked in either mode. The receipt names each one's
+   * paragraph after the anchor, in this order. A first-page one turns firstPage on.
+   */
+  readonly make?: readonly NewStory[];
 }

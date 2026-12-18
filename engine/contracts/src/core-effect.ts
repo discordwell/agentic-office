@@ -85,8 +85,16 @@ export interface OpEffect {
   readonly constructs: readonly ConstructEffect[];
   /** The stories a write made as copies of others: a header or footer a section took as its own. */
   readonly copied?: readonly StoryCopy[];
+  /** The stories a write made new: a header or footer a section was given where it had none (set_section make). */
+  readonly made?: readonly StoryMade[];
   /** The parts whose bytes changed. */
   readonly parts: readonly PartName[];
+}
+/** A new part whose story is one empty paragraph, `anchor` its anchor; its scope follows from the part, as a copy's. */
+export interface StoryMade {
+  readonly op: OpId;
+  readonly part: PartName;
+  readonly anchor: AnchorId;
 }
 /**
  * A new part whose story copies another's, block for block and path for path: `from` names the source's blocks in

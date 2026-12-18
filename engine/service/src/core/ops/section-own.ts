@@ -43,14 +43,17 @@ export function kindsOf(x: HeadersAndFooters | undefined): ReadonlySet<HdrFtr> {
 
 /**
  * The copies that give section `section` (from 1) its own `wanted` kinds: one for each header or footer it shows from
- * the section before. A problem and the words to write instead when it shows none of a kind asked, since a new empty
- * one is not built, or when one holds another author's pending change.
+ * the section before; and the kinds asked it shows none of, which it is given new and empty, as Word's Link to
+ * Previous turned off leaves an empty header (section-made.ts). A problem and the words to write instead when one
+ * holds another author's pending change.
  */
 export function ownCopies(
   c: Context,
   section: number,
   wanted: ReadonlySet<HdrFtr>,
-): { readonly copies: readonly OwnCopy[] } | { readonly problem: readonly [string, string] } {
+):
+  | { readonly copies: readonly OwnCopy[]; readonly none: readonly HdrFtr[] }
+  | { readonly problem: readonly [string, string] } {
   const copies: OwnCopy[] = [];
   const revisions = revisionsIn(c.wdoc).entries;
   const shownOf = (which: HdrFtr) =>
@@ -60,16 +63,6 @@ export function ownCopies(
         : [],
     );
   const none = [...wanted].filter((which) => shownOf(which).length === 0);
-  if (none.length > 0) {
-    const what = none.map((which) => WORDS[which]);
-    const shown = [...wanted].filter((which) => !none.includes(which));
-    const problem = `section ${section} shows no ${what.join(" or ")}, and a save cannot make one where none shows`;
-    const instead =
-      shown[0] === undefined
-        ? `the line without own ${what.join(" and ")}`
-        : `own ${WORDS[shown[0]]} alone`;
-    return { problem: [problem, instead] };
-  }
   for (const which of wanted)
     for (const { s, p } of shownOf(which)) {
       if (!p.linked) continue;
@@ -81,7 +74,7 @@ export function ownCopies(
       const kind = p.pages === "first" ? "first" : p.pages === "even" ? "even" : "default";
       copies.push({ which, kind, source: part, from: s.anchors });
     }
-  return { copies };
+  return { copies, none };
 }
 
 /** Elements a copy leaves out: each names a mark that may stand only once in a document. */

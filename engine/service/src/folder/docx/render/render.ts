@@ -68,6 +68,26 @@ function placeOthers(
   }
 }
 
+/**
+ * header-footer.md of a file no section of which draws a header or footer: empty and editable where a save can give
+ * a section one (diff/made.ts), as the session's policy protects neither (FolderSource.partsOpen) and the body takes
+ * edits; else none.
+ */
+function noParts(
+  src: FolderSource,
+  sw: FolderSwitches,
+): {
+  readonly text: string;
+  readonly at: ReadonlyMap<AnchorId, LineAt>;
+  readonly editable: true;
+} | null {
+  const open =
+    sw.expressible.has("set_section") &&
+    src.partsOpen === true &&
+    src.blocks.some((b) => b.scope === "body" && "text" in b && b.editable.edit);
+  return open ? { text: "", at: new Map(), editable: true } : null;
+}
+
 /** The file's properties styles.md shows: where a save can set them and the file has a part to keep one. */
 function propertiesShown(src: FolderSource, sw: FolderSwitches): { properties?: Properties } {
   const p = src.properties;
@@ -108,7 +128,7 @@ export function renderFolder(
   const hasNotes = counts.footnotes + counts.endnotes > 0;
   const notes = hasNotes ? renderNotes(src.blocks, ctx) : null;
   const hasParts = drawnParts(src.blocks, src.placement).length > 0;
-  const parts = hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx) : null;
+  const parts = hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx) : noParts(src, sw);
   placeOthers(blocks, src.blocks, ctx, (a) => notes?.at.get(a) ?? parts?.at.get(a));
   const props = propertiesShown(src, sw);
   const readme = renderReadme({
@@ -174,6 +194,7 @@ export function renderFolder(
     blocks,
     ownPages: src.ownPages,
     styleMarks: src.styleMarks,
+    ...(src.pageCount === undefined ? {} : { pageCount: src.pageCount }),
   };
   const pointing = src.pointing === undefined ? {} : { pointing: src.pointing };
   const spans = src.spans === undefined || src.spans.length === 0 ? {} : { spans: src.spans };

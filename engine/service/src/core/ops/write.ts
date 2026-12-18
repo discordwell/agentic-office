@@ -308,6 +308,7 @@ export function writePlans(
       formatted: [],
       constructs: [],
       copied: [],
+      made: [],
       parts: [],
     },
     written: new Set(),

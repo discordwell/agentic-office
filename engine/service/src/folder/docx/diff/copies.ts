@@ -1,7 +1,9 @@
 // The tokens a line may type that the save makes, where it would refuse any other new atom: a copy of a body field
-// (FolderBase.copies; core ops/field-copy.ts), and, in the body where set_equation is expressible, a new equation whose
-// linear form parses (contracts marks/equation-form.ts; core ops/equation-copy.ts). NewBlock.fields and
-// ReplaceText.fields carry them.
+// (FolderBase.copies; core ops/field-copy.ts), in the body where set_equation is expressible a new equation whose
+// linear form parses (contracts marks/equation-form.ts; core ops/equation-copy.ts), and in header-footer.md a page
+// field, PAGE or NUMPAGES (core ops/page-fields.ts). NewBlock.fields and ReplaceText.fields carry them.
+import type { InlineToken } from "@agentic-office/contracts";
+import type { FolderLine } from "@agentic-office/contracts/folder";
 import { equationForm, isEquation, parseEquation } from "@agentic-office/contracts/marks";
 
 export interface Makes {
@@ -14,11 +16,55 @@ const writable = (token: string): boolean => {
   return form !== null && parseEquation(form).ok;
 };
 
-export function copiesOf(fields: readonly string[], equations: boolean): Makes {
+/** A page field's token as the folder shows one, its stored result in quotes. */
+const PAGE_FIELD = /^⟦field (?:PAGE|NUMPAGES): "\d{1,6}"⟧$/u;
+
+export function copiesOf(fields: readonly string[], equations: boolean, pages = false): Makes {
   const set = new Set(fields);
-  return { has: (t) => set.has(t) || (equations && isEquation(t) && writable(t)) };
+  return {
+    has: (t) =>
+      set.has(t) || (equations && isEquation(t) && writable(t)) || (pages && PAGE_FIELD.test(t)),
+  };
 }
 
 /** The tokens of a match text the save makes, each once. */
 export const madeIn = (copies: Makes, text: string): string[] =>
   [...new Set(text.match(/⟦[^⟦⟧]*⟧/gu) ?? [])].filter((t) => copies.has(t));
+
+/** A page field as a line may type it: its name in any case, with or without its "N". */
+const TYPED = /^⟦field (page|numpages)(?:: "(\d{1,6})")?⟧$/iu;
+
+/**
+ * A typed page field as the token the save writes, with the stored result a viewer that does not count the pages
+ * shows: its own "N", else 1 for PAGE and `pages` for NUMPAGES; null for any other token.
+ */
+export function pageToken(token: string, pages: number): string | null {
+  const m = TYPED.exec(token);
+  if (m === null) return null;
+  const name = (m[1] ?? "").toUpperCase();
+  return `⟦field ${name}: "${m[2] ?? (name === "PAGE" ? "1" : String(pages))}"⟧`;
+}
+
+const atomsOf = (l: FolderLine): string[] =>
+  l.kind === "block" ? l.text.flatMap((t) => (t.t === "atom" ? [t.token] : [])) : [];
+
+/**
+ * header-footer.md's lines with each typed page field as pageToken writes it, but a token the base's line of the same
+ * anchor shows, so the save and its read-back see the field it writes.
+ */
+export function typedPages(
+  lines: readonly FolderLine[],
+  base: readonly FolderLine[],
+  pages: number,
+): FolderLine[] {
+  const had = new Map(base.flatMap((l) => (l.kind === "block" ? [[l.anchor, atomsOf(l)]] : [])));
+  return lines.map((l) => {
+    if (l.kind !== "block") return l;
+    const kept = new Set(l.anchor === "new" ? [] : (had.get(l.anchor) ?? []));
+    const text = l.text.map((t): InlineToken => {
+      const token = t.t === "atom" && !kept.has(t.token) ? pageToken(t.token, pages) : null;
+      return token === null || t.t !== "atom" ? t : { ...t, token };
+    });
+    return { ...l, text };
+  });
+}

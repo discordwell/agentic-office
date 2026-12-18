@@ -124,6 +124,7 @@ const START_VALUES: Readonly<Record<SectionStart | "nextColumn", string>> = {
  * paper code stays only while the paper's size does, and the margins' header, footer and gutter distances stay. A
  * `later` part of a section a break splits has no different first page and starts no new page numbering: those stay
  * with the part where the section began, so a cover's blank footer and a restart are not repeated mid-document.
+ * `firstPage`, where not null, sets Different First Page (w:titlePg) on or off.
  */
 export function setupChildren(
   n: Named,
@@ -132,6 +133,7 @@ export function setupChildren(
   start: SectionSetup["start"],
   w: W,
   later = false,
+  firstPage: boolean | null = null,
 ): string {
   const was = setupOf(n, sect);
   const items = new Map<string, string>();
@@ -141,6 +143,8 @@ export function setupChildren(
     const r = elementRange(n.t, c);
     items.set(name, n.t.source.slice(r.from, r.to));
   }
+  if (firstPage === true) items.set("w:titlePg", `<${w.el("titlePg")}/>`);
+  if (firstPage === false) items.delete("w:titlePg");
   const a = (local: string, value: string | number): string =>
     ` ${w.el(local)}="${escapeAttribute(String(value), '"')}"`;
   const of = (name: string, local: string): string | undefined => {

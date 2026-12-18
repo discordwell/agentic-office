@@ -10,7 +10,9 @@ import { diffBlock, tagOf, type BlockContext, type ListFields } from "./block.ts
 import { copied } from "./faces.ts";
 import type { Collect } from "./collect.ts";
 import { copiesOf, madeIn, type Makes } from "./copies.ts";
+import { HEADER_FOOTER_FILE } from "../parse/file.ts";
 import { isEquationLine, kindsIn, likeOf, listPlan, startFields, tableLike } from "./like.ts";
+import { madeStories } from "./made.ts";
 import { kindOfLabel, withoutTypedLabel } from "./lists.ts";
 import { markSpans } from "./marks.ts";
 import { blockText, type BlockLine } from "./line.ts";
@@ -58,11 +60,13 @@ class SeqWalk {
     this.view = view;
     this.seq = seq;
     this.sw = sw;
-    // The body's fields a line may copy, as a copy stays in its part; one cut and typed elsewhere is a copy there.
+    // The body's fields a line may copy, as a copy stays in its part; one cut and typed elsewhere is a copy there. A
+    // header or footer's line may type a page field (copies.ts).
     const body = seq.group === "body";
     this.copies = copiesOf(
       body ? (view.base.copies ?? []) : [],
       body && sw.expressible.has("set_equation"),
+      seq.group === HEADER_FOOTER_FILE,
     );
     this.elsewhere = new Set([...elsewhere].filter((a) => !this.copies.has(a)));
     this.out = out;
@@ -151,7 +155,8 @@ class SeqWalk {
     }
     this.plan = sectionPlan(this.view, this.seq, this.sw);
     this.last = sectionSetups(this.view, this.seq, this.sw, this.plan, this.out);
-    const isNew = (e: Entry): boolean => !isTableLine(e) && e.base === null && !e.refused;
+    const isNew = (e: Entry): boolean =>
+      !isTableLine(e) && e.base === null && !e.refused && e.made === undefined;
     let k = 0;
     while (k < this.seq.entries.length) {
       const e = this.seq.entries[k] as Entry;
@@ -166,6 +171,7 @@ class SeqWalk {
       this.block(e, k);
       k++;
     }
+    madeStories(this.view, this.seq, this.copies, this.out);
   }
 
   /** A paired text block's line against its base line. */

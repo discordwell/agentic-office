@@ -2,14 +2,14 @@
 // with the placement of the lines it stands among goes among them, like them (like.ts reads the placement as their
 // tag). Another placement is another header's or footer's, so the line is refused with where it goes: beside that
 // one's lines, or, where the section shows the one before it, the section line in body.md that gives the section its
-// own. A section that shows none of that kind gets none: a new empty one is not built. A first page or even pages
-// that draw no header and footer of their own, as the document sets them, show the kind every page shows.
+// own. A section that draws none of that kind, or no first page of its own, is given one with the line's words
+// (made.ts). Even pages that draw no header and footer of their own show the kind every page shows.
 import type { OwnPages } from "@agentic-office/contracts/folder";
 import { HEADER_FOOTER_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
 import { lineText } from "./line.ts";
 import { problem, type Refusal } from "./problems.ts";
-import type { Entry, Seq, Sink } from "./seq.ts";
+import type { Entry, NewPlace, Seq, Sink } from "./seq.ts";
 
 const PLACE = /^sections? (\d+)(?:, \d+)*$/u;
 
@@ -68,7 +68,7 @@ const refusal = (said: string): Refusal => ({
 function noOwnPage(own: OwnPages | undefined, section: number, page: string): string | null {
   if (own === undefined) return null;
   if (page === "first-page " && !own.first.includes(section))
-    return `Section ${section} has no different first page, and a save cannot set one, so its first page shows`;
+    return `Section ${section} has no different first page, which a line of one section's first-page header gives it, so its first page shows`;
   if (page === "even-page " && !own.even)
     return `The document does not set even pages apart, and a save cannot, so section ${section}'s even pages show`;
   return null;
@@ -100,7 +100,30 @@ function unshown(view: BaseView, seq: Seq, place: string): Refusal {
   );
 }
 
-/** Each new line whose placement is not that of the lines it stands among, refused (see above). */
+/**
+ * The header or footer a new line's placement names, which its section draws none of and the save makes; null where
+ * the section draws one, or the placement names no one section or an even-page one.
+ */
+function newPlace(view: BaseView, seq: Seq, place: string): NewPlace | null {
+  const [where = "", kind = ""] = place.split(" · ");
+  const m = /^section (\d+)$/u.exec(where);
+  const k = /^(first-page )?(header|footer)$/u.exec(kind);
+  const marks = [...view.base.blocks.values()].filter(
+    (b) => b.block.scope === "body" && b.block.kind === "section_mark",
+  );
+  const section = Number(m?.[1] ?? "0");
+  if (k === null || section < 1 || section > marks.length + 1) return null;
+  const which = k[2] === "footer" ? "footer" : "header";
+  if (k[1] === undefined)
+    return showsOn(seq, section, which) ? null : { section, story: { which, pages: "every" } };
+  const drawn = seq.entries.some((e) => sectionsOf(e, kind).includes(section));
+  return drawn ? null : { section, story: { which, pages: "first" } };
+}
+
+/**
+ * Each new line whose placement is not that of the lines it stands among: a header or footer its section draws none
+ * of is made (made.ts), any other line refused (see above).
+ */
 export function readPlacements(view: BaseView, seq: Seq, out: Sink): void {
   if (seq.group !== HEADER_FOOTER_FILE) return;
   seq.entries.forEach((e, k) => {
@@ -108,6 +131,11 @@ export function readPlacements(view: BaseView, seq: Seq, out: Sink): void {
     const place = placementOf(e.line.meta);
     if (place === null || place === among(seq, k)) return;
     const last = seq.entries.findLast((x) => baseOf(x) === place)?.base?.anchor;
+    const made = last === undefined ? newPlace(view, seq, place) : null;
+    if (made !== null) {
+      e.made = made;
+      return;
+    }
     const said = last === undefined ? unshown(view, seq, place) : elsewhere(place, last);
     out.problems.push(problem(said, e.line.at, lineText(e.line), null));
     e.refused = true;

@@ -14,6 +14,7 @@ import { isPending } from "./pending.ts";
 
 export type Cut =
   | "revert"
+  | "make"
   | "text"
   | "join"
   | "into"
@@ -45,9 +46,12 @@ export type Cut =
  * (ops/first-look.ts); one that joins, starts or leaves a list takes it in the format batch, since its list change
  * reads its style. An insert beside a cell paragraph a new row or table makes names it pending, so it follows the text
  * batch that makes it. A paragraph moved into a new cell is deleted after the formats that copy its style and list.
+ * A set_section that makes a header or footer goes before the text, whose words go into it, each in a batch of its
+ * own, since two set_section operations of one section in one batch would each rewrite its properties.
  */
 export const CUTS: readonly Cut[] = [
   "revert",
+  "make",
   "text",
   "join",
   "into",
@@ -102,6 +106,7 @@ export function cutOf(op: DocOp): Cut {
     (op.op === "set_paragraph" && op.toStyle === true);
   if (op.op === "set_table" && op.cells !== undefined) return "cells";
   if (op.op === "set_paragraph" && op.rule === true) return "keep";
+  if (op.op === "set_section" && op.make !== undefined) return "make";
   if (op.op === "set_section" && op.own !== undefined) return "own";
   if (op.op === "set_properties" && op.language !== undefined) return "language";
   return start ? "start" : CUT_OF[op.op];
@@ -111,7 +116,7 @@ export function cutOf(op: DocOp): Cut {
  * One batch alone for each of these: apply reads a revert as the batch's only operation. Reviews share batches of
  * MAX_OPS, which the core decides in one pass each, since a review alone in each batch is slow on a long document.
  */
-const ALONE: ReadonlySet<Cut> = new Set(["revert"]);
+const ALONE: ReadonlySet<Cut> = new Set(["revert", "make"]);
 
 /**
  * The ops cut into batches in CUTS' order, each on the draft the batches before it leave, and where each input op

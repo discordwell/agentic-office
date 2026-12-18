@@ -55,7 +55,7 @@ describe("sections", () => {
     );
     expect(lines.at(-1)).toBe("[A4 portrait · margins 72 pt · own header] ⟦end of the document⟧");
     expect(readme(file)).toContain(
-      "A section's page setup is in the [ ] of the line where it ends",
+      "A section's page setup is in the [ ] of its ⟦section break⟧ or ⟦end of the document⟧ line",
     );
   });
 

@@ -1,12 +1,13 @@
 // Operations on blocks a save makes: a new list's set_list names its new block before the core has minted an
 // anchor for it, as "@change.block". A new row's or table's cell paragraph is "@change.rRcC", by its row and grid place
-// in the insert, and a block of an insert after it "@change.rRcC.N". The save fills each from the receipt of the
-// insert that made the block: the trial's for the trial, the apply's for the apply, so no anchor is guessed.
+// in the insert, and a block of an insert after it "@change.rRcC.N". A header or footer's paragraph set_section makes
+// is "@change.0", and a block inserted after it "@change.0.N". The save fills each from the receipt of the op that
+// made the block: the trial's for the trial, the apply's for the apply, so no anchor is guessed.
 import type { Applied, OpBatch, RowBlock } from "@agentic-office/contracts";
 import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
 
 const LOCAL = /^@(\d+|r\d+c\d+(?:\.\d+)?)$/u;
-const PENDING = /^@\d+\.(?:\d+|r\d+c\d+(?:\.\d+)?)$/u;
+const PENDING = /^@\d+\.(?:\d+(?:\.\d+)?|r\d+c\d+(?:\.\d+)?)$/u;
 
 export const isPending = (a: string | undefined): boolean => a !== undefined && PENDING.test(a);
 
@@ -57,6 +58,12 @@ export function mintedOf(
   const out = new Map<string, AnchorId>();
   ops.forEach((x, i) => {
     const op = x.op;
+    // A set_section's made paragraphs follow its anchor, in its make order (session/docx/receipt.ts).
+    if (op.op === "set_section")
+      (op.make ?? []).forEach((_, j) => {
+        const a = asked[i]?.anchors[j + 1];
+        if (a !== undefined) out.set(`@${x.change}.${j}`, a);
+      });
     if (op.op !== "insert_blocks") return;
     const anchors = asked[i]?.anchors ?? [];
     if (isPending(op.anchor)) {

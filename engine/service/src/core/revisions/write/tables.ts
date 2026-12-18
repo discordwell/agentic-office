@@ -7,7 +7,7 @@ import type { Named } from "../../wml/index.ts";
 import { child, children } from "../../wml/index.ts";
 import { attr } from "../../wml/names.ts";
 import { elementRange, escapeAttribute, TOKEN, type XmlSplice } from "../../xml/index.ts";
-import { withCopies } from "../../ops/field-copy.ts";
+import { withCopies, type FieldCopy } from "../../ops/field-copy.ts";
 import { markSplice, type MarkedPieces } from "./blocks.ts";
 import { withFormat } from "./format.ts";
 import { deletedParagraph } from "./runs.ts";
@@ -74,7 +74,7 @@ function newCell(
   stamp: TurnStamp,
   pieces: MarkedPieces = [{ text, format: null }],
   look: CellLook = PLAIN,
-  copies?: ReadonlyMap<string, string>,
+  copies?: ReadonlyMap<string, FieldCopy>,
 ): string {
   const w = wAt(n.t, at);
   const pStyle =
@@ -125,7 +125,7 @@ export interface RowOptions {
   /** Each new cell's fill, six hex digits or "none", by cell; null or absent: the copied cell's. */
   readonly fills?: readonly (string | null)[];
   /** The fields the cells' texts name by their tokens (ops/field-copy.ts). */
-  readonly copies?: ReadonlyMap<string, string>;
+  readonly copies?: ReadonlyMap<string, FieldCopy>;
 }
 
 /**
@@ -288,7 +288,7 @@ export function cellInsertion(
   props?: string,
   pieces?: MarkedPieces,
   look?: CellLook,
-  copies?: ReadonlyMap<string, string>,
+  copies?: ReadonlyMap<string, FieldCopy>,
 ): XmlSplice {
   const w = wAt(n.t, tc);
   const mark = `<${w.el("cellIns")}${w.revision(ids.next(), stamp)}/>`;
@@ -413,7 +413,7 @@ export function tableInsertion(
   look: TableLook,
   marked: readonly (readonly (MarkedPieces | undefined)[])[] = [],
   fills: readonly (string | null)[] = [],
-  copies?: ReadonlyMap<string, string>,
+  copies?: ReadonlyMap<string, FieldCopy>,
 ): XmlSplice {
   const w = wAt(n.t, at);
   const width = rows[0]?.length ?? 0;

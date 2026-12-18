@@ -2,7 +2,7 @@
 // section starts, and the header and footer kinds it names itself. A missing w:pgSz or w:pgMar reads as Word's own
 // default, a Letter page with 1-inch margins (ECMA-376 17.6.13).
 import type { SectionStart } from "@agentic-office/types";
-import { attr, child, children, intAttr, wVal, type Named } from "./names.ts";
+import { attr, child, children, intAttr, toggleOn, wVal, type Named } from "./names.ts";
 
 export interface Margins {
   readonly top: number;
@@ -20,6 +20,8 @@ export interface SectionSetup {
   readonly start: SectionStart | "nextColumn";
   /** The header and footer references it names itself: "hdr default", "ftr first". */
   readonly refs: readonly string[];
+  /** Word's Different First Page (w:titlePg). */
+  readonly firstPage: boolean;
 }
 
 const STARTS: ReadonlySet<string> = new Set([
@@ -69,5 +71,6 @@ export function setupOf(n: Named, sect: number): SectionSetup {
     refs: referencesOf(n, sect).map(
       (r) => `${REFERENCES[n.name[r] ?? ""]} ${attr(n, r, "w", "type") ?? "default"}`,
     ),
+    firstPage: child(n, sect, "w:titlePg") >= 0 && toggleOn(n, child(n, sect, "w:titlePg")),
   };
 }

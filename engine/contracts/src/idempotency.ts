@@ -131,7 +131,12 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     ...(op.subject === undefined ? [] : [["subject", op.subject]]),
     ...(op.manager === undefined ? [] : [["manager", op.manager]]),
   ],
-  set_section: (op) => [op.op, op.anchor, setupKey(op)],
+  set_section: (op) => [
+    op.op,
+    op.anchor,
+    setupKey(op),
+    ...(op.make === undefined ? [] : [op.make.map((m) => [m.which, m.pages])]),
+  ],
 };
 
 /** A section's page setup in a fixed order. */
@@ -143,8 +148,9 @@ const setupKey = (s: PageSetup): unknown[] => [
     : [s.margins.top, s.margins.right, s.margins.bottom, s.margins.left].map((x) => x ?? null),
   s.columns ?? null,
   s.linked ?? false,
-  // Only when present, so a setup without it keeps its key.
+  // Only when present, so a setup without them keeps its key.
   ...(s.own === undefined ? [] : [s.own]),
+  ...(s.firstPage === undefined ? [] : [["first", s.firstPage]]),
 ];
 
 function normalize(op: DocOp): unknown[] {

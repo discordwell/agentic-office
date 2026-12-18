@@ -27,6 +27,7 @@ import {
   effectiveProps,
   contentsShown,
   fileProperties,
+  storedPages,
   headingLevel,
   listIndent,
   marksOf,
@@ -114,6 +115,13 @@ export interface FolderSource {
   readonly dates?: readonly DateForm[];
   /** Each section's page setup, where faces show (sections.ts). */
   readonly sections?: SectionLines;
+  /** The page count the file keeps (core opc/properties.ts storedPages); absent where it keeps none. */
+  readonly pageCount?: number;
+  /**
+   * In a file no section of which draws a header or footer: the session's policy protects neither, so a save may give
+   * a section one (render.ts noParts). The session sets it, which alone reads the policy.
+   */
+  readonly partsOpen?: boolean;
 }
 
 const pt = (twips: number | undefined): number | undefined =>
@@ -356,6 +364,7 @@ export function folderSource(
     ),
   );
   const language = shownLanguages(doc, texts);
+  const pageCount = storedPages(doc);
   return {
     header,
     blocks:
@@ -386,6 +395,7 @@ export function folderSource(
     properties: { ...fileProperties(doc), ...(language === undefined ? {} : { language }) },
     dates: dateForms(view.stories.flatMap((s) => s.blocks)),
     ...(sections === undefined ? {} : { sections }),
+    ...(pageCount === null ? {} : { pageCount }),
   };
 }
 
