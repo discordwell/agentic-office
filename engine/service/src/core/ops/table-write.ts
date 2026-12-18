@@ -236,9 +236,15 @@ function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan):
     plan.copies,
   );
   const at = plan.element;
-  const lead = plan.gap === "lead" ? newParagraphs(n, at, [null], [""], w.ids, w.ctx.stamp) : "";
+  const asked = (side: "before" | "after"): boolean => plan.apart === side || plan.apart === "both";
+  const empty = (): string => newParagraphs(n, at, [null], [""], w.ids, w.ctx.stamp);
+  const lead = plan.gap === "lead" || asked("before") ? empty() : "";
   const split =
-    plan.gap === "split" ? newParagraphs(n, at, [at], [""], w.ids, w.ctx.stamp, at) : "";
+    plan.gap === "split"
+      ? newParagraphs(n, at, [at], [""], w.ids, w.ctx.stamp, at)
+      : plan.gap === "trail" || asked("after")
+        ? empty()
+        : "";
   if (plan.gap === "split") markFor(w, plan.part, at, "ins", plan.op);
   splices.push({ ...s, text: `${lead}${s.text}${split}` });
   let place = plan.place;

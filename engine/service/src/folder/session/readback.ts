@@ -373,10 +373,23 @@ export function readsAsFolder(
   const lines = drawn.filter((l, i) => kept(l) && !emptied.has(l.anchor) && !gap(l, i));
   const order = (before ?? rendered).files.filter((f) => f.editable).map((f) => f.path);
   const left = new Set([...unsaved, ...notesGone(now, new Set(drawn.map((l) => l.anchor)))]);
+  // An empty line of the agent's between two tables' lines writes no block: it parts them (diff/apart.ts).
+  const parting = (l: Shown, prev: Shown | undefined, next: Shown | undefined): boolean =>
+    l.kind === "block" &&
+    l.anchor === "new" &&
+    l.marker === null &&
+    l.text.every((t) => t.t === "text" && t.text.trim() === "") &&
+    table(prev) &&
+    table(next);
   const typed = [...order, ...[...now.keys()].filter((p) => !order.includes(p))].flatMap((p) =>
     rendered.files.some((f) => f.path === p && !f.editable)
       ? []
-      : shown(now.get(p)).filter((l) => kept(l) && !left.has(`${l.at.file}:${l.at.line}`)),
+      : shown(now.get(p)).filter(
+          (l, i, all) =>
+            kept(l) &&
+            !left.has(`${l.at.file}:${l.at.line}`) &&
+            !parting(l, all[i - 1], all[i + 1]),
+        ),
   );
   const wasBy = new Map(
     (before === null ? [] : linesOf(before)).map((l) => [l.anchor, l] as const),

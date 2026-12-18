@@ -303,7 +303,8 @@ function handRun(s: BuiltinStyle, hand: HandLook): { rPr: string } {
 
 /**
  * The style's w:style element, under the w prefix: a paragraph style based on and followed by the default paragraph
- * style, a table style based on the default table style; Normal Table the default when the document has none. With
+ * style, a table style but Normal Table based on the default table style; Normal Table the default when the document
+ * has none. With
  * `hand`, a heading takes that look in place of its family's.
  */
 export function builtinXml(
@@ -318,8 +319,12 @@ export function builtinXml(
   const normal = s.type === "table" ? sheet.defaultTable : sheet.defaultParagraph;
   const val = (local: string, v: string): string => `<w:${local} w:val="${v}"/>`;
   const table = s.type === "table";
+  // Normal Table is Word's root table style, based on none: based on a default that draws lines, it would draw them.
+  const root = s.id === "TableNormal";
   const basedOn =
-    s.type !== "character" && normal !== null && normal !== s.id ? val("basedOn", normal) : "";
+    s.type !== "character" && normal !== null && normal !== s.id && !root
+      ? val("basedOn", normal)
+      : "";
   const next = s.next && normal !== null ? val("next", normal) : "";
   const fallback = table && s.id === "TableNormal" && normal === null ? ' w:default="1"' : "";
   // Word lists Table Grid in its gallery and hides Normal Table until used; a paragraph style is in the style gallery.

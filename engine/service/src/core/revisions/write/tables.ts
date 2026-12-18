@@ -384,6 +384,8 @@ export interface TableLook {
   readonly kept?: boolean;
   /** The last row kept with the next, kept or not: the paragraph after starts no page alone (NewBlock.withNext). */
   readonly withNext?: boolean;
+  /** No row kept with the next by the rules below: its cells keep only as their paragraphs do (NewBlock.layout). */
+  readonly ownKeeps?: boolean;
   readonly cellAfter?: number;
   /** Each row's cells' own look, by row and cell (ops/table-follow.ts). */
   readonly cells?: readonly (readonly CellFinish[])[];
@@ -426,9 +428,11 @@ export function tableInsertion(
       const cellLook: CellLook = {
         ...(head?.cell ?? look.cell),
         keepNext:
-          r < rows.length - 1
-            ? look.kept === true || r === rows.length - 2 || header !== ""
-            : look.withNext === true,
+          look.ownKeeps === true
+            ? false
+            : r < rows.length - 1
+              ? look.kept === true || r === rows.length - 2 || header !== ""
+              : look.withNext === true,
         ...(look.cellAfter === undefined ? {} : { after: look.cellAfter }),
       };
       const cells = texts

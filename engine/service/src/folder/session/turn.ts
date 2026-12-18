@@ -61,8 +61,9 @@ export function opsByChange(
 
 /**
  * The anchors the save's inserts minted that start a line the agent wrote, in the order the lines were written: a new
- * table's head line is the core's, not the agent's. A header or footer the save made (FolderChange.into) starts with
- * the paragraph its set_section made, the first after its anchor.
+ * table's head line is the core's, not the agent's, and so is the empty paragraph a new table's insert puts beside it
+ * where it would touch another table (core/ops/table-write.ts). A header or footer the save made
+ * (FolderChange.into) starts with the paragraph its set_section made, the first after its anchor.
  */
 export function mintedLines(
   changes: readonly FolderChange[],
@@ -73,12 +74,16 @@ export function mintedLines(
     (asked[k] ?? []).flatMap((x) => {
       if (x.kind === "set_section")
         return c.c === "inserted" && c.into !== undefined ? x.anchors.slice(1, 2) : [];
-      return x.kind !== "insert_blocks"
-        ? []
-        : x.anchors.filter((a) => {
-            const b = r.base.blocks.get(a);
-            return b !== undefined && b.block.kind !== "table" && ownerAt(r.files, b.at) === a;
-          });
+      if (x.kind !== "insert_blocks") return [];
+      const made = x.anchors.map((a) => r.base.blocks.get(a));
+      const table = made.some((m) => m?.block.kind === "table");
+      return x.anchors.filter((a, i) => {
+        const m = made[i];
+        if (m === undefined || m.block.kind === "table") return false;
+        const b = m.block;
+        const gap = table && "text" in b && b.inCell === null && b.text === "";
+        return !gap && ownerAt(r.files, m.at) === a;
+      });
     }),
   );
 }

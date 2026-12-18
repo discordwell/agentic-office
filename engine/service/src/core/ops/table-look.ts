@@ -127,6 +127,7 @@ function anchorOfTable(t: Target, table: WTable): AnchorId | null {
 interface Finish {
   readonly shade: string | null;
   readonly right: readonly number[];
+  readonly header: boolean;
 }
 
 /** What the receipt says of a new table. */
@@ -156,6 +157,7 @@ function lookNote(
     ...(over > 0 ? { over: Math.ceil(over / 20) } : {}),
     ...(finish.shade === null ? {} : { shade: finish.shade }),
     ...(right.length === 0 ? {} : { right }),
+    header: finish.header,
   };
 }
 
@@ -214,7 +216,7 @@ export function lookOf(
   like: AnchorId | undefined,
   rows: readonly (readonly string[])[],
   path: string,
-  asked: Pick<NewBlock, "widths" | "tableStyle" | "fills"> = {},
+  asked: Pick<NewBlock, "widths" | "tableStyle" | "fills" | "layout"> = {},
 ): Found<NewLook> {
   const story = c.wdoc.stories.find((s) => s.part === t.story.story.part);
   if (story === undefined)
@@ -223,6 +225,11 @@ export function lookOf(
   const named = askedStyle(c, asked.tableStyle);
   if (!named.ok) return named;
   const sheet = named.value.sheet;
+  if (asked.layout === true) {
+    // Word's Normal Table draws no lines, whatever the document's default table style draws.
+    const bare = asked.tableStyle === undefined ? askedStyle(c, NO_LINES) : named;
+    return bare.ok ? found(layoutLook(c, t, n, where, rows, bare.value, asked)) : bare;
+  }
   if (like !== undefined && named.value.id === null)
     return likeLook(c, t, n, where, like, path, rows, asked);
   const w = wAt(n.t, t.block.source.k === "p" ? t.block.source.para.at : n.t.root);
@@ -273,9 +280,79 @@ export function lookOf(
     note: lookNote(sheet, t, where, style, shown, fit, model, over, {
       shade: cells.head === null ? (shade ?? sameFill(fills)) : null,
       right: finish.right,
+      header: true,
     }),
     ...named.value.added,
   });
+}
+
+/** The built-in table style a layout table takes: Word's own, which draws no lines. */
+const NO_LINES = "Normal Table";
+
+/**
+ * A table that lays out the document's own lines (NewBlock.layout): the style asked for, else Normal Table; no header
+ * row, no first-row look, no shade, no figure alignment; its cells in the face around it, spaced as their paragraphs
+ * are, with room from the table.
+ */
+function layoutLook(
+  c: Context,
+  t: Target,
+  n: Named,
+  where: "before" | "after",
+  rows: readonly (readonly string[])[],
+  named: {
+    readonly id: string | null;
+    readonly sheet: StyleSheet;
+    readonly added: Pick<NewLook, "defines" | "added">;
+  },
+  asked: Pick<NewBlock, "widths">,
+): NewLook {
+  const w = wAt(n.t, t.block.source.k === "p" ? t.block.source.para.at : n.t.root);
+  const style = named.id;
+  const fit = aroundFace(c, t, cellLookOf(named.sheet, n, null, style), null);
+  const text = textWidth(c);
+  const floors = wordFloors(rows, fit.points);
+  const over = overBy(floors, text);
+  const props = ownProps(w, style, "", over > 0, cellRoom(w));
+  const finish = finishCells(rows, false, null, true);
+  return {
+    look: {
+      tblPr: noFirstRow(props),
+      widths: fitted(asked.widths ?? contentWeights(rows), floors, text),
+      header: false,
+      cell: fit.cell,
+      head: null,
+      cells: finish.cells,
+    },
+    note: lookNote(
+      named.sheet,
+      t,
+      where,
+      style,
+      styleBorders(named.sheet, style),
+      fit,
+      null,
+      over,
+      {
+        shade: null,
+        right: [],
+        header: false,
+      },
+    ),
+    ...named.added,
+  };
+}
+
+/** A table's properties with its style's first-row look off: tblLook's firstRow, and bit 0x0020 of its w:val. */
+function noFirstRow(tblPr: string): string {
+  return tblPr.replace(/<((?:\w+:)?)tblLook\b[^>]*\/>/u, (look, ns: string) =>
+    look
+      .replace(new RegExp(`${ns}firstRow="[^"]*"`, "u"), `${ns}firstRow="0"`)
+      .replace(new RegExp(`${ns}val="([0-9A-Fa-f]{4})"`, "u"), (_, hex: string) => {
+        const bits = Number.parseInt(hex, 16) & ~0x0020;
+        return `${ns}val="${bits.toString(16).toUpperCase().padStart(4, "0")}"`;
+      }),
+  );
 }
 
 /** The fill every header cell the model shades holds, as the receipt says it; null where they differ or none does. */
@@ -359,6 +436,7 @@ function likeLook(
     note: lookNote(c.wdoc.sheet, t, where, s.table.styleId, borders, fit, s.table, over, {
       shade: null,
       right: finish.right,
+      header,
     }),
   });
 }
@@ -367,9 +445,10 @@ function likeLook(
  * The paragraph a new table beside paragraph `p` needs, since Word joins two tables that touch and ends a cell, a
  * note and the body with a paragraph. "split": after a paragraph that ends its container or comes before a
  * table, the paragraph is split as Insert Table splits it, and a paragraph holding its mark follows the table.
- * "lead": before a paragraph that follows a table, an empty inserted paragraph goes before the new table.
+ * "lead": before a paragraph that follows a table, an empty inserted paragraph goes before the new table. "trail":
+ * before a table, an empty inserted paragraph goes after the new table.
  */
-export type TableGap = "none" | "split" | "lead";
+export type TableGap = "none" | "split" | "lead" | "trail";
 
 /** The w:tbl just after (or before) paragraph `p` of `t`'s story, which a new table there would touch; -1: none. */
 export function tableBeside(c: Context, t: Target, p: number, where: "before" | "after"): number {

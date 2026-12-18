@@ -25,6 +25,7 @@ import { diffTable, type TableRun } from "./rows.ts";
 import { keepOf, lastRowsKeep } from "./table-keep.ts";
 import { newTable, tableFields } from "./new-cells.ts";
 import { newTableCells } from "./moved-cells.ts";
+import { apartOf, isTableLine, laysOut, partings, type Partings } from "./apart.ts";
 import { placeOf } from "./place.ts";
 import type { Entry, Seq } from "./seq.ts";
 import { withTrail } from "./text.ts";
@@ -32,9 +33,6 @@ import { withTrail } from "./text.ts";
 /** A moved line's block text, whose trailing spaces its new block keeps (read.ts drops them); null if not moved. */
 const movedText = (e: Entry | undefined, moved: AnchorId | null): string | null =>
   moved !== null && e?.from !== undefined && "text" in e.from.block ? e.from.block.text : null;
-
-const isTableLine = (e: Entry): boolean =>
-  e.line.kind === "row" || (e.line.kind === "fixed" && e.base?.block.kind === "table");
 
 class SeqWalk {
   private readonly view: BaseView;
@@ -49,6 +47,8 @@ class SeqWalk {
   private plan: SectionPlan = { links: new Map(), last: null };
   /** The end line's set_section, until the insert that makes the last part's first new block takes it. */
   private last: LastSetup | null = null;
+  /** The empty lines that part two tables, and the tables' first lines after them (apart.ts). */
+  private readonly parts: Partings;
 
   constructor(
     view: BaseView,
@@ -70,6 +70,7 @@ class SeqWalk {
     );
     this.elsewhere = new Set([...elsewhere].filter((a) => !this.copies.has(a)));
     this.out = out;
+    this.parts = partings(seq);
   }
 
   ctx(k: number): BlockContext {
@@ -160,6 +161,10 @@ class SeqWalk {
     let k = 0;
     while (k < this.seq.entries.length) {
       const e = this.seq.entries[k] as Entry;
+      if (this.parts.separators.has(e)) {
+        k++;
+        continue;
+      }
       const tables = isTableLine(e);
       if (tables || isNew(e)) {
         const end = this.runEnd(k, tables ? isTableLine : isNew);
@@ -197,10 +202,20 @@ class SeqWalk {
       const cur = runs.at(-1);
       if (table !== undefined && (cur === undefined || cur.table !== table))
         runs.push({ table, rows: [], first: k });
-      else if (cur === undefined) runs.push({ table: null, rows: [], first: k });
+      else if (cur === undefined || (table === undefined && this.parts.parted.has(e)))
+        runs.push({ table: null, rows: [], first: k });
       if (e.line.kind === "row") (runs.at(-1) as { rows: Entry[] }).rows.push(e);
     }
     return runs;
+  }
+
+  /** The empty paragraphs a new table from entry `first` to before `end` asks for beside it, noted (apart.ts). */
+  private apart(first: number, end: number): Pick<NewBlock, "apart"> {
+    const asked = apartOf(this.seq, this.parts.separators, first, end);
+    const at = this.seq.entries[first]?.line.at;
+    if (asked.apart !== undefined && at !== undefined)
+      this.out.notes.push({ note: "table_apart", at });
+    return asked;
   }
 
   private tables(from: number, to: number): void {
@@ -212,9 +227,11 @@ class SeqWalk {
       const end = last === undefined ? to : this.seq.entries.indexOf(last) + 1;
       const keep = moved ? {} : keepOf(this.seq.entries, end, r.rows.length);
       const head = this.seq.entries[r.first];
+      const apart = r.table === null || beside !== undefined ? this.apart(r.first, end) : {};
       if (beside !== undefined) {
         const own = head?.base?.block.kind === "table" ? head : undefined;
-        replaceTable(this.view, this.seq.group, r, own, beside, this.copies, this.out, keep);
+        const fields = { ...keep, ...apart };
+        replaceTable(this.view, this.seq.group, r, own, beside, this.copies, this.out, fields);
         continue;
       }
       if (r.table !== null) {
@@ -227,7 +244,10 @@ class SeqWalk {
       }
       const made = newTable(r.rows, this.out, this.copies);
       if (made === null) continue;
-      const like = tableLike(this.seq.entries, r.first);
+      // A table of the document's own lines takes no look of a table to follow, and no keep of the engine's.
+      const layout = laysOut(r.rows, made);
+      const like = layout ? null : tableLike(this.seq.entries, r.first);
+      const shaped = layout ? { layout: true as const, ...apart } : { ...keep, ...apart };
       const ends = endsIn(this.last, new Map(r.rows.map((_, i) => [r.first + i, 0] as const)));
       if (ends !== null) this.last = null;
       const cells = newTableCells(this.view, r.rows, made, this.out);
@@ -244,7 +264,7 @@ class SeqWalk {
         c: "inserted",
         at: r.rows.map((e) => e.line.at),
         ...where,
-        blocks: [{ ...tableFields(r.rows, made), ...(like === null ? {} : { like }), ...keep }],
+        blocks: [{ ...tableFields(r.rows, made), ...(like === null ? {} : { like }), ...shaped }],
         ...(formats.length === 0 ? {} : { formats }),
         ...(ends === null ? {} : { ends: ends.at }),
       });

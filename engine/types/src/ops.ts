@@ -107,6 +107,17 @@ export interface NewBlock {
   readonly withNext?: true;
   readonly cellSpaceAfter?: number;
   /**
+   * A new table that lays out the document's own lines: no lines (the default table style unless `tableStyle` names
+   * one), no header row, no shade, no first-row look, cells spaced as their paragraphs are, and no row kept with the
+   * next but as its paragraphs carry.
+   */
+  readonly layout?: true;
+  /**
+   * An empty paragraph, as Word keeps between two tables, before a new table, after it or both, where the save puts
+   * another table beside it that the draft does not show there yet.
+   */
+  readonly apart?: "before" | "after" | "both";
+  /**
    * A paragraph copies `like` whole, its own paragraph properties and its mark's run properties, as a list item
    * does.
    */

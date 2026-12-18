@@ -29,6 +29,8 @@ export interface LineLook {
   readonly whole: boolean;
   /** "header row": the table's first row repeats at the top of each page it runs onto. */
   readonly header: boolean;
+  /** "no header row": the table's first row is a row like the others. */
+  readonly unheaded: boolean;
   /** A table's grid columns' widths in points, as [widths 120 pt, 216 pt]. */
   readonly widths: readonly number[] | null;
   /** The words as written, for the save's result. */
@@ -41,6 +43,7 @@ export const LAST = "last rows kept";
 export const ALL = "cells keep with next";
 const WHOLE = "rows not split";
 export const HEADER = "header row";
+const NO_HEADER = "no header row";
 const CELLS = "cells ";
 
 function fieldsOf(w: Written): LookFields | null {
@@ -76,6 +79,7 @@ export function readLook(
         m === LAST ||
         m === WHOLE ||
         m === HEADER ||
+        m === NO_HEADER ||
         widthsOf(m) !== null ||
         (m.startsWith(CELLS) && spacingWord(m.slice(CELLS.length), cells))
       : spacingWord(m, own);
@@ -98,6 +102,7 @@ export function readLook(
     style,
     whole,
     header,
+    unheaded: table && words.includes(NO_HEADER),
     widths,
   };
   return { meta: table ? [] : rest, look };
@@ -232,16 +237,22 @@ export function lookChange(view: BaseView, e: Entry): FolderChange | null {
   }
   const fresh = e.look === undefined ? null : added(e, e.look);
   // A table whose first row repeats shows it in its ⟦table⟧ line, so the word asks for nothing there.
-  const header = fresh?.header === true && !b.headerRow;
+  const header =
+    fresh?.header === true && !b.headerRow
+      ? true
+      : fresh?.unheaded === true && b.headerRow
+        ? false
+        : null;
   const styled: DocOp[] =
-    fresh !== null && (fresh.style !== null || fresh.whole || header || fresh.widths !== null)
+    fresh !== null &&
+    (fresh.style !== null || fresh.whole || header !== null || fresh.widths !== null)
       ? [
           {
             op: "set_table",
             anchor: b.anchor,
             ...(fresh.style === null ? {} : { tableStyle: fresh.style }),
             ...(fresh.whole ? { breakAcrossPages: false } : {}),
-            ...(header ? { headerRow: true } : {}),
+            ...(header === null ? {} : { headerRow: header }),
             ...widthsAsked(e, fresh),
           },
         ]

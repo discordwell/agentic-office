@@ -308,7 +308,11 @@ export type FolderNote =
         | "caption_kept"
         | "table_face_kept"
         /** The line's new words had straight quotes the save wrote curly (diff/quotes.ts). */
-        | "quotes_typed";
+        | "quotes_typed"
+        /** The save wrote the empty paragraph Word keeps between two tables, beside the new table of this line. */
+        | "table_apart"
+        /** The empty paragraph between two tables, at its line in the base, stayed though its line was deleted. */
+        | "apart_kept";
       readonly at: LineAt;
     }
   /** New words took the core's marks. */
@@ -410,6 +414,8 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "caption_kept",
       "table_face_kept",
       "quotes_typed",
+      "table_apart",
+      "apart_kept",
     ]),
     at: LineAtSchema,
   }),

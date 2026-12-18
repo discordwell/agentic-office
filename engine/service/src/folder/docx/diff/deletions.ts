@@ -1,7 +1,9 @@
 // The blocks no line holds any more, as deletions: consecutive ones in one change, placed after the line before
-// them; a table's head only with all its rows; and the body's empty last paragraph kept.
+// them; a table's head only with all its rows; and the body's empty last paragraph kept, and the empty one between
+// two tables (apart.ts).
 import type { AnchorId } from "@agentic-office/types";
 import type { BaseEntry, BaseView } from "./base.ts";
+import { keptBetween } from "./apart.ts";
 import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
 import { problem, tableShape } from "./problems.ts";
@@ -88,10 +90,13 @@ export function deletions(
   if (kept !== null && gone.has(kept.anchor))
     out.notes.push({ note: "last_kept", at: kept.line.at });
   const split = splitFields(view, deleted, gone, out);
+  const between = new Set(deleted.filter((b) => keptBetween(base, seq, b, gone)));
+  for (const b of between) out.notes.push({ note: "apart_kept", at: b.line.at });
   // A replaced table's rows go with it (replace.ts).
   const targets = deleted.filter(
     (b) =>
       b !== kept &&
+      !between.has(b) &&
       !split.has(b.anchor) &&
       !out.replaced.has(b.anchor) &&
       !(b.block.kind === "row" && (gone.has(b.block.table) || out.replaced.has(b.block.table))),

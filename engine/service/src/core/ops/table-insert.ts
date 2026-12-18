@@ -65,6 +65,8 @@ export interface TablePlan extends Base {
   readonly look: TableLook;
   readonly place: Place;
   readonly gap: TableGap;
+  /** The empty paragraphs the insert asked for beside it (NewBlock.apart), as well as `gap`'s. */
+  readonly apart?: NonNullable<NewBlock["apart"]>;
   /** What the receipt says of the new table's look. */
   readonly notes: readonly ReceiptNote[];
   /** A built-in table style it names, added untracked. */
@@ -292,7 +294,7 @@ function tableBlockProblem(b: NewBlock, index: number, width: number): RefusalRe
 }
 
 /**
- * The element a new table at `t` goes beside, and the paragraph it needs: beside a paragraph (newTablePlace), or after
+ * The element a new table at `t` goes beside, and the paragraph it needs: beside a paragraph (newTablePlace), or beside
  * a table, which it would touch, with an empty paragraph between unless the batch puts one there.
  */
 function tableSpot(
@@ -302,7 +304,8 @@ function tableSpot(
   index: number,
 ): Found<{ readonly element: number; readonly gap: TableGap }> {
   const s = t.block.source;
-  if (s.k === "tbl" && where === "after") return found({ element: s.table.at, gap: "lead" });
+  if (s.k === "tbl")
+    return found({ element: s.table.at, gap: where === "after" ? "lead" : "trail" });
   if (s.k !== "p" || t.block.body.k !== "text")
     return refuse(
       issue(`ops[${index}].anchor`, `{${t.anchor}} is a ${t.block.kind}`, "a paragraph anchor"),
@@ -359,10 +362,12 @@ function resolveTable(
       ...look.value.look,
       kept,
       withNext: b.withNext === true,
+      ...(b.layout === true ? { ownKeeps: true } : {}),
       ...(b.cellSpaceAfter === undefined ? {} : { cellAfter: Math.round(b.cellSpaceAfter * 20) }),
     },
     place: place.value,
     gap,
+    ...(b.apart === undefined ? {} : { apart: b.apart }),
     notes: [...(look.value.added ?? []), look.value.note],
     ...(look.value.defines === undefined ? {} : { defines: look.value.defines }),
   });
@@ -392,7 +397,7 @@ export function resolveTableInsert(
   const kind = t.block.kind;
   if (kind === "row") return resolveRows(c, op, index, id, t);
   if (kind === "cell") return resolveColumns(c, op, index, id, t);
-  if (t.block.source.k === "p" || (t.block.source.k === "tbl" && op.where === "after"))
+  if (t.block.source.k === "p" || t.block.source.k === "tbl")
     return resolveTable(c, op, index, id, t);
   const own = paragraphOf(t);
   if (own !== null) return resolveTable(c, op, index, id, own);

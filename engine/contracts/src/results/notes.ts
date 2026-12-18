@@ -42,12 +42,18 @@ function tableLookText(n: Extract<ReceiptNote, { note: "table_look" }>): string 
     n.over === undefined
       ? ""
       : `; its columns' longest words need ${n.over} pt more than the text width, so its widest columns break them`;
+  const header =
+    n.header === undefined
+      ? ""
+      : n.header
+        ? "; its first row, of plain words as labels are, is a header row, repeated on each page ([no header row] on its line takes it off)"
+        : "; it lays out lines of the document, as its rows hold moved lines or its first row a styled or listed one, so it has no lines and no header row (on its line, a table style's name, as [Table Grid], gives it lines, and [header row] a header row)";
   const shade = n.shade === undefined ? "" : `; its header row is shaded ${n.shade}`;
   const right =
     n.right === undefined
       ? ""
       : `; its figures are right-aligned, in column${n.right.length === 1 ? "" : "s"} ${andList(n.right.map(String))}`;
-  return `the new table ${n.where} {${n.anchor}} has ${style} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${shade}${right}${over}`;
+  return `the new table ${n.where} {${n.anchor}} has ${style} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${right}${over}`;
 }
 
 const fields = (p: ParaFacts): readonly (readonly [string, string])[] => [

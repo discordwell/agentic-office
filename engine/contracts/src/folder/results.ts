@@ -113,6 +113,10 @@ const OTHER_NOTES: {
   caption_kept: "the caption keeps with its table below it, as Word keeps one",
   table_face_kept: TABLE_FACE_KEPT,
   quotes_typed: "straight quotes in its new words were written curly, as the document's own are",
+  table_apart:
+    "the save wrote an empty paragraph between this table and the one beside it, since Word joins two tables that touch into one",
+  apart_kept:
+    "the empty paragraph between two tables stays, since Word joins two tables that touch into one",
   look_taken: "the new line took look words its line did not write, from the lines beside it",
   left_pointing:
     "this save left the line pointing at nothing: a field whose bookmark went, or a break before an empty page",

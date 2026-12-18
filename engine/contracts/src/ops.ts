@@ -123,6 +123,8 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   kept: opt(z.literal(true)),
   withNext: opt(z.literal(true)),
   cellSpaceAfter: opt(z.number().min(0).max(1584)),
+  layout: opt(z.literal(true)),
+  apart: opt(z.enum(["before", "after", "both"])),
   copy: opt(z.literal(true)),
   section: opt(
     z.strictObject({

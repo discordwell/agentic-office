@@ -179,6 +179,8 @@ export type ReceiptNote =
       readonly shade?: string;
       /** The columns, from 1, that hold figures and are right-aligned. */
       readonly right?: readonly number[];
+      /** Whether its first row is a header row, repeated on each page it runs onto. */
+      readonly header?: boolean;
     };
 export interface RenumberedNote {
   readonly kind: "fn" | "en";
@@ -333,5 +335,6 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     over: opt(z.number()),
     shade: opt(z.string()),
     right: opt(z.array(z.number())),
+    header: opt(z.boolean()),
   }),
 ]);

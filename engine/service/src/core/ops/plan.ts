@@ -229,7 +229,9 @@ function gapless(c: Context, plans: readonly Plan[], ctx: ApplyContext): Plan[] 
     ),
   );
   return plans.map((p) =>
-    p.k === "table" && p.gap !== "none" && gone.has(tableBeside(c, p.target, p.element, p.where))
+    p.k === "table" &&
+    (p.gap === "lead" || p.gap === "split") &&
+    gone.has(tableBeside(c, p.target, p.element, p.where))
       ? { ...p, gap: "none" as const }
       : p,
   );
@@ -254,7 +256,7 @@ function sharedGaps(plans: readonly Plan[]): Plan[] {
     if (p.k !== "table" || p.gap === "none") return p;
     const text = (q: Plan): boolean =>
       q.k === "insert" && q.where === p.where && q.target.anchor === p.target.anchor;
-    const around = p.gap === "split" ? plans.slice(k + 1) : plans.slice(0, k);
+    const around = p.gap === "lead" ? plans.slice(0, k) : plans.slice(k + 1);
     return around.some(text) ? { ...p, gap: "none" as const } : p;
   });
 }

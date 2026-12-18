@@ -31,9 +31,9 @@ export function fixedDiffers(wrote: Fixed, now: Fixed): string | null {
     return a[1] === undefined || a[1].trim() === b[1]?.trim() ? null : "the section break";
   const look = readLook(wrote.meta ?? [], true).look;
   const named = look?.style ?? null;
-  // A [header row] its [ ] asked shows in its ⟦table⟧ line once saved.
+  // A [header row] its [ ] asked shows in its ⟦table⟧ line once saved, and a [no header row] leaves it out.
   const headed = (raw: string): string =>
-    look?.header === true ? raw.replace(" · header row · ", " · ") : raw;
+    look?.header === true || look?.unheaded === true ? raw.replace(" · header row · ", " · ") : raw;
   const plain = (raw: string): string =>
     named === null ? counted(headed(raw)) : counted(headed(raw)).replace(/ · [^·]*⟧$/u, "⟧");
   return plain(wrote.raw) === plain(now.raw) ? null : "the object line";
