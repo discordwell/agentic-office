@@ -27,6 +27,7 @@ import { readLooks } from "./looks.ts";
 import { diffStyles, STYLES_FILE } from "./styles.ts";
 import { passNotes } from "./notes.ts";
 import { readNoteRefs, readNotes, unreferenced, type NotesRead } from "./new-notes.ts";
+import { readOutlines } from "./outline.ts";
 import { quoteKinds, typeQuotes } from "./quotes.ts";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { TableKeep } from "./table-keep.ts";
@@ -45,6 +46,7 @@ export { Places, WHOLE } from "./places.ts";
 export type { TableKeep } from "./table-keep.ts";
 export { numberedLine, withoutTypedLabel } from "./lists.ts";
 export { typedPages } from "./copies.ts";
+export { outlined } from "./outline.ts";
 
 export interface FolderDiff {
   readonly changes: readonly FolderChange[];
@@ -56,6 +58,8 @@ export interface FolderDiff {
   readonly keeps: readonly TableKeep[];
   /** The notes.md lines of new notes, as "file:line", and the references of notes deleted there (new-notes.ts). */
   readonly newNotes: Pick<NotesRead, "lines" | "dropped">;
+  /** The new lines an outline numbered, as "file:line" (outline.ts). */
+  readonly outlined: ReadonlySet<string>;
 }
 
 /**
@@ -124,6 +128,7 @@ export function diffFolder(
   const first = out.problems.length;
   const notes = readNotes(view, now, sw.notes === "edit" && sw.expressible.has("insert_note"));
   const used = new Set<string>();
+  const outlinedLines = new Set<string>();
   const elsewhere = heldAtoms(view, now);
   const quotes = sw.voice === "ao" ? quoteKinds(base) : null;
   const places = new Places();
@@ -133,6 +138,7 @@ export function diffFolder(
     const seq = seqOf(view, group, now, parsed);
     checkAnchors(view, seq, into);
     readPlacements(view, seq, into);
+    if (sw.expressible.has("set_list")) readOutlines(seq, outlinedLines, into);
     readLists(seq, into);
     readLooks(seq);
     checkSpine(view, seq, into);
@@ -161,6 +167,7 @@ export function diffFolder(
     places,
     keeps: out.keeps,
     newNotes: { lines: notes.lines, dropped: notes.dropped },
+    outlined: outlinedLines,
   };
 }
 

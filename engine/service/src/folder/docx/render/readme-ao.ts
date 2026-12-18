@@ -16,9 +16,12 @@ export const NOTES_AO =
   "A new note is [^N] after its words (N unused, [^eN] endnote) and a line [^N]: its words in a new notes.md.";
 export const NOTE_HERE_AO =
   "; a new one is [^N] after its words (N unused, [^eN] endnote) and a line [^N]: its words here";
-/** A list's bullet, and a new list's numbers in the form its first line was written (diff/lists.ts typedForm). */
+/**
+ * A list's bullet, and a new list's numbers in the form its first line was written (diff/lists.ts typedForm), clause
+ * numbers too (diff/outline.ts).
+ */
 export const LISTS_AO =
-  "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; - a) text, or a) in place of its ⟨1.⟩, takes that form.";
+  "A list item is - text, or 1. text if numbered, two spaces in per level below the first; - a) text, - C1.1 text, or a) in place of its ⟨1.⟩, takes that form.";
 /** The objects line, a note's mark among them: leaving it out deletes the note (diff/text.ts, diff/new-notes.ts). */
 export const OBJECTS_AO =
   "⟨…⟩ is computed: never type it. ⟦…⟧ is an object: never change it; leaving one or a [^1] out deletes it.";

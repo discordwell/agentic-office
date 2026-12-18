@@ -31,6 +31,8 @@ export interface ReadDoc extends DocSave {
   readonly keeps: readonly TableKeep[];
   /** The notes.md lines of new notes, and the references of notes deleted there (diff/new-notes.ts). */
   readonly newNotes: FolderDiff["newNotes"];
+  /** The new lines an outline numbered (diff/outline.ts). */
+  readonly outlined: FolderDiff["outlined"];
 }
 
 export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDoc> {
@@ -88,5 +90,6 @@ export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDo
     places: diff.places,
     keeps: diff.keeps,
     newNotes: diff.newNotes,
+    outlined: diff.outlined,
   };
 }

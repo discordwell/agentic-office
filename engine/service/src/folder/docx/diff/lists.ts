@@ -11,8 +11,8 @@ export type ListKind = "bullet" | "number";
 
 /** A typed number or bullet at a text's start, before a space: "1.", "(c)", "iv)", "B.", "•", "–", "-". */
 const LABEL = /^(?:\(?([0-9]{1,3}|[A-Za-z]|[ivxIVX]{2,4})[.)]|([•·◦▪–-]))(?= |$)/u;
-/** "1. " written as a line's marker: a numbered item. */
-const NUMBERED = /^[0-9]{1,3}[.)] /u;
+/** "1. " written as a line's marker, two spaces before it per level below the first: a numbered item. */
+const NUMBERED = /^((?: {2})*)[0-9]{1,3}[.)] /u;
 
 /** A list's kind as its computed label shows it; null for no label. */
 export function kindOfLabel(label: string | null): ListKind | null {
@@ -68,8 +68,9 @@ const startOf = (text: readonly InlineToken[]): string =>
   text[0]?.t === "text" ? text[0].text : "";
 
 /**
- * A plain line written with "1. " before its text, as a numbered item at the first level with the number taken off, or
- * null. `base`: the line's base; one that starts with a typed number is numbered by hand, so a number there is words.
+ * A plain line written with "1. " before its text, two spaces before it per level below the first, as a numbered item
+ * at that level with the number taken off, or null. `base`: the line's base; one that starts with a typed number is
+ * numbered by hand, so a number there is words.
  */
 export function numberedLine(line: BlockLine, base: BlockLine | null): BlockLine | null {
   if (line.marker !== null || line.label !== null) return null;
@@ -77,9 +78,13 @@ export function numberedLine(line: BlockLine, base: BlockLine | null): BlockLine
   const m = NUMBERED.exec(start);
   if (m === null) return null;
   if (base !== null && base.marker === null && NUMBERED.test(startOf(base.text))) return null;
-  const typed = withoutTypedLabel(line.text);
+  const indent = m[1]?.length ?? 0;
+  const [first, ...rest] = line.text;
+  const typed = withoutTypedLabel(
+    first?.t === "text" ? [{ ...first, text: first.text.slice(indent) }, ...rest] : line.text,
+  );
   if (typed === null) return null;
-  return { ...line, marker: { m: "item", level: 1 }, text: typed.text };
+  return { ...line, marker: { m: "item", level: indent / 2 + 1 }, text: typed.text };
 }
 
 /**
@@ -171,6 +176,7 @@ function typedOn(e: Entry): ReturnType<typeof withoutTypedLabel> {
 
 function markOf(e: Entry): Mark | null {
   if (e.line.kind !== "block" || e.refused || e.line.marker?.m !== "item") return null;
+  if (e.outline !== undefined) return null;
   const typed = typedOn(e);
   const b = e.base?.block;
   const shown = b !== undefined && "list" in b ? (b.list?.label ?? null) : null;
@@ -186,7 +192,8 @@ function markOf(e: Entry): Mark | null {
 export function readLists(seq: Seq, out: Sink): void {
   const marks = seq.entries.map(markOf);
   for (const [k, e] of seq.entries.entries()) {
-    if (e.line.kind !== "block" || e.refused) continue;
+    // A line an outline numbers was read already (outline.ts).
+    if (e.line.kind !== "block" || e.refused || e.outline !== undefined) continue;
     const base = e.base?.line.kind === "block" ? e.base.line : null;
     const numbered = numberedLine(e.line, base);
     if (numbered !== null) {

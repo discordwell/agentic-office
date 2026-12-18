@@ -14,7 +14,8 @@ interface Made {
   readonly l: NewList;
 }
 
-const keyOf = (l: NewList): string => JSON.stringify([l.kind, l.numbers ?? null]);
+const keyOf = (l: NewList): string =>
+  JSON.stringify([l.kind, l.numbers ?? null, ...(l.outline === undefined ? [] : [l.outline])]);
 const newOf = (p: Plan): NewList | undefined =>
   p.k === "format" ? p.defines?.find((d): d is NewList => d.k === "list") : undefined;
 

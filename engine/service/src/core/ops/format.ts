@@ -15,7 +15,7 @@ import {
 import type { Definition } from "../styles/define.ts";
 import { builtinShown, builtinStyle, builtinXml } from "../styles/builtins.ts";
 import { kindAt, newList, type ListKind } from "../styles/lists.ts";
-import { typedNumbers } from "../styles/typed-numbers.ts";
+import { outlineLevels, typedNumbers } from "../styles/typed-numbers.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
@@ -258,6 +258,8 @@ function resolveList(
   if (op.kind !== undefined) return resolveNewList(c, op, op.kind, index, t, n, p);
   if (op.numbers !== undefined)
     return refuse(issue(index, "numbers", "numbers with no kind", "kind number beside it"));
+  if (op.outline !== undefined)
+    return refuse(issue(index, "outline", "outline with no kind", "kind number beside it"));
   const like = locateTarget(c, op.like ?? op.anchor);
   if (!like.ok) return like;
   const of = like.value.block.body;
@@ -336,10 +338,22 @@ function resolveNewList(
         'a numbered list\'s first number, as "a)", "(i)", "A." or "1)", with kind number',
       ),
     );
+  const outline = op.outline === undefined ? undefined : outlineLevels(op.outline);
+  if (outline === null || (outline !== undefined && (kind !== "number" || typed !== undefined)))
+    return refuse(
+      issue(
+        index,
+        "outline",
+        `${JSON.stringify(op.outline)} with kind ${kind}`,
+        'the first number typed at each level, as ["C1", "C1.1"] or ["1.", "1.1"], with kind number and no numbers',
+      ),
+    );
   // An item already in a list of the kind starts a new one only in a form typed for it, a) where it read 1.
-  const kept = typed === undefined && now !== null && now.level === level;
+  const kept = typed === undefined && outline === undefined && now !== null && now.level === level;
   if (kept && kindAt(numbering, sheet, now.listId, level) === kind) return refuse(already(index));
-  const style = newItemStyle(c, t, p, kind);
+  // A multi-level list's items take List Paragraph, as Word's multi-level list button gives them; List Number holds a
+  // list of its own.
+  const style = outline === undefined ? newItemStyle(c, t, p, kind) : itemStyle(sheet, p);
   const list = newList(
     numbering,
     listsShown(c),
@@ -348,6 +362,7 @@ function resolveNewList(
     typed,
     (typed === undefined ? null : listBeside(c, t, level)) ??
       styleList(c, style?.id ?? null, kind, level),
+    outline,
   );
   const added = style?.define === undefined ? [] : [style.define];
   return {

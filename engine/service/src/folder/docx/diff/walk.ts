@@ -92,6 +92,7 @@ class SeqWalk {
       listOf: (level) => {
         const p = listPlan(this.seq.entries, k, level);
         if ("like" in p) return { like: p.like };
+        if ("join" in p) return { like: p.join, level: level - 1 };
         if ("start" in p) return startFields(p, level);
         const starter = this.seq.entries[p.after]?.base?.anchor;
         return starter === undefined ? null : { like: starter, level: level - 1 };
@@ -112,6 +113,7 @@ class SeqWalk {
     const p = listPlan(this.seq.entries, k, level, true);
     if ("like" in p) return { like: p.like, set: null };
     const plain = likeOf(this.seq.entries, k, { meta: [], marker: null, label: null, text: [] });
+    if ("join" in p) return { like: plain, set: { like: p.join, level: level - 1 } };
     if ("start" in p) return { like: plain, set: startFields(p, level) };
     const starter = this.seq.entries[p.after]?.base?.anchor;
     const j = slot.get(p.after);
@@ -366,7 +368,13 @@ class SeqWalk {
     const plain = () =>
       likeOf(this.seq.entries, k, { meta: [], marker: null, label: null, text: [] });
     const like = list?.like ?? own ?? (style === null ? null : plain());
-    const set = list?.set ?? null;
+    // A heading an outline numbers keeps its look, and takes the outline's list at its number's level (outline.ts).
+    const outlined = this.seq.entries[k]?.outline;
+    const heading =
+      outlined !== undefined && line.marker?.m === "heading"
+        ? this.newItem(k, outlined.level, slot).set
+        : null;
+    const set = list?.set ?? heading;
     const formats: DocOp[] = [
       ...(set === null ? [] : [{ op: "set_list" as const, anchor: self, ...set }]),
       ...(style === null ? [] : [{ op: "set_style" as const, anchor: self, style }]),

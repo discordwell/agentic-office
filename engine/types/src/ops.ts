@@ -212,6 +212,12 @@ export interface SetList {
    * number, as Word's automatic numbered lists take a number typed at a paragraph's start. Only with kind "number".
    */
   readonly numbers?: string;
+  /**
+   * A new multi-level numbered list's first number at each level as typed, from the first: "C1", "C1.1"; "1.", "1.1".
+   * Each level numbers in its form, its parts joined by dots, a deeper level in the last one's form, and the first
+   * level from its number. Only with kind "number", and not with `numbers`.
+   */
+  readonly outline?: readonly string[];
 }
 /** Run formatting on the span `expect` of the block (the whole block when absent), matched as replace_text matches. */
 /** The highlights Word names (ECMA-376 17.18.40, ST_HighlightColor). */

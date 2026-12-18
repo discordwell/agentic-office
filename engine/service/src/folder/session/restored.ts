@@ -1,11 +1,18 @@
 // The agent's lines as the diff read them, which the read-back compares with the rendering: each anchor the diff
-// put back on a retyped line, a copied anchor taken off the copy, and each typed label dropped. The diff's notes
+// put back on a retyped line, a copied anchor taken off the copy, each typed label dropped, and each clause number an
+// outline made a list's own (diff/outline.ts). The diff's notes
 // carry no anchor, so a retyped line with no change of its own is the base block no line names that is most like it,
 // as the diff's pairing found.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine, FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
-import { likeness, numberedLine, readFolderFile, withoutTypedLabel } from "../docx/diff/index.ts";
+import {
+  likeness,
+  numberedLine,
+  outlined,
+  readFolderFile,
+  withoutTypedLabel,
+} from "../docx/diff/index.ts";
 import type { ReadDoc } from "./read.ts";
 
 type Editable = Extract<FolderLine, { kind: "block" | "row" }>;
@@ -87,7 +94,12 @@ export function restored(d: ReadDoc): Map<string, readonly FolderLine[]> {
       lines
         .flatMap((l): FolderLine[] => (d.newNotes.lines.has(key(l.at)) ? [] : [unnoted(l, d)]))
         .map((l): FolderLine => {
-          const line = dropped.has(key(l.at)) ? unlabelled(l) : l;
+          const line =
+            l.kind === "block" && d.outlined.has(key(l.at))
+              ? outlined(l)
+              : dropped.has(key(l.at))
+                ? unlabelled(l)
+                : l;
           if (line.kind !== "block" && line.kind !== "row") return line;
           if (copies.has(key(l.at))) return { ...line, anchor: "new" };
           if (line.anchor !== "new") return line;

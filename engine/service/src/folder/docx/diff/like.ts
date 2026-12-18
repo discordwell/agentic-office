@@ -134,10 +134,12 @@ export function likeOf(seq: readonly Entry[], index: number, p: BlockParts): Anc
 export type ListPlan =
   /** The list of an item the document has. */
   | { readonly like: AnchorId }
-  /** A new list of this kind, which the line starts, numbered as its typed number when it has one. */
-  | { readonly start: ListKind; readonly numbers?: string }
+  /** A new list of this kind, which the line starts, numbered as its typed number or outline when it has one. */
+  | { readonly start: ListKind; readonly numbers?: string; readonly outline?: readonly string[] }
   /** The new list the run's first such line starts: that line's entry. */
-  | { readonly after: number };
+  | { readonly after: number }
+  /** The list of an item the document has, at the line's own level (outline.ts). */
+  | { readonly join: AnchorId };
 
 const isItemLine = (e: Entry | undefined): boolean =>
   e?.line.kind === "block" && e.line.marker?.m === "item";
@@ -173,6 +175,9 @@ export function listPlan(
   level: number,
   moved = false,
 ): ListPlan {
+  // A line a clause number made a line of an outline takes the outline's list (outline.ts).
+  const outlined = seq[index]?.outline?.plan;
+  if (outlined !== undefined) return outlined;
   const kind = seq[index]?.kind ?? "bullet";
   const numbers = kind === "number" ? seq[index]?.numbers : undefined;
   // A typed number under an item of its level joins that item's list where it goes on from it, else starts its own.
@@ -253,6 +258,7 @@ export const startFields = (
   kind: p.start,
   level: level - 1,
   ...(p.numbers === undefined ? {} : { numbers: p.numbers }),
+  ...(p.outline === undefined ? {} : { outline: p.outline }),
 });
 
 const spans = (r: RowBlock): boolean => r.grid.some((g) => g.span > 1);

@@ -10,6 +10,7 @@ import type { OpBatch } from "@agentic-office/contracts";
 import type { DocOp, DraftRev } from "@agentic-office/types";
 import { PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
 import { MAX_OPS } from "../../../core/ops/plan.ts";
+import { HEADING_TAG } from "../diff/block.ts";
 import { isPending } from "./pending.ts";
 
 export type Cut =
@@ -45,7 +46,7 @@ export type Cut =
  * save to that header or footer, the language included, goes before it. Every line takes its new style in one batch
  * before the clears, so the core sees the look each paragraph had and decides a new heading's look from all of them
  * (ops/first-look.ts); one that joins, starts or leaves a list takes it in the format batch, since its list change
- * reads its style. An insert beside a cell paragraph a new row or table makes names it pending, so it follows the text
+ * reads its style, but for a heading's, which its list keeps. An insert beside a cell paragraph a new row or table makes names it pending, so it follows the text
  * batch that makes it. A paragraph moved into a new cell is deleted after the formats that copy its style and list.
  * A set_section that makes a header or footer goes before the text, whose words go into it, each in a batch of its
  * own, since two set_section operations of one section in one batch would each rewrite its properties.
@@ -136,14 +137,11 @@ export function cutBatches(
   const batches: OpBatch[] = [];
   const placed: number[] = Array.from({ length: ops.length }, () => -1);
   const listed = new Set(ops.flatMap((op) => (op.op === "set_list" ? [op.anchor] : [])));
+  // A heading keeps its style in a list (core/ops/format.ts), so a numbered heading takes it before its number.
+  const styled = (op: DocOp): boolean =>
+    op.op === "set_style" && (!listed.has(op.anchor) || HEADING_TAG.test(op.style));
   const cutAt = (op: DocOp, i: number): Cut =>
-    late.has(i)
-      ? "away"
-      : columns.has(i)
-        ? "columns"
-        : op.op === "set_style" && !listed.has(op.anchor)
-          ? "style"
-          : cutOf(op);
+    late.has(i) ? "away" : columns.has(i) ? "columns" : styled(op) ? "style" : cutOf(op);
   let flat = 0;
   for (const cut of CUTS) {
     const mine = ops.flatMap((op, i) => (cutAt(op, i) === cut ? [i] : []));

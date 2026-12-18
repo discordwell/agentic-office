@@ -29,9 +29,9 @@ import {
 } from "../xml/index.ts";
 import { themeAttrs } from "./builtins.ts";
 import { languageSplices, type LanguageChange } from "./language.ts";
-import { defaultLevels, type NewList } from "./lists.ts";
+import { levelsOfKind, outlineDefault, type NewList } from "./lists.ts";
 import type { ThemeLink } from "./props.ts";
-import { withTypedNumbers } from "./typed-numbers.ts";
+import { withOutline, withTypedNumbers } from "./typed-numbers.ts";
 
 /** A built-in style's w:style, written with the w prefix (builtins.ts), a style's new spacing, or a new list. */
 export type Definition =
@@ -111,15 +111,26 @@ function abstractXml(n: Named | null, list: NewList): string {
             n.name[c] === "w:abstractNum" &&
             attr(n, c, "w", "abstractNumId") === list.from?.abstract,
         );
-  // A copied level drops its w:pStyle: that style keeps its own list, which a second level tied to it would take.
+  const plain = list.outline === undefined ? levelsOfKind(list.kind) : outlineDefault();
+  // A copied level drops its w:pStyle: that style keeps its own list, which a second level tied to it would take. A
+  // level the copied definition lacks is Word's, so an item below a one-level list's has a level to join.
+  const copied = new Map<number, string>();
+  if (own !== undefined && n !== null)
+    for (const c of children(n, own))
+      if (n.name[c] === "w:lvl")
+        copied.set(
+          Number(attr(n, c, "w", "ilvl")),
+          source(n, c).replace(/<(\w+:)pStyle\b[^>]*\/>/gu, ""),
+        );
   const levels =
-    own === undefined || n === null
-      ? defaultLevels(list.kind)
-      : children(n, own)
-          .filter((c) => n.name[c] === "w:lvl")
-          .map((c) => source(n, c).replace(/<(\w+:)pStyle\b[^>]*\/>/gu, ""))
-          .join("");
+    copied.size === 0 ? plain.join("") : plain.map((x, k) => copied.get(k) ?? x).join("");
   const typed = list.numbers;
+  // A multi-level list's levels each number in their typed text, as Word's multi-level lists do.
+  if (list.outline !== undefined)
+    return (
+      `<w:abstractNum w:abstractNumId="${list.abstract}"><w:multiLevelType w:val="multilevel"/>` +
+      `${withOutline(levels, list.outline)}</w:abstractNum>`
+    );
   return (
     `<w:abstractNum w:abstractNumId="${list.abstract}"><w:multiLevelType w:val="hybridMultilevel"/>` +
     `${typed === undefined ? levels : withTypedNumbers(levels, typed.level, typed.as)}</w:abstractNum>`

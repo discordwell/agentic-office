@@ -5,7 +5,7 @@
 // (ops/list-beside.ts). Without one of its kind the document gains Word's plain nine levels, Word's default bullet
 // first.
 import { levelsOf, type Numbering } from "./numbering.ts";
-import type { TypedNumbers } from "./typed-numbers.ts";
+import type { OutlineLevel, TypedNumbers } from "./typed-numbers.ts";
 import type { StyleSheet } from "./styles.ts";
 
 export type ListKind = "bullet" | "number";
@@ -20,6 +20,8 @@ export interface NewList {
   readonly from: { readonly how: "reuse" | "copy"; readonly abstract: string } | null;
   /** A numbered list's level numbered as its first number was typed (typed-numbers.ts). */
   readonly numbers?: { readonly level: number; readonly as: TypedNumbers };
+  /** A multi-level list's levels as typed, each its own text and start (typed-numbers.ts outlineLevels). */
+  readonly outline?: readonly OutlineLevel[];
 }
 
 /** Bullets as Word's default list draws them, by level: Symbol's bullet, a letter o, Wingdings' square. */
@@ -30,8 +32,46 @@ const BULLETS = [
 ] as const;
 const NUMBERS = ["decimal", "lowerLetter", "lowerRoman"] as const;
 
-/** Word's plain nine levels of a kind, under the w prefix. */
-export function defaultLevels(kind: ListKind): string {
+/** Word's "1. 1.1. 1.1.1." list's indents by level, left and hanging, in twentieths of a point. */
+const OUTLINE_INDENTS = [
+  [360, 360],
+  [792, 432],
+  [1224, 504],
+  [1728, 648],
+  [2232, 792],
+  [2736, 936],
+  [3240, 1080],
+  [3744, 1224],
+  [4320, 1440],
+] as const;
+
+/**
+ * Word's multi-level list's nine levels, decimal, by level, before each takes its typed text (typed-numbers.ts
+ * withOutline).
+ */
+export const outlineDefault = (): string[] =>
+  OUTLINE_INDENTS.map(
+    ([left, hanging], k) =>
+      `<w:lvl w:ilvl="${k}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%${k + 1}."/>` +
+      `<w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${left}" w:hanging="${hanging}"/></w:pPr></w:lvl>`,
+  );
+
+/**
+ * The first of the document's own multi-level numbered definitions among those its lists show: its second level's
+ * number holds the first's (as "%1.%2"). A new multi-level list copies its indents and fonts; null for none.
+ */
+export function outlineOf(numbering: Numbering, shown: ReadonlySet<string>): string | null {
+  for (const [id, levels] of numbering.abstracts) {
+    if (!shown.has(id) || numbering.links.has(id)) continue;
+    const [one, two] = [levels.get(0), levels.get(1)];
+    if (one === undefined || two === undefined || one.fmt === "bullet") continue;
+    if (two.text.includes("%1") && two.text.includes("%2")) return id;
+  }
+  return null;
+}
+
+/** Word's plain nine levels of a kind, under the w prefix, each one's markup by level. */
+export function levelsOfKind(kind: ListKind): string[] {
   return Array.from({ length: 9 }, (_, k) => {
     const indent = (hanging: number): string =>
       `<w:pPr><w:ind w:left="${720 * (k + 1)}" w:hanging="${hanging}"/></w:pPr>`;
@@ -48,7 +88,7 @@ export function defaultLevels(kind: ListKind): string {
       `<w:lvl w:ilvl="${k}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="%${k + 1}."/>` +
       `<w:lvlJc w:val="${roman ? "right" : "left"}"/>${indent(roman ? 180 : 360)}</w:lvl>`
     );
-  }).join("");
+  });
 }
 
 const highest = (ids: Iterable<number>): number => Math.max(0, ...ids);
@@ -106,9 +146,14 @@ export function newList(
   level: number,
   numbers?: TypedNumbers,
   from: string | null = null,
+  outline?: readonly OutlineLevel[],
 ): NewList {
   const numId = highest(numbering.nums.keys()) + 1;
-  const own = from ?? ownOf(numbering, shown, kind, level);
+  // A multi-level list copies only the document's own multi-level list, else takes Word's.
+  const own =
+    outline === undefined
+      ? (from ?? ownOf(numbering, shown, kind, level))
+      : outlineOf(numbering, shown);
   const fresh = String(
     highest([...numbering.abstracts.keys()].map((id) => Number.parseInt(id, 10) || 0)) + 1,
   );
@@ -121,5 +166,6 @@ export function newList(
     abstract: fresh,
     from: own === null ? null : { how: "copy", abstract: own },
     ...(numbers === undefined || kind !== "number" ? {} : { numbers: { level, as: numbers } }),
+    ...(outline === undefined || kind !== "number" ? {} : { outline }),
   };
 }
