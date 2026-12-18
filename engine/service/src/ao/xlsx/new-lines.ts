@@ -1,7 +1,9 @@
-// The lines an `insert` line adds, and the lines that fill them. A line right under an insert line, up to the next line
-// the folder already held, that names the lines it adds by their new numbers or letters fills them; a line the folder
-// held keeps naming the cell it showed, which the insert moves. A changed or new line anywhere else that names a
-// number or letter an insert adds could mean the new line or the one it moves, so no save writes it.
+// The lines an `insert` line adds, and the lines that fill them. The lines right under an insert line fill the lines it
+// adds for as long as each names them by their new numbers or letters and none names a cell a line before it in the
+// run named: a line there that the folder held at that address is the new line's too when a line further down names
+// that cell again, the folder's own line for the cell the insert moves; else it is that line, and the run ends. A
+// changed or new line anywhere else that names a number or letter an insert adds could mean the new line or the one it
+// moves, so no save writes it.
 import { columnLetters, formatA1, type Area } from "@agentic-office/types";
 import { blockOf } from "./blocks.ts";
 import { mapped, type Moving } from "./changed.ts";
@@ -68,6 +70,14 @@ function held(p: Keyed, base: SheetLayout): boolean {
   return e?.kind === "note" && e.text.trim() === p.text;
 }
 
+/** The cell, range, row or note a line names, as the save tells two lines for one apart. */
+export const lineKey = (p: Keyed): string =>
+  p.kind === "cell" || p.kind === "range"
+    ? p.key
+    : p.kind === "row"
+      ? rowKey(p.row)
+      : noteKey(p.row, p.col);
+
 /** The file's inserts, and the lines right under each that name the lines it adds. */
 export function newLinesOf(
   parsed: readonly Parsed[],
@@ -80,24 +90,31 @@ export function newLinesOf(
     return [o.verb === "insert" ? { kind: "insert", ...o } : { kind: "delete", ...o }];
   });
   const moved = (n: number, axis: Under["axis"]): number | null => mapped(n, axis, ops);
+  const lastLine = new Map(parsed.flatMap((p) => (keyed(p) ? [[lineKey(p), p.line] as const] : [])));
   const added: Added[] = [];
   const fills = new Map<number, Added>();
   let open: Added | null = null;
+  let named = new Set<string>();
   for (const p of parsed) {
     if (p.kind === "structure") {
       const o = p.op;
       const text = (lines[p.line - 1] ?? "").trim();
       open = o.verb === "insert" ? { ...o, text, at: moved(o.after, o.axis) ?? o.after } : null;
       if (open !== null) added.push(open);
+      named = new Set();
       continue;
     }
-    if (p.kind === "blank") continue;
-    const span = open !== null && keyed(p) ? spanOf(p, open.axis) : null;
-    if (open === null || span === null || !keyed(p) || held(p, base)) {
+    if (p.kind === "blank" || open === null) continue;
+    const span = keyed(p) ? spanOf(p, open.axis) : null;
+    const key = keyed(p) ? lineKey(p) : "";
+    const inside = span !== null && span[0] > open.after && span[1] <= open.after + open.count;
+    const folders = keyed(p) && held(p, base) && (lastLine.get(key) ?? 0) <= p.line;
+    if (!inside || named.has(key) || folders) {
       open = null;
       continue;
     }
-    if (span[0] > open.after && span[1] <= open.after + open.count) fills.set(p.line, open);
+    named.add(key);
+    fills.set(p.line, open);
   }
   return { fills, added, moved };
 }

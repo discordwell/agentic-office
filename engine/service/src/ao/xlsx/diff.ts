@@ -23,10 +23,10 @@ import { onNote, type Note } from "./diff-note.ts";
 import { expectOf, type Collected, type SheetEdit } from "./edits.ts";
 import { factRefusal } from "./facts.ts";
 import { onFilterLine } from "./filter-line.ts";
-import { keyed, namesAdded, newKey, newLinesOf, onNewLine } from "./new-lines.ts";
+import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine } from "./new-lines.ts";
 import { filledByLine, fillParts, rowLines } from "./own-values.ts";
 import { parseSheet, type Parsed } from "./parse.ts";
-import { cellKey, noteKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
+import { cellKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
 
 type Of<K extends Placed["kind"]> = Extract<Placed, { readonly kind: K }>;
@@ -290,14 +290,7 @@ const runsOf = (rows: readonly Of<"row">[]): Of<"row">[][] =>
       return out;
     }, []);
 
-const keyOf = (p: Parsed): string | null =>
-  p.kind === "cell" || p.kind === "range"
-    ? p.key
-    : p.kind === "row"
-      ? rowKey(p.row)
-      : p.kind === "note"
-        ? noteKey(p.row, p.col)
-        : null;
+const keyOf = (p: Parsed): string | null => (keyed(p) ? lineKey(p) : null);
 
 /**
  * The sheet's head line and a block's heading: they say where the lines are, and a save lays them out anew. One
