@@ -272,6 +272,7 @@ export const SetListSchema: Schema<SetList> = z.strictObject({
   kind: opt(z.enum(["bullet", "number"])),
   numbers: opt(z.string().min(2).max(9)),
   outline: opt(z.array(z.string().min(1).max(40)).min(1).max(9)),
+  form: opt(z.string().min(1).max(40)),
 });
 export const ScriptSchema: Schema<NonNullable<FormatRuns["script"]>> = z.enum([
   "superscript",

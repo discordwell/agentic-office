@@ -2,7 +2,12 @@
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderLine, FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
 import { atomText } from "@agentic-office/contracts/marks";
-import { nearestIssued, type AnchorId, type InsertNote, type NewStory } from "@agentic-office/types";
+import {
+  nearestIssued,
+  type AnchorId,
+  type InsertNote,
+  type NewStory,
+} from "@agentic-office/types";
 import { readFolderFile } from "./read.ts";
 import { END_LINE } from "../parse/line.ts";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
@@ -46,8 +51,11 @@ export interface Entry {
   made?: NewPlace;
   /** The new notes read off the line (new-notes.ts): each one's words it follows and its paragraphs. */
   notes?: readonly NoteRef[];
-  /** A new line a clause number made a line of a multi-level list (outline.ts): its list and its level, from 1. */
-  outline?: { readonly plan: OutlinePlan; readonly level: number };
+  /**
+   * A new line a clause number made a line of a multi-level list (outline.ts): its list, its level from 1, and the
+   * number typed, which a level the joined list lacks numbers in (SetList.form).
+   */
+  outline?: { readonly plan: OutlinePlan; readonly level: number; readonly form: string };
 }
 /** A header or footer a save gives a section, from 1, as a new line's [section N · first-page header] names it. */
 export interface NewPlace {
@@ -55,11 +63,13 @@ export interface NewPlace {
   readonly story: NewStory;
 }
 /**
- * How a line of an outline takes its list (outline.ts): the list of an item the document has, the new list it starts in
- * the forms typed at each level, or the new list the run's first line starts (that line's entry).
+ * How a line of an outline takes its list (outline.ts): the list of a line the document has, of a new heading of its
+ * run (that line's entry), the new list it starts in the forms typed at each level, or the new list the run's first
+ * line starts (that line's entry).
  */
 export type OutlinePlan =
   | { readonly join: AnchorId }
+  | { readonly joinNew: number }
   | { readonly start: "number"; readonly outline: readonly string[] }
   | { readonly after: number };
 /** A new note's reference in a line: the words it goes after, as insert_note names words, and the note's paragraphs. */

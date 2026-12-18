@@ -14,6 +14,7 @@ import {
 } from "../styles/index.ts";
 import type { Definition } from "../styles/define.ts";
 import { builtinShown, builtinStyle, builtinXml } from "../styles/builtins.ts";
+import { levelsMade } from "../styles/levels.ts";
 import { kindAt, newList, type ListKind } from "../styles/lists.ts";
 import { outlineLevels, typedNumbers } from "../styles/typed-numbers.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
@@ -21,7 +22,7 @@ import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
 import { headLook, restyleTo, sheetWith, styleLines } from "./first-look.ts";
 import { firstUse, withBuiltin } from "./first-use.ts";
-import { listBeside, listsShown, styleList } from "./list-beside.ts";
+import { levelShown, listBeside, listsShown, styleList } from "./list-beside.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import { resolveParagraph } from "./format-paragraph.ts";
 import { resolveRuns } from "./format-runs.ts";
@@ -276,7 +277,11 @@ function resolveList(
       ),
     );
   const level = op.level ?? list.level;
-  if (!hasLevel(c.wdoc.numbering, sheet, list.listId, level))
+  const made =
+    op.form === undefined
+      ? null
+      : levelsMade(c.wdoc.numbering, sheet, list.listId, level, op.form, levelShown(c));
+  if (made === null && !hasLevel(c.wdoc.numbering, sheet, list.listId, level))
     return refuse(
       issue(
         index,
@@ -303,6 +308,18 @@ function resolveList(
         list: { listId: list.listId, level },
         ...(style === null ? {} : { style: style.shown }),
       },
+      ...(made === null
+        ? {}
+        : {
+            defines: [made],
+            notes: [
+              {
+                note: "definition_added" as const,
+                what: "list" as const,
+                name: `level ${level + 1}, numbered as typed`,
+              },
+            ],
+          }),
     }),
   };
 }

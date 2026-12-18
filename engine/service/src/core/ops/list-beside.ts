@@ -32,6 +32,20 @@ export function listsShown(c: Context): ReadonlySet<string> {
   return out;
 }
 
+/** Whether a paragraph of the document numbers at a level of a definition, by its own list or its style's. */
+export function levelShown(c: Context): (abstract: string, level: number) => boolean {
+  const { numbering, sheet } = c.wdoc;
+  const seen = new Set<string>();
+  for (const s of c.bound.stories)
+    for (const b of s.story.blocks) {
+      const list = b.body.k === "text" ? b.body.list : null;
+      const num = list === null ? undefined : numbering.nums.get(list.listId);
+      if (list !== null && num !== undefined)
+        seen.add(`${levelsOf(numbering, sheet, num.abstract)}:${list.level}`);
+    }
+  return (abstract, level) => seen.has(`${abstract}:${level}`);
+}
+
 /**
  * The definition a new list of `kind` at `level` in paragraph style `style` takes from that style's own numbering, as
  * List Bullet's; null where the style numbers no list of that kind.

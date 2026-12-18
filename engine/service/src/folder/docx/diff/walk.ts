@@ -93,6 +93,7 @@ class SeqWalk {
         const p = listPlan(this.seq.entries, k, level);
         if ("like" in p) return { like: p.like };
         if ("join" in p) return { like: p.join, level: level - 1 };
+        if ("joinNew" in p) return null;
         if ("start" in p) return startFields(p, level);
         const starter = this.seq.entries[p.after]?.base?.anchor;
         return starter === undefined ? null : { like: starter, level: level - 1 };
@@ -113,7 +114,15 @@ class SeqWalk {
     const p = listPlan(this.seq.entries, k, level, true);
     if ("like" in p) return { like: p.like, set: null };
     const plain = likeOf(this.seq.entries, k, { meta: [], marker: null, label: null, text: [] });
-    if ("join" in p) return { like: plain, set: { like: p.join, level: level - 1 } };
+    // A clause number typed under a numbered line joins its list; a level the list lacks numbers as it was typed.
+    const form = this.seq.entries[k]?.outline?.form;
+    const typed = form === undefined ? {} : { form };
+    if ("join" in p) return { like: plain, set: { like: p.join, level: level - 1, ...typed } };
+    if ("joinNew" in p) {
+      const heading = slot.get(p.joinNew);
+      const like = heading === undefined ? null : (`@${heading}` as AnchorId);
+      return { like: plain, set: like === null ? null : { like, level: level - 1, ...typed } };
+    }
     if ("start" in p) return { like: plain, set: startFields(p, level) };
     const starter = this.seq.entries[p.after]?.base?.anchor;
     const j = slot.get(p.after);

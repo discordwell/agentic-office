@@ -203,8 +203,20 @@ const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
   "thread_moved",
   "comment_taken",
 ]);
-const looksOf = (receipts: readonly Applied[]): ReceiptNote[] =>
-  receipts.flatMap((x) => x.notes.filter((n) => LOOKS.has(n.note)));
+/** A definition once, though each format of a batch that makes it says it (core styles/levels.ts). */
+const looksOf = (receipts: readonly Applied[]): ReceiptNote[] => {
+  const said = new Set<string>();
+  return receipts.flatMap((x) =>
+    x.notes.filter((n) => {
+      if (!LOOKS.has(n.note)) return false;
+      if (n.note !== "definition_added") return true;
+      const key = `${n.what}:${n.name}`;
+      if (said.has(key)) return false;
+      said.add(key);
+      return true;
+    }),
+  );
+};
 
 /** A built closing save's record (built.ts), as doc.finish prints its body. */
 function builtOf(finish: Extract<SaveResult, { outcome: "applied" }>["finish"]) {

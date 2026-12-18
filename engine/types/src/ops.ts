@@ -218,6 +218,11 @@ export interface SetList {
    * level from its number. Only with kind "number", and not with `numbers`.
    */
   readonly outline?: readonly string[];
+  /**
+   * With `like` and `level`: the clause number typed for the joined level, "C1.1". A level the list's definition lacks,
+   * or that no paragraph shows, numbers in its form: the level above's text and ".%n", decimal from 1.
+   */
+  readonly form?: string;
 }
 /** Run formatting on the span `expect` of the block (the whole block when absent), matched as replace_text matches. */
 /** The highlights Word names (ECMA-376 17.18.40, ST_HighlightColor). */

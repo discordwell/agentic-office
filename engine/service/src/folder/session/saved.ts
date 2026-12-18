@@ -215,6 +215,7 @@ async function readBack(
           ),
         ),
         taken,
+        numbers: new Map([...read.outlined].map(([at, o]) => [at, o.label])),
       }),
     ];
     out.push({ read, applied: a, plan, rendered, before: read.doc.base, moved, blame, taken });

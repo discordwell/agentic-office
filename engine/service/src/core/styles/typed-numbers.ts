@@ -89,7 +89,7 @@ export function outlineLevels(typed: readonly string[]): OutlineLevel[] | null {
 /** A definition's levels with each level numbered decimal in its outline text, from its start. */
 export const withOutline = (levels: string, outline: readonly OutlineLevel[]): string =>
   outline.reduce(
-    (xml, o, k) => withLevel(xml, k, { start: o.start, fmt: "decimal", text: o.text }),
+    (xml, o, k) => withNumber(xml, k, { start: o.start, fmt: "decimal", text: o.text }),
     levels,
   );
 
@@ -98,10 +98,10 @@ export const withOutline = (levels: string, outline: readonly OutlineLevel[]): s
  * replaced, in the order CT_Lvl takes them (start and numFmt first, lvlText before lvlJc, pPr and rPr).
  */
 export const withTypedNumbers = (levels: string, level: number, t: TypedNumbers): string =>
-  withLevel(levels, level, { ...t, text: t.text.replace("%", `%${level + 1}`) });
+  withNumber(levels, level, { ...t, text: t.text.replace("%", `%${level + 1}`) });
 
 /** A level's start, format and w:lvlText (`text` as written) replaced, the rest of the level kept. */
-function withLevel(
+export function withNumber(
   levels: string,
   level: number,
   t: { readonly start: number; readonly fmt: string; readonly text: string },

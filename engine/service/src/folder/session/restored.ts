@@ -94,9 +94,10 @@ export function restored(d: ReadDoc): Map<string, readonly FolderLine[]> {
       lines
         .flatMap((l): FolderLine[] => (d.newNotes.lines.has(key(l.at)) ? [] : [unnoted(l, d)]))
         .map((l): FolderLine => {
+          const taken = d.outlined.get(key(l.at));
           const line =
-            l.kind === "block" && d.outlined.has(key(l.at))
-              ? outlined(l)
+            l.kind === "block" && taken !== undefined
+              ? outlined(l, taken.level)
               : dropped.has(key(l.at))
                 ? unlabelled(l)
                 : l;

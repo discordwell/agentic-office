@@ -29,15 +29,17 @@ import {
 } from "../xml/index.ts";
 import { themeAttrs } from "./builtins.ts";
 import { languageSplices, type LanguageChange } from "./language.ts";
+import type { LevelsMade } from "./levels.ts";
 import { levelsOfKind, outlineDefault, type NewList } from "./lists.ts";
 import type { ThemeLink } from "./props.ts";
-import { withOutline, withTypedNumbers } from "./typed-numbers.ts";
+import { withNumber, withOutline, withTypedNumbers } from "./typed-numbers.ts";
 
 /** A built-in style's w:style, written with the w prefix (builtins.ts), a style's new spacing, or a new list. */
 export type Definition =
   | { readonly k: "style"; readonly id: string; readonly xml: string }
   | Restyle
   | NewList
+  | LevelsMade
   | Relanguage;
 /** The document's languages changed (language.ts): its default's slots, and each style's copy of an old value. */
 export interface Relanguage {
@@ -153,7 +155,58 @@ function numberingSplices(n: Named, abstracts: string, nums: string): XmlSplice[
   return [before(firstNum, abstracts), { from: after, to: after, text: nums }];
 }
 
-function numberingEdits(doc: OpenDocument, lists: readonly NewList[]): Made {
+/**
+ * The splices that give definitions their made levels (levels.ts): a level a definition has rewritten in place, its
+ * number's start, format and text; a new one after the definition's levels below it, with the indents of the shown
+ * level the made ones go on from. A message where a definition is not in the part.
+ */
+function levelSplices(n: Named, made: readonly LevelsMade[], prefix: string): XmlSplice[] | string {
+  const merged = new Map<string, { texts: Map<number, string>; from: number }>();
+  for (const m of made) {
+    const at = merged.get(m.abstract) ?? { texts: new Map<number, string>(), from: m.from };
+    for (const [k, text] of m.texts) at.texts.set(k, text);
+    merged.set(m.abstract, { texts: at.texts, from: Math.min(at.from, m.from) });
+  }
+  const out: XmlSplice[] = [];
+  for (const [abstract, m] of merged) {
+    const el = children(n, n.t.root).find(
+      (c) => n.name[c] === "w:abstractNum" && attr(n, c, "w", "abstractNumId") === abstract,
+    );
+    if (el === undefined) return `no list definition ${abstract} to give a level`;
+    const lvls = children(n, el).filter((c) => n.name[c] === "w:lvl");
+    const ilvl = (c: number): number => Number(attr(n, c, "w", "ilvl"));
+    const from = lvls.find((c) => ilvl(c) === m.from);
+    const pPr = from === undefined ? -1 : child(n, from, "w:pPr");
+    const indents = pPr < 0 ? "" : source(n, pPr);
+    const added = new Map<number, string>();
+    for (const [k, text] of [...m.texts].sort((a, b) => a[0] - b[0])) {
+      const own = lvls.find((c) => ilvl(c) === k);
+      const number = { start: 1, fmt: "decimal", text };
+      if (own !== undefined) {
+        out.push({ ...elementRange(n.t, own), text: withNumber(source(n, own), k, number) });
+        continue;
+      }
+      const lvl = under(
+        `<w:lvl w:ilvl="${k}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="${escapeAttribute(text, '"')}"/><w:lvlJc w:val="left"/>`,
+        prefix,
+      );
+      const below = lvls.filter((c) => ilvl(c) < k).at(-1);
+      const at =
+        below === undefined
+          ? (n.t.start[lvls[0] ?? n.t.pair[el] ?? el] ?? 0)
+          : elementRange(n.t, below).to;
+      added.set(at, `${added.get(at) ?? ""}${lvl}${indents}</${prefix}:lvl>`);
+    }
+    for (const [at, text] of added) out.push({ from: at, to: at, text });
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+
+function numberingEdits(
+  doc: OpenDocument,
+  lists: readonly NewList[],
+  levels: readonly LevelsMade[],
+): Made {
   const main = mainDocumentPart(doc);
   const part = related(relationshipsOf(doc, main), "numbering");
   const n = namedPart(doc, part);
@@ -166,11 +219,22 @@ function numberingEdits(doc: OpenDocument, lists: readonly NewList[]): Made {
       .join(""),
     prefix,
   );
-  if (n !== null && part !== null)
+  if (n !== null && part !== null) {
+    const made = levelSplices(n, levels, prefix);
+    if (typeof made === "string") return { ok: false, id: made };
+    const added = lists.length === 0 ? [] : numberingSplices(n, abstracts, nums);
     return {
       ok: true,
-      edit: { part, text: spliceXml(n.t.source, numberingSplices(n, abstracts, nums)) },
+      edit: {
+        part,
+        text: spliceXml(
+          n.t.source,
+          [...added, ...made].sort((a, b) => a.from - b.from),
+        ),
+      },
     };
+  }
+  if (levels.length > 0) return { ok: false, id: "a list's level made with no numbering part" };
   return freshPart(doc, "numbering", NUMBERING_REL, NUMBERING_TYPE, abstracts + nums);
 }
 
@@ -300,6 +364,7 @@ export function definitionEdits(doc: OpenDocument, defs: readonly Definition[]):
   const styles = new Map<string, string>();
   const restyles = new Map<string, Restyle>();
   const lists = new Map<number, NewList>();
+  const levels: LevelsMade[] = [];
   let language: Relanguage | null = null;
   // A built-in style is written as the first format that adds it says; a heading's formats all say one look.
   for (const d of defs)
@@ -313,14 +378,15 @@ export function definitionEdits(doc: OpenDocument, defs: readonly Definition[]):
         set: { ...restyles.get(d.id)?.set, ...d.set },
         ...(Object.keys(run).length === 0 ? {} : { run }),
       });
-    } else lists.set(d.numId, d);
+    } else if (d.k === "levels") levels.push(d);
+    else lists.set(d.numId, d);
   const edits: PartText[] = [];
   const fresh: FreshPart[] = [];
   for (const made of [
     styles.size + restyles.size === 0 && language === null
       ? null
       : stylesEdit(doc, [...styles.values()], [...restyles.values()], language),
-    lists.size === 0 ? null : numberingEdits(doc, [...lists.values()]),
+    lists.size + levels.length === 0 ? null : numberingEdits(doc, [...lists.values()], levels),
   ]) {
     if (made === null) continue;
     if (!made.ok) return made;

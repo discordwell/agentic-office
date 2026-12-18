@@ -138,8 +138,10 @@ export type ListPlan =
   | { readonly start: ListKind; readonly numbers?: string; readonly outline?: readonly string[] }
   /** The new list the run's first such line starts: that line's entry. */
   | { readonly after: number }
-  /** The list of an item the document has, at the line's own level (outline.ts). */
-  | { readonly join: AnchorId };
+  /** The list of a line the document has, at the line's own level (outline.ts). */
+  | { readonly join: AnchorId }
+  /** The list of a new heading of the line's run, by its entry, at the line's own level (outline.ts). */
+  | { readonly joinNew: number };
 
 const isItemLine = (e: Entry | undefined): boolean =>
   e?.line.kind === "block" && e.line.marker?.m === "item";

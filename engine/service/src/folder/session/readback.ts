@@ -26,8 +26,9 @@ import {
 } from "../docx/diff/index.ts";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { END_LINE } from "../docx/parse/line.ts";
+import { clauseNumber } from "../../core/styles/typed-numbers.ts";
 import type { DecidedText } from "./decided.ts";
-import { coreFault } from "./problems.ts";
+import { coreFault, problem } from "./problems.ts";
 import { KIND, readFault } from "./read-faults.ts";
 import {
   anchorsFor,
@@ -336,6 +337,30 @@ export interface ReadBack {
   readonly refreshed?: ReadonlySet<string>;
   /** Gets a look_taken note for each new line that shows look words it did not write (noteTaken). */
   readonly taken?: FolderNote[];
+  /** The clause number typed on each line an outline numbered, by "file:line" (diff/outline.ts). */
+  readonly numbers?: ReadonlyMap<string, string>;
+}
+
+/**
+ * A clause number typed on a line an outline numbered that the saved file numbers otherwise, as a list's level whose
+ * form the document keeps, or a new heading's number the save gives: the line, with the number to write.
+ */
+function numberDiffers(
+  a: Shown,
+  r: Shown,
+  numbers: ReadonlyMap<string, string> | undefined,
+): FolderProblem | null {
+  const typed = numbers?.get(`${a.at.file}:${a.at.line}`);
+  if (typed === undefined || r.kind !== "block" || r.label === null) return null;
+  const [t, s] = [clauseNumber(typed), clauseNumber(r.label)];
+  if (t !== null && s !== null && t.prefix === s.prefix && t.parts.join() === s.parts.join())
+    return null;
+  return problem(
+    "not_expressible",
+    a.at,
+    `${typed} would read ⟨${r.label}⟩ once saved, as the list it joins numbers it there: write ${r.label} in its place.`,
+    { wrote: lineText(a) },
+  );
 }
 
 /**
@@ -432,6 +457,8 @@ export function readsAsFolder(
           })
         : decidedDiffers(a, r, text, notes);
     const d = seen ?? refDiffers(a, r, o.refreshed);
+    const number = d === null ? numberDiffers(a, r, o.numbers) : null;
+    if (number !== null) problems.push(number);
     if (d !== null)
       problems.push(
         readFault(at, d, a, r, { lines, at: i, was: wasBy, indents: rendered.listIndents }),

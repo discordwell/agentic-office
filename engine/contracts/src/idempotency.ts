@@ -59,6 +59,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     op.remove ?? false,
     ...(op.kind === undefined ? [] : [op.kind]),
     ...(op.outline === undefined ? [] : [[...op.outline]]),
+    ...(op.form === undefined ? [] : [{ form: op.form }]),
   ],
   set_paragraph: (op) => [
     op.op,
