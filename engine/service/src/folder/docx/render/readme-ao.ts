@@ -13,13 +13,13 @@ export const LISTS_AO =
   "A list item is - text, or 1. text if numbered, two spaces before - per level below the first; - a) text, or a) in place of its ⟨1.⟩, takes that form.";
 /**
  * ao's row lines show each cell paragraph as a line, its [Style], marker and ⟨label⟩ too (render/lines.ts partLead),
- * after a cell's first behind its {anchor}.
+ * after a cell's first behind its {anchor}. An empty line between two tables' lines parts them (diff/apart.ts).
  */
 export const TABLES_AO =
-  "A row line is | cell | cell |; a cell holds lines, ¶ between, each but the first behind its {anchor}. Row lines where no table is make one; the save adds its ⟦table⟧ line.";
+  "A row is | cell | cell |, a cell's lines ¶ between, each but the first behind its {anchor}. Rows outside a table make one, an empty line parting two; the save adds its ⟦table⟧ line.";
 /** A table cell's fill and vertical merge (render/lines.ts, diff/cell-looks.ts); said where the document has a table. */
 export const CELLS_AO =
-  "A cell's [shaded RRGGBB] is its fill; ⟨merged above⟩ joins the cell above, | | splits it if asked.";
+  "[shaded RRGGBB] is a cell's fill; ⟨merged above⟩ joins the cell above, | | splits it if asked.";
 /**
  * An operation's words where the guide says the rest in a sentence of its own (styles.md's file properties line); null
  * where a sentence said under the same operation says it all: the marks line (format_runs), TAGS_AO (set_style),
@@ -70,7 +70,7 @@ export const OWN_LOOK_AO =
  * (diff/row-new.ts).
  */
 export const MOVES_AO =
-  "To move a line or table, cut its lines, ⟦table⟧ line and anchors too, and paste them where it goes, a cell too.";
+  "To move a line or table, cut it, anchors and ⟦table⟧ line too, and paste it where it goes, a cell too.";
 /**
  * Restructuring, and a length met by cutting what matters least, the look kept. Pages are as LibreOffice lays them
  * out, and Word sets the same text a little longer, so a page count or number in a reply is not exact. A fault ao
