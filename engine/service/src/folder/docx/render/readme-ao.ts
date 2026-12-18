@@ -27,10 +27,11 @@ export const OBJECTS_AO =
   "⟨…⟩ is computed: never type it. ⟦…⟧ is an object: never change it; leaving one or a [^1] out deletes it.";
 /**
  * ao's row lines show each cell paragraph as a line, its [Style], marker and ⟨label⟩ too (render/lines.ts partLead),
- * after a cell's first behind its {anchor}. An empty line between two tables' lines parts them (diff/apart.ts).
+ * after a cell's first behind its {anchor}. An empty line between two tables' lines parts them (diff/apart.ts). Rows
+ * of the document's own lines lay them out: Word's Normal Table, no lines, no header row (core/ops/table-look.ts).
  */
 export const TABLES_AO =
-  "A row is | cell | cell |, a cell's lines ¶ between, each but the first behind its {anchor}. Rows outside a table make one, an empty line parting two; the save adds its ⟦table⟧ line.";
+  "A row is | cell | cell |, a cell's lines ¶ between, all but the first after its {anchor}. Rows make a table, its ⟦table⟧ line the save's; an empty line parts two; of {anchor} lines, no lines or header row.";
 /** A table cell's fill and vertical merge (render/lines.ts, diff/cell-looks.ts); said where the document has a table. */
 export const CELLS_AO =
   "[shaded RRGGBB] is a cell's fill; ⟨merged above⟩ joins the cell above, | | splits it if asked.";
@@ -51,7 +52,7 @@ export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   set_properties: "set the file's properties and language",
 };
 export const TAGS_AO =
-  "A line takes the style named in [ ] at its start, as [Title], a built-in one added if missing.";
+  "A line takes the style its [ ] names, as [Title], a built-in one added if absent.";
 /**
  * ao's styles.md shows and takes a style's font, size and colour (diff/styles.ts); its new words show as their line
  * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy). A table's rows are
@@ -71,14 +72,14 @@ export const KEEP_LOOK_AO =
 export const NEW_DOC_AO =
   "A new document for another reader keeps its source's fonts and colours at a size that reader reads easily, body text 10 to 12 pt. Space only its first page needs, as room for a letterhead, is [N pt before] on its first line, not a margin. Past one page it keeps page numbers: cut a footer's words, not its ⟦field PAGE⟧.";
 export const SPACING_AO =
-  "Space paragraphs and draw dividers in styles.md, not by empty lines or typed characters.";
+  "Space paragraphs and draw dividers in styles.md, not by empty lines or characters.";
 /**
  * ao's lines show a paragraph's own look where it differs from its style's, its indent and tab stops, and a table's
  * column widths, each set there too. A long table kept whole moves to a new page whole and can leave much of a page
  * empty, so it keeps its last two rows together instead, as a save does (diff/table-keep.ts).
  */
 export const OWN_LOOK_AO =
-  "A paragraph's own look is in its line's [ ]: [indent N pt · hanging N pt · tabs N pt right dotted · keep lines together]; a table's line takes its style and [kept on one page (past five rows, last rows kept) · rows not split · cells N pt after · widths N pt, N pt].";
+  "A paragraph's own look is in its line's [ ]: [indent N pt · hanging N pt · tabs N pt right dotted · keep lines together]; a table's line, its style and [kept on one page (past five rows, last rows kept) · rows not split · cells N pt after · widths N pt, N pt].";
 /**
  * A table cut and pasted is saved as a new table like the old one (diff/replace.ts); a moved paragraph's new block
  * copies the old one's own look (NewBlock.copy), in a cell too (diff/cell-made.ts); a moved row is a new row like it

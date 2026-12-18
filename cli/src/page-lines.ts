@@ -95,11 +95,18 @@ export function bodyStepsOf(pages: readonly PageText[]): (number | null)[] {
   });
 }
 
-/** A folder body line: its anchor and words, and for a table's row, its table and whether its first row repeats. */
+/** A table's row's table, whether its first row repeats, and whether it lays out lines, which want no header row. */
+interface RowOf {
+  readonly table: string;
+  readonly repeats: boolean;
+  readonly layout: boolean;
+}
+
+/** A folder body line: its anchor and words, and for a table's row, its table (RowOf). */
 export interface BodyLine {
   readonly anchor: string;
   readonly words: string;
-  readonly row?: { readonly table: string; readonly repeats: boolean };
+  readonly row?: RowOf;
   /** A ⟦table⟧ line: whether its words keep the table whole on one page. */
   readonly table?: { readonly whole: boolean };
   /** A # heading line. */
@@ -178,10 +185,20 @@ function styleRows(text: string): Map<string, StyleRow> {
   return out;
 }
 
-/** A ⟦table⟧ line's table, and whether its first row repeats on each page; null for any other line. */
-function tableOf(anchor: string, rest: string): { table: string; repeats: boolean } | null {
-  const head = /^⟦table · [^⟧]*⟧/u.exec(rest)?.[0];
-  return head === undefined ? null : { table: anchor, repeats: head.includes(" · header row · ") };
+/**
+ * A ⟦table⟧ line's table, after its [ ] words: whether its first row repeats on each page, and whether it lays out
+ * lines of the document (Word's Normal Table, as a save gives a table made of the document's own lines, or [no
+ * header row] on its line); null for any other line.
+ */
+function tableOf(anchor: string, raw: string): RowOf | null {
+  const words = /^(?:\[[^\]]*\] )+/u.exec(raw)?.[0] ?? "";
+  const head = /^⟦table · [^⟧]*⟧/u.exec(raw.slice(words.length))?.[0];
+  if (head === undefined) return null;
+  return {
+    table: anchor,
+    repeats: head.includes(" · header row · "),
+    layout: head.endsWith(" · Normal Table⟧") || words.includes("no header row"),
+  };
 }
 
 /** The texts of the folder's body files, in order; none when the file has no folder. */
@@ -209,7 +226,7 @@ export function folderLines(folder: string): BodyLine[] {
 export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
   const out: BodyLine[] = [];
   const rows = styleRows(styles);
-  let table: { table: string; repeats: boolean } | null = null;
+  let table: RowOf | null = null;
   for (const text of texts)
     for (const l of text.split("\n")) {
       const end = END.exec(l);
@@ -223,7 +240,7 @@ export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
       const raw = m[2] ?? "";
       const rest = raw.replace(/^\[[^\]]*\] /u, "");
       const goesOn = raw.startsWith("+") && out.at(-1)?.anchor === anchor;
-      if (!goesOn) table = tableOf(anchor, rest) ?? (rest.startsWith("|") ? table : null);
+      if (!goesOn) table = tableOf(anchor, raw) ?? (rest.startsWith("|") ? table : null);
       const row =
         table !== null && table.table !== anchor && (goesOn || rest.startsWith("|")) ? table : null;
       const words = norm(rest.replace(/\]\{[^}]*\}/gu, ""));
@@ -406,7 +423,8 @@ const NAMED = 5;
 
 /**
  * Each table whose rows run from one drawn page onto the next where its first row does not repeat, with the moves its
- * line takes, so a model that sees the break can fix it. `pages`: each span's page number.
+ * line takes, so a model that sees the break can fix it; a table that lays out lines has no header row to repeat.
+ * `pages`: each span's page number.
  */
 export function headlessBreaks(
   pages: readonly number[],
@@ -424,7 +442,8 @@ export function headlessBreaks(
       before === undefined ||
       after === undefined ||
       before.table !== after.table ||
-      after.repeats
+      after.repeats ||
+      after.layout
     )
       return;
     const rows = [

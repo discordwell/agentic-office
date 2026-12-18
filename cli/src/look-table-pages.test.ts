@@ -7,7 +7,7 @@ import { bodyLinesIn, headlessBreaks, loneRows, pageAnchors, pageSpans } from ".
 /** A tool library's guide: its key, a table of five rows, then the first letter of its list on a page of its own. */
 const GUIDE = [
   "{kk0001} # Key",
-  "{kk0002} [widths 110 pt, 372 pt] ⟦table · 5 rows × 2 columns · Normal Table⟧",
+  "{kk0002} [widths 110 pt, 372 pt] ⟦table · 5 rows × 2 columns · Table Grid⟧",
   "{kk0003} | Spade | A digging tool |",
   "{kk0004} | Fork | For turning soil |",
   "{kk0005} | Rake | For levelling beds |",
