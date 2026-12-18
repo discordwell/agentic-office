@@ -1,8 +1,8 @@
 // A block's range line stands for the cells that held its formula. A cell under it that showed a value of its own in
 // its row is not the line's: when the line changes, a cell that still shows its own value keeps it, and the receipt
-// names it; one the same save empties or writes `→` in takes the line's formula.
+// names it with the formula to write for it; one the same save empties or writes `→` in takes the line's formula.
 import type { Area } from "@agentic-office/types";
-import { rowCellText, same, within, type Ctx } from "./diff-ctx.ts";
+import { movedTo, rowCellText, same, within, type Ctx } from "./diff-ctx.ts";
 import type { Parsed } from "./parse.ts";
 import { cellKey, rowKey, type SheetLayout } from "./sheet.ts";
 
@@ -68,7 +68,7 @@ function partsAround(area: Area, skip: readonly boolean[]): Area[] {
  * The parts of a one-row or one-column `area` a range line's fill writes: around each cell that showed its own value
  * under a layout's range line and still shows one. Each such cell the file left as it was is named in the receipt.
  */
-export function fillParts(c: Ctx, area: Area, line: string): Area[] {
+export function fillParts(c: Ctx, area: Area, line: Line): Area[] {
   const kept: [string, string][] = [];
   const skip: boolean[] = [];
   for (let row = area.top; row <= area.bottom; row++)
@@ -83,14 +83,22 @@ export function fillParts(c: Ctx, area: Area, line: string): Area[] {
 }
 
 /** "D5 keeps its own value "under repair"", and how to give it the line's formula. */
-function keptNote(kept: readonly [string, string][], line: string): string {
+/** A range line as its receipt line names it: its area and its formula, from the area's first cell. */
+interface Line {
+  readonly area: Area;
+  readonly formula: string;
+}
+
+/** "D5 keeps its own value "under repair"", with the formula to write in its row to give it the line's. */
+function keptNote(kept: readonly [string, string][], line: Line): string {
   const [first] = kept;
-  const fill = `to fill it with ${line}'s formula too, write → for it in its row`;
+  const write = (at: string): string => movedTo(line.formula, line.area, at);
   if (kept.length === 1 && first !== undefined)
-    return `${first[0]} keeps its own value "${first[1]}": ${fill}`;
+    return `${first[0]} keeps its own value "${first[1]}": to give it the formula too, write ${write(first[0])} for it in its row`;
   const named = kept.slice(0, 3).map(([at, text]) => `${at} ("${text}")`);
   const more = kept.length > 3 ? ` and ${kept.length - 3} more` : "";
-  return `${named.join(", ")}${more} keep their own values: ${fill.replace(" it ", " one ")}`;
+  const [at = ""] = first ?? [];
+  return `${named.join(", ")}${more} keep their own values: to give one the formula too, write it for the cell in its row, ${write(at)} for ${at}`;
 }
 
 /**

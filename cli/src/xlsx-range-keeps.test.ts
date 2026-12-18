@@ -1,6 +1,6 @@
 // A block's column formula changed on its range line writes the cells that held the formula. A cell under the line
-// that showed a value of its own keeps it, and the receipt names it; emptied in its row in the same save, or written
-// `→` in a later one, it takes the line's formula.
+// that showed a value of its own keeps it, and the receipt names it with the formula to write for it; emptied in its
+// row in the same save, or given that formula in a later one, it takes the line's formula.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -54,10 +54,21 @@ function gaps(file: string): string[] {
 
 const sheetPath = (file: string): string => join(`${file}.ao`, "sheets/Gauges.md");
 
-/** The sheet file with each [from, to] line replaced, saved: the receipt. */
+/**
+ * The sheet file with each [from, to] line replaced, saved: the receipt. A `from` of RANGE takes the place of the
+ * column D range lines the folder shows, whichever they are.
+ */
 async function saved(file: string, swaps: readonly [string, string][]): Promise<string> {
   let text = readFileSync(sheetPath(file), "utf8");
   for (const [from, to] of swaps) {
+    if (from === RANGE[0]) {
+      const lines = text.split("\n");
+      const at = lines.findIndex((l) => /^D\d+:D\d+: /u.test(l));
+      expect(at).toBeGreaterThan(-1);
+      const rest = lines.slice(at).filter((l) => !/^D\d+:D\d+: /u.test(l));
+      text = [...lines.slice(0, at), to, ...rest].join("\n");
+      continue;
+    }
     expect(text).toContain(`\n${from}\n`);
     text = text.replace(`\n${from}\n`, `\n${to}\n`);
   }
@@ -84,9 +95,11 @@ describe("a column formula changed on its range line", () => {
       "=ROUND(B6-C6,1) → 4",
       "=ROUND(B7-C7,1) → 0",
     ]);
-    expect(receipt).toContain('D5 keeps its own value "under repair"');
+    expect(receipt).toContain(
+      'D5 keeps its own value "under repair": to give it the formula too, write =ROUND(B5-C5,1) for it in its row',
+    );
     // What the receipt says to write gives the cell the formula in the next save.
-    await saved(file, [[ROW5, "5 | West | 64 | 60 | →"]]);
+    await saved(file, [[ROW5, "5 | West | 64 | 60 | =ROUND(B5-C5,1)"]]);
     expect(gaps(file)[3]).toBe("=ROUND(B5-C5,1) → 4");
   });
 

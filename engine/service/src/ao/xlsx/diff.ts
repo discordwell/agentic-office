@@ -103,7 +103,7 @@ function onRange(c: Ctx, p: Extract<Parsed, { kind: "range" }>): void {
     const own = movedTo(formula, p.area, a1(col));
     const held = e === undefined ? grownFrom(c, col, own) : undefined;
     const parts = held === undefined ? [col] : beyond(col, held);
-    for (const part of parts.flatMap((a) => fillParts(c, a, p.key)))
+    for (const part of parts.flatMap((a) => fillParts(c, a, { area: p.area, formula })))
       c.edits.push({
         kind: "fill",
         sheet: c.sheet,
