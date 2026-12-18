@@ -45,6 +45,8 @@ export interface LineContext {
   readonly sections?: SectionLines;
   /** The style a cell paragraph of each marker key has with no tag (body.ts cellDefaults). */
   readonly cellDefaults?: ReadonlyMap<string, string>;
+  /** The tables in a cell whose lines follow their row (body.ts nestedTables), and their rows. */
+  readonly nested?: ReadonlySet<AnchorId>;
 }
 
 /** A cell paragraph's words before its text: its [tag · fill · look · like], its marker and its ⟨label⟩. */
@@ -176,11 +178,11 @@ export function blockContent(
   );
 }
 
-/** The lines of one logical line: the anchored line and its `more` lines. */
-export function anchoredLines(anchor: AnchorId, content: string): string[] {
+/** The lines of one logical line: the anchored line, its content after `indent`, and its `more` lines. */
+export function anchoredLines(anchor: AnchorId, content: string, indent = ""): string[] {
   const [first = "", ...rest] = cutMore(content);
   return [
-    first === "" ? `{${anchor}}` : `{${anchor}} ${first}`,
+    first === "" ? `{${anchor}}` : `{${anchor}} ${indent}${first}`,
     ...rest.map((p) => `{${anchor}}+ ${p}`),
   ];
 }
@@ -212,6 +214,10 @@ export function fixedContent(b: TableBlock | OpaqueBlock | SectionMark): string 
 }
 
 const MERGED = "⟨merged⟩";
+/** Where a table whose lines follow its row sits among its cell's paragraphs. */
+export const TABLE_HERE = "⟦table⟧";
+/** The indent of such a table's lines after their anchor (parse/nested.ts reads one space or more). */
+export const INDENT = "    ";
 
 /** One grid place's text and the anchors it shows: a cell's paragraphs joined by " ¶ ", or ⟨merged⟩. */
 function placeOf(
@@ -225,7 +231,7 @@ function placeOf(
     if (b === undefined) return [];
     if ("text" in b)
       return [[a, renderMarked(b.inline, ctx.styleMarks.get(a) ?? [], spanFor(ctx, a))]];
-    if (b.kind === "table") return [[a, tableWords(b, true)]];
+    if (b.kind === "table") return [[a, ctx.nested?.has(a) === true ? TABLE_HERE : tableWords(b, true)]];
     return b.kind === "opaque" ? [[a, opaqueWords(b)]] : [];
   });
   const cell: GridCell | undefined = row.grid[k];

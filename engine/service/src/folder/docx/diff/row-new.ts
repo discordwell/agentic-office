@@ -63,7 +63,8 @@ export function freshRow(
     view,
     [made],
     {
-      near: (_, k) => like?.cells[k]?.[0] ?? null,
+      // A cell's first paragraph, past a table its cell holds before it.
+      near: (_, k) => like?.cells[k]?.find((a) => textAt(view, a) !== null) ?? null,
       above: rowAbove(view, above),
       source: (part, _, k, i) => {
         const src = own === null ? textAt(view, part.id) : moved(k, i, part.form);

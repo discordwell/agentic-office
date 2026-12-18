@@ -26,6 +26,7 @@ import {
   LINES_AO,
   LISTS_AO,
   MOVES_AO,
+  NESTED_AO,
   NEW_DOC_AO,
   NOTE_HERE_AO,
   NOTES_AO,
@@ -40,6 +41,7 @@ import {
   TRACKED_AO,
   UNTHREAD_AO,
 } from "./readme-ao.ts";
+import { nestedTables } from "./body.ts";
 import { sectionsSaid } from "./sections.ts";
 import type { BodyFile } from "./split.ts";
 
@@ -421,6 +423,7 @@ export function renderReadme(facts: ReadmeFacts): string {
       ? [EQUATION]
       : []),
     ...(facts.expressible.has("insert_blocks") ? [voiced(ao).tables] : []),
+    ...(nestedTables(facts.blocks.filter((b) => b.scope === "body")).size > 0 ? [NESTED_AO] : []),
     ...(ao && facts.expressible.has("set_table") && facts.blocks.some((b) => b.kind === "table")
       ? [CELLS_AO]
       : []),

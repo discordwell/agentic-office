@@ -12,7 +12,7 @@ import type {
 import type { AnchorId, Sha256 } from "@agentic-office/types";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
 import { numberedComments } from "./attach.ts";
-import { bodyUnits, cellDefaults, markerDefaults } from "./body.ts";
+import { bodyUnits, cellDefaults, markerDefaults, nestedTables } from "./body.ts";
 import { facesOf } from "./faces.ts";
 import { pendingOf } from "./holds.ts";
 import { factsOf, rowContent, type LineContext } from "./lines.ts";
@@ -223,6 +223,7 @@ function contextOf(src: FolderSource): LineContext {
     defaults: markerDefaults(src.blocks),
     byAnchor: new Map(src.blocks.map((b) => [b.anchor, b])),
     tableLooks: src.tableLooks,
+    nested: nestedTables(src.blocks.filter((b) => b.scope === "body")),
     ...(src.sections === undefined ? {} : { sections: src.sections }),
   };
   return src.faces === undefined

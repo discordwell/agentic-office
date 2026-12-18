@@ -141,6 +141,8 @@ export type FolderLine =
       readonly above?: readonly boolean[];
       /** As `cells`: each paragraph's style tag, marker and label, null where it has none; absent where none has. */
       readonly forms?: readonly (readonly (CellForm | null)[])[];
+      /** Indented under the row above it: a row of a table in that row's cell. */
+      readonly nested?: true;
     }
   | {
       readonly kind: "fixed";
@@ -150,6 +152,8 @@ export type FolderLine =
       readonly raw: string;
       /** The words in [ ] before a table's or a section's line: its look, or its page setup. */
       readonly meta?: readonly string[];
+      /** Indented under the row above it: the line of a table in that row's cell. */
+      readonly nested?: true;
     }
   | {
       readonly kind: "attach";

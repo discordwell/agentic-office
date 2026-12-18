@@ -155,6 +155,7 @@ function lineOf(content: Content, anchor: AnchorId | "new", at: LineAt): FolderL
       ...(fills === undefined ? {} : { fills }),
       ...(above === undefined ? {} : { above }),
       ...(forms === undefined ? {} : { forms }),
+      ...(content.nested === true ? { nested: true as const } : {}),
     };
   }
   if (content.k === "fixed")
@@ -164,6 +165,7 @@ function lineOf(content: Content, anchor: AnchorId | "new", at: LineAt): FolderL
       anchor,
       raw: content.raw,
       ...(content.meta === undefined ? {} : { meta: content.meta }),
+      ...(content.nested === true ? { nested: true as const } : {}),
     };
   return {
     kind: "block",

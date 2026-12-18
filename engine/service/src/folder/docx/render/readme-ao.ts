@@ -32,6 +32,12 @@ export const OBJECTS_AO =
  */
 export const TABLES_AO =
   "A row is | cell | cell |, a cell's lines ¶ between, all but the first after its {anchor}. Rows make a table, its ⟦table⟧ line the save's; an empty line parts two; of {anchor} lines, no lines or header row.";
+/**
+ * A table in a table's cell (render/body.ts nestedTables, diff/nested.ts): said where the body holds one, in either
+ * voice. Its rows are edited as any table's; a save cannot make one yet.
+ */
+export const NESTED_AO =
+  "A table in a cell is ⟦table⟧ there, its lines indented under its row: edit them as a table's; delete ⟦table⟧ and its lines together.";
 /** A table cell's fill and vertical merge (render/lines.ts, diff/cell-looks.ts); said where the document has a table. */
 export const CELLS_AO =
   "[shaded RRGGBB] is a cell's fill; ⟨merged above⟩ joins the cell above, | | splits it if asked.";

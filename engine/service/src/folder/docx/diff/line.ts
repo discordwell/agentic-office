@@ -5,7 +5,7 @@ import type { InlineToken } from "@agentic-office/contracts";
 import type { CellForm, FolderLine } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { END_LINE, MERGED_ABOVE, readContent, SECTION_LINE } from "../parse/line.ts";
-import { partLead } from "../render/lines.ts";
+import { INDENT, partLead } from "../render/lines.ts";
 import {
   faceWords,
   minimalEscapes,
@@ -103,8 +103,19 @@ export function rowText(
   return withAnchor(anchor, minimalEscapes(`| ${places.join(" | ")} |`, read));
 }
 
+/** A line of a table in a cell, its content indented after its anchor (render/body.ts). */
+function indented(line: FolderLine, text: string): string {
+  if (line.kind === "block" || line.kind === "attach" || line.nested !== true) return text;
+  const anchor = /^\{[0-9a-z]{6}\} /u.exec(text)?.[0] ?? "";
+  return `${anchor}${INDENT}${text.slice(anchor.length)}`;
+}
+
 /** Any parsed line as the folder would write it. */
 export function lineText(line: FolderLine): string {
+  return indented(line, unindented(line));
+}
+
+function unindented(line: FolderLine): string {
   if (line.kind === "block")
     return blockText(line.anchor === "new" ? null : line.anchor, line, writtenFace);
   if (line.kind === "row")

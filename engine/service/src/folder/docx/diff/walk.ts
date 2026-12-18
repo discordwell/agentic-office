@@ -22,7 +22,8 @@ import { newProblems, refusedNew } from "./new-refusal.ts";
 import { noteOps } from "./new-notes.ts";
 import { problem, spacer, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
-import { diffTable, type TableRun } from "./rows.ts";
+import { diffTable } from "./rows.ts";
+import { diffNested, isNested, nestedLines, tableRuns, type RunAt } from "./nested.ts";
 import { keepOf, lastRowsKeep } from "./table-keep.ts";
 import { newTable, tableFields } from "./new-cells.ts";
 import { newTableCells } from "./moved-cells.ts";
@@ -141,8 +142,8 @@ class SeqWalk {
   }
 
   /** The table runs of every stretch of table lines, before a look is read off their lines. */
-  private allRuns(): (TableRun & { readonly first: number })[] {
-    const out: (TableRun & { readonly first: number })[] = [];
+  private allRuns(): RunAt[] {
+    const out: RunAt[] = [];
     let k = 0;
     while (k < this.seq.entries.length) {
       if (!isTableLine(this.seq.entries[k] as Entry)) {
@@ -157,7 +158,8 @@ class SeqWalk {
   }
 
   run(): void {
-    this.replacing = replacements(this.view, this.seq, this.allRuns());
+    const outer = this.allRuns().filter((r) => r.nested !== true);
+    this.replacing = replacements(this.view, this.seq, outer);
     for (const e of this.seq.entries) {
       const b = e.base?.block;
       if (b?.kind === "table" && this.replacing.has(b.anchor)) continue;
@@ -211,23 +213,8 @@ class SeqWalk {
       });
   }
 
-  private runsIn(
-    from: number,
-    to: number,
-  ): { table: AnchorId | null; rows: Entry[]; first: number }[] {
-    const runs: { table: AnchorId | null; rows: Entry[]; first: number }[] = [];
-    for (let k = from; k < to; k++) {
-      const e = this.seq.entries[k] as Entry;
-      const b = e.base?.block;
-      const table = b?.kind === "table" ? b.anchor : b?.kind === "row" ? b.table : undefined;
-      const cur = runs.at(-1);
-      if (table !== undefined && (cur === undefined || cur.table !== table))
-        runs.push({ table, rows: [], first: k });
-      else if (cur === undefined || (table === undefined && this.parts.parted.has(e)))
-        runs.push({ table: null, rows: [], first: k });
-      if (e.line.kind === "row") (runs.at(-1) as { rows: Entry[] }).rows.push(e);
-    }
-    return runs;
+  private runsIn(from: number, to: number): RunAt[] {
+    return tableRuns(this.seq.entries, from, to, this.parts.parted);
   }
 
   /** The empty paragraphs a new table from entry `first` to before `end` asks for beside it, noted (apart.ts). */
@@ -241,6 +228,11 @@ class SeqWalk {
 
   private tables(from: number, to: number): void {
     for (const r of this.runsIn(from, to)) {
+      // A table in a cell takes no keep of the engine's; a new one is refused (nested.ts).
+      if (r.nested === true) {
+        if (r.table !== null) diffNested(this.view, this.seq.group, r, this.ctx(r.first), this.out);
+        continue;
+      }
       const beside = r.table === null ? undefined : this.replacing.get(r.table);
       // A table moved whole keeps its own keep, which its line shows; a new or reshaped one is kept (table-keep.ts).
       const last = r.rows.at(-1);
@@ -338,11 +330,15 @@ class SeqWalk {
     return tagOf(line.meta) ?? (line.marker === null ? "Normal" : null);
   }
 
-  /** The table of the table lines next to entry k, walking by `step` past new rows; null when k is no table line. */
+  /**
+   * The table of the table lines next to entry k, walking by `step` past new rows and the lines of a table in a cell;
+   * null when k is no table line.
+   */
   private tableNear(k: number, step: 1 | -1): AnchorId | null {
     for (let j = k; j >= 0 && j < this.seq.entries.length; j += step) {
       const e = this.seq.entries[j] as Entry;
       if (!isTableLine(e)) return null;
+      if (isNested(e)) continue;
       const b = e.base?.block;
       if (b !== undefined) return b.kind === "row" ? b.table : b.anchor;
     }
@@ -502,6 +498,7 @@ export function walkSeq(
   elsewhere: ReadonlySet<string>,
   out: Collect,
 ): void {
+  const taken = nestedLines(view, seq, deleted, out);
   new SeqWalk(view, seq, sw, elsewhere, out).run();
-  deletions(view, seq, deleted, out);
+  deletions(view, seq, taken, out);
 }

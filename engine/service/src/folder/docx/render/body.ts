@@ -6,6 +6,7 @@ import type {
   ProjectedBlock,
   RowBlock,
   SectionMark,
+  TableBlock,
   TextBlock,
 } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
@@ -16,6 +17,7 @@ import {
   anchoredLines,
   blockContent,
   fixedContent,
+  INDENT,
   markerKey,
   rowContent,
   type LineContext,
@@ -71,14 +73,38 @@ export function markerDefaults(
   return out;
 }
 
-/** Every block a row line shows or holds, row by row: its cells' blocks and, in a nested table, all of that table's. */
-function enclosed(blocks: readonly ProjectedBlock[]): Map<AnchorId, AnchorId> {
+/**
+ * The tables in a cell of a table of the body's own, and their rows: each has a line of its own, indented under the
+ * row whose cell holds it, its rows' lines after it. A table in one of their cells stays a part of its row's line.
+ */
+export function nestedTables(blocks: readonly ProjectedBlock[]): Set<AnchorId> {
+  const tables = new Set(blocks.flatMap((b) => (b.kind === "table" ? [b.anchor] : [])));
+  const inCells = new Set(
+    blocks.flatMap((b) => (b.kind === "row" ? b.cells.flat().filter((a) => tables.has(a)) : [])),
+  );
+  const out = new Set<AnchorId>();
+  for (const b of blocks)
+    if (b.kind === "row" && !inCells.has(b.table))
+      for (const a of b.cells.flat()) if (tables.has(a)) out.add(a);
+  for (const b of blocks) if (b.kind === "row" && out.has(b.table)) out.add(b.anchor);
+  return out;
+}
+
+/**
+ * Every block a row line shows or holds, row by row: its cells' blocks and, in a table in a cell, all of that table's;
+ * but a table `nested` names, and its rows, have lines of their own.
+ */
+function enclosed(
+  blocks: readonly ProjectedBlock[],
+  nested: ReadonlySet<AnchorId>,
+): Map<AnchorId, AnchorId> {
   const rowsOf = new Map<AnchorId, RowBlock[]>();
   for (const b of blocks)
     if (b.kind === "row") rowsOf.set(b.table, [...(rowsOf.get(b.table) ?? []), b]);
   const out = new Map<AnchorId, AnchorId>();
   const hold = (row: RowBlock, line: AnchorId): void => {
     for (const a of row.cells.flat()) {
+      if (nested.has(a)) continue;
       out.set(a, line);
       for (const inner of rowsOf.get(a) ?? []) {
         out.set(inner.anchor, line);
@@ -104,7 +130,8 @@ function headingOf(b: TextBlock): Unit["heading"] {
 /** The body's blocks as units, in order. */
 export function bodyUnits(blocks: readonly ProjectedBlock[], ctx: LineContext): Unit[] {
   const body = blocks.filter((b) => b.scope === "body");
-  const inRow = enclosed(body);
+  const nested = ctx.nested ?? new Set<AnchorId>();
+  const inRow = enclosed(body, nested);
   const listed = rowKeys(body);
   const units: Unit[] = [];
   let table: Unit | null = null;
@@ -115,19 +142,25 @@ export function bodyUnits(blocks: readonly ProjectedBlock[], ctx: LineContext): 
       table?.placed.push({ anchor: b.anchor, offset: holder?.offset ?? 0, block: b, cells: null });
       continue;
     }
+    const indent = nested.has(b.anchor) ? INDENT : "";
     if (b.kind === "row" && table !== null) {
       const { content, cells } = rowContent(b, ctx);
       table.placed.push({ anchor: b.anchor, offset: table.lines.length, block: b, cells });
-      table.lines.push(...anchoredLines(b.anchor, content), ...rowAttach(b, ctx.byAnchor, listed));
+      table.lines.push(
+        ...anchoredLines(b.anchor, content, indent),
+        ...rowAttach(b, ctx.byAnchor, listed),
+      );
+      continue;
+    }
+    if (b.kind === "table" && table !== null && indent !== "") {
+      table.placed.push({ anchor: b.anchor, offset: table.lines.length, block: b, cells: null });
+      table.lines.push(`{${b.anchor}} ${indent}${tableHead(b, ctx)}`);
       continue;
     }
     table = null;
     if (b.kind === "table") {
-      const faces = ctx.faces?.get(b.anchor);
-      const look = [...(ctx.tableLooks?.get(b.anchor) ?? []), ...(faces ? ownWords(faces) : [])];
-      const words = look.length === 0 ? "" : `[${look.join(" · ")}] `;
       table = {
-        lines: [`{${b.anchor}} ${words}${fixedContent(b)}`],
+        lines: [`{${b.anchor}} ${tableHead(b, ctx)}`],
         placed: [],
         heading: null,
         table: true,
@@ -152,6 +185,13 @@ export function bodyUnits(blocks: readonly ProjectedBlock[], ctx: LineContext): 
     }
   }
   return [...units, ...endUnits(ctx)];
+}
+
+/** A table's line after its anchor: its look words in [ ], then its ⟦table · …⟧. */
+function tableHead(b: TableBlock, ctx: LineContext): string {
+  const faces = ctx.faces?.get(b.anchor);
+  const look = [...(ctx.tableLooks?.get(b.anchor) ?? []), ...(faces ? ownWords(faces) : [])];
+  return `${look.length === 0 ? "" : `[${look.join(" · ")}] `}${fixedContent(b)}`;
 }
 
 /** An object's or a section break's line: a break's with its section's page setup in [ ] (sections.ts). */

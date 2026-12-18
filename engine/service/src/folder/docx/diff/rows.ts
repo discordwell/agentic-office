@@ -23,6 +23,8 @@ export interface TableRun {
   /** null: rows with no table above them, a new table. */
   readonly table: AnchorId | null;
   readonly rows: readonly Entry[];
+  /** The lines of a table in a cell, indented under their row (nested.ts). */
+  readonly nested?: true;
 }
 
 const placeWords = (p: Place): string => p.map(tokensMatchText).join(" ¶ ");

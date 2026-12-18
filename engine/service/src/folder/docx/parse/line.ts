@@ -15,6 +15,7 @@ import {
 } from "@agentic-office/contracts/marks";
 import type { CellForm } from "@agentic-office/contracts/folder";
 import { ALIGNS, spacingWord } from "../diff/styles.ts";
+import { NESTED, nestedRead } from "./nested.ts";
 
 export interface Marker {
   readonly m: "heading" | "item";
@@ -42,8 +43,16 @@ export type Content =
       readonly above?: readonly boolean[];
       /** Each cell paragraph's tag, marker, label and like, null for none; absent where none has one. */
       readonly forms?: readonly (readonly (CellForm | null)[])[];
+      /** Indented: a row of a table in the cell of the row above it. */
+      readonly nested?: true;
     }
-  | { readonly k: "fixed"; readonly raw: string; readonly meta?: readonly string[] };
+  | {
+      readonly k: "fixed";
+      readonly raw: string;
+      readonly meta?: readonly string[];
+      /** Indented: the line of a table in the cell of the row above it. */
+      readonly nested?: true;
+    };
 export type LineForm =
   | { readonly k: "blank" }
   | { readonly k: "attach"; readonly raw: string }
@@ -496,6 +505,11 @@ export function readContent(
   content: string,
   anchored: boolean,
 ): { readonly content: Content | null; readonly slip: Slip | null } {
+  const indent = NESTED.exec(content)?.[0].length ?? 0;
+  const unindented = content.slice(indent);
+  const nested =
+    indent === 0 ? null : nestedRead(unindented, readContent(unindented, anchored));
+  if (nested !== null) return nested;
   if (content.startsWith("| ")) return rowContent(content);
   const fixed = fixedOf(content, anchored);
   if (fixed !== null) return { content: fixed, slip: null };

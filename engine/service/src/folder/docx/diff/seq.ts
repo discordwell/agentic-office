@@ -18,6 +18,7 @@ import { lineText } from "./line.ts";
 import type { LineLook } from "./looks.ts";
 import { problem } from "./problems.ts";
 import { kindProblem, rowFromLine } from "./kinds.ts";
+import { isNested } from "./nested.ts";
 
 export { counted } from "./kinds.ts";
 import { spineOf } from "./spine.ts";
@@ -316,7 +317,10 @@ function movedTables(
   spine: ReadonlySet<number>,
 ): Map<AnchorId, NonNullable<Entry["relocated"]>> {
   const out = new Map<AnchorId, NonNullable<Entry["relocated"]>>();
-  const off = seq.entries.flatMap((e, k) => (spine.has(k) || e.refused ? [] : [tableOf(e)]));
+  // A table in a cell moves only with its row (nested.ts): never as a table of its own.
+  const off = seq.entries.flatMap((e, k) =>
+    spine.has(k) || e.refused || isNested(e) ? [] : [tableOf(e)],
+  );
   for (const t of new Set(off)) {
     if (t === null) continue;
     const ks = seq.entries.flatMap((e, k) => (tableOf(e) === t ? [k] : []));
@@ -344,9 +348,12 @@ function movedTables(
 function rowStays(seq: Seq, k: number, b: BaseEntry): boolean {
   if (b.block.kind !== "row" || seq.entries[k]?.line.kind !== "row") return false;
   const table = b.block.table;
+  const inner = isNested(seq.entries[k] as Entry);
   for (let j = k - 1; j >= 0; j--) {
     const x = seq.entries[j];
     if (x === undefined || (x.base === null && x.line.kind === "row")) continue;
+    // An outer row's own table is above the lines of the tables in its rows' cells.
+    if (!inner && isNested(x)) continue;
     const a = x.base?.block;
     return a !== undefined && (a.anchor === table || (a.kind === "row" && a.table === table));
   }

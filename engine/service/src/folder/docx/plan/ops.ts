@@ -25,9 +25,11 @@ export function firstWords(text: string): string {
     : text.trimStart().slice(0, third.at + third.text.length);
 }
 
+/** A row's paragraphs' texts in order, a table in a cell's among them, as the core reads a row (table-view.ts). */
 const cellTexts = (base: FolderBase, row: RowBlock): string[] =>
   row.cells.flat().flatMap((a) => {
     const b = base.blocks.get(a)?.block;
+    if (b?.kind === "table") return rowsOfTable(base, a).flatMap((r) => cellTexts(base, r));
     return b !== undefined && "text" in b && b.text.trim() !== "" ? [b.text] : [];
   });
 

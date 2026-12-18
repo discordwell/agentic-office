@@ -25,6 +25,7 @@ import { printFace, shownFaces } from "./faces.ts";
 import { cellLookFields } from "./own-look.ts";
 import type { PartHead } from "./line.ts";
 import type { Refusal } from "./problems.ts";
+import { hasLines } from "./nested.ts";
 import { diffText, withTrail } from "./text.ts";
 
 type Part = readonly InlineToken[];
@@ -265,7 +266,8 @@ export function diffCell(
     }
   }
   flushRun(p, run, key, out);
-  const anchors = gone.map((b) => p.ids[b] as AnchorId);
+  // A table whose lines follow its row goes with them (nested.ts), not with its ⟦table⟧ alone.
+  const anchors = gone.map((b) => p.ids[b] as AnchorId).filter((a) => !hasLines(p.view, a));
   if (anchors.length > 0) out.change(key, { c: "deleted", anchors, was: anchors.map(() => p.was) });
   return { parts, heads, placed };
 }

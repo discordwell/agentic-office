@@ -445,12 +445,14 @@ function deletedText(base: FolderBase, a: AnchorId): string {
   if (b === undefined) return "";
   if ("text" in b) return b.text;
   if (b.kind === "table") return "the table";
+  // A table in a cell, which goes with its row, is left out: the row is quoted by its cells' own paragraphs.
   if (b.kind === "row")
     return b.cells
       .flat()
-      .map((x) => {
+      .flatMap((x) => {
         const t = base.blocks.get(x)?.block;
-        return t !== undefined && "text" in t ? t.text : "";
+        if (t?.kind === "table") return [];
+        return [t !== undefined && "text" in t ? t.text : ""];
       })
       .join(" | ");
   if (b.kind === "section_mark") return `the section break (${b.facts})`;

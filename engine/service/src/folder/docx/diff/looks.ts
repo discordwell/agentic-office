@@ -13,6 +13,7 @@ import { rowsOfTable } from "../plan/ops.ts";
 import { SECTION_LINE } from "../parse/line.ts";
 import { spacingWord, styleSpacing, type Written } from "./styles.ts";
 import type { Entry, Seq } from "./seq.ts";
+import { textAt } from "./row-new.ts";
 
 /** A set_paragraph's fields, those the words wrote. */
 export type LookFields = Omit<SetParagraph, "op" | "anchor" | "toStyle" | "font" | "size">;
@@ -171,10 +172,11 @@ function tableOps(
     keeps(now, k) === keeps(was, k) || (!keeps(now, k) && !off)
       ? {}
       : { keepWithNext: keeps(now, k) ? true : null };
+  // A cell's paragraphs, not a table its cell holds.
   return rows.flatMap((r, k) =>
     r.cells.flat().flatMap((a) => {
       const f = { ...look?.cells, ...rowKeep(k) };
-      return Object.keys(f).length === 0 ? [] : [set(a, f)];
+      return Object.keys(f).length === 0 || textAt(view, a) === null ? [] : [set(a, f)];
     }),
   );
 }

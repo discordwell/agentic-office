@@ -20,6 +20,7 @@ import { ALL, KEPT, LAST, readLook } from "./looks.ts";
 import { rowsOf, type TableRun } from "./rows.ts";
 import { isSectionLine } from "./section-lines.ts";
 import type { Entry, Seq } from "./seq.ts";
+import { textAt } from "./row-new.ts";
 
 /** A note of a few lines, as a table's note runs: more words read as text of its own. */
 export const NOTE_WORDS = 50;
@@ -171,11 +172,11 @@ export function lastRowsKeep(
     (was.includes(KEPT) && at < base.length - 1) ||
     (was.includes(LAST) && at === base.length - 2);
   if (keeps || !sameParagraphs(run)) return null;
-  const ops = (own.cells ?? []).flat().map((anchor): SetParagraph => ({
-    op: "set_paragraph",
-    anchor,
-    keepWithNext: true,
-    rule: true,
-  }));
+  // A cell's paragraphs, not a table its cell holds.
+  const ops = (own.cells ?? []).flat().flatMap((anchor): SetParagraph[] =>
+    textAt(view, anchor) === null
+      ? []
+      : [{ op: "set_paragraph", anchor, keepWithNext: true, rule: true }],
+  );
   return ops.length === 0 ? null : { table: run.table, blocks, ops, row: null };
 }
