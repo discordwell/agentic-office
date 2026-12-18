@@ -69,8 +69,43 @@ export type Left =
     }
   /** Too few of the copy's paragraphs line up with the file's for it to be the same document. */
   | { readonly k: "other_document"; readonly copy: number }
+  /** A thing the bring's own check found it cannot write right, left out so that the rest is brought (bring.ts). */
+  | { readonly k: "failed"; readonly what: Failed; readonly why: string }
   /** A change that goes with one not brought: the other half of a move, or words in a new paragraph. */
   | { readonly k: "linked"; readonly change: ChangeSaid; readonly where: string };
+
+/** What a reviewer did that the check left out, in a reader's terms. */
+export type Failed =
+  /** A change to one paragraph: the paragraph as the file has it and as the copy has it with the change. */
+  | {
+      readonly k: "change";
+      readonly change: ChangeSaid;
+      readonly where: string;
+      readonly before: string;
+      readonly after: string;
+    }
+  /** A move: its words where they stood, the paragraph it goes before ("" for none), and its words there. */
+  | {
+      readonly k: "move";
+      readonly copy: number;
+      readonly author: string;
+      readonly text: string;
+      readonly to: string;
+      readonly after: string;
+    }
+  | {
+      readonly k: "row";
+      readonly copy: number;
+      readonly author: string;
+      readonly text: string;
+      readonly deleted: boolean;
+    }
+  | {
+      readonly k: "comment";
+      readonly copy: number;
+      readonly author: string;
+      readonly text: string;
+    };
 
 export interface Count {
   readonly copy: number;

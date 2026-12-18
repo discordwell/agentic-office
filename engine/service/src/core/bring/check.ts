@@ -2,18 +2,22 @@
 // bring's code: rejecting every revision it brought gives the file, in the accepted view and with every revision
 // rejected, and the file's comments keep their words; for each copy, rejecting the other copies' brought revisions
 // gives that copy's accepted text in each paragraph the receipt names nothing in for it, and each comment it brought
-// quotes what it quotes in the copy. The first failure is returned in words; null when it holds.
-import type { DocState, OpenDocument } from "@agentic-office/contracts";
+// quotes what it quotes in the copy. The first failure is returned in a person's words, with no revision id or shape
+// name in them; null when it holds.
+import type { DocState, OpenDocument, RevisionKind } from "@agentic-office/contracts";
 import type { RevisionKey } from "@agentic-office/types";
 import { counter } from "../anchors/counter.ts";
 import { mintInitialAnchors } from "../anchors/index.ts";
 import { compareDocs } from "../compare/compare.ts";
+import { commentText } from "../projection/blocks.ts";
 import { viewOf } from "../projection/view.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import { decideRevisions } from "../revisions/write/review.ts";
+import { readDocument } from "../wml/index.ts";
 import { isDeletion, isInsertion, isResult, type Atom } from "./atoms.ts";
 import { bodyOf, rejectedKeys, type Body, type Group } from "./blocks.ts";
 import type { Brought } from "./comments.ts";
+import { firstWords } from "./pair.ts";
 import { rowsAgree } from "./rows.ts";
 
 export interface CheckInput {
@@ -44,10 +48,23 @@ function keysOf(
   );
 }
 
+const KIND_WORDS: Partial<Record<RevisionKind, string>> = {
+  insertion: "insertion",
+  deletion: "deletion",
+  para_mark_insertion: "new paragraph",
+  para_mark_deletion: "joined paragraph",
+  move: "move",
+  row_insertion: "new row",
+  row_deletion: "deleted row",
+};
+
 function rejected(doc: OpenDocument, keys: readonly RevisionKey[]): OpenDocument | string {
   if (keys.length === 0) return doc;
   const d = decideRevisions(state(doc), keys, "reject");
-  return d.ok ? d.state.doc : `ao's review cannot reject ${d.key} (${d.shape})`;
+  if (d.ok) return d.state.doc;
+  const e = revisionsOf(doc).byKey.get(d.key);
+  const words = e === undefined || e.text === "" ? "" : ` "${firstWords(e.text)}"`;
+  return `ao's review cannot reject ${e?.author || "an unnamed author"}'s ${KIND_WORDS[e?.kind ?? "format"] ?? "change"}${words}, as it is marked in a way ao does not decide`;
 }
 
 /** True when compare finds no change between the two but in the comments' own text, which no revision holds. */
@@ -66,7 +83,7 @@ function quotes(doc: OpenDocument): Map<string, string> {
 }
 
 /** A group as Accept All leaves it: its words, a paragraph's end where its mark stays, and a joined last mark. */
-function accepted(g: Group): string {
+export function accepted(g: Group): string {
   // A field's result is Word's to work out again: a copy may hold it anew (atoms.ts isResult).
   const words = g.atoms
     .filter((a: Atom) => !a.chain.some(isDeletion) && !(isResult(a) && !a.chain.some(isInsertion)))
@@ -101,7 +118,8 @@ function fileAgain(
   const was = quotes(file);
   const now = quotes(m0);
   for (const [id, quote] of was)
-    if (now.get(id) !== quote) return `the file's comment ${id} no longer quotes "${quote}"`;
+    if (now.get(id) !== quote)
+      return `the file's comment "${firstWords(commentText(readDocument(file), id))}" would no longer quote "${quote}"`;
   return null;
 }
 

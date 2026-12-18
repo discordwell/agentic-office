@@ -81,30 +81,47 @@ function deletedRow(file: Body, tr: number, rev: Rev, id: number): XmlSplice {
   return { from: r.from, to: r.to, text: own };
 }
 
+/** A row change written: its key (copy, unit, and the copy's row for an insertion), whose it is, and its words. */
+export interface RowDone {
+  readonly key: string;
+  readonly copy: number;
+  readonly unit: number;
+  readonly author: string;
+  readonly text: string;
+  readonly deleted: boolean;
+}
+
 export interface RowWork {
   readonly splices: XmlSplice[];
   readonly left: Left[];
   /** "copy:unit" of each row a line names for that copy. */
   readonly excused: string[];
+  readonly done: RowDone[];
 }
 
-/** The rows the copies insert and delete, written once each. `id`: a new revision id for a copy's element. */
+/**
+ * The rows the copies insert and delete, written once each, but those whose key `skip` holds. `id`: a new revision id
+ * for a copy's element.
+ */
 export function rowWork(
   file: Body,
   copies: readonly Body[],
   pairs: readonly ReadonlyMap<number, number>[],
   id: (copy: number) => number,
+  skip: ReadonlySet<string>,
 ): RowWork {
   const splices: XmlSplice[] = [];
   const left: Left[] = [];
   const excused: string[] = [];
+  const done: RowDone[] = [];
   const deleted = new Set<number>();
   const inserted = new Map<number, Set<string>>();
   copies.forEach((copy, k) => {
     for (const u of file.units) {
       const c = copy.units[pairs[k]?.get(u.index) ?? -1];
       if (c === undefined || c.cls !== u.cls || (u.cls !== "row" && u.cls !== "table")) continue;
-      if (u.cls === "row" && removes(c.rowMark) && u.rowMark === null) {
+      const del = `${k}:${u.index}:del`;
+      if (u.cls === "row" && removes(c.rowMark) && u.rowMark === null && !skip.has(del)) {
         const rev = c.rowMark as Rev;
         if (deleted.has(u.index)) {
           left.push({ k: "row", copy: k, author: rev.author, text: u.text, why: "same" });
@@ -112,6 +129,8 @@ export function rowWork(
         } else {
           deleted.add(u.index);
           splices.push(deletedRow(file, u.el, rev, id(k)));
+          const by = { copy: k, unit: u.index, author: rev.author, text: u.text, deleted: true };
+          done.push({ key: del, ...by });
         }
       }
       const own = new Set(addedTexts(file, u));
@@ -123,7 +142,8 @@ export function rowWork(
       const at = last !== null ? elementRange(n.t, last).to : (n.t.start[firstRow ?? u.el] ?? 0);
       for (const tr of c.added) {
         const text = rowText(copy.n, tr);
-        if (own.has(text)) continue;
+        const key = `${k}:${u.index}:${tr}`;
+        if (own.has(text) || skip.has(key)) continue;
         const author =
           /w:author="([^"]*)"/u.exec(copy.n.t.source.slice(elementRange(copy.n.t, tr).from))?.[1] ??
           "";
@@ -137,9 +157,10 @@ export function rowWork(
         } else {
           seen.add(text);
           splices.push({ from: at, to: at, text: rowXml(copy, tr, () => id(k)) });
+          done.push({ key, copy: k, unit: u.index, author, text, deleted: false });
         }
       }
     }
   });
-  return { splices, left, excused };
+  return { splices, left, excused, done };
 }

@@ -1,6 +1,6 @@
 // The receipt of ao bring: what each copy's authors brought, a line for each thing not brought as it stood and why,
 // then what the file holds and what the bring checked. The data is the core's (core/bring/report.ts).
-import type { BringReport, ChangeSaid, Left } from "../core/index.ts";
+import type { BringReport, ChangeSaid, Failed, Left } from "../core/index.ts";
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 const q = (s: string): string => `"${s.length <= 60 ? s : `${s.slice(0, 59).trimEnd()}…`}"`;
@@ -56,12 +56,28 @@ function line(l: Left, copy: (k: number) => string): string {
       return `${l.author}'s comment ${q(l.text)} (${copy(l.copy)}) sits on words another copy deletes, so its range now takes in ${q(l.kept)} beside them, as Word shows no comment on deleted words alone.`;
     case "other_document":
       return `${copy(l.copy)} is not a copy of this document: too few of its paragraphs line up with the file's. Nothing of it is brought.`;
+    case "failed":
+      return `${failed(l.what, copy)}: not brought, as the bring's own check found that ${l.why}. Everything else is brought; if it should stand, make it yourself with --author.`;
     case "linked":
       return `In ${q(l.where)}, ${who(l.change.author)}'s change (${did(l.change)}) goes with a change of ${copy(l.change.copy)} that is not brought: not brought either.`;
   }
 }
 
 const who = (author: string): string => (author === "" ? "an author with no name" : author);
+
+/** What the reviewer did, in a reader's words: who, where, and the words before and after. */
+function failed(f: Failed, copy: (k: number) => string): string {
+  switch (f.k) {
+    case "change":
+      return `In ${q(f.where)}, ${who(f.change.author)} (${copy(f.change.copy)}) ${did(f.change)}, so that ${q(f.before)} reads ${q(f.after)}`;
+    case "move":
+      return `${who(f.author)} (${copy(f.copy)}) moved the paragraph ${q(f.text)} ${f.to === "" ? "to the end" : `to before ${q(f.to)}`}${f.after === f.text ? "" : `, where it reads ${q(f.after)}`}`;
+    case "row":
+      return `${who(f.author)} (${copy(f.copy)}) ${f.deleted ? "deleted" : "inserted"} the row ${q(f.text)}`;
+    case "comment":
+      return `${who(f.author)}'s comment ${q(f.text)} (${copy(f.copy)})`;
+  }
+}
 
 /** What became of the bring: written, nothing to bring, or refused by its own check. */
 export type Brought = "written" | "nothing" | "refused";
