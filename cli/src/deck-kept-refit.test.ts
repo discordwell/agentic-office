@@ -3,6 +3,7 @@
 // item back leaves nothing to save and the folder closes.
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
+import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
 import { ao, edit, slidePath } from "./testing/deck-folder.ts";
 import { generatedDeck, tallTableOn } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -15,6 +16,18 @@ const lineOf = (file: string, n: number, find: RegExp): string =>
     .split("\n")
     .find((l) => find.test(l)) ?? "";
 const boxOf = (line: string): string[] => BOX.exec(line)?.slice(1, 5) ?? [];
+/** Slide n's table as the file holds it: its frame's height and the sum of its rows' heights, in inches. */
+function tableHigh(file: string, n: number): { frame: string; rows: string } {
+  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["presentation"]);
+  if (!opened.ok) throw new Error("the deck does not open");
+  const read = partXml(opened.doc, `/ppt/slides/slide${n}.xml`);
+  const frames = (read?.ok === true ? read.xml.text : "").split("</p:graphicFrame>");
+  const xml = frames.find((f) => f.includes("<a:tbl>")) ?? "";
+  const inches = (emu: number): string => (emu / 914_400).toFixed(2);
+  const cy = /<p:xfrm>[\s\S]*?<a:ext cx="\d+" cy="(\d+)"/u.exec(xml)?.[1];
+  const rows = [...xml.matchAll(/<a:tr h="(\d+)"/gu)].map((m) => Number(m[1]));
+  return { frame: cy === undefined ? "" : inches(Number(cy)), rows: inches(rows.reduce((a, b) => a + b, 0)) };
+}
 /** The layout whose places are left and right, by the name the folder's theme lists it under. */
 const halves = (file: string): string =>
   /^- "([^"]+)": title, left, right/mu.exec(readFileSync(`${file}.ao/theme.md`, "utf8"))?.[1] ?? "";
@@ -84,22 +97,27 @@ it("names a table's refused h by the height its rows take when the same save siz
   );
   const first = await ao("save", file);
   const refit = / table \d+ × \d+: x [\d.]+ y [\d.]+ w [\d.]+ h [\d.]+ → x [\d.]+ y [\d.]+ w [\d.]+ h ([\d.]+)/u;
-  const after = refit.exec(first.text)?.[1];
+  const high = tableHigh(file, 4);
   const kept = lineOf(file, 4, table);
   const second = await ao("save", file);
   expect({
     said: /text set to 10 pt/u.test(first.text),
     refused: / its frame's height, so its line now shows the h its rows take$/mu.test(first.text),
     stale: first.text.includes(`its h stays ${was}`),
+    frame: high.frame,
     h: boxOf(kept)[3],
+    refit: refit.exec(first.text)?.[1],
     second: second.text.split("\n")[0],
   }).toEqual({
     said: true,
     refused: true,
     stale: false,
-    h: after,
+    frame: high.rows,
+    h: high.rows,
+    refit: high.rows,
     second: expect.stringMatching(/^Nothing to save\b/u),
   });
+  expect(Number(high.rows)).toBeGreaterThan(0);
 });
 
 it("keeps a table's line at its rows' height when the h written alone is refused", async () => {
