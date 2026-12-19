@@ -172,10 +172,16 @@ export function takeReceipt(
   const done = [
     ...(left.length === 0
       ? []
-      : [`${plural(left.length, "pending change")} set aside in a comment that says it`]),
+      : [
+          `${plural(left.length, "pending change")} set aside${left.length === 1 ? "" : ", each"} in a comment that says it`,
+        ]),
     ...(taken.length === 0
       ? []
-      : [`${plural(taken.length, "comment")} made into the change it says, the comment gone`]),
+      : [
+          taken.length === 1
+            ? "1 comment made into the change it says, the comment gone"
+            : `${taken.length} comments, each made into the change it says, the comments gone`,
+        ]),
   ];
   return [
     `Saved ${name}: ${done.join("; ")}:`,

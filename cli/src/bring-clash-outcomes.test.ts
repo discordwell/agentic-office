@@ -102,7 +102,9 @@ describe("a clash's receipt line names the edit for each outcome, and each does 
       `both insertions are pending side by side, the deletion under Merrin Tolvane. To take one, reject the other's insertion. ${NEITHER}`,
     );
     turnUnder(file, "Each lesson", all, "pending", "comment");
-    await saved(file);
+    expect(await saved(file)).toMatch(
+      /^Saved Belfry\.docx: 2 pending changes set aside, each in a comment that says it:$/mu,
+    );
     expect(lineOf(file, "Each lesson")).toMatch(/Each lesson costs nine pence\.$/u);
     expect(marks(para(file, LINES.price))).toEqual([]);
     expect(undated(file)).toEqual(
