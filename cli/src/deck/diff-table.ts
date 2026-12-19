@@ -1,14 +1,77 @@
 // A table's rows compared with the base: a cell's words (doc.edit), written under its anchor or with none in the place
 // of its row's cell, a row with no anchors (add row), a row gone (delete row), cells more or fewer in every row at the
-// same places (add or delete columns). A cell under an anchor the table does not have is named, not written.
-import { wordEdit, type CellNode, type RowNode } from "@agentic-office/service/ao/deck";
+// same places (add or delete columns). A row whose cells are another table's is moved here: added with their words, and
+// deleted there once it is (waits.ts). A cell under an anchor the table does not have is named, not written.
+import {
+  allPieces,
+  wordEdit,
+  type CellNode,
+  type RowNode,
+  type SlideDoc,
+} from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
+
+/** A table cell of the base: its table's anchor and the file it is in. */
+export interface CellBase {
+  readonly table: string;
+  readonly file: string;
+}
+
+/** Each table cell of the base's slides, by anchor. */
+export const cellsOf = (
+  docs: readonly { readonly file: string; readonly doc: SlideDoc }[],
+): Map<string, CellBase> =>
+  new Map(
+    docs.flatMap(({ file, doc }) =>
+      allPieces(doc.pieces).flatMap((p) =>
+        p.rows.flatMap((r) =>
+          r.cells.flatMap((x) =>
+            x.anchor === null ? [] : [[x.anchor, { table: p.anchor ?? "", file }] as const],
+          ),
+        ),
+      ),
+    ),
+  );
+
+/**
+ * Each cell anchor on a row line of the slides' files, with the anchor of the piece whose block the line is in: a
+ * table's, or another's whose rows a save does not read ("" for a new piece's or a line not read).
+ */
+export const cellsUnder = (docs: readonly SlideDoc[]): Map<string, string> =>
+  new Map(
+    docs.flatMap((doc) => {
+      const strays = doc.strays.flatMap((s) => (s.piece === undefined ? [] : [s.piece]));
+      return allPieces([...doc.pieces, ...strays]).flatMap((p) =>
+        p.rows.flatMap((r) =>
+          r.cells.flatMap((y) =>
+            y.anchor === null ? [] : [[y.anchor, p.anchor ?? ""] as const],
+          ),
+        ),
+      );
+    }),
+  );
 
 interface TableCtx {
   readonly file: string;
   readonly slide: string;
   readonly table: string;
+  readonly cells: ReadonlyMap<string, CellBase>;
+  readonly cellsNow: ReadonlyMap<string, string>;
+}
+
+/** A row moved here from another table: its cells' anchors, and the table they are of in the base. */
+interface MovedIn {
+  readonly from: CellBase;
+  readonly anchors: readonly string[];
+}
+
+/** A row line whose anchored cells are all of one other table in the base: a row moved here from that table. */
+function movedIn(c: TableCtx, r: RowNode): MovedIn | null {
+  const anchors = r.cells.flatMap((x) => (x.anchor === null ? [] : [x.anchor]));
+  const from = c.cells.get(anchors[0] ?? "");
+  if (from === undefined || from.table === c.table) return null;
+  return anchors.every((a) => c.cells.get(a)?.table === from.table) ? { from, anchors } : null;
 }
 
 /** A row's cell whose words name it in an op: its first cell with words, else its first. */
@@ -89,6 +152,7 @@ function cellEdits(
         problems.push({
           at,
           why: `{${x.anchor}} is no cell of this table: leave the cell's own anchor, or none`,
+          holds: [x.anchor],
         });
         continue;
       }
@@ -217,10 +281,28 @@ function columnOps(
   }
 }
 
+/** A row's deletion; one whose cells are on another piece's line now waits for that line (waits.ts). */
+function rowDeleted(c: TableCtx, r: RowNode, cell: CellNode, anchor: string): Change {
+  const elsewhere = r.cells.flatMap((x) =>
+    x.anchor !== null && (c.cellsNow.get(x.anchor) ?? c.table) !== c.table ? [x.anchor] : [],
+  );
+  const d = change(
+    { file: c.file, line: r.line },
+    `row deleted: ${q(r.cells.map((x) => x.text).join(" | "))}`,
+    "deck.table",
+    { deleteRow: anchor, expect: wordsOf(cell) },
+    [anchor],
+    c.slide,
+    elsewhere.length > 0 ? "" : null,
+  );
+  return elsewhere.length > 0 ? { ...d, waits: elsewhere } : d;
+}
+
 function rowOps(
   c: TableCtx,
   base: readonly RowNode[],
   now: readonly RowNode[],
+  moved: ReadonlyMap<number, MovedIn>,
   out: Change[],
 ): void {
   const present = new Set(
@@ -230,16 +312,7 @@ function rowOps(
     const cell = namer(r.cells);
     if (cell?.anchor == null || r.cells.some((x) => x.anchor !== null && present.has(x.anchor)))
       continue;
-    out.push(
-      change(
-        { file: c.file, line: r.line },
-        `row deleted: ${q(r.cells.map((x) => x.text).join(" | "))}`,
-        "deck.table",
-        { deleteRow: cell.anchor, expect: wordsOf(cell) },
-        [cell.anchor],
-        c.slide,
-      ),
-    );
+    out.push(rowDeleted(c, r, cell, cell.anchor));
   }
   // Rows added after one row go in from the bottom up, so each lands under the row above it.
   const afters: Change[] = [];
@@ -254,14 +327,18 @@ function rowOps(
     if (ref?.anchor == null) return;
     const where = above === undefined ? "before" : "after";
     const cells = r.cells.map((x) => x.text);
-    const ch = change(
+    const from = moved.get(r.line);
+    const whence =
+      from === undefined ? "" : `, moved from {${from.from.table}} in ${from.from.file}`;
+    const added = change(
       { file: c.file, line: r.line },
-      `row added: ${q(cells.join(" | "))}`,
+      `row added: ${q(cells.join(" | "))}${whence}`,
       "deck.table",
       { addRow: cells, [where]: ref.anchor, expect: wordsOf(ref) },
       [ref.anchor],
       c.slide,
     );
+    const ch = from === undefined ? added : { ...added, carries: from.anchors };
     if (where === "after") afters.unshift(ch);
     else out.push(ch);
   });
@@ -271,10 +348,18 @@ function rowOps(
 export function tableChanges(
   c: TableCtx,
   base: readonly RowNode[],
-  now: readonly RowNode[],
+  written: readonly RowNode[],
   problems: Problem[],
 ): Change[] {
   const out: Change[] = [];
+  // A row moved here is a new row of its words, which takes this table's look.
+  const moved = new Map<number, MovedIn>();
+  const now = written.map((r) => {
+    const m = movedIn(c, r);
+    if (m === null) return r;
+    moved.set(r.line, m);
+    return { ...r, cells: r.cells.map((x) => ({ ...x, anchor: null })) };
+  });
   cellEdits(c, base, now, out, problems);
   const col = columnChange(base, now);
   const width = base[0]?.cells.length ?? 0;
@@ -287,6 +372,6 @@ export function tableChanges(
       at: { file: c.file, line: now.find((r) => r.cells.length !== width)?.line ?? null },
       why: `the rows of {${c.table}} no longer have ${width} cells each: add cells, or delete them, at the same places in every row, each place a column`,
     });
-  rowOps(c, base, now, out);
+  rowOps(c, base, now, moved, out);
   return out;
 }

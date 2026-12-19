@@ -1,0 +1,64 @@
+// A deletion that waits: what it takes out of the file that another line takes elsewhere (a paragraph moved out of a
+// box, a row moved to another table) goes only with that line. A line the save does not write holds the anchors of the
+// base's words on it: a refused line names them (Problem.holds), a refused change carries them (Change.carries, or a
+// paragraph's move its `move`). A deletion that waits for one held is not written, so the words stay where they were.
+import { allPieces, type PieceNode } from "@agentic-office/service/ao/deck";
+import type { At, Change, Problem } from "./change.ts";
+
+/** Every anchor on the lines of these pieces: theirs, their members', paragraphs' and cells'. */
+export const anchorsUnder = (ps: readonly PieceNode[]): string[] =>
+  allPieces(ps)
+    .flatMap((p) => [
+      p.anchor,
+      ...p.paras.map((x) => x.anchor),
+      ...p.rows.flatMap((r) => r.cells.map((x) => x.anchor)),
+    ])
+    .flatMap((a) => (a === null ? [] : [a]));
+
+/** Each anchor a line not written holds, with that line. */
+export type Holds = ReadonlyMap<string, At>;
+
+/** The anchors the lines a diff refused hold. */
+export const heldBy = (problems: readonly Problem[]): Holds =>
+  new Map(problems.flatMap((p) => (p.holds ?? []).map((a) => [a, p.at] as const)));
+
+/** The anchors a change the engine refused holds: those it carries, and a paragraph's move those it moves. */
+export const carriedBy = (c: Change): readonly string[] => [
+  ...(c.carries ?? []),
+  ...(c.tool === "deck.bullets" && Array.isArray(c.op.move) ? (c.op.move as string[]) : []),
+];
+
+/** `holds` and what the changes left out of a pass carry, each held by its change's line. */
+export const andCarried = (holds: Holds, out: Iterable<Change>): Holds =>
+  new Map([...holds, ...[...out].flatMap((c) => carriedBy(c).map((a): [string, At] => [a, c.at]))]);
+
+const where = (at: At): string => `${at.file}${at.line === null ? "" : ` line ${at.line}`}`;
+
+/** Why a deletion is not written while the lines that take `held` of what it deletes are not. */
+function whyHeld(c: Change, held: readonly string[], holds: Holds): string {
+  if ("deleteRow" in c.op) {
+    const at = holds.get(held[0] ?? "");
+    const line =
+      at === undefined ? "the row's line" : `the row's line on ${where(at)}, where it moves,`;
+    return `${line} is not written, so the row stays here and its line is back: fix that line, then delete this one again`;
+  }
+  const [is, it, line] =
+    held.length === 1 ? ["is", "it", "that line is"] : ["are", "them", "those lines are"];
+  const names = held.map((a) => `{${a}}`).join(" and ");
+  return `${names}, moved out of it, ${is} not written, so the piece stays and holds ${it}: once ${line} written, a save deletes this one`;
+}
+
+/** The changes but the deletions that wait for an anchor `holds` holds; each of those with why it is not written. */
+export function waited(
+  changes: readonly Change[],
+  holds: Holds,
+): { readonly sent: Change[]; readonly held: { readonly change: Change; readonly why: string }[] } {
+  const sent: Change[] = [];
+  const held: { change: Change; why: string }[] = [];
+  for (const c of changes) {
+    const by = (c.waits ?? []).filter((a) => holds.has(a));
+    if (by.length === 0) sent.push(c);
+    else held.push({ change: c, why: whyHeld(c, by, holds) });
+  }
+  return { sent, held };
+}

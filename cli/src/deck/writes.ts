@@ -6,6 +6,7 @@ import type { Change } from "./change.ts";
 import type { DeckTurn } from "./engine.ts";
 import type { Turned } from "./outcome.ts";
 import { sendAll } from "./send.ts";
+import type { Holds } from "./waits.ts";
 
 async function current(t: DeckTurn): Promise<number> {
   const out = await t.s.read({ slides: "1" }, t.call(), t.render);
@@ -28,8 +29,9 @@ export async function writes(
   changes: readonly Change[],
   deleted: ReadonlySet<string>,
   before: VersionId,
+  holds: Holds,
 ): Promise<Wrote> {
-  const sent = await sendAll(t, changes, deleted, await current(t));
+  const sent = await sendAll(t, changes, deleted, await current(t), holds);
   const statement = await t.s.closeTurn("end_of_turn");
   const notSaved = statement.decks?.some((d) => d.applied === "failed_checks") === true;
   const failed = notSaved ? await failedChecks(t) : [];

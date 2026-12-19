@@ -32,10 +32,12 @@ export interface Change {
   /** Written as a step of another change (a section set again whose slides stay): the receipt does not list it. */
   readonly quiet?: boolean;
   /**
-   * A piece's deletion: its paragraphs that move out of it to other lines, which it waits for. A move of one not
-   * written keeps the piece, so the paragraph stays in the file.
+   * A deletion: the anchors of what it deletes that other lines take elsewhere (a paragraph or a row moved out), which
+   * it waits for. A line that takes one and is not written keeps what the deletion would take out (waits.ts).
    */
   readonly waits?: readonly string[];
+  /** The anchors of the base's words this change takes to its line, which a deletion of them waits for. */
+  readonly carries?: readonly string[];
   /** The change as the folder's diff made it, where the save put its tokens to the anchors its adds gave. */
   readonly from?: Change;
 }
@@ -44,6 +46,8 @@ export interface Change {
 export interface Problem {
   readonly at: At;
   readonly why: string;
+  /** The anchors of the base's words the line not written holds, which a deletion of them waits for. */
+  readonly holds?: readonly string[];
 }
 
 /** Each tool's array of ops in its wire input; null for a tool that takes one op a call. */

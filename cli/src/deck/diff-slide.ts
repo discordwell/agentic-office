@@ -36,9 +36,13 @@ function deletions(c: SlideCtx, base: SlideDoc, problems: Problem[]): Change[] {
           at: { file: where, line: null },
           why: `{${a}} is a piece of ${c.file}: a piece does not move to another slide; write a new one there and delete this one`,
         });
-      const moved = allPieces([p]).flatMap((x) =>
-        x.paras.flatMap((r) => (r.anchor !== null && !c.gone.has(r.anchor) ? [r.anchor] : [])),
-      );
+      // Its paragraphs and cells on other lines now, which those lines take elsewhere.
+      const moved = allPieces([p]).flatMap((x) => [
+        ...x.paras.flatMap((r) => (r.anchor !== null && !c.gone.has(r.anchor) ? [r.anchor] : [])),
+        ...x.rows.flatMap((r) =>
+          r.cells.flatMap((y) => (y.anchor !== null && c.cellsNow.has(y.anchor) ? [y.anchor] : [])),
+        ),
+      ]);
       if (where === undefined)
         out.push({
           ...change(

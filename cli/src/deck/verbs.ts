@@ -44,6 +44,7 @@ import { chartFitLines } from "./chart-fit.ts";
 import { keptFiles, openedLines } from "./lines.ts";
 import { keepOpened, stillOpen } from "./faults.ts";
 import { lostIn } from "./lost.ts";
+import { andCarried, heldBy } from "./waits.ts";
 import { drawSlides, NO_DRAWINGS, READ_ONE } from "./look.ts";
 import { clearDrawings } from "./look-at.ts";
 import { overlapLines } from "./overlaps.ts";
@@ -223,6 +224,7 @@ async function saved(
     return once(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
   const mine = folderNow(p);
   const diff = folderDiff(base, mine);
+  const holds = heldBy(diff.problems);
   // A new picture is made from an image file beside the deck.
   const ports = aoPorts(env, dirname(p.file), limit);
   try {
@@ -241,16 +243,18 @@ async function saved(
       host,
       base,
       mine,
-      turned: await writes(t, diff.changes, diff.deleted, before),
+      turned: await writes(t, diff.changes, diff.deleted, before, holds),
       before,
       joins: first?.wrote ?? null,
       layOut: (keep) => laidOut(p, readHost(p) ?? host, ports, was, keep),
+      // A deletion that waits for a line left out is held with it.
       again: (without) =>
         writes(
           openDeckTurn(p, withAuthor(host, author), ports),
           diff.changes.filter((c) => !without.has(c)),
           diff.deleted,
           before,
+          andCarried(holds, without),
         ),
     });
     const { layout, agent, after, wrote, respelled, already } = read;

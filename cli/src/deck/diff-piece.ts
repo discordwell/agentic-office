@@ -9,7 +9,7 @@ import { chartLookChanges } from "./diff-chart-look.ts";
 import { colourChanges } from "./diff-colours.ts";
 import { boxChanges, type ParaBase } from "./diff-paras.ts";
 import { rowAdds } from "./diff-row.ts";
-import { tableChanges } from "./diff-table.ts";
+import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableWidths } from "./diff-table-box.ts";
 import { withEmphasis } from "./emphasis.ts";
 import { putBacks } from "./put-back.ts";
@@ -23,6 +23,10 @@ export interface PieceCtx {
   readonly gone: ReadonlySet<string>;
   /** Anchors of the pieces that are members of a group. */
   readonly members: ReadonlySet<string>;
+  /** Each table cell of the base, by anchor. */
+  readonly cells: ReadonlyMap<string, CellBase>;
+  /** Each cell anchor on a row line of the folder now, with the piece the line is under (diff-table.ts cellsUnder). */
+  readonly cellsNow: ReadonlyMap<string, string>;
   /** deck.md's usual colours of a text piece, `words X on Y`, which a line that names none has. */
   readonly usual: string | null;
 }
@@ -336,7 +340,7 @@ export function pieceChanges(
       ? rowAdds(c, base, now, problems)
       : boxChanges(boxCtx, base.paras, now.paras, problems)),
     ...(base.rows.length > 0
-      ? tableChanges({ file: c.file, slide: c.slide, table: a }, base.rows, now.rows, problems)
+      ? tableChanges({ ...c, table: a }, base.rows, now.rows, problems)
       : []),
     ...tableWidths(
       { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide },

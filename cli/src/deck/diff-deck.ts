@@ -4,11 +4,13 @@
 import { allPieces, parseSlide, withoutRepeats, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, type Change, type Problem } from "./change.ts";
 import { keptInOrder } from "./diff-paras.ts";
+import { cellsOf, cellsUnder } from "./diff-table.ts";
 import { footerSet, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
 import { themeChanges } from "./diff-theme.ts";
 import { parasOf, slideChanges, titleIn } from "./diff-slide.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
 import { newSlide, newToken } from "./new-slide.ts";
+import { anchorsUnder } from "./waits.ts";
 import { copyChange } from "./copy.ts";
 import { landings, sectionOps, type Placed } from "./sections.ts";
 
@@ -154,6 +156,8 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       ].flatMap((p) => (p.anchor === null ? [] : [p.anchor]));
     }),
   );
+  const cells = cellsOf([...baseDocs].map(([file, d]) => ({ file, doc: d.doc })));
+  const cellsNow = cellsUnder(now.map((x) => x.doc));
   const paras = parasOf(baseDocs);
   const gone = new Set(
     [...paras.keys()].filter((a) => !present.has(a) && !deleted.has(paras.get(a)?.slide ?? "")),
@@ -184,6 +188,8 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       paras,
       gone,
       members,
+      cells,
+      cellsNow,
       piecesNow,
       title: s.title,
       layouts: base.layouts,
@@ -230,9 +236,19 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       added.set(x.file, titleIn(x.doc, original, of.title));
       return;
     }
+    const from = problems.length;
     const made = newSlide(x.file, x.doc, base, problems);
-    if (made.add === null) return;
-    changes.push({ ...made.add, op: { ...made.add.op, ...after } }, ...made.follow);
+    // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add.
+    const onIt = [
+      ...anchorsUnder(x.doc.pieces),
+      ...(x.doc.notes?.paras ?? []).flatMap((p) => (p.anchor === null ? [] : [p.anchor])),
+    ];
+    if (made.add === null) {
+      const refused = problems.splice(from).map((q) => ({ ...q, holds: onIt }));
+      problems.push(...refused);
+      return;
+    }
+    changes.push({ ...made.add, op: { ...made.add.op, ...after }, carries: onIt }, ...made.follow);
     added.set(x.file, made.title);
   });
   const moved = new Set(moves.flatMap((m) => m.anchors));

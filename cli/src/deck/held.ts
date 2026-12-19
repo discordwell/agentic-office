@@ -144,6 +144,8 @@ interface Sides {
   readonly fact?: string | undefined;
   /** The unit the change names first: a cell's words are read back from that cell alone. */
   readonly target?: string | undefined;
+  /** The anchors the change takes to its line from another (a row moved here, read back as a new row). */
+  readonly carried?: readonly string[] | undefined;
   /** The marks a line's words are compared without. */
   readonly unmarked: Unmarked;
 }
@@ -240,7 +242,9 @@ function rowHeld(s: Sides, table: PieceNode, row: PieceNode["rows"][number]): Fo
     table.anchor === null
       ? disk.filter((x) => isNew(s, x.anchor))
       : disk.filter((x) => x.anchor === table.anchor);
-  const first = row.cells.find((x) => x.anchor !== null)?.anchor ?? null;
+  const first =
+    row.cells.find((x) => x.anchor !== null && !(s.carried ?? []).includes(x.anchor))?.anchor ??
+    null;
   const rows = tables.flatMap((t) => t.rows);
   if (first === null) {
     const fresh = rows.filter((r) => r.cells.every((c) => isNew(s, c.anchor) || c.anchor === null));
@@ -435,6 +439,7 @@ function heldOne(
     place: c.tool === "deck.place" ? placed(c.op) : {},
     fact: factSet(c),
     target: c.anchors[0],
+    carried: c.carries,
     unmarked,
   };
   const look = isChartLook(c) ? chartLookUnheld(sides.disk, c) : null;

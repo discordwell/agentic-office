@@ -2,14 +2,15 @@
 // change for doc.insert and deck.place, and for an add that makes a new piece), in TOOL_ORDER; then the new slides'
 // follow-ups, each with the anchor its slide's add gave; then the new pieces' follow-ups, each with the anchor and
 // name its piece's add gave. A refused call drops the change its reason names and goes again; a reason that
-// names none holds for every change of the call. A piece's deletion that waits for a paragraph's move out of it is
-// not sent once that move is refused.
+// names none holds for every change of the call. A deletion that waits for a line that takes what it deletes elsewhere
+// is not sent once that line is refused (waits.ts).
 import type { DeckApplied, Refused, RefusalReason } from "@agentic-office/contracts";
 import { renderRefusal } from "@agentic-office/contracts/results";
 import { OPS_KEY, TOOL_ORDER, type Change } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
 import { nameToken, pieceToken } from "./new-piece.ts";
 import { newToken } from "./new-slide.ts";
+import { andCarried, waited, type Holds } from "./waits.ts";
 
 /** Ops a call sends at most: a deck call holds up to 400. */
 const CHUNK = 300;
@@ -335,27 +336,13 @@ async function pieceNames(
 }
 
 /**
- * The changes but the deletions that wait for a move `refused` holds, each of those refused: the piece keeps the
- * paragraph its move did not take out.
+ * The changes but the deletions that wait for what a line not written holds (waits.ts), each of those refused: `holds`,
+ * the diff's, and the changes refused so far.
  */
-function waited(st: State, changes: readonly Change[]): Change[] {
-  const unmoved = new Set(
-    st.refused.flatMap(({ change: r }) =>
-      r.tool === "deck.bullets" && Array.isArray(r.op.move) ? (r.op.move as string[]) : [],
-    ),
-  );
-  return changes.filter((c) => {
-    const held = (c.waits ?? []).filter((a) => unmoved.has(a));
-    if (held.length === 0) return true;
-    const [is, it, line] =
-      held.length === 1 ? ["is", "it", "that line is"] : ["are", "them", "those lines are"];
-    const names = held.map((a) => `{${a}}`).join(" and ");
-    st.refused.push({
-      change: c,
-      why: `${names}, moved out of it, ${is} not written, so the piece stays and holds ${it}: once ${line} written, a save deletes this one`,
-    });
-    return false;
-  });
+function waitedOn(st: State, changes: readonly Change[], holds: Holds): Change[] {
+  const out = waited(changes, andCarried(holds, st.refused.map((r) => r.change)));
+  st.refused.push(...out.held);
+  return out.sent;
 }
 
 export async function sendAll(
@@ -363,6 +350,7 @@ export async function sendAll(
   changes: readonly Change[],
   deleted: ReadonlySet<string>,
   draft: number,
+  holds: Holds,
 ): Promise<Sent> {
   const st: State = {
     draft,
@@ -386,7 +374,7 @@ export async function sendAll(
   const keys = new Set(live.flatMap((c) => (c.makes === undefined ? [] : [c.makes])));
   const later = live.filter((c) => c.after !== null && !keys.has(c.after));
   const why = "its slide was not added, so this was not written";
-  await byTool(t, st, resolved(st, waited(st, later), slideNames(st.made), why));
+  await byTool(t, st, resolved(st, waitedOn(st, later, holds), slideNames(st.made), why));
   // Then a new piece's own facts, once its add has made it.
   const facts = live.filter((c) => c.after !== null && keys.has(c.after));
   if (facts.length === 0) return st;
