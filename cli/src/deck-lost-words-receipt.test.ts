@@ -60,28 +60,28 @@ it("names the words a save took out of the file whatever marks the line it left 
   const file = written("Haddlesey.pptx", new Uint8Array());
   rmSync(file);
   await ao("new", file);
+  const slide = (title: string, ...more: string[]): string =>
+    [`# slide · layout "${layoutWith(file, "title, content")}"`, `title: ${title}`, "content:", "  Knot", ...more, ""].join(
+      "\n",
+    );
   writeFileSync(
     join(`${file}.ao`, "slides/01a.md"),
-    [
-      `# slide · layout "${layoutWith(file, "title, content")}"`,
-      "title: Godwit count",
-      "content:",
-      "  Knot",
-      "text box · x 0.60 y 5.40 w 12.00 h 1.00: **Godwits on the mudflat**",
-      "",
-    ].join("\n"),
+    slide("Godwit count", "text box · x 0.60 y 5.40 w 12.00 h 1.00: **Godwits on the mudflat**"),
   );
+  writeFileSync(join(`${file}.ao`, "slides/01b.md"), slide("Scoter count"));
   expect((await ao("save", file)).exit).toBe(0);
-  // The box deleted and its words typed plain under the content's line, beside a line whose tag no slide carries: the
-  // two new lines are not written, and the box's deletion is.
+  // The box deleted on slide 2 and its words typed plain under slide 3's content, beside a line whose tag no slide
+  // carries: the two new lines are not written, and the box's deletion is.
   const path = slidePath(file, 2);
   const lines = readFileSync(path, "utf8").split("\n");
   const box = lines.findIndex((l) => / text box · /u.test(l));
   const end = lines.findIndex((l, i) => i > box && !l.startsWith("  "));
-  const rest = [...lines.slice(0, box), ...lines.slice(end)];
-  const knot = rest.findIndex((l) => l.endsWith(" Knot"));
-  rest.splice(knot + 1, 0, "  Godwits on the mudflat", "  Scoter on the <em>mud</em>");
-  writeFileSync(path, rest.join("\n"));
+  writeFileSync(path, [...lines.slice(0, box), ...lines.slice(end)].join("\n"));
+  const there = slidePath(file, 3);
+  writeFileSync(
+    there,
+    readFileSync(there, "utf8").replace(/ Knot$/mu, " Knot\n  Godwits on the mudflat\n  Scoter on the <em>mud</em>"),
+  );
   const s = await ao("save", file);
   const tail = s.text.split("\n");
   const from = tail.findIndex((l) => l.startsWith("Words and places this save took out of the file"));
