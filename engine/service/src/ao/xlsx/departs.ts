@@ -1,7 +1,8 @@
 // The receipt's line of cells a save left unlike the rest of their column, with, for cells whose look is their own,
 // the format.md line that gives them their column's look. A long sheet's format.md folds its ranges, so "G1023 has
-// the look …" alone does not lead to the line to write. A look a look line of the save gave is what it asked for:
-// naming it, or the line that takes it off, would invite undoing it.
+// the look …" alone does not lead to the line to write. A look a look line of the save gave is what it asked for, as
+// is the formula a range line of the save gave its cells: naming it, or the line that takes it off, would invite
+// undoing it.
 import { departuresAt } from "../../core/sheet-ops/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1, parseA1, type Area, type CellAt } from "@agentic-office/types";
@@ -12,6 +13,7 @@ const NAMED = 8;
 const NEAR = 50;
 
 const LOOK = /^(.+)!([A-Z]+)(\d+) is (S\d+)$/u;
+const HOLDS = /^(.+)!([A-Z]+)(\d+) holds =/u;
 const AT = /^(.+)!([A-Z]+\d+)[: ]/u;
 const unquoteSheet = (s: string): string =>
   s.startsWith("'") && s.endsWith("'") ? s.slice(1, -1).replaceAll("''", "'") : s;
@@ -93,16 +95,23 @@ function likeLines(model: WorkbookModel, departs: readonly string[]): string[] {
   });
 }
 
-/** Whether a departure is the look of a cell inside a range that a look line of the save gave its look. */
-function asked(
-  d: string,
-  looked: readonly { readonly sheet: string; readonly area: Area }[],
-): boolean {
-  const m = LOOK.exec(d);
+type Areas = readonly { readonly sheet: string; readonly area: Area }[];
+
+/**
+ * Whether a departure is what a line of the save asked for: the look of a cell inside a range a look line of the save
+ * gave its look, or the formula of a cell inside a range a range line of the save filled.
+ */
+function asked(d: string, looked: { readonly looks: Areas; readonly fills: Areas }): boolean {
+  return inside(d, LOOK, looked.looks) || inside(d, HOLDS, looked.fills);
+}
+
+/** Whether the departure, read by `re`, is of a cell inside one of `areas`. */
+function inside(d: string, re: RegExp, areas: Areas): boolean {
+  const m = re.exec(d);
   const p = m === null ? null : parseA1(`${m[2]}${m[3]}`);
   if (m === null || p?.ok !== true) return false;
   const [sheet, { top: row, left: col }] = [unquoteSheet(m[1] ?? ""), p.range];
-  return looked.some(
+  return areas.some(
     ({ area: a, ...l }) =>
       l.sheet === sheet && row >= a.top && row <= a.bottom && col >= a.left && col <= a.right,
   );
@@ -110,13 +119,13 @@ function asked(
 
 /**
  * The line of cells unlike the rest of their column in the saved workbook `model`, of those the calls named, and the
- * look lines that make them alike; none for none. The look of a cell in `looked`, which a look line of the save gave
- * it, is not named.
+ * look lines that make them alike; none for none. The look of a cell in `looked.looks`, which a look line of the save
+ * gave it, and the formula of a cell in `looked.fills`, which a range line of the save gave it, are not named.
  */
 export function departedLines(
   model: WorkbookModel,
   called: readonly string[],
-  looked: readonly { readonly sheet: string; readonly area: Area }[],
+  looked: { readonly looks: Areas; readonly fills: Areas },
 ): string[] {
   const all = called.length === 0 ? [] : stillTrue(model, called);
   const departs = all.filter((d) => !asked(d, looked));

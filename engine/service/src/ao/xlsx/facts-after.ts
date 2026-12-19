@@ -257,7 +257,7 @@ export interface Facts {
 /**
  * What every applied call did besides its lines, each list in its order. Widths, cut text and pages are as the saved
  * workbook `after` holds them; a later call's word on a cell or a sheet stands. `looked`: the cells the save's look
- * lines gave their looks (new-looks.ts lookedCells).
+ * lines gave their looks and its range lines their formulas (new-looks.ts lookedCells).
  */
 export function factsAfter(
   applied: readonly SheetApplied[],

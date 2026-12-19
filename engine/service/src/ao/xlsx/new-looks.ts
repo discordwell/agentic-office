@@ -247,16 +247,30 @@ export function lookPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
     : `, on ${formatA1(now, null)} as the file now numbers it`;
 }
 
-/** The cells each look the save wrote gives its look, by sheet, as the file now numbers them; one taken off, none. */
-export function lookedCells(
-  written: readonly SheetEdit[],
-): { readonly sheet: string; readonly area: Area }[] {
-  return written.flatMap((e) => {
-    if (e.kind !== "look" || e.from.after === "" || e.target.width !== undefined) return [];
-    const p = parseA1(e.target.range);
+/**
+ * The cells each look the save wrote gives its look, and each range line of two cells or more gives its formula, by
+ * sheet, as the file now numbers them; a look taken off, none.
+ */
+export function lookedCells(written: readonly SheetEdit[]): {
+  readonly looks: { readonly sheet: string; readonly area: Area }[];
+  readonly fills: { readonly sheet: string; readonly area: Area }[];
+} {
+  const now = (e: SheetEdit & { readonly sheet: string }, range: string, late: boolean): Area[] => {
+    const p = parseA1(range);
     const moves = movesOf(written, e.sheet);
-    const now = e.late === true || moves.length === 0;
-    const area = !p.ok ? null : now ? p.range : grown(p.range, moves);
-    return area === null ? [] : [{ sheet: e.sheet, area }];
-  });
+    const area = !p.ok ? null : late || moves.length === 0 ? p.range : grown(p.range, moves);
+    return area === null ? [] : [area];
+  };
+  return {
+    looks: written.flatMap((e) =>
+      e.kind !== "look" || e.from.after === "" || e.target.width !== undefined
+        ? []
+        : now(e, e.target.range, e.late === true).map((area) => ({ sheet: e.sheet, area })),
+    ),
+    fills: written.flatMap((e) =>
+      e.kind !== "fill" || !e.range.includes(":")
+        ? []
+        : now(e, e.range, false).map((area) => ({ sheet: e.sheet, area })),
+    ),
+  };
 }
