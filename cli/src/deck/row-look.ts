@@ -121,20 +121,32 @@ function byRow(columns: readonly Cell[][], base: PieceNode, k: number, cells: re
 }
 
 /**
- * The look of a new row of `cells` put `where` ("after" or "before") the row `beside` of table `base`, whose rows with
+ * The row a new row put `where` beside `near` looks like by default, as deck.table's add_row takes it: `near`, but under
+ * the header row the first body row, one that stays (`stay`) where any does.
+ */
+function lookRow(base: PieceNode, near: RowNode, where: string, stay: ReadonlySet<string>): RowNode {
+  const head = base.rows[0]?.cells[0]?.anchor;
+  if (where !== "after" || base.facts.includes("no header row marked") || near.cells[0]?.anchor !== head) return near;
+  const body = base.rows.slice(1);
+  return body.find((r) => r.cells.some((x) => x.anchor !== null && stay.has(x.anchor))) ?? body[0] ?? near;
+}
+
+/**
+ * The look of a new row of `cells` put `where` ("after" or "before") the row `near` of table `base`, whose rows with
  * a cell in `stay` stay.
  */
 export function rowLook(
   base: PieceNode,
-  beside: RowNode,
+  near: RowNode,
   cells: readonly string[],
   at: { readonly where: string; readonly stay: ReadonlySet<string> },
 ): RowLook {
+  const beside = lookRow(base, near, at.where, at.stay);
   const columns = columnsOf(base, at.stay);
   if (columns === null || columns.length !== cells.length || !columns.some(varied)) return { said: "" };
   const k = rowWide(columns) ? keyColumn(columns) : null;
   const looks = k === null ? byColumn(columns, beside, cells, at.where) : byRow(columns, base, k, cells);
   const said = looks.said.join("; ");
-  const same = looks.like.every((a, c) => a !== null && a === beside.cells[c]?.anchor);
+  const same = looks.like.every((a, c) => a !== null && a === near.cells[c]?.anchor);
   return same ? { said } : { like: looks.like, said };
 }

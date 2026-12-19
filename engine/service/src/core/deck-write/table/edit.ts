@@ -32,6 +32,8 @@ type Cell = Extract<Unit, { kind: "cell" }>;
 
 interface Held {
   readonly grid: G.Grid;
+  /** Its rows as the batch read them, before any op of it. */
+  readonly read: readonly G.GridRow[];
   readonly slide: SlideModel;
   readonly piece: PieceModel;
   readonly path: readonly number[];
@@ -66,8 +68,10 @@ function heldOf(w: DeckWork, u: Holder, index: number, id: OpId): Held | Refusal
   const a = prefixFor(t, A);
   if (a === null)
     return { code: "core_fault", guard: "post_write_check", id: `prefixes of ${u.slide.part}` };
+  const grid = gridOf(w, u, t, `${a}:`);
   const held: Held = {
-    grid: gridOf(w, u, t, `${a}:`),
+    grid,
+    read: [...grid.rows],
     slide: u.slide,
     piece: u.piece,
     path: u.path,
@@ -137,8 +141,10 @@ function rowEdit(
   if (!G.rowCut(g, to).ok) return merged(op.anchor);
   if (op.cells.length !== g.widths.length)
     return counted(index, "addRow", op.cells.length, g.widths.length, "column");
-  const beside = g.rows[r];
-  const cells = newCells(w, g, h.a, op, beside?.cells ?? [], { index, id: h.op });
+  // A row put under the header row is a body row: it looks like the first, the batch's or, all deleted, as read.
+  const underHead = r === 0 && op.where === "after" && h.piece.table?.flags.firstRow === true;
+  const beside = underHead ? (g.rows[1] ?? h.read[1] ?? g.rows[r]) : g.rows[r];
+  const cells = newCells(w, g, h.a, op, beside?.cells ?? [], { index, id: h.op, read: h.read });
   if (!Array.isArray(cells)) return cells;
   G.addRow(g, to, { open: `<${h.a}tr`, h: beside?.h ?? 0, cells, tail: "", origin: null });
   h.changes.push(`row added ${op.where} row ${r + 1} ("${op.cells[0] ?? ""}")`);
@@ -170,7 +176,7 @@ function columnEdit(
   if (op.cells.length !== g.rows.length)
     return counted(index, "addColumn", op.cells.length, g.rows.length, "row");
   const beside = g.rows.map((row) => row.cells[c]);
-  const cells = newCells(w, g, h.a, op, beside, { index, id: h.op });
+  const cells = newCells(w, g, h.a, op, beside, { index, id: h.op, read: h.read });
   if (!Array.isArray(cells)) return cells;
   G.addColumn(g, to, cells);
   h.changes.push(`column added ${op.where} column ${c + 1} ("${op.cells[0] ?? ""}")`);
