@@ -27,11 +27,13 @@ export const OBJECTS_AO =
   "⟨…⟩ is computed: never type it. ⟦…⟧ is an object: never change it; leaving one or a [^1] out deletes it.";
 /**
  * ao's row lines show each cell paragraph as a line, its [Style], marker and ⟨label⟩ too (render/lines.ts partLead),
- * after a cell's first behind its {anchor}. An empty line between two tables' lines parts them (diff/apart.ts). Rows
- * of the document's own lines lay them out: Word's Normal Table, no lines, no header row (core/ops/table-look.ts).
+ * after a cell's first behind its {anchor}. A new table's look is a [ ] ⟦table⟧ line above its rows, or [ ] alone
+ * (parse/file.ts tableHead), its widths and its rows' height among its words (diff/table-line.ts). An empty line
+ * between two tables' lines parts them (diff/apart.ts). Rows of the document's own lines lay them out: Word's Normal
+ * Table, no lines, no header row (core/ops/table-look.ts).
  */
 export const TABLES_AO =
-  "A row is | cell | cell |, a cell's lines ¶ between, all but the first after its {anchor}. Rows make a table, its ⟦table⟧ line the save's; an empty line parts two; of {anchor} lines, no lines or header row.";
+  "A row is | cell | cell |, a cell's lines ¶ between, all but the first after its {anchor}. Rows make a table, its look [no lines · widths N pt, … · rows N mm] ⟦table⟧ above; an empty line parts two; of {anchor} lines, no lines or header row.";
 /**
  * A table in a table's cell (render/body.ts nestedTables, diff/nested.ts): said where the body holds one, in either
  * voice. Its rows are edited as any table's; a save cannot make one yet.
@@ -82,11 +84,11 @@ export const SPACING_AO =
   "Space paragraphs and draw dividers in styles.md, not by empty lines or characters.";
 /**
  * ao's lines show a paragraph's own look where it differs from its style's, its indent and tab stops, and a table's
- * column widths, each set there too. A long table kept whole moves to a new page whole and can leave much of a page
- * empty, so it keeps its last two rows together instead, as a save does (diff/table-keep.ts).
+ * column widths (said in TABLES_AO), each set there too. A long table kept whole moves to a new page whole and can
+ * leave much of a page empty, so it keeps its last two rows together instead, as a save does (diff/table-keep.ts).
  */
 export const OWN_LOOK_AO =
-  "A paragraph's own look is in its line's [ ]: [indent N pt · hanging N pt · tabs N pt right dotted · keep lines together]; a table's line, its style and [kept on one page (past five rows, last rows kept) · rows not split · cells N pt after · widths N pt, N pt].";
+  "A paragraph's own look is in its line's [ ]: [indent N pt · hanging N pt · tabs N pt right dotted · keep lines together]; a table's, its style and [kept on one page (past 5 rows, last 2) · rows not split · cells N pt after].";
 /**
  * A table cut and pasted is saved as a new table like the old one (diff/replace.ts); a moved paragraph's new block
  * copies the old one's own look (NewBlock.copy), in a cell too (diff/cell-made.ts); a moved row is a new row like it
