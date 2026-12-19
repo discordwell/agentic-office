@@ -43,14 +43,17 @@ type Shape =
   | { readonly wire: Record<string, unknown> }
   | { readonly why: string; readonly line: number };
 
-/** One composed piece in deck.shapes' wire form, or why it cannot be, at the line that says it. */
+/**
+ * One composed piece in deck.shapes' wire form, or why it cannot be, at the line that says it. Its words are read as
+ * every line's are: ⍽ a no-break space, ↵ a line break, ⇥ a tab.
+ */
 function shapeOf(it: ItemNode): Shape {
   const out: Record<string, unknown> = {};
   for (const k of KEYS) {
     const v = field(it, k);
-    if (v !== undefined) out[k] = v;
+    if (v !== undefined) out[k] = plainOf(v);
   }
-  const texts = it.fields.filter((f) => f.key === "text").map((f) => f.value);
+  const texts = it.fields.filter((f) => f.key === "text").map((f) => plainOf(f.value));
   if (texts.length > 0) out.text = texts;
   // The card draws its words in the order its lines give them.
   const words = it.fields.filter((f) => WORDS.includes(f.key));
@@ -65,7 +68,7 @@ function shapeOf(it: ItemNode): Shape {
   out.order = words.map((f) => f.key);
   const bar = it.fields.find((f) => f.key === "bar");
   if (bar !== undefined) {
-    const b = barOf(bar.value);
+    const b = barOf(plainOf(bar.value));
     if (b === null)
       return {
         why: `bar: ${q(bar.value)} is not values: write \`bar: 3 Now · 5 Target\` or \`bar: 42 of 120\``,
@@ -97,7 +100,7 @@ function partOf(p: PieceNode): Record<string, unknown> {
     else if (o === "join arrow") part.join = "arrow";
     else if (o.startsWith("join ")) part.join = o.slice(5).split(/\s+/u);
     else if (o.startsWith("share ")) part.share = Number(o.slice(6));
-    else if (o.startsWith("title ")) part.title = o.slice(6);
+    else if (o.startsWith("title ")) part.title = plainOf(o.slice(6));
   }
   return part;
 }
