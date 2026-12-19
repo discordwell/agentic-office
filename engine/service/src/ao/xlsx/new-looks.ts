@@ -168,7 +168,9 @@ export function lateLooks(edits: readonly SheetEdit[], model: WorkbookModel): Sh
     const read = readings(p.range, moves, reachOf(model, e.sheet, own, false));
     if (read.rows === "laid" && read.cols === "laid") return e;
     const now = grown(p.range, moves, read);
-    if (now === null) return { ...e, late: true };
+    // Lines the folder shows that the save deletes: the look goes on them before the deletes, so on no cell, and never
+    // on the lines that take their numbers.
+    if (now === null) return e;
     const range = formatA1(now, null);
     return { ...e, late: true, named: e.target.range, target: { ...e.target, range } };
   });
