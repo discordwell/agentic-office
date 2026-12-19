@@ -87,7 +87,7 @@ function ruleCalls(model: WorkbookModel, sheet: string, edits: readonly SheetEdi
 /** A sheet of the layout's inserts and deletes as one batch: the core plans line ops of a batch at its base. */
 function batchCall(model: WorkbookModel, s: SheetModel, edits: readonly SheetEdit[]): Call[] {
   const items = edits.flatMap((e): Item[] => {
-    const op = lineOp(model, s, e);
+    const op = lineOp(model, s, e, edits);
     return op === null ? [] : [{ ...item(e, "ops", {}), op }];
   });
   return items.length === 0 ? [] : [{ tool: "batch", sheet: s.name, items }];

@@ -15,7 +15,7 @@ import {
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, parseA1, type Area, type SheetKey } from "@agentic-office/types";
 import { CELLS, chunks, item, type Call, type Item } from "./calls.ts";
-import { anchored, mapped } from "./changed.ts";
+import { anchored, insertBefore, mapped } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 
 export type Ref = Extract<Token, { readonly kind: "ref" }>;
@@ -48,10 +48,10 @@ function orderOf(model: WorkbookModel): SheetOrder {
 
 export type Line = Extract<SheetEdit, { kind: "insert" | "delete" }>;
 
-const changeOf = (s: SheetModel, e: Line): LineChange => {
+const changeOf = (s: SheetModel, e: Line, mine: readonly Line[]): LineChange => {
   const axis = e.axis === "rows" ? "row" : "col";
   return e.kind === "insert"
-    ? { sheet: s.key, axis, at: e.after + 1, delta: e.count }
+    ? { sheet: s.key, axis, at: insertBefore(e, mine), delta: e.count }
     : { sheet: s.key, axis, at: e.first, delta: -(e.last - e.first + 1) };
 };
 
@@ -69,7 +69,7 @@ export function movesOf(model: WorkbookModel, edits: readonly SheetEdit[]): Map<
         const at = anchored(e.after, axis, mine) + 1;
         return [[at, at + e.count - 1] as const];
       });
-    const changes = mine.map((e) => changeOf(s, e)).toSorted((a, b) => b.at - a.at);
+    const changes = mine.map((e) => changeOf(s, e, mine)).toSorted((a, b) => b.at - a.at);
     out.set(s.name, { sheet: s, edits: mine, rows: span("rows"), cols: span("cols"), changes });
   }
   return out;

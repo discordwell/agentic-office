@@ -3,7 +3,14 @@
 // so each one's base position is still exact when it runs. Rows and columns do not move each other's lines, so the
 // two axes keep this order together.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { CellAt, DeleteLines, InsertLines, OpId, SheetKey } from "@agentic-office/types";
+import {
+  columnLetters,
+  type CellAt,
+  type DeleteLines,
+  type InsertLines,
+  type OpId,
+  type SheetKey,
+} from "@agentic-office/types";
 import { invalid } from "./guards.ts";
 import { shiftCell, shiftLine, type Change } from "./span.ts";
 import type { HolderChange } from "./types.ts";
@@ -54,29 +61,50 @@ function overlap(planned: readonly Planned[]): RefusalReason | null {
   for (const list of by.values())
     for (const [i, a] of list.entries())
       for (const b of list.slice(i + 1)) {
-        const problem = clash(a.change, b.change);
-        if (problem !== null)
-          return invalid(
-            `ops[${b.change.index}]`,
-            problem,
-            "no two line items of a call on one line",
-          );
+        const c = clash(a.change, b.change);
+        if (c !== null) return invalid(`ops[${b.change.index}]`, c.problem, c.expected);
       }
   return null;
 }
 
-function clash(a: HolderChange, b: HolderChange): string | null {
+/** A row or column by its number, "row 4", "column D", or a span of them, "rows 3 to 4", "columns C to D". */
+const named = (c: HolderChange, n: number, m: number | null = null): string => {
+  const at = (k: number): string => (c.axis === "row" ? String(k) : columnLetters(k));
+  const word = c.axis === "row" ? "row" : "column";
+  return m === null || m === n ? `${word} ${at(n)}` : `${word}s ${at(n)} to ${at(m)}`;
+};
+
+const lines = (c: HolderChange): string => (c.axis === "row" ? "rows" : "columns");
+
+function clash(
+  a: HolderChange,
+  b: HolderChange,
+): { readonly problem: string; readonly expected: string } | null {
   const span = (c: HolderChange): readonly [number, number] => [c.at, c.at - c.delta - 1];
-  if (a.delta > 0 && b.delta > 0) return a.at === b.at ? `two inserts before line ${a.at}` : null;
+  if (a.delta > 0 && b.delta > 0)
+    return a.at === b.at
+      ? {
+          problem: `two inserts go before ${named(a, a.at)}`,
+          expected: `write them as one insert of all their ${lines(a)}`,
+        }
+      : null;
   if (a.delta < 0 && b.delta < 0) {
     const [p, q] = span(a);
     const [r, s] = span(b);
-    return q >= r && s >= p ? `deletes of lines ${p} to ${q} and ${r} to ${s} overlap` : null;
+    return q >= r && s >= p
+      ? {
+          problem: `the deletes of ${named(a, p, q)} and ${named(b, r, s)} overlap`,
+          expected: `delete each of those ${lines(a)} once`,
+        }
+      : null;
   }
   const [ins, del] = a.delta > 0 ? [a, b] : [b, a];
   const [p, q] = span(del);
   return ins.at > p && ins.at <= q
-    ? `an insert before line ${ins.at} inside deleted lines ${p} to ${q}`
+    ? {
+        problem: `an insert goes before ${named(ins, ins.at)}, among the deleted ${named(del, p, q)}`,
+        expected: `put the insert before ${named(ins, q + 1)}, past them, where its ${lines(ins)} take their place`,
+      }
     : null;
 }
 

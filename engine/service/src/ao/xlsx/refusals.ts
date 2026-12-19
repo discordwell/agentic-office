@@ -1,6 +1,6 @@
 // Why a workbook save did not write a line, in the folder's words: what is there now and what to write instead, never
 // the typed tools' words (an item of a call, a field, a tool to send). A code this table does not word keeps the
-// engine's own facts, the call's words left out.
+// engine's own plain facts, its calls and lists left out.
 import type { RefusalReason } from "@agentic-office/contracts";
 
 type Of<K extends RefusalReason["code"]> = Extract<RefusalReason, { readonly code: K }>;
@@ -58,6 +58,10 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
   last_visible_sheet: (r) => `${r.sheet} is the last sheet shown: a workbook shows at least one`,
   sheet_not_found: (r) =>
     `no sheet ${r.sheet}${r.candidates.length === 0 ? "" : `; the sheets are ${r.candidates.join(", ")}`}`,
+  formula_column: (r) =>
+    r.options[0].tool === "sheet.insert"
+      ? `${r.at} is in the column ${r.column}, whose rows hold one formula (${r.formula} in the first), which a new row takes: write \`→\` for that cell on the new row's line, and give it a value or formula of its own on the row's line once the row is saved`
+      : `${r.at} is in the column ${r.column}, whose rows hold one formula (${r.formula} in the first): write that formula there, or the cell's own on its line`,
   type_mismatch: (r) =>
     `column ${r.column} holds ${r.columnType === "codes" ? "codes kept as text: write the value with a leading '" : "numbers"}, and the line gave ${r.sent}`,
   column_not_found: (r) =>
@@ -90,5 +94,8 @@ export function whyNot(r: RefusalReason): string {
   const word = WORDS[r.code] as ((x: RefusalReason) => string) | undefined;
   if (word !== undefined) return word(r);
   const { code, ...facts } = r as { readonly code: string } & Record<string, unknown>;
-  return `${code.replaceAll("_", " ")}: ${JSON.stringify(facts)}`;
+  const told = Object.entries(facts).flatMap(([k, v]) =>
+    typeof v === "string" || typeof v === "number" ? [`${k} ${String(v)}`] : [],
+  );
+  return [code.replaceAll("_", " "), ...told].join(", ");
 }

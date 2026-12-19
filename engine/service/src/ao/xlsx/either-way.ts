@@ -4,7 +4,7 @@
 // deletes move their cells. Either, written as given, stores what the line meant.
 import { shiftFormula, translateFormula, type LineChange } from "../../core/formula/index.ts";
 import { columnLetters, formatA1, type SheetKey } from "@agentic-office/types";
-import { mapped, type Moving } from "./changed.ts";
+import { insertBefore, mapped, type Moving } from "./changed.ts";
 import type { Under } from "./edits.ts";
 import type { Added, Keyed } from "./new-lines.ts";
 import { cellKey } from "./sheet.ts";
@@ -25,7 +25,7 @@ export function shifted(ops: readonly Moving[], sheet: string, refs: "null" | "b
       if (o.kind !== "insert" && o.kind !== "delete") return [];
       const axis = o.axis === "rows" ? "row" : "col";
       return o.kind === "insert"
-        ? [{ sheet: HERE, axis, at: o.after + 1, delta: o.count }]
+        ? [{ sheet: HERE, axis, at: insertBefore(o, ops), delta: o.count }]
         : [{ sheet: HERE, axis, at: o.first, delta: -(o.last - o.first + 1) }];
     })
     .toSorted((a, b) => b.at - a.at);

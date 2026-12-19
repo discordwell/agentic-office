@@ -4,6 +4,7 @@
 import { lineLabel } from "../../core/refs/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnNumber, type SheetOp, type ValueInput } from "@agentic-office/types";
+import { insertBefore } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 
 const range = (first: number, last: number): number[] =>
@@ -15,13 +16,19 @@ const byNumber = (
 ): Readonly<Record<number, ValueInput>> =>
   Object.fromEntries(Object.entries(row).map(([col, v]) => [columnNumber(col), v]));
 
-export function lineOp(model: WorkbookModel, s: SheetModel, e: SheetEdit): SheetOp | null {
+/** An insert or a delete of sheet `s` as the core's op, beside `edits`, the sheet's others. */
+export function lineOp(
+  model: WorkbookModel,
+  s: SheetModel,
+  e: SheetEdit,
+  edits: readonly SheetEdit[],
+): SheetOp | null {
   if (e.kind === "insert")
     return {
       op: "insert",
       sheet: s.key,
       axis: e.axis,
-      before: e.after + 1,
+      before: insertBefore(e, edits),
       count: e.count,
       ...(e.values === null ? {} : { values: e.values.map(byNumber) }),
       ...(e.header === null ? {} : { header: e.header }),

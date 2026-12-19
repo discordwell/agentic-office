@@ -46,6 +46,21 @@ export function anchored(after: number, axis: "rows" | "cols", edits: readonly M
   return to;
 }
 
+/**
+ * The line of the save's base an insert goes before. Under a line the save deletes that is not the last of its
+ * delete, the insert goes past the rest of that delete: its new lines land where they would, in the deleted lines'
+ * place, and no line both deletes and moves.
+ */
+export function insertBefore(
+  e: Pick<Ins, "axis" | "after">,
+  edits: readonly Moving[],
+): number {
+  for (const d of edits)
+    if (d.kind === "delete" && d.axis === e.axis && d.first <= e.after && e.after < d.last)
+      return d.last + 1;
+  return e.after + 1;
+}
+
 /** Where the save leaves a row or column an edit names: a new line's by its place among the lines its insert adds. */
 export function placed(
   n: number,
