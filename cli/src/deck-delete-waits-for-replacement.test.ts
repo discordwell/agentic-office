@@ -1,6 +1,6 @@
 // A save does not write the deletion of what a line it refuses was written to replace: a text box's lines deleted and a
-// new box of its words refused keep the old box; a title's line replaced by a line not written keeps the title. A
-// slide number's line written again without its anchor is the slide's own slide number, which stays.
+// new box or new lines of its words refused keep the old box; a title's line replaced by a line not written keeps the
+// title. A slide number's line written again without its anchor is the slide's own slide number, which stays.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -86,6 +86,26 @@ describe("a deletion whose replacement is not written", () => {
     const s = await ao("save", file);
     expect(s.text).not.toMatch(/^- .* title deleted$/mu);
     expect(pieces(await reread(file, 2))[0]).toBe("title | Petrel count");
+    expect(s.exit).toBe(1);
+  });
+
+  it("keeps a text box whose words refused new lines under the slide's content were to hold", async () => {
+    const file = await slideOn("title, content", [
+      "content:",
+      "  Murre nests early",
+      "text box · x 0.60 y 5.40 w 12.00 h 1.00: **Fulmar shifts**",
+    ]);
+    edited(file, (ls) => {
+      const box = ls.findIndex((l) => / text box · /u.test(l));
+      const end = ls.findIndex((l, i) => i > box && !l.startsWith(" "));
+      const rest = ls.filter((_, i) => i < box || i >= end);
+      // Its words typed plain under the content's line, beside a line whose tag no slide carries: neither is written.
+      const murre = rest.findIndex((l) => l.endsWith(" Murre nests early"));
+      return [...rest.slice(0, murre + 1), "  Fulmar shifts", "  Skua on the <em>ledge</em>", ...rest.slice(murre + 1)];
+    });
+    const s = await ao("save", file);
+    expect(s.text).toMatch(/^- .* text box deleted\. Not written: /mu);
+    expect(await reread(file, 2)).toMatch(/^\{[a-z0-9]+\} text box · .*: \*\*Fulmar shifts\*\*$/mu);
     expect(s.exit).toBe(1);
   });
 });

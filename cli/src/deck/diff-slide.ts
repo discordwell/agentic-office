@@ -254,7 +254,7 @@ export function slideChanges(
     ...readingOrder(c, base, now),
     ...relayout(c, base, now, problems),
   ];
-  return waitingForNew(c.file, base, [...fresh, ...named], changes, problems, from);
+  return waitingForNew(c.file, base, now, changes, problems, from);
 }
 
 /**

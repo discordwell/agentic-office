@@ -1,8 +1,9 @@
 // A new line written in place of what the same save deletes: of a piece, a new piece whose box meets the old one's,
-// that has no box, or that holds words of a paragraph of it, or a placeholder's line of its name; of a paragraph, a
-// new line that holds its words. Neither is written without the other: a new piece refused as the save reads the
-// folder keeps the old piece (heldBack); else the deletion waits for the line (waits.ts), whose add carries the old
-// anchor and whose refusal holds it. Words compare without their marks.
+// that has no box, or that holds words of a paragraph of it, a placeholder's line of its name, or a run of new
+// paragraph lines in a piece that stays holding such words; of a paragraph, a new line that holds its words. Neither
+// is written without the other: a new piece refused as the save reads the folder keeps the old piece (heldBack); else
+// the deletion waits for the line (waits.ts), whose add carries the old anchor and whose refusal holds it. Words
+// compare without their marks.
 import { matchText } from "@agentic-office/contracts/marks";
 import { allPieces, type InchBox, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { isDeletion, type Change, type Problem } from "./change.ts";
@@ -51,27 +52,59 @@ export function heldBack(
   });
 }
 
+/** A new line: a new piece's, or the first of a run of new paragraph lines in a piece that stays, which its insert is at. */
+interface NewLine {
+  readonly line: number;
+  readonly piece: PieceNode | null;
+  readonly words: ReadonlySet<string>;
+}
+
+function newLines(now: SlideDoc): NewLine[] {
+  const out: NewLine[] = now.pieces
+    .filter((p) => p.anchor === null)
+    .map((p) => ({ line: p.line, piece: p, words: new Set(wordsOf(p)) }));
+  for (const p of allPieces(now.pieces).filter((x) => x.anchor !== null)) {
+    let run: Set<string> | null = null;
+    for (const x of p.paras) {
+      if (x.anchor !== null) {
+        run = null;
+        continue;
+      }
+      if (run === null) {
+        run = new Set();
+        out.push({ line: x.line, piece: null, words: run });
+      }
+      if (plain(x.text) !== "") run.add(plain(x.text));
+    }
+  }
+  return out;
+}
+
 /**
- * A slide's changes with each deletion of a piece a new line of `news` is written in place of waiting for that line:
- * the line's add carries the piece's anchor, and the line's refusals among `problems` from index `from` hold it.
+ * A slide's changes with each deletion of what a new line of `now` is written in place of waiting for that line: the
+ * line's change carries the deleted anchor, and the line's refusals among `problems` from index `from` hold it.
  */
 export function waitingForNew(
   file: string,
   base: SlideDoc,
-  news: readonly PieceNode[],
+  now: SlideDoc,
   changes: readonly Change[],
   problems: Problem[],
   from: number,
 ): Change[] {
   const deleted = new Set(changes.flatMap((c) => (c.tool === "doc.delete" ? c.anchors : [])));
   const by = new Map<number, string[]>();
-  const add = (n: PieceNode, a: string): void => void by.set(n.line, [...(by.get(n.line) ?? []), a]);
-  for (const n of news) {
+  const add = (n: NewLine, a: string): void => void by.set(n.line, [...(by.get(n.line) ?? []), a]);
+  for (const n of newLines(now)) {
     for (const old of base.pieces)
-      if (old.anchor !== null && deleted.has(old.anchor) && replaces(old, n)) add(n, old.anchor);
-    const words = new Set(wordsOf(n));
+      if (
+        old.anchor !== null &&
+        deleted.has(old.anchor) &&
+        (n.piece === null ? wordsOf(old).some((t) => n.words.has(t)) : replaces(old, n.piece))
+      )
+        add(n, old.anchor);
     for (const x of allPieces(base.pieces).flatMap((p) => p.paras))
-      if (x.anchor !== null && deleted.has(x.anchor) && words.has(plain(x.text))) add(n, x.anchor);
+      if (x.anchor !== null && deleted.has(x.anchor) && n.words.has(plain(x.text))) add(n, x.anchor);
   }
   if (by.size === 0) return [...changes];
   const replaced = new Set([...by.values()].flat());
