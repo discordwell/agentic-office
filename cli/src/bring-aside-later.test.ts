@@ -38,7 +38,7 @@ describe("a set-aside change taken later", () => {
     const typed = await runAo(["save", file, "--track"], {});
     expect(typed.exit, typed.text).toBe(0);
     expect(typed.text).toContain(
-      `"4,500", typed by this save, is what comment #1 (body.md line ${at}) says Wenna Polglaze suggested; this save wrote it as yours. To make it Wenna Polglaze's change instead, under their name and date, run ao undo "Pond rules.docx", then turn that ↳ line's "comment" into "pending" and save.`,
+      `"4,500", typed by this save, is what comment #1 (body.md line ${at}) says Wenna Polglaze suggested; this save wrote it as yours. To make it Wenna Polglaze's change instead, under their name and date, and keep the rest of this save: write "4,000" again where this save typed "4,500" and save, then turn that ↳ line's "comment" into "pending" and save.`,
     );
   });
 
