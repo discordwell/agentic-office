@@ -9,7 +9,7 @@
 // hold nothing or a total, names the rows after the insert too: it never gives its look to the rows past a table.
 import { wholeAxis } from "../../core/sheet-ops/format-lines.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
-import { formatA1, parseA1, type Area } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { anchored } from "./changed.ts";
 import { newLine, type SheetEdit } from "./edits.ts";
 import { reachOf, type Reach } from "./format-calls.ts";
@@ -216,6 +216,45 @@ function grown(r: Area, moves: readonly SheetEdit[], read = LAID): Area | null {
   return bottom < top || right < left ? null : { top, left, bottom, right };
 }
 
+/**
+ * A look that goes before the inserts, as the file now numbers its lines: its range grown by the lines inserted inside
+ * it and by those inserted right after its last line along each axis, which take that line's look; how many of those
+ * there are, by axis; null: gone.
+ */
+function earlyPlace(
+  r: Area,
+  moves: readonly SheetEdit[],
+): { readonly now: Area; readonly next: Readonly<Record<Axis, number>> } | null {
+  const now = grown(r, moves);
+  if (now === null) return null;
+  const whole = wholeAxis(r);
+  const after = (axis: Axis, end: number): number =>
+    axis === whole
+      ? 0
+      : moves.reduce(
+          (n, m) => (m.kind === "insert" && m.axis === axis && m.after === end ? n + m.count : n),
+          0,
+        );
+  const next = { rows: after("rows", r.bottom), cols: after("cols", r.right) };
+  return { now: { ...now, bottom: now.bottom + next.rows, right: now.right + next.cols }, next };
+}
+
+/** The words for the lines inserted right after a look's range that take its look, "" when none. */
+function nextWords(place: NonNullable<ReturnType<typeof earlyPlace>>): string {
+  const { now, next } = place;
+  const parts = (["rows", "cols"] as const).flatMap((axis) => {
+    const n = next[axis];
+    if (n === 0) return [];
+    const [one, last] =
+      axis === "rows"
+        ? ["row", `row ${now.bottom - n}`]
+        : ["column", columnLetters(now.right - n)];
+    const what = n === 1 ? `the ${one}` : `the ${n} ${one}s`;
+    return [`${what} inserted after ${last}, which take${n === 1 ? "s" : ""} its look`];
+  });
+  return parts.length === 0 ? "" : `, with ${parts.join(" and ")}`;
+}
+
 /** Whether a late look landed on other numbers along `axis` than format.md wrote. */
 function renumbered(named: string | undefined, r: Area, axis: Axis): boolean {
   const p = named === undefined ? null : parseA1(named);
@@ -243,10 +282,11 @@ export function lookPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
     return `, on ${formatA1(r, null)}${now}, ${what}`;
   }
   if (e.past === true) return `, read as the rows after the insert, on ${formatA1(r, null)}`;
-  const now = e.late === true ? r : grown(r, moves);
-  return now === null
+  if (e.late === true) return `, on ${formatA1(r, null)} as the file now numbers it`;
+  const place = earlyPlace(r, moves);
+  return place === null
     ? ", on no cell, as the save deletes its lines"
-    : `, on ${formatA1(now, null)} as the file now numbers it`;
+    : `, on ${formatA1(place.now, null)} as the file now numbers it${nextWords(place)}`;
 }
 
 /**
@@ -257,22 +297,31 @@ export function lookedCells(written: readonly SheetEdit[]): {
   readonly looks: { readonly sheet: string; readonly area: Area }[];
   readonly fills: { readonly sheet: string; readonly area: Area }[];
 } {
-  const now = (e: SheetEdit & { readonly sheet: string }, range: string, late: boolean): Area[] => {
+  const now = (
+    e: SheetEdit & { readonly sheet: string },
+    range: string,
+    how: "late" | "look" | "fill",
+  ): Area[] => {
     const p = parseA1(range);
     const moves = movesOf(written, e.sheet);
-    const area = !p.ok ? null : late || moves.length === 0 ? p.range : grown(p.range, moves);
+    if (!p.ok) return [];
+    if (how === "late" || moves.length === 0) return [p.range];
+    const area = how === "look" ? (earlyPlace(p.range, moves)?.now ?? null) : grown(p.range, moves);
     return area === null ? [] : [area];
   };
   return {
     looks: written.flatMap((e) =>
       e.kind !== "look" || e.from.after === "" || e.target.width !== undefined
         ? []
-        : now(e, e.target.range, e.late === true).map((area) => ({ sheet: e.sheet, area })),
+        : now(e, e.target.range, e.late === true ? "late" : "look").map((area) => ({
+            sheet: e.sheet,
+            area,
+          })),
     ),
     fills: written.flatMap((e) =>
       e.kind !== "fill" || !e.range.includes(":")
         ? []
-        : now(e, e.range, false).map((area) => ({ sheet: e.sheet, area })),
+        : now(e, e.range, "fill").map((area) => ({ sheet: e.sheet, area })),
     ),
   };
 }
