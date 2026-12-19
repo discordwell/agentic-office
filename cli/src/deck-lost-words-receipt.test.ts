@@ -1,6 +1,6 @@
-// A save that writes a text box's deletion while the new box written to hold its words is refused leaves those words
-// in no shape of the file: its receipt names each such line under what the save took out of the file, and does not
-// end saying no fault is left in the file. A save that takes nothing out of the file still ends so.
+// A save that takes out of the file what a line of the folder still holds (a slide's new layout places no slide number,
+// while the slide's slide number line stays): its receipt names each such line under what the save took out of the
+// file, and does not end saying no fault is left in the file. A save that takes nothing out of the file still ends so.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -20,39 +20,21 @@ it("names the words a save took out of the file, and does not say no fault is le
   await ao("new", file);
   writeFileSync(
     join(`${file}.ao`, "slides/01a.md"),
-    [
-      `# slide · layout "${layoutWith(file, "title")}"`,
-      "title: Godwit count",
-      "text box · x 0.60 y 2.00 w 5.80 h 2.00: Godwits on the mudflat",
-      "  Scoter by the knot",
-      "",
-    ].join("\n"),
+    [`# slide · layout "${layoutWith(file, "title, content")}"`, "title: Godwit count", "content:", "  Knot", ""].join(
+      "\n",
+    ),
   );
   expect((await ao("save", file)).exit).toBe(0);
-  // A layout with places left and right: the slide gets them empty, where new text goes, so a new text box is refused.
+  // The divider layout places no slide number: the slide's goes with its old layout, while its line stays.
   const path = slidePath(file, 2);
-  const two = layoutWith(file, "title, left, right");
-  writeFileSync(path, readFileSync(path, "utf8").replace(/ layout "[^"]+"/u, ` layout "${two}"`));
-  await ao("save", file);
-  const lines = readFileSync(path, "utf8").split("\n");
-  // The box's line and every line under it deleted.
-  const box = lines.findIndex((l) => / text box · /u.test(l));
-  const end = lines.findIndex((l, i) => i > box && !l.startsWith("  "));
-  const rest = [...lines.slice(0, box), ...lines.slice(end)];
-  rest.push(
-    "text box · x 6.90 y 5.00 w 5.80 h 1.40: Godwits on the mudflat",
-    "  Scoter by the knot",
-  );
-  writeFileSync(path, rest.join("\n"));
+  const theme = readFileSync(join(`${file}.ao`, "theme.md"), "utf8");
+  const divider = /^- "([^"]+)": title, content · .* · a divider/mu.exec(theme)?.[1] ?? "";
+  writeFileSync(path, readFileSync(path, "utf8").replace(/ layout "[^"]+"/u, ` layout "${divider}"`));
   const s = await ao("save", file);
-  expect(s.text).toMatch(/ text box deleted$/mu);
   const tail = s.text.split("\n");
   const from = tail.findIndex((l) => l.startsWith("Words and places this save took out of the file"));
   expect(from).toBeGreaterThan(-1);
-  expect(tail.slice(from + 1).map((l) => /: (".*")$/u.exec(l)?.[1])).toEqual([
-    '"Godwits on the mudflat"',
-    '"Scoter by the knot"',
-  ]);
+  expect(tail.slice(from + 1).map((l) => /: (".*")$/u.exec(l)?.[1])).toEqual(['"⟦slide number⟧"']);
   expect(s.text).not.toMatch(/No fault new since ao open is left in the file/u);
 });
 
