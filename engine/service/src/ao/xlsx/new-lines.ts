@@ -269,9 +269,28 @@ function rangeNew(c: Ctx, p: Extract<Parsed, { kind: "range" }>, under: Under): 
 /** A new line's key, apart from the key of the cell the folder shows at that address. */
 export const newKey = (a: Under, key: string): string => `new ${a.axis} ${a.after} ${key}`;
 
+/**
+ * What the receipt says of a cell or range line under an insert line that writes nothing, empty or a `→` and what it
+ * shows: its cells keep what the insert puts in them, as a row line's empty cells do, and the line has a word.
+ */
+function leftNote(c: Ctx, p: Extract<Parsed, { kind: "cell" | "range" }>, a: Under): void {
+  const text = writtenPart(p.text).trim();
+  if (text !== "" && !text.startsWith("→")) return;
+  const one = p.kind === "cell";
+  const whose = a.axis === "rows" ? `new row${one ? "'s" : "s'"}` : `new column${one ? "'s" : "s'"}`;
+  const what =
+    a.axis === "rows"
+      ? "its column's formula where the column holds one"
+      : "the header or formula its insert line gives";
+  c.notes.push(
+    `${c.path} line ${p.line}, ${`${p.key}: ${p.text.trim()}`.trim()}, writes nothing: the ${whose} ${p.key} ${one ? "holds" : "hold"} what the insert puts there, ${what}`,
+  );
+}
+
 /** A line that fills lines an insert adds, as the edits that write them once the insert has made them. */
 export function onNewLine(c: Ctx, p: Keyed, a: Added): void {
   const under: Under = { axis: a.axis, after: a.after };
+  if (p.kind === "cell" || p.kind === "range") leftNote(c, p, under);
   if (p.kind === "cell") return setNew(c, p, p.key, p.text, under);
   if (p.kind === "range") return rangeNew(c, p, under);
   if (p.kind === "note") return onNote(c, p, { under, at: cellKey(p.row, p.col) });
