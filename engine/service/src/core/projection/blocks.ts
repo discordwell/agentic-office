@@ -54,6 +54,7 @@ function commentsOf(wdoc: WDoc, body: ViewText): ProjectedComment[] {
       text: commentText(wdoc, c.id),
       replyTo: parent === null ? null : key(parent),
       resolved: info?.resolved ?? false,
+      ...(parent === null && (info?.asideDate ?? null) !== null ? { aside: true as const } : {}),
       ...(struck === undefined
         ? {}
         : {

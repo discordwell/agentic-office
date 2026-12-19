@@ -20,6 +20,7 @@ export type {
   WTable,
 } from "./model.ts";
 export { allPieces, noteKeyed } from "./notes.ts";
+export { ASIDE_NS } from "./comments.ts";
 export { fieldName } from "./fields.ts";
 export { attr, child, children, nameElements, relTypeIs, wVal, type Named } from "./names.ts";
 export { namedPart, related } from "./stories.ts";

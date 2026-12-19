@@ -1,7 +1,7 @@
-// A save whose only edits turn ↳ lines' one word: a comment's "comment" into "pending" or "accept", so that the comment
-// that says a change (`Replace "..." with "..."`, `Delete "..."`, `Insert "..." after "..."`, as ao bring writes a
-// clash's other side) becomes that change under the comment's own author and date, pending or written directly
-// (core/bring/take.ts); and another author's pending change's "pending" into "comment", so that it becomes their
+// A save whose only edits turn ↳ lines' one word: a comment's "comment" into "pending" or "accept", so that a comment ao
+// set aside a change in (`Name suggested: replace "..." with "..."`, as ao bring writes a clash's other side) becomes
+// that change under the reviewer's name and own date, pending or written directly (core/bring/take.ts; any other
+// comment is refused); and another author's pending change's "pending" into "comment", so that it becomes their
 // comment saying it, the change rejected (core/bring/leave.ts), as a clash is left for the person to decide. The core's
 // save writes every change of a save under one stamp, its author's; these are written beside it (verbs.ts tookSaved).
 // Turned beside other edits, such a line is held (folder/docx/diff/attach.ts; beside an edit of its own line,

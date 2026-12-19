@@ -51,18 +51,12 @@ function read(files: ReadonlyMap<string, string>): {
   return { words, comments };
 }
 
-/** The set-aside change a comment line says; null for a comment whose words say none. */
+/** The set-aside change a comment line says; null for a comment ao set aside nothing in, whatever its words. */
 function asideOf({ at, line }: Under): Aside | null {
   const c = readCommentWords(line);
-  const said = c === null ? null : readAside(c.text);
+  const said = c?.aside === true ? readAside(c.text) : null;
   if (c === null || said === null) return null;
-  return {
-    at,
-    n: c.n,
-    reviewer: said.reviewer ?? c.author,
-    deleted: said.said.deleted,
-    inserted: said.said.inserted,
-  };
+  return { at, n: c.n, reviewer: said.reviewer, deleted: said.said.deleted, inserted: said.said.inserted };
 }
 
 const count = (text: string, words: string): number => text.split(words).length - 1;

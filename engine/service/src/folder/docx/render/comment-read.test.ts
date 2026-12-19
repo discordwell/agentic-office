@@ -20,7 +20,14 @@ const struck = fc.constantFrom<ProjectedComment["struck"]>(
   { kept: "for", stays: true },
 );
 
-const comment = (author: string, q: string, text: string, resolved: boolean, s: ProjectedComment["struck"]): ProjectedComment => ({
+const comment = (
+  author: string,
+  q: string,
+  text: string,
+  resolved: boolean,
+  s: ProjectedComment["struck"],
+  aside = false,
+): ProjectedComment => ({
   key: "cmt:4" as CommentKey,
   author,
   quote: q,
@@ -28,6 +35,7 @@ const comment = (author: string, q: string, text: string, resolved: boolean, s: 
   replyTo: null,
   resolved,
   ...(s === undefined ? {} : { struck: s }),
+  ...(aside ? { aside: true as const } : {}),
 });
 
 const readBack = (c: ProjectedComment) => readCommentWords(commentWords(c).replace(/^↳ /u, ""));
@@ -37,9 +45,25 @@ describe("a comment's ↳ line read back", () => {
     fc.assert(
       fc.property(name, name, quote, fc.boolean(), struck, (author, reviewer, q, resolved, s) => {
         const text = asideText(reviewer, { deleted: q, inserted: "365" });
-        expect(readBack(comment(author, q, text, resolved, s))).toEqual({ n: "4", author, quote: q, text });
+        expect(readBack(comment(author, q, text, resolved, s, true))).toEqual({
+          n: "4",
+          author,
+          quote: q,
+          text,
+          ...(resolved ? {} : { aside: true }),
+        });
       }),
       { numRuns: 400, seed: 5150 },
+    );
+  });
+
+  it("gives them for a person's comment in the very words of one, with no take", () => {
+    fc.assert(
+      fc.property(name, name, quote, struck, (author, reviewer, q, s) => {
+        const text = asideText(reviewer, { deleted: q, inserted: "365" });
+        expect(readBack(comment(author, q, text, false, s))).toEqual({ n: "4", author, quote: q, text });
+      }),
+      { numRuns: 400, seed: 5152 },
     );
   });
 

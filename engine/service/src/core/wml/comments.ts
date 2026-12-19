@@ -1,9 +1,21 @@
 // Comments (ECMA-376 17.13.4) and their threads. A reply names its parent in commentsExtended (MS-DOCX 2.5.9)
 // by the paraId of each comment's last paragraph, which also carries the done flag of a resolved thread; commentsIds
 // gives each paraId a durableId, which a writer keeps unique.
+import type { OpenDocument } from "@agentic-office/contracts";
 import { readParagraph, type BlockReader } from "./blocks.ts";
+import { customXmlPartIn, entriesOf } from "./custom-xml.ts";
 import type { CommentInfo, WPara } from "./model.ts";
 import { attr, children, type Named } from "./names.ts";
+
+/** The namespace of the custom XML part ao keeps each set-aside change's own date in (core/bring/aside.ts). */
+export const ASIDE_NS = "https://github.com/discordwell/agentic-office/set-aside";
+
+/** Each set-aside change's own date the package keeps, by its comment's durableId in upper case. */
+export function asideDates(doc: OpenDocument): ReadonlyMap<string, string> {
+  const part = customXmlPartIn(doc, ASIDE_NS);
+  const entries = part === null ? null : entriesOf(part);
+  return new Map((entries ?? []).map((e) => [e.key.toUpperCase(), e.value] as const));
+}
 
 interface Thread {
   readonly parent: string | null;
@@ -37,10 +49,12 @@ function durableIds(ids: Named | null): Map<string, string> {
   return out;
 }
 
+/** `asides`: each set-aside change's own date, by its comment's durableId in upper case (core/bring/aside.ts). */
 export function readComments(
   r: BlockReader,
   extended: Named | null,
   ids: Named | null,
+  asides: ReadonlyMap<string, string>,
 ): Map<string, CommentInfo> {
   const n = r.n;
   const byThread = threads(extended);
@@ -69,6 +83,7 @@ export function readComments(
     const thread = byThread.get(c.paraId);
     const parent = thread?.parent ?? null;
     const replyTo = parent === null ? null : (idByPara.get(parent) ?? null);
+    const durableId = durable.get(c.paraId) ?? null;
     out.set(c.id, {
       id: c.id,
       author: c.author,
@@ -77,7 +92,8 @@ export function readComments(
       replyTo,
       resolved: thread?.done ?? false,
       paraId: c.paraId,
-      durableId: durable.get(c.paraId) ?? null,
+      durableId,
+      asideDate: durableId === null ? null : (asides.get(durableId.toUpperCase()) ?? null),
     });
   }
   return out;

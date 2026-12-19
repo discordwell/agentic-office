@@ -190,6 +190,11 @@ export interface CommentInfo {
   readonly paraId: string;
   /** Its w16cid:durableId in commentsIds, by that paraId, or null. */
   readonly durableId: string | null;
+  /**
+   * The reviewer's own date the set-aside part keeps by its durableId (core/bring/aside.ts): set for a comment ao set
+   * aside a change in, and only for one; null for every other comment, whatever its words.
+   */
+  readonly asideDate: string | null;
 }
 
 export interface WDoc {

@@ -2,8 +2,8 @@
 // comment): written under the session's author and dated as the save, its words naming the reviewer and the change,
 // `Wib Marl suggested: replace "a" with "b"`, so that no reader takes it for words the reviewer wrote. The reviewer's
 // own date, which turning the comment back into the change writes it under (take.ts), is kept in a custom XML data
-// part of the package (ECMA-376 Part 1, 15.2.4 and 22.5), one entry per comment by its w16cid:durableId. A comment
-// ao wrote before this form, `Replace "a" with "b"` under the reviewer's own name and date, still reads.
+// part of the package (ECMA-376 Part 1, 15.2.4 and 22.5), one entry per comment by its w16cid:durableId. That entry,
+// not the comment's words, makes a comment a set-aside (CommentInfo.asideDate): a person may write any words.
 import type { OpenDocument } from "@agentic-office/contracts";
 import {
   appendToRoot,
@@ -18,6 +18,7 @@ import {
 } from "../opc/index.ts";
 import { guid } from "../constructs/write-entries.ts";
 import {
+  ASIDE_NS,
   CUSTOM_XML_PROPS_REL,
   CUSTOM_XML_PROPS_TYPE,
   CUSTOM_XML_REL,
@@ -26,9 +27,6 @@ import {
   entriesOf,
 } from "../wml/index.ts";
 import { elementRange, escapeAttribute, escapeText, spliceXml, tagName } from "../xml/index.ts";
-
-/** The namespace of the part that keeps each set-aside change's own date. */
-const ASIDE_NS = "https://github.com/discordwell/agentic-office/set-aside";
 
 /** A change a comment says: words it deletes and types, and for an insertion alone the words it goes after or before. */
 export interface Said {
@@ -48,32 +46,26 @@ export function asideText(reviewer: string, s: Said): string {
   return `${reviewer} suggested: ${what}`;
 }
 
-/** What a comment's words say, from the verb on: replace, delete or insert, in either case. */
-function saidOf(text: string, cap: boolean): Said | null {
-  const [r, i, d] = cap ? ["Replace", "Insert", "Delete"] : ["replace", "insert", "delete"];
-  const rx = new RegExp(`^${r} "([\\s\\S]+)" with "([\\s\\S]+)"$`, "u").exec(text);
+/** What a comment's words say, from the verb on: replace, delete or insert. */
+function saidOf(text: string): Said | null {
+  const rx = /^replace "([\s\S]+)" with "([\s\S]+)"$/u.exec(text);
   if (rx !== null) return { deleted: rx[1] ?? "", inserted: rx[2] ?? "" };
-  const ix = new RegExp(`^${i} "([\\s\\S]+)" (after|before) "([\\s\\S]+)"$`, "u").exec(text);
+  const ix = /^insert "([\s\S]+)" (after|before) "([\s\S]+)"$/u.exec(text);
   if (ix !== null)
     return {
       deleted: "",
       inserted: ix[1] ?? "",
       beside: { words: ix[3] ?? "", before: ix[2] === "before" },
     };
-  const dx = new RegExp(`^${d} "([\\s\\S]+)"$`, "u").exec(text);
+  const dx = /^delete "([\s\S]+)"$/u.exec(text);
   return dx === null ? null : { deleted: dx[1] ?? "", inserted: "" };
 }
 
-/**
- * The change a comment's words say and whose it is: the reviewer the words name, or null for the older form whose
- * reviewer is the comment's own author. null when the words say no change.
- */
-export function readAside(text: string): { readonly reviewer: string | null; readonly said: Said } | null {
+/** The change a set-aside comment's words say and the reviewer they name; null when they say none, as asideText does. */
+export function readAside(text: string): { readonly reviewer: string; readonly said: Said } | null {
   const named = /^(.+?) suggested: ([\s\S]+)$/u.exec(text);
-  const said = named === null ? null : saidOf(named[2] ?? "", false);
-  if (named !== null && said !== null) return { reviewer: named[1] ?? "", said };
-  const old = saidOf(text, true);
-  return old === null ? null : { reviewer: null, said: old };
+  const said = named === null ? null : saidOf(named[2] ?? "");
+  return named === null || said === null ? null : { reviewer: named[1] ?? "", said };
 }
 
 /** Whose and when a set-aside change's comment is: the session's author, and the save's date. */
@@ -86,13 +78,6 @@ export interface Stamp {
 export interface AsideDate {
   readonly durableId: string;
   readonly date: string;
-}
-
-/** Each set-aside change's own date the package keeps, by its comment's durableId in upper case. */
-export function asideDates(doc: OpenDocument): ReadonlyMap<string, string> {
-  const part = customXmlPartIn(doc, ASIDE_NS);
-  const entries = part === null ? null : entriesOf(part);
-  return new Map((entries ?? []).map((e) => [e.key.toUpperCase(), e.value] as const));
 }
 
 const entryXml = (prefix: string, a: AsideDate): string => {
