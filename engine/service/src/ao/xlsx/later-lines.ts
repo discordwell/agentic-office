@@ -1,12 +1,15 @@
 // Two lines of a sheet file that write one cell: the later line's value is the cell's, as `B4:B5: 2` and then `B5: 1`
 // leave B5 1, and the receipt says which line's value it took. A new line's cell is told apart from the cell laid out
-// at its address. Two lines of one key are read before this (diff.ts: only the first is read).
-import type { ValueInput } from "@agentic-office/types";
-import type { Ctx } from "./diff-ctx.ts";
+// at its address. Two lines of one key are read before this (diff.ts: only the first is read). A range line's formula
+// and a cell line's value for one cell go the same way: `C2:C6: =B2*3` and then `C4: =B4*5` fill C2:C3 and C5:C6.
+import { parseA1, type Area, type ValueInput } from "@agentic-office/types";
+import { movedTo, type Ctx } from "./diff-ctx.ts";
 import type { SheetEdit } from "./edits.ts";
 import { newKey } from "./new-lines.ts";
+import { cellKey } from "./sheet.ts";
 
 type Write = Extract<SheetEdit, { kind: "set" }>;
+type Fill = Extract<SheetEdit, { kind: "fill" }>;
 
 const keyOf = (e: Write): string => (e.under === undefined ? e.at : newKey(e.under, e.at));
 
@@ -25,9 +28,67 @@ function shown(v: ValueInput): string {
 /** Cells named one by one in a note; past this many the rest are counted. */
 const NAMED = 8;
 
+/** The cells of a one-row or one-column area, in order; none for a block, which a fill edit never is. */
+function cellsOf(a: Area): string[] {
+  if (a.top !== a.bottom && a.left !== a.right) return [];
+  const out: string[] = [];
+  for (let row = a.top; row <= a.bottom; row++)
+    for (let col = a.left; col <= a.right; col++) out.push(cellKey(row, col));
+  return out;
+}
+
+/** A fill's cells but `taken`, in runs, each with the formula moved to its first cell. */
+function around(f: Fill, area: Area, taken: ReadonlySet<string>): Fill[] {
+  const runs: string[][] = [];
+  let open = false;
+  for (const at of cellsOf(area)) {
+    if (taken.has(at)) open = false;
+    else if (open) runs.at(-1)?.push(at);
+    else {
+      runs.push([at]);
+      open = true;
+    }
+  }
+  return runs.map((run) => {
+    const range = run.length === 1 ? (run[0] ?? "") : `${run[0] ?? ""}:${run.at(-1) ?? ""}`;
+    return { ...f, range, formula: movedTo(f.formula, area, run[0] ?? "") };
+  });
+}
+
+/**
+ * A fill over cells a later line's set writes leaves them to it, its other cells in runs; a set of an earlier line on
+ * a cell a fill covers is dropped. The receipt says which line each cell took.
+ */
+function fillsAround(c: Ctx): void {
+  const lineOf = (e: SheetEdit): number => e.from.lines[0] ?? 0;
+  const sets = c.edits.filter((e): e is Write => e.kind === "set" && e.under === undefined);
+  const gone = new Set<SheetEdit>();
+  const parts = new Map<SheetEdit, Fill[]>();
+  for (const f of c.edits) {
+    const p = f.kind === "fill" ? parseA1(f.range) : null;
+    if (f.kind !== "fill" || p?.ok !== true) continue;
+    const cells = new Set(cellsOf(p.range));
+    const met = sets.filter((e) => cells.has(e.at));
+    const later = met.filter((e) => lineOf(e) > lineOf(f));
+    for (const e of met.filter((x) => lineOf(x) < lineOf(f))) {
+      gone.add(e);
+      const was = `written over line ${lineOf(e)}'s ${shown(e.value)}`;
+      c.notes.push(`${c.path}: ${e.at} takes line ${lineOf(f)}'s ${movedTo(f.formula, p.range, e.at)}, ${was}`);
+    }
+    if (later.length === 0) continue;
+    parts.set(f, around(f, p.range, new Set(later.map((e) => e.at))));
+    for (const e of later) {
+      const was = `written over line ${lineOf(f)}'s ${movedTo(f.formula, p.range, e.at)}`;
+      c.notes.push(`${c.path}: ${e.at} takes line ${lineOf(e)}'s ${shown(e.value)}, ${was}`);
+    }
+  }
+  const kept = c.edits.flatMap((e) => (gone.has(e) ? [] : (parts.get(e) ?? [e])));
+  c.edits.splice(0, c.edits.length, ...kept);
+}
+
 /**
  * Each cell's set edits but the last line's, dropped, with a note for each two lines of the cells the later takes:
- * the values of one cell, or the cells of many.
+ * the values of one cell, or the cells of many. Then fills and sets of one cell, the later line's taken.
  */
 export function laterLines(c: Ctx): void {
   const sets = c.edits.flatMap((e, k) => (e.kind === "set" ? [[k, e] as const] : []));
@@ -57,4 +118,5 @@ export function laterLines(c: Ctx): void {
   }
   const kept = c.edits.filter((_, k) => !gone.has(k));
   c.edits.splice(0, c.edits.length, ...kept);
+  fillsAround(c);
 }
