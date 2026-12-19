@@ -53,6 +53,21 @@ function tableOf(file: string, n: number): Table {
   };
 }
 
+/** Slide n's table in the file: whether each figure cell, the second of each row below the header, is set right. */
+function figuresRight(file: string, n: number): boolean[] {
+  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["presentation"]);
+  if (!opened.ok) throw new Error("the deck does not open");
+  const read = partXml(opened.doc, `/ppt/slides/slide${n}.xml`);
+  const rows = (read?.ok === true ? read.xml.text : "").split("</a:tr>").slice(1, -1);
+  return rows.map((r) => /algn="r"/u.test(r.split("</a:tc>")[1] ?? ""));
+}
+
+/** The lines of slide n's file that hold a ⚑. */
+const flagsOn = (file: string, n: number): string[] =>
+  readFileSync(slidePath(file, n), "utf8")
+    .split("\n")
+    .filter((l) => l.includes("⚑"));
+
 const flags = (file: string, find: RegExp): string[] =>
   readdirSync(join(`${file}.ao`, "slides")).flatMap((f) =>
     readFileSync(join(`${file}.ao`, "slides", f), "utf8")
@@ -67,7 +82,7 @@ it("names a size set on a table's line once, and puts runs, end marks and rows b
   for (const n of [2, 3, 4])
     writeFileSync(join(`${file}.ao`, "slides", `0${n}-gourds.md`), `${SMALL(n)}\n`);
   await ao("save", file);
-  const ownAlignment = flags(file, /⚑ right; class table\./u).length;
+  const small = [2, 3, 4].map((n) => ({ right: figuresRight(file, n), flags: flagsOn(file, n) }));
   writeFileSync(join(`${file}.ao`, "slides", "05-growers.md"), `${BIG}\n`);
   await ao("save", file);
   const made = tableOf(file, 5);
@@ -87,7 +102,7 @@ it("names a size set on a table's line once, and puts runs, end marks and rows b
   const back = await ao("save", file);
   const after = tableOf(file, 5);
   expect({
-    ownAlignment,
+    small,
     sized: { exit: sized.exit, said: /text set to 14 pt/u.test(sized.text) },
     onLine: onLine.length,
     at14: at14.sizes,
@@ -97,7 +112,7 @@ it("names a size set on a table's line once, and puts runs, end marks and rows b
     right: after.right,
     flagsLeft: flags(file, /⚑ 14 pt\b/u).length,
   }).toEqual({
-    ownAlignment: 0,
+    small: [2, 3, 4].map(() => ({ right: [true, true, true], flags: [] })),
     sized: { exit: 0, said: true },
     onLine: 1,
     at14: ["1400"],
