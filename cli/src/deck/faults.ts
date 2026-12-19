@@ -130,12 +130,23 @@ function worse(was: number | null, now: number | null): string | null {
   return ` (${(now - was).toFixed(2)} in worse than at ao open)`;
 }
 
+/** The words and places a save took out of the file that the folder still holds (lost.ts), each a line of its own. */
+const LOST =
+  "Words and places this save took out of the file that the folder still holds (a reply that calls the work done answers each one: write its line so a save takes it, or delete it):";
+
 /**
  * A save's last lines: each fault of the deck now laid out that is new since ao open or worse, on every slide; when
- * none is, one line that says so, of these kinds alone when the receipt above lists a new ⚑ (`flagged`). `before`: the
- * base the save started from, which stands for the open in a folder whose state holds no open's faults.
+ * none is, one line that says so, of these kinds alone when the receipt above lists a new ⚑ (`flagged`) or `lost` names
+ * what the save took out of the file, which follows. `before`: the base the save started from, which stands for the
+ * open in a folder whose state holds no open's faults.
  */
-export function stillOpen(p: Paths, before: DeckBase, now: DeckBase, flagged = false): string[] {
+export function stillOpen(
+  p: Paths,
+  before: DeckBase,
+  now: DeckBase,
+  flagged: boolean,
+  lost: readonly string[],
+): string[] {
   keepOpened(p, before);
   const had = new Map(readJson(openedPath(p), OpenedSchema)?.faults ?? []);
   const lines = now.slides.flatMap((s) =>
@@ -145,14 +156,14 @@ export function stillOpen(p: Paths, before: DeckBase, now: DeckBase, flagged = f
       return mark === null ? [] : [`- ${s.file} line ${f.line} ${f.piece}: ${f.text}${mark}`];
     }),
   );
-  if (lines.length === 0)
-    return [
-      flagged
-        ? "No overflow, overlap or edge fault new since ao open is left in the file; each new ⚑ listed above is still to answer."
-        : "No fault new since ao open is left in the file.",
-    ];
-  return [
-    "Faults new since ao open that the file still has, on any slide (a reply that calls the work done answers each one):",
-    ...lines,
-  ];
+  const out = (faults: readonly string[]): string[] =>
+    lost.length === 0 ? [...faults] : [...faults, LOST, ...lost];
+  if (lines.length > 0)
+    return out([
+      "Faults new since ao open that the file still has, on any slide (a reply that calls the work done answers each one):",
+      ...lines,
+    ]);
+  if (!flagged && lost.length === 0) return ["No fault new since ao open is left in the file."];
+  const narrow = "No overflow, overlap or edge fault new since ao open is left in the file";
+  return out([flagged ? `${narrow}; each new ⚑ listed above is still to answer.` : `${narrow}.`]);
 }

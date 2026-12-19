@@ -43,6 +43,7 @@ import {
 import { chartFitLines } from "./chart-fit.ts";
 import { keptFiles, openedLines } from "./lines.ts";
 import { keepOpened, stillOpen } from "./faults.ts";
+import { lostIn } from "./lost.ts";
 import { drawSlides, NO_DRAWINGS, READ_ONE } from "./look.ts";
 import { clearDrawings } from "./look-at.ts";
 import { overlapLines } from "./overlaps.ts";
@@ -309,7 +310,7 @@ async function saved(
       text,
       drawn: drawn.drawn,
       again: onto.texts.size > 0,
-      open: stillOpen(p, base, layout.base, receipt.flagged),
+      open: stillOpen(p, base, layout.base, receipt.flagged, lostIn(base, mine, layout.base)),
       wrote,
     };
   } finally {
