@@ -27,11 +27,13 @@ export function misplaced(
       p.anchor !== null && p.rows.length > 0 ? [p.anchor] : [],
     ),
   );
-  // A new slide's anchored lines are read as new pieces, by their label.
-  const takesRows = (p: PieceNode): boolean =>
-    p.anchor !== null && base !== null
-      ? tables.has(p.anchor)
-      : ["table", "placeholder"].includes((p.kind ?? newKind(p.label.split(" · ")[0] ?? "")) ?? "");
+  // A new slide's anchored lines are read as new pieces, by their label. A new line no form reads is refused with
+  // every line under it.
+  const takesRows = (p: PieceNode): boolean => {
+    if (p.anchor !== null && base !== null) return tables.has(p.anchor);
+    const kind = p.anchor === null ? p.kind : newKind(p.label.split(" · ")[0] ?? "");
+    return kind === null || kind === "table" || kind === "placeholder";
+  };
   const read = (p: PieceNode): PieceNode => {
     // A table: a piece that takes rows and has some, or one of the base's.
     const table = takesRows(p) && (p.rows.length > 0 || (base !== null && p.anchor !== null));
