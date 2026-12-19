@@ -57,14 +57,26 @@ function inDeleted(e: New): RefusalReason {
 const typesFormula = (e: New): e is NewCell =>
   e.kind === "set" && typeof e.value === "string" && e.value.startsWith("=");
 
+/** The formula an insert's own fill left in each cell it filled, by sheet and address as the inserts leave them. */
+function filledBy(sent: Sent): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const c of sent.applied.flatMap((a) => a.result.cells)) {
+    const p = parseA1(c.at);
+    if (c.how !== "filled" || c.after.formula === null || !p.ok || p.sheet === null) continue;
+    out.set(`${p.sheet.toLowerCase()}!${formatA1(p.range, null)}`, c.after.formula);
+  }
+  return out;
+}
+
 /**
- * A new line's cell or note as the item that writes it at `at`, a formula's references as the save leaves them, and
- * what the receipt says of a reference that could have meant other cells; or why its formula is not written.
+ * A new line's cell or note as the item that writes it at `at` over what the insert filled there, `filled`, a
+ * formula's references as the save leaves them, and what the receipt says of a reference that could have meant other
+ * cells; or why its formula is not written.
  */
 function newItem(
   model: WorkbookModel,
   e: New,
-  at: string,
+  [at, filled]: readonly [string, string | undefined],
   moves: readonly SheetEdit[],
 ): { item: Item; said: readonly string[] } | RefusalReason {
   if (e.kind === "note") return { item: item(e, "notes", { at, text: e.text }), said: [] };
@@ -75,10 +87,13 @@ function newItem(
       issues: [{ path: "cells", problem: f.problem, expected: f.expected, didYouMean: null }],
     };
   const value = f?.formula ?? e.value;
-  return {
-    item: item(e, "cells", { at, value, ...(e.departure ? { departure: true } : {}) }),
-    said: f?.said ?? [],
+  const wire = {
+    at,
+    value,
+    ...(filled === undefined ? {} : { expect: filled }),
+    ...(e.departure ? { departure: true } : {}),
   };
+  return { item: item(e, "cells", wire), said: f?.said ?? [] };
 }
 
 /**
@@ -94,6 +109,7 @@ function newLines(
   const moves = applied.filter((x) => x.kind === "insert" || x.kind === "delete");
   const refused: Sent["refused"][number][] = [];
   const said: string[] = [];
+  const filled = filledBy(sent);
   const cells = new Map<string, Item[]>();
   const notes = new Map<string, Item[]>();
   for (const e of edits.filter(newLine)) {
@@ -114,7 +130,7 @@ function newLines(
       continue;
     }
     const into = e.kind === "note" ? notes : cells;
-    const made = newItem(model, e, at, moves);
+    const made = newItem(model, e, [at, filled.get(`${e.sheet.toLowerCase()}!${at}`)], moves);
     if ("code" in made) {
       refused.push({ edit: e, reason: made });
       continue;
