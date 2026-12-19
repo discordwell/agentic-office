@@ -1,6 +1,6 @@
 // A row line written right under a block's last row is a row of that block, as a `+ |` line's row is: its cells are
-// read from the block's left column and it takes the look of the row above, and the receipt says so. Under a block
-// that ends in a total row, a row takes no look of the total.
+// read from the block's left column and it takes the look of the row above, and the receipt says so; a row line written
+// right under that one takes the same look. Under a block that ends in a total row, a row takes no look of the total.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -90,6 +90,16 @@ describe("a row line written under a block's last row", () => {
       "italic purple ddd d mmm yy",
       "4 italic purple",
     ]);
+  });
+
+  it("and the row line under it take the look of the block's last row, each", async () => {
+    const file = bookFile("Moths.xlsx", [moths(1, false)]);
+    const receipt = await written(file, "4", "5 | Tiger | 48356 | 4\n6 | Plume | 48363 | 1");
+    expect([5, 6].map((row) => looks(file, row, [1, 2, 3]))).toEqual([
+      ["Tiger italic purple", "48356 italic purple ddd d mmm yy", "4 italic purple"],
+      ["Plume italic purple", "48363 italic purple ddd d mmm yy", "1 italic purple"],
+    ]);
+    expect(receipt).not.toContain("like A5");
   });
 
   it("is read from the block's left column", async () => {
