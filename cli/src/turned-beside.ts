@@ -127,19 +127,41 @@ function ownerOf(lines: readonly string[], k: number): string | null {
   return null;
 }
 
-/** Each held line turned again in the folder as laid out after the save, and the receipt's lines for them. */
+const NOT_WRITTEN = "Not written, and left in your files as you wrote them:";
+
+/** Where `line` stands under the anchored line `owner`, else anywhere in the file; -1 where it is nowhere. */
+function lineAt(lines: readonly string[], line: string, owner: string): number {
+  const under = lines.findIndex((l, k) => l === line && ownerOf(lines, k) === owner);
+  return under >= 0 ? under : lines.indexOf(line);
+}
+
+/**
+ * Each held line turned again where the save laid its place out anew, as it stands where the save held that place as
+ * written (beside a line it refused), and the receipt's line for each.
+ */
 export function turnedAgain(folder: string, held: readonly Held[]): string[] {
-  if (held.length === 0) return [];
-  const said = held.map((h) => {
+  return held.map((h) => {
     const file = join(folder, h.path);
     const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n") : [];
-    const under = lines.findIndex((l, k) => l === h.was && ownerOf(lines, k) === h.owner);
-    const k = under >= 0 ? under : lines.indexOf(h.was);
+    const left = lineAt(lines, h.now, h.owner);
+    const k = left >= 0 ? left : lineAt(lines, h.was, h.owner);
     if (k < 0)
       return `- ${h.path}: not kept as you turned it, as the folder laid out now does not show the line it turned: ${h.now.trim()}. Turn that line again, and save with no other edit.`;
-    lines[k] = h.now;
-    writeAtomic(file, lines.join("\n"));
+    if (left < 0) {
+      lines[k] = h.now;
+      writeAtomic(file, lines.join("\n"));
+    }
     return `- ${h.path} line ${k + 1}: ${h.was.trimStart().startsWith("↳ pending ") ? LEAVE : TAKE}`;
   });
-  return ["Not written, and left in your files as you wrote them:", ...said];
+}
+
+/** The receipt with the held lines at the end of its list of lines not written, or under that list's heading. */
+export function withHeld(receipt: string, turned: readonly string[]): string {
+  if (turned.length === 0) return receipt;
+  const lines = receipt.split("\n");
+  const head = lines.indexOf(NOT_WRITTEN);
+  if (head < 0) return [receipt, NOT_WRITTEN, ...turned].join("\n");
+  let end = head + 1;
+  while (/^(?:- | {2})/u.test(lines[end] ?? "")) end++;
+  return [...lines.slice(0, end), ...turned, ...lines.slice(end)].join("\n");
 }

@@ -51,7 +51,7 @@ import {
 import { dateNow } from "@agentic-office/host/sidecar";
 import { filesUnder } from "@agentic-office/host/store";
 import { takenFile, takesIn, type Turned } from "./take.ts";
-import { turnedAgain, turnedBeside } from "./turned-beside.ts";
+import { turnedAgain, turnedBeside, withHeld } from "./turned-beside.ts";
 import { versionWritten } from "./versions.ts";
 import { isScratch, scratchOut, withScratchNote, workingLine } from "./working.ts";
 
@@ -501,8 +501,7 @@ async function saved(
     (result.outcome === "applied" ? result.finish.accepted : result.problems.length === 0);
   return said(
     ok ? 0 : 1,
-    receipt,
-    ...turned,
+    withHeld(receipt, turned),
     ...(line === null ? [] : [line]),
     ...(counted.line === null ? [] : [counted.line]),
     ...lostLines(lost),

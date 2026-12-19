@@ -30,6 +30,7 @@ async function hall(): Promise<string> {
     [
       p(r("The hire of the hall is "), del(11, LOWENNA, "20"), ins(12, LOWENNA, "25"), r(" pounds an evening.")),
       p(r("The kitchen closes at ten.")),
+      p(r("The porch shuts at eleven.")),
     ].join(""),
   );
   expect((await runAo(["open", file], {})).exit).toBe(0);
@@ -80,6 +81,29 @@ describe("a turned ↳ line in a save that edits its own line", () => {
     expect(undated(file)).toEqual([SET_ASIDE]);
     expect(marks(mainXml(file))).toEqual([]);
     expect(lineOf(file, "The hire")).toMatch(/The hire of the hall is 20 pounds a night\.$/u);
+  });
+
+  it("beside a line the save refuses, the turned line is named once, as it still stands turned", async () => {
+    const file = await setAside();
+    const at = bodyLines(file).findIndex(aside) + 1;
+    turn(file, aside, "comment", "pending");
+    swap(file, "pounds an evening", "pounds a night");
+    const note = '  ↳ comment on "larder": Check this.';
+    editBody(file, (ls) => ls.flatMap((l) => (l.includes("The kitchen closes") ? [l, note] : [l])));
+    const held = await runAo(["save", file], {});
+    expect(held.exit).toBe(1);
+    expect(held.text).toContain(
+      `body.md line ${at}: A comment made into its change is saved on its own: this line stays as you turned it, and a save with no other edit makes the change.`,
+    );
+    expect(held.text).not.toContain("not kept as you turned it");
+    expect(held.text.split("Not written, and left in your files as you wrote them:")).toHaveLength(2);
+    expect(lineOf(file, "The hire")).toMatch(/The hire of the hall is 20 pounds a night\.$/u);
+    expect(bodyLines(file).filter((l) => l.includes("↳ pending #1 by Agent"))).toHaveLength(1);
+    editBody(file, (ls) => ls.filter((l) => l !== note));
+    const next = await runAo(["save", file], {});
+    expect(next.exit, next.text).toBe(0);
+    expect(marks(mainXml(file))).toEqual(HERS);
+    expect(comments(file)).toEqual([]);
   });
 
   it("is refused beside an edit of the words its comment is on, naming that edit and the one to leave", async () => {
