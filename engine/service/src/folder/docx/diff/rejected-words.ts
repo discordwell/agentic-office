@@ -2,10 +2,18 @@
 // cut.ts), it would be left on no words once the reject takes its insertion away. It is refused, naming the words the
 // reject puts back, on which a comment of the same save is written after the reviews (plan/restored.ts).
 import type { TextBlock } from "@agentic-office/contracts";
-import type { RevisionKey } from "@agentic-office/types";
+import type { DocOp, RevisionKey } from "@agentic-office/types";
 
-/** The places `words` stands in `text`, by offset. */
-function placesOf(text: string, words: string): number[] {
+/** The keys of the changes these operations reject. */
+export const rejectedKeys = (ops: readonly DocOp[]): Set<RevisionKey> =>
+  new Set(
+    ops.flatMap((op) =>
+      op.op === "review_revisions" && op.choice === "reject" && op.select.by === "keys" ? op.select.keys : [],
+    ),
+  );
+
+/** The places `words` stands in `text`, by offset; none for no words. */
+export function placesOf(text: string, words: string): number[] {
   const out: number[] = [];
   for (let i = text.indexOf(words); i >= 0 && words !== ""; i = text.indexOf(words, i + 1)) out.push(i);
   return out;

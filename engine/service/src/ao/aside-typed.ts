@@ -3,6 +3,7 @@
 // own. Said in the receipt with the edits that make it the reviewer's change instead, under their name and date: those
 // words put back in a save, then the comment turned in a save of its own, which keeps the rest of the save as ao undo
 // would not.
+import { placesOf } from "../folder/docx/diff/rejected-words.ts";
 import { readCommentLine } from "../folder/docx/render/attach.ts";
 
 const ANCHORED = /^\{([0-9a-z]{6})\}\+? ?(.*)$/u;
@@ -58,8 +59,6 @@ function asideOf({ at, line }: Under): Aside | null {
   return { at, n: c.read.n, reviewer: take.reviewer, deleted: take.said.deleted, inserted: take.said.inserted };
 }
 
-const count = (text: string, words: string): number => text.split(words).length - 1;
-
 /** The edit that puts back the words this save typed or took out, given whether it took out the words deleted. */
 const putBack = (a: Aside, out: boolean): string =>
   a.inserted === ""
@@ -79,8 +78,9 @@ export function asideTyped(
     const [before, after] = [was.words.get(anchor) ?? "", is.words.get(anchor) ?? ""];
     if (before === after) return [];
     return comments.flatMap((u) => asideOf(u) ?? []).flatMap((a) => {
-      const out = a.deleted !== "" && count(after, a.deleted) < count(before, a.deleted);
-      const typed = a.inserted !== "" ? count(after, a.inserted) > count(before, a.inserted) : out;
+      const out = a.deleted !== "" && placesOf(after, a.deleted).length < placesOf(before, a.deleted).length;
+      const typed =
+        a.inserted !== "" ? placesOf(after, a.inserted).length > placesOf(before, a.inserted).length : out;
       const what = a.inserted !== "" ? `"${a.inserted}", typed` : `"${a.deleted}", taken out`;
       return typed
         ? [

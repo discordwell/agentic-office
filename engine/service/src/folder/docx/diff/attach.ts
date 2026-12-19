@@ -16,7 +16,7 @@ import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
 import { problem, type Refusal } from "./problems.ts";
 import { rejectTouch } from "./reject-edit.ts";
-import { quotesRejected } from "./rejected-words.ts";
+import { quotesRejected, rejectedKeys } from "./rejected-words.ts";
 import type { Entry, Seq } from "./seq.ts";
 import { struckTarget } from "./struck.ts";
 
@@ -340,7 +340,7 @@ export function diffAttach(
   const owners = new Map(seq.entries.map((e) => [e.base?.anchor ?? "", e] as const));
   const gone: AttachEntry[] = [];
   const seen = new Map<string, number>();
-  const rejected = new Set<RevisionKey>();
+  const ops: DocOp[] = [];
   for (const b of base) {
     const same = `${b.owner ?? ""}\u0000${authorless(b.raw)}`;
     const nth = seen.get(same) ?? 0;
@@ -354,11 +354,10 @@ export function diffAttach(
     }
     if (untouched(n.raw, b.raw)) continue;
     const asked = turned(view, n, b, nth);
-    const op = asked.k === "op" ? asked.op : null;
-    if (op?.op === "review_revisions" && op.choice === "reject" && op.select.by === "keys")
-      for (const k of op.select.keys) rejected.add(k);
+    if (asked.k === "op") ops.push(asked.op);
     if (!rejectBesideEdit(asked, owners.get(b.owner ?? ""), sw, out)) emit(asked, n, b, sw, out);
   }
+  const rejected = rejectedKeys(ops);
   for (const n of left) {
     if (n.owner !== null && out.replaced.has(n.owner)) {
       out.problems.push(problem(REPLACED_ROW, n.at, `  ↳ ${n.raw}`, null));

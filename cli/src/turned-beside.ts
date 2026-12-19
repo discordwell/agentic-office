@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeAtomic } from "@agentic-office/host/state";
-import { readCommentWords } from "@agentic-office/service/folder";
+import { placesOf, readCommentWords } from "@agentic-office/service/folder";
 import { unturned } from "./take.ts";
 
 const ANCHOR = /^\{([0-9a-z]{6})\}/u;
@@ -19,14 +19,14 @@ const LEAVE =
   "A pending change set aside in a comment is saved on its own: this line stays as you turned it, and a save with no other edit makes the comment.";
 
 /** A turned ↳ line held for a save of its own: its file, the line as the base has it and as turned, its line's anchor. */
-export interface Held {
+interface Held {
   readonly path: string;
   readonly was: string;
   readonly now: string;
   readonly owner: string;
 }
 
-export interface Beside {
+interface Beside {
   /** Each file whose held lines the save reads as the base has them, by path. */
   readonly over: ReadonlyMap<string, string>;
   readonly held: readonly Held[];
@@ -40,9 +40,6 @@ function wordsOf(lines: readonly string[], anchor: string): string | null {
   if (own.length === 0) return null;
   return own.map((l) => l.replace(/^\{[0-9a-z]{6}\}\+? ?/u, "")).join(" ");
 }
-
-const count = (text: string, words: string): number =>
-  words === "" ? 0 : text.split(words).length - 1;
 
 /** The words where two texts differ, the words both share at each end left out. */
 function differing(a: string, b: string): readonly [string, string] {
@@ -116,7 +113,8 @@ export function turnedBeside(
       const words = turnedOn(line)?.quote ?? INSERTED.exec(line)?.[1] ?? "";
       const span = differing(then, edited);
       // An edit that rewrites the words, though they stand elsewhere in the line too, leaves the take nothing to find.
-      if (count(then, words) !== count(edited, words) || (words !== "" && span[0].includes(words))) {
+      const moved = placesOf(then, words).length !== placesOf(edited, words).length;
+      if (moved || (words !== "" && span[0].includes(words))) {
         refused.push(`${path} ${blocked(i + 1, line, words, owner.at, span)}`);
         return line;
       }

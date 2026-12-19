@@ -10,4 +10,5 @@ export {
 export type { Layout } from "./docx/render/index.ts";
 export { readCommentWords, type CommentRead } from "./docx/render/attach.ts";
 export { NOTE_WORDS } from "./docx/diff/table-keep.ts";
+export { placesOf } from "./docx/diff/rejected-words.ts";
 export { PAPERS } from "./docx/render/sections.ts";

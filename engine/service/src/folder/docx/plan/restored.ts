@@ -4,16 +4,11 @@
 // holds them. Every other comment goes before them, on the words as the line showed them.
 import type { FolderBase } from "@agentic-office/contracts/folder";
 import type { DocOp } from "@agentic-office/types";
+import { rejectedKeys } from "../diff/rejected-words.ts";
 
 /** The indexes of the new comments whose words the line lacks and a reject of the save brings back to their block. */
 export function restoredComments(ops: readonly DocOp[], base: FolderBase): Set<number> {
-  const rejected = new Set(
-    ops.flatMap((op) =>
-      op.op === "review_revisions" && op.choice === "reject" && op.select.by === "keys"
-        ? op.select.keys
-        : [],
-    ),
-  );
+  const rejected = rejectedKeys(ops);
   const out = new Set<number>();
   if (rejected.size === 0) return out;
   ops.forEach((op, i) => {
