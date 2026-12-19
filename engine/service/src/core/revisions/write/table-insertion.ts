@@ -6,6 +6,7 @@ import type { FieldCopy } from "../../ops/field-copy.ts";
 import type { MarkedPieces } from "./blocks.ts";
 import type { RevisionIds } from "./ids.ts";
 import { heightXml, newCell, shdMarkup, type CellLook } from "./tables.ts";
+import { noRoomBelow } from "./exact-row.ts";
 import { markRevision, wAt } from "./xml.ts";
 
 /** What a new table takes: its w:tblPr children as markup, each grid column's width, a header row. */
@@ -41,7 +42,8 @@ export interface CellFinish {
  * inserted table as its rows inserted, so rejecting them all takes the table. Each cell is one grid column wide. No
  * row breaks across a page (Word's "allow row to break across pages" off): a row taller than a page still does. Kept
  * or not, the row before the last keeps with the last, so a table that runs onto a new page takes two rows there, and
- * a header row keeps with the row under it, so it ends no page alone.
+ * a header row keeps with the row under it, so it ends no page alone. A row of exact height gives its cells no padding
+ * below (exact-row.ts), so it draws as high as asked.
  */
 export function tableInsertion(
   n: Named,
@@ -63,6 +65,8 @@ export function tableInsertion(
       const header = look.header && r === 0 ? `<${w.el("tblHeader")}/>` : "";
       const mark = markRevision(w, "ins", ids, stamp);
       const head = look.header && r === 0 ? (look.head ?? null) : null;
+      const height = look.heights?.[r];
+      const exact = height !== undefined && height !== null && height.rule === "exact";
       const cellLook: CellLook = {
         ...(head?.cell ?? look.cell),
         keepNext:
@@ -78,7 +82,8 @@ export function tableInsertion(
           const tcW = `<${w.el("tcW")} ${w.el("w")}="${look.widths[k] ?? 0}" ${w.el("type")}="dxa"/>`;
           const fill = shdMarkup(n, at, fills[r * width + k]);
           const own = look.cells?.[r]?.[k];
-          const props = `${tcW}${own?.borders ?? ""}${fill === "" ? (head?.props ?? "") : fill}${own?.rest ?? ""}`;
+          const given = `${tcW}${own?.borders ?? ""}${fill === "" ? (head?.props ?? "") : fill}${own?.rest ?? ""}`;
+          const props = exact ? noRoomBelow(w, given) : given;
           const jc = own?.jc ?? null;
           const aligned: CellLook =
             jc === null
@@ -93,7 +98,6 @@ export function tableInsertion(
           return newCell(n, at, props, "", text, ids, stamp, marked[r]?.[k], aligned, copies);
         })
         .join("");
-      const height = look.heights?.[r];
       const high = height === undefined || height === null ? "" : heightXml(w, height);
       return `<${w.el("tr")}><${w.el("trPr")}><${w.el("cantSplit")}/>${high}${header}${mark}</${w.el("trPr")}>${cells}</${w.el("tr")}>`;
     })
