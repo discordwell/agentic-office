@@ -2,7 +2,7 @@
 // table whose text is at one size of its own carries that departure as one ⚑ on its line, and goes back as its text
 // size, the size its class has: every run, end mark and row together (deck.table), its columns' alignment left alone.
 // Any other goes back as deck.style's match of the piece. A table whose line also sets a new size in the same save
-// takes that size, not its class's.
+// takes that size, not its class's; one whose size fact went with the ⚑ line sets none, and goes back.
 import { PUT_BACK, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, type At, type Change } from "./change.ts";
 import { TEXT_SIZE } from "./departs.ts";
@@ -51,7 +51,7 @@ export function putBacks(at: At, t: Target, base: PieceNode, now: PieceNode): Ch
   const rest = undone.filter((f) => back(f) === null);
   const out: Change[] = [];
   const pt = sized === undefined ? null : back(sized);
-  if (pt !== null && sizeOf(now) === sizeOf(base))
+  if (pt !== null && (sizeOf(now) === sizeOf(base) || sizeOf(now) === undefined))
     out.push(
       change(
         { file: at.file, line: sized?.line ?? null },
