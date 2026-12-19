@@ -102,6 +102,9 @@ function addLineOp(k: ParseKit, o: Item, i: number, verb: "addRow" | "addColumn"
   const beside = besideOf(o, i);
   const cells = o[verb] ?? [];
   if (cells.length === 0) throw issue(`ops[${i}].${verb}`, "no cells", "the new cells' text");
+  if (o.like !== undefined && o.like.length !== cells.length)
+    throw issue(`ops[${i}].like`, `${o.like.length} looks`, `${cells.length}, one per new cell`);
+  const like = o.like?.map((a) => (a === null ? null : anchorOf(k, a)));
   return {
     op: "edit_table",
     anchor: anchorOf(k, beside),
@@ -109,6 +112,7 @@ function addLineOp(k: ParseKit, o: Item, i: number, verb: "addRow" | "addColumn"
     edit: verb === "addRow" ? "add_row" : "add_column",
     where: o.after === undefined ? "before" : "after",
     cells,
+    ...(like === undefined ? {} : { like }),
   };
 }
 
@@ -192,6 +196,8 @@ function tableOp(k: ParseKit, o: Item, i: number): DeckOp {
       "alt text beside an op that makes no table",
       "alt with add, or deck.picture's alt for a table there is",
     );
+  if (o.like !== undefined && verb !== "addRow" && verb !== "addColumn")
+    throw issue(`ops[${i}].like`, "looks beside an op that adds no row or column", "like with addRow or addColumn");
   if (verb === "table") return sizeOp(k, o, i);
   if (verb === "add") return addOp(k, o, i);
   if (verb === "deleteRow" || verb === "deleteColumn") return deleteOp(k, o, i, verb);

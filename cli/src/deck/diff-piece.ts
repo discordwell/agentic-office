@@ -340,7 +340,7 @@ export function pieceChanges(
       ? rowAdds(c, base, now, problems)
       : boxChanges(boxCtx, base.paras, now.paras, problems)),
     ...(base.rows.length > 0
-      ? tableChanges({ ...c, table: a }, base.rows, now.rows, problems)
+      ? tableChanges({ ...c, table: a, piece: base }, base.rows, now.rows, problems)
       : []),
     ...tableWidths(
       { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide },

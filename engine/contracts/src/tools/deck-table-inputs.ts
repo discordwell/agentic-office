@@ -24,6 +24,11 @@ export interface DeckTableInput {
     readonly alt?: string;
     readonly addRow?: readonly string[];
     readonly addColumn?: readonly string[];
+    /**
+     * With addRow or addColumn, per new cell, a cell of the table whose look (fill and all) it takes, or null for the
+     * plain look, with no fill of its own; with none, each takes the look of the cell it is put beside.
+     */
+    readonly like?: readonly (string | null)[];
     readonly deleteRow?: string;
     readonly deleteColumn?: string;
     /** A cell of a row to move beside the row of `after` or `before`, its cells as they are. */
@@ -54,6 +59,7 @@ export const DeckTableInputSchema: Schema<DeckTableInput> = z.strictObject({
       alt: opt(z.string()),
       addRow: opt(z.array(z.string())),
       addColumn: opt(z.array(z.string())),
+      like: opt(z.array(z.nullable(z.string()))),
       deleteRow: opt(z.string()),
       deleteColumn: opt(z.string()),
       moveRow: opt(z.string()),

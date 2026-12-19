@@ -9,6 +9,7 @@ import type { PieceModel, SlideModel, TableCell } from "../../pml/index.ts";
 import { A, kid } from "../../pml/xml.ts";
 import { elementRange } from "../../xml/access.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
+import { FILLS, readEl, withKid, writeEl } from "../el.ts";
 import { readPara, type Para } from "../para.ts";
 import { relType } from "../parts.ts";
 import type { DeckWork } from "../work.ts";
@@ -21,6 +22,8 @@ export interface CellLook {
   readonly bodyPr: string | null;
   readonly lstStyle: string | null;
   readonly tcPr: string | null;
+  /** Its a:tcPr with no fill of its own, so the table's style fills it: the plain look. */
+  readonly bare: string | null;
 }
 export interface TableLook {
   readonly styleId: string;
@@ -79,11 +82,13 @@ export function cellLookAt(t: XmlTokens, cell: TableCell): CellLook {
   const tc = cell.src.token;
   const body = kid(t, tc, "txBody", A);
   const p = body === undefined ? undefined : kid(t, body, "p", A);
+  const pr = kid(t, tc, "tcPr", A);
   return {
     para: p === undefined ? null : readPara(t, p),
     bodyPr: body === undefined ? null : raw(t, kid(t, body, "bodyPr", A)),
     lstStyle: body === undefined ? null : raw(t, kid(t, body, "lstStyle", A)),
-    tcPr: raw(t, kid(t, tc, "tcPr", A)),
+    tcPr: raw(t, pr),
+    bare: pr === undefined ? null : writeEl(withKid(readEl(t, pr), FILLS, A, null, [])),
   };
 }
 

@@ -6,11 +6,13 @@ import {
   allPieces,
   wordEdit,
   type CellNode,
+  type PieceNode,
   type RowNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
+import { rowLook } from "./row-look.ts";
 import { rowMoves } from "./row-order.ts";
 
 /** A table cell of the base: its table's anchor and the file it is in. */
@@ -57,6 +59,8 @@ interface TableCtx {
   readonly file: string;
   readonly slide: string;
   readonly table: string;
+  /** The table's line and rows in the base. */
+  readonly piece: PieceNode;
   readonly cells: ReadonlyMap<string, CellBase>;
   readonly cellsNow: ReadonlyMap<string, string>;
 }
@@ -326,18 +330,21 @@ function rowOps(
       .reverse()
       .find((x) => x.cells.some((y) => y.anchor !== null));
     const below = now.slice(k + 1).find((x) => x.cells.some((y) => y.anchor !== null));
-    const ref = namer((above ?? below)?.cells ?? []);
-    if (ref?.anchor == null) return;
+    const near = above ?? below;
+    const ref = namer(near?.cells ?? []);
+    if (near === undefined || ref?.anchor == null) return;
     const where = above === undefined ? "before" : "after";
     const cells = r.cells.map((x) => x.text);
     const from = moved.get(r.line);
     const whence =
       from === undefined ? "" : `, moved from {${from.from.table}} in ${from.from.file}`;
+    const look = rowLook(c.piece, near, cells, { where, stay: present });
+    const like = look.like === undefined ? {} : { like: look.like };
     const added = change(
       { file: c.file, line: r.line },
-      `row added: ${q(cells.join(" | "))}${whence}`,
+      `row added: ${q(cells.join(" | "))}${whence}${look.said === "" ? "" : `, ${look.said}`}`,
       "deck.table",
-      { addRow: cells, [where]: ref.anchor, expect: wordsOf(ref) },
+      { addRow: cells, [where]: ref.anchor, expect: wordsOf(ref), ...like },
       [ref.anchor],
       c.slide,
     );

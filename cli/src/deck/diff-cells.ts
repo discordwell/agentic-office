@@ -18,7 +18,7 @@ const KINDS = [
 ] as const;
 
 /** A fact's entries by `row N` or `{anchor}`, or the first entry that names neither. */
-function entriesOf(p: PieceNode, fact: string): Map<string, string> | { readonly bad: string } {
+export function entriesOf(p: PieceNode, fact: string): Map<string, string> | { readonly bad: string } {
   const out = new Map<string, string>();
   const text = p.facts.find((f) => f.startsWith(fact))?.slice(fact.length) ?? "";
   for (const e of text.split(", ").map((x) => x.trim())) {

@@ -176,6 +176,7 @@ const TableOpSchemas = [
     edit: z.enum(["add_row", "add_column"]),
     where: z.enum(["before", "after"]),
     cells: z.array(z.string()).min(1),
+    like: opt(z.array(z.nullable(AnchorIdSchema))),
   }),
   z.strictObject({
     ...EditTable,

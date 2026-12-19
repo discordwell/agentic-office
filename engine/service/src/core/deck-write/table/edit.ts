@@ -15,9 +15,9 @@ import { mismatch, pieceExpectOk, pieceLabels } from "../expect.ts";
 import { wrongUnit } from "../target.ts";
 import { unitAt, type Unit } from "../units.ts";
 import type { DeckWork } from "../work.ts";
-import { cellXml } from "./cells.ts";
 import * as G from "./grid.ts";
 import { merged, rowMove } from "./move.ts";
+import { newCells } from "./new-cells.ts";
 import { asDrawn, gridSized, type Fit, type Sized } from "./fit.ts";
 import { gridOf, type Holder } from "./grid-read.ts";
 import { drawnWith } from "./measure.ts";
@@ -114,30 +114,6 @@ const counted = (
   ],
 });
 
-function newCell(
-  w: DeckWork,
-  h: Held,
-  text: string,
-  beside: G.GridCell | undefined,
-  index: number,
-  path: string,
-): G.GridCell | RefusalReason {
-  const look = beside?.look ?? null;
-  const x = cellXml(w, h.a, { text, look, right: false, sizePt: null }, index, path);
-  if ("code" in x) return x;
-  return {
-    xml: x.xml,
-    text: x.text,
-    origin: null,
-    anchor: w.mint(h.op),
-    look,
-    gridSpan: 1,
-    rowSpan: 1,
-    hMerge: false,
-    vMerge: false,
-  };
-}
-
 function rowEdit(
   w: DeckWork,
   h: Held,
@@ -162,12 +138,8 @@ function rowEdit(
   if (op.cells.length !== g.widths.length)
     return counted(index, "addRow", op.cells.length, g.widths.length, "column");
   const beside = g.rows[r];
-  const cells: G.GridCell[] = [];
-  for (const [c, text] of op.cells.entries()) {
-    const cell = newCell(w, h, text, beside?.cells[c], index, `ops[${index}].addRow[${c}]`);
-    if ("code" in cell) return cell;
-    cells.push(cell);
-  }
+  const cells = newCells(w, g, h.a, op, beside?.cells ?? [], { index, id: h.op });
+  if (!Array.isArray(cells)) return cells;
   G.addRow(g, to, { open: `<${h.a}tr`, h: beside?.h ?? 0, cells, tail: "", origin: null });
   h.changes.push(`row added ${op.where} row ${r + 1} ("${op.cells[0] ?? ""}")`);
   return null;
@@ -197,12 +169,9 @@ function columnEdit(
   if (!G.columnCut(g, to).ok) return merged(op.anchor);
   if (op.cells.length !== g.rows.length)
     return counted(index, "addColumn", op.cells.length, g.rows.length, "row");
-  const cells: G.GridCell[] = [];
-  for (const [r, text] of op.cells.entries()) {
-    const cell = newCell(w, h, text, g.rows[r]?.cells[c], index, `ops[${index}].addColumn[${r}]`);
-    if ("code" in cell) return cell;
-    cells.push(cell);
-  }
+  const beside = g.rows.map((row) => row.cells[c]);
+  const cells = newCells(w, g, h.a, op, beside, { index, id: h.op });
+  if (!Array.isArray(cells)) return cells;
   G.addColumn(g, to, cells);
   h.changes.push(`column added ${op.where} column ${c + 1} ("${op.cells[0] ?? ""}")`);
   h.fit ??= { why: "column", width: null, widths: null, index };
