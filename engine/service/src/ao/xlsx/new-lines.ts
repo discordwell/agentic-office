@@ -138,10 +138,13 @@ function runsOf(parsed: readonly Parsed[], base: SheetLayout, lines: readonly st
     const span = spanOf(p, open.axis);
     const [key, cells] = [lineKey(p), cellsOf(p, base, open)];
     const inside = span !== null && span[0] > open.after && span[1] <= open.after + open.count;
-    const folders = laidOut(p, base) && (lastLine.get(key) ?? 0) <= p.line;
+    const last = (lastLine.get(key) ?? 0) <= p.line;
+    const folders = laidOut(p, base) && last;
+    // A line over cells the run wrote already is the folder's own line for them, written again, unless the folder's
+    // own line for its name still follows it.
     const again =
       base.entries.get(key)?.kind === p.kind &&
-      (named.has(key) || (cells !== null && written.some((w) => meet(w, cells))));
+      (named.has(key) || (last && cells !== null && written.some((w) => meet(w, cells))));
     if (!inside || again || folders) {
       if (inside && !again && named.size > 0 && (p.kind === "cell" || p.kind === "note"))
         stays.push({ p, a: open });
