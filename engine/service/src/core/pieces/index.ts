@@ -25,3 +25,4 @@ export { fieldAtom, plainText } from "./text.ts";
 export * from "./thresholds.ts";
 export { pieceLabel, slideView, unitOf, type ViewEnv } from "./views.ts";
 export { brokenWords, LOOK_CAP } from "./look.ts";
+export { COMPOSED } from "./dense.ts";

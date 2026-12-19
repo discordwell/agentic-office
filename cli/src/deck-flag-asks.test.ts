@@ -216,3 +216,99 @@ describe("a free text box", () => {
     expect(flags()).toEqual(before);
   });
 });
+
+const LONG =
+  "The retaining wall along the lower terrace (700 mm thick) leaves a 350 mm drainage gap behind it there";
+
+describe("a line's length", () => {
+  it("takes no ⚑ where the line already took two lines before the save", async () => {
+    const file = await made("Terrace.pptx", [
+      [
+        '# slide · layout "Title and Content"',
+        "title: Chosen scheme",
+        "content:",
+        "  • Paths on both terraces, the shed by the west gate",
+        "  • The lower terrace is 40 m wide with no posts",
+        `  • ${LONG}`,
+        "  • Ponds on the south shelf, clear of the brook",
+        "",
+      ].join("\n"),
+    ]);
+    await ao("close", file);
+    await ao("open", file);
+    const { receipt, now } = await saved(file, 2, (ls) =>
+      ls.map((l) => l.replace("(700 mm thick)", "(1,150 mm thick)")),
+    );
+    expect({
+      receipt: receipt.includes("takes 2 lines"),
+      slide: now.includes("takes 2 lines"),
+    }).toEqual({ receipt: false, slide: false });
+  });
+
+  it("takes no ⚑ in pieces ao composed itself", async () => {
+    const file = await made("Wexcombe.pptx", [
+      [
+        '# slide · layout "Title and Content"',
+        "title: How the rollout runs",
+        "content: pieces · timeline",
+        "- heading: 3 March 2031",
+        "  text: Council picks the supplier",
+        "- heading: 17 March 2031",
+        "  text: Terms agreed",
+        "- heading: 2 April 2031",
+        "  text: Fitting and record move begin",
+        "- heading: 20 May 2031",
+        "  text: Wardens and yard leads trained",
+        "- heading: 9 June 2031",
+        "  text: Brimble and Lusk yards go live",
+        "- heading: 7 July 2031",
+        "  text: Tadley and Hesk yards go live",
+        "",
+      ].join("\n"),
+      [
+        '# slide · layout "Title and Content"',
+        "title: What changed at Brimble yard",
+        "content: pieces · row",
+        "- label: Loads per warden per day",
+        "  stat: 6.2",
+        "  text: Trial, autumn 2030. Before (summer 2030): 5.1",
+        "- label: First-lift rate",
+        "  stat: 88%",
+        "  text: Trial, autumn 2030. Before (summer 2030): 79%",
+        "- label: Idle hours per warden per week",
+        "  stat: 3.4",
+        "  text: Trial, autumn 2030. Before (summer 2030): 6.0",
+        "",
+      ].join("\n"),
+    ]);
+    const files = [2, 3].map((n) => readFileSync(slidePath(file, n), "utf8"));
+    expect(files.map((t) => t.includes("where every other line in its box"))).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it("asks for no words to be cut where a new line wraps among one-line siblings", async () => {
+    const file = await made("Shed.pptx", [
+      [
+        '# slide · layout "Title and Content"',
+        "title: Shed risks",
+        "content:",
+        "  • Rain gets in",
+        "  • Door sticks",
+        "  • Lock is old",
+        "",
+      ].join("\n"),
+    ]);
+    const { now } = await saved(file, 2, (ls) =>
+      ls.flatMap((l) =>
+        l.includes("Lock is old") ? [l, l.replace(/\{[a-z0-9]+\} • Lock is old/u, `• ${LONG}`)] : [l],
+      ),
+    );
+    const flag = now.split("\n").find((l) => l.includes("takes 2 lines")) ?? "";
+    expect({
+      flagged: flag !== "",
+      cut: /match their length|put the detail in the notes|fewer words/u.test(flag),
+    }).toEqual({ flagged: true, cut: false });
+  });
+});

@@ -1,13 +1,21 @@
 // What a save's boxes break where the deck's do not. A body line a box leaves one or two words alone on: in a box the
 // save made, or made narrower, a paragraph of four words or more that now ends on a line of one or two, and did not at
 // the box's old width, as cards narrowed to take one more leave "month" alone. And a new or rewritten paragraph that
-// takes more lines than any other in its box, or a cell than any other in its column, where every other takes one, as
-// a new risk wrapped where the deck's are one line each. A save's layout names each with a ⚑ under its piece; a title
-// is title_break's (core/pieces/look.ts), a composed piece's heading and label compose's own (compose/needs.ts).
+// takes more lines than any other in its box, where every other takes one and its words before the save took one, or
+// a cell than any other in its column, as a new risk wrapped where the deck's are one line each: a wrap the file had
+// is not the save's, nor is one in pieces ao composed. A save's layout names each with a ⚑ under its piece, which asks
+// to shorten only the agent's own words; a title is title_break's (core/pieces/look.ts), a composed piece's heading
+// and label compose's own (compose/needs.ts).
 import { layoutBody, packMetrics, type BodyFit } from "@agentic-office/service/core/fit";
-import { plainText } from "@agentic-office/service/core/pieces";
-import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
-import { cellText, oneLine } from "@agentic-office/service/ao/deck";
+import { COMPOSED, plainText } from "@agentic-office/service/core/pieces";
+import type {
+  DeckModel,
+  ParagraphModel,
+  PieceModel,
+  SlideModel,
+  TextBody,
+} from "@agentic-office/service/core/pml";
+import { cellText, oneLine, plainOf } from "@agentic-office/service/ao/deck";
 import type { PieceView } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
 import type { SlideFit } from "./drawn.ts";
@@ -125,24 +133,73 @@ const heldBefore = (text: string, lines: readonly string[]): boolean => {
 };
 
 const LONGER = (what: string, n: number, others: string): string =>
-  `${what} takes ${n} lines where every other ${others} takes one: match their length, and put the detail in the notes`;
+  `${what} takes ${n} lines where every other ${others} takes one: shorten it only where the words are your own, never the deck's or the request's`;
+
+/** A paragraph's words on its line before the save, by its anchor, with no anchor, bullet or marks; null if none. */
+function wordsBefore(
+  anchor: string | null,
+  bullet: string | null,
+  before: readonly string[],
+): string | null {
+  const head = `{${anchor ?? ""}} `;
+  const line = anchor === null ? undefined : before.find((l) => l.startsWith(head));
+  if (line === undefined) return null;
+  const rest = line.slice(head.length);
+  const words =
+    bullet !== null && rest.startsWith(`${bullet} `) ? rest.slice(bullet.length + 1) : rest;
+  return plainOf(words.replace(/\*\*(.+?)\*\*/gu, "$1").replace(/\*(.+?)\*/gu, "$1"));
+}
+
+/** Paragraph i of `text` with its runs as one run of `words`, in its first run's look. */
+function withWords(text: TextBody, i: number, words: string): TextBody {
+  const para = text.paragraphs[i];
+  const first = para?.runs.find((r) => r.kind === "text");
+  if (para === undefined || first === undefined) return text;
+  const one: ParagraphModel = { ...para, runs: [{ ...first, text: words }] };
+  return { ...text, paragraphs: text.paragraphs.map((x, k) => (k === i ? one : x)) };
+}
+
+interface LineCtx {
+  readonly deck: DeckModel;
+  readonly slide: SlideModel;
+  readonly path: readonly number[];
+  readonly view: PieceView;
+}
 
 /**
  * The ⚑ lines of a text piece's paragraphs the save wrote anew that take more lines than one, where every other
- * paragraph of the box takes one.
+ * paragraph of the box takes one and the paragraph's words before the save, in the same box, took one.
  */
-function longerLines(p: PieceModel, body: BodyFit, before: readonly string[] | null): string[] {
+function longerLines(
+  c: LineCtx,
+  p: PieceModel,
+  body: BodyFit,
+  before: readonly string[] | null,
+): string[] {
   if (TITLES.has(p.placeholder?.type ?? "") || p.text === null) return [];
-  const paras = p.text.paragraphs.map((para, i) => ({
+  const text = p.text;
+  const views = c.view.units.flatMap((u) => u.paragraphs);
+  const paras = text.paragraphs.map((para, i) => ({
     text: plainText(para),
     n: (body.layout.counts[i] ?? []).length,
   }));
   if (paras.length < 2) return [];
+  /** Whether paragraph i's words before the save took more than one line in this box. */
+  const wrapped = (i: number): boolean => {
+    const v = views.length === paras.length ? views[i] : undefined;
+    const old =
+      before === null || v === undefined ? null : wordsBefore(v.anchor, v.bullet, before);
+    if (old === null) return false;
+    const at = { piece: c.path };
+    const laid = layoutBody(withWords(text, i, old), body.box, c.deck, c.slide, at, packMetrics());
+    return (laid.counts[i] ?? []).length > 1;
+  };
   return paras.flatMap((x, i) =>
     x.n > 1 &&
     x.text.trim() !== "" &&
     (before === null || !heldBefore(x.text, before)) &&
-    paras.every((y, j) => j === i || y.n <= 1)
+    paras.every((y, j) => j === i || y.n <= 1) &&
+    !wrapped(i)
       ? [`⚑ ${LONGER(`"${x.text}"`, x.n, "line in its box")}`]
       : [],
   );
@@ -211,6 +268,9 @@ export function loneOf(
     for (const [p, path] of sf.all) {
       const view = viewOf(p);
       if (view === null) continue;
+      // ao's own composed pieces are laid out by it: their lines' lengths are its, not the agent's.
+      const composed =
+        path.length > 1 && COMPOSED.has(sf.slide.pieces[path[0] ?? -1]?.name ?? "");
       const body = bodies.get(path.join("."));
       const lines = [
         ...(body === undefined
@@ -222,7 +282,14 @@ export function loneOf(
                 { p, path, body },
                 before.widths.get(view.anchor) ?? null,
               ),
-              ...longerLines(p, body, before.lines.get(view.anchor) ?? null),
+              ...(composed
+                ? []
+                : longerLines(
+                    { deck, slide: sf.slide, path, view },
+                    p,
+                    body,
+                    before.lines.get(view.anchor) ?? null,
+                  )),
             ]),
         ...longerCells(cells.get(path.join(".")) ?? [], view.table, before),
       ];
