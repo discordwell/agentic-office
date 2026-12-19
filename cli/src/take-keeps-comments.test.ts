@@ -1,8 +1,8 @@
 // Turning a set-aside comment back into its change deletes only the other comments ao set aside on the same words,
 // those whose key the file's set-aside part holds. A comment a person wrote stays, though its words read as ao's older
-// form does (`Replace "a" with "b"`): it is in the file after the take, on the words that stand there, and the receipt
-// does not say it went. So does a comment of that form ao wrote before it kept keys. Turning both in one save is
-// refused, as for two sides ao set aside.
+// form does (`Replace "a" with "b"`): its line names no take, it is in the file after the take, on the words that
+// stand there, and the receipt does not say it went. So does a comment of that form ao wrote before it kept keys, which
+// is no set-aside: turned in the same save, the save is refused.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, removeCopies } from "./testing/files.ts";
@@ -66,7 +66,7 @@ describe("a set-aside comment turned back into its change", () => {
     expect(back.text).not.toContain("Deleted");
     expect(marks(mainXml(file))).toEqual(HERS);
     expect(bodyLines(file).filter((l) => l.includes("↳ comment"))).toEqual([
-      '  ↳ comment #1 by Morwen Dace on "350" (turn "comment" into "pending" to make it Morwen Dace\'s change): Replace "300" with "320"',
+      '  ↳ comment #1 by Morwen Dace on "350": Replace "300" with "320"',
     ]);
   });
 
@@ -78,7 +78,7 @@ describe("a set-aside comment turned back into its change", () => {
     const both = await runAo(["save", file], {});
     expect(both.exit).not.toBe(0);
     expect(both.text).toMatch(
-      /Not saved: body\.md line \d+: the comment ".+" says a change of the same words as .+'s, which this save takes: turn only one of them into "pending"/u,
+      /Not saved: body\.md line \d+: the comment "Replace "300" with "325"" does not say a change ao set aside, so it does not turn into one/u,
     );
     turn(file, (l) => l.includes("↳ pending #") && !ysoldes(l), "pending", "comment");
     const back = await runAo(["save", file], {});

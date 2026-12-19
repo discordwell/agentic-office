@@ -1,6 +1,7 @@
 // A save that types the words of a change set aside in a comment says whose change it is and how to make it theirs,
 // naming the reviewer whole when the name, or the name of the comment's author, holds brackets, a colon or quote
-// marks: a comment in the older form under the reviewer's own name, and one under a session name with a colon.
+// marks: one under a session name with a colon. A comment in ao's older words under the reviewer's own name, with no
+// key, is theirs, as a person writes the same: no advice.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { FORMS, olderForm, saved, setAside } from "./testing/aside-names.ts";
@@ -16,11 +17,13 @@ const advice = (name: string): string =>
 
 describe("a save that types a set-aside change's words", () => {
   for (const [form, name] of FORMS)
-    it(`names the reviewer whole, the comment in the older form under their own name (${form})`, async () => {
+    it(`gives no advice for a comment in the older words under the reviewer's own name (${form})`, async () => {
       const file = olderForm(name);
       expect((await runAo(["open", file], {})).exit).toBe(0);
       typed365(file);
-      expect(await saved(file, ["--track"])).toContain(advice(name));
+      const said = await saved(file, ["--track"]);
+      expect(said).not.toContain("suggested");
+      expect(said).not.toContain('"pending"');
     });
 
   it("names the reviewer whole, the comment under a session name with a colon", async () => {

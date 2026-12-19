@@ -1,8 +1,8 @@
 // A change set aside as a comment, by ao bring on a clash or by a save that turns another author's pending change into
 // a comment, is written under the session's author ("Agent" unless --author names one) and dated as the save, its
 // words naming the reviewer and the change, so that no reader takes the comment for words the reviewer wrote. Turning
-// it back into the change gives that change under the reviewer's own name and own date; a comment in ao's older form,
-// under the reviewer's own name, turns back too.
+// it back into the change gives that change under the reviewer's own name and own date. A comment in ao's older words,
+// under the reviewer's own name with no key, is theirs, as a person writes the same, and does not turn.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, removeCopies } from "./testing/files.ts";
@@ -100,7 +100,7 @@ describe("a change set aside in a comment", () => {
     expect(comments(file)).toEqual([]);
   });
 
-  it("in the older form, under the reviewer's own name and date, turns back into the change under them", async () => {
+  it("in the older words, under the reviewer's own name and date with no key, is theirs and does not turn into a change", async () => {
     const JORY = 'w:author="Jory Tremayne" w:date="2026-11-20T08:00:00Z"';
     const file = wordFile(
       "Slipway.docx",
@@ -119,11 +119,9 @@ describe("a change set aside in a comment", () => {
     expect((await runAo(["open", file], {})).exit).toBe(0);
     turn(file, ours("Jory Tremayne"), "comment", "pending");
     const back = await runAo(["save", file], {});
-    expect(back.exit, back.text).toBe(0);
-    expect(marks(mainXml(file))).toEqual([
-      'del Jory Tremayne 2026-11-20T08:00:00Z "nine"',
-      'ins Jory Tremayne 2026-11-20T08:00:00Z "ten"',
-    ]);
-    expect(comments(file)).toEqual([]);
+    expect(back.exit, back.text).toBe(1);
+    expect(back.text).toContain("does not say a change ao set aside");
+    expect(marks(mainXml(file))).toEqual([]);
+    expect(comments(file)).toEqual(['Jory Tremayne 2026-11-20T08:00:00Z: Replace "nine" with "ten"']);
   });
 });

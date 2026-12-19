@@ -1,8 +1,8 @@
 // A reviewer's display name can hold brackets, a colon or quote marks, and the ↳ comment line of their change set
 // aside prints it twice: in the note after the quote and in the comment's words. Turned into "pending" or "accept",
-// that line makes the change again under the reviewer's whole name and own date: a change the folder set aside, one in
-// the older form under the reviewer's own name, one under a session name with a colon, and a clash's side that ao
-// bring set aside.
+// that line makes the change again under the reviewer's whole name and own date: a change the folder set aside, one
+// under a session name with a colon, and a clash's side that ao bring set aside. A comment under the reviewer's own name
+// in ao's older words is theirs, as a person writes the same: read whole, and refused when turned.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import {
@@ -20,8 +20,8 @@ import {
   theirs,
 } from "./testing/aside-names.ts";
 import { bodyLines, removeCopies } from "./testing/files.ts";
-import { del, ins, lineOf, p, r, turn } from "./testing/pond.ts";
-import { wordFile } from "./testing/word.ts";
+import { comments, del, ins, lineOf, p, r, turn } from "./testing/pond.ts";
+import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -61,16 +61,23 @@ describe("a set-aside change of a reviewer whose name holds brackets, a colon or
   });
 });
 
-describe("a change set aside in the older form, under the reviewer's own name", () => {
+describe("a comment in ao's older words, under the reviewer's own name and with no key", () => {
   for (const [form, name] of FORMS)
-    it(`comes back under their name and the comment's date (${form})`, async () => {
+    it(`is theirs: no note, and its line turned into "pending" is refused, read whole (${form})`, async () => {
       const file = olderForm(name);
       expect((await runAo(["open", file], {})).exit).toBe(0);
-      const line = asideLine(file, name);
-      expect(line).toBe(`  ↳ comment #1 by ${name} on "340" ${NOTE(name)}: Replace "340" with "365"`);
+      const line = `  ↳ comment #1 by ${name} on "340": Replace "340" with "365"`;
+      expect(bodyLines(file).filter((l) => /^\s*↳/u.test(l))).toEqual([line]);
       turn(file, (l) => l === line, "comment", "pending");
-      await saved(file, []);
-      expect(authored(file)).toEqual(theirs(name));
+      const before = mainXml(file);
+      const s = await runAo(["save", file], {});
+      expect(s.exit, s.text).toBe(1);
+      expect(s.text).toContain('the comment "Replace "340" with "365"" does not say a change ao set aside');
+      expect(mainXml(file)).toBe(before);
+      expect(authored(file)).toEqual([]);
+      expect(comments(file).map((c) => c.replace(/&quot;/gu, '"').replace(/&apos;/gu, "'").replace(/&amp;/gu, "&"))).toEqual([
+        `${name} 2025-04-17T06:12:00Z: Replace "340" with "365"`,
+      ]);
     });
 });
 

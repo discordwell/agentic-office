@@ -72,6 +72,6 @@ describe("a comment's ↳ line read back", () => {
   }, 60_000);
 
   it("reads no line ao does not print so", () => {
-    expect(readCommentWords('comment #4 by Ysolde on "340" (a note of my own): Replace "340" with "365"')).toBeNull();
+    expect(readCommentWords('comment #4 by Ysolde on "340" (a note of my own) Replace "340" with "365"')).toBeNull();
   });
 });
