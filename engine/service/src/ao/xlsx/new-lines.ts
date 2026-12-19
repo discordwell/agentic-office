@@ -78,6 +78,22 @@ export const lineKey = (p: Keyed): string =>
       ? rowKey(p.row)
       : noteKey(p.row, p.col);
 
+/** The left column of a new row line's cells: its block's, the block the row goes in or the one at its number. */
+const rowLeft = (base: SheetLayout, a: Under, row: number): number =>
+  (blockOf(base.blocks, a.after) ?? blockOf(base.blocks, row))?.left ?? 1;
+
+/** The cells a line over new lines writes, a row line's from its block's left column; a note writes none. */
+function cellsOf(p: Keyed, base: SheetLayout, a: Under): Area | null {
+  if (p.kind === "note") return null;
+  if (p.kind === "range") return p.area;
+  if (p.kind === "cell") return { top: p.row, bottom: p.row, left: p.col, right: p.col };
+  const left = rowLeft(base, a, p.row);
+  return { top: p.row, bottom: p.row, left, right: left + Math.max(1, p.cells.length) - 1 };
+}
+
+const meet = (a: Area, b: Area): boolean =>
+  a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
+
 /** The file's inserts, and the lines right under each that name the lines it adds. */
 export function newLinesOf(
   parsed: readonly Parsed[],
@@ -95,25 +111,31 @@ export function newLinesOf(
   const fills = new Map<number, Added>();
   let open: Added | null = null;
   let named = new Set<string>();
+  let written: Area[] = [];
   for (const p of parsed) {
     if (p.kind === "structure") {
       const o = p.op;
       const text = (lines[p.line - 1] ?? "").trim();
       open = o.verb === "insert" ? { ...o, text, at: moved(o.after, o.axis) ?? o.after } : null;
       if (open !== null) added.push(open);
-      named = new Set();
+      [named, written] = [new Set(), []];
       continue;
     }
-    if (p.kind === "blank" || open === null) continue;
-    const span = keyed(p) ? spanOf(p, open.axis) : null;
-    const key = keyed(p) ? lineKey(p) : "";
+    if (p.kind === "blank" || open === null || !keyed(p)) {
+      if (p.kind !== "blank") open = null;
+      continue;
+    }
+    const span = spanOf(p, open.axis);
+    const [key, cells] = [lineKey(p), cellsOf(p, base, open)];
     const inside = span !== null && span[0] > open.after && span[1] <= open.after + open.count;
-    const folders = keyed(p) && held(p, base) && (lastLine.get(key) ?? 0) <= p.line;
-    if (!inside || named.has(key) || folders) {
+    const folders = held(p, base) && (lastLine.get(key) ?? 0) <= p.line;
+    const again = named.has(key) || (cells !== null && written.some((w) => meet(w, cells)));
+    if (!inside || again || folders) {
       open = null;
       continue;
     }
     named.add(key);
+    if (cells !== null) written.push(cells);
     fills.set(p.line, open);
   }
   return { fills, added, moved };
@@ -200,6 +222,6 @@ export function onNewLine(c: Ctx, p: Keyed, a: Added): void {
   if (p.kind === "cell") return setNew(c, p, p.key, p.text, under);
   if (p.kind === "range") return rangeNew(c, p, under);
   if (p.kind === "note") return onNote(c, p, { under, at: cellKey(p.row, p.col) });
-  const block = blockOf(c.base.blocks, a.after) ?? blockOf(c.base.blocks, p.row);
-  p.cells.forEach((cell, k) => setNew(c, p, cellKey(p.row, (block?.left ?? 1) + k), cell, under));
+  const left = rowLeft(c.base, a, p.row);
+  p.cells.forEach((cell, k) => setNew(c, p, cellKey(p.row, left + k), cell, under));
 }
