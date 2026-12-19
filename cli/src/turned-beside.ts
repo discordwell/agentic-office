@@ -114,8 +114,10 @@ export function turnedBeside(
       const [then, edited] = [wordsOf(before, owner.anchor), wordsOf(lines, owner.anchor)];
       if (then === null || edited === null || then === edited) return line;
       const words = turnedOn(line)?.quote ?? INSERTED.exec(line)?.[1] ?? "";
-      if (count(then, words) !== count(edited, words)) {
-        refused.push(`${path} ${blocked(i + 1, line, words, owner.at, differing(then, edited))}`);
+      const span = differing(then, edited);
+      // An edit that rewrites the words, though they stand elsewhere in the line too, leaves the take nothing to find.
+      if (count(then, words) !== count(edited, words) || (words !== "" && span[0].includes(words))) {
+        refused.push(`${path} ${blocked(i + 1, line, words, owner.at, span)}`);
         return line;
       }
       held.push({ path, was: back, now: line, owner: owner.anchor });

@@ -38,6 +38,8 @@ export interface Taken {
   readonly date: string;
   readonly deleted: string;
   readonly inserted: string;
+  /** For an insertion alone: the words it goes after, or before. */
+  readonly beside?: { readonly words: string; readonly before: boolean };
   /** The first words of its paragraph as it reads before the take, every pending change accepted. */
   readonly where: string;
   /** Other comments ao set aside that said a change of its words, gone: their words. */
@@ -276,6 +278,7 @@ function takeOne(
       date,
       deleted: change.deleted,
       inserted: change.inserted,
+      ...(change.beside === undefined ? {} : { beside: change.beside }),
       where: firstWords(readsAs(g)),
       dropped: others.map((x) => commentText(w1, x.id)),
       kept: hers,

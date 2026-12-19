@@ -44,7 +44,7 @@ export interface Left {
   readonly date: string;
   /** The comment's words. */
   readonly said: string;
-  /** The first words of its paragraph as it reads after the set-aside, every pending change accepted. */
+  /** The first words of its paragraph as it reads after the save's set-asides, every pending change accepted. */
   readonly where: string;
 }
 
@@ -121,7 +121,7 @@ function leaveOne(
   doc: OpenDocument,
   ask: LeaveAsk,
   stamp: Stamp,
-): { doc: OpenDocument; left: Left; covers: readonly string[] } | string {
+): { doc: OpenDocument; left: Omit<Left, "where">; unit: number; covers: readonly string[] } | string {
   const kind = KINDS[ask.kind];
   const named = `${ask.author}'s pending ${ask.kind} "${firstWords(ask.text)}"`;
   if (kind === undefined)
@@ -274,8 +274,8 @@ function leaveOne(
       author: stamp.author,
       date: entry.date,
       said,
-      where: firstWords(readsAs(now)),
     },
+    unit: unit.index,
     covers: [...mine.map(lineOf), ...gone],
   };
 }
@@ -298,7 +298,7 @@ export function leaveChanges(
   stamp: Stamp,
 ): LeaveOutcome {
   let now = doc;
-  const left: Left[] = [];
+  const left: { readonly left: Omit<Left, "where">; readonly unit: number }[] = [];
   const covered = new Set<string>();
   const order = [...asks].sort((a, b) => Number(b.kind === "deletion") - Number(a.kind === "deletion"));
   for (const ask of order) {
@@ -306,8 +306,15 @@ export function leaveChanges(
     const l = leaveOne(now, ask, stamp);
     if (typeof l === "string") return { ok: false, why: l, ask };
     now = l.doc;
-    left.push(l.left);
+    left.push(l);
     for (const c of l.covers) covered.add(c);
   }
-  return { ok: true, doc: now, left };
+  // Each paragraph as the file reads once every change is set aside: another side of the same words may still be
+  // pending when the first is.
+  const after = bodyOf("file", now, "f").units;
+  const where = (unit: number): string => {
+    const g = after[unit]?.group ?? null;
+    return g === null ? "" : firstWords(readsAs(g));
+  };
+  return { ok: true, doc: now, left: left.map((l) => ({ ...l.left, where: where(l.unit) })) };
 }

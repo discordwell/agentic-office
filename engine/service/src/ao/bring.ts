@@ -153,8 +153,13 @@ function takenLine(t: Taken): string {
     t.ask.mode === "pending"
       ? `pending under ${who(t.author)}, ${t.date.slice(0, 10) || "no date"}`
       : "written directly";
+  const beside = t.beside === undefined ? "" : ` ${t.beside.before ? "before" : "after"} ${q(t.beside.words)}`;
   const now =
-    t.inserted === "" ? `${q(t.deleted)} is deleted` : `${q(t.deleted)} reads ${q(t.inserted)}`;
+    t.inserted === ""
+      ? `${q(t.deleted)} is deleted`
+      : t.deleted === ""
+        ? `${q(t.inserted)} is inserted${beside}`
+        : `${q(t.deleted)} reads ${q(t.inserted)}`;
   const gone = t.rejected.map(
     (r) => `${who(r.author)}'s pending ${KIND_WORDS[r.kind]} ${q(r.text)}`,
   );
