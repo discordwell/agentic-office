@@ -6,11 +6,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeAtomic } from "@agentic-office/host/state";
+import { readCommentWords } from "@agentic-office/service/folder";
 import { unturned } from "./take.ts";
 
 const ANCHOR = /^\{([0-9a-z]{6})\}/u;
-/** A turned comment line's number and the words it is on. */
-const ON = /^\s*↳ (pending|accept) #(\S+) by .+? on "([\s\S]*?)"(?: \([^()]*\))?: /u;
 /** A turned insertion's line: its words. */
 const INSERTED = /^\s*↳ comment insertion by .+, (?:\d{4}-\d{2}-\d{2}|no date): "([\s\S]*)"$/u;
 
@@ -56,6 +55,15 @@ function differing(a: string, b: string): readonly [string, string] {
   return [x.slice(head, x.length - tail).join(" "), y.slice(head, y.length - tail).join(" ")];
 }
 
+/** A comment line turned into "pending" or "accept": that word, its number and the words it is on, when it has some. */
+function turnedOn(line: string): { readonly verb: string; readonly n: string; readonly quote: string } | null {
+  const verb = /^\s*↳ (pending|accept) #/u.exec(line)?.[1];
+  const read = readCommentWords(line.replace(/^\s*↳ (?:pending|accept) /u, "comment "));
+  return verb === undefined || read === null || read.quote === ""
+    ? null
+    : { verb, n: read.n, quote: read.quote };
+}
+
 /** Why a turned line is refused beside an edit of its words, and the edit to leave for the next save. */
 function blocked(
   at: number,
@@ -64,12 +72,12 @@ function blocked(
   of: number,
   [from, to]: readonly [string, string],
 ): string {
-  const on = ON.exec(line);
+  const on = turnedOn(line);
   const [turned, does, back] =
     on === null
       ? [`this line turned into "comment"`, `sets the pending insertion "${words}" aside`, "pending"]
       : [
-          `comment #${on[2] ?? ""} turned into "${on[1] ?? ""}"`,
+          `comment #${on.n} turned into "${on.verb}"`,
           `makes the change it says of "${words}"`,
           "comment",
         ];
@@ -105,7 +113,7 @@ export function turnedBeside(
       if (owner === null || back === null || kept.has(line) || !kept.has(back)) return line;
       const [then, edited] = [wordsOf(before, owner.anchor), wordsOf(lines, owner.anchor)];
       if (then === null || edited === null || then === edited) return line;
-      const words = ON.exec(line)?.[3] ?? INSERTED.exec(line)?.[1] ?? "";
+      const words = turnedOn(line)?.quote ?? INSERTED.exec(line)?.[1] ?? "";
       if (count(then, words) !== count(edited, words)) {
         refused.push(`${path} ${blocked(i + 1, line, words, owner.at, differing(then, edited))}`);
         return line;
