@@ -108,11 +108,11 @@ it("names words among a table's rows, which are in no cell", async () => {
 
 it("names rows under a line no form reads once, with that line, and keeps them", async () => {
   const file = await slide(["content:", "  Plover nests"]);
-  const more = ["content: table 2 × 2 · x 1.00 y 4.00 w 6.00 h 1.00", "  | Shingle | Tally |", "  | Spit | 40 |"];
+  const more = ["content: grid 2 × 2 · x 1.00 y 4.00 w 6.00 h 1.00", "  | Shingle | Tally |", "  | Spit | 40 |"];
   edited(file, (ls) => [...ls.slice(0, at(ls, /^notes\b/u)), ...more, ...ls.slice(at(ls, /^notes\b/u))]);
   const s = await ao("save", file);
   expect(s.text.split("\n").filter((l) => l.includes("not written: "))).toEqual([
-    expect.stringMatching(/ line \d+: not written: "content: table 2 × 2" is no form a slide takes here/u),
+    expect.stringMatching(/ line \d+: not written: "content: grid 2 × 2" is no form a slide takes here/u),
   ]);
   expect(readFileSync(slidePath(file, 2), "utf8")).toContain(more.join("\n"));
   expect(s.exit).toBe(1);
