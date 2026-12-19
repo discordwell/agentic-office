@@ -1,11 +1,12 @@
-// The look a new table row takes, as the fills its table line names for the rows there say. Where a column's own
+// The look a new table row takes, as the fills its table line names for the rows there say, each row's words and
+// fills as the same save leaves them, since its look is copied once they are written. Where a column's own
 // fills differ from row to row and each of its words has one fill (states coloured by their word), a new cell takes
 // the look of a cell holding its word, or with none the plain look, no fill of its own, which the table's style fills.
 // Where each row's cells share one fill, the whole row follows such a column: the one with the fewest words, the last
 // of equals. Any other cell copies the cell of the row it is put beside. The receipt says what fill each new cell of a
 // column whose fills differ took, so the agent can change it. A row moved here from another table keeps its cells'
 // looks.
-import type { PieceNode, RowNode } from "@agentic-office/service/ao/deck";
+import type { CellNode, PieceNode, RowNode } from "@agentic-office/service/ao/deck";
 import { q } from "./change.ts";
 import { entriesOf } from "./diff-cells.ts";
 
@@ -28,22 +29,31 @@ export interface RowLook {
 const wordOf = (text: string): string => text.replace(/\*+/gu, "").trim().toLowerCase();
 const fillName = (fill: string | null): string => (fill === null ? "with no fill of its own" : `filled ${fill}`);
 
+/** A table's line and rows in the base and as the folder holds them now. */
+interface Sides {
+  readonly piece: PieceNode;
+  readonly now: PieceNode;
+}
+
 /**
- * The cells of the body rows that stay (`stay`, their anchors), column by column, with their own fills; null when the
- * line's fills cannot be read whole.
+ * The cells of the body rows that stay (`stay`, their anchors), column by column, with their words and own fills after
+ * the save: a fill its line names now, by cell or by row (its row in the base), else the one it had, as a save takes
+ * none away; null when the line's fills cannot be read whole.
  */
-function columnsOf(base: PieceNode, stay: ReadonlySet<string>): Cell[][] | null {
-  const entries = entriesOf(base, "cell fills ");
-  if ("bad" in entries) return null;
+function columnsOf({ piece: base, now }: Sides, stay: ReadonlySet<string>): Cell[][] | null {
+  const [was, is] = [entriesOf(base, "cell fills "), entriesOf(now, "cell fills ")];
+  if ("bad" in was || "bad" in is) return null;
+  const words = new Map(now.rows.flatMap((r) => r.cells.map((x) => [x.anchor ?? "", x.text] as const)));
   const header = !base.facts.includes("no header row marked");
   const columns: Cell[][] = [];
   base.rows.forEach((r, i) => {
     if (header && i === 0) return;
+    const name = (x: CellNode | undefined): string => words.get(x?.anchor ?? "") ?? x?.text ?? "";
     r.cells.forEach((x, c) => {
       if (x.anchor === null || !stay.has(x.anchor)) return;
-      const fill = entries.get(`{${x.anchor}}`) ?? entries.get(`row ${i + 1}`) ?? null;
-      const row = r.cells[0]?.text ?? "";
-      (columns[c] ??= []).push({ anchor: x.anchor, word: wordOf(x.text), fill, row });
+      const keys = [`{${x.anchor}}`, `row ${i + 1}`];
+      const fill = [is, was].flatMap((e) => keys.flatMap((k) => e.get(k) ?? []))[0] ?? null;
+      (columns[c] ??= []).push({ anchor: x.anchor, word: wordOf(name(x)), fill, row: name(r.cells[0]) });
     });
   });
   return columns;
@@ -152,17 +162,13 @@ export function movedLook(base: PieceNode, near: RowNode, own: readonly (string 
 }
 
 /**
- * The look of a new row of `cells` put `where` ("after" or "before") the row `near` of table `base`, whose rows with
- * a cell in `stay` stay.
+ * The look of a new row of `cells` put `where` ("after" or "before") the row `near` of the table `sides` holds, whose
+ * rows with a cell in `stay` stay.
  */
-export function rowLook(
-  base: PieceNode,
-  near: RowNode,
-  cells: readonly string[],
-  at: Place,
-): RowLook {
+export function rowLook(sides: Sides, near: RowNode, cells: readonly string[], at: Place): RowLook {
+  const base = sides.piece;
   const beside = lookRow(base, near, at.where, at.stay);
-  const columns = columnsOf(base, at.stay);
+  const columns = columnsOf(sides, at.stay);
   if (columns === null || columns.length !== cells.length || !columns.some(varied)) return { said: "" };
   const k = rowWide(columns) ? keyColumn(columns) : null;
   const looks = k === null ? byColumn(columns, beside, cells, at.where) : byRow(columns, base, k, cells);

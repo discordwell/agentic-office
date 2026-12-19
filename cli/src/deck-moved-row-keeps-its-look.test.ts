@@ -1,5 +1,6 @@
 // A table row's line moved, anchors and all, to another slide's table arrives with each cell's own look: its fill as
-// it was, whatever the rows of the table it joins hold, and the receipt says so.
+// it was, whatever the rows of the table it joins hold, and the receipt says so. A new row's receipt names the fill
+// the file then holds, though the row whose look it takes changes in the same save.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
@@ -85,6 +86,34 @@ describe("a table row moved to another slide's table", () => {
       "m-1 | mend the gunwale | stop E06666 words FFEE99",
     ]);
     expect(rows(file, 3)).toEqual(["m-2 | coil the sheet | go 93C47D", "m-3 | bail the dory | hold F6B26B"]);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+
+  it("keeps its own fill while the row whose word it holds takes another, and a new row's receipt names the fill the file holds", async () => {
+    const file = await twoTables();
+    // k-1 goes from go to stop, red, in the save that moves m-2 in and adds a new go row.
+    const path = slidePath(file, 2);
+    const k1 = /\{([a-z0-9]+)\} go \|$/mu.exec(readFileSync(path, "utf8"))?.[1] ?? "";
+    writeFileSync(
+      path,
+      readFileSync(path, "utf8")
+        .replace(`{${k1}} go |`, `{${k1}} stop |`)
+        .replace(`{${k1}} 93C47D`, `{${k1}} E06666`),
+    );
+    rowMoved(file, "m-2", "k-3");
+    const lines = readFileSync(path, "utf8").split("\n");
+    lines.splice(lines.findIndex((l) => l.includes("} k-2 |")) + 1, 0, "  | k-4 | pump the well | go |");
+    writeFileSync(path, lines.join("\n"));
+    const s = await ao("save", file);
+    expect(s.text).not.toMatch(/Not written/u);
+    expect(s.text).toMatch(/row added: "k-4 \| pump the well \| go", "go" filled 93C47D, as in the row of "k-3"$/mu);
+    expect(rows(file, 2)).toEqual([
+      "k-1 | tar the hull | stop E06666",
+      "k-2 | splice the hawser | hold F6B26B",
+      "k-4 | pump the well | go 93C47D",
+      "k-3 | oil the thole | go 93C47D",
+      "m-2 | coil the sheet | go 93C47D",
+    ]);
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
   });
 });

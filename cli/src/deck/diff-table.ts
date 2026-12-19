@@ -60,8 +60,9 @@ interface TableCtx {
   readonly file: string;
   readonly slide: string;
   readonly table: string;
-  /** The table's line and rows in the base. */
+  /** The table's line and rows in the base, and as the folder holds them now. */
   readonly piece: PieceNode;
+  readonly now: PieceNode;
   readonly cells: ReadonlyMap<string, CellBase>;
   readonly cellsNow: ReadonlyMap<string, string>;
 }
@@ -342,7 +343,8 @@ function rowOps(
     const whence =
       from === undefined ? "" : `, moved from {${from.from.table}} in ${from.from.file}`;
     const at = { where, stay: present };
-    const look = from === undefined ? rowLook(c.piece, near, cells, at) : movedLook(c.piece, near, from.own, at);
+    const look =
+      from === undefined ? rowLook(c, near, cells, at) : movedLook(c.piece, near, from.own, at);
     const like = look.like === undefined ? {} : { like: look.like };
     const added = change(
       { file: c.file, line: r.line },
