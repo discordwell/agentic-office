@@ -472,6 +472,10 @@ function countLines(c: ReviewCount | null): string[] {
     : [`The saved file holds ${parts.join(" and ")}: a count of them in your reply takes these.`];
 }
 
+/** A save that wrote some lines says on its first line that the rest of it stands. */
+const PART =
+  " Some lines were not written (below): what is saved stays in the file, so fix only those lines and run ao save again.";
+
 /** The receipt of one document's save. */
 /**
  * `wasOf`: where an anchor's line was in the folder the save read, for the lines it took out. `held`: the saved
@@ -517,7 +521,7 @@ export function aoReceipt(
           ...looks,
         ]
       : [
-          `Saved ${name}: ${plural(lines.length, "change")}, ${how}.`,
+          `Saved ${name}: ${plural(lines.length, "change")}, ${how}.${r.outcome === "partial" && notWritten.length > 0 ? PART : ""}`,
           ...countLines(held),
           ...looks,
           ...changeLines(lines),

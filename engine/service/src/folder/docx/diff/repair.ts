@@ -1,10 +1,12 @@
 // One candidate at least 0.5 alike by the core's `similarity`, with no other within 0.05, gets its anchor back
 // (`anchor_restored`); two within 0.05 are `anchor_dropped`, refused with both and the line given the best candidate's
-// anchor to write; anything else stays a delete and an insert. Every block still missing is deleted.
+// anchor to write; anything else stays a delete and an insert. Every block still missing is deleted. A row under a new
+// table's line is that table's, so it takes back no old row's anchor, however alike their words.
 import type { AnchorId } from "@agentic-office/types";
 import { bagOf, similarity } from "../../../core/compare/align.ts";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
+import { isNewTableLine } from "./apart.ts";
 import { lineText } from "./line.ts";
 import { problem } from "./problems.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
@@ -32,8 +34,21 @@ interface Gap {
   readonly missing: readonly BaseEntry[];
 }
 
+/** The rows under a new table's line, up to the first line that is no row. */
+function newTableRows(seq: Seq): Set<Entry> {
+  const rows = new Set<Entry>();
+  let under = false;
+  for (const e of seq.entries) {
+    if (isNewTableLine(e)) under = true;
+    else if (e.line.kind !== "row") under = false;
+    else if (under) rows.add(e);
+  }
+  return rows;
+}
+
 function gapsOf(view: BaseView, seq: Seq, present: ReadonlySet<AnchorId>): Gap[] {
   const base = view.groups.get(seq.group) ?? [];
+  const made = newTableRows(seq);
   const spine = seq.entries.flatMap((e, k) =>
     e.base !== null && !e.refused ? [{ k, order: e.base.order }] : [],
   );
@@ -44,7 +59,10 @@ function gapsOf(view: BaseView, seq: Seq, present: ReadonlySet<AnchorId>): Gap[]
     const hi = bounds[g] ?? lo;
     const lines = seq.entries
       .slice(lo.k + 1, Math.max(lo.k + 1, hi.k))
-      .filter((e) => e.base === null && !e.refused && !e.moved && e.line.kind !== "fixed");
+      .filter(
+        (e) =>
+          e.base === null && !e.refused && !e.moved && e.line.kind !== "fixed" && !made.has(e),
+      );
     const missing = base
       .slice(lo.order + 1, Math.max(lo.order + 1, hi.order))
       .filter(
