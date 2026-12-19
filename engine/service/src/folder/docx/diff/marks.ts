@@ -128,28 +128,33 @@ function spanAt(
 const DELIMITED: readonly Mark[] = ["b", "i", "s"];
 const isSpace = (u: Unit | undefined): boolean => u?.kind === "text" && /^\s$/u.test(u.ch);
 
-/** The marks of the nearest character on one side of `at` that is text and no space; null at the line's edge. */
-function beside(after: readonly Unit[], at: number, step: 1 | -1): readonly Mark[] | null {
+/** The place of the nearest character on one side of `at` that is text and no space; -1 at the line's edge. */
+function beside(after: readonly Unit[], at: number, step: 1 | -1): number {
   for (let i = at + step; i >= 0 && i < after.length; i += step) {
     const u = after[i];
-    if (u?.kind === "text" && !isSpace(u)) return u.marks;
+    if (u?.kind === "text" && !isSpace(u)) return i;
   }
-  return null;
+  return -1;
 }
 
 /**
  * A kept space as its line writes it. A line gives a space bold, italic or strike only between words that both have
- * it, since the delimiters cannot open or close on the space; where a word beside it lacks one, the line cannot say,
- * and the space keeps the base's.
+ * it, since the delimiters cannot open or close on the space. Where neither word beside it has one and a word beside
+ * it lost it, the space loses it with them, as a cell or line whose ** the agent took off; where a word beside it
+ * lacks one otherwise, the line cannot say, and the space keeps the base's.
  */
-function asWritten(after: readonly Unit[], k: Kept): Kept {
+function asWritten(after: readonly Unit[], byAt: ReadonlyMap<number, Kept>, k: Kept): Kept {
   if (k.fresh === true || !isSpace(k.base)) return k;
-  const left = beside(after, k.at, -1) ?? [];
-  const right = beside(after, k.at, 1) ?? [];
-  const has = (m: Mark): boolean =>
-    DELIMITED.includes(m) && !(left.includes(m) && right.includes(m))
-      ? k.base.marks.includes(m)
-      : k.now.marks.includes(m);
+  const sides = [beside(after, k.at, -1), beside(after, k.at, 1)];
+  const now = (i: number): readonly Mark[] => (i < 0 ? [] : (after[i]?.marks ?? []));
+  const was = (i: number): readonly Mark[] => byAt.get(i)?.base.marks ?? now(i);
+  const has = (m: Mark): boolean => {
+    if (!DELIMITED.includes(m)) return k.now.marks.includes(m);
+    const held = sides.map((i) => now(i).includes(m));
+    if (held.every((h) => h)) return k.now.marks.includes(m);
+    const lost = sides.some((i, n) => held[n] === false && was(i).includes(m));
+    return held.every((h) => !h) && lost ? false : k.base.marks.includes(m);
+  };
   const marks = [...new Set([...k.base.marks, ...k.now.marks])].filter(has);
   return { ...k, now: { ...k.now, marks } };
 }
@@ -203,7 +208,8 @@ export function spanOps(
   const ops: DocOp[] = [];
   const refused: Refusal[] = [];
   const revert: { slot: number; to: Partial<Unit> }[] = [];
-  for (const s of spansOf(kept.map((k) => asWritten(after, k)))) {
+  const byAt = new Map(kept.map((k) => [k.at, k] as const));
+  for (const s of spansOf(kept.map((k) => asWritten(after, byAt, k)))) {
     const raw = textOf(after.slice(s.from, s.to));
     const at = spanAt(anchor, text, raw, textOf(after.slice(0, s.from)).length);
     const words = at.expect ?? raw;
