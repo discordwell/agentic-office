@@ -1,41 +1,67 @@
 // The cells an add_row or add_column op makes, each its text in a look copied whole: the cell's it is put beside, the
-// cell's of the same table its `like` names (one a batch's earlier op deleted too), or, for a null there, the plain
-// look, the cell beside's with no fill of its own, which the table's style then fills.
+// cell's its `like` names, of the same table (one a batch's earlier op deleted too) or of another table of the deck (a
+// row moved here keeps its cells' looks), or, for a null there, the plain look, the cell beside's with no fill of its
+// own, which the table's style then fills.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, TableOp } from "@agentic-office/types";
+import { prefixFor } from "../../deck-refs/run-rels.ts";
+import { A, R } from "../../pml/xml.ts";
+import { unitAt } from "../units.ts";
 import type { DeckWork } from "../work.ts";
 import { cellXml } from "./cells.ts";
 import type * as G from "./grid.ts";
-import type { CellLook } from "./look.ts";
+import { cellLookAt, type CellLook } from "./look.ts";
 
 type AddLine = Extract<TableOp, { op: "edit_table"; edit: "add_row" | "add_column" }>;
 
-const notCell = (path: string, like: AnchorId): RefusalReason => ({
+const notCell = (path: string, like: AnchorId, why: string): RefusalReason => ({
   code: "invalid_input",
   issues: [
     {
       path,
-      problem: `{${like}} is no cell of this table`,
-      expected: "a cell of the table the new cells go in, or null for the plain look",
+      problem: `{${like}} ${why}`,
+      expected: "a cell of a table of this deck, or null for the plain look",
       didYouMean: null,
     },
   ],
 });
 
 /**
- * The look a new cell takes: the one `like` names, of a cell of the grid now or as the batch read it, the plain look
- * for null, or the cell beside's for none.
+ * The look of a cell of another table of the deck, written in the DrawingML prefix `a` (with its colon) as the new
+ * cell is; a look that names a part by relationship stays with its own slide.
+ */
+function lookElsewhere(w: DeckWork, like: AnchorId, a: string, path: string): CellLook | RefusalReason {
+  const found = unitAt(w.bound, like);
+  if (!found.ok || found.value.kind !== "cell") return notCell(path, like, "is no table cell");
+  const u = found.value;
+  const [r, c] = u.body.cell ?? [0, 0];
+  const cell = u.piece.table?.rows[r]?.cells[c];
+  const t = w.plan.tokens(u.slide.part);
+  if (cell === undefined) return notCell(path, like, "is no table cell");
+  const look = cellLookAt(t, cell);
+  const rel = prefixFor(t, R);
+  const linked =
+    rel !== null && [look.tcPr, look.bodyPr, look.lstStyle].some((x) => x?.includes(` ${rel}:`) === true);
+  if (`${prefixFor(t, A) ?? ""}:` !== a || linked)
+    return notCell(path, like, "has a look written for its own slide alone, such as a picture fill");
+  return look;
+}
+
+/**
+ * The look a new cell takes: the one `like` names, of a cell of the grid now or as the batch read it, or of another
+ * table of the deck; the plain look for null, or the cell beside's for none.
  */
 function lookOf(
+  w: DeckWork,
   rows: readonly G.GridRow[],
   like: AnchorId | null | undefined,
   beside: G.GridCell | undefined,
-  path: string,
+  at: { readonly a: string; readonly path: string },
 ): CellLook | null | RefusalReason {
   if (like === undefined) return beside?.look ?? null;
   if (like === null) return beside?.look == null ? null : { ...beside.look, tcPr: beside.look.bare };
   const cell = rows.flatMap((r) => r.cells).find((x) => x.anchor === like);
-  return cell === undefined ? notCell(path, like) : cell.look;
+  return cell === undefined ? lookElsewhere(w, like, at.a, at.path) : cell.look;
 }
 
 /**
@@ -54,7 +80,7 @@ export function newCells(
   const out: G.GridCell[] = [];
   const rows = [...g.rows, ...at.read];
   for (const [k, text] of op.cells.entries()) {
-    const look = lookOf(rows, op.like?.[k], beside[k], `ops[${at.index}].like[${k}]`);
+    const look = lookOf(w, rows, op.like?.[k], beside[k], { a, path: `ops[${at.index}].like[${k}]` });
     if (look !== null && "code" in look) return look;
     const spec = { text, look, right: false, sizePt: null };
     const x = cellXml(w, a, spec, at.index, `ops[${at.index}].${field}[${k}]`);

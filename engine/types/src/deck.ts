@@ -135,8 +135,8 @@ export type TableOp =
       /** A row's cells left to right, or a column's top to bottom. */
       readonly cells: readonly string[];
       /**
-       * Per new cell, the cell of the same table whose look it takes, or null for the plain look: the cell beside's
-       * with no fill of its own. With none, each takes the look of the cell it is put beside.
+       * Per new cell, the cell of this table or another whose look it takes, or null for the plain look: the cell
+       * beside's with no fill of its own. With none, each takes the look of the cell it is put beside.
        */
       readonly like?: readonly (AnchorId | null)[];
     }

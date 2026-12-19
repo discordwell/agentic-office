@@ -3,7 +3,8 @@
 // the look of a cell holding its word, or with none the plain look, no fill of its own, which the table's style fills.
 // Where each row's cells share one fill, the whole row follows such a column: the one with the fewest words, the last
 // of equals. Any other cell copies the cell of the row it is put beside. The receipt says what fill each new cell of a
-// column whose fills differ took, so the agent can change it.
+// column whose fills differ took, so the agent can change it. A row moved here from another table keeps its cells'
+// looks.
 import type { PieceNode, RowNode } from "@agentic-office/service/ao/deck";
 import { q } from "./change.ts";
 import { entriesOf } from "./diff-cells.ts";
@@ -131,6 +132,25 @@ function lookRow(base: PieceNode, near: RowNode, where: string, stay: ReadonlySe
   return body.find((r) => r.cells.some((x) => x.anchor !== null && stay.has(x.anchor))) ?? body[0] ?? near;
 }
 
+/** Where a new row goes: `where` ("after" or "before") the row it is put beside; the rows with a cell in `stay` stay. */
+interface Place {
+  readonly where: string;
+  readonly stay: ReadonlySet<string>;
+}
+
+/**
+ * The look of a row moved here from another table, each of its cells `own` (an anchor of that table's, or null for
+ * one typed with none, which takes the look of the cell beside).
+ */
+export function movedLook(base: PieceNode, near: RowNode, own: readonly (string | null)[], at: Place): RowLook {
+  const beside = lookRow(base, near, at.where, at.stay);
+  const typed = own.includes(null) ? `; its cells with no anchor as the row it is put ${at.where}` : "";
+  return {
+    like: own.map((a, c) => a ?? beside.cells[c]?.anchor ?? null),
+    said: `each cell as it looked there${typed}`,
+  };
+}
+
 /**
  * The look of a new row of `cells` put `where` ("after" or "before") the row `near` of table `base`, whose rows with
  * a cell in `stay` stay.
@@ -139,7 +159,7 @@ export function rowLook(
   base: PieceNode,
   near: RowNode,
   cells: readonly string[],
-  at: { readonly where: string; readonly stay: ReadonlySet<string> },
+  at: Place,
 ): RowLook {
   const beside = lookRow(base, near, at.where, at.stay);
   const columns = columnsOf(base, at.stay);

@@ -25,8 +25,8 @@ export interface DeckTableInput {
     readonly addRow?: readonly string[];
     readonly addColumn?: readonly string[];
     /**
-     * With addRow or addColumn, per new cell, a cell of the table whose look (fill and all) it takes, or null for the
-     * plain look, with no fill of its own; with none, each takes the look of the cell it is put beside.
+     * With addRow or addColumn, per new cell, a cell of this table or another whose look (fill and all) it takes, or
+     * null for the plain look, with no fill of its own; with none, each takes the look of the cell it is put beside.
      */
     readonly like?: readonly (string | null)[];
     readonly deleteRow?: string;

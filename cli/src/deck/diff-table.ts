@@ -1,7 +1,8 @@
 // A table's rows compared with the base: a cell's words (doc.edit), written under its anchor or with none in the place
 // of its row's cell, a row with no anchors (add row), a row gone (delete row), rows in a new order (move row,
-// row-order.ts), cells more or fewer in every row at the same places (add or delete columns). A row whose cells are another table's is moved here: added with their words, and
-// deleted there once it is (waits.ts). A cell under an anchor the table does not have is named, not written.
+// row-order.ts), cells more or fewer in every row at the same places (add or delete columns). A row whose cells are
+// another table's is moved here: added with their words and looks, and deleted there once it is (waits.ts). A cell
+// under an anchor the table does not have is named, not written.
 import {
   allPieces,
   wordEdit,
@@ -12,7 +13,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
-import { rowLook } from "./row-look.ts";
+import { movedLook, rowLook } from "./row-look.ts";
 import { rowMoves } from "./row-order.ts";
 
 /** A table cell of the base: its table's anchor and the file it is in. */
@@ -65,10 +66,11 @@ interface TableCtx {
   readonly cellsNow: ReadonlyMap<string, string>;
 }
 
-/** A row moved here from another table: its cells' anchors, and the table they are of in the base. */
+/** A row moved here from another table: its cells' anchors, each cell's own or null, and the table they are of. */
 interface MovedIn {
   readonly from: CellBase;
   readonly anchors: readonly string[];
+  readonly own: readonly (string | null)[];
 }
 
 /** A row line whose anchored cells are all of one other table in the base: a row moved here from that table. */
@@ -76,7 +78,8 @@ function movedIn(c: TableCtx, r: RowNode): MovedIn | null {
   const anchors = r.cells.flatMap((x) => (x.anchor === null ? [] : [x.anchor]));
   const from = c.cells.get(anchors[0] ?? "");
   if (from === undefined || from.table === c.table) return null;
-  return anchors.every((a) => c.cells.get(a)?.table === from.table) ? { from, anchors } : null;
+  const own = r.cells.map((x) => x.anchor);
+  return anchors.every((a) => c.cells.get(a)?.table === from.table) ? { from, anchors, own } : null;
 }
 
 /** A row's cell whose words name it in an op: its first cell with words, else its first. */
@@ -338,7 +341,8 @@ function rowOps(
     const from = moved.get(r.line);
     const whence =
       from === undefined ? "" : `, moved from {${from.from.table}} in ${from.from.file}`;
-    const look = rowLook(c.piece, near, cells, { where, stay: present });
+    const at = { where, stay: present };
+    const look = from === undefined ? rowLook(c.piece, near, cells, at) : movedLook(c.piece, near, from.own, at);
     const like = look.like === undefined ? {} : { like: look.like };
     const added = change(
       { file: c.file, line: r.line },
@@ -362,7 +366,7 @@ export function tableChanges(
   problems: Problem[],
 ): Change[] {
   const out: Change[] = [];
-  // A row moved here is a new row of its words, which takes this table's look.
+  // A row moved here is a new row of its words, each cell in the look it had there.
   const moved = new Map<number, MovedIn>();
   const now = written.map((r) => {
     const m = movedIn(c, r);
