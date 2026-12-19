@@ -27,13 +27,14 @@ export const OBJECTS_AO =
   "⟨…⟩ is computed: never type it. ⟦…⟧ is an object: never change it; leaving one or a [^1] out deletes it.";
 /**
  * ao's row lines show each cell paragraph as a line, its [Style], marker and ⟨label⟩ too (render/lines.ts partLead),
- * after a cell's first behind its {anchor}. A new table's look is a [ ] ⟦table⟧ line above its rows, or [ ] alone
- * (parse/file.ts tableHead), its widths and its rows' height among its words (diff/table-line.ts). An empty line
- * between two tables' lines parts them (diff/apart.ts). Rows of the document's own lines lay them out: Word's Normal
- * Table, no lines, no header row (core/ops/table-look.ts).
+ * after a cell's first behind its {anchor}, which the rows an agent reads show. A new table's look is a [ ] ⟦table⟧
+ * line above its rows, or [ ] alone (parse/file.ts tableHead), its widths, its rows' height and its gutter among its
+ * words (diff/table-line.ts). An empty line between two tables' lines parts them (diff/apart.ts). Rows of the
+ * document's own lines lay them out: Word's Normal Table, no lines, no header row (core/ops/table-look.ts). Two things
+ * side by side go a row a pair of lines, each line beside its counterpart, spaced as outside a table.
  */
 export const TABLES_AO =
-  "A row is | cell | cell |, a cell's lines ¶ between, all but the first after its {anchor}. Rows make a table, its look [no lines · widths N pt, … · rows N mm] ⟦table⟧ above; an empty line parts two; of {anchor} lines, no lines or header row.";
+  "A row is | cell | cell |, a cell's lines ¶ between; side by side, a row a pair. Rows make a table, [no lines · widths N pt, … · rows N mm · gutter N pt] ⟦table⟧ above; an empty line parts two; of {anchor} lines, no lines or header row.";
 /**
  * A table in a table's cell (render/body.ts nestedTables, diff/nested.ts): said where the body holds one, in either
  * voice. Its rows are edited as any table's; a save cannot make one yet.

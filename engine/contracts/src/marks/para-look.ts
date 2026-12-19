@@ -116,3 +116,12 @@ export const tableWidthWord = (w: { points: number } | { percent: number }): str
 /** A table's grid column widths in points as its line's word. */
 export const widthsWord = (points: readonly number[]): string =>
   `widths ${points.map(pt).join(", ")}`;
+
+/** A table line's "gutter 24 pt": the room between its columns' words, as set_table's gutter; null for any other word. */
+export function gutterOf(word: string): number | null {
+  const m = /^gutter (\d+(?:\.\d+)?) pt$/u.exec(word);
+  return m === null ? null : Number(m[1]);
+}
+
+/** The room between a table's columns' words as its line's word. */
+export const gutterWord = (points: number): string => `gutter ${pt(points)}`;

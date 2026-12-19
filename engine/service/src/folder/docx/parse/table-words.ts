@@ -1,6 +1,6 @@
 // The words of a table's look the parser reads off a line: a new table's look words, which a [ ] line of them above new
 // rows makes that table's line (file.ts tableHead), and a row's height, its [height …] before the row's first "|".
-import { HEIGHT_FORMS, heightOf, widthsOf } from "@agentic-office/contracts/marks";
+import { gutterOf, HEIGHT_FORMS, heightOf, widthsOf } from "@agentic-office/contracts/marks";
 import type { RowHeight } from "@agentic-office/types";
 import type { Content, Slip } from "./line.ts";
 
@@ -14,13 +14,17 @@ export const TABLE_LOOKS = [
 ] as const;
 
 /** Every look word a table's line takes, as a refusal lists them (table-line.ts, ao/refusal.ts). */
-export const TABLE_TAKES: readonly string[] = ["widths N pt, N pt", ...TABLE_LOOKS, "rows 143.5 mm"];
+export const TABLE_TAKES: readonly string[] = ["widths N pt, N pt", ...TABLE_LOOKS, "rows 143.5 mm", "gutter 24 pt"];
 
-/** A word of a new table's look: one of TABLE_LOOKS, widths N pt, N pt, or rows 143.5 mm, every row's height. */
+/**
+ * A word of a new table's look: one of TABLE_LOOKS, widths N pt, N pt, rows 143.5 mm, every row's height, or gutter N
+ * pt, the room between its columns' words.
+ */
 export const isTableLook = (w: string): boolean =>
   (TABLE_LOOKS as readonly string[]).includes(w) ||
   widthsOf(w) !== null ||
-  heightOf(w, "rows") !== null;
+  heightOf(w, "rows") !== null ||
+  gutterOf(w) !== null;
 
 /** A row line's [ ] of height words before its first "| ". */
 export const ROW_LEAD: RegExp = /^\[((?:height|rows)\b[^\]]*)\] (?=\| )/u;

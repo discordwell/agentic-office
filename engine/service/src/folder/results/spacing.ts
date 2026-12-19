@@ -117,6 +117,11 @@ export function tableWords(op: SetTable): string {
       : op.fixedColumns
         ? "columns fixed at their widths"
         : "columns fit their words",
+    op.gutter === undefined
+      ? null
+      : op.gutter === null
+        ? "gutter taken off, its style's cell margins at the sides"
+        : `gutter ${op.gutter} pt between its columns' words`,
     op.cells === undefined ? null : `fills or merges of ${op.cells.length} cells`,
     op.rowHeight === undefined ? null : heightSaid(op.rowHeight),
   ].filter((w): w is string => w !== null);

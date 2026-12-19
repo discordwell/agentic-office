@@ -1,11 +1,11 @@
 // A new table's own ⟦table⟧ line, written with no anchor directly above its new rows: its look is the new table's, set
 // in the save that makes it, in the words an old table's line shows: a table style's name, widths in points, fixed
 // columns, header row or no header row, and kept on one page, which a new table that fits one is already; no lines;
-// and rows 143.5 mm, the height of every row whose own line gives none. A count the line carries, as ⟦table · 2
-// columns⟧, is the save's to write. Any other word is refused with the words it takes, and a ⟦table⟧ line with no new
-// rows under it with where its rows go.
+// rows 143.5 mm, the height of every row whose own line gives none; and gutter 24 pt, the room between its columns'
+// words. A count the line carries, as ⟦table · 2 columns⟧, is the save's to write. Any other word is refused with the
+// words it takes, and a ⟦table⟧ line with no new rows under it with where its rows go.
 import type { NewBlock } from "@agentic-office/types";
-import { heightOf, isFaceWord, widthsOf } from "@agentic-office/contracts/marks";
+import { gutterOf, heightOf, isFaceWord, widthsOf } from "@agentic-office/contracts/marks";
 import { isTableLook, TABLE_LOOKS, TABLE_TAKES } from "../parse/table-words.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { Collect } from "./collect.ts";
@@ -61,6 +61,7 @@ export function newTableLine(
     return refuse(`${what}: a new table's line takes ${TAKES}.`, instead);
   }
   const header = words.includes(NO_HEADER) ? false : words.includes(HEADER) ? true : undefined;
+  const gutter = words.map(gutterOf).find((g) => g !== null) ?? null;
   const style = named[0];
   // Every row takes the line's [rows …] height, but a row whose own line writes one.
   const all = words.map((w) => heightOf(w, "rows")).find((h) => h !== null) ?? null;
@@ -77,6 +78,7 @@ export function newTableLine(
             ...(widths === null ? {} : { widths }),
             ...(words.includes(FIXED) ? { fixed: true as const } : {}),
             ...(words.includes(NO_LINES) ? { lines: false as const } : {}),
+            ...(gutter === null ? {} : { gutter }),
             ...(header === undefined ? {} : { header }),
           },
         }),

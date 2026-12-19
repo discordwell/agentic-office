@@ -6,7 +6,13 @@
 // and spaced from the text around it.
 import type { FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, RowHeight, SetParagraph, SetTable } from "@agentic-office/types";
-import { heightOf, isFaceWord, tableWidthOf, widthsOf } from "@agentic-office/contracts/marks";
+import {
+  gutterOf,
+  heightOf,
+  isFaceWord,
+  tableWidthOf,
+  widthsOf,
+} from "@agentic-office/contracts/marks";
 import { ownLookFields } from "./own-look.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { BaseView } from "./base.ts";
@@ -93,6 +99,7 @@ export function readLook(
         m === FIXED ||
         widthsOf(m) !== null ||
         tableWidthOf(m) !== null ||
+        gutterOf(m) !== null ||
         heightOf(m, "rows") !== null ||
         (m.startsWith(CELLS) && spacingWord(m.slice(CELLS.length), cells))
       : spacingWord(m, own);
@@ -212,19 +219,21 @@ function widthsAsked(e: Entry, fresh: LineLook): { widths?: (number | null)[] } 
 }
 
 /**
- * The whole width and fixed columns a table's line asks for against its base line's: a word new or changed sets it, a
- * word taken off makes the table as wide as its columns, or its columns fit their words.
+ * The whole width, fixed columns and gutter a table's line asks for against its base line's: a word new or changed sets
+ * it, a word taken off makes the table as wide as its columns, its columns fit their words, or its sides its style's.
  */
 function laidAsked(
   was: readonly string[],
   now: readonly string[],
-): Pick<SetTable, "width" | "fixedColumns"> {
+): Pick<SetTable, "width" | "fixedColumns" | "gutter"> {
   const widthIn = (ws: readonly string[]) => ws.map(tableWidthOf).find((x) => x !== null) ?? null;
   const [a, b] = [widthIn(was), widthIn(now)];
   const width = JSON.stringify(a) === JSON.stringify(b) ? {} : { width: b };
   const fixed =
     was.includes(FIXED) === now.includes(FIXED) ? {} : { fixedColumns: now.includes(FIXED) };
-  return { ...width, ...fixed };
+  const gutterIn = (ws: readonly string[]) => ws.map(gutterOf).find((x) => x !== null) ?? null;
+  const [g, h] = [gutterIn(was), gutterIn(now)];
+  return { ...width, ...fixed, ...(g === h ? {} : { gutter: h }) };
 }
 
 /** A paragraph look no word changes: no space, single lines, left, no border, no fill. */

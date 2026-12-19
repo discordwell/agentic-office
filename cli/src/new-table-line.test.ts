@@ -88,7 +88,7 @@ describe("a new table's own line above its new rows", () => {
     const { out } = await savedNew(["Stalls.", "[Quillet Grid] ⟦table⟧", ...ROWS], false);
     expect(out.exit).toBe(1);
     expect(out.text).toContain(
-      "the other words a table's line takes are its look: widths N pt, N pt · fixed columns · header row · no header row · kept on one page · rows 143.5 mm, and on a new table's line no lines",
+      "the other words a table's line takes are its look: widths N pt, N pt · fixed columns · header row · no header row · kept on one page · rows 143.5 mm · gutter 24 pt, and on a new table's line no lines",
     );
   });
 

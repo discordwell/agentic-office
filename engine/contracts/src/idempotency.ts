@@ -89,6 +89,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     ...(op.headerRow === undefined ? [] : [["header", op.headerRow]]),
     ...(op.width === undefined ? [] : [["width", op.width]]),
     ...(op.fixedColumns === undefined ? [] : [["fixed", op.fixedColumns]]),
+    ...(op.gutter === undefined ? [] : [["gutter", op.gutter]]),
     ...(op.rowHeight === undefined ? [] : [["height", op.rowHeight]]),
     ...(op.cells === undefined
       ? []

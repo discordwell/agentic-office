@@ -1,9 +1,11 @@
 // A table's look words on its line, read back from the document: the rows kept on one page, every row but the last kept
 // with the next, or its last rows kept, the row before the last kept with the last, the cells' space after, every cell
 // kept with the next, the last row too, its grid columns' widths, its whole width where it is a share of the text width
-// or other than its columns' sum, and its columns fixed. A line that hid them would be written again with them, and
-// the save would refuse them as changing nothing (diff/looks.ts reads them).
-import { tableWidthWord, widthsWord } from "@agentic-office/contracts/marks";
+// or other than its columns' sum, its columns fixed, and its gutter, where its own cell margins set one. A line that
+// hid them would be written again with them, and the save would refuse them as changing nothing (diff/looks.ts reads
+// them).
+import { gutterWord, tableWidthWord, widthsWord } from "@agentic-office/contracts/marks";
+import { tableGutter } from "../../../core/ops/table-gutter.ts";
 import {
   attr,
   child,
@@ -20,7 +22,10 @@ const parasOf = (r: WRow): WPara[] =>
 /** Twentieths of a point as points, to a tenth. */
 const points = (twips: number): string => String(Math.round(twips / 2) / 10);
 
-/** The table's whole width and fixed layout as words: a w:tblW of a percent, or of points its grid does not sum to. */
+/**
+ * The table's whole width, fixed layout and gutter as words: a w:tblW of a percent, or of points its grid does not sum
+ * to.
+ */
 function laidWords(n: Named, t: WTable, grid: readonly number[]): string[] {
   const tblPr = child(n, t.at, "w:tblPr");
   const tblW = child(n, tblPr, "w:tblW");
@@ -36,7 +41,12 @@ function laidWords(n: Named, t: WTable, grid: readonly number[]): string[] {
         : null;
   const layout = child(n, tblPr, "w:tblLayout");
   const fixed = layout >= 0 && attr(n, layout, "w", "type") === "fixed";
-  return [...(width === null ? [] : [width]), ...(fixed ? ["fixed columns"] : [])];
+  const gutter = tableGutter(n, t.at);
+  return [
+    ...(width === null ? [] : [width]),
+    ...(fixed ? ["fixed columns"] : []),
+    ...(gutter === null ? [] : [gutterWord(gutter)]),
+  ];
 }
 
 /** `widths`: the line shows its columns' widths, its whole width and fixed columns, where lines show faces (ao). */

@@ -153,6 +153,8 @@ export interface TableLined {
   readonly widths?: readonly number[];
   readonly fixed?: true;
   readonly lines?: false;
+  /** Points between its columns' words: each cell's left and right margin half of it (w:tblCellMar). */
+  readonly gutter?: number;
   readonly header?: boolean;
   readonly words: readonly string[];
 }
@@ -376,6 +378,11 @@ export interface SetTable {
   readonly width?: { readonly points: number } | { readonly percent: number } | null;
   /** true: its columns keep their widths whatever their words, Word's fixed layout; false: they fit their words. */
   readonly fixedColumns?: boolean;
+  /**
+   * Points between its columns' words: the table's own left and right cell margins each half of it (w:tblCellMar);
+   * null takes its own side margins off, so its style's apply.
+   */
+  readonly gutter?: number | null;
   /** Cells' own fills and vertical merges, each cell by its own anchor; a table's anchor, and no other field. */
   readonly cells?: readonly CellSet[];
   /** Each row's height it names, a table's every row or a row alone; null: as high as its words (no w:trHeight). */

@@ -135,6 +135,7 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
       widths: opt(z.array(z.number().positive().max(1584))),
       fixed: opt(z.literal(true)),
       lines: opt(z.literal(false)),
+      gutter: opt(z.number().min(0).max(144)),
       header: opt(z.boolean()),
       words: z.array(z.string()),
     }),
@@ -395,6 +396,7 @@ export const SetTableSchema: Schema<SetTable> = z.strictObject({
     ),
   ),
   fixedColumns: opt(z.boolean()),
+  gutter: opt(z.nullable(z.number().min(0).max(144))),
   cells: opt(z.array(CellSetSchema).min(1)),
   rowHeight: opt(z.nullable(RowHeightSchema)),
 });

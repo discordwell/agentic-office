@@ -23,6 +23,8 @@ export { escapedForm, quoteOf, writtenOf, type Given, type Written } from "./giv
 export { dropOf, lineSlice, lineText, markedText, sliceTokens } from "./line.ts";
 export { faceKey, faceWord, faceWords, isFaceWord, readFace } from "./look.ts";
 export {
+  gutterOf,
+  gutterWord,
   isParaLookWord,
   PARA_LOOK_FORMS,
   paraLookWord,

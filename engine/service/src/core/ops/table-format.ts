@@ -17,6 +17,7 @@ import {
   type StyleSheet,
 } from "../styles/index.ts";
 import { wAt } from "../revisions/write/xml.ts";
+import { withGutter } from "./table-gutter.ts";
 import { child, children, type Named } from "../wml/index.ts";
 import { elementRange, escapeAttribute } from "../xml/index.ts";
 import { withBuiltin } from "./first-use.ts";
@@ -135,8 +136,8 @@ function widthXml(w: ReturnType<typeof wAt>, width: NonNullable<SetTable["width"
 }
 
 /**
- * The table's properties with `style`, `borders`, a new w:tblW, the asked width and fixed layout set, in schema order;
- * and what they show.
+ * The table's properties with `style`, `borders`, a new w:tblW, the asked width, fixed layout and gutter set, in schema
+ * order; and what they show.
  */
 function nextProps(
   n: Named,
@@ -144,7 +145,7 @@ function nextProps(
   style: string | null,
   borders: SetTable["borders"],
   tblW: string | null,
-  laid: Pick<SetTable, "width" | "fixedColumns"> = {},
+  laid: Pick<SetTable, "width" | "fixedColumns" | "gutter"> = {},
 ): { readonly xml: string; readonly own: boolean } {
   const w = wAt(n.t, tbl);
   const tblPr = child(n, tbl, "w:tblPr");
@@ -169,6 +170,11 @@ function nextProps(
       "w:tblLayout",
       laid.fixedColumns ? `<${w.el("tblLayout")} ${w.el("type")}="fixed"/>` : null,
     );
+  if (laid.gutter !== undefined) {
+    const mar = items.find((x) => x.name === "w:tblCellMar")?.xml ?? "";
+    const xml = withGutter(w, mar, laid.gutter);
+    put("w:tblCellMar", xml === "" ? null : xml);
+  }
   const rank = (name: string): number => {
     const at = TBLPR_ORDER.indexOf(name);
     return at < 0 ? TBLPR_ORDER.length : at;
@@ -207,7 +213,8 @@ function tableProps(
     op.borders !== undefined ||
     tblW !== null ||
     op.width !== undefined ||
-    op.fixedColumns !== undefined;
+    op.fixedColumns !== undefined ||
+    op.gutter !== undefined;
   const shown = style?.value.id ?? table.styleId;
   const own: Borders = next.own ? ownBorders(n, table.at, op.borders) : {};
   const sheet = style?.value.sheet ?? c.wdoc.sheet;

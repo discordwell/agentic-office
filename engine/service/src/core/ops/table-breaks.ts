@@ -40,6 +40,7 @@ export function formattedTable(t: Target, op: SetTable, index: number): Found<Fo
     op.headerRow !== undefined ||
     op.width !== undefined ||
     op.fixedColumns !== undefined ||
+    op.gutter !== undefined ||
     op.cells !== undefined
   )
     return refuse(

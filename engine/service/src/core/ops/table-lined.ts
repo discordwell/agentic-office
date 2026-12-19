@@ -1,12 +1,14 @@
 // A new table's look as its ⟦table⟧ line writes it (NewBlock.lined), over the look the document would give it: the
 // line's widths in points, held as they are; its columns fixed; no lines, every side nil as set_table writes it
-// (table-format.ts), whatever its style draws; and its first row a header row, or a row like the others, with no
-// repeat, shade or first-row look. The receipt's note says the words it took.
+// (table-format.ts), whatever its style draws; its gutter, its cells' left and right margins (table-gutter.ts); and its
+// first row a header row, or a row like the others, with no repeat, shade or first-row look. The receipt's note says
+// the words it took.
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import type { TableLined } from "@agentic-office/types";
 import { wAt } from "../revisions/write/xml.ts";
 import { bordersText, SIDES, type Borders } from "../styles/index.ts";
 import { EDGES, TBLPR_ORDER } from "./table-format.ts";
+import { withGutter } from "./table-gutter.ts";
 import { noFirstRow, type NewLook } from "./table-look.ts";
 import type { Context, Target } from "./targets.ts";
 
@@ -49,6 +51,10 @@ export function lined(
     const edge = EDGES.none.replace(/w:/gu, w.el(""));
     const sides = SIDES.map((s) => `<${w.el(s)} ${edge}/>`).join("");
     put.set("tblBorders", `<${w.el("tblBorders")}>${sides}</${w.el("tblBorders")}>`);
+  }
+  if (asked.gutter !== undefined) {
+    const mar = /<((?:\w+:)?)tblCellMar>[\s\S]*?<\/\1tblCellMar>/u.exec(look.look.tblPr)?.[0] ?? "";
+    put.set("tblCellMar", withGutter(w, mar, asked.gutter));
   }
   const header = asked.header ?? look.look.header;
   const props = put.size === 0 ? look.look.tblPr : withProps(look.look.tblPr, put);
