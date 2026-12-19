@@ -203,18 +203,31 @@ const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
   "thread_moved",
   "comment_taken",
 ]);
+/** A note on a comment in a cell's paragraph names the row, whose line lists the cell's comments. */
+function onLine(base: FolderBase, n: ReceiptNote): ReceiptNote {
+  if (n.note !== "thread_moved" && n.note !== "comment_taken") return n;
+  const b = base.blocks.get(n.anchor)?.block;
+  if (b === undefined || !("text" in b) || b.inCell === null) return n;
+  const row = [...base.blocks.values()].find(
+    ({ block }) => block.kind === "row" && block.cells.some((c) => c.includes(n.anchor)),
+  );
+  return row === undefined ? n : { ...n, anchor: row.block.anchor };
+}
+
 /** A definition once, though each format of a batch that makes it says it (core styles/levels.ts). */
-const looksOf = (receipts: readonly Applied[]): ReceiptNote[] => {
+const looksOf = (receipts: readonly Applied[], base: FolderBase): ReceiptNote[] => {
   const said = new Set<string>();
   return receipts.flatMap((x) =>
-    x.notes.filter((n) => {
-      if (!LOOKS.has(n.note)) return false;
-      if (n.note !== "definition_added") return true;
-      const key = `${n.what}:${n.name}`;
-      if (said.has(key)) return false;
-      said.add(key);
-      return true;
-    }),
+    x.notes
+      .filter((n) => {
+        if (!LOOKS.has(n.note)) return false;
+        if (n.note !== "definition_added") return true;
+        const key = `${n.what}:${n.name}`;
+        if (said.has(key)) return false;
+        said.add(key);
+        return true;
+      })
+      .map((n) => onLine(base, n)),
   );
 };
 
@@ -246,7 +259,7 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
     lines: [...f.changes.flatMap((c, k) => changeLines(w.facts, c, k)), ...refit],
     marks: r.notes.flatMap((n) => (n.note === "marks_given" ? [n] : [])),
     notes: r.notes,
-    looks: looksOf(r.receipts),
+    looks: looksOf(r.receipts, f.base),
     kept: f.kept ?? [],
     unshown: unshownOf(f.base.files, f.after),
     claim: claimOf(f, r),
@@ -284,7 +297,7 @@ function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial"
       ...refit,
     ],
     notes: r.notes,
-    looks: looksOf(r.receipts),
+    looks: looksOf(r.receipts, f.base),
     rewritten: w.rewritten,
     problems: r.problems,
     held: heldOf(f, r.changes),

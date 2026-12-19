@@ -11,6 +11,7 @@ import type { TableKeep } from "../diff/table-keep.ts";
 import { cutBatches } from "./cut.ts";
 import { decidedFirst } from "./decided.ts";
 import { opsOf, type Saved } from "./ops.ts";
+import { restoredComments } from "./restored.ts";
 
 export { CUTS, cutOf, type Cut } from "./cut.ts";
 export { lineOf, opLines } from "./lines.ts";
@@ -81,7 +82,8 @@ export function planFolder(
       from.push(k);
     }
   });
-  const { batches, placed } = cutBatches(ops, base.draft, late, alone, early);
+  const restored = restoredComments(ops, decided.base);
+  const { batches, placed } = cutBatches(ops, base.draft, late, alone, early, restored);
   const byChange = changes.map((_, k) =>
     from.flatMap((c, i) => (c === k ? [placed[i] ?? -1] : [])),
   );

@@ -1,8 +1,10 @@
 // A new comment whose words the agent's line no longer holds: words this save deletes or a pending deletion strikes.
 // Tracked, the save puts it on the struck words (core/comments/struck.ts) from the block that lists their deletion: the
 // line itself, or, for a line or row the save takes out, the line or row the projection lists that deletion under
-// (projection/flatten.ts, table-view.ts), and for a row a pending deletion took, the row that lists it. Direct, the
-// words go with the save, so the comment is refused in words that say so and name the ways that work.
+// (projection/flatten.ts, table-view.ts), and for a row a pending deletion took, the row that lists it; on a row, the
+// cell paragraph whose pending deletion strikes words of the quote, where the core finds them as in a paragraph
+// (core/comments/struck.ts). Words this save deletes, direct, go with the save, so the comment is refused in words
+// that say so and name the ways that work.
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import { pendingLine } from "@agentic-office/contracts/view";
@@ -65,6 +67,23 @@ function listingOf(
   return lines.slice(0, at).findLast((x) => keptAt(x) && "text" in x.block)?.anchor ?? null;
 }
 
+/** The one cell paragraph of a row whose pending deletion strikes words of `expect`, or null for none or several. */
+function struckCell(view: BaseView, owner: BaseEntry, expect: string): StruckTarget | null {
+  const struck = (owner.cells ?? []).flat().filter((a) => {
+    const b = view.base.blocks.get(a)?.block;
+    return (
+      b !== undefined &&
+      "text" in b &&
+      b.pending.some((x) => {
+        const words = x.text.trim();
+        return x.kind === "deletion" && words !== "" && (expect.includes(words) || words.includes(expect));
+      })
+    );
+  });
+  const one = struck.length === 1 ? struck[0] : undefined;
+  return one === undefined ? null : { k: "on", anchor: one };
+}
+
 /**
  * Where a new comment on `expect` goes when the owner's line no longer shows it, or why it cannot; null when the
  * owner's line shows it or nothing here holds it. `kept`: the base anchors the agent's lines keep.
@@ -85,7 +104,9 @@ export function struckTarget(
     .sort((a, b) => Math.abs(lines.indexOf(a) - here) - Math.abs(lines.indexOf(b) - here))[0];
   const own = baseTexts(view, owner).some((t) => t.includes(expect));
   if (view.tracked !== true)
-    return own || taken !== undefined ? { k: "refused", said: gone(quote) } : null;
+    return own || taken !== undefined
+      ? { k: "refused", said: gone(quote) }
+      : struckCell(view, owner, expect);
   if (own) return null;
   if (taken !== undefined) {
     const anchor = listingOf(lines, kept, taken);
@@ -98,5 +119,5 @@ export function struckTarget(
       (p) => p.kind === "row_deletion" && pendingLine(p).includes(expect),
     );
   const cell = firstCell(owner);
-  return struckRow && cell !== null ? { k: "on", anchor: cell } : null;
+  return struckRow && cell !== null ? { k: "on", anchor: cell } : struckCell(view, owner, expect);
 }

@@ -3,7 +3,8 @@
 // (core/ops/apply.ts), a construct beside a format of its block (`formatOverlap`). So: the decisions of other
 // authors' insertions whose words the text takes out (decided.ts), then a save's text operations in one batch, then
 // its format operations in line order, then its links and other constructs, then the document's language, then its
-// comment writes, then its reviews together, then a section's own header or footer; a saved line put back is its own
+// comment writes, then its reviews together, then its comments on words a reject brings back (restored.ts), then a
+// section's own header or footer; a saved line put back is its own
 // batch first, since apply routes a batch by its first operation. At most MAX_OPS operations go in one batch.
 // Batch k's base is the folder's draft plus k, the draft the batches before it leave: on the folder's draft itself, a
 // later batch that touches a block an earlier one changed is refused stale_target by your_op.
@@ -32,6 +33,7 @@ export type Cut =
   | "language"
   | "comment"
   | "review"
+  | "restored"
   | "own";
 
 /**
@@ -73,6 +75,7 @@ export const CUTS: readonly Cut[] = [
   "language",
   "comment",
   "review",
+  "restored",
   "own",
 ];
 
@@ -129,7 +132,8 @@ const ALONE: ReadonlySet<Cut> = new Set(["revert", "make", "columns"]);
 /**
  * The ops cut into batches in CUTS' order, each on the draft the batches before it leave, and where each input op
  * went, as its index in the batches flattened. `late`: the indexes of deletions of paragraphs moved into new cells;
- * `columns`: of a table's column edits at several places; `first`: of decisions written before the text (decided.ts).
+ * `columns`: of a table's column edits at several places; `first`: of decisions written before the text (decided.ts);
+ * `restored`: of comments written after the reviews (restored.ts).
  */
 export function cutBatches(
   ops: readonly DocOp[],
@@ -137,6 +141,7 @@ export function cutBatches(
   late: ReadonlySet<number>,
   columns: ReadonlySet<number>,
   first: ReadonlySet<number>,
+  restored: ReadonlySet<number>,
 ): { readonly batches: readonly OpBatch[]; readonly placed: readonly number[] } {
   const batches: OpBatch[] = [];
   const placed: number[] = Array.from({ length: ops.length }, () => -1);
@@ -147,13 +152,15 @@ export function cutBatches(
   const cutAt = (op: DocOp, i: number): Cut =>
     first.has(i)
       ? "decide"
-      : late.has(i)
-        ? "away"
-        : columns.has(i)
-          ? "columns"
-          : styled(op)
-            ? "style"
-            : cutOf(op);
+      : restored.has(i)
+        ? "restored"
+        : late.has(i)
+          ? "away"
+          : columns.has(i)
+            ? "columns"
+            : styled(op)
+              ? "style"
+              : cutOf(op);
   let flat = 0;
   for (const cut of CUTS) {
     const mine = ops.flatMap((op, i) => (cutAt(op, i) === cut ? [i] : []));
