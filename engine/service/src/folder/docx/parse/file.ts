@@ -249,14 +249,15 @@ function readProtected(file: FolderFile, text: string): FolderParse {
 }
 
 /**
- * A new line of [ ] words alone, a table's look among them, directly above a new row: that new table's line, as
- * [ … ] ⟦table⟧ is (diff/table-line.ts), where it would be an empty paragraph of a style its words do not name.
+ * A new line of [ ] words alone, a table's look among them, directly above a row: that new table's line, as
+ * [ … ] ⟦table⟧ is (diff/table-line.ts), where it would be an empty paragraph of a style its words do not name. The
+ * row may be new or a line of the document's made a row, as ⟦table⟧ takes either.
  */
 function tableHead(line: FolderLine, next: FolderLine | undefined): FolderLine {
   if (line.kind !== "block" || line.anchor !== "new" || line.marker !== null) return line;
   const empty =
     line.label === null && line.text.every((t) => t.t === "text" && t.text.trim() === "");
-  const above = next?.kind === "row" && next.anchor === "new" && next.nested !== true;
+  const above = next?.kind === "row" && next.nested !== true;
   if (!empty || !above || !line.meta.some(isTableLook)) return line;
   return { kind: "fixed", at: line.at, anchor: "new", raw: "⟦table⟧", meta: line.meta };
 }

@@ -1,6 +1,6 @@
-// A line of a table's look words in [ ] alone, directly above new rows, is that new table's line, as [ … ] ⟦table⟧
-// is: the save gives the table that look in the save that makes it and says what it took, in a new file and in one
-// that has tables, directly and tracked.
+// A line of a table's look words in [ ] alone, directly above new rows or rows made of the document's own lines, is
+// that new table's line, as [ … ] ⟦table⟧ is: the save gives the table that look in the save that makes it and says
+// what it took, in a new file and in one that has tables, directly and tracked.
 import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -65,5 +65,53 @@ describe("a line of table words above new rows", () => {
     expect(made).not.toMatch(/<w:tblHeader\/>/u);
     expect(old).toMatch(/Monday/u);
     expect(out.text).toMatch(/it took from its ⟦table⟧ line: no lines · no header row/u);
+  });
+});
+
+const LOOK = "[no lines · widths 200 pt, 200 pt]";
+/** `line` made a row of its own words and `beside`, its anchor kept. */
+const besideIt = (line: string, beside: string): string =>
+  `${line.slice(0, 8)} | ${line.slice(9)} | ${beside} |`;
+
+describe("a line of table words above rows of the document's own lines", () => {
+  for (const track of [false, true]) {
+    const how = track ? ", tracked" : "";
+    it(`is the new table's line at the body's first line${how}`, async () => {
+      const lines = ["[Title] Tirrow Walks", "Bring a flask.", "- Boots", "- A map", "Sign it."];
+      const { file } = await savedNew(lines, false);
+      const beside = ["[Title] Marches de Tirrow", "Une gourde.", "- Bottes", "- Une carte"];
+      editBody(file, (ls) => [
+        LOOK,
+        ...ls.slice(0, 4).map((l, i) => besideIt(l, beside[i] ?? "")),
+        ...ls.slice(4),
+      ]);
+      const out = await runAo(["save", file, ...(track ? ["--track"] : [])], {});
+      expect(out.text).not.toMatch(/Not saved|Not written|An empty line/u);
+      expect(out.exit).toBe(0);
+      const [made] = tables(file);
+      expect(grid(made ?? "")).toEqual(["4000", "4000"]);
+      expect(made).not.toMatch(/w:val="single"/u);
+      expect(made).toMatch(/Bottes/u);
+      expect(out.text).toContain("it took from its ⟦table⟧ line: no lines · widths 200 pt, 200 pt");
+    });
+  }
+
+  it("is the new table's line after an old table and an empty line, its widths taken", async () => {
+    const old = ["| Day | Start |", "| Monday | Dawn |"];
+    const { file } = await savedNew([...old, "", "Sign the book.", "Ask at the gate."], false);
+    editBody(file, (ls) => {
+      const at = ls.findIndex((l) => l.includes("Sign the book."));
+      const beside = ["Signez le livre.", "Demandez à la grille."];
+      const rows = ls.slice(at, at + 2).map((l, i) => besideIt(l, beside[i] ?? ""));
+      return [...ls.slice(0, at), "", LOOK, ...rows, ...ls.slice(at + 2)];
+    });
+    const out = await runAo(["save", file], {});
+    expect(out.text).not.toMatch(/Not saved|Not written|its columns equal/u);
+    expect(out.exit).toBe(0);
+    const [first, made] = tables(file);
+    expect(first).toMatch(/Monday/u);
+    expect(grid(made ?? "")).toEqual(["4000", "4000"]);
+    expect(made).not.toMatch(/w:val="single"/u);
+    expect(out.text).toContain("it took from its ⟦table⟧ line: no lines · widths 200 pt, 200 pt");
   });
 });
