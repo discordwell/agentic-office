@@ -30,7 +30,7 @@ export { xlsxGuide } from "./guide.ts";
 export { newLineFormula, writtenAgain } from "./inserted.ts";
 export { keptAt } from "./kept-at.ts";
 export { keyed, newLinesOf } from "./new-lines.ts";
-export { lateLooks } from "./new-looks.ts";
+export { lateLooks, lookPlace } from "./new-looks.ts";
 export { lineOp, opNamed } from "./line-ops.ts";
 export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
 export { parseSheet, type Parsed } from "./parse.ts";

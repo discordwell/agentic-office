@@ -1,6 +1,12 @@
 // A workbook save's receipt lines for the lines it wrote, each in the folder's words and grouped by its file and line,
 // and for the lines it did not write, each with its whole reason.
-import { whyNot, type From, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import {
+  lookPlace,
+  whyNot,
+  type From,
+  type Problem,
+  type SheetEdit,
+} from "@agentic-office/service/ao/xlsx";
 import { columnLetters } from "@agentic-office/types";
 import type { Sent } from "./send.ts";
 
@@ -49,8 +55,8 @@ const lines = (n: number, axis: "rows" | "cols"): string =>
 export function writtenLines(edits: readonly SheetEdit[]): string[] {
   const byLine = new Map<string, string[]>();
   for (const e of edits) {
-    const key = `${where(e.from)}`;
-    byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e)]);
+    const key = where(e.from);
+    byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e) + lookPlace(e, edits)]);
   }
   // A line two edits wrote, a new sheet and its view, says its words once.
   const lines = [...byLine].map(([at, xs]) => `- ${at}: ${[...new Set(xs)].join("; ")}`);

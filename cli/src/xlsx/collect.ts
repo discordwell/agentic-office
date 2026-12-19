@@ -82,7 +82,10 @@ export function collectEdits(
       why: `no sheet ${name}: add its line \`${name}\` to book.md to make it`,
     });
   return {
-    edits: lateLooks(edits.filter((e) => e.kind === "tab" || !orphans.has(e.sheet))),
+    edits: lateLooks(
+      edits.filter((e) => e.kind === "tab" || !orphans.has(e.sheet)),
+      layout.model,
+    ),
     problems,
     notes,
   };

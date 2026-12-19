@@ -15,7 +15,7 @@ interface Reach {
  * A sheet's used rows and columns once the save's own cells and fills are in, which its looks follow; with the lines
  * its inserts add, for looks that go after them.
  */
-function reachOf(
+export function reachOf(
   model: WorkbookModel,
   sheet: string,
   edits: readonly SheetEdit[],
