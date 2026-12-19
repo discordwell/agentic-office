@@ -24,6 +24,8 @@ interface After {
   readonly written: boolean;
   /** By grid place: the cell continues the merge of the cell above it once the save is written. */
   readonly self: (k: number) => boolean;
+  /** By grid place: the core restarts the merge the cell continued in it, since the save deletes its first row. */
+  readonly restarts: (k: number) => boolean;
 }
 
 type Merge = NonNullable<CellSet["merge"]>;
@@ -51,6 +53,26 @@ function baseBelow(rows: readonly Entry[], i: number, base: readonly BaseEntry[]
   return (base[k]?.line as RowLine | undefined) ?? null;
 }
 
+/**
+ * Whether base row `at`'s cell at grid place `k` continued a merge whose first cell is in a row the save deletes, as
+ * is each row between: the core restarts the merge in it (core/ops/table-drops.ts restarts), so the row now above it
+ * starts none. `kept`: the base rows the save keeps.
+ */
+function restarted(
+  base: readonly BaseEntry[],
+  at: number,
+  k: number,
+  kept: ReadonlySet<AnchorId>,
+): boolean {
+  if (!above(base[at]?.line as RowLine | undefined, k)) return false;
+  for (let j = at - 1; j >= 0; j--) {
+    const b = base[j] as BaseEntry;
+    if (kept.has(b.anchor)) return false;
+    if (!above(b.line as RowLine, k)) return true;
+  }
+  return false;
+}
+
 /** The merge's first cell after a row that is not merged into the cell above: its fill, and what changed. */
 function topOf(r: After, k: number, before: Top | null): Top {
   const was = above(r.was, k);
@@ -76,7 +98,8 @@ function column(rows: readonly After[], k: number, asks: Map<number, CellSet[]>)
     const lead = top;
     if (!self) top = r.block === null ? null : topOf(r, k, lead);
     if (cell === undefined || !r.written) return;
-    const merge = mergeOf(self, rows[i + 1]?.self(k) === true);
+    const next = rows[i + 1];
+    const merge = mergeOf(self, next?.self(k) === true && !next.restarts(k));
     const ask: { -readonly [K in keyof CellSet]: CellSet[K] } = { anchor: cell.anchor };
     if (merge !== mergeOf(was, above(r.below, k))) ask.merge = merge;
     if (!self && top?.refill === true) ask.fill = top.fill;
@@ -131,6 +154,7 @@ export function cellLooks(
   held: ReadonlySet<Entry>,
 ): Extract<FolderChange, { c: "format" }> | null {
   const baseAt = new Map(base.map((b, k) => [b.anchor, k]));
+  const kept = new Set(rows.flatMap((e) => (e.base === null ? [] : [e.base.anchor])));
   const after: After[] = rows.map((e, i) => {
     const k = e.base === null ? -1 : (baseAt.get(e.base.anchor) ?? -1);
     const was = (e.base?.line as RowLine | undefined) ?? null;
@@ -145,6 +169,7 @@ export function cellLooks(
       below: k < 0 ? null : ((base[k + 1]?.line as RowLine | undefined) ?? null),
       written,
       self: (p: number) => (e.base === null ? above(below, p) : above(line, p)),
+      restarts: (p: number) => k >= 0 && restarted(base, k, p, kept),
     };
   });
   const width = Math.max(0, ...after.map((r) => r.line.cells.length));
