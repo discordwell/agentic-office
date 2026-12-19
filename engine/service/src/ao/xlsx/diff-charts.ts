@@ -164,7 +164,7 @@ export function chartsEdits(
         kind: "chart",
         sheet: l.sheet,
         item: { delete: l.n, expect: expectOf(l) },
-        from: { file: PATH, lines: [l.line], before: l.text, after: "" },
+        from: { file: PATH, lines: [l.line], before: l.text, after: "", gone: true },
       });
   return { edits, problems };
 }

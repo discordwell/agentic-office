@@ -17,6 +17,8 @@ export interface From {
   /** What the line held at the layout, and what it holds now, as the receipt names a change. */
   readonly before: string;
   readonly after: string;
+  /** No line of the file holds it now: `lines` are the layout's, which name other lines of the file. */
+  readonly gone?: true;
 }
 
 /**

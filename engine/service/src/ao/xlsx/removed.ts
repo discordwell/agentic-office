@@ -85,7 +85,7 @@ export function removed(c: Ctx): void {
   );
   const deleted = new Set([...rows.map((e) => e.row), ...byLine]);
   for (const e of gone) {
-    const from = { file: c.path, lines: [e.line], before: lineText(e), after: "" };
+    const from = { file: c.path, lines: [e.line], before: lineText(e), after: "", gone: true } as const;
     if (e.kind === "cell" && e.text !== "")
       c.edits.push({
         kind: "set",
@@ -131,6 +131,7 @@ export function removed(c: Ctx): void {
         lines: run.map((e) => e.line),
         before: run.map((e) => `${e.row} | ${e.cells.join(" | ")}`).join("\n"),
         after: "",
+        gone: true,
       },
     });
 }

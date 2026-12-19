@@ -298,7 +298,7 @@ export function looksEdits(
         kind: "look",
         sheet: l.sheet,
         target: { range: l.range, ...props },
-        from: { file: PATH, lines: [l.line], before: l.words.join(" · "), after: "" },
+        from: { file: PATH, lines: [l.line], before: l.words.join(" · "), after: "", gone: true },
       });
   }
   return { edits: [...clears, ...edits], problems };

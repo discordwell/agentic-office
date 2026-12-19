@@ -117,4 +117,16 @@ describe("a line a save keeps after its inserts and deletes", () => {
     await runAo(["save", file], NO_RENDERER);
     expect(saved(file, ["A4", "B4", "C4"])).toEqual(["Taper", "20", "=B4+5 → 25"]);
   });
+
+  it("keeps a refused line that empties a cell, beside a line the save writes", async () => {
+    const file = await book();
+    const format = join(`${file}.ao`, "format.md");
+    writeFileSync(format, `${readFileSync(format, "utf8")}## Sheet1\nA1:C4: table Bins\n`);
+    expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
+    edit(file, (t) => t.replace("1 | Name | Qty |", "1 | Name |  |").replace("| Wick | 10 |", "| Wick | 12 |"));
+    const text = (await runAo(["save", file], NO_RENDERER)).text;
+    expect(text).toMatch(/B1 Qty → \(empty\): not written, since Sheet1!B1 belongs to Bins \(table header\)/u);
+    expect(saved(file, ["B1", "B2"])).toEqual(["Qty", "12"]);
+    expect(readFileSync(sheetPath(file), "utf8")).toContain("\n1 | Name |  | Figure\n");
+  });
 });
