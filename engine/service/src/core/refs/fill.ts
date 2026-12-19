@@ -42,7 +42,10 @@ export interface Block {
   readonly cell: (at: CellAt) => CellAt | null;
   /** The insert's own formula text, shifted by the batch, for a new column. */
   readonly formula: string | null;
-  /** Where the batch deletes the row above: by column, the formula of the cells around then (between.ts aroundOf). */
+  /**
+   * Where the batch deletes the row above or the row below: by column, the formula of the cells around then (between.ts
+   * aroundOf).
+   */
   readonly around: ReadonlyMap<number, string> | null;
 }
 

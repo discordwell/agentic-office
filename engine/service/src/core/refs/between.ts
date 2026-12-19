@@ -6,7 +6,8 @@
 // block; with classes off nothing comes from the row above. A column whose two neighbours hold different formulas,
 // or a formula and a value, is left empty and named, so the reader decides. A cell the region already fills, or the
 // insert's values name, is neither. The cells around are those the insert put the rows between: where the same batch
-// deletes the row above, the formula they held then, moved as the batch moves the cells it reads (`aroundOf`).
+// deletes the row above or the row below, the formula they held then, moved as the batch moves the cells it reads
+// (`aroundOf`).
 import type { CellModel, SheetModel } from "../sml/index.ts";
 import type { CellAt, OpId, XfIndex } from "@agentic-office/types";
 import { shownFormula, translateFormula } from "../formula/index.ts";
@@ -81,17 +82,21 @@ export interface Source {
 
 /**
  * Of a rows insert of `delta` rows at row `at`, as the batch has just made them: each column whose cells right above
- * and below hold one formula's form, with that formula as the first new row's cell would hold it.
+ * and below hold one formula's form, with that formula as the first new row's cell would hold it. Where the batch
+ * has just deleted the rows below, `gone` is the sheet before that delete, whose row `at` was the row below.
  */
 export function aroundOf(
   sheet: SheetModel,
   at: number,
   delta: number,
+  gone: SheetModel | null,
 ): ReadonlyMap<number, string> {
   const out = new Map<number, string>();
   if (at < 2) return out;
+  const below = (col: number): CellModel | undefined =>
+    gone === null ? sheet.cells.get(at + delta, col) : gone.cells.get(at, col);
   for (const up of sheet.cells.row(at - 1)) {
-    const [fa, fz] = [formulaOf(up), formulaOf(sheet.cells.get(at + delta, up.at.col))];
+    const [fa, fz] = [formulaOf(up), formulaOf(below(up.at.col))];
     if (fa == null || fz == null || fa.relative !== fz.relative) continue;
     const text = translateFormula(fa.stored, up.at, { row: at, col: up.at.col })?.text;
     if (text !== undefined) out.set(up.at.col, text);

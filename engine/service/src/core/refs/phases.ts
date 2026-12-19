@@ -8,7 +8,7 @@ import type { SheetOpsContext, SheetDraft, SheetOpsOutcome } from "../sheet-ops/
 import type { CellWrite, LineWrite, PlanContext } from "../sheet-ops/context.ts";
 import { StringTable, StyleWriter, writeCells, type CellChange } from "../sheet-write/index.ts";
 import { lineLooksEdits } from "../sheet-write/line-looks.ts";
-import type { WorkbookModel } from "../sml/index.ts";
+import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { aroundOf, type Between } from "./between.ts";
 import { newLineCells, planPayload, type Block, type NewCell } from "./fill.ts";
 import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
@@ -43,6 +43,8 @@ export interface Done {
   readonly fact: StructureFact;
   /** A rows insert's: by column, the formula its new rows take from the cells around them as it made them. */
   readonly around: ReadonlyMap<number, string>;
+  /** A rows insert's: the batch deleted the rows right below them just before, so those took no part in `around`. */
+  readonly belowGone: boolean;
 }
 
 export interface Phase4 {
@@ -51,12 +53,16 @@ export interface Phase4 {
   readonly notes: SheetReceiptNote[];
 }
 
-/** The guards of one change that read the draft, then the change itself. */
+/**
+ * The guards of one change that read the draft, then the change itself. `gone` is the sheet before the batch deleted
+ * the rows right below a rows insert, the change just before it.
+ */
 function one(
   book: HolderBook,
   p: Planned,
   ctx: SheetOpsContext,
   notes: SheetReceiptNote[],
+  gone: SheetModel | null,
 ): { book: HolderBook; done: Done } | RefusalReason {
   const sheet = lineSheet(book.model, p.change);
   if ("code" in sheet) return sheet;
@@ -90,7 +96,8 @@ function one(
       edits: s.edits,
       landing,
       fact: structureFact(sheet, c, s.rewritten, landing?.region ?? null, facts),
-      around: rows ? aroundOf(after, c.at, c.delta) : new Map(),
+      around: rows ? aroundOf(after, c.at, c.delta, gone) : new Map(),
+      belowGone: rows && gone !== null,
     },
   };
 }
@@ -103,13 +110,25 @@ export function phase4(
   let book: HolderBook = draft;
   const done: Done[] = [];
   const notes: SheetReceiptNote[] = [];
+  let was: HolderBook = draft;
   for (const p of planned) {
-    const r = one(book, p, ctx, notes);
+    const r = one(book, p, ctx, notes, goneBelow(was, done.at(-1), p));
     if ("code" in r) return refused(r, p.change.index);
-    book = r.book;
+    [was, book] = [book, r.book];
     done.push(r.done);
   }
   return { book, done, notes };
+}
+
+/**
+ * Of a rows insert, the sheet in `was`, the book before the change just made, when that change deleted the rows
+ * right below it: plan.ts puts a delete before an insert at the same line. Null when no such delete came just before.
+ */
+function goneBelow(was: HolderBook, last: Done | undefined, p: Planned): SheetModel | null {
+  const [c, d] = [p.change, last?.change];
+  if (p.insert === null || c.axis !== "row" || d === undefined) return null;
+  if (d.sheet !== c.sheet || d.axis !== "row" || d.delta >= 0 || d.at !== c.at) return null;
+  return was.model.sheets.find((x) => x.key === c.sheet) ?? null;
 }
 
 /** The insert's own formula for a new column, as the agent wrote it in base, through each later change. */
@@ -174,8 +193,9 @@ export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
         place: (n) => lineThrough(n, ins.sheet, cross, changes.slice(k)),
         cell: (at) => cellThrough(at, changes.slice(k)),
         formula: columnFormula(book, insert, changes.slice(k)),
-        // The batch deletes the row above: the cells around them are those the insert put them between.
-        around: ins.at > 1 && before === null ? aroundThrough(book, d, later) : null,
+        // The batch deletes the row above or the row below: the cells around them are those the insert put them
+        // between.
+        around: ins.at > 1 && (before === null || d.belowGone) ? aroundThrough(book, d, later) : null,
       },
     ];
   });
