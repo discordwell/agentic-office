@@ -1,11 +1,13 @@
 // The line arithmetic every holder shares. An insert moves every line at or past it and grows a span that crosses
-// it; a span that ends just above it stays, unless rule 6 grows a span of exactly a region's data rows. A delete
+// it; a span that ends just above it stays, and one that starts at it moves, unless rule 6 grows a span of exactly a
+// region's data rows, the insert right after them or right under its header, at the first of them. A delete
 // shrinks a span that keeps some of its lines and leaves null for one that keeps none. A span over the whole axis, a
 // whole column under a row change, never moves.
 import { MAX_COLS, MAX_ROWS, type Area } from "@agentic-office/types";
 import type { LineChange } from "../formula/index.ts";
 
-/** Rule 6: an insert right after the data rows first..last grows every span of exactly those rows. */
+/** Rule 6: an insert right after the data rows first..last, or at the first under a header, grows every span of
+ * exactly those rows. */
 export interface Grow {
   readonly first: number;
   readonly last: number;
@@ -24,14 +26,21 @@ export function isDeleted(c: LineChange, line: number): boolean {
   return c.delta < 0 && line >= c.at && line < c.at - c.delta;
 }
 
+/** Whether rule 6 grows the span a..b of the line before the change: "end" for an insert right after it, "top" for
+ * one at its first line. */
+export function grownBy(a: number, b: number, c: Change): "end" | "top" | null {
+  if (c.grow === null || c.delta <= 0 || a !== c.grow.first || b !== c.grow.last) return null;
+  return c.at === b + 1 ? "end" : c.at === a ? "top" : null;
+}
+
 /** A span of lines after the change, or null when a delete takes every line of it. */
 export function shiftSpan(a: number, b: number, c: Change): readonly [number, number] | null {
   const max = maxOf(c);
   if (a === 1 && b === max) return [a, b];
   if (c.delta > 0) {
-    const grows = c.grow !== null && a === c.grow.first && b === c.grow.last && c.at === b + 1;
-    const na = a >= c.at ? a + c.delta : a;
-    return na > max ? null : [na, Math.min(max, b >= c.at || grows ? b + c.delta : b)];
+    const grows = grownBy(a, b, c);
+    const na = a >= c.at && grows !== "top" ? a + c.delta : a;
+    return na > max ? null : [na, Math.min(max, b >= c.at || grows !== null ? b + c.delta : b)];
   }
   const n = -c.delta;
   const end = c.at + n - 1;

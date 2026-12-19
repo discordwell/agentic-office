@@ -1,6 +1,6 @@
 // What an insert finds in the base: the detected region or Excel table whose data rows it lands in, and whether it
-// lands right after the last of them, where rule 6 grows every span of exactly those rows, a table with no totals row
-// among them (parts/tables.ts). Rows inserted right above a row that totals the rows above it, a section's subtotal
+// lands right after the last of them, or right under its header at the first, where rule 6 grows every span of exactly
+// those rows, a table with no totals row among them (parts/tables.ts). Rows inserted right above a row that totals the rows above it, a section's subtotal
 // inside a region as much as the region's own total row, join those rows: rule 6 grows every span of exactly them.
 // Rule 6 runs only on a region of high confidence; for one of low confidence the receipt notes range_not_widened with
 // the call that widens each formula.
@@ -27,9 +27,10 @@ function joined(r: Region, ins: InsertLines): boolean {
   const table = r.source === "excel_table";
   if (ins.axis === "cols")
     return ins.before > r.range.left && ins.before <= r.range.right + (table ? 0 : 1);
-  // A table joins from just below its own first row: a headerless table's first row is a data row, and an insert there
-  // moves the table rather than joining it.
-  return ins.before > (table ? r.range.top : r.data.first) && ins.before <= r.data.last + 1;
+  // A table joins from just below its own first row, a region from just below its header: a headerless one's first
+  // row is a data row, and an insert there moves the region rather than joining it.
+  const top = table ? r.range.top : r.headerRow === null ? r.data.first : r.data.first - 1;
+  return ins.before > top && ins.before <= r.data.last + 1;
 }
 
 /**
@@ -50,6 +51,10 @@ export function totalAbove(sheet: SheetModel, row: number): Grow | null {
   return null;
 }
 
+/** Whether rows inserted at a region's first data row go right under its header, its first data rows now. */
+export const topOf = (r: Region, ins: InsertLines): boolean =>
+  ins.axis === "rows" && r.headerRow !== null && ins.before === r.data.first;
+
 /** The region an insert joins, or null: outside every region, or arm wb-noclass, a plain insert. */
 export function landingOf(
   model: WorkbookModel,
@@ -61,7 +66,7 @@ export function landingOf(
   const region = regionsOf(sheet, model).find((r) => joined(r, ins));
   if (region === undefined) return null;
   const end = ins.axis === "rows" && ins.before === region.data.last + 1;
-  const data = end ? { first: region.data.first, last: region.data.last } : null;
+  const data = end || topOf(region, ins) ? { first: region.data.first, last: region.data.last } : null;
   const span = (ins.axis === "rows" ? totalAbove(sheet, ins.before) : null) ?? data;
   const high = region.confidence === "high";
   return { region, grow: high ? span : null, notWidened: high ? null : span };

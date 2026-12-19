@@ -24,6 +24,7 @@ import { addressAt, type CellWrite, type PlanContext } from "../sheet-ops/contex
 import { planSet } from "../sheet-ops/set.ts";
 import { between, newAt, oneFormAround, type Between, type Source } from "./between.ts";
 import { invalid } from "./guards.ts";
+import { topOf } from "./widen.ts";
 import type { HolderBook } from "./types.ts";
 
 /** An insert's new lines, in the coordinates the whole batch leaves. */
@@ -199,7 +200,11 @@ function filled(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
       const text = fillText(book, b, p, row);
       if (text === undefined) continue;
       const at = { sheet: sheet.key, row, col };
-      const xf = out.get(newAt(at))?.xf ?? heldXf(sheet, b, col) ?? p.dominantXf;
+      // Under the header, the row above holds no data row's look: the first data row's, right below, is the one.
+      const held = topOf(b.region, b.insert)
+        ? sheet.cells.get(b.last + 1, col)?.xf
+        : heldXf(sheet, b, col);
+      const xf = out.get(newAt(at))?.xf ?? held ?? p.dominantXf;
       const content = { kind: "formula", stored: text } as const;
       out.set(newAt(at), {
         op: b.op,

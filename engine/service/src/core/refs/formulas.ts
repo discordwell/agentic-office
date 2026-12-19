@@ -1,6 +1,6 @@
 // A formula through one line change, as every holder rewrites one: the formula shifter, or the anchored rule for a
 // rule's formula, then rule 6's growth of each reference whose rows are exactly a region's data rows. Growth reads the
-// shifted text, where those rows have not moved, since the insert lies after them.
+// shifted text: those rows have not moved for an insert after them, and have moved down by it for one at the first.
 import type { Area, SheetKey } from "@agentic-office/types";
 import {
   printWith,
@@ -16,7 +16,7 @@ import {
   type Target,
 } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
-import type { Change } from "./span.ts";
+import { grownBy, type Change } from "./span.ts";
 
 export type FormulaShift =
   | {
@@ -61,6 +61,10 @@ function grownRows(a: Corner, b: Corner, c: Change): readonly [Corner, Corner] |
   const g = c.grow;
   if (g === null) return null;
   const [lo, hi] = a.n <= b.n ? [a, b] : [b, a];
+  if (grownBy(lo.n - c.delta, hi.n - c.delta, c) === "top") {
+    const back: Corner = { n: lo.n - c.delta, abs: lo.abs };
+    return a.n <= b.n ? [back, b] : [a, back];
+  }
   if (lo.n !== g.first || hi.n !== g.last) return null;
   const up: Corner = { n: hi.n + c.delta, abs: hi.abs };
   return a.n <= b.n ? [a, up] : [up, b];
