@@ -6,9 +6,10 @@
 // A hex where the class uses a slot, and draws another colour, is off_theme_color instead; a face that is neither a
 // theme font nor the class's is font_not_in_theme. A placeholder off its place class by more than K4 is place_differs;
 // a shrink-fit body drawn smaller than its class's usual scale is shrunk; a text box at the top in the title's size or
-// larger over the layout's empty title is title_in_text_box. A table whose runs state one size departs from its body's
-// class once, as a piece, and a column of figures from no class's alignment (table-looks.ts). A departure names its
-// unit by slide and path here; the projection gives it its anchor.
+// larger over the layout's empty title is title_in_text_box. A free text box or shape departs in no size: captions,
+// labels and big figures share its class, so the size most of them take is no guide to any one. A table whose runs
+// state one size departs from its body's class once, as a piece, and a column of figures from no class's alignment
+// (table-looks.ts). A departure names its unit by slide and path here; the projection gives it its anchor.
 import type { ColorRef, DeckDeparture, ThemeSlot } from "@agentic-office/contracts";
 import type { AnchorId, SlideKey } from "@agentic-office/types";
 import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
@@ -110,6 +111,7 @@ function memberDepartures(
     const want = klass.value[prop];
     if (want === undefined || look[prop] === undefined) continue;
     if ((prop === "bold" || prop === "italic") && look[prop] === true && !title) continue;
+    if (prop === "sizePt" && m.role === "text") continue;
     if (prop === "color") {
       const c = look.color;
       const k = klass.value.color;

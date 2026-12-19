@@ -163,3 +163,56 @@ describe("a ⚑ line deleted with the line it sits under", () => {
     }).toEqual({ put: false, gone: false, size: true });
   });
 });
+
+describe("a free text box", () => {
+  it("is measured against no size of the deck's big figures", async () => {
+    const figure = (n: number): string =>
+      [
+        '# slide · layout "Title Only"',
+        `title: Share ${n}`,
+        `text box · x 0.90 y 2.10 w 11.50 h 3.00 · text 110 pt: ${n}7%`,
+        "",
+      ].join("\n");
+    const file = await made("Loam.pptx", [figure(2), figure(3), figure(4)]);
+    const { receipt, now } = await saved(file, 2, (ls) => [
+      ...ls,
+      "text box · x 0.90 y 5.30 w 11.50 h 1.20 · text 20 pt: Orders sent within a week, up from 19% last spring.",
+    ]);
+    expect({
+      receipt: receipt.includes("class text is"),
+      slide: now.includes("class text is"),
+    }).toEqual({ receipt: false, slide: false });
+  });
+
+  it("left as it was gains no ⚑ when other boxes are set to one size", async () => {
+    const small = (n: number): string =>
+      [
+        '# slide · layout "Title Only"',
+        `title: Hive check ${n}`,
+        `text box · x 0.80 y 2.00 w 6.00 h 1.00 · text ${n + 8} pt: Frames looked at: ${n * 3}`,
+        `text box · x 0.80 y 6.00 w 6.00 h 0.40 · text ${n + 8} pt: From the keeper's log, week ${n}`,
+        "",
+      ].join("\n");
+    const file = await made("Hives.pptx", [
+      small(2),
+      small(3),
+      small(4),
+      small(5),
+      [
+        '# slide · layout "Title Only"',
+        "title: Next visits",
+        "text box · x 0.80 y 2.00 w 3.50 h 2.00 · text 16 pt: Hive A: a new queen in May",
+        "text box · x 4.80 y 2.00 w 3.50 h 2.00 · text 16 pt: Hive B: add a box",
+        "",
+      ].join("\n"),
+    ]);
+    const flags = (): string[] =>
+      readFileSync(slidePath(file, 6), "utf8")
+        .split("\n")
+        .filter((l) => l.trim().startsWith("⚑"));
+    const before = flags();
+    for (const n of [2, 3, 4, 5])
+      await saved(file, n, (ls) => ls.map((l) => l.replace(/ · text 1[0-3] pt/u, " · text 14 pt")));
+    expect(flags()).toEqual(before);
+  });
+});
