@@ -4,9 +4,10 @@
 // words put back in a save, then the comment turned in a save of its own, which keeps the rest of the save as ao undo
 // would not.
 import { readAside } from "../core/bring/aside.ts";
+import { readCommentWords } from "../folder/docx/render/attach.ts";
 
 const ANCHORED = /^\{([0-9a-z]{6})\}\+? ?(.*)$/u;
-const COMMENT = /^\s*↳ comment #(\S+) by (.+?)(?: on "[\s\S]*?"(?: \([^()]*\))?)?: ([\s\S]*)$/u;
+const COMMENT = /^\s*↳ (comment #[\s\S]*)$/u;
 
 const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
 
@@ -36,15 +37,16 @@ function read(files: ReadonlyMap<string, string>): {
         words.set(owner, `${words.get(owner) ?? ""} ${a[2] ?? ""}`);
         return;
       }
-      const c = COMMENT.exec(line);
-      const said = c === null ? null : readAside(c[3] ?? "");
+      const m = COMMENT.exec(line);
+      const c = m === null ? null : readCommentWords(m[1] ?? "");
+      const said = c === null ? null : readAside(c.text);
       if (owner === null || c === null || said === null) return;
       asides.set(owner, [
         ...(asides.get(owner) ?? []),
         {
           at: `${path} line ${k + 1}`,
-          n: c[1] ?? "",
-          reviewer: said.reviewer ?? c[2] ?? "",
+          n: c.n,
+          reviewer: said.reviewer ?? c.author,
           deleted: said.said.deleted,
           inserted: said.said.inserted,
         },
