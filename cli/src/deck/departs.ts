@@ -18,7 +18,14 @@ import {
   type PieceModel,
   type TextBody,
 } from "@agentic-office/service/core/pml";
-import { cellFacts, chartLookOf, runFacts, type ChartLook } from "@agentic-office/service/ao/deck";
+import {
+  cellFacts,
+  chartLookOf,
+  runFacts,
+  type ChartLook,
+  type FolderDeck,
+  type FolderPiece,
+} from "@agentic-office/service/ao/deck";
 import { emptyBands } from "./bands.ts";
 import { colorFacts, type BehindCtx } from "./behind.ts";
 import { drawnFacts, slideFit } from "./drawn.ts";
@@ -162,7 +169,7 @@ export function inksOf(doc: OpenDocument): (part: string) => Columns | null {
 
 /** The projection with each piece's departures added to its facts, and deck.md's lines of the deck's own. */
 export interface Departed {
-  readonly x: DeckProjection;
+  readonly x: FolderDeck;
   /** The text's languages and where, and the words' usual colours, which lines name only where they differ. */
   readonly deckLines: readonly string[];
   /** Each slide's bands of its content area with no ink, by its anchor (bands.ts). */
@@ -285,15 +292,18 @@ export function withDepartures(
     pairs.flatMap(([v, m]) => (lone.has(m) ? [[v, lone.get(m)] as const] : [])),
   );
   // The alt title, a chart's look and words left alone are ao's: the projection the typed tools read has no field for
-  // them (render.ts).
-  const grown = (v: PieceView): PieceView => ({
-    ...v,
-    facts: [...withStyle(v.facts, styles.get(v)), ...(facts.get(v) ?? [])],
-    children: v.children.map(grown),
-    ...(titles.has(v) ? { altTitle: titles.get(v) } : {}),
-    ...(looks.has(v) ? { chartLook: looks.get(v) } : {}),
-    ...(loneBy.has(v) ? { loneWords: loneBy.get(v) } : {}),
-  });
+  // them, a FolderPiece has (render.ts).
+  const grown = (v: PieceView): FolderPiece => {
+    const [title, look, lone] = [titles.get(v), looks.get(v), loneBy.get(v)];
+    return {
+      ...v,
+      facts: [...withStyle(v.facts, styles.get(v)), ...(facts.get(v) ?? [])],
+      children: v.children.map(grown),
+      ...(title === undefined ? {} : { altTitle: title }),
+      ...(look === undefined ? {} : { chartLook: look }),
+      ...(lone === undefined ? {} : { loneWords: lone }),
+    };
+  };
   const deckLines = [
     languagesLine(deck.model, xml),
     ...(usual === null

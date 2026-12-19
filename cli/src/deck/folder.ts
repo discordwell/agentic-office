@@ -4,13 +4,14 @@
 // so a save parses the base's text and the agent's alike and compares the two.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { DeckProjection, PieceView } from "@agentic-office/contracts";
+import type { PieceView } from "@agentic-office/contracts";
 import {
   deckText,
   FOOTER_KEY,
   slidePath,
   slideText,
   themeText,
+  type FolderDeck,
   type Known,
 } from "@agentic-office/service/ao/deck";
 import { z } from "zod";
@@ -126,7 +127,7 @@ function deckWith(text: string, lines: readonly string[]): string {
   return end < 0 ? text : `${text.slice(0, end + 1)}${lines.join("\n")}\n${text.slice(end + 1)}`;
 }
 
-export function layoutOf(version: string, x: DeckProjection, laid: LaidWith): Layout {
+export function layoutOf(version: string, x: FolderDeck, laid: LaidWith): Layout {
   const of = x.slides.length;
   const w: Walked = { pieces: [], names: [], bullets: [] };
   for (const s of x.slides) {

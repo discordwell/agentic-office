@@ -5,6 +5,7 @@
 import type {
   ChartView,
   DeckFlag,
+  DeckProjection,
   ParagraphView,
   PieceView,
   SlideView,
@@ -12,6 +13,28 @@ import type {
 import { aboveZero, boxText, flagText, pastPlaceText } from "@agentic-office/contracts/deck-view";
 import type { ChartLook } from "./chart-look.ts";
 import { AXIS_KEY, EMPTY_POINT, FORMAT_KEY, SIZES_KEY } from "./parse-line.ts";
+
+/** A piece as its folder file shows it: the projection's view and what ao's read of the file adds to it (departs.ts). */
+export interface FolderPiece extends PieceView {
+  /** The alt text's title (p:cNvPr title): a screen reader may speak it, and a translated deck kept one in the old language, unseen. */
+  readonly altTitle?: string;
+  /** A chart's text sizes and series colours. */
+  readonly chartLook?: ChartLook;
+  /** The ⚑ lines of words a box a save made or narrowed leaves alone on a line (lone-words.ts). */
+  readonly loneWords?: readonly string[];
+  readonly children: readonly FolderPiece[];
+}
+
+/** A slide as its folder file shows it, with its own ⚑ lines (titleless.ts): a title it lacks. */
+export interface FolderSlide extends SlideView {
+  readonly pieces: readonly FolderPiece[];
+  readonly slideFlags?: readonly string[];
+}
+
+/** The projection as the folder lays it out. */
+export interface FolderDeck extends DeckProjection {
+  readonly slides: readonly FolderSlide[];
+}
 
 export const inch = (e: number): string => (e / 914_400).toFixed(2);
 const pad = (depth: number): string => "  ".repeat(depth);
@@ -41,13 +64,6 @@ export function ownWords(p: PieceView): string | null {
   const emptyText = p.placeholder !== null && p.file.element === "sp" && p.units.length === 0;
   return emptyText && p.table === null && p.chart === null && p.children.length === 0 ? "" : null;
 }
-
-/**
- * The alt text's title (p:cNvPr title) where the piece has one, which ao's read of the file adds to the view
- * (departs.ts): a screen reader may speak it, and a translated deck kept one in the old language, unseen.
- */
-const altTitleOf = (p: PieceView): string | null =>
-  "altTitle" in p && typeof p.altTitle === "string" && p.altTitle !== "" ? p.altTitle : null;
 
 /** Pieces whose alt text a reader of the slide needs: pictures, tables, charts and groups. */
 export const wantsAlt = (p: PieceView): boolean =>
@@ -136,21 +152,6 @@ const listed = (xs: readonly string[]): string => xs.map(oneLine).join(" · ");
 const values = (xs: readonly string[]): string =>
   xs.map((v) => (v === "" ? EMPTY_POINT : oneLine(v))).join(" · ");
 
-const isChartLook = (x: unknown): x is ChartLook =>
-  typeof x === "object" && x !== null && "sizes" in x && "colours" in x && "format" in x;
-
-/** A chart's text sizes and series colours, which ao's read of the file adds to the view (departs.ts). */
-function chartLookIn(p: PieceView): ChartLook | null {
-  const x: unknown = "chartLook" in p ? p.chartLook : null;
-  return isChartLook(x) ? x : null;
-}
-
-/** The ⚑ lines of words a box a save made or narrowed leaves alone on a line, which ao's save adds (lone-words.ts). */
-function loneIn(p: PieceView): readonly string[] {
-  const x: unknown = "loneWords" in p ? p.loneWords : null;
-  return Array.isArray(x) ? x.filter((l): l is string => typeof l === "string") : [];
-}
-
 /** A chart's words and values, each on a line the save can read back, and its look's lines where ao read it. */
 export function chartLines(c: ChartView, depth: number, look: ChartLook | null = null): string[] {
   const inner = pad(depth);
@@ -194,21 +195,21 @@ function rowLines(p: PieceView, depth: number): string[] {
 
 /** A piece's line, then its words, rows, chart, alt, flags and members, each two spaces in. */
 export function pieceLines(
-  p: PieceView,
+  p: FolderPiece,
   depth: number,
   pieces: ReadonlyMap<string, PieceView>,
 ): string[] {
   const own = ownWords(p) !== null;
   const fit = fitFlag(p);
-  const title = altTitleOf(p);
+  const title = p.altTitle ?? null;
   return [
     `${pad(depth)}${pieceHead(p)}`,
     ...(fit === null ? [] : [`${pad(depth + 1)}${fit}`]),
     ...p.flags
       .filter((f) => p.fit === null || (f.flag !== "overflows" && f.flag !== "may_overflow"))
       .map((f) => `${pad(depth + 1)}${flagLine(f, pieces)}`),
-    ...loneIn(p).map((l) => `${pad(depth + 1)}${l}`),
-    ...(p.chart === null ? [] : chartLines(p.chart, depth + 1, chartLookIn(p))),
+    ...(p.loneWords ?? []).map((l) => `${pad(depth + 1)}${l}`),
+    ...(p.chart === null ? [] : chartLines(p.chart, depth + 1, p.chartLook ?? null)),
     ...(own
       ? []
       : p.units.flatMap((u) => u.paragraphs.flatMap((x) => paragraphLines(x, depth + 1, pieces)))),
@@ -240,18 +241,12 @@ export function slideHeadLine(s: SlideView): string {
   ].join(" · ");
 }
 
-/** The ⚑ lines of the slide itself, which ao's read of the file adds to the view (titleless.ts): a title it lacks. */
-function slideFlagsIn(s: SlideView): readonly string[] {
-  const x: unknown = "slideFlags" in s ? s.slideFlags : null;
-  return Array.isArray(x) ? x.filter((l): l is string => typeof l === "string") : [];
-}
-
 /** The slide's file text. */
-export function slideText(s: SlideView): string {
+export function slideText(s: FolderSlide): string {
   const pieces = piecesByAnchor(s.pieces);
   return `${[
     slideHeadLine(s),
-    ...slideFlagsIn(s).map((l) => `${pad(1)}${l}`),
+    ...(s.slideFlags ?? []).map((l) => `${pad(1)}${l}`),
     ...s.pieces.flatMap((p) => pieceLines(p, 0, pieces)),
     `notes {${s.notes.anchor}}:`,
     ...s.notes.paragraphs.flatMap((x) => paragraphLines(x, 1, pieces)),
