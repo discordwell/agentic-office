@@ -5,7 +5,7 @@
 // every word a target sets but those its line states with it; a cell's `plain` line removed gives the cell the look
 // of the whole column or row it is in, as a cell with no line of its own reads.
 import type { FormatTargetInput } from "@agentic-office/contracts";
-import { parseA1, type Area } from "@agentic-office/types";
+import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 import { PLAIN, type LookLine, type LooksLayout } from "./looks.ts";
@@ -170,16 +170,30 @@ function minus(a: Area, r: Area): Area[] {
   ];
 }
 
-/** Whether the lines now in the file state `word` over every cell of a removed line's range. */
-function restated(l: LookLine, word: string, reads: readonly Read[]): boolean {
+/** Whether a line gives a cell a word of `word`'s kind, or a `like`, which gives a cell its whole look. */
+const gives = (r: Read, word: string): boolean =>
+  r.words.some((w) => kindOf(w) === kindOf(word) || w.startsWith("like "));
+
+/**
+ * The cells of a removed line's range that no line now in the file gives `word` or another of its kind, each look it
+ * took off them by the ranges left. A line's range changed in place keeps its look on the cells it still names.
+ */
+function leftOver(l: LookLine, reads: readonly Read[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
   const a = parseA1(l.range);
-  if (!a.ok) return false;
-  let left = [a.range];
-  for (const r of reads) {
-    const b = r.sheet === l.sheet && r.words.includes(word) ? parseA1(r.range) : null;
-    if (b?.ok === true) left = left.flatMap((x) => minus(x, b.range));
+  if (!a.ok) return out;
+  for (const word of l.words) {
+    let left = [a.range];
+    for (const r of reads) {
+      const b = r.sheet === l.sheet && gives(r, word) ? parseA1(r.range) : null;
+      if (b?.ok === true) left = left.flatMap((x) => minus(x, b.range));
+    }
+    for (const x of left) {
+      const range = formatA1(x, null);
+      out.set(range, [...(out.get(range) ?? []), word]);
+    }
   }
-  return left.length === 0;
+  return out;
 }
 
 /**
@@ -248,25 +262,6 @@ function leftWords(l: LookLine, reads: readonly Read[]): string[] {
   return words;
 }
 
-/** A look line gone from the file whose words a line over a larger range now holds was replaced, not removed. */
-function replaced(l: LookLine, reads: readonly Read[]): boolean {
-  const a = parseA1(l.range);
-  return (
-    a.ok &&
-    reads.some((r) => {
-      const b = r.sheet === l.sheet ? parseA1(r.range) : null;
-      return (
-        b?.ok === true &&
-        a.range.top >= b.range.top &&
-        a.range.bottom <= b.range.bottom &&
-        a.range.left >= b.range.left &&
-        a.range.right <= b.range.right &&
-        l.words.every((w) => r.words.includes(w))
-      );
-    })
-  );
-}
-
 export function looksEdits(
   base: LooksLayout,
   text: string,
@@ -301,24 +296,32 @@ export function looksEdits(
       from: { file: PATH, lines: r.lines, before: was.join(" · "), after: r.words.join(" · ") },
     });
   }
-  // A look line removed clears its look from its range; a narrower line on part of it sets that part again after.
+  // A look line removed clears its look from the cells no line in the file gives it now, in calls before the rest.
   const clears: SheetEdit[] = [];
   for (const [key, l] of base.lines) {
-    if (seen.has(key) || l.range === "widths" || replaced(l, reads)) continue;
-    const text = `${l.range}: ${l.words.join(" · ")}`;
-    const words = leftWords(l, reads);
-    const gone: Read = { sheet: l.sheet, line: l.line, lines: [l.line], range: l.range, words, text };
-    // A shown word that the file's lines state again over the whole range is kept, not taken off.
-    const removed = l.words.filter((w) => !SHOWN_ONLY.test(w) || !restated(l, w, reads));
-    const added = l.words.includes(PLAIN) ? wholeWords(l, reads) : [];
-    const props = wordsAsProps(gone, { added, removed }, shown, problems);
-    if (Object.keys(props).length > 0)
-      clears.push({
-        kind: "look",
-        sheet: l.sheet,
-        target: { range: l.range, ...props },
-        from: { file: PATH, lines: [l.line], before: l.words.join(" · "), after: "", gone: true },
-      });
+    if (seen.has(key) || l.range === "widths") continue;
+    for (const [range, removed] of leftOver(l, reads)) {
+      const part = { ...l, range };
+      const text = `${range}: ${removed.join(" · ")}`;
+      const words = leftWords(part, reads);
+      const gone: Read = { sheet: l.sheet, line: l.line, lines: [l.line], range, words, text };
+      const added = removed.includes(PLAIN) ? wholeWords(part, reads) : [];
+      const props = wordsAsProps(gone, { added, removed }, shown, problems);
+      if (Object.keys(props).length > 0)
+        clears.push({
+          kind: "look",
+          sheet: l.sheet,
+          target: { range, ...props },
+          // Words taken off part of the line's range name that part.
+          from: {
+            file: PATH,
+            lines: [l.line],
+            before: range === l.range ? removed.join(" · ") : text,
+            after: "",
+            gone: true,
+          },
+        });
+    }
   }
   return { edits: [...clears, ...edits], problems };
 }
