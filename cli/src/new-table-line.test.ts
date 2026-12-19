@@ -20,7 +20,12 @@ async function savedNew(lines: readonly string[], track: boolean) {
   return { file, out };
 }
 
-const table = (file: string): string => /<w:tbl>[\s\S]*?<\/w:tbl>/u.exec(mainXml(file))?.[0] ?? "";
+/** The document's first table, which each test here expects the save to have made. */
+function table(file: string): string {
+  const xml = /<w:tbl>[\s\S]*?<\/w:tbl>/u.exec(mainXml(file))?.[0];
+  expect(xml, "the document's table").toBeDefined();
+  return xml ?? "";
+}
 const ROWS = ["| Stall | Keeper |", "| Cheese | Odo Pelt |"];
 
 describe("a new table's own line above its new rows", () => {
@@ -32,6 +37,7 @@ describe("a new table's own line above its new rows", () => {
       expect(out.text).not.toMatch(/Not saved/u);
       expect(out.exit).toBe(0);
       const xml = table(file);
+      expect(xml.match(/<w:tr\b/gu)?.length).toBe(2);
       expect(xml).not.toMatch(/w:val="single"/u);
       expect(xml).not.toMatch(/<w:shd\b/u);
       expect(xml).not.toMatch(/<w:tblHeader\/>/u);
