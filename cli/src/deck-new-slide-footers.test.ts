@@ -1,6 +1,7 @@
 // A new slide's file written with a line of the slide's number, date or footer, as a saved slide's file shows them:
-// those come with the slide as its layout places them, and the answer says so, not that the layout has no such
-// placeholder; on a slide that stands, a save adds none.
+// those the slide gets come with it, and the answer says so, not that the layout has no such placeholder; the
+// starter's master turns on the slide number, and the footer once deck.md's `footer:` is set; on a slide that stands,
+// a save adds none.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -13,12 +14,16 @@ const COMES =
   "the slide's number, date and footer come with the slide, as its layout places them (the footer's words are deck.md's `footer:`): leave this line out, and once the slide is saved its own line moves one";
 
 it.each([
-  ["slide number", "slide number · x 11.53 y 6.88 w 1.20 h 0.35: ⟦slide number⟧"],
-  ["footer", "footer · x 4.42 y 6.88 w 4.50 h 0.35: Kelp rafts, spring count"],
-])("a new slide's %s line is answered as one that comes with the slide", async (_, line) => {
+  ["slide number", "slide number · x 11.53 y 6.88 w 1.20 h 0.35: ⟦slide number⟧", null],
+  ["footer", "footer · x 4.42 y 6.88 w 4.50 h 0.35: Kelp rafts, spring count", "Kelp rafts, spring count"],
+])("a new slide's %s line is answered as one that comes with the slide", async (_, line, footer) => {
   const file = written("Kelp rafts.pptx", new Uint8Array());
   rmSync(file);
   await ao("new", file);
+  if (footer !== null) {
+    const deck = join(`${file}.ao`, "deck.md");
+    writeFileSync(deck, readFileSync(deck, "utf8").replace(/^footer: .*$/mu, `footer: ${footer}`));
+  }
   writeFileSync(
     join(`${file}.ao`, "slides/01a.md"),
     ['# slide · layout "Title Only"', "title: Rafts at Lowmere", line, ""].join("\n"),
@@ -50,7 +55,7 @@ it("a slide number line on a slide that stands without one is answered as one a 
   const saved = await ao("save", file);
   expect(saved.text.split("\n").filter((l) => l.includes(": not written: "))).toEqual([
     expect.stringMatching(
-      /: not written: a slide's number, date and footer come with a new slide, as its layout places them; a save adds none to a slide that stands: leave this line out$/u,
+      /: not written: a save adds no number, date or footer to a slide that stands, whatever its layout: leave this line out$/u,
     ),
   ]);
 });

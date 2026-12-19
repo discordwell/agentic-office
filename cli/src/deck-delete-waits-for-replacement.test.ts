@@ -1,6 +1,7 @@
 // A save does not write the deletion of what a line it refuses was written to replace: a text box's lines deleted and a
 // new box or new lines of its words refused keep the old box; a title's line replaced by a line not written keeps the
-// title. A slide number's line written again without its anchor is the slide's own slide number, which stays.
+// title. A slide number's line written again without its anchor is the slide's own slide number, which stays under a
+// layout that places one and goes with a new one that places none.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -131,12 +132,12 @@ describe("a slide number's line written again without its anchor", () => {
     expect(s.exit).toBe(0);
   });
 
-  it("names the layouts that place one when the slide's new layout places none", async () => {
+  it("is told the slide's own goes with its layout when the slide's new layout places none", async () => {
     const file = await slideOn("title, content", ["content:", "  Murre nests early"]);
     unanchored(file, layoutWith(file, "title, content · [^·]* · a divider"));
     const s = await ao("save", file);
     expect(s.text).toMatch(
-      /not written: "slide number" is no placeholder of the layout "[^"]+", whose placeholders are title, content: leave this line out, or give the head a layout that places one: "/u,
+      /not written: "slide number" is no placeholder of the layout "[^"]+", whose placeholders are title, content, so the slide's own goes with the layout it leaves, and a save adds none: leave this line out$/mu,
     );
     expect(s.exit).toBe(1);
   });

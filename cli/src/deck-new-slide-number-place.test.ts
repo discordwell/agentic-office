@@ -1,6 +1,7 @@
 // A new slide's line of its slide number, on a layout that places none: the answer is that the layout has no such
-// placeholder, with the layout's own placeholders and the layouts that place one, not that a number comes with the
-// slide, since none comes; the slide is added without one.
+// placeholder, with the layout's own placeholders, not that a number comes with the slide, since none comes, nor that
+// another layout would place one, since a new layout adds none to the slide the save adds; the slide is added without
+// one.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -22,7 +23,6 @@ it("a slide number line on a new slide of a layout without one is answered as no
   rmSync(file);
   await ao("new", file);
   const cover = layoutWith(file, "kicker, title, subtitle");
-  const numbered = layoutWith(file, "title");
   writeFileSync(
     join(`${file}.ao`, "slides/01a.md"),
     [
@@ -37,7 +37,7 @@ it("a slide number line on a new slide of a layout without one is answered as no
   expect(said).toEqual([
     expect.stringMatching(
       new RegExp(
-        `^- slides/01a\\.md line 3: not written: "slide number" is no placeholder of the layout "${cover}", whose placeholders are kicker, title, subtitle: leave this line out, or give the head a layout that places one: .*"${numbered}"`,
+        `^- slides/01a\\.md line 3: not written: "slide number" is no placeholder of the layout "${cover}", whose placeholders are kicker, title, subtitle: leave this line out$`,
         "u",
       ),
     ),
