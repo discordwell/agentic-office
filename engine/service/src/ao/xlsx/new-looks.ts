@@ -1,13 +1,14 @@
 // A look line new in format.md, in a save whose sheet file inserts rows or columns, names lines as the folder laid them
 // out, as every line the folder shows does: its look goes before the inserts, so it grows with the lines inserted
 // inside its range, each taking the look of the line before it. Only along an axis where a range can name no line the
-// folder shows does it mean lines as the save leaves the sheet: rows or columns wholly inside the lines the inserts
-// add, by their new numbers or letters, as the guide says to write an inserted line, or wholly past the sheet's last
-// line. Each axis is read so on its own, and such a look goes once the inserts are made.
+// folder shows does it mean other lines: rows or columns wholly inside the lines the inserts add, by the numbers or
+// letters the sheet file writes them with right under their insert line, as the guide says, whatever the save deletes
+// or inserts above them; or lines wholly past the sheet's last, as the save leaves the sheet. Each axis is read so on
+// its own, and such a look goes once the inserts are made, its range as the save leaves the sheet.
 import { wholeAxis } from "../../core/sheet-ops/format-lines.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
-import { mapped } from "./changed.ts";
+import { anchored } from "./changed.ts";
 import { newLine, type SheetEdit } from "./edits.ts";
 import { reachOf, type Reach } from "./format-calls.ts";
 
@@ -16,14 +17,28 @@ type Axis = "rows" | "cols";
 const movesOf = (edits: readonly SheetEdit[], sheet: string): SheetEdit[] =>
   edits.filter((m) => (m.kind === "insert" || m.kind === "delete") && m.sheet === sheet);
 
-/** The lines, first and last, each insert of `axis` adds, as the save's moves leave the sheet. */
-function added(moves: readonly SheetEdit[], axis: Axis): [number, number][] {
-  return moves.flatMap((m): [number, number][] => {
+/**
+ * The lines an insert adds, by the numbers the sheet file writes them with: from the line after which they go, plus
+ * one on, however the save's other inserts and deletes move that line; and how far those moves shift them.
+ */
+interface NewLines {
+  readonly first: number;
+  readonly last: number;
+  readonly shift: number;
+}
+
+/** The lines each insert of `axis` adds; after a line the save deletes, they take its place. */
+function newLines(moves: readonly SheetEdit[], axis: Axis): NewLines[] {
+  return moves.flatMap((m): NewLines[] => {
     if (m.kind !== "insert" || m.axis !== axis) return [];
-    const at = mapped(m.after, axis, moves);
-    return at === null ? [] : [[at + 1, at + m.count]];
+    const shift = anchored(m.after, axis, moves) - m.after;
+    return [{ first: m.after + 1, last: m.after + m.count, shift }];
   });
 }
+
+/** The lines, first and last, each insert of `axis` adds, as the save's moves leave the sheet. */
+const added = (moves: readonly SheetEdit[], axis: Axis): [number, number][] =>
+  newLines(moves, axis).map((s) => [s.first + s.shift, s.last + s.shift]);
 
 /** Whether every line from `a` to `z` is one the spans hold. */
 function within(spans: readonly [number, number][], a: number, z: number): boolean {
@@ -33,26 +48,33 @@ function within(spans: readonly [number, number][], a: number, z: number): boole
   return next > z;
 }
 
-/** The axis along which a range names only lines the save's inserts add, by their new numbers or letters. */
+/** The axis along which a range names only lines the save's inserts add, as the save leaves the sheet. */
 function inserted(r: Area, moves: readonly SheetEdit[]): Axis | null {
   if (within(added(moves, "rows"), r.top, r.bottom)) return "rows";
   return within(added(moves, "cols"), r.left, r.right) ? "cols" : null;
 }
 
-/** For each axis, whether a range names its lines as the save leaves the sheet. */
-type Late = Readonly<Record<Axis, boolean>>;
-
-const NOT_LATE: Late = { rows: false, cols: false };
-
 /**
- * Each axis on its own: late when the range names only lines the save's inserts add along it, or lines wholly past the
- * sheet's last along an axis the save inserts lines on.
+ * How a range names its lines along an axis: as the folder laid them out ("laid"), as lines the save's inserts add, by
+ * the numbers the sheet file writes them with ("new"), or as lines wholly past the sheet's last, as the save leaves the
+ * sheet ("past").
  */
-function lateAxes(r: Area, moves: readonly SheetEdit[], reach: Reach): Late {
-  const [rows, cols] = [added(moves, "rows"), added(moves, "cols")];
+type Reading = "laid" | "new" | "past";
+
+type Readings = Readonly<Record<Axis, Reading>>;
+
+const LAID: Readings = { rows: "laid", cols: "laid" };
+
+/** Each axis of a range read on its own; "past" only along an axis the save inserts lines on. */
+function readings(r: Area, moves: readonly SheetEdit[], reach: Reach): Readings {
+  const along = (axis: Axis, a: number, z: number, last: number): Reading => {
+    const lines = newLines(moves, axis);
+    if (within(lines.map((s) => [s.first, s.last]), a, z)) return "new";
+    return lines.length > 0 && a > last ? "past" : "laid";
+  };
   return {
-    rows: within(rows, r.top, r.bottom) || (rows.length > 0 && r.top > reach.bottom),
-    cols: within(cols, r.left, r.right) || (cols.length > 0 && r.left > reach.right),
+    rows: along("rows", r.top, r.bottom, reach.bottom),
+    cols: along("cols", r.left, r.right, reach.right),
   };
 }
 
@@ -66,10 +88,11 @@ const newLook = (e: SheetEdit): e is Extract<SheetEdit, { kind: "look" }> =>
 
 /**
  * The save's edits, each new look line whose range can name no line the folder shows along an axis marked to go after
- * the inserts: one wholly inside the lines they add, or wholly past the sheet's last row or column with the save's own
- * cells and fills in, along an axis the save inserts lines on. Its range then names lines as the save leaves the
- * sheet: those of a late axis as written, those of the other as the folder laid them out, grown by the lines inserted
- * inside them, so a new column over the data rows reaches a row inserted among them.
+ * the inserts: one wholly inside the lines they add, by the numbers the sheet file writes them with, or wholly past the
+ * sheet's last row or column with the save's own cells and fills in, along an axis the save inserts lines on. Its range
+ * then names lines as the save leaves the sheet, each axis as it is read, so a new column over the data rows reaches
+ * a row inserted among them, and a new row is the one its cells are written on in the sheet file whatever the save
+ * deletes or inserts above it.
  */
 export function lateLooks(edits: readonly SheetEdit[], model: WorkbookModel): SheetEdit[] {
   return edits.map((e) => {
@@ -78,12 +101,12 @@ export function lateLooks(edits: readonly SheetEdit[], model: WorkbookModel): Sh
     if (!p.ok) return e;
     const moves = movesOf(edits, e.sheet);
     const own = edits.filter((x) => x.kind !== "tab" && x.sheet === e.sheet && !newLine(x));
-    const late = lateAxes(p.range, moves, reachOf(model, e.sheet, own, false));
-    if (!late.rows && !late.cols) return e;
-    const now = grown(p.range, moves, late);
-    return now === null
-      ? { ...e, late: true }
-      : { ...e, late: true, target: { ...e.target, range: formatA1(now, null) } };
+    const read = readings(p.range, moves, reachOf(model, e.sheet, own, false));
+    if (read.rows === "laid" && read.cols === "laid") return e;
+    const now = grown(p.range, moves, read);
+    if (now === null) return { ...e, late: true };
+    const range = formatA1(now, null);
+    return { ...e, late: true, named: e.target.range, target: { ...e.target, range } };
   });
 }
 
@@ -98,21 +121,42 @@ function shifted(n: number, upTo: number, axis: Axis, moves: readonly SheetEdit[
   return to;
 }
 
+/** Lines `a` to `z` along `axis`, read as `how` says, as the save's moves leave them. */
+function linesNow(
+  a: number,
+  z: number,
+  axis: Axis,
+  how: Reading,
+  moves: readonly SheetEdit[],
+): [number, number] {
+  if (how === "past") return [a, z];
+  if (how === "laid") return [shifted(a, a - 1, axis, moves), shifted(z, z, axis, moves)];
+  const lines = newLines(moves, axis);
+  const at = (n: number): number =>
+    n + (lines.find((s) => s.first <= n && n <= s.last)?.shift ?? 0);
+  return [at(a), at(z)];
+}
+
 /**
- * A range of the folder's numbers as the save's moves leave it, grown by the lines inserted inside it; null: gone.
- * Whole columns keep every row, whole rows every column, and a late axis the lines it names.
+ * A range as the save's moves leave it, each axis read as `read` says: by default as the folder laid it out, grown by
+ * the lines inserted inside it; null: gone. Whole columns keep every row, and whole rows every column.
  */
-function grown(r: Area, moves: readonly SheetEdit[], late = NOT_LATE): Area | null {
+function grown(r: Area, moves: readonly SheetEdit[], read = LAID): Area | null {
   const whole = wholeAxis(r);
   const [top, bottom] =
-    whole === "cols" || late.rows
-      ? [r.top, r.bottom]
-      : [shifted(r.top, r.top - 1, "rows", moves), shifted(r.bottom, r.bottom, "rows", moves)];
+    whole === "cols" ? [r.top, r.bottom] : linesNow(r.top, r.bottom, "rows", read.rows, moves);
   const [left, right] =
-    whole === "rows" || late.cols
-      ? [r.left, r.right]
-      : [shifted(r.left, r.left - 1, "cols", moves), shifted(r.right, r.right, "cols", moves)];
+    whole === "rows" ? [r.left, r.right] : linesNow(r.left, r.right, "cols", read.cols, moves);
   return bottom < top || right < left ? null : { top, left, bottom, right };
+}
+
+/** Whether a late look landed on other numbers along `axis` than format.md wrote. */
+function renumbered(named: string | undefined, r: Area, axis: Axis): boolean {
+  const p = named === undefined ? null : parseA1(named);
+  if (p?.ok !== true) return false;
+  const ends = (x: Area): string =>
+    axis === "rows" ? `${x.top}:${x.bottom}` : `${x.left}:${x.right}`;
+  return ends(p.range) !== ends(r);
 }
 
 /**
@@ -128,7 +172,9 @@ export function lookPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
   const axis = e.late === true ? inserted(r, moves) : null;
   if (axis !== null) {
     const n = axis === "rows" ? r.bottom - r.top + 1 : r.right - r.left + 1;
-    return `, on ${formatA1(r, null)}, the inserted ${axis === "rows" ? "row" : "column"}${n === 1 ? "" : "s"}`;
+    const now = renumbered(e.named, r, axis) ? " as the file now numbers it" : "";
+    const what = `the inserted ${axis === "rows" ? "row" : "column"}${n === 1 ? "" : "s"}`;
+    return `, on ${formatA1(r, null)}${now}, ${what}`;
   }
   const now = e.late === true ? r : grown(r, moves);
   return now === null

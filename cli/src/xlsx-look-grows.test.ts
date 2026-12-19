@@ -162,6 +162,29 @@ describe("a look line that can name no row the folder shows", () => {
     expect(receipt).toContain("bold, on A9:C9 as the file now numbers it");
   });
 
+  it("names a new row as its cells in the sheet file do, under a deleted row", async () => {
+    const { file, receipt } = await saved({
+      under: { 4: ["insert 1 row after 4", "A5: Quinoa", "B5: 2"] },
+      gone: [2],
+      looks: ["A5:C5: bold"],
+    });
+    const names = "Grist Emmer Fonio Quinoa Durum Kamut Tally";
+    expect(looks(file, "bold")).toEqual(rowsWith(names, 4, 4, "bold"));
+    expect(receipt).toContain("bold, on A4:C4 as the file now numbers it, the inserted row");
+  });
+
+  it("names a new row as its cells in the sheet file do, under a row inserted above", async () => {
+    const { file } = await saved({
+      under: {
+        1: ["insert 1 row after 1", "A2: Sorghum", "B2: 1"],
+        4: ["insert 1 row after 4", "A5: Quinoa"],
+      },
+      looks: ["A5:C5: bold"],
+    });
+    const names = "Grist Sorghum Teff Emmer Fonio Quinoa Durum Kamut Tally";
+    expect(looks(file, "bold")).toEqual(rowsWith(names, 6, 6, "bold"));
+  });
+
   it("names a row the same save's own lines write past the last one as they name it", async () => {
     const { file } = await saved({
       under: { 3: TWO_PLUS },

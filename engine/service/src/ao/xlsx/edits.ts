@@ -94,6 +94,8 @@ export type SheetEdit =
       readonly from: From;
       /** Its range names lines as the save's inserts leave the sheet: it goes once they are made (new-looks.ts). */
       readonly late?: true;
+      /** A late look's range as format.md wrote it. */
+      readonly named?: string;
     }
   /** One chart line: an add, an edit or a delete of sheet.chart, and its legend and labels laid on the op it parses to. */
   | {
