@@ -101,9 +101,11 @@ const isPlace = (name: string, layouts: Layouts): boolean =>
   Object.values(layouts).some((places) => places.includes(name));
 
 /** Why a piece line of a new slide is not read as new. */
-function notNew(p: PieceNode, foreign: boolean, layout: string, layouts: Layouts): string {
+function notNew(p: PieceNode, foreign: boolean, layout: string, base: Placing): string {
+  const { layouts } = base;
   const name = p.label.split(" · ")[0] ?? "";
   const anchor = `{${p.anchor ?? ""}}`;
+  if (COMES.has(name)) return comesWhy(name, layout, layouts, base.footers);
   if (isPlace(name, layouts))
     return `${anchor} is ${foreign ? "no anchor of this deck" : "a piece of another slide"}, and ${noPlace(name, layout, layouts)}`;
   return foreign
@@ -182,7 +184,7 @@ function linesOf(
     if (p === null) {
       problems.push({
         at: { file, line: piece.line, lines: blockLines([piece]) },
-        why: notNew(piece, theirs, layout, layouts),
+        why: notNew(piece, theirs, layout, base),
       });
       continue;
     }

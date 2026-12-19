@@ -195,12 +195,20 @@ function placeholderFill(
   ];
 }
 
-/** Why a line is not read: one a paragraph's anchor heads says so, with the line to write for its words. */
+/**
+ * Why a line is not read: one a paragraph's anchor heads says so, with the line to write for its words; a slide
+ * number, date or footer line of another slide's, beside this slide's own, is to delete.
+ */
 function strayWhy(c: SlideCtx, doc: SlideDoc, s: Stray): string {
   const a = s.piece?.anchor ?? null;
   const para = a === null ? undefined : c.paras.get(a);
+  const label = s.piece?.label.split(" · ")[0] ?? "";
+  const own = COMES.has(label)
+    ? doc.pieces.find((p) => p.anchor !== null && p.anchor !== a && p.label.split(" · ")[0] === label)
+    : undefined;
+  if (own !== undefined)
+    return `${s.why}: this slide's own ${label} is {${own.anchor ?? ""}}, on line ${own.line}: delete this line`;
   if (s.piece === undefined || para === undefined) return s.why;
-  const label = s.piece.label.split(" · ")[0] ?? "";
   const words = s.piece.text ?? s.piece.paras[0]?.text ?? para.text;
   const write = (c.layouts[doc.head?.layout ?? ""] ?? []).includes(label)
     ? `write \`${label}: ${words}\` with no anchor in its place`

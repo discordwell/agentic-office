@@ -36,3 +36,25 @@ it("keeps no file of a slide it deleted, so a save with no edit adds no slide", 
   expect(third.text).not.toMatch(/slide added/u);
   expect(slidesIn(file)).toBe(2);
 });
+
+it("names the deleted slide's number line, kept in the new slide's file, as the one to delete", async () => {
+  const file = written("Garganey.pptx", new Uint8Array());
+  rmSync(file);
+  expect((await ao("new", file)).exit).toBe(0);
+  writeFileSync(
+    join(`${file}.ao`, "slides/01a.md"),
+    ['# slide · layout "Title Only"', "title: Garganey passage", ""].join("\n"),
+  );
+  expect((await ao("save", file)).exit).toBe(0);
+  const path = slidePath(file, 2);
+  const old = /^\{([a-z0-9]+)\} slide number · /mu.exec(readFileSync(path, "utf8"))?.[1] ?? "";
+  writeFileSync(path, readFileSync(path, "utf8").replace(/^# \{[a-z0-9]+\} /u, "# "));
+  const second = await ao("save", file);
+  expect(second.text).toMatch(/not written: the slide's number, date and footer come with the slide/u);
+  const third = await ao("save", file);
+  const own = "is not a piece of this deck: this slide's own slide number is \\{[a-z0-9]+\\}, on line \\d+";
+  expect(third.text).toMatch(new RegExp(`\\{${old}\\} ${own}: delete this line`, "u"));
+  const now = slidePath(file, 2);
+  writeFileSync(now, readFileSync(now, "utf8").replace(new RegExp(`^\\{${old}\\} [^\\n]*\\n`, "mu"), ""));
+  expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+});
