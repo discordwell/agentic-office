@@ -8,7 +8,7 @@ import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, relaidWhy, STANDS } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
-import { boxesMade, placeholderMade } from "./placeholders.ts";
+import { boxesMade, holdsWhy, placeholderMade } from "./placeholders.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
 import { anchorsUnder } from "./waits.ts";
 
@@ -192,6 +192,15 @@ function placeholderFill(
   ];
   const to = now.head?.layout ?? base.head?.layout ?? null;
   const relaid = to !== base.head?.layout;
+  // The slide's own one, whose line is deleted while a line holds its words, stays until that line is written.
+  const own = whole.pieces.find(
+    (x) => x.anchor !== null && x.label.split(" · ")[0] === p.label && !base.pieces.includes(x),
+  );
+  const held = own !== undefined && anchorsUnder([own]).some((a) => a !== own.anchor && !c.gone.has(a));
+  if (slot?.anchor == null && texts.length > 0 && !relaid && held) {
+    problems.push({ at, why: holdsWhy(p.label, own.anchor ?? "") });
+    return [];
+  }
   if (slot?.anchor == null && texts.length > 0 && !relaid) {
     const made = placeholderMade(c, base, now, p, going, problems);
     if (typeof made === "string") problems.push({ at, why: made });

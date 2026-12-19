@@ -22,12 +22,15 @@ export interface PlaceCtx {
 const TEXT_BOX = "text box";
 const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
 
+/** Why a slide that holds its own `name`, `anchor`, takes no new one. */
+export const holdsWhy = (name: string, anchor: string): string =>
+  `this slide holds its ${name} already, {${anchor}}: write the words on that line, and delete this one`;
+
 /** Why the slide cannot take a new placeholder `name`, with what to write instead; null when it can. */
 function refusal(c: PlaceCtx, base: SlideDoc, name: string): string | null {
   const layout = base.head?.layout ?? "";
   const held = base.pieces.find((p) => nameOf(p) === name);
-  if (held !== undefined)
-    return `this slide holds its ${name} already, {${held.anchor ?? ""}}: write the words on that line, and delete this one`;
+  if (held !== undefined) return holdsWhy(name, held.anchor ?? "");
   if ((c.layouts[layout] ?? []).includes(name)) return null;
   if (COMES.has(name)) return STANDS;
   const others = Object.entries(c.layouts).flatMap(([l, ps]) =>
