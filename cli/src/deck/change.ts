@@ -31,6 +31,11 @@ export interface Change {
   readonly makes?: string;
   /** Written as a step of another change (a section set again whose slides stay): the receipt does not list it. */
   readonly quiet?: boolean;
+  /**
+   * A piece's deletion: its paragraphs that move out of it to other lines, which it waits for. A move of one not
+   * written keeps the piece, so the paragraph stays in the file.
+   */
+  readonly waits?: readonly string[];
 }
 
 /** A line no change came from: a form the save cannot write, with the whole reason and what to write instead. */

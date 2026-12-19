@@ -21,10 +21,12 @@ type SetLevel = Extract<BulletsOp, { op: "set_level" }>;
 
 const TITLES = new Set(["title", "ctrTitle"]);
 
+/** Whether a body is a title's. */
+export const isTitle = (loc: BodyLoc): boolean => TITLES.has(loc.piece?.placeholder?.type ?? "");
+
 /** Whether a body takes levels: not a title, and not a text box of one paragraph. */
 export function takesLevels(loc: BodyLoc): boolean {
-  const ph = loc.piece?.placeholder?.type;
-  if (ph !== undefined && TITLES.has(ph)) return false;
+  if (isTitle(loc)) return false;
   return !(
     loc.piece !== null &&
     loc.piece.placeholder === null &&
