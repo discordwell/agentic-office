@@ -1,7 +1,5 @@
 // A ↳ line read as what it says, so the diff can tell a pending line turned to "accept" or "reject", a comment turned
 // to "resolved", a new "reply #3:" line or a new "comment on" line from one left as it was.
-import { readCommentWords, type CommentRead } from "../render/attach.ts";
-
 export type AttachFact =
   | {
       readonly k: "pending";
@@ -49,13 +47,6 @@ export type AttachFact =
 type Verb = "pending" | "accept" | "reject";
 type Groups = readonly (string | undefined)[];
 
-/**
- * A comment line's parts as ao prints it (render/attach.ts), whatever its author's or a reviewer's name holds; read as
- * a "comment" line where the agent turned its first word. null for a line ao does not print so, as one the agent wrote.
- */
-const printed = (raw: string): CommentRead | null =>
-  readCommentWords(raw) ?? readCommentWords(raw.replace(/^\S+ /u, "comment "));
-
 const FORMS: readonly (readonly [RegExp, (g: Groups) => AttachFact])[] = [
   [
     /^(pending|accept|reject) (.+?) by (.+), (\d{4}-\d{2}-\d{2}|no date)(?:: "([\s\S]*)")?$/u,
@@ -71,17 +62,14 @@ const FORMS: readonly (readonly [RegExp, (g: Groups) => AttachFact])[] = [
   ],
   [
     /^(comment|resolved) #(\S+) by (.+?)(?: on "([\s\S]*?)")?: ([\s\S]*)$/u,
-    (g) => {
-      const read = printed(g[0] ?? "");
-      return {
-        k: "comment",
-        state: g[1] === "resolved" ? "resolved" : "comment",
-        id: g[2] ?? "",
-        author: read?.author ?? g[3] ?? "",
-        quote: read === null ? (g[4] ?? null) : read.quote === "" ? null : read.quote,
-        text: read?.text ?? g[5] ?? "",
-      };
-    },
+    (g) => ({
+      k: "comment",
+      state: g[1] === "resolved" ? "resolved" : "comment",
+      id: g[2] ?? "",
+      author: g[3] ?? "",
+      quote: g[4] ?? null,
+      text: g[5] ?? "",
+    }),
   ],
   [
     /^comment ((?!#|on ")\S.*?) by (.+), (\d{4}-\d{2}-\d{2}|no date)(?:: "([\s\S]*)")?$/u,
@@ -94,17 +82,14 @@ const FORMS: readonly (readonly [RegExp, (g: Groups) => AttachFact])[] = [
     }),
   ],
   [
-    /^(pending|accept) #(\S+) by (.+?)(?: on "[\s\S]*?")?: ([\s\S]*)$/u,
-    (g) => {
-      const read = printed(g[0] ?? "");
-      return {
-        k: "take",
-        verb: g[1] === "accept" ? "accept" : "pending",
-        id: g[2] ?? "",
-        author: read?.author ?? g[3] ?? "",
-        text: read?.text ?? g[4] ?? "",
-      };
-    },
+    /^(pending|accept) #(\S+) by (.+?)(?: on "[\s\S]*?"(?: \([^()]*\))?)?: ([\s\S]*)$/u,
+    (g) => ({
+      k: "take",
+      verb: g[1] === "accept" ? "accept" : "pending",
+      id: g[2] ?? "",
+      author: g[3] ?? "",
+      text: g[4] ?? "",
+    }),
   ],
   [
     /^reply #(\S+)(?: by (.+?))?: ([\s\S]*)$/u,

@@ -20,13 +20,19 @@ interface Aside {
   readonly inserted: string;
 }
 
-/** Each anchored line's words, its {anchor}+ lines joined; and the set-aside comments under each. */
+/** A ↳ comment line under a line, and where it is. */
+interface Under {
+  readonly at: string;
+  readonly line: string;
+}
+
+/** Each anchored line's words, its {anchor}+ lines joined; and the ↳ comment lines under each. */
 function read(files: ReadonlyMap<string, string>): {
   readonly words: Map<string, string>;
-  readonly asides: Map<string, Aside[]>;
+  readonly comments: Map<string, Under[]>;
 } {
   const words = new Map<string, string>();
-  const asides = new Map<string, Aside[]>();
+  const comments = new Map<string, Under[]>();
   for (const [path, text] of files) {
     if (!isBody(path)) continue;
     let owner: string | null = null;
@@ -38,22 +44,25 @@ function read(files: ReadonlyMap<string, string>): {
         return;
       }
       const m = COMMENT.exec(line);
-      const c = m === null ? null : readCommentWords(m[1] ?? "");
-      const said = c === null ? null : readAside(c.text);
-      if (owner === null || c === null || said === null) return;
-      asides.set(owner, [
-        ...(asides.get(owner) ?? []),
-        {
-          at: `${path} line ${k + 1}`,
-          n: c.n,
-          reviewer: said.reviewer ?? c.author,
-          deleted: said.said.deleted,
-          inserted: said.said.inserted,
-        },
-      ]);
+      if (owner === null || m === null) return;
+      comments.set(owner, [...(comments.get(owner) ?? []), { at: `${path} line ${k + 1}`, line: m[1] ?? "" }]);
     });
   }
-  return { words, asides };
+  return { words, comments };
+}
+
+/** The set-aside change a comment line says; null for a comment whose words say none. */
+function asideOf({ at, line }: Under): Aside | null {
+  const c = readCommentWords(line);
+  const said = c === null ? null : readAside(c.text);
+  if (c === null || said === null) return null;
+  return {
+    at,
+    n: c.n,
+    reviewer: said.reviewer ?? c.author,
+    deleted: said.said.deleted,
+    inserted: said.said.inserted,
+  };
 }
 
 const count = (text: string, words: string): number => text.split(words).length - 1;
@@ -73,10 +82,10 @@ export function asideTyped(
 ): string[] {
   const was = read(base);
   const is = read(now);
-  return [...was.asides].flatMap(([anchor, asides]) => {
+  return [...was.comments].flatMap(([anchor, comments]) => {
     const [before, after] = [was.words.get(anchor) ?? "", is.words.get(anchor) ?? ""];
     if (before === after) return [];
-    return asides.flatMap((a) => {
+    return comments.flatMap((u) => asideOf(u) ?? []).flatMap((a) => {
       const out = a.deleted !== "" && count(after, a.deleted) < count(before, a.deleted);
       const typed = a.inserted !== "" ? count(after, a.inserted) > count(before, a.inserted) : out;
       const what = a.inserted !== "" ? `"${a.inserted}", typed` : `"${a.deleted}", taken out`;
