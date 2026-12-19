@@ -109,5 +109,6 @@ export function eitherWay(
   ];
   const write =
     ways.length === 0 ? `it again as the folder then shows the ${what}s` : ways.join(", or ");
-  return `${what} ${name(n)} is both ${one} ${what} \`${a.text}\` adds and the ${what} laid out as ${name(n)}, which it moves to ${name(old)}, so it is not written and the folder shows them anew: write ${write}`;
+  const moves = old === n ? `which this save leaves at ${name(n)}` : `which it moves to ${name(old)}`;
+  return `${what} ${name(n)} is both ${one} ${what} \`${a.text}\` adds and the ${what} laid out as ${name(n)}, ${moves}, so it is not written and the folder shows them anew: write ${write}`;
 }

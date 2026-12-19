@@ -199,3 +199,44 @@ describe("a range line over only the rows an insert adds, away from its insert l
     });
   });
 });
+
+/**
+ * The book opened, `above` made, a row inserted after row 3 with Durum's lines under it and `D4: =B3+B4` at the file's
+ * end, saved: refused, and each line it says to write followed. A row moved by a line above the insert moves the new
+ * row's number and the old row 4's.
+ */
+async function followedAbove(above: (lines: string[]) => string[]): Promise<string[]> {
+  const file = bookFile("Chaff.xlsx", [chaff()]);
+  await runAo(["open", file], NO_RENDERER);
+  edited(file, (lines) => [...above(under("3 | Emmer", "insert 1 row after 3", "A4: Durum", "B4: 7")(lines)), "D4: =B3+B4"]);
+  const saved = await runAo(["save", file], NO_RENDERER);
+  expect(saved.exit).toBe(1);
+  expect(saved.text).toContain("row 4 is both the row `insert 1 row after 3` adds");
+  return [...(await eachFollowed(file, saved.text)).values()];
+}
+
+describe("a line naming the row an insert adds, with a row deleted or inserted above the insert", () => {
+  it("deleted by removing its row line: each line it says to write stores what it means", async () => {
+    const [mine = "", theirs = ""] = await followedAbove((ls) => ls.filter((l) => !l.startsWith("2 | Teff")));
+    expect({ mine: cells(mine, "A3", "D3", "D4", "D5"), theirs: cells(theirs, "A4", "D3", "D4", "D5") }).toEqual({
+      mine: ["Durum", "=B2+B3 → 27", "", ""],
+      theirs: ["Fonio", "", "=B2+B4 → 50", ""],
+    });
+  });
+
+  it("deleted by a delete line: each line it says to write stores what it means", async () => {
+    const [mine = "", theirs = ""] = await followedAbove((ls) => [...ls, "delete row 2"]);
+    expect({ mine: cells(mine, "A3", "D3", "D4", "D5"), theirs: cells(theirs, "A4", "D3", "D4", "D5") }).toEqual({
+      mine: ["Durum", "=B2+B3 → 27", "", ""],
+      theirs: ["Fonio", "", "=B2+B4 → 50", ""],
+    });
+  });
+
+  it("inserted: each line it says to write stores what it means", async () => {
+    const [mine = "", theirs = ""] = await followedAbove(under("1 | Sheaf", "insert 1 row after 1", "A2: Kamut", "B2: 1"));
+    expect({ mine: cells(mine, "A5", "D5", "D6"), theirs: cells(theirs, "A6", "D5", "D6") }).toEqual({
+      mine: ["Durum", "=B4+B5 → 27", ""],
+      theirs: ["Fonio", "", "=B4+B6 → 50"],
+    });
+  });
+});

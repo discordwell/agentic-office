@@ -103,30 +103,28 @@ function cellsOf(p: Keyed, base: SheetLayout, a: Under): Area | null {
 const meet = (a: Area, b: Area): boolean =>
   a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
 
+/** An insert line's lines before the save's inserts and deletes place them. */
+type Run = Omit<Added, "at">;
+
+interface Runs {
+  readonly fills: ReadonlyMap<number, Run>;
+  readonly stays: readonly { readonly p: Stays["p"]; readonly a: Run }[];
+  readonly added: readonly Run[];
+}
+
 /** The file's inserts, and the lines right under each that name the lines it adds. */
-export function newLinesOf(
-  parsed: readonly Parsed[],
-  base: SheetLayout,
-  lines: readonly string[],
-): NewLines {
-  const ops: Moving[] = parsed.flatMap((p): Moving[] => {
-    if (p.kind !== "structure") return [];
-    const o = p.op;
-    return [o.verb === "insert" ? { kind: "insert", ...o } : { kind: "delete", ...o }];
-  });
-  const moved = (n: number, axis: Under["axis"]): number | null => mapped(n, axis, ops);
+function runsOf(parsed: readonly Parsed[], base: SheetLayout, lines: readonly string[]): Runs {
   const lastLine = new Map(parsed.flatMap((p) => (keyed(p) ? [[lineKey(p), p.line] as const] : [])));
-  const added: Added[] = [];
-  const fills = new Map<number, Added>();
-  const stays: Stays[] = [];
-  let open: Added | null = null;
+  const added: Run[] = [];
+  const fills = new Map<number, Run>();
+  const stays: Runs["stays"][number][] = [];
+  let open: Run | null = null;
   let named = new Set<string>();
   let written: Area[] = [];
   for (const p of parsed) {
     if (p.kind === "structure") {
       const o = p.op;
-      const text = (lines[p.line - 1] ?? "").trim();
-      open = o.verb === "insert" ? { ...o, text, at: moved(o.after, o.axis) ?? o.after } : null;
+      open = o.verb === "insert" ? { ...o, text: (lines[p.line - 1] ?? "").trim() } : null;
       if (open !== null) added.push(open);
       [named, written] = [new Set(), []];
       continue;
@@ -150,7 +148,46 @@ export function newLinesOf(
     if (cells !== null) written.push(cells);
     fills.set(p.line, open);
   }
-  return { fills, stays, added, moved, ops };
+  return { fills, stays, added };
+}
+
+/**
+ * The file's inserts and deletes at the layout: its insert and delete lines, and a delete of each row whose line the
+ * file no longer holds, as the save deletes it (diff.ts), a line that fills a new row being none of the row's.
+ */
+function opsOf(parsed: readonly Parsed[], base: SheetLayout, fills: Runs["fills"]): Moving[] {
+  const kept = new Set(parsed.flatMap((p) => (p.kind === "row" && !fills.has(p.line) ? [p.row] : [])));
+  const gone = [...base.entries.values()].flatMap((e): Moving[] =>
+    e.kind === "row" && !kept.has(e.row)
+      ? [{ kind: "delete", axis: "rows", first: e.row, last: e.row }]
+      : [],
+  );
+  const written = parsed.flatMap((p): Moving[] => {
+    if (p.kind !== "structure") return [];
+    const o = p.op;
+    return [o.verb === "insert" ? { kind: "insert", ...o } : { kind: "delete", ...o }];
+  });
+  return [...written, ...gone];
+}
+
+/** The file's inserts, the lines right under each that name the lines it adds, and where the save leaves lines. */
+export function newLinesOf(
+  parsed: readonly Parsed[],
+  base: SheetLayout,
+  lines: readonly string[],
+): NewLines {
+  const runs = runsOf(parsed, base, lines);
+  const ops = opsOf(parsed, base, runs.fills);
+  const moved = (n: number, axis: Under["axis"]): number | null => mapped(n, axis, ops);
+  const placed = new Map(runs.added.map((r) => [r, { ...r, at: moved(r.after, r.axis) ?? r.after }]));
+  const at = (r: Run): Added => placed.get(r) ?? { ...r, at: r.after };
+  return {
+    fills: new Map([...runs.fills].map(([line, r]) => [line, at(r)])),
+    stays: runs.stays.map((s) => ({ p: s.p, a: at(s.a) })),
+    added: runs.added.map(at),
+    moved,
+    ops,
+  };
 }
 
 /**
