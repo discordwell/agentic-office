@@ -77,13 +77,17 @@ describe("a comment on words a reject in the same save brings back", () => {
 it("a comment on words a pending deletion strikes in a cell is written, a kept word beside them taken in", async () => {
   const file = rota();
   expect((await runAo(["open", file], {})).exit).toBe(0);
+  const at = bodyLines(file).findIndex((l) => l.includes("| Rope |")) + 1;
+  expect(at).toBeGreaterThan(0);
   editBody(file, (ls) =>
     ls.flatMap((l) =>
       hedda("35")(l) ? [l, '  ↳ comment on "30": Was this the old price?'] : [l],
     ),
   );
   const said = await saved(file);
-  expect(said).toMatch(/note: body\.md line \d+: the comment on "30" also takes in the kept word "costs"/u);
+  expect(said).toContain(
+    `note: body.md line ${at}: the comment on "30" also takes in the kept word "costs"`,
+  );
   expect(bodyLines(file)).toEqual(
     expect.arrayContaining([expect.stringMatching(/↳ comment #1 by Agent on "30" .*: Was this the old price\?$/u)]),
   );
