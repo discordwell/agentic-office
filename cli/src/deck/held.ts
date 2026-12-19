@@ -17,7 +17,7 @@ import {
   type PieceNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
-import { sameInch, type Change } from "./change.ts";
+import { isDeletion, sameInch, type Change } from "./change.ts";
 import { themesOf } from "./diff-theme.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { wordsOf as lineWords } from "./diff-row.ts";
@@ -343,11 +343,6 @@ function lineHeld(s: Sides, n: number): Found {
  * A change that deletes what its anchor names: a piece or paragraph, a slide, a table's row or column. Its line is the
  * base's, which the agent's file may give to another unit, so it is read back by its anchor alone.
  */
-const isDeletion = (c: Change): boolean =>
-  c.tool === "doc.delete" ||
-  (c.tool === "deck.slides" && "delete" in c.op) ||
-  (c.tool === "deck.table" && ("deleteRow" in c.op || "deleteColumn" in c.op));
-
 /** A deletion: the anchor it named is on no line of the file now. */
 function goneHeld(r: ReadBack, c: Change): Found {
   const a = c.anchors[0] ?? "";

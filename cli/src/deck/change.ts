@@ -83,6 +83,12 @@ export const TOOL_ORDER: readonly DeckTool[] = [
   "deck.shapes",
 ];
 
+/** A change that deletes what its anchor names: a piece or paragraph, a slide, a table's row or column. */
+export const isDeletion = (c: Change): boolean =>
+  c.tool === "doc.delete" ||
+  (c.tool === "deck.slides" && "delete" in c.op) ||
+  (c.tool === "deck.table" && ("deleteRow" in c.op || "deleteColumn" in c.op));
+
 /** A quoted text for a receipt line, cut long. */
 export function q(s: string): string {
   const one = s.replace(/\n/gu, "\\n");

@@ -17,6 +17,7 @@ import {
 import type { Change } from "./change.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import { unheldOf, type Already, type ReadBack, type Respelled, type Unheld } from "./held.ts";
+import { writtenEarly } from "./waits.ts";
 import { withMadeAnchors } from "./new-piece.ts";
 import type { Sent } from "./send.ts";
 
@@ -42,8 +43,11 @@ export interface Pass<T extends Turned> {
   readonly joins: Undo | null;
   /** The file laid out as it is on disk now, in a turn of its own that keeps the versions named. */
   readonly layOut: (keep: readonly VersionId[]) => Promise<Layout>;
-  /** The pass's changes but `without` written again, in a turn of its own, onto the file as it was before the pass. */
-  readonly again: (without: ReadonlySet<Change>) => Promise<T>;
+  /**
+   * The pass's changes but `without` written again, in a turn of its own, onto the file as it was before the pass;
+   * those of `late` after the others, as a deletion that waits (waits.ts).
+   */
+  readonly again: (without: ReadonlySet<Change>, late: ReadonlySet<Change>) => Promise<T>;
 }
 
 export interface Outcome<T extends Turned> {
@@ -153,9 +157,20 @@ export async function passOutcome<T extends Turned>(x: Pass<T>): Promise<Outcome
   let turned = x.turned;
   // The lines the pass, written again, left out, each with why.
   const left: { change: Change; why: string }[] = [];
+  // The deletions the pass, written again, sends after the lines written in their place.
+  const late = new Set<Change>();
   for (let k = 0; ; k++) {
     const { after } = turned;
     const wrote = undoOf(x, after);
+    // A deletion written before the line written in its place was refused: the pass goes again, the deletion after
+    // that line, so it waits for it.
+    const early = turned.failed.length === 0 && after !== x.before ? writtenEarly(turned.sent) : [];
+    if (early.length > 0 && k < AGAIN) {
+      await putBack(x, undos);
+      for (const c of early) late.add(c.from ?? c);
+      turned = await x.again(new Set(left.map((u) => u.change.from ?? u.change)), late);
+      continue;
+    }
     // `before` stays kept until the file is read back, so the file can go back to it.
     const { layout, agent, read } = await readOnce(x, turned);
     const done: Sent = { ...read.done, refused: [...read.done.refused, ...left] };
@@ -163,7 +178,7 @@ export async function passOutcome<T extends Turned>(x: Pass<T>): Promise<Outcome
     if (some && read.unheld.length > 0 && turned.failed.length === 0 && k < AGAIN) {
       await putBack(x, undos);
       left.push(...read.unheld.map(leftOut));
-      turned = await x.again(new Set(left.map((u) => u.change.from ?? u.change)));
+      turned = await x.again(new Set(left.map((u) => u.change.from ?? u.change)), late);
       continue;
     }
     if (!some && after !== x.before) {

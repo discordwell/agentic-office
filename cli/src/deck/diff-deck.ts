@@ -12,6 +12,7 @@ import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
 import { newSlide, newToken } from "./new-slide.ts";
 import { anchorsUnder } from "./waits.ts";
 import { copyChange } from "./copy.ts";
+import { comesBack } from "./placeholders.ts";
 import { landings, sectionOps, type Placed } from "./sections.ts";
 
 export interface FolderDiff {
@@ -55,9 +56,13 @@ function slidesNow(base: DeckBase, files: ReadonlyMap<string, string>, problems:
       out.push({ file, doc, slide: was, copyOf: null });
       continue;
     }
-    const doc = parseSlide(text, known, base.layouts);
-    const a = doc.head?.anchor ?? null;
+    const read = parseSlide(text, known, base.layouts);
+    const a = read.head?.anchor ?? null;
     const slide = a === null ? null : (byAnchor.get(a) ?? null);
+    // The slide's number, date or footer written again with no anchor is its own (placeholders.ts comesBack).
+    const own = slide === null ? null : parseSlide(base.files[slide.file] ?? "", known);
+    const back = own === null ? text : comesBack(text, read, own, base.footers);
+    const doc = back === text ? read : parseSlide(back, known, base.layouts);
     if (a !== null && slide === null) {
       problems.push({
         at: { file, line: 1 },
@@ -193,6 +198,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       piecesNow,
       title: s.title,
       layouts: base.layouts,
+      footers: base.footers,
       usual: usual === undefined ? null : `words ${usual}`,
     };
     const was = footer === null ? b.doc : withFooter(b.doc, x.doc, footer);

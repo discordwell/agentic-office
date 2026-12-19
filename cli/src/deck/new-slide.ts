@@ -137,7 +137,12 @@ export const COMES: ReadonlySet<string> = new Set(["slide number", "date", "foot
  * Why a new slide's line of its number, date or footer is not written: it comes with the slide where the layout
  * places one; else the layout has no such placeholder, and the layouts that place one are named.
  */
-function comesWhy(name: string, layout: string, layouts: Layouts, footers: Layouts): string {
+export function comesWhy(
+  name: string,
+  layout: string,
+  layouts: Layouts,
+  footers: Layouts,
+): string {
   if (footers[layout]?.includes(name) === true)
     return "the slide's number, date and footer come with the slide, as its layout places them (the footer's words are deck.md's `footer:`): leave this line out, and once the slide is saved its own line moves one";
   const others = Object.keys(footers).filter((l) => footers[l]?.includes(name) === true);

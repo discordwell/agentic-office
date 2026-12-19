@@ -361,7 +361,11 @@ export async function sendAll(
     made: new Map(),
     pieces: new Map(),
   };
-  const live = changes.filter((c) => c.slide === null || !deleted.has(c.slide) || "delete" in c.op);
+  const live = waitedOn(
+    st,
+    changes.filter((c) => c.slide === null || !deleted.has(c.slide) || "delete" in c.op),
+    holds,
+  );
   // A copy is made of the slide as the base holds it, as the copy's file was, before the save changes the original.
   const copies = live.filter((c) => c.tool === "deck.slides" && "duplicate" in c.op);
   await byTool(t, st, copies);

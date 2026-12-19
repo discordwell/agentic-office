@@ -248,10 +248,10 @@ async function saved(
       joins: first?.wrote ?? null,
       layOut: (keep) => laidOut(p, readHost(p) ?? host, ports, was, keep),
       // A deletion that waits for a line left out is held with it.
-      again: (without) =>
+      again: (without, late) =>
         writes(
           openDeckTurn(p, withAuthor(host, author), ports),
-          diff.changes.filter((c) => !without.has(c)),
+          diff.changes.flatMap((c) => (without.has(c) ? [] : [late.has(c) ? { ...c, after: "" } : c])),
           diff.deleted,
           before,
           andCarried(holds, without),

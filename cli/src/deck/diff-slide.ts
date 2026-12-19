@@ -1,24 +1,23 @@
 // One slide that stays, its file compared with the base: each piece that stays (pieceChanges), each piece gone from the
 // whole folder (doc.delete), new blocks (blocks.ts), the order of its pieces' lines (the slide's reading order,
 // deck.place order), its notes, and a new layout with where its placeholders go.
-import {
-  allPieces,
-  type InchBox,
-  type PieceNode,
-  type SlideDoc,
-  type Stray,
-} from "@agentic-office/service/ao/deck";
+import { allPieces, type PieceNode, type SlideDoc, type Stray } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { newBlocks } from "./blocks.ts";
 import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
+import { COMES, comesWhy } from "./new-slide.ts";
 import { boxesMade, placeholderMade } from "./placeholders.ts";
+import { heldBack, waitingForNew } from "./replaces.ts";
+import { anchorsUnder } from "./waits.ts";
 
 export interface SlideCtx extends PieceCtx {
   /** Where each piece is now, by anchor: the file it is in. */
   readonly piecesNow: ReadonlyMap<string, string>;
   readonly title: string | null;
   readonly layouts: Readonly<Record<string, readonly string[]>>;
+  /** The slide number, date and footer placeholders each layout places. */
+  readonly footers: Readonly<Record<string, readonly string[]>>;
 }
 
 /**
@@ -61,32 +60,6 @@ function deletions(c: SlideCtx, base: SlideDoc, problems: Problem[]): Change[] {
   };
   visit(base.pieces);
   return out;
-}
-
-const meets = (a: InchBox, b: InchBox): boolean =>
-  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-/**
- * The deletions but those of a piece a new piece that is not written is written in place of, by its box: neither is
- * written, so the slide keeps the old piece until the new one is right.
- */
-function heldBack(
-  c: SlideCtx,
-  base: SlideDoc,
-  gone: readonly Change[],
-  refused: readonly PieceNode[],
-  problems: Problem[],
-): Change[] {
-  return gone.filter((d) => {
-    const old = base.pieces.find((p) => p.anchor !== null && p.anchor === d.anchors[0]);
-    const by = refused.find((n) => old?.box != null && (n.box === null || meets(n.box, old.box)));
-    if (old === undefined || by === undefined) return true;
-    problems.push({
-      at: { file: c.file, line: by.line },
-      why: `{${old.anchor ?? ""}} ${old.label}, deleted, is not deleted either, since the ${by.label.split(" · ")[0] ?? ""} written in its place is not written: it is back`,
-    });
-    return false;
-  });
 }
 
 /** Each top-level piece whose line moved, sent to the front in the new order from the first that moved. */
@@ -189,6 +162,12 @@ function placeholderFill(
     if (typeof made === "string") problems.push({ at, why: made });
     return made === null || typeof made === "string" ? [] : [made];
   }
+  // A slide's own number, date or footer comes with its layout (placeholders.ts comesBack): one the new layout places
+  // none of is named with the layouts that do.
+  if (relaid && COMES.has(p.label) && !(c.footers[to ?? ""] ?? []).includes(p.label)) {
+    problems.push({ at, why: comesWhy(p.label, to ?? "", c.layouts, c.footers) });
+    return [];
+  }
   if (slot?.anchor == null || texts.length === 0) {
     const later = relaid && (c.layouts[to ?? ""] ?? []).includes(p.label);
     problems.push({
@@ -250,8 +229,14 @@ export function slideChanges(
   });
   const fresh = now.pieces.filter((p) => p.anchor === null && p.kind !== "placeholder");
   const named = now.pieces.filter((p) => p.anchor === null && p.kind === "placeholder");
+  const from = problems.length;
+  // A line not read holds the words on it, which a deletion of them waits for.
   for (const s of now.strays)
-    problems.push({ at: { file: c.file, line: s.line }, why: strayWhy(c, now, s) });
+    problems.push({
+      at: { file: c.file, line: s.line },
+      why: strayWhy(c, now, s),
+      ...(s.piece === undefined ? {} : { holds: anchorsUnder([s.piece]) }),
+    });
   const own: Problem[] = [];
   const blocks = newBlocks({ file: c.file, slide: c.slide, after: null }, fresh, own);
   problems.push(...own);
@@ -259,9 +244,9 @@ export function slideChanges(
   const refused = fresh.filter(
     (p) => own.some((q) => q.at.line === p.line) && !blocks.some((x) => x.at.line === p.line),
   );
-  return [
+  const changes = [
     ...staying.flatMap(([b, n]) => pieceChanges(c, b, n, problems)),
-    ...heldBack(c, base, deletions(c, base, problems), refused, problems),
+    ...heldBack(c.file, base, deletions(c, base, problems), refused, problems),
     ...notesChanges(c, base, now, problems),
     ...boxes.changes,
     ...named.flatMap((p) => placeholderFill(c, kept, mine, p, boxes.done, problems)),
@@ -269,6 +254,7 @@ export function slideChanges(
     ...readingOrder(c, base, now),
     ...relayout(c, base, now, problems),
   ];
+  return waitingForNew(c.file, base, [...fresh, ...named], changes, problems, from);
 }
 
 /**

@@ -4,6 +4,7 @@
 // paragraph's move its `move`). A deletion that waits for one held is not written, so the words stay where they were.
 import { allPieces, type PieceNode } from "@agentic-office/service/ao/deck";
 import type { At, Change, Problem } from "./change.ts";
+import type { Sent } from "./send.ts";
 
 /** Every anchor on the lines of these pieces: theirs, their members', paragraphs' and cells'. */
 export const anchorsUnder = (ps: readonly PieceNode[]): string[] =>
@@ -42,6 +43,9 @@ function whyHeld(c: Change, held: readonly string[], holds: Holds): string {
       at === undefined ? "the row's line" : `the row's line on ${where(at)}, where it moves,`;
     return `${line} is not written, so the row stays here and its line is back: fix that line, then delete this one again`;
   }
+  const at = holds.get(c.anchors[0] ?? "");
+  if (held.includes(c.anchors[0] ?? "") && at !== undefined)
+    return `the line written in its place, ${where(at)}, is not written, so this one stays and its line is back`;
   const [is, it, line] =
     held.length === 1 ? ["is", "it", "that line is"] : ["are", "them", "those lines are"];
   const names = held.map((a) => `{${a}}`).join(" and ");
@@ -62,3 +66,13 @@ export function waited(
   }
   return { sent, held };
 }
+
+/** The deletions a pass wrote that wait for what a change it refused carries: written before that change was sent. */
+export const writtenEarly = (sent: Sent): Change[] =>
+  waited(
+    sent.written,
+    andCarried(
+      new Map(),
+      sent.refused.map((r) => r.change),
+    ),
+  ).held.map((h) => h.change);
