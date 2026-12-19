@@ -1,10 +1,11 @@
 // What a save took out of the file that the agent's folder still holds: words a paragraph, a one-line piece or a cell
-// held in the file before the save and holds nowhere in it after, whatever their marks, and a placeholder a slide held
-// before and not after, each where a line of the folder still holds or names it. Such a save wrote one part of an edit
+// held in the file before the save and holds nowhere in it after, whatever their marks, and a placeholder that held
+// something on a slide before and is gone after, each where a line of the folder still holds or names it (an empty
+// one, which new pieces may take the place of, holds nothing to lose). Such a save wrote one part of an edit
 // and not another (a deletion beside a refused line that was to hold its words): its receipt names each, never that no
 // fault is left.
 import { matchText } from "@agentic-office/contracts/marks";
-import { allPieces, parseSlide, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { allPieces, parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { q } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 
@@ -28,6 +29,14 @@ function wordsOf(doc: SlideDoc): Words[] {
 
 const nameOf = (label: string): string => label.split(" · ")[0] ?? "";
 
+/** Whether a piece holds words, rows, a chart or a picture. */
+const holding = (p: PieceNode): boolean =>
+  (p.text ?? "").trim() !== "" ||
+  p.paras.some((x) => x.text.trim() !== "") ||
+  p.rows.length > 0 ||
+  p.chart !== null ||
+  p.alt !== null;
+
 /** A line's words as the file holds them, whatever marks the line gives them. */
 const plain = (text: string): string => matchText(text).trim();
 
@@ -46,14 +55,19 @@ export function lostIn(
     new Set([...docs.values()].flatMap((d) => wordsOf(d).map((w) => plain(w.text))));
   const [was, is] = [texts(had), texts(has)];
   const places = new Set(Object.values(before.layouts).flat());
-  const named = (d: SlideDoc | undefined): Set<string> =>
-    new Set((d?.pieces ?? []).map((p) => nameOf(p.label)).filter((n) => places.has(n)));
+  const named = (d: SlideDoc | undefined, empty: boolean): Set<string> =>
+    new Set(
+      (d?.pieces ?? [])
+        .filter((p) => empty || holding(p))
+        .map((p) => nameOf(p.label))
+        .filter((n) => places.has(n)),
+    );
   return [...mine]
     .filter(([file]) => file.startsWith("slides/"))
     .flatMap(([file, text]) => {
       const doc = parseSlide(text, knownOf(before), before.layouts);
       const slide = doc.head?.anchor ?? "";
-      const [held, holds] = [named(had.get(slide)), named(has.get(slide))];
+      const [held, holds] = [named(had.get(slide), false), named(has.get(slide), true)];
       return [
         ...wordsOf(doc)
           .filter((w) => was.has(plain(w.text)) && !is.has(plain(w.text)))
