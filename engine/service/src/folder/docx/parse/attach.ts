@@ -25,7 +25,7 @@ export type AttachFact =
       readonly author: string | null;
       readonly text: string;
     }
-  /** Another author's pending change whose "pending" the agent turned into "comment": make it their comment. */
+  /** Another author's pending change whose "pending" the agent turned into "comment": set it aside in a comment. */
   | {
       readonly k: "leave";
       readonly kind: string;

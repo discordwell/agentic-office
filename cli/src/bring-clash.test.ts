@@ -109,7 +109,7 @@ describe("ao bring, where copies meet", () => {
     expect(said.exit, said.text).toBe(0);
     expect(elements(mainXml(file), "del")).toEqual(["Isolde Varnham: in the rack "]);
     expect(said.text).toContain(
-      'Clash in "Oars are kept in the rack by the north wall.": Isolde Varnham deleted "in the rack ", and Tobin Oakhurst (Rules (Tobin).docx) deleted "rack by the north ". Isolde Varnham\'s is pending; Tobin Oakhurst\'s is their comment on those words',
+      'Clash in "Oars are kept in the rack by the north wall.": Isolde Varnham deleted "in the rack ", and Tobin Oakhurst (Rules (Tobin).docx) deleted "rack by the north ". Isolde Varnham\'s is pending; Tobin Oakhurst\'s is set aside in a comment on those words',
     );
   });
 

@@ -1,8 +1,8 @@
 // ao bring where two reviewers change the same words: neither change is lost. Words one types inside a sentence the
 // other deletes are both tracked, the insertion inside the deletion, so that accepting one and rejecting the other
 // gives either reviewer's words, whichever copy is named first; two deletions of overlapping words cannot both be
-// tracked, so the second is a comment under its reviewer's own name and date, on the words both change, saying what
-// that reviewer changed.
+// tracked, so the second is set aside in a comment under the session's author, on the words both change, naming that
+// reviewer and saying what they changed.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -14,6 +14,7 @@ import {
   lineOf,
   marks,
   pondRules,
+  undated,
   wenna,
 } from "./testing/pond.ts";
 
@@ -29,20 +30,20 @@ describe("ao bring, where two reviewers change the same words", () => {
       'del Wenna Polglaze 2026-12-01T09:00:00Z "4,000"',
       'ins Wenna Polglaze 2026-12-01T09:00:00Z "4,500"',
     ]);
-    expect(comments(file)).toEqual([
-      'Caspian Threlfall 2026-12-02T10:30:00Z: Replace "about 4,000" with "nearly 5,000"',
+    expect(undated(file)).toEqual([
+      'Agent: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"',
     ]);
     // The comment sits on the words both change: from "about" through Wenna's insertion.
     expect(pond).toMatch(
       /<w:commentRangeStart w:id="(\d+)"\/>[\s\S]*about [\s\S]*4,500[\s\S]*<w:commentRangeEnd w:id="\1"\/>/u,
     );
     expect(said.text).toContain(
-      "Wenna Polglaze's is pending; Caspian Threlfall's is their comment on those words, under their name and date, as a word holds one deletion",
+      "Wenna Polglaze's is pending; Caspian Threlfall's is set aside in a comment on those words that names them and says the change, as a word holds one deletion",
     );
     expect(bodyLines(file)).toEqual(
       expect.arrayContaining([
         expect.stringMatching(
-          /^\s*↳ comment #\d+ by Caspian Threlfall on "[^"]*": Replace "about 4,000" with "nearly 5,000"$/u,
+          /^\s*↳ comment #\d+ by Agent on "[^"]*": Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"$/u,
         ),
       ]),
     );
@@ -58,19 +59,19 @@ describe("ao bring, where two reviewers change the same words", () => {
       'ins Wenna Polglaze 2026-12-01T09:00:00Z "4,500"',
     ]);
     const caspians = [
-      'Caspian Threlfall 2026-12-02T10:30:00Z: Replace "about 4,000" with "nearly 5,000"',
+      'Agent: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"',
     ];
-    expect(comments(file)).toEqual(caspians);
+    expect(undated(file)).toEqual(caspians);
     // The same copy again: the file holds that comment already.
     expect((await runAo(["bring", file, caspian()], {})).exit).toBe(0);
-    expect(comments(file)).toEqual(caspians);
+    expect(undated(file)).toEqual(caspians);
   });
 
   it("writes a deletion of words another replaces as its reviewer's comment", async () => {
     const file = pondRules("Pond rules.docx");
     const said = await runAo(["bring", file, caspian(), elowen()], {});
     expect(said.exit, said.text).toBe(0);
-    expect(comments(file)).toEqual(['Elowen Carnsew 2026-12-03T14:15:00Z: Delete "twice"']);
+    expect(undated(file)).toEqual(['Agent: Elowen Carnsew suggested: delete "twice"']);
     expect(marks(between(file, "Members feed", "a week in summer"))).toEqual([
       'del Caspian Threlfall 2026-12-02T10:30:00Z "twice"',
       'ins Caspian Threlfall 2026-12-02T10:30:00Z "three times"',

@@ -102,6 +102,10 @@ export const comments = (file: string): string[] =>
       `${c[1]} ${c[2]}: ${[...(c[3] ?? "").matchAll(/<w:t[^>]*>([^<]*)</gu)].map((t) => t[1]).join("")}`,
   );
 
+/** The file's comments: author and words, without the date, which for a comment a save writes is the save's. */
+export const undated = (file: string): string[] =>
+  comments(file).map((c) => c.replace(/^(.+?) \d{4}-\d\d-\d\dT[\d:]+Z: /u, "$1: "));
+
 /** The body line that holds these words. */
 export const lineOf = (file: string, words: string): string =>
   bodyLines(file).find((l) => !/^\s*↳/u.test(l) && l.includes(words)) ?? "";

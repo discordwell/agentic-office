@@ -47,6 +47,7 @@ import {
   type HostRecord,
   type Paths,
 } from "@agentic-office/host/state";
+import { dateNow } from "@agentic-office/host/sidecar";
 import { filesUnder } from "@agentic-office/host/store";
 import { takenFile, takesIn, type Turned } from "./take.ts";
 import { versionWritten } from "./versions.ts";
@@ -342,9 +343,9 @@ async function folderSaved(t: Turn, now: ReadonlyMap<string, string>, call: Call
  * written as a version of its own under each author's name and date, and the folder laid out again; nothing written
  * when one cannot be made.
  */
-async function tookSaved(file: string, t: Turn, asks: Turned): Promise<Said> {
+async function tookSaved(file: string, t: Turn, asks: Turned, author: string): Promise<Said> {
   const p = pathsOf(file);
-  const took = takenFile(p.file, asks);
+  const took = takenFile(p.file, asks, { author, date: dateNow() });
   if (!took.ok) {
     await t.close();
     return said(
@@ -410,7 +411,7 @@ async function saved(
   const seed = t.door.seed()?.bytes ?? null;
   const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
   const asks = takesIn(t.base, now, (path) => t.store.mayChange(path));
-  if (asks !== null) return tookSaved(file, t, asks);
+  if (asks !== null) return tookSaved(file, t, asks, withAsked(host, asked).author);
   const lines = changedLines(t.base, now);
   if (lines > LONG_SAVE_LINES)
     progress(

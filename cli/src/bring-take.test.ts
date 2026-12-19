@@ -13,15 +13,15 @@ import {
   marks,
   pondRules,
   turn,
+  undated,
   wenna,
 } from "./testing/pond.ts";
 import { mainXml } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
-const CASPIANS =
-  'Caspian Threlfall 2026-12-02T10:30:00Z: Replace "about 4,000" with "nearly 5,000"';
-const his = (l: string): boolean => /↳ comment #\d+ by Caspian Threlfall /u.test(l);
+const CASPIANS = 'Agent: Caspian Threlfall suggested: replace "about 4,000" with "nearly 5,000"';
+const his = (l: string): boolean => /↳ comment #\d+ by Agent .*: Caspian Threlfall suggested: /u.test(l);
 
 describe("the left-out side of a clash chosen later, in one edit", () => {
   for (const mode of ["pending", "accept"] as const)
@@ -32,7 +32,7 @@ describe("the left-out side of a clash chosen later, in one edit", () => {
       expect(brought.text).toContain(
         'as a word holds one deletion: to make it their change instead, turn that ↳ comment line\'s "comment" into "pending" (or "accept") and save.',
       );
-      expect(comments(file)).toEqual([CASPIANS]);
+      expect(undated(file)).toEqual([CASPIANS]);
       turn(file, his, "comment", mode);
       const saved = await runAo(["save", file], {});
       expect(saved.exit, saved.text).toBe(0);
@@ -56,7 +56,7 @@ describe("the left-out side of a clash chosen later, in one edit", () => {
       expect(marks(mainXml(file))).toContain('del Wenna Polglaze 2026-12-01T09:00:00Z " only"');
       const undone = await runAo(["undo", file], {});
       expect(undone.exit, undone.text).toBe(0);
-      expect(comments(file)).toEqual([CASPIANS]);
+      expect(undated(file)).toEqual([CASPIANS]);
     });
 
   it("holds the turned line when the save makes other edits too, writes those, and takes it on the next save", async () => {
@@ -69,7 +69,7 @@ describe("the left-out side of a clash chosen later, in one edit", () => {
     const saved = await runAo(["save", file], {});
     expect(saved.text).toContain("A comment made into its change is saved on its own");
     expect(lineOf(file, "Volunteers meet")).toMatch(/on the first Saturday\.$/u);
-    expect(comments(file)).toEqual([CASPIANS]);
+    expect(undated(file)).toEqual([CASPIANS]);
     const next = await runAo(["save", file], {});
     expect(next.exit, next.text).toBe(0);
     expect(comments(file)).toEqual([]);

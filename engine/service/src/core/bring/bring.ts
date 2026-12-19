@@ -7,6 +7,7 @@
 // did, and the rest is merged again, so one change never stops a bring whole.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { revisionsOf } from "../revisions/registry/index.ts";
+import { withAside, type Stamp } from "./aside.ts";
 import { readDocument } from "../wml/index.ts";
 import { bodyOf, type Body } from "./blocks.ts";
 import {
@@ -111,7 +112,12 @@ function narrowed(p: Paired, asked: Asked): Left[] {
   ];
 }
 
-function prepared(file: OpenDocument, copies: readonly CopyFile[], only: readonly string[]): Base {
+function prepared(
+  file: OpenDocument,
+  copies: readonly CopyFile[],
+  only: readonly string[],
+  stamp: Stamp,
+): Base {
   const fileW = readDocument(file);
   const body = bodyOf("file", file, "f");
   const ins = copies.map((c, k) => {
@@ -150,6 +156,7 @@ function prepared(file: OpenDocument, copies: readonly CopyFile[], only: readonl
     excused: p.excused,
     notes: r.notes,
     asked,
+    stamp,
   };
 }
 
@@ -249,20 +256,26 @@ function reportOf(base: Base, b: Built, failed: readonly Left[], doc: OpenDocume
   };
 }
 
-/** `only`: words that name what to bring (only.ts); none brings everything. */
+/**
+ * `stamp`: whose and when the comments that say left-out changes are; `only`: words that name what to bring
+ * (only.ts), none bringing everything.
+ */
 export function bringCopies(
   file: OpenDocument,
   copies: readonly CopyFile[],
+  stamp: Stamp,
   only: readonly string[] = [],
 ): BringOutcome {
-  const base = prepared(file, copies, only);
+  const base = prepared(file, copies, only, stamp);
   let leave: Leave = { changes: new Set(), rows: new Set(), comments: new Set() };
   const failed: Left[] = [];
   // Each round leaves out one more of a finite set of things, so the rounds end.
   for (;;) {
     const b = built(base, leave);
+    const doc = b.doc === null || b.problem !== null ? b.doc : withAside(b.doc, b.aside);
+    if (typeof doc === "string") return { ok: false, why: doc, report: reportOf(base, b, failed, file) };
     if (b.problem === null)
-      return { ok: true, doc: b.doc, report: reportOf(base, b, failed, b.doc ?? file) };
+      return { ok: true, doc, report: reportOf(base, b, failed, doc ?? file) };
     const found = atFault(base, leave, b);
     if (found === null)
       return {

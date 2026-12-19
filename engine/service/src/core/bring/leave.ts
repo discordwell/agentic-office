@@ -1,8 +1,9 @@
-// Another author's pending change made into their comment: the reverse of take.ts, for a clash left for the person to
-// decide. The change is rejected, and a comment under its author's own name and date says it in the form ao bring
-// writes a clash's other side: `Replace "X" with "Y"` and `Delete "X"` on the words X, `Insert "Y" after "W"` on the
-// words W before the place (`before "W"` at a paragraph's start). A deletion and the insertion beside it of one author
-// and date are one replacement, either line naming both. Taking the comment (take.ts) gives the change again.
+// Another author's pending change made a comment that says it: the reverse of take.ts, for a clash left for the person
+// to decide. The change is rejected, and a comment under the session's author, dated as the save, says it in the form
+// ao bring writes a clash's other side (aside.ts): `Wib Marl suggested: replace "X" with "Y"` and `delete "X"` on the
+// words X, `insert "Y" after "W"` on the words W before the place (`before "W"` at a paragraph's start). A deletion
+// and the insertion beside it of one author and date are one replacement, either line naming both. Taking the comment
+// (take.ts) gives the change again, under its author's name and own date.
 // Checked: the file reads as with the change rejected, and its comment says the change.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { RevisionKey } from "@agentic-office/types";
@@ -13,6 +14,7 @@ import { revisionsOf } from "../revisions/registry/index.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
 import { readDocument } from "../wml/index.ts";
 import { escapeAttribute, spliceXml } from "../xml/index.ts";
+import { asideText, withAside, type Said, type Stamp } from "./aside.ts";
 import { isInsertion, type Atom } from "./atoms.ts";
 import { bodyOf, type Group } from "./blocks.ts";
 import { accepted, decidedAs } from "./check.ts";
@@ -32,6 +34,9 @@ export interface LeaveAsk {
 
 export interface Left {
   readonly ask: LeaveAsk;
+  /** The comment's author: the session's. */
+  readonly author: string;
+  /** The change's own date, which taking the comment writes it under again. */
   readonly date: string;
   /** The comment's words. */
   readonly said: string;
@@ -80,7 +85,11 @@ function partner(g: Group, span: { s: number; e: number }, kind: "ins" | "del"):
 const wordsOf = (atoms: readonly Atom[]): string =>
   atoms.map((a) => (a.k === "char" ? (a.code ? "" : a.ch) : a.k === "item" ? a.key : "")).join("");
 
-function leaveOne(doc: OpenDocument, ask: LeaveAsk): { doc: OpenDocument; left: Left } | string {
+function leaveOne(
+  doc: OpenDocument,
+  ask: LeaveAsk,
+  stamp: Stamp,
+): { doc: OpenDocument; left: Left } | string {
   const kind = KINDS[ask.kind];
   const named = `${ask.author}'s pending ${ask.kind} "${firstWords(ask.text)}"`;
   if (kind === undefined)
@@ -119,19 +128,20 @@ function leaveOne(doc: OpenDocument, ask: LeaveAsk): { doc: OpenDocument; left: 
   const text = g.atoms.filter(original);
   const words = text.map((a) => (a.k === "char" ? a.ch : "\u0000")).join("");
   let range: { from: number; to: number };
-  let said: string;
+  let change: Said;
   if (deleted !== "") {
     range = { from, to: from + deleted.length };
-    said = inserted === "" ? `Delete "${deleted}"` : `Replace "${deleted}" with "${inserted}"`;
+    change = { deleted, inserted };
   } else if (from > 0) {
     const start = words.slice(0, from).search(/\S+\s*$/u);
     range = { from: Math.max(0, start), to: from };
-    said = `Insert "${inserted}" after "${words.slice(range.from, range.to)}"`;
+    change = { deleted, inserted, beside: { words: words.slice(range.from, range.to), before: false } };
   } else {
     const end = /^\s*\S+/u.exec(words)?.[0].length ?? 0;
     range = { from: 0, to: end };
-    said = `Insert "${inserted}" before "${words.slice(0, end)}"`;
+    change = { deleted, inserted, beside: { words: words.slice(0, end), before: true } };
   }
+  const said = asideText(entry.author, change);
   if (range.to <= range.from || words.slice(range.from, range.to).includes("\u0000"))
     return `${named} sits beside no words a comment can hold: accept or reject it instead`;
   const keys: RevisionKey[] = all
@@ -191,7 +201,7 @@ function leaveOne(doc: OpenDocument, ask: LeaveAsk): { doc: OpenDocument; left: 
     wdoc,
     [],
     [],
-    [{ id, author: entry.author, date: entry.date, text: said }],
+    [{ id, author: stamp.author, date: stamp.date, text: said }],
   );
   const parts = commentPartEdits(doc1, { added: work.added, marked: [], look: look.look }, [
     b1.part,
@@ -201,13 +211,17 @@ function leaveOne(doc: OpenDocument, ask: LeaveAsk): { doc: OpenDocument; left: 
   );
   const r = replaceParts(doc1, [{ part: b1.part, text: main }, ...parts, ...styled]);
   if (!r.ok) return "the file would not read as a Word file";
-  const now = bodyOf("file", r.doc, "f").units[unit.index]?.group ?? null;
+  const durableId = work.added[0]?.durableId ?? "";
+  const kept = withAside(r.doc, [{ durableId, date: entry.date }]);
+  if (typeof kept === "string") return kept;
+  const now = bodyOf("file", kept, "f").units[unit.index]?.group ?? null;
   if (now === null || accepted(now) !== accepted(again))
     return `the comment for ${named} would change the paragraph's words`;
   return {
-    doc: r.doc,
+    doc: kept,
     left: {
       ask,
+      author: stamp.author,
       date: entry.date,
       said,
       where: firstWords(text.map((a) => (a.k === "char" ? a.ch : "")).join("")),
@@ -215,12 +229,16 @@ function leaveOne(doc: OpenDocument, ask: LeaveAsk): { doc: OpenDocument; left: 
   };
 }
 
-/** Each change asked for made its author's comment, in order; the first that cannot be is why nothing is. */
-export function leaveChanges(doc: OpenDocument, asks: readonly LeaveAsk[]): LeaveOutcome {
+/** Each change asked for set aside in a comment, in order; the first that cannot be is why nothing is. */
+export function leaveChanges(
+  doc: OpenDocument,
+  asks: readonly LeaveAsk[],
+  stamp: Stamp,
+): LeaveOutcome {
   let now = doc;
   const left: Left[] = [];
   for (const ask of asks) {
-    const l = leaveOne(now, ask);
+    const l = leaveOne(now, ask, stamp);
     if (typeof l === "string") return { ok: false, why: l };
     now = l.doc;
     left.push(l.left);

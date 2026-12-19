@@ -12,7 +12,8 @@ import {
   savePackage,
   type CopyFile,
 } from "@agentic-office/service/core";
-import { openTurn, unsaved } from "@agentic-office/host/session";
+import { AO_AUTHOR, openTurn, unsaved } from "@agentic-office/host/session";
+import { dateNow } from "@agentic-office/host/sidecar";
 import { pathsOf, readHost } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { aoOpen, type Said } from "./verbs.ts";
@@ -56,11 +57,15 @@ async function written(file: string, bytes: Uint8Array): Promise<Said | null> {
   return versionWritten(file, bytes, "Not brought");
 }
 
-/** `only`: words that name the changes and comments to bring (core/bring/only.ts); none brings them all. */
+/**
+ * `only`: words that name the changes and comments to bring (core/bring/only.ts), none bringing them all; `author`:
+ * whose the comments that say left-out changes are, else the folder's author, else "Agent".
+ */
 export async function aoBring(
   file: string,
   copies: readonly string[],
   only: readonly string[] = [],
+  author: string | null = null,
 ): Promise<Said> {
   const why = refused(file, copies);
   if (why !== null) return said(2, why);
@@ -80,7 +85,8 @@ export async function aoBring(
     if (!o.ok) return said(2, `ao: ${c} does not open: ${o.refusal.detail}`);
     others.push({ name: basename(c), doc: o.doc });
   }
-  const r = bringCopies(mine.doc, others, only);
+  const stamp = { author: author ?? readHost(p)?.author ?? AO_AUTHOR, date: dateNow() };
+  const r = bringCopies(mine.doc, others, stamp, only);
   if (!r.ok)
     return said(
       1,

@@ -78,11 +78,11 @@ function line(l: Left, copy: (k: number) => string): string {
 const who = (author: string): string => (author === "" ? "an author with no name" : author);
 
 /**
- * Where a left-out change stands: its words in a comment under its author, the one word that makes it a change, and
- * the one word that makes the pending side (`other`'s) a comment too, so that neither is pending.
+ * Where a left-out change stands: in a comment that names its author and says it, the one word that makes it a change,
+ * and the one word that makes the pending side (`other`'s) such a comment too, so that neither is pending.
  */
 const noted = (c: ChangeSaid, other: string | null): string =>
-  `${who(c.author)}'s is their comment on those words, under their name and date, as a word holds one deletion: to make it their change instead, turn that ↳ comment line's "comment" into "pending" (or "accept") and save. To leave neither pending, turn ${other === null ? "the pending change's" : `${who(other)}'s`} ↳ line's "pending" into "comment" and save.`;
+  `${who(c.author)}'s is set aside in a comment on those words that names them and says the change, as a word holds one deletion: to make it their change instead, turn that ↳ comment line's "comment" into "pending" (or "accept") and save. To leave neither pending, turn ${other === null ? "the pending change's" : `${who(other)}'s`} ↳ line's "pending" into "comment" and save.`;
 
 /** What the reviewer did, in a reader's words: who, where, and the words before and after. */
 function failed(f: Failed, copy: (k: number) => string): string {
@@ -138,19 +138,19 @@ export function bringReceipt(name: string, r: BringReport, done: Brought): strin
 function takenLine(t: Taken): string {
   const how =
     t.ask.mode === "pending"
-      ? `pending under ${who(t.ask.author)}, ${t.date.slice(0, 10) || "no date"}`
+      ? `pending under ${who(t.author)}, ${t.date.slice(0, 10) || "no date"}`
       : "written directly";
   const now =
     t.inserted === "" ? `${q(t.deleted)} is deleted` : `${q(t.deleted)} reads ${q(t.inserted)}`;
   const gone = t.rejected.map(
     (r) => `${who(r.author)}'s pending ${KIND_WORDS[r.kind]} ${q(r.text)}`,
   );
-  return `- In ${q(t.where)}, ${who(t.ask.author)}'s comment is now their change: ${now}, ${how}.${gone.length === 0 ? "" : ` Rejected, as it changes the same words: ${gone.join("; ")}.`}`;
+  return `- In ${q(t.where)}, the comment that says ${who(t.author)}'s change is now that change: ${now}, ${how}.${gone.length === 0 ? "" : ` Rejected, as it changes the same words: ${gone.join("; ")}.`}`;
 }
 
-/** One pending change made its author's comment: where, whose, the comment's words, and the edit that takes it back. */
+/** One pending change set aside in a comment: where, whose, the comment's words, and the edit that takes it back. */
 const leftLine = (l: LeftChange): string =>
-  `- In ${q(l.where)}, ${who(l.ask.author)}'s pending ${l.said.startsWith("Replace ") ? "replacement" : l.ask.kind} is now their comment, dated ${l.date.slice(0, 10) || "no date"}: ${l.said}. Turning its ↳ comment line's "comment" into "pending" makes it their change again.`;
+  `- In ${q(l.where)}, ${who(l.ask.author)}'s pending ${/ suggested: replace "/u.test(l.said) ? "replacement" : l.ask.kind} is now a comment under ${who(l.author)}: ${l.said}. Turning its ↳ comment line's "comment" into "pending" makes it ${who(l.ask.author)}'s change again, dated ${l.date.slice(0, 10) || "no date"}.`;
 
 /**
  * The receipt of a save that made pending changes their authors' comments, or comments the changes they say
@@ -164,7 +164,7 @@ export function takeReceipt(
   const done = [
     ...(left.length === 0
       ? []
-      : [`${plural(left.length, "pending change")} made its author's comment`]),
+      : [`${plural(left.length, "pending change")} set aside in a comment that says it`]),
     ...(taken.length === 0
       ? []
       : [`${plural(taken.length, "comment")} made into the change it says, the comment gone`]),

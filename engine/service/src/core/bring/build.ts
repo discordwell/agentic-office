@@ -12,6 +12,7 @@ import { maxPackageId } from "../revisions/write/ids.ts";
 import { revisionsOf, type RawEntry } from "../revisions/registry/index.ts";
 import { readDocument, type CommentInfo, type WDoc } from "../wml/index.ts";
 import { escapeAttribute, spliceXml, type XmlSplice } from "../xml/index.ts";
+import { asideText, type AsideDate, type Stamp } from "./aside.ts";
 import type { Atom, Para, Rev } from "./atoms.ts";
 import { rowMarkOf, type Body } from "./blocks.ts";
 import type { Change } from "./changes.ts";
@@ -48,16 +49,21 @@ export interface Base {
   readonly notes: readonly Note[];
   /** What `--only` asks for (only.ts); null brings everything. */
   readonly asked: Asked | null;
+  /** Whose and when the comments that say left-out changes are. */
+  readonly stamp: Stamp;
 }
 
-/** A left-out change whose words the merge writes as a comment under its own author and date. */
+/** A left-out change the merge writes as a comment that says it, under the session's author (aside.ts). */
 export interface Note {
   readonly change: Change;
   readonly at: Noted;
 }
 
 /** What a left-out change did, as its comment says it: in the words a later save turns back into the change. */
-export const noteText = (c: Change): string =>
+const noteText = (c: Change): string =>
+  asideText(c.author, { deleted: c.deleted, inserted: c.inserted });
+/** The same, as ao wrote it before under the change's own author and date. */
+const olderText = (c: Change): string =>
   c.inserted === "" ? `Delete "${c.deleted}"` : `Replace "${c.deleted}" with "${c.inserted}"`;
 
 /** What the check has left out: changes, rows by their key (rows.ts), comments by "copy:id". */
@@ -82,6 +88,8 @@ export interface Built {
   readonly problem: string | null;
   /** What it wrote, in the order the check leaves things out to find the one at fault. */
   readonly items: Item[];
+  /** The own date of each left-out change its comment says, by the comment's durableId. */
+  readonly aside: AsideDate[];
 }
 
 export const said = (c: Change): ChangeSaid => ({
@@ -277,16 +285,22 @@ export function built(base: Base, leave: Leave): Built {
     (key) => asked === null || asked.comments.has(key),
   );
   const look = commentLook(file, base.fileW.sheet);
-  // A clash's comment the file holds already, from a bring of the same copy before, is not written again.
+  // A clash's comment the file holds already, from a bring of the same copy before, is not written again: under
+  // anyone, or in the older form under the change's own author and date.
   const who = (author: string, date: string, text: string): string =>
     `${author}\u0000${date}\u0000${text}`;
   const had = new Set(
-    [...base.fileW.comments.values()].map((c) =>
-      who(c.author, c.date, commentText(base.fileW, c.id)),
-    ),
+    [...base.fileW.comments.values()].flatMap((c) => {
+      const text = commentText(base.fileW, c.id);
+      return [text, who(c.author, c.date, text)];
+    }),
   );
   const made = base.notes
-    .filter((x) => !had.has(who(x.change.author, x.change.date, noteText(x.change))))
+    .filter(
+      (x) =>
+        !had.has(noteText(x.change)) &&
+        !had.has(who(x.change.author, x.change.date, olderText(x.change))),
+    )
     .map((x) => ({ ...x, id: String(ids.next(null)) }));
   const notesIn = new Map<number, NoteMarks[]>();
   for (const x of made)
@@ -389,8 +403,8 @@ export function built(base: Base, leave: Leave): Built {
     kept.map((c) => c.b),
     made.map((x) => ({
       id: x.id,
-      author: x.change.author,
-      date: x.change.date,
+      author: base.stamp.author,
+      date: base.stamp.date,
       text: noteText(x.change),
     })),
   );
@@ -482,12 +496,17 @@ export function built(base: Base, leave: Leave): Built {
       .map((g): Item => ({ k: "changes", changes: g })),
     ...rows.done.map((row): Item => ({ k: "row", row })),
   ];
+  const aside = made.flatMap((x) => {
+    const durableId = work.added.find((a) => a.id === x.id)?.durableId;
+    return durableId === undefined ? [] : [{ durableId, date: x.change.date }];
+  });
   const result = (doc: OpenDocument | null, counts: Count[], problem: string | null): Built => ({
     doc,
     left,
     counts,
     problem,
     items,
+    aside,
   });
   if (splices.length === 0 && work.marked.length === 0) return result(null, [], null);
   const main = { part: body.part, text: spliceXml(body.n.t.source, splices) };

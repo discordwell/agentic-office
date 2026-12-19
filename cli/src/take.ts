@@ -14,6 +14,7 @@ import {
   takeComments,
   type LeaveAsk,
   type LeftChange,
+  type Stamp,
   type TakeAsk,
   type Taken,
 } from "@agentic-office/service/core";
@@ -73,10 +74,14 @@ export function takesIn(
   return takes.length + leaves.length === 0 ? null : { takes, leaves };
 }
 
-/** The file's bytes with each asked change made a comment, then each asked comment made its change, or why not. */
+/**
+ * The file's bytes with each asked change made a comment under `stamp`, then each asked comment made its change, or
+ * why not.
+ */
 export function takenFile(
   path: string,
   asks: Turned,
+  stamp: Stamp,
 ):
   | {
       readonly ok: true;
@@ -87,7 +92,7 @@ export function takenFile(
   | { readonly ok: false; readonly why: string } {
   const opened = openPackage(new Uint8Array(readFileSync(path)), DEFAULT_LIMITS);
   if (!opened.ok) return { ok: false, why: opened.refusal.detail };
-  const l = leaveChanges(opened.doc, asks.leaves);
+  const l = leaveChanges(opened.doc, asks.leaves, stamp);
   if (!l.ok) return l;
   const r = takeComments(l.doc, asks.takes);
   return r.ok ? { ok: true, bytes: savePackage(r.doc), taken: r.taken, left: l.left } : r;

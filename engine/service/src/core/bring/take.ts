@@ -1,7 +1,8 @@
-// A comment that says a change, turned into that change under the comment's own author and date: the side of a clash
-// ao bring left in a comment (clash.ts), chosen later. The comment reads `Replace "X" with "Y"` or `Delete "X"`; every
+// A comment that says a change, turned into that change: the side of a clash ao bring set aside, or a pending change the
+// folder made a comment (aside.ts), chosen later. The comment reads `Wib Marl suggested: replace "X" with "Y"` (or
+// delete, or insert after or before), or in ao's older form `Replace "X" with "Y"` under the reviewer's own name; every
 // other author's pending change inside its range is rejected (they change the same words), X in the range is then
-// struck and Y typed after it, tracked under the comment's author and date ("pending") or written directly
+// struck and Y typed after it, tracked under the reviewer's name and own date ("pending") or written directly
 // ("accept"), and the comment goes. Checked as the bring is: rejecting what it wrote gives the file with those changes
 // rejected, and accepting it gives that file's words with X read as Y.
 import type { OpenDocument, RevisionKind } from "@agentic-office/contracts";
@@ -16,6 +17,7 @@ import { spliceXml } from "../xml/index.ts";
 import { isDeletion, isInsertion, type Atom, type Wrap } from "./atoms.ts";
 import { bodyOf, type Group } from "./blocks.ts";
 import { accepted, decidedAs, same } from "./check.ts";
+import { asideDates, readAside, withAside } from "./aside.ts";
 import { Writer } from "./emit.ts";
 import { firstWords } from "./pair.ts";
 
@@ -28,6 +30,8 @@ export interface TakeAsk {
 
 export interface Taken {
   readonly ask: TakeAsk;
+  /** The change's author: the reviewer the comment names, or the comment's own author in the older form. */
+  readonly author: string;
   readonly date: string;
   readonly deleted: string;
   readonly inserted: string;
@@ -44,28 +48,6 @@ export interface Taken {
 export type TakeOutcome =
   | { readonly ok: true; readonly doc: OpenDocument; readonly taken: readonly Taken[] }
   | { readonly ok: false; readonly why: string };
-
-/** A change a comment says: words it deletes and types, and for an insertion alone the words it goes after or before. */
-interface Said {
-  readonly deleted: string;
-  readonly inserted: string;
-  readonly beside?: { readonly words: string; readonly before: boolean };
-}
-
-/** The change a comment's words say, or null. */
-export function saidChange(text: string): Said | null {
-  const r = /^Replace "([\s\S]+)" with "([\s\S]+)"$/u.exec(text);
-  if (r !== null) return { deleted: r[1] ?? "", inserted: r[2] ?? "" };
-  const i = /^Insert "([\s\S]+)" (after|before) "([\s\S]+)"$/u.exec(text);
-  if (i !== null)
-    return {
-      deleted: "",
-      inserted: i[1] ?? "",
-      beside: { words: i[3] ?? "", before: i[2] === "before" },
-    };
-  const d = /^Delete "([\s\S]+)"$/u.exec(text);
-  return d === null ? null : { deleted: d[1] ?? "", inserted: "" };
-}
 
 type Mark = Extract<Atom, { k: "mark" }>;
 const markOf = (id: string, kind: Mark["kind"]) => (a: Atom) =>
@@ -119,9 +101,10 @@ function acceptedWith(
 }
 
 function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: Taken } | string {
-  const change = saidChange(ask.text);
-  if (change === null)
-    return `the comment "${firstWords(ask.text)}" does not say a change: only one that reads Replace "..." with "...", Delete "..." or Insert "..." after "..." turns into one`;
+  const read = readAside(ask.text);
+  if (read === null)
+    return `the comment "${firstWords(ask.text)}" does not say a change: only one that reads Name suggested: replace "..." with "...", delete "..." or insert "..." after "..." turns into one`;
+  const change = read.said;
   const wdoc = readDocument(doc);
   const all = [...wdoc.comments.values()];
   const mine = all.filter(
@@ -133,6 +116,8 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
     return `${mine.length} comments of ${ask.author} read "${firstWords(ask.text)}": write the change yourself, with --author`;
   if (all.some((x) => x.replyTo === c.id))
     return `${ask.author}'s comment "${firstWords(ask.text)}" has replies: resolve or delete them first, or write the change yourself`;
+  const author = read.reviewer ?? c.author;
+  const date = (read.reviewer === null ? null : asideDates(doc).get((c.durableId ?? "").toUpperCase())) ?? c.date;
   const range = rangeOf(doc, c.id);
   if (range === null)
     return `${ask.author}'s comment "${firstWords(ask.text)}" does not sit on the words of one paragraph`;
@@ -143,7 +128,7 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
   const inside = range.g.atoms.slice(range.s + 1, range.e);
   const ids = new Set(
     inside.flatMap((a) =>
-      a.chain.flatMap((w) => (w.rev !== null && w.rev.author !== ask.author ? [w.rev.id] : [])),
+      a.chain.flatMap((w) => (w.rev !== null && w.rev.author !== author ? [w.rev.id] : [])),
     ),
   );
   const entries = [...new Set([...ids].flatMap((id) => keyOf.get(id) ?? []))];
@@ -169,7 +154,7 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
     open: "",
     close: `</w:${kind}>`,
     key: `take|${kind}`,
-    rev: { kind, author: c.author, date: c.date, id: "" },
+    rev: { kind, author, date, id: "" },
   });
   const containers = last.chain.filter((w) => w.rev === null);
   const run = (last as Extract<Atom, { k: "char" }>).run;
@@ -207,6 +192,8 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
   const parts = commentPartEdits(doc1, { added: [], marked: [], gone: [c] }, [body.part]);
   const r = replaceParts(doc1, [{ part: body.part, text: main }, ...parts]);
   if (!r.ok) return "the file would not read as a Word file";
+  const done = c.durableId === null ? r.doc : withAside(r.doc, [], [c.durableId]);
+  if (typeof done === "string") return done;
   const floor = maxPackageId(doc1);
   const fresh: RevisionKey[] = revisionsOf(r.doc)
     .entries.filter((e) => e.elements.some((f) => Number(f.id) > floor))
@@ -221,10 +208,11 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
   if (now === null || accepted(now) !== acceptedWith(g, xs, change.inserted, last, before))
     return "the change it would write does not read as the comment says";
   return {
-    doc: r.doc,
+    doc: done,
     taken: {
       ask,
-      date: c.date,
+      author,
+      date,
       deleted: change.deleted,
       inserted: change.inserted,
       where: firstWords(

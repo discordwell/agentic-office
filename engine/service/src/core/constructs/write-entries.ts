@@ -33,7 +33,8 @@ function entryXml(prefix: string, key: string, value: string): string {
   return `<${el} key=${q(key)}>${escapeText(value)}</${el}>`;
 }
 
-function guid(seed: string): string {
+/** A GUID hashed from `seed`, so the same seed names the same data store item. */
+export function guid(seed: string): string {
   const h = new HexIds(new Set(), 0xffffffff);
   const [a, b, c, d] = [0, 1, 2, 3].map((k) => h.next(`${seed}:${k}`));
   const x = `${a}${b}${c}${d}`;
