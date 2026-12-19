@@ -3,6 +3,7 @@
 import { plainOf, wordEdit, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { TEXT_SIZE } from "./departs.ts";
+import { headTitle } from "./chart-head.ts";
 import { chartChanges } from "./diff-chart.ts";
 import { cellColourChanges, movesOf } from "./diff-cells.ts";
 import { chartLookChanges } from "./diff-chart-look.ts";
@@ -383,8 +384,9 @@ function charts(
 ): Change[] {
   if (base.chart === null || now.chart === null) return [];
   const ctx = { file: c.file, slide: c.slide, chart: a, expect: c.names.get(a) ?? "" };
+  const chart = headTitle(c.file, base, now, now.chart, problems);
   return [
-    ...chartChanges({ ...ctx, alt: base.alt?.text ?? "" }, base.chart, now.chart, problems),
+    ...chartChanges({ ...ctx, alt: base.alt?.text ?? "" }, base.chart, chart, problems),
     ...chartLookChanges(ctx, base.chart, now.chart, problems),
   ];
 }
