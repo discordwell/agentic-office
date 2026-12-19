@@ -23,7 +23,7 @@ import { onNote, type Note } from "./diff-note.ts";
 import { expectOf, type Collected, type SheetEdit } from "./edits.ts";
 import { factRefusal } from "./facts.ts";
 import { onFilterLine } from "./filter-line.ts";
-import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine } from "./new-lines.ts";
+import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine, stayNote } from "./new-lines.ts";
 import { filledByLine, fillParts, rowLines } from "./own-values.ts";
 import { parseSheet, type Parsed } from "./parse.ts";
 import { blockAbove, looksFromAbove } from "./row-below.ts";
@@ -335,7 +335,7 @@ export function sheetEdits(
     base,
     edits: [],
     problems: [],
-    notes: [],
+    notes: nl.stays.map((s) => stayNote(path, s, nl)),
     rounded,
     seen: new Set(),
     ranges,

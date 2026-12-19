@@ -1,14 +1,15 @@
 // The lines an `insert` line adds, and the lines that fill them. The lines right under an insert line fill the lines it
-// adds for as long as each names them by their new numbers or letters and none names a cell a line before it in the
-// run named: a line there that the folder held at that address is the new line's too when a line further down names
-// that cell again, the folder's own line for the cell the insert moves; else it is that line, and the run ends. A
-// changed or new line anywhere else that names only numbers or letters an insert adds could mean the new lines or the
-// ones it moves, so no save writes it (either-way.ts says what to write); a range that names a line the folder shows
-// besides names lines as laid out, and grows with the lines inserted inside it.
+// adds, whatever values they carry, for as long as each names them by their new numbers or letters and none names a
+// cell a line before it in the run named. A line there that the folder laid out, word for word, is the new line's too
+// when a line further down names that cell again, the folder's own line for the cell the insert moves; else it is that
+// line, and the run ends. A cell line in a block laid out a row a line is never the folder's: it showed that cell in
+// its row's line. A changed or new line anywhere else that names only numbers or letters an insert adds could mean the
+// new lines or the ones it moves, so no save writes it (either-way.ts says what to write); a range that names a line
+// the folder shows besides names lines as laid out, and grows with the lines inserted inside it.
 import type { Area } from "@agentic-office/types";
 import { blockOf } from "./blocks.ts";
 import { mapped, type Moving } from "./changed.ts";
-import { arrowHolds, movedTo, problem, rowCellText, same, type Ctx } from "./diff-ctx.ts";
+import { movedTo, problem, same, type Ctx } from "./diff-ctx.ts";
 import { onNote } from "./diff-note.ts";
 import { eitherWay } from "./either-way.ts";
 import type { Under } from "./edits.ts";
@@ -25,9 +26,17 @@ export interface Added extends Under {
   readonly at: number;
 }
 
+/** A cell's or note's line the folder laid out, right under lines that fill lines an insert adds. */
+export interface Stays {
+  readonly p: Extract<Parsed, { kind: "cell" | "note" }>;
+  readonly a: Added;
+}
+
 export interface NewLines {
   /** Each line that fills lines an insert adds, by its line in the file. */
   readonly fills: ReadonlyMap<number, Added>;
+  /** Each line that ends such a run as the folder's own, which might have been typed for the new lines. */
+  readonly stays: readonly Stays[];
   readonly added: readonly Added[];
   /** A line's new place once the file's inserts and deletes are done. */
   readonly moved: (n: number, axis: Under["axis"]) => number | null;
@@ -48,15 +57,11 @@ function spanOf(p: Keyed, axis: Under["axis"]): readonly [number, number] | null
   return axis === "rows" ? [p.row, p.row] : [p.col, p.col];
 }
 
-/** Whether the folder held the line: it asks for nothing the layout does not show at its address. */
-function held(p: Keyed, base: SheetLayout): boolean {
+/** Whether the folder laid the line out: the layout shows a line of its form at its address that says the same. */
+function laidOut(p: Keyed, base: SheetLayout): boolean {
   if (p.kind === "cell") {
     const e = base.entries.get(p.key);
-    const before =
-      e?.kind === "cell"
-        ? e.text
-        : (rowCellText(base, p.row, p.col) ?? arrowHolds(base, p.key) ?? "");
-    return same(before, p.text);
+    return e?.kind === "cell" && same(e.text, p.text);
   }
   if (p.kind === "range") {
     const e = base.entries.get(p.key);
@@ -113,6 +118,7 @@ export function newLinesOf(
   const lastLine = new Map(parsed.flatMap((p) => (keyed(p) ? [[lineKey(p), p.line] as const] : [])));
   const added: Added[] = [];
   const fills = new Map<number, Added>();
+  const stays: Stays[] = [];
   let open: Added | null = null;
   let named = new Set<string>();
   let written: Area[] = [];
@@ -132,9 +138,11 @@ export function newLinesOf(
     const span = spanOf(p, open.axis);
     const [key, cells] = [lineKey(p), cellsOf(p, base, open)];
     const inside = span !== null && span[0] > open.after && span[1] <= open.after + open.count;
-    const folders = held(p, base) && (lastLine.get(key) ?? 0) <= p.line;
+    const folders = laidOut(p, base) && (lastLine.get(key) ?? 0) <= p.line;
     const again = named.has(key) || (cells !== null && written.some((w) => meet(w, cells)));
     if (!inside || again || folders) {
+      if (inside && !again && named.size > 0 && (p.kind === "cell" || p.kind === "note"))
+        stays.push({ p, a: open });
       open = null;
       continue;
     }
@@ -142,7 +150,7 @@ export function newLinesOf(
     if (cells !== null) written.push(cells);
     fills.set(p.line, open);
   }
-  return { fills, added, moved, ops };
+  return { fills, stays, added, moved, ops };
 }
 
 /**
@@ -151,7 +159,7 @@ export function newLinesOf(
  * False when it names none, or a line the folder shows besides: then it names lines as laid out.
  */
 export function namesAdded(c: Ctx, nl: NewLines, p: Parsed, text: string): boolean {
-  if (!keyed(p) || held(p, c.base)) return false;
+  if (!keyed(p) || laidOut(p, c.base)) return false;
   for (const a of nl.added) {
     const span = spanOf(p, a.axis);
     for (const first of new Set([a.after, a.at])) {
@@ -165,6 +173,20 @@ export function namesAdded(c: Ctx, nl: NewLines, p: Parsed, text: string): boole
     }
   }
   return false;
+}
+
+/**
+ * What the receipt says of a line `stays` holds: the save read it as the folder's own line for its cell, as it cannot
+ * be told from that line typed in its place for the new lines, and the line that gives the new lines the value.
+ */
+export function stayNote(path: string, s: Stays, nl: NewLines): string {
+  const { p, a } = s;
+  const [row, col] = [nl.moved(p.row, "rows"), nl.moved(p.col, "cols")];
+  const at = cellKey(p.row, p.col);
+  const to = row === null || col === null ? "" : `, which this save moves to ${cellKey(row, col)}`;
+  const what = a.axis === "rows" ? "row" : "column";
+  const line = p.kind === "note" ? `note on ${at}: ${p.text}` : `${at}: ${p.text.trim()}`;
+  return `${path} line ${p.line}, ${line}, is read as the folder's own line for ${at}${to}, not as the new ${what}'s ${at}: to fill that, write a line for it under the insert line, above this one`;
 }
 
 /** A new line's cell set to what its line types; an empty cell or a `→` one is left to what fills the line. */
