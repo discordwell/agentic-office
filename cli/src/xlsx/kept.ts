@@ -20,6 +20,7 @@ import {
 } from "@agentic-office/service/ao/xlsx";
 import type { Paths } from "@agentic-office/host/state";
 import { nowText } from "./folder.ts";
+import { keptCharts } from "./kept-charts.ts";
 import type { WorkbookLayout } from "./layout.ts";
 import type { Sent } from "./send.ts";
 
@@ -84,6 +85,10 @@ export function keptLines(
     if (!newLine(r.edit) && r.edit.from.gone !== true)
       for (const l of r.edit.from.lines) note(r.edit.from.file, l);
   const out = whole;
+  const charts = lines.get("charts.md");
+  const [fresh, now] = [after.files.get("charts.md")?.text, nowText(p, "charts.md")];
+  if (!out.has("charts.md") && charts !== undefined && fresh !== undefined && now !== null)
+    out.set("charts.md", keptCharts(fresh, now, charts));
   for (const path of changed) {
     if (out.has(path)) continue;
     const keep = lines.get(path);

@@ -215,6 +215,10 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
     } else if (word === "axes") {
       const [cat = "", val = ""] = value.split(" / ");
       parts.axes = { categories: unquoted(cat), values: unquoted(val) };
+      if (parts.axes.categories === "" || parts.axes.values === "") {
+        const fixed = [cat, val].map((x) => (x.trim() === '""' ? "none" : x.trim())).join(" / ");
+        return `"axes ${value}": an axis title has words, or is none: write \`axes ${fixed}\``;
+      }
     } else if (word === "values" && tail[0] === "as") parts.numberFormat = tail.slice(1).join(" ");
     else
       return `"${seg.trim()}" is no part of a chart line: at, categories, series, axes, values as, legend, labels, stacked, 100% stacked, first at top, first at bottom`;

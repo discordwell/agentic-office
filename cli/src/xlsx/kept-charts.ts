@@ -1,0 +1,41 @@
+// The agent's chart lines a save's new charts.md keeps: a line the save did not write goes back in, as written, so the
+// next save takes it again once fixed: a chart's line in place of that chart's fresh line, a new chart's line at the
+// end of its sheet's lines. A line the save wrote is the fresh layout's alone, as a kept `chart:` line would add its
+// chart a second time.
+
+/** The sheet whose `## ` heading stands above line `k` (0-based) of `lines`, or null. */
+function sheetAbove(lines: readonly string[], k: number): string | null {
+  for (let j = k; j >= 0; j--) {
+    const h = /^## (.+)$/u.exec(lines[j] ?? "");
+    if (h !== null) return h[1] ?? null;
+  }
+  return null;
+}
+
+/** charts.md laid out anew (`fresh`) with the lines `keep` names (1-based) of the agent's file `now` put back. */
+export function keptCharts(fresh: string, now: string, keep: ReadonlySet<number>): string {
+  const mine = now.split("\n");
+  const out = fresh.replace(/\n$/u, "").split("\n");
+  for (const k of [...keep].toSorted((a, b) => a - b)) {
+    const text = mine[k - 1]?.trim() ?? "";
+    const sheet = sheetAbove(mine, k - 1);
+    if (!text.startsWith("chart") || sheet === null) continue;
+    const head = out.indexOf(`## ${sheet}`);
+    if (head < 0) {
+      const none = out.indexOf("(no charts)");
+      if (none >= 0) out.splice(none, 1, `## ${sheet}`, text);
+      else out.push(`## ${sheet}`, text);
+      continue;
+    }
+    let end = head + 1;
+    while (end < out.length && !(out[end] ?? "").startsWith("## ")) end++;
+    const n = /^chart (\d+):/u.exec(text)?.[1];
+    const own =
+      n === undefined
+        ? -1
+        : out.findIndex((l, j) => j > head && j < end && l.startsWith(`chart ${n}:`));
+    if (own >= 0) out[own] = text;
+    else out.splice(end, 0, text);
+  }
+  return `${out.join("\n")}\n`;
+}
