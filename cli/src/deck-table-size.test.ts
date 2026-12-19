@@ -80,6 +80,8 @@ it("makes a new table at the size its line gives, and changes a made table's siz
       notWritten: /Not written/u.test(changed.text),
     },
     at12: { runs: at12.runs, ends: at12.ends, line: line12.includes(" · text 12 pt") },
+    // The table's rows at both sizes, so that each row being shorter is said of all 13 of them.
+    rows: [at24.rows.length, at12.rows.length],
     rowsShorter: at12.rows.every((h, r) => h < (at24.rows[r] ?? 0)),
     insideSlide: footOf(line12) <= 7.5,
     again: (await ao("save", file)).text,
@@ -89,6 +91,7 @@ it("makes a new table at the size its line gives, and changes a made table's siz
     pastFoot: true,
     changed: { exit: 0, said: true, notWritten: false },
     at12: { runs: ["1200"], ends: ["1200"], line: true },
+    rows: [13, 13],
     rowsShorter: true,
     insideSlide: true,
     again: expect.stringMatching(/Nothing to save/u),
