@@ -3,6 +3,7 @@
 // adds to a write (a value off a cell's list, a table column to name), charts redrawn, and the cells whose values the
 // reader's region decides.
 import { printPagesText, type SheetApplied } from "@agentic-office/contracts";
+import { printPagesOf } from "../../core/printing/index.ts";
 import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnNumber, formatA1, parseA1 } from "@agentic-office/types";
@@ -191,8 +192,9 @@ function layoutLines(
         `${f.sheet} rows ${f.rows.join(", ")} made ${f.to} pt tall, so their wrapped text shows whole`,
       );
     if (f.fact === "table") other.push(`${f.sheet}!${f.range} is now the table ${f.name}`);
-    // A later call of the save prints the sheet again: its pages are the save's last word.
-    if (f.fact === "print") printing.set(f.sheet, printLine(f));
+    // A later call of the save prints the sheet again: its set-up is the save's last word, and its pages are those of
+    // the saved workbook, as a later call can still write rows the call that set the printing found empty or missing.
+    if (f.fact === "print") printing.set(f.sheet, printLine(f, after));
   }
   return { readable, other };
 }
@@ -201,8 +203,12 @@ function layoutLines(
  * How a sheet prints after the save set it up: pages across and down, the scale, and what sets the width when the
  * print is small; for a new sheet's set-up that no line asked for, what was set and why.
  */
-function printLine(f: Extract<SheetApplied["layout"][number], { fact: "print" }>): string {
-  const how = `${f.sheet} ${printPagesText(f.pages)}`;
+function printLine(
+  f: Extract<SheetApplied["layout"][number], { fact: "print" }>,
+  after: WorkbookModel,
+): string {
+  const sheet = after.sheets.find((s) => s.name === f.sheet);
+  const how = `${f.sheet} ${printPagesText(sheet === undefined ? f.pages : printPagesOf(after, sheet))}`;
   if (f.set !== "default") return how;
   const set = [
     f.fitWidth ? "one page wide" : "as wide as its columns",
