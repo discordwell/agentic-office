@@ -1,7 +1,7 @@
 // A save's calls: each edit as an item of one of the workbook tools' input lists, and the items gathered into
 // calls under the tools' limit of cells a call.
 import type { ChartLookIn, SheetOp } from "@agentic-office/types";
-import { tokenizeFormula } from "../../core/formula/index.ts";
+import { formulaReads } from "./waiting.ts";
 import type { SheetEdit } from "./edits.ts";
 
 export type Tool =
@@ -54,18 +54,7 @@ export const item = (
 /** Whether the item's formula reads a cell of sheet `name`, by any case: a refusal of a sheet the book lacks names it. */
 export function readsSheet(i: Item, name: string): boolean {
   const f = i.wire["value"] ?? i.wire["formula"];
-  if (typeof f !== "string" || !f.startsWith("=")) return false;
-  const t = tokenizeFormula(f.slice(1));
-  const n = name.toLowerCase();
-  return (
-    t.ok &&
-    t.tokens.list.some(
-      (k) =>
-        k.kind === "ref" &&
-        k.prefix !== null &&
-        (k.prefix.first?.toLowerCase() === n || k.prefix.last?.toLowerCase() === n),
-    )
-  );
+  return typeof f === "string" && f.startsWith("=") && formulaReads(f, name);
 }
 
 /** Items in calls of at most `most` cells, or `count` items. */

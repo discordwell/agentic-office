@@ -9,10 +9,12 @@ import {
   roundedOf,
   sheetEdits,
   usedOf,
+  waitingEdits,
   type Collected,
   type Problem,
   type SheetEdit,
   type SheetLayout,
+  type Waiting,
 } from "@agentic-office/service/ao/xlsx";
 import { isScratch } from "../working.ts";
 import type { WorkbookLayout } from "./layout.ts";
@@ -38,6 +40,7 @@ export function collectEdits(
     problems.push(...r.problems);
     notes.push(...(r.notes ?? []));
   };
+  const waits: Waiting[] = [];
   const used = new Map(layout.model.sheets.map((s) => [s.name, usedOf(s)] as const));
   for (const path of changed) {
     if (isScratch(path)) continue;
@@ -48,7 +51,11 @@ export function collectEdits(
         ? "a sheet's file was removed, which deletes nothing: remove the sheet's line in book.md to delete it"
         : "it was removed, and a save lays it out again";
       problems.push({ file: path, line: null, text: path, why });
-    } else if (path === "book.md") take(bookEdits(layout.book, used, text));
+    } else if (path === "book.md") {
+      const b = bookEdits(layout.book, used, text);
+      take(b);
+      waits.push(...b.waits);
+    }
     else if (path === "format.md") take(looksEdits(layout.looks, text, layout.model));
     else if (path === "charts.md") take(chartsEdits(layout.charts, text));
     else if (sheet !== undefined)
@@ -66,12 +73,13 @@ export function collectEdits(
             : "a save reads book.md, format.md, charts.md and sheets/<name>.md only",
       });
   }
+  const ready = waitingEdits(edits, waits, problems);
   const added = new Set(
-    edits.flatMap((e) => (e.kind === "tab" ? [e.item.add ?? e.item.to ?? ""] : [])),
+    ready.flatMap((e) => (e.kind === "tab" ? [e.item.add ?? e.item.to ?? ""] : [])),
   );
   const known = new Set([...layout.sheets.values()].map((s) => s.name));
   const orphans = new Set(
-    edits.flatMap((e) =>
+    ready.flatMap((e) =>
       e.kind !== "tab" && !known.has(e.sheet) && !added.has(e.sheet) ? [e.sheet] : [],
     ),
   );
@@ -82,7 +90,7 @@ export function collectEdits(
       text: name,
       why: `no sheet ${name}: add its line \`${name}\` to book.md to make it`,
     });
-  const kept = edits.filter((e) => e.kind === "tab" || !orphans.has(e.sheet));
+  const kept = ready.filter((e) => e.kind === "tab" || !orphans.has(e.sheet));
   return {
     edits: lateLooks(plusFormulas(layout.model, kept, problems, notes), layout.model),
     problems,

@@ -6,9 +6,10 @@ import type { FreezeInput, PrintInput, TabItem } from "@agentic-office/contracts
 import { columnLetters, columnNumber, parseA1 } from "@agentic-office/types";
 import { bookLine, type SheetLine } from "./book.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
+import type { Waiting } from "./waiting.ts";
 
 type Look = Omit<SheetLine, "n" | "name">;
-type Held = Pick<Line, "n" | "name">;
+type Held = Pick<Line, "n" | "name" | "line">;
 interface Line {
   readonly line: number;
   readonly n: number | null;
@@ -59,7 +60,7 @@ function linesOf(text: string, problems: Problem[], held: Held[]): Line[] {
     const [name = "", ...words] = (m === null ? t : (m[2] ?? "")).split(" · ").map((w) => w.trim());
     const look = lookOf(words);
     if (typeof look === "string") {
-      held.push({ n: m === null ? null : Number(m[1]), name });
+      held.push({ n: m === null ? null : Number(m[1]), name, line: k + 1 });
       problems.push({
         file: PATH,
         line: k + 1,
@@ -185,7 +186,7 @@ export function bookEdits(
   base: readonly SheetLine[],
   used: ReadonlyMap<string, string>,
   text: string,
-): { readonly edits: SheetEdit[]; readonly problems: Problem[] } {
+): { readonly edits: SheetEdit[]; readonly problems: Problem[]; readonly waits: Waiting[] } {
   const problems: Problem[] = [];
   const refused: Held[] = [];
   const lines = sheetsOf(base, linesOf(text, problems, refused));
@@ -223,5 +224,8 @@ export function bookEdits(
       item,
       from: { file: PATH, lines: [], before: "", after: `${item.move ?? ""} moved` },
     });
-  return { edits: edits.toSorted((a, b) => rank(a) - rank(b)), problems };
+  // A refused line that would add a sheet: the lines that need the sheet wait for it (waiting.ts).
+  const names = new Set(base.map((b) => b.name));
+  const waits = refused.flatMap((r) => (names.has(r.name) ? [] : [{ name: r.name, line: r.line }]));
+  return { edits: edits.toSorted((a, b) => rank(a) - rank(b)), problems, waits };
 }
