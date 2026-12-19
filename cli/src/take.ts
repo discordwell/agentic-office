@@ -19,11 +19,10 @@ import {
   type TakeAsk,
   type Taken,
 } from "@agentic-office/service/core";
+import { readCommentWords } from "@agentic-office/service/folder";
 
 const COMMENT = /^(\s*↳ )comment (#\S+ by [\s\S]*)$/u;
 const TURNED = /^(\s*↳ )(pending|accept) (#\S+ by [\s\S]*)$/u;
-/** A comment line's author and words: its quote, and a note on struck words after it, passed over. */
-const WORDS = /^#\S+ by (.+?)(?: on "[\s\S]*?"(?: \([^()]*\))?)?: ([\s\S]*)$/u;
 /** Another author's pending change's line, its kind, author, day and words, with "pending" or "comment". */
 const PENDING =
   /^(\s*↳ )(pending|comment) ((?!#)\S.*?) by (.+), (\d{4}-\d{2}-\d{2}|no date)(?:: "([\s\S]*)")?$/u;
@@ -46,9 +45,9 @@ function turnedLine(was: string, now: string): TakeAsk | LeaveAsk | null {
   const a = COMMENT.exec(was);
   const b = TURNED.exec(now);
   if (a === null || b === null || a[1] !== b[1] || a[2] !== b[3]) return null;
-  const w = WORDS.exec(a[2] ?? "");
+  const w = readCommentWords(`comment ${a[2] ?? ""}`);
   if (w === null) return null;
-  return { author: w[1] ?? "", text: w[2] ?? "", mode: b[2] === "accept" ? "accept" : "pending" };
+  return { author: w.author, text: w.text, mode: b[2] === "accept" ? "accept" : "pending" };
 }
 
 /** The line a turned ↳ line was before the agent turned it; null for a line that is not one turned. */

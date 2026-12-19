@@ -1,0 +1,92 @@
+// A reviewer's display name can hold brackets, a colon or quote marks, and the ↳ comment line of their change set
+// aside prints it twice: in the note after the quote and in the comment's words. Turned into "pending" or "accept",
+// that line makes the change again under the reviewer's whole name and own date: a change the folder set aside, one in
+// the older form under the reviewer's own name, one under a session name with a colon, and a clash's side that ao
+// bring set aside.
+import { afterEach, describe, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import {
+  asideLine,
+  authored,
+  by,
+  fee,
+  FORMS,
+  DAY,
+  NOTE,
+  olderForm,
+  saved,
+  setAside,
+  SLIP,
+  theirs,
+} from "./testing/aside-names.ts";
+import { bodyLines, removeCopies } from "./testing/files.ts";
+import { del, ins, lineOf, p, r, turn } from "./testing/pond.ts";
+import { wordFile } from "./testing/word.ts";
+
+afterEach(removeCopies);
+
+describe("a set-aside change of a reviewer whose name holds brackets, a colon or quote marks", () => {
+  for (const flags of [[], ["--track"]])
+    for (const [form, name] of FORMS)
+      it(`comes back under their name and date in one save, its line turned into "pending" (${form}${flags.length > 0 ? ", tracked" : ""})`, async () => {
+        const file = await setAside(name, flags);
+        const line = asideLine(file, name);
+        expect(line).toContain(`on "340" ${NOTE(name)}: ${name} suggested: replace "340" with "365"`);
+        turn(file, (l) => l === line, "comment", "pending");
+        const s = await runAo(["save", file, ...flags], {});
+        expect(s.exit, s.text).toBe(0);
+        expect(authored(file)).toEqual(theirs(name));
+        expect(bodyLines(file)).toContain(`  ↳ pending deletion by ${name}, ${DAY}: "340"`);
+        expect((await runAo(["save", file, ...flags], {})).text).toMatch(/^Nothing to save/u);
+      });
+
+  for (const [form, name] of FORMS)
+    it(`is written directly, its line turned into "accept" (${form})`, async () => {
+      const file = await setAside(name);
+      turn(file, (l) => l === asideLine(file, name), "comment", "accept");
+      await saved(file, []);
+      expect(authored(file)).toEqual([]);
+      expect(lineOf(file, "The mooring fee")).toMatch(/ The mooring fee is 365 for each boat\.$/u);
+      expect(bodyLines(file).filter((l) => /^\s*↳/u.test(l))).toEqual([]);
+    });
+
+  it("comes back when the session's own name, which the comment is under, holds a colon and brackets", async () => {
+    const [name, session] = ["Brannoc Udy (Kelpwork)", "Capstan: Pellam Ruan (Slipway)"];
+    const file = await setAside(name, ["--author", session]);
+    const line = asideLine(file, name);
+    expect(line).toMatch(/^ {2}↳ comment #1 by Capstan: Pellam Ruan \(Slipway\) on "340" \(turn /u);
+    turn(file, (l) => l === line, "comment", "pending");
+    await saved(file, ["--author", session]);
+    expect(authored(file)).toEqual(theirs(name));
+  });
+});
+
+describe("a change set aside in the older form, under the reviewer's own name", () => {
+  for (const [form, name] of FORMS)
+    it(`comes back under their name and the comment's date (${form})`, async () => {
+      const file = olderForm(name);
+      expect((await runAo(["open", file], {})).exit).toBe(0);
+      const line = asideLine(file, name);
+      expect(line).toBe(`  ↳ comment #1 by ${name} on "340" ${NOTE(name)}: Replace "340" with "365"`);
+      turn(file, (l) => l === line, "comment", "pending");
+      await saved(file, []);
+      expect(authored(file)).toEqual(theirs(name));
+    });
+});
+
+describe("the side of a clash that ao bring set aside, its reviewer's name holding brackets", () => {
+  it("comes back under their name and date, the other side rejected", async () => {
+    const [kept, aside] = ["Callant: Merrin Tox", "Kenver O'Dowd (Wharfage)"];
+    const later = "2025-05-02T15:40:00Z";
+    const file = wordFile("Dues.docx", [p(r("The mooring fee is 340 for each boat.")), SLIP].join(""));
+    const mine = wordFile("Dues (mine).docx", [fee(kept), SLIP].join(""));
+    const other = p(r("The mooring fee is "), del(21, by(aside, later), "340 for"), ins(22, by(aside, later), "365 from"), r(" each boat."));
+    const theirsCopy = wordFile("Dues (theirs).docx", [other, SLIP].join(""));
+    expect((await runAo(["bring", file, mine, theirsCopy], {})).exit).toBe(0);
+    const line = asideLine(file, aside);
+    expect(line).toContain(`${NOTE(aside)}: ${aside} suggested: replace "340 for" with "365 from"`);
+    turn(file, (l) => l === line, "comment", "pending");
+    await saved(file, []);
+    expect(authored(file)).toEqual([`del ${aside} ${later} "340 for"`, `ins ${aside} ${later} "365 from"`]);
+  });
+});
