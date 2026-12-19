@@ -21,7 +21,6 @@ export {
   slideText,
   type FolderDeck,
   type FolderPiece,
-  type FolderSlide,
 } from "./render.ts";
 export { withoutRepeats } from "./repeats.ts";
 export { runFacts } from "./runs.ts";
