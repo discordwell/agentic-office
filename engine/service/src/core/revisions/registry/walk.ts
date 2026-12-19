@@ -26,7 +26,10 @@ export interface Found {
   readonly name: string;
   /** w:id as written; "" when missing. */
   readonly id: string;
-  /** The w:id that names its change: its own, or the first half's of a revision split in two (read/halves.ts). */
+  /**
+   * The w:id that names its change: its own, the first half's of a revision split in two, or a row's or cell's
+   * property change's table's (read/halves.ts).
+   */
   readonly change: string;
   readonly kind: RevisionKind;
   readonly placement: Placement;

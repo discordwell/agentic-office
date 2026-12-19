@@ -1,8 +1,11 @@
-// One revision split in two, as Word writes it: sibling w:ins or w:del elements of one author and date, with
+// One revision written as several elements, as Word writes it, each with its own w:id (ECMA-376 Part 1 17.13.5.18),
+// the first naming the change. A revision split in two: sibling w:ins or w:del elements of one author and date, with
 // only comment markers between them, or, for an insertion, only insertions dated after it, since words can be typed
-// inside an insertion only once it exists. Each half has its own w:id, as ECMA-376 Part 1 17.13.5.18 asks, and the
-// first names the change. Halves with nothing between them, or with a deletion or older words between, stay apart.
-import { attr, children, type Named } from "../../wml/names.ts";
+// inside an insertion only once it exists. Halves with nothing between them, or with a deletion or older words
+// between, stay apart. A change of a table's own properties: its w:tblPrChange, and a w:trPrChange in each row and a
+// w:tcPrChange in each cell of that table of one author and date, which Word counts and decides as one.
+import { attr, child, children, type Named } from "../../wml/names.ts";
+import { TOKEN } from "../../xml/index.ts";
 
 const HALVES = new Set(["w:ins", "w:del"]);
 const INSERTIONS = new Set(["w:ins", "w:moveTo"]);
@@ -30,9 +33,34 @@ function between(n: Named, s: number, at: number): boolean {
   return Number.isFinite(inner) && Number.isFinite(outer) && inner > outer;
 }
 
-/** The element whose w:id names the change revision element `at` is part of: the first half it continues, or itself. */
+/** The w:tblPrChange of the nearest table around a row's or cell's property change, of its author and date, or -1. */
+function tableChange(n: Named, at: number): number {
+  let tbl = n.t.parent[at] ?? -1;
+  while (tbl >= 0 && n.name[tbl] !== "w:tbl") tbl = n.t.parent[tbl] ?? -1;
+  // A table's properties come before its grid and rows (CT_Tbl), so the look ends at its grid, not at its last row.
+  for (let c = tbl + 1; tbl >= 0 && c < (n.t.pair[tbl] ?? tbl); c++) {
+    const kind = n.t.kind[c];
+    if (kind !== TOKEN.start && kind !== TOKEN.empty) continue;
+    if (n.name[c] === "w:tblPr") {
+      const change = child(n, c, "w:tblPrChange");
+      return change >= 0 && stampOf(n, change) === stampOf(n, at) ? change : -1;
+    }
+    if (n.name[c] === "w:tblGrid" || n.name[c] === "w:tr") return -1;
+    if (kind === TOKEN.start) c = n.t.pair[c] ?? c;
+  }
+  return -1;
+}
+
+/**
+ * The element whose w:id names the change revision element `at` is part of: the first half it continues, the
+ * table's change a row's or cell's property change is part of, or itself.
+ */
 export function changeHead(n: Named, at: number): number {
   const name = n.name[at] ?? "";
+  if (name === "w:trPrChange" || name === "w:tcPrChange") {
+    const table = tableChange(n, at);
+    return table < 0 ? at : table;
+  }
   const parent = n.t.parent[at] ?? -1;
   if (!HALVES.has(name) || parent < 0) return at;
   const stamp = stampOf(n, at);

@@ -1,7 +1,7 @@
 // The revision registry: every pending revision of every story, keyed rev:<w:id>. A move is one revision with both
-// halves, and so is a revision split in two (read/halves.ts); elements that share one w:id otherwise are one entry
-// that no decision may touch. revisionsOf reads a document alone; registryOf adds the block each revision sits in,
-// through the anchors.
+// halves, and so are a revision split in two and a table's change of its own properties with its rows' and cells'
+// (read/halves.ts); elements that share one w:id otherwise are one entry that no decision may touch. revisionsOf
+// reads a document alone; registryOf adds the block each revision sits in, through the anchors.
 import type {
   DocState,
   OpenDocument,
