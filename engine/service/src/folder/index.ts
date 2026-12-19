@@ -8,5 +8,6 @@ export {
   type OpenedFolderSession,
 } from "./session/index.ts";
 export type { Layout } from "./docx/render/index.ts";
+export { readCommentWords, type CommentRead } from "./docx/render/attach.ts";
 export { NOTE_WORDS } from "./docx/diff/table-keep.ts";
 export { PAPERS } from "./docx/render/sections.ts";

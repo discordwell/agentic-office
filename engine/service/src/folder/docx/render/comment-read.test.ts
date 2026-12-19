@@ -1,0 +1,64 @@
+// A comment's ↳ line reads back as it was printed, whatever its author's name or the name of the reviewer its words
+// and note give holds: brackets, a colon, straight or curly quote marks, an apostrophe, even the words that end the
+// note.
+import type { ProjectedComment } from "@agentic-office/contracts";
+import type { CommentKey } from "@agentic-office/types";
+import * as fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { asideText } from "../../../core/bring/aside.ts";
+import { commentWords, readCommentWords } from "./attach.ts";
+
+const PIECES = ["Ysolde", "Quillet", " ", "(", ")", " (x)", ":", ": ", '"', "\u201c", "\u201d", "'", "'s change)", "'s change): "];
+const name = fc
+  .array(fc.constantFrom(...PIECES), { minLength: 1, maxLength: 6 })
+  .map((ps) => `R${ps.join("")}`);
+const quote = fc.constantFrom("340", "fee is 340", "340 (net)", "dues: 340");
+const struck = fc.constantFrom<ProjectedComment["struck"]>(
+  undefined,
+  { kept: null },
+  { kept: "for" },
+  { kept: "for", stays: true },
+);
+
+const comment = (author: string, q: string, text: string, resolved: boolean, s: ProjectedComment["struck"]): ProjectedComment => ({
+  key: "cmt:4" as CommentKey,
+  author,
+  quote: q,
+  text,
+  replyTo: null,
+  resolved,
+  ...(s === undefined ? {} : { struck: s }),
+});
+
+const readBack = (c: ProjectedComment) => readCommentWords(commentWords(c).replace(/^↳ /u, ""));
+
+describe("a comment's ↳ line read back", () => {
+  it("gives the author, quote and words of a set-aside change's comment, the reviewer named in its words", () => {
+    fc.assert(
+      fc.property(name, name, quote, fc.boolean(), struck, (author, reviewer, q, resolved, s) => {
+        const text = asideText(reviewer, { deleted: q, inserted: "365" });
+        expect(readBack(comment(author, q, text, resolved, s))).toEqual({ n: "4", author, quote: q, text });
+      }),
+      { numRuns: 400, seed: 5150 },
+    );
+  });
+
+  it("gives them for one in the older form, under the reviewer's own name", () => {
+    fc.assert(
+      fc.property(name, quote, fc.boolean(), struck, (author, q, resolved, s) => {
+        const text = `Replace "${q}" with "365"`;
+        expect(readBack(comment(author, q, text, resolved, s))).toEqual({ n: "4", author, quote: q, text });
+      }),
+      { numRuns: 400, seed: 5151 },
+    );
+  });
+
+  it("gives a person's comment whose author holds a colon, its words one too", () => {
+    const c = comment("Wicket: Ysolde Quillet (Hulks)", "fee is 340", "Wicket: check the toll.", false, undefined);
+    expect(readBack(c)).toEqual({ n: "4", author: c.author, quote: c.quote, text: c.text });
+  });
+
+  it("reads no line ao does not print so", () => {
+    expect(readCommentWords('comment #4 by Ysolde on "340" (a note of my own): Replace "340" with "365"')).toBeNull();
+  });
+});
