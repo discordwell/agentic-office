@@ -78,9 +78,11 @@ export function keptLines(
     if (line !== null) lines.set(file, new Set([...(lines.get(file) ?? []), line]));
   };
   // A line that names a cell of the lines an insert adds holds no address the new layout keeps: the receipt quotes it.
+  // A line the agent removed is in the file no more: the number its edit names is the layout's, not the file's.
   for (const x of problems) if (x.anew !== true) note(x.file, x.line);
   for (const r of sent.refused)
-    if (!newLine(r.edit)) for (const l of r.edit.from.lines) note(r.edit.from.file, l);
+    if (!newLine(r.edit) && r.edit.from.after !== "")
+      for (const l of r.edit.from.lines) note(r.edit.from.file, l);
   const out = whole;
   for (const path of changed) {
     if (out.has(path)) continue;
@@ -120,7 +122,7 @@ function agentLines(
   for (const x of parsed) {
     if (!keep.has(x.line) || !keyed(x)) continue;
     const text = lines[x.line - 1] ?? "";
-    const there = made.length === 0 ? text : keptAt(text, x, fills.get(x.line), made);
+    const there = made.length === 0 ? text : keptAt(text, x, fills.get(x.line), made, was.name);
     const q = there === null ? undefined : parseSheet(there)[0];
     const key = q === undefined ? null : keyOf(q);
     if (key !== null && there !== null) agent.set(key, there);

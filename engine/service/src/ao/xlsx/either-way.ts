@@ -15,8 +15,11 @@ type Moved = (formula: string) => string | null;
 
 const [HERE, ELSEWHERE] = [0 as SheetKey, 1 as SheetKey];
 
-/** A formula of `sheet` as laid out, its references moved as `ops`, all at the layout, move their cells. */
-export function shifted(ops: readonly Moving[], sheet: string): Moved {
+/**
+ * A formula of `sheet` as laid out, its references moved as `ops`, all at the layout, move their cells; a reference to a
+ * cell a delete took reads null, or `#REF!` with `refs` "broken", as the file's own formulas read it then.
+ */
+export function shifted(ops: readonly Moving[], sheet: string, refs: "null" | "broken" = "null"): Moved {
   const changes = ops
     .flatMap((o): LineChange[] => {
       if (o.kind !== "insert" && o.kind !== "delete") return [];
@@ -34,7 +37,7 @@ export function shifted(ops: readonly Moving[], sheet: string): Moved {
     let text = formula;
     for (const change of changes) {
       const s = shiftFormula(text, site, change);
-      if (!s.ok || s.broken.length > 0) return null;
+      if (!s.ok || (refs === "null" && s.broken.length > 0)) return null;
       text = s.text;
     }
     return text;

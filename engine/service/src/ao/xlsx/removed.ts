@@ -3,7 +3,7 @@
 // name its cells was written again as cell lines, as a script that writes a sheet cell by cell leaves it: those lines
 // are the row's new form, so the row stays and a save never both writes a cell and deletes its row.
 import { parseA1, type Area } from "@agentic-office/types";
-import { coverOf, emptied, narrowed, problem, within, type Ctx } from "./diff-ctx.ts";
+import { coverOf, emptied, narrowed, within, type Ctx } from "./diff-ctx.ts";
 import { expectOf } from "./edits.ts";
 import { cellKey, type Placed } from "./sheet.ts";
 import { unescaped } from "./text.ts";
@@ -95,12 +95,13 @@ export function removed(c: Ctx): void {
       });
     else if (e.kind === "row" && named.has(e.row)) rewritten(c, e);
     else if (e.kind === "range" && !written(c, e.area, deleted))
-      problem(
-        c,
-        { kind: "blank", line: e.line },
-        `${e.key}: ${e.formula}`,
-        `the line of ${e.key}'s column formula was removed and is kept: to empty the column, write \`${e.key}:\` with nothing after the colon`,
-      );
+      c.problems.push({
+        file: c.path,
+        line: e.line,
+        text: `${e.key}: ${e.formula}`,
+        why: `the line of ${e.key}'s column formula was removed and is kept: to empty the column, write \`${e.key}:\` with nothing after the colon`,
+        anew: true,
+      });
   }
   for (const run of runsOf(rows))
     c.edits.push({

@@ -131,7 +131,10 @@ export interface Problem {
   readonly line: number | null;
   readonly text: string;
   readonly why: string;
-  /** The line names a cell whose number the save's inserts change, so the folder shows it laid out anew, not kept. */
+  /**
+   * The folder keeps no line of the file for it: the line names a cell whose number the save's inserts change, so the
+   * folder shows it laid out anew, or the agent removed it, and `line` is the layout's.
+   */
   readonly anew?: true;
 }
 
