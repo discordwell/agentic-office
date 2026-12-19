@@ -8,7 +8,7 @@
 // the folder shows besides names lines as laid out, and grows with the lines inserted inside it.
 import type { Area } from "@agentic-office/types";
 import { blockOf } from "./blocks.ts";
-import { mapped, type Moving } from "./changed.ts";
+import { anchored, mapped, type Moving } from "./changed.ts";
 import { movedTo, problem, same, type Ctx } from "./diff-ctx.ts";
 import { onNote } from "./diff-note.ts";
 import { eitherWay } from "./either-way.ts";
@@ -22,7 +22,7 @@ export interface Added extends Under {
   readonly count: number;
   /** The insert line as written. */
   readonly text: string;
-  /** Where line `after` is once the file's inserts and deletes are done. */
+  /** Where line `after` is once the file's inserts and deletes are done, or the line kept above it if it goes. */
   readonly at: number;
 }
 
@@ -179,7 +179,7 @@ export function newLinesOf(
   const runs = runsOf(parsed, base, lines);
   const ops = opsOf(parsed, base, runs.fills);
   const moved = (n: number, axis: Under["axis"]): number | null => mapped(n, axis, ops);
-  const placed = new Map(runs.added.map((r) => [r, { ...r, at: moved(r.after, r.axis) ?? r.after }]));
+  const placed = new Map(runs.added.map((r) => [r, { ...r, at: anchored(r.after, r.axis, ops) }]));
   const at = (r: Run): Added => placed.get(r) ?? { ...r, at: r.after };
   return {
     fills: new Map([...runs.fills].map(([line, r]) => [line, at(r)])),

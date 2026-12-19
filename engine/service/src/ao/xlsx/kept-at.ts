@@ -1,7 +1,7 @@
 // A line a save did not write is kept in the folder for the next save to take once fixed. The folder that save lays out
 // numbers rows and columns as its inserts and deletes leave them, so a kept line takes the address its cell has there:
 // kept as written, a line below an insert would name the cell the insert moved into its place.
-import { mapped, type Moving } from "./changed.ts";
+import { anchored, mapped, type Moving } from "./changed.ts";
 import type { Added, Keyed } from "./new-lines.ts";
 import { cellKey } from "./sheet.ts";
 
@@ -17,8 +17,7 @@ export function keptAt(
 ): string | null {
   const at = (n: number, axis: "rows" | "cols"): number | null => {
     if (fill?.axis !== axis) return mapped(n, axis, moves);
-    const to = mapped(fill.after, axis, moves);
-    return to === null ? null : to + n - fill.after;
+    return anchored(fill.after, axis, moves) + n - fill.after;
   };
   const cell = (row: number, col: number): string | null => {
     const [r, c] = [at(row, "rows"), at(col, "cols")];

@@ -32,6 +32,20 @@ export function mapped(n: number, axis: "rows" | "cols", edits: readonly Moving[
   return to;
 }
 
+/**
+ * Where the save leaves line `after` of an insert, which its new lines go under: a line the save deletes is where the
+ * last line it keeps above it is, so the new lines take the deleted line's place.
+ */
+export function anchored(after: number, axis: "rows" | "cols", edits: readonly Moving[]): number {
+  let to = after;
+  for (const e of edits) {
+    if ((e.kind !== "insert" && e.kind !== "delete") || e.axis !== axis) continue;
+    if (e.kind === "insert" && e.after < after) to += e.count;
+    if (e.kind === "delete" && e.first <= after) to -= Math.min(e.last, after) - e.first + 1;
+  }
+  return to;
+}
+
 /** Where the save leaves a row or column an edit names: a new line's by its place among the lines its insert adds. */
 export function placed(
   n: number,
@@ -41,8 +55,7 @@ export function placed(
 ): number | null {
   const u = e.kind === "set" || e.kind === "note" ? e.under : undefined;
   if (u?.axis !== axis) return mapped(n, axis, edits);
-  const at = mapped(u.after, axis, edits);
-  return at === null ? null : at + n - u.after;
+  return anchored(u.after, axis, edits) + n - u.after;
 }
 
 /** The cells of one sheet the save wrote, as base addresses "row:col"; a new line's cell is none of them. */

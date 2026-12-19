@@ -1,6 +1,7 @@
 // A save's writes after its inserts: the formulas it wrote that name the lines it inserted, written again as written,
 // the cells and notes of the new lines, written where the inserts made them, and the looks over the lines they add,
 // as one more core batch (whole.ts).
+import type { RefusalReason } from "@agentic-office/contracts";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import {
   CELLS,
@@ -16,14 +17,14 @@ import {
   type Item,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
-import { formatA1, parseA1, type FileId } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1, type FileId } from "@agentic-office/types";
 import type { SheetTurn } from "./engine.ts";
 import type { Sent } from "./send.ts";
 import { ALWAYS, sendWhole } from "./whole.ts";
 
 type New = Extract<SheetEdit, { kind: "set" | "note" }>;
 
-/** A new line's cell where the save leaves it; null when a delete of the same save takes it. */
+/** A new line's cell where the save leaves it; null when a delete of the same save takes its column or row. */
 function placedAt(e: New, lines: readonly SheetEdit[]): string | null {
   const p = parseA1(e.at);
   if (!p.ok) return null;
@@ -32,6 +33,24 @@ function placedAt(e: New, lines: readonly SheetEdit[]): string | null {
   return row === null || col === null
     ? null
     : formatA1({ top: row, left: col, bottom: row, right: col }, null);
+}
+
+/** Why a new line's cell is not written in a column, or a new column's in a row, that the same save deletes. */
+function inDeleted(e: New): RefusalReason {
+  const p = parseA1(e.at);
+  const rows = e.under?.axis === "rows";
+  const line = !p.ok ? e.at : rows ? `column ${columnLetters(p.range.left)}` : `row ${p.range.top}`;
+  return {
+    code: "invalid_input",
+    issues: [
+      {
+        path: "cells",
+        problem: `${line} is one this save deletes`,
+        expected: `keep ${line}, or write the cell in a ${rows ? "column" : "row"} the save keeps`,
+        didYouMean: null,
+      },
+    ],
+  };
 }
 
 /** A new line's cell or note as the item that writes it at `at`, a formula's references as the save leaves them. */
@@ -71,7 +90,10 @@ function newLines(
       e,
       moves.filter((x) => "sheet" in x && x.sheet === e.sheet),
     );
-    if (at === null) continue;
+    if (at === null) {
+      refused.push({ edit: e, reason: inDeleted(e) });
+      continue;
+    }
     const into = e.kind === "note" ? notes : cells;
     into.set(e.sheet, [...(into.get(e.sheet) ?? []), newItem(model, e, at, moves)]);
   }

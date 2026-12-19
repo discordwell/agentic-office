@@ -15,7 +15,7 @@ import {
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, parseA1, type Area, type SheetKey } from "@agentic-office/types";
 import { CELLS, chunks, item, type Call, type Item } from "./calls.ts";
-import { mapped } from "./changed.ts";
+import { anchored, mapped } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 
 type Ref = Extract<Token, { readonly kind: "ref" }>;
@@ -65,7 +65,7 @@ function movesOf(model: WorkbookModel, edits: readonly SheetEdit[]): Map<string,
     const span = (axis: "rows" | "cols"): Span[] =>
       mine.flatMap((e) => {
         if (e.kind !== "insert" || e.axis !== axis) return [];
-        const at = (mapped(e.after, axis, mine) ?? e.after) + 1;
+        const at = anchored(e.after, axis, mine) + 1;
         return [[at, at + e.count - 1] as const];
       });
     const changes = mine.map((e) => changeOf(s, e)).toSorted((a, b) => b.at - a.at);

@@ -6,7 +6,7 @@ import { WIDEST_COLUMN } from "@agentic-office/contracts";
 import { cellNeed, cutOff, widthFor } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, columnNumber, parseA1 } from "@agentic-office/types";
-import { mapped, placed } from "./changed.ts";
+import { anchored, mapped, placed } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 
 /** Cells named one by one; past this many they are counted. */
@@ -22,7 +22,7 @@ function writtenAfter(edits: readonly SheetEdit[]): [number, number][] {
   for (const e of edits) {
     if (e.kind === "insert" && e.axis === "rows")
       e.values?.forEach((v, k) => {
-        const top = mapped(e.after, "rows", lines) ?? e.after;
+        const top = anchored(e.after, "rows", lines);
         for (const letters of Object.keys(v))
           put(top + k + 1, mapped(columnNumber(letters), "cols", lines));
       });
