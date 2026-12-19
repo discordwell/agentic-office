@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
 import { ao } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
@@ -50,6 +51,25 @@ const holding = (file: string, words: string): string[] =>
       .filter((l) => l.includes(words)),
   );
 
+/** The saved deck's words: each slide's footer, and every text of its slides, layouts and masters. */
+function wordsOf(file: string): { footers: string[]; texts: string[] } {
+  const o = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["presentation"]);
+  if (!o.ok) throw new Error(o.refusal.reason);
+  const shapes = packageParts(o.doc)
+    .filter((p) => /^\/ppt\/(slides|slideLayouts|slideMasters)\/\w+\.xml$/u.test(p.name))
+    .flatMap((p) => {
+      const x = partXml(o.doc, p.name);
+      return (x?.ok === true ? x.xml.text : "").split("</p:sp>").map((s) => ({ part: p.name, s }));
+    });
+  const text = (s: string): string => [...s.matchAll(/<a:t>([^<]*)<\/a:t>/gu)].map((m) => m[1]).join("");
+  const footer = (x: { part: string; s: string }): boolean =>
+    x.part.startsWith("/ppt/slides/") && /<p:ph type="ftr"/u.test(x.s);
+  return {
+    footers: shapes.filter(footer).map((x) => text(x.s)),
+    texts: shapes.map((x) => text(x.s)).filter((w) => w !== ""),
+  };
+}
+
 describe("the deck's footer and a slide's footer line set to the same words", () => {
   it("are written in one save with the other lines that change", async () => {
     const file = await newDeck();
@@ -57,16 +77,23 @@ describe("the deck's footer and a slide's footer line set to the same words", ()
     changedEverywhere(file, "Wk7", "Wk8");
     const save = await ao("save", file);
     const again = await ao("save", file);
+    const words = wordsOf(file);
     expect({
       footers: footers > 1,
       exit: save.exit,
       notWritten: save.text.split("\n").filter((l) => /not written/iu.test(l)),
       again: again.text.split("\n")[0] ?? "",
+      inFile: words.footers,
+      changed: ["Wk8 spindle tally", "Bobbins up in Wk8", "Wk8 at a glance"].map((w) => words.texts.includes(w)),
+      old: words.texts.filter((w) => w.includes("Wk7")),
     }).toEqual({
       footers: true,
       exit: 0,
       notWritten: [],
       again: expect.stringMatching(/^Nothing to save: /u),
+      inFile: Array.from({ length: footers }, () => "Gannet Mills · Wk8 tally"),
+      changed: [true, true, true],
+      old: [],
     });
   });
 });
