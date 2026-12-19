@@ -1,9 +1,10 @@
 // The receipt's line of cells a save left unlike the rest of their column, with, for cells whose look is their own,
 // the format.md line that gives them their column's look. A long sheet's format.md folds its ranges, so "G1023 has
-// the look …" alone does not lead to the line to write.
+// the look …" alone does not lead to the line to write. A look a look line of the save gave is what it asked for:
+// naming it, or the line that takes it off, would invite undoing it.
 import { departuresAt } from "../../core/sheet-ops/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { columnLetters, formatA1, parseA1, type CellAt } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1, type Area, type CellAt } from "@agentic-office/types";
 
 /** Departures named one by one; past this many the rest are counted. */
 const NAMED = 8;
@@ -92,22 +93,38 @@ function likeLines(model: WorkbookModel, departs: readonly string[]): string[] {
   });
 }
 
+/** Whether a departure is the look of a cell inside a range that a look line of the save gave its look. */
+function asked(
+  d: string,
+  looked: readonly { readonly sheet: string; readonly area: Area }[],
+): boolean {
+  const m = LOOK.exec(d);
+  const p = m === null ? null : parseA1(`${m[2]}${m[3]}`);
+  if (m === null || p?.ok !== true) return false;
+  const [sheet, { top: row, left: col }] = [unquoteSheet(m[1] ?? ""), p.range];
+  return looked.some(
+    ({ area: a, ...l }) =>
+      l.sheet === sheet && row >= a.top && row <= a.bottom && col >= a.left && col <= a.right,
+  );
+}
+
 /**
  * The line of cells unlike the rest of their column in the saved workbook `model`, of those the calls named, and the
- * look lines that make them alike; none for none. A cell in `asked`, whose look a format line of the save gave it, is
- * named but given no like line: that line would take the look asked off again.
+ * look lines that make them alike; none for none. The look of a cell in `looked`, which a look line of the save gave
+ * it, is not named.
  */
 export function departedLines(
   model: WorkbookModel,
   called: readonly string[],
-  asked: ReadonlySet<string>,
+  looked: readonly { readonly sheet: string; readonly area: Area }[],
 ): string[] {
-  const departs = called.length === 0 ? [] : stillTrue(model, called);
+  const all = called.length === 0 ? [] : stillTrue(model, called);
+  const departs = all.filter((d) => !asked(d, looked));
   if (departs.length === 0) return [];
   // A cell unlike its column two ways, a typed text in a formula column of numbers, is named once, by the first.
   const once = departs.filter((d, k) => departs.findIndex((x) => cellOf(x) === cellOf(d)) === k);
   const named = `${once.slice(0, NAMED).join("; ")}${once.length > NAMED ? ` and ${once.length - NAMED} more` : ""}`;
-  const likes = likeLines(model, departs.filter((d) => !asked.has(cellOf(d))));
+  const likes = likeLines(model, departs);
   const fix =
     likes.length === 0
       ? ""

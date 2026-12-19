@@ -19,6 +19,7 @@ import {
   cutWritten,
   factsAfter,
   faintLines,
+  lookedCells,
   offListLines,
   unfilledLines,
   unvalued,
@@ -298,6 +299,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
   const facts = factsAfter(
     x.sent.applied.map((a) => a.result),
     x.after,
+    lookedCells(written),
   );
   const errors = errorsNow(facts.errors, x.after);
   const shows = appeared(x.before, x.after, written);

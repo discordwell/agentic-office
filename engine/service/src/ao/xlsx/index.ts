@@ -31,7 +31,7 @@ export { writtenAgain } from "./inserted.ts";
 export { newLineFormula, type NewCell } from "./new-formula.ts";
 export { keptAt } from "./kept-at.ts";
 export { keyed, newLinesOf } from "./new-lines.ts";
-export { lateLooks, lookPlace } from "./new-looks.ts";
+export { lateLooks, lookedCells, lookPlace } from "./new-looks.ts";
 export { lineOp, opNamed } from "./line-ops.ts";
 export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
 export { parseSheet, type Parsed } from "./parse.ts";

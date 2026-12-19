@@ -181,3 +181,17 @@ export function lookPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
     ? ", on no cell, as the save deletes its lines"
     : `, on ${formatA1(now, null)} as the file now numbers it`;
 }
+
+/** The cells each look the save wrote gives its look, by sheet, as the file now numbers them; one taken off, none. */
+export function lookedCells(
+  written: readonly SheetEdit[],
+): { readonly sheet: string; readonly area: Area }[] {
+  return written.flatMap((e) => {
+    if (e.kind !== "look" || e.from.after === "" || e.target.width !== undefined) return [];
+    const p = parseA1(e.target.range);
+    const moves = movesOf(written, e.sheet);
+    const now = e.late === true || moves.length === 0;
+    const area = !p.ok ? null : now ? p.range : grown(p.range, moves);
+    return area === null ? [] : [{ sheet: e.sheet, area }];
+  });
+}

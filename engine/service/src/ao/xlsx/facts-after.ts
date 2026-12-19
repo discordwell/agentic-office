@@ -229,12 +229,6 @@ function regionLine(cells: readonly Regional[]): string | null {
   return `${named} ${one ? "reads" : "read"} "${first.text}", ${REGION[first.region]}: ${one ? "its value depends" : "their values depend"} on the reader's region, and ao shows what a US English Excel shows`;
 }
 
-/** The cells a call's format ops wrote, whose look is the one a format line asked for. */
-function formatted(a: SheetApplied): string[] {
-  const formats = new Set(a.asked.flatMap((x) => (x.kind === "format" ? [x.op] : [])));
-  return a.cells.flatMap((c) => (formats.has(c.op) ? [c.at] : []));
-}
-
 export interface Facts {
   readonly moved: string[];
   readonly errors: string[];
@@ -251,9 +245,14 @@ export interface Facts {
 
 /**
  * What every applied call did besides its lines, each list in its order. Widths, cut text and pages are as the saved
- * workbook `after` holds them; a later call's word on a cell or a sheet stands.
+ * workbook `after` holds them; a later call's word on a cell or a sheet stands. `looked`: the cells the save's look
+ * lines gave their looks (new-looks.ts lookedCells).
  */
-export function factsAfter(applied: readonly SheetApplied[], after: WorkbookModel): Facts {
+export function factsAfter(
+  applied: readonly SheetApplied[],
+  after: WorkbookModel,
+  looked: Parameters<typeof departedLines>[2],
+): Facts {
   const out = { moved: [] as string[], errors: [] as string[], other: [] as string[] };
   const readable: string[] = [];
   const printing = new Map<string, string>();
@@ -291,7 +290,7 @@ export function factsAfter(applied: readonly SheetApplied[], after: WorkbookMode
     ...departedLines(
       after,
       applied.flatMap((a) => a.departures.added),
-      new Set(applied.flatMap(formatted)),
+      looked,
     ),
   );
   const region = regionLine([...regional.values()]);
