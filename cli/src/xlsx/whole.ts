@@ -4,7 +4,8 @@
 // once. The batch is all or none, so a refusal is laid on the line it names, which is refused with its reason, and
 // the rest go again. A call that only clashes with another of the batch (two writes of one cell) goes in the next
 // batch, after the other; first in its batch, it clashes with itself and has none to go after, so it is laid as any
-// refusal is. One whose refusal names no line is sent alone.
+// refusal is. One whose refusal names no line is sent alone, before the rest of its batch goes again: sent after it,
+// it would meet the batch's own writes on its cells, a look given them, as cells changed since the folder's draft.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { withLooks, type Call, type Item } from "@agentic-office/service/ao/xlsx";
 import {
@@ -177,6 +178,18 @@ export async function sendWhole(
   const refused: Refusals = [];
   const late: Call[] = [];
   const alone: Call[] = [];
+  const sendAlone = async (): Promise<void> => {
+    for (let c = alone.shift(); c !== undefined; c = alone.shift()) {
+      if (!pace.go()) {
+        late.push(c);
+        continue;
+      }
+      const call = c;
+      const r = await pace.time(() => sendAll(t, file, base, [call]));
+      applied.push(...r.applied);
+      refused.push(...r.refused);
+    }
+  };
   let queue = [...calls];
   while (queue.length > 0) {
     const b: Batch = { parts: [], carry: [], alone };
@@ -190,20 +203,15 @@ export async function sendWhole(
           result: r.result,
         });
         b.parts = [];
-      } else await laid(t, base, b, { reason: r.result.reason, op: r.op }, refused);
+      } else {
+        await laid(t, base, b, { reason: r.result.reason, op: r.op }, refused);
+        await sendAlone();
+      }
     }
     const cut = b.parts.length > 0;
     if (cut) late.push(...b.parts.map((p) => p.call), ...b.carry);
     queue = cut ? [] : b.carry;
   }
-  for (const c of alone) {
-    if (!pace.go()) {
-      late.push(c);
-      continue;
-    }
-    const r = await pace.time(() => sendAll(t, file, base, [c]));
-    applied.push(...r.applied);
-    refused.push(...r.refused);
-  }
+  await sendAlone();
   return { sent: { applied, refused, said: [] }, late };
 }

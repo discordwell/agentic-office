@@ -32,7 +32,11 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
     `${r.at} would read itself: ${r.cycle.join(" → ")}; write the formula so it reads other cells`,
   expected_value_mismatch: (r) =>
     `${r.at} holds ${shown(r.now)} now, not what the folder showed: ${MOVED}`,
-  stale_cell: (r) => `${r.at} holds ${shown(r.now)} now: ${MOVED}`,
+  // Nothing else writes the book during a save (its version is checked first): an op of its own changed the cell.
+  stale_cell: (r) =>
+    r.by.kind === "your_op"
+      ? `${r.at} holds ${shown(r.now)} now, as an earlier write of this save left it, and the line was read against the folder as laid out: save again to write it`
+      : `${r.at} holds ${shown(r.now)} now: ${MOVED}`,
   fill_would_overwrite: (r) =>
     `the range holds other content, which a formula over it would replace: ${r.cells
       .slice(0, 5)

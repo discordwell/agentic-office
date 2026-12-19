@@ -23,6 +23,7 @@ import {
   goesLate,
   newLine,
   opNamed,
+  readsSheet,
   withLooks,
   type Call,
   type Item,
@@ -208,9 +209,16 @@ export function inputOf(c: Call, base: number): Record<string, unknown> {
 const bare = (at: string): string =>
   at.replace(/^(?:'(?:[^']|'')+'|[^!]+)!/u, "").replaceAll("$", "");
 
-/** The item a refusal names, by its place in the call or by the cell it is about; null when it names none. */
+/**
+ * The item a refusal names, by its place in the call, by the cell it is about, or by the sheet its formula reads that
+ * the book lacks; null when it names none.
+ */
 export function itemNamed(r: RefusalReason, items: readonly Item[]): number | null {
   if (items.length === 1) return 0;
+  if (r.code === "sheet_not_found") {
+    const k = items.findIndex((x) => readsSheet(x, r.sheet));
+    return k < 0 ? null : k;
+  }
   if (r.code === "invalid_input") {
     const m = /^(\w+)\[(\d+)\]/u.exec(r.issues[0]?.path ?? "");
     if (m === null) return null;
