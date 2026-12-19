@@ -3,8 +3,9 @@
 // the section its head names when that section is beside it in the new order (its move lands it there), else it joins
 // the one before it. When the sections that asks for are not the ones the save's slide moves leave, the save sets
 // them whole once the slides are in place: each old section removed, then each run of slides with one name started at
-// its first slide; the receipt names only the sections whose slides change.
-import { change, type Change } from "./change.ts";
+// its first slide; the receipt names only the sections whose slides change. Heads that ask for one section in two
+// places, which no deck holds, are refused before anything of the order is written (splitOf).
+import { change, type Change, type Problem } from "./change.ts";
 
 export interface Placed {
   readonly file: string;
@@ -71,6 +72,35 @@ function renamesOf(
   }
   const to = [...map.values()];
   return new Set(to).size === to.length ? map : null;
+}
+
+const named = (p: Placed): string => (p.isNew ? `the new slide ${p.file}` : `{${p.ref}}`);
+const changed = (p: Placed): boolean => p.isNew || p.moved || p.head !== p.base;
+
+/**
+ * The refusal of heads that ask for a section in two places, slides of another between its own; null where none does.
+ * It stands on the first slide between, or after, whose place or head the save changes: the line that asks for it.
+ */
+export function splitOf(placed: readonly Placed[]): Problem | null {
+  const want = labels(placed, true);
+  for (const [i, name] of want.entries()) {
+    const j = name === null || want[i + 1] === name ? -1 : want.indexOf(name, i + 1);
+    const [first, last] = [placed[i], placed[j]];
+    if (j === -1 || first === undefined || last === undefined) continue;
+    const between = placed.slice(i + 1, j);
+    const others = [...new Set(want.slice(i + 1, j))].map((x) => `"${x ?? ""}"`);
+    const at = [...between, last].find(changed) ?? between[0] ?? last;
+    return {
+      at: { file: at.file, line: 1 },
+      why:
+        `section "${name}" would stand in two places, ${between.length > 1 ? "slides" : "slide"} ` +
+        `${between.map(named).join(", ")} of ${others.length > 1 ? "sections" : "section"} ${others.join(", ")} ` +
+        `between its slides ${named(first)} and ${named(last)}, and a deck holds a section's slides together, so this ` +
+        `save moves no slide and sets no section: write \`section "${name}"\` on the head line of each slide between, ` +
+        `or rename files so that the slides of "${name}" sort together`,
+    };
+  }
+  return null;
 }
 
 /** The section ops that set the deck's sections to what the head lines ask, or none when the moves leave them so. */

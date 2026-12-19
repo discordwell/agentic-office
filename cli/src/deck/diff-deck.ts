@@ -15,7 +15,7 @@ import { anchorsUnder } from "./waits.ts";
 import { copyChange } from "./copy.ts";
 import { comesBack } from "./placeholders.ts";
 import { waitingElsewhere, type Staying } from "./replaces.ts";
-import { landings, sectionOps, type Placed } from "./sections.ts";
+import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
 
 export interface FolderDiff {
   readonly changes: readonly Change[];
@@ -304,6 +304,13 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
           },
         ];
   });
+  // Heads that ask for a section in two places move no slide and set no section (sections.ts).
+  const split = splitOf(placed);
+  if (split !== null) {
+    problems.push(split);
+    const still = changes.filter((c) => c.tool !== "deck.slides" || typeof c.op.move !== "string");
+    return { changes: still, problems, deleted, added: [...added.keys()] };
+  }
   const baseNames = base.slides.flatMap((s) => (s.section === null ? [] : [s.section]));
   // A moved slide whose head names the section beside where it lands goes into that section with its move.
   const land = landings(placed);

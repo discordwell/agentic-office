@@ -1,0 +1,73 @@
+// Slides whose head lines would put one section in two places, by files renamed to sort inside another section or by a
+// head line naming another section in a section's middle, are refused before the save writes any of it: no slide
+// moves and no section changes, so a slide the agent did not touch never ends up in another section, and the receipt
+// says what to write instead. The save after it has nothing to write.
+import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, expect, it } from "vitest";
+import { ao } from "./testing/deck-folder.ts";
+import { removeCopies, written } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+const BEFORE = "[furze], furze one, furze two, [scrub], scrub one, scrub two, [sallow], sallow one, sallow two";
+
+/** A deck of three sections of two slides each, its folder's slides directory, and its order as deck.md lists it. */
+async function sections(): Promise<{ file: string; dir: string; order: () => string }> {
+  const file = written("Brakeholt.pptx", new Uint8Array());
+  rmSync(file);
+  expect((await ao("new", file)).exit).toBe(0);
+  const dir = join(`${file}.ao`, "slides");
+  const theme = readFileSync(join(`${file}.ao`, "theme.md"), "utf8");
+  const layout = /^- "([^"]+)": title, content · /mu.exec(theme)?.[1] ?? "";
+  for (const f of readdirSync(dir)) rmSync(join(dir, f));
+  ["furze", "scrub", "sallow"].forEach((section, k) =>
+    ["one", "two"].forEach((n, j) =>
+      writeFileSync(
+        join(dir, `0${2 * k + j + 1}.md`),
+        [`# slide · layout "${layout}" · section "${section}"`, `title: ${section} ${n}`, "content:", `  • ${section} ${n} notes`, ""].join("\n"),
+      ),
+    ),
+  );
+  expect((await ao("save", file)).exit).toBe(0);
+  const order = (): string =>
+    (/The slides in order[^\n]*\n([\s\S]*)$/u.exec(readFileSync(join(`${file}.ao`, "deck.md"), "utf8"))?.[1] ?? "")
+      .split("\n")
+      .flatMap((l) => {
+        const section = /^## section "([^"]+)"/u.exec(l)?.[1];
+        const title = / · ([a-z]+ (?:one|two))\b/u.exec(l)?.[1];
+        return section !== undefined ? [`[${section}]`] : title !== undefined ? [title] : [];
+      })
+      .join(", ");
+  expect(order()).toBe(BEFORE);
+  return { file, dir, order };
+}
+
+it("moves no slide whose files are renamed to sort inside another section and keep their own", async () => {
+  const { file, dir, order } = await sections();
+  // The last section's two files renamed to sort between the first section's two slides.
+  for (const [from, to] of [["05-", "01a-"], ["06-", "01b-"]] as const) {
+    const f = readdirSync(dir).find((x) => x.startsWith(from)) ?? "";
+    renameSync(join(dir, f), join(dir, `${to}${f.slice(from.length)}`));
+  }
+  const s = await ao("save", file);
+  expect(s.exit).toBe(1);
+  expect(s.text).not.toMatch(/moved after|starts at/u);
+  expect(s.text).toMatch(
+    /^- slides\/01a-\S+ line 1: not written: section "furze" would stand in two places, slides \{[a-z0-9]+\}, \{[a-z0-9]+\} of section "sallow" between its slides \{[a-z0-9]+\} and \{[a-z0-9]+\}, and a deck holds a section's slides together, so this save moves no slide and sets no section: write `section "furze"` on the head line of each slide between, or rename files so that the slides of "furze" sort together$/mu,
+  );
+  expect(order()).toBe(BEFORE);
+  expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+});
+
+it("sets no section when a head line names a section a slide of another stands between", async () => {
+  const { file, dir, order } = await sections();
+  const f = join(dir, readdirSync(dir).find((x) => x.startsWith("04-")) ?? "");
+  writeFileSync(f, readFileSync(f, "utf8").replace(/ · section "scrub"$/mu, ' · section "furze"'));
+  const s = await ao("save", file);
+  expect(s.exit).toBe(1);
+  expect(s.text).not.toMatch(/starts at|removed/u);
+  expect(s.text).toMatch(/^- slides\/04-\S+ line 1: not written: section "furze" would stand in two places, slide \{[a-z0-9]+\} of section "scrub" between its slides/mu);
+  expect(order()).toBe(BEFORE);
+  expect(readFileSync(f, "utf8")).toMatch(/ · section "furze"$/mu);
+});
