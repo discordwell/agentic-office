@@ -57,13 +57,17 @@ function inDeleted(e: New): RefusalReason {
 const typesFormula = (e: New): e is NewCell =>
   e.kind === "set" && typeof e.value === "string" && e.value.startsWith("=");
 
-/** The formula an insert's own fill left in each cell it filled, by sheet and address as the inserts leave them. */
+/**
+ * What the save's writes so far left in each cell, its formula or else the value it shows, by sheet and address as the
+ * inserts leave them. A new line's cell holds only what its insert put there: a new row's column fill, a new column's
+ * formula or header.
+ */
 function filledBy(sent: Sent): Map<string, string> {
   const out = new Map<string, string>();
   for (const c of sent.applied.flatMap((a) => a.result.cells)) {
     const p = parseA1(c.at);
-    if (c.how !== "filled" || c.after.formula === null || !p.ok || p.sheet === null) continue;
-    out.set(`${p.sheet.toLowerCase()}!${formatA1(p.range, null)}`, c.after.formula);
+    if (!p.ok || p.sheet === null) continue;
+    out.set(`${p.sheet.toLowerCase()}!${formatA1(p.range, null)}`, c.after.formula ?? c.after.shown);
   }
   return out;
 }
