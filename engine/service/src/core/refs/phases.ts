@@ -8,7 +8,8 @@ import type { SheetOpsContext, SheetDraft, SheetOpsOutcome } from "../sheet-ops/
 import type { CellWrite, PlanContext } from "../sheet-ops/context.ts";
 import { StringTable, StyleWriter, writeCells, type CellChange } from "../sheet-write/index.ts";
 import type { Between } from "./between.ts";
-import { columnFormula, newLineCells, planPayload, type Block, type NewCell } from "./fill.ts";
+import { newLineCells, planPayload, type Block, type NewCell } from "./fill.ts";
+import { shiftStored, siteOf } from "./formulas.ts";
 import { deleteExpectProblem, insertProblem, lineSheet, splitProblem } from "./guards.ts";
 import { rewriteAll, type Rewritten } from "./holders.ts";
 import { cellThrough, lineThrough, type Planned } from "./plan.ts";
@@ -105,6 +106,22 @@ export function phase4(
     done.push(r.done);
   }
   return { book, done, notes };
+}
+
+/** The insert's own formula for a new column, as the agent wrote it in base, through each later change. */
+function columnFormula(
+  book: HolderBook,
+  insert: InsertLines,
+  changes: readonly Change[],
+): string | null {
+  if (insert.axis !== "cols" || insert.formula === undefined) return null;
+  let text = insert.formula.replace(/^=/u, "");
+  const site = siteOf(book.model, insert.sheet);
+  for (const c of changes) {
+    const r = shiftStored(text, site, c);
+    if (r.ok) text = r.text;
+  }
+  return text;
 }
 
 /** Each insert's new lines in the coordinates the batch leaves, with what fills them. */

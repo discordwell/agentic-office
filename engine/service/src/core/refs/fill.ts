@@ -23,7 +23,6 @@ import { StyleWriter } from "../sheet-write/index.ts";
 import { addressAt, type CellWrite, type PlanContext } from "../sheet-ops/context.ts";
 import { planSet } from "../sheet-ops/set.ts";
 import { between, newAt, oneFormAround, type Between } from "./between.ts";
-import { shiftStored, siteOf } from "./formulas.ts";
 import { invalid } from "./guards.ts";
 import type { HolderBook } from "./types.ts";
 
@@ -381,20 +380,4 @@ export function planPayload(
     out.push(...p.writes);
   }
   return out;
-}
-
-/** The insert's own formula for a new column, as the agent wrote it in base, through each later change. */
-export function columnFormula(
-  book: HolderBook,
-  insert: InsertLines,
-  changes: readonly Parameters<typeof shiftStored>[2][],
-): string | null {
-  if (insert.axis !== "cols" || insert.formula === undefined) return null;
-  let text = insert.formula.replace(/^=/u, "");
-  const site = siteOf(book.model, insert.sheet);
-  for (const c of changes) {
-    const r = shiftStored(text, site, c);
-    if (r.ok) text = r.text;
-  }
-  return text;
 }
