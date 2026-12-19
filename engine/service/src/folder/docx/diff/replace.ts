@@ -43,7 +43,7 @@ function carried(look: Entry["look"]): {
   };
 }
 
-/** Each table this save replaces, with where its new table goes: one moved whole (seq.ts), or one reshaped in place. */
+/** Each table this save replaces, with where its new table goes: one moved whole (moves.ts), or one reshaped in place. */
 export function replacements(
   view: BaseView,
   seq: Seq,

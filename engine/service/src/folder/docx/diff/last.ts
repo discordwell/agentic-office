@@ -3,7 +3,8 @@
 // after it in the base goes, and the agent moved the last paragraph elsewhere, that line moves after it, so the last
 // paragraph is deleted and not emptied (the last line kept its place).
 import type { BaseView } from "./base.ts";
-import { rebuildable, type Seq, type Sink } from "./seq.ts";
+import { rebuildable } from "./moves.ts";
+import type { Seq, Sink } from "./seq.ts";
 
 export function lastLineMoves(view: BaseView, seq: Seq, out: Sink): void {
   if (seq.group !== "body") return;

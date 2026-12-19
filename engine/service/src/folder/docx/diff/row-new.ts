@@ -1,5 +1,5 @@
 // A new row line in a table the document has: a new row at its place, each cell's paragraphs written as a new row's
-// are (cell-made.ts). A row line moved within its table is a new row like its own row (seq.ts checkSpine), whose
+// are (cell-made.ts). A row line moved within its table is a new row like its own row (moves.ts checkSpine), whose
 // further paragraphs copy the old ones; the old row is deleted after the copies.
 import type { RowBlock } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";

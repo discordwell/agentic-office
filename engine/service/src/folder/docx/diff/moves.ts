@@ -1,0 +1,212 @@
+// A block off the spine is moved: a delete and an insert when an insert can rebuild it, else refused.
+import type { ProjectedBlock } from "@agentic-office/contracts";
+import { atomText } from "@agentic-office/contracts/marks";
+import type { AnchorId } from "@agentic-office/types";
+import type { Anchored, BaseEntry, BaseView } from "./base.ts";
+import { FACTS } from "./block.ts";
+import { lineText } from "./line.ts";
+import { problem } from "./problems.ts";
+import { isNested } from "./nested.ts";
+import type { Entry, Seq, Sink } from "./seq.ts";
+import { spineOf } from "./spine.ts";
+
+/**
+ * Why an insert cannot rebuild this block where the agent moved its line, or null when it can: a paragraph, list item
+ * or heading whose line holds no object and no link, carries no hand-set font and is not hidden. Its marks, style and
+ * list are the new line's, as for any new line.
+ */
+function unmovable(b: ProjectedBlock, line: Anchored): string | null {
+  if (b.kind === "row") return "a row moves only among its own table's rows";
+  if (line.kind !== "block" || !("text" in b) || b.inCell !== null) return "it is not a paragraph";
+  if (b.kind !== "paragraph" && b.kind !== "list_item" && b.kind !== "heading")
+    return "it is not a paragraph";
+  if (b.facts.includes("all_hidden") || line.meta.includes("all hidden"))
+    return "a hidden paragraph cannot be written again";
+  if (line.meta.includes("other formatting"))
+    return "its hand-set fonts cannot be written again; take [other formatting] off the line to move it without them";
+  const atoms = line.text.flatMap((t) => (t.t === "atom" ? [atomText(t.token)] : []));
+  if (atoms.length > 0) return `it holds ${atoms.join(" and ")}, which a new line cannot hold`;
+  if (line.text.some((t) => t.t === "link"))
+    return "it holds a link, which a new line cannot hold yet";
+  return null;
+}
+
+/** Why a moved line cannot be rebuilt here, or null when it can, in a document that names no bookmark. */
+export function rebuildable(view: BaseView, e: Entry): string | null {
+  const b = e.base?.block;
+  if (b === undefined) return "it is not a paragraph";
+  if (!view.moveSafe)
+    return "the document refers to its own bookmarks, which a moved paragraph would lose";
+  return unmovable(b, e.line);
+}
+
+function after(seq: Seq, index: number): string {
+  for (let k = index - 1; k >= 0; k--) {
+    const e = seq.entries[k];
+    if (e !== undefined && e.line.anchor !== "new") return `line ${e.line.at.line}`;
+  }
+  return "the start of the file";
+}
+
+/**
+ * Where a moved block goes back: after the agent's line that holds the block before it in the base, passing blocks
+ * whose lines moved with it, so the place named is never the line's own run.
+ */
+function backAfter(
+  view: BaseView,
+  seq: Seq,
+  e: Entry,
+  b: BaseEntry,
+  spine: ReadonlySet<number>,
+): string {
+  const blocks = view.groups.get(seq.group) ?? [];
+  for (let o = b.order - 1; o >= 0; o--) {
+    const before = blocks[o];
+    const k = seq.entries.findIndex((x) => x.line.anchor === before?.anchor);
+    if (before === undefined || k < 0 || !spine.has(k)) continue;
+    const held = seq.entries[k]?.line.at;
+    if (held === undefined) return `after {${before.anchor}}`;
+    return held.file === e.line.at.file
+      ? `after line ${held.line}`
+      : `after ${held.file} line ${held.line}`;
+  }
+  return "at the start of the file";
+}
+
+/**
+ * The moved line's words written as a new line, which saves, when that loses none of its content: only hand-set fonts
+ * the reason names go. A line with an object or a link has no such line.
+ */
+const asNewLine = (line: Anchored): string | null =>
+  line.kind === "block" && !line.text.some((t) => t.t === "atom" || t.t === "link")
+    ? lineText({ ...line, anchor: "new", meta: line.meta.filter((m) => !FACTS.has(m)) })
+    : null;
+
+const tableOf = (e: Entry | undefined): AnchorId | null => {
+  const b = e?.base?.block;
+  return b === undefined ? null : b.kind === "table" ? b.anchor : b.kind === "row" ? b.table : null;
+};
+
+/**
+ * The unmoved line at k, or with `walk` the nearest one above k, when it is a paragraph of the body, which a moved
+ * table's new table can go after or before: lines moved between it and the table go after it too, in their order.
+ */
+function still(seq: Seq, spine: ReadonlySet<number>, k: number, walk: boolean): AnchorId | null {
+  for (let j = k; j >= 0 && j < seq.entries.length; j--) {
+    if (!spine.has(j)) {
+      if (walk) continue;
+      return null;
+    }
+    const b = seq.entries[j]?.base;
+    return b !== null && b !== undefined && "text" in b.block && b.block.inCell === null
+      ? b.anchor
+      : null;
+  }
+  return null;
+}
+
+/**
+ * Each table whose lines moved whole: its line first, then its rows and new rows only, all off the spine, with an
+ * unmoved paragraph before or after them, past moved lines, beside which its new table goes.
+ */
+function movedTables(
+  seq: Seq,
+  spine: ReadonlySet<number>,
+): Map<AnchorId, NonNullable<Entry["relocated"]>> {
+  const out = new Map<AnchorId, NonNullable<Entry["relocated"]>>();
+  // A table in a cell moves only with its row (nested.ts): never as a table of its own.
+  const off = seq.entries.flatMap((e, k) =>
+    spine.has(k) || e.refused || isNested(e) ? [] : [tableOf(e)],
+  );
+  for (const t of new Set(off)) {
+    if (t === null) continue;
+    const ks = seq.entries.flatMap((e, k) => (tableOf(e) === t ? [k] : []));
+    const first = ks[0] ?? -1;
+    let end = ks.at(-1) ?? -1;
+    while (seq.entries[end + 1]?.line.kind === "row" && seq.entries[end + 1]?.base === null) end++;
+    const whole =
+      seq.entries[first]?.base?.block.kind === "table" &&
+      ks.every((k) => !spine.has(k) && seq.entries[k]?.refused === false) &&
+      seq.entries
+        .slice(first, end + 1)
+        .every((e) => tableOf(e) === t || (e.base === null && e.line.kind === "row"));
+    const after = still(seq, spine, first - 1, true);
+    const before = still(seq, spine, end + 1, false);
+    if (whole && (after !== null || before !== null))
+      out.set(t, after !== null ? { after, before: null } : { after: null, before });
+  }
+  return out;
+}
+
+/**
+ * A row line moved among its own table's lines, which a new row like it at its place and the old row deleted rebuild
+ * (diff/row-new.ts): the nearest line above it that keeps its block is its table's or one of its rows.
+ */
+function rowStays(seq: Seq, k: number, b: BaseEntry): boolean {
+  if (b.block.kind !== "row" || seq.entries[k]?.line.kind !== "row") return false;
+  const table = b.block.table;
+  const inner = isNested(seq.entries[k] as Entry);
+  for (let j = k - 1; j >= 0; j--) {
+    const x = seq.entries[j];
+    if (x === undefined || (x.base === null && x.line.kind === "row")) continue;
+    // An outer row's own table is above the lines of the tables in its rows' cells.
+    if (!inner && isNested(x)) continue;
+    const a = x.base?.block;
+    return a !== undefined && (a.anchor === table || (a.kind === "row" && a.table === table));
+  }
+  return false;
+}
+
+/** The spine check: blocks off the longest run in order moved, rebuilt as a delete and an insert, or refused. */
+export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
+  const pairs = seq.entries
+    .flatMap((e, k): [number, number][] =>
+      e.base === null || e.refused ? [] : [[e.base.order, k]],
+    )
+    .sort((x, y) => x[0] - y[0]);
+  // A line that holds an object, such as a note mark, which no new line can hold: the spine keeps it if it can.
+  const fixed = (k: number): boolean => {
+    const e = seq.entries[k];
+    const b = e?.base?.block;
+    return (
+      b !== undefined &&
+      "text" in b &&
+      b.inCell === null &&
+      e?.line.kind === "block" &&
+      e.line.text.some((t) => t.t === "atom")
+    );
+  };
+  const spine = new Set(spineOf(pairs, fixed).map(([, k]) => k));
+  const tables = movedTables(seq, spine);
+  seq.entries.forEach((e, k) => {
+    if (e.base === null || e.refused || spine.has(k)) return;
+    const t = tableOf(e);
+    const moved = t === null ? undefined : tables.get(t);
+    if (moved !== undefined) {
+      e.relocated = moved;
+      return;
+    }
+    const b = e.base;
+    const why = rowStays(seq, k, b) ? null : rebuildable(view, e);
+    if (why === null) {
+      e.base = null;
+      e.moved = true;
+      e.from = b;
+      seq.movedAway.add(b.anchor);
+      out.notes.push({ note: "moved_as_delete_insert", at: e.line.at });
+      return;
+    }
+    e.refused = true;
+    e.away = true;
+    const back = backAfter(view, seq, e, b, spine);
+    const instead = asNewLine(e.line);
+    const or =
+      instead === null
+        ? "and move the lines around it instead"
+        : "or delete it there and write its words here as a new line";
+    const said = `{${b.anchor}} was moved: it is now after ${after(seq, k)}. A save cannot move this line, since ${why}: put it back ${back}, ${or}.`;
+    out.problems.push(
+      problem({ code: "moved", capability: "move", said }, e.line.at, lineText(e.line), instead),
+    );
+  });
+}
