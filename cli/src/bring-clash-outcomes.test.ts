@@ -241,5 +241,8 @@ it("the guide's line says the edit that takes a clash's side and the one that le
   expect(guide).toContain(
     'To take a clash\'s side, turn its ↳ "comment" into "pending" or the others\' "pending" into "comment"; for neither, all sides\' "pending" into "comment".',
   );
-  expect(bodyLines(file).length).toBeGreaterThan(0);
+  // The ↳ lines it names are the folder's: a side set aside in a comment, and the others' pending lines.
+  const under = bodyLines(file).filter((l) => /^\s*↳/u.test(l));
+  expect(under.filter((l) => / suggested: /u.test(l) && l.includes('↳ comment #'))).not.toEqual([]);
+  expect(under.filter((l) => /↳ pending (deletion|insertion) by /u.test(l))).not.toEqual([]);
 });
