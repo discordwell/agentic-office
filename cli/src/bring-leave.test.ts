@@ -157,7 +157,7 @@ describe("a clash's receipt and the guide", () => {
     );
     const guide = readFileSync(join(`${file}.ao`, "README.md"), "utf8");
     expect(guide).toMatch(
-      /turn its ↳ "comment" into "pending" to take it, the other's "pending" into "comment" for neither\./u,
+      /To take a clash's side, turn its ↳ "comment" into "pending" or the others' "pending" into "comment"; for neither, all sides' "pending" into "comment"\./u,
     );
   });
 });

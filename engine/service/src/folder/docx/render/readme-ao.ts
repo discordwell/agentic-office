@@ -159,12 +159,12 @@ export const TRACKED_AO =
   "Where edits are tracked, a fix in a part the request does not name may be made, not only proposed; a file you make something from is updated, when asked, tracked.";
 /**
  * Reviewers' copies merged by ao bring (cli/src/bring.ts), never by a script: it keeps each reviewer's own name, date
- * and extent, which a tracked save cannot. A clash it cannot track both ways leaves the second side a comment that
- * one word of its ↳ line makes that reviewer's change, and one word of the pending side's makes that a comment too,
- * so that neither is pending (cli/src/take.ts).
+ * and extent, which a tracked save cannot. Of a clash, whatever form the bring wrote it in (one side pending and one a
+ * comment, or both pending), one word of a side's ↳ lines takes it or sets it aside in a comment that says it, so one
+ * side is pending, or none (cli/src/take.ts).
  */
 export const BRING_AO =
-  'Reviewers\' copies: ao bring <file> <copy>... brings each reviewer\'s changes and comments under their name and date. A clash leaves one change pending, one a comment: turn its ↳ "comment" into "pending" to take it, the other\'s "pending" into "comment" for neither.';
+  'Reviewers\' copies: ao bring <file> <copy>... brings each one\'s changes and comments under their name and date. To take a clash\'s side, turn its ↳ "comment" into "pending" or the others\' "pending" into "comment"; for neither, all sides\' "pending" into "comment".';
 /**
  * A form someone else issued is theirs to read back: its unused rows and cells are cleared, never deleted, and nothing
  * goes outside the places it gives. A document of a kind with an earlier one (readme.ts EARLIER); a template made from

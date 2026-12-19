@@ -25,16 +25,16 @@ function line(l: Left, copy: (k: number) => string): string {
       return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) made the same change as ${l.other?.author ?? "another"}: brought once, under ${l.other?.author ?? "the first"}.`;
     case "beside":
       if (l.change.deleted !== "" && l.other?.inserted === "")
-        return `In ${q(l.where)}, ${l.other.author} deleted ${q(l.change.deleted)} and ${l.change.author} replaced it with ${q(l.change.inserted)}: the deletion is pending under ${l.other.author}, the insertion beside it. Accept the deletion, and accept or reject the insertion.`;
+        return `In ${q(l.where)}, ${l.other.author} deleted ${q(l.change.deleted)} and ${l.change.author} replaced it with ${q(l.change.inserted)}: the deletion is pending under ${l.other.author}, the insertion beside it. To take ${l.other.author}'s, reject ${l.change.author}'s insertion; the two together are ${l.change.author}'s replacement. ${NEITHER}`;
       return l.change.deleted !== "" && l.other !== null
-        ? `In ${q(l.where)}, ${l.other.author} and ${l.change.author} both replaced ${q(l.change.deleted)}, with ${q(l.other.inserted)} and ${q(l.change.inserted)}: both insertions are pending side by side, the deletion under ${l.other.author}. Accept one and reject the other.`
-        : `In ${q(l.where)}, ${l.other?.author ?? "another"} typed ${q(l.other?.inserted ?? "")} and ${l.change.author} typed ${q(l.change.inserted)} at one place: both are pending side by side. Keep one or both.`;
+        ? `In ${q(l.where)}, ${l.other.author} and ${l.change.author} both replaced ${q(l.change.deleted)}, with ${q(l.other.inserted)} and ${q(l.change.inserted)}: both insertions are pending side by side, the deletion under ${l.other.author}. To take one, reject the other's insertion. ${NEITHER}`
+        : `In ${q(l.where)}, ${l.other?.author ?? "another"} typed ${q(l.other?.inserted ?? "")} and ${l.change.author} typed ${q(l.change.inserted)} at one place: both are pending side by side. To take one, reject the other. ${NEITHER}`;
     case "clash":
       return `Clash in ${q(l.where)}: ${l.other?.author ?? "another"} ${l.other === null ? "changed it" : did(l.other)}, and ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)}. ${l.other?.author ?? "The first"}'s is pending; ${l.noted ? noted(l.change, l.other?.author ?? null) : `${l.change.author}'s is left out: raise it in a comment if it matters.`}`;
     case "pending":
       return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)} where the file's own pending change is: ${l.noted ? noted(l.change, null) : "left out, so neither is written over the other."}`;
     case "inside":
-      return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)} ${l.other === null ? "around or inside the file's own pending change" : `where ${l.other.author} ${did(l.other)}`}: both are pending, the words typed inside the deletion. Accept one and reject the other.`;
+      return `In ${q(l.where)}, ${l.change.author} (${copy(l.change.copy)}) ${did(l.change)} ${l.other === null ? "around or inside the file's own pending change" : `where ${l.other.author} ${did(l.other)}`}: both are pending, the words typed inside the deletion. To take one, reject the other's ↳ lines. ${NEITHER}`;
     case "lacks": {
       const what = [
         ...(l.changes === 0 ? [] : [`${l.changes} of the file's pending changes`]),
@@ -77,12 +77,19 @@ function line(l: Left, copy: (k: number) => string): string {
 
 const who = (author: string): string => (author === "" ? "an author with no name" : author);
 
+/** The one edit that leaves neither of two pending changes pending, each set aside for the reader (core/bring/leave.ts). */
+const NEITHER =
+  'To leave neither pending, turn their ↳ lines\' "pending" into "comment" and save: each is then set aside in a comment that says it.';
+
 /**
  * Where a left-out change stands: in a comment that names its author and says it, the one word that makes it a change,
- * and the one word that makes the pending side (`other`'s) such a comment too, so that neither is pending.
+ * the deleted line that leaves the pending side (`other`'s) alone, and the one word that makes the pending side such a
+ * comment too, so that neither is pending.
  */
-const noted = (c: ChangeSaid, other: string | null): string =>
-  `${who(c.author)}'s is set aside in a comment on those words that names them and says the change, as a word holds one deletion: to make it their change instead, turn that ↳ comment line's "comment" into "pending" (or "accept") and save. To leave neither pending, turn ${other === null ? "the pending change's" : `${who(other)}'s`} ↳ line's "pending" into "comment" and save.`;
+const noted = (c: ChangeSaid, other: string | null): string => {
+  const theirs = other === null ? "the pending change's" : `${who(other)}'s`;
+  return `${who(c.author)}'s is set aside in a comment on those words that names them and says the change, as a word holds one deletion: to make it their change instead, turn that ↳ comment line's "comment" into "pending" (or "accept") and save. To take ${other === null ? "the pending change" : `${who(other)}'s`} alone, delete that ↳ comment line. To leave neither pending, turn ${theirs} ↳ line's "pending" into "comment" and save.`;
+};
 
 /** What the reviewer did, in a reader's words: who, where, and the words before and after. */
 function failed(f: Failed, copy: (k: number) => string): string {
@@ -145,12 +152,13 @@ function takenLine(t: Taken): string {
   const gone = t.rejected.map(
     (r) => `${who(r.author)}'s pending ${KIND_WORDS[r.kind]} ${q(r.text)}`,
   );
-  return `- In ${q(t.where)}, the comment that says ${who(t.author)}'s change is now that change: ${now}, ${how}.${gone.length === 0 ? "" : ` Rejected, as it changes the same words: ${gone.join("; ")}.`}`;
+  const dropped = t.dropped.map((d) => `the comment that reads ${d}`);
+  return `- In ${q(t.where)}, the comment that says ${who(t.author)}'s change is now that change: ${now}, ${how}.${gone.length === 0 ? "" : ` Rejected, as it changes the same words: ${gone.join("; ")}.`}${dropped.length === 0 ? "" : ` Deleted, as it says a change of the same words: ${dropped.join("; ")}.`}`;
 }
 
 /** One pending change set aside in a comment: where, whose, the comment's words, and the edit that takes it back. */
 const leftLine = (l: LeftChange): string =>
-  `- In ${q(l.where)}, ${who(l.ask.author)}'s pending ${/ suggested: replace "/u.test(l.said) ? "replacement" : l.ask.kind} is now a comment under ${who(l.author)}: ${l.said}. Turning its ↳ comment line's "comment" into "pending" makes it ${who(l.ask.author)}'s change again, dated ${l.date.slice(0, 10) || "no date"}.`;
+  `- In ${q(l.where)}, ${who(l.reviewer)}'s pending ${l.kind} is now a comment under ${who(l.author)}: ${l.said}. Turning its ↳ comment line's "comment" into "pending" makes it ${who(l.reviewer)}'s change again, dated ${l.date.slice(0, 10) || "no date"}.`;
 
 /**
  * The receipt of a save that made pending changes their authors' comments, or comments the changes they say

@@ -93,7 +93,7 @@ describe("ao bring, where copies meet", () => {
     expect(elements(xml, "del")).toEqual(["Isolde Varnham: forty"]);
     expect(elements(xml, "ins")).toEqual(["Isolde Varnham: forty-five", "Tobin Oakhurst: fifty"]);
     expect(said.text).toContain(
-      'both replaced "forty", with "forty-five" and "fifty": both insertions are pending side by side, the deletion under Isolde Varnham. Accept one and reject the other.',
+      'both replaced "forty", with "forty-five" and "fifty": both insertions are pending side by side, the deletion under Isolde Varnham. To take one, reject the other\'s insertion.',
     );
   });
 

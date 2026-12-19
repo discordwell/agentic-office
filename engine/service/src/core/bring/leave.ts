@@ -15,7 +15,8 @@ import { maxPackageId } from "../revisions/write/ids.ts";
 import { readDocument } from "../wml/index.ts";
 import { escapeAttribute, spliceXml } from "../xml/index.ts";
 import { asideText, withAside, type Said, type Stamp } from "./aside.ts";
-import { isInsertion, type Atom } from "./atoms.ts";
+import { isDeletion, isInsertion, type Atom } from "./atoms.ts";
+import { deletionTo, nextBeside, sharedDeletion, shownRange } from "./beside.ts";
 import { bodyOf, type Group } from "./blocks.ts";
 import { accepted, decidedAs } from "./check.ts";
 import { commentWork } from "./comments.ts";
@@ -33,7 +34,10 @@ export interface LeaveAsk {
 }
 
 export interface Left {
-  readonly ask: LeaveAsk;
+  /** Whose change it is. */
+  readonly reviewer: string;
+  /** What it is: "replacement", "deletion" or "insertion". */
+  readonly kind: string;
   /** The comment's author: the session's. */
   readonly author: string;
   /** The change's own date, which taking the comment writes it under again. */
@@ -81,6 +85,27 @@ function partner(g: Group, span: { s: number; e: number }, kind: "ins" | "del"):
   return ids;
 }
 
+/**
+ * The ids of one author's deletion of the same date, from the span on, over atoms it runs past: marks, and words
+ * another author typed inside it, which it deletes in pieces (the inside form of clash.ts).
+ */
+function wholeDeletion(g: Group, span: { s: number; e: number }): Set<string> {
+  const own = revOf(g.atoms[span.s] as Atom, "del");
+  const ids = new Set<string>();
+  const step = (from: number, by: 1 | -1): void => {
+    for (let i = from; i >= 0 && i < g.atoms.length; i += by) {
+      const a = g.atoms[i] as Atom;
+      if (a.k === "mark") continue;
+      const r = a.k === "split" ? null : revOf(a, "del");
+      if (r === null || r.author !== own?.author || r.date !== own.date) return;
+      ids.add(r.id);
+    }
+  };
+  step(span.s - 1, -1);
+  step(span.e + 1, 1);
+  return ids;
+}
+
 /** The words of atoms by kind of change: deleted ones (in a deletion), inserted ones. */
 const wordsOf = (atoms: readonly Atom[]): string =>
   atoms.map((a) => (a.k === "char" ? (a.code ? "" : a.ch) : a.k === "item" ? a.key : "")).join("");
@@ -120,25 +145,35 @@ function leaveOne(
   const span = g === null ? null : spanOf(g, ids);
   if (unit === undefined || g === null || span === null)
     return `${named} is not in a paragraph of the body`;
-  const both = new Set([...ids, ...partner(g, span, kind)]);
+  const whole = new Set([...ids, ...(kind === "del" ? wholeDeletion(g, span) : [])]);
+  const both = new Set([...whole, ...partner(g, spanOf(g, whole) ?? span, kind)]);
   const atoms = g.atoms.filter((a) => a.chain.some((w) => both.has(w.rev?.id ?? "")));
   if (atoms.some((a) => a.k === "split" || a.k === "mark"))
     return `${named} holds a paragraph's end: accept or reject it instead`;
   const inRev = (k: "ins" | "del") => (a: Atom) =>
     a.chain.some((w) => w.rev?.kind === k && both.has(w.rev.id));
-  const deleted = wordsOf(atoms.filter(inRev("del")));
+  // Words another typed inside the deletion are theirs: the change says the words it strikes of the paragraph.
+  const struckAll = atoms.filter(inRev("del"));
+  const deleted = wordsOf(struckAll.some(original) ? struckAll.filter(original) : struckAll);
   const inserted = wordsOf(atoms.filter(inRev("ins")));
-  if (!SAYABLE.test(deleted) || !SAYABLE.test(inserted))
+  const own = spanOf(g, both) ?? span;
+  // Side by side (beside.ts): the next reviewer's insertion after a replacement keeps its deletion; an insertion alone
+  // after another's deletion replaces the words it strikes.
+  const next = deleted === "" ? null : nextBeside(g, own.e, entry.author);
+  const struckOver = atoms.some((a) => a.chain.some(isDeletion));
+  const shared = deleted === "" && !struckOver ? sharedDeletion(g, own.s, entry.author) : null;
+  const struck = shared === null ? deleted : wordsOf(g.atoms.slice(shared.s, shared.e + 1));
+  if (!SAYABLE.test(struck) || !SAYABLE.test(inserted))
     return `${named} holds a tab, a break, a note or a field, which a comment cannot say: accept or reject it instead`;
   // Where the change sits in the paragraph's words before any change: what rejecting it leaves standing.
-  const from = g.atoms.slice(0, spanOf(g, both)?.s ?? 0).filter(original).length;
+  const from = g.atoms.slice(0, shared?.s ?? own.s).filter(original).length;
   const text = g.atoms.filter(original);
   const words = text.map((a) => (a.k === "char" ? a.ch : "\u0000")).join("");
   let range: { from: number; to: number };
   let change: Said;
-  if (deleted !== "") {
-    range = { from, to: from + deleted.length };
-    change = { deleted, inserted };
+  if (struck !== "") {
+    range = { from, to: from + struck.length };
+    change = { deleted: struck, inserted };
   } else if (from > 0) {
     const start = words.slice(0, from).search(/\S+\s*$/u);
     range = { from: Math.max(0, start), to: from };
@@ -152,15 +187,23 @@ function leaveOne(
   if (range.to <= range.from || words.slice(range.from, range.to).includes("\u0000"))
     return `${named} sits beside no words a comment can hold: accept or reject it instead`;
   const mine = all.filter((e) => e.elements.some((f) => both.has(f.id)));
-  const keys: RevisionKey[] = mine.map((e) => e.key);
+  // A deletion the next reviewer's insertion keeps is theirs now, not rejected.
+  const kept = new Set(next === null ? [] : mine.filter((e) => e.kind === "deletion").map((e) => e.key));
+  const keys: RevisionKey[] = mine.map((e) => e.key).filter((k) => !kept.has(k));
   const doc1 = decidedAs(doc, keys, "reject");
   if (typeof doc1 === "string") return doc1;
-  const again = bodyOf("file", doc1, "f").units[unit.index]?.group ?? null;
-  if (again === null) return `rejecting ${named} took its paragraph away`;
+  // A change the reject takes with it, as a deletion of words inside the insertion rejected.
+  const after = new Set(revisionsOf(doc1).entries.map(lineOf));
+  const gone = all.map(lineOf).filter((l) => !after.has(l));
+  const was = bodyOf("file", doc1, "f").units[unit.index]?.group ?? null;
+  if (was === null) return `rejecting ${named} took its paragraph away`;
+  const again: Group =
+    next === null ? was : { ...was, atoms: deletionTo(was.atoms, deletionIds(mine, kept), next) };
   const at = again.atoms.flatMap((a, i) => (original(a) ? [i] : []));
-  const s = at[range.from];
-  const e = at[range.to - 1];
-  if (s === undefined || e === undefined) return `rejecting ${named} moved its words`;
+  const s0 = at[range.from];
+  const e0 = at[range.to - 1];
+  if (s0 === undefined || e0 === undefined) return `rejecting ${named} moved its words`;
+  const { s, e } = shownRange(again.atoms, s0, e0);
   const id = String(maxPackageId(doc1) + 1);
   const look = commentLook(doc1, readDocument(doc1).sheet);
   const rPr =
@@ -191,8 +234,8 @@ function leaveOne(
     ref,
     ...again.atoms.slice(e + 1),
   ];
-  let next = Number(id);
-  const writer = new Writer({ next: () => (next += 1) });
+  let n = Number(id);
+  const writer = new Writer({ next: () => (n += 1) });
   const b1 = bodyOf("file", doc1, "f");
   const main = spliceXml(b1.n.t.source, [
     {
@@ -218,27 +261,36 @@ function leaveOne(
   const r = replaceParts(doc1, [{ part: b1.part, text: main }, ...parts, ...styled]);
   if (!r.ok) return "the file would not read as a Word file";
   const durableId = work.added[0]?.durableId ?? "";
-  const kept = withAside(r.doc, [{ durableId, date: entry.date }]);
-  if (typeof kept === "string") return kept;
-  const now = bodyOf("file", kept, "f").units[unit.index]?.group ?? null;
-  if (now === null || accepted(now) !== accepted(again))
+  const done = withAside(r.doc, [{ durableId, date: entry.date }]);
+  if (typeof done === "string") return done;
+  const now = bodyOf("file", done, "f").units[unit.index]?.group ?? null;
+  if (now === null || accepted(now) !== accepted(was))
     return `the comment for ${named} would change the paragraph's words`;
   return {
-    doc: kept,
+    doc: done,
     left: {
-      ask,
+      reviewer: entry.author,
+      kind: change.deleted !== "" && change.inserted !== "" ? "replacement" : ask.kind,
       author: stamp.author,
       date: entry.date,
       said,
       where: firstWords(text.map((a) => (a.k === "char" ? a.ch : "")).join("")),
     },
-    covers: mine.map(lineOf),
+    covers: [...mine.map(lineOf), ...gone],
   };
 }
 
+/** The ids of the elements of the entries whose keys are `keys`. */
+const deletionIds = (
+  entries: readonly { key: RevisionKey; elements: readonly { id: string }[] }[],
+  keys: ReadonlySet<RevisionKey>,
+): Set<string> =>
+  new Set(entries.filter((x) => keys.has(x.key)).flatMap((x) => x.elements.map((f) => f.id)));
+
 /**
- * Each change asked for set aside in a comment, in order, but one an earlier comment stands for already (the other
- * line of a replacement); the first that cannot be is why nothing is.
+ * Each change asked for set aside in a comment, deletions first (a deletion's words stand once the insertions inside
+ * it go), but one an earlier comment stands for already (the other line of a replacement); the first that cannot be
+ * is why nothing is.
  */
 export function leaveChanges(
   doc: OpenDocument,
@@ -248,7 +300,8 @@ export function leaveChanges(
   let now = doc;
   const left: Left[] = [];
   const covered = new Set<string>();
-  for (const ask of asks) {
+  const order = [...asks].sort((a, b) => Number(b.kind === "deletion") - Number(a.kind === "deletion"));
+  for (const ask of order) {
     if (covered.has(lineAsked(ask))) continue;
     const l = leaveOne(now, ask, stamp);
     if (typeof l === "string") return { ok: false, why: l, ask };

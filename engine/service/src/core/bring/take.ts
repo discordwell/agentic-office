@@ -1,9 +1,9 @@
 // A comment that says a change, turned into that change: the side of a clash ao bring set aside, or a pending change the
 // folder made a comment (aside.ts), chosen later. The comment reads `Wib Marl suggested: replace "X" with "Y"` (or
 // delete, or insert after or before), or in ao's older form `Replace "X" with "Y"` under the reviewer's own name; every
-// other author's pending change inside its range is rejected (they change the same words), X in the range is then
-// struck and Y typed after it, tracked under the reviewer's name and own date ("pending") or written directly
-// ("accept"), and the comment goes. Checked as the bring is: rejecting what it wrote gives the file with those changes
+// other author's pending change inside its range is rejected and every other comment that says a change of words in
+// it goes (they change the same words: the other sides), X in the range is then struck and Y typed after it, tracked
+// under the reviewer's name and own date ("pending") or written directly ("accept"), and the comment goes. Checked as the bring is: rejecting what it wrote gives the file with those changes
 // rejected, and accepting it gives that file's words with X read as Y.
 import type { OpenDocument, RevisionKind } from "@agentic-office/contracts";
 import type { RevisionKey } from "@agentic-office/types";
@@ -12,7 +12,7 @@ import { replaceParts } from "../opc/index.ts";
 import { commentText } from "../projection/blocks.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
-import { readDocument } from "../wml/index.ts";
+import { readDocument, type CommentInfo, type WDoc } from "../wml/index.ts";
 import { spliceXml } from "../xml/index.ts";
 import { isDeletion, isInsertion, type Atom, type Wrap } from "./atoms.ts";
 import { bodyOf, type Group } from "./blocks.ts";
@@ -37,6 +37,8 @@ export interface Taken {
   readonly inserted: string;
   /** The first words of its paragraph. */
   readonly where: string;
+  /** Other comments that said a change of its words, gone: their words. */
+  readonly dropped: readonly string[];
   /** Other authors' pending changes inside the comment's range, rejected. */
   readonly rejected: readonly {
     readonly author: string;
@@ -98,6 +100,18 @@ function acceptedWith(
     if (x.size === 0 && !before && a === at) atoms.push(...typed(a));
   }
   return accepted({ ...g, atoms });
+}
+
+/** Other comments with no replies that say a change and sit on words of atoms s to e of `g`. */
+function othersOn(g: Group, s: number, e: number, wdoc: WDoc, c: CommentInfo): CommentInfo[] {
+  const all = [...wdoc.comments.values()];
+  return all.filter((x) => {
+    if (x.id === c.id || x.replyTo !== null || all.some((y) => y.replyTo === x.id)) return false;
+    if (readAside(commentText(wdoc, x.id)) === null) return false;
+    const xs = g.atoms.findIndex(markOf(x.id, "start"));
+    const xe = g.atoms.findIndex(markOf(x.id, "end"));
+    return xs >= 0 && xe > xs && xs < e && s < xe;
+  });
 }
 
 function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: Taken } | string {
@@ -166,9 +180,12 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
       run,
       chain: ask.mode === "pending" ? [...containers, rev("ins")] : containers,
     }));
+  const w1 = readDocument(doc1);
+  const others = othersOn(g, s, e, w1, c);
+  const ours = new Set([c.id, ...others.map((x) => x.id)]);
   const gone = new Set(
     g.atoms.filter(
-      (a) => a.k === "mark" && a.id === c.id && a.kind !== "move" && a.kind !== "other",
+      (a) => a.k === "mark" && ours.has(a.id ?? "") && a.kind !== "move" && a.kind !== "other",
     ),
   );
   const out: Atom[] = [];
@@ -189,10 +206,13 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
       text: writer.paragraphs(out, g.paras.at(-1) as Group["paras"][number]),
     },
   ]);
-  const parts = commentPartEdits(doc1, { added: [], marked: [], gone: [c] }, [body.part]);
+  const parts = commentPartEdits(doc1, { added: [], marked: [], gone: [c, ...others] }, [
+    body.part,
+  ]);
   const r = replaceParts(doc1, [{ part: body.part, text: main }, ...parts]);
   if (!r.ok) return "the file would not read as a Word file";
-  const done = c.durableId === null ? r.doc : withAside(r.doc, [], [c.durableId]);
+  const durable = [c, ...others].flatMap((x) => (x.durableId === null ? [] : [x.durableId]));
+  const done = durable.length === 0 ? r.doc : withAside(r.doc, [], durable);
   if (typeof done === "string") return done;
   const floor = maxPackageId(doc1);
   const fresh: RevisionKey[] = revisionsOf(r.doc)
@@ -221,16 +241,27 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
           .map((a) => (a.k === "char" ? a.ch : ""))
           .join(""),
       ),
+      dropped: others.map((x) => commentText(w1, x.id)),
       rejected: entries.map((e) => ({ author: e.author, kind: e.kind, text: e.text })),
     },
   };
 }
 
-/** Each comment asked for turned into its change, in order; the first that cannot be is why nothing is. */
+/**
+ * Each comment asked for turned into its change, in order; the first that cannot be is why nothing is, as is one that
+ * an earlier one took away (another side of the same words).
+ */
 export function takeComments(doc: OpenDocument, asks: readonly TakeAsk[]): TakeOutcome {
   let now = doc;
   const taken: Taken[] = [];
   for (const ask of asks) {
+    const by = taken.find((t) => t.dropped.includes(ask.text));
+    if (by !== undefined)
+      return {
+        ok: false,
+        why: `the comment "${firstWords(ask.text)}" says a change of the same words as ${by.author}'s, which this save takes: turn only one of them into "pending"`,
+        ask,
+      };
     const t = takeOne(now, ask);
     if (typeof t === "string") return { ok: false, why: t, ask };
     now = t.doc;
