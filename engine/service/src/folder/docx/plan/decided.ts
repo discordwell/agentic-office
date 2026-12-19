@@ -40,12 +40,17 @@ function decisionOf(base: FolderBase, c: FolderChange): Decision | null {
   return null;
 }
 
-/** Whether deleting block `gone` takes block `anchor` with it: it is that block, or a row or table that holds it. */
+/**
+ * Whether deleting block `gone` takes block `anchor` with it: it is that block, or a row or table that holds it, in a
+ * table in one of its cells too.
+ */
 function takes(base: FolderBase, gone: AnchorId, anchor: AnchorId): boolean {
   if (gone === anchor) return true;
+  const inTable = (x: AnchorId): boolean =>
+    base.blocks.get(x)?.block.kind === "table" && takes(base, x, anchor);
   for (const [a, { block, cells }] of base.blocks) {
     const holder = a === gone || (block.kind === "row" && block.table === gone);
-    if (holder && (cells ?? []).some((c) => c.includes(anchor))) return true;
+    if (holder && (cells ?? []).some((c) => c.includes(anchor) || c.some(inTable))) return true;
   }
   return false;
 }
