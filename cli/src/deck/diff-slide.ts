@@ -7,6 +7,7 @@ import { blockLines, newBlocks } from "./blocks.ts";
 import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, comesWhy } from "./new-slide.ts";
+import { misplaced } from "./misplaced.ts";
 import { boxesMade, placeholderMade } from "./placeholders.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
 import { anchorsUnder } from "./waits.ts";
@@ -214,9 +215,10 @@ const without = (doc: SlideDoc, done: ReadonlySet<string>): SlideDoc =>
 export function slideChanges(
   c: SlideCtx,
   whole: SlideDoc,
-  mine: SlideDoc,
+  folder: SlideDoc,
   problems: Problem[],
 ): Change[] {
+  const mine = misplaced(c.file, whole, folder, problems);
   // A placeholder whose line this save deletes holds no place and takes no words: a box or a new line may take its place.
   const stays = new Set(mine.pieces.map((p) => p.anchor));
   const kept = { ...whole, pieces: whole.pieces.filter((p) => stays.has(p.anchor)) };

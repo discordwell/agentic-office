@@ -6,6 +6,7 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOp } from "./blocks.ts";
 import type { DeckBase } from "./folder.ts";
 import { chartFill, chartUnsent, LATER_ALT } from "./new-chart.ts";
+import { misplaced } from "./misplaced.ts";
 
 /** What stands for a new slide's anchor in a follow-up op until its add has run. */
 export const newToken = (file: string): string => `@new:${file}`;
@@ -217,10 +218,11 @@ function linesOf(
 
 export function newSlide(
   file: string,
-  doc: SlideDoc,
+  written: SlideDoc,
   base: Placing,
   problems: Problem[],
 ): NewSlide {
+  const doc = misplaced(file, null, written, problems);
   const { layouts } = base;
   const layout = doc.head?.layout ?? null;
   const at = { file, line: 1 };
