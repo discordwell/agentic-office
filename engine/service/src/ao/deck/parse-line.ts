@@ -180,9 +180,17 @@ function anchorOf(s: string): { readonly anchor: string | null; readonly rest: s
   return m === null ? { anchor: null, rest: s } : { anchor: m[1] ?? null, rest: m[2] ?? "" };
 }
 
+/**
+ * A new line with a box whose placeholder's name stands before a new piece's form, `content: table · x … y …`: the
+ * new piece the form names, in its box, as a placeholder's line with no box names its fill.
+ */
+const PLACED_FORM = /^[A-Za-z][\w ]*: ((?:table|chart|pieces|picture)\b.*)$/u;
+
 /** A piece line: `{anchor} label · x … y … w … h … · facts: words`, or a new piece's line with no anchor. */
 export function pieceHeadOf(s: string): PieceHead {
-  const { anchor, rest } = anchorOf(s);
+  const { anchor, rest: written } = anchorOf(s);
+  const form = anchor === null && boxIn(written) !== null ? PLACED_FORM.exec(written) : null;
+  const rest = form === null ? written : (form[1] ?? "");
   const at = boxIn(rest);
   const before = at === null ? rest : rest.slice(0, at.from);
   const after = at === null ? "" : rest.slice(at.to);
