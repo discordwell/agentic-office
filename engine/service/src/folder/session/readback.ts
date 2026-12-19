@@ -36,10 +36,12 @@ import {
   faultAt,
   fixedDiffers,
   inStoryOrder,
+  labelShown,
   likeStyle,
   noteTaken,
   tagRead,
   unplaced,
+  type TypedLabels,
 } from "./read-lines.ts";
 
 type Lines = ReadonlyMap<string, readonly FolderLine[]>;
@@ -253,6 +255,8 @@ export interface ReadBack {
   readonly taken?: FolderNote[];
   /** The clause number typed on each line an outline numbered, by "file:line" (diff/outline.ts). */
   readonly numbers?: ReadonlyMap<string, string>;
+  /** Gets the lines whose saved line shows the label the save took off their words (read-lines.ts labelShown). */
+  readonly typed?: TypedLabels;
 }
 
 /**
@@ -378,6 +382,7 @@ export function readsAsFolder(
         readFault(at, d, a, r, { lines, at: i, was: wasBy, indents: rendered.listIndents }),
       );
     noteTaken(a, r, o.taken);
+    labelShown(a, r, o.typed);
   }
   return problems;
 }

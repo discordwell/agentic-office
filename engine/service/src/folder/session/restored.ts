@@ -2,7 +2,8 @@
 // put back on a retyped line, a copied anchor taken off the copy, each typed label dropped, and each clause number an
 // outline made a list's own (diff/outline.ts). The diff's notes
 // carry no anchor, so a retyped line with no change of its own is the base block no line names that is most like it,
-// as the diff's pairing found.
+// as the diff's pairing found. A typed label dropped is said in the save's result only where the saved line shows
+// another (typedLabels).
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine, FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
@@ -11,6 +12,7 @@ import {
   numberedLine,
   outlined,
   readFolderFile,
+  typedForm,
   withoutTypedLabel,
 } from "../docx/diff/index.ts";
 import type { ReadDoc } from "./read.ts";
@@ -111,3 +113,37 @@ export function restored(d: ReadDoc): Map<string, readonly FolderLine[]> {
     );
   return out;
 }
+
+/**
+ * The number or bullet typed on each line whose words the save took it off (label_dropped), or the clause number an
+ * outline took, by "file:line": the read-back finds which saved lines show it all the same (read-lines.ts labelShown).
+ * A "1." sets no number of its own (diff/lists.ts typedForm): the document numbers its line, so it is left out.
+ */
+export function typedLabels(d: ReadDoc): Map<string, string> {
+  const dropped = new Set(d.notes.flatMap((n) => (n.note === "label_dropped" ? [key(n.at)] : [])));
+  const out = new Map<string, string>();
+  for (const l of [...d.lines.values()].flat()) {
+    if (l.kind !== "block" || !dropped.has(key(l.at))) continue;
+    const [first, ...rest] = l.text;
+    const text =
+      first?.t === "text" ? [{ ...first, text: first.text.trimStart() }, ...rest] : l.text;
+    const typed = d.outlined.get(key(l.at))?.label ?? withoutTypedLabel(text)?.label ?? l.label;
+    if (typed !== null && typedForm(typed) !== undefined) out.set(key(l.at), typed);
+  }
+  return out;
+}
+
+/** The lines of a save that changed nothing whose block shows the label typed on them, by "file:line". */
+export function labelsKept(d: ReadDoc): Set<string> {
+  const lines = new Map([...d.lines.values()].flat().map((l) => [key(l.at), l] as const));
+  const kept = [...typedLabels(d)].filter(([at, typed]) => {
+    const l = lines.get(at);
+    const b = l?.kind === "block" ? d.doc.base.blocks.get(l.anchor as AnchorId)?.block : undefined;
+    return b !== undefined && "list" in b && b.list?.label === typed;
+  });
+  return new Set(kept.map(([at]) => at));
+}
+
+/** The notes a save's result says: a label_dropped one only where the saved line does not show the label typed. */
+export const saidNotes = (notes: readonly FolderNote[], shown: ReadonlySet<string>): FolderNote[] =>
+  notes.filter((n) => n.note !== "label_dropped" || !shown.has(key(n.at)));

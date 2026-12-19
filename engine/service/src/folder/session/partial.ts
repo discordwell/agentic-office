@@ -22,6 +22,7 @@ import { keyOf } from "./key.ts";
 import { leftPointing } from "./pointing.ts";
 import type { ReadDoc } from "./read.ts";
 import type { Rendered } from "./render.ts";
+import { saidNotes } from "./restored.ts";
 import type { SessionState } from "./types.ts";
 
 /** What a partial save holds back, per document. */
@@ -63,6 +64,8 @@ interface Written {
   readonly before: FolderBase;
   /** The new lines that show look words they did not write (read-lines.ts noteTaken). */
   readonly taken: readonly FolderNote[];
+  /** The lines whose saved line shows the label typed on them (read-lines.ts labelShown). */
+  readonly shown: ReadonlySet<string>;
 }
 
 export function rewrittenOf(
@@ -148,7 +151,9 @@ export async function partialLanded(
   st.saved = true;
   st.ledger.applied();
   const notesOf = (x: (typeof docs)[number], i: number): FolderNote[] => [
-    ...x.d.notes.filter((n) => !(part.lines[i] ?? new Set()).has(`${n.at.file}:${n.at.line}`)),
+    ...saidNotes(x.d.notes, x.w?.shown ?? new Set()).filter(
+      (n) => !(part.lines[i] ?? new Set()).has(`${n.at.file}:${n.at.line}`),
+    ),
     ...(x.w === undefined ? [] : [...leftPointing(x.w.before, x.w.rendered.base), ...x.w.taken]),
   ];
   const resultOf = (xs: readonly (typeof docs)[number][], at: readonly number[]): SaveResult => {

@@ -1,6 +1,7 @@
 // Pieces of the read-back's compares (readback.ts), apart for the file's size: a tag that reads otherwise once saved,
 // named with both readings; the style a new line's [like {anchor}] gives it; a ⟦table⟧ line against the rendering's;
-// where a fault is told and which anchor each line must have; the look words a new line took and did not write.
+// where a fault is told and which anchor each line must have; the look words a new line took and did not write; a
+// number typed on a line that its saved line shows all the same.
 import type { FolderBase, FolderLine, FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { counted, FACTS, LIKE, readLook, tagOf } from "../docx/diff/index.ts";
@@ -118,4 +119,17 @@ export function likeStyle(l: FolderLine, before: FolderBase | null): string | nu
   const id = l.meta.map((m) => LIKE.exec(m)?.[1]).find((x) => x !== undefined);
   const b = id === undefined ? undefined : before?.blocks.get(id as AnchorId)?.block;
   return b !== undefined && "style" in b ? b.style : null;
+}
+
+/** The label typed on each line whose words the save took it off, by "file:line", and those the saved line shows. */
+export interface TypedLabels {
+  readonly labels: ReadonlyMap<string, string>;
+  readonly shown: Set<string>;
+}
+
+/** Adds the agent's line to `typed.shown` where its saved line shows the label typed on it, which was not dropped. */
+export function labelShown(wrote: Shown, now: Shown, typed: TypedLabels | undefined): void {
+  const at = `${wrote.at.file}:${wrote.at.line}`;
+  if (now.kind === "block" && now.label !== null && typed?.labels.get(at) === now.label)
+    typed.shown.add(at);
 }
