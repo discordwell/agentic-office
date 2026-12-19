@@ -177,7 +177,12 @@ function layoutLines(
   const readable: string[] = [];
   const other: string[] = [];
   for (const f of a.layout) {
-    if (f.fact === "width" && f.why !== "set" && stillWidened(f, after))
+    // A fit line asked for its width: what it came to, widened or narrowed, goes with the save's other words.
+    if (f.fact === "width" && f.why === "fit" && stillWidened(f, after))
+      other.push(
+        `${f.sheet} column ${f.cols} fitted to its cells: ${f.to > f.from ? "widened" : "narrowed"} from ${f.from} to ${f.to}`,
+      );
+    if (f.fact === "width" && f.why !== "set" && f.why !== "fit" && stillWidened(f, after))
       readable.push(
         `${f.sheet} column ${f.cols} widened from ${f.from} to ${f.to}, so ${f.why === "text" ? "its text shows whole" : "its values show, not ###"}`,
       );

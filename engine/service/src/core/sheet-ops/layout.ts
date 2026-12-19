@@ -17,6 +17,7 @@ import { shownText } from "../regions/shown.ts";
 import {
   cellNeed,
   columnWidth,
+  MAX_WIDTH,
   cutOff,
   fontScale,
   lineHeight,
@@ -77,7 +78,11 @@ function lone(sheet: SheetModel, c: CellModel): boolean {
   return valueOf(c)?.kind === "text" && sheet.cells.row(c.at.row).filter(isFilled).length === 1;
 }
 
-/** The width that shows every value and header of the range's column `col`; null when it holds none. */
+/**
+ * The width that shows every value and header of the range's column `col`, up to MAX_WIDTH; null when it holds none.
+ * Where a value needs more, a column already wider than MAX_WIDTH keeps its width, or the width that shows them all
+ * when that is less: a fit never cuts off more of a value than the column did.
+ */
 function fitted(model: WorkbookModel, sheet: SheetModel, r: RangeAt, col: number): number | null {
   let need = 0;
   for (const row of sheet.cells.rowNumbers()) {
@@ -86,7 +91,9 @@ function fitted(model: WorkbookModel, sheet: SheetModel, r: RangeAt, col: number
     if (c === undefined || lone(sheet, c)) continue;
     need = Math.max(need, cellNeed(model, sheet, c)?.need ?? 0);
   }
-  return need === 0 ? null : widthFor(need);
+  if (need === 0) return null;
+  const all = widthFor(need, Infinity);
+  return all <= MAX_WIDTH ? all : Math.max(MAX_WIDTH, Math.min(columnWidth(sheet, col), all));
 }
 
 const panesOf = (f: SheetModel["frozen"]): Panes | null =>
