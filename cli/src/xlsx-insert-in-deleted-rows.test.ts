@@ -1,6 +1,6 @@
 // Rows a save deletes with a row inserted among them, by removed row lines or by a delete line: both are written, the
 // new row in the deleted rows' place, its formula column filled. A `+ |` row typing its own formula in a column whose
-// rows hold one formula is refused in the folder's words, with what to write, and no call's data.
+// rows hold one formula is written, that formula over the column's, with no line refused.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -88,14 +88,14 @@ it.each([
   });
 });
 
-it("refuses a new row's own formula in a formula column in the folder's words", async () => {
+it("writes a new row's own formula in a formula column over the column's", async () => {
   const file = await book();
   const was = readFileSync(sheetPath(file), "utf8");
   writeFileSync(sheetPath(file), was.replace(/^(3 \| sift .*\n)/mu, "$1+ | prick | 5 | =B4*5\n"));
   const r = await runAo(["save", file], NO_RENDERER);
-  const why = r.text.split("\n").find((l) => l.includes("not written")) ?? "";
-  expect({
-    data: /[{}[\]]|sheet\.insert|options/u.test(why),
-    says: why.includes("Cost") && why.includes("=B2*10") && why.includes("`→`"),
-  }).toEqual({ data: false, says: true });
+  expect({ exit: r.exit, refused: r.text.includes("not written"), rows: saved(file).slice(1, 4) }).toEqual({
+    exit: 0,
+    refused: false,
+    rows: ["sift | 1 | =B3*10 → 10", "prick | 5 | =B4*5 → 25", "tamp | 4 | =B5*10 → 40"],
+  });
 });
