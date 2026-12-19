@@ -25,6 +25,7 @@ import { laterLines } from "./later-lines.ts";
 import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine, stayNote } from "./new-lines.ts";
 import { filledByLine, fillParts, rowLines } from "./own-values.ts";
 import { parseSheet, type Parsed } from "./parse.ts";
+import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
 import { blockAbove, looksFromAbove } from "./row-below.ts";
 import { removed } from "./removed.ts";
 import { cellKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
@@ -91,6 +92,8 @@ function onCell(c: Ctx, p: Extract<Parsed, { kind: "cell" }>): void {
 }
 
 function onRange(c: Ctx, p: Extract<Parsed, { kind: "range" }>): void {
+  const past = pastInserts(c, p);
+  if (past !== null) return readAsNew(c, p, past, onRange);
   const e = c.base.entries.get(p.key) as Of<"range"> | undefined;
   const before = e?.kind === "range" ? e.formula : "";
   if (e?.kind === "range" && same(before, p.text)) return;
@@ -275,6 +278,7 @@ export function sheetEdits(
     named: new Set(
       parsed.flatMap((p) => (p.kind === "cell" && !nl.fills.has(p.line) ? [p.key] : [])),
     ),
+    inserts: rowInserts(parsed, nl, (row) => blockOf(base.blocks, row)?.left ?? 1),
   };
   const heads = new Set(base.text.split("\n").filter((l) => l.startsWith("#")));
   let lastRow: number | null = null;

@@ -4,7 +4,9 @@
 // folder shows does it mean other lines: rows or columns wholly inside the lines the inserts add, by the numbers or
 // letters the sheet file writes them with right under their insert line, as the guide says, whatever the save deletes
 // or inserts above them; or lines wholly past the sheet's last, as the save leaves the sheet. Each axis is read so on
-// its own, and such a look goes once the inserts are made, its range as the save leaves the sheet.
+// its own, and such a look goes once the inserts are made, its range as the save leaves the sheet. A look line, new or
+// changed, whose end runs past its rows as laid out by exactly the rows the save inserts among them, onto rows that
+// hold nothing or a total, names the rows after the insert too: it never gives its look to the rows past a table.
 import { wholeAxis } from "../../core/sheet-ops/format-lines.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
@@ -78,6 +80,61 @@ function readings(r: Area, moves: readonly SheetEdit[], reach: Reach): Readings 
   };
 }
 
+/**
+ * A look line's rows as the save leaves the sheet when the line is written in the numbers after the save's row inserts:
+ * its end runs past its rows as laid out by exactly the rows the save inserts among them, onto rows whose cells hold
+ * nothing or a formula of another form than the cell above them, as a total; the rows past it keep their look. Null
+ * for any other line.
+ */
+function pastRows(
+  r: Area,
+  e: SheetEdit,
+  edits: readonly SheetEdit[],
+  model: WorkbookModel,
+): [number, number] | null {
+  if (wholeAxis(r) !== null || !("sheet" in e)) return null;
+  const all = movesOf(edits, e.sheet);
+  const moves = all.filter(
+    (m) => (m.kind === "insert" || m.kind === "delete") && m.axis === "rows",
+  );
+  // Its letters must name the columns as laid out, whose cells say where the rows end.
+  const across = all.some(
+    (m) =>
+      (m.kind === "insert" && m.axis === "cols" && m.after < r.right) ||
+      (m.kind === "delete" && m.axis === "cols" && m.first <= r.right),
+  );
+  if (across) return null;
+  const among = moves.flatMap((m) =>
+    m.kind === "insert" && m.after >= r.top - 1 && m.after < r.bottom ? [m] : [],
+  );
+  const last = r.bottom - among.reduce((n, m) => n + m.count, 0);
+  if (among.length === 0 || last < r.top || among.some((m) => m.after > last)) return null;
+  const cut = moves.some((m) => m.kind === "delete" && m.first <= r.bottom && m.last >= r.top);
+  if (cut) return null;
+  const sheet = model.sheets.find((x) => x.name === e.sheet);
+  for (let col = r.left; col <= r.right; col++) {
+    const form = sheet?.cells.get(last, col)?.formula?.relative ?? null;
+    for (let row = last + 1; row <= r.bottom; row++) {
+      const c = sheet?.cells.get(row, col);
+      const other = c?.formula != null && c.formula.relative !== form;
+      if (c !== undefined && c.input.kind !== "empty" && !other) return null;
+    }
+  }
+  const own = edits.filter((x) => x.kind !== "tab" && x.sheet === e.sheet && !newLine(x));
+  if (writes(own, last + 1, r)) return null;
+  return [shifted(r.top, r.top - 1, "rows", moves), shifted(last + 1, last + 1, "rows", moves) - 1];
+}
+
+/** Whether a cell or fill edit writes a cell of rows `from` to the area's last, in its columns. */
+function writes(edits: readonly SheetEdit[], from: number, r: Area): boolean {
+  return edits.some((x) => {
+    const p = x.kind === "set" ? parseA1(x.at) : x.kind === "fill" ? parseA1(x.range) : null;
+    if (p?.ok !== true) return false;
+    const a = p.range;
+    return a.bottom >= from && a.top <= r.bottom && a.right >= r.left && a.left <= r.right;
+  });
+}
+
 /** A look line format.md adds: a range given a look, not columns given a width. */
 const newLook = (e: SheetEdit): e is Extract<SheetEdit, { kind: "look" }> =>
   e.kind === "look" &&
@@ -96,9 +153,16 @@ const newLook = (e: SheetEdit): e is Extract<SheetEdit, { kind: "look" }> =>
  */
 export function lateLooks(edits: readonly SheetEdit[], model: WorkbookModel): SheetEdit[] {
   return edits.map((e) => {
-    if (!newLook(e)) return e;
+    if (e.kind !== "look" || e.from.after === "" || e.target.width !== undefined) return e;
     const p = parseA1(e.target.range);
     if (!p.ok) return e;
+    const past = pastRows(p.range, e, edits, model);
+    if (past !== null) {
+      const range = formatA1({ ...p.range, top: past[0], bottom: past[1] }, null);
+      const target = { ...e.target, range };
+      return { ...e, late: true, past: true, named: e.target.range, target };
+    }
+    if (!newLook(e)) return e;
     const moves = movesOf(edits, e.sheet);
     const own = edits.filter((x) => x.kind !== "tab" && x.sheet === e.sheet && !newLine(x));
     const read = readings(p.range, moves, reachOf(model, e.sheet, own, false));
@@ -176,6 +240,7 @@ export function lookPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
     const what = `the inserted ${axis === "rows" ? "row" : "column"}${n === 1 ? "" : "s"}`;
     return `, on ${formatA1(r, null)}${now}, ${what}`;
   }
+  if (e.past === true) return `, read as the rows after the insert, on ${formatA1(r, null)}`;
   const now = e.late === true ? r : grown(r, moves);
   return now === null
     ? ", on no cell, as the save deletes its lines"

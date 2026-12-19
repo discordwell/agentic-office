@@ -96,6 +96,9 @@ export type SheetEdit =
       readonly late?: true;
       /** A late look's range as format.md wrote it. */
       readonly named?: string;
+      /** Its range ran past its rows as laid out by the rows the save inserts among them, and names the rows after
+       * the insert (new-looks.ts pastRows). */
+      readonly past?: true;
     }
   /** One chart line: an add, an edit or a delete of sheet.chart, and its legend and labels laid on the op it parses to. */
   | {

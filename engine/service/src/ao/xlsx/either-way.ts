@@ -16,7 +16,7 @@ type Moved = (formula: string) => string | null;
 const [HERE, ELSEWHERE] = [0 as SheetKey, 1 as SheetKey];
 
 /** A formula of `sheet` as laid out, its references moved as `ops`, all at the layout, move their cells. */
-function shifted(ops: readonly Moving[], sheet: string): Moved {
+export function shifted(ops: readonly Moving[], sheet: string): Moved {
   const changes = ops
     .flatMap((o): LineChange[] => {
       if (o.kind !== "insert" && o.kind !== "delete") return [];

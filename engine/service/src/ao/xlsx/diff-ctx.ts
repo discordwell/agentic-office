@@ -4,6 +4,7 @@ import { translateFormula } from "../../core/formula/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import type { Problem, SheetEdit } from "./edits.ts";
 import type { Parsed } from "./parse.ts";
+import type { RowInsert } from "./past-inserts.ts";
 import { rowKey, type SheetLayout } from "./sheet.ts";
 import { decimalsOf, padded, typed, unescaped, writtenPart } from "./text.ts";
 
@@ -28,6 +29,8 @@ export interface Ctx {
   readonly rows: ReadonlyMap<number, readonly string[]>;
   /** The cells the file names on cell lines of their own. */
   readonly named: ReadonlySet<string>;
+  /** The rows the file inserts, as laid out. */
+  readonly inserts: readonly RowInsert[];
 }
 
 /** A cell's text as a save compares it: text kept as text with ' keeps its end spaces. */
