@@ -70,19 +70,28 @@ export interface ReceiptOf {
   readonly unconfirmed: readonly string[];
   /** Written lines the file spells with no-break spaces where the line has spaces, or the other way. */
   readonly respelled: readonly { readonly at: At; readonly now: string }[];
+  /** A save's second pass, after a first that wrote: the file is not as it was before the save. */
+  readonly then: boolean;
 }
 
 function headOf(x: ReceiptOf, notWritten: number): string[] {
   const n = x.sent.written.filter((c) => c.quiet !== true).length;
   if (x.failed.length > 0)
     return [
-      `Not saved: ${x.name} is as it was. The deck this save made fails a check of the file, so the save wrote nothing:`,
+      x.then
+        ? "None of them was written: the deck they made fails a check of the file:"
+        : `Not saved: ${x.name} is as it was. The deck this save made fails a check of the file, so the save wrote nothing:`,
       ...x.failed.map((f) => `- ${f}`),
       "Change what the check names, or the line that caused it, and save again.",
     ];
   if (n === 0 && notWritten === 0)
     return [`Nothing to write: ${x.name} already holds what each changed line asks.`];
-  if (n === 0) return [`Not saved: no line of the folder was written to ${x.name}.`];
+  if (n === 0)
+    return [
+      x.then
+        ? `None of them was written to ${x.name}.`
+        : `Not saved: no line of the folder was written to ${x.name}.`,
+    ];
   return [
     `Saved ${x.name}: ${n} change${n === 1 ? "" : "s"} written${notWritten === 0 ? "" : `, ${notWritten} not`}.`,
   ];
