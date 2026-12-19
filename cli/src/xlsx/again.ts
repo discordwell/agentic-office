@@ -15,6 +15,7 @@ import {
   writtenAgain,
   type Call,
   type Item,
+  type NewCell,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1, parseA1, type FileId } from "@agentic-office/types";
@@ -53,14 +54,31 @@ function inDeleted(e: New): RefusalReason {
   };
 }
 
-/** A new line's cell or note as the item that writes it at `at`, a formula's references as the save leaves them. */
-function newItem(model: WorkbookModel, e: New, at: string, moves: readonly SheetEdit[]): Item {
-  if (e.kind === "note") return item(e, "notes", { at, text: e.text });
-  const value =
-    typeof e.value === "string" && e.value.startsWith("=")
-      ? (newLineFormula(model, moves, e.sheet, e.value) ?? e.value)
-      : e.value;
-  return item(e, "cells", { at, value, ...(e.departure ? { departure: true } : {}) });
+const typesFormula = (e: New): e is NewCell =>
+  e.kind === "set" && typeof e.value === "string" && e.value.startsWith("=");
+
+/**
+ * A new line's cell or note as the item that writes it at `at`, a formula's references as the save leaves them, and
+ * what the receipt says of a reference that could have meant other cells; or why its formula is not written.
+ */
+function newItem(
+  model: WorkbookModel,
+  e: New,
+  at: string,
+  moves: readonly SheetEdit[],
+): { item: Item; said: readonly string[] } | RefusalReason {
+  if (e.kind === "note") return { item: item(e, "notes", { at, text: e.text }), said: [] };
+  const f = typesFormula(e) ? newLineFormula(model, moves, e, at) : null;
+  if (f?.kind === "deleted")
+    return {
+      code: "invalid_input",
+      issues: [{ path: "cells", problem: f.problem, expected: f.expected, didYouMean: null }],
+    };
+  const value = f?.formula ?? e.value;
+  return {
+    item: item(e, "cells", { at, value, ...(e.departure ? { departure: true } : {}) }),
+    said: f?.said ?? [],
+  };
 }
 
 /**
@@ -71,10 +89,11 @@ function newLines(
   model: WorkbookModel,
   edits: readonly SheetEdit[],
   sent: Sent,
-): Pick<Sent, "refused"> & { calls: Call[] } {
+): Pick<Sent, "refused" | "said"> & { calls: Call[] } {
   const applied = sent.applied.flatMap((a) => a.edits);
   const moves = applied.filter((x) => x.kind === "insert" || x.kind === "delete");
   const refused: Sent["refused"][number][] = [];
+  const said: string[] = [];
   const cells = new Map<string, Item[]>();
   const notes = new Map<string, Item[]>();
   for (const e of edits.filter(newLine)) {
@@ -95,13 +114,19 @@ function newLines(
       continue;
     }
     const into = e.kind === "note" ? notes : cells;
-    into.set(e.sheet, [...(into.get(e.sheet) ?? []), newItem(model, e, at, moves)]);
+    const made = newItem(model, e, at, moves);
+    if ("code" in made) {
+      refused.push({ edit: e, reason: made });
+      continue;
+    }
+    into.set(e.sheet, [...(into.get(e.sheet) ?? []), made.item]);
+    said.push(...made.said);
   }
   const calls = [
     ...[...cells].flatMap(([sheet, items]) => chunks("sheet.set", sheet, items, CELLS)),
     ...[...notes].flatMap(([sheet, items]) => chunks("sheet.format", sheet, items, CELLS, 100)),
   ];
-  return { calls, refused };
+  return { calls, refused, said };
 }
 
 /**
@@ -157,6 +182,6 @@ export async function sendAgain(
       ...more.sent.applied.map((a) => ({ edits: a.edits.filter(goesLate), result: a.result })),
     ],
     refused: [...was.refused, ...more.sent.refused],
-    said: [...sent.said, ...again.said],
+    said: [...sent.said, ...again.said, ...fresh.said],
   };
 }

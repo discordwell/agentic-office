@@ -18,12 +18,13 @@ import { CELLS, chunks, item, type Call, type Item } from "./calls.ts";
 import { anchored, mapped } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 
-type Ref = Extract<Token, { readonly kind: "ref" }>;
+export type Ref = Extract<Token, { readonly kind: "ref" }>;
 type Span = readonly [number, number];
 
-interface Moves {
+export interface Moves {
   readonly sheet: SheetModel;
-  readonly edits: readonly SheetEdit[];
+  /** Its inserts and deletes, each at the save's base. */
+  readonly edits: readonly Line[];
   /** The lines the save inserts, as the save leaves the sheet. */
   readonly rows: readonly Span[];
   readonly cols: readonly Span[];
@@ -45,7 +46,7 @@ function orderOf(model: WorkbookModel): SheetOrder {
   };
 }
 
-type Line = Extract<SheetEdit, { kind: "insert" | "delete" }>;
+export type Line = Extract<SheetEdit, { kind: "insert" | "delete" }>;
 
 const changeOf = (s: SheetModel, e: Line): LineChange => {
   const axis = e.axis === "rows" ? "row" : "col";
@@ -55,7 +56,7 @@ const changeOf = (s: SheetModel, e: Line): LineChange => {
 };
 
 /** Each sheet a save inserts lines on, with what it inserts and moves. */
-function movesOf(model: WorkbookModel, edits: readonly SheetEdit[]): Map<string, Moves> {
+export function movesOf(model: WorkbookModel, edits: readonly SheetEdit[]): Map<string, Moves> {
   const out = new Map<string, Moves>();
   for (const s of model.sheets) {
     const mine = edits.filter(
@@ -78,7 +79,7 @@ const within = (lo: number, hi: number, spans: readonly Span[]): boolean =>
   spans.some(([a, z]) => lo >= a && hi <= z);
 
 /** Whether a sheet holds anything in the area as laid out. */
-function holds(s: SheetModel, a: Area): boolean {
+export function holds(s: SheetModel, a: Area): boolean {
   for (const row of s.cells.rowNumbers()) {
     if (row < a.top || row > a.bottom) continue;
     for (const c of s.cells.row(row))
@@ -93,7 +94,7 @@ function holds(s: SheetModel, a: Area): boolean {
 }
 
 /** A reference's cells, whole columns as every row. */
-function areaOf(t: Ref): Area | null {
+export function areaOf(t: Ref): Area | null {
   const g = t.target;
   if (g.kind === "cols")
     return {
@@ -112,37 +113,32 @@ function areaOf(t: Ref): Area | null {
   };
 }
 
-/**
- * Whether a reference names only lines the save inserts, at cells that hold nothing as laid out; in a formula of a new
- * line itself, `fresh`, whatever they hold.
- */
-function namesInserted(
-  t: Ref,
-  host: string,
-  moves: ReadonlyMap<string, Moves>,
-  fresh = false,
-): boolean {
+/** Whether a reference names only lines the save inserts, at cells that hold nothing as laid out. */
+function namesInserted(t: Ref, host: string, moves: ReadonlyMap<string, Moves>): boolean {
   const p = t.prefix;
   if (p !== null && (p.book !== null || p.last !== null)) return false;
   const m = named(moves, p?.first ?? host);
   const a = areaOf(t);
   if (m === undefined || a === null) return false;
   const rows = t.target.kind !== "cols" && within(a.top, a.bottom, m.rows);
-  return (within(a.left, a.right, m.cols) || rows) && (fresh || !holds(m.sheet, a));
+  return (within(a.left, a.right, m.cols) || rows) && !holds(m.sheet, a);
 }
 
-/** The formula as the save leaves its sheets: names of inserted lines as written, every other reference moved. */
-function asLeft(
+/** A reference the shifter leaves alone, and the text it is written as; a list of them is in the formula's order. */
+export type Kept = readonly [Ref, string];
+
+/** The formula as the save leaves its sheets: each kept reference as its text says, every other reference moved. */
+export function asLeft(
   formula: string,
   host: SheetKey,
-  keep: readonly Ref[],
+  keep: readonly Kept[],
   model: WorkbookModel,
   moves: ReadonlyMap<string, Moves>,
 ): string | null {
   // Each kept reference stands in as a name while the rest move: the shifter never moves a name.
   let text = formula;
   for (let k = keep.length - 1; k >= 0; k--) {
-    const t = keep[k];
+    const t = keep[k]?.[0];
     if (t !== undefined) text = `${text.slice(0, t.start)}KEEP_REF_${k}_${text.slice(t.end)}`;
   }
   const site = { host, sheets: orderOf(model) };
@@ -152,10 +148,7 @@ function asLeft(
       if (!s.ok || s.broken.length > 0) return null;
       text = s.text;
     }
-  return text.replace(/KEEP_REF_(\d+)_/gu, (_, n: string) => {
-    const t = keep[Number(n)];
-    return t === undefined ? "" : formula.slice(t.start, t.end);
-  });
+  return text.replace(/KEEP_REF_(\d+)_/gu, (_, n: string) => keep[Number(n)]?.[1] ?? "");
 }
 
 /** A base address on `sheet` as the save leaves it; null when the save deletes it. */
@@ -226,10 +219,10 @@ export function writtenAgain(model: WorkbookModel, edits: readonly SheetEdit[]):
       (e.kind !== "set" && e.kind !== "fill")
     )
       continue;
-    const keep = t.tokens.list.filter(
-      (k): k is Ref => k.kind === "ref" && namesInserted(k, host.name, moves),
-    );
     const src = t.tokens.text;
+    const keep = t.tokens.list.flatMap((k): Kept[] =>
+      k.kind === "ref" && namesInserted(k, host.name, moves) ? [[k, src.slice(k.start, k.end)]] : [],
+    );
     const text = keep.length === 0 ? null : asLeft(src, host.key, keep, model, moves);
     const was = text === null ? null : asLeft(src, host.key, [], model, moves);
     const area = moved(e.kind === "fill" ? e.range : e.at, e.sheet, moves);
@@ -237,7 +230,7 @@ export function writtenAgain(model: WorkbookModel, edits: readonly SheetEdit[]):
     const items = bySheet.get(e.sheet);
     if (items === undefined) bySheet.set(e.sheet, cellItems(e, area, text, was));
     else items.push(...cellItems(e, area, text, was));
-    const refs = keep.map((k) => src.slice(k.start, k.end)).join(", ");
+    const refs = keep.map(([, text]) => text).join(", ");
     const cells = (area.bottom - area.top + 1) * (area.right - area.left + 1);
     said.push(
       `${e.sheet}!${columnLetters(area.left)}${area.top}${cells > 1 ? ` and ${cells - 1} more` : ""}: ${refs} in the formula names the lines this save inserted, as written`,
@@ -247,25 +240,4 @@ export function writtenAgain(model: WorkbookModel, edits: readonly SheetEdit[]):
     calls: [...bySheet].flatMap(([sheet, items]) => chunks("sheet.set", sheet, items, CELLS)),
     said,
   };
-}
-
-/**
- * A formula written on a line of the lines an insert adds, as the save leaves its sheets: its references to the lines
- * the save inserts as written, every other moved. null when it cannot be read.
- */
-export function newLineFormula(
-  model: WorkbookModel,
-  edits: readonly SheetEdit[],
-  sheet: string,
-  formula: string,
-): string | null {
-  const moves = movesOf(model, edits);
-  const host = model.sheets.find((s) => s.name === sheet);
-  const t = tokenizeFormula(formula.replace(/^=/u, ""));
-  if (host === undefined || !t.ok) return null;
-  const keep = t.tokens.list.filter(
-    (k): k is Ref => k.kind === "ref" && namesInserted(k, host.name, moves, true),
-  );
-  const text = asLeft(t.tokens.text, host.key, keep, model, moves);
-  return text === null ? null : `=${text}`;
 }
