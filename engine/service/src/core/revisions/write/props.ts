@@ -101,14 +101,22 @@ export function propertyChange(
   const was = earlier(n, props, stamp);
   if (was === null) return { ok: false, why: "foreign_change" };
   const w = wAt(n.t, props);
-  const kept = children(n, props)
-    .filter((c) => (spec.kept as readonly string[]).includes(n.name[c] ?? ""))
-    .map((c) => source(n, c))
-    .join("");
   const local = name.slice(2);
   const change = ownInserted(n, n.t.parent[props] ?? -1, stamp)
     ? ""
     : `<${w.el(spec.change)}${w.revision(ids.next(), stamp)}><${w.el(local)}>${was}</${w.el(local)}></${w.el(spec.change)}>`;
+  return { ok: true, splice: propertiesSplice(n, props, next, change) };
+}
+
+/** Properties element `props` written anew: the properties `next`, the children it keeps, and `change` last. */
+function propertiesSplice(n: Named, props: number, next: string, change: string): XmlSplice {
+  const name = n.name[props] as PropertiesName;
+  const spec = PROPERTIES[name];
+  const w = wAt(n.t, props);
+  const kept = children(n, props)
+    .filter((c) => (spec.kept as readonly string[]).includes(n.name[c] ?? ""))
+    .map((c) => source(n, c))
+    .join("");
   const inner = spec.first ? `${kept}${next}${change}` : `${next}${kept}${change}`;
   const open = n.t.source.slice(n.t.start[props] ?? 0, n.t.nameEnd[props] ?? 0);
   const attrs =
@@ -116,10 +124,26 @@ export function propertyChange(
       ? n.t.source.slice(n.t.nameEnd[props] ?? 0, (n.t.start[props + 1] ?? 0) - 2)
       : n.t.source.slice(n.t.nameEnd[props] ?? 0, (n.t.start[props + 1] ?? 0) - 1);
   const range = elementRange(n.t, props);
-  return {
-    ok: true,
-    splice: { ...range, text: `${open}${attrs.trimEnd()}>${inner}</${w.el(local)}>` },
-  };
+  return { ...range, text: `${open}${attrs.trimEnd()}>${inner}</${w.el(name.slice(2))}>` };
+}
+
+/**
+ * Element `el`'s properties `props` set to `next` with no change, under a pending change of the author's own that
+ * stays as it is (its w:id, stamp and the earlier properties it records): a direct save's write, which leaves that
+ * change for a person to decide. Null where `el` holds no such change.
+ */
+export function underOwnChange(
+  n: Named,
+  el: number,
+  props: PropertiesName,
+  next: string,
+  stamp: TurnStamp,
+): XmlSplice | null {
+  const at = n.name[el] === props ? el : propertiesOf(n, el, props);
+  const change = children(n, at).find((c) => n.name[c] === `w:${PROPERTIES[props].change}`);
+  if (change === undefined) return null;
+  if (!ownStamp(stamp, attr(n, change, "w", "author"), attr(n, change, "w", "date"))) return null;
+  return propertiesSplice(n, at, next, source(n, change));
 }
 
 /**

@@ -14,8 +14,10 @@ import {
   rowInsertion,
   sameProperties,
   tableInsertion,
+  underOwnChange,
   type CellLook,
   type PropertiesName,
+  type PropertyWrite,
 } from "../revisions/write/index.ts";
 import type { MarkedPieces } from "../revisions/write/blocks.ts";
 import { wAt } from "../revisions/write/xml.ts";
@@ -122,6 +124,25 @@ function placedAfter(row: GridRow, plan: ColumnsPlan, slot: ColumnSlot): Placed[
   return [...old, ...fresh].sort((a, b) => a.first - b.first);
 }
 
+/**
+ * A table's, grid's, row's or cell's properties set to `next`, as changeProperties writes them. A direct save accepts
+ * what it writes, so over a pending change of the author's own it writes the properties under that change as it is:
+ * the change is one with the table's and its other rows' and cells' (read/halves.ts), for a person to decide whole,
+ * and rejecting it gives the table as it was before it.
+ */
+export function tableProperties(
+  w: Writer,
+  n: Named,
+  el: number,
+  props: PropertiesName,
+  next: string,
+): PropertyWrite {
+  const kept = w.ctx.mode === "direct" ? underOwnChange(n, el, props, next, w.ctx.stamp) : null;
+  return kept === null
+    ? changeProperties(n, el, props, next, w.ids, w.ctx.stamp)
+    : { ok: true, splice: kept };
+}
+
 /** Each old cell's new width and span as a property change; `delta` widens a dxa cell of a row kept as it was. */
 export function writeWidths(
   w: Writer,
@@ -134,7 +155,7 @@ export function writeWidths(
   for (const s of cells) {
     const next = resized(n, s, delta(s));
     if (s.old === null || next === null) continue;
-    const r = changeProperties(n, s.old.w.at, "w:tcPr", next, w.ids, w.ctx.stamp);
+    const r = tableProperties(w, n, s.old.w.at, "w:tcPr", next);
     if (!r.ok) throw new RangeError(`a cell's properties: ${r.why}`);
     splices.push(r.splice);
     reshape(w, op, s.old.anchor);
@@ -208,13 +229,12 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
     }
     reshape(w, plan.op, row.anchor);
   }
-  const grid = changeProperties(
+  const grid = tableProperties(
+    w,
     n,
     plan.t.grid.w.at,
     "w:tblGrid",
     gridMarkup(n, plan.t.grid.w.at, plan.grid),
-    w.ids,
-    w.ctx.stamp,
   );
   if (!grid.ok) throw new RangeError(`the table's grid: ${grid.why}`);
   splices.push(grid.splice);
@@ -285,7 +305,7 @@ export function writeTableFormat(w: Writer, wdoc: WDoc, plan: TableFormatPlan): 
     ...plan.cells.map((c) => ({ el: c.cell, props: "w:tcPr" as const, xml: c.tcPr })),
   ];
   for (const ch of changes) {
-    const r = changeProperties(part.n, ch.el, ch.props, ch.xml, w.ids, w.ctx.stamp);
+    const r = tableProperties(w, part.n, ch.el, ch.props, ch.xml);
     if (!r.ok) throw new RangeError(`the ${ch.props} properties: ${r.why}`);
     part.splices.push(r.splice);
   }

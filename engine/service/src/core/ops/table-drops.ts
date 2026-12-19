@@ -4,12 +4,7 @@
 // width (table-widths.ts) and the grid changed. A tracked draft still shows a deleted column's cells, each with its
 // pending deletion, so the direct draft that accepts them declares them deleted apart (Writer.directDeleted).
 import type { AnchorId, OpId } from "@agentic-office/types";
-import {
-  cellDeletion,
-  cellMerge,
-  changeProperties,
-  rowDeletion,
-} from "../revisions/write/index.ts";
+import { cellDeletion, cellMerge, rowDeletion } from "../revisions/write/index.ts";
 import type { Named, WCell, WDoc } from "../wml/index.ts";
 import { elementRange, type XmlSplice } from "../xml/index.ts";
 import type { GridRow, GridSlot, TableTarget } from "./table-grid.ts";
@@ -18,7 +13,7 @@ import type { TableDrop } from "./table-delete.ts";
 import { widthsOf } from "./table-insert.ts";
 import { gridMarkup } from "./table-props.ts";
 import { gridWithout, sized, type Placed, type Sized } from "./table-widths.ts";
-import { reshape, writeWidths } from "./table-write.ts";
+import { reshape, tableProperties, writeWidths } from "./table-write.ts";
 import { ownBy } from "./targets.ts";
 import { partOf, type Writer } from "./writer.ts";
 
@@ -146,13 +141,12 @@ function writeColumnDrop(
     writeWidths(w, n, splices, op, sized(n, row.cells, placedWithout(row, from, to), next), lost);
     reshape(w, op, row.anchor);
   }
-  const grid = changeProperties(
+  const grid = tableProperties(
+    w,
     n,
     d.t.grid.w.at,
     "w:tblGrid",
     gridMarkup(n, d.t.grid.w.at, next),
-    w.ids,
-    w.ctx.stamp,
   );
   if (!grid.ok) throw new RangeError(`the table's grid: ${grid.why}`);
   splices.push(grid.splice);

@@ -2,7 +2,8 @@
 // w:tcPrChange in every cell, one author and date) is one pending change to ao, as to Word: ao bring counts it once,
 // and accepting or rejecting it takes the rows' and cells' changes with the table's, rejecting giving back the table,
 // rows and cells as they were. So it is for a file Word wrote and for one ao saved tracked, merged cells, a row and a
-// cell with no properties before, and a row whose own change of height was pending included.
+// cell with no properties before, and a row whose own change of height was pending included. A later direct save of
+// the same table leaves such a change of ao's whole, as it was, beside what the direct save writes.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpenDocument } from "@agentic-office/contracts";
@@ -16,7 +17,7 @@ import {
   revisionsOf,
 } from "@agentic-office/service/core";
 import { runAo } from "./cli.ts";
-import { copied, editBody, removeCopies } from "./testing/files.ts";
+import { copied, editBody, inserted, removeCopies } from "./testing/files.ts";
 import { tableChanges, tableProps } from "./testing/table-change.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
@@ -171,5 +172,119 @@ describe("a table's change of its own properties, saved by ao tracked", () => {
     const rejected = decided(file, "reject");
     expect(rejected).not.toMatch(CHANGES);
     expect(tableProps(rejected)).toEqual(before);
+  });
+});
+
+const PLAIN: readonly Row[] = [
+  {
+    trPr: "<w:tblHeader/>",
+    cells: [
+      [tcW(2000), "Tamsk"],
+      [tcW(2000), "Vintry"],
+      [tcW(2000), "Quorrel"],
+    ],
+  },
+  {
+    trPr: null,
+    cells: [
+      [tcW(2000), "Oldmoor"],
+      [tcW(2000), "4"],
+      [tcW(2000), "9"],
+    ],
+  },
+  {
+    trPr: "<w:cantSplit/>",
+    cells: [
+      [tcW(2000), "Wrelling"],
+      [tcW(2000), "7"],
+      [tcW(2000), "2"],
+    ],
+  },
+];
+
+/** Each row line with one more cell at its end, holding the next of `words`. */
+const widened =
+  (...words: string[]) =>
+  (ls: string[]): string[] => {
+    let k = 0;
+    return ls.map((l) => (/^\{\w{6}\} .*\|$/u.test(l) ? `${l} ${words[k++] ?? ""} |` : l));
+  };
+
+/** A direct save's edit of the table, what its receipt says, and the rows and cells it adds. */
+interface Later {
+  readonly edit: (ls: string[]) => string[];
+  readonly said: string;
+  readonly added: readonly string[];
+}
+const LATER: Readonly<Record<string, Later>> = {
+  "a look word": { edit: looked("width 80%"), said: "table set: 80% of the text width", added: [] },
+  "a cell's words": {
+    edit: (ls) => ls.map((l) => l.replace("| 7 |", "| 8 |")),
+    said: '"7" → "8"',
+    added: [],
+  },
+  "a row deleted": {
+    edit: (ls) => ls.filter((l) => !l.includes("| Oldmoor |")),
+    said: "deleted",
+    added: [],
+  },
+  "a new row": {
+    edit: inserted("| Wrelling |", "| Brask | 3 | 5 |"),
+    said: "new row",
+    added: ["row 4", "row 4 cell 1", "row 4 cell 2", "row 4 cell 3"],
+  },
+  "a new column": {
+    edit: widened("Skarn", "1", "6"),
+    said: "column 4 added",
+    added: ["row 1 cell 4", "row 2 cell 4", "row 3 cell 4"],
+  },
+  "a column deleted": {
+    edit: (ls) => ls.map((l) => l.replace(/ [^|]+ \|$/u, "")),
+    said: "column 3 deleted",
+    added: [],
+  },
+  "a row's height": {
+    edit: (ls) => ls.map((l) => l.replace(/^(\{\w{6}\}) (\| Oldmoor)/u, "$1 [height 30 pt] $2")),
+    said: "row height",
+    added: [],
+  },
+  "a cell's shade": {
+    edit: (ls) => ls.map((l) => l.replace("| Oldmoor |", "| [shaded FFFF00] Oldmoor |")),
+    said: "shaded FFFF00",
+    added: [],
+  },
+};
+
+/** A file whose table holds ao's tracked fixed columns, then reopened for a direct save. */
+async function fixedTracked(): Promise<{ file: string; before: string[][] }> {
+  const file = wordFile("Tamsk.docx", table(false, PLAIN));
+  const before = tableProps(mainXml(file));
+  await runAo(["open", file], {});
+  editBody(file, looked("fixed columns"));
+  expect((await runAo(["save", file, "--track"], {})).text).toContain("columns fixed");
+  await runAo(["close", file], {});
+  await runAo(["open", file], {});
+  return { file, before };
+}
+
+describe("a direct save over ao's own pending change of a table's properties", () => {
+  it.each(Object.keys(LATER))("keeps that change whole after %s", async (name) => {
+    const later = LATER[name] as Later;
+    const { file } = await fixedTracked();
+    editBody(file, later.edit);
+    const saved = (await runAo(["save", file], {})).text;
+    expect(saved).toContain("made directly");
+    expect(saved).toContain(later.said);
+    // The rows and cells the direct save adds were not there when the change was made, so they carry none of it.
+    expect(tableChanges(mainXml(file))).toMatchObject([{ author: "Agent", missing: later.added }]);
+    expect(await heldBy(file)).toBe("1 pending change (Agent 1)");
+  });
+
+  it("keeps the table's properties before the tracked save as the change's, so rejecting gives them back", async () => {
+    const { file, before } = await fixedTracked();
+    editBody(file, looked("no lines"));
+    expect((await runAo(["save", file], {})).text).toContain("table set: no lines");
+    expect(tableProps(decided(file, "reject"))).toEqual(before);
+    expect(tableProps(decided(file, "accept"))).toEqual(tableProps(mainXml(file)));
   });
 });
