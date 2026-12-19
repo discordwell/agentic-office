@@ -18,6 +18,25 @@ function wordsOf(doc: SlideDoc): Map<string, string> {
   return out;
 }
 
+/** A slide doc as its lines read without their words or line numbers. */
+const shapeOf = (doc: SlideDoc): string =>
+  JSON.stringify(doc, function (this: Record<string, unknown>, k: string, v: unknown) {
+    if (k === "line" || k === "last") return undefined;
+    return k === "text" && "anchor" in this ? undefined : v;
+  });
+
+/**
+ * Whether a copy asks only what its duplicate writes: its lines the original's, words changed on lines whose words
+ * were not blank.
+ */
+export function onlyWords(original: SlideDoc, copy: SlideDoc): boolean {
+  const was = wordsOf(original);
+  return (
+    shapeOf(original) === shapeOf(copy) &&
+    [...wordsOf(copy)].every(([a, t]) => was.get(a) === t || (was.get(a) ?? "").trim() !== "")
+  );
+}
+
 export function copyChange(
   file: string,
   of: { readonly anchor: string; readonly title: string },

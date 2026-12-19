@@ -2,7 +2,9 @@
 // lines added or deleted cannot name the new slide's units until it exists. Once it does, the copy's file is laid onto
 // the new slide's: the duplicate keeps every unit in order, so the original's anchors map one for one onto the new
 // slide's, and a second pass of the same save writes what the copy still asks.
-import type { DeckBase, Layout } from "./folder.ts";
+import { parseSlide } from "@agentic-office/service/ao/deck";
+import { onlyWords } from "./copy.ts";
+import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 
 const anchorsOf = (text: string): string[] =>
   [...text.matchAll(/\{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "");
@@ -10,7 +12,7 @@ const anchorsOf = (text: string): string[] =>
 export interface CopiedOnto {
   /** Each new slide's file, with the copy's text in the new slide's anchors, where it asks for more. */
   readonly texts: ReadonlyMap<string, string>;
-  /** The copies whose slide did not copy unit for unit, by the agent's file. */
+  /** The copies that ask more than their words whose slide did not copy unit for unit, by the agent's file. */
   readonly unmapped: readonly string[];
 }
 
@@ -32,7 +34,9 @@ export function copiedOnto(
       continue;
     const [was, is] = [anchorsOf(base.files[original.file] ?? ""), anchorsOf(now)];
     if (was.length !== is.length) {
-      unmapped.push(file);
+      // The copy's other lines cannot be laid onto the new slide's; one that asks only its words has none.
+      const read = (text: string) => parseSlide(text, knownOf(base), base.layouts);
+      if (!onlyWords(read(base.files[original.file] ?? ""), read(copy))) unmapped.push(file);
       continue;
     }
     const to = new Map(was.map((a, i) => [a, is[i] ?? a] as const));
