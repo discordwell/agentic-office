@@ -230,6 +230,24 @@ function wholeWords(l: LookLine, reads: readonly Read[]): readonly string[] {
   return (row ?? reads.find((r) => holds(r, /^[A-Z]{1,3}:[A-Z]{1,3}$/u)))?.words ?? [];
 }
 
+/**
+ * The look a removed line's cells read as once it is gone: the words of the file's lines that hold its whole range, a
+ * later line's word in place of an earlier one's of its kind. A shown word it took off is set with a cell of this look.
+ */
+function leftWords(l: LookLine, reads: readonly Read[]): string[] {
+  const a = parseA1(l.range);
+  if (!a.ok) return [];
+  let words: string[] = [];
+  for (const r of reads) {
+    const b = r.sheet === l.sheet && r.range !== "widths" ? parseA1(r.range) : null;
+    if (b?.ok !== true) continue;
+    const [x, y] = [a.range, b.range];
+    if (x.top >= y.top && x.bottom <= y.bottom && x.left >= y.left && x.right <= y.right)
+      words = over(words, r.words);
+  }
+  return words;
+}
+
 /** A look line gone from the file whose words a line over a larger range now holds was replaced, not removed. */
 function replaced(l: LookLine, reads: readonly Read[]): boolean {
   const a = parseA1(l.range);
@@ -288,7 +306,8 @@ export function looksEdits(
   for (const [key, l] of base.lines) {
     if (seen.has(key) || l.range === "widths" || replaced(l, reads)) continue;
     const text = `${l.range}: ${l.words.join(" · ")}`;
-    const gone: Read = { sheet: l.sheet, line: l.line, lines: [l.line], range: l.range, words: [], text };
+    const words = leftWords(l, reads);
+    const gone: Read = { sheet: l.sheet, line: l.line, lines: [l.line], range: l.range, words, text };
     // A shown word that the file's lines state again over the whole range is kept, not taken off.
     const removed = l.words.filter((w) => !SHOWN_ONLY.test(w) || !restated(l, w, reads));
     const added = l.words.includes(PLAIN) ? wholeWords(l, reads) : [];
