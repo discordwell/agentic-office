@@ -134,9 +134,9 @@ const ALONE: ReadonlySet<Cut> = new Set(["revert", "make", "columns"]);
 export function cutBatches(
   ops: readonly DocOp[],
   draft: DraftRev,
-  late: ReadonlySet<number> = new Set(),
-  columns: ReadonlySet<number> = new Set(),
-  first: ReadonlySet<number> = new Set(),
+  late: ReadonlySet<number>,
+  columns: ReadonlySet<number>,
+  first: ReadonlySet<number>,
 ): { readonly batches: readonly OpBatch[]; readonly placed: readonly number[] } {
   const batches: OpBatch[] = [];
   const placed: number[] = Array.from({ length: ops.length }, () => -1);
