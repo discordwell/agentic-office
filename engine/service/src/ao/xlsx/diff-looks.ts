@@ -287,14 +287,18 @@ export function looksEdits(
     // off as well, or `B13: like B12` over `B13: number yyyy-mm-dd` would send a like and a number in one target.
     const likeAlone = r.words.length === 1 && added[0]?.startsWith("like ") === true;
     const removed = likeAlone ? [] : was.filter((w) => !r.words.includes(w));
+    const from = { file: PATH, lines: r.lines, before: was.join(" · "), after: r.words.join(" · ") };
+    // A line that adds a shown word its cells lack, as one copied from another range does, takes the whole look of a
+    // cell that has the line's words, every one.
+    const unset = added.filter((w) => SHOWN_ONLY.test(w) && !shown.every(r.sheet, r.range, w));
+    const like = unset.length === 0 ? null : shown.like(r.sheet, r.words);
+    if (like !== null) {
+      edits.push({ kind: "look", sheet: r.sheet, target: { range: r.range, like }, from });
+      continue;
+    }
     const props = wordsAsProps(r, { added, removed }, shown, problems);
     if (Object.keys(props).length === 0) continue;
-    edits.push({
-      kind: "look",
-      sheet: r.sheet,
-      target: { range: r.range, ...props },
-      from: { file: PATH, lines: r.lines, before: was.join(" · "), after: r.words.join(" · ") },
-    });
+    edits.push({ kind: "look", sheet: r.sheet, target: { range: r.range, ...props }, from });
   }
   // A look line removed clears its look from the cells no line in the file gives it now, in calls before the rest.
   const clears: SheetEdit[] = [];

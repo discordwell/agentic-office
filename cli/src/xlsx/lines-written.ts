@@ -40,9 +40,18 @@ function writtenText(e: SheetEdit): string {
       const span = e.last === e.first ? name(e.first) : `${name(e.first)} to ${name(e.last)}`;
       return `${e.axis === "rows" ? "row" : "column"}${e.last === e.first ? "" : "s"} ${span} deleted`;
     }
+    case "look": {
+      // A format.md line's shown words set through another cell's whole look name that cell.
+      const like = e.target.like;
+      const as =
+        like === undefined || f.file !== "format.md" || f.after.includes(`like ${like}`) ? "" : like;
+      return (
+        shortText(f.after === "" ? `${f.before} removed` : f.after) +
+        (as === "" ? "" : `, set as ${as}'s whole look`)
+      );
+    }
     case "tab":
     case "view":
-    case "look":
     case "chart":
     case "rule":
       return shortText(f.after === "" ? `${f.before} removed` : f.after);

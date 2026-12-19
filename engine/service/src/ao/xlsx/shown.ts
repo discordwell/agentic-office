@@ -1,6 +1,6 @@
-// The look words format.md shows that a save does not set: a line that states one its cells have already asks for
-// nothing, and one that asks to change one is told where it can be set: `like` a cell of any sheet whose whole look
-// is the one asked, or else that no line can.
+// The look words format.md shows that a save does not set alone: a line that states one its cells have already asks
+// for nothing; one that asks to change one is set `like` a cell of any sheet whose whole look is the line's, as a line
+// copied from another range asks; and one no cell's whole look gives is told that no line can set it.
 import {
   columnLetters,
   parseA1,
@@ -14,6 +14,8 @@ import { wordsOfClass } from "./looks.ts";
 export interface ShownLooks {
   /** Whether every cell of the range shows the word: a cell the file does not hold has the plain look. */
   every(sheet: string, range: string, word: string): boolean;
+  /** A cell whose whole look is `asked`, of the sheet or else named with its own sheet; null when none has it. */
+  like(sheet: string, asked: readonly string[]): string | null;
   /** Why a line cannot change these shown words, and where they can be set; `asked` is the line's whole look. */
   why(
     sheet: string,
@@ -57,6 +59,7 @@ export function shownLooks(model: WorkbookModel): ShownLooks {
     return null;
   };
   return {
+    like: likeOf,
     every(sheet, range, word) {
       const s = sheetOf(sheet);
       const p = parseA1(range);
