@@ -28,6 +28,7 @@ import { parseSheet, type Parsed } from "./parse.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
 import { blockAbove, looksFromAbove } from "./row-below.ts";
 import { removed } from "./removed.ts";
+import { renumberedBack } from "./renumbered.ts";
 import { cellKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
 
@@ -264,8 +265,10 @@ export function sheetEdits(
   text: string,
   rounded: Ctx["rounded"],
 ): Collected {
-  const parsed = parseSheet(text);
   const lines = text.replace(/\n$/u, "").split("\n");
+  const read = parseSheet(text);
+  const back = renumberedBack(path, read, base, newLinesOf(read, base, lines).fills);
+  const parsed = back.parsed;
   const nl = newLinesOf(parsed, base, lines);
   const ranges = parsed.flatMap((p) => {
     if (p.kind !== "range" || nl.fills.has(p.line)) return [];
@@ -279,7 +282,7 @@ export function sheetEdits(
     base,
     edits: [],
     problems: [],
-    notes: nl.stays.map((s) => stayNote(path, s, nl)),
+    notes: [...back.notes, ...nl.stays.map((s) => stayNote(path, s, nl))],
     rounded,
     seen: new Set(),
     ranges,
