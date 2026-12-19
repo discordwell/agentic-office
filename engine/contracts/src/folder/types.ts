@@ -298,6 +298,8 @@ export type FolderNote =
       readonly at: LineAt;
       readonly count: number;
       readonly kinds: readonly FoldKind[];
+      /** Tabs typed as such, read as ⇥ (parse/file.ts): no character of the file kept. */
+      readonly tabs?: true;
     }
   /** A ↳ line put back: the document's line as body.md prints it, or null for one the agent wrote in no form. */
   | {
@@ -408,6 +410,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
     at: LineAtSchema,
     count: z.number().int().min(1),
     kinds: z.array(FoldKindSchema),
+    tabs: opt(z.literal(true)),
   }),
   z.strictObject({
     note: z.literal("attach_restored"),

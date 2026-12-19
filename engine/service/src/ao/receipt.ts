@@ -179,6 +179,21 @@ const unsaidLines = (notes: readonly FolderNote[], tracked: boolean): string[] =
   });
 
 /**
+ * The plain quotes, apostrophes, spaces and dots the agent typed in kept words where the file has a curly, no-break or
+ * one-character form, which stays as the file has it (diff/lookalike.ts): named, as no other line says it.
+ */
+function lookalikesKept(notes: readonly FolderNote[]): string[] {
+  const kept = notes.flatMap((n) => (n.note === "folded" && n.tabs !== true ? [n] : []));
+  const count = kept.reduce((s, n) => s + n.count, 0);
+  const kinds = [...new Set(kept.flatMap((n) => n.kinds))].sort();
+  return count === 0
+    ? []
+    : [
+        `- note: ${where(kept.map((n) => n.at))}: ${plural(count, "plain character")} typed for the file's own ${kinds.join(", ")} kept as the file has ${count === 1 ? "it" : "them"}: to change one, write the character itself, as ’ or ⍽`,
+      ];
+}
+
+/**
  * Each existing comment the save left on deleted words only, on a line of its own: Word shows it once the change is
  * decided, or once a reply takes in the kept words beside them (core/comments/visible.ts); the save does not move it.
  */
@@ -511,6 +526,7 @@ export function aoReceipt(
     ...rowsKept(r, lineOf),
     ...saidOnce(r),
     ...unsaidLines(r.notes, r.mode === "tracked"),
+    ...lookalikesKept(r.notes),
     ...unshownLines(r.unshown ?? []),
   ];
   const looks = [...noteLines(r.looks ?? [], lineOf, wasOf), ...said];

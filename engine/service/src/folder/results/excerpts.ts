@@ -43,8 +43,8 @@ function widened(a: Alignment, g: Bounds): Excerpt {
   return { was: bare(words(a.base, b0, b1)), now: bare(words(a.now, n0, n1)) };
 }
 
-/** A paragraph break as the folder writes it. */
-const shown = (t: string): string => t.replaceAll(PARAGRAPH_BREAK, " ¶ ");
+/** A paragraph break and a no-break space as the folder writes them. */
+const shown = (t: string): string => t.replaceAll(PARAGRAPH_BREAK, " ¶ ").replaceAll("\u00a0", "⍽");
 
 /**
  * The words that differ between two texts, one span per change: changed words that only spaces or punctuation part
@@ -65,8 +65,12 @@ export function excerpts(before: string, after: string): Excerpt[] {
     unitsOf([{ t: "text", text: before, marks: [] }]),
     unitsOf([{ t: "text", text: after, marks: [] }]),
   );
+  // A kept word whose characters differ, as a dash for another, is a change too (diff/lookalike.ts).
+  const typed = a.pairs.flatMap(([b, n]) =>
+    a.base.tokens[b]?.text === a.now.tokens[n]?.text ? [] : [{ b0: b, b1: b + 1, n0: n, n1: n + 1 }],
+  );
   const groups: Bounds[] = [];
-  for (const s of a.stretches) {
+  for (const s of [...a.stretches, ...typed].sort((x, y) => x.b0 - y.b0 || x.n0 - y.n0)) {
     const last = groups.at(-1);
     if (last !== undefined && !a.base.tokens.slice(last.b1, s.b0).some((t) => LETTER.test(t.text)))
       [last.b1, last.n1] = [s.b1, s.n1];

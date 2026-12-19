@@ -141,7 +141,8 @@ class Reader {
     if (p === null) return;
     this.pending = null;
     const tabs = p.content.split("\t").length - 1;
-    if (tabs > 0) this.notes.push({ note: "folded", at: p.at, count: tabs, kinds: ["space"] });
+    if (tabs > 0)
+      this.notes.push({ note: "folded", at: p.at, count: tabs, kinds: ["space"], tabs: true });
     const { content, slip } = this.read(p.content.replaceAll("\t", "⇥"), p.anchor !== "new");
     if (slip !== null) this.problems.push(problem(slip, p.at, p.wrote));
     this.owner = p.anchor === "new" ? null : p.anchor;

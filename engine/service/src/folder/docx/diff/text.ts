@@ -1,5 +1,6 @@
 // One block's text against its base: v1's word diff over the match texts, each atom a word. A kept word keeps the
-// document's characters, so look-alikes in it fold back and are counted; a changed stretch that types, changes or
+// document's characters where the agent typed their plain form, counted, and takes a dash or another look-alike the
+// agent typed for one of them as an edit (lookalike.ts); a changed stretch that types, changes or
 // moves an atom is refused, and one that only leaves atoms out deletes them; marks and links moved on kept
 // words are format operations; new words take the core's marks, the first run they replace or the run on their left
 // (revisions/write/paragraph.ts), noted.
@@ -10,6 +11,7 @@ import type { FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, MarkSpan } from "@agentic-office/types";
 import type { Makes } from "./copies.ts";
 import { equationWrite } from "./equations.ts";
+import { keptChars } from "./lookalike.ts";
 import { spanOps, type Kept } from "./marks.ts";
 import { atomRefusal, formatRefusal, type Refusal } from "./problems.ts";
 import {
@@ -103,12 +105,13 @@ function given(units: readonly Unit[], from: number, to: number): Unit | null {
   return right?.kind === "text" ? right : null;
 }
 
-/** Look-alike characters the agent typed in a kept word, which the document's own replace. */
+/** Look-alike characters the agent typed in a kept word, which the document's own replace (lookalike.ts). */
 class Folds {
   count = 0;
   readonly kinds = new Set<FoldKind>();
 
-  add(b: readonly Unit[], n: readonly Unit[]): void {
+  /** `chars`: the characters the word is written in (keptChars). */
+  add(b: readonly Unit[], n: readonly Unit[], chars: readonly string[]): void {
     if (textOf(b) === textOf(n)) return;
     if (b.length !== n.length) {
       this.count++;
@@ -120,7 +123,7 @@ class Folds {
     }
     b.forEach((u, i) => {
       const t = n[i]?.ch ?? "";
-      if (u.ch === t) return;
+      if (u.ch === t || chars[i] !== u.ch) return;
       this.count++;
       const k = foldChar(u.ch)?.kind ?? foldChar(t)?.kind;
       if (k !== undefined) this.kinds.add(k);
@@ -157,6 +160,8 @@ class TextWalk {
   readonly after: Unit[] = [];
   readonly instead: Unit[] = [];
   readonly folds = new Folds();
+  /** A kept word holds a look-alike the agent typed that is an edit (lookalike.ts): the core compares exactly. */
+  typed = false;
   /** A typed atom the save refused, and the base's, which the agent's text takes back. */
   private readonly back = new Map<Unit, Unit>();
   private readonly a: Alignment;
@@ -311,12 +316,18 @@ class TextWalk {
   pair(bk: number, nk: number): void {
     const bu = unitsOfWord(this.a.base, bk);
     const nu = unitsOfWord(this.a.now, nk);
-    this.folds.add(bu, nu);
-    bu.forEach((u, i) => {
+    const chars = keptChars(bu, nu);
+    const written = chars === null ? nu : bu;
+    if (chars === null) this.typed = true;
+    else this.folds.add(bu, nu, chars);
+    written.forEach((u, i) => {
       const typed = nu[Math.min(i, nu.length - 1)] ?? u;
-      this.kept.push({ at: this.after.length, slot: this.instead.length, base: u, now: typed });
-      this.after.push({ ...typed, ch: u.ch });
-      this.instead.push({ ...typed, ch: u.ch });
+      const ch = chars?.[i] ?? typed.ch;
+      if (ch !== u.ch) this.typed = true;
+      const base = chars === null ? (bu[Math.min(i, bu.length - 1)] ?? u) : u;
+      this.kept.push({ at: this.after.length, slot: this.instead.length, base, now: typed });
+      this.after.push({ ...typed, ch });
+      this.instead.push({ ...typed, ch });
     });
   }
 }
@@ -360,7 +371,7 @@ export function diffText(input: TextInput): TextDiff {
     (a) => input.copies.has(a) && count(w.after, a) > count(base, a),
   );
   return {
-    text: after === bT ? null : { after, exact },
+    text: after === bT ? null : { after, exact: exact || w.typed },
     ops: [...spans.ops, ...w.fills],
     marks: exact ? [] : w.spans,
     refused: [...w.refused, ...spans.refused],
