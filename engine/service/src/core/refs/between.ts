@@ -3,9 +3,11 @@
 // does a column whose cell right above, the row the new rows take their classes from, holds a formula over its own
 // row's cells alone (a row total), whatever stands below, as a block's total row does; with classes off nothing comes
 // from the row above. A column whose two neighbours hold different formulas, or a formula and a value, is left empty
-// and named, so the reader decides. A cell the region already fills, or the insert's values name, is neither.
+// and named, so the reader decides. A cell the region already fills, or the insert's values name, is neither. The
+// cells around are those the insert put the rows between: where the same batch deletes the row above, the formula
+// they held then, moved as the batch moves the cells it reads (`aroundOf`).
 import type { CellModel, SheetModel } from "../sml/index.ts";
-import type { CellAt, OpId } from "@agentic-office/types";
+import type { CellAt, OpId, XfIndex } from "@agentic-office/types";
 import { shownFormula, translateFormula } from "../formula/index.ts";
 import { isFilled } from "../regions/index.ts";
 import type { Block, NewCell } from "./fill.ts";
@@ -52,11 +54,62 @@ function readsOwnRow(c: CellModel, f: NonNullable<CellModel["formula"]>): boolea
   );
 }
 
-/** The cell right above a rows insert's new lines in `col` when it and the cell right below hold one formula's form. */
-export function oneFormAround(sheet: SheetModel, b: Block, col: number): CellAt | null {
+/** A formula as stored, and the cell it is written for, which a fill down moves it from. */
+export interface Source {
+  readonly stored: string;
+  readonly at: CellAt;
+}
+
+/**
+ * Of a rows insert of `delta` rows at row `at`, as the batch has just made them: each column whose cells right above
+ * and below hold one formula's form, with that formula as the first new row's cell would hold it.
+ */
+export function aroundOf(
+  sheet: SheetModel,
+  at: number,
+  delta: number,
+): ReadonlyMap<number, string> {
+  const out = new Map<number, string>();
+  if (at < 2) return out;
+  for (const up of sheet.cells.row(at - 1)) {
+    const [fa, fz] = [formulaOf(up), formulaOf(sheet.cells.get(at + delta, up.at.col))];
+    if (fa == null || fz == null || fa.relative !== fz.relative) continue;
+    const text = translateFormula(fa.stored, up.at, { row: at, col: up.at.col })?.text;
+    if (text !== undefined) out.set(up.at.col, text);
+  }
+  return out;
+}
+
+/** The formula a rows insert's new lines in `col` take from the cells right above and below when they hold one form. */
+export function oneFormAround(sheet: SheetModel, b: Block, col: number): Source | null {
+  const held = b.around?.get(col);
+  if (held !== undefined) return { stored: held, at: { sheet: sheet.key, row: b.first, col } };
   const up = sheet.cells.get(b.first - 1, col);
   const [fa, fz] = [formulaOf(up), formulaOf(sheet.cells.get(b.last + 1, col))];
-  return up !== undefined && fa != null && fz != null && fa.relative === fz.relative ? up.at : null;
+  const same = up !== undefined && fa != null && fz != null && fa.relative === fz.relative;
+  return same ? { stored: fa.stored, at: up.at } : null;
+}
+
+/** The new cells of `col` filled down from `from` into `out`, each with its look or `xf`; false when one cannot be. */
+function filledDown(
+  b: Block,
+  col: number,
+  from: Source,
+  xf: XfIndex,
+  out: Map<string, NewCell>,
+): boolean {
+  const made: NewCell[] = [];
+  for (let row = b.first; row <= b.last; row++) {
+    const text = translateFormula(from.stored, from.at, { row, col })?.text;
+    if (text === undefined) return false;
+    const cell = { sheet: from.at.sheet, row, col };
+    const look = out.get(newAt(cell))?.xf ?? xf;
+    const input = { kind: "formula", text: `=${shownFormula(text)}` } as const;
+    const change = { at: cell, xf: look, content: { kind: "formula", stored: text } as const };
+    made.push({ op: b.op, at: cell, xf: look, input, change, how: "filled" });
+  }
+  for (const m of made) out.set(newAt(m.at), m);
+  return true;
 }
 
 /** The columns the insert's values name, in the batch's coordinates. */
@@ -79,6 +132,12 @@ function column(
   classes: boolean,
 ): Between | null {
   const [up, down] = [sheet.cells.get(b.first - 1, col), sheet.cells.get(b.last + 1, col)];
+  const held = b.around?.get(col);
+  if (held !== undefined) {
+    const from = { stored: held, at: { sheet: sheet.key, row: b.first, col } };
+    if (!filledDown(b, col, from, down?.xf ?? (0 as XfIndex), out)) return null;
+    return { op: b.op, at: from.at, last: b.last, ownRow: false, took: true, value: null };
+  }
   const [fa, fz] = [formulaOf(up), formulaOf(down)];
   if (up === undefined || fa === undefined) return null;
   const same = fa !== null && fz != null && fa.relative === fz.relative;
@@ -89,17 +148,7 @@ function column(
     if (!isFilled(up) || down === undefined || !isFilled(down)) return null;
     return { ...one, took: false, value: fa === null ? "above" : fz === null ? "below" : null };
   }
-  const made: NewCell[] = [];
-  for (let row = b.first; row <= b.last; row++) {
-    const text = translateFormula(fa.stored, up.at, { row, col })?.text;
-    if (text === undefined) return null;
-    const cell = { sheet: sheet.key, row, col };
-    const xf = out.get(newAt(cell))?.xf ?? up.xf;
-    const input = { kind: "formula", text: `=${shownFormula(text)}` } as const;
-    const change = { at: cell, xf, content: { kind: "formula", stored: text } as const };
-    made.push({ op: b.op, at: cell, xf, input, change, how: "filled" });
-  }
-  for (const m of made) out.set(newAt(m.at), m);
+  if (!filledDown(b, col, { stored: fa.stored, at: up.at }, up.xf, out)) return null;
   return { ...one, took: true, value: null };
 }
 
@@ -113,7 +162,7 @@ export function between(
   if (b.insert.axis !== "rows" || b.first < 2) return [];
   const skip = named(b);
   const near = [...sheet.cells.row(b.first - 1), ...sheet.cells.row(b.last + 1)];
-  const cols = new Set(near.map((c) => c.at.col));
+  const cols = new Set([...near.map((c) => c.at.col), ...(b.around?.keys() ?? [])]);
   const res: Between[] = [];
   for (const col of [...cols].toSorted((x, y) => x - y)) {
     const first = { sheet: sheet.key, row: b.first, col };

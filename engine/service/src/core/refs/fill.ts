@@ -22,7 +22,7 @@ import type { CellChange } from "../sheet-write/index.ts";
 import { StyleWriter } from "../sheet-write/index.ts";
 import { addressAt, type CellWrite, type PlanContext } from "../sheet-ops/context.ts";
 import { planSet } from "../sheet-ops/set.ts";
-import { between, newAt, oneFormAround, type Between } from "./between.ts";
+import { between, newAt, oneFormAround, type Between, type Source } from "./between.ts";
 import { invalid } from "./guards.ts";
 import type { HolderBook } from "./types.ts";
 
@@ -42,6 +42,8 @@ export interface Block {
   readonly cell: (at: CellAt) => CellAt | null;
   /** The insert's own formula text, shifted by the batch, for a new column. */
   readonly formula: string | null;
+  /** Where the batch deletes the row above: by column, the formula of the cells around then (between.ts aroundOf). */
+  readonly around: ReadonlyMap<number, string> | null;
 }
 
 export interface NewCell {
@@ -148,11 +150,12 @@ type Profile = Region["columns"][number];
  * The group's first formula of its own form. The group's first row can be a cell of another form or a value that its
  * run reaches over at the data's edge, so the cell there is not read.
  */
-function groupFirst(sheet: SheetModel, b: Block, g: NonNullable<Profile["group"]>): CellAt | null {
+function groupFirst(sheet: SheetModel, b: Block, g: NonNullable<Profile["group"]>): Source | null {
   for (let row = g.first.row; row <= g.last.row; row++) {
     if (g.breaks.some((x) => x.row === row)) continue;
     const at = b.cell({ ...g.first, row });
-    if (at !== null && sheet.cells.get(at.row, at.col)?.formula != null) return at;
+    const f = at === null ? null : sheet.cells.get(at.row, at.col)?.formula;
+    if (at !== null && f != null) return { stored: f.stored, at };
   }
   return null;
 }
@@ -166,9 +169,7 @@ function fillText(book: HolderBook, b: Block, p: Profile, row: number): string |
   const col = b.place(p.col);
   if (col === null || p.group === null) return undefined;
   const from = oneFormAround(sheet, b, col) ?? groupFirst(sheet, b, p.group);
-  const stored = from === null ? undefined : sheet.cells.get(from.row, from.col)?.formula?.stored;
-  if (from === null || stored === undefined) return undefined;
-  return translateFormula(stored, from, { row, col })?.text;
+  return from === null ? undefined : translateFormula(from.stored, from.at, { row, col })?.text;
 }
 
 /**

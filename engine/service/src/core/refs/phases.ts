@@ -7,9 +7,9 @@ import type { PartEdit } from "../opc/index.ts";
 import type { SheetOpsContext, SheetDraft, SheetOpsOutcome } from "../sheet-ops/index.ts";
 import type { CellWrite, PlanContext } from "../sheet-ops/context.ts";
 import { StringTable, StyleWriter, writeCells, type CellChange } from "../sheet-write/index.ts";
-import type { Between } from "./between.ts";
+import { aroundOf, type Between } from "./between.ts";
 import { newLineCells, planPayload, type Block, type NewCell } from "./fill.ts";
-import { shiftStored, siteOf } from "./formulas.ts";
+import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
 import { deleteExpectProblem, insertProblem, lineSheet, splitProblem } from "./guards.ts";
 import { rewriteAll, type Rewritten } from "./holders.ts";
 import { cellThrough, lineThrough, type Planned } from "./plan.ts";
@@ -39,6 +39,8 @@ export interface Done {
   readonly edits: readonly PartEdit[];
   readonly landing: Landing | null;
   readonly fact: StructureFact;
+  /** A rows insert's: by column, the formula its new rows take from the cells around them as it made them. */
+  readonly around: ReadonlyMap<number, string>;
 }
 
 export interface Phase4 {
@@ -77,6 +79,8 @@ function one(
       notes.push(...notWidenedNotes(s.book.model, probe.widened, ctx.draft));
   }
   const facts = landing === null ? [] : [`in region ${landing.region.id}`];
+  const after = s.book.model.sheets.find((x) => x.key === c.sheet);
+  const rows = p.insert !== null && c.axis === "row" && after !== undefined;
   return {
     book: s.book,
     done: {
@@ -87,6 +91,7 @@ function one(
       edits: s.edits,
       landing,
       fact: structureFact(sheet, c, s.rewritten, landing?.region ?? null, facts),
+      around: rows ? aroundOf(after, c.at, c.delta) : new Map(),
     },
   };
 }
@@ -124,6 +129,26 @@ function columnFormula(
   return text;
 }
 
+/**
+ * The formulas an insert's new rows took from the cells around them as it made them, each moved through the later
+ * changes as the first new row's formula moves, by its column as they leave it; one they would break is left out.
+ */
+function aroundThrough(book: HolderBook, d: Done, later: readonly Change[]): Map<number, string> {
+  const out = new Map<number, string>();
+  const site = siteOf(book.model, d.change.sheet);
+  for (const [was, held] of d.around) {
+    const col = lineThrough(was, d.change.sheet, "col", later);
+    let text: string | null = held;
+    for (const c of later) {
+      if (text === null) break;
+      const r: FormulaShift = shiftStored(text, site, c);
+      text = r.ok && r.broken.length === 0 ? r.text : null;
+    }
+    if (col !== null && text !== null) out.set(col, text);
+  }
+  return out;
+}
+
 /** Each insert's new lines in the coordinates the batch leaves, with what fills them. */
 export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
   const changes: Change[] = done.map((d) => d.change);
@@ -137,6 +162,7 @@ export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
     const last = line(ins.at + ins.delta - 1);
     if (first === null || last === null) return [];
     const cross = ins.axis === "row" ? "col" : "row";
+    const before = ins.at > 1 ? line(ins.at - 1) : null;
     return [
       {
         op: ins.op,
@@ -144,11 +170,13 @@ export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
         insert,
         first,
         last,
-        before: ins.at > 1 ? line(ins.at - 1) : null,
+        before,
         region: d.landing?.region ?? null,
         place: (n) => lineThrough(n, ins.sheet, cross, changes.slice(k)),
         cell: (at) => cellThrough(at, changes.slice(k)),
         formula: columnFormula(book, insert, changes.slice(k)),
+        // The batch deletes the row above: the cells around them are those the insert put them between.
+        around: ins.at > 1 && before === null ? aroundThrough(book, d, later) : null,
       },
     ];
   });
