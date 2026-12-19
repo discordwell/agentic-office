@@ -101,6 +101,9 @@ function foreignSaid(lines: readonly Unanchored[]): string {
   return `; ${named} ${is} of this deck: ${read} read as new pieces without ${them}${placed}`;
 }
 
+/** The placeholders every new slide gets as its layout has them, which no line fills. */
+export const COMES: ReadonlySet<string> = new Set(["slide number", "date", "footer"]);
+
 /** A new slide's lines: its placeholders' fill, the pieces blocks that go with its content, its other new pieces. */
 interface Lines {
   readonly fill: Record<string, FillValue>;
@@ -143,7 +146,9 @@ function linesOf(
     if (!places.includes(p.label)) {
       problems.push({
         at: { file, line: p.line, lines: blockLines([p]) },
-        why: `"${p.label}" is no placeholder of the layout "${layout}", whose placeholders are ${places.join(", ")}`,
+        why: COMES.has(p.label)
+          ? "the slide's number, date and footer come with the slide, as its layout places them (the footer's words are deck.md's `footer:`): leave this line out, and once the slide is saved its own line moves one"
+          : `"${p.label}" is no placeholder of the layout "${layout}", whose placeholders are ${places.join(", ")}`,
       });
       continue;
     }

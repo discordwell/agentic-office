@@ -7,7 +7,7 @@
 import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
 import type { PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { fillOf } from "./new-slide.ts";
+import { COMES, fillOf } from "./new-slide.ts";
 
 export interface PlaceCtx {
   readonly file: string;
@@ -27,6 +27,8 @@ function refusal(c: PlaceCtx, base: SlideDoc, name: string): string | null {
   if (held !== undefined)
     return `this slide holds its ${name} already, {${held.anchor ?? ""}}: write the words on that line, and delete this one`;
   if ((c.layouts[layout] ?? []).includes(name)) return null;
+  if (COMES.has(name))
+    return "a slide's number, date and footer come with a new slide, as its layout places them; a save adds none to a slide that stands: leave this line out";
   const others = Object.entries(c.layouts).flatMap(([l, ps]) =>
     ps.includes(name) ? [`"${l}"`] : [],
   );
