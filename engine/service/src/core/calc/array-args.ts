@@ -9,6 +9,12 @@ import { readStructured } from "../formula/structured.ts";
 
 const LIFTS: ReadonlySet<string> = new Set(["SUMPRODUCT", "IF", "ABS"]);
 
+/** A form IronCalc works out right for what such a function is most often there for, by the function's name. */
+const FORMS: Readonly<Record<string, string>> = {
+  SEARCH:
+    '; to count the rows whose text holds a word, or sum a column over them, write COUNTIFS or SUMIFS with the criterion "*word*", as =COUNTIFS(B2:B9,"*kite*"), which it works out',
+};
+
 /** Whether a defined name or a table, by its name, holds more than one cell. */
 export type Wide = (name: string) => boolean;
 
@@ -66,7 +72,7 @@ export function rangeAsOne(
     if (c.args.some((arg, i) => argKind(fn, i) === "value" && holdsMany(t, calls, arg, wide)))
       return {
         feature: "range_as_one_value",
-        what: `${fn} of cells of a range inside SUMPRODUCT, which IronCalc works out as one value`,
+        what: `${fn} of cells of a range inside SUMPRODUCT, which IronCalc works out as one value${FORMS[fn] ?? ""}`,
       };
   }
   return null;

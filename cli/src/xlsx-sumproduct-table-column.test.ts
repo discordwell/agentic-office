@@ -118,4 +118,25 @@ describe("SEARCH of a table's column inside SUMPRODUCT", () => {
       '=SUMPRODUCT(--ISNUMBER(SEARCH("kite",C4))) → 1',
     ]);
   });
+
+  it("is named with a form the engine works out, COUNTIFS or SUMIFS with *word*, which keeps its value", async () => {
+    const file = await book();
+    const lines = [
+      'F2: =SUMPRODUCT((Visits[When]>=2)*ISNUMBER(SEARCH("kite",Visits[Pastimes])))',
+      'F3: =COUNTIFS(Visits[When],">=2",Visits[Pastimes],"*kite*")',
+      'F4: =SUMIFS(Visits[When],Visits[Pastimes],"*kite*")',
+      'F5: =COUNTIFS(C2:C7,"*kite*")',
+    ];
+    writeFileSync(sheetPath(file), `${readFileSync(sheetPath(file), "utf8")}${lines.join("\n")}\n`);
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect(saved.exit).toBe(0);
+    expect(saved.text).toContain(
+      'to count the rows whose text holds a word, or sum a column over them, write COUNTIFS or SUMIFS with the criterion "*word*"',
+    );
+    expect(stored(file, ["F3", "F4", "F5"])).toEqual([
+      '=COUNTIFS(Visits[When],">=2",Visits[Pastimes],"*kite*") → 3',
+      '=SUMIFS(Visits[When],Visits[Pastimes],"*kite*") → 11',
+      '=COUNTIFS(C2:C7,"*kite*") → 4',
+    ]);
+  });
 });
