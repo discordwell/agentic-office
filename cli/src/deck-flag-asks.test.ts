@@ -2,7 +2,7 @@
 // opened, a piece's own look or place is its author's, and no ⚑ offers to put it back; a ⚑ line deleted with the line
 // it sits under asks for nothing; a free text box is measured against no class size, since captions, labels and big
 // figures share that class; and a line that wrapped before the save, or one in pieces ao composed, takes no ⚑ for
-// its length, which never asks for words to be cut.
+// its length, which never asks for words to be cut; a ⚑ quotes words as the folder writes them.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { box, writePptx } from "@agentic-office/bench/generator/pptx";
@@ -310,5 +310,30 @@ describe("a line's length", () => {
       flagged: flag !== "",
       cut: /match their length|put the detail in the notes|fewer words/u.test(flag),
     }).toEqual({ flagged: true, cut: false });
+  });
+});
+
+describe("a ⚑ line's quoted words", () => {
+  it("are written as the folder writes them, a no-break space as ⍽", async () => {
+    const file = await made("Kiln door.pptx", [
+      [
+        '# slide · layout "Title and Content"',
+        "title: Firing plan",
+        "content:",
+        "  • Glaze trials in the small kiln first",
+        "  • Two loads a week through March",
+        "  • The long kiln door seal (1,150⍽mm wide) leaves a 35⍽mm gap at the hinge that the fitters will close next spring",
+        "  • Cone 6 for every load",
+        "",
+      ].join("\n"),
+    ]);
+    const flag =
+      readFileSync(slidePath(file, 2), "utf8")
+        .split("\n")
+        .find((l) => l.includes('⚑ "The long kiln')) ?? "";
+    expect({ sign: flag.includes("1,150⍽mm wide"), raw: flag.includes("\u00a0") }).toEqual({
+      sign: true,
+      raw: false,
+    });
   });
 });

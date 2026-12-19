@@ -121,7 +121,7 @@ export function loneWords(
     if (now === null || (old !== null && alone(linesOf(text, old.counts[i] ?? [])) !== null))
       return [];
     return [
-      `⚑ "${text}" leaves "${now}" alone on its last line: a box made or narrowed here takes its room from the gaps between boxes first`,
+      `⚑ "${oneLine(text)}" leaves "${oneLine(now)}" alone on its last line: a box made or narrowed here takes its room from the gaps between boxes first`,
     ];
   });
 }
@@ -200,7 +200,7 @@ function longerLines(
     (before === null || !heldBefore(x.text, before)) &&
     paras.every((y, j) => j === i || y.n <= 1) &&
     !wrapped(i)
-      ? [`⚑ ${LONGER(`"${x.text}"`, x.n, "line in its box")}`]
+      ? [`⚑ ${LONGER(`"${oneLine(x.text)}"`, x.n, "line in its box")}`]
       : [],
   );
 }
@@ -240,7 +240,9 @@ function longerCells(
         before.cells.get(x.anchor) !== cellText(x.text) &&
         column.every((y) => y === x || y.n <= 1)
       )
-        out.push(`⚑ ${LONGER(`cell {${x.anchor}} "${x.text}"`, x.n, "cell of its column")}`);
+        out.push(
+          `⚑ ${LONGER(`cell {${x.anchor}} "${cellText(x.text)}"`, x.n, "cell of its column")}`,
+        );
   }
   return out;
 }

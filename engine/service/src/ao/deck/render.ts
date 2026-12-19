@@ -94,7 +94,7 @@ export function flagLine(
   if (f.flag === "axis_above_zero")
     return `${aboveZero(f.starts)}: \`${AXIS_KEY}: 0 to auto\` under it starts it at zero`;
   if (f.flag === "wide_column")
-    return `⚑ column ${f.column}${f.header === "" ? "" : ` ("${f.header}")`} is ${inch(f.w)} in wide for text ${inch(f.text)} in wide, the others about ${inch(f.others)} in`;
+    return `⚑ column ${f.column}${f.header === "" ? "" : ` ("${cellText(f.header)}")`} is ${inch(f.w)} in wide for text ${inch(f.text)} in wide, the others about ${inch(f.others)} in`;
   if (f.flag === "departs") {
     const words = flagText(f, pieces, []);
     return backs.has(words) ? `${words} ${PUT_BACK}` : words;
@@ -102,10 +102,10 @@ export function flagLine(
   if (f.flag === "past_place") return pastPlaceText(f, " on its line");
   if (f.flag === "title_break") {
     const even =
-      f.balanced === null ? "" : `"${f.balanced}" (↵ a line break) gives balanced lines; `;
+      f.balanced === null ? "" : `"${oneLine(f.balanced)}" (↵ a line break) gives balanced lines; `;
     const what = f.alone
-      ? `title's last line is one word, "${f.words}": ${even}⍽ (a no-break space) for the space before it`
-      : `title breaks "${f.words}" across lines: ⍽ (a no-break space) for the space inside it`;
+      ? `title's last line is one word, "${oneLine(f.words)}": ${even}⍽ (a no-break space) for the space before it`
+      : `title breaks "${oneLine(f.words)}" across lines: ⍽ (a no-break space) for the space inside it`;
     const wider = f.wider === null ? "" : `, or a box ${inch(f.wider)} in wider,`;
     return `⚑ ${what}${wider} keeps it together`;
   }
