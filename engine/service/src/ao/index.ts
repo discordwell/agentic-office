@@ -2,6 +2,7 @@
 // because they read the core's subpaths, which the runtime does not import. This entry holds the receipt and its
 // words, the save's progress, tracked changes, line merges and citation markers. Each format's own files are the
 // ./ao/deck, ./ao/pdf and ./ao/xlsx subpaths.
+export { asideTyped } from "./aside-typed.ts";
 export { bringReceipt, takeReceipt, type Brought } from "./bring.ts";
 export { citedIn, withCites, type Cite, type CiteOutcome } from "./cited.ts";
 export { updateContents, type ContentsOutcome, type Unchecked } from "./contents.ts";

@@ -116,7 +116,7 @@ describe("another author's pending change turned into a comment", () => {
     });
     expect(lineOf(file, "Fender")).toMatch(/\| Fender \| Each costs 30 pounds \|$/u);
     expect(bodyLines(file)).toContain(
-      '  ↳ comment #1 by Agent on "30": Rosenwyn Angwin suggested: replace "30" with "35"',
+      '  ↳ comment #1 by Agent on "30" (turn "comment" into "pending" to make it Rosenwyn Angwin\'s change): Rosenwyn Angwin suggested: replace "30" with "35"',
     );
     turn(file, (l) => /↳ comment #\d+ by Agent /u.test(l), "comment", "pending");
     const back = await runAo(["save", file], {});

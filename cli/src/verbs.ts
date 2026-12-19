@@ -11,6 +11,7 @@ import { dirname, isAbsolute, join, relative } from "node:path";
 import type { LineAt } from "@agentic-office/contracts/folder";
 import {
   aoReceipt,
+  asideTyped,
   changedLines,
   citedIn,
   citesIn,
@@ -452,6 +453,7 @@ async function saved(
     ...splits,
     ...(result.outcome === "refused" ? [] : handHeadings(t.base, now)),
     ...(result.outcome === "refused" ? [] : staleEquations(t.base, now)),
+    ...(result.outcome === "refused" ? [] : asideTyped(p.name, t.base, now)),
     ...(mostTaken(t.base, now)
       ? [
           `This save takes out most of the body. A new document in this one's look, with this file left as it is, is made by ao new "<new>.docx" --like "${p.name}".`,

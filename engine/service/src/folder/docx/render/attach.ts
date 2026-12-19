@@ -11,14 +11,28 @@ import type {
 import type { FolderBase } from "@agentic-office/contracts/folder";
 import { pendingLine, struckSaid } from "@agentic-office/contracts/view";
 import type { CommentKey, RevisionKey } from "@agentic-office/types";
+import { readAside } from "../../../core/bring/aside.ts";
 
 const ATTACH = "  ";
 const number = (key: string): string => key.replace(/^cmt:/u, "");
 
+/** For a comment that says a set-aside change, the one edit of its line that makes it that change again. */
+function takenBy(c: ProjectedComment): string | null {
+  const read = c.resolved ? null : readAside(c.text);
+  return read === null
+    ? null
+    : `turn "comment" into "pending" to make it ${read.reviewer ?? c.author}'s change`;
+}
+
 export function commentWords(c: ProjectedComment): string {
   if (c.replyTo !== null) return `↳ reply #${number(c.replyTo)} by ${c.author}: ${c.text}`;
   const on = c.quote === "" ? "" : ` on "${c.quote}"`;
-  return `↳ ${c.resolved ? "resolved" : "comment"} #${number(c.key)} by ${c.author}${on}${struckSaid(c)}: ${c.text}`;
+  // One note in brackets after the quote, as the ↳ line's reader passes over one (cli/src/take.ts).
+  const struck = struckSaid(c);
+  const take = takenBy(c);
+  const note =
+    take === null ? struck : struck === "" ? ` (${take})` : `${struck.slice(0, -1)}; ${take})`;
+  return `↳ ${c.resolved ? "resolved" : "comment"} #${number(c.key)} by ${c.author}${on}${note}: ${c.text}`;
 }
 
 /** The comment a reply's thread starts with: the reply itself when its chain leaves the document. */
