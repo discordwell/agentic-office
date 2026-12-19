@@ -29,7 +29,7 @@ export {
   ownInserted,
   propertyChange,
   sameProperties,
-  underOwnChange,
+  savedProperties,
   type PropertiesName,
   type PropertyWrite,
 } from "./props.ts";

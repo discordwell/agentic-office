@@ -132,7 +132,7 @@ function propertiesSplice(n: Named, props: number, next: string, change: string)
  * stays as it is (its w:id, stamp and the earlier properties it records): a direct save's write, which leaves that
  * change for a person to decide. Null where `el` holds no such change.
  */
-export function underOwnChange(
+function underOwnChange(
   n: Named,
   el: number,
   props: PropertiesName,
@@ -140,10 +140,30 @@ export function underOwnChange(
   stamp: TurnStamp,
 ): XmlSplice | null {
   const at = n.name[el] === props ? el : propertiesOf(n, el, props);
+  if (at < 0) return null;
   const change = children(n, at).find((c) => n.name[c] === `w:${PROPERTIES[props].change}`);
   if (change === undefined) return null;
   if (!ownStamp(stamp, attr(n, change, "w", "author"), attr(n, change, "w", "date"))) return null;
   return propertiesSplice(n, at, next, source(n, change));
+}
+
+/**
+ * Element `el`'s properties `props` set to `next`, as changeProperties writes them; a direct save, which accepts what
+ * it writes, writes them under a pending change of the author's own as it is (underOwnChange): a paragraph's, a run's,
+ * a table's, its grid's, a row's or a cell's change stays one for a person to decide, and rejecting it gives the
+ * element as it was before it.
+ */
+export function savedProperties(
+  direct: boolean,
+  n: Named,
+  el: number,
+  props: PropertiesName,
+  next: string,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): PropertyWrite {
+  const kept = direct ? underOwnChange(n, el, props, next, stamp) : null;
+  return kept === null ? changeProperties(n, el, props, next, ids, stamp) : { ok: true, splice: kept };
 }
 
 /**

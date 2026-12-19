@@ -7,14 +7,13 @@ import type { AnchorId, BlockKind, MarkSpan, OpId, RevisionKey } from "@agentic-
 import { mintForOp } from "../anchors/mint.ts";
 import {
   cellInsertion,
-  changeProperties,
   newParagraphs,
   newPropertiesSplice,
   ownInserted,
   rowInsertion,
   sameProperties,
+  savedProperties,
   tableInsertion,
-  underOwnChange,
   type CellLook,
   type PropertiesName,
   type PropertyWrite,
@@ -125,10 +124,8 @@ function placedAfter(row: GridRow, plan: ColumnsPlan, slot: ColumnSlot): Placed[
 }
 
 /**
- * A table's, grid's, row's or cell's properties set to `next`, as changeProperties writes them. A direct save accepts
- * what it writes, so over a pending change of the author's own it writes the properties under that change as it is:
- * the change is one with the table's and its other rows' and cells' (read/halves.ts), for a person to decide whole,
- * and rejecting it gives the table as it was before it.
+ * A table's, grid's, row's or cell's properties set to `next` (savedProperties): over a pending change of the
+ * author's own, a direct save leaves it one with the table's and its other rows' and cells' (read/halves.ts).
  */
 export function tableProperties(
   w: Writer,
@@ -137,10 +134,7 @@ export function tableProperties(
   props: PropertiesName,
   next: string,
 ): PropertyWrite {
-  const kept = w.ctx.mode === "direct" ? underOwnChange(n, el, props, next, w.ctx.stamp) : null;
-  return kept === null
-    ? changeProperties(n, el, props, next, w.ids, w.ctx.stamp)
-    : { ok: true, splice: kept };
+  return savedProperties(w.ctx.mode === "direct", n, el, props, next, w.ids, w.ctx.stamp);
 }
 
 /** Each old cell's new width and span as a property change; `delta` widens a dxa cell of a row kept as it was. */

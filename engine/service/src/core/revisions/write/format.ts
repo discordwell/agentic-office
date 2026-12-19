@@ -8,7 +8,7 @@ import { child, children } from "../../wml/index.ts";
 import { elementRange, escapeAttribute } from "../../xml/index.ts";
 import type { RevisionIds } from "./ids.ts";
 import { withParagraph, type Inherited, type ParaSet } from "./para.ts";
-import { changeProperties, PROPERTIES, type PropertyWrite } from "./props.ts";
+import { PROPERTIES, savedProperties, type PropertyWrite } from "./props.ts";
 import { wAt } from "./xml.ts";
 
 const source = (n: Named, el: number): string => {
@@ -71,6 +71,7 @@ function withContextual(
 /**
  * Paragraph `p`'s properties as `f` sets them, as one w:pPrChange that records the earlier ones, or untracked on the
  * author's own new paragraph (props.ts). Numbering alone too: Word's Accept All leaves a w:numPr's w:ins pending.
+ * `direct`: a direct save's, under a pending change of the author's own as it is (savedProperties).
  */
 export function paragraphFormat(
   n: Named,
@@ -78,6 +79,7 @@ export function paragraphFormat(
   f: ParagraphFormat,
   ids: RevisionIds,
   stamp: TurnStamp,
+  direct: boolean,
 ): PropertyWrite {
   const w = wAt(n.t, p);
   const pPr = child(n, p, "w:pPr");
@@ -118,7 +120,7 @@ export function paragraphFormat(
     const spacing = props.find((c) => n.name[c] === "w:spacing") ?? -1;
     items = withParagraph(w, n, items, spacing, f.props, f.inherited);
   }
-  return changeProperties(n, p, "w:pPr", items.map((x) => x.xml).join(""), ids, stamp);
+  return savedProperties(direct, n, p, "w:pPr", items.map((x) => x.xml).join(""), ids, stamp);
 }
 
 /** CT_RPr's elements in schema order, for placing a property a format adds. */
@@ -294,13 +296,17 @@ export interface RunRewrite {
   readonly cuts: readonly { readonly from: number; readonly to: number; readonly rPr: string }[];
 }
 
-/** The new w:rPr element for a run's formatted part: its properties as `f` sets them, with the change recorded. */
+/**
+ * The new w:rPr element for a run's formatted part: its properties as `f` sets them, with the change recorded, or for
+ * a direct save under a pending change of the author's own as it is (savedProperties).
+ */
 export function formattedRunProps(
   n: Named,
   run: number,
   f: RunFormat,
   ids: RevisionIds,
   stamp: TurnStamp,
+  direct: boolean,
 ): PropertyWrite {
-  return changeProperties(n, run, "w:rPr", nextRunProps(n, run, f), ids, stamp);
+  return savedProperties(direct, n, run, "w:rPr", nextRunProps(n, run, f), ids, stamp);
 }

@@ -71,9 +71,10 @@ function writeParagraph(
   if (first === undefined) return { ok: true };
   const f = merged(plans, sheet, first.para.styleId);
   const out = w.part(first.target.story.story.part).splices;
+  const direct = w.ctx.mode === "direct";
   if (f !== null) {
     const before = w.ids.keys.length;
-    const r = paragraphFormat(n, first.para.at, f, w.ids, w.ctx.stamp);
+    const r = paragraphFormat(n, first.para.at, f, w.ids, w.ctx.stamp, direct);
     if (!r.ok) return { ok: false, id: `paragraph format ${first.target.anchor}: ${r.why}` };
     out.push(
       n.t.kind[first.para.at] === TOKEN.empty ? intoEmpty(n, first.para.at, r.splice) : r.splice,
@@ -102,7 +103,7 @@ function writeParagraph(
         });
         continue;
       }
-      const rPr = formattedRunProps(n, r.run, p.runs.format, w.ids, w.ctx.stamp);
+      const rPr = formattedRunProps(n, r.run, p.runs.format, w.ids, w.ctx.stamp, direct);
       if (!rPr.ok) return { ok: false, id: `run format ${p.target.anchor}: ${rPr.why}` };
       cuts.set(r.run, [
         ...(cuts.get(r.run) ?? []),
@@ -113,7 +114,7 @@ function writeParagraph(
   }
   for (const [run, x] of whole) {
     const before = w.ids.keys.length;
-    const rPr = formattedRunProps(n, run, x.format, w.ids, w.ctx.stamp);
+    const rPr = formattedRunProps(n, run, x.format, w.ids, w.ctx.stamp, direct);
     if (!rPr.ok) return { ok: false, id: `run format ${first.target.anchor}: ${rPr.why}` };
     out.push(rPr.splice);
     credit(w, x.ops, before);

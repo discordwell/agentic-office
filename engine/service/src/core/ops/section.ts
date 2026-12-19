@@ -16,7 +16,7 @@ import type {
 import { ownStamp } from "@agentic-office/types";
 import type { ViewBlock } from "../projection/model.ts";
 import { endsContainer } from "../revisions/write/blocks.ts";
-import { changeProperties } from "../revisions/write/props.ts";
+import { savedProperties } from "../revisions/write/props.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { relationshipsOf } from "../opc/index.ts";
 import {
@@ -325,8 +325,9 @@ const sourceOf = (n: Named, el: number): string => {
 };
 
 /**
- * Section properties `sect` with these setup children (null: as they are), tracked as a section change, the
- * references `drop` names taken out, and `refs`, new references, put first, where the schema has them.
+ * Section properties `sect` with these setup children (null: as they are), tracked as a section change (a direct
+ * save's under a pending one of the author's own, savedProperties), the references `drop` names taken out, and `refs`,
+ * new references, put first, where the schema has them.
  */
 export function sectionSplice(
   w: Writer,
@@ -338,7 +339,7 @@ export function sectionSplice(
 ): XmlSplice {
   let splice: XmlSplice = { ...elementRange(n.t, sect), text: sourceOf(n, sect) };
   if (props !== null) {
-    const r = changeProperties(n, sect, "w:sectPr", props, w.ids, w.ctx.stamp);
+    const r = savedProperties(w.ctx.mode === "direct", n, sect, "w:sectPr", props, w.ids, w.ctx.stamp);
     if (!r.ok) throw new RangeError(`section properties: ${r.why}`);
     splice = r.splice;
   }
