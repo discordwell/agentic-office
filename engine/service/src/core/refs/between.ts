@@ -49,6 +49,13 @@ function readsOwnRow(c: CellModel, f: NonNullable<CellModel["formula"]>): boolea
   );
 }
 
+/** The cell right above a rows insert's new lines in `col` when it and the cell right below hold one formula's form. */
+export function oneFormAround(sheet: SheetModel, b: Block, col: number): CellAt | null {
+  const up = sheet.cells.get(b.first - 1, col);
+  const [fa, fz] = [formulaOf(up), formulaOf(sheet.cells.get(b.last + 1, col))];
+  return up !== undefined && fa != null && fz != null && fa.relative === fz.relative ? up.at : null;
+}
+
 /** The columns the insert's values name, in the batch's coordinates. */
 function named(b: Block): Set<number> {
   const out = new Set<number>();

@@ -2,12 +2,13 @@
 // and for the lines it did not write, each with its whole reason.
 import {
   lookPlace,
+  mapped,
   whyNot,
   type From,
   type Problem,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
-import { columnLetters } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
 import type { Sent } from "./send.ts";
 
 /** Lines written that the receipt names one by one; past this many it counts the rest. */
@@ -48,6 +49,25 @@ function writtenText(e: SheetEdit): string {
   }
 }
 
+/**
+ * Where a fill the save wrote is, as the file now numbers its lines, on a sheet whose lines the save inserted or
+ * deleted: grown by the lines inserted inside it, which take its formula; "" where its address stays.
+ */
+function fillPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
+  if (e.kind !== "fill") return "";
+  const moves = written.filter(
+    (x) => (x.kind === "insert" || x.kind === "delete") && x.sheet === e.sheet,
+  );
+  const p = parseA1(e.range);
+  if (!p.ok || moves.length === 0) return "";
+  const r = p.range;
+  const [top, bottom] = [mapped(r.top, "rows", moves), mapped(r.bottom, "rows", moves)];
+  const [left, right] = [mapped(r.left, "cols", moves), mapped(r.right, "cols", moves)];
+  if (top === null || bottom === null || left === null || right === null) return "";
+  const now = formatA1({ top, bottom, left, right }, null);
+  return now === formatA1(r, null) ? "" : `, on ${now} as the file now numbers it`;
+}
+
 const lines = (n: number, axis: "rows" | "cols"): string =>
   `${n} ${axis === "rows" ? "row" : "column"}${n === 1 ? "" : "s"}`;
 
@@ -56,7 +76,8 @@ export function writtenLines(edits: readonly SheetEdit[]): string[] {
   const byLine = new Map<string, string[]>();
   for (const e of edits) {
     const key = where(e.from);
-    byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e) + lookPlace(e, edits)]);
+    const place = lookPlace(e, edits) + fillPlace(e, edits);
+    byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e) + place]);
   }
   // A line two edits wrote, a new sheet and its view, says its words once.
   const lines = [...byLine].map(([at, xs]) => `- ${at}: ${[...new Set(xs)].join("; ")}`);

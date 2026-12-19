@@ -1,7 +1,8 @@
 // Phase 5 of a batch: what the new lines hold. Each new cell takes the xf of the cell before it, the row above or
 // the column to the left, as a plain insert does in every arm. Inside a region, a new row's formula columns fill
-// from their groups, translated to the row, and a new column takes its header, its formula filled down the data
-// rows, and its number format. Anywhere else a new row's cell between two cells of one formula takes it (between.ts).
+// from the cells right above and below when they hold one form, else from their groups, translated to the row, as a
+// fill down writes them; a new column takes its header, its formula filled down the data rows, and its number
+// format. Anywhere else a new row's cell between two cells of one formula takes it (between.ts).
 // The values an insert carries go through core/sheet-ops' set planning, so they meet its guards and its classes; a
 // value for a formula column is refused unless it is sent as a departure.
 import type { CellInput, RefusalReason } from "@agentic-office/contracts";
@@ -21,7 +22,7 @@ import type { CellChange } from "../sheet-write/index.ts";
 import { StyleWriter } from "../sheet-write/index.ts";
 import { addressAt, type CellWrite, type PlanContext } from "../sheet-ops/context.ts";
 import { planSet } from "../sheet-ops/set.ts";
-import { between, type Between } from "./between.ts";
+import { between, oneFormAround, type Between } from "./between.ts";
 import { shiftStored, siteOf } from "./formulas.ts";
 import { invalid } from "./guards.ts";
 import type { HolderBook } from "./types.ts";
@@ -113,13 +114,30 @@ function dataRowsOf(b: Block): number[] {
 
 type Profile = Region["columns"][number];
 
-/** A formula column's group's first formula, translated to a new row's cell, as stored. */
+/**
+ * The group's first formula of its own form. The group's first row can be a cell of another form or a value that its
+ * run reaches over at the data's edge, so the cell there is not read.
+ */
+function groupFirst(sheet: SheetModel, b: Block, g: NonNullable<Profile["group"]>): CellAt | null {
+  for (let row = g.first.row; row <= g.last.row; row++) {
+    if (g.breaks.some((x) => x.row === row)) continue;
+    const at = b.cell({ ...g.first, row });
+    if (at !== null && sheet.cells.get(at.row, at.col)?.formula != null) return at;
+  }
+  return null;
+}
+
+/**
+ * A formula column's formula in a new row's cell, as stored: that of the cells right above and below the new rows when
+ * they hold one form, as a fill down writes it, else the group's first, translated to the cell.
+ */
 function fillText(book: HolderBook, b: Block, p: Profile, row: number): string | undefined {
-  const from = p.group === null ? null : b.cell(p.group.first);
+  const sheet = sheetOf(book, b);
   const col = b.place(p.col);
-  const stored =
-    from === null ? undefined : sheetOf(book, b).cells.get(from.row, from.col)?.formula?.stored;
-  if (from === null || col === null || stored === undefined) return undefined;
+  if (col === null || p.group === null) return undefined;
+  const from = oneFormAround(sheet, b, col) ?? groupFirst(sheet, b, p.group);
+  const stored = from === null ? undefined : sheet.cells.get(from.row, from.col)?.formula?.stored;
+  if (from === null || stored === undefined) return undefined;
   return translateFormula(stored, from, { row, col })?.text;
 }
 
