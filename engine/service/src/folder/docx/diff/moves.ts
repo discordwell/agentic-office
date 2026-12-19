@@ -1,12 +1,14 @@
 // A block off the spine is moved: a delete and an insert when an insert can rebuild it, else refused.
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import { atomText } from "@agentic-office/contracts/marks";
+import { pendingLine } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { FACTS } from "./block.ts";
 import { lineText } from "./line.ts";
 import { problem } from "./problems.ts";
 import { isNested } from "./nested.ts";
+import { readAttach } from "../parse/attach.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
 import { spineOf } from "./spine.ts";
 
@@ -157,6 +159,52 @@ function rowStays(seq: Seq, k: number, b: BaseEntry): boolean {
   return false;
 }
 
+/**
+ * Why a direct save cannot move this block, and what makes the move, where it holds another author's pending insertion
+ * that no ↳ line of the save decides: a move takes their words out of their change undecided. Accepted, they are the
+ * save's and move with the line; tracked, the move is a deletion inside their insertion and an insertion of the save's.
+ */
+function undecided(view: BaseView, seq: Seq, b: BaseEntry): Unmoved | null {
+  if (view.tracked === true || !("text" in b.block)) return null;
+  const decided = seq.attach.flatMap((a) => {
+    const f = a.owner === b.anchor ? readAttach(a.raw) : null;
+    return f?.k === "pending" && f.verb !== "pending" ? [f] : [];
+  });
+  const p = b.block.pending.find(
+    (x) =>
+      x.kind === "insertion" &&
+      !x.yours &&
+      !decided.some((f) => f.author === x.author && f.text === x.text),
+  );
+  if (p === undefined) return null;
+  return {
+    why: `it holds ${p.author === "" ? "no author" : p.author}'s pending insertion ("${p.text}"), which a move would take out of their change undecided`,
+    or: `or write ${pendingLine(p).replace(/^↳ pending /u, "↳ accept ")} under it in this save, and its words move as yours`,
+    // Their words written as a new line would be the save's, and the old line's deletion would take them too.
+    instead: null,
+  };
+}
+
+/** Why a save cannot move a line, what else to do, and the line that saves where there is one. */
+interface Unmoved {
+  readonly why: string;
+  readonly or: string;
+  readonly instead: string | null;
+}
+
+/** Why the save cannot move the line at k off the spine, or null when a delete and an insert rebuild its block. */
+function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): Unmoved | null {
+  if (rowStays(seq, k, b)) return null;
+  const why = rebuildable(view, e);
+  if (why === null) return undecided(view, seq, b);
+  const instead = asNewLine(e.line);
+  const or =
+    instead === null
+      ? "and move the lines around it instead"
+      : "or delete it there and write its words here as a new line";
+  return { why, or, instead };
+}
+
 /** The spine check: blocks off the longest run in order moved, rebuilt as a delete and an insert, or refused. */
 export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
   const pairs = seq.entries
@@ -187,8 +235,8 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
       return;
     }
     const b = e.base;
-    const why = rowStays(seq, k, b) ? null : rebuildable(view, e);
-    if (why === null) {
+    const no = unmoved(view, seq, k, e, b);
+    if (no === null) {
       e.base = null;
       e.moved = true;
       e.from = b;
@@ -199,14 +247,9 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
     e.refused = true;
     e.away = true;
     const back = backAfter(view, seq, e, b, spine);
-    const instead = asNewLine(e.line);
-    const or =
-      instead === null
-        ? "and move the lines around it instead"
-        : "or delete it there and write its words here as a new line";
-    const said = `{${b.anchor}} was moved: it is now after ${after(seq, k)}. A save cannot move this line, since ${why}: put it back ${back}, ${or}.`;
+    const said = `{${b.anchor}} was moved: it is now after ${after(seq, k)}. A save cannot move this line, since ${no.why}: put it back ${back}, ${no.or}.`;
     out.problems.push(
-      problem({ code: "moved", capability: "move", said }, e.line.at, lineText(e.line), instead),
+      problem({ code: "moved", capability: "move", said }, e.line.at, lineText(e.line), no.instead),
     );
   });
 }
