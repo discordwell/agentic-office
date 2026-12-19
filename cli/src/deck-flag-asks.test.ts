@@ -128,3 +128,38 @@ async function saved(
   const receipt = (await ao("save", file)).text;
   return { receipt, now: readFileSync(path, "utf8") };
 }
+
+describe("a ⚑ line deleted with the line it sits under", () => {
+  it("leaves the look the agent set on the rest of its box", async () => {
+    const file = await made("Tally.pptx", [
+      [
+        '# slide · layout "Title and Content"',
+        "title: Crates by row",
+        "content:",
+        "  • Pellam rows gave 41 crates",
+        "  • Corve rows gave 17 crates",
+        "  • Wistow rows gave 9 crates",
+        "  • Garnock rows gave 3 crates",
+        "",
+      ].join("\n"),
+    ]);
+    await saved(file, 2, (ls) =>
+      ls.map((l) =>
+        /^\{[a-z0-9]+\} content · /u.test(l)
+          ? l.replace(/( · x [\d.]+ y [\d.]+ w [\d.]+ h [\d.]+).*$/u, "$1 · text 18 pt")
+          : l,
+      ),
+    );
+    const { receipt } = await saved(file, 2, (ls) => {
+      const at = ls.findIndex((l) => l.includes("Garnock rows"));
+      const flag = ls[at + 1]?.trim().startsWith("⚑") === true ? 2 : 1;
+      return [...ls.slice(0, at), ...ls.slice(at + flag)];
+    });
+    const now = await reread(file, 2);
+    expect({
+      put: receipt.includes("put back"),
+      gone: now.includes("Garnock"),
+      size: /\} content · [^\n]*text 18 pt/u.test(now),
+    }).toEqual({ put: false, gone: false, size: true });
+  });
+});

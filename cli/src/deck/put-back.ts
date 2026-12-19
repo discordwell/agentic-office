@@ -1,4 +1,4 @@
-// A piece's departures put back where its ⚑ lines that offer it were deleted (backs.ts). A
+// A piece's departures put back where its ⚑ lines that offer it were deleted (backs.ts), not with their paragraph. A
 // table whose text is at one size of its own carries that departure as one ⚑ on its line, and goes back as its text
 // size, the size its class has: every run, end mark and row together (deck.table), its columns' alignment left alone.
 // Any other goes back as deck.style's match of the piece. A table whose line also sets a new size in the same save
@@ -38,7 +38,12 @@ export function putBacks(at: At, t: Target, base: PieceNode, now: PieceNode): Ch
   const key = (f: { readonly paragraph: string | null; readonly text: string }): string =>
     `${f.paragraph ?? ""}|${f.text.endsWith(offer) ? f.text.slice(0, -offer.length) : f.text}`;
   const kept = new Set(now.flags.map(key));
-  const undone = base.flags.filter((f) => isUndoable(f.text) && !kept.has(key(f)));
+  // A ⚑ line deleted with its paragraph, or moved off with it, asks for nothing.
+  const paras = new Set(now.paras.map((x) => x.anchor));
+  const undone = base.flags.filter(
+    (f) =>
+      isUndoable(f.text) && !kept.has(key(f)) && (f.paragraph === null || paras.has(f.paragraph)),
+  );
   const a = t.anchor;
   const back = (f: (typeof undone)[number]): number | null =>
     f.paragraph === null ? tableSizeBack(base, f.text) : null;
