@@ -9,14 +9,12 @@ import {
   type TurnStatement,
 } from "@agentic-office/contracts";
 import type {
-  FolderBase,
   FolderNote,
   FolderProblem,
   LineAt,
   SaveResult,
 } from "@agentic-office/contracts/folder";
-import type { AnchorId, CallId } from "@agentic-office/types";
-import { NOTES_FILE } from "../docx/parse/file.ts";
+import type { CallId } from "@agentic-office/types";
 import { BUILT_FIELDS } from "../../session/kernel/built.ts";
 import { parseInput } from "../../session/kernel/input.ts";
 import { changedSinceLines } from "@agentic-office/contracts/view";
@@ -34,6 +32,7 @@ import type { ReadDoc } from "./read.ts";
 import { refusal } from "./refused.ts";
 import { renderDraft, type Rendered } from "./render.ts";
 import { leftPointing } from "./pointing.ts";
+import { keptLast, newNoteLines, replacedTables, sectionBlocks } from "./left-out.ts";
 import { keyOf } from "./key.ts";
 import {
   insertedAs,
@@ -128,42 +127,6 @@ export interface Landed {
   /** The new lines that show look words they did not write (read-lines.ts noteTaken). */
   readonly taken: readonly FolderNote[];
 }
-
-/**
- * The blocks a section's change made or took out, which no line of the agent's writes: a header or footer it took
- * as its own is a copy, and one it linked leaves the view (core/ops/section.ts). The first anchor is the op's own.
- */
-const sectionBlocks = (receipts: AppliedDoc["receipts"]): AnchorId[] =>
-  receipts.flatMap((r) =>
-    r.asked.flatMap((x) => (x.kind === "set_section" ? x.anchors.slice(1) : [])),
-  );
-
-/** The tables the save deleted, a replaced one's line the agent kept: its new table is drawn instead. */
-const replacedTables = (read: ReadDoc): AnchorId[] =>
-  read.changes.flatMap((c) =>
-    c.c === "deleted"
-      ? c.anchors.filter((a) => read.doc.base.blocks.get(a)?.block.kind === "table")
-      : [],
-  );
-
-/**
- * The body's empty last paragraph, and the empty one between two tables, that the agent deleted and the save kept
- * (last_kept, apart_kept), whose lines the agent lacks.
- */
-const keptLast = (read: ReadDoc): string[] =>
-  read.notes.flatMap((n) =>
-    n.note !== "last_kept" && n.note !== "apart_kept"
-      ? []
-      : [...read.doc.base.blocks.values()].flatMap((b) =>
-          b.at.file === n.at.file && b.at.line === n.at.line ? [b.block.anchor] : [],
-        ),
-  );
-
-/** The rendering's notes.md lines of the notes this save added, whose agent's lines restored() leaves out. */
-const newNoteLines = (read: ReadDoc, rendered: FolderBase): AnchorId[] =>
-  [...rendered.blocks].flatMap(([a, b]) =>
-    b.at.file === NOTES_FILE && !read.doc.base.blocks.has(a) ? [a] : [],
-  );
 
 async function readBack(
   st: SessionState,

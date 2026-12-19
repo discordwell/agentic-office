@@ -28,6 +28,7 @@ import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { END_LINE } from "../docx/parse/line.ts";
 import { clauseNumber } from "../../core/styles/typed-numbers.ts";
 import type { DecidedText } from "./decided.ts";
+import { keptMarks } from "./kept-marks.ts";
 import { coreFault, problem } from "./problems.ts";
 import { KIND, readFault } from "./read-faults.ts";
 import {
@@ -114,93 +115,6 @@ function refDiffers(wrote: Shown, now: Shown, refreshed?: ReadonlySet<string>): 
 }
 const plain = (tokens: readonly InlineToken[], notes: Notes): string =>
   compared(tokensMatchText(tokens), notes);
-
-interface Word {
-  readonly text: string;
-  readonly marks: string;
-}
-
-/** A text's words, each with the marks of its characters. */
-function wordsOf(tokens: readonly InlineToken[], outer: readonly Mark[] = []): Word[] {
-  const out: Word[] = [];
-  let text = "";
-  let marks = "";
-  const flush = (): void => {
-    if (text !== "") out.push({ text: foldMap(text).folded, marks });
-    [text, marks] = ["", ""];
-  };
-  for (const t of tokens) {
-    if (t.t === "link") {
-      flush();
-      out.push(...wordsOf(t.children, outer));
-      continue;
-    }
-    if (t.t !== "text") {
-      flush();
-      continue;
-    }
-    for (const ch of t.text) {
-      if (/\s/u.test(ch)) {
-        flush();
-        continue;
-      }
-      text += ch;
-      marks = [...new Set([...outer, ...t.marks])].sort().join(",");
-    }
-  }
-  flush();
-  return out;
-}
-
-/** The lengths of the longest common runs of a[i..] and b[j..], by word text. */
-function lcsTable(a: readonly Word[], b: readonly Word[]): (i: number, j: number) => number {
-  const t: number[][] = Array.from({ length: a.length + 1 }, () =>
-    Array.from({ length: b.length + 1 }, () => 0),
-  );
-  const at = (i: number, j: number): number => t[i]?.[j] ?? 0;
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--) {
-      const same = a[i]?.text === b[j]?.text;
-      (t[i] as number[])[j] = same ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
-    }
-  return at;
-}
-
-/** The pairs of an LCS of two word lists by text, as index pairs. */
-function lcs(a: readonly Word[], b: readonly Word[]): [number, number][] {
-  const at = lcsTable(a, b);
-  const pairs: [number, number][] = [];
-  for (let i = 0, j = 0; i < a.length && j < b.length;) {
-    if (a[i]?.text === b[j]?.text) pairs.push([i++, j++]);
-    else if (at(i + 1, j) >= at(i, j + 1)) i++;
-    else j++;
-  }
-  return pairs;
-}
-
-/**
- * The marks of each word the agent kept from the base, against the rendering: the first that differs, or null. A mark
- * the line's style gives once saved (`given`) is not printed, so it is left out on both sides: a style the save first
- * gives a look may give a mark the words kept by hand.
- */
-function keptMarks(
-  was: readonly InlineToken[] | null,
-  wrote: readonly InlineToken[],
-  now: readonly InlineToken[],
-  given: readonly Mark[],
-): string | null {
-  if (was === null) return null;
-  const [w, a, r] = [wordsOf(was), wordsOf(wrote), wordsOf(now)];
-  const kept = new Set(lcs(w, a).flatMap(([i, j]) => (w[i]?.marks === a[j]?.marks ? [j] : [])));
-  const own = (x: Word | undefined): string =>
-    (x?.marks ?? "")
-      .split(",")
-      .filter((m) => !given.includes(m as Mark))
-      .join(",");
-  for (const [j, k] of lcs(a, r))
-    if (kept.has(j) && own(a[j]) !== own(r[k])) return `the marks of "${a[j]?.text ?? ""}"`;
-  return null;
-}
 
 /**
  * A row's cells as words, a cell's trailing empty paragraphs out: a last one taken out is emptied. A number typed
