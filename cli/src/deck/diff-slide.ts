@@ -36,12 +36,14 @@ function deletions(c: SlideCtx, base: SlideDoc, problems: Problem[]): Change[] {
           at: { file: where, line: null },
           why: `{${a}} is a piece of ${c.file}: a piece does not move to another slide; write a new one there and delete this one`,
         });
-      // Its paragraphs and cells on other lines now, which those lines take elsewhere.
+      // Its paragraphs and cells on other lines now, which those lines take elsewhere, and its members written out
+      // of it on this slide's lines (regrouped).
       const moved = allPieces([p]).flatMap((x) => [
         ...x.paras.flatMap((r) => (r.anchor !== null && !c.gone.has(r.anchor) ? [r.anchor] : [])),
         ...x.rows.flatMap((r) =>
           r.cells.flatMap((y) => (y.anchor !== null && c.cellsNow.has(y.anchor) ? [y.anchor] : [])),
         ),
+        ...(x === p || x.anchor === null || c.piecesNow.get(x.anchor) !== c.file ? [] : [x.anchor]),
       ]);
       if (where === undefined)
         out.push({
@@ -61,6 +63,36 @@ function deletions(c: SlideCtx, base: SlideDoc, problems: Problem[]): Change[] {
   };
   visit(base.pieces);
   return out;
+}
+
+/** Each anchored piece's group, by anchor: the group whose member line it is, or null at the slide's top level. */
+const groupsOf = (ps: readonly PieceNode[], group: string | null = null): Map<string, string | null> =>
+  new Map(
+    ps.flatMap((p) =>
+      p.anchor === null ? [] : [[p.anchor, group] as const, ...groupsOf(p.members, p.anchor)],
+    ),
+  );
+
+/**
+ * Each piece whose lines are written out of its group, into one, or into another: a save moves no piece between
+ * groups, so its lines are named, and hold the piece, which its group's deletion then waits for.
+ */
+function regrouped(file: string, base: SlideDoc, now: SlideDoc, problems: Problem[]): void {
+  const [was, is] = [groupsOf(base.pieces), groupsOf(now.pieces)];
+  for (const p of allPieces(now.pieces)) {
+    const a = p.anchor ?? "";
+    const [from, to] = [was.get(a), is.get(a) ?? null];
+    if (from === undefined || from === to) continue;
+    const [what, back] =
+      from === null
+        ? [`no member of the group {${to ?? ""}}`, "at the slide's top level"]
+        : [`a member of the group {${from}}`, `under the group's line {${from}}, as its other members`];
+    problems.push({
+      at: { file, line: p.line, lines: blockLines([p]) },
+      why: `{${a}} is ${what}: a save moves no piece out of its group or into one: write its lines back ${back}, or delete them and write a new piece with its words where it goes`,
+      holds: anchorsUnder([p]),
+    });
+  }
 }
 
 /** Each top-level piece whose line moved, sent to the front in the new order from the first that moved. */
@@ -252,6 +284,7 @@ export function slideChanges(
       why: strayWhy(c, now, s),
       ...(s.piece === undefined ? {} : { holds: anchorsUnder([s.piece]) }),
     });
+  regrouped(c.file, base, now, problems);
   const own: Problem[] = [];
   const blocks = newBlocks({ file: c.file, slide: c.slide, after: null }, fresh, own);
   problems.push(...own);
