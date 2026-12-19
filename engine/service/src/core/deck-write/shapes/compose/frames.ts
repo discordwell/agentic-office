@@ -170,7 +170,7 @@ export function writeFrames(
         title: chart.title ?? null,
         categories: chart.categories,
         series: chart.series,
-        alt: null,
+        alt: chart.alt ?? null,
         numberFormat: chart.numberFormat ?? null,
         ...(chart.stack === undefined ? {} : { stack: chart.stack }),
       },

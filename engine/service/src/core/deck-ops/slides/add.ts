@@ -190,7 +190,7 @@ const chartInto = (slide: AnchorId, into: string, c: ChartFill): DeckTextOp => (
   title: c.title ?? null,
   categories: c.categories,
   series: c.series,
-  alt: null,
+  alt: c.alt ?? null,
   numberFormat: c.numberFormat ?? null,
   ...(c.stack === undefined ? {} : { stack: c.stack }),
 });

@@ -5,7 +5,7 @@ import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office
 import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOp } from "./blocks.ts";
 import { COMES, comesWhy, type Placing } from "./comes.ts";
-import { chartFill, chartUnsent, LATER_ALT } from "./new-chart.ts";
+import { chartFill, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
 
 /** What stands for a new slide's anchor in a follow-up op until its add has run. */
@@ -30,6 +30,7 @@ export function fillOf(
 ): { readonly fill: FillValue } | { readonly pieces: PieceNode } | null {
   const text = p.text ?? "";
   const at = { file, line: p.line, lines: blockLines([p]) };
+  const alt = p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) };
   if (/^pieces\b/u.test(text)) return { pieces: { ...p, kind: "pieces", label: text, facts: [] } };
   if (/^chart\b/u.test(text)) {
     const f = chartFill(text, p.chart);
@@ -38,16 +39,11 @@ export function fillOf(
       return null;
     }
     chartUnsent(file, p.chart, problems);
-    if (p.alt !== null && p.alt.text !== "")
-      problems.push({ at: { file, line: p.alt.line }, why: LATER_ALT });
-    return { fill: f.fill };
+    return { fill: { ...f.fill, ...alt } };
   }
   if (p.rows.length > 0)
     return {
-      fill: {
-        table: p.rows.map((r) => r.cells.map((c) => c.text)),
-        ...(p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) }),
-      },
+      fill: { table: p.rows.map((r) => r.cells.map((c) => c.text)), ...alt },
     };
   if (p.paras.length > 0) {
     const lead = text === "" ? [] : [text];

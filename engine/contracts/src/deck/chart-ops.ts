@@ -22,6 +22,7 @@ export const chartFill: Schema<ChartFill> = z.strictObject({
   series: z.array(seriesIn),
   numberFormat: opt(z.string().min(1)),
   stack: opt(z.enum(["stacked", "percent"])),
+  alt: opt(z.string()),
 });
 export const ChartDataSchema: Schema<ChartData> = z.strictObject({
   op: z.literal("chart_data"),

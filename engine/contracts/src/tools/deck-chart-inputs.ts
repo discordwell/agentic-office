@@ -40,6 +40,8 @@ export interface DeckChartFill {
   readonly numberFormat?: string;
   /** A bar or column chart's series one on another. */
   readonly stack?: ChartStack;
+  /** Its alt text, for people who cannot see it. */
+  readonly alt?: string;
 }
 /**
  * One of: `chart` with `expect` to change a chart's data, or with `sizes`, `seriesColours`, `valueAxis` and `stack` its
@@ -88,6 +90,7 @@ export const ChartFillSchema: Schema<DeckChartFill> = z.strictObject({
   series,
   numberFormat: opt(z.string().min(1)),
   stack: opt(z.enum(["stacked", "percent"])),
+  alt: opt(z.string()),
 });
 export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
   doc: opt(z.string()),

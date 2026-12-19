@@ -58,6 +58,8 @@ export interface ChartFill {
   readonly numberFormat?: string;
   /** A bar or column chart's series one on another; absent: side by side. */
   readonly stack?: ChartStack;
+  /** Its alt text, for people who cannot see it. */
+  readonly alt?: string;
 }
 /** The chart types deck.chart makes. A scatter's categories are its x values, numbers as text. */
 export type NewChartKind = "bar" | "column" | "line" | "pie" | "scatter";

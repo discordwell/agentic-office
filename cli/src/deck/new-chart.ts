@@ -52,10 +52,6 @@ export function chartFill(
   };
 }
 
-/** Why a new piece's `alt:` line waits, where the save that makes it takes none. */
-export const LATER_ALT =
-  "the save that makes this piece takes no alt text for it: once it is made, write the words on its own alt: line and save again";
-
 /**
  * The lines under a new chart that no save writes, each named with why; its title, data and alt text are written.
  * `look`: whether the save writes its series' colours and value axis once it is made, which it does for a chart of
