@@ -1,7 +1,9 @@
 // What an insert finds in the base: the detected region or Excel table whose data rows it lands in, and whether it
 // lands right after the last of them, where rule 6 grows every span of exactly those rows, a table with no totals row
-// among them (parts/tables.ts). Rule 6 runs only on a region of high confidence; for one of low confidence the
-// receipt notes range_not_widened with the call that widens each formula.
+// among them (parts/tables.ts). Rows inserted right above a row that totals the rows above it, a section's subtotal
+// inside a region as much as the region's own total row, join those rows: rule 6 grows every span of exactly them.
+// Rule 6 runs only on a region of high confidence; for one of low confidence the receipt notes range_not_widened with
+// the call that widens each formula.
 import type { SheetReceiptNote } from "@agentic-office/contracts";
 import type { DraftRev, InsertLines } from "@agentic-office/types";
 import { regionsOf } from "../regions/index.ts";
@@ -14,8 +16,8 @@ export interface Landing {
   readonly region: Region;
   /** Rule 6's span, when the insert lands right after the region's data on a high-confidence region. */
   readonly grow: Grow | null;
-  /** The insert lands right after the data, on a low-confidence region: Excel's rule, and the notes. */
-  readonly notWidened: boolean;
+  /** The span rule 6 would grow on a high-confidence region, where the region's is low: Excel's rule, and the notes. */
+  readonly notWidened: Grow | null;
 }
 
 /** An Excel table takes every row inserted from its first data row to just after its last, and a column only inside
@@ -30,6 +32,24 @@ function joined(r: Region, ins: InsertLines): boolean {
   return ins.before > (table ? r.range.top : r.data.first) && ins.before <= r.data.last + 1;
 }
 
+/**
+ * The rows first..row-1 when row `row` totals them: a formula cell of it reads a range of its own column, on its own
+ * sheet, that ends right above it and starts higher.
+ */
+export function totalAbove(sheet: SheetModel, row: number): Grow | null {
+  for (const c of sheet.cells.row(row)) {
+    const f = c.formula;
+    if (f == null || c.role !== "own") continue;
+    for (const r of f.refs) {
+      if (r.kind !== "range" || (r.sheet !== null && r.sheet !== sheet.key)) continue;
+      const a = r.range;
+      if (a.left === c.at.col && a.right === c.at.col && a.bottom === row - 1 && a.top < a.bottom)
+        return { first: a.top, last: a.bottom };
+    }
+  }
+  return null;
+}
+
 /** The region an insert joins, or null: outside every region, or arm wb-noclass, a plain insert. */
 export function landingOf(
   model: WorkbookModel,
@@ -41,12 +61,10 @@ export function landingOf(
   const region = regionsOf(sheet, model).find((r) => joined(r, ins));
   if (region === undefined) return null;
   const end = ins.axis === "rows" && ins.before === region.data.last + 1;
+  const data = end ? { first: region.data.first, last: region.data.last } : null;
+  const span = (ins.axis === "rows" ? totalAbove(sheet, ins.before) : null) ?? data;
   const high = region.confidence === "high";
-  return {
-    region,
-    grow: end && high ? { first: region.data.first, last: region.data.last } : null,
-    notWidened: end && !high,
-  };
+  return { region, grow: high ? span : null, notWidened: high ? null : span };
 }
 
 /** One range_not_widened note per formula cell rule 6 would have grown, with the set that widens it. */

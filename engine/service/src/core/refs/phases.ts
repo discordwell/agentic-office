@@ -72,11 +72,8 @@ function one(
   const readers = readersOf(book, c);
   const s = applyChange(book, c);
   if ("refused" in s) return s.refused;
-  if (landing?.notWidened === true && landing.region.confidence === "low") {
-    const probe = rewriteAll(book, {
-      ...c,
-      grow: { first: landing.region.data.first, last: landing.region.data.last },
-    });
+  if (landing !== null && landing.notWidened !== null) {
+    const probe = rewriteAll(book, { ...c, grow: landing.notWidened });
     if (!("refused" in probe))
       notes.push(...notWidenedNotes(s.book.model, probe.widened, ctx.draft));
   }

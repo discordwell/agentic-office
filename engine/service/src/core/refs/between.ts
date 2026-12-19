@@ -1,11 +1,12 @@
 // New rows between two cells of one formula take it. In a column whose cells right above and right below an insert's
 // rows hold formulas of one relative form, each new cell holds that formula moved to it, as a fill down writes it; so
 // does a column whose cell right above, the row the new rows take their classes from, holds a formula over its own
-// row's cells alone (a row total), whatever stands below, as a block's total row does; with classes off nothing comes
-// from the row above. A column whose two neighbours hold different formulas, or a formula and a value, is left empty
-// and named, so the reader decides. A cell the region already fills, or the insert's values name, is neither. The
-// cells around are those the insert put the rows between: where the same batch deletes the row above, the formula
-// they held then, moved as the batch moves the cells it reads (`aroundOf`).
+// row's cells alone (a row total), whatever stands below, as a block's total row does; and so does a column whose
+// cell right below totals the rows above, the new ones now among them (widen.ts), as the new rows are rows of that
+// block; with classes off nothing comes from the row above. A column whose two neighbours hold different formulas,
+// or a formula and a value, is left empty and named, so the reader decides. A cell the region already fills, or the
+// insert's values name, is neither. The cells around are those the insert put the rows between: where the same batch
+// deletes the row above, the formula they held then, moved as the batch moves the cells it reads (`aroundOf`).
 import type { CellModel, SheetModel } from "../sml/index.ts";
 import type { CellAt, OpId, XfIndex } from "@agentic-office/types";
 import { shownFormula, translateFormula } from "../formula/index.ts";
@@ -15,6 +16,9 @@ import type { Block, NewCell } from "./fill.ts";
 /** A new cell's key in the batch's map of them: its sheet, row and column, as two sheets' inserts can share a place. */
 export const newAt = (at: CellAt): string => `${String(at.sheet)}!${at.row},${at.col}`;
 
+/** Why new cells take the formula of the cell above alone: it reads its own row only, or the cell below totals them. */
+export type Above = "row" | "total";
+
 /** A column of an insert's new rows: filled with the formula of the cells either side, or left empty between them. */
 export interface Between {
   readonly op: OpId;
@@ -22,8 +26,9 @@ export interface Between {
   readonly at: CellAt;
   readonly last: number;
   readonly took: boolean;
-  /** Taken from the cell above alone, whose formula reads its own row only. */
-  readonly ownRow: boolean;
+  /** Taken from the cell above alone: "row", whose formula reads its own row only; "total", a row of the block whose
+   * total stands right below the new rows; null when taken from the cells above and below. */
+  readonly above: Above | null;
   /** Left empty beside a value: the neighbour that holds it. */
   readonly value: "above" | "below" | null;
 }
@@ -51,6 +56,20 @@ function readsOwnRow(c: CellModel, f: NonNullable<CellModel["formula"]>): boolea
         !r.absolute[0] &&
         !r.absolute[2],
     )
+  );
+}
+
+/** Whether a formula totals the new rows with the rows above them: it reads a range of its own column that ends at
+ * the last new row and starts above the first. */
+function totalsNew(c: CellModel, f: NonNullable<CellModel["formula"]>, b: Block): boolean {
+  return f.refs.some(
+    (r) =>
+      r.kind === "range" &&
+      (r.sheet === null || r.sheet === c.at.sheet) &&
+      r.range.left === c.at.col &&
+      r.range.right === c.at.col &&
+      r.range.bottom === b.last &&
+      r.range.top < b.first,
   );
 }
 
@@ -136,14 +155,20 @@ function column(
   if (held !== undefined) {
     const from = { stored: held, at: { sheet: sheet.key, row: b.first, col } };
     if (!filledDown(b, col, from, down?.xf ?? (0 as XfIndex), out)) return null;
-    return { op: b.op, at: from.at, last: b.last, ownRow: false, took: true, value: null };
+    return { op: b.op, at: from.at, last: b.last, above: null, took: true, value: null };
   }
   const [fa, fz] = [formulaOf(up), formulaOf(down)];
   if (up === undefined || fa === undefined) return null;
   const same = fa !== null && fz != null && fa.relative === fz.relative;
-  const ownRow = !same && classes && fa !== null && readsOwnRow(up, fa);
-  const one = { op: b.op, at: { sheet: sheet.key, row: b.first, col }, last: b.last, ownRow };
-  if (fa === null || (!same && !ownRow)) {
+  const alone = !same && classes && fa !== null;
+  const above: Above | null =
+    alone && readsOwnRow(up, fa)
+      ? "row"
+      : alone && down?.formula != null && totalsNew(down, down.formula, b)
+        ? "total"
+        : null;
+  const one = { op: b.op, at: { sheet: sheet.key, row: b.first, col }, last: b.last, above };
+  if (fa === null || (!same && above === null)) {
     if (fz === undefined || (fa === null && fz === null)) return null;
     if (!isFilled(up) || down === undefined || !isFilled(down)) return null;
     return { ...one, took: false, value: fa === null ? "above" : fz === null ? "below" : null };

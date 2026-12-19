@@ -15,6 +15,7 @@ import { regionsOf } from "../../core/regions/index.ts";
 import type { Between } from "../../core/refs/between.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { noTotalFact } from "./no-total.ts";
 import type { BatchFacts } from "./phases.ts";
 
 const AND = new Intl.ListFormat("en", { type: "conjunction" });
@@ -248,7 +249,8 @@ function betweenFacts(after: WorkbookModel, cols: readonly Between[]): string[] 
     const [up, down] = [b.at.row - 1, b.last + 1].map((row) => `${columnLetters(b.at.col)}${row}`);
     const one = b.last === b.at.row;
     const takes = `${formatA1(area, name)} ${one ? "takes" : "take"} the formula of ${up}`;
-    if (b.took) return b.ownRow ? `${takes}, over its own row` : `${takes} and ${down}`;
+    if (b.took && b.above === "total") return `${takes}, as a row of the block ${down} totals`;
+    if (b.took) return b.above === "row" ? `${takes}, over its own row` : `${takes} and ${down}`;
     const [a, z] = b.value === "above" ? ["value", "formula"] : ["formula", "value"];
     const why =
       b.value === null
@@ -273,12 +275,13 @@ export function structureOf(
   const above = ins && c.at > 1 ? c.at - 1 : null;
   const classes = above === null || c.axis !== "row" ? [] : [`classes from row ${above}`];
   const between = betweenFacts(after, facts.between.filter((b) => b.op === s.op));
+  const lone = noTotalFact(after, c, facts.changes.length === 1);
   return {
     ...s,
     what: whatOf(before, after, c) ?? s.what,
     moved: total === null ? s.moved : `${s.moved}. The total row is ${total}`,
     rewrites: rewritesOf(before, after, facts.rewrites.get(s.op) ?? s.rewrites, c),
     removed: withNoteText(before, s.removed),
-    facts: [...classes, ...between],
+    facts: [...classes, ...between, ...(lone === null ? [] : [lone])],
   };
 }
