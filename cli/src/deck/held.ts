@@ -41,10 +41,11 @@ const knownMine = (r: ReadBack): ReturnType<typeof knownOf> => {
   return { ...k, pieces: new Set([...k.pieces, ...r.pieces]) };
 };
 
-/** A line the file does not hold, with what it holds instead. */
+/** A line the file does not hold, with what it holds instead: `now`, null where it holds nothing of the line. */
 export interface Unheld {
   readonly change: Change;
   readonly why: string;
+  readonly now: string | null;
 }
 
 /** A line the file holds with no-break spaces where the line has spaces, or the other way round. */
@@ -494,7 +495,7 @@ export function unheldOf(
       f.now === null
         ? "the file read back after the save does not hold it"
         : `the file read back after the save holds ${JSON.stringify(f.now)} there`;
-    unheld.push({ change, why });
+    unheld.push({ change, why, now: f.now });
   }
   return { unheld, respelled, already };
 }

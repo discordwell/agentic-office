@@ -1,12 +1,12 @@
 // ao open, save and close on a deck, each one turn of the file's session. Open lays the folder out and prints its
 // guide, deck.md, theme.md and as many slide files as fit; again on an unchanged file it keeps the agent's edits; on a
 // file a person changed it lays the file out anew and names the edits it could not keep. Save writes the changed lines,
-// reads the file back (and puts it back as it was when it holds none of them), prints the receipt of what the file
-// holds and lays the folder out from it, with each line it did not write kept as the agent wrote it, then draws the
-// slides it changed until the call's limit; it refuses when the file changed since the layout.
+// reads the file back (and puts it back as it was when it holds none of them, or writes it again without those it does
+// not hold when it holds others: outcome.ts), prints the receipt of what the file holds and lays the folder out from
+// it, with each line it did not write kept as the agent wrote it, then draws the slides it changed until the call's
+// limit; it refuses when the file changed since the layout.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { statementText } from "@agentic-office/contracts/results";
 import type { VersionId } from "@agentic-office/files";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoPorts, type Ports } from "../ports.ts";
@@ -53,7 +53,8 @@ import { FINER, finerFigures } from "./rounding.ts";
 import { deckReceipt, newFlags } from "./receipt.ts";
 import { drawnNow, refitsOf } from "./refits.ts";
 import { withMadeHeights } from "./made-height.ts";
-import { sendAll, type Sent } from "./send.ts";
+import type { Sent } from "./send.ts";
+import { writes } from "./writes.ts";
 import { sizedLines, sizeWritten } from "./sized.ts";
 import { lineMoreLines } from "./unsure.ts";
 import { beforeOf, type Before } from "./lone-words.ts";
@@ -206,22 +207,6 @@ function keptFiles(
   return out;
 }
 
-async function current(t: DeckTurn): Promise<number> {
-  const out = await t.s.read({ slides: "1" }, t.call(), t.render);
-  if ("outcome" in out || !("projection" in out))
-    throw new Error("the save could not read the deck");
-  return out.projection.header.draft;
-}
-
-/** The words of each check the turn's deck fails, read after a close that wrote nothing for them. */
-async function failedChecks(t: DeckTurn): Promise<string[]> {
-  const r = await t.s.check({}, t.call());
-  if ("outcome" in r) return ["a check of the file"];
-  return r.results
-    .filter((x) => x.state === "fail")
-    .flatMap((x) => x.statements.map(statementText));
-}
-
 export async function deckSave(
   file: string,
   author: string | null,
@@ -287,11 +272,6 @@ async function saved(
       await t.close();
       return once(1, changed);
     }
-    const sent = await sendAll(t, diff.changes, diff.deleted, await current(t));
-    const statement = await t.s.closeTurn("end_of_turn");
-    const notSaved = statement.decks?.some((d) => d.applied === "failed_checks") === true;
-    const failed = notSaved ? await failedChecks(t) : [];
-    await t.close([before]);
     // The receipt and the new layout are the file read back in a turn of its own, never the draft the save made; the
     // pieces' widths and words before it name the words a box it made or narrowed leaves alone, and a line it wrote
     // longer than its siblings (lone-words.ts).
@@ -301,14 +281,20 @@ async function saved(
       host,
       base,
       mine,
-      sent,
-      failed,
+      turned: await writes(t, diff.changes, diff.deleted, before),
       before,
-      after: t.door.onDisk().version,
       joins: first?.wrote ?? null,
       layOut: (keep) => laidOut(p, readHost(p) ?? host, ports, was, keep),
+      again: (without) =>
+        writes(
+          openDeckTurn(p, withAuthor(host, author), ports),
+          diff.changes.filter((c) => !without.has(c)),
+          diff.deleted,
+          before,
+        ),
     });
     const { layout, agent, after, wrote, respelled, already } = read;
+    const { sent, failed, notSaved, unconfirmed: said } = read.turned;
     const touched = read.putBack ? new Set<string>() : touchedOf(sent, diff.deleted, base);
     const done = withMadeHeights(read.done, layout);
     const kept = keptFiles(
@@ -329,7 +315,7 @@ async function saved(
       copies && !notSaved && !read.putBack
         ? layCopies(p, mine, base, layout, sent.made)
         : NO_COPIES;
-    const unconfirmed = read.putBack ? [] : (statement.unconfirmed ?? []).map((u) => u.text);
+    const unconfirmed = read.putBack ? [] : said;
     const receipt = told(p, base, layout, diff, {
       sent: done,
       failed,
@@ -348,7 +334,7 @@ async function saved(
     const drawn =
       close || notSaved || read.putBack || sent.written.length === 0
         ? NO_DRAWINGS
-        : await drawSlides(t, p.file, touched, { env, limit, lower: receipt.lower });
+        : await drawSlides(read.turned.t, p.file, touched, { env, limit, lower: receipt.lower });
     const gone =
       diff.deleted.size === 0 || after === before
         ? []

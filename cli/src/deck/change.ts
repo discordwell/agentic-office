@@ -36,6 +36,8 @@ export interface Change {
    * written keeps the piece, so the paragraph stays in the file.
    */
   readonly waits?: readonly string[];
+  /** The change as the folder's diff made it, where the save put its tokens to the anchors its adds gave. */
+  readonly from?: Change;
 }
 
 /** A line no change came from: a form the save cannot write, with the whole reason and what to write instead. */

@@ -303,6 +303,7 @@ function resolved(
         what: resolvedText(c.what, names) ?? c.what,
         anchors: c.anchors.map((a) => resolvedText(a, names) ?? a),
         slide: c.slide === null ? null : (resolvedText(c.slide, names) ?? c.slide),
+        from: c.from ?? c,
       });
   }
   return out;
