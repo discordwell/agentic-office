@@ -1,8 +1,8 @@
 // Cell notes written (ECMA-376 Part 1): each note a <comment> of the sheet's comments part, its author in <authors>,
 // and a VML shape Excel draws it with (its x:Row and x:Column from 0, hidden until hovered), all through the one
 // package writer. A sheet with no notes gets both parts, their relationships and <legacyDrawing>. VML is read and
-// spliced as text, as core/refs does: it need not be well formed. A note's text replaces the old one; a deleted
-// note's comment and shape go.
+// spliced as text, as core/refs does: it need not be well formed. A note's text replaces the old one in the old one's
+// runs' looks; a deleted note's comment and shape go.
 import { columnLetters, type PartName } from "@agentic-office/types";
 import { relType, type PartPlan } from "../deck-write/parts.ts";
 import { nextPartName, XML_DECLARATION } from "../opc/edits.ts";
@@ -40,8 +40,50 @@ export interface NoteWrite {
 }
 
 const refOf = (n: NoteWrite): string => `${columnLetters(n.col)}${n.row}`;
-const commentXml = (p: string, n: NoteWrite, author: number | string): string =>
-  `<${p}comment ref="${refOf(n)}" authorId="${author}"><${p}text><${p}t xml:space="preserve">${escapeText(n.text ?? "")}</${p}t></${p}text></${p}comment>`;
+
+/** A run of a comment's text: its <rPr> as the part holds it, "" when it has none, and its words. */
+interface Run {
+  readonly rPr: string;
+  readonly text: string;
+}
+
+/** The runs of a comment's <text>; none where it holds its words bare. */
+function runsOf(t: XmlTokens, comment: number): Run[] {
+  const text = childNamed(t, comment, "text");
+  if (text === undefined) return [];
+  return childrenNamed(t, text, "r").map((r) => {
+    const pr = childNamed(t, r, "rPr");
+    const words = childNamed(t, r, "t");
+    const range = pr === undefined ? null : elementRange(t, pr);
+    return {
+      rPr: range === null ? "" : t.source.slice(range.from, range.to),
+      text: words === undefined ? "" : textContent(t, words),
+    };
+  });
+}
+
+/**
+ * A comment's words in the looks of the runs it held: the first run's look on the words they start with where those
+ * are the first run's, as the bold name Excel writes over a note is, and the last run's on the rest, so a rewritten
+ * note keeps its font. With no runs, the words bare, as Excel draws a note's own font.
+ */
+function bodyXml(p: string, text: string, runs: readonly Run[]): string {
+  const bare = (s: string): string => `<${p}t xml:space="preserve">${escapeText(s)}</${p}t>`;
+  const [first, last] = [runs[0], runs.at(-1)];
+  if (first === undefined || last === undefined || text === "") return bare(text);
+  const run = (rPr: string, s: string): string => `<${p}r>${rPr}${bare(s)}</${p}r>`;
+  const head = runs.length > 1 && first.text !== "" && text.startsWith(first.text) ? first.text : "";
+  const rest = text.slice(head.length);
+  return `${head === "" ? "" : run(first.rPr, head)}${rest === "" ? "" : run(last.rPr, rest)}`;
+}
+
+const commentXml = (
+  p: string,
+  n: NoteWrite,
+  author: number | string,
+  runs: readonly Run[] = [],
+): string =>
+  `<${p}comment ref="${refOf(n)}" authorId="${author}"><${p}text>${bodyXml(p, n.text ?? "", runs)}</${p}text></${p}comment>`;
 
 function shapeXml(id: number, n: NoteWrite): string {
   const [r0, c0] = [n.row - 1, n.col - 1];
@@ -136,7 +178,10 @@ function commentsSplices(
         part,
         w.text === null
           ? removal(t, el)
-          : { ...elementRange(t, el), text: commentXml(p, w, authorIdOf(t, el, id)) },
+          : {
+              ...elementRange(t, el),
+              text: commentXml(p, w, authorIdOf(t, el, id), runsOf(t, el)),
+            },
       );
     else if (w.text !== null) fresh.push(commentXml(p, w, id));
   }
