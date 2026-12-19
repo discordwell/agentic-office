@@ -6,12 +6,15 @@ import type { Content, Slip } from "./line.ts";
 
 /** The words a new table's line takes besides a table style's name, its widths and its rows' height (table-line.ts). */
 export const TABLE_LOOKS = [
-  "no lines",
   "fixed columns",
+  "no lines",
   "header row",
   "no header row",
   "kept on one page",
 ] as const;
+
+/** Every look word a table's line takes, as a refusal lists them (table-line.ts, ao/refusal.ts). */
+export const TABLE_TAKES: readonly string[] = ["widths N pt, N pt", ...TABLE_LOOKS, "rows 143.5 mm"];
 
 /** A word of a new table's look: one of TABLE_LOOKS, widths N pt, N pt, or rows 143.5 mm, every row's height. */
 export const isTableLook = (w: string): boolean =>

@@ -6,7 +6,7 @@
 // rows under it with where its rows go.
 import type { NewBlock } from "@agentic-office/types";
 import { heightOf, isFaceWord, widthsOf } from "@agentic-office/contracts/marks";
-import { isTableLook, TABLE_LOOKS } from "../parse/table-words.ts";
+import { isTableLook, TABLE_LOOKS, TABLE_TAKES } from "../parse/table-words.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { Collect } from "./collect.ts";
 import { problem, tableShape } from "./problems.ts";
@@ -14,8 +14,8 @@ import type { Entry } from "./seq.ts";
 
 /** A count a table's line shows, as "2 columns", "3 rows" or "3 rows × 2 columns". */
 const COUNT = /^\d+ (?:rows? × \d+ columns?|rows?|columns?)$/u;
-const [NO_LINES, FIXED, HEADER, NO_HEADER, KEPT] = TABLE_LOOKS;
-const TAKES = `a table style's name, as [Table Grid], and widths N pt, N pt · ${FIXED} · ${NO_LINES} · ${HEADER} · ${NO_HEADER} · ${KEPT} · rows 143.5 mm, joined by " · "`;
+const [FIXED, NO_LINES, HEADER, NO_HEADER, KEPT] = TABLE_LOOKS;
+const TAKES = `a table style's name, as [Table Grid], and ${TABLE_TAKES.join(" · ")}, joined by " · "`;
 
 type Fields = Pick<NewBlock, "tableStyle" | "lined" | "kept" | "heights">;
 

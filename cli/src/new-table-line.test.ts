@@ -84,6 +84,14 @@ describe("a new table's own line above its new rows", () => {
     expect(table(file)).toMatch(/<w:tblStyle w:val="TableGrid"\/>/u);
   });
 
+  it("refuses a table style the document lacks, naming the other words a table's line takes", async () => {
+    const { out } = await savedNew(["Stalls.", "[Quillet Grid] ⟦table⟧", ...ROWS], false);
+    expect(out.exit).toBe(1);
+    expect(out.text).toContain(
+      "the other words a table's line takes are its look: widths N pt, N pt · fixed columns · header row · no header row · kept on one page · rows 143.5 mm, and on a new table's line no lines",
+    );
+  });
+
   it("refuses a word it does not take, naming the words it takes", async () => {
     const { out } = await savedNew(["Stalls.", "[Arial 10 pt · no lines] ⟦table⟧", ...ROWS], false);
     expect(out.exit).toBe(1);
