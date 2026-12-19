@@ -23,7 +23,7 @@ import { elementRange, escapeAttribute } from "../xml/index.ts";
 import { withBuiltin } from "./first-use.ts";
 import { formattedTable, rowChanges, type FormattedTable } from "./table-breaks.ts";
 import { cellsPlan, unlined } from "./table-cell-looks.ts";
-import { pendingIn, spanOf } from "./table-guard.ts";
+import { pendingIn, ROW_MARKS, spanOf } from "./table-guard.ts";
 import { widthsPlan } from "./table-set-widths.ts";
 import { found, locateTarget, refuse, type Context, type Found } from "./targets.ts";
 
@@ -289,6 +289,7 @@ export function formatTableAt(
     part,
     [...props.map((x) => spanOf(n, x)), ...widths.value.spans, ...cells.spans],
     op.anchor,
+    ROW_MARKS,
   );
   if (stop !== null) return refuse(stop);
   const look = tableProps(c, n, at, op, widths.value.tblW);

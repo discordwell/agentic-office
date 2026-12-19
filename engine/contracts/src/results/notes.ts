@@ -33,8 +33,27 @@ export function refitText(n: Extract<ReceiptNote, { note: "table_refit" }>): str
   return `${n.now > n.was ? "widened" : "narrowed"} with the text, ${pt(n.was)} → ${pt(n.now)}, each column keeping its share`;
 }
 
+type TableLook = Extract<ReceiptNote, { note: "table_look" }>;
+
+/**
+ * What the note says of a new table's first row: as its line asked; a header row of labels; a row like the others, as
+ * in the table it copies; or none, in a table that lays out the document's lines.
+ */
+function headerText(n: TableLook): string {
+  // A header row its line asked for, or asked off, is as the line says, and so are widths.
+  const asked = n.taken?.some((w) => w === "header row" || w === "no header row") === true;
+  const sized = n.taken?.some((w) => w.startsWith("widths ")) === true;
+  if (n.header === undefined) return "";
+  if (asked) return `; its first row is ${n.header ? "a header row, repeated on each page" : "a row like the others"}`;
+  if (n.header)
+    return "; its first row, of plain words as labels are, is a header row, repeated on each page ([no header row] on its line takes it off)";
+  if (n.like !== null)
+    return "; its first row is a row like the others, as that table's first row is ([header row] on its line makes it a header row, repeated on each page)";
+  return `; it lays out lines of the document, as its rows hold moved lines or its cells headings, styled lines, lists or more than one paragraph, so it has no lines and no header row${sized ? "" : ", its columns equal"} (on its line, [Table Grid · header row] makes it a ruled table with a header row)`;
+}
+
 /** "the new table after {x} has table style "Grid Table Light" and...; its cells are "Normal", Arial, 10 pt". */
-function tableLookText(n: Extract<ReceiptNote, { note: "table_look" }>): string {
+function tableLookText(n: TableLook): string {
   const style = n.style === null ? "no table style" : `table style "${n.style}"`;
   const face = n.face === null ? "" : `, ${n.face}`;
   const like = n.like === null ? "" : `, as in table {${n.like}}`;
@@ -42,17 +61,7 @@ function tableLookText(n: Extract<ReceiptNote, { note: "table_look" }>): string 
     n.over === undefined
       ? ""
       : `; its columns' longest words need ${n.over} pt more than the text width, so its widest columns break them`;
-  // A header row its line asked for, or asked off, is as the line says, and so are widths.
-  const asked = n.taken?.some((w) => w === "header row" || w === "no header row") === true;
-  const sized = n.taken?.some((w) => w.startsWith("widths ")) === true;
-  const header =
-    n.header === undefined
-      ? ""
-      : asked
-        ? `; its first row is ${n.header ? "a header row, repeated on each page" : "a row like the others"}`
-        : n.header
-          ? "; its first row, of plain words as labels are, is a header row, repeated on each page ([no header row] on its line takes it off)"
-          : `; it lays out lines of the document, as its rows hold moved lines or its cells headings, styled lines, lists or more than one paragraph, so it has no lines and no header row${sized ? "" : ", its columns equal"} (on its line, [Table Grid · header row] makes it a ruled table with a header row)`;
+  const header = headerText(n);
   const taken =
     n.taken === undefined ? "" : `; it took from its ⟦table⟧ line: ${n.taken.join(" · ")}`;
   const shade = n.shade === undefined ? "" : `; its header row is shaded ${n.shade}`;

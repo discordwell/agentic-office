@@ -19,14 +19,15 @@ export const spanOf = (n: Named, el: number): Span => ({ from: el, to: n.t.pair[
 
 /**
  * The refusal for writing over the elements in `spans`, or null: a pending revision there with a shape the core
- * refuses (unsafe_revision_shape, `duplicate_id` for a repeated id), or one of another author (overlaps_foreign_revision).
- * `anchor`: the block the refusal names.
+ * refuses (unsafe_revision_shape, `duplicate_id` for a repeated id), or one of another author (overlaps_foreign_revision)
+ * of a kind the write does not leave as it was (`beside`). `anchor`: the block the refusal names.
  */
 export function pendingIn(
   c: Context,
   part: PartName,
   spans: readonly Span[],
   anchor: AnchorId,
+  beside: ReadonlySet<RevisionKind> = new Set(),
 ): RefusalReason | null {
   const inside = (el: number): boolean => spans.some((s) => s.from <= el && el <= s.to);
   let foreign: PendingChange | null = null;
@@ -36,7 +37,7 @@ export function pendingIn(
       return { code: "unsafe_revision_shape", anchor, shape: e.shape, rev: e.key };
     // The author's own pending change from an earlier turn is no other author's: ao runs each command as a turn, and
     // an agent's second save must reach the table its first save made.
-    if (foreign === null && e.author !== c.stamp.author)
+    if (foreign === null && e.author !== c.stamp.author && !beside.has(e.kind))
       foreign = {
         key: e.key,
         kind: e.kind,
@@ -48,6 +49,9 @@ export function pendingIn(
   }
   return foreign === null ? null : { code: "overlaps_foreign_revision", anchor, revision: foreign };
 }
+
+/** A row's own insertion or deletion mark: a change of the row's properties goes beside it in its w:trPr. */
+export const ROW_MARKS: ReadonlySet<RevisionKind> = new Set<RevisionKind>(["row_insertion", "row_deletion"]);
 
 /** What a row deletion leaves as it was inside another author's change: their content, mark, row and cell changes. */
 export const ROW_DELETE_KEEPS: ReadonlySet<RevisionKind> = new Set<RevisionKind>([
