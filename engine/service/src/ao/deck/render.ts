@@ -9,7 +9,7 @@ import type {
   PieceView,
   SlideView,
 } from "@agentic-office/contracts";
-import { aboveZero, boxText, flagText } from "@agentic-office/contracts/deck-view";
+import { aboveZero, boxText, flagText, pastPlaceText } from "@agentic-office/contracts/deck-view";
 import type { ChartLook } from "./chart-look.ts";
 import { AXIS_KEY, EMPTY_POINT, FORMAT_KEY, SIZES_KEY } from "./parse-line.ts";
 
@@ -64,6 +64,7 @@ export function flagLine(f: DeckFlag, pieces: ReadonlyMap<string, PieceView>): s
   if (f.flag === "wide_column")
     return `⚑ column ${f.column}${f.header === "" ? "" : ` ("${f.header}")`} is ${inch(f.w)} in wide for text ${inch(f.text)} in wide, the others about ${inch(f.others)} in`;
   if (f.flag === "departs") return `${flagText(f, pieces, [])} (delete this line to put it back)`;
+  if (f.flag === "past_place") return pastPlaceText(f, " on its line");
   if (f.flag === "title_break") {
     const even =
       f.balanced === null ? "" : `"${f.balanced}" (↵ a line break) gives balanced lines; `;

@@ -229,7 +229,12 @@ export function measureTable(
   const box = target.box.w;
   const sized = marks === null ? fitWidths(measured, box) : compared(measured.natural, box);
   const widths = op.widths ?? sized;
-  const heights = rowHeights(drawn, widths, look.rowH ?? 0, w.ctx.fonts);
+  // Rows as tall as the deck's table's where the table fits its place so; else each as tall as its text needs.
+  const kept = rowHeights(drawn, widths, look.rowH ?? 0, w.ctx.fonts);
+  const heights =
+    look.rowH !== null && kept.reduce((s, h) => s + h, 0) > target.box.h
+      ? rowHeights(drawn, widths, 0, w.ctx.fonts)
+      : kept;
   const least = measured.least.reduce((s, x) => s + x, 0);
   return {
     look,

@@ -1,6 +1,6 @@
 // The faults a reply must answer: each ⚑ overflow, words over or under another piece (the engine's overlap, a drawing's
-// ink, a piece in front, a line more), words or ink past a slide's edge and a placeholder's text set under its body's
-// size, by a key that stays while the fault does, with its size in inches where it has one.
+// ink, a piece in front, a line more), words or ink past a slide's edge, a table past its place and a placeholder's text
+// set under its body's size, by a key that stays while the fault does, with its size in inches where it has one.
 // ao open keeps the file's own; each save's receipt ends with those new since then that the file still has, on every
 // slide, and each it had that is now worse. Every slide is listed, since an earlier save may have left a fault on a
 // slide this one did not change.
@@ -20,6 +20,8 @@ interface Found extends Overlap {
 const PIECE = /^ *(\{([a-z0-9]+)\} .*?) · x [\d.-]+ y /u;
 const OVERFLOW = /^ *⚑ (?:overflows by (\d+\.\d\d) in|may overflow(?: by (\d+\.\d\d) in)?)/u;
 const PAST = /(\d+\.\d\d) in past the (?:left|top|right|bottom) edge/gu;
+/** A table whose foot runs past its placeholder's or the slide's. */
+const PAST_PLACE = /^ *⚑ its foot runs (\d+\.\d\d) in past /u;
 
 /** A piece line's words or ink drawn past an edge (drawn.ts): of a picture with its ink named, the ink's alone. */
 function pastOf(
@@ -77,6 +79,15 @@ function ownOf(text: string): Found[] {
         });
       continue;
     }
+    const placed = PAST_PLACE.exec(l);
+    if (placed !== null && piece !== null)
+      out.push({
+        piece: piece.head,
+        key: `${piece.anchor}>past its place`,
+        text: l.trim(),
+        line: i + 1,
+        size: Number(placed[1]),
+      });
     const o = OVERFLOW.exec(l);
     if (o === null || piece === null) continue;
     const sure = o[1] !== undefined;

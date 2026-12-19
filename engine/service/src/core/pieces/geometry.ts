@@ -1,5 +1,5 @@
 // What a slide's fit and geometry say about each piece: its text body's FitFact, and the flags for overflow,
-// overlap with the piece behind it, a place off the slide, and an empty placeholder. A face drawn with a
+// overlap with the piece behind it, a place off the slide, a table past its place, and an empty placeholder. A face drawn with a
 // substitute makes the fit approximate, and an approximate fit never overflows. A text piece whose chain gives
 // no box has no layout from core/fit; it reads not_computed, "no box".
 import type { DeckFlag, FitFact, FontMetricsSource, FontShown } from "@agentic-office/contracts";
@@ -12,6 +12,7 @@ import { densePieces } from "./dense.ts";
 import { houseFloor } from "./house.ts";
 import { halfEmpty, smallType, titleBreak } from "./look.ts";
 import { hasText } from "./members.ts";
+import { pastPlace } from "./past-place.ts";
 import { sparseBox } from "./sparse.ts";
 import { smallShrink } from "./shrink.ts";
 
@@ -194,6 +195,11 @@ export function slideGeometry(
       };
   }
   lookFlags(deck, slide, fonts, bodies, out);
+  for (const [i, p] of slide.pieces.entries()) {
+    const drawn = byPath.get(key([i]))?.box;
+    const past = p.table === null || drawn === undefined ? null : pastPlace(deck, slide, [i], p, drawn, fonts);
+    if (past !== null) out.get(key([i]))?.flags.push(past);
+  }
   for (const s of fit.offSlide) {
     const g = out.get(key(s.path));
     const far = [...s.sides].sort((x, y) => y.by - x.by)[0];

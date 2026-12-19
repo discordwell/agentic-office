@@ -14,6 +14,7 @@ import type {
 import { PersonChangeNoteSchema, type PersonChangeNote } from "../projection.ts";
 import { AnchorIdSchema, DraftRevSchema, FileIdSchema, opt } from "../schemas.ts";
 import { LookFlagSchema, type LookFlag } from "./look-flags.ts";
+import { PastPlaceFlagSchema, type PastPlaceFlag } from "./past-place.ts";
 import { ChartViewSchema, type ChartView } from "./chart-view.ts";
 import { FitFactSchema, FontShownSchema, type FitFact, type FontShown } from "./fit.ts";
 import {
@@ -199,6 +200,7 @@ export type DeckFlag =
   | { readonly flag: "stretched"; readonly by: number; readonly wide: boolean }
   /** A stored shrink of `pct` percent that draws the box's smallest words at `pt`, under a reader's floor. */
   | { readonly flag: "shrunk_small"; readonly pct: number; readonly pt: number }
+  | PastPlaceFlag
   | LookFlag;
 /** The END line's facts: complete, or the call that reads the rest. */
 export interface DeckFooter {
@@ -245,6 +247,7 @@ export const DeckFlagSchema: Schema<DeckFlag> = z.union([
       pt: z.number().positive(),
     }),
   ]),
+  PastPlaceFlagSchema,
   LookFlagSchema,
 ]);
 export const ParagraphViewSchema: Schema<ParagraphView> = z.strictObject({

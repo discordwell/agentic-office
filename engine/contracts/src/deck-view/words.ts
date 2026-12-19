@@ -166,7 +166,23 @@ export function flagText(
       return `⚑ stretched ${f.by.toFixed(2)} times ${f.wide ? "wide" : "tall"} against its image`;
     case "shrunk_small":
       return `⚑ shrunk to ${f.pct}%, so its smallest words are drawn at ${f.pt} pt: deck.style match draws it at full size`;
+    case "past_place":
+      return pastPlaceText(f);
   }
+}
+
+/**
+ * A table past its place, and what keeps it inside: a text size, its last rows on another slide, or both; `size`: where
+ * the size is written, after it.
+ */
+export function pastPlaceText(f: Extract<DeckFlag, { flag: "past_place" }>, size = ""): string {
+  const ways = [
+    ...(f.pt === null ? [] : [`\`text ${f.pt} pt\`${size}`]),
+    ...(f.rows === null ? [] : [`its last ${plural(f.rows, "row")} on another slide`]),
+  ];
+  const keeps =
+    ways.length === 0 ? "fewer words in its cells, or half its rows on another slide" : ways.join(", or ");
+  return `⚑ its foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "its placeholder's"}, at y ${inch(f.foot)} in: ${keeps}, keeps it inside`;
 }
 
 /** A value axis that starts above zero, the start of its flag's words for the tools and the folder alike. */
