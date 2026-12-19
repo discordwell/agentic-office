@@ -5,7 +5,7 @@
 import type { PendingChange, ProjectedComment, TextBlock } from "@agentic-office/contracts";
 import { pendingLine } from "@agentic-office/contracts/view";
 import type { FolderLine, LineAt } from "@agentic-office/contracts/folder";
-import type { AnchorId, DocOp } from "@agentic-office/types";
+import type { AnchorId, DocOp, RevisionKey } from "@agentic-office/types";
 import { readAttach, type AttachFact } from "../parse/attach.ts";
 import { listedUnder } from "../render/attach.ts";
 import { matchText } from "@agentic-office/contracts/marks";
@@ -16,6 +16,7 @@ import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
 import { problem, type Refusal } from "./problems.ts";
 import { rejectTouch } from "./reject-edit.ts";
+import { quotesRejected } from "./rejected-words.ts";
 import type { Entry, Seq } from "./seq.ts";
 import { struckTarget } from "./struck.ts";
 
@@ -122,7 +123,8 @@ function turned(view: BaseView, line: AttachLine, base: AttachEntry, nth: number
 
 /**
  * A new comment on `quote`: on the anchored line above it, on the row's cell paragraph that holds the words, or on
- * words a deletion strikes (struck.ts). `kept`: the base anchors the agent's lines keep.
+ * words a deletion strikes (struck.ts). `kept`: the base anchors the agent's lines keep. `rejected`: the keys of the
+ * changes this save rejects, whose insertions' words take no comment (rejected-words.ts).
  */
 function newComment(
   view: BaseView,
@@ -130,6 +132,7 @@ function newComment(
   owner: AnchorId | null,
   quote: string,
   text: string,
+  rejected: ReadonlySet<RevisionKey>,
   now?: FolderLine,
   parts?: Parts,
 ): Asked {
@@ -141,6 +144,8 @@ function newComment(
       "add_comment",
       `A comment quotes words of the line just above it, and that line does not hold "${quote}", or is a row of a new table, which takes a comment once a save has made the table: save, then add the comment under its row.`,
     );
+  const out = "text" in held.block ? quotesRejected(held.block, rejected, quote, expect) : null;
+  if (out !== null) return cannotBuild("add_comment", out);
   const entry = view.entries.get(owner);
   const struck = entry === undefined ? null : struckTarget(view, kept, entry, now, quote, expect);
   if (struck?.k === "refused") return cannotBuild("add_comment", struck.said);
@@ -200,12 +205,13 @@ function written(
   kept: ReadonlySet<string>,
   line: AttachLine,
   base: readonly AttachEntry[],
+  rejected: ReadonlySet<RevisionKey>,
   now?: FolderLine,
   parts?: Parts,
 ): Asked {
   const fact = readAttach(line.raw);
   if (fact.k === "new_comment")
-    return newComment(view, kept, line.owner, fact.quote, fact.text, now, parts);
+    return newComment(view, kept, line.owner, fact.quote, fact.text, rejected, now, parts);
   if (fact.k === "reply") return newReply(view, base, fact);
   return RESTORED;
 }
@@ -331,6 +337,7 @@ export function diffAttach(
   const owners = new Map(seq.entries.map((e) => [e.base?.anchor ?? "", e] as const));
   const gone: AttachEntry[] = [];
   const seen = new Map<string, number>();
+  const rejected = new Set<RevisionKey>();
   for (const b of base) {
     const same = `${b.owner ?? ""}\u0000${authorless(b.raw)}`;
     const nth = seen.get(same) ?? 0;
@@ -344,6 +351,9 @@ export function diffAttach(
     }
     if (untouched(n.raw, b.raw)) continue;
     const asked = turned(view, n, b, nth);
+    const op = asked.k === "op" ? asked.op : null;
+    if (op?.op === "review_revisions" && op.choice === "reject" && op.select.by === "keys")
+      for (const k of op.select.keys) rejected.add(k);
     if (!rejectBesideEdit(asked, owners.get(b.owner ?? ""), sw, out)) emit(asked, n, b, sw, out);
   }
   for (const n of left) {
@@ -355,7 +365,7 @@ export function diffAttach(
     const parts =
       owner === undefined ? undefined : out.cellParts.get(`${owner.at.file}:${owner.at.line}`);
     const kept = new Set(owners.keys());
-    const asked = written(view, kept, n, base, owner, sw.has("add_comment") ? parts : undefined);
+    const asked = written(view, kept, n, base, rejected, owner, sw.has("add_comment") ? parts : undefined);
     // A document's ↳ line rewritten in no form a save writes, as a replace_all does, is one put-back on its line.
     const k = asked.k === "restored" ? gone.findIndex((b) => b.owner === n.owner) : -1;
     emit(asked, n, k < 0 ? null : (gone.splice(k, 1)[0] ?? null), sw, out);
