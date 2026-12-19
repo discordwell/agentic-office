@@ -56,6 +56,15 @@ function holding(w: DeckWork, u: Unit, loc: BodyLoc, expect: string): Resolved<T
   return ok({ anchor: paragraphAnchor(w.bound, loc, p), loc, p, kind: "paragraph" });
 }
 
+/**
+ * The one paragraph of a piece or cell, under its own anchor where it has one, as a paragraph a save made in an empty
+ * cell does: the op then declares the unit the anchors name. Else the piece or cell stands for it.
+ */
+function only(w: DeckWork, loc: BodyLoc, kind: DeckNodeKind): TextTarget {
+  const anchor = paragraphAnchor(w.bound, loc, 0);
+  return { anchor, loc, p: 0, kind: anchor === loc.holder ? kind : "paragraph" };
+}
+
 export function wrongUnit(
   u: Unit,
   wants: string,
@@ -77,10 +86,8 @@ export function textTarget(w: DeckWork, anchor: AnchorId, expect: string): Resol
   if (!r.ok) return r;
   const u = r.value;
   if (u.kind === "paragraph") return ok({ anchor, loc: u.body, p: u.paragraph, kind: "paragraph" });
-  if (u.kind === "cell") {
-    if (u.body.body.paragraphs.length === 1) return ok({ anchor, loc: u.body, p: 0, kind: "cell" });
-    return holding(w, u, u.body, expect);
-  }
+  if (u.kind === "cell")
+    return u.body.body.paragraphs.length === 1 ? ok(only(w, u.body, "cell")) : holding(w, u, u.body, expect);
   if (u.kind !== "piece" && u.kind !== "member") {
     const tool =
       u.kind === "slide" ? "deck.slides" : u.kind === "bullet_group" ? "deck.bullets" : null;
@@ -93,6 +100,6 @@ export function textTarget(w: DeckWork, anchor: AnchorId, expect: string): Resol
     return no({ code: "read_only_piece", anchor, why: ro.why, capability: ro.capability });
   if (u.body === null)
     return no(wrongUnit(u, WANTS, u.piece.kind === "picture" ? "deck.picture" : null));
-  if (u.body.body.paragraphs.length === 1) return ok({ anchor, loc: u.body, p: 0, kind: u.kind });
+  if (u.body.body.paragraphs.length === 1) return ok(only(w, u.body, u.kind));
   return holding(w, u, u.body, expect);
 }
