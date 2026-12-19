@@ -51,6 +51,7 @@ import {
 import { dateNow } from "@agentic-office/host/sidecar";
 import { filesUnder } from "@agentic-office/host/store";
 import { takenFile, takesIn, type Turned } from "./take.ts";
+import { turnedAgain, turnedBeside } from "./turned-beside.ts";
 import { versionWritten } from "./versions.ts";
 import { isScratch, scratchOut, withScratchNote, workingLine } from "./working.ts";
 
@@ -319,12 +320,18 @@ export function closedAfter(file: string, s: Said): Said {
 
 /**
  * The folder's save. Where a host supplies citations, the save reads the body without the markers the agent wrote,
- * and each marker's words then get their citation in the draft the turn's close commits.
+ * and each marker's words then get their citation in the draft the turn's close commits. `over`: files it reads in
+ * place of the folder's, the turned ↳ lines it holds as the base has them (turned-beside.ts).
  */
-async function folderSaved(t: Turn, now: ReadonlyMap<string, string>, call: CallId) {
+async function folderSaved(
+  t: Turn,
+  now: ReadonlyMap<string, string>,
+  call: CallId,
+  over: ReadonlyMap<string, string>,
+) {
   const cites = aoHost().citations();
-  const read = cites === null ? null : citesIn(t.base, now);
-  if (read !== null) t.store.over(read.texts);
+  const read = cites === null ? null : citesIn(t.base, new Map([...now, ...over]));
+  if (read !== null || over.size > 0) t.store.over(new Map([...over, ...(read?.texts ?? [])]));
   let result;
   try {
     result = await t.folder.save({ outcome: "edited" }, call);
@@ -413,12 +420,19 @@ async function saved(
   const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
   const asks = takesIn(t.base, now, (path) => t.store.mayChange(path));
   if (asks !== null) return tookSaved(file, t, asks, withAsked(host, asked).author);
+  const beside = turnedBeside(t.base, now, (path) => t.store.mayChange(path));
+  if (beside.refused.length > 0) {
+    await t.close();
+    const not = `Not saved: nothing was written to ${p.name}, and your files are as you left them.`;
+    return said(1, not, ...beside.refused.map((r) => `- ${r}`));
+  }
   const lines = changedLines(t.base, now);
   if (lines > LONG_SAVE_LINES)
     progress(
       `Saving ${lines} changed lines into ${p.name}: a save this large can take a few minutes; its receipt follows.`,
     );
-  const { result, cited, kept } = await folderSaved(t, now, `ao-save-${host.turns + 1}` as CallId);
+  const call = `ao-save-${host.turns + 1}` as CallId;
+  const { result, cited, kept } = await folderSaved(t, now, call, beside.over);
   const [report] = t.folder.reports();
   // A partial save's file is written as its turn closes, so the version it wrote is known only after.
   const closed = await t.close([before]);
@@ -478,7 +492,9 @@ async function saved(
   const written = [...new Set([...laid.written, ...(counted.laid?.written ?? [])])].sort();
   const lost = [...laid.lost, ...(counted.laid?.lost ?? [])];
   const ending = after === before ? [] : await shortLastPage(p, t.base, env, limit);
+  const turned = turnedAgain(p.folder, beside.held);
   const ok =
+    turned.length === 0 &&
     unchecked.length === 0 &&
     kept.length === 0 &&
     cited.every((c) => c.k === "cited") &&
@@ -486,6 +502,7 @@ async function saved(
   return said(
     ok ? 0 : 1,
     receipt,
+    ...turned,
     ...(line === null ? [] : [line]),
     ...(counted.line === null ? [] : [counted.line]),
     ...lostLines(lost),

@@ -4,7 +4,8 @@
 // (core/bring/take.ts); and another author's pending change's "pending" into "comment", so that it becomes their
 // comment saying it, the change rejected (core/bring/leave.ts), as a clash is left for the person to decide. The core's
 // save writes every change of a save under one stamp, its author's; these are written beside it (verbs.ts tookSaved).
-// Turned beside other edits, such a line is held (folder/docx/diff/attach.ts).
+// Turned beside other edits, such a line is held (folder/docx/diff/attach.ts; beside an edit of its own line,
+// turned-beside.ts).
 import { readFileSync } from "node:fs";
 import {
   DEFAULT_LIMITS,
@@ -48,6 +49,18 @@ function turnedLine(was: string, now: string): TakeAsk | LeaveAsk | null {
   const w = WORDS.exec(a[2] ?? "");
   if (w === null) return null;
   return { author: w[1] ?? "", text: w[2] ?? "", mode: b[2] === "accept" ? "accept" : "pending" };
+}
+
+/** The line a turned ↳ line was before the agent turned it; null for a line that is not one turned. */
+export function unturned(now: string): string | null {
+  const b = TURNED.exec(now);
+  const was =
+    b !== null
+      ? `${b[1] ?? ""}comment ${b[3] ?? ""}`
+      : PENDING.exec(now)?.[2] === "comment"
+        ? now.replace("↳ comment ", "↳ pending ")
+        : null;
+  return was !== null && turnedLine(was, now) !== null ? was : null;
 }
 
 /** The ↳ lines the folder's edits turn, when that is all its edits do; else null. `mine`: the agent's files. */
