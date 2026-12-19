@@ -27,6 +27,12 @@ const a1 = (a: Area): string => formatA1(a, null);
 export const ruleText = (r: Omit<RuleLine, "line" | "sheet">): string =>
   `${r.kind} ${r.areas.map(a1).join(" ")}: ${r.words}`;
 
+/** The cells a list's formula1 reads when it is a defined name, as the name holds them; else undefined. */
+const namedCells = (model: WorkbookModel, formula: string): string | undefined =>
+  model.names.find(
+    (n) => n.builtin === null && n.name.toLowerCase() === formula.replace(/^=/u, "").toLowerCase(),
+  )?.formula;
+
 /** The sheet's rules as format.md shows them; x14 rules, which a save does not write, are left to the sheet's facts. */
 export function sheetRules(model: WorkbookModel, sheet: SheetModel): Omit<RuleLine, "line">[] {
   const of = (kind: RuleKind, areas: readonly Area[], words: string | null) =>
@@ -47,6 +53,7 @@ export function sheetRules(model: WorkbookModel, sheet: SheetModel): Omit<RuleLi
                   formula: v.formula1.replace(/^=/u, ""),
                   typed: v.listValues !== null,
                   choices: listChoices(model, sheet, v),
+                  named: namedCells(model, v.formula1),
                 },
               },
         ),

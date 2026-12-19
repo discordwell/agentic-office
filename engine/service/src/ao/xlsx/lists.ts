@@ -4,7 +4,7 @@
 // list that holds a value the list no longer offers.
 import { shownText, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { CellModel, WorkbookModel } from "../../core/sml/index.ts";
-import { formatA1 } from "@agentic-office/types";
+import { formatA1, parseA1 } from "@agentic-office/types";
 import type { SheetEdit } from "./edits.ts";
 
 /** A list rule as the file holds it. */
@@ -14,6 +14,8 @@ export interface ListOf {
   readonly typed: boolean;
   /** The choices its line shows; null when the cells it reads do not read. */
   readonly choices: readonly string[] | null;
+  /** The cells it reads when its formula1 is a defined name, as the name holds them. */
+  readonly named?: string | undefined;
 }
 
 export type ListChange =
@@ -59,11 +61,29 @@ export function listChange(base: ListOf, words: string): ListChange | null {
   if (from === undefined) return typedList(base, text);
   if (!sameRef(from, base.formula)) return { kind: "write", formula: from };
   const choices = text.split(",").map((c) => c.trim());
-  return sameChoices(choices, base.choices) || base.typed
-    ? { kind: "same" }
-    : refused(
-        `its choices are what the cells of ${from} hold: write a new choice in a cell next to them and widen the range in \`(from …)\` to take it, or drop \`(from …)\` to type the choices into the rule`,
-      );
+  if (sameChoices(choices, base.choices) || base.typed) return { kind: "same" };
+  if (base.named !== undefined) return refused(namedList(from, base.named));
+  return refused(
+    `its choices are what the cells of ${from} hold: write a new choice in a cell next to them and widen the range in \`(from …)\` to take it, or drop \`(from …)\` to type the choices into the rule`,
+  );
+}
+
+/**
+ * A list that reads a defined name's cells takes a new choice in one of them; a save writes no name, so a choice past
+ * them needs the cells, one more of them, named in `(from …)` in the name's place.
+ */
+function namedList(name: string, cells: string): string {
+  const bang = cells.lastIndexOf("!");
+  const p = parseA1(cells.slice(bang + 1));
+  const area = p.ok ? p.range : null;
+  const more =
+    area === null
+      ? null
+      : area.left === area.right
+        ? { ...area, bottom: area.bottom + 1 }
+        : { ...area, right: area.right + 1 };
+  const wider = more === null ? "" : `, \`(from ${cells.slice(0, bang + 1)}${formatA1(more, null)})\``;
+  return `its choices are what the cells of the name ${name} hold, ${cells}, and a save changes no name: write a new choice in one of those cells, or name the cells in its place${wider}, to take one past them, or drop \`(from …)\` to type the choices into the rule`;
 }
 
 const sentOf = (c: CellModel) => {
