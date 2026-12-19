@@ -7,7 +7,7 @@
 import { matchText } from "@agentic-office/contracts/marks";
 import { allPieces, type InchBox, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { isDeletion, type Change, type Problem } from "./change.ts";
-import { COMES } from "./new-slide.ts";
+import { COMES } from "./comes.ts";
 
 const meets = (a: InchBox, b: InchBox): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

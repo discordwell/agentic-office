@@ -136,7 +136,9 @@ function layoutFooter(masters: readonly MasterModel[]): { footer?: string } {
 function layoutsOf(deck: DeckModel, masters: readonly MasterModel[], all: boolean) {
   const used = new Map<string, number>();
   for (const s of deck.slides) used.set(s.layout, (used.get(s.layout) ?? 0) + 1);
-  const layouts = masters.flatMap((m) => m.layouts.map((l) => ({ ...l, starter: isStarter(m) })));
+  const layouts = masters.flatMap((m) =>
+    m.layouts.map((l) => ({ ...l, starter: isStarter(m), hf: m.hf })),
+  );
   const names = (ps: readonly PlaceholderModel[]): PlaceholderName[] =>
     ps.filter((p) => !UNFILLED.has(p.type)).map((p) => p.name);
   const list = layouts
@@ -144,12 +146,17 @@ function layoutsOf(deck: DeckModel, masters: readonly MasterModel[], all: boolea
     .map((l) => {
       const use = l.starter ? STARTER_USES[l.name] : undefined;
       const footers = l.placeholders.filter((p) => FOOTERS.has(p.type)).map((p) => p.name);
+      // With no slide of the layout to copy, a new slide gets the footer and number its master's p:hf turns on.
+      const comes = l.placeholders
+        .filter((p) => (p.type === "ftr" && l.hf?.ftr) || (p.type === "sldNum" && l.hf?.sldNum))
+        .map((p) => p.name);
       return {
         name: l.name,
         placeholders: names(l.placeholders),
         slides: used.get(l.part) ?? 0,
         ...(use === undefined ? {} : { use }),
         ...(footers.length === 0 ? {} : { footers }),
+        ...(comes.length === 0 ? {} : { comes }),
       };
     });
   return { layouts: list, otherLayouts: all ? 0 : layouts.length - list.length };

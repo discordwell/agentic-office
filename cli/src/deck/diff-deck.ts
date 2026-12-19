@@ -9,6 +9,7 @@ import { footerSet, propChanges, readOnlyLines, sizeChange, withFooter } from ".
 import { themeChanges } from "./diff-theme.ts";
 import { parasOf, slideChanges, titleIn } from "./diff-slide.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
+import { newSlideGets, shownOn, type InOrder } from "./comes.ts";
 import { newSlide, newToken } from "./new-slide.ts";
 import { anchorsUnder } from "./waits.ts";
 import { copyChange } from "./copy.ts";
@@ -219,6 +220,11 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
   const moves = orderOps(base, now, wasOf);
   changes.push(...moves, ...hides(now, wasOf));
   const added = new Map<string, string>();
+  // Each slide's number, date and footer in the save's order, a new slide's as it gets them once added (comes.ts).
+  const order: InOrder[] = now.map((x) => {
+    const was = x.slide === null ? undefined : baseDocs.get(x.slide.file)?.doc;
+    return { layout: x.slide?.layout ?? null, shows: was === undefined ? null : shownOn(was), added: x.slide === null };
+  });
   now.forEach((x, i) => {
     if (x.slide !== null) return;
     const prev = now[i - 1];
@@ -233,6 +239,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     // was: the copy's own changes then go onto the new slide in the save's second pass (copies.ts).
     const original = of === null ? undefined : baseDocs.get(of.file)?.doc;
     if (of !== null && original !== undefined) {
+      order[i] = { layout: of.layout, shows: shownOn(original), added: true };
       const title = titleIn(original, original, of.title);
       const dup = copyChange(x.file, { anchor: of.anchor, title }, original, x.doc);
       changes.push({
@@ -243,7 +250,10 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       return;
     }
     const from = problems.length;
-    const made = newSlide(x.file, x.doc, base, problems);
+    const layout = x.doc.head?.layout ?? "";
+    const gets = newSlideGets(order, i, layout, base, footer !== null);
+    order[i] = { layout, shows: gets, added: true };
+    const made = newSlide(x.file, x.doc, { ...base, gets }, problems);
     // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add.
     const onIt = [
       ...anchorsUnder(x.doc.pieces),

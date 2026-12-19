@@ -1,0 +1,76 @@
+// A slide's number, date and footer: the placeholders a slide gets as a save adds it, which no line fills. A new slide
+// takes those the nearest slide of its layout shows, before it first; with none, those of its layout its master turns
+// on (the header's `comes`), the footer too once the same save sets deck.md's `footer:`, which turns footers on (the
+// engine's deck-ops/slides/add.ts and look/footer.ts). A save adds none to a slide that stands, whatever its layout.
+import type { SlideDoc } from "@agentic-office/service/ao/deck";
+import { q } from "./change.ts";
+import type { DeckBase } from "./folder.ts";
+
+/** The placeholders every new slide gets as its layout has them, which no line fills. */
+export const COMES: ReadonlySet<string> = new Set(["slide number", "date", "footer"]);
+
+type Layouts = Readonly<Record<string, readonly string[]>>;
+
+/** The base's layouts, and the number, date and footer the new slide gets (null: the base does not say). */
+export type Placing = Pick<DeckBase, "layouts" | "footers"> & { readonly gets: ReadonlySet<string> | null };
+
+/** A slide of the deck in the save's order: its layout, the number, date and footer it shows, and whether it is new. */
+export interface InOrder {
+  readonly layout: string | null;
+  readonly shows: ReadonlySet<string> | null;
+  readonly added: boolean;
+}
+
+/** The number, date and footer a slide's file shows. */
+export const shownOn = (doc: SlideDoc): Set<string> =>
+  new Set(doc.pieces.flatMap((p) => [p.label.split(" · ")[0] ?? ""]).filter((n) => COMES.has(n)));
+
+/**
+ * The number, date and footer the new slide at `i` of `order` gets on `layout`, by the base's `comes`; null where a
+ * folder an older ao laid out does not say. `footer` is whether the save sets deck.md's footer.
+ */
+export function newSlideGets(
+  order: readonly InOrder[],
+  i: number,
+  layout: string,
+  base: Pick<DeckBase, "comes" | "footers">,
+  footer: boolean,
+): ReadonlySet<string> | null {
+  // The slides after it that stand when it is added: the new ones after it are added later.
+  const beside = [...order.slice(0, i).reverse(), ...order.slice(i + 1).filter((x) => !x.added)];
+  const near = beside.find((x) => x.layout === layout);
+  if (near !== undefined) return near.shows;
+  if (base.comes === null) return null;
+  const set = new Set(base.comes[layout] ?? []);
+  if (footer && (base.footers[layout] ?? []).includes("footer")) set.add("footer");
+  return set;
+}
+
+const COMES_WITH =
+  "the slide's number, date and footer come with the slide, as its layout places them (the footer's words are deck.md's `footer:`): leave this line out, and once the slide is saved its own line moves one";
+
+/** A line of a placeholder the layout has none of, with the layout's own. */
+const noneOn = (name: string, layout: string, layouts: Layouts): string =>
+  `${q(name)} is no placeholder of the layout "${layout}", whose placeholders are ${(layouts[layout] ?? []).join(", ")}`;
+
+/** Why a new slide's line of its number, date or footer is not written: whether the slide gets one, and why not. */
+export function comesWhy(name: string, layout: string, base: Placing): string {
+  const places = (base.footers[layout] ?? []).includes(name);
+  if (base.gets === null ? places : base.gets.has(name)) return COMES_WITH;
+  if (!places) return `${noneOn(name, layout, base.layouts)}: leave this line out`;
+  return `a new slide of the layout "${layout}" gets no ${name} here: it takes its number, date and footer from the nearest slide of that layout, or with none as the deck's master turns them on, and neither gives a ${name}: leave this line out`;
+}
+
+/** Why a slide that stands takes no number, date or footer a line names. */
+export const STANDS =
+  "a save adds no number, date or footer to a slide that stands, whatever its layout: leave this line out";
+
+/**
+ * Why the number, date or footer line of a slide whose head names a new layout that places none is not written: the
+ * slide's own goes with the layout it leaves, as the save writes the new one, and no layout brings it back; with none
+ * of its own, none comes.
+ */
+export function relaidWhy(name: string, layout: string, layouts: Layouts, own: boolean): string {
+  if (!own) return STANDS;
+  return `${noneOn(name, layout, layouts)}, so the slide's own goes with the layout it leaves, and a save adds none: leave this line out`;
+}

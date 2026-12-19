@@ -6,7 +6,7 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks } from "./blocks.ts";
 import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
-import { COMES, comesWhy } from "./new-slide.ts";
+import { COMES, relaidWhy, STANDS } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
 import { boxesMade, placeholderMade } from "./placeholders.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
@@ -141,10 +141,12 @@ function emptySlot(base: SlideDoc, label: string): PieceNode | undefined {
  * A new line `title: words` on a slide that stays: the words of the slide's empty placeholder of that name, as a new
  * slide's line gives them; on a slide that keeps its layout and lacks that placeholder, the placeholder made with them
  * (placeholders.ts). When the head line's new layout has one, the relayout adds it empty, so the next save writes it.
+ * `base` holds the base's pieces the file still names; `whole`, all of them.
  */
 function placeholderFill(
   c: SlideCtx,
   base: SlideDoc,
+  whole: SlideDoc,
   now: SlideDoc,
   p: PieceNode,
   going: ReadonlySet<string>,
@@ -163,10 +165,11 @@ function placeholderFill(
     if (typeof made === "string") problems.push({ at, why: made });
     return made === null || typeof made === "string" ? [] : [made];
   }
-  // A slide's own number, date or footer comes with its layout (placeholders.ts comesBack): one the new layout places
-  // none of is named with the layouts that do.
+  // A slide's own number, date or footer stays under a layout that places one (placeholders.ts comesBack) and goes
+  // with a layout the new one places none of; a save adds none the slide does not have.
   if (relaid && COMES.has(p.label) && !(c.footers[to ?? ""] ?? []).includes(p.label)) {
-    problems.push({ at, why: comesWhy(p.label, to ?? "", c.layouts, c.footers) });
+    const own = whole.pieces.some((x) => x.label.split(" · ")[0] === p.label);
+    problems.push({ at, why: relaidWhy(p.label, to ?? "", c.layouts, own) });
     return [];
   }
   if (slot?.anchor == null || texts.length === 0) {
@@ -175,7 +178,9 @@ function placeholderFill(
       at,
       why: later
         ? `the slide's new layout "${to ?? ""}" adds an empty ${p.label} placeholder once this save writes it: save again and this line fills it`
-        : `this slide has no empty ${p.label} placeholder to take the words: write them on the line of the piece that holds them, change the slide's layout on its head line, or write a text box`,
+        : COMES.has(p.label)
+          ? STANDS
+          : `this slide has no empty ${p.label} placeholder to take the words: write them on the line of the piece that holds them, change the slide's layout on its head line, or write a text box`,
     });
     return [];
   }
@@ -259,7 +264,7 @@ export function slideChanges(
     ...heldBack(c.file, base, deletions(c, base, problems), refused, problems),
     ...notesChanges(c, base, now, problems),
     ...boxes.changes,
-    ...named.flatMap((p) => placeholderFill(c, kept, mine, p, boxes.done, problems)),
+    ...named.flatMap((p) => placeholderFill(c, kept, whole, mine, p, boxes.done, problems)),
     ...blocks,
     ...readingOrder(c, base, now),
     ...relayout(c, base, now, problems),

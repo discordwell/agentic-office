@@ -34,7 +34,8 @@ export interface DeckHeader {
   }[];
   /**
    * use: what a starter's layout is for; absent on any other deck's. footers: its slide number, date and footer
-   * placeholders, which a new slide of it takes as it places them and no line fills; absent for none.
+   * placeholders, which no line fills; absent for none. comes: those of them a new slide of it gets where no slide of
+   * the layout is there to copy, those its master's p:hf turns on (never a date); absent for none.
    */
   readonly layouts: readonly {
     readonly name: string;
@@ -42,6 +43,7 @@ export interface DeckHeader {
     readonly slides: number;
     readonly use?: string;
     readonly footers?: readonly PlaceholderName[];
+    readonly comes?: readonly PlaceholderName[];
   }[];
   readonly otherLayouts: number;
   /** from and to null: a section that holds no slides. */
@@ -118,6 +120,7 @@ export const DeckHeaderSchema: Schema<DeckHeader> = z.strictObject({
       slides: n,
       use: opt(z.string()),
       footers: opt(z.array(PlaceholderNameSchema)),
+      comes: opt(z.array(PlaceholderNameSchema)),
     }),
   ),
   otherLayouts: n,
