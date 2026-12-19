@@ -160,7 +160,20 @@ function slidesNow(base: DeckBase, files: ReadonlyMap<string, string>, problems:
   const seen = new Set<string>();
   const out: Now[] = [];
   for (const file of [...files.keys()].filter((f) => f.startsWith("slides/")).sort()) {
-    const doc = parseSlide(files.get(file) ?? "", known, base.layouts);
+    const text = files.get(file) ?? "";
+    const was = base.slides.find((s) => s.file === file);
+    // A slide's file emptied but not deleted, as a script that opened it and failed leaves it: the slide stays as it was.
+    if (text.trim() === "" && was !== undefined) {
+      problems.push({
+        at: { file, line: null },
+        why: `the file is empty, so slide {${was.anchor}} stays as it was: to delete the slide, delete its file; else write its lines`,
+      });
+      seen.add(was.anchor);
+      const doc = parseSlide(base.files[file] ?? "", known, base.layouts);
+      out.push({ file, doc, slide: was, copyOf: null });
+      continue;
+    }
+    const doc = parseSlide(text, known, base.layouts);
     const a = doc.head?.anchor ?? null;
     const slide = a === null ? null : (byAnchor.get(a) ?? null);
     if (a !== null && slide === null) {
