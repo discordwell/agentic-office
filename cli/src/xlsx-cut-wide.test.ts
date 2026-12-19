@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
+import { modelOf } from "./xlsx/layout.ts";
 
 afterEach(removeCopies);
 
@@ -21,6 +22,13 @@ function guilds(): XSheet {
   s.line(1, 1, [{ v: "Guild" }, { v: "Hall" }]);
   s.line(2, 1, [{ v: "Kettle Menders" }, { v: "Brine Hall" }]);
   return s;
+}
+
+/** The width of column A of the saved file's sheet. */
+function widthOfA(file: string): number | null | undefined {
+  const m = modelOf(new Uint8Array(readFileSync(file)));
+  if (typeof m === "string") throw new Error(m);
+  return m.model.sheets[0]?.cols.get(1)?.size;
 }
 
 /** The workbook opened, A3 written with `text` and B3 beside it, saved: the receipt. */
@@ -43,10 +51,14 @@ describe("a text cut off that a width past the save's own widest shows whole", (
       wrap: false,
     });
     const looks = join(`${file}.ao`, "format.md");
-    writeFileSync(looks, readFileSync(looks, "utf8").replace("widths: A 66 · B 20", `widths: A ${width} · B 20`));
+    const shown = readFileSync(looks, "utf8");
+    expect(shown).toContain("\nwidths: A 66 · B 20\n");
+    writeFileSync(looks, shown.replace("widths: A 66 · B 20", `widths: A ${width} · B 20`));
     const again = await runAo(["save", file], NO_RENDERER);
     expect(again.exit).toBe(0);
+    expect(again.text).toContain("format.md line");
     expect(again.text).not.toContain("cut off");
+    expect(widthOfA(file)).toBe(width);
   });
 
   it("is told to wrap when it is wider than Excel's widest column", async () => {
