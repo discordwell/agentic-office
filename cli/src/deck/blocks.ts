@@ -206,24 +206,29 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
     const widths = set === undefined ? {} : { widths: set.split(", ").map(Number) };
     const size = sizeOf(c, p, problems);
     if (size === null) return [];
+    // A table given a box is made alone, so the receipt can say the height it took.
+    const makes = box === null ? {} : { makes: pieceKey(c.file, p.line) };
     return [
-      change(
-        at,
-        `a table of ${rows.length} rows added${size.size === undefined ? "" : ` at ${size.size} pt`}`,
-        "deck.table",
-        {
-          add: c.slide,
-          rows,
-          header,
-          ...(box === null ? {} : { at: box }),
-          ...widths,
-          ...size,
-          ...alt,
-        },
-        [c.slide],
-        c.slide,
-        c.after,
-      ),
+      {
+        ...change(
+          at,
+          `a table of ${rows.length} rows added${size.size === undefined ? "" : ` at ${size.size} pt`}`,
+          "deck.table",
+          {
+            add: c.slide,
+            rows,
+            header,
+            ...(box === null ? {} : { at: box }),
+            ...widths,
+            ...size,
+            ...alt,
+          },
+          [c.slide],
+          c.slide,
+          c.after,
+        ),
+        ...makes,
+      },
     ];
   }
   if (p.kind === "chart") return newChart(c, at, p, box, problems);

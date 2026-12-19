@@ -1,6 +1,7 @@
 // A new table's rows: the height of the deck's own table's rows where the table fits its placeholder at it, else the
 // height their text needs. A table whose foot still runs past its placeholder is flagged with what keeps it inside,
 // a text size or its last rows on another slide, and is a fault the receipt names until one of them is written.
+// A new table given a box whose height its rows do not take is said in the receipt at the height it took, and why.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -121,5 +122,31 @@ describe("a new table taller than its placeholder at its text's height", () => {
         .slice(at + 1)
         .some((l) => / content · table 17 × 3: ⚑ its foot runs \d+\.\d\d in past its placeholder's/u.test(l)),
     ).toBe(true);
+  });
+});
+
+describe("a new table written with a box its rows do not fill as asked", () => {
+  const boxed = (rows: number): string =>
+    [
+      '# slide · layout "Title Only"',
+      "title: Supers by hive",
+      "table · x 0.60 y 1.80 w 8.00 h 3.70",
+      "  | Hive | Supers |",
+      ...Array.from({ length: rows }, (_, i) => `  | Hive ${i + 1} | ${i + 2} |`),
+      "text box · x 0.60 y 5.60 w 8.00 h 0.50: Smoked and checked before the frost.",
+      "",
+    ].join("\n");
+
+  it.each([
+    ["nine rows", 9, "its rows need that for their text"],
+    ["one row", 1, "its rows take their text's height"],
+  ])("with %s under its header is said in the receipt at the height it took, and why", async (_, rows, why) => {
+    const { file, saved } = await deckOf(boxed(rows));
+    const said = `: a table of ${rows + 1} rows added, h (\\d+\\.\\d\\d), not the h 3\\.70 asked: (.*)$`;
+    const line = new RegExp(said, "mu").exec(saved);
+    const folder = /^\{[a-z0-9]+\} table \d+ × 2 · x [\d.]+ y [\d.]+ w [\d.]+ h ([\d.]+) · /mu.exec(
+      readFileSync(slidePath(file, 2), "utf8"),
+    );
+    expect({ h: line?.[1], why: line?.[2] }).toEqual({ h: folder?.[1] ?? "no table line", why });
   });
 });
