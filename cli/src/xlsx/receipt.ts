@@ -329,6 +329,8 @@ export function xlsxReceipt(x: ReceiptInput): string {
   // "As it was" only when the receipt names nothing else the save changed.
   const was =
     none === null && rest.length === 0 ? " Everything else in the file is as it was." : "";
-  const head = `Saved ${x.name}: ${written.length} ${written.length === 1 ? "change" : "changes"} written${refused.length === 0 ? "" : `, ${refused.length} not`}.${was}`;
+  // The looks one format.md line sends in parts, a cell's look copied and words set over it, are one change.
+  const n = new Set(written.map((e) => (e.kind === "look" ? e.from : e))).size;
+  const head = `Saved ${x.name}: ${n} ${n === 1 ? "change" : "changes"} written${refused.length === 0 ? "" : `, ${refused.length} not`}.${was}`;
   return [head, ...(none === null ? [] : [none]), ...writtenLines(written), ...rest].join("\n");
 }

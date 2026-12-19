@@ -7,14 +7,12 @@
 import type { FormatTargetInput } from "@agentic-office/contracts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import type { WorkbookModel } from "../../core/sml/index.ts";
-import type { Problem, SheetEdit } from "./edits.ts";
+import type { From, Problem, SheetEdit } from "./edits.ts";
 import { PLAIN, type LookLine, type LooksLayout } from "./looks.ts";
 import { readRule, ruleEdits, type RuleLine } from "./rules.ts";
-import { shownLooks, type ShownLooks } from "./shown.ts";
+import { SHOWN_ONLY, shownLooks, type ShownLooks } from "./shown.ts";
 
 const PATH = "format.md";
-const SHOWN_ONLY =
-  /^(border|underlined|struck through|size \S+|font .+|indent \d+|align (?!left$|center$|right$)\S+)$/u;
 const HEX = /^[0-9A-Fa-f]{6}$/u;
 
 type Props = { -readonly [K in keyof FormatTargetInput]?: FormatTargetInput[K] };
@@ -228,6 +226,34 @@ function wordsAsProps(
 }
 
 /**
+ * A line's shown words some cells of its range lack, set on those cells with the whole look of a cell whose shown words
+ * are the line's, and the line's other words set over it, the words of that cell's look the line does not state taken
+ * off. None where no cell has those shown words, or the line gives a whole look or a table.
+ */
+function copiedEdits(
+  r: Read,
+  unset: readonly string[],
+  shown: ShownLooks,
+  from: From,
+): Extract<SheetEdit, { kind: "look" }>[] {
+  if (r.words.some((w) => kindOf(w) === "like" || kindOf(w) === "table")) return [];
+  const c = shown.copied(r.sheet, r.range, r.words.filter((w) => SHOWN_ONLY.test(w)));
+  if (c === null) return [];
+  const props: Props = {};
+  for (const w of c.words.filter((x) => !r.words.some((y) => kindOf(y) === kindOf(x))))
+    if (propOf(w, false, props) !== null) return [];
+  for (const w of r.words.filter((x) => !SHOWN_ONLY.test(x))) propOf(w, true, props);
+  const copied = { words: unset, to: c.to, from: c.from };
+  const look = (target: FormatTargetInput) =>
+    ({ kind: "look", sheet: r.sheet, target, from, copied }) as const;
+  const set = Object.keys(props).length > 0;
+  return c.to.flatMap((range) => [
+    look({ range, like: c.from }),
+    ...(set ? [look({ range, ...props })] : []),
+  ]);
+}
+
+/**
  * The words of the file's line for the whole rows, else the whole columns, that hold every cell of `l`'s range: the
  * look its cells read as once their own line is gone. None when no one line holds them all.
  */
@@ -296,9 +322,16 @@ export function looksEdits(
       edits.push({ kind: "look", sheet: r.sheet, target: { range: r.range, like }, from });
       continue;
     }
-    const props = wordsAsProps(r, { added, removed }, shown, problems);
+    // One it adds that some cells lack takes those cells the look of a cell with the line's shown words, every one.
+    const copies = unset.length > 0 ? copiedEdits(r, unset, shown, from) : [];
+    edits.push(...copies);
+    const asked = copies.length === 0 ? added : added.filter((w) => !unset.includes(w));
+    const props = wordsAsProps(r, { added: asked, removed }, shown, problems);
     if (Object.keys(props).length === 0) continue;
-    edits.push({ kind: "look", sheet: r.sheet, target: { range: r.range, ...props }, from });
+    const copied = copies[0]?.copied;
+    const target = { range: r.range, ...props };
+    const more = copied === undefined ? {} : { copied };
+    edits.push({ kind: "look", sheet: r.sheet, target, from, ...more });
   }
   // A look line removed clears its look from the cells no line in the file gives it now, in calls before the rest.
   const clears: SheetEdit[] = [];

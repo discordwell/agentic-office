@@ -21,6 +21,12 @@ const where = (f: From): string => {
 };
 const shortText = (s: string): string => (s.length > 70 ? `${s.slice(0, 67)}…` : s);
 
+/** Ranges by name, the first three and a count of the rest. */
+const cellsNamed = (ranges: readonly string[]): string =>
+  ranges.length <= 3
+    ? ranges.join(", ")
+    : `${ranges.slice(0, 3).join(", ")} and ${ranges.length - 3} ranges more`;
+
 /** One edit as the receipt says it was written. */
 function writtenText(e: SheetEdit): string {
   const f = e.from;
@@ -42,13 +48,16 @@ function writtenText(e: SheetEdit): string {
     }
     case "look": {
       // A format.md line's shown words set through another cell's whole look name that cell.
-      const like = e.target.like;
+      const [like, c] = [e.target.like, e.copied];
       const as =
         like === undefined || f.file !== "format.md" || f.after.includes(`like ${like}`) ? "" : like;
-      return (
-        shortText(f.after === "" ? `${f.before} removed` : f.after) +
-        (as === "" ? "" : `, set as ${as}'s whole look`)
-      );
+      const how =
+        c !== undefined
+          ? `, ${c.words.join(" · ")} on ${cellsNamed(c.to)} copied from ${c.from}`
+          : as === ""
+            ? ""
+            : `, set as ${as}'s whole look`;
+      return shortText(f.after === "" ? `${f.before} removed` : f.after) + how;
     }
     case "tab":
     case "view":

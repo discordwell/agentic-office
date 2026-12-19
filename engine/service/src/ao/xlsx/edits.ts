@@ -101,6 +101,12 @@ export type SheetEdit =
       /** Its range ran past its rows as laid out by the rows the save inserts among them, and names the rows after
        * the insert (new-looks.ts pastRows). */
       readonly past?: true;
+      /** Its line's shown words that the cells `to` lacked, set there with the whole look of `from`, which has them. */
+      readonly copied?: {
+        readonly words: readonly string[];
+        readonly to: readonly string[];
+        readonly from: string;
+      };
     }
   /** One chart line: an add, an edit or a delete of sheet.chart, and its legend and labels laid on the op it parses to. */
   | {
