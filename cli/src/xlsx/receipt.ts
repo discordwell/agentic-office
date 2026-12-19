@@ -30,9 +30,9 @@ import {
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1, parseA1, type XfIndex } from "@agentic-office/types";
-import { UNSOURCED, unsourcedDates } from "../dates-said.ts";
+import { UNSOURCED } from "../dates-said.ts";
 import { chartsOver } from "./charts-over.ts";
-import { bookTexts, writtenWords } from "./dates.ts";
+import { unsourcedLines } from "./dates.ts";
 import { notWritten, writtenLines } from "./lines-written.ts";
 import type { Sent } from "./send.ts";
 
@@ -310,7 +310,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...(errors.length === 0 ? [] : [`Cells that now show an error: ${errors.join("; ")}.`]),
     ...(shows === "" ? [] : [`Cells that showed nothing and now show a value: ${shows}.`]),
     ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
-    ...section(UNSOURCED, unsourcedDates(writtenWords(written), bookTexts(x.before))),
+    ...section(UNSOURCED, unsourcedLines(written, x.before)),
     ...section(
       "Drawn over what the sheet shows, each a fault to clear:",
       chartsOver(x.sent, x.before, x.after),

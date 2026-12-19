@@ -44,6 +44,30 @@ describe("a workbook save", () => {
       dates: ['- Orders!D2: "May 2026"'],
     });
   });
+
+  it("names a run of such dates down a column on one line, with its count, first and last", async () => {
+    const s = new XSheet("Orders");
+    s.line(1, 1, [{ v: "Item" }, { v: "Due" }]);
+    s.line(2, 1, [{ v: "Bolts" }, { v: 46083, s: { numFmt: "yyyy-mm-dd" } }]);
+    const file = bookFile("Orders.xlsx", [s]);
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    const path = join(`${file}.ao`, "sheets", "Orders.md");
+    const rows = ["Nuts", "Pins", "Rivets", "Washers"].map(
+      (item, k) => `${k + 3} | ${item} | 2026-04-0${k + 1}`,
+    );
+    writeFileSync(
+      path,
+      `${readFileSync(path, "utf8").trimEnd()}\n${rows.join("\n")}\nC2: Price agreed in May 2026\n`,
+    );
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect({ exit: saved.exit, dates: datesSaid(saved.text) }).toEqual({
+      exit: 0,
+      dates: [
+        '- Orders!B3:B6: 4 dates, "2026-04-01" to "2026-04-04"',
+        '- Orders!C2: "May 2026"',
+      ],
+    });
+  });
 });
 
 /** One slide whose words give the fair's date, 3 March 2026, with speaker notes. */
