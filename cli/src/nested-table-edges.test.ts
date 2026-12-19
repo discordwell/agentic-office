@@ -10,6 +10,9 @@ import { mainXml } from "./testing/word.ts";
 afterEach(removeCopies);
 
 const words = (xml: string): string => xml.replace(/<[^>]+>/gu, "");
+/** The body's words with its first table in a cell's taken out: the outer rows' and every other table's. */
+const outerWords = (file: string): string =>
+  words(mainXml(file).replace(nestedTables(file)[0] ?? "", "⟦table⟧"));
 /** A line with its anchors as {}, and a table's look words taken out. */
 const shape = (l: string): string =>
   l.replace(/\{[0-9a-z]{6}\}/gu, "{}").replace(/ \[[^\]]*\] ⟦table/u, " ⟦table");
@@ -114,7 +117,7 @@ describe("a table in a cell, wherever it stands", () => {
 
       it("a word changed on its row is saved in it, the outer rows as they were", async () => {
         const file = rota("Rota.docx", s.rows);
-        const outer = words(mainXml(file)).split("Day")[0];
+        const outer = outerWords(file);
         await runAo(["open", file], {});
         editBody(file, (ls) =>
           ls.map((l) => (l.endsWith("| Saturday | Paths | 2 to 4 |") ? l.replace("2 to 4", "2 to 5") : l)),
@@ -124,7 +127,7 @@ describe("a table in a cell, wherever it stands", () => {
         expect(saved.text).toContain('"to 4" → "to 5"');
         const [mine] = nestedTables(file);
         expect(words(mine ?? "")).toContain("SaturdayPaths2 to 5");
-        expect(words(mainXml(file)).split("Day")[0]).toBe(outer);
+        expect(outerWords(file)).toBe(outer);
       });
     });
   }
