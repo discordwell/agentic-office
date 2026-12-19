@@ -183,6 +183,12 @@ const TableOpSchemas = [
   }),
   z.strictObject({
     ...EditTable,
+    edit: z.literal("move_row"),
+    where: z.enum(["before", "after"]),
+    to: AnchorIdSchema,
+  }),
+  z.strictObject({
+    ...EditTable,
     edit: z.literal("size_columns"),
     width: z.nullable(z.union([EmuSchema, z.literal("content")])),
     widths: z.nullable(z.array(EmuSchema).min(1)),

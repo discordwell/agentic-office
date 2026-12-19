@@ -4,7 +4,7 @@ import type { Schema } from "@agentic-office/tools";
 import { opt } from "../schemas.ts";
 import type { Length } from "./deck-inputs.ts";
 
-/** Exactly one verb field per op: add, addRow, addColumn, deleteRow, deleteColumn or table. */
+/** Exactly one verb field per op: add, addRow, addColumn, deleteRow, deleteColumn, moveRow or table. */
 export interface DeckTableInput {
   readonly doc?: string;
   readonly base: number;
@@ -26,6 +26,8 @@ export interface DeckTableInput {
     readonly addColumn?: readonly string[];
     readonly deleteRow?: string;
     readonly deleteColumn?: string;
+    /** A cell of a row to move beside the row of `after` or `before`, its cells as they are. */
+    readonly moveRow?: string;
     readonly table?: string;
     readonly fit?: "content";
     readonly width?: Length;
@@ -54,6 +56,7 @@ export const DeckTableInputSchema: Schema<DeckTableInput> = z.strictObject({
       addColumn: opt(z.array(z.string())),
       deleteRow: opt(z.string()),
       deleteColumn: opt(z.string()),
+      moveRow: opt(z.string()),
       table: opt(z.string()),
       fit: opt(z.literal("content")),
       width: opt(length),

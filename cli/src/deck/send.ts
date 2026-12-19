@@ -48,7 +48,7 @@ const INSTEAD: readonly (readonly [RegExp, string])[] = [
   [/^expected_text_mismatch/u, "the file holds other words there than the folder showed"],
   [
     /through merged table cells/u,
-    "add a row or column before or after the cells a merge spans, not between them; a row or column that holds merged cells stays",
+    "add or move a row or column before or after the cells a merge spans, not between them; a row or column that holds merged cells stays",
   ],
   [
     /^markup_in_text/u,

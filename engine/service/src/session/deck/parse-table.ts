@@ -8,7 +8,7 @@ import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
 
 type Item = DeckTableInput["ops"][number];
 
-const VERBS = ["add", "addRow", "addColumn", "deleteRow", "deleteColumn", "table"] as const;
+const VERBS = ["add", "addRow", "addColumn", "deleteRow", "deleteColumn", "moveRow", "table"] as const;
 
 /** Rows of one width; a short row is refused rather than padded, so no cell lands in the wrong column. */
 export function rowsOf(rows: readonly (readonly string[])[], path: string): void {
@@ -75,14 +75,31 @@ function deleteOp(k: ParseKit, o: Item, i: number, verb: "deleteRow" | "deleteCo
   };
 }
 
-function addLineOp(k: ParseKit, o: Item, i: number, verb: "addRow" | "addColumn"): DeckOp {
+/** The cell an op's row or column goes beside: exactly one of after and before. */
+function besideOf(o: Item, i: number): string {
   const beside = o.after ?? o.before;
   if (beside === undefined || (o.after !== undefined && o.before !== undefined))
     throw issue(
       `ops[${i}]`,
-      "a new row or column needs exactly one of after and before",
+      "a new or moved row or column needs exactly one of after and before",
       '"after" or "before", a cell of the row or column beside it',
     );
+  return beside;
+}
+
+function moveOp(k: ParseKit, o: Item, i: number): DeckOp {
+  return {
+    op: "edit_table",
+    anchor: anchorOf(k, o.moveRow ?? ""),
+    expect: expectOf(o, i),
+    edit: "move_row",
+    where: o.after === undefined ? "before" : "after",
+    to: anchorOf(k, besideOf(o, i)),
+  };
+}
+
+function addLineOp(k: ParseKit, o: Item, i: number, verb: "addRow" | "addColumn"): DeckOp {
+  const beside = besideOf(o, i);
   const cells = o[verb] ?? [];
   if (cells.length === 0) throw issue(`ops[${i}].${verb}`, "no cells", "the new cells' text");
   return {
@@ -178,6 +195,7 @@ function tableOp(k: ParseKit, o: Item, i: number): DeckOp {
   if (verb === "table") return sizeOp(k, o, i);
   if (verb === "add") return addOp(k, o, i);
   if (verb === "deleteRow" || verb === "deleteColumn") return deleteOp(k, o, i, verb);
+  if (verb === "moveRow") return moveOp(k, o, i);
   return addLineOp(k, o, i, verb);
 }
 

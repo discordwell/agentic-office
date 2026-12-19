@@ -1,6 +1,6 @@
 // A table's rows compared with the base: a cell's words (doc.edit), written under its anchor or with none in the place
-// of its row's cell, a row with no anchors (add row), a row gone (delete row), cells more or fewer in every row at the
-// same places (add or delete columns). A row whose cells are another table's is moved here: added with their words, and
+// of its row's cell, a row with no anchors (add row), a row gone (delete row), rows in a new order (move row,
+// row-order.ts), cells more or fewer in every row at the same places (add or delete columns). A row whose cells are another table's is moved here: added with their words, and
 // deleted there once it is (waits.ts). A cell under an anchor the table does not have is named, not written.
 import {
   allPieces,
@@ -11,6 +11,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
+import { rowMoves } from "./row-order.ts";
 
 /** A table cell of the base: its table's anchor and the file it is in. */
 export interface CellBase {
@@ -314,6 +315,8 @@ function rowOps(
       continue;
     out.push(rowDeleted(c, r, cell, cell.anchor));
   }
+  // Rows that stay go to their lines' order before rows are added beside them.
+  out.push(...rowMoves(c, base, now));
   // Rows added after one row go in from the bottom up, so each lands under the row above it.
   const afters: Change[] = [];
   now.forEach((r, k) => {

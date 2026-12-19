@@ -21,7 +21,7 @@ export const DECK_CAPABILITIES: { readonly [K in DeckCapability & Capability]: s
   connector_reroute: "rerouting a connector",
   section_edit: "adding, renaming or deleting sections",
   rotated_resize: "resizing a piece turned by other than a right angle",
-  table_merge: "adding or deleting a row or column through merged table cells",
+  table_merge: "adding, deleting or moving a row or column through merged table cells",
 };
 
 /** What wrong_unit says a unit is, as a read names it. */

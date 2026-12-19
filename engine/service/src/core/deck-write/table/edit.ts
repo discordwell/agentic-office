@@ -17,6 +17,7 @@ import { unitAt, type Unit } from "../units.ts";
 import type { DeckWork } from "../work.ts";
 import { cellXml } from "./cells.ts";
 import * as G from "./grid.ts";
+import { merged, rowMove } from "./move.ts";
 import { asDrawn, gridSized, type Fit, type Sized } from "./fit.ts";
 import { gridOf, type Holder } from "./grid-read.ts";
 import { drawnWith } from "./measure.ts";
@@ -84,11 +85,6 @@ function heldOf(w: DeckWork, u: Holder, index: number, id: OpId): Held | Refusal
   return held;
 }
 
-const merged = (anchor: AnchorId): RefusalReason => ({
-  code: "unsupported_in_v1",
-  capability: "table_merge",
-  anchor,
-});
 const only = (index: number, field: string, why: string): RefusalReason => ({
   code: "invalid_input",
   issues: [
@@ -152,6 +148,7 @@ function rowEdit(
   const g = h.grid;
   const [r] = at;
   const quote = g.rows[r]?.cells[0]?.text ?? "";
+  if (op.edit === "move_row") return rowMove(w, h, op, r, index);
   if (op.edit === "delete_row") {
     const cut = G.rowGoes(g, r);
     if (!cut.ok) return g.rows.length === 1 ? only(index, "deleteRow", cut.why) : merged(op.anchor);
@@ -260,7 +257,7 @@ export function planEditTable(
   const at = G.placeOf(h.grid, u.body.cell ?? [0, 0]);
   if (at === null)
     return { code: "batch_overlap", first: h.index, second: index, anchor: op.anchor };
-  return op.edit === "add_row" || op.edit === "delete_row"
+  return op.edit === "add_row" || op.edit === "delete_row" || op.edit === "move_row"
     ? rowEdit(w, h, op, at, index)
     : columnEdit(w, h, op, at, index);
 }

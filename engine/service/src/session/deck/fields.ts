@@ -78,6 +78,7 @@ export const DECK_FIELDS: FieldTable = {
       "addColumn",
       "deleteRow",
       "deleteColumn",
+      "moveRow",
       "table",
       "fit",
       "width",

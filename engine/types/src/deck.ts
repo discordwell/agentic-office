@@ -143,6 +143,16 @@ export type TableOp =
     }
   | {
       readonly op: "edit_table";
+      /** A cell of the row moved, which keeps its cells as they are. */
+      readonly anchor: AnchorId;
+      readonly expect: string;
+      readonly edit: "move_row";
+      readonly where: "before" | "after";
+      /** A cell of the row it goes beside, of the same table. */
+      readonly to: AnchorId;
+    }
+  | {
+      readonly op: "edit_table";
       /** The table, or any cell of it. */
       readonly anchor: AnchorId;
       /** The cell's text, or the table's label or first words. */
