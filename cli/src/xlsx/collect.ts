@@ -5,6 +5,7 @@ import {
   chartsEdits,
   lateLooks,
   looksEdits,
+  plusFormulas,
   roundedOf,
   sheetEdits,
   usedOf,
@@ -81,11 +82,9 @@ export function collectEdits(
       text: name,
       why: `no sheet ${name}: add its line \`${name}\` to book.md to make it`,
     });
+  const kept = edits.filter((e) => e.kind === "tab" || !orphans.has(e.sheet));
   return {
-    edits: lateLooks(
-      edits.filter((e) => e.kind === "tab" || !orphans.has(e.sheet)),
-      layout.model,
-    ),
+    edits: lateLooks(plusFormulas(layout.model, kept, problems, notes), layout.model),
     problems,
     notes,
   };

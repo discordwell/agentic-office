@@ -28,7 +28,7 @@ import {
 type Axis = Under["axis"];
 
 /** The lines an insert line adds, as its own lines name them: `count` of them after line `after` as laid out. */
-interface Run {
+export interface Run {
   readonly axis: Axis;
   readonly after: number;
   readonly count: number;
@@ -201,19 +201,20 @@ function namesDeleted(r: Omit<Read, "keep">, e: NewCell, t: Ref): NewFormula | n
 /**
  * A formula typed on a line of the lines an insert adds, as the save writes it at `at` once its inserts are made: a
  * reference to those lines by their own numbers or letters names the new lines, every other names lines as laid out.
- * null when it cannot be read.
+ * `run` is a `+ |` line's rows, which no insert line names. null when it cannot be read.
  */
 export function newLineFormula(
   model: WorkbookModel,
   edits: readonly SheetEdit[],
   e: NewCell,
   at: string,
+  run?: Run,
 ): NewFormula | null {
   const moves = movesOf(model, edits);
   const m = moves.get(e.sheet);
-  const own = runsOf(m?.edits ?? []).find(
-    (x) => x.axis === e.under.axis && x.after === e.under.after,
-  );
+  const own =
+    run ??
+    runsOf(m?.edits ?? []).find((x) => x.axis === e.under.axis && x.after === e.under.after);
   const t = tokenizeFormula(e.value.replace(/^=/u, ""));
   if (m === undefined || own === undefined || !t.ok) return null;
   const host = m.sheet.name.toLowerCase();
