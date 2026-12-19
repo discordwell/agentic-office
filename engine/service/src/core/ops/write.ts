@@ -40,7 +40,7 @@ import { withSectPr, writeSectionBreaks } from "./section-breaks.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { ownBy } from "./targets.ts";
 import { writeTableDrops } from "./table-drops.ts";
-import { writeTableFormat, writeTableInsert } from "./table-write.ts";
+import { writeTableFormat, writeTableInsert, writeTableRowsChange } from "./table-write.ts";
 import { writeFormats } from "./write-format.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
 
@@ -278,6 +278,7 @@ function writeEach(
       else if (plan.k === "contents") writeContents(w, wdoc, plan);
       perOp.set(plan.op, [...(perOp.get(plan.op) ?? []), ...w.ids.keys.slice(before)]);
     }
+    for (const plan of plans) if (plan.k === "tablefmt") writeTableRowsChange(w, wdoc, plan, perOp);
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     return { code: "core_fault", guard: "post_write_check", id: `table ${error.message}` };

@@ -25,7 +25,10 @@ export {
 export { rewriteFormattedRun } from "./format-runs.ts";
 export {
   changeProperties,
+  newPropertiesSplice,
+  ownInserted,
   propertyChange,
+  sameProperties,
   type PropertiesName,
   type PropertyWrite,
 } from "./props.ts";

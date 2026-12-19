@@ -122,6 +122,22 @@ export function propertyChange(
   };
 }
 
+/**
+ * Element `el`'s properties `props` as they are, written as a tracked change: Word's change of a row's or a cell's
+ * properties that goes with a change of its table's (ops/table-write.ts). An earlier change of the author's keeps
+ * what it recorded and takes the turn's stamp; another author's is left as it is (foreign_change).
+ */
+export function sameProperties(
+  n: Named,
+  el: number,
+  props: PropertiesName,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): PropertyWrite {
+  const existing = propertiesOf(n, el, props);
+  return changeProperties(n, el, props, existing < 0 ? "" : current(n, existing), ids, stamp);
+}
+
 /** The properties element named `props` of element `el`, or -1. */
 export function propertiesOf(n: Named, el: number, props: PropertiesName): number {
   return children(n, el).find((c) => n.name[c] === props) ?? -1;

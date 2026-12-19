@@ -1,9 +1,10 @@
 // A change of a table's own properties as Word writes it (the w:tblPrChange, a w:trPrChange in every row and a
 // w:tcPrChange in every cell, one author and date) is one pending change to ao, as to Word: ao bring counts it once,
 // and accepting or rejecting it takes the rows' and cells' changes with the table's, rejecting giving back the table,
-// rows and cells as they were, merged cells and a row with no properties before included.
+// rows and cells as they were. So it is for a file Word wrote and for one ao saved tracked, merged cells, a row and a
+// cell with no properties before, and a row whose own change of height was pending included.
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpenDocument } from "@agentic-office/contracts";
 import {
   decideRevisions,
@@ -15,7 +16,7 @@ import {
   revisionsOf,
 } from "@agentic-office/service/core";
 import { runAo } from "./cli.ts";
-import { copied, removeCopies } from "./testing/files.ts";
+import { copied, editBody, removeCopies } from "./testing/files.ts";
 import { tableChanges, tableProps } from "./testing/table-change.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
@@ -23,7 +24,8 @@ afterEach(removeCopies);
 
 const t = (s: string): string => `<w:p><w:r><w:t>${s}</w:t></w:r></w:p>`;
 const LOOK =
-  '<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>';
+  '<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0"' +
+  ' w:noHBand="0" w:noVBand="1"/>';
 const OLD_TABLE = `<w:tblW w:w="0" w:type="auto"/>${LOOK}`;
 const SIDES = '<w:left w:w="400" w:type="dxa"/><w:right w:w="400" w:type="dxa"/>';
 const NEW_TABLE = `<w:tblW w:w="0" w:type="auto"/><w:tblCellMar>${SIDES}</w:tblCellMar>${LOOK}`;
@@ -124,5 +126,50 @@ describe("a table's change of its own properties, in Word's form", () => {
     const accepted = decided(file, "accept");
     expect(accepted).not.toMatch(CHANGES);
     expect(tableProps(accepted)).toEqual(tableProps(mainXml(file)));
+  });
+});
+
+/** The table line's look words with `word` added. */
+const looked =
+  (word: string) =>
+  (ls: string[]): string[] =>
+    ls.map((l) => l.replace(/\] ⟦table\b/u, ` · ${word}] ⟦table`));
+
+describe("a table's change of its own properties, saved by ao tracked", () => {
+  it("is Word's form and one pending change, merged cells and a bare cell included", async () => {
+    const bare = table(false).replace(`<w:tcPr>${tcW(2000)}</w:tcPr>${t("Pruntle")}`, t("Pruntle"));
+    const file = wordFile("Dallowmere.docx", bare);
+    const before = tableProps(mainXml(file));
+    await runAo(["open", file], {});
+    editBody(file, looked("gutter 12 pt"));
+    expect((await runAo(["save", file, "--track"], {})).text).toContain("table set: gutter 12 pt");
+    const changes = tableChanges(mainXml(file));
+    expect(changes).toMatchObject([{ author: "Agent", rows: 3, cells: 8, missing: [] }]);
+    expect(await heldBy(file)).toBe("1 pending change (Agent 1)");
+    const rejected = decided(file, "reject");
+    expect(rejected).not.toMatch(CHANGES);
+    expect(tableProps(rejected)).toEqual(before);
+    const accepted = decided(file, "accept");
+    expect(accepted).not.toMatch(CHANGES);
+    expect(tableProps(accepted)).toEqual(tableProps(mainXml(file)));
+  });
+
+  it("over a row's own pending change of height takes that change into the table's", async () => {
+    const file = wordFile("Dallowmere.docx", table(false));
+    const before = tableProps(mainXml(file));
+    await runAo(["open", file], {});
+    vi.stubEnv("SOURCE_DATE_EPOCH", "1772445600");
+    const taller = (l: string): string =>
+      l.replace(/^(\{\w{6}\}) (\| Skelp \|)/u, "$1 [height 30 pt] $2");
+    editBody(file, (ls) => ls.map(taller));
+    expect((await runAo(["save", file, "--track"], {})).text).toContain("row height");
+    vi.stubEnv("SOURCE_DATE_EPOCH", "1772532000");
+    editBody(file, looked("gutter 12 pt"));
+    expect((await runAo(["save", file, "--track"], {})).text).toContain("table set: gutter 12 pt");
+    expect(tableChanges(mainXml(file))).toMatchObject([{ author: "Agent", missing: [] }]);
+    expect(await heldBy(file)).toBe("1 pending change (Agent 1)");
+    const rejected = decided(file, "reject");
+    expect(rejected).not.toMatch(CHANGES);
+    expect(tableProps(rejected)).toEqual(before);
   });
 });
