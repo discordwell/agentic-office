@@ -1,30 +1,59 @@
-// The words of a table's look the parser reads off a line: a new table's look words, which a [ ] line of them above new
-// rows makes that table's line (file.ts tableHead), and a row's height, its [height …] before the row's first "|".
+// The words of a table's look the parser reads off a line: a table's look words, one list for a new table's line and an
+// old one's (diff/table-line.ts, diff/looks.ts), which a [ ] line of them above rows makes that new table's line
+// (file.ts tableHead), and a row's height, its [height …] before the row's first "|".
 import { gutterOf, HEIGHT_FORMS, heightOf, widthsOf } from "@agentic-office/contracts/marks";
 import type { RowHeight } from "@agentic-office/types";
+import { spacingWord } from "../diff/styles.ts";
 import type { Content, Slip } from "./line.ts";
 
-/** The words a new table's line takes besides a table style's name, its widths and its rows' height (table-line.ts). */
-export const TABLE_LOOKS = [
-  "fixed columns",
-  "no lines",
-  "header row",
-  "no header row",
-  "kept on one page",
-] as const;
+/** The words of a table's look the guide and an old table's line show, besides its widths, rows, gutter and cells. */
+export const TABLE_LOOK = {
+  noLines: "no lines",
+  fixed: "fixed columns",
+  header: "header row",
+  noHeader: "no header row",
+  /** Every row but the last kept with the next. */
+  kept: "kept on one page",
+  /** The row before the last kept with the last alone. */
+  last: "last rows kept",
+  /** No row breaks across a page. */
+  whole: "rows not split",
+} as const;
+const FIXED_WORDS: readonly string[] = Object.values(TABLE_LOOK);
 
-/** Every look word a table's line takes, as a refusal lists them (table-line.ts, ao/refusal.ts). */
-export const TABLE_TAKES: readonly string[] = ["widths N pt, N pt", ...TABLE_LOOKS, "rows 143.5 mm", "gutter 24 pt"];
+/** A table's every cell paragraph's look, as styles.md words a paragraph's: "cells 6 pt after", "cells keep with next". */
+export const CELLS = "cells ";
+/** Every row kept with the next, the last too: the table keeps with the line after it. */
+export const ALL = "cells keep with next";
+export const isCellsWord = (w: string): boolean =>
+  w.startsWith(CELLS) && spacingWord(w.slice(CELLS.length), {});
+
+/** Every look word a table's line takes, as a refusal lists them (diff/table-line.ts, ao/refusal.ts). */
+export const TABLE_TAKES: readonly string[] = [
+  "widths N pt, N pt",
+  TABLE_LOOK.fixed,
+  TABLE_LOOK.noLines,
+  TABLE_LOOK.header,
+  TABLE_LOOK.noHeader,
+  TABLE_LOOK.kept,
+  TABLE_LOOK.last,
+  TABLE_LOOK.whole,
+  "cells N pt after",
+  ALL,
+  "rows 143.5 mm",
+  "gutter 24 pt",
+];
 
 /**
- * A word of a new table's look: one of TABLE_LOOKS, widths N pt, N pt, rows 143.5 mm, every row's height, or gutter N
- * pt, the room between its columns' words.
+ * A word of a table's look: one of TABLE_LOOK, widths N pt, N pt, rows 143.5 mm, every row's height, gutter N pt, the
+ * room between its columns' words, or a cells word.
  */
 export const isTableLook = (w: string): boolean =>
-  (TABLE_LOOKS as readonly string[]).includes(w) ||
+  FIXED_WORDS.includes(w) ||
   widthsOf(w) !== null ||
   heightOf(w, "rows") !== null ||
-  gutterOf(w) !== null;
+  gutterOf(w) !== null ||
+  isCellsWord(w);
 
 /** A row line's [ ] of height words before its first "| ". */
 export const ROW_LEAD: RegExp = /^\[((?:height|rows)\b[^\]]*)\] (?=\| )/u;

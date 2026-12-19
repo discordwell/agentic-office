@@ -3,7 +3,7 @@
 // ao's receipt; each reason the core gives a folder save keeps its whole data.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { pendingLine } from "@agentic-office/contracts/view";
-import { TABLE_LOOKS, TABLE_TAKES } from "../folder/docx/parse/table-words.ts";
+import { TABLE_TAKES } from "../folder/docx/parse/table-words.ts";
 
 type Code = RefusalReason["code"];
 type Of<K extends Code> = Extract<RefusalReason, { readonly code: K }>;
@@ -12,9 +12,8 @@ const words = (text: string): string => text.replaceAll("_", " ");
 const who = (author: string): string => (author === "" ? "no author" : author);
 const LEAVE = "leave the line as it was";
 const PART = `it is in a part of the document a save cannot change here: ${LEAVE}.`;
-/** What else a table's line takes than its style (folder/docx/parse/table-words.ts); "no lines" a new table's alone. */
-const [, NO_LINES] = TABLE_LOOKS;
-const TABLE_WORDS = `Name one of those or a built-in one, as [Table Grid]; the other words a table's line takes are its look: ${TABLE_TAKES.filter((w) => w !== NO_LINES).join(" · ")}, and on a new table's line ${NO_LINES}, joined by " · ".`;
+/** What else a table's line takes than its style (folder/docx/parse/table-words.ts, diff/looks.ts, table-line.ts). */
+const TABLE_WORDS = `Name one of those or a built-in one, as [Table Grid]; the other words a table's line takes are its look: ${TABLE_TAKES.join(" · ")}, joined by " · ".`;
 /** A style name that reads as a font and size, as "Arial 11 bold". */
 const FACE_LIKE = /^(?!heading |toc |list )\S.*\s\d+(?:\.\d+)?(?:\s(?:bold|italic|pt))*$/iu;
 // A save that runs found the file as the folder was laid out from it (else ao save refuses whole), so a paragraph or

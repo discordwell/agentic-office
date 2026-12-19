@@ -96,7 +96,7 @@ export function tableWords(op: SetTable): string {
       : op.breakAcrossPages
         ? "rows may split across pages"
         : "rows not split",
-    op.borders === undefined ? null : `${op.borders} borders`,
+    op.borders === undefined ? null : op.borders === "none" ? "no lines" : `${op.borders} borders`,
     op.headerRow === undefined
       ? null
       : op.headerRow

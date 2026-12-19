@@ -1,9 +1,9 @@
 // One line's own look: styles.md's words written in a line's [ ], read off the line as typed numbers are, and saved
 // as set_paragraph on that paragraph alone, the one write path the typed doc.format takes. A table's line takes a
 // table style, "kept on one page", every row but the last kept with the next, "last rows kept", the row before the last
-// kept with the last alone, "rows not split", "header row", its first row repeated on each page, "rows 143.5 mm", every
-// row's height, and "cells …" words, every cell's paragraph spaced, so a table can be kept whole or end on two rows,
-// and spaced from the text around it.
+// kept with the last alone, "rows not split", "header row", its first row repeated on each page, "no lines", no border
+// whatever its style draws, "rows 143.5 mm", every row's height, and "cells …" words, every cell's paragraph spaced, so
+// a table can be kept whole or end on two rows, and spaced from the text around it (parse/table-words.ts).
 import type { FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, RowHeight, SetParagraph, SetTable } from "@agentic-office/types";
 import {
@@ -13,6 +13,7 @@ import {
   tableWidthOf,
   widthsOf,
 } from "@agentic-office/contracts/marks";
+import { ALL, CELLS, TABLE_LOOK, isTableLook } from "../parse/table-words.ts";
 import { ownLookFields } from "./own-look.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { BaseView } from "./base.ts";
@@ -40,6 +41,8 @@ export interface LineLook {
   readonly header: boolean;
   /** "no header row": the table's first row is a row like the others. */
   readonly unheaded: boolean;
+  /** "no lines": the table draws no border, whatever its style draws. */
+  readonly unlined: boolean;
   /** A table's grid columns' widths in points, as [widths 120 pt, 216 pt]. */
   readonly widths: readonly number[] | null;
   /** A table's whole width, as [width 450 pt] or [width 100%]. */
@@ -52,15 +55,11 @@ export interface LineLook {
   readonly words: readonly string[];
 }
 
-export const KEPT = "kept on one page";
-export const LAST = "last rows kept";
-/** Every row kept with the next, the last too: the table keeps with the line after it. */
-export const ALL = "cells keep with next";
-const WHOLE = "rows not split";
-export const HEADER = "header row";
-const NO_HEADER = "no header row";
-const FIXED = "fixed columns";
-const CELLS = "cells ";
+export { ALL };
+export const KEPT: typeof TABLE_LOOK.kept = TABLE_LOOK.kept;
+export const LAST: typeof TABLE_LOOK.last = TABLE_LOOK.last;
+export const HEADER: typeof TABLE_LOOK.header = TABLE_LOOK.header;
+const { whole: WHOLE, noHeader: NO_HEADER, fixed: FIXED, noLines: NO_LINES } = TABLE_LOOK;
 
 function fieldsOf(w: Written): LookFields | null {
   const out: { -readonly [K in keyof LookFields]: LookFields[K] } = {};
@@ -91,17 +90,8 @@ export function readLook(
   const words: string[] = [];
   const rest = meta.filter((m) => {
     const look = table
-      ? m === KEPT ||
-        m === LAST ||
-        m === WHOLE ||
-        m === HEADER ||
-        m === NO_HEADER ||
-        m === FIXED ||
-        widthsOf(m) !== null ||
-        tableWidthOf(m) !== null ||
-        gutterOf(m) !== null ||
-        heightOf(m, "rows") !== null ||
-        (m.startsWith(CELLS) && spacingWord(m.slice(CELLS.length), cells))
+      ? (isTableLook(m) || tableWidthOf(m) !== null) &&
+        (!m.startsWith(CELLS) || spacingWord(m.slice(CELLS.length), cells))
       : spacingWord(m, own);
     if (table && m === KEPT) kept = true;
     if (look) words.push(m);
@@ -123,6 +113,7 @@ export function readLook(
     whole,
     header,
     unheaded: table && words.includes(NO_HEADER),
+    unlined: table && words.includes(NO_LINES),
     widths,
     width: words.map(tableWidthOf).find((x) => x !== null) ?? null,
     fixed: table && words.includes(FIXED),
@@ -293,6 +284,7 @@ export function lookChange(view: BaseView, e: Entry): FolderChange | null {
       (fresh.style !== null ||
         fresh.whole ||
         header !== null ||
+        fresh.unlined ||
         fresh.widths !== null ||
         fresh.rows !== null)) ||
     Object.keys(laid).length > 0
@@ -302,6 +294,7 @@ export function lookChange(view: BaseView, e: Entry): FolderChange | null {
             anchor: b.anchor,
             ...(fresh === null || fresh.style === null ? {} : { tableStyle: fresh.style }),
             ...(fresh?.whole === true ? { breakAcrossPages: false } : {}),
+            ...(fresh?.unlined === true ? { borders: "none" as const } : {}),
             ...(fresh === null || fresh.rows === null ? {} : { rowHeight: fresh.rows }),
             ...(header === null ? {} : { headerRow: header }),
             ...(fresh === null ? {} : widthsAsked(e, fresh)),

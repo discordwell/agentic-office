@@ -1,12 +1,20 @@
 // A new table's own ⟦table⟧ line, written with no anchor directly above its new rows: its look is the new table's, set
-// in the save that makes it, in the words an old table's line shows: a table style's name, widths in points, fixed
-// columns, header row or no header row, and kept on one page, which a new table that fits one is already; no lines;
-// rows 143.5 mm, the height of every row whose own line gives none; and gutter 24 pt, the room between its columns'
-// words. A count the line carries, as ⟦table · 2 columns⟧, is the save's to write. Any other word is refused with the
-// words it takes, and a ⟦table⟧ line with no new rows under it with where its rows go.
+// in the save that makes it, in the words an old table's line shows (parse/table-words.ts): a table style's name, widths
+// in points, fixed columns, header row or no header row, and kept on one page, which a new table that fits one is
+// already; no lines; rows 143.5 mm, the height of every row whose own line gives none; gutter 24 pt, the room between
+// its columns' words; cells 6 pt after, every cell paragraph's space after, and cells keep with next, every row kept
+// with the next and the last with the line after; and rows not split and last rows kept, which every new table has. A
+// count the line carries, as ⟦table · 2 columns⟧, is the save's to write. Any other word is refused, named, with the
+// words it takes and the line less that word, and a ⟦table⟧ line with no new rows under it with where its rows go.
 import type { NewBlock } from "@agentic-office/types";
-import { gutterOf, heightOf, isFaceWord, widthsOf } from "@agentic-office/contracts/marks";
-import { isTableLook, TABLE_LOOKS, TABLE_TAKES } from "../parse/table-words.ts";
+import {
+  gutterOf,
+  heightOf,
+  isFaceWord,
+  tableWidthOf,
+  widthsOf,
+} from "@agentic-office/contracts/marks";
+import { ALL, CELLS, isCellsWord, isTableLook, TABLE_LOOK, TABLE_TAKES } from "../parse/table-words.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { Collect } from "./collect.ts";
 import { problem, tableShape } from "./problems.ts";
@@ -14,10 +22,22 @@ import type { Entry } from "./seq.ts";
 
 /** A count a table's line shows, as "2 columns", "3 rows" or "3 rows × 2 columns". */
 const COUNT = /^\d+ (?:rows? × \d+ columns?|rows?|columns?)$/u;
-const [FIXED, NO_LINES, HEADER, NO_HEADER, KEPT] = TABLE_LOOKS;
+const { noLines: NO_LINES, fixed: FIXED, header: HEADER, noHeader: NO_HEADER, kept: KEPT } =
+  TABLE_LOOK;
+const AFTER = /^cells (\d+(?:\.\d+)?) pt after$/u;
 const TAKES = `a table style's name, as [Table Grid], and ${TABLE_TAKES.join(" · ")}, joined by " · "`;
 
-type Fields = Pick<NewBlock, "tableStyle" | "lined" | "kept" | "heights">;
+/** A word a new table's line does not take: a face, a cells word but its space after or keep, or a whole width. */
+const untaken = (w: string): boolean =>
+  isFaceWord(w) ||
+  tableWidthOf(w) !== null ||
+  (isCellsWord(w) && w !== ALL && !AFTER.test(w)) ||
+  (w.startsWith(CELLS) && !isCellsWord(w));
+
+type Fields = Pick<
+  NewBlock,
+  "tableStyle" | "lined" | "kept" | "withNext" | "heights" | "cellSpaceAfter"
+>;
 
 /** The line's words: those of its [ ] and those after its count in ⟦ ⟧. */
 function wordsOf(e: Entry): string[] {
@@ -48,11 +68,12 @@ export function newTableLine(
       null,
     );
   const words = wordsOf(head);
-  const named = words.filter((w) => !isTableLook(w));
+  const named = words.filter((w) => !isTableLook(w) && !untaken(w));
   const widths = words.map(widthsOf).find((x) => x !== null) ?? null;
-  const odd = named.length > 1 ? named : named.filter(isFaceWord);
+  const odd = [...words.filter(untaken), ...(named.length > 1 ? named : [])];
   if (odd.length > 0 || (widths !== null && widths.length !== columns)) {
-    const kept = words.filter((w) => !odd.includes(w) && widthsOf(w) === null);
+    const fits = widths === null || widths.length === columns;
+    const kept = words.filter((w) => !odd.includes(w) && (fits || widthsOf(w) === null));
     const instead = `${kept.length === 0 ? "" : `[${kept.join(" · ")}] `}⟦table⟧`;
     const what =
       odd.length > 0
@@ -66,10 +87,13 @@ export function newTableLine(
   // Every row takes the line's [rows …] height, but a row whose own line writes one.
   const all = words.map((w) => heightOf(w, "rows")).find((h) => h !== null) ?? null;
   const heights = rows.map((e) => (e.line.kind === "row" ? e.line.height : undefined) ?? all);
+  const after = words.flatMap((w) => AFTER.exec(w)?.[1] ?? []).at(-1);
   return {
     ...(style === undefined ? {} : { tableStyle: style }),
     ...(all === null ? {} : { heights }),
-    ...(words.includes(KEPT) ? { kept: true as const } : {}),
+    ...(words.includes(KEPT) || words.includes(ALL) ? { kept: true as const } : {}),
+    ...(words.includes(ALL) ? { withNext: true as const } : {}),
+    ...(after === undefined ? {} : { cellSpaceAfter: Number(after) }),
     ...(words.length === 0
       ? {}
       : {
