@@ -12,7 +12,15 @@ import type {
 } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { breaksOf, parseInline } from "@agentic-office/contracts/marks";
-import { lineForm, readContent, readPlaced, type Content, type Slip } from "./line.ts";
+import {
+  lineForm,
+  NEW_TABLE_LINE,
+  newTableForm,
+  readContent,
+  readPlaced,
+  type Content,
+  type Slip,
+} from "./line.ts";
 import { isTableLook, ROW_LEAD } from "./table-words.ts";
 
 export interface FolderParse {
@@ -249,16 +257,20 @@ function readProtected(file: FolderFile, text: string): FolderParse {
 }
 
 /**
- * A new line of [ ] words alone, a table's look among them, directly above a row: that new table's line, as
- * [ … ] ⟦table⟧ is (diff/table-line.ts), where it would be an empty paragraph of a style its words do not name. The
- * row may be new or a line of the document's made a row, as ⟦table⟧ takes either.
+ * A new line directly above a row that can only be that new table's line, as [ … ] ⟦table⟧ is (diff/table-line.ts):
+ * [ ] words alone, a table's look among them, where it would be an empty paragraph of a style its words do not name;
+ * and a table's ⟦table⟧ typed with a list or heading marker before it, as - ⟦table⟧, where it would be text. The row
+ * may be new or a line of the document's made a row, as ⟦table⟧ takes either.
  */
 function tableHead(line: FolderLine, next: FolderLine | undefined): FolderLine {
-  if (line.kind !== "block" || line.anchor !== "new" || line.marker !== null) return line;
-  const empty =
-    line.label === null && line.text.every((t) => t.t === "text" && t.text.trim() === "");
-  const above = next?.kind === "row" && next.nested !== true;
-  if (!empty || !above || !line.meta.some(isTableLook)) return line;
+  if (line.kind !== "block" || line.anchor !== "new" || line.label !== null) return line;
+  if (next?.kind !== "row" || next.nested === true) return line;
+  const words = line.text.filter((t) => t.t !== "text" || t.text.trim() !== "");
+  const [only] = words;
+  const typed = words.length === 1 && only?.t === "atom" ? newTableForm(only.token) : null;
+  if (typed !== null && NEW_TABLE_LINE.test(typed))
+    return { kind: "fixed", at: line.at, anchor: "new", raw: typed, meta: line.meta };
+  if (line.marker !== null || words.length > 0 || !line.meta.some(isTableLook)) return line;
   return { kind: "fixed", at: line.at, anchor: "new", raw: "⟦table⟧", meta: line.meta };
 }
 

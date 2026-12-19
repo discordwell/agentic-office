@@ -462,6 +462,10 @@ export const END_LINE = "⟦end of the document⟧";
 /** A new table's line, written above its rows with no anchor: ⟦table⟧, or with words, as ⟦table · 2 columns⟧. */
 export const NEW_TABLE_LINE: RegExp = /^⟦table(?: · [^⟧]*)?⟧$/u;
 
+/** A new table's line as an agent may type it, ⟦ table ⟧ or ⟦Table · 2 columns⟧, in the form NEW_TABLE_LINE reads. */
+export const newTableForm = (s: string): string =>
+  s.replace(/^⟦\s*table\s*(?=⟧| · )/iu, "⟦table");
+
 /**
  * A fixed line's content, or null: an anchored object's line, a table's with its look in [ ] before it, a new
  * table's, and a section break's or the body's last line with its page setup in [ ], new or anchored.
@@ -473,7 +477,10 @@ function fixedOf(content: string, anchored: boolean): Content | null {
   if (SECTION_LINE.test(raw) || (!anchored && raw === END_LINE))
     return { k: "fixed", raw, ...words };
   if (anchored && meta === null && isFixed(content)) return { k: "fixed", raw: content };
-  if (!anchored) return tableLook(content, (rest) => NEW_TABLE_LINE.test(rest));
+  if (!anchored) {
+    const read = tableLook(content, (rest) => NEW_TABLE_LINE.test(newTableForm(rest)));
+    return read?.k === "fixed" ? { ...read, raw: newTableForm(read.raw) } : read;
+  }
   const old = (rest: string): boolean => rest.startsWith("⟦table · ") && isFixed(rest);
   return meta !== null ? tableLook(content, old) : null;
 }

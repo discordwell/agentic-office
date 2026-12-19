@@ -47,9 +47,13 @@ export function partings(seq: Seq): Partings {
   const es = seq.entries;
   const separators = new Set<Entry>();
   const parted = new Set<Entry>();
-  // Two of one table's lines are never parted: a line between two rows is refused (walk.ts inserts).
+  // Two of one table's lines are never parted: a line between two rows is refused (walk.ts inserts). Nor is a new
+  // table's line from the rows under it, which it heads whatever empty line stands between.
   const apart = (a: Entry, b: Entry): boolean =>
-    isTableLine(a) && isTableLine(b) && (tableOf(a) === null || tableOf(a) !== tableOf(b));
+    isTableLine(a) &&
+    isTableLine(b) &&
+    !isNewTableLine(a) &&
+    (tableOf(a) === null || tableOf(a) !== tableOf(b));
   for (let k = 0; k < es.length; k++) {
     const e = es[k] as Entry;
     if (!wordless(e)) continue;
