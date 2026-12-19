@@ -49,10 +49,12 @@ describe("a wrap a format line gives one cell of a column", () => {
     const looks = join(`${file}.ao`, "format.md");
     writeFileSync(looks, `${readFileSync(looks, "utf8")}D13: wrap\n`);
     const saved = await runAo(["save", file], NO_RENDERER);
+    const unlike = saved.text.split("\n").find((l) => l.startsWith("- unlike the rest of their column"));
     expect({
       exit: saved.exit,
       wraps: wraps(file, 13, 4),
-      advice: saved.text.includes("D13: like"),
-    }).toEqual({ exit: 0, wraps: true, advice: false });
+      named: unlike?.includes("'Change log'!D13 has the look wrap") === true,
+      advice: /D\d+(?::D\d+)?: like /u.test(saved.text),
+    }).toEqual({ exit: 0, wraps: true, named: true, advice: false });
   });
 });
