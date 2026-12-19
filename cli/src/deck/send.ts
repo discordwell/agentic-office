@@ -271,9 +271,14 @@ function rounds(changes: readonly Change[]): Change[][] {
   return out.map((r) => r.changes);
 }
 
-async function byTool(t: DeckTurn, st: State, changes: readonly Change[]): Promise<void> {
+async function byTool(t: DeckTurn, st: State, changes: readonly Change[], holds: Holds): Promise<void> {
   for (const tool of TOOL_ORDER) {
-    const all = changes.filter((c) => c.tool === tool);
+    // A change that waits for one an earlier call refused is not sent (waits.ts).
+    const all = waitedOn(
+      st,
+      changes.filter((c) => c.tool === tool),
+      holds,
+    );
     if (all.length === 0) continue;
     // An add that makes a new piece goes alone, so the anchor its call made is that piece's.
     const alone = (c: Change): boolean => OPS_KEY[tool] === null || c.makes !== undefined;
@@ -368,22 +373,23 @@ export async function sendAll(
   );
   // A copy is made of the slide as the base holds it, as the copy's file was, before the save changes the original.
   const copies = live.filter((c) => c.tool === "deck.slides" && "duplicate" in c.op);
-  await byTool(t, st, copies);
+  await byTool(t, st, copies, holds);
   await byTool(
     t,
     st,
     live.filter((c) => c.after === null && !copies.includes(c)),
+    holds,
   );
   // After the slides are in place: a new slide's own ops, and the sections, which `after` "" marks.
   const keys = new Set(live.flatMap((c) => (c.makes === undefined ? [] : [c.makes])));
   const later = live.filter((c) => c.after !== null && !keys.has(c.after));
   const why = "its slide was not added, so this was not written";
-  await byTool(t, st, resolved(st, waitedOn(st, later, holds), slideNames(st.made), why));
+  await byTool(t, st, resolved(st, waitedOn(st, later, holds), slideNames(st.made), why), holds);
   // Then a new piece's own facts, once its add has made it.
   const facts = live.filter((c) => c.after !== null && keys.has(c.after));
   if (facts.length === 0) return st;
   const names = new Map([...slideNames(st.made), ...(await pieceNames(t, st.pieces))]);
   const gone = "its piece was not added, so this was not written";
-  await byTool(t, st, resolved(st, facts, names, gone));
+  await byTool(t, st, resolved(st, facts, names, gone), holds);
   return st;
 }

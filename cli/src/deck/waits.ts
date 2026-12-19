@@ -1,8 +1,9 @@
 // A deletion that waits: what it takes out of the file that another line takes elsewhere (a paragraph moved out of a
-// box, a row moved to another table) goes only with that line, as does a colour set on a cell of a row moving. A line
-// the save does not write holds the anchors of the base's words on it: a refused line names them (Problem.holds), a
-// refused change carries them (Change.carries, or a paragraph's move its `move`). A deletion that waits for one held is
-// not written, so the words stay where they were.
+// box, a row moved to another table) goes only with that line, as does a colour set on a cell of a row moving, and a
+// paragraph's move or level with its words' edit, whose words they expect. A line the save does not write holds the
+// anchors of the base's words on it: a refused line names them (Problem.holds), a refused change carries them
+// (Change.carries, or a paragraph's move its `move`). A change that waits for one held is not written (send.ts holds
+// it before each call), so the words stay where they were.
 import { allPieces, type PieceNode } from "@agentic-office/service/ao/deck";
 import type { At, Change, Problem } from "./change.ts";
 import type { Sent } from "./send.ts";
@@ -38,6 +39,13 @@ const where = (at: At): string => `${at.file}${at.line === null ? "" : ` line ${
 
 /** Why a deletion, or a moving cell's colour, is not written while the lines that take `held` of it are not. */
 function whyHeld(c: Change, held: readonly string[], holds: Holds): string {
+  if (c.tool === "deck.bullets") {
+    const at = holds.get(held[0] ?? "");
+    const not = "move" in c.op ? "it does not move either" : "its level is not set either";
+    return at?.file === c.at.file && at.line === c.at.line
+      ? `its words on this line are not written, so ${not}: fix them, then save again`
+      : `${at === undefined ? "the line" : `the line on ${where(at)}`} that holds its words is not written, so ${not}: fix that line, then save again`;
+  }
   if (c.tool === "deck.style") {
     const at = holds.get(held[0] ?? "");
     const line = at === undefined ? "the row's line" : `the row's line on ${where(at)}`;

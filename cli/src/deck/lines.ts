@@ -7,8 +7,9 @@ import type { Paths } from "@agentic-office/host/state";
 import { startsBlock } from "@agentic-office/service/ao/deck";
 import { workingLine } from "../working.ts";
 import type { At, Change } from "./change.ts";
-import type { DeckBase, Layout } from "./folder.ts";
+import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { keptPieceLine } from "./kept-line.ts";
+import { movedAnchors } from "./moved.ts";
 import type { Sent } from "./send.ts";
 
 /**
@@ -123,7 +124,8 @@ function withSettings(fresh: string, mine: string, lines: readonly number[]): st
  * The text of a fresh file with the agent's lines that were not written put back: an anchored line in place of the
  * fresh line with its anchor (a piece's line laid onto it, kept-line.ts, against `base`, the file the folder showed),
  * any other after the fresh line holding the anchor nearest above it in the agent's file, a run of lines in their
- * order. With `made`, the deck's placeholder names, the agent's file was a new slide's, whose lines hold no anchor
+ * order; an anchored line the agent wrote under another piece (`moved`) goes there too, out of the fresh line's place.
+ * With `made`, the deck's placeholder names, the agent's file was a new slide's, whose lines hold no anchor
  * but a new piece's the save made: a run in the block of such a piece, or under a placeholder the slide's add filled,
  * goes with that piece; the others after the slide's pieces, before its notes, in the form of the slide its add made.
  */
@@ -133,6 +135,7 @@ function withKept(
   lines: readonly number[],
   base: string,
   made: ReadonlySet<string> | null,
+  moved: ReadonlySet<string>,
 ): string {
   const out = fresh.replace(/\n$/u, "").split("\n");
   const agent = mine.split("\n");
@@ -154,7 +157,7 @@ function withKept(
     }
     let after = -1;
     for (const [i, l] of run.lines.entries())
-      after = placeKept(out, anchored, shown, run.first + i, l, after);
+      after = placeKept(out, anchored, shown, run.first + i, l, after, moved);
   }
   return `${out.join("\n")}\n`;
 }
@@ -223,7 +226,8 @@ function keyOf(l: string): string | null {
  * Agent's line n put back: in place of the fresh line with its anchor (-1), laid onto it against the line `shown` holds
  * with that anchor, a row's in place of the row that shares a cell's; a line that sets one thing of the piece above it
  * in place of the fresh line that sets it; else just after `after`, where the line above it in its run went, else after
- * the fresh line holding the anchor nearest above it and the lines under that; where it went.
+ * the fresh line holding the anchor nearest above it and the lines under that; where it went. A line moved under
+ * another piece takes the place it was written in, its fresh line taken out.
  */
 function placeKept(
   out: string[],
@@ -231,10 +235,15 @@ function placeKept(
   shown: readonly string[],
   n: number,
   l: string,
-  after: number,
+  last: number,
+  moved: ReadonlySet<string>,
 ): number {
   const a = anchorsOf(l);
-  const at = a.length === 0 ? -1 : out.findIndex((x) => shares(a, x));
+  const fresh = a.length === 0 ? -1 : out.findIndex((x) => shares(a, x));
+  const away = fresh >= 0 && a.some((x) => moved.has(x));
+  if (away) out.splice(fresh, 1);
+  const at = away ? -1 : fresh;
+  const after = away && last > fresh ? last - 1 : last;
   const depth = (s: string): number => s.length - s.trimStart().length;
   // A piece's line that a paragraph's anchor heads goes above the block that holds the paragraph, which keeps its lines.
   if (at >= 0 && depth(l) === 0 && depth(out[at] ?? "") > 0) {
@@ -321,7 +330,14 @@ export function keptFiles(
     else
       out.set(
         to,
-        withKept(fresh, mine, lines, base.files[file] ?? "", made === undefined ? null : places),
+        withKept(
+          fresh,
+          mine,
+          lines,
+          base.files[file] ?? "",
+          made === undefined ? null : places,
+          movedAnchors(mine, base.files[file] ?? "", knownOf(base)),
+        ),
       );
   }
   return out;

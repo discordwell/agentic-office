@@ -77,23 +77,27 @@ function placeOf(
 function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, out: Change[]): void {
   const a = x.anchor ?? "";
   const at = { file: c.file, line: x.line };
+  // The edit carries the line's words, which its level and its move wait for (waits.ts).
   if (x.text !== b.text)
     out.push(
       ...withEmphasis(at, a, c.slide, [b.text, x.text], [
-        change(
-          at,
-          `{${a}}: ${beforeAfter(b.text, x.text)}`,
-          "doc.edit",
-          { anchor: a, ...wordEdit(b.text, x.text) },
-          [a],
-          c.slide,
-        ),
+        {
+          ...change(
+            at,
+            `{${a}}: ${beforeAfter(b.text, x.text)}`,
+            "doc.edit",
+            { anchor: a, ...wordEdit(b.text, x.text) },
+            [a],
+            c.slide,
+          ),
+          carries: [a],
+        },
       ]),
     );
   // A level and a move run after the save's word edits, so they expect the words as the line leaves them.
   if (x.level !== b.level)
-    out.push(
-      change(
+    out.push({
+      ...change(
         at,
         `{${a}} to level ${x.level}`,
         "deck.bullets",
@@ -101,7 +105,8 @@ function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, out: Change[]): void
         [a],
         c.slide,
       ),
-    );
+      waits: [a],
+    });
 }
 
 function moves(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
@@ -122,16 +127,10 @@ function moves(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
     const p = placeOf(now, k, c.box, settled);
     const op = { move: [a], expect: [first(x.text)], [p.where]: p.to };
     const where = p.where === "into" ? "into its box" : `${p.where} {${p.to}}`;
-    out.push(
-      change(
-        { file: c.file, line: x.line },
-        `{${a}} moved ${where}`,
-        "deck.bullets",
-        op,
-        [a, p.to],
-        c.slide,
-      ),
-    );
+    out.push({
+      ...change({ file: c.file, line: x.line }, `{${a}} moved ${where}`, "deck.bullets", op, [a, p.to], c.slide),
+      waits: [a],
+    });
   });
 }
 

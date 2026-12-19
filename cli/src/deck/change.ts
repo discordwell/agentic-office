@@ -33,11 +33,11 @@ export interface Change {
   readonly quiet?: boolean;
   /**
    * A deletion: the anchors of what it deletes that other lines take elsewhere (a paragraph or a row moved out), which
-   * it waits for; a cell's colour, the cells of a row moving. A line that takes one and is not written keeps what the
-   * deletion would take out (waits.ts).
+   * it waits for; a cell's colour, the cells of a row moving; a paragraph's move or level, the paragraph, whose words'
+   * edit goes first. A line that takes one and is not written keeps what the deletion would take out (waits.ts).
    */
   readonly waits?: readonly string[];
-  /** The anchors of the base's words this change takes to its line, which a deletion of them waits for. */
+  /** The anchors of the base's words this change takes to its line, which a change waits for. */
   readonly carries?: readonly string[];
   /** The change as the folder's diff made it, where the save put its tokens to the anchors its adds gave. */
   readonly from?: Change;
