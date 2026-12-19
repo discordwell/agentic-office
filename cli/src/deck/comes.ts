@@ -42,7 +42,7 @@ export function newSlideGets(
   if (near !== undefined) return near.shows;
   if (base.comes === null) return null;
   const set = new Set(base.comes[layout] ?? []);
-  if (footer && (base.footers[layout] ?? []).includes("footer")) set.add("footer");
+  if (footer && (base.footers?.[layout] ?? []).includes("footer")) set.add("footer");
   return set;
 }
 
@@ -53,11 +53,19 @@ const COMES_WITH =
 const noneOn = (name: string, layout: string, layouts: Layouts): string =>
   `${q(name)} is no placeholder of the layout "${layout}", whose placeholders are ${(layouts[layout] ?? []).join(", ")}`;
 
-/** Why a new slide's line of its number, date or footer is not written: whether the slide gets one, and why not. */
+/** Where a folder an older ao laid out does not say what the new slide gets. */
+const FROM_NO_LINE =
+  "a new slide's number, date and footer come from the nearest slide of its layout, or with none as the deck's master turns them on, never from a line: leave this line out; once the slide is saved, its file shows those it got";
+
+/**
+ * Why a new slide's line of its number, date or footer is not written: whether the slide gets one, and why not; where
+ * the base does not say, neither.
+ */
 export function comesWhy(name: string, layout: string, base: Placing): string {
-  const places = (base.footers[layout] ?? []).includes(name);
-  if (base.gets === null ? places : base.gets.has(name)) return COMES_WITH;
-  if (!places) return `${noneOn(name, layout, base.layouts)}: leave this line out`;
+  if (base.gets?.has(name) === true) return COMES_WITH;
+  if (base.footers !== null && !(base.footers[layout] ?? []).includes(name))
+    return `${noneOn(name, layout, base.layouts)}: leave this line out`;
+  if (base.gets === null) return FROM_NO_LINE;
   return `a new slide of the layout "${layout}" gets no ${name} here: it takes its number, date and footer from the nearest slide of that layout, or with none as the deck's master turns them on, and neither gives a ${name}: leave this line out`;
 }
 

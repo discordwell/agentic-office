@@ -42,10 +42,10 @@ export interface DeckBase {
   /** Each layout's placeholders, by layout name. */
   readonly layouts: Readonly<Record<string, readonly string[]>>;
   /**
-   * Each layout's slide number, date and footer placeholders, which a new slide of it takes, by layout name; none
-   * in a folder an older ao laid out.
+   * Each layout's slide number, date and footer placeholders, by layout name; null in a folder an older ao laid out,
+   * which does not say.
    */
-  readonly footers: Readonly<Record<string, readonly string[]>>;
+  readonly footers: Readonly<Record<string, readonly string[]>> | null;
   /**
    * Each layout's footers a new slide of it gets where no slide of the layout is there to copy, by layout name; null
    * in a folder an older ao laid out.
@@ -71,7 +71,7 @@ const BaseSchema = z.strictObject({
   names: z.array(z.tuple([z.string(), z.string()])),
   bullets: z.array(z.tuple([z.string(), z.string()])),
   layouts: z.record(z.string(), z.array(z.string())),
-  footers: z.record(z.string(), z.array(z.string())).default({}),
+  footers: z.nullable(z.record(z.string(), z.array(z.string()))).default(null),
   comes: z.nullable(z.record(z.string(), z.array(z.string()))).default(null),
   files: z.record(z.string(), z.string()),
 });

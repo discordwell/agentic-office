@@ -17,8 +17,8 @@ export interface SlideCtx extends PieceCtx {
   readonly piecesNow: ReadonlyMap<string, string>;
   readonly title: string | null;
   readonly layouts: Readonly<Record<string, readonly string[]>>;
-  /** The slide number, date and footer placeholders each layout places. */
-  readonly footers: Readonly<Record<string, readonly string[]>>;
+  /** The slide number, date and footer placeholders each layout places; null where the base does not say. */
+  readonly footers: Readonly<Record<string, readonly string[]>> | null;
 }
 
 /**
@@ -167,7 +167,7 @@ function placeholderFill(
   }
   // A slide's own number, date or footer stays under a layout that places one (placeholders.ts comesBack) and goes
   // with a layout the new one places none of; a save adds none the slide does not have.
-  if (relaid && COMES.has(p.label) && !(c.footers[to ?? ""] ?? []).includes(p.label)) {
+  if (relaid && COMES.has(p.label) && c.footers !== null && !(c.footers[to ?? ""] ?? []).includes(p.label)) {
     const own = whole.pieces.some((x) => x.label.split(" · ")[0] === p.label);
     problems.push({ at, why: relaidWhy(p.label, to ?? "", c.layouts, own) });
     return [];

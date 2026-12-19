@@ -132,7 +132,7 @@ function withKept(
   mine: string,
   lines: readonly number[],
   base: string,
-  made: ReadonlySet<string> | null = null,
+  made: ReadonlySet<string> | null,
 ): string {
   const out = fresh.replace(/\n$/u, "").split("\n");
   const agent = mine.split("\n");

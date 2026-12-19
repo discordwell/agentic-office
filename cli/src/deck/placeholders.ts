@@ -168,13 +168,14 @@ export function placeholderMade(
 /**
  * A slide's file with each line of its number, date or footer written with no anchor, where the same save deletes the
  * slide's own of that name, given that one's anchor: the line is that placeholder's, which a save cannot add to a slide
- * that stands. Under a new layout, only where that layout places one (`footers`, by layout), as it keeps the old one.
+ * that stands. Under a new layout, only where that layout places one (`footers`, by layout, null where the base does
+ * not say), as it keeps the old one.
  */
 export function comesBack(
   text: string,
   now: SlideDoc,
   was: SlideDoc,
-  footers: Readonly<Record<string, readonly string[]>>,
+  footers: Readonly<Record<string, readonly string[]>> | null,
 ): string {
   const to = now.head?.layout ?? was.head?.layout ?? "";
   const relaid = to !== (was.head?.layout ?? "");
@@ -185,7 +186,7 @@ export function comesBack(
     const own = was.pieces.find(
       (b) => b.anchor !== null && !onLines.has(b.anchor) && nameOf(b) === p.label,
     );
-    if (own?.anchor == null || (relaid && !(footers[to] ?? []).includes(p.label))) continue;
+    if (own?.anchor == null || (relaid && !(footers?.[to] ?? []).includes(p.label))) continue;
     onLines.add(own.anchor);
     lines[p.line - 1] = `{${own.anchor}} ${lines[p.line - 1] ?? ""}`;
   }
