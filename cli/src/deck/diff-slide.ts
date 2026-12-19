@@ -1,7 +1,7 @@
 // One slide that stays, its file compared with the base: each piece that stays (pieceChanges), each piece gone from the
 // whole folder (doc.delete), new blocks (blocks.ts), the order of its pieces' lines (the slide's reading order,
 // deck.place order), its notes, and a new layout with where its placeholders go.
-import { allPieces, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { allPieces, type InchBox, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { newBlocks } from "./blocks.ts";
 import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
@@ -50,6 +50,32 @@ function deletions(c: SlideCtx, base: SlideDoc, problems: Problem[]): Change[] {
   };
   visit(base.pieces);
   return out;
+}
+
+const meets = (a: InchBox, b: InchBox): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * The deletions but those of a piece a new piece that is not written is written in place of, by its box: neither is
+ * written, so the slide keeps the old piece until the new one is right.
+ */
+function heldBack(
+  c: SlideCtx,
+  base: SlideDoc,
+  gone: readonly Change[],
+  refused: readonly PieceNode[],
+  problems: Problem[],
+): Change[] {
+  return gone.filter((d) => {
+    const old = base.pieces.find((p) => p.anchor !== null && p.anchor === d.anchors[0]);
+    const by = refused.find((n) => old?.box != null && (n.box === null || meets(n.box, old.box)));
+    if (old === undefined || by === undefined) return true;
+    problems.push({
+      at: { file: c.file, line: by.line },
+      why: `{${old.anchor ?? ""}} ${old.label}, deleted, is not deleted either, since the ${by.label.split(" · ")[0] ?? ""} written in its place is not written: it is back`,
+    });
+    return false;
+  });
 }
 
 /** Each top-level piece whose line moved, sent to the front in the new order from the first that moved. */
@@ -198,13 +224,20 @@ export function slideChanges(
   const fresh = now.pieces.filter((p) => p.anchor === null && p.kind !== "placeholder");
   const named = now.pieces.filter((p) => p.anchor === null && p.kind === "placeholder");
   for (const s of now.strays) problems.push({ at: { file: c.file, line: s.line }, why: s.why });
+  const own: Problem[] = [];
+  const blocks = newBlocks({ file: c.file, slide: c.slide, after: null }, fresh, own);
+  problems.push(...own);
+  // A new piece not added: its line is refused, and no change adds it.
+  const refused = fresh.filter(
+    (p) => own.some((q) => q.at.line === p.line) && !blocks.some((x) => x.at.line === p.line),
+  );
   return [
     ...staying.flatMap(([b, n]) => pieceChanges(c, b, n, problems)),
-    ...deletions(c, base, problems),
+    ...heldBack(c, base, deletions(c, base, problems), refused, problems),
     ...notesChanges(c, base, now, problems),
     ...boxes.changes,
     ...named.flatMap((p) => placeholderFill(c, whole, mine, p, boxes.done, problems)),
-    ...newBlocks({ file: c.file, slide: c.slide, after: null }, fresh, problems),
+    ...blocks,
     ...readingOrder(c, base, now),
     ...relayout(c, base, now, problems),
   ];

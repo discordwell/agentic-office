@@ -81,14 +81,17 @@ const CHART_KEY =
   /^(title|categories|legend|text size|number format|value axis|(?:category|value|date|series) axis title): ?(.*)$/u;
 /** A series line's last part `colour accent1`: the series' colour, where it has one the line names. */
 const COLOUR = /(?:^|·)\s*colour:?\s+([^·]+?)\s*$/u;
+/** `series "2030" · colour accent3: 10 · 20`: the colour written before the `: `, as a piece line's facts are. */
+const COLOUR_FIRST = /^series "(.*)" · colour:? +([^·:]+?) *: ?(.*)$/u;
 
 function chartLine(chart: ChartDraft, l: Line): boolean {
-  const series = /^series "(.*)": ?(.*)$/u.exec(l.s);
+  const first = COLOUR_FIRST.exec(l.s);
+  const series = first ?? /^series "(.*)": ?(.*)$/u.exec(l.s);
   if (series !== null) {
-    const rest = series[2] ?? "";
-    const c = COLOUR.exec(rest);
+    const rest = (first === null ? series[2] : series[3]) ?? "";
+    const c = first === null ? COLOUR.exec(rest) : null;
     const { list, cut } = splitValues(c === null ? rest : rest.slice(0, c.index));
-    const colour = c === null ? null : (c[1] ?? "").trim();
+    const colour = first !== null ? (first[2] ?? "").trim() : c === null ? null : (c[1] ?? "").trim();
     chart.series.push({ name: lineTail(series[1] ?? ""), colour, values: list, cut, line: l.n });
     return true;
   }
