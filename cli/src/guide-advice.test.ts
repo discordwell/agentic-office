@@ -67,7 +67,7 @@ describe("the Word guide", () => {
 
   it("names the no-break hyphen for a hyphen no line end may split, with a name and a number in words", async () => {
     expect(await guide("Memo.docx")).toMatch(
-      /\u2011 \(U\+2011\) for a hyphen no line end may split: Lee\u2011Hart, forty\u2011two/u,
+      /\u2011 \(U\+2011\) for a hyphen no line end may split: Lee\u2011Orme, forty\u2011two/u,
     );
   });
 });

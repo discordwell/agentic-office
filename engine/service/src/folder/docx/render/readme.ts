@@ -120,7 +120,7 @@ const SIGNS = [LINES, MARKS, OBJECTS];
  */
 const SIGNS_AO = [
   LINES_AO,
-  `${MARKS.replace(" [^1] footnote ·", "")}, for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own; ‑ (U+2011) for a hyphen no line end may split: Lee‑Hart, forty‑two · \\* or \\[ a sign as text`,
+  `${MARKS.replace(" [^1] footnote ·", "")}, for a number and unit you write: 5⍽kg, 68⍽°F, not the file's own; ‑ (U+2011) for a hyphen no line end may split: Lee‑Orme, forty‑two · \\* or \\[ a sign as text`,
   OBJECTS_AO,
 ];
 /** Told where a field's token shows its code (projection/field-code.ts), and how a save copies one where it can. */
