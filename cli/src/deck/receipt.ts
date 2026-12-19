@@ -72,7 +72,17 @@ export interface ReceiptOf {
   readonly respelled: readonly { readonly at: At; readonly now: string }[];
   /** A save's second pass, after a first that wrote: the file is not as it was before the save. */
   readonly then: boolean;
+  /** Lines whose bold or italic the words already have, and the line's words as the file gives them. */
+  readonly already: readonly {
+    readonly at: At;
+    readonly what: string;
+    readonly mark: "b" | "i";
+    readonly now: string;
+  }[];
 }
+
+/** A mark's word, and the sign a line marks it with. */
+const SHOWN = { b: ["bold", "**"], i: ["italic", "*"] } as const;
 
 function headOf(x: ReceiptOf, notWritten: number): string[] {
   const n = x.sent.written.filter((c) => c.quiet !== true).length;
@@ -123,9 +133,17 @@ export function deckReceipt(x: ReceiptOf): string {
     x.failed.length > 0 || sent.written.length === 0
       ? null
       : proven(sent.applied, x.slides, x.touched);
+  const already = x.already.map((a) => {
+    const [word, sign] = SHOWN[a.mark];
+    const why = `since every word of the line is ${word}, which a line then shows without ${sign}`;
+    return `- ${where(a.at)}: ${a.what}: already so, ${why}: ${JSON.stringify(a.now)}`;
+  });
   return [
     ...head,
     ...shown,
+    ...(already.length === 0
+      ? []
+      : ["Nothing to change, each line now as the file gives it:", ...already]),
     ...(refused.length === 0
       ? []
       : [

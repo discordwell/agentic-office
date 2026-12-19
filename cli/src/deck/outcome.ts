@@ -14,7 +14,7 @@ import {
   type Undo,
 } from "@agentic-office/host/state";
 import type { DeckBase, Layout } from "./folder.ts";
-import { unheldOf, type ReadBack, type Respelled } from "./held.ts";
+import { unheldOf, type Already, type ReadBack, type Respelled } from "./held.ts";
 import { withMadeAnchors } from "./new-piece.ts";
 import type { Sent } from "./send.ts";
 
@@ -41,6 +41,8 @@ export interface Outcome {
   /** Its written lines are those the file holds; its refused ones every line it does not. */
   readonly done: Sent;
   readonly respelled: readonly Respelled[];
+  /** Lines whose bold or italic the words already have: nothing to change, and the line is as the file gives it. */
+  readonly already: readonly Already[];
   /** The file as it is now. */
   readonly layout: Layout;
   /** The agent's files, each new piece's line with the anchor its add gave. */
@@ -56,15 +58,16 @@ function outcomeOf(
   sent: Sent,
   failed: readonly string[],
   r: ReadBack,
-): { readonly done: Sent; readonly respelled: readonly Respelled[] } {
+): Pick<Outcome, "done" | "respelled" | "already"> {
   const why = "the save wrote nothing, since a check of the file failed (above)";
   const read =
     failed.length > 0
       ? {
           unheld: [...sent.written, ...sent.unchanged].map((change) => ({ change, why })),
           respelled: [],
+          already: [],
         }
-      : unheldOf(r, [...sent.written, ...sent.unchanged]);
+      : unheldOf(r, sent.written, sent.unchanged);
   const out = new Set(read.unheld.map((u) => u.change));
   return {
     done: {
@@ -73,6 +76,7 @@ function outcomeOf(
       refused: [...sent.refused, ...read.unheld],
     },
     respelled: read.respelled,
+    already: read.already,
   };
 }
 
@@ -113,6 +117,7 @@ export async function passOutcome(x: Pass): Promise<Outcome> {
   return {
     done,
     respelled: [],
+    already: read.already,
     layout: await x.layOut([]),
     agent: x.mine,
     after: x.before,

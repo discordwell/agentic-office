@@ -2,11 +2,12 @@
 // than its paragraph is emphasis, not a look the class holds: it is written on the span's runs, split where it starts
 // and ends, never refused with would_depart, and listed on the card. A whole paragraph that would then differ from
 // its class is refused unless departure is true. Colours go in as theme references; a hex equal to a theme colour on
-// the slide is written as its slot, any other hex is off_theme.
+// the slide is written as its slot, any other hex is off_theme. Bold or italic that every run of the span already
+// shows, by its own look or its style's (a bold title), is no change.
 import type { Mark, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, DeckFormatRuns, OpId, ThemeSlot } from "@agentic-office/types";
 import { A } from "../pml/xml.ts";
-import { masterOf } from "../pml/index.ts";
+import { effectiveRun, masterOf } from "../pml/index.ts";
 import { classOfParagraph } from "./class-look.ts";
 import { claimBody } from "./claims.ts";
 import { FILLS, newEl, RPR_ATTRS, RPR_KIDS, withAttr, withKid, type El } from "./el.ts";
@@ -216,6 +217,43 @@ function departs(
   };
 }
 
+/** The model run of each text run the span covers; null for one the model does not read. */
+function runsIn(
+  items: readonly Item[],
+  span: { readonly from: number; readonly to: number },
+): (number | null)[] {
+  const out: (number | null)[] = [];
+  let at = 0;
+  for (const x of items) {
+    const [a, b] = [at, at + x.text.length];
+    at = b;
+    if (x.kind === "run" && x.text !== "" && b > span.from && a < span.to) out.push(x.index);
+  }
+  return out;
+}
+
+/**
+ * The op less the bold and italic that every one of the span's runs already shows, its own or by its look (a title
+ * whose style is bold): it asks nothing of those, so they are no change.
+ */
+function asked(
+  w: DeckWork,
+  t: TextTarget,
+  runs: readonly (number | null)[],
+  op: DeckFormatRuns,
+): DeckFormatRuns {
+  if (runs.length === 0 || runs.includes(null)) return op;
+  const looks = runs.map((r) => effectiveRun(w.state.deck, t.loc.slide, t.loc.at, t.p, r ?? 0));
+  const shown = (m: "bold" | "italic"): boolean =>
+    looks.every((l) => !l.notComputed.includes(m) && l[m] === op[m]);
+  const { bold, italic, ...rest } = op;
+  return {
+    ...rest,
+    ...(bold === undefined || shown("bold") ? {} : { bold }),
+    ...(italic === undefined || shown("italic") ? {} : { italic }),
+  };
+}
+
 const MARKS = (op: DeckFormatRuns): string =>
   [
     op.bold === true && "bold",
@@ -259,14 +297,15 @@ export function planFormat(
   if (!at.ok) return at.reason;
   const colour = colourOf(w, target, op, index);
   if (!colour.ok) return colour.reason;
+  const ask = asked(w, target, runsIn(slot.para.items, span), op);
   const whole = span.from === 0 && span.to === text.length;
   if (whole) {
-    const d = departs(w, target, op, colour.c);
+    const d = departs(w, target, ask, colour.c);
     if (d !== null) return d;
   }
   let changes = 0;
   const next = formatSpan(slot.para, span.from, span.to, (rPr) => {
-    const f = formatted(rPr, op, colour.c, slot.para.pfx);
+    const f = formatted(rPr, ask, colour.c, slot.para.pfx);
     if (JSON.stringify(f) !== JSON.stringify(proofed(rPr) ?? newEl(`${slot.para.pfx}rPr`)))
       changes++;
     return f;
@@ -278,9 +317,9 @@ export function planFormat(
     op: id,
     anchor: target.anchor,
     text: text.slice(span.from, span.to),
-    set: MARKS(op),
+    set: MARKS(ask),
   });
-  const marks = { ...span, set: marksSet(op), ...(colour.c === null ? {} : { color: colour.c }) };
+  const marks = { ...span, set: marksSet(ask), ...(colour.c === null ? {} : { color: colour.c }) };
   w.declare({
     op: id,
     anchor: target.anchor,

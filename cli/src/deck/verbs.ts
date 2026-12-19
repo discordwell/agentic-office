@@ -30,7 +30,7 @@ import { withDepartures } from "./departs.ts";
 import { folderDiff, type FolderDiff } from "./diff-deck.ts";
 import { goneSlides } from "./gone.ts";
 import { DeckUnreadable, openDeckTurn, wholeProjection, type DeckTurn } from "./engine.ts";
-import type { Respelled } from "./held.ts";
+import type { Already, Respelled } from "./held.ts";
 import { passOutcome } from "./outcome.ts";
 import {
   folderNow,
@@ -308,7 +308,7 @@ async function saved(
       joins: first?.wrote ?? null,
       layOut: (keep) => laidOut(p, readHost(p) ?? host, ports, was, keep),
     });
-    const { layout, agent, after, wrote, respelled } = read;
+    const { layout, agent, after, wrote, respelled, already } = read;
     const touched = read.putBack ? new Set<string>() : touchedOf(sent, diff.deleted, base);
     const done = withMadeHeights(read.done, layout);
     const kept = keptFiles(
@@ -338,6 +338,7 @@ async function saved(
       respelled,
       mine,
       then: first !== null,
+      already,
     });
     const unmapped = onto.unmapped.map(
       (f) =>
@@ -432,6 +433,7 @@ function told(
     /** The agent's files as the save read them. */
     readonly mine: ReadonlyMap<string, string>;
     readonly then: boolean;
+    readonly already: readonly Already[];
   },
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
   const { sent } = x;
@@ -458,6 +460,7 @@ function told(
     unconfirmed: x.unconfirmed,
     respelled: x.respelled.map((r) => ({ at: r.change.at, now: r.now })),
     then: x.then,
+    already: x.already.map((a) => ({ ...a, at: a.change.at, what: a.change.what })),
   });
   const moved =
     diff.added.length > 0 ||

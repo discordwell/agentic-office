@@ -62,23 +62,28 @@ const is = (same: boolean, now: string | null): Found => (same ? HELD : not(now)
 /** U+00A0 and ⍽ are one character; a space and a no-break space are one spacing. */
 const one = (s: string): string => s.replace(/ /gu, "⍽");
 const spacing = (s: string): string => s.replace(/[⍽ ]/gu, " ");
-/** A line without the marks in `moved` that every one of its words carries. */
-function bare(line: string, moved: readonly Mark[]): string {
-  if (moved.length === 0) return line;
+/**
+ * The marks a line's words are compared without: those on every word that a shared look gave or took in this save
+ * (`moved`), and those the file already gives the words, where the save found a line's marks already so (`given`).
+ */
+interface Unmarked {
+  readonly moved: readonly Mark[];
+  readonly given: readonly Mark[];
+}
+const MARKED: Unmarked = { moved: [], given: [] };
+/** A line without the marks in `moved` that every one of its words carries, and without any `given` mark. */
+function bare(line: string, u: Unmarked): string {
+  if (u.moved.length === 0 && u.given.length === 0) return line;
   const { tokens } = parseInline(line);
-  return markedText(tokens, dropOf(tokens, moved));
+  return markedText(tokens, [...new Set([...dropOf(tokens, u.moved), ...u.given])]);
 }
 /**
- * Words compared exactly, but for the marks on every word that a shared look gave or took in this save (`moved`);
- * words the same but for no-break spaces are written, as the file spells them.
+ * Words compared exactly, but for the marks `u` leaves out; words the same but for no-break spaces are written, as
+ * the file spells them.
  */
-const words = (
-  mine: string,
-  now: string | null | undefined,
-  moved: readonly Mark[] = [],
-): Found => {
+const words = (mine: string, now: string | null | undefined, u: Unmarked = MARKED): Found => {
   if (now == null) return not(null);
-  const [a, b] = [bare(mine, moved), bare(now, moved)];
+  const [a, b] = [bare(mine, u), bare(now, u)];
   if (one(a) === one(b)) return HELD;
   return spacing(a) === spacing(b) ? { holds: true, spelled: now } : not(now);
 };
@@ -138,8 +143,8 @@ interface Sides {
   readonly fact?: string | undefined;
   /** The unit the change names first: a cell's words are read back from that cell alone. */
   readonly target?: string | undefined;
-  /** The marks a shared look gave or took in this save, which a line's words are compared without. */
-  readonly moved: readonly Mark[];
+  /** The marks a line's words are compared without. */
+  readonly unmarked: Unmarked;
 }
 
 /** The fact a deck.style size or a deck.table size or widths op sets, as the piece's line shows it. */
@@ -175,7 +180,7 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
     );
     // A picture's line names its image file, which the file shows as a picture with no words.
     const said = p.kind === "picture" ? "" : (p.text ?? "");
-    const hit = said === "" || fresh.some((x) => words(said, wordsOf(x), s.moved).holds);
+    const hit = said === "" || fresh.some((x) => words(said, wordsOf(x), s.unmarked).holds);
     return is(fresh.length > 0 && hit, null);
   }
   const d = disk.find((x) => x.anchor === p.anchor);
@@ -186,7 +191,7 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   const key = s.fact?.split(" ")[0];
   const now = d.facts.find((f) => f.startsWith(`${key ?? ""} `));
   if (s.fact !== undefined && now !== s.fact) return not(now ?? `no ${key ?? ""} of its own`);
-  return p.text === null || p.text === "" ? HELD : words(p.text, wordsOf(d), s.moved);
+  return p.text === null || p.text === "" ? HELD : words(p.text, wordsOf(d), s.unmarked);
 }
 
 /** A paragraph line: an anchored one's words, level and box; a new one among the paragraphs the file holds new. */
@@ -194,12 +199,12 @@ function paraHeld(s: Sides, box: string | null, x: Para): Found {
   const all = parasOf(s.disk);
   if (x.anchor === null) {
     const fresh = all.filter((y) => isNew(s, y.anchor) && (box === null || y.box === box));
-    const hit = fresh.find((y) => words(x.text, y.text, s.moved).holds);
-    return hit === undefined ? not(null) : words(x.text, hit.text, s.moved);
+    const hit = fresh.find((y) => words(x.text, y.text, s.unmarked).holds);
+    return hit === undefined ? not(null) : words(x.text, hit.text, s.unmarked);
   }
   const d = all.find((y) => y.anchor === x.anchor);
   if (d === undefined) return not(null);
-  const said = words(x.text, d.text, s.moved);
+  const said = words(x.text, d.text, s.unmarked);
   if (!said.holds) return said;
   if (d.level !== x.level) return not(`level ${d.level}`);
   return d.box === box ? said : not(`{${x.anchor}} under {${d.box ?? ""}}`);
@@ -211,7 +216,7 @@ function memberHeld(s: Sides, group: PieceNode, line: string): Found {
   const d = allPieces(s.disk.pieces).find((x) => x.anchor === group.anchor);
   const fresh = (d?.members ?? []).filter((m) => isNew(s, m.anchor));
   return is(
-    fresh.some((m) => words(said, wordsOf(m), s.moved).holds),
+    fresh.some((m) => words(said, wordsOf(m), s.unmarked).holds),
     null,
   );
 }
@@ -220,7 +225,7 @@ type Row = PieceNode["rows"][number];
 const textOf = (r: Row): string => r.cells.map((c) => c.text).join(" | ");
 /** A row's cells against the file's, cell by cell, as a shared look gives a cell's words their marks. */
 function sameRow(s: Sides, mine: Row, now: Row): Found {
-  const each = mine.cells.map((c, i) => words(c.text, now.cells[i]?.text, s.moved));
+  const each = mine.cells.map((c, i) => words(c.text, now.cells[i]?.text, s.unmarked));
   if (mine.cells.length !== now.cells.length || each.some((f) => !f.holds)) return not(textOf(now));
   return each.some((f) => f.holds && f.spelled !== undefined)
     ? { holds: true, spelled: textOf(now) }
@@ -247,7 +252,7 @@ function rowHeld(s: Sides, table: PieceNode, row: PieceNode["rows"][number]): Fo
     return words(
       cell.text,
       rows.flatMap((r) => r.cells).find((x) => x.anchor === cell.anchor)?.text,
-      s.moved,
+      s.unmarked,
     );
   const match = rows.find((r) => r.cells.some((x) => x.anchor === first));
   return match === undefined ? not(null) : sameRow(s, row, match);
@@ -395,7 +400,7 @@ function madeHeld(
     disk: parseSlide(now, knownOf(r.disk.base), r.disk.base.layouts),
     old,
     place: {},
-    moved: [],
+    unmarked: MARKED,
   };
   return headHeld(sides, !copy);
 }
@@ -405,7 +410,7 @@ function heldOne(
   c: Change,
   old: ReadonlySet<string>,
   copies: ReadonlySet<string>,
-  moved: readonly Mark[],
+  unmarked: Unmarked,
 ): Found {
   if (isDeletion(c)) return goneHeld(r, c);
   const made = r.made.get(c.at.file);
@@ -429,7 +434,7 @@ function heldOne(
     place: c.tool === "deck.place" ? placed(c.op) : {},
     fact: factSet(c),
     target: c.anchors[0],
-    moved,
+    unmarked,
   };
   const look = isChartLook(c) ? chartLookUnheld(sides.disk, c) : null;
   if (isChartLook(c)) return is(look === null, look);
@@ -437,18 +442,52 @@ function heldOne(
   return format === null ? lineHeld(sides, c.at.line) : not(format);
 }
 
-/** The changes the file does not hold, each with what it holds instead. */
+/** Bold or italic the engine found the words already have, which the file's line shows without its marks. */
+export interface Already {
+  readonly change: Change;
+  readonly mark: "b" | "i";
+  /** The line's words as the file gives them. */
+  readonly now: string;
+}
+
+const lineKey = (c: Change): string => `${c.at.file}:${String(c.at.line)}`;
+/** The mark a line's bold or italic change sets or takes off (emphasis.ts): one a change. */
+const markOf = (c: Change): "b" | "i" | null =>
+  c.tool !== "doc.format" ? null : "bold" in c.op ? "b" : "italic" in c.op ? "i" : null;
+
+/**
+ * The changes the file does not hold, each with what it holds instead. `unchanged`: the changes the engine found
+ * the draft already holds. A line's bold or italic among them is so already, where the file prints it nowhere on the
+ * line (every word has it): that line's words are compared without the mark, and the change is answered as already so.
+ */
 export function unheldOf(
   r: ReadBack,
-  changes: readonly Change[],
-): { readonly unheld: Unheld[]; readonly respelled: Respelled[] } {
+  written: readonly Change[],
+  unchanged: readonly Change[],
+): { readonly unheld: Unheld[]; readonly respelled: Respelled[]; readonly already: Already[] } {
+  const changes = [...written, ...unchanged];
   const old = anchorsIn(Object.values(r.base.files));
   const copies = new Set(changes.filter((c) => "duplicate" in c.op).map((c) => c.at.file));
   const moved = movedOf(r.base.files["theme.md"] ?? "", r.disk.files.get("theme.md")?.text ?? "");
+  const given = new Map<string, Mark[]>();
+  for (const c of unchanged) {
+    const m = markOf(c);
+    if (m !== null) given.set(lineKey(c), [...(given.get(lineKey(c)) ?? []), m]);
+  }
   const unheld: Unheld[] = [];
   const respelled: Respelled[] = [];
+  const already: Already[] = [];
   for (const change of changes) {
-    const f = heldOne(r, change, old, copies, moved);
+    const u = { moved, given: given.get(lineKey(change)) ?? [] };
+    const f = heldOne(r, change, old, copies, u);
+    const mark = unchanged.includes(change) ? markOf(change) : null;
+    if (f.holds && mark !== null) {
+      const plain = heldOne(r, change, old, copies, { moved, given: [] });
+      if (!plain.holds) {
+        already.push({ change, mark, now: plain.now ?? "" });
+        continue;
+      }
+    }
     if (f.holds && f.spelled !== undefined) respelled.push({ change, now: f.spelled });
     if (f.holds) continue;
     const why =
@@ -457,5 +496,5 @@ export function unheldOf(
         : `the file read back after the save holds ${JSON.stringify(f.now)} there`;
     unheld.push({ change, why });
   }
-  return { unheld, respelled };
+  return { unheld, respelled, already };
 }
