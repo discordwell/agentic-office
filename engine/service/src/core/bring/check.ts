@@ -103,6 +103,12 @@ export function accepted(g: Group): string {
   return mark === "del" || mark === "moveFrom" ? `${words}⏎` : words;
 }
 
+/** A group's characters as it reads, every pending change accepted: what its folder line shows. */
+export const readsAs = (g: Group): string =>
+  g.atoms
+    .map((a) => (a.k === "char" && !a.code && !a.chain.some(isDeletion) ? a.ch : ""))
+    .join("");
+
 function fileAgain(
   file: OpenDocument,
   merged: OpenDocument,

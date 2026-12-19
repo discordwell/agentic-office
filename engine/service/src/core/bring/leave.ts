@@ -18,7 +18,7 @@ import { asideText, withAside, type Said, type Stamp } from "./aside.ts";
 import { isDeletion, isInsertion, type Atom } from "./atoms.ts";
 import { deletionTo, nextBeside, sharedDeletion, shownRange } from "./beside.ts";
 import { bodyOf, type Group } from "./blocks.ts";
-import { accepted, decidedAs } from "./check.ts";
+import { accepted, decidedAs, readsAs } from "./check.ts";
 import { commentWork } from "./comments.ts";
 import { Writer } from "./emit.ts";
 import { firstWords } from "./pair.ts";
@@ -44,7 +44,7 @@ export interface Left {
   readonly date: string;
   /** The comment's words. */
   readonly said: string;
-  /** The first words of its paragraph. */
+  /** The first words of its paragraph as it reads after the set-aside, every pending change accepted. */
   readonly where: string;
 }
 
@@ -274,7 +274,7 @@ function leaveOne(
       author: stamp.author,
       date: entry.date,
       said,
-      where: firstWords(text.map((a) => (a.k === "char" ? a.ch : "")).join("")),
+      where: firstWords(readsAs(now)),
     },
     covers: [...mine.map(lineOf), ...gone],
   };

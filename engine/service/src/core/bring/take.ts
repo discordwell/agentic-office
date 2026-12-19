@@ -17,7 +17,7 @@ import { readDocument, type CommentInfo, type WDoc } from "../wml/index.ts";
 import { spliceXml } from "../xml/index.ts";
 import { isDeletion, isInsertion, type Atom, type Wrap } from "./atoms.ts";
 import { bodyOf, type Group } from "./blocks.ts";
-import { accepted, decidedAs, same } from "./check.ts";
+import { accepted, decidedAs, readsAs, same } from "./check.ts";
 import { asideDates, readAside, withAside } from "./aside.ts";
 import { Writer } from "./emit.ts";
 import { firstWords } from "./pair.ts";
@@ -36,7 +36,7 @@ export interface Taken {
   readonly date: string;
   readonly deleted: string;
   readonly inserted: string;
-  /** The first words of its paragraph. */
+  /** The first words of its paragraph as it reads before the take, every pending change accepted. */
   readonly where: string;
   /** Other comments ao set aside that said a change of its words, gone: their words. */
   readonly dropped: readonly string[];
@@ -251,12 +251,7 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
       date,
       deleted: change.deleted,
       inserted: change.inserted,
-      where: firstWords(
-        g.atoms
-          .filter(kept)
-          .map((a) => (a.k === "char" ? a.ch : ""))
-          .join(""),
-      ),
+      where: firstWords(readsAs(g)),
       dropped: others.map((x) => commentText(w1, x.id)),
       kept: theirs.map((x) => commentText(w1, x.id)),
       rejected: entries.map((e) => ({ author: e.author, kind: e.kind, text: e.text })),
