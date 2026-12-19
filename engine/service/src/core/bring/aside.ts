@@ -2,8 +2,9 @@
 // comment): written under the session's author and dated as the save, its words naming the reviewer and the change,
 // `Wib Marl suggested: replace "a" with "b"`, so that no reader takes it for words the reviewer wrote. The reviewer's
 // own date, which turning the comment back into the change writes it under (take.ts), is kept in a custom XML data
-// part of the package (ECMA-376 Part 1, 15.2.4 and 22.5), one entry per comment by its w16cid:durableId. That entry,
-// not the comment's words, makes a comment a set-aside (CommentInfo.asideDate): a person may write any words.
+// part of the package (ECMA-376 Part 1, 15.2.4 and 22.5), one entry per comment by its w16cid:durableId, with the
+// SHA-256 of the words ao wrote. That entry, not the comment's words, makes a comment a set-aside (CommentInfo.aside): a
+// person may write any words; one who edits the set-aside's words or resolves it makes it hers (projection/blocks.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
 import {
   appendToRoot,
@@ -25,6 +26,7 @@ import {
   customXmlPartIn,
   DATASTORE_NS,
   entriesOf,
+  wordsDigest,
 } from "../wml/index.ts";
 import { elementRange, escapeAttribute, escapeText, spliceXml, tagName } from "../xml/index.ts";
 
@@ -74,15 +76,17 @@ export interface Stamp {
   readonly date: string;
 }
 
-/** A set-aside change's own date, by its comment's durableId. */
+/** A set-aside change's own date and its comment's words as ao wrote them, by that comment's durableId. */
 export interface AsideDate {
   readonly durableId: string;
   readonly date: string;
+  readonly words: string;
 }
 
 const entryXml = (prefix: string, a: AsideDate): string => {
   const el = prefix === "" ? "entry" : `${prefix}:entry`;
-  return `<${el} key="${escapeAttribute(a.durableId.toUpperCase(), '"')}">${escapeText(a.date)}</${el}>`;
+  const key = escapeAttribute(a.durableId.toUpperCase(), '"');
+  return `<${el} key="${key}" sha256="${wordsDigest(a.words)}">${escapeText(a.date)}</${el}>`;
 };
 
 /** The part edits that keep `put` and drop the entries of the durableIds `drop`: the part edited, or made. */

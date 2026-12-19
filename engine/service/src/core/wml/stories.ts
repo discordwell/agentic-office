@@ -5,7 +5,7 @@ import type { PartName, StoryScope } from "@agentic-office/types";
 import { mainDocumentPart, packagePart, relationshipsOf, type Relationship } from "../opc/index.ts";
 import { readNumbering, readStyles, readTheme, readThemeFontLang } from "../styles/index.ts";
 import { blockReader, readBlocks, type BlockReader } from "./blocks.ts";
-import { asideDates, readComments } from "./comments.ts";
+import { asideEntries, readComments } from "./comments.ts";
 import { FieldReader } from "./fields.ts";
 import type { CommentInfo, Story, WBlock, WDoc } from "./model.ts";
 import { attr, child, children, nameElements, relTypeIs, type Named } from "./names.ts";
@@ -124,7 +124,7 @@ function commentStory(
   const r = reader(doc, part, n, sheet);
   const extended = namedPart(doc, related(rels, "commentsExtended"));
   const ids = namedPart(doc, related(rels, "commentsIds"));
-  const comments = readComments(r, extended, ids, asideDates(doc));
+  const comments = readComments(r, extended, ids, asideEntries(doc));
   const blocks = [...comments.values()].flatMap((c) => c.blocks);
   return { story: story("cmt", part, r, blocks), comments };
 }

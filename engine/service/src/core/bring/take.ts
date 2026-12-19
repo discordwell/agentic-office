@@ -2,7 +2,8 @@
 // change the folder made a comment (aside.ts), chosen later. Only a comment whose key the set-aside part holds is one,
 // whatever another comment's words say. It reads `Wib Marl suggested: replace "X" with "Y"` (or delete, or insert after
 // or before); every other author's pending change inside its range is rejected and every other comment ao set aside
-// that says a change of words in it goes (the other sides), X in the range is then struck and Y typed after it,
+// that says a change of words in it goes (the other sides; one a person resolved or edited is hers, and stays), X in
+// the range is then struck and Y typed after it,
 // tracked under the reviewer's name and own date ("pending") or written directly ("accept"), and the comment goes.
 // Checked as the bring is: rejecting what it wrote gives the file with those changes rejected, and accepting it gives
 // that file's words with X read as Y.
@@ -10,7 +11,7 @@ import type { OpenDocument, RevisionKind } from "@agentic-office/contracts";
 import type { RevisionKey } from "@agentic-office/types";
 import { commentPartEdits } from "../comments/parts.ts";
 import { replaceParts } from "../opc/index.ts";
-import { commentText } from "../projection/blocks.ts";
+import { asideDate, commentText, madeHers } from "../projection/blocks.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
 import { readDocument, type CommentInfo, type WDoc } from "../wml/index.ts";
@@ -40,6 +41,8 @@ export interface Taken {
   readonly where: string;
   /** Other comments ao set aside that said a change of its words, gone: their words. */
   readonly dropped: readonly string[];
+  /** Other comments ao set aside on its words that a person made hers, kept: their words, and how she did. */
+  readonly kept: readonly { readonly text: string; readonly why: "resolved" | "edited" }[];
   /** Other authors' pending changes inside the comment's range, rejected. */
   readonly rejected: readonly {
     readonly author: string;
@@ -104,18 +107,31 @@ function acceptedWith(
 }
 
 /**
- * Other comments ao set aside, with no replies, that say a change and sit on words of atoms s to e of `g`: the other
- * sides, which the take deletes. A comment the set-aside part keeps no date for stays, whatever its words.
+ * Other comments ao set aside, with no replies, that sit on words of atoms s to e of `g`: the other sides, which the
+ * take deletes, but for those a person resolved or edited, which are hers and stay. A comment the set-aside part keeps
+ * no entry for stays, whatever its words.
  */
-function othersOn(g: Group, s: number, e: number, wdoc: WDoc, c: CommentInfo): CommentInfo[] {
+function othersOn(
+  g: Group,
+  s: number,
+  e: number,
+  wdoc: WDoc,
+  c: CommentInfo,
+): { readonly dropped: CommentInfo[]; readonly kept: Taken["kept"] } {
   const all = [...wdoc.comments.values()];
-  return all.filter((x) => {
-    if (x.id === c.id || x.asideDate === null || x.replyTo !== null) return false;
-    if (all.some((y) => y.replyTo === x.id) || readAside(commentText(wdoc, x.id)) === null) return false;
+  const on = all.filter((x) => {
+    if (x.id === c.id || x.aside === null || x.replyTo !== null) return false;
+    if (all.some((y) => y.replyTo === x.id)) return false;
     const xs = g.atoms.findIndex(markOf(x.id, "start"));
     const xe = g.atoms.findIndex(markOf(x.id, "end"));
     return xs >= 0 && xe > xs && xs < e && s < xe;
   });
+  const dropped = on.filter((x) => asideDate(wdoc, x) !== null && readAside(commentText(wdoc, x.id)) !== null);
+  const kept = on.flatMap((x) => {
+    const why = madeHers(wdoc, x);
+    return why === null ? [] : [{ text: commentText(wdoc, x.id), why }];
+  });
+  return { dropped, kept };
 }
 
 function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: Taken } | string {
@@ -128,10 +144,15 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
   if (c === undefined) return `no comment of ${ask.author} reads "${firstWords(ask.text)}"`;
   if (mine.length > 1)
     return `${mine.length} comments of ${ask.author} read "${firstWords(ask.text)}": write the change yourself, with --author`;
-  const date = c.asideDate;
+  const date = asideDate(wdoc, c);
   const read = date === null ? null : readAside(ask.text);
-  if (date === null || read === null)
-    return `the comment "${firstWords(ask.text)}" does not say a change ao set aside, so it does not turn into one: turn this line back into "comment", and write any change it asks in the line it is under`;
+  if (date === null || read === null) {
+    const why =
+      madeHers(wdoc, c) === "edited"
+        ? "was edited after ao set it aside, so it is a person's own and"
+        : "does not say a change ao set aside, so it";
+    return `the comment "${firstWords(ask.text)}" ${why} does not turn into one: turn this line back into "comment", and write any change it asks in the line it is under`;
+  }
   if (all.some((x) => x.replyTo === c.id))
     return `${ask.author}'s comment "${firstWords(ask.text)}" has replies: resolve or delete them first, or write the change yourself`;
   const [change, author] = [read.said, read.reviewer];
@@ -184,7 +205,7 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
       chain: ask.mode === "pending" ? [...containers, rev("ins")] : containers,
     }));
   const w1 = readDocument(doc1);
-  const others = othersOn(g, s, e, w1, c);
+  const { dropped: others, kept: hers } = othersOn(g, s, e, w1, c);
   const ours = new Set([c.id, ...others.map((x) => x.id)]);
   const gone = new Set(
     g.atoms.filter(
@@ -240,6 +261,7 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
       inserted: change.inserted,
       where: firstWords(readsAs(g)),
       dropped: others.map((x) => commentText(w1, x.id)),
+      kept: hers,
       rejected: entries.map((e) => ({ author: e.author, kind: e.kind, text: e.text })),
     },
   };

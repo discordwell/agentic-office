@@ -12,7 +12,7 @@ import type { AnchorId, CommentKey, ToolActor } from "@agentic-office/types";
 import type { BoundStory } from "../anchors/bind.ts";
 import { styleMarksOf } from "../marks/index.ts";
 import { moveParts, paneChanges } from "../revisions/registry/index.ts";
-import type { WDoc } from "../wml/index.ts";
+import { wordsDigest, type CommentInfo, type WDoc } from "../wml/index.ts";
 import { struckRanges } from "../comments/visible.ts";
 import type { LeftOutRow, ViewText } from "./model.ts";
 import type { RawPending } from "./present.ts";
@@ -39,6 +39,21 @@ export function commentText(wdoc: WDoc, id: string): string {
 const key = (id: string): CommentKey => `cmt:${id}` as CommentKey;
 
 /**
+ * How a person made a comment ao set aside a change in her own: resolved it, or edited its words, which the set-aside
+ * part keeps the digest of; null while it is as ao wrote it, and for every other comment.
+ */
+export function madeHers(wdoc: WDoc, c: CommentInfo): "resolved" | "edited" | null {
+  if (c.aside === null) return null;
+  if (c.resolved) return "resolved";
+  const sha256 = c.aside.sha256;
+  return sha256 !== null && wordsDigest(commentText(wdoc, c.id)) !== sha256 ? "edited" : null;
+}
+
+/** The reviewer's own date of a comment ao set aside a change in, while it is as ao wrote it; null for any other. */
+export const asideDate = (wdoc: WDoc, c: CommentInfo): string | null =>
+  c.aside === null || madeHers(wdoc, c) !== null ? null : c.aside.date;
+
+/**
  * A thread on deleted words quotes those words, and says whether Word shows it (comments/visible.ts): a range that
  * takes in a kept word beside them for Word's sake quotes the deleted words alone, as the agent's comment line did.
  */
@@ -54,7 +69,7 @@ function commentsOf(wdoc: WDoc, body: ViewText): ProjectedComment[] {
       text: commentText(wdoc, c.id),
       replyTo: parent === null ? null : key(parent),
       resolved: info?.resolved ?? false,
-      ...(parent === null && (info?.asideDate ?? null) !== null ? { aside: true as const } : {}),
+      ...(parent === null && info !== undefined && asideDate(wdoc, info) !== null ? { aside: true as const } : {}),
       ...(struck === undefined
         ? {}
         : {

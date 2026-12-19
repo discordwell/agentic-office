@@ -1,20 +1,31 @@
 // Comments (ECMA-376 17.13.4) and their threads. A reply names its parent in commentsExtended (MS-DOCX 2.5.9)
 // by the paraId of each comment's last paragraph, which also carries the done flag of a resolved thread; commentsIds
 // gives each paraId a durableId, which a writer keeps unique.
+import { digest } from "@agentic-office/crypto/keyless";
 import type { OpenDocument } from "@agentic-office/contracts";
+import { attribute } from "../xml/index.ts";
 import { readParagraph, type BlockReader } from "./blocks.ts";
 import { customXmlPartIn, entriesOf } from "./custom-xml.ts";
-import type { CommentInfo, WPara } from "./model.ts";
+import type { AsideEntry, CommentInfo, WPara } from "./model.ts";
 import { attr, children, type Named } from "./names.ts";
 
 /** The namespace of the custom XML part ao keeps each set-aside change's own date in (core/bring/aside.ts). */
 export const ASIDE_NS = "https://github.com/discordwell/agentic-office/set-aside";
 
-/** Each set-aside change's own date the package keeps, by its comment's durableId in upper case. */
-export function asideDates(doc: OpenDocument): ReadonlyMap<string, string> {
+/** The SHA-256 of a comment's words, in hex, as the set-aside part keeps it. */
+export const wordsDigest = (words: string): string =>
+  digest("sha256", new TextEncoder().encode(words)).slice("sha256:".length);
+
+/** Each set-aside change's entry the package keeps, by its comment's durableId in upper case. */
+export function asideEntries(doc: OpenDocument): ReadonlyMap<string, AsideEntry> {
   const part = customXmlPartIn(doc, ASIDE_NS);
-  const entries = part === null ? null : entriesOf(part);
-  return new Map((entries ?? []).map((e) => [e.key.toUpperCase(), e.value] as const));
+  if (part === null) return new Map();
+  return new Map(
+    (entriesOf(part) ?? []).map((e) => {
+      const sha256 = attribute(part.tokens, e.at, "sha256") ?? null;
+      return [e.key.toUpperCase(), { date: e.value, sha256 }] as const;
+    }),
+  );
 }
 
 interface Thread {
@@ -49,12 +60,12 @@ function durableIds(ids: Named | null): Map<string, string> {
   return out;
 }
 
-/** `asides`: each set-aside change's own date, by its comment's durableId in upper case (core/bring/aside.ts). */
+/** `asides`: each set-aside change's entry, by its comment's durableId in upper case (core/bring/aside.ts). */
 export function readComments(
   r: BlockReader,
   extended: Named | null,
   ids: Named | null,
-  asides: ReadonlyMap<string, string>,
+  asides: ReadonlyMap<string, AsideEntry>,
 ): Map<string, CommentInfo> {
   const n = r.n;
   const byThread = threads(extended);
@@ -93,7 +104,7 @@ export function readComments(
       resolved: thread?.done ?? false,
       paraId: c.paraId,
       durableId,
-      asideDate: durableId === null ? null : (asides.get(durableId.toUpperCase()) ?? null),
+      aside: durableId === null ? null : (asides.get(durableId.toUpperCase()) ?? null),
     });
   }
   return out;

@@ -261,7 +261,7 @@ function leaveOne(
   const r = replaceParts(doc1, [{ part: b1.part, text: main }, ...parts, ...styled]);
   if (!r.ok) return "the file would not read as a Word file";
   const durableId = work.added[0]?.durableId ?? "";
-  const done = withAside(r.doc, [{ durableId, date: entry.date }]);
+  const done = withAside(r.doc, [{ durableId, date: entry.date, words: said }]);
   if (typeof done === "string") return done;
   const now = bodyOf("file", done, "f").units[unit.index]?.group ?? null;
   if (now === null || accepted(now) !== accepted(was))

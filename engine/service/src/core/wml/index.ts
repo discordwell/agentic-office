@@ -4,6 +4,7 @@ import type { WDoc } from "./model.ts";
 import { readStories } from "./stories.ts";
 
 export type {
+  AsideEntry,
   CommentInfo,
   Counted,
   ObjectPiece,
@@ -20,7 +21,7 @@ export type {
   WTable,
 } from "./model.ts";
 export { allPieces, noteKeyed } from "./notes.ts";
-export { ASIDE_NS } from "./comments.ts";
+export { ASIDE_NS, wordsDigest } from "./comments.ts";
 export { fieldName } from "./fields.ts";
 export { attr, child, children, nameElements, relTypeIs, wVal, type Named } from "./names.ts";
 export { namedPart, related } from "./stories.ts";

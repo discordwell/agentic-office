@@ -141,7 +141,13 @@ export function bringReceipt(name: string, r: BringReport, done: Brought): strin
   ].join("\n");
 }
 
-/** One comment made into the change it says: where, whose, its words before and after, and what it rejected. */
+/** How a person made a set-aside comment on the taken words hers, so the take kept it. */
+const KEPT_WHY: Readonly<Record<Taken["kept"][number]["why"], string>> = {
+  edited: "a person edited it after it was set aside",
+  resolved: "a person resolved it",
+};
+
+/** One comment made into the change it says: where, whose, its words before and after, what it rejected and kept. */
 function takenLine(t: Taken): string {
   const how =
     t.ask.mode === "pending"
@@ -153,7 +159,8 @@ function takenLine(t: Taken): string {
     (r) => `${who(r.author)}'s pending ${KIND_WORDS[r.kind]} ${q(r.text)}`,
   );
   const dropped = t.dropped.map((d) => `the comment that reads ${d}`);
-  return `- In ${q(t.where)}, the comment that says ${who(t.author)}'s change is now that change: ${now}, ${how}.${gone.length === 0 ? "" : ` Rejected, as it changes the same words: ${gone.join("; ")}.`}${dropped.length === 0 ? "" : ` Deleted, as it says a change of the same words: ${dropped.join("; ")}.`}`;
+  const kept = t.kept.map((k) => ` Kept, as ${KEPT_WHY[k.why]}: the comment that reads ${k.text}.`);
+  return `- In ${q(t.where)}, the comment that says ${who(t.author)}'s change is now that change: ${now}, ${how}.${gone.length === 0 ? "" : ` Rejected, as it changes the same words: ${gone.join("; ")}.`}${dropped.length === 0 ? "" : ` Deleted, as it says a change of the same words: ${dropped.join("; ")}.`}${kept.join("")}`;
 }
 
 /** One pending change set aside in a comment: where, whose, the comment's words, and the edit that takes it back. */
