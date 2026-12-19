@@ -3,11 +3,11 @@
 // value most of its members show; when K1 slides vote and K2 of them agree, that value is the class's, a habit where
 // it differs from the declared one. Otherwise the class takes the declared value, core/pml's declaredRun and
 // declaredPara of a member, and a text or table class, which declares nothing a person sees, has none. A deck of K6
-// slides or fewer has declared classes only. A layout's own class holds those of its placeholders that declare one
-// look, so a Comparison layout's bold headings and its plain contents are two classes. The id is the role's, "@",
-// then the layout's name: "body.1@Comparison". A second look of one layout, role and level adds its first
-// placeholder's name: "body.1@Comparison/left content". Several masters put the master's label first: "body.1@Tolvey
-// 2024/Comparison".
+// slides or fewer has declared classes only. The words of ao's own composed pieces do not vote. A layout's own class
+// holds those of its placeholders that declare one look, so a Comparison layout's bold headings and its plain contents
+// are two classes. The id is the role's, "@", then the layout's name: "body.1@Comparison". A second look of one
+// layout, role and level adds its first placeholder's name: "body.1@Comparison/left content". Several masters put the
+// master's label first: "body.1@Tolvey 2024/Comparison".
 import type {
   ClassLook,
   DeckClass,
@@ -27,6 +27,7 @@ import {
   type Look,
   type LookProp,
 } from "./looks.ts";
+import { COMPOSED } from "./dense.ts";
 import { membersOf, type Member } from "./members.ts";
 import { inShapeClass } from "./shapes.ts";
 import { votingLook } from "./table-looks.ts";
@@ -282,8 +283,13 @@ export function textClasses(deck: DeckModel): ClassSet {
         m.cell === null && m.path.length > 1 && shaped.has(`${m.slideIndex}|${m.path[0] ?? -1}`),
     ),
   );
+  // ao's own composed pieces (a timeline, a row of cards) set their own looks: their words make no habit of the deck's.
+  const composed = (m: Member): boolean =>
+    m.path.length > 1 && COMPOSED.has(m.slide.pieces[m.path[0] ?? -1]?.name ?? "");
   const voting = new Map(
-    [...looks].flatMap(([m, look]) => (quiet.has(m) ? [] : [[m, votingLook(m, look)] as const])),
+    [...looks].flatMap(([m, look]) =>
+      quiet.has(m) || composed(m) ? [] : [[m, votingLook(m, look)] as const],
+    ),
   );
   const draftOf = draftsOf(deck, members);
   const masters = deck.masters.filter((x) => deck.slides.some((s) => s.master === x.part));
