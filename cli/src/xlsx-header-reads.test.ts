@@ -1,8 +1,9 @@
 // A table's header reads in Excel. Excel draws a table style's font colour over a cell's where the cell's equals its
 // cell style's, so a pale fill set on a header after its table was made showed the style's white font on it: such a
 // fill now gives the cell a font colour of its own, the theme's text or background colour, whichever reads on that
-// fill. And a save's receipt puts a ⚑ on text it styled, a new table's header in its style's own font and fill
-// included, that Excel draws below 4.5 to 1, from the file's own theme.
+// fill. And a save's receipt puts a ⚑ on text it gave a colour or fill, a new table's header in its style's own font
+// and fill included, that Excel draws below 4.5 to 1, from the file's own theme; a width it set leaves the ink as it
+// was, and puts none.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -172,6 +173,15 @@ describe("text a save styled that Excel draws below 4.5 to 1", () => {
     expect(receipt).toMatch(
       /^- ⚑ Fares!A7: Excel draws its text in FFFFFF on FFFF00, contrast 1\.1 to 1/mu,
     );
+  });
+
+  it("names none where a later save only widens a column under that header", async () => {
+    const file = written("Fares.xlsx", fares());
+    await runAo(["open", file], NO_RENDERER);
+    await looked(file, ["A1:D5: table Fares TableStyleMedium3"]);
+    const receipt = await looked(file, ["widths: A 20"]);
+    expect(receipt).toContain("format.md line");
+    expect(receipt).not.toMatch(/⚑/u);
   });
 
   it("names none where the table's style draws its header readably", async () => {

@@ -1,8 +1,10 @@
-// The receipt's ⚑ for text a save styled that Excel draws too faint to read: each cell a look line set, and the header
-// row of each table the save made, in the font and fill Excel draws it in (its own where it has them, else its table
-// style's, else its font's colour on white), from the file's own theme, where their contrast is below 4.5 to 1.
+// The receipt's ⚑ for text a save styled that Excel draws too faint to read: each cell a look line gave its colour or
+// fill, and the header row of each table the save made, in the font and fill Excel draws it in (its own where it has
+// them, else its table style's, else its font's colour on white), from the file's own theme, where their contrast is
+// below 4.5 to 1.
 import { contrast, headerFill, inkHex, styleInks } from "../../core/checks/sheet-look.ts";
 import type { CellModel, SheetModel, TableModel, WorkbookModel } from "../../core/sml/index.ts";
+import type { FormatTargetInput } from "@agentic-office/contracts";
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { SheetEdit } from "./edits.ts";
 
@@ -38,7 +40,18 @@ function drawn(
   return { font, fill: cls?.fill ?? "FFFFFF" };
 }
 
-/** The cells the save styled that show text: each look line's range, and each new table's header row. */
+/** Whether a look sets what Excel draws text in: its colour, its fill, a cell's look or a style, or a table. */
+const inks = (t: FormatTargetInput): boolean =>
+  t.color !== undefined ||
+  t.fill !== undefined ||
+  t.like !== undefined ||
+  t.style !== undefined ||
+  t.table !== undefined;
+
+/**
+ * The cells the save gave the ink they show text in: each look line's range that sets it, and each new table's header
+ * row. A width, bold or a number format leaves the ink as it was, and a faint one is no fault of the save.
+ */
 function styledCells(
   before: WorkbookModel,
   after: WorkbookModel,
@@ -58,7 +71,7 @@ function styledCells(
     out.set(sheet, m);
   };
   for (const e of edits) {
-    if (e.kind !== "look" || e.from.after === "") continue;
+    if (e.kind !== "look" || e.from.after === "" || !inks(e.target)) continue;
     const sheet = after.sheets.find((s) => s.name === e.sheet);
     const p = parseA1(e.target.range);
     if (sheet === undefined || !p.ok) continue;
