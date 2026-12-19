@@ -1,7 +1,9 @@
 // What a save took out of the file that the agent's folder still holds: words a paragraph, a one-line piece or a cell
-// held in the file before the save and holds nowhere in it after, and a placeholder a slide held before and not after,
-// each where a line of the folder still holds or names it. Such a save wrote one part of an edit and not another (a
-// deletion beside a refused line that was to hold its words): its receipt names each, never that no fault is left.
+// held in the file before the save and holds nowhere in it after, whatever their marks, and a placeholder a slide held
+// before and not after, each where a line of the folder still holds or names it. Such a save wrote one part of an edit
+// and not another (a deletion beside a refused line that was to hold its words): its receipt names each, never that no
+// fault is left.
+import { matchText } from "@agentic-office/contracts/marks";
 import { allPieces, parseSlide, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { q } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
@@ -26,6 +28,9 @@ function wordsOf(doc: SlideDoc): Words[] {
 
 const nameOf = (label: string): string => label.split(" · ")[0] ?? "";
 
+/** A line's words as the file holds them, whatever marks the line gives them. */
+const plain = (text: string): string => matchText(text).trim();
+
 /** Each slide of a laid-out deck, by anchor, its file read. */
 const docsOf = (b: DeckBase): Map<string, SlideDoc> =>
   new Map(b.slides.map((s) => [s.anchor, parseSlide(b.files[s.file] ?? "", knownOf(b), b.layouts)]));
@@ -38,7 +43,7 @@ export function lostIn(
 ): string[] {
   const [had, has] = [docsOf(before), docsOf(after)];
   const texts = (docs: Map<string, SlideDoc>): Set<string> =>
-    new Set([...docs.values()].flatMap((d) => wordsOf(d).map((w) => w.text)));
+    new Set([...docs.values()].flatMap((d) => wordsOf(d).map((w) => plain(w.text))));
   const [was, is] = [texts(had), texts(has)];
   const places = new Set(Object.values(before.layouts).flat());
   const named = (d: SlideDoc | undefined): Set<string> =>
@@ -51,7 +56,7 @@ export function lostIn(
       const [held, holds] = [named(had.get(slide)), named(has.get(slide))];
       return [
         ...wordsOf(doc)
-          .filter((w) => was.has(w.text) && !is.has(w.text))
+          .filter((w) => was.has(plain(w.text)) && !is.has(plain(w.text)))
           .map((w) => `- ${file} line ${w.line}: ${q(w.text)}`),
         ...doc.pieces
           .filter((p) => p.anchor !== null && held.has(nameOf(p.label)) && !holds.has(nameOf(p.label)))

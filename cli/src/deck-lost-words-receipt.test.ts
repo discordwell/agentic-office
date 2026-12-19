@@ -55,3 +55,35 @@ it("still ends saying no fault is left when a save takes nothing out of the file
   expect(s.text).not.toMatch(/took out of the file/u);
   expect(s.text.trimEnd().split("\n").at(-1)).toMatch(/new since ao open is left in the file/u);
 });
+
+it("names the words a save took out of the file whatever marks the line it left them on gives them", async () => {
+  const file = written("Haddlesey.pptx", new Uint8Array());
+  rmSync(file);
+  await ao("new", file);
+  writeFileSync(
+    join(`${file}.ao`, "slides/01a.md"),
+    [
+      `# slide · layout "${layoutWith(file, "title, content")}"`,
+      "title: Godwit count",
+      "content:",
+      "  Knot",
+      "text box · x 0.60 y 5.40 w 12.00 h 1.00: **Godwits on the mudflat**",
+      "",
+    ].join("\n"),
+  );
+  expect((await ao("save", file)).exit).toBe(0);
+  // The box deleted and its words typed plain under the content's line, beside a line whose tag no slide carries: the
+  // two new lines are not written, and the box's deletion is.
+  const path = slidePath(file, 2);
+  const lines = readFileSync(path, "utf8").split("\n");
+  const box = lines.findIndex((l) => / text box · /u.test(l));
+  const end = lines.findIndex((l, i) => i > box && !l.startsWith("  "));
+  const rest = [...lines.slice(0, box), ...lines.slice(end)];
+  const knot = rest.findIndex((l) => l.endsWith(" Knot"));
+  rest.splice(knot + 1, 0, "  Godwits on the mudflat", "  Scoter on the <em>mud</em>");
+  writeFileSync(path, rest.join("\n"));
+  const s = await ao("save", file);
+  const tail = s.text.split("\n");
+  const from = tail.findIndex((l) => l.startsWith("Words and places this save took out of the file"));
+  expect(tail.slice(from + 1).map((l) => /: (".*")$/u.exec(l)?.[1])).toContain('"Godwits on the mudflat"');
+});
