@@ -25,14 +25,17 @@ const standing = (p: Placed | undefined): string | null =>
 
 /**
  * Each slide's section in the order given: the one asked for, or, where `asked` is false, what the moves leave: the
- * base's, a moved slide's head when its move lands it in that section beside it, else the one before.
+ * base's, a moved slide's head when its move lands it in that section beside it, else the one before. The moves go in
+ * the new order, so a slide moved lands beside the one after it only where that one is not moved too: the slides of a
+ * section moved whole land in the section before them, and the section ops then set the sections the heads ask.
  */
 function labels(placed: readonly Placed[], asked: boolean): (string | null)[] {
   const out: (string | null)[] = [];
   let prev: string | null = null;
   placed.forEach((p, i) => {
-    const lands =
-      p.moved && p.head !== null && (p.head === prev || p.head === standing(placed[i + 1]));
+    const next = placed[i + 1];
+    const after = asked || next?.moved !== true ? standing(next) : null;
+    const lands = p.moved && p.head !== null && (p.head === prev || p.head === after);
     const named = p.head !== null && (!p.moved || p.head !== p.base || lands);
     const left = !p.isNew && !p.moved ? p.base : lands ? p.head : prev;
     const own: string | null = asked ? (named ? p.head : prev) : left;
