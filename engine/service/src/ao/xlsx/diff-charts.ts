@@ -24,15 +24,16 @@ interface Asked {
 const legendOf = (p: ChartParts): ChartLegendAt | null => (p.legend === "none" ? null : p.legend);
 
 /**
- * The legend, labels and stacking a changed line asks for: a part taken off is no legend, labels next to the axis, or
- * series side by side.
+ * The legend, labels, stacking and first end a changed line asks for: a part taken off is no legend, labels next to
+ * the axis, or series side by side; a bar chart's first end taken off leaves it where it is.
  */
 function lookChange(was: ChartParts, now: ChartParts): ChartLookIn | null {
   const legend = legendOf(now) === legendOf(was) ? {} : { legend: legendOf(now) };
   const labels = now.labels ?? "nextTo";
   const tick = labels === (was.labels ?? "nextTo") ? {} : { tickLabels: labels };
   const stack = now.stack === was.stack ? {} : { stack: now.stack };
-  const look = { ...legend, ...tick, ...stack };
+  const first = now.firstAt === null || now.firstAt === was.firstAt ? {} : { firstAt: now.firstAt };
+  const look = { ...legend, ...tick, ...stack, ...first };
   return Object.keys(look).length === 0 ? null : look;
 }
 
@@ -54,6 +55,7 @@ function addItem(p: ChartParts): Asked {
     ...(p.legend === null ? {} : { legend: legendOf(p) }),
     ...(p.labels === null ? {} : { tickLabels: p.labels }),
     ...(p.stack === null ? {} : { stack: p.stack }),
+    ...(p.firstAt === null ? {} : { firstAt: p.firstAt }),
   };
   const item: ChartItem = {
     add: p.kind as NonNullable<ChartItem["add"]>,

@@ -355,6 +355,11 @@ export interface ChartAxesIn {
 }
 /** Where a chart's legend sits, as c:legendPos holds it: right, top, left, bottom, top right (ECMA-376 21.2.2.95). */
 export type ChartLegendAt = "r" | "t" | "l" | "b" | "tr";
+/**
+ * The end a bar chart draws its first category at: top, its category axis's c:orientation maxMin, the value axis
+ * crossing it at its maximum so the values stay at the bottom; bottom, minMax, Excel's own (ECMA-376 21.2.2.130).
+ */
+export type ChartFirstAt = "top" | "bottom";
 /** Where the category axis's labels sit, as c:tickLblPos holds it (ECMA-376 21.2.2.207). */
 export type ChartTickLabels = "nextTo" | "low" | "high" | "none";
 /**
@@ -364,6 +369,8 @@ export type ChartTickLabels = "nextTo" | "low" | "high" | "none";
 export interface ChartLookIn {
   readonly legend?: ChartLegendAt | null;
   readonly tickLabels?: ChartTickLabels;
+  /** The end a bar chart draws its first category at; undefined keeps an edited chart's, top for a new one. */
+  readonly firstAt?: ChartFirstAt;
   /** A bar, column or area chart's series stacked; null draws them side by side. */
   readonly stack?: ChartStack | null;
 }

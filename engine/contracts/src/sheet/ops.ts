@@ -159,14 +159,16 @@ function formatKey(op: FormatCells): unknown[] {
 
 const kept = (v: string | null | undefined): string | null => (v === undefined ? "keep" : v);
 /**
- * An op with no axes, no number format, no legend, no label place and no stacking keys as it did before any existed.
+ * An op with no axes, no number format, no legend, no label place, no stacking and no first end keys as it did before
+ * any existed.
  */
 function finishKey(op: Extract<ChartOp, { op: "add_chart" | "edit_chart" }>): unknown[] {
   const stack = op.stack === undefined ? [] : [op.stack];
+  const first = op.firstAt === undefined ? [] : [["first", op.firstAt]];
   const look =
     op.legend === undefined && op.tickLabels === undefined && op.stack === undefined
-      ? []
-      : [["look", kept(op.legend), op.tickLabels ?? "keep", ...stack]];
+      ? first
+      : [["look", kept(op.legend), op.tickLabels ?? "keep", ...stack], ...first];
   return op.axes === undefined && op.numberFormat === undefined
     ? look
     : [[kept(op.axes?.categories), kept(op.axes?.values)], kept(op.numberFormat), ...look];
@@ -235,6 +237,7 @@ const finish = {
   legend: opt(z.nullable(z.enum(["r", "t", "l", "b", "tr"]))),
   tickLabels: opt(z.enum(["nextTo", "low", "high", "none"])),
   stack: opt(z.nullable(z.enum(["stacked", "percent"]))),
+  firstAt: opt(z.enum(["top", "bottom"])),
 };
 const tableSchema = z.strictObject({ name: z.nullable(z.string()), style: z.nullable(z.string()) });
 const extras = { width: opt(widthSchema), table: opt(tableSchema) };

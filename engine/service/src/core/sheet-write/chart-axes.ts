@@ -1,7 +1,7 @@
 // A changed chart's axis titles and value format and where the labels of the axis across sit, written into its part in
 // place. The axis across is the category or date axis, or a scatter's value axis at the bottom or top; the axis up is
 // the other value axis.
-import type { ChartTickLabels, PartName } from "@agentic-office/types";
+import type { ChartFirstAt, ChartTickLabels, PartName } from "@agentic-office/types";
 import { axisFormatSplice, axisTitleXml, paintOf } from "../charts/index.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
 import { childNamed } from "../refs/sheet-xml.ts";
@@ -27,6 +27,8 @@ export interface AxesEdit {
   readonly numberFormat?: string | null;
   /** Where the labels of the axis across sit. */
   readonly tickLabels?: ChartTickLabels;
+  /** A bar chart's end for its first category. */
+  readonly firstAt?: ChartFirstAt;
 }
 /** An axis's children after its c:tickLblPos (ECMA-376 Part 1): crossAx is always there. */
 const AFTER_LABELS = ["spPr", "txPr", "crossAx"];
@@ -49,6 +51,40 @@ function setTickLabels(
     const from = next === undefined ? (t.start[t.pair[ax] ?? ax] ?? 0) : elementRange(t, next).from;
     plan.splice(part, { from, to: from, text });
   }
+}
+
+/** The `val` of `el`'s child `local` set to `val`, where the child is there with one; false where it is not. */
+function setVal(plan: PartPlan, part: PartName, t: XmlTokens, el: number, local: string, val: string): boolean {
+  const k = childNamed(t, el, local);
+  const a = k === undefined ? undefined : attributesOf(t, k).find((x) => x.name === "val");
+  if (a !== undefined) plan.splice(part, { from: a.valueStart, to: a.valueEnd, text: val });
+  return a !== undefined;
+}
+
+/**
+ * A bar chart's first category put at the top (its category axis's orientation maxMin, the value axis crossing it at
+ * its maximum, so the values stay at the bottom) or at the bottom (minMax, crossing at zero), as a new chart's are.
+ */
+function setFirstAt(
+  plan: PartPlan,
+  part: PartName,
+  t: XmlTokens,
+  [across, up]: readonly [number, number | undefined],
+  at: ChartFirstAt,
+): void {
+  const scaling = childNamed(t, across, "scaling");
+  const orientation = at === "top" ? "maxMin" : "minMax";
+  // A scaling that states no orientation runs minMax; its orientation goes first among its children.
+  if (scaling !== undefined && !setVal(plan, part, t, scaling, "orientation", orientation)) {
+    const text = `<c:orientation xmlns:c="${CHART}" val="${orientation}"/>`;
+    const first = childElements(t, scaling)[0];
+    const name = tagName(t, scaling);
+    if (first !== undefined) {
+      const from = elementRange(t, first).from;
+      plan.splice(part, { from, to: from, text });
+    } else plan.splice(part, { ...elementRange(t, scaling), text: `<${name}>${text}</${name}>` });
+  }
+  if (up !== undefined) setVal(plan, part, t, up, "crosses", at === "top" ? "max" : "autoZero");
 }
 
 /** `text` put in place of `local` among `el`'s children, or before the first of `after`; "" takes it off. */
@@ -109,4 +145,6 @@ export function setAxes(
     plan.splice(part, axisFormatSplice(t, up, e.numberFormat));
   if (across !== undefined && e.tickLabels !== undefined)
     setTickLabels(plan, part, t, across, e.tickLabels);
+  if (across !== undefined && e.firstAt !== undefined)
+    setFirstAt(plan, part, t, [across, up], e.firstAt);
 }

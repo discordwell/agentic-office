@@ -1,5 +1,5 @@
 // A chart frame of a sheet's drawing as the workbook model holds it (core/sml/charts.ts reads it).
-import type { Area, ChartKind, ChartStack, PartName } from "@agentic-office/types";
+import type { Area, ChartFirstAt, ChartKind, ChartStack, PartName } from "@agentic-office/types";
 
 /** A series' references as stored, "Summary!$C$4:$C$10"; a typed name or value in quotes; null when it has none. */
 export interface ChartSeriesModel {
@@ -33,4 +33,6 @@ export interface ChartModel {
   readonly numberFormat: string | null;
   /** How its series stack; null where they stand side by side or it cannot stack them. */
   readonly stack: ChartStack | null;
+  /** A bar chart's end for its first category, by its category axis's c:orientation; null for another chart. */
+  readonly firstAt: ChartFirstAt | null;
 }

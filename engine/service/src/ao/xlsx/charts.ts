@@ -5,6 +5,7 @@
 // has neither, so a save lays them on the parsed op (diff-charts.ts, edits.ts).
 import {
   formatA1,
+  type ChartFirstAt,
   type ChartLegendAt,
   type ChartStack,
   type ChartTickLabels,
@@ -30,6 +31,8 @@ export interface ChartParts {
   readonly labels: ChartTickLabels | null;
   /** How its series stack; null: side by side. */
   readonly stack: ChartStack | null;
+  /** A bar chart's end for its first category; null: another chart, or a new bar chart's default, the top. */
+  readonly firstAt: ChartFirstAt | null;
 }
 export interface ChartLine {
   readonly sheet: string;
@@ -51,7 +54,8 @@ export const CHARTS_HEAD: readonly string[] = [
   "# (kinds: column, bar, line, pie, area, and scatter, whose categories are its x values) to add one. Other parts:",
   '# `axes "Month" / "Sales"`, `values as $#,##0` (the code its value axis and data labels draw in), `legend bottom`',
   "# (top, left, right, top right, none), `labels low` (the category axis's labels: low, high, none, next to axis),",
-  "# `stacked` or `100% stacked` (a column, bar or area chart's series one on another, so each stack is their total).",
+  "# `stacked` or `100% stacked` (a column, bar or area chart's series one on another, so each stack is their total),",
+  "# `first at top` or `first at bottom` (the end a bar chart draws its first category's bar at; a new one, the top).",
   "# A chart made to answer a question plots the measure the answer is about (the total or the rate quoted), not only",
   "# its parts, and its title gives the basis.",
 ];
@@ -95,6 +99,7 @@ export function chartText(n: number | null, p: ChartParts): string {
     ...(legend === null ? [] : [`legend ${legend}`]),
     ...(p.labels === null ? [] : [`labels ${LABEL_WORDS[p.labels]}`]),
     ...(p.stack === null ? [] : [STACK_WORDS[p.stack]]),
+    ...(p.firstAt === null ? [] : [`first at ${p.firstAt}`]),
   ].join(" · ");
 }
 
@@ -119,6 +124,7 @@ function partsOf(c: ChartModel): ChartParts | null {
     legend: legendOf(c.legend),
     labels: labelsOf(c.tickLabels),
     stack: c.stack,
+    firstAt: c.firstAt,
   };
 }
 
@@ -186,6 +192,7 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
     legend: null,
     labels: null,
     stack: null,
+    firstAt: null,
   };
   for (const seg of rest) {
     const [word = "", ...tail] = seg.trim().split(" ");
@@ -195,6 +202,8 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
     if (typeof look === "string") return look;
     if (look !== null) Object.assign(parts, look);
     else if (stack !== undefined) parts.stack = stack;
+    else if (word === "first" && (value === "at top" || value === "at bottom"))
+      parts.firstAt = value === "at top" ? "top" : "bottom";
     else if (word === "at") parts.at = value;
     else if (word === "categories") parts.categories = unquoted(value);
     else if (word === "series") {
@@ -208,7 +217,7 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
       parts.axes = { categories: unquoted(cat), values: unquoted(val) };
     } else if (word === "values" && tail[0] === "as") parts.numberFormat = tail.slice(1).join(" ");
     else
-      return `"${seg.trim()}" is no part of a chart line: at, categories, series, axes, values as, legend, labels, stacked, 100% stacked`;
+      return `"${seg.trim()}" is no part of a chart line: at, categories, series, axes, values as, legend, labels, stacked, 100% stacked, first at top, first at bottom`;
   }
   return { n: m[1] === undefined ? null : Number(m[1]), parts };
 }

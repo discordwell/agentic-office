@@ -6,6 +6,7 @@
 // only it reached.
 import type {
   Area,
+  ChartFirstAt,
   ChartKind,
   ChartLegendAt,
   ChartLookIn,
@@ -72,6 +73,8 @@ export interface ChartSpec {
   /** undefined: the writer's default, a legend for more than one series and low labels for values below zero. */
   readonly legend?: ChartLegendAt | null;
   readonly tickLabels?: ChartTickLabels;
+  /** A bar chart's end for its first category; undefined: the top. */
+  readonly firstAt?: ChartFirstAt;
   /** Its series one on another; null: side by side. */
   readonly stack: ChartStack | null;
   /** The look of the workbook's chart nearest it, where the workbook holds one. */

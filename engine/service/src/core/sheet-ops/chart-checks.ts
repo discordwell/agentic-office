@@ -25,6 +25,8 @@ export function finishProblem(
     return bad(index, "axes", "a pie has no axes", "no axes and no numberFormat for a pie");
   if (kind === "pie" && op.tickLabels !== undefined)
     return bad(index, "tickLabels", "a pie has no axis labels", "no axis labels for a pie");
+  if (op.firstAt !== undefined && kind !== "bar")
+    return bad(index, "firstAt", `a ${kind} chart has no first bar to put at an end`, "a bar chart");
   if (op.stack != null && kind !== "column" && kind !== "bar" && kind !== "area")
     return bad(
       index,

@@ -66,6 +66,8 @@ export interface NewChart {
   readonly like?: TakenLook;
   /** A bar, column or area chart's series one on another; absent or null: side by side. */
   readonly stack?: ChartStack | null;
+  /** A bar chart's end for its first category; absent: the top. */
+  readonly firstAt?: "top" | "bottom";
 }
 type Answer = Pick<NewChart, "marked" | "labels" | "numberFormat"> & {
   /** The labels' size in hundredths of a point when they carry the values alone; absent: the chart's text. */
@@ -350,7 +352,10 @@ function axesXml(c: NewChart, paint: Paint, sz: number): string {
   if (c.kind === "scatter") return scatterAxesXml(c, paint, sz);
   const [cat, val] = c.kind === "bar" ? ["l", "b"] : ["b", "l"];
   const line = `<c:spPr><a:ln w="9525">${paint.grey(15_000)}</a:ln></c:spPr>`;
-  const common = `<c:scaling><c:orientation val="${c.kind === "bar" ? "maxMin" : "minMax"}"/></c:scaling><c:delete val="0"/>`;
+  // A bar chart draws its first category at the top unless asked for the bottom: its category axis runs down, and the
+  // value axis crosses it at its maximum, so the values stay at the bottom.
+  const down = c.kind === "bar" && c.firstAt !== "bottom";
+  const common = `<c:scaling><c:orientation val="${down ? "maxMin" : "minMax"}"/></c:scaling><c:delete val="0"/>`;
   const title = (text: string | null | undefined, pos: string): string =>
     text == null ? "" : axisTitleXml(text, paint, sz, pos === "l");
   const bare = c.onLabels === true;
@@ -365,7 +370,7 @@ function axesXml(c: NewChart, paint: Paint, sz: number): string {
   const labels = (look: AxisLook | null | undefined): string => txPr(paint, sz, look?.text ?? null);
   return (
     `<c:catAx><c:axId val="500000001"/>${common}<c:axPos val="${cat}"/>${catGrid}${title(c.axes?.categories, cat)}<c:numFmt formatCode="General" sourceLinked="1"/>${ticks(across)}<c:tickLblPos val="${labelsAt(c)}"/>${catLine}${labels(across)}<c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
-    `<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="${bare ? 1 : 0}"/><c:axPos val="${val}"/>${valGrid}${title(c.axes?.values, val)}${valueFormat(c)}${ticks(up)}<c:tickLblPos val="nextTo"/>${valLine}${labels(up)}<c:crossAx val="500000001"/><c:crosses val="${c.kind === "bar" ? "max" : "autoZero"}"/><c:crossBetween val="between"/></c:valAx>`
+    `<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="${bare ? 1 : 0}"/><c:axPos val="${val}"/>${valGrid}${title(c.axes?.values, val)}${valueFormat(c)}${ticks(up)}<c:tickLblPos val="nextTo"/>${valLine}${labels(up)}<c:crossAx val="500000001"/><c:crosses val="${down ? "max" : "autoZero"}"/><c:crossBetween val="between"/></c:valAx>`
   );
 }
 

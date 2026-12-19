@@ -196,6 +196,7 @@ function addOne(
     labels,
     ...(op.legend === undefined ? {} : { legend: op.legend }),
     ...(op.tickLabels === undefined ? {} : { tickLabels: op.tickLabels }),
+    ...(op.firstAt === undefined ? {} : { firstAt: op.firstAt }),
     stack: op.stack ?? null,
     ...(like === null ? {} : { like }),
   };
@@ -240,6 +241,7 @@ function editOf(
     ...(op.numberFormat === undefined ? {} : { numberFormat: op.numberFormat }),
     ...(op.legend === undefined ? {} : { legend: op.legend }),
     ...(op.tickLabels === undefined ? {} : { tickLabels: op.tickLabels }),
+    ...(op.firstAt === undefined ? {} : { firstAt: op.firstAt }),
     ...(op.stack === undefined ? {} : { stack: op.stack }),
   };
 }
