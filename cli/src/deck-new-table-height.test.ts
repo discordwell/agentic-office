@@ -117,11 +117,11 @@ describe("a new table taller than its placeholder at its text's height", () => {
   it("is named among the faults new since ao open", async () => {
     const lines = (await deckOf(tableSlide("Supers by hive", 16))).saved.split("\n");
     const at = lines.findIndex((l) => l.startsWith("Faults new since ao open"));
-    expect(
-      lines
-        .slice(at + 1)
-        .some((l) => / content · table 17 × 3: ⚑ its foot runs \d+\.\d\d in past its placeholder's/u.test(l)),
-    ).toBe(true);
+    const named = lines
+      .slice(at + 1)
+      .some((l) => / content · table 17 × 3: ⚑ its foot runs \d+\.\d\d in past its placeholder's/u.test(l));
+    // With no such heading the slice is the whole receipt, and the check passes wherever the receipt names the table.
+    expect({ heading: at >= 0, named }).toEqual({ heading: true, named: true });
   });
 });
 
