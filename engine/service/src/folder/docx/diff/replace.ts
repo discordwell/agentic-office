@@ -88,7 +88,7 @@ export function replaceTable(
   const key = out.key(at[0] ?? line);
   const look = carried(head?.look);
   const had = out.copied.size;
-  const formats = newTableCells(view, run.rows, made, out);
+  const formats = newTableCells(view, run.rows, made, out, false);
   out.change(key, {
     c: "inserted",
     at,

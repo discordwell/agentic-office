@@ -216,7 +216,7 @@ export function lookOf(
   like: AnchorId | undefined,
   rows: readonly (readonly string[])[],
   path: string,
-  asked: Pick<NewBlock, "widths" | "tableStyle" | "fills" | "layout"> = {},
+  asked: Pick<NewBlock, "widths" | "tableStyle" | "fills" | "layout" | "lined"> = {},
 ): Found<NewLook> {
   const story = c.wdoc.stories.find((s) => s.part === t.story.story.part);
   if (story === undefined)
@@ -292,7 +292,9 @@ const NO_LINES = "Normal Table";
 /**
  * A table that lays out the document's own lines (NewBlock.layout): the style asked for, else Normal Table; no header
  * row, no first-row look, no shade, no figure alignment; its columns equal, but as the widths asked or a longest word
- * needs; its cells in the face around it, spaced as their paragraphs are, with room from the table.
+ * needs; its cells in the face around it, spaced as their paragraphs are. A ruled one has room from the table above and
+ * below its cells' words; one that draws no lines has none, as Word's Normal Table has none, so its rows sit as close
+ * as the lines would outside it.
  */
 function layoutLook(
   c: Context,
@@ -305,7 +307,7 @@ function layoutLook(
     readonly sheet: StyleSheet;
     readonly added: Pick<NewLook, "defines" | "added">;
   },
-  asked: Pick<NewBlock, "widths">,
+  asked: Pick<NewBlock, "widths" | "lined">,
 ): NewLook {
   const w = wAt(n.t, t.block.source.k === "p" ? t.block.source.para.at : n.t.root);
   const style = named.id;
@@ -313,7 +315,10 @@ function layoutLook(
   const text = textWidth(c);
   const floors = wordFloors(rows, fit.points);
   const over = overBy(floors, text);
-  const props = ownProps(w, style, "", over > 0, cellRoom(w));
+  const drawn = Object.values(styleBorders(named.sheet, style));
+  const ruled =
+    asked.lined?.lines !== false && drawn.some((e) => e.val !== "nil" && e.val !== "none");
+  const props = ownProps(w, style, "", over > 0, ruled ? cellRoom(w) : "");
   const finish = finishCells(rows, false, null, true);
   return {
     look: {

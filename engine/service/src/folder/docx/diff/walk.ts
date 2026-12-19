@@ -271,7 +271,7 @@ class SeqWalk {
       const rowAt = r.rows.map((e) => [this.seq.entries.indexOf(e), 0] as const);
       const ends = endsIn(this.last, new Map(rowAt));
       if (ends !== null) this.last = null;
-      const cells = newTableCells(this.view, r.rows, made, this.out);
+      const cells = newTableCells(this.view, r.rows, made, this.out, layout);
       const formats = [...cells, ...(ends?.ops ?? [])];
       // Lines moved into the table from the top of the body: it goes where the first stood, above their deletions,
       // so a tracked one's last struck mark meets a paragraph, not the table.

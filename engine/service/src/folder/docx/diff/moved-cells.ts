@@ -33,12 +33,13 @@ function ownPart(view: BaseView, e: Entry, row: readonly (readonly MadePart[])[]
   return (best as { readonly at: string } | null)?.at ?? null;
 }
 
-/** A new table's cells' operations, the paragraphs moved into them copied. */
+/** A new table's cells' operations, the paragraphs moved into them copied; `layout` as madeFormats takes it. */
 export function newTableCells(
   view: BaseView,
   lines: readonly Entry[],
   rows: readonly (readonly (readonly MadePart[])[])[],
   out: Collect,
+  layout: boolean,
 ): DocOp[] {
   const owns = lines.map((e, r) => ownPart(view, e, rows[r] ?? []));
   return madeFormats(
@@ -56,5 +57,6 @@ export function newTableCells(
       },
     },
     out.copied,
+    layout,
   );
 }

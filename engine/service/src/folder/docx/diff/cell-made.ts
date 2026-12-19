@@ -40,6 +40,12 @@ function blockOf(p: MadePart, like: AnchorId | null, copy: boolean): NewBlock {
   };
 }
 
+/** A new cell's ends: whether its first paragraph is a list item, and its last paragraph's reference if it is one. */
+interface Ends {
+  readonly first: boolean;
+  readonly last: AnchorId | null;
+}
+
 /** One new cell's operations; returns the reference its last paragraph gives the cell below it. */
 function cellOps(
   view: BaseView,
@@ -52,8 +58,10 @@ function cellOps(
     readonly formats: DocOp[];
     readonly copied: Set<AnchorId>;
     readonly bullets: Map<number, AnchorId>;
+    readonly ends: Ends[];
   },
 ): PartRef | null {
+  const items: boolean[] = [];
   const first = `@r${r}c${k}` as AnchorId;
   const blocks: NewBlock[] = [];
   let before = above;
@@ -86,6 +94,7 @@ function cellOps(
     for (const op of plan.formats)
       if (op.op === "set_list" && op.kind === "bullet" && !out.bullets.has(op.level ?? 0))
         out.bullets.set(op.level ?? 0, self);
+    items.push(isItem(part) || (whole && item !== null));
     if (source !== null && !whole) out.copied.add(source);
     for (const a of usedBy(plan)) out.copied.add(a);
     out.formats.push(...plan.formats, ...(whole ? [] : facesOn(self, [], part.tokens)));
@@ -102,26 +111,45 @@ function cellOps(
   });
   if (blocks.length > 0)
     out.formats.push({ op: "insert_blocks", where: "after", anchor: first, blocks });
+  const end = cell.length < 2 ? first : (`${first}.${cell.length - 2}` as AnchorId);
+  out.ends.push({ first: items[0] === true, last: items.at(-1) === true ? end : null });
   return before;
+}
+
+/**
+ * The list items that end a cell above a cell of the same column that a list item starts: no space after, as their
+ * list's items take none between them (contextual spacing), so items row by row sit as close as in one cell.
+ */
+function itemsInRows(ends: readonly Ends[], width: number): DocOp[] {
+  return ends.flatMap((e, j) =>
+    e.last !== null && ends[j + width]?.first === true
+      ? [{ op: "set_paragraph" as const, anchor: e.last, spaceAfter: 0 }]
+      : [],
+  );
 }
 
 /**
  * The operations a new row's or table's change carries for its cells, row by row, and the paragraphs moved into them
  * (`copied`), which are deleted after their copies. The first bulleted item that starts a list starts the table's:
- * a bulleted item after it with no item before it in its column joins it.
+ * a bulleted item after it with no item before it in its column joins it. `layout`: a table that lays out the
+ * document's lines, whose cells are spaced as their paragraphs are, so its list items row by row are spaced as a list.
  */
 export function madeFormats(
   view: BaseView,
   rows: readonly (readonly (readonly MadePart[])[])[],
   at: MadeAt,
   copied: Set<AnchorId>,
+  layout = false,
 ): DocOp[] {
-  const out = { formats: [] as DocOp[], copied, bullets: new Map<number, AnchorId>() };
+  const bullets = new Map<number, AnchorId>();
+  const out = { formats: [] as DocOp[], copied, bullets, ends: [] as Ends[] };
   const last: (PartRef | null)[] = [];
   rows.forEach((row, r) =>
     row.forEach((cell, k) => {
       last[k] = cellOps(view, cell, r, k, at, r === 0 ? at.above(k) : (last[k] ?? null), out);
     }),
   );
-  return out.formats;
+  const width = rows[0]?.length ?? 0;
+  const square = rows.every((row) => row.length === width);
+  return layout && square ? [...out.formats, ...itemsInRows(out.ends, width)] : out.formats;
 }
