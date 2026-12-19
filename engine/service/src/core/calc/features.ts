@@ -8,11 +8,12 @@ import {
   callsOf,
   functionName,
   tokenizeFormula,
+  type FormulaRef,
   type Token,
   type Tokens,
 } from "../formula/index.ts";
 import { formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
-import { rangeAsOne } from "./array-args.ts";
+import { rangeAsOne, type Wide } from "./array-args.ts";
 import { workedOut } from "./text-round.ts";
 
 export interface FormulaFacts {
@@ -161,9 +162,24 @@ function earlySerial(t: Tokens, range: readonly [number, number] | undefined): b
   return kind(t, i) === "number" && Number(text(t, i)) < FIRST_TRUE_SERIAL;
 }
 
-function callFeature(t: Tokens): FormulaFacts["risky"] {
+/** A reference a defined name holds that reaches more than one cell, or may: anything but one cell or another book. */
+const manyRef = (r: FormulaRef): boolean =>
+  r.kind === "range"
+    ? r.range.top !== r.range.bottom || r.range.left !== r.range.right
+    : r.kind !== "cell" && r.kind !== "external";
+
+/** A table of the workbook, or a defined name that holds a range, by its name in any case. */
+const wideOf =
+  (model: WorkbookModel): Wide =>
+  (name) => {
+    const n = name.toLowerCase();
+    const table = model.sheets.some((s) => s.tables.some((t) => t.name.toLowerCase() === n));
+    return table || model.names.some((d) => d.name.toLowerCase() === n && d.refs.some(manyRef));
+  };
+
+function callFeature(t: Tokens, model: WorkbookModel): FormulaFacts["risky"] {
   const calls = callsOf(t.list);
-  const one = rangeAsOne(t, calls);
+  const one = rangeAsOne(t, calls, wideOf(model));
   if (one !== null) return one;
   for (const call of calls) {
     const tok = t.list[call.func];
@@ -240,7 +256,7 @@ function riskyOf(f: FormulaInfo, model: WorkbookModel): FormulaFacts["risky"] {
       feature: "structured_reference_escape",
       what: "a structured reference whose column name holds an escape",
     };
-  const call = callFeature(t);
+  const call = callFeature(t, model);
   if (call !== null) return call;
   if (operators(t))
     return { feature: "union_or_intersection", what: "the union or intersection operator" };
