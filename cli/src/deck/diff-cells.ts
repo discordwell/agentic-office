@@ -3,7 +3,7 @@
 // cell's, or each cell of the row the line does not name on its own, as PowerPoint's shading and font colour set them:
 // a theme colour such as accent1 or six hex digits, and for a fill `none`. A cell of a row moved here from another
 // table in the same save is set where it is, before the move, which keeps its cells' looks (diff-table.ts); a cell of
-// a row moved out takes its colour with it.
+// a row moved out or deleted takes its colour with it, so its entry's going asks for nothing.
 import { plainOf, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { colourOf } from "./diff-colours.ts";
@@ -14,27 +14,23 @@ interface Target {
   readonly slide: string;
 }
 
-/** The cells of rows moved into a table from another, with their words, and its cells of rows moved out. */
+/** The cells of rows moved into a table from another, with their words. */
 export interface Moves {
   readonly into: ReadonlyMap<string, string>;
-  readonly out: ReadonlySet<string>;
 }
 
-/** The moves of table `t`'s rows: `cells` the base's cells, `now` the table each cell's row line is under now. */
+/** The rows moved into table `t`: `cells` the base's cells, `now` the table each cell's row line is under now. */
 export function movesOf(
   t: string,
   cells: ReadonlyMap<string, CellBase>,
   now: ReadonlyMap<string, string>,
 ): Moves {
   const into = new Map<string, string>();
-  const out = new Set<string>();
   for (const [a, under] of now) {
     const was = cells.get(a);
-    if (was === undefined || was.table === under) continue;
-    if (under === t) into.set(a, was.text);
-    else if (was.table === t) out.add(a);
+    if (was !== undefined && was.table !== under && under === t) into.set(a, was.text);
   }
-  return { into, out };
+  return { into };
 }
 
 const ENTRY = /^(row \d+|\{[a-z0-9]+\}) (.+)$/u;
@@ -85,18 +81,27 @@ interface CellRef {
   readonly expect: string;
 }
 
-/** The entries the line dropped, less a cell whose row the line now names whole or whose row moved out. */
+/**
+ * The entries the line dropped, less a cell whose row the line now names whole, and less a cell or row whose cells are
+ * no longer under the line, deleted or moved out: their colours went with them.
+ */
 function goneOf(
-  base: PieceNode,
+  sides: Sides,
   had: ReadonlyMap<string, string>,
   is: ReadonlyMap<string, string>,
-  out: ReadonlySet<string>,
 ): string[] {
+  const rows = sides.base.rows;
+  const keyOf = (c: PieceNode["rows"][number]["cells"][number]): string => `{${c.anchor ?? ""}}`;
   const rowOf = (key: string): string =>
-    `row ${base.rows.findIndex((r) => r.cells.some((c) => `{${c.anchor ?? ""}}` === key)) + 1}`;
-  const moved = new Set([...out].map((a) => `{${a}}`));
+    `row ${rows.findIndex((r) => r.cells.some((c) => keyOf(c) === key)) + 1}`;
+  const here = new Set(sides.now.rows.flatMap((r) => r.cells.map(keyOf)));
+  const left = (key: string): boolean => {
+    const row = /^row (\d+)$/u.exec(key);
+    const cells = row === null ? [key] : (rows[Number(row[1]) - 1]?.cells ?? []).map(keyOf);
+    return cells.every((c) => !here.has(c));
+  };
   return [...had.keys()].filter(
-    (k) => !is.has(k) && !moved.has(k) && !(k.startsWith("{") && is.has(rowOf(k))),
+    (k) => !is.has(k) && !left(k) && !(k.startsWith("{") && is.has(rowOf(k))),
   );
 }
 
@@ -124,7 +129,7 @@ function kindChanges(
     return [];
   }
   const had = "bad" in was ? new Map<string, string>() : was;
-  const gone = goneOf(sides.base, had, is, sides.moves.out);
+  const gone = goneOf(sides, had, is);
   if (gone.length > 0)
     problems.push({
       at,
