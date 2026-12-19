@@ -17,7 +17,7 @@ import type { ListKind } from "./lists.ts";
 import { lineText } from "./line.ts";
 import type { LineLook } from "./looks.ts";
 import { problem } from "./problems.ts";
-import { kindProblem, rowFromLine } from "./kinds.ts";
+import { insteadOf, kindProblem, rowFromLine } from "./kinds.ts";
 import { isNested } from "./nested.ts";
 
 export { counted } from "./kinds.ts";
@@ -178,7 +178,7 @@ export function checkAnchors(view: BaseView, seq: Seq, out: Sink): void {
     e.base = b;
     const wrong = kindProblem(b, e.line);
     if (wrong !== null) {
-      out.problems.push(problem(wrong, e.line.at, lineText(e.line), lineText(b.line)));
+      out.problems.push(problem(wrong, e.line.at, lineText(e.line), insteadOf(b, e.line)));
       e.refused = true;
     } else if (b.block.kind === "table" && tableFaceChanged(e.line, b.line))
       out.notes.push({ note: "table_face_kept", at: e.line.at });
