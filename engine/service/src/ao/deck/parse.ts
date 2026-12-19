@@ -35,6 +35,8 @@ interface Line {
 }
 
 const ANCHORED = /^\{([a-z0-9]+)\}(?: (.*))?$/u;
+/** A table row's line: `| words | words |`. */
+const ROW = /^\|.*\|$/u;
 
 /** The file's lines with their depth; blank lines dropped. */
 function linesOf(text: string): Line[] {
@@ -341,12 +343,21 @@ export function parseSlide(
   const strays: Stray[] = [];
   const foreign: string[] = [];
   let notes: SlideDoc["notes"] = null;
+  // The block just read when it is a piece's, which a table row written at the left edge under its rows joins.
+  let last: readonly Line[] | null = null;
   for (let k = 0; k < body.length;) {
     const end = blockEnd(body, k);
     const block = body.slice(k, end);
     const l = body[k];
     k = end;
     if (l === undefined) continue;
+    const row = l.depth === 0 && ROW.test(l.s) && (pieces.at(-1)?.rows.length ?? 0) > 0;
+    if (row && last !== null) {
+      last = [...last, { ...l, depth: 1 }, ...block.slice(1)];
+      pieces[pieces.length - 1] = pieceOf(last, known);
+      continue;
+    }
+    last = null;
     if (/^notes(?: \{[a-z0-9]+\})?:/u.test(l.s)) notes = notesOf(block, known);
     // The slide's own ⚑ lines under its head say what a viewer sees; a save reads them as nothing.
     else if (l.depth > 0 && l.s.startsWith("⚑") && pieces.length === 0 && notes === null) continue;
@@ -365,6 +376,7 @@ export function parseSlide(
       else {
         if (!mine) foreign.push(m?.[1] ?? "");
         pieces.push(pieceOf(block, known));
+        last = block;
       }
     }
   }

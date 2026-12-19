@@ -237,7 +237,9 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
     at,
     why: p.label.startsWith("- ")
       ? "a piece's `- ` item goes under its pieces block's line, indented two spaces (`  - heading: …`)"
-      : `${q(p.label)} is no form a slide takes here: a new piece is a text box, a table, a chart, a picture or pieces (the guide's forms)`,
+      : /^\|.*\|$/u.test(p.label)
+        ? `${q(p.label)} is a table's row with no table above it: a row goes under its table's line, two spaces in, and a new table starts with a \`table\` line`
+        : `${q(p.label)} is no form a slide takes here: a new piece is a text box, a table, a chart, a picture or pieces (the guide's forms)`,
   });
   return [];
 }
