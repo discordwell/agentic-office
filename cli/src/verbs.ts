@@ -341,8 +341,8 @@ async function folderSaved(t: Turn, now: ReadonlyMap<string, string>, call: Call
 
 /**
  * A save whose only edits make comments their changes, or other authors' pending changes their comments (take.ts),
- * written as a version of its own under each author's name and date, and the folder laid out again; nothing written
- * when one cannot be made.
+ * written as a version of its own under each author's name and date, and the folder laid out again; nothing written,
+ * the folder too, when one cannot be made or written.
  */
 async function tookSaved(file: string, t: Turn, asks: Turned, author: string): Promise<Said> {
   const p = pathsOf(file);
@@ -354,11 +354,11 @@ async function tookSaved(file: string, t: Turn, asks: Turned, author: string): P
       `Not saved: ${took.why}. Nothing was written, and the folder is as you left it.`,
     );
   }
-  // The turned lines are done once the file holds their changes: the folder goes back to its base, then is laid out.
-  t.store.rewrite(t.base);
   await t.close();
   const failed = await versionWritten(file, took.bytes, "Not saved");
   if (failed !== null) return failed;
+  // The turned lines are done once the file holds their changes: the folder goes back to its base, then is laid out.
+  t.store.rewrite(t.base);
   const open = await aoOpen(file);
   if (open.exit !== 0) return open;
   const lines = open.text.split("\n");
