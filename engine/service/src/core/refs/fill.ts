@@ -172,6 +172,15 @@ function fillText(book: HolderBook, b: Block, p: Profile, row: number): string |
   return translateFormula(stored, from, { row, col })?.text;
 }
 
+/**
+ * The xf of the cell of the line before a block's new rows in column `col` when it holds a value, which a new cell
+ * under it takes, xf 0 too; undefined under an empty cell or none.
+ */
+function heldXf(sheet: SheetModel, b: Block, col: number): XfIndex | undefined {
+  const c = b.before === null ? undefined : sheet.cells.get(b.before, col);
+  return c === undefined || c.input.kind === "empty" ? undefined : c.xf;
+}
+
 /** A new row's formula columns, each its group's first formula translated to the row. */
 function filled(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
   if (b.insert.axis !== "rows" || b.region === null) return;
@@ -187,7 +196,7 @@ function filled(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
       const text = fillText(book, b, p, row);
       if (text === undefined) continue;
       const at = { sheet: sheet.key, row, col };
-      const xf = out.get(`${row},${col}`)?.xf ?? p.dominantXf;
+      const xf = out.get(`${row},${col}`)?.xf ?? heldXf(sheet, b, col) ?? p.dominantXf;
       const content = { kind: "formula", stored: text } as const;
       out.set(`${row},${col}`, {
         op: b.op,
