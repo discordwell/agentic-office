@@ -5,6 +5,8 @@
 import type { RefusalReason, SheetEffect, SheetLayoutFact } from "@agentic-office/contracts";
 import {
   columnLetters,
+  MAX_COLS,
+  MAX_ROWS,
   type CellAt,
   type FormatCells,
   type PartName,
@@ -13,7 +15,7 @@ import {
 } from "@agentic-office/types";
 import { replaceParts, type PartEdit } from "../../core/opc/index.ts";
 import { defaultPrint, printPagesOf } from "../../core/printing/index.ts";
-import { cellThrough } from "../../core/refs/plan.ts";
+import { lineThrough } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import { panesText } from "../../core/regions/views.ts";
 import { narrowColumns } from "../../core/regions/widths.ts";
@@ -47,13 +49,20 @@ const fault = (id: string): Failed => ({
   index: null,
 });
 
-/** A range of the batch's draft where its line ops leave it; null when they deleted a corner. */
+/**
+ * A range of the batch's draft where its line ops leave it; null when they deleted a corner. Whole columns stay whole
+ * columns, and whole rows whole rows, as an insert moves no line past the sheet's last.
+ */
 function through(r: RangeAt, changes: readonly HolderChange[]): RangeAt | null {
-  const a = cellThrough({ sheet: r.sheet, row: r.top, col: r.left }, changes);
-  const z = cellThrough({ sheet: r.sheet, row: r.bottom, col: r.right }, changes);
-  return a === null || z === null
+  const along = (a: number, z: number, axis: "row" | "col"): [number, number] | null => {
+    if (a === 1 && z === (axis === "row" ? MAX_ROWS : MAX_COLS)) return [a, z];
+    const [first, last] = [lineThrough(a, r.sheet, axis, changes), lineThrough(z, r.sheet, axis, changes)];
+    return first === null || last === null ? null : [first, last];
+  };
+  const [rows, cols] = [along(r.top, r.bottom, "row"), along(r.left, r.right, "col")];
+  return rows === null || cols === null
     ? null
-    : { sheet: r.sheet, top: a.row, left: a.col, bottom: z.row, right: z.col };
+    : { sheet: r.sheet, top: rows[0], left: cols[0], bottom: rows[1], right: cols[1] };
 }
 
 function askOf(
