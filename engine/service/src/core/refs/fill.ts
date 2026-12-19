@@ -62,6 +62,38 @@ function sheetOf(book: HolderBook, b: Block): SheetModel {
   return s;
 }
 
+/** A cell of the line before a block's new lines: its place along that line, its xf, and whether it is empty. */
+interface Before {
+  readonly n: number;
+  readonly xf: XfIndex;
+  readonly empty: boolean;
+}
+
+/**
+ * The cells of the line before a block's new lines: the sheet's, and the new cells the batch's other inserts placed
+ * there, so the cell where a new row crosses a new column takes the look of the cells beside it, as Excel's inserts
+ * made one after the other give it.
+ */
+function lineBefore(sheet: SheetModel, b: Block, out: ReadonlyMap<string, NewCell>): Before[] {
+  const line = b.before;
+  if (line === null) return [];
+  const rows = b.insert.axis === "rows";
+  const own = rows
+    ? sheet.cells.row(line)
+    : sheet.cells.rowNumbers().flatMap((r) => sheet.cells.get(r, line) ?? []);
+  const along = (at: CellAt): number => (rows ? at.col : at.row);
+  const placed = [...out.values()].filter(
+    (c) => c.at.sheet === sheet.key && (rows ? c.at.row : c.at.col) === line,
+  );
+  const held = own.map((c) => ({
+    n: along(c.at),
+    xf: c.xf,
+    empty: c.input.kind === "empty" && c.role === "own",
+  }));
+  const made = placed.map((c) => ({ n: along(c.at), xf: c.xf, empty: c.input.kind === "empty" }));
+  return [...held, ...made];
+}
+
 /** Style-only cells: each new line takes the xf of the line before it, cell by cell. */
 function styled(book: HolderBook, b: Block, styles: StyleWriter, out: Map<string, NewCell>): void {
   const sheet = sheetOf(book, b);
@@ -73,19 +105,18 @@ function styled(book: HolderBook, b: Block, styles: StyleWriter, out: Map<string
     const at = { sheet: sheet.key, row, col };
     out.set(`${row},${col}`, { op: b.op, at, xf, input: EMPTY, change: { at, xf }, how: "styled" });
   };
+  const before = lineBefore(sheet, b, out);
   if (rows) {
-    if (b.before === null) return;
-    for (const c of sheet.cells.row(b.before)) {
-      const empty = c.input.kind === "empty" && c.role === "own";
-      const xf = empty ? columnLook(b, c.at.col, c.xf, styles) : c.xf;
-      for (let r = b.first; r <= b.last; r++) put(r, c.at.col, xf);
+    for (const c of before) {
+      const xf = c.empty ? columnLook(b, c.n, c.xf, styles) : c.xf;
+      for (let r = b.first; r <= b.last; r++) put(r, c.n, xf);
     }
     return;
   }
   const dataRows = dataRowsOf(b);
-  for (const r of new Set([...sheet.cells.rowNumbers(), ...dataRows])) {
-    const xf =
-      b.before === null ? (0 as XfIndex) : (sheet.cells.get(r, b.before)?.xf ?? (0 as XfIndex));
+  const xfs = new Map(before.map((c) => [c.n, c.xf]));
+  for (const r of new Set([...sheet.cells.rowNumbers(), ...dataRows, ...xfs.keys()])) {
+    const xf = xfs.get(r) ?? (0 as XfIndex);
     if (xf === 0 && !(fmt !== undefined && dataRows.includes(r))) continue;
     for (let col = b.first; col <= b.last; col++) put(r, col, xf);
   }

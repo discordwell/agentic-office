@@ -16,7 +16,7 @@ afterEach(removeCopies);
 
 const NO_RENDERER = { PATH: "" };
 
-/** Sheet "Dovecot": a perch a row with its squabs and twice that, in rows 2 to 6, then a tally of the squabs in row 7. */
+/** Sheet "Dovecot": a perch a row with its squabs and twice that in rows 2 to 6, then a tally of the squabs. */
 function dovecot(): XSheet {
   const s = new XSheet("Dovecot");
   s.line(1, 1, ["Perch", "Squabs", "Clutch"].map((v) => ({ v })));
@@ -74,7 +74,8 @@ function marked(file: string, word: "italic" | "bold"): string[] {
     const cols = Array.from({ length: right }, (_, k) => k + 1).filter((col) => has(row, col));
     const name = s?.cells.get(row, 1)?.cached;
     const text = name?.kind === "text" ? name.s : "";
-    return cols.length === 0 ? [] : [`${row} ${text} ${cols.map((c) => columnLetters(c)).join(" ")}`];
+    const letters = cols.map((c) => columnLetters(c)).join(" ");
+    return cols.length === 0 ? [] : [`${row} ${text} ${letters}`];
   });
 }
 
@@ -85,7 +86,7 @@ const BOTH = {
 };
 
 describe("a look line in a save that inserts a column and a row", () => {
-  it("names the new column by its letter and the data rows as laid out, grown by the row inserted inside", async () => {
+  it("names the new column by letter and the rows as laid out, grown by the new row", async () => {
     const { file, receipt } = await saved({ under: BOTH, looks: ["C2:C6: bold"] });
     expect(marked(file, "bold")).toEqual([
       "2 Tumbler C",
@@ -96,5 +97,12 @@ describe("a look line in a save that inserts a column and a row", () => {
       "7 Owlet C",
     ]);
     expect(receipt).toContain("format.md line 7: bold, on C2:C7, the inserted column");
+  });
+
+  it("grows a block over both, the new row's cell in the new column among its cells", async () => {
+    const { file, receipt } = await saved({ under: BOTH, looks: ["A2:C6: italic"] });
+    const names = ["Tumbler", "Pouter", "Racer", "Fantail", "Jacobin", "Owlet"];
+    expect(marked(file, "italic")).toEqual(names.map((n, k) => `${k + 2} ${n} A B C D`));
+    expect(receipt).toContain("format.md line 7: italic, on A2:D7 as the file now numbers it");
   });
 });
