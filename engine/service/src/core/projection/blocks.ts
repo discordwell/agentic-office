@@ -53,6 +53,13 @@ export function madeHers(wdoc: WDoc, c: CommentInfo): "resolved" | "edited" | nu
 export const asideDate = (wdoc: WDoc, c: CommentInfo): string | null =>
   c.aside === null || madeHers(wdoc, c) !== null ? null : c.aside.date;
 
+/** A set-aside comment's flag and the reviewer its entry names, for its projection; nothing for any other. */
+function asideOf(wdoc: WDoc, c: CommentInfo): Pick<ProjectedComment, "aside" | "reviewer"> {
+  if (asideDate(wdoc, c) === null) return {};
+  const reviewer = c.aside?.reviewer ?? null;
+  return reviewer === null ? { aside: true } : { aside: true, reviewer };
+}
+
 /**
  * A thread on deleted words quotes those words, and says whether Word shows it (comments/visible.ts): a range that
  * takes in a kept word beside them for Word's sake quotes the deleted words alone, as the agent's comment line did.
@@ -69,7 +76,7 @@ function commentsOf(wdoc: WDoc, body: ViewText): ProjectedComment[] {
       text: commentText(wdoc, c.id),
       replyTo: parent === null ? null : key(parent),
       resolved: info?.resolved ?? false,
-      ...(parent === null && info !== undefined && asideDate(wdoc, info) !== null ? { aside: true as const } : {}),
+      ...(parent === null && info !== undefined ? asideOf(wdoc, info) : {}),
       ...(struck === undefined
         ? {}
         : {

@@ -201,6 +201,8 @@ export interface CommentInfo {
 export interface AsideEntry {
   readonly date: string;
   readonly sha256: string | null;
+  /** The reviewer whose change it is, as ao named them in the comment's words; null in an entry written before. */
+  readonly reviewer: string | null;
 }
 
 export interface WDoc {

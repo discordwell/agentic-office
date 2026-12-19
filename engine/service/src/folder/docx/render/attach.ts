@@ -11,7 +11,7 @@ import type {
 import type { FolderBase } from "@agentic-office/contracts/folder";
 import { NOT_SHOWN, pendingLine, struckSaid } from "@agentic-office/contracts/view";
 import type { CommentKey, RevisionKey } from "@agentic-office/types";
-import { readAside } from "../../../core/bring/aside.ts";
+import { readAside, readAsides } from "../../../core/bring/aside.ts";
 
 const ATTACH = "  ";
 const number = (key: string): string => key.replace(/^cmt:/u, "");
@@ -37,7 +37,7 @@ export function commentWords(c: ProjectedComment): string {
   if (c.replyTo !== null) return `↳ reply #${number(c.replyTo)} by ${c.author}: ${c.text}`;
   const on = c.quote === "" ? "" : ` on "${c.quote}"`;
   // One note in brackets after the quote; readCommentWords reads the line back whatever the name in it holds.
-  const note = noteOf(c, c.aside === true && !c.resolved ? readAside(c.text) : null);
+  const note = noteOf(c, c.aside === true && !c.resolved ? readAside(c.text, c.reviewer ?? null) : null);
   return `↳ ${c.resolved ? "resolved" : "comment"} #${number(c.key)} by ${c.author}${on}${note}: ${c.text}`;
 }
 
@@ -57,10 +57,6 @@ const COMMENT_HEAD = /^(comment|resolved) #(\S+) by /u;
 const KEPT = /^ \(its range takes in "([\s\S]*?)" so that Word shows it/u;
 /** How a note can start, as struckSaid and noteOf print one. */
 const OPENINGS = [` (${NOT_SHOWN}`, ' (its range takes in "', ` (${TURN}`];
-/** How words that say a set-aside change go on after the reviewer they name (readAside). */
-const NAMED = " suggested: ";
-const NAMED_VERB = /^(?:replace|insert|delete) "/u;
-
 /** Each index at which `part` starts in `s`. */
 function starts(s: string, part: string): number[] {
   const at: number[] = [];
@@ -75,16 +71,10 @@ function strucksOf(note: string): Struck[] {
   return kept === undefined ? [undefined] : [{ kept }, { kept, stays: true }];
 }
 
-/**
- * The change a line's words after the ": " at `k` say, as readAside reads them; read only where they can say one: they
- * end in a quote mark and the verb follows the first " suggested: " in them. `named`: where " suggested: " starts in
- * the line's words.
- */
-function saidAt(rest: string, k: number, named: readonly number[]): Said {
+/** Each change the words after the ": " at `k` of a line can say (readAsides); none unless a quote ends them. */
+function saidAt(rest: string, k: number): NonNullable<Said>[] {
   const text = rest.slice(k + 2);
-  const s = named.find((s) => s > k + 2);
-  const verb = s !== undefined && NAMED_VERB.test(rest.slice(s + NAMED.length));
-  return text.endsWith('"') && verb ? readAside(text) : null;
+  return text.endsWith('"') ? readAsides(text) : [];
 }
 
 /**
@@ -115,38 +105,41 @@ function* splitsAt(
   }
 }
 
+/** The words after "↳ " of a comment's line, read back as commentWords prints them (readCommentLine). */
+export const readCommentWords = (raw: string): CommentRead | null => readCommentLine(raw)?.read ?? null;
+
 /**
- * The words after "↳ " of a comment's line, read back as commentWords prints them. Any of its parts can hold a colon,
- * brackets or quote marks, a name too, so the line is split at each ": " it holds, and a split is a reading when
- * commentWords prints its note as the line has it, for a comment ao set aside a change in or for any other. Of two
- * readings, the first of: one whose note names the take its words say, one with a quote, the shorter author. null for
- * a line ao does not print so.
+ * The words after "↳ " of a comment's line, read back as commentWords prints them, with the set-aside change its note
+ * names (`take`, null for none). Any of its parts can hold a colon, brackets or quote marks, a name too, so the line is
+ * split at each ": " it holds, and a split is a reading when commentWords prints its note as the line has it, for a
+ * comment ao set aside a change in or for any other. Of two readings, the first of: one whose note names the take its
+ * words say, one with a quote, the shorter author. null for a line ao does not print so.
  */
-export function readCommentWords(raw: string): CommentRead | null {
+export function readCommentLine(raw: string): { readonly read: CommentRead; readonly take: Said } | null {
   const head = COMMENT_HEAD.exec(raw);
   if (head === null) return null;
   const [n, resolved] = [head[2] ?? "", head[1] === "resolved"];
   const rest = raw.slice(head[0].length);
   const notes = OPENINGS.flatMap((o) => starts(rest, o)).sort((a, b) => a - b);
-  const [on, named] = [rest.indexOf(' on "'), starts(rest, NAMED)];
-  let best: { readonly read: CommentRead; readonly rank: number } | null = null;
+  const on = rest.indexOf(' on "');
+  let best: { readonly read: CommentRead; readonly take: Said; readonly rank: number } | null = null;
   for (const k of starts(rest, ": ")) {
     const text = rest.slice(k + 2);
-    const said = resolved ? null : saidAt(rest, k, named);
+    const saids = resolved ? [] : saidAt(rest, k);
     const noteBy = (author: string, struck: Struck, take: Said): string => {
       const c: ProjectedComment = { key: `cmt:${n}` as CommentKey, author, quote: "", text, replyTo: null, resolved };
       return noteOf(struck === undefined ? c : { ...c, struck }, take);
     };
     for (const { author, quote, note, struck } of splitsAt(rest, k, notes, on))
-      for (const take of said === null ? [null] : [said, null]) {
+      for (const take of [...saids, null]) {
         const rank = (take === null ? 2 : 0) + (quote === "" ? 1 : 0);
         const ahead =
           best === null || rank < best.rank || (rank === best.rank && author.length < best.read.author.length);
         if (ahead && noteBy(author, struck, take) === note)
-          best = { read: { n, author, quote, text, ...(take === null ? {} : { aside: true as const }) }, rank };
+          best = { read: { n, author, quote, text, ...(take === null ? {} : { aside: true as const }) }, take, rank };
       }
   }
-  return best?.read ?? null;
+  return best === null ? null : { read: best.read, take: best.take };
 }
 
 /** The comment a reply's thread starts with: the reply itself when its chain leaves the document. */

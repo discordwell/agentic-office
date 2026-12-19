@@ -3,8 +3,7 @@
 // own. Said in the receipt with the edits that make it the reviewer's change instead, under their name and date: those
 // words put back in a save, then the comment turned in a save of its own, which keeps the rest of the save as ao undo
 // would not.
-import { readAside } from "../core/bring/aside.ts";
-import { readCommentWords } from "../folder/docx/render/attach.ts";
+import { readCommentLine } from "../folder/docx/render/attach.ts";
 
 const ANCHORED = /^\{([0-9a-z]{6})\}\+? ?(.*)$/u;
 const COMMENT = /^\s*↳ (comment #[\s\S]*)$/u;
@@ -51,12 +50,12 @@ function read(files: ReadonlyMap<string, string>): {
   return { words, comments };
 }
 
-/** The set-aside change a comment line says; null for a comment ao set aside nothing in, whatever its words. */
+/** The set-aside change a comment line's note names; null for a comment ao set aside nothing in, whatever its words. */
 function asideOf({ at, line }: Under): Aside | null {
-  const c = readCommentWords(line);
-  const said = c?.aside === true ? readAside(c.text) : null;
-  if (c === null || said === null) return null;
-  return { at, n: c.n, reviewer: said.reviewer, deleted: said.said.deleted, inserted: said.said.inserted };
+  const c = readCommentLine(line);
+  const take = c?.take ?? null;
+  if (c === null || take === null) return null;
+  return { at, n: c.read.n, reviewer: take.reviewer, deleted: take.said.deleted, inserted: take.said.inserted };
 }
 
 const count = (text: string, words: string): number => text.split(words).length - 1;

@@ -63,11 +63,31 @@ function saidOf(text: string): Said | null {
   return dx === null ? null : { deleted: dx[1] ?? "", inserted: "" };
 }
 
-/** The change a set-aside comment's words say and the reviewer they name; null when they say none, as asideText does. */
-export function readAside(text: string): { readonly reviewer: string; readonly said: Said } | null {
-  const named = /^(.+?) suggested: ([\s\S]+)$/u.exec(text);
-  const said = named === null ? null : saidOf(named[2] ?? "");
-  return named === null || said === null ? null : { reviewer: named[1] ?? "", said };
+const SUGGESTED = " suggested: ";
+
+/**
+ * Each reading of a set-aside comment's words as asideText writes them, the reviewer and the change: one for each
+ * " suggested: " in them after which they say a change, as a reviewer's name can hold those words too.
+ */
+export function readAsides(text: string): { readonly reviewer: string; readonly said: Said }[] {
+  const out: { readonly reviewer: string; readonly said: Said }[] = [];
+  for (let k = text.indexOf(SUGGESTED); k >= 0; k = text.indexOf(SUGGESTED, k + 1)) {
+    const said = k === 0 ? null : saidOf(text.slice(k + SUGGESTED.length));
+    if (said !== null) out.push({ reviewer: text.slice(0, k), said });
+  }
+  return out;
+}
+
+/**
+ * The change a set-aside comment's words say and the reviewer they name; null when they say none, as asideText does.
+ * `reviewer`: the name its entry keeps (AsideEntry.reviewer), which decides between readings; null: the first.
+ */
+export function readAside(
+  text: string,
+  reviewer: string | null,
+): { readonly reviewer: string; readonly said: Said } | null {
+  const all = readAsides(text);
+  return (reviewer === null ? all[0] : all.find((r) => r.reviewer === reviewer)) ?? null;
 }
 
 /** Whose and when a set-aside change's comment is: the session's author, and the save's date. */
@@ -76,17 +96,19 @@ export interface Stamp {
   readonly date: string;
 }
 
-/** A set-aside change's own date and its comment's words as ao wrote them, by that comment's durableId. */
+/** A set-aside change's own date and reviewer and its comment's words as ao wrote them, by that comment's durableId. */
 export interface AsideDate {
   readonly durableId: string;
   readonly date: string;
+  readonly reviewer: string;
   readonly words: string;
 }
 
 const entryXml = (prefix: string, a: AsideDate): string => {
   const el = prefix === "" ? "entry" : `${prefix}:entry`;
   const key = escapeAttribute(a.durableId.toUpperCase(), '"');
-  return `<${el} key="${key}" sha256="${wordsDigest(a.words)}">${escapeText(a.date)}</${el}>`;
+  const by = escapeAttribute(a.reviewer, '"');
+  return `<${el} key="${key}" sha256="${wordsDigest(a.words)}" reviewer="${by}">${escapeText(a.date)}</${el}>`;
 };
 
 /** The part edits that keep `put` and drop the entries of the durableIds `drop`: the part edited, or made. */

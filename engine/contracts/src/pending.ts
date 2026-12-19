@@ -40,6 +40,8 @@ export interface ProjectedComment {
   readonly struck?: { readonly kept: string | null; readonly stays?: true };
   /** A comment ao set aside a change in: the file keeps the reviewer's date for it by its key, whatever its words. */
   readonly aside?: true;
+  /** With aside: the reviewer whose change it is, as the file keeps it beside the date (absent in an older entry). */
+  readonly reviewer?: string;
 }
 export const PendingChangeSchema: Schema<PendingChange> = z.strictObject({
   key: RevisionKeySchema,
@@ -62,4 +64,5 @@ export const ProjectedCommentSchema: Schema<ProjectedComment> = z.strictObject({
   resolved: z.boolean(),
   struck: opt(z.strictObject({ kept: z.nullable(z.string()), stays: opt(z.literal(true)) })),
   aside: opt(z.literal(true)),
+  reviewer: opt(z.string()),
 });

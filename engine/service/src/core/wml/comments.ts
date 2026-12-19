@@ -23,7 +23,8 @@ export function asideEntries(doc: OpenDocument): ReadonlyMap<string, AsideEntry>
   return new Map(
     (entriesOf(part) ?? []).map((e) => {
       const sha256 = attribute(part.tokens, e.at, "sha256") ?? null;
-      return [e.key.toUpperCase(), { date: e.value, sha256 }] as const;
+      const reviewer = attribute(part.tokens, e.at, "reviewer") ?? null;
+      return [e.key.toUpperCase(), { date: e.value, sha256, reviewer }] as const;
     }),
   );
 }

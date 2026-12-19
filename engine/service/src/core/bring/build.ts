@@ -340,7 +340,8 @@ export function built(base: Base, leave: Leave): Built {
   ];
   const aside = made.flatMap((x) => {
     const durableId = work.added.find((a) => a.id === x.id)?.durableId;
-    return durableId === undefined ? [] : [{ durableId, date: x.change.date, words: noteText(x.change) }];
+    if (durableId === undefined) return [];
+    return [{ durableId, date: x.change.date, reviewer: x.change.author, words: noteText(x.change) }];
   });
   const result = (doc: OpenDocument | null, counts: Count[], problem: string | null): Built => ({
     doc,

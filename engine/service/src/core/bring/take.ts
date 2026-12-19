@@ -126,7 +126,9 @@ function othersOn(
     const xe = g.atoms.findIndex(markOf(x.id, "end"));
     return xs >= 0 && xe > xs && xs < e && s < xe;
   });
-  const dropped = on.filter((x) => asideDate(wdoc, x) !== null && readAside(commentText(wdoc, x.id)) !== null);
+  const dropped = on.filter(
+    (x) => asideDate(wdoc, x) !== null && readAside(commentText(wdoc, x.id), x.aside?.reviewer ?? null) !== null,
+  );
   const kept = on.flatMap((x) => {
     const why = madeHers(wdoc, x);
     return why === null ? [] : [{ text: commentText(wdoc, x.id), why }];
@@ -145,7 +147,7 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
   if (mine.length > 1)
     return `${mine.length} comments of ${ask.author} read "${firstWords(ask.text)}": write the change yourself, with --author`;
   const date = asideDate(wdoc, c);
-  const read = date === null ? null : readAside(ask.text);
+  const read = date === null ? null : readAside(ask.text, c.aside?.reviewer ?? null);
   if (date === null || read === null) {
     const why =
       madeHers(wdoc, c) === "edited"
