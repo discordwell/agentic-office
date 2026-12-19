@@ -46,7 +46,7 @@ export interface Left {
 
 export type LeaveOutcome =
   | { readonly ok: true; readonly doc: OpenDocument; readonly left: readonly Left[] }
-  | { readonly ok: false; readonly why: string };
+  | { readonly ok: false; readonly why: string; readonly ask: LeaveAsk };
 
 /** Words a comment can say and a later take can write back as characters: no tab, break, note or field. */
 const SAYABLE = /^[^\t\n\u2011\u00ad⟦⟧¶]*$/u;
@@ -85,11 +85,18 @@ function partner(g: Group, span: { s: number; e: number }, kind: "ins" | "del"):
 const wordsOf = (atoms: readonly Atom[]): string =>
   atoms.map((a) => (a.k === "char" ? (a.code ? "" : a.ch) : a.k === "item" ? a.key : "")).join("");
 
+/** A pending change as its ↳ line names it: whose, its kind's word, its day and its words. */
+const lineOf = (e: { author: string; kind: string; date: string; text: string }): string =>
+  `${e.author}\u0000${e.kind}\u0000${e.date === "" ? "no date" : e.date.slice(0, 10)}\u0000${e.text}`;
+const lineAsked = (a: LeaveAsk): string =>
+  `${a.author}\u0000${a.kind}\u0000${a.day}\u0000${a.text}`;
+
+/** The change set aside, and each pending change its comment stands for, as their ↳ lines name them. */
 function leaveOne(
   doc: OpenDocument,
   ask: LeaveAsk,
   stamp: Stamp,
-): { doc: OpenDocument; left: Left } | string {
+): { doc: OpenDocument; left: Left; covers: readonly string[] } | string {
   const kind = KINDS[ask.kind];
   const named = `${ask.author}'s pending ${ask.kind} "${firstWords(ask.text)}"`;
   if (kind === undefined)
@@ -144,9 +151,8 @@ function leaveOne(
   const said = asideText(entry.author, change);
   if (range.to <= range.from || words.slice(range.from, range.to).includes("\u0000"))
     return `${named} sits beside no words a comment can hold: accept or reject it instead`;
-  const keys: RevisionKey[] = all
-    .filter((e) => e.elements.some((f) => both.has(f.id)))
-    .map((e) => e.key);
+  const mine = all.filter((e) => e.elements.some((f) => both.has(f.id)));
+  const keys: RevisionKey[] = mine.map((e) => e.key);
   const doc1 = decidedAs(doc, keys, "reject");
   if (typeof doc1 === "string") return doc1;
   const again = bodyOf("file", doc1, "f").units[unit.index]?.group ?? null;
@@ -226,10 +232,14 @@ function leaveOne(
       said,
       where: firstWords(text.map((a) => (a.k === "char" ? a.ch : "")).join("")),
     },
+    covers: mine.map(lineOf),
   };
 }
 
-/** Each change asked for set aside in a comment, in order; the first that cannot be is why nothing is. */
+/**
+ * Each change asked for set aside in a comment, in order, but one an earlier comment stands for already (the other
+ * line of a replacement); the first that cannot be is why nothing is.
+ */
 export function leaveChanges(
   doc: OpenDocument,
   asks: readonly LeaveAsk[],
@@ -237,11 +247,14 @@ export function leaveChanges(
 ): LeaveOutcome {
   let now = doc;
   const left: Left[] = [];
+  const covered = new Set<string>();
   for (const ask of asks) {
+    if (covered.has(lineAsked(ask))) continue;
     const l = leaveOne(now, ask, stamp);
-    if (typeof l === "string") return { ok: false, why: l };
+    if (typeof l === "string") return { ok: false, why: l, ask };
     now = l.doc;
     left.push(l.left);
+    for (const c of l.covers) covered.add(c);
   }
   return { ok: true, doc: now, left };
 }

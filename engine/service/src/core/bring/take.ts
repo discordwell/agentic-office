@@ -47,7 +47,7 @@ export interface Taken {
 
 export type TakeOutcome =
   | { readonly ok: true; readonly doc: OpenDocument; readonly taken: readonly Taken[] }
-  | { readonly ok: false; readonly why: string };
+  | { readonly ok: false; readonly why: string; readonly ask: TakeAsk };
 
 type Mark = Extract<Atom, { k: "mark" }>;
 const markOf = (id: string, kind: Mark["kind"]) => (a: Atom) =>
@@ -232,7 +232,7 @@ export function takeComments(doc: OpenDocument, asks: readonly TakeAsk[]): TakeO
   const taken: Taken[] = [];
   for (const ask of asks) {
     const t = takeOne(now, ask);
-    if (typeof t === "string") return { ok: false, why: t };
+    if (typeof t === "string") return { ok: false, why: t, ask };
     now = t.doc;
     taken.push(t.taken);
   }

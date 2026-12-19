@@ -31,6 +31,8 @@ const PENDING =
 export interface Turned {
   readonly takes: readonly TakeAsk[];
   readonly leaves: readonly LeaveAsk[];
+  /** Where each ask's ↳ line is: "body.md line 4". */
+  readonly at: ReadonlyMap<TakeAsk | LeaveAsk, string>;
 }
 
 /** One changed line: a comment line turned, or a pending line turned, as an ask; null for any other change. */
@@ -56,6 +58,7 @@ export function takesIn(
 ): Turned | null {
   const takes: TakeAsk[] = [];
   const leaves: LeaveAsk[] = [];
+  const at = new Map<TakeAsk | LeaveAsk, string>();
   if ([...now.keys()].some((path) => mine(path) && !base.has(path))) return null;
   for (const [path, was] of base) {
     const text = now.get(path);
@@ -69,9 +72,10 @@ export function takesIn(
       if (ask === null) return null;
       if ("mode" in ask) takes.push(ask);
       else leaves.push(ask);
+      at.set(ask, `${path} line ${i + 1}`);
     }
   }
-  return takes.length + leaves.length === 0 ? null : { takes, leaves };
+  return takes.length + leaves.length === 0 ? null : { takes, leaves, at };
 }
 
 /**
@@ -93,7 +97,8 @@ export function takenFile(
   const opened = openPackage(new Uint8Array(readFileSync(path)), DEFAULT_LIMITS);
   if (!opened.ok) return { ok: false, why: opened.refusal.detail };
   const l = leaveChanges(opened.doc, asks.leaves, stamp);
-  if (!l.ok) return l;
+  if (!l.ok) return { ok: false, why: `${asks.at.get(l.ask) ?? "a ↳ line"}: ${l.why}` };
   const r = takeComments(l.doc, asks.takes);
-  return r.ok ? { ok: true, bytes: savePackage(r.doc), taken: r.taken, left: l.left } : r;
+  if (!r.ok) return { ok: false, why: `${asks.at.get(r.ask) ?? "a ↳ line"}: ${r.why}` };
+  return { ok: true, bytes: savePackage(r.doc), taken: r.taken, left: l.left };
 }
