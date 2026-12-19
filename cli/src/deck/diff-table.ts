@@ -199,12 +199,14 @@ function columnOps(
     ...adds.filter((x) => x.where === "before"),
     ...adds.filter((x) => x.where === "after").reverse(),
   ];
+  // A column not written keeps the cell typed in every row, so each row's line stays as written.
+  const rows: At = { ...at, lines: kept.map((r) => r.line) };
   for (const { k, where, beside } of ordered) {
     if (beside?.anchor == null) continue;
     const cells = kept.map((r) => r.cells[k]?.text ?? "");
     out.push(
       change(
-        at,
+        rows,
         `column added ${where} {${beside.anchor}}: ${q(cells.join(" / "))}`,
         "deck.table",
         { addColumn: cells, [where]: beside.anchor, expect: wordsOf(beside) },

@@ -46,6 +46,10 @@ const INSTEAD: readonly (readonly [RegExp, string])[] = [
   ],
   [/^expected_text_mismatch/u, "the file holds other words there than the folder showed"],
   [
+    /through merged table cells/u,
+    "add a row or column before or after the cells a merge spans, not between them; a row or column that holds merged cells stays",
+  ],
+  [
     /^markup_in_text/u,
     "its words hold a tag in angle brackets other than the marks <u>, <sup> and <sub>, which a slide's text does not carry: write the words without it",
   ],
@@ -91,7 +95,7 @@ function reasonOf(t: DeckTurn, tool: DeckTool, r: Refused): string {
   if (why === "") return r.reason.code.replaceAll("_", " ");
   // The engine's code, which heads its reason, is a word of the typed calls: the folder's reason is the words after it.
   const words = why.replace(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+: /u, "");
-  return instead === undefined ? words : `${words}; ${instead}`;
+  return instead === undefined ? words : `${words.replace(/\.$/u, "")}; ${instead}`;
 }
 
 /** Every string a reason holds, at any depth. */
