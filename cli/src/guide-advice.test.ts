@@ -6,7 +6,8 @@
 // line parts them, and the file's own stay as written; a hyphen no line end may split is a no-break hyphen; a card's words that do not fit stay on slides, as fewer words,
 // two slides or a table, the notes holding what the presenter says; and a chart's categories and labels are the
 // source's. In a workbook, what a reader must see to trust a figure is text on the sheet, since a cell's note does not
-// print. Read from the guides of new files, as `ao new` lays them out.
+// print, and references are written as the folder shows the cells. Read from the guides of new files, as `ao new`
+// lays them out.
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -78,6 +79,14 @@ describe("the workbook guide", () => {
       sheet: /what a reader must see to trust a figure as text on the sheet/u.test(text),
       detail: /detail as a note on the cell it governs/u.test(text),
     }).toEqual({ sheet: true, detail: true });
+  });
+
+  it("has references written as the folder shows the cells, and an inserted row by its new number", async () => {
+    const text = await guide("Book.xlsx");
+    expect({
+      folder: /Write addresses and references as the folder shows the cells, below inserted rows too/u.test(text),
+      inserted: /an inserted row or column by its new number or letter, right under its insert line/u.test(text),
+    }).toEqual({ folder: true, inserted: true });
   });
 });
 
