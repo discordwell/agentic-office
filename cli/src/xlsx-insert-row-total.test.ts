@@ -1,7 +1,7 @@
 // A row inserted at the foot of a block, above its total row, takes the row total of the row above it, a formula over
-// that row's own cells, whatever stands below; the receipt names it before the columns it leaves empty. The folder
-// draws a column's formula as a range line only over the cells that hold it, so a cell that holds something else or
-// nothing is never read as the formula's.
+// that row's own cells, whatever stands below, and the other formulas of the row above as a row of the block the
+// total row totals, which takes it in; the receipt names each. The folder draws a column's formula as a range line
+// only over the cells that hold it, so a cell that holds something else or nothing is never read as the formula's.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,7 +74,7 @@ function totals(file: string): string[] {
 const fLines = (text: string): string[] => text.split("\n").filter((l) => /^F\d+:F\d+:/u.test(l));
 
 describe("a row inserted above a block's total row", () => {
-  it("takes the row total of the row above, and the receipt names it first", async () => {
+  it("takes the row total and the formulas of the row above, and the total row takes it in", async () => {
     const file = await boats();
     const text = readFileSync(sheetPath(file), "utf8");
     const row5 = /\n5 \| Sails[^\n]*\n/u.exec(text)?.[0] ?? "";
@@ -82,9 +82,9 @@ describe("a row inserted above a block's total row", () => {
     writeFileSync(sheetPath(file), text.replace(row5, `${row5}+ | Masts | K4\n`));
     const r = await runAo(["save", file], NO_RENDERER);
     expect(r.exit).toBe(0);
-    const said = r.text.indexOf("Sheet1!F6 takes the formula of F5, over its own row");
-    expect(said).toBeGreaterThan(-1);
-    expect(r.text.indexOf("left empty")).toBeGreaterThan(said);
+    expect(r.text).toContain("Sheet1!F6 takes the formula of F5, over its own row");
+    expect(r.text).toContain("Sheet1!C6 takes the formula of C5, as a row of the block C7 totals");
+    expect(r.text).not.toContain("left empty");
     const after = readFileSync(sheetPath(file), "utf8");
     writeFileSync(sheetPath(file), after.replace(/\n6 \| Masts \| K4 \|[^\n]*\n/u, "\n6 | Masts | K4 | 7 | 8 | 9 | →\n"));
     expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
@@ -93,7 +93,7 @@ describe("a row inserted above a block's total row", () => {
       "=SUM(C4:E4) → 240",
       "=SUM(C5:E5) → 240",
       "=SUM(C6:E6) → 24",
-      "=SUM(F3:F5) → 720",
+      "=SUM(F3:F6) → 744",
       "",
     ]);
   });
