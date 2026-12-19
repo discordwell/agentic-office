@@ -149,6 +149,16 @@ export function emptied(c: Ctx, area: Area, from: SheetEdit["from"]): void {
 }
 
 /**
+ * A cell line that writes a `→` cell the formula its column's range line fills it with, that line in the file as it
+ * was or gone: the cell holds it already, so the line changes nothing.
+ */
+export function arrowSame(c: Ctx, at: string, before: string, after: string): boolean {
+  if (!before.trimStart().startsWith("→")) return false;
+  const held = arrowHolds(c.base, at);
+  return held !== null && same(held, after) && coverOf(c, at)?.changed !== true;
+}
+
+/**
  * What a `→` cell holds at the layout: its column's formula, moved to the cell. Its value can show nothing (a formula
  * that gives ""), and an empty expect would name an empty cell.
  */

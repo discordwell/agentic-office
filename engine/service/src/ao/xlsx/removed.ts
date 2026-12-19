@@ -1,0 +1,119 @@
+// The layout's lines no line of the sheet file holds now: a cell line removed empties its cell, a row line removed
+// deletes its row, a note's line removed deletes the note. A row whose line is gone while cell lines of the same save
+// name its cells was written again as cell lines, as a script that writes a sheet cell by cell leaves it: those lines
+// are the row's new form, so the row stays and a save never both writes a cell and deletes its row.
+import { parseA1, type Area } from "@agentic-office/types";
+import { coverOf, emptied, narrowed, problem, within, type Ctx } from "./diff-ctx.ts";
+import { expectOf } from "./edits.ts";
+import { cellKey, type Placed } from "./sheet.ts";
+import { unescaped } from "./text.ts";
+
+type Row = Extract<Placed, { readonly kind: "row" }>;
+
+/** A layout line's text as the receipt quotes it. */
+const lineText = (e: Placed): string =>
+  e.kind === "row" ? e.cells.join(" | ") : e.kind === "range" ? e.formula : e.text;
+
+/** The rows the file's cell lines name a cell of. */
+const namedRows = (c: Ctx): Set<number> =>
+  new Set(
+    [...c.named].flatMap((k) => {
+      const p = parseA1(k);
+      return p.ok ? [p.range.top] : [];
+    }),
+  );
+
+/** A row's cells that show a value of their own: not empty, no `→`, by address. */
+const ownCells = (e: Row): [string, string][] =>
+  e.cells.flatMap((t, k): [string, string][] =>
+    t.trim() === "" || t.trimStart().startsWith("→") ? [] : [[cellKey(e.row, e.left + k), t]],
+  );
+
+/**
+ * A row written as cell lines: a cell of it that no line names or covers keeps what it holds, and the receipt says so
+ * with the line that would empty it.
+ */
+function rewritten(c: Ctx, e: Row): void {
+  const kept = ownCells(e).filter(([at]) => !c.named.has(at) && coverOf(c, at) === undefined);
+  const [first] = kept;
+  if (first === undefined) return;
+  const cells = kept.map(([at, t]) => `${at} ("${t}")`).join(", ");
+  const keep = kept.length === 1 ? "keeps what it holds" : "keep what they hold";
+  c.notes.push(
+    `${c.path}: ${cells} ${keep}, as cell lines now write row ${e.row} and none names ${kept.length === 1 ? "it" : "them"}: to empty one, write \`${first[0]}:\` with nothing after the colon`,
+  );
+}
+
+/** Each cell of `area` is named on a cell line of its own or is in a row the save deletes. */
+const written = (c: Ctx, area: Area, deleted: ReadonlySet<number>): boolean => {
+  for (let row = area.top; row <= area.bottom; row++)
+    for (let col = area.left; col <= area.right; col++)
+      if (!deleted.has(row) && !c.named.has(cellKey(row, col))) return false;
+  return true;
+};
+
+const runsOf = (rows: readonly Row[]): Row[][] =>
+  rows
+    .toSorted((a, b) => a.row - b.row)
+    .reduce<Row[][]>((out, e) => {
+      const last = out.at(-1);
+      if (last !== undefined && (last.at(-1)?.row ?? 0) + 1 === e.row) last.push(e);
+      else out.push([e]);
+      return out;
+    }, []);
+
+/** The base lines no line of the file holds now: emptied cells and ranges, deleted rows and notes. */
+export function removed(c: Ctx): void {
+  const gone = [...c.base.entries.values()].filter((e) => !c.seen.has(e.key));
+  const named = namedRows(c);
+  const rows = gone.filter((e): e is Row => e.kind === "row" && !named.has(e.row));
+  const deleted = new Set(rows.map((e) => e.row));
+  for (const e of gone) {
+    const from = { file: c.path, lines: [e.line], before: lineText(e), after: "" };
+    if (e.kind === "cell" && e.text !== "")
+      c.edits.push({
+        kind: "set",
+        sheet: c.sheet,
+        at: e.key,
+        value: null,
+        expect: expectOf(e.text),
+        departure: true,
+        from,
+      });
+    // A range line the file now holds within a longer one, `C2:C40` written `C2:C90`, was replaced, not removed.
+    else if (e.kind === "range" && c.ranges.some((r) => within(e.area, r.area))) continue;
+    else if (e.kind === "range" && narrowed(c, e.area, from)) continue;
+    else if (e.kind === "range" && !e.column) emptied(c, e.area, from);
+    else if (e.kind === "note")
+      c.edits.push({
+        kind: "note",
+        sheet: c.sheet,
+        at: cellKey(e.row, e.col),
+        text: null,
+        expect: unescaped(e.text),
+        from,
+      });
+    else if (e.kind === "row" && named.has(e.row)) rewritten(c, e);
+    else if (e.kind === "range" && !written(c, e.area, deleted))
+      problem(
+        c,
+        { kind: "blank", line: e.line },
+        `${e.key}: ${e.formula}`,
+        `the line of ${e.key}'s column formula was removed and is kept: to empty the column, write \`${e.key}:\` with nothing after the colon`,
+      );
+  }
+  for (const run of runsOf(rows))
+    c.edits.push({
+      kind: "delete",
+      sheet: c.sheet,
+      axis: "rows",
+      first: run[0]?.row ?? 0,
+      last: run.at(-1)?.row ?? 0,
+      from: {
+        file: c.path,
+        lines: run.map((e) => e.line),
+        before: run.map((e) => `${e.row} | ${e.cells.join(" | ")}`).join("\n"),
+        after: "",
+      },
+    });
+}

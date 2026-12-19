@@ -6,17 +6,15 @@ import { columnLetters, formatA1, type Area, type ValueInput } from "@agentic-of
 import { blockOf } from "./blocks.ts";
 import {
   arrowHolds,
+  arrowSame,
   beyond,
   coverOf,
-  emptied,
   grownFrom,
   keepsDigits,
   movedTo,
-  narrowed,
   problem,
   rowCellText,
   same,
-  within,
   type Ctx,
 } from "./diff-ctx.ts";
 import { onNote, type Note } from "./diff-note.ts";
@@ -28,6 +26,7 @@ import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine, stayNote } f
 import { filledByLine, fillParts, rowLines } from "./own-values.ts";
 import { parseSheet, type Parsed } from "./parse.ts";
 import { blockAbove, looksFromAbove } from "./row-below.ts";
+import { removed } from "./removed.ts";
 import { cellKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
 
@@ -62,7 +61,7 @@ function arrowed(c: Ctx, p: Parsed, at: string, before: string, after: string): 
 }
 
 function setCell(c: Ctx, p: Parsed, at: string, before: string, after: string): void {
-  if (same(before, after)) return;
+  if (same(before, after) || arrowSame(c, at, before, after)) return;
   if (after.startsWith("→")) return arrowed(c, p, at, before, after);
   const t = typed(after);
   if (t.kind === "problem") return problem(c, p, `${at}: ${after}`, t.why);
@@ -225,74 +224,6 @@ function onStructure(c: Ctx, p: Extract<Parsed, { kind: "structure" }>, text: st
     });
   else c.edits.push({ kind: "insert", sheet: c.sheet, ...o, values: null, from });
 }
-
-/** A base line's text as the receipt quotes it. */
-const lineText = (e: Placed): string =>
-  e.kind === "row" ? e.cells.join(" | ") : e.kind === "range" ? e.formula : e.text;
-
-/** The base lines no line of the file holds now: emptied cells and ranges, deleted rows and notes. */
-function removed(c: Ctx): void {
-  const rows: Of<"row">[] = [];
-  for (const [key, e] of c.base.entries) {
-    if (c.seen.has(key)) continue;
-    const from = { file: c.path, lines: [e.line], before: lineText(e), after: "" };
-    if (e.kind === "cell" && e.text !== "")
-      c.edits.push({
-        kind: "set",
-        sheet: c.sheet,
-        at: key,
-        value: null,
-        expect: expectOf(e.text),
-        departure: true,
-        from,
-      });
-    // A range line the file now holds within a longer one, `C2:C40` written `C2:C90`, was replaced, not removed.
-    else if (e.kind === "range" && c.ranges.some((r) => within(e.area, r.area))) continue;
-    else if (e.kind === "range" && narrowed(c, e.area, from)) continue;
-    else if (e.kind === "range" && !e.column) emptied(c, e.area, from);
-    else if (e.kind === "note")
-      c.edits.push({
-        kind: "note",
-        sheet: c.sheet,
-        at: cellKey(e.row, e.col),
-        text: null,
-        expect: unescaped(e.text),
-        from,
-      });
-    else if (e.kind === "row") rows.push(e);
-    else if (e.kind === "range")
-      problem(
-        c,
-        { kind: "blank", line: e.line },
-        `${key}: ${e.formula}`,
-        `the line of ${key}'s column formula was removed and is kept: to empty the column, write \`${key}:\` with nothing after the colon`,
-      );
-  }
-  for (const run of runsOf(rows))
-    c.edits.push({
-      kind: "delete",
-      sheet: c.sheet,
-      axis: "rows",
-      first: run[0]?.row ?? 0,
-      last: run.at(-1)?.row ?? 0,
-      from: {
-        file: c.path,
-        lines: run.map((e) => e.line),
-        before: run.map((e) => `${e.row} | ${e.cells.join(" | ")}`).join("\n"),
-        after: "",
-      },
-    });
-}
-
-const runsOf = (rows: readonly Of<"row">[]): Of<"row">[][] =>
-  rows
-    .toSorted((a, b) => a.row - b.row)
-    .reduce<Of<"row">[][]>((out, e) => {
-      const last = out.at(-1);
-      if (last !== undefined && (last.at(-1)?.row ?? 0) + 1 === e.row) last.push(e);
-      else out.push([e]);
-      return out;
-    }, []);
 
 const keyOf = (p: Parsed): string | null => (keyed(p) ? lineKey(p) : null);
 
