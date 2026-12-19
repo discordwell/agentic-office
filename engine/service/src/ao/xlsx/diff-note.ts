@@ -9,7 +9,7 @@ import { unescaped } from "./text.ts";
 export type Note = Extract<Parsed, { kind: "note" }>;
 
 /** A new row's note: the insert that adds the row, and the cell by its new number. */
-export interface NewNote {
+interface NewNote {
   readonly under: Under;
   readonly at: string;
 }

@@ -7,7 +7,7 @@ import { change, type At, type Change } from "./change.ts";
 import { TEXT_SIZE } from "./departs.ts";
 
 /** A ⚑ line that deleting puts its piece back: a departure from the deck's look or place, or a shrink. */
-export const isUndoable = (flag: string): boolean =>
+const isUndoable = (flag: string): boolean =>
   flag.endsWith("(delete this line to put it back)") || /^⚑ shrunk to \d+%/u.test(flag);
 
 /** A table's own size departing from its class: `⚑ 14 pt; class table.body is 18 pt (…)`. */

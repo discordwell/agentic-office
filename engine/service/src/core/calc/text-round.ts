@@ -26,7 +26,7 @@ interface Dressed {
 const DIGIT_TOKENS: ReadonlySet<string> = new Set(["digit", "comma", "point", "percent"]);
 
 /** A code's fixed text before and after a digit code, for one section, no condition; null for any other code. */
-export function dressedCode(code: string): Dressed | null {
+function dressedCode(code: string): Dressed | null {
   const [section, ...more] = parseCode(code);
   if (section === undefined || more.length > 0 || section.cond !== null) return null;
   const parts = ["", "", ""];

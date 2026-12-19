@@ -21,7 +21,7 @@ const ownText = (text: string | null): text is string =>
  * The text a cell showed of its own in its row, or null, where its column's range lines in the layout reach above and
  * below it: the column formula's span, which a range line written over it again covers.
  */
-export function ownAtLayout(base: SheetLayout, row: number, col: number): string | null {
+function ownAtLayout(base: SheetLayout, row: number, col: number): string | null {
   const text = rowCellText(base, row, col);
   if (!ownText(text)) return null;
   const areas = [...base.entries.values()].flatMap((e) =>
@@ -86,7 +86,6 @@ export function fillParts(c: Ctx, area: Area, line: Line): Area[] {
   return partsAround(area, skip);
 }
 
-/** "D5 keeps its own value "under repair"", and how to give it the line's formula. */
 /** A range line as its receipt line names it: its area and its formula, from the area's first cell. */
 interface Line {
   readonly area: Area;

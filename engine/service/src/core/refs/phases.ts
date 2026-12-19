@@ -137,7 +137,7 @@ export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
   });
 }
 
-export interface Phase5 {
+interface Phase5 {
   readonly book: HolderBook;
   readonly edits: PartEdit[];
   readonly made: NewCell[];

@@ -31,7 +31,7 @@ function figureColumns(t: Table): readonly boolean[] {
 const sizeCache = new WeakMap<Table, number | null>();
 
 /** The one size, in points, every run of a table's cells states; null when a run states none or two differ. */
-export function tableSize(t: Table): number | null {
+function tableSize(t: Table): number | null {
   const hit = sizeCache.get(t);
   if (hit !== undefined) return hit;
   const sizes = new Set(
