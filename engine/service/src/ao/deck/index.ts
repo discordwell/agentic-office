@@ -37,5 +37,6 @@ export {
   type RowNode,
   type SeriesNode,
   type SlideDoc,
+  type Stray,
 } from "./tree.ts";
 export { wordEdit } from "./words.ts";

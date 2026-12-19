@@ -228,6 +228,14 @@ function placeKept(
 ): number {
   const a = anchorsOf(l);
   const at = a.length === 0 ? -1 : out.findIndex((x) => shares(a, x));
+  const depth = (s: string): number => s.length - s.trimStart().length;
+  // A piece's line that a paragraph's anchor heads goes above the block that holds the paragraph, which keeps its lines.
+  if (at >= 0 && depth(l) === 0 && depth(out[at] ?? "") > 0) {
+    const head = out.findLastIndex((x, i) => i < at && x.trim() !== "" && depth(x) === 0);
+    const k = head < 0 ? at : head;
+    out.splice(k, 0, l);
+    return k;
+  }
   if (at >= 0) {
     const was = shown.find((x) => anchorsOf(x)[0] === a[0]);
     out[at] = keptPieceLine(was, l, out[at] ?? "");
@@ -240,7 +248,6 @@ function placeKept(
     .find((xs) => xs.length > 0 && out.some((y) => shares(xs, y)));
   const k = above === undefined ? 0 : out.findIndex((y) => shares(above, y));
   let end = k + 1;
-  const depth = (s: string): number => s.length - s.trimStart().length;
   while (above !== undefined && end < out.length && depth(out[end] ?? "") > depth(out[k] ?? ""))
     end++;
   const key = above === undefined ? null : keyOf(l);

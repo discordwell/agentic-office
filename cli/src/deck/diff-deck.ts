@@ -250,12 +250,16 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       ),
     ),
   );
+  // A piece's line not read keeps the paragraphs it holds, its own anchor's too: its refusal names them (diff-slide.ts).
   const present = new Set(
-    staying.flatMap((x) =>
-      [...allPieces(x.doc.pieces).flatMap((p) => p.paras), ...(x.doc.notes?.paras ?? [])].flatMap(
-        (p) => (p.anchor === null ? [] : [p.anchor]),
-      ),
-    ),
+    staying.flatMap((x) => {
+      const strays = x.doc.strays.flatMap((s) => (s.piece === undefined ? [] : [s.piece]));
+      return [
+        ...allPieces([...x.doc.pieces, ...strays]).flatMap((p) => p.paras),
+        ...strays,
+        ...(x.doc.notes?.paras ?? []),
+      ].flatMap((p) => (p.anchor === null ? [] : [p.anchor]));
+    }),
   );
   const paras = parasOf(baseDocs);
   const gone = new Set(

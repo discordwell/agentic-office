@@ -1,7 +1,13 @@
 // One slide that stays, its file compared with the base: each piece that stays (pieceChanges), each piece gone from the
 // whole folder (doc.delete), new blocks (blocks.ts), the order of its pieces' lines (the slide's reading order,
 // deck.place order), its notes, and a new layout with where its placeholders go.
-import { allPieces, type InchBox, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import {
+  allPieces,
+  type InchBox,
+  type PieceNode,
+  type SlideDoc,
+  type Stray,
+} from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { newBlocks } from "./blocks.ts";
 import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
@@ -205,6 +211,19 @@ function placeholderFill(
   ];
 }
 
+/** Why a line is not read: one a paragraph's anchor heads says so, with the line to write for its words. */
+function strayWhy(c: SlideCtx, doc: SlideDoc, s: Stray): string {
+  const a = s.piece?.anchor ?? null;
+  const para = a === null ? undefined : c.paras.get(a);
+  if (s.piece === undefined || para === undefined) return s.why;
+  const label = s.piece.label.split(" · ")[0] ?? "";
+  const words = s.piece.text ?? s.piece.paras[0]?.text ?? para.text;
+  const write = (c.layouts[doc.head?.layout ?? ""] ?? []).includes(label)
+    ? `write \`${label}: ${words}\` with no anchor in its place`
+    : "write the line with no anchor";
+  return `{${a ?? ""}} is the anchor of a paragraph, not of a piece: ${write}, and delete the paragraph's line to take its words out of {${para.box}}`;
+}
+
 /** The slide without the pieces whose lines a placeholder op writes, or names as not written, whole. */
 const without = (doc: SlideDoc, done: ReadonlySet<string>): SlideDoc =>
   done.size === 0 ? doc : { ...doc, pieces: doc.pieces.filter((p) => !done.has(p.anchor ?? "")) };
@@ -224,7 +243,8 @@ export function slideChanges(
   });
   const fresh = now.pieces.filter((p) => p.anchor === null && p.kind !== "placeholder");
   const named = now.pieces.filter((p) => p.anchor === null && p.kind === "placeholder");
-  for (const s of now.strays) problems.push({ at: { file: c.file, line: s.line }, why: s.why });
+  for (const s of now.strays)
+    problems.push({ at: { file: c.file, line: s.line }, why: strayWhy(c, now, s) });
   const own: Problem[] = [];
   const blocks = newBlocks({ file: c.file, slide: c.slide, after: null }, fresh, own);
   problems.push(...own);

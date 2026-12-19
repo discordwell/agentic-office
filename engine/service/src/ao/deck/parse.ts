@@ -25,6 +25,7 @@ import type {
   PieceNode,
   RowNode,
   SlideDoc,
+  Stray,
 } from "./tree.ts";
 
 interface Line {
@@ -337,7 +338,7 @@ export function parseSlide(
   const places = new Set(Object.values(layouts).flat());
   const body = head?.anchor == null ? underBlocks(rest, places) : rest;
   const pieces: PieceNode[] = [];
-  const strays: { line: number; why: string }[] = [];
+  const strays: Stray[] = [];
   const foreign: string[] = [];
   let notes: SlideDoc["notes"] = null;
   for (let k = 0; k < body.length;) {
@@ -356,7 +357,11 @@ export function parseSlide(
       const mine = m === null || known.pieces.has(m[1] ?? "");
       // A new slide's line with an anchor the deck lacks is read as a new piece (ao's new-slide.ts).
       if (!mine && head?.anchor != null)
-        strays.push({ line: l.n, why: `{${m?.[1] ?? ""}} is not a piece of this deck` });
+        strays.push({
+          line: l.n,
+          why: `{${m?.[1] ?? ""}} is not a piece of this deck`,
+          piece: pieceOf(block, known),
+        });
       else {
         if (!mine) foreign.push(m?.[1] ?? "");
         pieces.push(pieceOf(block, known));
