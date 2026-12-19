@@ -1,8 +1,9 @@
 // A look put back keeps the words' emphasis, on a new deck: body text whose size is set by hand shows a ⚑ line under
 // each paragraph, and deleting those lines puts the placeholder's own size back while bold and italic paragraphs stay
 // bold and italic, as their marks in the folder show them. Emphasis the words add is their own, so no ⚑ line names
-// it. The template's own emphasis comes back: words set plain where the template draws them bold depart from it, and
-// so does a title's emphasis set by hand, since titles follow the deck's look; deleting the ⚑ line puts it back.
+// it. Words set plain where the template draws them bold depart from it, on a deck as opened with no offer to put
+// them back, since the look is its author's; a title's emphasis a save set departs too, since titles follow the
+// deck's look, and deleting the ⚑ line puts it back.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -106,7 +107,7 @@ describe("a look put back", () => {
     }).toEqual({ set: 0, flagged: true, named: [], back: 0, bold: true, italic: true, size: [] });
   });
 
-  it("puts the template's bold back on words set plain where the template draws them bold", async () => {
+  it("names words set plain where the template draws them bold, on a deck as opened offering no put back", async () => {
     const made = await deckWith(
       "Unbolded.pptx",
       [
@@ -132,14 +133,24 @@ describe("a look put back", () => {
     );
     const file = written("Unbolded again.pptx", bytes);
     expect((await ao("open", file)).exit).toBe(0);
-    const flagged = readFileSync(slidePath(file, 2), "utf8");
-    const back = await putBack(file, 2);
+    const path = slidePath(file, 2);
+    const flagged = readFileSync(path, "utf8");
+    const plainFlag = (l: string): boolean => l.trim().startsWith("⚑") && /\bnot bold\b/u.test(l);
+    writeFileSync(
+      path,
+      flagged
+        .split("\n")
+        .filter((l) => !plainFlag(l))
+        .join("\n"),
+    );
+    const back = (await ao("save", file)).exit;
     expect({
-      named: backs(flagged).filter((l) => /\bnot bold\b/u.test(l)).length,
+      named: flagged.split("\n").filter(plainFlag).length,
+      offered: backs(flagged).length,
       back,
       plain: drawn(file, 2, "Set plain by hand", "bold"),
       template: drawn(file, 2, "Drawn as the template draws it", "bold"),
-    }).toEqual({ named: 1, back: 0, plain: true, template: true });
+    }).toEqual({ named: 1, offered: 0, back: 0, plain: false, template: true });
   });
 
   it("names a title's emphasis set by hand and puts the title's own look back, while body text keeps its italic", async () => {

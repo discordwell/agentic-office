@@ -317,20 +317,12 @@ describe("a slide's look and order", () => {
     });
   });
 
-  it("puts a piece back to its look when its departure's ⚑ line is deleted", async () => {
+  it("offers to put back no piece's look on a deck as opened, which is its author's", async () => {
     const file = deck("q-deck-add-from-data");
     await ao("open", file);
-    const path = slidePath(file, 12);
     const marks = (text: string): number =>
       (text.match(/delete this line to put it back/gu) ?? []).length;
-    const before = marks(readFileSync(path, "utf8"));
-    edit(path, /\n *⚑[^\n]*\(delete this line to put it back\)/u, "");
-    const save = await ao("save", file);
-    expect({ had: before > 0, exit: save.exit, now: marks(await reread(file, 12)) }).toEqual({
-      had: true,
-      exit: 0,
-      now: 0,
-    });
+    expect(marks(readFileSync(slidePath(file, 12), "utf8"))).toBe(0);
   });
 
   it("marks a table's first row as the header when its line loses `no header row marked`", async () => {
