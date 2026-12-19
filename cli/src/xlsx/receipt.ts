@@ -23,10 +23,8 @@ import {
   unfilledLines,
   unvalued,
   valuesChanged,
-  whyNot,
   wordsOfClass,
   type Facts,
-  type From,
   type Problem,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
@@ -34,80 +32,8 @@ import { columnLetters, formatA1, parseA1, type XfIndex } from "@agentic-office/
 import { UNSOURCED, unsourcedDates } from "../dates-said.ts";
 import { chartsOver } from "./charts-over.ts";
 import { bookTexts, writtenWords } from "./dates.ts";
+import { notWritten, writtenLines } from "./lines-written.ts";
 import type { Sent } from "./send.ts";
-
-/** Lines written that the receipt names one by one; past this many it counts the rest. */
-const NAMED = 14;
-
-const where = (f: From): string => {
-  const [a, z] = [f.lines[0], f.lines.at(-1)];
-  if (a === undefined) return f.file;
-  return a === z ? `${f.file} line ${a}` : `${f.file} lines ${a} to ${z}`;
-};
-const shortText = (s: string): string => (s.length > 70 ? `${s.slice(0, 67)}…` : s);
-
-/** One edit as the receipt says it was written. */
-function writtenText(e: SheetEdit): string {
-  const f = e.from;
-  switch (e.kind) {
-    case "set":
-      return `${e.at} ${e.under !== undefined ? `(new ${e.under.axis === "rows" ? "row" : "column"})` : f.before === "" ? "(empty)" : shortText(f.before.split(" → ")[0] ?? "")} → ${f.after === "" ? "(empty)" : shortText(f.after.split(" → ")[0] ?? "")}`;
-    case "fill":
-      return `${e.range} filled with ${e.formula}`;
-    case "note":
-      return e.text === null
-        ? `note on ${e.at} deleted`
-        : `note on ${e.at} ${f.before === "" ? "added" : "changed"}`;
-    case "insert":
-      return `${lines(e.count, e.axis)} inserted after ${e.axis === "rows" ? `row ${e.after}` : `column ${columnLetters(Math.max(1, e.after))}`}`;
-    case "delete": {
-      const name = (n: number): string => (e.axis === "rows" ? String(n) : columnLetters(n));
-      const span = e.last === e.first ? name(e.first) : `${name(e.first)} to ${name(e.last)}`;
-      return `${e.axis === "rows" ? "row" : "column"}${e.last === e.first ? "" : "s"} ${span} deleted`;
-    }
-    case "tab":
-    case "view":
-    case "look":
-    case "chart":
-    case "rule":
-      return shortText(f.after === "" ? `${f.before} removed` : f.after);
-  }
-}
-
-const lines = (n: number, axis: "rows" | "cols"): string =>
-  `${n} ${axis === "rows" ? "row" : "column"}${n === 1 ? "" : "s"}`;
-
-/** Written edits grouped by file and line, so a row line's cells read as one. */
-function writtenLines(edits: readonly SheetEdit[]): string[] {
-  const byLine = new Map<string, string[]>();
-  for (const e of edits) {
-    const key = `${where(e.from)}`;
-    byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e)]);
-  }
-  // A line two edits wrote, a new sheet and its view, says its words once.
-  const lines = [...byLine].map(([at, xs]) => `- ${at}: ${[...new Set(xs)].join("; ")}`);
-  return lines.length <= NAMED
-    ? lines
-    : [
-        ...lines.slice(0, NAMED),
-        `- and ${lines.length - NAMED} more lines, as the folder shows them now`,
-      ];
-}
-
-function notWritten(problems: readonly Problem[], sent: Sent): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const p of problems)
-    out.push(
-      `- ${p.file}${p.line === null ? "" : ` line ${p.line}`}: ${shortText(p.text)}: ${p.why}.`,
-    );
-  for (const r of sent.refused) {
-    const line = `- ${where(r.edit.from)}: ${writtenText(r.edit)}: not written, since ${whyNot(r.reason)}.`;
-    if (!seen.has(line)) out.push(line);
-    seen.add(line);
-  }
-  return out;
-}
 
 /**
  * Columns that print cut off or as ### now and did not before the save: text the save wrote by its cells and the width
