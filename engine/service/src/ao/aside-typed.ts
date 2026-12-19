@@ -1,6 +1,8 @@
 // Words a save typed that a set-aside change holds: a comment that says a reviewer's change (core/bring/aside.ts) sits
 // under a line, and the save typed that change's words in the line (or took out the words it deletes) as the agent's
-// own. Said in the receipt with the one edit that makes it the reviewer's change instead, under their name and date.
+// own. Said in the receipt with the edits that make it the reviewer's change instead, under their name and date: those
+// words put back in a save, then the comment turned in a save of its own, which keeps the rest of the save as ao undo
+// would not.
 import { readAside } from "../core/bring/aside.ts";
 
 const ANCHORED = /^\{([0-9a-z]{6})\}\+? ?(.*)$/u;
@@ -54,9 +56,16 @@ function read(files: ReadonlyMap<string, string>): {
 
 const count = (text: string, words: string): number => text.split(words).length - 1;
 
+/** The edit that puts back the words this save typed or took out, given whether it took out the words deleted. */
+const putBack = (a: Aside, out: boolean): string =>
+  a.inserted === ""
+    ? `put "${a.deleted}" back where this save took it out`
+    : a.deleted !== "" && out
+      ? `write "${a.deleted}" again where this save typed "${a.inserted}"`
+      : `take out the "${a.inserted}" this save typed`;
+
 /** The receipt's words for each set-aside change whose words this save typed as the agent's; none when none. */
 export function asideTyped(
-  name: string,
   base: ReadonlyMap<string, string>,
   now: ReadonlyMap<string, string>,
 ): string[] {
@@ -66,14 +75,12 @@ export function asideTyped(
     const [before, after] = [was.words.get(anchor) ?? "", is.words.get(anchor) ?? ""];
     if (before === after) return [];
     return asides.flatMap((a) => {
-      const typed =
-        a.inserted !== ""
-          ? count(after, a.inserted) > count(before, a.inserted)
-          : count(after, a.deleted) < count(before, a.deleted);
+      const out = a.deleted !== "" && count(after, a.deleted) < count(before, a.deleted);
+      const typed = a.inserted !== "" ? count(after, a.inserted) > count(before, a.inserted) : out;
       const what = a.inserted !== "" ? `"${a.inserted}", typed` : `"${a.deleted}", taken out`;
       return typed
         ? [
-            `${what} by this save, is what comment #${a.n} (${a.at}) says ${a.reviewer} suggested; this save wrote it as yours. To make it ${a.reviewer}'s change instead, under their name and date, run ao undo "${name}", then turn that ↳ line's "comment" into "pending" and save.`,
+            `${what} by this save, is what comment #${a.n} (${a.at}) says ${a.reviewer} suggested; this save wrote it as yours. To make it ${a.reviewer}'s change instead, under their name and date, and keep the rest of this save: ${putBack(a, out)} and save, then turn that ↳ line's "comment" into "pending" and save.`,
           ]
         : [];
     });
