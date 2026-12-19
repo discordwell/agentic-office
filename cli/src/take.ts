@@ -4,8 +4,9 @@
 // comment is refused); and another author's pending change's "pending" into "comment", so that it becomes their
 // comment saying it, the change rejected (core/bring/leave.ts), as a clash is left for the person to decide. The core's
 // save writes every change of a save under one stamp, its author's; these are written beside it (verbs.ts tookSaved).
-// Turned beside other edits, such a line is held (folder/docx/diff/attach.ts; beside an edit of its own line,
-// turned-beside.ts).
+// The line of a clash's other set-aside side deleted under a line whose comment is made its change is part of the take,
+// which deletes that comment itself. Turned beside other edits, such a line is held (folder/docx/diff/attach.ts;
+// beside an edit of its own line, turned-beside.ts).
 import { readFileSync } from "node:fs";
 import {
   DEFAULT_LIMITS,
@@ -27,12 +28,25 @@ const TURNED = /^(\s*↳ )(pending|accept) (#\S+ by [\s\S]*)$/u;
 const PENDING =
   /^(\s*↳ )(pending|comment) ((?!#)\S.*?) by (.+), (\d{4}-\d{2}-\d{2}|no date)(?:: "([\s\S]*)")?$/u;
 
-/** The edits of a save that only turns ↳ lines: comments made changes, and changes made comments. */
+/** A set-aside comment's ↳ line deleted beside a comment made its change: its number and words. */
+interface Dropped {
+  readonly n: string;
+  readonly text: string;
+}
+
+const ANCHOR = /^\{([0-9a-z]{6})\}/u;
+
+/**
+ * The edits of a save that only turns ↳ lines: comments made changes, and changes made comments; and the lines of
+ * other set-aside comments it deletes beside them, which a comment made its change deletes when they say a change of
+ * the same words (core/bring/take.ts).
+ */
 export interface Turned {
   readonly takes: readonly TakeAsk[];
   readonly leaves: readonly LeaveAsk[];
+  readonly dropped: readonly Dropped[];
   /** Where each ask's ↳ line is: "body.md line 4". */
-  readonly at: ReadonlyMap<TakeAsk | LeaveAsk, string>;
+  readonly at: ReadonlyMap<TakeAsk | LeaveAsk | Dropped, string>;
 }
 
 /** One changed line: a comment line turned, or a pending line turned, as an ask; null for any other change. */
@@ -50,6 +64,13 @@ function turnedLine(was: string, now: string): TakeAsk | LeaveAsk | null {
   return { author: w.author, text: w.text, mode: b[2] === "accept" ? "accept" : "pending" };
 }
 
+/** A set-aside comment's ↳ line, as one deleted; null for any other line. */
+function droppedLine(was: string): Dropped | null {
+  const a = COMMENT.exec(was);
+  const w = a === null ? null : readCommentWords(`comment ${a[2] ?? ""}`);
+  return w?.aside === true ? { n: w.n, text: w.text } : null;
+}
+
 /** The line a turned ↳ line was before the agent turned it; null for a line that is not one turned. */
 export function unturned(now: string): string | null {
   const b = TURNED.exec(now);
@@ -62,32 +83,55 @@ export function unturned(now: string): string | null {
   return was !== null && turnedLine(was, now) !== null ? was : null;
 }
 
+/** An edited line of a file: a turned ↳ line or a set-aside comment's line deleted, where, and the line it is under. */
+interface Edit {
+  readonly ask: TakeAsk | LeaveAsk | Dropped;
+  readonly at: string;
+  readonly owner: string;
+}
+
+/** A file's edited lines, when each one turns a ↳ line or deletes a set-aside comment's; else null. */
+function editsOf(path: string, was: string, text: string): Edit[] | null {
+  const b = text.split("\n");
+  const out: Edit[] = [];
+  let [j, owner] = [0, ""];
+  for (const line of was.split("\n")) {
+    owner = ANCHOR.exec(line)?.[1] ?? owner;
+    if (line === b[j]) {
+      j++;
+      continue;
+    }
+    const ask = turnedLine(line, b[j] ?? "") ?? droppedLine(line);
+    if (ask === null) return null;
+    out.push({ ask, at: `${path} line ${j + 1}`, owner: `${path} ${owner}` });
+    if (!("n" in ask)) j++;
+  }
+  return j === b.length ? out : null;
+}
+
 /** The ↳ lines the folder's edits turn, when that is all its edits do; else null. `mine`: the agent's files. */
 export function takesIn(
   base: ReadonlyMap<string, string>,
   now: ReadonlyMap<string, string>,
   mine: (path: string) => boolean,
 ): Turned | null {
-  const takes: TakeAsk[] = [];
-  const leaves: LeaveAsk[] = [];
-  const at = new Map<TakeAsk | LeaveAsk, string>();
   if ([...now.keys()].some((path) => mine(path) && !base.has(path))) return null;
+  const edits: Edit[] = [];
   for (const [path, was] of base) {
     const text = now.get(path);
     if (text === was || !mine(path)) continue;
-    if (text === undefined) return null;
-    const [a, b] = [was.split("\n"), text.split("\n")];
-    if (a.length !== b.length) return null;
-    for (const [i, line] of a.entries()) {
-      if (line === b[i]) continue;
-      const ask = turnedLine(line, b[i] ?? "");
-      if (ask === null) return null;
-      if ("mode" in ask) takes.push(ask);
-      else leaves.push(ask);
-      at.set(ask, `${path} line ${i + 1}`);
-    }
+    const of = text === undefined ? null : editsOf(path, was, text);
+    if (of === null) return null;
+    edits.push(...of);
   }
-  return takes.length + leaves.length === 0 ? null : { takes, leaves, at };
+  const takes = edits.flatMap((e) => ("mode" in e.ask ? [e.ask] : []));
+  const leaves = edits.flatMap((e) => ("kind" in e.ask ? [e.ask] : []));
+  const dropped = edits.flatMap((e) => ("n" in e.ask ? [e.ask] : []));
+  // A set-aside comment's line deleted under a line no comment is made its change under is another edit of the save.
+  const taken = new Set(edits.flatMap((e) => ("mode" in e.ask ? [e.owner] : [])));
+  if (edits.some((e) => "n" in e.ask && !taken.has(e.owner))) return null;
+  const at = new Map(edits.map((e) => [e.ask, e.at] as const));
+  return takes.length + leaves.length === 0 ? null : { takes, leaves, dropped, at };
 }
 
 /**
@@ -112,5 +156,21 @@ export function takenFile(
   if (!l.ok) return { ok: false, why: `${asks.at.get(l.ask) ?? "a ↳ line"}: ${l.why}` };
   const r = takeComments(l.doc, asks.takes);
   if (!r.ok) return { ok: false, why: `${asks.at.get(r.ask) ?? "a ↳ line"}: ${r.why}` };
+  const kept = notDropped(asks.dropped, r.taken);
+  if (kept !== undefined)
+    return {
+      ok: false,
+      why: `${asks.at.get(kept) ?? "a ↳ line"}: comment #${kept.n}'s line is deleted, and no comment this save makes its change deletes that comment, as it says a change of other words: put its line back and save, then delete it in a save of its own`,
+    };
   return { ok: true, bytes: savePackage(r.doc), taken: r.taken, left: l.left };
+}
+
+/** The first deleted set-aside comment's line that no take deleted the comment of; undefined when each one did. */
+function notDropped(dropped: readonly Dropped[], taken: readonly Taken[]): Dropped | undefined {
+  const gone = taken.flatMap((t) => t.dropped);
+  return dropped.find((d) => {
+    const k = gone.indexOf(d.text);
+    if (k >= 0) gone.splice(k, 1);
+    return k < 0;
+  });
 }
