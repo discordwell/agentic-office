@@ -1,0 +1,148 @@
+// A deck save's receipt: what the file read back holds, written and not, and what the save drew otherwise than asked
+// or left to clear (bands of empty space, words over another piece or near an edge, dates and figures with no source,
+// charts' data and fit, the pieces it placed itself), and the slides' files when it moved slides.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Paths } from "@agentic-office/host/state";
+import { UNSOURCED, unsourcedDates } from "../dates-said.ts";
+import type { Said } from "../verbs.ts";
+import { bandLines, spaceOnce } from "./bands.ts";
+import { chartFitLines } from "./chart-fit.ts";
+import type { FolderDiff } from "./diff-deck.ts";
+import type { DeckBase, Layout } from "./folder.ts";
+import type { Already, Respelled } from "./held.ts";
+import { overlapLines } from "./overlaps.ts";
+import { placedLines } from "./placed.ts";
+import { chartBooks, chartReadback } from "./readback.ts";
+import { deckReceipt, newFlags } from "./receipt.ts";
+import { drawnNow, refitsOf } from "./refits.ts";
+import { FINER, finerFigures } from "./rounding.ts";
+import type { Sent } from "./send.ts";
+import { sizedLines } from "./sized.ts";
+import { lineMoreLines } from "./unsure.ts";
+
+const section = (head: string, lines: readonly string[]): string[] =>
+  lines.length === 0 ? [] : [head, ...lines];
+
+const textIn = (p: Paths, file: string): string => {
+  const path = join(p.folder, file);
+  return existsSync(path) ? readFileSync(path, "utf8") : "";
+};
+
+/** The receipt of a save, from what the file read back holds, and the slides' files when the save moved slides. */
+export function told(
+  p: Paths,
+  base: DeckBase,
+  layout: Layout,
+  diff: FolderDiff,
+  x: {
+    readonly sent: Sent;
+    readonly failed: readonly string[];
+    readonly unconfirmed: readonly string[];
+    readonly touched: ReadonlySet<string>;
+    readonly respelled: readonly Respelled[];
+    /** The agent's files as the save read them. */
+    readonly mine: ReadonlyMap<string, string>;
+    readonly then: boolean;
+    readonly already: readonly Already[];
+  },
+): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
+  const { sent } = x;
+  const bands = x.failed.length > 0 ? [] : bandLines(base, layout, x.touched);
+  const flags = newFlags(
+    new Map(base.slides.map((s) => [s.anchor, base.files[s.file] ?? ""] as const)),
+    new Map(
+      layout.base.slides
+        .filter((s) => x.touched.has(s.anchor))
+        .map(
+          (s) => [s.anchor, { file: s.file, text: layout.files.get(s.file)?.text ?? "" }] as const,
+        ),
+    ),
+  );
+  const once = spaceOnce(x.failed.length > 0 ? [] : flags, bands);
+  const receipt = deckReceipt({
+    name: p.name,
+    sent,
+    problems: diff.problems,
+    flags: once.flags,
+    slides: layout.base.slides.length,
+    touched: x.touched.size,
+    failed: x.failed,
+    unconfirmed: x.unconfirmed,
+    respelled: x.respelled.map((r) => ({ at: r.change.at, now: r.now })),
+    then: x.then,
+    already: x.already.map((a) => ({ ...a, at: a.change.at, what: a.change.what })),
+  });
+  const moved =
+    diff.added.length > 0 ||
+    diff.deleted.size > 0 ||
+    sent.written.some((c) => "move" in c.op && c.tool === "deck.slides");
+  const order =
+    moved && x.failed.length === 0
+      ? ["The slides' files now:", ...layout.base.slides.map((s) => `  ${s.file}`)]
+      : [];
+  const back = chartReadback(sent.written, layout, x.mine);
+  const books = chartBooks(sent.written, layout);
+  // After a new slide size, the pieces the layouts refit are the size's lines' to name.
+  const sized = x.failed.length > 0 ? [] : sizedLines(base, layout, sent.written);
+  const refits =
+    x.failed.length > 0 || sized.length > 0 ? [] : refitsOf(base, layout, sent.written, x.touched);
+  const over = x.failed.length > 0 ? [] : overlapLines(base, layout, x.touched);
+  const more = x.failed.length > 0 ? [] : lineMoreLines(base, layout, x.touched);
+  const near = drawnNow(layout, sent.written);
+  const drawnOtherwise = [
+    ...sized,
+    ...section("What it moved or sized, drawn near an edge:", near),
+    ...section(
+      "Words drawn over or under another piece on the slides it changed, each a fault to clear, whoever made it:",
+      over,
+    ),
+    ...section(
+      "Words a line more would put past an edge or over another piece, where the line breaks are unsure here, each a fault to clear:",
+      more,
+    ),
+    ...section(
+      UNSOURCED,
+      x.failed.length > 0
+        ? []
+        : unsourcedDates(
+            layout.base.slides
+              .filter((s) => x.touched.has(s.anchor))
+              .map((s) => ({ at: s.file, text: layout.files.get(s.file)?.text ?? "" })),
+            Object.values(base.files),
+          ).map((l) => `- ${l}`),
+    ),
+    ...section(
+      FINER,
+      x.failed.length > 0
+        ? []
+        : finerFigures(
+            layout.base.slides
+              .filter((s) => x.touched.has(s.anchor))
+              .map((s) => ({ at: s.file, text: layout.files.get(s.file)?.text ?? "" })),
+            base.files,
+          ).map((l) => `- ${l}`),
+    ),
+    ...section("A chart draws these otherwise than written:", back),
+    ...section(
+      "A chart's text that fit and no longer fits at its new size (from its font's widths), to size or move on its line:",
+      x.failed.length > 0 ? [] : chartFitLines(base, layout, sent.written),
+    ),
+    ...section("The charts' data:", books),
+    ...section("Refit by the save, though no line moved or sized them:", refits),
+    ...section(
+      "Bands of a content area with no ink, a third of its height or more, on the slides it added or whose pieces it added, removed, moved, sized or filled (a ⚑ on the same space is named here alone). Empty space reads unfinished: fill each, or say in the reply why it stays:",
+      bands.map((b) => b.line),
+    ),
+    ...section(
+      "The pieces this save added or placed itself, each line as the folder now holds it:",
+      x.failed.length > 0
+        ? []
+        : placedLines(base, x.mine, layout, x.touched, (f) => textIn(p, f), sized.length > 0),
+    ),
+  ];
+  const all = sent.refused.length + diff.problems.length === 0;
+  const flagged = once.flags.length > 0;
+  const text = [receipt, ...drawnOtherwise, ...order].join("\n");
+  return { exit: all ? 0 : 1, text, lower: once.lower, flagged };
+}
