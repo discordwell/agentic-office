@@ -46,6 +46,17 @@ function oneLine(c: PieceCtx, base: PieceNode, now: PieceNode): PieceNode {
   return { ...now, text: null, paras: [{ ...para, text: now.text, line: now.line }] };
 }
 
+/**
+ * A piece whose words the base holds on its line, written with none there and new lines under it: the first takes the
+ * words' place, an edit of its one paragraph, and the others follow it.
+ */
+function linesUnder(base: PieceNode, now: PieceNode): PieceNode {
+  const [first, ...rest] = now.paras;
+  if (base.text === null || base.paras.length > 0 || now.text !== null) return now;
+  if (first === undefined || first.anchor !== null) return now;
+  return { ...now, text: first.text, paras: rest };
+}
+
 /** `held`: the paragraphs deleted under the piece that the save does not delete, since its words are refused. */
 function ownWords(
   c: PieceCtx,
@@ -60,6 +71,14 @@ function ownWords(
   const empty =
     base.text === null && base.paras.length === 0 && base.rows.length === 0 && base.chart === null;
   const was = base.text ?? (empty ? "" : null);
+  // Words taken off the line with no line under it to take them stay, and the receipt says so.
+  if (now.text === null && was !== null && was !== "" && now.paras.length === 0) {
+    problems.push({
+      at,
+      why: `{${a}} keeps its words ${q(was)}: a piece's words stand after its line's \`: \` or on lines under it; delete its line to delete the piece`,
+    });
+    return [];
+  }
   if (now.text === null || was === now.text) return [];
   // A piece whose words are on lines under it, or that holds none, takes no words after its line's `: `.
   if (was === null) {
@@ -306,7 +325,7 @@ export function pieceChanges(
 ): Change[] {
   const a = base.anchor ?? "";
   const at = { file: c.file, line: written.line };
-  const now = oneLine(c, base, written);
+  const now = linesUnder(base, oneLine(c, base, written));
   // Words refused while lines under the piece are deleted: neither is written, so the piece stays as the file holds it.
   const refused = now.text !== null && base.text === null && base.paras.length > 0;
   const held = refused
