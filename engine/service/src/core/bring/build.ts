@@ -339,9 +339,10 @@ export function built(base: Base, leave: Leave): Built {
     ...rows.done.map((row): Item => ({ k: "row", row })),
   ];
   const aside = made.flatMap((x) => {
-    const durableId = work.added.find((a) => a.id === x.id)?.durableId;
-    if (durableId === undefined) return [];
-    return [{ durableId, date: x.change.date, reviewer: x.change.author, words: noteText(x.change) }];
+    const added = work.added.find((a) => a.id === x.id);
+    if (added === undefined) return [];
+    const { durableId, paraId } = added;
+    return [{ durableId, paraId, date: x.change.date, reviewer: x.change.author, words: noteText(x.change) }];
   });
   const result = (doc: OpenDocument | null, counts: Count[], problem: string | null): Built => ({
     doc,

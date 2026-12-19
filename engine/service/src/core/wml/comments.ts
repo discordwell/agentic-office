@@ -24,7 +24,9 @@ export function asideEntries(doc: OpenDocument): ReadonlyMap<string, AsideEntry>
     (entriesOf(part) ?? []).map((e) => {
       const sha256 = attribute(part.tokens, e.at, "sha256") ?? null;
       const reviewer = attribute(part.tokens, e.at, "reviewer") ?? null;
-      return [e.key.toUpperCase(), { date: e.value, sha256, reviewer }] as const;
+      const para = attribute(part.tokens, e.at, "para")?.toUpperCase() ?? null;
+      const key = e.key.toUpperCase();
+      return [key, { key, para, date: e.value, sha256, reviewer }] as const;
     }),
   );
 }
@@ -61,7 +63,10 @@ function durableIds(ids: Named | null): Map<string, string> {
   return out;
 }
 
-/** `asides`: each set-aside change's entry, by its comment's durableId in upper case (core/bring/aside.ts). */
+/**
+ * `asides`: each set-aside change's entry, by its comment's durableId in upper case (core/bring/aside.ts); a comment
+ * commentsIds gives no durableId, as when another tool drops that part, finds its entry by its paraId.
+ */
 export function readComments(
   r: BlockReader,
   extended: Named | null,
@@ -90,6 +95,7 @@ export function readComments(
     });
   }
   const idByPara = new Map(read.filter((c) => c.paraId !== "").map((c) => [c.paraId, c.id]));
+  const asideByPara = new Map([...asides.values()].flatMap((e) => (e.para === null ? [] : [[e.para, e] as const])));
   const out = new Map<string, CommentInfo>();
   for (const c of read) {
     const thread = byThread.get(c.paraId);
@@ -105,7 +111,7 @@ export function readComments(
       resolved: thread?.done ?? false,
       paraId: c.paraId,
       durableId,
-      aside: durableId === null ? null : (asides.get(durableId.toUpperCase()) ?? null),
+      aside: (durableId === null ? asideByPara.get(c.paraId) : asides.get(durableId.toUpperCase())) ?? null,
     });
   }
   return out;

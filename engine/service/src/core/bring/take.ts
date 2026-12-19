@@ -1,9 +1,10 @@
 // A comment ao set aside a change in, turned into that change: the side of a clash ao bring set aside, or a pending
 // change the folder made a comment (aside.ts), chosen later. Only a comment whose key the set-aside part holds is one,
-// whatever another comment's words say. It reads `Wib Marl suggested: replace "X" with "Y"` (or delete, or insert after
-// or before); every other author's pending change inside its range is rejected and every other comment ao set aside
-// that says a change of words in it goes (the other sides; one a person resolved or edited is hers, and stays), X in
-// the range is then struck and Y typed after it,
+// whatever another comment's words say; where another tool dropped that part, a comment of the save's own author in
+// those words is taken too, dated as the comment. It reads `Wib Marl suggested: replace "X" with "Y"` (or delete, or
+// insert after or before); every other author's pending change inside its range is rejected and every other comment
+// ao set aside that says a change of words in it goes (the other sides; one a person resolved or edited is hers, and
+// stays), X in the range is then struck and Y typed after it,
 // tracked under the reviewer's name and own date ("pending") or written directly ("accept"), and the comment goes.
 // Checked as the bring is: rejecting what it wrote gives the file with those changes rejected, and accepting it gives
 // that file's words with X read as Y.
@@ -136,7 +137,21 @@ function othersOn(
   return { dropped, kept };
 }
 
-function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: Taken } | string {
+/**
+ * The date a comment's change is taken under: the reviewer's own its set-aside entry keeps; for a comment of the save's
+ * author (`session`) with no entry, one ao set aside before another tool dropped the part, the comment's own date, as
+ * the file keeps no other; null for any other comment.
+ */
+function takenDate(wdoc: WDoc, c: CommentInfo, session: string): string | null {
+  const lost = c.aside === null && !c.resolved && c.author === session;
+  return asideDate(wdoc, c) ?? (lost ? c.date : null);
+}
+
+function takeOne(
+  doc: OpenDocument,
+  ask: TakeAsk,
+  session: string,
+): { doc: OpenDocument; taken: Taken } | string {
   const wdoc = readDocument(doc);
   const all = [...wdoc.comments.values()];
   const mine = all.filter(
@@ -146,7 +161,7 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
   if (c === undefined) return `no comment of ${ask.author} reads "${firstWords(ask.text)}"`;
   if (mine.length > 1)
     return `${mine.length} comments of ${ask.author} read "${firstWords(ask.text)}": write the change yourself, with --author`;
-  const date = asideDate(wdoc, c);
+  const date = takenDate(wdoc, c, session);
   const read = date === null ? null : readAside(ask.text, c.aside?.reviewer ?? null);
   if (date === null || read === null) {
     const why =
@@ -237,7 +252,7 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
   ]);
   const r = replaceParts(doc1, [{ part: body.part, text: main }, ...parts]);
   if (!r.ok) return "the file would not read as a Word file";
-  const durable = [c, ...others].flatMap((x) => (x.durableId === null ? [] : [x.durableId]));
+  const durable = [c, ...others].flatMap((x) => (x.aside === null ? [] : [x.aside.key]));
   const done = durable.length === 0 ? r.doc : withAside(r.doc, [], durable);
   if (typeof done === "string") return done;
   const floor = maxPackageId(doc1);
@@ -271,9 +286,9 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
 
 /**
  * Each comment asked for turned into its change, in order; the first that cannot be is why nothing is, as is one that
- * says a change of an earlier one's words (another side of the same words).
+ * says a change of an earlier one's words (another side of the same words). `session`: the save's author.
  */
-export function takeComments(doc: OpenDocument, asks: readonly TakeAsk[]): TakeOutcome {
+export function takeComments(doc: OpenDocument, asks: readonly TakeAsk[], session: string): TakeOutcome {
   let now = doc;
   const taken: Taken[] = [];
   for (const ask of asks) {
@@ -284,7 +299,7 @@ export function takeComments(doc: OpenDocument, asks: readonly TakeAsk[]): TakeO
         why: `the comment "${firstWords(ask.text)}" says a change of the same words as ${by.author}'s, which this save takes: turn only one of them into "pending"`,
         ask,
       };
-    const t = takeOne(now, ask);
+    const t = takeOne(now, ask, session);
     if (typeof t === "string") return { ok: false, why: t, ask };
     now = t.doc;
     taken.push(t.taken);

@@ -154,7 +154,7 @@ export function takenFile(
   if (!opened.ok) return { ok: false, why: opened.refusal.detail };
   const l = leaveChanges(opened.doc, asks.leaves, stamp);
   if (!l.ok) return { ok: false, why: `${asks.at.get(l.ask) ?? "a ↳ line"}: ${l.why}` };
-  const r = takeComments(l.doc, asks.takes);
+  const r = takeComments(l.doc, asks.takes, stamp.author);
   if (!r.ok) return { ok: false, why: `${asks.at.get(r.ask) ?? "a ↳ line"}: ${r.why}` };
   const kept = notDropped(asks.dropped, r.taken);
   if (kept !== undefined)

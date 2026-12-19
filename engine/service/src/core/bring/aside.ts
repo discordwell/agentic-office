@@ -96,9 +96,13 @@ export interface Stamp {
   readonly date: string;
 }
 
-/** A set-aside change's own date and reviewer and its comment's words as ao wrote them, by that comment's durableId. */
+/**
+ * A set-aside change's own date and reviewer and its comment's words as ao wrote them, by that comment's durableId, and
+ * the paraId of its last paragraph, by which it is found when another tool drops the comments' durableIds.
+ */
 export interface AsideDate {
   readonly durableId: string;
+  readonly paraId: string;
   readonly date: string;
   readonly reviewer: string;
   readonly words: string;
@@ -107,8 +111,9 @@ export interface AsideDate {
 const entryXml = (prefix: string, a: AsideDate): string => {
   const el = prefix === "" ? "entry" : `${prefix}:entry`;
   const key = escapeAttribute(a.durableId.toUpperCase(), '"');
-  const by = escapeAttribute(a.reviewer, '"');
-  return `<${el} key="${key}" sha256="${wordsDigest(a.words)}" reviewer="${by}">${escapeText(a.date)}</${el}>`;
+  const [para, by] = [escapeAttribute(a.paraId.toUpperCase(), '"'), escapeAttribute(a.reviewer, '"')];
+  const digest = wordsDigest(a.words);
+  return `<${el} key="${key}" para="${para}" sha256="${digest}" reviewer="${by}">${escapeText(a.date)}</${el}>`;
 };
 
 /** The part edits that keep `put` and drop the entries of the durableIds `drop`: the part edited, or made. */

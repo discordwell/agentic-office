@@ -191,14 +191,19 @@ export interface CommentInfo {
   /** Its w16cid:durableId in commentsIds, by that paraId, or null. */
   readonly durableId: string | null;
   /**
-   * The entry the set-aside part keeps by its durableId (core/bring/aside.ts): set for a comment ao set aside a change
-   * in, and only for one; null for every other comment, whatever its words.
+   * The entry the set-aside part keeps by its durableId, or by its paraId where another tool dropped commentsIds
+   * (core/bring/aside.ts): set for a comment ao set aside a change in, and only for one; null for every other comment,
+   * whatever its words.
    */
   readonly aside: AsideEntry | null;
 }
 
 /** A set-aside change's entry: the reviewer's own date, and the SHA-256 of the words ao wrote (null in older entries). */
 export interface AsideEntry {
+  /** The durableId it is kept by, upper case. */
+  readonly key: string;
+  /** The paraId of the comment's last paragraph, upper case; null in an entry written before. */
+  readonly para: string | null;
   readonly date: string;
   readonly sha256: string | null;
   /** The reviewer whose change it is, as ao named them in the comment's words; null in an entry written before. */
