@@ -124,8 +124,8 @@ describe("a look line's shown words", () => {
 
 describe("the receipt's line of cells unlike their column", () => {
   it("names the look a cell has in the saved file", async () => {
-    // B2's new look is first met above C2's, so a fresh read of the saved file numbers the looks otherwise than
-    // the save's session did.
+    // B2's new look, of a date typed in a column of numbers, is first met above C2's, so a fresh read of the saved
+    // file numbers the looks otherwise than the save's session did.
     const s = new XSheet("Items");
     s.line(
       1,
@@ -138,10 +138,14 @@ describe("the receipt's line of cells unlike their column", () => {
         { v: r * 100, s: { numFmt: "#,##0" } },
         { v: r / 100, s: { numFmt: "0.00%", font: { italic: true } } },
       ]);
-    const saved = await saveLooks([s], (t) =>
-      t.replace(/\n$/u, "\nB2: number #,##0 · fill FFC7CE\n"),
-    );
+    const file = bookFile("Book.xlsx", [s]);
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    const sheet = join(`${file}.ao`, "sheets", "Items.md");
+    const was = readFileSync(sheet, "utf8");
+    expect(was).toContain("\n2 | item 2 | 200 | 2.00%\n");
+    writeFileSync(sheet, was.replace("\n2 | item 2 | 200 |", "\n2 | item 2 | 2031-01-05 |"));
+    const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(0);
-    expect(saved.text).toContain("Items!B2 has the look number #,##0 · fill FFC7CE");
+    expect(saved.text).toContain("Items!B2 has the look number yyyy-mm-dd");
   });
 });

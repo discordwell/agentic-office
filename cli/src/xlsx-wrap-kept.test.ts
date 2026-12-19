@@ -1,5 +1,5 @@
-// A look a format line gives a cell is the agent's own: the receipt names the cell among those unlike their column,
-// but advises no `like` line for it, which would take that look off again, as it once advised taking off the wrap it
+// A look a format line gives a cell is the agent's own: the receipt names the cell neither among those unlike their
+// column nor in a `like` line for it, which would take that look off again, as it once advised taking off the wrap it
 // had just advised.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -55,6 +55,6 @@ describe("a wrap a format line gives one cell of a column", () => {
       wraps: wraps(file, 13, 4),
       named: unlike?.includes("'Change log'!D13 has the look wrap") === true,
       advice: /D\d+(?::D\d+)?: like /u.test(saved.text),
-    }).toEqual({ exit: 0, wraps: true, named: true, advice: false });
+    }).toEqual({ exit: 0, wraps: true, named: false, advice: false });
   });
 });
