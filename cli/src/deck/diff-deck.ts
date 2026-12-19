@@ -333,7 +333,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       added.set(x.file, titleIn(x.doc, original, of.title));
       return;
     }
-    const made = newSlide(x.file, x.doc, base.layouts, problems);
+    const made = newSlide(x.file, x.doc, base, problems);
     if (made.add === null) return;
     changes.push({ ...made.add, op: { ...made.add.op, ...after } }, ...made.follow);
     added.set(x.file, made.title);

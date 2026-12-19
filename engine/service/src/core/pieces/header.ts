@@ -40,6 +40,8 @@ const SLOTS: readonly ThemeSlot[] = [
   "accent6",
 ];
 const UNFILLED: ReadonlySet<string> = new Set(["dt", "ftr", "sldNum", "hdr", "sldImg"]);
+/** A slide's own date, footer and number: a new slide takes each its layout places. */
+const FOOTERS: ReadonlySet<string> = new Set(["dt", "ftr", "sldNum"]);
 const ROLE_ORDER = [
   "title",
   "cover.title",
@@ -141,11 +143,13 @@ function layoutsOf(deck: DeckModel, masters: readonly MasterModel[], all: boolea
     .filter((l) => all || used.has(l.part))
     .map((l) => {
       const use = l.starter ? STARTER_USES[l.name] : undefined;
+      const footers = l.placeholders.filter((p) => FOOTERS.has(p.type)).map((p) => p.name);
       return {
         name: l.name,
         placeholders: names(l.placeholders),
         slides: used.get(l.part) ?? 0,
         ...(use === undefined ? {} : { use }),
+        ...(footers.length === 0 ? {} : { footers }),
       };
     });
   return { layouts: list, otherLayouts: all ? 0 : layouts.length - list.length };

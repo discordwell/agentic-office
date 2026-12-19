@@ -4,6 +4,7 @@
 import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOp } from "./blocks.ts";
+import type { DeckBase } from "./folder.ts";
 import { chartFill, chartUnsent, LATER_ALT } from "./new-chart.ts";
 
 /** What stands for a new slide's anchor in a follow-up op until its add has run. */
@@ -76,6 +77,8 @@ function asNew(p: PieceNode, places: readonly string[], foreign: boolean): Piece
 }
 
 type Layouts = Readonly<Record<string, readonly string[]>>;
+/** The base's layouts: each one's placeholders a line names, and those a new slide takes with it. */
+type Placing = Pick<DeckBase, "layouts" | "footers">;
 
 /**
  * Why a placeholder's line is not the new slide's: its layout has no such placeholder. What a slide of the layout
@@ -130,6 +133,21 @@ function foreignSaid(lines: readonly Unanchored[]): string {
 /** The placeholders every new slide gets as its layout has them, which no line fills. */
 export const COMES: ReadonlySet<string> = new Set(["slide number", "date", "footer"]);
 
+/**
+ * Why a new slide's line of its number, date or footer is not written: it comes with the slide where the layout
+ * places one; else the layout has no such placeholder, and the layouts that place one are named.
+ */
+function comesWhy(name: string, layout: string, layouts: Layouts, footers: Layouts): string {
+  if (footers[layout]?.includes(name) === true)
+    return "the slide's number, date and footer come with the slide, as its layout places them (the footer's words are deck.md's `footer:`): leave this line out, and once the slide is saved its own line moves one";
+  const others = Object.keys(footers).filter((l) => footers[l]?.includes(name) === true);
+  const or =
+    others.length === 0
+      ? ""
+      : `, or give the head a layout that places one: ${others.map((l) => `"${l}"`).join(", ")}`;
+  return `${q(name)} is no placeholder of the layout "${layout}", whose placeholders are ${(layouts[layout] ?? []).join(", ")}: leave this line out${or}`;
+}
+
 /** A new slide's lines: its placeholders' fill, the pieces blocks that go with its content, its other new pieces. */
 interface Lines {
   readonly fill: Record<string, FillValue>;
@@ -142,9 +160,10 @@ function linesOf(
   file: string,
   doc: SlideDoc,
   layout: string,
-  layouts: Layouts,
+  base: Placing,
   problems: Problem[],
 ): Lines {
+  const { layouts } = base;
   const places = layouts[layout] ?? [];
   const out: Lines = { fill: {}, pieces: [], others: [], unanchored: [] };
   const foreign = new Set(doc.foreign);
@@ -177,7 +196,7 @@ function linesOf(
       problems.push({
         at: { file, line: p.line, lines: blockLines([p]) },
         why: COMES.has(p.label)
-          ? "the slide's number, date and footer come with the slide, as its layout places them (the footer's words are deck.md's `footer:`): leave this line out, and once the slide is saved its own line moves one"
+          ? comesWhy(p.label, layout, layouts, base.footers)
           : noPlace(p.label, layout, layouts),
       });
       continue;
@@ -194,9 +213,10 @@ function linesOf(
 export function newSlide(
   file: string,
   doc: SlideDoc,
-  layouts: Layouts,
+  base: Placing,
   problems: Problem[],
 ): NewSlide {
+  const { layouts } = base;
   const layout = doc.head?.layout ?? null;
   const at = { file, line: 1 };
   if (layout === null) {
@@ -212,7 +232,7 @@ export function newSlide(
     return { add: null, follow: [], title: "untitled" };
   }
   const token = newToken(file);
-  const { fill, pieces, others, unanchored } = linesOf(file, doc, layout, layouts, problems);
+  const { fill, pieces, others, unanchored } = linesOf(file, doc, layout, base, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
   // Its section is set with the deck's others once every slide is in place (sections.ts).

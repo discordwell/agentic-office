@@ -41,6 +41,11 @@ export interface DeckBase {
   readonly bullets: readonly (readonly [string, string])[];
   /** Each layout's placeholders, by layout name. */
   readonly layouts: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Each layout's slide number, date and footer placeholders, which a new slide of it takes, by layout name; none
+   * in a folder an older ao laid out.
+   */
+  readonly footers: Readonly<Record<string, readonly string[]>>;
   readonly files: Readonly<Record<string, string>>;
 }
 
@@ -61,6 +66,7 @@ const BaseSchema = z.strictObject({
   names: z.array(z.tuple([z.string(), z.string()])),
   bullets: z.array(z.tuple([z.string(), z.string()])),
   layouts: z.record(z.string(), z.array(z.string())),
+  footers: z.record(z.string(), z.array(z.string())).default({}),
   files: z.record(z.string(), z.string()),
 });
 
@@ -154,11 +160,14 @@ export function layoutOf(version: string, x: FolderDeck, laid: LaidWith): Layout
   const layouts = Object.fromEntries(
     x.header.layouts.map((l) => [l.name, l.placeholders.map(String)] as const),
   );
+  const footers = Object.fromEntries(
+    x.header.layouts.map((l) => [l.name, (l.footers ?? []).map(String)] as const),
+  );
   const texts = Object.fromEntries([...files].map(([path, f]) => [path, f.text]));
   const charts = new Map<string, string>();
   for (const s of x.slides) chartsOf(s.pieces, charts);
   return {
-    base: { version, slides, pieces, names, bullets, layouts, files: texts },
+    base: { version, slides, pieces, names, bullets, layouts, footers, files: texts },
     files,
     charts,
     bands: laid.bands,

@@ -64,12 +64,16 @@ export interface DeckHeader {
     readonly colors: readonly { readonly slot: ThemeSlot; readonly rgb: string }[];
     readonly slides: number;
   }[];
-  /** use: what a starter's layout is for; absent on any other deck's. */
+  /**
+   * use: what a starter's layout is for; absent on any other deck's. footers: its slide number, date and footer
+   * placeholders, which a new slide of it takes as it places them and no line fills; absent for none.
+   */
   readonly layouts: readonly {
     readonly name: string;
     readonly placeholders: readonly PlaceholderName[];
     readonly slides: number;
     readonly use?: string;
+    readonly footers?: readonly PlaceholderName[];
   }[];
   readonly otherLayouts: number;
   /** from and to null: a section that holds no slides. */
@@ -360,6 +364,7 @@ export const DeckHeaderSchema: Schema<DeckHeader> = z.strictObject({
       placeholders: z.array(PlaceholderNameSchema),
       slides: n,
       use: opt(z.string()),
+      footers: opt(z.array(PlaceholderNameSchema)),
     }),
   ),
   otherLayouts: n,
