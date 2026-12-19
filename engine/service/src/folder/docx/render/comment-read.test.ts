@@ -58,6 +58,19 @@ describe("a comment's ↳ line read back", () => {
     expect(readBack(c)).toEqual({ n: "4", author: c.author, quote: c.quote, text: c.text });
   });
 
+  it("reads a person's long comment full of colons, brackets and quote marks in a time that grows with its length", () => {
+    const text = Array.from(
+      { length: 120 },
+      (_, i) => `tally ${i}: see the note on "dock ${i}" (row ${i}): it says "toll ${i}" (draft).`,
+    ).join(" ");
+    const c = comment("Ysolde Quillet (Hulks: Tarn)", "340", text, false, undefined);
+    const start = performance.now();
+    for (let i = 0; i < 200; i++) {
+      expect(readBack(c)).toEqual({ n: "4", author: c.author, quote: "340", text });
+      expect(performance.now() - start).toBeLessThan(5000);
+    }
+  }, 60_000);
+
   it("reads no line ao does not print so", () => {
     expect(readCommentWords('comment #4 by Ysolde on "340" (a note of my own): Replace "340" with "365"')).toBeNull();
   });

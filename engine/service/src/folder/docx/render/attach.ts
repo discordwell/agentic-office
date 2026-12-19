@@ -15,23 +15,28 @@ import { readAside } from "../../../core/bring/aside.ts";
 
 const ATTACH = "  ";
 const number = (key: string): string => key.replace(/^cmt:/u, "");
+type Struck = ProjectedComment["struck"];
+type Said = ReturnType<typeof readAside>;
 
-/** For a comment that says a set-aside change, the one edit of its line that makes it that change again. */
-function takenBy(c: ProjectedComment): string | null {
-  const read = c.resolved ? null : readAside(c.text);
-  return read === null
-    ? null
-    : `turn "comment" into "pending" to make it ${read.reviewer ?? c.author}'s change`;
+/** How the edit of a set-aside change's line that makes it that change again starts. */
+const TURN = 'turn "comment" into "pending" to make it ';
+
+/**
+ * The note in brackets after a comment's quote: what it says of struck words, then, for a comment whose words say a
+ * set-aside change (`said`, null for a resolved one), the one edit of its line that makes it that change again.
+ */
+function noteOf(c: ProjectedComment, said: Said): string {
+  const struck = struckSaid(c);
+  if (said === null) return struck;
+  const take = `${TURN}${said.reviewer ?? c.author}'s change`;
+  return struck === "" ? ` (${take})` : `${struck.slice(0, -1)}; ${take})`;
 }
 
 export function commentWords(c: ProjectedComment): string {
   if (c.replyTo !== null) return `↳ reply #${number(c.replyTo)} by ${c.author}: ${c.text}`;
   const on = c.quote === "" ? "" : ` on "${c.quote}"`;
   // One note in brackets after the quote; readCommentWords reads the line back whatever the name in it holds.
-  const struck = struckSaid(c);
-  const take = takenBy(c);
-  const note =
-    take === null ? struck : struck === "" ? ` (${take})` : `${struck.slice(0, -1)}; ${take})`;
+  const note = noteOf(c, c.resolved ? null : readAside(c.text));
   return `↳ ${c.resolved ? "resolved" : "comment"} #${number(c.key)} by ${c.author}${on}${note}: ${c.text}`;
 }
 
@@ -45,6 +50,12 @@ export interface CommentRead {
 
 const COMMENT_HEAD = /^(comment|resolved) #(\S+) by /u;
 const KEPT = /^ \(its range takes in "([\s\S]*?)" so that Word shows it/u;
+/** How a note can start, as struckSaid and noteOf print one. */
+const OPENINGS = [` (${NOT_SHOWN}`, ' (its range takes in "', ` (${TURN}`];
+/** How words that say a set-aside change start, in the older form, and after the reviewer they name (readAside). */
+const VERB_FIRST = /^(?:Replace|Insert|Delete) "/u;
+const NAMED = " suggested: ";
+const NAMED_VERB = /^(?:replace|insert|delete) "/u;
 
 /** Each index at which `part` starts in `s`. */
 function starts(s: string, part: string): number[] {
@@ -53,54 +64,88 @@ function starts(s: string, part: string): number[] {
   return at;
 }
 
-/** The ways a line's words before a ": " split into an author, then a quote and a note in brackets, each if any. */
-function splits(head: string): { author: string; quote: string; note: string }[] {
-  const ends = (k: number): boolean => k === head.length || head.startsWith(" (", k);
-  const out = [{ author: head, quote: "", note: "" }];
-  for (const k of starts(head, " (")) out.push({ author: head.slice(0, k), quote: "", note: head.slice(k) });
-  for (const k of starts(head, ' on "'))
-    for (const e of starts(head, '"').filter((e) => e > k + 4 && ends(e + 1)))
-      out.push({ author: head.slice(0, k), quote: head.slice(k + 5, e), note: head.slice(e + 1) });
-  return out;
-}
-
 /** What a note says of struck words, as struckSaid prints it, for printing a reading again. */
-function strucksOf(note: string): ProjectedComment["struck"][] {
+function strucksOf(note: string): Struck[] {
   if (note.startsWith(` (${NOT_SHOWN}`)) return [{ kept: null }];
   const kept = KEPT.exec(note)?.[1];
   return kept === undefined ? [undefined] : [{ kept }, { kept, stays: true }];
 }
 
 /**
+ * The change a line's words after the ": " at `k` say, as readAside reads them; read only where they can say one: they
+ * end in a quote mark and start with its verb, or the verb follows the first " suggested: " in them. `named`: where
+ * " suggested: " starts in the line's words.
+ */
+function saidAt(rest: string, k: number, named: readonly number[]): Said {
+  const text = rest.slice(k + 2);
+  const s = named.find((s) => s > k + 2);
+  const verb = VERB_FIRST.test(text) || (s !== undefined && NAMED_VERB.test(rest.slice(s + NAMED.length)));
+  return text.endsWith('"') && verb ? readAside(text) : null;
+}
+
+/**
+ * The author, and the words it is on, that can come before a note that starts at `j` of a line's words: the author
+ * alone, and where a quote ends just before `j`, the author before a ` on "` at one of `at`.
+ */
+function before(rest: string, j: number, at: readonly number[]): (readonly [string, string])[] {
+  const out: (readonly [string, string])[] = [[rest.slice(0, j), ""]];
+  if (rest[j - 1] !== '"') return out;
+  for (const p of new Set(at))
+    if (p >= 0 && j - 1 > p + 5 && rest.startsWith(' on "', p))
+      out.push([rest.slice(0, p), rest.slice(p + 5, j - 1)]);
+  return out;
+}
+
+/**
+ * The splits of a line's words before the ": " at `k` that can print as them: each note commentWords can print, from
+ * where one can start (`notes`) to `k`, with the struck words it says, and the author and quote before it. A quote's
+ * ` on "` is the first one (`on`), whose author is the shortest, or, where the note's edit names the comment's own
+ * author, the one just after that name, as long as the note is longer than it prints with no author.
+ */
+function* splitsAt(
+  rest: string,
+  k: number,
+  notes: readonly number[],
+  on: number,
+  noteBy: (author: string, struck: Struck) => string,
+): Generator<{ author: string; quote: string; note: string; struck: Struck }> {
+  for (const j of [...notes.filter((j) => j < k), k]) {
+    const note = rest.slice(j, k);
+    for (const struck of strucksOf(note))
+      for (const [author, quote] of before(rest, j, [on, note.length - noteBy("", struck).length]))
+        yield { author, quote, note, struck };
+  }
+}
+
+/**
  * The words after "↳ " of a comment's line, read back as commentWords prints them. Any of its parts can hold a colon,
- * brackets or quote marks, a name too, so the line is split at each place it could be, and a split is a reading when
- * commentWords prints it as the line again. Of two that print alike, the first of: one whose words say a change (its
+ * brackets or quote marks, a name too, so the line is split at each ": " it holds, and a split is a reading when
+ * commentWords prints its note as the line has it. Of two readings, the first of: one whose words say a change (its
  * note names whose, as the words do), one with a quote, the shorter author. null for a line ao does not print so.
  */
 export function readCommentWords(raw: string): CommentRead | null {
   const head = COMMENT_HEAD.exec(raw);
   if (head === null) return null;
-  const [state, n] = [head[1], head[2] ?? ""];
+  const [n, resolved] = [head[2] ?? "", head[1] === "resolved"];
   const rest = raw.slice(head[0].length);
-  const reads: CommentRead[] = [];
+  const notes = OPENINGS.flatMap((o) => starts(rest, o)).sort((a, b) => a - b);
+  const [on, named] = [rest.indexOf(' on "'), starts(rest, NAMED)];
+  let best: { readonly read: CommentRead; readonly rank: number } | null = null;
   for (const k of starts(rest, ": ")) {
     const text = rest.slice(k + 2);
-    for (const { author, quote, note } of splits(rest.slice(0, k)))
-      for (const struck of strucksOf(note)) {
-        const c: ProjectedComment = {
-          key: `cmt:${n}` as CommentKey,
-          author,
-          quote,
-          text,
-          replyTo: null,
-          resolved: state === "resolved",
-          ...(struck === undefined ? {} : { struck }),
-        };
-        if (commentWords(c) === `↳ ${raw}`) reads.push({ n, author, quote, text });
-      }
+    const said = saidAt(rest, k, named);
+    const noteBy = (author: string, struck: Struck): string => {
+      const c: ProjectedComment = { key: `cmt:${n}` as CommentKey, author, quote: "", text, replyTo: null, resolved };
+      return noteOf(struck === undefined ? c : { ...c, struck }, resolved ? null : said);
+    };
+    for (const { author, quote, note, struck } of splitsAt(rest, k, notes, on, noteBy)) {
+      const rank = (said === null ? 2 : 0) + (quote === "" ? 1 : 0);
+      const ahead =
+        best === null || rank < best.rank || (rank === best.rank && author.length < best.read.author.length);
+      if (ahead && noteBy(author, struck) === note) best = { read: { n, author, quote, text }, rank };
+    }
   }
-  const rank = (r: CommentRead): number => (readAside(r.text) === null ? 2 : 0) + (r.quote === "" ? 1 : 0);
-  return reads.sort((a, b) => rank(a) - rank(b) || a.author.length - b.author.length)[0] ?? null;
+  return best?.read ?? null;
 }
 
 /** The comment a reply's thread starts with: the reply itself when its chain leaves the document. */
