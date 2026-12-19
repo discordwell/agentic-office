@@ -1,20 +1,10 @@
 // The whole folder compared with the base: deck.md's properties, each slide file that stays (diff-slide.ts), slides
 // deleted, moved, hidden or put in another section, and new slide files (new-slide.ts). The files' name order is the
 // deck's order; each file's head line names its slide.
-import {
-  allPieces,
-  FOOTER_KEY,
-  lineTail,
-  parseSlide,
-  plainOf,
-  PROPS,
-  SIZE_KEY,
-  sizeOf,
-  withoutRepeats,
-  type SlideDoc,
-} from "@agentic-office/service/ao/deck";
-import { change, q, sameInch, type Change, type Problem } from "./change.ts";
+import { allPieces, parseSlide, withoutRepeats, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { change, type Change, type Problem } from "./change.ts";
 import { keptInOrder } from "./diff-paras.ts";
+import { footerSet, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
 import { themeChanges } from "./diff-theme.ts";
 import { parasOf, slideChanges, titleIn } from "./diff-slide.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
@@ -42,116 +32,6 @@ interface Now {
 
 /** deck.md's line of a text piece's usual colours (departs.ts), which a piece line that names none has. */
 const USUAL = /^A text piece's words are (.+), unless its line names other colours\.$/mu;
-
-/** A line of deck.md a save reads: the slide size, the three properties and the footer. */
-const PROP_LINE = /^(title|author|language|slide size|footer):/u;
-
-/** deck.md's lines other than its properties, which a save does not read: each changed one named. */
-function readOnlyLines(base: string, now: string | undefined, problems: Problem[]): void {
-  if (now === undefined) return;
-  const other = (t: string): string[] => t.split("\n").filter((l) => !PROP_LINE.test(l));
-  const had = new Set(other(base));
-  const line = now.split("\n").findIndex((l) => !PROP_LINE.test(l) && !had.has(l));
-  if (line >= 0)
-    problems.push({
-      at: { file: "deck.md", line: line + 1 },
-      why: "deck.md's slide list is read only: change a slide in its own file in slides/, move it by renaming that file, and its section on its file's first line",
-    });
-}
-
-const readProps = (t: string): Map<string, string> =>
-  new Map(
-    t.split("\n").flatMap((l) => {
-      const m = /^(title|author|language|slide size|footer): ?(.*)$/u.exec(l);
-      return m === null ? [] : [[m[1] ?? "", lineTail(m[2] ?? "")] as const];
-    }),
-  );
-
-/** A changed slide size line: the deck's new size, which the masters and layouts follow. */
-function sizeChange(base: string, now: string | undefined, problems: Problem[]): Change[] {
-  if (now === undefined) return [];
-  const [was, is] = [readProps(base).get(SIZE_KEY), readProps(now).get(SIZE_KEY)];
-  if (is === undefined || is === was) return [];
-  const at = {
-    file: "deck.md",
-    line: now.split("\n").findIndex((l) => l.startsWith(`${SIZE_KEY}:`)) + 1,
-  };
-  const [b, n] = [sizeOf(was ?? ""), sizeOf(is)];
-  if (n === null) {
-    problems.push({
-      at,
-      why: `${q(is)} is no slide size: write its width and height in inches, as \`${SIZE_KEY}: ${was ?? ""}\` did`,
-    });
-    return [];
-  }
-  if (b !== null && sameInch(b.w, n.w) && sameInch(b.h, n.h)) return [];
-  const what = `slide size set to ${n.w.toFixed(2)} × ${n.h.toFixed(2)} in`;
-  return [change(at, what, "deck.style", { file: { size: { w: n.w, h: n.h } } }, [], null)];
-}
-
-function propChanges(base: string, now: string | undefined, problems: Problem[]): Change[] {
-  if (now === undefined) return [];
-  const [b, n] = [readProps(base), readProps(now)];
-  const changed = (k: string): string | undefined => {
-    const v = n.get(k);
-    return v !== undefined && v !== (b.get(k) ?? "") ? plainOf(v) : undefined;
-  };
-  const lineOf = (k: string): number => now.split("\n").findIndex((l) => l.startsWith(`${k}:`)) + 1;
-  const file: Record<string, string> = {};
-  for (const k of PROPS) {
-    const v = changed(k);
-    if (v !== undefined) file[k] = v;
-  }
-  const keys = Object.keys(file);
-  const out =
-    keys.length === 0
-      ? []
-      : [
-          change(
-            { file: "deck.md", line: lineOf(keys[0] ?? "") },
-            keys.map((k) => `${k} set to "${file[k] ?? ""}"`).join(", "),
-            "deck.style",
-            { file },
-            [],
-            null,
-          ),
-        ];
-  // The footer is an op of its own, so a deck with no place for one refuses its line alone.
-  const footer = changed(FOOTER_KEY);
-  const at = { file: "deck.md", line: lineOf(FOOTER_KEY) };
-  if (footer === "")
-    problems.push({
-      at,
-      why: "a save writes a footer's words, and takes none away: delete a slide's footer line in its file to take its footer out",
-    });
-  else if (footer !== undefined)
-    out.push(change(at, `footer set to "${footer}"`, "deck.style", { file: { footer } }, [], null));
-  return out;
-}
-
-/** The footer deck.md's line sets in this save, as the line writes it; null when it sets none. */
-function footerSet(base: string, now: string | undefined): string | null {
-  const is = now === undefined ? undefined : readProps(now).get(FOOTER_KEY);
-  const was = readProps(base).get(FOOTER_KEY) ?? "";
-  return is === undefined || is === "" || is === was ? null : is;
-}
-
-/**
- * A slide as the save's word edits find it once deck.md's footer is written (its op goes before them): each footer of
- * one paragraph whose line the save changes holds the footer's words, so a line that says them is no change of its
- * own, and other words replace them. A footer line left as it was stays out of the save.
- */
-function withFooter(base: SlideDoc, now: SlideDoc, footer: string): SlideDoc {
-  const said = new Map(now.pieces.map((p) => [p.anchor, p.text] as const));
-  return {
-    ...base,
-    pieces: base.pieces.map((p) =>
-      /^footer\b/u.test(p.label) && p.text !== null && (said.get(p.anchor) ?? p.text) !== p.text
-        ? { ...p, text: footer }
-        : p,
-    ),
-  };
-}
 
 /** The slide files now, in name order, each with the base slide its head names. */
 function slidesNow(base: DeckBase, files: ReadonlyMap<string, string>, problems: Problem[]): Now[] {
