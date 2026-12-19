@@ -76,13 +76,13 @@ describe("a new table in a deck whose own table's rows are 0.79 in high", () => 
     expect({
       head: saved.text.split("\n")[0],
       // Seven rows at 0.79 in pass the placeholder's foot, at y 6.55 in; at their text's height they do not.
-      seven: rowHeights(file, 3).every((h) => h < 722_376),
+      seven: rowHeights(file, 3).map((h) => h < 722_376),
       inside: footOf(file, 3) <= 6.55,
       flagged: flagsOf(file, 3),
       three: rowHeights(file, 4),
     }).toEqual({
       head: "Saved Apiary.pptx: 2 changes written.",
-      seven: true,
+      seven: [true, true, true, true, true, true, true],
       inside: true,
       flagged: [],
       three: [722_376, 722_376, 722_376],
