@@ -2,36 +2,25 @@
 // tests cannot drift apart. @agentic-office/contracts/deck-view renders it.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type {
-  AnchorId,
-  Box,
-  ClassId,
-  DraftRev,
-  Emu,
-  FileId,
-  ThemeSlot,
-} from "@agentic-office/types";
-import { PersonChangeNoteSchema, type PersonChangeNote } from "../projection.ts";
-import { AnchorIdSchema, DraftRevSchema, FileIdSchema, opt } from "../schemas.ts";
+import type { AnchorId, Box, ClassId, Emu } from "@agentic-office/types";
+import { AnchorIdSchema, opt } from "../schemas.ts";
 import { LookFlagSchema, type LookFlag } from "./look-flags.ts";
 import { PastPlaceFlagSchema, type PastPlaceFlag } from "./past-place.ts";
 import { ChartViewSchema, type ChartView } from "./chart-view.ts";
-import { FitFactSchema, FontShownSchema, type FitFact, type FontShown } from "./fit.ts";
+import { FitFactSchema, type FitFact } from "./fit.ts";
 import {
   BoxSchema,
   ClassIdSchema,
   DeckDepartureSchema,
   EmuSchema,
-  PlaceClassSchema,
   PlaceholderNameSchema,
-  ThemeSlotSchema,
   type DeckDeparture,
-  type HiddenDeckFact,
   type PhType,
-  type PlaceClass,
   type PlaceholderName,
 } from "./model-values.ts";
-import { DeckFilePropsSchema, type DeckFileProps } from "./file-props.ts";
+import { DeckHeaderSchema, type DeckHeader } from "./header.ts";
+
+export * from "./header.ts";
 
 /** From DocPolicy.deckView, set by the arm file, never by the model. */
 export interface DeckViewSwitches {
@@ -48,68 +37,6 @@ export interface DeckProjection {
   /** The whole slides this result prints, in presentation order. */
   readonly slides: readonly SlideView[];
   readonly footer: DeckFooter;
-}
-export interface DeckHeader {
-  readonly doc: string;
-  readonly file: FileId;
-  readonly draft: DraftRev;
-  /** "13.33 × 7.50 in (16:9)" */
-  readonly size: string;
-  /** One per master in use, in p:sldMasterIdLst order; one master prints with no master label. */
-  readonly themes: readonly {
-    readonly master: string;
-    readonly name: string;
-    readonly heading: FontShown;
-    readonly body: FontShown;
-    readonly colors: readonly { readonly slot: ThemeSlot; readonly rgb: string }[];
-    readonly slides: number;
-  }[];
-  /**
-   * use: what a starter's layout is for; absent on any other deck's. footers: its slide number, date and footer
-   * placeholders, which a new slide of it takes as it places them and no line fills; absent for none.
-   */
-  readonly layouts: readonly {
-    readonly name: string;
-    readonly placeholders: readonly PlaceholderName[];
-    readonly slides: number;
-    readonly use?: string;
-    readonly footers?: readonly PlaceholderName[];
-  }[];
-  readonly otherLayouts: number;
-  /** from and to null: a section that holds no slides. */
-  readonly sections: readonly {
-    readonly name: string;
-    readonly from: number | null;
-    readonly to: number | null;
-  }[];
-  /** reach: "4 slides", "on 3 slides", or "" when the line prints none (the golden README's rules). */
-  readonly classes: readonly {
-    readonly id: ClassId;
-    readonly label: string;
-    readonly source: string;
-    readonly reach: string;
-  }[];
-  /** Only those whose source is habit. */
-  readonly places: readonly PlaceClass[];
-  readonly flagged: { readonly count: number; readonly slides: readonly number[] };
-  /** "1 chart (slide 5)" */
-  readonly kept: readonly string[];
-  readonly hidden: readonly HiddenFactView[];
-  /** The deck's slides whose notes hold text, whichever slides a result prints ("notes on 2 slides"). */
-  readonly notes: number;
-  readonly changedSinceBase: readonly PersonChangeNote[];
-  /** The session's other files, by name: what deck_picture's `image` takes. */
-  readonly attachments: readonly string[];
-  readonly properties: DeckFileProps | null;
-  /** The words a starter's layouts' footer placeholders hold, which a slide made from them shows; absent for none. */
-  readonly footer?: string;
-}
-/** The projection maps a SlideKey and an spTree path to these. */
-export interface HiddenFactView {
-  readonly kind: HiddenDeckFact["kind"];
-  readonly slide: number | null;
-  readonly anchor: AnchorId | null;
-  readonly detail: string | null;
 }
 export interface SlideLine {
   readonly anchor: AnchorId;
@@ -328,65 +255,6 @@ export const SlideViewSchema: Schema<SlideView> = z.strictObject({
   transition: z.nullable(z.string()),
   pieces: z.array(PieceViewSchema),
   notes: z.strictObject({ anchor: AnchorIdSchema, paragraphs: z.array(ParagraphViewSchema) }),
-});
-const HIDDEN_KINDS = [
-  "hidden_slide",
-  "hidden_piece",
-  "off_slide_text",
-  "invisible_text",
-  "macros",
-  "external_link",
-] as const;
-export const HiddenFactViewSchema: Schema<HiddenFactView> = z.strictObject({
-  kind: z.enum(HIDDEN_KINDS),
-  slide: z.nullable(slideNumber),
-  anchor: z.nullable(AnchorIdSchema),
-  detail: z.nullable(z.string()),
-});
-export const DeckHeaderSchema: Schema<DeckHeader> = z.strictObject({
-  doc: z.string(),
-  file: FileIdSchema,
-  draft: DraftRevSchema,
-  size: z.string(),
-  themes: z.array(
-    z.strictObject({
-      master: z.string(),
-      name: z.string(),
-      heading: FontShownSchema,
-      body: FontShownSchema,
-      colors: z.array(z.strictObject({ slot: ThemeSlotSchema, rgb: z.string() })),
-      slides: n,
-    }),
-  ),
-  layouts: z.array(
-    z.strictObject({
-      name: z.string(),
-      placeholders: z.array(PlaceholderNameSchema),
-      slides: n,
-      use: opt(z.string()),
-      footers: opt(z.array(PlaceholderNameSchema)),
-    }),
-  ),
-  otherLayouts: n,
-  sections: z.array(
-    z.strictObject({
-      name: z.string(),
-      from: z.nullable(slideNumber),
-      to: z.nullable(slideNumber),
-    }),
-  ),
-  classes: z.array(
-    z.strictObject({ id: ClassIdSchema, label: z.string(), source: z.string(), reach: z.string() }),
-  ),
-  places: z.array(PlaceClassSchema),
-  flagged: z.strictObject({ count: n, slides: z.array(slideNumber) }),
-  kept: z.array(z.string()),
-  hidden: z.array(HiddenFactViewSchema),
-  notes: n,
-  changedSinceBase: z.array(PersonChangeNoteSchema),
-  attachments: z.array(z.string()),
-  properties: z.nullable(DeckFilePropsSchema),
-  footer: opt(z.string()),
 });
 export const DeckFooterSchema: Schema<DeckFooter> = z.strictObject({
   complete: z.boolean(),
