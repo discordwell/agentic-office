@@ -7,7 +7,7 @@ import { formatA1, parseA1 } from "@agentic-office/types";
 import { CELLS, chunks, item, type Call, type Item } from "./calls.ts";
 import type { SheetEdit } from "./edits.ts";
 
-interface Reach {
+export interface Reach {
   readonly bottom: number;
   readonly right: number;
 }
