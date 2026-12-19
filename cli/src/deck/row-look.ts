@@ -38,11 +38,13 @@ interface Sides {
 /**
  * The cells of the body rows that stay (`stay`, their anchors), column by column, with their words and own fills after
  * the save: a fill its line names now, by cell or by row (its row in the base), else the one it had, as a save takes
- * none away; null when the line's fills cannot be read whole.
+ * none away and writes none of a line whose fills cannot be read whole (diff-cells.ts); null when the base's cannot.
  */
 function columnsOf({ piece: base, now }: Sides, stay: ReadonlySet<string>): Cell[][] | null {
-  const [was, is] = [entriesOf(base, "cell fills "), entriesOf(now, "cell fills ")];
-  if ("bad" in was || "bad" in is) return null;
+  const was = entriesOf(base, "cell fills ");
+  const read = entriesOf(now, "cell fills ");
+  if ("bad" in was) return null;
+  const is = "bad" in read ? new Map<string, string>() : read;
   const words = new Map(now.rows.flatMap((r) => r.cells.map((x) => [x.anchor ?? "", x.text] as const)));
   const header = !base.facts.includes("no header row marked");
   const columns: Cell[][] = [];
