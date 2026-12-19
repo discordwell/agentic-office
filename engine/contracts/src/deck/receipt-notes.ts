@@ -17,7 +17,7 @@ export type DeckRepairRule =
   | "piece_to_paragraph"
   /** A slide named as an insert target when it has exactly one content placeholder. */
   | "slide_to_content"
-  /** A new bullet's text that starts with "• ", "- " or "1. " in a body whose level draws a bullet. */
+  /** A new bullet's text that starts with "• " or "- " in a body whose level draws a bullet. */
   | "bullet_char_stripped";
 export interface DeckReceiptNote {
   readonly note: "deck_repaired";

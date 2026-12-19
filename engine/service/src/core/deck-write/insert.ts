@@ -173,7 +173,8 @@ function pointOf(w: DeckWork, op: InsertParagraphs, index: number): Resolved<Poi
   }
 }
 
-const BULLET_CHAR = /^(?:• |- |\d+\. )/u;
+/** A typed bullet, which a body that draws its own would show twice; a typed number, "2. ", is the paragraph's words. */
+const BULLET_CHAR = /^(?:• |- )/u;
 
 /** Whether paragraphs at `level` of the body draw a bullet: its class says so, or a neighbour at that level does. */
 function drawsBullet(w: DeckWork, loc: BodyLoc, level: number): boolean {
