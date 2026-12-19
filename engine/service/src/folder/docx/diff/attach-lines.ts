@@ -13,12 +13,13 @@ export const identity = (raw: string): string =>
 
 /**
  * A pending change's ↳ line with no word of whose it is: "your pending deletion" and "pending deletion by Ann Lee" are
- * one change seen by two authors, as a folder opened without --author and saved with it sees it.
+ * one change seen by two authors, as a folder opened without --author and saved with it sees it. The author runs to
+ * the line's date, so a name with a comma in it, as Word's "Lee, Ann", is one name.
  */
 export const authorless = (raw: string): string =>
   identity(raw)
     .replace(/^your pending /u, "pending ")
-    .replace(/^pending ([^,:]+?) by [^,]*, /u, "pending $1, ");
+    .replace(/^pending ([^,:]+?) by .+?, (\d{4}-\d\d-\d\d|no date)(?=:|$)/u, "pending $1, $2");
 
 /**
  * The agent left a base ↳ line as it was, or as a pending line that names the change's author another way; a comment
