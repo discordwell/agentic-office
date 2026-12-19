@@ -10,6 +10,9 @@ import { shownFormula, translateFormula } from "../formula/index.ts";
 import { isFilled } from "../regions/index.ts";
 import type { Block, NewCell } from "./fill.ts";
 
+/** A new cell's key in the batch's map of them: its sheet, row and column, as two sheets' inserts can share a place. */
+export const newAt = (at: CellAt): string => `${String(at.sheet)}!${at.row},${at.col}`;
+
 /** A column of an insert's new rows: filled with the formula of the cells either side, or left empty between them. */
 export interface Between {
   readonly op: OpId;
@@ -91,12 +94,12 @@ function column(
     const text = translateFormula(fa.stored, up.at, { row, col })?.text;
     if (text === undefined) return null;
     const cell = { sheet: sheet.key, row, col };
-    const xf = out.get(`${row},${col}`)?.xf ?? up.xf;
+    const xf = out.get(newAt(cell))?.xf ?? up.xf;
     const input = { kind: "formula", text: `=${shownFormula(text)}` } as const;
     const change = { at: cell, xf, content: { kind: "formula", stored: text } as const };
     made.push({ op: b.op, at: cell, xf, input, change, how: "filled" });
   }
-  for (const m of made) out.set(`${m.at.row},${m.at.col}`, m);
+  for (const m of made) out.set(newAt(m.at), m);
   return { ...one, took: true, value: null };
 }
 
@@ -113,7 +116,8 @@ export function between(
   const cols = new Set(near.map((c) => c.at.col));
   const res: Between[] = [];
   for (const col of [...cols].toSorted((x, y) => x - y)) {
-    if (skip.has(col) || out.get(`${b.first},${col}`)?.how === "filled") continue;
+    const first = { sheet: sheet.key, row: b.first, col };
+    if (skip.has(col) || out.get(newAt(first))?.how === "filled") continue;
     const r = column(sheet, b, col, out, classes);
     if (r !== null) res.push(r);
   }

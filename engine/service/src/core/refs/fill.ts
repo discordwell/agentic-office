@@ -22,7 +22,7 @@ import type { CellChange } from "../sheet-write/index.ts";
 import { StyleWriter } from "../sheet-write/index.ts";
 import { addressAt, type CellWrite, type PlanContext } from "../sheet-ops/context.ts";
 import { planSet } from "../sheet-ops/set.ts";
-import { between, oneFormAround, type Between } from "./between.ts";
+import { between, newAt, oneFormAround, type Between } from "./between.ts";
 import { shiftStored, siteOf } from "./formulas.ts";
 import { invalid } from "./guards.ts";
 import type { HolderBook } from "./types.ts";
@@ -103,7 +103,7 @@ function styled(book: HolderBook, b: Block, styles: StyleWriter, out: Map<string
     const xf = fmt === undefined ? from : styles.withProps(from, { numberFormat: fmt });
     if (xf === 0) return;
     const at = { sheet: sheet.key, row, col };
-    out.set(`${row},${col}`, { op: b.op, at, xf, input: EMPTY, change: { at, xf }, how: "styled" });
+    out.set(newAt(at), { op: b.op, at, xf, input: EMPTY, change: { at, xf }, how: "styled" });
   };
   const before = lineBefore(sheet, b, out);
   if (rows) {
@@ -196,9 +196,9 @@ function filled(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
       const text = fillText(book, b, p, row);
       if (text === undefined) continue;
       const at = { sheet: sheet.key, row, col };
-      const xf = out.get(`${row},${col}`)?.xf ?? heldXf(sheet, b, col) ?? p.dominantXf;
+      const xf = out.get(newAt(at))?.xf ?? heldXf(sheet, b, col) ?? p.dominantXf;
       const content = { kind: "formula", stored: text } as const;
-      out.set(`${row},${col}`, {
+      out.set(newAt(at), {
         op: b.op,
         at,
         xf,
@@ -221,9 +221,9 @@ function headed(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
       const name = t.columns[col - t.range.left]?.name;
       if (name === undefined) continue;
       const at = { sheet: b.insert.sheet, row: t.range.top, col };
-      const xf = out.get(`${at.row},${col}`)?.xf ?? (0 as XfIndex);
+      const xf = out.get(newAt(at))?.xf ?? (0 as XfIndex);
       const content = { kind: "text", s: name } as const;
-      out.set(`${at.row},${col}`, {
+      out.set(newAt(at), {
         op: b.op,
         at,
         xf,
