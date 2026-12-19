@@ -86,6 +86,18 @@ function acceptsOwnRow(
 /** The row line a table's run ends on before its last, which keeps with the last. */
 const penOf = (run: TableRun): Entry | undefined => run.rows.filter((e) => !e.refused).at(-2);
 
+/** A row's height as the save leaves it: its line's, else the row's in the base. */
+const rowHeight = (e: Entry) =>
+  (e.line.kind === "row" ? e.line.height : undefined) ??
+  (e.base?.line.kind === "row" ? e.base.line.height : undefined);
+
+/**
+ * A sheet of labels: every row of exact height. A page may break between any two of its rows, as the labels are cut
+ * apart, and a row kept with the next would leave a sheet with a label's room empty.
+ */
+const isLabelSheet = (run: TableRun): boolean =>
+  run.rows.every((e) => rowHeight(e)?.rule === "exact");
+
 /**
  * Whether the row before the last keeps its paragraphs through the save, and every row of the table its cells: a
  * paragraph the save takes out, or a column, takes no keep with it.
@@ -130,7 +142,7 @@ export interface TableKeep {
  * made. A table an earlier save of the session kept is the agent's to keep or not: a keep taken off its line stays
  * off. A tracked save keeps only inside a new row: a keep on a row the table has would be no tracked change, which
  * Reject of the save's changes leaves. A save that accepts a row the session's own tracked save added (`attach`)
- * keeps the table as the direct save of that row does.
+ * keeps the table as the direct save of that row does. A sheet of labels takes none (isLabelSheet).
  */
 export function lastRowsKeep(
   view: BaseView,
@@ -143,6 +155,7 @@ export function lastRowsKeep(
   const pen = penOf(run);
   if (run.table === null || pen === undefined || view.keptBefore?.has(run.table) === true)
     return null;
+  if (isLabelSheet(run)) return null;
   const base = rowsOf(view, group, run.table);
   const blocks = new Set([
     run.table,

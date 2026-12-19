@@ -80,9 +80,13 @@ export function fitsOnPage(
   const room = /<w:tblCellMar>[\s\S]*?<w:top w:w="(\d+)"/u.exec(look.tblPr)?.[1];
   const pad = 2 * Number(room ?? 0);
   const after = look.cellAfter ?? look.cell.after ?? spacing.after ?? 0;
-  const tall = rows.reduce((h, r) => {
+  // A row of exact height is that high; one of at least a height, that high where its words take less.
+  const tall = rows.reduce((h, r, i) => {
     const lines = Math.max(1, ...r.map((t, k) => linesOf(t, look.widths[k] ?? 0, points)));
-    return h + lines * line + pad + after;
+    const own = look.heights?.[i];
+    const words = lines * line + pad + after;
+    const high = own === undefined || own === null ? 0 : own.points * 20;
+    return h + (own?.rule === "exact" ? high : Math.max(words, high));
   }, 0);
   return tall + more * line <= textHeight(c);
 }
