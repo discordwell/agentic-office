@@ -45,6 +45,7 @@ describe("a text cut off that a width past the save's own widest shows whole", (
   it("is named with that width, which the widths line then sets, and nothing is cut off", async () => {
     const file = bookFile("Guilds.xlsx", [guilds()]);
     const receipt = await written(file, BODY);
+    expect(receipt).toContain("A3, which this save wrote, shows its text cut off by the next cell");
     const width = Number(/width (\d+) shows it whole \(it is 66\)/u.exec(receipt)?.[1]);
     expect({ width: width > 66 && width <= 255, wrap: receipt.includes("no column width") }).toEqual({
       width: true,
@@ -54,9 +55,13 @@ describe("a text cut off that a width past the save's own widest shows whole", (
     const shown = readFileSync(looks, "utf8");
     expect(shown).toContain("\nwidths: A 66 · B 20\n");
     writeFileSync(looks, shown.replace("widths: A 66 · B 20", `widths: A ${width} · B 20`));
+    // The same text written again beside a filled cell, so this save looks for text cut off at the width it sets.
+    const sheet = join(`${file}.ao`, "sheets/Guilds.md");
+    writeFileSync(sheet, `${readFileSync(sheet, "utf8")}A4: ${BODY}\nB4: Shoal Hall\n`);
     const again = await runAo(["save", file], NO_RENDERER);
     expect(again.exit).toBe(0);
     expect(again.text).toContain("format.md line");
+    expect(again.text).toContain("A4 (empty) → Guild of Kettle Menders");
     expect(again.text).not.toContain("cut off");
     expect(widthOfA(file)).toBe(width);
   });
