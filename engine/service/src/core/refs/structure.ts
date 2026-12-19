@@ -49,6 +49,7 @@ function moved(sheet: SheetModel, c: HolderChange): string {
   if (last < from) return "nothing below moved";
   const lines = c.axis === "row" ? "rows" : "columns";
   const name = (n: number): string => lineName(c, n);
+  if (last === from) return `${c.axis === "row" ? "row" : "column"} ${name(from)} is now ${name(from + c.delta)}`;
   return `${lines} ${name(from)} to ${name(last)} are now ${name(from + c.delta)} to ${name(last + c.delta)}`;
 }
 

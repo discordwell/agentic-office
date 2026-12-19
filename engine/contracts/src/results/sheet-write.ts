@@ -291,14 +291,17 @@ function lineSpan(what: string): number {
 /** "rows at and below 187 moved down 1", from each structural op's moved fact (core/refs/structure.ts). */
 function movedEnd(r: SheetApplied): string | null {
   const parts = r.structure.flatMap((s) => {
-    const m = /^(rows|columns) (\S+) to \S+ are now (\S+) to/u.exec(s.moved);
+    const m =
+      /^(rows|columns) (\S+) to \S+ are now (\S+) to/u.exec(s.moved) ??
+      /^(row|column) (\S+) is now ([A-Z]+|\d+)/u.exec(s.moved);
     if (m === null) return [];
     const [from, now] = [m[2] ?? "", m[3] ?? ""];
     const delta = lineNumber(now) - lineNumber(from);
-    const rows = m[1] === "rows";
+    const rows = m[1]?.startsWith("row") === true;
     const where = rows ? "below" : "right of";
     const dir = delta > 0 ? (rows ? "down" : "right") : rows ? "up" : "left";
-    return [`${m[1]} at and ${where} ${delta > 0 ? from : now} moved ${dir} ${Math.abs(delta)}`];
+    const lines = rows ? "rows" : "columns";
+    return [`${lines} at and ${where} ${delta > 0 ? from : now} moved ${dir} ${Math.abs(delta)}`];
   });
   return parts.length === 0 ? null : parts.join("; ");
 }
