@@ -87,7 +87,7 @@ describe("a chart written in place of a slide's table", () => {
       ),
       table: tableLines(file).length,
     }).toEqual({
-      head: "Not saved: no line of the folder was written to Kelp rafts.pptx.",
+      head: "Not saved: no line of the folder was written to Kelp rafts.pptx by this save; it keeps what the folder's earlier save wrote.",
       deleted: false,
       said: true,
       table: 1,

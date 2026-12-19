@@ -53,7 +53,7 @@ it("puts the file back where the one line it wrote is not what the file then hol
   // A title at 1 pt is drawn as text under 4 pt, so its line can never read back as written.
   edit(file, 2, /\} title · .* · fits$/u, (l) => l.replace(" · fits", " · text 1 pt"));
   expect(await savedOnce(file)).toEqual({
-    head: "Not saved: no line of the folder was written to Ropes.pptx.",
+    head: "Not saved: no line of the folder was written to Ropes.pptx by this save; it keeps what the folder's earlier save wrote.",
     same: true,
     kept: expect.stringMatching(/\} title · [^\n]* · text 1 pt\n/u),
     undo: expect.stringMatching(/^Undone: /u),
@@ -68,7 +68,7 @@ it("puts the file back where the marks it wrote beside a refused line are not wh
   // Marks on part of a word are refused.
   edit(file, 2, /• A longer bench$/u, (l) => l.replace("longer", "long**er**"));
   expect(await savedOnce(file)).toEqual({
-    head: "Not saved: no line of the folder was written to Ropes two.pptx.",
+    head: "Not saved: no line of the folder was written to Ropes two.pptx by this save; it keeps what the folder's earlier save wrote.",
     same: true,
     kept: expect.stringContaining("• A long**er** bench\n"),
     undo: expect.stringMatching(/^Undone: /u),

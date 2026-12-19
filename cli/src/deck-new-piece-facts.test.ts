@@ -83,7 +83,7 @@ describe("a new text box with a text size on its line", () => {
     }).toEqual({
       first: "Saved Kelp rafts.pptx: 1 change written, 1 not.",
       kept: [true],
-      second: "Not saved: no line of the folder was written to Kelp rafts.pptx.",
+      second: "Not saved: no line of the folder was written to Kelp rafts.pptx by this save; it keeps what the folder's earlier saves wrote.",
       boxes: 1,
     });
   });

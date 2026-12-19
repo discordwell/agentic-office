@@ -106,7 +106,7 @@ describe("words written after a piece's `: ` while lines stay under it", () => {
       back: slideLines(file).filter((l) => bullets.test(l)).length,
     }).toEqual({
       laid: [true, true],
-      head: "Not saved: no line of the folder was written to Kelp rafts.pptx.",
+      head: "Not saved: no line of the folder was written to Kelp rafts.pptx by this save; it keeps what the folder's earlier save wrote.",
       deleted: false,
       refused: true,
       back: 2,

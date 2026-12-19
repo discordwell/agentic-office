@@ -62,7 +62,7 @@ it("lists a line once where its cells' fill and text colour are both refused ali
     head: save.text.split("\n")[0],
     refused: notWritten(save.text).length,
   }).toEqual({
-    head: "Not saved: no line of the folder was written to Bean tints.pptx.",
+    head: "Not saved: no line of the folder was written to Bean tints.pptx by this save; it keeps what the folder's earlier save wrote.",
     refused: 1,
   });
 });
