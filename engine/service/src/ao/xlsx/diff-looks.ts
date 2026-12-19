@@ -1,12 +1,14 @@
 // format.md against its layout: a look line's added and removed words as one sheet.format target, a new line's words
 // as another, a changed width as a width target. A word replaces the word of the same kind it stands for (a fill
 // another fill), and a second line for a range adds its words to the first's, each replacing the word of its kind.
-// Words a target cannot set are named, but for those a line states as its cells have them already.
+// Words a target cannot set are named, but for those a line states as its cells have them already. `plain` takes off
+// every word a target sets but those its line states with it; a cell's `plain` line removed gives the cell the look
+// of the whole column or row it is in, as a cell with no line of its own reads.
 import type { FormatTargetInput } from "@agentic-office/contracts";
 import { parseA1, type Area } from "@agentic-office/types";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
-import type { LookLine, LooksLayout } from "./looks.ts";
+import { PLAIN, type LookLine, type LooksLayout } from "./looks.ts";
 import { readRule, ruleEdits, type RuleLine } from "./rules.ts";
 import { shownLooks, type ShownLooks } from "./shown.ts";
 
@@ -21,7 +23,12 @@ type Props = { -readonly [K in keyof FormatTargetInput]?: FormatTargetInput[K] }
 function propOf(word: string, on: boolean, props: Props): string | null {
   const [head = "", ...rest] = word.split(" ");
   const value = rest.join(" ");
-  if (word === "bold" || word === "italic" || word === "wrap") props[word] = on;
+  if (word === PLAIN && on) {
+    props.numberFormat ??= "General";
+    for (const k of ["bold", "italic", "wrap"] as const) props[k] ??= false;
+    for (const k of ["color", "fill"] as const) props[k] ??= null;
+  } else if (word === PLAIN) return null;
+  else if (word === "bold" || word === "italic" || word === "wrap") props[word] = on;
   else if (head === "number") props.numberFormat = on ? value : "General";
   else if (head === "color" || head === "fill") {
     if (on && !HEX.test(value)) return `"${word}" needs a colour as six hex digits, ${head} RRGGBB`;
@@ -35,7 +42,7 @@ function propOf(word: string, on: boolean, props: Props): string | null {
   else if (head === "table")
     return `a save makes a table but neither removes nor moves one: write \`${word}\` back on its line`;
   else
-    return `"${word}" is no word of a look: number, bold, italic, color, fill, align, wrap, like, table`;
+    return `"${word}" is no word of a look: number, bold, italic, color, fill, align, wrap, plain, like, table`;
   return null;
 }
 
@@ -206,6 +213,23 @@ function wordsAsProps(
   return props;
 }
 
+/**
+ * The words of the file's line for the whole rows, else the whole columns, that hold every cell of `l`'s range: the
+ * look its cells read as once their own line is gone. None when no one line holds them all.
+ */
+function wholeWords(l: LookLine, reads: readonly Read[]): readonly string[] {
+  const a = parseA1(l.range);
+  if (!a.ok) return [];
+  const holds = (r: Read, whole: RegExp): boolean => {
+    const b = r.sheet === l.sheet && whole.test(r.range) ? parseA1(r.range) : null;
+    if (b?.ok !== true) return false;
+    const [x, y] = [a.range, b.range];
+    return x.top >= y.top && x.bottom <= y.bottom && x.left >= y.left && x.right <= y.right;
+  };
+  const row = reads.find((r) => holds(r, /^\d+:\d+$/u));
+  return (row ?? reads.find((r) => holds(r, /^[A-Z]{1,3}:[A-Z]{1,3}$/u)))?.words ?? [];
+}
+
 /** A look line gone from the file whose words a line over a larger range now holds was replaced, not removed. */
 function replaced(l: LookLine, reads: readonly Read[]): boolean {
   const a = parseA1(l.range);
@@ -267,7 +291,8 @@ export function looksEdits(
     const gone: Read = { sheet: l.sheet, line: l.line, lines: [l.line], range: l.range, words: [], text };
     // A shown word that the file's lines state again over the whole range is kept, not taken off.
     const removed = l.words.filter((w) => !SHOWN_ONLY.test(w) || !restated(l, w, reads));
-    const props = wordsAsProps(gone, { added: [], removed }, shown, problems);
+    const added = l.words.includes(PLAIN) ? wholeWords(l, reads) : [];
+    const props = wordsAsProps(gone, { added, removed }, shown, problems);
     if (Object.keys(props).length > 0)
       clears.push({
         kind: "look",

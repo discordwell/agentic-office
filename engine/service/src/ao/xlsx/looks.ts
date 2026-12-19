@@ -1,8 +1,9 @@
 // A workbook's format.md: per sheet, its column widths on one line, its tables a line each, `A1:D9: table Fares`, then
 // its cells' looks, a range a line with the look in words, `A4:H4: bold · color FFFFFF · fill 1F4E78 · border`. Whole
 // columns and rows with a look of their own read `B:C: italic` and `4:4: bold`, and a cell with its line's look is
-// left out, as are cells of the workbook's default look. A save writes a changed or added line as a sheet.format
-// target; words a format target cannot set (border, underlined, size, font) are shown and named when changed.
+// left out, as are cells of the workbook's default look but under such a line, where Excel draws them plain: those
+// read `B5: plain`. A save writes a changed or added line as a sheet.format target; words a format target cannot set
+// (border, underlined, size, font) are shown and named when changed.
 import {
   columnLetters,
   formatA1,
@@ -34,9 +35,12 @@ export interface LooksLayout {
 /** Look lines a sheet shows; past this many the rest are counted. */
 const MOST = 150;
 
+/** The look of a cell of the workbook's default look under a whole column or row with a look of its own. */
+export const PLAIN = "plain";
+
 export const HEAD: readonly string[] = [
   "# The look of each sheet's cells, a range a line. Change a line's words, or add a line, to give a range a look:",
-  "# number <format code> · bold · italic · color RRGGBB · fill RRGGBB · align left|center|right · wrap, or like B5 (B5's whole look; like Sheet2!B5 for another sheet's cell).",
+  "# number <format code> · bold · italic · color RRGGBB · fill RRGGBB · align left|center|right · wrap, plain (none of them, under a whole column's or row's look), or like B5 (B5's whole look; like Sheet2!B5 for another sheet's cell).",
   "# `widths: A 24 · B:D 12 · E fit` sets columns' widths in characters, or fits them to their cells; `table` (or `table Name`) makes the range an Excel table.",
   "# border, underlined, struck through, size, font and indent are shown, and a save sets them only with a cell's whole look, through `like`.",
   "# `conditional Q2:Q412: …` and `validation B2:B40: …` are rules: change the range to move one, add ranges to grow it, remove its line to remove it; change a list's choices, or the range in its `(from …)`, to change what it offers. A save makes no new rule.",
@@ -94,8 +98,9 @@ function wholeLines(sheet: SheetModel, model: WorkbookModel): Block[] {
 }
 
 /**
- * The cells of each class but the default's and their line's, as rectangles: runs along each row, joined down where
- * they match. A cell's line is its row when the row has a look of its own, else its column, as Excel draws them.
+ * The cells of each class but their line's, as rectangles: runs along each row, joined down where they match. A cell's
+ * line is its row when the row has a look of its own, else its column, as Excel draws them; a cell of the default
+ * look under no such line has none.
  */
 function rectangles(sheet: SheetModel, model: WorkbookModel): Block[] {
   const plain = model.styles.classOf(0 as XfIndex)?.id;
@@ -108,8 +113,8 @@ function rectangles(sheet: SheetModel, model: WorkbookModel): Block[] {
   for (const row of sheet.cells.rowNumbers()) {
     const runs: Block[] = [];
     for (const c of sheet.cells.row(row)) {
-      const id = model.styles.classOf(c.xf)?.id;
-      if (id === undefined || id === plain || id === lineOf(row, c.at.col)) continue;
+      const [id, line] = [model.styles.classOf(c.xf)?.id, lineOf(row, c.at.col)];
+      if (id === undefined || id === line || (id === plain && line === undefined)) continue;
       const last = runs.at(-1);
       if (last?.id === id && last.area.right === c.at.col - 1)
         last.area = { ...last.area, right: c.at.col };
@@ -187,7 +192,7 @@ export function looksLayout(model: WorkbookModel): LooksLayout {
     };
     const wordsOf = (r: Block): string[] => {
       const c = byId.get(r.id);
-      return c === undefined ? [] : wordsOfClass(c, base);
+      return c === undefined ? [] : r.id === base?.id ? [PLAIN] : wordsOfClass(c, base);
     };
     const all = [...wholeLines(sheet, model), ...rectangles(sheet, model)];
     // A table's line takes the look of cells over exactly its range, so a range keys one line.
