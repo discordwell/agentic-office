@@ -392,7 +392,7 @@ async function saved(
       text,
       drawn: drawn.drawn,
       again: onto.texts.size > 0,
-      open: stillOpen(p, base, layout.base),
+      open: stillOpen(p, base, layout.base, receipt.flagged),
       wrote,
     };
   } finally {
@@ -461,7 +461,7 @@ function told(
     /** The agent's files as the save read them. */
     readonly mine: ReadonlyMap<string, string>;
   },
-): Said & { readonly lower: ReadonlySet<string> } {
+): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
   const { sent } = x;
   const bands = x.failed.length > 0 ? [] : bandLines(base, layout, x.touched);
   const flags = newFlags(
@@ -555,7 +555,8 @@ function told(
     ),
   ];
   const all = sent.refused.length + diff.problems.length === 0;
-  return { ...said(all ? 0 : 1, receipt, ...drawnOtherwise, ...order), lower: once.lower };
+  const flagged = once.flags.length > 0;
+  return { ...said(all ? 0 : 1, receipt, ...drawnOtherwise, ...order), lower: once.lower, flagged };
 }
 
 export function deckClose(file: string, discard: boolean): Said {

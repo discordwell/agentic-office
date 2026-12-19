@@ -121,10 +121,10 @@ function worse(was: number | null, now: number | null): string | null {
 
 /**
  * A save's last lines: each fault of the deck now laid out that is new since ao open or worse, on every slide; when
- * none is, one line that says so. `before`: the base the save started from, which stands for the open in a folder
- * whose state holds no open's faults.
+ * none is, one line that says so, of these kinds alone when the receipt above lists a new ⚑ (`flagged`). `before`: the
+ * base the save started from, which stands for the open in a folder whose state holds no open's faults.
  */
-export function stillOpen(p: Paths, before: DeckBase, now: DeckBase): string[] {
+export function stillOpen(p: Paths, before: DeckBase, now: DeckBase, flagged = false): string[] {
   keepOpened(p, before);
   const had = new Map(readJson(openedPath(p), OpenedSchema)?.faults ?? []);
   const lines = now.slides.flatMap((s) =>
@@ -134,10 +134,14 @@ export function stillOpen(p: Paths, before: DeckBase, now: DeckBase): string[] {
       return mark === null ? [] : [`- ${s.file} line ${f.line} ${f.piece}: ${f.text}${mark}`];
     }),
   );
-  return lines.length === 0
-    ? ["No fault new since ao open is left in the file."]
-    : [
-        "Faults new since ao open that the file still has, on any slide (a reply that calls the work done answers each one):",
-        ...lines,
-      ];
+  if (lines.length === 0)
+    return [
+      flagged
+        ? "No overflow, overlap or edge fault new since ao open is left in the file; each new ⚑ listed above is still to answer."
+        : "No fault new since ao open is left in the file.",
+    ];
+  return [
+    "Faults new since ao open that the file still has, on any slide (a reply that calls the work done answers each one):",
+    ...lines,
+  ];
 }

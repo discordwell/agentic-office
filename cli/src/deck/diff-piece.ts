@@ -30,12 +30,26 @@ export interface PieceCtx {
 /** A table line's fact when its first row is not marked as the header row. */
 const UNMARKED = /\bno header row marked\b/u;
 
+/**
+ * A piece whose words the base holds on lines under it, written in the one-line form with no line left under it: its
+ * first paragraph gone from the folder takes the words, so they are an edit of it, not words after a `: ` it lacks.
+ */
+function oneLine(c: PieceCtx, base: PieceNode, now: PieceNode): PieceNode {
+  if (now.text === null || base.text !== null || base.paras.length === 0 || now.paras.length > 0)
+    return now;
+  const first = base.paras.find((x) => x.anchor !== null && c.gone.has(x.anchor));
+  const para = { anchor: first?.anchor ?? null, level: first?.level ?? 0 };
+  return { ...now, text: null, paras: [{ ...para, text: now.text, line: now.line }] };
+}
+
+/** `held`: the paragraphs deleted under the piece that the save does not delete, since its words are refused. */
 function ownWords(
   c: PieceCtx,
   a: string,
   at: At,
   base: PieceNode,
   now: PieceNode,
+  held: readonly string[],
   problems: Problem[],
 ): Change[] {
   // An empty placeholder's line has no words and no `: `: words written after one fill it.
@@ -45,11 +59,15 @@ function ownWords(
   if (now.text === null || was === now.text) return [];
   // A piece whose words are on lines under it, or that holds none, takes no words after its line's `: `.
   if (was === null) {
+    const back =
+      held.length === 0
+        ? ""
+        : `; ${held.map((h) => `{${h}}`).join(" and ")}, deleted under it, ${held.length === 1 ? "is" : "are"} not deleted either`;
     problems.push({
       at,
       why:
         base.paras.length > 0
-          ? `{${a}}'s words are on the lines under it, not after its line's \`: \`: write ${q(now.text)} on a line of its own under it, indented as those are`
+          ? `{${a}}'s words are on the lines under it, not after its line's \`: \`: write ${q(now.text)} on a line of its own under it, indented as those are${back}`
           : `{${a}} takes no words after its line's \`: \`, so ${q(now.text)} has nowhere to go`,
     });
     return [];
@@ -279,21 +297,29 @@ function looks(
 export function pieceChanges(
   c: PieceCtx,
   base: PieceNode,
-  now: PieceNode,
+  written: PieceNode,
   problems: Problem[],
 ): Change[] {
   const a = base.anchor ?? "";
-  const at = { file: c.file, line: now.line };
+  const at = { file: c.file, line: written.line };
+  const now = oneLine(c, base, written);
+  // Words refused while lines under the piece are deleted: neither is written, so the piece stays as the file holds it.
+  const refused = now.text !== null && base.text === null && base.paras.length > 0;
+  const held = refused
+    ? base.paras.flatMap((x) => (x.anchor !== null && c.gone.has(x.anchor) ? [x.anchor] : []))
+    : [];
+  // Neither those nor the paragraph the one-line form's words edit is deleted.
+  const kept = new Set([...held, ...now.paras.flatMap((x) => (x.anchor === null ? [] : [x.anchor]))]);
   const boxCtx = {
     file: c.file,
     slide: c.slide,
     box: a,
     paras: c.paras,
-    gone: c.gone,
+    gone: kept.size === 0 ? c.gone : new Set([...c.gone].filter((x) => !kept.has(x))),
     whole: false,
   };
   return [
-    ...ownWords(c, a, at, base, now, problems),
+    ...ownWords(c, a, at, base, now, held, problems),
     ...(base.box !== null && now.box !== null
       ? boxMove(
           c,
