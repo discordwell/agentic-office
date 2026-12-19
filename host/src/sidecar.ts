@@ -78,8 +78,8 @@ function sourceDate(env: NodeJS.ProcessEnv): Date | null {
 }
 
 /** w:date to the second, as Word writes it, of now: SOURCE_DATE_EPOCH's date when it is set, else the clock's. */
-export function dateNow(env: NodeJS.ProcessEnv = process.env): string {
-  return `${(sourceDate(env) ?? new Date()).toISOString().slice(0, 19)}Z`;
+export function dateNow(): string {
+  return `${(sourceDate(process.env) ?? new Date()).toISOString().slice(0, 19)}Z`;
 }
 
 export class DiskSidecarStore extends SideStore {

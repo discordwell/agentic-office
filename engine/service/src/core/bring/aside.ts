@@ -28,7 +28,7 @@ import {
 import { elementRange, escapeAttribute, escapeText, spliceXml, tagName } from "../xml/index.ts";
 
 /** The namespace of the part that keeps each set-aside change's own date. */
-export const ASIDE_NS = "https://github.com/discordwell/agentic-office/set-aside";
+const ASIDE_NS = "https://github.com/discordwell/agentic-office/set-aside";
 
 /** A change a comment says: words it deletes and types, and for an insertion alone the words it goes after or before. */
 export interface Said {
