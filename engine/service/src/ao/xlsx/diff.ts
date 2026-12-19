@@ -80,15 +80,18 @@ function setCell(c: Ctx, p: Parsed, at: string, before: string, after: string): 
   });
 }
 
+/**
+ * What the layout shows in a cell: its cell line's text, its row line's cell, or else the formula a range line holds
+ * there, so cells the layout joined into one range line can be written back as cells of their own.
+ */
+function shownAt(c: Ctx, row: number, col: number): string {
+  const key = cellKey(row, col);
+  const e = c.base.entries.get(key);
+  return e?.kind === "cell" ? e.text : (rowCellText(c.base, row, col) ?? arrowHolds(c.base, key) ?? "");
+}
+
 function onCell(c: Ctx, p: Extract<Parsed, { kind: "cell" }>): void {
-  const e = c.base.entries.get(p.key);
-  // A cell a range line holds at the layout reads as that line's formula there, so cells the layout joined into one
-  // range line can be written back as cells of their own.
-  const before =
-    e?.kind === "cell"
-      ? e.text
-      : (rowCellText(c.base, p.row, p.col) ?? arrowHolds(c.base, p.key) ?? "");
-  setCell(c, p, p.key, before, p.text);
+  setCell(c, p, p.key, shownAt(c, p.row, p.col), p.text);
 }
 
 function onRange(c: Ctx, p: Extract<Parsed, { kind: "range" }>): void {
@@ -129,21 +132,27 @@ const columnsOf = (a: Area): Area[] =>
         right: a.left + k,
       }));
 
-/** Every cell of `area` set to one typed value, or emptied. */
+/**
+ * Every cell of `area` set to one typed value, or emptied, each against what the layout shows in it, as a cell line
+ * of its own is: a cell that holds it already asks for nothing.
+ */
 function setRange(c: Ctx, p: Parsed, area: Area, text: string, from: SheetEdit["from"]): void {
   const t = typed(text);
   if (t.kind === "problem") return problem(c, p, `${a1(area)}: ${text}`, t.why);
   for (let row = area.top; row <= area.bottom; row++)
-    for (let col = area.left; col <= area.right; col++)
+    for (let col = area.left; col <= area.right; col++) {
+      const [at, before] = [cellKey(row, col), shownAt(c, row, col)];
+      if (same(before, text)) continue;
       c.edits.push({
         kind: "set",
         sheet: c.sheet,
-        at: cellKey(row, col),
+        at,
         value: t.value,
-        expect: null,
+        expect: (before.startsWith("→") ? arrowHolds(c.base, at) : null) ?? expectOf(before),
         departure: true,
-        from,
+        from: { ...from, before },
       });
+    }
 }
 
 function onRow(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
