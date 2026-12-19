@@ -1,6 +1,7 @@
 // A deck save's receipt: what the file read back holds, written and not, and what the save drew otherwise than asked
 // or left to clear (bands of empty space, words over another piece or near an edge, dates and figures with no source,
-// charts' data and fit, the pieces it placed itself), and the slides' files when it moved slides.
+// charts' data and fit, the pieces it placed itself), and the slides' files when it moved slides or put a renamed file
+// back under its own name.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Paths } from "@agentic-office/host/state";
@@ -73,10 +74,13 @@ export function told(
     then: x.then,
     already: x.already.map((a) => ({ ...a, at: a.change.at, what: a.change.what })),
   });
+  // A slide file the agent renamed whose move is not written is back under its own name: the list says where.
+  const named = new Set(layout.base.slides.map((s) => s.file));
   const moved =
     diff.added.length > 0 ||
     diff.deleted.size > 0 ||
-    sent.written.some((c) => "move" in c.op && c.tool === "deck.slides");
+    sent.written.some((c) => "move" in c.op && c.tool === "deck.slides") ||
+    [...x.mine.keys()].some((f) => f.startsWith("slides/") && !named.has(f) && !existsSync(join(p.folder, f)));
   const order =
     moved && x.failed.length === 0
       ? ["The slides' files now:", ...layout.base.slides.map((s) => `  ${s.file}`)]

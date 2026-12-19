@@ -1,7 +1,8 @@
 // Slides whose head lines would put one section in two places, by files renamed to sort inside another section or by a
 // head line naming another section in a section's middle, are refused before the save writes any of it: no slide
 // moves and no section changes, so a slide the agent did not touch never ends up in another section, and the receipt
-// says what to write instead. The save after it has nothing to write.
+// says what to write instead and, where renamed files are back under their own names, lists the slides' files. The
+// save after it has nothing to write.
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -56,6 +57,8 @@ it("moves no slide whose files are renamed to sort inside another section and ke
   expect(s.text).toMatch(
     /^- slides\/01a-\S+ line 1: not written: section "furze" would stand in two places, slides \{[a-z0-9]+\}, \{[a-z0-9]+\} of section "sallow" between its slides \{[a-z0-9]+\} and \{[a-z0-9]+\}, and a deck holds a section's slides together, so this save moves no slide and sets no section: write `section "furze"` on the head line of each slide between, or rename files so that the slides of "furze" sort together$/mu,
   );
+  // The renamed files are back under their own names, which the receipt lists.
+  expect(s.text).toMatch(/^The slides' files now:(?:\n {2}slides\/0[1-6]-[a-z0-9]+\.md){6}$/mu);
   expect(order()).toBe(BEFORE);
   expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
 });
