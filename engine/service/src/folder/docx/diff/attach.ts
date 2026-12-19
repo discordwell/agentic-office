@@ -164,6 +164,9 @@ function newComment(
       const b = view.base.blocks.get(a)?.block;
       return b !== undefined && "text" in b && b.text.includes(expect);
     });
+  const into = cell === undefined ? undefined : view.base.blocks.get(cell)?.block;
+  const outOfCell = into !== undefined && "text" in into ? quotesRejected(into, rejected, quote, expect) : null;
+  if (outOfCell !== null) return cannotBuild("add_comment", outOfCell);
   if (cell !== undefined) return { k: "op", op: { op: "add_comment", anchor: cell, expect, text } };
   return cannotBuild(
     "add_comment",
