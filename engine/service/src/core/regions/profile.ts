@@ -101,11 +101,44 @@ function validationOf(
   );
 }
 
-/** What a total's formula covers of the column's data rows. */
+/**
+ * Whether a data row of column `col` outside rows `top` to `bottom` holds a formula over a range of that column: a
+ * group's own total, so the column's data rows hold groups, and a total over them all would count a group twice.
+ */
+function grouped(
+  sheet: SheetModel,
+  col: number,
+  data: { first: number; last: number },
+  top: number,
+  bottom: number,
+): boolean {
+  for (let row = data.first; row <= data.last; row++) {
+    if (row >= top && row <= bottom) continue;
+    const refs = sheet.cells.get(row, col)?.formula?.refs ?? [];
+    if (
+      refs.some(
+        (r) =>
+          r.kind === "range" &&
+          r.range.left === col &&
+          r.range.right === col &&
+          r.range.bottom > r.range.top &&
+          (r.sheet === null || r.sheet === sheet.key),
+      )
+    )
+      return true;
+  }
+  return false;
+}
+
+/**
+ * What a total's formula covers of the column's data rows. A total over part of them, under data rows that hold other
+ * groups' totals, is its group's total, as the column's other totals are: no part of the rows it should cover.
+ */
 function covers(
   c: CellModel,
   col: number,
   data: { first: number; last: number },
+  sheet: SheetModel,
 ): "all_data_rows" | "partial" | "other" {
   for (const ref of c.formula?.refs ?? []) {
     if (ref.kind === "structured") return "all_data_rows";
@@ -117,7 +150,8 @@ function covers(
     const r = ref.range;
     if (r.left !== col || r.right !== col) continue;
     if (r.top === data.first && r.bottom === data.last) return "all_data_rows";
-    if (r.top >= data.first && r.bottom <= data.last && r.bottom > r.top) return "partial";
+    if (r.top >= data.first && r.bottom <= data.last && r.bottom > r.top)
+      return grouped(sheet, col, data, r.top, r.bottom) ? "other" : "partial";
   }
   return "other";
 }
@@ -126,7 +160,7 @@ function totalOf(ctx: ProfileContext, col: number): ColumnProfile["total"] {
   const row = ctx.shape.totals?.first;
   const c = row === undefined ? undefined : ctx.sheet.cells.get(row, col);
   if (c === undefined || c.input.kind !== "formula") return null;
-  return { at: c.at, formula: c.input.text, covers: covers(c, col, ctx.shape.data) };
+  return { at: c.at, formula: c.input.text, covers: covers(c, col, ctx.shape.data, ctx.sheet) };
 }
 
 /** A cell a formula fills: its own formula, or a member of a spill or legacy array. */
