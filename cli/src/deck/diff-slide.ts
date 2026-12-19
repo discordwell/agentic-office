@@ -234,7 +234,10 @@ export function slideChanges(
   mine: SlideDoc,
   problems: Problem[],
 ): Change[] {
-  const boxes = boxesMade(c, whole, mine, problems);
+  // A placeholder whose line this save deletes holds no place and takes no words: a box or a new line may take its place.
+  const stays = new Set(mine.pieces.map((p) => p.anchor));
+  const kept = { ...whole, pieces: whole.pieces.filter((p) => stays.has(p.anchor)) };
+  const boxes = boxesMade(c, kept, mine, problems);
   const [base, now] = [without(whole, boxes.done), without(mine, boxes.done)];
   const nowPieces = new Map(allPieces(now.pieces).map((p) => [p.anchor ?? "", p] as const));
   const staying = allPieces(base.pieces).flatMap((b) => {
@@ -257,7 +260,7 @@ export function slideChanges(
     ...heldBack(c, base, deletions(c, base, problems), refused, problems),
     ...notesChanges(c, base, now, problems),
     ...boxes.changes,
-    ...named.flatMap((p) => placeholderFill(c, whole, mine, p, boxes.done, problems)),
+    ...named.flatMap((p) => placeholderFill(c, kept, mine, p, boxes.done, problems)),
     ...blocks,
     ...readingOrder(c, base, now),
     ...relayout(c, base, now, problems),
