@@ -1,9 +1,10 @@
 // A comment that says a change, turned into that change: the side of a clash ao bring set aside, or a pending change the
 // folder made a comment (aside.ts), chosen later. The comment reads `Wib Marl suggested: replace "X" with "Y"` (or
 // delete, or insert after or before), or in ao's older form `Replace "X" with "Y"` under the reviewer's own name; every
-// other author's pending change inside its range is rejected and every other comment that says a change of words in
-// it goes (they change the same words: the other sides), X in the range is then struck and Y typed after it, tracked
-// under the reviewer's name and own date ("pending") or written directly ("accept"), and the comment goes. Checked as the bring is: rejecting what it wrote gives the file with those changes
+// other author's pending change inside its range is rejected and every other comment ao set aside that says a change of
+// words in it goes (the other sides; one with no key, which a person may have written, stays), X in the range is then
+// struck and Y typed after it, tracked under the reviewer's name and own date ("pending") or written directly
+// ("accept"), and the comment goes. Checked as the bring is: rejecting what it wrote gives the file with those changes
 // rejected, and accepting it gives that file's words with X read as Y.
 import type { OpenDocument, RevisionKind } from "@agentic-office/contracts";
 import type { RevisionKey } from "@agentic-office/types";
@@ -37,8 +38,10 @@ export interface Taken {
   readonly inserted: string;
   /** The first words of its paragraph. */
   readonly where: string;
-  /** Other comments that said a change of its words, gone: their words. */
+  /** Other comments ao set aside that said a change of its words, gone: their words. */
   readonly dropped: readonly string[];
+  /** Other comments that say a change of its words that ao did not set aside, kept: their words. */
+  readonly kept: readonly string[];
   /** Other authors' pending changes inside the comment's range, rejected. */
   readonly rejected: readonly {
     readonly author: string;
@@ -102,16 +105,28 @@ function acceptedWith(
   return accepted({ ...g, atoms });
 }
 
-/** Other comments with no replies that say a change and sit on words of atoms s to e of `g`. */
-function othersOn(g: Group, s: number, e: number, wdoc: WDoc, c: CommentInfo): CommentInfo[] {
+/**
+ * Other comments with no replies that say a change and sit on words of atoms s to e of `g`: those ao set aside, their
+ * durableId a key of `keyed` (aside.ts), which the take deletes; and the rest, kept, as a person may write those words.
+ */
+function othersOn(
+  g: Group,
+  s: number,
+  e: number,
+  wdoc: WDoc,
+  c: CommentInfo,
+  keyed: ReadonlyMap<string, string>,
+): { readonly ours: CommentInfo[]; readonly kept: CommentInfo[] } {
   const all = [...wdoc.comments.values()];
-  return all.filter((x) => {
+  const on = all.filter((x) => {
     if (x.id === c.id || x.replyTo !== null || all.some((y) => y.replyTo === x.id)) return false;
     if (readAside(commentText(wdoc, x.id)) === null) return false;
     const xs = g.atoms.findIndex(markOf(x.id, "start"));
     const xe = g.atoms.findIndex(markOf(x.id, "end"));
     return xs >= 0 && xe > xs && xs < e && s < xe;
   });
+  const isOurs = (x: CommentInfo): boolean => keyed.has((x.durableId ?? "").toUpperCase());
+  return { ours: on.filter(isOurs), kept: on.filter((x) => !isOurs(x)) };
 }
 
 function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: Taken } | string {
@@ -131,7 +146,8 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
   if (all.some((x) => x.replyTo === c.id))
     return `${ask.author}'s comment "${firstWords(ask.text)}" has replies: resolve or delete them first, or write the change yourself`;
   const author = read.reviewer ?? c.author;
-  const date = (read.reviewer === null ? null : asideDates(doc).get((c.durableId ?? "").toUpperCase())) ?? c.date;
+  const keyed = asideDates(doc);
+  const date = (read.reviewer === null ? null : keyed.get((c.durableId ?? "").toUpperCase())) ?? c.date;
   const range = rangeOf(doc, c.id);
   if (range === null)
     return `${ask.author}'s comment "${firstWords(ask.text)}" does not sit on the words of one paragraph`;
@@ -181,7 +197,7 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
       chain: ask.mode === "pending" ? [...containers, rev("ins")] : containers,
     }));
   const w1 = readDocument(doc1);
-  const others = othersOn(g, s, e, w1, c);
+  const { ours: others, kept: theirs } = othersOn(g, s, e, w1, c, keyed);
   const ours = new Set([c.id, ...others.map((x) => x.id)]);
   const gone = new Set(
     g.atoms.filter(
@@ -242,6 +258,7 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
           .join(""),
       ),
       dropped: others.map((x) => commentText(w1, x.id)),
+      kept: theirs.map((x) => commentText(w1, x.id)),
       rejected: entries.map((e) => ({ author: e.author, kind: e.kind, text: e.text })),
     },
   };
@@ -249,13 +266,13 @@ function takeOne(doc: OpenDocument, ask: TakeAsk): { doc: OpenDocument; taken: T
 
 /**
  * Each comment asked for turned into its change, in order; the first that cannot be is why nothing is, as is one that
- * an earlier one took away (another side of the same words).
+ * says a change of an earlier one's words (another side of the same words).
  */
 export function takeComments(doc: OpenDocument, asks: readonly TakeAsk[]): TakeOutcome {
   let now = doc;
   const taken: Taken[] = [];
   for (const ask of asks) {
-    const by = taken.find((t) => t.dropped.includes(ask.text));
+    const by = taken.find((t) => t.dropped.includes(ask.text) || t.kept.includes(ask.text));
     if (by !== undefined)
       return {
         ok: false,
