@@ -2,11 +2,13 @@
 // head line naming another section in a section's middle, are refused before the save writes any of it: no slide
 // moves and no section changes, so a slide the agent did not touch never ends up in another section, and the receipt
 // says what to write instead and, where renamed files are back under their own names, lists the slides' files. The
-// save after it has nothing to write.
+// save after it has nothing to write. A deck whose file already holds a section in two places is not the save's to
+// refuse: its other changes are written.
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { ao } from "./testing/deck-folder.ts";
+import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -73,4 +75,27 @@ it("sets no section when a head line names a section a slide of another stands b
   expect(s.text).toMatch(/^- slides\/04-\S+ line 1: not written: section "furze" would stand in two places, slide \{[a-z0-9]+\} of section "scrub" between its slides/mu);
   expect(order()).toBe(BEFORE);
   expect(readFileSync(f, "utf8")).toMatch(/ · section "furze"$/mu);
+});
+
+it("writes a words change on a deck whose file already holds a section in two places", async () => {
+  const { file, dir, order } = await sections();
+  await ao("close", file);
+  // The third section given the first's name, as PowerPoint lets a person name two sections alike.
+  writeFileSync(
+    file,
+    partsRewritten(
+      readFileSync(file),
+      (d) => [d.part],
+      (xml) => xml.replace('<p14:section name="sallow"', '<p14:section name="furze"'),
+    ),
+  );
+  await ao("open", file);
+  expect(order()).toBe("[furze], furze one, furze two, [scrub], scrub one, scrub two, [furze], sallow one, sallow two");
+  const f = join(dir, readdirSync(dir).find((x) => x.startsWith("03-")) ?? "");
+  writeFileSync(f, readFileSync(f, "utf8").replace("scrub one notes", "scrub one cleared"));
+  const s = await ao("save", file);
+  expect(s.text).not.toMatch(/two places/u);
+  expect(s.exit).toBe(0);
+  expect(readFileSync(f, "utf8")).toMatch(/ scrub one cleared$/mu);
+  expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
 });

@@ -77,14 +77,19 @@ function renamesOf(
 const named = (p: Placed): string => (p.isNew ? `the new slide ${p.file}` : `{${p.ref}}`);
 const changed = (p: Placed): boolean => p.isNew || p.moved || p.head !== p.base;
 
+/** Whether `name` stands in two places among the sections `xs`, another between two of its own. */
+const apart = (xs: readonly (string | null)[], name: string): boolean =>
+  xs.slice(xs.indexOf(name), xs.lastIndexOf(name) + 1).some((x) => x !== name);
+
 /**
- * The refusal of heads that ask for a section in two places, slides of another between its own; null where none does.
- * It stands on the first slide between, or after, whose place or head the save changes: the line that asks for it.
+ * The refusal of heads that ask for a section in two places, slides of another between its own, where the deck's
+ * sections in slide order (`was`) do not already hold it so; null where none does. It stands on the first slide
+ * between, or after, whose place or head the save changes: the line that asks for it.
  */
-export function splitOf(placed: readonly Placed[]): Problem | null {
+export function splitOf(placed: readonly Placed[], was: readonly (string | null)[]): Problem | null {
   const want = labels(placed, true);
   for (const [i, name] of want.entries()) {
-    const j = name === null || want[i + 1] === name ? -1 : want.indexOf(name, i + 1);
+    const j = name === null || want[i + 1] === name || apart(was, name) ? -1 : want.indexOf(name, i + 1);
     const [first, last] = [placed[i], placed[j]];
     if (j === -1 || first === undefined || last === undefined) continue;
     const between = placed.slice(i + 1, j);

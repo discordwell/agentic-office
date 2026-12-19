@@ -305,7 +305,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
         ];
   });
   // Heads that ask for a section in two places move no slide and set no section (sections.ts).
-  const split = splitOf(placed);
+  const split = splitOf(placed, base.slides.map((s) => s.section));
   if (split !== null) {
     problems.push(split);
     const still = changes.filter((c) => c.tool !== "deck.slides" || typeof c.op.move !== "string");
