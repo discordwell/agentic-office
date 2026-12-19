@@ -111,7 +111,10 @@ export function roundedOf(model: WorkbookModel, sheetName: string): (at: string)
   };
 }
 
-/** Text that a save would read back as a number, a date, a truth value, a formula, an error, or without its end spaces. */
+/**
+ * Text that a save would read back as a number, a date, a truth value, a formula, an error, without its end spaces, or
+ * as a second cell's line after a bar.
+ */
 function readsAsOther(s: string): boolean {
   return (
     s.trim() !== s ||
@@ -119,8 +122,48 @@ function readsAsOther(s: string): boolean {
     s.startsWith("→") ||
     (s.startsWith("=") && s.length > 1) ||
     /^#[A-Z/0!?]+[!?A-Z0-9/]*$/u.test(s) ||
-    typedValue(s).kind !== "text"
+    typedValue(s).kind !== "text" ||
+    linesIn(s).length > 1
   );
+}
+
+/** A cell's line, or a range's, starting right after a bar: `| B6: …`. */
+const LINE_AFTER_BAR = /\|\s*[A-Za-z]{1,3}\d{1,7}(?::[A-Za-z]{1,3}\d{1,7})?:(?= |$)/uy;
+
+/**
+ * A typed text cut where a bar starts another cell's line, `Cones | B6: 3` into `Cones` and `B6: 3`; one part when it
+ * holds none. A bar after \ is text, and so is one in a formula's quoted text; the value after a formula's arrow is
+ * not read.
+ */
+function linesIn(text: string): string[] {
+  const s = text.startsWith("=") ? formulaPart(text) : text;
+  const parts: string[] = [];
+  let [from, quoted] = [0, false];
+  for (let k = 0; k < s.length; k++) {
+    if (s[k] === "\\") k++;
+    else if (s[k] === '"' && s.startsWith("=")) quoted = !quoted;
+    else if (s[k] === "|" && !quoted) {
+      LINE_AFTER_BAR.lastIndex = k;
+      if (!LINE_AFTER_BAR.test(s)) continue;
+      parts.push(s.slice(from, k).trim());
+      from = k + 1;
+    }
+  }
+  return [...parts, s.slice(from).trim()];
+}
+
+const listed = (xs: readonly string[]): string =>
+  xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
+
+/** The refusal of a line that holds cells' lines after bars, naming each line to write. */
+function oneCellALine(at: string, parts: readonly string[]): string {
+  const [first = "", ...rest] = parts;
+  const later = rest.map((p) => {
+    const colon = p.indexOf(":", p.search(/\d/u));
+    return `${p.slice(0, colon).toUpperCase()}: ${writtenPart(p.slice(colon + 1).trim())}`;
+  });
+  const lines = [`${at}: ${first}`, ...later].map((l) => `"${l.trimEnd()}"`);
+  return `a line holds one cell, so write each on a line of its own: ${listed(lines)}. To keep the bar as text, start the text with '`;
 }
 
 export const escaped = (s: string): string =>
@@ -193,10 +236,15 @@ function typedValue(s: string): Typed {
   return n === null ? { kind: "text", value: s } : { kind: "value", value: n };
 }
 
-/** What a typed cell text writes: "" empties it, `=…` is a formula, a leading ' keeps text as text. */
-export function typed(text: string): Typed {
+/**
+ * What a typed cell text writes: "" empties it, `=…` is a formula, a leading ' keeps text as text. Another cell's line
+ * after a bar is refused, naming the lines to write with `at`, the cell or range the text is typed in.
+ */
+export function typed(text: string, at = "this cell"): Typed {
   const s = unescaped(text);
   if (s.trim() === "") return { kind: "value", value: null };
+  const parts = s.startsWith("'") ? [] : linesIn(text);
+  if (parts.length > 1) return { kind: "problem", why: oneCellALine(at, parts) };
   if (s.startsWith("=")) {
     const f = formulaPart(s);
     return f.length > 1

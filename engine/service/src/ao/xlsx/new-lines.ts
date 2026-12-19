@@ -239,7 +239,7 @@ export function stayNote(path: string, s: Stays, nl: NewLines): string {
 /** A new line's cell set to what its line types; an empty cell or a `→` one is left to what fills the line. */
 function setNew(c: Ctx, p: Parsed, at: string, text: string, under: Under): void {
   if (text === "" || text.startsWith("→")) return;
-  const t = typed(text);
+  const t = typed(text, at);
   if (t.kind === "problem") return problem(c, p, `${at}: ${text}`, t.why);
   const value = t.value;
   c.edits.push({

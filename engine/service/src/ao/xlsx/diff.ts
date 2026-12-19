@@ -64,7 +64,7 @@ function arrowed(c: Ctx, p: Parsed, at: string, before: string, after: string): 
 function setCell(c: Ctx, p: Parsed, at: string, before: string, after: string): void {
   if (same(before, after) || arrowSame(c, at, before, after)) return;
   if (after.startsWith("→")) return arrowed(c, p, at, before, after);
-  const t = typed(after);
+  const t = typed(after, at);
   if (t.kind === "problem") return problem(c, p, `${at}: ${after}`, t.why);
   const value: ValueInput = t.value;
   if (typeof value === "number" && keepsDigits(c, at, before, after, value)) return;
@@ -137,7 +137,7 @@ const columnsOf = (a: Area): Area[] =>
  * of its own is: a cell that holds it already asks for nothing.
  */
 function setRange(c: Ctx, p: Parsed, area: Area, text: string, from: SheetEdit["from"]): void {
-  const t = typed(text);
+  const t = typed(text, a1(area));
   if (t.kind === "problem") return problem(c, p, `${a1(area)}: ${text}`, t.why);
   for (let row = area.top; row <= area.bottom; row++)
     for (let col = area.left; col <= area.right; col++) {
