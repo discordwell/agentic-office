@@ -5,5 +5,6 @@ export * from "./ops.ts";
 export type * from "./section.ts";
 export * from "./sheet.ts";
 export * from "./deck.ts";
+export type * from "./deck-table.ts";
 export type * from "./deck-compose.ts";
 export * from "./pdf.ts";

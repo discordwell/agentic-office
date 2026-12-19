@@ -10,7 +10,8 @@ import type {
   PieceSlots,
   ShapeRow,
 } from "./deck-compose.ts";
-import type { ChartLookOp, MarkHeader, SetFile } from "./deck-access.ts";
+import type { ChartLookOp, SetFile } from "./deck-access.ts";
+import type { NewTable, TableOp } from "./deck-table.ts";
 import type { FormatRuns } from "./ops.ts";
 import type { ChartStack } from "./sheet.ts";
 
@@ -105,80 +106,6 @@ export interface AddShapes {
   /** A composed slide's rows over `shapes` in order; null: `arrange` lays the shapes out. */
   readonly rows: readonly ShapeRow[] | null;
 }
-/** A new table's rows of cell text, the first a header row unless `header` is false. */
-export interface NewTable {
-  readonly rows: readonly (readonly string[])[];
-  readonly header: boolean;
-  /** null: each column sized to its text. */
-  readonly widths: readonly Emu[] | null;
-  /** null: the size the deck's tables or its defaults give. */
-  readonly sizePt: number | null;
-  /** Its alt text, for people who cannot see it; null: none. */
-  readonly alt: string | null;
-}
-export type TableOp =
-  | (NewTable & {
-      readonly op: "add_table";
-      /** A slide, or an empty placeholder of one, which the table takes the place of. */
-      readonly anchor: AnchorId;
-      /** null: the placeholder's box, else the box of the slide's empty content placeholder. */
-      readonly box: Box | null;
-    })
-  | {
-      readonly op: "edit_table";
-      /** A cell of the row or column. */
-      readonly anchor: AnchorId;
-      /** The cell's text. */
-      readonly expect: string;
-      readonly edit: "add_row" | "add_column";
-      readonly where: "before" | "after";
-      /** A row's cells left to right, or a column's top to bottom. */
-      readonly cells: readonly string[];
-      /**
-       * Per new cell, the cell of this table or another whose look it takes, or null for the plain look: the cell
-       * beside's with no fill of its own. With none, each takes the look of the cell it is put beside.
-       */
-      readonly like?: readonly (AnchorId | null)[];
-    }
-  | {
-      readonly op: "edit_table";
-      readonly anchor: AnchorId;
-      readonly expect: string;
-      readonly edit: "delete_row" | "delete_column";
-    }
-  | {
-      readonly op: "edit_table";
-      /** A cell of the row moved, which keeps its cells as they are. */
-      readonly anchor: AnchorId;
-      readonly expect: string;
-      readonly edit: "move_row";
-      readonly where: "before" | "after";
-      /** A cell of the row it goes beside, of the same table. */
-      readonly to: AnchorId;
-    }
-  | {
-      readonly op: "edit_table";
-      /** The table, or any cell of it. */
-      readonly anchor: AnchorId;
-      /** The cell's text, or the table's label or first words. */
-      readonly expect: string;
-      /** Its columns sized to their text, or set. */
-      readonly edit: "size_columns";
-      /** null: the width it has; "content": its content area's width and left edge; else this width. */
-      readonly width: Emu | "content" | null;
-      /** One per column, the table then as wide as their sum; null: each column sized to its text. */
-      readonly widths: readonly Emu[] | null;
-    }
-  | {
-      readonly op: "edit_table";
-      /** The table, or any cell of it. */
-      readonly anchor: AnchorId;
-      readonly expect: string;
-      /** Every run and end mark of its cells set to this size, its rows then as tall as their text needs. */
-      readonly edit: "size_text";
-      readonly sizePt: number;
-    }
-  | MarkHeader;
 export interface ReplaceWords {
   readonly op: "replace_words";
   /** null, with or without `slide`: only where the arm's targets are "anchor_or_text". */
