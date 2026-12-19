@@ -14,7 +14,7 @@ const listed = (xs: readonly string[]): string =>
  * A chart's number in the saved file, from its number as its call found the sheet: each chart its call or a later one
  * deleted before it moves it up one; null when a later call deleted it.
  */
-function savedNumber(
+export function savedNumber(
   calls: readonly (readonly SheetChartFact[])[],
   k: number,
   f: SheetChartFact,

@@ -19,7 +19,10 @@ export interface PrintPages {
   readonly widest: string | null;
   /** Text that runs past the last value and sets the width: "A23's text runs to column V". */
   readonly spill: string | null;
-  /** Each chart on more than one page across: "chart 1 at H5:Q25 on pages 2 and 3 across". */
+  /**
+   * Each chart on more than one page across, "chart 1 at H5:Q25 on pages 2 and 3 across", or cut by a page's end,
+   * "chart 1 at D39:I58 cut across pages 1 and 2 down".
+   */
   readonly charts: readonly string[];
   /** The rows alone on the last page down, 3 or fewer: "row 49". */
   readonly lastRows: string | null;

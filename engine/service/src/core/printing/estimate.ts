@@ -66,6 +66,8 @@ export interface PrintEstimate {
       readonly bottom: number;
     };
     readonly pages: readonly number[];
+    /** The pages down its rows print on, first to last. */
+    readonly down: readonly number[];
   }[];
 }
 
@@ -299,12 +301,23 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
   const blank = down > shownDown ? { first: shown + 1, page: shownDown + 1 } : null;
   const pageOf = (col: number): number =>
     across.findIndex((p) => col >= p.first && col <= p.last) + 1;
-  const charts = sheet.charts.flatMap((c) => {
-    if (c.at === null) return [];
-    const pages: number[] = [];
-    for (let p = pageOf(c.at.left); p <= pageOf(c.at.right); p++) pages.push(p);
-    return [{ chart: c.n, title: c.title, at: c.at, pages }];
-  });
+  const pageDown = (row: number): number =>
+    rowsDown.findIndex((p) => row >= p.first && row <= p.last) + 1;
+  const run = (a: number, z: number): number[] =>
+    a === 0 || z === 0 ? [] : Array.from({ length: z - a + 1 }, (_, k) => a + k);
+  const charts = sheet.charts.flatMap((c) =>
+    c.at === null
+      ? []
+      : [
+          {
+            chart: c.n,
+            title: c.title,
+            at: c.at,
+            pages: run(pageOf(c.at.left), pageOf(c.at.right)),
+            down: run(pageDown(c.at.top), pageDown(c.at.bottom)),
+          },
+        ],
+  );
   return {
     paper: paper.name,
     landscape,

@@ -31,6 +31,7 @@ import {
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1, parseA1, type XfIndex } from "@agentic-office/types";
 import { UNSOURCED } from "../dates-said.ts";
+import { chartsCut } from "./charts-cut.ts";
 import { chartsOver } from "./charts-over.ts";
 import { unsourcedLines } from "./dates.ts";
 import { notWritten, writtenLines } from "./lines-written.ts";
@@ -266,7 +267,11 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
     ),
     ...section("Set by the save so the sheet reads whole, part of its look:", facts.readable),
     ...section("Other formula cells worked out again:", values === null ? [] : [values]),
-    ...section("How it prints now:", [...facts.printing, ...printsMore(x, facts.printing)]),
+    ...section("How it prints now:", [
+      ...facts.printing,
+      ...printsMore(x, facts.printing),
+      ...chartsCut(x.sent, x.before, x.after),
+    ]),
     ...section(
       "Also:",
       [

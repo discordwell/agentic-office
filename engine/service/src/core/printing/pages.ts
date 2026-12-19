@@ -63,12 +63,16 @@ export function printPagesOf(model: WorkbookModel, sheet: SheetModel): PrintPage
       e.spill === null
         ? null
         : `${formatA1({ top: e.spill.at.row, left: e.spill.at.col, bottom: e.spill.at.row, right: e.spill.at.col }, null)}'s text runs to column ${columnLetters(e.spill.to)}`,
-    charts: e.charts
-      .filter((c) => c.pages.length > 1)
-      .map(
-        (c) =>
-          `chart ${c.chart} at ${formatA1(c.at, null)} on pages ${and(c.pages.map(String))} across`,
-      ),
+    charts: e.charts.flatMap((c) => [
+      ...(c.pages.length > 1
+        ? [`chart ${c.chart} at ${formatA1(c.at, null)} on pages ${and(c.pages.map(String))} across`]
+        : []),
+      ...(c.down.length > 1
+        ? [
+            `chart ${c.chart} at ${formatA1(c.at, null)} cut across pages ${and(c.down.map(String))} down`,
+          ]
+        : []),
+    ]),
     lastRows: lone,
     titles: sheet.print.titleRows !== null,
     ...(sheet.print.titleCols === null
