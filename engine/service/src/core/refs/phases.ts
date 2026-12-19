@@ -1,12 +1,14 @@
 // Phases 4 and 5 of a batch: every change on the draft the one before it left, in plan.ts's order, through the
-// guards and every holder; then the new lines' styles and fills, and the payload planned by core/sheet-ops' set_cells
-// on the draft that holds them.
+// guards and every holder; then the new lines' styles, fills and whole-line looks, and the payload planned by
+// core/sheet-ops' set_cells on the draft that holds them.
 import type { RefusalReason, SheetReceiptNote, StructureFact } from "@agentic-office/contracts";
 import type { CellAt, InsertLines } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
 import type { SheetOpsContext, SheetDraft, SheetOpsOutcome } from "../sheet-ops/index.ts";
-import type { CellWrite, PlanContext } from "../sheet-ops/context.ts";
+import type { CellWrite, LineWrite, PlanContext } from "../sheet-ops/context.ts";
 import { StringTable, StyleWriter, writeCells, type CellChange } from "../sheet-write/index.ts";
+import { lineLooksEdits } from "../sheet-write/line-looks.ts";
+import type { WorkbookModel } from "../sml/index.ts";
 import { aroundOf, type Between } from "./between.ts";
 import { newLineCells, planPayload, type Block, type NewCell } from "./fill.ts";
 import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
@@ -191,7 +193,29 @@ interface Phase5 {
   readonly payload: CellWrite[];
 }
 
-/** Phase 5's two writes: the new lines' styles and fills, then the payload planned on the draft that holds them. */
+/**
+ * The whole-line look each new line takes from the line before it, as Excel's insert copies a row's or a column's
+ * format. A column inside a <col> span took the span's look already, as the span grew over it.
+ */
+function lineLooks(model: WorkbookModel, blocks: readonly Block[]): LineWrite[] {
+  return blocks.flatMap((b): LineWrite[] => {
+    const sheet = model.sheets.find((s) => s.key === b.insert.sheet);
+    const axis = b.insert.axis;
+    const lines = axis === "rows" ? sheet?.rows : sheet?.cols;
+    const xf = b.before === null ? null : (lines?.get(b.before)?.xf ?? null);
+    if (xf === null || lines === undefined) return [];
+    const out: LineWrite[] = [];
+    for (let n = b.first; n <= b.last; n++)
+      if (lines.get(n)?.xf !== xf)
+        out.push({ op: b.op, line: { sheet: b.insert.sheet, axis, n }, xf });
+    return out;
+  });
+}
+
+/**
+ * Phase 5's writes: the new lines' styles and fills, their whole-line looks, then the payload planned on the draft
+ * that holds them, so a value typed in a new line's empty cell takes the line's look.
+ */
 export function phase5(
   book: HolderBook,
   blocks: readonly Block[],
@@ -207,25 +231,30 @@ export function phase5(
     "new_lines",
   );
   if ("code" in first.book) return refused(first.book, null);
+  const { doc, model } = first.book;
+  const looks = lineLooksEdits(doc, model, lineLooks(model, blocks));
+  const lined = written(first.book, looks, "new_line_looks");
+  if ("code" in lined) return refused(lined, null);
   const pc: PlanContext = {
-    doc: first.book.doc,
-    model: first.book.model,
+    doc: lined.doc,
+    model: lined.model,
     base: ctx.base,
     classes: ctx.classes,
     expectOptional: true,
-    styles: new StyleWriter(first.book.doc, first.book.model),
+    styles: new StyleWriter(lined.doc, lined.model),
     notes,
   };
-  const payload = planPayload(pc, first.book, blocks, ctx.draft);
+  const payload = planPayload(pc, lined, blocks, ctx.draft);
   if (!Array.isArray(payload)) return refused(payload.refused, payload.index);
   const changes = payload.map((w) => ({
     at: w.at,
     xf: w.xf,
     ...(w.content === undefined ? {} : { content: w.content }),
   }));
-  const second = writeAll(first.book, changes, pc.styles, "payload");
+  const second = writeAll(lined, changes, pc.styles, "payload");
   if ("code" in second.book) return refused(second.book, null);
-  return { book: second.book, edits: [...first.edits, ...second.edits], made, between, payload };
+  const edits = [...first.edits, ...looks, ...second.edits];
+  return { book: second.book, edits, made, between, payload };
 }
 
 function writeAll(
