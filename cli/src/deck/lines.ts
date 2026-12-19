@@ -311,8 +311,9 @@ export function keptFiles(
       if (fresh !== undefined) out.set(file, withSettings(fresh, mine, lines));
       continue;
     }
-    const was = base.slides.find((s) => s.file === file)?.anchor;
-    const made = was === undefined ? sent.made.get(file) : undefined;
+    // A slide's file whose head lost its anchor was a new slide's: its lines go to the slide the add made.
+    const made = sent.made.get(file);
+    const was = made === undefined ? base.slides.find((s) => s.file === file)?.anchor : undefined;
     const anchor = was ?? made ?? /^#\s*\{([a-z0-9]+)\}/u.exec(mine)?.[1];
     const to = anchor === undefined ? undefined : fileOfSlide.get(anchor);
     const fresh = out.get(to ?? "") ?? layout.files.get(to ?? "")?.text ?? "";
