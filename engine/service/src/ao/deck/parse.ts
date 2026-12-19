@@ -297,19 +297,22 @@ function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
   return { anchor, paras };
 }
 
-/** Whether a line at the left edge starts a block of a new slide: a piece, a new piece, notes, or a placeholder. */
-function startsBlock(s: string, places: readonly string[]): boolean {
+/**
+ * Whether a line at the left edge starts a block of a new slide: a piece, a new piece, notes, or a placeholder, its
+ * layout's or another layout's, which the slide then refuses by name rather than take as words of the block above.
+ */
+function startsBlock(s: string, places: ReadonlySet<string>): boolean {
   // A line that gives a box is a piece's line, never words of the block above: a copied date or footer line is one.
   if (/^[{#]|^(?:text box|table|chart|picture|pieces|notes)\b/u.test(s) || holdsBox(s)) return true;
   const name = /^([A-Za-z][\w ]*):/u.exec(s)?.[1];
-  return name !== undefined && places.includes(name);
+  return name !== undefined && places.has(name);
 }
 
 /**
  * A new slide's lines with a list, items or notes written at the left edge under the block above them: each such line
  * and the lines after it go one level in, up to the next line that starts a block.
  */
-function underBlocks(lines: readonly Line[], places: readonly string[]): Line[] {
+function underBlocks(lines: readonly Line[], places: ReadonlySet<string>): Line[] {
   let shift = 0;
   let open = false;
   return lines.map((l) => {
@@ -331,7 +334,7 @@ export function parseSlide(
   const lines = linesOf(text);
   const head = lines[0]?.s.startsWith("#") === true ? headOf(lines[0].s) : null;
   const rest = head === null ? lines : lines.slice(1);
-  const places = head?.layout == null ? [] : (layouts[head.layout] ?? []);
+  const places = new Set(Object.values(layouts).flat());
   const body = head?.anchor == null ? underBlocks(rest, places) : rest;
   const pieces: PieceNode[] = [];
   const strays: { line: number; why: string }[] = [];
