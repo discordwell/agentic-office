@@ -1,6 +1,8 @@
 // The lines an `insert` line adds, and the lines that fill them. The lines right under an insert line fill the lines it
-// adds, whatever values they carry, for as long as each names them by their new numbers or letters and none names a
-// cell a line before it in the run named. A line there that the folder laid out, word for word, is the new line's too
+// adds, whatever values they carry, for as long as each names them by their new numbers or letters and none that the
+// folder could have laid out (a line of its form at its address) names a cell a line before it in the run named: a
+// line the folder never shows there, as `B5: 1` after `B4:B5: 2`, is the new line's, and the later line's value is the
+// cell's (later-lines.ts). A line there that the folder laid out, word for word, is the new line's too
 // when a line further down names that cell again, the folder's own line for the cell the insert moves; else it is that
 // line, and the run ends. A cell line in a block laid out a row a line is never the folder's: it showed that cell in
 // its row's line. A changed or new line anywhere else that names only numbers or letters an insert adds could mean the
@@ -137,7 +139,9 @@ function runsOf(parsed: readonly Parsed[], base: SheetLayout, lines: readonly st
     const [key, cells] = [lineKey(p), cellsOf(p, base, open)];
     const inside = span !== null && span[0] > open.after && span[1] <= open.after + open.count;
     const folders = laidOut(p, base) && (lastLine.get(key) ?? 0) <= p.line;
-    const again = named.has(key) || (cells !== null && written.some((w) => meet(w, cells)));
+    const again =
+      base.entries.get(key)?.kind === p.kind &&
+      (named.has(key) || (cells !== null && written.some((w) => meet(w, cells))));
     if (!inside || again || folders) {
       if (inside && !again && named.size > 0 && (p.kind === "cell" || p.kind === "note"))
         stays.push({ p, a: open });

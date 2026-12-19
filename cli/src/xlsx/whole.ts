@@ -3,10 +3,18 @@
 // and the ops of all of them go as one batch at the folder's draft: the book is worked out, read back and checked
 // once. The batch is all or none, so a refusal is laid on the line it names, which is refused with its reason, and
 // the rest go again. A call that only clashes with another of the batch (two writes of one cell) goes in the next
-// batch, after the other; one whose refusal names no line is sent alone.
+// batch, after the other; first in its batch, it clashes with itself and has none to go after, so it is laid as any
+// refusal is. One whose refusal names no line is sent alone.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { withLooks, type Call, type Item } from "@agentic-office/service/ao/xlsx";
-import type { DraftRev, FileId, SheetOp } from "@agentic-office/types";
+import {
+  formatA1,
+  parseA1,
+  type Area,
+  type DraftRev,
+  type FileId,
+  type SheetOp,
+} from "@agentic-office/types";
 import type { SheetTurn } from "./engine.ts";
 import { inputOf, itemNamed, sendAll, SPLIT, type Sent } from "./send.ts";
 
@@ -90,6 +98,35 @@ function blamed(
   return n === null ? null : (all[n] ?? null);
 }
 
+/** The cells an item writes, by the cell or range its wire names. */
+function cellsOf(i: Item | undefined): Area | null {
+  const at = i?.wire["at"] ?? i?.wire["range"];
+  const p = typeof at === "string" ? parseA1(at) : null;
+  return p?.ok === true ? p.range : null;
+}
+
+/** A call's clash with itself in the lines' words: the cells of item `k` an earlier item's line writes too. */
+function itself(r: RefusalReason, items: readonly Item[], k: number): RefusalReason {
+  const mine = cellsOf(items[k]);
+  for (const other of items.slice(0, k)) {
+    const o = cellsOf(other);
+    if (mine === null || o === null) continue;
+    const both = {
+      top: Math.max(mine.top, o.top),
+      bottom: Math.min(mine.bottom, o.bottom),
+      left: Math.max(mine.left, o.left),
+      right: Math.min(mine.right, o.right),
+    };
+    if (both.top > both.bottom || both.left > both.right) continue;
+    const problem = `line ${other.edit.from.lines[0] ?? 0} writes ${formatA1(both, null)} too`;
+    return {
+      code: "invalid_input",
+      issues: [{ path: "cells", problem, expected: "give each cell one line", didYouMean: null }],
+    };
+  }
+  return r;
+}
+
 interface Batch {
   parts: Part[];
   readonly carry: Call[];
@@ -114,11 +151,12 @@ async function laid(
   const [before, after] = [b.parts.slice(0, at.part), b.parts.slice(at.part + 1)];
   b.parts = [...before, ...after];
   if (part === undefined || r.reason.code === "no_change") return;
-  if (clashes(r.reason)) b.carry.push(part.call);
+  if (clashes(r.reason) && at.part > 0) b.carry.push(part.call);
   else if (at.item === null) b.alone.push(part.call);
   else {
     const gone = part.call.items[at.item];
-    if (gone !== undefined) refused.push({ edit: gone.edit, reason: r.reason });
+    const why = clashes(r.reason) ? itself(r.reason, part.call.items, at.item) : r.reason;
+    if (gone !== undefined) refused.push({ edit: gone.edit, reason: why });
     const rest = part.call.items.filter((_, j) => j !== at.item);
     // The rest keeps its place: a look of a later call goes onto what this call writes.
     const again =

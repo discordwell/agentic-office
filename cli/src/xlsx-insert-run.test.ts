@@ -1,35 +1,17 @@
 // The lines right under an `insert` line fill the row it adds until a line names a cell a line before it in that run
 // named: a row's line there, changed, that names the new row's cells again is the folder's own line for the row the
 // insert moves, so the save ends, writes the new row, and names that line not written with what to write instead.
-import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
+import { COMMAND_ENV as ENV, savedByCommand } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
 import { modelOf } from "./xlsx/layout.ts";
 
 afterEach(removeCopies);
-
-const MAIN = join(import.meta.dirname, "main.ts");
-const ENV = { PATH: "", AO_LIMIT_S: "30" };
-
-/**
- * `ao save` as the command line runs it: a save in a process of its own, answered by the limit even where it does not
- * end, which then says it goes on in its process; that process is stopped.
- */
-async function savedByCommand(file: string): Promise<{ exit: number | null; text: string }> {
-  const child = spawn(process.execPath, [MAIN, "save", file], { env: ENV, stdio: "pipe" });
-  let text = "";
-  child.stdout.on("data", (d: Buffer) => (text += d.toString()));
-  child.stderr.on("data", (d: Buffer) => (text += d.toString()));
-  const exit = await new Promise<number | null>((done) => child.on("exit", done));
-  const going = /goes on in process (\d+)/u.exec(text)?.[1];
-  if (going !== undefined) process.kill(Number(going));
-  return { exit, text };
-}
 
 /** Sheet "Chaff": a sheaf a row, what it threshed, and in C what it gleaned, each row's formula of its own form. */
 function chaff(): XSheet {
