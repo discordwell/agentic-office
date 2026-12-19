@@ -14,6 +14,7 @@ import { newSlide, newToken } from "./new-slide.ts";
 import { anchorsUnder } from "./waits.ts";
 import { copyChange } from "./copy.ts";
 import { comesBack } from "./placeholders.ts";
+import { waitingElsewhere, type Staying } from "./replaces.ts";
 import { landings, sectionOps, type Placed } from "./sections.ts";
 
 export interface FolderDiff {
@@ -183,6 +184,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
   ];
   readOnlyLines(base.files["deck.md"] ?? "", files.get("deck.md"), problems);
   const footer = footerSet(deckMd, files.get("deck.md"));
+  const sides: Staying[] = [];
   for (const x of staying) {
     const s = x.slide;
     const b = s === null ? undefined : baseDocs.get(s.file);
@@ -204,6 +206,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     };
     const was = footer === null ? b.doc : withFooter(b.doc, x.doc, footer);
     changes.push(...slideChanges(ctx, was, x.doc, problems));
+    sides.push({ file: x.file, base: was, now: x.doc });
   }
   for (const s of base.slides.filter((x) => deleted.has(x.anchor)))
     changes.push(
@@ -267,6 +270,9 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     changes.push({ ...made.add, op: { ...made.add.op, ...after }, carries: onIt }, ...made.follow);
     added.set(x.file, made.title);
   });
+  // A deletion whose words a new line on another slide holds waits for that line (replaces.ts).
+  const fresh = now.flatMap((x) => (x.slide === null && x.copyOf === null ? [{ file: x.file, now: x.doc }] : []));
+  changes.splice(0, changes.length, ...waitingElsewhere(sides, fresh, changes, problems));
   const moved = new Set(moves.flatMap((m) => m.anchors));
   const placed = now.flatMap((x): Placed[] => {
     const s = x.slide;

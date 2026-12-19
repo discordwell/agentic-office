@@ -59,7 +59,9 @@ function whyHeld(c: Change, held: readonly string[], holds: Holds): string {
   }
   const at = holds.get(c.anchors[0] ?? "");
   if (held.includes(c.anchors[0] ?? "") && at !== undefined)
-    return `the line written in its place, ${where(at)}, is not written, so this one stays and its line is back`;
+    return at.file === c.at.file
+      ? `the line written in its place, ${where(at)}, is not written, so this one stays and its line is back`
+      : `the line on ${where(at)} that holds its words is not written, so this one stays and its line is back`;
   const [is, it, line] =
     held.length === 1 ? ["is", "it", "that line is"] : ["are", "them", "those lines are"];
   const names = held.map((a) => `{${a}}`).join(" and ");
