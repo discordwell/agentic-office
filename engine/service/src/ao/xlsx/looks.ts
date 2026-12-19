@@ -1,8 +1,16 @@
 // A workbook's format.md: per sheet, its column widths on one line, its tables a line each, `A1:D9: table Fares`, then
-// its cells' looks, a range a line with the look in words, `A4:H4: bold · color FFFFFF · fill 1F4E78 · border`. Cells
-// of the workbook's default look are left out. A save writes a changed or added line as a sheet.format target; words a
-// format target cannot set (border, underlined, size, font) are shown and named when changed.
-import { columnLetters, formatA1, type Area, type XfIndex } from "@agentic-office/types";
+// its cells' looks, a range a line with the look in words, `A4:H4: bold · color FFFFFF · fill 1F4E78 · border`. Whole
+// columns and rows with a look of their own read `B:C: italic` and `4:4: bold`, and a cell with its line's look is
+// left out, as are cells of the workbook's default look. A save writes a changed or added line as a sheet.format
+// target; words a format target cannot set (border, underlined, size, font) are shown and named when changed.
+import {
+  columnLetters,
+  formatA1,
+  MAX_COLS,
+  MAX_ROWS,
+  type Area,
+  type XfIndex,
+} from "@agentic-office/types";
 import type { SheetModel, StyleClass, WorkbookModel } from "../../core/sml/index.ts";
 import { ruleText, sheetRules, type RuleLine } from "./rules.ts";
 
@@ -60,16 +68,48 @@ interface Block {
   area: Area;
 }
 
-/** The cells of each class but the default's, as rectangles: runs along each row, joined down where they match. */
+/** Whole columns, then whole rows, with a look of their own but the default's: neighbours of one look joined. */
+function wholeLines(sheet: SheetModel, model: WorkbookModel): Block[] {
+  const plain = model.styles.classOf(0 as XfIndex)?.id;
+  const out: Block[] = [];
+  for (const axis of ["cols", "rows"] as const) {
+    const lines = [...(axis === "cols" ? sheet.cols : sheet.rows)].toSorted((a, b) => a[0] - b[0]);
+    let last: Block | undefined;
+    for (const [n, p] of lines) {
+      const id = p.xf === null ? undefined : model.styles.classOf(p.xf)?.id;
+      if (id === undefined || id === plain) continue;
+      const at = axis === "cols" ? last?.area.right : last?.area.bottom;
+      if (last?.id === id && at === n - 1) {
+        last.area = axis === "cols" ? { ...last.area, right: n } : { ...last.area, bottom: n };
+        continue;
+      }
+      last =
+        axis === "cols"
+          ? { id, area: { top: 1, left: n, bottom: MAX_ROWS, right: n } }
+          : { id, area: { top: n, left: 1, bottom: n, right: MAX_COLS } };
+      out.push(last);
+    }
+  }
+  return out;
+}
+
+/**
+ * The cells of each class but the default's and their line's, as rectangles: runs along each row, joined down where
+ * they match. A cell's line is its row when the row has a look of its own, else its column, as Excel draws them.
+ */
 function rectangles(sheet: SheetModel, model: WorkbookModel): Block[] {
   const plain = model.styles.classOf(0 as XfIndex)?.id;
+  const lineOf = (row: number, col: number): string | undefined => {
+    const xf = sheet.rows.get(row)?.xf ?? sheet.cols.get(col)?.xf ?? null;
+    return xf === null ? undefined : model.styles.classOf(xf)?.id;
+  };
   const done: Block[] = [];
   let open = new Map<string, Block>();
   for (const row of sheet.cells.rowNumbers()) {
     const runs: Block[] = [];
     for (const c of sheet.cells.row(row)) {
       const id = model.styles.classOf(c.xf)?.id;
-      if (id === undefined || id === plain) continue;
+      if (id === undefined || id === plain || id === lineOf(row, c.at.col)) continue;
       const last = runs.at(-1);
       if (last?.id === id && last.area.right === c.at.col - 1)
         last.area = { ...last.area, right: c.at.col };
@@ -90,11 +130,14 @@ function rectangles(sheet: SheetModel, model: WorkbookModel): Block[] {
   return [...done, ...open.values()];
 }
 
-/** "A 24 · B:D 12": each column with a width of its own, equal neighbours joined. */
+/**
+ * "A 24 · B:D 12": each column with a width of its own, equal neighbours joined. A column at the sheet's default
+ * width has none, as Excel writes on a column given only a look.
+ */
 export function widthsOf(sheet: SheetModel): string[] {
   const out: { from: number; to: number; size: number }[] = [];
   for (const [col, p] of [...sheet.cols].toSorted((a, b) => a[0] - b[0])) {
-    if (p.size === null) continue;
+    if (p.size === null || p.size === sheet.defaultWidth) continue;
     const size = Math.round(p.size * 100) / 100;
     const last = out.at(-1);
     if (last?.size === size && last.to === col - 1) last.to = col;
@@ -146,7 +189,7 @@ export function looksLayout(model: WorkbookModel): LooksLayout {
       const c = byId.get(r.id);
       return c === undefined ? [] : wordsOfClass(c, base);
     };
-    const all = rectangles(sheet, model);
+    const all = [...wholeLines(sheet, model), ...rectangles(sheet, model)];
     // A table's line takes the look of cells over exactly its range, so a range keys one line.
     const tables = new Map(sheet.tables.map((t) => [formatA1(t.range, null), t.name] as const));
     for (const [range, name] of tables) {

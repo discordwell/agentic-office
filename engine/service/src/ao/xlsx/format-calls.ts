@@ -1,6 +1,7 @@
 // A sheet's format calls: its looks counted by the cells they cover, the way a call's limit counts them, and a look
 // over more cells than a call takes split in bands of rows; its notes, panes and printing, which hold no cells, in
 // calls of their own.
+import { wholeAxis } from "../../core/sheet-ops/format-lines.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1 } from "@agentic-office/types";
 import { CELLS, chunks, item, type Call, type Item } from "./calls.ts";
@@ -42,12 +43,16 @@ function lookCells(reach: Reach, range: string): number {
   return (bottom - p.range.top + 1) * (right - p.range.left + 1);
 }
 
-/** A look over more cells than a call takes, in bands of rows: a look sets each cell alone, so bands give the same. */
+/**
+ * A look over more cells than a call takes, in bands of rows: a look sets each cell alone, so bands give the same. A
+ * look over whole columns or rows goes whole, as it sets the lines themselves.
+ */
 function lookItems(reach: Reach, e: Extract<SheetEdit, { kind: "look" }>): Item[] {
   const t = e.target;
   const cells = lookCells(reach, t.range);
   const p = parseA1(t.range);
-  if (cells <= CELLS || !p.ok || t.width !== undefined || t.table !== undefined)
+  const whole = p.ok && wholeAxis(p.range) !== null;
+  if (cells <= CELLS || !p.ok || whole || t.width !== undefined || t.table !== undefined)
     return [item(e, "targets", { ...t }, cells)];
   const r = { ...p.range, bottom: Math.min(p.range.bottom, reach.bottom) };
   const step = Math.max(1, Math.floor(CELLS / (r.right - r.left + 1)));

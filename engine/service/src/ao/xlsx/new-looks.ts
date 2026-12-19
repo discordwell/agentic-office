@@ -4,6 +4,7 @@
 // means lines as the save leaves the sheet: one wholly inside the lines the inserts add, by their new numbers or
 // letters, as the guide says to write an inserted line, or one wholly past the sheet's last line. It goes once the
 // inserts are made.
+import { wholeAxis } from "../../core/sheet-ops/format-lines.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { mapped } from "./changed.ts";
@@ -78,12 +79,20 @@ function shifted(n: number, upTo: number, axis: Axis, moves: readonly SheetEdit[
   return to;
 }
 
-/** A range of the folder's numbers as the save's moves leave it, grown by the lines inserted inside it; null: gone. */
+/**
+ * A range of the folder's numbers as the save's moves leave it, grown by the lines inserted inside it; null: gone.
+ * Whole columns keep every row, and whole rows every column.
+ */
 function grown(r: Area, moves: readonly SheetEdit[]): Area | null {
-  const top = shifted(r.top, r.top - 1, "rows", moves);
-  const left = shifted(r.left, r.left - 1, "cols", moves);
-  const bottom = shifted(r.bottom, r.bottom, "rows", moves);
-  const right = shifted(r.right, r.right, "cols", moves);
+  const whole = wholeAxis(r);
+  const [top, bottom] =
+    whole === "cols"
+      ? [r.top, r.bottom]
+      : [shifted(r.top, r.top - 1, "rows", moves), shifted(r.bottom, r.bottom, "rows", moves)];
+  const [left, right] =
+    whole === "rows"
+      ? [r.left, r.right]
+      : [shifted(r.left, r.left - 1, "cols", moves), shifted(r.right, r.right, "cols", moves)];
   return bottom < top || right < left ? null : { top, left, bottom, right };
 }
 

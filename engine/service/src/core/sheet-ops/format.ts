@@ -18,6 +18,7 @@ import { argbOf } from "../sheet-write/index.ts";
 import type { StyleClass, WorkbookModel } from "../sml/index.ts";
 import { startXf } from "./classes.ts";
 import { filterRefusal } from "./filter-check.ts";
+import { LineLooks, lineCells, linesOf, wholeAxis } from "./format-lines.ts";
 import { listProblem } from "./rule-list.ts";
 import {
   addressAt,
@@ -210,6 +211,7 @@ export function planFormat(ctx: PlanContext, op: FormatCells, id: OpId): Planned
   const writes: CellWrite[] = [];
   const planned = new Map<string, number>();
   const heads = headerCells(ctx, op);
+  const lines = new LineLooks(ctx.linesBefore?.() ?? []);
   for (const [k, t] of op.targets.entries()) {
     const sheet = writableSheet(ctx.model, t.range.sheet);
     if ("code" in sheet) return refuse(sheet);
@@ -228,21 +230,35 @@ export function planFormat(ctx: PlanContext, op: FormatCells, id: OpId): Planned
     const put = (at: CellAt, next: (from: XfIndex) => XfIndex): void => {
       const key = cellKey(at);
       const was = planned.get(key);
-      const first = (): XfIndex => ctx.xfBefore?.(at) ?? startXf(sheet, at);
+      const first = (): XfIndex => ctx.xfBefore?.(at) ?? lines.start(sheet, at);
       const from = was === undefined ? first() : (writes[was]?.xf ?? first());
       const w: CellWrite = { op: id, at, xf: next(from), how: "written" };
       if (was === undefined) planned.set(key, writes.push(w) - 1);
       else writes[was] = w;
     };
-    if (formatsCells(t))
+    const axis = wholeAxis(t.range);
+    if (formatsCells(t) && axis === null)
       for (const at of cellsOf(t.range)) put(at, (from) => own(at, xf(at, from)));
+    if (formatsCells(t) && axis !== null) {
+      const written = [...(ctx.writtenBefore?.(sheet.key) ?? []), ...writes.map((w) => w.at)];
+      for (const at of lineCells(sheet, t.range, axis, written, lines))
+        put(at, (from) => own(at, xf(at, from)));
+      for (const { line, at } of linesOf(t.range, axis))
+        lines.set({ op: id, line, xf: xf(at, lines.xf(sheet, line) ?? (0 as XfIndex)) });
+    }
     if (t.table !== undefined)
       for (const at of cellsOf({ ...t.range, bottom: t.range.top }))
         put(at, (from) => headed(ctx, from));
   }
   const rules = rulesMoved(ctx, op);
   if (!Array.isArray(rules)) return refuse(rules);
-  return { ok: true, writes, ...(rules.length === 0 ? {} : { rules }) };
+  const looks = lines.writes;
+  return {
+    ok: true,
+    writes,
+    ...(rules.length === 0 ? {} : { rules }),
+    ...(looks.length === 0 ? {} : { lines: looks }),
+  };
 }
 
 const sameAreas = (a: readonly Area[], b: readonly Area[]): boolean =>

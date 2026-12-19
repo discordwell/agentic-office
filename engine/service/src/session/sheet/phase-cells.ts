@@ -9,6 +9,7 @@ import type {
   FormatCells,
   OpId,
   SetCells,
+  SheetKey,
   SheetOp,
 } from "@agentic-office/types";
 import { replaceParts, type PartEdit } from "../../core/opc/index.ts";
@@ -17,6 +18,7 @@ import {
   sheetOf,
   sizeOf,
   type CellWrite,
+  type LineWrite,
   type PlanContext,
   type Planned,
 } from "../../core/sheet-ops/context.ts";
@@ -26,6 +28,7 @@ import { cellsFormatted, planFormat } from "../../core/sheet-ops/format.ts";
 import type { SheetDraft, SheetOpsContext } from "../../core/sheet-ops/index.ts";
 import { planSet } from "../../core/sheet-ops/set.ts";
 import { StringTable, StyleWriter, writeCells } from "../../core/sheet-write/index.ts";
+import { lineLooksEdits } from "../../core/sheet-write/line-looks.ts";
 import { readWorkbook } from "../../core/sml/index.ts";
 
 export type CellOp = SetCells | FillFormula | FormatCells;
@@ -41,6 +44,8 @@ const NO_CHANGE = {
 
 export interface CellPlan {
   readonly writes: readonly CellWrite[];
+  /** The looks the batch's formats give whole rows and columns, one a line. */
+  readonly lines: readonly LineWrite[];
   readonly styles: StyleWriter;
   /** The conditional formats and validations the batch's fills carry. */
   readonly rules: readonly RuleGrowth[];
@@ -78,14 +83,21 @@ function planOne(ctx: PlanContext, op: CellOp, id: OpId): Planned {
   }
 }
 
-/** The op changes no cell: every write leaves the input and the xf as they are. */
-function idle(draft: SheetDraft, writes: readonly CellWrite[]): boolean {
-  return writes.every((w) => {
+/** The op changes no cell and no line: every write leaves the input and the xf as they are. */
+function idle(draft: SheetDraft, p: Extract<Planned, { ok: true }>): boolean {
+  const cells = p.writes.every((w) => {
     const c = sheetOf(draft.model, w.at.sheet)?.cells.get(w.at.row, w.at.col);
     const input: CellInput = c?.input ?? { kind: "empty" };
     const same = w.input === undefined || JSON.stringify(w.input) === JSON.stringify(input);
     return same && (c?.xf ?? 0) === w.xf;
   });
+  return (
+    cells &&
+    (p.lines ?? []).every((l) => {
+      const s = sheetOf(draft.model, l.line.sheet);
+      return ((l.line.axis === "rows" ? s?.rows : s?.cols)?.get(l.line.n)?.xf ?? 0) === l.xf;
+    })
+  );
 }
 
 const FIELD = { set_cells: "cells", fill: "fills", format: "targets" } as const;
@@ -166,6 +178,8 @@ export function cellPhase(
   const styles = new StyleWriter(draft.doc, draft.model);
   const whole = ctx.wholeSave === true;
   const at: Placed = { writes: [], owner: new Map() };
+  // A later op's look on a line replaces an earlier one's, which it started from.
+  const lines = new Map<string, LineWrite>();
   const pc: PlanContext = {
     doc: draft.doc,
     model: draft.model,
@@ -174,7 +188,13 @@ export function cellPhase(
     expectOptional: ctx.expectOptional,
     styles,
     notes,
-    ...(whole ? { xfBefore: (c: CellAt) => at.writes[at.owner.get(keyOf(c))?.k ?? -1]?.xf } : {}),
+    ...(whole
+      ? {
+          xfBefore: (c: CellAt) => at.writes[at.owner.get(keyOf(c))?.k ?? -1]?.xf,
+          writtenBefore: (s: SheetKey) => at.writes.flatMap((w) => (w.at.sheet === s ? [w.at] : [])),
+        }
+      : {}),
+    linesBefore: () => [...lines.values()],
   };
   const total = ops.reduce((n, o) => n + cellCount(o.op), 0);
   if (total > MAX_CELLS && !whole)
@@ -192,7 +212,7 @@ export function cellPhase(
       notes.push(grownNote(draft.model, r));
     }
     // A format op that moves a rule changes the sheet though it writes no cell.
-    const still = idle(draft, p.writes) && (p.rules ?? []).length === 0;
+    const still = idle(draft, p) && (p.rules ?? []).length === 0;
     if (still && setsLayout(o.op)) quiet.push(o.index);
     else if (still)
       return {
@@ -201,8 +221,10 @@ export function cellPhase(
       };
     const clash = place(draft, at, o, p.writes, whole);
     if (clash !== null) return clash;
+    for (const l of p.lines ?? [])
+      lines.set(`${String(l.line.sheet)}|${l.line.axis}|${l.line.n}`, l);
   }
-  return { writes: at.writes, styles, rules, idle: quiet };
+  return { writes: at.writes, lines: [...lines.values()], styles, rules, idle: quiet };
 }
 
 const fault = (id: string): RefusalReason => ({
@@ -216,7 +238,8 @@ export function cellsWritten(
   draft: SheetDraft,
   plan: CellPlan,
 ): { readonly book: SheetDraft; readonly edits: readonly PartEdit[] } | RefusalReason {
-  if (plan.writes.length === 0 && plan.rules.length === 0) return { book: draft, edits: [] };
+  if (plan.writes.length === 0 && plan.rules.length === 0 && plan.lines.length === 0)
+    return { book: draft, edits: [] };
   const strings = new StringTable(draft.doc, draft.model);
   const changes = plan.writes.map((w) => ({
     at: w.at,
@@ -225,8 +248,12 @@ export function cellsWritten(
   }));
   const edits: PartEdit[] = writeCells(draft.doc, draft.model, changes, strings);
   for (const e of [strings.edit(), plan.styles.edit()]) if (e !== null) edits.push(e);
-  const r = replaceParts(draft.doc, edits);
-  if (!r.ok) return fault(`cell_write: ${r.refusal.reason}: ${r.refusal.detail}`);
+  const c = replaceParts(draft.doc, edits);
+  if (!c.ok) return fault(`cell_write: ${c.refusal.reason}: ${c.refusal.detail}`);
+  const looked = lineLooksEdits(c.doc, draft.model, plan.lines);
+  const r = looked.length === 0 ? c : replaceParts(c.doc, looked);
+  if (!r.ok) return fault(`line_write: ${r.refusal.reason}: ${r.refusal.detail}`);
+  edits.push(...looked);
   const ruled = rulesEdits(r.doc, draft.model, plan.rules);
   const g = ruled.length === 0 ? r : replaceParts(r.doc, ruled);
   if (!g.ok) return fault(`rule_write: ${g.refusal.reason}: ${g.refusal.detail}`);

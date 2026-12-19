@@ -79,7 +79,9 @@ function linesOf(text: string, problems: Problem[], rules: RuleLine[]): Read[] {
       if (typeof rule !== "string") rules.push(rule);
       continue;
     }
-    const m = /^(widths(?=[: ])|[A-Za-z]{1,3}\d*(?::[A-Za-z]{1,3}\d*)?):?\s+(.*)$/u.exec(t);
+    const m = /^(widths(?=[: ])|\d+:\d+|[A-Za-z]{1,3}\d*(?::[A-Za-z]{1,3}\d*)?):?\s+(.*)$/u.exec(
+      t,
+    );
     if (m === null || sheet === null) {
       problems.push({
         file: PATH,

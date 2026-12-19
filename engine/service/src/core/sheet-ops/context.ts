@@ -38,6 +38,24 @@ export interface PlanContext {
   readonly notes: SheetReceiptNote[];
   /** A whole save's: the xf an earlier op of the batch gives the cell, which a format starts from. */
   readonly xfBefore?: (at: CellAt) => XfIndex | undefined;
+  /** A whole save's: the cells earlier ops of the batch write on the sheet, which a look on whole lines reaches. */
+  readonly writtenBefore?: (sheet: SheetKey) => readonly CellAt[];
+  /** The looks earlier ops of the batch give whole rows and columns. */
+  readonly linesBefore?: () => readonly LineWrite[];
+}
+
+/** A whole row or column of a sheet. */
+export interface LineAt {
+  readonly sheet: SheetKey;
+  readonly axis: "rows" | "cols";
+  readonly n: number;
+}
+
+/** The look an operation gives a whole row or column: a row's s with customFormat, a column's <col> style. */
+export interface LineWrite {
+  readonly op: OpId;
+  readonly line: LineAt;
+  readonly xf: XfIndex;
 }
 
 /** One cell an operation writes: a new content with its declared input, a new xf, or both. */
@@ -57,6 +75,8 @@ export type Planned =
       readonly writes: readonly CellWrite[];
       /** The conditional formats and validations a fill carries to the cells it fills. */
       readonly rules?: readonly RuleGrowth[];
+      /** The whole rows and columns a format gives a look. */
+      readonly lines?: readonly LineWrite[];
     }
   | { readonly ok: false; readonly reason: RefusalReason };
 

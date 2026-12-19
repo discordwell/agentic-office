@@ -73,13 +73,17 @@ function colsText(cols: ReadonlyMap<number, Attrs>, p: string): string {
   return `<${p}cols>${out.join("")}</${p}cols>`;
 }
 
-function colsSplice(t: XmlTokens, widths: ReadonlyMap<number, number>, p: string): XmlSplice {
+/** <cols> written again with each column's attributes as `set` leaves them, from those the part gives it. */
+export function colsSplice(
+  t: XmlTokens,
+  set: ReadonlyMap<number, (attrs: Map<string, string>) => void>,
+  p: string,
+): XmlSplice {
   const list = childNamed(t, t.root, "cols");
   const cols = columnsOf(t, list);
-  for (const [col, w] of widths) {
+  for (const [col, f] of set) {
     const attrs = new Map(cols.get(col) ?? []);
-    attrs.set("width", widthText(w));
-    attrs.set("customWidth", "1");
+    f(attrs);
     cols.set(col, attrs);
   }
   if (list !== undefined) {
@@ -91,6 +95,20 @@ function colsSplice(t: XmlTokens, widths: ReadonlyMap<number, number>, p: string
     data === undefined ? (t.start[t.pair[t.root] ?? t.root] ?? 0) : elementRange(t, data).from;
   return { from: at, to: at, text: colsText(cols, p) };
 }
+
+/** Each column's new width, set by hand. */
+const widthSets = (
+  widths: ReadonlyMap<number, number>,
+): Map<number, (attrs: Map<string, string>) => void> =>
+  new Map(
+    [...widths].map(([col, w]) => [
+      col,
+      (attrs: Map<string, string>) => {
+        attrs.set("width", widthText(w));
+        attrs.set("customWidth", "1");
+      },
+    ]),
+  );
 
 /** The panes a frozen view has besides topLeft, and the one that takes the cursor. */
 function panesOf(f: Frozen): { readonly kept: readonly string[]; readonly active: string } {
@@ -192,7 +210,7 @@ export function layoutEdit(
   const p = cellPrefix(t);
   const splices = [
     ...(frozen === undefined ? [] : paneSplices(t, frozen, p)),
-    ...(widths.size === 0 ? [] : [colsSplice(t, widths, p)]),
+    ...(widths.size === 0 ? [] : [colsSplice(t, widthSets(widths), p)]),
     ...heightSplices(t, heights),
   ];
   return { part: sheet.part, text: spliceXml(t.source, splices) };
