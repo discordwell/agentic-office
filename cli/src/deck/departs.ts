@@ -26,7 +26,8 @@ import {
   type FolderDeck,
   type FolderPiece,
 } from "@agentic-office/service/ao/deck";
-import { backsOf } from "./backs.ts";
+import { backsOf, changedBy } from "./backs.ts";
+import { ontoNothing } from "./onto-nothing.ts";
 import { emptyBands } from "./bands.ts";
 import { colorFacts, type BehindCtx } from "./behind.ts";
 import { drawnFacts, slideFit } from "./drawn.ts";
@@ -35,6 +36,9 @@ import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
 import { jpegMeans } from "./jpeg.ts";
 import { langsOf, languagesLine } from "./languages.ts";
 import { NO_TITLE, titleless } from "./titleless.ts";
+
+/** The ⚑ kinds of words past their box. */
+const OVERFLOWS: ReadonlySet<string> = new Set(["overflows", "may_overflow"]);
 
 export const TEXT_SIZE: RegExp = /^text (\d+(?:\.\d+)?) pt$/u;
 export const WIDTHS: RegExp = /^widths (\d+(?:\.\d+)?(?:, \d+(?:\.\d+)?)*) in$/u;
@@ -294,11 +298,22 @@ export function withDepartures(
   );
   // The alt title, a chart's look, words left alone and the departures a deleted line puts back are ao's: the
   // projection the typed tools read has no field for them, a FolderPiece has (render.ts).
+  const nothing = new Set(
+    fits.flatMap((sf) => (sf === null ? [] : [...ontoNothing(deck.model, sf)])),
+  );
+  const models = new Map(pairs.map(([v, m]) => [v, m] as const));
+  // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save made the piece so.
+  const quiet = (v: PieceView): boolean => {
+    const m = models.get(v);
+    return m !== undefined && nothing.has(m) && !changedBy(v, was);
+  };
   const grown = (v: PieceView): FolderPiece => {
     const [title, look, lone] = [titles.get(v), looks.get(v), loneBy.get(v)];
     const backs = backsOf(v, was);
     return {
       ...v,
+      // Its fit is what the folder prints as the overflow's ⚑ (render.ts): a quiet one prints none.
+      ...(quiet(v) ? { fit: null, flags: v.flags.filter((f) => !OVERFLOWS.has(f.flag)) } : {}),
       facts: [...withStyle(v.facts, styles.get(v)), ...(facts.get(v) ?? [])],
       children: v.children.map(grown),
       ...(title === undefined ? {} : { altTitle: title }),

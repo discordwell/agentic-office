@@ -31,13 +31,15 @@ const departures = (v: PieceView): string[] =>
 const DEPARTED =
   /^⚑ .*(?:; class .+ is |, not a theme (?:colour|font)|its place \(|; its class is drawn at |typed in a text box)/u;
 
+/** Whether a save made piece `v` or changed it: it is new since the folder before (`was`), or its changes name it. */
+export const changedBy = (v: PieceView, was: Before | null): boolean =>
+  was !== null && (!was.lines.has(v.anchor) || anchorsOf(v).some((a) => was.changed.has(a)));
+
 /** The departures of piece `v` whose ⚑ lines offer to put it back, from its lines before the save (`was`). */
 export function backsOf(v: PieceView, was: Before | null): ReadonlySet<string> {
   if (was === null) return NONE;
   const before = was.lines.get(v.anchor) ?? [];
-  const made =
-    (!was.lines.has(v.anchor) || anchorsOf(v).some((a) => was.changed.has(a))) &&
-    !before.some((l) => DEPARTED.test(l));
+  const made = changedBy(v, was) && !before.some((l) => DEPARTED.test(l));
   return new Set(
     departures(v).filter(
       (words) => before.includes(`${words} ${PUT_BACK}`) || (made && !before.includes(words)),
