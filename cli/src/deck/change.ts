@@ -68,15 +68,19 @@ export const OPS_KEY: Readonly<Record<DeckTool, string | null>> = {
   "deck.chart": "ops",
 };
 
-/** The order a save sends its tools in: kept words' marks, then words, and slides and their new pieces last. */
+/**
+ * The order a save sends its tools in: kept words' marks, then words, and slides and their new pieces last. A new
+ * table goes before new text, as the empty content placeholder it covers goes with it, and new text is refused while
+ * a slide has one.
+ */
 export const TOOL_ORDER: readonly DeckTool[] = [
   "deck.style",
   "doc.format",
   "doc.edit",
   "doc.delete",
   "deck.bullets",
-  "doc.insert",
   "deck.table",
+  "doc.insert",
   "deck.chart",
   "deck.picture",
   "deck.place",

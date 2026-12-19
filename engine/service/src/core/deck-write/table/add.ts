@@ -179,7 +179,7 @@ function frameAt(
   heights: readonly Emu[],
   alt: string | null = null,
 ): string {
-  const ph = target.placeholder?.piece.placeholder ?? null;
+  const ph = target.ph ? (target.placeholder?.piece.placeholder ?? null) : null;
   const spec: FrameSpec = {
     id,
     name: `Table ${id - 1}`,

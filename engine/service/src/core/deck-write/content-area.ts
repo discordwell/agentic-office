@@ -1,6 +1,8 @@
 // Where a new table or new shapes go when the call sends no box: the place of the empty content placeholder the
 // call names or the slide holds, obj before tbl before body, which they then take; else the master's content
-// area, its body placeholder's box. New shapes, tables and charts take the largest part of that place no other piece's
+// area, its body placeholder's box. A box sent over the slide's empty content placeholder is kept, and that
+// placeholder goes, so the slide keeps no empty placeholder under the new piece; the piece takes no p:ph of it, so its
+// box is its own and no layout's place. New shapes, tables and charts take the largest part of that place no other piece's
 // ink reaches that they fit (clearOf), and are refused where none is large enough for them.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
@@ -46,8 +48,10 @@ export function slideOf(w: DeckWork, u: Unit): SlideUnit | null {
 
 export interface Placed {
   readonly slide: SlideUnit;
-  /** The empty placeholder whose place it takes; null for a box sent or the content area. */
+  /** The empty placeholder whose place it takes, or that goes under a box sent; null for the content area. */
   readonly placeholder: PieceUnit | null;
+  /** It takes `placeholder`'s p:ph, as PowerPoint fills one: not in a box sent. */
+  readonly ph: boolean;
   readonly box: Box;
   readonly where: string;
   /** The box is a part of the place that other pieces' ink leaves free (freeParts). */
@@ -67,18 +71,22 @@ export function placeOf(
     return {
       slide,
       placeholder: u,
+      ph: true,
       box: sent ?? u.piece.box,
       where: "in the content placeholder",
       narrowed: false,
     };
   if (u.kind !== "slide") return "wrong";
-  if (sent !== null)
-    return { slide, placeholder: null, box: sent, where: "in the box sent", narrowed: false };
   const ph = emptyContent(w, slide, types);
+  if (sent !== null) {
+    const under = ph !== null && intersect(sent, ph.piece.box) !== null ? ph : null;
+    return { slide, placeholder: under, ph: false, box: sent, where: "in the box sent", narrowed: false };
+  }
   if (ph !== null)
     return {
       slide,
       placeholder: ph,
+      ph: true,
       box: ph.piece.box,
       where: "in the content placeholder",
       narrowed: false,
@@ -86,7 +94,7 @@ export function placeOf(
   const area = masterOf(w.state.deck, u.slide)?.placeholders.find((p) => p.type === "body")?.box;
   return area == null
     ? "none"
-    : { slide, placeholder: null, box: area, where: "in the content area", narrowed: false };
+    : { slide, placeholder: null, ph: false, box: area, where: "in the content area", narrowed: false };
 }
 
 /** What a refusal asks for when other pieces' ink leaves new pieces too little of their place. */

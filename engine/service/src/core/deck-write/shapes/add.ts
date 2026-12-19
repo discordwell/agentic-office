@@ -346,7 +346,7 @@ function planAt(c: Ctx, id: OpId, t: XmlTokens): RefusalReason | null {
   if ("code" in laid) return laid;
   // A lone table takes the empty placeholder's p:ph as deck.table's does; its writer deletes it.
   const lone =
-    laid.items.length === 0 && laid.frames.length === 1 && laid.frames[0]?.sized.table != null;
+    at.ph && laid.items.length === 0 && laid.frames.length === 1 && laid.frames[0]?.sized.table != null;
   if (at.placeholder !== null && !lone) {
     const gone = deletePiece(w, at.placeholder, index, id);
     if (gone !== null) return gone;

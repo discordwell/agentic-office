@@ -82,6 +82,7 @@ const placed = (
 ): Placed => ({
   slide: c.at.slide,
   placeholder,
+  ph: placeholder !== null,
   box: b,
   where: placeholder === null ? "in its part" : "in the content placeholder",
   narrowed: false,

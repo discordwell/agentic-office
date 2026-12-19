@@ -130,7 +130,7 @@ export function planAddPicture(
   const rel = w.plan.relate(part, relType("image"), { part: media });
   const box = fitted(at.box, img.px);
   const shapeId = w.shapeIds.next(part, t);
-  const ph = at.placeholder?.piece.placeholder ?? null;
+  const ph = at.ph ? (at.placeholder?.piece.placeholder ?? null) : null;
   const phXml =
     ph === null ? "" : `<${p}:ph${ph.type === "obj" ? "" : ` type="${ph.type}"`} idx="${ph.idx}"/>`;
   const xml =
