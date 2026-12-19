@@ -1,6 +1,7 @@
 // A block's column formula changed on its range line writes the cells that held the formula. A cell under the line
-// that showed a value of its own keeps it, and the receipt names it with the formula to write for it; emptied in its
-// row in the same save, or given that formula in a later one, it takes the line's formula.
+// that showed a value of its own keeps it, and the receipt names it with the formula to write for it; emptied or
+// written `→` in its row in the same save, or given that formula in a later one, it takes the line's formula. The
+// folder lays the column out as runs of the formula around the cell, so `→` in a later save has no line to take.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -54,32 +55,22 @@ function gaps(file: string): string[] {
 
 const sheetPath = (file: string): string => join(`${file}.ao`, "sheets/Gauges.md");
 
-/**
- * The sheet file with each [from, to] line replaced, saved: the receipt. A `from` of RANGE takes the place of the
- * column D range lines the folder shows, whichever they are.
- */
-async function saved(file: string, swaps: readonly [string, string][]): Promise<string> {
+/** The sheet file with each [from, to] run of lines replaced, saved with the exit given: the receipt. */
+async function saved(file: string, swaps: readonly [string, string][], exit = 0): Promise<string> {
   let text = readFileSync(sheetPath(file), "utf8");
   for (const [from, to] of swaps) {
-    if (from === RANGE[0]) {
-      const lines = text.split("\n");
-      const at = lines.findIndex((l) => /^D\d+:D\d+: /u.test(l));
-      expect(at).toBeGreaterThan(-1);
-      const rest = lines.slice(at).filter((l) => !/^D\d+:D\d+: /u.test(l));
-      text = [...lines.slice(0, at), to, ...rest].join("\n");
-      continue;
-    }
     expect(text).toContain(`\n${from}\n`);
     text = text.replace(`\n${from}\n`, `\n${to}\n`);
   }
   writeFileSync(sheetPath(file), text);
   const r = await runAo(["save", file], NO_RENDERER);
-  expect(r.exit).toBe(0);
+  expect(r.exit).toBe(exit);
   return r.text;
 }
 
 const ROW5 = "5 | West | 64 | 60 | under repair";
-const RANGE: [string, string] = ["D2:D7: =B2-C2", "D2:D7: =ROUND(B2-C2,1)"];
+/** Column D as the folder shows it, its two runs of the formula around D5, written as one line over all six rows. */
+const RANGE: [string, string] = ["D2:D4: =B2-C2\nD6:D7: =B6-C6", "D2:D7: =ROUND(B2-C2,1)"];
 
 describe("a column formula changed on its range line", () => {
   it("keeps the value a cell under it showed of its own, and the receipt names it", async () => {
@@ -98,15 +89,23 @@ describe("a column formula changed on its range line", () => {
     expect(receipt).toContain(
       'D5 keeps its own value "under repair": to give it the formula too, write =ROUND(B5-C5,1) for it in its row',
     );
+    // In a later save no range line covers D5, so `→` there is refused and the file keeps its value.
+    const arrow = "5 | West | 64 | 60 | →";
+    const refused = await saved(file, [[ROW5, arrow]], 1);
+    expect(refused).toContain("no range line covers D5");
+    expect(gaps(file)[3]).toBe("under repair");
     // What the receipt says to write gives the cell the formula in the next save.
-    await saved(file, [[ROW5, "5 | West | 64 | 60 | =ROUND(B5-C5,1)"]]);
+    await saved(file, [[arrow, "5 | West | 64 | 60 | =ROUND(B5-C5,1)"]]);
     expect(gaps(file)[3]).toBe("=ROUND(B5-C5,1) → 4");
   });
 
-  it("fills a cell of its own value that the same save empties in its row", async () => {
+  it.each([
+    ["empties", "5 | West | 64 | 60 |"],
+    ["writes → in", "5 | West | 64 | 60 | →"],
+  ])("fills a cell of its own value that the same save %s in its row", async (_, row) => {
     const file = bookFile("Gauges.xlsx", [gauges()]);
     await runAo(["open", file], NO_RENDERER);
-    const receipt = await saved(file, [RANGE, [ROW5, "5 | West | 64 | 60 |"]]);
+    const receipt = await saved(file, [RANGE, [ROW5, row]]);
     expect(gaps(file)).toEqual([
       "=ROUND(B2-C2,1) → 1",
       "=ROUND(B3-C3,1) → 2",
