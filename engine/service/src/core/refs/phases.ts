@@ -2,7 +2,7 @@
 // guards and every holder; then the new lines' styles, fills and whole-line looks, and the payload planned by
 // core/sheet-ops' set_cells on the draft that holds them.
 import type { RefusalReason, SheetReceiptNote, StructureFact } from "@agentic-office/contracts";
-import type { CellAt, InsertLines } from "@agentic-office/types";
+import type { CellAt, InsertLines, XfIndex } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
 import type { SheetOpsContext, SheetDraft, SheetOpsOutcome } from "../sheet-ops/index.ts";
 import type { CellWrite, LineWrite, PlanContext } from "../sheet-ops/context.ts";
@@ -214,12 +214,20 @@ interface Phase5 {
  * The whole-line look each new line takes from the line before it, as Excel's insert copies a row's or a column's
  * format. A column inside a <col> span took the span's look already, as the span grew over it.
  */
-function lineLooks(model: WorkbookModel, blocks: readonly Block[]): LineWrite[] {
+function lineLooks(
+  model: WorkbookModel,
+  blocks: readonly Block[],
+  styles: StyleWriter,
+): LineWrite[] {
   return blocks.flatMap((b): LineWrite[] => {
     const sheet = model.sheets.find((s) => s.key === b.insert.sheet);
     const axis = b.insert.axis;
     const lines = axis === "rows" ? sheet?.rows : sheet?.cols;
-    const xf = b.before === null ? null : (lines?.get(b.before)?.xf ?? null);
+    const held = b.before === null ? null : (lines?.get(b.before)?.xf ?? null);
+    // A column insert's number format is the new columns' own look too, so a value typed in them later shows in it.
+    const fmt = axis === "cols" ? b.insert.numberFormat : undefined;
+    const xf =
+      fmt === undefined ? held : styles.withProps(held ?? (0 as XfIndex), { numberFormat: fmt });
     if (xf === null || lines === undefined) return [];
     const out: LineWrite[] = [];
     for (let n = b.first; n <= b.last; n++)
@@ -241,6 +249,7 @@ export function phase5(
 ): Phase5 | LineOpsOutcome {
   const styles = new StyleWriter(book.doc, book.model);
   const { cells: made, between } = newLineCells(book, blocks, styles, ctx.classes);
+  const lines = lineLooks(book.model, blocks, styles);
   const first = writeAll(
     book,
     made.map((m) => m.change),
@@ -249,7 +258,7 @@ export function phase5(
   );
   if ("code" in first.book) return refused(first.book, null);
   const { doc, model } = first.book;
-  const looks = lineLooksEdits(doc, model, lineLooks(model, blocks));
+  const looks = lineLooksEdits(doc, model, lines);
   const lined = written(first.book, looks, "new_line_looks");
   if ("code" in lined) return refused(lined, null);
   const pc: PlanContext = {
@@ -280,7 +289,7 @@ function writeAll(
   styles: StyleWriter,
   what: string,
 ): { book: HolderBook | RefusalReason; edits: PartEdit[] } {
-  if (changes.length === 0) return { book, edits: [] };
+  if (changes.length === 0 && styles.edit() === null) return { book, edits: [] };
   const strings = new StringTable(book.doc, book.model);
   const edits: PartEdit[] = writeCells(book.doc, book.model, changes, strings);
   for (const e of [strings.edit(), styles.edit()]) if (e !== null) edits.push(e);
