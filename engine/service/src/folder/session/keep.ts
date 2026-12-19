@@ -1,10 +1,12 @@
 // The folder after a partial save: the new draft's rendering, with each line the save did not write put back as
 // the agent wrote it, so the next save needs only the fixes. A line not saved goes before the next line of its file
-// that the save wrote, kept in place or made new, or at the file's end; a block whose line the agent changed and the
-// save did not write leaves the rendering, since the agent's line stands for it.
+// that the save wrote, kept in place or made new, or at the file's end, which in body.md is above its last line,
+// ⟦end of the document⟧; a block whose line the agent changed and the save did not write leaves the rendering, since
+// the agent's line stands for it.
 import type { Applied } from "@agentic-office/contracts";
 import type { FolderChange, FolderFile } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
+import { END_LINE, readContent } from "../docx/parse/line.ts";
 import { withText } from "./file.ts";
 import { fileText, groupsOf, type Group } from "./groups.ts";
 
@@ -67,6 +69,12 @@ function unsavedOf(
   return out;
 }
 
+/** The body's last line, which holds the last section's page setup and stays last. */
+function isEnd(g: Group): boolean {
+  const c = g.anchor === null ? readContent(g.lines[0] ?? "", false).content : null;
+  return c?.k === "fixed" && c.raw === END_LINE;
+}
+
 /**
  * `rendered`: the draft's folder after the save. `agent`: each file as the agent left it. `lines`: the agent's lines
  * the save did not write, as "file:line". `held`: the blocks those lines stand for, which leave the rendering.
@@ -88,12 +96,14 @@ export function keepUnsaved(
     if (unsaved.length === 0 && !groups.some((g) => g.anchor !== null && held.has(g.anchor)))
       return f;
     const out: Group[] = [];
+    const atEnd = unsaved.filter((p) => p.before === null).map((p) => p.group);
     for (const g of groups) {
+      if (isEnd(g)) out.push(...atEnd.splice(0));
       if (g.anchor !== null)
         out.push(...unsaved.filter((p) => p.before === g.anchor).map((p) => p.group));
       if (g.anchor === null || !held.has(g.anchor)) out.push(g);
     }
-    out.push(...unsaved.filter((p) => p.before === null).map((p) => p.group));
+    out.push(...atEnd);
     return withText(f, fileText(out));
   });
 }
