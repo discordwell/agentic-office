@@ -148,10 +148,11 @@ function inserts(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
     const where = p.where === "into" ? "end" : p.where;
     const blocks = run.map((x) => ({ text: x.text, level: x.level }));
     const line = run[0]?.line ?? null;
+    const lines = run.map((x) => x.line);
     const what = `${run.length === 1 ? "a line" : `${run.length} lines`} added ${p.where === "into" ? "to its box" : `${p.where} {${p.to}}`}: ${q(run.map((x) => x.text).join(" / "))}`;
     out.push(
       change(
-        { file: c.file, line },
+        { file: c.file, line, lines },
         what,
         "doc.insert",
         { anchor: p.to, where, blocks },

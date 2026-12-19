@@ -3,7 +3,7 @@
 // deck.place order), its notes, and a new layout with where its placeholders go.
 import { allPieces, type PieceNode, type SlideDoc, type Stray } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { newBlocks } from "./blocks.ts";
+import { blockLines, newBlocks } from "./blocks.ts";
 import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, comesWhy } from "./new-slide.ts";
@@ -149,7 +149,7 @@ function placeholderFill(
   going: ReadonlySet<string>,
   problems: Problem[],
 ): Change[] {
-  const at = { file: c.file, line: p.line };
+  const at = { file: c.file, line: p.line, lines: blockLines([p]) };
   const slot = emptySlot(base, p.label);
   const texts = [
     ...(p.text === null || p.text === "" ? [] : [p.text]),

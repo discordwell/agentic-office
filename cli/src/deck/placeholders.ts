@@ -6,6 +6,7 @@
 // that name, or a slide that holds it already, names the line with why and what to write.
 import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
 import { allPieces, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { COMES, fillOf } from "./new-slide.ts";
 
@@ -52,15 +53,23 @@ function bare(text: string): string {
 type Para = string | { readonly text: string; readonly level: number };
 const textOf = (x: Para): string => (typeof x === "string" ? x : x.text);
 
+/** The line of a new table, chart or pieces on a slide that stands: `table`, `chart column`, `pieces · row`. */
+const formOf = (p: PieceNode): string =>
+  p.rows.length > 0 && !/^(?:pieces|chart)\b/u.test(p.text ?? "") ? "table" : (p.text ?? "");
+
 /** A line's words as a placeholder op's fill; null, with the problem named, for a table, chart or pieces. */
 function wordsOf(c: PlaceCtx, p: PieceNode, own: boolean, problems: Problem[]): Para[] | null {
   const f = fillOf(p, c.file, problems);
   const fill = f !== null && "fill" in f ? f.fill : null;
   const list = typeof fill === "string" ? [fill] : Array.isArray(fill) ? fill : null;
   if (list === null) {
+    const [name, form] = [nameOf(p), formOf(p)];
     problems.push({
-      at: { file: c.file, line: p.line },
-      why: `a ${nameOf(p)} this slide lacks takes words only: write its words, save, then the rest on its line`,
+      at: { file: c.file, line: p.line, lines: blockLines([p]) },
+      why:
+        form === ""
+          ? `a ${name} this slide lacks takes words only: write its words, save, then the rest on its line`
+          : `a ${name} this slide lacks takes words only: on a slide that stands, write \`${form}\` with no \`${name}:\` and the lines under it as they are, a piece of its own`,
     });
     return null;
   }
@@ -147,7 +156,7 @@ export function placeholderMade(
   const words = wordsOf(c, p, false, problems);
   if (words === null || words.length === 0) return null;
   return change(
-    { file: c.file, line: p.line },
+    { file: c.file, line: p.line, lines: blockLines([p]) },
     `${p.label}: ${q(textOf(words[0] ?? ""))}, a new ${p.label} of the layout, in its place and look`,
     "deck.slides",
     op(c, now, p, words, going),
