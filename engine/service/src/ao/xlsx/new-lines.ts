@@ -157,20 +157,23 @@ function runsOf(parsed: readonly Parsed[], base: SheetLayout, lines: readonly st
 
 /**
  * The file's inserts and deletes at the layout: its insert and delete lines, and a delete of each row whose line the
- * file no longer holds, as the save deletes it (diff.ts), a line that fills a new row being none of the row's.
+ * file no longer holds, as the save deletes it (diff.ts), a line that fills a new row being none of the row's. A row
+ * a delete line deletes too is deleted once.
  */
 function opsOf(parsed: readonly Parsed[], base: SheetLayout, fills: Runs["fills"]): Moving[] {
   const kept = new Set(parsed.flatMap((p) => (p.kind === "row" && !fills.has(p.line) ? [p.row] : [])));
-  const gone = [...base.entries.values()].flatMap((e): Moving[] =>
-    e.kind === "row" && !kept.has(e.row)
-      ? [{ kind: "delete", axis: "rows", first: e.row, last: e.row }]
-      : [],
-  );
   const written = parsed.flatMap((p): Moving[] => {
     if (p.kind !== "structure") return [];
     const o = p.op;
     return [o.verb === "insert" ? { kind: "insert", ...o } : { kind: "delete", ...o }];
   });
+  const byLine = (row: number): boolean =>
+    written.some((o) => o.kind === "delete" && o.axis === "rows" && o.first <= row && row <= o.last);
+  const gone = [...base.entries.values()].flatMap((e): Moving[] =>
+    e.kind === "row" && !kept.has(e.row) && !byLine(e.row)
+      ? [{ kind: "delete", axis: "rows", first: e.row, last: e.row }]
+      : [],
+  );
   return [...written, ...gone];
 }
 

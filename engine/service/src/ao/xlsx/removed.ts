@@ -62,12 +62,28 @@ const runsOf = (rows: readonly Row[]): Row[][] =>
       return out;
     }, []);
 
-/** The base lines no line of the file holds now: emptied cells and ranges, deleted rows and notes. */
+/** The rows the file's delete lines delete. */
+const lineDeletes = (c: Ctx): Set<number> =>
+  new Set(
+    c.edits.flatMap((e) =>
+      e.kind === "delete" && e.axis === "rows"
+        ? Array.from({ length: e.last - e.first + 1 }, (_, k) => e.first + k)
+        : [],
+    ),
+  );
+
+/**
+ * The base lines no line of the file holds now: emptied cells and ranges, deleted rows and notes. A row a delete line
+ * deletes too is deleted once, by that line.
+ */
 export function removed(c: Ctx): void {
   const gone = [...c.base.entries.values()].filter((e) => !c.seen.has(e.key));
   const named = namedRows(c);
-  const rows = gone.filter((e): e is Row => e.kind === "row" && !named.has(e.row));
-  const deleted = new Set(rows.map((e) => e.row));
+  const byLine = lineDeletes(c);
+  const rows = gone.filter(
+    (e): e is Row => e.kind === "row" && !named.has(e.row) && !byLine.has(e.row),
+  );
+  const deleted = new Set([...rows.map((e) => e.row), ...byLine]);
   for (const e of gone) {
     const from = { file: c.path, lines: [e.line], before: lineText(e), after: "" };
     if (e.kind === "cell" && e.text !== "")
