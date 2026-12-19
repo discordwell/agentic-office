@@ -112,6 +112,8 @@ export interface NewBlock {
    * next but as its paragraphs carry.
    */
   readonly layout?: true;
+  /** A `layout` table each row of which has a cell of more than one paragraph: blocks, parted by room in its cells. */
+  readonly parted?: true;
   /**
    * A new table's look as a table's line writes it, over the look it would take: its columns' widths in points, held
    * as they are; its columns fixed; no lines, whatever its style draws; its first row a header row or, false, a row like

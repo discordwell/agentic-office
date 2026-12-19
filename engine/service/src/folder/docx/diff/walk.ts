@@ -267,7 +267,10 @@ class SeqWalk {
       const layout = laysOut(r.rows, made);
       const like =
         layout || line.tableStyle !== undefined ? null : tableLike(this.seq.entries, r.first);
-      const shaped = layout ? { layout: true as const, ...apart } : { ...keep, ...apart };
+      const parted = made.every((row) => row.some((cell) => cell.length > 1));
+      const shaped = layout
+        ? { layout: true as const, ...(parted ? { parted: true as const } : {}), ...apart }
+        : { ...keep, ...apart };
       const rowAt = r.rows.map((e) => [this.seq.entries.indexOf(e), 0] as const);
       const ends = endsIn(this.last, new Map(rowAt));
       if (ends !== null) this.last = null;

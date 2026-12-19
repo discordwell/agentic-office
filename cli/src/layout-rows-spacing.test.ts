@@ -1,5 +1,6 @@
-// A new table that lays out the document's lines and draws no lines sits as those lines would outside it: its cells
-// have no room above or below their words, as Word's Normal Table has none, while a ruled one keeps the room; and a
+// A new table that lays out the document's lines a row a line and draws no lines sits as those lines would outside it:
+// its cells have no room above or below their words, as Word's Normal Table has none, while a ruled one, or one whose
+// rows are each a block of several paragraphs, keeps the room that parts its rows; and a
 // list item that ends a cell above a list item in the next row's cell of its column has no space after, as its list's
 // items have none between them, so bullets row by row are spaced as the same bullets in one list. Directly and tracked.
 import { rmSync } from "node:fs";
@@ -63,6 +64,20 @@ describe("a table of the document's lines", () => {
       ]);
     });
   }
+
+  it("of blocks, several paragraphs in a cell of each row, keeps room between rows", async () => {
+    const file = written("Hobnet hampers.docx", new Uint8Array());
+    rmSync(file);
+    expect((await runAo(["new", file], {})).exit).toBe(0);
+    const rows = [
+      "| Hamper ¶ [Heading 1] Pimbrel ¶ Twine |",
+      "| Hamper ¶ [Heading 1] Tarnwick ¶ Pegs |",
+    ];
+    editBody(file, (ls) => ["[no lines] ⟦table⟧", ...rows, ...ls.filter((l) => l.includes(END))]);
+    expect((await runAo(["save", file], {})).exit).toBe(0);
+    const props = /<w:tblPr>[\s\S]*?<\/w:tblPr>/u.exec(table(file))?.[0] ?? "";
+    expect(props).toMatch(/<w:tblCellMar><w:top w:w="72" w:type="dxa"\/>/u);
+  });
 
   it("ruled, keeps room above and below its cells' words", async () => {
     const file = await saved("[Table Grid · widths 200 pt, 200 pt] ⟦table⟧", false);
