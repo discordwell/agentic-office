@@ -1,6 +1,6 @@
-// Look words format.md shows and a save does not set: a line that states them as its cells have them is written,
-// and a line that asks to change one is told where it can be set. The receipt's line of cells unlike their column
-// names the look each has in the saved file.
+// Look words format.md shows and a save does not set alone: a line that states them as its cells have them is written,
+// a line that asks to change one is set like a cell whose whole look it asks for, and else told that no line can. The
+// receipt's line of cells unlike their column names the look each has in the saved file.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { XSheet, type XStyle } from "@agentic-office/bench/generator/xlsx";
@@ -91,31 +91,29 @@ describe("a look line's shown words", () => {
     expect(fillOf(s.file, 6, 2)).toBe("FFC7CE");
   });
 
-  it("names a cell whose whole look a line asks for, and that no line does when no cell has it", async () => {
+  it("sets a line like a cell whose whole look it asks for, and says no line does when no cell has it", async () => {
     const s = await saveLooks([costs()], (t) =>
       t.replace(/\n$/u, "\nB8: bold · size 14 · font Arial\nB9: italic · size 9\n"),
     );
     expect(s.exit).toBe(1);
-    expect(s.text).toMatch(/^- format\.md line \d+: B8: .*"size 14".*`B8: like A1`/mu);
+    expect(s.text).toMatch(
+      /^- format\.md line \d+: bold · size 14 · font Arial, set as A1's whole look$/mu,
+    );
     expect(s.text).toMatch(/^- format\.md line \d+: B9: .*"size 9".*no line does/mu);
   });
 
-  it("names another sheet's cell whose whole look a line asks for, and a like line copies it", async () => {
+  it("sets a line like another sheet's cell whose whole look it asks for", async () => {
     const plain = new XSheet("Plain");
     plain.put(1, 1, { v: "Title" });
     const asked = "A1: bold · size 14 · font Arial";
     const s = await saveLooks([costs(), plain], (t) =>
       t.replace(/^## Plain$/mu, `## Plain\n${asked}`),
     );
-    expect(s.exit).toBe(1);
-    expect(s.text).toMatch(/^- format\.md line \d+: A1: .*`A1: like Costs!A1`/mu);
+    expect(s.exit).toBe(0);
+    expect(s.text).toMatch(
+      /^- format\.md line \d+: bold · size 14 · font Arial, set as Costs!A1's whole look$/mu,
+    );
     const format = join(`${s.file}.ao`, "format.md");
-    // The save wrote the line's bold and laid format.md out anew: Plain's A1 line is `A1: bold` now.
-    const [costsPart = "", plainPart = ""] = readFileSync(format, "utf8").split("## Plain\n");
-    const liked = plainPart.replace(/^A1: .*$/mu, "A1: like Costs!A1");
-    expect(liked).not.toBe(plainPart);
-    writeFileSync(format, `${costsPart}## Plain\n${liked}`);
-    expect((await runAo(["save", s.file], NO_RENDERER)).exit).toBe(0);
     expect(readFileSync(format, "utf8").split("## Plain\n")[1]).toMatch(
       /^A1: bold · size 14 · font Arial$/mu,
     );
