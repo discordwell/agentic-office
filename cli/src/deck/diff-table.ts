@@ -16,10 +16,11 @@ import { withEmphasis } from "./emphasis.ts";
 import { movedLook, rowLook } from "./row-look.ts";
 import { rowMoves } from "./row-order.ts";
 
-/** A table cell of the base: its table's anchor and the file it is in. */
+/** A table cell of the base: its table's anchor, the file it is in and its words. */
 export interface CellBase {
   readonly table: string;
   readonly file: string;
+  readonly text: string;
 }
 
 /** Each table cell of the base's slides, by anchor. */
@@ -31,7 +32,7 @@ export const cellsOf = (
       allPieces(doc.pieces).flatMap((p) =>
         p.rows.flatMap((r) =>
           r.cells.flatMap((x) =>
-            x.anchor === null ? [] : [[x.anchor, { table: p.anchor ?? "", file }] as const],
+            x.anchor === null ? [] : [[x.anchor, { table: p.anchor ?? "", file, text: x.text }] as const],
           ),
         ),
       ),

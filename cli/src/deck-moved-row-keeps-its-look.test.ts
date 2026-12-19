@@ -1,6 +1,7 @@
 // A table row's line moved, anchors and all, to another slide's table arrives with each cell's own look: its fill as
-// it was, whatever the rows of the table it joins hold, and the receipt says so. A new row's receipt names the fill
-// the file then holds, though the row whose look it takes changes in the same save.
+// it was, whatever the rows of the table it joins hold, and the receipt says so. A fill the same save gives the moved
+// cell on the line of the table it joins is written there. A new row's receipt names the fill the file then holds,
+// though the row whose look it takes changes in the same save.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
@@ -115,5 +116,36 @@ describe("a table row moved to another slide's table", () => {
       "m-2 | coil the sheet | go 93C47D",
     ]);
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+
+  it("writes the fill the same save gives a moved cell on the line of the table it joins", async () => {
+    const file = await twoTables();
+    const row = rowMoved(file, "m-1", "k-3");
+    const cell = /\{([a-z0-9]+)\} stop \|$/u.exec(row)?.[1] ?? "";
+    // Its fill taken off slide 3's table line and named, another colour, on slide 2's.
+    const from = slidePath(file, 3);
+    writeFileSync(from, readFileSync(from, "utf8").replace(` {${cell}} E06666,`, ""));
+    const to = slidePath(file, 2);
+    writeFileSync(to, readFileSync(to, "utf8").replace(" · cell fills ", ` · cell fills {${cell}} 9900FF, `));
+    const s = await ao("save", file);
+    expect(s.text).not.toMatch(/Not written|is no cell of|stays: write/u);
+    expect(rows(file, 2).at(-1)).toBe("m-1 | mend the gunwale | stop 9900FF words FFEE99");
+    expect(rows(file, 3)).toEqual(["m-2 | coil the sheet | go 93C47D", "m-3 | bail the dory | hold F6B26B"]);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+
+  it("sets no colour on a moved cell whose row the table it is put in does not take", async () => {
+    const file = await twoTables();
+    const row = rowMoved(file, "m-1", "k-3");
+    const cell = /\{([a-z0-9]+)\} stop \|$/u.exec(row)?.[1] ?? "";
+    // The row given a fourth cell, which no row of slide 2's table has.
+    const to = slidePath(file, 2);
+    const text = readFileSync(to, "utf8").replace(row, `${row} spare |`);
+    writeFileSync(to, text.replace(" · cell fills ", ` · cell fills {${cell}} 9900FF, `));
+    const s = await ao("save", file);
+    expect(s.text).toMatch(/which moves \{[a-z0-9]+\} here, is not written, so its colour is not set either/u);
+    expect(s.text).not.toMatch(/filled with 9900FF$/mu);
+    expect(rows(file, 3)[0]).toBe("m-1 | mend the gunwale | stop E06666 words FFEE99");
+    expect(rows(file, 2)).toHaveLength(3);
   });
 });

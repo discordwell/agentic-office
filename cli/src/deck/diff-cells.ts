@@ -1,14 +1,40 @@
 // A table's cell colours on its line: `cell fills` and `cell text` name a cell's own fill and its words' colour by its
 // anchor, or a row's by `row 2`, each as drawn (`808080 (bg2)` is a theme colour). A changed or new entry sets that
 // cell's, or each cell of the row the line does not name on its own, as PowerPoint's shading and font colour set them:
-// a theme colour such as accent1 or six hex digits, and for a fill `none`.
+// a theme colour such as accent1 or six hex digits, and for a fill `none`. A cell of a row moved here from another
+// table in the same save is set where it is, before the move, which keeps its cells' looks (diff-table.ts); a cell of
+// a row moved out takes its colour with it.
 import { plainOf, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { colourOf } from "./diff-colours.ts";
+import type { CellBase } from "./diff-table.ts";
 
 interface Target {
   readonly anchor: string;
   readonly slide: string;
+}
+
+/** The cells of rows moved into a table from another, with their words, and its cells of rows moved out. */
+export interface Moves {
+  readonly into: ReadonlyMap<string, string>;
+  readonly out: ReadonlySet<string>;
+}
+
+/** The moves of table `t`'s rows: `cells` the base's cells, `now` the table each cell's row line is under now. */
+export function movesOf(
+  t: string,
+  cells: ReadonlyMap<string, CellBase>,
+  now: ReadonlyMap<string, string>,
+): Moves {
+  const into = new Map<string, string>();
+  const out = new Set<string>();
+  for (const [a, under] of now) {
+    const was = cells.get(a);
+    if (was === undefined || was.table === under) continue;
+    if (under === t) into.set(a, was.text);
+    else if (was.table === t) out.add(a);
+  }
+  return { into, out };
 }
 
 const ENTRY = /^(row \d+|\{[a-z0-9]+\}) (.+)$/u;
@@ -30,16 +56,24 @@ export function entriesOf(p: PieceNode, fact: string): Map<string, string> | { r
   return out;
 }
 
-/** The cells an entry names: its cell, or each cell of its row the entries do not name on their own. */
-function cellsOf(base: PieceNode, key: string, named: ReadonlySet<string>): CellRef[] {
+/**
+ * The cells an entry names: its cell, of the table or of a row moved into it, or each cell of its row the entries do
+ * not name on their own.
+ */
+function cellsOf(base: PieceNode, key: string, named: ReadonlySet<string>, moves: Moves): CellRef[] {
   const row = /^row (\d+)$/u.exec(key);
   const cells =
     row === null ? base.rows.flatMap((r) => r.cells) : (base.rows[Number(row[1]) - 1]?.cells ?? []);
-  return cells.flatMap((c) =>
-    c.anchor === null || (row === null ? `{${c.anchor}}` !== key : named.has(`{${c.anchor}}`))
-      ? []
-      : [{ anchor: c.anchor, expect: wordsOf(c.text) }],
+  const moved = [...moves.into].flatMap(([anchor, text]) =>
+    row === null && `{${anchor}}` === key ? [{ anchor, expect: wordsOf(text) }] : [],
   );
+  return cells
+    .flatMap((c) =>
+      c.anchor === null || (row === null ? `{${c.anchor}}` !== key : named.has(`{${c.anchor}}`))
+        ? []
+        : [{ anchor: c.anchor, expect: wordsOf(c.text) }],
+    )
+    .concat(moved);
 }
 
 /** A cell's words a target's expect names: its first paragraph's (` ¶ ` parts them on its line), to a line break. */
@@ -51,15 +85,19 @@ interface CellRef {
   readonly expect: string;
 }
 
-/** The entries the line dropped, less a cell whose row the line now names whole. */
+/** The entries the line dropped, less a cell whose row the line now names whole or whose row moved out. */
 function goneOf(
   base: PieceNode,
   had: ReadonlyMap<string, string>,
   is: ReadonlyMap<string, string>,
+  out: ReadonlySet<string>,
 ): string[] {
   const rowOf = (key: string): string =>
     `row ${base.rows.findIndex((r) => r.cells.some((c) => `{${c.anchor ?? ""}}` === key)) + 1}`;
-  return [...had.keys()].filter((k) => !is.has(k) && !(k.startsWith("{") && is.has(rowOf(k))));
+  const moved = new Set([...out].map((a) => `{${a}}`));
+  return [...had.keys()].filter(
+    (k) => !is.has(k) && !moved.has(k) && !(k.startsWith("{") && is.has(rowOf(k))),
+  );
 }
 
 /** The colour an entry sends: its first word as a colour, or null for a fill's `none`; undefined when it is neither. */
@@ -73,7 +111,7 @@ function sent(key: "fill" | "color", value: string): string | null | undefined {
 function kindChanges(
   at: At,
   t: Target,
-  sides: { readonly base: PieceNode; readonly now: PieceNode },
+  sides: Sides,
   kind: (typeof KINDS)[number],
   problems: Problem[],
 ): Change[] {
@@ -86,7 +124,7 @@ function kindChanges(
     return [];
   }
   const had = "bad" in was ? new Map<string, string>() : was;
-  const gone = goneOf(sides.base, had, is);
+  const gone = goneOf(sides.base, had, is, sides.moves.out);
   if (gone.length > 0)
     problems.push({
       at,
@@ -96,7 +134,7 @@ function kindChanges(
   // A cell no longer named on its own takes its row's colour, which an unchanged row entry sends to it alone.
   const unnamed = new Set([...had.keys()].filter((k) => k.startsWith("{") && !is.has(k)));
   return [...is].flatMap(([key, value]) => {
-    const all = cellsOf(sides.base, key, named);
+    const all = cellsOf(sides.base, key, named, sides.moves);
     const same = had.get(key) === value;
     const cells = same ? all.filter((c) => unnamed.has(`{${c.anchor}}`)) : all;
     if (cells.length === 0) {
@@ -113,26 +151,22 @@ function kindChanges(
     }
     const op = { set: { [kind.key]: colour }, targets: cells, departure: true };
     const what = `{${t.anchor}} ${key} ${kind.words} ${colour ?? "none"}`;
-    return [
-      change(
-        at,
-        what,
-        "deck.style",
-        op,
-        cells.map((c) => c.anchor),
-        t.slide,
-      ),
-    ];
+    const set = change(at, what, "deck.style", op, cells.map((c) => c.anchor), t.slide);
+    // A cell moving here is set where it is, so it goes only with its row's move (waits.ts).
+    const moving = cells.flatMap((c) => (sides.moves.into.has(c.anchor) ? [c.anchor] : []));
+    return [moving.length > 0 ? { ...set, waits: moving } : set];
   });
 }
 
+/** A table's line in the base and now, and the moves of its rows. */
+interface Sides {
+  readonly base: PieceNode;
+  readonly now: PieceNode;
+  readonly moves: Moves;
+}
+
 /** The changes of a table line's cell colours. */
-export function cellColourChanges(
-  at: At,
-  t: Target,
-  sides: { readonly base: PieceNode; readonly now: PieceNode },
-  problems: Problem[],
-): Change[] {
+export function cellColourChanges(at: At, t: Target, sides: Sides, problems: Problem[]): Change[] {
   if (sides.base.rows.length === 0) return [];
   return KINDS.flatMap((k) => kindChanges(at, t, sides, k, problems));
 }

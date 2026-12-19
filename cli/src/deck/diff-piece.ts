@@ -4,7 +4,7 @@ import { plainOf, wordEdit, type InchBox, type PieceNode } from "@agentic-office
 import { beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { TEXT_SIZE } from "./departs.ts";
 import { chartChanges } from "./diff-chart.ts";
-import { cellColourChanges } from "./diff-cells.ts";
+import { cellColourChanges, movesOf } from "./diff-cells.ts";
 import { chartLookChanges } from "./diff-chart-look.ts";
 import { colourChanges } from "./diff-colours.ts";
 import { boxChanges, type ParaBase } from "./diff-paras.ts";
@@ -184,7 +184,7 @@ function factChanges(
   return [
     ...sizeChange(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual }, problems),
-    ...cellColourChanges(at, target, { base, now }, problems),
+    ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),
   ];
 }
 

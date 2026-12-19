@@ -1,7 +1,8 @@
 // A deletion that waits: what it takes out of the file that another line takes elsewhere (a paragraph moved out of a
-// box, a row moved to another table) goes only with that line. A line the save does not write holds the anchors of the
-// base's words on it: a refused line names them (Problem.holds), a refused change carries them (Change.carries, or a
-// paragraph's move its `move`). A deletion that waits for one held is not written, so the words stay where they were.
+// box, a row moved to another table) goes only with that line, as does a colour set on a cell of a row moving. A line
+// the save does not write holds the anchors of the base's words on it: a refused line names them (Problem.holds), a
+// refused change carries them (Change.carries, or a paragraph's move its `move`). A deletion that waits for one held is
+// not written, so the words stay where they were.
 import { allPieces, type PieceNode } from "@agentic-office/service/ao/deck";
 import type { At, Change, Problem } from "./change.ts";
 import type { Sent } from "./send.ts";
@@ -35,8 +36,13 @@ export const andCarried = (holds: Holds, out: Iterable<Change>): Holds =>
 
 const where = (at: At): string => `${at.file}${at.line === null ? "" : ` line ${at.line}`}`;
 
-/** Why a deletion is not written while the lines that take `held` of what it deletes are not. */
+/** Why a deletion, or a moving cell's colour, is not written while the lines that take `held` of it are not. */
 function whyHeld(c: Change, held: readonly string[], holds: Holds): string {
+  if (c.tool === "deck.style") {
+    const at = holds.get(held[0] ?? "");
+    const line = at === undefined ? "the row's line" : `the row's line on ${where(at)}`;
+    return `${line}, which moves {${held[0] ?? ""}} here, is not written, so its colour is not set either: fix that line, then save again`;
+  }
   if ("deleteRow" in c.op) {
     const at = holds.get(held[0] ?? "");
     const line =
