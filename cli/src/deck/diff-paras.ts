@@ -1,6 +1,8 @@
 // The paragraphs of one box, a piece's or the notes', compared with the base: changed words (doc.edit) and marks
 // (doc.format), a changed indent (deck.bullets level), a line moved within the box or in from another (deck.bullets
-// move), new lines (doc.insert, one call a run of them) and lines gone from the whole folder (doc.delete).
+// move), new lines (doc.insert, one call a run of them) and lines gone from the whole folder (doc.delete). The bullet
+// the folder writes, typed at the start of a line whose words did not start with it, is the line's bullet: a line that
+// drew none is given it (deck.style), as a new line written so is drawn with it.
 import { wordEdit, type ParaNode } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
@@ -12,6 +14,8 @@ export interface ParaBase {
   readonly text: string;
   readonly level: number;
   readonly index: number;
+  /** Whether it draws a bullet. */
+  readonly drawn: boolean;
 }
 
 export interface BoxCtx {
@@ -25,9 +29,26 @@ export interface BoxCtx {
   readonly gone: ReadonlySet<string>;
   /** The box is a new slide's or the piece is going: its lines are not written one by one. */
   readonly whole: boolean;
+  /** The box is the notes', whose lines draw no bullet the folder writes: a typed one is words. */
+  readonly notes: boolean;
 }
 
 const first = (s: string): string => s.split(/\s+/u).slice(0, 8).join(" ");
+
+/** The bullet the guide writes a line with, `{anchor} • words`, wherever the deck draws one. */
+export const BULLET = "•";
+const MARK = `${BULLET} `;
+
+/** The line a change gives that bullet, by its anchor; null for any other change. */
+export function bulletGiven(c: Change): string | null {
+  const set = c.op["set"] as Readonly<Record<string, unknown>> | undefined;
+  const only = set !== undefined && set["bullet"] === BULLET && Object.keys(set).length === 1;
+  return c.tool === "deck.style" && only ? (c.anchors[0] ?? null) : null;
+}
+
+/** Whether a line's words start with the bullet the folder writes where its words before the save did not. */
+const marked = (x: ParaNode, b: ParaBase | undefined): boolean =>
+  b !== undefined && x.text.startsWith(MARK) && !b.text.startsWith(MARK);
 
 /** The longest run of base places that already stand in order; the rest of the box's own lines moved. */
 export function keptInOrder(indices: readonly number[]): Set<number> {
@@ -74,7 +95,7 @@ function placeOf(
   return { where: "into", to: box };
 }
 
-function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, out: Change[]): void {
+function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, bullet: boolean, out: Change[]): void {
   const a = x.anchor ?? "";
   const at = { file: c.file, line: x.line };
   // The edit carries the line's words, which its level and its move wait for (waits.ts).
@@ -94,7 +115,23 @@ function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, out: Change[]): void
         },
       ]),
     );
-  // A level and a move run after the save's word edits, so they expect the words as the line leaves them.
+  // A bullet, a level and a move run after the save's word edits, so they expect the words as the line leaves them.
+  if (bullet && !b.drawn)
+    out.push({
+      ...change(
+        at,
+        `{${a}} given its bullet`,
+        "deck.style",
+        {
+          set: { bullet: BULLET },
+          targets: [{ anchor: a, expect: first(x.text) }],
+          departure: true,
+        },
+        [a],
+        c.slide,
+      ),
+      waits: [a],
+    });
   if (x.level !== b.level)
     out.push({
       ...change(
@@ -167,21 +204,25 @@ function inserts(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
 export function boxChanges(
   c: BoxCtx,
   base: readonly ParaNode[],
-  now: readonly ParaNode[],
+  written: readonly ParaNode[],
   problems: Problem[],
 ): Change[] {
   const out: Change[] = [];
+  const baseOf = (x: ParaNode): ParaBase | undefined =>
+    x.anchor === null ? undefined : c.paras.get(x.anchor);
+  const typed = written.map((x) => !c.notes && marked(x, baseOf(x)));
+  const now = written.map((x, k) => (typed[k] === true ? { ...x, text: x.text.slice(MARK.length) } : x));
   if (!c.whole) {
-    for (const x of now) {
-      if (x.anchor === null) continue;
-      const b = c.paras.get(x.anchor);
+    now.forEach((x, k) => {
+      if (x.anchor === null) return;
+      const b = baseOf(x);
       if (b === undefined)
         problems.push({
           at: { file: c.file, line: x.line },
           why: `{${x.anchor}} is no paragraph of this deck: write a new line with no anchor`,
         });
-      else wordsAndLevel(c, x, b, out);
-    }
+      else wordsAndLevel(c, x, b, typed[k] === true, out);
+    });
     moves(
       c,
       now.filter((x) => x.anchor === null || c.paras.has(x.anchor)),

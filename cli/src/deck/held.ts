@@ -23,6 +23,7 @@ import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { wordsOf as lineWords } from "./diff-row.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
 import { asWritten } from "./placeholders.ts";
+import { BULLET, bulletGiven } from "./diff-paras.ts";
 
 /** Where the save's lines are read: the agent's files, the base they were laid out from, the file laid out now. */
 export interface ReadBack {
@@ -418,6 +419,8 @@ function heldOne(
   if (c.tool === "deck.slides" && "move" in c.op) return movedHeld(r, c);
   // A deleted ⚑ line's change names the base's line, where the agent's file holds another unit.
   if (c.at.line === null || "match" in c.op) return HELD;
+  const bullet = bulletGiven(c);
+  if (bullet !== null) return is(knownOf(r.disk.base).bullets.has(bullet), "no bullet");
   if (c.at.file === "deck.md") return propsHeld(r, c.at.line);
   if (c.at.file === "theme.md") return themeHeld(r, c);
   const text = r.agent.get(c.at.file);
@@ -467,6 +470,12 @@ export function unheldOf(
   unchanged: readonly Change[],
 ): { readonly unheld: Unheld[]; readonly respelled: Respelled[]; readonly already: Already[] } {
   const changes = [...written, ...unchanged];
+  // A line given its bullet is read as drawing it, so its words are compared without it.
+  const drawn = changes.flatMap((c) => {
+    const a = bulletGiven(c);
+    return a === null ? [] : [[a, BULLET] as const];
+  });
+  const rb = { ...r, base: { ...r.base, bullets: [...r.base.bullets, ...drawn] } };
   const old = anchorsIn(Object.values(r.base.files));
   const copies = new Set(changes.filter((c) => "duplicate" in c.op).map((c) => c.at.file));
   const moved = movedOf(r.base.files["theme.md"] ?? "", r.disk.files.get("theme.md")?.text ?? "");
@@ -480,10 +489,10 @@ export function unheldOf(
   const already: Already[] = [];
   for (const change of changes) {
     const u = { moved, given: given.get(lineKey(change)) ?? [] };
-    const f = heldOne(r, change, old, copies, u);
+    const f = heldOne(rb, change, old, copies, u);
     const mark = unchanged.includes(change) ? markOf(change) : null;
     if (f.holds && mark !== null) {
-      const plain = heldOne(r, change, old, copies, { moved, given: [] });
+      const plain = heldOne(rb, change, old, copies, { moved, given: [] });
       if (!plain.holds) {
         already.push({ change, mark, now: plain.now ?? "" });
         continue;

@@ -340,6 +340,7 @@ export function pieceChanges(
     paras: c.paras,
     gone: kept.size === 0 ? c.gone : new Set([...c.gone].filter((x) => !kept.has(x))),
     whole: false,
+    notes: false,
   };
   return [
     ...ownWords(c, a, at, base, now, held, problems),

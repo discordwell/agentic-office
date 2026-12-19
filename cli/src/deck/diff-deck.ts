@@ -165,7 +165,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
   );
   const cells = cellsOf([...baseDocs].map(([file, d]) => ({ file, doc: d.doc })));
   const cellsNow = cellsUnder(now.map((x) => x.doc));
-  const paras = parasOf(baseDocs);
+  const paras = parasOf(baseDocs, known.bullets);
   const gone = new Set(
     [...paras.keys()].filter((a) => !present.has(a) && !deleted.has(paras.get(a)?.slide ?? "")),
   );

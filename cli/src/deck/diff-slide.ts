@@ -152,7 +152,8 @@ function relayout(c: SlideCtx, base: SlideDoc, now: SlideDoc, problems: Problem[
 function notesChanges(c: SlideCtx, base: SlideDoc, now: SlideDoc, problems: Problem[]): Change[] {
   const box = base.notes?.anchor ?? null;
   if (box === null) return [];
-  const ctx = { file: c.file, slide: c.slide, box, paras: c.paras, gone: c.gone, whole: false };
+  const { file, slide, paras, gone } = c;
+  const ctx = { file, slide, box, paras, gone, whole: false, notes: true };
   return boxChanges(ctx, base.notes?.paras ?? [], now.notes?.paras ?? [], problems);
 }
 
@@ -333,16 +334,24 @@ export function titleIn(doc: SlideDoc, was: SlideDoc | undefined, base: string |
   return piece === undefined ? (base ?? "untitled") : "untitled";
 }
 
-/** Every anchored paragraph of the base, by anchor, from the base's slide files. */
+/** Every anchored paragraph of the base, by anchor, from the base's slide files; `bullets` those drawn, by anchor. */
 export function parasOf(
   docs: ReadonlyMap<string, { readonly slide: string; readonly doc: SlideDoc }>,
+  bullets: ReadonlyMap<string, string>,
 ): Map<string, ParaBase> {
   const out = new Map<string, ParaBase>();
   for (const { slide, doc } of docs.values()) {
     const add = (box: string, paras: readonly PieceNode["paras"][number][]): void =>
       paras.forEach((x, index) => {
         if (x.anchor !== null)
-          out.set(x.anchor, { box, slide, text: x.text, level: x.level, index });
+          out.set(x.anchor, {
+            box,
+            slide,
+            text: x.text,
+            level: x.level,
+            index,
+            drawn: bullets.has(x.anchor),
+          });
       });
     for (const p of allPieces(doc.pieces)) add(p.anchor ?? "", p.paras);
     if (doc.notes?.anchor != null) add(doc.notes.anchor, doc.notes.paras);
