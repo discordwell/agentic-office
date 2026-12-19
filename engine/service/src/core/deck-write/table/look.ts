@@ -9,7 +9,7 @@ import type { PieceModel, SlideModel, TableCell } from "../../pml/index.ts";
 import { A, kid } from "../../pml/xml.ts";
 import { elementRange } from "../../xml/access.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
-import { FILLS, readEl, withKid, writeEl } from "../el.ts";
+import { FILLS, readEl, withKid, writeEl, type El } from "../el.ts";
 import { readPara, type Para } from "../para.ts";
 import { relType } from "../parts.ts";
 import type { DeckWork } from "../work.ts";
@@ -22,7 +22,7 @@ export interface CellLook {
   readonly bodyPr: string | null;
   readonly lstStyle: string | null;
   readonly tcPr: string | null;
-  /** Its a:tcPr with no fill of its own, so the table's style fills it: the plain look. */
+  /** Its a:tcPr with no fill of its own, so the table's style fills it. */
   readonly bare: string | null;
 }
 export interface TableLook {
@@ -90,6 +90,25 @@ export function cellLookAt(t: XmlTokens, cell: TableCell): CellLook {
     tcPr: raw(t, pr),
     bare: pr === undefined ? null : writeEl(withKid(readEl(t, pr), FILLS, A, null, [])),
   };
+}
+
+const inkless = (e: El | null): El | null => (e === null ? null : withKid(e, FILLS, A, null, []));
+
+/**
+ * The plain look: the cell's with no fill of its own and no colour of its words' own, so the table's style gives both
+ * and words set pale for the cell's own fill never land on the style's.
+ */
+export function plainLook(look: CellLook): CellLook {
+  const p = look.para;
+  const para =
+    p === null
+      ? null
+      : {
+          ...p,
+          items: p.items.map((x) => (x.kind === "run" ? { ...x, rPr: inkless(x.rPr), raw: null } : x)),
+          end: inkless(p.end),
+        };
+  return { ...look, tcPr: look.bare, para };
 }
 
 const plain = (c: TableCell): string =>

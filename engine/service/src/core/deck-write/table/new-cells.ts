@@ -1,7 +1,7 @@
 // The cells an add_row or add_column op makes, each its text in a look copied whole: the cell's it is put beside, the
 // cell's its `like` names, of the same table (one a batch's earlier op deleted too) or of another table of the deck (a
-// row moved here keeps its cells' looks), or, for a null there, the plain look, the cell beside's with no fill of its
-// own, which the table's style then fills.
+// row moved here keeps its cells' looks), or, for a null there, the plain look, the cell beside's with no fill and no
+// words' colour of its own, which the table's style then gives.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, TableOp } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
@@ -10,7 +10,7 @@ import { unitAt } from "../units.ts";
 import type { DeckWork } from "../work.ts";
 import { cellXml } from "./cells.ts";
 import type * as G from "./grid.ts";
-import { cellLookAt, type CellLook } from "./look.ts";
+import { cellLookAt, plainLook, type CellLook } from "./look.ts";
 
 type AddLine = Extract<TableOp, { op: "edit_table"; edit: "add_row" | "add_column" }>;
 
@@ -59,7 +59,7 @@ function lookOf(
   at: { readonly a: string; readonly path: string },
 ): CellLook | null | RefusalReason {
   if (like === undefined) return beside?.look ?? null;
-  if (like === null) return beside?.look == null ? null : { ...beside.look, tcPr: beside.look.bare };
+  if (like === null) return beside?.look == null ? null : plainLook(beside.look);
   const cell = rows.flatMap((r) => r.cells).find((x) => x.anchor === like);
   return cell === undefined ? lookElsewhere(w, like, at.a, at.path) : cell.look;
 }
