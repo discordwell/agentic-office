@@ -2,13 +2,15 @@
 // adds for as long as each names them by their new numbers or letters and none names a cell a line before it in the
 // run named: a line there that the folder held at that address is the new line's too when a line further down names
 // that cell again, the folder's own line for the cell the insert moves; else it is that line, and the run ends. A
-// changed or new line anywhere else that names a number or letter an insert adds could mean the new line or the one it
-// moves, so no save writes it.
-import { columnLetters, formatA1, type Area } from "@agentic-office/types";
+// changed or new line anywhere else that names only numbers or letters an insert adds could mean the new lines or the
+// ones it moves, so no save writes it (either-way.ts says what to write); a range that names a line the folder shows
+// besides names lines as laid out, and grows with the lines inserted inside it.
+import type { Area } from "@agentic-office/types";
 import { blockOf } from "./blocks.ts";
 import { mapped, type Moving } from "./changed.ts";
 import { arrowHolds, movedTo, problem, rowCellText, same, type Ctx } from "./diff-ctx.ts";
 import { onNote } from "./diff-note.ts";
+import { eitherWay } from "./either-way.ts";
 import type { Under } from "./edits.ts";
 import type { Insert, Parsed } from "./parse.ts";
 import { cellKey, noteKey, rowKey, type SheetLayout } from "./sheet.ts";
@@ -29,6 +31,8 @@ export interface NewLines {
   readonly added: readonly Added[];
   /** A line's new place once the file's inserts and deletes are done. */
   readonly moved: (n: number, axis: Under["axis"]) => number | null;
+  /** The file's inserts and deletes, each at the layout. */
+  readonly ops: readonly Moving[];
 }
 
 export type Keyed = Extract<Parsed, { kind: "cell" | "range" | "row" | "note" }>;
@@ -138,44 +142,24 @@ export function newLinesOf(
     if (cells !== null) written.push(cells);
     fills.set(p.line, open);
   }
-  return { fills, added, moved };
-}
-
-/** A line as the folder will show it with its address on `axis` moved by `by`. */
-function lineAt(p: Keyed, axis: Under["axis"], by: number): string {
-  const [down, right] = axis === "rows" ? [by, 0] : [0, by];
-  if (p.kind === "row") return `${p.row + down} | ${p.cells.join(" | ")}`;
-  if (p.kind === "note") return `note on ${cellKey(p.row + down, p.col + right)}: ${p.text}`;
-  if (p.kind === "cell") return `${cellKey(p.row + down, p.col + right)}: ${p.text}`;
-  const { top, bottom, left, right: last } = p.area;
-  const area = { top: top + down, bottom: bottom + down, left: left + right, right: last + right };
-  return `${formatA1(area, null)}: ${p.text}`;
-}
-
-/** Why a line that names line `n`, which insert `a` adds and which the folder shows, is not written. */
-function eitherWay(p: Keyed, a: Added, n: number, fresh: number, old: number): string {
-  const [what, name] =
-    a.axis === "rows" ? ["row", String] : ["column", (x: number) => columnLetters(x)];
-  const one = a.count === 1 ? "the" : "a";
-  const [mine, theirs] = [lineAt(p, a.axis, fresh - n), lineAt(p, a.axis, old - n)];
-  return `${what} ${name(n)} is both ${one} ${what} \`${a.text}\` adds and the ${what} laid out as ${name(n)}, which it moves to ${name(old)}, so it is not written and the folder shows them anew: write \`${mine}\` for the new ${what}, or \`${theirs}\` for the ${what} that was ${name(n)}`;
+  return { fills, added, moved, ops };
 }
 
 /**
- * A changed or new line away from an insert line that names a line it adds, by its number as laid out or as the save
- * leaves it: which line it means cannot be told, so it is not written, and the folder shows its lines anew. False when
- * it names none.
+ * A changed or new line away from an insert line that names only lines it adds, by their numbers as laid out or as the
+ * save leaves them: which lines it means cannot be told, so it is not written, and the folder shows its lines anew.
+ * False when it names none, or a line the folder shows besides: then it names lines as laid out.
  */
 export function namesAdded(c: Ctx, nl: NewLines, p: Parsed, text: string): boolean {
   if (!keyed(p) || held(p, c.base)) return false;
   for (const a of nl.added) {
     const span = spanOf(p, a.axis);
     for (const first of new Set([a.after, a.at])) {
-      if (span === null || span[0] > first + a.count || span[1] <= first) continue;
-      const n = Math.max(span[0], first + 1);
+      if (span === null || span[0] <= first || span[1] > first + a.count) continue;
+      const n = span[0];
       const old = nl.moved(n, a.axis);
       if (old === null) continue;
-      const why = eitherWay(p, a, n, a.at + n - first, old);
+      const why = eitherWay(p, a, [n, a.at + n - first, old], nl.ops, c.sheet);
       c.problems.push({ file: c.path, line: p.line, text: text.trim(), why, anew: true });
       return true;
     }
