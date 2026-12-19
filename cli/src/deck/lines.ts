@@ -4,10 +4,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Paths } from "@agentic-office/host/state";
+import { startsBlock } from "@agentic-office/service/ao/deck";
 import { workingLine } from "../working.ts";
-import type { At } from "./change.ts";
-import type { Layout } from "./folder.ts";
+import type { At, Change } from "./change.ts";
+import type { DeckBase, Layout } from "./folder.ts";
 import { keptPieceLine } from "./kept-line.ts";
+import type { Sent } from "./send.ts";
 
 /**
  * Claude Code saves a command's output to a file past about 30,000 bytes and shows 2 KB of it: open prints at most
@@ -82,16 +84,21 @@ export function openedLines(p: Paths, layout: Layout): string[] {
 }
 
 /**
- * A new slide's block re-formed for the slide its add made, as the parser read it: a placeholder's line that starts a
- * block (`content: pieces · row`) is that block's line, and from the first line written at the left edge under it,
- * every line goes one level in.
+ * A new slide's run of lines re-formed for the slide its add made, as the parser read it (parse.ts underBlocks): a
+ * placeholder's line that starts a block (`content: pieces · row`) is that block's line; a line written at the left
+ * edge that starts no block, and every line after it up to one that does, goes one level in.
  */
-function asMade(run: readonly string[]): string[] {
-  const [head = "", ...rest] = run;
-  const block = /^[A-Za-z][\w ]*: ((?:pieces|chart)\b.*)$/u.exec(head)?.[1];
-  const left = rest.findIndex((l) => l !== "" && !/^\s/u.test(l));
-  const under = rest.map((l, i) => (left < 0 || i < left || l === "" ? l : `  ${l}`));
-  return [block ?? head, ...under];
+function asMade(run: readonly string[], places: ReadonlySet<string>): string[] {
+  let under = false;
+  return run.map((l, i) => {
+    const left = /^\S/u.test(l);
+    if (i === 0 || (left && startsBlock(l, places))) {
+      under = false;
+      return /^[A-Za-z][\w ]*: ((?:pieces|chart)\b.*)$/u.exec(l)?.[1] ?? l;
+    }
+    under ||= left;
+    return under && l !== "" ? `  ${l}` : l;
+  });
 }
 
 /** A setting line of deck.md or theme.md: a property, the slide size, the footer, or a theme's colours. */
@@ -101,7 +108,7 @@ const SETTING = /^(title|author|language|slide size|footer|colours):/u;
  * deck.md or theme.md laid out fresh, with each setting line of the agent's that was not written in place of the fresh
  * line of the same number and key; the rest of the fresh file stays, so its slide list names the files as they are.
  */
-export function withSettings(fresh: string, mine: string, lines: readonly number[]): string {
+function withSettings(fresh: string, mine: string, lines: readonly number[]): string {
   const out = fresh.split("\n");
   const agent = mine.split("\n");
   for (const n of lines) {
@@ -116,16 +123,16 @@ export function withSettings(fresh: string, mine: string, lines: readonly number
  * The text of a fresh file with the agent's lines that were not written put back: an anchored line in place of the
  * fresh line with its anchor (a piece's line laid onto it, kept-line.ts, against `base`, the file the folder showed),
  * any other after the fresh line holding the anchor nearest above it in the agent's file, a run of lines in their
- * order. With `made`, the agent's file was a new slide's, whose lines hold no anchor but a new piece's the save
- * made: a run in the block of such a piece, or under a placeholder the slide's add filled, goes with that piece;
- * the others after the slide's pieces, before its notes, in the form of the slide its add made.
+ * order. With `made`, the deck's placeholder names, the agent's file was a new slide's, whose lines hold no anchor
+ * but a new piece's the save made: a run in the block of such a piece, or under a placeholder the slide's add filled,
+ * goes with that piece; the others after the slide's pieces, before its notes, in the form of the slide its add made.
  */
-export function withKept(
+function withKept(
   fresh: string,
   mine: string,
   lines: readonly number[],
   base: string,
-  made = false,
+  made: ReadonlySet<string> | null = null,
 ): string {
   const out = fresh.replace(/\n$/u, "").split("\n");
   const agent = mine.split("\n");
@@ -138,11 +145,11 @@ export function withKept(
     if (last !== undefined && last.first + last.lines.length === n) last.lines.push(l);
     else runs.push({ first: n, lines: [l] });
   }
-  const anchored = made ? placesAnchored(out, agent) : agent;
+  const anchored = made === null ? agent : placesAnchored(out, agent);
   for (const run of runs) {
-    if (made && !withPiece(out, agent, anchored, run.first)) {
+    if (made !== null && !withPiece(out, agent, anchored, run.first)) {
       const notes = out.findIndex((x) => /^notes\b/u.test(x));
-      out.splice(notes < 0 ? out.length : notes, 0, ...asMade(run.lines));
+      out.splice(notes < 0 ? out.length : notes, 0, ...asMade(run.lines, made));
       continue;
     }
     let after = -1;
@@ -265,11 +272,56 @@ function placeKept(
 }
 
 /** The lines of each agent's file that a save named as not written, with the lines of the block each came from. */
-export function keptLinesOf(ats: readonly At[]): Map<string, number[]> {
+function keptLinesOf(ats: readonly At[]): Map<string, number[]> {
   const out = new Map<string, number[]>();
   for (const at of ats) {
     if (at.line === null) continue;
     out.set(at.file, [...(out.get(at.file) ?? []), at.line, ...(at.lines ?? [])]);
+  }
+  return out;
+}
+
+/** A refused change whose line the agent wrote, which the new layout keeps; a refused deletion's line is the base's. */
+const keepsLine = (c: Change): boolean =>
+  c.tool !== "doc.delete" &&
+  !["delete", "deleteRow", "deleteColumn", "remove"].some((k) => k in c.op);
+
+/** The agent's files a save keeps lines of, laid onto the new layout's file of the same slide. */
+export function keptFiles(
+  now: ReadonlyMap<string, string>,
+  base: DeckBase,
+  layout: Layout,
+  sent: Sent,
+  problemAts: readonly Change["at"][],
+): Map<string, string> {
+  const ats = [
+    ...sent.refused.filter((r) => keepsLine(r.change)).map((r) => r.change.at),
+    ...problemAts,
+  ];
+  const out = new Map<string, string>();
+  const fileOfSlide = new Map(layout.base.slides.map((s) => [s.anchor, s.file] as const));
+  const places = new Set(Object.values(base.layouts).flat());
+  for (const [file, lines] of keptLinesOf(ats)) {
+    const mine = now.get(file);
+    if (mine === undefined) continue;
+    // deck.md and theme.md are laid out again whole, so the slide list names the files as they are now; a setting line
+    // not written stays as the agent wrote it.
+    if (file === "deck.md" || file === "theme.md") {
+      const fresh = layout.files.get(file)?.text;
+      if (fresh !== undefined) out.set(file, withSettings(fresh, mine, lines));
+      continue;
+    }
+    const was = base.slides.find((s) => s.file === file)?.anchor;
+    const made = was === undefined ? sent.made.get(file) : undefined;
+    const anchor = was ?? made ?? /^#\s*\{([a-z0-9]+)\}/u.exec(mine)?.[1];
+    const to = anchor === undefined ? undefined : fileOfSlide.get(anchor);
+    const fresh = out.get(to ?? "") ?? layout.files.get(to ?? "")?.text ?? "";
+    if (to === undefined) out.set(file, mine);
+    else
+      out.set(
+        to,
+        withKept(fresh, mine, lines, base.files[file] ?? "", made === undefined ? null : places),
+      );
   }
   return out;
 }

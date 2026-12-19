@@ -24,7 +24,6 @@ import { closeFolder, closedAfter, closedUnless, folderThere, type Said } from "
 import { UNSOURCED, unsourcedDates } from "../dates-said.ts";
 import { withScratchNote } from "../working.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
-import type { Change } from "./change.ts";
 import { copiedOnto, type CopiedOnto } from "./copies.ts";
 import { withDepartures } from "./departs.ts";
 import { folderDiff, type FolderDiff } from "./diff-deck.ts";
@@ -42,7 +41,7 @@ import {
   type Layout,
 } from "./folder.ts";
 import { chartFitLines } from "./chart-fit.ts";
-import { keptLinesOf, openedLines, withKept, withSettings } from "./lines.ts";
+import { keptFiles, openedLines } from "./lines.ts";
 import { keepOpened, stillOpen } from "./faults.ts";
 import { drawSlides, NO_DRAWINGS, READ_ONE } from "./look.ts";
 import { clearDrawings } from "./look-at.ts";
@@ -165,46 +164,6 @@ export async function deckOpen(
     ...lost,
     ...openedLines(p, layout),
   );
-}
-
-/** A refused change whose line the agent wrote, which the new layout keeps; a refused deletion's line is the base's. */
-const keepsLine = (c: Change): boolean =>
-  c.tool !== "doc.delete" &&
-  !["delete", "deleteRow", "deleteColumn", "remove"].some((k) => k in c.op);
-
-/** The agent's files a save keeps lines of, laid onto the new layout's file of the same slide. */
-function keptFiles(
-  now: ReadonlyMap<string, string>,
-  base: DeckBase,
-  layout: Layout,
-  sent: Sent,
-  problemAts: readonly Change["at"][],
-): Map<string, string> {
-  const ats = [
-    ...sent.refused.filter((r) => keepsLine(r.change)).map((r) => r.change.at),
-    ...problemAts,
-  ];
-  const out = new Map<string, string>();
-  const fileOfSlide = new Map(layout.base.slides.map((s) => [s.anchor, s.file] as const));
-  for (const [file, lines] of keptLinesOf(ats)) {
-    const mine = now.get(file);
-    if (mine === undefined) continue;
-    // deck.md and theme.md are laid out again whole, so the slide list names the files as they are now; a setting line
-    // not written stays as the agent wrote it.
-    if (file === "deck.md" || file === "theme.md") {
-      const fresh = layout.files.get(file)?.text;
-      if (fresh !== undefined) out.set(file, withSettings(fresh, mine, lines));
-      continue;
-    }
-    const was = base.slides.find((s) => s.file === file)?.anchor;
-    const made = was === undefined ? sent.made.get(file) : undefined;
-    const anchor = was ?? made ?? /^#\s*\{([a-z0-9]+)\}/u.exec(mine)?.[1];
-    const to = anchor === undefined ? undefined : fileOfSlide.get(anchor);
-    const fresh = out.get(to ?? "") ?? layout.files.get(to ?? "")?.text ?? "";
-    if (to === undefined) out.set(file, mine);
-    else out.set(to, withKept(fresh, mine, lines, base.files[file] ?? "", made !== undefined));
-  }
-  return out;
 }
 
 export async function deckSave(

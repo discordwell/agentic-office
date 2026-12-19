@@ -302,7 +302,7 @@ function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
  * Whether a line at the left edge starts a block of a new slide: a piece, a new piece, notes, or a placeholder, its
  * layout's or another layout's, which the slide then refuses by name rather than take as words of the block above.
  */
-function startsBlock(s: string, places: ReadonlySet<string>): boolean {
+export function startsBlock(s: string, places: ReadonlySet<string>): boolean {
   // A line that gives a box is a piece's line, never words of the block above: a copied date or footer line is one.
   if (/^[{#]|^(?:text box|table|chart|picture|pieces|notes)\b/u.test(s) || holdsBox(s)) return true;
   const name = /^([A-Za-z][\w ]*):/u.exec(s)?.[1];

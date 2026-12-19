@@ -13,7 +13,7 @@ export {
   plainOf,
   STACK_LINES,
 } from "./parse-line.ts";
-export { parseSlide } from "./parse.ts";
+export { parseSlide, startsBlock } from "./parse.ts";
 export {
   cellText,
   oneLine,
