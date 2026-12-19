@@ -106,8 +106,8 @@ export function flagLine(
     const what = f.alone
       ? `title's last line is one word, "${f.words}": ${even}⍽ (a no-break space) for the space before it`
       : `title breaks "${f.words}" across lines: ⍽ (a no-break space) for the space inside it`;
-    const wider = f.wider === null ? "" : `, a box ${inch(f.wider)} in wider`;
-    return `⚑ ${what}${wider} or a shorter title keeps it together`;
+    const wider = f.wider === null ? "" : `, or a box ${inch(f.wider)} in wider,`;
+    return `⚑ ${what}${wider} keeps it together`;
   }
   return flagText(f, pieces, []);
 }

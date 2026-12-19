@@ -110,3 +110,18 @@ it("names the words a box the save narrows leaves alone on a line, and none on a
     atOpen: 0,
   });
 });
+
+it("asks for no fewer words where a narrowed box leaves words alone, since they may be the person's", async () => {
+  const file = written("Couriers again.pptx", couriers());
+  await ao("open", file);
+  const path = slidePath(file, 1);
+  writeFileSync(path, readFileSync(path, "utf8").replace(/ w 4\.00 h /gu, " w 2.60 h "));
+  await ao("save", file);
+  const alone = readFileSync(path, "utf8")
+    .split("\n")
+    .filter((l) => l.includes("alone on its last line"));
+  expect({ named: alone.length > 0, cut: alone.filter((l) => /fewer words/u.test(l)) }).toEqual({
+    named: true,
+    cut: [],
+  });
+});

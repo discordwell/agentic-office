@@ -121,7 +121,7 @@ export function loneWords(
     if (now === null || (old !== null && alone(linesOf(text, old.counts[i] ?? [])) !== null))
       return [];
     return [
-      `⚑ "${text}" leaves "${now}" alone on its last line: a box made or narrowed here takes its room from the gaps between boxes first, or holds fewer words`,
+      `⚑ "${text}" leaves "${now}" alone on its last line: a box made or narrowed here takes its room from the gaps between boxes first`,
     ];
   });
 }

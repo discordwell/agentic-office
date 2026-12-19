@@ -181,7 +181,7 @@ export function pastPlaceText(f: Extract<DeckFlag, { flag: "past_place" }>, size
     ...(f.rows === null ? [] : [`its last ${plural(f.rows, "row")} on another slide`]),
   ];
   const keeps =
-    ways.length === 0 ? "fewer words in its cells, or half its rows on another slide" : ways.join(", or ");
+    ways.length === 0 ? "half its rows on another slide" : ways.join(", or ");
   return `⚑ its foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "its placeholder's"}, at y ${inch(f.foot)} in: ${keeps}, keeps it inside`;
 }
 
@@ -197,7 +197,7 @@ function lookText(f: LookFlag): string {
     case "half_empty":
       return `⚑ content ends ${inch(f.ends)} in down: the lower ${f.empty}% of the slide is empty`;
     case "small_type":
-      return `⚑ text ${f.pt} pt with room to grow${f.below >= 914_400 ? ` (${inch(f.below)} in free under the content)` : ""}: compose the pieces into the whole content area, or with fewer words, for larger type`;
+      return `⚑ text ${f.pt} pt with room to grow${f.below >= 914_400 ? ` (${inch(f.below)} in free under the content)` : ""}: compose the pieces into the whole content area for larger type`;
     case "picture_aside":
       return `⚑ ${inch(f.empty)} in of the content area empty on its ${f.side}; centred, it sits at x ${inch(f.centred)}`;
     case "wide_column":
@@ -229,8 +229,8 @@ function titleBreakText(f: Extract<DeckFlag, { flag: "title_break" }>): string {
     : `title breaks "${f.words}" across lines:`;
   const fix =
     f.wider === null
-      ? "a shorter title keeps it together"
-      : `${inch(f.wider)} in wider keeps it together, or a shorter title`;
+      ? "a no-break space in it keeps it together"
+      : `${inch(f.wider)} in wider keeps it together, or a no-break space in it`;
   const even =
     f.balanced === null
       ? ""
