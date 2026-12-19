@@ -19,6 +19,11 @@ export interface PendingChange {
   readonly parts?: readonly RevisionKey[];
   /** Listed with this block for a paragraph deleted whole, or a table every row of which is deleted, before it. */
   readonly carried?: true;
+  /**
+   * A text block's own insertion: the offset in the block's text its words start at, so that words it shares with the
+   * rest of the paragraph are known apart. Unset where they are not shown there as they stand.
+   */
+  readonly at?: number;
 }
 export interface ProjectedComment {
   readonly key: CommentKey;
@@ -44,6 +49,7 @@ export const PendingChangeSchema: Schema<PendingChange> = z.strictObject({
   change: opt(RevisionKeySchema),
   parts: opt(z.array(RevisionKeySchema)),
   carried: opt(z.literal(true)),
+  at: opt(z.number().int().min(0)),
 });
 export const ProjectedCommentSchema: Schema<ProjectedComment> = z.strictObject({
   key: CommentKeySchema,

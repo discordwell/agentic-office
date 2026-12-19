@@ -75,23 +75,46 @@ function withoutTyped(now: readonly Unit[], words: string): Unit[] {
 }
 
 /**
- * What an edit of a text, `before` to `after` by the core's word diff, does to the words of a pending insertion in
- * it: leaves them as the text showed them, takes every word of theirs out, or else touches them. null where the words
- * are not in the text just once, so no place of theirs is known.
+ * Where a pending insertion's words start in a text: at its place, where they stand there, else where they stand
+ * once; null where they stand twice and its place is not known.
+ */
+export function placeOf(text: string, p: Pick<PendingChange, "text" | "at">): number | null {
+  if (p.text === "") return null;
+  if (p.at !== undefined && text.startsWith(p.text, p.at)) return p.at;
+  const from = text.indexOf(p.text);
+  return from < 0 || text.indexOf(p.text, from + 1) >= 0 ? null : from;
+}
+
+/** How many counted words a word diff keeps. */
+const keptWords = (kept: ReturnType<typeof wordDiff>["kept"]): number =>
+  kept.filter((k) => isCounted(k.docText)).length;
+
+/**
+ * What an edit of a text, `before` to `after` by the core's word diff, does to the words of a pending insertion `p`
+ * in it: leaves them as the text showed them, takes every word of theirs out, or else touches them. Words of theirs it
+ * keeps are taken too where it reads as well without them, the same words elsewhere in the text keeping as many.
+ * null where no place of theirs is known.
  */
 export function insertionFate(
   before: string,
   after: string,
-  words: string,
+  p: Pick<PendingChange, "text" | "at">,
   exact: boolean,
 ): "kept" | "touched" | "taken" | null {
-  const from = before.indexOf(words);
-  if (words === "" || from < 0 || before.indexOf(words, from + 1) >= 0) return null;
-  const to = from + words.length;
+  const from = placeOf(before, p);
+  if (from === null) return null;
+  const to = from + p.text.length;
   const { regions, kept } = wordDiff(before, 0, after, exact);
   const stays = new Set(kept.map((k) => k.doc));
   const theirs = tokenize(before).filter((t) => t.at >= from && t.at < to && isCounted(t.text));
   if (theirs.length > 0 && theirs.every((t) => !stays.has(t.at))) return "taken";
+  const rest = `${before.slice(0, from)}${before.slice(to)}`;
+  if (
+    theirs.length > 0 &&
+    theirs.every((t) => stays.has(t.at)) &&
+    keptWords(wordDiff(rest, 0, after, exact).kept) >= keptWords(kept)
+  )
+    return "taken";
   const over = (r: (typeof regions)[number]): boolean =>
     r.from === r.to ? r.from > from && r.from < to : r.from < to && r.to > from;
   return regions.some(over) ? "touched" : "kept";
@@ -107,7 +130,7 @@ export function rejectTouch(base: Anchored, now: Anchored, p: PendingChange): Re
   const b = tokensMatchText(base.text);
   const n = tokensMatchText(now.text);
   if (b === n) return null;
-  if (p.kind === "insertion" && insertionFate(b, n, p.text, true) === "taken") return null;
+  if (p.kind === "insertion" && insertionFate(b, n, p, true) === "taken") return null;
   if (p.kind === "deletion") {
     if (count(n, p.text) <= count(b, p.text)) return null;
     const refusal = said(
@@ -117,8 +140,10 @@ export function rejectTouch(base: Anchored, now: Anchored, p: PendingChange): Re
   }
   const from = b.indexOf(p.text);
   if (p.kind !== "insertion" || from < 0 || p.text === "") return { refusal: OTHER, text: null };
-  const starts: number[] = [];
-  for (let at = from; at >= 0; at = b.indexOf(p.text, at + 1)) starts.push(at);
+  // Its words at its place; where that is not known, every place they stand.
+  const placed = placeOf(b, p);
+  const starts: number[] = placed === null ? [] : [placed];
+  for (let at = from; placed === null && at >= 0; at = b.indexOf(p.text, at + 1)) starts.push(at);
   // A change over base characters x..y, or an insertion at x = y, reaches the rejected words s..e.
   const touches = (x: number, y: number): boolean =>
     starts.some((s) => (y > x ? y > s && x < s + p.text.length : x > s && x < s + p.text.length));

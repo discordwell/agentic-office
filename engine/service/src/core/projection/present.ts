@@ -27,6 +27,8 @@ export interface RawPending {
   readonly parts?: readonly RevisionKey[];
   /** PendingChange.carried. */
   readonly carried?: true;
+  /** PendingChange.at, set on an insertion of the paragraph's own words. */
+  readonly at?: number;
 }
 export interface Presented {
   readonly inline: readonly InlineToken[];
@@ -122,13 +124,15 @@ class Presenter {
     this.push({ t: "atom", atom: "hidden", token }, token);
   }
 
-  private record(revs: readonly Revision[], shown: string): void {
+  /** `place`: where `shown` starts in the text, for a leaf's own words that the text shows next. */
+  private record(revs: readonly Revision[], shown: string, place: number | null = null): void {
     for (const r of revs) {
       // The halves of one revision split in two are one change, as in Word.
       const at = this.pending.has(r.at) ? r.at : (this.halves.get(`${r.kind}:${r.change}`) ?? r.at);
       const p = this.pending.get(at);
       if (p === undefined) {
-        this.pending.set(at, pendingOf(r, shown));
+        const made = pendingOf(r, shown);
+        this.pending.set(at, r.kind === "ins" && place !== null ? { ...made, at: place } : made);
         this.halves.set(`${r.kind}:${r.change}`, at);
       } else p.text += shown;
     }
@@ -208,7 +212,8 @@ class Presenter {
 
   private leaf(p: Leaf): void {
     const shown = this.shownOf(p);
-    this.record(p.revs, shown);
+    // Hidden words before it go into an atom first, so the text's length now is not its place.
+    this.record(p.revs, shown, p.k === "object" || this.hidden !== null ? null : this.pos);
     this.read(p, shown);
     // An equation's own pending changes are the paragraph's, listed and decided as any other.
     if (p.k === "object") for (const x of p.within ?? []) this.record(x.revs, x.text);
@@ -257,7 +262,8 @@ class Presenter {
     const sub = new Presenter(this.wdoc);
     sub.pieces(pieces);
     sub.flushHidden();
-    for (const [at, p] of sub.pending) if (!this.pending.has(at)) this.pending.set(at, p);
+    // Their words stand inside the atom's token, not as the text shows words: they have no place in it.
+    for (const [k, { at: _place, ...p }] of sub.pending) if (!this.pending.has(k)) this.pending.set(k, p);
     for (const u of sub.units) this.units.push(u);
     if (sub.hasHidden) this.hasHidden = true;
     return { text: sub.parts.join(""), visible: sub.visible };

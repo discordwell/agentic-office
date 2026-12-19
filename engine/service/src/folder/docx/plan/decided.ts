@@ -8,7 +8,7 @@
 import type { PendingChange } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp } from "@agentic-office/types";
-import { insertionFate } from "../diff/reject-edit.ts";
+import { insertionFate, placeOf } from "../diff/reject-edit.ts";
 
 export interface Decided {
   /** The changes, by index, whose decision goes before the text. */
@@ -59,27 +59,32 @@ function goesFirst(base: FolderBase, changes: readonly FolderChange[], d: Decisi
   );
   if (edit?.c === "deleted") return true;
   if (edit?.c !== "text") return false;
-  const fate = insertionFate(edit.before, edit.after, d.pending.text, edit.exact);
+  const fate = insertionFate(edit.before, edit.after, d.pending, edit.exact);
   return fate === "taken" || (fate === "touched" && d.choice === "accept");
 }
 
-const without = (text: string, words: string): string => {
-  const at = text.indexOf(words);
-  return at < 0 ? text : `${text.slice(0, at)}${text.slice(at + words.length)}`;
-};
+/** A text without the words of each rejected insertion, each at its place: the last first, so the others' hold. */
+function without(text: string, rejected: readonly PendingChange[]): string {
+  const places = rejected.flatMap((p) => {
+    const at = placeOf(text, p) ?? text.indexOf(p.text);
+    return at < 0 ? [] : [{ at, to: at + p.text.length }];
+  });
+  return places
+    .sort((x, y) => y.at - x.at)
+    .reduce((t, { at, to }) => `${t.slice(0, at)}${t.slice(to)}`, text);
+}
 
 export function decidedFirst(changes: readonly FolderChange[], base: FolderBase): Decided {
   const first = new Set<number>();
-  const gone = new Map<AnchorId, string[]>();
+  const gone = new Map<AnchorId, PendingChange[]>();
   changes.forEach((c, k) => {
     const d = decisionOf(base, c);
     if (d === null || !goesFirst(base, changes, d)) return;
     first.add(k);
-    if (d.choice === "reject") gone.set(d.anchor, [...(gone.get(d.anchor) ?? []), d.pending.text]);
+    if (d.choice === "reject") gone.set(d.anchor, [...(gone.get(d.anchor) ?? []), d.pending]);
   });
   if (gone.size === 0) return { first, changes, base };
-  const left = (anchor: AnchorId, text: string): string =>
-    (gone.get(anchor) ?? []).reduce(without, text);
+  const left = (anchor: AnchorId, text: string): string => without(text, gone.get(anchor) ?? []);
   const blocks = new Map(
     [...base.blocks].map(([a, b]) =>
       gone.has(a) && "text" in b.block

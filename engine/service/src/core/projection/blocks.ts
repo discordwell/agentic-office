@@ -66,14 +66,16 @@ function commentsOf(wdoc: WDoc, body: ViewText): ProjectedComment[] {
   });
 }
 
-const yours = (p: RawPending, viewer: ToolActor): PendingChange => ({
+/** A pending change as a block lists it, with no place: its words' place is in a paragraph's text. */
+const yours = ({ at: _place, ...p }: RawPending, viewer: ToolActor): PendingChange => ({
   ...p,
   yours: p.author === viewer.author,
 });
 
 /**
  * A text block's pending changes, each that is part of another's tracked change naming it, as Word's pane does; a
- * move once, at its words where they land.
+ * move once, at its words where they land. Its own insertions keep their place in its text; one carried from a
+ * paragraph deleted before it has none here.
  */
 function pendingOf(body: ViewText, viewer: ToolActor, wdoc: WDoc): PendingChange[] {
   const changes = paneChanges(wdoc);
@@ -81,8 +83,11 @@ function pendingOf(body: ViewText, viewer: ToolActor, wdoc: WDoc): PendingChange
   return body.pending.flatMap((p) => {
     if (parts.has(p.key)) return [];
     const change = changes.get(p.key);
+    const placed = p.at === undefined || p.carried === true ? {} : { at: p.at };
     return [
-      change === undefined || change === p.key ? yours(p, viewer) : { ...yours(p, viewer), change },
+      change === undefined || change === p.key
+        ? { ...yours(p, viewer), ...placed }
+        : { ...yours(p, viewer), change, ...placed },
     ];
   });
 }
