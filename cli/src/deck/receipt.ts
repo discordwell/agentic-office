@@ -72,6 +72,8 @@ export interface ReceiptOf {
   readonly respelled: readonly { readonly at: At; readonly now: string }[];
   /** A save's second pass, after a first that wrote: the file is not as it was before the save. */
   readonly then: boolean;
+  /** The folder's saves whose writes the file still holds, as its undo record keeps them. */
+  readonly earlier: number;
   /** Lines whose bold or italic the words already have, and the line's words as the file gives them. */
   readonly already: readonly {
     readonly at: At;
@@ -83,6 +85,12 @@ export interface ReceiptOf {
 
 /** A mark's word, and the sign a line marks it with. */
 const SHOWN = { b: ["bold", "**"], i: ["italic", "*"] } as const;
+
+/** What a save that wrote nothing leaves in the file from the folder's earlier saves, which "Not saved" alone hides. */
+const keeps = (earlier: number): string =>
+  earlier === 0
+    ? ""
+    : ` by this save; it keeps what the folder's earlier save${earlier === 1 ? "" : "s"} wrote`;
 
 function headOf(x: ReceiptOf, notWritten: number): string[] {
   const n = x.sent.written.filter((c) => c.quiet !== true).length;
@@ -100,7 +108,7 @@ function headOf(x: ReceiptOf, notWritten: number): string[] {
     return [
       x.then
         ? `None of them was written to ${x.name}.`
-        : `Not saved: no line of the folder was written to ${x.name}.`,
+        : `Not saved: no line of the folder was written to ${x.name}${keeps(x.earlier)}.`,
     ];
   return [
     `Saved ${x.name}: ${n} change${n === 1 ? "" : "s"} written${notWritten === 0 ? "" : `, ${notWritten} not`}.`,

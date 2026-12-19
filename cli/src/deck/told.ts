@@ -4,7 +4,8 @@
 // back under its own name.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Paths } from "@agentic-office/host/state";
+import { versionAt } from "@agentic-office/host/door";
+import { readUndos, type Paths } from "@agentic-office/host/state";
 import { UNSOURCED, unsourcedDates } from "../dates-said.ts";
 import type { Said } from "../verbs.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
@@ -29,6 +30,12 @@ const textIn = (p: Paths, file: string): string => {
   const path = join(p.folder, file);
   return existsSync(path) ? readFileSync(path, "utf8") : "";
 };
+
+/** The folder's saves its undo record keeps, while the file is the last one's. */
+function earlierSaves(p: Paths): number {
+  const undos = readUndos(p);
+  return existsSync(p.file) && undos.at(-1)?.after === versionAt(p.file) ? undos.length : 0;
+}
 
 /** The receipt of a save, from what the file read back holds, and the slides' files when the save moved slides. */
 export function told(
@@ -72,6 +79,7 @@ export function told(
     unconfirmed: x.unconfirmed,
     respelled: x.respelled.map((r) => ({ at: r.change.at, now: r.now })),
     then: x.then,
+    earlier: earlierSaves(p),
     already: x.already.map((a) => ({ ...a, at: a.change.at, what: a.change.what })),
   });
   // A slide file the agent renamed whose move is not written is back under its own name: the list says where.
