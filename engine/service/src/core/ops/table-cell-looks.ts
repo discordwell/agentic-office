@@ -1,11 +1,12 @@
 // set_table's `cells`: a cell's own fill (w:shd) and its place in a vertical merge (w:vMerge), each cell one change
 // of its w:tcPr, which Word records as a cell property change (w:tcPrChange, ECMA-376 17.13.5.38), as the column
-// widths' cells are (table-set-widths.ts). A cell already as asked is left as it is.
+// widths' cells are (table-set-widths.ts). A cell already as asked is left as it is. It also takes off
+// the cells' own lines that `no lines` takes off with the table's (unlined).
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, CellSet, SetTable } from "@agentic-office/types";
 import { cellFill } from "../styles/index.ts";
 import { wAt } from "../revisions/write/xml.ts";
-import { child, children, type Named, type WCell, type WTable } from "../wml/index.ts";
+import { attr, child, children, type Named, type WCell, type WTable } from "../wml/index.ts";
 import { elementRange, escapeAttribute } from "../xml/index.ts";
 import { spanOf, type Span } from "./table-guard.ts";
 import { found, locateTarget, refuse, type Context, type Found } from "./targets.ts";
@@ -99,6 +100,30 @@ function nextProps(n: Named, c: WCell, ask: CellSet): string | null {
     .sort((a, b) => rank(a.x.name) - rank(b.x.name) || a.k - b.k)
     .map((e) => e.x.xml)
     .join("");
+}
+
+/** Whether a w:tcBorders draws a line on any side. */
+const draws = (n: Named, borders: number): boolean =>
+  children(n, borders).some((s) => !["nil", "none"].includes(attr(n, s, "w", "val") ?? "nil"));
+
+/**
+ * `no lines` on a table whose cells draw lines of their own (w:tcBorders, as Word writes lines drawn on a cell, which it
+ * draws over the table's): each such cell's properties without them, from those `planned` already gives it or from
+ * its own, so the table shows no lines; and the cells written, for the pending-change check.
+ */
+export function unlined(n: Named, table: WTable, planned: CellsPlan["cells"]): CellsPlan {
+  const next = new Map(planned.map((c) => [c.cell, c.tcPr]));
+  const spans: Span[] = [];
+  for (const cell of table.rows.flatMap((r) => r.cells)) {
+    const tcPr = child(n, cell.at, "w:tcPr");
+    const borders = child(n, tcPr, "w:tcBorders");
+    if (borders < 0 || !draws(n, borders)) continue;
+    const own = children(n, tcPr).filter((x) => !MARKS.has(n.name[x] ?? ""));
+    const was = next.get(cell.at) ?? own.map((x) => source(n, x)).join("");
+    next.set(cell.at, was.replace(source(n, borders), ""));
+    spans.push(spanOf(n, tcPr));
+  }
+  return { cells: [...next].map(([cell, tcPr]) => ({ cell, tcPr })), spans };
 }
 
 /** The cell `anchor` names, when it is a cell of `table`. */

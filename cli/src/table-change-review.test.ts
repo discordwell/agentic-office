@@ -3,7 +3,8 @@
 // and accepting or rejecting it takes the rows' and cells' changes with the table's, rejecting giving back the table,
 // rows and cells as they were. So it is for a file Word wrote and for one ao saved tracked, merged cells, a row and a
 // cell with no properties before, and a row whose own change of height was pending included. A later direct save of
-// the same table leaves such a change of ao's whole, as it was, beside what the direct save writes.
+// the same table leaves such a change of ao's whole, as it was, beside what the direct save writes. No lines takes the
+// cells' own lines off too, in the table's one change.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpenDocument } from "@agentic-office/contracts";
@@ -286,5 +287,36 @@ describe("a direct save over ao's own pending change of a table's properties", (
     expect((await runAo(["save", file], {})).text).toContain("table set: no lines");
     expect(tableProps(decided(file, "reject"))).toEqual(before);
     expect(tableProps(decided(file, "accept"))).toEqual(tableProps(mainXml(file)));
+  });
+});
+
+/** Single 1.5 pt lines on a cell's four sides, as Word writes borders drawn on a cell. */
+const LINED = `<w:tcBorders>${["top", "left", "bottom", "right"]
+  .map((s) => `<w:${s} w:val="single" w:sz="12" w:space="0" w:color="auto"/>`)
+  .join("")}</w:tcBorders>`;
+const DRAWN: readonly Row[] = PLAIN.map((r) => ({
+  ...r,
+  cells: r.cells.map(([tcPr, words]) => [`${tcPr}${LINED}`, words] as const),
+}));
+
+describe("no lines on a table whose cells draw their own lines", () => {
+  it("takes the cells' lines off too", async () => {
+    const file = wordFile("Tamsk.docx", table(false, DRAWN));
+    await runAo(["open", file], {});
+    editBody(file, looked("no lines"));
+    expect((await runAo(["save", file], {})).text).toContain("table set: no lines");
+    expect(mainXml(file)).not.toMatch(/w:val="single"/u);
+  });
+
+  it("tracked, takes them off in the table's one change, whose rejection gives them back", async () => {
+    const file = wordFile("Tamsk.docx", table(false, DRAWN));
+    const before = tableProps(mainXml(file));
+    await runAo(["open", file], {});
+    editBody(file, looked("no lines"));
+    expect((await runAo(["save", file, "--track"], {})).text).toContain("table set: no lines");
+    expect(tableChanges(mainXml(file))).toMatchObject([{ author: "Agent", missing: [] }]);
+    expect(await heldBy(file)).toBe("1 pending change (Agent 1)");
+    expect(tableProps(decided(file, "accept")).flat().join("")).not.toMatch(/w:val="single"/u);
+    expect(tableProps(decided(file, "reject"))).toEqual(before);
   });
 });
