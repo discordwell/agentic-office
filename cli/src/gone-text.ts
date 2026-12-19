@@ -25,8 +25,8 @@ export function telling(texts: Iterable<string>, kept: ReadonlySet<string>): str
   return [...out];
 }
 
-/** Each of `texts` a part of the saved package `file` holds, as `"text" in part`. */
-function heldIn(file: string, texts: readonly string[]): string[] {
+/** Each of `texts` a part of the saved package `file` but those of `own` holds, as `"text" in part`. */
+function heldIn(file: string, texts: readonly string[], own: ReadonlySet<string>): string[] {
   if (texts.length === 0) return [];
   const o = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, [
     "spreadsheet",
@@ -34,6 +34,7 @@ function heldIn(file: string, texts: readonly string[]): string[] {
   ]);
   if (!o.ok) return [];
   const parts = packageParts(o.doc).flatMap((p) => {
+    if (own.has(p.name)) return [];
     const x = partXml(o.doc, p.name);
     return x?.ok === true ? [{ name: p.name, text: x.xml.text }] : [];
   });
@@ -43,9 +44,17 @@ function heldIn(file: string, texts: readonly string[]): string[] {
   });
 }
 
-/** The receipt's line on what the save deleted (`what`: "the deleted sheet Costs") still in the saved file. */
-export function goneLine(what: string, file: string, texts: readonly string[]): string {
-  const held = heldIn(file, texts);
+/**
+ * The receipt's line on what the save deleted (`what`: "the deleted sheet Costs") still in the saved file; `own`, the
+ * parts whose words are what the saved file shows, which hold no leftover.
+ */
+export function goneLine(
+  what: string,
+  file: string,
+  texts: readonly string[],
+  own: ReadonlySet<string> = new Set(),
+): string {
+  const held = heldIn(file, texts, own);
   const named =
     held.length <= NAMED
       ? held.join("; ")
