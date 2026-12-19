@@ -225,7 +225,10 @@ async function saved(
     // The receipt and the new layout are the file read back in a turn of its own, never the draft the save made; the
     // pieces' widths and words before it name the words a box it made or narrowed leaves alone, and a line it wrote
     // longer than its siblings (lone-words.ts).
-    const was = beforeOf(Object.values(base.files));
+    const was = beforeOf(
+      Object.values(base.files),
+      new Set(diff.changes.flatMap((c) => c.anchors)),
+    );
     const read = await passOutcome({
       p,
       host,

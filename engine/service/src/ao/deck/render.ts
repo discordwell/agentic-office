@@ -22,6 +22,11 @@ export interface FolderPiece extends PieceView {
   readonly chartLook?: ChartLook;
   /** The ⚑ lines of words a box a save made or narrowed leaves alone on a line (lone-words.ts). */
   readonly loneWords?: readonly string[];
+  /**
+   * The words of its departures' ⚑ lines, its paragraphs' among them, that deleting puts back: those a save made on
+   * it (departs.ts). Any other departure is shown with no offer, and its line deleted asks for nothing.
+   */
+  readonly backs?: ReadonlySet<string>;
   readonly children: readonly FolderPiece[];
 }
 
@@ -69,8 +74,19 @@ export function ownWords(p: PieceView): string | null {
 export const wantsAlt = (p: PieceView): boolean =>
   ["pic", "graphicFrame", "grpSp"].includes(p.file.element) || p.alt !== null;
 
-/** A flag in the folder's words: the typed tools' own text, but where it names a tool, what the folder does instead. */
-export function flagLine(f: DeckFlag, pieces: ReadonlyMap<string, PieceView>): string {
+/** What a departure's ⚑ line ends with where deleting it puts its piece back. */
+export const PUT_BACK = "(delete this line to put it back)";
+const NO_BACKS: ReadonlySet<string> = new Set();
+
+/**
+ * A flag in the folder's words: the typed tools' own text, but where it names a tool, what the folder does instead; a
+ * departure in `backs` offers to be put back.
+ */
+export function flagLine(
+  f: DeckFlag,
+  pieces: ReadonlyMap<string, PieceView>,
+  backs: ReadonlySet<string> = NO_BACKS,
+): string {
   if (f.flag === "shrunk_small")
     return `⚑ shrunk to ${f.pct}%, so its smallest words are drawn at ${f.pt} pt: delete this line to draw it at full size`;
   if (f.flag === "bare_axis")
@@ -79,7 +95,10 @@ export function flagLine(f: DeckFlag, pieces: ReadonlyMap<string, PieceView>): s
     return `${aboveZero(f.starts)}: \`${AXIS_KEY}: 0 to auto\` under it starts it at zero`;
   if (f.flag === "wide_column")
     return `⚑ column ${f.column}${f.header === "" ? "" : ` ("${f.header}")`} is ${inch(f.w)} in wide for text ${inch(f.text)} in wide, the others about ${inch(f.others)} in`;
-  if (f.flag === "departs") return `${flagText(f, pieces, [])} (delete this line to put it back)`;
+  if (f.flag === "departs") {
+    const words = flagText(f, pieces, []);
+    return backs.has(words) ? `${words} ${PUT_BACK}` : words;
+  }
   if (f.flag === "past_place") return pastPlaceText(f, " on its line");
   if (f.flag === "title_break") {
     const even =
@@ -137,13 +156,14 @@ function paragraphLines(
   x: ParagraphView,
   depth: number,
   pieces: ReadonlyMap<string, PieceView>,
+  backs: ReadonlySet<string> = NO_BACKS,
 ): string[] {
   const at = depth + x.level - 1;
   const bullet = x.bullet === null ? "" : `${x.bullet} `;
   const anchor = x.anchor === null ? "" : `{${x.anchor}} `;
   return [
     `${pad(at)}${anchor}${bullet}${oneLine(x.text)}`,
-    ...x.flags.map((f) => `${pad(at + 1)}${flagLine(f, pieces)}`),
+    ...x.flags.map((f) => `${pad(at + 1)}${flagLine(f, pieces, backs)}`),
   ];
 }
 
@@ -207,12 +227,14 @@ export function pieceLines(
     ...(fit === null ? [] : [`${pad(depth + 1)}${fit}`]),
     ...p.flags
       .filter((f) => p.fit === null || (f.flag !== "overflows" && f.flag !== "may_overflow"))
-      .map((f) => `${pad(depth + 1)}${flagLine(f, pieces)}`),
+      .map((f) => `${pad(depth + 1)}${flagLine(f, pieces, p.backs)}`),
     ...(p.loneWords ?? []).map((l) => `${pad(depth + 1)}${l}`),
     ...(p.chart === null ? [] : chartLines(p.chart, depth + 1, p.chartLook ?? null)),
     ...(own
       ? []
-      : p.units.flatMap((u) => u.paragraphs.flatMap((x) => paragraphLines(x, depth + 1, pieces)))),
+      : p.units.flatMap((u) =>
+          u.paragraphs.flatMap((x) => paragraphLines(x, depth + 1, pieces, p.backs)),
+        )),
     ...rowLines(p, depth + 1),
     ...(wantsAlt(p) ? [`${pad(depth + 1)}alt: ${oneLine(p.alt ?? "")}`] : []),
     ...(title === null ? [] : [`${pad(depth + 1)}alt title: ${oneLine(title)}`]),

@@ -1,14 +1,15 @@
-// A piece's departures put back where its line's ⚑ lines were deleted. A table whose text is at one size of its own
-// carries that departure as one ⚑ on its line, and goes back as its text size, the size its class has: every run, end
-// mark and row together (deck.table), its columns' alignment left alone. Any other goes back as deck.style's match of
-// the piece. A table whose line also sets a new size in the same save takes that size, not its class's.
-import type { PieceNode } from "@agentic-office/service/ao/deck";
+// A piece's departures put back where its ⚑ lines that offer it were deleted (backs.ts). A
+// table whose text is at one size of its own carries that departure as one ⚑ on its line, and goes back as its text
+// size, the size its class has: every run, end mark and row together (deck.table), its columns' alignment left alone.
+// Any other goes back as deck.style's match of the piece. A table whose line also sets a new size in the same save
+// takes that size, not its class's.
+import { PUT_BACK, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, type At, type Change } from "./change.ts";
 import { TEXT_SIZE } from "./departs.ts";
 
-/** A ⚑ line that deleting puts its piece back: a departure from the deck's look or place, or a shrink. */
+/** A ⚑ line that deleting puts its piece back: a departure a save made (backs.ts), or a shrink. */
 const isUndoable = (flag: string): boolean =>
-  flag.endsWith("(delete this line to put it back)") || /^⚑ shrunk to \d+%/u.test(flag);
+  flag.endsWith(PUT_BACK) || /^⚑ shrunk to \d+%/u.test(flag);
 
 /** A table's own size departing from its class: `⚑ 14 pt; class table.body is 18 pt (…)`. */
 const TABLE_SIZE =
@@ -31,9 +32,11 @@ function tableSizeBack(base: PieceNode, flag: string): number | null {
 
 /** The changes that put back the departures whose ⚑ lines `now` deleted from `base`. */
 export function putBacks(at: At, t: Target, base: PieceNode, now: PieceNode): Change[] {
-  // A flag is its paragraph and its words: three paragraphs may carry the same words.
+  // A flag is its paragraph and its words, with or without the offer: three paragraphs may carry the same words, and a
+  // copied slide's lines may show a departure the copy's layout offers to put back.
+  const offer = ` ${PUT_BACK}`;
   const key = (f: { readonly paragraph: string | null; readonly text: string }): string =>
-    `${f.paragraph ?? ""}|${f.text}`;
+    `${f.paragraph ?? ""}|${f.text.endsWith(offer) ? f.text.slice(0, -offer.length) : f.text}`;
   const kept = new Set(now.flags.map(key));
   const undone = base.flags.filter((f) => isUndoable(f.text) && !kept.has(key(f)));
   const a = t.anchor;

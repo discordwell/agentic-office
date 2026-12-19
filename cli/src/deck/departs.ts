@@ -26,6 +26,7 @@ import {
   type FolderDeck,
   type FolderPiece,
 } from "@agentic-office/service/ao/deck";
+import { backsOf } from "./backs.ts";
 import { emptyBands } from "./bands.ts";
 import { colorFacts, type BehindCtx } from "./behind.ts";
 import { drawnFacts, slideFit } from "./drawn.ts";
@@ -291,10 +292,11 @@ export function withDepartures(
   const loneBy = new Map(
     pairs.flatMap(([v, m]) => (lone.has(m) ? [[v, lone.get(m)] as const] : [])),
   );
-  // The alt title, a chart's look and words left alone are ao's: the projection the typed tools read has no field for
-  // them, a FolderPiece has (render.ts).
+  // The alt title, a chart's look, words left alone and the departures a deleted line puts back are ao's: the
+  // projection the typed tools read has no field for them, a FolderPiece has (render.ts).
   const grown = (v: PieceView): FolderPiece => {
     const [title, look, lone] = [titles.get(v), looks.get(v), loneBy.get(v)];
+    const backs = backsOf(v, was);
     return {
       ...v,
       facts: [...withStyle(v.facts, styles.get(v)), ...(facts.get(v) ?? [])],
@@ -302,6 +304,7 @@ export function withDepartures(
       ...(title === undefined ? {} : { altTitle: title }),
       ...(look === undefined ? {} : { chartLook: look }),
       ...(lone === undefined ? {} : { loneWords: lone }),
+      ...(backs.size === 0 ? {} : { backs }),
     };
   };
   const deckLines = [

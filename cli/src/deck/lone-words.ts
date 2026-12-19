@@ -27,10 +27,17 @@ export interface Before {
   readonly lines: ReadonlyMap<string, readonly string[]>;
   /** Each cell's words as its row line wrote them, by the cell's anchor. */
   readonly cells: ReadonlyMap<string, string>;
+  /** The anchors the save's changed lines name. */
+  readonly changed: ReadonlySet<string>;
 }
 
-/** The pieces' widths, lines and cells before the save, from the folder's files then. */
-export function beforeOf(files: readonly string[]): Before {
+/**
+ * The pieces' widths, lines and cells before the save, from the folder's files then, and the anchors its changes name.
+ */
+export function beforeOf(
+  files: readonly string[],
+  changed: ReadonlySet<string> = new Set(),
+): Before {
   const widths = new Map<string, number>();
   const lines = new Map<string, string[]>();
   const cells = new Map<string, string>();
@@ -51,7 +58,7 @@ export function beforeOf(files: readonly string[]): Before {
         for (const m of raw.matchAll(CELL)) cells.set(m[1] ?? "", m[2] ?? "");
     }
   }
-  return { widths, lines, cells };
+  return { widths, lines, cells, changed };
 }
 
 /** A paragraph's lines as the fit laid them, or null where its counts do not cover its text. */

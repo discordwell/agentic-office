@@ -17,6 +17,7 @@ export { parseSlide, startsBlock } from "./parse.ts";
 export {
   cellText,
   oneLine,
+  PUT_BACK,
   slidePath,
   slideText,
   type FolderDeck,
