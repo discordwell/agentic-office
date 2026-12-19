@@ -147,8 +147,12 @@ function wordsBefore(
   const rest = line.slice(head.length);
   const words =
     bullet !== null && rest.startsWith(`${bullet} `) ? rest.slice(bullet.length + 1) : rest;
-  return plainOf(words.replace(/\*\*(.+?)\*\*/gu, "$1").replace(/\*(.+?)\*/gu, "$1"));
+  return unmarked(words);
 }
+
+/** Words as a line writes them, read plain: no bold or italic marks, the notation's signs as their characters. */
+const unmarked = (words: string): string =>
+  plainOf(words.replace(/\*\*(.+?)\*\*/gu, "$1").replace(/\*(.+?)\*/gu, "$1"));
 
 /** Paragraph i of `text` with its runs as one run of `words`, in its first run's look. */
 function withWords(text: TextBody, i: number, words: string): TextBody {
@@ -205,40 +209,51 @@ function longerLines(
   );
 }
 
+/** The lines a body's paragraphs take, all told. */
+const linesIn = (counts: readonly (readonly unknown[])[]): number =>
+  counts.reduce((n, c) => n + c.length, 0);
+
 /**
  * The ⚑ lines of a table's cells the save wrote anew that take more lines than one, where every other cell of the
- * column takes one; `cells` are the table's cell fits, `view` its rows with each cell's anchor.
+ * column takes one and the cell's words before the save, in the same cell, took one; `cells` are the table's cell
+ * fits.
  */
 function longerCells(
+  c: LineCtx,
+  p: PieceModel,
   cells: readonly BodyFit[],
-  view: PieceView["table"],
   before: Before,
 ): string[] {
-  const lines = new Map(
-    cells.flatMap((b) =>
-      b.cell === undefined
-        ? []
-        : [
-            [
-              `${b.cell[0]},${b.cell[1]}`,
-              b.layout.counts.reduce((n, c) => n + c.length, 0),
-            ] as const,
-          ],
-    ),
+  const fits = new Map(
+    cells.flatMap((b) => (b.cell === undefined ? [] : [[b.cell.join(), b] as const])),
   );
+  /** Whether the cell's words before the save took more than one line where it is now. */
+  const wrapped = (anchor: string, r: number, k: number): boolean => {
+    const old = before.cells.get(anchor);
+    const body = p.table?.rows[r]?.cells[k]?.text;
+    const fit = fits.get(`${r},${k}`);
+    if (old === undefined || old.includes(" ¶ ") || body == null || fit === undefined) return false;
+    const at = { piece: c.path, cell: [r, k] as const };
+    const words = withWords(body, 0, unmarked(old));
+    const laid = layoutBody(words, fit.box, c.deck, c.slide, at, packMetrics());
+    return linesIn(laid.counts) > 1;
+  };
   const out: string[] = [];
-  const rows = view ?? [];
-  for (let c = 0; c < (rows[0]?.length ?? 0); c++) {
+  const rows = c.view.table ?? [];
+  for (let k = 0; k < (rows[0]?.length ?? 0); k++) {
     const column = rows.flatMap((row, r) => {
-      const cell = row[c];
-      return cell === undefined ? [] : [{ ...cell, n: lines.get(`${r},${c}`) ?? 1 }];
+      const cell = row[k];
+      const fit = fits.get(`${r},${k}`);
+      const n = fit === undefined ? 1 : linesIn(fit.layout.counts);
+      return cell === undefined ? [] : [{ ...cell, r, n }];
     });
     if (column.length < 2) continue;
     for (const x of column)
       if (
         x.n > 1 &&
         before.cells.get(x.anchor) !== cellText(x.text) &&
-        column.every((y) => y === x || y.n <= 1)
+        column.every((y) => y === x || y.n <= 1) &&
+        !wrapped(x.anchor, x.r, k)
       )
         out.push(
           `⚑ ${LONGER(`cell {${x.anchor}} "${cellText(x.text)}"`, x.n, "cell of its column")}`,
@@ -293,7 +308,12 @@ export function loneOf(
                     before.lines.get(view.anchor) ?? null,
                   )),
             ]),
-        ...longerCells(cells.get(path.join(".")) ?? [], view.table, before),
+        ...longerCells(
+          { deck, slide: sf.slide, path, view },
+          p,
+          cells.get(path.join(".")) ?? [],
+          before,
+        ),
       ];
       if (lines.length > 0) out.set(p, lines);
     }
