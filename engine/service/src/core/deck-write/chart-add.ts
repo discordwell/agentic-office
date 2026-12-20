@@ -1,9 +1,10 @@
 // add_chart: a new bar, column, line, pie or scatter chart on a slide, in an empty placeholder of the slide (which it
-// takes the place of, as PowerPoint puts a chart into a content placeholder) or at a box; with neither named, in the
-// largest part of its place no other piece's ink reaches that holds a chart's least size, refused where none does. Its
-// part comes from core/charts' new chart, in the theme's accents and body face; its workbook is the workbook core's
-// starter with the categories and series written by the cell writer. A text placeholder that is not a content one
-// gives only its box. Its number format, its labels and its title's unit follow chart-look.ts.
+// takes the place of, as PowerPoint puts a chart into a content placeholder) or at a box, where the slide's empty
+// content placeholder under the box goes; with neither named, in the largest part of its place no other piece's ink
+// reaches that holds a chart's least size, refused where none does. Its part comes from core/charts' new chart, in
+// the theme's accents and body face; its workbook is the workbook core's starter with the categories and series
+// written by the cell writer. A text placeholder that is not a content one gives only its box. Its number format, its
+// labels and its title's unit follow chart-look.ts.
 import type { RefusalReason } from "@agentic-office/contracts";
 import {
   columnLetters,
@@ -15,6 +16,7 @@ import {
 } from "@agentic-office/types";
 import { newChartXml, newRefs, NEW_SHEET, writtenBook, type BookCell } from "../charts/index.ts";
 import { prefixFor } from "../deck-refs/run-rels.ts";
+import { intersect } from "../fit/index.ts";
 import { nextPartName } from "../opc/edits.ts";
 import { DEFAULT_LIMITS, openPackage } from "../opc/index.ts";
 import { masterOf } from "../pml/index.ts";
@@ -73,6 +75,8 @@ interface Place {
   readonly box: Box;
   /** The placeholder it takes the place of, with its index on the slide; -1 for the layout's, which the slide lacks. */
   readonly ph: { readonly i: number; readonly type: string; readonly idx: number } | null;
+  /** The index of the slide's empty content placeholder a box sent lies over, which goes; null for none. */
+  readonly under: number | null;
 }
 
 /**
@@ -104,8 +108,16 @@ function placeOf(w: DeckWork, slide: SlideUnit, op: AddOp): Place | RefusalReaso
     return {
       box: pick.p.box,
       ph: { i: pick.i, type: pick.p.placeholder.type, idx: pick.p.placeholder.idx },
+      under: null,
     };
-  if (op.box !== null) return { box: op.box, ph: null };
+  if (op.box !== null) {
+    // A box sent over the slide's empty content placeholder is kept, and the placeholder goes, as a table's does.
+    const box = op.box;
+    const under = empties.find(
+      (x) => CONTENT.has(x.p.placeholder?.type ?? "") && intersect(box, x.p.box) !== null,
+    );
+    return { box, ph: null, under: under?.i ?? null };
+  }
   // A content placeholder of the layout that the slide no longer holds (its piece was deleted) is where it has room.
   const layout = w.state.deck.masters
     .flatMap((m) => m.layouts)
@@ -117,7 +129,7 @@ function placeOf(w: DeckWork, slide: SlideUnit, op: AddOp): Place | RefusalReaso
     free?.box ??
     masterOf(w.state.deck, slide.slide)?.placeholders.find((p) => p.type === "body")?.box;
   if (free !== undefined && room != null)
-    return { box: room, ph: { i: -1, type: free.type, idx: free.idx } };
+    return { box: room, ph: { i: -1, type: free.type, idx: free.idx }, under: null };
   const s = w.state.deck.size;
   return {
     box: {
@@ -127,6 +139,7 @@ function placeOf(w: DeckWork, slide: SlideUnit, op: AddOp): Place | RefusalReaso
       h: Math.round(s.cy * 0.62) as Emu,
     },
     ph: null,
+    under: null,
   };
 }
 
@@ -140,7 +153,8 @@ const MIN_CHART_W = MIN_CHART;
  * the refusal, named by the largest part, when none does.
  */
 function clearPlace(w: DeckWork, slide: SlideUnit, p: Place, index: number): Place | RefusalReason {
-  const taken = p.ph === null || p.ph.i < 0 ? null : { path: [p.ph.i] };
+  const i = p.ph === null || p.ph.i < 0 ? p.under : p.ph.i;
+  const taken = i === null ? null : { path: [i] };
   const parts = freeParts(w, { slide, box: p.box, placeholder: taken }, CLEAR);
   if (parts[0] === p.box) return p;
   const box = parts.find((b) => b.w >= MIN_CHART_W && b.h >= MIN_CHART);
@@ -321,8 +335,9 @@ export function planAddChart(
   const xml = frameXml(w, part, place, { id: shapeId, rid, alt });
   if (xml === null)
     return { code: "core_fault", guard: "post_write_check", id: `prefixes of ${part}` };
-  if (place.ph !== null && place.ph.i >= 0) {
-    const a = w.bound.anchorOf(slide.slide.key, "piece", [place.ph.i]);
+  const clears = place.ph !== null && place.ph.i >= 0 ? place.ph.i : place.under;
+  if (clears !== null) {
+    const a = w.bound.anchorOf(slide.slide.key, "piece", [clears]);
     const ph = a === null ? null : unitAt(w.bound, a);
     if (ph?.ok === true && ph.value.kind === "piece") {
       const gone = deletePiece(w, ph.value, index, id);
