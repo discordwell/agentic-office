@@ -86,8 +86,8 @@ it("offers no put back to the class's colour of words that were white before the
   expect((await ao("open", file)).exit).toBe(0);
   const path = slidePath(file, 4);
   const opened = readFileSync(path, "utf8");
-  expect(opened).toMatch(/ words FFFFFF on 1F5C8A: 4\.7 crates$/mu);
-  writeFileSync(path, opened.replace(/ words FFFFFF on 1F5C8A: 4\.7/u, " words lt1 on accent1: 4.7"));
+  expect(opened).toMatch(/ words FFFFFF on accent1: 4\.7 crates$/mu);
+  writeFileSync(path, opened.replace(/ words FFFFFF on accent1: 4\.7/u, " words lt1 on accent1: 4.7"));
   expect((await ao("save", file)).exit).toBeLessThanOrEqual(1);
   const set = readFileSync(path, "utf8");
   const flags = set.split("\n").filter((l) => l.trim().startsWith("⚑ colour"));
@@ -98,5 +98,5 @@ it("offers no put back to the class's colour of words that were white before the
   writeFileSync(path, set.split("\n").filter((l) => !l.trim().startsWith("⚑ colour")).join("\n"));
   const s = await ao("save", file);
   expect(s.text).not.toContain("put back");
-  expect(readFileSync(path, "utf8")).toMatch(/ words FFFFFF (?:\(lt1\) )?on 1F5C8A[^:]*: 4\.7 crates$/mu);
+  expect(readFileSync(path, "utf8")).toMatch(/ words lt1 on accent1[^:]*: 4\.7 crates$/mu);
 });
