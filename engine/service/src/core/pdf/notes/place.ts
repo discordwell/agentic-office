@@ -42,7 +42,8 @@ const TIGHT = 1 / 12;
  * marks; "reply", next to the note a reply answers (reply.ts); "inside", a printed note written in a place the page
  * prints for an answer (inside.ts); "in_box", a printed note inside the black box it labels (printed-place.ts);
  * "in_room", a printed note inside the room of ruled lines that holds what it marks (printed-room.ts); "highlight" and
- * "underline", the quoted words themselves marked, the note's text on that mark.
+ * "underline", the quoted words themselves marked, the note's text on that mark; "end", over the end of a field's own
+ * box that its value leaves empty (field-end.ts).
  */
 export type MarkWhere =
   | "words"
@@ -55,6 +56,7 @@ export type MarkWhere =
   | "inside"
   | "in_box"
   | "in_room"
+  | "end"
   | NoteMark;
 export interface MarkPlace {
   readonly page: PageModel;

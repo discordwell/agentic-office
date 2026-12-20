@@ -14,7 +14,7 @@ import type { AnswerBuilt } from "../../core/pdf/answer/write.ts";
 import { storedOf, storedText } from "../../core/pdf/fill/index.ts";
 import { forbiddenFor } from "../../core/pdf/fill/plan.ts";
 import { BESIDE, inkSaid, noteChanges, type MarkSaid } from "../../core/pdf/notes/index.ts";
-import { shownValue } from "../../core/pdf/projection/index.ts";
+import { shownValue, viewName } from "../../core/pdf/projection/index.ts";
 import type { PageStamp, PdfModel } from "../../core/pdf/read/index.ts";
 import type { StampCheck } from "../../core/pdf/stamp/write.ts";
 import { pageOf, pdfApplied, sharedFields, shownFields } from "./receipt.ts";
@@ -60,7 +60,9 @@ function annotationsOf(
     const made =
       facts.noted.find((n) => n.ref === c.ref) ?? facts.moved.find((n) => n.ref === c.ref);
     const replies = now.notes.find((n) => n.ref === c.ref)?.replyTo ?? null;
-    const placed = made === undefined ? null : placeWords(made, c.kind === "free_text");
+    const near = now.form?.fields.find((f) => f.anchor === made?.beside);
+    const beside = near === undefined ? null : `{${near.anchor}} ${viewName(near, arm)}`;
+    const placed = made === undefined ? null : placeWords(made, c.kind === "free_text", beside);
     const inked = c.inked === undefined ? null : inkSaid(c.inked);
     const place = [inked, placed].filter((x) => x !== null).join("; ") || null;
     const kept = made?.where === "inside" ? typed : "";
@@ -157,8 +159,8 @@ const INCH = 72;
  * line it sits by. A printed note beside what it is about says so; an icon there says nothing. A receipt silent
  * about a box that covers part of what it notes lets a reply call the note beside it.
  */
-function placeWords(made: MarkSaid, printed: boolean): string | null {
-  const said = placeSaid(made, printed);
+function placeWords(made: MarkSaid, printed: boolean, beside: string | null): string | null {
+  const said = placeSaid(made, printed, beside);
   const flags = printed ? [runsPast(made), farOutside(made)].filter((f) => f !== null) : [];
   return flags.length === 0 ? said : `${said ?? "its box is beside it"}; ${flags.join("; ")}`;
 }
@@ -187,9 +189,10 @@ function runsPast(made: MarkSaid): string | null {
   return `⚑ it runs past its row beside ${n === 1 ? "the next" : `the next ${n}`}, which a reader may take it to be about: shorten its text${most} so it keeps to its row, or say it at a line with room beside it`;
 }
 
-function placeSaid(made: MarkSaid, printed: boolean): string | null {
+/** `beside`: the other field, `{anchor} name`, an icon on a field sits nearer than its own (MarkSaid's beside). */
+function placeSaid(made: MarkSaid, printed: boolean, beside: string | null): string | null {
   const where =
-    made.printed === null ? whereWords(made, printed) : printedWords(made, made.printed);
+    made.printed === null ? whereWords(made, printed, beside) : printedWords(made, made.printed);
   const by = made.clear === null || made.clear === "" ? "another note" : `a note by ${made.clear}`;
   const clear =
     made.clear === null ? null : `${by} is at that place, so its icon sits clear of that note's`;
@@ -244,11 +247,13 @@ function levelWords(made: MarkSaid): string {
   return `, level with "${l.row}"${reach}`;
 }
 
-function whereWords(made: MarkSaid, printed: boolean): string | null {
+function whereWords(made: MarkSaid, printed: boolean, beside: string | null): string | null {
   const mark = printed ? "its box" : "its icon";
   const away = `${(made.gap / INCH).toFixed(1)} in away`;
   const list = made.touches.join(", ").replace(/, ([^,]*)$/u, " and $1");
   const covers = made.touches.length === 0 ? "" : `, and covers ${list}`;
+  if (beside !== null)
+    return `${mark} is beside ${beside}, the nearest free place: a reader may take it for that field${covers}`;
   const level = printed ? levelWords(made) : "";
   // The row a printed box is level with is named after the distance, so the place says only where it is.
   const where = {
@@ -274,6 +279,8 @@ function whereWords(made: MarkSaid, printed: boolean): string | null {
       return `${mark} is inside the black box it labels`;
     case "in_room":
       return `${mark} is inside the box of ruled lines that holds it`;
+    case "end":
+      return `${mark} is over the empty end of its box${covers}`;
     case "over":
       return `the page has no free space for ${mark}: it covers part of the page at its left edge${covers}`;
     case "inside":

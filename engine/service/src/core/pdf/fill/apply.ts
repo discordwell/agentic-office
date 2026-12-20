@@ -279,8 +279,8 @@ export function fillPdf(
   const more: MoreChanges | null =
     notes.all.length === 0
       ? null
-      : (k) => {
-          const r = buildNotes(cx.base.doc, cx.base.model, notes.all, k);
+      : (k, drawn) => {
+          const r = buildNotes(cx.base.doc, cx.base.model, notes.all, k, drawn);
           if (typeof r === "string") return r;
           if ("unplaced" in r) {
             unplaced = r.unplaced;

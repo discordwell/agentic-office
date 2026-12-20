@@ -10,6 +10,7 @@
 // field's value.
 import type { PdfEffect } from "@agentic-office/contracts";
 import type { NoteInk, NoteMark, ObjRef, OpId, PageKey, PdfBox, Rect } from "@agentic-office/types";
+import type { FieldsDrawn } from "../fill/build.ts";
 import {
   arrayOf,
   dictOf,
@@ -455,6 +456,7 @@ export function buildNotes(
   model: PdfModel,
   steps: readonly NoteStep[],
   k: number,
+  drawn: FieldsDrawn = new Map(),
 ): NotesBuilt | Unplaced | string {
   const taken = changedOrRemoved(doc, model, steps);
   if (typeof taken === "string") return taken;
@@ -478,7 +480,7 @@ export function buildNotes(
   const gone = new Set([...removed, ...edited.map((e) => e.ref)]);
   const plan = printedPlan(doc, shown, targets, edited, gone);
   if ("unplaced" in plan) return plan;
-  const placed = placeAll(doc, shown, targets, removed, plan.added);
+  const placed = placeAll(doc, shown, targets, removed, plan.added, drawn);
   const held = new Map<PageKey, Rect[]>();
   const hold = (key: PageKey, box: Rect): void => {
     held.set(key, [...(held.get(key) ?? []), box]);

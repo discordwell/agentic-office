@@ -10,10 +10,12 @@ import type {
   Rect,
   TurnStamp,
 } from "@agentic-office/types";
-import type { PdfEffect } from "@agentic-office/contracts";
+import type { FieldModel, PdfEffect } from "@agentic-office/contracts";
 import { union } from "../answer/read.ts";
+import type { FieldsDrawn } from "../fill/build.ts";
 import { dictOf, refOf, type ObjectDoc } from "../objects/index.ts";
 import type { PageModel, PagePlace, PdfModel } from "../read/index.ts";
+import { atField, atFieldEnd, besideOther } from "./field-end.ts";
 import { insideLayout, type InsideLayout } from "./inside.ts";
 import { levelOf, quoted } from "./level.ts";
 import {
@@ -68,7 +70,16 @@ function replyTarget(model: PdfModel, to: AnchorId): Target | null {
   const page = model.pages.find((p) => p.key === parent?.page);
   if (parent === undefined || page === undefined) return null;
   const box = answeredBox(parent.kind, parent.rect);
-  return { page, target: box, words: [], about: [box], after: false, place: null, box: false };
+  return {
+    page,
+    target: box,
+    words: [],
+    about: [box],
+    after: false,
+    place: null,
+    box: false,
+    field: null,
+  };
 }
 
 /**
@@ -77,12 +88,13 @@ function replyTarget(model: PdfModel, to: AnchorId): Target | null {
  */
 function targetOf(model: PdfModel, n: AddStep["note"]): Target | null {
   const on = n.on;
-  const plain = { words: [], after: false, place: null, box: false } as const;
+  const plain = { words: [], after: false, place: null, box: false, field: null } as const;
   if ("field" in on) {
-    const w = model.form?.fields.find((x) => x.anchor === on.field)?.widgets[0];
+    const field = model.form?.fields.find((x) => x.anchor === on.field);
+    const w = field?.widgets[0];
     const page = model.pages.find((p) => p.key === w?.page);
-    if (w === undefined || page === undefined) return null;
-    return { ...plain, page, target: w.rect, about: [w.rect] };
+    if (field === undefined || w === undefined || page === undefined) return null;
+    return { ...plain, page, target: w.rect, about: [w.rect], field };
   }
   const page = model.pages.find((p) => p.key === on.page);
   if (page === undefined) return null;
@@ -141,6 +153,8 @@ export interface MarkSaid {
   readonly clear: string | null;
   /** A printed note written inside a place the page prints for an answer: the place's kind, size and lines. */
   readonly inside: InsideSaid | null;
+  /** The other field a note's icon on a field sits nearer than its own, where its box has no end free (field-end.ts). */
+  readonly beside: AnchorId | null;
   /** A printed box's row level with its first line of text, and the other rows it reaches beside (level.ts). */
   readonly level: {
     readonly row: string | null;
@@ -183,6 +197,8 @@ export interface Target {
   readonly place: PagePlace | null;
   /** It is a black box, which a printed note labels and may go inside. */
   readonly box: boolean;
+  /** The field it is about. */
+  readonly field: FieldModel | null;
 }
 
 /** Where one added note goes: what it is about, its mark's place, and a printed note's layout beside or inside. */
@@ -197,6 +213,8 @@ export interface Placed {
   readonly outside: boolean;
   /** MarkSaid's clear. */
   readonly clear: string | null;
+  /** MarkSaid's beside. */
+  readonly beside: AnchorId | null;
 }
 
 /**
@@ -232,6 +250,7 @@ function placeOne(
   t: Target,
   printed: PrintPlace | undefined,
   taken: Rect[],
+  drawn: FieldsDrawn,
 ): Placed {
   const none = {
     laid: null,
@@ -241,6 +260,7 @@ function placeOne(
     held: false,
     outside: false,
     clear: null,
+    beside: null,
   } as const;
   if (s.note.op === "reply") {
     const p = replyMark(model, t.page, t.target, taken);
@@ -287,8 +307,16 @@ function placeOne(
     nearMark(model, t.page, t.target, icon, avoid, NEAR, true)?.place ??
     near[0]?.c ??
     placeMark(model, t.page, t.target, icon, avoid);
-  taken.push(p.box);
-  return { ...none, t, place: p, clear: noteThere(model, t) };
+  // On a field, a place that is not beside it gives way to the empty end of its own box (field-end.ts).
+  const f = t.field;
+  const end =
+    f === null || atField(model, t.page, f, p.box)
+      ? null
+      : atFieldEnd(doc, model, t.page, f, drawn.get(f.anchor), avoid);
+  const chosen = end ?? p;
+  taken.push(chosen.box);
+  const beside = f === null || end !== null ? null : besideOther(model, t.page, f, p.box);
+  return { ...none, t, place: chosen, clear: noteThere(model, t), beside };
 }
 
 const overlaps = (a: Rect, b: Rect): boolean =>
@@ -338,6 +366,7 @@ export const saidOf = (p: Placed): MarkSaid => ({
   touches: p.touches,
   after: p.t.after,
   clear: p.clear,
+  beside: p.beside,
   inside:
     p.inside === null || p.t.place === null
       ? null
@@ -376,6 +405,7 @@ export function movedSaid(
     after: false,
     place: null,
     box: false,
+    field: null,
   };
   const p: Placed = {
     t,
@@ -387,6 +417,7 @@ export function movedSaid(
     held: placed.held,
     outside: placed.outside,
     clear: null,
+    beside: null,
   };
   return saidOf({ ...p, touches: touchesOf(model, p, []) });
 }
@@ -430,6 +461,7 @@ export function placeAll(
   targets: readonly Targeted[],
   removed: ReadonlySet<ObjRef>,
   printed: ReadonlyMap<OpId, PrintPlace>,
+  drawn: FieldsDrawn,
 ): Map<OpId, Placed> {
   const others = { ...model, notes: model.notes.filter((n) => !removed.has(n.ref)) };
   const taken = new Map<PageKey, Rect[]>();
@@ -441,7 +473,7 @@ export function placeAll(
   for (const { s, t } of targets) {
     const own = taken.get(t.page.key) ?? [];
     taken.set(t.page.key, own);
-    out.set(s.op, placeOne(doc, others, s, t, printed.get(s.op), own));
+    out.set(s.op, placeOne(doc, others, s, t, printed.get(s.op), own, drawn));
   }
   // What each mark covers, against every other mark of its page: the receipt says it in words.
   for (const [op, p] of out) {
@@ -449,7 +481,11 @@ export function placeAll(
     // A note inside its place sits within the lines that draw the place, and marked words are the mark, by design.
     const designed =
       p.inside !== null || p.place.where === "highlight" || p.place.where === "underline";
-    out.set(op, { ...p, touches: designed ? [] : touchesOf(others, p, rest) });
+    // An icon over its field's empty end covers that box by design.
+    const touches = touchesOf(others, p, rest).filter(
+      (x) => p.place.where !== "end" || x !== "what it is about",
+    );
+    out.set(op, { ...p, touches: designed ? [] : touches });
   }
   return out;
 }

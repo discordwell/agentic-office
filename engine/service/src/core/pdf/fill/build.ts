@@ -11,7 +11,13 @@
 // (own-looks.ts). Nothing else: no /MK, other flags, /Info or XMP. Strings are ASCII bytes when every character is
 // ASCII, else UTF-16BE with a byte order mark; a chosen option is in the bytes its /Opt entry holds (form/fields.ts
 // optionBytes).
-import type { ChangeWhy, PdfApplied, PdfEffect, WidgetModel } from "@agentic-office/contracts";
+import type {
+  ChangeWhy,
+  FieldModel,
+  PdfApplied,
+  PdfEffect,
+  WidgetModel,
+} from "@agentic-office/contracts";
 import type { AnchorId, ObjRef } from "@agentic-office/types";
 import { optionBytes } from "../form/fields.ts";
 import { daBytes, onStatesOf } from "../form/widgets.ts";
@@ -31,7 +37,7 @@ import {
   type PdfValue,
 } from "../objects/index.ts";
 import { at, catalogOf, terminalFields, type PdfModel } from "../read/index.ts";
-import { appearance, withNormal, wrapping } from "./appearance.ts";
+import { appearance, withNormal, wrapping, type Drawing } from "./appearance.ts";
 import { AS_IS, drawnAs, fitOf, printedBeside, type Fit } from "./fit.ts";
 import { drawFont } from "./fonts.ts";
 import { pdfkitOver, startsLower } from "./layout.ts";
@@ -357,9 +363,22 @@ function effectOf(base: FillBase, plan: FillPlan, changes: readonly ObjectChange
   };
 }
 
-/** Changes another part of the turn adds after the fill's, given how many new objects the fill's make. */
+/** A text field as the update draws it: its first widget in its grown box at its drawn size, and what it draws. */
+export interface FieldDrawn {
+  readonly field: FieldModel;
+  readonly widget: WidgetModel;
+  readonly drawing: Drawing;
+}
+/** Each field the update draws, by anchor. */
+export type FieldsDrawn = ReadonlyMap<AnchorId, FieldDrawn>;
+
+/**
+ * Changes another part of the turn adds after the fill's, given how many new objects the fill's make and each field
+ * the fill draws, by anchor.
+ */
 export type MoreChanges = (
   newObjects: number,
+  drawn: FieldsDrawn,
 ) => { readonly changes: readonly ObjectChange[]; readonly notes: PdfEffect["notes"] } | string;
 
 /** The turn's update on its base, or why it cannot be written. */
@@ -389,12 +408,18 @@ export function buildUpdate(
     overRules: new Set(),
     looks: new Set(),
   };
+  const shown = new Map<AnchorId, FieldDrawn>();
   for (const w of plan.writes.values()) {
     valueEdits(doc, edits, w);
     stateEdits(doc, edits, w, widgets.get(w.field.ref) ?? [], drawn.changes);
     const may = { may: mayWrap, flags: flags.get(w.field.ref) ?? 0 };
     const fit = fitEdits(doc, base.model, edits, drawn, w, may);
     drawEdits(doc, edits, w, uses, drawn, fit, base.model);
+    const first = w.field.widgets[0];
+    if (w.drawing !== null && first !== undefined) {
+      const field = fit.wraps ? wrapping(w.field) : w.field;
+      shown.set(w.field.anchor, { field, widget: drawnAs(first, fit), drawing: w.drawing });
+    }
   }
   const datasets = splicedDatasets(doc, plan.x, plan.nodes);
   if (datasets !== null && "failed" in datasets)
@@ -415,7 +440,10 @@ export function buildUpdate(
   const fresh = written.filter((c) => c.ref === "new").length;
   const viewers = { may: mayWrap, drawn: drawn.looks, fresh };
   const own = [...written, ...forDrawingViewers(doc, plan, base.model.form, viewers)];
-  const extra = more?.(own.filter((c) => c.ref === "new").length) ?? { changes: [], notes: [] };
+  const extra = more?.(own.filter((c) => c.ref === "new").length, shown) ?? {
+    changes: [],
+    notes: [],
+  };
   if (typeof extra === "string")
     return refused({ code: "core_fault", guard: "post_write_check", id: `notes: ${extra}` });
   const changes = [...own, ...extra.changes];
