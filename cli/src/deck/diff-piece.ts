@@ -3,6 +3,7 @@
 import { plainOf, wordEdit, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { TEXT_SIZE } from "./departs.ts";
+import { unwrittenFacts } from "./unwritten-facts.ts";
 import { headTitle } from "./chart-head.ts";
 import { chartChanges } from "./diff-chart.ts";
 import { cellColourChanges, movesOf } from "./diff-cells.ts";
@@ -185,8 +186,8 @@ function boxMove(
 /**
  * A piece line's facts from its departures (departs.ts): a new `text N pt` sets the piece's text size, a table's
  * `cell fills` and `cell text` its cells' colours (diff-cells.ts), and a new `words X on Y` or `fill X` its own
- * colours (diff-colours.ts). A fact the folder shows only is read as nothing: a line copied from another piece carries
- * that piece's. A table's `widths` and w go after its columns change (pieceChanges, diff-table-box.ts).
+ * colours (diff-colours.ts). A fact the folder shows only is named where the line gains it (unwritten-facts.ts). A
+ * table's `widths` and w go after its columns change (pieceChanges, diff-table-box.ts).
  */
 function factChanges(
   c: PieceCtx,
@@ -197,6 +198,7 @@ function factChanges(
   problems: Problem[],
 ): Change[] {
   const target = { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide };
+  problems.push(...unwrittenFacts(a, at, base, now));
   return [
     ...sizeChange(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual }, problems),

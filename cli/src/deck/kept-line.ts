@@ -44,8 +44,8 @@ const EDITABLE: readonly (readonly [string, RegExp])[] = [
   ["fill", /^fill \S+$/u],
   ["header", /\bno header row marked\b/u],
 ];
-const NEAR = /^words (?:drawn|over|under) /u;
-const kindOf = (fact: string): string | null =>
+export const NEAR: RegExp = /^words (?:drawn|over|under) /u;
+export const kindOf = (fact: string): string | null =>
   NEAR.test(fact) ? null : (EDITABLE.find(([, re]) => re.test(fact))?.[0] ?? null);
 const factOf = (p: Parts, kind: string): string | undefined =>
   p.facts.find((f) => kindOf(f) === kind);
