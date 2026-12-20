@@ -1,11 +1,13 @@
-// The cells an add_row or add_column op makes, each its text in a look copied whole: the cell's it is put beside, the
-// cell's its `like` names, of the same table (one a batch's earlier op deleted too) or of another table of the deck (a
-// row moved here keeps its cells' looks), or, for a null there, the plain look, the cell beside's with no fill and no
-// words' colour of its own, which the table's style then gives.
+// The cells an add_row or add_column op makes, each its text in a look copied whole, at the size that look states (on
+// its runs and its end mark, as PowerPoint writes a table's cells, so an empty one keeps it): the cell's it is put
+// beside, the cell's its `like` names, of the same table (one a batch's earlier op deleted too) or of another table of
+// the deck (a row moved here keeps its cells' looks), or, for a null there, the plain look, the cell beside's with no
+// fill and no words' colour of its own, which the table's style then gives.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, TableOp } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { A, R } from "../../pml/xml.ts";
+import { attrOf } from "../el.ts";
 import { unitAt } from "../units.ts";
 import type { DeckWork } from "../work.ts";
 import { cellXml } from "./cells.ts";
@@ -65,6 +67,20 @@ function lookOf(
 }
 
 /**
+ * The text size a cell's look states, in points: its paragraph's end mark's, else its first run's; null for none. A new
+ * cell takes it on its runs and its end mark, so words a later save types into an empty one take it too.
+ */
+function sizeOf(look: CellLook | null): number | null {
+  const p = look?.para;
+  if (p == null) return null;
+  const run = p.items.find((x) => x.kind === "run");
+  const sz =
+    (p.end === null ? undefined : attrOf(p.end, "sz")) ??
+    (run?.kind === "run" && run.rPr !== null ? attrOf(run.rPr, "sz") : undefined);
+  return sz === undefined ? null : Number(sz) / 100;
+}
+
+/**
  * The new cells of op `index` (`id`) in the grid `g`, whose rows the batch read as `read`, the k-th put beside
  * `beside[k]`, in DrawingML prefix `a`.
  */
@@ -82,7 +98,7 @@ export function newCells(
   for (const [k, text] of op.cells.entries()) {
     const look = lookOf(w, rows, op.like?.[k], beside[k], { a, path: `ops[${at.index}].like[${k}]` });
     if (look !== null && "code" in look) return look;
-    const spec = { text, look, right: false, sizePt: null };
+    const spec = { text, look, right: false, sizePt: sizeOf(look) };
     const x = cellXml(w, a, spec, at.index, `ops[${at.index}].${field}[${k}]`);
     if ("code" in x) return x;
     out.push({
