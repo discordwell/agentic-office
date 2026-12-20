@@ -32,3 +32,21 @@ it("names in each page file's head the section and page number the page prints",
     NUMBERS.map((n, k) => `# Page ${k + 1} of 3 of Lockgates.pdf, printed "${n}", read only`),
   );
 });
+
+it("names both numbers of a sheet that prints two pages side by side", async () => {
+  const half = (x: number, words: string, n: string): string =>
+    [
+      `0 g BT /F1 11 Tf ${x} 700 Td (${words}) Tj ET`,
+      `0 g BT /F1 11 Tf ${x} 684 Td (The lock is swept each Friday.) Tj ET`,
+      `0 g BT /F1 9 Tf ${x + 100} 40 Td (${n}) Tj ET`,
+    ].join("\n");
+  const file = written(
+    "Lockgates sheet.pdf",
+    pages([
+      [half(40, "The keeper opens gate 4.", "4"), half(340, "Gate 13 stays shut.", "13")].join("\n"),
+    ]),
+  );
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  const head = readFileSync(join(`${file}.ao`, "pages", "01.md"), "utf8").split("\n")[0];
+  expect(head).toBe('# Page 1 of 1 of Lockgates sheet.pdf, printed "4" and "13", read only');
+});

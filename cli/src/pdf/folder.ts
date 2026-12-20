@@ -85,10 +85,17 @@ const pageFile = (page: number, of: number): string =>
  * covers marked where they stand; after the head, each black box the page's own content draws.
  */
 function pageText(name: string, page: PdfProjection["pages"][number], of: number): string {
-  // A page with no label of the file's is named by the number it prints, where its text has one.
-  const printed = page.blocks.find((b) => b.kind === "page_number")?.text;
+  // A page with no label of the file's is named by the number it prints, where its text has one; a sheet that prints
+  // two pages side by side is named by each of theirs.
+  const printed = [
+    ...new Set(page.blocks.flatMap((b) => (b.kind === "page_number" ? [`"${b.text}"`] : []))),
+  ];
   const named =
-    page.label !== null ? ` (labelled ${page.label})` : printed === undefined ? "" : `, printed "${printed}"`;
+    page.label !== null
+      ? ` (labelled ${page.label})`
+      : printed.length === 0
+        ? ""
+        : `, printed ${printed.join(" and ")}`;
   const head = `# Page ${page.page} of ${of} of ${name}${named}, read only`;
   const boxes = page.boxes.map(
     (b) => `{${b.anchor}} (a black box drawn in the page's content, not a note: ${b.words})`,
