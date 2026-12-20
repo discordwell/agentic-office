@@ -5,21 +5,10 @@
 // cell with no properties before, and a row whose own change of height was pending included. A later direct save of
 // the same table leaves such a change of ao's whole, as it was, beside what the direct save writes. No lines takes the
 // cells' own lines off too, in the table's one change.
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { OpenDocument } from "@agentic-office/contracts";
-import {
-  decideRevisions,
-  DEFAULT_LIMITS,
-  mainDocumentPart,
-  mintInitialAnchors,
-  openPackage,
-  partXml,
-  revisionsOf,
-} from "@agentic-office/service/core";
 import { runAo } from "./cli.ts";
-import { copied, editBody, inserted, removeCopies } from "./testing/files.ts";
-import { tableChanges, tableProps } from "./testing/table-change.ts";
+import { editBody, inserted, removeCopies } from "./testing/files.ts";
+import { decided, heldBy, tableChanges, tableProps } from "./testing/table-change.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -89,33 +78,7 @@ function table(changed: boolean, rows: readonly Row[] = ROWS): string {
   return `${t("Dallowmere stock")}${body}${t("Counted at dusk.")}`;
 }
 
-/** The file's main part after accepting or rejecting the one pending change of its table, by its key. */
-function decided(file: string, choice: "accept" | "reject"): string {
-  const r = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
-  if (!r.ok) throw new Error(r.refusal.detail);
-  let k = 0;
-  const entropy = {
-    bytes: (n: number) => new Uint8Array(n).map((_, i) => (i === n - 1 ? ++k : 0)),
-  };
-  const state = { doc: r.doc, anchors: mintInitialAnchors(r.doc, entropy) };
-  const [change, ...more] = revisionsOf(r.doc).entries.filter((e) => e.kind === "table_format");
-  expect(change).toBeDefined();
-  expect(more).toEqual([]);
-  if (change === undefined) return "";
-  const d = decideRevisions(state, [change.key], choice);
-  if (!d.ok) throw new Error(`${choice}: ${d.shape}`);
-  const doc: OpenDocument = d.state.doc;
-  const read = partXml(doc, mainDocumentPart(doc));
-  return read?.ok === true ? read.xml.text : "";
-}
-
 const CHANGES = /<w:(?:tblPr|trPr|tcPr)Change\b/u;
-
-/** How many pending changes ao bring says the file holds, and whose, bringing a copy of the file itself. */
-async function heldBy(file: string): Promise<string> {
-  const said = await runAo(["bring", file, copied(file, "copy.docx")], {});
-  return /now holds (.*?) and/u.exec(said.text)?.[1] ?? said.text;
-}
 
 describe("a table's change of its own properties, in Word's form", () => {
   it("from Word is one pending change, its rows' and cells' decided with it", async () => {

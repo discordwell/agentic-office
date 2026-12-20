@@ -2,17 +2,30 @@
 // table's w:tblPr, and, as Word writes the change it counts, a w:trPrChange last in each row's w:trPr and a
 // w:tcPrChange last in each cell's w:tcPr, all of the table's author and date. A row or cell that is itself a pending
 // insertion goes with its insertion and needs none. Rows and cells are the table's own, through content controls and
-// custom XML, not those of a table in a cell.
+// custom XML, not those of a table in a cell. Also the file after its table's one change is decided, and how many
+// pending changes ao bring counts in it.
+import { readFileSync } from "node:fs";
+import { expect } from "vitest";
+import type { OpenDocument } from "@agentic-office/contracts";
 import {
   attr,
   child,
   children,
+  decideRevisions,
+  DEFAULT_LIMITS,
   elementRange,
+  mainDocumentPart,
+  mintInitialAnchors,
   nameElements,
+  openPackage,
+  partXml,
+  revisionsOf,
   tokenizeXml,
   TOKEN,
   type Named,
 } from "@agentic-office/service/core";
+import { runAo } from "../cli.ts";
+import { copied } from "./files.ts";
 
 export interface TableChange {
   readonly author: string;
@@ -86,8 +99,9 @@ export function tableChanges(xml: string): TableChange[] {
 }
 
 /**
- * Each table's own properties with no change in them, as markup: its w:tblPr's, then each row's w:trPr's and each of
- * its cells' w:tcPr's, "" where there is none, the rows and cells as tableChanges reads them.
+ * Each table's own properties with no change in them, as markup: its w:tblPr's, then each row's w:tblPrEx's where it
+ * has one, its w:trPr's and each of its cells' w:tcPr's, "" where there is none, the rows and cells as tableChanges
+ * reads them.
  */
 export function tableProps(xml: string): string[][] {
   const n = named(xml);
@@ -104,8 +118,35 @@ export function tableProps(xml: string): string[][] {
   return tablesOf(n).map((tbl) => [
     own(tbl, "w:tblPr"),
     ...through(n, tbl, "w:tr").flatMap((tr) => [
+      ...(child(n, tr, "w:tblPrEx") < 0 ? [] : [own(tr, "w:tblPrEx")]),
       own(tr, "w:trPr"),
       ...through(n, tr, "w:tc").map((tc) => own(tc, "w:tcPr")),
     ]),
   ]);
+}
+
+/** The file's main part after accepting or rejecting the one pending change of its table, by its key. */
+export function decided(file: string, choice: "accept" | "reject"): string {
+  const r = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  let k = 0;
+  const entropy = {
+    bytes: (n: number) => new Uint8Array(n).map((_, i) => (i === n - 1 ? ++k : 0)),
+  };
+  const state = { doc: r.doc, anchors: mintInitialAnchors(r.doc, entropy) };
+  const [change, ...more] = revisionsOf(r.doc).entries.filter((e) => e.kind === "table_format");
+  expect(change).toBeDefined();
+  expect(more).toEqual([]);
+  if (change === undefined) return "";
+  const d = decideRevisions(state, [change.key], choice);
+  if (!d.ok) throw new Error(`${choice}: ${d.shape}`);
+  const doc: OpenDocument = d.state.doc;
+  const read = partXml(doc, mainDocumentPart(doc));
+  return read?.ok === true ? read.xml.text : "";
+}
+
+/** How many pending changes ao bring says the file holds, and whose, bringing a copy of the file itself. */
+export async function heldBy(file: string): Promise<string> {
+  const said = await runAo(["bring", file, copied(file, "copy.docx")], {});
+  return /now holds (.*?) and/u.exec(said.text)?.[1] ?? said.text;
 }

@@ -1,7 +1,7 @@
 // set_table's `cells`: a cell's own fill (w:shd) and its place in a vertical merge (w:vMerge), each cell one change
 // of its w:tcPr, which Word records as a cell property change (w:tcPrChange, ECMA-376 17.13.5.38), as the column
 // widths' cells are (table-set-widths.ts). A cell already as asked is left as it is. It also takes off
-// the cells' own lines that `no lines` takes off with the table's (unlined).
+// the cells' and rows' own lines that `no lines` takes off with the table's (unlined).
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, CellSet, SetTable } from "@agentic-office/types";
 import { cellFill } from "../styles/index.ts";
@@ -102,16 +102,23 @@ function nextProps(n: Named, c: WCell, ask: CellSet): string | null {
     .join("");
 }
 
-/** Whether a w:tcBorders draws a line on any side. */
+/** Whether a w:tcBorders or w:tblBorders draws a line on any side. */
 const draws = (n: Named, borders: number): boolean =>
   children(n, borders).some((s) => !["nil", "none"].includes(attr(n, s, "w", "val") ?? "nil"));
 
+/** What `no lines` writes beside the table's own borders, and the elements written, for the pending-change check. */
+export interface Unlined extends CellsPlan {
+  /** Each row (w:tr) whose table property exceptions draw lines, with its w:tblPrEx's new children. */
+  readonly rows: readonly { readonly row: number; readonly tblPrEx: string }[];
+}
+
 /**
- * `no lines` on a table whose cells draw lines of their own (w:tcBorders, as Word writes lines drawn on a cell, which it
- * draws over the table's): each such cell's properties without them, from those `planned` already gives it or from
- * its own, so the table shows no lines; and the cells written, for the pending-change check.
+ * `no lines` on a table whose cells or rows draw lines of their own (a cell's w:tcBorders, as Word writes lines drawn
+ * on a cell, which it draws over the table's; a row's w:tblBorders in its w:tblPrEx, as Word writes borders that differ
+ * by row, which stand in for the table's in that row): each such cell's properties without them, from those
+ * `planned` already gives it or from its own, and each such row's exceptions without them, so the table shows no lines.
  */
-export function unlined(n: Named, table: WTable, planned: CellsPlan["cells"]): CellsPlan {
+export function unlined(n: Named, table: WTable, planned: CellsPlan["cells"]): Unlined {
   const next = new Map(planned.map((c) => [c.cell, c.tcPr]));
   const spans: Span[] = [];
   for (const cell of table.rows.flatMap((r) => r.cells)) {
@@ -123,7 +130,15 @@ export function unlined(n: Named, table: WTable, planned: CellsPlan["cells"]): C
     next.set(cell.at, was.replace(source(n, borders), ""));
     spans.push(spanOf(n, tcPr));
   }
-  return { cells: [...next].map(([cell, tcPr]) => ({ cell, tcPr })), spans };
+  const rows = table.rows.flatMap((r) => {
+    const ex = child(n, r.at, "w:tblPrEx");
+    const borders = child(n, ex, "w:tblBorders");
+    if (borders < 0 || !draws(n, borders)) return [];
+    spans.push(spanOf(n, ex));
+    const kept = children(n, ex).filter((x) => x !== borders && n.name[x] !== "w:tblPrExChange");
+    return [{ row: r.at, tblPrEx: kept.map((x) => source(n, x)).join("") }];
+  });
+  return { cells: [...next].map(([cell, tcPr]) => ({ cell, tcPr })), rows, spans };
 }
 
 /** The cell `anchor` names, when it is a cell of `table`. */

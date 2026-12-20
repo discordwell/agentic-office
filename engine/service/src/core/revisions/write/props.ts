@@ -15,6 +15,7 @@ export const PROPERTIES = {
   "w:pPr": { change: "pPrChange", kept: ["w:rPr", "w:sectPr"], first: false },
   "w:tblPr": { change: "tblPrChange", kept: [], first: false },
   "w:trPr": { change: "trPrChange", kept: ["w:ins", "w:del"], first: false },
+  "w:tblPrEx": { change: "tblPrExChange", kept: [], first: false },
   "w:tcPr": { change: "tcPrChange", kept: ["w:cellIns", "w:cellDel", "w:cellMerge"], first: false },
   "w:sectPr": {
     change: "sectPrChange",

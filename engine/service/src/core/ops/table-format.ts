@@ -39,6 +39,8 @@ export interface TableFormatPlan {
   readonly tblPr: string | null;
   /** Each row whose w:trPr changes (table-breaks.ts), with its new children. */
   readonly rows: readonly { readonly row: number; readonly trPr: string }[];
+  /** Each row whose w:tblPrEx changes (table-cell-looks.ts unlined), with its new children. */
+  readonly exceptions: readonly { readonly row: number; readonly tblPrEx: string }[];
   /** New column widths (table-set-widths.ts): the w:tblGrid's new children, null when they stay, and each cell's. */
   readonly grid: string | null;
   readonly cells: readonly { readonly cell: number; readonly tcPr: string }[];
@@ -283,7 +285,8 @@ export function formatTableAt(
   const widths = widthsPlan(n, table, op, index);
   if (!widths.ok) return widths;
   const planned = widths.value.cells;
-  const cells = op.borders === "none" ? unlined(n, table, planned) : { cells: planned, spans: [] };
+  const cells =
+    op.borders === "none" ? unlined(n, table, planned) : { cells: planned, rows: [], spans: [] };
   const stop = pendingIn(
     c,
     part,
@@ -294,7 +297,11 @@ export function formatTableAt(
   if (stop !== null) return refuse(stop);
   const look = tableProps(c, n, at, op, widths.value.tblW);
   if (!look.ok) return look;
-  const unchanged = rowed.length === 0 && widths.value.grid === null && cells.cells.length === 0;
+  const unchanged =
+    rowed.length === 0 &&
+    widths.value.grid === null &&
+    cells.cells.length === 0 &&
+    cells.rows.length === 0;
   if (look.value.tblPr === null && unchanged)
     return refuse({ code: "no_change", index, why: "already_formatted" });
   const defines = look.value.style?.defines ?? [];
@@ -310,6 +317,7 @@ export function formatTableAt(
     table: table.at,
     tblPr: look.value.tblPr,
     rows: rowed,
+    exceptions: cells.rows,
     grid: widths.value.grid,
     cells: cells.cells,
     members,
@@ -351,6 +359,7 @@ function cellsFormat(
     table: at.table.at,
     tblPr: null,
     rows: [],
+    exceptions: [],
     grid: null,
     cells: plan.value.cells,
     notes: [],

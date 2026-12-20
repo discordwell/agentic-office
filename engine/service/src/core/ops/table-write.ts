@@ -296,6 +296,7 @@ export function writeTableFormat(w: Writer, wdoc: WDoc, plan: TableFormatPlan): 
       ? []
       : [{ el: plan.table, props: "w:tblGrid" as const, xml: plan.grid }]),
     ...plan.rows.map((r) => ({ el: r.row, props: "w:trPr" as const, xml: r.trPr })),
+    ...plan.exceptions.map((r) => ({ el: r.row, props: "w:tblPrEx" as const, xml: r.tblPrEx })),
     ...plan.cells.map((c) => ({ el: c.cell, props: "w:tcPr" as const, xml: c.tcPr })),
   ];
   for (const ch of changes) {

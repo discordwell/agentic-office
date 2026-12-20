@@ -3,13 +3,16 @@
 // only comment markers between them, or, for an insertion, only insertions dated after it, since words can be typed
 // inside an insertion only once it exists. Halves with nothing between them, or with a deletion or older words
 // between, stay apart. A change of a table's own properties: its w:tblPrChange, and a w:trPrChange in each row and a
-// w:tcPrChange in each cell of that table of one author and date, which Word counts and decides as one.
+// w:tcPrChange in each cell of that table of one author and date, which Word counts and decides as one, with a
+// w:tblPrExChange of a row's table property exceptions of that author and date.
 import { attr, child, children, type Named } from "../../wml/names.ts";
 import { TOKEN } from "../../xml/index.ts";
 
 const HALVES = new Set(["w:ins", "w:del"]);
 const INSERTIONS = new Set(["w:ins", "w:moveTo"]);
 const MARKERS = new Set(["w:commentRangeStart", "w:commentRangeEnd"]);
+/** A row's or a cell's property changes, which a change of its table's own properties of one stamp takes in. */
+const TABLE_PARTS = new Set(["w:trPrChange", "w:tblPrExChange", "w:tcPrChange"]);
 
 const stampOf = (n: Named, el: number): string =>
   `${attr(n, el, "w", "author") ?? ""}\u0000${attr(n, el, "w", "date") ?? ""}`;
@@ -57,7 +60,7 @@ function tableChange(n: Named, at: number): number {
  */
 export function changeHead(n: Named, at: number): number {
   const name = n.name[at] ?? "";
-  if (name === "w:trPrChange" || name === "w:tcPrChange") {
+  if (TABLE_PARTS.has(name)) {
     const table = tableChange(n, at);
     return table < 0 ? at : table;
   }
