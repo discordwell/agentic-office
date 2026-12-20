@@ -21,6 +21,7 @@ import {
   type Content,
   type Slip,
 } from "./line.ts";
+import { tagsJoined } from "./tag-alone.ts";
 import { isTableLook, ROW_LEAD } from "./table-words.ts";
 
 export interface FolderParse {
@@ -282,7 +283,7 @@ export function parseFolderFile(file: FolderFile, text: string): FolderParse {
   if (file.path === NOTES_FILE)
     return new Reader(file.path, readNote).run(text, anchorsIn(file.text));
   if (file.path === HEADER_FOOTER_FILE)
-    return new Reader(file.path, readPlaced).run(text, anchorsIn(file.text));
+    return new Reader(file.path, readPlaced).run(tagsJoined(text), anchorsIn(file.text));
   const read = new Reader(file.path, readContent).run(text, anchorsIn(file.text));
   return { ...read, lines: read.lines.map((l, i) => tableHead(l, read.lines[i + 1])) };
 }
