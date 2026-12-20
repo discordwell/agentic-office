@@ -163,12 +163,19 @@ function wordsAsProps(
   words: { readonly added: readonly string[]; readonly removed: readonly string[] },
   shown: ShownLooks,
   problems: Problem[],
+  made: readonly string[] = [],
 ): Props {
   const props: Props = {};
   const why: string[] = [];
+  for (const w of made) {
+    const size = Number(w.split(" ")[1]);
+    if (size >= 1 && size <= 409) props.size = size;
+    else why.push(`"${w}" is no size Excel takes: a size is from 1 to 409, as \`size 14\``);
+  }
   const turned = (list: readonly string[], on: boolean): void => {
     const unset = list.filter(
-      (w) => SHOWN_ONLY.test(w) && (!on || !shown.every(r.sheet, r.range, w)),
+      (w) =>
+        SHOWN_ONLY.test(w) && !made.includes(w) && (!on || !shown.every(r.sheet, r.range, w)),
     );
     if (unset.length > 0) why.push(shown.why(r.sheet, r.range, unset, r.words, on));
     for (const w of list.filter((x) => !SHOWN_ONLY.test(x))) {
@@ -312,11 +319,23 @@ export function looksEdits(
     // all else it has, what the folder does not show too: its vertical alignment, its protection, its cell style.
     const unset = added.filter((w) => SHOWN_ONLY.test(w) && !shown.every(r.sheet, r.range, w));
     const dropped = removed.filter((w) => SHOWN_ONLY.test(w));
-    const copies = unset.length > 0 ? copiedEdits(r, { unset, dropped }, shown, from) : [];
+    let copies = unset.length > 0 ? copiedEdits(r, { unset, dropped }, shown, from) : [];
+    // A size is said whole by its word: one that no cell has for a save to copy is written as it stands, and the
+    // line's other shown words are copied without it.
+    const made = copies.length === 0 ? unset.filter((w) => kindOf(w) === "size") : [];
+    const rest = unset.filter((w) => !made.includes(w));
+    if (made.length > 0 && rest.length > 0)
+      copies = copiedEdits(
+        r,
+        { unset: rest, dropped: dropped.filter((w) => kindOf(w) !== "size") },
+        shown,
+        from,
+      );
     edits.push(...copies);
-    const asked = copies.length === 0 ? added : added.filter((w) => !unset.includes(w));
+    const asked =
+      copies.length === 0 ? added : added.filter((w) => !unset.includes(w) || made.includes(w));
     const gone = copies.length === 0 ? removed : removed.filter((w) => !dropped.includes(w));
-    const props = wordsAsProps(r, { added: asked, removed: gone }, shown, problems);
+    const props = wordsAsProps(r, { added: asked, removed: gone }, shown, problems, made);
     if (Object.keys(props).length === 0) continue;
     const copied = copies[0]?.copied;
     const more = copied === undefined ? {} : { copied };

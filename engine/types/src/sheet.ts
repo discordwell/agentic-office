@@ -268,6 +268,8 @@ export interface FormatProps {
   readonly color?: string | null;
   readonly align?: "left" | "center" | "right";
   readonly wrap?: boolean;
+  /** The font's size in points. */
+  readonly size?: number;
 }
 /** A column width in Excel's unit, characters of the default font's digit; "fit": as wide as the range's cells show. */
 export type ColumnWidth = number | "fit";

@@ -35,6 +35,8 @@ const AFTER_NUMFMTS = [
   "dxfs",
 ];
 const FONT_TAIL = ["sz", "color", "name", "family", "charset", "scheme"];
+/** The properties a font holds. */
+const FONT_PROPS = ["bold", "italic", "color", "size"] as const;
 /** A font's children in the order the code here writes them, and those each part of a look names. */
 const FONT_ORDER = ["b", "i", "strike", "u", ...FONT_TAIL];
 const FONT_PARTS: { readonly [P in LookPart]?: readonly string[] } = {
@@ -135,6 +137,8 @@ export class StyleWriter {
         FONT_TAIL.slice(2),
       );
     }
+    if (props.size !== undefined)
+      f = withKid(f, "sz", el("sz", { val: String(props.size) }), FONT_TAIL.slice(1));
     return this.index(this.fonts, f);
   }
 
@@ -168,7 +172,7 @@ export class StyleWriter {
     };
     if (props.numberFormat !== undefined)
       set("numFmtId", "applyNumberFormat", this.numFmtId(props.numberFormat));
-    if (props.bold !== undefined || props.italic !== undefined || props.color !== undefined)
+    if (FONT_PROPS.some((k) => props[k] !== undefined))
       set("fontId", "applyFont", this.fontWith(Number(x.attrs.get("fontId") ?? "0"), props));
     if (props.fill !== undefined) set("fillId", "applyFill", this.fillWith(props.fill));
     x = this.aligned(x, props);

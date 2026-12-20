@@ -296,6 +296,7 @@ const props = {
   color: opt(z.nullable(z.string().regex(/^[0-9A-Fa-f]{6}$/u))),
   align: opt(z.enum(["left", "center", "right"])),
   wrap: opt(z.boolean()),
+  size: opt(z.number().min(1).max(409)),
 };
 /** The widest column a width target sets, in characters, as Excel's widest column. */
 export const WIDEST_COLUMN = 255;
