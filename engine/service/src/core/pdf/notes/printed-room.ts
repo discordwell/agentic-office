@@ -222,7 +222,8 @@ const same = (a: Rect, b: Rect): boolean =>
 /**
  * Whether a note at `box`, beside what one of `rooms` holds, lies inside another box ruled on all four sides, a room,
  * a cell or a title block's panel, with no line inside it from side to side: there it would read as about what that
- * box holds, so the note is refused with the room it has.
+ * box holds, so the note is refused with the room it has. The box around the note's middle is the one it lies in,
+ * though the note reach that box's wall.
  */
 export function inAnother(
   page: PageModel,
@@ -230,7 +231,8 @@ export function inAnother(
   rooms: readonly Rect[],
   pageBox: Rect,
 ): boolean {
-  const other = around(page, box);
+  const [x, y] = [(box.x0 + box.x1) / 2, (box.top + box.bottom) / 2];
+  const other = around(page, { x0: x, top: y, x1: x, bottom: y });
   return (
     other !== null &&
     area(other) <= FRAME * area(pageBox) &&

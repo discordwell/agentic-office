@@ -5,8 +5,9 @@
 // one. Where its text does not fit there it wraps to more lines and is set smaller, down to LEAST_SIZE, and only then
 // shifts up or down within that span, never further than a line's height. A label for a black box goes inside it, in
 // white, where the box holds it and no other note; a note about what a room of ruled lines holds, as a drawing's room
-// holds its name, goes inside that room where it has room (printed-room.ts), else beside its line as any note, unless
-// that place lies inside another room (refused then). A page keeps one size of printed note: a
+// holds its name, goes inside that room where it has room (printed-room.ts), else beside its line as any note, at the
+// best place there that lies inside no other room, so a shorter text or a smaller size never loses the place a longer
+// or larger one takes. A page keeps one size of printed note: a
 // note on a page that holds ao's printed notes takes their size where it fits at it; the save's other notes share one
 // size, the largest at which each still takes the best place it has at any size. A note with no place beside its lines
 // is refused with the room there is: never put further off, never an icon. Each keeps PRINT_EDGE from the page's edge
@@ -385,6 +386,9 @@ function inSpan(room: Room, k: number, size: number): Found | null {
     });
     if (d === undefined) continue;
     const box = { x0, top: at + d, x1: x0 + laid.w, bottom: at + d + laid.h };
+    // Outside the room that holds what it marks, a place inside another room reads as about what that room holds.
+    if (room.rooms.length > 0 && inAnother(room.ask.page, box, room.rooms, bounds(room.ask.page)))
+      continue;
     const beside = besideOf(room, box);
     const rank = { d: s.d, shifted: Math.abs(d) > 0.01, beside, lines: laid.lines.length, down: 0 };
     const where = s.margin === null ? "beside" : "margin";
@@ -432,7 +436,7 @@ function under(room: Room, side: Side, size: number): Found | undefined {
 /**
  * The note's best place at `size` and how well it keeps to what it marks; null when its line has none. A label goes
  * inside its black box, a note about what a room holds inside the room; else beside its line (besideLine), outside
- * that room but in no other.
+ * that room but in no other (inSpan).
  */
 function placeAt(room: Room, size: number): Found | null {
   if (room.ask.box) {
@@ -456,8 +460,6 @@ function placeAt(room: Room, size: number): Found | null {
   }
   const found = besideLine(room, size);
   if (found === null || room.rooms.length === 0) return found;
-  // Outside the room that holds what it marks: beside it, unless that place lies inside another room.
-  if (inAnother(room.ask.page, found.place.box, room.rooms, bounds(room.ask.page))) return null;
   return { ...found, place: { ...found.place, outside: true } };
 }
 

@@ -157,8 +157,17 @@ const INCH = 72;
  */
 function placeWords(made: MarkSaid, printed: boolean): string | null {
   const said = placeSaid(made, printed);
-  const flag = printed ? runsPast(made) : null;
-  return flag === null ? said : `${said ?? "its box is beside it"}; ${flag}`;
+  const flags = printed ? [runsPast(made), farOutside(made)].filter((f) => f !== null) : [];
+  return flags.length === 0 ? said : `${said ?? "its box is beside it"}; ${flags.join("; ")}`;
+}
+
+/**
+ * A ⚑ for a printed note outside the box of ruled lines that holds what it marks and more than BESIDE from it: a
+ * drawing's reader ties a note to the room it sits in or by.
+ */
+function farOutside(made: MarkSaid): string | null {
+  if (made.printed?.outside !== true || made.gap <= BESIDE) return null;
+  return `⚑ it is ${(made.gap / INCH).toFixed(1)} in from what it marks, outside its box, where a reader may take it to be about what is near it: shorten it until it fits inside that box, or say it at words with room beside them`;
 }
 
 /**
