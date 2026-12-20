@@ -3,7 +3,7 @@
 // (w:tblPrChange, ECMA-376 17.13.5.36); and whether its rows break across pages (table-breaks.ts), a change of each
 // row's w:trPr. A style alone takes off the table's own borders, which would hide the style's.
 import type { ReceiptNote } from "@agentic-office/contracts";
-import type { AnchorId, OpId, PartName, SetTable } from "@agentic-office/types";
+import { ownStamp, type AnchorId, type OpId, type PartName, type SetTable } from "@agentic-office/types";
 import { builtinNamed, builtinShown, builtinXml } from "../styles/builtins.ts";
 import type { Definition } from "../styles/define.ts";
 import {
@@ -16,9 +16,10 @@ import {
   type Borders,
   type StyleSheet,
 } from "../styles/index.ts";
+import { undoesChange } from "../revisions/write/props.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { withGutter } from "./table-gutter.ts";
-import { child, children, type Named } from "../wml/index.ts";
+import { attr, child, children, type Named } from "../wml/index.ts";
 import { elementRange, escapeAttribute } from "../xml/index.ts";
 import { withBuiltin } from "./first-use.ts";
 import { formattedTable, rowChanges, type FormattedTable } from "./table-breaks.ts";
@@ -188,6 +189,13 @@ function nextProps(
   return { xml: sorted.join(""), own: items.some((x) => x.name === "w:tblBorders") };
 }
 
+/** Whether the table holds the author's own pending change of its properties, which writing `tblPr` leaves pending. */
+function underOwn(c: Context, n: Named, table: number, tblPr: string | null): boolean {
+  const change = child(n, child(n, table, "w:tblPr"), "w:tblPrChange");
+  if (change < 0 || !ownStamp(c.stamp, attr(n, change, "w", "author"), attr(n, change, "w", "date"))) return false;
+  return tblPr === null || !undoesChange(n, table, "w:tblPr", tblPr);
+}
+
 /** The table's new properties (null when they stay), the style it names, and its borders as the note says them. */
 interface TableProps {
   readonly tblPr: string | null;
@@ -220,14 +228,16 @@ function tableProps(
   const shown = style?.value.id ?? table.styleId;
   const own: Borders = next.own ? ownBorders(n, table.at, op.borders) : {};
   const sheet = style?.value.sheet ?? c.wdoc.sheet;
+  const tblPr = asks && next.xml !== before ? next.xml : null;
   return found({
-    tblPr: asks && next.xml !== before ? next.xml : null,
+    tblPr,
     style: style?.value ?? null,
     note: {
       note: "table_styled",
       anchor: at.anchor,
       style: shown === null ? null : displayName(sheet, shown, shown),
       borders: bordersText({ ...styleBorders(sheet, shown), ...own }),
+      ...(underOwn(c, n, table.at, tblPr) ? { pending: true as const } : {}),
     },
   });
 }

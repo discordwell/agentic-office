@@ -1,4 +1,5 @@
 // A paragraph format as a result line says it, and a styles.md line's, which names its style.
+import type { Applied } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
 import type { DocOp, RowHeight, SetParagraph, SetTable } from "@agentic-office/types";
 import { heightWord, paraLookWords } from "@agentic-office/contracts/marks";
@@ -87,6 +88,21 @@ const heightSaid = (h: RowHeight | null): string =>
     ? "row height taken off, as high as its words"
     : `row ${heightWord(h, true)} (${Math.round(h.points * 10) / 10} pt)`;
 
+/**
+ * What a direct save's table line adds where it wrote under the agent's own pending change of the table from an
+ * earlier tracked save (core/ops/table-format.ts): that rejecting that change takes this save's look back too.
+ */
+export function tablePendingWords(op: SetTable, receipts: readonly Applied[]): string {
+  const under = receipts.some(
+    (r) =>
+      r.mode === "direct" &&
+      r.notes.some((n) => n.note === "table_styled" && n.anchor === op.anchor && n.pending === true),
+  );
+  return under
+    ? "; the table's change from an earlier tracked save stays pending, and rejecting it takes this back too"
+    : "";
+}
+
 /** A table's own look: its style, its rows kept whole, its borders. */
 export function tableWords(op: SetTable): string {
   const said = [
@@ -130,11 +146,12 @@ export function tableWords(op: SetTable): string {
 
 /**
  * A table's look (diff/looks.ts) as one line, not a line per cell: its own look, its rows kept on one page and its
- * cells spaced; null for any other change.
+ * cells spaced, as the save's `receipts` wrote it; null for any other change.
  */
 export function tableLookWords(
   base: FolderBase,
   c: Extract<FolderChange, { c: "format" }>,
+  receipts: readonly Applied[],
 ): string | null {
   const ops = c.ops.flatMap((op) => (op.op === "set_paragraph" ? [op] : []));
   const own = c.ops.flatMap((op) => (op.op === "set_table" ? [op] : []));
@@ -159,7 +176,7 @@ export function tableLookWords(
     ),
   );
   const said = [
-    ...own.map(tableWords),
+    ...own.map((op) => `${tableWords(op)}${tablePendingWords(op, receipts)}`),
     kept.length === 0
       ? null
       : one

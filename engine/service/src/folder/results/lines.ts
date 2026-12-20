@@ -30,7 +30,7 @@ import type {
 } from "@agentic-office/types";
 import { kindsSaid, setupSaid, startSaid } from "../docx/diff/section-words.ts";
 import { propertiesLine } from "../docx/render/properties.ts";
-import { spacingWords, styledWords, tableLookWords, tableWords } from "./spacing.ts";
+import { spacingWords, styledWords, tableLookWords, tablePendingWords, tableWords } from "./spacing.ts";
 import { atomText } from "@agentic-office/contracts/marks";
 import { cellLines } from "./cell-words.ts";
 import { commentWords, isCommentOp } from "./comment-words.ts";
@@ -191,7 +191,8 @@ function opWords(op: DocOp, receipt: Applied | undefined): string {
     return told.map(decisionLine).join("; ") || `${op.choice}ed`;
   }
   if (op.op === "set_paragraph") return spacingWords(op);
-  if (op.op === "set_table") return tableWords(op);
+  if (op.op === "set_table")
+    return `${tableWords(op)}${tablePendingWords(op, receipt === undefined ? [] : [receipt])}`;
   if (op.op === "fill_slot") return `form field filled: "${op.text ?? ""}"`;
   if (op.op === "set_check") return `check box ${op.box} ${op.checked ? "ticked" : "cleared"}`;
   if (op.op === "set_equation") return `equation ${op.equation} written: ${op.text}`;
@@ -507,7 +508,7 @@ export function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLin
     case "format": {
       const cells = cellLines(f.base, c);
       if (cells !== null) return cells;
-      const table = tableLookWords(f.base, c);
+      const table = tableLookWords(f.base, c, f.asked(k).map((a) => a.receipt));
       if (table !== null)
         return [{ k: "op", at: c.at, anchor: c.anchor, words: table, landed: null }];
       return c.ops.map((op, i) => {

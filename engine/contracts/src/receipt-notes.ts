@@ -152,6 +152,11 @@ export type ReceiptNote =
       readonly rows?: { readonly count: number; readonly whole: boolean };
       /** The first row made to repeat at the top of each page, or made not to. */
       readonly header?: boolean;
+      /**
+       * Written under the author's own pending change of the table from an earlier save, which stays: rejecting it
+       * takes this write back too.
+       */
+      readonly pending?: true;
     }
   /** A table a change of its section's text width took with it, each column keeping its share: its width in points. */
   | {
@@ -317,6 +322,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     borders: z.string(),
     rows: opt(z.strictObject({ count: z.number().int().min(1), whole: z.boolean() })),
     header: opt(z.boolean()),
+    pending: opt(z.literal(true)),
   }),
   z.strictObject({
     note: z.literal("table_refit"),
