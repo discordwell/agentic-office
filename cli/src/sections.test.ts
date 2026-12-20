@@ -142,7 +142,7 @@ describe("sections", () => {
     const xml = mainXml(file);
     expect(xml).toMatch(/<w:pPr><w:rPr><w:ins [^>]*\/><\/w:rPr><w:sectPr>/u);
     expect(sections(file)[0]).toMatch(
-      /<w:sectPrChange [^>]*><w:sectPr><w:pgSz w:w="11906" w:h="16838"\/>/u,
+      /<w:sectPrChange [^>]*><w:sectPr><w:pgSz w:w="11906" w:h="16838" w:orient="portrait"\/>/u,
     );
     expect(sections(file)[2]).toContain('<w:type w:val="continuous"/>');
     expect(
