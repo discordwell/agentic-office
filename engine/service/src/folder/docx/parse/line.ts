@@ -11,6 +11,7 @@ import {
   breaksOf,
   ESCAPABLE,
   isFaceWord,
+  isLangWord,
   isParaLookWord,
   LANG_FORM,
   PARA_LOOK_FORMS,
@@ -524,6 +525,17 @@ function markerOf(text: string): { readonly marker: Marker | null; readonly rest
   return { marker: null, rest: text };
 }
 
+/** A [ ] after a line's marker whose every word is a look word, with the text after it; null where there is none. */
+function lookAfterMarker(
+  text: string,
+): { readonly words: readonly string[]; readonly rest: string } | null {
+  const m = META.exec(text);
+  const words = (m?.[1] ?? "").split(" · ");
+  const look = (w: string): boolean =>
+    isParaLookWord(w) || isAlignWord(w) || isLangWord(w) || spacingWord(w, {});
+  return m !== null && words.every(look) ? { words, rest: text.slice(m[0].length + 1) } : null;
+}
+
 /** A line's content after its anchor, or a new line's whole text: a block, a row, or for an anchored line a fixed line. */
 export function readContent(
   content: string,
@@ -544,15 +556,21 @@ export function readContent(
   const { marker, rest: afterMarker } = markerOf(
     meta === null ? content : content.slice(meta[0].length + 1),
   );
-  let rest = afterMarker;
+  // A model that gives a heading or an item a look often writes `# [lang es-ES] words`, or the [ ] after the item's
+  // ⟨label⟩: that is the line's look.
+  const afterMark = meta === null && marker !== null ? lookAfterMarker(afterMarker) : null;
+  let rest = afterMark === null ? afterMarker : afterMark.rest;
   const label = LABEL.exec(rest);
   if (label !== null) rest = rest.slice(label[0].length);
   else if (rest.startsWith("⟨") && !rest.includes("⟩"))
     return { content: null, slip: unclosedSlip("⟨") };
+  const late =
+    afterMark ?? (meta === null && marker !== null && label !== null ? lookAfterMarker(rest) : null);
+  if (late !== afterMark && late !== null) rest = late.rest;
   const text = parseInline(breaksOf(rest), true);
   const block: Content = {
     k: "block",
-    meta: meta === null ? [] : (meta[1] ?? "").split(" · "),
+    meta: late !== null ? late.words : meta === null ? [] : (meta[1] ?? "").split(" · "),
     marker,
     label: label === null ? null : (label[1] ?? ""),
     text: text.tokens,
