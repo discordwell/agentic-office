@@ -1,0 +1,75 @@
+// What a new or changed chart reads from the workbook: each range's reference, the texts its cells show, the numbers
+// they hold with the number format a value axis linked to its source shows, and its series' names and values.
+import {
+  columnLetters,
+  parseA1,
+  quoteSheet,
+  type Area,
+  type ChartKind,
+  type ChartSeriesIn,
+  type RangeAt,
+} from "@agentic-office/types";
+import type { NewCategories, NewPoints, NewSeries } from "../charts/index.ts";
+import { valueOf } from "../regions/grid.ts";
+import { shownText } from "../regions/shown.ts";
+import type { CellModel, WorkbookModel } from "../sml/index.ts";
+import { sheetOf } from "./context.ts";
+
+export const absolute = (a: Area): string => {
+  const c = (row: number, col: number) => `$${columnLetters(col)}$${row}`;
+  const first = c(a.top, a.left);
+  return a.top === a.bottom && a.left === a.right ? first : `${first}:${c(a.bottom, a.right)}`;
+};
+
+export function refOf(model: WorkbookModel, r: RangeAt): string {
+  return `${quoteSheet(sheetOf(model, r.sheet)?.name ?? "")}!${absolute(r)}`;
+}
+
+function cellsOf(model: WorkbookModel, r: RangeAt): (CellModel | undefined)[] {
+  const sheet = sheetOf(model, r.sheet);
+  const out: (CellModel | undefined)[] = [];
+  for (let row = r.top; row <= r.bottom; row++)
+    for (let col = r.left; col <= r.right; col++) out.push(sheet?.cells.get(row, col));
+  return out;
+}
+
+const textsOf = (model: WorkbookModel, r: RangeAt): NewPoints<string> => ({
+  ref: refOf(model, r),
+  points: cellsOf(model, r).map((c) => (c === undefined ? "" : shownText(c, model).shown)),
+});
+/** The cells' values, with the number format of the first that holds a number, which a linked axis shows. */
+export function numbersOf(model: WorkbookModel, r: RangeAt): NewPoints<number | null> {
+  const cells = cellsOf(model, r);
+  const points = cells.map((c) => {
+    const v = c === undefined ? null : valueOf(c);
+    return v?.kind === "number" ? v.n : null;
+  });
+  const first = cells[points.findIndex((p) => p !== null)];
+  const code = first === undefined ? undefined : model.styles.classOf(first.xf)?.numberFormat.code;
+  return { ref: refOf(model, r), points, ...(code === undefined ? {} : { formatCode: code }) };
+}
+
+/** What the series are drawn against: the cells' texts, or a scatter's x values as numbers. */
+export const categoriesOf = (model: WorkbookModel, kind: ChartKind, r: RangeAt): NewCategories =>
+  kind === "scatter" ? numbersOf(model, r) : textsOf(model, r);
+
+export function seriesOf(model: WorkbookModel, s: ChartSeriesIn): NewSeries {
+  if (s.name === undefined) return { name: null, values: numbersOf(model, s.values) };
+  if ("text" in s.name)
+    return { name: { ref: null, text: s.name.text }, values: numbersOf(model, s.values) };
+  const { sheet, row, col } = s.name;
+  const cell = textsOf(model, { sheet, top: row, left: col, bottom: row, right: col });
+  return {
+    name: { ref: cell.ref, text: cell.points[0] ?? "" },
+    values: numbersOf(model, s.values),
+  };
+}
+
+/** A chart's stored reference as a range of the model, as a new series' categories take it. */
+export function rangeOfRef(model: WorkbookModel, ref: string | null): RangeAt | null {
+  const p = ref === null ? null : parseA1(ref);
+  if (p === null || !p.ok || p.sheet === null) return null;
+  const name = p.sheet.toLowerCase();
+  const sheet = model.sheets.find((s) => s.name.toLowerCase() === name);
+  return sheet === undefined ? null : { sheet: sheet.key, ...p.range };
+}
