@@ -27,7 +27,7 @@ import {
   type FolderPiece,
 } from "@agentic-office/service/ao/deck";
 import { backsOf, changedBy } from "./backs.ts";
-import { ontoNothing } from "./onto-nothing.ts";
+import { hairOver, hairRoom, ontoNothing } from "./onto-nothing.ts";
 import { emptyBands } from "./bands.ts";
 import { colorFacts, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, slideFit } from "./drawn.ts";
@@ -304,11 +304,14 @@ export function withDepartures(
   const nothing = new Set(
     fits.flatMap((sf) => (sf === null ? [] : [...ontoNothing(deck.model, sf)])),
   );
+  const hair = new Set(fits.flatMap((sf) => (sf === null ? [] : [...hairRoom(deck.model, sf)])));
   const models = new Map(pairs.map(([v, m]) => [v, m] as const));
-  // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save made the piece so.
+  // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save made the piece so. An
+  // overflow within ao's measuring error that a hair's more room holds is none on any piece.
   const quiet = (v: PieceView): boolean => {
     const m = models.get(v);
-    return m !== undefined && nothing.has(m) && !changedBy(v, was);
+    if (m === undefined) return false;
+    return (nothing.has(m) && !changedBy(v, was)) || (hair.has(m) && hairOver(v.fit));
   };
   const grown = (v: PieceView): FolderPiece => {
     const [title, look, lone] = [titles.get(v), looks.get(v), loneBy.get(v)];
