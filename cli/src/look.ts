@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { RENDER_LONG_SIDE_PX } from "@agentic-office/contracts";
 import { z } from "zod";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
-import { holdsRevisions } from "@agentic-office/service/ao";
+import { holdsRevisions, reviewCount } from "@agentic-office/service/ao";
 import {
   officeConverter,
   renderPages,
@@ -32,6 +32,22 @@ import { writtenTableNotes } from "./written-tables.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, undrawn, type Limit } from "./limit.ts";
 import { wordLook } from "./word-look.ts";
+
+/**
+ * The pending changes a drawing with them accepted leaves out, which a reader of the file in Word still sees marked,
+ * each author's count, the most first; none where the file holds none.
+ */
+function pendingLeftOut(bytes: Uint8Array): string[] {
+  const c = reviewCount(bytes);
+  const total = c === null ? 0 : [...c.authors.values()].reduce((a, b) => a + b, 0);
+  if (c === null || total === 0) return [];
+  const by = [...c.authors]
+    .sort((a, b) => b[1] - a[1])
+    .map(([who, n]) => `${n} by ${who === "" ? "no name" : who}`);
+  return [
+    `Not drawn: the file's ${total === 1 ? "pending change" : `${total} pending changes`}, which a reader of it in Word still sees marked (${by.join(", ")}).`,
+  ];
+}
 
 // The package's `./look` entry names the soffice ao finds, for a host that runs its own conversions.
 export { sofficeOf } from "@agentic-office/host/soffice";
@@ -171,6 +187,7 @@ export async function aoLook(
     const as =
       !pdf && holdsRevisions(bytes) ? ", as it reads with its tracked changes accepted" : "";
     const count = `${pageCount} pages of ${p.name}${view.of}${as}${beforeText(before, limit)}:`;
+    const marked = as === "" ? [] : pendingLeftOut(bytes);
     const word = /\.docx$/iu.test(p.name);
     const body = word ? bodyLinesOf(drawn.value.pages) : drawn.value.pages.map((g) => g.lines);
     const numbers = drawn.value.pages.map((g) => g.page);
@@ -200,6 +217,7 @@ export async function aoLook(
     const again = `${pageCount} pages in all${beforeText(before, limit)}.`;
     const all = [
       count,
+      ...marked,
       read,
       ...pages,
       ...breaks,
