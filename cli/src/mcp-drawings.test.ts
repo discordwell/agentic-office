@@ -104,4 +104,14 @@ describe("ao mcp's answers with drawings", () => {
         asked: Array.from({ length: SLIDES - k }, (_, i) => page(k + i + 1)),
       });
     }, 60_000);
+
+  it("a Word file's look draws the pages asked, as --pages does, and names the forms pages takes", async () => {
+    const file = wordFile("Notice.docx", "<w:p><w:r><w:t>One paragraph.</w:t></w:r></w:p>");
+    const s = server();
+    const looked = await s.service.call("look", { path: file, pages: "3" });
+    expect({ isError: looked.isError, images: looked.images?.length }).toEqual({ isError: false, images: 1 });
+    expect(looked.images).toEqual([png(join(`${file}.pages`, "page-03.png"))]);
+    const last = await s.service.call("look", { path: file, pages: "last" });
+    expect(last.text).toBe('ao: pages "last": write pages as 3, 3-5 or 1,4');
+  }, 60_000);
 });

@@ -15,14 +15,14 @@ import { deckUndo } from "./deck/undo.ts";
 import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
 import { endedCall } from "./ended.ts";
 import { settled } from "./limit.ts";
-import { aoLook } from "./look.ts";
+import { aoLook, WHOLE } from "./look.ts";
 import { endConversions } from "@agentic-office/host/soffice";
 import { pdfLook } from "./pdf/look.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoUndo } from "./undo.ts";
 import { aoClose, aoOpen, aoSave, type Asked } from "./verbs.ts";
-import { xlsxLook } from "./xlsx/look.ts";
+import { pagesOf, xlsxLook } from "./xlsx/look.ts";
 import { AO_VERSION } from "./version.ts";
 import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
 
@@ -102,7 +102,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   },
   {
     name: "look",
-    description: `Draw a file's pages as PNG files, which the answer carries as images, ${ANSWER_IMAGES} at most, naming the rest by path: a PDF always, the other formats where LibreOffice is installed. \`out\`: the folder for them, else one beside the file. A workbook or a deck only: \`pages\` ("3", "3-5", "1,4"; a deck's hidden slide too), \`zoom\` (2 draws them twice as large), \`range\` (a workbook's cells, "A1:H40", alone; a deck's region of each slide, "x 1 y 5 w 4 h 2", in inches). A workbook only: \`sheet\`, one sheet alone.`,
+    description: `Draw a file's pages as PNG files, which the answer carries as images, ${ANSWER_IMAGES} at most, naming the rest by path: a PDF always, the other formats where LibreOffice is installed. \`out\`: the folder for them, else one beside the file. \`pages\`: some ("3", "3-5", "1,4"; a deck's hidden slide too). A workbook or a deck only: \`zoom\` (2 draws them twice as large), \`range\` (a workbook's cells, "A1:H40", alone; a deck's region of each slide, "x 1 y 5 w 4 h 2", in inches). A workbook only: \`sheet\`, one sheet alone.`,
     inputSchema: toJsonSchema(LookInput),
   },
   {
@@ -190,10 +190,18 @@ export function aoServer(env: NodeJS.ProcessEnv): AoServer {
     const some = pages !== undefined || zoom !== undefined || range !== undefined;
     if (isDeck(path) && some)
       return said(await deckLookAt(path, out, env, { pages, zoom: zoom?.toString(), range }));
-    if (some)
-      return answer(`ao: pages, zoom and range draw a workbook or a deck, and ${path} is neither`);
+    if (zoom !== undefined || range !== undefined)
+      return answer(`ao: zoom and range draw a workbook or a deck, and ${path} is neither`);
     if (isDeck(path)) return said(await deckLook(path, out, env));
-    return said(await (isPdf(path) ? pdfLook : aoLook)(path, out, env));
+    // A Word file's or a PDF's pages, as the command line's --pages draws them.
+    const asked = pages === undefined ? null : pagesOf(pages);
+    if (pages !== undefined && asked === null)
+      return answer(`ao: pages "${pages}": write pages as 3, 3-5 or 1,4`);
+    return said(
+      await (isPdf(path)
+        ? pdfLook(path, out, env, asked)
+        : aoLook(path, out, env, { ...WHOLE, pages: asked })),
+    );
   };
   /** A verb on a file as the command line runs it, within a host's store (withStore); a call with no path goes on. */
   const fileCall = async (
