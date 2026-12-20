@@ -83,23 +83,20 @@ function xOn(line: TextLine, at: number): number {
   return line.rect.x0;
 }
 
+/** A run of lines a quote may cross, each with the text that joins it to the line before it, "" for the first. */
+type Run = readonly { readonly line: number; readonly join: string }[];
+
 /**
- * The box of `length` folded characters from character `from` of the run's line `i`, one a line they cross: a block
- * joins its lines by one space, which no line holds. A character's place is its glyph's box, as its font sets it;
- * where a span gives none, its span's share, so each end reaches half a character further, inside the line: the read
- * takes the characters whose centres the box holds.
+ * The box of `length` folded characters from character `from` of the run's line `i`, one a line they cross: no line
+ * holds the text that joins it to the next. A character's place is its glyph's box, as its font sets it; where a span
+ * gives none, its span's share, so each end reaches half a character further, inside the line: the read takes the
+ * characters whose centres the box holds.
  */
-function wordsOn(
-  page: PageModel,
-  run: readonly number[],
-  i: number,
-  from: number,
-  length: number,
-): Box[] {
+function wordsOn(page: PageModel, run: Run, i: number, from: number, length: number): Box[] {
   const out: Box[] = [];
   let [k, start, left] = [i, from, length];
   while (left > 0 && k < run.length) {
-    const line = page.lines[run[k] ?? -1];
+    const line = page.lines[run[k]?.line ?? -1];
     if (line === undefined) break;
     const chars = flat(line.text).length;
     const end = Math.min(chars, start + left);
@@ -109,49 +106,65 @@ function wordsOn(
     const x0 = first?.[0] ?? Math.max(line.rect.x0, xOn(line, start) - half);
     const x1 = last?.[1] ?? Math.min(line.rect.x1, xOn(line, end) + half);
     if (end > start) out.push({ x0, top: line.rect.top, x1, bottom: line.rect.bottom });
-    left -= end - start + 1;
+    left -= end - start + (run[k + 1]?.join.length ?? 0);
     [k, start] = [k + 1, 0];
   }
   return out;
 }
 
+/** Lines joined by one space, as a block's are. */
+const spaced = (lines: readonly number[]): Run =>
+  lines.map((line, k) => ({ line, join: k === 0 ? "" : " " }));
+
+/** A table's lines as pages/NN.md prints them: a cell's lines joined by a space, its cells by " | ", its rows by " · ". */
+const tableRun = (page: PageModel, lines: readonly number[]): Run =>
+  tableCells(page.lines, lines).flatMap((row, r) =>
+    row.flatMap((cell, c) =>
+      cell.map((line, k) => ({ line, join: k > 0 ? " " : c > 0 ? " | " : r > 0 ? " · " : "" })),
+    ),
+  );
+
 /**
- * The runs of lines a quote may cross: each block's lines, each line no block holds, alone, and each table cell's
- * lines, as a label that wraps in its cell reads.
+ * The runs of lines a quote may cross: each block's lines, each table's as pages/NN.md prints it, so a quote over
+ * cells or a cell's wrapped label is found, and each line no block holds, alone.
  */
-function runsOf(page: PageModel): (readonly number[])[] {
+function runsOf(page: PageModel): Run[] {
   const held = new Set(page.blocks.flatMap((b) => b.lines));
   const tables = page.blocks.filter((b) => b.kind === "table");
   return [
-    ...page.blocks.map((b) => b.lines),
-    ...tables.flatMap((b) => tableCells(page.lines, b.lines).flat().filter((c) => c.length > 1)),
-    ...page.lines.flatMap((_, k) => (held.has(k) ? [] : [[k]])),
+    ...page.blocks.map((b) => spaced(b.lines)),
+    ...tables.map((b) => tableRun(page, b.lines)),
+    ...page.lines.flatMap((_, k) => (held.has(k) ? [] : [spaced([k])])),
   ];
 }
 
 /**
- * Where the quote starts, once a line, in line order. A block is searched as its lines joined by one space, as
- * pdf_read prints it, so a quote over a line break is found on the line where it starts.
+ * Where the quote starts, once a line, in line order. A run is searched as its lines' folded texts with what joins
+ * them, so a quote over a line break or across a table's cells is found on the line where its words start.
  */
 function hitsOn(page: PageModel, quote: string): Hit[] {
   const want = flat(quote);
   const hits = new Map<number, Hit>();
   for (const run of want === "" ? [] : runsOf(page)) {
-    const texts = run.map((k) => flat(page.lines[k]?.text ?? ""));
-    const joined = texts.join(" ");
+    const texts = run.map((r) => r.join + flat(page.lines[r.line]?.text ?? ""));
+    // Where each line's join starts in the run's text, and where its own text does.
+    const starts = [0];
+    for (const t of texts) starts.push((starts.at(-1) ?? 0) + t.length);
+    const own = (i: number): number => (starts[i] ?? 0) + (run[i]?.join.length ?? 0);
+    const joined = texts.join("");
     for (let at = joined.indexOf(want); at >= 0; at = joined.indexOf(want, at + 1)) {
-      let [i, start] = [0, 0];
-      while (i < texts.length - 1 && at > start + (texts[i]?.length ?? 0))
-        start += (texts[i++]?.length ?? 0) + 1;
-      const k = run[i];
+      let i = 0;
+      while (i < run.length - 1 && at >= (starts[i + 1] ?? 0)) i++;
+      const into = at - own(i);
+      const k = run[i]?.line;
       const line = k === undefined ? undefined : page.lines[k];
       if (k !== undefined && line !== undefined && !hits.has(k))
         hits.set(k, {
           page,
           line: k,
-          x: xOn(line, at - start),
+          x: xOn(line, Math.max(0, into)),
           top: line.rect.top,
-          words: wordsOn(page, run, i, at - start, want.length),
+          words: wordsOn(page, run, i, Math.max(0, into), want.length + Math.min(0, into)),
           quoted: quote,
         });
     }
