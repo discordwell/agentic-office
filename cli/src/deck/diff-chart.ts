@@ -47,7 +47,10 @@ export function hundredths(c: ChartNode, s: SeriesNode): boolean {
     : formatKind(own) === "percent";
 }
 
-/** The code a changed `number format:` line asks for: one, which the save writes on all the chart draws its values. */
+/**
+ * The code a changed `number format:` line asks for: one, which the save writes on all the chart draws its values;
+ * General for a line deleted, which the folder shows as no line.
+ */
 function formatAsk(
   c: ChartCtx,
   base: ChartNode,
@@ -55,7 +58,8 @@ function formatAsk(
   problems: Problem[],
 ): string | null {
   const line = now.numberFormat;
-  if (line === null || line.text === (base.numberFormat?.text ?? "General")) return null;
+  if (line === null) return base.numberFormat === null ? null : "General";
+  if (line.text === (base.numberFormat?.text ?? "General")) return null;
   const f = formatsOf(line.text);
   if (f.own !== "" && f.parts.length === 0) return f.own;
   problems.push({
@@ -322,7 +326,7 @@ function seriesOps(
     ...(format === null ? [] : [`number format set to ${format}`]),
   ].join("; ");
   const data = sent.length > 0 || remove.length > 0;
-  const line = data ? (now.series[0]?.line ?? now.categories?.line) : now.numberFormat?.line;
+  const line = data ? (now.series[0]?.line ?? now.categories?.line) : (now.numberFormat ?? now.series[0])?.line;
   out.push(
     change(
       { file: c.file, line: line ?? null },
