@@ -13,6 +13,7 @@ import {
 import { rowLabel } from "../../core/regions/find-hits.ts";
 import { regionsOf } from "../../core/regions/index.ts";
 import type { Between } from "../../core/refs/between.ts";
+import { cellThrough } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { noTotalFact } from "./no-total.ts";
@@ -262,6 +263,82 @@ function betweenFacts(after: WorkbookModel, cols: readonly Between[]): string[] 
   return [...text.slice(0, BETWEEN), `and ${text.length - BETWEEN} more columns between formulas`];
 }
 
+/** Line `n` of a change's axis as the changes leave it; null when one deletes it. */
+function through(c: HolderChange, n: number, changes: readonly HolderChange[]): number | null {
+  const row = c.axis === "row";
+  const at = cellThrough({ sheet: c.sheet, row: row ? n : 1, col: row ? 1 : n }, changes);
+  return at === null ? null : row ? at.row : at.col;
+}
+
+/**
+ * The lines below a change of a batch of several, base to saved: "rows 5 to 7 are now 4 to 6", each run that moved
+ * alike, as the batch's changes leave them; each change alone counts its own lines in its own step's numbers, which
+ * read as the rows moving one way and then another. A batch goes bottom up, so each change names base lines, and the
+ * lines between two changes' edges move alike: each such run is looked at once.
+ */
+function netMoved(was: SheetModel, c: HolderChange, changes: readonly HolderChange[]): string {
+  const name = (n: number): string => lineWord(c, n);
+  const last =
+    c.axis === "row"
+      ? (was.cells.rowNumbers().at(-1) ?? 0)
+      : Math.max(0, ...was.cells.rowNumbers().map((r) => was.cells.row(r).at(-1)?.at.col ?? 0));
+  const start = c.delta > 0 ? c.at : c.at - c.delta;
+  const edges = changes
+    .filter((x) => x.sheet === c.sheet && x.axis === c.axis)
+    .flatMap((x) => (x.delta > 0 ? [x.at] : [x.at, x.at - x.delta]));
+  const marks = [...new Set([start, last + 1, ...edges])]
+    .filter((m) => m >= start && m <= last + 1)
+    .sort((a, b) => a - b);
+  const runs: { first: number; last: number; to: number }[] = [];
+  for (const [k, first] of marks.entries()) {
+    const end = (marks[k + 1] ?? first) - 1;
+    const to = through(c, first, changes);
+    if (end < first || to === null || to === first) continue;
+    const run = runs.at(-1);
+    if (run?.last === first - 1 && run.to + first - run.first === to) run.last = end;
+    else runs.push({ first, last: end, to });
+  }
+  if (runs.length === 0) return "nothing below moved";
+  const [one, lines] = c.axis === "row" ? ["row", "rows"] : ["column", "columns"];
+  return runs
+    .map((r) =>
+      r.first === r.last
+        ? `${one} ${name(r.first)} is now ${name(r.to)}`
+        : `${lines} ${name(r.first)} to ${name(r.last)} are now ${name(r.to)} to ${name(r.to + r.last - r.first)}`,
+    )
+    .join(", ");
+}
+
+/**
+ * An insert under lines its batch deletes, which goes in their place: "Sheet1 1 row inserted in the place of rows 3 to
+ * 4, which this save deletes; it is now row 3". Null for one under a line the batch keeps, which whatOf names.
+ */
+function inPlaceOf(
+  after: WorkbookModel,
+  c: HolderChange,
+  changes: readonly HolderChange[],
+): string | null {
+  const now = after.sheets.find((x) => x.key === c.sheet);
+  let top = c.at;
+  while (top > 1 && through(c, top - 1, changes) === null) top--;
+  const first = through(c, c.at, changes.slice(changes.indexOf(c) + 1));
+  if (now === undefined || top === c.at || first === null) return null;
+  const [one, lines] = c.axis === "row" ? ["row", "rows"] : ["column", "columns"];
+  const n = c.delta;
+  const gone =
+    top === c.at - 1
+      ? `${one} ${lineWord(c, top)}`
+      : `${lines} ${lineWord(c, top)} to ${lineWord(c, c.at - 1)}`;
+  const it =
+    n === 1
+      ? `it is now ${one} ${lineWord(c, first)}`
+      : `they are now ${lines} ${lineWord(c, first)} to ${lineWord(c, first + n - 1)}`;
+  const region = regionOn(now, after, first, c.axis === "row" ? 1 : first);
+  const into = region === null ? "" : `, in region ${areaText(region)}`;
+  const put = `${n} ${n === 1 ? one : lines} inserted in the place of ${gone}`;
+  return `${now.name} ${put}, which this save deletes; ${it}${into}`;
+}
+
 export function structureOf(
   before: WorkbookModel,
   after: WorkbookModel,
@@ -270,6 +347,14 @@ export function structureOf(
 ): StructureFact {
   const c = facts.changes.find((x) => x.op === s.op);
   if (c === undefined) return s;
+  // A batch of several changes on one axis says where the lines below each land in the saved file, which the folder
+  // is laid out from again, and names an insert in the place of lines it deletes by them.
+  const was = before.sheets.find((x) => x.key === c.sheet);
+  const several =
+    facts.changes.filter((x) => x.sheet === c.sheet && x.axis === c.axis).length > 1 &&
+    was !== undefined;
+  const placed = several && c.delta > 0 ? inPlaceOf(after, c, facts.changes) : null;
+  const went = several ? netMoved(was, c, facts.changes) : s.moved;
   const total = totalOf(after, c);
   const ins = c.delta > 0;
   const above = ins && c.at > 1 ? c.at - 1 : null;
@@ -278,8 +363,8 @@ export function structureOf(
   const lone = noTotalFact(after, c, facts.changes.length === 1);
   return {
     ...s,
-    what: whatOf(before, after, c) ?? s.what,
-    moved: total === null ? s.moved : `${s.moved}. The total row is ${total}`,
+    what: placed ?? whatOf(before, after, c) ?? s.what,
+    moved: total === null ? went : `${went}. The total row is ${total}`,
     rewrites: rewritesOf(before, after, facts.rewrites.get(s.op) ?? s.rewrites, c),
     removed: withNoteText(before, s.removed),
     facts: [...classes, ...between, ...(lone === null ? [] : [lone])],
