@@ -50,12 +50,6 @@ const boxOf = (line: string): Box | null => {
   return m === null ? null : { x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), h: Number(m[4]) };
 };
 
-/** A theme colour's six hex digits as theme.md lists them. */
-const colourOf = (file: string, slot: string): string =>
-  new RegExp(`\\b${slot} ([0-9A-F]{6})\\b`, "u").exec(
-    readFileSync(join(`${file}.ao`, "theme.md"), "utf8"),
-  )?.[1] ?? "";
-
 const LONG =
   "Every check is written on paper at the line, carried to the office at the end of the shift, filed by the quality team and typed into a spreadsheet by hand a week later, so a gap shows up only after the batch has shipped.";
 
@@ -175,14 +169,13 @@ describe("a timeline step marked `tone: accent`", () => {
     ]);
     const ls = lines(file, 2);
     const ovals = ls.filter((l) => / oval · /u.test(l));
-    const fills = ovals.map((l) => / · fill ([0-9A-F]{6})/u.exec(l)?.[1]);
+    const fills = ovals.map((l) => / · fill (\w+)/u.exec(l)?.[1]);
     // A step's text box holds its date and its words, so its line ends with its facts, not with one paragraph's words.
     const stepBoxes = ls.filter((l) => / text box · /u.test(l) && !/: [^·]+$/u.test(l));
     const words = stepBoxes.map((l) => / · words ([^·]+)$/u.exec(l)?.[1] ?? "the usual");
     const badge = ls.find((l) => / text box · .*: (\*\*)?Decides the rest\1$/u.test(l)) ?? "";
     const b = boxOf(badge);
     const m = boxOf(ovals[2] ?? "");
-    const [accent1, accent2] = [colourOf(file, "accent1"), colourOf(file, "accent2")];
     expect({
       fills,
       steps: stepBoxes.length,
@@ -190,7 +183,7 @@ describe("a timeline step marked `tone: accent`", () => {
       badgeAbove: b !== null && m !== null && b.y + b.h <= m.y + 0.005,
       badgeCentred: b !== null && m !== null && Math.abs(b.x + b.w / 2 - (m.x + m.w / 2)) <= 0.011,
     }).toEqual({
-      fills: [accent1, accent1, accent2, accent1, accent1],
+      fills: ["accent1", "accent1", "accent2", "accent1", "accent1"],
       steps: 5,
       words: 1,
       badgeAbove: true,
