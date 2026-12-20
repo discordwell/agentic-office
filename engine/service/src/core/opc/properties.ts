@@ -13,10 +13,11 @@ import {
   namespaceOf,
   tagName,
   textContent,
+  tokenizeXml,
   type XmlSplice,
   type XmlTokens,
 } from "../xml/index.ts";
-import { appendToRoot } from "./edits.ts";
+import { appendToRoot, XML_DECLARATION } from "./edits.ts";
 import { partXml } from "./package.ts";
 
 export const CORE_PROPS_PART = "/docProps/core.xml" as PartName;
@@ -83,7 +84,10 @@ export function storedPages(doc: OpenDocument): number | null {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-/** A property part as Word writes one that holds no property yet, the relationship type that reaches it and its type. */
+/**
+ * A property part as Word and PowerPoint write one that holds no property yet, the relationship type that reaches it
+ * and its type.
+ */
 export const NEW_PROPERTY_PART: Readonly<
   Record<string, { readonly text: string; readonly rel: string; readonly type: string }>
 > = {
@@ -98,6 +102,13 @@ export const NEW_PROPERTY_PART: Readonly<
     type: "application/vnd.openxmlformats-officedocument.extended-properties+xml",
   },
 };
+
+/** That empty part as tokens, which a save makes in a file that lacks it; null for another part. */
+export function emptyPropertyPart(part: PartName): XmlTokens | null {
+  const made = NEW_PROPERTY_PART[part];
+  const fresh = made === undefined ? null : tokenizeXml(`${XML_DECLARATION}${made.text}`);
+  return fresh?.ok === true ? fresh.tokens : null;
+}
 
 /** The splice that gives a property `value`: its element's text replaced, or a new element last in the root. */
 export function propertySplice(t: XmlTokens, name: FileProperty, value: string): XmlSplice {

@@ -6,11 +6,11 @@
 import type { AnchorId, PartName } from "@agentic-office/types";
 import { bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import {
+  emptyPropertyPart,
   NEW_PROPERTY_PART,
   partXml,
   propertySplice,
   PROPERTY_AT,
-  XML_DECLARATION,
 } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { nextRunProps } from "../revisions/write/format.ts";
@@ -21,7 +21,6 @@ import { child, type Named } from "../wml/names.ts";
 import {
   elementRange,
   spliceXml,
-  tokenizeXml,
   TOKEN,
   type XmlSplice,
   type XmlTokens,
@@ -33,9 +32,7 @@ import type { PropertiesPlan } from "./properties.ts";
 function tokensOf(s: ConstructState, part: PartName): XmlTokens | null {
   const read = partXml(s.host.state.doc, part);
   if (read !== undefined) return read.ok ? read.xml.tokens : null;
-  const made = NEW_PROPERTY_PART[part];
-  const fresh = made === undefined ? null : tokenizeXml(`${XML_DECLARATION}${made.text}`);
-  return fresh?.ok === true ? fresh.tokens : null;
+  return emptyPropertyPart(part);
 }
 
 /** The w:lang element `lang` as it reads with these slots. */

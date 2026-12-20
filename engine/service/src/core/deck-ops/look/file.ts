@@ -1,11 +1,12 @@
 // set_file: the properties a file's reader and an accessibility checker read, the title, author and language in
 // docProps/core.xml, and the language as the proofing language of every run of the slides, their notes, the layouts,
 // the masters and the charts, so a screen reader speaks the text in it. A run with no a:rPr gains one; every a:rPr,
-// a:endParaRPr and list level's a:defRPr takes the tag.
+// a:endParaRPr and list level's a:defRPr takes the tag. A deck with no core.xml, as `ao new` makes one, gets the part
+// as PowerPoint writes it (compile.ts).
 // The slide size (slide-size.ts) and the footer (footer.ts) need no core.xml.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { OpId, PartName, StyleOp } from "@agentic-office/types";
-import { partXml } from "../../opc/index.ts";
+import { emptyPropertyPart, partXml } from "../../opc/index.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { readEl, RPR_ATTRS, withAttr, writeEl } from "../../deck-write/el.ts";
 import { CORE_PART as CORE, DC } from "../../pml/core-props.ts";
@@ -111,19 +112,19 @@ export function planFile(w: LookWork, op: SetFile, index: number): RefusalReason
   if (op.size !== undefined) sizeTo(w, op.size, w.opId(index));
   if (op.title === undefined && op.author === undefined && op.language === undefined) return null;
   const core = partXml(w.state.doc, CORE);
-  if (core === undefined || !core.ok)
+  const t = core === undefined ? emptyPropertyPart(CORE) : core.ok ? core.xml.tokens : null;
+  if (t === null)
     return {
       code: "invalid_input",
       issues: [
         {
           path: `ops[${index}].file`,
-          problem: "this deck has no docProps/core.xml to hold its properties",
-          expected: "a deck saved by PowerPoint, which writes one",
+          problem: "this deck's docProps/core.xml does not read as XML",
+          expected: "a deck whose core properties read, as PowerPoint writes them",
           didYouMean: null,
         },
       ],
     };
-  const t = core.xml.tokens;
   const set: [string, string | undefined][] = [
     ["title", op.title],
     ["creator", op.author],

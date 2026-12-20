@@ -2,10 +2,19 @@
 // text and image, each copy after its piece, each list level and theme, then each restack, deepest parent first,
 // which moves whole piece elements with every edit inside them; a relationship no markup of its part names any more
 // is dropped, so the old image goes when nothing else uses it. New media bytes join after the part plan is built,
-// since the plan writes text, with a Default content type for an extension the package lacks.
+// since the plan writes text, with a Default content type for an extension the package lacks. A property part the deck
+// lacks is made as PowerPoint writes it, with its content type and a relationship from the package root.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
-import { CONTENT_TYPES_PART, partXml, relationshipsOf, replaceParts } from "../../opc/index.ts";
+import {
+  CONTENT_TYPES_PART,
+  emptyPropertyPart,
+  NEW_PROPERTY_PART,
+  packagePart,
+  partXml,
+  relationshipsOf,
+  replaceParts,
+} from "../../opc/index.ts";
 import { appendToRoot } from "../../opc/edits.ts";
 import { R } from "../../pml/xml.ts";
 import { attribute, childElements, localName, tagName, elementRange } from "../../xml/access.ts";
@@ -117,6 +126,17 @@ function dropUnnamed(w: LookWork, part: PartName, list: readonly XmlSplice[]): v
     if (before.has(r.id) && !after.has(r.id)) w.d.plan.unrelate(part, r.id);
 }
 
+/** A property part the deck lacks, made with the splices on its empty form; false for a part the deck has. */
+function madeProperties(w: LookWork, part: PartName, list: readonly XmlSplice[]): boolean {
+  const form = NEW_PROPERTY_PART[part];
+  const empty = emptyPropertyPart(part);
+  if (form === undefined || empty === null || packagePart(w.state.doc, part) !== undefined)
+    return false;
+  w.d.plan.add(part, spliceXml(empty.source, list), form.type);
+  w.d.plan.relate(null, form.rel, { part });
+  return true;
+}
+
 /** [Content_Types].xml with a Default for each new extension it lacks, before its first Override. */
 function typesWith(
   doc: Ok["doc"],
@@ -152,6 +172,7 @@ export function compileLook(w: LookWork): LookCompiled {
     const splices = splicesOf(w);
     if (!(splices instanceof Map)) return { ok: false, reason: splices };
     for (const [part, list] of splices) {
+      if (madeProperties(w, part, list)) continue;
       for (const s of list) w.d.plan.splice(part, s);
       dropUnnamed(w, part, list);
     }
