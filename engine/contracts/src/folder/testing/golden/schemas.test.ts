@@ -83,3 +83,24 @@ describe("folder values across a process", () => {
     expect(z.parse(schema, JSON.parse(JSON.stringify(value)))).toEqual(value);
   });
 });
+
+describe("a save's notes across a process", () => {
+  it("keeps a put-back end line, an edited Set by hand line and a changed ↳ line put back", () => {
+    const noted: SaveResult = {
+      ...APPLIED,
+      notes: [
+        { note: "end_kept", at: at(9) },
+        { note: "by_hand_kept", at: { file: "styles.md", line: 6 } },
+        {
+          note: "attach_restored",
+          at: at(5),
+          was: "↳ comment #1 by Odo Pelt: Check the date.",
+          wrote: "↳ comment #1 by Odo Pelt: Check the dates.",
+        },
+      ],
+    };
+    const r = z.safeParse(docSave.output, JSON.parse(JSON.stringify(noted)));
+    expect(r.success ? [] : r.error.issues.map((i) => i.path.join("."))).toEqual([]);
+    expect(r.data).toEqual(noted);
+  });
+});

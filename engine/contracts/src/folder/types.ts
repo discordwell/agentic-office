@@ -422,6 +422,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
     note: z.literal("attach_restored"),
     at: LineAtSchema,
     was: z.nullable(z.string()),
+    wrote: opt(z.string()),
     gone: opt(AnchorIdSchema),
   }),
   z.strictObject({
@@ -434,6 +435,8 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "row_from_line",
       "read_only_restored",
       "last_kept",
+      "end_kept",
+      "by_hand_kept",
       "table_replaced",
       "table_look_unset",
       "caption_kept",
