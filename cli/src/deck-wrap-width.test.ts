@@ -1,7 +1,7 @@
 // A cell or line a save makes take two lines where its siblings take one is named with the width that shows it on one
 // line, a table's widths or a box's w, and the ⚑ says the wrap may stay: it never asks for the words to be cut, and the
 // receipt's last line does not call it still to answer. Where a table or box so wide would reach the slide's edge, the
-// ⚑ says that instead of a width.
+// ⚑ says that instead of a width. A box a connector is joined to, which a save does not size, is offered no width.
 import { readFileSync, writeFileSync } from "node:fs";
 import { box, writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
@@ -18,8 +18,11 @@ const CUT = /shorten|fewer words|cut |never the deck's|match their length|in the
 /** A quarter inch inside the right edge of the 13.33 in slide, in inches. */
 const INSIDE = 13.333 - 0.25;
 
-/** One slide: a table at `x`, `w` in inches wide, of two even columns, each cell on one line, and a box of four short lines. */
-const sailings = (x: number, w: number): Uint8Array =>
+/**
+ * One slide: a table at `x`, `w` in inches wide, of two even columns, each cell on one line, a box of four short lines,
+ * and `more` pieces after them.
+ */
+const sailings = (x: number, w: number, more: readonly GPiece[] = []): Uint8Array =>
   writePptx({
     title: "Vintrel sailings",
     theme: {
@@ -63,6 +66,7 @@ const sailings = (x: number, w: number): Uint8Array =>
             ],
           },
           kit(),
+          ...more,
         ],
       },
     ],
@@ -81,6 +85,18 @@ const kit = (): GPiece => ({
     })),
   },
 });
+
+/** A box to the right of the kit box, and a connector from the kit box to it. */
+const joinedStore = (): GPiece[] => [
+  {
+    kind: "shape",
+    name: "Store 4",
+    geom: "roundRect",
+    box: box(8, 4.5, 2.4, 1),
+    body: { paras: [{ runs: [{ text: "Dry store", size: 18 }] }] },
+  },
+  { kind: "connector", name: "Link 5", box: box(4.9, 5, 3.1, 0), from: "Kit 3", to: "Store 4" },
+];
 
 /** The deck opened and the first line holding `words` rewritten by `to`, saved: the receipt and the slide's file. */
 async function rewritten(
@@ -174,4 +190,21 @@ it("names the box's w that shows a two-line line on one line, and that it may st
     false,
     false,
   ]);
+});
+
+it("names no width for a box a connector is joined to, whose width a save refuses", async () => {
+  const file = written("Vintrel joined.pptx", sailings(0.9, 9, joinedStore()));
+  await ao("open", file);
+  const { said } = await rewritten(file, /\} Flask$/u, (l) => l.replace(/Flask$/u, LONG_LINE));
+  const flag = flagOf(said, LONG_LINE);
+  expect({
+    stays: flag.endsWith("every other line in its box takes one: it may stay as it is"),
+    width: /\bw \d/u.test(flag),
+    cut: CUT.test(flag),
+    toAnswer: lastLine(said).includes("still to answer"),
+  }).toEqual({ stays: true, width: false, cut: false, toAnswer: false });
+  const after = await rewritten(file, /\{[a-z0-9]+\} text box · x 0\.90 y 4\.00 w 4\.00 /u, (l) =>
+    l.replace(" w 4.00 ", " w 6.00 "),
+  );
+  expect(after.said).toMatch(/Not written: connector.* attached to/u);
 });

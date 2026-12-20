@@ -24,19 +24,27 @@ export type OneLine = number | "no room" | null;
 /** The last words of every such ⚑: a wrap that may stay is no fault still to answer. */
 export const MAY_STAY = "it may stay as it is";
 
+/** Whether a connector among `pieces`, or inside a group of them, starts or ends at the piece with file id `id`. */
+const joined = (pieces: readonly PieceModel[], id: number): boolean =>
+  pieces.some(
+    (x) => x.connector?.start === id || x.connector?.end === id || joined(x.children, id),
+  );
+
 /**
  * The width, in EMU, of a box now `now` wide whose `lines` at a width give one line, for piece `p` (the box's own
- * piece, or the table it is a cell of) on a slide `cx` wide: the box's width grows by as much as the piece does.
+ * piece, or the table it is a cell of) on a slide of pieces `slide`, `cx` wide: the box's width grows by as much as the piece does.
  */
 export function oneLineWidth(
   p: PieceModel,
   path: readonly number[],
+  slide: readonly PieceModel[],
   cx: number,
   now: number,
   lines: (w: number) => number,
 ): OneLine {
-  // A piece in a group or turned is placed in another frame than the slide's.
-  if (path.length > 1 || p.rotation !== 0 || lines(ANY) > 1) return null;
+  // A piece in a group or turned is placed in another frame than the slide's, and a save sizes no piece a connector
+  // is joined to.
+  if (path.length > 1 || p.rotation !== 0 || joined(slide, p.fileId) || lines(ANY) > 1) return null;
   const most = now + cx - NEAR - (p.box.x + p.box.w);
   if (most <= now || lines(most) > 1) return "no room";
   let [lo, hi] = [now, most];

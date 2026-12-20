@@ -206,7 +206,7 @@ function longerLines(
       const box = { ...body.box, w: w as Emu };
       return (layoutBody(text, box, c.deck, c.slide, at, packMetrics()).counts[i] ?? []).length;
     };
-    const one = oneLineWidth(p, c.path, c.deck.size.cx, body.box.w, lines);
+    const one = oneLineWidth(p, c.path, c.slide.pieces, c.deck.size.cx, body.box.w, lines);
     return stayOr(one, "box", (w) => `w ${((p.box.w + w - body.box.w) / IN).toFixed(2)}`);
   };
   return paras.flatMap((x, i) =>
@@ -274,7 +274,7 @@ function longerCells(
       const box = { ...fit.box, w: w as Emu };
       return linesIn(layoutBody(body, box, c.deck, c.slide, at, packMetrics()).counts);
     };
-    const one = oneLineWidth(p, c.path, c.deck.size.cx, fit.box.w, lines);
+    const one = oneLineWidth(p, c.path, c.slide.pieces, c.deck.size.cx, fit.box.w, lines);
     const cols = p.table?.cols ?? [];
     return stayOr(one, "table", (w) =>
       widthsFact(cols.map((x, j) => (j === k ? x + w - fit.box.w : x) / IN)),
