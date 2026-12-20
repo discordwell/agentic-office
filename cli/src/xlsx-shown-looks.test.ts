@@ -1,6 +1,6 @@
 // Look words format.md shows and a save does not set alone: a line that states them as its cells have them is written,
-// a line that asks to change one is set like a cell whose whole look it asks for, and else told that no line can. The
-// receipt's line of cells unlike their column names the look each has in the saved file.
+// a line that adds one takes it from a cell that has it, and else is told that no line can. The receipt's line of
+// cells unlike their column names the look each has in the saved file.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { XSheet, type XStyle } from "@agentic-office/bench/generator/xlsx";
@@ -54,6 +54,15 @@ async function saveLooks(
   return { file, exit: saved.exit, text: saved.text };
 }
 
+/** The weight, size and font of cell `row`, `col` of the saved file's first sheet. */
+const fontOf = (file: string, row: number, col: number): string => {
+  const m = modelOf(new Uint8Array(readFileSync(file)));
+  if (typeof m === "string") throw new Error(m);
+  const c = m.model.sheets[0]?.cells.get(row, col);
+  const f = c === undefined ? undefined : m.model.styles.classOf(c.xf)?.font;
+  return `${f?.bold === true ? "bold " : ""}${String(f?.size)} ${String(f?.name)}`;
+};
+
 const fillOf = (file: string, row: number, col: number): string | null => {
   const m = modelOf(new Uint8Array(readFileSync(file)));
   if (typeof m === "string") throw new Error(m);
@@ -91,7 +100,7 @@ describe("a look line's shown words", () => {
     expect(fillOf(s.file, 6, 2)).toBe("FFC7CE");
   });
 
-  it("sets a line like a cell whose whole look it asks for, and says no line does when no cell has it", async () => {
+  it("copies a size and font a line adds from a cell that has them, and says no line does when no cell has", async () => {
     const s = await saveLooks([costs()], (t) =>
       t.replace(/\n$/u, "\nB8: bold · size 14 · font Arial\nB9: italic · size 9\n"),
     );
@@ -100,9 +109,10 @@ describe("a look line's shown words", () => {
       /^- format\.md line \d+: bold · size 14 · font Arial, size 14 on B8 copied from A1$/mu,
     );
     expect(s.text).toMatch(/^- format\.md line \d+: B9: .*"size 9".*no line does/mu);
+    expect(fontOf(s.file, 8, 2)).toBe("bold 14 Arial");
   });
 
-  it("sets a line like another sheet's cell whose whole look it asks for", async () => {
+  it("copies a size and font a line adds from another sheet's cell that has them", async () => {
     const plain = new XSheet("Plain");
     plain.put(1, 1, { v: "Title" });
     const asked = "A1: bold · size 14 · font Arial";

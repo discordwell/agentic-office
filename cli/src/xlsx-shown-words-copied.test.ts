@@ -1,6 +1,6 @@
-// A look line copied from one range to another, its words shown in format.md and set by a save only with a cell's whole
-// look (a size, a font), is set as the whole look of a cell that has those words, every one, and the receipt names
-// that cell. It was refused, with the `like` line to write in its place, so the copy took a second save.
+// A look line copied from one range to another, its words shown in format.md and set by a save only from a cell that
+// has them (a size, a font), takes each from a cell that has it, and the receipt names that cell. It was refused, with
+// the `like` line to write in its place, so the copy took a second save.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -34,7 +34,7 @@ function fontOf(file: string, row: number, col: number): string {
 }
 
 describe("a look line copied with a size format.md shows", () => {
-  it("is set as the whole look of a cell that has its words, which the receipt names", async () => {
+  it("takes its size from a cell that has it, which the receipt names", async () => {
     const file = bookFile("Tithe.xlsx", [tithe()]);
     await runAo(["open", file], COMMAND_ENV);
     const format = join(`${file}.ao`, "format.md");
