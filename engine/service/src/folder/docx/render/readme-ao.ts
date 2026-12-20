@@ -84,12 +84,13 @@ export const NEW_DOC_AO =
 export const SPACING_AO =
   "Space paragraphs and draw dividers in styles.md, not by empty lines or characters.";
 /**
- * ao's lines show a paragraph's own look where it differs from its style's, its indent and tab stops, and a table's
- * column widths (said in TABLES_AO), each set there too. A long table kept whole moves to a new page whole and can
- * leave much of a page empty, so it keeps its last two rows together instead, as a save does (diff/table-keep.ts).
+ * ao's lines show a paragraph's own look where it differs from its style's, its indent and tab stops, its language,
+ * and a table's column widths (said in TABLES_AO), each set there too. A long table kept whole moves to a new page
+ * whole and can leave much of a page empty, so it keeps its last two rows together instead, as a save does
+ * (diff/table-keep.ts).
  */
 export const OWN_LOOK_AO =
-  "A paragraph's own look is in its line's [ ]: [indent N pt · hanging N pt · tabs N pt right dotted · keep lines together]; a table's, its style and [kept on one page (past 5 rows, last 2) · rows not split · cells N pt after].";
+  "A paragraph's own look is in its [ ]: [indent N pt · hanging N pt · tabs N pt right dotted · keep lines together · lang es-ES]; a table's, its style and [kept on one page (past 5 rows, last 2) · rows not split · cells N pt after].";
 /**
  * A table cut and pasted is saved as a new table like the old one (diff/replace.ts); a moved paragraph's new block
  * copies the old one's own look (NewBlock.copy), in a cell too (diff/cell-made.ts); a moved row is a new row like it
