@@ -1,6 +1,7 @@
 // A save that writes a new body and, in the same edit, style lines whose style no paragraph of the file had, leaves
 // those lines out, since a new paragraph takes its style's look only once saved. The receipt says why, and styles.md
-// keeps each line as the agent wrote it, under the marker the new body gives its style, so the next save writes it.
+// keeps each line's look as the agent wrote it, under the marker the new body gives its style, so the next save writes
+// it: the receipt names each such line as moved, at the number it has now, with the line as the agent wrote it.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -41,12 +42,20 @@ it("keeps style lines written with a new body as written, and the next save writ
     ),
   );
   const saved = await runAo(["save", file], {});
-  expect(saved.text).toContain("Not written, and left in your files as you wrote them:");
-  expect(saved.text).toContain("styles.md line 3: No paragraph the file had keeps the style Normal");
-  expect(saved.text).toContain("styles.md line 4: No paragraph the file had keeps the style Title");
+  expect(saved.text).not.toContain("Not written, and left in your files as you wrote them:");
+  expect(saved.text).toContain(
+    "Not written, and moved in your files to its style's line, under the marker the file now gives that style; the next save writes it:",
+  );
   const kept = readFileSync(styles, "utf8").split("\n");
-  expect(kept).toContain("no marker   Title · Calibri 12 bold · centered");
-  expect(kept).toContain("[Normal]    Calibri 12 · 8 pt after · line 1.5");
+  const titleAt = kept.indexOf("no marker   Title · Calibri 12 bold · centered") + 1;
+  const normalAt = kept.indexOf("[Normal]    Calibri 12 · 8 pt after · line 1.5") + 1;
+  expect([titleAt > 0, normalAt > 0]).toEqual([true, true]);
+  expect(saved.text).toContain(
+    `styles.md line ${normalAt}: No paragraph the file had keeps the style Normal`,
+  );
+  expect(saved.text).toContain(`styles.md line ${titleAt}: No paragraph the file had keeps the style Title`);
+  expect(saved.text).toContain("  you wrote: [Title]     Calibri 12 bold · centered");
+  expect(saved.text).toContain("  you wrote: no marker   Normal · Calibri 12 · 8 pt after · line 1.5");
   const again = await runAo(["save", file], {});
   expect(again.exit, again.text).toBe(0);
   expect([sizeOf(file, "Normal"), sizeOf(file, "Title")]).toEqual(["24", "24"]);
