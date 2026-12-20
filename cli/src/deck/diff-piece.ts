@@ -146,25 +146,16 @@ function boxMove(
         ? { size: { ...(wide ? { w: n.w } : {}), ...(tall ? { h: n.h } : {}), keepAspect } }
         : {};
     const move = mx || my ? { move: { ...(mx ? { x: n.x } : {}), ...(my ? { y: n.y } : {}) } } : {};
-    const said = [
-      mx || my ? `moved to x ${n.x.toFixed(2)} y ${n.y.toFixed(2)}` : "",
-      wide || tall ? `sized to w ${n.w.toFixed(2)} h ${n.h.toFixed(2)}` : "",
+    // The line's place and size where it changes them, as written and as the file holds them.
+    const sides = (m: InchBox): [string, string] => [
+      mx || my ? `x ${m.x.toFixed(2)} y ${m.y.toFixed(2)}` : "",
+      wide || tall ? `w ${m.w.toFixed(2)} h ${m.h.toFixed(2)}` : "",
     ];
-    const was = [
-      mx || my ? `x ${b.x.toFixed(2)} y ${b.y.toFixed(2)}` : "",
-      wide || tall ? `w ${b.w.toFixed(2)} h ${b.h.toFixed(2)}` : "",
-    ];
-    out.push({
-      ...change(
-        at,
-        `{${a}} ${said.filter((x) => x !== "").join(", ")}`,
-        "deck.place",
-        { ...target, ...move, ...size },
-        [a],
-        c.slide,
-      ),
-      was: was.filter((x) => x !== "").join(" "),
-    });
+    const [place, sized] = sides(n);
+    const said = [place && `moved to ${place}`, sized && `sized to ${sized}`].filter((x) => x !== "");
+    const op = { ...target, ...move, ...size };
+    const moved = change(at, `{${a}} ${said.join(", ")}`, "deck.place", op, [a], c.slide);
+    out.push({ ...moved, was: sides(b).filter((x) => x !== "").join(" ") });
   }
   if (cx)
     out.push(
