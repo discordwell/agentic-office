@@ -1,7 +1,8 @@
 // Figures keep the deck's rounding: a number a save writes into slide text, a table or a chart's points, with more
 // decimal places than the number it replaced, or than the deck gives that measure elsewhere (a percent and a point
 // change alike, money in thousands, millions or billions by its scale), is named in the receipt, as "up 2.4 points"
-// beside "64% from 62%" reads finer than the deck. Words on a line the save left as it was are not the save's.
+// beside "64% from 62%" reads finer than the deck; a chart's point is finer only than its series' finest. Words on a
+// line the save left as it was are not the save's.
 
 /** A measure a deck rounds alike: percents and point changes together, money by its currency and scale. */
 type Measure = string;
@@ -91,6 +92,8 @@ export function finerFigures(
       if (old === text || lines.has(text)) continue;
       const olds = figuresIn(old ?? "");
       const chart = key.includes(" series ");
+      // A series writes its points as finely as its finest one did: a point given as many places is no finer.
+      const series = chart ? Math.max(0, ...olds.map((o) => o.places)) : 0;
       for (const [i, f] of figuresIn(text).entries()) {
         const same = olds.filter((o) => o.measure === f.measure);
         const k = figuresIn(text)
@@ -98,7 +101,7 @@ export function finerFigures(
           .filter((x) => x.measure === f.measure).length;
         const replaced = chart ? olds[i] : f.measure === null ? undefined : same[k];
         const usual = f.measure === null ? undefined : deck.get(f.measure);
-        if (replaced !== undefined && f.places > replaced.places)
+        if (replaced !== undefined && f.places > replaced.places && f.places > series)
           out.add(
             `${s.at}: "${f.text}" replaces "${replaced.text}", with ${placesText(f.places)} where it had ${placesText(replaced.places)}`,
           );
