@@ -85,7 +85,11 @@ const pageFile = (page: number, of: number): string =>
  * covers marked where they stand; after the head, each black box the page's own content draws.
  */
 function pageText(name: string, page: PdfProjection["pages"][number], of: number): string {
-  const head = `# Page ${page.page} of ${of} of ${name}${page.label === null ? "" : ` (labelled ${page.label})`}, read only`;
+  // A page with no label of the file's is named by the number it prints, where its text has one.
+  const printed = page.blocks.find((b) => b.kind === "page_number")?.text;
+  const named =
+    page.label !== null ? ` (labelled ${page.label})` : printed === undefined ? "" : `, printed "${printed}"`;
+  const head = `# Page ${page.page} of ${of} of ${name}${named}, read only`;
   const boxes = page.boxes.map(
     (b) => `{${b.anchor}} (a black box drawn in the page's content, not a note: ${b.words})`,
   );
