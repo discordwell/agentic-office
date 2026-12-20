@@ -226,7 +226,8 @@ function keyOf(l: string): string | null {
  * Agent's line n put back: in place of the fresh line with its anchor (-1), laid onto it against the line `shown` holds
  * with that anchor, a row's in place of the row that shares a cell's; a line that sets one thing of the piece above it
  * in place of the fresh line that sets it; else just after `after`, where the line above it in its run went, else after
- * the fresh line holding the anchor nearest above it and the lines under that; where it went. A line moved under
+ * the fresh line holding the anchor nearest above it and the lines under that, or the lines of its block where the line
+ * is further out (a new piece's line after a table's rows and `alt:`); where it went. A line moved under
  * another piece takes the place it was written in, its fresh line taken out.
  */
 function placeKept(
@@ -263,9 +264,10 @@ function placeKept(
     .map(anchorsOf)
     .find((xs) => xs.length > 0 && out.some((y) => shares(xs, y)));
   const k = above === undefined ? 0 : out.findIndex((y) => shares(above, y));
+  // A line out from the one above it (a new piece's after a table's row) goes after that line's whole block.
+  const floor = Math.min(depth(out[k] ?? ""), depth(l));
   let end = k + 1;
-  while (above !== undefined && end < out.length && depth(out[end] ?? "") > depth(out[k] ?? ""))
-    end++;
+  while (above !== undefined && end < out.length && depth(out[end] ?? "") > floor) end++;
   const key = above === undefined ? null : keyOf(l);
   const same = key === null ? -1 : out.findIndex((x, i) => i > k && i < end && keyOf(x) === key);
   if (same >= 0) {
