@@ -48,6 +48,16 @@ function current(n: Named, props: number): string {
     .join("");
 }
 
+/** The properties change element `change` records, as markup: "" for none. */
+function recordedIn(n: Named, change: number): string {
+  const recorded = children(n, change)[0];
+  if (recorded === undefined || n.t.kind[recorded] === TOKEN.empty) return "";
+  return n.t.source.slice(
+    n.t.start[recorded + 1] ?? 0,
+    n.t.start[n.t.pair[recorded] ?? recorded] ?? 0,
+  );
+}
+
 /** The earlier properties to record: what the turn's own pending change recorded, or the properties now. */
 function earlier(n: Named, props: number, stamp: TurnStamp): string | null {
   const spec = PROPERTIES[n.name[props] as PropertiesName];
@@ -55,12 +65,7 @@ function earlier(n: Named, props: number, stamp: TurnStamp): string | null {
   if (change === undefined) return current(n, props);
   const own = ownStamp(stamp, attr(n, change, "w", "author"), attr(n, change, "w", "date"));
   if (!own && spec.change !== "tblGridChange") return null;
-  const recorded = children(n, change)[0];
-  if (recorded === undefined || n.t.kind[recorded] === TOKEN.empty) return "";
-  return n.t.source.slice(
-    n.t.start[recorded + 1] ?? 0,
-    n.t.start[n.t.pair[recorded] ?? recorded] ?? 0,
-  );
+  return recordedIn(n, change);
 }
 
 /**
@@ -128,10 +133,18 @@ function propertiesSplice(n: Named, props: number, next: string, change: string)
   return { ...range, text: `${open}${attrs.trimEnd()}>${inner}</${w.el(name.slice(2))}>` };
 }
 
+/** The pending change element in element `el`'s properties `props`, or -1, and those properties, or -1. */
+function changeIn(n: Named, el: number, props: PropertiesName): { at: number; change: number } {
+  const at = n.name[el] === props ? el : propertiesOf(n, el, props);
+  const change = children(n, at).find((c) => n.name[c] === `w:${PROPERTIES[props].change}`) ?? -1;
+  return { at, change: at < 0 ? -1 : change };
+}
+
 /**
  * Element `el`'s properties `props` set to `next` with no change, under a pending change of the author's own that
  * stays as it is (its w:id, stamp and the earlier properties it records): a direct save's write, which leaves that
- * change for a person to decide. Null where `el` holds no such change.
+ * change for a person to decide; or with that change taken out where `next` are the properties it records, as it
+ * then changes nothing. Null where `el` holds no such change.
  */
 function underOwnChange(
   n: Named,
@@ -140,12 +153,32 @@ function underOwnChange(
   next: string,
   stamp: TurnStamp,
 ): XmlSplice | null {
-  const at = n.name[el] === props ? el : propertiesOf(n, el, props);
-  if (at < 0) return null;
-  const change = children(n, at).find((c) => n.name[c] === `w:${PROPERTIES[props].change}`);
-  if (change === undefined) return null;
+  const { at, change } = changeIn(n, el, props);
+  if (change < 0) return null;
   if (!ownStamp(stamp, attr(n, change, "w", "author"), attr(n, change, "w", "date"))) return null;
-  return propertiesSplice(n, at, next, source(n, change));
+  return propertiesSplice(n, at, next, recordedIn(n, change) === next ? "" : source(n, change));
+}
+
+/** Whether properties `next` are the ones element `el`'s pending change of its properties `props` records. */
+export function undoesChange(n: Named, el: number, props: PropertiesName, next: string): boolean {
+  const { change } = changeIn(n, el, props);
+  return change >= 0 && recordedIn(n, change) === next;
+}
+
+/**
+ * Element `el`'s pending change of its properties `props` taken out, where it is under `stamp` (the author and date of
+ * the change it went with) and records the properties they have, so changes nothing. Null for any other.
+ */
+export function idleChange(
+  n: Named,
+  el: number,
+  props: PropertiesName,
+  stamp: { readonly author: string | undefined; readonly date: string | undefined },
+): XmlSplice | null {
+  const { at, change } = changeIn(n, el, props);
+  if (change < 0) return null;
+  const same = attr(n, change, "w", "author") === stamp.author && attr(n, change, "w", "date") === stamp.date;
+  return same && recordedIn(n, change) === current(n, at) ? { ...elementRange(n.t, change), text: "" } : null;
 }
 
 /**

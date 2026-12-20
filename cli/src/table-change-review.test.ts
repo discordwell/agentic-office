@@ -3,8 +3,9 @@
 // and accepting or rejecting it takes the rows' and cells' changes with the table's, rejecting giving back the table,
 // rows and cells as they were. So it is for a file Word wrote and for one ao saved tracked, merged cells, a row and a
 // cell with no properties before, and a row whose own change of height was pending included. A later direct save of
-// the same table leaves such a change of ao's whole, as it was, beside what the direct save writes. No lines takes the
-// cells' own lines off too, in the table's one change.
+// the same table leaves such a change of ao's whole, as it was, beside what the direct save writes, and takes it out
+// when it sets the table back as it was before it. No lines takes the cells' own lines off too, in the table's one
+// change.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, inserted, removeCopies } from "./testing/files.ts";
@@ -250,6 +251,14 @@ describe("a direct save over ao's own pending change of a table's properties", (
     expect((await runAo(["save", file], {})).text).toContain("table set: no lines");
     expect(tableProps(decided(file, "reject"))).toEqual(before);
     expect(tableProps(decided(file, "accept"))).toEqual(tableProps(mainXml(file)));
+  });
+
+  it("that takes off what that change set leaves no pending change, the table as it was before it", async () => {
+    const { file, before } = await fixedTracked();
+    editBody(file, (ls) => ls.map((l) => l.replace(/\[(.*?)(?: · )?fixed columns(?: · )?/u, "[$1")));
+    expect((await runAo(["save", file], {})).text).toContain("table set: columns fit their words");
+    expect(mainXml(file)).not.toMatch(CHANGES);
+    expect(tableProps(mainXml(file))).toEqual(before);
   });
 });
 

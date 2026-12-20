@@ -3,15 +3,12 @@
 // spans as property changes (table-widths.ts), and a new table. Each declares its new blocks in reading order, the
 // blocks it deletes, and the tables, rows and cells it reshapes, for the anchors (core/anchors/inherit.ts) and the
 // effect guard.
-import type { AnchorId, BlockKind, MarkSpan, OpId, RevisionKey } from "@agentic-office/types";
+import type { AnchorId, BlockKind, MarkSpan, OpId } from "@agentic-office/types";
 import { mintForOp } from "../anchors/mint.ts";
 import {
   cellInsertion,
   newParagraphs,
-  newPropertiesSplice,
-  ownInserted,
   rowInsertion,
-  sameProperties,
   savedProperties,
   tableInsertion,
   type CellLook,
@@ -20,8 +17,8 @@ import {
 } from "../revisions/write/index.ts";
 import type { MarkedPieces } from "../revisions/write/blocks.ts";
 import { wAt } from "../revisions/write/xml.ts";
-import { children, type Named, type WDoc } from "../wml/index.ts";
-import { elementRange, escapeAttribute, type XmlSplice } from "../xml/index.ts";
+import type { Named, WDoc } from "../wml/index.ts";
+import { escapeAttribute, type XmlSplice } from "../xml/index.ts";
 import { alignOf, columnAligns } from "./table-follow.ts";
 import type { Place } from "./place.ts";
 import { columnSlot, type ColumnSlot } from "./table-column.ts";
@@ -307,64 +304,6 @@ export function writeTableFormat(w: Writer, wdoc: WDoc, plan: TableFormatPlan): 
   for (const a of [plan.anchor, ...plan.members]) reshape(w, plan.op, a);
   if (plan.grid !== null)
     w.effect.reshaped.push({ op: plan.op, anchor: plan.anchor, widths: true });
-}
-
-const WRAPPERS: ReadonlySet<string> = new Set(["w:sdt", "w:sdtContent", "w:customXml"]);
-
-/** The elements named `name` among `el`'s children, through content controls and custom XML, as wml/blocks.ts reads. */
-function own(n: Named, el: number, name: string): number[] {
-  return children(n, el).flatMap((c) =>
-    n.name[c] === name ? [c] : WRAPPERS.has(n.name[c] ?? "") ? own(n, c, name) : [],
-  );
-}
-
-/**
- * Whether a splice of the batch writes element `el`'s properties `props`: over or inside them, or, where it has none,
- * at the place they go (an insertion of the same element there) or over that place.
- */
-function written(
-  n: Named,
-  splices: readonly XmlSplice[],
-  el: number,
-  props: PropertiesName,
-): boolean {
-  const at = children(n, el).find((c) => n.name[c] === props);
-  if (at === undefined) {
-    const p = newPropertiesSplice(n, el, props).from;
-    return splices.some((s) => (s.from < p && p < s.to) || (s.from === p && s.to === p));
-  }
-  const { from, to } = elementRange(n.t, at);
-  return splices.some((s) => s.from < to && from < s.to);
-}
-
-/**
- * Word writes a tracked change of a table's own properties in its w:tblPr and as a change of every row's and cell's
- * properties to the same ones, under one stamp, and counts and decides that as one change; a w:tblPrChange alone it
- * counts as none, and rejecting all leaves the table as changed. So a tracked table format that changes the w:tblPr
- * writes the change in each row and cell of the table (not of a table in a cell), after the batch's other writes: a
- * row or cell one of them writes (a row's own height, a column's widths) keeps that write, one the author inserted
- * needs none, and one with another author's pending change keeps theirs.
- */
-export function writeTableRowsChange(
-  w: Writer,
-  wdoc: WDoc,
-  plan: TableFormatPlan,
-  perOp: Map<OpId, RevisionKey[]>,
-): void {
-  if (plan.tblPr === null || w.ctx.mode !== "tracked") return;
-  const part = partOf(w, wdoc, plan.part);
-  const n = part.n;
-  const before = w.ids.keys.length;
-  const change = (el: number, props: PropertiesName): void => {
-    if (ownInserted(n, el, w.ctx.stamp) || written(n, part.splices, el, props)) return;
-    const r = sameProperties(n, el, props, w.ids, w.ctx.stamp);
-    if (r.ok) part.splices.push(r.splice);
-  };
-  for (const tr of own(n, plan.table, "w:tr")) {
-    change(tr, "w:trPr");
-    for (const tc of own(n, tr, "w:tc")) change(tc, "w:tcPr");
-  }
-  perOp.set(plan.op, [...(perOp.get(plan.op) ?? []), ...w.ids.keys.slice(before)]);
 }
 
 /** A row, column or table insertion: its splices in its part, and what it declares. */

@@ -40,7 +40,8 @@ import { withSectPr, writeSectionBreaks } from "./section-breaks.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { ownBy } from "./targets.ts";
 import { writeTableDrops } from "./table-drops.ts";
-import { writeTableFormat, writeTableInsert, writeTableRowsChange } from "./table-write.ts";
+import { writeTableRowsChange } from "./table-rows-change.ts";
+import { writeTableFormat, writeTableInsert } from "./table-write.ts";
 import { writeFormats } from "./write-format.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
 
