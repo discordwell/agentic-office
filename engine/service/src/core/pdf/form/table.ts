@@ -1,5 +1,5 @@
-// Labels from a table's shape. `grid`: a widget in a column of three or more widgets aligned on both edges, one below
-// the next with no line of words between them, labelled by its row's text before the row's first box (else "row n",
+// Labels from a table's shape. `grid`: a widget in a column of three or more widgets aligned on both edges, or two
+// under a ruled cell of words aligned with them, one below the next with no line of words between them, labelled by its row's text before the row's first box (else "row n",
 // counted in its column's run) and its column's header within HEADER_LINES line heights of the run's first widget,
 // joined by " · ". A widget with words of its own takes the grid only when they open a row of two boxes or more whose
 // other boxes have none. A row of two boxes on one band is not asked of a widget with no words: a column of
@@ -92,7 +92,8 @@ export function gridOf(
     Math.abs(o.rect.x0 - r.x0) <= ALIGNED && Math.abs(o.rect.x1 - r.x1) <= ALIGNED;
   const col = contiguous(places, places.widgets.filter(aligned), w);
   const top = col[0];
-  if (top === undefined || col.length < 3 || ownAbove(places, col, w)) return null;
+  if (top === undefined || ownAbove(places, col, w)) return null;
+  if (col.length < 3 && (col.length < 2 || !headCell(places, top))) return null;
   const row = rowBoxes(places, w);
   if (own !== null && !opensRow(places, w, row)) return null;
   const { header, rowsBefore } = headerOf(places, top);
@@ -113,6 +114,16 @@ export function gridOf(
     text: `${rowText?.text ?? `row ${ordinal}`} · ${column}`,
   };
 }
+
+/** A ruled cell with words set right on a column's top box, aligned on both its edges: the column's own heading. */
+const headCell = (places: PagePlaces, top: PlaceWidget): boolean =>
+  places.boxes.some(
+    (b) =>
+      Math.abs(b.x0 - top.rect.x0) <= ALIGNED &&
+      Math.abs(b.x1 - top.rect.x1) <= ALIGNED &&
+      Math.abs(b.bottom - top.rect.top) <= ALIGNED &&
+      places.pieces.some((p) => inside(p.rect, b) && letters(p.text) >= 2),
+  );
 
 /**
  * `w`'s row in its table, from 1: its place in its column's run, unless another column of the table spans the same rows

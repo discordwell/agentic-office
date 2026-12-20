@@ -77,13 +77,15 @@ function glyphsOf(line: TextLine, chars: readonly EngineChar[]): Glyph[] {
 }
 
 /**
- * Runs of glyphs with no widget between them and no gap wider than GAP_EM; each run in a widget or outside all. A
- * glyph is in a widget by its own middle across and its line's middle down (`y`): a line a box's edge cuts goes whole
- * to one side, not glyph by glyph into both.
+ * Runs of glyphs with no widget between them, no edge of a ruled box across their line between them, and no gap wider
+ * than GAP_EM; each run in a widget or outside all. A glyph is in a widget by its own middle across and its line's
+ * middle down (`y`): a line a box's edge cuts goes whole to one side, not glyph by glyph into both. A table's two
+ * headings set close in neighbouring cells are two runs, each its own column's.
  */
 function runsOf(
   glyphs: readonly Glyph[],
   widgets: readonly Rect[],
+  boxes: typeof widgets,
   size: number,
   y: number,
 ): { run: Glyph[]; widget: number }[] {
@@ -100,7 +102,15 @@ function runsOf(
         (w) => w.x0 >= prev.rect.x1 - 1 && w.x1 <= g.rect.x0 + 1 && w.top < c.y && w.bottom > c.y,
       );
     const far = prev !== undefined && g.rect.x0 - prev.rect.x1 > GAP_EM * size;
-    if (prev !== undefined && (inW !== curIn || between || far)) {
+    const ruled =
+      prev !== undefined &&
+      boxes.some(
+        (b) =>
+          b.top < y &&
+          b.bottom > y &&
+          [b.x0, b.x1].some((x) => x >= prev.rect.x1 - 0.5 && x <= g.rect.x0 + 0.5),
+      );
+    if (prev !== undefined && (inW !== curIn || between || far || ruled)) {
       out.push({ run: cur, widget: curIn });
       cur = [];
     }
@@ -189,6 +199,7 @@ export async function pageText(
   page: PageModel,
   index: number,
   widgets: readonly Rect[],
+  boxes: typeof widgets = [],
 ): Promise<PageText> {
   const chars = index < engine.pageCount ? await engine.chars(index) : [];
   // A line a person sees: drawn, and not all in white. Block membership is not asked: the block reader leaves some
@@ -228,7 +239,7 @@ export async function pageText(
       dots.n = 0;
     };
     const middle = (line.rect.top + line.rect.bottom) / 2;
-    for (const { run, widget } of runsOf(glyphsOf(line, chars), widgets, size, middle)) {
+    for (const { run, widget } of runsOf(glyphsOf(line, chars), widgets, boxes, size, middle)) {
       const made = seen.has(i) ? piecesOf(run, chars, i, size, inPara.has(i)) : [];
       const x0 = Math.min(...run.map((g) => g.rect.x0));
       const x1 = Math.max(...run.map((g) => g.rect.x1));

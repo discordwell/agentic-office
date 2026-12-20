@@ -52,16 +52,17 @@ async function pageWork(
   index: number,
   widgets: readonly { readonly ref: ObjRef; readonly rect: Rect; readonly button: boolean }[],
 ): Promise<PageWork> {
+  const objects = index < engine.pageCount ? await engine.objects(index) : [];
+  const boxes = objects
+    .filter((o) => o.kind === "path" && (o.fill !== null || o.stroke !== null))
+    .map((o) => o.rect);
   const text = await pageText(
     engine,
     page,
     index,
     widgets.map((w) => w.rect),
+    boxes,
   );
-  const objects = index < engine.pageCount ? await engine.objects(index) : [];
-  const boxes = objects
-    .filter((o) => o.kind === "path" && (o.fill !== null || o.stroke !== null))
-    .map((o) => o.rect);
   const byRef = new Map<ObjRef, PlaceWidget>(
     widgets.map((w) => [w.ref, { rect: w.rect, button: w.button }]),
   );
