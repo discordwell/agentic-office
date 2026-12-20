@@ -44,6 +44,21 @@ function dressedCode(code: string): Dressed | null {
   return digitPlaces(digits) === null ? null : { before, digits, after };
 }
 
+/**
+ * Excel's built-in codes of a time in whole seconds: Excel rounds the value to the second before it shows its parts,
+ * and IronCalc 0.9.1 does not (07:00 stored a hair under is 6:59 to it). Handed the value rounded to the second and a
+ * quarter second on, it shows Excel's text. Its "mm:ss" shows the month, and "mmss.0" shows tenths: neither is here.
+ */
+const TIME_CODES: ReadonlySet<string> = new Set([
+  "h:mm am/pm",
+  "h:mm:ss am/pm",
+  "h:mm",
+  "h:mm:ss",
+  "m/d/yyyy h:mm",
+  "[h]:mm:ss",
+]);
+export const timeCode = (code: string): boolean => TIME_CODES.has(code.toLowerCase());
+
 /** Whether TEXT stores a value for this code: Excel's own digit codes, alone or dressed. */
 export const workedOut = (code: string): boolean =>
   digitPlaces(code) !== null || dressedCode(code) !== null;
@@ -69,7 +84,8 @@ function spansOf(t: Tokens): Span[] {
     const first = t.list[value[0]];
     const last = t.list[value[1] - 1];
     const close = t.list[call.close];
-    if (!workedOut(text.replaceAll('""', '"')) || first === undefined || last === undefined)
+    const plain = text.replaceAll('""', '"');
+    if (!(workedOut(plain) || timeCode(plain)) || first === undefined || last === undefined)
       continue;
     if (close === undefined) continue;
     const arg = t.text.slice(first.start, last.end);
@@ -82,6 +98,8 @@ const quoted = (s: string): string => `"${s.replaceAll('"', '""')}"`;
 
 /** TEXT of the number `x` for the code, rounded as Excel rounds it; a dressed code as its parts joined. */
 function numberText(x: string, code: string): string {
+  if (timeCode(code.replaceAll('""', '"')))
+    return `TEXT(ROUND((${x})*86400,0)/86400+1/345600,"${code}")`;
   const places = digitPlaces(code.replaceAll('""', '"'));
   if (places !== null) return `TEXT(ROUND(${x},${places}),"${code};-${code}")`;
   const d = dressedCode(code.replaceAll('""', '"'));
@@ -91,8 +109,8 @@ function numberText(x: string, code: string): string {
 }
 
 /**
- * The formula the engine computes for this stored text: each outermost TEXT with a digit code, alone or dressed,
- * rounds a number first. Text, a blank and anything else that is not a number still go to TEXT as written.
+ * The formula the engine computes for this stored text: each outermost TEXT with a digit code, alone or dressed, or
+ * a built-in time code rounds a number first. Text, a blank and anything else that is not a number still go to TEXT as written.
  */
 export function engineText(stored: string): string {
   if (!/TEXT/iu.test(stored)) return stored;

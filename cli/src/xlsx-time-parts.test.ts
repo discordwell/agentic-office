@@ -35,14 +35,23 @@ function times(): Typed[] {
   return out;
 }
 
+const clock = (s: number, seconds: boolean): string =>
+  `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}${seconds ? `:${pad(s % 60)}` : ""}`;
+
 /** Each formula, by its column, and the value it gives for a time `secs` seconds into its day. */
-const COLUMNS: readonly { formula: string; part: (secs: number) => number }[] = [
+const COLUMNS: readonly { formula: string; part: (secs: number) => number | string }[] = [
   { formula: "=HOUR(A1)", part: (s) => Math.floor(s / 3600) },
   { formula: "=MINUTE(A1)", part: (s) => Math.floor(s / 60) % 60 },
   { formula: "=SECOND(A1)", part: (s) => s % 60 },
   { formula: "=HOUR(A1+TIME(1,0,0))", part: (s) => (Math.floor(s / 3600) + 1) % 24 },
   { formula: "=HOUR(MOD(A1,1))", part: (s) => Math.floor(s / 3600) },
   { formula: "=MINUTE(A1-TIME(0,0,1))", part: (s) => Math.floor((s + 86399) / 60) % 60 },
+  { formula: '=TEXT(A1,"h:mm")', part: (s) => clock(s, false) },
+  { formula: '=TEXT(A1,"h:mm:ss")', part: (s) => clock(s, true) },
+  {
+    formula: '=TEXT(A1,"h:mm AM/PM")',
+    part: (s) => `${clock(((s + 39600) % 43200) + 3600, false)} ${s < 43200 ? "AM" : "PM"}`,
+  },
 ];
 
 /** The book saved after these lines were written into its one sheet's file; the stored values. */
@@ -56,7 +65,8 @@ async function saved(lines: readonly string[]): Promise<(n: number, col: number)
   const sheet = m.model.sheets[0];
   return (row, col) => {
     const v = sheet?.cells.get(row, col)?.cached;
-    return v?.kind === "number" ? String(v.n) : v == null ? "(none)" : JSON.stringify(v);
+    if (v?.kind === "number") return String(v.n);
+    return v?.kind === "text" ? v.s : v == null ? "(none)" : JSON.stringify(v);
   };
 }
 
@@ -93,5 +103,10 @@ describe("the parts of a time typed into a sheet", () => {
     ]);
     const parts = [1, 2, 3, 4, 5].map((r) => [2, 3, 4].map((c) => value(r, c)).join(":"));
     expect(parts).toEqual(["0:1:0", "1:0:0", "0:0:0", "0:1:6", "0:1:5"]);
+  });
+
+  it("shown by TEXT in minutes and seconds alone are left for Excel, as the engine shows the month there", async () => {
+    const value = await saved(["A1: 2031-05-12 07:00:00", 'B1: =TEXT(A1,"mm:ss")']);
+    expect(value(1, 2)).toBe("(none)");
   });
 });

@@ -89,6 +89,9 @@ const BUILTIN_CODES: ReadonlySet<string> = new Set(
   Array.from({ length: 50 }, (_, id) => formatCode(id, new Map()).toLowerCase()),
 );
 
+/** Built-in codes IronCalc 0.9.1 shows otherwise than Excel: "mm:ss" as the month and seconds, tenths of a second. */
+const UNTIMED: ReadonlySet<string> = new Set(["mm:ss", "mmss.0"]);
+
 function nameKey(scope: SheetKey | null, name: string): string {
   return `${scope === null ? "" : String(scope)}|${name.toLowerCase()}`;
 }
@@ -152,7 +155,8 @@ function textFormat(t: Tokens, range: readonly [number, number] | undefined): st
   const i = range === undefined ? null : soleToken(t.list, range);
   if (kind(t, i) !== "string") return "TEXT with a custom format code";
   const code = text(t, i).slice(1, -1).replaceAll('""', '"');
-  if (BUILTIN_CODES.has(code.toLowerCase()) || workedOut(code)) return null;
+  const lc = code.toLowerCase();
+  if ((BUILTIN_CODES.has(lc) && !UNTIMED.has(lc)) || workedOut(code)) return null;
   return `TEXT with the format code "${code}", which ao does not work out: write one section of digits with a sign or words around it, as "$#,##0.00", or DOLLAR(value, 2)`;
 }
 
