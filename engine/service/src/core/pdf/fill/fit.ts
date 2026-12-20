@@ -1,11 +1,13 @@
 // A text box's value that no viewer cuts, at the largest size its printed cell lets it show. PDFKit lays /V out
 // itself at /DA's size, and PDFium and PDF.js do too where the form sets /NeedAppearances, so a value is whole only
 // where this drawing and PDFKit's layout both show it. A box that cuts its value, or draws it smaller than the form
-// sets, is first grown within the printed cell it sits in, stopping short of printed text and other fields: sideways,
-// and a several-line box down or up too, since PDFKit sets its first line from the box's top and cuts what falls
-// below. A one-line box then takes the first of these that shows the value whole: one line at the floor or above,
-// wrapped there, one line under the floor, wrapped under it. A several-line box keeps its flag and takes the grown
-// box that shows the value whole at the largest size, under the floor when no size at or above it does.
+// sets, is first grown within the printed cell it sits in, stopping short of printed text and other fields: sideways
+// into the room on either side, and a several-line box down or up too, since PDFKit sets its first line from the box's
+// top and cuts what falls below. A one-line box then takes the first of these that shows the value whole: one line at
+// the floor or above, wrapped there, one line under the floor, wrapped under it. A several-line box keeps its flag and
+// takes the grown box that shows the value whole at the largest size, under the floor when no size at or above it
+// does. Either is then brought back as far as the value stays whole at that size, the side the value is set against
+// first, so the box grows only where and as far as its value needs.
 import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
 import type { ObjRef, PdfBox, Rect } from "@agentic-office/types";
 import { cellsOf, SLACK, type PageModel, type PdfModel } from "../read/index.ts";
@@ -30,7 +32,7 @@ export function drawnAs(w: WidgetModel, fit: Fit): WidgetModel {
   return { ...w, ...wide, look: fit.below === null ? w.look : { ...w.look, size: fit.below } };
 }
 
-/** How far a grown box stays from printed text or another field, and from its cell's top and bottom lines. */
+/** How far a grown box stays from printed text or another field, and from its cell's lines. */
 const CLEAR = 2;
 const EDGE = 1;
 
@@ -72,20 +74,19 @@ function blocksOn(model: PdfModel, page: PageModel, w: WidgetModel): Rect[] {
   return [...others, ...text];
 }
 
-/** Sideways within the cell, as far from its sides as from the nearer one, each side CLEAR short of what it meets. */
+/** Sideways within the cell to EDGE from its lines, each side CLEAR short of what it meets. */
 function sideways(r: Rect, cell: Rect, blocks: readonly Rect[]): Rect {
-  const inset = Math.max(1, Math.min(r.x0 - cell.x0, cell.x1 - r.x1));
   const met = (x0: number, x1: number): Rect[] =>
     blocks.filter((b) => overlaps({ ...r, x0, x1 }, b));
-  const left = met(Math.min(r.x0, cell.x0 + inset), r.x0);
-  const right = met(r.x1, Math.max(r.x1, cell.x1 - inset));
+  const left = met(Math.min(r.x0, cell.x0 + EDGE), r.x0);
+  const right = met(r.x1, Math.max(r.x1, cell.x1 - EDGE));
   const x0 =
     left.length === 0
-      ? Math.min(r.x0, cell.x0 + inset)
+      ? Math.min(r.x0, cell.x0 + EDGE)
       : Math.min(r.x0, Math.max(...left.map((b) => b.x1)) + CLEAR);
   const x1 =
     right.length === 0
-      ? Math.max(r.x1, cell.x1 - inset)
+      ? Math.max(r.x1, cell.x1 - EDGE)
       : Math.max(r.x1, Math.min(...right.map((b) => b.x0)) - CLEAR);
   return { ...r, x0, x1 };
 }
@@ -131,13 +132,48 @@ function grown(model: PdfModel, w: WidgetModel, tall: boolean): Fit["widened"] {
 }
 
 type Placed = ReturnType<typeof place>;
+type Grown = NonNullable<Fit["widened"]>;
 const asTry = (g: Fit["widened"]): Fit[] =>
   g === null ? [] : [{ wraps: false, widened: g, below: null }];
 
+type Side = "top" | "bottom" | "x0" | "x1";
+
+/** How far a grown box's side may come back to the form's box's. */
+const roomOf = (form: Grown["rect"], g: Grown["rect"], side: Side): number =>
+  side === "top" || side === "x0" ? form[side] - g[side] : g[side] - form[side];
+
+/** To a thousandth of a point, so a side brought all the way back is the form's own number. */
+const thousandth = (n: number): number => Math.round(n * 1000) / 1000;
+
+/** The grown box with one side brought `by` back toward the form's box. */
+function back(g: Grown, side: Side, by: number): Grown {
+  const [x0, y0, x1, y1] = g.box;
+  const box: PdfBox =
+    side === "top"
+      ? [x0, y0, x1, thousandth(y1 - by)]
+      : side === "bottom"
+        ? [x0, thousandth(y0 + by), x1, y1]
+        : side === "x0"
+          ? [thousandth(x0 + by), y0, x1, y1]
+          : [x0, y0, thousandth(x1 - by), y1];
+  const shift = side === "top" || side === "x0" ? by : -by;
+  return { ...g, box, rect: { ...g.rect, [side]: thousandth(g.rect[side] + shift) } };
+}
+
 /**
- * The grown box with its top, then its bottom, brought back toward the form's while the value stays whole at `size`:
- * a several-line value starts at the box's top, so a box grown up more than it needs moves the value up its cell, and
- * one grown down more than it needs covers its cell's room for nothing.
+ * The sides brought back, each group together: the top, as a several-line value starts at the box's top; the bottom;
+ * then the side the value is set against, so it stays where the form put it, a centred value's two sides at once.
+ */
+const SIDES: Readonly<Record<0 | 1 | 2, readonly (readonly Side[])[]>> = {
+  0: [["top"], ["bottom"], ["x0"], ["x1"]],
+  1: [["top"], ["bottom"], ["x0", "x1"], ["x0"], ["x1"]],
+  2: [["top"], ["bottom"], ["x1"], ["x0"]],
+};
+
+/**
+ * The grown box with each side brought back toward the form's while the value stays whole at `size`: a box grown up
+ * more than it needs moves a several-line value up its cell, one grown down or sideways more than it needs covers its
+ * cell's room for nothing, and one grown toward the side its value is set against moves the value.
  */
 function trimmed(
   font: DrawFont,
@@ -148,27 +184,29 @@ function trimmed(
   size: number,
 ): Fit {
   const holds = (f: Fit): boolean => {
-    const p = place(font, field, drawnAs(w, f), d);
+    const p = place(font, f.wraps ? wrapping(field) : field, drawnAs(w, f), d);
     return p.cut === null && p.size >= size - 0.05;
   };
   let best = t;
-  for (let edge = 0; edge < 2; edge++) {
+  for (const sides of SIDES[w.look.quadding]) {
     const g = best.widened;
     if (g === null) return best;
-    const room = edge === 0 ? w.rect.top - g.rect.top : g.rect.bottom - w.rect.bottom;
-    for (let by = 0.5; by < room; by += 0.5) {
-      const rect =
-        edge === 0
-          ? { ...g.rect, top: g.rect.top + by }
-          : { ...g.rect, bottom: g.rect.bottom - by };
-      const [x0, y0, x1, y1] = g.box;
-      const box: PdfBox = edge === 0 ? [x0, y0, x1, y1 - by] : [x0, y0 + by, x1, y1];
-      const next: Fit = { ...best, widened: { ...g, rect, box } };
+    const room = Math.min(...sides.map((side) => roomOf(w.rect, g.rect, side)));
+    for (let by = 0.5; by < room + 0.5; by += 0.5) {
+      const step = Math.min(by, room);
+      const next: Fit = {
+        ...best,
+        widened: sides.reduce((at, side) => back(at, side, step), g),
+      };
       if (!holds(next)) break;
       best = next;
     }
   }
-  return best;
+  // A box set to wrap may need no more room than the form's box gives: then it is not widened at all.
+  const g = best.widened;
+  const sides: readonly Side[] = ["top", "bottom", "x0", "x1"];
+  const formBox = g !== null && sides.every((side) => roomOf(w.rect, g.rect, side) < 1e-3);
+  return formBox ? { ...best, widened: null } : best;
 }
 
 /**
@@ -216,13 +254,15 @@ function lineFit(
   const wide = c.may ? grown(model, w, false) : null;
   const whole = (t: Fit): Placed =>
     place(font, t.wraps ? wrapping(field) : field, drawnAs(w, t), d);
+  const trim = (t: Fit | undefined): Fit =>
+    t === undefined ? AS_IS : trimmed(font, field, w, d, t, whole(t).size);
   // Whole already, at a size under the form's: only a wider box draws it larger.
   if (c.was.cut === null)
-    return (
+    return trim(
       asTry(wide).find((t) => {
         const p = whole(t);
         return p.cut === null && p.size > c.was.size + 0.05;
-      }) ?? AS_IS
+      }),
     );
   const wraps = c.may && field.kind === "text";
   const tries: Fit[] = [
@@ -238,7 +278,7 @@ function lineFit(
     if (one !== null) tries.push({ wraps: false, widened: wide, below: one });
     if (two !== null) tries.push({ wraps: true, widened: wide, below: two });
   }
-  return tries.find((t) => whole(t).cut === null) ?? AS_IS;
+  return trim(tries.find((t) => whole(t).cut === null));
 }
 
 /**
