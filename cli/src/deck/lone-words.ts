@@ -20,6 +20,7 @@ import type { PieceView } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
 import type { SlideFit } from "./drawn.ts";
 import { oneLineWidth, stayOr } from "./one-line.ts";
+import { linesOf, unitSplit } from "./unit-split.ts";
 
 const IN = 914_400;
 const TITLES: ReadonlySet<string> = new Set(["title", "ctrTitle"]);
@@ -70,18 +71,6 @@ export function beforeOf(
   return { widths, lines, cells, changed };
 }
 
-/** A paragraph's lines as the fit laid them, or null where its counts do not cover its text. */
-function linesOf(text: string, counts: readonly number[]): string[] | null {
-  const chars = Array.from(text);
-  if (counts.reduce((a, b) => a + b, 0) !== chars.length) return null;
-  let at = 0;
-  return counts.map((n) => {
-    const line = chars.slice(at, at + n).join("");
-    at += n;
-    return line.trim();
-  });
-}
-
 /** The one or two words a paragraph of WORDS or more leaves alone on its last line; null where it leaves none. */
 function alone(lines: readonly string[] | null): string | null {
   if (lines === null || lines.length < 2) return null;
@@ -118,11 +107,13 @@ export function loneWords(
         );
   return p.text.paragraphs.flatMap((para, i) => {
     const text = plainText(para);
+    const split = unitSplit({ deck, slide, p, path, body }, i, text, old?.counts[i] ?? null);
     const now = alone(linesOf(text, body.layout.counts[i] ?? []));
     if (now === null || (old !== null && alone(linesOf(text, old.counts[i] ?? [])) !== null))
-      return [];
+      return split === null ? [] : [split];
     return [
       `⚑ "${oneLine(text)}" leaves "${oneLine(now)}" alone on its last line: a box made or narrowed here takes its room from the gaps between boxes first`,
+      ...(split === null ? [] : [split]),
     ];
   });
 }
