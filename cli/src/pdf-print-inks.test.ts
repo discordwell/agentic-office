@@ -1,6 +1,6 @@
 // A printed note may name its colour: `printed in blue on ...` prints its text in blue, so each group a reader acts
-// on (a person, an action) can have its own; a line that names none prints in red, as before, which stays for
-// warnings. Every ink reads clear on white paper, and a note whose text changes keeps its ink.
+// on (a person, an action) can have its own; a line that names none prints in blue, which warns of nothing, red
+// staying for warnings. Every ink reads clear on white paper, and a note whose text changes keeps its ink.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -50,7 +50,7 @@ function contrast(colour: string): number {
 const colours = (file: string): Map<string, string> =>
   new Map(printedNotes(file).map((n) => [n.text, n.colour]));
 
-it("prints each note in the ink its line names, red when it names none, each clear on white", async () => {
+it("prints each note in the ink its line names, blue when it names none, each clear on white", async () => {
   const file = written("Pack.pdf", pack());
   expect((await runAo(["open", file], {})).exit).toBe(0);
   addNotes(file, [
@@ -59,7 +59,7 @@ it("prints each note in the ink its line names, red when it names none, each cle
     'printed in green on page 1 "Initial each page": Ola: initial here.',
     'printed in purple on page 1 "Witness the signature": Pim: witness.',
     'printed in orange on page 1 "Return the form": Post it back.',
-    'printed on page 1 "not for signing": Do not sign this page.',
+    'printed in red on page 1 "not for signing": Do not sign this page.',
   ]);
   const saved = await runAo(["save", file], {});
   const c = colours(file);
@@ -70,7 +70,7 @@ it("prints each note in the ink its line names, red when it names none, each cle
     green: hue(of("Ola: initial here.")),
     red: hue(of("Do not sign this page.")),
   }).toEqual({ blue: "blue", green: "green", red: "red" });
-  // One person's notes share one ink; each ink differs from the others and from the default red.
+  // One person's notes share one ink; each ink differs from the others.
   expect(of("Ann: date it.")).toBe(of("Ann: sign here."));
   const inks = [...new Set(c.values())];
   expect(inks.length).toBe(5);
