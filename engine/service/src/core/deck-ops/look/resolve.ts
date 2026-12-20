@@ -1,6 +1,6 @@
 // Colours and faces as a look write sends them. A slot or a mapped name is written as sent. A hex that is a theme
-// colour on the target's slide is written as a reference: the mapped name the target's class uses when it draws
-// that colour there, else the slot; any other hex is off_theme unless departure is true. The theme's heading or
+// colour on the target's slide is written as a reference: the slot or mapped name the target's class uses when it
+// draws that colour there, else the first slot of that colour; any other hex is off_theme unless departure is true. The theme's heading or
 // body face is written as +mj-lt or +mn-lt; a face the deck does not use is font_not_in_deck unless fontAsked is
 // true, and then the receipt says what draws it here.
 import type { FontShown, RefusalReason } from "@agentic-office/contracts";
@@ -77,13 +77,16 @@ export function resolveColour(w: LookWork, a: ColourAsk): Resolved<Paint> {
   if (!w.ctx.classes) return { ok: true, value: { rgb } };
   const theme = masterOf(w.state.deck, a.slide)?.theme.colors;
   const map = mapOf(w, a.slide);
-  const viaClass = a.classRef !== null && MAPPED.has(a.classRef) ? a.classRef : null;
-  const slot =
-    (viaClass !== null && theme?.[map[viaClass] ?? "dk1"]?.toUpperCase() === rgb
-      ? viaClass
-      : null) ??
-    SLOTS.find((s) => theme?.[s]?.toUpperCase() === rgb) ??
-    null;
+  // The class's own reference first, a slot or a mapped name: two slots of one hex draw alike, and the class's is
+  // the one its words follow.
+  const classSlot =
+    a.classRef === null
+      ? null
+      : MAPPED.has(a.classRef)
+        ? (map[a.classRef] ?? "dk1")
+        : (SLOTS.find((x) => x === a.classRef) ?? null);
+  const viaClass = classSlot !== null && theme?.[classSlot]?.toUpperCase() === rgb ? a.classRef : null;
+  const slot = viaClass ?? SLOTS.find((s) => theme?.[s]?.toUpperCase() === rgb) ?? null;
   if (slot !== null) {
     w.facts.notes.push({
       note: "deck_repaired",
