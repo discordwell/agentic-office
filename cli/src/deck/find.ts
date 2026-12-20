@@ -86,30 +86,46 @@ function bookCells(bytes: Uint8Array, forms: readonly string[]): string[] {
   return out;
 }
 
-/** Which slide's file holds each chart part, and each workbook part the chart reads. */
-function chartsOf(doc: OpenDocument, files: readonly string[]): Map<string, string> {
-  const out = new Map<string, string>();
+/** Where each part sits: a slide's and its notes' parts by the slide's number, and each chart part and workbook
+ * part a chart reads by the slide's file. */
+function placesOf(
+  doc: OpenDocument,
+  files: readonly string[],
+): { charts: Map<string, string>; slides: Map<string, string> } {
+  const charts = new Map<string, string>();
+  const slides = new Map<string, string>();
   const deck = readDeck(doc);
-  if (!deck.ok) return out;
+  if (!deck.ok) return { charts, slides };
   deck.model.slides.forEach((s, i) => {
     const file = files[i] ?? `slide ${i + 1}`;
-    for (const r of relationshipsOf(doc, s.part).filter((x) => x.type.endsWith("/chart"))) {
+    slides.set(s.part, `slide ${i + 1}`);
+    for (const r of relationshipsOf(doc, s.part)) {
       if (r.part === null) continue;
-      out.set(r.part, file);
+      if (r.type.endsWith("/notesSlide")) slides.set(r.part, `the notes of slide ${i + 1}`);
+      if (!r.type.endsWith("/chart")) continue;
+      charts.set(r.part, file);
       for (const b of relationshipsOf(doc, r.part))
-        if (b.part !== null && b.type.endsWith("/package")) out.set(b.part, file);
+        if (b.part !== null && b.type.endsWith("/package")) charts.set(b.part, file);
     }
   });
-  return out;
+  return { charts, slides };
 }
+
+/** A slide part's words and alt text, a line a paragraph or a picture's description. */
+const slideText = (xml: string): string[] => [
+  ...textOf(xml),
+  ...[...xml.matchAll(/\sdescr="([^"]*)"/gu)]
+    .map(([, d]) => decoded(d ?? ""))
+    .filter((d) => d.trim() !== ""),
+];
 
 /** The properties deck.md shows, which the folder's own lines find. */
 const SHOWN_PROPS = /^(?:dc:title|dc:creator|dc:language)$/u;
 
-function propertyHits(part: PackagePart, forms: readonly string[]): string[] {
+function propertyHits(part: PackagePart, forms: readonly string[], folder: boolean): string[] {
   const props = (part.xml?.text ?? "").matchAll(/<([\w:]+)(?:\s[^>]*)?>([^<]+)<\/\1>/gu);
   return [...props].flatMap(([, name, value]) =>
-    SHOWN_PROPS.test(name ?? "") || !hits(decoded(value ?? ""), forms)
+    (folder && SHOWN_PROPS.test(name ?? "")) || !hits(decoded(value ?? ""), forms)
       ? []
       : [
           `- the file's ${name ?? ""} property (${part.name}, not in the folder): ${JSON.stringify(around(decoded(value ?? ""), forms))}`,
@@ -117,22 +133,28 @@ function propertyHits(part: PackagePart, forms: readonly string[]): string[] {
   );
 }
 
-/** The parts the folder does not show that hold the words. */
+/** The parts the folder does not show that hold the words; with no folder, the slides and notes too. */
 function partHits(
   bytes: Uint8Array,
   forms: readonly string[],
   shownIn: (file: string) => boolean,
-  files: readonly string[],
+  files: readonly string[] | null,
 ): string[] {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) return [];
-  const charts = chartsOf(opened.doc, files);
+  const { charts, slides } = placesOf(opened.doc, files ?? []);
   const out: string[] = [];
   for (const part of packageParts(opened.doc)) {
     const name = part.name;
+    if (name.endsWith(".rels")) continue;
     // The folder shows a slide's and its notes' words and alt text, and every chart's words.
-    if (/^\/ppt\/(?:slides|notesSlides)\/[^/]+\.xml$/u.test(name) || name.endsWith(".rels"))
+    if (/^\/ppt\/(?:slides|notesSlides)\/[^/]+\.xml$/u.test(name)) {
+      const lines =
+        files === null ? slideText(part.xml?.text ?? "").filter((l) => hits(l, forms)) : [];
+      const said = lines.map((l) => JSON.stringify(around(l, forms))).join("; ");
+      if (lines.length > 0) out.push(`- ${slides.get(name) ?? name} (${name}): ${said}`);
       continue;
+    }
     const slide = charts.get(name);
     if (name.endsWith(".xlsx")) {
       const b = partBytes(opened.doc, name);
@@ -145,7 +167,7 @@ function partHits(
     }
     if (part.xml === null) continue;
     if (name.startsWith("/docProps/")) {
-      out.push(...propertyHits(part, forms));
+      out.push(...propertyHits(part, forms, files !== null));
       continue;
     }
     const lines = textOf(part.xml.text).filter((l) => hits(l, forms));
@@ -155,7 +177,9 @@ function partHits(
     const where =
       slide === undefined
         ? `${name} (not in the folder)`
-        : `the data of a chart on ${slide} (${name}), past what its lines show`;
+        : files === null
+          ? `a chart on ${slide} (${name})`
+          : `the data of a chart on ${slide} (${name}), past what its lines show`;
     out.push(`- ${where}: ${lines.map((l) => JSON.stringify(around(l, forms))).join("; ")}`);
   }
   return out;
@@ -177,14 +201,16 @@ export function deckFind(file: string, words: string): Said {
       const said = l.replace(ANCHOR, "");
       if (own && hits(said, forms)) shown.push(`- ${path} line ${i + 1}: ${around(l, forms)}`);
     });
-  const files = base?.slides.map((s) => s.file) ?? [];
+  const files = base?.slides.map((s) => s.file) ?? null;
   const shownIn = (f: string): boolean => shown.some((l) => l.startsWith(`- ${f} `));
   const parts = partHits(new Uint8Array(readFileSync(p.file)), forms, shownIn, files);
   const all = [...shown, ...parts];
   const asked = forms.length > 1 ? `"${words.trim()}" (or ${forms[1] ?? ""})` : `"${words.trim()}"`;
   const unread =
     base === null
-      ? [`${p.name} has no folder yet: ao open lays out its lines, which find then names.`]
+      ? [
+          `${p.name} has no folder, so the file's own parts were searched: ao open lays out its lines, which find then names by file and line.`,
+        ]
       : [];
   if (all.length === 0)
     return {
