@@ -118,6 +118,8 @@ export interface SheetDeleteInput {
 export type FormatTargetInput = {
   readonly range: string;
   readonly like?: string;
+  /** With like: each cell keeps the number format it has, and takes the rest of the named cell's look. */
+  readonly keepNumber?: true;
   readonly style?: string;
   /** The width of the range's columns, in characters, or "fit". */
   readonly width?: ColumnWidth;
@@ -298,6 +300,7 @@ const table = opt(
 export const FormatTargetInputSchema: Schema<FormatTargetInput> = z.strictObject({
   range: z.string().min(1),
   like: opt(z.string().min(1)),
+  keepNumber: opt(z.literal(true)),
   style: opt(z.string().regex(/^S\d+$/u)),
   ...props,
   width,
@@ -307,6 +310,7 @@ export const FormatTargetInputSchema: Schema<FormatTargetInput> = z.strictObject
 export const FormatTargetNoClassSchema: Schema<FormatTargetInput> = z.strictObject({
   range: z.string().min(1),
   like: opt(z.string().min(1)),
+  keepNumber: opt(z.literal(true)),
   ...props,
   width,
   table,

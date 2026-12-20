@@ -115,7 +115,9 @@ function formatKey(op: FormatCells): unknown[] {
   const targets = op.targets.map((t) => [
     range(t.range),
     "like" in t
-      ? ["like", cell(t.like)]
+      ? t.keepNumber === true
+        ? ["like", cell(t.like), "keep number"]
+        : ["like", cell(t.like)]
       : "style" in t
         ? ["style", t.style]
         : "props" in t
@@ -287,7 +289,12 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
     op: z.literal("format"),
     targets: z.array(
       z.union([
-        z.strictObject({ range: RangeAtSchema, like: CellAtSchema, ...extras }),
+        z.strictObject({
+          range: RangeAtSchema,
+          like: CellAtSchema,
+          keepNumber: opt(z.literal(true)),
+          ...extras,
+        }),
         z.strictObject({ range: RangeAtSchema, style: StyleClassIdSchema, ...extras }),
         z.strictObject({ range: RangeAtSchema, props: propsSchema, ...extras }),
         z.strictObject({ range: RangeAtSchema, width: widthSchema, table: opt(tableSchema) }),

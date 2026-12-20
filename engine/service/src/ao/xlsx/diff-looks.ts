@@ -226,9 +226,17 @@ function wordsAsProps(
 }
 
 /**
- * A line's shown words some cells of its range lack, set on those cells with the whole look of a cell whose shown words
+ * Whether a line names a number format, or `plain`, which names none of a look's words: a look ao copies for a line
+ * that names neither leaves each cell the number format it has, as a date, percentage or time typed there keeps its own.
+ */
+const namesNumber = (words: readonly string[]): boolean =>
+  words.some((w) => kindOf(w) === "number" || w === PLAIN);
+
+/**
+ * A line's shown words some cells of its range lack, set on those cells with the look of a cell whose shown words
  * are the line's, and the line's other words set over it, the words of that cell's look the line does not state taken
- * off. None where no cell has those shown words, or the line gives a whole look or a table.
+ * off; a line that names no number format leaves each cell its own. None where no cell has those shown words, or the
+ * line gives a whole look or a table.
  */
 function copiedEdits(
   r: Read,
@@ -239,16 +247,18 @@ function copiedEdits(
   if (r.words.some((w) => kindOf(w) === "like" || kindOf(w) === "table")) return [];
   const c = shown.copied(r.sheet, r.range, r.words.filter((w) => SHOWN_ONLY.test(w)));
   if (c === null) return [];
+  const keep = namesNumber(r.words) ? {} : { keepNumber: true as const };
   const props: Props = {};
   for (const w of c.words.filter((x) => !r.words.some((y) => kindOf(y) === kindOf(x))))
-    if (propOf(w, false, props) !== null) return [];
+    if (!("keepNumber" in keep && kindOf(w) === "number") && propOf(w, false, props) !== null)
+      return [];
   for (const w of r.words.filter((x) => !SHOWN_ONLY.test(x))) propOf(w, true, props);
   const copied = { words: unset, to: c.to, from: c.from };
   const look = (target: FormatTargetInput) =>
     ({ kind: "look", sheet: r.sheet, target, from, copied }) as const;
   const set = Object.keys(props).length > 0;
   return c.to.flatMap((range) => [
-    look({ range, like: c.from }),
+    look({ range, like: c.from, ...keep }),
     ...(set ? [look({ range, ...props })] : []),
   ]);
 }
@@ -319,7 +329,9 @@ export function looksEdits(
     const unset = added.filter((w) => SHOWN_ONLY.test(w) && !shown.every(r.sheet, r.range, w));
     const like = unset.length === 0 ? null : shown.like(r.sheet, r.words);
     if (like !== null) {
-      edits.push({ kind: "look", sheet: r.sheet, target: { range: r.range, like }, from });
+      // The line names no number format and takes none off: each cell keeps its own under the copied look.
+      const keep = namesNumber(r.words) || namesNumber(removed) ? {} : { keepNumber: true as const };
+      edits.push({ kind: "look", sheet: r.sheet, target: { range: r.range, like, ...keep }, from });
       continue;
     }
     // One it adds that some cells lack takes those cells the look of a cell with the line's shown words, every one.

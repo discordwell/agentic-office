@@ -273,14 +273,15 @@ export interface FormatProps {
 export type ColumnWidth = number | "fit";
 /**
  * style: resolved per cell when the op applies, to the class's xf whose protection equals the cell's. width sets the
- * width of the range's columns, beside a cell format or alone.
+ * width of the range's columns, beside a cell format or alone. like with keepNumber: each cell takes the named
+ * cell's look and keeps the number format it has, as a typed date or percentage keeps its own.
  */
 export type FormatTarget = {
   readonly range: RangeAt;
   readonly width?: ColumnWidth;
   readonly table?: TableIn;
 } & (
-  | { readonly like: CellAt }
+  | { readonly like: CellAt; readonly keepNumber?: true }
   | { readonly style: StyleClassId }
   | { readonly props: FormatProps }
   | { readonly width: ColumnWidth }

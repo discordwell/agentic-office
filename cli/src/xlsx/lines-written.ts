@@ -57,7 +57,9 @@ function writtenText(e: SheetEdit): string {
           ? `, ${c.words.join(" · ")} on ${cellsNamed(c.to)} copied from ${c.from}`
           : as === ""
             ? ""
-            : `, set as ${as}'s whole look`;
+            : e.target.keepNumber === true
+              ? `, set as ${as}'s look, each cell's number format kept`
+              : `, set as ${as}'s whole look`;
       return shortText(f.after === "" ? `${f.before} removed` : f.after) + how;
     }
     case "tab":

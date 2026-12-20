@@ -1,4 +1,4 @@
-// format: like copies the named cell's exact xf; style takes the class's xf whose protection equals each target
+// format: like copies the named cell's exact xf (with keepNumber, each cell's own number format kept); style takes the class's xf whose protection equals each target
 // cell's, else the class's most used; props takes an existing xf equal to the cell's with those properties
 // changed, and appends one only when none exists. A cell never silently gains or loses a protection flag.
 import type { RefusalReason } from "@agentic-office/contracts";
@@ -122,7 +122,8 @@ function xfOf(
     if (like === undefined)
       return invalid(`targets[${k}].like`, "the cell's sheet is not in the workbook", "a cell");
     const xf = startXf(like, t.like);
-    return () => xf;
+    // keepNumber: the named cell's look over each cell, the cell's own number format kept.
+    return t.keepNumber === true ? (_at, from) => ctx.styles.withNumberOf(xf, from) : () => xf;
   }
   if ("style" in t) {
     const cls = ctx.model.styles.classes.find((c) => c.id === t.style);

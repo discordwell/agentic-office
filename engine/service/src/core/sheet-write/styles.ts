@@ -167,6 +167,16 @@ export class StyleWriter {
     return this.index(this.xfs, x) as XfIndex;
   }
 
+  /** The xf equal to `look` with the number format of `cell`. */
+  withNumberOf(look: XfIndex, cell: XfIndex): XfIndex {
+    const x = this.xfs.items[look];
+    const c = this.xfs.items[cell] ?? this.xfs.items[0];
+    if (x === undefined || c === undefined) return look;
+    const id = withAttr(x, "numFmtId", c.attrs.get("numFmtId") ?? "0");
+    const next = withAttr(id, "applyNumberFormat", c.attrs.get("applyNumberFormat") ?? null);
+    return this.index(this.xfs, next) as XfIndex;
+  }
+
   /** The xf equal to `look` with the fill and border of `frame`. */
   withFrameOf(look: XfIndex, frame: XfIndex): XfIndex {
     const x = this.xfs.items[look];
