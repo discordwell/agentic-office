@@ -1,7 +1,7 @@
 // A sheet whose every block is written back as cell lines, with rows added above, is the sheet its lines give: a cell
 // no line names is emptied, a word goes in where a number was, and the receipt says the sheet was written back whole.
-// A file that keeps a block's heading is read as before, its unnamed cells kept. Each result is read from the saved
-// file.
+// A file that keeps a block's heading is read as before, its unnamed cells kept. A column whose header the same save
+// replaces takes the words its rows give under the new header. Each result is read from the saved file.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -122,5 +122,29 @@ describe("a sheet written back whole as cell lines", () => {
     expect([cells.A10, cells.B10, cells.C10]).toEqual(["tansy", "5", "1.25"]);
     expect(receipt).toContain('B10 ("5"), C10 ("1.25") keep what they hold');
     expect(receipt).not.toContain("written back whole");
+  });
+});
+
+describe("a column whose header the save replaces", () => {
+  it("takes the words its rows give under the new header", async () => {
+    const [receipt, exit, file] = await savedAfter((laid) =>
+      laid
+        .replace(/^2 \| Herb \| Bunches \| Ounces$/mu, "2 | Herb | Bunches | Part")
+        .replace(/^3 \| nettle \| 12 \| 3\.5$/mu, "3 | nettle | 12 | leaf")
+        .replace(/^4 \| comfrey \| 8 \| 2$/mu, "4 | comfrey | 8 | root")
+        .replace(/^5 \| yarrow \| 3 \| 0\.5$/mu, "5 | yarrow | 3 | flower"),
+    );
+    const cells = saved(file);
+    expect([cells.C2, cells.C3, cells.C4, cells.C5]).toEqual(["Part", "leaf", "root", "flower"]);
+    expect(receipt).not.toContain("holds numbers");
+    expect(exit).toBe(0);
+  });
+
+  it("refuses a word under a header the save keeps", async () => {
+    const [receipt, exit] = await savedAfter((laid) =>
+      laid.replace(/^3 \| nettle \| 12 \| 3\.5$/mu, "3 | nettle | 12 | leaf"),
+    );
+    expect(receipt).toContain('column C "Ounces" holds numbers, and the line gave "leaf"');
+    expect(exit).toBe(1);
   });
 });
