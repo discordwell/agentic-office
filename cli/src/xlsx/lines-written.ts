@@ -22,6 +22,13 @@ const where = (f: From): string => {
 };
 const shortText = (s: string): string => (s.length > 70 ? `${s.slice(0, 67)}…` : s);
 
+/**
+ * The sheet a format.md line's look went on, which the line itself does not name, in a workbook of two sheets or more:
+ * " (sheet Sheet1)".
+ */
+const onSheet = (e: SheetEdit, many: boolean): string =>
+  many && e.kind === "look" && e.from.file === "format.md" ? ` (sheet ${e.sheet})` : "";
+
 /** Ranges by name, the first three and a count of the rest. */
 const cellsNamed = (ranges: readonly string[]): string =>
   ranges.length <= 3
@@ -92,12 +99,12 @@ function fillPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
 const lines = (n: number, axis: "rows" | "cols"): string =>
   `${n} ${axis === "rows" ? "row" : "column"}${n === 1 ? "" : "s"}`;
 
-/** Written edits grouped by file and line, so a row line's cells read as one. */
-export function writtenLines(edits: readonly SheetEdit[]): string[] {
+/** Written edits grouped by file and line, so a row line's cells read as one; `many`, of a workbook of two sheets or more. */
+export function writtenLines(edits: readonly SheetEdit[], many = false): string[] {
   const byLine = new Map<string, string[]>();
   for (const e of edits) {
     const key = where(e.from);
-    const place = lookPlace(e, edits) + fillPlace(e, edits);
+    const place = lookPlace(e, edits) + fillPlace(e, edits) + onSheet(e, many);
     byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e) + place]);
   }
   // A line two edits wrote, a new sheet and its view, says its words once.
@@ -115,14 +122,15 @@ export function writtenLines(edits: readonly SheetEdit[]): string[] {
  * look of the row above it, sets nothing, and the line is read all the same; so does a table's line grown with the
  * rows the save added after it, which grew the table.
  */
-export function sameLines(same: readonly SheetEdit[]): string[] {
+export function sameLines(same: readonly SheetEdit[], many = false): string[] {
   const what = (e: SheetEdit): string =>
     e.kind !== "look"
       ? "the workbook holds that already"
       : e.target.table === undefined
         ? "its cells have that look already"
         : `the table is on ${e.target.range} already`;
-  const line = (e: SheetEdit): string => `${where(e.from)}: ${writtenText(e)}: no change, ${what(e)}`;
+  const line = (e: SheetEdit): string =>
+    `${where(e.from)}: ${writtenText(e)}${onSheet(e, many)}: no change, ${what(e)}`;
   return [...new Set(same.map(line))];
 }
 
@@ -130,7 +138,12 @@ export function sameLines(same: readonly SheetEdit[]): string[] {
  * Each line not written with its whole reason. A refused line of a file the save laid out anew without it is quoted
  * whole (lines-now.ts); a problem's text is its line already.
  */
-export function notWritten(problems: readonly Problem[], sent: Sent, folders?: Folders): string[] {
+export function notWritten(
+  problems: readonly Problem[],
+  sent: Sent,
+  folders?: Folders,
+  many = false,
+): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const p of problems)
@@ -144,7 +157,8 @@ export function notWritten(problems: readonly Problem[], sent: Sent, folders?: F
       folders === undefined || first === undefined || f.lines.length > 1 || f.gone === true
         ? null
         : goneLine(folders, f.file, first);
-    const line = `- ${where(f)}${gone === null ? `: ${writtenText(r.edit)}` : ` ${gone}`}: not written, since ${whyNot(r.reason)}.`;
+    const said = gone === null ? `: ${writtenText(r.edit)}${onSheet(r.edit, many)}` : ` ${gone}`;
+    const line = `- ${where(f)}${said}: not written, since ${whyNot(r.reason)}.`;
     if (!seen.has(line)) out.push(line);
     seen.add(line);
   }

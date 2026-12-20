@@ -293,7 +293,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
       "Also:",
       [
         ...notesKept(x),
-        ...sameLines(x.sent.same),
+        ...sameLines(x.sent.same, manySheets(x)),
         ...frozenTall(
           x.sent.applied.flatMap((a) => a.edits),
           x.after,
@@ -310,10 +310,15 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
   ];
 }
 
+/** The workbook has two sheets or more, before the save or after it: its format.md lines are named with their sheet. */
+const manySheets = (x: ReceiptInput): boolean =>
+  Math.max(x.before.sheets.length, x.after.sheets.length) > 1;
+
 export function xlsxReceipt(x: ReceiptInput): string {
   // Each line once: a fill or a look over more cells than a call takes is sent in bands that share its edit.
   const written = [...new Set(x.sent.applied.flatMap((a) => a.edits))];
-  const refused = notWritten(x.problems, x.sent, x.folders);
+  const many = manySheets(x);
+  const refused = notWritten(x.problems, x.sent, x.folders, many);
   // A save that wrote nothing left the file as it was: there is nothing to compare, but what its lines kept.
   if (written.length === 0)
     return [
@@ -356,5 +361,5 @@ export function xlsxReceipt(x: ReceiptInput): string {
   // The looks one format.md line sends in parts, a cell's look copied and words set over it, are one change.
   const n = new Set(written.map((e) => (e.kind === "look" ? e.from : e))).size;
   const head = `Saved ${x.name}: ${n} ${n === 1 ? "change" : "changes"} written${refused.length === 0 ? "" : `, ${refused.length} not`}.${was}`;
-  return [head, ...(none === null ? [] : [none]), ...writtenLines(written), ...rest].join("\n");
+  return [head, ...(none === null ? [] : [none]), ...writtenLines(written, many), ...rest].join("\n");
 }
