@@ -66,7 +66,7 @@ export function misplaced(
       problems.push({
         at: { file, line: x.line },
         why: FORM.test(x.text)
-          ? `this is a new piece's line, read as words of ${who(p)} since it is indented under it: write it at the left edge for a new piece, or write its words alone`
+          ? `this is a new piece's line, read as words of ${who(p)} since it is indented under it: write it at the left edge for a new piece${p.members.length > 0 ? "" : ", or write its words alone"}`
           : `words among the rows of ${who(p)} are in no cell: write them as a row, \`| words |\`, or on a piece's line of their own`,
       });
     if (out.length === 0 && p.members.length === 0) return p;

@@ -3,8 +3,9 @@
 // on both axes and the intersection meets the text extent of at least one of them, or both are content pieces. Never
 // flagged: an empty placeholder, a piece against a picture or shape at the back that covers more than 90% of the slide,
 // a piece wholly inside a wordless filled shape behind it, such as a step on its swimlane's band, and a group member
-// with no fill in front of a picture or shape of its own group, such as a callout's text on its own fill. The front
-// piece covers when it is opaque and over the other's text.
+// with no fill in front of a picture or shape of its own group, such as a callout's text on its own fill. A group is
+// compared by its members, so a piece in a gap between them is no overlap. The front piece covers when it is opaque
+// and over the other's text.
 import type { Box, Emu } from "@agentic-office/types";
 
 const OVERLAP_MIN = 45_720;
@@ -88,6 +89,18 @@ const onBand = (back: PieceExtent, front: PieceExtent): boolean =>
   front.extent !== null &&
   holds(back.extent, front.extent);
 
+/** A group's drawn pieces: its members, a member group's in turn; any other piece itself. */
+const drawn = (p: PieceExtent): PieceExtent[] =>
+  p.members.length === 0 ? [p] : p.members.flatMap(drawn);
+
+/** Where two drawn pieces meet by more than the minimum on both axes, over either's words or both content. */
+function meeting(back: PieceExtent, front: PieceExtent): Box | null {
+  if (back.extent === null || front.extent === null || onBand(back, front)) return null;
+  const i = intersect(back.extent, front.extent);
+  if (i === null || i.w <= OVERLAP_MIN || i.h <= OVERLAP_MIN) return null;
+  return meets(i, back.text) || meets(i, front.text) || (back.content && front.content) ? i : null;
+}
+
 function pair(
   back: PieceExtent,
   front: PieceExtent,
@@ -96,16 +109,19 @@ function pair(
 ): OverlapFlag | null {
   if (back.extent === null || front.extent === null) return null;
   if (back.emptyPlaceholder || front.emptyPlaceholder || isBackground(back, slide)) return null;
-  if (onBand(back, front)) return null;
   if (members && back.backdrop && !front.opaque) return null;
-  const i = intersect(back.extent, front.extent);
-  if (i === null || i.w <= OVERLAP_MIN || i.h <= OVERLAP_MIN) return null;
-  if (!meets(i, back.text) && !meets(i, front.text) && !(back.content && front.content))
-    return null;
+  // A group is drawn as its members: a piece in a gap between them meets nothing.
+  const hits = drawn(back).flatMap((b) =>
+    drawn(front).flatMap((f) => {
+      const i = meeting(b, f);
+      return i === null ? [] : [{ b, f, i }];
+    }),
+  );
+  if (hits.length === 0) return null;
   return {
     front: front.path,
     back: back.path,
-    covers: front.opaque && meets(i, back.text),
+    covers: hits.some((h) => h.f.opaque && meets(h.i, h.b.text)),
     approximate: back.turned || front.turned,
   };
 }

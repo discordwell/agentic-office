@@ -130,10 +130,11 @@ export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Pr
     }
     const was = base.members.find((m) => m.anchor === above?.anchor);
     const row = was === undefined ? [] : rowOf(base.members, was);
-    if (row.length === 0) {
+    // The row takes the piece at its end, so only a line after its last member asks for that.
+    if (row.length === 0 || row.at(-1) !== was) {
       problems.push({
         at: { file: c.file, line: x.line },
-        why: `a group's new line with no box of its own adds a piece to a row of its members of one size at equal steps, after one of them; {${above?.anchor ?? a}} ends no such row: give the line its box`,
+        why: `a group's new line with no box of its own adds a piece to a row of its members of one size at equal steps, after the last of them; {${above?.anchor ?? a}} ends no such row: give the line its box`,
       });
       continue;
     }
