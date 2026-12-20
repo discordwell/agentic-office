@@ -1,7 +1,8 @@
 // A lone picture in its content area: a top-level picture with no other content beside it, only text above or under
 // it such as its caption. Its area is its placeholder's place on the layout, else the master's content area.
 // deck.place and deck.picture centre such a picture across its area when they size it; a read flags one that leaves
-// more than a third of the area's width bare on one side, such as the right half of the slide.
+// more than a third of the area's width bare on one side, such as the right half of the slide. A logo or badge placed
+// in a corner of the slide or outside the area is neither.
 import type { Box, Emu } from "@agentic-office/types";
 import {
   layoutOf,
@@ -34,16 +35,32 @@ const besideOf = (p: PieceModel, box: Box): boolean =>
   p.box.y + p.box.h > box.y &&
   (p.box.x + p.box.w <= box.x || p.box.x >= box.x + box.w);
 
+/** 1 in: a picture this near two edges of the slide that meet sits in their corner. */
+const CORNER = 914_400;
+
+/**
+ * A picture placed as a mark, not laid out in its area: wholly above or below the area (the title band, the foot), or
+ * small (an eighth of the slide's width at most each way) in a corner of the slide, as a logo or a badge is.
+ */
+function placedMark(deck: DeckModel, box: Box, area: Box): boolean {
+  if (box.y + box.h <= area.y || box.y >= area.y + area.h) return true;
+  const { cx, cy } = deck.size;
+  const small = Math.max(box.w, box.h) * 8 <= cx;
+  const side = Math.min(box.x, cx - box.x - box.w) <= CORNER;
+  const end = Math.min(box.y, cy - box.y - box.h) <= CORNER;
+  return small && side && end;
+}
+
 /**
  * The area of the top-level picture at `index` when it would stand alone there at `box`: no other content beside it on
- * the slide, and it is narrower than the area. Null otherwise.
+ * the slide, it is narrower than the area, and it is no mark placed outside the area or in a corner. Null otherwise.
  */
 export function loneArea(deck: DeckModel, slide: SlideModel, index: number, box: Box): Box | null {
   const pic = slide.pieces[index];
   if (pic?.kind !== "picture" || pic.hidden) return null;
   const beside = slide.pieces.some((p, i) => i !== index && isContent(p) && besideOf(p, box));
   const area = beside ? null : areaOf(deck, slide, pic);
-  return area !== null && box.w < area.w ? area : null;
+  return area !== null && box.w < area.w && !placedMark(deck, box, area) ? area : null;
 }
 
 /** The left edge that centres a box `w` wide across `area`. */
