@@ -1,6 +1,7 @@
 // A ⚑ line offers to put a piece back only where the look it puts back is the one the piece had before the save that
 // made the departure: a tile whose words were white at open, set to a theme colour by a save, is offered no put back
-// to its class's dark words, and its line deleted leaves the words as the save set them.
+// to its class's dark words (words on their own fill are judged against it, so no ⚑ names that colour at all), and
+// deleting ⚑ lines leaves the words as the save set them.
 import { readFileSync, writeFileSync } from "node:fs";
 import { box, writePptx, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
@@ -92,7 +93,7 @@ it("offers no put back to the class's colour of words that were white before the
   const set = readFileSync(path, "utf8");
   const flags = set.split("\n").filter((l) => l.trim().startsWith("⚑ colour"));
   expect({ flags: flags.length > 0, offers: flags.filter((l) => l.endsWith(BACK)) }).toEqual({
-    flags: true,
+    flags: false,
     offers: [],
   });
   writeFileSync(path, set.split("\n").filter((l) => !l.trim().startsWith("⚑ colour")).join("\n"));
