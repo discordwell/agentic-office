@@ -9,6 +9,7 @@ import {
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
+import { goneLine, type Folders } from "./lines-now.ts";
 import type { Sent } from "./send.ts";
 
 /** Lines written that the receipt names one by one; past this many it counts the rest. */
@@ -123,7 +124,11 @@ export function sameLines(same: readonly SheetEdit[]): string[] {
   return [...new Set(same.map(line))];
 }
 
-export function notWritten(problems: readonly Problem[], sent: Sent): string[] {
+/**
+ * Each line not written with its whole reason. A refused line of a file the save laid out anew without it is quoted
+ * whole (lines-now.ts); a problem's text is its line already.
+ */
+export function notWritten(problems: readonly Problem[], sent: Sent, folders?: Folders): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const p of problems)
@@ -131,7 +136,13 @@ export function notWritten(problems: readonly Problem[], sent: Sent): string[] {
       `- ${p.file}${p.line === null ? "" : ` line ${p.line}`}: ${shortText(p.text)}: ${p.why}.`,
     );
   for (const r of sent.refused) {
-    const line = `- ${where(r.edit.from)}: ${writtenText(r.edit)}: not written, since ${whyNot(r.reason)}.`;
+    const f = r.edit.from;
+    const [first] = f.lines;
+    const gone =
+      folders === undefined || first === undefined || f.lines.length > 1 || f.gone === true
+        ? null
+        : goneLine(folders, f.file, first);
+    const line = `- ${where(f)}${gone === null ? `: ${writtenText(r.edit)}` : ` ${gone}`}: not written, since ${whyNot(r.reason)}.`;
     if (!seen.has(line)) out.push(line);
     seen.add(line);
   }

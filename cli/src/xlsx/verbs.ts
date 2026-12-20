@@ -220,6 +220,12 @@ function answered(
     sent,
     before: s.now.model,
     after: after.layout.model,
+    folders: {
+      wrote: s.seen,
+      now: (path) =>
+        moved.length > 0 ? (s.seen.get(path) ?? undefined) : (kept.get(path) ?? after.layout.files.get(path)?.text),
+      kept: new Set(kept.keys()),
+    },
   });
   const all = sent.refused.length + problems.length === 0;
   return said(all ? 0 : 1, receipt, ...folderLines(base, after.layout, kept, moved));

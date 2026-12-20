@@ -35,6 +35,7 @@ import { chartsCut } from "./charts-cut.ts";
 import { chartsOver } from "./charts-over.ts";
 import { unsourcedLines } from "./dates.ts";
 import { frozenTall } from "./frozen-tall.ts";
+import type { Folders } from "./lines-now.ts";
 import { notWritten, sameLines, writtenLines } from "./lines-written.ts";
 import type { Sent } from "./send.ts";
 import { unwrittenReads } from "./unwritten-reads.ts";
@@ -105,6 +106,8 @@ export interface ReceiptInput {
   readonly sent: Sent;
   readonly before: WorkbookModel;
   readonly after: WorkbookModel;
+  /** The agent's files and the folder the save left, to place each line not written. */
+  readonly folders?: Folders;
 }
 
 /** Areas named one by one in the line of cells with no value; past this many the rest are counted. */
@@ -310,7 +313,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
 export function xlsxReceipt(x: ReceiptInput): string {
   // Each line once: a fill or a look over more cells than a call takes is sent in bands that share its edit.
   const written = [...new Set(x.sent.applied.flatMap((a) => a.edits))];
-  const refused = notWritten(x.problems, x.sent);
+  const refused = notWritten(x.problems, x.sent, x.folders);
   // A save that wrote nothing left the file as it was: there is nothing to compare, but what its lines kept.
   if (written.length === 0)
     return [
