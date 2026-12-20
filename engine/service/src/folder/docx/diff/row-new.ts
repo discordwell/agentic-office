@@ -1,7 +1,7 @@
 // A new row line in a table the document has: a new row at its place, each cell's paragraphs written as a new row's
 // are (cell-made.ts). A row line moved within its table is a new row like its own row (moves.ts checkSpine), whose
 // further paragraphs copy the old ones; the old row is deleted after the copies.
-import type { RowBlock } from "@agentic-office/contracts";
+import type { RowBlock, RunLook } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { rowsOfTable } from "../plan/ops.ts";
 import type { BaseView } from "./base.ts";
@@ -20,6 +20,10 @@ export const textAt = (view: BaseView, id: AnchorId | null): AnchorId | null => 
   const b = id === null ? undefined : view.base.blocks.get(id)?.block;
   return id !== null && b !== undefined && "text" in b ? id : null;
 };
+
+/** The table's own face, which words of a new row's cell with no span take (cell-made.ts MadeAt.own). */
+const face = (own: RunLook | undefined): { readonly own?: RunLook } =>
+  own === undefined ? {} : { own };
 
 /** The last paragraph of each cell of a row line the document has, as a list below it reads it. */
 export function rowAbove(view: BaseView, e: Entry | undefined): (k: number) => PartRef | null {
@@ -76,6 +80,7 @@ export function freshRow(
         if (src !== null) out.follows.push([src, line.at]);
         return src;
       },
+      ...face(view.base.faces?.get(table)?.own),
     },
     out.copied,
   );

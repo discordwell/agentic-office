@@ -2,6 +2,7 @@
 // paragraph's words: that paragraph's form as operations on it, "@rRcC" by its row and grid place in the insert, and
 // the cell's further paragraphs as one insert after it, each made as a new cell paragraph is (cell-form.ts), its
 // blocks "@rRcC.N" (plan/pending.ts). A paragraph moved into a cell is copied, and deleted after its copies.
+import type { InlineToken, RunLook } from "@agentic-office/contracts";
 import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import { nearOf, partPlan, usedBy, type Near, type PartRef } from "./cell-form.ts";
@@ -16,6 +17,20 @@ export interface MadeAt {
   readonly above: (k: number) => PartRef | null;
   /** The paragraph a part is, moved there, which it copies; null for a new one. */
   readonly source: (part: MadePart, r: number, k: number, i: number) => AnchorId | null;
+  /**
+   * The face of a table the document has, which words a new row's cell shows with no span take where the agent marked
+   * words of its first paragraph: the insert then starts its runs from the copied paragraph mark's look, not its
+   * first run's (core/revisions/write/tables.ts newCell).
+   */
+  readonly own?: RunLook;
+}
+
+/** A first paragraph's words as they show: those of more than spaces, with no span of their own, in `own`. */
+function ownFaced(part: MadePart, own: RunLook | undefined): readonly InlineToken[] {
+  if (own === undefined || part.marks.length === 0) return part.tokens;
+  return part.tokens.map((t) =>
+    t.t === "text" && t.look === undefined && /\S/u.test(t.text) ? { ...t, look: own } : t,
+  );
 }
 
 const isItem = (p: MadePart): boolean => p.typed !== null || p.form?.marker?.m === "item";
@@ -97,7 +112,8 @@ function cellOps(
     items.push(isItem(part) || (whole && item !== null));
     if (source !== null && !whole) out.copied.add(source);
     for (const a of usedBy(plan)) out.copied.add(a);
-    out.formats.push(...plan.formats, ...(whole ? [] : facesOn(self, [], part.tokens)));
+    const tokens = i === 0 ? ownFaced(part, at.own) : part.tokens;
+    out.formats.push(...plan.formats, ...(whole ? [] : facesOn(self, [], tokens)));
     if (i > 0) blocks.push(blockOf(part, plan.like, plan.copy));
     const src = source === null ? null : (view.base.blocks.get(source)?.block ?? null);
     const shown = src !== null && "list" in src ? (src.list?.label ?? null) : null;

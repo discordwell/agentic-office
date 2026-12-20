@@ -16,6 +16,8 @@ import { closeRevision, markRevision, openRevision, runContent, wAt } from "./xm
 
 const CELL_MARKS = new Set(["w:cellIns", "w:cellDel", "w:cellMerge", "w:tcPrChange"]);
 const ROW_MARKS = new Set(["w:ins", "w:del", "w:trPrChange"]);
+/** The run properties a word's marks set (ops/marked.ts formatFor). */
+const MARKS: ReadonlySet<string> = new Set(["w:b", "w:bCs", "w:i", "w:iCs", "w:u", "w:strike", "w:dstrike"]);
 
 const source = (n: Named, el: number): string => {
   const r = elementRange(n.t, el);
@@ -89,9 +91,13 @@ export function newCell(
     look.after === undefined
       ? (look.para?.spacing ?? "")
       : `<${w.el("spacing")} ${w.el("after")}="${look.after}"/>`;
+  // Words the agent marked say their marks themselves: a new row's cell of them starts every run from its copied
+  // paragraph mark's look, its marks off, so the bold or size of the copied first run reaches no other word.
+  const marked = pieces.some((p) => p.format !== null) && look.mark !== undefined;
+  const base = marked ? (look.mark ?? []).filter((x) => !MARKS.has(x.name)) : look.run;
   const runs = pieces.map((p) => {
     const inner =
-      p.format === null && look.run.length === 0 ? "" : withFormat(w, look.run, p.format ?? {});
+      p.format === null && base.length === 0 ? "" : withFormat(w, base, p.format ?? {});
     const rPr = inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
     return withCopies(
       p.text,
