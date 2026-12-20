@@ -71,6 +71,10 @@ function nearest(rgb: string, klass: ClassInfo): ColorRef {
   return best.ref;
 }
 
+/** Whether a hex is one of the theme's own colours, which words written in it draw. */
+const themed = (rgb: string, klass: ClassInfo): boolean =>
+  SLOTS.some((s) => klass.masterModel.theme.colors[s].toUpperCase() === rgb.toUpperCase());
+
 const SHOWN: Readonly<Record<Exclude<LookProp, "face">, (look: Look) => string>> = {
   sizePt: (l) => String(l.sizePt ?? ""),
   bold: (l) => (l.bold === true ? "bold" : "not bold"),
@@ -117,7 +121,7 @@ function memberDepartures(
       const k = klass.value.color;
       if (c === undefined || k === undefined) continue;
       if (c.ref === null && k.ref !== null) {
-        if (c.rgb !== k.rgb)
+        if (c.rgb !== k.rgb && !themed(c.rgb, klass))
           out.push({
             ...base,
             departure: { kind: "off_theme_color", rgb: c.rgb, nearest: nearest(c.rgb, klass) },
