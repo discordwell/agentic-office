@@ -157,7 +157,7 @@ function textFormat(t: Tokens, range: readonly [number, number] | undefined): st
   const code = text(t, i).slice(1, -1).replaceAll('""', '"');
   const lc = code.toLowerCase();
   if ((BUILTIN_CODES.has(lc) && !UNTIMED.has(lc)) || workedOut(code)) return null;
-  return `TEXT with the format code "${code}", which ao does not work out: write one section of digits with a sign or words around it, as "$#,##0.00", or DOLLAR(value, 2)`;
+  return `TEXT with the format code "${code}", which ao does not work out: write a code of zeros, as "00", "0.00" or "0%", or of #,##0, as "#,##0.00", alone or with words or a currency sign around it, as "$#,##0.00", or DOLLAR(value, 2)`;
 }
 
 function earlySerial(t: Tokens, range: readonly [number, number] | undefined): boolean {

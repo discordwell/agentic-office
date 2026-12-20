@@ -7,8 +7,11 @@ import { soleToken } from "../formula/calls.ts";
 import { callsOf, functionName, tokenizeFormula, type Tokens } from "../formula/index.ts";
 import { literalOf, parseCode } from "../sml/numfmt-parse.ts";
 
-/** One section: 0 or #,##0, then decimals of 0, then an optional percent sign. Excel's table covers these shapes. */
-const DIGIT_CODE = /^(?:0|#,##0)(?:\.(0+))?(%?)$/u;
+/**
+ * One section: zeros, "00" padding a number to two digits, or #,##0, then decimals of 0, then an optional percent sign.
+ * Excel's table covers these shapes.
+ */
+const DIGIT_CODE = /^(?:0+|#,##0)(?:\.(0+))?(%?)$/u;
 
 /** The decimals a digit code rounds its value to, a percent's two included; null for any other code. */
 export function digitPlaces(code: string): number | null {
