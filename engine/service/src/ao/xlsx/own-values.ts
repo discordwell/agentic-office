@@ -50,6 +50,9 @@ function shownNow(c: Ctx, row: number, col: number): string | null {
   return cells[col - left.left] ?? "";
 }
 
+/** Whether the file's line for the cell's row shows a value or formula of the cell's own there, no `→`. */
+export const ownInRow = (c: Ctx, row: number, col: number): boolean => ownText(shownNow(c, row, col));
+
 /** The parts of a one-row or one-column `area` that leave out each cell `skip` marks, by its place in the area. */
 function partsAround(area: Area, skip: readonly boolean[]): Area[] {
   const down = area.left === area.right;

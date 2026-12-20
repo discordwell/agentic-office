@@ -5,6 +5,7 @@
 import { parseA1, type Area } from "@agentic-office/types";
 import { coverOf, emptied, narrowed, within, type Ctx } from "./diff-ctx.ts";
 import { expectOf } from "./edits.ts";
+import { ownInRow } from "./own-values.ts";
 import { cellKey, type Placed } from "./sheet.ts";
 import { unescaped } from "./text.ts";
 
@@ -44,11 +45,15 @@ function rewritten(c: Ctx, e: Row): void {
   );
 }
 
-/** Each cell of `area` is named on a cell line of its own or is in a row the save deletes. */
+/**
+ * Each cell of `area` is named on a cell line of its own, shows a value or formula of its own in its row's line, or is
+ * in a row the save deletes.
+ */
 const written = (c: Ctx, area: Area, deleted: ReadonlySet<number>): boolean => {
   for (let row = area.top; row <= area.bottom; row++)
     for (let col = area.left; col <= area.right; col++)
-      if (!deleted.has(row) && !c.named.has(cellKey(row, col))) return false;
+      if (!deleted.has(row) && !c.named.has(cellKey(row, col)) && !ownInRow(c, row, col))
+        return false;
   return true;
 };
 
