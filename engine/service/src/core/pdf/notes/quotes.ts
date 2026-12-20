@@ -172,6 +172,13 @@ function hitsOn(page: PageModel, quote: string): Hit[] {
   return [...hits.values()].sort((a, b) => a.line - b.line);
 }
 
+/** The first cell of the row a table's line is in, its lines joined by a space; null where the line is in that cell. */
+function rowOf(page: PageModel, table: readonly number[], line: number): string | null {
+  const first = tableCells(page.lines, table).find((r) => r.some((c) => c.includes(line)))?.[0];
+  if (first === undefined || first.includes(line)) return null;
+  return first.map((k) => page.lines[k]?.text ?? "").join(" ");
+}
+
 export function quoted(model: PdfModel, q: QuoteInput): Hit | RefusalReason {
   const n = q.page === undefined ? null : Number.parseInt(q.page, 10);
   const pages = n === null ? model.pages : model.pages.filter((_, k) => k + 1 === n);
@@ -198,6 +205,7 @@ export function quoted(model: PdfModel, q: QuoteInput): Hit | RefusalReason {
               kind: block.kind,
               occurrence: k + 1,
               context: h.page.lines[h.line]?.text ?? "",
+              row: block.kind === "table" ? rowOf(h.page, block.lines, h.line) : null,
             },
           ];
     }),

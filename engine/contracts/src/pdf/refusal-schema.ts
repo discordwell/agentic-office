@@ -146,6 +146,7 @@ const TextRefusalSchemas = [
         kind: PdfBlockKindSchema,
         occurrence: page,
         context: z.string(),
+        row: z.nullable(z.string()),
       }),
     ),
   }),

@@ -134,7 +134,7 @@ const WORDS: Words = {
   quote_not_found: (r) =>
     `"${r.quote}" is not on ${r.page === null ? "any page" : `page ${r.page}`}${r.onPages.length === 0 ? "" : ` (it is on page ${r.onPages.join(", ")})`}: copy the words from the page's file in pages/`,
   quote_ambiguous: (r) =>
-    `"${r.quote}" is in ${r.matches.length} places: add #2 after the quote for the second, and so on (${r.matches.map((m) => `#${m.occurrence} page ${m.page}${PLACE[m.kind] ?? ""}: "${clip(m.context)}"`).join("; ")})`,
+    `"${r.quote}" is in ${r.matches.length} places: add #2 after the quote for the second, and so on (${r.matches.map((m) => `#${m.occurrence} page ${m.page}${PLACE[m.kind] ?? ""}${m.row === null ? "" : `, row "${clip(m.row)}"`}: "${clip(m.context)}"`).join("; ")})`,
   batch_overlap: () =>
     "it and another line set one value of the form: keep the one you mean, and set the other back",
   field_not_found: (r) =>

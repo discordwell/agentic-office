@@ -193,7 +193,9 @@ export const PDF_LINES: { readonly [K in PdfRefusal["code"]]: (r: Of<K>) => Line
       `quote_ambiguous: "${r.quote}" occurs ${r.matches.length} times; send occurrence or every.`,
     ),
     ...r.matches.map((m) =>
-      keep(`  page ${m.page} · {${m.block}} · occurrence ${m.occurrence} · "${m.context}"`),
+      keep(
+        `  page ${m.page} · {${m.block}} · occurrence ${m.occurrence}${m.row === null ? "" : ` · row "${m.row}"`} · "${m.context}"`,
+      ),
     ),
   ],
   not_a_note: (r) => [

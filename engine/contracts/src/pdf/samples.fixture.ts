@@ -127,6 +127,7 @@ export function pdfReasons(rnd: Rnd): Table {
           kind: "paragraph",
           occurrence: 1,
           context: "Ordinance 2026-31 on the stormwater fee",
+          row: null,
         },
       ],
     }),

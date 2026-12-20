@@ -1,6 +1,7 @@
 // pages/NN.md prints a table's row as its cells joined by " | ", and its rows joined by " · ". A note on words copied
 // from that line, across cells of one row or across rows, is written on those words: its mark covers each cell's words
-// it quotes, and nothing between them.
+// it quotes, and nothing between them. A quote a table holds in several cells is refused with each place named by its
+// row's first cell, so the right one can be picked.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -76,14 +77,19 @@ function covers(quad: Box | undefined, row: number, column: number): boolean {
   return across && quad.y0 >= cell.y0 - 1 && quad.y1 <= cell.y1 + 1;
 }
 
-/** Opens the page, adds `line` to notes.md, saves, and gives the save's words. */
-async function noted(file: string, line: string): Promise<string> {
+/** Opens the page, adds `line` to notes.md, saves, and gives the save's words and exit code. */
+async function saved(file: string, line: string): Promise<{ text: string; exit: number }> {
   expect((await runAo(["open", file], {})).exit).toBe(0);
   const page = readFileSync(join(`${file}.ao`, "pages", "01.md"), "utf8");
   expect(page).toContain("Quince red | 12 | 0.4 · Ochre wash | 9 | 0.4 · Celadon green");
   const notes = join(`${file}.ao`, "notes.md");
   writeFileSync(notes, `${readFileSync(notes, "utf8").trimEnd()}\n${line}\n`);
-  const said = await runAo(["save", file], {});
+  return runAo(["save", file], {});
+}
+
+/** As saved, for a line the save writes. */
+async function noted(file: string, line: string): Promise<string> {
+  const said = await saved(file, line);
   expect(said.text).not.toMatch(/is not on page/u);
   expect(said.exit).toBe(0);
   return said.text;
@@ -106,5 +112,15 @@ describe("a note quoted across a table's cells as pages/NN.md prints them", () =
     expect(quads).toHaveLength(2);
     expect(covers(quads[0], 2, 2)).toBe(true);
     expect(covers(quads[1], 3, 0)).toBe(true);
+  });
+});
+
+describe("a quote that a table holds in several cells", () => {
+  it("is refused with each place named by its row's first cell", async () => {
+    const file = written("Fade trials.pdf", trials());
+    const said = await saved(file, 'highlight on page 1 "0.4": the same crazing');
+    expect(said.text).toMatch(/"0\.4" is in 2 places/u);
+    expect(said.text).toMatch(/#1 page 1, a table, row "Quince red": "0\.4"/u);
+    expect(said.text).toMatch(/#2 page 1, a table, row "Ochre wash": "0\.4"/u);
   });
 });

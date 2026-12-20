@@ -154,6 +154,8 @@ export type PdfRefusal =
         readonly kind: PdfBlockKind;
         readonly occurrence: number;
         readonly context: string;
+        /** The first cell of the table row the place is in, where it starts in another cell; null elsewhere. */
+        readonly row: string | null;
       }[];
     }
   | { readonly code: "not_a_note"; readonly note: AnchorId; readonly kind: NoteKind }
