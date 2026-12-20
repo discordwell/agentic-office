@@ -37,6 +37,8 @@ const AFTER_NUMFMTS = [
 const FONT_TAIL = ["sz", "color", "name", "family", "charset", "scheme"];
 /** The properties a font holds. */
 const FONT_PROPS = ["bold", "italic", "color", "size"] as const;
+/** The horizontal alignments an indent applies to (ECMA-376 Part 1, 18.18.40). */
+const INDENTED: readonly string[] = ["left", "right", "distributed"];
 /** A font's children in the order the code here writes them, and those each part of a look names. */
 const FONT_ORDER = ["b", "i", "strike", "u", ...FONT_TAIL];
 const FONT_PARTS: { readonly [P in LookPart]?: readonly string[] } = {
@@ -153,10 +155,16 @@ export class StyleWriter {
   }
 
   private aligned(x: El, props: FormatProps): El {
-    if (props.align === undefined && props.wrap === undefined) return x;
+    if (props.align === undefined && props.wrap === undefined && props.indent === undefined) return x;
     let a = x.kids.find((k) => k.name === "alignment") ?? el("alignment");
     if (props.align !== undefined) a = withAttr(a, "horizontal", props.align);
     if (props.wrap !== undefined) a = withAttr(a, "wrapText", props.wrap ? "1" : null);
+    if (props.indent !== undefined) {
+      a = withAttr(a, "indent", props.indent > 0 ? String(props.indent) : null);
+      // An indent is from a side: text aligned to neither is aligned left with it, as Excel's Increase Indent does.
+      if (props.indent > 0 && !INDENTED.includes(a.attrs.get("horizontal") ?? ""))
+        a = withAttr(a, "horizontal", "left");
+    }
     const next = withKid(x, "alignment", a.attrs.size === 0 ? null : a, ["protection", "extLst"]);
     return withAttr(next, "applyAlignment", "1");
   }

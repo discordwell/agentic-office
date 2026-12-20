@@ -168,14 +168,23 @@ function wordsAsProps(
   const props: Props = {};
   const why: string[] = [];
   for (const w of made) {
-    const size = Number(w.split(" ")[1]);
-    if (size >= 1 && size <= 409) props.size = size;
+    const n = Number(w.split(" ")[1]);
+    if (kindOf(w) === "indent") {
+      if (r.words.includes("align center"))
+        why.push(`"${w}" is from a side: write it with align left or align right, not align center`);
+      else if (Number.isInteger(n) && n >= 0 && n <= 250) props.indent = n;
+      else why.push(`"${w}" is no indent Excel takes: an indent is a whole number of steps, as \`indent 2\``);
+    } else if (n >= 1 && n <= 409) props.size = n;
     else why.push(`"${w}" is no size Excel takes: a size is from 1 to 409, as \`size 14\``);
   }
   const turned = (list: readonly string[], on: boolean): void => {
+    // An indent the line states no more is taken off as it stands: no cell is needed to copy its absence from.
+    if (!on && list.some((w) => kindOf(w) === "indent")) props.indent = 0;
     const unset = list.filter(
       (w) =>
-        SHOWN_ONLY.test(w) && !made.includes(w) && (!on || !shown.every(r.sheet, r.range, w)),
+        SHOWN_ONLY.test(w) &&
+        !made.includes(w) &&
+        (on ? !shown.every(r.sheet, r.range, w) : kindOf(w) !== "indent"),
     );
     if (unset.length > 0) why.push(shown.why(r.sheet, r.range, unset, r.words, on));
     for (const w of list.filter((x) => !SHOWN_ONLY.test(x))) {
@@ -219,6 +228,8 @@ const KINDS: { readonly [P in LookPart]: readonly string[] } = {
   indent: ["indent", "align"],
   align: ["align"],
 };
+/** The kinds of shown word that say their whole value, so a save writes one no cell has to copy. */
+const AS_WRITTEN: readonly string[] = ["size", "indent"];
 const partsOf = (words: readonly string[]): LookPart[] => [
   ...new Set(words.filter((w) => SHOWN_ONLY.test(w)).flatMap((w) => PART[kindOf(w)] ?? [])),
 ];
@@ -320,21 +331,18 @@ export function looksEdits(
     const unset = added.filter((w) => SHOWN_ONLY.test(w) && !shown.every(r.sheet, r.range, w));
     const dropped = removed.filter((w) => SHOWN_ONLY.test(w));
     let copies = unset.length > 0 ? copiedEdits(r, { unset, dropped }, shown, from) : [];
-    // A size is said whole by its word: one that no cell has for a save to copy is written as it stands, and the
-    // line's other shown words are copied without it.
-    const made = copies.length === 0 ? unset.filter((w) => kindOf(w) === "size") : [];
+    // A size or an indent is said whole by its word: one that no cell has for a save to copy is written as it stands,
+    // and the line's other shown words are copied without it.
+    const made = copies.length === 0 ? unset.filter((w) => AS_WRITTEN.includes(kindOf(w))) : [];
     const rest = unset.filter((w) => !made.includes(w));
-    if (made.length > 0 && rest.length > 0)
-      copies = copiedEdits(
-        r,
-        { unset: rest, dropped: dropped.filter((w) => kindOf(w) !== "size") },
-        shown,
-        from,
-      );
+    // The dropped words the copies take off: an indent the retried copy leaves is taken off as it stands.
+    const again = made.length > 0 && rest.length > 0;
+    const taken = again ? dropped.filter((w) => !AS_WRITTEN.includes(kindOf(w))) : dropped;
+    if (again) copies = copiedEdits(r, { unset: rest, dropped: taken }, shown, from);
     edits.push(...copies);
     const asked =
       copies.length === 0 ? added : added.filter((w) => !unset.includes(w) || made.includes(w));
-    const gone = copies.length === 0 ? removed : removed.filter((w) => !dropped.includes(w));
+    const gone = copies.length === 0 ? removed : removed.filter((w) => !taken.includes(w));
     const props = wordsAsProps(r, { added: asked, removed: gone }, shown, problems, made);
     if (Object.keys(props).length === 0) continue;
     const copied = copies[0]?.copied;

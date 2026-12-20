@@ -228,6 +228,7 @@ const propsSchema = z.strictObject({
   align: opt(z.enum(["left", "center", "right"])),
   wrap: opt(z.boolean()),
   size: opt(z.number().min(1).max(409)),
+  indent: opt(z.number().int().min(0).max(250)),
 });
 const widthSchema = z.union([z.number().min(1).max(255), z.literal("fit")]);
 const seriesSchema = z.strictObject({
