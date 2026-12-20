@@ -248,6 +248,14 @@ function printsMore(x: ReceiptInput, said: readonly string[]): string[] {
 const section = (heading: string, lines: readonly string[]): string[] =>
   lines.length === 0 ? [] : [heading, ...lines.map((l) => `- ${l}`)];
 
+/** The save's notes but those on a line it did not write: they say what the line's cells were saved as. */
+function notesKept(x: ReceiptInput): string[] {
+  const lines = x.sent.refused.flatMap((r) =>
+    r.edit.from.lines.map((n) => `${r.edit.from.file} line ${n}, `),
+  );
+  return x.notes.filter((n) => !lines.some((l) => n.startsWith(l)));
+}
+
 /** What the save did besides the lines it wrote, each under its own heading. */
 function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] {
   const values = valuesChanged(
@@ -275,7 +283,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
     ...section(
       "Also:",
       [
-        ...x.notes,
+        ...notesKept(x),
         ...x.sent.said,
         ...offListLines(
           x.after,
@@ -299,7 +307,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
         ? `Nothing written: every changed line asks for what ${x.name} holds already.`
         : `Not saved: ${x.name} is as it was; no line could be written.`,
       ...(refused.length === 0 ? [] : ["Not written, to fix:", ...refused]),
-      ...section("Also:", x.notes),
+      ...section("Also:", notesKept(x)),
     ].join("\n");
   const facts = factsAfter(
     x.sent.applied.map((a) => a.result),
