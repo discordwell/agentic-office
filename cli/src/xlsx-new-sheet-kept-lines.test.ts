@@ -32,7 +32,9 @@ describe("a line not written in a new sheet's file", () => {
     const file = await withChaff(["A1: Winnowed", "A2: =Sheaf!A2*2", "A3: =", "B3: =SUM("]);
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(1);
-    expect(saved.text).toMatch(/Kept as you wrote them, to fix: .*sheets\/Chaff\.md/u);
+    expect(saved.text).toMatch(
+      /The lines not written are kept as you wrote them, to fix, and the rest laid out anew .*sheets\/Chaff\.md/u,
+    );
     const chaff = read(file, "sheets/Chaff.md");
     expect(chaff).toMatch(/^A3: =$/mu);
     expect(chaff).toMatch(/^B3: =SUM\($/mu);
