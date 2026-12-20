@@ -115,7 +115,7 @@ export interface PdfApplied extends AppliedEnvelope<PdfNote> {
     readonly change: "added" | "replied" | "changed" | "removed";
     /** The note's text after the write; before it, for a removal. */
     readonly text: string | null;
-    /** Where an added note's mark went when not in the margin level with what it is about. */
+    /** Where an added note's mark went when not in the margin level with what it is about; a changed one's new ink. */
     readonly place: string | null;
   }[];
   /** The stamps a write printed or took out, one a stamp op. */

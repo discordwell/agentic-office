@@ -51,8 +51,8 @@ export const PRINT_EDGE = 19;
 export const CLEAR = 6;
 
 /**
- * A text's colour: black typed into a form's place, white inside a black box, and beside what a note marks red or the
- * ink its line names (inks.ts).
+ * A text's colour: black typed into a form's place, white inside a black box, and beside what a note marks the ink its
+ * line names, or blue (inks.ts).
  */
 export type Ink = "black" | "white" | NoteInk;
 const fillOf = (ink: Ink): string =>

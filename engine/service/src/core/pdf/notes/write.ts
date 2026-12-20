@@ -48,7 +48,7 @@ import {
 } from "./marks.ts";
 import { iconAp, insertAp } from "./icons.ts";
 import { insideEdit, insideLook } from "./inside.ts";
-import { inkOfDa, markColour } from "./inks.ts";
+import { inkOfDa, markColour, PLAIN_INK } from "./inks.ts";
 import { markAppearance, markSubtype } from "./marked.ts";
 import { NOTE_AFTER, NOTE_BOX, NOTE_IN, NOTE_ON } from "./names.ts";
 import { ICON } from "./place.ts";
@@ -378,7 +378,7 @@ function objectsOf(
       k,
     );
   if (p.laid !== null && s.note.op === "note") {
-    const laid = inked(p.laid, s.note.ink ?? "red");
+    const laid = inked(p.laid, s.note.ink ?? PLAIN_INK);
     return printedObjects(doc, at, { ...s, note: s.note }, printedLook(doc, page, laid), k);
   }
   const mark = s.note.op === "note" && "page" in s.note.on ? s.note.on.mark : undefined;
@@ -428,7 +428,7 @@ function editOne(
   // A changed note keeps the ink it was printed in, unless its line names another.
   const da = dictOf(old)?.get("DA");
   const was = inkOfDa(da?.t === "str" ? new TextDecoder("latin1").decode(da.v) : "");
-  const look = printedLook(doc, page, inked(p.laid, ink ?? was));
+  const look = printedLook(doc, page, inked(p.laid, ink ?? was ?? PLAIN_INK));
   const keyed: [string, PdfValue][] = [
     ["Rect", pdfArray(userBox(page, p.box).map(pdfNum))],
     ["AP", pdfDict([["N", pdfRef(newRef(doc, k))]])],

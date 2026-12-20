@@ -49,6 +49,9 @@ export function inkOfColour(kind: Marked, c: readonly number[]): NoteInk | null 
 /** A printed text's fill operator in an ink, as a /DA and its drawing set it. */
 export const inkFill = (ink: NoteInk): string => `${DARK[ink].join(" ")} rg`;
 
-/** The ink of a printed note of ours, read from the colour its /DA sets; red when it sets none of them. */
-export const inkOfDa = (da: string): NoteInk =>
-  NOTE_INKS.find((ink) => da.trimEnd().endsWith(inkFill(ink))) ?? "red";
+/** The ink a printed note beside what it marks takes when its line names none: a pen's blue, which warns of nothing. */
+export const PLAIN_INK: NoteInk = "blue";
+
+/** The ink of a printed note of ours, read from the colour its /DA sets; null when it sets none of them. */
+export const inkOfDa = (da: string): NoteInk | null =>
+  NOTE_INKS.find((ink) => da.trimEnd().endsWith(inkFill(ink))) ?? null;

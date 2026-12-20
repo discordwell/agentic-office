@@ -13,7 +13,7 @@ import type { OpId } from "@agentic-office/types";
 import type { AnswerBuilt } from "../../core/pdf/answer/write.ts";
 import { storedOf, storedText } from "../../core/pdf/fill/index.ts";
 import { forbiddenFor } from "../../core/pdf/fill/plan.ts";
-import { BESIDE, noteChanges, type MarkSaid } from "../../core/pdf/notes/index.ts";
+import { BESIDE, inkSaid, noteChanges, type MarkSaid } from "../../core/pdf/notes/index.ts";
 import { shownValue } from "../../core/pdf/projection/index.ts";
 import type { PageStamp, PdfModel } from "../../core/pdf/read/index.ts";
 import type { StampCheck } from "../../core/pdf/stamp/write.ts";
@@ -60,7 +60,9 @@ function annotationsOf(
     const made =
       facts.noted.find((n) => n.ref === c.ref) ?? facts.moved.find((n) => n.ref === c.ref);
     const replies = now.notes.find((n) => n.ref === c.ref)?.replyTo ?? null;
-    const place = made === undefined ? null : placeWords(made, c.kind === "free_text");
+    const placed = made === undefined ? null : placeWords(made, c.kind === "free_text");
+    const inked = c.inked === undefined ? null : inkSaid(c.inked);
+    const place = [inked, placed].filter((x) => x !== null).join("; ") || null;
     const kept = made?.where === "inside" ? typed : "";
     return {
       op:

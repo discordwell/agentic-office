@@ -169,7 +169,7 @@ export interface NoteModel {
   readonly nm: string | null;
   /**
    * The ink a note of ours is drawn in, read from its colour (notes/marked.ts, printed.ts): null for its kind's own
-   * colour, a printed note's red, and for another's note.
+   * colour, a printed note in none of the inks, and for another's note.
    */
   readonly ink: NoteInk | null;
 }

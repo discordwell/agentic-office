@@ -92,3 +92,28 @@ it("keeps a note's ink when its text changes", async () => {
   expect((await runAo(["save", file], {})).exit).toBe(0);
   expect(hue(colours(file).get("Ola: initial every page.") ?? "")).toBe("green");
 });
+
+it("prints a note that names no ink in blue, reads each note back in its ink, and says a changed ink", async () => {
+  const file = written("Pack.pdf", pack());
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  addNotes(file, [
+    'printed on page 1 "Sign on the line": Sign here.',
+    'printed in red on page 1 "not for signing": Do not sign this page.',
+  ]);
+  expect((await runAo(["save", file], {})).exit).toBe(0);
+  const notes = join(`${file}.ao`, "notes.md");
+  const lineOf = (text: string): string =>
+    readFileSync(notes, "utf8")
+      .split("\n")
+      .find((l) => l.endsWith(text)) ?? "";
+  expect({
+    plain: hue(colours(file).get("Sign here.") ?? ""),
+    read: lineOf("Sign here.").includes("printed note in blue on"),
+    red: lineOf("Do not sign this page.").includes("printed note in red on"),
+  }).toEqual({ plain: "blue", read: true, red: true });
+  writeFileSync(notes, readFileSync(notes, "utf8").replace("printed note in blue on", "printed note in green on"));
+  const saved = await runAo(["save", file], {});
+  expect(saved.text).not.toMatch(/nothing new/u);
+  expect(saved.text).toMatch(/a printed note changed on page 1, on "Sign on the line"; now in green, not blue/u);
+  expect(hue(colours(file).get("Sign here.") ?? "")).toBe("green");
+});

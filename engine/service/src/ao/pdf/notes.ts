@@ -2,7 +2,7 @@
 // sticky note, a printed note or marked words under its author's name, is changed by its text and removed with its
 // line; another's is read only. A new line is a new note: at quoted words of a page, those words highlighted, or
 // underlined, with its text on the mark; on a field, a box or a place on a page, or starting `icon`, an icon; starting
-// `printed`, text on the page, in red. An ink after the first word, `highlight in green`, colours any of them by what
+// `printed`, text on the page, in blue. An ink after the first word, `highlight in green`, colours any of them by what
 // its note finds; a note of ours shows its ink after its kind, where a line changes it. `reply on` answers a note in
 // its thread. A `stamp` line, after the notes, is text printed on pages as part of them (stamps.ts).
 import type { NoteLine, PdfAnnotateItem, PdfProjection } from "@agentic-office/contracts";
@@ -97,9 +97,9 @@ export const NOTE_FORMS: readonly string[] = [
   "# beside what it marks, for pages read on paper, its text never cut to fit. A highlight's or icon's text is a pop-up",
   "# on screen only. A note's dates or actions to copy each carry their amount and condition; leave out what does not apply.",
   // General advice: a reader finds a finding's notes, or their own, by their colour; red reads as a warning.
-  "# An ink after the first word (`highlight in green `, `printed in blue `; or red, purple, orange) says",
-  "# what the note finds or whom it is for; red warns. A note about a figure marks that figure, not its row's label;",
-  "# one about a sum or a group marks each part, a line each.",
+  "# An ink after the first word (`highlight in green `; red, blue, purple, orange) says what",
+  "# it finds or whom it is for; red warns; printed's own is blue. A note about a figure marks that figure,",
+  "# not its row's label; one about a sum or a group marks each part, a line each.",
   // General advice: a note read in a list of comments, away from its page, still says what to change.
   "# A note asking for a change stands alone: names the section, quotes the words, gives the new text.",
   // The words the user gave are the note; what ao adds only frames them.

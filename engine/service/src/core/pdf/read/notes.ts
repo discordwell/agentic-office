@@ -56,7 +56,8 @@ export function annotsOf(doc: ObjectDoc, pages: readonly PageNode[]): AnnotRef[]
 
 /**
  * The ink a note of ours is drawn in, from its colour: a mark's or a sticky note's /C, a printed note's /DA; null for
- * its kind's own colour, a printed note's red, a reply, and any other kind.
+ * its kind's own colour, a printed note in none of the inks (one typed into a form's place is black), a reply, and
+ * any other kind.
  */
 function inkOf(doc: ObjectDoc, a: PdfValue, subtype: string): NoteInk | null {
   const kind =
@@ -69,8 +70,7 @@ function inkOf(doc: ObjectDoc, a: PdfValue, subtype: string): NoteInk | null {
           : null;
   if (kind !== null) return inkOfColour(kind, numbers(doc, at(doc, a, "C")) ?? []);
   if (subtype !== "FreeText") return null;
-  const ink = inkOfDa(textAt(doc, a, "DA") ?? "");
-  return ink === "red" ? null : ink;
+  return inkOfDa(textAt(doc, a, "DA") ?? "");
 }
 
 /** The quads of a markup annotation, each as a display rectangle. */
