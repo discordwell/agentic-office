@@ -111,6 +111,12 @@ export function lineOf(
   return { inline, drop: dropOf(inline, givenMarks(envOf(w), loc.index, loc.at, p)) };
 }
 
+/** The marks the line of paragraph `p` of the body leaves unprinted; null past its last paragraph. */
+export function givenAt(w: DeckWork, loc: BodyLoc, p: number): Mark[] | null {
+  const para = loc.body.paragraphs[p];
+  return para === undefined ? null : lineOf(w, loc, p, para).drop;
+}
+
 /** The six marks run `run` of paragraph `p` shows; a run index past the last names the end mark. */
 export function runMarks(
   w: DeckWork,

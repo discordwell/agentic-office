@@ -2,7 +2,7 @@
 // which also fills an empty placeholder or empty notes. A title or one-paragraph cell named where a paragraph is wanted
 // is repaired to its paragraph, a slide with one content placeholder to that placeholder, and a bullet character typed
 // into a level that draws one is stripped. With `box`, a new text box.
-import type { DeckNote, RefusalReason } from "@agentic-office/contracts";
+import type { DeckNote, Mark, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, InsertParagraphs, NewParagraph, OpId } from "@agentic-office/types";
 import { markupIn } from "../ops/text.ts";
 import { effectivePara, type PieceModel } from "../pml/index.ts";
@@ -10,7 +10,7 @@ import { carryRelationships } from "../deck-refs/run-rels.ts";
 import { classFor, whereOf } from "./class-look.ts";
 import { claimBody } from "./claims.ts";
 import type { Slot } from "./body.ts";
-import { written } from "./marks.ts";
+import { givenAt, written } from "./marks.ts";
 import { newParagraph, type LookSource } from "./newpara.ts";
 import { addNotes } from "./notes.ts";
 import { levelOf, paraText, readPara, writePara, type Para } from "./para.ts";
@@ -211,6 +211,7 @@ export function madeSlot(
   neighbour: Para | null,
   id: OpId,
   index: number,
+  given: readonly Mark[] | null,
 ): Resolved<Slot> {
   if (!Number.isInteger(level) || level < 1 || level > 9)
     return no({ code: "level_out_of_range", anchor: loc.holder, level, max: 9 });
@@ -250,7 +251,7 @@ export function madeSlot(
     src = { kind: "like", para: like.value.para };
     likePart = like.value.part;
   }
-  const para = newParagraph(w, w.body(loc).prefix, text, marks, level, src);
+  const para = newParagraph(w, w.body(loc).prefix, text, marks, level, src, given);
   return ok(slotOf(w, loc, para, likePart, id));
 }
 
@@ -294,11 +295,19 @@ export function fillEmpty(w: DeckWork, loc: BodyLoc, id: OpId): void {
   }
 }
 
+/** The index of the paragraph a new one lands beside. */
+const besideAt = (loc: BodyLoc, where: Where): number =>
+  where === "start"
+    ? 0
+    : where === "end"
+      ? loc.body.paragraphs.length - 1
+      : "before" in where
+        ? where.before
+        : where.after;
+
 /** The paragraph a new one copies its level and, in a free box, its look from: the one it lands beside. */
 function neighbourOf(w: DeckWork, loc: BodyLoc, where: Where): Para | null {
-  const last = loc.body.paragraphs.length - 1;
-  const at =
-    where === "start" ? 0 : where === "end" ? last : "before" in where ? where.before : where.after;
+  const at = besideAt(loc, where);
   return w.body(loc).slots.find((s) => s.origin === at)?.para ?? null;
 }
 
@@ -360,11 +369,14 @@ export function planInsert(
   const clash = claimBody(w, loc, index, op.anchor);
   if (clash !== null) return clash;
   const neighbour = neighbourOf(w, loc, where);
+  // The marks its line leaves unprinted: the only bold or italic of its own a new line with no mark keeps.
+  const given = givenAt(w, loc, besideAt(loc, where));
   const slots: Slot[] = [];
   const levels: number[] = [];
   for (const [j, np] of op.paragraphs.entries()) {
     const level = np.level ?? (neighbour === null ? 1 : levelOf(neighbour));
-    const s = madeSlot(w, loc, np, `ops[${index}].paragraphs[${j}]`, level, neighbour, id, index);
+    const at = `ops[${index}].paragraphs[${j}]`;
+    const s = madeSlot(w, loc, np, at, level, neighbour, id, index, given);
     if (!s.ok) return s.reason;
     slots.push(s.value);
     levels.push(level);

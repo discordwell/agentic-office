@@ -116,9 +116,12 @@ function fromClass(
     pfx,
   );
   const pPr = statePara(own?.pPr ?? newEl(`${pfx}pPr`), look, pfx);
+  // The marks the run shows: its own bold or italic (the neighbour's, in a free box), else its class's.
+  const shows = (attr: string, by: boolean | undefined): boolean =>
+    states(rPr, attr) ? on(rPr, attr) : by === true;
   const have: Mark[] = [];
-  if (cls?.look.bold === true) have.push("b");
-  if (cls?.look.italic === true) have.push("i");
+  if (shows("b", cls?.look.bold)) have.push("b");
+  if (shows("i", cls?.look.italic)) have.push("i");
   return { pPr, rPr: rPr.attrs.length === 0 && rPr.kids.length === 0 ? null : rPr, have };
 }
 
@@ -143,7 +146,21 @@ function runsOf(
   });
 }
 
-/** A new paragraph of `text` at `level` in the body's prefix, its look from `src`. */
+/**
+ * The run look text with no mark starts from: the copied run's own bold or italic dropped where it is not among
+ * `given`, the marks the copied line leaves unprinted, so a lead-in's bold is that line's mark and not the new line's.
+ */
+function unmarked(rPr: El | null, given: readonly Mark[]): El | null {
+  let out = rPr;
+  for (const m of ["b", "i"] as const)
+    if (out !== null && on(out, m) && !given.includes(m)) out = withAttr(out, m, null, RPR_ATTRS);
+  return out;
+}
+
+/**
+ * A new paragraph of `text` at `level` in the body's prefix, its look from `src`. Text with no mark drops the copied
+ * run's bold or italic that its line prints (`given`, where known: those it leaves unprinted).
+ */
 export function newParagraph(
   w: DeckWork,
   pfx: string,
@@ -151,6 +168,7 @@ export function newParagraph(
   marks: readonly MarkSpan[],
   level: number,
   src: LookSource,
+  given: readonly Mark[] | null = null,
 ): Para {
   const base = baseLook(w, src, pfx, level);
   const pPr = withAttr(
@@ -160,11 +178,12 @@ export function newParagraph(
     PPR_ATTRS,
   );
   const empty = pPr.attrs.length === 0 && pPr.kids.length === 0;
+  const rPr = marks.length === 0 && given !== null ? unmarked(base.rPr, given) : base.rPr;
   return {
     pfx,
     open: `<${pfx}p>`,
     pPr: empty ? null : pPr,
-    items: runsOf(pfx, base.rPr, text, marks, base.have),
+    items: runsOf(pfx, rPr, text, marks, base.have),
     end: null,
     tail: [],
   };

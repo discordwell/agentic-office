@@ -3,11 +3,12 @@
 // beside, the cell's its `like` names, of the same table (one a batch's earlier op deleted too) or of another table of
 // the deck (a row moved here keeps its cells' looks), or, for a null there, the plain look, the cell beside's with no
 // fill and no words' colour of its own, which the table's style then gives.
-import type { RefusalReason } from "@agentic-office/contracts";
+import type { Mark, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, TableOp } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { A, R } from "../../pml/xml.ts";
 import { attrOf } from "../el.ts";
+import { givenAt } from "../marks.ts";
 import { unitAt } from "../units.ts";
 import type { DeckWork } from "../work.ts";
 import { cellXml } from "./cells.ts";
@@ -66,6 +67,12 @@ function lookOf(
   return cell === undefined ? lookElsewhere(w, like, at.a, at.path) : cell.look;
 }
 
+/** The marks the line of the cell `anchor` names leaves unprinted; null for no cell of the deck. */
+function givenOf(w: DeckWork, anchor: AnchorId | null): readonly Mark[] | null {
+  const u = anchor === null ? null : unitAt(w.bound, anchor);
+  return u?.ok === true && u.value.kind === "cell" ? givenAt(w, u.value.body, 0) : null;
+}
+
 /**
  * The text size a cell's look states, in points: its paragraph's end mark's, else its first run's; null for none. A new
  * cell takes it on its runs and its end mark, so words a later save types into an empty one take it too.
@@ -98,7 +105,10 @@ export function newCells(
   for (const [k, text] of op.cells.entries()) {
     const look = lookOf(w, rows, op.like?.[k], beside[k], { a, path: `ops[${at.index}].like[${k}]` });
     if (look !== null && "code" in look) return look;
-    const spec = { text, look, right: false, sizePt: sizeOf(look) };
+    // Its words with no mark keep the copied cell's unprinted marks only, not a lead-in's bold its line prints.
+    const named = op.like?.[k];
+    const given = givenOf(w, typeof named === "string" ? named : (beside[k]?.anchor ?? null));
+    const spec = { text, look, right: false, sizePt: sizeOf(look), given };
     const x = cellXml(w, a, spec, at.index, `ops[${at.index}].${field}[${k}]`);
     if ("code" in x) return x;
     out.push({

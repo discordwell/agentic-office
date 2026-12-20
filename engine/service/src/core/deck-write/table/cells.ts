@@ -3,7 +3,7 @@
 // Marked text shows its marks; a cell holds no markup or anchor. A composed table's cells sit in the middle of their
 // row, and its emphasised column or row is filled and bold, its header cell dark with the badge in capitals above its
 // text, all set in the cell's own properties and list style, not on runs.
-import type { RefusalReason } from "@agentic-office/contracts";
+import type { Mark, RefusalReason } from "@agentic-office/contracts";
 import { markupIn } from "../../ops/text.ts";
 import { escapeText } from "../../xml/escape.ts";
 import { isNumber } from "../../pieces/columns.ts";
@@ -38,6 +38,8 @@ export interface CellMark {
 export interface CellSpec {
   readonly text: string;
   readonly look: CellLook | null;
+  /** The marks the line of the cell whose look it copies leaves unprinted: its text with no mark keeps no other. */
+  readonly given?: readonly Mark[] | null;
   readonly right: boolean;
   readonly sizePt: number | null;
   readonly mark?: CellMark;
@@ -99,6 +101,7 @@ function paragraphOf(
     nw.value.marks,
     1,
     like === null ? { kind: "copy", para: null } : { kind: "like", para: like },
+    s.given ?? null,
   );
   const pPr = s.right ? withAttr(p.pPr ?? newEl(`${a}pPr`), "algn", "r", PPR_ATTRS) : p.pPr;
   const sz = s.sizePt === null ? null : String(Math.round(s.sizePt * 100));

@@ -3,6 +3,7 @@
 // row-order.ts), cells more or fewer in every row at the same places (add or delete columns). A row whose cells are
 // another table's is moved here: added with their words and looks, and deleted there once it is (waits.ts). A cell
 // under an anchor the table does not have is named, not written.
+import { matchText } from "@agentic-office/contracts/marks";
 import {
   allPieces,
   wordEdit,
@@ -86,12 +87,11 @@ function movedIn(c: TableCtx, r: RowNode): MovedIn | null {
 }
 
 /** A row's cell whose words name it in an op: its first cell with words, else its first. */
-function namer(cells: readonly CellNode[]): CellNode | undefined {
-  return cells.find((c) => c.anchor !== null && c.text.trim() !== "") ?? cells[0];
-}
+const namer = (cells: readonly CellNode[]): CellNode | undefined =>
+  cells.find((c) => c.anchor !== null && c.text.trim() !== "") ?? cells[0];
 
-/** A cell's words as a row or column op's expect names them: its paragraphs' (` ¶ ` parts them on its line). */
-const wordsOf = (cell: CellNode): string => cell.text.split(" ¶ ").join(" ");
+/** A cell's words as a row or column op's expect names them, as the file holds them: no marks, its paragraphs joined. */
+const wordsOf = (cell: CellNode): string => matchText(cell.text.split(" ¶ ").join(" "));
 
 /** The indices of a row's cells with no anchor, joined: where its new cells are. */
 const newAt = (r: RowNode): number[] => r.cells.flatMap((c, i) => (c.anchor === null ? [i] : []));
