@@ -170,7 +170,8 @@ export function formatA1(r: Area, sheetName: string | null): string {
  * A string that starts with "=" is a formula. {text}: text, even with a leading "=" or zeros. {date}: "2027-04-01" or
  * "2027-04-01T09:30". null clears the value and keeps the class. {date} becomes a serial in the workbook's own system:
  * in 1904, days since 1904-01-01, which is 0; in 1900, serial 60 is Excel's 29 February 1900, so a date on or after
- * 1900-03-01 is its count of days since 1899-12-30.
+ * 1900-03-01 is its count of days since 1899-12-30. {number, format}: a number typed in a form, as 12.5% is 0.125 shown
+ * with 0.0%: a cell whose format is General takes that format, as Excel gives a typed percentage.
  */
 export type ValueInput =
   | number
@@ -178,7 +179,8 @@ export type ValueInput =
   | boolean
   | null
   | { readonly text: string }
-  | { readonly date: string };
+  | { readonly date: string }
+  | { readonly number: number; readonly format: string };
 export type Expect =
   | number
   | string

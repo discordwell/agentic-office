@@ -12,7 +12,7 @@ import {
 import { shownFormula } from "../formula/index.ts";
 import type { CellModel, SheetModel } from "../sml/index.ts";
 import type { CellContent } from "../sheet-write/index.ts";
-import { dateXf, writtenXf } from "./classes.ts";
+import { dateXf, typedXf, writtenXf } from "./classes.ts";
 import {
   a1,
   addressAt,
@@ -218,7 +218,7 @@ function planCell(
     return mismatch(ctx, sheet, at, item.expect ?? null, col);
   const read = readValue(sent, ctx.model.date1904);
   if (!read.ok)
-    return invalid("value", read.problem, "a number, text, true, false, null, {text} or {date}");
+    return invalid("value", read.problem, "a number, text, true, false, null, {text}, {date} or {number, format}");
   const isFormula = read.value.kind === "formula";
   // A column of per-row formulas or a spill has no one formula to restore; the cell guards still hold.
   const formulaCol =
@@ -233,6 +233,7 @@ function planCell(
   noteTyped(ctx, sheet, at, v);
   let xf = writtenXf(ctx, sheet, at, col);
   if (v.kind === "date") xf = dateXf(ctx, xf, v.time);
+  if (v.kind === "number" && v.format !== undefined) xf = typedXf(ctx, at, xf, v.format);
   return { op, at, content: made.content, input: made.input, xf, how: "written" };
 }
 

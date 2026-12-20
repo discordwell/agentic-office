@@ -28,6 +28,8 @@ export type SheetReceiptNote =
       readonly from: string;
       readonly to: number;
     }
+  /** A number typed in a form, as 12.5%, written into a cell whose format was General: the cell takes the form's. */
+  | { readonly note: "format_typed"; readonly at: string; readonly format: string }
   /** "Lines!D150 in draft 1 is Lines!D151 now". */
   | {
       readonly note: "address_moved";
@@ -107,6 +109,7 @@ export const SheetReceiptNoteSchema: Schema<SheetReceiptNote> = z.union([
     from: z.string(),
     to: z.number(),
   }),
+  z.strictObject({ note: z.literal("format_typed"), at: z.string(), format: z.string() }),
   z.strictObject({
     note: z.literal("address_moved"),
     sent: z.string(),
@@ -182,6 +185,8 @@ export function sheetNoteText(n: SheetReceiptNote): string {
       return `note: ${n.from} is inside the merged range ${n.merge}; the write went to ${n.to}`;
     case "number_from_text":
       return `note: ${n.at} "${n.from}" was written as the number ${n.to}`;
+    case "format_typed":
+      return `note: ${n.at} takes the number format ${n.format}, the form its number was typed in`;
     case "address_moved":
       return `note: ${n.sent} in draft ${n.base} is ${n.now} now`;
     case "range_not_widened":

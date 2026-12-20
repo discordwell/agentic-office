@@ -165,6 +165,7 @@ export const ValueInputSchema: Schema<ValueInput> = z.union([
   z.null(),
   z.strictObject({ text: z.string() }),
   z.strictObject({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/u) }),
+  z.strictObject({ number: z.number(), format: z.string().min(1) }),
 ]);
 export const ExpectSchema: Schema<Expect> = z.union([scalar, z.array(z.array(scalar))]);
 

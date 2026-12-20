@@ -30,7 +30,7 @@ import { blockAbove, looksFromAbove } from "./row-below.ts";
 import { removed } from "./removed.ts";
 import { renumberedBack } from "./renumbered.ts";
 import { cellKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
-import { typed, unescaped, writtenPart } from "./text.ts";
+import { numberIn, typed, unescaped, writtenPart } from "./text.ts";
 
 type Of<K extends Placed["kind"]> = Extract<Placed, { readonly kind: K }>;
 
@@ -68,7 +68,8 @@ function setCell(c: Ctx, p: Parsed, at: string, before: string, after: string): 
   const t = typed(after, at);
   if (t.kind === "problem") return problem(c, p, `${at}: ${after}`, t.why);
   const value: ValueInput = t.value;
-  if (typeof value === "number" && keepsDigits(c, at, before, after, value)) return;
+  const n = numberIn(value);
+  if (n !== null && keepsDigits(c, at, before, after, n)) return;
   const formula = typeof value === "string" && value.startsWith("=");
   c.edits.push({
     kind: "set",

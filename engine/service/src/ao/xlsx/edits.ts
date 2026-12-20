@@ -173,5 +173,5 @@ export function expectOf(text: string): Expect | null {
   if (v.kind !== "value") return v.kind === "text" ? v.value : t;
   const x = v.value;
   if (x === null || typeof x !== "object") return x;
-  return "text" in x ? x.text : x.date;
+  return "text" in x ? x.text : "date" in x ? x.date : x.number;
 }

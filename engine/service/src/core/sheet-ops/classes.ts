@@ -5,7 +5,7 @@
 // own xf.
 import type { CellAt, XfIndex } from "@agentic-office/types";
 import { formatKind, type CellModel, type SheetModel } from "../sml/index.ts";
-import type { Column, PlanContext } from "./context.ts";
+import { addressAt, type Column, type PlanContext } from "./context.ts";
 
 export function startXf(sheet: SheetModel, at: CellAt): XfIndex {
   const c = sheet.cells.get(at.row, at.col);
@@ -41,6 +41,16 @@ function plainBeside(sheet: SheetModel, at: CellAt, col: Column): boolean {
   };
   const c = near(-1) ?? near(1);
   return c !== undefined && c.xf === 0;
+}
+
+/**
+ * A number typed in a form, as 12.5%, written into a cell whose format is General takes that form's format, as Excel
+ * gives a typed percentage, and the receipt says so; a cell with a format of its own keeps it.
+ */
+export function typedXf(ctx: PlanContext, at: CellAt, xf: XfIndex, format: string): XfIndex {
+  if ((ctx.model.styles.xf(xf)?.code ?? "General") !== "General") return xf;
+  ctx.notes.push({ note: "format_typed", at: addressAt(ctx.model, at), format });
+  return ctx.styles.withProps(xf, { numberFormat: format });
 }
 
 /** A date written into a cell whose format shows no date gets one, as Excel gives a typed date. */

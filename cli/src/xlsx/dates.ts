@@ -13,7 +13,9 @@ const wordsOf = (v: ValueInput): string =>
     : v !== null && typeof v === "object"
       ? "text" in v
         ? v.text
-        : v.date
+        : "date" in v
+          ? v.date
+          : ""
       : "";
 
 /** Each place's words the save wrote: a cell it set, a row it inserted, a note it added or changed. */

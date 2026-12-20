@@ -83,6 +83,10 @@ export function typedNumberText(n: number, code: string, date1904: boolean): str
     : String(excel(n));
 }
 
+/** The number a typed value holds, a typed percentage's too; null for any other value. */
+export const numberIn = (v: ValueInput): number | null =>
+  typeof v === "number" ? v : v !== null && typeof v === "object" && "number" in v ? v.number : null;
+
 /** Decimals of a shown number's digits: 2 in "$1,234.50", 0 in "1,235". */
 export const decimalsOf = (text: string): number =>
   DIGIT_RUN.exec(text)?.[0].split(".")[1]?.length ?? 0;
@@ -253,6 +257,12 @@ export function typed(text: string, at = "this cell"): Typed {
   }
   if (s.startsWith("'")) return { kind: "value", value: { text: s.slice(1) } };
   const t = typedValue(s);
+  // A typed percentage keeps its form, which a cell with no number format takes, as Excel gives one: 12.5% is 0.0%.
+  if (t.kind === "value" && typeof t.value === "number" && s.trim().endsWith("%")) {
+    const decimals = decimalsOf(s);
+    const format = decimals === 0 ? "0%" : `0.${"0".repeat(decimals)}%`;
+    return { kind: "value", value: { number: t.value, format } };
+  }
   if (t.kind === "value" && typeof t.value === "object" && t.value !== null && "date" in t.value)
     return validDate(t.value.date)
       ? t

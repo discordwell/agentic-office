@@ -23,7 +23,7 @@ const nameOf = (e: Write): string =>
 function shown(v: ValueInput): string {
   if (v === null) return "empty";
   if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
-  if (typeof v === "object") return "text" in v ? v.text : v.date;
+  if (typeof v === "object") return "text" in v ? v.text : "date" in v ? v.date : String(v.number);
   return String(v);
 }
 

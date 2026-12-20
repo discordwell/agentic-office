@@ -6,7 +6,8 @@ import type { ValueInput } from "@agentic-office/types";
 
 export type SentValue =
   | { readonly kind: "empty" }
-  | { readonly kind: "number"; readonly n: number }
+  /** format: the form the number was typed in, which a cell whose format is General takes. */
+  | { readonly kind: "number"; readonly n: number; readonly format?: string }
   | { readonly kind: "text"; readonly s: string; readonly explicit: boolean }
   | { readonly kind: "bool"; readonly b: boolean }
   | { readonly kind: "date"; readonly n: number; readonly time: boolean }
@@ -66,6 +67,10 @@ export function readValue(v: ValueInput, date1904: boolean): ReadValue {
           : { kind: "text", s: v, explicit: false },
     };
   if ("text" in v) return { ok: true, value: { kind: "text", s: v.text, explicit: true } };
+  if ("number" in v)
+    return Number.isFinite(v.number)
+      ? { ok: true, value: { kind: "number", n: v.number, format: v.format } }
+      : { ok: false, problem: "a number must be finite" };
   const n = dateSerial(v.date, date1904);
   return n === null
     ? {

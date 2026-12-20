@@ -129,6 +129,9 @@ function noteLine(n: Note, after: WorkbookModel): string | null {
       return n.from === n.to ? null : ruleLine(n);
     case "number_from_text":
       return `${n.at} took "${n.from}" as the number ${n.to}`;
+    case "format_typed":
+      // Said once for the save, by format (typedLines).
+      return null;
     case "merged_anchor":
       return `${n.from} is inside the merged block ${n.merge}: written to ${n.to}`;
     case "range_not_widened":
@@ -150,6 +153,21 @@ function noteLine(n: Note, after: WorkbookModel): string | null {
       // The folder sends addresses as laid out and the save maps them: these say nothing a reader acts on.
       return null;
   }
+}
+
+/** The cells that took the number format their numbers were typed in, one line a format, four cells named at most. */
+function typedLines(notes: readonly Note[]): string[] {
+  const by = new Map<string, string[]>();
+  for (const n of notes)
+    if (n.note === "format_typed") by.set(n.format, [...(by.get(n.format) ?? []), n.at]);
+  return [...by].map(([format, ats]) => {
+    const named =
+      ats.length <= 4
+        ? ats.join(", ").replace(/, ([^,]*)$/u, " and $1")
+        : `${ats.slice(0, 4).join(", ")} and ${ats.length - 4} more cells`;
+    const one = ats.length === 1;
+    return `${named} ${one ? "takes" : "take"} the number format ${format}, as typed, where ${one ? "it" : "each"} had none`;
+  });
 }
 
 type Fact = SheetApplied["layout"][number];
@@ -311,6 +329,7 @@ export function factsAfter(
       looked,
     ),
   );
+  out.other.push(...typedLines(applied.flatMap((a) => a.notes)));
   for (const [sheet, rows] of heights) readable.push(...heightLines(sheet, rows));
   const region = regionLine([...regional.values()]);
   if (region !== null) out.other.push(region);

@@ -6,7 +6,7 @@ import type { Problem, SheetEdit } from "./edits.ts";
 import type { Parsed } from "./parse.ts";
 import type { RowInsert } from "./past-inserts.ts";
 import { rowKey, type SheetLayout } from "./sheet.ts";
-import { decimalsOf, padded, typed, unescaped, writtenPart } from "./text.ts";
+import { decimalsOf, numberIn, padded, typed, unescaped, writtenPart } from "./text.ts";
 
 export interface Ctx {
   readonly path: string;
@@ -57,7 +57,7 @@ export function keepsDigits(c: Ctx, at: string, before: string, after: string, n
   const shown = c.rounded(at);
   if (shown === null) return false;
   const was = typed(shown);
-  if (was.kind !== "value" || was.value !== n || decimalsOf(after) > decimalsOf(shown))
+  if (was.kind !== "value" || numberIn(was.value) !== n || decimalsOf(after) > decimalsOf(shown))
     return false;
   c.notes.push(
     `${at} keeps ${before}: ${after} is that number as the cell shows it. To store ${after}, write its decimals too, ${padded(after, decimalsOf(before))}`,
