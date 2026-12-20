@@ -8,6 +8,7 @@ import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.t
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnNumber, formatA1, parseA1 } from "@agentic-office/types";
 import { departedLines } from "./departs.ts";
+import { heightLines } from "./heights.ts";
 
 type Note = SheetApplied["notes"][number];
 
@@ -169,11 +170,15 @@ function stillCut(n: Extract<Note, { note: "text_cut" }>, after: WorkbookModel):
   return sheet === undefined || c === undefined || cutOff(after, sheet, c);
 }
 
-/** What a call set so its sheet reads whole, as widenings and heights, and how each sheet prints, by sheet. */
+/**
+ * What a call set so its sheet reads whole, as widenings, and how each sheet prints, by sheet. The rows it made taller
+ * go in `heights`, each row's last height by its sheet, for the receipt to sum up.
+ */
 function layoutLines(
   a: SheetApplied,
   after: WorkbookModel,
   printing: Map<string, string>,
+  heights: Map<string, Map<number, number>>,
 ): { readable: string[]; other: string[] } {
   const readable: string[] = [];
   const other: string[] = [];
@@ -187,10 +192,11 @@ function layoutLines(
       readable.push(
         `${f.sheet} column ${f.cols} widened from ${f.from} to ${f.to}, so ${f.why === "text" ? "its text shows whole" : "its values show, not ###"}`,
       );
-    if (f.fact === "height")
-      readable.push(
-        `${f.sheet} rows ${f.rows.join(", ")} made ${f.to} pt tall, so their wrapped text shows whole`,
-      );
+    if (f.fact === "height") {
+      const rows = heights.get(f.sheet) ?? new Map<number, number>();
+      for (const r of f.rows) rows.set(r, f.to);
+      heights.set(f.sheet, rows);
+    }
     if (f.fact === "table") other.push(`${f.sheet}!${f.range} is now the table ${f.name}`);
     // A later call of the save prints the sheet again: its set-up is the save's last word, and its pages are those of
     // the saved workbook, as a later call can still write rows the call that set the printing found empty or missing.
@@ -267,6 +273,7 @@ export function factsAfter(
   const out = { moved: [] as string[], errors: [] as string[], other: [] as string[] };
   const readable: string[] = [];
   const printing = new Map<string, string>();
+  const heights = new Map<string, Map<number, number>>();
   const why = new Map<string, string>();
   const notRun: string[] = [];
   const regional = new Map<string, Regional>();
@@ -285,7 +292,7 @@ export function factsAfter(
       for (const x of r.notComputed) why.set(x.at.replaceAll("$", ""), x.detail);
       for (const x of r.regional ?? []) regional.set(x.at, x);
     }
-    const laid = layoutLines(a, after, printing);
+    const laid = layoutLines(a, after, printing, heights);
     readable.push(...laid.readable);
     // Text cut off by the next cell is under "Cut off in print now:" (cut.ts); a merge's own clip stays here.
     out.other.push(
@@ -304,6 +311,7 @@ export function factsAfter(
       looked,
     ),
   );
+  for (const [sheet, rows] of heights) readable.push(...heightLines(sheet, rows));
   const region = regionLine([...regional.values()]);
   if (region !== null) out.other.push(region);
   const once = (xs: readonly string[]): string[] => [...new Set(xs)];
