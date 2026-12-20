@@ -174,6 +174,32 @@ function noBreakLine(sheet: SheetModel): string[] {
   ];
 }
 
+/** Fewer cells than this below the last value are a look's ordinary overhang, not what makes a file large. */
+const LOOK_ONLY = 10_000;
+
+/**
+ * The cells below the sheet's last value that hold a look and nothing else, as a look pasted down a whole column
+ * leaves: the sheet's first line counts cells with content, so this line is where the folder shows them.
+ */
+function lookOnlyLine(sheet: SheetModel): string[] {
+  let [last, bottom] = [0, 0];
+  for (const row of sheet.cells.rowNumbers()) {
+    bottom = Math.max(bottom, row);
+    for (const c of sheet.cells.row(row))
+      if (c.input.kind !== "empty") {
+        last = Math.max(last, row);
+        break;
+      }
+  }
+  let n = 0;
+  for (const row of sheet.cells.rowNumbers())
+    if (row > last) for (const _ of sheet.cells.row(row)) n++;
+  if (n < LOOK_ONLY) return [];
+  return [
+    `# ${n.toLocaleString("en-US")} cells below row ${last} hold a look and no value, down to row ${bottom}: if nothing there is needed, \`delete rows ${last + 1} to ${bottom}\` takes them out of the file`,
+  ];
+}
+
 /** What to write in place of a changed `#` line, by what the line says. */
 const WAYS: readonly (readonly [RegExp, string])[] = [
   [
@@ -241,6 +267,7 @@ export function factLines(
     ...(cols === null ? [] : [`# hidden columns: ${cols}`]),
     ...(sheet.charts.length === 0 ? [] : [`# charts: ${sheet.charts.length}, in charts.md`]),
     ...narrowLine(model, sheet),
+    ...lookOnlyLine(sheet),
     ...noBreakLine(sheet),
     ...keptLines(model, sheet, drawings),
   ];
