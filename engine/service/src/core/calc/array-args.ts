@@ -2,8 +2,9 @@
 // 0.9.1 reads one cell of a bare range (LEN(A7:A10) gives 2 for 7, the cell of the formula's own row), and ISNUMBER,
 // NOT, ROUND and VALUE do not take an array, so SUMPRODUCT((A>=x)*ISNUMBER(B)) gives 0. IF and ABS over an expression
 // of a range agree with Excel, so they are not counted. A table's column, Log[Notes], and a name of a range are cells
-// of a range as an area is.
+// of a range as an area is. And IF giving a range whole, which IronCalc does not (rangeFromIf).
 import { FUNCTION_CATALOG, type RiskyFeature } from "@agentic-office/contracts";
+import { soleToken } from "../formula/calls.ts";
 import { functionName, type Call, type Token, type Tokens } from "../formula/index.ts";
 import { readStructured } from "../formula/structured.ts";
 
@@ -56,15 +57,16 @@ function argKind(fn: string, i: number): "value" | "array" | null {
   return entry.args[at]?.kind ?? null;
 }
 
-export function rangeAsOne(
-  t: Tokens,
-  calls: readonly Call[],
-  wide: Wide,
-): { readonly feature: RiskyFeature; readonly what: string } | null {
-  const name = (c: Call): string => {
-    const tok = t.list[c.func];
-    return tok?.kind === "func" ? functionName(tok.name) : "";
-  };
+/** A call's function name, upper case with no prefix. */
+const nameOf = (t: Tokens, c: Call): string => {
+  const tok = t.list[c.func];
+  return tok?.kind === "func" ? functionName(tok.name) : "";
+};
+
+type Risk = { readonly feature: RiskyFeature; readonly what: string } | null;
+
+export function rangeAsOne(t: Tokens, calls: readonly Call[], wide: Wide): Risk {
+  const name = (c: Call): string => nameOf(t, c);
   const sums = calls.filter((c) => name(c) === "SUMPRODUCT");
   for (const c of calls) {
     const fn = name(c);
@@ -76,4 +78,42 @@ export function rangeAsOne(
       };
   }
   return null;
+}
+
+/** Functions whose arguments that take a range take a reference there, even to one cell, as OFFSET's start. */
+const REFS: ReadonlySet<string> = new Set([
+  "INDEX",
+  "OFFSET",
+  "SUMIF",
+  "COUNTIF",
+  "AVERAGEIF",
+  "SUMIFS",
+  "COUNTIFS",
+  "AVERAGEIFS",
+  "MAXIFS",
+  "MINIFS",
+]);
+
+/**
+ * IF whose result is a range given whole, as INDEX(IF(E1="x",B2:B9,C2:C9),3) or SUM(IF(E1="x",B2:B9,C2:C9)), in an
+ * argument that takes a range, or a cell given where a reference is taken (REFS): Excel hands the reference on, as IF's
+ * results are references, where IronCalc 0.9.1 reads one cell of a range, the formula's own row's, or gives #VALUE!.
+ * CHOOSE hands a reference on in both. An IF at the top of a formula is read as one cell in both, so it is not counted.
+ */
+export function rangeFromIf(t: Tokens, calls: readonly Call[], wide: Wide): Risk {
+  const gives = (c: Call, ok: (tok: Token | undefined) => boolean): boolean =>
+    nameOf(t, c) === "IF" && c.args.slice(1).some((arg) => ok(t.list[soleToken(t.list, arg) ?? -1]));
+  const handed = (c: Call, p: Call, i: number): boolean => {
+    const fn = nameOf(t, p);
+    const ref = (tok: Token | undefined): boolean => REFS.has(fn) && tok?.kind === "ref";
+    return argKind(fn, i) === "array" && gives(c, (tok) => manyCells(tok, wide) || ref(tok));
+  };
+  const risky = calls.some((c) =>
+    calls.some((p) => p.args.some(([from, to], i) => from <= c.func && c.close < to && handed(c, p, i))),
+  );
+  if (!risky) return null;
+  return {
+    feature: "range_from_if",
+    what: 'IF giving a range whole, which IronCalc works out as one cell or #VALUE!; CHOOSE(IF(E1="x",1,2),B2:B9,C2:C9) gives the same range and is worked out',
+  };
 }

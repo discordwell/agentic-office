@@ -41,7 +41,8 @@ export type RiskyFeature =
   | "circular_under_iteration"
   | "environment_function"
   | "precision_as_displayed"
-  | "range_as_one_value";
+  | "range_as_one_value"
+  | "range_from_if";
 export interface FunctionCatalog {
   /** By upper-case name, with no prefix. */
   readonly functions: ReadonlyMap<string, FunctionEntry>;
@@ -114,6 +115,10 @@ export const FUNCTION_CATALOG: FunctionCatalog = {
     {
       feature: "range_as_one_value",
       what: "a function of one value given cells of a range inside SUMPRODUCT, which the engine works out as one value",
+    },
+    {
+      feature: "range_from_if",
+      what: "IF whose result is a range given whole to a function that takes one, which the engine works out as one cell",
     },
   ],
   engine: { name: "IronCalc", version: "0.9.1" },
