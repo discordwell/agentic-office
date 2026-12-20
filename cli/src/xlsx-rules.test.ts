@@ -58,7 +58,7 @@ describe("a conditional format's line in format.md", () => {
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(1);
     expect(saved.text).toMatch(
-      /a save makes no new rule: to give these cells a rule the sheet has/u,
+      /a save makes no new (?:conditional )?rule: to give these cells a rule the sheet has/u,
     );
   });
 });

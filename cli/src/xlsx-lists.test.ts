@@ -150,7 +150,7 @@ describe("a rule line no save can write", () => {
     edit(file, "format.md", (t) =>
       t
         .replace(/^conditional G2:G4: .*$/mu, "conditional G2:G4: red fill when G2>9")
-        .replace(/^## Plan$/mu, "## Plan\nvalidation B2:B4: takes one of: Up, Down"),
+        .replace(/^## Plan$/mu, "## Plan\nvalidation B2:B4: takes a whole number between 1 and 9"),
     );
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(1);
