@@ -62,6 +62,8 @@ export const ALLOWED_KEYS: Readonly<Record<ChangeWhy, readonly string[]>> = {
   xfa_out: ["XFA", "UR3", "UR"],
   // The /AcroForm loses /NeedAppearances (fill/own-looks.ts); a catalog that holds it directly changes it so alone.
   need_appearances_out: ["NeedAppearances"],
+  // The form's font list, an object of its own, gains /ZaDb (fill/own-looks.ts).
+  tick_font_in: ["ZaDb"],
 };
 /** What a catalog's direct dictionaries may lose under each family that takes keys out of them, and nothing else. */
 const LOST_KEYS: Partial<Record<ChangeWhy, ReadonlyMap<string, readonly string[]>>> = {
@@ -147,6 +149,7 @@ const INDIRECT: Readonly<Record<ChangeWhy, readonly PdfValue["t"][]>> = {
   bookmark: ["str", "num"],
   xfa_out: [],
   need_appearances_out: [],
+  tick_font_in: [],
 };
 
 interface Pair {

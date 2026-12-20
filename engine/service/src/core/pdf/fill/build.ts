@@ -7,9 +7,10 @@
 // drawn in its own /DA, and the form's own size back where an earlier save stored a smaller one; a box that cuts its
 // value or draws it under the form's size, on an unsigned form with no XFA layer, a /Rect grown within its printed
 // cell, or a one-line box the multi-line flag (fit.ts); the form's /NeedAppearances taken out where every field then
-// shows by its own look (own-looks.ts). Nothing else: no /DR, /MK, other flags, /Info or XMP. Strings are ASCII bytes
-// when every character is ASCII, else UTF-16BE with a byte order mark; a chosen option is in the bytes its /Opt entry
-// holds (form/fields.ts optionBytes).
+// shows by its own look, else ZapfDingbats added to its font list, an object of its own, where a box is ticked
+// (own-looks.ts). Nothing else: no /MK, other flags, /Info or XMP. Strings are ASCII bytes when every character is
+// ASCII, else UTF-16BE with a byte order mark; a chosen option is in the bytes its /Opt entry holds (form/fields.ts
+// optionBytes).
 import type { ChangeWhy, PdfApplied, PdfEffect, WidgetModel } from "@agentic-office/contracts";
 import type { AnchorId, ObjRef } from "@agentic-office/types";
 import { optionBytes } from "../form/fields.ts";
@@ -35,7 +36,7 @@ import { AS_IS, drawnAs, fitOf, printedBeside, type Fit } from "./fit.ts";
 import { drawFont } from "./fonts.ts";
 import { pdfkitOver, startsLower } from "./layout.ts";
 import { printIn, rulesIn } from "./obstacles.ts";
-import { needAppearancesOut } from "./own-looks.ts";
+import { forDrawingViewers } from "./own-looks.ts";
 import type { FillPlan } from "./plan.ts";
 import {
   isEmpty,
@@ -403,19 +404,17 @@ export function buildUpdate(
       why: datasets.failed,
     });
   const out = plan.xfaOut ? xfaOutChanges(doc) : [];
-  const drawnOnly = needAppearancesOut(doc, plan, base.model.form, {
-    may: mayWrap,
-    drawn: drawn.looks,
-  });
-  const own = [
+  const written = [
     ...drawn.changes,
     ...edits.changes(doc),
     ...(datasets === null
       ? []
       : [{ ref: datasets.ref, value: datasets.value, why: "datasets" as const }]),
     ...out,
-    ...drawnOnly,
   ];
+  const fresh = written.filter((c) => c.ref === "new").length;
+  const viewers = { may: mayWrap, drawn: drawn.looks, fresh };
+  const own = [...written, ...forDrawingViewers(doc, plan, base.model.form, viewers)];
   const extra = more?.(own.filter((c) => c.ref === "new").length) ?? { changes: [], notes: [] };
   if (typeof extra === "string")
     return refused({ code: "core_fault", guard: "post_write_check", id: `notes: ${extra}` });

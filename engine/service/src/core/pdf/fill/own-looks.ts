@@ -6,13 +6,18 @@
 // the save leaves to the viewer keeps the key: a value or chosen row its look does not draw in its own fonts, a list
 // whose look draws no rows, a state whose look draws no mark by itself, a caption a push button's look does not paint.
 // A border or background /MK names is not judged: a widget the save draws keeps the frame its look drew
-// (appearance.ts).
+// (appearance.ts). Poppler draws a ticked box's mark itself in ZapfDingbats by the name /ZaDb, whatever its /DA and
+// /MK /CA say, from the form's font list (/DR /Font, the fonts its fields are drawn in: ISO 32000-1 12.7.2, 12.7.3.3).
+// Where the list lacks that name poppler adds it to its own copy of the /DR, which reaches the mark only when the list
+// is written in the /DR; one in an object of its own is read again as written, and the mark draws as nothing. So
+// where the key stays and the save ticks a box, a list in an object of its own gains ZapfDingbats as /ZaDb.
 import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
 import type { ObjRef } from "@agentic-office/types";
 import { onStatesOf, opsOf, PAINTS } from "../form/widgets.ts";
 import {
   dictOf,
   keyOf,
+  newRef,
   pdfDict,
   pdfRef,
   refOf,
@@ -20,8 +25,9 @@ import {
   type ObjectChange,
   type ObjectDoc,
 } from "../objects/index.ts";
+import { builtInFont } from "../notes/printed.ts";
 import { drawnValue } from "../projection/index.ts";
-import { at } from "../read/index.ts";
+import { at, catalogOf } from "../read/index.ts";
 import { drawingProblem, drawnRuns } from "./decode.ts";
 import { ownFonts } from "./fonts.ts";
 import type { FillPlan } from "./plan.ts";
@@ -116,15 +122,31 @@ function keyOut(doc: ObjectDoc): ObjectChange[] {
     : [{ ref: own, value, why }];
 }
 
+/** The form's font list given /ZaDb, the new object `fresh`, where it is an object of its own without that name. */
+function zaDbIn(doc: ObjectDoc, fresh: ObjRef): ObjectChange[] {
+  const ref = refOf(keyOf(at(doc, at(doc, catalogOf(doc), "AcroForm"), "DR"), "Font"));
+  const list = ref === null ? null : doc.get(ref);
+  const fonts = dictOf(list);
+  if (ref === null || list === null || fonts === null || fonts.has("ZaDb")) return [];
+  const why = "tick_font_in" as const;
+  // ZapfDingbats, one of the standard 14 fonts (ISO 32000-1 9.6.2.2).
+  return [
+    { ref: "new", value: builtInFont("ZapfDingbats"), why },
+    { ref, value: withKey(list, "ZaDb", pdfRef(fresh)), why },
+  ];
+}
+
 /**
- * The change that takes /NeedAppearances out, or none: `may` is false on a form a signature covers or an XFA layer
- * draws; `drawn` holds each widget the save drew a normal look for.
+ * What a save that writes fields changes for a viewer that draws them itself (/NeedAppearances), or nothing: the key
+ * out where every field then shows by its own look, else /ZaDb in a font list of its own where the save ticks a box.
+ * `may` is false on a form a signature covers or an XFA layer draws; `drawn` holds each widget the save drew a normal
+ * look for; `fresh`, how many new objects the save's other changes add before these.
  */
-export function needAppearancesOut(
+export function forDrawingViewers(
   doc: ObjectDoc,
   plan: FillPlan,
   form: { readonly fields: readonly FieldModel[]; readonly needAppearances: boolean } | null,
-  c: { readonly may: boolean; readonly drawn: ReadonlySet<ObjRef> },
+  c: { readonly may: boolean; readonly drawn: ReadonlySet<ObjRef>; readonly fresh: number },
 ): ObjectChange[] {
   if (!c.may || form === null || !form.needAppearances || plan.writes.size === 0) return [];
   const writes = new Map([...plan.writes.values()].map((w) => [w.field.anchor, w]));
@@ -136,5 +158,9 @@ export function needAppearancesOut(
         : !shownBySave(doc, w, widget.ref, c.drawn),
     );
   });
-  return left ? [] : keyOut(doc);
+  if (!left) return keyOut(doc);
+  const ticks = [...writes.values()].some(
+    (w) => w.stored.k === "state" && w.stored.state !== "/Off",
+  );
+  return ticks ? zaDbIn(doc, newRef(doc, c.fresh)) : [];
 }

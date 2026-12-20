@@ -33,7 +33,12 @@ export type ChangeWhy =
    */
   | "xfa_out"
   /** The /AcroForm's /NeedAppearances taken out, by a fill that leaves every field shown by its own appearance. */
-  | "need_appearances_out";
+  | "need_appearances_out"
+  /**
+   * ZapfDingbats added as /ZaDb to the form's font list, an object of its own, by a fill that ticks a box on a form
+   * that keeps /NeedAppearances.
+   */
+  | "tick_font_in";
 /**
  * What a PDF batch did, for the effect guard: the prefix the new bytes keep, every object the turn's update writes with
  * the family its keys belong to, each value both readers must read back and each appearance must show, each XFA node,

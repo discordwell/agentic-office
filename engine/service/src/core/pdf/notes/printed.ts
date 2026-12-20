@@ -69,11 +69,16 @@ const HELVETICA: PdfValue = pdfDict([
   ["BaseFont", pdfName("Helvetica")],
   ["Encoding", pdfName("WinAnsiEncoding")],
 ]);
-/** Symbol, a standard 14 font as Helvetica is, in its own built-in encoding: the same dictionary but for those. */
-const SYMBOL: PdfValue = pdfDict([
-  ...[...(dictOf(HELVETICA) ?? [])].filter(([k]) => k !== "BaseFont" && k !== "Encoding"),
-  ["BaseFont", pdfName("Symbol")],
-]);
+/**
+ * A standard 14 font as Helvetica is that has a built-in encoding of its own, as Symbol and ZapfDingbats have: the same
+ * dictionary but for those.
+ */
+export const builtInFont = (base: string): PdfValue =>
+  pdfDict([
+    ...[...(dictOf(HELVETICA) ?? [])].filter(([k]) => k !== "BaseFont" && k !== "Encoding"),
+    ["BaseFont", pdfName(base)],
+  ]);
+const SYMBOL = builtInFont("Symbol");
 
 /** A printed note's drawing's resources: Helvetica as /Helv, Symbol as /Sym. */
 export const printedResources = (): [string, PdfValue][] => [
