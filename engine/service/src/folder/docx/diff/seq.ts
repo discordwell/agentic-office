@@ -192,8 +192,12 @@ export function checkAnchors(view: BaseView, seq: Seq, out: Sink): void {
         out.notes.push({ note: "anchor_twice_repaired", at: e.line.at });
         continue;
       }
-      const all = lines.map((x) => x.line.at.line).join(" and ");
-      const said = `{${anchor}} stands on lines ${all}. An anchor names one paragraph: keep it on one line and write the others with no anchor.`;
+      // Lines of two body files are named with their files, as a line of another file is no line of this one.
+      const apart = lines.some((x) => x.line.at.file !== e.line.at.file);
+      const all = apart
+        ? `${lines.map((x) => `${x.line.at.file} line ${x.line.at.line}`).join(" and ")}`
+        : `lines ${lines.map((x) => x.line.at.line).join(" and ")}`;
+      const said = `{${anchor}} stands on ${all}. An anchor names one paragraph: keep it on one line and write the others with no anchor.`;
       const wrote = lineText(e.line);
       out.problems.push(
         problem(
