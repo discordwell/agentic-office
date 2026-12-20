@@ -15,6 +15,7 @@ import type {
   RangeAt,
   SheetOp,
 } from "@agentic-office/types";
+import { LOOK_PARTS } from "@agentic-office/types";
 import { keyOfNormalized } from "../idempotency.ts";
 import { DraftRevSchema, opt, OpIdSchema } from "../schemas.ts";
 import { ExpectSchema, ValueInputSchema } from "../tools/sheet-inputs.ts";
@@ -115,9 +116,11 @@ function formatKey(op: FormatCells): unknown[] {
   const targets = op.targets.map((t) => [
     range(t.range),
     "like" in t
-      ? t.keepNumber === true
-        ? ["like", cell(t.like), "keep number"]
-        : ["like", cell(t.like)]
+      ? t.only !== undefined
+        ? ["like", cell(t.like), "only", ...t.only]
+        : t.keepNumber === true
+          ? ["like", cell(t.like), "keep number"]
+          : ["like", cell(t.like)]
       : "style" in t
         ? ["style", t.style]
         : "props" in t
@@ -293,6 +296,7 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
           range: RangeAtSchema,
           like: CellAtSchema,
           keepNumber: opt(z.literal(true)),
+          only: opt(z.array(z.enum(LOOK_PARTS)).min(1)),
           ...extras,
         }),
         z.strictObject({ range: RangeAtSchema, style: StyleClassIdSchema, ...extras }),

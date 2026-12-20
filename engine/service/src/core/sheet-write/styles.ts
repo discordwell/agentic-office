@@ -3,7 +3,7 @@
 // changes, so every cell that shares an xf keeps sharing it. cellStyleXfs and dxfs are untouched. An entry
 // equal to the one a format asks for is reused, so a format applied twice adds nothing.
 import type { OpenDocument } from "@agentic-office/contracts";
-import type { FormatProps, PartName, XfIndex } from "@agentic-office/types";
+import type { FormatProps, LookPart, PartName, XfIndex } from "@agentic-office/types";
 import { partXml, relationshipsOf, type PartEdit } from "../opc/index.ts";
 import { formatCode, type WorkbookModel } from "../sml/index.ts";
 import {
@@ -35,6 +35,14 @@ const AFTER_NUMFMTS = [
   "dxfs",
 ];
 const FONT_TAIL = ["sz", "color", "name", "family", "charset", "scheme"];
+/** A font's children in the order the code here writes them, and those each part of a look names. */
+const FONT_ORDER = ["b", "i", "strike", "u", ...FONT_TAIL];
+const FONT_PARTS: { readonly [P in LookPart]?: readonly string[] } = {
+  underline: ["u"],
+  strike: ["strike"],
+  size: ["sz"],
+  font: ["name", "family", "charset", "scheme"],
+};
 
 interface List {
   readonly container: number | null;
@@ -175,6 +183,47 @@ export class StyleWriter {
     const id = withAttr(x, "numFmtId", c.attrs.get("numFmtId") ?? "0");
     const next = withAttr(id, "applyNumberFormat", c.attrs.get("applyNumberFormat") ?? null);
     return this.index(this.xfs, next) as XfIndex;
+  }
+
+  /**
+   * The xf equal to `cell` with these parts of `look`: its border, its font's underline, strike, size or name, its
+   * indent or its horizontal alignment. All else of the cell's look stays: its number format, fill, bold, colour, wrap.
+   */
+  withPartsOf(cell: XfIndex, look: XfIndex, parts: readonly LookPart[]): XfIndex {
+    const from = this.xfs.items[look];
+    let x = this.xfs.items[cell] ?? this.xfs.items[0];
+    if (from === undefined || x === undefined) return cell;
+    if (parts.includes("border"))
+      x = withAttr(
+        withAttr(x, "borderId", from.attrs.get("borderId") ?? "0"),
+        "applyBorder",
+        from.attrs.get("applyBorder") ?? null,
+      );
+    const kids = parts.flatMap((p) => FONT_PARTS[p] ?? []);
+    if (kids.length > 0) {
+      const theirs = this.fonts.items[Number(from.attrs.get("fontId") ?? "0")] ?? el("font");
+      let f = this.fonts.items[Number(x.attrs.get("fontId") ?? "0")] ?? el("font");
+      for (const name of kids)
+        f = withKid(
+          f,
+          name,
+          theirs.kids.find((k) => k.name === name) ?? null,
+          FONT_ORDER.slice(FONT_ORDER.indexOf(name) + 1),
+        );
+      x = withAttr(withAttr(x, "fontId", String(this.index(this.fonts, f))), "applyFont", "1");
+    }
+    const attrs = [
+      ...(parts.includes("indent") ? ["horizontal", "indent"] : []),
+      ...(parts.includes("align") ? ["horizontal"] : []),
+    ];
+    if (attrs.length > 0) {
+      const theirs = from.kids.find((k) => k.name === "alignment");
+      let a = x.kids.find((k) => k.name === "alignment") ?? el("alignment");
+      for (const name of new Set(attrs)) a = withAttr(a, name, theirs?.attrs.get(name) ?? null);
+      x = withKid(x, "alignment", a.attrs.size === 0 ? null : a, ["protection", "extLst"]);
+      x = withAttr(x, "applyAlignment", "1");
+    }
+    return this.index(this.xfs, x) as XfIndex;
   }
 
   /** The xf equal to `look` with the fill and border of `frame`. */

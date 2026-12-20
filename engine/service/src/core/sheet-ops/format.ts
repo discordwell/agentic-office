@@ -122,7 +122,10 @@ function xfOf(
     if (like === undefined)
       return invalid(`targets[${k}].like`, "the cell's sheet is not in the workbook", "a cell");
     const xf = startXf(like, t.like);
-    // keepNumber: the named cell's look over each cell, the cell's own number format kept.
+    // only: each cell's own look with those parts of the named cell's. keepNumber: the named cell's look over each
+    // cell, the cell's own number format kept.
+    const { only } = t;
+    if (only !== undefined) return (_at, from) => ctx.styles.withPartsOf(from, xf, only);
     return t.keepNumber === true ? (_at, from) => ctx.styles.withNumberOf(xf, from) : () => xf;
   }
   if ("style" in t) {

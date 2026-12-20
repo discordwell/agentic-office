@@ -3,6 +3,10 @@
 // under it stay a date, a percentage and a time. The copied look carried its own General over them, so the saved
 // cells held bare numbers (46083, 0.125) and the folder read them so, on a sheet the save adds and in an old sheet's
 // new rows alike. A line that takes its number format off still leaves the cells General.
+// The same holds for cells the file has: a border, bold or fill a line adds over a money total or a percentage leaves
+// the cell its format and its shown value, and so does `like` of a cell that has no number format of its own. A line
+// for a range the folder showed no line for adds its border, size or font to what each cell has: the cell's own fill,
+// italic, colour and size stay. A line the folder showed for its cells still states their whole look.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -102,4 +106,151 @@ it("leaves the cells General where the line takes its number format off for anot
     figures: [lookOf(file, "Thole", 2, 2), lookOf(file, "Thole", 3, 2)],
     said: /^- format\.md line \d+: size 14, set as A5's whole look$/mu.test(saved.text),
   }).toEqual({ refused: false, figures: ["14 · General", "14 · General"], said: true });
+});
+
+const HEAD = { font: { bold: true }, fill: "D9E1F2", border: "thin" } as const;
+const MONEY = '"$"#,##0.00';
+
+/** Sheet "Garboard": a bold, filled, bordered header, three money amounts and their money total. */
+function garboard(): XSheet {
+  const s = new XSheet("Garboard");
+  const money = { numFmt: MONEY };
+  s.line(1, 1, [{ v: "Spar", s: HEAD }, { v: "Tally", s: HEAD }]);
+  s.line(2, 1, [{ v: "Strake" }, { v: 12.5, s: money }]);
+  s.line(3, 1, [{ v: "Thwart" }, { v: 4.25, s: money }]);
+  s.line(4, 1, [{ v: "Rowlock" }, { v: 30, s: money }]);
+  s.line(5, 1, [{ v: "Batten" }, { f: "SUM(B2:B4)", v: 46.75, s: money }]);
+  return s;
+}
+
+/** The number format of the saved file's cell, and the lines of the folder's format.md and sheet file after a save. */
+async function afterLine(sheet: XSheet, edit: (format: string) => string) {
+  const file = bookFile(`${sheet.name}.xlsx`, [sheet]);
+  await runAo(["open", file], COMMAND_ENV);
+  const folder = `${file}.ao`;
+  const path = join(folder, "format.md");
+  writeFileSync(path, edit(readFileSync(path, "utf8")));
+  const saved = await savedByCommand(file);
+  return {
+    text: saved.text,
+    code: (row: number, col: number) => lookOf(file, sheet.name, row, col).split(" · ")[1],
+    format: readFileSync(path, "utf8").split("\n"),
+    cells: readFileSync(join(folder, "sheets", `${sheet.name}.md`), "utf8").split("\n"),
+  };
+}
+
+it.each([
+  ["bold and a border on the total's row", "A5:B5: bold · border", `B5: number ${MONEY} · bold · border`],
+  ["a border on the total alone", "B5: border", `B5: number ${MONEY} · border`],
+])("keeps a money total's format under %s", async (_name, line, read) => {
+  const r = await afterLine(garboard(), (f) => `${f}${line}\n`);
+  expect({
+    refused: r.text.includes("Not written"),
+    code: r.code(5, 2),
+    line: r.format.includes(read),
+    total: r.cells.includes("5 | Batten | =SUM(B2:B4) → $46.75"),
+    changed: /changed value/u.test(r.text),
+  }).toEqual({ refused: false, code: MONEY, line: true, total: true, changed: false });
+});
+
+it("keeps a percentage a filled and bordered range grows over", async () => {
+  const s = new XSheet("Keelson");
+  const box = { fill: "FFF2CC", border: "thin" } as const;
+  s.line(1, 1, [{ v: "Spar" }, { v: "Dues" }]);
+  s.line(2, 1, [{ v: "Strake" }, { v: 12, s: box }]);
+  s.line(3, 1, [{ v: "Thwart" }, { v: 7, s: box }]);
+  s.line(4, 1, [{ v: "Rowlock" }, { v: 3, s: box }]);
+  s.line(5, 1, [{ v: "Tithe" }, { v: 0.05, s: { numFmt: "0.0%" } }]);
+  const r = await afterLine(s, (f) => {
+    expect(f).toContain("B2:B4: fill FFF2CC · border\n");
+    return f.replace("B2:B4: fill FFF2CC · border\n", "B2:B5: bold · fill FFF2CC · border\n");
+  });
+  expect({
+    refused: r.text.includes("Not written"),
+    code: r.code(5, 2),
+    line: r.format.includes("B5: number 0.0% · bold · fill FFF2CC · border"),
+    share: r.cells.includes("5 | Tithe | 5.0%"),
+  }).toEqual({ refused: false, code: "0.0%", line: true, share: true });
+});
+
+it("keeps a money total's format under like of a cell with no number format", async () => {
+  const r = await afterLine(garboard(), (f) => `${f}A5:B5: like A1\n`);
+  expect({
+    refused: r.text.includes("Not written"),
+    code: r.code(5, 2),
+    line: r.format.includes(`B5: number ${MONEY} · bold · fill D9E1F2 · border`),
+    total: r.cells.includes("5 | Batten | =SUM(B2:B4) → $46.75"),
+    changed: /changed value/u.test(r.text),
+  }).toEqual({ refused: false, code: MONEY, line: true, total: true, changed: false });
+});
+
+it("gives the number format of a cell that has one under like of it", async () => {
+  const r = await afterLine(garboard(), (f) => `${f}A5: like B2\nB1: like B2\n`);
+  expect({
+    refused: r.text.includes("Not written"),
+    codes: [r.code(5, 1), r.code(1, 2)],
+    said: r.text.split("\n").filter((l) => /^- format\.md line \d+: like B2$/u.test(l)).length,
+  }).toEqual({ refused: false, codes: [MONEY, MONEY], said: 2 });
+});
+
+/** Sheet "Futtock": the header of "Garboard" over rows with looks of their own: a size, an italic, a colour, a fill. */
+function futtock(): XSheet {
+  const s = new XSheet("Futtock");
+  const money = { numFmt: MONEY };
+  const total = { numFmt: MONEY, fill: "FFF2CC", font: { italic: true, color: "C00000" } };
+  s.line(1, 1, [{ v: "Spar", s: HEAD }, { v: "Tally", s: HEAD }]);
+  s.line(2, 1, [{ v: "Strake" }, { v: 12.5, s: money }]);
+  s.line(3, 1, [{ v: "Thwart", s: { font: { size: 14 } } }, { v: 4.25, s: money }]);
+  s.line(4, 1, [{ v: "Rowlock" }, { v: 30, s: money }]);
+  s.line(5, 1, [{ v: "Batten", s: { font: { italic: true } } }, { f: "SUM(B2:B4)", v: 46.75, s: total }]);
+  return s;
+}
+
+it.each([
+  [
+    "bold and a border",
+    "A5:B5: bold · border",
+    ["A5: bold · italic · border", `B5: number ${MONEY} · bold · italic · color C00000 · fill FFF2CC · border`],
+  ],
+  [
+    "a border over three rows",
+    "A3:B5: border",
+    [
+      "A3: border · size 14",
+      "A4: border",
+      "A5: italic · border",
+      `B3:B4: number ${MONEY} · border`,
+      `B5: number ${MONEY} · italic · color C00000 · fill FFF2CC · border`,
+    ],
+  ],
+])("leaves each cell its own fill, italic, colour and size under a new line of %s", async (_name, line, read) => {
+  const r = await afterLine(futtock(), (f) => `${f}${line}\n`);
+  expect({
+    refused: r.text.includes("Not written"),
+    lines: read.filter((l) => !r.format.includes(l)),
+    total: r.cells.includes("5 | Batten | =SUM(B2:B4) → $46.75"),
+  }).toEqual({ refused: false, lines: [], total: true });
+});
+
+it("keeps a date typed under a line the folder showed, set as another cell's whole look", async () => {
+  const s = thole();
+  s.line(5, 1, [{ v: "Reef", s: { font: { size: 14 } } }]);
+  const file = bookFile("Thole.xlsx", [s]);
+  await runAo(["open", file], COMMAND_ENV);
+  const folder = `${file}.ao`;
+  const path = join(folder, "format.md");
+  const was = readFileSync(path, "utf8");
+  expect(was).toContain("\nA2:A3: size 9\n");
+  writeFileSync(path, was.replace("\nA2:A3: size 9\n", "\nA2:A3: size 14\n"));
+  const sheet = join(folder, "sheets", "Thole.md");
+  expect(readFileSync(sheet, "utf8")).toContain("\nA3: Sprit\n");
+  writeFileSync(sheet, readFileSync(sheet, "utf8").replace("\nA3: Sprit\n", "\nA3: 2026-03-02\n"));
+  const saved = await savedByCommand(file);
+  expect({
+    refused: saved.text.includes("Not written"),
+    cells: [lookOf(file, "Thole", 2, 1), lookOf(file, "Thole", 3, 1)],
+    said: /^- format\.md line \d+: size 14, set as A5's look, each cell's number format kept$/mu.test(
+      saved.text,
+    ),
+  }).toEqual({ refused: false, cells: ["14 · General", "14 · yyyy-mm-dd"], said: true });
 });

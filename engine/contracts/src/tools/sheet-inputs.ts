@@ -2,7 +2,14 @@
 // reads them; the session parses them into SheetOps.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { ColumnWidth, Expect, FormatProps, ValueInput } from "@agentic-office/types";
+import {
+  LOOK_PARTS,
+  type ColumnWidth,
+  type Expect,
+  type FormatProps,
+  type LookPart,
+  type ValueInput,
+} from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 import {
   FreezeInputSchema,
@@ -120,6 +127,8 @@ export type FormatTargetInput = {
   readonly like?: string;
   /** With like: each cell keeps the number format it has, and takes the rest of the named cell's look. */
   readonly keepNumber?: true;
+  /** With like: each cell keeps its own look and takes only these parts of the named cell's. */
+  readonly only?: readonly LookPart[];
   readonly style?: string;
   /** The width of the range's columns, in characters, or "fit". */
   readonly width?: ColumnWidth;
@@ -301,6 +310,7 @@ export const FormatTargetInputSchema: Schema<FormatTargetInput> = z.strictObject
   range: z.string().min(1),
   like: opt(z.string().min(1)),
   keepNumber: opt(z.literal(true)),
+  only: opt(z.array(z.enum(LOOK_PARTS)).min(1)),
   style: opt(z.string().regex(/^S\d+$/u)),
   ...props,
   width,
@@ -311,6 +321,7 @@ export const FormatTargetNoClassSchema: Schema<FormatTargetInput> = z.strictObje
   range: z.string().min(1),
   like: opt(z.string().min(1)),
   keepNumber: opt(z.literal(true)),
+  only: opt(z.array(z.enum(LOOK_PARTS)).min(1)),
   ...props,
   width,
   table,

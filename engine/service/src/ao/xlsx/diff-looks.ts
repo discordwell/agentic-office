@@ -5,7 +5,7 @@
 // every word a target sets but those its line states with it; a cell's `plain` line removed gives the cell the look
 // of the whole column or row it is in, as a cell with no line of its own reads.
 import type { FormatTargetInput } from "@agentic-office/contracts";
-import { formatA1, parseA1, type Area } from "@agentic-office/types";
+import { formatA1, parseA1, type Area, type LookPart } from "@agentic-office/types";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import type { From, Problem, SheetEdit } from "./edits.ts";
 import { PLAIN, type LookLine, type LooksLayout } from "./looks.ts";
@@ -232,11 +232,25 @@ function wordsAsProps(
 const namesNumber = (words: readonly string[]): boolean =>
   words.some((w) => kindOf(w) === "number" || w === PLAIN);
 
+/** The part of a look each shown word names: a save sets it only from a cell that has it. */
+const PART: { readonly [kind: string]: LookPart } = {
+  border: "border",
+  underlined: "underline",
+  struck: "strike",
+  size: "size",
+  font: "font",
+  indent: "indent",
+  align: "align",
+};
+const partsOf = (words: readonly string[]): LookPart[] => [
+  ...new Set(words.filter((w) => SHOWN_ONLY.test(w)).flatMap((w) => PART[kindOf(w)] ?? [])),
+];
+
 /**
- * A line's shown words some cells of its range lack, set on those cells with the look of a cell whose shown words
- * are the line's, and the line's other words set over it, the words of that cell's look the line does not state taken
- * off; a line that names no number format leaves each cell its own. None where no cell has those shown words, or the
- * line gives a whole look or a table.
+ * A line's shown words some cells of its range lack, set on those cells from a cell whose shown words are the
+ * line's: each cell takes those parts of that cell's look, its border, size or font, and keeps all else of its own, its
+ * number format, fill, bold and colour. None where no cell has those shown words, or the line gives a whole look or a
+ * table.
  */
 function copiedEdits(
   r: Read,
@@ -247,19 +261,12 @@ function copiedEdits(
   if (r.words.some((w) => kindOf(w) === "like" || kindOf(w) === "table")) return [];
   const c = shown.copied(r.sheet, r.range, r.words.filter((w) => SHOWN_ONLY.test(w)));
   if (c === null) return [];
-  const keep = namesNumber(r.words) ? {} : { keepNumber: true as const };
-  const props: Props = {};
-  for (const w of c.words.filter((x) => !r.words.some((y) => kindOf(y) === kindOf(x))))
-    if (!("keepNumber" in keep && kindOf(w) === "number") && propOf(w, false, props) !== null)
-      return [];
-  for (const w of r.words.filter((x) => !SHOWN_ONLY.test(x))) propOf(w, true, props);
+  const only = partsOf(r.words);
   const copied = { words: unset, to: c.to, from: c.from };
   const look = (target: FormatTargetInput) =>
     ({ kind: "look", sheet: r.sheet, target, from, copied }) as const;
-  const set = Object.keys(props).length > 0;
   return c.to.flatMap((range) => [
-    look({ range, like: c.from, ...keep }),
-    ...(set ? [look({ range, ...props })] : []),
+    look({ range, like: c.from, only }),
   ]);
 }
 
@@ -324,18 +331,30 @@ export function looksEdits(
     const likeAdded = added.some((w) => kindOf(w) === "like");
     const removed = likeAdded ? [] : was.filter((w) => !r.words.includes(w));
     const from = { file: PATH, lines: r.lines, before: was.join(" · "), after: r.words.join(" · ") };
-    // A line that adds a shown word its cells lack, as one copied from another range does, takes the whole look of a
-    // cell that has the line's words, every one.
+    // A line the folder showed for these very cells states their whole look: where it adds a shown word they lack, as
+    // one copied from another range does, they take the whole look of a cell that has the line's words, every one. A
+    // line for a range the folder showed no line for adds its words to what its cells have, each cell's own look kept.
     const unset = added.filter((w) => SHOWN_ONLY.test(w) && !shown.every(r.sheet, r.range, w));
-    const like = unset.length === 0 ? null : shown.like(r.sheet, r.words);
+    const like =
+      unset.length === 0 || !base.lines.has(key) ? null : shown.like(r.sheet, r.words);
     if (like !== null) {
       // The line names no number format and takes none off: each cell keeps its own under the copied look.
       const keep = namesNumber(r.words) || namesNumber(removed) ? {} : { keepNumber: true as const };
       edits.push({ kind: "look", sheet: r.sheet, target: { range: r.range, like, ...keep }, from });
       continue;
     }
-    // One it adds that some cells lack takes those cells the look of a cell with the line's shown words, every one.
+    // One it adds that some cells lack gives those cells that part of the look of a cell with the line's shown
+    // words, every one; a range too large to look through takes it whole from a cell whose look is the line's.
     const copies = unset.length > 0 ? copiedEdits(r, unset, shown, from) : [];
+    const source = unset.length > 0 && copies.length === 0 ? shown.like(r.sheet, r.words) : null;
+    if (source !== null && !r.words.some((w) => kindOf(w) === "like" || kindOf(w) === "table"))
+      copies.push({
+        kind: "look",
+        sheet: r.sheet,
+        target: { range: r.range, like: source, only: partsOf(r.words) },
+        from,
+        copied: { words: unset, to: [r.range], from: source },
+      });
     edits.push(...copies);
     const asked = copies.length === 0 ? added : added.filter((w) => !unset.includes(w));
     const props = wordsAsProps(r, { added: asked, removed }, shown, problems);
@@ -343,9 +362,19 @@ export function looksEdits(
     const copied = copies[0]?.copied;
     const more = copied === undefined ? {} : { copied };
     // `like B12 · wrap` gives B12's whole look, then the wrap over it: a target takes a like or words, not both.
+    // A cell with no number format of its own has none to give: under its look each cell keeps the one it has,
+    // unless the line names a number format or `plain`.
     const { like: whole, ...over } = props;
+    const kept =
+      whole === undefined || namesNumber(r.words) || shown.numbered(r.sheet, whole)
+        ? {}
+        : { keepNumber: true as const };
     const parts =
-      whole === undefined || Object.keys(over).length === 0 ? [props] : [{ like: whole }, over];
+      whole === undefined
+        ? [props]
+        : Object.keys(over).length === 0
+          ? [{ ...props, ...kept }]
+          : [{ like: whole, ...kept }, over];
     for (const p of parts)
       edits.push({ kind: "look", sheet: r.sheet, target: { range: r.range, ...p }, from, ...more });
   }

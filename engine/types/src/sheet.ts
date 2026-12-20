@@ -271,17 +271,21 @@ export interface FormatProps {
 }
 /** A column width in Excel's unit, characters of the default font's digit; "fit": as wide as the range's cells show. */
 export type ColumnWidth = number | "fit";
+/** A part of a cell's look that a format sets only from another cell that has it. */
+export const LOOK_PARTS = ["border", "underline", "strike", "size", "font", "indent", "align"] as const;
+export type LookPart = (typeof LOOK_PARTS)[number];
 /**
  * style: resolved per cell when the op applies, to the class's xf whose protection equals the cell's. width sets the
  * width of the range's columns, beside a cell format or alone. like with keepNumber: each cell takes the named
- * cell's look and keeps the number format it has, as a typed date or percentage keeps its own.
+ * cell's look and keeps the number format it has, as a typed date or percentage keeps its own. like with only: each
+ * cell keeps its own look and takes those parts of the named cell's.
  */
 export type FormatTarget = {
   readonly range: RangeAt;
   readonly width?: ColumnWidth;
   readonly table?: TableIn;
 } & (
-  | { readonly like: CellAt; readonly keepNumber?: true }
+  | { readonly like: CellAt; readonly keepNumber?: true; readonly only?: readonly LookPart[] }
   | { readonly style: StyleClassId }
   | { readonly props: FormatProps }
   | { readonly width: ColumnWidth }

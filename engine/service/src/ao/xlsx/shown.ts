@@ -35,6 +35,8 @@ export interface ShownLooks {
   every(sheet: string, range: string, word: string): boolean;
   /** A cell whose whole look is `asked`, of the sheet or else named with its own sheet; null when none has it. */
   like(sheet: string, asked: readonly string[]): string | null;
+  /** Whether the cell `ref` names, of the sheet or of the sheet it is named with, has a number format of its own. */
+  numbered(sheet: string, ref: string): boolean;
   /**
    * The cells of the range that lack one of `shown`, and a cell whose shown words are `shown` whole, of the range, else
    * of the sheet, else of another; null when no cell has them so, or the range is too large to look through.
@@ -108,6 +110,12 @@ export function shownLooks(model: WorkbookModel): ShownLooks {
   };
   return {
     like: likeOf,
+    numbered(sheet, ref) {
+      const p = parseA1(ref);
+      if (!p.ok) return true;
+      const c = sheetOf(p.sheet ?? sheet)?.cells.get(p.range.top, p.range.left);
+      return c !== undefined && wordsOf(c).some((w) => w.startsWith("number "));
+    },
     copied(sheet, range, shown) {
       // A sheet the save adds holds no cell yet: every cell of the range lacks the words, and another sheet's cell
       // gives them.

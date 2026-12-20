@@ -187,10 +187,13 @@ function targetOf(
   };
   if (t.keepNumber === true && t.like === undefined)
     return bad(`targets[${i}].keepNumber`, "keepNumber goes with like", "like with keepNumber");
+  if (t.only !== undefined && t.like === undefined)
+    return bad(`targets[${i}].only`, "only goes with like", "like with only");
   if (t.like !== undefined) {
     const like = cellOf(view, t.like, call, `targets[${i}].like`, notes);
     const keep = t.keepNumber === true ? { keepNumber: true as const } : {};
-    return isReason(like) ? like : { range, like, ...keep, ...width };
+    const only = t.only === undefined ? {} : { only: t.only };
+    return isReason(like) ? like : { range, like, ...keep, ...only, ...width };
   }
   if (t.style !== undefined) return { range, style: t.style as StyleClassId, ...width };
   if (props !== null) return { range, props, ...width };
