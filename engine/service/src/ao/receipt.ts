@@ -6,15 +6,11 @@ import type { ReceiptNote } from "@agentic-office/contracts";
 import {
   folderLookText,
   otherNoteText,
-  restoredText,
   TABLE_FACE_KEPT,
   unchangedText,
   type ChangeLine,
   type FolderNote,
   type FolderProblem,
-  lineRuns,
-  linesSaid,
-  type Held,
   type LineAt,
   type SaveReport,
   type Unshown,
@@ -23,7 +19,10 @@ import { commentTakenText, threadMovedText, writtenAs } from "@agentic-office/co
 import { plural } from "@agentic-office/contracts/view";
 import { folderReason } from "./refusal.ts";
 import { saidOnce, where } from "./taken.ts";
+import { heldLines, placed, restored, type LineOfAnchor } from "./held-lines.ts";
 import type { ReviewCount } from "./track.ts";
+
+export type { LineOfAnchor } from "./held-lines.ts";
 
 /** A quoted text is cut to this many characters, so a small edit's receipt stays near 600. */
 const QUOTE = 72;
@@ -304,16 +303,6 @@ function changeLines(lines: readonly Shown[]): string[] {
   return more === 0 ? out : [...out, `- and ${plural(more, "change")} more`];
 }
 
-/** Where an anchor's line is in the folder now, for a problem the save could not place on a line. */
-export type LineOfAnchor = (anchor: string) => LineAt | null;
-
-/** A problem's line: its own, else the line of the first anchor its words name. */
-function placed(p: FolderProblem, lineOf: LineOfAnchor): LineAt | null {
-  if (p.at !== null) return p.at;
-  const anchor = /\{([0-9a-z]{6})\}/u.exec(p.reason?.code === "core_fault" ? p.reason.id : p.said);
-  return anchor === null ? null : lineOf(anchor[1] ?? "");
-}
-
 /** What a problem says in the folder's words; null for one that is no fault, a line already as asked. */
 const problemText = (p: FolderProblem): string | null =>
   p.code === "core" && p.reason !== null ? folderReason(p.reason) : inOurWords(p.said);
@@ -340,76 +329,6 @@ function refusedLines(problems: readonly FolderProblem[], lineOf: LineOfAnchor):
     },
     "line",
   );
-}
-
-/**
- * A ↳ line the save put back: an edit that did not reach the document. One under a line the agent deleted went with
- * its block, which the folder the save left lacks; it is put back only where the save kept that block.
- */
-const restored = (notes: readonly FolderNote[], lineOf: LineOfAnchor): FolderProblem[] =>
-  notes.flatMap((n) =>
-    n.note === "attach_restored" && (n.gone === undefined || lineOf(n.gone) !== null)
-      ? [
-          {
-            code: "folder_unchanged",
-            at: n.at,
-            reason: null,
-            capability: null,
-            said: restoredText(n.was, n.wrote),
-            wrote: null,
-            instead: null,
-          },
-        ]
-      : [],
-  );
-
-/** The lines a partial save held back with a refused one, which no problem names: they go in together. */
-function heldLines(
-  r: Extract<SaveReport, { outcome: "partial" }>,
-  lineOf: LineOfAnchor,
-  wasOf: LineOfAnchor,
-): string[] {
-  const named = new Set(
-    r.problems.flatMap((p) => {
-      const at = placed(p, lineOf);
-      return at === null ? [] : [`${at.file}\u0000${at.line}`];
-    }),
-  );
-  const held = r.held.flatMap((h) =>
-    "lines" in h ? h.lines.filter((at) => !named.has(`${at.file}\u0000${at.line}`)) : [],
-  );
-  const byFile = new Map<string, number[]>();
-  for (const at of held) byFile.set(at.file, [...(byFile.get(at.file) ?? []), at.line]);
-  const where = [...byFile].map(
-    ([file, lines]) => `${file} ${linesSaid(lineRuns(lines), (runs) => runs.join(", "))}`,
-  );
-  return [
-    ...(held.length === 0
-      ? []
-      : [
-          `- also left as you wrote them, since they go in with a line named above: ${where.join("; ")}`,
-        ]),
-    ...keptDeletions(r.held, wasOf),
-  ];
-}
-
-/**
- * The lines the agent took out that a held place kept in the document, by the file they were in (and the receipt
- * named none of them): the folder leaves them out as the agent did (session/keep.ts, and the CLI keeps their files
- * as the save left them), and the save that writes the held lines deletes them.
- */
-function keptDeletions(held: readonly Held[], wasOf: LineOfAnchor): string[] {
-  const byFile = new Map<string, number>();
-  for (const h of held)
-    for (const a of "deleted" in h ? h.deleted : []) {
-      const file = wasOf(a)?.file ?? "the body";
-      byFile.set(file, (byFile.get(file) ?? 0) + 1);
-    }
-  if (byFile.size === 0) return [];
-  const where = [...byFile].map(([file, n]) => `${plural(n, "line")} of ${file}`).join(", ");
-  return [
-    `- not deleted yet, since they go with those lines: the ${where} you took out, left out of your files until the save that writes those lines deletes them`,
-  ];
 }
 
 type Left = Extract<FolderNote, { readonly note: "left_pointing" }>;
@@ -522,10 +441,9 @@ export function aoReceipt(
     ].join("\n");
   }
   const how = writtenAs(r.kinds, r.mode, r.author);
-  const notWritten = refusedLines(
-    [...(r.outcome === "partial" ? r.problems : []), ...restored(r.notes, lineOf)],
-    lineOf,
-  );
+  const notWritten = refusedLines([...(r.outcome === "partial" ? r.problems : [])], lineOf);
+  // A ↳ line a save puts back is laid out as the document has it, not left as the agent wrote it.
+  const putBack = refusedLines(restored(r.notes, lineOf), lineOf);
   const captions = captionsKept(withMoves(r.lines, r.notes), r.notes);
   const lines = captions.lines;
   const said = [
@@ -541,11 +459,13 @@ export function aoReceipt(
   const changed =
     r.changes === 0
       ? [
-          `${name}: no change was needed, since your edits are already as the file has them.`,
+          notWritten.length + putBack.length === 0
+            ? `${name}: no change was needed, since your edits are already as the file has them.`
+            : `${name}: nothing was written, since a save cannot write this save's edits (below).`,
           ...looks,
         ]
       : [
-          `Saved ${name}: ${plural(lines.length, "change")}, ${how}.${r.outcome === "partial" && notWritten.length > 0 ? PART : ""}`,
+          `Saved ${name}: ${plural(lines.length, "change")}, ${how}.${r.outcome === "partial" && notWritten.length + putBack.length > 0 ? PART : ""}`,
           ...countLines(held),
           ...looks,
           ...changeLines(lines),
@@ -564,6 +484,7 @@ export function aoReceipt(
           ...notWritten,
           ...(r.outcome === "partial" ? heldLines(r, lineOf, wasOf) : []),
         ]),
+    ...(putBack.length === 0 ? [] : ["Not written, and put back in your files as the document has them:", ...putBack]),
     ...pageLines(r.outcome === "partial" ? r.pages : undefined),
     ...(unchanged === null ? [] : [`Proven unchanged: ${unchanged}.`]),
     ...undo,

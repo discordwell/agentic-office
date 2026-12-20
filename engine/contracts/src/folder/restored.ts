@@ -32,7 +32,8 @@ export function restoredText(was: string | null, wrote?: string): string {
   if (was === null)
     return "a save does not write this ↳ line, so it is not saved. README.md shows the forms it writes.";
   const changed = wrote === undefined ? null : changedWords(was, wrote);
-  const kept = `a save puts back a ↳ line you remove or change, so the document keeps ${was}${changed === null ? "" : `: ${changed}, and only its decision word may change`}.`;
+  const said = `a save puts back a ↳ line you remove or change, so the document keeps ${was}${changed === null ? "" : `: ${changed}, and only its decision word may change`}`;
+  const kept = /[.!?]$/u.test(said) ? said : `${said}.`;
   const accept = was.replace(/^↳ (your )?pending /u, "↳ $1accept ");
   if (accept !== was)
     return `${kept} To accept the change, write ${accept}; to reject it, the same with "reject".`;

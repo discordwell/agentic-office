@@ -1,0 +1,93 @@
+// The receipt's lines for what a save did not write beside its refused lines: the ↳ lines it put back, the lines held
+// with a refused one, and the lines taken out that a held place kept in the document.
+import {
+  lineRuns,
+  linesSaid,
+  restoredText,
+  type FolderNote,
+  type FolderProblem,
+  type Held,
+  type LineAt,
+  type SaveReport,
+} from "@agentic-office/contracts/folder";
+import { plural } from "@agentic-office/contracts/view";
+
+/** Where an anchor's line is in the folder now, for a problem the save could not place on a line. */
+export type LineOfAnchor = (anchor: string) => LineAt | null;
+
+/** A problem's line: its own, else the line of the first anchor its words name. */
+export function placed(p: FolderProblem, lineOf: LineOfAnchor): LineAt | null {
+  if (p.at !== null) return p.at;
+  const anchor = /\{([0-9a-z]{6})\}/u.exec(p.reason?.code === "core_fault" ? p.reason.id : p.said);
+  return anchor === null ? null : lineOf(anchor[1] ?? "");
+}
+
+/**
+ * A ↳ line the save put back: an edit that did not reach the document. One under a line the agent deleted went with
+ * its block, which the folder the save left lacks; it is put back only where the save kept that block.
+ */
+export const restored = (notes: readonly FolderNote[], lineOf: LineOfAnchor): FolderProblem[] =>
+  notes.flatMap((n) =>
+    n.note === "attach_restored" && (n.gone === undefined || lineOf(n.gone) !== null)
+      ? [
+          {
+            code: "folder_unchanged",
+            at: n.at,
+            reason: null,
+            capability: null,
+            said: restoredText(n.was, n.wrote),
+            wrote: null,
+            instead: null,
+          },
+        ]
+      : [],
+  );
+
+/** The lines a partial save held back with a refused one, which no problem names: they go in together. */
+export function heldLines(
+  r: Extract<SaveReport, { outcome: "partial" }>,
+  lineOf: LineOfAnchor,
+  wasOf: LineOfAnchor,
+): string[] {
+  const named = new Set(
+    r.problems.flatMap((p) => {
+      const at = placed(p, lineOf);
+      return at === null ? [] : [`${at.file}\u0000${at.line}`];
+    }),
+  );
+  const held = r.held.flatMap((h) =>
+    "lines" in h ? h.lines.filter((at) => !named.has(`${at.file}\u0000${at.line}`)) : [],
+  );
+  const byFile = new Map<string, number[]>();
+  for (const at of held) byFile.set(at.file, [...(byFile.get(at.file) ?? []), at.line]);
+  const where = [...byFile].map(
+    ([file, lines]) => `${file} ${linesSaid(lineRuns(lines), (runs) => runs.join(", "))}`,
+  );
+  return [
+    ...(held.length === 0
+      ? []
+      : [
+          `- also left as you wrote them, since they go in with a line named above: ${where.join("; ")}`,
+        ]),
+    ...keptDeletions(r.held, wasOf),
+  ];
+}
+
+/**
+ * The lines the agent took out that a held place kept in the document, by the file they were in (and the receipt
+ * named none of them): the folder leaves them out as the agent did (session/keep.ts, and the CLI keeps their files
+ * as the save left them), and the save that writes the held lines deletes them.
+ */
+function keptDeletions(held: readonly Held[], wasOf: LineOfAnchor): string[] {
+  const byFile = new Map<string, number>();
+  for (const h of held)
+    for (const a of "deleted" in h ? h.deleted : []) {
+      const file = wasOf(a)?.file ?? "the body";
+      byFile.set(file, (byFile.get(file) ?? 0) + 1);
+    }
+  if (byFile.size === 0) return [];
+  const where = [...byFile].map(([file, n]) => `${plural(n, "line")} of ${file}`).join(", ");
+  return [
+    `- not deleted yet, since they go with those lines: the ${where} you took out, left out of your files until the save that writes those lines deletes them`,
+  ];
+}
