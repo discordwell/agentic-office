@@ -32,7 +32,8 @@ export interface MadePiece {
   readonly file: string;
   readonly line: number;
   readonly anchor: string;
-  readonly slide: number;
+  /** Its slide's anchor, or its number where the add names none: a deletion before it renumbers the slide. */
+  readonly slide: string;
 }
 
 /** What the folder writes instead, where the engine's reason names a tool's call. */
@@ -217,7 +218,7 @@ async function call(
           file: add.at.file,
           line: add.at.line,
           anchor: piece.anchor,
-          slide: piece.slide,
+          slide: add.slide ?? String(piece.slide),
         });
       return;
     }
@@ -326,7 +327,7 @@ async function pieceNames(
 ): Promise<Map<string, string>> {
   const names = new Map<string, string>();
   for (const n of new Set([...pieces.values()].map((p) => p.slide))) {
-    const out = await t.s.read({ slides: String(n) }, t.call(), t.render);
+    const out = await t.s.read({ slides: n }, t.call(), t.render);
     if ("outcome" in out || !("projection" in out)) continue;
     for (const s of out.projection.slides)
       for (const p of s.pieces) names.set(p.anchor, p.file.name);
