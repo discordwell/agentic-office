@@ -202,6 +202,7 @@ function chartKey(op: ChartOp): unknown[] {
         op.categories === undefined ? "keep" : chartRange(op.categories),
         op.series === undefined ? "keep" : op.series.map(series),
         ...finishKey(op),
+        ...(op.at === undefined ? [] : [["at", range(op.at)]]),
       ];
     case "delete_chart":
       return [op.op, op.sheet, op.chart, op.expect];

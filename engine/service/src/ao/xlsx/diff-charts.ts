@@ -39,6 +39,8 @@ function lookChange(was: ChartParts, now: ChartParts): ChartLookIn | null {
 
 function editItem(n: number, was: ChartParts, now: ChartParts, expect: string): Asked | null {
   const item: { -readonly [K in keyof ChartItem]?: ChartItem[K] } = { edit: n, expect };
+  // An `at` taken off leaves the chart where it is.
+  if (now.at !== null && now.at !== was.at) item.at = now.at;
   if (now.title !== was.title) item.title = now.title;
   if (now.categories !== was.categories) item.categories = now.categories;
   if (JSON.stringify(now.series) !== JSON.stringify(was.series)) item.series = seriesOf(now);
@@ -109,13 +111,6 @@ function changed(
     });
     return;
   }
-  if (now.parts.at !== was.parts.at)
-    out.problems.push({
-      file: PATH,
-      line: at.line,
-      text,
-      why: "a chart is not moved: delete its line and add it again where it goes",
-    });
   const asked = editItem(now.n, was.parts, now.parts, expectOf(was));
   if (asked !== null) out.edits.push({ kind: "chart", sheet, ...asked, from: at.from });
 }

@@ -21,7 +21,7 @@ export interface ChartItem {
   readonly title?: string | null;
   readonly categories?: string | null;
   readonly series?: readonly ChartSeriesInput[];
-  /** add: the cells it covers, "J3:Q17", or its top-left cell. */
+  /** add: the cells it covers, "J3:Q17", or its top-left cell; edit: the cells it moves to. */
   readonly at?: string;
   /** Axis titles: the categories' axis and the values' axis; null takes one off. */
   readonly axes?: { readonly categories?: string | null; readonly values?: string | null };

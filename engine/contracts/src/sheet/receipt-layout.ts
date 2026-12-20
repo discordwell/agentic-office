@@ -99,6 +99,8 @@ export interface SheetChartFact {
   readonly title: string | null;
   /** The cells it covers, "J3:Q17"; null for a deleted chart. */
   readonly at: string | null;
+  /** A moved chart's cells before the move. */
+  readonly from?: string;
   readonly series: readonly ChartSeriesLine[];
   readonly sees?: ChartSees;
   /** The pages across it prints on, when more than one. */
@@ -179,6 +181,7 @@ export const SheetChartFactSchema: Schema<SheetChartFact> = z.strictObject({
   kind: z.nullable(ChartKindSchema),
   title: z.nullable(text),
   at: z.nullable(text),
+  from: opt(text),
   series: z.array(ChartSeriesLineSchema),
   sees: opt(ChartSeesSchema),
   across: opt(z.array(z.number().int().min(1))),

@@ -54,9 +54,17 @@ function writtenText(e: SheetEdit): string {
         c === undefined ? "" : `, ${c.words.join(" · ")} on ${cellsNamed(c.to)} copied from ${c.from}`;
       return shortText(f.after === "" ? `${f.before} removed` : f.after) + how;
     }
+    case "chart": {
+      const was = / · at ([^ ·]+)/u.exec(f.before)?.[1];
+      const n = e.item.edit;
+      const moved =
+        n === undefined || e.item.at === undefined || was === undefined
+          ? ""
+          : `; chart ${n} moved from ${was} to ${e.item.at}`;
+      return shortText(f.after === "" ? `${f.before} removed` : f.after) + moved;
+    }
     case "tab":
     case "view":
-    case "chart":
     case "rule":
       return shortText(f.after === "" ? `${f.before} removed` : f.after);
   }

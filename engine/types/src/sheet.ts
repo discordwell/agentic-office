@@ -407,6 +407,8 @@ export type ChartOp =
       readonly sheet: SheetKey;
       readonly chart: number;
       readonly expect: string;
+      /** The cells it moves to, or its new top-left cell. */
+      readonly at?: RangeAt;
       readonly title?: string | null;
       readonly categories?: RangeAt | null;
       readonly series?: readonly ChartSeriesIn[];

@@ -94,7 +94,7 @@ function addOp(
   };
 }
 
-function changeOp(item: ChartItem, i: number, p: Parts): ChartOp | RefusalReason {
+function changeOp(c: Ctx, item: ChartItem, i: number, p: Parts): ChartOp | RefusalReason {
   const chart = item.edit ?? item.delete ?? 0;
   if (item.expect === undefined)
     return bad(
@@ -110,11 +110,14 @@ function changeOp(item: ChartItem, i: number, p: Parts): ChartOp | RefusalReason
       "mark and labels are set when a chart is added",
       "the chart deleted and added again with them",
     );
+  const at = item.at === undefined ? undefined : rangeOf(c, item.at, `charts[${i}].at`);
+  if (at !== undefined && isReason(at)) return at;
   return {
     op: "edit_chart",
     sheet,
     chart,
     expect: item.expect,
+    ...(at === undefined ? {} : { at }),
     ...(item.title === undefined ? {} : { title: item.title }),
     ...(categories === undefined ? {} : { categories }),
     ...(item.series === undefined ? {} : { series }),
@@ -140,7 +143,7 @@ function chartOp(c: Ctx, item: ChartItem, i: number): ChartOp | RefusalReason {
       : rangeOf(c, item.categories, `charts[${i}].categories`);
   if (categories !== undefined && isReason(categories)) return categories;
   const p: Parts = { sheet, series, categories };
-  return item.add === undefined ? changeOp(item, i, p) : addOp(c, item, i, p, item.add);
+  return item.add === undefined ? changeOp(c, item, i, p) : addOp(c, item, i, p, item.add);
 }
 
 export function chartsOp(view: SheetView, input: SheetChartInput): OpsParsed {

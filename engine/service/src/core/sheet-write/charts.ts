@@ -369,20 +369,3 @@ export function editChart(
   if (e.stack !== undefined)
     for (const s of stackSplices(t, plot, e.stack)) plan.splice(chart.part, s);
 }
-
-/** The chart's frame out of its drawing and its relationship dropped: build() then removes the parts only it reached. */
-export function deleteChart(plan: PartPlan, chart: ChartModel): void {
-  const t = plan.tokens(chart.drawing);
-  const frames = childElements(t, t.root).filter((k) => {
-    const end = t.pair[k] ?? k;
-    for (let j = k; j <= end; j++)
-      if (
-        localName(tagName(t, j)) === "chart" &&
-        attributesOf(t, j).some((a) => localName(a.name) === "id" && a.raw === chart.rid)
-      )
-        return true;
-    return false;
-  });
-  for (const f of frames) plan.splice(chart.drawing, removal(t, f));
-  plan.unrelate(chart.drawing, chart.rid);
-}

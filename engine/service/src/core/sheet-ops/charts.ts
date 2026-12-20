@@ -22,9 +22,9 @@ import { valueOf } from "../regions/grid.ts";
 import { shownText } from "../regions/shown.ts";
 import type { NewCategories, NewPoints, NewSeries } from "../charts/index.ts";
 import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
+import { deleteChart, moveChart } from "../sheet-write/chart-frames.ts";
 import {
   addChart,
-  deleteChart,
   editChart,
   writeDrawings,
   type ChartEdit,
@@ -136,6 +136,18 @@ function placed(model: WorkbookModel, sheet: SheetModel, at: RangeAt | null): Ar
   const below = clearOf(sheet, box((sheet.used?.bottom ?? 0) + 2, sheet.used?.left ?? 1));
   const one = (a: Area): boolean => pagesAcross(model, sheet, a.left, a.right).length === 1;
   return one(beside) || !one(below) ? beside : below;
+}
+
+/** Where an edit's `at` puts a chart: over its cells, or from its one cell at the size the chart has now. */
+function movedTo(model: WorkbookModel, sheet: SheetModel, chart: ChartModel, at: RangeAt): Area {
+  const was = chart.at;
+  if (was === null || at.top !== at.bottom || at.left !== at.right) return placed(model, sheet, at);
+  return {
+    top: at.top,
+    left: at.left,
+    bottom: at.top + was.bottom - was.top,
+    right: at.left + was.right - was.left,
+  };
 }
 
 const describe = (
@@ -275,13 +287,23 @@ function editOne(
         ? null
         : categoriesOf(model, kind, categories);
   const series = op.series?.map((s) => seriesOf(model, s));
+  const moved = op.at === undefined ? null : movedTo(model, sheet, chart, op.at);
+  if (moved !== null && !moveChart(plan, chart, moved))
+    return bad(
+      o.index,
+      "at",
+      `chart ${chart.n} is anchored to one cell or to the page, which a save does not move`,
+      "its line deleted and added again with the `at`",
+    );
   editChart(plan, chart, kind, editOf(op, cats, series), themed);
   const title = op.title === undefined ? chart.title : op.title;
   const now: SheetChartFact["series"] =
     series === undefined
       ? chart.series.map((s) => (cats === undefined ? s : { ...s, categories: cats?.ref ?? null }))
       : describe(model, { categories: cats ?? null, series });
-  const at = chart.at === null ? null : absolute(chart.at).replaceAll("$", "");
+  const cells = (a: Area | null): string | null =>
+    a === null ? null : absolute(a).replaceAll("$", "");
+  const was = cells(chart.at);
   const fact: SheetChartFact = {
     op: o.id,
     sheet: sheet.name,
@@ -289,7 +311,8 @@ function editOne(
     did: "changed",
     kind,
     title,
-    at,
+    at: cells(moved ?? chart.at),
+    ...(moved === null || was === null ? {} : { from: was }),
     series: now,
   };
   const declared: Declared = {

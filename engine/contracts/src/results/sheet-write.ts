@@ -245,7 +245,8 @@ function noteLines(r: SheetApplied): Line[] {
 function chartLines(r: SheetApplied): Line[] {
   return r.charts.flatMap((c) => {
     const pages = c.across === undefined ? "" : `, printed across pages ${c.across.join(" and ")}`;
-    const what = `${c.kind ?? "chart"} "${c.title ?? "untitled"}"${c.at === null ? "" : ` at ${c.at}${pages}`}`;
+    const from = c.from === undefined ? "" : `, moved from ${c.from}`;
+    const what = `${c.kind ?? "chart"} "${c.title ?? "untitled"}"${c.at === null ? "" : ` at ${c.at}${from}${pages}`}`;
     const series = c.did === "deleted" ? [] : c.series.map(seriesText);
     const answer = [
       ...(c.marked === undefined
