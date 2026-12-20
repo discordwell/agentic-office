@@ -97,7 +97,7 @@ it("keeps a typed date and percentage in an old sheet's new row under a line of 
   }).toEqual({ refused: false, row: ["9 · General", "9 · yyyy-mm-dd", "9 · 0.0%"], said: true });
 });
 
-it("leaves the cells General where the line takes its number format off for another cell's look", async () => {
+it("leaves the cells General where the line takes its number format off and states another size", async () => {
   const s = thole();
   s.line(5, 1, [{ v: "Reef", s: { font: { size: 14 } } }]);
   const file = bookFile("Thole.xlsx", [s]);
@@ -111,7 +111,7 @@ it("leaves the cells General where the line takes its number format off for anot
   expect({
     refused: saved.text.includes("Not written"),
     figures: [lookOf(file, "Thole", 2, 2), lookOf(file, "Thole", 3, 2)],
-    said: /^- format\.md line \d+: size 14, set as A5's whole look$/mu.test(saved.text),
+    said: /^- format\.md line \d+: size 14, size 14 on B2:B3 copied from A5$/mu.test(saved.text),
   }).toEqual({ refused: false, figures: ["14 · General", "14 · General"], said: true });
 });
 
@@ -239,7 +239,7 @@ it.each([
   }).toEqual({ refused: false, lines: [], total: true });
 });
 
-it("keeps a date typed under a line the folder showed, set as another cell's whole look", async () => {
+it("keeps a date typed under a line the folder showed that comes to state another size", async () => {
   const s = thole();
   s.line(5, 1, [{ v: "Reef", s: { font: { size: 14 } } }]);
   const file = bookFile("Thole.xlsx", [s]);
@@ -256,9 +256,7 @@ it("keeps a date typed under a line the folder showed, set as another cell's who
   expect({
     refused: saved.text.includes("Not written"),
     cells: [lookOf(file, "Thole", 2, 1), lookOf(file, "Thole", 3, 1)],
-    said: /^- format\.md line \d+: size 14, set as A5's look, each cell's number format kept$/mu.test(
-      saved.text,
-    ),
+    said: /^- format\.md line \d+: size 14, size 14 on A2:A3 copied from A5$/mu.test(saved.text),
   }).toEqual({ refused: false, cells: ["14 · General", "14 · yyyy-mm-dd"], said: true });
 });
 
