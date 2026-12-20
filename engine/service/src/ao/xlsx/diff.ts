@@ -28,7 +28,7 @@ import { filledByLine, fillParts, rowLines } from "./own-values.ts";
 import { inDeletedLines } from "./in-deleted.ts";
 import { headings, parseSheet, type Parsed } from "./parse.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
-import { blockAbove, lineLeft, looksFromAbove } from "./row-below.ts";
+import { blockAbove, lineLeft, looksFromAbove, looksFromCells } from "./row-below.ts";
 import { removed } from "./removed.ts";
 import { renumberedBack } from "./renumbered.ts";
 import { wordsTaken, writtenWhole } from "./whole.ts";
@@ -141,6 +141,7 @@ function onRow(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
   const left = lineLeft(c, p.row);
   const was = e?.kind === "row" ? e.cells : [];
   if (above !== undefined) looksFromAbove(c, p, above);
+  else looksFromCells(c, p);
   for (let k = 0; k < Math.max(was.length, p.cells.length); k++) {
     // A cell the file names on its own line is that line's: a row line written before a save took the cell in
     // lacks it, and would empty it.

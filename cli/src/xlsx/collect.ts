@@ -26,6 +26,7 @@ const empty = (name: string): SheetLayout => ({
   text: "",
   entries: new Map(),
   blocks: [],
+  loose: new Map(),
   facts: [],
 });
 

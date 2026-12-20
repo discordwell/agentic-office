@@ -109,6 +109,26 @@ function belowOf(sheet: SheetModel, span: Span, left: number, right: number): nu
   return out;
 }
 
+/**
+ * Each row outside blocks that holds a cell, by row: where it ends a run of two rows or more and the row under it holds
+ * none, the columns whose cell in it has a look of its own that the cell above shares while the cell right under it
+ * has none, which a row line written there takes (row-below.ts); else none. A last row whose look is its own, as a
+ * total's, gives none in those columns.
+ */
+export function looseLooks(sheet: SheetModel, rows: readonly number[]): Map<number, number[]> {
+  const held = new Set(rows);
+  const look = (row: number, col: number): number => startXf(sheet, { sheet: sheet.key, row, col });
+  const out = new Map<number, number[]>();
+  const kept = (row: number, col: number): boolean =>
+    look(row, col) !== 0 && look(row, col) === look(row - 1, col) && look(row + 1, col) === 0;
+  for (const row of rows) {
+    const last = held.has(row - 1) && !held.has(row + 1);
+    const cols = last ? sheet.cells.row(row).filter(filled).map((c) => c.at.col) : [];
+    out.set(row, cols.filter((col) => kept(row, col)));
+  }
+  return out;
+}
+
 export const blockOf = (blocks: readonly Block[], row: number): Block | undefined =>
   blocks.find((b) => row >= b.top && row <= b.bottom);
 

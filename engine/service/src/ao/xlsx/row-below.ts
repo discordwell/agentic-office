@@ -2,7 +2,9 @@
 // each row line written right under such a one: its cells are read from the block's left column, and the row takes the
 // looks of the block's last row, as a `+ |` line's row takes the looks of the row above it, in each column of the block
 // whose cell right under it has no look of its own. A block that ends in a total row takes none: a row under its total
-// is no row of its data, and the receipt's `like` advice stands.
+// is no row of its data, and the receipt's `like` advice stands. Rows the folder showed a cell a line are as one block
+// once the file writes them as row lines: a row line written under their last row, which the file writes as a row
+// line too, takes the looks that row and the row above share.
 import { blockOf, type Block } from "./blocks.ts";
 import type { Ctx } from "./diff-ctx.ts";
 import type { Parsed } from "./parse.ts";
@@ -43,4 +45,25 @@ export function looksFromAbove(c: Ctx, p: Extract<Parsed, { kind: "row" }>, b: B
       target: { range: cellKey(p.row, col), like: cellKey(b.bottom, col) },
       from: { file: c.path, lines: [p.line], before: "", after: `looks from row ${b.bottom}` },
     });
+}
+
+/**
+ * The looks a row line written where the folder showed no cell takes from rows the folder showed a cell a line, the
+ * file writing them as row lines down to it: the looks their last row and the row above share (blocks.ts looseLooks).
+ */
+export function looksFromCells(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
+  if (p.cells.every((t) => t === "") || c.base.loose.has(p.row)) return;
+  const left = lineLeft(c, p.row);
+  for (let row = p.row - 1; c.rows.has(row); row--) {
+    const cols = c.base.loose.get(row);
+    if (cols === undefined) continue;
+    for (const col of cols.filter((k) => k >= left && k < left + p.cells.length))
+      c.edits.push({
+        kind: "look",
+        sheet: c.sheet,
+        target: { range: cellKey(p.row, col), like: cellKey(row, col) },
+        from: { file: c.path, lines: [p.line], before: "", after: `looks from row ${row}` },
+      });
+    return;
+  }
 }

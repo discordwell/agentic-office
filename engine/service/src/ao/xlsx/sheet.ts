@@ -5,7 +5,7 @@
 // Each line a save can change carries a key: the address, the range, `row 12`, `note C12`.
 import { columnLetters, formatA1, type Area } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { blocksOf, filled, type Block } from "./blocks.ts";
+import { blocksOf, filled, looseLooks, type Block } from "./blocks.ts";
 import { factLines } from "./facts.ts";
 import { ARROW, cellText, escaped } from "./text.ts";
 
@@ -40,6 +40,8 @@ export interface SheetLayout {
   readonly text: string;
   readonly entries: ReadonlyMap<string, Placed>;
   readonly blocks: readonly Block[];
+  /** The rows outside blocks that hold a cell, each with the columns a row line written under it takes looks in. */
+  readonly loose: ReadonlyMap<number, readonly number[]>;
   /** The `#` lines, which a save leaves as they are. */
   readonly facts: readonly string[];
 }
@@ -247,8 +249,10 @@ export function sheetLayout(
   const noteRows = sheet.notes.map((n) => n.at.row);
   const all = [...new Set([...rows, ...noteRows])].toSorted((a, b) => a - b);
   let loose: number[] = [];
+  const outside: number[] = [];
   const flush = (): void => {
     looseLines(o, model, sheet, loose);
+    outside.push(...loose);
     loose = [];
   };
   let k = 0;
@@ -265,6 +269,7 @@ export function sheetLayout(
     text: `${o.lines.join("\n")}\n`,
     entries: new Map(o.entries.map((e) => [e.key, e] as const)),
     blocks,
+    loose: looseLooks(sheet, outside),
     facts,
   };
 }
