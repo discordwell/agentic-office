@@ -5,7 +5,7 @@
 // other bold or italic marks than its paragraphs', or with a fact the copied piece's line does not hold is named with
 // what to write. A connector or a group, or a slide with no such piece above the line, is left to shapeWhy's refusal:
 // a connector's copy would keep the ends it is glued to, and a group's its members' words.
-import { plainOf, wordEdit, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { wordEdit, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { nameOf } from "./kinds.ts";
 import { pieceKey, pieceToken, SHOWN } from "./new-piece.ts";
@@ -21,9 +21,9 @@ interface CopyCtx {
 export const copiedFor = (now: SlideDoc, p: PieceNode): PieceNode | undefined =>
   now.pieces.filter((x) => x.anchor !== null && x.line < p.line && nameOf(x) === nameOf(p)).at(-1);
 
-/** A paragraph's words as an edit expects them: no bold or italic marks, the notation's signs as their characters. */
+/** A paragraph's words as an edit expects them: no bold or italic marks, and ↵ ⇥ ⍽ as a paragraph's own edit sends them. */
 const plain = (words: string): string =>
-  plainOf(words.replace(/\*\*(.+?)\*\*/gu, "$1").replace(/\*(.+?)\*/gu, "$1"));
+  words.replace(/\*\*(.+?)\*\*/gu, "$1").replace(/\*(.+?)\*/gu, "$1");
 
 /** A piece line's paragraphs: its words on its line, else the lines under it. */
 const parasOf = (p: PieceNode): string[] =>
@@ -99,7 +99,11 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
     { ...copy, makes: key },
     ...edits.map(({ i, t, e, ...occurrence }) => {
       const op = { anchor, expect: e.expect, replace: e.replace, exact: true, ...occurrence };
-      return change(at, `its paragraph ${i + 1} set to ${q(t)}`, "doc.edit", op, [anchor], c.slide, key);
+      const kept = `the copy holds {${from}}'s ${q(own[i] ?? "")} there`;
+      return {
+        ...change(at, `its paragraph ${i + 1} set to ${q(t)}`, "doc.edit", op, [anchor], c.slide, key),
+        kept,
+      };
     }),
   ];
 }

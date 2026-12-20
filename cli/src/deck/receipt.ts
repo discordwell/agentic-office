@@ -121,7 +121,8 @@ export function deckReceipt(x: ReceiptOf): string {
   const refused = [
     ...new Set([
       ...sent.refused.map(
-        (r) => `- ${where(r.change.at)}: ${r.change.what}. Not written: ${r.why}`,
+        (r) =>
+          `- ${where(r.change.at)}: ${r.change.what}. Not written${r.change.kept === undefined ? "" : `, so ${r.change.kept}`}: ${r.why}`,
       ),
       ...x.problems.map((p) => `- ${where(p.at)}: not written: ${p.why}`),
     ]),
