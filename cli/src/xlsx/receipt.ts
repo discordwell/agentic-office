@@ -37,6 +37,7 @@ import { unsourcedLines } from "./dates.ts";
 import { frozenTall } from "./frozen-tall.ts";
 import { notWritten, sameLines, writtenLines } from "./lines-written.ts";
 import type { Sent } from "./send.ts";
+import { unwrittenReads } from "./unwritten-reads.ts";
 
 /**
  * Columns that print cut off or as ### now and did not before the save: text the save wrote by its cells and the width
@@ -329,7 +330,9 @@ export function xlsxReceipt(x: ReceiptInput): string {
   const none = noValueLine(x, facts);
   const rest = [
     ...section("Moved with the rows and columns:", facts.moved),
-    ...(refused.length === 0 ? [] : ["Not written, to fix:", ...refused]),
+    ...(refused.length === 0
+      ? []
+      : ["Not written, to fix:", ...refused, ...unwrittenReads(x.sent, x.after).map((l) => `- ${l}`)]),
     ...(errors.length === 0 ? [] : [`Cells that now show an error: ${errors.join("; ")}.`]),
     ...(shows === "" ? [] : [`Cells that showed nothing and now show a value: ${shows}.`]),
     ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
