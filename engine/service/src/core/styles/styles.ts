@@ -155,6 +155,19 @@ export function styleParaProps(sheet: StyleSheet, id: string | null): ParaProps 
   );
 }
 
+/**
+ * A paragraph style's properties in a table cell, as Word sets them (ECMA-376 17.7.2): the document defaults, then
+ * the table's style (`table` null: the default table style), then the paragraph style, each chain from its root.
+ */
+export function cellParaProps(sheet: StyleSheet, table: string | null, pStyle: string | null): ParaProps {
+  const chain = (id: string | null): ParaProps =>
+    styleChain(sheet, id).reduce<ParaProps>((acc, s) => mergePara(acc, s.para), {});
+  return [chain(table ?? sheet.defaultTable), chain(pStyle ?? sheet.defaultParagraph)].reduce(
+    mergePara,
+    sheet.paraDefaults,
+  );
+}
+
 /** A table style's borders: each side as the last style of its chain that states it. */
 export function styleBorders(sheet: StyleSheet, id: string | null): Borders {
   return styleChain(sheet, id ?? sheet.defaultTable).reduce<Borders>(

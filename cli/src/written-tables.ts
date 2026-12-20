@@ -5,15 +5,13 @@
 // the same column is the document's, and a table the seed lacks is the save's own finish (core/ops/table-finish.ts):
 // neither is named, so a table's look as the document has it is never noted.
 import {
+  cellParaProps,
   DEFAULT_LIMITS,
   figureColumns,
   mergePara,
   openPackage,
   present,
   readDocument,
-  styleChain,
-  type ParaProps,
-  type StyleSheet,
   type WDoc,
   type WPara,
   type WTable,
@@ -52,20 +50,13 @@ const ALIGN: Readonly<Record<string, Para["align"]>> = {
 };
 
 /** A style's paragraph look, its chain's, with no default under it. */
-const chainOf = (sheet: StyleSheet, id: string | null): ParaProps =>
-  styleChain(sheet, id).reduce<ParaProps>((acc, s) => mergePara(acc, s.para), {});
-
 /**
  * A cell paragraph and its look as Word sets it (ECMA-376 17.7.2): the document's defaults, then its table's style, its
  * paragraph style and its own, each over the one before.
  */
 function paraOf(p: WPara, table: string | null, wdoc: WDoc): Para {
   const sheet = wdoc.sheet;
-  const look = [
-    chainOf(sheet, table ?? sheet.defaultTable),
-    chainOf(sheet, p.styleId ?? sheet.defaultParagraph),
-    p.para,
-  ].reduce(mergePara, sheet.paraDefaults);
+  const look = mergePara(cellParaProps(sheet, table, p.styleId), p.para);
   const shown = present(p.pieces, wdoc);
   const words = wordsOf(shown.inline);
   return {

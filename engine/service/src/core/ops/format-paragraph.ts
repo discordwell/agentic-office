@@ -9,6 +9,7 @@ import type { Inherited, ParaSet } from "../revisions/write/para.ts";
 import type { RunFace } from "../styles/define.ts";
 import {
   borderOf,
+  cellParaProps,
   effectiveProps,
   holds,
   mergePara,
@@ -18,7 +19,7 @@ import {
   type RunProps,
   type StyleSheet,
 } from "../styles/index.ts";
-import { attr, child, children, type Named, type WBlock, type WPara } from "../wml/index.ts";
+import { attr, child, children, type Named, type WBlock, type WPara, type WTable } from "../wml/index.ts";
 import { paraFacts } from "./format-facts.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import type { Context, Found, Target } from "./targets.ts";
@@ -240,6 +241,21 @@ const already = (index: number): RefusalReason => ({
 
 const blockText = (t: Target): string => (t.block.body.k === "text" ? t.block.body.text : "");
 
+/** The innermost table whose cells hold paragraph `at`, or null outside every table. */
+function tableHolding(blocks: readonly WBlock[], at: number): WTable | null {
+  for (const b of blocks) {
+    const inner = b.k === "sdt" ? tableHolding(b.blocks, at) : null;
+    if (inner !== null) return inner;
+    if (b.k !== "tbl") continue;
+    for (const cell of b.rows.flatMap((r) => r.cells)) {
+      if (cell.blocks.some((x) => x.k === "p" && x.at === at)) return b;
+      const nested = tableHolding(cell.blocks, at);
+      if (nested !== null) return nested;
+    }
+  }
+  return null;
+}
+
 /** The plan of a paragraph format on block `t`, its own properties or its style's. */
 export function resolveParagraph(
   c: Context,
@@ -262,7 +278,11 @@ export function resolveParagraph(
   if (op.toStyle !== true) {
     const face = FACE.find((f) => op[f] !== undefined);
     if (face !== undefined) return { ok: false, reason: faceWithoutStyle(index, face) };
-    if (holds(mergePara(styled, p.para), set) && ownHolds(n, p, set))
+    // A cell's paragraph takes its table style's spacing between the defaults and its own style's.
+    const blocks = c.wdoc.stories.find((s) => s.named === n)?.blocks ?? [];
+    const table = tableHolding(blocks, p.at);
+    const now = table === null ? styled : cellParaProps(sheet, table.styleId, style);
+    if (holds(mergePara(now, p.para), set) && ownHolds(n, p, set))
       return { ok: false, reason: already(index) };
     return {
       ok: true,

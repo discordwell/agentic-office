@@ -55,6 +55,7 @@ export {
 } from "./para.ts";
 export { englishCardinal, englishOrdinal, ordinalSuffix, SPELLOUT_MAX } from "./spellout.ts";
 export {
+  cellParaProps,
   displayName,
   EMPTY_SHEET,
   headingLevel,
