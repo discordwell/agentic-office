@@ -38,7 +38,7 @@ const TOOL_WORDS = /\b(?:deck|doc|sheet|pdf)_[a-z]+\b|\bSend match text only\b/u
  * turn's ledger and the END line, which name the typed tools, less any other sentence that names one; then what to
  * write in the folder, where known.
  */
-export function reasonOf(t: DeckTurn, tool: DeckTool, r: Refused): string {
+export function reasonOf(t: DeckTurn, tool: DeckTool | "deck.read", r: Refused): string {
   const lines = renderRefusal(r, tool, 4_000, t.render).split("\n").slice(1);
   const kept: string[] = [];
   for (const l of lines) {

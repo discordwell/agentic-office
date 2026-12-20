@@ -1,9 +1,10 @@
 // A save's writes: the folder's changes as the typed tools' calls in the turn the save runs, one call a tool (one a
 // change for doc.insert and deck.place, and for an add that makes a new piece), in TOOL_ORDER; then the new slides'
 // follow-ups, each with the anchor its slide's add gave; then the new pieces' follow-ups, each with the anchor and
-// name its piece's add gave. A refused call drops the change its reason names and goes again; a reason that
-// names none holds for every change of the call. A deletion that waits for a line that takes what it deletes elsewhere
-// is not sent once that line is refused (waits.ts).
+// name its piece's add gave, the name read from its slide (one whose name no read gave is refused, saying why). A
+// refused call drops the change its reason names and goes again; a reason that names none holds for every change of
+// the call. A deletion that waits for a line that takes what it deletes elsewhere is not sent once that line is
+// refused (waits.ts).
 import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
 import { OPS_KEY, stepOf, TOOL_ORDER, type Change } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
@@ -32,7 +33,10 @@ export interface MadePiece {
   readonly file: string;
   readonly line: number;
   readonly anchor: string;
-  /** Its slide's anchor, or its number where the add names none: a deletion before it renumbers the slide. */
+  /**
+   * Its slide as a read's `slides` names it: by anchor in braces, since a read takes an anchor of digits bare as a
+   * slide's number, or by number where the add names none (a deletion before it renumbers the slide).
+   */
   readonly slide: string;
 }
 
@@ -159,7 +163,7 @@ async function call(
           file: add.at.file,
           line: add.at.line,
           anchor: piece.anchor,
-          slide: add.slide ?? String(piece.slide),
+          slide: add.slide === null ? String(piece.slide) : `{${add.slide}}`,
         });
       return;
     }
@@ -245,49 +249,64 @@ async function byTool(t: DeckTurn, st: State, changes: readonly Change[], holds:
   }
 }
 
-/** Each change put to what its tokens stand for, or refused as `why` when its slide or piece was not made. */
+/**
+ * Each change put to what its tokens stand for, or refused as `why` says when its op holds one left: its slide or
+ * piece was not made, or its piece's name is not known.
+ */
 function resolved(
   st: State,
   changes: readonly Change[],
   names: ReadonlyMap<string, string>,
-  why: string,
+  why: (c: Change) => string,
 ): Change[] {
   const out: Change[] = [];
   for (const c of changes) {
     const op = resolvedText(JSON.stringify(c.op), names);
-    if (op === null) st.refused.push({ change: c, why });
-    else
-      out.push({
-        ...c,
-        op: JSON.parse(op) as Record<string, unknown>,
-        what: resolvedText(c.what, names) ?? c.what,
-        anchors: c.anchors.map((a) => resolvedText(a, names) ?? a),
-        slide: c.slide === null ? null : (resolvedText(c.slide, names) ?? c.slide),
-        from: c.from ?? c,
-      });
+    const put = {
+      ...c,
+      what: resolvedText(c.what, names) ?? c.what,
+      anchors: c.anchors.map((a) => resolvedText(a, names) ?? a),
+      slide: c.slide === null ? null : (resolvedText(c.slide, names) ?? c.slide),
+      from: c.from ?? c,
+    };
+    if (op === null) st.refused.push({ change: put, why: why(c) });
+    else out.push({ ...put, op: JSON.parse(op) as Record<string, unknown> });
   }
   return out;
 }
 
-/** Each made piece's token to its anchor and its name token to its name in the file, which a read of its slide gives. */
+interface PieceNames {
+  /** Each made piece's token to its anchor, and its name token to its name in the file where a read gave it. */
+  readonly names: ReadonlyMap<string, string>;
+  /** Why a made piece's name is not known, by the piece's key. */
+  readonly unknown: ReadonlyMap<string, string>;
+}
+
+/** The made pieces' anchors, and their names as a read of each one's slide gives them. */
 async function pieceNames(
   t: DeckTurn,
   pieces: ReadonlyMap<string, MadePiece>,
-): Promise<Map<string, string>> {
-  const names = new Map<string, string>();
+): Promise<PieceNames> {
+  const found = new Map<string, string>();
+  const refused = new Map<string, string>();
   for (const n of new Set([...pieces.values()].map((p) => p.slide))) {
     const out = await t.s.read({ slides: n }, t.call(), t.render);
-    if ("outcome" in out || !("projection" in out)) continue;
-    for (const s of out.projection.slides)
-      for (const p of s.pieces) names.set(p.anchor, p.file.name);
+    if ("outcome" in out)
+      refused.set(n, `the read of its slide was refused: ${reasonOf(t, "deck.read", out)}`);
+    else if ("projection" in out)
+      for (const s of out.projection.slides)
+        for (const p of s.pieces) found.set(p.anchor, p.file.name);
   }
-  return new Map(
-    [...pieces].flatMap(([key, p]) => [
-      [pieceToken(key), p.anchor],
-      // The name goes inside an op's JSON text, so it is put there as a JSON string's characters.
-      [nameToken(key), JSON.stringify(names.get(p.anchor) ?? "").slice(1, -1)],
-    ]),
-  );
+  const names = new Map<string, string>();
+  const unknown = new Map<string, string>();
+  for (const [key, p] of pieces) {
+    names.set(pieceToken(key), p.anchor);
+    const name = found.get(p.anchor);
+    // The name goes inside an op's JSON text, so it is put there as a JSON string's characters.
+    if (name !== undefined) names.set(nameToken(key), JSON.stringify(name).slice(1, -1));
+    else unknown.set(key, refused.get(p.slide) ?? `the read of its slide shows no {${p.anchor}}`);
+  }
+  return { names, unknown };
 }
 
 /**
@@ -333,13 +352,19 @@ export async function sendAll(
   // After the slides are in place: a new slide's own ops, and the sections, which `after` "" marks.
   const keys = new Set(live.flatMap((c) => (c.makes === undefined ? [] : [c.makes])));
   const later = live.filter((c) => c.after !== null && !keys.has(c.after));
-  const why = "its slide was not added, so this was not written";
+  const why = (): string => "its slide was not added, so this was not written";
   await byTool(t, st, resolved(st, waitedOn(st, later, holds), slideNames(st.made), why), holds);
   // Then a new piece's own facts, once its add has made it.
   const facts = live.filter((c) => c.after !== null && keys.has(c.after));
   if (facts.length === 0) return st;
-  const names = new Map([...slideNames(st.made), ...(await pieceNames(t, st.pieces))]);
-  const gone = "its piece was not added, so this was not written";
+  const made = await pieceNames(t, st.pieces);
+  const names = new Map([...slideNames(st.made), ...made.names]);
+  const gone = (c: Change): string => {
+    const unknown = made.unknown.get(c.after ?? "");
+    return unknown === undefined
+      ? "its piece was not added, so this was not written"
+      : `its piece was added, but ${unknown}; save again to write this`;
+  };
   await byTool(t, st, resolved(st, facts, names, gone), holds);
   return st;
 }
