@@ -39,19 +39,18 @@ export interface Part {
   readonly anchors: readonly ReadonlySet<AnchorId>[];
 }
 
-/** styles.md as the new draft renders it, which the next save compares with, its unsaved lines as the agent wrote. */
+/**
+ * styles.md as the new draft renders it, which the next save compares with, its unsaved lines as the agent wrote:
+ * the lines its problems name, since no place holds a styles.md line (diff/places.ts).
+ */
 function stylesKept(
   f: FolderFile,
   agent: ReadonlyMap<string, string>,
-  lines: ReadonlySet<string>,
+  problems: readonly FolderProblem[],
 ): FolderFile {
   const mine = agent.get(f.path);
   if (f.path !== STYLES_FILE || mine === undefined) return f;
-  const unsaved = new Set(
-    [...lines].flatMap((l) =>
-      l.startsWith(`${f.path}:`) ? [Number(l.slice(f.path.length + 1))] : [],
-    ),
-  );
+  const unsaved = new Set(problems.flatMap((p) => (p.at?.file === f.path ? [p.at.line] : [])));
   return withText(f, keptStyles(f.text, mine, unsaved));
 }
 
@@ -140,7 +139,7 @@ export async function partialLanded(
             part.anchors[i] ?? new Set(),
             madeBlocks(w.read.changes, w.plan.byChange, w.applied.receipts),
             renumbered(w.before, w.rendered.base),
-          ).map((f) => stylesKept(f, d.agent, part.lines[i] ?? new Set()));
+          ).map((f) => stylesKept(f, d.agent, part.problems[i] ?? []));
     return { d, w, files, kept: part.kept[i] ?? [], problems: part.problems[i] ?? [] };
   });
   for (const x of docs) {

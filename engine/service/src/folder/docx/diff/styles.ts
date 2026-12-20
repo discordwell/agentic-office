@@ -3,12 +3,7 @@
 // style, named by a body paragraph of it; every paragraph of the style follows. The last line's file properties become
 // a set_properties, and its languages another. Any other change is refused and the file put back.
 import type { TextBlock } from "@agentic-office/contracts";
-import type {
-  FolderBase,
-  FolderChange,
-  FolderNote,
-  FolderProblem,
-} from "@agentic-office/contracts/folder";
+import type { FolderBase, FolderChange, FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
 import {
   LANGUAGE_TAGS,
   type AnchorId,
@@ -19,6 +14,7 @@ import {
 import { FILE_PROPERTIES, slotsOf } from "../../../core/index.ts";
 import { isPropertiesLine, readProperties, SHOWN_PROPERTIES } from "../render/properties.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
+import { BY_HAND, byHandEdited } from "./by-hand.ts";
 import { problem, readOnly } from "./problems.ts";
 
 export const STYLES_FILE = "styles.md";
@@ -46,7 +42,7 @@ interface Face {
   readonly size: number;
   readonly marks: readonly string[];
 }
-interface Row {
+export interface Row {
   readonly key: string;
   readonly style: string;
   readonly spacing: Spacing;
@@ -65,7 +61,7 @@ export const ALIGNS: Readonly<Record<string, Spacing["align"]>> = {
   "right-aligned": "right",
   justified: "justify",
 };
-const ROW = /^(no marker|#{1,9}|-|\[[^\]]+\])\s+(.*)$/u;
+export const ROW: RegExp = /^(no marker|#{1,9}|-|\[[^\]]+\])\s+(.*)$/u;
 const FACE =
   /^(?:(.*\S) )?(\d+(?:\.\d+)?)((?: (?:bold|italic|underlined|struck through|superscript|subscript))*)$/u;
 const INK = /^colour ([0-9A-Fa-f]{6})$/u;
@@ -133,7 +129,7 @@ export function spacingWord(item: string, s: Written): boolean {
 }
 
 /** The style lines of styles.md: its first line, the table lines and "Set by hand" are no style's. */
-function rowsOf(text: string): Row[] {
+export function rowsOf(text: string): Row[] {
   return text.split("\n").flatMap((raw, k) => {
     const m = k === 0 ? null : ROW.exec(raw.trimEnd());
     if (m === null) return [];
@@ -216,7 +212,7 @@ function changeOf(row: Row, next: Row, anchor: TextBlock["anchor"]): SetParagrap
 const SAID =
   "styles.md changes a style's look only: its font, size, bold and italic as <font> N bold, colour RRGGBB, N pt before, N pt after, line N, keep with next, keep lines together, centered, right-aligned or justified, boxed, top rule, bottom rule or left bar (with in RRGGBB), shaded RRGGBB on its line. Keep the rest as it was.";
 const KEPT_BY_NONE = (style: string): string =>
-  `No paragraph keeps the style ${style} through this save, so its spacing waits: save the body first, then its line here.`;
+  `No paragraph the file had keeps the style ${style} through this save, and a new line takes a style's look only once saved, so this line waits for the save after the one that writes the body.`;
 const TWO_LINES = (style: string, line: number): string =>
   `styles.md line ${line} spaces ${style} too, otherwise: a style's lines take one spacing, so write it the same on both.`;
 
@@ -260,7 +256,7 @@ function rowOutcome(
     return problem(readOnly(SAID), at, now?.text ?? null, row.text);
   const op = changeOf(row, now, held?.anchor ?? ("" as AnchorId));
   if (op === null) return null;
-  if (held === null) return problem(readOnly(KEPT_BY_NONE(row.style)), at, now.text, row.text);
+  if (held === null) return problem(readOnly(KEPT_BY_NONE(row.style)), at, now.text, null);
   if (first === undefined) return { c: "format", anchor: op.anchor, at, ops: [op] };
   return lookKey(first) === lookKey(now)
     ? null
@@ -297,22 +293,17 @@ export function diffStyles(
       changes.push(out);
     } else problems.push(out);
   }
+  // A line for a style the file's lines showed no line of: its style has no paragraph the file had, so it waits.
+  const had = rowsOf(was);
+  for (const row of nowRows)
+    if (!had.some((r) => r.style === row.style))
+      problems.push(
+        problem(readOnly(KEPT_BY_NONE(row.style)), { file: STYLES_FILE, line: row.line }, row.text, null),
+      );
   const props = propertiesOutcome(was, text, texts[0]?.anchor);
   if (props !== null && "c" in props) changes.push(props);
   else if (props !== null) problems.push(props);
   return { changes, problems: [...problems, ...otherLines(was, text)], notes: byHandEdited(was, text) };
-}
-
-/** styles.md's line of the words set by hand, which ao writes from the body (render/styles.ts byHand). */
-const BY_HAND = "Set by hand:";
-
-/** A note where the agent changed or took out the "Set by hand:" line: ao's own, which the save writes anew. */
-function byHandEdited(was: string, now: string): FolderNote[] {
-  const at = (text: string): number => text.split("\n").findIndex((l) => l.startsWith(BY_HAND));
-  const line = (text: string, k: number): string | undefined => text.split("\n")[k];
-  const [a, b] = [at(was), at(now)];
-  if (a < 0 || line(was, a) === line(now, b)) return [];
-  return [{ note: "by_hand_kept", at: { file: STYLES_FILE, line: (b >= 0 ? b : a) + 1 } }];
 }
 
 const OTHER_LINE =
@@ -403,17 +394,4 @@ function propertiesOutcome(
     ...(language === undefined ? [] : [{ op: "set_properties" as const, language }]),
   ];
   return ops.length === 0 ? null : { c: "format", anchor, at, ops };
-}
-
-/** The rendering's styles.md, each style line the save did not write (`unsaved`, by line) put back as the agent wrote
- * it in place of its style's line. */
-export function keptStyles(rendered: string, agent: string, unsaved: ReadonlySet<number>): string {
-  const mine = rowsOf(agent).filter((r) => unsaved.has(r.line));
-  if (mine.length === 0) return rendered;
-  const lines = rendered.split("\n");
-  for (const r of rowsOf(rendered)) {
-    const m = mine.find((x) => x.key === r.key && x.style === r.style);
-    if (m !== undefined) lines[r.line - 1] = m.text;
-  }
-  return lines.join("\n");
 }
