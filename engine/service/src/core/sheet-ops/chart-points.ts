@@ -1,5 +1,5 @@
 // What a new or changed chart reads from the workbook: each range's reference, the texts its cells show, the numbers
-// they hold with the number format a value axis linked to its source shows, and its series' names and values.
+// they hold with the number format an axis linked to its source shows, and its series' names and values.
 import {
   columnLetters,
   parseA1,
@@ -49,9 +49,17 @@ export function numbersOf(model: WorkbookModel, r: RangeAt): NewPoints<number | 
   return { ref: refOf(model, r), points, ...(code === undefined ? {} : { formatCode: code }) };
 }
 
-/** What the series are drawn against: the cells' texts, or a scatter's x values as numbers. */
-export const categoriesOf = (model: WorkbookModel, kind: ChartKind, r: RangeAt): NewCategories =>
-  kind === "scatter" ? numbersOf(model, r) : textsOf(model, r);
+/**
+ * What the series are drawn against: the cells' texts, or a scatter's x values as numbers; each with the number format
+ * of the first cell that holds a number, which an axis linked to its source shows (a date's code, so a viewer that
+ * reads the cells draws the dates, not their serials).
+ */
+export function categoriesOf(model: WorkbookModel, kind: ChartKind, r: RangeAt): NewCategories {
+  const numbers = numbersOf(model, r);
+  if (kind === "scatter") return numbers;
+  const code = numbers.formatCode;
+  return { ...textsOf(model, r), ...(code === undefined ? {} : { formatCode: code }) };
+}
 
 export function seriesOf(model: WorkbookModel, s: ChartSeriesIn): NewSeries {
   if (s.name === undefined) return { name: null, values: numbersOf(model, s.values) };

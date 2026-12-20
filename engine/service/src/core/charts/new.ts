@@ -20,7 +20,7 @@ export interface NewPoints<T> {
   /** The formula text: "Summary!$C$4:$C$9". */
   readonly ref: string;
   readonly points: readonly T[];
-  /** The cells' number format, which a value axis linked to its source shows; absent is General. */
+  /** The cells' number format, which an axis linked to its source shows; absent is General. */
   readonly formatCode?: string;
 }
 export interface NewSeries {
@@ -369,7 +369,7 @@ function axesXml(c: NewChart, paint: Paint, sz: number): string {
     `<c:majorTickMark val="${look?.ticks ?? "none"}"/><c:minorTickMark val="${look?.minor ?? "none"}"/>`;
   const labels = (look: AxisLook | null | undefined): string => txPr(paint, sz, look?.text ?? null);
   return (
-    `<c:catAx><c:axId val="500000001"/>${common}<c:axPos val="${cat}"/>${catGrid}${title(c.axes?.categories, cat)}<c:numFmt formatCode="General" sourceLinked="1"/>${ticks(across)}<c:tickLblPos val="${labelsAt(c)}"/>${catLine}${labels(across)}<c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
+    `<c:catAx><c:axId val="500000001"/>${common}<c:axPos val="${cat}"/>${catGrid}${title(c.axes?.categories, cat)}<c:numFmt formatCode="${attr(c.categories?.formatCode ?? "General")}" sourceLinked="1"/>${ticks(across)}<c:tickLblPos val="${labelsAt(c)}"/>${catLine}${labels(across)}<c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
     `<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="${bare ? 1 : 0}"/><c:axPos val="${val}"/>${valGrid}${title(c.axes?.values, val)}${valueFormat(c)}${ticks(up)}<c:tickLblPos val="nextTo"/>${valLine}${labels(up)}<c:crossAx val="500000001"/><c:crosses val="${down ? "max" : "autoZero"}"/><c:crossBetween val="between"/></c:valAx>`
   );
 }
