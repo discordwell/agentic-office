@@ -25,11 +25,28 @@ interface Target {
   readonly slide: string;
 }
 
-/** Each part of the line that changed: what it asks, or null when it names no colour. */
+/** Each part of the line that changed: what it asks, or null when it names no colour, then why when not the form. */
 interface Asked {
   readonly key: "color" | "fill";
   readonly sent: string;
   readonly colour: string | null;
+  readonly why?: string;
+}
+
+/**
+ * The words' colours a line asks: one colour, or the list ao shows of words that have several, which names no colour
+ * a save could give them all.
+ */
+function inkAsked(ink: string, on: string): Asked {
+  if (!ink.includes(","))
+    return { key: "color", sent: ink, colour: colourOf(ink) };
+  const one = ink.split(",")[0]?.trim() ?? "";
+  return {
+    key: "color",
+    sent: ink,
+    colour: null,
+    why: `${q(ink)} is the colours of words that have several, as ao shows them; a save gives a piece's words one colour: write one, as \`words ${one} on ${on}\`, or leave the line's colours as ao shows them`,
+  };
 }
 
 /** What a text piece's changed `words X on Y` asks: the first word after `on` is the fill, the rest what was read. */
@@ -39,7 +56,7 @@ function wordsAsked(now: PieceNode, base: PieceNode, usual: string | null): Aske
   if (words === null || was === null || words[0] === was[0]) return [];
   const [ink, on] = [words[1] ?? "", (words[2] ?? "").split(" ")[0] ?? ""];
   return [
-    ...(ink === was[1] ? [] : [{ key: "color" as const, sent: ink, colour: colourOf(ink) }]),
+    ...(ink === was[1] ? [] : [inkAsked(ink, on)]),
     ...(on === (was[2] ?? "").split(" ")[0]
       ? []
       : [{ key: "fill" as const, sent: on, colour: colourOf(on) }]),
@@ -70,7 +87,8 @@ export function colourChanges(
     if (a.colour === null)
       problems.push({
         at,
-        why: `${q(a.sent)} is no colour: write six hex digits, or a theme colour such as accent1`,
+        why:
+          a.why ?? `${q(a.sent)} is no colour: write six hex digits, or a theme colour such as accent1`,
       });
     else set[a.key] = a.colour;
   const keys = Object.keys(set);

@@ -2,7 +2,7 @@
 // deleted (match), its header row, then its paragraphs, rows and chart.
 import { plainOf, wordEdit, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
-import { TEXT_SIZE } from "./departs.ts";
+import { noSize, TEXT_SIZE } from "./departs.ts";
 import { unwrittenFacts } from "./unwritten-facts.ts";
 import { headTitle } from "./chart-head.ts";
 import { chartChanges } from "./diff-chart.ts";
@@ -233,7 +233,7 @@ function sizeChange(
   }
   const pt = TEXT_SIZE.exec(is)?.[1];
   if (pt === undefined) {
-    problems.push({ at, why: `${q(is)} is no text size: write one size, as \`text 24 pt\`` });
+    problems.push({ at, why: noSize(is, "text 24 pt") });
     return [];
   }
   const said = `{${a}} text set to ${pt} pt`;

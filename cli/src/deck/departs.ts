@@ -27,6 +27,7 @@ import {
   type FolderPiece,
 } from "@agentic-office/service/ao/deck";
 import { backsOf, changedBy } from "./backs.ts";
+import { q } from "./change.ts";
 import { hairOver, hairRoom, ontoNothing } from "./onto-nothing.ts";
 import { emptyBands } from "./bands.ts";
 import { colorFacts, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
@@ -41,6 +42,15 @@ import { NO_TITLE, titleless } from "./titleless.ts";
 const OVERFLOWS: ReadonlySet<string> = new Set(["overflows", "may_overflow"]);
 
 export const TEXT_SIZE: RegExp = /^text (\d+(?:\.\d+)?) pt$/u;
+
+/**
+ * Why a `text …` fact that is no one size is not written: the range ao shows of words that have several sizes, which
+ * a save does not give word by word, or no size; each says to write one, as `example`.
+ */
+export const noSize = (fact: string, example: string): string =>
+  /^text \d+(?:\.\d+)?–\d+(?:\.\d+)? pt$/u.test(fact)
+    ? `${q(fact)} is the sizes of words that have several, as ao shows them; a save gives a piece's words one size: write one, as \`${example}\`, or leave the line's sizes as ao shows them`
+    : `${q(fact)} is no text size: write one size, as \`${example}\``;
 export const WIDTHS: RegExp = /^widths (\d+(?:\.\d+)?(?:, \d+(?:\.\d+)?)*) in$/u;
 
 type Xml = (part: string) => string;

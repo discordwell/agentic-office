@@ -4,7 +4,7 @@
 // form.
 import { plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { TEXT_SIZE, WIDTHS } from "./departs.ts";
+import { noSize, TEXT_SIZE, WIDTHS } from "./departs.ts";
 import { newChart } from "./new-chart.ts";
 import { boxFacts, pieceKey } from "./new-piece.ts";
 
@@ -180,7 +180,7 @@ export function tableFacts(
   const fact = p.facts.find((f) => /^text \d/u.test(f));
   const pt = fact === undefined ? undefined : TEXT_SIZE.exec(fact)?.[1];
   if (fact !== undefined && pt === undefined) {
-    problems.push({ at, why: `${q(fact)} is no text size: write one size, as \`text 14 pt\`` });
+    problems.push({ at, why: noSize(fact, "text 14 pt") });
     return null;
   }
   return {

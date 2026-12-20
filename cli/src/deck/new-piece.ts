@@ -3,7 +3,7 @@
 // carries the key its piece is known by, `makes`; each follow-up names that key as the change it goes after.
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { TEXT_SIZE } from "./departs.ts";
+import { noSize, TEXT_SIZE } from "./departs.ts";
 import { colourOf, WORDS_ON } from "./diff-colours.ts";
 
 /** The key a new piece is known by until its add has made it: its line in the agent's file. */
@@ -35,7 +35,7 @@ function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[]): Change[] {
   if (pt === undefined) {
     problems.push({
       at: line,
-      why: `${q(fact)} is no text size: write one size, as \`text 20 pt\``,
+      why: noSize(fact, "text 20 pt"),
     });
     return [];
   }
