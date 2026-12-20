@@ -90,7 +90,19 @@ export const drawnLines = (paths: readonly string[]): string[] =>
         ...paths,
       ];
 
-/** The texts of fields.md and notes.md a save's layout writes in place of its own: the lines the save did not write. */
+/** The folder a save leaves: the layout's text with each line the save did not write kept as the agent wrote it. */
+export interface Kept {
+  /** The texts of fields.md and notes.md the layout writes in place of its own. */
+  readonly texts: Map<string, string>;
+  /** Where the agent's line numbered `line` stands as the save leaves its file, with its words; null for a line it wrote. */
+  readonly laid: (
+    file: Problem["file"],
+    line: number,
+  ) => { readonly line: number; readonly text: string } | null;
+  /** The line of a file as the save leaves it that starts with `{anchor}`. */
+  readonly lineOf: (file: Problem["file"], anchor: string) => number | null;
+}
+
 export function keptLines(x: {
   readonly fieldsNow: string;
   readonly notesNow: string;
@@ -99,7 +111,7 @@ export function keptLines(x: {
   readonly fills: Sent<Fill>;
   readonly notes: Sent<NoteChange>;
   readonly stamps: Sent<NoteChange>;
-}): Map<string, string> {
+}): Kept {
   const lineNumbers = (file: Problem["file"]): Set<number> =>
     new Set([
       ...x.problems.flatMap((q) => (q.file === file && q.line !== null ? [q.line] : [])),
@@ -108,38 +120,57 @@ export function keptLines(x: {
         r.item.file !== file || r.item.line === null ? [] : [r.item.line],
       ),
     ]);
-  const out = new Map<string, string>();
+  const texts = new Map<string, string>();
+  const final = new Map<string, string[]>();
+  const moved = new Map<string, Map<number, number>>();
   for (const [file, now] of [
     ["fields.md", x.fieldsNow],
     ["notes.md", x.notesNow],
   ] as const) {
     const keep = lineNumbers(file);
     const fresh = x.layout.files.get(file)?.text ?? "";
-    if (keep.size === 0) continue;
-    out.set(
-      file,
-      withLines(
-        fresh,
-        now.split("\n").filter((_, i) => keep.has(i + 1)),
-      ),
+    const agents = now.split("\n");
+    const numbers = agents.flatMap((_, i) => (keep.has(i + 1) ? [i + 1] : []));
+    const laid = withLines(
+      fresh,
+      numbers.map((n) => agents[n - 1] ?? ""),
     );
+    final.set(file, laid.text.split("\n"));
+    moved.set(file, new Map(numbers.map((n, i) => [n, laid.at[i] ?? n])));
+    if (keep.size > 0) texts.set(file, laid.text);
   }
-  return out;
+  return {
+    texts,
+    laid: (file, line) => {
+      const at = moved.get(file)?.get(line);
+      return at === undefined ? null : { line: at, text: final.get(file)?.[at - 1] ?? "" };
+    },
+    lineOf: (file, anchor) => {
+      const k = (final.get(file) ?? []).findIndex((l) => l.startsWith(`{${anchor}}`));
+      return k < 0 ? null : k + 1;
+    },
+  };
 }
 
-/** `kept` laid onto a fresh text: a kept line with an anchor in place of the fresh one, any other at the end. */
-function withLines(fresh: string, kept: readonly string[]): string {
+/**
+ * `kept` laid onto a fresh text: a kept line with an anchor in place of the fresh one, any other at the end; `at` is
+ * each kept line's number in the text.
+ */
+function withLines(
+  fresh: string,
+  kept: readonly string[],
+): { readonly text: string; readonly at: readonly number[] } {
   const anchorOf = (l: string): string | null => /^\{([^}\s]*)\}/u.exec(l)?.[1] ?? null;
-  const byAnchor = new Map(
-    kept.flatMap((l) => (anchorOf(l) === null ? [] : [[anchorOf(l), l] as const])),
-  );
   const lines = fresh.replace(/\n$/u, "").split("\n");
-  const placed = lines.map((l) => byAnchor.get(anchorOf(l)) ?? l);
-  const rest = kept.filter((l) => {
+  const out = [...lines];
+  const at = kept.map((l) => {
     const a = anchorOf(l);
-    return a === null || !lines.some((f) => anchorOf(f) === a);
+    const k = a === null ? -1 : lines.findIndex((f) => anchorOf(f) === a);
+    if (k < 0) return out.push(l);
+    out[k] = l;
+    return k + 1;
   });
-  return `${[...placed, ...rest].join("\n")}\n`;
+  return { text: `${out.join("\n")}\n`, at };
 }
 
 /**
@@ -184,9 +215,9 @@ export function carriedOver(
     );
   const keep = new Map<string, string>();
   if (lines.length > 0)
-    keep.set("fields.md", withLines(layout.files.get("fields.md")?.text ?? "", lines));
+    keep.set("fields.md", withLines(layout.files.get("fields.md")?.text ?? "", lines).text);
   if (notes.length > 0)
-    keep.set("notes.md", withLines(layout.files.get("notes.md")?.text ?? "", notes));
+    keep.set("notes.md", withLines(layout.files.get("notes.md")?.text ?? "", notes).text);
   return {
     keep,
     lost:

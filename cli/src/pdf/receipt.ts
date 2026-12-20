@@ -12,6 +12,7 @@ import {
   type NoteChange,
   type Problem,
 } from "@agentic-office/service/ao/pdf";
+import type { Kept } from "./lines.ts";
 import type { Sent } from "./send.ts";
 import { pagesWord, stampLines } from "./stamp-lines.ts";
 
@@ -24,8 +25,10 @@ export interface SaveFacts {
   /** Field lines the agent's fields.md no longer holds. */
   readonly gone: number;
   readonly entries: readonly FieldEntry[];
-  /** A field's line in fields.md as the agent left it. */
-  readonly lineOf: (anchor: string) => number | null;
+  /** The line of fields.md or notes.md that holds `{anchor}` as the save leaves the file. */
+  readonly lineOf: Kept["lineOf"];
+  /** Where a line of the agent's not written stands as the save leaves its file, with its words. */
+  readonly laid: Kept["laid"];
   /** The name new notes carry; "" for none. */
   readonly author: string;
 }
@@ -37,7 +40,7 @@ const shown = (v: string): string =>
 
 function named(f: SaveFacts, anchor: string): string {
   const e = f.entries.find((x) => x.anchor === anchor);
-  const line = f.lineOf(anchor);
+  const line = f.lineOf("fields.md", anchor);
   // A field whose label is uncertain and whose tooltip says other words is named by its tooltip first.
   const name = e?.tooltip === undefined ? short(e?.name ?? anchor) : `${short(e.tooltip)} (printed: ${short(e.name)})`;
   return `${line === null ? "fields.md" : `fields.md line ${line}`} ${name}`;
@@ -276,7 +279,7 @@ function noteLines(f: SaveFacts, a: PdfApplied): string[] {
   return [
     ...a.annotations.map((n, i) => {
       const sent = sents[i];
-      const line = sent?.line ?? null;
+      const line = sent === undefined ? null : f.lineOf("notes.md", n.anchor);
       const place = n.place === null ? "" : `; ${n.place}`;
       const anchor = placeOf(f, sent);
       if (anchor !== null)
@@ -316,9 +319,22 @@ function placeValues(
   return `${was} → ${now}`;
 }
 
+/**
+ * A line not written, by its number as the save leaves its file; a notes.md line with no anchor quotes its first words
+ * too, as the number is all that names it.
+ */
+function whereNow(f: SaveFacts, x: Pick<Problem, "file" | "line" | "name">): string {
+  const now = x.line === null ? null : f.laid(x.file, x.line);
+  const line = now?.line ?? x.line;
+  const words =
+    now === null || x.file !== "notes.md" || now.text.startsWith("{") ? "" : ` (\`${short(now.text)}\`)`;
+  return `${x.file}${line === null ? "" : ` line ${line}${words}`} ${x.name}`;
+}
+
 /** Why a line was held back by the refusal of `by`: a stamp of a write that goes whole, or a note being moved. */
-function heldWhy(item: NoteChange, by: NoteChange): string {
-  const line = by.line === null ? `the taking out of "${by.name}"` : `line ${by.line}`;
+function heldWhy(f: SaveFacts, item: NoteChange, by: NoteChange): string {
+  const at = by.line === null ? null : (f.laid(by.file, by.line)?.line ?? by.line);
+  const line = at === null ? `the taking out of "${by.name}"` : `line ${at}`;
   if (item.item.remove !== undefined && by.item.stamp === undefined)
     return `not removed, as ${line} writes its text again and was not written: the note stays, its line back in notes.md; delete it again when you fix ${line}`;
   return `not written: a save prints its stamps together or not at all, and ${line} was refused`;
@@ -331,13 +347,13 @@ function problemLines(f: SaveFacts): string[] {
       why: reasonWords(r.reason, nameOf(f), r.engine),
     })),
     ...[...f.notes.refused, ...f.stamps.refused].map((r) => ({
-      where: `${r.item.file}${r.item.line === null ? "" : ` line ${r.item.line}`} ${r.item.name}`,
-      why: r.by === null ? reasonWords(r.reason, nameOf(f), r.engine) : heldWhy(r.item, r.by),
+      where: whereNow(f, r.item),
+      why: r.by === null ? reasonWords(r.reason, nameOf(f), r.engine) : heldWhy(f, r.item, r.by),
     })),
   ];
   const lines = [
     ...f.problems.map((p) => ({
-      where: `${p.file}${p.line === null ? "" : ` line ${p.line}`} ${p.name}`,
+      where: whereNow(f, p),
       why: p.why,
     })),
     ...refused,

@@ -198,11 +198,9 @@ async function saved(
       close || [fills, notes, stamps].every((s) => s.applied === null)
         ? []
         : await drawnBy(t, p, x.facts.pageCount, limit);
-    const lines = fieldsNow.split("\n");
-    const lineOf = (anchor: string): number | null => {
-      const k = lines.findIndex((l) => l.startsWith(`{${anchor}}`));
-      return k < 0 ? null : k + 1;
-    };
+    const layout = layoutOf(p.name, t.door.onDisk().version, x);
+    const kept = keptLines({ fieldsNow, notesNow, layout, problems, fills, notes, stamps });
+    // The receipt names each line where the save leaves it, as the new layout moves the lines it did not write.
     const receipt = pdfReceipt({
       name: p.name,
       fills,
@@ -211,7 +209,8 @@ async function saved(
       problems,
       gone: fd.gone,
       entries: base.fields,
-      lineOf,
+      lineOf: kept.lineOf,
+      laid: kept.laid,
       author: noteAuthor(h),
     });
     // The values and the notes' words the save wrote, against the file's text, values and notes before it.
@@ -224,9 +223,7 @@ async function saved(
       ),
     ];
     const dates = unsourcedDates(wrote, Object.values(base.files));
-    const layout = layoutOf(p.name, t.door.onDisk().version, x);
-    const kept = keptLines({ fieldsNow, notesNow, layout, problems, fills, notes, stamps });
-    writeLayout(p, layout, kept);
+    writeLayout(p, layout, kept.texts);
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const all = refused + problems.length === 0;
     return said(
@@ -234,9 +231,11 @@ async function saved(
       receipt.text,
       ...unsourcedSection(dates),
       ...drawn,
-      ...(kept.size === 0
+      ...(kept.texts.size === 0
         ? []
-        : [`Kept as you wrote them, to fix: ${[...kept.keys()].join(", ")}.`]),
+        : [
+            `Kept as you wrote them, at the line numbers named above, to fix: ${[...kept.texts.keys()].join(", ")}.`,
+          ]),
       ...(receipt.left.length === 0 ? [] : ["", ...receipt.left]),
     );
   } finally {
