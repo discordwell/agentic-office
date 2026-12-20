@@ -158,6 +158,7 @@ export function diffFolder(
   if (spaced) {
     const d = diffStyles(base, styles, restyled(out.result().changes));
     out.problems.splice(first, 0, ...d.problems);
+    out.notes.push(...(d.notes ?? []));
     for (const c of d.changes) out.change(out.key(c.at), c);
   }
   for (const [p, a] of out.pinned) places.pinned.set(p, a);

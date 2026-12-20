@@ -106,6 +106,8 @@ const OTHER_NOTES: {
     "the line became a row of a new table: its paragraph went into the cell that holds its words, a deletion here and an insertion there",
   read_only_restored: "the file is read only and was put back",
   last_kept: "the body's last paragraph stays, empty, since a document ends with one",
+  by_hand_kept:
+    'the "Set by hand:" line is ao\'s own list of the body\'s words formatted apart from their style, written anew by each save: an edit of it changes nothing, and a word\'s look goes on its body line',
   end_kept:
     "the ⟦end of the document⟧ line stays, since it is the page set-up of the last section and no block: leaving it out deletes nothing, and its [ ] changes the page",
   table_replaced:

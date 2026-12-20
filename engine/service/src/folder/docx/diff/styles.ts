@@ -3,7 +3,12 @@
 // style, named by a body paragraph of it; every paragraph of the style follows. The last line's file properties become
 // a set_properties, and its languages another. Any other change is refused and the file put back.
 import type { TextBlock } from "@agentic-office/contracts";
-import type { FolderBase, FolderChange, FolderProblem } from "@agentic-office/contracts/folder";
+import type {
+  FolderBase,
+  FolderChange,
+  FolderNote,
+  FolderProblem,
+} from "@agentic-office/contracts/folder";
 import {
   LANGUAGE_TAGS,
   type AnchorId,
@@ -222,6 +227,7 @@ const lookKey = (r: Row): string => JSON.stringify([r.spacing, r.face, r.ink]);
 export interface StylesDiff {
   readonly changes: readonly FormatChange[];
   readonly problems: readonly FolderProblem[];
+  readonly notes?: readonly FolderNote[];
 }
 
 /** The first paragraph of `style` no body change touches; null when every one is touched, undefined with none. */
@@ -294,7 +300,19 @@ export function diffStyles(
   const props = propertiesOutcome(was, text, texts[0]?.anchor);
   if (props !== null && "c" in props) changes.push(props);
   else if (props !== null) problems.push(props);
-  return { changes, problems: [...problems, ...otherLines(was, text)] };
+  return { changes, problems: [...problems, ...otherLines(was, text)], notes: byHandEdited(was, text) };
+}
+
+/** styles.md's line of the words set by hand, which ao writes from the body (render/styles.ts byHand). */
+const BY_HAND = "Set by hand:";
+
+/** A note where the agent changed or took out the "Set by hand:" line: ao's own, which the save writes anew. */
+function byHandEdited(was: string, now: string): FolderNote[] {
+  const at = (text: string): number => text.split("\n").findIndex((l) => l.startsWith(BY_HAND));
+  const line = (text: string, k: number): string | undefined => text.split("\n")[k];
+  const [a, b] = [at(was), at(now)];
+  if (a < 0 || line(was, a) === line(now, b)) return [];
+  return [{ note: "by_hand_kept", at: { file: STYLES_FILE, line: (b >= 0 ? b : a) + 1 } }];
 }
 
 const OTHER_LINE =
@@ -309,7 +327,7 @@ function otherLines(was: string, now: string): FolderProblem[] {
   const [a, b] = [was.split("\n"), now.split("\n")];
   const [ra, rb] = [rowLines(was), rowLines(now)];
   const skip = (l: string, k: number, rows: Set<number>): boolean =>
-    k === 0 || rows.has(k + 1) || l.trim() === "" || isPropertiesLine(l);
+    k === 0 || rows.has(k + 1) || l.trim() === "" || isPropertiesLine(l) || l.startsWith(BY_HAND);
   const other = (lines: string[], rows: Set<number>): string[] =>
     lines.flatMap((l, k) => (skip(l, k, rows) ? [] : [l]));
   const [oa, ob] = [other(a, ra), other(b, rb)];

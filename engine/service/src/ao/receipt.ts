@@ -162,6 +162,7 @@ const UNSAID = [
   "read_only_restored",
   "last_kept",
   "end_kept",
+  "by_hand_kept",
   "row_from_line",
   "label_dropped",
   "table_replaced",

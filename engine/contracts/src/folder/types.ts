@@ -323,6 +323,8 @@ export type FolderNote =
         | "last_kept"
         /** The ⟦end of the document⟧ line, left out, was put back: it is the last section's page set-up, no block. */
         | "end_kept"
+        /** styles.md's "Set by hand:" line, edited, is ao's own and is written anew from the body (render/styles.ts). */
+        | "by_hand_kept"
         | "table_replaced"
         | "table_look_unset"
         | "caption_kept"
