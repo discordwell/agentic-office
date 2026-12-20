@@ -28,9 +28,11 @@ import {
   type Said,
 } from "../verbs.ts";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
+import { putBack, textIn } from "../laid.ts";
 import { withScratchNote } from "../working.ts";
 import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
 import {
+  editedPages,
   folderText,
   laidStamps,
   layoutOf,
@@ -152,8 +154,37 @@ export async function pdfSave(
   close = false,
   limit: Limit = limitOf(env),
 ): Promise<Said> {
+  const pages = pagesPutBack(file);
   const s = withScratchNote(file, await saved(file, author, env, close, limit));
-  return close ? closedAfter(file, s) : s;
+  const all: Said =
+    pages.length === 0 ? s : { exit: s.exit === 2 ? 2 : 1, text: [s.text, ...pages].join("\n") };
+  return close ? closedAfter(file, all) : all;
+}
+
+/**
+ * Each page file the agent changed, put back as the page prints, with the line that says so: a page's file is read
+ * only, and a save that took no word of an edit to one says it rather than "nothing to save".
+ */
+function pagesPutBack(file: string): string[] {
+  const p = pathsOf(file);
+  const base = readBase(p);
+  if (base === null) return [];
+  return editedPages(p, base).map((path) => {
+    const laid = base.files[path] ?? "";
+    const now = textIn(p.folder, path);
+    const [was, is] = [laid.split("\n"), (now ?? "").split("\n")];
+    const differ = Array.from({ length: Math.max(was.length, is.length) }, (_, k) => k).filter(
+      (k) => was[k] !== is[k],
+    );
+    const more = differ.length - 1;
+    const at = now === null || differ[0] === undefined ? "" : ` line ${differ[0] + 1}`;
+    const what =
+      now === null
+        ? "the file, which was gone, is put back"
+        : `the file is put back as the page prints${more > 0 ? ` (${more} more of its lines differed)` : ""}`;
+    putBack(p.folder, path, laid);
+    return `${path}${at}: not written: a page's file is read only, as ao changes no printed text of a PDF, and ${what}. To correct what a page prints, change the document the PDF was made from and make the PDF again; to tell a reader of this PDF, write a note on the words in notes.md.`;
+  });
 }
 
 async function saved(
@@ -257,5 +288,8 @@ export function pdfClose(file: string, discard: boolean): Said {
   if (readHost(p) === null)
     return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
   const base = readBase(p);
-  return closedUnless(p, discard || base === null ? [] : unsavedOf(p, base));
+  return closedUnless(
+    p,
+    discard || base === null ? [] : [...unsavedOf(p, base), ...editedPages(p, base)],
+  );
 }

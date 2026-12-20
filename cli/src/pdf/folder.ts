@@ -150,6 +150,12 @@ export function writeLayout(
 export const unsavedOf = (p: Paths, base: PdfBase): string[] =>
   changedFiles(p.folder, base.files, (path) => (EDITABLE as readonly string[]).includes(path));
 
+/** The page files whose text is not the layout's: read only, so a save writes nothing of an edit to one. */
+export const editedPages = (p: Paths, base: PdfBase): string[] =>
+  Object.keys(base.files).filter(
+    (path) => path.startsWith("pages/") && textIn(p.folder, path) !== base.files[path],
+  );
+
 /** An editable file as the agent left it; the base's text when it is gone. */
 export const folderText = (p: Paths, base: PdfBase, path: (typeof EDITABLE)[number]): string =>
   textIn(p.folder, path) ?? base.files[path] ?? "";
