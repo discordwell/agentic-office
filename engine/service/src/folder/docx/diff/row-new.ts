@@ -12,7 +12,8 @@ import type { Collect } from "./collect.ts";
 import { rowLike } from "./like.ts";
 import type { RowLine } from "./line.ts";
 import { cellsOf, firstsOf, newCells, type MadePart } from "./new-cells.ts";
-import type { Entry } from "./seq.ts";
+import { rowComments } from "./row-comments.ts";
+import type { Entry, Seq } from "./seq.ts";
 
 /** A paragraph of the document a part names by its {anchor}: copied there. */
 export const textAt = (view: BaseView, id: AnchorId | null): AnchorId | null => {
@@ -35,7 +36,10 @@ export function rowAbove(view: BaseView, e: Entry | undefined): (k: number) => P
   };
 }
 
-/** One new row line of `table`, after its row `index - 1`, as a change; `above`: the row line above it. */
+/**
+ * One new row line of `table`, after its row `index - 1`, as a change; `above`: the row line above it; `seq`: its
+ * lines, whose comments under it ride on its insert (row-comments.ts).
+ */
 export function freshRow(
   view: BaseView,
   table: AnchorId,
@@ -45,6 +49,7 @@ export function freshRow(
   width: number,
   ctx: BlockContext,
   out: Collect,
+  seq?: Seq,
 ): void {
   const line = e.line as RowLine;
   const made = newCells(line, width, out, ctx.copies);
@@ -74,6 +79,8 @@ export function freshRow(
     },
     out.copied,
   );
+  const words = made.map((c) => c.map((part) => part.text));
+  if (seq !== undefined) formats.push(...rowComments(seq, e, words, ctx.expressible));
   out.change(out.key(line.at), {
     c: "rows",
     table,

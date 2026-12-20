@@ -10,7 +10,7 @@ import type { BlockContext } from "./block.ts";
 import type { CellPart, Collect } from "./collect.ts";
 import { lineText, rowText, type PartHead, type RowLine } from "./line.ts";
 import { problem, tableShape, type Refusal } from "./problems.ts";
-import type { Entry } from "./seq.ts";
+import type { Entry, Seq } from "./seq.ts";
 import { diffCell } from "./cells.ts";
 import type { PartRef } from "./cell-form.ts";
 import { cellsOf, newColumn, newPlace, type Place } from "./new-cells.ts";
@@ -292,6 +292,7 @@ export function diffTable(
   run: TableRun,
   ctx: BlockContext,
   out: Collect,
+  seq?: Seq,
 ): void {
   if (run.table === null) return;
   const base = rowsOf(view, group, run.table);
@@ -344,7 +345,7 @@ export function diffTable(
         ? 0
         : base.findIndex((b) => b.anchor === above.base?.anchor) + 1;
     const prior = run.rows[run.rows.indexOf(e) - 1];
-    freshRow(view, run.table, e, index, prior, width, ctx, out);
+    freshRow(view, run.table, e, index, prior, width, ctx, out, seq);
   }
   const looks = cellLooks(run.table, run.rows, base, held);
   if (looks === null) return;

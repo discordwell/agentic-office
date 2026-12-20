@@ -297,7 +297,7 @@ function rejectBesideEdit(
 }
 
 /** Whether a ↳ line stands under `line` and above `next`, the line after it. */
-const under = (a: LineAt, line: LineAt, next: LineAt | undefined): boolean =>
+export const under = (a: LineAt, line: LineAt, next: LineAt | undefined): boolean =>
   a.file === line.file &&
   a.line > line.line &&
   (next === undefined || next.file !== a.file || next.line > a.line);
