@@ -1,5 +1,6 @@
 // A printed note about a name in a plan's room stays in that room. Where the room has a place for it, it prints there;
-// where it has none, the note is refused with the room there is, never printed in the room beside it.
+// where it has none, the note is refused with the room there is, never printed in the room beside it. A note is broken
+// into lines at its spaces only: a word or code wider than the room leaves the note no room there.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -49,5 +50,16 @@ describe("a printed note about a name in a narrow room of a plan", () => {
     expect(readFileSync(join(`${file}.ao`, "notes.md"), "utf8")).toMatch(
       /printed on page 1 "Dovecote"/u,
     );
+  });
+
+  it("is never printed with a code wider than the room broken inside it", async () => {
+    const note = "Step 6b: Hang a 4-K:20-P:QQ gatepost by the shed.";
+    const { file, said } = await saved(note);
+    const n = printedNotes(file).find((p) => p.text === note);
+    if (n === undefined) expect(said).toMatch(/has no room/u);
+    else {
+      const lines = [...n.drawing.matchAll(/\(((?:\\.|[^\\)])*)\) Tj/gu)].map((m) => m[1] ?? "");
+      expect(lines.join(" ").split(" ")).toEqual(note.split(" "));
+    }
   });
 });

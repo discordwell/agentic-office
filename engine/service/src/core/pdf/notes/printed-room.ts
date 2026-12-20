@@ -15,6 +15,7 @@ import {
   layoutsIn,
   MOST_LINES,
   PRINT_PAD,
+  wide,
   type PrintedLayout,
 } from "./printed.ts";
 
@@ -132,11 +133,16 @@ export function roomsAround(page: PageModel, target: Rect, pageBox: Rect): Rect[
   return out;
 }
 
-/** The layouts of `text` at `size` for a room `width` points across: up to MOST_LINES, else up to ROOM_LINES. */
+/**
+ * The layouts of `text` at `size` for a room `width` points across: up to MOST_LINES, else up to ROOM_LINES; none where
+ * a word is wider than the room, which a wrap would break inside.
+ */
 function layoutsFor(font: DrawFont, text: string, size: number, width: number): PrintedLayout[] {
   const out = layoutsIn(font, text, size, width, "red");
   if (out.length > 0) return out;
-  const lines = balanced(font, text, size, width - 2 * PRINT_PAD);
+  const across = width - 2 * PRINT_PAD;
+  if (text.split(/\s+/u).some((w) => wide(font, w, size) > across)) return [];
+  const lines = balanced(font, text, size, across);
   const fits = lines.length > MOST_LINES && lines.length <= ROOM_LINES;
   const laid = fits ? laidOf(font, lines, size, "red") : null;
   return laid !== null && laid.w <= width ? [laid] : [];
