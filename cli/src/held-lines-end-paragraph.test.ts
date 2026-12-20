@@ -30,13 +30,9 @@ describe("lines a first save held back, written by the next", () => {
     rmSync(file);
     expect((await runAo(["new", file], {})).exit).toBe(0);
     // A line of a bracket alone reads as a style with no words, so it stands for the empty paragraph it replaces.
-    const typed = [
-      ...LINES.slice(0, 2),
-      "[to be added]",
-      LINES[3],
-      `[Bogus Look] ${LINES[4]}`,
-      LINES[5],
-    ];
+    const typed = LINES.map((l, k) =>
+      k === 2 ? "[to be added]" : k === 4 ? `[Bogus Look] ${l}` : l,
+    );
     editBody(file, (ls) => [...typed, ...ls.filter((l) => l.includes("⟦end of the document⟧"))]);
     const first = await runAo(["save", file], {});
     expect(first.text).toContain("Bogus Look");
