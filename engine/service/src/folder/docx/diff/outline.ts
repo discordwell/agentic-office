@@ -7,8 +7,9 @@
 // refuses a line whose number the saved file gives otherwise (session/readback.ts). With no such line, a run's lines
 // whose numbers go on from each other become one new multi-level list in the forms typed (SetList.outline). A plain
 // line takes part only in a run that holds a number of two parts, and an item line or a heading also in two or more
-// with a prefix ("C1", "Schedule 1"), so prose that starts with a figure stays prose; an item line whose number does
-// not go on is refused, naming the number that does, never a bullet.
+// with a prefix ("C1", "Schedule 1"), so prose that starts with a figure stays prose, as does a line whose number
+// follows a word no label is made of ("On 4 May"); an item line whose number does not go on is refused, naming the
+// number that does, never a bullet.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { clauseNumber } from "../../../core/styles/typed-numbers.ts";
@@ -50,6 +51,26 @@ export type Outlined = Map<string, { readonly level: number; readonly label: str
 
 /** A number at a text's start, before a space or a tab: a prefix, parts joined by dots, an end. */
 const LEAD = /^ *((?:[A-Za-z]+(?:\. ?| )?)?[1-9][0-9]{0,2}(?:\.[1-9][0-9]{0,2}){0,8}[.)]?)(?= |$)/u;
+
+/** The words, and their short forms, that documents number their parts by: "Schedule 1", "Art. 5", "Step 2". */
+const PART_WORDS = new Set(
+  (
+    "Article Art Section Sec Clause Cl Schedule Sch Part Pt Chapter Ch Appendix Annex Exhibit Attachment " +
+    "Paragraph Regulation Reg Recital Rule Step Stage Phase Item Question Task Lesson Unit Module"
+  ).split(" "),
+);
+
+/**
+ * Whether a typed number's prefix is a label's: none, letters on the number ("C1"), one letter and a dot ("A.1"), a
+ * word documents number their parts by, or a prefix the document's own lists use. Any other word and a space before
+ * a number starts a sentence ("On 4 May"), whose words stay its own.
+ */
+function labelPrefix(prefix: string, own: ReadonlySet<string>): boolean {
+  const word = /^([A-Za-z]+)(\. ?| )$/u.exec(prefix);
+  if (word === null || own.has(prefix)) return true;
+  const [, letters = "", sign = ""] = word;
+  return (letters.length === 1 && sign.startsWith(".")) || PART_WORDS.has(letters);
+}
 
 /** The clause number a line's words start with, and the words after it; null for none. */
 function leadOf(text: readonly InlineToken[]): Omit<Marked, "k"> | null {
@@ -296,6 +317,7 @@ export function outlined(line: BlockLine, level: number): BlockLine {
 export function readOutlines(seq: Seq, read: Outlined, out: Sink): void {
   if (seq.group !== "body") return;
   const taken = new Map<number, Numbered>();
+  const own = new Set(seq.entries.flatMap((e) => clauseOf(e)?.clause.prefix ?? []));
   let k = 0;
   while (k < seq.entries.length) {
     if (!isNew(seq.entries[k])) {
@@ -306,7 +328,7 @@ export function readOutlines(seq: Seq, read: Outlined, out: Sink): void {
     const marked: Marked[] = [];
     for (; isNew(seq.entries[k]); k++) {
       const lead = leadOf((seq.entries[k]?.line as BlockLine).text);
-      if (lead !== null) marked.push({ k, ...lead });
+      if (lead !== null && labelPrefix(lead.clause.prefix, own)) marked.push({ k, ...lead });
     }
     // Lines of one prefix in a row are one outline; another prefix starts the next.
     const groups: Marked[][] = [];
