@@ -110,14 +110,22 @@ export function fieldEntry(f: FieldLine, named = false): FieldEntry | null {
   const why = whyFixed(f);
   const l = f.label;
   const told = unsure(l) && l.alsoTooltip !== null && l.text !== null;
-  const name = l.text ?? f.fullName;
+  // A label the form prints with a colon at its end is named without it where a colon of the line's or the receipt's
+  // own follows it, so neither reads "::"; before its facts it stays as printed.
+  const printed = l.text ?? f.fullName;
+  const name = printed.replace(/(?<=\S)\s*:$/u, "");
   const notes = [
     ...labelNotes(f),
     ...(named && f.label.text !== null ? [`field "${ownName(f.fullName)}"`] : []),
   ];
-  const label = notes.length === 0 ? name : `${name} (${notes.join("; ")})`;
   const facts = [kindWords(f, kind), ...f.facts, ...(why === null ? [] : ["cannot be filled"])];
   const brackets = facts.filter((x) => x !== null);
+  const label =
+    notes.length > 0
+      ? `${name} (${notes.join("; ")})`
+      : brackets.length === 0
+        ? name
+        : printed;
   const prefix = `{${f.anchor}} ${label}${brackets.length === 0 ? "" : ` [${brackets.join(", ")}]`}:`;
   const value = valueOf(f, kind);
   const expect =
