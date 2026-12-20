@@ -206,5 +206,5 @@ it("names no width for a box a connector is joined to, whose width a save refuse
   const after = await rewritten(file, /\{[a-z0-9]+\} text box · x 0\.90 y 4\.00 w 4\.00 /u, (l) =>
     l.replace(" w 4.00 ", " w 6.00 "),
   );
-  expect(after.said).toMatch(/Not written: connector.* attached to/u);
+  expect(after.said).toMatch(/Not written: \{[a-z0-9]+\} is joined .*: write `w 4\.00 h [\d.]+` back on its line/u);
 });
