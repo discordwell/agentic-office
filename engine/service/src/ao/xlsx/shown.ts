@@ -1,7 +1,7 @@
 // The look words format.md shows that a save does not set alone: a line that states one its cells have already asks
 // for nothing; one that asks to change one is set `like` a cell of any sheet whose whole look is the line's, as a line
 // copied from another range asks; one some cells of its range lack is copied to them from a cell whose shown words are
-// the line's; and one no cell's look gives is told that no line can set it.
+// the line's, on a sheet the save adds too; and one no cell's look gives is told that no line can set it.
 import {
   columnLetters,
   formatA1,
@@ -109,15 +109,17 @@ export function shownLooks(model: WorkbookModel): ShownLooks {
   return {
     like: likeOf,
     copied(sheet, range, shown) {
+      // A sheet the save adds holds no cell yet: every cell of the range lacks the words, and another sheet's cell
+      // gives them.
       const s = sheetOf(sheet);
       const p = parseA1(range);
-      if (s === undefined || !p.ok) return null;
+      if (!p.ok) return null;
       const a = p.range;
       if ((a.bottom - a.top + 1) * (a.right - a.left + 1) > LOOKED) return null;
       const want = sorted(shown);
       const pick = (x: SheetModel, b: Area | null): CellModel | undefined =>
         cellsIn(x, b).find((c) => sorted(wordsOf(c).filter((w) => SHOWN_ONLY.test(w))) === want);
-      const own = pick(s, a) ?? pick(s, null);
+      const own = s === undefined ? undefined : (pick(s, a) ?? pick(s, null));
       const other =
         own === undefined
           ? model.sheets.find((x) => x !== s && pick(x, null) !== undefined)
@@ -128,7 +130,7 @@ export function shownLooks(model: WorkbookModel): ShownLooks {
       return {
         from: other === undefined ? ref : `${quoteSheet(other.name)}!${ref}`,
         words: wordsOf(at).filter((w) => !SHOWN_ONLY.test(w)),
-        to: lacking(s, a, shown).map((x) => formatA1(x, null)),
+        to: (s === undefined ? [a] : lacking(s, a, shown)).map((x) => formatA1(x, null)),
       };
     },
     every(sheet, range, word) {
