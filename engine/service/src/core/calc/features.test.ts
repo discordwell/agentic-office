@@ -43,10 +43,17 @@ describe("what a formula's text says about the engine", () => {
     ]);
   });
 
+  // A code of a date's parts alone, "yyyy" among them, is worked out as Excel shows it; a code with words in it is not.
   test("TEXT is risky with a custom format code or a code from a cell, and not with a built-in one", () => {
     expect(
-      factsOf(['TEXT(A1,"0.00")', 'TEXT(A1,"yyyy")', "TEXT(A1,A1)", 'TEXT(A1,"#,##0")']),
-    ).toEqual(["none", "text_custom_format", "text_custom_format", "none"]);
+      factsOf([
+        'TEXT(A1,"0.00")',
+        'TEXT(A1,"yyyy")',
+        "TEXT(A1,A1)",
+        'TEXT(A1,"#,##0")',
+        'TEXT(A1,"yyyy ""AD""")',
+      ]),
+    ).toEqual(["none", "none", "text_custom_format", "none", "text_custom_format"]);
   });
 
   test("a date before 1900-03-01, where Excel counts a 29 February that never was, is risky", () => {
