@@ -2,9 +2,15 @@
 // the agent wrote it, so the next save needs only the fixes. A line not saved goes before the next line of its file
 // that the save wrote, kept in place or made new, or at the file's end, which in body.md is above its last line,
 // ⟦end of the document⟧; a block whose line the agent changed and the save did not write leaves the rendering, since
-// the agent's line stands for it.
-import type { Applied } from "@agentic-office/contracts";
-import type { FolderChange, FolderFile } from "@agentic-office/contracts/folder";
+// the agent's line stands for it. The save numbers the comments anew, so a ↳ line put back names its thread by the
+// number the rendering gives it.
+import type { Applied, ProjectedComment } from "@agentic-office/contracts";
+import type {
+  FolderBase,
+  FolderBaseBlock,
+  FolderChange,
+  FolderFile,
+} from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { END_LINE, readContent } from "../docx/parse/line.ts";
 import { withText } from "./file.ts";
@@ -40,6 +46,44 @@ export function madeBlocks(
   });
   return out;
 }
+
+/** A block's threads, each by its first comment, in order. */
+const threads = (b: FolderBaseBlock | undefined): ProjectedComment[] =>
+  b !== undefined && "comments" in b.block
+    ? b.block.comments.filter((c) => c.replyTo === null)
+    : [];
+
+const numberOf = (key: string): string => key.replace(/^cmt:/u, "");
+
+/**
+ * Each thread's number before a save by its number after, for the threads the save kept: those of the same block
+ * with the same author, quote and words, in order.
+ */
+export function renumbered(before: FolderBase, after: FolderBase): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [anchor, was] of before.blocks) {
+    const left = threads(after.blocks.get(anchor));
+    for (const c of threads(was)) {
+      const k = left.findIndex(
+        (x) => x.author === c.author && x.quote === c.quote && x.text === c.text,
+      );
+      const [now] = k < 0 ? [] : left.splice(k, 1);
+      if (now !== undefined) out.set(numberOf(c.key), numberOf(now.key));
+    }
+  }
+  return out;
+}
+
+/** A group's ↳ lines with each thread number in `numbers` given its new number. */
+const renamed = (g: Group, numbers: ReadonlyMap<string, string>): Group => ({
+  ...g,
+  attach: g.attach.map((l) =>
+    l.replace(/^(\s*↳ [a-z]+ #)(\d+)(?= |:)/u, (all, head: string, n: string) => {
+      const now = numbers.get(n);
+      return now === undefined ? all : `${head}${now}`;
+    }),
+  ),
+});
 
 /**
  * The agent's groups the save did not write, each with the line it goes before: the next one the rendering draws,
@@ -78,7 +122,7 @@ function isEnd(g: Group): boolean {
 /**
  * `rendered`: the draft's folder after the save. `agent`: each file as the agent left it. `lines`: the agent's lines
  * the save did not write, as "file:line". `held`: the blocks those lines stand for, which leave the rendering.
- * `made`: the block each saved new line made (madeBlocks).
+ * `made`: the block each saved new line made (madeBlocks). `numbers`: each thread's new number (renumbered).
  */
 export function keepUnsaved(
   rendered: readonly FolderFile[],
@@ -86,13 +130,17 @@ export function keepUnsaved(
   lines: ReadonlySet<string>,
   held: ReadonlySet<AnchorId>,
   made: ReadonlyMap<string, AnchorId> = new Map(),
+  numbers: ReadonlyMap<string, string> = new Map(),
 ): FolderFile[] {
   return rendered.map((f) => {
     const mine = agent.get(f.path);
     if (!f.editable || mine === undefined) return f;
     const groups = groupsOf(f.text);
     const drawn = new Set(groups.flatMap((g) => (g.anchor === null ? [] : [g.anchor])));
-    const unsaved = unsavedOf(mine, f.path, lines, held, drawn, made);
+    const unsaved = unsavedOf(mine, f.path, lines, held, drawn, made).map((p) => ({
+      ...p,
+      group: renamed(p.group, numbers),
+    }));
     if (unsaved.length === 0 && !groups.some((g) => g.anchor !== null && held.has(g.anchor)))
       return f;
     const out: Group[] = [];

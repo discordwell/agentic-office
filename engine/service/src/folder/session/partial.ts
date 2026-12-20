@@ -17,7 +17,7 @@ import type { SaveFacts } from "../results/index.ts";
 import type { AppliedDoc } from "./apply.ts";
 import { keptStyles, STYLES_FILE } from "../docx/diff/index.ts";
 import { withText } from "./file.ts";
-import { keepUnsaved, madeBlocks } from "./keep.ts";
+import { keepUnsaved, madeBlocks, renumbered } from "./keep.ts";
 import { keyOf } from "./key.ts";
 import { leftPointing } from "./pointing.ts";
 import type { ReadDoc } from "./read.ts";
@@ -139,6 +139,7 @@ export async function partialLanded(
             part.lines[i] ?? new Set(),
             part.anchors[i] ?? new Set(),
             madeBlocks(w.read.changes, w.plan.byChange, w.applied.receipts),
+            renumbered(w.before, w.rendered.base),
           ).map((f) => stylesKept(f, d.agent, part.lines[i] ?? new Set()));
     return { d, w, files, kept: part.kept[i] ?? [], problems: part.problems[i] ?? [] };
   });
