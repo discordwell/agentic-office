@@ -22,10 +22,14 @@ export function blockAbove(c: Ctx, row: number): Block | undefined {
   return c.base.blocks.find((b) => b.bottom === last);
 }
 
-/** The column a row line of the file at `row` starts at: its row's line's in the layout, else its block's left one. */
+/**
+ * The column a row line of the file at `row` starts at: its row's line's in the layout, else its block's left one, else
+ * the one the heading over its line names, else that of the block right above it.
+ */
 export function lineLeft(c: Ctx, row: number): number {
   const e = c.base.entries.get(rowKey(row));
-  return e?.kind === "row" ? e.left : (blockOf(c.base.blocks, row) ?? blockAbove(c, row))?.left ?? 1;
+  if (e?.kind === "row") return e.left;
+  return blockOf(c.base.blocks, row)?.left ?? c.under.get(row) ?? blockAbove(c, row)?.left ?? 1;
 }
 
 /** Whether a row line of the file reaches the cell: a cell line of it the file no longer holds is that line's now. */

@@ -231,10 +231,24 @@ export const parseSheet = (text: string): Parsed[] =>
 /** A block's heading, `## A9:C13: a row a line …`, its area first. */
 const HEADING = /^## ([A-Z]+\d+:[A-Z]+\d+): a row a line\b/u;
 
+/** The area a line names when it is a block's heading. */
+function headingArea(p: Parsed): Area | null {
+  const span = p.kind === "fact" ? HEADING.exec(p.text)?.[1] : undefined;
+  const area = span === undefined ? null : parseA1(span);
+  return area?.ok === true ? area.range : null;
+}
+
 /** The areas of the block headings among the lines. */
 export const headings = (parsed: readonly Parsed[]): Area[] =>
-  parsed.flatMap((p) => {
-    const span = p.kind === "fact" ? HEADING.exec(p.text)?.[1] : undefined;
-    const area = span === undefined ? null : parseA1(span);
-    return area?.ok === true ? [area.range] : [];
-  });
+  parsed.flatMap((p) => headingArea(p) ?? []);
+
+/** Each row line's row, with the left column of the nearest block heading above its line; a row's first line counts. */
+export function headedLefts(parsed: readonly Parsed[]): Map<number, number> {
+  const out = new Map<number, number>();
+  let left: number | null = null;
+  for (const p of parsed) {
+    left = headingArea(p)?.left ?? left;
+    if (p.kind === "row" && left !== null && !out.has(p.row)) out.set(p.row, left);
+  }
+  return out;
+}

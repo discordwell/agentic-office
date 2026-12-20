@@ -33,6 +33,8 @@ export interface Ctx {
   readonly inserts: readonly RowInsert[];
   /** The areas of the `## … a row a line` headings the file holds. */
   readonly headed: readonly Area[];
+  /** The left column of the heading each row line of the file stands under, by its row. */
+  readonly under: ReadonlyMap<number, number>;
 }
 
 /** A cell's text as a save compares it: text kept as text with ' keeps its end spaces. */
