@@ -118,7 +118,8 @@ export function notes(set: PieceSet, p: Piece): boolean {
  * whose item may hang left of the text column ("c Qualified..." over "married filing jointly), enter..."), with the
  * item number set in its own column before the first line. A line with a blank inside its sentence is still the
  * label's. `hang`: false for a button, whose words before it are the end of its item's text ("Check if a list of
- * designees is attached"), not the item's name.
+ * designees is attached"), not the item's name. With no item at the top, the lines above the last that ends a sentence
+ * are a paragraph of their own.
  */
 export function wrapAbove(set: PieceSet, from: Piece, hang: boolean): Piece[] {
   const out: Piece[] = [];
@@ -147,7 +148,13 @@ export function wrapAbove(set: PieceSet, from: Piece, hang: boolean): Piece[] {
   }
   const top = out[0] ?? from;
   const item = !hang || ITEM.test(top.text) ? null : itemBefore(set, top);
-  return item === null ? out : [item, ...out];
+  if (item !== null || ITEM.test(top.text)) return item === null ? out : [item, ...out];
+  // A line that ends a sentence before one that opens with a capital ends an instruction set over a labelled box.
+  const lines = [...out, from];
+  const ends = lines.findLastIndex(
+    (p, i) => /[.!?]$/u.test(p.text) && /^\p{Lu}/u.test(lines[i + 1]?.text ?? ""),
+  );
+  return out.slice(ends + 1);
 }
 
 /** An item number set on a piece's line just before it, in its own column. */
