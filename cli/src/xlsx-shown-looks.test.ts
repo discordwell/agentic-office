@@ -97,7 +97,7 @@ describe("a look line's shown words", () => {
     );
     expect(s.exit).toBe(1);
     expect(s.text).toMatch(
-      /^- format\.md line \d+: bold · size 14 · font Arial, set as A1's whole look$/mu,
+      /^- format\.md line \d+: bold · size 14 · font Arial, set as A1's look, each cell's number format kept$/mu,
     );
     expect(s.text).toMatch(/^- format\.md line \d+: B9: .*"size 9".*no line does/mu);
   });
@@ -111,7 +111,7 @@ describe("a look line's shown words", () => {
     );
     expect(s.exit).toBe(0);
     expect(s.text).toMatch(
-      /^- format\.md line \d+: bold · size 14 · font Arial, set as Costs!A1's whole look$/mu,
+      /^- format\.md line \d+: bold · size 14 · font Arial, set as Costs!A1's look, each cell's number format kept$/mu,
     );
     const format = join(`${s.file}.ao`, "format.md");
     expect(readFileSync(format, "utf8").split("## Plain\n")[1]).toMatch(
