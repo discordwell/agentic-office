@@ -1,5 +1,6 @@
-// Tables on a page: a grid of rule line paths, or text in aligned columns over three rows or more. Each table is one
-// block, found before columns are cut so its cells never become columns of their own (inferred rules).
+// Tables on a page: a grid of rule line paths over two rows or more, or text in aligned columns over three rows or more,
+// as two rows of text alone align by chance. Each table is one block, found before columns are cut so its cells never
+// become columns of their own (inferred rules).
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import type { LineInfo } from "./lines.ts";
@@ -9,6 +10,8 @@ type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
 const THIN = 2.5;
 const ALIGN = 2.5;
 const MIN_ROWS = 3;
+/** A head row and one row under it, ruled as a grid, are a table. */
+const MIN_RULED_ROWS = 2;
 
 interface RuleLine {
   readonly horizontal: boolean;
@@ -69,7 +72,7 @@ function joined(rs: readonly RuleLine[]): RuleLine[] {
   return out;
 }
 
-/** Grids of rule lines: three rows or more between horizontal rule lines, crossed by two vertical rule lines or more. */
+/** Grids of rule lines: two rows or more between horizontal rule lines, crossed by two vertical rule lines or more. */
 function ruledGrids(rs: readonly RuleLine[]): Rect[] {
   const hs = rs.filter((r) => r.horizontal);
   const vs = rs.filter((r) => !r.horizontal);
@@ -95,7 +98,7 @@ function ruledGrids(rs: readonly RuleLine[]): Rect[] {
         )
         .map((h) => h.at),
     );
-    if (distinct(crossing.map((w) => w.at)).length >= 2 && rows.length >= MIN_ROWS + 1) {
+    if (distinct(crossing.map((w) => w.at)).length >= 2 && rows.length >= MIN_RULED_ROWS + 1) {
       crossing.forEach((w) => used.add(w));
       grids.push({ x0, top, x1, bottom });
     }
