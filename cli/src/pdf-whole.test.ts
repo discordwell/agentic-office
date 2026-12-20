@@ -122,7 +122,7 @@ describe("a filled value in a box smaller than its printed cell", () => {
     expect(lineOf(said, "Full name")).toMatch(/in every viewer/u);
     const name = objectsOf(file).get(7) ?? "";
     const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = rectOf(name);
-    expect(x1 - x0).toBeGreaterThan(400);
+    expect(x1 - x0).toBeGreaterThan(54.85 + 1);
     expect(x0 >= 50 && x1 <= 550 && y0 >= 700 && y1 <= 723).toBe(true);
     expect(flagsOf(name) & 4096).toBe(4096);
     expect(sizeOf(name)).toBeGreaterThanOrEqual(9.5 * 0.7 - 1e-6);

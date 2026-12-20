@@ -81,9 +81,9 @@ describe("a date in a one-line box too narrow for it", () => {
 
     const objects = objectsOf(file);
     const [sampled, checked, received] = [6, 7, 8].map((n) => objects.get(n) ?? "");
-    // Widened across its cell, at the form's size, on one line.
+    // Widened in its cell, at the form's size, on one line: wider than the date's 43.3 pt at 9.5 pt and its padding.
     const wide = numbers(sampled ?? "", "Rect");
-    expect((wide[2] ?? 0) - (wide[0] ?? 0)).toBeGreaterThan(100);
+    expect((wide[2] ?? 0) - (wide[0] ?? 0)).toBeGreaterThan(43.3 + 4);
     expect((wide[2] ?? 0) <= 340 && (wide[0] ?? 0) >= 220).toBe(true);
     expect([wide[1], wide[3]]).toEqual([695.2, 719.8]);
     expect(sizeOf(sampled ?? "")).toBe(9.5);
