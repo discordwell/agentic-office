@@ -62,6 +62,14 @@ const TIME_CODES: ReadonlySet<string> = new Set([
 ]);
 export const timeCode = (code: string): boolean => TIME_CODES.has(code.toLowerCase());
 
+/**
+ * A code of a date's parts alone: d to dddd, m to mmmm (a month, as no hour or second stands beside it), yy or yyyy,
+ * between spaces, slashes, dashes, points or commas. IronCalc 0.9.1 shows each as Excel does from 1900-03-01 on; a
+ * literal serial before it is told apart where its call is read (features.ts).
+ */
+const DATE_CODE = /^(?:(?:d{1,4}(?!d)|m{1,4}(?!m)|y{4}(?!y)|y{2}(?!y))[ /.,-]*)+$/iu;
+export const dateCode = (code: string): boolean => DATE_CODE.test(code);
+
 /** Whether TEXT stores a value for this code: Excel's own digit codes, alone or dressed. */
 export const workedOut = (code: string): boolean =>
   digitPlaces(code) !== null || dressedCode(code) !== null;

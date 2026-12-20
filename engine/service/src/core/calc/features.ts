@@ -14,7 +14,7 @@ import {
 } from "../formula/index.ts";
 import { formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
 import { rangeAsOne, rangeFromIf, type Wide } from "./array-args.ts";
-import { workedOut } from "./text-round.ts";
+import { dateCode, workedOut } from "./text-round.ts";
 
 export interface FormulaFacts {
   readonly external: boolean;
@@ -156,8 +156,16 @@ function textFormat(t: Tokens, range: readonly [number, number] | undefined): st
   if (kind(t, i) !== "string") return "TEXT with a custom format code";
   const code = text(t, i).slice(1, -1).replaceAll('""', '"');
   const lc = code.toLowerCase();
-  if ((BUILTIN_CODES.has(lc) && !UNTIMED.has(lc)) || workedOut(code)) return null;
+  if ((BUILTIN_CODES.has(lc) && !UNTIMED.has(lc)) || workedOut(code) || dateCode(code)) return null;
+  if (dateLike(code))
+    return `TEXT with the date code "${code}", which ao does not work out: write the date's parts alone, d to dddd, m to mmmm and yy or yyyy, between spaces, slashes, dashes, points or commas, as "d mmmm yyyy", "dd/mm/yyyy" or "mmm yy"`;
   return `TEXT with the format code "${code}", which ao does not work out: write a code of zeros, as "00", "0.00" or "0%", or of #,##0, as "#,##0.00", alone or with words or a currency sign around it, as "$#,##0.00", or DOLLAR(value, 2)`;
+}
+
+/** A code that shows a date: a day or a year, or a month with no hour or second, outside its quoted words. */
+function dateLike(code: string): boolean {
+  const bare = code.replace(/"[^"]*"|\\.|\[[^\]]*\]/gu, "");
+  return /[dy]/iu.test(bare) || (/m/iu.test(bare) && !/[hs]/iu.test(bare));
 }
 
 function earlySerial(t: Tokens, range: readonly [number, number] | undefined): boolean {
