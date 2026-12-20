@@ -58,6 +58,14 @@ export async function drawPages(
   return { paths, late: asked.filter((n) => n <= pageCount && !done.has(n)) };
 }
 
+/** The pages asked for, as a head line names them: "Page 2", "Pages 1 and 3", "Pages 1, 3 and 4". */
+function listed(asked: readonly number[]): string {
+  const last = asked.at(-1) ?? 0;
+  return asked.length === 1
+    ? `Page ${last}`
+    : `Pages ${asked.slice(0, -1).join(", ")} and ${last}`;
+}
+
 export async function pdfLook(
   file: string,
   out: string | null,
@@ -88,12 +96,23 @@ export async function pdfLook(
     const lines = x.pages
       .filter((pg) => shown.has(pg.page))
       .map((pg) => `page ${pg.page}: ${firstWords(pg.firstLine)}`);
-    const head = `${count} pages of ${p.name}, each form field outlined with its anchor of fields.md:`;
+    const all = `${count} ${count === 1 ? "page" : "pages"} of ${p.name}`;
+    const head =
+      asked === undefined
+        ? `${all}, each form field outlined with its anchor of fields.md:`
+        : asked.length === 0
+          ? `No page drawn of the ${all}:`
+          : `${listed(asked)} of the ${all}, each form field outlined with its anchor of fields.md:`;
+    const lacking = (pages ?? []).filter((n) => n > count);
+    const none =
+      lacking.length === 0
+        ? []
+        : [`No page ${lacking.join(", ")}: ${p.name} has ${count} ${count === 1 ? "page" : "pages"}.`];
     const late = drawn.late.length === 0 ? [] : [undrawn("page", drawn.late, p.file)];
     const where = drawnIn(dir, passing && out === null);
     return {
       exit: drawn.late.length === 0 ? 0 : 1,
-      text: [head, ...drawn.paths, ...lines, ...late, where].join("\n"),
+      text: [head, ...drawn.paths, ...lines, ...none, ...late, where].join("\n"),
       drawn: { paths: drawn.paths, read: "" },
     };
   } finally {
