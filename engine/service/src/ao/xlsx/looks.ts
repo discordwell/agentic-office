@@ -40,9 +40,9 @@ export const PLAIN = "plain";
 
 export const HEAD: readonly string[] = [
   "# The look of each sheet's cells, a range a line. Change a line's words, or add a line, to give a range a look:",
-  "# number <format code> · bold · italic · color RRGGBB · fill RRGGBB · align left|center|right · wrap, plain (none of them, under a whole column's or row's look), or like B5 (B5's whole look; like Sheet2!B5 for another sheet's cell).",
+  "# number <format code> · bold · italic · color RRGGBB · fill RRGGBB · align left|center|right · wrap, plain (none of them, under a whole column's or row's look), or like B5 (B5's look, and its number format if it has one; like Sheet2!B5 for another sheet's cell).",
   "# `widths: A 24 · B:D 12 · E fit` sets columns' widths in characters, or fits them to their cells; `table` (or `table Name`) makes the range an Excel table.",
-  "# border, underlined, struck through, size, font and indent are shown, and a save sets them only with a cell's whole look, through `like`.",
+  "# border, underlined, struck through, size, font and indent are copied from a cell that has them: a line that adds one changes nothing else of its cells.",
   "# `conditional Q2:Q412: …` and `validation B2:B40: …` are rules: change the range to move one, add ranges to grow it, remove its line to remove it; change a list's choices, or the range in its `(from …)`, to change what it offers. A save makes no new rule.",
 ];
 
