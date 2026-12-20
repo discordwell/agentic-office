@@ -17,6 +17,7 @@ import { endedCall } from "./ended.ts";
 import { settled } from "./limit.ts";
 import { aoLook, WHOLE } from "./look.ts";
 import { endConversions } from "@agentic-office/host/soffice";
+import { documentOf } from "@agentic-office/host/state";
 import { pdfLook } from "./pdf/look.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
@@ -210,14 +211,16 @@ export function aoServer(env: NodeJS.ProcessEnv): AoServer {
   ): Promise<McpAnswer> => {
     if (name === "find") return findIn(args);
     if (name === "new") return newFile(args, env);
-    const path = typeof args["path"] === "string" ? args["path"] : null;
-    if (path === null || path === "") return verbCall(name, args);
+    const given = typeof args["path"] === "string" ? args["path"] : null;
+    if (given === null || given === "") return verbCall(name, args);
+    // A document's folder, `<file>.ao`, given as the path stands for its document.
+    const path = documentOf(given);
     const box: { answer?: McpAnswer } = {};
     const s = await withStore(
       name,
       path,
       async () => {
-        box.answer = await verbCall(name, args);
+        box.answer = await verbCall(name, { ...args, path });
         return { exit: box.answer.isError ? 2 : 0, text: box.answer.text };
       },
       env,

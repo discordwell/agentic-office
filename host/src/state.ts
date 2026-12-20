@@ -1,7 +1,7 @@
 // Where ao keeps a document's folder and its hidden state: the folder `<file>.ao/` beside the file, and
 // `<file>.ao/.state/` for what the session's doors hold between commands. Every state file is written to a
 // temporary name beside it and renamed, so a reader or a kill sees the old file or the new one.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { FileIdSchema, VersionIdSchema } from "@agentic-office/contracts";
 import type { Layout } from "@agentic-office/service/folder";
@@ -23,6 +23,17 @@ export interface Paths {
   readonly versions: string;
   readonly host: string;
   readonly sidecar: string;
+}
+
+/**
+ * The document a path names: the path itself, or, where it names a document's folder, `<file>.ao`, the file the folder
+ * stands for, so a command given the folder works on its document.
+ */
+export function documentOf(path: string): string {
+  const bare = path.replace(/[\\/]+$/u, "");
+  return bare.endsWith(".ao") && statSync(bare, { throwIfNoEntry: false })?.isDirectory() === true
+    ? bare.slice(0, -3)
+    : path;
 }
 
 export function pathsOf(file: string): Paths {

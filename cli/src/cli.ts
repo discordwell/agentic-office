@@ -26,7 +26,7 @@ import { aoNew } from "./new.ts";
 import { aoPending } from "./pending.ts";
 import { savedWhole } from "./save-whole.ts";
 import { noteSession, sessionId } from "./sessions.ts";
-import { pathsOf } from "@agentic-office/host/state";
+import { documentOf, pathsOf } from "@agentic-office/host/state";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
 import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
@@ -106,7 +106,8 @@ export async function runAo(
   } catch {
     return usage;
   }
-  const [verb, file, ...rest] = parsed.positionals;
+  const [verb, named, ...rest] = parsed.positionals;
+  const file = named === undefined ? undefined : documentOf(named);
   const takes = verb !== undefined && Object.hasOwn(TAKES, verb) ? TAKES[verb] : undefined;
   const given = Object.keys(parsed.values);
   // A call for help is answered, not refused: --help beside any verb too.
