@@ -167,6 +167,34 @@ function rewordedEdit(r: RuleLine, b: RuleLine, edits: SheetEdit[]): string | nu
 }
 
 /**
+ * Rules with the same words: each keeps the line naming its own cells. A line naming cells none of them has is one
+ * of them moved, so a rule that lost its line takes it; a rule left with no line goes; a line more than the rules
+ * there are grows the first rule that stays.
+ */
+function twinEdits(twins: readonly RuleLine[], lines: readonly RuleLine[], edits: SheetEdit[]): void {
+  const lost = twins.filter((b) => !lines.some((l) => same(l.areas, b.areas)));
+  const free = lines.filter((l) => !twins.some((b) => same(l.areas, b.areas)));
+  const more = free.slice(lost.length);
+  const grown = twins.find((b) => !lost.slice(free.length).includes(b));
+  for (const b of twins) {
+    const at = lost.indexOf(b);
+    const own = at < 0 ? undefined : free[at];
+    if (at >= 0 && own === undefined) edits.push(moveEdit(b, [], []));
+    else if (own !== undefined || (b === grown && more.length > 0)) {
+      const taken = [...(own === undefined ? [] : [own]), ...(b === grown ? more : [])];
+      const to = [...(own === undefined ? b.areas : []), ...taken.flatMap((l) => l.areas)];
+      edits.push(
+        moveEdit(
+          b,
+          to,
+          taken.map((l) => l.line),
+        ),
+      );
+    }
+  }
+}
+
+/**
  * Each rule whose lines now cover other cells, as a move to the cells they name together; one whose words no line
  * holds is removed; a list's line with other choices on the list's cells gives it those. A list's line whose words no
  * rule of the sheet has makes a new list; any other such line is a problem: a save makes no other new rule.
@@ -192,8 +220,8 @@ export function ruleEdits(
     );
     if (lines.length === 0 && stray !== undefined) reworded.set(stray, b);
     else if (twin) {
-      // Two rules with the same words: each keeps the line naming its own cells; one that lost its line goes.
-      if (!lines.some((l) => same(l.areas, b.areas))) edits.push(moveEdit(b, [], []));
+      const twins = base.filter((x) => keyOf(x) === keyOf(b));
+      if (twins[0] === b) twinEdits(twins, lines, edits);
     } else {
       const to = lines
         .flatMap((l) => l.areas)
