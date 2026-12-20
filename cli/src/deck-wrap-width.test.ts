@@ -1,7 +1,8 @@
 // A cell or line a save makes take two lines where its siblings take one is named with the width that shows it on one
 // line, a table's widths or a box's w, and the ⚑ says the wrap may stay: it never asks for the words to be cut, and the
 // receipt's last line does not call it still to answer. Where a table or box so wide would reach the slide's edge, the
-// ⚑ says that instead of a width. A box a connector is joined to, which a save does not size, is offered no width.
+// ⚑ says that instead of a width. A box a connector is joined to, which a save does not size, is offered no width. A
+// width is offered only where it clears the piece beside it; where that piece is in the way, shorter words are.
 import { readFileSync, writeFileSync } from "node:fs";
 import { box, writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
@@ -207,4 +208,46 @@ it("names no width for a box a connector is joined to, whose width a save refuse
     l.replace(" w 4.00 ", " w 6.00 "),
   );
   expect(after.said).toMatch(/Not written: \{[a-z0-9]+\} is joined .*: write `w 4\.00 h [\d.]+` back on its line/u);
+});
+
+/** A text box of one short line, `x` inches from the left, beside the kit box. */
+const locker = (x: number): GPiece => ({
+  kind: "shape",
+  name: "Locker 6",
+  textBox: true,
+  box: box(x, 4.2, 2.4, 1),
+  body: { paras: [{ runs: [{ text: "Dry store", size: 18 }] }] },
+});
+
+it("offers no w that runs into the piece beside the box, and says shorter words show it on one line", async () => {
+  const file = written("Vintrel locker.pptx", sailings(0.9, 9, [locker(5.1)]));
+  await ao("open", file);
+  const { said } = await rewritten(file, /\} Flask$/u, (l) => l.replace(/Flask$/u, LONG_LINE));
+  const flag = flagOf(said, LONG_LINE);
+  expect({
+    beside: flag.endsWith(
+      "every other line in its box takes one: a box wide enough for one line runs into the piece beside it: " +
+        "shorter words show it on one line, or it may stay as it is",
+    ),
+    width: /\bw \d/u.test(flag),
+    toAnswer: lastLine(said).includes("still to answer"),
+  }).toEqual({ beside: true, width: false, toAnswer: false });
+});
+
+it("names a w that stops short of the piece beside the box, and writing it overlaps nothing", async () => {
+  const file = written("Vintrel far locker.pptx", sailings(0.9, 9, [locker(10.4)]));
+  await ao("open", file);
+  const { said } = await rewritten(file, /\} Flask$/u, (l) => l.replace(/Flask$/u, LONG_LINE));
+  const named = /takes one: w (\d+\.\d\d) shows it on one line, or it may stay as it is$/u.exec(
+    flagOf(said, LONG_LINE),
+  );
+  const w = Number(named?.[1]);
+  expect(0.9 + w).toBeLessThanOrEqual(10.4);
+  const after = await rewritten(file, /\{[a-z0-9]+\} text box · x 0\.90 y 4\.00 w 4\.00 /u, (l) =>
+    l.replace(" w 4.00 ", ` w ${w.toFixed(2)} `),
+  );
+  expect([after.said, after.now].map((t) => /overlapping|every other line in its box/u.test(t))).toEqual([
+    false,
+    false,
+  ]);
 });

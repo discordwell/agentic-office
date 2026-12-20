@@ -78,6 +78,8 @@ export function unitSplit(c: Laid, i: number, text: string, old: readonly number
     ? `write ${n}⍽${u} in its words: the no-break space keeps them on one line`
     : typeof one === "number"
       ? `w ${((p.box.w + one - body.box.w) / IN).toFixed(2)} keeps them on one line`
-      : "a wider box or smaller text keeps them on one line";
+      : one === "beside"
+        ? "smaller text keeps them on one line, as a wider box runs into the piece beside it"
+        : "a wider box or smaller text keeps them on one line";
   return `⚑ "${oneLine(text)}" breaks "${n}" from its unit "${u}" onto the next line: ${answer}`;
 }
