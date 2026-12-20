@@ -1,6 +1,7 @@
 // The faults a reply must answer: each ⚑ overflow, words over or under another piece (the engine's overlap, a drawing's
-// ink, a piece in front, a line more), words or ink past a slide's edge, a table past its place and a placeholder's text
-// set under its body's size, by a key that stays while the fault does, with its size in inches where it has one.
+// ink, a piece in front, a line more), words or ink past a slide's edge, a table past its place, an empty placeholder and
+// a placeholder's text set under its body's size, by a key that stays while the fault does, with its size in inches
+// where it has one.
 // ao open keeps the file's own; each save's receipt ends with those new since then that the file still has, on every
 // slide, and each it had that is now worse. Every slide is listed, since an earlier save may have left a fault on a
 // slide this one did not change.
@@ -22,6 +23,8 @@ const OVERFLOW = /^ *⚑ (?:overflows by (\d+\.\d\d) in|may overflow(?: by (\d+\
 const PAST = /(\d+\.\d\d) in past the (?:left|top|right|bottom) edge/gu;
 /** A table whose foot runs past its placeholder's or the slide's. */
 const PAST_PLACE = /^ *⚑ its foot runs (\d+\.\d\d) in past /u;
+/** A placeholder that holds nothing, which a viewer sees as a gap or, in an editor, as its prompt. */
+const EMPTY = /^ *⚑ empty placeholder\b/u;
 
 /** A piece line's words or ink drawn past an edge (drawn.ts): of a picture with its ink named, the ink's alone. */
 function pastOf(
@@ -49,9 +52,9 @@ function underBody(line: string): { readonly set: number; readonly body: number 
 }
 
 /**
- * A slide file's ⚑ overflows, its pieces' words or ink past an edge, and a placeholder whose body text is set by hand
- * under its body's size: fewer words keep that size, as they keep words in their box (a table's text has a class of
- * its own, not a body's).
+ * A slide file's ⚑ overflows and empty placeholders, its pieces' words or ink past an edge, and a placeholder whose body
+ * text is set by hand under its body's size: fewer words keep that size, as they keep words in their box (a table's
+ * text has a class of its own, not a body's).
  */
 function ownOf(text: string): Found[] {
   const out: Found[] = [];
@@ -79,6 +82,14 @@ function ownOf(text: string): Found[] {
         });
       continue;
     }
+    if (EMPTY.test(l) && piece !== null)
+      out.push({
+        piece: piece.head,
+        key: `${piece.anchor}>empty placeholder`,
+        text: l.trim(),
+        line: i + 1,
+        size: null,
+      });
     const placed = PAST_PLACE.exec(l);
     if (placed !== null && piece !== null)
       out.push({
