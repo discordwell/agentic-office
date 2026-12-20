@@ -269,7 +269,9 @@ export function notesDiff(
         e.ink === undefined
           ? ""
           : ", but for an ink after its kind (red, blue, green, purple, orange)";
-      problem(k, `{${anchor}}`, `the words before its text changed: keep \`${e.prefix}\`${ink}`);
+      // A note keeps its place: one moved is a new line, its old line deleted, which the last words say.
+      const move = e.mine ? "; to move it, delete its line and write a new note at the other words" : "";
+      problem(k, `{${anchor}}`, `the words before its text changed: keep \`${e.prefix}\`${ink}${move}`);
       continue;
     }
     const now = re?.text ?? line.slice(e.prefix.length).trim();
