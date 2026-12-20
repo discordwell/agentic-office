@@ -15,6 +15,28 @@ import { plural } from "@agentic-office/contracts/view";
 /** Where an anchor's line is in the folder now, for a problem the save could not place on a line. */
 export type LineOfAnchor = (anchor: string) => LineAt | null;
 
+type Partial = Extract<SaveReport, { outcome: "partial" }>;
+
+/**
+ * A partial save's refused lines apart: those its folder holds as the agent wrote them, and those it holds moved onto
+ * their style's line (report.ts MovedLine), each with the agent's words, which never read as left as written.
+ */
+export function movedApart(r: Partial): {
+  readonly left: FolderProblem[];
+  readonly moved: { readonly problems: FolderProblem[]; readonly wrote: string }[];
+} {
+  const on = (p: FolderProblem, at: LineAt): boolean =>
+    p.at !== null && p.at.file === at.file && p.at.line === at.line;
+  const moved = r.moved ?? [];
+  return {
+    left: r.problems.filter((p) => !moved.some((m) => on(p, m.at))),
+    moved: moved.map((m) => ({
+      problems: r.problems.filter((p) => on(p, m.at)).map((p) => ({ ...p, instead: null })),
+      wrote: m.wrote,
+    })),
+  };
+}
+
 /** A problem's line: its own, else the line of the first anchor its words name. */
 export function placed(p: FolderProblem, lineOf: LineOfAnchor): LineAt | null {
   if (p.at !== null) return p.at;
@@ -45,7 +67,7 @@ export const restored = (notes: readonly FolderNote[], lineOf: LineOfAnchor): Fo
 
 /** The lines a partial save held back with a refused one, which no problem names: they go in together. */
 export function heldLines(
-  r: Extract<SaveReport, { outcome: "partial" }>,
+  r: Partial,
   lineOf: LineOfAnchor,
   wasOf: LineOfAnchor,
 ): string[] {

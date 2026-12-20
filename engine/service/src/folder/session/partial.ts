@@ -9,6 +9,7 @@ import type {
   FolderNote,
   FolderProblem,
   LineAt,
+  MovedLine,
   SaveResult,
 } from "@agentic-office/contracts/folder";
 import type { AnchorId, OpId } from "@agentic-office/types";
@@ -39,19 +40,48 @@ export interface Part {
   readonly anchors: readonly ReadonlySet<AnchorId>[];
 }
 
+/** The folder a partial save leaves a document's, where each line kept as written stands now, and those moved. */
+interface KeptFolder {
+  readonly files: readonly FolderFile[];
+  readonly at: ReadonlyMap<string, number>;
+  readonly moved: readonly MovedLine[];
+}
+
 /**
- * styles.md as the new draft renders it, which the next save compares with, its unsaved lines as the agent wrote:
- * the lines its problems name, since no place holds a styles.md line (diff/places.ts).
+ * The new draft's rendering, which the next save compares with, the agent's unsaved lines kept as it wrote them; in
+ * styles.md, the lines its problems name, since no place holds a styles.md line (diff/places.ts).
  */
-function stylesKept(
-  f: FolderFile,
-  agent: ReadonlyMap<string, string>,
+function keptFolder(
+  w: Written,
+  d: ReadDoc,
+  lines: ReadonlySet<string>,
+  anchors: ReadonlySet<AnchorId>,
   problems: readonly FolderProblem[],
-): FolderFile {
-  const mine = agent.get(f.path);
-  if (f.path !== STYLES_FILE || mine === undefined) return f;
-  const unsaved = new Set(problems.flatMap((p) => (p.at?.file === f.path ? [p.at.line] : [])));
-  return withText(f, keptStyles(f.text, mine, unsaved));
+): KeptFolder {
+  const kept = keepUnsaved(
+    w.rendered.files,
+    d.agent,
+    lines,
+    anchors,
+    madeBlocks(w.read.changes, w.plan.byChange, w.applied.receipts),
+    renumbered(w.before, w.rendered.base),
+  );
+  const at = new Map(kept.at);
+  const moved: MovedLine[] = [];
+  const files = kept.files.map((f) => {
+    const mine = d.agent.get(f.path);
+    const base = w.before.files.find((x) => x.path === f.path)?.text;
+    if (f.path !== STYLES_FILE || mine === undefined || base === undefined) return f;
+    const unsaved = new Set(problems.flatMap((p) => (p.at?.file === f.path ? [p.at.line] : [])));
+    const s = keptStyles(f.text, mine, base, unsaved);
+    for (const [n, now] of s.at) {
+      at.set(`${f.path}:${n}`, now);
+      const wrote = mine.split("\n")[n - 1] ?? "";
+      if (s.moved.has(now)) moved.push({ at: { file: f.path, line: now }, wrote });
+    }
+    return withText(f, s.text);
+  });
+  return { files, at, moved };
 }
 
 /** One document the save wrote to. */
@@ -129,18 +159,22 @@ export async function partialLanded(
   const held = (pages?.length ?? 0) > 0 && part.problems.every((p) => p.length === 0);
   const docs = part.full.map((d, i) => {
     const w = written.find((x) => x.read.doc.file === d.doc.file);
-    const files =
+    const problems = part.problems[i] ?? [];
+    const kept =
       w === undefined
-        ? d.doc.base.files.map((f) => ({ ...f, text: d.agent.get(f.path) ?? f.text }))
-        : keepUnsaved(
-            w.rendered.files,
-            d.agent,
-            part.lines[i] ?? new Set(),
-            part.anchors[i] ?? new Set(),
-            madeBlocks(w.read.changes, w.plan.byChange, w.applied.receipts),
-            renumbered(w.before, w.rendered.base),
-          ).map((f) => stylesKept(f, d.agent, part.problems[i] ?? []));
-    return { d, w, files, kept: part.kept[i] ?? [], problems: part.problems[i] ?? [] };
+        ? null
+        : keptFolder(w, d, part.lines[i] ?? new Set(), part.anchors[i] ?? new Set(), problems);
+    const files =
+      kept?.files ?? d.doc.base.files.map((f) => ({ ...f, text: d.agent.get(f.path) ?? f.text }));
+    return {
+      d,
+      w,
+      files,
+      at: kept?.at ?? new Map<string, number>(),
+      moved: kept?.moved ?? [],
+      kept: part.kept[i] ?? [],
+      problems,
+    };
   });
   for (const x of docs) {
     // Every file is the rendering's, the refused lines kept: pages.md too, which the result points to, or the next
@@ -198,6 +232,8 @@ export async function partialLanded(
       claim,
       after: x.files,
       agent: x.d.agent,
+      keptAt: x.at,
+      moved: x.moved,
       version: null,
       mode: x.d.doc.header.mode,
       author: x.d.doc.header.editAuthor,

@@ -19,7 +19,7 @@ import { commentTakenText, threadMovedText, writtenAs } from "@agentic-office/co
 import { plural } from "@agentic-office/contracts/view";
 import { folderReason } from "./refusal.ts";
 import { saidOnce, where } from "./taken.ts";
-import { heldLines, placed, restored, type LineOfAnchor } from "./held-lines.ts";
+import { heldLines, movedApart, placed, restored, type LineOfAnchor } from "./held-lines.ts";
 import type { ReviewCount } from "./track.ts";
 
 export type { LineOfAnchor } from "./held-lines.ts";
@@ -414,6 +414,9 @@ function countLines(c: ReviewCount | null): string[] {
     : [`The saved file holds ${all}: a count of them in your reply takes these.`];
 }
 
+/** A style's line the save gave another marker: the agent's look words go on it, the next save writes them. */
+const MOVED =
+  "Not written, and moved in your files to its style's line, under the marker the file now gives that style; the next save writes it:";
 /** A save that wrote some lines says on its first line that the rest of it stands. */
 const PART =
   " Some lines were not written (below): what is saved stays in the file, so fix only those lines and run ao save again.";
@@ -441,9 +444,14 @@ export function aoReceipt(
     ].join("\n");
   }
   const how = writtenAs(r.kinds, r.mode, r.author);
-  const notWritten = refusedLines([...(r.outcome === "partial" ? r.problems : [])], lineOf);
+  const apart = r.outcome === "partial" ? movedApart(r) : { left: [], moved: [] };
+  const notWritten = refusedLines(apart.left, lineOf);
   // A ↳ line a save puts back is laid out as the document has it, not left as the agent wrote it.
   const putBack = refusedLines(restored(r.notes, lineOf), lineOf);
+  const moved = apart.moved.flatMap((m) => [
+    ...refusedLines(m.problems, lineOf),
+    `  you wrote: ${m.wrote}`,
+  ]);
   const captions = captionsKept(withMoves(r.lines, r.notes), r.notes);
   const lines = captions.lines;
   const said = [
@@ -459,13 +467,13 @@ export function aoReceipt(
   const changed =
     r.changes === 0
       ? [
-          notWritten.length + putBack.length === 0
+          notWritten.length + putBack.length + moved.length === 0
             ? `${name}: no change was needed, since your edits are already as the file has them.`
             : `${name}: nothing was written, since a save cannot write this save's edits (below).`,
           ...looks,
         ]
       : [
-          `Saved ${name}: ${plural(lines.length, "change")}, ${how}.${r.outcome === "partial" && notWritten.length + putBack.length > 0 ? PART : ""}`,
+          `Saved ${name}: ${plural(lines.length, "change")}, ${how}.${r.outcome === "partial" && notWritten.length + putBack.length + moved.length > 0 ? PART : ""}`,
           ...countLines(held),
           ...looks,
           ...changeLines(lines),
@@ -485,6 +493,7 @@ export function aoReceipt(
           ...(r.outcome === "partial" ? heldLines(r, lineOf, wasOf) : []),
         ]),
     ...(putBack.length === 0 ? [] : ["Not written, and put back in your files as the document has them:", ...putBack]),
+    ...(moved.length === 0 ? [] : [MOVED, ...moved]),
     ...pageLines(r.outcome === "partial" ? r.pages : undefined),
     ...(unchanged === null ? [] : [`Proven unchanged: ${unchanged}.`]),
     ...undo,

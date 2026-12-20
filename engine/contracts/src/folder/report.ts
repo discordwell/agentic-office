@@ -126,6 +126,11 @@ export interface Rewritten {
 export type Held =
   | { readonly lines: readonly LineAt[] }
   | { readonly deleted: readonly AnchorId[] };
+/** A line a partial save did not write and kept on another line than the agent wrote it on: that line, and its words. */
+export interface MovedLine {
+  readonly at: LineAt;
+  readonly wrote: string;
+}
 export type SaveReport =
   | {
       readonly outcome: "applied";
@@ -169,6 +174,8 @@ export type SaveReport =
       readonly rewritten: readonly Rewritten[];
       readonly problems: readonly FolderProblem[];
       readonly held: readonly Held[];
+      /** The refused lines the folder holds on their style's line, under another marker than the agent wrote. */
+      readonly moved?: readonly MovedLine[];
       /** The tables whose last two rows the save kept together, by its own rule and not as a change. */
       readonly kept?: readonly AnchorId[];
       readonly unshown?: readonly Unshown[];

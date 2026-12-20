@@ -119,6 +119,25 @@ function isEnd(g: Group): boolean {
   return c?.k === "fixed" && c.raw === END_LINE;
 }
 
+/** The folder a partial save leaves, and where each agent line it kept as written stands now. */
+export interface Kept {
+  readonly files: FolderFile[];
+  /** Each kept line's number now, by "file:line" in the agent's file. */
+  readonly at: ReadonlyMap<string, number>;
+}
+
+/** Each line of the agent's groups in `mine`, by "file:line" there, at its number in `out`. */
+function keptAt(file: string, out: readonly Group[], mine: ReadonlySet<Group>): Map<string, number> {
+  const at = new Map<string, number>();
+  let now = 1;
+  for (const g of out) {
+    const lines = [...g.lines, ...g.attach];
+    if (mine.has(g)) lines.forEach((_, k) => at.set(`${file}:${g.line + k}`, now + k));
+    now += lines.length;
+  }
+  return at;
+}
+
 /**
  * `rendered`: the draft's folder after the save. `agent`: each file as the agent left it. `lines`: the agent's lines
  * the save did not write, as "file:line". `held`: the blocks those lines stand for, which leave the rendering.
@@ -131,8 +150,9 @@ export function keepUnsaved(
   held: ReadonlySet<AnchorId>,
   made: ReadonlyMap<string, AnchorId> = new Map(),
   numbers: ReadonlyMap<string, string> = new Map(),
-): FolderFile[] {
-  return rendered.map((f) => {
+): Kept {
+  const at = new Map<string, number>();
+  const files = rendered.map((f) => {
     const mine = agent.get(f.path);
     if (!f.editable || mine === undefined) return f;
     const groups = groupsOf(f.text);
@@ -152,6 +172,8 @@ export function keepUnsaved(
       if (g.anchor === null || !held.has(g.anchor)) out.push(g);
     }
     out.push(...atEnd);
+    for (const [k, n] of keptAt(f.path, out, new Set(unsaved.map((p) => p.group)))) at.set(k, n);
     return withText(f, fileText(out));
   });
+  return { files, at };
 }

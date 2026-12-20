@@ -13,6 +13,7 @@ import {
   type FolderNote,
   type Held,
   type LineAt,
+  type MovedLine,
   type Rewritten,
   type SaveReport,
   type SaveResult,
@@ -42,6 +43,10 @@ export interface SaveFacts {
   /** The folder the save left, which the rewritten lines are read from, and each file as the agent left it. */
   readonly after: readonly FolderFile[];
   readonly agent: ReadonlyMap<string, string>;
+  /** After a partial save: where each line it kept as the agent wrote it stands, by "file:line" in the agent's file. */
+  readonly keptAt?: ReadonlyMap<string, number>;
+  /** After a partial save: its refused lines kept on another line, under their style's new marker. */
+  readonly moved?: readonly MovedLine[];
   /** The committed version as the agent reads it, "2" for a document's second version; the door knows it. */
   readonly version: string | null;
   /** How the session writes, from the document's view: what a save with no receipt is tracked as. */
@@ -281,6 +286,28 @@ function heldOf(f: SaveFacts, outcomes: readonly ChangeOutcome[]): Held[] {
   });
 }
 
+/**
+ * A partial save's problems and held lines at the lines the folder now holds them on (keptAt); a refused deletion's
+ * problem names the base's line, which the folder no longer shows, and stays.
+ */
+function nowAt(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial" }>) {
+  const now = (at: LineAt): LineAt => {
+    const line = f.keptAt?.get(`${at.file}:${at.line}`);
+    return line === undefined ? at : { ...at, line };
+  };
+  const deletions = new Set(
+    r.changes.flatMap((o) =>
+      o.state === "refused" && f.changes[o.change]?.c === "deleted" ? [o.problem] : [],
+    ),
+  );
+  return {
+    problems: r.problems.map((p, k) =>
+      p.at === null || deletions.has(k) ? p : { ...p, at: now(p.at) },
+    ),
+    held: heldOf(f, r.changes).map((h) => ("lines" in h ? { lines: h.lines.map(now) } : h)),
+  };
+}
+
 function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial" }>): SaveReport {
   const w = writtenParts(f, r.receipts, r.rewritten);
   const done = new Set(r.changes.flatMap((o) => (o.state === "applied" ? [o.change] : [])));
@@ -299,8 +326,8 @@ function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial"
     notes: r.notes,
     looks: looksOf(r.receipts, f.base),
     rewritten: w.rewritten,
-    problems: r.problems,
-    held: heldOf(f, r.changes),
+    ...nowAt(f, r),
+    ...((f.moved ?? []).length === 0 ? {} : { moved: f.moved }),
     kept: f.kept ?? [],
     unshown: unshownOf(f.base.files, f.after),
     ...(r.pages === undefined ? {} : { pages: r.pages }),
