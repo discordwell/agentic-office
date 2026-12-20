@@ -51,10 +51,17 @@ export const item = (
   cells = 1,
 ): Item => ({ edit, field, wire, cells });
 
-/** Whether the item's formula reads a cell of sheet `name`, by any case: a refusal of a sheet the book lacks names it. */
+/**
+ * Whether the item's formula, or the cell whose look its look is like, reads a cell of sheet `name`, by any case: a
+ * refusal of a sheet the book lacks names it.
+ */
 export function readsSheet(i: Item, name: string): boolean {
   const f = i.wire["value"] ?? i.wire["formula"];
-  return typeof f === "string" && f.startsWith("=") && formulaReads(f, name);
+  const like = i.wire["like"];
+  return (
+    (typeof f === "string" && f.startsWith("=") && formulaReads(f, name)) ||
+    (typeof like === "string" && formulaReads(`=${like}`, name))
+  );
 }
 
 /** Items in calls of at most `most` cells, or `count` items. */
