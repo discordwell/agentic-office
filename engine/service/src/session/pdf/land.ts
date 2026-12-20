@@ -182,7 +182,9 @@ function runsPast(made: MarkSaid): string | null {
   const beside = made.where === "beside" || made.where === "margin" || made.where === "words";
   const n = !beside || made.level?.row === null ? 0 : (made.level?.beside.length ?? 0);
   if (n === 0) return null;
-  return `⚑ it runs past its row beside ${n === 1 ? "the next" : `the next ${n}`}, which a reader may take it to be about: shorten its text so it keeps to its row, or say it at a line with room beside it`;
+  const p = made.printed;
+  const most = p === null ? "" : ` to at most ${p.most} characters, what one line holds there at ${p.size} pt,`;
+  return `⚑ it runs past its row beside ${n === 1 ? "the next" : `the next ${n}`}, which a reader may take it to be about: shorten its text${most} so it keeps to its row, or say it at a line with room beside it`;
 }
 
 function placeSaid(made: MarkSaid, printed: boolean): string | null {

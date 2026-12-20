@@ -156,6 +156,8 @@ export interface MarkSaid {
   readonly printed: {
     readonly size: number;
     readonly lines: number;
+    /** The characters its longest line holds: about what one line holds there at its size. */
+    readonly most: number;
     readonly shift: number;
     readonly held: boolean;
     readonly outside: boolean;
@@ -351,6 +353,7 @@ export const saidOf = (p: Placed): MarkSaid => ({
       : {
           size: p.laid.size,
           lines: p.laid.lines.length,
+          most: Math.max(...p.laid.lines.map((l) => l.length)),
           shift: p.shift,
           held: p.held,
           outside: p.outside,
