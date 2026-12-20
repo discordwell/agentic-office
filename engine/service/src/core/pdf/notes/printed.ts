@@ -1,10 +1,11 @@
-// A note printed on the page: a free-text annotation whose text is drawn in Helvetica with no border and no ground, in
-// red or the ink its line names beside what it marks, apart from the page's own text, or in white inside the black box
+// A note printed on the page: a free-text annotation whose text is drawn in Helvetica, its signs of arithmetic in
+// Symbol (symbols.ts), with no border and no ground, in blue or the ink its line names beside what it marks, apart from the page's own text, or in white inside the black box
 // it labels. Where it goes
 // is printed-place.ts's. It is for what a reader of the printed page must see; a sticky note's text shows only on
 // screen, when its icon is opened.
 import type { NoteInk, Rect } from "@agentic-office/types";
 import {
+  dictOf,
   pdfArray,
   pdfDict,
   pdfName,
@@ -12,13 +13,14 @@ import {
   type ObjectDoc,
   type PdfValue,
 } from "../objects/index.ts";
-import { num, stringOf } from "../fill/appearance.ts";
+import { num } from "../fill/appearance.ts";
 import { baseNames, glyphChar } from "../fill/encodings.ts";
 import { fontFrom, textWidth, type DrawFont } from "../fill/fonts.ts";
 import { wrap } from "../fill/layout.ts";
 import type { PageModel, PdfModel } from "../read/index.ts";
 import { bounds, contentOn } from "./place.ts";
 import { inkFill } from "./inks.ts";
+import { isSign, shown, withSigns } from "./symbols.ts";
 import { turnMatrix } from "./space.ts";
 
 /**
@@ -67,10 +69,15 @@ const HELVETICA: PdfValue = pdfDict([
   ["BaseFont", pdfName("Helvetica")],
   ["Encoding", pdfName("WinAnsiEncoding")],
 ]);
+/** Symbol, a standard 14 font as Helvetica is, in its own built-in encoding: the same dictionary but for those. */
+const SYMBOL: PdfValue = pdfDict([
+  ...[...(dictOf(HELVETICA) ?? [])].filter(([k]) => k !== "BaseFont" && k !== "Encoding"),
+  ["BaseFont", pdfName("Symbol")],
+]);
 
-/** A printed note's drawing's resources: Helvetica as /Helv. */
+/** A printed note's drawing's resources: Helvetica as /Helv, Symbol as /Sym. */
 export const printedResources = (): [string, PdfValue][] => [
-  ["Resources", pdfDict([["Font", pdfDict([["Helv", HELVETICA]])]])],
+  ["Resources", pdfDict([["Font", pdfDict([["Helv", HELVETICA], ["Sym", SYMBOL]])]])],
 ];
 
 /** The /Matrix that turns a drawing made upright as its page is shown with the page (space.ts); none unturned. */
@@ -79,11 +86,11 @@ export function turnedKeys(page: PageModel): [string, PdfValue][] {
   return m === null ? [] : [["Matrix", pdfArray(m.map(pdfNum))]];
 }
 
-/** Helvetica in WinAnsiEncoding, the font a printed note is drawn in: every viewer has it. */
+/** Helvetica in WinAnsiEncoding, the font a printed note is drawn in, every viewer has it, with Symbol's signs. */
 export function printedFont(doc: ObjectDoc): DrawFont {
   const font = fontFrom(doc, "Helv", HELVETICA);
   if (font === null) throw new Error("Helvetica did not load");
-  return font;
+  return withSigns(font);
 }
 
 const WIN_ANSI: ReadonlySet<string> = new Set(
@@ -93,9 +100,16 @@ const WIN_ANSI: ReadonlySet<string> = new Set(
   }),
 );
 
-/** The characters of `text` a printed note cannot draw: Helvetica's WinAnsiEncoding has no code for them. */
-export const unprintable = (text: string): string[] => [
-  ...new Set(Array.from(text.replace(/\r\n|\r|\n/gu, "")).filter((c) => !WIN_ANSI.has(c))),
+/**
+ * The characters of `text` that Helvetica's WinAnsiEncoding has no code for, Symbol's signs among them unless `signs`:
+ * a printed note draws those, an answer and a stamp, written into the page with Helvetica alone, do not.
+ */
+export const unprintable = (text: string, signs: boolean): string[] => [
+  ...new Set(
+    Array.from(text.replace(/\r\n|\r|\n/gu, "")).filter(
+      (c) => !WIN_ANSI.has(c) && !(signs && isSign(c)),
+    ),
+  ),
 ];
 
 export const wide = (font: DrawFont, s: string, size: number): number =>
@@ -178,7 +192,7 @@ export function printedStream(doc: ObjectDoc, laid: PrintedLayout): string {
   const lines = laid.lines.map((l, i) => {
     const x = laid.centred ? (laid.w - wide(font, l, laid.size)) / 2 : PRINT_PAD;
     const y = laid.h - laid.base - i * pitch;
-    return `1 0 0 1 ${num(x)} ${num(y)} Tm ${stringOf(font, font.encode(l).codes)} Tj`;
+    return `1 0 0 1 ${num(x)} ${num(y)} Tm ${shown(font.encode(l).codes, laid.size)}`;
   });
   return ["BT", printedDa(laid.size, laid.ink), ...lines, "ET"].join("\n");
 }

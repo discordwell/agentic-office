@@ -69,7 +69,7 @@ function unfit(model: PdfModel, s: PdfStampInput, i: number, key: string): Refus
       `the file declares PDF/A-${model.meta.pdfa}, which needs every font in it embedded, and a stamp's font, Helvetica, is not`,
       "a note whose text opens on screen (a PDF/A file takes no printed note either), or no stamp",
     );
-  const missing = unprintable(s.text);
+  const missing = unprintable(s.text, false);
   if (missing.length > 0)
     return issue(
       i,

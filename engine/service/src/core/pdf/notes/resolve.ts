@@ -340,9 +340,9 @@ function changeOrRemove(model: PdfModel, base: PdfModel, item: PdfAnnotateItem, 
 }
 
 /**
- * A printed note's text, or an answer's, is drawn in Helvetica, which every viewer has and no file need embed; a file
- * that declares PDF/A must embed every font it draws with, so it takes neither. A note is offered as an icon instead;
- * an answer has no such other form.
+ * A printed note's text, or an answer's, is drawn in Helvetica, which every viewer has and no file need embed, a
+ * note's signs of arithmetic in Symbol, as standard; a file that declares PDF/A must embed every font it draws with, so
+ * it takes neither. A note is offered as an icon instead; an answer has no such other form.
  */
 function printable(
   model: PdfModel,
@@ -359,7 +359,7 @@ function printable(
         ? "the value the file holds, and tell the user"
         : "a note without printed: an icon whose text opens on screen",
     );
-  const missing = unprintable(text);
+  const missing = unprintable(text, !answer);
   if (missing.length === 0) return null;
   return issue(
     i,

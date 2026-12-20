@@ -24,11 +24,12 @@ import {
   type PdfValue,
 } from "../objects/index.ts";
 import { latin1Bytes } from "../objects/syntax.ts";
-import { num, stringOf } from "../fill/appearance.ts";
+import { num } from "../fill/appearance.ts";
 import type { DrawFont } from "../fill/fonts.ts";
 import { wrap } from "../fill/layout.ts";
 import type { PageModel, PagePlace, PdfModel } from "../read/index.ts";
 import { placeNamed } from "./names.ts";
+import { shown } from "./symbols.ts";
 import { balanced, printedDa, printedFont, printedResources, turnedKeys, wide } from "./printed.ts";
 
 /** The smallest size an answer is written at, and the step down to it. */
@@ -325,7 +326,7 @@ function insideContent(doc: ObjectDoc, place: PagePlace, laid: InsideLayout): st
   }
   const font = printedFont(doc);
   const runs = insideRuns(font, place, laid).map(
-    (u) => `1 0 0 1 ${num(u.x)} ${num(u.y)} Tm ${stringOf(font, font.encode(u.text).codes)} Tj`,
+    (u) => `1 0 0 1 ${num(u.x)} ${num(u.y)} Tm ${shown(font.encode(u.text).codes, laid.size)}`,
   );
   return ["BT", printedDa(laid.size), ...runs, "ET"].join("\n");
 }
