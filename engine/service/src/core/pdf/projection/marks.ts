@@ -1,5 +1,5 @@
-// Marks drawn over a page render: an outline round each field, note or block with its anchor written in it or above
-// it, never a fill, so a mark hides nothing it marks.
+// Marks drawn over a page render: an outline round each field, note or block with its anchor written in it or beside
+// it where nothing is drawn, never a fill, so a mark hides nothing it marks: a value that fits its box shows whole.
 import type { Rect } from "@agentic-office/types";
 import { GLYPH, inks } from "./glyphs.ts";
 import type { Pixels } from "./png.ts";
@@ -93,26 +93,39 @@ interface Box {
 }
 const meets = (a: Box, b: Box): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
-/** The anchor inside the box at the end its value leaves clear, or null when the box cannot hold it. */
-function inside(p: Pixels, box: Box, text: string, size: number): Box | null {
+/** The page as drawn before any mark, and the anchors set on it so far. */
+interface Drawn {
+  readonly page: Pixels;
+  readonly set: Box[];
+}
+/** Whether a region holds nothing the page draws, no value, text or line, and no anchor already set. */
+const clearIn = (d: Drawn, b: Box): boolean =>
+  inkIn(d.page, b.x0, b.y0, b.x1, b.y1) === 0 && !d.set.some((s) => meets(s, b));
+
+/** The anchor inside the box at an end its value leaves clear, the left first; null when no end is clear. */
+function inside(p: Drawn, box: Box, text: string, size: number): Box | null {
   const w = text.length * (GLYPH.width + GLYPH.gap) * size;
   const h = GLYPH.height * size;
   if (box.y1 - box.y0 < h || box.x1 - box.x0 < w + 4 * size) return null;
   const y0 = Math.round((box.y0 + box.y1 - h) / 2);
-  const ends = [box.x0 + 2 * size, box.x1 - 2 * size - w];
-  const clear = ends.map((x) => inkIn(p, x, y0, x + w, y0 + h));
-  const x0 = (clear[1] ?? 0) < (clear[0] ?? 0) ? (ends[1] ?? 0) : (ends[0] ?? 0);
-  return { x0, y0, x1: x0 + w, y1: y0 + h };
+  const ends = [box.x0 + 2 * size, box.x1 - 2 * size - w].map((x0) => ({
+    x0,
+    y0,
+    x1: x0 + w,
+    y1: y0 + h,
+  }));
+  return ends.find((b) => clearIn(p, b)) ?? null;
 }
 
 /**
- * Where a mark's `{anchor}` goes and at what size: inside its own box, at the end its value leaves clear; else above
- * its top left corner, or below it at the image's top edge; where that would sit in another box, inside its own at
- * half the size. Set above every box, a table row's anchor would sit in the row above and send a reader of the
- * picture to the wrong row.
+ * Where a mark's `{anchor}` goes and at what size, the first place clear of everything drawn: inside its own box, at an
+ * end its value leaves clear; above its top left corner (below it at the image's top edge); inside at half the size;
+ * under the box; after its right edge. A place outside the box must also keep out of every other box: set above every
+ * box, a table row's anchor would sit in the row above and send a reader of the picture to the wrong row. With no
+ * such place, above the box as before, over the words there but never over the box's value.
  */
 function labelAt(
-  p: Pixels,
+  p: Drawn,
   box: Box,
   others: readonly Box[],
   text: string,
@@ -123,11 +136,22 @@ function labelAt(
   const w = text.length * (GLYPH.width + GLYPH.gap) * size;
   const h = GLYPH.height * size + 2;
   const top = box.y0 - h - size;
-  const y = top < 0 ? box.y1 + size + 2 : top;
-  const out = { x0: box.x0, y0: y, x1: box.x0 + w, y1: y + h };
-  const small =
-    others.some((o) => o !== box && meets(o, out)) && size > 1 ? inside(p, box, text, 1) : null;
-  return small === null ? { x: box.x0, y, size } : { x: small.x0, y: small.y0, size: 1 };
+  const at = (x0: number, y0: number): Box => ({ x0, y0, x1: x0 + w, y1: y0 + h });
+  const free = (b: Box): boolean =>
+    b.x0 >= 0 &&
+    b.y0 >= 0 &&
+    b.x1 <= p.page.width &&
+    b.y1 <= p.page.height &&
+    !others.some((o) => o !== box && meets(o, b)) &&
+    clearIn(p, b);
+  const above = at(box.x0, top < 0 ? box.y1 + size + 2 : top);
+  if (free(above)) return { x: above.x0, y: above.y0, size };
+  const small = size > 1 ? inside(p, box, text, 1) : null;
+  if (small !== null) return { x: small.x0, y: small.y0, size: 1 };
+  const under = at(box.x0, box.y1 + size + 2);
+  const after = at(box.x1 + 2 * size, Math.round((box.y0 + box.y1 - h) / 2));
+  const outside = [under, after].find(free);
+  return outside === undefined ? { x: above.x0, y: above.y0, size } : { x: outside.x0, y: outside.y0, size };
 }
 
 /** Each mark's outline, then `{anchor}` where labelAt puts it. */
@@ -144,12 +168,15 @@ export function drawMarks(
     x1: px(m.rect.x1, f.clip.x0),
     y1: px(m.rect.bottom, f.clip.top),
   }));
+  const drawn: Drawn = { page: { ...p, rgb: p.rgb.slice() }, set: [] };
   for (const m of marks) outline(p, m.rect, f, COLORS[m.kind], size);
   marks.forEach((m, i) => {
     const box = boxes[i];
     if (box === undefined) return;
     const text = `{${m.anchor}}`;
-    const at = labelAt(p, box, boxes, text, size);
+    const at = labelAt(drawn, box, boxes, text, size);
+    const w = text.length * (GLYPH.width + GLYPH.gap) * at.size;
+    drawn.set.push({ x0: at.x, y0: at.y, x1: at.x + w, y1: at.y + GLYPH.height * at.size });
     label(p, text, at.x, at.y, COLORS[m.kind], at.size);
   });
 }
