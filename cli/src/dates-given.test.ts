@@ -1,6 +1,7 @@
 // A date the user's files give is not named among the dates a Word save wrote that the file gives nowhere: a comment's
 // date, which Word shows with it, and the words of the other Word files the Claude Code session opened. A tracked
-// change of the session's own is dated by the session's clock, which gives no date; another author's gives its own.
+// change of the session's own is dated by the session's clock, which gives no date; another author's gives its own,
+// as does one the file held before the session, whoever the save is made as.
 // ao's guide is no file of the user's.
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -89,6 +90,22 @@ describe("a Word save's dates", () => {
       own: ["January 2027"],
       theirs: [],
     });
+  });
+
+  it("count the date of a pending change the file held before, though the save is made under its author's name", async () => {
+    const by = 'w:author="Odo Pelt" w:date="2025-10-09T08:53:21Z"';
+    const file = wordFile(
+      "Hall fees.docx",
+      [
+        `<w:p>${r("The fee is ")}<w:del w:id="11" ${by}><w:r><w:delText>5,000</w:delText></w:r></w:del><w:ins w:id="12" ${by}>${r("7,000")}</w:ins>${r(" a year.")}</w:p>`,
+        p("Doors open at six."),
+      ].join(""),
+    );
+    await runAo(["open", file], {});
+    editBody(file, (ls) => ls.map((l) => l.replace("open at six.", "open at seven.")));
+    const out = await runAo(["save", file, "--author", "Odo Pelt"], {});
+    expect(out.exit, out.text).toBe(0);
+    expect(named(out.text)).toEqual([]);
   });
 
   it("count the words of a Word file the session opened beside it, open or closed", async () => {

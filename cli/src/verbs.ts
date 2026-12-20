@@ -451,7 +451,7 @@ async function saved(
       ? []
       : unsourcedDates(
           addedLines(t.base, now),
-          givenTexts(p.file, [was, seed], t.base, withAsked(host, asked).author, env),
+          givenTexts(p.file, was, seed, t.base, withAsked(host, asked).author, env),
         );
   const saidLines = [
     aoReceipt(
