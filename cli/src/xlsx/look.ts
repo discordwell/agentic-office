@@ -149,11 +149,16 @@ function placeOf(
   const named = ask.range === undefined ? null : parseA1(ask.range);
   if (named?.ok === false) return `--range ${ask.range} is no cell range: write it as A1:H40`;
   const name = ask.sheet ?? named?.sheet ?? null;
-  const sheet = name === null ? null : (model.sheets.find((s) => s.name === name) ?? null);
+  const shown = model.sheets.filter((s) => s.kind === "worksheet" && s.state === "visible");
+  // A range with no sheet named is the one sheet's, where the workbook shows one.
+  const only = named !== null && shown.length === 1 ? (shown[0] ?? null) : null;
+  const sheet = name === null ? only : (model.sheets.find((s) => s.name === name) ?? null);
   if (name !== null && sheet === null)
     return `no sheet ${JSON.stringify(name)}: the sheets are ${model.sheets.map((s) => s.name).join(", ")}`;
-  if (named !== null && sheet === null)
-    return "--range needs its sheet: --sheet <name>, or the range as Sheet!A1:H40";
+  if (named !== null && sheet === null) {
+    const first = shown[0]?.name ?? "Sheet1";
+    return `--range ${ask.range} needs its sheet, as the workbook shows ${shown.length}: --sheet ${JSON.stringify(first)} --range ${ask.range} (the sheets are ${shown.map((s) => s.name).join(", ")})`;
+  }
   return {
     sheet,
     range: named === null || sheet === null ? null : formatA1(named.range, sheet.name),
