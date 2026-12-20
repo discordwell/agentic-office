@@ -127,6 +127,11 @@ const isPictureAdd = (c: Change): boolean =>
 const isFileOp = (c: Change): boolean => c.tool === "deck.style" && "file" in c.op;
 /** A theme op goes first, so a piece's colour written as the theme's new one is held as that theme colour. */
 const isThemeOp = (c: Change): boolean => c.tool === "deck.style" && "theme" in c.op;
+/**
+ * Slide moves go in a call before the new slides': a call adds before it moves, and each new slide goes after the
+ * slide before it in the folder's order, which a move of the slides that stay must have put in place first.
+ */
+const isSlideMove = (c: Change): boolean => c.tool === "deck.slides" && "move" in c.op;
 
 async function call(
   t: DeckTurn,
@@ -226,7 +231,10 @@ async function byTool(t: DeckTurn, st: State, changes: readonly Change[], holds:
     const alone = (c: Change): boolean => OPS_KEY[tool] === null || c.makes !== undefined;
     for (const mine of [
       all.filter((c) => !alone(c) && isThemeOp(c)),
-      all.filter((c) => !alone(c) && !isPictureAdd(c) && !isFileOp(c) && !isThemeOp(c)),
+      all.filter((c) => !alone(c) && isSlideMove(c)),
+      all.filter(
+        (c) => !alone(c) && !isPictureAdd(c) && !isFileOp(c) && !isThemeOp(c) && !isSlideMove(c),
+      ),
       all.filter((c) => !alone(c) && isFileOp(c)),
       all.filter((c) => !alone(c) && isPictureAdd(c)),
     ])

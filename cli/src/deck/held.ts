@@ -351,9 +351,9 @@ function goneHeld(r: ReadBack, c: Change): Found {
   return is(!anchorsIn([...r.disk.files.values()].map((f) => f.text)).has(a), null);
 }
 
-/** A slide moved: it follows the slide its op named, or starts the deck. */
+/** A slide moved: it follows the slide its op named, or starts the deck, past the new slides added after it. */
 function movedHeld(r: ReadBack, c: Change): Found {
-  const order = r.disk.base.slides.map((x) => x.anchor);
+  const order = r.disk.base.slides.map((x) => x.anchor).filter((a) => ![...r.made.values()].includes(a));
   const at = order.indexOf(c.anchors[0] ?? "");
   const after = typeof c.op.after === "string" ? c.op.after : "start";
   const want = after === "start" ? 0 : order.indexOf(after) + 1;
