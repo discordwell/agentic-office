@@ -2,7 +2,8 @@
 // drawn and read as the draft is, and a note of the draft whose fact that version shows too was there before this
 // turn; any other is new this turn. A fact is a note's kind and its text with each number taken out, the anchors and
 // names it quotes kept; a note that names no anchor is also held to its page, by the anchors that start there and
-// its first line, so a short last page of other text is another fact.
+// its first line, so a short last page of other text is another fact, and a deck's by its slide's anchor alone, so a
+// slide's space empty before the turn is not new for an edit of its words.
 import type { LayoutNote, PageLegend } from "@agentic-office/contracts/render";
 
 /** One drawing as read: its notes and every page's legend. */
@@ -18,6 +19,8 @@ function factOf(n: LayoutNote, legend: readonly PageLegend[]): string {
   const said = `${n.kind} ${n.text.replace(/\d+(?:[.,]\d+)*/gu, "#")}`;
   if (/\{[^}]+\}/u.test(n.text) || n.page === null) return said;
   const page = legend.find((p) => p.page === n.page);
+  // A deck's page is its slide, whose anchor starts it: its words, a title's case among them, may change.
+  if (page?.slide != null) return `${said} | ${page.starts[0] ?? ""}`;
   return `${said} | ${page?.starts.join(" ") ?? ""} | ${page?.first ?? ""}`;
 }
 

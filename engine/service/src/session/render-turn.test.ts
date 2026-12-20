@@ -40,6 +40,24 @@ describe("a note against the version the turn opened", () => {
     expect(markTurn(now, opened).map((n) => n.turn)).toEqual(["before", "new"]);
   });
 
+  test("a deck slide's empty space was there before when only its title's words changed", () => {
+    const empty: LayoutNote = {
+      kind: "empty_lower_part",
+      page: 2,
+      text: "its own content ends 46% of the way down, so its lower 54% is empty",
+    };
+    const slide = (first: string): PageLegend => ({
+      page: 2,
+      first,
+      last: "count the spawn",
+      starts: ["s1ide2", "t1t1e2", "b0dy22"],
+      slide: { number: 2, hidden: false },
+    });
+    const opened = { notes: [empty], legend: [slide("Tench Ospery Vintrel")] };
+    const now = { notes: [empty], legend: [slide("Tench ospery vintrel")] };
+    expect(markTurn(now, opened).map((n) => n.turn)).toEqual(["before"]);
+  });
+
   test("no mark where the opened version was not read, and none on the count", () => {
     const count: LayoutNote = { kind: "page_count", page: null, text: "6 pages" };
     expect(markTurn({ notes: [short(6, 3)], legend: [] }, null)[0]?.turn).toBeUndefined();
