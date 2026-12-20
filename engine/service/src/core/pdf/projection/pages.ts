@@ -4,7 +4,13 @@
 import type { PageView, PdfViewSwitches } from "@agentic-office/contracts";
 import type { AnchorId, Rect } from "@agentic-office/types";
 import { placeNamed } from "../notes/names.ts";
-import type { PageModel, PdfModel, TextBlock, TextLine } from "../read/index.ts";
+import {
+  tableCells,
+  type PageModel,
+  type PdfModel,
+  type TextBlock,
+  type TextLine,
+} from "../read/index.ts";
 import { boxWords, coveredIn } from "./boxes.ts";
 import { foldOf, keptLines } from "./fold.ts";
 
@@ -37,18 +43,13 @@ export function lineText(l: TextLine): string {
   return out.replace(/\s+/gu, " ").trim();
 }
 
-/** A table block's rows, by lines whose tops sit within a third of a line of each other, cells left to right. */
-function tableOf(lines: readonly TextLine[]): { rows: string[][]; columns: number } {
-  const rows: TextLine[][] = [];
-  for (const l of [...lines].sort((a, b) => a.rect.top - b.rect.top)) {
-    const row = rows.at(-1);
-    const first = row?.[0];
-    const tol = (first === undefined ? 0 : first.rect.bottom - first.rect.top) / 3;
-    if (row !== undefined && first !== undefined && Math.abs(l.rect.top - first.rect.top) <= tol)
-      row.push(l);
-    else rows.push([l]);
-  }
-  const cells = rows.map((r) => [...r].sort((a, b) => a.rect.x0 - b.rect.x0).map(lineText));
+/** A table block's rows of cells (read/table-cells.ts), a cell's lines joined by a space. */
+function tableOf(page: PageModel, kept: readonly number[]): { rows: string[][]; columns: number } {
+  const text = (k: number): string => {
+    const l = page.lines[k];
+    return l === undefined ? "" : lineText(l);
+  };
+  const cells = tableCells(page.lines, kept).map((r) => r.map((c) => c.map(text).join(" ")));
   return { rows: cells, columns: Math.max(1, ...cells.map((c) => c.length)) };
 }
 
@@ -63,7 +64,7 @@ const union = (rs: readonly Rect[]): Rect => ({
 function blockView(page: PageModel, b: TextBlock, kept: readonly number[] = b.lines): Block {
   const lines = kept.flatMap((i) => page.lines[i] ?? []);
   const whole = kept.length === b.lines.length;
-  const table = b.kind === "table" && lines.length > 0 ? tableOf(lines) : null;
+  const table = b.kind === "table" && lines.length > 0 ? tableOf(page, kept) : null;
   const text =
     table !== null
       ? table.rows.map((r) => r.join(" | ")).join(" · ")

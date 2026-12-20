@@ -22,7 +22,13 @@ import {
 } from "@agentic-office/types";
 import { forbiddenFor } from "../fill/plan.ts";
 import { byField } from "../fill/resolve.ts";
-import type { PageModel, PdfModel, TextLine, TextSpan } from "../read/index.ts";
+import {
+  tableCells,
+  type PageModel,
+  type PdfModel,
+  type TextLine,
+  type TextSpan,
+} from "../read/index.ts";
 import { placeAnchored } from "./inside.ts";
 import { placeNamed } from "./names.ts";
 import { unprintable } from "./printed.ts";
@@ -187,11 +193,16 @@ function wordsOn(
   return out;
 }
 
-/** The runs of lines a quote may cross: each block's lines, and each line no block holds, alone. */
+/**
+ * The runs of lines a quote may cross: each block's lines, each line no block holds, alone, and each table cell's
+ * lines, as a label that wraps in its cell reads.
+ */
 function runsOf(page: PageModel): (readonly number[])[] {
   const held = new Set(page.blocks.flatMap((b) => b.lines));
+  const tables = page.blocks.filter((b) => b.kind === "table");
   return [
     ...page.blocks.map((b) => b.lines),
+    ...tables.flatMap((b) => tableCells(page.lines, b.lines).flat().filter((c) => c.length > 1)),
     ...page.lines.flatMap((_, k) => (held.has(k) ? [] : [[k]])),
   ];
 }

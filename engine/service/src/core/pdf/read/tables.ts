@@ -51,6 +51,24 @@ const distinct = (values: readonly number[]): number[] => {
   return out;
 };
 
+/**
+ * Vertical rule lines at one place that meet end to end as one: a table drawn as a box a row, each with its own column
+ * rules, has columns that run its whole height.
+ */
+function joined(rs: readonly RuleLine[]): RuleLine[] {
+  const out: RuleLine[] = rs.filter((r) => r.horizontal);
+  const vs = rs.filter((r) => !r.horizontal).sort((a, b) => a.at - b.at || a.from - b.from);
+  for (const v of vs) {
+    const k = out.findIndex(
+      (w) => !w.horizontal && Math.abs(w.at - v.at) <= ALIGN && v.from <= w.to + ALIGN && v.to >= w.from - ALIGN,
+    );
+    const w = out[k];
+    if (w === undefined) out.push(v);
+    else out[k] = { ...w, from: Math.min(w.from, v.from), to: Math.max(w.to, v.to) };
+  }
+  return out;
+}
+
 /** Grids of rule lines: three rows or more between horizontal rule lines, crossed by two vertical rule lines or more. */
 function ruledGrids(rs: readonly RuleLine[]): Rect[] {
   const hs = rs.filter((r) => r.horizontal);
@@ -151,7 +169,7 @@ const inside = (l: LineInfo, r: Rect): boolean => {
 export function tablesOf(lines: readonly LineInfo[], objects: readonly PageObject[]): LineInfo[][] {
   const out: LineInfo[][] = [];
   const taken = new Set<LineInfo>();
-  for (const grid of ruledGrids(ruleLines(objects))) {
+  for (const grid of ruledGrids(joined(ruleLines(objects)))) {
     const held = lines.filter((l) => !taken.has(l) && inside(l, grid));
     if (held.length < MIN_ROWS) continue;
     held.forEach((l) => taken.add(l));
