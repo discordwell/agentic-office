@@ -1,7 +1,7 @@
 // A Word save's receipt names the saved file's tracked changes and comments as the file holds them, so a count in the
 // reply quotes the file, not the receipt's changed lines: in each paragraph, words one after another under changes of
-// one kind, author and date are one change, as a reviewer reads them; another's pending changes count, and its
-// comments with replies.
+// one kind, author and date are one change, as a reviewer reads them, format changes among them; another's pending
+// changes count, and its comments with replies.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
@@ -37,5 +37,22 @@ it("names the saved file's tracked changes, each kind, and its comments, by the 
   // "nine sharp" deleted and "ten" inserted, and the pending "card": three changes; one comment.
   expect(/^The saved file holds ([^:]*):/u.exec(second)?.[1]).toBe(
     "3 tracked changes (2 insertions, 1 deletion) and 1 comment",
+  );
+});
+
+it("counts the tracked format changes it wrote among the file's tracked changes", async () => {
+  const file = wordFile(
+    "Loom notes.docx",
+    [para("The heddle frame was oiled."), para("The warp held 34 picks.")].join(""),
+  );
+  expect((await runAo(["open", file, "--track"], {})).exit).toBe(0);
+  editBody(file, (lines) =>
+    lines.map((l) => l.replace("heddle frame", "*heddle frame*").replace("34 picks", "forty picks")),
+  );
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  // "heddle frame" made italic; "34" deleted and "forty" inserted.
+  expect(/^The saved file holds ([^:]*):/mu.exec(saved.text)?.[1]).toBe(
+    "3 tracked changes (1 insertion, 1 deletion, 1 format change)",
   );
 });

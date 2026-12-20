@@ -40,6 +40,8 @@ export interface ReviewCount {
   readonly insertions: number;
   readonly deletions: number;
   readonly moves: number;
+  /** Tracked format changes: of runs, of paragraphs, of tables, rows and cells, and of sections. */
+  readonly formats: number;
   readonly comments: number;
 }
 
@@ -59,18 +61,31 @@ const MARK =
  */
 const SHOWS = /^<m:oMath|<(?:w:(?:t|delText|drawing|pict|object|sym)|m:t)\b/u;
 
+/** A run's tracked format change, its author and date in its attributes. */
+const RUN_FORMAT = /<w:rPrChange\b([^>]*)>/u;
+/** A paragraph's, its mark's, a table's, a row's, a cell's or a section's tracked format change. */
+const OTHER_FORMAT = /<w:(?:pPrChange|tblPrChange|tblGridChange|trPrChange|tcPrChange|sectPrChange)\b/gu;
+const MARK_FORMAT = /<w:pPr\b[^>]*>(?:(?!<\/w:pPr>)[\s\S])*?<w:rPrChange\b/u;
+const keyOf = (head: string, attrs: string): string =>
+  `${head} ${attrs}`.replace(/\s*w:id="[^"]*"/u, "");
+
 /**
  * Counted as a reviewer reads them: in each paragraph, the runs of words, objects and equations one after another
- * under revisions of one kind, author and date are one change, and the next one under another starts the next.
+ * under revisions of one kind, author and date are one change, and the next one under another starts the next; so
+ * too runs one after another whose format one author changed at one time. Each paragraph's, its mark's, table's,
+ * row's, cell's and section's format change is one.
  */
-function changesIn(xml: string, out: Record<"ins" | "del" | "move", number>): void {
+function changesIn(xml: string, out: Record<"ins" | "del" | "move" | "format", number>): void {
+  out.format += (xml.match(OTHER_FORMAT) ?? []).length;
   for (const p of xml.match(PARA) ?? []) {
+    if (MARK_FORMAT.test(p)) out.format += 1;
     const open: { kind: string; key: string }[] = [];
     let last: string | null = null;
+    let lastFormat: string | null = null;
     for (const m of p.matchAll(MARK)) {
       if (m[1] !== undefined && m[3] === "/") continue;
       if (m[1] !== undefined) {
-        open.push({ kind: m[1], key: `${m[1]} ${m[2] ?? ""}`.replace(/\s*w:id="[^"]*"/u, "") });
+        open.push({ kind: m[1], key: keyOf(m[1], m[2] ?? "") });
         continue;
       }
       if (m[0].startsWith("</")) {
@@ -78,6 +93,10 @@ function changesIn(xml: string, out: Record<"ins" | "del" | "move", number>): vo
         continue;
       }
       if (!SHOWS.test(m[0])) continue;
+      const format = RUN_FORMAT.exec(m[0]);
+      const formatKey = format === null ? null : keyOf("format", format[1] ?? "");
+      if (formatKey !== null && formatKey !== lastFormat) out.format += 1;
+      lastFormat = formatKey;
       const top = open.at(-1);
       if (top !== undefined && top.key !== last) {
         const kind = top.kind === "ins" ? "ins" : top.kind === "del" ? "del" : "move";
@@ -92,7 +111,7 @@ function changesIn(xml: string, out: Record<"ins" | "del" | "move", number>): vo
 export function reviewCount(bytes: Uint8Array): ReviewCount | null {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
   if (!opened.ok) return null;
-  const out = { ins: 0, del: 0, move: 0 };
+  const out = { ins: 0, del: 0, move: 0, format: 0 };
   let comments = 0;
   for (const part of packageParts(opened.doc)) {
     const type = part.contentType ?? "";
@@ -100,5 +119,11 @@ export function reviewCount(bytes: Uint8Array): ReviewCount | null {
     if (COMMENTS.test(type))
       comments += (textOf(opened.doc, part.name).match(/<w:comment\b/gu) ?? []).length;
   }
-  return { insertions: out.ins, deletions: out.del, moves: out.move, comments };
+  return {
+    insertions: out.ins,
+    deletions: out.del,
+    moves: out.move,
+    formats: out.format,
+    comments,
+  };
 }

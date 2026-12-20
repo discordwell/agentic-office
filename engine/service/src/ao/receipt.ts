@@ -476,8 +476,9 @@ function countLines(c: ReviewCount | null): string[] {
     c.insertions > 0 ? plural(c.insertions, "insertion") : "",
     c.deletions > 0 ? plural(c.deletions, "deletion") : "",
     c.moves > 0 ? `${c.moves} moved` : "",
+    c.formats > 0 ? plural(c.formats, "format change") : "",
   ].filter((k) => k !== "");
-  const tracked = c.insertions + c.deletions + c.moves;
+  const tracked = c.insertions + c.deletions + c.moves + c.formats;
   const parts = [
     tracked > 0 ? `${plural(tracked, "tracked change")} (${kinds.join(", ")})` : "",
     c.comments > 0 ? plural(c.comments, "comment") : "",
