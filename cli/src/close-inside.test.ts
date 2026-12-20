@@ -3,7 +3,7 @@
 // command exits 0. ao takes that empty folder as closed: it opens the file into it and closes it again.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
@@ -45,4 +45,19 @@ it("ao close from a shell inside the folder exits 0 for a shell that records its
     closed: closed.exit,
     gone: existsSync(folder),
   }).toEqual({ shell: 0, left: [], opened: 0, closed: 0, gone: false });
+});
+
+it("says why the shell's folder stays, and the command run outside it that removes it", async () => {
+  const file = wordFile("Moat notes.docx", "<w:p><w:r><w:t>The moat is dredged in June.</w:t></w:r></w:p>");
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  const folder = `${file}.ao`;
+  const shell = spawnSync("/bin/bash", ["-c", `"${process.execPath}" "${MAIN}" close "${file}"`], {
+    cwd: folder,
+    encoding: "utf8",
+  });
+  const told = /run cd "([^"]*)" && ao close "([^"]*)" to remove it too\./u.exec(shell.stdout);
+  expect(shell.stdout).toContain("since a shell whose folder is gone fails its next command");
+  expect(told?.slice(1)).toEqual([dirname(file), basename(file)]);
+  const again = await runAo(["close", join(told?.[1] ?? "", told?.[2] ?? "")], {});
+  expect({ again: again.exit, gone: !existsSync(folder) }).toEqual({ again: 0, gone: true });
 });

@@ -7,7 +7,7 @@
 // (working.ts); so does save --close, the last save of a request, once the save wrote every line. A folder the
 // caller's shell is in stays, empty, and counts as closed.
 import { existsSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { dirname, isAbsolute, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import type { LineAt } from "@agentic-office/contracts/folder";
 import {
   aoReceipt,
@@ -289,7 +289,7 @@ export function closeFolder(p: Paths): Said {
     0,
     ...(scratch === null ? [] : [scratch.said]),
     inside
-      ? `Closed: ${what} removed, but for the folder your shell is in, which stays empty and closed: cd "${dirname(p.file)}" before the next command.`
+      ? `Closed: ${what} removed, but for the folder your shell is in, which stays, empty, since a shell whose folder is gone fails its next command: run cd "${dirname(p.file)}" && ao close "${basename(p.file)}" to remove it too.`
       : `Closed: ${what} removed.`,
   );
 }
