@@ -28,6 +28,24 @@ describe("a workbook save's print and width facts", () => {
     expect(saved.text).toMatch(/This save set it up as for every new sheet/u);
   });
 
+  it("says with pages that print nothing which rows a deletion takes out of print", async () => {
+    const file = bookFile("Items.xlsx", [shortColumn(5, 5)]);
+    await runAo(["open", file], NO_RENDERER);
+    append(file, "book.md", "Tally");
+    writeFileSync(
+      at(file, "sheets/Tally.md"),
+      'A1: Weight\nB1: Doubled\nA2: 4\nB2:B400: =IF(A2="","",A2*2)\n',
+    );
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect(saved.exit).toBe(0);
+    const line = saved.text.split("\n").find((l) => l.includes("Tally prints")) ?? "";
+    expect(line).toMatch(/pages 2 to \d+ of \d+ down print nothing[^:]*: rows 3 to 400 show nothing/u);
+    expect(line).toContain(
+      "; if nothing in them is needed, `delete rows 3 to 400` in the sheet's file takes those pages out, and a table there ends at its used rows",
+    );
+    expect(line).toContain("change that set-up on the sheet's line in book.md");
+  });
+
   it("judges cut-off text against the width the save's own widths line set", async () => {
     const file = bookFile("Items.xlsx", [shortColumn(5, 5)]);
     await runAo(["open", file], NO_RENDERER);

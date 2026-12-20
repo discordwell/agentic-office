@@ -233,14 +233,20 @@ function printLine(
   after: WorkbookModel,
 ): string {
   const sheet = after.sheets.find((s) => s.name === f.sheet);
-  const how = `${f.sheet} ${printPagesText(sheet === undefined ? f.pages : printPagesOf(after, sheet))}`;
+  const pages = sheet === undefined ? f.pages : printPagesOf(after, sheet);
+  // Pages that print nothing are not the set-up's doing: what takes them out is said with them, as ao look says it.
+  const cut =
+    pages.blankRows === undefined
+      ? ""
+      : `; if nothing in them is needed, \`delete rows ${String(pages.blankRows.first)} to ${String(pages.blankRows.last)}\` in the sheet's file takes those pages out, and a table there ends at its used rows`;
+  const how = `${f.sheet} ${printPagesText(pages)}${cut}`;
   if (f.set !== "default") return how;
   const set = [
     f.fitWidth ? "one page wide" : "as wide as its columns",
     ...(f.landscape ? ["landscape"] : []),
     ...(f.rows === null ? [] : [`prints row ${f.rows} atop each page`]),
   ];
-  return `${how}. This save set it up as for every new sheet, ${set.join(" · ")}: change it on the sheet's line in book.md`;
+  return `${how}. This save set it up as for every new sheet, ${set.join(" · ")}: change that set-up on the sheet's line in book.md`;
 }
 
 type Regional = NonNullable<Extract<SheetApplied["recalc"], { ran: true }>["regional"]>[number];

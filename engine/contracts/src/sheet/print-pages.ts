@@ -40,6 +40,8 @@ export interface PrintPages {
    * 120 to 163 show nothing"; absent when the last page shows something.
    */
   readonly blank?: string;
+  /** The rows of those pages, first to last, which a deletion takes out of print; absent as `blank` is. */
+  readonly blankRows?: { readonly first: number; readonly last: number };
 }
 
 /** Below this scale, 11-point text prints under 6.6 points. */
@@ -62,6 +64,7 @@ export const PrintPagesSchema: Schema<PrintPages> = z.strictObject({
   titles: z.boolean(),
   left: opt(z.string()),
   blank: opt(z.string()),
+  blankRows: opt(z.strictObject({ first: z.number(), last: z.number() })),
 });
 
 /** Whether the pages after the first across show what their rows are: a column repeats at their left. */
