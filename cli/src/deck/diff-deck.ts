@@ -1,7 +1,13 @@
 // The whole folder compared with the base: deck.md's properties, each slide file that stays (diff-slide.ts), slides
 // deleted, moved, hidden or put in another section, and new slide files (new-slide.ts). The files' name order is the
 // deck's order; each file's head line names its slide.
-import { allPieces, parseSlide, withoutRepeats, type SlideDoc } from "@agentic-office/service/ao/deck";
+import {
+  allPieces,
+  parseSlide,
+  withoutRepeats,
+  type PieceNode,
+  type SlideDoc,
+} from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { keptInOrder } from "./diff-paras.ts";
 import { cellsOf, cellsUnder } from "./diff-table.ts";
@@ -153,11 +159,17 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     ),
   );
   // A piece's line not read keeps the paragraphs it holds, its own anchor's too: its refusal names them (diff-slide.ts).
+  // A paragraph's line under a new piece's line is moved there: it is gone where it was, and its deletion waits for the
+  // new piece, which holds its words (replaces.ts). A new placeholder's line is not a move: a slide's title written
+  // again over its old paragraph line is named as the slide's own (placeholders.ts).
+  const isNew = (p: PieceNode): boolean =>
+    p.kind !== "placeholder" && (p.anchor === null || !known.pieces.has(p.anchor));
   const present = new Set(
     staying.flatMap((x) => {
       const strays = x.doc.strays.flatMap((s) => (s.piece === undefined ? [] : [s.piece]));
       return [
-        ...allPieces([...x.doc.pieces, ...strays]).flatMap((p) => p.paras),
+        ...allPieces(x.doc.pieces).flatMap((p) => (isNew(p) ? [] : p.paras)),
+        ...allPieces(strays).flatMap((p) => p.paras),
         ...strays,
         ...(x.doc.notes?.paras ?? []),
       ].flatMap((p) => (p.anchor === null ? [] : [p.anchor]));
