@@ -76,8 +76,9 @@ function withItem(item: Found, f: Found): Found {
  * or more; a radio group's buttons in a column are no table, and a box's own words name it. Otherwise its own words,
  * unless only the line above touches the box: a label set in the top of a ruled box beats a paragraph that ends beside
  * it, though not a list's line. Then the line above; a signature's caption below when it is nearer than that line;
- * then a caption below, the ruled box, and the line right above its band. Own words that name nothing by
- * themselves, such as an item letter, are read with the place that names the field.
+ * then a caption below, the ruled box, the line right above its band, and a caption hung right under the box that a
+ * box below reads from above. Own words that name nothing by themselves, such as an item letter, are read with the
+ * place that names the field.
  */
 export function placeOf(
   kind: FieldKind,
@@ -91,14 +92,19 @@ export function placeOf(
   if (grid !== null) return { found: grid, others: [], doubt: false };
   const under = below(places, w.rect);
   const near = { own, above: places.aboveOf(w), below: heads(places, under) ? null : under };
-  const chosen = chooseNear(kind, places, w, near) ?? cellOf(places, w) ?? aboveLeft(places, w);
+  // Where nothing else names the box, the caption hung right under it does, though a box below reads it from above.
+  const hung = below(places, w.rect, true);
+  const chosen =
+    chooseNear(kind, places, w, near) ??
+    cellOf(places, w) ??
+    aboveLeft(places, w) ??
+    (hangsUnder(hung) ? hung : null);
   if (chosen === null) return item === null ? null : { found: item, others: [], doubt: false };
   const others = [near.own, near.above, near.below].filter(
     (f): f is Found => f !== null && f !== chosen,
   );
   // A line above over a caption hung under the box, though the box below reads it, reads the same either way.
-  const hung = chosen.source === "above" ? below(places, w.rect, true) : null;
-  const doubt = hangsUnder(hung) && !alike(hung?.text ?? "", chosen.text);
+  const doubt = chosen.source === "above" && hangsUnder(hung) && !alike(hung?.text ?? "", chosen.text);
   return { found: labelAt(places, w, chosen, item), others, doubt };
 }
 
