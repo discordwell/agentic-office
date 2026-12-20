@@ -87,16 +87,41 @@ function emptiedRows(c: Ctx, run: readonly Row[]): void {
 }
 
 /**
- * Each cell of `area` is named on a cell line of its own, shows a value or formula of its own in its row's line, or is
- * in a row the save deletes or empties.
+ * The cells of `area` the save leaves holding what they hold: none named on a cell line of its own, shows a value or
+ * formula of its own in its row's line, is set or emptied by another line of the save, or is in a row it deletes or
+ * empties.
  */
-const written = (c: Ctx, area: Area, cleared: ReadonlySet<number>): boolean => {
+function unwritten(c: Ctx, area: Area, cleared: ReadonlySet<number>): string[] {
+  const set = new Set(
+    c.edits.flatMap((e) => (e.kind === "set" && e.sheet === c.sheet ? [e.at] : [])),
+  );
+  const out: string[] = [];
   for (let row = area.top; row <= area.bottom; row++)
-    for (let col = area.left; col <= area.right; col++)
-      if (!cleared.has(row) && !c.named.has(cellKey(row, col)) && !ownInRow(c, row, col))
-        return false;
-  return true;
-};
+    for (let col = area.left; col <= area.right; col++) {
+      const at = cellKey(row, col);
+      if (!cleared.has(row) && !c.named.has(at) && !ownInRow(c, row, col) && !set.has(at))
+        out.push(at);
+    }
+  return out;
+}
+
+/** A column formula's line removed: the cells the save leaves keep its formula, and the receipt names them. */
+function columnKept(c: Ctx, e: Extract<Placed, { kind: "range" }>, cleared: ReadonlySet<number>): void {
+  const left = unwritten(c, e.area, cleared);
+  const size = (e.area.bottom - e.area.top + 1) * (e.area.right - e.area.left + 1);
+  if (left.length === 0) return;
+  const cells =
+    left.length === size
+      ? "is kept"
+      : `is kept in ${left.join(", ")}, as other lines of the save write the rest`;
+  c.problems.push({
+    file: c.path,
+    line: e.line,
+    text: `${e.key}: ${e.formula}`,
+    why: `the line of ${e.key}'s column formula was removed and ${cells}: to empty the column, write \`${e.key}:\` with nothing after the colon`,
+    anew: true,
+  });
+}
 
 const runsOf = (rows: readonly Row[]): Row[][] =>
   rows
@@ -160,14 +185,7 @@ export function removed(c: Ctx): void {
         from,
       });
     else if (e.kind === "row" && named.has(e.row)) rewritten(c, e);
-    else if (e.kind === "range" && !written(c, e.area, cleared))
-      c.problems.push({
-        file: c.path,
-        line: e.line,
-        text: `${e.key}: ${e.formula}`,
-        why: `the line of ${e.key}'s column formula was removed and is kept: to empty the column, write \`${e.key}:\` with nothing after the colon`,
-        anew: true,
-      });
+    else if (e.kind === "range") columnKept(c, e, cleared);
   }
   for (const run of runsOf(kept)) emptiedRows(c, run);
   for (const run of runsOf(rows))
