@@ -9,6 +9,7 @@ import { blockOf } from "./blocks.ts";
 import { arrowHolds, coverOf, emptied, narrowed, within, type Ctx } from "./diff-ctx.ts";
 import { expectOf } from "./edits.ts";
 import { ownInRow } from "./own-values.ts";
+import { inRowLine } from "./row-below.ts";
 import { cellKey, type Placed } from "./sheet.ts";
 import { unescaped } from "./text.ts";
 
@@ -133,7 +134,9 @@ export function removed(c: Ctx): void {
   const cleared = new Set([...unnamed.map((e) => e.row), ...byLine]);
   for (const e of gone) {
     const from = { file: c.path, lines: [e.line], before: lineText(e), after: "", gone: true } as const;
-    if (e.kind === "cell" && e.text !== "")
+    // A cell line written again as a cell of its row's line is that line's, which reads it against the cell line.
+    if (e.kind === "cell" && inRowLine(c, e.row, e.col)) continue;
+    else if (e.kind === "cell" && e.text !== "")
       c.edits.push({
         kind: "set",
         sheet: c.sheet,

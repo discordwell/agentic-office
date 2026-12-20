@@ -26,7 +26,7 @@ import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine, stayNote } f
 import { filledByLine, fillParts, rowLines } from "./own-values.ts";
 import { headings, parseSheet, type Parsed } from "./parse.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
-import { blockAbove, looksFromAbove } from "./row-below.ts";
+import { blockAbove, lineLeft, looksFromAbove } from "./row-below.ts";
 import { removed } from "./removed.ts";
 import { renumberedBack } from "./renumbered.ts";
 import { cellKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
@@ -160,7 +160,7 @@ function setRange(c: Ctx, p: Parsed, area: Area, text: string, from: SheetEdit["
 function onRow(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
   const e = c.base.entries.get(rowKey(p.row));
   const above = blockAbove(c, p.row);
-  const left = e?.kind === "row" ? e.left : (blockOf(c.base.blocks, p.row) ?? above)?.left ?? 1;
+  const left = lineLeft(c, p.row);
   const was = e?.kind === "row" ? e.cells : [];
   if (above !== undefined) looksFromAbove(c, p, above);
   for (let k = 0; k < Math.max(was.length, p.cells.length); k++) {
@@ -168,7 +168,8 @@ function onRow(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
     // lacks it, and would empty it.
     if (c.named.has(cellKey(p.row, left + k))) continue;
     if (filledByLine(c, p.row, left + k, p.cells[k] ?? "")) continue;
-    setCell(c, p, cellKey(p.row, left + k), was[k] ?? "", p.cells[k] ?? "");
+    // A row line where the folder showed cell lines is read against them, as the cells hold what they showed.
+    setCell(c, p, cellKey(p.row, left + k), was[k] ?? shownAt(c, p.row, left + k), p.cells[k] ?? "");
   }
 }
 
