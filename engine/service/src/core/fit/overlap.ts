@@ -2,8 +2,9 @@
 // the members of each group among themselves. Two pieces are flagged when their extents intersect by more than 0.05 in
 // on both axes and the intersection meets the text extent of at least one of them, or both are content pieces. Never
 // flagged: an empty placeholder, a piece against a picture or shape at the back that covers more than 90% of the slide,
-// and a group member with no fill in front of a picture or shape of its own group, such as a callout's text on its own
-// fill. The front piece covers when it is opaque and over the other's text.
+// a piece wholly inside a wordless filled shape behind it, such as a step on its swimlane's band, and a group member
+// with no fill in front of a picture or shape of its own group, such as a callout's text on its own fill. The front
+// piece covers when it is opaque and over the other's text.
 import type { Box, Emu } from "@agentic-office/types";
 
 const OVERLAP_MIN = 45_720;
@@ -73,6 +74,20 @@ export function isBackground(p: PieceExtent, slide: { cx: number; cy: number }):
   return p.backdrop && p.box.w * p.box.h > BACKGROUND_SHARE * slide.cx * slide.cy;
 }
 
+/** Whether `a` holds all of `b`. */
+const holds = (a: Box, b: Box): boolean =>
+  b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h;
+
+/** Whether `front` lies wholly on `back`, a filled shape with no words: a band or panel it stands on, no overlap. */
+const onBand = (back: PieceExtent, front: PieceExtent): boolean =>
+  back.backdrop &&
+  !back.content &&
+  back.opaque &&
+  back.text === null &&
+  back.extent !== null &&
+  front.extent !== null &&
+  holds(back.extent, front.extent);
+
 function pair(
   back: PieceExtent,
   front: PieceExtent,
@@ -81,6 +96,7 @@ function pair(
 ): OverlapFlag | null {
   if (back.extent === null || front.extent === null) return null;
   if (back.emptyPlaceholder || front.emptyPlaceholder || isBackground(back, slide)) return null;
+  if (onBand(back, front)) return null;
   if (members && back.backdrop && !front.opaque) return null;
   const i = intersect(back.extent, front.extent);
   if (i === null || i.w <= OVERLAP_MIN || i.h <= OVERLAP_MIN) return null;
