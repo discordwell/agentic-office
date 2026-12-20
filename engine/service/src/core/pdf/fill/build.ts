@@ -8,9 +8,10 @@
 // value or draws it under the form's size, on an unsigned form with no XFA layer, a /Rect grown within its printed
 // cell, or a one-line box the multi-line flag (fit.ts). Nothing else: no /DR,
 // /MK, other flags, /Info, XMP or /NeedAppearances. Strings are ASCII bytes when every character is ASCII, else
-// UTF-16BE with a byte order mark.
+// UTF-16BE with a byte order mark; a chosen option is in the bytes its /Opt entry holds (form/fields.ts optionBytes).
 import type { ChangeWhy, PdfApplied, PdfEffect, WidgetModel } from "@agentic-office/contracts";
 import type { AnchorId, ObjRef } from "@agentic-office/types";
+import { optionBytes } from "../form/fields.ts";
 import { daBytes, onStatesOf } from "../form/widgets.ts";
 import {
   daSize,
@@ -117,7 +118,7 @@ function valueEdits(doc: ObjectDoc, edits: Edits, w: FieldWrite): void {
   const chosen = s.k === "text" ? [s.text] : s.exports;
   if (s.k === "text") edits.set(ref, w.why, "V", pdfStr(textBytes(s.text)));
   else {
-    const strs = s.exports.map((e) => pdfStr(textBytes(e)));
+    const strs = s.exports.map((e) => pdfStr(optionBytes(doc, ref, e) ?? textBytes(e)));
     edits.set(
       ref,
       w.why,

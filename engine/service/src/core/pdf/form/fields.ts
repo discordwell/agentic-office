@@ -138,6 +138,21 @@ export function optionsOf(doc: ObjectDoc, field: ObjRef): ChoiceOption[] {
   });
 }
 
+/**
+ * The string /Opt holds an export in, as the file writes it, or null when no entry is that export. Poppler finds the
+ * chosen option by comparing bytes, so a /V of other bytes for the same text chooses none.
+ */
+export function optionBytes(doc: ObjectDoc, field: ObjRef, exported: string): Uint8Array | null {
+  const opt = inherited(doc, field, "Opt");
+  if (opt?.t !== "array") return null;
+  for (const item of opt.v) {
+    const x = resolve(doc, item);
+    const e = x?.t === "array" ? resolve(doc, x.v[0]) : x;
+    if (e?.t === "str" && textString(e.v) === exported) return e.v;
+  }
+  return null;
+}
+
 /** /MaxLen when it is a positive whole number. */
 export function maxLenOf(doc: ObjectDoc, field: ObjRef): number | null {
   const n = inherited(doc, field, "MaxLen");
