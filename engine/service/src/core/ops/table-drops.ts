@@ -5,7 +5,8 @@
 // pending deletion, so the direct draft that accepts them declares them deleted apart (Writer.directDeleted).
 import type { AnchorId, OpId } from "@agentic-office/types";
 import { cellDeletion, cellMerge, rowDeletion } from "../revisions/write/index.ts";
-import type { Named, WCell, WDoc } from "../wml/index.ts";
+import { markRevision, wAt } from "../revisions/write/xml.ts";
+import { children, type Named, type WCell, type WDoc } from "../wml/index.ts";
 import { elementRange, type XmlSplice } from "../xml/index.ts";
 import type { GridRow, GridSlot, TableTarget } from "./table-grid.ts";
 import { rowExpectText, under } from "./table-grid.ts";
@@ -13,11 +14,29 @@ import type { TableDrop } from "./table-delete.ts";
 import { widthsOf } from "./table-insert.ts";
 import { gridMarkup } from "./table-props.ts";
 import { gridWithout, sized, type Placed, type Sized } from "./table-widths.ts";
-import { reshape, tableProperties, writeWidths } from "./table-write.ts";
+import { minter, reshape, tableProperties, writeWidths } from "./table-write.ts";
 import { ownBy } from "./targets.ts";
 import { partOf, type Writer } from "./writer.ts";
 
 const removed = (n: Named, el: number): XmlSplice => ({ ...elementRange(n.t, el), text: "" });
+
+/**
+ * An empty paragraph after a table that ends the body, which nothing but the section's properties follows: once the
+ * table goes the body still ends with a paragraph, as Word's body does (ECMA-376 Part 1, 17.2.2); none elsewhere. Its
+ * mark is an insertion, so the tracked draft shows it new and the direct draft, accepting it, plain.
+ */
+function lastParagraph(w: Writer, n: Named, t: TableTarget, op: OpId): XmlSplice[] {
+  const tbl = t.grid.w.at;
+  if (n.name[n.t.parent[tbl] ?? -1] !== "w:body" || t.grid.anchor === null) return [];
+  const after = children(n, n.t.parent[tbl] ?? -1).filter((c) => c > tbl);
+  if (after.some((c) => n.name[c] !== "w:sectPr")) return [];
+  w.effect.inserted.push({ op, anchor: minter(w, op)(), afterAnchor: t.grid.anchor, text: "" });
+  const at = elementRange(n.t, tbl).to;
+  const x = wAt(n.t, tbl);
+  const ins = markRevision(x, "ins", w.ids, w.ctx.stamp);
+  const mark = `<${x.el("pPr")}><${x.el("rPr")}>${ins}</${x.el("rPr")}></${x.el("pPr")}>`;
+  return [{ from: at, to: at, text: `<${x.el("p")}>${mark}</${x.el("p")}>` }];
+}
 
 /**
  * A block a deletion takes from the view, with the text it showed: a row or a table its cells' texts, as its `expect`
@@ -74,6 +93,7 @@ function writeRowDrop(
 ): void {
   const own = ownBy(w.ctx.stamp);
   const mine = (r: GridRow): boolean => r.w.mark?.kind === "ins" && own(r.w.mark);
+  if (d.whole) splices.push(...lastParagraph(w, n, d.t, op));
   // A table this turn inserted, every row of it going, goes whole: a table holds at least one row.
   if (d.whole && d.t.grid.rows.every(mine)) splices.push(removed(n, d.t.grid.w.at));
   else

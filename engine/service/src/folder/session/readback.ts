@@ -309,11 +309,14 @@ export function readsAsFolder(
   // which Word needs and no line writes.
   const table = (l: Shown | undefined): boolean =>
     l !== undefined && (l.kind === "row" || (l.kind === "fixed" && l.raw.startsWith("⟦table")));
+  // And the one it puts at the body's end where the table that ended the body went (core/ops/table-drops.ts).
+  const last = (l: Shown | undefined): boolean =>
+    l === undefined || (l.kind === "fixed" && l.raw === END_LINE);
   const gap = (l: Shown, i: number): boolean =>
     l.kind === "block" &&
     l.text.length === 0 &&
     isNew(l.anchor) &&
-    (table(drawn[i - 1]) || table(drawn[i + 1]));
+    (table(drawn[i - 1]) || table(drawn[i + 1]) || last(drawn[i + 1]));
   const lines = drawn.filter((l, i) => kept(l) && !emptied.has(l.anchor) && !gap(l, i));
   const order = (before ?? rendered).files.filter((f) => f.editable).map((f) => f.path);
   const left = new Set([...unsaved, ...notesGone(now, new Set(drawn.map((l) => l.anchor)))]);
