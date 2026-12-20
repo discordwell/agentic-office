@@ -198,13 +198,18 @@ export async function pageText(
       !l.invisible && l.spans.some((s) => s.color.toLowerCase() !== "#ffffff") ? [i] : [],
     ),
   );
-  // Running text: the inner lines of a paragraph of three lines or more, each of four words or more.
+  // Running text: the inner lines of a paragraph of three lines or more, each of four words or more; not a column of
+  // labels the block reader took for one, each line of it ending where a box on its band starts.
   const words = (i: number): number =>
     (page.lines[i]?.spans.map((s) => s.text).join(" ") ?? "").split(/\s+/u).filter((w) => w !== "")
       .length;
+  const boxed = (i: number): boolean => {
+    const r = page.lines[i]?.rect;
+    return r !== undefined && widgets.some((w) => w.top < r.bottom && w.bottom > r.top && w.x0 >= r.x1 - 2);
+  };
   const inPara = new Set(
     page.blocks.flatMap((b) =>
-      (b.kind === "paragraph" || b.kind === "list_item") && b.lines.length >= 3
+      (b.kind === "paragraph" || b.kind === "list_item") && b.lines.length >= 3 && !b.lines.every(boxed)
         ? b.lines.slice(1, -1).filter((i) => words(i) >= 4)
         : [],
     ),

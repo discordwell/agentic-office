@@ -15,6 +15,8 @@ export interface FieldEntry {
   readonly fullName: string;
   /** The words a line names it by in a receipt: its label, else its full name. */
   readonly name: string;
+  /** Its tooltip, where its label is uncertain and the tooltip says other words: a receipt names it by both. */
+  readonly tooltip?: string;
   readonly page: number;
   /** `{anchor} label [facts]:`: what a line must keep for its value to be read. */
   readonly prefix: string;
@@ -70,12 +72,13 @@ function kindWords(f: FieldLine, kind: ValueKind): string | null {
   return f.kind.replace(/^text, /u, "");
 }
 
+const unsure = (l: FieldLine["label"]): boolean => !l.sure || l.source === "name" || l.text === null;
+
 /** What the projection says of the label: where it came from when that is not the printed words by the field. */
 function labelNotes(f: FieldLine): string[] {
   const l = f.label;
-  const unsure = !l.sure || l.source === "name" || l.text === null;
   return [
-    ...(unsure ? ["label uncertain"] : []),
+    ...(unsure(l) ? ["label uncertain"] : []),
     ...(l.alsoTooltip === null ? [] : [`tooltip: "${l.alsoTooltip}"`]),
     ...(l.hint === null ? [] : [`printed in the box: "${l.hint}"`]),
     ...(l.source === "below" ? ["label printed below the line"] : []),
@@ -105,7 +108,9 @@ export function fieldEntry(f: FieldLine, named = false): FieldEntry | null {
   const kind = kindOf(f);
   if (kind === null) return null;
   const why = whyFixed(f);
-  const name = f.label.text ?? f.fullName;
+  const l = f.label;
+  const told = unsure(l) && l.alsoTooltip !== null && l.text !== null;
+  const name = l.text ?? f.fullName;
   const notes = [
     ...labelNotes(f),
     ...(named && f.label.text !== null ? [`field "${ownName(f.fullName)}"`] : []),
@@ -127,6 +132,7 @@ export function fieldEntry(f: FieldLine, named = false): FieldEntry | null {
     anchor: f.anchor,
     fullName: f.fullName,
     name,
+    ...(told && l.alsoTooltip !== null ? { tooltip: l.alsoTooltip } : {}),
     page: f.page,
     prefix,
     value,

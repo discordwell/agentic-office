@@ -34,6 +34,7 @@ const FieldEntrySchema = z.strictObject({
   anchor: z.string(),
   fullName: z.string(),
   name: z.string(),
+  tooltip: z.exactOptional(z.string()),
   page: z.number(),
   prefix: z.string(),
   value: z.string(),

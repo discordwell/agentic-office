@@ -38,7 +38,9 @@ const shown = (v: string): string =>
 function named(f: SaveFacts, anchor: string): string {
   const e = f.entries.find((x) => x.anchor === anchor);
   const line = f.lineOf(anchor);
-  return `${line === null ? "fields.md" : `fields.md line ${line}`} ${short(e?.name ?? anchor)}`;
+  // A field whose label is uncertain and whose tooltip says other words is named by its tooltip first.
+  const name = e?.tooltip === undefined ? short(e?.name ?? anchor) : `${short(e.tooltip)} (printed: ${short(e.name)})`;
+  return `${line === null ? "fields.md" : `fields.md line ${line}`} ${name}`;
 }
 
 const nameOf = (f: SaveFacts) => (anchor: string) => named(f, anchor);
