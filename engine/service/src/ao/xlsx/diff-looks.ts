@@ -12,7 +12,7 @@ import type { From, Problem, SheetEdit } from "./edits.ts";
 import { PLAIN, type LookLine, type LooksLayout } from "./looks.ts";
 import { readRule, ruleEdits, type RuleLine } from "./rules.ts";
 import { widthEdits } from "./diff-widths.ts";
-import { SHOWN_ONLY, shownLooks, type ShownLooks } from "./shown.ts";
+import { kindOf, SHOWN_ONLY, shownLooks, type ShownLooks } from "./shown.ts";
 
 const PATH = "format.md";
 const HEX = /^[0-9A-Fa-f]{6}$/u;
@@ -61,9 +61,6 @@ interface Read {
   readonly words: string[];
   readonly text: string;
 }
-
-/** A word's kind, which a word of the same kind replaces: its first word, a width's columns. */
-const kindOf = (word: string): string => word.split(" ")[0] ?? word;
 
 /** `words` with each of `later` in place of the word of its kind, the new kinds after. */
 const over = (words: readonly string[], later: readonly string[]): string[] => [
@@ -205,17 +202,26 @@ const PART: { readonly [kind: string]: LookPart } = {
   indent: "indent",
   align: "align",
 };
+/** An indent is written with the side its text is aligned to, so a cell gives one with the other. */
+const KINDS: { readonly [P in LookPart]: readonly string[] } = {
+  border: ["border"],
+  underline: ["underlined"],
+  strike: ["struck"],
+  size: ["size"],
+  font: ["font"],
+  indent: ["indent", "align"],
+  align: ["align"],
+};
 const partsOf = (words: readonly string[]): LookPart[] => [
   ...new Set(words.filter((w) => SHOWN_ONLY.test(w)).flatMap((w) => PART[kindOf(w)] ?? [])),
 ];
 
 /**
- * A line's shown words some cells of its range lack, set on those cells from a cell whose shown words are the
- * line's: each cell takes those parts of that cell's look, its border, size or font, and keeps all else of its own, its
- * number format, fill, bold and colour. `dropped` are shown words the line states no more: that cell has none of
- * them, so its part takes each off, over the whole range. The cell is one whose shown words are the line's, else, for
- * a range too large to look through, one whose whole look is. None where no cell is, or the line gives a whole look
- * or a table.
+ * The shown words a line adds that some cells of its range lack, and those it states no more, set on the cells from
+ * a cell that shows the line's words of each such part: each cell takes that part of that cell's look, its border, size
+ * or font, and keeps all else of its own, a part the line names but does not change too. One cell gives every part
+ * where one has them; else each part comes from a cell of its own. None where a part has no cell, or the line gives a
+ * whole look or a table.
  */
 function copiedEdits(
   r: Read,
@@ -224,20 +230,20 @@ function copiedEdits(
   from: From,
 ): Extract<SheetEdit, { kind: "look" }>[] {
   if (r.words.some((w) => kindOf(w) === "like" || kindOf(w) === "table")) return [];
-  const c = shown.copied(r.sheet, r.range, r.words.filter((w) => SHOWN_ONLY.test(w)));
-  const whole = c === null ? shown.like(r.sheet, r.words) : null;
-  const source = c?.from ?? whole;
-  if (source === null) return [];
-  const to = c === null || words.dropped.length > 0 ? [r.range] : c.to;
-  const only = partsOf([...r.words, ...words.dropped]);
-  const copied = { words: words.unset, to, from: source };
-  return to.map((range) => ({
-    kind: "look",
-    sheet: r.sheet,
-    target: { range, like: source, only },
-    from,
-    copied,
-  }));
+  const wanted = partsOf([...words.unset, ...words.dropped]).map((part) => ({ part, kinds: KINDS[part] }));
+  const sources = shown.sources(r.sheet, r.range, r.words, wanted);
+  if (sources === null) return [];
+  return sources.flatMap((s) => {
+    const added = words.unset.filter((w) => s.parts.some((part) => PART[kindOf(w)] === part));
+    const copied = added.length === 0 ? {} : { copied: { words: added, to: s.to, from: s.from } };
+    return s.to.map((range) => ({
+      kind: "look" as const,
+      sheet: r.sheet,
+      target: { range, like: s.from, only: [...s.parts] },
+      from,
+      ...copied,
+    }));
+  });
 }
 
 /**

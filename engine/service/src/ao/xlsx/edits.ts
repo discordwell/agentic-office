@@ -101,7 +101,7 @@ export type SheetEdit =
       /** Its range ran past its rows as laid out by the rows the save inserts among them, and names the rows after
        * the insert (new-looks.ts pastRows). */
       readonly past?: true;
-      /** Its line's shown words that the cells `to` lacked, set there with the whole look of `from`, which has them. */
+      /** Its line's shown words that the cells `to` lacked, each set there as that part of the look of `from`, which has them. */
       readonly copied?: {
         readonly words: readonly string[];
         readonly to: readonly string[];
