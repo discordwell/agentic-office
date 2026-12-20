@@ -111,7 +111,7 @@ function laidOutLines(p: Paths): string[] {
   const body = join(p.folder, "body.md");
   const short = existsSync(body);
   return [
-    `${p.folder}/ holds the document as text. Its guide, README.md, follows${short ? ", then body.md" : ""}.`,
+    `${p.folder}/ holds the document as text, beside the file until ao close removes it, for a file opened only to read too. Its guide, README.md, follows${short ? ", then body.md" : ""}.`,
     workingLine(p),
     "",
     readme,
