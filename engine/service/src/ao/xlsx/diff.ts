@@ -24,6 +24,7 @@ import { onFilterLine } from "./filter-line.ts";
 import { laterLines } from "./later-lines.ts";
 import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine, stayNote } from "./new-lines.ts";
 import { filledByLine, fillParts, rowLines } from "./own-values.ts";
+import { inDeletedLines } from "./in-deleted.ts";
 import { headings, parseSheet, type Parsed } from "./parse.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
 import { blockAbove, lineLeft, looksFromAbove } from "./row-below.ts";
@@ -391,5 +392,6 @@ export function sheetEdits(
   flush();
   laterLines(c);
   removed(c);
+  inDeletedLines(c);
   return { edits: c.edits, problems: c.problems, notes: c.notes };
 }
