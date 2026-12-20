@@ -1,7 +1,7 @@
 // How a workbook save says a sheet prints and how wide its columns end: a new sheet's set-up, which no line asked
 // for, comes with its scale and why it was set; a width the save's own `widths` line set is the one the receipt's
-// cut-off and widening facts are judged against; a sheet the save wrote that now prints more pages across is said,
-// with what sets its width.
+// cut-off and widening facts are judged against; a sheet the save wrote that now prints on more pages, across or
+// down, is said, with what sets its width.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -59,5 +59,19 @@ describe("a workbook save's print and width facts", () => {
     expect(saved.text).toMatch(
       /^- Items prints about [2-9] pages wide .*C8's text runs to column [A-Z]+ and sets the printed width.*; before this save, 1 wide and 1 tall$/mu,
     );
+  });
+
+  it("says a sheet it wrote now prints on more pages down, when a wrap makes a row taller", async () => {
+    const file = bookFile("Items.xlsx", [shortColumn(5, 5)]);
+    await runAo(["open", file], NO_RENDERER);
+    // Row 40 ends the first page's worth of rows; B40 holds a value, so A40's long text is cut off at the column's edge
+    // on the first save and stays on one line.
+    append(file, "sheets/Items.md", `A40: ${"a note on how the units were counted ".repeat(40)}\nB40: 4`);
+    const first = await runAo(["save", file], NO_RENDERER);
+    expect(first.exit).toBe(0);
+    append(file, "format.md", "A40: wrap");
+    const wrapped = await runAo(["save", file], NO_RENDERER);
+    expect(wrapped.exit).toBe(0);
+    expect(wrapped.text).toMatch(/^- Items prints about 1 page wide and [2-9] tall .*; before this save, 1 wide and 1 tall$/mu);
   });
 });

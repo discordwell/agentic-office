@@ -219,11 +219,12 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): str
 }
 
 /**
- * Each sheet the save wrote that now prints more pages across, or a page of nothing, where no print set-up said so:
- * else only ao look shows it, often after the folder is closed. A sheet the save wrote that prints more than one page
- * across with nothing to tell its rows apart on the later pages is named with how to print it readably.
+ * Each sheet the save wrote that now prints on more or fewer pages, across or down, or a page of nothing, where no
+ * print set-up said so: else only ao look shows it, often after the folder is closed. A sheet the save wrote that prints
+ * more than one page across with nothing to tell its rows apart on the later pages is named with how to print it
+ * readably.
  */
-function printsMore(x: ReceiptInput, said: readonly string[]): string[] {
+function pagesChanged(x: ReceiptInput, said: readonly string[]): string[] {
   const wrote = new Set(
     x.sent.applied.flatMap((a) => a.edits.map((e) => ("sheet" in e ? e.sheet : ""))),
   );
@@ -232,10 +233,13 @@ function printsMore(x: ReceiptInput, said: readonly string[]): string[] {
     if (s.kind !== "worksheet" || b === undefined || !wrote.has(s.name)) return [];
     const [was, now] = [printPagesOf(x.before, b), printPagesOf(x.after, s)];
     const readable = readableLine(x.after, s, now);
-    const more = now.wide > was.wide || (now.blank !== undefined && was.blank === undefined);
+    const changed =
+      now.wide !== was.wide ||
+      now.tall !== was.tall ||
+      (now.blank !== undefined && was.blank === undefined);
     const told = said.some((l) => l.startsWith(`${s.name} `));
     return [
-      ...(told || !more
+      ...(told || !changed
         ? []
         : [
             `${s.name} ${printPagesText(now)}; before this save, ${was.wide} wide and ${was.tall} tall`,
@@ -278,7 +282,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
     ...section("Other formula cells worked out again:", values === null ? [] : [values]),
     ...section("How it prints now:", [
       ...facts.printing,
-      ...printsMore(x, facts.printing),
+      ...pagesChanged(x, facts.printing),
       ...chartsCut(x.sent, x.before, x.after),
     ]),
     ...section(
