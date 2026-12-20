@@ -2,8 +2,15 @@
 // deleted, its rows left under the piece above), a new piece's own line (`text box · x …: words`) indented under
 // another piece, which would be that piece's words, and words among a table's rows, which are no cell's. None is
 // written: each is named, kept where the agent wrote it, and holds the anchors on it, so a table whose rows these are
-// stays; the slide is read without them.
-import { allPieces, newKind, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+// stays; the slide is read without them. A group has no words of its own: a new line with its own box among its
+// members is a new member (diff-row.ts), of whatever kind, and is left to that reading.
+import {
+  allPieces,
+  newKind,
+  pieceHeadOf,
+  type PieceNode,
+  type SlideDoc,
+} from "@agentic-office/service/ao/deck";
 import type { Problem } from "./change.ts";
 
 /** A new piece's own line: its form word, then its box and facts or its words. */
@@ -14,6 +21,10 @@ const who = (p: PieceNode): string => {
   const name = p.label.split(" · ")[0] ?? "";
   return p.anchor === null ? `the \`${name}\` line above` : `{${p.anchor}} ${name}`;
 };
+
+/** A new line with its own box among a group's members. */
+const newMember = (p: PieceNode, text: string): boolean =>
+  p.members.length > 0 && pieceHeadOf(text).box !== null;
 
 /** `now` without such lines under its pieces, each named among `problems`; `base` is null for a new slide. */
 export function misplaced(
@@ -48,7 +59,8 @@ export function misplaced(
     const fresh = p.anchor === null || base === null;
     const out = p.paras.filter(
       (x) =>
-        x.anchor === null && (table ? !(fresh && TABLE.test(x.text)) : FORM.test(x.text)),
+        x.anchor === null &&
+        (table ? !(fresh && TABLE.test(x.text)) : FORM.test(x.text) && !newMember(p, x.text)),
     );
     for (const x of out)
       problems.push({
