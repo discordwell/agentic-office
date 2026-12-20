@@ -31,7 +31,7 @@ import {
   type MarkPlace,
   type MarkWhere,
 } from "./place.ts";
-import type { PrintPlace } from "./printed-place.ts";
+import { ownOf, type PrintPlace } from "./printed-place.ts";
 import type { PrintedLayout } from "./printed.ts";
 import { answeredBox, replyMark } from "./reply.ts";
 
@@ -326,7 +326,8 @@ function lineBy(page: PageModel, box: Rect): string | null {
 function levelSaid(p: Placed): MarkSaid["level"] {
   if (p.laid === null) return null;
   const first = p.place.box.top + p.laid.base - p.laid.size * 0.35;
-  const { level, across, beside } = levelOf(p.t.page, p.place.box, first);
+  const own = ownOf(p.t.page, p.t.target);
+  const { level, across, beside } = levelOf(p.t.page, p.place.box, first, own);
   return { row: level, across, beside };
 }
 

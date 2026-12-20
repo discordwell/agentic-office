@@ -83,6 +83,7 @@ interface Line {
   readonly pitch: number;
   /** The paragraph it is a line of, whose other lines a note may run beside. */
   readonly own: Rect | null;
+  readonly text: string;
 }
 
 const overlap = (a: Rect, top: number, bottom: number): number =>
@@ -98,7 +99,10 @@ function lineOf(page: PageModel, target: Rect): { readonly line: Line; readonly 
     .filter((l) => l.dir === 0 && !l.invisible && overlap(l.rect, target.top, bottom) > 0)
     .sort((a, b) => overlap(b.rect, target.top, bottom) - overlap(a.rect, target.top, bottom))[0];
   if (line === undefined)
-    return { line: { base: null, top: target.top, bottom, pitch: 12, own: null }, below: [] };
+    return {
+      line: { base: null, top: target.top, bottom, pitch: 12, own: null, text: "" },
+      below: [],
+    };
   const k = page.lines.indexOf(line);
   // A paragraph of prose: lines across at least PROSE of the page's text, not a table's column read as one.
   const across = (r: Rect): number => r.x1 - r.x0;
@@ -118,6 +122,7 @@ function lineOf(page: PageModel, target: Rect): { readonly line: Line; readonly 
     bottom: l.rect.bottom,
     pitch: Math.max(...l.spans.map((s) => s.size)) * 1.2,
     own,
+    text: l.text.trim(),
   });
   const below = (block?.lines ?? [])
     .flatMap((i) => page.lines[i] ?? [])
@@ -126,6 +131,23 @@ function lineOf(page: PageModel, target: Rect): { readonly line: Line; readonly 
     )
     .sort((a, b) => a.rect.top - b.rect.top);
   return { line: of(line), below: below.map(of) };
+}
+
+/**
+ * The lines of prose that carry on the sentence of the line level with what a note marks, which are the note's row
+ * too: each below a line with no stop at its end, and itself starting in lower case or ending the sentence. A list's
+ * rows, each ending in a figure and starting a new item, carry on none.
+ */
+export function ownOf(page: PageModel, target: PrintAsk["target"]): PrintAsk["target"][] {
+  const { line, below } = lineOf(page, target);
+  const out: PrintAsk["target"][] = [];
+  for (const [k, l] of below.entries()) {
+    const above = k === 0 ? line : below[k - 1];
+    const on = /^\p{Ll}/u.test(l.text) || /[.!?]["')]?$/u.test(l.text);
+    if (above === undefined || /[.!?;:]["')]?$/u.test(above.text) || !on) break;
+    out.push({ x0: 0, top: l.top, x1: 0, bottom: l.bottom });
+  }
+  return out;
 }
 
 type Side = "left" | "right";

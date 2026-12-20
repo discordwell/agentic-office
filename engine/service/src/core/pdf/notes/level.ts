@@ -71,16 +71,18 @@ export function quoted(text: string): string {
 
 /**
  * The row the middle of `box`'s first line of text, at `y`, is level with, the points across from that row's words to
- * the box, and the other rows its height reaches beside.
+ * the box, and the other rows its height reaches beside, but those of `own`, the lines that carry on its sentence.
  */
 export function levelOf(
   page: PageModel,
   box: Rect,
   y: number,
+  own: readonly (typeof box)[] = [],
 ): { readonly level: string | null; readonly across: number; readonly beside: readonly string[] } {
   const rows = rowsOf(page);
   const level = rows.find((r) => y >= r.top - ROW && y <= r.bottom + ROW) ?? null;
-  const beside = rows.filter((r) => r !== level && besideRow(box, r));
+  const ownRow = (r: Row): boolean => own.some((o) => r.mid >= o.top && r.mid <= o.bottom);
+  const beside = rows.filter((r) => r !== level && besideRow(box, r) && !ownRow(r));
   return {
     level: level === null ? null : quoted(level.text),
     across: level === null ? 0 : Math.max(0, box.x0 - level.x1, level.x0 - box.x1),
