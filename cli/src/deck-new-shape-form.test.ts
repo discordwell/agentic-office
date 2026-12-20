@@ -1,6 +1,6 @@
-// A new line in the form of a shape a slide shows, a rounded rectangle or a connector, is refused with what a save adds
-// instead: no shape of that kind and no connector, and for words in a box of their own the text box line, its box and
-// words those of the refused line. It never tells the agent to write the words on another piece's line.
+// A new line in the form of a shape a slide shows is a copy of that shape (deck-shape-copy.test.ts), and a new connector
+// line is refused with what a save adds instead: no connector, and for words in a box of their own the text box line.
+// It never tells the agent to write the words on another piece's line.
 import { readFileSync, writeFileSync } from "node:fs";
 import { box, writePptx } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
@@ -74,7 +74,7 @@ const stages = (): Uint8Array =>
 const SHAPE = "rounded rectangle · x 7.00 y 2.30 w 1.60 h 0.80 · text 12 pt: knead the slab";
 const FORM = "text box · x 7.00 y 2.30 w 1.60 h 0.80 · text 12 pt: knead the slab";
 
-it("refuses a new rounded rectangle and connector with the forms a save adds", async () => {
+it("copies a new rounded rectangle and refuses a new connector with the forms a save adds", async () => {
   const file = written("Bisque stages.pptx", stages());
   await ao("open", file);
   const path = slidePath(file, 1);
@@ -85,15 +85,14 @@ it("refuses a new rounded rectangle and connector with the forms a save adds", a
   const first = await ao("save", file);
   expect({
     exit: first.exit,
-    shape: first.text.includes(`not written: a save adds no rounded rectangle`),
-    form: first.text.includes(`write \`${FORM}\``),
+    shape: first.text.includes("a rounded rectangle added, a copy of"),
     connector: first.text.includes("not written: a save adds no connector"),
     overwrite: first.text.includes("write the words on that line"),
-  }).toEqual({ exit: 1, shape: true, form: true, connector: true, overwrite: false });
-  // The form named, written in place of the two lines, adds the words.
+  }).toEqual({ exit: 1, shape: true, connector: true, overwrite: false });
+  // A text box line written in place of the connector's adds the words.
   const kept = readFileSync(path, "utf8")
     .split("\n")
-    .flatMap((l) => (l === SHAPE ? [FORM] : l.startsWith("connector · ") ? [] : [l]));
+    .flatMap((l) => (l.startsWith("connector · ") ? [FORM.replace("y 2.30", "y 3.50")] : [l]));
   writeFileSync(path, kept.join("\n"));
   const second = await ao("save", file);
   const added = second.text.includes('a text box added: "knead the slab"');
