@@ -1,5 +1,6 @@
 // Words whose colour is written as a hex equal to one of the theme's colours draw in that theme colour: a deck opened
-// as it stands names no "not a theme colour" ⚑ for them. A hex that is no theme colour is still named.
+// as it stands names no "not a theme colour" ⚑ for them, only how they depart from their class, as for the theme's
+// name. A hex that is no theme colour is still named.
 import { readFileSync } from "node:fs";
 import { box, writePptx, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
@@ -79,7 +80,10 @@ const survey = (rgb: string): Uint8Array => {
 it("names no off-theme ⚑ at open for words whose hex is the theme's own white", async () => {
   const file = written("Strandline.pptx", survey("FFFFFF"));
   expect((await ao("open", file)).exit).toBe(0);
-  expect(readFileSync(slidePath(file, 4), "utf8")).not.toMatch(/⚑ colour FFFFFF, not a theme colour/u);
+  const opened = readFileSync(slidePath(file, 4), "utf8");
+  expect(opened).not.toMatch(/⚑ colour FFFFFF, not a theme colour/u);
+  // It still departs from its class's dark words, as the same white by its theme name does.
+  expect(opened).toMatch(/⚑ colour FFFFFF; class \w+ is colour tx1$/mu);
 });
 
 it("still names words whose hex is no theme colour", async () => {

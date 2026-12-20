@@ -120,15 +120,16 @@ function memberDepartures(
       const c = look.color;
       const k = klass.value.color;
       if (c === undefined || k === undefined) continue;
-      if (c.ref === null && k.ref !== null) {
-        if (c.rgb !== k.rgb && !themed(c.rgb, klass))
+      // A hex of one of the theme's colours departs from the class's as any look does, and is no off-theme colour.
+      if (c.ref === null && k.ref !== null && !themed(c.rgb, klass)) {
+        if (c.rgb !== k.rgb)
           out.push({
             ...base,
             departure: { kind: "off_theme_color", rgb: c.rgb, nearest: nearest(c.rgb, klass) },
           });
         continue;
       }
-      const same = k.ref === null ? c.rgb === k.rgb : c.ref === k.ref;
+      const same = k.ref === null || c.ref === null ? c.rgb === k.rgb : c.ref === k.ref;
       if (!same)
         diffs.push({
           prop,
