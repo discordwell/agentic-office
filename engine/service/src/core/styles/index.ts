@@ -1,5 +1,6 @@
 export { COMPUTED_FORMATS, formatNumber, isEnglish, WORD_FORMATS } from "./formats.ts";
 export { documentLanguages, languageSlot, SLOT_TEXT, slotsOf } from "./language.ts";
+export { textSlot, type LanguageSlot } from "./slots.ts";
 export {
   NO_LATENT,
   readLatentStyles,
@@ -22,6 +23,7 @@ export {
 export {
   FONT_SLOTS,
   hasDirectMark,
+  langOf,
   marksOf,
   mergeProps,
   NO_PROPS,

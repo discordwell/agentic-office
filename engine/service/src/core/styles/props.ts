@@ -1,6 +1,7 @@
 // Run properties: the six marks the projection shows, hidden text, and the other properties a reader would notice
 // losing. Read from one w:rPr, and merged along the style chain (ECMA-376 17.7.2; resolve.ts combines the toggles).
 import { attr, children, toggleOn, wVal, type Named } from "../wml/names.ts";
+import type { LanguageSlot } from "./slots.ts";
 
 /** The four font slots of w:rFonts (ECMA-376 17.3.2.26). */
 export const FONT_SLOTS = ["ascii", "hAnsi", "eastAsia", "cs"] as const;
@@ -41,6 +42,9 @@ export interface RunProps {
   readonly highlight?: string;
   /** w:lang's w:val: the language of the run's Latin text, such as "en-US". */
   readonly lang?: string;
+  /** w:lang's w:eastAsia and w:bidi: the language of its East Asian text and of its complex-script text. */
+  readonly eastAsiaLang?: string;
+  readonly bidiLang?: string;
 }
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -93,6 +97,10 @@ function readOne(n: Named, c: number, out: Mutable<RunProps>): void {
   else if (name === "w:lang") {
     const v = wVal(n, c);
     if (v !== undefined) out.lang = v;
+    const eastAsia = attr(n, c, "w", "eastAsia");
+    if (eastAsia !== undefined) out.eastAsiaLang = eastAsia;
+    const bidi = attr(n, c, "w", "bidi");
+    if (bidi !== undefined) out.bidiLang = bidi;
   }
 }
 
@@ -125,6 +133,10 @@ export function readRunProps(n: Named, rPr: number): RunPropsRead {
   }
   return { props: out, rStyle, change, markRevision };
 }
+
+/** The language a w:lang slot gives text in these properties. */
+export const langOf = (p: RunProps, slot: LanguageSlot): string | undefined =>
+  slot === "val" ? p.lang : slot === "eastAsia" ? p.eastAsiaLang : p.bidiLang;
 
 /** `over` on `base`, last wins, the font slots one by one. Toggles across style kinds are resolve.ts'. */
 export function mergeProps(base: RunProps, over: RunProps): RunProps {

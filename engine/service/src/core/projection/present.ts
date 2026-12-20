@@ -10,7 +10,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { RevisionKey } from "@agentic-office/types";
 import { removes } from "../revisions/read/shape.ts";
-import { marksOf, otherSignature } from "../styles/index.ts";
+import { marksOf, otherSignature, textSlot } from "../styles/index.ts";
 import type { ObjectPiece, Piece, Revision, WDoc } from "../wml/index.ts";
 import { boxLabel } from "@agentic-office/contracts/marks";
 import { atomKindOf, atomToken, levelOf, quote } from "./coverage.ts";
@@ -95,7 +95,7 @@ class Presenter {
 
   private lookOf(p: Leaf): RunLook | null {
     if (this.styled === null || !ownsFace(p.direct)) return null;
-    return runLook(p.props, this.styled.of(p.rStyle));
+    return runLook(p.props, this.styled.of(p.rStyle), p.k === "text" ? textSlot(p.text) : "val");
   }
 
   private append(token: InlineToken, shown: string): void {

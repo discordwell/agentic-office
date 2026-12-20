@@ -4,8 +4,9 @@
 // earlier ones (props.ts).
 import type { TurnStamp } from "@agentic-office/types";
 import type { Named } from "../../wml/index.ts";
+import { LANGUAGE_SLOTS, languageSlot, textSlot, type LanguageSlot } from "../../styles/slots.ts";
 import { child, children } from "../../wml/index.ts";
-import { elementRange, escapeAttribute } from "../../xml/index.ts";
+import { elementRange, escapeAttribute, textContent } from "../../xml/index.ts";
 import type { RevisionIds } from "./ids.ts";
 import { withParagraph, type Inherited, type ParaSet } from "./para.ts";
 import { PROPERTIES, savedProperties, type PropertyWrite } from "./props.ts";
@@ -181,7 +182,10 @@ export interface RunFormat {
   readonly font?: string | null;
   /** Points. */
   readonly size?: number | null;
-  /** The language of the run's Latin text, w:lang's w:val; null takes it off. Its other slots stay as they are. */
+  /**
+   * A language tag, set in the w:lang slot of its kind; null takes off the slot that checks the run's text. Its other
+   * slots stay as they are.
+   */
   readonly language?: string | null;
 }
 
@@ -259,45 +263,63 @@ export function nextRunProps(n: Named, run: number, f: RunFormat): string {
   const items = (rPr < 0 ? [] : children(n, rPr))
     .filter((c) => !kept.includes(n.name[c] ?? "") && n.name[c] !== "w:rPrChange")
     .map((c) => ({ name: n.name[c] ?? "", xml: source(n, c) }));
+  const said = children(n, run)
+    .filter((c) => n.name[c] === "w:t")
+    .map((c) => textContent(n.t, c))
+    .join("");
   return withFormat(
     wAt(n.t, run),
     f.clear === true ? items.filter((x) => x.name === "w:rStyle") : items,
     f,
+    textSlot(said),
   );
 }
 
 /**
- * `items` with w:lang's w:val set to `tag`, or taken off with null, and its East Asian and complex-script slots kept
- * (ECMA-376 17.3.2.20); without a slot left, no w:lang, as the run then follows its styles' language.
+ * `items` with w:lang's slot for `tag` set to it (styles/slots.ts), or with null the `slot` that checks the run's text
+ * taken off; its other slots kept (ECMA-376 17.3.2.20). Without a slot left, no w:lang: the run then follows its
+ * styles' language.
  */
 function withLanguage(
   w: ReturnType<typeof wAt>,
   items: readonly { readonly name: string; readonly xml: string }[],
   tag: string | null,
+  slot: LanguageSlot,
 ): { readonly name: string; readonly xml: string }[] {
   const had = items.find((x) => x.name === "w:lang")?.xml ?? "";
-  const kept = [...had.matchAll(/\s(?:[^\s=:]+:)?(?:eastAsia|bidi)=(?:"[^"]*"|'[^']*')/gu)]
-    .map((m) => m[0])
-    .join("");
+  const local = (name: string): string => name.slice(name.indexOf(":") + 1);
+  const target = tag === null ? slot : languageSlot(tag);
+  const kept = [...had.matchAll(/\s([^\s=/>]+)=(?:"[^"]*"|'[^']*')/gu)]
+    .map((m) => ({ local: local(m[1] ?? ""), text: m[0] }))
+    .filter((a) => a.local !== target);
+  const set = tag === null ? [] : [{ local: target, text: ` ${w.el(target)}="${escapeAttribute(tag)}"` }];
+  const rank = (a: { readonly local: string }): number => {
+    const at = LANGUAGE_SLOTS.findIndex((x) => x === a.local);
+    return at < 0 ? LANGUAGE_SLOTS.length : at;
+  };
+  const all = [...kept, ...set].sort((a, b) => rank(a) - rank(b));
   const rest = items.filter((x) => x.name !== "w:lang");
-  const val = tag === null ? "" : ` ${w.el("val")}="${escapeAttribute(tag)}"`;
-  return val === "" && kept === ""
+  return all.length === 0
     ? rest
-    : [...rest, { name: "w:lang", xml: `<${w.el("lang")}${val}${kept}/>` }];
+    : [...rest, { name: "w:lang", xml: `<${w.el("lang")}${all.map((a) => a.text).join("")}/>` }];
 }
 
-/** Run property elements `base` with `f` applied, in schema order. */
+/**
+ * Run property elements `base` with `f` applied, in schema order. `slot`: the w:lang slot that checks the run's text,
+ * which a language taken off takes.
+ */
 export function withFormat(
   w: ReturnType<typeof wAt>,
   base: readonly { readonly name: string; readonly xml: string }[],
   f: RunFormat,
+  slot: LanguageSlot = "val",
 ): string {
   let items = [...base];
   for (const [name, xml] of markElements(w, f)) {
     items = items.filter((x) => x.name !== name);
     if (xml !== null) items.push({ name, xml });
   }
-  if (f.language !== undefined) items = withLanguage(w, items, f.language);
+  if (f.language !== undefined) items = withLanguage(w, items, f.language, slot);
   // Each known element at its schema place; an unknown one keeps the place of the known element before it.
   const rank = new Map<number, number>();
   let last = -1;

@@ -1,8 +1,14 @@
 // A run's own face as the folder shows it: its font, size, colour and highlight where they differ from what its
 // styles give, so a line can show and take a hand-set look. Colour 000000 reads as auto, which draws black.
-// Its language too, where its styles give another.
+// Its language too, where its styles give another: the one of the w:lang slot its text's script is checked by.
 import type { RunLook } from "@agentic-office/contracts";
-import { effectiveProps, type RunProps, type StyleSheet } from "../styles/index.ts";
+import {
+  effectiveProps,
+  langOf,
+  type LanguageSlot,
+  type RunProps,
+  type StyleSheet,
+} from "../styles/index.ts";
 
 /** What a run's face is compared with: its paragraph's style, with the run's character style. */
 export interface LookBase {
@@ -20,8 +26,15 @@ const sizeOf = (sz: string | undefined): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
-/** The face `props` gives that `styled` does not, or null when they show alike. */
-export function runLook(props: RunProps, styled: RunProps): RunLook | null {
+/**
+ * The face `props` gives that `styled` does not, or null when they show alike. `slot`: the w:lang slot whose language
+ * checks the run's text (styles/slots.ts textSlot).
+ */
+export function runLook(
+  props: RunProps,
+  styled: RunProps,
+  slot: LanguageSlot = "val",
+): RunLook | null {
   const out: { -readonly [K in keyof RunLook]: RunLook[K] } = {};
   const font = props.font;
   if (font !== undefined && font.toLowerCase() !== (styled.font ?? "").toLowerCase())
@@ -33,8 +46,9 @@ export function runLook(props: RunProps, styled: RunProps): RunLook | null {
   const highlight = highlightOf(props.highlight);
   if (highlight !== undefined && highlight !== highlightOf(styled.highlight))
     out.highlight = highlight;
-  if (props.lang !== undefined && props.lang.toLowerCase() !== (styled.lang ?? "").toLowerCase())
-    out.lang = props.lang;
+  const lang = langOf(props, slot);
+  if (lang !== undefined && lang.toLowerCase() !== (langOf(styled, slot) ?? "").toLowerCase())
+    out.lang = lang;
   return Object.keys(out).length === 0 ? null : out;
 }
 
@@ -45,7 +59,9 @@ export const ownsFace = (direct: RunProps): boolean =>
   direct.font !== undefined ||
   direct.fonts !== undefined ||
   direct.highlight !== undefined ||
-  direct.lang !== undefined;
+  direct.lang !== undefined ||
+  direct.eastAsiaLang !== undefined ||
+  direct.bidiLang !== undefined;
 
 /** Each character style's effective properties under one paragraph style, read once. */
 export class Styled {

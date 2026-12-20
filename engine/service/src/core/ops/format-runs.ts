@@ -3,7 +3,16 @@
 // reference run take its marks, as Word's do; other atoms keep their runs as they were, and the receipt says so.
 import type { Mark, ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import { ownStamp, type FormatRuns } from "@agentic-office/types";
-import { effectiveProps, findStyle, readRunProps, type RunProps } from "../styles/index.ts";
+import {
+  effectiveProps,
+  findStyle,
+  langOf,
+  languageSlot,
+  readRunProps,
+  textSlot,
+  type LanguageSlot,
+  type RunProps,
+} from "../styles/index.ts";
 import { builtinShown, builtinStyle, builtinXml, type BuiltinStyle } from "../styles/builtins.ts";
 import type { RunFormat } from "../revisions/write/index.ts";
 import { attr, child, type Named, type Revision, type WPara } from "../wml/index.ts";
@@ -52,8 +61,11 @@ const FACE_FIELDS = ["color", "highlight", "font", "size", "language"] as const;
 /** The format sets a face field. */
 const setsFace = (f: RunFormat): boolean => FACE_FIELDS.some((k) => f[k] !== undefined);
 
-/** Whether a run's own properties already hold the face the format asks: a value, or none where it asks null. */
-function holdsFace(direct: RunProps, f: RunFormat): boolean {
+/**
+ * Whether a run's own properties already hold the face the format asks: a value, or none where it asks null. `slot`:
+ * the w:lang slot that checks the run's text, which a language taken off takes.
+ */
+function holdsFace(direct: RunProps, f: RunFormat, slot: LanguageSlot): boolean {
   const same = (want: string | null | undefined, have: string | undefined): boolean =>
     want === undefined ||
     (want === null ? have === undefined : have?.toLowerCase() === want.toLowerCase());
@@ -69,7 +81,10 @@ function holdsFace(direct: RunProps, f: RunFormat): boolean {
     same(f.highlight, direct.highlight) &&
     same(f.font, font) &&
     same(size, direct.sz) &&
-    same(f.language, direct.lang)
+    same(
+      f.language,
+      langOf(direct, f.language === undefined || f.language === null ? slot : languageSlot(f.language)),
+    )
   );
 }
 
@@ -146,7 +161,7 @@ function changing(
       (format.clear === true && hasDirect(leaf.direct)) ||
       (format.characterStyle !== undefined && format.characterStyle !== rStyle) ||
       !shows(leaf.props, marks) ||
-      !holdsFace(leaf.direct, format);
+      !holdsFace(leaf.direct, format, textSlot(segs.map((s) => (s.k === "text" ? s.text : "")).join("")));
     if (!need) continue;
     const lo = Math.max(from, Math.min(...segs.map((s) => s.from)));
     const hi = Math.min(to, Math.max(...segs.map((s) => s.to)));

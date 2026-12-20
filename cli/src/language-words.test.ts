@@ -89,6 +89,22 @@ describe("a paragraph's or some words' language, written", () => {
     ]);
   });
 
+  it("shows and sets East Asian words' language in the slot that checks them", async () => {
+    const file = wordFile(
+      "Notice.docx",
+      para(run("会議は九時です。", 'w:val="en-US" w:eastAsia="ja-JP"')),
+    );
+    await runAo(["open", file], {});
+    expect(lineOf(file, "会議")).toMatch(/\[lang ja-JP\] 会議は九時です。$/u);
+    editBody(file, (lines) => lines.map((l) => l.replace("[lang ja-JP]", "[lang ko-KR]")));
+    expect((await runAo(["save", file], {})).exit).toBe(0);
+    expect(langs(file)).toEqual(['<w:lang w:val="en-US" w:eastAsia="ko-KR"/>']);
+    await runAo(["open", file, "--fresh"], {});
+    editBody(file, (lines) => lines.map((l) => l.replace("[lang ko-KR] ", "")));
+    expect((await runAo(["save", file], {})).exit).toBe(0);
+    expect(langs(file)).toEqual(['<w:lang w:val="en-US"/>']);
+  });
+
   it("records a tracked save's language change as a run property change", async () => {
     const file = sign();
     await runAo(["open", file, "--track"], {});
