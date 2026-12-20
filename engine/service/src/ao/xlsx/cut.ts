@@ -3,7 +3,7 @@
 // which format.md's widths line sets up to Excel's widest column, and the model decides: widen the column, or wrap
 // them. Only text wider than that column is told to wrap alone.
 import { WIDEST_COLUMN } from "@agentic-office/contracts";
-import { cellNeed, cutOff, widthFor } from "../../core/regions/index.ts";
+import { cutOf, widthFor } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, columnNumber, parseA1 } from "@agentic-office/types";
 import { anchored, mapped, placed } from "./changed.ts";
@@ -42,6 +42,8 @@ export interface CutColumn {
   readonly col: number;
   readonly rows: readonly number[];
   readonly need: number;
+  /** Rows whose text a filled cell past empty ones cuts off, not the next cell. */
+  readonly further: readonly number[];
 }
 
 export function cutLine(c: CutColumn): string {
@@ -55,27 +57,43 @@ export function cutLine(c: CutColumn): string {
     width >= c.need
       ? `width ${width} shows ${them} whole (it is ${now}): set ${letters} ${width} on format.md's widths line, or wrap ${them}`
       : `no column width a save sets shows ${them} whole: wrap ${them}`;
-  return `${c.sheet.name} column ${letters}: ${named.join(", ")}${more}, which this save wrote, ${c.rows.length === 1 ? "shows its" : "show their"} text cut off by the next cell; ${how}`;
+  const further = c.further.slice(0, NAMED).map((r) => `${letters}${r}`);
+  const by =
+    c.further.length === 0
+      ? "the next cell"
+      : c.further.length === c.rows.length
+        ? "a filled cell past the empty ones it runs over"
+        : `the next cell, or a filled cell past empty ones (${further.join(", ")})`;
+  return `${c.sheet.name} column ${letters}: ${named.join(", ")}${more}, which this save wrote, ${c.rows.length === 1 ? "shows its" : "show their"} text cut off by ${by}; ${how}`;
 }
 
 /** Each column with text the save wrote that the next cell cuts off now. */
 export function cutWritten(after: WorkbookModel, edits: readonly SheetEdit[]): CutColumn[] {
   return after.sheets.flatMap((s) => {
     if (s.kind !== "worksheet") return [];
-    const cut = new Map<number, { rows: number[]; need: number }>();
+    const cut = new Map<number, { rows: number[]; need: number; further: number[] }>();
     for (const [row, col] of writtenAfter(
       edits.filter((e) => "sheet" in e && e.sheet === s.name),
     )) {
       const c = s.cells.get(row, col);
-      if (c === undefined || !cutOff(after, s, c)) continue;
-      const was = cut.get(col) ?? { rows: [], need: 0 };
+      const at = c === undefined ? null : cutOf(after, s, c);
+      if (at === null) continue;
+      const was = cut.get(col) ?? { rows: [], need: 0, further: [] };
       cut.set(col, {
         rows: [...was.rows, row],
-        need: Math.max(was.need, cellNeed(after, s, c)?.need ?? 0),
+        need: Math.max(was.need, at.need),
+        further: at.next ? was.further : [...was.further, row],
       });
     }
+    const sorted = (rows: readonly number[]): number[] => rows.toSorted((a, b) => a - b);
     return [...cut]
       .toSorted(([a], [b]) => a - b)
-      .map(([col, x]) => ({ sheet: s, col, rows: x.rows.toSorted((a, b) => a - b), need: x.need }));
+      .map(([col, x]) => ({
+        sheet: s,
+        col,
+        rows: sorted(x.rows),
+        need: x.need,
+        further: sorted(x.further),
+      }));
   });
 }

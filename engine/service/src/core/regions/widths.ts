@@ -88,17 +88,56 @@ export function showsHashes(model: WorkbookModel, sheet: SheetModel, c: CellMode
   return n !== null && n.hashes && n.need > columnWidth(sheet, c.at.col);
 }
 
-/** Text wider than its column that runs into a neighbour holding something: right of it, left when it is right
- * aligned, either side when centred. Print cuts it off there. */
-export function cutOff(model: WorkbookModel, sheet: SheetModel, c: CellModel): boolean {
-  const n = cellNeed(model, sheet, c);
-  if (n === null || valueOf(c)?.kind !== "text" || n.need <= columnWidth(sheet, c.at.col))
-    return false;
-  const h = model.styles.classOf(c.xf)?.align.horizontal ?? null;
-  const left = isFilled(sheet.cells.get(c.at.row, c.at.col - 1));
-  const right = isFilled(sheet.cells.get(c.at.row, c.at.col + 1));
-  return h === "right" ? left : h === "center" || h === "centerContinuous" ? left || right : right;
+/** Text cut off in print: the width its own column needs to show it whole, and whether the cell holding something
+ * that cuts it is the next one, not one past empty cells. */
+export interface Cut {
+  readonly need: number;
+  readonly next: boolean;
 }
+
+/**
+ * The empty cells' width a cell's text runs over on one side, `step` -1 for the left, up to the first cell holding
+ * something; null when none does on that side, so the text runs on.
+ */
+function room(
+  sheet: SheetModel,
+  c: CellModel,
+  step: -1 | 1,
+): { width: number; next: boolean } | null {
+  const filled = sheet.cells
+    .row(c.at.row)
+    .filter((x) => (x.at.col - c.at.col) * step > 0 && isFilled(x))
+    .map((x) => x.at.col);
+  if (filled.length === 0) return null;
+  const stop = step > 0 ? Math.min(...filled) : Math.max(...filled);
+  let width = 0;
+  for (let col = c.at.col + step; col !== stop; col += step) width += columnWidth(sheet, col);
+  return { width, next: stop === c.at.col + step };
+}
+
+/**
+ * Text wider than its column that runs over the empty cells beside it into one holding something: right of it, left
+ * when it is right aligned, either side when centred. Print cuts it off there. Null for text that shows whole.
+ */
+export function cutOf(model: WorkbookModel, sheet: SheetModel, c: CellModel): Cut | null {
+  const n = cellNeed(model, sheet, c);
+  const own = columnWidth(sheet, c.at.col);
+  if (n === null || valueOf(c)?.kind !== "text" || n.need <= own) return null;
+  const h = model.styles.classOf(c.xf)?.align.horizontal ?? null;
+  if (h === "center" || h === "centerContinuous") {
+    // Text centred in its cell runs as far each way: the nearer stop on either side cuts it.
+    const sides = [room(sheet, c, -1), room(sheet, c, 1)].filter((x) => x !== null);
+    const near = sides.toSorted((a, b) => a.width - b.width)[0];
+    if (near === undefined || (n.need - own) / 2 <= near.width) return null;
+    return { need: n.need - 2 * near.width, next: near.next };
+  }
+  const side = room(sheet, c, h === "right" ? -1 : 1);
+  if (side === null || n.need <= own + side.width) return null;
+  return { need: n.need - side.width, next: side.next };
+}
+
+export const cutOff = (model: WorkbookModel, sheet: SheetModel, c: CellModel): boolean =>
+  cutOf(model, sheet, c) !== null;
 
 export interface NarrowColumn {
   readonly col: number;
@@ -106,6 +145,8 @@ export interface NarrowColumn {
   readonly cells: number;
   /** Text cells cut off by a filled neighbour. */
   readonly cut: number;
+  /** Of those, the cells cut off by a filled cell past empty ones. */
+  readonly further: number;
   readonly width: number;
   /** The width that shows them all, past the widest a write makes (widthFor) too: always more than `width`. */
   readonly needs: number;
@@ -120,17 +161,19 @@ export function narrowColumns(model: WorkbookModel, sheet: SheetModel): readonly
   narrow.set(model, book);
   const hit = book.get(sheet);
   if (hit !== undefined) return hit;
-  const found = new Map<number, { cells: number; cut: number; need: number }>();
+  const found = new Map<number, { cells: number; cut: number; further: number; need: number }>();
   for (const row of sheet.cells.rowNumbers())
     for (const c of sheet.cells.row(row)) {
       if (sheet.cols.get(c.at.col)?.hidden === true) continue;
       const hashes = showsHashes(model, sheet, c);
-      if (!hashes && !cutOff(model, sheet, c)) continue;
-      const need = cellNeed(model, sheet, c)?.need ?? 0;
-      const was = found.get(c.at.col) ?? { cells: 0, cut: 0, need: 0 };
+      const cut = hashes ? null : cutOf(model, sheet, c);
+      if (!hashes && cut === null) continue;
+      const need = cut?.need ?? cellNeed(model, sheet, c)?.need ?? 0;
+      const was = found.get(c.at.col) ?? { cells: 0, cut: 0, further: 0, need: 0 };
       found.set(c.at.col, {
         cells: was.cells + (hashes ? 1 : 0),
         cut: was.cut + (hashes ? 0 : 1),
+        further: was.further + (cut?.next === false ? 1 : 0),
         need: Math.max(was.need, need),
       });
     }
@@ -140,6 +183,7 @@ export function narrowColumns(model: WorkbookModel, sheet: SheetModel): readonly
       col,
       cells: f.cells,
       cut: f.cut,
+      further: f.further,
       width: columnWidth(sheet, col),
       needs: Math.ceil(f.need + MARGIN),
     }));

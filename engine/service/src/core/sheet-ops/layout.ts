@@ -18,7 +18,7 @@ import {
   cellNeed,
   columnWidth,
   MAX_WIDTH,
-  cutOff,
+  cutOf,
   fontScale,
   lineHeight,
   showsHashes,
@@ -159,13 +159,15 @@ function widened(
     const c = sheet?.cells.get(at.row, at.col);
     if (sheet === undefined || c === undefined || widths.get(sheet.key)?.has(at.col) === true)
       continue;
-    const cut = text && cutOff(model, sheet, c);
-    const why = showsHashes(model, sheet, c) ? "shown" : cut ? "text" : null;
+    const cut = text ? cutOf(model, sheet, c) : null;
+    const why = showsHashes(model, sheet, c) ? "shown" : cut !== null ? "text" : null;
     if (why === null) continue;
     const cols = widths.get(sheet.key) ?? new Map<number, ColumnChange>();
     widths.set(sheet.key, cols);
     const from = columnWidth(sheet, at.col);
-    const to = widthFor(cellNeed(model, sheet, c)?.need ?? 0);
+    // Text that runs over empty cells needs its column only as wide as what they leave.
+    const need = (why === "text" ? cut?.need : null) ?? cellNeed(model, sheet, c)?.need ?? 0;
+    const to = widthFor(need);
     const was = cols.get(at.col);
     if (to > from && (was === undefined || to > was.to))
       cols.set(at.col, { col: at.col, from, to, why });

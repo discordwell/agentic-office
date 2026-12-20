@@ -146,7 +146,8 @@ function narrowLine(model: WorkbookModel, sheet: SheetModel): string[] {
   const narrow = narrowColumns(model, sheet).map((n) => {
     const what = [
       ...(n.cells > 0 ? [`${n.cells} show ###`] : []),
-      ...(n.cut > 0 ? [`${n.cut} texts cut off by the next cell`] : []),
+      ...(n.cut > n.further ? [`${n.cut - n.further} texts cut off by the next cell`] : []),
+      ...(n.further > 0 ? [`${n.further} texts cut off by a filled cell past empty ones`] : []),
     ].join(", ");
     return `${columnLetters(n.col)} ${what} (width ${Math.round(n.width * 10) / 10}, needs ${n.needs})`;
   });

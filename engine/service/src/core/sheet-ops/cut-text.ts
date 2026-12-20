@@ -6,7 +6,14 @@ import type { SheetReceiptNote } from "@agentic-office/contracts";
 import { formatA1, type CellAt } from "@agentic-office/types";
 import { valueOf } from "../regions/grid.ts";
 import { shownText } from "../regions/shown.ts";
-import { columnWidth, cutOff, fontScale, PADDING, textWidth } from "../regions/widths.ts";
+import {
+  cellNeed,
+  columnWidth,
+  cutOf,
+  fontScale,
+  PADDING,
+  textWidth,
+} from "../regions/widths.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { addressAt } from "./context.ts";
 
@@ -21,9 +28,11 @@ function cutAt(model: WorkbookModel, sheet: SheetModel, at: CellAt): Cut | null 
   if (c === undefined || valueOf(c)?.kind !== "text" || cls?.align.wrap === true) return null;
   if (sheet.rows.get(at.row)?.hidden === true) return null;
   const m = sheet.merges.find((x) => x.top === at.row && x.left === at.col && x.right > x.left);
-  if (m === undefined && !cutOff(model, sheet, c)) return null;
+  const cut = m === undefined ? cutOf(model, sheet, c) : null;
+  if (m === undefined && cut === null) return null;
   const right = m?.right ?? at.col;
-  let width = 0;
+  // A lone cell's text shows over the empty cells it runs into as well as its own.
+  let width = cut === null ? 0 : (cellNeed(model, sheet, c)?.need ?? cut.need) - cut.need;
   for (let col = at.col; col <= right; col++) width += columnWidth(sheet, col);
   const text = shownText(c, model).shown;
   const need = textWidth(text) * fontScale(model, c.xf) + PADDING;
