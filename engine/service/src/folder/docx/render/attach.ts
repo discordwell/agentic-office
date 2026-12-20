@@ -79,67 +79,83 @@ function saidAt(rest: string, k: number): NonNullable<Said>[] {
 
 /**
  * The author, and the words it is on, that can come before a note that starts at `j` of a line's words: the author
- * alone, and where a quote ends just before `j`, the author before the first ` on "`, at `on`.
+ * alone, and where a quote ends just before `j`, the author before each ` on "` (at `ons`), since a name can hold one
+ * as the quote can.
  */
-function before(rest: string, j: number, on: number): (readonly [string, string])[] {
+function before(rest: string, j: number, ons: readonly number[]): (readonly [string, string])[] {
   const out: (readonly [string, string])[] = [[rest.slice(0, j), ""]];
-  if (rest[j - 1] === '"' && on >= 0 && j - 1 > on + 5) out.push([rest.slice(0, on), rest.slice(on + 5, j - 1)]);
+  if (rest[j - 1] !== '"') return out;
+  for (const on of ons) if (j - 1 > on + 5) out.push([rest.slice(0, on), rest.slice(on + 5, j - 1)]);
   return out;
 }
 
 /**
  * The splits of a line's words before the ": " at `k` that can print as them: each note commentWords can print, from
- * where one can start (`notes`) to `k`, with the struck words it says, and the author and quote before it, a quote's
- * ` on "` the first one (`on`), whose author is the shortest.
+ * where one can start (`notes`) to `k`, with the struck words it says, and the authors and quotes before it.
  */
 function* splitsAt(
   rest: string,
   k: number,
   notes: readonly number[],
-  on: number,
+  ons: readonly number[],
 ): Generator<{ author: string; quote: string; note: string; struck: Struck }> {
   for (const j of [...notes.filter((j) => j < k), k]) {
     const note = rest.slice(j, k);
     for (const struck of strucksOf(note))
-      for (const [author, quote] of before(rest, j, on)) yield { author, quote, note, struck };
+      for (const [author, quote] of before(rest, j, ons)) yield { author, quote, note, struck };
   }
 }
 
 /** The words after "↳ " of a comment's line, read back as commentWords prints them (readCommentLine). */
 export const readCommentWords = (raw: string): CommentRead | null => readCommentLine(raw)?.read ?? null;
 
+/** A comment's line read back, the set-aside change its note names (null for none), and every author it can name. */
+export interface CommentLine {
+  readonly read: CommentRead;
+  readonly take: Said;
+  /**
+   * Every author a reading of the line with its words and note gives, `read.author` first: a name can hold ` on "`, as
+   * the quote after it can, so the line alone does not tell which ends the name.
+   */
+  readonly authors: readonly string[];
+}
+
 /**
  * The words after "↳ " of a comment's line, read back as commentWords prints them, with the set-aside change its note
- * names (`take`, null for none). Any of its parts can hold a colon, brackets or quote marks, a name too, so the line is
- * split at each ": " it holds, and a split is a reading when commentWords prints its note as the line has it, for a
- * comment ao set aside a change in or for any other. Of two readings, the first of: one whose note names the take its
- * words say, one with a quote, the shorter author. null for a line ao does not print so.
+ * names. Any of its parts can hold a colon, brackets or quote marks, a name too, so the line is split at each ": " it
+ * holds, and a split is a reading when commentWords prints its note as the line has it, for a comment ao set aside a
+ * change in or for any other. Of two readings, the first of: one whose note names the take its words say, one with a
+ * quote, the shorter author. null for a line ao does not print so.
  */
-export function readCommentLine(raw: string): { readonly read: CommentRead; readonly take: Said } | null {
+export function readCommentLine(raw: string): CommentLine | null {
   const head = COMMENT_HEAD.exec(raw);
   if (head === null) return null;
   const [n, resolved] = [head[2] ?? "", head[1] === "resolved"];
   const rest = raw.slice(head[0].length);
   const notes = OPENINGS.flatMap((o) => starts(rest, o)).sort((a, b) => a - b);
-  const on = rest.indexOf(' on "');
-  let best: { readonly read: CommentRead; readonly take: Said; readonly rank: number } | null = null;
+  const ons = starts(rest, ' on "');
+  const readings: { readonly read: CommentRead; readonly take: Said; readonly rank: number }[] = [];
   for (const k of starts(rest, ": ")) {
     const text = rest.slice(k + 2);
     const saids = resolved ? [] : saidAt(rest, k);
-    const noteBy = (author: string, struck: Struck, take: Said): string => {
-      const c: ProjectedComment = { key: `cmt:${n}` as CommentKey, author, quote: "", text, replyTo: null, resolved };
+    const noteBy = (struck: Struck, take: Said): string => {
+      const c: ProjectedComment = { key: `cmt:${n}` as CommentKey, author: "", quote: "", text, replyTo: null, resolved };
       return noteOf(struck === undefined ? c : { ...c, struck }, take);
     };
-    for (const { author, quote, note, struck } of splitsAt(rest, k, notes, on))
-      for (const take of [...saids, null]) {
-        const rank = (take === null ? 2 : 0) + (quote === "" ? 1 : 0);
-        const ahead =
-          best === null || rank < best.rank || (rank === best.rank && author.length < best.read.author.length);
-        if (ahead && noteBy(author, struck, take) === note)
-          best = { read: { n, author, quote, text, ...(take === null ? {} : { aside: true as const }) }, take, rank };
-      }
+    for (const { author, quote, note, struck } of splitsAt(rest, k, notes, ons))
+      for (const take of [...saids, null])
+        if (noteBy(struck, take) === note)
+          readings.push({
+            read: { n, author, quote, text, ...(take === null ? {} : { aside: true as const }) },
+            take,
+            rank: (take === null ? 2 : 0) + (quote === "" ? 1 : 0),
+          });
   }
-  return best === null ? null : { read: best.read, take: best.take };
+  const ranked = readings.sort((a, b) => a.rank - b.rank || a.read.author.length - b.read.author.length);
+  const best = ranked[0];
+  if (best === undefined) return null;
+  const alike = ranked.filter((r) => r.read.text === best.read.text && r.take === best.take);
+  return { read: best.read, take: best.take, authors: [...new Set(alike.map((r) => r.read.author))] };
 }
 
 /** The comment a reply's thread starts with: the reply itself when its chain leaves the document. */

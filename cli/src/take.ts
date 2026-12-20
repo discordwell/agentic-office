@@ -20,7 +20,7 @@ import {
   type TakeAsk,
   type Taken,
 } from "@agentic-office/service/core";
-import { readCommentWords } from "@agentic-office/service/folder";
+import { readCommentLine, readCommentWords } from "@agentic-office/service/folder";
 
 const COMMENT = /^(\s*↳ )comment (#\S+ by [\s\S]*)$/u;
 const TURNED = /^(\s*↳ )(pending|accept) (#\S+ by [\s\S]*)$/u;
@@ -59,9 +59,10 @@ function turnedLine(was: string, now: string): TakeAsk | LeaveAsk | null {
   const a = COMMENT.exec(was);
   const b = TURNED.exec(now);
   if (a === null || b === null || a[1] !== b[1] || a[2] !== b[3]) return null;
-  const w = readCommentWords(`comment ${a[2] ?? ""}`);
+  const w = readCommentLine(`comment ${a[2] ?? ""}`);
   if (w === null) return null;
-  return { author: w.author, text: w.text, mode: b[2] === "accept" ? "accept" : "pending" };
+  const mode = b[2] === "accept" ? "accept" : "pending";
+  return { author: w.read.author, authors: w.authors, text: w.read.text, mode };
 }
 
 /** A set-aside comment's ↳ line, as one deleted; null for any other line. */

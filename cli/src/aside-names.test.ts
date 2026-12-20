@@ -1,8 +1,9 @@
 // A reviewer's display name can hold brackets, a colon or quote marks, and the ↳ comment line of their change set
 // aside prints it twice: in the note after the quote and in the comment's words. Turned into "pending" or "accept",
 // that line makes the change again under the reviewer's whole name and own date: a change the folder set aside, one
-// under a session name with a colon, and a clash's side that ao bring set aside. A comment under the reviewer's own name
-// in ao's older words is theirs, as a person writes the same: read whole, and refused when turned.
+// under a session name with a colon or with the ` on "` a quote follows, and a clash's side that ao bring set aside. A
+// comment under the reviewer's own name in ao's older words is theirs, as a person writes the same: read whole, and
+// refused when turned.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import {
@@ -59,6 +60,18 @@ describe("a set-aside change of a reviewer whose name holds brackets, a colon or
     await saved(file, ["--author", session]);
     expect(authored(file)).toEqual(theirs(name));
   });
+
+  for (const verb of ["pending", "accept"])
+    it(`comes back when the session's own name holds the ' on "' a quote follows, its line turned into "${verb}"`, async () => {
+      const [name, session] = ["Brannoc Udy (Kelpwork)", 'Tallyroom on "B"'];
+      const file = await setAside(name, ["--author", session]);
+      const line = asideLine(file, name);
+      expect(line).toMatch(/^ {2}↳ comment #1 by Tallyroom on "B" on "340" \(turn /u);
+      turn(file, (l) => l === line, "comment", verb);
+      await saved(file, ["--author", session]);
+      expect(authored(file)).toEqual(verb === "pending" ? theirs(name) : []);
+      expect(lineOf(file, "The mooring fee")).toMatch(/ The mooring fee is 365 for each boat\.$/u);
+    });
 });
 
 describe("a comment in ao's older words, under the reviewer's own name and with no key", () => {

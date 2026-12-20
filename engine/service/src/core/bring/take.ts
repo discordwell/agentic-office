@@ -25,7 +25,10 @@ import { Writer } from "./emit.ts";
 import { firstWords } from "./pair.ts";
 
 export interface TakeAsk {
+  /** The comment's author, as its ↳ line reads best. */
   readonly author: string;
+  /** Every author its ↳ line can be read as naming, `author` first: the comment is the first's that reads `text`. */
+  readonly authors: readonly string[];
   /** The comment's words, as its ↳ line shows them. */
   readonly text: string;
   readonly mode: "pending" | "accept";
@@ -156,13 +159,13 @@ function takeOne(
 ): { doc: OpenDocument; taken: Taken } | string {
   const wdoc = readDocument(doc);
   const all = [...wdoc.comments.values()];
-  const mine = all.filter(
-    (c) => c.author === ask.author && c.replyTo === null && commentText(wdoc, c.id) === ask.text,
-  );
+  const of = (author: string) =>
+    all.filter((c) => c.author === author && c.replyTo === null && commentText(wdoc, c.id) === ask.text);
+  const mine = ask.authors.map(of).find((m) => m.length > 0) ?? [];
   const c = mine[0];
   if (c === undefined) return `no comment of ${ask.author} reads "${firstWords(ask.text)}"`;
   if (mine.length > 1)
-    return `${mine.length} comments of ${ask.author} read "${firstWords(ask.text)}": write the change yourself, with --author`;
+    return `${mine.length} comments of ${c.author} read "${firstWords(ask.text)}": write the change yourself, with --author`;
   const date = takenDate(wdoc, c, session);
   const read = date === null ? null : readAside(ask.text, c.aside?.reviewer ?? null);
   if (date === null || read === null) {
@@ -173,11 +176,11 @@ function takeOne(
     return `the comment "${firstWords(ask.text)}" ${why} does not turn into one: turn this line back into "comment", and write any change it asks in the line it is under`;
   }
   if (all.some((x) => x.replyTo === c.id))
-    return `${ask.author}'s comment "${firstWords(ask.text)}" has replies: resolve or delete them first, or write the change yourself`;
+    return `${c.author}'s comment "${firstWords(ask.text)}" has replies: resolve or delete them first, or write the change yourself`;
   const [change, author] = [read.said, read.reviewer];
   const range = rangeOf(doc, c.id);
   if (range === null)
-    return `${ask.author}'s comment "${firstWords(ask.text)}" does not sit on the words of one paragraph`;
+    return `${c.author}'s comment "${firstWords(ask.text)}" does not sit on the words of one paragraph`;
   // Every other author's pending change inside the range, by its key.
   const keyOf = new Map(
     revisionsOf(doc).entries.flatMap((e) => e.elements.map((f) => [f.id, e] as const)),
@@ -193,7 +196,7 @@ function takeOne(
   const doc1 = decidedAs(doc, keys, "reject");
   if (typeof doc1 === "string") return doc1;
   const again = rangeOf(doc1, c.id);
-  if (again === null) return `rejecting the changes on its words took ${ask.author}'s comment away`;
+  if (again === null) return `rejecting the changes on its words took ${c.author}'s comment away`;
   const { g, s, e } = again;
   const words = g.atoms.map((a, i) => ({ a, i })).filter(({ a, i }) => i > s && i < e && kept(a));
   const text = words.map(({ a }) => (a.k === "char" && !a.code ? a.ch : "\u0000")).join("");
@@ -201,7 +204,7 @@ function takeOne(
   const found = change.beside?.words ?? change.deleted;
   const at = text.indexOf(found);
   if (at < 0 || text.indexOf(found, at + 1) >= 0)
-    return `the words under ${ask.author}'s comment no longer read "${firstWords(found)}" once: write the change yourself, with --author`;
+    return `the words under ${c.author}'s comment no longer read "${firstWords(found)}" once: write the change yourself, with --author`;
   const x = words.slice(at, at + found.length);
   const before = change.beside?.before === true;
   const xs = new Set(change.beside === undefined ? x.map((w) => w.a) : []);
