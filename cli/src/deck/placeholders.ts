@@ -22,6 +22,29 @@ export interface PlaceCtx {
 const TEXT_BOX = "text box";
 const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
 
+/**
+ * Why a new line whose word before its box names no placeholder of any layout (`rounded rectangle · …`, `connector ·
+ * …`) adds nothing, with the form that adds words in a box of their own: a save adds no shape of another kind and no
+ * connector. Null for a line that names a placeholder, which the slide may lack or hold.
+ */
+export function shapeWhy(
+  layouts: Readonly<Record<string, readonly string[]>>,
+  p: PieceNode,
+): string | null {
+  const name = nameOf(p);
+  if (COMES.has(name) || Object.values(layouts).some((ps) => ps.includes(name))) return null;
+  const forms = "a new piece is a text box, a table, a chart, a picture or pieces";
+  if (/\bconnector\b/u.test(name)) return `a save adds no connector (${forms}): delete this line`;
+  const b = p.box;
+  const at = (v: number): string => v.toFixed(2);
+  const box =
+    b === null ? "x … y … w … h …" : `x ${at(b.x)} y ${at(b.y)} w ${at(b.w)} h ${at(b.h)}`;
+  const size = p.facts.filter((f) => /^text \d/u.test(f)).map((f) => ` · ${f}`);
+  const words = p.text === null || p.text === "" ? "words" : p.text;
+  const line = `text box · ${box}${size.join("")}: ${words}`;
+  return `a save adds no ${name} and no layout has a ${name} placeholder: ${forms}; for words in a box of their own write \`${line}\``;
+}
+
 /** Why a slide that holds its own `name`, `anchor`, takes no new one. */
 export const holdsWhy = (name: string, anchor: string): string =>
   `this slide holds its ${name} already, {${anchor}}: write the words on that line, and delete this one`;

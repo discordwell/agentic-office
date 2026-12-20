@@ -8,7 +8,7 @@ import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, relaidWhy, STANDS } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
-import { boxesMade, holdsWhy, placeholderMade } from "./placeholders.ts";
+import { boxesMade, holdsWhy, placeholderMade, shapeWhy } from "./placeholders.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
 import { anchorsUnder } from "./waits.ts";
 
@@ -285,8 +285,15 @@ export function slideChanges(
     return n === undefined ? [] : [[b, n] as const];
   });
   const fresh = now.pieces.filter((p) => p.anchor === null && p.kind !== "placeholder");
-  const named = now.pieces.filter((p) => p.anchor === null && p.kind === "placeholder");
   const from = problems.length;
+  // A line that names no placeholder is a shape a save does not add, refused here, holding what it replaces.
+  const named = now.pieces.filter((p) => {
+    if (p.anchor !== null || p.kind !== "placeholder") return false;
+    const why = shapeWhy(c.layouts, p);
+    const at = { file: c.file, line: p.line, lines: blockLines([p]) };
+    if (why !== null) problems.push({ at, why });
+    return why === null;
+  });
   // A line not read holds the words on it, which a deletion of them waits for.
   for (const s of now.strays)
     problems.push({
