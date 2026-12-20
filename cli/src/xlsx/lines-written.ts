@@ -48,18 +48,10 @@ function writtenText(e: SheetEdit): string {
       return `${e.axis === "rows" ? "row" : "column"}${e.last === e.first ? "" : "s"} ${span} deleted`;
     }
     case "look": {
-      // A format.md line's shown words set through another cell's whole look name that cell.
-      const [like, c] = [e.target.like, e.copied];
-      const as =
-        like === undefined || f.file !== "format.md" || f.after.includes(`like ${like}`) ? "" : like;
+      // A format.md line's shown words set from another cell that has them name that cell.
+      const c = e.copied;
       const how =
-        c !== undefined
-          ? `, ${c.words.join(" · ")} on ${cellsNamed(c.to)} copied from ${c.from}`
-          : as === ""
-            ? ""
-            : e.target.keepNumber === true
-              ? `, set as ${as}'s look, each cell's number format kept`
-              : `, set as ${as}'s whole look`;
+        c === undefined ? "" : `, ${c.words.join(" · ")} on ${cellsNamed(c.to)} copied from ${c.from}`;
       return shortText(f.after === "" ? `${f.before} removed` : f.after) + how;
     }
     case "tab":

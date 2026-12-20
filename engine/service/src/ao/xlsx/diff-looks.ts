@@ -226,8 +226,8 @@ function wordsAsProps(
 }
 
 /**
- * Whether a line names a number format, or `plain`, which names none of a look's words: a look ao copies for a line
- * that names neither leaves each cell the number format it has, as a date, percentage or time typed there keeps its own.
+ * Whether a line names a number format, or `plain`, which names none of a look's words: `like` of a cell with no
+ * number format of its own, on a line that names neither, leaves each cell the number format it has.
  */
 const namesNumber = (words: readonly string[]): boolean =>
   words.some((w) => kindOf(w) === "number" || w === PLAIN);
@@ -249,25 +249,32 @@ const partsOf = (words: readonly string[]): LookPart[] => [
 /**
  * A line's shown words some cells of its range lack, set on those cells from a cell whose shown words are the
  * line's: each cell takes those parts of that cell's look, its border, size or font, and keeps all else of its own, its
- * number format, fill, bold and colour. None where no cell has those shown words, or the line gives a whole look or a
- * table.
+ * number format, fill, bold and colour. `dropped` are shown words the line states no more: that cell has none of
+ * them, so its part takes each off, over the whole range. The cell is one whose shown words are the line's, else, for
+ * a range too large to look through, one whose whole look is. None where no cell is, or the line gives a whole look
+ * or a table.
  */
 function copiedEdits(
   r: Read,
-  unset: readonly string[],
+  words: { readonly unset: readonly string[]; readonly dropped: readonly string[] },
   shown: ShownLooks,
   from: From,
 ): Extract<SheetEdit, { kind: "look" }>[] {
   if (r.words.some((w) => kindOf(w) === "like" || kindOf(w) === "table")) return [];
   const c = shown.copied(r.sheet, r.range, r.words.filter((w) => SHOWN_ONLY.test(w)));
-  if (c === null) return [];
-  const only = partsOf(r.words);
-  const copied = { words: unset, to: c.to, from: c.from };
-  const look = (target: FormatTargetInput) =>
-    ({ kind: "look", sheet: r.sheet, target, from, copied }) as const;
-  return c.to.flatMap((range) => [
-    look({ range, like: c.from, only }),
-  ]);
+  const whole = c === null ? shown.like(r.sheet, r.words) : null;
+  const source = c?.from ?? whole;
+  if (source === null) return [];
+  const to = c === null || words.dropped.length > 0 ? [r.range] : c.to;
+  const only = partsOf([...r.words, ...words.dropped]);
+  const copied = { words: words.unset, to, from: source };
+  return to.map((range) => ({
+    kind: "look",
+    sheet: r.sheet,
+    target: { range, like: source, only },
+    from,
+    copied,
+  }));
 }
 
 /**
@@ -331,33 +338,16 @@ export function looksEdits(
     const likeAdded = added.some((w) => kindOf(w) === "like");
     const removed = likeAdded ? [] : was.filter((w) => !r.words.includes(w));
     const from = { file: PATH, lines: r.lines, before: was.join(" · "), after: r.words.join(" · ") };
-    // A line the folder showed for these very cells states their whole look: where it adds a shown word they lack, as
-    // one copied from another range does, they take the whole look of a cell that has the line's words, every one. A
-    // line for a range the folder showed no line for adds its words to what its cells have, each cell's own look kept.
+    // A shown word the line adds that some cells lack gives those cells that part of the look of a cell with the
+    // line's shown words, every one, and with it takes off the shown words the line states no more. Each cell keeps
+    // all else it has, what the folder does not show too: its vertical alignment, its protection, its cell style.
     const unset = added.filter((w) => SHOWN_ONLY.test(w) && !shown.every(r.sheet, r.range, w));
-    const like =
-      unset.length === 0 || !base.lines.has(key) ? null : shown.like(r.sheet, r.words);
-    if (like !== null) {
-      // The line names no number format and takes none off: each cell keeps its own under the copied look.
-      const keep = namesNumber(r.words) || namesNumber(removed) ? {} : { keepNumber: true as const };
-      edits.push({ kind: "look", sheet: r.sheet, target: { range: r.range, like, ...keep }, from });
-      continue;
-    }
-    // One it adds that some cells lack gives those cells that part of the look of a cell with the line's shown
-    // words, every one; a range too large to look through takes it whole from a cell whose look is the line's.
-    const copies = unset.length > 0 ? copiedEdits(r, unset, shown, from) : [];
-    const source = unset.length > 0 && copies.length === 0 ? shown.like(r.sheet, r.words) : null;
-    if (source !== null && !r.words.some((w) => kindOf(w) === "like" || kindOf(w) === "table"))
-      copies.push({
-        kind: "look",
-        sheet: r.sheet,
-        target: { range: r.range, like: source, only: partsOf(r.words) },
-        from,
-        copied: { words: unset, to: [r.range], from: source },
-      });
+    const dropped = removed.filter((w) => SHOWN_ONLY.test(w));
+    const copies = unset.length > 0 ? copiedEdits(r, { unset, dropped }, shown, from) : [];
     edits.push(...copies);
     const asked = copies.length === 0 ? added : added.filter((w) => !unset.includes(w));
-    const props = wordsAsProps(r, { added: asked, removed }, shown, problems);
+    const gone = copies.length === 0 ? removed : removed.filter((w) => !dropped.includes(w));
+    const props = wordsAsProps(r, { added: asked, removed: gone }, shown, problems);
     if (Object.keys(props).length === 0) continue;
     const copied = copies[0]?.copied;
     const more = copied === undefined ? {} : { copied };

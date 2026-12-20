@@ -6,7 +6,8 @@
 // The same holds for cells the file has: a border, bold or fill a line adds over a money total or a percentage leaves
 // the cell its format and its shown value, and so does `like` of a cell that has no number format of its own. A line
 // for a range the folder showed no line for adds its border, size or font to what each cell has: the cell's own fill,
-// italic, colour and size stay. A line the folder showed for its cells still states their whole look.
+// italic, colour and size stay, and so does what the folder does not show, a cell's vertical alignment and its
+// unlocked state, under a line the folder showed for it too.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -16,6 +17,14 @@ import { bookFile } from "./testing/books.ts";
 import { COMMAND_ENV, savedByCommand } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
 import { modelOf } from "./xlsx/layout.ts";
+import {
+  DEFAULT_LIMITS,
+  openPackage,
+  partXml,
+  replaceParts,
+  savePackage,
+} from "@agentic-office/service/core";
+import type { PartName } from "@agentic-office/types";
 
 afterEach(removeCopies);
 
@@ -251,4 +260,78 @@ it("keeps a date typed under a line the folder showed, set as another cell's who
       saved.text,
     ),
   }).toEqual({ refused: false, cells: ["14 · General", "14 · yyyy-mm-dd"], said: true });
+});
+
+const STYLES = "/xl/styles.xml" as PartName;
+const FIRST = "/xl/worksheets/sheet1.xml" as PartName;
+
+/** The text of a part of a workbook's bytes. */
+function partOf(bytes: Uint8Array, part: PartName): string {
+  const o = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
+  const x = o.ok ? partXml(o.doc, part) : undefined;
+  if (x === undefined || !x.ok) throw new Error(`${part} does not read`);
+  return x.xml.text;
+}
+
+/** The cell formats of a styles part, and the index of the one the first sheet's cell `ref` has. */
+function formatOf(bytes: Uint8Array, ref: string): { readonly xfs: string[]; readonly at: number } {
+  const cells = /<cellXfs[^>]*>(.*?)<\/cellXfs>/su.exec(partOf(bytes, STYLES))?.[1] ?? "";
+  const xfs = cells.match(/<xf\b[^>]*?(?:\/>|>.*?<\/xf>)/gsu) ?? [];
+  const s = new RegExp(`<c r="${ref}"[^>]*? s="(\\d+)"`, "u").exec(partOf(bytes, FIRST))?.[1];
+  return { xfs, at: Number(s ?? "0") };
+}
+
+/** The workbook with the format of the first sheet's cell `ref` centred top to bottom and unlocked. */
+function centredUnlocked(bytes: Uint8Array, ref: string): Uint8Array {
+  const { xfs, at } = formatOf(bytes, ref);
+  const was = xfs[at] ?? "";
+  const open = was.replace(/\/?>.*$/su, "").replace(/ apply(?:Alignment|Protection)="\d"/gu, "");
+  const next = `${open} applyAlignment="1" applyProtection="1"><alignment vertical="center"/><protection locked="0"/></xf>`;
+  const o = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
+  if (!o.ok || was === "" || /<alignment|<protection/u.test(was)) throw new Error("the format is not a plain one");
+  const text = partOf(bytes, STYLES);
+  // The format is added at the end and the cell pointed at it, so no other cell takes it.
+  const styles = text.replace(/<cellXfs count="(\d+)"([^>]*)>(.*?)<\/cellXfs>/su, (_m, n, rest, body) =>
+    `<cellXfs count="${Number(n) + 1}"${rest}>${body}${next}</cellXfs>`,
+  );
+  const sheet = partOf(bytes, FIRST).replace(
+    new RegExp(`(<c r="${ref}"[^>]*? s=")\\d+"`, "u"),
+    `$1${xfs.length}"`,
+  );
+  const r = replaceParts(o.doc, [
+    { part: STYLES, text: styles },
+    { part: FIRST, text: sheet },
+  ]);
+  if (!r.ok) throw new Error("the parts were not replaced");
+  return savePackage(r.doc);
+}
+
+it("leaves a cell its vertical alignment and unlocked state under a border added to the line the folder showed", async () => {
+  const s = new XSheet("Carling");
+  const share = { numFmt: "0.0%" };
+  s.line(1, 1, [{ v: "Spar" }, { v: "Dues" }, { v: "Rove" }, { v: "Tithe" }]);
+  s.line(2, 1, [
+    { v: "Strake" },
+    { v: 0.05, s: share },
+    { v: "Thwart" },
+    { v: 0.25, s: { ...share, border: "thin" } },
+  ]);
+  const file = bookFile("Carling.xlsx", [s]);
+  writeFileSync(file, centredUnlocked(new Uint8Array(readFileSync(file)), "B2"));
+  await runAo(["open", file], COMMAND_ENV);
+  const path = join(`${file}.ao`, "format.md");
+  const was = readFileSync(path, "utf8");
+  expect(was).toContain("\nB2: number 0.0%\n");
+  expect(was).toContain("\nD2: number 0.0% · border\n");
+  writeFileSync(path, was.replace("\nB2: number 0.0%\n", "\nB2: number 0.0% · border\n"));
+  const saved = await savedByCommand(file);
+  const { xfs, at } = formatOf(new Uint8Array(readFileSync(file)), "B2");
+  const xf = xfs[at] ?? "";
+  expect({
+    refused: saved.text.includes("Not written"),
+    centred: /<alignment[^>]* vertical="center"/u.test(xf),
+    unlocked: /<protection[^>]* locked="0"/u.test(xf),
+    border: /borderId="[1-9]/u.test(xf),
+    look: lookOf(file, "Carling", 2, 2),
+  }).toEqual({ refused: false, centred: true, unlocked: true, border: true, look: "11 · 0.0%" });
 });
