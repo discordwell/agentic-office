@@ -195,13 +195,14 @@ function unread(t: string): Parse {
 }
 
 function parse(t: string, cx: ReadContext): Parse {
-  if (!/\d/u.test(t)) return "error";
+  // Excel takes off the 7-bit space only: a no-break space, as a pasted web page's number ends in, makes it no number.
+  if (!/\d/u.test(t) || t.includes("\u00a0")) return "error";
   return numberOf(t) ?? momentOf(t, cx) ?? unread(t);
 }
 
 /** How Excel reads `text` as `as`, in a US English region. */
 export function readText(text: string, as: ReadAs, cx: ReadContext): Reading {
-  const p = parse(text.trim(), cx);
+  const p = parse(text.replace(/^[^\S\u00a0]+|[^\S\u00a0]+$/gu, ""), cx);
   if (p === "error") return ERROR;
   if (p === "unknown") return UNKNOWN;
   if (p.form === "number")

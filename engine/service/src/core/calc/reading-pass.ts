@@ -83,9 +83,12 @@ const UNPROBED: ReadonlySet<string> = new Set(["INDIRECT", "SHEET", "SHEETS", "C
 const readAs = (as: SiteAs): ReadAs =>
   as === "argument" || as === "total" || as === "readable" ? "number" : as;
 
-/** A text IronCalc may read otherwise than Excel: it holds a digit and is no plain number. */
+/**
+ * A text IronCalc may read otherwise than Excel: it holds a digit and is no plain number, or holds a no-break space,
+ * which IronCalc takes for a space about a number and Excel does not.
+ */
 export const suspect = (s: string): boolean =>
-  /\d/u.test(s) && !(PLAIN.test(s) && Number.isFinite(Number(s)));
+  /\d/u.test(s) && (s.includes("\u00a0") || !(PLAIN.test(s) && Number.isFinite(Number(s))));
 
 const NONE: Found = { kind: "none" };
 
