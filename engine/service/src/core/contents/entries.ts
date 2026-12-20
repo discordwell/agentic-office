@@ -53,6 +53,16 @@ function levelOf(sw: TocSwitches, sheet: StyleSheet, p: WPara): number | null {
   return h !== null && h >= range[0] && h <= range[1] ? h : null;
 }
 
+/**
+ * Whether `p` is in Word's "TOC Heading" style, the one that titles a table of contents, and no \t switch names that
+ * style. Word gives the style the outline level of body text; one that inherits Heading 1's level still titles the
+ * table, so it is collected only where the table listed it before.
+ */
+const titles = (f: TocField, sheet: StyleSheet, p: WPara): boolean => {
+  const name = paragraphStyleName(sheet, p.styleId).toLowerCase();
+  return name === "toc heading" && !f.switches.styles.has(name);
+};
+
 /** A paragraph a table may collect: its words and label, the block it shows in, and whether a control holds it. */
 interface Candidate {
   readonly para: WPara;
@@ -98,6 +108,7 @@ export function wantedEntries(
     if (level === null || text === "") continue;
     const label = c.label?.trim() ?? "";
     const key = label === "" ? text : `${label}⇥${text}`;
+    if (titles(f, sheet, c.para) && !old.has(words(key))) continue;
     const given = laid ? pages[c.block] : undefined;
     const checked = typeof given === "string" && !c.held;
     page = typeof given === "string" ? given : (old.get(words(key)) ?? page);

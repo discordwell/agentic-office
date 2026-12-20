@@ -21,7 +21,7 @@ import {
   WORD_TOC,
   writtenEntries,
 } from "./testing/toc.ts";
-import { mainXml, wordFile } from "./testing/word.ts";
+import { editStyles, mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -121,6 +121,44 @@ describe("a table of contents collects", () => {
     const saved = await runAo(["save", file], {});
     expect(saved.text).not.toContain("table of contents");
     expect(writtenEntries(file)).toEqual(["1 Summary⇥2", "1 Next steps⇥2"]);
+  });
+
+  it("no TOC Heading title whose style takes Heading 1's level, unless the table listed it before", async () => {
+    const make = (listed: boolean): string => {
+      const file = withTocStyles(
+        wordFile(
+          listed ? "Almanac listed.docx" : "Almanac.docx",
+          [
+            para("In this almanac", "TOCHeading"),
+            toc(
+              [
+                ...(listed ? [[1, "In this almanac", "1"] as const] : []),
+                [1, "Gull counts", "2"],
+                [1, "Tide marks", "2"],
+              ],
+              ' TOC \\o "1-1" \\h \\z \\u ',
+            ),
+            PAGE_BREAK,
+            para("Gull counts", "Heading1"),
+            para("Words of the counts."),
+            para("Tide marks", "Heading1"),
+            para("Last words."),
+          ].join(""),
+        ),
+      );
+      // The style as some files have it: on Heading 1 with no outline level of its own.
+      editStyles(file, (xml) => xml.replace('<w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>', "</w:style>"));
+      return file;
+    };
+    for (const listed of [false, true]) {
+      const file = make(listed);
+      await runAo(["open", file], {});
+      expect(readme(file)).toContain(CURRENT);
+      editBody(file, edited("# Tide marks", "# Wick trimming"));
+      expect((await runAo(["save", file], {})).exit).toBe(0);
+      const title = listed ? ["1 In this almanac⇥1"] : [];
+      expect(writtenEntries(file)).toEqual([...title, "1 Gull counts⇥2", "1 Wick trimming⇥2"]);
+    }
   });
 
   it("a paragraph's own outline level only where \\u asks for it", async () => {
