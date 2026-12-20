@@ -14,6 +14,7 @@ import {
 } from "@agentic-office/service/ao/pdf";
 import type { Kept } from "./lines.ts";
 import type { Sent } from "./send.ts";
+import { fieldAt, noteAt, placeAt, placeOf, sentFor, sentIn } from "./sent-lines.ts";
 import { pagesWord, stampLines } from "./stamp-lines.ts";
 
 export interface SaveFacts {
@@ -40,10 +41,9 @@ const shown = (v: string): string =>
 
 function named(f: SaveFacts, anchor: string): string {
   const e = f.entries.find((x) => x.anchor === anchor);
-  const line = f.lineOf("fields.md", anchor);
   // A field whose label is uncertain and whose tooltip says other words is named by its tooltip first.
   const name = e?.tooltip === undefined ? short(e?.name ?? anchor) : `${short(e.tooltip)} (printed: ${short(e.name)})`;
-  return `${line === null ? "fields.md" : `fields.md line ${line}`} ${name}`;
+  return `${fieldAt(f, anchor)} ${name}`;
 }
 
 const nameOf = (f: SaveFacts) => (anchor: string) => named(f, anchor);
@@ -229,41 +229,11 @@ function historyLines(f: SaveFacts, last: PdfApplied): string[] {
   return [`History: ${why}, so ${what} can still be read from the file: say so in your reply.`];
 }
 
-/** The printed place a line writes a value in: a fields.md line's own, or the one a notes.md line names. */
-function placeOf(f: SaveFacts, s: NoteChange | undefined): string | null {
-  const field = s?.item.field;
-  if (s === undefined || s.place !== null || field === undefined) return s?.place ?? null;
-  return f.entries.some((e) => e.anchor === field && e.place !== undefined) ? field : null;
-}
-
 /** The line a value in a printed place came from: its fields.md line, or the notes.md line that names the place. */
 function placeLine(f: SaveFacts, anchor: string, s: NoteChange | undefined): string {
   if (s === undefined || s.file === "fields.md") return named(f, anchor);
   const e = f.entries.find((x) => x.anchor === anchor);
-  return `notes.md${s.line === null ? "" : ` line ${s.line}`} ${short(e?.name ?? anchor)}`;
-}
-
-/** The line that wrote the value of a printed place, named by its anchor. */
-const sentIn = (f: SaveFacts, anchor: string): NoteChange | undefined =>
-  f.notes.sent.find((s) => placeOf(f, s) === anchor);
-
-/**
- * The line each note the save wrote answers: a value in a printed place by the place's anchor, a change or a removal
- * by the note's, a new note or reply in its turn. The notes come back in the file's order, not the lines'.
- */
-function sentFor(f: SaveFacts, a: PdfApplied): (NoteChange | undefined)[] {
-  const sent = f.notes.sent;
-  const fresh = sent.filter(
-    (s) => placeOf(f, s) === null && s.item.note !== undefined && s.item.change === undefined,
-  );
-  let k = 0;
-  return a.annotations.map((n) => {
-    const on = /^\{([^}\s]+)\}/u.exec(n.on ?? "")?.[1];
-    const byPlace = on === undefined ? undefined : sentIn(f, on);
-    const byNote = sent.find((s) => s.item.change === n.anchor || s.item.remove === n.anchor);
-    const added = n.change === "added" || n.change === "replied";
-    return byPlace ?? byNote ?? (added ? fresh[k++] : undefined);
-  });
+  return `${placeAt(f, anchor, s)} ${short(e?.name ?? anchor)}`;
 }
 
 function noteLines(f: SaveFacts, a: PdfApplied): string[] {
@@ -283,7 +253,6 @@ function noteLines(f: SaveFacts, a: PdfApplied): string[] {
   return [
     ...a.annotations.map((n, i) => {
       const sent = sents[i];
-      const line = sent === undefined ? null : f.lineOf("notes.md", n.anchor);
       const place = n.place === null ? "" : `; ${n.place}`;
       const anchor = placeOf(f, sent);
       if (anchor !== null)
@@ -292,7 +261,7 @@ function noteLines(f: SaveFacts, a: PdfApplied): string[] {
       // A removed note by whose it was and how it began, so each of several taken out is known.
       const whose = sent?.author === undefined ? "" : `, ${sent.author}'s`;
       const gone = n.change === "removed" ? `${whose}: "${short(n.text ?? "")}"` : "";
-      return `notes.md${line === null ? "" : ` line ${line}`}: a ${n.kind} ${CHANGE[n.change]} ${where}${gone}${place}`;
+      return `${sent === undefined ? "notes.md" : noteAt(f, n.anchor)}: a ${n.kind} ${CHANGE[n.change]} ${where}${gone}${place}`;
     }),
     // An answer written into the page, by the line that wrote it.
     ...a.answers.map(

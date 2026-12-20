@@ -46,6 +46,7 @@ import { carriedOver, drawnLines, keptLines, openedLines } from "./lines.ts";
 import { drawPages } from "./look.ts";
 import { pdfReceipt } from "./receipt.ts";
 import { sendFills, sendNotes, sendStamps } from "./send.ts";
+import { wroteAt } from "./sent-lines.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
 const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
@@ -239,7 +240,7 @@ async function saved(
     const layout = layoutOf(p.name, t.door.onDisk().version, x);
     const kept = keptLines({ fieldsNow, notesNow, layout, problems, fills, notes, stamps });
     // The receipt names each line where the save leaves it, as the new layout moves the lines it did not write.
-    const receipt = pdfReceipt({
+    const facts = {
       name: p.name,
       fills,
       notes,
@@ -250,17 +251,11 @@ async function saved(
       lineOf: kept.lineOf,
       laid: kept.laid,
       author: noteAuthor(h),
-    });
-    // The values and the notes' words the save wrote, against the file's text, values and notes before it.
-    const wrote = [
-      ...fills.sent.map((f) => ({ at: `fields.md line ${f.line}`, text: f.text })),
-      ...notes.sent.flatMap((n) =>
-        n.item.note === undefined
-          ? []
-          : [{ at: `${n.file}${n.line === null ? "" : ` line ${n.line}`}`, text: n.item.note }],
-      ),
-    ];
-    const dates = unsourcedDates(wrote, Object.values(base.files));
+    };
+    const receipt = pdfReceipt(facts);
+    // The values and the notes' words the save wrote, at the lines the receipt names, against the file's text, values
+    // and notes before it.
+    const dates = unsourcedDates(wroteAt(facts), Object.values(base.files));
     writeLayout(p, layout, kept.texts);
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const all = refused + problems.length === 0;
