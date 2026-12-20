@@ -4,6 +4,7 @@ import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import { closestMiss, foldMap } from "@agentic-office/contracts/fold";
 import type { AnchorId, DeleteBlocks, OpId, ReplaceText } from "@agentic-office/types";
 import { anchorFate } from "../anchors/fate.ts";
+import type { ViewBlock } from "../projection/model.ts";
 import { present } from "../projection/present.ts";
 import { occurrences } from "../projection/span.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
@@ -271,22 +272,27 @@ export function resolveDelete(
   });
 }
 
+/** A paragraph with words. */
+const worded = (b: ViewBlock): boolean =>
+  b.kind === "paragraph" && b.body.k === "text" && b.body.text.trim() !== "";
+
 /**
- * The note on empty paragraphs a delete takes from a story's body text: it names a paragraph with words before
- * the first, whose style can take the space.
+ * The note on empty paragraphs a delete takes from between a story's paragraphs with words: it names a paragraph
+ * with words before the first, whose style can take the space. One with no words after it spaced nothing.
  */
 function spacerNote(targets: readonly DeleteTarget[]): ReceiptNote | null {
   const spacers = targets.filter(
-    (x) => x.text.trim() === "" && x.target.block.kind === "paragraph",
+    (x) =>
+      x.text.trim() === "" &&
+      x.target.block.kind === "paragraph" &&
+      x.target.story.story.blocks.slice(x.target.index + 1).some(worded),
   );
   const first = spacers[0];
   if (first === undefined) return null;
   const blocks = first.target.story.story.blocks;
   const at = blocks
     .slice(0, first.target.index)
-    .findLastIndex(
-      (b) => b.kind === "paragraph" && b.body.k === "text" && b.body.text.trim() !== "",
-    );
+    .findLastIndex(worded);
   const anchor = first.target.story.anchors[at];
   return anchor === undefined ? null : { note: "spacers_removed", count: spacers.length, anchor };
 }
