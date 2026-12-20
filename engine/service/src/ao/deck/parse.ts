@@ -71,13 +71,25 @@ export function headOf(s: string): HeadNode {
 
 /**
  * The bullet a paragraph's words start with: the one the base drew for its anchor, or a common glyph on a new line. A
- * paragraph the base drew no bullet for keeps its words whole: "9. " typed in the file is its words.
+ * paragraph the base drew no bullet for keeps its words whole: "9. " typed in the file is its words. A number typed on
+ * a new line stays its words too, but in a piece that draws numbers (numbered).
  */
 function withoutBullet(s: string, anchor: string | null, known: Known): string {
   const drawn = anchor === null ? undefined : known.bullets.get(anchor);
   if (drawn !== undefined && s.startsWith(`${drawn} `)) return s.slice(drawn.length + 1);
   if (anchor !== null) return s;
-  return s.replace(/^(?:[•◦▪▫‣⁃–—*●○■□➢✓-]|\d{1,2}[.)])\s+/u, "");
+  return s.replace(/^[•◦▪▫‣⁃–—*●○■□➢✓-]\s+/u, "");
+}
+
+/** A number the deck draws before a paragraph: `3.`, `b)`, `iv.`. */
+const NUMBER = /^(?:\d{1,3}|[a-z]{1,4})[.)]$/iu;
+
+/** The new paragraphs of a piece whose paragraphs the deck numbers, each without the number typed before its words. */
+function numbered(paras: readonly ParaNode[], known: Known): ParaNode[] {
+  const draws = paras.some((p) => p.anchor !== null && NUMBER.test(known.bullets.get(p.anchor) ?? ""));
+  return paras.map((p) =>
+    draws && p.anchor === null ? { ...p, text: p.text.replace(/^\d{1,2}[.)]\s+/u, "") } : p,
+  );
 }
 
 const CHART_KEY =
@@ -266,7 +278,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
     line: first.n,
     last: block.at(-1)?.n ?? first.n,
     depth: first.depth,
-    paras: draft.paras,
+    paras: numbered(draft.paras, known),
     rows: draft.rows,
     chart,
     alt: draft.alt,
