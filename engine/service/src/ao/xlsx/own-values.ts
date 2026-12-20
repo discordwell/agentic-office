@@ -70,14 +70,16 @@ function partsAround(area: Area, skip: readonly boolean[]): Area[] {
 
 /**
  * The parts of a one-row or one-column `area` a range line's fill writes: around each cell that showed its own value
- * under a layout's range line and still shows one. Each such cell the file left as it was is named in the receipt.
+ * under a layout's range line and still shows one. Each such cell the file left as it was is named in the receipt. A
+ * cell a later line of its own names is that line's (later-lines.ts), not one the layout kept.
  */
 export function fillParts(c: Ctx, area: Area, line: Line): Area[] {
   const kept: [string, string][] = [];
   const skip: boolean[] = [];
   for (let row = area.top; row <= area.bottom; row++)
     for (let col = area.left; col <= area.right; col++) {
-      const was = ownAtLayout(c.base, row, col);
+      const own = (c.named.get(cellKey(row, col))?.line ?? 0) > line.line;
+      const was = own ? null : ownAtLayout(c.base, row, col);
       const now = was === null ? null : shownNow(c, row, col);
       if (was !== null && now !== null && same(was, now)) kept.push([cellKey(row, col), was]);
       skip.push(was !== null && ownText(now));
@@ -86,10 +88,11 @@ export function fillParts(c: Ctx, area: Area, line: Line): Area[] {
   return partsAround(area, skip);
 }
 
-/** A range line as its receipt line names it: its area and its formula, from the area's first cell. */
+/** A range line as its receipt line names it: its area and its formula, from the area's first cell; its number. */
 interface Line {
   readonly area: Area;
   readonly formula: string;
+  readonly line: number;
 }
 
 /** "D5 keeps its own value "under repair"", with the formula to write in its row to give it the line's. */

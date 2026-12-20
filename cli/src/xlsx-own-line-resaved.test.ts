@@ -109,3 +109,16 @@ describe("a cell line after a column formula's range line, saved twice", () => {
     expect(text).toMatch(/C7 keeps line \d+'s =B7\*10\+500, not line \d+'s =B7\*20/u);
   });
 });
+
+describe("the receipt for a cell with its own line amid a column formula", () => {
+  it("names the line the cell keeps and gives no formula to write over it", async () => {
+    const lines = [...rows(8), "C2:C8: =B2*10", "C4: =B4*10+500"];
+    const file = await book();
+    await save(file, lines);
+    const text = await save(file, [...rows(8), "C2:C8: =B2*20", "C4: =B4*10+500"]);
+    const want = Array.from({ length: 7 }, (_, k) => (k === 2 ? "=B4*10+500" : `=B${k + 2}*20`));
+    expect(column(file, 8)).toEqual(want);
+    expect(text).toMatch(/C4 keeps line \d+'s =B4\*10\+500, not line \d+'s =B4\*20/u);
+    expect(text).not.toMatch(/write =B4\*20/u);
+  });
+});
