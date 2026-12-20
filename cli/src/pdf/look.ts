@@ -1,8 +1,8 @@
 // ao look on a PDF: each page as the PDF session's own render draws it, PDFium with the form's fields as a viewer
 // shows them and each field's box outlined with its anchor of fields.md, so a model sees which box a line fills and
 // what it holds. No LibreOffice: the file is its own drawing.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import type { PdfRenderInput } from "@agentic-office/contracts";
 import { beforeLimit, LATE, limitOf, spans, undrawn, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
@@ -67,11 +67,13 @@ export async function pdfLook(
 ): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
+  // A file that is not open is drawn by a turn whose state goes when the look ends, unless the drawings go in it.
+  const dir = out ?? `${p.file}.pages`;
+  const passing = !existsSync(p.folder) && relative(p.folder, dir).startsWith("..");
   const ports = aoPorts(env, null, limit);
   try {
     const t = openPdfTurn(p, readHost(p) ?? newHost(), ports);
     const read = await t.s.read({ part: "pages" }, t.call(), t.render);
-    const dir = out ?? `${p.file}.pages`;
     // The turn writes nothing; closed first, no call waits behind a drawing the limit left behind.
     await t.close();
     if ("outcome" in read)
@@ -95,5 +97,6 @@ export async function pdfLook(
     };
   } finally {
     await ports.close();
+    if (passing) rmSync(p.folder, { recursive: true, force: true });
   }
 }
