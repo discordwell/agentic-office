@@ -220,13 +220,23 @@ function placeholderFill(
   }
   if (slot?.anchor == null || texts.length === 0) {
     const later = relaid && (c.layouts[to ?? ""] ?? []).includes(p.label);
+    // Rows under a placeholder's name: a table's whose anchor the line lost, else a new table's, which only a `table`
+    // line makes, taking the largest free part of an empty placeholder.
+    const table = ["table", ...p.facts.filter((f) => !/^table\b/u.test(f))].join(" · ");
+    const under = anchorsUnder([p]);
+    const lost = whole.pieces.find((x) => x.anchor !== null && anchorsUnder([x]).some((a) => under.includes(a)));
+    const empty = slot?.anchor == null ? "" : `, which takes the largest free part of the empty ${p.label} placeholder`;
     problems.push({
       at,
       why: later
         ? `the slide's new layout "${to ?? ""}" adds an empty ${p.label} placeholder once this save writes it: save again and this line fills it`
         : COMES.has(p.label)
           ? STANDS
-          : `this slide has no empty ${p.label} placeholder to take the words: write them on the line of the piece that holds them, change the slide's layout on its head line, or write a text box`,
+          : lost !== undefined
+            ? `the rows under this line are those of {${lost.anchor ?? ""}}: write its anchor back at the line's start, \`{${lost.anchor ?? ""}} ${p.label} · …\`, to change it`
+            : p.rows.length > 0
+              ? `a new table on a slide that stands is a \`table\` line with its rows under it${empty}: write \`${table}\` in place of this line`
+              : `this slide has no empty ${p.label} placeholder to take the words: write them on the line of the piece that holds them, change the slide's layout on its head line, or write a text box`,
     });
     return [];
   }
