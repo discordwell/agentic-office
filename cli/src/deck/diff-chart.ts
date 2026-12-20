@@ -1,7 +1,8 @@
 // A chart's lines compared with the base: its words (title, an axis title, a category, a series' name) are
 // doc.edit on the chart, as the typed tools change them; its values are deck.chart, each changed series sent
-// whole, a series gone removed, a new one added, a category more or fewer sending the list whole, and a new
-// `number format:` in the same op.
+// whole, a series gone removed, a new one added, and a new `number format:` in the same op. A category more or fewer,
+// moved, or renamed in a save that changes values sends the list whole with every series, so names and values are
+// written together or not at all.
 import {
   EMPTY_POINT,
   formatsOf,
@@ -160,7 +161,7 @@ function words(
       );
   }
   const [bc, nc] = [base.categories, now.categories];
-  if (bc !== null && nc !== null && bc.list.length === nc.list.length)
+  if (bc !== null && nc !== null && !catsWhole(base, now))
     bc.list.forEach((x, i) => {
       const y = nc.list[i];
       if (y !== undefined && y !== x)
@@ -245,6 +246,24 @@ function pairOf(base: ChartNode, now: ChartNode, s: SeriesNode, i: number): Seri
     : base.series.find((b) => b.name === s.name);
 }
 
+/**
+ * Whether the categories go as one list with the series' values, in one op that writes both or neither: where their
+ * number changes, where a name moves to another place (a reorder, which renames one at a time would collide on), and
+ * where names change in the save that changes values, which must stay under the names they were written beside.
+ */
+function catsWhole(base: ChartNode, now: ChartNode): boolean {
+  const [bc, nc] = [base.categories?.list, now.categories?.list];
+  if (bc === undefined || nc === undefined) return false;
+  if (bc.length !== nc.length) return true;
+  if (bc.every((x, i) => nc[i] === x)) return false;
+  const moved = nc.some((y, i) => y !== bc[i] && bc.includes(y));
+  const values = now.series.some((s, i) => {
+    const b = pairOf(base, now, s, i);
+    return b === undefined || b.values.join("\u0000") !== s.values.join("\u0000");
+  });
+  return moved || values;
+}
+
 function seriesOps(
   c: ChartCtx,
   base: ChartNode,
@@ -252,10 +271,7 @@ function seriesOps(
   out: Change[],
   problems: Problem[],
 ): void {
-  const catsChanged =
-    base.categories !== null &&
-    now.categories !== null &&
-    base.categories.list.length !== now.categories.list.length;
+  const catsChanged = catsWhole(base, now);
   const sent: { name: string; values: (number | null)[] }[] = [];
   const format = formatAsk(c, base, now, problems);
   // Values are read in the code they will be drawn in: the one this save sets, else the chart's own.
@@ -297,6 +313,7 @@ function seriesOps(
   if (sent.length === 0 && remove.length === 0 && format === null) return;
   const categories = catsChanged ? { categories: now.categories?.list ?? [] } : {};
   const what = [
+    ...(catsChanged ? [`categories set to ${(now.categories?.list ?? []).join(" · ")}`] : []),
     ...sent.map(
       (s) =>
         `series "${s.name}" set to ${s.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}`,
