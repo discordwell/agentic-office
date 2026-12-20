@@ -183,9 +183,12 @@ function anchorsAfter(
     kind: a.kind,
     to: { after: a.to },
   }));
-  // A bullet set or taken away changes which paragraphs form a bullet group: deck-write/anchors.ts settles the
-  // group anchors.
-  const touched = new Set([...w.d.bodies.values()].map((b) => b.loc.slide.key));
+  // A bullet set or taken away changes which paragraphs form a bullet group, and a copy brings its piece's
+  // paragraphs: deck-write/anchors.ts settles their anchors.
+  const touched = new Set([
+    ...[...w.d.bodies.values()].map((b) => b.loc.slide.key),
+    ...w.added.map((a) => a.slide.key),
+  ]);
   try {
     const restacked =
       moved.length === 0 && made.length === 0
