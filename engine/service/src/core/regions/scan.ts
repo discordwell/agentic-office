@@ -94,7 +94,9 @@ function narrower(s: Scope, r: number, cols: Cols, widest: number): boolean {
 }
 
 /** The rows under the header that belong to it: they end at two empty rows; past an empty row, at the next table's
- * header or its title, or at rows under half as wide; and past a total and an empty row, at a row of values. */
+ * header or its title, or at rows under half as wide; at a title with the next table's header under it, with or
+ * without an empty row, as a settings block over a table ends there; and past a total and an empty row, at a row of
+ * values. */
 function dataRun(s: Scope, header: Span, cols: Cols): number[] {
   const rows: number[] = [];
   let prev = header.last;
@@ -108,7 +110,7 @@ function dataRun(s: Scope, header: Span, cols: Cols): number[] {
     const afterTotal = rows.length > 0 && isTotalRow(within(s.cells(prev), cols));
     // Past a total and an empty row, only a section heading carries the table on ("Retained surplus").
     if (afterTotal && gap > 0 && !labelOnly(here)) break;
-    if ((gap > 0 || afterTotal) && nextTable(s, r, here, cols)) break;
+    if ((gap > 0 || afterTotal || labelOnly(here)) && nextTable(s, r, here, cols)) break;
     if (gap > 0 && rows.length > 0 && narrower(s, r, cols, widest)) break;
     rows.push(r);
     widest = Math.max(widest, here.length);
