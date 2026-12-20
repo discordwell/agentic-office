@@ -9,5 +9,6 @@ export * from "./ops-by-tool.ts";
 export * from "./tool.ts";
 export type * from "./report.ts";
 export * from "./results.ts";
+export { otherNoteText, TABLE_FACE_KEPT } from "./note-texts.ts";
 export { lineRuns, linesSaid } from "./held.ts";
 export * from "./restored.ts";

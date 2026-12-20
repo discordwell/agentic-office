@@ -13,7 +13,8 @@ import type { Makes } from "./copies.ts";
 import { equationWrite } from "./equations.ts";
 import { keptChars } from "./lookalike.ts";
 import { spanOps, type Kept } from "./marks.ts";
-import { atomRefusal, formatRefusal, type Refusal } from "./problems.ts";
+import { readsOther } from "./link-reads.ts";
+import { atomRefusal, linkRefusal, oneLinkRefusal, type Refusal } from "./problems.ts";
 import {
   align,
   textOf,
@@ -278,8 +279,14 @@ class TextWalk {
     // A rewritten line's bold lands on its new words too, not only on the few characters the rewrite kept.
     if (differ && this.input.typedMarks)
       this.spans.push(...spansOf(typed, textOf(this.after).length));
-    this.fresh(typed, core);
-    this.instead.push(...asTyped.map((u) => this.back.get(u) ?? u));
+    // New words given a link go back without it in the line to write; new words of a link given another address go
+    // back to the words they replaced, since the old address under the new words would read as another place. Those
+    // are refused whatever their face, so they are not compared for it, and the line to write keeps its slots.
+    const relinked = words.some((u) => u.link !== null && u.link !== (core?.link ?? null));
+    const moved = relinked && (core?.link ?? null) !== null;
+    const unlinked = (u: Unit): Unit => (relinked && u.kind === "text" ? { ...u, link: null } : u);
+    if (!moved) this.fresh(typed, core);
+    this.instead.push(...(moved ? was : asTyped.map((u) => unlinked(this.back.get(u) ?? u))));
     this.after.push(...typed);
     if (differ && !this.input.typedMarks)
       this.notes.push({
@@ -288,8 +295,9 @@ class TextWalk {
         words: textOf(typed).trim(),
         marks,
       });
-    if (words.some((u) => u.link !== null && u.link !== (core?.link ?? null)))
-      this.refused.push(formatRefusal(`"${textOf(typed).trim()}" was given a link.`));
+    const said = textOf(typed).trim();
+    if (moved) this.refused.push(linkRefusal(`The link on "${said}" was given another address.`));
+    else if (relinked) this.refused.push(linkRefusal(`"${said}" was given a link.`));
   }
 
   /**
@@ -356,6 +364,9 @@ export function diffText(input: TextInput): TextDiff {
   const instead = [...w.instead];
   for (const r of spans.revert) instead[r.slot] = { ...(instead[r.slot] as Unit), ...r.to };
   const notes = [...w.notes];
+  const refused = oneLinkRefusal([...w.refused, ...spans.refused]);
+  if (refused.length === 0 && readsOther(base, w.after))
+    notes.push({ note: "link_reads_other", at: input.at });
   if (!exact && w.folds.count > 0)
     notes.push({
       note: "folded",
@@ -374,7 +385,7 @@ export function diffText(input: TextInput): TextDiff {
     text: after === bT ? null : { after, exact: exact || w.typed },
     ops: [...spans.ops, ...w.fills],
     marks: exact ? [] : w.spans,
-    refused: [...w.refused, ...spans.refused],
+    refused,
     notes,
     instead: tokensOfUnits(instead),
     fields,

@@ -163,6 +163,7 @@ const UNSAID = [
   "last_kept",
   "end_kept",
   "by_hand_kept",
+  "link_reads_other",
   "row_from_line",
   "label_dropped",
   "table_replaced",

@@ -6,7 +6,7 @@ import type { InlineToken, Mark } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { AnchorId, DocOp, FormatRuns, MarkSpan } from "@agentic-office/types";
 import { faceChange, type FaceFields } from "./face-change.ts";
-import { formatRefusal, type Refusal } from "./problems.ts";
+import { formatRefusal, linkRefusal, type Refusal } from "./problems.ts";
 import { textOf, unitsOf, type Unit } from "./units.ts";
 
 /** A kept character: its place in the text after the change, as the base had it and as the agent left it. */
@@ -236,7 +236,7 @@ export function spanOps(
           target: target(s.delta.link),
         });
       else {
-        refused.push(formatRefusal(linkWords(words, s.delta, was)));
+        refused.push(linkRefusal(linkWords(words, s.delta, was)));
         back((u) => ({ link: u.link }));
       }
     }

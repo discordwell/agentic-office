@@ -1,0 +1,47 @@
+// What each folder note of one kind says of its line, in the receipt and in the folder arm's result.
+import type { FolderNote } from "./types.ts";
+
+/** A table line's face words changed or left out, which a save reads and never writes (diff/faces.ts). */
+export const TABLE_FACE_KEPT =
+  "a table line's font, size and colour show its cells' own and are not set there, so the rest of the line was written: fonts change on the cells' words, as [words]{<font> N pt}";
+
+export const OTHER_NOTES: {
+  readonly [K in Exclude<FolderNote["note"], "folded" | "marks_given" | "attach_restored">]: string;
+} = {
+  anchor_restored: "the retyped line took its anchor back",
+  anchor_twice_repaired: "a copied anchor was taken off; the line is new",
+  label_dropped: "the typed number was dropped; the document numbers the line",
+  anchor_braces: "the anchor was read as written",
+  moved_as_delete_insert:
+    "the moved line was saved as a deletion where it was and an insertion here",
+  row_from_line:
+    "the line became a row of a new table: its paragraph went into the cell that holds its words, a deletion here and an insertion there",
+  read_only_restored: "the file is read only and was put back",
+  last_kept: "the body's last paragraph stays, empty, since a document ends with one",
+  by_hand_kept:
+    'the "Set by hand:" line is ao\'s own list of the body\'s words formatted apart from their style, written anew by each save: an edit of it changes nothing, and a word\'s look goes on its body line',
+  link_reads_other:
+    "the link's words now read as another web address than the one it opens, written in its ( ), which a save cannot change here: put back words that match it, or tell the person the address to set in Word",
+  end_kept:
+    "the ⟦end of the document⟧ line stays, since it is the page set-up of the last section and no block: leaving it out deletes nothing, and its [ ] changes the page",
+  table_replaced:
+    "the table's rows no longer fit its columns, so it was saved as a new table in the old one's style and look, in its place",
+  table_look_unset:
+    "the new table kept its rows on one page and spaced its cells after as its line says; its line's other look words were not set: write them again and save",
+  caption_kept: "the caption keeps with its table below it, as Word keeps one",
+  table_face_kept: TABLE_FACE_KEPT,
+  quotes_typed: "straight quotes in its new words were written curly, as the document's own are",
+  table_apart:
+    "the save wrote an empty paragraph between this table and the one beside it, since Word joins two tables that touch into one",
+  table_last:
+    "the save wrote an empty paragraph after this table, since a document ends with one",
+  apart_kept:
+    "the empty paragraph between two tables stays, since Word joins two tables that touch into one",
+  look_taken: "the new line took look words its line did not write, from the lines beside it",
+  left_pointing:
+    "this save left the line pointing at nothing: a field whose bookmark went, or a break before an empty page",
+};
+
+type OtherNote = keyof typeof OTHER_NOTES;
+/** What a folder note says of its line. */
+export const otherNoteText = (note: OtherNote): string => OTHER_NOTES[note];

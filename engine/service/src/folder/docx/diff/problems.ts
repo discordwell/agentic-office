@@ -151,6 +151,24 @@ export const formatRefusal = (what: string): Refusal => ({
   said: `${what} A save cannot change formatting here; keep it as it was.`,
 });
 
+const LINK_SAID =
+  "A save cannot add, change or take out a link here: keep the link and its words as they were, and tell the person the address to set in Word.";
+
+/** A link a save cannot write while set_link is not served: its address, and whether words carry one. */
+export const linkRefusal = (what: string): Refusal => ({
+  code: "not_expressible",
+  capability: "format_change",
+  said: `${what} ${LINK_SAID}`,
+});
+
+/** A line's link refusals as one: what each part did, in turn, and what to do said once. */
+export function oneLinkRefusal(refused: readonly Refusal[]): Refusal[] {
+  const links = refused.filter((r) => r.said.endsWith(LINK_SAID));
+  if (links.length < 2) return [...refused];
+  const what = links.map((r) => r.said.slice(0, -LINK_SAID.length).trim()).join(" ");
+  return [...refused.filter((r) => !links.includes(r)), linkRefusal(what)];
+}
+
 export const readOnly = (said: string): Refusal => ({
   code: "read_only_changed",
   capability: null,
