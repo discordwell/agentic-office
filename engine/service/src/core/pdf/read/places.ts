@@ -285,7 +285,10 @@ export function placesOf(
   const pg: Page = { lines, cells, text, columns, body };
   const empty = cells.filter((c) => text.get(c) === "" && asksFor(pg, c));
   const drawnSquares = empty.filter(squareSized);
-  const boxes = empty.filter((c) => !squareSized(c));
+  // A box narrower than a square's least side is a rule's outline, as a quote bar's, with no room for a word.
+  const boxes = empty.filter(
+    (c) => !squareSized(c) && Math.min(c.x1 - c.x0, c.bottom - c.top) >= SQUARE_SIDE.least,
+  );
   const rows = characterRows(pg, boxes);
   const inRow = new Set(rows.flat());
   const squares = [
