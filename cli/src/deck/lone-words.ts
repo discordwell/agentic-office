@@ -213,10 +213,23 @@ function longerLines(
 const linesIn = (counts: readonly (readonly unknown[])[]): number =>
   counts.reduce((n, c) => n + c.length, 0);
 
+const WIDTHS = / · widths ([\d.]+(?:, [\d.]+)*) in\b/u;
+
+/** How much wider, in EMU, each of the table's columns was before the save, by its line then; 0 where unknown. */
+function widened(p: PieceModel, line: string | undefined): (k: number) => number {
+  const cols = p.table?.cols ?? [];
+  const was = (WIDTHS.exec(line ?? "")?.[1] ?? "").split(", ").map((w) => Number(w) * IN);
+  return (k) => {
+    const d = was.length === cols.length ? (was[k] ?? 0) - (cols[k] ?? 0) : 0;
+    // The line gives a width to the hundredth of an inch.
+    return Math.abs(d) < IN / 100 || !Number.isFinite(d) ? 0 : d;
+  };
+}
+
 /**
- * The ⚑ lines of a table's cells the save wrote anew that take more lines than one, where every other cell of the
- * column takes one and the cell's words before the save, in the same cell, took one; `cells` are the table's cell
- * fits.
+ * The ⚑ lines of a table's cells that take more lines than one where every other cell of the column takes one, and
+ * whose words or column the save changed while the cell's words before the save, at its column's width then, took
+ * one; `cells` are the table's cell fits.
  */
 function longerCells(
   c: LineCtx,
@@ -227,7 +240,8 @@ function longerCells(
   const fits = new Map(
     cells.flatMap((b) => (b.cell === undefined ? [] : [[b.cell.join(), b] as const])),
   );
-  /** Whether the cell's words before the save took more than one line where it is now. */
+  const wider = widened(p, before.lines.get(c.view.anchor)?.[0]);
+  /** Whether the cell's words before the save took more than one line in its column then. */
   const wrapped = (anchor: string, r: number, k: number): boolean => {
     const old = before.cells.get(anchor);
     const body = p.table?.rows[r]?.cells[k]?.text;
@@ -235,7 +249,8 @@ function longerCells(
     if (old === undefined || old.includes(" ¶ ") || body == null || fit === undefined) return false;
     const at = { piece: c.path, cell: [r, k] as const };
     const words = withWords(body, 0, unmarked(old));
-    const laid = layoutBody(words, fit.box, c.deck, c.slide, at, packMetrics());
+    const then = { ...fit.box, w: (fit.box.w + wider(k)) as Emu };
+    const laid = layoutBody(words, then, c.deck, c.slide, at, packMetrics());
     return linesIn(laid.counts) > 1;
   };
   const out: string[] = [];
@@ -251,7 +266,7 @@ function longerCells(
     for (const x of column)
       if (
         x.n > 1 &&
-        before.cells.get(x.anchor) !== cellText(x.text) &&
+        (before.cells.get(x.anchor) !== cellText(x.text) || wider(k) !== 0) &&
         column.every((y) => y === x || y.n <= 1) &&
         !wrapped(x.anchor, x.r, k)
       )
