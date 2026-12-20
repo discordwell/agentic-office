@@ -3,7 +3,7 @@
 // (line-up.ts's rooms); a figure at the largest size that keeps it on one line; and the height the part needs, its
 // title above it. A heading or label that breaks with one short word alone on its last line is named.
 import type { Box, Emu } from "@agentic-office/types";
-import { fitShare, type BodyLayout } from "../../../fit/index.ts";
+import { brokenWord, fitShare, type BodyLayout } from "../../../fit/index.ts";
 import { measured, rooms, SLACK, type LineKit, type Rooms } from "../line-up.ts";
 import type { SpSpec } from "../xml.ts";
 import {
@@ -67,7 +67,10 @@ export interface PartAt {
 /** The height a laid-out text needs in its box, by its fit's band. */
 const needed = (l: BodyLayout): number => Math.ceil(l.needs / fitShare(l.metrics)) + SLACK;
 
-/** Heading and label lines that end on one short word: "Net saving from year / 2". */
+/**
+ * Heading and label lines that break a word inside itself, a word wider than its card, or end on one short word:
+ * "Net saving from year / 2"; each with what keeps it whole.
+ */
 function widowsOf(ls: readonly BodyLayout[], ps: readonly Piece[]): string[] {
   const out: string[] = [];
   for (const [c, l] of ls.entries()) {
@@ -78,8 +81,15 @@ function widowsOf(ls: readonly BodyLayout[], ps: readonly Piece[]): string[] {
       const text = p.slots[w.part] ?? "";
       const counts = l.counts[i] ?? [];
       const last = counts.at(-1) ?? 0;
-      if (counts.length > 1 && last <= 4)
-        out.push(`"${text}" leaves "${text.slice(-last).trim()}" alone on its last line`);
+      const broken = brokenWord(text, counts);
+      if (broken !== null)
+        out.push(
+          `"${text}" breaks "${broken}" inside the word, which is wider than its card: a shorter word keeps it whole`,
+        );
+      else if (counts.length > 1 && last <= 4)
+        out.push(
+          `"${text}" leaves "${text.slice(-last).trim()}" alone on its last line: a shorter line keeps it whole`,
+        );
     }
   }
   return out;

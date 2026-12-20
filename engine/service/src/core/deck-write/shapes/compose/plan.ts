@@ -209,7 +209,7 @@ export function planComposed(
   const sizes = `text ${text} pt${own ? `; cards "${house}", as the deck's own boxes` : ""}`;
   const said = [
     `  composed at one scale: ${sizes}; ${d.said}`,
-    ...t.widows.map((x) => `  ⚑ ${x}: a shorter line keeps it whole`),
+    ...t.widows.map((x) => `  ⚑ ${x}`),
   ];
   return { items: d.items, lined: said.join("\n"), frames: d.frames };
 }

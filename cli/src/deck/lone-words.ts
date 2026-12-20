@@ -1,4 +1,5 @@
-// What a save's boxes break where the deck's do not. A body line a box leaves one or two words alone on: in a box the
+// What a save's boxes break where the deck's do not. A word a box made or narrowed breaks inside itself, as one wider
+// than the box breaks, named with what gives it room. A body line a box leaves one or two words alone on: in a box the
 // save made, or made narrower, a paragraph of four words or more that now ends on a line of one or two, and did not at
 // the box's old width, as cards narrowed to take one more leave "month" alone. And a new or rewritten paragraph that
 // takes more lines than any other in its box, where every other takes one and its words before the save took one, or
@@ -6,7 +7,7 @@
 // is not the save's, nor is one in pieces ao composed. A save's layout names each with a ⚑ under its piece, which names
 // the width that shows it on one line and says it may stay (one-line.ts); a title is title_break's
 // (core/pieces/look.ts), a composed piece's heading and label compose's own (compose/needs.ts).
-import { layoutBody, packMetrics, type BodyFit } from "@agentic-office/service/core/fit";
+import { brokenWord, layoutBody, packMetrics, type BodyFit } from "@agentic-office/service/core/fit";
 import { COMPOSED, plainText } from "@agentic-office/service/core/pieces";
 import type {
   DeckModel,
@@ -108,6 +109,12 @@ export function loneWords(
   return p.text.paragraphs.flatMap((para, i) => {
     const text = plainText(para);
     const split = unitSplit({ deck, slide, p, path, body }, i, text, old?.counts[i] ?? null);
+    const broken = brokenWord(text, body.layout.counts[i] ?? []);
+    if (broken !== null && (old === null || brokenWord(text, old.counts[i] ?? []) === null))
+      return [
+        `⚑ "${oneLine(text)}" breaks "${broken}" inside the word, which is wider than its box: give it a larger w, a smaller \`text N pt\`, or a shorter word`,
+        ...(split === null ? [] : [split]),
+      ];
     const now = alone(linesOf(text, body.layout.counts[i] ?? []));
     if (now === null || (old !== null && alone(linesOf(text, old.counts[i] ?? [])) !== null))
       return split === null ? [] : [split];

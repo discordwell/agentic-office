@@ -1,0 +1,19 @@
+// A word a layout breaks inside itself: a line that ends and the next that starts within one word, as a word wider
+// than its box breaks. A line may end after a hyphen, a dash or a slash, which is no break inside a word.
+
+/** The first word of `text` its lines, `counts` characters each, break inside; null where every break falls between words. */
+export function brokenWord(text: string, counts: readonly number[]): string | null {
+  const chars = Array.from(text);
+  const inWord = (c: string | undefined): boolean => c !== undefined && /\S/u.test(c);
+  let at = 0;
+  for (const n of counts.slice(0, -1)) {
+    at += n;
+    const [before, after] = [chars[at - 1], chars[at]];
+    if (!inWord(before) || !inWord(after) || /[-‐‑–—/]/u.test(before ?? "")) continue;
+    let [from, to] = [at, at];
+    while (from > 0 && inWord(chars[from - 1])) from--;
+    while (to < chars.length && inWord(chars[to])) to++;
+    return chars.slice(from, to).join("").replace(/^[("'“‘]+|[)"'”’.,;:!?]+$/gu, "");
+  }
+  return null;
+}
