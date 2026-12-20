@@ -232,7 +232,7 @@ function contextOf(src: FolderSource): LineContext {
     ? ctx
     : {
         ...ctx,
-        faces: facesOf(src.blocks, src.faces),
+        faces: facesOf(src.blocks, src.faces, src.emptyFaces),
         paraLooks: src.paraLooks ?? new Map(),
         cellFills: src.cellFills ?? new Map(),
         cellDefaults: cellDefaults(src.blocks),

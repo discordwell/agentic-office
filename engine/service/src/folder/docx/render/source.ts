@@ -46,6 +46,7 @@ import {
 import { dateForms, type DateForm } from "../../../core/constructs/index.ts";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
+import { ownsFace, runLook } from "../../../core/projection/looks.ts";
 import { equationShapes } from "./equations.ts";
 import { alignOf, type SpacingLook } from "./look-words.ts";
 import { indentWords, ownLooksInto } from "./own-para.ts";
@@ -87,6 +88,8 @@ export interface FolderSource {
   readonly captions?: readonly AnchorId[];
   /** Each text block's paragraph style face, where its texts carry their own faces. */
   readonly faces?: ReadonlyMap<AnchorId, RunLook>;
+  /** Each table cell's empty paragraph's mark face, which words typed into it take, where faces show. */
+  readonly emptyFaces?: ReadonlyMap<AnchorId, RunLook>;
   /** The file's own properties and its language, each absent when the file has no part to keep it. */
   readonly properties?: Partial<Record<FileProperty | "language", string>>;
   /** Each table of contents of the body: current, out of date or left as it is, where lines show their faces. */
@@ -177,17 +180,24 @@ function styleFace(sheet: StyleSheet, id: string | null): RunLook {
   };
 }
 
-/** A text block's words with their own faces, and its style's face, when the read matches the block. */
+/**
+ * A text block's words with their own faces, its style's face, and its paragraph mark's own face, which words typed
+ * into it take, when the read matches the block.
+ */
 function faced(
   b: ProjectedBlock,
   para: WPara,
   wdoc: WDoc,
-): { readonly inline: readonly InlineToken[]; readonly style: RunLook } | null {
+): { readonly inline: readonly InlineToken[]; readonly style: RunLook; readonly mark: RunLook } | null {
   if (!("text" in b)) return null;
   const pStyle = para.styleId ?? wdoc.sheet.defaultParagraph;
   const read = present(para.pieces, wdoc, { sheet: wdoc.sheet, pStyle });
+  const styled = effectiveProps(wdoc.sheet, pStyle, null, {});
+  const mark = ownsFace(para.markProps)
+    ? runLook(effectiveProps(wdoc.sheet, pStyle, null, para.markProps), styled)
+    : null;
   return read.text === b.text
-    ? { inline: read.inline, style: styleFace(wdoc.sheet, pStyle) }
+    ? { inline: read.inline, style: styleFace(wdoc.sheet, pStyle), mark: mark ?? {} }
     : null;
 }
 
@@ -222,6 +232,7 @@ export function folderSource(
   const tableLooks = new Map<AnchorId, readonly string[]>();
   const captions: AnchorId[] = [];
   const faces = new Map<AnchorId, RunLook>();
+  const emptyFaces = new Map<AnchorId, RunLook>();
   const inlines = new Map<AnchorId, readonly InlineToken[]>();
   const paraLooks = new Map<AnchorId, readonly string[]>();
   const cellFills = new Map<AnchorId, string>();
@@ -291,6 +302,7 @@ export function folderSource(
       if (face !== null) {
         inlines.set(b.anchor, face.inline);
         faces.set(b.anchor, face.style);
+        if (b.inCell !== null && b.text === "") emptyFaces.set(b.anchor, face.mark);
         const look = style ?? { cellAlign: alignOf(styleParaProps(sheet, id).align ?? "left") };
         ownLooksInto(paraLooks, b.anchor, named, source.para, look);
       }
@@ -332,6 +344,7 @@ export function folderSource(
     ...(withFaces
       ? {
           faces,
+          emptyFaces,
           paraLooks,
           cellFills,
           listIndents,

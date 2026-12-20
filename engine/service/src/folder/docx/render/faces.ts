@@ -39,22 +39,41 @@ function mostOf(texts: readonly (readonly InlineToken[])[]): RunLook {
 
 const inline = (b: ProjectedBlock): readonly InlineToken[] => ("text" in b ? b.inline : []);
 
+/** Both fields alike: fonts and colours in any case, a field neither sets alike. */
+const alike = (a: string | number | undefined, b: string | number | undefined): boolean =>
+  typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
+
+/** `face` less each field some of `marks` does not share, since a cell with no words shows no span to say so. */
+function sharedBy(face: RunLook, marks: readonly RunLook[]): RunLook {
+  const out: Face = { ...face };
+  for (const k of FIELDS) if (marks.some((m) => !alike(m[k], face[k]))) delete out[k];
+  return out;
+}
+
 /**
  * Each text block's faces, and each table's under its anchor: a line's own is its words' most common face, a cell's
- * its table's. `styles`: each text block's paragraph style face (source.ts).
+ * its table's, less what an empty cell paragraph's mark does not have, which words typed into it take (`empty`, by
+ * the paragraph's anchor). `styles`: each text block's paragraph style face (source.ts).
  */
 export function facesOf(
   blocks: readonly ProjectedBlock[],
   styles: ReadonlyMap<AnchorId, RunLook>,
+  empty: ReadonlyMap<AnchorId, RunLook> = new Map(),
 ): Map<AnchorId, LineFaces> {
   const cells = new Map<AnchorId, (readonly InlineToken[])[]>();
+  const marks = new Map<AnchorId, RunLook[]>();
   const first = new Map<AnchorId, RunLook>();
   for (const b of blocks)
     if ("text" in b && b.inCell !== null) {
-      cells.set(b.inCell.table, [...(cells.get(b.inCell.table) ?? []), b.inline]);
-      if (!first.has(b.inCell.table)) first.set(b.inCell.table, styles.get(b.anchor) ?? {});
+      const t = b.inCell.table;
+      cells.set(t, [...(cells.get(t) ?? []), b.inline]);
+      const mark = empty.get(b.anchor);
+      if (mark !== undefined) marks.set(t, [...(marks.get(t) ?? []), mark]);
+      if (!first.has(t)) first.set(t, styles.get(b.anchor) ?? {});
     }
-  const tables = new Map([...cells].map(([t, texts]) => [t, mostOf(texts)]));
+  const tables = new Map(
+    [...cells].map(([t, texts]) => [t, sharedBy(mostOf(texts), marks.get(t) ?? [])]),
+  );
   const out = new Map<AnchorId, LineFaces>();
   for (const [t, own] of tables) out.set(t, { style: first.get(t) ?? {}, own });
   for (const b of blocks) {
@@ -78,13 +97,7 @@ export function spanOf(f: LineFaces): FaceOf {
     const l = look ?? {};
     const delta: Face = {};
     for (const k of FIELDS) {
-      const [a, b] = [l[k], f.own[k]];
-      if (
-        typeof a === "string" && typeof b === "string"
-          ? a.toLowerCase() === b.toLowerCase()
-          : a === b
-      )
-        continue;
+      if (alike(l[k], f.own[k])) continue;
       const v = l[k] ?? styleValue(f, k);
       if (k === "size" && typeof v === "number") delta.size = v;
       else if (k !== "size" && typeof v === "string") delta[k] = v;
