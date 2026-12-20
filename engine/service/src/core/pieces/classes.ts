@@ -137,20 +137,31 @@ function habitOf(
   return { key: winner[0], look: winner[1].look };
 }
 
-function faceRefOf(name: string, master: MasterModel): FontRef {
+/**
+ * The theme font a face is. Where heading and body are one face, a title's is the heading font and any other text's
+ * the body font, as the master's text styles set them.
+ */
+function faceRefOf(name: string, master: MasterModel, role: TextRole): FontRef {
   const f = master.theme.fonts;
-  if (f.major.latin?.toLowerCase() === name.toLowerCase()) return { theme: "major", script: "lt" };
-  if (f.minor.latin?.toLowerCase() === name.toLowerCase()) return { theme: "minor", script: "lt" };
+  const is = (x: typeof f.major): boolean => x.latin?.toLowerCase() === name.toLowerCase();
+  const heading = role === "title" || role === "cover.title";
+  if (is(f.major) && (heading || !is(f.minor))) return { theme: "major", script: "lt" };
+  if (is(f.minor)) return { theme: "minor", script: "lt" };
   return { name };
 }
 
-function classLook(value: Look, declared: Declared | null, master: MasterModel): ClassLook {
+function classLook(
+  value: Look,
+  declared: Declared | null,
+  master: MasterModel,
+  role: TextRole,
+): ClassLook {
   const face =
     value.face === undefined
       ? undefined
       : declared?.face?.toLowerCase() === value.face.toLowerCase()
         ? { ref: declared.faceRef, name: declared.face }
-        : { ref: faceRefOf(value.face, master), name: value.face };
+        : { ref: faceRefOf(value.face, master, role), name: value.face };
   return {
     ...(face === undefined ? {} : { face }),
     ...(value.sizePt === undefined ? {} : { sizePt: value.sizePt }),
@@ -201,7 +212,7 @@ function finish(
       source[prop] = "declared";
     }
   }
-  const look = classLook(value, declared, d.master);
+  const look = classLook(value, declared, d.master, d.role);
   const memberSlides = [...new Set(d.members.map((m) => m.slideIndex))].sort((a, b) => a - b);
   const base = {
     id,

@@ -84,10 +84,11 @@ const stem = (name: string): string =>
     .trim()
     .toLowerCase();
 
+/** The theme font a shape's face is: the body font where heading and body are one face, as a shape's text takes. */
 function faceRef(face: string, master: MasterModel): FontRef {
   const f = master.theme.fonts;
-  if (f.major.latin?.toLowerCase() === face.toLowerCase()) return { theme: "major", script: "lt" };
   if (f.minor.latin?.toLowerCase() === face.toLowerCase()) return { theme: "minor", script: "lt" };
+  if (f.major.latin?.toLowerCase() === face.toLowerCase()) return { theme: "major", script: "lt" };
   return { name: face };
 }
 
