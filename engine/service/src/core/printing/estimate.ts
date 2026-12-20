@@ -22,6 +22,11 @@ const PAPERS: Readonly<
 };
 const LETTER = { name: "Letter", w: 612, h: 792 };
 const DIGIT_PX = 8;
+/**
+ * Excel on Windows' Calibri 11 digit, and about LibreOffice's: a sheet set one page wide shrinks less there, so its
+ * rows print taller and can take a page more down.
+ */
+const NARROW_DIGIT_PX = 7;
 const PT_PER_PX = 0.75;
 /** Room Excel leaves around a cell's text, in points (fitted to the scales Excel prints at). */
 const TEXT_PAD = 2;
@@ -39,6 +44,11 @@ export interface PrintEstimate {
   readonly across: readonly { readonly first: number; readonly last: number }[];
   /** Pages down, at the rows' heights; about, as a wrapped row's height is Excel's to set. */
   readonly down: number;
+  /**
+   * A sheet set one page wide that prints more pages down where columns print narrower (Excel for Windows,
+   * LibreOffice) is estimated so, and this is Excel for Mac's scale and pages down; absent where they agree.
+   */
+  readonly mac?: { readonly scale: number; readonly down: number };
   /** The rows of each page down, first to last; a later page prints the repeated rows above its own. */
   readonly rowsDown: readonly { readonly first: number; readonly last: number }[];
   /** Rows on the last page down, and the last row printed. */
@@ -71,11 +81,15 @@ export interface PrintEstimate {
   }[];
 }
 
-export const columnPoints = (sheet: SheetModel, col: number): number => {
+export const columnPoints = (
+  sheet: SheetModel,
+  col: number,
+  digit: number = DIGIT_PX,
+): number => {
   const c = sheet.cols.get(col);
   if (c?.hidden === true) return 0;
   const w = c?.size ?? sheet.defaultWidth;
-  return Math.trunc(((256 * w + Math.trunc(128 / DIGIT_PX)) / 256) * DIGIT_PX) * PT_PER_PX;
+  return Math.trunc(((256 * w + Math.trunc(128 / digit)) / 256) * digit) * PT_PER_PX;
 };
 
 /** A text's width in points in its cell's font, with Calibri's advances for a face the pack lacks. */
@@ -273,9 +287,10 @@ function widthOf(
   sheet: SheetModel,
   [left, right]: readonly [number, number],
   room: number,
+  digit = DIGIT_PX,
 ): { readonly scale: number; readonly across: PrintEstimate["across"] } {
   let total = 0;
-  for (let col = left; col <= right; col++) total += columnPoints(sheet, col);
+  for (let col = left; col <= right; col++) total += columnPoints(sheet, col, digit);
   const scale = sheet.print.fitWidth
     ? Math.max(10, Math.min(100, Math.floor((room / total) * 100)))
     : (sheet.paper.scale ?? 100);
@@ -289,10 +304,17 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
   const m = sheet.paper.margins;
   const room = { w: w - (m.left + m.right) * 72, h: h - (m.top + m.bottom) * 72 };
   const ext = extentOf(model, sheet);
-  const { scale, across } = widthOf(sheet, [ext.left, ext.right], room.w);
+  const wide = widthOf(sheet, [ext.left, ext.right], room.w);
+  const across = wide.across;
   const bare = widthOf(sheet, [ext.left, ext.bare], room.w);
-  const spills = bare.scale !== scale || bare.across.length !== across.length;
-  const rowsDown = downOf(sheet, ext.bottom, room.h, scale);
+  const spills = bare.scale !== wide.scale || bare.across.length !== across.length;
+  const macDown = downOf(sheet, ext.bottom, room.h, wide.scale);
+  const narrow = sheet.print.fitWidth
+    ? widthOf(sheet, [ext.left, ext.right], room.w, NARROW_DIGIT_PX).scale
+    : wide.scale;
+  const narrowDown = downOf(sheet, ext.bottom, room.h, narrow);
+  const taller = narrowDown.length > macDown.length;
+  const [scale, rowsDown] = taller ? [narrow, narrowDown] : [wide.scale, macDown];
   const down = rowsDown.length;
   const last = rowsDown.at(-1);
   const lastRows = last === undefined ? 0 : last.last - last.first + 1;
@@ -325,6 +347,7 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
     scale,
     across,
     down,
+    ...(taller ? { mac: { scale: wide.scale, down: macDown.length } } : {}),
     rowsDown,
     lastRows,
     bottom: ext.bottom,

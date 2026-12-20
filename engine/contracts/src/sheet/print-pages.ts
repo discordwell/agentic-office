@@ -13,6 +13,11 @@ export interface PrintPages {
   readonly tall: number;
   /** Percent. */
   readonly scale: number;
+  /**
+   * A sheet one page wide that prints more pages down where columns print narrower, as in Excel for Windows and
+   * LibreOffice: tall and scale are theirs, and this Excel for Mac's.
+   */
+  readonly mac?: { readonly tall: number; readonly scale: number };
   /** The columns of each page across, "A:D". */
   readonly columns: readonly string[];
   /** At a scale below FAINT, the columns that take half the width: "E and F are 56 and 108 wide". */
@@ -46,6 +51,9 @@ export const PrintPagesSchema: Schema<PrintPages> = z.strictObject({
   wide: z.number().int().min(1),
   tall: z.number().int().min(1),
   scale: z.number().int().min(10).max(400),
+  mac: opt(
+    z.strictObject({ tall: z.number().int().min(1), scale: z.number().int().min(10).max(400) }),
+  ),
   columns: z.array(z.string()),
   widest: z.nullable(z.string()),
   spill: z.nullable(z.string()),
@@ -72,8 +80,10 @@ function leftText(p: PrintPages): string[] {
 export function printPagesText(p: PrintPages): string {
   const wide = p.wide === 1 ? "1 page" : `${p.wide} pages`;
   const cols = p.wide === 1 ? "" : `: columns ${p.columns.join(" | ")}`;
+  const mac =
+    p.mac === undefined ? "" : ` (Excel for Mac: ${p.mac.tall} tall at about ${p.mac.scale}%)`;
   return [
-    `prints about ${wide} wide and ${p.tall} tall at about ${p.scale}% on ${p.paper}${cols}`,
+    `prints about ${wide} wide and ${p.tall} tall at about ${p.scale}% on ${p.paper}${mac}${cols}`,
     ...leftText(p),
     ...(p.widest === null ? [] : [`columns ${p.widest}`]),
     ...(p.spill === null ? [] : [`${p.spill} and sets the printed width`]),
