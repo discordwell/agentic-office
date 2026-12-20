@@ -1,0 +1,45 @@
+// The folder's `→` on a cell's line: at its start, a cell a range line's formula fills; after a formula, the value it
+// shows. Words a line ends with ` →` and nothing after it are a formula's line whose formula was replaced by them: the
+// mark is the folder's, not the cell's.
+import { coverOf, movedTo, problem, type Ctx } from "./diff-ctx.ts";
+import type { Parsed } from "./parse.ts";
+
+/**
+ * `→` marks a cell a range line fills. A changed or new range line writes it; under an unchanged one, the cell takes
+ * that line's formula alone.
+ */
+export function arrowed(c: Ctx, p: Parsed, at: string, before: string, after: string): void {
+  const cover = coverOf(c, at);
+  if (cover === undefined) {
+    problem(
+      c,
+      p,
+      `${at}: ${after}`,
+      `→ marks a cell that a range line's formula fills, and no range line covers ${at}: write a value or a formula there, or a range line over it`,
+    );
+    return;
+  }
+  if (cover.changed) return;
+  c.edits.push({
+    kind: "fill",
+    sheet: c.sheet,
+    range: at,
+    formula: movedTo(cover.formula, cover.area, at),
+    expect: null,
+    from: { file: c.path, lines: [p.line], before, after },
+  });
+}
+
+/**
+ * The words a line gives a cell, without a ` →` they end with and nothing after it, the receipt saying so; any other
+ * text as it is. Text kept as text with ' keeps its arrow.
+ */
+export function markLeftOff(c: Ctx, p: Parsed, at: string, given: string): string {
+  const t = given.trim();
+  const words = /^(.*\S)\s+→$/u.exec(t)?.[1];
+  if (words === undefined || t.startsWith("=") || t.startsWith("'") || t.startsWith("→")) return given;
+  c.notes.push(
+    `${c.path} line ${p.line}: ${at} is written as "${words}", without the " →" at the line's end, the folder's mark before a formula's value: to keep the mark as text, write the text with a leading '`,
+  );
+  return words;
+}

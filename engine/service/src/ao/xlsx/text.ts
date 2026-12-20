@@ -116,14 +116,15 @@ export function roundedOf(model: WorkbookModel, sheetName: string): (at: string)
 }
 
 /**
- * Text that a save would read back as a number, a date, a truth value, a formula, an error, without its end spaces, or
- * as a second cell's line after a bar.
+ * Text that a save would read back as a number, a date, a truth value, a formula, an error, without its end spaces or
+ * an arrow it ends with, or as a second cell's line after a bar.
  */
 function readsAsOther(s: string): boolean {
   return (
     s.trim() !== s ||
     s.startsWith("'") ||
     s.startsWith("→") ||
+    /\s→$/u.test(s) ||
     (s.startsWith("=") && s.length > 1) ||
     /^#[A-Z/0!?]+[!?A-Z0-9/]*$/u.test(s) ||
     typedValue(s).kind !== "text" ||

@@ -3,6 +3,7 @@
 // line above it, and the lines right under an insert line fill the lines it adds (new-lines.ts). The value after a
 // formula's arrow is computed: a change there alone is no edit.
 import { columnLetters, formatA1, type Area, type ValueInput } from "@agentic-office/types";
+import { arrowed, markLeftOff } from "./arrows.ts";
 import { blockOf } from "./blocks.ts";
 import {
   arrowHolds,
@@ -38,33 +39,8 @@ type Of<K extends Placed["kind"]> = Extract<Placed, { readonly kind: K }>;
 
 const a1 = (r: Area): string => formatA1(r, null);
 
-/**
- * `→` marks a cell a range line fills. A changed or new range line writes it; under an unchanged one, the cell takes
- * that line's formula alone.
- */
-function arrowed(c: Ctx, p: Parsed, at: string, before: string, after: string): void {
-  const cover = coverOf(c, at);
-  if (cover === undefined) {
-    problem(
-      c,
-      p,
-      `${at}: ${after}`,
-      `→ marks a cell that a range line's formula fills, and no range line covers ${at}: write a value or a formula there, or a range line over it`,
-    );
-    return;
-  }
-  if (cover.changed) return;
-  c.edits.push({
-    kind: "fill",
-    sheet: c.sheet,
-    range: at,
-    formula: movedTo(cover.formula, cover.area, at),
-    expect: null,
-    from: { file: c.path, lines: [p.line], before, after },
-  });
-}
-
-function setCell(c: Ctx, p: Parsed, at: string, before: string, after: string): void {
+function setCell(c: Ctx, p: Parsed, at: string, before: string, given: string): void {
+  const after = markLeftOff(c, p, at, given);
   if (same(before, after) || arrowSame(c, at, before, after)) return;
   if (after.startsWith("→")) return arrowed(c, p, at, before, after);
   const t = typed(after, at);
