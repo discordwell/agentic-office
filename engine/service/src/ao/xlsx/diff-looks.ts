@@ -309,10 +309,10 @@ export function looksEdits(
       continue;
     }
     const added = r.words.filter((w) => !was.includes(w));
-    // A line that becomes `like B12` alone gives the range that cell's whole look: the words it replaces are not taken
-    // off as well, or `B13: like B12` over `B13: number yyyy-mm-dd` would send a like and a number in one target.
-    const likeAlone = r.words.length === 1 && added[0]?.startsWith("like ") === true;
-    const removed = likeAlone ? [] : was.filter((w) => !r.words.includes(w));
+    // A line that comes to give `like B12` gives the range that cell's whole look: the words it replaces are not taken
+    // off after it, or `B13: like B12` over `B13: bold` would take off the bold B12 gives.
+    const likeAdded = added.some((w) => kindOf(w) === "like");
+    const removed = likeAdded ? [] : was.filter((w) => !r.words.includes(w));
     const from = { file: PATH, lines: r.lines, before: was.join(" · "), after: r.words.join(" · ") };
     // A line that adds a shown word its cells lack, as one copied from another range does, takes the whole look of a
     // cell that has the line's words, every one.
@@ -329,9 +329,13 @@ export function looksEdits(
     const props = wordsAsProps(r, { added: asked, removed }, shown, problems);
     if (Object.keys(props).length === 0) continue;
     const copied = copies[0]?.copied;
-    const target = { range: r.range, ...props };
     const more = copied === undefined ? {} : { copied };
-    edits.push({ kind: "look", sheet: r.sheet, target, from, ...more });
+    // `like B12 · wrap` gives B12's whole look, then the wrap over it: a target takes a like or words, not both.
+    const { like: whole, ...over } = props;
+    const parts =
+      whole === undefined || Object.keys(over).length === 0 ? [props] : [{ like: whole }, over];
+    for (const p of parts)
+      edits.push({ kind: "look", sheet: r.sheet, target: { range: r.range, ...p }, from, ...more });
   }
   // A look line removed clears its look from the cells no line in the file gives it now, in calls before the rest.
   const clears: SheetEdit[] = [];
