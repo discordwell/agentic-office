@@ -63,12 +63,27 @@ const freshMark = (n: Named, el: number, fresh: ReadonlySet<string>): boolean =>
   return (MARKS.has(name) && fresh.has(id)) || (BOOKMARKS.has(name) && fresh.has(`bookmark ${id}`));
 };
 
-const attributes = (n: Named, el: number, id = true): string =>
-  attributesOf(n.t, el)
+/**
+ * A page size's orientation where its width and height already give it, which says nothing more: a tracked change
+ * records it stated, as Word does, where the file may have left it out (revisions/write/props.ts).
+ */
+function unsaid(el: string, list: readonly { name: string; value: string }[]): string | null {
+  if (el !== "w:pgSz") return null;
+  const of = (name: string): number => Number(list.find((a) => a.name === name)?.value ?? NaN);
+  return of("w:w") > of("w:h") ? "landscape" : "portrait";
+}
+
+function attributes(n: Named, el: number, id = true): string {
+  const list = attributesOf(n.t, el)
     .filter((a) => !a.name.startsWith("xmlns") && (id || !a.name.endsWith(":id")))
-    .map((a) => `${a.name}=${decodeAttribute(a.raw)}`)
+    .map((a) => ({ name: a.name, value: decodeAttribute(a.raw) }));
+  const orient = unsaid(n.name[el] ?? "", list);
+  return list
+    .filter((a) => !(a.name === "w:orient" && a.value === orient))
+    .map((a) => `${a.name}=${a.value}`)
     .sort()
     .join(" ");
+}
 
 /**
  * A properties element with no attributes, holding nothing or only such elements, says what its absence says. Rejecting

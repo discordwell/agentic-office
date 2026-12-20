@@ -7,7 +7,7 @@ import type { Named } from "../../wml/index.ts";
 import { attr, children } from "../../wml/index.ts";
 import { elementRange, TOKEN, type XmlSplice } from "../../xml/index.ts";
 import type { RevisionIds } from "./ids.ts";
-import { wAt } from "./xml.ts";
+import { wAt, type W } from "./xml.ts";
 
 /** Each properties element: its change element, the children that are not its properties, and where they sit. */
 export const PROPERTIES = {
@@ -90,6 +90,27 @@ export function ownInserted(n: Named, el: number, stamp: TurnStamp): boolean {
 }
 
 /**
+ * The earlier properties a change of `props` records, as Word records them: a section's page size with its
+ * orientation stated (w:orient, ECMA-376 Part 1, 17.6.13 and 17.18.65), portrait unless the page is wider than tall,
+ * as Word's own change of orientation writes it; without it, a rejected change gives the old page's sizes but leaves
+ * the orientation Word reads as it is now.
+ */
+export function recordedProperties(w: W, props: PropertiesName, earlier: string): string {
+  if (props !== "w:sectPr") return earlier;
+  const size = new RegExp(`<${w.el("pgSz")}(\\s[^>]*?)?\\s*/>`, "u").exec(earlier);
+  const attrs = size?.[1] ?? "";
+  const named = (local: string): RegExpExecArray | null =>
+    new RegExp(`\\s${w.el(local)}="([^"]*)"`, "u").exec(attrs);
+  const [width, height] = [named("w"), named("h")];
+  if (size === null || named("orient") !== null || width === null || height === null) return earlier;
+  const wide = Number(width[1]) > Number(height[1]);
+  const at = height.index + height[0].length;
+  const orient = ` ${w.el("orient")}="${wide ? "landscape" : "portrait"}"`;
+  const page = `<${w.el("pgSz")}${attrs.slice(0, at)}${orient}${attrs.slice(at)}/>`;
+  return `${earlier.slice(0, size.index)}${page}${earlier.slice(size.index + size[0].length)}`;
+}
+
+/**
  * The splice that gives properties element `props` the properties `next` (markup of its property children, in schema
  * order) as a tracked change: the earlier properties are recorded whole in its change element, which goes last. On
  * an element of the author's own insertion there is no change element (ownInserted).
@@ -108,9 +129,10 @@ export function propertyChange(
   if (was === null) return { ok: false, why: "foreign_change" };
   const w = wAt(n.t, props);
   const local = name.slice(2);
+  const recorded = recordedProperties(w, name, was);
   const change = ownInserted(n, n.t.parent[props] ?? -1, stamp)
     ? ""
-    : `<${w.el(spec.change)}${w.revision(ids.next(), stamp)}><${w.el(local)}>${was}</${w.el(local)}></${w.el(spec.change)}>`;
+    : `<${w.el(spec.change)}${w.revision(ids.next(), stamp)}><${w.el(local)}>${recorded}</${w.el(local)}></${w.el(spec.change)}>`;
   return { ok: true, splice: propertiesSplice(n, props, next, change) };
 }
 

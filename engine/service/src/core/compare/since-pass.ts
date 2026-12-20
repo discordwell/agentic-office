@@ -1,7 +1,7 @@
 // What trackedSince's second pass shares: the splices it writes on the later version by part, the anchors whose listed
 // differences it wrote, and a properties element's change as Word records it.
 import type { TurnStamp } from "@agentic-office/types";
-import { PROPERTIES, type PropertiesName } from "../revisions/write/props.ts";
+import { PROPERTIES, recordedProperties, type PropertiesName } from "../revisions/write/props.ts";
 import type { RevisionIds } from "../revisions/write/ids.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { children, type Named } from "../wml/index.ts";
@@ -77,7 +77,8 @@ export function changeOf(
   const w = wAt(n.t, at);
   const change = PROPERTIES[props].change;
   const local = props.slice(2);
-  return `<${w.el(change)}${w.revision(p.ids.next(), p.stamp)}><${w.el(local)}>${earlier}</${w.el(local)}></${w.el(change)}>`;
+  const recorded = recordedProperties(w, props, earlier);
+  return `<${w.el(change)}${w.revision(p.ids.next(), p.stamp)}><${w.el(local)}>${recorded}</${w.el(local)}></${w.el(change)}>`;
 }
 
 /** Properties element `el` with `inner` put last in it, or, for an empty one, written whole with it. */
