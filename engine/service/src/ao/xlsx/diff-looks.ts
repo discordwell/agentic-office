@@ -1,15 +1,17 @@
 // format.md against its layout: a look line's added and removed words as one sheet.format target, a new line's words
-// as another, a changed width as a width target. A word replaces the word of the same kind it stands for (a fill
-// another fill), and a second line for a range adds its words to the first's, each replacing the word of its kind.
-// Words a target cannot set are named, but for those a line states as its cells have them already. `plain` takes off
-// every word a target sets but those its line states with it; a cell's `plain` line removed gives the cell the look
-// of the whole column or row it is in, as a cell with no line of its own reads.
+// as another, a changed width as a width target, and a width taken off as the sheet's default one (diff-widths.ts). A
+// word replaces the word of the same kind it stands for (a fill another fill), and a second line for a range adds its
+// words to the first's, each replacing the word of its kind. Words a target cannot set are named, but for those a line
+// states as its cells have them already. `plain` takes off every word a target sets but those its line states with
+// it; a cell's `plain` line removed gives the cell the look of the whole column or row it is in, as a cell with no
+// line of its own reads.
 import type { FormatTargetInput } from "@agentic-office/contracts";
 import { formatA1, parseA1, type Area, type LookPart } from "@agentic-office/types";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import type { From, Problem, SheetEdit } from "./edits.ts";
 import { PLAIN, type LookLine, type LooksLayout } from "./looks.ts";
 import { readRule, ruleEdits, type RuleLine } from "./rules.ts";
+import { widthEdits } from "./diff-widths.ts";
 import { SHOWN_ONLY, shownLooks, type ShownLooks } from "./shown.ts";
 
 const PATH = "format.md";
@@ -117,45 +119,6 @@ function linesOf(text: string, problems: Problem[], rules: RuleLine[]): Read[] {
 }
 
 /** "B:D 12" as the columns and the width; null when the word is none. */
-function widthOf(word: string): { cols: string; width: number | "fit" } | null {
-  const m = /^([A-Z]{1,3}(?::[A-Z]{1,3})?) (fit|\d+(?:\.\d+)?)$/iu.exec(word);
-  if (m === null) return null;
-  // A width target sets its range's columns. A number needs row 1 alone to name them, as a whole column counts every
-  // row's cell against a call's limit; fit measures the cells, so it takes the whole columns.
-  const [a = "A", z = a] = (m[1] ?? "").toUpperCase().split(":");
-  const fit = m[2] === "fit";
-  return { cols: fit ? `${a}:${z}` : `${a}1:${z}1`, width: fit ? "fit" : Number(m[2]) };
-}
-
-function widthEdits(
-  r: Read,
-  before: readonly string[],
-  edits: SheetEdit[],
-  problems: Problem[],
-): void {
-  const was = new Set(before);
-  for (const w of r.words) {
-    if (was.has(w)) continue;
-    const width = widthOf(w);
-    if (width === null) {
-      problems.push({
-        file: PATH,
-        line: r.line,
-        text: w,
-        why: "a width is a column and a number of characters, `C 14`, `C:E 12` or `C fit`",
-      });
-      continue;
-    }
-    const target: FormatTargetInput = { range: width.cols, width: width.width };
-    edits.push({
-      kind: "look",
-      sheet: r.sheet,
-      target,
-      from: { file: PATH, lines: r.lines, before: before.join(" · "), after: w },
-    });
-  }
-}
-
 /** The parts of `a` outside `r`. */
 function minus(a: Area, r: Area): Area[] {
   if (r.right < a.left || r.left > a.right || r.bottom < a.top || r.top > a.bottom) return [a];
@@ -329,7 +292,7 @@ export function looksEdits(
     seen.add(key);
     const was = base.lines.get(key)?.words ?? [];
     if (r.range === "widths") {
-      widthEdits(r, was, edits, problems);
+      widthEdits(r, was, model, edits, problems);
       continue;
     }
     const added = r.words.filter((w) => !was.includes(w));
@@ -371,7 +334,12 @@ export function looksEdits(
   // A look line removed clears its look from the cells no line in the file gives it now, in calls before the rest.
   const clears: SheetEdit[] = [];
   for (const [key, l] of base.lines) {
-    if (seen.has(key) || l.range === "widths") continue;
+    if (seen.has(key)) continue;
+    if (l.range === "widths") {
+      const line = { sheet: l.sheet, line: l.line, lines: [l.line], words: [] };
+      widthEdits(line, l.words, model, clears, problems, true);
+      continue;
+    }
     for (const [range, removed] of leftOver(l, reads)) {
       const part = { ...l, range };
       const text = `${range}: ${removed.join(" · ")}`;
