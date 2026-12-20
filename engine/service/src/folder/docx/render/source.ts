@@ -37,7 +37,6 @@ import {
   styleParaProps,
   viewOf,
   type ContentsShown,
-  type FileProperty,
   type Named,
   type StyleSheet,
   type WDoc,
@@ -52,7 +51,7 @@ import { alignOf, type SpacingLook } from "./look-words.ts";
 import { indentWords, ownLooksInto } from "./own-para.ts";
 import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
-import { shownLanguages } from "./properties.ts";
+import { shownLanguages, shownMarks, type Properties } from "./properties.ts";
 import { metricPage, sectionLines, type SectionLines } from "./sections.ts";
 import { tableLookWords } from "./table-look.ts";
 import { unusedStyles } from "./unused-styles.ts";
@@ -91,7 +90,7 @@ export interface FolderSource {
   /** Each table cell's empty paragraph's mark face, which words typed into it take, where faces show. */
   readonly emptyFaces?: ReadonlyMap<AnchorId, RunLook>;
   /** The file's own properties and its language, each absent when the file has no part to keep it. */
-  readonly properties?: Partial<Record<FileProperty | "language", string>>;
+  readonly properties?: Properties;
   /** Each table of contents of the body: current, out of date or left as it is, where lines show their faces. */
   readonly contents?: readonly ContentsShown[];
   /**
@@ -315,16 +314,8 @@ export function folderSource(
   const header = stories[0]?.header;
   if (header === undefined) throw new Error("a folder needs the body's projection");
   const blocks = stories.flatMap((p) => p.blocks);
-  const texts = view.stories.flatMap((s) =>
-    s.blocks.flatMap((b) =>
-      b.body.k === "text"
-        ? [b.body.text]
-        : b.body.k === "opaque"
-          ? (b.body.held ?? []).map((h) => h.text)
-          : [],
-    ),
-  );
-  const language = shownLanguages(doc, texts);
+  const language = shownLanguages(doc);
+  const marked = language === undefined ? undefined : shownMarks(doc);
   const pageCount = storedPages(doc);
   return {
     header,
@@ -355,7 +346,11 @@ export function folderSource(
           contents: contentsShown(doc),
         }
       : {}),
-    properties: { ...fileProperties(doc), ...(language === undefined ? {} : { language }) },
+    properties: {
+      ...fileProperties(doc),
+      ...(language === undefined ? {} : { language }),
+      ...(marked === undefined ? {} : { marked }),
+    },
     dates: dateForms(view.stories.flatMap((s) => s.blocks)),
     ...(sections === undefined ? {} : { sections }),
     ...(pageCount === null ? {} : { pageCount }),

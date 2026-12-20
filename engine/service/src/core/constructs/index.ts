@@ -4,3 +4,9 @@ export { constructClash } from "./clash.ts";
 export { ConstructState, linkedParagraphs, writeConstructs, type Host } from "./write.ts";
 export { resolveNewLinks, type LinkSpan } from "./new-links.ts";
 export { dateForms, fillable, slotsOf, TAG, type DateForm, type Slot } from "./slots.ts";
+export {
+  languageUse,
+  markedLanguages,
+  type MarkedLanguage,
+  type MarkPlace,
+} from "./marked.ts";

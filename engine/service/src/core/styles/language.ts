@@ -12,6 +12,7 @@ import {
   elementRange,
   escapeAttribute,
   prefixOf,
+  spliceXml,
   tagName,
   TOKEN,
   type XmlSplice,
@@ -129,6 +130,42 @@ export function langSplices(
   }
   const at = n.t.nameEnd[lang] ?? 0;
   return added === "" ? out : [...out, { from: at, to: at, text: added }];
+}
+
+/** The w:lang element `lang` as it reads with these slots. */
+export function relabelled(n: Named, lang: number, set: ReadonlyMap<LanguageSlot, string>): string {
+  const range = elementRange(n.t, lang);
+  const splices = langSplices(n, lang, set).map((sp) => ({
+    ...sp,
+    from: sp.from - range.from,
+    to: sp.to - range.from,
+  }));
+  return spliceXml(n.t.source.slice(range.from, range.to), splices);
+}
+
+/** Each style's own w:lang in the styles part `n`, by its id. */
+export function styleLangs(n: Named): { readonly id: string; readonly lang: number }[] {
+  return children(n, n.t.root).flatMap((style) => {
+    if (n.name[style] !== "w:style") return [];
+    const rPr = child(n, style, "w:rPr");
+    const lang = rPr < 0 ? -1 : child(n, rPr, "w:lang");
+    return lang < 0 ? [] : [{ id: attr(n, style, "w", "styleId") ?? "", lang }];
+  });
+}
+
+/** A w:lang's slots of `slots` that name another language than the default's in that slot, with their tags. */
+export function otherSlots(
+  n: Named,
+  lang: number,
+  slots: readonly LanguageSlot[],
+  defaults: Languages,
+): Map<LanguageSlot, string> {
+  const out = new Map<LanguageSlot, string>();
+  for (const s of slots) {
+    const tag = attr(n, lang, "w", s) ?? "";
+    if (tag !== "" && tag !== defaults[s]) out.set(s, tag);
+  }
+  return out;
 }
 
 /** The slots a w:lang that carried the old values takes: each change whose `from` it holds in its slot. */

@@ -4,7 +4,7 @@
 // writes it, with the package's relationship to it and its content type. The languages' styles part is written with
 // the batch's definitions (styles/define.ts); their runs here.
 import type { AnchorId, PartName } from "@agentic-office/types";
-import { bindAnchors, type BoundDoc } from "../anchors/bind.ts";
+import { bindAnchors } from "../anchors/bind.ts";
 import {
   emptyPropertyPart,
   NEW_PROPERTY_PART,
@@ -16,16 +16,15 @@ import { viewOf } from "../projection/view.ts";
 import { nextRunProps } from "../revisions/write/format.ts";
 import { changeProperties } from "../revisions/write/props.ts";
 import type { Relanguage } from "../styles/define.ts";
-import { carried, langSplices, type LanguageSlot } from "../styles/language.ts";
-import { child, type Named } from "../wml/names.ts";
+import { carried, relabelled } from "../styles/language.ts";
 import {
   elementRange,
   spliceXml,
-  TOKEN,
   type XmlSplice,
   type XmlTokens,
 } from "../xml/index.ts";
 import type { ConstructState } from "./host.ts";
+import { langRuns } from "./marked.ts";
 import type { PropertiesPlan } from "./properties.ts";
 
 /** The part's tokens, or a new part's as Word writes it empty; null for a part that does not read. */
@@ -35,84 +34,37 @@ function tokensOf(s: ConstructState, part: PartName): XmlTokens | null {
   return emptyPropertyPart(part);
 }
 
-/** The w:lang element `lang` as it reads with these slots. */
-function relabelled(n: Named, lang: number, set: ReadonlyMap<LanguageSlot, string>): string {
-  const range = elementRange(n.t, lang);
-  const src = n.t.source.slice(range.from, range.to);
-  const splices = langSplices(n, lang, set).map((sp) => ({
-    ...sp,
-    from: sp.from - range.from,
-    to: sp.to - range.from,
-  }));
-  return spliceXml(src, splices);
-}
-
-/** The w:p that holds element `el`, or -1. */
-function paragraphOf(n: Named, el: number): number {
-  let p = n.t.parent[el] ?? -1;
-  while (p >= 0 && n.name[p] !== "w:p") p = n.t.parent[p] ?? -1;
-  return p;
-}
-
-/** A block whose runs a change of language rewrites: a text block, or a block content control, which shows whole. */
-interface Rewritten {
-  readonly anchor: AnchorId;
-  readonly text: string;
-  readonly control: boolean;
-}
-
-/** Each paragraph of the story whose runs the change rewrites, by its token, with the block it shows in. */
-function blocksOf(story: BoundDoc["stories"][number]): Map<number, Rewritten> {
-  const out = new Map<number, Rewritten>();
-  story.story.blocks.forEach((b, i) => {
-    const anchor = story.anchors[i];
-    if (anchor === undefined) return;
-    if (b.source.k === "p" && b.body.k === "text")
-      out.set(b.source.para.at, { anchor, text: b.body.text, control: false });
-    else if (b.body.k === "opaque")
-      for (const h of b.body.held ?? []) out.set(h.para.at, { anchor, text: "", control: true });
-  });
-  return out;
-}
-
 /**
  * Each run of a text block or a block content control that carried an old language in a slot takes the new one, as
  * a format change of its properties, so tracked mode records it as Word does; each such block is declared formatted,
- * a control changed. Comments keep theirs, as does a run under another author's pending change.
+ * a control changed. Comments keep theirs, as does a run under another author's pending change (langRuns).
  */
 function relanguageRuns(s: ConstructState, plan: PropertiesPlan, change: Relanguage): void {
   if (change.changes.every((c) => c.from === "")) return;
   const host = s.host;
   const bound = bindAnchors(viewOf(host.state.doc), host.state.anchors);
-  for (const story of bound.stories) {
-    if (story.story.scope === "cmt" || story.story.lock !== null) continue;
-    const blocks = blocksOf(story);
-    const touched = new Map<AnchorId, Rewritten>();
-    const n = host.wdoc.stories.find((x) => x.part === story.story.part)?.named;
-    if (n === undefined) continue;
-    const splices: XmlSplice[] = [];
-    for (let el = 0; el < n.t.count; el++) {
-      if (n.name[el] !== "w:r" || n.t.kind[el] !== TOKEN.start) continue;
-      const rPr = child(n, el, "w:rPr");
-      const lang = rPr < 0 ? -1 : child(n, rPr, "w:lang");
-      const b = blocks.get(paragraphOf(n, el));
-      const set = lang < 0 ? new Map() : carried(n, lang, change.changes);
-      if (set.size === 0 || b === undefined) continue;
-      const next = nextRunProps(n, el, {}).replace(
-        n.t.source.slice(elementRange(n.t, lang).from, elementRange(n.t, lang).to),
-        relabelled(n, lang, set),
-      );
-      const written = changeProperties(n, el, "w:rPr", next, host.ids, host.ctx.stamp);
-      if (!written.ok) continue;
-      splices.push(written.splice);
-      touched.set(b.anchor, b);
-    }
-    if (splices.length > 0) host.part(story.story.part).splices.push(...splices);
-    for (const b of touched.values())
-      if (b.control)
-        host.effect.changed.push({ op: plan.op, anchor: b.anchor, before: "", after: "" });
-      else host.effect.formatted.push({ op: plan.op, anchor: b.anchor, what: "run", text: b.text });
+  const touched = new Map<AnchorId, { readonly text: string; readonly control: boolean }>();
+  for (const r of langRuns(bound.view)) {
+    const set = carried(r.n, r.lang, change.changes);
+    const story = bound.stories[r.story];
+    const block = story?.story.blocks[r.block];
+    const anchor = story?.anchors[r.block];
+    if (set.size === 0 || story === undefined || block === undefined || anchor === undefined)
+      continue;
+    const range = elementRange(r.n.t, r.lang);
+    const next = nextRunProps(r.n, r.run, {}).replace(
+      r.n.t.source.slice(range.from, range.to),
+      relabelled(r.n, r.lang, set),
+    );
+    const written = changeProperties(r.n, r.run, "w:rPr", next, host.ids, host.ctx.stamp);
+    if (!written.ok) continue;
+    host.part(story.story.part).splices.push(written.splice);
+    const control = block.body.k === "opaque";
+    touched.set(anchor, { text: block.body.k === "text" ? block.body.text : "", control });
   }
+  for (const [anchor, b] of touched)
+    if (b.control) host.effect.changed.push({ op: plan.op, anchor, before: "", after: "" });
+    else host.effect.formatted.push({ op: plan.op, anchor, what: "run", text: b.text });
 }
 
 export function writeProperties(s: ConstructState, plan: PropertiesPlan): void {

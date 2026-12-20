@@ -1,32 +1,52 @@
 // styles.md's last line in ao's folder: the file's own properties and the document's languages, each as its words and
 // its text in quotes. A save reads the line back (diff/styles.ts); the receipt says a set_properties in the same words.
+// After the document's language, the languages its styles and runs are marked with besides it, each with its count,
+// where there are any (core/constructs/marked.ts): Word checks those words in their own language.
 import type { OpenDocument } from "@agentic-office/contracts";
-import {
-  documentLanguages,
-  FILE_PROPERTIES,
-  languageSlot,
-  SLOT_TEXT,
-  type FileProperty,
-} from "../../../core/index.ts";
+import { plural } from "@agentic-office/contracts/view";
+import { languageUse, markedLanguages, type MarkedLanguage } from "../../../core/constructs/index.ts";
+import { FILE_PROPERTIES, languageSlot, type FileProperty } from "../../../core/index.ts";
 
 /**
  * The document's languages as the line shows them: the Latin text's, then the East Asian and the complex-script one,
- * each where it names a language of its kind and the document's `texts` hold such script, which it alone proofs; a
+ * each where it names a language of its kind and the document's text holds such script, which it alone proofs; a
  * file from a template that names a language for a script it never uses shows only its Latin one. Undefined when
  * the styles part does not read.
  */
-export function shownLanguages(doc: OpenDocument, texts: readonly string[]): string | undefined {
-  const l = documentLanguages(doc);
-  if (l === undefined) return undefined;
+export function shownLanguages(doc: OpenDocument): string | undefined {
+  const use = languageUse(doc);
+  if (use === undefined) return undefined;
+  const l = use.defaults;
   const others = (["eastAsia", "bidi"] as const).filter(
-    (s) => l[s] !== "" && languageSlot(l[s]) === s && texts.some((t) => SLOT_TEXT[s].test(t)),
+    (s) => l[s] !== "" && languageSlot(l[s]) === s && use.slots.includes(s),
   );
   return [l.val, ...others.map((s) => l[s])].filter((t) => t !== "").join(", ");
 }
 
-export type ShownProperty = FileProperty | "language";
-/** What the line shows: the file's properties, then the document's language (core/styles/language.ts). */
-export const SHOWN_PROPERTIES: readonly ShownProperty[] = [...FILE_PROPERTIES, "language"];
+/** The languages marked besides the document's as the line says them: "de-DE (2 styles), fr-FR (1 style, 7 runs)". */
+export const markedText = (marked: readonly MarkedLanguage[]): string =>
+  marked
+    .map((m) => {
+      const counts = [
+        ...(m.styles > 0 ? [plural(m.styles, "style")] : []),
+        ...(m.runs > 0 ? [plural(m.runs, "run")] : []),
+      ];
+      return `${m.tag} (${counts.join(", ")})`;
+    })
+    .join(", ");
+
+/** The other languages' text for the line; undefined when every style and run follows the document's. */
+export function shownMarks(doc: OpenDocument): string | undefined {
+  const marked = markedLanguages(doc);
+  return marked.length === 0 ? undefined : markedText(marked);
+}
+
+export type ShownProperty = FileProperty | "language" | "marked";
+/**
+ * What the line shows: the file's properties, then the document's language (core/styles/language.ts) and the others
+ * its styles and runs are marked with.
+ */
+export const SHOWN_PROPERTIES: readonly ShownProperty[] = [...FILE_PROPERTIES, "language", "marked"];
 
 const WORDS: Readonly<Record<ShownProperty, string>> = {
   title: "title",
@@ -36,6 +56,7 @@ const WORDS: Readonly<Record<ShownProperty, string>> = {
   manager: "manager",
   company: "company",
   language: "language",
+  marked: "also marked",
 };
 const LEAD = "File properties: ";
 const NAMES = SHOWN_PROPERTIES.map((n) => WORDS[n]).join("|");

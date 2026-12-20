@@ -341,6 +341,9 @@ const PROPS_SAID =
 const LANGUAGE_SAID =
   'A language is a tag such as "en-US" or "ja-JP": a language, then a region, as Word names them. Word keeps one for Latin, one for East Asian and one for complex-script text: name at most one of each, comma-separated.';
 
+const MARKED_SAID =
+  "also marked names the languages the file's styles and runs are marked with besides the document's, which Word checks their words in: keep it as it was.";
+
 /**
  * The languages a properties line's new text names, where they differ from those it showed: undefined for none, null
  * for a text a save cannot take (not tags, or two of one kind).
@@ -384,6 +387,8 @@ function propertiesOutcome(
     return problem(readOnly(PROPS_SAID), at, b?.raw ?? null, a.raw);
   const language = newLanguages(before.language, after.language);
   if (language === null) return problem(readOnly(LANGUAGE_SAID), at, b?.raw ?? null, a.raw);
+  if (after.marked !== before.marked)
+    return problem(readOnly(MARKED_SAID), at, b?.raw ?? null, a.raw);
   const op: { -readonly [K in keyof SetProperties]: SetProperties[K] } = { op: "set_properties" };
   for (const n of FILE_PROPERTIES) {
     const text = after[n];
