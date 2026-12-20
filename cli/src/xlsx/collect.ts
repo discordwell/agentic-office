@@ -1,5 +1,7 @@
 // Every edit a save of a workbook's folder writes: each changed file against its layout. A new file under sheets/
-// fills the sheet book.md adds with its name; a removed sheet file is no delete.
+// fills the sheet book.md adds with its name; a removed sheet file is no delete. A sheet book.md renames is the same
+// sheet under either name: a new file under its new name, its old file removed, is read against its old file's
+// layout, and a line of format.md or charts.md under its new name is its own.
 import {
   bookEdits,
   chartsEdits,
@@ -27,6 +29,23 @@ const empty = (name: string): SheetLayout => ({
   facts: [],
 });
 
+/** The sheets a book.md reading renames, by new name: each one's name in the layout. */
+const renamesOf = (edits: readonly SheetEdit[]): Map<string, string> =>
+  new Map(
+    edits.flatMap((e) =>
+      e.kind === "tab" && e.item.rename !== undefined && e.item.to !== undefined
+        ? [[e.item.to, e.item.rename] as const]
+        : [],
+    ),
+  );
+
+/** An edit that names a sheet by the name book.md gives it, named as the layout names it, as the save's calls do. */
+function asLaidOut(e: SheetEdit, renamed: ReadonlyMap<string, string>): SheetEdit {
+  if (e.kind === "tab") return e;
+  const was = renamed.get(e.sheet);
+  return was === undefined ? e : { ...e, sheet: was };
+}
+
 export function collectEdits(
   layout: WorkbookLayout,
   changed: readonly string[],
@@ -42,23 +61,45 @@ export function collectEdits(
   };
   const waits: Waiting[] = [];
   const used = new Map(layout.model.sheets.map((s) => [s.name, usedOf(s)] as const));
+  const bookText = changed.includes("book.md") ? now("book.md") : null;
+  const book = bookText === null ? null : bookEdits(layout.book, used, bookText);
+  const known = new Set([...layout.sheets.values()].map((s) => s.name));
+  const renamed = new Map([...renamesOf(book?.edits ?? [])].filter(([to]) => !known.has(to)));
+  // A renamed sheet's file under its new name, its old one removed: the old file's layout, by its new path.
+  const moved = new Map(
+    [...renamed].flatMap(([to, was]) => {
+      const old = `sheets/${was}.md`;
+      const base = layout.sheets.get(old);
+      const path = `sheets/${to}.md`;
+      return base !== undefined && changed.includes(old) && now(old) === null && now(path) !== null
+        ? [[path, { old, base }] as const]
+        : [];
+    }),
+  );
+  const movedFrom = new Set([...moved.values()].map((m) => m.old));
   for (const path of changed) {
-    if (isScratch(path)) continue;
+    if (isScratch(path) || movedFrom.has(path)) continue;
     const text = now(path);
     const sheet = layout.sheets.get(path);
+    const move = moved.get(path);
     if (text === null) {
       const why = path.startsWith("sheets/")
         ? "a sheet's file was removed, which deletes nothing: remove the sheet's line in book.md to delete it"
         : "it was removed, and a save lays it out again";
       problems.push({ file: path, line: null, text: path, why });
-    } else if (path === "book.md") {
-      const b = bookEdits(layout.book, used, text);
-      take(b);
-      waits.push(...b.waits);
+    } else if (path === "book.md" && book !== null) {
+      take(book);
+      waits.push(...book.waits);
     }
     else if (path === "format.md") take(looksEdits(layout.looks, text, layout.model));
     else if (path === "charts.md") take(chartsEdits(layout.charts, text));
-    else if (sheet !== undefined)
+    else if (move !== undefined) {
+      const name = move.base.name;
+      take(sheetEdits(path, name, move.base, text, roundedOf(layout.model, name)));
+      notes.push(
+        `${path}: read as the file of the sheet book.md renames from ${name}, against the lines ${move.old} held`,
+      );
+    } else if (sheet !== undefined)
       take(sheetEdits(path, sheet.name, sheet, text, roundedOf(layout.model, sheet.name)));
     else if (/^sheets\/[^/]+\.md$/u.test(path))
       take(sheetEdits(path, path.slice(7, -3), empty(path.slice(7, -3)), text, () => null));
@@ -73,11 +114,10 @@ export function collectEdits(
             : "a save reads book.md, format.md, charts.md and sheets/<name>.md only",
       });
   }
-  const ready = waitingEdits(edits, waits, problems);
+  const ready = waitingEdits(edits.map((e) => asLaidOut(e, renamed)), waits, problems);
   const added = new Set(
     ready.flatMap((e) => (e.kind === "tab" ? [e.item.add ?? e.item.to ?? ""] : [])),
   );
-  const known = new Set([...layout.sheets.values()].map((s) => s.name));
   const orphans = new Set(
     ready.flatMap((e) =>
       e.kind !== "tab" && !known.has(e.sheet) && !added.has(e.sheet) ? [e.sheet] : [],
