@@ -147,9 +147,9 @@ const LOST =
 
 /**
  * A save's last lines: each fault of the deck now laid out that is new since ao open or worse, on every slide; when
- * none is, one line that says so, of these kinds alone when the receipt above lists a new ⚑ (`flagged`) or `lost` names
- * what the save took out of the file, which follows. `before`: the base the save started from, which stands for the
- * open in a folder whose state holds no open's faults.
+ * none is, one line that says so, of these kinds alone when the receipt above lists a new ⚑ that asks for an answer
+ * (`flagged`; a wrap that may stay asks for none) or `lost` names what the save took out of the file, which follows.
+ * `before`: the base the save started from, which stands for the open in a folder whose state holds no open's faults.
  */
 export function stillOpen(
   p: Paths,

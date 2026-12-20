@@ -3,9 +3,9 @@
 // the box's old width, as cards narrowed to take one more leave "month" alone. And a new or rewritten paragraph that
 // takes more lines than any other in its box, where every other takes one and its words before the save took one, or
 // a cell than any other in its column, as a new risk wrapped where the deck's are one line each: a wrap the file had
-// is not the save's, nor is one in pieces ao composed. A save's layout names each with a ⚑ under its piece, which asks
-// to shorten only the agent's own words; a title is title_break's (core/pieces/look.ts), a composed piece's heading
-// and label compose's own (compose/needs.ts).
+// is not the save's, nor is one in pieces ao composed. A save's layout names each with a ⚑ under its piece, which names
+// the width that shows it on one line and says it may stay (one-line.ts); a title is title_break's
+// (core/pieces/look.ts), a composed piece's heading and label compose's own (compose/needs.ts).
 import { layoutBody, packMetrics, type BodyFit } from "@agentic-office/service/core/fit";
 import { COMPOSED, plainText } from "@agentic-office/service/core/pieces";
 import type {
@@ -15,10 +15,11 @@ import type {
   SlideModel,
   TextBody,
 } from "@agentic-office/service/core/pml";
-import { cellText, oneLine, plainOf } from "@agentic-office/service/ao/deck";
+import { cellText, oneLine, plainOf, widthsFact } from "@agentic-office/service/ao/deck";
 import type { PieceView } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
 import type { SlideFit } from "./drawn.ts";
+import { oneLineWidth, stayOr } from "./one-line.ts";
 
 const IN = 914_400;
 const TITLES: ReadonlySet<string> = new Set(["title", "ctrTitle"]);
@@ -132,8 +133,8 @@ const heldBefore = (text: string, lines: readonly string[]): boolean => {
   return lines.some((l) => l === words || l.endsWith(` ${words}`));
 };
 
-const LONGER = (what: string, n: number, others: string): string =>
-  `${what} takes ${n} lines where every other ${others} takes one: shorten it only where the words are your own, never the deck's or the request's`;
+const LONGER = (what: string, n: number, others: string, answer: string): string =>
+  `${what} takes ${n} lines where every other ${others} takes one: ${answer}`;
 
 /** A paragraph's words on its line before the save, by its anchor, with no anchor, bullet or marks; null if none. */
 function wordsBefore(
@@ -198,13 +199,23 @@ function longerLines(
     const laid = layoutBody(withWords(text, i, old), body.box, c.deck, c.slide, at, packMetrics());
     return (laid.counts[i] ?? []).length > 1;
   };
+  /** The words of paragraph i on one line: the piece's w that lays them so. */
+  const answer = (i: number): string => {
+    const at = { piece: c.path };
+    const lines = (w: number): number => {
+      const box = { ...body.box, w: w as Emu };
+      return (layoutBody(text, box, c.deck, c.slide, at, packMetrics()).counts[i] ?? []).length;
+    };
+    const one = oneLineWidth(p, c.path, c.deck.size.cx, body.box.w, lines);
+    return stayOr(one, "box", (w) => `w ${((p.box.w + w - body.box.w) / IN).toFixed(2)}`);
+  };
   return paras.flatMap((x, i) =>
     x.n > 1 &&
     x.text.trim() !== "" &&
     (before === null || !heldBefore(x.text, before)) &&
     paras.every((y, j) => j === i || y.n <= 1) &&
     !wrapped(i)
-      ? [`⚑ ${LONGER(`"${oneLine(x.text)}"`, x.n, "line in its box")}`]
+      ? [`⚑ ${LONGER(`"${oneLine(x.text)}"`, x.n, "line in its box", answer(i))}`]
       : [],
   );
 }
@@ -253,6 +264,22 @@ function longerCells(
     const laid = layoutBody(words, then, c.deck, c.slide, at, packMetrics());
     return linesIn(laid.counts) > 1;
   };
+  /** The cell's words on one line: the table's widths with its column wide enough to lay them so. */
+  const answer = (r: number, k: number): string => {
+    const body = p.table?.rows[r]?.cells[k]?.text;
+    const fit = fits.get(`${r},${k}`);
+    if (body == null || fit === undefined) return stayOr(null, "table", String);
+    const at = { piece: c.path, cell: [r, k] as const };
+    const lines = (w: number): number => {
+      const box = { ...fit.box, w: w as Emu };
+      return linesIn(layoutBody(body, box, c.deck, c.slide, at, packMetrics()).counts);
+    };
+    const one = oneLineWidth(p, c.path, c.deck.size.cx, fit.box.w, lines);
+    const cols = p.table?.cols ?? [];
+    return stayOr(one, "table", (w) =>
+      widthsFact(cols.map((x, j) => (j === k ? x + w - fit.box.w : x) / IN)),
+    );
+  };
   const out: string[] = [];
   const rows = c.view.table ?? [];
   for (let k = 0; k < (rows[0]?.length ?? 0); k++) {
@@ -269,10 +296,10 @@ function longerCells(
         (before.cells.get(x.anchor) !== cellText(x.text) || wider(k) !== 0) &&
         column.every((y) => y === x || y.n <= 1) &&
         !wrapped(x.anchor, x.r, k)
-      )
-        out.push(
-          `⚑ ${LONGER(`cell {${x.anchor}} "${cellText(x.text)}"`, x.n, "cell of its column")}`,
-        );
+      ) {
+        const what = `cell {${x.anchor}} "${cellText(x.text)}"`;
+        out.push(`⚑ ${LONGER(what, x.n, "cell of its column", answer(x.r, k))}`);
+      }
   }
   return out;
 }

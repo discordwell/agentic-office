@@ -13,6 +13,7 @@ import { chartFitLines } from "./chart-fit.ts";
 import type { FolderDiff } from "./diff-deck.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import type { Already, Respelled } from "./held.ts";
+import { MAY_STAY } from "./one-line.ts";
 import { overlapLines } from "./overlaps.ts";
 import { placedLines } from "./placed.ts";
 import { chartBooks, chartReadback } from "./readback.ts";
@@ -154,7 +155,8 @@ export function told(
     ),
   ];
   const all = sent.refused.length + diff.problems.length === 0;
-  const flagged = once.flags.length > 0;
+  // A wrap that may stay asks for nothing.
+  const flagged = once.flags.some((f) => !f.line.endsWith(MAY_STAY));
   const text = [receipt, ...drawnOtherwise, ...order].join("\n");
   return { exit: all ? 0 : 1, text, lower: once.lower, flagged };
 }
