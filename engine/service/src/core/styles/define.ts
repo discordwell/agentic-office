@@ -14,7 +14,6 @@ import {
   type FreshPart,
   type PartText,
 } from "../opc/index.ts";
-import { RPR_ORDER } from "../revisions/write/format.ts";
 import { withParagraph, type Inherited, type ParaSet } from "../revisions/write/para.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { attr, child, children, type Named } from "../wml/names.ts";
@@ -27,11 +26,10 @@ import {
   tagName,
   type XmlSplice,
 } from "../xml/index.ts";
-import { themeAttrs } from "./builtins.ts";
 import { languageSplices, type LanguageChange, type Unmark } from "./language.ts";
 import type { LevelsMade } from "./levels.ts";
 import { levelsOfKind, outlineDefault, type NewList } from "./lists.ts";
-import type { ThemeLink } from "./props.ts";
+import { runXml, type RunFace } from "./style-run.ts";
 import { withNumber, withOutline, withTypedNumbers } from "./typed-numbers.ts";
 
 /** A built-in style's w:style, written with the w prefix (builtins.ts), a style's new spacing, or a new list. */
@@ -49,16 +47,6 @@ export interface Relanguage {
   readonly k: "language";
   readonly changes: readonly LanguageChange[];
   readonly unmark?: Unmark;
-}
-/** A style's face as the file states it: a typeface for every slot, a size in half-points, a colour, bold, italic. */
-export interface RunFace {
-  readonly font?: string;
-  readonly size?: string;
-  readonly color?: string;
-  /** The colour's theme link (ops/first-look.ts). */
-  readonly theme?: ThemeLink;
-  readonly bold?: boolean;
-  readonly italic?: boolean;
 }
 /** A paragraph style the styles part defines, its spacing set; `inherited`: what its base gives. */
 export interface Restyle {
@@ -240,64 +228,6 @@ function numberingEdits(
   }
   if (levels.length > 0) return { ok: false, id: "a list's level made with no numbering part" };
   return freshPart(doc, "numbering", NUMBERING_REL, NUMBERING_TYPE, abstracts + nums);
-}
-
-/** A toggle as a style states it: on, or off over a base that may turn it on. */
-const toggle = (w: ReturnType<typeof wAt>, local: string, on: boolean): string =>
-  on ? `<${w.el(local)}/>` : `<${w.el(local)} ${w.el("val")}="0"/>`;
-
-/** The w:style `el`'s w:rPr with face `run`: what it names replaced, the rest kept, in schema order. */
-function runXml(n: Named, el: number, run: RunFace): string {
-  const w = wAt(n.t, el);
-  const rPr = child(n, el, "w:rPr");
-  const gone = new Set([
-    ...(run.font === undefined ? [] : ["w:rFonts"]),
-    ...(run.size === undefined ? [] : ["w:sz", "w:szCs"]),
-    ...(run.color === undefined ? [] : ["w:color"]),
-    ...(run.bold === undefined ? [] : ["w:b", "w:bCs"]),
-    ...(run.italic === undefined ? [] : ["w:i", "w:iCs"]),
-  ]);
-  const kept = (rPr < 0 ? [] : children(n, rPr))
-    .filter((c) => !gone.has(n.name[c] ?? ""))
-    .map((c) => ({ name: n.name[c] ?? "", xml: source(n, c) }));
-  const font = run.font === undefined ? "" : escapeAttribute(run.font);
-  const slots = ["ascii", "hAnsi", "eastAsia", "cs"].map((s) => `${w.el(s)}="${font}"`).join(" ");
-  const size = (local: string): string => `<${w.el(local)} ${w.el("val")}="${run.size ?? ""}"/>`;
-  const added = [
-    ...(run.font === undefined ? [] : [{ name: "w:rFonts", xml: `<${w.el("rFonts")} ${slots}/>` }]),
-    ...(run.size === undefined
-      ? []
-      : [
-          { name: "w:sz", xml: size("sz") },
-          { name: "w:szCs", xml: size("szCs") },
-        ]),
-    ...(run.color === undefined
-      ? []
-      : [
-          {
-            name: "w:color",
-            xml: `<${w.el("color")} ${w.el("val")}="${run.color}"${themeAttrs(w.el, run.theme)}/>`,
-          },
-        ]),
-    ...(run.bold === undefined
-      ? []
-      : [
-          { name: "w:b", xml: toggle(w, "b", run.bold) },
-          { name: "w:bCs", xml: toggle(w, "bCs", run.bold) },
-        ]),
-    ...(run.italic === undefined
-      ? []
-      : [
-          { name: "w:i", xml: toggle(w, "i", run.italic) },
-          { name: "w:iCs", xml: toggle(w, "iCs", run.italic) },
-        ]),
-  ];
-  const rank = (name: string): number => {
-    const k = RPR_ORDER.indexOf(name);
-    return k < 0 ? RPR_ORDER.length : k;
-  };
-  const all = [...kept, ...added].sort((a, b) => rank(a.name) - rank(b.name));
-  return `<${w.el("rPr")}>${all.map((x) => x.xml).join("")}</${w.el("rPr")}>`;
 }
 
 /**

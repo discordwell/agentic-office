@@ -138,6 +138,23 @@ export function readRunProps(n: Named, rPr: number): RunPropsRead {
 export const langOf = (p: RunProps, slot: LanguageSlot): string | undefined =>
   slot === "val" ? p.lang : slot === "eastAsia" ? p.eastAsiaLang : p.bidiLang;
 
+/**
+ * The languages `own` names in `slots` besides the document's (`defaults`), by slot: what a style's line shows and
+ * styles.md's "also marked" counts (core/constructs/marked.ts).
+ */
+export function otherLanguages(
+  own: RunProps,
+  defaults: RunProps,
+  slots: readonly LanguageSlot[],
+): Map<LanguageSlot, string> {
+  const out = new Map<LanguageSlot, string>();
+  for (const s of slots) {
+    const tag = langOf(own, s) ?? "";
+    if (tag !== "" && tag !== (langOf(defaults, s) ?? "")) out.set(s, tag);
+  }
+  return out;
+}
+
 /** `over` on `base`, last wins, the font slots one by one. Toggles across style kinds are resolve.ts'. */
 export function mergeProps(base: RunProps, over: RunProps): RunProps {
   if (over === NO_PROPS) return base;

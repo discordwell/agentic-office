@@ -7,7 +7,7 @@ import { plural } from "@agentic-office/contracts/view";
 import { STYLES_FILE } from "../docx/diff/index.ts";
 import { BORDER_WORDS } from "../docx/render/look-words.ts";
 
-/** "Georgia, 14 pt, colour 1F3864, bold": a style's face as a result line says it. */
+/** "Georgia, 14 pt, colour 1F3864, bold, lang en-US": a style's face as a result line says it. */
 function faceWords(op: SetParagraph): (string | null)[] {
   const on = (v: boolean | undefined, word: string): string | null =>
     v === undefined ? null : v ? word : `not ${word}`;
@@ -17,6 +17,11 @@ function faceWords(op: SetParagraph): (string | null)[] {
     op.color === undefined ? null : `colour ${op.color}`,
     on(op.bold, "bold"),
     on(op.italic, "italic"),
+    op.language === undefined
+      ? null
+      : op.language === null
+        ? "its own language taken off"
+        : `lang ${op.language}`,
   ];
 }
 

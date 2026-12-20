@@ -8,6 +8,7 @@ export {
   languageUse,
   markedLanguages,
   shownOf,
+  slotsInUse,
   type MarkedLanguage,
   type MarkPlace,
 } from "./marked.ts";

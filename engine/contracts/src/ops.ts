@@ -338,6 +338,9 @@ export const ParagraphBorderSchema: Schema<ParagraphBorder> = z.enum([
   "left",
   "none",
 ]);
+/** One to three language tags as Word writes them in w:lang, comma-separated: a style's own (set_paragraph). */
+const WRITTEN_TAG = LANGUAGE_TAG.source.replace(/^\^|\$$/gu, "");
+const WRITTEN_TAGS = new RegExp(`^${WRITTEN_TAG}(?:, ?${WRITTEN_TAG}){0,2}$`, "u");
 /** A colour as six hex digits, as Word writes one. */
 export const HexColorSchema: Schema<string> = z.string().regex(/^[0-9A-Fa-f]{6}$/u);
 /** A fill: six hex digits, or "none". */
@@ -358,6 +361,7 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
   color: opt(HexColorSchema),
   bold: opt(z.boolean()),
   italic: opt(z.boolean()),
+  language: opt(z.string().regex(WRITTEN_TAGS).nullable()),
   border: opt(ParagraphBorderSchema),
   borderColor: opt(HexColorSchema),
   shade: opt(ShadeSchema),

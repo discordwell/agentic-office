@@ -1,10 +1,18 @@
-// styles.md's style lines as a save reads them: a style's font, size, bold, italic and colour, space before and after,
-// line spacing, keep with next, alignment, border and fill, changed on its line, become one set_paragraph on that
-// style, named by a body paragraph of it; every paragraph of the style follows. The last line's file properties become
-// a set_properties, and its languages another (properties.ts). Any other change is refused and the file put back.
+// styles.md's style lines as a save reads them: a style's font, size, bold, italic, colour and own languages, space
+// before and after, line spacing, keep with next, alignment, border and fill, changed on its line, become one
+// set_paragraph on that style, named by a body paragraph of it; every paragraph of the style follows. The last line's
+// file properties become a set_properties, and its languages another (properties.ts). Any other change is refused and
+// the file put back.
 import type { TextBlock } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange, FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
-import type { AnchorId, ParagraphBorder, SetParagraph } from "@agentic-office/types";
+import { isLangWord, LANG_FORM, unreadLangWord } from "@agentic-office/contracts/marks";
+import {
+  LANGUAGE_TAGS,
+  type AnchorId,
+  type ParagraphBorder,
+  type SetParagraph,
+} from "@agentic-office/types";
+import { languageSlot, type LanguageSlot } from "../../../core/styles/slots.ts";
 import { isPropertiesLine } from "../render/properties.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
 import { BY_HAND, byHandEdited } from "./by-hand.ts";
@@ -43,6 +51,8 @@ export interface Row {
   readonly face: Face | null;
   /** Its text colour, upper-case hex; null when the line names none. */
   readonly ink: string | null;
+  /** The languages its lang words name, in the line's order. */
+  readonly langs: readonly string[];
   /** The words of the line that are not spacing, the line count left out. */
   readonly rest: string;
   readonly line: number;
@@ -141,13 +151,14 @@ export function rowsOf(text: string): Row[] {
       color: "AUTO",
       shade: "none",
     };
-    const left = items.filter((i) => !spacingWord(i, spacing));
+    const langs = items.filter(isLangWord).map((i) => i.slice("lang ".length));
+    const left = items.filter((i) => !isLangWord(i) && !spacingWord(i, spacing));
     const ink = left.find((i) => INK.test(i));
     const at = left.findIndex((i) => i !== ink && !LIST_ITEM.test(i));
     const face = at < 0 ? null : faceOf(left[at] ?? "");
     const rest = left.filter((i, j) => i !== ink && (face === null || j !== at)).join(" · ");
     const color = ink === undefined ? null : (INK.exec(ink)?.[1] ?? "").toUpperCase();
-    return [{ key, style, spacing, face, ink: color, rest, line: k + 1, text: raw }];
+    return [{ key, style, spacing, face, ink: color, langs, rest, line: k + 1, text: raw }];
   });
 }
 
@@ -177,6 +188,34 @@ function faceChange(was: Row, now: Row, op: Op): boolean {
   return other(a) === other(b) && (b.font !== null || a.font === null);
 }
 
+/**
+ * The languages line `now` names, one of each kind (core/styles/slots.ts): of two, the one line `was` did not name,
+ * else the later, as of two spacing words the later.
+ */
+function languagesOf(was: Row, now: Row): string[] {
+  const kept = now.langs.filter((t) => was.langs.includes(t));
+  const bySlot = new Map<LanguageSlot, string>();
+  for (const tag of [...kept, ...now.langs.filter((t) => !kept.includes(t))])
+    bySlot.set(languageSlot(tag), tag);
+  return [...bySlot.values()].sort();
+}
+
+/** The style's own languages as set_paragraph names them, its line gone from `was` to `now`; undefined if alike. */
+function languageChange(was: Row, now: Row): string | null | undefined {
+  const before = languagesOf(was, was);
+  const after = languagesOf(was, now);
+  if (before.join() === after.join()) return undefined;
+  return after.length === 0 ? null : after.join(", ");
+}
+
+/** A lang word of line `now` that names no language tag, where `was` did not have it; null when there is none. */
+function langSlip(was: Row, now: Row): string | null {
+  const unread = now.rest.split(" · ").find(unreadLangWord);
+  const fresh = now.langs.find((t) => !was.langs.includes(t) && !LANGUAGE_TAGS.test(t));
+  const word = unread ?? (fresh === undefined ? undefined : `lang ${fresh}`);
+  return word === undefined ? null : `${word} is not written: write ${LANG_FORM}.`;
+}
+
 /** The set_paragraph that takes a style from `was` to `now`, its fields only those that changed. */
 function changeOf(row: Row, next: Row, anchor: TextBlock["anchor"]): SetParagraph | null {
   const was = row.spacing;
@@ -187,6 +226,8 @@ function changeOf(row: Row, next: Row, anchor: TextBlock["anchor"]): SetParagrap
     toStyle: true,
   };
   faceChange(row, next, op);
+  const language = languageChange(row, next);
+  if (language !== undefined) op.language = language;
   if (now.before !== was.before) op.spaceBefore = now.before;
   if (now.after !== was.after) op.spaceAfter = now.after;
   if (now.line !== was.line) op.lineSpacing = now.line;
@@ -204,7 +245,7 @@ function changeOf(row: Row, next: Row, anchor: TextBlock["anchor"]): SetParagrap
 }
 
 const SAID =
-  "styles.md changes a style's look only: its font, size, bold and italic as <font> N bold, colour RRGGBB, N pt before, N pt after, line N, keep with next, keep lines together, centered, right-aligned or justified, boxed, top rule, bottom rule or left bar (with in RRGGBB), shaded RRGGBB on its line. Keep the rest as it was.";
+  "styles.md changes a style's look only: its font, size, bold and italic as <font> N bold, colour RRGGBB, lang xx-XX, N pt before, N pt after, line N, keep with next, keep lines together, centered, right-aligned or justified, boxed, top rule, bottom rule or left bar (with in RRGGBB), shaded RRGGBB on its line. Keep the rest as it was.";
 const KEPT_BY_NONE = (style: string): string =>
   `No paragraph the file had keeps the style ${style} through this save, and a new line takes a style's look only once saved, so this line waits for the save after the one that writes the body.`;
 const TWO_LINES = (style: string, line: number): string =>
@@ -212,7 +253,7 @@ const TWO_LINES = (style: string, line: number): string =>
 
 type FormatChange = Extract<FolderChange, { c: "format" }>;
 
-const lookKey = (r: Row): string => JSON.stringify([r.spacing, r.face, r.ink]);
+const lookKey = (r: Row): string => JSON.stringify([r.spacing, r.face, r.ink, languagesOf(r, r)]);
 
 export interface StylesDiff {
   readonly changes: readonly FormatChange[];
@@ -241,6 +282,8 @@ function rowOutcome(
   first: Row | undefined,
 ): FormatChange | FolderProblem | null {
   const at = { file: STYLES_FILE, line: now?.line ?? row.line };
+  const slip = now === undefined ? null : langSlip(row, now);
+  if (slip !== null) return problem(readOnly(slip), at, now?.text ?? null, row.text);
   if (
     now === undefined ||
     now.rest !== row.rest ||

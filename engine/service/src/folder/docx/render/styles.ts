@@ -45,8 +45,9 @@ const andList = (words: readonly string[], join: string): string =>
 const pad = (key: string): string => key.padEnd(Math.max(12, key.length + 1));
 
 /**
- * "Georgia 14 bold" and "colour 1F3864", then its spacing as a save reads it back: "6 pt before", "line 1.15", "keep
- * with next", and its border and fill: "boxed in 2F5496", "shaded EAF0F9". diff/styles.ts reads every word back.
+ * "Georgia 14 bold", "colour 1F3864" and its own language, "lang de-DE", then its spacing as a save reads it back: "6
+ * pt before", "line 1.15", "keep with next", and its border and fill: "boxed in 2F5496", "shaded EAF0F9".
+ * diff/styles.ts reads every word back.
  */
 function lookWords(look: StyleLook | undefined, ink: boolean): string[] {
   if (look === undefined) return [];
@@ -55,6 +56,7 @@ function lookWords(look: StyleLook | undefined, ink: boolean): string[] {
   );
   const spacing = [
     !ink || look.color === null ? null : `colour ${look.color}`,
+    ...(ink ? (look.langs ?? []).map((tag) => `lang ${tag}`) : []),
     look.before > 0 ? `${sizeWords(look.before) ?? ""} pt before` : null,
     look.after > 0 ? `${sizeWords(look.after) ?? ""} pt after` : null,
     look.line !== null && look.line !== 1 ? `line ${look.line}` : null,
@@ -184,7 +186,7 @@ const LOOK_LINE =
  * a model takes an example's values as a design.
  */
 const LOOK_LINE_AO =
-  "To change a style's look, edit its line: its font, size, bold and italic, as <font> N bold · colour RRGGBB · N pt before · N pt after · line N · keep with next · keep lines together · page break before · centered, right-aligned or justified · boxed, top rule, bottom rule or left bar, as top rule in RRGGBB · shaded RRGGBB";
+  "To change a style's look, edit its line: its font, size, bold and italic, as <font> N bold · colour RRGGBB · lang xx-XX · N pt before · N pt after · line N · keep with next · keep lines together · page break before · centered, right-aligned or justified · boxed, top rule, bottom rule or left bar, as top rule in RRGGBB · shaded RRGGBB";
 
 /** Said on the first line when the last one is the properties': a reader of style rows takes that line for a fact. */
 const PROPERTIES_HINT =

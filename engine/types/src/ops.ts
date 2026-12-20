@@ -331,6 +331,12 @@ export interface SetParagraph {
   readonly bold?: boolean;
   readonly italic?: boolean;
   /**
+   * With toStyle: the style's own languages, a language tag such as "en-US" or up to three comma-separated, each in
+   * the w:lang slot of its kind (Latin, East Asian, complex script). A language the style carries besides the
+   * document's and this names no more is taken off, so its text follows the language above it; null takes them all off.
+   */
+  readonly language?: string | null;
+  /**
    * Its border: a box, a line on its top or bottom, a bar at its left, or none. Consecutive paragraphs with the same
    * border and fill draw as one box, which makes a callout.
    */

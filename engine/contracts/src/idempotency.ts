@@ -77,6 +77,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
       : [[op.border ?? null, op.borderColor ?? null, op.shade ?? null]]),
     ...(op.pageBreakBefore === undefined ? [] : [["page", op.pageBreakBefore]]),
     ...(op.keepLines === undefined ? [] : [["lines", op.keepLines]]),
+    ...(op.language === undefined ? [] : [["language", op.language]]),
     ...ownKey(op),
   ],
   set_table: (op) => [

@@ -29,6 +29,7 @@ import {
   headingLevel,
   listIndent,
   marksOf,
+  otherLanguages,
   paragraphStyleName,
   present,
   project,
@@ -37,12 +38,13 @@ import {
   styleParaProps,
   viewOf,
   type ContentsShown,
+  type LanguageSlot,
   type Named,
   type StyleSheet,
   type WDoc,
   type WPara,
 } from "../../../core/index.ts";
-import { dateForms, type DateForm } from "../../../core/constructs/index.ts";
+import { dateForms, slotsInUse, type DateForm } from "../../../core/constructs/index.ts";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
 import { ownsFace, runLook } from "../../../core/projection/looks.ts";
@@ -64,6 +66,8 @@ export interface StyleLook extends SpacingLook {
   readonly marks: readonly Mark[];
   /** Its text colour, upper-case hex; null when automatic. */
   readonly color: string | null;
+  /** The languages it carries of its own besides the document's, in w:lang's slot order (styles.ts). */
+  readonly langs?: readonly string[];
 }
 export interface FolderSource {
   readonly header: ProjectionHeader;
@@ -202,16 +206,22 @@ function faced(
     : null;
 }
 
-/** A body style's look, read once per style name into `looks`, which styles.md shows. */
+/**
+ * A body style's look, read once per style name into `looks`, which styles.md shows, with the languages it carries of
+ * its own in the slots the text uses (`slots`).
+ */
 function styleLook(
   looks: Map<string, StyleLook>,
   sheet: StyleSheet,
   name: string,
   id: string | null,
+  slots: readonly LanguageSlot[],
 ): StyleLook {
   const had = looks.get(name);
   if (had !== undefined) return had;
-  const look = lookOf(sheet, id);
+  const own = id === null ? undefined : sheet.byId.get(id)?.rPr;
+  const langs = own === undefined ? [] : [...otherLanguages(own, sheet.defaults, slots).values()];
+  const look = { ...lookOf(sheet, id), ...(langs.length === 0 ? {} : { langs }) };
   looks.set(name, look);
   return look;
 }
@@ -227,6 +237,7 @@ export function folderSource(
 ): FolderSource {
   const view = viewOf(doc);
   const sheet = view.wdoc.sheet;
+  const slots = slotsInUse(view);
   const styleMarks = new Map<AnchorId, readonly Mark[]>();
   const looks = new Map<string, StyleLook>();
   const tableBorders = new Map<AnchorId, string>();
@@ -294,11 +305,11 @@ export function folderSource(
       const own = withFaces && b.inCell !== null ? ownCell(b, source.para, sheet) : null;
       if (own !== null) {
         cells.set(b.anchor, own);
-        styleLook(looks, sheet, own.style, id);
+        styleLook(looks, sheet, own.style, id, slots);
       }
       if (withFaces && b.kind === "list_item" && b.inCell === null)
         listIndents.set(b.anchor, indentWords(listIndent(view.wdoc, source.para, id)));
-      const style = b.inCell === null ? styleLook(looks, sheet, b.style, id) : undefined;
+      const style = b.inCell === null ? styleLook(looks, sheet, b.style, id, slots) : undefined;
       const face = withFaces ? faced(b, source.para, view.wdoc) : null;
       if (face !== null) {
         inlines.set(b.anchor, face.inline);

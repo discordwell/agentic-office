@@ -1,12 +1,12 @@
 // doc.format's paragraph action: a paragraph's space before and after, line spacing, keep with next and alignment,
-// its border and fill, written tracked on its own properties; or, with toStyle, on its paragraph style, which every
-// paragraph of the style follows. Word has no tracked form for a style's definition, so that one is written
-// directly and noted ("Some changes have no revision form"). A block or style that already has every value is
-// no_change.
+// its border and fill, written tracked on its own properties; or, with toStyle, on its paragraph style, with its face
+// and own languages (style-language.ts), which every paragraph of the style follows. Word has no tracked form for a
+// style's definition, so that one is written directly and noted ("Some changes have no revision form"). A block or
+// style that already has every value is no_change.
 import type { ParaSetEffect, RefusalReason } from "@agentic-office/contracts";
 import type { SetParagraph } from "@agentic-office/types";
 import type { Inherited, ParaSet } from "../revisions/write/para.ts";
-import type { RunFace } from "../styles/define.ts";
+import type { RunFace } from "../styles/style-run.ts";
 import {
   borderOf,
   cellParaProps,
@@ -20,6 +20,9 @@ import {
   type StyleSheet,
 } from "../styles/index.ts";
 import { attr, child, children, type Named, type WBlock, type WPara, type WTable } from "../wml/index.ts";
+import { slotsInUse } from "../constructs/marked.ts";
+import { viewOf } from "../projection/view.ts";
+import { styleLanguage } from "./style-language.ts";
 import { paraFacts } from "./format-facts.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import type { Context, Found, Target } from "./targets.ts";
@@ -161,8 +164,8 @@ const faceWithoutStyle = (index: number, field: string): RefusalReason => ({
   ],
 });
 
-/** The face fields an op names: font, size, colour, bold, italic. */
-const FACE = ["font", "size", "color", "bold", "italic"] as const;
+/** The face fields an op names: font, size, colour, bold, italic, and the style's own languages. */
+const FACE = ["font", "size", "color", "bold", "italic", "language"] as const;
 
 /** "Calibri 11 pt": a face as a note says it, with the colour, bold and italic the op names. */
 function faceText(p: RunProps, op: SetParagraph): string {
@@ -192,7 +195,7 @@ function styleFace(
   readonly run: RunFace;
   readonly said: { readonly before: string; readonly after: string };
 } | null {
-  if (FACE.every((f) => op[f] === undefined)) return null;
+  if (FACE.every((f) => f === "language" || op[f] === undefined)) return null;
   const now = effectiveProps(sheet, id, null, {});
   const half = op.size === undefined ? undefined : String(Math.round(op.size * 2));
   const next: RunProps = {
@@ -308,7 +311,18 @@ export function resolveParagraph(
       },
     };
   const face = styleFace(sheet, style, op);
-  if (holds(styled, set) && face === null) return { ok: false, reason: already(index) };
+  const language =
+    op.language === undefined
+      ? null
+      : styleLanguage(sheet, style, op.language, slotsInUse(viewOf(c.state.doc)), index);
+  if (language !== null && "code" in language) return { ok: false, reason: language };
+  if (holds(styled, set) && face === null && language === null)
+    return { ok: false, reason: already(index) };
+  const said = [face?.said, language?.said].filter((x) => x !== undefined);
+  const run = {
+    ...face?.run,
+    ...(language === null ? {} : { language: language.edit }),
+  };
   const base = sheet.byId.get(style)?.basedOn ?? null;
   const body = c.wdoc.stories.find((s) => s.scope === "body")?.blocks ?? [];
   return {
@@ -322,7 +336,15 @@ export function resolveParagraph(
           before: paraFacts(styled),
           after: paraFacts(applied(styled, set)),
           paragraphs: count(body, style, sheet),
-          ...(face === null ? {} : { face: face.said, own: ownFace(body, style, sheet) }),
+          ...(said.length === 0
+            ? {}
+            : {
+                face: {
+                  before: said.map((x) => x.before).join(", "),
+                  after: said.map((x) => x.after).join(", "),
+                },
+              }),
+          ...(face === null ? {} : { own: ownFace(body, style, sheet) }),
         },
       ],
       defines: [
@@ -331,7 +353,7 @@ export function resolveParagraph(
           id: style,
           set,
           inherited: inheritedOf(sheet, base),
-          ...(face === null ? {} : { run: face.run }),
+          ...(Object.keys(run).length === 0 ? {} : { run }),
         },
       ],
     }),
