@@ -7,7 +7,7 @@
 // at once and leaves the file whole; a kill of the command that waits on it ends it too.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, rmSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isSea } from "node:sea";
@@ -62,15 +62,32 @@ function written(file: string): boolean {
   return base !== null && existsSync(p.file) && versionAt(p.file) !== base.version;
 }
 
-/** What became of a save whose worker ended with no answer: a kill before or after it wrote the file. */
-function ended(file: string): Said {
-  const p = pathsOf(file);
-  return said(
-    1,
-    written(file)
-      ? `The save of ${p.name} was ended after it wrote the file and before it laid the folder out: ao open lays the folder out from the file.`
-      : `The save of ${p.name} was ended before it wrote anything: the file is as it was, and the folder's lines stay as you wrote them.`,
-  );
+/** What a worker's log holds when the engine's memory ran out, as Node writes it. */
+const OUT_OF_MEMORY = /heap out of memory|Allocation failed/u;
+
+/**
+ * What became of a save whose worker ended with no answer, from whether it wrote the file and what it left in its log:
+ * it ran out of memory, or it was ended from outside, before or after it wrote the file.
+ */
+export function endedText(name: string, wrote: boolean, log: string): string {
+  if (wrote)
+    return `The save of ${name} was ended after it wrote the file and before it laid the folder out: ao open lays the folder out from the file.`;
+  if (OUT_OF_MEMORY.test(log))
+    return `The save of ${name} ran out of memory before it wrote anything: the file is as it was, and the folder's lines stay as you wrote them. A change to very many cells at once takes more memory than this save had: make it in parts, a save each, or with a line that takes whole rows or columns, as \`delete rows 500 to 90000\` does for rows that hold no value.`;
+  return `The save of ${name} was ended before it wrote anything: the file is as it was, and the folder's lines stay as you wrote them.`;
+}
+
+function ended(file: string, log: string): Said {
+  return said(1, endedText(pathsOf(file).name, written(file), log));
+}
+
+/** What the worker wrote as it ran, or nothing where it left no log. */
+function logOf(dir: string): string {
+  try {
+    return readFileSync(join(dir, "worker.log"), "utf8");
+  } catch {
+    return "";
+  }
 }
 
 /** The worker's answer once it gave one, or null at the limit; its folder is removed once it answered or ended. */
@@ -84,8 +101,9 @@ async function answerOf(
     const a = readJson(join(dir, "answer.json"), AnswerSchema);
     const gone = a === null && !alive(pid);
     if (a !== null || gone) {
+      const log = a === null ? logOf(dir) : "";
       rmSync(dir, { recursive: true, force: true });
-      return a ?? ended(file);
+      return a ?? ended(file, log);
     }
     if (limit.left() <= MARGIN_MS) return null;
     await new Promise((r) => setTimeout(r, Math.min(POLL_MS, limit.left() - MARGIN_MS)));
