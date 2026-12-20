@@ -162,11 +162,14 @@ function withKept(
   return `${out.join("\n")}\n`;
 }
 
-/** The anchors a line names: a table row's, each of its cells'; any other line's, the one it starts with. */
+/**
+ * The anchors a line names: a table row's, each of its cells'; the notes line's, its notes'; any other line's, the one
+ * it starts with.
+ */
 function anchorsOf(l: string): string[] {
   if (l.trimStart().startsWith("|"))
     return [...l.matchAll(/\| \{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "");
-  const own = /^\s*#?\s*\{([a-z0-9]+)\}/u.exec(l)?.[1];
+  const own = /^(?:\s*#?\s*|notes )\{([a-z0-9]+)\}/u.exec(l)?.[1];
   return own === undefined ? [] : [own];
 }
 
