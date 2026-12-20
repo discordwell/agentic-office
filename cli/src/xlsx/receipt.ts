@@ -34,7 +34,7 @@ import { UNSOURCED } from "../dates-said.ts";
 import { chartsCut } from "./charts-cut.ts";
 import { chartsOver } from "./charts-over.ts";
 import { unsourcedLines } from "./dates.ts";
-import { notWritten, writtenLines } from "./lines-written.ts";
+import { notWritten, sameLines, writtenLines } from "./lines-written.ts";
 import type { Sent } from "./send.ts";
 
 /**
@@ -284,6 +284,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
       "Also:",
       [
         ...notesKept(x),
+        ...sameLines(x.sent.same),
         ...x.sent.said,
         ...offListLines(
           x.after,

@@ -47,11 +47,13 @@ export async function sendWithin(
   const pace = paceOf(limit, layoutMs);
   const applied: Sent["applied"][number][] = [];
   const refused: Sent["refused"][number][] = [];
+  const same: Sent["same"][number][] = [];
   const late: Call[] = [];
   for (const batch of batchesOf(calls)) {
     const r = await sendWhole(t, file, base, batch, pace);
     applied.push(...r.sent.applied);
     refused.push(...r.sent.refused);
+    same.push(...r.sent.same);
     late.push(...r.late);
   }
   const why = `not written, since ao answers within ${limit.seconds} s and its time ran out first: the line stays in the folder, and a save again writes it`;
@@ -65,5 +67,5 @@ export async function sendWithin(
           text: edit.from.after,
           why,
         });
-  return { sent: { applied, refused, said: [] }, unsent: [...unsent.values()] };
+  return { sent: { applied, refused, said: [], same }, unsent: [...unsent.values()] };
 }

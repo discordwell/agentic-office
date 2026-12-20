@@ -39,6 +39,8 @@ export interface Sent {
   readonly refused: readonly { readonly edit: SheetEdit; readonly reason: RefusalReason }[];
   /** What the save did to its writes that the receipt says: a formula written again after the inserts. */
   readonly said: readonly string[];
+  /** The lines that asked for what the workbook held already, so no call wrote them. */
+  readonly same: readonly SheetEdit[];
 }
 
 const CHARTS = 20;
@@ -301,6 +303,7 @@ export async function sendAll(
 ): Promise<Sent> {
   const applied: { edits: SheetEdit[]; result: SheetApplied }[] = [];
   const refused: { edit: SheetEdit; reason: RefusalReason }[] = [];
+  const same: SheetEdit[] = [];
   for (const call of calls) {
     const queue: Item[][] = [[...call.items]];
     for (let items = queue.shift(); items !== undefined; items = queue.shift()) {
@@ -309,16 +312,17 @@ export async function sendAll(
         applied.push({ edits: items.map((i) => i.edit), result: out });
         continue;
       }
-      const same = unchangedNamed(out.reason, items);
+      const unchanged = unchangedNamed(out.reason, items);
       const k =
-        same ??
+        unchanged ??
         (call.tool === "batch"
           ? opNamed(out.reason as RefusalReason & Record<string, unknown>, items.length)
           : itemNamed(out.reason, items));
       if (k !== null) {
         const gone = items[k];
-        if (same === null && gone !== undefined)
+        if (unchanged === null && gone !== undefined)
           refused.push({ edit: gone.edit, reason: out.reason });
+        else if (gone !== undefined) same.push(gone.edit);
         const rest = items.filter((_, j) => j !== k);
         if (rest.length > 0) queue.unshift(rest);
       } else if (call.tool === "batch" || items.length === 1 || !SPLIT.has(out.reason.code))
@@ -329,5 +333,5 @@ export async function sendAll(
       }
     }
   }
-  return { applied, refused, said: [] };
+  return { applied, refused, said: [], same };
 }

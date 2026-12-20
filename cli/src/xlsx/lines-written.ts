@@ -107,6 +107,17 @@ export function writtenLines(edits: readonly SheetEdit[]): string[] {
       ];
 }
 
+/**
+ * The lines that asked for what the workbook held already, each once: a look widened over a new row, which took the
+ * look of the row above it, sets nothing, and the line is read all the same.
+ */
+export function sameLines(same: readonly SheetEdit[]): string[] {
+  const what = (e: SheetEdit): string =>
+    e.kind === "look" ? "its cells have that look already" : "the workbook holds that already";
+  const line = (e: SheetEdit): string => `${where(e.from)}: ${writtenText(e)}: no change, ${what(e)}`;
+  return [...new Set(same.map(line))];
+}
+
 export function notWritten(problems: readonly Problem[], sent: Sent): string[] {
   const seen = new Set<string>();
   const out: string[] = [];

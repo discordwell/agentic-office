@@ -203,5 +203,6 @@ export async function sendAgain(
     ],
     refused: [...was.refused, ...more.sent.refused],
     said: [...sent.said, ...again.said, ...fresh.said],
+    same: [...sent.same, ...more.sent.same],
   };
 }

@@ -7,7 +7,7 @@
 // refusal is. One whose refusal names no line is sent alone, before the rest of its batch goes again: sent after it,
 // it would meet the batch's own writes on its cells, a look given them, as cells changed since the folder's draft.
 import type { RefusalReason } from "@agentic-office/contracts";
-import { withLooks, type Call, type Item } from "@agentic-office/service/ao/xlsx";
+import { withLooks, type Call, type Item, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import {
   formatA1,
   parseA1,
@@ -141,6 +141,7 @@ async function laid(
   b: Batch,
   r: { readonly reason: RefusalReason; readonly op: number | null },
   refused: Refusals,
+  same: SheetEdit[],
 ): Promise<void> {
   const at = blamed(r.reason, r.op, b.parts);
   if (at === null) {
@@ -151,6 +152,8 @@ async function laid(
   const part = b.parts[at.part];
   const [before, after] = [b.parts.slice(0, at.part), b.parts.slice(at.part + 1)];
   b.parts = [...before, ...after];
+  if (part !== undefined && r.reason.code === "no_change")
+    same.push(...part.call.items.map((i) => i.edit));
   if (part === undefined || r.reason.code === "no_change") return;
   if (clashes(r.reason) && at.part > 0) b.carry.push(part.call);
   else if (at.item === null) b.alone.push(part.call);
@@ -176,6 +179,7 @@ export async function sendWhole(
 ): Promise<{ readonly sent: Sent; readonly late: readonly Call[] }> {
   const applied: Sent["applied"][number][] = [];
   const refused: Refusals = [];
+  const same: SheetEdit[] = [];
   const late: Call[] = [];
   const alone: Call[] = [];
   const sendAlone = async (): Promise<void> => {
@@ -188,6 +192,7 @@ export async function sendWhole(
       const r = await pace.time(() => sendAll(t, file, base, [call]));
       applied.push(...r.applied);
       refused.push(...r.refused);
+      same.push(...r.same);
     }
   };
   let queue = [...calls];
@@ -204,7 +209,7 @@ export async function sendWhole(
         });
         b.parts = [];
       } else {
-        await laid(t, base, b, { reason: r.result.reason, op: r.op }, refused);
+        await laid(t, base, b, { reason: r.result.reason, op: r.op }, refused, same);
         await sendAlone();
       }
     }
@@ -213,5 +218,5 @@ export async function sendWhole(
     queue = cut ? [] : b.carry;
   }
   await sendAlone();
-  return { sent: { applied, refused, said: [] }, late };
+  return { sent: { applied, refused, said: [], same }, late };
 }

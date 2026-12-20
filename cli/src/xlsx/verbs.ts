@@ -151,7 +151,7 @@ async function saved(
   const s: Saving = { p, base, now: now.layout, changed, seen, notes: collected.notes };
   // A save with no line left to write answers from the layout alone, with no engine and no turn.
   if (collected.edits.length === 0)
-    return answered(s, now, collected.problems, { applied: [], refused: [], said: [] });
+    return answered(s, now, collected.problems, { applied: [], refused: [], said: [], same: [] });
   const ports = aoPorts(env, null, limit);
   try {
     const t = openSheetTurn(p, h, ports, limit);
