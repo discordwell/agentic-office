@@ -21,7 +21,10 @@ import { filterNames, filterSplices, type FilterMove } from "./filter-move.ts";
 import {
   elementRange,
   escapeText,
+  localName,
   spliceXml,
+  tagName,
+  TOKEN,
   type XmlSplice,
   type XmlTokens,
 } from "../xml/index.ts";
@@ -33,7 +36,7 @@ export interface RuleGrowth {
   /** The rule's areas as the file holds them, and as the fill leaves them. */
   readonly from: readonly RangeAt[];
   readonly to: readonly RangeAt[];
-  /** A drop-down list's new formula1 (rule-list.ts); undefined keeps its choices. */
+  /** A drop-down list's new formula1 (rule-list.ts); undefined keeps its choices. With no `from`, a new list. */
   readonly list?: string;
 }
 
@@ -131,10 +134,64 @@ function ruleSplices(t: XmlTokens, el: number, r: RuleGrowth): XmlSplice[] {
   return out;
 }
 
+/** CT_Worksheet's children after <dataValidations> (ECMA-376 Part 1, 18.3.1.99): a new one goes before the first. */
+const AFTER_VALIDATIONS = [
+  "hyperlinks",
+  "printOptions",
+  "pageMargins",
+  "pageSetup",
+  "headerFooter",
+  "rowBreaks",
+  "colBreaks",
+  "customProperties",
+  "cellWatches",
+  "ignoredErrors",
+  "smartTags",
+  "drawing",
+  "legacyDrawing",
+  "legacyDrawingHF",
+  "drawingHF",
+  "picture",
+  "oleObjects",
+  "controls",
+  "webPublishItems",
+  "tableParts",
+  "extLst",
+];
+
+/** A new drop-down list as Excel writes one: blanks allowed, its input and error messages on. */
+const newList = (p: string, r: RuleGrowth): string =>
+  `<${p}dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="${sqrefText(r.to)}">` +
+  `<${p}formula1>${escapeText(r.list ?? "")}</${p}formula1></${p}dataValidation>`;
+
+/**
+ * The new lists written last in the sheet's <dataValidations>, its count `count`, or in a new one where CT_Worksheet
+ * takes it.
+ */
+function newListSplices(
+  t: XmlTokens,
+  list: number | undefined,
+  made: readonly RuleGrowth[],
+  count: number,
+): XmlSplice[] {
+  const root = tagName(t, t.root);
+  const p = root.slice(0, root.length - localName(root).length);
+  const text = made.map((r) => newList(p, r)).join("");
+  const whole = `<${p}dataValidations count="${count}">${text}</${p}dataValidations>`;
+  if (list !== undefined && t.kind[list] !== TOKEN.empty) {
+    const end = t.start[t.pair[list] ?? list] ?? 0;
+    return [attrSplice(t, list, "count", String(count)), { from: end, to: end, text }];
+  }
+  if (list !== undefined) return [{ ...elementRange(t, list), text: whole }];
+  const next = AFTER_VALIDATIONS.map((n) => childNamed(t, t.root, n)).find((e) => e !== undefined);
+  const at = next === undefined ? (t.start[t.pair[t.root] ?? t.root] ?? 0) : elementRange(t, next).from;
+  return [{ from: at, to: at, text: whole }];
+}
+
 /**
  * Each sheet's part with every grown or moved rule's sqref written, on the element whose sqref reads its old areas,
- * a changed list's formula1 written, and each rule moved to no area removed; the filter buttons moved, with the
- * workbook part's name for them.
+ * a changed list's formula1 written, each rule moved to no area removed, and each new list written; the filter
+ * buttons moved, with the workbook part's name for them.
  */
 export function rulesEdits(
   doc: OpenDocument,
@@ -152,12 +209,14 @@ export function rulesEdits(
       conditional: childrenNamed(t, t.root, "conditionalFormatting"),
       validation: list === undefined ? [] : childrenNamed(t, list, "dataValidation"),
     };
+    const made = mine.filter((r) => r.kind === "validation" && r.from.length === 0);
     const found = mine.flatMap((r) => {
-      if (r.kind === "filter") return [];
+      if (r.kind === "filter" || r.from.length === 0) return [];
       const el = els[r.kind].find((e) => sameAreas(attrAt(t, e, "sqref")?.value ?? "", r.from));
       return el === undefined ? [] : [{ r, el }];
     });
-    const lists = els.validation.length - found.filter((f) => isRemoval(f.r, "validation")).length;
+    const lists =
+      els.validation.length - found.filter((f) => isRemoval(f.r, "validation")).length + made.length;
     const splices: XmlSplice[] = [];
     const moved = mine.find((r) => r.kind === "filter");
     const [from, to] = [moved?.from[0], moved?.to[0]];
@@ -169,7 +228,8 @@ export function rulesEdits(
       if (r.to.length > 0) splices.push(...ruleSplices(t, el, r));
       else if (r.kind === "conditional" || lists > 0) splices.push(removal(t, el));
     // The last list removed takes its <dataValidations> with it; else its count says how many are left.
-    if (list !== undefined && lists !== els.validation.length)
+    if (made.length > 0) splices.push(...newListSplices(t, list, made, lists));
+    else if (list !== undefined && lists !== els.validation.length)
       splices.push(lists === 0 ? removal(t, list) : attrSplice(t, list, "count", String(lists)));
     if (splices.length > 0) out.push({ part: sheet.part, text: spliceXml(t.source, splices) });
   }

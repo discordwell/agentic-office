@@ -1,13 +1,13 @@
 // A sheet's conditional formats and data validations as format.md lines: `conditional Q2:Q412: bold when Q2>0` and
 // `validation B2:B40: takes one of: Yes, No`. A line is matched to its rule by its words: a new range moves the rule,
 // more ranges on its line or on a second line with its words grow it, and its line removed removes it. A list's line
-// with other choices on the list's cells gives it those choices (lists.ts). A save makes no new rule: the engine
-// writes no new rule and no look for one.
+// with other choices on the list's cells gives it those choices (lists.ts). A list's line on cells no validation has
+// makes a new list; a save makes no other new rule.
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import type { Problem, SheetEdit } from "./edits.ts";
 import { listChoices, validationWords } from "./facts.ts";
-import { listChange, type ListOf } from "./lists.ts";
+import { listChange, newListOf, type ListOf } from "./lists.ts";
 
 export type RuleKind = "conditional" | "validation";
 
@@ -122,10 +122,36 @@ function moveEdit(
   };
 }
 
+/**
+ * A line on cells no rule of its kind has: a new drop-down list where it gives a list's choices, else a problem that
+ * says what to write. A cell takes one validation, so a list's line on cells another one covers is refused.
+ */
+function newRule(r: RuleLine, base: readonly RuleLine[], edits: SheetEdit[]): string | null {
+  const list = `\`validation ${r.areas.map(a1).join(" ")}: takes one of: Yes, No\``;
+  const one = `no line makes a new rule but a drop-down list, ${list}, or \`takes one of: (from D2:D9)\` for choices in cells`;
+  if (r.kind !== "validation")
+    return `no ${r.kind} rule of ${r.sheet} reads "${r.words}", and a save makes no new ${r.kind} rule: to give these cells a rule the sheet has, add their range to that rule's line; ${one}`;
+  const held = base.find((b) => b.sheet === r.sheet && b.kind === r.kind && meets(b.areas, r.areas));
+  if (held !== undefined)
+    return `${held.areas.map(a1).join(" ")} has a validation already, \`${ruleText(held)}\`, and a cell takes one: change that rule's line, or name cells no rule covers`;
+  const twin = edits.some(
+    (e) => e.kind === "rule" && e.sheet === r.sheet && e.rule.from.length === 0 && meets(e.rule.to, r.areas),
+  );
+  if (twin) return "another new list of this save takes some of these cells, and a cell takes one list";
+  const change = newListOf(r.words);
+  if (change === null) return `no validation rule of ${r.sheet} reads "${r.words}": ${one}`;
+  if (change.kind !== "write") return change.kind === "refused" ? change.why : null;
+  edits.push({
+    kind: "rule",
+    sheet: r.sheet,
+    rule: { kind: "validation", from: [], to: r.areas, list: change.formula },
+    from: { file: PATH, lines: [r.line], before: "", after: ruleText(r) },
+  });
+  return null;
+}
+
 /** A stray line read as rule `b` with its words changed: a list's new choices, else a problem that says what to do. */
-function rewordedEdit(r: RuleLine, b: RuleLine | undefined, edits: SheetEdit[]): string | null {
-  if (b === undefined)
-    return `no ${r.kind} rule of ${r.sheet} reads "${r.words}", and a save makes no new rule: to give these cells a rule the sheet has, add their range to that rule's line; no line makes another rule`;
+function rewordedEdit(r: RuleLine, b: RuleLine, edits: SheetEdit[]): string | null {
   const change = b.list === undefined ? null : listChange(b.list, r.words);
   if (change?.kind === "write")
     edits.push(moveEdit(b, r.areas, [r.line], { formula: change.formula, line: r }));
@@ -142,8 +168,8 @@ function rewordedEdit(r: RuleLine, b: RuleLine | undefined, edits: SheetEdit[]):
 
 /**
  * Each rule whose lines now cover other cells, as a move to the cells they name together; one whose words no line
- * holds is removed; a list's line with other choices on the list's cells gives it those. Lines whose words no rule of
- * the sheet has are problems: a save makes no new rule.
+ * holds is removed; a list's line with other choices on the list's cells gives it those. A list's line whose words no
+ * rule of the sheet has makes a new list; any other such line is a problem: a save makes no other new rule.
  */
 export function ruleEdits(
   base: readonly RuleLine[],
@@ -183,7 +209,8 @@ export function ruleEdits(
     }
   }
   for (const r of strays) {
-    const why = rewordedEdit(r, reworded.get(r), edits);
+    const b = reworded.get(r);
+    const why = b === undefined ? newRule(r, base, edits) : rewordedEdit(r, b, edits);
     if (why !== null) problems.push({ file: PATH, line: r.line, text: ruleText(r), why });
   }
 }

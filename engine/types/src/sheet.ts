@@ -327,7 +327,8 @@ export interface FormatCells {
 }
 /**
  * A conditional format or a drop-down list moved to other cells: `from` its areas as the file holds them, `to`
- * the areas it covers after; no area removes it. "filter": the sheet's filter buttons, one area each side.
+ * the areas it covers after; no area removes it. No `from` area: a new drop-down list on `to`, offering `list`.
+ * "filter": the sheet's filter buttons, one area each side.
  */
 export interface RuleMove {
   readonly kind: "conditional" | "validation" | "filter";

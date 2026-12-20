@@ -49,7 +49,10 @@ export type SheetReceiptNote =
       readonly range: string;
       readonly use: string;
     }
-  /** A conditional format or a validation a fill carried to the cells it filled, or a format moved; or filter buttons. */
+  /**
+   * A conditional format or a validation a fill carried to the cells it filled, or a format moved; or filter buttons.
+   * `from` "": a new drop-down list.
+   */
   | {
       readonly note: "rule_extended";
       readonly what: "conditional" | "validation" | "filter";
@@ -200,7 +203,9 @@ export function sheetNoteText(n: SheetReceiptNote): string {
     case "rule_extended":
       return n.what === "filter"
         ? `note: the filter buttons on ${n.from} now cover ${n.to}`
-        : `note: the ${n.what === "conditional" ? "conditional format" : "validation"} on ${n.from} now covers ${n.to}, as the fill copies it`;
+        : n.from === ""
+          ? `note: a new drop-down list covers ${n.to}`
+          : `note: the ${n.what === "conditional" ? "conditional format" : "validation"} on ${n.from} now covers ${n.to}, as the fill copies it`;
     case "outside_validation":
       return `note: ${more(`${n.at} "${n.sent}"`, n.cells, "is", "are")} outside the validation on ${n.range} (${n.rule})`;
     case "text_cut":

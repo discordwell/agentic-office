@@ -1,10 +1,10 @@
 // A drop-down list's choices on its format.md line: `validation B2:B9: takes one of: Yes, No` holds the choices typed
 // into the rule, and `takes one of: Base, Low (from $D$6:$E$6)` the cells it reads. A save writes new choices typed
-// in, or a new range in `(from …)`, as the list's formula1, as Excel writes it; and its receipt names each cell of the
-// list that holds a value the list no longer offers.
+// in, or a new range in `(from …)`, as the list's formula1, as Excel writes it, and such a line on cells no rule has
+// makes a new list; its receipt names each cell of the list that holds a value the list does not offer.
 import { shownText, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { CellModel, WorkbookModel } from "../../core/sml/index.ts";
-import { formatA1, parseA1 } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1, quoteSheet } from "@agentic-office/types";
 import type { SheetEdit } from "./edits.ts";
 
 /** A list rule as the file holds it. */
@@ -35,6 +35,26 @@ const sameChoices = (a: readonly string[], b: readonly string[] | null): boolean
   b !== null && a.length === b.length && a.every((x, i) => x === b[i]?.trim());
 const refused = (why: string): ListChange => ({ kind: "refused", why });
 
+/**
+ * The cells a list reads as Excel writes a range chosen for one, absolute: a relative range in formula1 moves with each
+ * cell of the list, so the list's second cell would read the range one row down. A name stays as it is.
+ */
+function absolute(ref: string): string {
+  const p = parseA1(ref);
+  if (!p.ok) return ref;
+  const r = p.range;
+  const [c, z] = [`$${columnLetters(r.left)}`, `$${columnLetters(r.right)}`];
+  const at =
+    p.whole === "cols"
+      ? `${c}:${z}`
+      : p.whole === "rows"
+        ? `$${r.top}:$${r.bottom}`
+        : r.top === r.bottom && r.left === r.right
+          ? `${c}$${r.top}`
+          : `${c}$${r.top}:${z}$${r.bottom}`;
+  return `${p.sheet === null ? "" : `${quoteSheet(p.sheet)}!`}${at}`;
+}
+
 /** The choices typed after `takes one of:` as the list's formula1. */
 function typedList(base: ListOf, text: string): ListChange {
   if (/ and \d+ more$/u.test(text))
@@ -51,6 +71,24 @@ function typedList(base: ListOf, text: string): ListChange {
         `a list typed into its rule holds at most ${TYPED_MOST} characters: put the choices in cells, one row or one column, and write that range as \`(from A1:A20)\``,
       )
     : { kind: "write", formula };
+}
+
+/**
+ * A new list's formula1 from its line's words, `takes one of: Yes, No` typed, or `takes one of: (from D2:D9)` the cells
+ * it reads, `list Yes, No` alike; null when the words are no list's. A choice typed holds no comma, which parts the
+ * choices, and no quote.
+ */
+export function newListOf(words: string): ListChange | null {
+  const m = /^(?:takes one of:|list:? )(.*)$/u.exec(words.trim());
+  if (m === null) return null;
+  const rest = (m[1] ?? "").trim();
+  const from = /(?:^| )\(from ([^()]+)\)$/u.exec(rest)?.[1];
+  if (from !== undefined) return { kind: "write", formula: absolute(from.trim().replace(/^=/u, "")) };
+  if (rest.includes('"'))
+    return refused(
+      "a choice typed into a list holds no comma or quote mark, as commas part the choices: put the choices in cells, one row or one column, and write that range as `(from A1:A20)`",
+    );
+  return typedList({ formula: "", typed: false, choices: null }, rest);
 }
 
 /** What the line's words ask of the list; null when they are no list's words. */

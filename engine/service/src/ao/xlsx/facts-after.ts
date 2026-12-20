@@ -88,6 +88,7 @@ function besideText(
 function ruleLine(n: Extract<Note, { note: "rule_extended" }>): string {
   if (n.what === "filter") return `the filter buttons on ${n.from} now cover ${n.to}`;
   const what = n.what === "conditional" ? "conditional format" : "drop-down list";
+  if (n.from === "") return `a new ${what} covers ${n.to}`;
   return n.to === ""
     ? `the ${what} of ${n.from} is removed`
     : `the ${what} of ${n.from} now covers ${n.to}`;
