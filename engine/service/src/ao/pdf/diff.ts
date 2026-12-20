@@ -39,9 +39,14 @@ export interface NoteChange {
   readonly file: FolderFile;
   /** The anchor of the printed place it is written in; null for a note of notes.md. */
   readonly place: string | null;
+  /** A removed note's author, which the receipt names. */
+  readonly author?: string;
 }
 
 const ANCHORED = /^\{([^}\s]*)\}/u;
+/** `remove {anchor}` removes that note, another's too; `remove notes by "Name"` every note signed with that name. */
+const REMOVE = /^remove \{([^}\s]+)\}$/u;
+const REMOVE_BY = /^remove notes by "([^"]+)"$/u;
 const skipped = (line: string): boolean => line.trim() === "" || line.startsWith("#");
 const short = (s: string): string => (s.length <= 48 ? s : `${s.slice(0, 47).trimEnd()}…`);
 /** A note change whose line is in notes.md. */
@@ -175,6 +180,40 @@ function reinked(e: NoteEntry, line: string): { text: string; ink: NoteInk } | n
   return { text: rest.slice(tail.length).trim(), ink: m[1] as NoteInk };
 }
 
+/** Why another's note whose line is gone stays, and the line that removes it. */
+function keptWhy(e: NoteEntry): string {
+  const who = e.author === undefined ? "another" : e.author;
+  const all = e.author === undefined ? "" : `, or \`remove notes by "${e.author}"\` for every note signed so`;
+  return `it is ${who}'s note, removed only when a line asks: write \`remove {${e.anchor}}\`${all}; else it stays`;
+}
+
+/**
+ * The notes `remove` lines ask taken out, each by the line that asks: `remove {anchor}` for one, `remove notes by
+ * "Name"` for every note signed with that name. A line that names no note is a problem.
+ */
+function removals(
+  text: string,
+  entries: readonly NoteEntry[],
+  problem: (line: number | null, name: string, why: string) => void,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [i, raw] of text.split("\n").entries()) {
+    const line = raw.trim();
+    const one = REMOVE.exec(line)?.[1];
+    const by = REMOVE_BY.exec(line)?.[1];
+    const hits = entries.filter((e) => e.anchor === one || (by !== undefined && e.author === by));
+    if (one === undefined && by === undefined) continue;
+    if (hits.length === 0)
+      problem(
+        i + 1,
+        short(line),
+        one !== undefined ? `no note has the anchor {${one}}` : `no note is signed "${by ?? ""}"`,
+      );
+    for (const e of hits) if (!out.has(e.anchor)) out.set(e.anchor, i + 1);
+  }
+  return out;
+}
+
 /** notes.md against its layout: the notes, and the stamp lines after them (stamps.ts), which a save sends apart. */
 export function notesDiff(
   text: string,
@@ -193,9 +232,10 @@ export function notesDiff(
   const problem = (line: number | null, name: string, why: string): void => {
     problems.push({ file: "notes.md", line, name, why });
   };
+  const asked = removals(text, entries, problem);
   for (const [i, line] of text.split("\n").entries()) {
     const k = i + 1;
-    if (skipped(line)) continue;
+    if (skipped(line) || REMOVE.test(line.trim()) || REMOVE_BY.test(line.trim())) continue;
     const anchor = ANCHORED.exec(line)?.[1];
     if (anchor === undefined && line.trim().startsWith("stamp ")) {
       stampLines.push({ line: k, text: line });
@@ -222,6 +262,7 @@ export function notesDiff(
       continue;
     }
     seen.add(anchor);
+    if (asked.has(e.anchor)) continue;
     const re = reinked(e, line);
     if (!line.startsWith(e.prefix) && re === null) {
       const ink =
@@ -237,16 +278,32 @@ export function notesDiff(
     const c = changed(e, k, now, problems, ink);
     if (c !== null) notes.push(c);
   }
-  for (const e of entries.filter((x) => !seen.has(x.anchor))) {
-    if (e.mine)
-      notes.push({
-        line: null,
-        item: { remove: e.anchor, expect: e.text },
-        name: `{${e.anchor}}`,
-        text: null,
-        ...IN_NOTES,
-      });
-    else problem(null, `{${e.anchor}}`, "it is another's note, which ao does not remove: it stays");
+  const going = new Set(
+    entries.filter((x) => asked.has(x.anchor) || (x.mine && !seen.has(x.anchor))).map((x) => x.anchor),
+  );
+  for (const e of entries.filter((x) => going.has(x.anchor) || !seen.has(x.anchor))) {
+    const line = asked.get(e.anchor) ?? null;
+    if (!going.has(e.anchor)) {
+      problem(null, `{${e.anchor}}`, keptWhy(e));
+      continue;
+    }
+    // Another's note goes with its replies, or a reply would answer no note.
+    const left = entries.filter((r) => r.replyTo === e.anchor && !going.has(r.anchor));
+    if (!e.mine && left.length > 0) {
+      const named = left.map((r) => `{${r.anchor}}`).join(", ");
+      const first = left[0]?.anchor ?? "";
+      const why = `its replies ${named} would answer no note: remove them too, \`remove {${first}}\`, or keep it`;
+      problem(line, `{${e.anchor}}`, why);
+      continue;
+    }
+    notes.push({
+      line,
+      item: { remove: e.anchor, expect: e.text },
+      name: `{${e.anchor}}`,
+      text: null,
+      ...IN_NOTES,
+      ...(e.author === undefined ? {} : { author: e.author }),
+    });
   }
   const s = stampsDiff(stampLines, laid);
   return { notes, stamps: s.stamps, problems: [...problems, ...s.problems] };

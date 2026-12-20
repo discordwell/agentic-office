@@ -23,6 +23,10 @@ export interface NoteEntry {
    * its kind's own colour; a line may name another there (diff.ts).
    */
   readonly ink?: { readonly at: number; readonly ink: NoteInk | null };
+  /** The name it is signed with, which `remove notes by "Name"` names (diff.ts). */
+  readonly author?: string;
+  /** The note it answers, which goes on answering it only while it stays. */
+  readonly replyTo?: string;
 }
 
 /** The kinds of note whose colour a line names: a mark, an icon, a printed note. */
@@ -81,6 +85,8 @@ export function noteEntry(n: NoteLine): NoteEntry {
     text: (n.text ?? "").replace(/\r\n?|\n/gu, " "),
     mine,
     ...(inked ? { ink: { at: head.length, ink: n.ink } } : {}),
+    ...(n.author === null ? {} : { author: n.author }),
+    ...(n.replyTo === null ? {} : { replyTo: n.replyTo }),
   };
 }
 
@@ -105,7 +111,8 @@ export const NOTE_FORMS: readonly string[] = [
   // The words the user gave are the note; what ao adds only frames them.
   "# Words the request gives for a note go in it whole; yours may come before them, never in their place.",
   "# Change a note of yours by its text, its ink after its kind as its finding changes; delete its line to",
-  "# remove it. (read only) marks another's; `reply on {anchor}: text` answers one.",
+  "# remove it. (read only) marks another's, which `remove {anchor}` or `remove notes by \"Name\"` removes;",
+  "# `reply on {anchor}: text` answers one.",
   '# A save\'s `--author "<name>"` signs new notes as the person you work for.',
   "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT as part of those pages, at a corner, an edge's middle or the",
   "# centre; `, N pt` sets its size, `, numbered` counts up the number TEXT ends with. Edit or delete its line to",

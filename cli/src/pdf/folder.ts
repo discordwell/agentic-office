@@ -50,6 +50,8 @@ const NoteEntrySchema = z.strictObject({
   text: z.string(),
   mine: z.boolean(),
   ink: z.exactOptional(z.strictObject({ at: z.number(), ink: z.nullable(z.enum(NOTE_INKS)) })),
+  author: z.exactOptional(z.string()),
+  replyTo: z.exactOptional(z.string()),
 });
 const StampEntrySchema = z.strictObject({
   line: z.string(),

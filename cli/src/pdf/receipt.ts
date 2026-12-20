@@ -282,7 +282,10 @@ function noteLines(f: SaveFacts, a: PdfApplied): string[] {
       if (anchor !== null)
         return `${placeLine(f, anchor, sent)}: ${placeValues(f, anchor, n)}${place}`;
       const where = n.on === null ? `on page ${n.page}` : `on page ${n.page}, on ${short(n.on)}`;
-      return `notes.md${line === null ? "" : ` line ${line}`}: a ${n.kind} ${CHANGE[n.change]} ${where}${place}`;
+      // A removed note by whose it was and how it began, so each of several taken out is known.
+      const whose = sent?.author === undefined ? "" : `, ${sent.author}'s`;
+      const gone = n.change === "removed" ? `${whose}: "${short(n.text ?? "")}"` : "";
+      return `notes.md${line === null ? "" : ` line ${line}`}: a ${n.kind} ${CHANGE[n.change]} ${where}${gone}${place}`;
     }),
     // An answer written into the page, by the line that wrote it.
     ...a.answers.map(
