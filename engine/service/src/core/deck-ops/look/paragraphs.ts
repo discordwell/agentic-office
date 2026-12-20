@@ -15,7 +15,17 @@ export function withSet(para: Para, set: LookSet): Para | null {
   const pfx = para.pfx;
   let changed = false;
   const items = para.items.map((x): Item => {
-    if (x.kind !== "run" || Object.keys(set.run).length === 0) return x;
+    if (Object.keys(set.run).length === 0) return x;
+    // A break's or field's own a:rPr takes the set too, as PowerPoint writes a size on all of a paragraph's text.
+    if (x.kind === "atom") {
+      if (x.props === undefined) return x;
+      const was = x.props.rPr ?? newEl(`${pfx}rPr`);
+      const now = setRun(was, set.run, pfx);
+      if (writeEl(now) === writeEl(was)) return x;
+      changed = true;
+      const raw = `${x.props.before}${writeEl(now)}${x.props.after}`;
+      return { ...x, raw, props: { ...x.props, rPr: now } };
+    }
     const before = x.rPr ?? newEl(`${pfx}rPr`);
     const after = setRun(before, set.run, pfx);
     if (writeEl(after) === writeEl(before)) return x;
@@ -27,6 +37,15 @@ export function withSet(para: Para, set: LookSet): Para | null {
       raw: null,
     };
   });
+  // The paragraph's end states the size of a line typed after its last word: a stated one takes the set.
+  let end = para.end;
+  if (end !== null && Object.keys(set.run).length > 0) {
+    const now = setRun(end, set.run, pfx);
+    if (writeEl(now) !== writeEl(end)) {
+      changed = true;
+      end = now;
+    }
+  }
   let pPr = para.pPr;
   if (Object.keys(set.para).length > 0) {
     const before = pPr ?? newEl(`${pfx}pPr`);
@@ -36,7 +55,7 @@ export function withSet(para: Para, set: LookSet): Para | null {
       pPr = after.attrs.length === 0 && after.kids.length === 0 && para.pPr === null ? null : after;
     }
   }
-  return changed ? { ...para, items, pPr } : null;
+  return changed ? { ...para, items, pPr, end } : null;
 }
 
 /** The unit that stands for a body's paragraph: its own anchor, or its piece's, cell's or notes'. */

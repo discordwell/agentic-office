@@ -33,7 +33,16 @@ export type Item =
       readonly raw: string;
       readonly index: number | null;
       readonly what: "break" | "field" | "math" | "alternate";
+      /** A break's or field's a:rPr, which a look set on its paragraph writes as it writes the runs'. */
+      readonly props?: AtomProps;
     };
+
+/** An atom's a:rPr and its source text on either side, an empty element opened so an a:rPr can go first in it. */
+export interface AtomProps {
+  readonly rPr: El | null;
+  readonly before: string;
+  readonly after: string;
+}
 
 export interface Para {
   /** The DrawingML prefix with its colon, "a:", or "" when the part binds DrawingML as the default namespace. */
@@ -100,6 +109,26 @@ function rPrOf(t: XmlTokens, r: number): El | null {
   return p === undefined ? null : readEl(t, p);
 }
 
+/** The a:rPr of the a:br or a:fld at token i, which comes first among its children. */
+function propsOf(t: XmlTokens, i: number): AtomProps {
+  const all = elementRange(t, i);
+  const p = childElements(t, i).find(
+    (c) => localName(tagName(t, c)) === "rPr" && namespaceOf(t, c) === A,
+  );
+  if (p !== undefined) {
+    const r = elementRange(t, p);
+    return {
+      rPr: readEl(t, p),
+      before: t.source.slice(all.from, r.from),
+      after: t.source.slice(r.to, all.to),
+    };
+  }
+  const open = t.source.slice(t.start[i], t.start[i + 1]);
+  if (t.kind[i] === TOKEN.empty)
+    return { rPr: null, before: `${open.slice(0, -2).trimEnd()}>`, after: `</${tagName(t, i)}>` };
+  return { rPr: null, before: open, after: t.source.slice(t.start[i + 1], all.to) };
+}
+
 /** A run, break, field or equation as an item, with how many model runs it stands for; null for another child. */
 function itemOf(t: XmlTokens, c: number, index: number): { item: Item; runs: number } | null {
   const name = localName(tagName(t, c));
@@ -108,7 +137,10 @@ function itemOf(t: XmlTokens, c: number, index: number): { item: Item; runs: num
   if (ns === A && name === "r")
     return { item: { kind: "run", rPr: rPrOf(t, c), text: textOfRun(t, c), raw, index }, runs: 1 };
   if (ns === A && name === "br")
-    return { item: { kind: "atom", what: "break", text: "↵", raw, index }, runs: 1 };
+    return {
+      item: { kind: "atom", what: "break", text: "↵", raw, index, props: propsOf(t, c) },
+      runs: 1,
+    };
   if (ns === A && name === "fld")
     return {
       item: {
@@ -117,6 +149,7 @@ function itemOf(t: XmlTokens, c: number, index: number): { item: Item; runs: num
         text: fieldAtom(attribute(t, c, "type") ?? ""),
         raw,
         index,
+        props: propsOf(t, c),
       },
       runs: 1,
     };
