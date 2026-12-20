@@ -37,10 +37,11 @@ const keyOf = (p: Parsed): string | null =>
  * Files kept whole: every changed one when the save wrote nothing and refused something (laying the folder out again
  * would drop a new sheet's file); else a new sheet's file whose sheet was not made, and book.md when none of its lines
  * was written. A save whose every line asked for what the file holds keeps nothing: the folder is laid out again, and
- * nothing is left to fix.
+ * nothing is left to fix. The file of a sheet the save deleted is no new sheet's: the folder has no file for it.
  */
 function keptWhole(
   p: Paths,
+  before: WorkbookLayout,
   after: WorkbookLayout,
   changed: readonly string[],
   problems: readonly Problem[],
@@ -57,7 +58,7 @@ function keptWhole(
   for (const path of changed) {
     const text = nowText(p, path);
     if (text === null) continue;
-    const orphan = path.startsWith("sheets/") && !after.files.has(path);
+    const orphan = path.startsWith("sheets/") && !after.files.has(path) && !before.files.has(path);
     if ((wrote.length === 0 && failed) || orphan || (path === "book.md" && bookFailed))
       out.set(path, text);
   }
@@ -72,7 +73,7 @@ export function keptLines(
   problems: readonly Problem[],
   sent: Sent,
 ): Map<string, string> {
-  const whole = keptWhole(p, after, changed, problems, sent);
+  const whole = keptWhole(p, before, after, changed, problems, sent);
   if (sent.applied.length === 0) return whole;
   const lines = new Map<string, Set<number>>();
   const note = (file: string, line: number | null): void => {
