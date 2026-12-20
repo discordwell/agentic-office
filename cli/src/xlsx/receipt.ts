@@ -34,6 +34,7 @@ import { UNSOURCED } from "../dates-said.ts";
 import { chartsCut } from "./charts-cut.ts";
 import { chartsOver } from "./charts-over.ts";
 import { unsourcedLines } from "./dates.ts";
+import { frozenTall } from "./frozen-tall.ts";
 import { notWritten, sameLines, writtenLines } from "./lines-written.ts";
 import type { Sent } from "./send.ts";
 
@@ -285,6 +286,10 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
       [
         ...notesKept(x),
         ...sameLines(x.sent.same),
+        ...frozenTall(
+          x.sent.applied.flatMap((a) => a.edits),
+          x.after,
+        ),
         ...x.sent.said,
         ...offListLines(
           x.after,
