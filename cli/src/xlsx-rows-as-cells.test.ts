@@ -1,6 +1,6 @@
 // A sheet laid out as row lines and written back as cell lines keeps its rows: the cell lines are the rows' new form,
-// so only what they change is written and no row is deleted. A row whose line is gone with no line for its cells is
-// still deleted. Each result is read from the saved file.
+// so only what they change is written and no row is deleted. A row of such a block that no line names is emptied and
+// kept, as the cell lines give each cell the address it ends at. Each result is read from the saved file.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -137,10 +137,20 @@ describe("a sheet of row lines written back as cell lines", () => {
     expect(receipt).toContain("write `A5:` with nothing after the colon");
   });
 
-  it("still deletes a row whose line is gone with no line for its cells", async () => {
+  it("empties and keeps a row of such a block whose line is gone with no line for its cells", async () => {
     const [, receipt, file] = await written(cellLines(7, 5, false));
-    expect(receipt).toContain("row 12 deleted");
+    expect(receipt).not.toContain("row 12 deleted");
+    expect(receipt).toContain("row 12 is emptied, not deleted");
+    expect(receipt).toContain("write `delete rows 12`");
     const cells = saved(file);
-    expect([cells.A11, cells.A12, cells.A13, cells.A5]).toEqual(["Middle", undefined, "Counted at dusk.", "Sloe"]);
+    expect([cells.A11, cells.A12 ?? "", cells.B12 ?? "", cells.C12 ?? "", cells.A13, cells.A14, cells.A5]).toEqual([
+      "Middle",
+      "",
+      "",
+      "",
+      undefined,
+      "Counted at dusk.",
+      "Sloe",
+    ]);
   });
 });
