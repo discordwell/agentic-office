@@ -3,8 +3,9 @@
 // name its cells was written again as cell lines, as a script that writes a sheet cell by cell leaves it: those lines
 // are the row's new form, so the row stays and a save never both writes a cell and deletes its row. A block written
 // back so, its heading gone too, is written whole by its cell lines at the addresses they give: a row of it they leave
-// out is emptied and stays, since deleting it would move every line under it a row up.
-import { formatA1, parseA1, type Area } from "@agentic-office/types";
+// out is emptied and stays, since deleting it would move every line under it a row up. A sheet written back whole so
+// (whole.ts) empties each cell no line names, and deletes no row.
+import { formatA1, type Area } from "@agentic-office/types";
 import { blockOf } from "./blocks.ts";
 import { arrowHolds, coverOf, emptied, narrowed, within, type Ctx } from "./diff-ctx.ts";
 import { expectOf } from "./edits.ts";
@@ -12,6 +13,7 @@ import { ownInRow } from "./own-values.ts";
 import { inRowLine } from "./row-below.ts";
 import { cellKey, type Placed } from "./sheet.ts";
 import { unescaped } from "./text.ts";
+import { namedRows, writtenWhole } from "./whole.ts";
 
 type Row = Extract<Placed, { readonly kind: "row" }>;
 
@@ -19,20 +21,32 @@ type Row = Extract<Placed, { readonly kind: "row" }>;
 const lineText = (e: Placed): string =>
   e.kind === "row" ? e.cells.join(" | ") : e.kind === "range" ? e.formula : e.text;
 
-/** The rows the file's cell lines name a cell of. */
-const namedRows = (c: Ctx): Set<number> =>
-  new Set(
-    [...c.named.keys()].flatMap((k) => {
-      const p = parseA1(k);
-      return p.ok ? [p.range.top] : [];
-    }),
-  );
-
 /** A row's cells that show a value of their own: not empty, no `→`, by address. */
 const ownCells = (e: Row): [string, string][] =>
   e.cells.flatMap((t, k): [string, string][] =>
     t.trim() === "" || t.trimStart().startsWith("→") ? [] : [[cellKey(e.row, e.left + k), t]],
   );
+
+/** A row's cells that no line names or covers, with their text in its line. */
+const unnamedCells = (c: Ctx, e: Row): [string, string][] =>
+  e.cells.flatMap((t, k): [string, string][] => {
+    const at = cellKey(e.row, e.left + k);
+    return t.trim() === "" || c.named.has(at) || coverOf(c, at) !== undefined ? [] : [[at, t]];
+  });
+
+/** Each cell of the row that no line names or covers, emptied. */
+function emptiedCells(c: Ctx, e: Row): void {
+  for (const [at, text] of unnamedCells(c, e))
+    c.edits.push({
+      kind: "set",
+      sheet: c.sheet,
+      at,
+      value: null,
+      expect: text.trimStart().startsWith("→") ? arrowHolds(c.base, at) : expectOf(text),
+      departure: true,
+      from: { file: c.path, lines: [e.line], before: text, after: "", gone: true },
+    });
+}
 
 /**
  * A row written as cell lines: a cell of it that no line names or covers keeps what it holds, and the receipt says so
@@ -63,20 +77,7 @@ function leftOut(c: Ctx, e: Row, named: ReadonlySet<number>): boolean {
 function emptiedRows(c: Ctx, run: readonly Row[]): void {
   const [first, last] = [run[0], run.at(-1)];
   if (first === undefined || last === undefined) return;
-  for (const e of run)
-    for (const [k, text] of e.cells.entries()) {
-      const at = cellKey(e.row, e.left + k);
-      if (text.trim() === "" || coverOf(c, at) !== undefined) continue;
-      c.edits.push({
-        kind: "set",
-        sheet: c.sheet,
-        at,
-        value: null,
-        expect: text.trimStart().startsWith("→") ? arrowHolds(c.base, at) : expectOf(text),
-        departure: true,
-        from: { file: c.path, lines: [e.line], before: text, after: "", gone: true },
-      });
-    }
+  for (const e of run) emptiedCells(c, e);
   const b = blockOf(c.base.blocks, first.row);
   const block = b === undefined ? "their block" : `the block ${formatA1(b, null)}`;
   const rows = first === last ? `${first.row}` : `${first.row} to ${last.row}`;
@@ -154,9 +155,11 @@ export function removed(c: Ctx): void {
   const unnamed = gone.filter(
     (e): e is Row => e.kind === "row" && !named.has(e.row) && !byLine.has(e.row),
   );
+  const whole = writtenWhole(c);
   const kept = unnamed.filter((e) => leftOut(c, e, named));
   const rows = unnamed.filter((e) => !kept.includes(e));
   const cleared = new Set([...unnamed.map((e) => e.row), ...byLine]);
+  const columns: Extract<Placed, { kind: "range" }>[] = [];
   for (const e of gone) {
     const from = { file: c.path, lines: [e.line], before: lineText(e), after: "", gone: true } as const;
     // A cell line written again as a cell of its row's line is that line's, which reads it against the cell line.
@@ -184,10 +187,12 @@ export function removed(c: Ctx): void {
         expect: unescaped(e.text),
         from,
       });
-    else if (e.kind === "row" && named.has(e.row)) rewritten(c, e);
-    else if (e.kind === "range") columnKept(c, e, cleared);
+    else if (e.kind === "row" && named.has(e.row)) (whole ? emptiedCells : rewritten)(c, e);
+    else if (e.kind === "range") columns.push(e);
   }
   for (const run of runsOf(kept)) emptiedRows(c, run);
+  // Last, as the lines above may empty a column's cells.
+  for (const e of columns) columnKept(c, e, cleared);
   for (const run of runsOf(rows))
     c.edits.push({
       kind: "delete",

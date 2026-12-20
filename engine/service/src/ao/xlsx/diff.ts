@@ -30,6 +30,7 @@ import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
 import { blockAbove, lineLeft, looksFromAbove } from "./row-below.ts";
 import { removed } from "./removed.ts";
 import { renumberedBack } from "./renumbered.ts";
+import { wordsTaken, writtenWhole } from "./whole.ts";
 import { cellKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
 import { numberIn, typed, unescaped, writtenPart } from "./text.ts";
 
@@ -392,6 +393,7 @@ export function sheetEdits(
   flush();
   laterLines(c);
   removed(c);
+  wordsTaken(c, writtenWhole(c));
   inDeletedLines(c);
   return { edits: c.edits, problems: c.problems, notes: c.notes };
 }
