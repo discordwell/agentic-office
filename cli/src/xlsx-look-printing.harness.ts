@@ -1,10 +1,18 @@
 // ao look on a workbook draws the pages that print and no others: --sheet that sheet's alone, and a whole book its
 // visible sheets', as many as LibreOffice draws of a book that holds that sheet alone. Another sheet's print area,
-// which LibreOffice draws even with its sheet hidden, is not drawn. It runs the real soffice, SOFFICE or the one on
-// the PATH.
+// which LibreOffice draws even with its sheet hidden, is not drawn, nor is the first sheet of a book that names no
+// active sheet, which LibreOffice shows though it is hidden. It runs the real soffice, SOFFICE or the one on the PATH.
 import { afterEach, describe, expect, it } from "vitest";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { sofficeOf } from "@agentic-office/host/soffice";
+import {
+  DEFAULT_LIMITS,
+  openPackage,
+  partXml,
+  replaceParts,
+  savePackage,
+} from "@agentic-office/service/core";
+import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
@@ -26,6 +34,23 @@ function book(name: string, other: XSheet["state"] | null): string {
   const names =
     other === null ? [] : [{ name: "_xlnm.Print_Area", formula: "Offcuts!$A$1:$C$30", local: 1 }];
   return written(name, writeXlsx({ title: "Cuttings", sheets, names, date1904: false }));
+}
+
+/** Sheet Scions alone; with `first`, after Offcuts, its workbook part with no bookViews, as some writers leave it. */
+function scions(name: string, first: boolean): string {
+  const sheets = [...(first ? [sheet("Offcuts", 40)] : []), sheet("Scions", 90)];
+  const bytes = writeXlsx({ title: "Grafts", sheets, names: [], date1904: false });
+  if (!first) return written(name, bytes);
+  const o = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
+  if (!o.ok) throw new Error(o.refusal.reason);
+  const part = "/xl/workbook.xml" as PartName;
+  const x = partXml(o.doc, part);
+  if (x === undefined || !x.ok) throw new Error("no workbook part");
+  const text = x.xml.text.replace(/<bookViews>.*?<\/bookViews>/u, "");
+  if (text === x.xml.text) throw new Error("the workbook part had no bookViews");
+  const r = replaceParts(o.doc, [{ part, text }]);
+  if (!r.ok) throw new Error(r.refusal.reason);
+  return written(name, savePackage(r.doc));
 }
 
 /** The look's page count and the first word of each page it drew. */
@@ -57,4 +82,11 @@ describe("ao look on a book whose other sheet has a print area", () => {
       expect(drawn).toEqual(alone);
     },
   );
+
+  it("--sheet on a book that names no active sheet draws that sheet's pages alone, none of the first sheet", async () => {
+    const alone = await look([scions("Scions.xlsx", false)]);
+    const drawn = await look([scions("Grafts.xlsx", true), "--sheet", "Scions"]);
+    expect(alone.pages).toBeGreaterThan(0);
+    expect(drawn).toEqual(alone);
+  });
 });

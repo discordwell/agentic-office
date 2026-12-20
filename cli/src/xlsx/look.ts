@@ -80,8 +80,15 @@ function printingOnly(
       if (k === index) splices.push(set(el, "state", "visible"));
       else if (attr(el, "state")?.raw !== "veryHidden") splices.push(set(el, "state", "hidden"));
     });
-    for (const view of kids(kids(t.root, "bookViews")[0] ?? -1, "workbookView"))
+    const views = kids(t.root, "bookViews")[0];
+    for (const view of views === undefined ? [] : kids(views, "workbookView"))
       splices.push(set(view, "activeTab", String(index)), set(view, "firstSheet", String(index)));
+    // With no view, the first sheet is the active one, which LibreOffice shows and draws though it is hidden.
+    if (views === undefined) {
+      const at = t.start[sheets] ?? 0;
+      const view = `<bookViews><workbookView activeTab="${index}" firstSheet="${index}"/></bookViews>`;
+      splices.push({ from: at, to: at, text: view });
+    }
   }
   const names = kids(t.root, "definedNames")[0];
   const areas = (names === undefined ? [] : kids(names, "definedName")).filter(
