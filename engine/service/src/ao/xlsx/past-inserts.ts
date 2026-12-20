@@ -3,14 +3,17 @@
 // the rows the save inserts among those rows, onto rows that are empty or hold another formula, a total, names the
 // rows after the insert: `C6:C8` written `C6:C9` beside a row inserted after 8 means the three rows and the new one,
 // never the total laid out as row 9. It is read so, and the receipt says so: the rows as laid out keep the line's
-// formula, the new rows take it, and the cells it would name as laid out keep what they hold.
-import { formatA1, type Area } from "@agentic-office/types";
+// formula, the new rows take it, and the cells it would name as laid out keep what they hold. Onto a row the save
+// types there as laid out, in a column the formula reads and with the line's columns left empty, the line is read as
+// the folder numbers it: that row takes it.
+import { columnNumber, formatA1, type Area } from "@agentic-office/types";
 import { arrowHolds, movedTo, rowCellText, same, type Ctx } from "./diff-ctx.ts";
 import type { SheetEdit } from "./edits.ts";
 import { shifted } from "./either-way.ts";
 import type { NewLines } from "./new-lines.ts";
 import type { Parsed } from "./parse.ts";
-import { cellKey } from "./sheet.ts";
+import { lineLeft } from "./row-below.ts";
+import { cellKey, rowKey } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
 
 type Range = Extract<Parsed, { kind: "range" }>;
@@ -66,6 +69,33 @@ function shownAt(c: Ctx, row: number, col: number): string {
   return arrowHolds(c.base, cellKey(row, col)) ?? t ?? "";
 }
 
+/**
+ * The columns the file types a value in on row `row` as laid out, on its row line or cell lines; none when the layout
+ * shows the row.
+ */
+function typedAnew(c: Ctx, row: number): Set<number> {
+  const out = new Set<number>();
+  if (c.base.entries.has(rowKey(row))) return out;
+  const left = lineLeft(c, row);
+  for (const [k, t] of (c.rows.get(row) ?? []).entries()) if (typedCell(t)) out.add(left + k);
+  for (const [key, n] of c.named) {
+    const at = /^([A-Z]+)(\d+)$/u.exec(key);
+    if (at?.[1] !== undefined && Number(at[2]) === row && !c.base.entries.has(key) && typedCell(n.text))
+      out.add(columnNumber(at[1]));
+  }
+  return out;
+}
+
+/** The columns a range line's formula reads on its first row, `row`: B for `=B2*2.5` written on C2:C5. */
+function readsOnRow(formula: string, row: number): Set<number> {
+  const refs = formula
+    .replace(/"[^"]*"/gu, "")
+    .matchAll(/(?<![A-Za-z_$.!\d])\$?([A-Z]{1,3})(\d+)(?![\d(A-Za-z_])/gu);
+  return new Set(
+    [...refs].flatMap((m) => (m[1] !== undefined && Number(m[2]) === row ? [columnNumber(m[1])] : [])),
+  );
+}
+
 /** The layout's range line `p` writes again with a later end, the one insert among its rows, and the rows past it. */
 interface Past {
   readonly was: Area;
@@ -75,7 +105,8 @@ interface Past {
 /**
  * The range line `p` read in the numbers after an insert: the layout's range line of its columns from its first row,
  * and the one insert among those rows, when the line ends past that one by exactly the rows it inserts, onto cells
- * that are empty or hold a formula of their own other than the line's; else null.
+ * that are empty or hold a formula of their own other than the line's, and onto no row the file types for the formula
+ * to read; else null.
  */
 export function pastInserts(c: Ctx, p: Range): Past | null {
   const a = p.area;
@@ -91,7 +122,15 @@ export function pastInserts(c: Ctx, p: Range): Past | null {
   const [ins] = among;
   if (among.length !== 1 || ins === undefined || was.area.bottom + ins.count !== a.bottom)
     return null;
+  // A row the file types anew there, in a column the formula reads, leaving the line's columns to it, is the row the
+  // line grows onto in the numbers the folder shows, as the guide has it written: the line is read as laid out.
   const formula = writtenPart(p.text);
+  const reads = readsOnRow(formula, a.top);
+  for (let row = was.area.bottom + 1; row <= a.bottom; row++) {
+    const cols = [...typedAnew(c, row)];
+    if (cols.some((col) => reads.has(col)) && cols.every((col) => col < a.left || col > a.right))
+      return null;
+  }
   for (let row = was.area.bottom + 1; row <= a.bottom; row++)
     for (let col = a.left; col <= a.right; col++) {
       const t = writtenPart(shownAt(c, row, col));

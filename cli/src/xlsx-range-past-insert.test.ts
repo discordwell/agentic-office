@@ -1,7 +1,8 @@
 // A range line written again with its end moved down by exactly the rows the same save inserts among its rows, onto
 // rows that hold nothing or a total, names the rows after the insert: its formula, or a look line's look, reaches the
 // rows as laid out and the new ones, never the total row or the empty rows below the table, and the receipt says it
-// was read so. Each result is read from the saved file.
+// was read so. Onto a row the same save types under the table, in a column its formula reads and leaving its own column
+// empty, it is read as the folder numbers it, so that row takes the formula. Each result is read from the saved file.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -129,6 +130,44 @@ describe("a range line whose end moves down by the rows the same save inserts", 
       " [General]",
       "Counted at dawn. [General]",
     ]);
+  });
+
+  it("reaches a row typed under the table in the folder's numbers, as the guide writes it", async () => {
+    const file = await book(TABLE);
+    edited(file, "sheet", [
+      [/(\n3 \| Carp[^\n]*\n)/u, "$1+ | Bream | 5\n"],
+      [/(\n5 \| Ling[^\n]*\n)/u, "$16 | Ruffe | 6\n"],
+      ["C2:C5: =B2*2", "C2:C6: =B2*2"],
+    ]);
+    const [exit, receipt] = await save(file);
+    expect(exit).toBe(0);
+    expect(saved(file, ["C4", "C6", "C7", "C8", "A8"])).toEqual([
+      "=B4*2 → 10 [General]",
+      "=B6*2 → 8 [General]",
+      "=B7*2 → 12 [General]",
+      " [General]",
+      "Counted at dawn. [General]",
+    ]);
+    expect(receipt).not.toContain("read as the rows after the insert");
+    expect(receipt).not.toContain("Left empty");
+  });
+
+  it("reads the rows after the insert when the row typed under the table holds only words the formula does not read", async () => {
+    const file = await book(TABLE);
+    edited(file, "sheet", [
+      [/(\n3 \| Carp[^\n]*\n)/u, "$1+ | Bream | 5\n"],
+      [/(\n5 \| Ling[^\n]*\n)/u, "$16 | Tallied at dusk.\n"],
+      ["C2:C5: =B2*2", "C2:C6: =B2*2"],
+    ]);
+    const [exit, receipt] = await save(file);
+    expect(exit).toBe(0);
+    expect(saved(file, ["C4", "C6", "A7", "C7"])).toEqual([
+      "=B4*2 → 10 [General]",
+      "=B6*2 → 8 [General]",
+      "Tallied at dusk. [General]",
+      " [General]",
+    ]);
+    expect(receipt).toContain("C2:C6 is read as the rows after the insert");
   });
 
   it("as a look line gives its look to the new rows and not to the empty rows under the table", async () => {
