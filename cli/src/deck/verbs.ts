@@ -252,7 +252,7 @@ async function saved(
     const { sent, failed, notSaved, unconfirmed: said } = read.turned;
     const touched = read.putBack ? new Set<string>() : touchedOf(sent, diff.deleted, base);
     const done = withMadeHeights(read.done, layout);
-    const kept = keptFiles(
+    const { files: kept, moved } = keptFiles(
       agent,
       base,
       layout,
@@ -271,7 +271,12 @@ async function saved(
         ? layCopies(p, mine, base, layout, sent.made)
         : NO_COPIES;
     const unconfirmed = read.putBack ? [] : said;
-    const receipt = told(p, base, layout, diff, {
+    // A refusal names a new slide's file by the name the layout gave it (keptFiles).
+    const problems = diff.problems.map((q) => {
+      const to = moved.get(q.at.file);
+      return to === undefined ? q : { ...q, at: { ...q.at, file: to } };
+    });
+    const receipt = told(p, base, layout, { ...diff, problems }, {
       sent: done,
       failed,
       unconfirmed,

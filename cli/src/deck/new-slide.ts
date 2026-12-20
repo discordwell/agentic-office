@@ -187,11 +187,13 @@ function linesOf(
   return out;
 }
 
+/** `where`: after which slide the add puts it, as the receipt says it (diff-deck.ts). */
 export function newSlide(
   file: string,
   written: SlideDoc,
   base: Placing,
   problems: Problem[],
+  where = "",
 ): NewSlide {
   const doc = misplaced(file, null, written, problems);
   const { layouts } = base;
@@ -217,7 +219,7 @@ export function newSlide(
   const named = title === null ? "" : `: ${q(title)}`;
   const add = change(
     at,
-    `slide added from layout "${layout}"${named}${foreignSaid(unanchored)}`,
+    `slide added from layout "${layout}"${named}${where}${foreignSaid(unanchored)}`,
     "deck.slides",
     { add: layout, fill, ...(notes === "" ? {} : { notes }) },
     [],

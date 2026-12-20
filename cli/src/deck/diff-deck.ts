@@ -2,7 +2,7 @@
 // deleted, moved, hidden or put in another section, and new slide files (new-slide.ts). The files' name order is the
 // deck's order; each file's head line names its slide.
 import { allPieces, parseSlide, withoutRepeats, type SlideDoc } from "@agentic-office/service/ao/deck";
-import { change, type Change, type Problem } from "./change.ts";
+import { change, q, type Change, type Problem } from "./change.ts";
 import { keptInOrder } from "./diff-paras.ts";
 import { cellsOf, cellsUnder } from "./diff-table.ts";
 import { footerSet, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
@@ -256,7 +256,19 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     const layout = x.doc.head?.layout ?? "";
     const gets = newSlideGets(order, i, layout, base, footer !== null);
     order[i] = { layout, shows: gets, added: true };
-    const made = newSlide(x.file, x.doc, { ...base, gets }, problems);
+    // A slide put among others is placed by its file's name alone: the receipt says after which slide it went.
+    const before = prev?.slide === null ? added.get(prev.file) : undefined;
+    const where =
+      now[i + 1] === undefined
+        ? ""
+        : prev === undefined
+          ? ", at the start"
+          : prev.slide !== null
+            ? `, after {${prev.slide.anchor}} ${q(titleOf(prev.slide))}`
+            : before === undefined
+              ? ""
+              : `, after the new slide ${q(before)}`;
+    const made = newSlide(x.file, x.doc, { ...base, gets }, problems, where);
     // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add.
     const onIt = [
       ...anchorsUnder(x.doc.pieces),

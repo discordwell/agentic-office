@@ -297,20 +297,54 @@ const keepsLine = (c: Change): boolean =>
   c.tool !== "doc.delete" &&
   !["delete", "deleteRow", "deleteColumn", "remove"].some((k) => k in c.op);
 
-/** The agent's files a save keeps lines of, laid onto the new layout's file of the same slide. */
+/**
+ * A new slide's file the save kept but made no slide of, named again when the save numbered the slides' files again:
+ * the number of the file of the slide it followed, then the rest of its own name, so it still sorts right after that
+ * slide. A name that would not sort there, or that a file of the layout has, is left as it was.
+ */
+function inPlace(
+  file: string,
+  now: ReadonlyMap<string, string>,
+  laidOf: (f: string) => string | undefined,
+  layout: Layout,
+): string {
+  const mine = [...now.keys()].filter((f) => f.startsWith("slides/")).sort();
+  const prev = mine
+    .slice(0, mine.indexOf(file))
+    .reverse()
+    .map(laidOf)
+    .find((f) => f !== undefined);
+  if (prev === undefined) return file;
+  const laid = [...layout.files.keys()].filter((f) => f.startsWith("slides/")).sort();
+  const next = laid[laid.indexOf(prev) + 1];
+  const fits = (f: string): boolean =>
+    f > prev && (next === undefined || f < next) && !laid.includes(f);
+  if (fits(file)) return file;
+  const rest = /^slides\/\d*(.*)$/u.exec(file)?.[1] ?? "";
+  const name = `slides/${/^slides\/(\d*)/u.exec(prev)?.[1] ?? ""}${/^[a-z]/iu.test(rest) ? "" : "a"}${rest}`;
+  return fits(name) ? name : file;
+}
+
+/**
+ * The agent's files a save keeps lines of, laid onto the new layout's file of the same slide; `moved`, a new slide's
+ * file named again (inPlace), by the name the agent gave it.
+ */
 export function keptFiles(
   now: ReadonlyMap<string, string>,
   base: DeckBase,
   layout: Layout,
   sent: Sent,
   problemAts: readonly Change["at"][],
-): Map<string, string> {
+): { files: Map<string, string>; moved: Map<string, string> } {
   const ats = [
     ...sent.refused.filter((r) => keepsLine(r.change)).map((r) => r.change.at),
     ...problemAts,
   ];
   const out = new Map<string, string>();
+  const moved = new Map<string, string>();
   const fileOfSlide = new Map(layout.base.slides.map((s) => [s.anchor, s.file] as const));
+  const laidOf = (f: string): string | undefined =>
+    fileOfSlide.get(sent.made.get(f) ?? /^#\s*\{([a-z0-9]+)\}/u.exec(now.get(f) ?? "")?.[1] ?? "");
   const places = new Set(Object.values(base.layouts).flat());
   for (const [file, lines] of keptLinesOf(ats)) {
     const mine = now.get(file);
@@ -328,8 +362,11 @@ export function keptFiles(
     const anchor = was ?? made ?? /^#\s*\{([a-z0-9]+)\}/u.exec(mine)?.[1];
     const to = anchor === undefined ? undefined : fileOfSlide.get(anchor);
     const fresh = out.get(to ?? "") ?? layout.files.get(to ?? "")?.text ?? "";
-    if (to === undefined) out.set(file, mine);
-    else
+    if (to === undefined) {
+      const name = base.files[file] === undefined ? inPlace(file, now, laidOf, layout) : file;
+      if (name !== file) moved.set(file, name);
+      out.set(name, mine);
+    } else
       out.set(
         to,
         withKept(
@@ -342,5 +379,5 @@ export function keptFiles(
         ),
       );
   }
-  return out;
+  return { files: out, moved };
 }
