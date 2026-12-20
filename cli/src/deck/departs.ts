@@ -29,7 +29,7 @@ import {
 import { backsOf, changedBy } from "./backs.ts";
 import { ontoNothing } from "./onto-nothing.ts";
 import { emptyBands } from "./bands.ts";
-import { colorFacts, type BehindCtx } from "./behind.ts";
+import { colorFacts, nameOf, type BehindCtx } from "./behind.ts";
 import { drawnFacts, slideFit } from "./drawn.ts";
 import { loneOf, type Before } from "./lone-words.ts";
 import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
@@ -116,9 +116,6 @@ const hasWords = (p: PieceModel): boolean =>
   p.text?.paragraphs.some((x) => x.runs.some((r) => r.kind === "text" && r.text.trim() !== "")) ===
   true;
 
-/** The theme colours a line may name, as a save reads them (diff-colours.ts). */
-const NAMED = /^(?:dk1|lt1|dk2|lt2|tx1|tx2|bg1|bg2|accent[1-6])$/u;
-
 /**
  * A shape with no words and a solid fill: `fill accent1` where it is a theme colour as is, which follows the theme,
  * else `fill RRGGBB` as drawn; a save sets either when it changes.
@@ -127,8 +124,7 @@ function fillFact(p: PieceModel, ctx: ColorContext | null): string[] {
   if (ctx === null || (p.kind !== "shape" && p.kind !== "text") || hasWords(p)) return [];
   const fill = p.fill === "inherited" ? (p.style?.fill ?? null) : p.fill;
   if (fill === null || typeof fill === "string") return [];
-  const named = "slot" in fill && fill.mods.length === 0 && NAMED.test(fill.slot);
-  return [`fill ${named ? fill.slot : drawColor(fill, ctx).rgb}`];
+  return [`fill ${nameOf(fill) ?? drawColor(fill, ctx).rgb}`];
 }
 
 /** The view's pieces paired with the model's, by their shape id in order. */

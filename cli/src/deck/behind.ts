@@ -3,7 +3,7 @@
 // drawing there, else the slide's, layout's or master's background. A PNG or JPEG picture is read as its mean colour
 // under the words and said to be a sample; any other picture or a gradient is named, its colour not read. So a
 // contrast check needs neither the slide's XML nor a sample of its drawing.
-import type { OpenDocument } from "@agentic-office/contracts";
+import type { ColorValue, OpenDocument } from "@agentic-office/contracts";
 import type { Box, Emu, PartName } from "@agentic-office/types";
 import { relationshipsOf } from "@agentic-office/service/core";
 import { colorIn } from "@agentic-office/service/ao/deck";
@@ -91,7 +91,9 @@ function paintOf(
   if (fill === null || fill === "none") return null;
   if (fill === "picture" || fill === "gradient" || fill === "pattern")
     return { rgb: null, from: `${whose} ${fill === "picture" ? "picture fill" : fill}` };
-  return { rgb: drawColor(fill, colors).rgb, from: null };
+  // The piece's own fill set by a theme colour's name reads as that name, as a save writes it.
+  const named = whose === "its own" && q.fill !== "inherited" ? nameOf(fill) : null;
+  return { rgb: named ?? drawColor(fill, colors).rgb, from: null };
 }
 
 /** A picture by what draws it; a slide line's own facts name "the master's picture" for the ink its words are near. */
@@ -170,7 +172,17 @@ function behind(
   return WHITE;
 }
 
-/** The colours a text piece's words are drawn in, the most used first, at most two. */
+/** The theme colours a line may name, as a save reads them (diff-colours.ts). */
+const NAMED = /^(?:dk1|lt1|dk2|lt2|tx1|tx2|bg1|bg2|accent[1-6])$/u;
+
+/** A colour a piece or run sets for itself that is a theme colour as is, by its name, which follows the theme. */
+export const nameOf = (c: ColorValue | null | undefined): string | null =>
+  c != null && "slot" in c && c.mods.length === 0 && NAMED.test(c.slot) ? c.slot : null;
+
+/**
+ * The colours a text piece's words are drawn in, the most used first, at most two: a theme colour a run sets for
+ * itself by its name, as a save writes `words lt1 on …`, else as drawn.
+ */
 function wordColors(
   deck: DeckModel,
   s: SlideModel,
@@ -182,7 +194,8 @@ function wordColors(
     para.runs.forEach((r, j) => {
       if (r.kind !== "text" || r.text.trim() === "") return;
       try {
-        const rgb = effectiveRun(deck, s, { piece: path }, n, j).color.rgb;
+        const rgb =
+          nameOf(r.props.color) ?? effectiveRun(deck, s, { piece: path }, n, j).color.rgb;
         counts.set(rgb, (counts.get(rgb) ?? 0) + r.text.length);
       } catch {
         // A run the chain cannot reach is left out: its colour is not known here.
