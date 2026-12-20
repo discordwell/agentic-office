@@ -31,6 +31,7 @@ import type { CallId } from "@agentic-office/types";
 import { aoHost } from "@agentic-office/host/host";
 import { contentsPass, showsContents } from "./contents.ts";
 import { shortLastPage } from "./last-page.ts";
+import { heldIn } from "./held-files.ts";
 import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { pageChangeSplits } from "./page-change.ts";
@@ -214,11 +215,6 @@ async function broughtUp(p: Paths, t: Turn, edits: readonly string[]): Promise<s
     ...lostLines(lost),
   ];
 }
-
-/** The files a partial save left a refused line in, which hold edits the next save takes. */
-const heldIn = (
-  problems: readonly { readonly at: { readonly file: string } | null }[],
-): Set<string> => new Set(problems.flatMap((x) => (x.at === null ? [] : [x.at.file])));
 
 /** The line that starts with an anchor, in the folder's files as they are now. */
 const lineOfAnchor =
@@ -477,7 +473,8 @@ async function saved(
   const changes = report.outcome === "refused" ? 0 : report.changes;
   const receipt = withCites(p.name, saidLines, changes, cited, kept);
   if (result.outcome === "refused") return said(1, receipt, ...readAgain(guide));
-  const held = result.outcome === "partial" ? heldIn(result.problems) : new Set<string>();
+  const held =
+    result.outcome === "partial" ? heldIn(result.problems, report, lineIn(t.base)) : new Set<string>();
   const lay = (since?: ReadonlyMap<string, string>) =>
     laidOutAgain(p, held, new Set(t.base.keys()), true, since);
   const { laid, line } =

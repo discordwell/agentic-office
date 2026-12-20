@@ -395,7 +395,8 @@ function heldLines(
 
 /**
  * The lines the agent took out that a held place kept in the document, by the file they were in (and the receipt
- * named none of them).
+ * named none of them): the folder leaves them out as the agent did (session/keep.ts, and the CLI keeps their files
+ * as the save left them), and the save that writes the held lines deletes them.
  */
 function keptDeletions(held: readonly Held[], wasOf: LineOfAnchor): string[] {
   const byFile = new Map<string, number>();
@@ -407,7 +408,7 @@ function keptDeletions(held: readonly Held[], wasOf: LineOfAnchor): string[] {
   if (byFile.size === 0) return [];
   const where = [...byFile].map(([file, n]) => `${plural(n, "line")} of ${file}`).join(", ");
   return [
-    `- not deleted, since they go with those lines, and back in your files: the ${where} you took out`,
+    `- not deleted yet, since they go with those lines: the ${where} you took out, left out of your files until the save that writes those lines deletes them`,
   ];
 }
 
