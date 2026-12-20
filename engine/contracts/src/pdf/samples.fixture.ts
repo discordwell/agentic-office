@@ -120,7 +120,15 @@ export function pdfReasons(rnd: Rnd): Table {
     quote_ambiguous: () => ({
       code: "quote_ambiguous",
       quote: "stormwater fee",
-      matches: [{ page: 3, block: a, occurrence: 1, context: "Ordinance 2026-31. Stormwater fee" }],
+      matches: [
+        {
+          page: 3,
+          block: a,
+          kind: "paragraph",
+          occurrence: 1,
+          context: "Ordinance 2026-31 on the stormwater fee",
+        },
+      ],
     }),
     not_a_note: () => ({ code: "not_a_note", note: a, kind: "link" }),
     foreign_note: () => ({

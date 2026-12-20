@@ -3,7 +3,7 @@ import { z } from "zod";
 import { CorrectedCallSchema, type Schema } from "@agentic-office/tools";
 import { AnchorIdSchema, opt } from "../schemas.ts";
 import { NoteKindSchema, SignatureKindSchema } from "./model-facts.ts";
-import { ChoiceOptionSchema, SigKeySchema } from "./model-values.ts";
+import { ChoiceOptionSchema, PdfBlockKindSchema, SigKeySchema } from "./model-values.ts";
 import type { PdfRefusal } from "./refusal.ts";
 import { OpFamilySchema, PermitRuleSchema } from "./rights.ts";
 
@@ -140,7 +140,13 @@ const TextRefusalSchemas = [
     code: z.literal("quote_ambiguous"),
     quote: z.string(),
     matches: z.array(
-      z.strictObject({ page, block: AnchorIdSchema, occurrence: page, context: z.string() }),
+      z.strictObject({
+        page,
+        block: AnchorIdSchema,
+        kind: PdfBlockKindSchema,
+        occurrence: page,
+        context: z.string(),
+      }),
     ),
   }),
   z.strictObject({ code: z.literal("not_a_note"), note: AnchorIdSchema, kind: NoteKindSchema }),

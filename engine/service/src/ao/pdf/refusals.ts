@@ -80,6 +80,15 @@ const readingOf = (c: { readonly input: Readonly<Record<string, unknown>> }): st
 
 const clip = (s: string): string => (s.length <= 60 ? s : `${s.slice(0, 59).trimEnd()}…`);
 const signer = (s: string | null): string => (s === null ? "an unnamed signer" : `"${s}"`);
+/** A place of a quote that is not running text, named so two of the same words are told apart. */
+const PLACE: Readonly<Record<string, string>> = {
+  header: ", the running head",
+  footer: ", the running foot",
+  heading: ", a heading",
+  page_number: ", the page number",
+  caption: ", a caption",
+  table: ", a table",
+};
 
 type NameOf = (anchor: string) => string;
 type Words = { readonly [K in RefusalReason["code"]]?: (r: Of<K>, nameOf: NameOf) => string };
@@ -125,7 +134,7 @@ const WORDS: Words = {
   quote_not_found: (r) =>
     `"${r.quote}" is not on ${r.page === null ? "any page" : `page ${r.page}`}${r.onPages.length === 0 ? "" : ` (it is on page ${r.onPages.join(", ")})`}: copy the words from the page's file in pages/`,
   quote_ambiguous: (r) =>
-    `"${r.quote}" is in ${r.matches.length} places: add #2 after the quote for the second, and so on (${r.matches.map((m) => `#${m.occurrence} page ${m.page}: "${clip(m.context)}"`).join("; ")})`,
+    `"${r.quote}" is in ${r.matches.length} places: add #2 after the quote for the second, and so on (${r.matches.map((m) => `#${m.occurrence} page ${m.page}${PLACE[m.kind] ?? ""}: "${clip(m.context)}"`).join("; ")})`,
   batch_overlap: () =>
     "it and another line set one value of the form: keep the one you mean, and set the other back",
   field_not_found: (r) =>

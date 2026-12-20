@@ -94,6 +94,8 @@ interface Hit {
   readonly top: number;
   /** The quoted words' box on each line they cross. */
   readonly words: readonly Rect[];
+  /** The words as found on the page. */
+  readonly quoted: string;
 }
 
 /**
@@ -217,6 +219,7 @@ function hitsOn(page: PageModel, quote: string): Hit[] {
           x: xOn(line, at - start),
           top: line.rect.top,
           words: wordsOn(page, run, i, at - start, want.length),
+          quoted: quote,
         });
     }
   }
@@ -230,6 +233,9 @@ function quoted(model: PdfModel, q: QuoteInput): Hit | RefusalReason {
   const pick = q.occurrence === undefined ? undefined : hits[q.occurrence - 1];
   if (pick !== undefined) return pick;
   if (hits.length === 1 && hits[0] !== undefined) return hits[0];
+  // pages/NN.md starts a heading with "# ", which is not the page's words: a quote copied with it is found without it.
+  const bare = q.text.replace(/^# +/u, "");
+  if (hits.length === 0 && bare !== q.text) return quoted(model, { ...q, text: bare });
   if (hits.length === 0)
     return { code: "quote_not_found", quote: q.text, page: n, closest: [], onPages: [] };
   return {
@@ -243,6 +249,7 @@ function quoted(model: PdfModel, q: QuoteInput): Hit | RefusalReason {
             {
               page: model.pages.indexOf(h.page) + 1,
               block: block.anchor,
+              kind: block.kind,
               occurrence: k + 1,
               context: h.page.lines[h.line]?.text ?? "",
             },
@@ -488,7 +495,7 @@ function added(
     x: hit.x,
     top: hit.top,
     words: hit.words,
-    quoted: item.at?.text ?? "",
+    quoted: hit.quoted,
     ...(item.after === true ? { after: true } : {}),
     ...(item.mark === undefined ? {} : { mark: item.mark }),
   };

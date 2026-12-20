@@ -4,7 +4,7 @@
 import type { CorrectedCall } from "@agentic-office/tools";
 import type { AnchorId, SigKey } from "@agentic-office/types";
 import type { NoteKind, SignatureKind } from "./model-facts.ts";
-import type { ChoiceOption } from "./model-values.ts";
+import type { ChoiceOption, PdfBlockKind } from "./model-values.ts";
 import type { OpFamily, PermitRule } from "./rights.ts";
 
 /** How the view names a field: its printed label under fb, its full name under plain, filled by the core. */
@@ -150,6 +150,8 @@ export type PdfRefusal =
       readonly matches: readonly {
         readonly page: number;
         readonly block: AnchorId;
+        /** What the block is: a running head ("header") and a heading can hold the same words. */
+        readonly kind: PdfBlockKind;
         readonly occurrence: number;
         readonly context: string;
       }[];
