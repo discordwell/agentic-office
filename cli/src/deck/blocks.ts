@@ -155,17 +155,36 @@ export function shapesOp(
   );
 }
 
-/** A new table's `text N pt` as deck.table's size, {} with none; null for a fact that is no size, named. */
-function sizeOf(c: BlockCtx, p: PieceNode, problems: Problem[]): { size?: number } | null {
+/**
+ * A new table's `widths … in` and `text N pt`, a new slide's placeholder table's among them, as deck.table's add takes
+ * them, {} with neither; null for widths that are not one a column or a fact that is no size, named.
+ */
+export function tableFacts(
+  file: string,
+  p: PieceNode,
+  problems: Problem[],
+): { widths?: number[]; size?: number } | null {
+  const at = { file, line: p.line, lines: blockLines([p]) };
+  const columns = p.rows[0]?.cells.length ?? 0;
+  const said = p.facts.find((f) => f.startsWith("widths "));
+  const widths = said === undefined ? undefined : WIDTHS.exec(said)?.[1]?.split(", ").map(Number);
+  if (said !== undefined && widths?.length !== columns) {
+    problems.push({
+      at,
+      why: `${q(said)} is not ${columns} widths: write one width in inches a column, as \`widths 2.00, 3.50 in\``,
+    });
+    return null;
+  }
   const fact = p.facts.find((f) => /^text \d/u.test(f));
-  if (fact === undefined) return {};
-  const pt = TEXT_SIZE.exec(fact)?.[1];
-  if (pt !== undefined) return { size: Number(pt) };
-  problems.push({
-    at: { file: c.file, line: p.line },
-    why: `${q(fact)} is no text size: write one size, as \`text 14 pt\``,
-  });
-  return null;
+  const pt = fact === undefined ? undefined : TEXT_SIZE.exec(fact)?.[1];
+  if (fact !== undefined && pt === undefined) {
+    problems.push({ at, why: `${q(fact)} is no text size: write one size, as \`text 14 pt\`` });
+    return null;
+  }
+  return {
+    ...(widths === undefined ? {} : { widths }),
+    ...(pt === undefined ? {} : { size: Number(pt) }),
+  };
 }
 
 const boxOf = (p: PieceNode): Record<string, number> | null =>
@@ -205,25 +224,22 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
     }
     const header = !p.facts.some((f) => /no header/u.test(f));
     const alt = p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) };
-    const set = p.facts.map((f) => WIDTHS.exec(f)?.[1]).find((w) => w !== undefined);
-    const widths = set === undefined ? {} : { widths: set.split(", ").map(Number) };
-    const size = sizeOf(c, p, problems);
-    if (size === null) return [];
+    const facts = tableFacts(c.file, p, problems);
+    if (facts === null) return [];
     // A table given a box is made alone, so the receipt can say the height it took.
     const makes = box === null ? {} : { makes: pieceKey(c.file, p.line) };
     return [
       {
         ...change(
           at,
-          `a table of ${rows.length} rows added${size.size === undefined ? "" : ` at ${size.size} pt`}`,
+          `a table of ${rows.length} rows added${facts.size === undefined ? "" : ` at ${facts.size} pt`}`,
           "deck.table",
           {
             add: c.slide,
             rows,
             header,
             ...(box === null ? {} : { at: box }),
-            ...widths,
-            ...size,
+            ...facts,
             ...alt,
           },
           [c.slide],

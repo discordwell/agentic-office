@@ -3,7 +3,7 @@
 // gives the slide its anchor.
 import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { blockLines, newBlocks, shapesOp } from "./blocks.ts";
+import { blockLines, newBlocks, shapesOp, tableFacts } from "./blocks.ts";
 import { COMES, comesWhy, type Placing } from "./comes.ts";
 import { chartFill, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
@@ -41,10 +41,11 @@ export function fillOf(
     chartUnsent(file, p.chart, problems);
     return { fill: { ...f.fill, ...alt } };
   }
-  if (p.rows.length > 0)
-    return {
-      fill: { table: p.rows.map((r) => r.cells.map((c) => c.text)), ...alt },
-    };
+  if (p.rows.length > 0) {
+    const facts = tableFacts(file, p, problems);
+    if (facts === null) return null;
+    return { fill: { table: p.rows.map((r) => r.cells.map((c) => c.text)), ...facts, ...alt } };
+  }
   if (p.paras.length > 0) {
     const lead = text === "" ? [] : [text];
     return {

@@ -4,6 +4,19 @@ import type { Schema } from "@agentic-office/tools";
 import { opt } from "../schemas.ts";
 import type { Length } from "./deck-inputs.ts";
 
+/**
+ * A table a slide's content placeholder takes (deck.slides' fill): rows of cell text, the first a header row unless
+ * header is false, and its columns' widths and text size as deck.table's add takes them.
+ */
+export interface DeckFillTable {
+  readonly table: readonly (readonly string[])[];
+  readonly header?: boolean;
+  readonly widths?: readonly Length[];
+  readonly size?: number;
+  /** Its alt text, for people who cannot see it. */
+  readonly alt?: string;
+}
+
 /** Exactly one verb field per op: add, addRow, addColumn, deleteRow, deleteColumn, moveRow or table. */
 export interface DeckTableInput {
   readonly doc?: string;
@@ -45,6 +58,13 @@ export interface DeckTableInput {
 
 const length = z.union([z.number(), z.string()]);
 const cellRows = z.array(z.array(z.string()));
+export const DeckFillTableSchema: Schema<DeckFillTable> = z.strictObject({
+  table: cellRows,
+  header: opt(z.boolean()),
+  widths: opt(z.array(length)),
+  size: opt(z.number()),
+  alt: opt(z.string()),
+});
 export const DeckTableInputSchema: Schema<DeckTableInput> = z.strictObject({
   doc: opt(z.string()),
   base: z.number().int().min(0),

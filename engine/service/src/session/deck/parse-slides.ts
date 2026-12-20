@@ -170,7 +170,7 @@ function slideOp(k: ParseKit, o: SlideItem, i: number, prior: AnchorId | "start"
         Object.entries(o.fill ?? {}).map(([name, v]) => [
           name,
           typeof v === "object" && "table" in v
-            ? { table: fillTableOf(v, `ops[${i}].fill.${name}`) }
+            ? { table: fillTableOf(k, v, `ops[${i}].fill.${name}`) }
             : v,
         ]),
       ),

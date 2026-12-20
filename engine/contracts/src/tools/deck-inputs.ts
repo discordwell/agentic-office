@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import { opt } from "../schemas.ts";
 import { ChartFillSchema, type DeckChartFill } from "./deck-chart-inputs.ts";
+import { DeckFillTableSchema, type DeckFillTable } from "./deck-table-inputs.ts";
 
 export interface DeckReadInput {
   readonly doc?: string;
@@ -60,13 +61,6 @@ export interface DeckPlaceInput {
     readonly text?: string;
   };
   readonly note?: string;
-}
-/** A table a slide's content placeholder takes: rows of cell text, the first a header row unless header is false. */
-export interface DeckFillTable {
-  readonly table: readonly (readonly string[])[];
-  readonly header?: boolean;
-  /** Its alt text, for people who cannot see it. */
-  readonly alt?: string;
 }
 export type DeckFill = Readonly<
   Record<
@@ -260,12 +254,6 @@ export const DeckPlaceInputExpectOptionalSchema: Schema<
   }
 > = placeSchema(looseTarget);
 const fillItem = z.union([z.string(), z.strictObject({ text: z.string(), level: opt(level) })]);
-const cellRows = z.array(z.array(z.string()));
-const fillTable = z.strictObject({
-  table: cellRows,
-  header: opt(z.boolean()),
-  alt: opt(z.string()),
-});
 export const DeckSlidesInputSchema: Schema<DeckSlidesInput> = z.strictObject({
   doc,
   base,
@@ -286,7 +274,10 @@ export const DeckSlidesInputSchema: Schema<DeckSlidesInput> = z.strictObject({
       links: opt(z.literal("remove")),
       master: opt(z.string()),
       fill: opt(
-        z.record(z.string(), z.union([z.string(), z.array(fillItem), fillTable, ChartFillSchema])),
+        z.record(
+          z.string(),
+          z.union([z.string(), z.array(fillItem), DeckFillTableSchema, ChartFillSchema]),
+        ),
       ),
       replace: opt(z.array(z.strictObject({ expect: z.string(), replace: z.string() }))),
       put: opt(z.record(z.string(), z.string())),

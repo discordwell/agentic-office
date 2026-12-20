@@ -2,7 +2,7 @@
 // rows, an optional box and widths in inches, a size in points and its alt text; a row or column is named by any cell
 // of it, with that cell's text as expect. `table` names a table or a cell of it whose columns are sized: to their
 // text, within a width or the content area's, or each to a width sent; or whose cells' text takes a size.
-import type { DeckFillTable, DeckTableInput } from "@agentic-office/contracts";
+import type { DeckFillTable, DeckTableInput, Length } from "@agentic-office/contracts";
 import type { AnchorId, DeckOp, Emu, NewTable } from "@agentic-office/types";
 import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
 
@@ -23,14 +23,27 @@ export function rowsOf(rows: readonly (readonly string[])[], path: string): void
       );
 }
 
-/** A fill entry's table, as add_slide takes it. */
-export function fillTableOf(t: DeckFillTable, path: string): NewTable {
+/** A new table's columns' widths, one a column of `rows`; null for none sent. */
+function widthsOf(
+  k: ParseKit,
+  widths: readonly Length[] | undefined,
+  rows: readonly (readonly string[])[],
+  path: string,
+): Emu[] | null {
+  const out = widths?.map((w, c) => lengthAt(k, w, `${path}[${c}]`));
+  if (out !== undefined && out.length !== (rows[0]?.length ?? 0))
+    throw issue(path, `${out.length} widths`, "one width per column");
+  return out ?? null;
+}
+
+/** A fill entry's table, as add_slide takes it, with its widths and size as add_table takes them. */
+export function fillTableOf(k: ParseKit, t: DeckFillTable, path: string): NewTable {
   rowsOf(t.table, `${path}.table`);
   return {
     rows: t.table,
     header: t.header ?? true,
-    widths: null,
-    sizePt: null,
+    widths: widthsOf(k, t.widths, t.table, `${path}.widths`),
+    sizePt: t.size === undefined ? null : pointsOf(t.size, `${path}.size`),
     alt: t.alt ?? null,
   };
 }
@@ -39,9 +52,7 @@ function addOp(k: ParseKit, o: Item, i: number): DeckOp {
   const rows = need(o.rows, `ops[${i}].rows`, 'rows of cell text: [["Option","Cost"],["A","£3"]]');
   rowsOf(rows, `ops[${i}].rows`);
   const at = o.at;
-  const widths = o.widths?.map((w, c) => lengthAt(k, w, `ops[${i}].widths[${c}]`));
-  if (widths !== undefined && widths.length !== (rows[0]?.length ?? 0))
-    throw issue(`ops[${i}].widths`, `${widths.length} widths`, "one width per column");
+  const widths = widthsOf(k, o.widths, rows, `ops[${i}].widths`);
   if (o.size !== undefined) pointsOf(o.size, `ops[${i}].size`);
   return {
     op: "add_table",
@@ -57,7 +68,7 @@ function addOp(k: ParseKit, o: Item, i: number): DeckOp {
             w: lengthAt(k, at.w, `ops[${i}].at.w`),
             h: lengthAt(k, at.h, `ops[${i}].at.h`),
           },
-    widths: widths ?? null,
+    widths,
     sizePt: o.size ?? null,
     alt: o.alt ?? null,
   };
