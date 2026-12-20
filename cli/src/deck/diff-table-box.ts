@@ -1,6 +1,7 @@
 // A table line's box and widths. A table is drawn at its rows' own heights and is as wide as its columns: a save moves
 // it, sets its columns' widths (`widths 2.00, 3.00 in`, or a new w, which scales the widths it had), and never sizes
-// its frame's height, which is named as not written with why while the rest of the line goes.
+// its frame's height, which is named as not written with why while the rest of the line goes, unless the rows take the
+// height asked after the save.
 import type { InchBox, PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { WIDTHS } from "./departs.ts";
@@ -28,8 +29,27 @@ export function tableBox(
     problems.push({
       at,
       why: `{${a}} is a table, drawn at its rows' own heights: a save moves a table and sets its widths, never its frame's height, so its line now shows the h its rows take`,
+      height: { table: a, h: box.h },
     });
   return out;
+}
+
+/**
+ * The problems that stand after a save laid the folder out as `files`: a table's height asked is none where the table's
+ * rows take that height after the save, as rows the same save added or a size it set may make them.
+ */
+export function standing(
+  problems: readonly Problem[],
+  files: Readonly<Record<string, string>>,
+): Problem[] {
+  return problems.filter((q) => {
+    if (q.height === undefined) return true;
+    const head = new RegExp(`^ *\\{${q.height.table}\\} .*? · x \\S+ y \\S+ w \\S+ h ([\\d.]+)`, "mu");
+    const h = Object.values(files)
+      .map((t) => head.exec(t)?.[1])
+      .find((x) => x !== undefined);
+    return h === undefined || !sameInch(Number(h), q.height.h);
+  });
 }
 
 const widthsOf = (p: PieceNode): string | undefined =>

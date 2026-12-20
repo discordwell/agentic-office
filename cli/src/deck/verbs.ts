@@ -25,6 +25,7 @@ import { withScratchNote } from "../working.ts";
 import { copiedOnto, type CopiedOnto } from "./copies.ts";
 import { withDepartures } from "./departs.ts";
 import { folderDiff, type FolderDiff } from "./diff-deck.ts";
+import { standing } from "./diff-table-box.ts";
 import { goneSlides } from "./gone.ts";
 import { DeckUnreadable, openDeckTurn, wholeProjection, type DeckTurn } from "./engine.ts";
 import { passOutcome } from "./outcome.ts";
@@ -252,12 +253,13 @@ async function saved(
     const { sent, failed, notSaved, unconfirmed: said } = read.turned;
     const touched = read.putBack ? new Set<string>() : touchedOf(sent, diff.deleted, base);
     const done = withMadeHeights(read.done, layout);
+    const left = standing(diff.problems, layout.base.files);
     const { files: kept, moved } = keptFiles(
       agent,
       base,
       layout,
       done,
-      diff.problems.map((q) => q.at),
+      left.map((q) => q.at),
     );
     writeLayout(p, layout, kept);
     // A slide the save was asked to change keeps no older drawing: the save draws it below, or nothing does.
@@ -272,7 +274,7 @@ async function saved(
         : NO_COPIES;
     const unconfirmed = read.putBack ? [] : said;
     // A refusal names a new slide's file by the name the layout gave it (keptFiles).
-    const problems = diff.problems.map((q) => {
+    const problems = left.map((q) => {
       const to = moved.get(q.at.file);
       return to === undefined ? q : { ...q, at: { ...q.at, file: to } };
     });

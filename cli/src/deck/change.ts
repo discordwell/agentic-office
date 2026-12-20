@@ -49,6 +49,8 @@ export interface Problem {
   readonly why: string;
   /** The anchors of the base's words the line not written holds, which a deletion of them waits for. */
   readonly holds?: readonly string[];
+  /** A table's frame height the line asks, in inches, which no save writes: no fault where its rows take it after. */
+  readonly height?: { readonly table: string; readonly h: number };
 }
 
 /** Each tool's array of ops in its wire input; null for a tool that takes one op a call. */
