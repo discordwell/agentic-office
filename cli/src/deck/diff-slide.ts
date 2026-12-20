@@ -9,6 +9,7 @@ import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, relaidWhy, STANDS } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
 import { boxesMade, holdsWhy, placeholderMade, shapeWhy } from "./placeholders.ts";
+import { formFill, isEmpty } from "./placeholder-form.ts";
 import { nameOf } from "./kinds.ts";
 import { shapeCopy } from "./shape-copy.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
@@ -162,17 +163,8 @@ function notesChanges(c: SlideCtx, base: SlideDoc, now: SlideDoc, problems: Prob
 }
 
 /** The base's empty placeholder that a line `label: words` with no anchor fills. */
-function emptySlot(base: SlideDoc, label: string): PieceNode | undefined {
-  return base.pieces.find(
-    (b) =>
-      b.anchor !== null &&
-      b.label.split(" · ")[0] === label &&
-      (b.text ?? "") === "" &&
-      b.paras.every((x) => x.text === "") &&
-      b.rows.length === 0 &&
-      b.chart === null,
-  );
-}
+const emptySlot = (base: SlideDoc, label: string): PieceNode | undefined =>
+  base.pieces.find((b) => b.anchor !== null && b.label.split(" · ")[0] === label && isEmpty(b));
 
 /**
  * A new line `title: words` on a slide that stays: the words of the slide's empty placeholder of that name, as a new
@@ -206,6 +198,9 @@ function placeholderFill(
     problems.push({ at, why: holdsWhy(p.label, own.anchor ?? "") });
     return [];
   }
+  const into = { file: c.file, slide: c.slide, after: null, usual: c.usual };
+  const built = formFill(into, p, { slot, gone: own, relaid }, problems);
+  if (built !== null) return built;
   if (slot?.anchor == null && texts.length > 0 && !relaid) {
     const made = placeholderMade(c, base, now, p, going, problems);
     if (typeof made === "string") problems.push({ at, why: made });

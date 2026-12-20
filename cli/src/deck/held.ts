@@ -23,6 +23,7 @@ import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { wordsOf as lineWords } from "./diff-row.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
 import { asWritten } from "./placeholders.ts";
+import { formLine } from "./placeholder-form.ts";
 import { BULLET, bulletGiven } from "./diff-paras.ts";
 
 /** Where the save's lines are read: the agent's files, the base they were laid out from, the file laid out now. */
@@ -173,17 +174,19 @@ function placed(op: Readonly<Record<string, unknown>>): Sides["place"] {
 
 const isNew = (s: Sides, a: string | null): boolean => a !== null && !s.old.has(a);
 const wordsOf = (p: PieceNode): string => p.text ?? p.paras[0]?.text ?? "";
+const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
 
 /** A piece line: an anchored piece's box and words; a new piece among the pieces the file holds new. */
 function pieceHeld(s: Sides, p: PieceNode): Found {
   const disk = allPieces(s.disk.pieces);
   if (p.anchor === null) {
-    // A placeholder's line fills the slide's own placeholder of that name; any other new line makes a piece.
-    const fresh = disk.filter((x) =>
-      p.kind === "placeholder" ? x.label.split(" · ")[0] === p.label : isNew(s, x.anchor),
-    );
-    // A picture's line names its image file, which the file shows as a picture with no words.
-    const said = p.kind === "picture" ? "" : (p.text ?? "");
+    // A placeholder's line fills the slide's own placeholder of that name, unless its words name a form (`content:
+    // table`); any other new line makes a piece.
+    const form = p.kind === "placeholder" && formLine(p) !== null;
+    const fills = p.kind === "placeholder" && !form;
+    const fresh = disk.filter((x) => (fills ? nameOf(x) === p.label : isNew(s, x.anchor)));
+    // A picture's line names its image file, a form's its form: the file shows neither as words.
+    const said = p.kind === "picture" || form ? "" : (p.text ?? "");
     const hit = said === "" || fresh.some((x) => words(said, wordsOf(x), s.unmarked).holds);
     return is(fresh.length > 0 && hit, null);
   }
@@ -195,7 +198,9 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   const key = s.fact?.split(" ")[0];
   const now = d.facts.find((f) => f.startsWith(`${key ?? ""} `));
   if (s.fact !== undefined && now !== s.fact) return not(now ?? `no ${key ?? ""} of its own`);
-  return p.text === null || p.text === "" ? HELD : words(p.text, wordsOf(d), s.unmarked);
+  // A new piece's line that names its form (`content: chart column`) holds none of its words.
+  const form = isNew(s, p.anchor) && formLine(p) !== null;
+  return p.text === null || p.text === "" || form ? HELD : words(p.text, wordsOf(d), s.unmarked);
 }
 
 /** A paragraph line: an anchored one's words, level and box; a new one among the paragraphs the file holds new. */

@@ -1,0 +1,86 @@
+// A placeholder's line with no anchor whose words name a new piece's form, `content: table` over its rows,
+// `content: chart column` over a chart's lines or `content: pieces · row` over its items: on a slide that stands, that
+// piece built in the slide's empty placeholder of that name, as a new slide's line builds it there, and the receipt
+// names the placeholder. Where it is not built the line is named with why, and its lines stay as written: never its
+// form's name written as words with the lines under it gone. Words over rows are no form, so their line is named too.
+import type { PieceNode } from "@agentic-office/service/ao/deck";
+import { blockLines, newBlocks, type BlockCtx } from "./blocks.ts";
+import type { Change, Problem } from "./change.ts";
+
+const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
+
+/** Whether a piece holds nothing: no words, rows or chart. */
+export const isEmpty = (p: PieceNode): boolean =>
+  (p.text ?? "") === "" &&
+  p.paras.every((x) => x.text === "") &&
+  p.rows.length === 0 &&
+  p.chart === null;
+
+/** The new piece a placeholder's line names by its words, read as that piece's own line; null for words. */
+export function formLine(p: PieceNode): PieceNode | null {
+  const text = p.text ?? "";
+  if (/^pieces(?: · |$)/u.test(text) || (/^pieces\b/u.test(text) && p.items.length > 0))
+    return { ...p, kind: "pieces", label: text, facts: [] };
+  if (/^chart (?:bar|column|line|pie)\b/u.test(text) || (/^chart\b/u.test(text) && p.chart !== null))
+    return { ...p, kind: "chart", label: text };
+  const table = /^table(?: · (.+))?$/u.exec(text);
+  if (table === null) return null;
+  const facts = [...p.facts, ...(table[1]?.split(" · ") ?? [])];
+  return { ...p, kind: "table", label: "table", text: null, facts };
+}
+
+/** The form's piece built in `slot`, the slide's empty placeholder its line names: its add, then what follows it. */
+function formIn(c: BlockCtx, form: PieceNode, slot: PieceNode, problems: Problem[]): Change[] {
+  const [into, label] = [slot.anchor ?? "", nameOf(slot)];
+  const [add, ...rest] = newBlocks(c, [form], problems);
+  if (add === undefined) return [];
+  // A chart names the placeholder it goes in; a table or pieces, its anchor in place of the slide's.
+  const op = add.tool === "deck.chart" ? { ...add.op, into: label } : { ...add.op, add: into };
+  const what = `${add.what.replace(/ on the slide$/u, "")} in the ${label} placeholder {${into}}`;
+  return [{ ...add, what, op, anchors: [...add.anchors, into] }, ...rest];
+}
+
+/** Where a placeholder's line goes on a slide that stands. */
+export interface FormPlace {
+  /** The slide's empty placeholder of the line's name, which it fills. */
+  readonly slot: PieceNode | undefined;
+  /** The slide's own placeholder of that name whose line the same save deletes. */
+  readonly gone: PieceNode | undefined;
+  /** The head line changes the slide's layout in the same save. */
+  readonly relaid: boolean;
+}
+
+/**
+ * A placeholder line's changes when its words name a form or sit over rows: the form built in its empty placeholder,
+ * or none, with the line named; null for a line of words, which fills its placeholder.
+ */
+export function formFill(c: BlockCtx, p: PieceNode, at: FormPlace, problems: Problem[]): Change[] | null {
+  const [form, name] = [formLine(p), nameOf(p)];
+  const refuse = (why: string): Change[] => {
+    problems.push({ at: { file: c.file, line: p.line, lines: blockLines([p]) }, why });
+    return [];
+  };
+  const { slot, gone, relaid } = at;
+  const kind = form?.kind ?? "";
+  if (slot?.anchor == null)
+    return form !== null && gone?.anchor != null && isEmpty(gone) && !relaid
+      ? refuse(
+          `this line builds its ${kind} in the slide's empty ${name} placeholder {${gone.anchor}}, whose line this save deletes: that line is back, and a save with it builds the ${kind} there`,
+        )
+      : null;
+  if (p.rows.length > 0 && form === null && (p.text ?? "") !== "")
+    return refuse(
+      `rows under a placeholder's words are no table, and the words alone would go in: write \`${name}: table\` over the rows for a table in the empty ${name} placeholder, and the words on a line of their own (the title, or a text box)`,
+    );
+  if (form === null) return null;
+  // A chart would take the title's place, and the slide would have none.
+  if (name === "title")
+    return refuse(
+      `a title holds words: write \`${p.text ?? ""}\` with no \`title:\` and the lines under it as they are, a piece of its own, and the slide's title on this line`,
+    );
+  if (relaid)
+    return refuse(
+      `the slide's layout changes in this save: save the head line's change first, and a save after it builds this ${kind} in the placeholder it names`,
+    );
+  return formIn(c, form, slot, problems);
+}
