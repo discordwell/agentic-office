@@ -111,6 +111,30 @@ it("reads `• ` typed on a line that draws another bullet as that bullet, so no
   expect(paragraphs(file)).toEqual(["Lime the far bed", "Two sacks from the shed"]);
 });
 
+it("writes new words typed after `• ` on lines that draw another bullet, each keeping its own", async () => {
+  const file = await opened([
+    { runs: [{ text: "Lime the far bed" }], bullet: { char: "–" } },
+    { runs: [{ text: "Two sacks from the shed" }], level: 2 },
+  ]);
+  const path = slidePath(file, 1);
+  const text = readFileSync(path, "utf8");
+  expect(text).toMatch(/^ {2}\{[a-z0-9]+\} – Lime the far bed$/mu);
+  writeFileSync(
+    path,
+    text.replace(" – Lime the far bed", " • Lime the far bed by noon").replace(" ◦ Two sacks", " • Three sacks"),
+  );
+  const s = await ao("save", file);
+  expect(s.text).not.toMatch(/Not written/u);
+  expect(paragraphs(file)).toEqual(["Lime the far bed by noon", "Three sacks from the shed"]);
+  const lines = readFileSync(path, "utf8").split("\n");
+  expect(lines.filter((l) => /sacks|Lime/u.test(l))).toEqual([
+    expect.stringMatching(/^ {2}\{[a-z0-9]+\} – Lime the far bed by noon$/u),
+    expect.stringMatching(/^ {4}\{[a-z0-9]+\} ◦ Three sacks from the shed$/u),
+  ]);
+  expect(s.exit).toBe(0);
+  expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+});
+
 it("keeps `• ` as words on a line whose words started with it", async () => {
   const file = await opened([typed("• Stake the peas"), { runs: [{ text: "Lime the far bed" }] }]);
   const path = slidePath(file, 1);

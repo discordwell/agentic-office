@@ -213,7 +213,9 @@ function paraHeld(s: Sides, box: string | null, x: Para): Found {
   }
   const d = all.find((y) => y.anchor === x.anchor);
   if (d === undefined) return not(null);
-  const said = words(x.text, d.text, s.unmarked);
+  // A `• ` typed before words that do not start with it is the line's bullet, whichever the deck draws (diff-paras.ts).
+  const typed = x.text.startsWith(`${BULLET} `) && !d.text.startsWith(`${BULLET} `);
+  const said = words(typed ? x.text.slice(BULLET.length + 1) : x.text, d.text, s.unmarked);
   if (!said.holds) return said;
   if (d.level !== x.level) return not(`level ${d.level}`);
   return d.box === box ? said : not(`{${x.anchor}} under {${d.box ?? ""}}`);
