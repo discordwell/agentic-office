@@ -195,6 +195,12 @@ interface Saving {
   readonly notes: readonly string[];
 }
 
+/** Whether each line of a kept file is a line of the agent's text. */
+function ownLines(kept: string, wrote: string | null | undefined): boolean {
+  const mine = new Set((wrote ?? "").split("\n"));
+  return kept.replace(/\n$/u, "").split("\n").every((l) => mine.has(l));
+}
+
 /** The save's answer from the file as it left it: the folder laid out again, and the receipt. */
 function answered(
   s: Saving,
@@ -205,6 +211,8 @@ function answered(
   const { p, base } = s;
   const moved = editedSince(p, base, s.seen);
   const kept = keptLines(p, s.now, after.layout, s.changed, problems, sent);
+  const own = [...kept].filter(([path, text]) => ownLines(text, s.seen.get(path)));
+  const asWritten = new Set(own.map(([path]) => path));
   if (moved.length === 0) writeLayout(p, after.version, after.layout, kept);
   const written = sent.applied.flatMap((a) => a.edits);
   const receipt = xlsxReceipt({
@@ -228,14 +236,18 @@ function answered(
     },
   });
   const all = sent.refused.length + problems.length === 0;
-  return said(all ? 0 : 1, receipt, ...folderLines(base, after.layout, kept, moved));
+  return said(all ? 0 : 1, receipt, ...folderLines(base, after.layout, kept, asWritten, moved));
 }
 
-/** What the save did with the folder: the files kept to fix and those laid out anew, or why it laid none out. */
+/**
+ * What the save did with the folder: the files kept as written to fix, those laid out anew but for the lines not
+ * written, kept as written to fix, and those laid out anew; or why it laid none out.
+ */
 function folderLines(
   base: XlsxBase,
   after: WorkbookLayout,
   kept: ReadonlyMap<string, string>,
+  asWritten: ReadonlySet<string>,
   moved: readonly string[],
 ): string[] {
   if (moved.length > 0)
@@ -245,8 +257,15 @@ function folderLines(
   const again = [...after.files.keys()].filter(
     (path) => after.files.get(path)?.text !== base.files[path] && !kept.has(path),
   );
+  const whole = [...kept.keys()].filter((path) => asWritten.has(path));
+  const mixed = [...kept.keys()].filter((path) => !asWritten.has(path));
   return [
-    ...(kept.size === 0 ? [] : [`Kept as you wrote them, to fix: ${[...kept.keys()].join(", ")}.`]),
+    ...(whole.length === 0 ? [] : [`Kept as you wrote them, to fix: ${whole.join(", ")}.`]),
+    ...(mixed.length === 0
+      ? []
+      : [
+          `The lines not written are kept as you wrote them, to fix, and the rest laid out anew from the saved file, so read before you edit them again: ${mixed.join(", ")}.`,
+        ]),
     ...(again.length === 0
       ? []
       : [
