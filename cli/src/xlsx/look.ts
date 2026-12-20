@@ -18,7 +18,7 @@ import {
 } from "@agentic-office/service/core";
 import { printPagesOf } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { formatA1, parseA1 } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
 import { limitOf, type Limit } from "../limit.ts";
 import { aoLook, type LookView } from "../look.ts";
 import { pathsOf } from "@agentic-office/host/state";
@@ -138,7 +138,28 @@ function estimates(model: WorkbookModel, only: SheetModel | null): string[] {
       (s) => `sheet ${JSON.stringify(s.name)} ${printPagesText(printPagesOf(model, s))}`,
     ),
     ...sheets.flatMap((s) => printedNote(model, s) ?? []),
+    ...sheets.flatMap((s) => unstoredNote(s) ?? []),
   ];
+}
+
+/** Addresses named one by one in a note; past this many the rest are counted. */
+const NAMED = 6;
+
+/**
+ * The formula cells of a sheet that hold no stored value: the renderer works them out to draw them, so the pages show
+ * its working, which the file does not hold.
+ */
+function unstoredNote(sheet: SheetModel): string | null {
+  const at: string[] = [];
+  for (const row of sheet.cells.rowNumbers())
+    for (const c of sheet.cells.row(row))
+      if (c.formula !== null && c.cached === null) at.push(`${columnLetters(c.at.col)}${c.at.row}`);
+  if (at.length === 0) return null;
+  const named = at.slice(0, NAMED).join(", ");
+  const more = at.length > NAMED ? ` and ${at.length - NAMED} more` : "";
+  const cells = at.length === 1 ? "1 formula cell holds" : `${at.length} formula cells hold`;
+  const them = at.length === 1 ? "it" : "them";
+  return `sheet ${JSON.stringify(sheet.name)}: ${cells} no stored value (${named}${more}): the pages show what the renderer works out for ${them}, and Excel works ${them} out itself when it opens the file`;
 }
 
 /** The sheet and the range asked, or why they name none. */
