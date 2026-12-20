@@ -332,8 +332,13 @@ export function sheetEdits(
     seen: new Set(),
     ranges,
     rows: rowLines(parsed, nl.fills),
-    named: new Set(
-      parsed.flatMap((p) => (p.kind === "cell" && !nl.fills.has(p.line) ? [p.key] : [])),
+    // Of two lines for one cell the first is read, so it is the one kept.
+    named: new Map(
+      parsed
+        .flatMap((p) =>
+          p.kind === "cell" && !nl.fills.has(p.line) ? [[p.key, { line: p.line, text: p.text }] as const] : [],
+        )
+        .toReversed(),
     ),
     inserts: rowInserts(parsed, nl, (row) => blockOf(base.blocks, row)?.left ?? 1),
   };

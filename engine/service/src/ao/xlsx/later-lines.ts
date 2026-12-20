@@ -1,12 +1,14 @@
 // Two lines of a sheet file that write one cell: the later line's value is the cell's, as `B4:B5: 2` and then `B5: 1`
 // leave B5 1, and the receipt says which line's value it took. A new line's cell is told apart from the cell laid out
 // at its address. Two lines of one key are read before this (diff.ts: only the first is read). A range line's formula
-// and a cell line's value for one cell go the same way: `C2:C6: =B2*3` and then `C4: =B4*5` fill C2:C3 and C5:C6.
+// and a cell line's value for one cell go the same way: `C2:C6: =B2*3` and then `C4: =B4*5` fill C2:C3 and C5:C6,
+// whether or not the C4 line changed since the folder was laid out, so the same lines saved twice write nothing.
 import { parseA1, type Area, type ValueInput } from "@agentic-office/types";
 import { movedTo, type Ctx } from "./diff-ctx.ts";
 import type { SheetEdit } from "./edits.ts";
 import { newKey } from "./new-lines.ts";
 import { cellKey } from "./sheet.ts";
+import { writtenPart } from "./text.ts";
 
 type Write = Extract<SheetEdit, { kind: "set" }>;
 type Fill = Extract<SheetEdit, { kind: "fill" }>;
@@ -55,12 +57,32 @@ function around(f: Fill, area: Area, taken: ReadonlySet<string>): Fill[] {
   });
 }
 
+const lineOf = (e: SheetEdit): number => e.from.lines[0] ?? 0;
+
 /**
- * A fill over cells a later line's set writes leaves them to it, its other cells in runs; a set of an earlier line on
+ * The cells of fill `f` over `area` that lines after its own take: each cell a later set writes, and each a later cell
+ * line names that writes nothing, as the file holds what it says already. The receipt says which line each cell took.
+ */
+function takenFrom(c: Ctx, f: Fill, area: Area, later: readonly Write[]): string[] {
+  const written = new Set(later.map((e) => e.at));
+  const held = cellsOf(area).filter((at) => (c.named.get(at)?.line ?? 0) > lineOf(f) && !written.has(at));
+  for (const e of later) {
+    const was = `written over line ${lineOf(f)}'s ${movedTo(f.formula, area, e.at)}`;
+    c.notes.push(`${c.path}: ${e.at} takes line ${lineOf(e)}'s ${shown(e.value)}, ${was}`);
+  }
+  for (const at of held) {
+    const own = c.named.get(at);
+    const not = `not line ${lineOf(f)}'s ${movedTo(f.formula, area, at)}`;
+    c.notes.push(`${c.path}: ${at} keeps line ${own?.line ?? 0}'s ${writtenPart(own?.text ?? "").trim()}, ${not}`);
+  }
+  return [...written, ...held];
+}
+
+/**
+ * A fill over cells later lines take leaves them to those lines, its other cells in runs; a set of an earlier line on
  * a cell a fill covers is dropped. The receipt says which line each cell took.
  */
 function fillsAround(c: Ctx): void {
-  const lineOf = (e: SheetEdit): number => e.from.lines[0] ?? 0;
   const sets = c.edits.filter((e): e is Write => e.kind === "set" && e.under === undefined);
   const gone = new Set<SheetEdit>();
   const parts = new Map<SheetEdit, Fill[]>();
@@ -69,18 +91,13 @@ function fillsAround(c: Ctx): void {
     if (f.kind !== "fill" || p?.ok !== true) continue;
     const cells = new Set(cellsOf(p.range));
     const met = sets.filter((e) => cells.has(e.at));
-    const later = met.filter((e) => lineOf(e) > lineOf(f));
     for (const e of met.filter((x) => lineOf(x) < lineOf(f))) {
       gone.add(e);
       const was = `written over line ${lineOf(e)}'s ${shown(e.value)}`;
       c.notes.push(`${c.path}: ${e.at} takes line ${lineOf(f)}'s ${movedTo(f.formula, p.range, e.at)}, ${was}`);
     }
-    if (later.length === 0) continue;
-    parts.set(f, around(f, p.range, new Set(later.map((e) => e.at))));
-    for (const e of later) {
-      const was = `written over line ${lineOf(f)}'s ${movedTo(f.formula, p.range, e.at)}`;
-      c.notes.push(`${c.path}: ${e.at} takes line ${lineOf(e)}'s ${shown(e.value)}, ${was}`);
-    }
+    const taken = takenFrom(c, f, p.range, met.filter((e) => lineOf(e) > lineOf(f)));
+    if (taken.length > 0) parts.set(f, around(f, p.range, new Set(taken)));
   }
   const kept = c.edits.flatMap((e) => (gone.has(e) ? [] : (parts.get(e) ?? [e])));
   c.edits.splice(0, c.edits.length, ...kept);

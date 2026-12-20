@@ -17,7 +17,7 @@ const lineText = (e: Placed): string =>
 /** The rows the file's cell lines name a cell of. */
 const namedRows = (c: Ctx): Set<number> =>
   new Set(
-    [...c.named].flatMap((k) => {
+    [...c.named.keys()].flatMap((k) => {
       const p = parseA1(k);
       return p.ok ? [p.range.top] : [];
     }),
