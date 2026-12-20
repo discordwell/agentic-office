@@ -35,11 +35,33 @@ function union(rects: readonly Rect[]): Rect {
   };
 }
 
-/** The lines a piece's text was found in, each only as far as its own words: a line may hold another piece's too. */
+/** How far a drawn text runs past a box on all its sides together, in points; 0 inside it. */
+const outside = (d: DeckPiece["box"], b: DeckPiece["box"]): number =>
+  Math.max(0, b.x0 - d.x0) +
+  Math.max(0, d.x1 - b.x1) +
+  Math.max(0, b.top - d.top) +
+  Math.max(0, d.bottom - b.bottom);
+
+/**
+ * The lines a piece's text was found in, each only as far as its own words: a line may hold another piece's too.
+ * Words the slide draws in more than one place (a key's "Done" a table's cell also holds) are taken where they are
+ * drawn nearest the piece's box, not at the first place the drawing holds them.
+ */
 function drawnText(r: SlideRead, p: DeckPiece): { lines: readonly Rect[] } | null {
   const at = r.placed.located.get(p.anchor);
   if (at === undefined) return null;
-  return { lines: r.placed.partsIn(at.from, at.to) };
+  const { stream } = r.placed;
+  const key = stream.slice(at.from, at.to);
+  const spots = [at.from];
+  if (at.whole)
+    for (let k = stream.indexOf(key); k >= 0; k = stream.indexOf(key, k + 1))
+      if (k !== at.from) spots.push(k);
+  const found = spots
+    .map((k) => r.placed.partsIn(k, k + key.length))
+    .filter((lines) => lines.length > 0);
+  const near = (lines: readonly DeckPiece["box"][]): number => outside(union(lines), p.box);
+  const lines = found.reduce((a, b) => (near(b) < near(a) ? b : a), found[0] ?? []);
+  return { lines };
 }
 
 /** How far the text runs past each side of its box; a growing box has no bottom to run past. */
