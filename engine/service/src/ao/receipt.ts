@@ -161,6 +161,7 @@ function noteText(n: ReceiptNote, lineOf: LineOfAnchor, wasOf: LineOfAnchor): st
 const UNSAID = [
   "read_only_restored",
   "last_kept",
+  "end_kept",
   "row_from_line",
   "label_dropped",
   "table_replaced",

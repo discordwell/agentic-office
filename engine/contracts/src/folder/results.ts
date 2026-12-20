@@ -106,6 +106,8 @@ const OTHER_NOTES: {
     "the line became a row of a new table: its paragraph went into the cell that holds its words, a deletion here and an insertion there",
   read_only_restored: "the file is read only and was put back",
   last_kept: "the body's last paragraph stays, empty, since a document ends with one",
+  end_kept:
+    "the ⟦end of the document⟧ line stays, since it is the page set-up of the last section and no block: leaving it out deletes nothing, and its [ ] changes the page",
   table_replaced:
     "the table's rows no longer fit its columns, so it was saved as a new table in the old one's style and look, in its place",
   table_look_unset:

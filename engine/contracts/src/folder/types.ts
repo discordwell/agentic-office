@@ -321,6 +321,8 @@ export type FolderNote =
         | "row_from_line"
         | "read_only_restored"
         | "last_kept"
+        /** The ⟦end of the document⟧ line, left out, was put back: it is the last section's page set-up, no block. */
+        | "end_kept"
         | "table_replaced"
         | "table_look_unset"
         | "caption_kept"

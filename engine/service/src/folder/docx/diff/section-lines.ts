@@ -66,7 +66,9 @@ export function sectionSetups(
     const c = setup(e.line, was, b.anchor, sw, out, plan.links.get(k));
     if (c !== null) out.change(out.key(e.line.at), c);
   });
-  const end = seq.end === undefined ? null : endOfBase(view);
+  const end = endOfBase(view);
+  if (seq.group === "body" && seq.end === undefined && end !== null)
+    out.notes.push({ note: "end_kept", at: end.line.at });
   if (seq.end === undefined || end === null) return null;
   const last = plan.last ?? { anchor: end.anchor };
   // A new block has no anchor yet: the insert that makes it takes the set_section (walk.ts).
