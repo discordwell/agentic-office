@@ -1,6 +1,7 @@
 // What the honesty check compares beyond text: each story's paragraphs with their own and their runs' properties, its
 // tables with their rows and cells, and its sections, as canonical strings in document order. Adjacent runs with one
-// set of properties are one, since a write splits a run where it edits. The marks of a comment the turn wrote are
+// set of properties are one, since a write splits a run where it edits, as are adjacent pending changes of one author
+// and date, whose ids alone differ where a comment's marker split one. The marks of a comment the turn wrote are
 // left out: comments are not revisions, and checks/comments.ts judges them as threads. So are a bookmark's the turn
 // declared (add_bookmark), which no revision records either, a section's reference to a header or footer the turn
 // made as its own copy, and one that names the part the section before shows, which changes nothing it shows.
@@ -41,6 +42,11 @@ const WRAPPERS = new Set([
   "w:bdo",
 ]);
 const SKIPPED = new Set(["w:proofErr"]);
+/**
+ * Pending changes whose w:id names them and gives no look: a new comment's marker inside one splits it in two halves
+ * of one author and date, the second under a new id, as Word writes it (comments/place.ts), and the halves are one.
+ */
+const NAMED = new Set(["w:ins", "w:del"]);
 /** Links and inline controls, which honesty compares apart (constructs.ts): their tags read as nothing. */
 const APART = new Set(["w:hyperlink", "w:sdt", "w:sdtContent"]);
 const APART_PROPS = new Set(["w:sdtPr", "w:sdtEndPr"]);
@@ -185,7 +191,7 @@ function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: boolean)
         walk(c, context);
         add(key, "<w:fldChar w:fldCharType=end/>");
       } else if (WRAPPERS.has(name)) {
-        walk(c, `${context}<${name} ${attributes(n, c)}>`);
+        walk(c, `${context}<${name} ${attributes(n, c, !NAMED.has(name))}>`);
       } else if (name === "m:oMath" || name === "m:oMathPara")
         items.push({ key: mathCanonical(n, c), body: "" });
       else items.push({ key: canonical(n, c), body: "" });
