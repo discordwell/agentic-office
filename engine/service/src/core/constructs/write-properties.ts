@@ -16,7 +16,7 @@ import { viewOf } from "../projection/view.ts";
 import { nextRunProps } from "../revisions/write/format.ts";
 import { changeProperties } from "../revisions/write/props.ts";
 import type { Relanguage } from "../styles/define.ts";
-import { carried, relabelled } from "../styles/language.ts";
+import { carried, droppedSlots, relabelled } from "../styles/language.ts";
 import {
   elementRange,
   spliceXml,
@@ -35,26 +35,28 @@ function tokensOf(s: ConstructState, part: PartName): XmlTokens | null {
 }
 
 /**
- * Each run of a text block or a block content control that carried an old language in a slot takes the new one, as
- * a format change of its properties, so tracked mode records it as Word does; each such block is declared formatted,
- * a control changed. Comments keep theirs, as does a run under another author's pending change (langRuns).
+ * Each run of a text block or a block content control that carried an old language in a slot takes the new one, and
+ * each that holds a language the change takes off runs loses it, as a format change of its properties, so tracked
+ * mode records it as Word does; each such block is declared formatted, a control changed. Comments keep theirs, as
+ * does a run under another author's pending change (langRuns).
  */
 function relanguageRuns(s: ConstructState, plan: PropertiesPlan, change: Relanguage): void {
-  if (change.changes.every((c) => c.from === "")) return;
+  if (change.changes.every((c) => c.from === "") && change.unmark === undefined) return;
   const host = s.host;
   const bound = bindAnchors(viewOf(host.state.doc), host.state.anchors);
   const touched = new Map<AnchorId, { readonly text: string; readonly control: boolean }>();
   for (const r of langRuns(bound.view)) {
     const set = carried(r.n, r.lang, change.changes);
+    const drop = droppedSlots(r.n, r.lang, change.unmark, change.unmark?.runs);
     const story = bound.stories[r.story];
     const block = story?.story.blocks[r.block];
     const anchor = story?.anchors[r.block];
-    if (set.size === 0 || story === undefined || block === undefined || anchor === undefined)
-      continue;
+    if (set.size + drop.size === 0 || story === undefined || block === undefined) continue;
+    if (anchor === undefined) continue;
     const range = elementRange(r.n.t, r.lang);
     const next = nextRunProps(r.n, r.run, {}).replace(
       r.n.t.source.slice(range.from, range.to),
-      relabelled(r.n, r.lang, set),
+      relabelled(r.n, r.lang, set, drop),
     );
     const written = changeProperties(r.n, r.run, "w:rPr", next, host.ids, host.ctx.stamp);
     if (!written.ok) continue;

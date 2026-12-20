@@ -119,7 +119,8 @@ export function cutOf(op: DocOp): Cut {
   if (op.op === "set_paragraph" && op.rule === true) return "keep";
   if (op.op === "set_section" && op.make !== undefined) return "make";
   if (op.op === "set_section" && op.own !== undefined) return "own";
-  if (op.op === "set_properties" && op.language !== undefined) return "language";
+  if (op.op === "set_properties" && (op.language !== undefined || op.unmark !== undefined))
+    return "language";
   return start ? "start" : CUT_OF[op.op];
 }
 

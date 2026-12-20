@@ -132,15 +132,35 @@ export function langSplices(
   return added === "" ? out : [...out, { from: at, to: at, text: added }];
 }
 
-/** The w:lang element `lang` as it reads with these slots. */
-export function relabelled(n: Named, lang: number, set: ReadonlyMap<LanguageSlot, string>): string {
+/**
+ * The w:lang `lang` as it reads with these slots set and the `drop` slots taken out; "" when no slot is left, as a
+ * style or a run then follows the language above it.
+ */
+export function relabelled(
+  n: Named,
+  lang: number,
+  set: ReadonlyMap<LanguageSlot, string>,
+  drop: ReadonlySet<LanguageSlot> = new Set(),
+): string {
   const range = elementRange(n.t, lang);
-  const splices = langSplices(n, lang, set).map((sp) => ({
+  const src = n.t.source;
+  const left = LANGUAGE_SLOTS.some(
+    (s) => !drop.has(s) && (set.has(s) || attr(n, lang, "w", s) !== undefined),
+  );
+  if (!left) return "";
+  const gone = attributesOf(n.t, lang).flatMap((a) => {
+    const slot = LANGUAGE_SLOTS.find((s) => a.name === s || a.name.endsWith(`:${s}`));
+    if (slot === undefined || !drop.has(slot)) return [];
+    let from = src.lastIndexOf(a.name, a.valueStart);
+    while (from > range.from && /\s/u.test(src.charAt(from - 1))) from--;
+    return [{ from, to: a.valueEnd + 1, text: "" }];
+  });
+  const splices = [...langSplices(n, lang, set), ...gone].map((sp) => ({
     ...sp,
     from: sp.from - range.from,
     to: sp.to - range.from,
   }));
-  return spliceXml(n.t.source.slice(range.from, range.to), splices);
+  return spliceXml(src.slice(range.from, range.to), splices);
 }
 
 /** Each style's own w:lang in the styles part `n`, by its id. */
@@ -166,6 +186,29 @@ export function otherSlots(
     if (tag !== "" && tag !== defaults[s]) out.set(s, tag);
   }
   return out;
+}
+
+/**
+ * Languages taken off styles or runs (SetProperties.unmark): each tag a slot of `slots` holds where it is not the
+ * default's (`defaults`) in that slot.
+ */
+export interface Unmark {
+  readonly slots: readonly LanguageSlot[];
+  readonly defaults: Languages;
+  readonly styles: ReadonlySet<string>;
+  readonly runs: ReadonlySet<string>;
+}
+
+/** The slots of a w:lang that hold a language of `tags`, which `unmark` takes off. */
+export function droppedSlots(
+  n: Named,
+  lang: number,
+  unmark: Unmark | undefined,
+  tags: ReadonlySet<string> | undefined,
+): Set<LanguageSlot> {
+  if (unmark === undefined || tags === undefined || tags.size === 0) return new Set();
+  const other = otherSlots(n, lang, unmark.slots, unmark.defaults);
+  return new Set([...other].filter(([, tag]) => tags.has(tag)).map(([slot]) => slot));
 }
 
 /** The slots a w:lang that carried the old values takes: each change whose `from` it holds in its slot. */
@@ -227,25 +270,39 @@ function defaultSplices(n: Named, set: ReadonlyMap<LanguageSlot, string>): XmlSp
   return [{ from: at, to: at, text: block }];
 }
 
+/** A style's w:lang relabelled, its w:rPr going with it where nothing else is left in it. */
+function unlabelled(
+  n: Named,
+  lang: number,
+  set: ReadonlyMap<LanguageSlot, string>,
+  drop: ReadonlySet<LanguageSlot>,
+): XmlSplice {
+  const text = relabelled(n, lang, set, drop);
+  const rPr = n.t.parent[lang] ?? -1;
+  const alone = text === "" && rPr >= 0 && children(n, rPr).length === 1;
+  return { ...elementRange(n.t, alone ? rPr : lang), text };
+}
+
 /**
- * The splices of the styles part that make these changes: the default's, and each style's w:lang that carried an old
- * value in its slot. `skip`: styles whose run properties another write of the batch replaces.
+ * The splices of the styles part that make these changes: the default's, each style's w:lang that carried an old
+ * value in its slot, and each that holds a language `unmark` takes off styles. `skip`: styles whose run properties
+ * another write of the batch replaces.
  */
 export function languageSplices(
   n: Named,
   changes: readonly LanguageChange[],
   skip: ReadonlySet<string>,
+  unmark?: Unmark,
 ): XmlSplice[] | string {
-  const out = defaultSplices(n, new Map(changes.map((c) => [c.slot, c.to])));
-  for (const style of children(n, n.t.root)) {
-    if (n.name[style] !== "w:style") continue;
-    const rPr = child(n, style, "w:rPr");
-    const lang = rPr < 0 ? -1 : child(n, rPr, "w:lang");
-    const set = lang < 0 ? new Map() : carried(n, lang, changes);
-    if (set.size === 0) continue;
-    const id = attr(n, style, "w", "styleId") ?? "";
+  const named = new Map(changes.map((c) => [c.slot, c.to]));
+  const out = named.size === 0 ? [] : defaultSplices(n, named);
+  for (const { id, lang } of styleLangs(n)) {
+    const set = carried(n, lang, changes);
+    const drop = droppedSlots(n, lang, unmark, unmark?.styles);
+    if (set.size === 0 && drop.size === 0) continue;
     if (skip.has(id)) return `style ${id}'s look and the language changed in one batch`;
-    out.push(...langSplices(n, lang, set));
+    if (drop.size === 0) out.push(...langSplices(n, lang, set));
+    else out.push(unlabelled(n, lang, set, drop));
   }
   return out;
 }

@@ -1,12 +1,13 @@
 // The languages a Word file's styles and runs are marked with besides the document's own: styles.md's last line names
 // each with its count after the document's language, where the file has any, so a file pasted together from another
-// office's template does not read as one language when Word checks some of its words in another.
-import { readFileSync } from "node:fs";
+// office's template does not read as one language when Word checks some of its words in another. Taking a language
+// out of that item takes its marks off, and the receipt says what was taken off and what other languages stay.
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
-import { editStyles, wordFile } from "./testing/word.ts";
+import { editStyles, mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -49,6 +50,23 @@ const propsLine = (file: string): string =>
     .split("\n")
     .find((l) => l.startsWith("File properties: ")) ?? "";
 
+/** styles.md's properties line rewritten by `edit`. */
+function editLine(file: string, edit: (line: string) => string): void {
+  const path = join(`${file}.ao`, "styles.md");
+  chmodSync(path, 0o644);
+  const text = readFileSync(path, "utf8");
+  writeFileSync(
+    path,
+    text
+      .split("\n")
+      .map((l) => (l.startsWith("File properties: ") ? edit(l) : l))
+      .join("\n"),
+  );
+}
+
+/** Each w:lang of a part, as written. */
+const langs = (xml: string): string[] => xml.match(/<w:lang [^>]*\/>/gu) ?? [];
+
 describe("the languages a file is marked with besides its own", () => {
   it("names each after the document's language, with how many styles and runs carry it", async () => {
     const file = pasted();
@@ -81,5 +99,63 @@ describe("the languages a file is marked with besides its own", () => {
     );
     await runAo(["open", mixed], {});
     expect(propsLine(mixed)).toMatch(/language "en-US" · also marked "zh-CN \(1 run\)"$/u);
+  });
+});
+
+describe("taking a language out of the line", () => {
+  it("takes every mark off when the item goes, and says what it took off", async () => {
+    const file = pasted();
+    await runAo(["open", file], {});
+    editLine(file, (l) => l.replace(/ · also marked "[^"]*"/u, ""));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(0);
+    expect(saved.text).toContain(
+      "nl-NL taken off 2 styles and it-IT off 3 runs: every word now follows en-US",
+    );
+    expect(langs(mainXml(file, "/word/styles.xml"))).toEqual([
+      '<w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/>',
+    ]);
+    expect(langs(mainXml(file))).toEqual(['<w:lang w:val="en-US"/>']);
+    await runAo(["open", file, "--fresh"], {});
+    expect(propsLine(file)).toMatch(/ · language "en-US"$/u);
+  });
+
+  it("takes off only what was left out, and names the language that stays", async () => {
+    const file = pasted();
+    await runAo(["open", file], {});
+    editLine(file, (l) => l.replace("nl-NL (2 styles), ", ""));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(0);
+    expect(saved.text).toContain(
+      'nl-NL taken off 2 styles; it-IT stays on 3 runs, whose words Word checks in it-IT, not en-US: to set them to en-US, take it-IT out of "also marked"',
+    );
+    expect(saved.text).not.toContain("every word");
+    expect(langs(mainXml(file, "/word/styles.xml"))).toHaveLength(1);
+    expect(langs(mainXml(file)).filter((l) => l.includes("it-IT"))).toHaveLength(3);
+    await runAo(["open", file, "--fresh"], {});
+    expect(propsLine(file)).toMatch(/language "en-US" · also marked "it-IT \(3 runs\)"$/u);
+  });
+
+  it("takes a language out of the slot that holds it and leaves the others", async () => {
+    const file = wordFile(
+      "Slots.docx",
+      para(null, run("Shelf labels.", 'w:val="it-IT" w:eastAsia="zh-CN" w:bidi="he-IL"')),
+    );
+    await runAo(["open", file], {});
+    expect(propsLine(file)).toMatch(/also marked "it-IT \(1 run\)"$/u);
+    editLine(file, (l) => l.replace(' · also marked "it-IT (1 run)"', ' · also marked ""'));
+    expect((await runAo(["save", file], {})).exit).toBe(0);
+    expect(langs(mainXml(file))).toEqual(['<w:lang w:eastAsia="zh-CN" w:bidi="he-IL"/>']);
+  });
+
+  it("refuses a count or a language the line did not show, and names the form", async () => {
+    const file = pasted();
+    await runAo(["open", file], {});
+    const bytes = readFileSync(file);
+    editLine(file, (l) => l.replace("it-IT (3 runs)", "it-IT (2 runs)"));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(1);
+    expect(saved.text).toContain("take a language, or its styles or its runs, out of the quotes");
+    expect(readFileSync(file).equals(bytes)).toBe(true);
   });
 });

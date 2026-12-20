@@ -8,6 +8,13 @@ import { ParaFactsSchema, type ParaFacts } from "./para-facts.ts";
 import { PlaceSchema, type Place } from "./projection.ts";
 import { AnchorIdSchema, DraftRevSchema, opt } from "./schemas.ts";
 
+/** A language and how many styles and runs it is marked on. */
+export interface MarkCount {
+  readonly tag: string;
+  readonly styles: number;
+  readonly runs: number;
+}
+
 export type ReceiptNote =
   | {
       readonly note: "input_repaired";
@@ -158,6 +165,16 @@ export type ReceiptNote =
        */
       readonly pending?: true;
     }
+  /**
+   * A change of the document's language: the languages it took off styles and runs, and those left marked in another
+   * language than `language`, the document's after it as the properties line shows it.
+   */
+  | {
+      readonly note: "languages_marked";
+      readonly language: string;
+      readonly off: readonly MarkCount[];
+      readonly left: readonly MarkCount[];
+    }
   /** A table a change of its section's text width took with it, each column keeping its share: its width in points. */
   | {
       readonly note: "table_refit";
@@ -194,6 +211,13 @@ export interface RenumberedNote {
   readonly was: number;
   readonly now: number;
 }
+const count = z.number().int().min(0);
+const MarkCountSchema: Schema<MarkCount> = z.strictObject({
+  tag: z.string(),
+  styles: count,
+  runs: count,
+});
+
 export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
   z.strictObject({
     note: z.literal("input_repaired"),
@@ -323,6 +347,12 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     rows: opt(z.strictObject({ count: z.number().int().min(1), whole: z.boolean() })),
     header: opt(z.boolean()),
     pending: opt(z.literal(true)),
+  }),
+  z.strictObject({
+    note: z.literal("languages_marked"),
+    language: z.string(),
+    off: z.array(MarkCountSchema),
+    left: z.array(MarkCountSchema),
   }),
   z.strictObject({
     note: z.literal("table_refit"),

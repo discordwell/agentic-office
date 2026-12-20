@@ -33,9 +33,12 @@ export function declaredConstructs(
     if (op.op === "add_bookmark") return [{ kind: "bookmark", on: op.anchor, key: op.name }];
     if (op.op === "set_custom_xml")
       return [{ kind: "entry", on: null, key: `${op.namespace} ${op.key}` }];
+    // Languages taken off styles and runs (unmark) are a change of the language too.
     if (op.op === "set_properties")
       return [...FILE_PROPERTIES, "language" as const].flatMap((key) =>
-        op[key] === undefined ? [] : [{ kind: "property" as const, on: null, key }],
+        op[key] === undefined && (key !== "language" || op.unmark === undefined)
+          ? []
+          : [{ kind: "property" as const, on: null, key }],
       );
     // A header or footer a section took as its own copies the links and controls of the blocks it copies.
     if (op.op === "set_section")

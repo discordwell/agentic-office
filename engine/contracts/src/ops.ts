@@ -274,6 +274,14 @@ export const SetPropertiesSchema: Schema<SetProperties> = z.strictObject({
   manager: opt(z.string()),
   company: opt(z.string()),
   language: opt(z.string().regex(LANGUAGE_TAGS)),
+  unmark: opt(
+    z.array(
+      z.strictObject({
+        language: z.string().regex(/^[^\s,()"]+$/u),
+        from: z.enum(["styles", "runs"]),
+      }),
+    ),
+  ),
 });
 export const SetStyleSchema: Schema<SetStyle> = z.strictObject({
   op: z.literal("set_style"),

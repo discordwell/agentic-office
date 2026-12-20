@@ -5,19 +5,24 @@
 // where some text is in them. The runs are those a change of language rewrites (write-properties.ts): of text blocks
 // and block controls, in every story but the comments and those the document locks.
 import type { OpenDocument } from "@agentic-office/contracts";
+import { ownStamp, type TurnStamp } from "@agentic-office/types";
 import type { DocView, StoryView } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import {
+  carried,
   documentLanguages,
+  droppedSlots,
   LANGUAGE_SLOTS,
-  otherSlots,
+  languageSlot,
   SLOT_TEXT,
   styleLangs,
   stylesPart,
+  type LanguageChange,
   type Languages,
   type LanguageSlot,
+  type Unmark,
 } from "../styles/language.ts";
-import { child, type Named } from "../wml/names.ts";
+import { attr, child, type Named } from "../wml/names.ts";
 import { namedPart } from "../wml/stories.ts";
 import { TOKEN } from "../xml/index.ts";
 
@@ -96,11 +101,101 @@ export interface LanguageUse {
   readonly styles: Named | null;
 }
 
+/**
+ * The document's languages as the folder shows them: the Latin text's, then the East Asian and the complex-script
+ * one, each where it names a language of its kind and the text holds such script, which it alone proofs; a file from
+ * a template that names a language for a script it never uses shows only its Latin one.
+ */
+export function shownOf(defaults: Languages, slots: readonly LanguageSlot[]): string {
+  const others = (["eastAsia", "bidi"] as const).filter(
+    (s) => defaults[s] !== "" && languageSlot(defaults[s]) === s && slots.includes(s),
+  );
+  return [defaults.val, ...others.map((s) => defaults[s])].filter((t) => t !== "").join(", ");
+}
+
 /** The document's language use; undefined when its styles part does not read. */
 export function languageUse(doc: OpenDocument): LanguageUse | undefined {
   const defaults = documentLanguages(doc);
   if (defaults === undefined) return undefined;
   return { defaults, slots: slotsInUse(viewOf(doc)), styles: namedPart(doc, stylesPart(doc)) };
+}
+
+/** A change of the document's languages: its default's slots, and the languages it takes off styles and runs. */
+export interface LanguageEdit {
+  readonly changes: readonly LanguageChange[];
+  readonly unmark?: Unmark;
+}
+
+/** What a change of language does to the marks: the languages it takes off, and the other languages left. */
+export interface MarkOutcome {
+  readonly off: readonly MarkedLanguage[];
+  readonly left: readonly MarkedLanguage[];
+}
+
+/** The default's slots once these changes are made. */
+export const withChanges = (defaults: Languages, changes: readonly LanguageChange[]): Languages => ({
+  ...defaults,
+  ...Object.fromEntries(changes.map((c) => [c.slot, c.to])),
+});
+
+/** Whether run `run` holds a pending change of its properties that is not the turn's author's own. */
+function underAnother(n: Named, run: number, stamp: TurnStamp | undefined): boolean {
+  const rPr = child(n, run, "w:rPr");
+  const change = rPr < 0 ? -1 : child(n, rPr, "w:rPrChange");
+  if (change < 0 || stamp === undefined) return false;
+  return !ownStamp(stamp, attr(n, change, "w", "author"), attr(n, change, "w", "date"));
+}
+
+/** Counts of each language by where it is marked, in the order first counted. */
+class Tally {
+  readonly counts = new Map<string, { styles: number; runs: number }>();
+  add(tags: Iterable<string>, place: MarkPlace): void {
+    for (const tag of new Set(tags)) {
+      const had = this.counts.get(tag) ?? { styles: 0, runs: 0 };
+      had[place] += 1;
+      this.counts.set(tag, had);
+    }
+  }
+  get list(): MarkedLanguage[] {
+    return [...this.counts].map(([tag, c]) => ({ tag, ...c }));
+  }
+}
+
+/**
+ * The marks `edit` takes off and those it leaves in another language than the default it gives, slot by slot as the
+ * writes do (styles/language.ts languageSplices, write-properties.ts): a copy of an old default takes the new one; a
+ * run under another author's pending change of its properties keeps what it has, as no change is piled on another's.
+ * `stamp`: the turn's, which tells another author's change.
+ */
+export function markOutcome(
+  doc: OpenDocument,
+  use: LanguageUse,
+  edit: LanguageEdit,
+  stamp?: TurnStamp,
+): MarkOutcome {
+  const after = withChanges(use.defaults, edit.changes);
+  const off = new Tally();
+  const left = new Tally();
+  const count = (n: Named, lang: number, place: MarkPlace, kept: boolean): void => {
+    const set: ReadonlyMap<LanguageSlot, string> = kept ? new Map() : carried(n, lang, edit.changes);
+    const drop: ReadonlySet<LanguageSlot> = kept
+      ? new Set()
+      : droppedSlots(n, lang, edit.unmark, edit.unmark?.[place]);
+    const now = (s: LanguageSlot): string =>
+      drop.has(s) ? "" : (set.get(s) ?? attr(n, lang, "w", s) ?? "");
+    off.add(
+      use.slots.flatMap((s) => (drop.has(s) ? [attr(n, lang, "w", s) ?? ""] : [])),
+      place,
+    );
+    left.add(
+      use.slots.flatMap((s) => (now(s) !== "" && now(s) !== after[s] ? [now(s)] : [])),
+      place,
+    );
+  };
+  const styles = use.styles;
+  if (styles !== null) for (const s of styleLangs(styles)) count(styles, s.lang, "styles", false);
+  for (const r of langRuns(viewOf(doc))) count(r.n, r.lang, "runs", underAnother(r.n, r.run, stamp));
+  return { off: off.list, left: left.list };
 }
 
 /**
@@ -109,17 +204,5 @@ export function languageUse(doc: OpenDocument): LanguageUse | undefined {
  */
 export function markedLanguages(doc: OpenDocument): MarkedLanguage[] {
   const use = languageUse(doc);
-  if (use === undefined) return [];
-  const counts = new Map<string, { styles: number; runs: number }>();
-  const count = (n: Named, lang: number, place: MarkPlace): void => {
-    for (const tag of new Set(otherSlots(n, lang, use.slots, use.defaults).values())) {
-      const had = counts.get(tag) ?? { styles: 0, runs: 0 };
-      had[place] += 1;
-      counts.set(tag, had);
-    }
-  };
-  const styles = use.styles;
-  if (styles !== null) for (const s of styleLangs(styles)) count(styles, s.lang, "styles");
-  for (const r of langRuns(viewOf(doc))) count(r.n, r.lang, "runs");
-  return [...counts].map(([tag, c]) => ({ tag, ...c }));
+  return use === undefined ? [] : [...markOutcome(doc, use, { changes: [] }).left];
 }

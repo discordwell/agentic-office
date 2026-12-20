@@ -1,21 +1,15 @@
 // styles.md's style lines as a save reads them: a style's font, size, bold, italic and colour, space before and after,
 // line spacing, keep with next, alignment, border and fill, changed on its line, become one set_paragraph on that
 // style, named by a body paragraph of it; every paragraph of the style follows. The last line's file properties become
-// a set_properties, and its languages another. Any other change is refused and the file put back.
+// a set_properties, and its languages another (properties.ts). Any other change is refused and the file put back.
 import type { TextBlock } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange, FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
-import {
-  LANGUAGE_TAGS,
-  type AnchorId,
-  type ParagraphBorder,
-  type SetParagraph,
-  type SetProperties,
-} from "@agentic-office/types";
-import { FILE_PROPERTIES, slotsOf } from "../../../core/index.ts";
-import { isPropertiesLine, readProperties, SHOWN_PROPERTIES } from "../render/properties.ts";
+import type { AnchorId, ParagraphBorder, SetParagraph } from "@agentic-office/types";
+import { isPropertiesLine } from "../render/properties.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
 import { BY_HAND, byHandEdited } from "./by-hand.ts";
 import { problem, readOnly } from "./problems.ts";
+import { propertiesOutcome } from "./properties.ts";
 
 export const STYLES_FILE = "styles.md";
 
@@ -300,7 +294,7 @@ export function diffStyles(
       problems.push(
         problem(readOnly(KEPT_BY_NONE(row.style)), { file: STYLES_FILE, line: row.line }, row.text, null),
       );
-  const props = propertiesOutcome(was, text, texts[0]?.anchor);
+  const props = propertiesOutcome(STYLES_FILE, was, text, texts[0]?.anchor);
   if (props !== null && "c" in props) changes.push(props);
   else if (props !== null) problems.push(props);
   return { changes, problems: [...problems, ...otherLines(was, text)], notes: byHandEdited(was, text) };
@@ -334,69 +328,4 @@ function otherLines(was: string, now: string): FolderProblem[] {
       oa[k] ?? null,
     ),
   ];
-}
-
-const PROPS_SAID =
-  "styles.md's last line sets the file's properties: write the new words between the quotes, and keep the rest of the line.";
-const LANGUAGE_SAID =
-  'A language is a tag such as "en-US" or "ja-JP": a language, then a region, as Word names them. Word keeps one for Latin, one for East Asian and one for complex-script text: name at most one of each, comma-separated.';
-
-const MARKED_SAID =
-  "also marked names the languages the file's styles and runs are marked with besides the document's, which Word checks their words in: keep it as it was.";
-
-/**
- * The languages a properties line's new text names, where they differ from those it showed: undefined for none, null
- * for a text a save cannot take (not tags, or two of one kind).
- */
-function newLanguages(was: string | undefined, now: string | undefined): string | null | undefined {
-  if (now === undefined || now === was) return undefined;
-  const after = LANGUAGE_TAGS.test(now) ? slotsOf(now) : null;
-  if (after === null || typeof after === "string") return null;
-  const before = was === undefined ? null : slotsOf(was);
-  const same =
-    before !== null &&
-    typeof before !== "string" &&
-    [...after].every(([s, t]) => before.get(s) === t);
-  return same ? undefined : [...after.values()].join(", ");
-}
-
-/** The properties line's index and text, null when the file has none. */
-function propertiesAt(text: string): { readonly k: number; readonly raw: string } | null {
-  const lines = text.split("\n");
-  const k = lines.findIndex(isPropertiesLine);
-  return k < 0 ? null : { k, raw: lines[k] ?? "" };
-}
-
-/**
- * The last line's change: a set_properties of the file's properties it changed, and one of the language, which a
- * save writes in a batch of its own (plan/cut.ts); or the problem that refuses it.
- */
-function propertiesOutcome(
-  was: string,
-  now: string,
-  anchor: AnchorId | undefined,
-): FormatChange | FolderProblem | null {
-  const a = propertiesAt(was);
-  const b = propertiesAt(now);
-  if (a === null || b?.raw === a.raw) return null;
-  const at = { file: STYLES_FILE, line: (b ?? a).k + 1 };
-  const before = readProperties(a.raw) ?? {};
-  const after = b === null ? null : readProperties(b.raw);
-  const names = SHOWN_PROPERTIES.filter((n) => before[n] !== undefined);
-  if (after === null || anchor === undefined || names.some((n) => after[n] === undefined))
-    return problem(readOnly(PROPS_SAID), at, b?.raw ?? null, a.raw);
-  const language = newLanguages(before.language, after.language);
-  if (language === null) return problem(readOnly(LANGUAGE_SAID), at, b?.raw ?? null, a.raw);
-  if (after.marked !== before.marked)
-    return problem(readOnly(MARKED_SAID), at, b?.raw ?? null, a.raw);
-  const op: { -readonly [K in keyof SetProperties]: SetProperties[K] } = { op: "set_properties" };
-  for (const n of FILE_PROPERTIES) {
-    const text = after[n];
-    if (before[n] !== undefined && text !== undefined && text !== before[n]) op[n] = text;
-  }
-  const ops: SetProperties[] = [
-    ...(Object.keys(op).length === 1 ? [] : [op]),
-    ...(language === undefined ? [] : [{ op: "set_properties" as const, language }]),
-  ];
-  return ops.length === 0 ? null : { c: "format", anchor, at, ops };
 }

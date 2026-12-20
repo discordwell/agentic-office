@@ -28,7 +28,7 @@ import {
   type XmlSplice,
 } from "../xml/index.ts";
 import { themeAttrs } from "./builtins.ts";
-import { languageSplices, type LanguageChange } from "./language.ts";
+import { languageSplices, type LanguageChange, type Unmark } from "./language.ts";
 import type { LevelsMade } from "./levels.ts";
 import { levelsOfKind, outlineDefault, type NewList } from "./lists.ts";
 import type { ThemeLink } from "./props.ts";
@@ -41,10 +41,14 @@ export type Definition =
   | NewList
   | LevelsMade
   | Relanguage;
-/** The document's languages changed (language.ts): its default's slots, and each style's copy of an old value. */
+/**
+ * The document's languages changed (language.ts): its default's slots, each style's copy of an old value, and the
+ * languages taken off the styles and runs marked with them.
+ */
 export interface Relanguage {
   readonly k: "language";
   readonly changes: readonly LanguageChange[];
+  readonly unmark?: Unmark;
 }
 /** A style's face as the file states it: a typeface for every slot, a size in half-points, a colour, bold, italic. */
 export interface RunFace {
@@ -344,7 +348,7 @@ function stylesEdit(
   const splices: XmlSplice[] = [];
   if (language !== null) {
     const faced = new Set(restyles.filter((r) => r.run !== undefined).map((r) => r.id));
-    const made = languageSplices(n, language.changes, faced);
+    const made = languageSplices(n, language.changes, faced, language.unmark);
     if (typeof made === "string") return { ok: false, id: made };
     splices.push(...made);
   }

@@ -7,6 +7,7 @@ export { dateForms, fillable, slotsOf, TAG, type DateForm, type Slot } from "./s
 export {
   languageUse,
   markedLanguages,
+  shownOf,
   type MarkedLanguage,
   type MarkPlace,
 } from "./marked.ts";

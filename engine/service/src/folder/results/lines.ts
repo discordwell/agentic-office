@@ -29,7 +29,7 @@ import type {
   SetSection,
 } from "@agentic-office/types";
 import { kindsSaid, setupSaid, startSaid } from "../docx/diff/section-words.ts";
-import { propertiesLine } from "../docx/render/properties.ts";
+import { propertiesWords } from "../docx/render/properties.ts";
 import { spacingWords, styledWords, tableLookWords, tablePendingWords, tableWords } from "./spacing.ts";
 import { atomText } from "@agentic-office/contracts/marks";
 import { cellLines } from "./cell-words.ts";
@@ -196,7 +196,7 @@ function opWords(op: DocOp, receipt: Applied | undefined): string {
   if (op.op === "fill_slot") return `form field filled: "${op.text ?? ""}"`;
   if (op.op === "set_check") return `check box ${op.box} ${op.checked ? "ticked" : "cleared"}`;
   if (op.op === "set_equation") return `equation ${op.equation} written: ${op.text}`;
-  if (op.op === "set_properties") return propertiesLine(op) ?? op.op;
+  if (op.op === "set_properties") return propertiesWords(op);
   if (op.op === "set_section") return sectionWords(op);
   if (op.op === "insert_note") return noteWords(op);
   return WORDED.has(op.op) ? wordsOf(op as Worded) : op.op;

@@ -207,6 +207,7 @@ const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
   "atoms_unformatted",
   "thread_moved",
   "comment_taken",
+  "languages_marked",
 ]);
 /** A note on a comment in a cell's paragraph names the row, whose line lists the cell's comments. */
 function onLine(base: FolderBase, n: ReceiptNote): ReceiptNote {

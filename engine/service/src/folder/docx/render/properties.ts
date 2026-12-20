@@ -4,23 +4,19 @@
 // where there are any (core/constructs/marked.ts): Word checks those words in their own language.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { plural } from "@agentic-office/contracts/view";
-import { languageUse, markedLanguages, type MarkedLanguage } from "../../../core/constructs/index.ts";
-import { FILE_PROPERTIES, languageSlot, type FileProperty } from "../../../core/index.ts";
+import {
+  languageUse,
+  markedLanguages,
+  shownOf,
+  type MarkedLanguage,
+} from "../../../core/constructs/index.ts";
+import type { SetProperties } from "@agentic-office/types";
+import { FILE_PROPERTIES, type FileProperty } from "../../../core/index.ts";
 
-/**
- * The document's languages as the line shows them: the Latin text's, then the East Asian and the complex-script one,
- * each where it names a language of its kind and the document's text holds such script, which it alone proofs; a
- * file from a template that names a language for a script it never uses shows only its Latin one. Undefined when
- * the styles part does not read.
- */
+/** The document's languages as the line shows them (shownOf); undefined when the styles part does not read. */
 export function shownLanguages(doc: OpenDocument): string | undefined {
   const use = languageUse(doc);
-  if (use === undefined) return undefined;
-  const l = use.defaults;
-  const others = (["eastAsia", "bidi"] as const).filter(
-    (s) => l[s] !== "" && languageSlot(l[s]) === s && use.slots.includes(s),
-  );
-  return [l.val, ...others.map((s) => l[s])].filter((t) => t !== "").join(", ");
+  return use === undefined ? undefined : shownOf(use.defaults, use.slots);
 }
 
 /** The languages marked besides the document's as the line says them: "de-DE (2 styles), fr-FR (1 style, 7 runs)". */
@@ -89,4 +85,14 @@ export function readProperties(line: string): Properties | null {
     at += m[0].length;
   }
   return at === rest.length ? out : null;
+}
+
+/** A set_properties as a receipt's change line says it: the items it set, then each language it took off. */
+export function propertiesWords(op: SetProperties): string {
+  const places = new Map<string, string[]>();
+  for (const m of op.unmark ?? []) places.set(m.language, [...(places.get(m.language) ?? []), m.from]);
+  const off = [...places].map(([tag, from]) => `${tag} taken off the ${from.join(" and ")}`);
+  const line = propertiesLine(op);
+  if (off.length === 0) return line ?? op.op;
+  return `${line ?? LEAD.trimEnd()}${line === null ? " " : " · "}${off.join(" · ")}`;
 }

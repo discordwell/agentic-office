@@ -466,6 +466,9 @@ export interface SetEquation {
  * keeps its own. The default (styles.xml's w:docDefaults) and each style that carried an old one take it untracked;
  * each run that carried an old one takes it as a format change, tracked in tracked mode. A run marked in another
  * language keeps it.
+ * `unmark`: languages taken off the styles or the runs marked with them besides the document's, which then follow
+ * the language above them: each tag in a slot whose script the document's text holds, where it is not the default's.
+ * Styles untracked, as Word tracks no change of a style; runs as a format change.
  */
 export interface SetProperties {
   readonly op: "set_properties";
@@ -476,6 +479,12 @@ export interface SetProperties {
   readonly manager?: string;
   readonly company?: string;
   readonly language?: string;
+  readonly unmark?: readonly LanguageMark[];
+}
+/** A language taken off the styles or the runs marked with it (SetProperties.unmark). */
+export interface LanguageMark {
+  readonly language: string;
+  readonly from: "styles" | "runs";
 }
 /**
  * Word's Update Table on each table of contents of the body whose entries no longer match the headings it collects:

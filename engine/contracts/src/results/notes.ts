@@ -3,6 +3,7 @@ import type { ReceiptNote } from "../receipt-notes.ts";
 import type { ParaFacts } from "../para-facts.ts";
 import { plural, staysSaid } from "../view/lines.ts";
 import { andList } from "../pdf-view/words.ts";
+import { languagesText } from "./languages.ts";
 import { placeText } from "./text.ts";
 
 /** "Calc!B7:F7 (the claim of Calc!A7:F7 gave no value for them)": cells an accepted claim did not check. */
@@ -262,5 +263,7 @@ export function noteText(n: ReceiptNote): string {
       return commentTakenText(n);
     case "table_refit":
       return `note: table {${n.anchor}} ${refitText(n)}, as its section's text width changed`;
+    case "languages_marked":
+      return languagesText(n);
   }
 }
