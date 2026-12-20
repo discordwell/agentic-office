@@ -159,3 +159,30 @@ describe("taking a language out of the line", () => {
     expect(readFileSync(file).equals(bytes)).toBe(true);
   });
 });
+
+describe("changing the document's language", () => {
+  it("says which languages stay marked when the also marked item is left as it is", async () => {
+    const file = pasted();
+    await runAo(["open", file], {});
+    editLine(file, (l) => l.replace('language "en-US"', 'language "en-GB"'));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(0);
+    expect(saved.text).toContain(
+      'nl-NL stays on 2 styles and it-IT on 3 runs, whose words Word checks in those languages, not en-GB: to set them to en-GB, take them out of "also marked"',
+    );
+    expect(langs(mainXml(file)).filter((l) => l.includes("it-IT"))).toHaveLength(3);
+    expect(langs(mainXml(file, "/word/styles.xml")).filter((l) => l.includes("nl-NL"))).toHaveLength(
+      2,
+    );
+  });
+
+  it("says nothing more of a file whose every mark followed the old default", async () => {
+    const file = wordFile("Plain.docx", para(null, run("One tongue only.", 'w:val="en-US"')));
+    await runAo(["open", file], {});
+    editLine(file, (l) => l.replace('language "en-US"', 'language "en-GB"'));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(0);
+    expect(saved.text).not.toContain("note:");
+    expect(langs(mainXml(file))).toEqual(['<w:lang w:val="en-GB"/>']);
+  });
+});

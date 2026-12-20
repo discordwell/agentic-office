@@ -43,10 +43,14 @@ function unmarkOf(op: SetProperties, use: LanguageUse): Unmark | undefined {
   return { slots: use.slots, defaults: use.defaults, styles: tags("styles"), runs: tags("runs") };
 }
 
-/** The receipt's note of a change of language that takes marks off: what it takes off, and what it leaves. */
+/**
+ * The receipt's note of a change of language: what it takes off, and the other languages it leaves; null when it
+ * takes none off and changes no default that leaves one, so a file Word will still check in another language is
+ * never said to be set to the new one.
+ */
 function languagesNote(c: Context, use: LanguageUse, edit: Relanguage): LanguagesNote | null {
   const { off, left } = markOutcome(c.state.doc, use, edit, c.stamp);
-  if (off.length === 0) return null;
+  if (off.length === 0 && (edit.changes.length === 0 || left.length === 0)) return null;
   return {
     note: "languages_marked",
     language: shownOf(withChanges(use.defaults, edit.changes), use.slots),
