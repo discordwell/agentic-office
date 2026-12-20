@@ -6,9 +6,10 @@
 // packet; a widget whose fixed size was drawn smaller, or whose automatic multiline size PDFKit would cut, the size
 // drawn in its own /DA, and the form's own size back where an earlier save stored a smaller one; a box that cuts its
 // value or draws it under the form's size, on an unsigned form with no XFA layer, a /Rect grown within its printed
-// cell, or a one-line box the multi-line flag (fit.ts). Nothing else: no /DR,
-// /MK, other flags, /Info, XMP or /NeedAppearances. Strings are ASCII bytes when every character is ASCII, else
-// UTF-16BE with a byte order mark; a chosen option is in the bytes its /Opt entry holds (form/fields.ts optionBytes).
+// cell, or a one-line box the multi-line flag (fit.ts); the form's /NeedAppearances taken out where every field then
+// shows by its own look (own-looks.ts). Nothing else: no /DR, /MK, other flags, /Info or XMP. Strings are ASCII bytes
+// when every character is ASCII, else UTF-16BE with a byte order mark; a chosen option is in the bytes its /Opt entry
+// holds (form/fields.ts optionBytes).
 import type { ChangeWhy, PdfApplied, PdfEffect, WidgetModel } from "@agentic-office/contracts";
 import type { AnchorId, ObjRef } from "@agentic-office/types";
 import { optionBytes } from "../form/fields.ts";
@@ -34,6 +35,7 @@ import { AS_IS, drawnAs, fitOf, printedBeside, type Fit } from "./fit.ts";
 import { drawFont } from "./fonts.ts";
 import { pdfkitOver, startsLower } from "./layout.ts";
 import { printIn, rulesIn } from "./obstacles.ts";
+import { needAppearancesOut } from "./own-looks.ts";
 import type { FillPlan } from "./plan.ts";
 import {
   isEmpty,
@@ -166,6 +168,8 @@ interface Drawn {
   readonly belowPrinted: Map<AnchorId, Omit<PdfApplied["belowPrinted"][number], "anchor">>;
   readonly underPrint: Set<AnchorId>;
   readonly overRules: Set<AnchorId>;
+  /** Each widget a new normal look is drawn for. */
+  readonly looks: Set<ObjRef>;
 }
 
 /** /AP /N refs and how many widgets name each: a stream one widget names alone is redrawn in place. */
@@ -310,6 +314,7 @@ function drawEdits(
       viewed,
       box,
     });
+    drawn.looks.add(widget.ref);
     const n = refOf(dictOf(at(doc, value, "AP"))?.get("N"));
     if (n !== null && uses.get(n) === 1 && doc.get(n)?.t === "stream") {
       drawn.changes.push({ ref: n, value: stream, why: w.why });
@@ -366,7 +371,8 @@ export function buildUpdate(
   const terminals = terminalFields(doc);
   const widgets = new Map(terminals.map((t) => [t.ref, t.widgets]));
   const flags = new Map(terminals.map((t) => [t.ref, t.flags]));
-  // A form a signature covers or an XFA layer draws keeps its fields' flags: only a plain form's box is set to wrap.
+  // A form a signature covers or an XFA layer draws keeps its fields' flags and its /AcroForm: only a plain form's box
+  // is set to wrap, and only a plain form loses /NeedAppearances.
   const mayWrap = base.model.signatures.length === 0 && plan.x.read.layer.kind === "none";
   const uses = normalUses(doc, [...widgets.values()].flat());
   const edits = new Edits();
@@ -380,6 +386,7 @@ export function buildUpdate(
     belowPrinted: new Map(),
     underPrint: new Set(),
     overRules: new Set(),
+    looks: new Set(),
   };
   for (const w of plan.writes.values()) {
     valueEdits(doc, edits, w);
@@ -396,6 +403,10 @@ export function buildUpdate(
       why: datasets.failed,
     });
   const out = plan.xfaOut ? xfaOutChanges(doc) : [];
+  const drawnOnly = needAppearancesOut(doc, plan, base.model.form, {
+    may: mayWrap,
+    drawn: drawn.looks,
+  });
   const own = [
     ...drawn.changes,
     ...edits.changes(doc),
@@ -403,6 +414,7 @@ export function buildUpdate(
       ? []
       : [{ ref: datasets.ref, value: datasets.value, why: "datasets" as const }]),
     ...out,
+    ...drawnOnly,
   ];
   const extra = more?.(own.filter((c) => c.ref === "new").length) ?? { changes: [], notes: [] };
   if (typeof extra === "string")

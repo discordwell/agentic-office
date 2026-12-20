@@ -25,7 +25,7 @@ import {
 import { xfaSources } from "../form/index.ts";
 import { at, nameText } from "../read/index.ts";
 import { drawingProblem, drawnRuns } from "./decode.ts";
-import { fontFrom } from "./fonts.ts";
+import { ownFonts } from "./fonts.ts";
 import { lookProblem } from "./states.ts";
 import type { FillBase } from "./types.ts";
 import { datasetsValues } from "./xfa.ts";
@@ -114,14 +114,6 @@ async function readers(
   }
 }
 
-/** The fonts a stream's own /Resources name. */
-const fontsOf = (doc: ObjectDoc, stream: ObjRef) => (name: string) =>
-  fontFrom(
-    doc,
-    name,
-    dictOf(at(doc, at(doc, { t: "ref", v: stream }, "Resources"), "Font"))?.get(name) ?? null,
-  );
-
 function widgetProblem(
   next: ObjectDoc,
   f: FieldModel,
@@ -132,7 +124,7 @@ function widgetProblem(
   const data = n === null ? null : next.decoded(n);
   if (n === null || !(data instanceof Uint8Array))
     return `widget ${widget.ref} has no normal appearance to read`;
-  const runs = drawnRuns(data, fontsOf(next, n));
+  const runs = drawnRuns(data, ownFonts(next, n));
   if (f.kind === "list") {
     const missing = w.shown
       .split("\n")

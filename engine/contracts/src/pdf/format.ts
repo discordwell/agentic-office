@@ -31,7 +31,9 @@ export type ChangeWhy =
    * The form's XFA layer taken out of its /AcroForm, and its usage rights signature out of /Perms, by a fill that
    * writes a value its XFA data has no place for.
    */
-  | "xfa_out";
+  | "xfa_out"
+  /** The /AcroForm's /NeedAppearances taken out, by a fill that leaves every field shown by its own appearance. */
+  | "need_appearances_out";
 /**
  * What a PDF batch did, for the effect guard: the prefix the new bytes keep, every object the turn's update writes with
  * the family its keys belong to, each value both readers must read back and each appearance must show, each XFA node,

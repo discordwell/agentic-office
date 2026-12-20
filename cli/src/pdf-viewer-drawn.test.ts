@@ -1,6 +1,9 @@
 // A form a word processor exports asks each viewer to draw its fields (/NeedAppearances) and holds a drop-down's
 // options as UTF-16. Poppler (Evince, Okular, pdftoppm) then finds the chosen option by the bytes of /V and draws no
-// word when they differ from its /Opt entry's: a save writes a chosen option in the bytes its /Opt entry holds.
+// word when they differ from its /Opt entry's: a save writes a chosen option in the bytes its /Opt entry holds. A
+// viewer that draws the fields itself also passes over the looks the save drew, so a save takes the key out where
+// every field then shows by a look of its own, and keeps it where a field the save did not draw shows its value only
+// where a viewer draws it, or where a signature covers the form.
 // A key such as /R#65ct holds one letter as # and its hex code, which a reader reads as the letter (ISO 32000-1 7.3.5).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,19 +29,22 @@ const LOOK = "/Type /XObject /Sub#74ype /Form";
 
 /**
  * A page that asks two things, as a word processor exports a form: a tick box whose looks draw by themselves, and a
- * drop-down whose options and value are UTF-16 and whose look draws nothing.
+ * drop-down whose options and value are UTF-16 and whose look draws nothing. `more` is one more field, object 12,
+ * and the objects after it.
  */
-const sheet = (): Uint8Array =>
-  pdfBytes([
-    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R 8 0 R] /NeedAppearances true /DR << /Font << /ZaDb 5 0 R /Helv 6 0 R >> >> >> >>",
+const sheet = (more: readonly string[] = []): Uint8Array => {
+  const fields = more.length > 0 ? "7 0 R 8 0 R 12 0 R" : "7 0 R 8 0 R";
+  return pdfBytes([
+    `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${fields}] /NeedAppearances true /DR << /Font << /ZaDb 5 0 R /Helv 6 0 R >> >> >> >>`,
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 6 0 R >> >> /Annots [7 0 R 8 0 R] >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 6 0 R >> >> /Annots [${fields}] >>`,
     stream(
       "",
       [
         "BT /F1 14 Tf 72 740 Td (Picking sheet) Tj ET",
         "BT /F1 10 Tf 72 702 Td (Hedge cut?) Tj ET",
         "BT /F1 10 Tf 72 672 Td (Fruit picked:) Tj ET",
+        "BT /F1 10 Tf 72 642 Td (Town:) Tj ET",
       ].join("\n"),
     ),
     "<< /Type /Font /Sub#74ype /Type1 /BaseFont /ZapfDingbats >>",
@@ -51,7 +57,16 @@ const sheet = (): Uint8Array =>
       "q BT 0 g /ZaDb 8 Tf 1.5 2 Td (4) Tj ET Q",
     ),
     stream(`${LOOK} /BBox [0 0 120 14]`, "/Tx BMC\nEMC"),
+    ...more,
   ]);
+};
+
+/** A text field the save does not fill, holding "Lowmoor", whose look draws `drawing`. */
+const town = (drawing: string): string[] => [
+  "<< /FT /Tx /T (town) /TU (Town) /V (Lowmoor) /DA (0 g /Helv 10 Tf) /Sub#74ype /Widget /P 3 0 R /F 4 /R#65ct [200 638 320 652] /AP << /N 13 0 R >> >>",
+  stream(`${LOOK} /BBox [0 0 120 14] /Resources << /Font << /Helv 6 0 R >> >>`, drawing),
+];
+const DRAWS_TOWN = "/Tx BMC\nq BT 0 g /Helv 10 Tf 2 3.5 Td (Lowmoor) Tj ET Q\nEMC";
 
 const ESCAPES: Readonly<Record<string, number>> = { n: 10, r: 13, t: 9, b: 8, f: 12 };
 
@@ -144,5 +159,53 @@ describe("a drop-down whose options are UTF-16, on a form that asks viewers to d
     const body = lastBody(readFileSync(file), 8);
     expect(keyStrings(body, "Opt")[2]).toEqual(utf16("Damson"));
     expect(keyString(body, "V")).toEqual(utf16("Damson"));
+  });
+});
+
+/** Whether the form the saved file's catalog holds still asks viewers to draw its fields. */
+const asksViewers = (file: string): boolean =>
+  /\/NeedAppearances\s+true/u.test(lastBody(readFileSync(file), 1));
+
+/** Opens the form, ticks the box and chooses Damson, saves, and gives the save's words. */
+async function filled(file: string): Promise<string> {
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  fill(file, "Damson");
+  const said = await runAo(["save", file], {});
+  expect(said.exit).toBe(0);
+  expect(said.text).toMatch(/Saved/u);
+  return said.text;
+}
+
+describe("a form that asks viewers to draw its fields", () => {
+  it("no longer asks once every field shows by a look of its own, and reads back as filled", async () => {
+    const file = written("Picking.pdf", sheet());
+    await filled(file);
+    expect(asksViewers(file)).toBe(false);
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    const text = readFileSync(fieldsPath(file), "utf8");
+    expect(text).toMatch(/^\{\w+\} Hedge cut\?: checked$/mu);
+    expect(text).toMatch(/^\{\w+\} Fruit picked: \[one of: [^\n]*\]: Damson$/mu);
+  });
+
+  it("still asks where a field the save did not fill shows its value only where a viewer draws it", async () => {
+    const file = written("Picking.pdf", sheet(town("/Tx BMC\nEMC")));
+    await filled(file);
+    expect(asksViewers(file)).toBe(true);
+  });
+
+  it("no longer asks where the field the save did not fill draws its value in its own look", async () => {
+    const file = written("Picking.pdf", sheet(town(DRAWS_TOWN)));
+    await filled(file);
+    expect(asksViewers(file)).toBe(false);
+  });
+
+  it("still asks on a form a signature covers", async () => {
+    const signed = [
+      "<< /FT /Sig /T (signed) /V 13 0 R /Sub#74ype /Widget /P 3 0 R /F 4 /R#65ct [200 600 320 630] >>",
+      "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 10] /Contents <00> >>",
+    ];
+    const file = written("Picking.pdf", sheet(signed));
+    await filled(file);
+    expect(asksViewers(file)).toBe(true);
   });
 });

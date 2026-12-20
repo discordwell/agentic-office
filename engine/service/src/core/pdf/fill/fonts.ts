@@ -2,6 +2,7 @@
 // a character its encoding gives a code; a subset draws only the codes its /Widths gives a width; an embedded
 // program whose fsType says restricted is never drawn from; a Type 0 font draws a character its ToUnicode map
 // gives a code. Widths come from /Widths or /W, else the standard 14 metrics.
+import type { ObjRef } from "@agentic-office/types";
 import {
   arrayOf,
   dictOf,
@@ -232,6 +233,16 @@ export function fontFrom(doc: ObjectDoc, name: string, entry: PdfValue | null): 
     ? compositeFont(doc, name, entry, font)
     : simpleFont(doc, name, entry, font);
 }
+
+/** The fonts a stream's own /Resources name, by name. */
+export const ownFonts =
+  (doc: ObjectDoc, stream: ObjRef) =>
+  (name: string): DrawFont | null =>
+    fontFrom(
+      doc,
+      name,
+      dictOf(at(doc, at(doc, { t: "ref", v: stream }, "Resources"), "Font"))?.get(name) ?? null,
+    );
 
 /** The font a /DA names, read from the form's /DR; null when /DR holds no font of that name. */
 export const drawFont = (doc: ObjectDoc, name: string): DrawFont | null =>

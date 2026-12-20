@@ -60,12 +60,17 @@ export const ALLOWED_KEYS: Readonly<Record<ChangeWhy, readonly string[]>> = {
   // The /AcroForm loses its /XFA and /Perms its usage rights signature (fill/xfa.ts XFA_OUT); a catalog that holds
   // either directly changes it so alone (lostOnly).
   xfa_out: ["XFA", "UR3", "UR"],
+  // The /AcroForm loses /NeedAppearances (fill/own-looks.ts); a catalog that holds it directly changes it so alone.
+  need_appearances_out: ["NeedAppearances"],
 };
-/** What a catalog's direct dictionaries may lose under xfa_out, and nothing else. */
-const XFA_OUT_KEYS: ReadonlyMap<string, readonly string[]> = new Map([
-  ["AcroForm", ["XFA"]],
-  ["Perms", ["UR3", "UR"]],
-]);
+/** What a catalog's direct dictionaries may lose under each family that takes keys out of them, and nothing else. */
+const LOST_KEYS: Partial<Record<ChangeWhy, ReadonlyMap<string, readonly string[]>>> = {
+  xfa_out: new Map([
+    ["AcroForm", ["XFA"]],
+    ["Perms", ["UR3", "UR"]],
+  ]),
+  need_appearances_out: new Map([["AcroForm", ["NeedAppearances"]]]),
+};
 
 /** Rule 1: the base is an unchanged prefix of the new bytes, and they are longer. */
 export function checkPrefix(base: Uint8Array, next: Uint8Array): ObjectCheck {
@@ -141,6 +146,7 @@ const INDIRECT: Readonly<Record<ChangeWhy, readonly PdfValue["t"][]>> = {
   pages: ["array", "num"],
   bookmark: ["str", "num"],
   xfa_out: [],
+  need_appearances_out: [],
 };
 
 interface Pair {
@@ -170,7 +176,7 @@ function differs(
         !(k === "DA" && FILL_FAMILY.has(why) && resizedDa(p, ref, before, after)) &&
         !(k === "Ff" && why === "fill" && wrapOnly(p.base, before, after)) &&
         !(k === "Rect" && why === "fill" && grownOnly(p, before, after)) &&
-        !(why === "xfa_out" && lostOnly(before, after, k)),
+        !lostOnly(why, before, after, k),
     );
     return extra.length === 0 ? null : `a ${why} changed /${extra.join(", /")} of object ${ref}`;
   }
@@ -178,9 +184,9 @@ function differs(
   return `object ${ref} went from a ${before.t} to a ${after.t} under a ${why}, which changes no indirect ${before.t}`;
 }
 
-/** A catalog whose direct dictionary `key` lost some of the keys XFA_OUT_KEYS gives it, and nothing else. */
-function lostOnly(before: PdfValue, after: PdfValue, key: string): boolean {
-  const gone = XFA_OUT_KEYS.get(key);
+/** A catalog whose direct dictionary `key` lost some of the keys LOST_KEYS gives it under `why`, and nothing else. */
+function lostOnly(why: ChangeWhy, before: PdfValue, after: PdfValue, key: string): boolean {
+  const gone = LOST_KEYS[why]?.get(key);
   const [a, b] = [dictOf(keyOf(before, key)), dictOf(keyOf(after, key))];
   if (gone === undefined || a === null || b === null || gone.some((g) => b.has(g))) return false;
   const keys = changedKeys(a, b);
