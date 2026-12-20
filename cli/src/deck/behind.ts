@@ -2,10 +2,12 @@
 // the words' middle: the piece's own fill, else the nearest piece below it on the slide, else the layout's or master's
 // drawing there, else the slide's, layout's or master's background. A PNG or JPEG picture is read as its mean colour
 // under the words and said to be a sample; any other picture or a gradient is named, its colour not read. So a
-// contrast check needs neither the slide's XML nor a sample of its drawing.
+// contrast check needs neither the slide's XML nor a sample of its drawing. Words drawn in nearly the colour of a fill
+// or background behind them get a ⚑ that names the theme colour that shows there; a sample of a picture gets none.
 import type { ColorValue, OpenDocument } from "@agentic-office/contracts";
 import type { Box, Emu, PartName } from "@agentic-office/types";
 import { relationshipsOf } from "@agentic-office/service/core";
+import { contrast } from "@agentic-office/service/core/checks";
 import { colorIn } from "@agentic-office/service/ao/deck";
 import {
   drawColor,
@@ -29,10 +31,14 @@ export interface BehindCtx {
   readonly pixels: (part: string) => MeanColour | null;
 }
 
-/** What is behind words: a colour, with what it was sampled from; or only what is there, its colour not read. */
+/**
+ * What is behind words: a colour, with what it was sampled from; or only what is there, its colour not read. `name`:
+ * the theme colour a piece's own fill is set by, which its line names.
+ */
 interface Paint {
   readonly rgb: string | null;
   readonly from: string | null;
+  readonly name?: string;
 }
 
 const WHITE: Paint = { rgb: "FFFFFF", from: null };
@@ -93,7 +99,8 @@ function paintOf(
     return { rgb: null, from: `${whose} ${fill === "picture" ? "picture fill" : fill}` };
   // The piece's own fill set by a theme colour's name reads as that name, as a save writes it.
   const named = whose === "its own" && q.fill !== "inherited" ? nameOf(fill) : null;
-  return { rgb: named ?? drawColor(fill, colors).rgb, from: null };
+  const rgb = drawColor(fill, colors).rgb;
+  return named === null ? { rgb, from: null } : { rgb, from: null, name: named };
 }
 
 /** A picture by what draws it; a slide line's own facts name "the master's picture" for the ink its words are near. */
@@ -179,63 +186,83 @@ const NAMED = /^(?:dk1|lt1|dk2|lt2|tx1|tx2|bg1|bg2|accent[1-6])$/u;
 export const nameOf = (c: ColorValue | null | undefined): string | null =>
   c != null && "slot" in c && c.mods.length === 0 && NAMED.test(c.slot) ? c.slot : null;
 
+/** A colour words are drawn in: as a line says it (a theme colour a run sets by its name, else hex), and as drawn. */
+interface Ink {
+  readonly said: string;
+  readonly rgb: string;
+}
+
 /**
  * The colours a text piece's words are drawn in, the most used first, at most two: a theme colour a run sets for
  * itself by its name, as a save writes `words lt1 on …`, else as drawn.
  */
-function wordColors(
-  deck: DeckModel,
-  s: SlideModel,
-  path: readonly number[],
-  p: PieceModel,
-): string[] {
-  const counts = new Map<string, number>();
+function wordColors(deck: DeckModel, s: SlideModel, path: readonly number[], p: PieceModel): Ink[] {
+  const counts = new Map<string, { ink: Ink; n: number }>();
   p.text?.paragraphs.forEach((para, n) =>
     para.runs.forEach((r, j) => {
       if (r.kind !== "text" || r.text.trim() === "") return;
       try {
-        const rgb =
-          nameOf(r.props.color) ?? effectiveRun(deck, s, { piece: path }, n, j).color.rgb;
-        counts.set(rgb, (counts.get(rgb) ?? 0) + r.text.length);
+        const rgb = effectiveRun(deck, s, { piece: path }, n, j).color.rgb;
+        const said = nameOf(r.props.color) ?? rgb;
+        const had = counts.get(said);
+        counts.set(said, { ink: had?.ink ?? { said, rgb }, n: (had?.n ?? 0) + r.text.length });
       } catch {
         // A run the chain cannot reach is left out: its colour is not known here.
       }
     }),
   );
-  return [...counts]
-    .sort((a, b) => b[1] - a[1])
+  return [...counts.values()]
+    .sort((a, b) => b.n - a.n)
     .slice(0, 2)
-    .map(([rgb]) => rgb);
+    .map((x) => x.ink);
 }
 
 const paintText = (p: Paint): string =>
   p.rgb === null
     ? `${p.from ?? "a picture"} (its colour not read here)`
     : p.from === null
-      ? p.rgb
+      ? (p.name ?? p.rgb)
       : `${p.rgb} (a sample of ${p.from})`;
+
+/** Below this contrast words barely show on what is behind them: a muted grey on white is about 1.8 to 1. */
+const UNSEEN = 1.5;
+
+/** A text piece's colours: its line's `words X on Y` fact, and the ⚑ line of words a viewer cannot read, or null. */
+export interface WordsOn {
+  readonly fact: string;
+  readonly flag: string | null;
+}
+
+/** The ⚑ of words in nearly the colour of a fill or background behind them, naming tx1 or bg1, whichever shows. */
+function unseen(ink: Ink, on: Paint, colors: ColorContext, fact: string): string | null {
+  if (on.rgb === null || on.from !== null || contrast(ink.rgb, on.rgb) >= UNSEEN) return null;
+  const rgb = on.rgb;
+  const drawn = (slot: "tx1" | "bg1"): string => drawColor({ slot, mods: [] }, colors).rgb;
+  const shows = contrast(drawn("bg1"), rgb) > contrast(drawn("tx1"), rgb) ? "bg1" : "tx1";
+  return `⚑ ${fact}, too close for a viewer to read: write words ${shows} on ${paintText(on)} in its line`;
+}
 
 /**
  * Each text piece of a slide, members included, with `words RRGGBB on RRGGBB`: its words' colours and what is drawn
- * behind their middle. `colors`: the slide's theme through its colour map.
+ * behind their middle, and its ⚑ where its words barely show there. `colors`: the slide's theme through its colour map.
  */
 export function colorFacts(
   c: BehindCtx,
   sf: SlideFit,
   colors: ColorContext | null,
-): Map<PieceModel, string> {
-  const out = new Map<PieceModel, string>();
+): Map<PieceModel, WordsOn> {
+  const out = new Map<PieceModel, WordsOn>();
   if (colors === null) return out;
   const all: Framed[] = sf.all.map(([p, , e]) => [p, e?.box ?? p.box]);
   sf.all.forEach(([p, path, e], at) => {
     if (p.hidden || p.kind === "group" || p.text === null || e === undefined) return;
     const words = wordColors(c.deck, sf.slide, path, p);
     const area = union(e.words) ?? e.text ?? e.box;
-    if (words.length === 0) return;
-    out.set(
-      p,
-      `words ${words.join(", ")} on ${paintText(behind(c, sf.slide, all, at, area, colors))}`,
-    );
+    const [main] = words;
+    if (main === undefined) return;
+    const on = behind(c, sf.slide, all, at, area, colors);
+    const fact = `words ${words.map((w) => w.said).join(", ")} on ${paintText(on)}`;
+    out.set(p, { fact, flag: unseen(main, on, colors, fact) });
   });
   return out;
 }

@@ -22,6 +22,8 @@ export interface FolderPiece extends PieceView {
   readonly chartLook?: ChartLook;
   /** The ⚑ lines of words a box a save made or narrowed leaves alone on a line (lone-words.ts). */
   readonly loneWords?: readonly string[];
+  /** The ⚑ line of words drawn in nearly the colour behind them, which a viewer cannot read (behind.ts). */
+  readonly unseen?: string;
   /**
    * The words of its departures' ⚑ lines, its paragraphs' among them, that deleting puts back: those a save made on
    * it (departs.ts). Any other departure is shown with no offer, and its line deleted asks for nothing.
@@ -229,6 +231,7 @@ export function pieceLines(
       .filter((f) => p.fit === null || (f.flag !== "overflows" && f.flag !== "may_overflow"))
       .map((f) => `${pad(depth + 1)}${flagLine(f, pieces, p.backs)}`),
     ...(p.loneWords ?? []).map((l) => `${pad(depth + 1)}${l}`),
+    ...(p.unseen === undefined ? [] : [`${pad(depth + 1)}${p.unseen}`]),
     ...(p.chart === null ? [] : chartLines(p.chart, depth + 1, p.chartLook ?? null)),
     ...(own
       ? []

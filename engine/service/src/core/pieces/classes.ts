@@ -3,11 +3,11 @@
 // value most of its members show; when K1 slides vote and K2 of them agree, that value is the class's, a habit where
 // it differs from the declared one. Otherwise the class takes the declared value, core/pml's declaredRun and
 // declaredPara of a member, and a text or table class, which declares nothing a person sees, has none. A deck of K6
-// slides or fewer has declared classes only. The words of ao's own composed pieces do not vote. A layout's own class
-// holds those of its placeholders that declare one look, so a Comparison layout's bold headings and its plain contents
-// are two classes. The id is the role's, "@", then the layout's name: "body.1@Comparison". A second look of one
-// layout, role and level adds its first placeholder's name: "body.1@Comparison/left content". Several masters put the
-// master's label first: "body.1@Tolvey 2024/Comparison".
+// slides or fewer has declared classes only. The words of ao's own composed pieces do not vote, nor does the colour of
+// words on their own piece's fill. A layout's own class holds those of its placeholders that declare one look, so a
+// Comparison layout's bold headings and its plain contents are two classes. The id is the role's, "@", then the
+// layout's name: "body.1@Comparison". A second look of one layout, role and level adds its first placeholder's name:
+// "body.1@Comparison/left content". Several masters put the master's label first: "body.1@Tolvey 2024/Comparison".
 import type {
   ClassLook,
   DeckClass,
@@ -278,6 +278,20 @@ export interface ClassSet {
 
 const cache = new WeakMap<DeckModel, ClassSet>();
 
+/**
+ * A member's vote where its words sit on its own piece's fill: coloured for that fill, their colour makes no habit of
+ * the class, whose new pieces (a text box) have none. They still depart from a class's colour.
+ */
+function onFill(m: Member, look: Look): Look {
+  const p = m.piece;
+  const filled =
+    p !== null && (p.fill === "inherited" ? (p.style?.fill ?? null) !== null : p.fill !== "none");
+  if (m.cell !== null || !filled) return look;
+  const out: Record<string, unknown> = { ...look };
+  delete out.color;
+  return out as Look;
+}
+
 export function textClasses(deck: DeckModel): ClassSet {
   const hit = cache.get(deck);
   if (hit !== undefined) return hit;
@@ -299,7 +313,7 @@ export function textClasses(deck: DeckModel): ClassSet {
     m.path.length > 1 && COMPOSED.has(m.slide.pieces[m.path[0] ?? -1]?.name ?? "");
   const voting = new Map(
     [...looks].flatMap(([m, look]) =>
-      quiet.has(m) || composed(m) ? [] : [[m, votingLook(m, look)] as const],
+      quiet.has(m) || composed(m) ? [] : [[m, onFill(m, votingLook(m, look))] as const],
     ),
   );
   const draftOf = draftsOf(deck, members);

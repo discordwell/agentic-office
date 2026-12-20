@@ -34,6 +34,7 @@ export { scan, type Scan } from "./scan.ts";
 export { canonical, storyPrints, type Print, type StoryPrint } from "./structure.ts";
 export { checkHonesty, withDecisions } from "./honesty.ts";
 export { engineKept } from "./kept.ts";
+export { contrast } from "./sheet-look.ts";
 
 /** What the checks never cover. Every report lists all four. */
 export const NOT_CHECKED: readonly NotChecked[] = [

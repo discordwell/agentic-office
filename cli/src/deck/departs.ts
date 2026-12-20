@@ -29,7 +29,7 @@ import {
 import { backsOf, changedBy } from "./backs.ts";
 import { ontoNothing } from "./onto-nothing.ts";
 import { emptyBands } from "./bands.ts";
-import { colorFacts, nameOf, type BehindCtx } from "./behind.ts";
+import { colorFacts, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, slideFit } from "./drawn.ts";
 import { loneOf, type Before } from "./lone-words.ts";
 import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
@@ -185,9 +185,9 @@ export interface Departed {
 }
 
 /** The words' colours most text pieces have, which only the other pieces' lines name. */
-function usualColors(colors: ReadonlyMap<PieceModel, string>): string | null {
+function usualColors(colors: ReadonlyMap<PieceModel, WordsOn>): string | null {
   const counts = new Map<string, number>();
-  for (const c of colors.values()) counts.set(c, (counts.get(c) ?? 0) + 1);
+  for (const { fact } of colors.values()) counts.set(fact, (counts.get(fact) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
@@ -196,7 +196,7 @@ interface LineCtx {
   /** The file's language, else the one most runs are marked in. */
   readonly deckLang: string | null;
   readonly drawn: ReadonlyMap<PieceModel, readonly string[]>;
-  readonly colors: ReadonlyMap<PieceModel, string>;
+  readonly colors: ReadonlyMap<PieceModel, WordsOn>;
   readonly usual: string | null;
   readonly runs: ReadonlyMap<PieceModel, readonly string[]>;
 }
@@ -207,7 +207,7 @@ function lineFacts(c: LineCtx, v: PieceView, m: PieceModel, ctx: ColorContext | 
   const lang = langs.some((l) => l !== c.deckLang)
     ? [`language${langs.length > 1 ? "s" : ""} ${langs.join(", ")}`]
     : [];
-  const color = c.colors.get(m);
+  const color = c.colors.get(m)?.fact;
   return [
     ...lang,
     ...textFacts(m),
@@ -299,8 +299,8 @@ export function withDepartures(
   const loneBy = new Map(
     pairs.flatMap(([v, m]) => (lone.has(m) ? [[v, lone.get(m)] as const] : [])),
   );
-  // The alt title, a chart's look, words left alone and the departures a deleted line puts back are ao's: the
-  // projection the typed tools read has no field for them, a FolderPiece has (render.ts).
+  // The alt title, a chart's look, words left alone or unseen and the departures a deleted line puts back are ao's:
+  // the projection the typed tools read has no field for them, a FolderPiece has (render.ts).
   const nothing = new Set(
     fits.flatMap((sf) => (sf === null ? [] : [...ontoNothing(deck.model, sf)])),
   );
@@ -312,6 +312,8 @@ export function withDepartures(
   };
   const grown = (v: PieceView): FolderPiece => {
     const [title, look, lone] = [titles.get(v), looks.get(v), loneBy.get(v)];
+    const m = models.get(v);
+    const unseen = m === undefined ? null : (colors.get(m)?.flag ?? null);
     const backs = backsOf(v, was);
     return {
       ...v,
@@ -322,6 +324,7 @@ export function withDepartures(
       ...(title === undefined ? {} : { altTitle: title }),
       ...(look === undefined ? {} : { chartLook: look }),
       ...(lone === undefined ? {} : { loneWords: lone }),
+      ...(unseen === null ? {} : { unseen }),
       ...(backs.size === 0 ? {} : { backs }),
     };
   };
@@ -339,14 +342,19 @@ export function withDepartures(
       return band === null || anchor === undefined ? [] : [[anchor, band] as const];
     }),
   );
-  // A slide's own ⚑ lines are ao's too, and count among deck.md's ⚑ of its slide.
+  // A slide's own ⚑ lines and those of words unseen are ao's too, and count among deck.md's ⚑ of its slide.
   const untitled = new Set([...titleless(deck.model)].map((i) => x.slides[i]?.anchor));
   const slides = x.slides.map((s) => ({
     ...s,
     pieces: s.pieces.map(grown),
     ...(untitled.has(s.anchor) ? { slideFlags: [NO_TITLE] } : {}),
   }));
-  const lines = x.lines.map((l) => (untitled.has(l.anchor) ? { ...l, flags: l.flags + 1 } : l));
+  const unseen = (ps: readonly FolderPiece[]): number =>
+    ps.reduce((n, p) => n + (p.unseen === undefined ? 0 : 1) + unseen(p.children), 0);
+  const more = new Map(
+    slides.map((s) => [s.anchor, (untitled.has(s.anchor) ? 1 : 0) + unseen(s.pieces)] as const),
+  );
+  const lines = x.lines.map((l) => ({ ...l, flags: l.flags + (more.get(l.anchor) ?? 0) }));
   return { x: { ...x, slides, lines }, deckLines, bands };
 }
 
