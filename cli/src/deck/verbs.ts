@@ -164,6 +164,13 @@ export async function deckOpen(
   );
 }
 
+/** What a save that does not close leaves beside the file until ao close: its folder, and its drawings if any. */
+function beside(p: Paths): string[] {
+  if (!existsSync(p.folder)) return [];
+  const pages = existsSync(`${p.file}.pages`) ? ` and ${p.name}.pages/ stay` : " stays";
+  return [`${p.name}.ao/${pages} beside ${p.name} until ao close.`];
+}
+
 export async function deckSave(
   file: string,
   author: string | null,
@@ -192,7 +199,8 @@ export async function deckSave(
           },
         };
   // The faults come last, after the drawings, from the file as the last pass left it.
-  const ended = withScratchNote(file, { ...s, text: [s.text, ...last.open].join("\n") });
+  const stays = close ? [] : beside(pathsOf(file));
+  const ended = withScratchNote(file, { ...s, text: [s.text, ...stays, ...last.open].join("\n") });
   return close ? closedAfter(file, ended) : ended;
 }
 
