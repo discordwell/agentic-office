@@ -1,6 +1,7 @@
 // A sheet laid out as row lines and written back as cell lines keeps its rows: the cell lines are the rows' new form,
 // so only what they change is written and no row is deleted. A row of such a block that no line names is emptied and
-// kept, as the cell lines give each cell the address it ends at. Each result is read from the saved file.
+// kept, as the cell lines give each cell the address it ends at, and so is a cell no line names. Each result is read
+// from the saved file.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -130,11 +131,13 @@ describe("a sheet of row lines written back as cell lines", () => {
     expect(exit).toBe(0);
   });
 
-  it("keeps a cell of such a row that no line names, and says so", async () => {
+  // Every block written back as cell lines makes the file the sheet, so a cell no line names is emptied: a cell kept
+  // there would sit beside lines that no longer give it. A file that keeps a block's heading keeps such a cell.
+  it("empties a cell of such a row that no line names, as the sheet is written back whole", async () => {
     const [, receipt, file] = await written(cellLines(7, 5).replace("A5: Sloe\n", ""));
-    expect(saved(file).A5).toBe("Sloe");
-    expect(receipt).toContain('A5 ("Sloe") keeps what it holds');
-    expect(receipt).toContain("write `A5:` with nothing after the colon");
+    expect(saved(file).A5 ?? "").toBe("");
+    expect(receipt).toContain("A5 Sloe → (empty)");
+    expect(receipt).toContain("written back whole as cell lines");
   });
 
   it("empties and keeps a row of such a block whose line is gone with no line for its cells", async () => {
