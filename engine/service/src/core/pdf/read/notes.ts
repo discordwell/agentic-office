@@ -1,7 +1,8 @@
 // Notes as read: each page's markup annotations with author, text, date, display rectangle, the page text under
-// their quads (or under a note's rectangle) through PDFium's character boxes, the note they reply to, and whether
-// they are hidden. Widgets and links are not notes; popups belong to their parent.
-import type { NoteKind, NoteModel } from "@agentic-office/contracts";
+// their quads (or under a note's rectangle) through PDFium's character boxes, a caret's point between words, the note
+// they reply to or make one change with, and whether they are hidden. Widgets and links are not notes; popups belong
+// to their parent.
+import type { CaretPoint, NoteKind, NoteModel } from "@agentic-office/contracts";
 import type { NoteInk, ObjRef, PageKey, Rect } from "@agentic-office/types";
 import { dictOf, refOf, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { inkOfColour, inkOfDa } from "../notes/inks.ts";
@@ -26,7 +27,7 @@ const KINDS: Readonly<Record<string, NoteKind>> = {
   Stamp: "stamp",
   FileAttachment: "file",
   Redact: "redact",
-  Caret: "other",
+  Caret: "caret",
   Sound: "other",
   Projection: "other",
 };
@@ -125,6 +126,50 @@ export function textUnder(chars: readonly EngineChar[], rects: readonly Rect[]):
     .join(" ");
 }
 
+/** The words a caret's point quotes on each side of it. */
+const AROUND = 3;
+
+/**
+ * A caret's point (ISO 32000-1 12.5.6.11): the middle across of its box, on the line of the character its box meets
+ * nearest its middle; the last AROUND words of that line before the point and the first AROUND after it, a word
+ * the point falls in split there. Null when its box meets no character.
+ */
+export function caretPoint(chars: readonly EngineChar[], box: EngineChar["rect"]): CaretPoint | null {
+  const mid = (c: EngineChar): number => (c.rect.top + c.rect.bottom) / 2;
+  const middle = (box.top + box.bottom) / 2;
+  const shown = chars.filter((c) => c.ch.trim() !== "" && !isGenerated(c));
+  const near = shown
+    .filter((c) => c.rect.top < box.bottom && c.rect.bottom > box.top)
+    .sort((a, b) => Math.abs(mid(a) - middle) - Math.abs(mid(b) - middle))[0];
+  if (near === undefined) return null;
+  const x = (box.x0 + box.x1) / 2;
+  const before: string[] = [];
+  const after: string[] = [];
+  let word: EngineChar[] = [];
+  for (const c of [...chars, null]) {
+    if (c !== null && c.ch.trim() !== "" && !isGenerated(c)) {
+      if (mid(c) >= near.rect.top && mid(c) <= near.rect.bottom) word.push(c);
+      continue;
+    }
+    const left = word.filter((w) => (w.rect.x0 + w.rect.x1) / 2 < x);
+    const right = word.filter((w) => (w.rect.x0 + w.rect.x1) / 2 >= x);
+    if (left.length > 0) before.push(left.map((w) => w.ch).join(""));
+    if (right.length > 0) after.push(right.map((w) => w.ch).join(""));
+    word = [];
+  }
+  return { before: before.slice(-AROUND).join(" "), after: after.slice(0, AROUND).join(" ") };
+}
+
+/** A caret's box: its rectangle less the /RD differences at its left, top, right and bottom, in user space. */
+function caretBox(
+  doc: ObjectDoc,
+  v: PdfValue,
+  [x0 = 0, y0 = 0, x1 = 0, y1 = 0]: readonly number[],
+): [number, number, number, number] {
+  const [l = 0, t = 0, r = 0, b = 0] = numbers(doc, at(doc, v, "RD")) ?? [];
+  return [x0 + l, y0 + b, x1 - r, y1 - t];
+}
+
 export interface NoteInput {
   readonly doc: ObjectDoc;
   readonly pages: readonly PageNode[];
@@ -173,6 +218,11 @@ export function readNotes(input: NoteInput, annots: readonly AnnotRef[]): NoteMo
         rect,
         on: quoted === "" ? null : { quads: under, quoted },
         replyTo: irt === null ? null : anchorOf(irt),
+        group: irt !== null && nameAt(doc, v, "RT") === "Group",
+        point:
+          a.subtype === "Caret"
+            ? caretPoint(input.chars[a.page] ?? [], toDisplay(page, caretBox(doc, v, box)))
+            : null,
         hidden: (flags & HIDDEN_FLAGS) !== 0,
         ours: nm?.startsWith(OURS) ?? false,
         nm,

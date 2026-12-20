@@ -65,6 +65,8 @@ export function noteLineOf(
           : { anchor: f.anchor, name: viewName(f, arm) },
     text: n.text,
     replyTo: n.replyTo,
+    group: n.group,
+    point: n.point,
     ours: n.ours,
     box: box === null ? null : (page?.darkBoxes[box]?.anchor ?? null),
     after: n.ours && (n.nm?.endsWith(NOTE_AFTER) ?? false),

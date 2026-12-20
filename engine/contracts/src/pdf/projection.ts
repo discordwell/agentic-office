@@ -26,6 +26,7 @@ import {
 import {
   NoteKindSchema,
   PdfHiddenFactSchema,
+  type CaretPoint,
   type NoteKind,
   type PdfHiddenFact,
 } from "./model-facts.ts";
@@ -162,6 +163,9 @@ export interface NoteLine {
   readonly field: { readonly anchor: AnchorId; readonly name: string } | null;
   readonly text: string | null;
   readonly replyTo: AnchorId | null;
+  /** NoteModel.group and NoteModel.point. */
+  readonly group: boolean;
+  readonly point: CaretPoint | null;
   /** Written by these tools, in any session (NoteModel.ours). */
   readonly ours: boolean;
   /** The black box a note of ours is about, as its /NM names it. */
@@ -260,6 +264,8 @@ export const NoteLineSchema: Schema<NoteLine> = z.strictObject({
   field: z.nullable(z.strictObject({ anchor: AnchorIdSchema, name: z.string() })),
   text: z.nullable(z.string()),
   replyTo: z.nullable(AnchorIdSchema),
+  group: z.boolean(),
+  point: z.nullable(z.strictObject({ before: z.string(), after: z.string() })),
   ours: z.boolean(),
   box: z.nullable(AnchorIdSchema),
   after: z.boolean(),

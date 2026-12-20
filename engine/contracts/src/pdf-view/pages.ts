@@ -101,6 +101,7 @@ const NOTE_KIND: Readonly<Record<NoteLine["kind"], string>> = {
   file: "attached file",
   link: "link",
   redact: "redaction mark",
+  caret: "caret",
   other: "markup",
 };
 

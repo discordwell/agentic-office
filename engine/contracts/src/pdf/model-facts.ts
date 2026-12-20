@@ -149,7 +149,12 @@ export type NoteKind =
   | "file"
   | "link"
   | "redact"
+  | "caret"
   | "other";
+export interface CaretPoint {
+  readonly before: string;
+  readonly after: string;
+}
 /** A markup annotation as read; widgets and links are elsewhere. */
 export interface NoteModel {
   readonly anchor: AnchorId;
@@ -163,6 +168,10 @@ export interface NoteModel {
   /** The page text under a markup's quads, or under a note's rectangle, read through PDFium's character boxes. */
   readonly on: { readonly quads: readonly Rect[]; readonly quoted: string } | null;
   readonly replyTo: AnchorId | null;
+  /** /RT /Group: one change with the note /IRT names, whose text and author stand for both (ISO 32000-1 12.5.6.2). */
+  readonly group: boolean;
+  /** A caret's point (ISO 32000-1 12.5.6.11): the words just before and just after it on its line. */
+  readonly point: CaretPoint | null;
   readonly hidden: boolean;
   readonly ours: boolean;
   /** /NM: a note pdf.annotate puts on a field names that field after "-on-" (notes/write.ts). */
@@ -252,6 +261,7 @@ export const NoteKindSchema: Schema<NoteKind> = z.enum([
   "file",
   "link",
   "redact",
+  "caret",
   "other",
 ]);
 const count = z.number().int().min(1);

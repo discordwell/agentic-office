@@ -60,24 +60,53 @@ const OWN_KINDS: ReadonlySet<NoteLine["kind"]> = new Set([
   "underline",
 ]);
 
-function where(n: NoteLine): string {
-  if (n.replyTo !== null) return ` replying to {${n.replyTo}}`;
+/** The kinds that mark the words their quads cover (ISO 32000-1 12.5.6.10): a reply of one keeps its words. */
+const MARKS: ReadonlySet<NoteLine["kind"]> = new Set([
+  "highlight",
+  "underline",
+  "squiggly",
+  "strikeout",
+]);
+
+function where(n: NoteLine, all: readonly NoteLine[]): string {
+  if (n.replyTo !== null)
+    return ` replying to {${n.replyTo}}${MARKS.has(n.kind) && n.on !== null ? ` on "${n.on}"` : ""}`;
+  if (n.kind === "caret") return caretWhere(n, all);
   if (n.field !== null) return ` on {${n.field.anchor}} ${n.field.name}`;
   if (n.box !== null) return ` on the black box {${n.box}}`;
   return n.on === null ? "" : ` ${n.after ? "after" : "on"} "${n.on}"`;
 }
 
 /**
+ * A caret marks where its text goes in: in place of the words a strikeout that makes one change with it strikes (a
+ * reviewer's replacement, ISO 32000-1 12.5.6.2 Group), else between the words on each side of its point.
+ */
+function caretWhere(n: NoteLine, all: readonly NoteLine[]): string {
+  const struck = all.filter(
+    (s) => s.replyTo === n.anchor && s.group && s.kind === "strikeout" && s.on !== null,
+  );
+  if (struck.length > 0) {
+    const by = struck.map((s) => `{${s.anchor}}`).join(", ");
+    return ` replacing "${struck.map((s) => s.on).join(" ")}" struck out by ${by}`;
+  }
+  const p = n.point;
+  if (p === null) return "";
+  const after = p.before === "" ? [] : [` after "${p.before}"`];
+  const before = p.after === "" ? [] : [` before "${p.after}"`];
+  return [...after, ...before].join(",");
+}
+
+/**
  * A note ao wrote is the agent's, whatever name it is signed with, as the file tells it, so a note left unsigned or
  * written before a close without --author stays the agent's to change.
  */
-export function noteEntry(n: NoteLine): NoteEntry {
+export function noteEntry(n: NoteLine, all: readonly NoteLine[]): NoteEntry {
   const mine = OWN_KINDS.has(n.kind) && n.ours;
   const by = n.author === null ? "" : mine ? `, written by ao as ${n.author}` : `, by ${n.author}`;
   const date = n.date === null ? "" : `, ${n.date.slice(0, 10)}`;
   const head = `{${n.anchor}} page ${n.page}, ${KIND[n.kind] ?? n.kind}`;
   const inked = mine && INKED.has(n.kind) && n.replyTo === null;
-  const prefix = `${head}${inked ? inkWords(n.ink) : ""}${where(n)}${by}${date}${mine ? "" : " (read only)"}:`;
+  const prefix = `${head}${inked ? inkWords(n.ink) : ""}${where(n, all)}${by}${date}${mine ? "" : " (read only)"}:`;
   return {
     anchor: n.anchor,
     page: n.page,
@@ -130,7 +159,7 @@ export function notesFile(
   const places = new Set(x.pages.flatMap((p) => (p.places ?? []).map((q) => q.anchor)));
   const entries = x.notes
     .filter((n) => n.field === null || !places.has(n.field.anchor))
-    .map(noteEntry);
+    .map((n) => noteEntry(n, x.notes));
   const stamps = stampEntries(x);
   const none = entries.length + stamps.length === 0;
   const head = `# The notes and marks of ${name}, one a line${none ? ": none yet" : ""}.`;
