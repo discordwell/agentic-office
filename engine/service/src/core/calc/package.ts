@@ -20,6 +20,7 @@ import {
   workbookXml,
 } from "./package-parts.ts";
 import { engineText } from "./text-round.ts";
+import { engineTime } from "./time-parts.ts";
 
 /** Whether the package gives this cell its formula. Data tables, pivots and members are written as their values. */
 export function engineFormula(c: CellModel): boolean {
@@ -70,7 +71,7 @@ function formulaCell(c: CellModel, ref: string, attrs: string, edits: PackageEdi
       : "";
   const value = v === null ? "" : `<v>${v.v}</v>`;
   const stored = edits.formulas.get(keyOf(c.at)) ?? f.stored;
-  const text = array === "" ? engineText(stored) : stored;
+  const text = engineTime(array === "" ? engineText(stored) : stored);
   return `<c r="${ref}"${attrs}${t}${cm}><f${array}>${escapeText(text)}</f>${value}</c>`;
 }
 
@@ -78,7 +79,7 @@ function probeXml(cells: PackageEdits["probes"][number]["cells"]): string {
   const rows = new Map<number, string[]>();
   for (const c of [...cells].sort((a, b) => a.row - b.row || a.col - b.col)) {
     const ref = `${columnLetters(c.col)}${c.row}`;
-    const f = `<c r="${ref}"><f>${escapeText(engineText(c.formula))}</f></c>`;
+    const f = `<c r="${ref}"><f>${escapeText(engineTime(engineText(c.formula)))}</f></c>`;
     rows.set(c.row, [...(rows.get(c.row) ?? []), f]);
   }
   const xml = [...rows].map(([r, cs]) => `<row r="${r}">${cs.join("")}</row>`).join("");
