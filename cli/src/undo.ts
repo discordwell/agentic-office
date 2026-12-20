@@ -1,10 +1,18 @@
 // ao undo: the file put back as it was before the folder's last save, and the folder laid out again from it. Each
-// save that wrote is kept in `.state/undo.json`, the last ten.
+// save that wrote is kept in `.state/undo.json`, the last ten. While the folder holds edits no save took, as after a
+// refused save, it says what it would take back and does nothing.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openTurn, unsaved } from "@agentic-office/host/session";
 import { forgetKept, pathsOf, readHost, readUndos, writeUndos } from "@agentic-office/host/state";
 import { aoOpen, numbered, type Said } from "./verbs.ts";
+
+/** What an undo would take back, said before it does, while the folder holds edits no save took. */
+const heldFor = (name: string, edits: readonly string[]): string =>
+  [
+    `Not undone: the folder holds edits no save took, in ${edits.join(", ")}. ao undo would drop them and take back the last save that wrote ${name} as well, with every change its receipt listed.`,
+    `To drop only those edits, run ao open "${name}" --fresh. To take back that save too, run ao undo "${name}" after it.`,
+  ].join("\n");
 
 export async function aoUndo(file: string): Promise<Said> {
   const p = pathsOf(file);
@@ -17,6 +25,12 @@ export async function aoUndo(file: string): Promise<Said> {
     return { exit: 0, text: `Nothing to undo: no save of ${p.name} through its folder is kept.` };
   const t = await openTurn(p, host);
   const edits = await unsaved(t);
+  // An undo would drop the edits no save took with the save before them: the agent whose last save was refused
+  // asks only to drop those edits, which ao open --fresh does.
+  if (edits.length > 0) {
+    await t.close();
+    return { exit: 1, text: heldFor(p.name, edits) };
+  }
   const same = t.door.onDisk().version === last.after;
   const back = same ? (await t.door.read(t.file, last.before)).bytes : null;
   await t.close();
@@ -36,7 +50,6 @@ export async function aoUndo(file: string): Promise<Said> {
     exit: 0,
     text: [
       `Undone: ${p.name} is back as it was before the last save, and the folder is laid out again from it.`,
-      ...(edits.length === 0 ? [] : [`Your edits no save took, in ${edits.join(", ")}, are gone.`]),
       ...(existsSync(body) ? ["", "body.md:", numbered(readFileSync(body, "utf8"))] : []),
     ].join("\n"),
   };

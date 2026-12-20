@@ -510,7 +510,7 @@ export function aoReceipt(
       ...lines,
       lines.length === 0
         ? "The save named no line it could not write: run ao save again, and if it says this again, ao open --fresh and make the edit again."
-        : "Fix those lines and run ao save again.",
+        : `Fix those lines and run ao save again; to drop this save's edits instead, run ao open "${name}" --fresh (ao undo takes back the save before this one).`,
     ].join("\n");
   }
   const how = writtenAs(r.kinds, r.mode, r.author);
