@@ -292,7 +292,15 @@ function onLine(c: Ctx, p: Parsed, text: string, heads: ReadonlySet<string>): vo
   else if (p.kind === "structure") onStructure(c, p, text);
   else if (p.kind === "unknown") problem(c, p, p.text, p.why);
   else if (p.kind === "fact" && !heads.has(p.text) && !LAYOUT_HEAD.test(p.text))
-    if (!onFilterLine(c, p)) problem(c, p, p.text, factRefusal(p.text));
+    if (!onFilterLine(c, p)) {
+      const why = factRefusal(p.text);
+      // The writer's own words ask for nothing: the save says what becomes of them and writes the rest.
+      if (why === null)
+        c.notes.push(
+          `${c.path} line ${p.line}, ${p.text}: kept by no save, as the folder is laid out again from the workbook; words to keep go in a cell, or in a note on one`,
+        );
+      else problem(c, p, p.text, why);
+    }
 }
 
 export function sheetEdits(

@@ -178,6 +178,7 @@ const WAYS: readonly (readonly [RegExp, string])[] = [
     "widen the column on its sheet's `widths` line in format.md, or give its cells `wrap`",
   ],
   [/^protected: /u, "the sheet is protected, and ao writes nothing on it"],
+  [/^frozen\b/iu, "a sheet is frozen on its line in book.md, as `1. Sales · frozen at A2`"],
   [/^kept as it is: /u, "ao keeps that part as it is and writes nothing on it"],
   // Last, so a fact above whose words hold "merge" keeps its own way: any other line that names a merge or a split,
   // as `# merged A19:G19` or `# merge A1:C1` that a model writes as often as the fact's own form.
@@ -187,13 +188,14 @@ const WAYS: readonly (readonly [RegExp, string])[] = [
   ],
 ];
 
-/** Why a changed `#` line is not written, and what to write in its place. */
-export function factRefusal(text: string): string {
+/**
+ * Why a changed `#` line is not written, and what to write in its place; null for a line in the shape of no fact of
+ * the file, the writer's own words, which ask for nothing.
+ */
+export function factRefusal(text: string): string | null {
   const t = text.replace(/^#+\s*/u, "");
-  const way =
-    WAYS.find(([re]) => re.test(t))?.[1] ??
-    "it says what the file holds, and a save lays it out anew";
-  return `a # line is not written: ${way}`;
+  const way = WAYS.find(([re]) => re.test(t))?.[1];
+  return way === undefined ? null : `a # line is not written: ${way}`;
 }
 
 /** The sheet's `#` lines after its first, in a fixed order; `drawings` says what each kept drawing holds. */
