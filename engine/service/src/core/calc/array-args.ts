@@ -2,7 +2,8 @@
 // 0.9.1 reads one cell of a bare range (LEN(A7:A10) gives 2 for 7, the cell of the formula's own row), and ISNUMBER,
 // NOT, ROUND and VALUE do not take an array, so SUMPRODUCT((A>=x)*ISNUMBER(B)) gives 0. IF and ABS over an expression
 // of a range agree with Excel, so they are not counted. A table's column, Log[Notes], and a name of a range are cells
-// of a range as an area is. And IF giving a range whole, which IronCalc does not (rangeFromIf).
+// of a range as an area is. And IF giving a range whole, which IronCalc does not (rangeFromIf), and a list in braces
+// where COUNTIFS, SUMIFS or a lookup takes the value to match, which it matches as one value (listAsOne).
 import { FUNCTION_CATALOG, type RiskyFeature } from "@agentic-office/contracts";
 import { soleToken } from "../formula/calls.ts";
 import { functionName, type Call, type Token, type Tokens } from "../formula/index.ts";
@@ -93,6 +94,50 @@ const REFS: ReadonlySet<string> = new Set([
   "MAXIFS",
   "MINIFS",
 ]);
+
+/** Where each function takes the value to match: a list in braces there is matched item by item in Excel. */
+const MATCHED: Readonly<Record<string, (i: number) => boolean>> = {
+  COUNTIF: (i) => i === 1,
+  SUMIF: (i) => i === 1,
+  AVERAGEIF: (i) => i === 1,
+  COUNTIFS: (i) => i % 2 === 1,
+  SUMIFS: (i) => i >= 2 && i % 2 === 0,
+  AVERAGEIFS: (i) => i >= 2 && i % 2 === 0,
+  MAXIFS: (i) => i >= 2 && i % 2 === 0,
+  MINIFS: (i) => i >= 2 && i % 2 === 0,
+  MATCH: (i) => i === 0,
+  XMATCH: (i) => i === 0,
+  VLOOKUP: (i) => i === 0,
+  HLOOKUP: (i) => i === 0,
+  LOOKUP: (i) => i === 0,
+  XLOOKUP: (i) => i === 0,
+};
+
+/**
+ * A list in braces where a function takes the value to match, as SUM(COUNTIFS(A2:A9,{"a","b"},B2:B9,"x")): Excel
+ * matches each item and gives a list, where IronCalc 0.9.1 matches the list as one value (0, #N/A or #DIV/0!). A list
+ * inside a call nested there is that call's: INDEX({"a","b"},2) gives one value.
+ */
+export function listAsOne(t: Tokens, calls: readonly Call[]): Risk {
+  for (const c of calls) {
+    const fn = nameOf(t, c);
+    const at = MATCHED[fn];
+    if (at === undefined) continue;
+    const nested = calls.filter((n) => n.func > c.func && n.close < c.close);
+    const listed = ([from, to]: readonly [number, number]): boolean => {
+      for (let i = from; i < to; i++)
+        if (t.list[i]?.kind === "brace_open" && !nested.some((n) => i >= n.func && i <= n.close))
+          return true;
+      return false;
+    };
+    if (c.args.some((arg, i) => at(i) && listed(arg)))
+      return {
+        feature: "range_as_one_value",
+        what: `${fn} with a list in braces where it takes the value to match, which IronCalc works out as one value: write one ${fn} for each item of the list, joined as the formula joins their results, as =${fn}(…,"a",…)+${fn}(…,"b",…) for a SUM, which it works out`,
+      };
+  }
+  return null;
+}
 
 /**
  * IF whose result is a range given whole, as INDEX(IF(E1="x",B2:B9,C2:C9),3) or SUM(IF(E1="x",B2:B9,C2:C9)), in an
