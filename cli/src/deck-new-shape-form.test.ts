@@ -99,3 +99,27 @@ it("refuses a new rounded rectangle and connector with the forms a save adds", a
   const added = second.text.includes('a text box added: "knead the slab"');
   expect({ exit: second.exit, added }).toEqual({ exit: 0, added: true });
 });
+
+it("names a text box line a save takes where the refused shape's line holds a range of sizes", async () => {
+  const file = written("Bisque stages.pptx", stages());
+  await ao("open", file);
+  const path = slidePath(file, 1);
+  const opened = readFileSync(path, "utf8");
+  // A shape of words in two sizes reads `text 12–30 pt`, and a line copied from it carries that range.
+  const shape = "rounded rectangle · x 7.00 y 2.30 w 1.60 h 0.80 · text 12–30 pt: knead the rim";
+  const form = "text box · x 7.00 y 2.30 w 1.60 h 0.80: knead the rim";
+  writeFileSync(path, `${opened.trimEnd()}\n${shape}\n`);
+  const first = await ao("save", file);
+  expect({
+    exit: first.exit,
+    form: first.text.includes(`write \`${form}\``),
+    range: /write `text box[^`]*12–30 pt/u.test(first.text),
+  }).toEqual({ exit: 1, form: true, range: false });
+  const kept = readFileSync(path, "utf8")
+    .split("\n")
+    .map((l) => (l === shape ? form : l));
+  writeFileSync(path, kept.join("\n"));
+  const second = await ao("save", file);
+  const added = second.text.includes('a text box added: "knead the rim"');
+  expect({ exit: second.exit, added }).toEqual({ exit: 0, added: true });
+});

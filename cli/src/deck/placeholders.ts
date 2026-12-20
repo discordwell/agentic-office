@@ -9,6 +9,7 @@ import { allPieces, type PieceNode, type SlideDoc } from "@agentic-office/servic
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { COMES, STANDS } from "./comes.ts";
+import { TEXT_SIZE } from "./departs.ts";
 import { fillOf } from "./new-slide.ts";
 
 export interface PlaceCtx {
@@ -39,7 +40,8 @@ export function shapeWhy(
   const at = (v: number): string => v.toFixed(2);
   const box =
     b === null ? "x … y … w … h …" : `x ${at(b.x)} y ${at(b.y)} w ${at(b.w)} h ${at(b.h)}`;
-  const size = p.facts.filter((f) => /^text \d/u.test(f)).map((f) => ` · ${f}`);
+  // One size only: a range, as a shape of words in two sizes reads, is no size a new text box's line takes.
+  const size = p.facts.filter((f) => TEXT_SIZE.test(f)).map((f) => ` · ${f}`);
   const words = p.text === null || p.text === "" ? "words" : p.text;
   const line = `text box · ${box}${size.join("")}: ${words}`;
   return `a save adds no ${name} and no layout has a ${name} placeholder: ${forms}; for words in a box of their own write \`${line}\``;
