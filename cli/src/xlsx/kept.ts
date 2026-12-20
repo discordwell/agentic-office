@@ -1,9 +1,9 @@
-// The agent's lines a save's new layout keeps: a cell, range, row or note line of a sheet that the save did not write
-// goes back in place of the fresh line with its key, its address moved to where the save's inserts and deletes left its
-// cell (kept-at.ts), so the next save takes it again once fixed, for that cell. A line of no key (a new row, an insert)
-// is not kept: the receipt quotes it, to write again. A kept row line is cut again to its block's columns as the save
-// left them: a block that took in a cell written beside it is wider, and the old line's missing cell would read as
-// emptied.
+// The agent's lines a save's new layout keeps: a cell, range, row or note line that the save did not write, of an old
+// sheet or of one the save made, goes back in place of the fresh line with its key, its address moved to where the
+// save's inserts and deletes left its cell (kept-at.ts), so the next save takes it again once fixed, for that cell. A
+// line of no key (a new row, an insert) is not kept: the receipt quotes it, to write again. A kept row line is cut
+// again to its block's columns as the save left them: a block that took in a cell written beside it is wider, and the
+// old line's missing cell would read as emptied.
 import {
   blockOf,
   keptAt,
@@ -94,10 +94,10 @@ export function keptLines(
     const keep = lines.get(path);
     const fresh = after.files.get(path)?.text;
     const now = nowText(p, path);
-    if (keep === undefined || fresh === undefined || now === null || !before.sheets.has(path))
-      continue;
-    const [was, laid] = [before.sheets.get(path), after.sheets.get(path)];
-    if (was === undefined || laid === undefined) continue;
+    const laid = after.sheets.get(path);
+    if (keep === undefined || fresh === undefined || now === null || laid === undefined) continue;
+    // A sheet the save made has no layout before it: its lines name its cells as the save laid them out.
+    const was = before.sheets.get(path) ?? laid;
     const agent = agentLines(now, keep, was, moves(sent, was.name));
     if (agent.size > 0) out.set(path, placedLines(fresh, agent, was, laid));
   }
