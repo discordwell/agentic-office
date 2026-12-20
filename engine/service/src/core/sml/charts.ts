@@ -4,7 +4,7 @@
 // scatter whose every series takes its values from cells; any other chart is read and kept as it is, with the reason.
 // The chart part itself stays a kept part (kept.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
-import type { Area, ChartFirstAt, ChartKind, PartName } from "@agentic-office/types";
+import { parseA1, type Area, type ChartFirstAt, type ChartKind, type PartName } from "@agentic-office/types";
 // read.ts and model.ts, not the index: core/charts/data.ts reads workbooks through sml/index.ts.
 import { valueFormatsOf } from "../charts/format.ts";
 import type { ChartPoints, ChartRead, ChartText } from "../charts/model.ts";
@@ -76,6 +76,14 @@ function areaOf(t: XmlTokens, anchor: number): Area | null {
 /** A text's cell reference, else its typed text in quotes; null for none. */
 const textRef = (x: ChartText | null): string | null =>
   x === null ? null : (x.ref ?? `"${x.text}"`);
+/**
+ * A series name's cell reference, else its typed text in quotes. A reference to no cell, as a defined name, reads as
+ * the text it shows, in quotes: its cached text, else the reference's own words.
+ */
+const nameRef = (x: ChartText | null): string | null =>
+  x?.ref == null || parseA1(x.ref).ok
+    ? textRef(x)
+    : `"${x.text === "" ? x.ref : x.text}"`;
 /** Points' cell reference, else the first typed point in quotes; null for none. */
 const pointsRef = (p: ChartPoints): string | null =>
   p.ref ?? (p.literal ? `"${String(p.points[0] ?? "")}"` : null);
@@ -136,7 +144,7 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
   const [only, more] = c.plots;
   const kind = only !== undefined && more === undefined ? kindOf(t, only.el) : null;
   const series = c.series.map((x) => ({
-    name: textRef(x.name),
+    name: nameRef(x.name),
     categories: pointsRef(x.categories),
     values: pointsRef(x.values),
   }));

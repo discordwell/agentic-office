@@ -1,7 +1,10 @@
 // A chart frame of a sheet's drawing as the workbook model holds it (core/sml/charts.ts reads it).
 import type { Area, ChartFirstAt, ChartKind, ChartStack, PartName } from "@agentic-office/types";
 
-/** A series' references as stored, "Summary!$C$4:$C$10"; a typed name or value in quotes; null when it has none. */
+/**
+ * A series' references as stored, "Summary!$C$4:$C$10"; a typed name or value in quotes, as is a name stored as a
+ * reference to no cell (a defined name), which reads as the text it shows; null when it has none.
+ */
 export interface ChartSeriesModel {
   readonly name: string | null;
   readonly categories: string | null;
