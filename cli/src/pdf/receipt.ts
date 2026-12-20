@@ -427,7 +427,9 @@ function keptLines(a: PdfApplied, alone: number, open: boolean): string[] {
       ? [
           s.surface.named === "fields"
             ? `the ${s.surface.count ?? "other"} fields not named`
-            : `the ${s.surface.named.replace("_", " ")}`,
+            : s.surface.named === "notes"
+              ? `${s.surface.count === 1 ? "the note" : "the notes"} already in the file`
+              : `the ${s.surface.named.replace("_", " ")}`,
         ]
       : [],
   );

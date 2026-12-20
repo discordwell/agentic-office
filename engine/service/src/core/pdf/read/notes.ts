@@ -88,28 +88,39 @@ function quadsOf(doc: ObjectDoc, a: PdfValue, page: PageNode): Rect[] {
 /** A word longer than this is a run of script with no spaces, as Chinese is: it is cut to the characters under. */
 const WORD = 24;
 
+const LETTER = /[\p{L}\p{N}]/u;
+
 /**
- * The words under the rectangles, in PDFium's order, one space between: a word more than half of whose characters
- * have their centres inside, whole; the characters under of a run longer than WORD.
+ * The words under the rectangles, in PDFium's order, one space between: a word more than half of whose letters and
+ * figures have their centres inside, less the stops at its ends that are not ("C" of "C,"); the characters under of a
+ * run longer than WORD.
  */
 export function textUnder(chars: readonly EngineChar[], rects: readonly Rect[]): string {
-  const words: { text: string; under: string }[] = [];
-  let word = { text: "", under: "" };
+  const words: { readonly ch: string; readonly hit: boolean }[][] = [];
+  let word: { readonly ch: string; readonly hit: boolean }[] = [];
   for (const c of [...chars, null]) {
     if (c === null || c.ch.trim() === "" || isGenerated(c)) {
-      if (word.text !== "") words.push(word);
-      word = { text: "", under: "" };
+      if (word.length > 0) words.push(word);
+      word = [];
       continue;
     }
     const x = (c.rect.x0 + c.rect.x1) / 2;
     const y = (c.rect.top + c.rect.bottom) / 2;
-    const hit = rects.some((r) => x >= r.x0 && x <= r.x1 && y >= r.top && y <= r.bottom);
-    word = { text: word.text + c.ch, under: word.under + (hit ? c.ch : "") };
+    word.push({ ch: c.ch, hit: rects.some((r) => x >= r.x0 && x <= r.x1 && y >= r.top && y <= r.bottom) });
   }
+  const text = (w: readonly { readonly ch: string }[]): string => w.map((c) => c.ch).join("");
   return words
     .flatMap((w) => {
-      if (w.text.length > WORD) return w.under === "" ? [] : [w.under];
-      return w.under.length * 2 > w.text.length ? [w.text] : [];
+      if (w.length > WORD) return w.some((c) => c.hit) ? [text(w.filter((c) => c.hit))] : [];
+      const letters = w.filter((c) => LETTER.test(c.ch));
+      const of = letters.length === 0 ? w : letters;
+      if (of.filter((c) => c.hit).length * 2 <= of.length) return [];
+      const stop = (c: { readonly ch: string; readonly hit: boolean } | undefined): boolean =>
+        c !== undefined && !c.hit && !LETTER.test(c.ch);
+      let [a, b] = [0, w.length];
+      while (a < b && stop(w[a])) a++;
+      while (b > a && stop(w[b - 1])) b--;
+      return [text(w.slice(a, b))];
     })
     .join(" ");
 }
