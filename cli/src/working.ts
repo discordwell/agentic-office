@@ -1,7 +1,7 @@
 // How to work with any format's folder, which every open prints under its first line and every save that finds
 // scratch inside the folder repeats: a request's edits and its save go in one message, and scripts and scratch files go
 // in one folder named by its full path, beside the folder and not in it, since ao close removes the folder. A close
-// moves a work/ folder it finds inside there first, so no close removes a scratch file.
+// moves a work/ folder it finds inside there first, so no close removes a scratch file, and says that folder is left.
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { aoHost } from "@agentic-office/host/host";
@@ -22,6 +22,20 @@ export function withScratchNote<S extends { readonly text: string }>(file: strin
   if (!existsSync(join(p.folder, "work"))) return s;
   const note = `${p.folder}/work/ is no part of the document: scripts and scratch files go in ${scratchOf(p)}/, beside the folder, and ao close moves them there before it removes the folder.`;
   return { ...s, text: `${s.text}\n${note}` };
+}
+
+/**
+ * The line a close adds while the folder where scripts and scratch files go holds files: it is left there, and how to
+ * remove it. A close never removes it itself, as a folder of that name may be a person's own. null: none, or empty.
+ */
+export function scratchLeft(p: Paths): string | null {
+  const dir = scratchOf(p);
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return null;
+  const n = readdirSync(dir, { recursive: true, withFileTypes: true }).filter(
+    (e) => !e.isDirectory(),
+  ).length;
+  if (n === 0) return null;
+  return `Left: ${dir}/ holds ${n} ${n === 1 ? "file" : "files"}, scripts and scratch files that go with ${p.name} if its folder is sent; a close leaves it, as it may be a person's own folder: rm -r "${dir}" removes it once nothing in it is needed.`;
 }
 
 /** One file or folder moved, across file systems too. */

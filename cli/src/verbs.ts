@@ -54,7 +54,7 @@ import { filesUnder } from "@agentic-office/host/store";
 import { takenFile, takesIn, type Turned } from "./take.ts";
 import { turnedAgain, turnedBeside, withHeld } from "./turned-beside.ts";
 import { versionWritten } from "./versions.ts";
-import { isScratch, scratchOut, withScratchNote, workingLine } from "./working.ts";
+import { isScratch, scratchLeft, scratchOut, withScratchNote, workingLine } from "./working.ts";
 
 /** What a command prints, and its exit code: 0 done or nothing to do, 1 the save refused, 2 usage or cannot open. */
 export interface Said {
@@ -279,19 +279,24 @@ export const folderThere = (p: Paths): boolean =>
   existsSync(p.folder) &&
   readdirSync(p.folder, { recursive: true, withFileTypes: true }).some((e) => !e.isDirectory());
 
-/** The folder and the pages ao drew beside it removed, its work/ moved out first (working.ts scratchOut). */
+/**
+ * The folder and the pages ao drew beside it removed, its work/ moved out first (working.ts scratchOut); the folder
+ * for scratch files beside it, which the close leaves, named while it holds files.
+ */
 export function closeFolder(p: Paths): Said {
   const scratch = scratchOut(p);
   if (scratch?.ok === false) return said(1, scratch.said);
   const there = [p.folder, `${p.file}.pages`].filter((dir) => existsSync(dir));
   const inside = there.map(removedAround).some((x) => x);
   const what = there.length === 1 ? `${there[0] ?? ""}/ is` : `${there.join("/ and ")}/ are`;
+  const left = scratchLeft(p);
   return said(
     0,
     ...(scratch === null ? [] : [scratch.said]),
     inside
       ? `Closed: ${what} removed, but for the folder your shell is in, which stays, empty, since a shell whose folder is gone fails its next command: run cd "${dirname(p.file)}" && ao close "${basename(p.file)}" to remove it too.`
       : `Closed: ${what} removed.`,
+    ...(left === null ? [] : [left]),
   );
 }
 
