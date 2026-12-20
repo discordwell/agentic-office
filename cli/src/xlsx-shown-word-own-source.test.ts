@@ -103,10 +103,10 @@ it("copies two words no one cell has together from a cell each, and names both",
   expect({ exit: s.exit, a7: lookOf(s.file, "A7") }).toEqual({ exit: 0, a7: "12 · regular · top" });
 });
 
-it("says of a size no cell has that none has it to copy", async () => {
-  const s = await edited(true, (format) => `${format}A7: size 13\n`);
+it("says of a font no cell has that none has it to copy", async () => {
+  const s = await edited(true, (format) => `${format}A7: font Garamond\n`);
   expect(s.text).toContain(
-    'A7: size 13: "size 13" is shown, and a save does not set it: no cell of the workbook has it for a save to copy, so no line does',
+    'A7: font Garamond: "font Garamond" is shown, and a save does not set it: no cell of the workbook has it for a save to copy, so no line does',
   );
   expect(lookOf(s.file, "A7")).toBe("11 · regular · no lines");
 });
