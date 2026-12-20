@@ -154,6 +154,26 @@ function narrowLine(model: WorkbookModel, sheet: SheetModel): string[] {
   return narrow.length === 0 ? [] : [`# too narrow in print: ${counted(narrow, 12)}`];
 }
 
+/**
+ * Texts that would be numbers but for a no-break space, as a number pasted from a web page ends in one: a line shows
+ * it as a plain space, and Excel reads no number in the text.
+ */
+function noBreakLine(sheet: SheetModel): string[] {
+  const at: string[] = [];
+  for (const row of sheet.cells.rowNumbers())
+    for (const c of sheet.cells.row(row)) {
+      const s = c.input.kind === "text" ? c.input.s : "";
+      if (!s.includes("\u00a0")) continue;
+      const rest = s.replaceAll("\u00a0", "").replaceAll(",", "").trim();
+      if (rest !== "" && Number.isFinite(Number(rest)))
+        at.push(`${columnLetters(c.at.col)}${c.at.row}`);
+    }
+  if (at.length === 0) return [];
+  return [
+    `# text, not numbers, for a no-break space (U+00A0) in each, which shows as a plain space: ${counted(at, 12)}`,
+  ];
+}
+
 /** What to write in place of a changed `#` line, by what the line says. */
 const WAYS: readonly (readonly [RegExp, string])[] = [
   [
@@ -221,6 +241,7 @@ export function factLines(
     ...(cols === null ? [] : [`# hidden columns: ${cols}`]),
     ...(sheet.charts.length === 0 ? [] : [`# charts: ${sheet.charts.length}, in charts.md`]),
     ...narrowLine(model, sheet),
+    ...noBreakLine(sheet),
     ...keptLines(model, sheet, drawings),
   ];
 }

@@ -59,6 +59,14 @@ function stored(file: string, cells: readonly string[]): (string | number | null
 }
 
 describe("a number that is text because it ends in a no-break space", () => {
+  it("is named in its sheet's facts, as its line shows the space as a plain one", async () => {
+    const file = bookFile("Thwart.xlsx", [thwart()]);
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    expect(readFileSync(join(`${file}.ao`, "sheets", "Thwart.md"), "utf8")).toContain(
+      "# text, not numbers, for a no-break space (U+00A0) in each, which shows as a plain space: B2\n",
+    );
+  });
+
   it("gives its formulas their values once the number is typed over it", async () => {
     const { file, text } = await saved((t) => t.replace(`'7${NBSP}`, "7"));
     expect(stored(file, ["D2", "D3", "D4"])).toEqual([21, 10, 31]);
