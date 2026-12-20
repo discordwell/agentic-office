@@ -6,7 +6,7 @@ import type { DeckProjection } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { readDeck } from "@agentic-office/service/core/pml";
 import { slidePath } from "@agentic-office/service/ao/deck";
-import type { Limit } from "../limit.ts";
+import { limitOf, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
@@ -39,7 +39,7 @@ export async function deckNear(
   file: string,
   env: NodeJS.ProcessEnv,
   ask: { readonly near: string; readonly pages?: string | undefined },
-  limit: Limit,
+  limit: Limit = limitOf(env),
 ): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };

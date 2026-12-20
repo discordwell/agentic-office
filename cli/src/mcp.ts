@@ -10,6 +10,7 @@ import { ANSWER_IMAGES, answerOf } from "./carried.ts";
 import { deckFind } from "./deck/find.ts";
 import { deckLook } from "./deck/look.ts";
 import { deckLookAt } from "./deck/look-at.ts";
+import { deckNear } from "./deck/near.ts";
 import { newIn, withStore } from "./cli.ts";
 import { deckUndo } from "./deck/undo.ts";
 import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
@@ -57,6 +58,7 @@ const LookInput = z.strictObject({
   pages: z.string().min(1).optional(),
   zoom: z.number().positive().optional(),
   range: z.string().min(1).optional(),
+  near: z.number().positive().optional(),
 });
 const CloseInput = z.strictObject({ path: z.string().min(1), discard: z.boolean().optional() });
 const NewInput = z.strictObject({
@@ -103,7 +105,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   },
   {
     name: "look",
-    description: `Draw a file's pages as PNG files, which the answer carries as images, ${ANSWER_IMAGES} at most, naming the rest by path: a PDF always, the other formats where LibreOffice is installed. \`out\`: the folder for them, else one beside the file. \`pages\`: some ("3", "3-5", "1,4"; a deck's hidden slide too). A workbook or a deck only: \`zoom\` (2 draws them twice as large), \`range\` (a workbook's cells, "A1:H40", alone; a deck's region of each slide, "x 1 y 5 w 4 h 2", in inches). A workbook only: \`sheet\`, one sheet alone.`,
+    description: `Draw a file's pages as PNG files, which the answer carries as images, ${ANSWER_IMAGES} at most, naming the rest by path: a PDF always, the other formats where LibreOffice is installed. \`out\`: the folder for them, else one beside the file. \`pages\`: some ("3", "3-5", "1,4"; a deck's hidden slide too). A workbook or a deck only: \`zoom\` (2 draws them twice as large), \`range\` (a workbook's cells, "A1:H40", alone; a deck's region of each slide, "x 1 y 5 w 4 h 2", in inches). A workbook only: \`sheet\`, one sheet alone. A deck only: \`near\` (inches, 0.5), every piece whose ink lies that near a slide's edge, drawing nothing.`,
     inputSchema: toJsonSchema(LookInput),
   },
   {
@@ -182,8 +184,12 @@ export function aoServer(env: NodeJS.ProcessEnv): AoServer {
   const lookAt = async (args: Readonly<Record<string, unknown>>): Promise<McpAnswer> => {
     const look = z.safeParse(LookInput, args);
     if (!look.success)
-      return answer("ao: look takes path, and out, sheet, pages, zoom or range if you choose");
-    const { path, out = null, sheet, pages, zoom, range } = look.data;
+      return answer("ao: look takes path, and out, sheet, pages, zoom, range or near if you choose");
+    const { path, out = null, sheet, pages, zoom, range, near } = look.data;
+    if (near !== undefined)
+      return isDeck(path)
+        ? said(await deckNear(path, env, { near: near.toString(), pages }))
+        : answer(`ao: near lists a deck's pieces, and ${path} is not one`);
     if (isBook(path))
       return said(await xlsxLook(path, out, env, { sheet, range, pages, zoom: zoom?.toString() }));
     if (sheet !== undefined)
