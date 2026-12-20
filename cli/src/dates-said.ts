@@ -2,7 +2,9 @@
 // save of each format names each, and the agent checks it came from the request. A date is read with its month by name
 // (16 July 2027, July 16, 2027, 16 July, July 2027), as 2027-07-16, or in digits with slashes, 16/07/2027 read either
 // way round. A date the new words give matches one of the file's on what they give: "July 2027" matches 16 July 2027,
-// and a year left out on either side matches any year.
+// and a year left out on either side matches any year. A number that a word naming a thing by its number comes right
+// before is that thing's number, not a day: "Unit 15 Dec estimate" is unit 15's December estimate, and "Room 4, 9 May"
+// still gives 9 May.
 
 const MONTHS = [
   "Jan",
@@ -58,12 +60,31 @@ function daysOf(g: readonly (string | undefined)[]): Day[] {
   ];
 }
 
+/** Words that name a thing by the number written after them, as a unit, a bay or a room is named. */
+const THINGS =
+  "unit bay room flat apartment apt suite lot plot block building floor level phase stage site zone area tank bed ward gate dock berth pier platform stand bin box item no. number line row column table page section chapter part store shop route team group class grade machine pump field stall locker desk seat";
+const NUMBERED = new RegExp(
+  `(?:#|(?<![\\p{L}\\p{N}])(?:${THINGS.split(" ")
+    .map((w) => w.replace(".", "\\."))
+    .join("|")})\\.? )$`,
+  "iu",
+);
+
 /** Each date the text gives, as written, with the days it can mean. */
 function datesIn(text: string): { readonly text: string; readonly days: Day[] }[] {
-  return [...text.matchAll(DATE)].flatMap((m) => {
+  const out: { text: string; days: Day[] }[] = [];
+  const re = new RegExp(DATE.source, DATE.flags);
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+    // A thing's number read as a day: the words after it are read again, as "Dec 2027" may still be a date.
+    const day = m[1];
+    if (day !== undefined && NUMBERED.test(text.slice(0, m.index))) {
+      re.lastIndex = m.index + day.length;
+      continue;
+    }
     const days = daysOf([...m]).filter((d) => d.m >= 1 && d.m <= 12);
-    return days.length === 0 ? [] : [{ text: m[0], days }];
-  });
+    if (days.length > 0) out.push({ text: m[0], days });
+  }
+  return out;
 }
 
 /** The file gives `x` where one of its days agrees on each part `x` gives. */

@@ -1,6 +1,7 @@
 // A date a save writes that the file gives nowhere is named in its receipt, so the agent checks it came from the
 // request: in a workbook, a typed cell's words or a note's; in a deck, a slide's words or its speaker notes. A date the
-// file gives, in any form ("2 March 2026" for a cell holding 2026-03-02), is not.
+// file gives, in any form ("2 March 2026" for a cell holding 2026-03-02), is not, nor is a thing's number before a
+// month ("Unit 15 Dec estimate").
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -66,6 +67,27 @@ describe("a workbook save", () => {
         '- Orders!B3:B6: 4 dates, "2026-04-01" to "2026-04-04"',
         '- Orders!C2: "May 2026"',
       ],
+    });
+  });
+
+  it("reads a number a word like unit or locker names a thing by as that thing's, not a day", async () => {
+    const file = bookFile("Cistern.xlsx", [new XSheet("Cistern")]);
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    const path = join(`${file}.ao`, "sheets", "Cistern.md");
+    const labels = [
+      "A1: Locker 9 Oct ullage, litres",
+      "A2: Unit 15 Dec estimate m³",
+      "A3: #12 Mar soundings",
+      // Rows apart, so each is named on its own line.
+      "C1: Gauged 9 Oct",
+      "C3: Locker 4, 9 May",
+      "C5: Locker 15 Dec 2031 soundings",
+    ];
+    writeFileSync(path, `${labels.join("\n")}\n`);
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect({ exit: saved.exit, dates: datesSaid(saved.text) }).toEqual({
+      exit: 0,
+      dates: ['- Cistern!C1: "9 Oct"', '- Cistern!C3: "9 May"', '- Cistern!C5: "Dec 2031"'],
     });
   });
 });
