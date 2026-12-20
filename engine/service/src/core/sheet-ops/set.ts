@@ -10,6 +10,7 @@ import {
   type ValueInput,
 } from "@agentic-office/types";
 import { shownFormula } from "../formula/index.ts";
+import { isTextHeading, kindOf, textOf } from "../regions/grid.ts";
 import type { CellModel, SheetModel } from "../sml/index.ts";
 import type { CellContent } from "../sheet-write/index.ts";
 import { dateXf, typedXf, writtenXf } from "./classes.ts";
@@ -106,6 +107,27 @@ function codeWidth(sheet: SheetModel, col: Column, at: CellAt): number {
   return [...lengths].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
 }
 
+/** The header row's cell of the column, a merge's top-left cell where a merge covers it. */
+function headerCell(sheet: SheetModel, row: number, col: number): CellModel | undefined {
+  const m = sheet.merges.find((x) => row >= x.top && row <= x.bottom && col >= x.left && col <= x.right);
+  return m === undefined ? sheet.cells.get(row, col) : sheet.cells.get(m.top, m.left);
+}
+
+/**
+ * A column of numbers alone under a word: no data cell holds a word, and its header is a word, not a number or a date
+ * taken for one. Only such a column refuses a word; a column of mixed kinds takes one, as Excel does.
+ */
+function numbersOnly(ctx: PlanContext, sheet: SheetModel, col: number, region: Column["region"]): boolean {
+  if (region === undefined || region.headerRow === null) return false;
+  const head = headerCell(sheet, region.headerRow, col);
+  if (head === undefined || !isTextHeading(head, ctx.model.styles)) return false;
+  for (let row = region.data.first; row <= region.data.last; row++) {
+    const c = sheet.cells.get(row, col);
+    if (c !== undefined && textOf(c) !== null && kindOf(c, ctx.model.styles) === "text") return false;
+  }
+  return true;
+}
+
 /** The value after the column's type rules: number_from_text, or type_mismatch. */
 function typed(
   ctx: PlanContext,
@@ -139,6 +161,7 @@ function typed(
     ctx.notes.push({ note: "number_from_text", at: addressAt(ctx.model, at), from: v.s, to: n });
     return { kind: "number", n };
   }
+  if (!numbersOnly(ctx, sheet, at.col, col.region)) return v;
   const options = [setCall(ctx, sheet, { at: a1(at), ...keep, value: { text: v.s } })];
   return {
     code: "type_mismatch",

@@ -63,7 +63,9 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
       ? `${r.at} is in the column ${r.column}, whose rows hold one formula (${r.formula} in the first), which a new row takes: write \`→\` for that cell on the new row's line, and give it a value or formula of its own on the row's line once the row is saved`
       : `${r.at} is in the column ${r.column}, whose rows hold one formula (${r.formula} in the first): write that formula there, or the cell's own on its line`,
   type_mismatch: (r) =>
-    `column ${r.column} holds ${r.columnType === "codes" ? "codes kept as text: write the value with a leading '" : "numbers"}, and the line gave ${r.sent}`,
+    r.columnType === "codes"
+      ? `column ${r.column} holds codes kept as text: write the value with a leading ', and the line gave ${r.sent}`
+      : `column ${r.column} holds numbers, and the line gave ${r.sent}: write a number, or the text with a leading ' to keep it as text`,
   column_not_found: (r) =>
     `no column ${r.key}${r.headers.length === 0 ? "" : `; its headers are ${r.headers.join(", ")}`}`,
   duplicate_header: (r) =>
