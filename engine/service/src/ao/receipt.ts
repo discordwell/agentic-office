@@ -482,10 +482,13 @@ function countLines(c: ReviewCount | null): string[] {
   const parts = [
     tracked > 0 ? `${plural(tracked, "tracked change")} (${kinds.join(", ")})` : "",
     c.comments > 0 ? plural(c.comments, "comment") : "",
+    c.replies > 0 ? plural(c.replies, "reply", "replies") : "",
   ].filter((k) => k !== "");
-  return parts.length === 0
+  const last = parts.pop();
+  const all = parts.length === 0 ? last : `${parts.join(", ")} and ${last}`;
+  return last === undefined
     ? []
-    : [`The saved file holds ${parts.join(" and ")}: a count of them in your reply takes these.`];
+    : [`The saved file holds ${all}: a count of them in your reply takes these.`];
 }
 
 /** A save that wrote some lines says on its first line that the rest of it stands. */

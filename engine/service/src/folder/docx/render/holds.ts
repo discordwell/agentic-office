@@ -71,6 +71,7 @@ export function holdsLine(
     (n, b) => n + b.comments.filter((c) => c.replyTo === null).length,
     0,
   );
+  const replies = texts.reduce((n, b) => n + b.comments.length, 0) - comments;
   const items: readonly (readonly [number, string, string])[] = [
     [count(body, (b) => b.kind === "table"), "table", "tables"],
     [notes?.footnotes ?? 0, "footnote", "footnotes"],
@@ -92,6 +93,7 @@ export function holdsLine(
     [count(body, construct("control.block")), "block control", "block controls"],
     [count(body, (b) => b.kind === "section_mark"), "section break", "section breaks"],
     [comments, "comment", "comments"],
+    [replies, "reply", "replies"],
   ];
   const words = [
     ...items.filter(([n]) => n > 0).map(([n, one, many]) => plural(n, one, many)),

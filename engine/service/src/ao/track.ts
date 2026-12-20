@@ -8,6 +8,7 @@ import {
   openPackage,
   packageParts,
   partBytes,
+  readDocument,
 } from "../core/index.ts";
 
 const SETTINGS = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
@@ -35,19 +36,20 @@ export function holdsRevisions(bytes: Uint8Array): boolean {
   return opened.ok && REVISION.test(textOf(opened.doc, mainDocumentPart(opened.doc)));
 }
 
-/** A file's tracked changes, by kind, and its comments, replies among them. */
+/** A file's tracked changes, by kind, and its comments and their replies. */
 export interface ReviewCount {
   readonly insertions: number;
   readonly deletions: number;
   readonly moves: number;
   /** Tracked format changes: of runs, of paragraphs, of tables, rows and cells, and of sections. */
   readonly formats: number;
+  /** Comments that start a thread, and the replies to them, as the folder's guide counts them. */
   readonly comments: number;
+  readonly replies: number;
 }
 
 /** The parts whose paragraphs hold tracked changes a reviewer goes through: the body, notes, headers and footers. */
 const STORY = /wordprocessingml\.(?:document\.main|footnotes|endnotes|header|footer)\+xml$/u;
-const COMMENTS = /wordprocessingml\.comments\+xml$/u;
 const PARA = /<w:p(?:\s[^>]*[^/])?>[\s\S]*?<\/w:p>/gu;
 /**
  * A revision's start or end, a whole run, a whole math run, or an equation's start; a revision that marks a
@@ -112,18 +114,18 @@ export function reviewCount(bytes: Uint8Array): ReviewCount | null {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
   if (!opened.ok) return null;
   const out = { ins: 0, del: 0, move: 0, format: 0 };
-  let comments = 0;
   for (const part of packageParts(opened.doc)) {
     const type = part.contentType ?? "";
     if (STORY.test(type)) changesIn(textOf(opened.doc, part.name), out);
-    if (COMMENTS.test(type))
-      comments += (textOf(opened.doc, part.name).match(/<w:comment\b/gu) ?? []).length;
   }
+  const all = [...readDocument(opened.doc).comments.values()];
+  const comments = all.filter((c) => c.replyTo === null).length;
   return {
     insertions: out.ins,
     deletions: out.del,
     moves: out.move,
     formats: out.format,
     comments,
+    replies: all.length - comments,
   };
 }
