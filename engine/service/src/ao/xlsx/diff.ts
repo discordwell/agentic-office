@@ -24,7 +24,7 @@ import { factRefusal } from "./facts.ts";
 import { onFilterLine } from "./filter-line.ts";
 import { laterLines } from "./later-lines.ts";
 import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine, stayNote } from "./new-lines.ts";
-import { filledByLine, fillParts, rowLines } from "./own-values.ts";
+import { filledByLine, fillParts, leftToLine, rowLines } from "./own-values.ts";
 import { inDeletedLines } from "./in-deleted.ts";
 import { headedLefts, headings, parseSheet, type Parsed } from "./parse.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
@@ -147,6 +147,7 @@ function onRow(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
     // lacks it, and would empty it.
     if (c.named.has(cellKey(p.row, left + k))) continue;
     if (filledByLine(c, p.row, left + k, p.cells[k] ?? "")) continue;
+    if (leftToLine(c, p.row, left + k, was[k] ?? "", p.cells[k] ?? "")) continue;
     // A row line where the folder showed cell lines is read against them, as the cells hold what they showed.
     setCell(c, p, cellKey(p.row, left + k), was[k] ?? shownAt(c, p.row, left + k), p.cells[k] ?? "");
   }

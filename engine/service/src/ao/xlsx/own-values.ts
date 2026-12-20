@@ -1,7 +1,7 @@
 // A block's range lines stand for the cells that held its formula. A cell between them that showed a value of its own
 // in its row is not the lines': when the line changes, a cell that still shows its own value keeps it, and the receipt
 // names it with the formula to write for it; one the same save empties or writes `→` in takes the line's formula.
-import type { Area } from "@agentic-office/types";
+import { columnLetters, formatA1, type Area } from "@agentic-office/types";
 import { movedTo, rowCellText, same, within, type Ctx } from "./diff-ctx.ts";
 import type { Parsed } from "./parse.ts";
 import { cellKey, rowKey, type SheetLayout } from "./sheet.ts";
@@ -118,4 +118,22 @@ export function filledByLine(c: Ctx, row: number, col: number, after: string): b
   if (after.trim() !== "" || ownAtLayout(c.base, row, col) === null) return false;
   const cell = cellArea(row, col);
   return c.ranges.some((r) => r.changed && r.formula.startsWith("=") && within(cell, r.area));
+}
+
+/**
+ * A cell that showed `→` under a range line the file still holds, left empty by its row line, where every row line
+ * under the range line leaves that column empty: the rows were written without the column, and the line that gives it
+ * stands, so its formula does, and the receipt says so once a line. A cell emptied in one row among others is emptied.
+ */
+export function leftToLine(c: Ctx, row: number, col: number, was: string, after: string): boolean {
+  if (after.trim() !== "" || !was.trimStart().startsWith("→")) return false;
+  const cell = cellArea(row, col);
+  const line = c.ranges.find((r) => r.formula.startsWith("=") && within(cell, r.area));
+  if (line === undefined) return false;
+  for (let r = line.area.top; r <= line.area.bottom; r++)
+    if (c.rows.has(r) && (shownNow(c, r, col) ?? "").trim() !== "") return false;
+  const at = formatA1(line.area, null);
+  const note = `${at} keeps its line's formula: every row line leaves column ${columnLetters(col)} empty while the line for ${at} stands; to empty the column, delete that line too`;
+  if (!c.notes.includes(note)) c.notes.push(note);
+  return true;
 }
