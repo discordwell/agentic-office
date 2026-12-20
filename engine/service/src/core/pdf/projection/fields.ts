@@ -184,6 +184,14 @@ function xfaFacts(f: FieldModel, hybrid: boolean): string[] {
   return placeless && written ? [ONE_LAYER] : [];
 }
 
+/** A text field that holds the form's own default (/DV), as a box exported with its prompt as its value: it prints. */
+const holdsDefault = (f: FieldModel): boolean =>
+  f.kind === "text" &&
+  f.value.v === "text" &&
+  f.value.text.trim() !== "" &&
+  f.defaultValue?.v === "text" &&
+  f.defaultValue.text === f.value.text;
+
 function factsOf(
   f: FieldModel,
   byAnchor: ReadonlyMap<AnchorId, FieldModel>,
@@ -204,6 +212,7 @@ function factsOf(
     ...limit,
     ...(calc !== null ? [calc] : f.format === null ? [] : [formatText(f.format)]),
     ...(f.flags.required ? ["required"] : []),
+    ...(holdsDefault(f) ? ["prints the form's default text"] : []),
     ...unbound,
   ];
 }
