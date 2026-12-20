@@ -1,6 +1,7 @@
 // Ranges made Excel tables, as Format as Table makes them: the range's first row is the header, each of its cells a
 // distinct name; the table takes the first free name "TableN" unless one is given, and Excel's default style. A
-// range that crosses a table, a merge or the sheet's own filter is refused, never resized.
+// range that crosses a table, a merge or the sheet's own filter is refused, never resized; a range that is a table
+// already, of the name and style asked, as rows inserted in the same batch can make it, asks for nothing.
 import type { RefusalReason, SheetEffect, SheetLayoutFact } from "@agentic-office/contracts";
 import {
   formatA1,
@@ -13,7 +14,7 @@ import { PartPlan } from "../deck-write/parts.ts";
 import { partXml } from "../opc/index.ts";
 import { shownText } from "../regions/shown.ts";
 import { addTable } from "../sheet-write/tables.ts";
-import { readWorkbook, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { readWorkbook, type SheetModel, type TableModel, type WorkbookModel } from "../sml/index.ts";
 import { attr } from "../sml/xml.ts";
 import { writableSheet } from "./context.ts";
 import type { SheetDraft } from "./types.ts";
@@ -41,6 +42,15 @@ const overlaps = (a: RangeAt, b: RangeAt): boolean =>
   b.top <= a.bottom &&
   a.left <= b.right &&
   b.left <= a.right;
+
+/** Whether `t` is the table `asked` would make over `r`: its range, and its name and style where they are given. */
+const already = (t: TableModel, r: RangeAt, asked: TableIn): boolean =>
+  t.range.top === r.top &&
+  t.range.left === r.left &&
+  t.range.bottom === r.bottom &&
+  t.range.right === r.right &&
+  (asked.name === null || t.name.toLowerCase() === asked.name.toLowerCase()) &&
+  (asked.style === null || t.style === asked.style);
 
 /** Every name a table or a defined name holds, folded, and the largest table id. */
 function taken(doc: SheetDraft["doc"], model: WorkbookModel): { names: Set<string>; top: number } {
@@ -175,6 +185,7 @@ export function applyTables(
   const used: string[] = [];
   const facts: SheetLayoutFact[] = [];
   const declared: Declared[] = [];
+  const made = new Set<number>();
   let id = top;
   for (const item of items) {
     const sheet = writableSheet(model, item.range.sheet);
@@ -187,6 +198,7 @@ export function applyTables(
         "the range's lines were deleted",
         "a range of the draft",
       );
+    if (sheet.tables.some((t) => already(t, r, item.table))) continue;
     const t = tableOf(model, sheet, r, item, { declared, names });
     if ("reason" in t) return t;
     names.add(t.name.toLowerCase());
@@ -195,8 +207,10 @@ export function applyTables(
     const part = addTable(plan, sheet, spec, used);
     facts.push({ fact: "table", sheet: sheet.name, name: t.name, range: ref, style: t.style });
     declared.push({ sheet: sheet.key, part, name: t.name, range: r });
+    made.add(item.index);
   }
+  if (made.size === 0) return null;
   const done = rebuilt(plan, first.index);
   if ("reason" in done) return done;
-  return { ...done, facts, declared, made: new Set(items.map((i) => i.index)) };
+  return { ...done, facts, declared, made };
 }

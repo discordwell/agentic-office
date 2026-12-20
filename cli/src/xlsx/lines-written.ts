@@ -109,11 +109,16 @@ export function writtenLines(edits: readonly SheetEdit[]): string[] {
 
 /**
  * The lines that asked for what the workbook held already, each once: a look widened over a new row, which took the
- * look of the row above it, sets nothing, and the line is read all the same.
+ * look of the row above it, sets nothing, and the line is read all the same; so does a table's line grown with the
+ * rows the save added after it, which grew the table.
  */
 export function sameLines(same: readonly SheetEdit[]): string[] {
   const what = (e: SheetEdit): string =>
-    e.kind === "look" ? "its cells have that look already" : "the workbook holds that already";
+    e.kind !== "look"
+      ? "the workbook holds that already"
+      : e.target.table === undefined
+        ? "its cells have that look already"
+        : `the table is on ${e.target.range} already`;
   const line = (e: SheetEdit): string => `${where(e.from)}: ${writtenText(e)}: no change, ${what(e)}`;
   return [...new Set(same.map(line))];
 }
