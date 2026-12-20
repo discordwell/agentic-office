@@ -15,6 +15,7 @@ import { beforeAfter, change, q, type At, type Change, type Problem } from "./ch
 import { withEmphasis } from "./emphasis.ts";
 import { movedLook, rowLook } from "./row-look.ts";
 import { rowMoves } from "./row-order.ts";
+import { reordered } from "./column-order.ts";
 
 /** A table cell of the base: its table's anchor, the file it is in and its words. */
 export interface CellBase {
@@ -369,6 +370,11 @@ export function tableChanges(
   problems: Problem[],
 ): Change[] {
   const out: Change[] = [];
+  const moves = reordered(c, base, written);
+  if (moves.length > 0) {
+    problems.push(...moves);
+    return out;
+  }
   // A row moved here is a new row of its words, each cell in the look it had there.
   const moved = new Map<number, MovedIn>();
   const now = written.map((r) => {
