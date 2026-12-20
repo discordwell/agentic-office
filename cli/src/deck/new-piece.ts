@@ -4,6 +4,7 @@
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { TEXT_SIZE } from "./departs.ts";
+import { colourOf, WORDS_ON } from "./diff-colours.ts";
 
 /** The key a new piece is known by until its add has made it: its line in the agent's file. */
 export const pieceKey = (file: string, line: number): string => `${line}@${file}`;
@@ -22,8 +23,11 @@ export interface NewPieceAt {
   readonly key: string;
 }
 
+/** What a piece line shows of its fit and ink, which a save reads as nothing: `fits, 0.20 in free`, `words drawn at …`. */
+const SHOWN = /^(?:fits\b|words drawn at |drawn )/u;
+
 /** A new text box's `text N pt`: its text's size, set once the box is made; none without one. */
-export function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[]): Change[] {
+function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[]): Change[] {
   const fact = p.facts.find((f) => /^text \d/u.test(f));
   if (fact === undefined) return [];
   const pt = TEXT_SIZE.exec(fact)?.[1];
@@ -51,6 +55,83 @@ export function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[]): Chan
       at.key,
     ),
   ];
+}
+
+/**
+ * A new text box's `words X on Y`: its words' colour, and a fill of its own where Y is a colour other than what deck.md
+ * says is behind a text piece's words (`usual`); a Y that says what was sampled is what is behind, no fill. Null where a
+ * part names no colour, named in `problems`.
+ */
+function boxColours(
+  fact: string | undefined,
+  usual: string | null,
+  at: Problem["at"],
+  problems: Problem[],
+): Record<string, string> | null {
+  const m = fact === undefined ? null : WORDS_ON.exec(fact);
+  if (m === null) return {};
+  const [on, ...said] = (m[2] ?? "").split(" ");
+  const behind = WORDS_ON.exec(usual ?? "")?.[2]?.split(" ")[0];
+  const asked = [
+    ["color", m[1] ?? ""],
+    ...(said.length > 0 || on === behind ? [] : [["fill", on ?? ""]]),
+  ];
+  const set: Record<string, string> = {};
+  for (const [key, sent] of asked) {
+    const colour = colourOf(sent ?? "");
+    if (colour === null) {
+      problems.push({
+        at,
+        why: `${q(sent ?? "")} is no colour: write six hex digits, or a theme colour such as accent1`,
+      });
+      return null;
+    }
+    set[key ?? ""] = colour;
+  }
+  return set;
+}
+
+/**
+ * A new text box's facts, each set once the box is made: `text N pt` and `words X on Y` (boxColours). Null where a fact
+ * is none a save writes, or names no colour: the line is not written, and `problems` names the fact.
+ */
+export function boxFacts(
+  at: NewPieceAt & { readonly lines: readonly number[] },
+  p: PieceNode,
+  usual: string | null,
+  problems: Problem[],
+): Change[] | null {
+  const where = { file: at.file, line: at.line, lines: at.lines };
+  const other = p.facts.find((f) => !SHOWN.test(f) && !/^text \d/u.test(f) && !WORDS_ON.test(f));
+  if (other !== undefined) {
+    problems.push({
+      at: where,
+      why: `${q(other)} is no fact a new text box takes: it takes \`text N pt\` and \`words RRGGBB on RRGGBB\` (its words' colour and its fill); drop the rest`,
+    });
+    return null;
+  }
+  const set = boxColours(p.facts.find((f) => WORDS_ON.test(f)), usual, where, problems);
+  if (set === null) return null;
+  const anchor = pieceToken(at.key);
+  const said = [
+    ...(set.color === undefined ? [] : [`its words set to ${set.color}`]),
+    ...(set.fill === undefined ? [] : [`filled with ${set.fill}`]),
+  ];
+  const colours =
+    said.length === 0
+      ? []
+      : [
+          change(
+            where,
+            said.join(", "),
+            "deck.style",
+            { set, targets: [{ anchor, expect: nameToken(at.key) }], departure: true },
+            [anchor],
+            at.slide,
+            at.key,
+          ),
+        ];
+  return [...boxSize(at, p, problems), ...colours];
 }
 
 /**

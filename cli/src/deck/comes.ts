@@ -12,7 +12,11 @@ export const COMES: ReadonlySet<string> = new Set(["slide number", "date", "foot
 type Layouts = Readonly<Record<string, readonly string[]>>;
 
 /** The base's layouts, and the number, date and footer the new slide gets (null: the base does not say). */
-export type Placing = Pick<DeckBase, "layouts" | "footers"> & { readonly gets: ReadonlySet<string> | null };
+export type Placing = Pick<DeckBase, "layouts" | "footers"> & {
+  readonly gets: ReadonlySet<string> | null;
+  /** deck.md's usual colours of a text piece, `words X on Y`, which a new line's colours are told from. */
+  readonly usual: string | null;
+};
 
 /** A slide of the deck in the save's order: its layout, the number, date and footer it shows, and whether it is new. */
 export interface InOrder {

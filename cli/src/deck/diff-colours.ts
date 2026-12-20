@@ -6,7 +6,7 @@ import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 
 /** `words 1F4E79 on FFFFFF`, or two colours before `on`; not `words drawn at …` nor `words over …`. */
-const WORDS_ON = /^words ([^\s,]+(?:, [^\s,]+)*) on (.+)$/u;
+export const WORDS_ON: RegExp = /^words ([^\s,]+(?:, [^\s,]+)*) on (.+)$/u;
 const FILL = /^fill (\S+)$/u;
 const COLOUR = /^(?:#?([0-9A-Fa-f]{6})|(dk1|lt1|dk2|lt2|tx1|tx2|bg1|bg2|accent[1-6]))$/u;
 

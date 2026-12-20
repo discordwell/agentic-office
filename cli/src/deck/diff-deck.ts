@@ -280,7 +280,8 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
             : before === undefined
               ? ""
               : `, after the new slide ${q(before)}`;
-    const made = newSlide(x.file, x.doc, { ...base, gets }, problems, where);
+    const said = usual === undefined ? null : `words ${usual}`;
+    const made = newSlide(x.file, x.doc, { ...base, gets, usual: said }, problems, where);
     // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add.
     const onIt = [
       ...anchorsUnder(x.doc.pieces),

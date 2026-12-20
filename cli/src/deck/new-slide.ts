@@ -226,7 +226,7 @@ export function newSlide(
     [],
     token,
   );
-  const ctx = { file, slide: token, after: file };
+  const ctx = { file, slide: token, after: file, usual: base.usual };
   const shapes = pieces.length === 0 ? null : shapesOp(ctx, pieces, problems);
   // An add takes no `hidden`: a head that says it hides the slide once it is added.
   const hide =

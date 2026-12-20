@@ -6,7 +6,7 @@ import { plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/
 import { change, q, type Change, type Problem } from "./change.ts";
 import { TEXT_SIZE, WIDTHS } from "./departs.ts";
 import { newChart } from "./new-chart.ts";
-import { boxSize, pieceKey } from "./new-piece.ts";
+import { boxFacts, pieceKey } from "./new-piece.ts";
 
 /** Where the blocks go: a slide's anchor, or a new slide's file whose anchor the slide's add gives. */
 export interface BlockCtx {
@@ -14,6 +14,8 @@ export interface BlockCtx {
   readonly slide: string;
   /** The new slide's file the slide anchor stands for, or null on a slide that exists. */
   readonly after: string | null;
+  /** deck.md's usual colours of a text piece, `words X on Y`, which a new line's colours are told from. */
+  readonly usual: string | null;
 }
 
 const field = (it: ItemNode, key: string): string | undefined =>
@@ -214,7 +216,8 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
       c.slide,
       c.after,
     );
-    return [{ ...add, makes: key }, ...boxSize({ ...c, line: p.line, key }, p, problems)];
+    const facts = boxFacts({ ...c, line: p.line, key, lines: at.lines }, p, c.usual, problems);
+    return facts === null ? [] : [{ ...add, makes: key }, ...facts];
   }
   if (p.kind === "table") {
     const rows = p.rows.map((r) => r.cells.map((x) => x.text));

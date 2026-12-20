@@ -303,7 +303,7 @@ export function slideChanges(
     });
   regrouped(c.file, base, now, problems);
   const own: Problem[] = [];
-  const blocks = newBlocks({ file: c.file, slide: c.slide, after: null }, fresh, own);
+  const blocks = newBlocks({ file: c.file, slide: c.slide, after: null, usual: c.usual }, fresh, own);
   problems.push(...own);
   // A new piece not added: its line is refused, and no change adds it.
   const refused = fresh.filter(
