@@ -79,8 +79,8 @@ function saidAt(rest: string, k: number): NonNullable<Said>[] {
 
 /**
  * The author, and the words it is on, that can come before a note that starts at `j` of a line's words: the author
- * alone, and where a quote ends just before `j`, the author before each ` on "` (at `ons`), since a name can hold one
- * as the quote can.
+ * alone, and where a quote ends just before `j`, the author before each ` on "` (at `ons`), first to last, since a name
+ * can hold one as the quote can.
  */
 function before(rest: string, j: number, ons: readonly number[]): (readonly [string, string])[] {
   const out: (readonly [string, string])[] = [[rest.slice(0, j), ""]];
@@ -125,7 +125,8 @@ export interface CommentLine {
  * names. Any of its parts can hold a colon, brackets or quote marks, a name too, so the line is split at each ": " it
  * holds, and a split is a reading when commentWords prints its note as the line has it, for a comment ao set aside a
  * change in or for any other. Of two readings, the first of: one whose note names the take its words say, one with a
- * quote, the shorter author. null for a line ao does not print so.
+ * quote, the one read first, whose author ends at the first ": " or ` on "` it can, so the shorter. null for a line ao
+ * does not print so.
  */
 export function readCommentLine(raw: string): CommentLine | null {
   const head = COMMENT_HEAD.exec(raw);
@@ -151,7 +152,7 @@ export function readCommentLine(raw: string): CommentLine | null {
             rank: (take === null ? 2 : 0) + (quote === "" ? 1 : 0),
           });
   }
-  const ranked = readings.sort((a, b) => a.rank - b.rank || a.read.author.length - b.read.author.length);
+  const ranked = readings.sort((a, b) => a.rank - b.rank);
   const best = ranked[0];
   if (best === undefined) return null;
   const alike = ranked.filter((r) => r.read.text === best.read.text && r.take === best.take);

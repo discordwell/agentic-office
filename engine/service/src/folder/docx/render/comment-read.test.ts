@@ -1,12 +1,13 @@
 // A comment's ↳ line reads back as it was printed, whatever its author's name or the name of the reviewer its words
 // and note give holds: brackets, a colon, straight or curly quote marks, an apostrophe, even the words that end the
-// note.
+// note. Where the quote holds ` on "`, the author is the name before the first one, and the longer names a ` on "`
+// after it could end are the line's other readings.
 import type { ProjectedComment } from "@agentic-office/contracts";
 import type { CommentKey } from "@agentic-office/types";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { asideText } from "../../../core/bring/aside.ts";
-import { commentWords, readCommentWords } from "./attach.ts";
+import { commentWords, readCommentLine, readCommentWords } from "./attach.ts";
 
 const PIECES = ["Ysolde", "Quillet", " ", "(", ")", " (x)", ":", ": ", '"', "\u201c", "\u201d", "'", "'s change)", "'s change): "];
 const name = fc
@@ -74,6 +75,21 @@ describe("a comment's ↳ line read back", () => {
         expect(readBack(comment(author, q, text, resolved, s))).toEqual({ n: "4", author, quote: q, text });
       }),
       { numRuns: 400, seed: 5151 },
+    );
+  });
+
+  it("gives the author before the first ` on \"` of the line when the quote holds one, the longer name after it", () => {
+    const words = fc.constantFrom('rests on "dry" dock', '340 on "net" terms', 'on "a" on "b"');
+    fc.assert(
+      fc.property(name, name, words, fc.boolean(), (author, reviewer, q, aside) => {
+        const text = asideText(reviewer, { deleted: q, inserted: "365" });
+        const line = commentWords(comment(author, q, text, false, undefined, aside)).replace(/^↳ /u, "");
+        const read = readCommentLine(line);
+        expect(read?.read).toEqual({ n: "4", author, quote: q, text, ...(aside ? { aside: true } : {}) });
+        expect(read?.authors[0]).toBe(author);
+        expect(read?.authors.length).toBeGreaterThan(1);
+      }),
+      { numRuns: 300, seed: 5153 },
     );
   });
 
