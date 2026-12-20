@@ -1,7 +1,8 @@
 // A save's writes: the changed fields as one pdf.fill, the notes as one pdf.annotate and the stamps as another, in the
 // turn the save runs. A refusal that names one line drops that line, with its reason, and the rest goes again; one that
 // names none holds for every line; the stamps go whole or not at all. Two boxes of one choice, one ticked and one
-// unticked, are one write: the tick unticks the other, so the untick is written with it.
+// unticked, are one write: the tick unticks the other, so the untick is written with it. A note whose line is gone
+// while a new line writes its text again is being moved: a refusal of the new line holds its removal too.
 import type { PdfApplied, Refused, RefusalReason } from "@agentic-office/contracts";
 import { renderRefusal } from "@agentic-office/contracts/results";
 import {
@@ -79,6 +80,8 @@ async function sendAll<T>(
     readonly value: (t: T) => unknown;
     /** One refused line holds the rest: the write goes whole or not at all. */
     readonly whole: boolean;
+    /** The lines a refused one holds back with it. */
+    readonly held?: (refused: T, rest: readonly T[]) => readonly T[];
   },
 ): Promise<Sent<T>> {
   let left = [...items];
@@ -108,6 +111,9 @@ async function sendAll<T>(
       refused.push(...left.map((item) => ({ item, reason: r, engine, by: hit })));
       return { applied: null, sent: [], refused, folded, draft };
     }
+    const held = other === undefined ? (how.held?.(hit, left) ?? []) : [];
+    refused.push(...held.map((item) => ({ item, reason: r, engine, by: hit })));
+    left = left.filter((x) => !held.includes(x));
   }
   return { applied: null, sent: [], refused, folded, draft };
 }
@@ -120,6 +126,15 @@ export const sendFills = (t: PdfTurn, fills: readonly Fill[], draft: number): Pr
     whole: false,
   });
 
+const flat = (s: string): string => s.replace(/\s+/gu, " ").trim();
+
+/** The removals of notes whose text a refused new note writes again, which stay with it. */
+function moved(refused: NoteChange, rest: readonly NoteChange[]): NoteChange[] {
+  const { note, change, reply } = refused.item;
+  if (note === undefined || change !== undefined || reply !== undefined) return [];
+  return rest.filter((n) => n.item.remove !== undefined && flat(n.item.expect ?? "") === flat(note));
+}
+
 const annotate = (
   t: PdfTurn,
   items: readonly NoteChange[],
@@ -131,6 +146,7 @@ const annotate = (
     key: keyOfNote,
     value: () => null,
     whole,
+    held: moved,
   });
 
 export const sendNotes = (

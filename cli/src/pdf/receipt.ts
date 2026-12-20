@@ -311,6 +311,14 @@ function placeValues(
   return `${was} → ${now}`;
 }
 
+/** Why a line was held back by the refusal of `by`: a stamp of a write that goes whole, or a note being moved. */
+function heldWhy(item: NoteChange, by: NoteChange): string {
+  const line = by.line === null ? `the taking out of "${by.name}"` : `line ${by.line}`;
+  if (item.item.remove !== undefined && by.item.stamp === undefined)
+    return `not removed, as ${line} writes its text again and was not written: the note stays, its line back in notes.md; delete it again when you fix ${line}`;
+  return `not written: a save prints its stamps together or not at all, and ${line} was refused`;
+}
+
 function problemLines(f: SaveFacts): string[] {
   const refused = [
     ...f.fills.refused.map((r) => ({
@@ -319,10 +327,7 @@ function problemLines(f: SaveFacts): string[] {
     })),
     ...[...f.notes.refused, ...f.stamps.refused].map((r) => ({
       where: `${r.item.file}${r.item.line === null ? "" : ` line ${r.item.line}`} ${r.item.name}`,
-      why:
-        r.by === null
-          ? reasonWords(r.reason, nameOf(f), r.engine)
-          : `not written: a save prints its stamps together or not at all, and ${r.by.line === null ? `the taking out of "${r.by.name}"` : `line ${r.by.line}`} was refused`,
+      why: r.by === null ? reasonWords(r.reason, nameOf(f), r.engine) : heldWhy(r.item, r.by),
     })),
   ];
   const lines = [
