@@ -30,8 +30,8 @@ function tableSizeBack(base: PieceNode, flag: string): number | null {
   return base.rows.length > 0 && m !== null && m[1] === sizeOf(base) ? Number(m[2]) : null;
 }
 
-/** The changes that put back the departures whose ⚑ lines `now` deleted from `base`. */
-export function putBacks(at: At, t: Target, base: PieceNode, now: PieceNode): Change[] {
+/** The ⚑ lines of `base` that offer a put back and that `now` deleted, not with their paragraph. */
+function undoneOf(base: PieceNode, now: PieceNode): PieceNode["flags"] {
   // A flag is its paragraph and its words, with or without the offer: three paragraphs may carry the same words, and a
   // copied slide's lines may show a departure the copy's layout offers to put back.
   const offer = ` ${PUT_BACK}`;
@@ -40,10 +40,19 @@ export function putBacks(at: At, t: Target, base: PieceNode, now: PieceNode): Ch
   const kept = new Set(now.flags.map(key));
   // A ⚑ line deleted with its paragraph, or moved off with it, asks for nothing.
   const paras = new Set(now.paras.map((x) => x.anchor));
-  const undone = base.flags.filter(
+  return base.flags.filter(
     (f) =>
       isUndoable(f.text) && !kept.has(key(f)) && (f.paragraph === null || paras.has(f.paragraph)),
   );
+}
+
+/** Whether `now` deletes a ⚑ line of the piece's own that puts it back, which a size fact deleted with it goes with. */
+export const putsBack = (base: PieceNode, now: PieceNode): boolean =>
+  undoneOf(base, now).some((f) => f.paragraph === null);
+
+/** The changes that put back the departures whose ⚑ lines `now` deleted from `base`. */
+export function putBacks(at: At, t: Target, base: PieceNode, now: PieceNode): Change[] {
+  const undone = undoneOf(base, now);
   const a = t.anchor;
   const back = (f: (typeof undone)[number]): number | null =>
     f.paragraph === null ? tableSizeBack(base, f.text) : null;

@@ -13,7 +13,7 @@ import { rowAdds } from "./diff-row.ts";
 import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableWidths } from "./diff-table-box.ts";
 import { withEmphasis } from "./emphasis.ts";
-import { putBacks } from "./put-back.ts";
+import { putBacks, putsBack } from "./put-back.ts";
 
 export interface PieceCtx {
   readonly file: string;
@@ -219,6 +219,12 @@ function sizeChange(
 ): Change[] {
   const size = (p: PieceNode): string | undefined => p.facts.find((f) => /^text \d/u.test(f));
   const [was, is] = [size(base), size(now)];
+  // A size deleted alone takes none away: the text keeps it, which the line not written says.
+  if (is === undefined && was !== undefined && base.chart === null && !putsBack(base, now))
+    problems.push({
+      at,
+      why: `{${a}} stays ${was}: a deleted size sets none; write \`text N pt\` on its line with the size it should have`,
+    });
   if (is === undefined || is === was) return [];
   if (base.chart !== null) {
     problems.push({
