@@ -44,6 +44,6 @@ describe("a look line copied with a size format.md shows", () => {
     const saved = await savedByCommand(file);
     expect(saved.text).not.toContain("Not written");
     expect(fontOf(file, 6, 1)).toBe("bold 14");
-    expect(saved.text).toMatch(/^- format\.md line \d+: bold · size 14, set as A1's look, each cell's number format kept$/mu);
+    expect(saved.text).toMatch(/^- format\.md line \d+: bold · size 14, size 14 on A6 copied from A1$/mu);
   });
 });

@@ -84,9 +84,7 @@ it("keeps a typed date and percentage in an old sheet's new row under a line of 
   expect({
     refused: saved.text.includes("Not written"),
     row: [1, 2, 3].map((col) => lookOf(file, "Thole", 5, col)),
-    said: /^- format\.md line \d+: size 9, set as A1's look, each cell's number format kept$/mu.test(
-      saved.text,
-    ),
+    said: /^- format\.md line \d+: size 9, size 9 on A5:C5 copied from A1$/mu.test(saved.text),
   }).toEqual({ refused: false, row: ["9 · General", "9 · yyyy-mm-dd", "9 · 0.0%"], said: true });
 });
 
