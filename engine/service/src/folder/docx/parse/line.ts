@@ -12,10 +12,12 @@ import {
   ESCAPABLE,
   isFaceWord,
   isParaLookWord,
+  LANG_FORM,
   PARA_LOOK_FORMS,
   PARAGRAPH_BREAK,
   parseInline,
   tokensMatchText,
+  unreadLangWord,
   unreadParaWord,
 } from "@agentic-office/contracts/marks";
 import type { CellForm } from "@agentic-office/contracts/folder";
@@ -204,6 +206,7 @@ const isTagWord = (w: string): boolean =>
   !isFaceWord(w) &&
   !spacingWord(w, {}) &&
   !unreadParaWord(w) &&
+  !unreadLangWord(w) &&
   w !== "all hidden" &&
   w !== "other formatting";
 
@@ -422,16 +425,16 @@ const FILL_SLIP: Slip = {
 function lookSlip(words: string): Slip {
   return {
     code: "line_unparsed",
-    said: `{${words}} is not a look a save can set: write its words' font and size as <font> N pt, colour RRGGBB or colour auto, highlight yellow or highlight none, joined by " · ".`,
+    said: `{${words}} is not a look a save can set: write its words' font and size as <font> N pt, colour RRGGBB or colour auto, highlight yellow or highlight none, ${LANG_FORM}, joined by " · ".`,
     instead: null,
   };
 }
 
-/** A [ ] word that names an indent or tab stops in no form a save reads, with the forms it reads. */
+/** A [ ] word that names an indent, tab stops or a language in no form a save reads, with the forms it reads. */
 function paraSlip(word: string): Slip {
   return {
     code: "line_unparsed",
-    said: `[${word}] is not written: write ${PARA_LOOK_FORMS}.`,
+    said: `[${word}] is not written: write ${unreadLangWord(word) ? LANG_FORM : PARA_LOOK_FORMS}.`,
     instead: null,
   };
 }
@@ -554,7 +557,7 @@ export function readContent(
     label: label === null ? null : (label[1] ?? ""),
     text: text.tokens,
   };
-  const unread = block.meta.find(unreadParaWord);
+  const unread = block.meta.find((w) => unreadParaWord(w) || unreadLangWord(w));
   const slip = textSlip(text) ?? (unread === undefined ? null : paraSlip(unread));
   return { content: block, slip };
 }

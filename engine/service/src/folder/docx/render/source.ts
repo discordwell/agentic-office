@@ -169,13 +169,15 @@ function lookOf(sheet: StyleSheet, id: string | null): StyleLook {
   };
 }
 
-/** A paragraph style's face: its font, size and colour, auto left out. */
+/** A paragraph style's face: its font, size, colour and language, auto left out. */
 function styleFace(sheet: StyleSheet, id: string | null): RunLook {
   const look = lookOf(sheet, id);
+  const lang = effectiveProps(sheet, id, null, {}).lang;
   return {
     ...(look.font === null ? {} : { font: look.font }),
     ...(look.size === null ? {} : { size: look.size }),
     ...(look.color === null ? {} : { color: look.color }),
+    ...(lang === undefined ? {} : { lang }),
   };
 }
 

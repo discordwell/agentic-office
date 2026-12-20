@@ -21,7 +21,17 @@ export {
 export { minimalEscapes } from "./escape.ts";
 export { escapedForm, quoteOf, writtenOf, type Given, type Written } from "./given.ts";
 export { dropOf, lineSlice, lineText, markedText, sliceTokens } from "./line.ts";
-export { faceKey, faceWord, faceWords, isFaceWord, readFace } from "./look.ts";
+export {
+  faceKey,
+  faceWord,
+  faceWords,
+  isFaceWord,
+  isLangWord,
+  LANG_FORM,
+  LANGUAGE_TAG,
+  readFace,
+  unreadLangWord,
+} from "./look.ts";
 export {
   gutterOf,
   gutterWord,

@@ -107,6 +107,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     ...([op.color, op.highlight, op.font, op.size].every((x) => x === undefined)
       ? []
       : [[op.color, op.highlight, op.font, op.size].map((x) => (x === undefined ? "keep" : x))]),
+    ...(op.language === undefined ? [] : [["language", op.language]]),
   ],
   fill_slot: (op) => [
     op.op,

@@ -16,5 +16,7 @@ export function faceSaid(op: FormatRuns): string[] {
     out.push(op.color === null ? "its style's colour" : `colour ${op.color}`);
   if (op.highlight !== undefined)
     out.push(op.highlight === null ? "no highlight" : `highlight ${op.highlight}`);
+  if (op.language !== undefined)
+    out.push(op.language === null ? "its style's language" : `lang ${op.language}`);
   return out;
 }

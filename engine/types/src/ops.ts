@@ -298,6 +298,11 @@ export interface FormatRuns {
   readonly highlight?: string | null;
   readonly font?: string | null;
   readonly size?: number | null;
+  /**
+   * The language the span's Latin text is checked in, a language tag such as "es-ES" (w:lang's w:val); null takes the
+   * run's own off, so its styles' shows.
+   */
+  readonly language?: string | null;
 }
 /**
  * A paragraph's spacing, line spacing, keep with next and alignment, in points and lines; with `toStyle`, those

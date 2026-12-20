@@ -8,7 +8,7 @@ const SPACING =
   /^(?:\d+(?:\.\d+)? pt (?:before|after)|line \d+(?:\.\d+)?|keep with next|page break before|centered|right-aligned)$/u;
 /** A face word, an own indent or tab stops: words of a line's look that name no style. */
 const LOOK =
-  /(?:^| )\d+(?:\.\d+)? pt$|^colou?r |^highlight |^font |^indent |^right indent |^first line |^hanging |^tabs /u;
+  /(?:^| )\d+(?:\.\d+)? pt$|^colou?r |^highlight |^lang |^font |^indent |^right indent |^first line |^hanging |^tabs /u;
 /** An indent or tab stops in points, which is no type size. */
 const PLACE = /^(?:indent|right indent|first line|hanging|tabs) /u;
 const SIZE = /(?:^| )(\d+(?:\.\d+)?) pt$/u;

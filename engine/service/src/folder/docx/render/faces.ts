@@ -7,7 +7,7 @@ import { faceKey, faceWords, type FaceOf } from "@agentic-office/contracts/marks
 import type { AnchorId } from "@agentic-office/types";
 
 type Face = { -readonly [K in keyof RunLook]: RunLook[K] };
-const FIELDS = ["font", "size", "color", "highlight"] as const;
+const FIELDS = ["font", "size", "color", "highlight", "lang"] as const;
 
 /**
  * Each text's face less its highlight, and the characters that show it, a link's words included. A highlight marks
@@ -84,7 +84,10 @@ export function facesOf(
   return out;
 }
 
-/** What the style gives in place of a field a face does not set: auto for colour, none for highlight. */
+/**
+ * What the style gives in place of a field a face does not set: auto for colour, none for highlight, its language for
+ * a language.
+ */
 const styleValue = (f: LineFaces, k: (typeof FIELDS)[number]): string | number | undefined =>
   k === "color" ? (f.style.color ?? "auto") : k === "highlight" ? "none" : f.style[k];
 
@@ -116,5 +119,7 @@ export function plainFace(look: RunLook | undefined, style: RunLook): RunLook | 
   const ink = (c: string | undefined): string => (c === undefined || c === "000000" ? "auto" : c);
   if (look.color !== undefined && ink(look.color) !== ink(style.color)) out.color = look.color;
   if (look.highlight !== undefined && look.highlight !== "none") out.highlight = look.highlight;
+  // A language written as its style's stays: a save that takes the style's language off leaves it on these words.
+  if (look.lang !== undefined) out.lang = look.lang;
   return Object.keys(out).length === 0 ? undefined : out;
 }

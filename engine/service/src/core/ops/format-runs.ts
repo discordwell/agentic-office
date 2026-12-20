@@ -48,7 +48,7 @@ function hasDirect(direct: RunProps): boolean {
   return Object.keys(direct).length > 0;
 }
 
-const FACE_FIELDS = ["color", "highlight", "font", "size"] as const;
+const FACE_FIELDS = ["color", "highlight", "font", "size", "language"] as const;
 /** The format sets a face field. */
 const setsFace = (f: RunFormat): boolean => FACE_FIELDS.some((k) => f[k] !== undefined);
 
@@ -68,7 +68,8 @@ function holdsFace(direct: RunProps, f: RunFormat): boolean {
     same(f.color, direct.color) &&
     same(f.highlight, direct.highlight) &&
     same(f.font, font) &&
-    same(size, direct.sz)
+    same(size, direct.sz) &&
+    same(f.language, direct.lang)
   );
 }
 
@@ -245,6 +246,7 @@ function runFormatOf(op: FormatRuns, characterStyle: string | null | undefined):
   if (op.highlight !== undefined) out.highlight = op.highlight;
   if (op.font !== undefined) out.font = op.font;
   if (op.size !== undefined) out.size = op.size;
+  if (op.language !== undefined) out.language = op.language;
   return out;
 }
 

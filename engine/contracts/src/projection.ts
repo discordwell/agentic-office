@@ -188,13 +188,15 @@ export type BlockFact =
 export type Mark = "b" | "i" | "u" | "s" | "sup" | "sub";
 /**
  * The face a run's own properties give its text where it differs from its styles': a typeface, a size in points, a
- * colour as upper-case hex or "auto", a highlight as Word names it. Only the folder asks for it.
+ * colour as upper-case hex or "auto", a highlight as Word names it, the language its Latin text is checked in as a
+ * language tag. Only the folder asks for it.
  */
 export interface RunLook {
   readonly font?: string;
   readonly size?: number;
   readonly color?: string;
   readonly highlight?: string;
+  readonly lang?: string;
 }
 export type InlineToken =
   | {
@@ -282,6 +284,7 @@ export const RunLookSchema: Schema<RunLook> = z.strictObject({
   size: opt(z.number().positive()),
   color: opt(z.string().min(1)),
   highlight: opt(z.string().min(1)),
+  lang: opt(z.string().min(1)),
 });
 export const InlineTokenSchema: Schema<InlineToken> = z.lazy(() =>
   z.union([

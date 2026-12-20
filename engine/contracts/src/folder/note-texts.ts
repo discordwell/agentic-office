@@ -3,7 +3,7 @@ import type { FolderNote } from "./types.ts";
 
 /** A table line's face words changed or left out, which a save reads and never writes (diff/faces.ts). */
 export const TABLE_FACE_KEPT =
-  "a table line's font, size and colour show its cells' own and are not set there, so the rest of the line was written: fonts change on the cells' words, as [words]{<font> N pt}";
+  "a table line's font, size, colour and language show its cells' own and are not set there, so the rest of the line was written: fonts change on the cells' words, as [words]{<font> N pt}, and so do languages, as [words]{lang es-ES}";
 
 export const OTHER_NOTES: {
   readonly [K in Exclude<FolderNote["note"], "folded" | "marks_given" | "attach_restored">]: string;

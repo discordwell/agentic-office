@@ -1,6 +1,7 @@
 // The operations' schemas.
 import { z } from "zod";
 import { CallIdSchema, type Schema } from "@agentic-office/tools";
+import { LANGUAGE_TAG } from "./marks/look.ts";
 import type {
   AddBookmark,
   AddComment,
@@ -327,6 +328,7 @@ export const FormatRunsSchema: Schema<FormatRuns> = z.strictObject({
   highlight: opt(z.enum(HIGHLIGHTS).nullable()),
   font: opt(z.string().min(1).max(31).nullable()),
   size: opt(z.number().min(1).max(1638).nullable()),
+  language: opt(z.string().regex(LANGUAGE_TAG).nullable()),
 });
 /** A paragraph border's kinds. */
 export const ParagraphBorderSchema: Schema<ParagraphBorder> = z.enum([

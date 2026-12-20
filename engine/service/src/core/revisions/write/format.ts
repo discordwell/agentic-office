@@ -181,6 +181,8 @@ export interface RunFormat {
   readonly font?: string | null;
   /** Points. */
   readonly size?: number | null;
+  /** The language of the run's Latin text, w:lang's w:val; null takes it off. Its other slots stay as they are. */
+  readonly language?: string | null;
 }
 
 /** The face elements a run format sets, or null to take one off. */
@@ -264,6 +266,26 @@ export function nextRunProps(n: Named, run: number, f: RunFormat): string {
   );
 }
 
+/**
+ * `items` with w:lang's w:val set to `tag`, or taken off with null, and its East Asian and complex-script slots kept
+ * (ECMA-376 17.3.2.20); without a slot left, no w:lang, as the run then follows its styles' language.
+ */
+function withLanguage(
+  w: ReturnType<typeof wAt>,
+  items: readonly { readonly name: string; readonly xml: string }[],
+  tag: string | null,
+): { readonly name: string; readonly xml: string }[] {
+  const had = items.find((x) => x.name === "w:lang")?.xml ?? "";
+  const kept = [...had.matchAll(/\s(?:[^\s=:]+:)?(?:eastAsia|bidi)=(?:"[^"]*"|'[^']*')/gu)]
+    .map((m) => m[0])
+    .join("");
+  const rest = items.filter((x) => x.name !== "w:lang");
+  const val = tag === null ? "" : ` ${w.el("val")}="${escapeAttribute(tag)}"`;
+  return val === "" && kept === ""
+    ? rest
+    : [...rest, { name: "w:lang", xml: `<${w.el("lang")}${val}${kept}/>` }];
+}
+
 /** Run property elements `base` with `f` applied, in schema order. */
 export function withFormat(
   w: ReturnType<typeof wAt>,
@@ -275,6 +297,7 @@ export function withFormat(
     items = items.filter((x) => x.name !== name);
     if (xml !== null) items.push({ name, xml });
   }
+  if (f.language !== undefined) items = withLanguage(w, items, f.language);
   // Each known element at its schema place; an unknown one keeps the place of the known element before it.
   const rank = new Map<number, number>();
   let last = -1;

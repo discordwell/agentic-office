@@ -9,22 +9,30 @@ export interface FaceFields {
   readonly highlight?: string | null;
   readonly font?: string | null;
   readonly size?: number | null;
+  readonly language?: string | null;
 }
-const FIELDS = ["font", "size", "color", "highlight"] as const;
+/** Each face field by the format_runs field that sets it. */
+const FIELDS = [
+  ["font", "font"],
+  ["size", "size"],
+  ["color", "color"],
+  ["highlight", "highlight"],
+  ["lang", "language"],
+] as const;
 
 /** The fields that take a text from face `was` to face `now`, or null when they show alike. */
 export function faceChange(was: RunLook | undefined, now: RunLook | undefined): FaceFields | null {
   if (faceKey(was) === faceKey(now)) return null;
   const out: { -readonly [K in keyof FaceFields]: FaceFields[K] } = {};
-  for (const k of FIELDS) {
+  for (const [k, field] of FIELDS) {
     const [a, b] = [was?.[k], now?.[k]];
     const same =
       typeof a === "string" && typeof b === "string"
         ? a.toLowerCase() === b.toLowerCase()
         : a === b;
     if (same) continue;
-    if (k === "size") out.size = typeof b === "number" ? b : null;
-    else out[k] = typeof b === "string" ? b : null;
+    if (field === "size") out.size = typeof b === "number" ? b : null;
+    else out[field] = typeof b === "string" ? b : null;
   }
   return Object.keys(out).length === 0 ? null : out;
 }

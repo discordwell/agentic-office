@@ -11,6 +11,7 @@ import type {
 } from "@agentic-office/contracts/folder";
 import {
   isFaceWord,
+  isLangWord,
   isParaLookWord,
   tokensMatchText,
   type EquationPart,
@@ -167,10 +168,11 @@ export function diffBlock(
 /**
  * A line whose hand-set look is taken off clears its runs' own properties, then the marks it shows go back:
  * [other formatting] taken off, or every face word of its [ ], as a whole line's look is cleared in Word, so a
- * style it takes gives its own bold and size.
+ * style it takes gives its own bold and size. A language is no look: taken off, it alone goes.
  */
 function clearsLook(was: BlockLine, now: BlockLine): boolean {
-  const faced = (meta: readonly string[]): boolean => meta.some(isFaceWord);
+  const faced = (meta: readonly string[]): boolean =>
+    meta.some((w) => isFaceWord(w) && !isLangWord(w));
   const other = was.meta.includes(OTHER) && !now.meta.includes(OTHER);
   return other || (faced(was.meta) && !faced(now.meta));
 }

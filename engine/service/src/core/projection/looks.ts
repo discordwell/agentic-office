@@ -1,5 +1,6 @@
 // A run's own face as the folder shows it: its font, size, colour and highlight where they differ from what its
 // styles give, so a line can show and take a hand-set look. Colour 000000 reads as auto, which draws black.
+// Its language too, where its styles give another.
 import type { RunLook } from "@agentic-office/contracts";
 import { effectiveProps, type RunProps, type StyleSheet } from "../styles/index.ts";
 
@@ -32,6 +33,8 @@ export function runLook(props: RunProps, styled: RunProps): RunLook | null {
   const highlight = highlightOf(props.highlight);
   if (highlight !== undefined && highlight !== highlightOf(styled.highlight))
     out.highlight = highlight;
+  if (props.lang !== undefined && props.lang.toLowerCase() !== (styled.lang ?? "").toLowerCase())
+    out.lang = props.lang;
   return Object.keys(out).length === 0 ? null : out;
 }
 
@@ -41,7 +44,8 @@ export const ownsFace = (direct: RunProps): boolean =>
   direct.sz !== undefined ||
   direct.font !== undefined ||
   direct.fonts !== undefined ||
-  direct.highlight !== undefined;
+  direct.highlight !== undefined ||
+  direct.lang !== undefined;
 
 /** Each character style's effective properties under one paragraph style, read once. */
 export class Styled {
