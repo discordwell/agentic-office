@@ -104,8 +104,9 @@ it("names a text box line a save takes where the refused shape's line holds a ra
   await ao("open", file);
   const path = slidePath(file, 1);
   const opened = readFileSync(path, "utf8");
-  // A shape of words in two sizes reads `text 12–30 pt`, and a line copied from it carries that range.
-  const shape = "rounded rectangle · x 7.00 y 2.30 w 1.60 h 0.80 · text 12–30 pt: knead the rim";
+  // A shape of words in two sizes reads `text 12–30 pt`, and a line copied from it carries that range. The line names
+  // a kind of shape the slide does not show, so it is refused with the text box line (one the slide shows is copied).
+  const shape = "oval · x 7.00 y 2.30 w 1.60 h 0.80 · text 12–30 pt: knead the rim";
   const form = "text box · x 7.00 y 2.30 w 1.60 h 0.80: knead the rim";
   writeFileSync(path, `${opened.trimEnd()}\n${shape}\n`);
   const first = await ao("save", file);
