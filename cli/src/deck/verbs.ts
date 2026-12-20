@@ -307,10 +307,13 @@ async function saved(
       (f) =>
         `- ${f}: the slide was copied with the words changed on its lines; the lines added or deleted on it were not written, since its pieces did not copy one for one: write them on the new slide's file`,
     );
-    // Drawn last: the file and its folder are written, so the limit cuts only the drawing.
-    const drawn =
-      close || notSaved || read.putBack || sent.written.length === 0
-        ? NO_DRAWINGS
+    // Drawn last: the file and its folder are written, so the limit cuts only the drawing. A save that closes the
+    // folder draws nothing, as its pages go with it, and says so.
+    const quiet = notSaved || read.putBack || sent.written.length === 0;
+    const drawn = quiet
+      ? NO_DRAWINGS
+      : close
+        ? { ...NO_DRAWINGS, lines: [`The slides this save changed are not drawn, as it closes the folder: ao look "${p.file}" draws them.`] }
         : await drawSlides(read.turned.t, p.file, touched, { env, limit, lower: receipt.lower });
     const gone =
       diff.deleted.size === 0 || after === before
