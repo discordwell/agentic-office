@@ -1,13 +1,25 @@
 // A new paragraph's look: nothing explicit where the chain gives its class, and the habit's explicit values where the
 // class value is a habit. `like` copies the named paragraph's explicit look exactly, departures included, and never a
-// link. A free text box or table cell, whose class declares nothing a person sees and keeps no habit, takes its own
-// box's look at that level (inferred: what Enter at the end of its text gives). With classes off a new paragraph
-// copies its neighbour exactly. Marked text shows exactly its marks.
-import type { Mark } from "@agentic-office/contracts";
+// link. In a free text box or table cell, whose class declares nothing a person sees, a new paragraph takes what the
+// paragraph beside it at that level states for itself (what Enter at the end of its text gives), and the habit fills
+// only what that one leaves to the chain. With classes off a new paragraph copies its neighbour exactly. Marked text
+// shows exactly its marks.
+import type { ClassLook, Mark } from "@agentic-office/contracts";
 import type { MarkSpan } from "@agentic-office/types";
 import { A } from "../pml/xml.ts";
 import { classFor, habits, stateRun, statePara, type ClassWhere } from "./class-look.ts";
-import { attrOf, newEl, PPR_ATTRS, RPR_ATTRS, RPR_KIDS, withAttr, withKid, type El } from "./el.ts";
+import {
+  attrOf,
+  BULLETS,
+  FILLS,
+  newEl,
+  PPR_ATTRS,
+  RPR_ATTRS,
+  RPR_KIDS,
+  withAttr,
+  withKid,
+  type El,
+} from "./el.ts";
 import { levelOf, type Item, type Para } from "./para.ts";
 import type { DeckWork } from "./work.ts";
 import { proofed, withBreaks, withMarks } from "./words.ts";
@@ -64,7 +76,28 @@ function copied(para: Para | null, pfx: string): Base {
   return { ...own, have };
 }
 
-/** A class's look: its habits stated, and in a free box with no habit the box's own look at that level. */
+const states = (el: El | null, attr: string): boolean => el !== null && attrOf(el, attr) !== undefined;
+const holds = (el: El | null, locals: readonly string[]): boolean =>
+  el !== null && el.kids.some((k) => k.ns === A && locals.includes(k.local));
+
+/** The values of `look` that a paragraph's own a:rPr and a:pPr leave to the chain. */
+function unstated(look: ClassLook, own: { pPr: El | null; rPr: El | null }): ClassLook {
+  const { rPr, pPr } = own;
+  const out: { -readonly [K in keyof ClassLook]: ClassLook[K] } = { ...look };
+  if (states(rPr, "sz")) delete out.sizePt;
+  if (states(rPr, "b")) delete out.bold;
+  if (states(rPr, "i")) delete out.italic;
+  if (holds(rPr, FILLS)) delete out.color;
+  if (holds(rPr, ["latin"])) delete out.face;
+  if (states(pPr, "algn")) delete out.align;
+  if (holds(pPr, BULLETS)) delete out.bullet;
+  return out;
+}
+
+/**
+ * A class's look: its habits stated; in a free box the look the line beside it at that level states for itself comes
+ * first (a departure from the class too), so a new line looks like its neighbours, and the habits fill the rest.
+ */
 function fromClass(
   w: DeckWork,
   src: Extract<LookSource, { kind: "class" }>,
@@ -72,10 +105,9 @@ function fromClass(
   level: number,
 ): Base {
   const cls = classFor(w, src.where, level);
-  const look = habits(cls);
   const same = src.neighbour !== null && levelOf(src.neighbour) === level;
-  const own =
-    src.free && Object.keys(look).length === 0 && same ? ownLook(src.neighbour, pfx) : null;
+  const own = src.free && same ? ownLook(src.neighbour, pfx) : null;
+  const look = own === null ? habits(cls) : unstated(habits(cls), own);
   const lang = langOf(src.neighbour);
   const bare = newEl(`${pfx}rPr`);
   const rPr = stateRun(
