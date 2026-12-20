@@ -2,10 +2,11 @@
 // the format.md line that gives them their column's look. A long sheet's format.md folds its ranges, so "G1023 has
 // the look …" alone does not lead to the line to write. A look a look line of the save gave is what it asked for, as
 // is the formula a range line of the save gave its cells: naming it, or the line that takes it off, would invite
-// undoing it.
+// undoing it. Text in a row the folder names a block's header row is that block's header, whatever column it heads.
 import { departuresAt } from "../../core/sheet-ops/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1, parseA1, type Area, type CellAt } from "@agentic-office/types";
+import { blocksOf, type Block } from "./blocks.ts";
 
 /** Departures named one by one; past this many the rest are counted. */
 const NAMED = 8;
@@ -15,6 +16,7 @@ const NEAR = 50;
 const LOOK = /^(.+)!([A-Z]+)(\d+) is (S\d+)$/u;
 const HOLDS = /^(.+)!([A-Z]+)(\d+) holds =/u;
 const AT = /^(.+)!([A-Z]+\d+)[: ]/u;
+const TEXT = /^(.+)!([A-Z]+)(\d+) holds the text "/u;
 const unquoteSheet = (s: string): string =>
   s.startsWith("'") && s.endsWith("'") ? s.slice(1, -1).replaceAll("''", "'") : s;
 /** A departure's cell, as its sheet's name and address. */
@@ -117,6 +119,22 @@ function inside(d: string, re: RegExp, areas: Areas): boolean {
   );
 }
 
+/** Whether a departure is text in a header row of a block of its sheet, as the folder lays the sheet out. */
+function headerText(model: WorkbookModel): (d: string) => boolean {
+  const blocks = new Map<string, Block[]>();
+  return (d) => {
+    const m = TEXT.exec(d);
+    const p = m === null ? null : parseA1(`${m[2]}${m[3]}`);
+    const name = unquoteSheet(m?.[1] ?? "");
+    const s = model.sheets.find((x) => x.name === name);
+    if (m === null || s === undefined || p?.ok !== true) return false;
+    const { top: row, left: col } = p.range;
+    const known = blocks.get(name) ?? blocksOf(s, model);
+    blocks.set(name, known);
+    return known.some((b) => b.header === row && col >= b.left && col <= b.right);
+  };
+}
+
 /**
  * The line of cells unlike the rest of their column in the saved workbook `model`, of those the calls named, and the
  * look lines that make them alike; none for none. The look of a cell in `looked.looks`, which a look line of the save
@@ -128,7 +146,8 @@ export function departedLines(
   looked: { readonly looks: Areas; readonly fills: Areas },
 ): string[] {
   const all = called.length === 0 ? [] : stillTrue(model, called);
-  const departs = all.filter((d) => !asked(d, looked));
+  const header = headerText(model);
+  const departs = all.filter((d) => !asked(d, looked) && !header(d));
   if (departs.length === 0) return [];
   // A cell unlike its column two ways, a typed text in a formula column of numbers, is named once, by the first.
   const once = departs.filter((d, k) => departs.findIndex((x) => cellOf(x) === cellOf(d)) === k);
