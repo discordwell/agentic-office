@@ -214,7 +214,7 @@ export function sessionFacts(
     const restored = saves.flatMap((s) =>
       s.notes.flatMap((n) =>
         n.note === "attach_restored"
-          ? [problem("folder_unchanged", n.at, restoredText(n.was))]
+          ? [problem("folder_unchanged", n.at, restoredText(n.was, n.wrote))]
           : [],
       ),
     );

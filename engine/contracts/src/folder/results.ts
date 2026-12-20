@@ -131,7 +131,7 @@ export const otherNoteText = (note: OtherNote): string => OTHER_NOTES[note];
 /** Each ↳ line the save put back, on its own line: it is printed in every applied save, since it names what to write. */
 function restoredLines(notes: readonly FolderNote[]): Line[] {
   return notes.flatMap((n) =>
-    n.note === "attach_restored" ? [keep(`note: ${lineRef(n.at)}: ${restoredText(n.was)}`)] : [],
+    n.note === "attach_restored" ? [keep(`note: ${lineRef(n.at)}: ${restoredText(n.was, n.wrote)}`)] : [],
   );
 }
 

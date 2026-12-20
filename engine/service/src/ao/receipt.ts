@@ -352,7 +352,7 @@ const restored = (notes: readonly FolderNote[], lineOf: LineOfAnchor): FolderPro
             at: n.at,
             reason: null,
             capability: null,
-            said: restoredText(n.was),
+            said: restoredText(n.was, n.wrote),
             wrote: null,
             instead: null,
           },

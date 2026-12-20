@@ -306,6 +306,8 @@ export type FolderNote =
       readonly note: "attach_restored";
       readonly at: LineAt;
       readonly was: string | null;
+      /** The ↳ line as the agent wrote it, where it changed one rather than took it out. */
+      readonly wrote?: string;
       /** The line it stood under, which the agent deleted: the ↳ line goes with its block unless the save keeps it. */
       readonly gone?: AnchorId;
     }

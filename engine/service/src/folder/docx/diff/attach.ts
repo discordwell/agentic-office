@@ -241,6 +241,7 @@ function emit(
       note: "attach_restored",
       at: line.at,
       was: base === null ? null : `↳ ${base.raw}`,
+      wrote: `↳ ${line.raw}`,
     });
     return;
   }
