@@ -1,9 +1,12 @@
 // The layout's lines no line of the sheet file holds now: a cell line removed empties its cell, a row line removed
 // deletes its row, a note's line removed deletes the note. A row whose line is gone while cell lines of the same save
 // name its cells was written again as cell lines, as a script that writes a sheet cell by cell leaves it: those lines
-// are the row's new form, so the row stays and a save never both writes a cell and deletes its row.
-import { parseA1, type Area } from "@agentic-office/types";
-import { coverOf, emptied, narrowed, within, type Ctx } from "./diff-ctx.ts";
+// are the row's new form, so the row stays and a save never both writes a cell and deletes its row. A block written
+// back so, its heading gone too, is written whole by its cell lines at the addresses they give: a row of it they leave
+// out is emptied and stays, since deleting it would move every line under it a row up.
+import { formatA1, parseA1, type Area } from "@agentic-office/types";
+import { blockOf } from "./blocks.ts";
+import { arrowHolds, coverOf, emptied, narrowed, within, type Ctx } from "./diff-ctx.ts";
 import { expectOf } from "./edits.ts";
 import { ownInRow } from "./own-values.ts";
 import { cellKey, type Placed } from "./sheet.ts";
@@ -46,13 +49,50 @@ function rewritten(c: Ctx, e: Row): void {
 }
 
 /**
- * Each cell of `area` is named on a cell line of its own, shows a value or formula of its own in its row's line, or is
- * in a row the save deletes.
+ * A row no cell line names, whose line is gone with its block's heading while cell lines name other rows of that
+ * block: the block was written back as cell lines, which give each cell its address as the save leaves it.
  */
-const written = (c: Ctx, area: Area, deleted: ReadonlySet<number>): boolean => {
+function leftOut(c: Ctx, e: Row, named: ReadonlySet<number>): boolean {
+  if (c.headed.some((a) => a.top <= e.row && e.row <= a.bottom)) return false;
+  const b = blockOf(c.base.blocks, e.row);
+  return b !== undefined && [...named].some((row) => b.top <= row && row <= b.bottom);
+}
+
+/** A run of rows left out of a block written back as cell lines: each cell emptied, the receipt saying so. */
+function emptiedRows(c: Ctx, run: readonly Row[]): void {
+  const [first, last] = [run[0], run.at(-1)];
+  if (first === undefined || last === undefined) return;
+  for (const e of run)
+    for (const [k, text] of e.cells.entries()) {
+      const at = cellKey(e.row, e.left + k);
+      if (text.trim() === "" || coverOf(c, at) !== undefined) continue;
+      c.edits.push({
+        kind: "set",
+        sheet: c.sheet,
+        at,
+        value: null,
+        expect: text.trimStart().startsWith("→") ? arrowHolds(c.base, at) : expectOf(text),
+        departure: true,
+        from: { file: c.path, lines: [e.line], before: text, after: "", gone: true },
+      });
+    }
+  const b = blockOf(c.base.blocks, first.row);
+  const block = b === undefined ? "their block" : `the block ${formatA1(b, null)}`;
+  const rows = first === last ? `${first.row}` : `${first.row} to ${last.row}`;
+  const [what, them] = first === last ? [`row ${rows} is`, "it"] : [`rows ${rows} are`, "them"];
+  c.notes.push(
+    `${c.path}: ${what} emptied, not deleted, as cell lines now write ${block} and none names ${them}, so the cells under ${them} stay at the addresses their lines give: to delete ${them}, write \`delete rows ${rows}\``,
+  );
+}
+
+/**
+ * Each cell of `area` is named on a cell line of its own, shows a value or formula of its own in its row's line, or is
+ * in a row the save deletes or empties.
+ */
+const written = (c: Ctx, area: Area, cleared: ReadonlySet<number>): boolean => {
   for (let row = area.top; row <= area.bottom; row++)
     for (let col = area.left; col <= area.right; col++)
-      if (!deleted.has(row) && !c.named.has(cellKey(row, col)) && !ownInRow(c, row, col))
+      if (!cleared.has(row) && !c.named.has(cellKey(row, col)) && !ownInRow(c, row, col))
         return false;
   return true;
 };
@@ -78,17 +118,19 @@ const lineDeletes = (c: Ctx): Set<number> =>
   );
 
 /**
- * The base lines no line of the file holds now: emptied cells and ranges, deleted rows and notes. A row a delete line
- * deletes too is deleted once, by that line.
+ * The base lines no line of the file holds now: emptied cells and ranges, deleted or emptied rows and notes. A row a
+ * delete line deletes too is deleted once, by that line.
  */
 export function removed(c: Ctx): void {
   const gone = [...c.base.entries.values()].filter((e) => !c.seen.has(e.key));
   const named = namedRows(c);
   const byLine = lineDeletes(c);
-  const rows = gone.filter(
+  const unnamed = gone.filter(
     (e): e is Row => e.kind === "row" && !named.has(e.row) && !byLine.has(e.row),
   );
-  const deleted = new Set([...rows.map((e) => e.row), ...byLine]);
+  const kept = unnamed.filter((e) => leftOut(c, e, named));
+  const rows = unnamed.filter((e) => !kept.includes(e));
+  const cleared = new Set([...unnamed.map((e) => e.row), ...byLine]);
   for (const e of gone) {
     const from = { file: c.path, lines: [e.line], before: lineText(e), after: "", gone: true } as const;
     if (e.kind === "cell" && e.text !== "")
@@ -115,7 +157,7 @@ export function removed(c: Ctx): void {
         from,
       });
     else if (e.kind === "row" && named.has(e.row)) rewritten(c, e);
-    else if (e.kind === "range" && !written(c, e.area, deleted))
+    else if (e.kind === "range" && !written(c, e.area, cleared))
       c.problems.push({
         file: c.path,
         line: e.line,
@@ -124,6 +166,7 @@ export function removed(c: Ctx): void {
         anew: true,
       });
   }
+  for (const run of runsOf(kept)) emptiedRows(c, run);
   for (const run of runsOf(rows))
     c.edits.push({
       kind: "delete",

@@ -227,3 +227,14 @@ export const parseSheet = (text: string): Parsed[] =>
     .replace(/\n$/u, "")
     .split("\n")
     .map((l, k) => parseLine(l, k + 1));
+
+/** A block's heading, `## A9:C13: a row a line …`, its area first. */
+const HEADING = /^## ([A-Z]+\d+:[A-Z]+\d+): a row a line\b/u;
+
+/** The areas of the block headings among the lines. */
+export const headings = (parsed: readonly Parsed[]): Area[] =>
+  parsed.flatMap((p) => {
+    const span = p.kind === "fact" ? HEADING.exec(p.text)?.[1] : undefined;
+    const area = span === undefined ? null : parseA1(span);
+    return area?.ok === true ? [area.range] : [];
+  });

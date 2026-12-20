@@ -24,7 +24,7 @@ import { onFilterLine } from "./filter-line.ts";
 import { laterLines } from "./later-lines.ts";
 import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine, stayNote } from "./new-lines.ts";
 import { filledByLine, fillParts, rowLines } from "./own-values.ts";
-import { parseSheet, type Parsed } from "./parse.ts";
+import { headings, parseSheet, type Parsed } from "./parse.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
 import { blockAbove, looksFromAbove } from "./row-below.ts";
 import { removed } from "./removed.ts";
@@ -342,6 +342,7 @@ export function sheetEdits(
         .toReversed(),
     ),
     inserts: rowInserts(parsed, nl, (row) => blockOf(base.blocks, row)?.left ?? 1),
+    headed: headings(parsed),
   };
   const heads = new Set(base.text.split("\n").filter((l) => l.startsWith("#")));
   let lastRow: number | null = null;
