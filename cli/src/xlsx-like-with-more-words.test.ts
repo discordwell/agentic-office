@@ -56,6 +56,6 @@ describe("a look line with like and a word more", () => {
     for (const col of [1, 2, 3]) expect(headOf(file, col)).toBe("bold D9E1F2 border wrap");
     expect(saved.text).not.toContain("Not written");
     expect(saved.text).toMatch(/^Saved Glost\.xlsx: 1 change written\./mu);
-    expect(saved.text).toMatch(/^- format\.md line \d+: like Saggar!A1 · wrap$/mu);
+    expect(saved.text).toMatch(/^- format\.md line \d+: like Saggar!A1 · wrap \(sheet Glost\)$/mu);
   });
 });

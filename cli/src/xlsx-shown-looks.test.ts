@@ -111,7 +111,7 @@ describe("a look line's shown words", () => {
     );
     expect(s.exit).toBe(0);
     expect(s.text).toMatch(
-      /^- format\.md line \d+: bold · size 14 · font Arial, size 14 · font Arial on A1 copied from Costs!A1$/mu,
+      /^- format\.md line \d+: bold · size 14 · font Arial, size 14 · font Arial on A1 copied from Costs!A1 \(sheet Plain\)$/mu,
     );
     const format = join(`${s.file}.ao`, "format.md");
     expect(readFileSync(format, "utf8").split("## Plain\n")[1]).toMatch(
