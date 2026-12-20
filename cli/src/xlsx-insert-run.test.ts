@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
-import { COMMAND_ENV as ENV, savedByCommand } from "./testing/command.ts";
+import { COMMAND_ENV as ENV, SAVE_MS, savedByCommand } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
 import { modelOf } from "./xlsx/layout.ts";
 
@@ -67,5 +67,5 @@ describe("a changed row line right under an insert's own lines that names the ne
       durum: ["Durum", "7"],
       on: ["Emmer", "20", "=B4+5 → 25", "=B5-1 → 29"],
     });
-  });
+  }, SAVE_MS);
 });

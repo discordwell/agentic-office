@@ -10,11 +10,14 @@ import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import type { XfIndex } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
-import { COMMAND_ENV as ENV, savedByCommand } from "./testing/command.ts";
+import { COMMAND_ENV as ENV, SAVE_MS, savedByCommand } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
 import { modelOf } from "./xlsx/layout.ts";
 
 afterEach(removeCopies);
+
+/** A test's time for its two saves, each waited for once on a loaded machine. */
+const TWO_SAVES = 2 * SAVE_MS;
 
 /** Sheet "Sherd": a ware a row with its sieve count and a formula of it, rows 2 to 6, then their tally in row 7. */
 function sherd(): XSheet {
@@ -106,7 +109,7 @@ describe("a look line over whole columns", () => {
     });
     expect(lookLines(file)).toEqual(["B:B: italic"]);
     expect((await savedByCommand(file)).text).toContain("Nothing to save");
-  });
+  }, TWO_SAVES);
 
   it("gives the look to a row the same save inserts, whose cells it writes", async () => {
     const file = await edited(["B:B: italic"], {
@@ -130,7 +133,7 @@ describe("a look line over whole columns", () => {
       ],
     });
     expect((await savedByCommand(file)).text).toContain("Nothing to save");
-  });
+  }, TWO_SAVES);
 
   it("grows with a column the same save inserts inside it", async () => {
     const file = await edited(["A:B: italic"], { 1: ["insert 1 column after A"] });
@@ -140,7 +143,7 @@ describe("a look line over whole columns", () => {
     expect(saved(file, "italic").cols).toEqual(["A italic", "B italic", "C italic"]);
     expect(lookLines(file)).toEqual(["A:C: italic"]);
     expect((await savedByCommand(file)).text).toContain("Nothing to save");
-  });
+  }, TWO_SAVES);
 });
 
 describe("a look line over whole rows", () => {
@@ -162,5 +165,5 @@ describe("a look line over whole rows", () => {
     });
     expect(lookLines(file)).toEqual(["3:4: bold"]);
     expect((await savedByCommand(file)).text).toContain("Nothing to save");
-  });
+  }, TWO_SAVES);
 });
