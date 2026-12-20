@@ -7,20 +7,21 @@ import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { printEstimate } from "./estimate.ts";
 
 /**
- * The paper a sheet's new <pageSetup> names, since one that names none prints on Letter: the paper most of the book's
- * other set-ups fix, so a sheet added to an A4 book prints on A4. With none, Letter: its printed area at Excel's
- * Normal margins keeps 0.47 in clear of A4 paper's edges, where A4's comes within 0.06 in of a Letter page's foot.
+ * The paper a sheet's new <pageSetup> names: the paper most of the book's other set-ups name, so a sheet added to an A4
+ * book prints on A4. With none, none: Excel prints a set-up that names no paper on the printer's own, A4 where A4 is
+ * used, where naming Letter would print it on Letter there.
  */
-export function newPaper(model: WorkbookModel, sheet: SheetModel): number {
+export function newPaper(model: WorkbookModel, sheet: SheetModel): number | null {
   const count = new Map<number, number>();
   for (const s of model.sheets)
     if (s.key !== sheet.key && s.paper.fixed)
       count.set(s.paper.size, (count.get(s.paper.size) ?? 0) + 1);
-  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 1;
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
 export function defaultPrint(model: WorkbookModel, sheet: SheetModel): PrintSetup {
-  const paper = sheet.paper.fixed ? sheet.paper : { ...sheet.paper, size: newPaper(model, sheet) };
+  const size = sheet.paper.fixed ? null : newPaper(model, sheet);
+  const paper = size === null ? sheet.paper : { ...sheet.paper, size };
   const flat = {
     ...sheet,
     paper,

@@ -96,14 +96,15 @@ function fitSplices(t: XmlTokens, p: string, fit: boolean): XmlSplice[] {
   return [{ from: end, to: end, text: setup }];
 }
 
-function setupSplices(t: XmlTokens, p: string, to: PrintFacts, paper: number): XmlSplice[] {
+function setupSplices(t: XmlTokens, p: string, to: PrintFacts, paper: number | null): XmlSplice[] {
   const attrs: [string, string][] = [["orientation", to.landscape ? "landscape" : "portrait"]];
   if (to.fitWidth) attrs.push(["fitToWidth", "1"], ["fitToHeight", "0"]);
   const old = childNamed(t, t.root, "pageSetup");
   if (old !== undefined) return attrs.map(([n, v]) => setAttr(t, old, n, v));
   const margins = childNamed(t, t.root, "pageMargins");
   const at = margins === undefined ? slot(t, t.root, AFTER_SETUP) : elementRange(t, margins).to;
-  const all: [string, string][] = [["paperSize", String(paper)], ...attrs];
+  const named: [string, string][] = paper === null ? [] : [["paperSize", String(paper)]];
+  const all = [...named, ...attrs];
   const text = `<${p}pageSetup${all.map(([n, v]) => ` ${n}="${v}"`).join("")}/>`;
   return [{ from: at, to: at, text }];
 }

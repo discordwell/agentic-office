@@ -3,8 +3,8 @@
 /** ECMA-376's paperSize, 1 for Letter; margins in inches; scale in %. */
 export interface PaperFacts {
   readonly size: number;
-  /** The part holds a <pageSetup>, which fixes the paper: size, Letter when it names none. A part with none prints on
-   * each viewer's own default paper. */
+  /** The part's <pageSetup> names its paper, `size`. One that names none, or a part with none, prints on each viewer's
+   * own paper (Excel's the printer's, LibreOffice's Letter for a set-up), which `size` reckons as Letter. */
   readonly fixed: boolean;
   readonly margins: {
     readonly left: number;

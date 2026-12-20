@@ -23,12 +23,13 @@ export const NO_PAPER: PaperFacts = {
 /** The paper, margins in inches and scale a sheet names. */
 export function paperOf(t: XmlTokens): PaperFacts {
   const setup = kid(t, t.root, "pageSetup");
+  const named = setup === undefined ? null : int(attr(t, setup, "paperSize"));
   const m = kid(t, t.root, "pageMargins");
   const inch = (name: keyof PaperFacts["margins"]): number =>
     (m === undefined ? null : num(attr(t, m, name))) ?? NO_PAPER.margins[name];
   return {
-    size: (setup === undefined ? null : int(attr(t, setup, "paperSize"))) ?? NO_PAPER.size,
-    fixed: setup !== undefined,
+    size: named ?? NO_PAPER.size,
+    fixed: named !== null,
     margins: { left: inch("left"), right: inch("right"), top: inch("top"), bottom: inch("bottom") },
     scale: setup === undefined ? null : int(attr(t, setup, "scale")),
   };
