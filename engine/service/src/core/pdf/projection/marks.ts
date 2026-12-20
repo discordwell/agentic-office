@@ -117,12 +117,38 @@ function inside(p: Drawn, box: Box, text: string, size: number): Box | null {
   return ends.find((b) => clearIn(p, b)) ?? null;
 }
 
+/** The anchor's places inside the box at the small size: along its top, its middle and its bottom, from the left. */
+function places(box: Box, text: string): Box[] {
+  const w = text.length * (GLYPH.width + GLYPH.gap);
+  const h = GLYPH.height;
+  if (box.y1 - box.y0 < h + 2 || box.x1 - box.x0 < w + 4) return [];
+  const rows = [box.y0 + 2, Math.round((box.y0 + box.y1 - h) / 2), box.y1 - h - 1];
+  const out: Box[] = [];
+  for (const y0 of rows)
+    for (let x0 = box.x0 + 2; x0 + w <= box.x1 - 2; x0 += GLYPH.width)
+      out.push({ x0, y0, x1: x0 + w, y1: y0 + h });
+  return out;
+}
+
+/** Of the box's two ends at the small size, the one with less drawn in it; null when the box cannot hold it. */
+function leastInked(p: Drawn, box: Box, text: string): Box | null {
+  const w = text.length * (GLYPH.width + GLYPH.gap);
+  const h = GLYPH.height;
+  if (box.y1 - box.y0 < h || box.x1 - box.x0 < w + 4) return null;
+  const y0 = Math.round((box.y0 + box.y1 - h) / 2);
+  const ends = [box.x1 - 2 - w, box.x0 + 2].map((x0) => ({ x0, y0, x1: x0 + w, y1: y0 + h }));
+  const ink = ends.map((b) => inkIn(p.page, b.x0, b.y0, b.x1, b.y1));
+  return (ink[1] ?? 0) < (ink[0] ?? 0) ? (ends[1] ?? null) : (ends[0] ?? null);
+}
+
 /**
  * Where a mark's `{anchor}` goes and at what size, the first place clear of everything drawn: inside its own box, at an
- * end its value leaves clear; above its top left corner (below it at the image's top edge); inside at half the size;
- * under the box; after its right edge. A place outside the box must also keep out of every other box: set above every
- * box, a table row's anchor would sit in the row above and send a reader of the picture to the wrong row. With no
- * such place, above the box as before, over the words there but never over the box's value.
+ * end its value leaves clear; above its top left corner (below it at the image's top edge); inside at half the size,
+ * anywhere along its top, middle or bottom; under the box; after its right edge; before its left edge; beside either
+ * edge at half the size. A place outside the box keeps out of every other box: set above every box, a table row's
+ * anchor would sit in the row above and send a reader of the picture to the wrong row. With no clear place, outside
+ * the box over the words there where no other box is; and boxed in on every side, inside its own box at half the
+ * size, at the end with less of its value.
  */
 function labelAt(
   p: Drawn,
@@ -137,21 +163,34 @@ function labelAt(
   const h = GLYPH.height * size + 2;
   const top = box.y0 - h - size;
   const at = (x0: number, y0: number): Box => ({ x0, y0, x1: x0 + w, y1: y0 + h });
-  const free = (b: Box): boolean =>
+  const apart = (b: Box): boolean =>
     b.x0 >= 0 &&
     b.y0 >= 0 &&
     b.x1 <= p.page.width &&
     b.y1 <= p.page.height &&
     !others.some((o) => o !== box && meets(o, b)) &&
-    clearIn(p, b);
+    !p.set.some((s) => meets(s, b));
+  const free = (b: Box): boolean => apart(b) && clearIn(p, b);
   const above = at(box.x0, top < 0 ? box.y1 + size + 2 : top);
   if (free(above)) return { x: above.x0, y: above.y0, size };
-  const small = size > 1 ? inside(p, box, text, 1) : null;
-  if (small !== null) return { x: small.x0, y: small.y0, size: 1 };
+  const small = places(box, text).find((b) => clearIn(p, b));
+  if (small !== undefined) return { x: small.x0, y: small.y0, size: 1 };
+  const mid = (tall: number): number => Math.round((box.y0 + box.y1 - tall) / 2);
   const under = at(box.x0, box.y1 + size + 2);
-  const after = at(box.x1 + 2 * size, Math.round((box.y0 + box.y1 - h) / 2));
-  const outside = [under, after].find(free);
-  return outside === undefined ? { x: above.x0, y: above.y0, size } : { x: outside.x0, y: outside.y0, size };
+  const after = at(box.x1 + 2 * size, mid(h));
+  const before = at(box.x0 - w - 2 * size, mid(h));
+  const outside = [under, after, before].find(free);
+  if (outside !== undefined) return { x: outside.x0, y: outside.y0, size };
+  const w1 = w / size;
+  const h1 = GLYPH.height + 2;
+  const beside = [box.x1 + 2, box.x0 - w1 - 2]
+    .map((x0) => ({ x0, y0: mid(h1), x1: x0 + w1, y1: mid(h1) + h1 }))
+    .find(free);
+  if (beside !== undefined) return { x: beside.x0, y: beside.y0, size: 1 };
+  const over = [above, under, after, before].find(apart);
+  if (over !== undefined) return { x: over.x0, y: over.y0, size };
+  const last = leastInked(p, box, text);
+  return last === null ? { x: above.x0, y: above.y0, size } : { x: last.x0, y: last.y0, size: 1 };
 }
 
 /** Each mark's outline, then `{anchor}` where labelAt puts it. */
