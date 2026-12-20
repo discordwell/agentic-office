@@ -1,7 +1,8 @@
 // ao find on a deck: every place the file holds some words. The folder's lines first (a slide's pieces, notes, alt
-// text and chart lines), each with its file and line; then what the folder does not show: a chart's data past its
-// lines, a chart's own workbook by cell, the file's other properties, and any other part (a layout, a master, a
-// comment). A figure is found with or without its separators and sign, and a space, a no-break space and ⍽ are one.
+// text and chart lines, their anchors aside), each with its file and line; then what the folder does not show: a
+// chart's data past its lines, a chart's own workbook by cell, the file's other properties, and any other part (a
+// layout, a master, a comment). A figure is found with or without its separators and sign, and a space, a no-break
+// space and ⍽ are one.
 import { existsSync, readFileSync } from "node:fs";
 import type { OpenDocument } from "@agentic-office/contracts";
 import {
@@ -18,6 +19,8 @@ import type { Said } from "../verbs.ts";
 import { folderNow, readBase } from "./folder.ts";
 
 const spaced = (s: string): string => s.replace(/[⍽ ]/gu, " ").toLowerCase();
+
+const ANCHOR = /\{[a-z0-9]{6}\}/gu;
 
 /** The forms of the words a match is: as typed, and a figure's bare digits. */
 function formsOf(words: string): string[] {
@@ -170,7 +173,9 @@ export function deckFind(file: string, words: string): Said {
     text.split("\n").forEach((l, i) => {
       // deck.md's slide list repeats the slides' titles: only its properties are its own.
       const own = path !== "deck.md" || /^(?:title|author|language):/u.test(l);
-      if (own && hits(l, forms)) shown.push(`- ${path} line ${i + 1}: ${around(l, forms)}`);
+      // A line's anchors name its pieces; the words are what it says.
+      const said = l.replace(ANCHOR, "");
+      if (own && hits(said, forms)) shown.push(`- ${path} line ${i + 1}: ${around(l, forms)}`);
     });
   const files = base?.slides.map((s) => s.file) ?? [];
   const shownIn = (f: string): boolean => shown.some((l) => l.startsWith(`- ${f} `));
