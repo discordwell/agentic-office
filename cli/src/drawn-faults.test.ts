@@ -30,12 +30,15 @@ const TIMETABLE = `<w:p><w:r><w:t>Wednesday</w:t></w:r></w:p><w:tbl><w:tblPr><w:
   row("20:00", cell(2900, [""], "<w:vMerge/>")),
 ].join("")}</w:tbl><w:p/>`;
 
+/** True when the line is the row whose first cell holds `time`, its look in a span or not. */
+const timeIn = (l: string, time: string): boolean => (l.split("|")[1] ?? "").includes(time);
+
 /** The first room of the row at `time` written as `words`. */
 const roomAt =
   (time: string, words: string) =>
   (lines: string[]): string[] =>
     lines.map((l) => {
-      if (!l.includes(` ${time} |`)) return l;
+      if (!timeIn(l, time)) return l;
       const places = l.split("|");
       places[2] = ` ${words} `;
       return places.join("|");
@@ -43,6 +46,8 @@ const roomAt =
 
 const lineOf = (file: string, words: string): number =>
   bodyLines(file).findIndex((l) => l.includes(words)) + 1;
+const rowAt = (file: string, time: string): number =>
+  bodyLines(file).findIndex((l) => timeIn(l, time)) + 1;
 
 describe("a row of an exact height", () => {
   it("names a cell whose two lines need more than its one row gives, and not the merged block that holds its own", async () => {
@@ -51,7 +56,7 @@ describe("a row of an exact height", () => {
     editBody(file, roomAt("18:30", "Chess club ¶ 18:30–21:00"));
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(0);
-    const at = lineOf(file, "18:30 |");
+    const at = rowAt(file, "18:30");
     expect(saved.text).toContain(HEAD);
     // Two lines of Arial 7.5 pt in a row Word draws at 16.5 pt: the second is cut.
     expect(saved.text).toMatch(
@@ -68,7 +73,7 @@ describe("a row of an exact height", () => {
     editBody(file, roomAt("18:30", "Chess club ¶ not 1st Wednesday"));
     const rewritten = await runAo(["save", file], {});
     expect(rewritten.text).toMatch(
-      new RegExp(`line ${lineOf(file, "18:30 |")}: cell 2 needs 2 lines`, "u"),
+      new RegExp(`line ${rowAt(file, "18:30")}: cell 2 needs 2 lines`, "u"),
     );
     editBody(file, roomAt("20:00", "Tidy up"));
     const other = await runAo(["save", file], {});
@@ -91,7 +96,7 @@ describe("a row of an exact height", () => {
     expect(saved.text).not.toContain(HEAD);
     expect(saved.text).toContain("Word will still draw these wrong, as it did before this save:");
     expect(saved.text).toMatch(
-      new RegExp(`body\\.md line ${lineOf(file, "18:30 |")}: cell 2 needs 2 lines`, "u"),
+      new RegExp(`body\\.md line ${rowAt(file, "18:30")}: cell 2 needs 2 lines`, "u"),
     );
   });
 
