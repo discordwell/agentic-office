@@ -67,6 +67,6 @@ export function resolveConstruct(
     case "set_equation":
       return resolveEquation(c, op, index, id, tracked);
     case "set_properties":
-      return resolveProperties(c, op, index, id);
+      return resolveProperties(c, op, index, id, tracked);
   }
 }

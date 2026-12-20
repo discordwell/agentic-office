@@ -44,18 +44,25 @@ function unmarkOf(op: SetProperties, use: LanguageUse): Unmark | undefined {
 }
 
 /**
- * The receipt's note of a change of language: what it takes off, and the other languages it leaves; null when it
- * takes none off and changes no default that leaves one, so a file Word will still check in another language is
- * never said to be set to the new one.
+ * The receipt's note of a change of language: what it takes off, the other languages it leaves, and in a tracked save
+ * that the default and the styles were written directly, as Word tracks no change of them; null when it has none of
+ * these to say, so a file Word will still check in another language is never said to be set to the new one.
  */
-function languagesNote(c: Context, use: LanguageUse, edit: Relanguage): LanguagesNote | null {
+function languagesNote(
+  c: Context,
+  use: LanguageUse,
+  edit: Relanguage,
+  tracked: boolean,
+): LanguagesNote | null {
   const { off, left } = markOutcome(c.state.doc, use, edit, c.stamp);
-  if (off.length === 0 && (edit.changes.length === 0 || left.length === 0)) return null;
+  const untracked = tracked && (edit.changes.length > 0 || off.some((m) => m.styles > 0));
+  if (off.length === 0 && (edit.changes.length === 0 || left.length === 0) && !untracked) return null;
   return {
     note: "languages_marked",
     language: shownOf(withChanges(use.defaults, edit.changes), use.slots),
     off: [...off],
     left: [...left],
+    ...(untracked ? { untracked: true as const } : {}),
   };
 }
 
@@ -68,6 +75,7 @@ function languageChange(
   c: Context,
   op: SetProperties,
   index: number,
+  tracked: boolean,
 ): Found<{ readonly define: Relanguage; readonly note: LanguagesNote | null }> | null {
   if (op.language === undefined && op.unmark === undefined) return null;
   const at = `ops[${index}].language`;
@@ -94,7 +102,7 @@ function languageChange(
     changes,
     ...(unmark === undefined ? {} : { unmark }),
   };
-  const note = languagesNote(c, use, define);
+  const note = languagesNote(c, use, define, tracked);
   const takes = note !== null && note.off.length > 0;
   return changes.length === 0 && !takes ? null : found({ define, note });
 }
@@ -104,6 +112,7 @@ export function resolveProperties(
   op: SetProperties,
   index: number,
   id: OpId,
+  tracked: boolean,
 ): Found<PropertiesPlan> {
   const now = fileProperties(c.state.doc);
   const set: PropertiesPlan["set"][number][] = [];
@@ -121,7 +130,7 @@ export function resolveProperties(
       );
     if (before !== after) set.push({ name, before, after });
   }
-  const language = languageChange(c, op, index);
+  const language = languageChange(c, op, index, tracked);
   if (language !== null && !language.ok) return refuse(language.reason);
   if (set.length === 0 && language === null)
     return refuse({ code: "no_change", index, why: "same_text" });

@@ -186,3 +186,40 @@ describe("changing the document's language", () => {
     expect(langs(mainXml(file))).toEqual(['<w:lang w:val="en-GB"/>']);
   });
 });
+
+describe("a tracked save of the language", () => {
+  it("records the runs' change as Word records a run property change, the styles' untracked and said so", async () => {
+    const file = pasted();
+    await runAo(["open", file, "--track"], {});
+    editLine(file, (l) => l.replace(/ · also marked "[^"]*"/u, ""));
+    const saved = await runAo(["save", file, "--track"], {});
+    expect(saved.exit).toBe(0);
+    expect(saved.text).toContain(
+      "Word tracks no change of a style's or the document's language, so those were set directly",
+    );
+    const main = mainXml(file);
+    const changes =
+      main.match(/<w:rPr><w:rPrChange [^>]*><w:rPr><w:lang w:val="it-IT"\/><\/w:rPr><\/w:rPrChange><\/w:rPr>/gu) ?? [];
+    expect(changes).toHaveLength(3);
+    const styles = mainXml(file, "/word/styles.xml");
+    expect(styles).not.toContain("nl-NL");
+    expect(styles).not.toContain("w:rPrChange");
+  });
+
+  it("leaves a run under another author's pending change as it is, and says its language stays", async () => {
+    const pending =
+      '<w:r><w:rPr><w:lang w:val="it-IT"/><w:rPrChange w:id="900" w:author="Reviewer" w:date="2026-03-02T09:00:00Z"><w:rPr/></w:rPrChange></w:rPr><w:t>Mugs on the rack.</w:t></w:r>';
+    const file = wordFile(
+      "Pending.docx",
+      [para(null, run("Spoons in the drawer.", 'w:val="it-IT"')), `<w:p>${pending}</w:p>`].join(""),
+    );
+    await runAo(["open", file, "--track"], {});
+    editLine(file, (l) => l.replace(/ · also marked "[^"]*"/u, ""));
+    const saved = await runAo(["save", file, "--track"], {});
+    expect(saved.exit).toBe(0);
+    expect(saved.text).toContain("it-IT taken off 1 run; it-IT stays on 1 run");
+    const main = mainXml(file);
+    expect(main).toContain(pending);
+    expect(main.match(/<w:rPrChange /gu) ?? []).toHaveLength(2);
+  });
+});

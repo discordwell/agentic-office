@@ -37,5 +37,9 @@ export function languagesText(n: Extract<ReceiptNote, { note: "languages_marked"
       `${leftText(n.left)}, whose words Word checks in ${which}, not ${language}: to set them to ${language}, take ${named} out of "also marked"`,
     );
   }
+  if (n.untracked === true)
+    parts.push(
+      "Word tracks no change of a style's or the document's language, so those were set directly",
+    );
   return `note: ${parts.join("; ")}`;
 }

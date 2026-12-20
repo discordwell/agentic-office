@@ -166,14 +166,16 @@ export type ReceiptNote =
       readonly pending?: true;
     }
   /**
-   * A change of the document's language: the languages it took off styles and runs, and those left marked in another
-   * language than `language`, the document's after it as the properties line shows it.
+   * A change of the document's language: the languages it took off styles and runs, those left marked in another
+   * language than `language`, the document's after it as the properties line shows it, and in a tracked save that
+   * the default's and the styles' were written directly, as Word tracks no change of them.
    */
   | {
       readonly note: "languages_marked";
       readonly language: string;
       readonly off: readonly MarkCount[];
       readonly left: readonly MarkCount[];
+      readonly untracked?: true;
     }
   /** A table a change of its section's text width took with it, each column keeping its share: its width in points. */
   | {
@@ -353,6 +355,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     language: z.string(),
     off: z.array(MarkCountSchema),
     left: z.array(MarkCountSchema),
+    untracked: opt(z.literal(true)),
   }),
   z.strictObject({
     note: z.literal("table_refit"),
