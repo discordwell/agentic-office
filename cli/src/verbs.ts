@@ -268,6 +268,12 @@ function removedAround(dir: string): boolean {
   return true;
 }
 
+/** A close of a file with no folder: the pages a look drew beside it removed, else nothing to close. */
+export const nothingOpen = (p: Paths): Said =>
+  existsSync(`${p.file}.pages`)
+    ? closeFolder(p)
+    : said(0, `Nothing to close: ${p.name} has no folder.`);
+
 /** Whether the folder is there: one a close left empty for the shell inside it (removedAround) is closed. */
 export const folderThere = (p: Paths): boolean =>
   existsSync(p.folder) &&
@@ -277,10 +283,9 @@ export const folderThere = (p: Paths): boolean =>
 export function closeFolder(p: Paths): Said {
   const scratch = scratchOut(p);
   if (scratch?.ok === false) return said(1, scratch.said);
-  const pages = `${p.file}.pages`;
-  const drawn = existsSync(pages);
-  const inside = [removedAround(p.folder), removedAround(pages)].some((x) => x);
-  const what = drawn ? `${p.folder}/ and ${pages}/ are` : `${p.folder}/ is`;
+  const there = [p.folder, `${p.file}.pages`].filter((dir) => existsSync(dir));
+  const inside = there.map(removedAround).some((x) => x);
+  const what = there.length === 1 ? `${there[0] ?? ""}/ is` : `${there.join("/ and ")}/ are`;
   return said(
     0,
     ...(scratch === null ? [] : [scratch.said]),
@@ -520,7 +525,7 @@ const notWrittenAtClose = (name: string): string =>
 /** Removes the folder, unless a file in it holds an edit no save took or is not one ao laid out; --discard: anyway. */
 export async function aoClose(file: string, discard: boolean): Promise<Said> {
   const p = pathsOf(file);
-  if (!existsSync(p.folder)) return said(0, `Nothing to close: ${p.name} has no folder.`);
+  if (!existsSync(p.folder)) return nothingOpen(p);
   if (!folderThere(p)) return closeFolder(p);
   const host = readHost(p);
   if (host === null) return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);

@@ -15,20 +15,23 @@ import { pagesOf } from "../xlsx/look.ts";
 import { inksOf, viewsOf } from "./departs.ts";
 import { nearEdges } from "./drawn.ts";
 import { openDeckTurn, wholeProjection } from "./engine.ts";
+import { leavingNoFolder } from "./look-at.ts";
 
 const said = (text: string): Said => ({ exit: 2, text: `ao look: ${text}` });
 
 /** The deck as the folder lays it out, in a turn of its own that writes nothing: each piece by its anchor. */
 async function projected(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): Promise<DeckProjection> {
   const ports = aoPorts(env, null, limit);
-  try {
-    const t = openDeckTurn(p, readHost(p) ?? newHost(), ports);
-    const x = await wholeProjection(t);
-    await t.close();
-    return x;
-  } finally {
-    await ports.close();
-  }
+  return leavingNoFolder(p, null, async () => {
+    try {
+      const t = openDeckTurn(p, readHost(p) ?? newHost(), ports);
+      const x = await wholeProjection(t);
+      await t.close();
+      return x;
+    } finally {
+      await ports.close();
+    }
+  });
 }
 
 /** `near`: inches, as the command wrote them; `pages`: the slides to list, all when absent. */

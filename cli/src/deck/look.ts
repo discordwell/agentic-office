@@ -18,7 +18,13 @@ import type { Drawings, Said } from "../verbs.ts";
 import { deckOf, emptiedNote, emptiedSlides } from "./emptied.ts";
 import { crowdedFeet, crowdedNote } from "./footer-gap.ts";
 import { openDeckTurn, type DeckTurn } from "./engine.ts";
-import { clearDrawings, hiddenSlides, slideAnchors, slidePng } from "./look-at.ts";
+import {
+  clearDrawings,
+  hiddenSlides,
+  leavingNoFolder,
+  slideAnchors,
+  slidePng,
+} from "./look-at.ts";
 
 interface Drawn {
   readonly paths: string[];
@@ -222,6 +228,21 @@ export async function deckLook(
   limit: Limit = limitOf(env),
 ): Promise<Said> {
   const p = pathsOf(file);
+  const closed = out === null && !existsSync(p.folder);
+  return leavingNoFolder(p, out ?? `${p.file}.pages`, () =>
+    everySlide(file, out, env, limit, closed),
+  );
+}
+
+/** deckLook's drawing; `closed`: no folder was open, so its last line says a close removes the drawings. */
+async function everySlide(
+  file: string,
+  out: string | null,
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+  closed: boolean,
+): Promise<Said> {
+  const p = pathsOf(file);
   if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
   if (aoHost().converter(env, limit) === null)
     return { exit: 0, text: `ao look: ${aoHost().noConverter()}` };
@@ -261,7 +282,7 @@ export async function deckLook(
         ...notDrawn(failed),
         ...(late.length === 0 ? [] : [undrawn("slide", late, p.file)]),
         ...notesOf(d),
-        drawnIn(dir),
+        drawnIn(dir, closed),
       ].join("\n"),
       drawn: { paths: d.paths, read: "" },
     };

@@ -20,7 +20,14 @@ import {
   type Paths,
 } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
-import { closeFolder, closedAfter, closedUnless, folderThere, type Said } from "../verbs.ts";
+import {
+  closeFolder,
+  closedAfter,
+  closedUnless,
+  folderThere,
+  nothingOpen,
+  type Said,
+} from "../verbs.ts";
 import { isScratch, withScratchNote } from "../working.ts";
 import { sendAgain } from "./again.ts";
 import { belowFilters } from "./below-filter.ts";
@@ -244,7 +251,7 @@ function folderLines(
 
 export function xlsxClose(file: string, discard: boolean): Said {
   const p = pathsOf(file);
-  if (!existsSync(p.folder)) return said(0, `Nothing to close: ${p.name} has no folder.`);
+  if (!existsSync(p.folder)) return nothingOpen(p);
   if (!folderThere(p)) return closeFolder(p);
   if (readHost(p) === null)
     return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);

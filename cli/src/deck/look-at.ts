@@ -4,7 +4,7 @@
 // slide's number is its page, and whose footers state their look, as doc.render's (drawnDeck). Each drawing is named
 // by its slide's anchor (slidePng).
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { RENDER_LONG_SIDE_PX } from "@agentic-office/contracts";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import {
@@ -21,7 +21,7 @@ import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { drawnIn, readThese } from "../look.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
-import { pathsOf, readHost } from "@agentic-office/host/state";
+import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import type { Said } from "../verbs.ts";
 import { pagesOf } from "../xlsx/look.ts";
 import { openDeckTurn, type DeckTurn } from "./engine.ts";
@@ -89,6 +89,24 @@ export async function slideAnchors(t: DeckTurn): Promise<string[]> {
   return "outcome" in head || !("projection" in head)
     ? []
     : head.projection.lines.map((l) => l.anchor);
+}
+
+/**
+ * A look's work on the deck; on a file with no folder, the state its turns lay down is removed after it, unless the
+ * drawings (`dir`) go in it, so a look after ao close leaves no folder beside the file but the drawings', as a PDF's.
+ */
+export async function leavingNoFolder<T>(
+  p: Paths,
+  dir: string | null,
+  work: () => Promise<T>,
+): Promise<T> {
+  const outside = dir === null || relative(p.folder, dir).startsWith("..");
+  const closed = !existsSync(p.folder) && outside;
+  try {
+    return await work();
+  } finally {
+    if (closed) rmSync(p.folder, { recursive: true, force: true });
+  }
 }
 
 /** slideAnchors in a turn of its own, which writes nothing. */
@@ -177,7 +195,8 @@ export async function deckLookAt(
       return { exit: 1, text: `ao look: ${p.name} was not drawn within ao's ${limit.seconds} s.` };
     if ("refused" in doc) return said(`the drawing did not open: ${doc.refused}`);
     const dir = out ?? `${p.file}.pages`;
-    const anchors = await anchorsNow(p.file, env, limit);
+    const closed = out === null && !existsSync(p.folder);
+    const anchors = await leavingNoFolder(p, dir, () => anchorsNow(p.file, env, limit));
     const anchorOf = (n: number): string => anchors[n - 1] ?? `slide-${n}`;
     clearDrawings(dir, pages.map(anchorOf), anchors);
     mkdirSync(dir, { recursive: true });
@@ -217,7 +236,7 @@ export async function deckLookAt(
         read,
         ...lines,
         ...(late.length === 0 ? [] : [undrawn("slide", late, p.file)]),
-        drawnIn(dir),
+        drawnIn(dir, closed),
       ].join("\n"),
       drawn: { paths, read: `${read}\n` },
     };

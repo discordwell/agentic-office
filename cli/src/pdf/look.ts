@@ -90,9 +90,10 @@ export async function pdfLook(
       .map((pg) => `page ${pg.page}: ${firstWords(pg.firstLine)}`);
     const head = `${count} pages of ${p.name}, each form field outlined with its anchor of fields.md:`;
     const late = drawn.late.length === 0 ? [] : [undrawn("page", drawn.late, p.file)];
+    const where = drawnIn(dir, passing && out === null);
     return {
       exit: drawn.late.length === 0 ? 0 : 1,
-      text: [head, ...drawn.paths, ...lines, ...late, drawnIn(dir)].join("\n"),
+      text: [head, ...drawn.paths, ...lines, ...late, where].join("\n"),
       drawn: { paths: drawn.paths, read: "" },
     };
   } finally {

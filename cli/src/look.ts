@@ -103,8 +103,12 @@ async function pagesBefore(p: Paths, seed: Seed, draw: Draw): Promise<number | n
   return drawn.value.pageCount;
 }
 
-/** The last line of every format's look: the drawings' folder, so a run cut to its tail still names it. */
-export const drawnIn = (dir: string): string => `The drawings are in ${dir}/.`;
+/**
+ * The last line of every format's look: the drawings' folder, so a run cut to its tail still names it, and on a file
+ * with no folder open, that a close removes it.
+ */
+export const drawnIn = (dir: string, closed = false): string =>
+  `The drawings are in ${dir}/${closed ? `, which ao close removes` : ""}.`;
 
 /** One line of paths, so a client whose file tool reads one image a call reads them all in one turn. */
 export const readThese = (paths: readonly string[]): string =>
@@ -144,6 +148,7 @@ export async function aoLook(
 ): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
+  const closed = out === null && !existsSync(p.folder);
   const pdf = /\.pdf$/iu.test(p.name);
   const transport = pdf ? AS_IS : aoHost().converter(env, limit);
   if (transport === null) return { exit: 0, text: `ao look: ${aoHost().noConverter()}` };
@@ -229,7 +234,7 @@ export async function aoLook(
     ];
     return {
       exit: late.length === 0 ? 0 : 1,
-      text: [...all, drawnIn(dir)].join("\n"),
+      text: [...all, drawnIn(dir, closed)].join("\n"),
       drawn: { paths, read: `${read}\n` },
     };
   } finally {
