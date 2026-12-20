@@ -13,7 +13,7 @@
 import type { ColorRef, DeckDeparture, ThemeSlot } from "@agentic-office/contracts";
 import type { AnchorId, SlideKey } from "@agentic-office/types";
 import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
-import { textClasses, type ClassInfo, type ClassSet } from "./classes.ts";
+import { onOwnFill, textClasses, type ClassInfo, type ClassSet } from "./classes.ts";
 import { declaredFaces } from "./faces.ts";
 import { alignWord, bulletWord } from "./labels.ts";
 import { LOOK_PROPS, valueKey, type Look, type LookProp } from "./looks.ts";
@@ -111,9 +111,13 @@ function memberDepartures(
   const out: DepartureAt[] = [];
   const diffs: { prop: LookProp; value: string; classValue: string }[] = [];
   const title = m.role === "title" || m.role === "cover.title";
+  // Words on their own piece's fill are coloured and set for that fill, as a card's are: they are judged against it
+  // (a contrast too low to read is the folder's ⚑), not against the class's colour and alignment.
+  const card = onOwnFill(m);
   for (const prop of LOOK_PROPS) {
     const want = klass.value[prop];
     if (want === undefined || look[prop] === undefined) continue;
+    if (card && (prop === "align" || (prop === "color" && themed(look[prop].rgb, klass)))) continue;
     if ((prop === "bold" || prop === "italic") && look[prop] === true && !title) continue;
     if (prop === "sizePt" && m.role === "text") continue;
     if (prop === "color") {

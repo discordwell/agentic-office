@@ -278,15 +278,20 @@ export interface ClassSet {
 
 const cache = new WeakMap<DeckModel, ClassSet>();
 
-/**
- * A member's vote where its words sit on its own piece's fill: coloured for that fill, their colour makes no habit of
- * the class, whose new pieces (a text box) have none. They still depart from a class's colour.
- */
-function onFill(m: Member, look: Look): Look {
+/** Whether a member's words sit on its own piece's fill, a card's or a box's, not a table cell's. */
+export function onOwnFill(m: Member): boolean {
   const p = m.piece;
   const filled =
     p !== null && (p.fill === "inherited" ? (p.style?.fill ?? null) !== null : p.fill !== "none");
-  if (m.cell !== null || !filled) return look;
+  return m.cell === null && filled;
+}
+
+/**
+ * A member's vote where its words sit on its own piece's fill: coloured for that fill, their colour makes no habit of
+ * the class, whose new pieces (a text box) have none.
+ */
+function onFill(m: Member, look: Look): Look {
+  if (!onOwnFill(m)) return look;
   const out: Record<string, unknown> = { ...look };
   delete out.color;
   return out as Look;
