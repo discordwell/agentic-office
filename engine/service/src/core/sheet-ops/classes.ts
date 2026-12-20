@@ -44,8 +44,8 @@ function plainBeside(sheet: SheetModel, at: CellAt, col: Column): boolean {
 }
 
 /**
- * A number typed in a form, as 12.5%, written into a cell whose format is General takes that form's format, as Excel
- * gives a typed percentage, and the receipt says so; a cell with a format of its own keeps it.
+ * A number typed in a form, as 12.5% or 07:30, written into a cell whose format is General takes that form's format,
+ * as Excel gives a typed percentage or time, and the receipt says so; a cell with a format of its own keeps it.
  */
 export function typedXf(ctx: PlanContext, at: CellAt, xf: XfIndex, format: string): XfIndex {
   if ((ctx.model.styles.xf(xf)?.code ?? "General") !== "General") return xf;
