@@ -1,7 +1,8 @@
 // Place classes: for each master, layout and placeholder name, the declared place is the layout's box. When K1 slides
 // of the layout put that placeholder somewhere and K2 of them agree within K3 on every edge, that box is the habit.
 // The title, subtitle and content placeholders that hold text have places, and so does a table in a content
-// placeholder, whose place is its top left; a picture or chart fills its frame its own way, so it has none.
+// placeholder, whose place is its top left; a picture or chart fills its frame its own way, so it has none. A table is
+// as tall as its rows, so where its placeholder holds text on other slides its box makes no habit of the place.
 import type { PlaceClass, PlaceholderName } from "@agentic-office/contracts";
 import type { Box } from "@agentic-office/types";
 import { inheritedBox } from "../pml/match.ts";
@@ -97,7 +98,8 @@ export function placeClasses(deck: DeckModel): PlaceSet {
     if (first === undefined) continue;
     const topLeft = list.every((p) => p.piece.kind === "table");
     const declared = declaredBox(deck, first);
-    const habit = deck.slides.length <= SMALL_DECK ? null : habitBox(list, topLeft);
+    const voters = topLeft ? list : list.filter((p) => p.piece.kind !== "table");
+    const habit = deck.slides.length <= SMALL_DECK ? null : habitBox(voters, topLeft);
     const box =
       habit !== null && (declared === null || !near(habit, declared, PLACE_SAME, topLeft))
         ? habit

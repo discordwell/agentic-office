@@ -314,7 +314,7 @@ export function withDepartures(
     const [title, look, lone] = [titles.get(v), looks.get(v), loneBy.get(v)];
     const m = models.get(v);
     const unseen = m === undefined ? null : (colors.get(m)?.flag ?? null);
-    const backs = backsOf(v, was);
+    const backs = backsOf(v, was, x.header.places);
     return {
       ...v,
       // Its fit is what the folder prints as the overflow's ⚑ (render.ts): a quiet one prints none.
@@ -348,6 +348,7 @@ export function withDepartures(
     ...s,
     pieces: s.pieces.map(grown),
     ...(untitled.has(s.anchor) ? { slideFlags: [NO_TITLE] } : {}),
+    places: x.header.places,
   }));
   const unseen = (ps: readonly FolderPiece[]): number =>
     ps.reduce((n, p) => n + (p.unseen === undefined ? 0 : 1) + unseen(p.children), 0);

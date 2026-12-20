@@ -8,6 +8,7 @@ import type {
   DeckProjection,
   ParagraphView,
   PieceView,
+  PlaceClass,
   SlideView,
 } from "@agentic-office/contracts";
 import { aboveZero, boxText, flagText, pastPlaceText } from "@agentic-office/contracts/deck-view";
@@ -32,10 +33,14 @@ export interface FolderPiece extends PieceView {
   readonly children: readonly FolderPiece[];
 }
 
-/** A slide as its folder file shows it, with its own ⚑ lines (titleless.ts): a title it lacks. */
+/**
+ * A slide as its folder file shows it, with its own ⚑ lines (titleless.ts): a title it lacks; and the deck's place
+ * habits, which a placeholder's place ⚑ names as the deck's where its place is one.
+ */
 export interface FolderSlide extends SlideView {
   readonly pieces: readonly FolderPiece[];
   readonly slideFlags?: readonly string[];
+  readonly places?: readonly PlaceClass[];
 }
 
 /** The projection as the folder lays it out. */
@@ -82,12 +87,13 @@ const NO_BACKS: ReadonlySet<string> = new Set();
 
 /**
  * A flag in the folder's words: the typed tools' own text, but where it names a tool, what the folder does instead; a
- * departure in `backs` offers to be put back.
+ * departure in `backs` offers to be put back. `places`: the deck's place habits.
  */
 export function flagLine(
   f: DeckFlag,
   pieces: ReadonlyMap<string, PieceView>,
   backs: ReadonlySet<string> = NO_BACKS,
+  places: readonly PlaceClass[] = [],
 ): string {
   if (f.flag === "shrunk_small")
     return `⚑ shrunk to ${f.pct}%, so its smallest words are drawn at ${f.pt} pt: delete this line to draw it at full size`;
@@ -98,7 +104,7 @@ export function flagLine(
   if (f.flag === "wide_column")
     return `⚑ column ${f.column}${f.header === "" ? "" : ` ("${cellText(f.header)}")`} is ${inch(f.w)} in wide for text ${inch(f.text)} in wide, the others about ${inch(f.others)} in`;
   if (f.flag === "departs") {
-    const words = flagText(f, pieces, []);
+    const words = flagText(f, pieces, places);
     return backs.has(words) ? `${words} ${PUT_BACK}` : words;
   }
   if (f.flag === "past_place") return pastPlaceText(f, " on its line");
@@ -220,6 +226,7 @@ export function pieceLines(
   p: FolderPiece,
   depth: number,
   pieces: ReadonlyMap<string, PieceView>,
+  places: readonly PlaceClass[] = [],
 ): string[] {
   const own = ownWords(p) !== null;
   const fit = fitFlag(p);
@@ -229,7 +236,7 @@ export function pieceLines(
     ...(fit === null ? [] : [`${pad(depth + 1)}${fit}`]),
     ...p.flags
       .filter((f) => p.fit === null || (f.flag !== "overflows" && f.flag !== "may_overflow"))
-      .map((f) => `${pad(depth + 1)}${flagLine(f, pieces, p.backs)}`),
+      .map((f) => `${pad(depth + 1)}${flagLine(f, pieces, p.backs, places)}`),
     ...(p.loneWords ?? []).map((l) => `${pad(depth + 1)}${l}`),
     ...(p.unseen === undefined ? [] : [`${pad(depth + 1)}${p.unseen}`]),
     ...(p.chart === null ? [] : chartLines(p.chart, depth + 1, p.chartLook ?? null)),
@@ -241,7 +248,7 @@ export function pieceLines(
     ...rowLines(p, depth + 1),
     ...(wantsAlt(p) ? [`${pad(depth + 1)}alt: ${oneLine(p.alt ?? "")}`] : []),
     ...(title === null ? [] : [`${pad(depth + 1)}alt title: ${oneLine(title)}`]),
-    ...p.children.flatMap((c) => pieceLines(c, depth + 1, pieces)),
+    ...p.children.flatMap((c) => pieceLines(c, depth + 1, pieces, places)),
   ];
 }
 
@@ -272,7 +279,7 @@ export function slideText(s: FolderSlide): string {
   return `${[
     slideHeadLine(s),
     ...(s.slideFlags ?? []).map((l) => `${pad(1)}${l}`),
-    ...s.pieces.flatMap((p) => pieceLines(p, 0, pieces)),
+    ...s.pieces.flatMap((p) => pieceLines(p, 0, pieces, s.places)),
     `notes {${s.notes.anchor}}:`,
     ...s.notes.paragraphs.flatMap((x) => paragraphLines(x, 1, pieces)),
   ].join("\n")}\n`;
