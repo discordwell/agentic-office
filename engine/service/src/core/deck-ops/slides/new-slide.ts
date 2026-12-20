@@ -10,7 +10,7 @@ import { setAttribute } from "../../deck-refs/xml-edits.ts";
 import type { LayoutModel, PieceModel, PlaceholderModel } from "../../pml/index.ts";
 import { kid, P } from "../../pml/xml.ts";
 import { attributesOf, elementRange } from "../../xml/access.ts";
-import { escapeAttribute } from "../../xml/escape.ts";
+import { escapeAttribute, escapeText } from "../../xml/escape.ts";
 import { spliceXml } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 
@@ -43,6 +43,8 @@ export interface NewSlideInput {
   readonly carried: readonly { readonly piece: PieceModel; readonly t: XmlTokens }[];
   /** The layout's footer and slide-number placeholders to make when no neighbour carries them, and the slide's number. */
   readonly made: readonly PlaceholderModel[];
+  /** A made footer's words, where they are not the layout's. */
+  readonly footer?: string | null;
   readonly number: number;
   readonly creationId: number | null;
 }
@@ -142,7 +144,8 @@ export function newSlideXml(i: NewSlideInput): string {
     if (!FOOTERS.has(ph.type)) pieces.push(placeholderXml(i, ph, id++));
   for (const c of i.carried) pieces.push(carriedXml(c, id++));
   for (const ph of i.made) {
-    const xml = madeXml(i, ph, id);
+    const words = ph.type === "ftr" && typeof i.footer === "string" ? escapeText(i.footer) : null;
+    const xml = madeXml(i, ph, id, words);
     if (xml !== null) {
       pieces.push(xml);
       id++;

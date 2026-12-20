@@ -21,6 +21,7 @@ import { landingSection, sectionSplices } from "../../deck-refs/sections.ts";
 import { relType } from "../../deck-write/parts.ts";
 import { nextPartName, relativeTarget } from "../../opc/edits.ts";
 import { relationshipsPartOf } from "../../opc/index.ts";
+import { footersOn, footerWords } from "../../pieces/footers-on.ts";
 import { placeClasses } from "../../pieces/places.ts";
 import {
   placeholderName,
@@ -59,12 +60,11 @@ function masterFor(chain: SlideChain, op: Add, l: Landing): MasterModel | Refusa
   return m ?? fault("the deck has no master");
 }
 
-/** The slide whose footers a new slide of this layout carries: the nearest of that layout, before it first. */
-function neighbour(chain: SlideChain, l: Landing, layout: string): SlideModel | null {
+/** The deck's slides, nearest the new one's landing first, those before it first. */
+function nearest(chain: SlideChain, l: Landing): SlideModel[] {
   const slides = chain.state.deck.slides;
   const at = l.prev === null ? 0 : slides.findIndex((s) => s.key === l.prev) + 1;
-  const before = slides.slice(0, at).reverse();
-  return [...before, ...slides.slice(at)].find((s) => s.layout === layout) ?? null;
+  return [...slides.slice(0, at).reverse(), ...slides.slice(at)];
 }
 
 /** A neighbour's date, footer and slide-number placeholders that name no relationship, in the deck's prefixes. */
@@ -84,8 +84,9 @@ function carried(
 }
 
 /**
- * With no neighbour to copy, the footer and slide number its master's p:hf turns on, from the layout, in the a: and
- * p: prefixes: a starter's deck numbers its content slides from the first. The date and the header are never made.
+ * With no neighbour to copy, the footer and slide number its master turns on (footers-on.ts), from the layout, in the
+ * a: and p: prefixes: a starter's deck numbers its content slides from the first. The date and the header are never
+ * made.
  */
 function madeFooters(
   chain: SlideChain,
@@ -93,7 +94,7 @@ function madeFooters(
   layout: LayoutModel,
   n: SlideModel | null,
 ): PlaceholderModel[] {
-  const hf = master.hf;
+  const hf = footersOn(chain.state.deck, master);
   if (n !== null || hf === null) return [];
   const t = chain.plan().tokens(layout.part);
   if (prefixFor(t, P) !== "p" || prefixFor(t, A) !== "a") return [];
@@ -207,7 +208,9 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
   const section = landingSection(deck, l.prev, l.next, op.section);
   if (!section.ok) return section.reason;
   const plan = chain.plan();
-  const n = neighbour(chain, l, layout.part);
+  // The slide whose footers a new slide of this layout carries: the nearest of that layout.
+  const near = nearest(chain, l);
+  const n = near.find((s) => s.layout === layout.part) ?? null;
   const prev = deck.slides.find((s) => s.key === l.prev) ?? null;
   const places = chain.ctx.classes ? placeClasses(deck).places : [];
   const habit = (ph: PlaceholderModel): ReturnType<Parameters<typeof newSlideXml>[0]["habit"]> =>
@@ -226,6 +229,8 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
     habit,
     carried: carried(chain, n),
     made: madeFooters(chain, master, layout, n),
+    // A master with no p:hf: a made footer says what the nearest footer says, as the layout's may say nothing.
+    footer: master.hf === null ? footerWords(near) : null,
     number: l.prev === null ? 1 : deck.slides.findIndex((s) => s.key === l.prev) + 2,
     creationId: prev?.creationId == null ? null : creationIdFor(chain, id, deck),
   });
