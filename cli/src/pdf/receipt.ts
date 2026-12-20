@@ -55,8 +55,11 @@ const TELL = "say so in your reply";
 /** The least text size a filled value reads well at in print: a default, inferred from common fine-print floors. */
 const READABLE = 6;
 
-/** What the form made of one written field: a repair of the value, a cut, a smaller size. */
-function fieldNotes(a: PdfApplied, anchor: string): string[] {
+/**
+ * What the form made of one written field: a repair of the value, a cut, a smaller size. A field left `empty` draws
+ * nothing, so no size or place of a drawn value is said of it.
+ */
+function fieldNotes(a: PdfApplied, anchor: string, empty: boolean): string[] {
   const repaired = a.notes.flatMap((n) =>
     "note" in n &&
     n.note === "pdf_repaired" &&
@@ -130,6 +133,7 @@ function fieldNotes(a: PdfApplied, anchor: string): string[] {
         "drawn between the rules printed across its box; Preview lays the value out itself from the box's top and draws a line of it over one of those rules; a value that starts with \\n starts a line lower there",
       ]
     : [];
+  if (empty) return [...repaired, ...script, ...widened, ...wrapped];
   return [
     ...repaired,
     ...script,
@@ -147,7 +151,7 @@ function fillLines(f: SaveFacts, a: PdfApplied): string[] {
   const out: string[] = [];
   for (const x of a.fields) {
     if (x.skipped) continue;
-    const notes = fieldNotes(a, x.anchor);
+    const notes = fieldNotes(a, x.anchor, shown(x.after) === '""');
     out.push(
       `${named(f, x.anchor)}: ${shown(x.before)} → ${shown(x.after)}${notes.length === 0 ? "" : `; ${notes.join("; ")}`}`,
     );

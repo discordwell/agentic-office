@@ -133,3 +133,17 @@ it("draws a box at the size its own /DA sets, under a larger one of the form or 
   expect(lineOf(said.text, "Reference")).toContain("drawn at 8 pt as the form sets it");
   expect(lineOf(said.text, "Account")).not.toMatch(/smaller than/u);
 });
+
+it("says nothing of a size drawn for a box a save empties, where nothing is drawn", async () => {
+  const file = written("Boxes.pdf", twoBoxes());
+  await runAo(["open", file], {});
+  fill(file, { Floor: "", Door: "QUARTER" });
+  const save = await runAo(["save", file], {});
+  const [floor, door] = [lineOf(save.text, "Floor"), lineOf(save.text, "Door")];
+  expect({
+    exit: save.exit,
+    emptied: floor.includes('"Write here" → ""'),
+    drawn: /drawn at|to fit|say so in your reply/u.test(floor),
+    filled: /drawn at [\d.]+ pt to fit/u.test(door),
+  }).toEqual({ exit: 0, emptied: true, drawn: false, filled: true });
+});
