@@ -10,6 +10,7 @@ import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { COMES, STANDS } from "./comes.ts";
 import { TEXT_SIZE } from "./departs.ts";
+import { copyRoute } from "./kinds.ts";
 import { fillOf } from "./new-slide.ts";
 
 export interface PlaceCtx {
@@ -24,18 +25,40 @@ const TEXT_BOX = "text box";
 const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
 
 /**
+ * The guide's routes to a piece of a kind the deck holds, each after "; ": a new line with its own box among the
+ * members of a group that holds one copies the member line above it, and a slide's file that holds one, copied, makes
+ * a slide in the deck's own shapes. Empty for a kind no slide holds.
+ */
+function deckRoutes(name: string, held: readonly string[], slide: SlideDoc): string {
+  const group = allPieces(slide.pieces).find((g) => g.members.some((m) => nameOf(m) === name));
+  return [
+    ...(group === undefined
+      ? []
+      : [`among group {${group.anchor ?? ""}}'s members, this line written under a ${name} member copies that member at its box`]),
+    ...(held.length === 0 ? [] : [copyRoute(name, held)]),
+  ]
+    .map((r) => `; ${r}`)
+    .join("");
+}
+
+/**
  * Why a new line whose word before its box names no placeholder of any layout (`rounded rectangle · …`, `connector ·
- * …`) adds nothing, with the form that adds words in a box of their own: a save adds no shape of another kind and no
- * connector. Null for a line that names a placeholder, which the slide may lack or hold.
+ * …`) adds nothing, with the routes the guide gives to the deck's own shapes where a slide holds one, and the form
+ * that adds words in a box of their own: a save adds no shape of another kind and no connector by a new line. Null for
+ * a line that names a placeholder, which the slide may lack or hold.
  */
 export function shapeWhy(
   layouts: Readonly<Record<string, readonly string[]>>,
   p: PieceNode,
+  held: readonly string[],
+  slide: SlideDoc,
 ): string | null {
   const name = nameOf(p);
   if (COMES.has(name) || Object.values(layouts).some((ps) => ps.includes(name))) return null;
   const forms = "a new piece is a text box, a table, a chart, a picture or pieces";
-  if (/\bconnector\b/u.test(name)) return `a save adds no connector (${forms}): delete this line`;
+  const routes = deckRoutes(name, held, slide);
+  if (/\bconnector\b/u.test(name))
+    return `a save adds no connector by a new line (${forms}): delete this line${routes}`;
   const b = p.box;
   const at = (v: number): string => v.toFixed(2);
   const box =
@@ -44,7 +67,7 @@ export function shapeWhy(
   const size = p.facts.filter((f) => TEXT_SIZE.test(f)).map((f) => ` · ${f}`);
   const words = p.text === null || p.text === "" ? "words" : p.text;
   const line = `text box · ${box}${size.join("")}: ${words}`;
-  return `a save adds no ${name} and no layout has a ${name} placeholder: ${forms}; for words in a box of their own write \`${line}\``;
+  return `a save adds no ${name} by a new line and no layout has a ${name} placeholder (${forms})${routes}; for words in a box of their own write \`${line}\``;
 }
 
 /** Why a slide that holds its own `name`, `anchor`, takes no new one. */

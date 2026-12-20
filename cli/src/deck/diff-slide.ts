@@ -9,6 +9,7 @@ import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, relaidWhy, STANDS } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
 import { boxesMade, holdsWhy, placeholderMade, shapeWhy } from "./placeholders.ts";
+import { nameOf } from "./kinds.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
 import { anchorsUnder } from "./waits.ts";
 
@@ -19,6 +20,8 @@ export interface SlideCtx extends PieceCtx {
   readonly layouts: Readonly<Record<string, readonly string[]>>;
   /** The slide number, date and footer placeholders each layout places; null where the base does not say. */
   readonly footers: Readonly<Record<string, readonly string[]>> | null;
+  /** The base's slides' files that hold a piece of each kind, by its name (placeholders.ts `kindsHeld`). */
+  readonly held: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
@@ -289,7 +292,7 @@ export function slideChanges(
   // A line that names no placeholder is a shape a save does not add, refused here, holding what it replaces.
   const named = now.pieces.filter((p) => {
     if (p.anchor !== null || p.kind !== "placeholder") return false;
-    const why = shapeWhy(c.layouts, p);
+    const why = shapeWhy(c.layouts, p, c.held.get(nameOf(p)) ?? [], whole);
     const at = { file: c.file, line: p.line, lines: blockLines([p]) };
     if (why !== null) problems.push({ at, why });
     return why === null;

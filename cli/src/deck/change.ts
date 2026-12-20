@@ -41,6 +41,8 @@ export interface Change {
   readonly carries?: readonly string[];
   /** The change as the folder's diff made it, where the save put its tokens to the anchors its adds gave. */
   readonly from?: Change;
+  /** A move's or size's box as the base had it, `x 5.50 y 4.50`, which a refusal asks written back. */
+  readonly was?: string;
 }
 
 /** A line no change came from: a form the save cannot write, with the whole reason and what to write instead. */

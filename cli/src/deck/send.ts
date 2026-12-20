@@ -100,6 +100,26 @@ function reasonOf(t: DeckTurn, tool: DeckTool, r: Refused): string {
   return instead === undefined ? words : `${words.replace(/\.$/u, "")}; ${instead}`;
 }
 
+/**
+ * A move or size a connector's join refuses, in the folder's words: the piece its line moved, what joins it, and the
+ * box to write back. Each line's move goes as a call of its own, and a join moves only when every piece it joins and
+ * the connector move as one, so no save moves a joined piece or a connector by its line.
+ */
+function joinedWhy(r: Extract<RefusalReason, { code: "connected_piece" }>, c: Change): string {
+  const moved = c.anchors[0] ?? "";
+  const joins = r.connectors.map(String);
+  const list = joins.map((a) => `{${a}}`).join(", ");
+  const what = joins.includes(moved)
+    ? `{${moved}} is a connector, glued at its ends to the pieces it joins`
+    : r.anchor === moved
+      ? `{${moved}} is joined by ${joins.length === 1 ? "connector" : "connectors"} ${list}`
+      : joins.includes(r.anchor)
+        ? `{${moved}} is joined by connector {${r.anchor}}`
+        : `{${moved}} is joined to {${r.anchor}} by a connector`;
+  const back = c.was === undefined || c.was === "" ? "its line's box as it was" : `\`${c.was}\``;
+  return `${what}, and a save moves or sizes no connector nor a piece one joins, as the join would break: write ${back} back on its line, where the file keeps it`;
+}
+
 /** Every string a reason holds, at any depth. */
 function strings(x: unknown, out: string[] = []): string[] {
   if (typeof x === "string") out.push(x);
@@ -246,7 +266,11 @@ async function call(
       return;
     }
     const hit = left[k];
-    if (hit !== undefined) st.refused.push({ change: hit, why });
+    if (hit !== undefined)
+      st.refused.push({
+        change: hit,
+        why: out.reason.code === "connected_piece" ? joinedWhy(out.reason, hit) : why,
+      });
     left = left.filter((_, i) => i !== k);
   }
 }

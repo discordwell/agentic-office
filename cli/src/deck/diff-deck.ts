@@ -20,6 +20,7 @@ import { newSlide, newToken } from "./new-slide.ts";
 import { anchorsUnder } from "./waits.ts";
 import { copyChange } from "./copy.ts";
 import { comesBack } from "./placeholders.ts";
+import { kindsHeld } from "./kinds.ts";
 import { waitingElsewhere, type Staying } from "./replaces.ts";
 import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
 
@@ -187,6 +188,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       allPieces(d.doc.pieces).flatMap((p) => p.members.map((m) => m.anchor ?? "")),
     ),
   );
+  const held = kindsHeld([...baseDocs].map(([file, d]) => [file, d.doc] as const));
   const deckMd = base.files["deck.md"] ?? "";
   const usual = USUAL.exec(deckMd)?.[1];
   const changes: Change[] = [
@@ -214,6 +216,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       title: s.title,
       layouts: base.layouts,
       footers: base.footers,
+      held,
       usual: usual === undefined ? null : `words ${usual}`,
     };
     const was = footer === null ? b.doc : withFooter(b.doc, x.doc, footer);
@@ -281,7 +284,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
               ? ""
               : `, after the new slide ${q(before)}`;
     const said = usual === undefined ? null : `words ${usual}`;
-    const made = newSlide(x.file, x.doc, { ...base, gets, usual: said }, problems, where);
+    const made = newSlide(x.file, x.doc, { ...base, gets, usual: said, held }, problems, where);
     // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add.
     const onIt = [
       ...anchorsUnder(x.doc.pieces),

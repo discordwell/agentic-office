@@ -150,8 +150,12 @@ function boxMove(
       mx || my ? `moved to x ${n.x.toFixed(2)} y ${n.y.toFixed(2)}` : "",
       wide || tall ? `sized to w ${n.w.toFixed(2)} h ${n.h.toFixed(2)}` : "",
     ];
-    out.push(
-      change(
+    const was = [
+      mx || my ? `x ${b.x.toFixed(2)} y ${b.y.toFixed(2)}` : "",
+      wide || tall ? `w ${b.w.toFixed(2)} h ${b.h.toFixed(2)}` : "",
+    ];
+    out.push({
+      ...change(
         at,
         `{${a}} ${said.filter((x) => x !== "").join(", ")}`,
         "deck.place",
@@ -159,7 +163,8 @@ function boxMove(
         [a],
         c.slide,
       ),
-    );
+      was: was.filter((x) => x !== "").join(" "),
+    });
   }
   if (cx)
     out.push(

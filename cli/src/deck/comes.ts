@@ -16,6 +16,8 @@ export type Placing = Pick<DeckBase, "layouts" | "footers"> & {
   readonly gets: ReadonlySet<string> | null;
   /** deck.md's usual colours of a text piece, `words X on Y`, which a new line's colours are told from. */
   readonly usual: string | null;
+  /** The base's slides' files that hold a piece of each kind, by its name (kinds.ts). */
+  readonly held?: ReadonlyMap<string, readonly string[]>;
 };
 
 /** A slide of the deck in the save's order: its layout, the number, date and footer it shows, and whether it is new. */

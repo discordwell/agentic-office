@@ -5,6 +5,7 @@ import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office
 import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOp, tableFacts } from "./blocks.ts";
 import { COMES, comesWhy, type Placing } from "./comes.ts";
+import { copyRoute } from "./kinds.ts";
 import { chartFill, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
 
@@ -80,7 +81,7 @@ type Layouts = Readonly<Record<string, readonly string[]>>;
  * Why a placeholder's line is not the new slide's: its layout has no such placeholder. What a slide of the layout
  * holds, and the layouts that have the placeholder.
  */
-function noPlace(name: string, layout: string, layouts: Layouts): string {
+function noPlace(name: string, layout: string, layouts: Layouts, held: readonly string[] = []): string {
   const places = layouts[layout] ?? [];
   const holds = places.length === 0 ? "" : `its ${places.join(", ")} and `;
   const others = Object.keys(layouts).filter((l) => layouts[l]?.includes(name) === true);
@@ -88,7 +89,11 @@ function noPlace(name: string, layout: string, layouts: Layouts): string {
     others.length === 0
       ? ""
       : `, or give the head a layout that has it: ${others.map((l) => `"${l}"`).join(", ")}`;
-  return `the layout "${layout}" has no ${q(name)} placeholder: a slide of it holds ${holds}the new pieces you add. Write the words as a new \`text box\`, \`table\`, \`chart\` or \`picture\` line with no anchor${or}`;
+  const none = `the layout "${layout}" has no ${q(name)} placeholder`;
+  // A shape the deck draws and no layout places: the copy of a slide that holds one gives the deck's own.
+  if (others.length === 0 && held.length > 0)
+    return `${none}, and a save adds no ${name} by a new line: ${copyRoute(name, held)}. For words in a box of their own, write a new \`text box\` line with no anchor`;
+  return `${none}: a slide of it holds ${holds}the new pieces you add. Write the words as a new \`text box\`, \`table\`, \`chart\` or \`picture\` line with no anchor${or}`;
 }
 
 /** Whether `name` is a placeholder of a layout of the deck. */
@@ -175,7 +180,9 @@ function linesOf(
     if (!places.includes(p.label)) {
       problems.push({
         at: { file, line: p.line, lines: blockLines([p]) },
-        why: COMES.has(p.label) ? comesWhy(p.label, layout, base) : noPlace(p.label, layout, layouts),
+        why: COMES.has(p.label)
+          ? comesWhy(p.label, layout, base)
+          : noPlace(p.label, layout, layouts, base.held?.get(p.label)),
       });
       continue;
     }
