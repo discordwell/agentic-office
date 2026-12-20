@@ -26,12 +26,21 @@ interface Under {
   readonly line: string;
 }
 
-/** Each anchored line's words, its {anchor}+ lines joined; and the ↳ comment lines under each. */
-function read(files: ReadonlyMap<string, string>): {
-  readonly words: Map<string, string>;
-  readonly comments: Map<string, Under[]>;
-} {
+/** Each anchored line's words, its {anchor}+ lines joined. */
+function wordsOf(files: ReadonlyMap<string, string>): Map<string, string> {
   const words = new Map<string, string>();
+  for (const [path, text] of files) {
+    if (!isBody(path)) continue;
+    for (const line of text.split("\n")) {
+      const a = ANCHORED.exec(line);
+      if (a !== null) words.set(a[1] ?? "", `${words.get(a[1] ?? "") ?? ""} ${a[2] ?? ""}`);
+    }
+  }
+  return words;
+}
+
+/** The ↳ comment lines under each anchored line, and where each is. */
+function commentsOf(files: ReadonlyMap<string, string>): Map<string, Under[]> {
   const comments = new Map<string, Under[]>();
   for (const [path, text] of files) {
     if (!isBody(path)) continue;
@@ -40,7 +49,6 @@ function read(files: ReadonlyMap<string, string>): {
       const a = ANCHORED.exec(line);
       if (a !== null) {
         owner = a[1] ?? "";
-        words.set(owner, `${words.get(owner) ?? ""} ${a[2] ?? ""}`);
         return;
       }
       const m = COMMENT.exec(line);
@@ -48,7 +56,7 @@ function read(files: ReadonlyMap<string, string>): {
       comments.set(owner, [...(comments.get(owner) ?? []), { at: `${path} line ${k + 1}`, line: m[1] ?? "" }]);
     });
   }
-  return { words, comments };
+  return comments;
 }
 
 /** The set-aside change a comment line's note names; null for a comment ao set aside nothing in, whatever its words. */
@@ -72,10 +80,9 @@ export function asideTyped(
   base: ReadonlyMap<string, string>,
   now: ReadonlyMap<string, string>,
 ): string[] {
-  const was = read(base);
-  const is = read(now);
-  return [...was.comments].flatMap(([anchor, comments]) => {
-    const [before, after] = [was.words.get(anchor) ?? "", is.words.get(anchor) ?? ""];
+  const [was, is] = [wordsOf(base), wordsOf(now)];
+  return [...commentsOf(base)].flatMap(([anchor, comments]) => {
+    const [before, after] = [was.get(anchor) ?? "", is.get(anchor) ?? ""];
     if (before === after) return [];
     return comments.flatMap((u) => asideOf(u) ?? []).flatMap((a) => {
       const out = a.deleted !== "" && placesOf(after, a.deleted).length < placesOf(before, a.deleted).length;

@@ -15,7 +15,7 @@ export const FORMS: readonly (readonly [string, string])[] = [
   ["curly quotes", "Dorcas \u201cDot\u201d Prideaux"],
   ["an apostrophe", "Kenver O'Dowd (Wharfage)"],
 ];
-export const DATE = "2025-04-17T06:12:00Z";
+const DATE = "2025-04-17T06:12:00Z";
 export const DAY = "2025-04-17";
 export const SLIP: string = p(r("The slipway closes at dusk."));
 
