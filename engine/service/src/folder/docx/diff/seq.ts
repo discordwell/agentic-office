@@ -138,8 +138,11 @@ function unknown(view: BaseView, seq: Seq, e: Entry, anchor: AnchorId, out: Sink
   const issued = new Set((view.groups.get(seq.group) ?? []).map((b) => b.anchor));
   const near = nearestIssued(anchor, issued, 1)[0];
   const wrote = lineText(e.line);
-  const said = `{${anchor}} is not an anchor of ${seq.group === "body" ? "the body" : seq.group}.`;
-  const instead = near === undefined ? null : `{${near}}${wrote.slice(anchor.length + 2)}`;
+  const row = e.line.kind === "row";
+  const said = `{${anchor}} is not an anchor of ${seq.group === "body" ? "the body" : seq.group}.${row ? " A new row is written with no anchor, as | cell | cell |." : ""}`;
+  const rest = wrote.slice(anchor.length + 2);
+  const instead =
+    near !== undefined ? `{${near}}${rest}` : row ? rest.trimStart() : null;
   out.problems.push(
     problem({ code: "anchor_unknown", capability: null, said }, e.line.at, wrote, instead),
   );
