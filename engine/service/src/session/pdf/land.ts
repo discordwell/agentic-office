@@ -165,10 +165,12 @@ function placeWords(made: MarkSaid, printed: boolean): string | null {
 
 /**
  * A ⚑ for a printed note outside the box of ruled lines that holds what it marks and more than BESIDE from it: a
- * drawing's reader ties a note to the room it sits in or by.
+ * drawing's reader ties a note to the room it sits in or by. One that a table's row reaches to within BESIDE, level
+ * with it, is read across that row.
  */
 function farOutside(made: MarkSaid): string | null {
-  if (made.printed?.outside !== true || made.gap <= BESIDE) return null;
+  const across = made.level !== null && made.level.row !== null && made.level.across <= BESIDE;
+  if (made.printed?.outside !== true || made.gap <= BESIDE || across) return null;
   return `⚑ it is ${(made.gap / INCH).toFixed(1)} in from what it marks, outside its box, where a reader may take it to be about what is near it: shorten it until it fits inside that box, or say it at words with room beside them`;
 }
 

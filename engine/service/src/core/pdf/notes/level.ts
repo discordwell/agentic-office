@@ -13,6 +13,9 @@ export interface Row {
   readonly top: number;
   readonly bottom: number;
   readonly mid: number;
+  /** Its first word's left and its last word's right. */
+  readonly x0: number;
+  readonly x1: number;
   /** Its lines' words, left to right. */
   readonly text: string;
 }
@@ -34,6 +37,8 @@ export function rowsOf(page: PageModel): Row[] {
     top: Math.min(...g.map((l) => l.r.top)),
     bottom: Math.max(...g.map((l) => l.r.bottom)),
     mid: g.reduce((s, l) => s + l.mid, 0) / g.length,
+    x0: Math.min(...g.map((l) => l.r.x0)),
+    x1: Math.max(...g.map((l) => l.r.x1)),
     text: [...g]
       .sort((a, b) => a.r.x0 - b.r.x0)
       .map((l) => l.text)
@@ -64,17 +69,21 @@ export function quoted(text: string): string {
   return `${(end > QUOTED / 2 ? cut.slice(0, end) : cut).trimEnd()}…`;
 }
 
-/** The row the middle of `box`'s first line of text, at `y`, is level with, and the other rows its height reaches beside. */
+/**
+ * The row the middle of `box`'s first line of text, at `y`, is level with, the points across from that row's words to
+ * the box, and the other rows its height reaches beside.
+ */
 export function levelOf(
   page: PageModel,
   box: Rect,
   y: number,
-): { readonly level: string | null; readonly beside: readonly string[] } {
+): { readonly level: string | null; readonly across: number; readonly beside: readonly string[] } {
   const rows = rowsOf(page);
   const level = rows.find((r) => y >= r.top - ROW && y <= r.bottom + ROW) ?? null;
   const beside = rows.filter((r) => r !== level && besideRow(box, r));
   return {
     level: level === null ? null : quoted(level.text),
+    across: level === null ? 0 : Math.max(0, box.x0 - level.x1, level.x0 - box.x1),
     beside: beside.map((r) => quoted(r.text)),
   };
 }

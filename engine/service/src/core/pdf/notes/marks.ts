@@ -142,7 +142,12 @@ export interface MarkSaid {
   /** A printed note written inside a place the page prints for an answer: the place's kind, size and lines. */
   readonly inside: InsideSaid | null;
   /** A printed box's row level with its first line of text, and the other rows it reaches beside (level.ts). */
-  readonly level: { readonly row: string | null; readonly beside: readonly string[] } | null;
+  readonly level: {
+    readonly row: string | null;
+    /** Points across from the row's words to the box. */
+    readonly across: number;
+    readonly beside: readonly string[];
+  } | null;
   /**
    * A printed note's text size and lines, how far its first line sits below the line it marks (above: less), whether
    * it is beside its black box because the box holds another note, and whether it is outside the room of ruled lines
@@ -319,8 +324,8 @@ function lineBy(page: PageModel, box: Rect): string | null {
 function levelSaid(p: Placed): MarkSaid["level"] {
   if (p.laid === null) return null;
   const first = p.place.box.top + p.laid.base - p.laid.size * 0.35;
-  const { level, beside } = levelOf(p.t.page, p.place.box, first);
-  return { row: level, beside };
+  const { level, across, beside } = levelOf(p.t.page, p.place.box, first);
+  return { row: level, across, beside };
 }
 
 export const saidOf = (p: Placed): MarkSaid => ({
