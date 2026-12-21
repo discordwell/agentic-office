@@ -1,8 +1,8 @@
 #!/bin/sh
 # The agentic office's launcher: runs the ao executable for this machine. The first run takes it from where
-# release.txt names (an https URL of a release, or the path of a local build), checks its SHA-256 against the value
-# there, never one it downloads, and keeps it in ao's folder, which it passes to ao as AO_DATA so both keep their
-# files in one place. A file whose SHA-256 differs is not run.
+# release.txt names (an https URL of a release, or the path of a local build), unpacks a .gz, checks the executable's
+# SHA-256 against the value there, never one it downloads, and keeps it in ao's folder, which it passes to ao as
+# AO_DATA so both keep their files in one place. An executable whose SHA-256 differs is not run.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 case "$(uname -s)-$(uname -m)" in
@@ -42,22 +42,39 @@ done
 [ -n "$data" ] || { echo "ao: no folder to keep the program in could be written" >&2; exit 2; }
 exe="$data/$sha/ao"
 if [ ! -x "$exe" ]; then
-  mkdir -p "$data/$sha"
   tmp="$data/$sha/.ao.$$"
+  got=$tmp
+  case "$from" in
+    *.gz)
+      command -v gzip > /dev/null 2>&1 || {
+        echo "ao: the program is unpacked with gzip, which is not on the PATH: install gzip and run ao again" >&2
+        exit 2
+      }
+      got=$tmp.gz ;;
+  esac
+  mkdir -p "$data/$sha"
   case "$from" in
     https://*)
-      if command -v curl > /dev/null 2>&1; then curl -fsSL --proto =https -o "$tmp" "$from"
-      else wget -q --https-only -O "$tmp" "$from"; fi || {
-        rm -f "$tmp"
+      if command -v curl > /dev/null 2>&1; then curl -fsSL --proto =https -o "$got" "$from"
+      else wget -q --https-only -O "$got" "$from"; fi || {
+        rm -f "$got"
         echo "ao: $from could not be downloaded: not run" >&2
         exit 2
       } ;;
-    *) cp "$from" "$tmp" ;;
+    *) cp "$from" "$got" ;;
   esac
-  got=$( (sha256sum "$tmp" 2> /dev/null || shasum -a 256 "$tmp") | cut -d' ' -f1)
-  if [ "$got" != "$sha" ]; then
+  if [ "$got" != "$tmp" ]; then
+    gzip -dc "$got" > "$tmp" || {
+      rm -f "$got" "$tmp"
+      echo "ao: $from could not be unpacked: not run" >&2
+      exit 2
+    }
+    rm -f "$got"
+  fi
+  sum=$( (sha256sum "$tmp" 2> /dev/null || shasum -a 256 "$tmp") | cut -d' ' -f1)
+  if [ "$sum" != "$sha" ]; then
     rm -f "$tmp"
-    echo "ao: $from has SHA-256 $got, not the $sha release.txt names: not run" >&2
+    echo "ao: the program from $from has SHA-256 $sum, not the $sha release.txt names: not run" >&2
     exit 2
   fi
   chmod 755 "$tmp"
