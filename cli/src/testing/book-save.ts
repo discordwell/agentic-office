@@ -1,7 +1,7 @@
 // What the tests of a workbook's save in a process of its own share: an `ao mcp` server and shell commands as real
 // processes, a workbook whose save takes seconds, and the place of a going save's record.
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { modelOf } from "../xlsx/layout.ts";
@@ -14,13 +14,29 @@ const LAST = ROWS + 1;
 export type Call = (name: string, args: Readonly<Record<string, unknown>>) => Promise<string>;
 
 const servers: ChildProcessWithoutNullStreams[] = [];
-/** Ends every server a test started. */
+const shells = new Set<ChildProcess>();
+/**
+ * Ends every server a test started and every shell command still running, and with each the save it waits on; one a
+ * test stopped with a signal goes on first, as a stopped process ends of no other signal it handles.
+ */
 export function stopServers(): void {
-  for (const s of servers.splice(0)) s.kill();
+  for (const s of [...servers.splice(0), ...shells]) {
+    s.kill("SIGTERM");
+    s.kill("SIGCONT");
+  }
+  shells.clear();
 }
+process.once("exit", stopServers);
 
 /** `ao mcp` in a process of its own with `env`, spoken to on its standard input and output. */
 export async function server(env: Record<string, string>): Promise<Call> {
+  return (await runningServer(env)).call;
+}
+
+/** The same server with its process's number, to stop it and let it go on by a signal. */
+export async function runningServer(
+  env: Record<string, string>,
+): Promise<{ readonly pid: number; readonly call: Call }> {
   const child = spawn(process.execPath, [MAIN, "mcp"], { env, stdio: "pipe" });
   servers.push(child);
   const waiting = new Map<number, (result: unknown) => void>();
@@ -51,12 +67,13 @@ export async function server(env: Record<string, string>): Promise<Call> {
     clientInfo: { name: "test", version: "0" },
   });
   send({ method: "notifications/initialized" });
-  return async (name, args) => {
+  const call: Call = async (name, args) => {
     const r = (await ask("tools/call", { name, arguments: args })) as {
       content?: { text?: string }[];
     };
     return r.content?.[0]?.text ?? "";
   };
+  return { pid: child.pid ?? 0, call };
 }
 
 /** What a shell command printed, how it ended and how long it took. */
@@ -67,14 +84,27 @@ export interface Shell {
 }
 
 /** `ao` with `args` from a shell with `env`. */
-export async function shell(args: readonly string[], env: Record<string, string>): Promise<Shell> {
+export const shell = (args: readonly string[], env: Record<string, string>): Promise<Shell> =>
+  runningShell(args, env).ended;
+
+/** The same command with its process's number, to stop it and let it go on by a signal. */
+export function runningShell(
+  args: readonly string[],
+  env: Record<string, string>,
+): { readonly pid: number; readonly ended: Promise<Shell> } {
   const start = performance.now();
   const child = spawn(process.execPath, [MAIN, ...args], { env, stdio: "pipe" });
+  shells.add(child);
   let text = "";
   child.stdout.on("data", (d: Buffer) => (text += d.toString()));
   child.stderr.on("data", (d: Buffer) => (text += d.toString()));
-  const exit = await new Promise<number | null>((done) => child.on("exit", done));
-  return { exit, text, ms: performance.now() - start };
+  const ended = new Promise<Shell>((done) =>
+    child.on("exit", (exit) => {
+      shells.delete(child);
+      done({ exit, text, ms: performance.now() - start });
+    }),
+  );
+  return { pid: child.pid ?? 0, ended };
 }
 
 /** Sheet "Cores": a row of a code, a depth and a weight each. */
@@ -121,3 +151,7 @@ export function rowOf(file: string, code: string): number | null {
 /** Where the record of a going save of `file` is kept. */
 export const recordOf = (file: string): string =>
   join(dirname(file), `.${basename(file)}.ao-save`);
+
+/** The names in the workbook's folder that begin with a dot: what ao left there of its saves. */
+export const hiddenBeside = (file: string): string[] =>
+  readdirSync(dirname(file)).filter((name) => name.startsWith("."));

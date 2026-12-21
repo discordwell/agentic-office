@@ -8,26 +8,29 @@
 //
 // What names a going save, and gives its result to every command that waits on it, is its record (save-record.ts).
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { closeSync, existsSync } from "node:fs";
 import { isSea } from "node:sea";
 import { namedBy, runAo } from "./cli.ts";
 import { endedMark } from "./ended.ts";
 import { versionAt } from "@agentic-office/host/door";
 import { LIMIT_VAR, type Limit } from "./limit.ts";
-import { pathsOf, writeAtomic } from "@agentic-office/host/state";
+import { pathsOf } from "@agentic-office/host/state";
 import {
   answerIn,
   begun,
   dirOf,
-  held,
-  holding,
-  LIVE,
-  logOf,
-  runIn,
-  WAITING,
-  type Begun,
+  drop,
+  finish,
+  goesOn,
+  leave,
+  leftIn,
+  noteAnswer,
+  noteProcess,
+  pidIn,
+  sweep,
+  waitedOn,
   type Run,
+  type Waited,
 } from "./save-record.ts";
 import type { Said } from "./verbs.ts";
 import { noteOwnWrite, readBase } from "./xlsx/folder.ts";
@@ -88,16 +91,19 @@ export function endedText(name: string, wrote: boolean, log: string): string {
  * What became of a save whose process is gone and whose record holds no answer: the record's own version says whether
  * it wrote the file. Where the record does not say (it was cut short), the mark of the save's call does, and where
  * there is none, the folder: a file it was not laid out from was written since. The call's mark is cleared here, so
- * what became of the save is said once.
+ * what became of the save is said once. null: the record was gone before this command read it.
  */
-async function lost(file: string, dir: string, run: Run | null): Promise<Said> {
+async function lost(file: string, w: Waited): Promise<Said | null> {
+  const left = leftIn(w);
+  const run = w.run;
+  if (left === null) return run === null ? null : givenElsewhere(file, run);
   const p = pathsOf(file);
   const mark = await endedMark(file);
-  const whole = run !== null && !existsSync(join(dir, "answer.json"));
+  const whole = run !== null && !left.cut;
   const wrote = run !== null ? wroteSince(file, run) : (mark?.wrote ?? written(file));
   const laidOut = !written(file);
   if (wrote && !laidOut) noteOwnWrite(p, versionAt(p.file));
-  if (whole && !(wrote && laidOut)) return said(1, endedText(p.name, wrote, logOf(dir)));
+  if (whole && !(wrote && laidOut)) return said(1, endedText(p.name, wrote, left.log));
   const start = whole
     ? `The save of ${p.name} was ended after it wrote the file and laid the folder out, before it gave its receipt`
     : `The save of ${p.name} that was going when ao was last stopped left no result`;
@@ -121,50 +127,41 @@ function givenElsewhere(file: string, run: Run): Said {
   );
 }
 
-/** What a wait on a record came to: the save's result, or that it still goes on at the limit; and the save's name. */
-type Outcome = (
+/** What a wait on a save came to: its result, or that it still goes on at the limit, in the process named. */
+type Outcome =
   | { readonly going: false; readonly said: Said }
-  | { readonly going: true; readonly run: Run | null }
-) & { readonly id: string | null };
+  | { readonly going: true; readonly pid: number | undefined };
 
 /**
  * The record's save, waited for until the limit: its answer, or what became of it once its process is gone, or that it
- * still goes on. null: the record was gone before this command read it. This command counts among the record's
- * waiters while it waits, and removes the record once the save has ended and no other command waits.
+ * still goes on. null: the record was gone before this command read it.
  */
-async function outcome(file: string, dir: string, limit: Limit): Promise<Outcome | null> {
-  const waiting = holding(dir, WAITING);
-  const leave = (): void => {
-    if (waiting !== null) closeSync(waiting);
-  };
-  const run = runIn(dir);
-  const answer = (): Said | null => answerIn(dir);
-  for (;;) {
-    const a = answer();
-    if (a === null && held(dir, LIVE)) {
-      if (limit.left() <= MARGIN_MS) {
-        leave();
-        return { going: true, run: runIn(dir) ?? run, id: run?.id ?? null };
-      }
-      await new Promise((r) => setTimeout(r, Math.min(POLL_MS, limit.left() - MARGIN_MS)));
-      continue;
+async function outcome(file: string, w: Waited, limit: Limit): Promise<Outcome | null> {
+  while (answerIn(w) === null && goesOn(w)) {
+    if (limit.left() <= MARGIN_MS) {
+      const pid = pidIn(w) ?? w.run?.pid;
+      leave(w);
+      return { going: true, pid };
     }
-    // A process that answered and then ended, between the two looks, left its answer.
-    const result =
-      a ?? answer() ?? (existsSync(dir) ? await lost(file, dir, run) : run === null ? null : givenElsewhere(file, run));
-    leave();
-    if (!held(dir, WAITING)) rmSync(dir, { recursive: true, force: true });
-    return result === null ? null : { going: false, said: result, id: run?.id ?? null };
+    await new Promise((r) => setTimeout(r, Math.min(POLL_MS, limit.left() - MARGIN_MS)));
   }
+  // A process that answered and then ended, between the two looks, left its answer.
+  const result = answerIn(w) ?? (await lost(file, w));
+  if (result === null) {
+    leave(w);
+    sweep(w.dir);
+    return null;
+  }
+  finish(w, result);
+  return { going: false, said: result };
 }
 
 /** That the save goes on past this call's limit; its process is named only as the record proves it the save's. */
-function stillSaving(file: string, run: Run | null, limit: Limit): Said {
+function stillSaving(file: string, run: Run | null, pid: number | undefined, limit: Limit): Said {
   const p = pathsOf(file);
   const now = (run === null ? written(file) : wroteSince(file, run))
     ? `it wrote ${p.name} and lays the folder out again`
     : `${p.name} is not written yet`;
-  const pid = run?.pid;
   const where = pid === undefined ? "a process of its own" : `process ${pid}`;
   const stop = pid === undefined ? "" : `; kill ${pid} stops it and leaves the file whole`;
   return said(
@@ -173,63 +170,41 @@ function stillSaving(file: string, run: Run | null, limit: Limit): Said {
   );
 }
 
-/** What a command was told of a save: its result or that it still goes on, and the save's name in its record. */
+/** What a command was told of a save: its result, or that it still goes on. */
 export interface Told {
   readonly said: Said;
   readonly going: boolean;
-  readonly id: string | null;
 }
 
-const told = (file: string, o: Outcome, limit: Limit): Told =>
+const told = (file: string, w: Waited, o: Outcome, limit: Limit): Told =>
   o.going
-    ? { said: stillSaving(file, o.run, limit), going: true, id: o.id }
-    : { said: o.said, going: false, id: o.id };
+    ? { said: stillSaving(file, w.run, o.pid, limit), going: true }
+    : { said: o.said, going: false };
 
-/** A save an earlier call left going: its answer, waited for until the limit, or that it still goes on; null: none. */
+/**
+ * A save an earlier call left going: its answer, waited for until the limit, or that it still goes on; null: none. Its
+ * result is given once: the next save of the file finds the place of its record free.
+ */
 export async function earlier(file: string, limit: Limit): Promise<Told | null> {
   const dir = dirOf(file);
-  if (!existsSync(dir)) return null;
-  const o = await outcome(file, dir, limit);
-  return o === null ? null : told(file, o, limit);
+  sweep(dir);
+  const w = waitedOn(dir);
+  const o = w === null ? null : await outcome(file, w, limit);
+  return w === null || o === null ? null : told(file, w, o, limit);
 }
 
-/** How long a command waits for the others to read a result it holds already, before it starts its own save. */
-const READ_MS = 1000;
-const READ_POLL_MS = 20;
-
-/**
- * A record begun once the one of the save named `id` is gone: this call holds that save's result already, and the
- * record stays only until the other commands that waited on it have read it. Where none waits it is removed here.
- */
-async function begunAfter(file: string, dir: string, id: string): Promise<Begun | "taken" | null> {
-  for (let waited = 0; waited < READ_MS; waited += READ_POLL_MS) {
-    if (runIn(dir)?.id !== id) break;
-    if (!held(dir, WAITING)) {
-      rmSync(dir, { recursive: true, force: true });
-      break;
-    }
-    await new Promise((r) => setTimeout(r, READ_POLL_MS));
-  }
-  return begun(file, dir);
-}
-
-/**
- * The save in a worker of its own, started by `command` with the save's `args`, waited for until the limit. `after`:
- * the save whose result this call was given just now, as earlier() names it.
- */
+/** The save in a worker of its own, started by `command` with the save's `args`, waited for until the limit. */
 export async function goingSave(
   args: readonly string[],
   file: string,
   env: NodeJS.ProcessEnv,
   limit: Limit,
   command: readonly string[] = self(),
-  after: string | null = null,
 ): Promise<Said> {
   const dir = dirOf(file);
   let made = begun(file, dir);
-  if (made === "taken" && after !== null) made = await begunAfter(file, dir, after);
   if (made === "taken") {
-    // Another command's save of the file: its result is this call's, unless it was a stale record, cleared just now.
+    // A save another command started since this call looked for one, so of the same lines: its result is this call's.
     const before = await earlier(file, limit);
     if (before !== null) return before.said;
     made = begun(file, dir);
@@ -250,25 +225,26 @@ export async function goingSave(
   closeSync(made.live);
   const pid = child.pid;
   if (pid === undefined) {
-    rmSync(dir, { recursive: true, force: true });
+    drop(made);
     return said(2, `ao: the save of ${file} could not start its process`);
   }
-  const run: Run = { ...made.run, pid };
-  writeAtomic(join(dir, "run.json"), `${JSON.stringify(run)}\n`);
+  const w: Waited = { dir, run: { ...made.run, pid }, waiting: made.waiting };
   const stop = (): void => {
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      // The worker is gone already.
-    }
-    rmSync(dir, { recursive: true, force: true });
+    // A command that stood stopped may meet the signal once its save has ended: the number may be another's by then.
+    if (goesOn(w))
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {
+        // The worker is gone already.
+      }
+    drop(w);
     process.exit(2);
   };
   for (const s of SIGNALS) process.on(s, stop);
-  const o = await outcome(file, dir, limit);
+  const o = await outcome(file, w, limit);
   for (const s of SIGNALS) process.off(s, stop);
   child.unref();
-  return o === null ? givenElsewhere(file, run) : told(file, o, limit).said;
+  return o === null ? givenElsewhere(file, made.run) : told(file, w, o, limit).said;
 }
 
 /**
@@ -288,7 +264,7 @@ export async function aoCommand(
   if (before?.going === true) return before.said;
   const now =
     verb === "save"
-      ? await goingSave(args, file, env, limit, self(), before?.id ?? null)
+      ? await goingSave(args, file, env, limit)
       : await runAo(args, env, limit);
   if (before === null) return now;
   return said(Math.max(before.said.exit, now.exit) as Said["exit"], wentOn(before.said, now.text));
@@ -312,6 +288,7 @@ export async function saveWorker(
   dir: string,
   limit: Limit,
 ): Promise<Said> {
+  noteProcess(dir);
   watchdog(limit.seconds + GRACE_S);
   let a: Said;
   try {
@@ -319,6 +296,6 @@ export async function saveWorker(
   } catch (error) {
     a = said(2, `ao: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
   }
-  writeAtomic(join(dir, "answer.json"), `${JSON.stringify({ exit: a.exit, text: a.text })}\n`);
+  noteAnswer(dir, a);
   return a;
 }

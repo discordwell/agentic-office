@@ -250,7 +250,7 @@ export function aoServer(
     if (before?.going === true) return said(before.said);
     const now =
       name === "save"
-        ? await savedApart({ ...args, path }, limit, command, before?.id ?? null)
+        ? await savedApart({ ...args, path }, limit, command)
         : await stored(name, path, args);
     if (before === null) return now;
     const isError = now.isError || before.said.exit === 2;
@@ -260,7 +260,6 @@ export function aoServer(
     args: Readonly<Record<string, unknown>>,
     limit: Limit,
     command: readonly string[],
-    after: string | null,
   ): Promise<McpAnswer> => {
     const saving = z.safeParse(SaveInput, args);
     if (!saving.success)
@@ -271,7 +270,7 @@ export function aoServer(
       ...(track ? ["--track"] : []),
       ...(author === undefined ? [] : ["--author", author]),
     ];
-    return said(await goingSave(["save", path, ...flags], path, env, limit, command, after));
+    return said(await goingSave(["save", path, ...flags], path, env, limit, command));
   };
   /** A verb on a file in this process, within a host's store (withStore). */
   const stored = async (
