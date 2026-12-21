@@ -65,12 +65,13 @@ export const arrayOf = (value: PdfValue | null | undefined): readonly PdfValue[]
 export const bytesOf = (value: PdfValue | null | undefined): Uint8Array | null =>
   value?.t === "str" ? value.v : null;
 
-/** A dictionary with one key set, the others kept in their order. */
-export function withKey(value: PdfValue, key: string, to: PdfValue): PdfValue {
+/** A dictionary with one key set, or taken out where `to` is null, the others kept in their order. */
+export function withKey(value: PdfValue, key: string, to: PdfValue | null): PdfValue {
   const dict = dictOf(value);
   if (dict === null) throw new Error(`withKey: a ${value.t} has no keys`);
   const next = new Map(dict);
-  next.set(key, to);
+  if (to === null) next.delete(key);
+  else next.set(key, to);
   return value.t === "stream"
     ? { t: "stream", v: { dict: next, raw: value.v.raw } }
     : { t: "dict", v: next };

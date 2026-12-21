@@ -195,6 +195,15 @@ export interface PdfApplied extends AppliedEnvelope<PdfNote> {
     readonly toHeight: number;
   }[];
   /**
+   * Each box this write gave back what the form itself sets, which an earlier save of ours had changed to fit another
+   * value: `line`, it is one line again; `box`, it has its own size again.
+   */
+  readonly restored: readonly {
+    readonly anchor: AnchorId;
+    readonly line: boolean;
+    readonly box: boolean;
+  }[];
+  /**
    * Each value drawn a point or more under the text printed level with its box: the size drawn, the printed size, and
    * the box it was drawn in.
    */
@@ -390,6 +399,9 @@ export const PdfAppliedSchema: Schema<PdfApplied> = z.strictObject({
       fromHeight: z.number().positive(),
       toHeight: z.number().positive(),
     }),
+  ),
+  restored: z.array(
+    z.strictObject({ anchor: AnchorIdSchema, line: z.boolean(), box: z.boolean() }),
   ),
   belowPrinted: z.array(
     z.strictObject({

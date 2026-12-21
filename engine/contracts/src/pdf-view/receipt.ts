@@ -132,6 +132,15 @@ function fieldLines(a: PdfApplied, arm: PdfViewSwitches): Line[] {
             `  a box of one line that no readable size showed the value in: it now wraps, and shows the value on ${plural(x.lines, "line")} at ${pt(x.size)} pt in every viewer`,
           ),
         ),
+      ...a.restored
+        .filter((x) => x.anchor === f.anchor)
+        .map((x) =>
+          keep(
+            x.line
+              ? "  its box is one line again, as the form had it"
+              : "  its box is the size the form gave it again",
+          ),
+        ),
     ];
   });
 }

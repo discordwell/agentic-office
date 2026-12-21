@@ -15,6 +15,7 @@ export { OUR_UPDATE, ourRevision } from "./append.ts";
 export { AUTO_SIZES, DA_FLOOR, daResized, daSize, withDaSize } from "./da.ts";
 export { newRef } from "./doc.ts";
 export { encryptionOf, type Encryption } from "./encrypt.ts";
+export { grownFrom, MULTILINE, NO_FORM, sameBox, type FormOwn } from "./form-own.ts";
 export { fileKind, type PdfFileKind } from "./kind.ts";
 export type { ObjectChange, ObjectDoc, XrefFacts } from "./layer.ts";
 export {

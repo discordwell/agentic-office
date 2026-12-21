@@ -103,6 +103,7 @@ export const ASK_1_APPLIED: PdfApplied = {
   resized: [],
   wrapped: [],
   widened: [],
+  restored: [],
   belowPrinted: [],
   underPrint: [],
   overRules: [],

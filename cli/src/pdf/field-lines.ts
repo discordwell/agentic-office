@@ -124,10 +124,19 @@ function fieldNotes(a: PdfApplied, anchor: string, after: string, grownTogether:
         "drawn between the rules printed across its box; Preview lays the value out itself from the box's top and draws a line of it over one of those rules; a value that starts with \\n starts a line lower there",
       ]
     : [];
-  if (empty) return [...repaired, ...script, ...widened, ...wrapped];
+  // A box an earlier save changed to fit another value has the form's own size and flags again.
+  const restored = a.restored
+    .filter((r) => r.anchor === anchor)
+    .map((r) =>
+      r.line
+        ? "its box is one line again, as the form had it"
+        : "its box is the size the form gave it again",
+    );
+  if (empty) return [...repaired, ...script, ...restored, ...widened, ...wrapped];
   return [
     ...repaired,
     ...script,
+    ...restored,
     ...widened,
     ...resized,
     ...formSize,

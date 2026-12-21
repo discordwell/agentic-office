@@ -245,6 +245,7 @@ function factsOf(op: OpId, count: number, paged: Paged): WriteFacts {
       resized: [],
       wrapped: [],
       widened: [],
+      restored: [],
       belowPrinted: [],
       underPrint: [],
       overRules: [],

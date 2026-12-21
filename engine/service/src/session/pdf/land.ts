@@ -442,6 +442,7 @@ export function landPdfRevert(r: RevertLanding): Landing<PdfDraft, string, "pdf"
       resized: [],
       wrapped: [],
       widened: [],
+      restored: [],
       belowPrinted: [],
       underPrint: [],
       overRules: [],

@@ -3,8 +3,9 @@
 // cross-reference section resolves. core/pdf/fill/verify.ts adds rules 3 to 5 and runs all six before a draft
 // advances.
 import type { ChangeWhy } from "@agentic-office/contracts";
-import type { ObjRef } from "@agentic-office/types";
+import type { ObjRef, PdfBox } from "@agentic-office/types";
 import { daResized } from "./da.ts";
+import { grownFrom, MULTILINE, NO_FORM, sameBox, type FormOwn } from "./form-own.ts";
 import type { ObjectChange, ObjectDoc } from "./layer.ts";
 import {
   arrayOf,
@@ -94,15 +95,15 @@ export function newestObjects(next: ObjectDoc): ObjRef[] {
 }
 
 /**
- * Rule 2. `added` are the refs append gave the changes whose ref was "new"; `formSizes`, the size the form itself sets
- * each widget's /DA, which a fill may set it back to.
+ * Rule 2. `added` are the refs append gave the changes whose ref was "new"; `form`, what the form itself sets each box,
+ * which a fill may set it back to.
  */
 export function checkNamedObjects(
   base: ObjectDoc,
   next: ObjectDoc,
   changes: readonly Pick<ObjectChange, "ref" | "why">[],
   added: readonly ObjRef[],
-  formSizes: ReadonlyMap<ObjRef, number> = new Map(),
+  form: FormOwn = NO_FORM,
 ): ObjectCheck {
   if (next.revisions.length !== base.revisions.length + 1)
     return fail(
@@ -124,7 +125,7 @@ export function checkNamedObjects(
     if (change === undefined)
       return fail("named_objects", ref, `object ${ref} was written again, and no change names it`);
     const why = differs(
-      { base, next, named: new Set(named.keys()), formSizes },
+      { base, next, named: new Set(named.keys()), form },
       ref,
       change.why,
       before,
@@ -157,8 +158,8 @@ interface Pair {
   readonly next: ObjectDoc;
   /** The objects the changes name. */
   readonly named: ReadonlySet<ObjRef>;
-  /** The size the form itself sets each widget's /DA (read/form-sizes.ts). */
-  readonly formSizes: ReadonlyMap<ObjRef, number>;
+  /** What the form itself sets each box (read/form-own.ts). */
+  readonly form: FormOwn;
 }
 
 /** Why the object differs more than its family allows, or null. */
@@ -177,8 +178,8 @@ function differs(
       (k) =>
         !ALLOWED_KEYS[why].includes(k) &&
         !(k === "DA" && FILL_FAMILY.has(why) && resizedDa(p, ref, before, after)) &&
-        !(k === "Ff" && why === "fill" && wrapOnly(p.base, before, after)) &&
-        !(k === "Rect" && why === "fill" && grownOnly(p, before, after)) &&
+        !(k === "Ff" && why === "fill" && wrapOnly(p, ref, before, after)) &&
+        !(k === "Rect" && why === "fill" && fittedBox(p, ref, before, after)) &&
         !lostOnly(why, before, after, k),
     );
     return extra.length === 0 ? null : `a ${why} changed /${extra.join(", /")} of object ${ref}`;
@@ -267,11 +268,10 @@ function resizedDa(p: Pair, ref: ObjRef, before: PdfValue, after: PdfValue): boo
   const was = drawnBy(p.base, before);
   const n = refOf(dictOf(keyOf(after, "AP"))?.get("N"));
   if (now === null || was === null || n === null) return false;
-  return newestObjects(p.next).includes(n) && daResized(was, now, p.formSizes.get(ref) ?? null);
+  return newestObjects(p.next).includes(n) && daResized(was, now, p.form.sizes.get(ref) ?? null);
 }
 
-/** Bit 13 of /Ff, a text field that wraps; bit 25, a comb, which never does. */
-const MULTILINE = 1 << 12;
+/** Bit 25 of /Ff, a comb, which never wraps. */
 const COMB = 1 << 24;
 
 /** The /Ff a field has in the base: its own, else its nearest parent's, else 0. */
@@ -286,35 +286,36 @@ function flagsIn(base: ObjectDoc, field: PdfValue): number {
 }
 
 /**
- * The one flag a fill writes: a one-line text box set to wrap, its /Ff the base's with the multi-line bit
- * added and nothing else changed.
+ * The one flag a fill writes: a one-line text box set to wrap, its /Ff the base's with the multi-line bit added and
+ * nothing else changed; or that bit taken off a box a save of ours set to wrap, its /Ff the form's own again.
  */
-function wrapOnly(base: ObjectDoc, before: PdfValue, after: PdfValue): boolean {
-  const was = flagsIn(base, before);
-  const now = numOf(direct(base, keyOf(after, "Ff")));
-  return now !== null && (was & (MULTILINE | COMB)) === 0 && now === (was | MULTILINE);
+function wrapOnly(p: Pair, ref: ObjRef, before: PdfValue, after: PdfValue): boolean {
+  const was = flagsIn(p.base, before);
+  const now = numOf(direct(p.base, keyOf(after, "Ff")));
+  if (now !== null && (was & (MULTILINE | COMB)) === 0 && now === (was | MULTILINE)) return true;
+  const form = p.form.flags.get(ref);
+  if (form === undefined || now !== form.own || (form.all & MULTILINE) !== 0) return false;
+  return was === (form.all | MULTILINE);
 }
 
 /**
- * The one box a fill moves: a widget the update redrew, its /Rect the base's grown, never moved or shrunk on
- * any side, as fill/fit.ts grows a box within its printed cell.
+ * The one box a fill moves: a widget the update redrew, its /Rect the form's own again, or grown from it or from the
+ * base's, never moved or shrunk on any side, as fill/fit.ts grows a box within its printed cell.
  */
-function grownOnly(p: Pair, before: PdfValue, after: PdfValue): boolean {
-  const a = boxOf(before);
-  const b = boxOf(after);
+function fittedBox(p: Pair, ref: ObjRef, before: PdfValue, after: PdfValue): boolean {
+  const [was, now] = [boxOf(before), boxOf(after)];
   const n = refOf(dictOf(keyOf(after, "AP"))?.get("N"));
-  if (a === null || b === null || n === null || !newestObjects(p.next).includes(n)) return false;
-  const holds =
-    b.x0 <= a.x0 + 1e-3 && b.y0 <= a.y0 + 1e-3 && b.x1 >= a.x1 - 1e-3 && b.y1 >= a.y1 - 1e-3;
-  return holds && (b.x1 - b.x0 > a.x1 - a.x0 || b.y1 - b.y0 > a.y1 - a.y0);
+  if (was === null || now === null || n === null || !newestObjects(p.next).includes(n)) return false;
+  const form = p.form.boxes.get(ref) ?? was;
+  return grownFrom(was, now) || grownFrom(form, now) || sameBox(form, now);
 }
 
 /** An annotation's /Rect, its corners in order; null when it is not four numbers. */
-function boxOf(v: PdfValue): { x0: number; y0: number; x1: number; y1: number } | null {
+function boxOf(v: PdfValue): PdfBox | null {
   const r = (arrayOf(keyOf(v, "Rect")) ?? []).map((x) => numOf(x) ?? Number.NaN);
   if (r.length !== 4 || !r.every(Number.isFinite)) return null;
   const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = r;
-  return { x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) };
+  return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
 }
 
 /** True when `ref` follows "datasets" in the base's /AcroForm /XFA array. */

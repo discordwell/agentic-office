@@ -6,7 +6,8 @@
 // packet; a widget whose fixed size was drawn smaller, or whose automatic multiline size PDFKit would cut, the size
 // drawn in its own /DA, and the form's own size back where an earlier save stored a smaller one; a box that cuts its
 // value or draws it under the form's size, on an unsigned form with no XFA layer, a /Rect grown within its printed
-// cell, or a one-line box the multi-line flag (fit.ts); the form's /NeedAppearances taken out where every field then
+// cell, or a one-line box the multi-line flag (fit.ts), and the form's own /Rect and flags back where an earlier save
+// changed them for another value; the form's /NeedAppearances taken out where every field then
 // shows by its own look, else ZapfDingbats added to its font list, an object of its own, where a box is ticked
 // (own-looks.ts). Nothing else: no /MK, other flags, /Info or XMP. Strings are ASCII bytes when every character is
 // ASCII, else UTF-16BE with a byte order mark; a chosen option is in the bytes its /Opt entry holds (form/fields.ts
@@ -24,6 +25,7 @@ import { daBytes, onStatesOf } from "../form/widgets.ts";
 import {
   daSize,
   dictOf,
+  MULTILINE,
   newRef,
   pdfArray,
   pdfDict,
@@ -32,12 +34,13 @@ import {
   pdfRef,
   pdfStr,
   refOf,
+  sameBox,
   withDaSize,
   type ObjectChange,
   type ObjectDoc,
   type PdfValue,
 } from "../objects/index.ts";
-import { at, catalogOf, terminalFields, type PdfModel } from "../read/index.ts";
+import { at, boxOf, catalogOf, terminalFields, type PdfModel } from "../read/index.ts";
 import { appearance, withNormal, wrapping, type Drawing } from "./appearance.ts";
 import { AS_IS, drawnAs, fitOf, printedBeside, type Fit } from "./fit.ts";
 import { drawFont } from "./fonts.ts";
@@ -75,6 +78,8 @@ export interface Built {
   readonly wrapped: PdfApplied["wrapped"];
   /** Each box grown within its printed cell, with its width and height before and after. */
   readonly widened: PdfApplied["widened"];
+  /** Each box set back to what the form itself sets, which an earlier save changed to fit another value. */
+  readonly restored: PdfApplied["restored"];
   /** Each value drawn a point or more under the text printed level with its box. */
   readonly belowPrinted: PdfApplied["belowPrinted"];
   readonly underPrint: PdfApplied["underPrint"];
@@ -221,7 +226,7 @@ type Resized = Omit<PdfApplied["resized"][number], "anchor">;
 /**
  * The size viewers lay a value out at, `to`, written into the widget's own /DA where it holds another, `held`; never
  * into a parent's or the form's, which other fields read. PDFKit lays /V out itself at /DA's size, or at 12 pt for an
- * automatic one, and there it cut. The widget's look holds the size the form sets it (form-size.ts).
+ * automatic one, and there it cut. The widget's look holds the size the form sets it (form-own.ts).
  */
 function sizeEdit(
   doc: ObjectDoc,
@@ -240,9 +245,6 @@ function sizeEdit(
   const form = widget.look.size;
   return { from: s.held, to: s.to, ...(Math.abs(form - s.held) > 0.05 ? { form } : {}) };
 }
-
-/** Bit 13 of /Ff: the field's text wraps over several lines. */
-const MULTILINE = 1 << 12;
 
 /** How `w`'s value is made whole (fit.ts): /Ff gains the multi-line bit, a grown widget its new /Rect. */
 function fitEdits(
@@ -264,6 +266,31 @@ function fitEdits(
   const [from, to, fromHeight] = [a.x1 - a.x0, b.x1 - b.x0, a.bottom - a.top];
   drawn.widened.set(w.field.anchor, { from, to, fromHeight, toHeight: b.bottom - b.top });
   return fit;
+}
+
+/**
+ * A box an earlier save of ours set to wrap or grew for another value, given back the form's own /Ff and /Rect where
+ * this value fits without them. `w`'s widgets are as the form sets them (form-own.ts).
+ */
+function restoreEdits(
+  doc: ObjectDoc,
+  model: PdfModel,
+  edits: Edits,
+  w: FieldWrite,
+  c: { readonly may: boolean; readonly flags: number; readonly fit: Fit },
+): Omit<PdfApplied["restored"][number], "anchor"> | null {
+  if (!c.may || w.drawing === null || w.field.kind !== "text") return null;
+  const form = model.formOwn.flags.get(w.field.ref);
+  const wraps = (flags: number): boolean => (flags & MULTILINE) !== 0;
+  const line = form !== undefined && !wraps(form.all) && wraps(c.flags) && !c.fit.wraps;
+  if (line) edits.set(w.field.ref, w.why, "Ff", form.own === null ? null : pdfNum(form.own));
+  const grown = w.field.widgets.filter((x) => {
+    const now = boxOf(doc, at(doc, { t: "ref", v: x.ref }, "Rect"));
+    const drawable = drawFont(doc, x.look.fontName) !== null;
+    return drawable && x.ref !== c.fit.widened?.ref && now !== null && !sameBox(x.box, now);
+  });
+  for (const x of grown) edits.set(x.ref, w.why, "Rect", pdfArray(x.box.map(pdfNum)));
+  return line || grown.length > 0 ? { line, box: grown.length > 0 } : null;
 }
 
 /** What a widget's drawing tells the receipt: wrap, font, size, cut, rules, a stored size, a larger size beside it. */
@@ -436,11 +463,14 @@ export function buildUpdate(
     looks: new Set(),
   };
   const shown = new Map<AnchorId, FieldDrawn>();
+  const restored: PdfApplied["restored"][number][] = [];
   for (const w of plan.writes.values()) {
     valueEdits(doc, edits, w);
     stateEdits(doc, edits, w, widgets.get(w.field.ref) ?? [], drawn.changes);
     const may = { may: mayWrap, flags: flags.get(w.field.ref) ?? 0 };
     const fit = fitEdits(doc, base.model, edits, drawn, w, may);
+    const back = restoreEdits(doc, base.model, edits, w, { ...may, fit });
+    if (back !== null) restored.push({ anchor: w.field.anchor, ...back });
     drawEdits(doc, edits, w, uses, drawn, fit, base.model);
     const first = w.field.widgets[0];
     if (w.drawing !== null && first !== undefined) {
@@ -486,6 +516,7 @@ export function buildUpdate(
     resized: [...drawn.resized].map(([anchor, r]) => ({ anchor, ...r })),
     wrapped: [...drawn.wrapped].map(([anchor, r]) => ({ anchor, ...r })),
     widened: [...drawn.widened].map(([anchor, r]) => ({ anchor, ...r })),
+    restored,
     belowPrinted: [...drawn.belowPrinted].map(([anchor, r]) => ({ anchor, ...r })),
     underPrint: [...drawn.underPrint],
     overRules: [...drawn.overRules],

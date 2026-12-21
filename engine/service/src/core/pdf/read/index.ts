@@ -30,7 +30,7 @@ export type {
   TextLine,
   TextSpan,
 } from "./model.ts";
-export { displaySize, pageTree, toDisplay, toDisplayPoint, type PageNode } from "./pages.ts";
+export { boxOf, displaySize, pageTree, toDisplay, toDisplayPoint, type PageNode } from "./pages.ts";
 export { readPdf, type PdfReadParts } from "./read.ts";
 export { OURS, textUnder } from "./notes.ts";
 export { at, catalogOf, nameText, resolve, textString } from "./values.ts";

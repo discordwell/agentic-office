@@ -10,7 +10,7 @@ import { readAttachments } from "./attachments.ts";
 import { bodySize, rawBlocks, type RawBlock } from "./blocks.ts";
 import { terminalFields } from "./fields.ts";
 import { fontFact } from "./fonts.ts";
-import { formSizesOf } from "./form-sizes.ts";
+import { formOwnOf } from "./form-own.ts";
 import { layersOff } from "./hidden.ts";
 import { coveredSpans } from "./lines.ts";
 import { readKept } from "./kept.ts";
@@ -291,7 +291,7 @@ export async function readPdf(
     pages,
     fonts: fontsOf(doc, reads),
     form: form?.form ?? null,
-    formSizes: await formSizesOf(doc, parts.earlier ?? null),
+    formOwn: await formOwnOf(doc, parts.earlier ?? null),
     notes,
     signatures,
     rights: rightsOf({ signatures, form: form?.form ?? null, permissions: permissionsOf(doc) }),

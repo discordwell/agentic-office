@@ -141,7 +141,7 @@ export interface Saved {
 export async function savedOf(base: PdfModel, doc: ObjectDoc, replaces: boolean): Promise<Saved> {
   const signed = base.signatures.length > 0;
   if (replaces && !signed) {
-    const whole = await wholeOf(doc, base.formSizes);
+    const whole = await wholeOf(doc, base.formOwn);
     return whole === null ? { bytes: null, how: "appended" } : { bytes: whole, how: "whole" };
   }
   const folded = await foldedOurs(doc, signed);

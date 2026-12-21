@@ -38,7 +38,7 @@ export const daSize = (da: string): number | null => sizeAt(da)?.size ?? null;
 
 /**
  * True when `after` is `before` with only its size changed as a fill may: from `before`'s size or from `form`, the
- * size the form itself sets the widget (read/form-sizes.ts), a fixed size lowered, to no less than the least of
+ * size the form itself sets the widget (read/form-own.ts), a fixed size lowered, to no less than the least of
  * AUTO_SIZES, or an automatic size made a fixed one within AUTO_SIZES; or set back to `form` itself.
  */
 export function daResized(

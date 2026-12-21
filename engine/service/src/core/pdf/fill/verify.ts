@@ -224,7 +224,7 @@ export async function verifyPdfEffect(
   let k = 0;
   const added = effect.objects.flatMap((o) => (o.ref === "new" ? [newRef(base.doc, k++)] : []));
   const named = diffOf(
-    checkNamedObjects(base.doc, next, effect.objects, added, base.model.formSizes),
+    checkNamedObjects(base.doc, next, effect.objects, added, base.model.formOwn),
   );
   if (named !== null) return { diff: named, readBack: none };
   const read = await readers(base, next, effect, r).catch((error: unknown) => ({

@@ -25,7 +25,7 @@ import type {
   SigKey,
   StampAt,
 } from "@agentic-office/types";
-import type { ObjectDoc, PdfValue, RevisionSpan, XrefForm } from "../objects/index.ts";
+import type { FormOwn, ObjectDoc, PdfValue, RevisionSpan, XrefForm } from "../objects/index.ts";
 import type { PlaceFound } from "./places.ts";
 
 export interface PdfModel {
@@ -50,8 +50,8 @@ export interface PdfModel {
   readonly pages: readonly PageModel[];
   readonly fonts: ReadonlyMap<ObjRef, FontFact>;
   readonly form: FormModel | null;
-  /** The size the form itself sets each widget's /DA, as the file came in (form-sizes.ts). */
-  readonly formSizes: ReadonlyMap<ObjRef, number>;
+  /** What the form itself sets each box, under what a save of ours stored to fit a value (form-own.ts). */
+  readonly formOwn: FormOwn;
   /** Markup annotations; widgets and links are elsewhere. */
   readonly notes: readonly NoteModel[];
   readonly signatures: readonly SignatureModel[];

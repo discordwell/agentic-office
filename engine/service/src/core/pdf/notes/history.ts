@@ -3,9 +3,9 @@
 // On a file no signature covers, each save starts again from the revision before the run of revisions of ours at the
 // file's end and writes what they changed, at its latest, in one update: the file is what came in plus one update of
 // ours. A save that replaces or removes a value or a note writes the file whole instead (wholeOf), since a revision
-// another tool added after ours would keep the earlier text; a box a fit drew smaller is written there at the form's
-// size, then at the size drawn in one update of ours, so a later save starts a value from the form's size
-// (read/form-sizes.ts) and neither part holds earlier text. A revision of ours starts with our mark
+// another tool added after ours would keep the earlier text; a box a fit changed is written there as the form sets it,
+// then as drawn in one update of ours, so a later save starts a value from what the form sets (read/form-own.ts) and
+// neither part holds earlier text. A revision of ours starts with our mark
 // (objects/append.ts), or, written before the mark, holds nothing but our notes. A signed file keeps every revision,
 // whose history is what its signature covers.
 import type { ObjRef } from "@agentic-office/types";
@@ -15,20 +15,26 @@ import {
   dictOf,
   keyOf,
   nameOf,
+  NO_FORM,
+  numOf,
   openObjects,
   ourRevision,
+  pdfArray,
+  pdfNum,
   pdfStr,
   refOf,
   refParts,
+  sameBox,
   sameValue,
   withDaSize,
   withKey,
+  type FormOwn,
   type ObjectChange,
   type ObjectDoc,
   type PdfDict,
   type PdfValue,
 } from "../objects/index.ts";
-import { OURS, textString } from "../read/index.ts";
+import { at, boxOf, OURS, textString } from "../read/index.ts";
 
 const NOTE_KINDS = new Set(["Text", "FreeText"]);
 
@@ -158,30 +164,51 @@ function sameObject(a: PdfValue | null, b: PdfValue | null): boolean {
   );
 }
 
-/** A widget a fit drew at another size than the form sets it: as drawn, and with its /DA at the form's size. */
+/** A widget or field a fit changed from what the form sets it: as drawn, and as the form has it. */
 interface Fitted {
   readonly ref: ObjRef;
   readonly drawn: PdfValue;
   readonly atForm: PdfValue;
 }
 
-/** Each widget of `keep` whose own /DA a fit set off the size the form sets it (`formSizes`). */
-function fittedOf(
-  doc: ObjectDoc,
-  keep: ReadonlySet<ObjRef>,
-  formSizes: ReadonlyMap<ObjRef, number>,
-): Fitted[] {
-  return [...formSizes].flatMap(([ref, form]) => {
+/** `v`, the object `ref`, with its own /DA at the size the form sets it. */
+function sizedBack(v: PdfValue, ref: ObjRef, form: FormOwn): PdfValue {
+  const size = form.sizes.get(ref);
+  const da = bytesOf(keyOf(v, "DA"));
+  const now = da === null ? null : daSize(String.fromCharCode(...da));
+  if (da === null || size === undefined || now === null || Math.abs(now - size) < 1e-6) return v;
+  const back = withDaSize(da, size);
+  return back === null ? v : withKey(v, "DA", pdfStr(back));
+}
+
+/** `v`, the object `ref`, with its own /Ff as the form sets it. */
+function flaggedBack(doc: ObjectDoc, v: PdfValue, ref: ObjRef, form: FormOwn): PdfValue {
+  const flags = form.flags.get(ref);
+  if (flags === undefined || numOf(at(doc, v, "Ff")) === flags.own) return v;
+  return withKey(v, "Ff", flags.own === null ? null : pdfNum(flags.own));
+}
+
+/** `v`, the object `ref`, with its /Rect as the form sets it. */
+function boxedBack(doc: ObjectDoc, v: PdfValue, ref: ObjRef, form: FormOwn): PdfValue {
+  const box = form.boxes.get(ref);
+  const now = boxOf(doc, at(doc, v, "Rect"));
+  if (box === undefined || now === null || sameBox(box, now)) return v;
+  return withKey(v, "Rect", pdfArray(box.map(pdfNum)));
+}
+
+/** Each widget and field of `keep` a fit changed from what the form sets it (`form`). */
+function fittedOf(doc: ObjectDoc, keep: ReadonlySet<ObjRef>, form: FormOwn): Fitted[] {
+  const refs = new Set([...form.sizes.keys(), ...form.flags.keys(), ...form.boxes.keys()]);
+  return [...refs].flatMap((ref) => {
     const drawn = keep.has(ref) ? doc.get(ref) : null;
-    const da = bytesOf(keyOf(drawn, "DA"));
-    const size = da === null ? null : daSize(String.fromCharCode(...da));
-    const back = da === null ? null : withDaSize(da, form);
-    if (drawn === null || back === null || size === null || Math.abs(size - form) < 1e-6) return [];
-    return [{ ref, drawn, atForm: withKey(drawn, "DA", pdfStr(back)) }];
+    if (drawn === null) return [];
+    const sized = sizedBack(drawn, ref, form);
+    const atForm = boxedBack(doc, flaggedBack(doc, sized, ref, form), ref, form);
+    return atForm === drawn ? [] : [{ ref, drawn, atForm }];
   });
 }
 
-/** `whole` followed by one update of ours that writes each widget of `fitted` as drawn; `whole` when there are none. */
+/** `whole` followed by one update of ours that writes each object of `fitted` as drawn; `whole` when there are none. */
 async function drawnAfter(
   whole: Uint8Array,
   fitted: readonly Fitted[],
@@ -194,17 +221,17 @@ async function drawnAfter(
 
 /**
  * The file written whole: every object its trailer still reaches, at its latest, under its own number, with no earlier
- * revision, an encrypted file sealed with its own key, so nothing an update replaced or removed stays in it. A widget
- * a fit drew off the form's size (`formSizes`, read/form-sizes.ts) is written at the form's size, then as drawn in one
- * update of ours, so a later save still reads the form's size in the revision before ours; with none, the file is one
+ * revision, an encrypted file sealed with its own key, so nothing an update replaced or removed stays in it. A box a
+ * fit changed from what the form sets it (`form`, read/form-own.ts) is written as the form has it, then as drawn in one
+ * update of ours, so a later save still reads the form's own in the revision before ours; with none, the file is one
  * revision. Null when the bytes written do not read back with each object and the trailer as they were.
  */
 export async function wholeOf(
   doc: ObjectDoc,
-  formSizes: ReadonlyMap<ObjRef, number> = new Map(),
+  form: FormOwn = NO_FORM,
 ): Promise<Uint8Array | null> {
   const keep = reachable(doc);
-  const fitted = fittedOf(doc, keep, formSizes);
+  const fitted = fittedOf(doc, keep, form);
   const atForm = fitted.map((f) => ({ ref: f.ref, value: f.atForm, why: "fill" as const }));
   const bytes = await drawnAfter(doc.rewrite(keep, atForm), fitted);
   if (bytes === null) return null;
