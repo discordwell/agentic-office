@@ -16,6 +16,7 @@ import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/hos
 import type { laidOutAgain } from "./layout.ts";
 import type { Limit } from "./limit.ts";
 import { bodyLinesOf, folderLines, pageSpans, withoutEntries } from "./page-lines.ts";
+import { inFolderOrder } from "@agentic-office/service/folder";
 import { wordLook } from "@agentic-office/service/print";
 
 /** Whether the folder's body shows a table of contents: a save of a file with none opens no turn for one. */
@@ -153,7 +154,7 @@ export async function contentsPass(
       pages = { k: "failed", why: error instanceof Error ? error.message : String(error) };
     }
   const again = pages.k === "checked" && pages.wrote ? await lay(since) : null;
-  const written = [...new Set([...laid.written, ...(again?.written ?? [])])].sort();
+  const written = [...new Set([...laid.written, ...(again?.written ?? [])])].sort(inFolderOrder);
   const lost = [...laid.lost, ...(again?.lost ?? [])];
   return {
     laid: { ...laid, written, lost },

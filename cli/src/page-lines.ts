@@ -7,7 +7,7 @@ import { z } from "zod";
 import { plural } from "@agentic-office/contracts/view";
 import { readJson, writeAtomic } from "@agentic-office/host/state";
 import { keptWhole } from "@agentic-office/service/core";
-import { NOTE_WORDS, PAPERS } from "@agentic-office/service/folder";
+import { inFolderOrder, NOTE_WORDS, PAPERS } from "@agentic-office/service/folder";
 
 export interface PageText {
   readonly page: number;
@@ -210,8 +210,9 @@ export function bodyTexts(folder: string): string[] {
     : existsSync(dir)
       ? readdirSync(dir)
           .filter((f) => f.endsWith(".md"))
-          .sort()
-          .map((f) => join(dir, f))
+          .map((f) => `body/${f}`)
+          .sort(inFolderOrder)
+          .map((path) => join(folder, path))
       : [];
   return files.map((f) => readFileSync(f, "utf8"));
 }

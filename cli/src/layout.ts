@@ -8,6 +8,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { mergeLines, type Lost } from "@agentic-office/service/ao";
+import { inFolderOrder } from "@agentic-office/service/folder";
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, writeAtomic, type Paths } from "@agentic-office/host/state";
 
@@ -77,8 +78,8 @@ export async function laidOutAgain(
   await t.close();
   const dropped = stale.filter((path) => keep.has(path));
   // A file the new layout lacks is gone, not laid out anew.
-  const gone = stale.filter((path) => !keep.has(path)).sort();
-  const written = [...changed.keys(), ...merged.keys()].sort();
+  const gone = stale.filter((path) => !keep.has(path)).sort(inFolderOrder);
+  const written = [...changed.keys(), ...merged.keys()].sort(inFolderOrder);
   return { written, dropped, gone, fresh: t.base, lost };
 }
 

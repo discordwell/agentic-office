@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { FolderFile, FolderStore } from "@agentic-office/contracts/folder";
-import { folderFile } from "@agentic-office/service/folder";
+import { folderFile, inFolderOrder } from "@agentic-office/service/folder";
 import type { FileId } from "@agentic-office/types";
 import { STATE_DIR } from "./state.ts";
 
@@ -88,7 +88,7 @@ export class DiskFolderStore implements FolderStore {
   read(doc: FileId): Promise<readonly FolderFile[]> {
     this.#mine(doc);
     const out: FolderFile[] = [];
-    for (const path of filesUnder(this.#dir)) {
+    for (const path of filesUnder(this.#dir).sort(inFolderOrder)) {
       const text = this.#over?.get(path) ?? readFileSync(join(this.#dir, path), "utf8");
       const why = this.#why.has(path)
         ? (this.#why.get(path) ?? null)

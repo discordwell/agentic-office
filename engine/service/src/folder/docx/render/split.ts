@@ -133,6 +133,26 @@ export function splitOf(units: readonly Unit[], cap: Cap, layout?: Layout): Body
     : turn;
 }
 
+/** A body file's name: its section's number and slug, and which of that section's files it is, the first unnumbered. */
+const NAME = /^body\/(\d+)-([^.]*)(?:\.(\d+))?\.md$/u;
+const wide = (n: string): string => n.padStart(6, "0");
+const sorted = (path: string): string =>
+  path.replace(
+    NAME,
+    (_, nn: string, slug: string, k: string | undefined) =>
+      `body/${wide(nn)}-${slug}.${wide(k ?? "1")}.md`,
+  );
+
+/**
+ * Two folder paths in the document's order, for a sort: the body's files as splitBody numbers them, which their names
+ * as plain text do not give ("01-rota.2.md" sorts before "01-rota.md", "01-rota.10.md" before "01-rota.2.md"), and any
+ * other path by its text.
+ */
+export function inFolderOrder(a: string, b: string): number {
+  const [x, y] = [sorted(a), sorted(b)];
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
 /** The body as files: body.md when it fits the cap, else body/NN-slug.md files in order. */
 function splitBody(units: readonly Unit[], cap: Cap): BodyFile[] {
   if (fits(units, cap)) return [{ path: "body.md", units }];

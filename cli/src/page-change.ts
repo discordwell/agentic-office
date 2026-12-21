@@ -26,6 +26,7 @@ import {
   tablePages,
   type BodyLine,
 } from "./page-lines.ts";
+import { inFolderOrder } from "@agentic-office/service/folder";
 import { wordLook } from "@agentic-office/service/print";
 
 /** Each section's page and margins in twips, as one text; null for bytes that do not open. */
@@ -91,7 +92,7 @@ export async function pageChangeSplits(
     return tablePages(pageSpans(bodyLinesOf(pages), lines), numbers, lines);
   };
   try {
-    const texts = [...base].filter(([path]) => isBody(path)).sort(([a], [b]) => (a < b ? -1 : 1));
+    const texts = [...base].filter(([path]) => isBody(path)).sort(([a], [b]) => inFolderOrder(a, b));
     const had = await layout(was, bodyLinesIn(texts.map(([, t]) => t)));
     const lines = folderLines(p.folder);
     const has = had === null ? null : await layout(now, lines);

@@ -28,6 +28,7 @@ import {
   uncheckedLines,
   withCites,
 } from "@agentic-office/service/ao";
+import { inFolderOrder } from "@agentic-office/service/folder";
 import type { CallId } from "@agentic-office/types";
 import { aoHost } from "@agentic-office/host/host";
 import { contentsPass, showsContents } from "./contents.ts";
@@ -530,7 +531,7 @@ async function saved(
       ? { laid: null, line: null }
       : await pageCountPass(p, before, t.base, lay, env, limit);
   const { dropped, gone } = counted.laid ?? laid;
-  const written = [...new Set([...laid.written, ...(counted.laid?.written ?? [])])].sort();
+  const written = [...new Set([...laid.written, ...(counted.laid?.written ?? [])])].sort(inFolderOrder);
   const lost = [...laid.lost, ...(counted.laid?.lost ?? [])];
   const ending = after === before ? [] : await shortLastPage(p, t.base, env, limit);
   const turned = turnedAgain(p.folder, beside.held);
