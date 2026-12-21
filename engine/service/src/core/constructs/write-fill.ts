@@ -9,7 +9,7 @@ import { deletedRuns, newParagraphs } from "../revisions/write/index.ts";
 import { rewriteRun, type RunWork } from "../revisions/write/runs.ts";
 import { closeRevision, newRun, openRevision, wAt, type W } from "../revisions/write/xml.ts";
 import { child, children, type ControlProps, type Named, type WPara } from "../wml/index.ts";
-import { CORE_PROPS_PART, partXml } from "../opc/index.ts";
+import { partXml, propertiesPart } from "../opc/index.ts";
 import {
   attributesOf,
   childElements,
@@ -238,13 +238,14 @@ function writeBlock(
 function propertyWrite(s: ConstructState, plan: FillPlan): void {
   const item = plan.items.find((i) => i.k === "inline" && i.slot.control.props.property !== null);
   const name = item?.k === "inline" ? item.slot.control.props.property : null;
-  const read = partXml(s.host.state.doc, CORE_PROPS_PART);
+  const part = propertiesPart(s.host.state.doc, "core");
+  const read = partXml(s.host.state.doc, part);
   if (item?.k !== "inline" || name === null || read === undefined || !read.ok) return;
   const t = read.xml.tokens;
   const el = childElements(t, t.root).find((c) => localName(tagName(t, c)) === name);
   if (el === undefined) return;
   const q = tagName(t, el);
-  s.propertyEdit(CORE_PROPS_PART, {
+  s.propertyEdit(part, {
     ...elementRange(t, el),
     text: `<${q}>${escapeText(item.text)}</${q}>`,
   });

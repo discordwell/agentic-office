@@ -5,7 +5,7 @@
 // the languages taken off styles and runs likewise (marked.ts), with a note of what was taken off and what is left.
 import type { ReceiptNote } from "@agentic-office/contracts";
 import type { OpId, SetProperties } from "@agentic-office/types";
-import { FILE_PROPERTIES, fileProperties, PROPERTY_AT, type FileProperty } from "../opc/index.ts";
+import { FILE_PROPERTIES, fileProperties, propertyPart, type FileProperty } from "../opc/index.ts";
 import { found, refuse, type Context, type Found } from "../ops/targets.ts";
 import type { Relanguage } from "../styles/define.ts";
 import { slotsOf, stylesPart, type LanguageSlot, type Unmark } from "../styles/language.ts";
@@ -128,7 +128,7 @@ export function resolveProperties(
       return refuse(
         issue(
           `ops[${index}].${name}`,
-          `this file's ${PROPERTY_AT[name].part} does not read as XML`,
+          `this file's ${propertyPart(c.state.doc, name)} does not read as XML`,
           "a file saved by Word, which writes one that does",
         ),
       );

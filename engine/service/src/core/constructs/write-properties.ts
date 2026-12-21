@@ -9,8 +9,8 @@ import {
   emptyPropertyPart,
   NEW_PROPERTY_PART,
   partXml,
+  propertyPart,
   propertySplice,
-  PROPERTY_AT,
 } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { nextRunProps } from "../revisions/write/format.ts";
@@ -88,7 +88,7 @@ export function writeProperties(s: ConstructState, plan: PropertiesPlan): void {
     });
   }
   for (const p of plan.set) {
-    const part = PROPERTY_AT[p.name].part;
+    const part = propertyPart(s.host.state.doc, p.name);
     const tokens = tokensOf(s, part);
     if (tokens === null) continue;
     s.propertyEdit(part, propertySplice(tokens, p.name, p.after));

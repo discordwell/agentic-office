@@ -120,7 +120,7 @@ const slideText = (xml: string): string[] => [
 ];
 
 /** The properties deck.md shows, which the folder's own lines find. */
-const SHOWN_PROPS = /^(?:dc:title|dc:creator|dc:language)$/u;
+const SHOWN_PROPS = /^(?:[\w.-]+:)?(?:title|creator|language)$/u;
 
 function propertyHits(part: PackagePart, forms: readonly string[], folder: boolean): string[] {
   const props = (part.xml?.text ?? "").matchAll(/<([\w:]+)(?:\s[^>]*)?>([^<]+)<\/\1>/gu);
@@ -143,6 +143,8 @@ function partHits(
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) return [];
   const { charts, slides } = placesOf(opened.doc, files ?? []);
+  // What the package itself names beside the deck: the parts of its properties, whatever each is called.
+  const properties = new Set(relationshipsOf(opened.doc, null).map((r) => r.part));
   const out: string[] = [];
   for (const part of packageParts(opened.doc)) {
     const name = part.name;
@@ -166,7 +168,7 @@ function partHits(
       continue;
     }
     if (part.xml === null) continue;
-    if (name.startsWith("/docProps/")) {
+    if (properties.has(name)) {
       out.push(...propertyHits(part, forms, files !== null));
       continue;
     }

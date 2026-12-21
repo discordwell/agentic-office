@@ -6,10 +6,10 @@
 // The slide size (slide-size.ts) needs no core.xml.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { OpId, PartName, StyleOp } from "@agentic-office/types";
-import { emptyPropertyPart, partXml } from "../../opc/index.ts";
+import { emptyPropertyPart, partXml, propertiesPart } from "../../opc/index.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { readEl, RPR_ATTRS, withAttr, writeEl } from "../../deck-write/el.ts";
-import { CORE_PART as CORE, DC } from "../../pml/core-props.ts";
+import { DC } from "../../pml/core-props.ts";
 import type { DeckModel } from "../../pml/index.ts";
 import { A, kid } from "../../pml/xml.ts";
 import { elementRange, isElement, localName, namespaceOf, tagName } from "../../xml/access.ts";
@@ -108,15 +108,16 @@ export function planFile(w: LookWork, op: SetFile, index: number): RefusalReason
   const { deck } = w.state;
   if (op.size !== undefined) sizeTo(w, op.size, w.opId(index));
   if (op.title === undefined && op.author === undefined && op.language === undefined) return null;
-  const core = partXml(w.state.doc, CORE);
-  const t = core === undefined ? emptyPropertyPart(CORE) : core.ok ? core.xml.tokens : null;
+  const part = propertiesPart(w.state.doc, "core");
+  const core = partXml(w.state.doc, part);
+  const t = core === undefined ? emptyPropertyPart(part) : core.ok ? core.xml.tokens : null;
   if (t === null)
     return {
       code: "invalid_input",
       issues: [
         {
           path: `ops[${index}].file`,
-          problem: "this deck's docProps/core.xml does not read as XML",
+          problem: `this deck's ${part.slice(1)} does not read as XML`,
           expected: "a deck whose core properties read, as PowerPoint writes them",
           didYouMean: null,
         },
@@ -128,7 +129,7 @@ export function planFile(w: LookWork, op: SetFile, index: number): RefusalReason
     ["language", op.language],
   ];
   for (const [local, value] of set)
-    if (value !== undefined) w.splice(CORE, coreSplice(t, local, value));
+    if (value !== undefined) w.splice(part, coreSplice(t, local, value));
   const lang = op.language;
   if (lang !== undefined)
     for (const part of spokenParts(deck))

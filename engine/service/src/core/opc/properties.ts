@@ -1,6 +1,7 @@
 // The file's own properties Word shows in File > Info that name a work, a person or an organisation: the title,
-// author, last editor and subject are the package's core properties (docProps/core.xml), the company and manager
-// extended properties (docProps/app.xml).
+// author, last editor and subject are the package's core properties, the company and manager extended properties. Each
+// part is the one the package's relationship reaches, whatever its name (ECMA-376 Part 2): Word calls them
+// docProps/core.xml and docProps/app.xml, .NET's packaging package/services/metadata/core-properties/<id>.psmdcp.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import {
@@ -18,10 +19,11 @@ import {
   type XmlTokens,
 } from "../xml/index.ts";
 import { appendToRoot, XML_DECLARATION } from "./edits.ts";
-import { partXml } from "./package.ts";
+import { transitionalType } from "./kind.ts";
+import { packagePart, partXml, relationshipsOf } from "./package.ts";
 
-export const CORE_PROPS_PART = "/docProps/core.xml" as PartName;
-export const APP_PROPS_PART = "/docProps/app.xml" as PartName;
+const CORE_PROPS_PART = "/docProps/core.xml" as PartName;
+const APP_PROPS_PART = "/docProps/app.xml" as PartName;
 
 export const FILE_PROPERTIES = [
   "title",
@@ -37,24 +39,48 @@ const DC = "http://purl.org/dc/elements/1.1/";
 const CP = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
 const EXT = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
 
-/** Where each property is kept: its part, and its element's namespace and local name. */
-export const PROPERTY_AT: Readonly<
-  Record<FileProperty, { readonly part: PartName; readonly ns: string; readonly local: string }>
-> = {
-  title: { part: CORE_PROPS_PART, ns: DC, local: "title" },
-  subject: { part: CORE_PROPS_PART, ns: DC, local: "subject" },
-  author: { part: CORE_PROPS_PART, ns: DC, local: "creator" },
-  lastModifiedBy: { part: CORE_PROPS_PART, ns: CP, local: "lastModifiedBy" },
-  manager: { part: APP_PROPS_PART, ns: EXT, local: "Manager" },
-  company: { part: APP_PROPS_PART, ns: EXT, local: "Company" },
+type PropertyKind = "core" | "extended";
+/** Each kind's part: how the type of the relationship that reaches it ends, and the name Word gives it. */
+const PARTS: Readonly<Record<PropertyKind, { readonly rel: string; readonly usual: PartName }>> = {
+  core: { rel: "/metadata/core-properties", usual: CORE_PROPS_PART },
+  extended: { rel: "/extended-properties", usual: APP_PROPS_PART },
 };
 
-const elementOf = (t: XmlTokens, name: FileProperty): number | undefined =>
+/** The part of the file that holds these properties, or the name Word gives it when the file has none. */
+export function propertiesPart(doc: OpenDocument, kind: PropertyKind): PartName {
+  const { rel, usual } = PARTS[kind];
+  const own = relationshipsOf(doc, null).find(
+    (r) => transitionalType(r.type).endsWith(rel) && packagePart(doc, r.part ?? "") !== undefined,
+  );
+  return own?.part ?? usual;
+}
+
+/** Where each property is kept: its part, and its element's namespace (null: its part's root's) and local name. */
+const PROPERTY_AT: Readonly<
+  Record<
+    FileProperty,
+    { readonly in: PropertyKind; readonly ns: string | null; readonly local: string }
+  >
+> = {
+  title: { in: "core", ns: DC, local: "title" },
+  subject: { in: "core", ns: DC, local: "subject" },
+  author: { in: "core", ns: DC, local: "creator" },
+  lastModifiedBy: { in: "core", ns: CP, local: "lastModifiedBy" },
+  manager: { in: "extended", ns: null, local: "Manager" },
+  company: { in: "extended", ns: null, local: "Company" },
+};
+
+/** The part of the file that holds this property. */
+export const propertyPart = (doc: OpenDocument, name: FileProperty): PartName =>
+  propertiesPart(doc, PROPERTY_AT[name].in);
+
+const childNamed = (t: XmlTokens, ns: string | null, local: string): number | undefined =>
   childElements(t, t.root).find(
     (c) =>
-      namespaceOf(t, c) === PROPERTY_AT[name].ns &&
-      localName(tagName(t, c)) === PROPERTY_AT[name].local,
+      namespaceOf(t, c) === (ns ?? namespaceOf(t, t.root)) && localName(tagName(t, c)) === local,
   );
+const elementOf = (t: XmlTokens, name: FileProperty): number | undefined =>
+  childNamed(t, PROPERTY_AT[name].ns, PROPERTY_AT[name].local);
 
 /**
  * Each property's text, "" when its part has no element for it or the file has no such part (a write makes it);
@@ -63,7 +89,7 @@ const elementOf = (t: XmlTokens, name: FileProperty): number | undefined =>
 export function fileProperties(doc: OpenDocument): Partial<Record<FileProperty, string>> {
   const out: Partial<Record<FileProperty, string>> = {};
   for (const name of FILE_PROPERTIES) {
-    const read = partXml(doc, PROPERTY_AT[name].part);
+    const read = partXml(doc, propertyPart(doc, name));
     if (read === undefined) out[name] = "";
     if (read === undefined || !read.ok) continue;
     const el = elementOf(read.xml.tokens, name);
@@ -74,12 +100,10 @@ export function fileProperties(doc: OpenDocument): Partial<Record<FileProperty, 
 
 /** The page count the extended properties keep (<Pages>), as the program that last saved the file counted; null if none. */
 export function storedPages(doc: OpenDocument): number | null {
-  const read = partXml(doc, APP_PROPS_PART);
+  const read = partXml(doc, propertiesPart(doc, "extended"));
   if (read === undefined || !read.ok) return null;
   const t = read.xml.tokens;
-  const el = childElements(t, t.root).find(
-    (c) => namespaceOf(t, c) === EXT && localName(tagName(t, c)) === "Pages",
-  );
+  const el = childNamed(t, null, "Pages");
   const n = el === undefined ? NaN : Number(textContent(t, el).trim());
   return Number.isInteger(n) && n > 0 ? n : null;
 }
@@ -112,7 +136,8 @@ export function emptyPropertyPart(part: PartName): XmlTokens | null {
 
 /** The splice that gives a property `value`: its element's text replaced, or a new element last in the root. */
 export function propertySplice(t: XmlTokens, name: FileProperty, value: string): XmlSplice {
-  const { ns, local } = PROPERTY_AT[name];
+  const { local } = PROPERTY_AT[name];
+  const ns = PROPERTY_AT[name].ns ?? namespaceOf(t, t.root);
   const el = elementOf(t, name);
   if (el !== undefined) {
     const q = tagName(t, el);

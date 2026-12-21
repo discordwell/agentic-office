@@ -45,13 +45,12 @@ export {
   resolveTarget,
 } from "./part-name.ts";
 export {
-  APP_PROPS_PART,
-  CORE_PROPS_PART,
   emptyPropertyPart,
   FILE_PROPERTIES,
   fileProperties,
   NEW_PROPERTY_PART,
-  PROPERTY_AT,
+  propertiesPart,
+  propertyPart,
   propertySplice,
   storedPages,
   type FileProperty,

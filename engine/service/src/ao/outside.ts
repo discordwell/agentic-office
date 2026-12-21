@@ -37,7 +37,7 @@ const KIND: Readonly<Record<UnwritableKind, string>> = {
   container_edge: "a last paragraph",
 };
 /** Parts every save rewrites, or that hold no content of their own. */
-const PLUMBING = /(^|\/)_rels\/|\[Content_Types\]\.xml$|^\/docProps\/|\/(web)?[sS]ettings\.xml$/u;
+const PLUMBING = /(^|\/)_rels\/|\[Content_Types\]\.xml$|^\/(?:docProps|package\/services\/metadata)\/|\/(web)?[sS]ettings\.xml$/u;
 /** The most untracked items named, the rest counted. */
 const NAMED = 6;
 

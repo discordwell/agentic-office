@@ -101,7 +101,7 @@ function lastSection(side: Side): string {
 /** Parts that hold a block or a definition, a relationship or a content type, or what every save rewrites. */
 function compared(name: string, a: Side, b: Side): boolean {
   if (
-    /(^|\/)_rels\/|\[Content_Types\]\.xml$|^\/docProps\/|\/settings\.xml$|\/webSettings\.xml$/u.test(
+    /(^|\/)_rels\/|\[Content_Types\]\.xml$|^\/(?:docProps|package\/services\/metadata)\/|\/settings\.xml$|\/webSettings\.xml$/u.test(
       name,
     )
   )

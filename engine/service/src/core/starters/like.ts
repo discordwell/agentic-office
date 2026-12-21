@@ -1,22 +1,34 @@
 // A new Word file in another file's look (`ao new --like`): the other file's package with its body cut to one empty
 // paragraph and its last section's properties, which hold the page set-up and the header and footer it shows. Its
 // styles, numbering, theme, fonts, headers and footers stay byte for byte. None of its text stays: the comments go,
-// the notes but their separators go, and so do the title and subject of its properties. Its history goes with them:
-// its author's name, the name of who last saved it, its dates and its count of saves. Settings that belong to the
-// old file's work, not its look, go too: tracked changes on, and a mail merge's data source.
+// the notes but their separators go, and so do its properties, which tell of the old file: its title and other words on
+// it, the people who wrote and saved it, its dates, counts and company, and the custom ones but those its headers and
+// footers show. Settings that belong to the old file's work, not its look, go too: tracked changes on, and a mail
+// merge's data source.
 import { DEFAULT_LIMITS } from "../opc/limits.ts";
 import {
   mainDocumentPart,
   openPackage,
   packageParts,
   partXml,
+  relationshipsOf,
   replaceParts,
   savePackage,
   type PartEdit,
 } from "../opc/index.ts";
-import type { OwnList } from "@agentic-office/contracts";
+import type { OpenDocument, OwnList } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
 import { listsUsed } from "../styles/used-lists.ts";
-import { readDocument } from "../wml/index.ts";
+import { attr, namedPart, readDocument, relTypeIs } from "../wml/index.ts";
+import {
+  attribute,
+  childElements,
+  elementRange,
+  namespaceOf,
+  spliceXml,
+  textContent,
+  type XmlTokens,
+} from "../xml/index.ts";
 
 /** The last element of `body` when it is a section's properties, `<w:sectPr …>…</w:sectPr>` or `<w:sectPr …/>`. */
 function lastSection(body: string, prefix: string): string {
@@ -61,39 +73,58 @@ const SETTINGS_GONE = [
   /<(?:[\w.-]+:)?trackRevisions\b[^>]*\/>/gu,
   /<((?:[\w.-]+:)?)mailMerge\b[\s\S]*?<\/\1mailMerge>/gu,
 ];
-const PROPERTIES_EMPTIED = [
-  "dc:title",
-  "dc:subject",
-  "dc:description",
-  "cp:keywords",
-  "dc:creator",
-  "cp:lastModifiedBy",
-];
-/** The old file's history, which a new file has none of: each element goes whole, as a new file's starter has none. */
-const PROPERTIES_GONE = ["dcterms:created", "dcterms:modified", "cp:lastPrinted", "cp:revision"];
-/** `text` with each of these elements replaced by what `to` makes of its name. */
-const elements = (text: string, names: readonly string[], to: (el: string) => string): string =>
-  names.reduce(
-    (t, el) => t.replace(new RegExp(`<${el}(?:\\s[^>]*)?>[\\s\\S]*?</${el}>`, "gu"), to(el)),
-    text,
-  );
 
-/** What becomes of one part's text, by its name; null: it stays. */
-function editOf(name: string, text: string, main: string): string | null {
+/** The root's namespace of each kind of property part, by its end: a Strict file's extended and custom ones differ. */
+const PROPERTIES = /\/(?:core-properties|extended-?properties|custom-?properties)$/iu;
+
+/** The custom properties the fields of the file's headers and footers show, in lower case as Word matches them. */
+function shownProperties(doc: OpenDocument, main: PartName): ReadonlySet<string> {
+  const instructions = relationshipsOf(doc, main).flatMap((r) => {
+    const n =
+      relTypeIs(r.type, "header") || relTypeIs(r.type, "footer") ? namedPart(doc, r.part) : null;
+    if (n === null) return [];
+    const els = Array.from({ length: n.t.count }, (_, i) => i);
+    const complex = els.filter((i) => n.name[i] === "w:instrText").map((i) => textContent(n.t, i));
+    return [complex.join(""), ...els.map((i) => attr(n, i, "w", "instr") ?? "")];
+  });
+  const named = /\bDOCPROPERTY\s+(?:"([^"]+)"|([^\s"]+))/giu;
+  return new Set(
+    instructions.flatMap((s) =>
+      [...s.matchAll(named)].map((m) => (m[1] ?? m[2] ?? "").toLowerCase()),
+    ),
+  );
+}
+
+/**
+ * A property part with none of the old file's properties, but the custom ones in `shown`: Word prints an error in the
+ * place of a field whose property is gone, and the headers and footers stay.
+ */
+function propertiesGone(t: XmlTokens, shown: ReadonlySet<string>): string {
+  const gone = childElements(t, t.root).filter(
+    (el) => !shown.has((attribute(t, el, "name") ?? "").toLowerCase()),
+  );
+  return spliceXml(
+    t.source,
+    gone.map((el) => ({ ...elementRange(t, el), text: "" })),
+  );
+}
+
+/** What becomes of one part's text, a property part's by its root and any other's by its name; null: it stays. */
+function editOf(
+  name: string,
+  t: XmlTokens,
+  main: string,
+  shown: ReadonlySet<string>,
+): string | null {
   const local = name.toLowerCase();
+  const text = t.source;
   if (local === main.toLowerCase()) return emptiedBody(text);
   if (/\/comments(extended|ids|extensible)?\.xml$/u.test(local)) return emptiedRoot(text);
   if (local.endsWith("/footnotes.xml")) return separatorsOnly(text, "footnote");
   if (local.endsWith("/endnotes.xml")) return separatorsOnly(text, "endnote");
   if (local.endsWith("/settings.xml"))
     return SETTINGS_GONE.reduce((t, re) => t.replace(re, ""), text);
-  if (local === "/docprops/core.xml")
-    return elements(
-      elements(text, PROPERTIES_EMPTIED, (el) => `<${el}></${el}>`),
-      PROPERTIES_GONE,
-      () => "",
-    );
-  return null;
+  return PROPERTIES.test(namespaceOf(t, t.root)) ? propertiesGone(t, shown) : null;
 }
 
 /** The new file's bytes and the lists the other file's body used, or why the other file cannot give them. */
@@ -104,11 +135,12 @@ export function docxLike(
   if (!opened.ok) return opened.refusal.detail;
   const doc = opened.doc;
   const main = mainDocumentPart(doc);
+  const shown = shownProperties(doc, main);
   const edits: PartEdit[] = [];
   for (const part of packageParts(doc)) {
     const read = part.xml === null ? undefined : partXml(doc, part.name);
     if (read === undefined || !read.ok) continue;
-    const next = editOf(part.name, read.xml.text, main);
+    const next = editOf(part.name, read.xml.tokens, main, shown);
     if (next === null && part.name === main) return "its body could not be read";
     if (next !== null && next !== read.xml.text) edits.push({ part: part.name, text: next });
   }
