@@ -5,7 +5,7 @@
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { narrowColumns } from "../../core/regions/index.ts";
 import type { SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
-import { cellText } from "./text.ts";
+import { cellText, typed } from "./text.ts";
 
 /** A list's choices shown; past this many the rest are counted. */
 const CHOICES = 30;
@@ -156,21 +156,29 @@ function narrowLine(model: WorkbookModel, sheet: SheetModel): string[] {
 
 /**
  * Texts that would be numbers but for a no-break space, as a number pasted from a web page ends in one: a line shows
- * it as a plain space, and Excel reads no number in the text.
+ * it as a plain space, and Excel reads no number in the text. An edit typed with a plain space finds no such line, so
+ * a second line gives, for each that reads as a number without the space, the cell's line that writes that number.
  */
 function noBreakLine(sheet: SheetModel): string[] {
   const at: string[] = [];
+  const lines: string[] = [];
   for (const row of sheet.cells.rowNumbers())
     for (const c of sheet.cells.row(row)) {
       const s = c.input.kind === "text" ? c.input.s : "";
       if (!s.includes("\u00a0")) continue;
       const rest = s.replaceAll("\u00a0", "").replaceAll(",", "").trim();
-      if (rest !== "" && Number.isFinite(Number(rest)))
-        at.push(`${columnLetters(c.at.col)}${c.at.row}`);
+      if (rest === "" || !Number.isFinite(Number(rest))) continue;
+      const cell = `${columnLetters(c.at.col)}${c.at.row}`;
+      const plain = s.replaceAll("\u00a0", "").trim();
+      at.push(cell);
+      if (typed(plain).kind === "value") lines.push(`\`${cell}: ${plain}\``);
     }
   if (at.length === 0) return [];
   return [
     `# text, not numbers, for a no-break space (U+00A0) in each, which shows as a plain space: ${counted(at, 12)}`,
+    ...(lines.length === 0
+      ? []
+      : [`# the line to add for each, which makes it a number: ${counted(lines, 12)}`]),
   ];
 }
 

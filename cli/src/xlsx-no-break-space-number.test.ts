@@ -67,6 +67,16 @@ describe("a number that is text because it ends in a no-break space", () => {
     );
   });
 
+  it("is given in its sheet's facts the line that makes it a number, which a save takes as written", async () => {
+    const LINE = "`B2: 7`";
+    const { file, text } = await saved((t) => {
+      expect(t).toContain(`\n# the line to add for each, which makes it a number: ${LINE}\n`);
+      return `${t.trimEnd()}\n${LINE.slice(1, -1)}\n`;
+    });
+    expect(stored(file, ["B2", "D2", "D4"])).toEqual([7, 21, 31]);
+    expect(text).not.toContain("Not written");
+  });
+
   it("gives its formulas their values once the number is typed over it", async () => {
     const { file, text } = await saved((t) => t.replace(`'7${NBSP}`, "7"));
     expect(stored(file, ["D2", "D3", "D4"])).toEqual([21, 10, 31]);
