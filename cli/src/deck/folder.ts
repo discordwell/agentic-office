@@ -19,6 +19,7 @@ import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { isScratch } from "../working.ts";
 import { deckGuide } from "./guide.ts";
+import type { UsualBack } from "./usual-colours.ts";
 
 export interface SlideBase {
   readonly anchor: string;
@@ -51,6 +52,11 @@ export interface DeckBase {
    * in a folder an older ao laid out.
    */
   readonly comes: Readonly<Record<string, readonly string[]>> | null;
+  /**
+   * What a line that names no colours asks of a piece whose line names some, by anchor (usual-colours.ts); a piece
+   * with none here asks nothing.
+   */
+  readonly usualBacks: Readonly<Record<string, UsualBack>>;
   readonly files: Readonly<Record<string, string>>;
 }
 
@@ -73,6 +79,12 @@ const BaseSchema = z.strictObject({
   layouts: z.record(z.string(), z.array(z.string())),
   footers: z.nullable(z.record(z.string(), z.array(z.string()))).default(null),
   comes: z.nullable(z.record(z.string(), z.array(z.string()))).default(null),
+  usualBacks: z
+    .record(
+      z.string(),
+      z.strictObject({ color: z.nullable(z.string()), usual: z.boolean(), fill: z.nullable(z.string()) }),
+    )
+    .default({}),
   files: z.record(z.string(), z.string()),
 });
 
@@ -131,6 +143,7 @@ export interface LaidWith {
   /** deck.md's lines of the whole deck's text after its properties, read only (departs.ts). */
   readonly deckLines: readonly string[];
   readonly bands: ReadonlyMap<string, string>;
+  readonly usualBacks: ReadonlyMap<string, UsualBack>;
 }
 
 /** deck.md with `lines` after its properties' block, whose last line is the footer's. */
@@ -177,8 +190,9 @@ export function layoutOf(version: string, x: FolderDeck, laid: LaidWith): Layout
   const texts = Object.fromEntries([...files].map(([path, f]) => [path, f.text]));
   const charts = new Map<string, string>();
   for (const s of x.slides) chartsOf(s.pieces, charts);
+  const usualBacks = Object.fromEntries(laid.usualBacks);
   return {
-    base: { version, slides, pieces, names, bullets, layouts, footers, comes, files: texts },
+    base: { version, slides, pieces, names, bullets, layouts, footers, comes, usualBacks, files: texts },
     files,
     charts,
     bands: laid.bands,

@@ -29,6 +29,8 @@ import { elsewhere, homesOf } from "./elsewhere.ts";
 export interface FolderDiff {
   readonly changes: readonly Change[];
   readonly problems: readonly Problem[];
+  /** The lines that leave out colours their pieces keep: no fault (change.ts `stays`). */
+  readonly stays: readonly Problem[];
   /** Slides the folder deletes, by anchor: no other op names them. */
   readonly deleted: ReadonlySet<string>;
   /** Each new slide's file, in the deck's order. */
@@ -98,6 +100,11 @@ function hides(now: readonly Now[], wasOf: WasOf): Change[] {
     ];
   });
 }
+
+const sorted = (problems: readonly Problem[]): Pick<FolderDiff, "problems" | "stays"> => ({
+  problems: problems.filter((q) => q.stays !== true),
+  stays: problems.filter((q) => q.stays === true),
+});
 
 /** `refused`: why each file refused whole is (heads.ts). */
 export function folderDiff(
@@ -206,6 +213,7 @@ export function folderDiff(
       footers: base.footers,
       held,
       usual: usual === undefined ? null : `words ${usual}`,
+      usualBacks: base.usualBacks,
       behind: behindOf(deckMd),
       footer: footerNow,
     };
@@ -337,7 +345,7 @@ export function folderDiff(
   if (split !== null) {
     problems.push(split);
     const still = changes.filter((c) => c.tool !== "deck.slides" || typeof c.op.move !== "string");
-    return { changes: still, problems, deleted, added: [...added.keys()] };
+    return { changes: still, ...sorted(problems), deleted, added: [...added.keys()] };
   }
   const baseNames = base.slides.flatMap((s) => (s.section === null ? [] : [s.section]));
   // A moved slide whose head names the section beside where it lands goes into that section with its move.
@@ -347,5 +355,5 @@ export function folderDiff(
     return s === undefined || c.tool !== "deck.slides" ? c : { ...c, op: { ...c.op, section: s } };
   });
   landed.push(...sectionOps(baseNames, placed));
-  return { changes: landed, problems, deleted, added: [...added.keys()] };
+  return { changes: landed, ...sorted(problems), deleted, added: [...added.keys()] };
 }

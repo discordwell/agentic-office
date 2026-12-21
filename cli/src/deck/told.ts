@@ -78,6 +78,7 @@ export function told(
     name: p.name,
     sent,
     problems: diff.problems,
+    stays: diff.stays,
     flags: once.flags,
     slides: layout.base.slides.length,
     touched: x.touched.size,

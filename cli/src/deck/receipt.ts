@@ -62,6 +62,8 @@ export interface ReceiptOf {
   /** Its written lines are those the file read back holds; its refused ones every line it does not. */
   readonly sent: Sent;
   readonly problems: readonly Problem[];
+  /** Lines that leave out their colours and ask no others (diff-colours.ts), each with the colours. */
+  readonly stays: readonly Problem[];
   readonly flags: readonly SlideSaid[];
   readonly slides: number;
   readonly touched: number;
@@ -158,6 +160,12 @@ export function deckReceipt(x: ReceiptOf): string {
     ...(already.length === 0
       ? []
       : ["Nothing to change, each line now as the file gives it:", ...already]),
+    ...(x.stays.length === 0
+      ? []
+      : [
+          "Colours these lines leave out stay as they are; for others write `words X on Y` on the line:",
+          ...x.stays.map((q) => `- ${where(q.at)}: ${q.why}`),
+        ]),
     ...(refused.length === 0
       ? []
       : [

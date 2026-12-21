@@ -1,11 +1,12 @@
 // A piece's own colours, as PowerPoint's font colour and shape fill set them: a text piece's `words 1F4E79 on FFFFFF`
 // sets the colour of all its words and a fill of its own behind them, and a shape with no words its `fill 1F4E79`;
-// each colour six hex digits or a theme colour such as accent1. A line without the words fact has the usual colours
-// deck.md names, so deleting it asks for them: the usual words' colour, and the piece's own fill taken off, or set to
-// the usual one where the usual colours stand on a piece's own fill. A theme change leaves a typed-in colour as it is:
-// only this line sets one.
+// each colour six hex digits or a theme colour such as accent1. A line that lost its words fact and nothing else asks
+// for the usual colours deck.md names in place of the piece's own, and nothing of a piece that has none
+// (usual-colours.ts); a line typed again without it changes no colours. A theme change leaves a typed-in colour as it
+// is: only this line sets one.
 import type { PieceNode } from "@agentic-office/service/ao/deck";
-import { change, q, type At, type Change, type Problem } from "./change.ts";
+import { change, q, sameBox, type At, type Change, type Problem } from "./change.ts";
+import type { UsualBack } from "./usual-colours.ts";
 
 /** `words 1F4E79 on FFFFFF`, or two colours before `on`; not `words drawn at …` nor `words over …`. */
 export const WORDS_ON: RegExp = /^words ([^\s,]+(?:, [^\s,]+)*) on (.+)$/u;
@@ -54,52 +55,68 @@ function inkAsked(ink: string, on: string): Asked {
   };
 }
 
-/** deck.md's usual colours, `words X on Y`, and what is behind a piece with no fill of its own: null where Y is a fill. */
-interface Usual {
-  readonly words: string | null;
-  readonly behind: string | null;
-}
-
-/** The line's `words X on Y` was deleted: it asks for the usual colours. */
-const deleted = (base: PieceNode, now: PieceNode): boolean =>
+/** The line names no `words X on Y`, where it did. */
+export const coloursGone = (base: PieceNode, now: PieceNode): boolean =>
   factOf(now, WORDS_ON) === null && factOf(base, WORDS_ON) !== null;
 
 /**
- * What a text piece's changed `words X on Y` asks: the first word after `on` is the fill, the rest what was read. A
- * deleted one asks for the usual colours: what is behind the usual words is no fill of the piece's own, so it is
- * taken off.
+ * The line lost its `words X on Y` alone: its box, its other facts and the words on it are as ao wrote them. A line
+ * typed again leaves out what ao shows of its fit too, or has other words, in place of the lines under it even.
  */
-function wordsAsked(now: PieceNode, base: PieceNode, usual: Usual): Asked[] {
-  const back = deleted(base, now);
-  const usualWords = usual.words === null ? null : WORDS_ON.exec(usual.words);
-  const words = back ? usualWords : factOf(now, WORDS_ON);
-  const was = factOf(base, WORDS_ON) ?? usualWords;
+const onlyColoursGone = (base: PieceNode, now: PieceNode): boolean =>
+  coloursGone(base, now) &&
+  (base.box === null || now.box === null ? base.box === now.box : sameBox(base.box, now.box)) &&
+  now.text === base.text &&
+  !now.paras.some((x) => x.line === now.line) &&
+  base.facts.filter((f) => !WORDS_ON.test(f)).join(" · ") === now.facts.join(" · ");
+
+/**
+ * What a text piece's changed `words X on Y` asks: the first word after `on` is the fill, the rest what was read.
+ * `usual`: deck.md's, which a line that names none shows.
+ */
+function wordsAsked(now: PieceNode, base: PieceNode, usual: string | null): Asked[] {
+  const words = factOf(now, WORDS_ON);
+  const was = factOf(base, WORDS_ON) ?? (usual === null ? null : WORDS_ON.exec(usual));
   if (words === null || was === null || words[0] === was[0]) return [];
   const [ink, on] = [words[1] ?? "", (words[2] ?? "").split(" ")[0] ?? ""];
-  const fill: Asked =
-    back && usual.behind !== null ? { key: "fill", colour: null } : asked("fill", on);
   return [
     ...(ink === was[1] ? [] : [inkAsked(ink, on)]),
-    ...(on === (was[2] ?? "").split(" ")[0] ? [] : [fill]),
+    ...(on === (was[2] ?? "").split(" ")[0] ? [] : [asked("fill", on)]),
   ];
 }
 
+/** What a line whose colours were deleted asks (usual-colours.ts); a fill of `none` is taken off. */
+const backAsked = (back: UsualBack | undefined): Asked[] =>
+  back === undefined
+    ? []
+    : [
+        ...(back.color === null ? [] : [{ key: "color", colour: back.color } as const]),
+        ...(back.fill === null
+          ? []
+          : [{ key: "fill", colour: back.fill === "none" ? null : back.fill } as const]),
+      ];
+
 /** The receipt's words for one part written: `words set to …`, `filled with …`, or the fill taken off. */
-function said(key: string, colour: string | null, usual: boolean): string {
+function said(key: string, colour: string | null, back: UsualBack | undefined): string {
   if (colour === null) return "its fill taken off";
-  const the = usual ? "the usual " : "";
-  return key === "fill" ? `filled with ${the}${colour}` : `words set to ${the}${colour}`;
+  if (key === "fill") return `filled with ${back === undefined ? "" : "the usual "}${colour}`;
+  return `words set to ${back?.usual === true ? "the usual " : ""}${colour}`;
 }
 
 /**
  * The colour change of one piece's line, as one op: its words' colour, its fill, or both. `usual`: deck.md's
- * `words X on Y`, for a text piece whose line names none. A part that names no colour is named, not written; so is a
- * line with two `words X on Y`, which names no one colour.
+ * `words X on Y`, for a text piece whose line names none; `back`: what this piece's line asks once it alone is gone. A
+ * part that names no colour is named, not written; so is a line with two `words X on Y`, which names no one colour.
  */
 export function colourChanges(
   at: At,
   t: Target,
-  sides: { readonly base: PieceNode; readonly now: PieceNode; readonly usual: Usual },
+  sides: {
+    readonly base: PieceNode;
+    readonly now: PieceNode;
+    readonly usual: string | null;
+    readonly back: UsualBack | undefined;
+  },
   problems: Problem[],
 ): Change[] {
   const { base, now } = sides;
@@ -109,27 +126,42 @@ export function colourChanges(
   }
   const fill = factOf(now, FILL)?.[1];
   const had = factOf(base, FILL)?.[1];
+  const back = onlyColoursGone(base, now) ? sides.back : undefined;
   const parts: Asked[] = [
     ...(fill !== undefined && fill !== had ? [asked("fill", fill)] : []),
     ...wordsAsked(now, base, sides.usual),
+    ...backAsked(back),
   ];
   const set: Record<string, string | null> = {};
   for (const a of parts)
     if ("why" in a) problems.push({ at, why: a.why });
     else set[a.key] = a.colour;
+  if (back === undefined && sides.back !== undefined && coloursGone(base, now))
+    problems.push(coloursStay(at, t.anchor, base));
   const keys = Object.keys(set);
   if (keys.length === 0) return [];
-  const usual = deleted(base, now);
-  const what = `{${t.anchor}} ${keys.map((k) => said(k, set[k] ?? null, usual)).join(", ")}`;
+  const usualInk = sides.usual === null ? "" : (WORDS_ON.exec(sides.usual)?.[1] ?? "");
+  const why =
+    back === undefined || back.usual || back.color === null
+      ? ""
+      : ` (the usual ${usualInk} would not read there)`;
+  const what = `{${t.anchor}} ${keys.map((k) => said(k, set[k] ?? null, back)).join(", ")}${why}`;
   const op = {
     set,
     targets: [{ anchor: t.anchor, expect: t.expect }],
     departure: true,
     // The usual colours written as deck.md says them, so the line that names none reads back so.
-    ...(usual ? { asSaid: true } : {}),
+    ...(back === undefined ? {} : { asSaid: true }),
   };
   return [change(at, what, "deck.style", op, [t.anchor], t.slide)];
 }
 
 /** Why a line with two `words X on Y` is not written. */
 export const TWO_WORDS = "two `words … on …` on one line: keep one";
+
+/** A line that names no colours and changes none, with the colours its piece keeps: no fault. */
+export const coloursStay = (at: At, a: string, base: PieceNode): Problem => ({
+  at,
+  why: `{${a}} ${factOf(base, WORDS_ON)?.[0] ?? ""}`,
+  stays: true,
+});

@@ -37,6 +37,7 @@ import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
 import { jpegMeans } from "./jpeg.ts";
 import { langsOf, languagesLine } from "./languages.ts";
 import { NO_TITLE, titleless } from "./titleless.ts";
+import { usualBack, usualLine, usualOf, type UsualBack } from "./usual-colours.ts";
 
 /** The ⚑ kinds of words past their box. */
 const OVERFLOWS: ReadonlySet<string> = new Set(["overflows", "may_overflow"]);
@@ -194,24 +195,18 @@ export interface Departed {
   readonly bands: ReadonlyMap<string, string>;
   /** How far past its box each piece's words run onto nothing with no ⚑, by its anchor: ao open keeps it. */
   readonly quiet: ReadonlyMap<string, number>;
+  /** What a line that names no colours asks of a piece whose line names some, by its anchor (usual-colours.ts). */
+  readonly usualBacks: ReadonlyMap<string, UsualBack>;
 }
 
-/** What deck.md's line of the usual colours adds where the pieces that have them are filled with what is behind. */
-export const OWN_FILL = ", its own fill";
-
-/**
- * The words' colours most text pieces have, which only the other pieces' lines name; `own`: most of those pieces
- * have what the words are on as a fill of their own, so a new piece gets it only by a fill too.
- */
-function usualColors(colors: ReadonlyMap<PieceModel, WordsOn>): { fact: string; own: boolean } | null {
-  const counts = new Map<string, { all: number; own: number }>();
-  for (const { fact, own } of colors.values()) {
-    const n = counts.get(fact) ?? { all: 0, own: 0 };
-    counts.set(fact, { all: n.all + 1, own: n.own + (own ? 1 : 0) });
-  }
-  const [fact, n] = [...counts].sort((a, b) => b[1].all - a[1].all)[0] ?? [];
-  return fact === undefined || n === undefined ? null : { fact, own: n.own * 2 > n.all };
-}
+/** The projection alone, of a file whose model does not read. */
+const bare = (x: DeckProjection): Departed => ({
+  x,
+  deckLines: [],
+  bands: new Map(),
+  quiet: new Map(),
+  usualBacks: new Map(),
+});
 
 interface LineCtx {
   readonly xml: Xml;
@@ -259,9 +254,9 @@ export function withDepartures(
   was: Before | null = null,
 ): Departed {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
-  if (!opened.ok) return { x, deckLines: [], bands: new Map(), quiet: new Map() };
+  if (!opened.ok) return bare(x);
   const deck = readDeck(opened.doc);
-  if (!deck.ok) return { x, deckLines: [], bands: new Map(), quiet: new Map() };
+  if (!deck.ok) return bare(x);
   const texts = new Map(
     packageParts(opened.doc).map((part) => [part.name as string, part.xml?.text ?? ""] as const),
   );
@@ -291,8 +286,8 @@ export function withDepartures(
       sf === null ? [] : [...colorFacts(behind, sf, colorsOf(deck.model, i))],
     ),
   );
-  const most = usualColors(colors);
-  const usual = most?.fact ?? null;
+  const most = usualOf(colors);
+  const usual = most?.colours.fact ?? null;
   const views = new Map(pairs.map(([v, m]) => [m, v] as const));
   const lone =
     was === null
@@ -307,6 +302,7 @@ export function withDepartures(
     runs: new Map(x.slides.flatMap((_, i) => [...runFacts(deck.model, i)])),
   };
   const facts = new Map<PieceView, string[]>();
+  const usualBacks = new Map<string, UsualBack>();
   const styles = new Map<PieceView, string>();
   const titles = new Map<PieceView, string>();
   const looks = new Map<PieceView, ChartLook>();
@@ -318,6 +314,12 @@ export function withDepartures(
     if (style !== null) styles.set(v, style);
     const more = lineFacts(c, v, m, ctx);
     if (more.length > 0) facts.set(v, more);
+    const words = colors.get(m);
+    const back =
+      most === null || ctx === null || words === undefined || words.fact === usual
+        ? null
+        : usualBack(most, words, ctx);
+    if (back !== null) usualBacks.set(v.anchor, back);
   }
   const loneBy = new Map(
     pairs.flatMap(([v, m]) => (lone.has(m) ? [[v, lone.get(m)] as const] : [])),
@@ -360,11 +362,7 @@ export function withDepartures(
   };
   const deckLines = [
     languagesLine(deck.model, xml),
-    ...(usual === null
-      ? []
-      : [
-          `A text piece's ${usual.replace(/^words /u, "words are ")}${most?.own === true ? OWN_FILL : ""}, unless its line names other colours.`,
-        ]),
+    ...(most === null ? [] : [usualLine(most)]),
   ];
   const bands = new Map(
     fits.flatMap((sf, i) => {
@@ -394,7 +392,7 @@ export function withDepartures(
     ),
   );
   const lines = x.lines.map((l) => ({ ...l, flags: l.flags + (more.get(l.anchor) ?? 0) }));
-  return { x: { ...x, slides, lines }, deckLines, bands, quiet: oversOf(still) };
+  return { x: { ...x, slides, lines }, deckLines, bands, quiet: oversOf(still), usualBacks };
 }
 
 /** An image part, a PNG or a JPEG, read once a deck for its mean colours: a master's picture is behind every slide. */

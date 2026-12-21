@@ -8,13 +8,14 @@ import { headTitle } from "./chart-head.ts";
 import { chartChanges } from "./diff-chart.ts";
 import { cellColourChanges, movesOf } from "./diff-cells.ts";
 import { chartLookChanges } from "./diff-chart-look.ts";
-import { colourChanges } from "./diff-colours.ts";
+import { colourChanges, coloursGone, coloursStay } from "./diff-colours.ts";
 import { boxChanges, type ParaBase } from "./diff-paras.ts";
 import { rowAdds } from "./diff-row.ts";
 import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableWidths } from "./diff-table-box.ts";
 import { withEmphasis } from "./emphasis.ts";
 import { putBacks, putsBack } from "./put-back.ts";
+import type { UsualBack } from "./usual-colours.ts";
 
 export interface PieceCtx {
   readonly file: string;
@@ -31,6 +32,8 @@ export interface PieceCtx {
   readonly cellsNow: ReadonlyMap<string, string>;
   /** deck.md's usual colours of a text piece, `words X on Y`, which a line that names none has. */
   readonly usual: string | null;
+  /** What a line that names no colours asks of a piece whose line names some, by its anchor (usual-colours.ts). */
+  readonly usualBacks: Readonly<Record<string, UsualBack>>;
   /** What deck.md says is behind a text piece with no fill of its own, which a new line's fill is told from. */
   readonly behind: string | null;
 }
@@ -207,7 +210,7 @@ function factChanges(
   problems.push(...unwrittenFacts(a, at, base, now));
   return [
     ...sizeChange(c, a, at, base, now, problems),
-    ...colourChanges(at, target, { base, now, usual: { words: c.usual, behind: c.behind } }, problems),
+    ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a] }, problems),
     ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),
   ];
 }
@@ -353,7 +356,8 @@ export function pieceChanges(
     whole: false,
     notes: false,
   };
-  return [
+  const from = problems.length;
+  const changes = [
     ...ownWords(c, a, at, base, now, held, problems),
     ...(base.box !== null && now.box !== null
       ? boxMove(
@@ -382,6 +386,9 @@ export function pieceChanges(
     ),
     ...charts(c, a, base, now, problems),
   ];
+  if (changes.length === 0 && problems.length === from && coloursGone(base, now))
+    problems.push(coloursStay(at, a, base));
+  return changes;
 }
 
 /** A chart's words and data, then its look: two ops, which the save sends in calls of their own. */
