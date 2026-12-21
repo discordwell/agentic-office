@@ -19,7 +19,11 @@ function cannotMake(file: string, like: string | null): string | null {
   if (isBook(file))
     return "ao: --like takes a Word file's look; a new workbook starts with one empty sheet";
   if (!existsSync(like)) return `ao: no file ${like}`;
-  return isWord(like) ? null : `ao: --like takes a Word file (.docx), and ${like} is not one`;
+  if (isWord(like)) return null;
+  // A PDF holds no Word page set-up to copy; its size, which its folder names, goes on the new file's last line.
+  if (/\.pdf$/iu.test(like))
+    return `ao: --like takes a Word file (.docx), and ${like} is a PDF. Make the file with ao new "${file}"; then the last line of its body.md takes the PDF's page size, which ao open "${like}" names, and margins, as [A4 portrait · margins 72 pt] ⟦end of the document⟧, and ao save sets them.`;
+  return `ao: --like takes a Word file (.docx), and ${like} is not one`;
 }
 
 export async function aoNew(file: string, like: string | null, asked: Asked): Promise<Said> {

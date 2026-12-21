@@ -5,7 +5,10 @@ import type { PdfProjection } from "@agentic-office/contracts";
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 const LOOSE: ReadonlySet<string> = new Set(["shape", "ink", "stamp"]);
 
-/** The file's facts that decide what a save may write: its pages, its form, its signatures, how a save writes. */
+/**
+ * The file's facts that decide what a save may write: its pages and their sizes, its form, its signatures, how a save
+ * writes.
+ */
 function factLines(x: PdfProjection): string[] {
   const f = x.facts;
   const form =
@@ -32,6 +35,7 @@ function factLines(x: PdfProjection): string[] {
         : "A save adds one revision at the end of the file and keeps every byte before it.";
   return [
     `${f.doc}: ${plural(f.pageCount, "page")}, ${form}, ${notes}.`,
+    `Page size${f.sizes.includes(";") ? "s" : ""}: ${f.sizes}.`,
     `Also in the file: ${f.also.join("; ")}.`,
     ...signed,
     write,

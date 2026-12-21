@@ -166,9 +166,9 @@ const SIZES: readonly { readonly name: string; readonly w: number; readonly h: n
   { name: "A5", w: 419.53, h: 595.28 },
 ];
 
-const inches = (pt: number): string => String(Math.round((pt / 72) * 100) / 100);
+const tenths = (pt: number): string => String(Math.round(pt * 10) / 10);
 
-/** "Letter portrait", "A4 landscape", or "8.5 × 14 in", from the displayed crop box. */
+/** "Letter portrait", "A4 landscape", or "500 × 700 pt", from the displayed crop box. */
 export function sizeName(page: Pick<PageNode, "boxes" | "rotate" | "userUnit">): string {
   const { w, h } = displaySize(page);
   const [sw, sh] = [w * page.userUnit, h * page.userUnit];
@@ -176,7 +176,7 @@ export function sizeName(page: Pick<PageNode, "boxes" | "rotate" | "userUnit">):
   const short = Math.min(sw, sh);
   const named = SIZES.find((s) => Math.abs(s.w - short) <= 2 && Math.abs(s.h - long) <= 2);
   if (named !== undefined) return `${named.name} ${sw > sh ? "landscape" : "portrait"}`;
-  return `${inches(sw)} × ${inches(sh)} in`;
+  return `${tenths(sw)} × ${tenths(sh)} pt`;
 }
 
 /** The content streams a page draws, in order. */
