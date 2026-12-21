@@ -38,10 +38,16 @@ interface Waits {
   readonly pid: number;
   readonly answer: Promise<string>;
 }
-const byShell = (file: string): Waits => {
-  const s = runningShell(["save", file], LONG);
+const byShell = (file: string, env: Record<string, string> = LONG): Waits => {
+  const s = runningShell(["save", file], env);
   return { pid: s.pid, answer: s.ended.then((e) => e.text) };
 };
+/** A shell command that stops itself the moment it counts as waiting, before its next step. */
+const stopsAsItWaits = (file: string): Waits =>
+  byShell(file, {
+    ...LONG,
+    NODE_OPTIONS: `--import=${join(import.meta.dirname, "testing/stop-as-it-waits.ts")}`,
+  });
 async function byServer(file: string): Promise<Waits> {
   const s = await runningServer(LONG);
   return { pid: s.pid, answer: s.call("save", { path: file }) };
@@ -62,6 +68,10 @@ function waitedOn(file: string): boolean {
     return false;
   }
 }
+
+/** Whether the save's own process runs: it has noted its number in the record. */
+const runs = (file: string): boolean =>
+  /"pid":\d+/u.test(readFileSync(join(recordOf(file), "run.json"), "utf8"));
 
 /** The text sheet "Cores" holds in column F of a row of the saved file, or null. */
 function noted(file: string, row: number): string | null {
@@ -99,6 +109,7 @@ describe("a later save writes its own edits while a command that waited on an ea
     ["the shell that started it", byShell, true],
     ["the server that started it", byServer, true],
     ["another shell", byShell, false],
+    ["another shell, stopped as it begins to wait", stopsAsItWaits, false],
   ] as const) {
     it(
       who,
@@ -106,7 +117,7 @@ describe("a later save writes its own edits while a command that waited on an ea
         const file = await edited();
         if (!starts) await leftGoing(file);
         const stopped = await waits(file);
-        await until(() => waitedOn(file));
+        await until(() => waitedOn(file) && runs(file));
         process.kill(stopped.pid, "SIGSTOP");
         await until(() => existsSync(join(recordOf(file), "answer.json")));
 
@@ -125,7 +136,7 @@ describe("a later save writes its own edits while a command that waited on an ea
 
         process.kill(stopped.pid, "SIGCONT");
         const answer = await stopped.answer;
-        expect(inserts(answer)).toBe(1);
+        expect(inserts(answer), answer).toBe(1);
         expect(answer).not.toMatch(/was ended|ended while this call waited/u);
         expect(rowOf(file, "R6")).toBe(8);
         expect(hiddenBeside(file)).toEqual([]);

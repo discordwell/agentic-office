@@ -99,7 +99,7 @@ export function runningShell(
   child.stdout.on("data", (d: Buffer) => (text += d.toString()));
   child.stderr.on("data", (d: Buffer) => (text += d.toString()));
   const ended = new Promise<Shell>((done) =>
-    child.on("exit", (exit) => {
+    child.on("close", (exit) => {
       shells.delete(child);
       done({ exit, text, ms: performance.now() - start });
     }),

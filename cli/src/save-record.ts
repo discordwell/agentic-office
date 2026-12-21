@@ -25,6 +25,7 @@ import {
   closeSync,
   constants,
   existsSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -170,13 +171,6 @@ export interface Waited {
   readonly waiting: number | null;
 }
 
-/** The record at `dir`, waited on from now; null where there is none. */
-export function waitedOn(dir: string): Waited | null {
-  if (!existsSync(dir)) return null;
-  const waiting = holding(dir, WAITING);
-  return { dir, run: recorded(join(dir, RUN), RunSchema), waiting };
-}
-
 /** A new record, waited on by the command that makes it: the read end of `live`, for the save's process, and its log. */
 export interface Begun extends Waited {
   readonly run: Run;
@@ -232,6 +226,32 @@ function inRecord<T>(w: Waited, read: (at: string) => T): T | null {
   for (const at of w.run === null ? [w.dir] : [w.dir, asideOf(w)]) {
     const found = read(at);
     if (isIt(at, w)) return found;
+  }
+  return null;
+}
+
+/** Whether the read end `w` holds is that of the record at `at`; true too of a stale record that has no FIFO. */
+function holdsAt(w: Waited, at: string): boolean {
+  if (w.waiting === null) return true;
+  try {
+    const [mine, its] = [fstatSync(w.waiting), statSync(fifoOf(at, WAITING))];
+    return mine.ino === its.ino && mine.dev === its.dev;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The record at `dir`, waited on from now; null where there is none. A command can stand stopped between any two of
+ * these steps while the record is set aside and another save's takes its place, so it counts as waiting only on the
+ * record it read, and looks again where that one went before it held it.
+ */
+export function waitedOn(dir: string): Waited | null {
+  while (existsSync(dir)) {
+    const run = recorded(join(dir, RUN), RunSchema);
+    const w: Waited = { dir, run, waiting: holding(dir, WAITING) };
+    if (inRecord(w, (at) => holdsAt(w, at)) === true) return w;
+    leave(w);
   }
   return null;
 }
