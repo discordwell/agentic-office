@@ -25,6 +25,41 @@ export function telling(texts: Iterable<string>, kept: ReadonlySet<string>): str
   return [...out];
 }
 
+/**
+ * A part's words as a leftover is looked for in them: values, each a cell's or a chart point's whole text, which hold
+ * a leftover only as all of it, since a kept cell's own words may hold a deleted one's; and free text, a formula's,
+ * a note's, a name's or a property's, which holds one anywhere in it.
+ */
+interface PartWords {
+  readonly name: string;
+  readonly values: ReadonlySet<string>;
+  readonly free: string;
+}
+
+const contents = (xml: string, tag: RegExp): string[] =>
+  [...xml.matchAll(tag)].map((m) => m[1] ?? "");
+const T = /<t(?:\s[^>]*)?>([^<]*)<\/t>/gu;
+
+function wordsOf(name: string, xml: string): PartWords {
+  if (name === "/xl/sharedStrings.xml") {
+    const items = contents(xml, /<si>(.*?)<\/si>/gsu).map((si) => contents(si, T).join(""));
+    return { name, values: new Set(items), free: "" };
+  }
+  if (/^\/xl\/worksheets\/[^/]+\.xml$/u.test(name)) {
+    const values = [...contents(xml, T), ...contents(xml, /<v>([^<]*)<\/v>/gu)];
+    const formulas = contents(xml, /<f(?:\s[^>]*)?>([^<]*)<\/f>/gu);
+    return { name, values: new Set(values), free: formulas.join("\n") };
+  }
+  if (/^\/xl\/charts\/[^/]+\.xml$/u.test(name)) {
+    const v = /<c:v>([^<]*)<\/c:v>/gu;
+    return { name, values: new Set(contents(xml, v)), free: xml.replace(v, "") };
+  }
+  return { name, values: new Set(), free: xml };
+}
+
+const holds = (p: PartWords, t: string): boolean =>
+  [escapeText(t), t].some((w) => p.values.has(w) || p.free.includes(w));
+
 /** Each of `texts` a part of the saved package `file` but those of `own` holds, as `"text" in part`. */
 function heldIn(file: string, texts: readonly string[], own: ReadonlySet<string>): string[] {
   if (texts.length === 0) return [];
@@ -36,10 +71,10 @@ function heldIn(file: string, texts: readonly string[], own: ReadonlySet<string>
   const parts = packageParts(o.doc).flatMap((p) => {
     if (own.has(p.name)) return [];
     const x = partXml(o.doc, p.name);
-    return x?.ok === true ? [{ name: p.name, text: x.xml.text }] : [];
+    return x?.ok === true ? [wordsOf(p.name, x.xml.text)] : [];
   });
   return texts.flatMap((t) => {
-    const at = parts.find((p) => p.text.includes(escapeText(t)) || p.text.includes(t));
+    const at = parts.find((p) => holds(p, t));
     return at === undefined ? [] : [`"${t}" in ${at.name}`];
   });
 }
