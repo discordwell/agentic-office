@@ -129,6 +129,16 @@ export interface FontSwap {
   readonly sameWidths: boolean;
 }
 
+/** What the receipt says of a form: its values and boxes in the file, and its fields that give the file no words. */
+export interface FormSaid {
+  readonly values: number;
+  readonly boxes: number;
+  /** The names of fields with no value, as the page or the field names them. */
+  readonly empty: readonly string[];
+  /** Values the page does not show, or shows on a scan: each field's name and value. */
+  readonly unplaced: readonly { readonly name: string; readonly value: string; readonly page: number }[];
+}
+
 /** What the reading found that the Word file does not carry as the PDF has it, by page from 1. */
 export interface NotCarried {
   /** Pages that are pictures of a page: no words to read. */
@@ -142,6 +152,8 @@ export interface NotCarried {
   /** The pages that print their number, and the words of the first such line ("Page 1 of 2"; null for a bare one). */
   readonly numbered: readonly number[];
   readonly numberedAs: string | null;
+  /** A form's values, words of the Word file, and its fields that give none; null for a PDF with no form. */
+  readonly form: FormSaid | null;
   /** Pages with nothing on them, which the Word file has no page for. */
   readonly blank: readonly number[];
   /** Pages that are scans with a text layer under them, whose words are the layer's. */

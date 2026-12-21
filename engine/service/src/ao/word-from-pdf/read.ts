@@ -80,7 +80,7 @@ function inlineMarker(line: TextLine): Marker | null {
 
 /** A page's units in reading order, without the lines of its running heads and feet; a scanned page has none. */
 export function pageUnits(page: PageModel, n: number, running: ReadonlySet<TextLine>): Unit[] {
-  const blocks = page.blocks.filter((b) => b.kind !== "form_area");
+  const blocks = page.blocks;
   const lineOf = (i: number): TextLine | undefined => {
     const line = page.lines[i];
     return line === undefined || running.has(line) ? undefined : line;

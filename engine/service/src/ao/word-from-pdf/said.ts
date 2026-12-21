@@ -2,7 +2,7 @@
 // does not carry as the PDF has it, by page, so nothing is missing without a word.
 import { setupWords } from "./folder.ts";
 import type { Section } from "./sections.ts";
-import type { FontSwap, NotCarried, UnseenText, WordBlock } from "./types.ts";
+import type { FontSwap, FormSaid, NotCarried, UnseenText, WordBlock } from "./types.ts";
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n === 0 ? "no" : n} ${n === 1 ? one : many}`;
@@ -93,6 +93,22 @@ function runningSaid(not: NotCarried): string[] {
   ];
 }
 
+/** A form's values and boxes, words in the Word file, and its fields that hold nothing or are not shown. */
+function formSaid(form: FormSaid | null): string[] {
+  if (form === null) return [];
+  const { values, boxes, empty, unplaced } = form;
+  const ticks = `${plural(boxes, "box", "boxes")} to tick (\u2612 ticked, \u2610 not)`;
+  const held = [...(values === 0 ? [] : [plural(values, "value")]), ...(boxes === 0 ? [] : [ticks])];
+  const one = values + boxes === 1;
+  const inIt = held.length === 0 ? "" : `: ${listed(held)} ${one ? "is" : "are"} words in it, ${one ? "" : "each "}where its field stood`;
+  const none = empty.length === 0 ? "" : ` ${plural(empty.length, "field")} with no value: ${listed(empty.map((n) => `"${n}"`))}.`;
+  const hidden = unplaced.map((u) => `"${u.name}" on page ${u.page} (${u.value})`);
+  return [
+    `The Word file has no form fields${inIt}.${none}`,
+    ...(hidden.length === 0 ? [] : [`Values of the form its pages do not show as words, not in the Word file: ${hidden.join(", ")}.`]),
+  ];
+}
+
 /** The receipt's lines. */
 export function saidOf(
   names: { readonly file: string; readonly source: string; readonly pages: number },
@@ -127,6 +143,7 @@ export function saidOf(
       "is set in columns: read down each column and laid as one.",
       "are set in columns: read down each column and laid as one.",
     ),
+    ...formSaid(not.form),
     ...runningSaid(not),
     ...unseenSaid(not.unseen),
     ...besideSaid(not.notes, not.attachments),

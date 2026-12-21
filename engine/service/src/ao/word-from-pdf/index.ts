@@ -9,6 +9,7 @@ import table from "../../core/fit/metrics.generated.json" with { type: "json" };
 import { readForm } from "../../core/pdf/form/index.ts";
 import { openPdfFile } from "../../core/pdf/objects/index.ts";
 import { readPdf, type PdfModel } from "../../core/pdf/read/index.ts";
+import { withValues } from "./fields.ts";
 import { pageUnits, withoutRepeatedHeads, type Unit } from "./read.ts";
 import { runningOf, type Running } from "./running.ts";
 import { saidOf } from "./said.ts";
@@ -86,9 +87,10 @@ function noWords(source: string, pages: number, scans: number): string {
 }
 
 export function wordFromPdf(
-  model: PdfModel,
+  read: PdfModel,
   names: { readonly file: string; readonly source: string },
 ): FromPdf {
+  const { model, form } = withValues(read);
   const running = runningOf(model);
   const scans = model.pages.flatMap((p, k) => (p.text === "scanned" ? [k + 1] : []));
   const units = withoutRepeatedHeads(
@@ -114,6 +116,7 @@ export function wordFromPdf(
     tables: shaped.tables,
     columns: columnPages(units),
     ...leftOut(running),
+    form,
     blank: model.pages.flatMap((p, k) => (p.blank ? [k + 1] : [])),
     layered: model.pages.flatMap((p, k) => (p.text === "ocr_layer" ? [k + 1] : [])),
     pictures: model.pages.flatMap((p, k) =>
