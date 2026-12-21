@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
+import { heldCount } from "./testing/held-count.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -68,7 +69,7 @@ describe("a table's ⟦table · …⟧ with the words ao prints in it", () => {
     const r = await saved(false, swap("2 columns · ", "2 columns · header row · "), ["--track"]);
     expect(r.out.exit).toBe(0);
     expect(r.repeats).toEqual([true, false, false, false]);
-    expect(r.out.text).toContain("1 tracked change (1 format change)");
+    expect(heldCount(r.out.text)).toBe("1 tracked change (1 format change)");
   });
 
   it("answers a wrong count with the count the rows give, alone or beside a change", async () => {

@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies, reopenedLines } from "./testing/files.ts";
+import { heldCount } from "./testing/held-count.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -101,7 +102,7 @@ describe("a tracked save of a changed equation", () => {
     expect(xml).not.toMatch(/<w:(?:del|ins) [^>]*><m:oMath/u);
     for (const kept of [sub("t", "d"), frac(mr("4800"), mr("20")), sub("d", "max"), mr("Q = ")])
       expect(xml).toContain(kept);
-    expect(/^The saved file holds ([^:]*):/mu.exec(said.text)?.[1]).toBe(
+    expect(heldCount(said.text)).toBe(
       "6 tracked changes (3 insertions, 3 deletions)",
     );
   });

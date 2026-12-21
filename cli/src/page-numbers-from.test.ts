@@ -5,6 +5,7 @@
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
+import { heldCount } from "./testing/held-count.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -81,7 +82,7 @@ it("a tracked save of margins and a restart records the margins' change alone, t
   const change = /<w:sectPrChange [^>]*>[\s\S]*<\/w:sectPrChange>/u.exec(rest)?.[0] ?? "";
   expect(rest.replace(change, "")).toMatch(/w:top="1080"[^>]*\/><w:pgNumType w:start="1"\/>/u);
   expect(change).toMatch(/w:top="1440"[^>]*\/><w:pgNumType w:start="1"\/><\/w:sectPr>/u);
-  expect(saved.text).toContain("1 tracked change (1 format change)");
+  expect(heldCount(saved.text)).toBe("1 tracked change (1 format change)");
   expect(saved.text).toContain("Word cannot show or reject a change of page numbering");
 });
 

@@ -17,6 +17,7 @@ import type { PartName } from "@agentic-office/types";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies, reopenedLines } from "./testing/files.ts";
+import { heldCount } from "./testing/held-count.ts";
 import { framedSquarePng } from "./testing/png.ts";
 import { mainXml, wordFile, wordFileWithNotes } from "./testing/word.ts";
 
@@ -144,7 +145,7 @@ describe("a save of a line that holds an equation", () => {
       true,
     );
     expect(said.exit).toBe(0);
-    expect(/^The saved file holds ([^:]*):/mu.exec(said.text)?.[1]).toBe(
+    expect(heldCount(said.text)).toBe(
       "2 tracked changes (1 insertion, 1 deletion)",
     );
   });
@@ -275,7 +276,7 @@ describe("a save of a line that holds another object", () => {
     );
     expect(said.exit, said.text).toBe(0);
     expect(mainXml(file)).toMatch(/<w:del [^>]*><w:r><w:drawing>/u);
-    expect(/^The saved file holds ([^:]*):/mu.exec(said.text)?.[1]).toBe(
+    expect(heldCount(said.text)).toBe(
       "1 tracked change (1 deletion)",
     );
   });

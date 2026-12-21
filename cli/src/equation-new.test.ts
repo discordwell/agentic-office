@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, inserted, removeCopies, reopenedLines } from "./testing/files.ts";
+import { heldCount } from "./testing/held-count.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -142,7 +143,7 @@ describe("a new equation in a line", () => {
     const directEquations = equationsOf(mainXml(direct));
     const one = heater();
     const counted = await saved(one, inserted(POWER_FORM, token(COPY_FORM)), true);
-    expect(/^The saved file holds ([^:]*):/mu.exec(counted.text)?.[1]).toBe(
+    expect(heldCount(counted.text)).toBe(
       "1 tracked change (1 insertion)",
     );
     expect(mainXml(one)).toMatch(

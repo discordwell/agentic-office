@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
+import { heldCount } from "./testing/held-count.ts";
 import { withComments, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -37,7 +38,7 @@ it("names the saved file's tracked changes, each kind, and its comments, by the 
   const [first = "", second = ""] = saved.text.split("\n");
   expect(first).toMatch(/^Saved Van rota\.docx: /u);
   // "nine sharp" deleted and "ten" inserted, and the pending "card": three changes; one comment.
-  expect(/^The saved file holds ([^:]*):/u.exec(second)?.[1]).toBe(
+  expect(heldCount(second)).toBe(
     "3 tracked changes (2 insertions, 1 deletion) and 1 comment",
   );
 });
@@ -54,7 +55,7 @@ it("counts the tracked format changes it wrote among the file's tracked changes"
   const saved = await runAo(["save", file], {});
   expect(saved.exit, saved.text).toBe(0);
   // "heddle frame" made italic; "34" deleted and "forty" inserted.
-  expect(/^The saved file holds ([^:]*):/mu.exec(saved.text)?.[1]).toBe(
+  expect(heldCount(saved.text)).toBe(
     "3 tracked changes (1 insertion, 1 deletion, 1 format change)",
   );
 });
@@ -75,7 +76,7 @@ it("counts comments and their replies apart, as the folder's guide counts them",
   );
   const saved = await runAo(["save", file], {});
   expect(saved.exit, saved.text).toBe(0);
-  expect(/^The saved file holds ([^:]*):/mu.exec(saved.text)?.[1]).toBe("2 comments and 1 reply");
+  expect(heldCount(saved.text)).toBe("2 comments and 1 reply");
   const guide = readFileSync(join(`${file}.ao`, "README.md"), "utf8");
   expect(/^Holds: .*$/mu.exec(guide)?.[0]).toBe("Holds: 2 comments · 1 reply");
 });
