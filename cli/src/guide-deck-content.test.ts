@@ -1,8 +1,9 @@
 // What the deck guide and the skill tell a model about a deck's own look and the user's content. New content in a deck
 // with slides draws only the deck's kinds of shape, a new diagram copying the deck's own; icons are for a new deck or
 // one that draws them; body text keeps its placeholder's size; a chart keeps its released figures when others are
-// withheld; what the room weighs stays on the slides; and what the request asks to keep is kept, said to look stale
-// rather than dropped, with a reply that names no tool. Read from the guide of a new deck and from SKILL.md.
+// withheld; what the room weighs stays on the slides; a footer and slide numbers are deck.md's lines; and what the
+// request asks to keep is kept, said to look stale rather than dropped, with a reply that names no tool. Read from the
+// guide of a new deck and from SKILL.md.
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -34,6 +35,15 @@ it("keeps a deck's own kinds of shape, icons and body size, a chart's released f
     slides: /What the room must weigh to decide stays on the slides/u.test(text),
     order: /reading and drawing order, back to front/u.test(text),
   }).toEqual({ shapes: true, icons: true, body: true, chart: true, slides: true, order: true });
+});
+
+it("names the lines of deck.md that put a footer and slide numbers on every slide", async () => {
+  const file = written("Skelder.pptx", new Uint8Array());
+  rmSync(file);
+  await runAo(["new", file], {});
+  expect(readFileSync(join(`${file}.ao`, "README.md"), "utf8")).toMatch(
+    /deck\.md's `footer:` and `slide numbers:` put them on every slide; a new deck takes a footer\./u,
+  );
 });
 
 it("keeps what the request asks to keep, saying it looks stale, and names no tool in the reply", () => {
