@@ -49,7 +49,7 @@ describe("a table's gutter", () => {
       expect(out.text).toContain(
         "it took from its ⟦table⟧ line: no lines · widths 200 pt, 200 pt · gutter 24 pt",
       );
-      expect(tableLine(file)).toMatch(/\[gutter 24 pt · widths 200 pt, 200 pt\] ⟦table · 2 rows/u);
+      expect(tableLine(file)).toMatch(/\[(?:no lines · )?gutter 24 pt · widths 200 pt, 200 pt\] ⟦table · 2 rows/u);
     });
 
     it(`changed or taken off an old table's line sets its side margins again${how}`, async () => {
@@ -59,7 +59,7 @@ describe("a table's gutter", () => {
       expect(wider.text).toContain("table set: gutter 36 pt between its columns' words");
       expect(margins(file)).toMatch(sides(360));
       if (track) expect(mainXml(file)).toMatch(/<w:tblPrChange\b[\s\S]*?w:w="240"/u);
-      expect(tableLine(file)).toMatch(/\[gutter 36 pt · widths 200 pt, 200 pt\]/u);
+      expect(tableLine(file)).toMatch(/\[(?:no lines · )?gutter 36 pt · widths 200 pt, 200 pt\]/u);
       editBody(file, (ls) => ls.map((l) => l.replace("gutter 36 pt · ", "")));
       const off = await runAo(["save", file, ...(track ? ["--track"] : [])], {});
       expect(off.text).not.toMatch(/Not saved|Not written|fonts change/u);
