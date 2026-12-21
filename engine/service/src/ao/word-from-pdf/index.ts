@@ -12,7 +12,8 @@ import { readPdf, type PdfModel, type TextBlock } from "../../core/pdf/read/inde
 import { pageUnits, runningBlocks, type Unit } from "./read.ts";
 import { saidOf } from "./said.ts";
 import { shapeUnits } from "./shape.ts";
-import { setupOf, swapsOf, wordFont } from "./looks.ts";
+import { swapsOf, wordFont } from "./looks.ts";
+import { sectioned } from "./sections.ts";
 import type { NotCarried, PageSetup, StyleLook, UnseenText, WordBlock } from "./types.ts";
 
 export { bodyText, setupWords, stylesText } from "./folder.ts";
@@ -24,6 +25,7 @@ export type FromPdf =
   | {
       readonly ok: true;
       readonly blocks: readonly WordBlock[];
+      /** The last section's page set-up, the end line's; each other section's is its section break's. */
       readonly setup: PageSetup;
       /** Each style's look by its name: Normal, Title, Heading 1 to 3. */
       readonly looks: ReadonlyMap<string, StyleLook>;
@@ -121,7 +123,8 @@ export function wordFromPdf(
   const pages = model.pages.length;
   if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length) };
   const shaped = shapeUnits(units, model);
-  const setup = setupOf(model, units);
+  const { blocks, sections } = sectioned(model, units, shaped.blocks);
+  const setup = sections.at(-1)?.setup ?? sections[0].setup;
   const looks = new Map<string, StyleLook>();
   if (shaped.body !== null)
     looks.set("Normal", {
@@ -148,8 +151,8 @@ export function wordFromPdf(
   };
   const body =
     shaped.body === null ? null : [wordFont(shaped.body.font).to, `${shaped.body.size} pt`].filter((w) => w !== "").join(" ");
-  const said = saidOf({ ...names, pages }, shaped.blocks, setup, body, not);
-  return { ok: true, blocks: shaped.blocks, setup, looks, said };
+  const said = saidOf({ ...names, pages }, blocks, sections, body, not);
+  return { ok: true, blocks, setup, looks, said };
 }
 
 /** A PDF's bytes read and made a Word file's text form; a PDF that will not open says why, as ao open does. */

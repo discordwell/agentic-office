@@ -1,7 +1,8 @@
 // The receipt of a Word file made from a PDF, in a reader's words: what it holds, then, each only when true, what it
 // does not carry as the PDF has it, by page, so nothing is missing without a word.
 import { setupWords } from "./folder.ts";
-import type { FontSwap, NotCarried, PageSetup, UnseenText, WordBlock } from "./types.ts";
+import type { Section } from "./sections.ts";
+import type { FontSwap, NotCarried, UnseenText, WordBlock } from "./types.ts";
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n === 0 ? "no" : n} ${n === 1 ? one : many}`;
@@ -53,6 +54,19 @@ const fontSaid = (s: FontSwap): string =>
     ? `${s.from}, a font of the PDF, is set as ${s.to}, which has its widths.`
     : `${s.from}, a font of the PDF, is not one Word has: it is set as ${s.to}, the nearest ao knows, so lines may end elsewhere.`;
 
+/**
+ * The sections' page set-ups: the first section's, then each other set-up with its pages, "Letter portrait, margins
+ * 72 pt; pages 7 and 8 Letter landscape, margins 72 pt, a section of their own".
+ */
+function setupSaid(sections: readonly [Section, ...Section[]]): string {
+  const words = (s: Section): string => setupWords(s.setup).replace(" · ", ", ");
+  const main = words(sections[0]);
+  const others = new Map<string, number[]>();
+  for (const s of sections) if (words(s) !== main) others.set(words(s), [...(others.get(words(s)) ?? []), ...s.pages]);
+  const rest = [...others].map(([w, pages]) => `; ${pagesWords(pages)} ${w}, ${pages.length === 1 ? "a section of its own" : "a section of their own"}`);
+  return `${main}${rest.join("")}`;
+}
+
 /** The PDF's notes and attachments, which the Word file has none of. */
 function besideSaid(notes: readonly number[], attachments: readonly string[]): string[] {
   const named = attachments.map((a) => `"${a}"`);
@@ -67,7 +81,7 @@ function besideSaid(notes: readonly number[], attachments: readonly string[]): s
 export function saidOf(
   names: { readonly file: string; readonly source: string; readonly pages: number },
   blocks: readonly WordBlock[],
-  setup: PageSetup,
+  sections: readonly [Section, ...Section[]],
   body: string | null,
   not: NotCarried,
 ): string[] {
@@ -75,7 +89,7 @@ export function saidOf(
   const title = count("title") > 0 ? "a title, " : "";
   const out = [
     `${names.file}: made from ${names.source} (${plural(names.pages, "page")}): ${title}${plural(count("heading"), "heading")}, ${plural(count("paragraph"), "paragraph")}, ${plural(listCount(blocks), "list")}.`,
-    `Its page set-up is the PDF's: ${setupWords(setup).replace(" · ", ", ")}${body === null ? "" : `; body text ${body}`}.`,
+    `Its page set-up is the PDF's: ${setupSaid(sections)}${body === null ? "" : `; body text ${body}`}.`,
   ];
   if (not.scans.length > 0) {
     const [are, scans, their, pages, pictures] =

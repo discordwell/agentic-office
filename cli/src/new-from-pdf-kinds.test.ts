@@ -273,3 +273,41 @@ describe("a blank page between pages of words", () => {
     expect(out.text).toContain("Page 2 is blank: the Word file has no page for it.");
   }, MS);
 });
+
+/** Three pages of one line each, the second Letter landscape between two Letter portrait. */
+const turnedPdf = (): Uint8Array => {
+  const line = (words: string, y = 708.5): string => stream("", `BT /F1 12 Tf 72 ${y} Td (${words}) Tj ET`);
+  const page = (w: number, h: number, n: number): string =>
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Contents ${n} 0 R /Resources << /Font << /F1 9 0 R >> >> >>`;
+  return pdfBytes([
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+    page(612, 792, 6),
+    page(792, 612, 7),
+    page(612, 792, 8),
+    line("The hut rota runs from the first week of the year."),
+    line("The wide page holds the rota for the summer weeks.", 528.5),
+    line("The rota is kept on the board by the door."),
+    HELVETICA,
+  ]);
+};
+
+describe("a page turned among upright ones", () => {
+  it("is a section of its own, its page set-up the PDF's", async () => {
+    const pdf = written("hut-year.pdf", turnedPdf());
+    const docx = pdf.replace(/\.pdf$/u, ".docx");
+    const out = await runAo(["new", docx, "--from", pdf], { PATH: "" });
+    expect(out.text.split("\n")[1]).toBe(
+      "Its page set-up is the PDF's: Letter portrait, margins 72 pt; page 2 Letter landscape, margins 72 pt, a section of its own; body text Arial 12 pt.",
+    );
+    expect(bodyLines(docx).flatMap((l) => (l === "" ? [] : [l.replace(/^\{[0-9a-z]{6}\} /u, "")]))).toEqual([
+      "The hut rota runs from the first week of the year.",
+      "[Letter portrait · margins 72 pt] ⟦section break · next page⟧",
+      "The wide page holds the rota for the summer weeks.",
+      "[Letter landscape · margins 72 pt] ⟦section break · next page⟧",
+      "The rota is kept on the board by the door.",
+      "[Letter portrait · margins 72 pt] ⟦end of the document⟧",
+    ]);
+  }, MS);
+});
+

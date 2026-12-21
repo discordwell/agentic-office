@@ -51,9 +51,11 @@ export type WordBlock = (
       /** A tab stop for each cell after the first, where its column starts, or ends when its cells stand right. */
       readonly stops: readonly TabAt[];
     }
+  /** The end of a section of pages one size, with its page set-up: the next starts on a new page. */
+  | { readonly k: "section"; readonly page: number; readonly setup: PageSetup }
 ) & {
   /** It starts a page, as in the PDF, where the page before ends well short of its foot. */
-  readonly newPage?: true;
+  readonly newPage?: boolean;
 };
 
 /** A tab stop at a distance from the page's left edge, in points. */

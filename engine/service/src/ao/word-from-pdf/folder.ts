@@ -20,6 +20,8 @@ const labelOf = (b: Extract<WordBlock, { k: "item" }>): string => (b.list === "b
 const look = (words: readonly string[]): string => (words.length === 0 ? "" : `[${words.join(" · ")}] `);
 
 /** A row's tab stops from the page's left edge as look words from the margin: "tabs 88 pt, 160 pt right". */
+const SECTION_LINE = "⟦section break · next page⟧";
+
 const tabs = (stops: readonly TabAt[], left: number): string[] =>
   stops.length === 0
     ? []
@@ -27,6 +29,7 @@ const tabs = (stops: readonly TabAt[], left: number): string[] =>
 
 /** A block's body.md line; `left`: the left margin, from which a row's tab stops are set. */
 function lineOf(b: WordBlock, left: number): string {
+  if (b.k === "section") return `[${setupWords(b.setup)}] ${SECTION_LINE}`;
   const page = b.newPage === true ? ["page break before"] : [];
   if (b.k === "row") {
     const cells = b.cells.map((c) => renderMarked([{ t: "text", text: c, marks: [] }], [])).join("⇥");
@@ -57,9 +60,18 @@ export function setupWords(s: PageSetup): string {
   return `${s.paper} ${s.landscape ? "landscape" : "portrait"} · ${margins}`;
 }
 
-/** body.md's lines: the blocks, then the end line with the page set-up; `first`: the starter's one anchor. */
+/**
+ * body.md's lines: the blocks, each section's rows' tab stops from its own left margin, then the end line with the last
+ * section's page set-up; `first`: the starter's one anchor.
+ */
 export function bodyText(blocks: readonly WordBlock[], setup: PageSetup, first: string): string {
-  const lines = blocks.map((b) => lineOf(b, setup.margins.left));
+  const ends = blocks.flatMap((b) => (b.k === "section" ? [b.setup] : []));
+  let section = 0;
+  const lines = blocks.map((b) => {
+    const left = (ends[section] ?? setup).margins.left;
+    if (b.k === "section") section++;
+    return lineOf(b, left);
+  });
   const [head = "", ...rest] = lines;
   return [`${first} ${head}`, ...rest, `[${setupWords(setup)}] ${END_LINE}`].join("\n") + "\n";
 }
