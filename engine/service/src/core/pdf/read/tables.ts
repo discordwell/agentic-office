@@ -47,6 +47,15 @@ export function ruleLines(objects: readonly PageObject[]): RuleLine[] {
   return out;
 }
 
+/** The lower edge of each filled band, as the fill behind a table's head row: it parts that row from the next. */
+function bandEdges(objects: readonly PageObject[]): RuleLine[] {
+  return objects.flatMap((o): RuleLine[] => {
+    if (o.kind !== "path" || o.fill === null) return [];
+    const { x0, top, x1, bottom } = o.rect;
+    return bottom - top > THIN && x1 - x0 > 10 ? [{ horizontal: true, at: bottom, from: x0, to: x1 }] : [];
+  });
+}
+
 const distinct = (values: readonly number[]): number[] => {
   const out: number[] = [];
   for (const v of [...values].sort((a, b) => a - b))
@@ -182,12 +191,29 @@ const wordsPerCell = (cells: readonly LineInfo[]): number =>
 /** A label's wrapped line follows its first at a line's pitch, closer than rows stand apart (inferred). */
 const WRAP_PITCH = 1.3;
 
+/** Rows set this many type sizes apart or less follow one another; up to LOOSE where a rule line parts them. */
+const TIGHT = 2.5;
+const LOOSE = 4;
+
+/** A horizontal rule line between two rows that runs under most of the upper row: a table's row rule. */
+function ruled(prev: readonly LineInfo[], next: readonly LineInfo[], rules: readonly RuleLine[]): boolean {
+  const [from, to] = [Math.min(...prev.map((l) => l.rect.x0)), Math.max(...prev.map((l) => l.rect.x1))];
+  const [top, bottom] = [prev[0]?.base ?? 0, next[0]?.rect.top ?? 0];
+  return rules.some(
+    (r) => r.horizontal && r.at > top && r.at < bottom && r.from <= from + ALIGN && r.to >= to - ALIGN,
+  );
+}
+
 /**
- * The rows from `i` that go on the run `all[i]` starts: close together, each a row of its columns or a first column's
- * wrapped line, a run's last lines only where they follow at a line's pitch. Its rows of cells, besides the wraps, are
- * counted.
+ * The rows from `i` that go on the run `all[i]` starts: close together, or a rule line parting each from the next,
+ * each a row of its columns or a first column's wrapped line, a run's last lines only where they follow at a line's
+ * pitch. Its rows of cells, besides the wraps, are counted.
  */
-function runFrom(all: readonly (readonly LineInfo[])[], i: number): { end: number; rows: number } {
+function runFrom(
+  all: readonly (readonly LineInfo[])[],
+  i: number,
+  rules: readonly RuleLine[],
+): { end: number; rows: number } {
   const first = all[i] ?? [];
   if (first.length < 2) return { end: i + 1, rows: 1 };
   let c = columnsOf(first);
@@ -195,9 +221,11 @@ function runFrom(all: readonly (readonly LineInfo[])[], i: number): { end: numbe
   let n = 1;
   for (let j = i + 1; j < all.length; j++) {
     const next = all[j] ?? [];
-    const step = (next[0]?.base ?? 0) - (all[j - 1]?.[0]?.base ?? 0);
+    const prev = all[j - 1] ?? [];
+    const step = (next[0]?.base ?? 0) - (prev[0]?.base ?? 0);
     const size = next[0]?.size ?? 0;
-    const kind = step <= 2.5 * size ? fit(c, next) : null;
+    const close = step <= TIGHT * size || (step <= LOOSE * size && ruled(prev, next, rules));
+    const kind = close ? fit(c, next) : null;
     if (kind === null) break;
     c = grown(c, next, kind);
     if (kind === "row") [end, n] = [j + 1, n + 1];
@@ -208,13 +236,14 @@ function runFrom(all: readonly (readonly LineInfo[])[], i: number): { end: numbe
 
 /**
  * Runs of three rows or more whose cells start, or end, at the same places, two cells a row or more, of few words
- * each; a label's wrapped lines and figures centred beside them go with their row.
+ * each; a label's wrapped lines and figures centred beside them go with their row. Rows set wide apart still follow
+ * one another where a rule line parts each from the next, as a table with a rule under every row is drawn.
  */
-function alignedTables(lines: readonly LineInfo[]): Rect[] {
+function alignedTables(lines: readonly LineInfo[], rules: readonly RuleLine[]): Rect[] {
   const out: Rect[] = [];
   const all = rows(lines);
   for (let i = 0; i < all.length;) {
-    const { end: j, rows: n } = runFrom(all, i);
+    const { end: j, rows: n } = runFrom(all, i, rules);
     const cells = all.slice(i, j).flat();
     if (n >= MIN_ROWS && wordsPerCell(cells) <= MAX_WORDS_PER_CELL) {
       out.push({
@@ -239,13 +268,17 @@ const inside = (l: LineInfo, r: Rect): boolean => {
 export function tablesOf(lines: readonly LineInfo[], objects: readonly PageObject[]): LineInfo[][] {
   const out: LineInfo[][] = [];
   const taken = new Set<LineInfo>();
-  for (const grid of ruledGrids(joined(ruleLines(objects)))) {
+  const rules = ruleLines(objects);
+  for (const grid of ruledGrids(joined(rules))) {
     const held = lines.filter((l) => !taken.has(l) && inside(l, grid));
     if (held.length < MIN_ROWS) continue;
     held.forEach((l) => taken.add(l));
     out.push(held);
   }
-  for (const r of alignedTables(lines.filter((l) => !taken.has(l)))) {
+  for (const r of alignedTables(
+    lines.filter((l) => !taken.has(l)),
+    [...rules, ...bandEdges(objects)],
+  )) {
     const held = lines.filter((l) => !taken.has(l) && inside(l, r));
     held.forEach((l) => taken.add(l));
     out.push(held);
