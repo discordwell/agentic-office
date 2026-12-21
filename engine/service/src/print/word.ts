@@ -2,10 +2,14 @@
 // (word-look.ts's clean look), or marked when asked `with changes`. Neither draws a comment's balloon: LibreOffice
 // 24.2's export of comments in the margin fails, and its comments as PDF notes are notes poppler calls malformed.
 // The receipt says how many changes and comments the file holds.
-import type { OfficeConverter } from "@agentic-office/contracts/render";
 import type { PrintSettings } from "@agentic-office/types";
+import { DEFAULT_LIMITS, openPackage } from "../core/opc/index.ts";
 import { reviewCount, type ReviewCount } from "../ao/track.ts";
 import { converted, type Drew } from "./convert.ts";
+import type { Lacking } from "./held.ts";
+import { readPages } from "./pages-read.ts";
+import type { DrawTools } from "./tools.ts";
+import { wordLacks } from "./word-words.ts";
 import { wordLook } from "./word-look.ts";
 
 export interface WordDrawn {
@@ -13,18 +17,26 @@ export interface WordDrawn {
   readonly withChanges: boolean;
   /** The file's tracked changes and comments; null when they cannot be counted. */
   readonly review: ReviewCount | null;
+  /** The paragraphs and notes with words the drawing lacks. */
+  readonly lacks: readonly Lacking[];
 }
 
 export async function drawWord(
   source: { readonly name: string; readonly bytes: Uint8Array },
   settings: PrintSettings & { readonly kind: "word" },
-  converter: OfficeConverter,
-  deadlineMs: number,
+  tools: DrawTools,
 ): Promise<Drew<WordDrawn>> {
   const copy = wordLook(source.bytes, settings.withChanges ? "markup" : "clean");
   if (typeof copy === "string") return { ok: false, why: "unreadable", detail: copy };
-  const pdf = await converted(converter, { name: source.name, bytes: copy }, "pdf", deadlineMs);
+  const pdf = await converted(tools.converter, { name: source.name, bytes: copy }, "pdf", tools.left());
   if (!pdf.ok) return pdf;
-  const facts = { kind: "word" as const, withChanges: settings.withChanges, review: reviewCount(source.bytes) };
+  const opened = openPackage(source.bytes, DEFAULT_LIMITS, ["wordprocessing"]);
+  const pages = await readPages(pdf.pdf, tools.engine);
+  const facts = {
+    kind: "word" as const,
+    withChanges: settings.withChanges,
+    review: reviewCount(source.bytes),
+    lacks: opened.ok && pages !== null ? wordLacks(opened.doc, pages) : [],
+  };
   return { ok: true, pdf: pdf.pdf, facts };
 }

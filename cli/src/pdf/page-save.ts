@@ -4,7 +4,7 @@
 // from, what was taken out with ao's finding, what was turned, what went with the pages and what did not.
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { PdfApplied, RefusalReason } from "@agentic-office/contracts";
+import type { PdfApplied, PdfEngine, RefusalReason } from "@agentic-office/contracts";
 import type { OfficeConverter } from "@agentic-office/contracts/render";
 import {
   namedFiles,
@@ -36,9 +36,11 @@ export type SavedOrder = PageOrder & {
   readonly drawn: ReadonlyMap<string, { readonly name: string; readonly drawn: Drawn }>;
 };
 
-/** How a save draws a file a line brings in: the host's converter, by the call's limit; null where there is none. */
+/** How a save draws a file a line brings in: the host's converter, null where there is none, by the call's limit. */
 export interface Drawer {
   readonly converter: OfficeConverter | null;
+  /** What reads the words of a drawing. */
+  readonly engine: PdfEngine;
   readonly limit: Limit;
 }
 
@@ -58,7 +60,7 @@ async function sourceRead(
     return {
       refused: `drawing "${name}" as pages needs LibreOffice (soffice), which is not installed here: nothing was brought in from it. Install it, or export a PDF from ${program}, put it beside this file and bring that PDF in`,
     };
-  const r = await drawSource({ name, bytes }, print, drawer.converter, drawer.limit.left());
+  const r = await drawSource({ name, bytes }, print, drawer.converter, drawer.limit.left(), drawer.engine);
   if (!r.ok)
     return {
       refused: `"${name}" was not drawn as pages (${r.why === "late" ? `LibreOffice did not draw it within ao's ${drawer.limit.seconds} s` : r.detail}): nothing was brought in from it. Export a PDF from ${program} and bring that PDF in`,

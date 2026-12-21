@@ -4,6 +4,7 @@ export type { DrawRefused } from "./convert.ts";
 export { paperFor, type DeckDrawn } from "./deck.ts";
 export { drawSource, type Drawn, type DrawnResult, type KindDrawn } from "./draw.ts";
 export type { FaceSwap } from "./fonts.ts";
+export type { Lacking } from "./held.ts";
 export type { SheetPages, Unstored, WorkbookDrawn } from "./sheet.ts";
 export { PRINT_FORMS, printKind, printWords, readPrint, type PrintKind, type PrintRead } from "./words.ts";
 export { wordLook, type Look } from "./word-look.ts";

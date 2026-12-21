@@ -5,17 +5,19 @@
 // titled with its name, which gives each sheet's pages. LibreOffice draws the value a formula's cell stores and works
 // out the ones the file stores none for, so a function it lacks would show as an error: those are named.
 import type { OpenDocument } from "@agentic-office/contracts";
-import type { OfficeConverter } from "@agentic-office/contracts/render";
-import { columnLetters, type PrintSettings } from "@agentic-office/types";
+import type { PrintSettings } from "@agentic-office/types";
 import { DEFAULT_LIMITS, openPackage, replaceParts, savePackage } from "../core/opc/index.ts";
-import { openObjects } from "../core/pdf/objects/index.ts";
-import { pageTree } from "../core/pdf/read/index.ts";
-import { readOutline } from "../core/pdf/read/outline.ts";
 import { printEstimate } from "../core/printing/index.ts";
 import { printingOnly } from "../core/sheet-write/index.ts";
 import { printEdits, type PrintAsk } from "../core/sheet-write/print.ts";
 import { readWorkbook, type SheetModel, type WorkbookModel } from "../core/sml/index.ts";
 import { converted, type Drew } from "./convert.ts";
+import type { Lacking } from "./held.ts";
+import { readPages } from "./pages-read.ts";
+import { cellName } from "./sheet-cells.ts";
+import { sheetSpans } from "./sheet-pages.ts";
+import { sheetLacks } from "./sheet-words.ts";
+import type { DrawTools } from "./tools.ts";
 
 export interface SheetPages {
   readonly name: string;
@@ -44,6 +46,8 @@ export interface WorkbookDrawn {
   /** The sheets that print but gave no page, holding nothing to print. */
   readonly empty: readonly string[];
   readonly unstored: readonly Unstored[];
+  /** The cells with words the drawing lacks. */
+  readonly lacks: readonly Lacking[];
 }
 
 const quoted = (names: readonly string[]): string => names.map((n) => JSON.stringify(n)).join(", ");
@@ -84,24 +88,6 @@ function copyOf(
   return edited.ok ? savePackage(edited.doc) : edited.refusal.detail;
 }
 
-/** Each sheet's page count by LibreOffice's bookmarks; null for every sheet when the drawing has none of them. */
-async function pagesOf(pdf: Uint8Array, names: readonly string[]): Promise<(number | null)[] | null> {
-  const opened = await openObjects(pdf);
-  if (!opened.ok) return null;
-  const pages = pageTree(opened.doc);
-  const at = new Map(pages.map((p, i) => [p.key, i]));
-  const outline = readOutline(opened.doc, pages);
-  const firsts = names.map((n) => {
-    const t = outline.find((o) => o.title === n)?.target;
-    return t !== undefined && "page" in t ? (at.get(t.page) ?? null) : null;
-  });
-  if (firsts.every((f) => f === null)) return null;
-  const starts = firsts.filter((f) => f !== null).sort((a, b) => a - b);
-  return firsts.map((f) =>
-    f === null ? 0 : (starts.find((s) => s > f) ?? pages.length) - f,
-  );
-}
-
 /** The formulas of the sheets that print whose value the file does not store. */
 function unstoredOf(model: WorkbookModel, printing: readonly number[]): Unstored[] {
   return printing.flatMap((i) => {
@@ -112,7 +98,7 @@ function unstoredOf(model: WorkbookModel, printing: readonly number[]): Unstored
     for (const r of sheet.cells.rowNumbers())
       for (const c of sheet.cells.row(r)) {
         if (c.formula === null || c.cached !== null) continue;
-        cells.push(`${columnLetters(c.at.col)}${c.at.row}`);
+        cells.push(cellName(c.at));
         for (const f of c.formula.functions) functions.add(f.replace(/^_xl(?:fn|ws)\./iu, ""));
       }
     return cells.length === 0 ? [] : [{ sheet: sheet.name, cells, functions: [...functions] }];
@@ -122,14 +108,13 @@ function unstoredOf(model: WorkbookModel, printing: readonly number[]): Unstored
 export async function drawWorkbook(
   source: { readonly name: string; readonly bytes: Uint8Array },
   settings: PrintSettings & { readonly kind: "workbook" },
-  converter: OfficeConverter,
-  deadlineMs: number,
+  tools: DrawTools,
 ): Promise<Drew<WorkbookDrawn>> {
   const opened = openPackage(source.bytes, DEFAULT_LIMITS, ["spreadsheet"]);
-  const read = opened.ok ? readWorkbook(opened.doc) : null;
-  if (!opened.ok || read === null || !read.ok)
+  const book = opened.ok ? readWorkbook(opened.doc) : null;
+  if (!opened.ok || book === null || !book.ok)
     return { ok: false, why: "unreadable", detail: "it does not open as a workbook" };
-  const model = read.model;
+  const model = book.model;
   const printing = printingOf(model, settings.sheets);
   if (typeof printing === "string") return { ok: false, why: "asked", detail: printing };
   if (printing.length === 0) return { ok: false, why: "no_pages", detail: "every sheet is hidden" };
@@ -142,15 +127,23 @@ export async function drawWorkbook(
   const asks = [...fits.values()].map((f) => f.ask);
   const copy = copyOf(opened.doc, model, printing, asks, source.bytes);
   if (typeof copy === "string") return { ok: false, why: "unreadable", detail: copy };
-  const pdf = await converted(converter, { name: source.name, bytes: copy }, "pdf", deadlineMs);
+  const pdf = await converted(tools.converter, { name: source.name, bytes: copy }, "pdf", tools.left());
   if (!pdf.ok) return pdf;
   const names = printing.map((i) => model.sheets[i]?.name ?? "");
-  const counts = await pagesOf(pdf.pdf, names);
+  const spans = await sheetSpans(pdf.pdf, names);
   const sheets = printing.map((i, k) => ({
     name: names[k] ?? "",
-    pages: counts === null ? null : (counts[k] ?? null),
+    pages: spans?.[k]?.count ?? null,
     fitted: fits.get(i)?.scale ?? null,
   }));
+  const read = await readPages(pdf.pdf, tools.engine);
+  const drawn = printing.flatMap((i, k) => {
+    const sheet = model.sheets[i];
+    const span = spans?.[k] ?? { first: 0, count: read?.length ?? 0 };
+    return sheet === undefined || read === null
+      ? []
+      : [{ sheet, pages: read.slice(span.first, span.first + span.count) }];
+  });
   return {
     ok: true,
     pdf: pdf.pdf,
@@ -162,6 +155,7 @@ export async function drawWorkbook(
       hidden: settings.sheets !== null ? [] : model.sheets.filter((s) => s.state !== "visible").map((s) => s.name),
       empty: sheets.filter((s) => s.pages === 0).map((s) => s.name),
       unstored: unstoredOf(model, printing),
+      lacks: sheetLacks(model, drawn),
     },
   };
 }

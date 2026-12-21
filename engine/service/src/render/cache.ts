@@ -7,8 +7,8 @@ import type {
   OfficeConverter,
 } from "@agentic-office/contracts/render";
 
-/** The conversions kept: the turn's base and its latest drafts. */
-const KEEP = 4;
+/** The conversions kept: the turn's base and its latest drafts, and the few a deck's notes pages take. */
+const KEEP = 8;
 
 interface Kept {
   readonly target: ConvertTarget;

@@ -10,6 +10,7 @@ import type {
   FormatApply,
   Parsed,
   PdfEffect,
+  PdfEngine,
   PdfPagesInput,
   RefusalReason,
   SessionAttachments,
@@ -127,6 +128,8 @@ export function parsePages(
 export interface PageSources {
   readonly files: SessionAttachments;
   readonly converter: OfficeConverter | null;
+  /** What reads the words of a drawing. */
+  readonly engine: PdfEngine;
 }
 
 /** The list the page writer takes: each drawn file's pages named by the file and its print settings. */
@@ -147,12 +150,12 @@ async function pdfOf(
   bytes: Uint8Array,
   l: FilePage,
   i: number,
-  converter: OfficeConverter | null,
+  { converter, engine }: PageSources,
 ): Promise<Uint8Array | RefusalReason> {
   if (l.drawn === undefined) return bytes;
   if (converter === null)
     return issue(`pages[${i}].drawn`, `nothing here draws ${name} as pages`, "a PDF of it, given as a file");
-  const drawn = await drawSource({ name, bytes }, l.drawn, converter, DRAW_MS);
+  const drawn = await drawSource({ name, bytes }, l.drawn, converter, DRAW_MS, engine);
   return drawn.ok
     ? drawn.drawn.pdf
     : issue(`pages[${i}].file`, `${name} was not drawn as pages: ${drawn.detail}`, "a file LibreOffice draws");
@@ -171,7 +174,7 @@ async function attachedOf(listed: readonly ListedPage[], sources: PageSources): 
     const read = await sources.files.read(name);
     if (read === null)
       return refused({ code: "document_not_found", doc: name, candidates: [...names.values()] }, i);
-    const pdf = await pdfOf(name, read.bytes, l, i, sources.converter);
+    const pdf = await pdfOf(name, read.bytes, l, i, sources);
     if (!(pdf instanceof Uint8Array)) return refused(pdf, i);
     const opened = await openObjects(pdf);
     if (!opened.ok || opened.doc.encryption !== null)

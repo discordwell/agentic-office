@@ -235,13 +235,13 @@ async function saved(
   // One converter for the save: a file page-order.md brings in is drawn once, for its page count and its pages.
   const transport = aoHost().converter(env, limit);
   const converter = transport === null ? null : cachedConverter(officeConverter(transport));
-  const order = await pageOrderNow(p, base, { converter, limit });
-  const paging = order !== null && (order.changed || order.problems.length > 0);
-  if (asks + problems.length === 0 && !paging)
-    return said(0, `Nothing to save: no line of fields.md or notes.md differs from ${p.name}.`);
   const h = withAuthor(host, author);
   const ports = aoPorts(env, dirname(p.file), limit, converter);
   try {
+    const order = await pageOrderNow(p, base, { converter, engine: ports.of("pdf").pdfium, limit });
+    const paging = order !== null && (order.changed || order.problems.length > 0);
+    if (asks + problems.length === 0 && !paging)
+      return said(0, `Nothing to save: no line of fields.md or notes.md differs from ${p.name}.`);
     const t = openPdfTurn(p, h, ports);
     const before = t.door.onDisk().version;
     if (before !== base.version) {

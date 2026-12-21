@@ -7,3 +7,4 @@ export {
   type PagesWritten,
 } from "./write.ts";
 export { pageCountOf, pdfFrom, type PdfMade } from "./made.ts";
+export { reordered } from "./reorder.ts";

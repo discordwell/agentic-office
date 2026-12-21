@@ -1,7 +1,7 @@
 // What a receipt says of a Word file, workbook or deck drawn as pages: what its pages hold in a reader's words, what
 // was left out and how to take it in, and what drew it, with each face drawn with another.
 import type { Brought } from "@agentic-office/service/ao/pdf";
-import type { DeckDrawn, Drawn, WordDrawn, WorkbookDrawn } from "@agentic-office/service/print";
+import type { DeckDrawn, Drawn, Lacking, WordDrawn, WorkbookDrawn } from "@agentic-office/service/print";
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
@@ -24,7 +24,7 @@ function deckWhat(name: string, f: DeckDrawn): string {
   const of = `the ${n === 1 ? "slide" : `${n} slides`} of "${name}"`;
   const p = f.pages;
   if (p.as === "slides") return `${of}, one a page at the slide's size`;
-  if (p.as === "notes") return `${of}, each a page with its speaker notes under it`;
+  if (p.as === "notes") return `${of}, ${n === 1 ? "" : "each "}a page with its speaker notes under it`;
   const rules =
     f.rules === null ? "" : `, ${plural(f.rules.each, "ruled line")} ${f.rules.at} each`;
   return `${of}, ${p.perPage} to a page${rules}`;
@@ -97,7 +97,7 @@ export function drawnLines(name: string, d: Drawn): string[] {
   const f = d.facts;
   const own =
     f.kind === "deck" ? deckLines(name, f) : f.kind === "workbook" ? sheetLines(name, f) : wordLines(f);
-  return [...own, drawnBy(d)];
+  return [...lackLines(name, f.lacks), ...own, drawnBy(d)];
 }
 
 function deckLines(name: string, f: DeckDrawn): string[] {
@@ -118,8 +118,38 @@ function deckLines(name: string, f: DeckDrawn): string[] {
       : [
           `Paper: ${f.paper}, ${f.language === null ? "as the deck marks no language" : `by the deck's language, ${f.language}`}; \`· ${f.paper === "A4" ? "Letter" : "A4"}\` gives ${f.paper === "A4" ? "Letter" : "A4"}.`,
         ];
-  return [...kept, ...paper];
+  return [...kept, ...notesLines(f), ...paper];
 }
+
+/** Which slides' speaker notes go on past their page, and which are drawn smaller to stay on it. */
+function notesLines(f: DeckDrawn): string[] {
+  const of = (xs: readonly number[]): string => `${xs.length === 1 ? "slide" : "slides"} ${and(xs)}`;
+  const on = [...new Set(f.numbers.filter((n, i) => f.pages.as === "notes" && f.numbers[i - 1] === n))];
+  const extra = f.numbers.length - new Set(f.numbers).size;
+  const pages = extra === 1 ? "a page of its own, right after the slide's" : `${extra} pages of their own, each right after its slide's`;
+  return [
+    ...(on.length === 0
+      ? []
+      : [
+          `Notes too long for the room under the slide: those of ${of(on)} run on to ${pages}, headed by the slide's number and title.`,
+        ]),
+    ...(f.smaller.length === 0
+      ? []
+      : [
+          `Notes drawn a little smaller to fit under the slide: ${and(f.smaller.map((s) => `slide ${s.slide}'s at ${Math.round(s.pt * 10) / 10} pt`))}.`,
+        ]),
+  ];
+}
+
+/** What the source holds and the PDF lacks: the places, each by the first word lacking. */
+function lackLines(name: string, lacks: readonly Lacking[]): string[] {
+  if (lacks.length === 0) return [];
+  const told = lacks.slice(0, TOLD).map((l) => `${l.where}, the first "${(l.words[0] ?? "").slice(0, 40)}"`);
+  const more = lacks.length > TOLD ? `; and ${lacks.length - TOLD} more` : "";
+  return [`Not in the PDF: some words of "${name}": ${told.join("; ")}${more}.`];
+}
+/** Places of missing words named one by one; past these, counted. */
+const TOLD = 6;
 
 /** "C3, C4, C9 and 12 more". */
 const cellsSaid = (cells: readonly string[]): string =>
@@ -176,6 +206,11 @@ export function drawnFrom(name: string, d: Drawn): Brought[] {
   if (f.kind === "word") return Array.from({ length: d.pages }, (_, k) => ({ file: name, page: k + 1 }));
   const p = f.pages;
   const per = p.as === "handout" ? p.perPage : 1;
+  if (p.as === "notes" && f.numbers.length === d.pages)
+    return f.numbers.map((n, k) => {
+      const what = f.numbers[k - 1] === n ? `slide ${n}'s notes going on` : `slide ${n} with notes`;
+      return { file: name, page: k + 1, what };
+    });
   return Array.from({ length: d.pages }, (_, k) => {
     const on = f.numbers.slice(k * per, (k + 1) * per);
     const what = on.length === 0 ? `page ${k + 1}` : `${slidesSaid(on)}${p.as === "notes" ? " with notes" : ""}`;

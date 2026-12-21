@@ -12,6 +12,7 @@ import { drawSource, printKind, readPrint, type Drawn } from "@agentic-office/se
 import { officeConverter } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
 import { limitOf, type Limit } from "../limit.ts";
+import { aoPorts } from "../ports.ts";
 import type { Asked, Said } from "../verbs.ts";
 import { drawnFrom, drawnLines, drawnWhat, paperOf } from "./drawn-receipt.ts";
 import { countLine, madeLines } from "./pages-receipt.ts";
@@ -79,7 +80,10 @@ async function drawnAll(
     const transport = aoHost().converter(env, limit);
     if (transport === null)
       return `ao: drawing ${s.name} as pages needs LibreOffice (soffice), which is not installed here. Nothing was made. Install it, or export a PDF from ${PROGRAM[s.print.kind]} and give that PDF.`;
-    const r = await drawSource(s, s.print, officeConverter(transport), limit.left());
+    const converter = officeConverter(transport);
+    const ports = aoPorts(env, null, limit, converter);
+    const engine = ports.of("pdf").pdfium;
+    const r = await drawSource(s, s.print, converter, limit.left(), engine).finally(() => ports.close());
     if (!r.ok && r.why === "asked") return `ao: ${s.name} was not drawn as pages: ${r.detail}. Nothing was made.`;
     if (!r.ok) {
       const why =

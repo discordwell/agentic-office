@@ -25,7 +25,7 @@ import type { XmlTokens } from "../core/xml/tokenize.ts";
 const FOOTERS: ReadonlySet<string> = new Set(["dt", "ftr", "sldNum"]);
 
 /** What the run's own a:rPr leaves to its layout and master, as the run shows it. */
-const unstated = (own: RunProps, e: EffectiveRun): ClassLook => ({
+export const unstated = (own: RunProps, e: EffectiveRun): ClassLook => ({
   ...(own.font === undefined ? { face: { ref: e.fontRef, name: e.face } } : {}),
   ...(own.size === undefined ? { sizePt: e.sizePt } : {}),
   // As drawn: the reference's modifiers are resolved through the slide's colour map.
