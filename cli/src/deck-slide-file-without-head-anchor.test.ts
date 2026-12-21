@@ -1,6 +1,6 @@
-// A slide's file written again without its head line's anchor is a new slide's: the save deletes the slide and adds
-// one from the file, and the lines it does not write go to the new slide's file. The folder then holds a file for each
-// slide of the deck and no other, so a save with no edit adds no slide.
+// A slide's file written anew, with no anchor of the slide on its head line or on a line of its own, is a new slide's:
+// the save deletes the slide and adds one from the file, and the lines it does not write go to the new slide's file.
+// The folder then holds a file for each slide of the deck and no other, so a save with no edit adds no slide.
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
@@ -10,6 +10,9 @@ import { ao, pieceAdded, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
+
+/** The slide's file written anew. */
+const ANEW = '# slide · layout "Title Only"\ntitle: Garganey passage\n';
 
 /** The number of slides the saved file holds. */
 function slidesIn(file: string): number {
@@ -27,8 +30,7 @@ it("keeps no file of a slide it deleted, so a save with no edit adds no slide", 
     ['# slide · layout "Title Only"', "title: Garganey passage", ""].join("\n"),
   );
   expect((await ao("save", file)).exit).toBe(0);
-  const path = slidePath(file, 2);
-  writeFileSync(path, readFileSync(path, "utf8").replace(/^# \{[a-z0-9]+\} /u, "# "));
+  writeFileSync(slidePath(file, 2), ANEW);
   const second = await ao("save", file);
   expect(second.text).toMatch(/: slide added from layout "Title Only"/u);
   expect(readdirSync(join(`${file}.ao`, "slides"))).toHaveLength(slidesIn(file));
@@ -48,7 +50,7 @@ it("names the deleted slide's number line, written under the slide that replaced
   expect((await ao("save", file)).exit).toBe(0);
   const path = slidePath(file, 2);
   const [line, old] = /^\{([a-z0-9]+)\} slide number · .*$/mu.exec(readFileSync(path, "utf8")) ?? ["", ""];
-  writeFileSync(path, readFileSync(path, "utf8").replace(/^# \{[a-z0-9]+\} /u, "# "));
+  writeFileSync(path, `${ANEW}${line}\n`);
   // The number line asks what the new slide gets: the slide's own takes its place.
   const second = await ao("save", file);
   expect(second.text).toMatch(/; its slide number comes with the layout, its line now the slide's own$/mu);
