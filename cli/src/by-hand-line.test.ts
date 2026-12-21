@@ -18,7 +18,7 @@ it("an edit of the Set by hand line saves, with a note that the line is ao's own
   const styles = join(`${file}.ao`, "styles.md");
   const had = readFileSync(styles, "utf8");
   expect(had).toContain('Set by hand: line 1 "40" is bold');
-  editBody(file, (lines) => lines.map((l) => l.replace("40", "45")));
+  editBody(file, (lines) => lines.map((l) => l.replace("**40** a year", "**45** a year")));
   writeFileSync(styles, had.replace('"40" is bold', '"45" is bold'));
   const saved = await runAo(["save", file], {});
   expect(saved.exit, saved.text).toBe(0);
