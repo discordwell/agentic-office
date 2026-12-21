@@ -69,6 +69,14 @@ describe("a page whose text ends a section with no room to spare", () => {
     );
   });
 
+  it("is named in a document with no heading by where its text runs to, and never asks for a person's words", async () => {
+    const { notes } = await looked(entries(0, 44), [E.slice(0, 10), E.slice(10, 44)]);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatch(/^page 2: its text runs to the document's end, with /u);
+    expect(notes[0]).toMatch(/; a person's own account, or wording the document must carry, is not cut for this\.$/u);
+    expect(notes[0]).not.toMatch(/\bcut or condense\b/u);
+  });
+
   it("is named before a heading that starts a new page, by its style or its own, and before a page break", async () => {
     const own = `<w:p><w:pPr><w:pStyle w:val="Heading2"/><w:pageBreakBefore/></w:pPr><w:r><w:t>${CELLAR}</w:t></w:r></w:p>`;
     for (const [next, said] of [
