@@ -23,13 +23,12 @@ function wideIn(bytes: Uint8Array | null): { readonly wide: WideTable[]; readonl
   return { wide: wideTables(wdoc), tables: body.filter((b) => b.k === "tbl").length };
 }
 
-const keyOf = (t: WideTable): string => `${t.width}/${t.fit.room}`;
-/** The wide tables of `now` that `was` holds none of at their width and room. */
+/** The wide tables of `now` that `was` holds none of as wide: one wide before its page changed is as it was. */
 function madeWide(now: readonly WideTable[], was: readonly WideTable[]): Set<WideTable> {
-  const left = was.map(keyOf);
+  const left = was.map((t) => t.width);
   return new Set(
     now.filter((t) => {
-      const at = left.indexOf(keyOf(t));
+      const at = left.indexOf(t.width);
       if (at >= 0) left.splice(at, 1);
       return at < 0;
     }),
