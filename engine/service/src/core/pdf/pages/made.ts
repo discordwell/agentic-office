@@ -4,7 +4,8 @@ import type { PagesFacts } from "@agentic-office/contracts";
 import type { FileId, ListedPage } from "@agentic-office/types";
 import { openObjects } from "../objects/index.ts";
 import { pageTree } from "../read/index.ts";
-import { writePages, type PagesSource } from "./write.ts";
+import type { PagesSource } from "./slots.ts";
+import { writePages } from "./write.ts";
 
 export type PdfMade =
   | {

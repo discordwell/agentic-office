@@ -3,7 +3,7 @@
 // pages, and every source's facts for the receipt. No renderer and no other tool: the object layer's values and its
 // whole-file writer. The file itself keeps its catalog and object numbers; a new file has neither.
 import type { PagesFacts, PagesFileFacts } from "@agentic-office/contracts";
-import type { FileId, ListedPage, ObjRef, PageTurn } from "@agentic-office/types";
+import type { ObjRef } from "@agentic-office/types";
 import {
   dictOf,
   pdfArray,
@@ -19,7 +19,7 @@ import {
   type PdfDict,
   type PdfValue,
 } from "../objects/index.ts";
-import { at, catalogOf, pageTree, resolve, type PageNode } from "../read/index.ts";
+import { at, catalogOf, resolve } from "../read/index.ts";
 import { aboutOf, infoOf, type About } from "./about.ts";
 import { catalogLeft, formOf, langOf, newCatalog, ownCatalog } from "./catalog.ts";
 import { copier, numbersFrom, type Copier, type Numbers, type Written } from "./copy.ts";
@@ -29,55 +29,11 @@ import { fieldTree, hasXfa, inTree, keptFields, type KeptFields } from "./fields
 import { noNames, type TakenNames } from "./result-names.ts";
 import { bookmarksOf, writeBookmarks, type Bookmarks } from "./outline.ts";
 import { annotsOf, keptAnnots, linkInstead, pageDict, treeNodes, type PageCount } from "./page.ts";
-
-export interface PagesSource {
-  /** The name a receipt gives it: the file's name. */
-  readonly name: string;
-  readonly doc: ObjectDoc;
-}
-
-export interface PagesInput {
-  /** The file the pages are written into, whose catalog and object numbers the result keeps; null for a new file. */
-  readonly own: PagesSource | null;
-  readonly attached: ReadonlyMap<FileId, PagesSource>;
-  readonly pages: readonly ListedPage[];
-}
-
-/** `at`: the listed page's index. */
-export type PagesRefusal =
-  | { readonly why: "empty" }
-  | { readonly why: "no_file"; readonly at: number; readonly file: string }
-  | {
-      readonly why: "no_page";
-      readonly at: number;
-      readonly file: string | null;
-      readonly page: string;
-      readonly count: number;
-    }
-  | { readonly why: "twice"; readonly at: number; readonly first: number };
+import { partOf, placePages, slotsOf, type Key, type PagesInput, type PagesRefusal, type Part, type Slot } from "./slots.ts";
 
 export type PagesWritten =
   | { readonly ok: true; readonly bytes: Uint8Array; readonly facts: PagesFacts }
   | { readonly ok: false; readonly refusal: PagesRefusal };
-
-/** A source of the result: "own" or the attached file's id. */
-type Key = "own" | FileId;
-
-interface Slot {
-  readonly key: Key;
-  readonly node: PageNode;
-  readonly turn: PageTurn;
-  /** The page's reference in the result. */
-  to: ObjRef;
-}
-
-/** One source file: its pages, each to the result's page or null, and how its objects are copied. */
-interface Part {
-  readonly key: Key;
-  readonly src: PagesSource;
-  readonly nodes: readonly PageNode[];
-  readonly pages: Map<ObjRef, ObjRef | null>;
-}
 
 interface Built {
   readonly copy: Copier;
@@ -87,36 +43,6 @@ interface Built {
   readonly unread: PagesFileFacts["unread"];
   readonly count: PageCount;
   marks: Bookmarks | null;
-}
-
-const partOf = (key: Key, src: PagesSource): Part => {
-  const nodes = pageTree(src.doc);
-  return { key, src, nodes, pages: new Map(nodes.map((n) => [n.ref, null])) };
-};
-
-function slotsOf(input: PagesInput, parts: Map<Key, Part>): Slot[] | PagesRefusal {
-  if (input.pages.length === 0) return { why: "empty" };
-  const seen = new Map<string, number>();
-  const slots: Slot[] = [];
-  for (const [i, listed] of input.pages.entries()) {
-    const key: Key = "own" in listed ? "own" : listed.file;
-    const src = key === "own" ? input.own : (input.attached.get(key) ?? null);
-    if (src === null) return { why: "no_file", at: i, file: key === "own" ? "" : key };
-    const part = parts.get(key) ?? partOf(key, src);
-    parts.set(key, part);
-    const node =
-      "own" in listed ? part.nodes.find((n) => n.key === listed.own) : part.nodes[listed.page - 1];
-    if (node === undefined) {
-      const page = "own" in listed ? listed.own : String(listed.page);
-      const file = key === "own" ? null : src.name;
-      return { why: "no_page", at: i, file, page, count: part.nodes.length };
-    }
-    const first = seen.get(`${key}|${node.ref}`);
-    if (first !== undefined) return { why: "twice", at: i, first };
-    seen.set(`${key}|${node.ref}`, i);
-    slots.push({ key, node, turn: listed.turn, to: node.ref });
-  }
-  return slots;
 }
 
 const put = (out: Map<number, Written>, ref: ObjRef, value: PdfValue): void => {
@@ -151,7 +77,7 @@ function build(
   const instead = (r: ObjRef): PdfValue | null => kept.instead(r) ?? linkInstead(doc, r);
   const entries = (d: PdfDict): PdfDict => entriesNow(doc, d, kept.renames);
   const own = part.key === "own";
-  const copy = copier({ doc, own, pages: part.pages, cut, instead, entries }, ctx.numbers, ctx.out);
+  const copy = copier({ doc, own, pages: part.reach, cut, instead, entries }, ctx.numbers, ctx.out);
   const signed = tree.signed
     .filter((f) => f.widgets.some((w) => onPages.has(w)))
     .map(({ field, signer }) => ({ field, signer }));
@@ -237,7 +163,7 @@ const each = <T>(run: Run, keys: readonly Key[], f: (part: Part, b: Built) => T)
 function writeTree(run: Run, tree: ObjRef): ObjRef | null {
   for (const s of run.slots)
     each(run, [s.key], (part, b) => {
-      const plan = { doc: part.src.doc, pages: part.pages, dropped: b.dropped };
+      const plan = { doc: part.src.doc, pages: part.reach, dropped: b.dropped };
       const annots = keptAnnots(plan, s.node, b.copy, b.count);
       const page = { parent: tree, turn: s.turn, tagged: run.tagged };
       put(run.out, s.to, pageDict(s.node, page, annots, b.copy));
@@ -349,8 +275,8 @@ function runOf(input: PagesInput): Run | PagesRefusal {
   const numbers = numbersFrom(own === null ? 1 : own.src.doc.xref.size);
   for (const s of slots) {
     if (s.key !== "own") s.to = numbers.next();
-    parts.get(s.key)?.pages.set(s.node.ref, s.to);
   }
+  placePages(slots, parts);
   const whole =
     own !== null && slots.every((s) => s.key === "own") && slots.length === own.nodes.length;
   const same = whole && slots.every((s, i) => s.node.ref === own.nodes[i]?.ref);

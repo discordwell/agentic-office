@@ -186,7 +186,7 @@ export function pageOrderDiff(
         problems.push({
           line,
           name: `page ${e.page}`,
-          why: `line ${twice} lists page ${e.page} too: a page is listed once, where it goes`,
+          why: `line ${twice} lists page ${e.page} too: a page's own line goes in once, where the page goes, and a second copy of it is a line \`page ${e.page} of\` with this file's name in quotes`,
           whole: true,
         });
       else if (typeof turn === "string") problems.push({ line, name: `page ${e.page}`, why: turn, whole: true });

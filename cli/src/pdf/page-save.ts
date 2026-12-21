@@ -181,9 +181,14 @@ function doneLines(order: PageOrder, entries: readonly PageEntry[]): string[] {
   ];
 }
 
-/** Why the file's pages were not changed, with what to write instead. */
-function refusedWhy(name: string, r: NonNullable<PagesSent["refused"]>): string {
+/** Why the file's pages were not changed, with what to write instead, and the line of `order` it is about. */
+function refusedWhy(name: string, r: NonNullable<PagesSent["refused"]>, order: PageOrder): string {
   const why = r.reason;
+  const issue = why.code === "invalid_input" ? why.issues[0] : undefined;
+  if (issue !== undefined) {
+    const line = order.list[Number(/^pages\[(\d+)\]/u.exec(issue.path)?.[1] ?? "-1")]?.line;
+    return `${line === undefined ? "" : `page-order.md line ${line}: `}${issue.problem} (it takes ${issue.expected}); the pages of ${name} are as they were`;
+  }
   if (why.code === "signature_forbids" && why.kind === "permissions")
     return `${name} is encrypted, and the permissions its owner set forbid a change to its pages, so its pages are as they were. Tell the user: whoever holds the owner password can save a copy that allows it, and ao changes that copy`;
   if (why.code === "signature_forbids") {
@@ -220,7 +225,7 @@ export function pagesSaved(
           ...carriedLines(facts, name),
           `Until ao close, ao undo "${name}" puts the file back as it was before this save.`,
         ]),
-    ...(sent?.refused == null ? [] : [`Not saved: ${refusedWhy(name, sent.refused)}.`]),
+    ...(sent?.refused == null ? [] : [`Not saved: ${refusedWhy(name, sent.refused, order)}.`]),
     ...(problems.length === 0
       ? []
       : [

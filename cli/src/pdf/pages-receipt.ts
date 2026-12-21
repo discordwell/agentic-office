@@ -79,11 +79,13 @@ function scriptLines(f: PagesFileFacts, of: string, result: string): string[] {
 export function carriedLines(facts: PagesFacts, result: string): string[] {
   const of = (f: PagesFileFacts): string => (f.file === null ? `of ${result}` : `of ${quoted(f.file)}`);
   const from = (f: PagesFileFacts): string => (f.file === null ? "its own pages" : quoted(f.file));
+  // A file one of whose pages is listed again has a part of its own for it.
+  const twice = (f: PagesFileFacts): boolean => facts.files.filter((g) => g.file === f.file).length > 1;
   const came = facts.files.flatMap((f) => cameWith(f, from(f)) ?? []);
   const renamed = facts.files.flatMap((f) =>
     f.renamed.map(
       (r) =>
-        `the field "${r.was}" ${of(f)} is now "${r.now}", as another file's field in ${result} has its name`,
+        `the field "${r.was}" ${of(f)} is now "${r.now}", as another ${twice(f) ? "" : "file's "}field in ${result} has its name`,
     ),
   );
   const hidden = facts.files.filter((f) => f.layers.off.length > 0);
@@ -95,7 +97,7 @@ export function carriedLines(facts: PagesFacts, result: string): string[] {
     ),
   ];
   const left = [
-    ...facts.files.flatMap((f) => leftOut(f, of(f), result)),
+    ...new Set(facts.files.flatMap((f) => leftOut(f, of(f), result))),
     ...(facts.tags === "dropped"
       ? [
           `the tags, the structure a screen reader follows: ${result} is not tagged, as ao keeps a file's tags only while it keeps every page of the file and no other`,
