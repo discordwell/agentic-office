@@ -202,7 +202,8 @@ function lookText(n: LookNote): string {
       const some = n.paragraphs > 0 ? `${n.margins}` : plural(n.margins ?? 0, "paragraph");
       const margins = n.margins === undefined ? [] : [`${some} in the headers and footers`];
       const where = [...(n.paragraphs > 0 || n.margins === undefined ? [body] : []), ...margins];
-      return `note: style "${n.style}": ${changes}; its ${where.join(" and ")} follow, ${own}. Word has no tracked form for a style, so this was written directly`;
+      const follow = n.paragraphs + (n.margins ?? 0) === 1 ? "follows" : "follow";
+      return `note: style "${n.style}": ${changes}; its ${where.join(" and ")} ${follow}, ${own}. Word has no tracked form for a style, so this was written directly`;
     }
     case "style_first_use":
       return firstUseText(
