@@ -71,15 +71,10 @@ const TAKES: Readonly<Record<string, readonly string[]>> = {
   pending: ["saving", "session"],
 };
 
-/** `limit`: the call's, from its start unless the command line gives the process's (limit.ts). */
-export async function runAo(
-  args: readonly string[],
-  env: NodeJS.ProcessEnv,
-  limit: Limit = limitOf(env),
-): Promise<Said> {
-  let parsed;
+/** The command line's words and switches; null where they do not parse. */
+function parsedOf(args: readonly string[]) {
   try {
-    parsed = parseArgs({
+    return parseArgs({
       args: [...args],
       allowPositionals: true,
       strict: true,
@@ -104,8 +99,27 @@ export async function runAo(
       },
     });
   } catch {
-    return usage;
+    return null;
   }
+}
+
+/**
+ * A command's verb and the document it names, as runAo reads them: a switch may stand before the path, and a
+ * document's folder given as the path stands for its document. Each undefined where the command has none.
+ */
+export function namedBy(args: readonly string[]): { verb: string | undefined; file: string | undefined } {
+  const [verb, named] = parsedOf(args)?.positionals ?? [];
+  return { verb, file: named === undefined ? undefined : documentOf(named) };
+}
+
+/** `limit`: the call's, from its start unless the command line gives the process's (limit.ts). */
+export async function runAo(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  limit: Limit = limitOf(env),
+): Promise<Said> {
+  const parsed = parsedOf(args);
+  if (parsed === null) return usage;
   const [verb, named, ...rest] = parsed.positionals;
   const file = named === undefined ? undefined : documentOf(named);
   const takes = verb !== undefined && Object.hasOwn(TAKES, verb) ? TAKES[verb] : undefined;

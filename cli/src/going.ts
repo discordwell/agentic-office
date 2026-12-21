@@ -20,7 +20,7 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { isSea } from "node:sea";
 import { z } from "zod";
-import { runAo } from "./cli.ts";
+import { namedBy, runAo } from "./cli.ts";
 import { versionAt } from "@agentic-office/host/door";
 import { LIMIT_VAR, type Limit } from "./limit.ts";
 import { pathsOf, readJson, writeAtomic } from "@agentic-office/host/state";
@@ -220,14 +220,15 @@ export async function goingSave(
 
 /**
  * A command on the command line. A workbook's open, save, undo, look and close first wait for a save an earlier call
- * left going, and give its receipt first; a workbook's save runs in a worker.
+ * left going, and give its receipt first; a workbook's save runs in a worker. The workbook is the one the command
+ * names as runAo reads it, a switch before its path or its folder given for it.
  */
 export async function aoCommand(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<Said> {
-  const [verb = "", file] = args;
+  const { verb = "", file } = namedBy(args);
   if (file === undefined || !WAITS_FOR_SAVE.has(verb) || !/\.xls[xm]$/iu.test(file))
     return runAo(args, env, limit);
   const before = await earlier(file, limit);

@@ -1,6 +1,7 @@
 // A workbook save an `ao mcp` server left going is found by `ao save` from a shell whatever the shell's temporary
-// folder and by whatever path it names the workbook: the shell's save waits for the going one and gives its receipt,
-// and starts no second save of the same lines, which would insert the same rows twice.
+// folder, by whatever path it names the workbook, and wherever in the command the path stands: the shell's save waits
+// for the going one and gives its receipt, and starts no second save of the same lines, which would insert the same
+// rows twice.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -66,9 +67,9 @@ async function server(env: Record<string, string>): Promise<Call> {
   };
 }
 
-/** `ao save` of `file` from a shell with `env`; all it printed. */
-async function shellSave(file: string, env: Record<string, string>): Promise<string> {
-  const child = spawn(process.execPath, [MAIN, "save", file], { env, stdio: "pipe" });
+/** `ao save` with `args` from a shell with `env`; all it printed. */
+async function shellSave(args: readonly string[], env: Record<string, string>): Promise<string> {
+  const child = spawn(process.execPath, [MAIN, "save", ...args], { env, stdio: "pipe" });
   let text = "";
   child.stdout.on("data", (d: Buffer) => (text += d.toString()));
   child.stderr.on("data", (d: Buffer) => (text += d.toString()));
@@ -115,12 +116,12 @@ function rowOf(file: string, code: string): number | null {
 
 /**
  * A save through a server, its temporary folder `server-temp` beside the workbook, that outlasts the server's 1 s;
- * then `ao save` from a shell whose temporary folder is `temp`, naming the workbook as `named` gives it. What the
- * server's save said, and what the shell's did once no save still went on.
+ * then `ao save` from a shell whose temporary folder is `temp`, with the words `asked` gives for the workbook. What
+ * the server's save said, and what the shell's did once no save still went on.
  */
 async function savedFromBoth(
   temp: string,
-  named: (file: string) => string,
+  asked: (file: string) => readonly string[],
 ): Promise<{ file: string; first: string; shell: string }> {
   const file = bookFile("Strata.xlsx", [cores()]);
   const dir = dirname(file);
@@ -130,9 +131,9 @@ async function savedFromBoth(
   edited(file);
   const first = await call("save", { path: file });
   const env = { PATH: "", AO_LIMIT_S: WAIT_S, TMPDIR: join(dir, temp) };
-  const path = named(file);
-  let shell = await shellSave(path, env);
-  if (shell.startsWith("Still saving")) shell = await shellSave(path, env);
+  const args = asked(file);
+  let shell = await shellSave(args, env);
+  if (shell.startsWith("Still saving")) shell = await shellSave(args, env);
   return { file, first, shell };
 }
 
@@ -142,7 +143,7 @@ const inserts = (text: string): number => text.split("2 rows inserted after row 
 it(
   "waits in a shell with another temporary folder for the save a server left going",
   async () => {
-    const out = await savedFromBoth("shell-temp", (file) => file);
+    const out = await savedFromBoth("shell-temp", (file) => [file]);
     expect(out.first).toMatch(/^Still saving: .* goes on in process \d+;/u);
     expect(out.shell).toMatch(RECEIPT);
     expect(inserts(out.shell)).toBe(1);
@@ -157,8 +158,20 @@ it(
     const out = await savedFromBoth("server-temp", (file) => {
       const link = join(dirname(file), "linked");
       symlinkSync(dirname(file), link);
-      return join(link, basename(file));
+      return [join(link, basename(file))];
     });
+    expect(out.first).toMatch(/^Still saving: .* goes on in process \d+;/u);
+    expect(out.shell).toMatch(RECEIPT);
+    expect(inserts(out.shell)).toBe(1);
+    expect(rowOf(out.file, "R6")).toBe(8);
+  },
+  SAVE_MS * 2,
+);
+
+it(
+  "waits for it where the shell writes a switch before the workbook's path",
+  async () => {
+    const out = await savedFromBoth("server-temp", (file) => ["--author", "Ada Quill", file]);
     expect(out.first).toMatch(/^Still saving: .* goes on in process \d+;/u);
     expect(out.shell).toMatch(RECEIPT);
     expect(inserts(out.shell)).toBe(1);
