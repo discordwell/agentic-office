@@ -86,7 +86,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   },
   {
     name: "new",
-    description: `Make a new Word file (.docx), workbook (.xlsx, one empty sheet) or deck (.pptx) at a path where no file is, and lay it out as open does: the result holds its guide and its text. \`like\`: another Word file whose styles, page set-up, header and footer it takes, with none of its text. Edit and save it as any other. ${ASKED_TEXT}`,
+    description: `Make a new Word file (.docx), workbook (.xlsx, one empty sheet) or deck (.pptx) at a path where no file is, and lay it out as open does: the result holds its guide and its text. \`like\`: another Word file whose styles, page set-up, header and footer it takes, with none of its text. \`from\`: PDFs whose pages, in that order, make a new .pdf. Edit and save it as any other. ${ASKED_TEXT}`,
     inputSchema: toJsonSchema(NewInput),
   },
   {
@@ -345,7 +345,7 @@ async function newFile(
   env: NodeJS.ProcessEnv,
 ): Promise<McpAnswer> {
   const made = z.safeParse(NewInput, args);
-  if (!made.success) return answer("ao: new takes path, and like, track or author if you choose");
+  if (!made.success) return answer("ao: new takes path, and like, from, track or author if you choose");
   const { path, like = null, from = [] } = made.data;
   return said(await newIn(path, like, askedOf(made.data), env, from));
 }

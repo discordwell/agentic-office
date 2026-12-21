@@ -15,6 +15,7 @@ The repository holds `ao`, the skill that tells an agent how to use it, and a Cl
 | Workbook       | Writes cells, rows, sheets, formulas and charts, then works out every formula again.                                                     |
 | Deck (`.pptx`) | Writes slides with their text, tables, charts and notes, and draws the slides it changed where LibreOffice is installed.                 |
 | PDF            | Fills form fields, writes notes and stamps pages. A signed file gets one revision added after its own bytes, so its signed bytes stay.   |
+| PDF pages      | Moves pages, takes them out, turns them or brings in other PDFs' pages, writing the file whole. A signed file's pages stay.              |
 
 Tracked changes carry the name `--author` gives, "Agent" when none. `ao new` makes a new Word file (plain, or in
 another file's styles), a workbook or a deck. A PDF cannot be made from nothing, and a PDF's printed text is not
@@ -29,6 +30,7 @@ written whole; any other save adds one revision.
 | `ao open <file> [--fresh] [--track] [--author <n>]` | Lays the file out as the folder `<file>.ao/` beside it, and prints the folder's guide.                      |
 | `ao save <file> [--track] [--author <n>] [--close]` | Writes the folder's edits into the file, and prints the receipt.                                            |
 | `ao new <file> [--like <other.docx>]`               | Makes a new `.docx`, `.xlsx` or `.pptx`, and lays it out as `open` does.                                    |
+| `ao new <file.pdf> --from <a.pdf> <b.pdf>...`       | Makes a PDF of those PDFs' pages in the order given, and lays it out as `open` does.                        |
 | `ao undo <file>`                                    | Puts the file back as it was before the folder's last save.                                                 |
 | `ao bring <file.docx> <copy.docx>...`               | Brings other copies' tracked changes and comments into a Word file, each under its own author and date.     |
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed.                   |

@@ -41,6 +41,7 @@ export const USAGE: string = [
   "       ao new <file.docx> [--like <other.docx>]              make a new Word file, plain or in the other's styles, page set-up, header and footer with none of its text, and lay it out as open does",
   "       ao new <file.xlsx>                                    make a new workbook of one empty sheet, and lay it out as open does",
   "       ao new <file.pptx>                                    make a new deck from ao's starter, and lay it out as open does",
+  "       ao new <file.pdf> --from <a.pdf> <b.pdf>...           make a PDF of those PDFs' pages in that order, and lay it out as open does; to split a PDF, make each part from it and delete from the part's page-order.md the pages it does not keep",
   "       ao undo <file>                                       put a file back as it was before its folder's last save, and lay the folder out again",
   "       ao bring <file.docx> <copy.docx>... [--only <words>] [--author <name>]  bring other copies' tracked changes and comments into a Word file, each under its own author and date, and print the receipt; --only brings just the changes and comments whose words hold these, or where none does, those in the paragraphs that do; a change set aside in a clash is a comment under <name> that says it",
   "       ao look <file> [--out <dir>] [--pages <3-5>]        draw its pages as PNG files: a PDF always, with each field's anchor; a Word file, a workbook or a deck where LibreOffice is installed",
