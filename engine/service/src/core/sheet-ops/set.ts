@@ -301,6 +301,9 @@ export function planSet(ctx: PlanContext, op: SetCells, id: OpId): Planned {
           continue;
         }
         const w = planCell(ctx, sheet, id, item, merged.range, at, sent ?? null);
+        // The cell sent was read as empty, or as what it holds unseen, where the merge shows its first cell's value.
+        const unread = "code" in w && w.code === "expected_value_mismatch" && merged.range !== item.at;
+        if (unread) return refuse(innerMerge(ctx, sheet, { ...at, row: item.at.top, col: item.at.left }));
         if ("code" in w) return refuse(w);
         writes.push(w);
       }

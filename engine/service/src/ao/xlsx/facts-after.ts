@@ -142,7 +142,7 @@ function noteLine(n: Note, after: WorkbookModel): string | null {
       // Said once for the save, by format (typedLines).
       return null;
     case "merged_anchor":
-      return `${n.from} is inside the merged block ${n.merge}: written to ${n.to}`;
+      return `${n.from} is under the merged cells ${n.merge}, which show only what ${n.to} holds: written there`;
     case "range_not_widened":
       return `${n.range} was not grown to take the new rows: check it`;
     case "text_cut":

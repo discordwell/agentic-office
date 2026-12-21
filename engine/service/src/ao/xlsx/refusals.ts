@@ -21,7 +21,7 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
   name_unknown: (r) =>
     `the workbook defines no name ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}; names.md lists them`,
   in_merged_cell: (r) =>
-    `${r.range} is inside the merged block ${r.merge}, whose value is in ${r.topLeft}: write it there`,
+    `${r.range} ${r.range.includes(":") ? "covers part of" : "is under"} the merged cells ${r.merge}, which show only what ${r.topLeft} holds: write it in ${r.topLeft}, or in a cell outside them`,
   read_only_cell: (r) =>
     `${r.at} belongs to ${r.owner} (${r.why.replaceAll("_", " ")}), which ao does not write: leave the line as it was`,
   rich_text_cell: (r) =>
