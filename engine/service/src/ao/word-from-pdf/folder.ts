@@ -27,18 +27,19 @@ const tabs = (stops: readonly TabAt[], left: number): string[] =>
 
 /** A block's body.md line; `left`: the left margin, from which a row's tab stops are set. */
 function lineOf(b: WordBlock, left: number): string {
+  const page = b.newPage === true ? ["page break before"] : [];
   if (b.k === "row") {
     const cells = b.cells.map((c) => renderMarked([{ t: "text", text: c, marks: [] }], [])).join("⇥");
-    return escaped(`${look(tabs(b.stops, left))}${cells}`);
+    return escaped(`${look([...tabs(b.stops, left), ...page])}${cells}`);
   }
   const text = renderMarked(b.text, []);
-  if (b.k === "title") return escaped(`[Title] ${text}`);
-  if (b.k === "heading") return escaped(`[Heading ${b.level}] ${text}`);
+  if (b.k === "title") return escaped(`${look(["Title", ...page])}${text}`);
+  if (b.k === "heading") return escaped(`${look([`Heading ${b.level}`, ...page])}${text}`);
   if (b.k === "paragraph") {
-    const words = [...(b.before === undefined ? [] : [`${b.before} pt before`]), ...(b.tight ? ["0 pt after"] : [])];
-    return escaped(`${look(words)}${text}`);
+    const space = [...(b.before === undefined ? [] : [`${b.before} pt before`]), ...(b.tight ? ["0 pt after"] : [])];
+    return escaped(`${look([...space, ...page])}${text}`);
   }
-  return `${"  ".repeat(b.level - 1)}${escaped(`- ${labelOf(b)} ${text}`)}`;
+  return `${look(page)}${"  ".repeat(b.level - 1)}${escaped(`- ${labelOf(b)} ${text}`)}`;
 }
 
 const length = (pt: number, metric: boolean): string =>

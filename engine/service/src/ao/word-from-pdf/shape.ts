@@ -6,6 +6,7 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import type { OutlineItem } from "@agentic-office/contracts";
 import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
+import { displaySize } from "../../core/pdf/read/pages.ts";
 import { cellsOf, columnEdge, linesApart, stopsOf, turned, type Cell } from "./breaks.ts";
 import type { Unit } from "./read.ts";
 import { headingSpace, ownBefore, spacingOf } from "./spacing.ts";
@@ -113,6 +114,28 @@ function rowsOf(lines: readonly TextLine[]): Cell[][] {
 
 type Paragraph = Extract<WordBlock, { k: "paragraph" }>;
 
+/**
+ * The units a page starts that the page before did not run into: that page ends well above the deepest page foot,
+ * or leaves more than half of itself empty under its text.
+ */
+function pageBreaks(units: readonly Unit[], body: Face | null, model: PdfModel): Set<Unit> {
+  const foot = new Map<number, number>();
+  for (const u of units)
+    for (const l of u.lines) foot.set(u.page, Math.max(foot.get(u.page) ?? 0, l.rect.bottom));
+  const full = Math.max(0, ...foot.values()) - 4 * (body?.size ?? 10);
+  const half = (n: number): number => {
+    const p = model.pages[n - 1];
+    return p === undefined ? 0 : displaySize(p).h / 2;
+  };
+  const endsShort = (n: number): boolean => (foot.get(n) ?? 0) < Math.max(full, half(n));
+  return new Set(
+    units.filter((u, k) => {
+      const prev = units[k - 1];
+      return prev !== undefined && prev.page < u.page && endsShort(prev.page);
+    }),
+  );
+}
+
 const ENDS = /[.!?:;…]["'”’)\]]*$/u;
 
 /** A paragraph a page's or column's end cuts: not ended where the reading turns, or the next goes on in lower case. */
@@ -135,7 +158,14 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   const headings = new Map<HeadingLevel, Face>();
   let title: Face | null = null;
   const tables: { page: number; rows: number }[] = [];
+  const breaks = pageBreaks(units, body, model);
   units.forEach((u, k) => {
+    const at = blocks.length;
+    shapeOne(u, k);
+    const first = blocks[at];
+    if (breaks.has(u) && first !== undefined) blocks[at] = { ...first, newPage: true };
+  });
+  function shapeOne(u: Unit, k: number): void {
     const own = mainFace(u.lines, face) ?? body;
     if (own === null) return;
     if (u.k === "heading") {
@@ -179,7 +209,7 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
       blocks[blocks.length - 1] = { ...head, page: last.page, text: joined(last.text, head.text) };
     else if (head !== undefined) blocks.push(space === null ? head : { ...head, before: space });
     blocks.push(...rest);
-  });
+  }
   const { pitch, after } = spacing;
   const space = headingSpace(units, levels, spacing);
   return { blocks, body, title, headings, pitch, after, space, tables };

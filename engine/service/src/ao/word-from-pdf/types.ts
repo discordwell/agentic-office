@@ -16,7 +16,7 @@ export interface Face {
 }
 
 /** One block of the Word file, with the PDF page it starts on, from 1. */
-export type WordBlock =
+export type WordBlock = (
   | { readonly k: "title"; readonly page: number; readonly text: readonly InlineToken[] }
   | {
       readonly k: "heading";
@@ -50,7 +50,11 @@ export type WordBlock =
       readonly cells: readonly string[];
       /** A tab stop for each cell after the first, where its column starts, or ends when its cells stand right. */
       readonly stops: readonly TabAt[];
-    };
+    }
+) & {
+  /** It starts a page, as in the PDF, where the page before ends well short of its foot. */
+  readonly newPage?: true;
+};
 
 /** A tab stop at a distance from the page's left edge, in points. */
 export interface TabAt {

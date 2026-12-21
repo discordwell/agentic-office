@@ -1,7 +1,7 @@
 // ao new --from on PDFs of other kinds (testing/from-pdf): nested numbered and bulleted lists become list paragraphs
 // at their levels, tagged or not; a letter's address keeps a paragraph a line, with no space between; a table's rows,
 // two columns and a picture are carried as the receipt says; a page that is a picture of a page is named and none of
-// its words made up; and a PDF with no words makes no file.
+// its words made up; a PDF with no words makes no file; and a section the PDF starts on a new page starts on one.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -170,5 +170,15 @@ describe("a section a page, under a running head that holds a number", () => {
     expect(m.out.text.split("\n")[1]).toBe(
       "Its page set-up is the PDF's: A5 portrait, margins 17 mm top, 15 mm right, 17 mm bottom, 15 mm left; body text Calibri 11 pt.",
     );
+  }, MS);
+
+  it("starts each section on a new page where the page before ends early, and keeps every word", async () => {
+    const m = await made("breaks.pdf");
+    expect(m.body.filter((l) => l.includes("# "))).toEqual([
+      "# Winter pruning",
+      "[page break before] # Spring blossom",
+      "[page break before] # Autumn picking",
+    ]);
+    expect(m.words).toEqual(fixtureWords("breaks.txt"));
   }, MS);
 });
