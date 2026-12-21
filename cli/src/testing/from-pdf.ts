@@ -1,0 +1,18 @@
+// The made-up PDFs of from-pdf/ for ao new --from's tests: each drawn by LibreOffice from a Word file whose body.md
+// lines stand beside it (name.txt), or, for the picture, from an HTML page; scan.pdf is the letter drawn as one
+// picture, mixed.pdf the table's page and that picture, no-words.pdf two pages of shapes only.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { written } from "./files.ts";
+import { typedWords } from "./pdf-word.ts";
+
+export const FROM_PDF: string = join(import.meta.dirname, "from-pdf");
+
+/** A fixture PDF copied into a folder of its own, and the path of a Word file beside it. */
+export function fromPdfFixture(name: string): { pdf: string; docx: string } {
+  const pdf = written(name, new Uint8Array(readFileSync(join(FROM_PDF, name))));
+  return { pdf, docx: pdf.replace(/\.pdf$/u, ".docx") };
+}
+
+/** A fixture's typed lines' words, as a reader sees them. */
+export const fixtureWords = (name: string): string[] => typedWords(readFileSync(join(FROM_PDF, name), "utf8"));

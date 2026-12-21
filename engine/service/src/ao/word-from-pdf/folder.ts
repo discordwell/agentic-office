@@ -1,0 +1,87 @@
+// A Word file's blocks as the body.md lines a new document's save takes, and its looks as the styles.md lines a
+// second save takes once the body holds a paragraph of each style. A heading is written by its style's tag, so a number
+// it starts with stays its words; an item is "- " and its number as the PDF prints it, or "•" for a bullet, two spaces
+// in per level below the first; a table's row is its cells with a tab between. Each line is escaped as the folder's
+// own.
+import { minimalEscapes, renderMarked } from "@agentic-office/contracts/marks";
+import { rowsOf, type Row } from "../../folder/docx/diff/styles.ts";
+import { END_LINE, readContent } from "../../folder/docx/parse/line.ts";
+import { inWord } from "./looks.ts";
+import type { Face, PageSetup, StyleLook, WordBlock } from "./types.ts";
+
+/** A new line's content, escaped as little as the folder's reading allows. */
+const escaped = (content: string): string =>
+  minimalEscapes(content, (c) => JSON.stringify(readContent(c, false)));
+
+/** "1." or "a)" as the PDF prints an item's number; a bullet of any sign as "•". */
+const labelOf = (b: Extract<WordBlock, { k: "item" }>): string => (b.list === "bullet" ? "•" : b.label);
+
+function lineOf(b: WordBlock): string {
+  if (b.k === "row")
+    return escaped(b.cells.map((c) => renderMarked([{ t: "text", text: c, marks: [] }], [])).join("⇥"));
+  const text = renderMarked(b.text, []);
+  if (b.k === "title") return escaped(`[Title] ${text}`);
+  if (b.k === "heading") return escaped(`[Heading ${b.level}] ${text}`);
+  if (b.k === "paragraph") return escaped(b.tight === true ? `[0 pt after] ${text}` : text);
+  return `${"  ".repeat(b.level - 1)}${escaped(`- ${labelOf(b)} ${text}`)}`;
+}
+
+const length = (pt: number, metric: boolean): string =>
+  metric && Math.abs(pt / (72 / 25.4) - Math.round(pt / (72 / 25.4))) < 0.05
+    ? `${Math.round(pt / (72 / 25.4))} mm`
+    : `${pt} pt`;
+
+/** The page set-up as an end line's words: "A4 portrait · margins 20 mm", each side named where they differ. */
+export function setupWords(s: PageSetup): string {
+  const m = s.margins;
+  const sides = [m.top, m.right, m.bottom, m.left];
+  const margins = sides.every((v) => v === m.top)
+    ? `margins ${length(m.top, s.metric)}`
+    : `margins ${(["top", "right", "bottom", "left"] as const).map((k) => `${length(m[k], s.metric)} ${k}`).join(", ")}`;
+  return `${s.paper} ${s.landscape ? "landscape" : "portrait"} · ${margins}`;
+}
+
+/** body.md's lines: the blocks, then the end line with the page set-up; `first`: the starter's one anchor. */
+export function bodyText(blocks: readonly WordBlock[], setup: PageSetup, first: string): string {
+  const lines = blocks.map(lineOf);
+  const [head = "", ...rest] = lines;
+  return [`${first} ${head}`, ...rest, `[${setupWords(setup)}] ${END_LINE}`].join("\n") + "\n";
+}
+
+/** A style's line with the look's face, colour, spacing and alignment in place of its own; others kept. */
+function restyledRow(row: Row, look: StyleLook): string {
+  const f: Face = inWord(look.face);
+  const face = `${f.font} ${f.size}${f.bold ? " bold" : ""}${f.italic ? " italic" : ""}`;
+  const s = row.spacing;
+  const after = look.after ?? s.after;
+  const line = look.pitch === undefined || look.pitch === null ? s.line : look.pitch;
+  const align = look.centered === true ? "centered" : look.justified === true ? "justified" : null;
+  const kept = row.rest === "" ? [] : row.rest.split(" · ");
+  const items = [
+    face,
+    ...(f.color === "000000" ? [] : [`colour ${f.color}`]),
+    ...(s.before === 0 ? [] : [`${s.before} pt before`]),
+    ...(after === 0 ? [] : [`${after} pt after`]),
+    `line ${line}`,
+    ...(s.keep ? ["keep with next"] : []),
+    ...(s.lines === true ? ["keep lines together"] : []),
+    ...(s.pageBreak === true ? ["page break before"] : []),
+    ...(align === null ? [] : [align]),
+    ...kept,
+  ];
+  const head = row.key.startsWith("[") ? `${row.key}     ` : `${row.key.padEnd(12)}${row.style} · `;
+  return `${head}${items.join(" · ")}`;
+}
+
+/** styles.md with each style `looks` names given its look; the file's other lines as they were. */
+export function stylesText(text: string, looks: ReadonlyMap<string, StyleLook>): string {
+  const rows = new Map(rowsOf(text).map((r) => [r.line, r]));
+  return text
+    .split("\n")
+    .map((raw, k) => {
+      const row = rows.get(k + 1);
+      const look = row === undefined ? undefined : looks.get(row.style);
+      return row === undefined || look === undefined ? raw : restyledRow(row, look);
+    })
+    .join("\n");
+}

@@ -17,11 +17,11 @@ The repository holds `ao`, the skill that tells an agent how to use it, and a Cl
 | PDF            | Fills form fields, writes notes and stamps pages. A signed file gets one revision added after its own bytes, so its signed bytes stay.   |
 | PDF pages      | Moves pages, takes them out, turns them or brings in other PDFs' pages, writing the file whole. A signed file's pages stay.              |
 
-Tracked changes carry the name `--author` gives, "Agent" when none. `ao new` makes a new Word file (plain, or in
-another file's styles), a workbook or a deck. A PDF cannot be made from nothing, and a PDF's printed text is not
-changed. A save that replaces or removes something in a PDF no signature covers writes the file whole, so nothing
-replaced stays in it, and its receipt says so, or says which values an earlier revision keeps where the file cannot be
-written whole; any other save adds one revision.
+Tracked changes carry the name `--author` gives, "Agent" when none. `ao new` makes a new Word file (plain, in another
+file's styles, or from a PDF's words), a workbook or a deck. A PDF cannot be made from nothing, and a PDF's printed
+text is not changed. A save that replaces or removes something in a PDF no signature covers writes the file whole, so
+nothing replaced stays in it, and its receipt says so, or says which values an earlier revision keeps where the file
+cannot be written whole; any other save adds one revision.
 
 ## The verbs
 
@@ -32,6 +32,7 @@ written whole; any other save adds one revision.
 | `ao new <file> [--like <other.docx>]`               | Makes a new `.docx`, `.xlsx` or `.pptx`, and lays it out as `open` does.                                    |
 | `ao new <file.pdf> --from <a.pdf> <b.pdf>...`       | Makes a PDF of those PDFs' pages in the order given, and lays it out as `open` does.                        |
 | `ao new <file.pdf> --from "<talk.pptx> · <settings>"` | Draws a Word file, workbook or deck as PDF pages through LibreOffice, with print settings after `·`: a handout of 1 to 9 slides a page, notes pages, a workbook's sheets with wide ones fitted a page wide, a Word file with its changes accepted or marked. |
+| `ao new <file.docx> --from <file.pdf>`              | Makes a Word file of a PDF's words, headings, lists and page set-up, and says what it did not carry.        |
 | `ao undo <file>`                                    | Puts the file back as it was before the folder's last save.                                                 |
 | `ao bring <file.docx> <copy.docx>...`               | Brings other copies' tracked changes and comments into a Word file, each under its own author and date.     |
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed.                   |

@@ -1,0 +1,97 @@
+// A Word file read from a PDF: its blocks in reading order, its page set-up and looks, and what the receipt says. The
+// reading (read.ts, shape.ts) gives the blocks; folder.ts writes them as the body.md and styles.md lines a save takes.
+import type { InlineToken } from "@agentic-office/contracts";
+
+export type ListKind = "bullet" | "number";
+export type HeadingLevel = 1 | 2 | 3;
+
+/** A run's face as the PDF draws it: its font as the PDF names it, size in points, weight, slant and colour. */
+export interface Face {
+  readonly font: string;
+  readonly size: number;
+  readonly bold: boolean;
+  readonly italic: boolean;
+  /** Upper-case hex, "000000" for black. */
+  readonly color: string;
+}
+
+/** One block of the Word file, with the PDF page it starts on, from 1. */
+export type WordBlock =
+  | { readonly k: "title"; readonly page: number; readonly text: readonly InlineToken[] }
+  | {
+      readonly k: "heading";
+      readonly page: number;
+      readonly level: HeadingLevel;
+      readonly text: readonly InlineToken[];
+    }
+  | {
+      readonly k: "paragraph";
+      readonly page: number;
+      readonly text: readonly InlineToken[];
+      /** The next line follows at the line pitch: a line the PDF ends short, as an address's, with no space after. */
+      readonly tight?: true;
+    }
+  | {
+      readonly k: "item";
+      readonly page: number;
+      readonly list: ListKind;
+      /** From 1. */
+      readonly level: number;
+      /** The number or bullet the PDF prints before it. */
+      readonly label: string;
+      readonly text: readonly InlineToken[];
+    }
+  /** A table's row, its cells apart by tabs, until tables are carried as tables. */
+  | { readonly k: "row"; readonly page: number; readonly cells: readonly string[] };
+
+/** Margins in points. */
+export interface Margins {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+/** The page set-up: the paper as the folder names it ("A4", "Letter", "612 × 1008 pt"), how it lies, the margins. */
+export interface PageSetup {
+  readonly paper: string;
+  readonly landscape: boolean;
+  readonly margins: Margins;
+  /** A paper of ISO 216, whose lengths are said in millimetres. */
+  readonly metric: boolean;
+}
+
+/** A style's look as the PDF draws it: its face, and for body text its line spacing and space after, in points. */
+export interface StyleLook {
+  readonly face: Face;
+  /** The baseline pitch over the size, for body text; null where the PDF gives no two lines to measure. */
+  readonly pitch?: number | null;
+  readonly after?: number | null;
+  readonly centered?: boolean;
+  readonly justified?: boolean;
+}
+
+/** A font the Word file names in place of the PDF's: the PDF's family, Word's, and whether their widths are one. */
+export interface FontSwap {
+  readonly from: string;
+  readonly to: string;
+  readonly sameWidths: boolean;
+}
+
+/** What the reading found that the Word file does not carry as the PDF has it, by page from 1. */
+export interface NotCarried {
+  /** Pages that are pictures of a page: no words to read. */
+  readonly scans: readonly number[];
+  /** Tables, each written as paragraphs, a row a paragraph, by page and row count. */
+  readonly tables: readonly { readonly page: number; readonly rows: number }[];
+  /** Pages set in two columns or more, read down each column and laid as one. */
+  readonly columns: readonly number[];
+  /** Running headers and footers left out, each with an example of its words. */
+  readonly running: readonly string[];
+  /** The pages that print their number, and the words of the first such line ("Page 1 of 2"; null for a bare one). */
+  readonly numbered: readonly number[];
+  readonly numberedAs: string | null;
+  /** Pages that hold pictures (a scan aside). */
+  readonly pictures: readonly number[];
+  readonly fonts: readonly FontSwap[];
+}

@@ -66,7 +66,7 @@ const CloseInput = z.strictObject({ path: z.string().min(1), discard: z.boolean(
 const NewInput = z.strictObject({
   path: z.string().min(1),
   like: z.string().min(1).optional(),
-  from: z.array(z.string().min(1)).min(1).optional(),
+  from: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).optional(),
   ...ASKED,
 });
 const ASKED_TEXT =
@@ -86,7 +86,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   },
   {
     name: "new",
-    description: `Make a new Word file (.docx), workbook (.xlsx, one empty sheet) or deck (.pptx) at a path where no file is, and lay it out as open does: the result holds its guide and its text. \`like\`: another Word file whose styles, page set-up, header and footer it takes, with none of its text. \`from\`: PDFs whose pages, in that order, make a new .pdf. A Word file, workbook or deck among them is drawn as pages by LibreOffice, print settings after " · ", as "talk.pptx · 3 slides a page". Edit and save it as any other. ${ASKED_TEXT}`,
+    description: `Make a new Word file (.docx), workbook (.xlsx, one empty sheet) or deck (.pptx) at a path where no file is, and lay it out as open does: the result holds its guide and its text. \`like\`: another Word file whose styles, page set-up, header and footer it takes, with none of its text. \`from\`: for a new .docx, a PDF whose words, headings, lists and page set-up the Word file takes, the answer saying what it did not carry; for a new .pdf, PDFs whose pages, in that order, make it. A Word file, workbook or deck among them is drawn as pages by LibreOffice, print settings after " · ", as "talk.pptx · 3 slides a page". Edit and save it as any other. ${ASKED_TEXT}`,
     inputSchema: toJsonSchema(NewInput),
   },
   {
@@ -347,7 +347,7 @@ async function newFile(
   const made = z.safeParse(NewInput, args);
   if (!made.success) return answer("ao: new takes path, and like, from, track or author if you choose");
   const { path, like = null, from = [] } = made.data;
-  return said(await newIn(path, like, askedOf(made.data), env, from));
+  return said(await newIn(path, like, askedOf(made.data), env, typeof from === "string" ? [from] : from));
 }
 
 async function closeFile(args: Readonly<Record<string, unknown>>): Promise<McpAnswer> {

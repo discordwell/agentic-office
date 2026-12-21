@@ -108,7 +108,7 @@ export const numbered = (text: string): string =>
  * The guide, README.md, whole, and body.md with its line numbers when the body is that one file: the folder splits a
  * body past 12,000 characters (SWITCHES.fileChars) into body/ files, which the guide lists with their headings.
  */
-function laidOutLines(p: Paths): string[] {
+export function laidOutLines(p: Paths): string[] {
   const readme = readFileSync(join(p.folder, "README.md"), "utf8").trimEnd();
   const body = join(p.folder, "body.md");
   const short = existsSync(body);

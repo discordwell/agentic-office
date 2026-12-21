@@ -31,6 +31,7 @@ import { documentOf, pathsOf } from "@agentic-office/host/state";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
 import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
+import { newFromPdf } from "./word-from-pdf.ts";
 import { AO_VERSION } from "./version.ts";
 import { pagesOf, xlsxLook, type XlsxLookAsk } from "./xlsx/look.ts";
 import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
@@ -39,6 +40,7 @@ export const USAGE: string = [
   "usage: ao open <file> [--fresh] [--track] [--author <name>]  lay a Word file (.docx), a workbook (.xlsx), a deck (.pptx) or a PDF out as a folder of text files beside it, and print its guide",
   "       ao save <file> [--track] [--author <name>] [--close]  write the folder's edits into the file, and print the receipt; --close then removes the folder once every line is written",
   "       ao new <file.docx> [--like <other.docx>]              make a new Word file, plain or in the other's styles, page set-up, header and footer with none of its text, and lay it out as open does",
+  "       ao new <file.docx> --from <file.pdf>                  make a Word file of a PDF's words, headings, lists and page set-up, and lay it out as open does; it says what it did not carry, a scanned page's words too (no OCR)",
   "       ao new <file.xlsx>                                    make a new workbook of one empty sheet, and lay it out as open does",
   "       ao new <file.pptx>                                    make a new deck from ao's starter, and lay it out as open does",
   "       ao new <file.pdf> --from <a.pdf> <b.pdf>...           make a PDF of those PDFs' pages in that order, and lay it out as open does; to split a PDF, make each part from it and delete from the part's page-order.md the pages it does not keep",
@@ -270,11 +272,13 @@ export async function newIn(
   // A folder of the host's store may have no copy on disk yet: ao pulls files, not folders.
   mkdirSync(dirname(abs), { recursive: true });
   const made =
-    /\.pdf$/iu.test(file) || from.length > 0
+    /\.pdf$/iu.test(file)
       ? await pdfNew(file, from, asked, env)
-      : /\.pptx$/iu.test(file)
-        ? await deckNew(file, like, asked.author, env)
-        : await aoNew(file, like, asked);
+      : from.length > 0
+        ? await newFromPdf(file, from, like, asked, env)
+        : /\.pptx$/iu.test(file)
+          ? await deckNew(file, like, asked.author, env)
+          : await aoNew(file, like, asked);
   if (made.exit !== 0 || !existsSync(abs)) return made;
   noteSession(abs, env);
   const refused = await aoHost().made(abs, new Uint8Array(readFileSync(abs)));

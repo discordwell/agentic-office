@@ -1,0 +1,157 @@
+// @agentic-office/service/ao/word-from-pdf: a Word file's text form read from a PDF's model, for ao new --from. No
+// renderer and no OCR: the PDF reader's lines and blocks (core/pdf/read) give the words, headings, lists and page
+// set-up; folder.ts writes them as the lines a body.md save and a styles.md save take, so the one Word writer writes
+// the file. A page that is a picture of a page has no words to give, and says so.
+import { PDF_ENCRYPTED_WORDS, type PdfEngine } from "@agentic-office/contracts";
+import type { Entropy } from "@agentic-office/types";
+import { mintPdfAnchors } from "../../core/anchors/index.ts";
+import table from "../../core/fit/metrics.generated.json" with { type: "json" };
+import { readForm } from "../../core/pdf/form/index.ts";
+import { openPdfFile } from "../../core/pdf/objects/index.ts";
+import { readPdf, type PdfModel, type TextBlock } from "../../core/pdf/read/index.ts";
+import { pageUnits, runningBlocks, type Unit } from "./read.ts";
+import { saidOf } from "./said.ts";
+import { shapeUnits } from "./shape.ts";
+import { setupOf, swapsOf, wordFont } from "./looks.ts";
+import type { NotCarried, PageSetup, StyleLook, WordBlock } from "./types.ts";
+
+export { bodyText, setupWords, stylesText } from "./folder.ts";
+export { pagesWords } from "./said.ts";
+export type { NotCarried, PageSetup, StyleLook, WordBlock } from "./types.ts";
+
+export type FromPdf =
+  | { readonly ok: false; readonly why: string }
+  | {
+      readonly ok: true;
+      readonly blocks: readonly WordBlock[];
+      readonly setup: PageSetup;
+      /** Each style's look by its name: Normal, Title, Heading 1 to 3. */
+      readonly looks: ReadonlyMap<string, StyleLook>;
+      readonly said: readonly string[];
+    };
+
+/** A Word line spacing for a baseline pitch over size, in the font's own single spacing, to the nearest common one. */
+function lineSpacing(pitch: number | null, font: string): number | null {
+  if (pitch === null) return null;
+  const row = table.faces.find((f) => f.microsoft === font && !f.bold && !f.italic);
+  const single = row === undefined ? 1.15 : (row.winAscent + row.winDescent) / row.unitsPerEm;
+  const x = pitch / single;
+  const common = [1, 1.08, 1.15, 1.5, 2].find((c) => Math.abs(c - x) <= 0.03);
+  return common ?? Math.round(x * 100) / 100;
+}
+
+/** Pages whose body lines stand in two columns: three lines or more each side of the middle, few across it. */
+function columnPages(units: readonly Unit[]): number[] {
+  const pages = new Map<number, Unit["lines"][number][]>();
+  for (const u of units)
+    if (u.k === "text" || u.k === "item") pages.set(u.page, [...(pages.get(u.page) ?? []), ...u.lines]);
+  return [...pages].flatMap(([page, lines]) => {
+    const x0 = Math.min(...lines.map((l) => l.rect.x0));
+    const x1 = Math.max(...lines.map((l) => l.rect.x1));
+    const mid = (x0 + x1) / 2;
+    const left = lines.filter((l) => l.rect.x1 < mid - 4).length;
+    const right = lines.filter((l) => l.rect.x0 > mid + 4).length;
+    return left >= 3 && right >= 3 && left + right >= 0.8 * lines.length ? [page] : [];
+  });
+}
+
+/**
+ * The running heads and feet the body leaves out, each once, and the pages that print their number: the reader's
+ * header and footer blocks, those `running` adds, and the lines a tagged file marks as pagination (its stamps).
+ */
+function leftOut(model: PdfModel, running: ReadonlySet<TextBlock>) {
+  const heads = new Map<string, string>();
+  const numbered = new Set<number>();
+  let numberedAs: string | null = null;
+  const put = (text: string, page: number, number = false): void => {
+    const words = text.trim();
+    if (!number && !new RegExp(`(?:^|\\D)${page}(?:\\D|$)`, "u").test(words)) {
+      const key = words.replace(/\d+/gu, "#");
+      if (!heads.has(key)) heads.set(key, words);
+      return;
+    }
+    numbered.add(page);
+    if (numberedAs === null && /\p{L}/u.test(words)) numberedAs = words;
+  };
+  model.pages.forEach((p, k) => {
+    for (const b of p.blocks)
+      if (b.kind === "page_number") put(b.text, k + 1, true);
+      else if (b.kind === "header" || b.kind === "footer" || running.has(b)) put(b.text, k + 1);
+    for (const s of p.stamps) put(s.text, k + 1);
+  });
+  return { running: [...heads.values()], numbered: [...numbered].sort((a, b) => a - b), numberedAs };
+}
+
+export function wordFromPdf(
+  model: PdfModel,
+  names: { readonly file: string; readonly source: string },
+): FromPdf {
+  const running = runningBlocks(model);
+  const scans = model.pages.flatMap((p, k) => (p.text === "scanned" ? [k + 1] : []));
+  const units = model.pages.flatMap((p, k) =>
+    p.text === "scanned" ? [] : pageUnits(p, k + 1, running),
+  );
+  const pages = model.pages.length;
+  if (units.length === 0) {
+    const scanned =
+      scans.length === 0
+        ? ""
+        : scans.length === pages
+          ? `, each a picture of a page (a scan)`
+          : `, and ${scans.length} of them pictures of pages (scans)`;
+    return {
+      ok: false,
+      why: `${names.source} has no words on any of its ${pages} page${pages === 1 ? "" : "s"}${scanned}, so a Word file made from it would hold none. Reading a scan's words needs OCR, which ao does not do. Nothing was made.`,
+    };
+  }
+  const shaped = shapeUnits(units, model);
+  const setup = setupOf(model, units);
+  const looks = new Map<string, StyleLook>();
+  if (shaped.body !== null)
+    looks.set("Normal", {
+      face: shaped.body,
+      pitch: lineSpacing(shaped.pitch, wordFont(shaped.body.font).to),
+      after: shaped.after,
+    });
+  if (shaped.title !== null) looks.set("Title", { face: shaped.title });
+  for (const [level, face] of shaped.headings) looks.set(`Heading ${level}`, { face });
+  const not: NotCarried = {
+    scans,
+    tables: shaped.tables,
+    columns: columnPages(units),
+    ...leftOut(model, running),
+    pictures: model.pages.flatMap((p, k) =>
+      p.text !== "scanned" && p.images.length > 0 ? [k + 1] : [],
+    ),
+    fonts: swapsOf([shaped.body, shaped.title, ...shaped.headings.values()]),
+  };
+  const body =
+    shaped.body === null ? null : `${wordFont(shaped.body.font).to} ${shaped.body.size} pt`;
+  const said = saidOf({ ...names, pages }, shaped.blocks, setup, body, not);
+  return { ok: true, blocks: shaped.blocks, setup, looks, said };
+}
+
+/** A PDF's bytes read and made a Word file's text form; a PDF that will not open says why, as ao open does. */
+export async function wordFromPdfBytes(
+  bytes: Uint8Array,
+  engine: PdfEngine,
+  entropy: Entropy,
+  names: { readonly file: string; readonly source: string },
+): Promise<FromPdf> {
+  const opened = await openPdfFile(bytes, engine);
+  if (!opened.ok) {
+    const r = opened.refusal;
+    return {
+      ok: false,
+      why:
+        r.reason === "encrypted"
+          ? `${names.source} is encrypted, and ${PDF_ENCRYPTED_WORDS[r.case]}: nothing was made.`
+          : `${names.source} cannot be read as a PDF (${r.reason.replace("_", " ")}: ${r.detail}): nothing was made.`,
+    };
+  }
+  try {
+    return wordFromPdf(await readPdf(opened, { anchors: mintPdfAnchors(entropy), form: readForm }), names);
+  } finally {
+    opened.engine.close();
+  }
+}

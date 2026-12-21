@@ -1,0 +1,72 @@
+// ao new <file.docx> --from <file.pdf>: a Word file made from a PDF's words. The PDF reader gives the text form
+// (service ao/word-from-pdf); a new document's body.md takes it in one save and its styles.md the PDF's look in a
+// second, so the Word writer of any save writes the file. The PDF is not changed. The file is whole or not made: a
+// save that does not write every line takes the file and its folder away, and says why.
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { pdfiumEngine } from "@agentic-office/runtime/pdf";
+import { bodyText, stylesText, wordFromPdfBytes } from "@agentic-office/service/ao/word-from-pdf";
+import { pathsOf } from "@agentic-office/host/state";
+import { aoNew } from "./new.ts";
+import { aoSave, laidOutLines, type Asked, type Said } from "./verbs.ts";
+
+const refused = (text: string): Said => ({ exit: 2, text: `ao: ${text}` });
+
+/** Why `file` cannot be made from `from`, or null when it can. */
+function cannotMake(file: string, from: readonly string[], like: string | null): string | null {
+  if (!/\.docx$/iu.test(file))
+    return `--from makes a Word file from a PDF: give ${file} a name that ends in .docx`;
+  if (like !== null) return "--from and --like do not go together: a Word file made from a PDF takes the PDF's look";
+  if (from.length !== 1) return "--from takes one PDF for a Word file";
+  if (existsSync(file)) return `${file} is there already: ao open opens it`;
+  const [source = ""] = from;
+  if (!existsSync(source)) return `no file ${source}`;
+  return /\.pdf$/iu.test(source) ? null : `--from makes a Word file from a PDF (.pdf), and ${source} is not one`;
+}
+
+/** The lines a save did not write, or null when it wrote them all. */
+const notWritten = (s: Said): string | null =>
+  s.exit !== 0 || /^Not written/mu.test(s.text) ? s.text : null;
+
+/** One save of `name` in the folder, its text first put there. */
+async function savedAs(file: string, name: string, text: string, asked: Asked, env: NodeJS.ProcessEnv) {
+  writeFileSync(join(pathsOf(file).folder, name), text);
+  return notWritten(await aoSave(file, asked, false, env));
+}
+
+export async function newFromPdf(
+  file: string,
+  from: readonly string[],
+  like: string | null,
+  asked: Asked,
+  env: NodeJS.ProcessEnv,
+): Promise<Said> {
+  const why = cannotMake(file, from, like);
+  if (why !== null) return refused(why);
+  const source = from[0] ?? "";
+  const engine = pdfiumEngine();
+  const read = await wordFromPdfBytes(
+    new Uint8Array(readFileSync(source)),
+    engine,
+    { bytes: (n) => new Uint8Array(randomBytes(n)) },
+    { file: basename(file), source: basename(source) },
+  ).finally(() => engine.close());
+  if (!read.ok) return refused(read.why);
+  const made = await aoNew(file, null, asked);
+  if (made.exit !== 0) return made;
+  const p = pathsOf(file);
+  const first = /^\{[0-9a-z]{6}\}/u.exec(readFileSync(join(p.folder, "body.md"), "utf8"))?.[0] ?? "";
+  const body = await savedAs(file, "body.md", bodyText(read.blocks, read.setup, first), asked, env);
+  const looks = (): string => stylesText(readFileSync(join(p.folder, "styles.md"), "utf8"), read.looks);
+  const styles = body ?? (await savedAs(file, "styles.md", looks(), asked, env));
+  if (styles !== null) {
+    rmSync(p.folder, { recursive: true, force: true });
+    rmSync(p.file, { force: true });
+    return {
+      exit: 1,
+      text: `ao: ${basename(file)} was not made: the Word writer did not take every line read from ${basename(source)}, so no file is left. Its words:\n${styles}`,
+    };
+  }
+  return { exit: 0, text: [...read.said, "", ...laidOutLines(p)].join("\n") };
+}

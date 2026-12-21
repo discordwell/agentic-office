@@ -1,0 +1,135 @@
+// ao new --from on PDFs of other kinds (testing/from-pdf): nested numbered and bulleted lists become list paragraphs
+// at their levels, tagged or not; a letter's address keeps a paragraph a line, with no space between; a table's rows,
+// two columns and a picture are carried as the receipt says; a page that is a picture of a page is named and none of
+// its words made up; and a PDF with no words makes no file.
+import { existsSync } from "node:fs";
+import { afterAll, describe, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { bodyLines, removeCopies } from "./testing/files.ts";
+import { fixtureWords, fromPdfFixture } from "./testing/from-pdf.ts";
+import { wordFactsOf, wordsOf } from "./testing/pdf-word.ts";
+
+const MS = 120_000;
+
+afterAll(removeCopies);
+
+/** ao new --from on a fixture: its answer, its body's lines without anchors, and its paragraphs' words. */
+async function made(name: string) {
+  const { pdf, docx } = fromPdfFixture(name);
+  const out = await runAo(["new", docx, "--from", pdf], { PATH: "" });
+  const there = existsSync(docx);
+  return {
+    out,
+    docx,
+    there,
+    body: there ? bodyLines(docx).filter((l) => l !== "").map((l) => l.replace(/^\{[0-9a-z]{6}\} /u, "")) : [],
+    words: there ? wordFactsOf(docx).paragraphs.flatMap((p) => wordsOf(p.text)) : [],
+  };
+}
+
+describe("nested lists", () => {
+  it.each(["bookings.pdf", "bookings-tagged.pdf"])(
+    "%s: each item a list paragraph at its level, of its kind",
+    async (name) => {
+      const m = await made(name);
+      expect(m.out.text.split("\n")[0]).toBe(
+        `${name.replace(".pdf", ".docx")}: made from ${name} (1 page): a title, 2 headings, 3 paragraphs, 2 lists.`,
+      );
+      const levels = wordFactsOf(m.docx).paragraphs.flatMap((p) => (p.level === null ? [] : [p.level]));
+      expect(levels).toEqual([0, 0, 1, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0]);
+      expect(m.body.filter((l) => l.includes("⟨"))).toEqual([
+        "[List Number] - ⟨1.⟩ Choose the room and the hours you need.",
+        "[List Number] - ⟨2.⟩ Check the diary for the dates that are still free.",
+        "  - ⟨o⟩ The main hall seats eighty people.",
+        "  - ⟨o⟩ The small room seats twelve and has its own kitchen.",
+        "[List Number] - ⟨3.⟩ Send the form with the deposit.",
+        "[List Number]   - ⟨a.⟩ The deposit is a quarter of the hire charge.",
+        "[List Number]   - ⟨b.⟩ It is returned within a month if the rooms are left clean.",
+        "[List Number] - ⟨4.⟩ Wait for the secretary’s letter before you tell your guests.",
+        "- ⟨•⟩ tables and chairs for the main hall",
+        "- ⟨•⟩ a tea urn and cups for forty",
+        "  - ⟨o⟩ the urn must be emptied after use",
+        "  - ⟨o⟩ cups go back on the trolley, not the shelf",
+        "- ⟨•⟩ a first aid box, kept by the kitchen door",
+      ]);
+      expect(m.words).toEqual(fixtureWords("bookings.txt"));
+    },
+    MS,
+  );
+});
+
+describe("a one-page letter", () => {
+  it("keeps the address a paragraph a line with no space between, and every word", async () => {
+    const m = await made("letter.pdf");
+    expect(m.out.exit).toBe(0);
+    expect(m.body.slice(0, 4)).toEqual([
+      "[0 pt after] Wenna Prothick",
+      "[0 pt after] 14 Fell Lane",
+      "Brackenby BR3 9QT",
+      "21 December 2026",
+    ]);
+    expect(m.words).toEqual(fixtureWords("letter.txt"));
+    expect(wordFactsOf(m.docx).breaks).toBe(0);
+  }, MS);
+});
+
+describe("a report with a table", () => {
+  it("writes each row as a paragraph of cells apart by tabs, and says so with the page", async () => {
+    const m = await made("table.pdf");
+    expect(m.out.text).toContain(
+      "The table on page 1 (5 rows) is written as paragraphs, a row a paragraph, its cells apart by tabs: rebuild it as a table in body.md.",
+    );
+    expect(m.out.text).toContain("Left out of the body: page numbers (page 1)");
+    expect(m.body).toContain("Church gate⇥120⇥Ruts filled, new stone⇥840");
+    expect(m.words).toEqual(fixtureWords("table.txt"));
+  }, MS);
+});
+
+describe("a page in two columns", () => {
+  it("reads down each column, joins the paragraph the column end cuts, and says so", async () => {
+    const m = await made("columns.pdf");
+    expect(m.out.text).toContain("page 1 is set in columns: read down each column and laid as one.");
+    expect(m.body.filter((l) => l.startsWith("The proposal is that cars park"))[0]).toMatch(
+      /a small card for the windscreen is being printed/u,
+    );
+    expect(m.words).toEqual(fixtureWords("columns.txt"));
+  }, MS);
+});
+
+describe("a page with a picture", () => {
+  it("says the picture is not carried and names the font Word has not", async () => {
+    const m = await made("picture.pdf");
+    expect(m.out.text).toContain("The pictures on page 1 are not in the Word file.");
+    expect(m.out.text).toContain(
+      "DejaVu Sans, a font of the PDF, is not one Word has: it is set as Arial, the nearest ao knows, so lines may end elsewhere.",
+    );
+    expect(m.body).toContain("## What to change next year");
+  }, MS);
+});
+
+describe("pages with no words", () => {
+  it("a scan alone: no file, exit 2, and why", async () => {
+    const m = await made("scan.pdf");
+    expect(m.out).toEqual({
+      exit: 2,
+      text: "ao: scan.pdf has no words on any of its 1 page, each a picture of a page (a scan), so a Word file made from it would hold none. Reading a scan's words needs OCR, which ao does not do. Nothing was made.",
+    });
+    expect(m.there).toBe(false);
+  });
+
+  it("shapes only: no file, exit 2", async () => {
+    const m = await made("no-words.pdf");
+    expect(m.out.exit).toBe(2);
+    expect(m.out.text).toMatch(/^ao: no-words\.pdf has no words on any of its 2 pages, so /u);
+    expect(m.there).toBe(false);
+  });
+
+  it("a scan among pages of words: the page named, none of its words made up", async () => {
+    const m = await made("mixed.pdf");
+    expect(m.out.exit).toBe(0);
+    expect(m.out.text).toContain(
+      "page 2 is a picture of a page (a scan): none of its words are in the Word file, and the page is not in it as a picture either; reading them needs OCR, which ao does not do.",
+    );
+    expect(m.words).toEqual(fixtureWords("table.txt"));
+  }, MS);
+});
