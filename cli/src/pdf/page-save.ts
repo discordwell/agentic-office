@@ -79,7 +79,7 @@ export async function pageOrderNow(p: Paths, base: PdfBase, drawer: Drawer): Pro
   const drawn = new Map<string, { readonly name: string; readonly drawn: Drawn }>();
   for (const named of namedFiles(now))
     reads.set(namedKey(named), await sourceRead(dirname(p.file), named, drawer, drawn));
-  const order = pageOrderDiff(now, base.pages, (named) => reads.get(namedKey(named)) ?? "missing");
+  const order = pageOrderDiff(now, laid, base.pages, (named) => reads.get(namedKey(named)) ?? "missing");
   return { ...order, drawn };
 }
 
