@@ -5,7 +5,7 @@ export {
   printEstimate,
   type PrintEstimate,
 } from "./estimate.ts";
-export { columnPoints } from "./measure.ts";
+export { columnPoints, textPoints } from "./measure.ts";
 export { printPagesOf } from "./pages.ts";
 export { splitOf, splitText, type Split } from "./split.ts";
 export { drawsRows, emptyPages, type Band, type EmptyPages } from "./empty.ts";

@@ -6,6 +6,7 @@ import { printPagesText, type SheetApplied } from "@agentic-office/contracts";
 import type { Area } from "@agentic-office/types";
 import { drawsRows, printPagesOf } from "../../core/printing/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { printsSmall } from "./small-print.ts";
 
 type Print = Extract<SheetApplied["layout"][number], { fact: "print" }>;
 
@@ -48,8 +49,8 @@ function blankLine(band: Rows, sheet: SheetModel | undefined, name: string, look
 
 /**
  * How a sheet prints after the save set it up: pages across and down, the scale, and what sets the width when the
- * print is small; for a new sheet's set-up that no line asked for, what was set and why. `looks`: the cells the save's
- * look lines formatted.
+ * print is small, but where it is too small to read, which has a line of its own (small-print.ts); for a new sheet's
+ * set-up that no line asked for, what was set and why. `looks`: the cells the save's look lines formatted.
  */
 export function printLine(f: Print, after: WorkbookModel, looks: Looked): string {
   const sheet = after.sheets.find((s) => s.name === f.sheet);
@@ -57,7 +58,9 @@ export function printLine(f: Print, after: WorkbookModel, looks: Looked): string
   // Pages that print nothing are not the set-up's doing: what takes them out is said with them, as ao look says it.
   const blank =
     pages.blankRows === undefined ? "" : blankLine(pages.blankRows, sheet, f.sheet, looks);
-  const how = `${f.sheet} ${printPagesText(pages)}${blank}`;
+  const small = sheet !== undefined && printsSmall(after, sheet);
+  const { split: _, ...plain } = pages;
+  const how = `${f.sheet} ${printPagesText(small ? { ...plain, widest: null, spill: null } : pages)}${blank}`;
   if (f.set !== "default") return how;
   const set = [
     f.fitWidth ? "one page wide" : "as wide as its columns",

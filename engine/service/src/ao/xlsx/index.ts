@@ -42,6 +42,7 @@ export { linesMoved } from "./lines-moved.ts";
 export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
 export { looksKept } from "./looks-kept.ts";
 export { looksNotHeld } from "./looks-held.ts";
+export { printsSmall, smallPrint } from "./small-print.ts";
 export { parseSheet, type Parsed } from "./parse.ts";
 export { whyNot } from "./refusals.ts";
 export { namesHandedOn, type SheetFiles } from "./sheet-names.ts";

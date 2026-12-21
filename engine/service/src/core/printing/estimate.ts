@@ -62,10 +62,10 @@ export interface PrintEstimate {
     readonly others: readonly CellAt[];
   } | null;
   /**
-   * Pages across and the scale were no text to run past its cell, as wrapped text prints: `across`'s length and
-   * `scale` where spill is null.
+   * Pages across, the scale and the last column were no text to run past its cell, as wrapped text prints: `across`'s
+   * length and `scale` where spill is null.
    */
-  readonly bare: { readonly wide: number; readonly scale: number };
+  readonly bare: { readonly wide: number; readonly scale: number; readonly last: number };
   readonly charts: readonly {
     readonly chart: number;
     readonly title: string | null;
@@ -267,7 +267,7 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
       spills && ext.spill !== null
         ? { ...ext.spill, others: ext.spill.others.filter(setsWidth).map((x) => x.at) }
         : null,
-    bare: { wide: bare.across.length, scale: bare.scale },
+    bare: { wide: bare.across.length, scale: bare.scale, last: ext.bare },
     charts,
   };
 }
