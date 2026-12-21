@@ -149,7 +149,9 @@ const START_VALUES: Readonly<Record<SectionStart | "nextColumn", string>> = {
 
 /**
  * The section's property children but its references and pending change, with `page` and `start` written in: a
- * paper code stays only while the paper's size does, and the margins' header, footer and gutter distances stay. A
+ * paper code stays only while the paper's size does, and the margins' header, footer and gutter distances stay. An
+ * upright page says so (w:orient, 17.6.13) where it was turned from landscape or its size named an orientation: Word
+ * reads a turned page's orientation from the attribute, and without it shows the page as landscape still. A
  * `later` part of a section a break splits has no different first page and starts no new page numbering: those stay
  * with the part where the section began, so a cover's blank footer and a restart are not repeated mid-document.
  * `firstPage`, where not null, sets Different First Page (w:titlePg) on or off.
@@ -183,9 +185,10 @@ export function setupChildren(
     Math.min(page.width, page.height) === Math.min(was.width, was.height) &&
     Math.max(page.width, page.height) === Math.max(was.width, was.height);
   const code = of("w:pgSz", "code");
+  const upright = landscape(was) || of("w:pgSz", "orient") !== undefined ? a("orient", "portrait") : "";
   items.set(
     "w:pgSz",
-    `<${w.el("pgSz")}${a("w", page.width)}${a("h", page.height)}${landscape(page) ? a("orient", "landscape") : ""}${sameSize && code !== undefined ? a("code", code) : ""}/>`,
+    `<${w.el("pgSz")}${a("w", page.width)}${a("h", page.height)}${landscape(page) ? a("orient", "landscape") : upright}${sameSize && code !== undefined ? a("code", code) : ""}/>`,
   );
   const m = page.margins;
   const keep = (local: string, fallback: number): string =>

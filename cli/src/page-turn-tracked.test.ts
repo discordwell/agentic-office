@@ -69,3 +69,25 @@ for (const [said, size] of [
       was: '<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>',
     });
   });
+
+it("keeps portrait stated on a page whose size named it, when its margins change", async () => {
+  const file = wordFile(
+    "ostery.docx",
+    `${para("The fares, upright.")}${sectionEnd('<w:pgSz w:w="11906" w:h="16838" w:orient="portrait"/>')}${para("The crossing runs twice a day.")}`,
+  );
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  let narrowed = 0;
+  editBody(file, (lines) =>
+    lines.map((l) => {
+      if (!l.includes("⟦section break") || !l.includes("margins 72 pt")) return l;
+      narrowed += 1;
+      return l.replace("margins 72 pt", "margins 54 pt");
+    }),
+  );
+  expect(narrowed).toBe(1);
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  expect(mainXml(file)).toContain(
+    '<w:pgSz w:w="11906" w:h="16838" w:orient="portrait"/><w:pgMar w:top="1080"',
+  );
+});
