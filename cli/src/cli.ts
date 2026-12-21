@@ -19,6 +19,7 @@ import { aoHost } from "@agentic-office/host/host";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
 import { aoLook, WHOLE } from "./look.ts";
 import { pdfLook } from "./pdf/look.ts";
+import { pdfNew } from "./pdf/new.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoBring } from "./bring.ts";
@@ -62,7 +63,7 @@ const usage: Said = { exit: 2, text: USAGE };
 /** The flags each verb takes; any other makes the call a usage error. */
 const TAKES: Readonly<Record<string, readonly string[]>> = {
   open: ["fresh", "track", "author"],
-  new: ["like", "track", "author"],
+  new: ["like", "from", "track", "author"],
   save: ["track", "author", "close"],
   undo: [],
   look: ["out", "sheet", "range", "pages", "zoom", "near"],
@@ -78,6 +79,7 @@ function parsedOf(args: readonly string[]) {
       args: [...args],
       allowPositionals: true,
       strict: true,
+      tokens: true,
       options: {
         track: { type: "boolean" },
         author: { type: "string" },
@@ -86,6 +88,7 @@ function parsedOf(args: readonly string[]) {
         discard: { type: "boolean" },
         close: { type: "boolean" },
         like: { type: "string" },
+        from: { type: "string", multiple: true },
         sheet: { type: "string" },
         range: { type: "string" },
         pages: { type: "string" },
@@ -157,8 +160,9 @@ export async function runAo(
           env,
         )
       : usage;
-  if (verb === undefined || file === undefined || rest.length > 0 || takes === undefined)
-    return usage;
+  const from = verb === "new" ? fromOf(parsed.tokens) : [];
+  if (verb === undefined || file === undefined || takes === undefined) return usage;
+  if (rest.length > from.length) return usage;
   if (!given.every((flag) => takes.includes(flag))) return usage;
   const {
     track = false,
@@ -172,7 +176,7 @@ export async function runAo(
   const name = author?.trim();
   if (name === "") return usage;
   const asked = { track, author: name ?? null };
-  if (verb === "new") return newIn(file, like ?? null, asked, env);
+  if (verb === "new") return newIn(file, like ?? null, asked, env, from);
   const call = { verb, file, out, fresh, discard, close, asked };
   const twin =
     verb === "open"
@@ -186,6 +190,24 @@ export async function runAo(
         )
       : null;
   return twin ?? withStore(verb, file, () => byFormat(call, parsed.values, env, limit), env);
+}
+
+interface Token {
+  readonly kind: string;
+  readonly index: number;
+  readonly name?: string;
+  readonly value?: string | undefined;
+}
+
+/**
+ * ao new's sources, in the order the command line gives them: each --from value and each name after the new file's,
+ * so `--from a.pdf b.pdf` and `--from a.pdf --from b.pdf` name the same two.
+ */
+function fromOf(tokens: readonly Token[]): string[] {
+  const given = tokens.filter((t) => t.kind === "option" && t.name === "from");
+  if (given.length === 0) return [];
+  const named = tokens.filter((t) => t.kind === "positional").slice(2);
+  return [...named, ...given].sort((a, b) => a.index - b.index).map((t) => t.value ?? "");
 }
 
 /** The verbs that make a file one of the command's Claude Code session's (sessions.ts). */
@@ -237,6 +259,7 @@ export async function newIn(
   like: string | null,
   asked: Asked,
   env: NodeJS.ProcessEnv,
+  from: readonly string[] = [],
 ): Promise<Said> {
   const abs = pathsOf(file).file;
   await aoHost().ready([abs]);
@@ -244,9 +267,12 @@ export async function newIn(
     return { exit: 2, text: `ao: ${file} is there already: ao open opens it` };
   // A folder of the host's store may have no copy on disk yet: ao pulls files, not folders.
   mkdirSync(dirname(abs), { recursive: true });
-  const made = /\.pptx$/iu.test(file)
-    ? await deckNew(file, like, asked.author, env)
-    : await aoNew(file, like, asked);
+  const made =
+    /\.pdf$/iu.test(file) || from.length > 0
+      ? await pdfNew(file, from, asked, env)
+      : /\.pptx$/iu.test(file)
+        ? await deckNew(file, like, asked.author, env)
+        : await aoNew(file, like, asked);
   if (made.exit !== 0 || !existsSync(abs)) return made;
   noteSession(abs, env);
   const refused = await aoHost().made(abs, new Uint8Array(readFileSync(abs)));

@@ -36,33 +36,40 @@ export function rewriteFile(
     const value = get(ref);
     return value === null || replaced.has(num) ? [] : [{ num, gen, value }];
   });
-  const objects = [...kept, ...changed].sort((a, b) => a.num - b.num);
+  const objects = [...kept, ...changed].map((p) => (seal === null ? p : { ...p, value: seal(p) }));
+  const encrypt = chain.trailer.get("Encrypt");
+  return wholeFile(base, objects, [
+    ...carried(chain).filter(([k, v]) => k !== "Info" || keepsRef(keep, v)),
+    ...(seal === null || encrypt === undefined ? [] : [["Encrypt", encrypt] as [string, PdfValue]]),
+  ]);
+}
+
+/**
+ * A file of `objects` under their own numbers, the header line of `base`, one cross-reference table and a trailer of
+ * /Size and `trailer`'s entries: a rewrite's, and a page list's new file (core/pdf/pages).
+ */
+export function wholeFile(
+  base: Uint8Array,
+  objects: readonly Placed[],
+  trailer: readonly (readonly [string, PdfValue])[],
+): Uint8Array {
+  const sorted = [...objects].sort((a, b) => a.num - b.num);
   const parts = [header(base)];
   let at = parts[0]?.length ?? 0;
-  const size = objects.reduce((m, p) => Math.max(m, p.num + 1), 1);
+  const size = sorted.reduce((m, p) => Math.max(m, p.num + 1), 1);
   const entries = new Map<number, { at: number; gen: number } | "free">();
   for (let n = 0; n < size; n++) entries.set(n, "free");
-  for (const p of objects) {
-    const bytes = indirect(seal === null ? p : { ...p, value: seal(p) });
+  for (const p of sorted) {
+    const bytes = indirect(p);
     entries.set(p.num, { at, gen: p.gen });
     parts.push(bytes);
     at += bytes.length;
   }
-  const encrypt = chain.trailer.get("Encrypt");
-  const trailer: PdfValue = {
-    t: "dict",
-    v: new Map([
-      ["Size", pdfNum(size)],
-      ...carried(chain).filter(([k, v]) => k !== "Info" || keepsRef(keep, v)),
-      ...(seal === null || encrypt === undefined
-        ? []
-        : [["Encrypt", encrypt] as [string, PdfValue]]),
-    ]),
-  };
+  const dict: PdfValue = { t: "dict", v: new Map([["Size", pdfNum(size)], ...trailer]) };
   return concat([
     ...parts,
     latin1Bytes(`${tableText(entries)}trailer\n`),
-    serialize(trailer),
+    serialize(dict),
     latin1Bytes(`\nstartxref\n${at}\n%%EOF\n`),
   ]);
 }

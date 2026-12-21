@@ -25,6 +25,7 @@ export {
   type PdfOpenLimits,
 } from "./open.ts";
 export type { RevisionSpan } from "./revisions.ts";
+export { wholeFile } from "./rewrite.ts";
 export {
   arrayOf,
   bytesOf,

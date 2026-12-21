@@ -66,6 +66,7 @@ const CloseInput = z.strictObject({ path: z.string().min(1), discard: z.boolean(
 const NewInput = z.strictObject({
   path: z.string().min(1),
   like: z.string().min(1).optional(),
+  from: z.array(z.string().min(1)).min(1).optional(),
   ...ASKED,
 });
 const ASKED_TEXT =
@@ -345,8 +346,8 @@ async function newFile(
 ): Promise<McpAnswer> {
   const made = z.safeParse(NewInput, args);
   if (!made.success) return answer("ao: new takes path, and like, track or author if you choose");
-  const { path, like = null } = made.data;
-  return said(await newIn(path, like, askedOf(made.data), env));
+  const { path, like = null, from = [] } = made.data;
+  return said(await newIn(path, like, askedOf(made.data), env, from));
 }
 
 async function closeFile(args: Readonly<Record<string, unknown>>): Promise<McpAnswer> {

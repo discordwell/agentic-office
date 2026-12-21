@@ -1,0 +1,48 @@
+// A new PDF made of other PDFs' pages: every page of each, in the order given, through the page list's writer with no
+// file of its own. A file that does not read as a PDF, or is encrypted, is named and nothing is made.
+import type { PagesFacts } from "@agentic-office/contracts";
+import type { FileId, ListedPage } from "@agentic-office/types";
+import { openObjects } from "../objects/index.ts";
+import { pageTree } from "../read/index.ts";
+import { writePages, type PagesSource } from "./write.ts";
+
+export type PdfMade =
+  | {
+      readonly ok: true;
+      readonly bytes: Uint8Array;
+      readonly facts: PagesFacts;
+      /** Each source's page count, in the order given. */
+      readonly counts: readonly number[];
+    }
+  | {
+      readonly ok: false;
+      readonly file: string;
+      readonly why: "unreadable" | "encrypted" | "no_pages";
+      readonly detail: string;
+    };
+
+export async function pdfFrom(
+  sources: readonly { readonly name: string; readonly bytes: Uint8Array }[],
+): Promise<PdfMade> {
+  const attached = new Map<FileId, PagesSource>();
+  const pages: ListedPage[] = [];
+  const counts: number[] = [];
+  for (const [i, s] of sources.entries()) {
+    const opened = await openObjects(s.bytes);
+    if (!opened.ok) {
+      const why = opened.refusal.reason === "encrypted" ? "encrypted" : "unreadable";
+      return { ok: false, file: s.name, why, detail: opened.refusal.reason };
+    }
+    if (opened.doc.encryption !== null)
+      return { ok: false, file: s.name, why: "encrypted", detail: "encrypted" };
+    const count = pageTree(opened.doc).length;
+    if (count === 0) return { ok: false, file: s.name, why: "no_pages", detail: "" };
+    counts.push(count);
+    const file = `source:${i}` as FileId;
+    attached.set(file, { name: s.name, doc: opened.doc });
+    for (let page = 1; page <= count; page++) pages.push({ file, page, turn: 0 });
+  }
+  const r = writePages({ own: null, attached, pages });
+  if (!r.ok) throw new Error(`the pages of ${sources.length} files did not write: ${r.refusal.why}`);
+  return { ...r, counts };
+}
