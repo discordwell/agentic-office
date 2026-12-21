@@ -165,7 +165,7 @@ export const DECK_FIELDS: FieldTable = {
   "doc.insert": {
     "": ["doc", "base", "where", "anchor", "blocks", "box", "note"],
     "blocks[]": ["text", "level", "like"],
-    box: ["x", "y", "w", "h", "like"],
+    box: ["x", "y", "w", "h", "like", "wordsPt"],
   },
   "doc.format": {
     "": ["doc", "base", "formats", "note"],

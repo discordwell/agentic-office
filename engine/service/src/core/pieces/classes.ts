@@ -85,7 +85,7 @@ interface Draft {
 }
 
 interface Tally {
-  readonly look: Look;
+  readonly member: Member;
   readonly n: number;
 }
 
@@ -96,9 +96,9 @@ function top(t: ReadonlyMap<string, Tally>): readonly [string, Tally] | undefine
   return best;
 }
 
-function bump(t: Map<string, Tally>, key: string, look: Look): void {
+function bump(t: Map<string, Tally>, key: string, member: Member): void {
   const hit = t.get(key);
-  t.set(key, { look: hit?.look ?? look, n: (hit?.n ?? 0) + 1 });
+  t.set(key, { member: hit?.member ?? member, n: (hit?.n ?? 0) + 1 });
 }
 
 /** A member's vote: its value's key, a hex that draws the declared slot's colour counting as the slot. */
@@ -110,38 +110,50 @@ function voteKey(prop: LookProp, look: Look, declared: Look | null): string | nu
   return k;
 }
 
-/** The value most slides vote for, when K1 vote and K2 agree; each slide votes its members' most common value. */
-function habitOf(
-  d: Draft,
-  prop: LookProp,
-  looks: ReadonlyMap<Member, Look>,
-): { readonly key: string; readonly look: Look } | null {
+/**
+ * The key most slides vote for, with the first member that shows it, when `least` slides vote and K2 of them agree;
+ * each slide votes its members' most common key, and a member with none has no vote.
+ */
+export function mostVoted(
+  members: readonly Member[],
+  keyOf: (m: Member) => string | null,
+  least: number,
+): { readonly key: string; readonly member: Member } | null {
   const bySlide = new Map<number, Map<string, Tally>>();
-  for (const m of d.members) {
-    const look = looks.get(m);
-    const k = look === undefined ? null : voteKey(prop, look, d.declared);
-    if (look === undefined || k === null) continue;
+  for (const m of members) {
+    const k = keyOf(m);
+    if (k === null) continue;
     const t = bySlide.get(m.slideIndex) ?? new Map<string, Tally>();
-    bump(t, k, look);
+    bump(t, k, m);
     bySlide.set(m.slideIndex, t);
   }
   const votes = new Map<string, Tally>();
   for (const t of bySlide.values()) {
     const best = top(t);
-    if (best !== undefined) bump(votes, best[0], best[1].look);
+    if (best !== undefined) bump(votes, best[0], best[1].member);
   }
   const winner = top(votes);
   const voting = bySlide.size;
-  if (winner === undefined || voting < HABIT_MIN_SLIDES || winner[1].n < HABIT_SHARE * voting)
-    return null;
-  return { key: winner[0], look: winner[1].look };
+  if (winner === undefined || voting < least || winner[1].n < HABIT_SHARE * voting) return null;
+  return { key: winner[0], member: winner[1].member };
+}
+
+/** The value most slides vote for, when K1 vote and K2 agree. */
+function habitOf(
+  d: Draft,
+  prop: LookProp,
+  looks: ReadonlyMap<Member, Look>,
+): { readonly key: string; readonly look: Look } | null {
+  const lookOf = (m: Member): Look => looks.get(m) ?? {};
+  const won = mostVoted(d.members, (m) => voteKey(prop, lookOf(m), d.declared), HABIT_MIN_SLIDES);
+  return won === null ? null : { key: won.key, look: lookOf(won.member) };
 }
 
 /**
  * The theme font a face is. Where heading and body are one face, a title's is the heading font and any other text's
  * the body font, as the master's text styles set them.
  */
-function faceRefOf(name: string, master: MasterModel, role: TextRole): FontRef {
+export function faceRefOf(name: string, master: MasterModel, role: TextRole): FontRef {
   const f = master.theme.fonts;
   const is = (x: typeof f.major): boolean => x.latin?.toLowerCase() === name.toLowerCase();
   const heading = role === "title" || role === "cover.title";

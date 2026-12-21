@@ -1,6 +1,7 @@
 // A new text box: insert_paragraphs with `box` on a slide anchor. It copies `like`'s body properties, list style and
-// first paragraph's look, and its size unless `w` and `h` are sent; with no `like` it takes the deck's text class where
-// that is a habit, else the presentation's default text style, and needs `w` and `h`. It is refused beside an empty
+// first paragraph's look, and its size unless `w` and `h` are sent; with no `like` it takes the look of the deck's words
+// nearest the size its words will have (near-look.ts), or, where that is not sent, the deck's text class where that is a
+// habit, else the presentation's default text style, and needs `w` and `h`. It is refused beside an empty
 // placeholder of a text role, unless `like` names a text box, with the call that fills the placeholder. It goes in
 // front of every piece, as PowerPoint adds one, named "TextBox N" for id N + 1.
 import type { RefusalReason } from "@agentic-office/contracts";
@@ -9,6 +10,7 @@ import { markupIn } from "../ops/text.ts";
 import { kid, A, P } from "../pml/xml.ts";
 import { prefixFor } from "../deck-refs/run-rels.ts";
 import { elementRange } from "../xml/access.ts";
+import { lookNear } from "./near-look.ts";
 import { newParagraph, type LookSource } from "./newpara.ts";
 import { written } from "./marks.ts";
 import { emptyPara, paraText, readPara, writePara, type Para } from "./para.ts";
@@ -164,13 +166,20 @@ function paragraphsOf(
   return paras;
 }
 
-function lookOf(w: DeckWork, slide: Slide, like: Like | null, a: string): LookSource {
+function lookOf(
+  w: DeckWork,
+  slide: Slide,
+  like: Like | null,
+  a: string,
+  wordsPt: number | null,
+): LookSource {
   if (like !== null)
     return {
       kind: "like",
       para: like.first ?? emptyPara(`${a}:`, null, null),
     };
   if (!w.ctx.classes) return { kind: "copy", para: null };
+  if (wordsPt !== null) return { kind: "near", near: lookNear(w, slide.slide, wordsPt) };
   const where = {
     slide: slide.slide,
     index: slide.index,
@@ -254,7 +263,7 @@ export function planTextBox(
       guard: "post_write_check",
       id: `prefixes of ${c.slide.slide.part}`,
     };
-  const paras = paragraphsOf(w, op, index, a, lookOf(w, c.slide, c.like, a));
+  const paras = paragraphsOf(w, op, index, a, lookOf(w, c.slide, c.like, a, box.wordsPt));
   if (!Array.isArray(paras)) return paras;
   const shape: Shape = {
     id: w.shapeIds.next(c.slide.slide.part, t),

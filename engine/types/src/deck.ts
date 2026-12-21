@@ -138,6 +138,8 @@ export interface InsertParagraphs {
     readonly w: Emu | null;
     readonly h: Emu | null;
     readonly like: AnchorId | null;
+    /** The size in points its words are set to after it is made, whose words in the deck it then looks like. */
+    readonly wordsPt: number | null;
   };
 }
 /** Paragraphs, bullet groups or pieces. */

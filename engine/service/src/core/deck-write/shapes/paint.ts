@@ -104,7 +104,7 @@ const BG = /<(?:\w+:)?bg>[\s\S]*?<\/(?:\w+:)?bg>/u;
 const BG_COLOR = /<(?:\w+:)?(schemeClr|srgbClr) val="(\w+)"/u;
 
 /** The colour the slide's background draws: its own p:bg, else its layout's, else its master's; null for none. */
-function backgroundOf(w: DeckWork, slide: SlideModel): string | null {
+export function backgroundOf(w: DeckWork, slide: SlideModel): string | null {
   const parts = [
     slide.part,
     layoutOf(w.state.deck, slide)?.part,

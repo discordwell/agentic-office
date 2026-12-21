@@ -13,6 +13,7 @@ export {
   faceOf,
   levelPara,
   pieceAt,
+  writtenColor,
   type DeclaredFrom,
   type EffectivePara,
   type EffectiveRun,

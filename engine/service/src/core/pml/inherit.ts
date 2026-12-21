@@ -2,7 +2,7 @@
 // does. Each answer is cached per deck model, so nothing in the view or the writer walks the chain again. A theme
 // font resolves through the slide's master's theme; a colour keeps its reference as written and is drawn through the
 // slide's colour map.
-import type { ColorRef, FontRef } from "@agentic-office/contracts";
+import type { ColorRef, ColorValue, FontRef } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import { NO_FONT_LANG, resolveThemeFont } from "../styles/theme.ts";
 import { drawColor } from "./color.ts";
@@ -164,6 +164,28 @@ function paragraphOf(deck: DeckModel, slide: SlideModel, at: TextAt, paragraph: 
   return body?.paragraphs[paragraph] ?? null;
 }
 
+/** The levels run `run` of the paragraph takes its look from; a run index past the last names its end mark. */
+function runLevels(deck: DeckModel, slide: SlideModel, at: TextAt, paragraph: number, run: number) {
+  const c = chainOf(deck, slide, at, paragraph);
+  if (c === null) return null;
+  const x = c.p.runs[run];
+  const own = x === undefined ? c.p.end : x.kind === "math" ? c.p.props.defRun : x.props;
+  const props: RunProps = own ?? {};
+  return { levels: [...headOf(c.tail.body, c.p, props), ...c.tail.tail], tail: c.tail };
+}
+
+/** The colour run `run` of the paragraph shows, as the file writes it, its modifiers with it; null where there is none. */
+export function writtenColor(
+  deck: DeckModel,
+  slide: SlideModel,
+  at: TextAt,
+  paragraph: number,
+  run: number,
+): ColorValue | null {
+  const l = runLevels(deck, slide, at, paragraph, run);
+  return l === null ? null : firstRun(l.levels, "color").value;
+}
+
 /** What run `run` of the paragraph shows; a run index past the last names the paragraph's end mark. */
 export function effectiveRun(
   deck: DeckModel,
@@ -173,12 +195,8 @@ export function effectiveRun(
   run: number,
 ): EffectiveRun {
   const r = cached(deck, keyOf(slide, at, "run", paragraph, run), () => {
-    const c = chainOf(deck, slide, at, paragraph);
-    if (c === null) return null;
-    const x = c.p.runs[run];
-    const own = x === undefined ? c.p.end : x.kind === "math" ? c.p.props.defRun : x.props;
-    const props: RunProps = own ?? {};
-    return runFrom([...headOf(c.tail.body, c.p, props), ...c.tail.tail], c.tail);
+    const l = runLevels(deck, slide, at, paragraph, run);
+    return l === null ? null : runFrom(l.levels, l.tail);
   });
   if (r === null) throw new RangeError(`no paragraph ${paragraph} at ${JSON.stringify(at)}`);
   return r;

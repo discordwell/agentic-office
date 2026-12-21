@@ -7,7 +7,7 @@
 import type { ClassLook, Mark } from "@agentic-office/contracts";
 import type { MarkSpan } from "@agentic-office/types";
 import { A } from "../pml/xml.ts";
-import { classFor, habits, stateRun, statePara, type ClassWhere } from "./class-look.ts";
+import { classFor, habits, stateColor, stateRun, statePara, type ClassWhere } from "./class-look.ts";
 import {
   attrOf,
   BULLETS,
@@ -20,6 +20,7 @@ import {
   withKid,
   type El,
 } from "./el.ts";
+import type { NearLook } from "./near-look.ts";
 import { levelOf, onRuns, type Item, type Para } from "./para.ts";
 import type { DeckWork } from "./work.ts";
 import { proofed, withBreaks, withMarks } from "./words.ts";
@@ -35,6 +36,8 @@ export type LookSource =
       /** The `sz` every worded line of its level in a placeholder's body states: the body's size, a new line's too. */
       readonly sized: string | null;
     }
+  /** A new text box whose size is named: the look of the deck's words nearest that size. */
+  | { readonly kind: "near"; readonly near: NearLook }
   | { readonly kind: "like"; readonly para: Para }
   | { readonly kind: "copy"; readonly para: Para | null };
 
@@ -135,8 +138,21 @@ function fromClass(
   return { pPr, rPr: rPr.attrs.length === 0 && rPr.kids.length === 0 ? null : rPr, have };
 }
 
+/** A new text box's look as lookNear found it. */
+function fromNear({ look, color }: NearLook, pfx: string): Base {
+  const run = stateRun(newEl(`${pfx}rPr`), look, pfx);
+  const rPr = color === null ? run : stateColor(run, color, pfx);
+  const have: Mark[] = [
+    ...(look.bold === true ? (["b"] as const) : []),
+    ...(look.italic === true ? (["i"] as const) : []),
+  ];
+  const bare = rPr.attrs.length === 0 && rPr.kids.length === 0;
+  return { pPr: statePara(newEl(`${pfx}pPr`), look, pfx), rPr: bare ? null : rPr, have };
+}
+
 /** The a:pPr and a:rPr a new paragraph at `level` starts from, before its marks. */
 function baseLook(w: DeckWork, src: LookSource, pfx: string, level: number): Base {
+  if (src.kind === "near") return fromNear(src.near, pfx);
   return src.kind === "class" ? fromClass(w, src, pfx, level) : copied(src.para, pfx);
 }
 

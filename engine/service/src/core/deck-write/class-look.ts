@@ -2,7 +2,7 @@
 // habits explicitly; a moved bullet drops what its old class gave it and takes the habits of the class of the box it
 // lands in; a level change drops what its old level gave it. Values compare as the class compares them: a colour by
 // its reference, a face by its theme reference or its name.
-import type { ClassLook, FontRef, TextRole } from "@agentic-office/contracts";
+import type { ClassLook, ColorValue, FontRef, TextRole } from "@agentic-office/contracts";
 import type { ClassInfo } from "../pieces/classes.ts";
 import { roleOf } from "../pieces/members.ts";
 import type { SlideModel, TextAt } from "../pml/index.ts";
@@ -98,11 +98,27 @@ export function habits(c: ClassInfo | null): ClassLook {
 const faceText = (ref: FontRef): string =>
   "theme" in ref ? `+${ref.theme === "major" ? "mj" : "mn"}-${ref.script}` : ref.name;
 
-function colorXml(pfx: string, c: NonNullable<ClassLook["color"]>): string {
+/** A colour's fill, its modifiers as the file wrote them. */
+function colorXml(pfx: string, c: ColorValue): string {
+  if ("system" in c) {
+    const last = c.lastClr === null ? "" : ` lastClr="${c.lastClr}"`;
+    return `<${pfx}solidFill><${pfx}sysClr val="${c.system}"${last}/></${pfx}solidFill>`;
+  }
+  const mods = c.mods.map((m) => {
+    const [name = "", val = ""] = m.split("=");
+    return `<${pfx}${name}${val === "" ? "" : ` val="${val}"`}/>`;
+  });
+  const [name, val] = "slot" in c ? ["schemeClr", c.slot] : ["srgbClr", c.rgb];
   const inner =
-    c.ref === null ? `<${pfx}srgbClr val="${c.rgb}"/>` : `<${pfx}schemeClr val="${c.ref}"/>`;
+    mods.length === 0
+      ? `<${pfx}${name} val="${val}"/>`
+      : `<${pfx}${name} val="${val}">${mods.join("")}</${pfx}${name}>`;
   return `<${pfx}solidFill>${inner}</${pfx}solidFill>`;
 }
+
+/** rPr with its words' colour stated. */
+export const stateColor = (rPr: El, c: ColorValue, pfx: string): El =>
+  withKid(rPr, FILLS, A, { local: "solidFill", xml: colorXml(pfx, c) }, RPR_KIDS);
 
 /** rPr with the run values of `look` stated. */
 export function stateRun(rPr: El, look: ClassLook, pfx: string): El {
@@ -111,8 +127,10 @@ export function stateRun(rPr: El, look: ClassLook, pfx: string): El {
     out = withAttr(out, "sz", String(Math.round(look.sizePt * 100)), RPR_ATTRS);
   if (look.bold !== undefined) out = withAttr(out, "b", look.bold ? "1" : "0", RPR_ATTRS);
   if (look.italic !== undefined) out = withAttr(out, "i", look.italic ? "1" : "0", RPR_ATTRS);
-  if (look.color !== undefined)
-    out = withKid(out, FILLS, A, { local: "solidFill", xml: colorXml(pfx, look.color) }, RPR_KIDS);
+  if (look.color !== undefined) {
+    const { ref, rgb } = look.color;
+    out = stateColor(out, ref === null ? { rgb, mods: [] } : { slot: ref, mods: [] }, pfx);
+  }
   if (look.face !== undefined)
     out = withKid(
       out,

@@ -53,6 +53,7 @@ export function insertOps(k: ParseKit, input: DeckInsertInput): DeckOp[] {
               w: box.w === undefined ? null : lengthAt(k, box.w, "box.w"),
               h: box.h === undefined ? null : lengthAt(k, box.h, "box.h"),
               like: box.like === undefined ? null : anchorOf(k, box.like),
+              wordsPt: box.wordsPt ?? null,
             },
           }),
     },

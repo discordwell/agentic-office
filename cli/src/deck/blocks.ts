@@ -190,6 +190,13 @@ export function tableFacts(
   };
 }
 
+/** The size a line's `text N pt` names, in points; undefined where it names none a save writes. */
+function sizeOf(p: PieceNode): number | undefined {
+  const fact = p.facts.find((f) => /^text \d/u.test(f));
+  const pt = fact === undefined ? undefined : TEXT_SIZE.exec(fact)?.[1];
+  return pt === undefined ? undefined : Number(pt);
+}
+
 const boxOf = (p: PieceNode): Record<string, number> | null =>
   p.box === null ? null : { x: p.box.x, y: p.box.y, w: p.box.w, h: p.box.h };
 
@@ -212,11 +219,17 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
     const key = pieceKey(c.file, p.line);
     const texts =
       p.text !== null ? [p.text, ...p.paras.map((x) => x.text)] : p.paras.map((x) => x.text);
+    const pt = sizeOf(p);
     const add = change(
       at,
       `a text box added: ${q(texts.join(" / "))}`,
       "doc.insert",
-      { anchor: c.slide, where: "end", blocks: texts.map((text) => ({ text })), box },
+      {
+        anchor: c.slide,
+        where: "end",
+        blocks: texts.map((text) => ({ text })),
+        box: pt === undefined ? box : { ...box, wordsPt: pt },
+      },
       [c.slide],
       c.slide,
       c.after,
