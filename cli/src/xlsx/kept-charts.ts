@@ -4,7 +4,7 @@
 // chart a second time.
 
 /** The sheet whose `## ` heading stands above line `k` (0-based) of `lines`, or null. */
-function sheetAbove(lines: readonly string[], k: number): string | null {
+export function sheetAbove(lines: readonly string[], k: number): string | null {
   for (let j = k; j >= 0; j--) {
     const h = /^## (.+)$/u.exec(lines[j] ?? "");
     if (h !== null) return h[1] ?? null;

@@ -14,7 +14,7 @@ import { shownFormula } from "@agentic-office/service/core/formula";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { fillShows } from "./fill-shows.ts";
-import { goneLine, type Folders } from "./lines-now.ts";
+import { goneLine, lookLine, nowAt, type Folders } from "./lines-now.ts";
 import { blocksOnce, readsText, type Blocks } from "./reads-columns.ts";
 import type { Sent } from "./send.ts";
 
@@ -44,8 +44,16 @@ const cellsNamed = (ranges: readonly string[]): string =>
 /** A cell's content as its line gives it: a formula without the value its line shows after it, any other text whole. */
 const content = (t: string): string => (t.startsWith("=") ? (t.split(" → ")[0] ?? "") : t);
 
-/** One edit as the receipt says it was written. */
-function writtenText(e: SheetEdit): string {
+/** A look line's words but those the save did not write, which the receipt names apart with why. */
+function lookWritten(f: From, refused: readonly string[]): string {
+  const [was, now] = [f.before.split(" · "), f.after.split(" · ")];
+  if (refused.length === 0 || f.after === "") return f.after === "" ? `${f.before} removed` : f.after;
+  const wrote = now.filter((w) => !refused.includes(w));
+  return wrote.length > 0 ? wrote.join(" · ") : `${was.filter((w) => !now.includes(w)).join(" · ")} removed`;
+}
+
+/** One edit as the receipt says it was written, but for the words of its look line `refused` names. */
+function writtenText(e: SheetEdit, refused: readonly string[] = []): string {
   const f = e.from;
   switch (e.kind) {
     case "set":
@@ -73,7 +81,7 @@ function writtenText(e: SheetEdit): string {
         e.target.border === true
           ? `, border drawn on ${e.target.range} as a thin line in the automatic colour on each edge, as no cell had one to copy`
           : "";
-      return shortText(f.after === "" ? `${f.before} removed` : f.after) + how + drawn;
+      return shortText(lookWritten(f, refused)) + how + drawn;
     }
     case "chart": {
       const was = / · at ([^ ·]+)/u.exec(f.before)?.[1];
@@ -137,21 +145,29 @@ const lines = (n: number, axis: "rows" | "cols"): string =>
 
 /**
  * Written edits grouped by file and line, so a row line's cells read as one, in the saved book `after`, whose name of
- * each sheet `named` gives; `many`, of a workbook of two sheets or more.
+ * each sheet `named` gives; `many`, of a workbook of two sheets or more. A look line's words that `problems` name were
+ * not written.
  */
 export function writtenLines(
   edits: readonly SheetEdit[],
   after: WorkbookModel,
   many: boolean,
   named: (sheet: string) => string,
+  problems: readonly Problem[] = [],
 ): string[] {
   const byLine = new Map<string, string[]>();
+  const refused = Map.groupBy(
+    problems.filter((p) => p.words !== undefined && p.anew !== true),
+    (p) => `${p.file}:${p.line}`,
+  );
   const blocks = blocksOnce(after);
   for (const e of edits) {
     const key = where(e.from);
     const place =
       lookPlace(e, edits) + fillPlace(e, edits, after, blocks, named) + onSheet(e, many, named);
-    byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e) + place]);
+    const not = e.from.gone === true ? [] : (refused.get(`${e.from.file}:${e.from.lines[0]}`) ?? []);
+    const said = writtenText(e, not.flatMap((p) => p.words ?? []));
+    byLine.set(key, [...(byLine.get(key) ?? []), said + place]);
   }
   // A line two edits wrote, a new sheet and its view, says its words once.
   const lines = [...byLine].map(([at, xs]) => `- ${at}: ${[...new Set(xs)].join("; ")}`);
@@ -228,7 +244,7 @@ export function notWritten(
   const out: string[] = [];
   for (const p of problems)
     out.push(
-      `- ${p.file}${p.line === null ? "" : ` line ${p.line}`}: ${shortText(p.text)}: ${p.why}.`,
+      `- ${p.file}${p.line === null ? "" : ` line ${p.line}${p.anew === true ? "" : nowAt(folders, p.file, p.line)}`}: ${shortText(p.text)}: ${p.why}.`,
     );
   for (const r of sent.refused) {
     const f = r.edit.from;
@@ -237,7 +253,10 @@ export function notWritten(
       folders === undefined || first === undefined || f.lines.length > 1 || f.gone === true
         ? null
         : goneLine(folders, f.file, first);
-    const said = gone === null ? `: ${writtenText(r.edit)}${onSheet(r.edit, many)}` : ` ${gone}`;
+    const said =
+      gone === null
+        ? (lookLine(folders, r.edit, many) ?? `: ${writtenText(r.edit)}${onSheet(r.edit, many)}`)
+        : ` ${gone}`;
     const kept = keptThere(r.edit, sent, after, named);
     const line = `- ${where(f)}${said}: not written, since ${whyNot(r.reason)}.${kept}`;
     if (!seen.has(line)) out.push(line);

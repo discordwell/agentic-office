@@ -3,6 +3,8 @@
 // or none, and a look's words alone name no cells. The receipt quotes it whole, with the sheet whose `## ` line it was
 // under, so the agent can write it again. A sheet's file keeps such a line, or the receipt names its cell and value.
 
+import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
+
 /** The agent's files as the save read them, and the folder's after it, by path; and the paths kept as written. */
 export interface Folders {
   readonly wrote: ReadonlyMap<string, string | null>;
@@ -11,7 +13,7 @@ export interface Folders {
 }
 
 /** A file's lines, each with the `## Sheet` line it is under in format.md or names.md: an address alone names no sheet. */
-function placed(text: string): { readonly text: string; readonly under: string | null }[] {
+function placed(text: string): Line[] {
   let under: string | null = null;
   return text
     .replace(/\n$/u, "")
@@ -23,6 +25,41 @@ function placed(text: string): { readonly text: string; readonly under: string |
     });
 }
 
+interface Line {
+  readonly text: string;
+  readonly under: string | null;
+}
+
+/** The number of the line `text` has word for word under the same sheet; null where it has none. */
+function numberIn(text: string, line: Line): number | null {
+  const k = placed(text).findIndex((l) => l.text === line.text && l.under === line.under);
+  return k < 0 ? null : k + 1;
+}
+
+/** ", now 12": the number format.md has for line `line` of the agent's, where the save laid it out anew around it. */
+export function nowAt(f: Folders | undefined, file: string, line: number): string {
+  const [wrote, now] = [f?.wrote.get(file), f?.now(file)];
+  const mine = wrote == null ? undefined : placed(wrote)[line - 1];
+  if (file !== "format.md" || mine === undefined || now === undefined) return "";
+  if (now.split("\n")[line - 1] === mine.text) return "";
+  const at = numberIn(now, mine);
+  return at === null ? "" : `, now ${at}`;
+}
+
+/**
+ * ", now 12, under ## Sheet2: B1: like Sheet9!B5", for a look's line of format.md that the folder keeps, as its words
+ * alone name no cells; the sheet where the workbook has `many`. null for any other edit.
+ */
+export function lookLine(f: Folders | undefined, e: SheetEdit, many: boolean): string | null {
+  const [first] = e.from.lines;
+  if (e.kind !== "look" || e.from.gone === true || first === undefined || e.from.lines.length > 1) return null;
+  const mine = placed(f?.wrote.get(e.from.file) ?? "")[first - 1];
+  const text = mine?.text.trim() ?? "";
+  if (text === "" || text.startsWith("widths")) return null;
+  const under = many && mine?.under != null ? `, under ${mine.under}` : "";
+  return `${nowAt(f, e.from.file, first)}${under}: ${text}`;
+}
+
 /**
  * "as you wrote it, under ## Sheet2: B1: like Sheet9!B5", for line `line` of a file the save laid out anew without it;
  * null where the folder holds the line still, word for word under the same sheet, or keeps the file as written.
@@ -32,6 +69,6 @@ export function goneLine(f: Folders, file: string, line: number): string | null 
   if (file.startsWith("sheets/") || wrote == null || now === undefined || f.kept.has(file)) return null;
   const mine = placed(wrote)[line - 1];
   if (mine === undefined || mine.text.trim() === "") return null;
-  if (placed(now).some((l) => l.text === mine.text && l.under === mine.under)) return null;
+  if (numberIn(now, mine) !== null) return null;
   return `as you wrote it${mine.under === null ? "" : `, under ${mine.under}`}: ${mine.text.trim()}`;
 }

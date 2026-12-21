@@ -148,6 +148,8 @@ export interface Problem {
    * folder shows it laid out anew, or the agent removed it, and `line` is the layout's.
    */
   readonly anew?: true;
+  /** The words of a look line it is about: the save writes the line's others. */
+  readonly words?: readonly string[];
 }
 
 /** A new line's cell or note, which goes once the insert has made its line. */

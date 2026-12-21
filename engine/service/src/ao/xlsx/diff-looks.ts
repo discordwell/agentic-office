@@ -24,6 +24,8 @@ interface Read {
   readonly range: string;
   readonly words: string[];
   readonly text: string;
+  /** The agent removed the line. */
+  readonly gone?: true;
 }
 
 /** `words` with each of `later` in place of the word of its kind, the new kinds after. */
@@ -130,11 +132,11 @@ function wordsAsProps(
   made: readonly string[] = [],
 ): Props {
   const props: Props = {};
-  const why: string[] = [];
-  for (const w of made) {
-    const y = madeProp(w, r.words, props);
-    if (y !== null) why.push(y);
-  }
+  const why: { readonly text: string; readonly words: readonly string[] }[] = [];
+  const refused = (text: string | null, of: readonly string[]): void => {
+    if (text !== null) why.push({ text, words: of });
+  };
+  for (const w of made) refused(madeProp(w, r.words, props), [w]);
   const turned = (list: readonly string[], on: boolean): void => {
     // An indent or a border the line states no more is taken off as it stands: no cell is needed to copy its
     // absence from.
@@ -146,18 +148,17 @@ function wordsAsProps(
         !made.includes(w) &&
         (on ? !shown.every(r.sheet, r.range, w) : !["indent", "border"].includes(kindOf(w))),
     );
-    if (unset.length > 0) why.push(shown.why(r.sheet, r.range, unset, r.words, on));
-    for (const w of list.filter((x) => !SHOWN_ONLY.test(x))) {
-      const y = propOf(w, on, props);
-      if (y !== null) why.push(y);
-    }
+    if (unset.length > 0) refused(shown.why(r.sheet, r.range, unset, r.words, on), unset);
+    for (const w of list.filter((x) => !SHOWN_ONLY.test(x))) refused(propOf(w, on, props), [w]);
   };
   turned(words.added, true);
   turned(
     words.removed.filter((w) => !words.added.some((x) => kindOf(x) === kindOf(w))),
     false,
   );
-  for (const y of why) problems.push({ file: PATH, line: r.line, text: r.text, why: y });
+  // A removed line is in the file no more: its number is the layout's.
+  const place = { file: PATH, line: r.line, text: r.text, ...(r.gone === true ? { anew: true as const } : {}) };
+  for (const y of why) problems.push({ ...place, why: y.text, words: y.words });
   return props;
 }
 
@@ -168,7 +169,6 @@ function wordsAsProps(
 const namesNumber = (words: readonly string[]): boolean =>
   words.some((w) => kindOf(w) === "number" || w === PLAIN);
 
-/** The part of a look each shown word names: a save sets it only from a cell that has it. */
 /**
  * The shown words, a border among them, that a line new to say `plain` takes off with the rest: those its cells show
  * and those an earlier line gives any of them, but for the kinds the line states.
@@ -184,6 +184,7 @@ function plainTakes(r: Read, reads: readonly Read[], shown: ShownLooks): string[
   return [...new Set(words)].filter((w) => SHOWN_ONLY.test(w) && !stated.includes(kindOf(w)));
 }
 
+/** The part of a look each shown word names: a save sets it only from a cell that has it. */
 const PART: { readonly [kind: string]: LookPart } = {
   border: "border",
   underlined: "underline",
@@ -351,7 +352,8 @@ export function looksEdits(
       const part = { ...l, range };
       const text = `${range}: ${removed.join(" · ")}`;
       const words = leftWords(part, reads);
-      const gone: Read = { sheet: l.sheet, line: l.line, lines: [l.line], range, words, text };
+      const place = { sheet: l.sheet, line: l.line, lines: [l.line], range };
+      const gone: Read = { ...place, words, text, gone: true };
       const added = removed.includes(PLAIN) ? wholeWords(part, reads) : [];
       const props = wordsAsProps(gone, { added, removed }, shown, problems);
       if (Object.keys(props).length > 0)

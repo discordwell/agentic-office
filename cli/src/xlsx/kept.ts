@@ -11,6 +11,7 @@ import {
   newLine,
   newLinesOf,
   noteKey,
+  nowNamed,
   parseSheet,
   rowKey,
   stillLine,
@@ -22,6 +23,7 @@ import {
 import type { Paths } from "@agentic-office/host/state";
 import { nowText } from "./folder.ts";
 import { keptCharts } from "./kept-charts.ts";
+import { keptLooks } from "./kept-looks.ts";
 import type { WorkbookLayout } from "./layout.ts";
 import type { Sent } from "./send.ts";
 
@@ -91,6 +93,14 @@ export function keptLines(
   const [fresh, now] = [after.files.get("charts.md")?.text, nowText(p, "charts.md")];
   if (!out.has("charts.md") && charts !== undefined && fresh !== undefined && now !== null)
     out.set("charts.md", keptCharts(fresh, now, charts));
+  const looks = lines.get("format.md");
+  const [laidLooks, nowLooks] = [after.files.get("format.md")?.text, nowText(p, "format.md")];
+  if (!out.has("format.md") && looks !== undefined && laidLooks !== undefined && nowLooks !== null) {
+    const now = nowNamed(before.model, after.model);
+    const named = (s: string): string | null => (moves(sent, s).length > 0 ? null : now(s));
+    const text = keptLooks(laidLooks, nowLooks, looks, named);
+    if (text !== laidLooks) out.set("format.md", text);
+  }
   for (const path of changed) {
     if (out.has(path)) continue;
     const keep = lines.get(path);
