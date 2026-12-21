@@ -30,7 +30,7 @@ export const paperOf = (d: Drawn): string | null =>
 /** What else a reader of the receipt must know of the drawing, a line each. */
 export function drawnLines(name: string, d: Drawn): string[] {
   const f = d.facts;
-  const hidden = f.hidden.map((h) => h);
+  const hidden = f.hidden;
   const slides = (xs: readonly number[]): string => `${xs.length === 1 ? "slide" : "slides"} ${and(xs)}`;
   const kept =
     hidden.length === 0
@@ -38,7 +38,7 @@ export function drawnLines(name: string, d: Drawn): string[] {
       : f.hiddenDrawn
         ? [`Drawn as asked: the hidden ${slides(hidden)} of "${name}".`]
         : [
-            `Left out: the hidden ${slides(hidden)} of "${name}" (end its line \`· hidden slides too\` to take ${hidden.length === 1 ? "it" : "them"} in).`,
+            `Left out: the hidden ${slides(hidden)} of "${name}" (\`· hidden slides too\` after its name takes ${hidden.length === 1 ? "it" : "them"} in).`,
           ];
   const asked = f.pages.as === "handout" ? f.pages.paper : null;
   const paper =
