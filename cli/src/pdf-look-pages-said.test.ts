@@ -19,19 +19,19 @@ const four = (): Uint8Array =>
 it("names the pages it drew out of the file's count", async () => {
   const file = written("Lockgates.pdf", four());
   const all = await runAo(["look", file], {});
-  expect(all.text.split("\n")[0]).toMatch(/^4 pages of Lockgates\.pdf, /u);
+  expect(all.text.split("\n")[0]).toMatch(/^4 pages of Lockgates\.pdf:$/u);
   const some = await runAo(["look", file, "--pages", "1,3"], {});
   expect(some.exit, some.text).toBe(0);
-  expect(some.text.split("\n")[0]).toMatch(/^Pages 1 and 3 of the 4 pages of Lockgates\.pdf, /u);
+  expect(some.text.split("\n")[0]).toMatch(/^Pages 1 and 3 of the 4 pages of Lockgates\.pdf:$/u);
   const one = await runAo(["look", file, "--pages", "2"], {});
-  expect(one.text.split("\n")[0]).toMatch(/^Page 2 of the 4 pages of Lockgates\.pdf, /u);
+  expect(one.text.split("\n")[0]).toMatch(/^Page 2 of the 4 pages of Lockgates\.pdf:$/u);
   expect(existsSync(join(`${file}.pages`, "page-02.png"))).toBe(true);
 });
 
 it("names a page asked for that the file lacks", async () => {
   const file = written("Lockgates.pdf", four());
   const r = await runAo(["look", file, "--pages", "2,9"], {});
-  expect(r.text.split("\n")[0]).toMatch(/^Page 2 of the 4 pages of Lockgates\.pdf, /u);
+  expect(r.text.split("\n")[0]).toMatch(/^Page 2 of the 4 pages of Lockgates\.pdf:$/u);
   expect(r.text).toContain("No page 9: Lockgates.pdf has 4 pages.");
   const none = await runAo(["look", file, "--pages", "9"], {});
   expect(none.text.split("\n")[0]).toBe("No page drawn of the 4 pages of Lockgates.pdf:");
