@@ -2,7 +2,8 @@
 // take the look the document was made with. Without them a new table comes plain, or a reader looks in the file's
 // styles.xml for its table styles.
 import type { ProjectedBlock } from "@agentic-office/contracts";
-import { displayName, type StyleSheet } from "../../../core/index.ts";
+import type { StyleGap } from "@agentic-office/contracts/folder";
+import { displayName, styleParaProps, type StyleSheet } from "../../../core/index.ts";
 
 /** At most this many are named; the rest are counted. */
 const NAMED = 24;
@@ -18,4 +19,15 @@ export function unusedStyles(sheet: StyleSheet, blocks: readonly ProjectedBlock[
     if (!used.has(name.toLowerCase())) out.push(s.type === "table" ? `table ${name}` : `[${name}]`);
   }
   return out.length <= NAMED ? out : [...out.slice(0, NAMED), `${out.length - NAMED} more`];
+}
+
+/** Each paragraph style's space before and after, used or not, by its name: what a gap is written beside. */
+export function styleGaps(sheet: StyleSheet): ReadonlyMap<string, StyleGap> {
+  const out = new Map<string, StyleGap>();
+  for (const [id, s] of sheet.byId) {
+    if (s.type !== "paragraph") continue;
+    const para = styleParaProps(sheet, id);
+    out.set(displayName(sheet, id, id), { before: (para.before ?? 0) / 20, after: (para.after ?? 0) / 20 });
+  }
+  return out;
 }

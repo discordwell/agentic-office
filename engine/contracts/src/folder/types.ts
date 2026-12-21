@@ -108,6 +108,13 @@ export interface FolderBase {
   readonly styleListed?: ReadonlySet<AnchorId>;
   /** The page count the file keeps (docProps/app.xml), a new NUMPAGES field's stored result where none is typed. */
   readonly pageCount?: number;
+  /** Each paragraph style's space before and after, in points, by the name a line's tag gives it (ao). */
+  readonly gaps?: ReadonlyMap<string, StyleGap>;
+}
+/** A paragraph style's space before and after its paragraphs, in points. */
+export interface StyleGap {
+  readonly before: number;
+  readonly after: number;
 }
 /**
  * A cell paragraph's own form, as a block line's: the style tag of its [ ], a heading's or list item's marker, its

@@ -15,7 +15,7 @@ import type {
   ViewContext,
 } from "@agentic-office/contracts";
 import type { AnchorId, StoryScope } from "@agentic-office/types";
-import type { FieldSpan, OwnPages, Pointing } from "@agentic-office/contracts/folder";
+import type { FieldSpan, OwnPages, Pointing, StyleGap } from "@agentic-office/contracts/folder";
 import { heightWord, type EquationPart } from "@agentic-office/contracts/marks";
 import {
   borderOf,
@@ -56,7 +56,7 @@ import { pointingOf, spansOf } from "./pointing.ts";
 import { shownLanguages, shownMarks, type Properties } from "./properties.ts";
 import { metricPage, sectionLines, type SectionLines } from "./sections.ts";
 import { tableLookWords } from "./table-look.ts";
-import { unusedStyles } from "./unused-styles.ts";
+import { styleGaps, unusedStyles } from "./unused-styles.ts";
 
 /** A style's face, then its paragraph look (look-words.ts). */
 export interface StyleLook extends SpacingLook {
@@ -110,6 +110,8 @@ export interface FolderSource {
   readonly listIndents?: ReadonlyMap<AnchorId, readonly string[]>;
   /** Each body list item its paragraph style alone numbers, where faces show (core/styles styleNumbering). */
   readonly styleListed?: ReadonlySet<AnchorId>;
+  /** Each paragraph style's space before and after, where faces show. */
+  readonly gaps?: ReadonlyMap<string, StyleGap>;
   /** The body's lines that point at nothing, where faces show (pointing.ts). */
   readonly pointing?: readonly Pointing[];
   /** The body's fields over more than one paragraph, where faces show (pointing.ts). */
@@ -358,6 +360,7 @@ export function folderSource(
           cellFills,
           listIndents,
           styleListed,
+          gaps: styleGaps(sheet),
           pointing,
           spans,
           copies,

@@ -19,18 +19,28 @@ export interface Refusal {
   readonly said: string;
 }
 
+/** The line beside an empty one written with its space, and the side of it that space is on. */
+export interface Spaced {
+  readonly at: LineAt;
+  readonly line: string;
+  readonly side: "before" | "after";
+}
+
+const NO_PARAGRAPH =
+  "An empty line spaces nothing in the document: in body.md it is no paragraph, and a line with no words makes none, so it was not written.";
+
 /**
- * A new line with no text: an empty paragraph typed to space the text, which the folder spaces by look words. `beside`:
- * the line next to it written with that space, the one after it given [12 pt before] or else the one before it [12 pt
- * after], where one can take it.
+ * A new line with no words: an empty paragraph typed to space the text, which body.md has no line for, as an empty line
+ * there is no paragraph; the folder spaces lines by look words. `beside`: the line next to it written with more space
+ * than it has, the one after it before it or else the one before it after it (spacer.ts), where one can take it.
  */
-export const spacer = (beside: { readonly at: LineAt; readonly line: string } | null): Refusal => ({
+export const spacer = (beside: Spaced | null): Refusal => ({
   code: "not_expressible",
   capability: "format_change",
   said:
     beside === null
-      ? "An empty line spaces nothing in the document, so it was not written: delete it, and give the next line its space as [12 pt before], or space its style on its line in styles.md."
-      : `An empty line spaces nothing in the document, so it was not written: delete it, and give ${beside.at.file} line ${beside.at.line} its space: ${beside.line}`,
+      ? `${NO_PARAGRAPH} A gap is space before the next line: delete it, and give that line more space before than its style gives, as [N pt before], or space its style on its line in styles.md.`
+      : `${NO_PARAGRAPH} A gap is space ${beside.side} a line: delete it, and give ${beside.at.file} line ${beside.at.line} its space: ${beside.line}`,
 });
 
 export function problem(

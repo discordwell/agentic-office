@@ -203,6 +203,7 @@ export function renderFolder(
   const equations = src.equations === undefined ? {} : { equations: src.equations };
   const indents = src.listIndents === undefined ? {} : { listIndents: src.listIndents };
   const listed = src.styleListed === undefined ? {} : { styleListed: src.styleListed };
+  const gaps = src.gaps === undefined ? {} : { gaps: src.gaps };
   return {
     files,
     base: {
@@ -215,6 +216,7 @@ export function renderFolder(
       ...equations,
       ...indents,
       ...listed,
+      ...gaps,
     },
   };
 }
