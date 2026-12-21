@@ -33,7 +33,7 @@ import {
   type Waited,
 } from "./save-record.ts";
 import type { Said } from "./verbs.ts";
-import { noteOwnWrite, readBase } from "./xlsx/folder.ts";
+import { noteOwnWrite, readBase, unsavedOf } from "./xlsx/folder.ts";
 
 /** Set in a worker's environment to the folder its answer goes to. */
 export const WORKER_VAR = "AO_SAVE_WORKER";
@@ -71,6 +71,13 @@ const wroteSince = (file: string, run: Run): boolean => {
   const p = pathsOf(file);
   return existsSync(p.file) && versionAt(p.file) !== run.version;
 };
+
+/** Whether the folder holds no edit: a save of it answers so at once, or closes it. */
+function nothingToSave(file: string): boolean {
+  const p = pathsOf(file);
+  const base = readBase(p);
+  return base !== null && unsavedOf(p, base).length === 0;
+}
 
 /** What a worker's log holds when the engine's memory ran out, as Node writes it. */
 const OUT_OF_MEMORY = /heap out of memory|Allocation failed/u;
@@ -161,7 +168,7 @@ function stillSaving(file: string, run: Run | null, pid: number | undefined, lim
   const p = pathsOf(file);
   const now = (run === null ? written(file) : wroteSince(file, run))
     ? `it wrote ${p.name} and lays the folder out again`
-    : `${p.name} is not written yet`;
+    : `it has written nothing to ${p.name} yet`;
   const where = pid === undefined ? "a process of its own" : `process ${pid}`;
   const stop = pid === undefined ? "" : `; kill ${pid} stops it and leaves the file whole`;
   return said(
@@ -193,7 +200,11 @@ export async function earlier(file: string, limit: Limit): Promise<Told | null> 
   return w === null || o === null ? null : told(file, w, o, limit);
 }
 
-/** The save in a worker of its own, started by `command` with the save's `args`, waited for until the limit. */
+/**
+ * The save in a worker of its own, started by `command` with the save's `args`, waited for until the limit. One with
+ * nothing to save runs here: after the wait for an earlier save little of the limit is left, and a worker's start alone
+ * can outlast that, so the call would answer that the file the earlier save wrote is still being saved.
+ */
 export async function goingSave(
   args: readonly string[],
   file: string,
@@ -201,6 +212,7 @@ export async function goingSave(
   limit: Limit,
   command: readonly string[] = self(),
 ): Promise<Said> {
+  if (nothingToSave(file)) return runAo(args, env, limit);
   const dir = dirOf(file);
   let made = begun(file, dir);
   if (made === "taken") {
