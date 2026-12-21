@@ -33,7 +33,7 @@ import {
   type MarkPlace,
   type MarkWhere,
 } from "./place.ts";
-import { ownOf, type PrintPlace } from "./printed-place.ts";
+import { ownRows, type PrintAsk, type PrintPlace } from "./printed-place.ts";
 import type { PrintedLayout } from "./printed.ts";
 import { sideOf, type RoomSide } from "./printed-room.ts";
 import { pointRect } from "./printed-spot.ts";
@@ -164,6 +164,8 @@ export interface MarkSaid {
     /** Points across from the row's words to the box. */
     readonly across: number;
     readonly beside: readonly string[];
+    /** Where it reaches beside others, how far down its page, in percent, its whole text stands beside none. */
+    readonly clear: number | null;
   } | null;
   /**
    * A printed note's text size and lines, how far its first line sits below the line it marks (above: less), whether
@@ -222,6 +224,8 @@ export interface Placed {
   readonly outside: boolean;
   /** PrintPlace's holds. */
   readonly holds: number | null;
+  /** PrintPlace's clearAt. */
+  readonly clearAt: number | null;
   /** MarkSaid's clear. */
   readonly clear: string | null;
   /** MarkSaid's beside. */
@@ -271,6 +275,7 @@ function placeOne(
     held: false,
     outside: false,
     holds: null,
+    clearAt: null,
     clear: null,
     beside: null,
   } as const;
@@ -298,6 +303,7 @@ function placeOne(
       held: printed.held,
       outside: printed.outside,
       holds: printed.holds,
+      clearAt: printed.clearAt ?? null,
     };
   const icon = { w: FOOT, h: FOOT };
   // An icon keeps clear of the words beside it, but one that marks the place after its words sits among them.
@@ -364,11 +370,13 @@ function lineBy(page: PageModel, box: Rect): string | null {
 }
 
 /** A printed box's rows: the one level with its first line, the others it reaches beside. */
-function levelSaid(p: Placed): MarkSaid["level"] {
-  if (p.laid === null) return null;
-  const first = p.place.box.top + p.laid.base - p.laid.size * 0.35;
-  const own = ownOf(p.t.page, p.t.target);
-  const { level, across, beside } = levelOf(p.t.page, p.place.box, first, own);
+export function rowsAt(
+  about: Pick<PrintAsk, "page" | "target" | "words">,
+  box: Rect,
+  laid: PrintedLayout,
+): Pick<NonNullable<MarkSaid["level"]>, "row" | "across" | "beside"> {
+  const first = box.top + laid.base - laid.size * 0.35;
+  const { level, across, beside } = levelOf(about.page, box, first, ownRows(about));
   return { row: level, across, beside };
 }
 
@@ -389,7 +397,7 @@ export const saidOf = (p: Placed): MarkSaid => ({
           lines: p.inside.kind === "text" ? p.inside.lines.length : 1,
           boxes: p.t.place.cells.length,
         },
-  level: levelSaid(p),
+  level: p.laid === null ? null : { ...rowsAt(p.t, p.place.box, p.laid), clear: p.clearAt },
   printed:
     p.laid === null
       ? null
@@ -409,14 +417,14 @@ export const saidOf = (p: Placed): MarkSaid => ({
 export function movedSaid(
   model: PdfModel,
   page: PageModel,
-  target: Rect,
+  { target, words = [] }: Pick<PrintAsk, "target" | "words">,
   placed: PrintPlace,
 ): MarkSaid {
   const t: Target = {
     page,
     target,
-    words: [],
-    about: [target],
+    words,
+    about: words.length > 0 ? words : [target],
     after: false,
     place: null,
     box: false,
@@ -432,6 +440,7 @@ export function movedSaid(
     held: placed.held,
     outside: placed.outside,
     holds: placed.holds,
+    clearAt: placed.clearAt ?? null,
     clear: null,
     beside: null,
   };

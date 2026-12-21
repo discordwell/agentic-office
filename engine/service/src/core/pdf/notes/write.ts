@@ -441,7 +441,7 @@ function editOne(
     { ref, value: redrawn, why: "edit_note" },
   ];
   const others = { ...model, notes: model.notes.filter((x) => x.ref !== ref) };
-  return { changes, said: movedSaid(others, page, e.ask.target, p) };
+  return { changes, said: movedSaid(others, page, e.ask, p) };
 }
 
 /**

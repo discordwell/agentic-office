@@ -4,10 +4,10 @@
 import type { ObjRef, OpId, PageKey } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
 import { at, type PageModel, type PdfModel } from "../read/index.ts";
-import { insideOf, lineOf, type NoteStep, type Targeted } from "./marks.ts";
+import { insideOf, lineOf, rowsAt, type NoteStep, type Targeted } from "./marks.ts";
 import { boxNamed, NOTE_ON, placeNamed } from "./names.ts";
 import { placeSave, type PrintAsk, type PrintPlace } from "./printed-place.ts";
-import { freeSpot } from "./printed-spot.ts";
+import { clearSpot, freeSpot } from "./printed-spot.ts";
 import { LEAST_SIZE } from "./printed.ts";
 
 /** A printed note of the base whose text changes, which is placed again about what it marked. */
@@ -28,8 +28,9 @@ export function editedOf(model: PdfModel, ref: ObjRef, s: NoteStep): Edited | nu
   const field = model.form?.fields.find((f) => n.nm?.endsWith(`${NOTE_ON}${f.fullName}`) === true);
   const box = boxNamed(n.nm);
   const dark = box === null ? undefined : page.darkBoxes[box]?.rect;
-  const target = n.on?.quads[0] ?? field?.widgets[0]?.rect ?? dark ?? n.rect;
-  return { ref, op: s.op, ask: { page, target, text: s.note.text, box: dark !== undefined } };
+  const words = n.on?.quads ?? [];
+  const target = words[0] ?? field?.widgets[0]?.rect ?? dark ?? n.rect;
+  return { ref, op: s.op, ask: { page, target, words, text: s.note.text, box: dark !== undefined } };
 }
 
 /**
@@ -92,6 +93,7 @@ export function printedPlan(
               ask: {
                 page: t.page,
                 target: t.target,
+                words: t.words,
                 line: lineOf(t),
                 text: s.note.text,
                 box: t.box,
@@ -113,6 +115,18 @@ export function printedPlan(
   const kept = keptSizes(doc, others);
   const wanted = asks.map((a) => a.ask);
   const plan = placeSave(others, doc, wanted, kept);
+  const taken = plan.placed.flatMap((p, i) =>
+    "box" in p ? [{ page: wanted[i]?.page, box: p.box }] : [],
+  );
+  // Where a note that runs down beside rows not its own would stand beside none; no two are sent to one place.
+  const clearOf = (ask: PrintAsk, p: PrintPlace): number | null => {
+    const past = p.where === "beside" || p.where === "margin";
+    if (!past || rowsAt(ask, p.box, p.laid).beside.length === 0) return null;
+    const there = taken.filter((t) => t.page === ask.page).map((t) => t.box);
+    const spot = clearSpot(others, doc, ask, there, p.laid.size);
+    if (spot !== null) taken.push({ page: ask.page, box: spot.box });
+    return spot?.percent ?? null;
+  };
   const added = new Map<OpId, PrintPlace>();
   const changed = new Map<ObjRef, PrintPlace>();
   for (const [i, a] of asks.entries()) {
@@ -123,8 +137,9 @@ export function printedPlan(
       const spot = percent === null ? null : { page: at(a.ask.page) + 1, percent };
       return { unplaced: { op: a.op, fits: p.fits, of: p.of, room: p.room, spot } };
     }
-    if (a.ref === null) added.set(a.op, p);
-    else changed.set(a.ref, p);
+    const clearAt = clearOf(a.ask, p);
+    if (a.ref === null) added.set(a.op, { ...p, clearAt });
+    else changed.set(a.ref, { ...p, clearAt });
   }
   return { added, edited: changed };
 }

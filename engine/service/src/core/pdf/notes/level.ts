@@ -61,6 +61,20 @@ export const othersBeside = (rows: readonly Row[], target: Rect, box: Rect): Row
     (r) => besideRow(box, r) && !(r.mid >= target.top - ROW && r.mid <= target.bottom + ROW),
   );
 
+/** Whether `box` runs beside none of `rows`. */
+export const besideNone = (rows: readonly Row[], box: Rect): boolean =>
+  !rows.some((r) => besideRow(box, r));
+
+/** Whether a box `h` high could run beside none of `rows` and still reach into the band from `top` to `bottom`. */
+export function roomBetween(rows: readonly Row[], top: number, bottom: number, h: number): boolean {
+  let at = -Infinity;
+  for (const r of [...rows].sort((a, b) => a.top - b.top)) {
+    if (r.top - at + 2 * OVER >= h && at < bottom && r.top > top) return true;
+    at = Math.max(at, r.bottom);
+  }
+  return at < bottom;
+}
+
 /** Words cut at a word's end within the most a receipt quotes. */
 export function quoted(text: string): string {
   if (text.length <= QUOTED) return text;
@@ -71,7 +85,7 @@ export function quoted(text: string): string {
 
 /**
  * The row the middle of `box`'s first line of text, at `y`, is level with, the points across from that row's words to
- * the box, and the other rows its height reaches beside, but those of `own`, the lines that carry on its sentence.
+ * the box, and the other rows its height reaches beside, but those of `own`, the marked words' and their sentence's.
  */
 export function levelOf(
   page: PageModel,

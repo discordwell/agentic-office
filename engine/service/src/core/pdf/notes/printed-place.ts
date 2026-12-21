@@ -45,6 +45,8 @@ export interface PrintAsk {
   readonly line?: Rect;
   readonly text: string;
   readonly box: boolean;
+  /** The words it marks, a box a line: each of their lines is the note's own row. */
+  readonly words?: readonly Rect[];
 }
 
 export interface PrintPlace {
@@ -64,6 +66,11 @@ export interface PrintPlace {
   readonly outside: boolean;
   /** Outside that room: about how many characters of its text would fit in it at the least size; else null. */
   readonly holds: number | null;
+  /**
+   * Where it runs down beside rows other than its own, how far down its page, in percent, its whole text stands beside
+   * no row (printed-plan.ts); null where no height of the page has that.
+   */
+  readonly clearAt?: number | null;
 }
 /**
  * A note with no place on its line, or none in the room of ruled lines that holds what it marks nor beside it outside
@@ -143,22 +150,36 @@ function lineOf(page: PageModel, target: Rect): { readonly line: Line; readonly 
   return { line: of(line), below: below.map(of) };
 }
 
+/** A sentence that ends within a line, "in May. The", its last word no short form's as "St. Anne" or "No. 4" is. */
+const ENDS_WITHIN = /(?:^|\s)[\p{Ll}\d][\p{Ll}\d,'’-]*[.!?]["'’”)]?\s+["'‘“(]?\p{Lu}/u;
+
 /**
  * The lines of prose that carry on the sentence of the line level with what a note marks, which are the note's row
- * too: each below a line with no stop at its end, and itself starting in lower case or ending the sentence. A list's
- * rows, each ending in a figure and starting a new item, carry on none.
+ * too: each below a line with no stop at its end, and itself starting in lower case or holding the sentence's end. A
+ * list's rows, each ending in a figure and starting a new item, carry on none.
  */
-export function ownOf(page: PageModel, target: PrintAsk["target"]): PrintAsk["target"][] {
+function carriedOn(page: PageModel, target: PrintAsk["target"]): PrintAsk["target"][] {
   const { line, below } = lineOf(page, target);
   const out: PrintAsk["target"][] = [];
   for (const [k, l] of below.entries()) {
     const above = k === 0 ? line : below[k - 1];
-    const on = /^\p{Ll}/u.test(l.text) || /[.!?]["')]?$/u.test(l.text);
+    const on =
+      /^\p{Ll}/u.test(l.text) || /[.!?]["')]?$/u.test(l.text) || ENDS_WITHIN.test(l.text);
     if (above === undefined || /[.!?;:]["')]?$/u.test(above.text) || !on) break;
     out.push({ x0: 0, top: l.top, x1: 0, bottom: l.bottom });
   }
   return out;
 }
+
+/** The rows that are a note's own: the lines of the words it marks, and those that carry on their sentence. */
+export const ownRows = ({
+  page,
+  target,
+  words = [],
+}: Pick<PrintAsk, "page" | "target" | "words">): PrintAsk["target"][] => [
+  ...words,
+  ...[target, ...words.slice(1).slice(-1)].flatMap((r) => carriedOn(page, r)),
+];
 
 type Side = "left" | "right";
 /** A free stretch across the line's band, how far it lies from what the note marks, and its margin, if it is one. */
@@ -335,12 +356,13 @@ const worse = (a: Rank, b: Rank): number =>
 const marginWorse = (a: Rank, b: Rank): number =>
   a.beside - b.beside || Number(a.shifted) - Number(b.shifted) || a.lines - b.lines || a.d - b.d;
 
-/** The rows a box runs beside other than the one it marks, and but the other lines of its paragraph from a margin. */
+/** The rows a box runs beside other than those of the words it marks, and but its paragraph's from a margin. */
 function besideOf(room: Room, box: Rect): number {
   const own = room.line.own;
   const outside = own !== null && (box.x1 <= own.x0 || box.x0 >= own.x1);
+  const mine = [...(room.ask.words ?? []), ...(own !== null && outside ? [own] : [])];
   return othersBeside(room.rows, room.ask.target, box).filter(
-    (r) => own === null || !outside || r.mid < own.top || r.mid > own.bottom,
+    (r) => !mine.some((m) => r.mid >= m.top && r.mid <= m.bottom),
   ).length;
 }
 
@@ -648,6 +670,15 @@ function atMost(room: Room, most: number): PrintPlace | null {
   }
   return outside;
 }
+
+/** One more note's place, at the largest size up to `most` that has one, clear of `taken`; null where none has. */
+export const placeAfter = (
+  model: PdfModel,
+  doc: ObjectDoc,
+  ask: PrintAsk,
+  taken: readonly Rect[],
+  most: number,
+): PrintPlace | null => atMost(roomOf(model, doc, ask, taken), most);
 
 /**
  * The save's printed notes placed, each in turn clear of those before it on its page. A note on a page whose printed

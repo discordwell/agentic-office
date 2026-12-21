@@ -2,6 +2,7 @@
 // its fills, and what a turn did to the notes as its base and its draft read.
 export { inkSaid, noteChanges, type NoteChange } from "./changes.ts";
 export { fitsKept, foldedOurs, wholeOf } from "./history.ts";
+export { PLAIN_INK } from "./inks.ts";
 export { isNoteOp } from "./marks.ts";
 export { BESIDE } from "./place.ts";
 export { resolveNotes, type NotesResolved } from "./resolve.ts";

@@ -13,7 +13,7 @@ import type { OpId } from "@agentic-office/types";
 import type { AnswerBuilt } from "../../core/pdf/answer/write.ts";
 import { storedOf, storedText } from "../../core/pdf/fill/index.ts";
 import { forbiddenFor } from "../../core/pdf/fill/plan.ts";
-import { BESIDE, inkSaid, noteChanges, type MarkSaid } from "../../core/pdf/notes/index.ts";
+import { BESIDE, inkSaid, noteChanges, PLAIN_INK, type MarkSaid } from "../../core/pdf/notes/index.ts";
 import { shownValue, viewName } from "../../core/pdf/projection/index.ts";
 import type { PageStamp, PdfModel } from "../../core/pdf/read/index.ts";
 import type { StampCheck } from "../../core/pdf/stamp/write.ts";
@@ -62,7 +62,10 @@ function annotationsOf(
     const replies = now.notes.find((n) => n.ref === c.ref)?.replyTo ?? null;
     const near = now.form?.fields.find((f) => f.anchor === made?.beside);
     const beside = near === undefined ? null : `{${near.anchor}} ${viewName(near, arm)}`;
-    const placed = made === undefined ? null : placeWords(made, c.kind === "free_text", beside);
+    const ink = now.notes.find((n) => n.ref === c.ref)?.ink ?? null;
+    const free = `printed${ink === null || ink === PLAIN_INK ? "" : ` in ${ink}`} on page ${c.page}`;
+    const placed =
+      made === undefined ? null : placeWords(made, c.kind === "free_text" ? free : null, beside);
     const inked = c.inked === undefined ? null : inkSaid(c.inked);
     const place = [inked, placed].filter((x) => x !== null).join("; ") || null;
     const kept = made?.where === "inside" ? typed : "";
@@ -157,11 +160,13 @@ const INCH = 72;
 /**
  * Where a note's mark went, in words a reader of the page can check: what it covers, how far it is when away, and the
  * line it sits by. A printed note beside what it is about says so; an icon there says nothing. A receipt silent
- * about a box that covers part of what it notes lets a reply call the note beside it.
+ * about a box that covers part of what it notes lets a reply call the note beside it. `printed`: how a line that prints
+ * a note anywhere on its page starts, `printed in red on page 3`; null for a note that is not printed.
  */
-function placeWords(made: MarkSaid, printed: boolean, beside: string | null): string | null {
-  const said = placeSaid(made, printed, beside);
-  const flags = printed ? [runsPast(made), farOutside(made)].filter((f) => f !== null) : [];
+function placeWords(made: MarkSaid, printed: string | null, beside: string | null): string | null {
+  const said = placeSaid(made, printed !== null, beside);
+  const flags =
+    printed === null ? [] : [runsPast(made, printed), farOutside(made)].filter((f) => f !== null);
   return flags.length === 0 ? said : `${said ?? "its box is beside it"}; ${flags.join("; ")}`;
 }
 
@@ -175,21 +180,32 @@ function farOutside(made: MarkSaid): string | null {
   if (made.printed?.outside !== true || made.gap <= BESIDE || across) return null;
   const holds = made.printed.holds ?? 0;
   const shorter =
-    holds === 0 ? "" : `shorten it to about ${holds} characters, what fits inside that box, or `;
-  return `⚑ it is ${(made.gap / INCH).toFixed(1)} in from what it marks, outside its box, where a reader may take it to be about what is near it: ${shorter}say it at words with room beside them`;
+    holds === 0
+      ? ""
+      : `; ${KEPT}: shorten it to about ${holds} characters, what fits inside that box`;
+  return `⚑ it is ${(made.gap / INCH).toFixed(1)} in from what it marks, outside its box, where a reader may take it to be about what is near it: say it at words with room beside them${shorter}`;
 }
+
+/** Before any advice to shorten a note: a person's words are not an agent's to cut for want of room. */
+const KEPT = "words the request gave stay as they are, and only your own may be cut";
 
 /**
  * A ⚑ for a printed box beside a line of text or a table's row that runs down past that row beside the next: a reader
- * takes it to be about those rows too.
+ * takes it to be about those rows too. It names first what keeps the note's words: the height of its page where they
+ * stand beside no row, on a line that starts `free`, or an icon.
  */
-function runsPast(made: MarkSaid): string | null {
+function runsPast(made: MarkSaid, free: string): string | null {
   const beside = made.where === "beside" || made.where === "margin" || made.where === "words";
   const n = !beside || made.level?.row === null ? 0 : (made.level?.beside.length ?? 0);
   if (n === 0) return null;
   const p = made.printed;
   const most = p === null ? "" : ` to at most ${p.most} characters, what one line holds there at ${p.size} pt,`;
-  return `⚑ it runs past its row beside ${n === 1 ? "the next" : `the next ${n}`}, which a reader may take it to be about: shorten its text${most} so it keeps to its row, or say it at a line with room beside it`;
+  const at = made.level?.clear ?? null;
+  const whole =
+    at === null
+      ? "say it at a line with room beside it, or without printed, as an icon whose whole text opens on screen"
+      : `its whole text stands beside no row at \`${free}, ${at}% down: ...\`, begun with what it is about`;
+  return `⚑ it runs past its row beside ${n === 1 ? "the next" : `the next ${n}`}, which a reader may take it to be about: ${whole}; ${KEPT}: shorten its text${most} so it keeps to its row`;
 }
 
 /** `beside`: the other field, `{anchor} name`, an icon on a field sits nearer than its own (MarkSaid's beside). */
