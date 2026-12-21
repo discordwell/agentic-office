@@ -1,5 +1,5 @@
-// Rows the folder shows a cell a line (a column of plot numbers kept as text among words keeps them from reading as a
-// table) written back as row lines with new rows under them: each new row takes the looks the last old row and the one
+// Rows the folder shows a cell a line (they stand under a title and no header row, so they do not read as a table)
+// written back as row lines with new rows under them: each new row takes the looks the last old row and the one
 // above it share, a date's and a sum's number format, as rows under a block do, and the receipt says so.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -40,10 +40,10 @@ async function rewritten(looks: readonly string[]): Promise<{ file: string; rece
   const file = join(dirname(written("seed.txt", new Uint8Array())), "Pattens.xlsx");
   expect((await runAo(["new", file], NO_RENDERER)).exit).toBe(0);
   const sheet = join(`${file}.ao`, "sheets/Sheet1.md");
-  const header = ["A1: Lot", "B1: Holder", "C1: Plot", "D1: Due", "E1: Rent"];
+  const title = "A1: Lots and their rents";
   const old = [2, 3, 4, 5, 6, 7];
   const cells = old.flatMap((k) => rowOf(k).map((v, j) => `${"ABCDE"[j]}${k}: ${v}`));
-  writeFileSync(sheet, `# Sheet1\n${[...header, ...cells].join("\n")}\n`);
+  writeFileSync(sheet, `# Sheet1\n${[title, ...cells].join("\n")}\n`);
   const format = join(`${file}.ao`, "format.md");
   writeFileSync(format, `${readFileSync(format, "utf8").trimEnd()}\n${looks.join("\n")}\n`);
   expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
@@ -51,7 +51,7 @@ async function rewritten(looks: readonly string[]): Promise<{ file: string; rece
 
   const rows = [...old, 8, 9].map((k) => `${k} | ${rowOf(k).join(" | ")}`);
   const block = ["## A2:E9: a row a line, its cells in columns A to E", ...rows];
-  writeFileSync(sheet, `# Sheet1\n${[...header, ...block].join("\n")}\n`);
+  writeFileSync(sheet, `# Sheet1\n${[title, ...block].join("\n")}\n`);
   return { file, receipt: (await runAo(["save", file], NO_RENDERER)).text };
 }
 

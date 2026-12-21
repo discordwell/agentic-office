@@ -1,6 +1,7 @@
 // A row a workbook save inserts between two cells of one formula takes that formula, and the receipt says so; where
 // the cells above and below hold different formulas, or a formula and a value, the new cell is left empty and the
-// receipt names it. A cell a new row's line writes is the line's, and the receipt says nothing of it.
+// receipt names it. A cell a new row's line writes is the line's, and the receipt says nothing of it. The rows stand
+// under a title and no header row, so they are no block, whose formula columns fill a new row themselves.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -15,13 +16,13 @@ afterEach(removeCopies);
 const NO_RENDERER = { PATH: "" };
 
 /**
- * Sheet "Hives": a line for all hives, then four hives by number, 2a split from 2, with their frames and honey, the
- * honey per frame worked out down column D, a running total in E whose formulas read the row above, and in F twice the
- * frames, typed over on row 4.
+ * Sheet "Hives": a title, a line for all hives, then four hives by number, 2a split from 2, with their frames and
+ * honey, the honey per frame worked out down column D, a running total in E whose formulas read the row above, and in F
+ * twice the frames, typed over on row 4.
  */
 function hives(): XSheet {
   const s = new XSheet("Hives");
-  s.line(1, 1, ["Hive", "Frames", "Honey", "Per frame", "To date", "Spare"].map((v) => ({ v })));
+  s.line(1, 1, [{ v: "Hives and their honey" }]);
   s.line(2, 1, [{ v: "All" }, { f: "SUM(B3:B6)", v: 39 }, { f: "SUM(C3:C6)", v: 98 }]);
   const rows: [number | string, number, number, number, number][] = [
     [1, 10, 25, 2.5, 25],

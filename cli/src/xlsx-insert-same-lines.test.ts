@@ -17,10 +17,13 @@ const NO_RENDERER = { PATH: "" };
 const DAY = { numFmt: "yyyy-mm-dd" };
 const chores = (file: string): string => join(`${file}.ao`, "sheets/Chores.md");
 
-/** Sheet "Chores": a ditch's chores, each with its bed, hand, state, begin and end, and its days worked out. */
+/**
+ * Sheet "Chores": a ditch's chores under a title and no header row, so the folder prints them a cell a line: each with
+ * its bed, hand, state, begin and end, and its days worked out.
+ */
 function ditchChores(): XSheet {
   const s = new XSheet("Chores");
-  s.line(1, 1, ["Ref", "Chore", "Bed", "Hand", "State", "Begin", "End", "Days"].map((v) => ({ v })));
+  s.line(1, 1, [{ v: "Chores along the ditch" }]);
   const rows: [string, string, string, string, number | string, number | string][] = [
     ["8.1", "Dig trenches", "North bed", "Tamsk", 48337, 48338],
     ["8.2", "Lay pipes", "South bed", "Morrow", 48339, 48341],
