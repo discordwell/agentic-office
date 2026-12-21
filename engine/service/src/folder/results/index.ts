@@ -48,8 +48,11 @@ export interface SaveFacts {
   readonly keptAt?: ReadonlyMap<string, number>;
   /** After a partial save: its refused lines kept on another line, under their style's new marker. */
   readonly moved?: readonly MovedLine[];
-  /** After a partial save: each note mark of the lines it kept that reads otherwise now, by the mark as written. */
-  readonly marks?: ReadonlyMap<string, string>;
+  /**
+   * After a partial save: by the "file:line" in the agent's file of each line it kept, the note marks that read
+   * otherwise now, by the mark as written (session/held-notes.ts).
+   */
+  readonly marks?: ReadonlyMap<string, ReadonlyMap<string, string>>;
   /** After a partial save: the notes.md lines of the new notes that wait with the line that holds their mark. */
   readonly waiting?: readonly LineAt[];
   /** The committed version as the agent reads it, "2" for a document's second version; the door knows it. */
@@ -361,8 +364,15 @@ function nowAt(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial" }>) {
     const line = f.keptAt?.get(`${at.file}:${at.line}`);
     return line === undefined ? at : { ...at, line };
   };
-  const marks = f.marks ?? new Map<string, string>();
-  const read = (text: string): string => remarked(text, marks);
+  const read = (text: string, at: LineAt): string =>
+    remarked(text, f.marks?.get(`${at.file}:${at.line}`) ?? new Map());
+  const marks = new Map(
+    [...(f.marks ?? [])].flatMap(([key, m]) => {
+      const cut = key.lastIndexOf(":");
+      const line = lineIn(f.agent.get(key.slice(0, cut)), Number(key.slice(cut + 1)));
+      return [...m].filter(([was]) => line.includes(was));
+    }),
+  );
   const waiting = f.waiting ?? [];
   const deletions = new Set(
     r.changes.flatMap((o) =>
@@ -376,9 +386,9 @@ function nowAt(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial" }>) {
         : {
             ...p,
             at: now(p.at),
-            said: read(saidNow(p.said, p.at.file, now)),
-            wrote: p.wrote === null ? null : read(p.wrote),
-            instead: p.instead === null ? null : read(p.instead),
+            said: read(saidNow(p.said, p.at.file, now), p.at),
+            wrote: p.wrote === null ? null : read(p.wrote, p.at),
+            instead: p.instead === null ? null : read(p.instead, p.at),
           },
     ),
     held: [...heldOf(f, r.changes), ...(waiting.length === 0 ? [] : [{ lines: waiting }])].map(

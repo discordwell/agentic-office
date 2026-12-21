@@ -25,7 +25,7 @@ export interface ReadDoc extends DocSave {
   readonly problems: readonly FolderProblem[];
   /** The changes with the looks of styles.md written through the lines of a save that holds these back. */
   readonly without: FolderDiff["without"];
-  /** Each file's lines as the save read them. */
+  /** Each file's lines as the save read them, each note mark the number its note has in the base. */
   readonly lines: ReadonlyMap<string, readonly FolderLine[]>;
   /** Which changes and problems go together. */
   readonly places: Places;
@@ -33,6 +33,8 @@ export interface ReadDoc extends DocSave {
   readonly keeps: readonly TableKeep[];
   /** The notes.md lines of new notes, and the references of notes deleted there (diff/new-notes.ts). */
   readonly newNotes: FolderDiff["newNotes"];
+  /** The note marks a line shows that the save read as others (diff/note-names.ts). */
+  readonly marksOn: FolderDiff["marksOn"];
   /** The new lines an outline numbered (diff/outline.ts). */
   readonly outlined: FolderDiff["outlined"];
 }
@@ -86,7 +88,8 @@ export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDo
   return {
     doc: d,
     agent,
-    lines,
+    lines: diff.lines,
+    marksOn: diff.marksOn,
     changes: diff.changes,
     without: diff.without,
     notes: [...noted, ...diff.notes],

@@ -12,7 +12,8 @@ import type { AnchorId, InsertNote, NewBlock } from "@agentic-office/types";
 import { occurrences } from "../../../core/projection/span.ts";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
-import { blockText } from "./line.ts";
+import { blockText, lineText } from "./line.ts";
+import { withMarks, type NoteNames } from "./note-names.ts";
 import { problem, type Refusal } from "./problems.ts";
 import type { Entry, NoteRef, Seq, Sink } from "./seq.ts";
 
@@ -32,6 +33,8 @@ export interface NotesRead {
   readonly lines: ReadonlySet<string>;
   /** The reference tokens of notes whose notes.md lines are all deleted. */
   readonly dropped: ReadonlySet<string>;
+  /** Marks a save cannot settle: their note's line is deleted while another note has no mark (note-names.ts). */
+  readonly unsure: NoteNames["unsure"];
 }
 
 const NOTE = /^⟦(fn|en) [0-9]+⟧$/u;
@@ -59,12 +62,13 @@ export function readNotes(
   view: BaseView,
   now: ReadonlyMap<string, readonly FolderLine[]>,
   editable: boolean,
+  { unsure }: Pick<NoteNames, "unsure">,
 ): NotesRead {
   const fresh = new Map<string, NewNote>();
   const lines = new Set<string>();
   const dropped = new Set<string>();
   const mine = now.get(NOTES_FILE);
-  if (!editable || mine === undefined) return { fresh, lines, dropped };
+  if (!editable || mine === undefined) return { fresh, lines, dropped, unsure };
   const base = view.groups.get(NOTES_FILE) ?? [];
   const known = new Set(base.flatMap((e) => own(e.line) ?? []));
   const kept = new Set(mine.flatMap((l) => (l.kind === "attach" ? [] : [l.anchor])));
@@ -92,7 +96,7 @@ export function readNotes(
     if (typeof words === "string") into.blocks.push({ text: words.replace(/^ /u, "") });
     else into.refused ??= words;
   }
-  return { fresh, lines, dropped };
+  return { fresh, lines, dropped, unsure };
 }
 
 const isNote = (t: InlineToken, tokens: ReadonlySet<string>): boolean =>
@@ -152,7 +156,7 @@ export function readNoteRefs(
     const seen = new Set(used.keys());
     for (const t of tokens)
       if (t.t === "atom" && !used.has(t.token)) used.set(t.token, e.line.at);
-    if (e.refused) continue;
+    if (e.refused || unsettled(e, read, out)) continue;
     dropRefs(e, read.dropped);
     if (e.line.kind !== "block" || tokens.length === 0) continue;
     const refs = refsOf(e.line.text, fresh, read, seen);
@@ -165,6 +169,32 @@ export function readNoteRefs(
     e.line = { ...e.line, text: e.line.text.filter((t) => !isNote(t, fresh)) };
     e.notes = refs;
   }
+}
+
+const tokensOf = (l: FolderLine | undefined): string[] =>
+  (l?.kind === "block" ? l.text : l?.kind === "row" ? l.cells.flat(2) : []).flatMap((t) =>
+    t.t === "atom" && t.atom === "note_ref" ? [t.token] : [],
+  );
+
+const unsureSaid = (mark: string, left: readonly string[]): Refusal => ({
+  code: "not_expressible",
+  capability: null,
+  said: `${mark}'s line in notes.md is deleted, and ${left.map(atomText).join(" and ")} there ${left.length === 1 ? "has" : "have"} no mark in the body. Notes number themselves, so a mark keeps the number notes.md shows for its note: write that number here, or take ${mark} out of this line to delete its note.`,
+});
+
+/** Whether the line holds a deleted note's mark where another note has lost its own, which it is then refused for. */
+function unsettled(e: Entry, read: NotesRead, out: Sink): boolean {
+  const marks = tokensOf(e.line);
+  const unsure = marks.find((t) => read.unsure.has(t));
+  if (unsure !== undefined) {
+    const left = read.unsure.get(unsure) ?? [];
+    const said = unsureSaid(atomText(unsure), left);
+    const instead =
+      left.length === 1 ? lineText(withMarks(e.line, new Map([[unsure, left[0] ?? unsure]]))) : null;
+    out.problems.push(problem(said, e.line.at, lineText(e.line), instead));
+  }
+  e.refused ||= unsure !== undefined;
+  return e.refused;
 }
 
 /** The line with the deleted notes' references taken out of its words, a row line's cells too. */

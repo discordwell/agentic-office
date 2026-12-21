@@ -16,6 +16,7 @@ import { END_LINE, readContent } from "../docx/parse/line.ts";
 import { remarked } from "../docx/note-marks.ts";
 import { withText } from "./file.ts";
 import { fileText, groupsOf, type Group } from "./groups.ts";
+import type { HeldMarks } from "./held-notes.ts";
 
 interface Placed {
   readonly group: Group;
@@ -79,7 +80,7 @@ export function renumbered(before: FolderBase, after: FolderBase): Map<string, s
 const renamed = (
   g: Group,
   numbers: ReadonlyMap<string, string>,
-  marks: ReadonlyMap<string, string>,
+  marks: ReadonlyMap<string, string> = new Map(),
 ): Group => ({
   ...g,
   lines: g.lines.map((l) => remarked(l, marks)),
@@ -149,7 +150,7 @@ function keptAt(file: string, out: readonly Group[], mine: ReadonlySet<Group>): 
  * `rendered`: the draft's folder after the save. `agent`: each file as the agent left it. `lines`: the agent's lines
  * the save did not write, as "file:line". `held`: the blocks those lines stand for, which leave the rendering.
  * `made`: the block each saved line with no anchor stands for (madeBlocks, and the diff's pairings). `numbers`: each
- * thread's new number (renumbered). `marks`: each note mark's that reads otherwise now (held-notes.ts).
+ * thread's new number (renumbered). `marks`: the note marks that read otherwise now (held-notes.ts).
  */
 export function keepUnsaved(
   rendered: readonly FolderFile[],
@@ -158,7 +159,7 @@ export function keepUnsaved(
   held: ReadonlySet<AnchorId>,
   made: ReadonlyMap<string, AnchorId> = new Map(),
   numbers: ReadonlyMap<string, string> = new Map(),
-  marks: ReadonlyMap<string, string> = new Map(),
+  marks: HeldMarks = new Map(),
 ): Kept {
   const at = new Map<string, number>();
   const files = rendered.map((f) => {
@@ -168,7 +169,7 @@ export function keepUnsaved(
     const drawn = new Set(groups.flatMap((g) => (g.anchor === null ? [] : [g.anchor])));
     const unsaved = unsavedOf(mine, f.path, lines, held, drawn, made).map((p) => ({
       ...p,
-      group: renamed(p.group, numbers, marks),
+      group: renamed(p.group, numbers, marks.get(`${f.path}:${p.group.line}`)),
     }));
     if (unsaved.length === 0 && !groups.some((g) => g.anchor !== null && held.has(g.anchor)))
       return f;

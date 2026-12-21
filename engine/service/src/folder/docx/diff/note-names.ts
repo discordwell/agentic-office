@@ -1,0 +1,98 @@
+// Which note each [^N] of the agent's folder names. A note is its notes.md line, {anchor} [^N]: words, and Word numbers
+// notes itself, so an N typed otherwise there or in the body names the same note: here every mark is given the number
+// its note has in the base, and a new note's a number no note has, before the lines are compared (note-readings.ts).
+import type { InlineToken } from "@agentic-office/contracts";
+import type {
+  FolderLine,
+  FolderProblem,
+  LineAt,
+} from "@agentic-office/contracts/folder";
+import { atomText } from "@agentic-office/contracts/marks";
+import { remarked } from "../note-marks.ts";
+import { NOTES_FILE } from "../parse/file.ts";
+import type { BaseView } from "./base.ts";
+import {
+  baseNotes,
+  marksIn,
+  ownMark,
+  readMarks,
+  type Placed,
+  type Shown,
+} from "./note-readings.ts";
+import { lineKey, partTwice } from "./note-twice.ts";
+
+type Lines = ReadonlyMap<string, readonly FolderLine[]>;
+type Marks = ReadonlyMap<string, string>;
+
+export interface NoteNames {
+  /** The agent's lines with each mark as the base numbers its note. */
+  readonly lines: Lines;
+  /** The marks a line shows that the save reads as others, by the mark shown. */
+  readonly on: (at: LineAt) => Marks;
+  /** Marks whose notes are deleted in notes.md, each with the marks there that no mark of the body names. */
+  readonly unsure: ReadonlyMap<string, readonly string[]>;
+}
+
+/** A line, or a row's cells, with its marks as `marks` reads them. */
+export function withMarks(l: FolderLine, marks: Marks): FolderLine {
+  const to = (t: InlineToken): InlineToken =>
+    t.t === "atom" && marks.has(t.token) ? { ...t, token: marks.get(t.token) ?? t.token } : t;
+  if (marks.size === 0) return l;
+  if (l.kind === "block") return { ...l, text: l.text.map(to) };
+  return l.kind === "row" ? { ...l, cells: l.cells.map((c) => c.map((p) => p.map(to))) } : l;
+}
+
+const NONE: Marks = new Map();
+
+/** Problems with the marks in their words as the line each is told on shows them. */
+export const inTyped = (problems: readonly FolderProblem[], on: NoteNames["on"]): FolderProblem[] =>
+  problems.map((p) => {
+    const marks = p.at === null ? NONE : on(p.at);
+    if (marks.size === 0) return p;
+    const shows = new Map([...marks].map(([typed, reads]) => [atomText(reads), atomText(typed)]));
+    const back = (text: string | null): string | null => text && remarked(text, shows);
+    return { ...p, said: remarked(p.said, shows), wrote: back(p.wrote), instead: back(p.instead) };
+  });
+
+const bodyMarks = (now: Lines): Placed[] =>
+  marksIn([...now].flatMap(([path, ls]) => (path === NOTES_FILE ? [] : ls)));
+
+/** `now` as it stands where the folder has no notes.md, or one a save writes no note's words in (`editable`). */
+export function nameNotes(
+  view: BaseView,
+  now: Lines,
+  editable: boolean,
+): NoteNames {
+  const mine = now.get(NOTES_FILE);
+  const none = new Map<string, never>();
+  if (!editable || mine === undefined)
+    return { lines: now, on: () => NONE, unsure: none };
+  const base = baseNotes(view);
+  const parted = partTwice(now, base);
+  const lines = parted.lines.get(NOTES_FILE) ?? mine;
+  const by = new Map<string, string>(base.map((n) => [n.paras[0] ?? "", n.mark] as const));
+  const shown = lines.flatMap((l): Shown[] => {
+    const mark = ownMark(l);
+    if (l.kind !== "block" || mark === null) return [];
+    if (l.anchor === "new") return [{ line: l, mark, base: null }];
+    const of = by.get(l.anchor);
+    return of === undefined ? [] : [{ line: l, mark, base: of }];
+  });
+  const read = readMarks(bodyMarks(parted.lines), base, shown);
+  const own = new Map(
+    shown.flatMap((s) => {
+      const reads = read.shown.get(s) ?? s.mark;
+      return reads === s.mark ? [] : [[s.line.at.line, new Map([[s.mark, reads]])] as const];
+    }),
+  );
+  const reads = (at: LineAt): Marks =>
+    at.file === NOTES_FILE ? (own.get(at.line) ?? NONE) : read.body;
+  const on = (at: LineAt): Marks => {
+    const free = parted.on.get(lineKey(at));
+    return free === undefined ? reads(at) : new Map([...reads(at), free]);
+  };
+  const named = new Map(
+    [...parted.lines].map(([p, ls]) => [p, ls.map((l) => withMarks(l, reads(l.at)))] as const),
+  );
+  return { lines: named, on, unsure: read.unsure };
+}

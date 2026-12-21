@@ -19,7 +19,7 @@ import type { AppliedDoc } from "./apply.ts";
 import { keptStyles, STYLES_FILE } from "../docx/diff/index.ts";
 import { NOTES_FILE } from "../docx/parse/file.ts";
 import { withText } from "./file.ts";
-import { heldMarks } from "./held-notes.ts";
+import { heldMarks, type HeldMarks } from "./held-notes.ts";
 import { keepUnsaved, madeBlocks, renumbered } from "./keep.ts";
 import { keyOf } from "./key.ts";
 import { leftPointing } from "./pointing.ts";
@@ -47,8 +47,8 @@ interface KeptFolder {
   readonly files: readonly FolderFile[];
   readonly at: ReadonlyMap<string, number>;
   readonly moved: readonly MovedLine[];
-  /** Each note mark of the kept lines that reads otherwise now, by the mark as written. */
-  readonly marks: ReadonlyMap<string, string>;
+  /** The note marks of the kept lines that read otherwise now. */
+  readonly marks: HeldMarks;
 }
 
 /**
@@ -62,7 +62,7 @@ function keptFolder(
   anchors: ReadonlySet<AnchorId>,
   problems: readonly FolderProblem[],
 ): KeptFolder {
-  const marks = heldMarks(d.agent, lines, w.before, w.rendered.base);
+  const marks = heldMarks(d, lines, w.before, w.rendered.base);
   const kept = keepUnsaved(
     w.rendered.files,
     d.agent,
@@ -191,7 +191,7 @@ export async function partialLanded(
       files,
       at: kept?.at ?? new Map<string, number>(),
       moved: kept?.moved ?? [],
-      marks: kept?.marks ?? new Map<string, string>(),
+      marks: kept?.marks ?? new Map(),
       waiting: noteLinesIn(d, part.lines[i] ?? new Set()),
       kept: part.kept[i] ?? [],
       problems,

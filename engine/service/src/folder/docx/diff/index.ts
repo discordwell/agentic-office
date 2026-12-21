@@ -31,6 +31,7 @@ import { movedLooks, readLooks } from "./looks.ts";
 import { STYLES_FILE } from "./styles.ts";
 import { passNotes } from "./notes.ts";
 import { readNoteRefs, readNotes, unreferenced, type NotesRead } from "./new-notes.ts";
+import { inTyped, nameNotes, type NoteNames } from "./note-names.ts";
 import { readOutlines, type Outlined } from "./outline.ts";
 import { quoteKinds, typeQuotes } from "./quotes.ts";
 import { NOTES_FILE } from "../parse/file.ts";
@@ -65,6 +66,9 @@ export interface FolderDiff {
   readonly keeps: readonly TableKeep[];
   /** The notes.md lines of new notes, as "file:line", and the references of notes deleted there (new-notes.ts). */
   readonly newNotes: Pick<NotesRead, "lines" | "dropped">;
+  /** The agent's lines as the save reads their notes, and the marks each shows otherwise (note-names.ts). */
+  readonly lines: NoteNames["lines"];
+  readonly marksOn: NoteNames["on"];
   /** The new lines an outline numbered, as "file:line", with their level and the number typed (outline.ts). */
   readonly outlined: ReadonlyMap<string, { readonly level: number; readonly label: string }>;
 }
@@ -120,7 +124,7 @@ function heldAtoms(view: BaseView, now: ReadonlyMap<string, readonly FolderLine[
  */
 export function diffFolder(
   base: FolderBase,
-  now: ReadonlyMap<string, readonly FolderLine[]>,
+  typed: ReadonlyMap<string, readonly FolderLine[]>,
   sw: FolderSwitches,
   parsed: readonly FolderProblem[] = [],
   styles?: string,
@@ -130,11 +134,14 @@ export function diffFolder(
 ): FolderDiff {
   const moved = movedLooks(base, styles);
   const view = { ...baseView(base), tracked, keptBefore, keptNow, movedLooks: moved };
+  const editable = sw.notes === "edit" && sw.expressible.has("insert_note");
+  const names = nameNotes(view, typed, editable);
+  const now = names.lines;
   const out = new Collect(base.files.map((f) => f.path));
   const spaced = base.files.some((f) => f.path === STYLES_FILE && f.writable === true);
   fence(view, now, out, new Set(spaced ? [STYLES_FILE] : []));
   const first = out.problems.length;
-  const notes = readNotes(view, now, sw.notes === "edit" && sw.expressible.has("insert_note"));
+  const notes = readNotes(view, now, editable, names);
   const used = new Map<string, LineAt>();
   const outlinedLines: Outlined = new Map();
   const elsewhere = heldAtoms(view, now);
@@ -172,16 +179,22 @@ export function diffFolder(
   const looks = spaced ? readStyles(base, styles, out, places) : null;
   out.problems.splice(first, 0, ...(looks?.diff.problems ?? []));
   out.notes.push(...(looks?.diff.notes ?? []));
-  for (const [p, a] of out.pinned) places.pinned.set(p, a);
+  const problems = inTyped(out.problems, names.on);
+  out.problems.forEach((p, k) => {
+    const a = out.pinned.get(p);
+    if (a !== undefined) places.pinned.set(problems[k] ?? p, a);
+  });
   for (const ats of out.joined) places.join(ats);
   for (const [a, at] of out.follows) places.follow(a, at);
-  const { problems, notes: told, changes } = out.result();
+  const { notes: told, changes } = out.result();
   const without = looks?.without ?? (() => changes);
   return {
     changes: without(new Set()),
     without,
     problems,
     notes: told,
+    lines: now,
+    marksOn: names.on,
     places,
     keeps: out.keeps,
     newNotes: { lines: notes.lines, dropped: notes.dropped },
