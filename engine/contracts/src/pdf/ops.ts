@@ -15,6 +15,7 @@ import {
 } from "@agentic-office/types";
 import { AnchorIdSchema, FileIdSchema, opt, PageKeySchema } from "../schemas.ts";
 import { RectSchema } from "./model-values.ts";
+import { PrintSettingsSchema } from "./print.ts";
 
 const index = z.number().int().min(0);
 const position = z.number().int().min(1);
@@ -32,7 +33,7 @@ export const FillValueSchema: Schema<FillValue> = z.union([
 const turn = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]);
 export const ListedPageSchema: Schema<ListedPage> = z.union([
   z.strictObject({ own: PageKeySchema, turn }),
-  z.strictObject({ file: FileIdSchema, page: position, turn }),
+  z.strictObject({ file: FileIdSchema, page: position, turn, drawn: opt(PrintSettingsSchema) }),
 ]);
 export const MarkTargetSchema: Schema<MarkTarget> = z.union([
   z.strictObject({ text: z.array(CharRunSchema).min(1), quoted: z.string().min(1) }),

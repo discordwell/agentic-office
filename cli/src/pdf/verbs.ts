@@ -9,7 +9,9 @@ import { dirname, join } from "node:path";
 import { fieldsDiff, notesDiff, type Brought } from "@agentic-office/service/ao/pdf";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
+import { aoHost } from "@agentic-office/host/host";
 import { newHost } from "@agentic-office/host/session";
+import { cachedConverter, officeConverter } from "@agentic-office/service/render";
 import {
   pathsOf,
   readHost,
@@ -230,12 +232,15 @@ async function saved(
   const nd = notesDiff(notesNow, base.notes, laidStamps(base));
   const problems = [...fd.problems, ...nd.problems];
   const asks = fd.fills.length + fd.places.length + nd.notes.length + nd.stamps.length;
-  const order = await pageOrderNow(p, base);
+  // One converter for the save: a file page-order.md brings in is drawn once, for its page count and its pages.
+  const transport = aoHost().converter(env, limit);
+  const converter = transport === null ? null : cachedConverter(officeConverter(transport));
+  const order = await pageOrderNow(p, base, { converter, limit });
   const paging = order !== null && (order.changed || order.problems.length > 0);
   if (asks + problems.length === 0 && !paging)
     return said(0, `Nothing to save: no line of fields.md or notes.md differs from ${p.name}.`);
   const h = withAuthor(host, author);
-  const ports = aoPorts(env, dirname(p.file), limit);
+  const ports = aoPorts(env, dirname(p.file), limit, converter);
   try {
     const t = openPdfTurn(p, h, ports);
     const before = t.door.onDisk().version;

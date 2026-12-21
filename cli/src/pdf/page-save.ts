@@ -5,40 +5,80 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { PdfApplied, RefusalReason } from "@agentic-office/contracts";
+import type { OfficeConverter } from "@agentic-office/contracts/render";
 import {
   namedFiles,
+  namedKey,
   pageOrderDiff,
   type Brought,
   type ListedLine,
+  type Named,
   type PageEntry,
   type PageOrder,
   type SourceRead,
 } from "@agentic-office/service/ao/pdf";
 import { pageCountOf } from "@agentic-office/service/core/pdf/pages";
+import { drawSource, printWords, type Drawn } from "@agentic-office/service/print";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
 import { textIn } from "../laid.ts";
-import { spans } from "../limit.ts";
+import { spans, type Limit } from "../limit.ts";
 import type { Ports } from "../ports.ts";
 import { openPdfTurn, type PdfTurn } from "./engine.ts";
 import type { PdfBase } from "./folder.ts";
+import { drawnFrom, drawnLines } from "./drawn-receipt.ts";
 import { carriedLines, countLine, listed, span } from "./pages-receipt.ts";
 import { engineLine } from "./send.ts";
 
-async function sourceRead(dir: string, name: string): Promise<SourceRead> {
+const PROGRAM = { deck: "PowerPoint", workbook: "Excel", word: "Word" } as const;
+
+/** page-order.md read back, with the drawing of each Word file, workbook or deck it brings pages in from. */
+export type SavedOrder = PageOrder & {
+  readonly drawn: ReadonlyMap<string, { readonly name: string; readonly drawn: Drawn }>;
+};
+
+/** How a save draws a file a line brings in: the host's converter, by the call's limit; null where there is none. */
+export interface Drawer {
+  readonly converter: OfficeConverter | null;
+  readonly limit: Limit;
+}
+
+async function sourceRead(
+  dir: string,
+  named: Named,
+  drawer: Drawer,
+  drawn: Map<string, { readonly name: string; readonly drawn: Drawn }>,
+): Promise<SourceRead> {
+  const { name, print } = named;
   const path = join(dir, name);
   if (basename(name) !== name || !existsSync(path)) return "missing";
-  return pageCountOf(new Uint8Array(readFileSync(path)));
+  const bytes = new Uint8Array(readFileSync(path));
+  if (print === null) return pageCountOf(bytes);
+  const program = PROGRAM[print.kind];
+  if (drawer.converter === null)
+    return {
+      refused: `drawing "${name}" as pages needs LibreOffice (soffice), which is not installed here: nothing was brought in from it. Install it, or export a PDF from ${program}, put it beside this file and bring that PDF in`,
+    };
+  const r = await drawSource({ name, bytes }, print, drawer.converter, drawer.limit.left());
+  if (!r.ok)
+    return {
+      refused: `"${name}" was not drawn as pages (${r.why === "late" ? `LibreOffice did not draw it within ao's ${drawer.limit.seconds} s` : r.detail}): nothing was brought in from it. Export a PDF from ${program} and bring that PDF in`,
+    };
+  drawn.set(namedKey(named), { name, drawn: r.drawn });
+  return { count: r.drawn.pages };
 }
 
 /** page-order.md as the agent left it, read back; null when it is as laid out, or the folder has none. */
-export async function pageOrderNow(p: Paths, base: PdfBase): Promise<PageOrder | null> {
+export async function pageOrderNow(p: Paths, base: PdfBase, drawer: Drawer): Promise<SavedOrder | null> {
   const laid = base.files["page-order.md"];
   const now = textIn(p.folder, "page-order.md") ?? laid;
   if (base.pages === undefined || laid === undefined || now === undefined || now === laid)
     return null;
   const reads = new Map<string, SourceRead>();
-  for (const name of namedFiles(now)) reads.set(name, await sourceRead(dirname(p.file), name));
-  return pageOrderDiff(now, base.pages, (name) => reads.get(name) ?? "missing");
+  const drawn = new Map<string, { readonly name: string; readonly drawn: Drawn }>();
+  for (const named of namedFiles(now))
+    reads.set(namedKey(named), await sourceRead(dirname(p.file), named, drawer, drawn));
+  const order = pageOrderDiff(now, base.pages, (named) => reads.get(namedKey(named)) ?? "missing");
+  return { ...order, drawn };
 }
 
 /** Whether the list goes to the file: it changes the pages, and no line of it holds the whole list. */
@@ -70,6 +110,7 @@ async function sendPages(t: PdfTurn, order: PageOrder, draft: number): Promise<P
     page: l.page,
     ...(l.file === null ? {} : { file: l.file }),
     ...(l.turn === 0 ? {} : { turn: l.turn }),
+    ...(l.print === null ? {} : { drawn: l.print }),
   }));
   const out = await t.s.write("pdf.pages", { base: draft, pages }, t.call());
   return out.outcome === "applied"
@@ -78,19 +119,23 @@ async function sendPages(t: PdfTurn, order: PageOrder, draft: number): Promise<P
 }
 
 /** Where each page of the written list came from while the folder lives: a page of its own keeps what it had. */
-export const broughtAfter = (order: PageOrder, entries: readonly PageEntry[]): (Brought | null)[] =>
-  order.list.map((l) =>
-    l.file === null ? (entries[l.page - 1]?.from ?? null) : { file: l.file, page: l.page },
-  );
+export const broughtAfter = (order: SavedOrder, entries: readonly PageEntry[]): (Brought | null)[] =>
+  order.list.map((l) => {
+    if (l.file === null) return entries[l.page - 1]?.from ?? null;
+    const d = order.drawn.get(namedKey({ name: l.file, print: l.print }));
+    return (d === undefined ? null : drawnFrom(l.file, d.drawn)[l.page - 1]) ?? { file: l.file, page: l.page };
+  });
 
-const sourceOf = (l: ListedLine): string => (l.file === null ? "its" : `"${l.file}"`);
+const sourceOf = (l: ListedLine): string =>
+  l.file === null ? "its" : `"${l.file}"${l.print === null ? "" : ` drawn${printWords(l.print)}`}`;
 
 /** The written list in runs: "pages 1-3 were its pages 2-4", "page 5 is page 1 of "x.pdf"". */
 function runsOf(list: readonly ListedLine[]): string[] {
   const runs: { at: number; first: ListedLine; n: number }[] = [];
   for (const [i, l] of list.entries()) {
     const last = runs.at(-1);
-    if (last !== undefined && last.first.file === l.file && last.first.page + last.n === l.page)
+    const same = last !== undefined && last.first.file === l.file && last.first.print === l.print;
+    if (same && last.first.page + last.n === l.page)
       last.n++;
     else runs.push({ at: i + 1, first: l, n: 1 });
   }
@@ -148,7 +193,7 @@ function refusedWhy(name: string, r: NonNullable<PagesSent["refused"]>): string 
 /** The page list's part of the save's receipt, first in it. `entries`: the file's pages before the save. */
 export function pagesSaved(
   name: string,
-  order: PageOrder,
+  order: SavedOrder,
   sent: PagesSent | null,
   entries: readonly PageEntry[],
 ): string[] {
@@ -166,6 +211,7 @@ export function pagesSaved(
       : [
           `Saved the pages of ${name} in the order page-order.md gives, with the file written whole.`,
           ...doneLines(order, entries),
+          ...[...order.drawn.values()].flatMap((d) => drawnLines(d.name, d.drawn)),
           ...carriedLines(facts, name),
         ]),
     ...(sent?.refused == null ? [] : [`Not saved: ${refusedWhy(name, sent.refused)}.`]),

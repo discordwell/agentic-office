@@ -15,8 +15,10 @@ export {
 } from "./pages.ts";
 export {
   namedFiles,
+  namedKey,
   pageOrderDiff,
   type ListedLine,
+  type Named,
   type PageOrder,
   type PageProblem,
   type SourceRead,

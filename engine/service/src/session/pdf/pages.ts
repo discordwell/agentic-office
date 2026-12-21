@@ -1,7 +1,10 @@
 // pdf.pages under the turn kernel: the whole list of the file's pages after the write, each the file's own page or an
 // attached file's, written whole by core/pdf/pages, read again cold and held to the list: that many pages in that
-// order, each with its source's crop box and its turn. A page list is its turn's only write: a turn's update is
-// rebuilt from the turn's base, which a file written whole no longer extends.
+// order, each with its source's crop box and its turn. An attached Word file, workbook or deck is drawn as PDF pages
+// first (service/print, through the host's converter), once for each set of print settings, so the page writer
+// joins PDFs only. A page list is its turn's only write: a turn's update is rebuilt from the turn's base, which a
+// file written whole no longer extends.
+import type { OfficeConverter } from "@agentic-office/contracts/render";
 import type {
   ApplyContext,
   FormatApply,
@@ -23,6 +26,7 @@ import { forbiddenFor } from "../../core/pdf/fill/plan.ts";
 import { openObjects } from "../../core/pdf/objects/index.ts";
 import { writePages, type PagesRefusal, type PagesSource } from "../../core/pdf/pages/index.ts";
 import { pageTree, type PageNode, type PdfModel } from "../../core/pdf/read/index.ts";
+import { drawSource, printKind, printWords } from "../../print/index.ts";
 import type { Paged, PdfCall, PdfDraft, PdfView, WriteFacts } from "./types.ts";
 
 type Applied = FormatApply<PdfDraft, "pdf">;
@@ -91,7 +95,19 @@ export function parsePages(
         ok: false,
         reason: { code: "document_not_found", doc: item.file, candidates: files.map((f) => f.name) },
       };
-    listed.push({ file, page: item.page, turn });
+    const kind = printKind(item.file);
+    if ((item.drawn?.kind ?? null) !== kind)
+      return {
+        ok: false,
+        reason: issue(
+          `pages[${i}].drawn`,
+          kind === null
+            ? `${item.file} is a PDF, whose pages come as they are`
+            : `${item.file} is drawn as pages with a ${kind}'s print settings`,
+          kind === null ? "no drawn" : `drawn: { kind: "${kind}", ... }`,
+        ),
+      };
+    listed.push({ file, page: item.page, turn, ...(item.drawn === undefined ? {} : { drawn: item.drawn }) });
   }
   const base = input.base as DraftRev;
   const note = input.note === undefined ? {} : { note: input.note };
@@ -107,20 +123,57 @@ export function parsePages(
   };
 }
 
-/** Each attached file the list names, read and opened, or why it cannot give its pages. */
-async function attachedOf(
-  listed: readonly ListedPage[],
-  attached: SessionAttachments,
-): Promise<Map<FileId, PagesSource> | Applied> {
+/** The session's other files, and what draws a Word file, workbook or deck as pages; null where none is. */
+export interface PageSources {
+  readonly files: SessionAttachments;
+  readonly converter: OfficeConverter | null;
+}
+
+/** The list the page writer takes: each drawn file's pages named by the file and its print settings. */
+interface Joined {
+  readonly attached: Map<FileId, PagesSource>;
+  readonly pages: readonly ListedPage[];
+}
+
+type FilePage = Extract<ListedPage, { readonly file: FileId }>;
+
+/** A drawn file's id in the page writer's list: one for each set of print settings it is drawn with. */
+const drawnId = (l: FilePage): FileId =>
+  l.drawn === undefined ? l.file : (`${l.file}${printWords(l.drawn)}` as FileId);
+
+/** A file's bytes as a PDF: a PDF as it is, any other drawn; or why it cannot give its pages. */
+async function pdfOf(
+  name: string,
+  bytes: Uint8Array,
+  l: FilePage,
+  i: number,
+  converter: OfficeConverter | null,
+): Promise<Uint8Array | RefusalReason> {
+  if (l.drawn === undefined) return bytes;
+  if (converter === null)
+    return issue(`pages[${i}].drawn`, `nothing here draws ${name} as pages`, "a PDF of it, given as a file");
+  const drawn = await drawSource({ name, bytes }, l.drawn, converter, DRAW_MS);
+  return drawn.ok
+    ? drawn.drawn.pdf
+    : issue(`pages[${i}].file`, `${name} was not drawn as pages: ${drawn.detail}`, "a file LibreOffice draws");
+}
+
+/** Within the socket's 25 s (kernel/tools TIMEOUTS), as doc.render's conversion of a draft. */
+const DRAW_MS = 20_000;
+
+/** Each attached file the list names, read, drawn when asked and opened, or why it cannot give its pages. */
+async function attachedOf(listed: readonly ListedPage[], sources: PageSources): Promise<Joined | Applied> {
   const out = new Map<FileId, PagesSource>();
-  const names = new Map(attached.list().map((a) => [a.file, a.name]));
+  const names = new Map(sources.files.list().map((a) => [a.file, a.name]));
   for (const [i, l] of listed.entries()) {
-    if (!("file" in l) || out.has(l.file)) continue;
+    if (!("file" in l) || out.has(drawnId(l))) continue;
     const name = names.get(l.file) ?? "";
-    const read = await attached.read(name);
+    const read = await sources.files.read(name);
     if (read === null)
       return refused({ code: "document_not_found", doc: name, candidates: [...names.values()] }, i);
-    const opened = await openObjects(read.bytes);
+    const pdf = await pdfOf(name, read.bytes, l, i, sources.converter);
+    if (!(pdf instanceof Uint8Array)) return refused(pdf, i);
+    const opened = await openObjects(pdf);
     if (!opened.ok || opened.doc.encryption !== null)
       return refused(
         !opened.ok && opened.refusal.reason !== "encrypted"
@@ -128,9 +181,12 @@ async function attachedOf(
           : { code: "unsupported_in_v1", capability: "encrypted_pdf", anchor: null },
         i,
       );
-    out.set(l.file, { name, doc: opened.doc });
+    out.set(drawnId(l), { name, doc: opened.doc });
   }
-  return out;
+  const pages = listed.map((l) =>
+    "file" in l ? { file: drawnId(l), page: l.page, turn: l.turn } : l,
+  );
+  return { attached: out, pages };
 }
 
 function whyRefused(r: PagesRefusal): RefusalReason {
@@ -210,7 +266,7 @@ export async function applyPages(
   call: PdfCall,
   ctx: ApplyContext,
   callId: CallId,
-  attachedFiles: SessionAttachments,
+  sources: PageSources,
 ): Promise<Applied> {
   const op = call.batch.ops[0];
   if (op?.op !== "pages" || call.batch.ops.length !== 1) return refused(ONLY_WRITE);
@@ -219,9 +275,10 @@ export async function applyPages(
   if (!s.model.writable.ok) return refused({ code: "file_read_only", why: s.model.writable.why });
   const forbidden = forbiddenFor(s.model, "pages");
   if (forbidden !== null) return refused(forbidden);
-  const attached = await attachedOf(op.pages, attachedFiles);
-  if (!(attached instanceof Map)) return attached;
-  const r = writePages({ own: { name: view.name, doc: s.doc }, attached, pages: op.pages });
+  const joined = await attachedOf(op.pages, sources);
+  if (!("attached" in joined)) return joined;
+  const { attached, pages } = joined;
+  const r = writePages({ own: { name: view.name, doc: s.doc }, attached, pages });
   if (!r.ok) return refused(whyRefused(r.refusal), "at" in r.refusal ? r.refusal.at : null);
   const reopened = await openObjects(r.bytes);
   if (!reopened.ok)
@@ -232,7 +289,7 @@ export async function applyPages(
     });
   const doc = reopened.doc;
   const written = pageTree(doc);
-  const paged: Paged = { facts: r.facts, pages: expected(op.pages, s.model, attached) };
+  const paged: Paged = { facts: r.facts, pages: expected(pages, s.model, attached) };
   const effect: PdfEffect = {
     format: "pdf",
     prefixBytes: 0,

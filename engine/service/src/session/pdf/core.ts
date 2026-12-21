@@ -110,7 +110,7 @@ export function pdfCore(deps: DocSessionDeps): PdfCore {
     resolve: (view, call) => resolvePdf(view, call, viewOf(view)),
     apply: (view, call, ctx, callId) =>
       call.tool === "pdf.pages"
-        ? applyPages(view, call, ctx, callId, deps.attachments)
+        ? applyPages(view, call, ctx, callId, { files: deps.attachments, converter: deps.converter ?? null })
         : applyPdf(view, call, ctx, callId, viewOf(view)),
     async verify(before, reopened, effect) {
       if (reopened.paged !== null) {

@@ -1,13 +1,29 @@
 // page-order.md read back as the page list a save writes: each `{anchor}` line is the file's own page, where it now
 // stands, turned when the line ends `· turn right`, `· turn left` or `· turn over`; a line `all of "x.pdf"`,
 // `pages 2-5 of "x.pdf"` or `page 3 of "x.pdf"` brings those pages in there. A line that brings in what is not there
-// is left out with its reason and the rest is written. A line the save cannot read as either, a page listed twice,
+// is left out with its reason and the rest is written. A Word file, workbook or deck brought in is drawn as pages with
+// the print settings written after it, `all of "talk.pptx" · 3 slides a page`, and its pages are the drawing's. A line the save cannot read as either, a page listed twice,
 // or no page left holds the whole list: nothing of it is written, since a page line read wrong would take a page out.
-import type { PageTurn } from "@agentic-office/types";
+import type { PageTurn, PrintSettings } from "@agentic-office/types";
+import { printKind, readPrint } from "../../print/index.ts";
 import type { PageEntry } from "./pages.ts";
 
-/** What the save found of a file a line names: its page count, or why its pages cannot come in. */
-export type SourceRead = { readonly count: number } | "missing" | "encrypted" | "unreadable";
+/**
+ * What the save found of a file a line names: its page count (a drawn file's, as drawn), or why its pages cannot
+ * come in, `refused` with what drawing it found.
+ */
+export type SourceRead =
+  | { readonly count: number }
+  | { readonly refused: string }
+  | "missing"
+  | "encrypted"
+  | "unreadable";
+
+/** A file a line brings pages in from, with the print settings it is drawn with; null for a PDF. */
+export interface Named {
+  readonly name: string;
+  readonly print: PrintSettings | null;
+}
 
 /** One page of the list, with the line that gave it. */
 export interface ListedLine {
@@ -16,6 +32,8 @@ export interface ListedLine {
   readonly own: number | null;
   /** The file a page comes from when brought in; null for the file's own page. */
   readonly file: string | null;
+  /** The print settings a Word file, workbook or deck brought in is drawn with; null for a PDF's page. */
+  readonly print: PrintSettings | null;
   readonly page: number;
   readonly turn: PageTurn;
 }
@@ -39,15 +57,17 @@ export interface PageOrder {
 const TURNS: Readonly<Record<string, PageTurn>> = { right: 90, left: 270, over: 180 };
 const TURN = /\s*·\s*turn\s+(right|left|over)\s*$/iu;
 const OWN = /^\{([^}\s]*)\}/u;
-const BRING = /^(?:(all)|pages?\s+(\d+)(?:\s*[-–]\s*(\d+))?)\s+of\s+"([^"]+)"$/iu;
+const BRING = /^(?:(all)|pages?\s+(\d+)(?:\s*[-–]\s*(\d+))?)\s+of\s+"([^"]+)"(?:\s*·\s*(.*))?$/iu;
 
 const FORMS =
   'a page line as page-order.md gave it, its {anchor} first, or a line `all of "other.pdf"`, `pages 2-5 of "other.pdf"` or `page 3 of "other.pdf"`';
 
-const SOURCE_WHY: Readonly<Record<Exclude<SourceRead, { count: number }>, (name: string) => string>> =
+const SOURCE_WHY: Readonly<Record<Extract<SourceRead, string>, (name: string) => string>> =
   {
     missing: (name) =>
-      `there is no PDF "${name}" in this file's folder: nothing was brought in from it. Put the PDF beside this file, or write its name as the folder lists it`,
+      printKind(name) === null
+        ? `there is no PDF "${name}" in this file's folder: nothing was brought in from it. Put the PDF beside this file, or write its name as the folder lists it`
+        : `there is no file "${name}" in this file's folder: nothing was brought in from it. Put it beside this file, or write its name as the folder lists it`,
     encrypted: (name) =>
       `"${name}" is encrypted, and ao does not read or change an encrypted PDF's pages: nothing was brought in from it. Give a copy of it saved without its password`,
     unreadable: (name) => `"${name}" does not read as a PDF: nothing was brought in from it`,
@@ -67,22 +87,41 @@ function span(m: RegExpExecArray, count: number, name: string): number[] | strin
   return Array.from({ length: to - from + 1 }, (_, i) => from + i);
 }
 
-/** The files page-order.md's lines bring pages in from, by name, each once. */
-export function namedFiles(text: string): string[] {
-  const names = text.split("\n").flatMap((raw) => {
+/** A bring-in line's file and print settings, or why the settings are not read. */
+function namedOf(m: RegExpExecArray): Named | string {
+  const name = m[4] ?? "";
+  const words = m[5] ?? "";
+  const kind = printKind(name);
+  if (kind === null)
+    return words.trim() === ""
+      ? { name, print: null }
+      : `print settings are for a Word file, workbook or deck, and a PDF's pages come as they are: write \`all of "${name}"\``;
+  const read = readPrint(kind, words);
+  return read.ok ? { name, print: read.settings } : read.why;
+}
+
+/** The files page-order.md's lines bring pages in from, each with its print settings, each once. */
+export function namedFiles(text: string): Named[] {
+  const out = new Map<string, Named>();
+  for (const raw of text.split("\n")) {
     const trimmed = raw.trim();
     const t = TURN.exec(trimmed);
     const m = BRING.exec(t === null ? trimmed : trimmed.slice(0, t.index).trim());
-    return m === null ? [] : [m[4] ?? ""];
-  });
-  return [...new Set(names)];
+    const named = m === null ? null : namedOf(m);
+    if (named !== null && typeof named !== "string") out.set(namedKey(named), named);
+  }
+  return [...out.values()];
 }
+
+/** A file and its print settings as one key. */
+export const namedKey = (n: Named): string =>
+  n.print === null ? n.name : `${n.name}\u0000${JSON.stringify(n.print)}`;
 
 /** page-order.md as the agent left it, against the layout's entries; `source` reads a file a line names. */
 export function pageOrderDiff(
   text: string,
   entries: readonly PageEntry[],
-  source: (name: string) => SourceRead,
+  source: (named: Named) => SourceRead,
 ): PageOrder {
   const byAnchor = new Map(entries.map((e) => [e.anchor, e]));
   const list: ListedLine[] = [];
@@ -116,7 +155,7 @@ export function pageOrderDiff(
         });
       else {
         seen.set(anchor, line);
-        list.push({ line, own: e.page, file: null, page: e.page, turn });
+        list.push({ line, own: e.page, file: null, print: null, page: e.page, turn });
       }
       continue;
     }
@@ -125,14 +164,24 @@ export function pageOrderDiff(
       problems.push({ line, name: short(trimmed), why: `not a line the save reads: write ${FORMS}`, whole: true });
       continue;
     }
-    const name = m[4] ?? "";
-    const read = source(name);
-    const pages = typeof read === "string" ? SOURCE_WHY[read](name) : span(m, read.count, name);
+    const named = namedOf(m);
+    if (typeof named === "string") {
+      problems.push({ line, name: trimmed, why: named, whole: false });
+      continue;
+    }
+    const name = named.name;
+    const read = source(named);
+    const pages =
+      typeof read === "string"
+        ? SOURCE_WHY[read](name)
+        : "refused" in read
+          ? read.refused
+          : span(m, read.count, name);
     if (typeof pages === "string") {
       problems.push({ line, name: trimmed, why: pages, whole: false });
       continue;
     }
-    for (const page of pages) list.push({ line, own: null, file: name, page, turn });
+    for (const page of pages) list.push({ line, own: null, file: name, print: named.print, page, turn });
   }
   if (list.length === 0 && !problems.some((p) => p.whole))
     problems.push({

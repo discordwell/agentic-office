@@ -45,14 +45,15 @@ export interface Ports {
 }
 
 const IMAGE = /\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf)$/iu;
-const PDF = /\.pdf$/iu;
+/** A page list brings in a PDF's pages, or a Word file's, workbook's or deck's drawn as pages. */
+const PAGES = /\.(?:pdf|docx|xlsx|pptx)$/iu;
 
 /**
- * The files in `dir` of a kind, by name: the image files a deck's picture can be made from, or the PDFs a page list
+ * The files in `dir` of a kind, by name: the image files a deck's picture can be made from, or the files a page list
  * can bring pages in from.
  */
 function filesIn(dir: string, kind: "image" | "pdf"): SessionAttachments {
-  const names = (): string[] => readdirSync(dir).filter((n) => (kind === "pdf" ? PDF : IMAGE).test(n));
+  const names = (): string[] => readdirSync(dir).filter((n) => (kind === "pdf" ? PAGES : IMAGE).test(n));
   const fileOf = (name: string): FileId => `${kind}:${name}` as FileId;
   return {
     list: () => names().map((name) => ({ name, file: fileOf(name) })),
@@ -68,18 +69,20 @@ function filesIn(dir: string, kind: "image" | "pdf"): SessionAttachments {
 }
 
 /**
- * `beside`: the folder whose image files a deck's new pictures are made from, and whose PDFs a PDF's page list brings
+ * `beside`: the folder whose image files a deck's new pictures are made from, and whose files a PDF's page list brings
  * pages in from; null for none. `limit`: the call's, by
  * which every conversion ends, and every engine call of work raced against it: none works on after the call's
- * answer.
+ * answer. `given`: a converter the caller made and shares, else one is made from the host's.
  */
 export function aoPorts(
   env: NodeJS.ProcessEnv,
   beside: string | null = null,
   limit: Limit | null = null,
+  given?: OfficeConverter | null,
 ): Ports {
-  const transport = aoHost().converter(env, limit);
-  const converter: OfficeConverter | null = transport === null ? null : officeConverter(transport);
+  const transport = given === undefined ? aoHost().converter(env, limit) : null;
+  const converter: OfficeConverter | null =
+    given !== undefined ? given : transport === null ? null : officeConverter(transport);
   const bounded = <I, O>(host: WorkerHost<I, O>): WorkerHost<I, O> =>
     limit === null ? host : limitedHost(host);
   let calc: LimitedCalc | null = null;

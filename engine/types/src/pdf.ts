@@ -125,10 +125,18 @@ export type PrintSettings =
       readonly asSet: boolean;
     }
   | { readonly kind: "word"; readonly withChanges: boolean };
-/** One page of a page list: a page of the file by its key, or of an attached file by its number there. */
+/**
+ * One page of a page list: a page of the file by its key, or of an attached file by its number there. An attached
+ * Word file, workbook or deck is `drawn` as PDF pages first, and `page` is a page of that drawing.
+ */
 export type ListedPage =
   | { readonly own: PageKey; readonly turn: PageTurn }
-  | { readonly file: FileId; readonly page: number; readonly turn: PageTurn };
+  | {
+      readonly file: FileId;
+      readonly page: number;
+      readonly turn: PageTurn;
+      readonly drawn?: PrintSettings;
+    };
 export type MarkTarget =
   | { readonly text: readonly CharRun[]; readonly quoted: string }
   | { readonly area: { readonly page: PageKey; readonly rect: Rect } }

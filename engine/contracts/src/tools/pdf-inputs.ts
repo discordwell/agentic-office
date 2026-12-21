@@ -8,8 +8,10 @@ import {
   STAMP_PLACES,
   type NoteInk,
   type NoteMark,
+  type PrintSettings,
   type StampAt,
 } from "@agentic-office/types";
+import { PrintSettingsSchema } from "../pdf/print.ts";
 import { opt } from "../schemas.ts";
 
 export interface PdfReadInput {
@@ -123,12 +125,14 @@ export interface PdfAnnotateInput {
 
 /**
  * One page of a page list's result, in order: page `page` of the file, or with `file` of the attached file of that
- * name, turned clockwise by `turn` degrees on top of the turn it has.
+ * name, turned clockwise by `turn` degrees on top of the turn it has. A Word file, workbook or deck is `drawn` as
+ * PDF pages with those print settings first, and `page` is a page of the drawing.
  */
 export interface PdfPagesItem {
   readonly page: number;
   readonly file?: string;
   readonly turn?: 0 | 90 | 180 | 270;
+  readonly drawn?: PrintSettings;
 }
 /** pdf.pages: the whole list of the file's pages after the write, in order; the file is written whole. */
 export interface PdfPagesInput {
@@ -262,6 +266,7 @@ export const PdfPagesInputSchema: Schema<PdfPagesInput> = z.strictObject({
         page: z.number().int().min(1),
         file: opt(z.string().min(1)),
         turn: opt(z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)])),
+        drawn: opt(PrintSettingsSchema),
       }),
     )
     .min(1),
