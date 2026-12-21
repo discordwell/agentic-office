@@ -5,8 +5,10 @@
 // is no row of its data, and the receipt's `like` advice stands. Rows the folder showed a cell a line are as one block
 // once the file writes them as row lines: a row line written under their last row, which the file writes as a row
 // line too, takes the looks that row and the row above share.
+import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { blockOf, type Block } from "./blocks.ts";
 import type { Ctx } from "./diff-ctx.ts";
+import type { SheetEdit } from "./edits.ts";
 import type { Parsed } from "./parse.ts";
 import { cellKey, rowKey } from "./sheet.ts";
 
@@ -70,4 +72,60 @@ export function looksFromCells(c: Ctx, p: Extract<Parsed, { kind: "row" }>): voi
       });
     return;
   }
+}
+
+/**
+ * The number format a number or formula written in a new cell at `row`, `col` takes from the block right above, where
+ * its column shows numbers in one (blocks.ts numbers): `D8: =C8/B8-1 → 5.9%` under a column shown 0.0% reads 5.9%, as a
+ * `+ |` row's cell would. A row line's cell that takes the whole look of the row above (looksFromAbove) is left to it.
+ */
+export function numberFromAbove(c: Ctx, p: Parsed, at: string): void {
+  const a = parseA1(at);
+  const [row, col] = a.ok ? [a.range.top, a.range.left] : [0, 0];
+  const b = a.ok ? blockAbove(c, row) : undefined;
+  const code = b?.numbers.get(col);
+  if (b === undefined || code === undefined || (p.kind === "row" && b.below.includes(col))) return;
+  const above = cellKey(b.bottom, col);
+  c.edits.push({
+    kind: "look",
+    sheet: c.sheet,
+    target: { range: at, numberFormat: code },
+    from: { file: c.path, lines: [p.line], before: "", after: `number ${code} from ${above}` },
+  });
+}
+
+/** A new range line's columns right under a block, each of whose cells was `empty`: each takes the number format too. */
+export function rangeFromAbove(c: Ctx, p: Parsed, area: Area, empty: (row: number, col: number) => boolean): void {
+  if (blockAbove(c, area.top) === undefined) return;
+  for (let col = area.left; col <= area.right; col++) {
+    let fresh = true;
+    for (let row = area.top; row <= area.bottom && fresh; row++) fresh = empty(row, col);
+    if (fresh) numberFromAbove(c, p, formatA1({ ...area, left: col, right: col }, null));
+  }
+}
+
+/** A look's area on its sheet, where it names one. */
+function lookArea(e: SheetEdit): { readonly sheet: string; readonly area: Area } | null {
+  if (e.kind !== "look") return null;
+  const a = parseA1(e.target.range);
+  return a.ok ? { sheet: e.sheet, area: a.range } : null;
+}
+
+/**
+ * The edits without each number format a new cell takes from above (numberFromAbove) over cells a format.md line of the
+ * same save gives a number format, a `like` or a style: the line the writer wrote names the look.
+ */
+export function aboveYields(edits: readonly SheetEdit[]): SheetEdit[] {
+  const numbered = (e: SheetEdit): boolean =>
+    e.kind === "look" &&
+    e.from.file === "format.md" &&
+    (e.target.numberFormat !== undefined || e.target.like !== undefined || e.target.style !== undefined);
+  const given = edits.filter(numbered).flatMap((e) => lookArea(e) ?? []);
+  const meet = (a: Area, b: Area): boolean =>
+    a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
+  return edits.filter((e) => {
+    const mine = e.kind === "look" && e.from.file !== "format.md" && e.target.numberFormat !== undefined;
+    const at = mine ? lookArea(e) : null;
+    return at === null || !given.some((g) => g.sheet === at.sheet && meet(g.area, at.area));
+  });
 }

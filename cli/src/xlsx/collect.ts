@@ -3,6 +3,7 @@
 // sheet under either name: a new file under its new name, its old file removed, is read against its old file's
 // layout, and a line of format.md or charts.md under its new name is its own.
 import {
+  aboveYields,
   bookEdits,
   chartsEdits,
   lateLooks,
@@ -134,7 +135,7 @@ export function collectEdits(
     });
   const kept = ready.filter((e) => e.kind === "tab" || !orphans.has(e.sheet));
   return {
-    edits: lateLooks(plusFormulas(layout.model, kept, problems, notes), layout.model),
+    edits: lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model),
     problems,
     notes,
   };

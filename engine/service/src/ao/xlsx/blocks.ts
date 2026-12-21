@@ -43,6 +43,12 @@ export interface Block {
    * row line written there takes (row-below.ts); none under a total row.
    */
   readonly below: readonly number[];
+  /**
+   * The number format of each column whose last two rows show numbers in it, other than General, while the cell right
+   * under the block has no look of its own: a number or formula written there takes it (row-below.ts), under a total
+   * row too, whose number format is its column's.
+   */
+  readonly numbers: ReadonlyMap<number, string>;
 }
 
 /** At least this many data rows make a region a block: fewer read as well a cell a line. */
@@ -109,6 +115,22 @@ function belowOf(sheet: SheetModel, span: Span, left: number, right: number): nu
   return out;
 }
 
+/** The block's columns whose last two rows show numbers in one number format, other than General, by that format. */
+function numbersOf(sheet: SheetModel, model: WorkbookModel, span: Span, cols: readonly [number, number]): Map<number, string> {
+  const at = (row: number, col: number): { readonly xf: ReturnType<typeof startXf>; readonly n: boolean } => ({
+    xf: startXf(sheet, { sheet: sheet.key, row, col }),
+    n: sheet.cells.get(row, col)?.cached?.kind === "number",
+  });
+  const out = new Map<number, string>();
+  for (let col = cols[0]; col <= cols[1]; col++) {
+    const [last, above, under] = [at(span.bottom, col), at(span.bottom - 1, col), at(span.bottom + 1, col)];
+    const code = model.styles.xf(last.xf)?.code ?? "General";
+    const same = code === (model.styles.xf(above.xf)?.code ?? "General");
+    if (last.n && above.n && same && code !== "General" && Number(under.xf) === 0) out.set(col, code);
+  }
+  return out;
+}
+
 /**
  * Each row outside blocks that holds a cell, by row: where it ends a run of two rows or more and the row under it holds
  * none, the columns whose cell in it has a look of its own that the cell above shares while the cell right under it
@@ -156,6 +178,7 @@ export function blocksOf(sheet: SheetModel, model: WorkbookModel): Block[] {
         table: span.table,
         formulas,
         below: belowOf(sheet, span, left, right),
+        numbers: numbersOf(sheet, model, span, [left, right]),
       },
     ];
   });

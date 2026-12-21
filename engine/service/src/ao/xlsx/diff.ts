@@ -29,7 +29,14 @@ import { inDeletedLines } from "./in-deleted.ts";
 import { STILL_LINE } from "./kept-at.ts";
 import { headedLefts, headings, parseSheet, type Parsed } from "./parse.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
-import { blockAbove, lineLeft, looksFromAbove, looksFromCells } from "./row-below.ts";
+import {
+  blockAbove,
+  lineLeft,
+  looksFromAbove,
+  looksFromCells,
+  numberFromAbove,
+  rangeFromAbove,
+} from "./row-below.ts";
 import { removed } from "./removed.ts";
 import { renumberedBack } from "./renumbered.ts";
 import { wordsTaken, writtenWhole } from "./whole.ts";
@@ -59,6 +66,7 @@ function setCell(c: Ctx, p: Parsed, at: string, before: string, given: string): 
     departure: !formula,
     from: { file: c.path, lines: [p.line], before, after },
   });
+  if (before === "" && (formula || typeof value === "number")) numberFromAbove(c, p, at);
 }
 
 /**
@@ -101,6 +109,7 @@ function onRange(c: Ctx, p: Extract<Parsed, { kind: "range" }>): void {
         from,
       });
   }
+  if (e === undefined) rangeFromAbove(c, p, p.area, (row, col) => shownAt(c, row, col) === "");
 }
 
 /** A one-row or one-column area as it is; a block as its columns, left to right. */
@@ -133,6 +142,7 @@ function setRange(c: Ctx, p: Parsed, area: Area, text: string, from: SheetEdit["
         departure: true,
         from: { ...from, before },
       });
+      if (before === "" && typeof t.value === "number") numberFromAbove(c, p, at);
     }
 }
 
