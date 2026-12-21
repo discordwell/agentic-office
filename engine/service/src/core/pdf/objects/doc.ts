@@ -69,6 +69,7 @@ export function objectDoc(
     bytes,
     plain: decrypted?.twin ?? bytes,
     encryption: decrypted?.encryption ?? null,
+    sealed: seal,
     trailer: { t: "dict", v: chain.trailer },
     revisions: chain.revisions,
     xref: {

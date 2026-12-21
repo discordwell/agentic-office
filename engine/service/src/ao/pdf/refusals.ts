@@ -52,7 +52,6 @@ const SIGNATURE: Readonly<Record<string, string>> = {
   certification: "certification",
   doc_timestamp: "document timestamp",
   usage_rights: "usage rights signature",
-  permissions: "file's own permissions",
 };
 const FAMILY: Readonly<Record<string, string>> = {
   fill: "filling fields",
@@ -130,7 +129,7 @@ const WORDS: Words = {
   signature_forbids: (r) =>
     r.family === "text" && r.allows.includes("annotate")
       ? `${r.kind === "permissions" ? "the file's own permissions forbid a change to its pages' content, which a stamp is written into" : `a stamp is written into the pages' own content, which the ${SIGNATURE[r.kind] ?? r.kind} by ${signer(r.signer)} covers, so it would break that signature`}: tell the user, and offer the text as printed notes instead (\`printed on page 3, 100% down: text\`), which the file allows`
-      : `the ${SIGNATURE[r.kind] ?? r.kind} by ${signer(r.signer)} forbids ${FAMILY[r.family] ?? r.family}; it allows ${r.allows.map((f) => FAMILY[f] ?? f).join(", ") || "no change"}: tell the user, and do not put the change elsewhere`,
+      : `${r.kind === "permissions" ? "the permissions the file's owner set when encrypting it forbid" : `the ${SIGNATURE[r.kind] ?? r.kind} by ${signer(r.signer)} forbids`} ${FAMILY[r.family] ?? r.family}; ${r.kind === "permissions" ? "they allow" : "it allows"} ${r.allows.map((f) => FAMILY[f] ?? f).join(", ") || "no change"}: tell the user, and do not put the change elsewhere`,
   quote_not_found: (r) =>
     `"${r.quote}" is not on ${r.page === null ? "any page" : `page ${r.page}`}${r.onPages.length === 0 ? "" : ` (it is on page ${r.onPages.join(", ")})`}: copy the words from the page's file in pages/`,
   quote_ambiguous: (r) =>

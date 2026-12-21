@@ -184,6 +184,8 @@ function doneLines(order: PageOrder, entries: readonly PageEntry[]): string[] {
 /** Why the file's pages were not changed, with what to write instead. */
 function refusedWhy(name: string, r: NonNullable<PagesSent["refused"]>): string {
   const why = r.reason;
+  if (why.code === "signature_forbids" && why.kind === "permissions")
+    return `${name} is encrypted, and the permissions its owner set forbid a change to its pages, so its pages are as they were. Tell the user: whoever holds the owner password can save a copy that allows it, and ao changes that copy`;
   if (why.code === "signature_forbids") {
     const by = why.signer === null ? "" : ` by ${why.signer}`;
     const stem = name.replace(/\.pdf$/iu, "");

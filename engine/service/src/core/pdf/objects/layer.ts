@@ -2,6 +2,7 @@
 // @cantoo/pdf-lib.
 import type { ChangeWhy, PdfEncryption } from "@agentic-office/contracts";
 import type { ObjRef } from "@agentic-office/types";
+import type { Placed } from "./append.ts";
 import type { RevisionSpan } from "./revisions.ts";
 import type { PdfValue } from "./value.ts";
 import type { XrefForm } from "./xref.ts";
@@ -41,6 +42,8 @@ export interface ObjectDoc {
   readonly plain: Uint8Array;
   /** The standard handler that opened the file and what its /P permits; null for a file that is not encrypted. */
   readonly encryption: PdfEncryption | null;
+  /** An object's value as an encrypted file stores it, under the file's key; null for a file that is not encrypted. */
+  readonly sealed: ((p: Placed) => PdfValue) | null;
   /** The newest trailer, with /Root, /Info and /ID from an older one where it lacks them. */
   readonly trailer: PdfValue;
   /** By the /Prev chain, a hybrid table's /XRefStm followed, in file order. */

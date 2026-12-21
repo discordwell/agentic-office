@@ -309,15 +309,33 @@ function infoRef(run: Run, about: About | null): ObjRef | null {
   return ref;
 }
 
-/** The whole file: the highest header of its parts, every object, its /Info, and the file's own /ID. */
+/** The file's own encryption, which its trailer names with /ID; its dictionary is an object the result keeps as it is. */
+function encryptOf(run: Run): PdfValue | null {
+  const doc = run.own?.src.doc;
+  const encrypt = doc?.sealed == null ? undefined : dictOf(doc.trailer)?.get("Encrypt");
+  if (doc === undefined || encrypt === undefined) return null;
+  const ref = refOf(encrypt);
+  const dict = ref === null ? null : doc.get(ref);
+  if (ref !== null && dict !== null) put(run.out, ref, dict);
+  return encrypt;
+}
+
+/**
+ * The whole file: the highest header of its parts, every object, its /Info, and the file's own /ID. The pages of an
+ * encrypted file, and those brought into it, are stored under its key, so what it asks of a reader stays.
+ */
 function bytesOf(run: Run, catalog: ObjRef, about: About | null): Uint8Array {
   const info = infoRef(run, about);
+  const encrypt = encryptOf(run);
+  const sealed = run.own?.src.doc.sealed ?? null;
   const id = run.own === null ? undefined : dictOf(run.own.src.doc.trailer)?.get("ID");
   const version = Math.max(...[...run.parts.values()].map((p) => headerOf(p.src.doc)));
   const head = Uint8Array.from(`%PDF-${version.toFixed(1)}`, (c) => c.charCodeAt(0));
-  return wholeFile(head, [...run.out.values()], [
+  const objects = [...run.out.values()].map((o) => (sealed === null ? o : { ...o, value: sealed(o) }));
+  return wholeFile(head, objects, [
     ["Root", pdfRef(catalog)],
     ...(info === null ? [] : [["Info", pdfRef(info)] as const]),
+    ...(encrypt === null ? [] : [["Encrypt", encrypt] as const]),
     ...(id === undefined ? [] : [["ID", id] as const]),
   ]);
 }
