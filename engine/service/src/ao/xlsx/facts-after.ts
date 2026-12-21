@@ -6,7 +6,7 @@ import type { SheetApplied } from "@agentic-office/contracts";
 import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnNumber, formatA1, parseA1 } from "@agentic-office/types";
-import { departedLines } from "./departs.ts";
+import { departedLines, type Asked } from "./departs.ts";
 import { heightLines } from "./heights.ts";
 import { printLine, type Looked } from "./print-line.ts";
 
@@ -279,12 +279,12 @@ export interface Facts {
 /**
  * What every applied call did besides its lines, each list in its order. Widths, cut text and pages are as the saved
  * workbook `after` holds them; a later call's word on a cell or a sheet stands. `looked`: the cells the save's look
- * lines gave their looks and its range lines their formulas (new-looks.ts lookedCells).
+ * lines gave their looks and its range lines their formulas (new-looks.ts lookedCells), and those whose look it kept.
  */
 export function factsAfter(
   applied: readonly SheetApplied[],
   after: WorkbookModel,
-  looked: Parameters<typeof departedLines>[2],
+  looked: Asked,
 ): Facts {
   const out = { moved: [] as string[], errors: [] as string[], other: [] as string[] };
   const readable: string[] = [];

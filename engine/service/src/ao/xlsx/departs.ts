@@ -2,11 +2,13 @@
 // the format.md line that gives them their column's look. A long sheet's format.md folds its ranges, so "G1023 has
 // the look …" alone does not lead to the line to write. A look a look line of the save gave is what it asked for, as
 // is the formula a range line of the save gave its cells: naming it, or the line that takes it off, would invite
-// undoing it. Text in a row the folder names a block's header row is that block's header, whatever column it heads.
+// undoing it. So would naming a look the cell had before the save (looks-kept.ts), as a total's bold. Text in a row the
+// folder names a block's header row is that block's header, whatever column it heads.
 import { departuresAt } from "../../core/sheet-ops/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1, parseA1, type Area, type CellAt } from "@agentic-office/types";
 import { blocksOf, type Block } from "./blocks.ts";
+import type { LooksKept } from "./looks-kept.ts";
 
 /** Departures named one by one; past this many the rest are counted. */
 const NAMED = 8;
@@ -71,6 +73,17 @@ function columnLook(
   return pick === undefined ? null : `${columnLetters(col)}${pick.row}`;
 }
 
+/** Rows in a row, as the first and last of each run. */
+function runsOf(rows: readonly number[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const row of rows.toSorted((a, b) => a - b)) {
+    const last = out.at(-1);
+    if (last !== undefined && last[1] + 1 === row) last[1] = row;
+    else out.push([row, row]);
+  }
+  return out;
+}
+
 /** "write `G1023:G1026: like G1022` in format.md" for each run of one column's cells of one look of their own. */
 function likeLines(model: WorkbookModel, departs: readonly string[]): string[] {
   const runs = new Map<string, { sheet: string; col: number; rows: number[] }>();
@@ -87,24 +100,31 @@ function likeLines(model: WorkbookModel, departs: readonly string[]): string[] {
     const s = model.sheets.find((x) => x.name === r.sheet);
     const like = s === undefined ? null : columnLook(model, s, r.col, r.rows);
     if (like === null) return [];
-    const area = {
-      top: Math.min(...r.rows),
-      left: r.col,
-      bottom: Math.max(...r.rows),
-      right: r.col,
-    };
-    return [`\`${formatA1(area, null)}: like ${like}\` under ## ${r.sheet}`];
+    // The cells between two runs have another look, a total's or a heading's, and keep it.
+    return runsOf(r.rows).map(([top, bottom]) => {
+      const area = formatA1({ top, left: r.col, bottom, right: r.col }, null);
+      return `\`${area}: like ${like}\` under ## ${r.sheet}`;
+    });
   });
 }
 
 type Areas = readonly { readonly sheet: string; readonly area: Area }[];
+/** The cells the save's look lines gave their looks, its range lines their formulas, and those that kept their look. */
+export interface Asked {
+  readonly looks: Areas;
+  readonly fills: Areas;
+  readonly kept: LooksKept;
+}
 
 /**
- * Whether a departure is what a line of the save asked for: the look of a cell inside a range a look line of the save
- * gave its look, or the formula of a cell inside a range a range line of the save filled.
+ * Whether a departure is what a line of the save asked for, the look of a cell inside a range a look line of the save
+ * gave its look, or the formula of a cell inside a range a range line of the save filled; or a look the cell had before.
  */
-function asked(d: string, looked: { readonly looks: Areas; readonly fills: Areas }): boolean {
-  return inside(d, LOOK, looked.looks) || inside(d, HOLDS, looked.fills);
+function asked(d: string, looked: Asked): boolean {
+  if (inside(d, LOOK, looked.looks) || inside(d, HOLDS, looked.fills)) return true;
+  const m = LOOK.exec(d);
+  const p = m === null ? null : parseA1(`${m[2]}${m[3]}`);
+  return p?.ok === true && looked.kept(unquoteSheet(m?.[1] ?? ""), p.range.top, p.range.left);
 }
 
 /** Whether the departure, read by `re`, is of a cell inside one of `areas`. */
@@ -138,12 +158,13 @@ function headerText(model: WorkbookModel): (d: string) => boolean {
 /**
  * The line of cells unlike the rest of their column in the saved workbook `model`, of those the calls named, and the
  * look lines that make them alike; none for none. The look of a cell in `looked.looks`, which a look line of the save
- * gave it, and the formula of a cell in `looked.fills`, which a range line of the save gave it, are not named.
+ * gave it, the formula of a cell in `looked.fills`, which a range line of the save gave it, and a look `looked.kept`
+ * finds the cell had before are not named.
  */
 export function departedLines(
   model: WorkbookModel,
   called: readonly string[],
-  looked: { readonly looks: Areas; readonly fills: Areas },
+  looked: Asked,
 ): string[] {
   const all = called.length === 0 ? [] : stillTrue(model, called);
   const header = headerText(model);

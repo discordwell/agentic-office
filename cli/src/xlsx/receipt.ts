@@ -18,6 +18,7 @@ import {
   hashLine,
   hashRows,
   lookedCells,
+  looksKept,
   looksNotHeld,
   nothingRead,
   nowNamed,
@@ -265,7 +266,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
   const facts = factsAfter(
     x.sent.applied.map((a) => a.result),
     x.after,
-    lookedCells(written, named),
+    { ...lookedCells(written, named), kept: looksKept(x.before, x.after, written, named) },
   );
   const errors = errorsNow(facts.errors, x.after);
   const shows = appeared(x.before, x.after, written);

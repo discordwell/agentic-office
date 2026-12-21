@@ -40,6 +40,7 @@ export { lateLooks, lookedCells, lookPlace } from "./new-looks.ts";
 export { lineOp, opNamed } from "./line-ops.ts";
 export { linesMoved } from "./lines-moved.ts";
 export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
+export { looksKept } from "./looks-kept.ts";
 export { looksNotHeld } from "./looks-held.ts";
 export { parseSheet, type Parsed } from "./parse.ts";
 export { whyNot } from "./refusals.ts";
