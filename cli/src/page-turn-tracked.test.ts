@@ -1,6 +1,8 @@
 // A tracked change of a section's page orientation records the old page size with the orientation it had stated,
 // w:orient (ECMA-376 Part 1, 17.6.13 and 17.18.65), as Word's own change does: rejecting it then gives the old page
-// and the old orientation, where without the attribute Word kept the orientation the change gave.
+// and the old orientation, where without the attribute Word kept the orientation the change gave. A page turned
+// upright states that too: Word reads a turned page's orientation from the attribute, and showed one without it as
+// landscape still.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
@@ -45,7 +47,7 @@ for (const [said, size] of [
   ["stated", '<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'],
   ["not stated", '<w:pgSz w:w="16838" w:h="11906"/>'],
 ] as const)
-  it(`records a landscape page turned portrait as landscape, its orientation ${said} in the file`, async () => {
+  it(`writes a landscape page turned portrait as portrait and records it as landscape, its orientation ${said} in the file`, async () => {
     const file = wordFile(
       "ostery.docx",
       `${para("The timetable, wide.")}${sectionEnd(size)}${para("The crossing runs twice a day.")}`,
@@ -63,7 +65,7 @@ for (const [said, size] of [
     const saved = await runAo(["save", file, "--track"], {});
     expect(saved.exit, saved.text).toBe(0);
     expect(sizes(file)[0]).toEqual({
-      now: '<w:pgSz w:w="11906" w:h="16838"/>',
+      now: '<w:pgSz w:w="11906" w:h="16838" w:orient="portrait"/>',
       was: '<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>',
     });
   });
