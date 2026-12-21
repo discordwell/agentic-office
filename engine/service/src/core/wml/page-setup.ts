@@ -22,6 +22,8 @@ export interface SectionSetup {
   readonly refs: readonly string[];
   /** Word's Different First Page (w:titlePg). */
   readonly firstPage: boolean;
+  /** The number its first page shows where it restarts its page numbers (w:pgNumType w:start); null: they go on. */
+  readonly numbersFrom: number | null;
 }
 
 const STARTS: ReadonlySet<string> = new Set([
@@ -54,6 +56,8 @@ export function setupOf(n: Named, sect: number): SectionSetup {
   const mar = child(n, sect, "w:pgMar");
   const cols = child(n, sect, "w:cols");
   const type = child(n, sect, "w:type");
+  const numbers = child(n, sect, "w:pgNumType");
+  const from = numbers < 0 ? null : intAttr(n, numbers, "w", "start");
   const twips = (el: number, local: string, fallback: number): number =>
     el < 0 ? fallback : Math.abs(intAttr(n, el, "w", local) ?? fallback);
   const start = type < 0 ? "nextPage" : (wVal(n, type) ?? "nextPage");
@@ -72,5 +76,6 @@ export function setupOf(n: Named, sect: number): SectionSetup {
       (r) => `${REFERENCES[n.name[r] ?? ""]} ${attr(n, r, "w", "type") ?? "default"}`,
     ),
     firstPage: child(n, sect, "w:titlePg") >= 0 && toggleOn(n, child(n, sect, "w:titlePg")),
+    numbersFrom: from === null || from < 0 ? null : from,
   };
 }

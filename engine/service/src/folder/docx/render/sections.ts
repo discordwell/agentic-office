@@ -2,7 +2,8 @@
 // break⟧ line or the body's last line, ⟦end of the document⟧, in words a save reads back (diff/sections.ts): the
 // paper and how it lies, the margins, the text columns where more than one, Different First Page where set, and, after
 // the first section, whether the header and footer it shows are its own or the section before's
-// (core/wml/sections.ts). A break says how the section after it starts.
+// (core/wml/sections.ts); where it restarts its page numbers, the number its first page shows. A break says how the
+// section after it starts.
 import type { StoryPlace } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import {
@@ -44,6 +45,8 @@ const pt = (twips: number): string => String(Math.round(twips / 2) / 10);
 
 /** Word's Different First Page (w:titlePg): the section's first page draws its own header and footer. */
 export const FIRST_PAGE = "different first page";
+/** Before the number its first page shows, where the section restarts its page numbers (w:pgNumType w:start). */
+export const NUMBERS_FROM = "page numbers from";
 
 /** "A4 portrait", or the page's width and height in points and how it lies. */
 export function paperWords(width: number, height: number): string {
@@ -117,6 +120,7 @@ export function sectionLines(
         marginWords(s.margins),
         ...(s.columns > 1 ? [`${s.columns} columns`] : []),
         ...(s.firstPage ? [FIRST_PAGE] : []),
+        ...(s.numbersFrom === null ? [] : [`${NUMBERS_FROM} ${s.numbersFrom}`]),
         ...(i > 0 ? linkWords(shows.get(i + 1)) : []),
       ],
       start: START_WORDS[setups[i + 1]?.start ?? "nextPage"],

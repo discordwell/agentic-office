@@ -34,6 +34,11 @@ export interface PageSetup extends PageLayout {
    * blank where none is written, as Word gives a first page when the box is ticked.
    */
   readonly firstPage?: boolean;
+  /**
+   * The number its first page shows, where it restarts its page numbers as Word's page number format can (w:pgNumType
+   * w:start, ECMA-376 17.6.12); null: its page numbers go on from the section before's.
+   */
+  readonly pageNumbersFrom?: number | null;
 }
 /** A header or footer a section is given new: which, and whether for its first page or for every page. */
 export interface NewStory {

@@ -29,7 +29,7 @@ const refusal = (said: string): Refusal => ({
 });
 
 const FORMS =
-  "a paper and how it lies (A4 portrait, Letter landscape, 595 × 842 pt), margins 72 pt or margins 72 pt top, 54 pt right, 72 pt bottom, 54 pt left, 2 columns, own footer (own header, own header and footer) or footer as the section before";
+  "a paper and how it lies (A4 portrait, Letter landscape, 595 × 842 pt), margins 72 pt or margins 72 pt top, 54 pt right, 72 pt bottom, 54 pt left, 2 columns, page numbers from 1, own footer (own header, own header and footer) or footer as the section before";
 
 /** A line's [ ] as a page setup, or the refusal of its first word that is none. */
 function wordsOf(line: Fixed): { readonly words: SetupWords } | { readonly refused: Refusal } {
@@ -92,6 +92,9 @@ const STARTS: Readonly<Record<string, SectionStart>> = {
   "odd page": "oddPage",
 };
 
+const NEW_NUMBERS =
+  "A new ⟦section break⟧ line's [ ] restarts no page numbers in the save that makes it: save the break without page numbers from N, then write it in the [ ] of the break's line. To number the section after the break from N, write it on the line where that section ends.";
+
 /**
  * A new ⟦section break⟧ line as its new block, with the headers and footers its section takes as its own (`own`) or as
  * the one before's (`linked`) once the break is made, its words read against `links`, what its part shows then; or
@@ -114,6 +117,7 @@ export function newSection(
     };
   const words = wordsOf(line);
   if ("refused" in words) return words;
+  if (words.words.numbersFrom !== undefined) return { refused: refusal(NEW_NUMBERS) };
   const setup = asSetup(words.words);
   const { own, linked } = changedSetup(links, words.words);
   return {

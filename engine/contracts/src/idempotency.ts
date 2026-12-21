@@ -161,6 +161,7 @@ const setupKey = (s: PageSetup): unknown[] => [
   // Only when present, so a setup without them keeps its key.
   ...(s.own === undefined ? [] : [s.own]),
   ...(s.firstPage === undefined ? [] : [["first", s.firstPage]]),
+  ...(s.pageNumbersFrom === undefined ? [] : [["numbers", s.pageNumbersFrom]]),
 ];
 
 function normalize(op: DocOp): unknown[] {

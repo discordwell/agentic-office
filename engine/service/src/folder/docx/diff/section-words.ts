@@ -1,8 +1,8 @@
 // A section's [ ] words read as a page setup, in the forms render/sections.ts writes and a few more a writer may use:
-// a paper by name or in points, centimetres, millimetres or inches, how it lies, the margins, the text columns, and
-// whether its header and its footer are its own or the section before's.
+// a paper by name or in points, centimetres, millimetres or inches, how it lies, the margins, the text columns, the
+// number its pages start from, and whether its header and its footer are its own or the section before's.
 import type { HeadersAndFooters, PageLayout, PageSetup } from "@agentic-office/types";
-import { FIRST_PAGE, PAPERS } from "../render/sections.ts";
+import { FIRST_PAGE, NUMBERS_FROM, PAPERS } from "../render/sections.ts";
 
 type Link = "linked" | "own";
 export interface SetupWords extends PageLayout {
@@ -11,6 +11,8 @@ export interface SetupWords extends PageLayout {
   readonly footer?: Link;
   /** "different first page": Word's Different First Page. */
   readonly firstPage?: true;
+  /** "page numbers from N": the section's pages are numbered from N. */
+  readonly numbersFrom?: number;
 }
 
 const UNITS: Readonly<Record<string, number>> = {
@@ -36,6 +38,8 @@ function points(text: string): number | null {
 }
 
 const LIES = /^(?:(.+?)\s+)?(portrait|landscape)$/iu;
+/** "page numbers from 1": a restart's number, up to Word's largest. */
+const NUMBERS = new RegExp(`^${NUMBERS_FROM} (\\d{1,5})$`, "iu");
 
 /** "A4 landscape", "Letter", "landscape", "612 × 792 pt": a paper and how it lies. */
 function paperOf(word: string): Pick<SetupWords, "paper" | "orientation"> | null {
@@ -101,6 +105,11 @@ export function readSetupWords(meta: readonly string[]): {
       words = { ...words, firstPage: true };
       continue;
     }
+    const from = NUMBERS.exec(m)?.[1];
+    if (from !== undefined && Number(from) <= 32767) {
+      words = { ...words, numbersFrom: Number(from) };
+      continue;
+    }
     const columns = /^(\d+) columns?$|^columns? (\d+)$/iu.exec(m);
     const paper = columns === null ? paperOf(m) : null;
     const margins = columns === null && paper === null ? marginsOf(m) : null;
@@ -162,6 +171,7 @@ export function changedSetup(was: SetupWords, now: SetupWords): PageSetup {
     ...(linked === undefined ? {} : { linked }),
     ...(own === undefined ? {} : { own }),
     ...(now.firstPage === was.firstPage ? {} : { firstPage: now.firstPage === true }),
+    ...(now.numbersFrom === was.numbersFrom ? {} : { pageNumbersFrom: now.numbersFrom ?? null }),
   };
 }
 
@@ -192,8 +202,13 @@ export function setupSaid(s: PageSetup): string {
     ...(s.linked === undefined ? [] : [`${kindsSaid(s.linked)} as the section before`]),
     ...(s.own === undefined ? [] : [`own ${kindsSaid(s.own)}`]),
     ...(s.firstPage === undefined ? [] : [s.firstPage ? FIRST_PAGE : `no ${FIRST_PAGE}`]),
+    ...(s.pageNumbersFrom === undefined ? [] : [numbersSaid(s.pageNumbersFrom)]),
   ].join(" · ");
 }
+
+/** A restart of a section's page numbers, or their going on, in a receipt's words. */
+const numbersSaid = (from: number | null): string =>
+  from === null ? "page numbers going on from the section before" : `${NUMBERS_FROM} ${from}`;
 
 /** "header", "footer", or "header and footer" for true. */
 export const kindsSaid = (k: HeadersAndFooters): string => (k === true ? "header and footer" : k);

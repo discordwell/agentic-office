@@ -28,6 +28,7 @@ export const SetSectionSchema: Schema<SetSection> = z.strictObject({
   linked: opt(headersAndFooters),
   own: opt(headersAndFooters),
   firstPage: opt(z.boolean()),
+  pageNumbersFrom: opt(z.number().int().min(0).max(32767).nullable()),
   make: opt(
     z
       .array(

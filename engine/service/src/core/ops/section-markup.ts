@@ -1,6 +1,7 @@
 // A section's properties with a new page setup, as markup in schema order (CT_SectPr, ECMA-376 17.6.17). Turning the
 // pages swaps the page's width and height and turns the margins with the paper, as Word's orientation change does: a
-// portrait page's left margin is the landscape page's top, so a binding edge stays where it was.
+// portrait page's left margin is the landscape page's top, so a binding edge stays where it was. A restart of its page
+// numbers is w:pgNumType's start (17.6.12), the element's other attributes, such as its number format, kept.
 import type { PageSetup, SectionStart } from "@agentic-office/types";
 import type { W } from "../revisions/write/xml.ts";
 import {
@@ -49,6 +50,8 @@ export interface Page {
   readonly height: number;
   readonly margins: Margins;
   readonly columns: number;
+  /** The number its first page shows, or null where its page numbers go on (w:pgNumType w:start). */
+  readonly numbersFrom: number | null;
 }
 
 const twips = (pt: number): number => Math.round(pt * 20);
@@ -78,7 +81,8 @@ export function pageOf(was: SectionSetup, s: PageSetup): Page {
     bottom: m.bottom === undefined ? margins.bottom : twips(m.bottom),
     left: m.left === undefined ? margins.left : twips(m.left),
   };
-  return { width, height, margins, columns: s.columns ?? was.columns };
+  const numbersFrom = s.pageNumbersFrom === undefined ? was.numbersFrom : s.pageNumbersFrom;
+  return { width, height, margins, columns: s.columns ?? was.columns, numbersFrom };
 }
 
 /** Why a page leaves no room for text, or null: Word wants a text area of an inch each way, here half an inch. */
@@ -92,13 +96,24 @@ export function roomProblem(p: Page): string | null {
 
 const RESTART = /\s[\w:]*start="[^"]*"/u;
 
-/** A later part's properties: no different first page, and page numbering that goes on (setupChildren). */
-function laterPart(items: Map<string, string>): void {
-  items.delete("w:titlePg");
+/**
+ * The page numbering among a section's property children restarted at `from`, or going on (null): its w:pgNumType's
+ * start attribute set or taken out, its other attributes kept, and the element gone where it holds nothing else.
+ */
+function restarted(items: Map<string, string>, from: number | null, w: W): void {
   const numbers = items.get("w:pgNumType")?.replace(RESTART, "");
-  if (numbers === undefined) return;
-  if (/^<[\w:]+\s*\/>$/u.test(numbers)) items.delete("w:pgNumType");
+  if (from !== null) {
+    const bare = numbers ?? `<${w.el("pgNumType")}/>`;
+    items.set("w:pgNumType", bare.replace(/\s*(\/?)>/u, ` ${w.el("start")}="${from}"$1>`));
+  } else if (numbers === undefined || /^<[\w:]+\s*\/>$/u.test(numbers))
+    items.delete("w:pgNumType");
   else items.set("w:pgNumType", numbers);
+}
+
+/** A later part's properties: no different first page, and page numbering that goes on (setupChildren). */
+function laterPart(items: Map<string, string>, w: W): void {
+  items.delete("w:titlePg");
+  restarted(items, null, w);
 }
 
 /** Whether section properties hold what a later part drops: a different first page or a restart of numbering. */
@@ -173,9 +188,10 @@ export function setupChildren(
       `<${w.el("cols")}${page.columns > 1 ? a("num", page.columns) : ""}${a("space", space)}/>`,
     );
   }
+  if (page.numbersFrom !== was.numbersFrom) restarted(items, page.numbersFrom, w);
   if (start === "nextPage") items.delete("w:type");
   else items.set("w:type", `<${w.el("type")}${a("val", START_VALUES[start])}/>`);
-  if (later) laterPart(items);
+  if (later) laterPart(items, w);
   const rank = (name: string): number => {
     const at = ORDER.indexOf(name);
     return at < 0 ? ORDER.length : at;

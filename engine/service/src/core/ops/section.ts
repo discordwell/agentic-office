@@ -265,6 +265,7 @@ export function resolveSection(
     page.width === was.width &&
     page.height === was.height &&
     page.columns === was.columns &&
+    page.numbersFrom === was.numbersFrom &&
     JSON.stringify(page.margins) === JSON.stringify(was.margins);
   if (same && unlink.length === 0 && copies.length === 0 && made.length === 0)
     return refuse({ code: "no_change", index, why: "already_formatted" });
