@@ -7,7 +7,7 @@ import type { InlineToken } from "@agentic-office/contracts";
 import type { OutlineItem } from "@agentic-office/contracts";
 import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
-import { cellsOf, columnEdge, linesApart, tabbed, turned, type Cell } from "./breaks.ts";
+import { cellsOf, columnEdge, endsBefore, linesApart, tabbed, turned, type Cell } from "./breaks.ts";
 import { goneOn, gridOf, type Grid } from "./grid.ts";
 import type { Unit } from "./read.ts";
 import { aboveTable, belowTable, headingSpace, ownBefore, spacingOf } from "./spacing.ts";
@@ -263,7 +263,7 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     const [head, ...rest] = pieces;
     const last = blocks.at(-1);
     const before = units[k - 1];
-    const cut = last?.k === "paragraph" && before !== undefined && turned(before, u);
+    const cut = last?.k === "paragraph" && before !== undefined && cutBy(before, u);
     const under = before?.k === "table" && last?.k === "table" && grid !== null;
     const room = under
       ? belowTable(u, spacing, grid?.look.height ?? null, words)
@@ -272,6 +272,13 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
       blocks[blocks.length - 1] = { ...head, page: last.page, text: joined(last.text, head.text) };
     else if (head !== undefined) blocks.push(room === null ? head : { ...head, before: room });
     blocks.push(...rest);
+  }
+  /** Whether the turn of a page or column may cut a paragraph in two: one type each side of it, no room left before it. */
+  function cutBy(a: Unit, b: Unit): boolean {
+    const page = model.pages[a.page - 1];
+    const [end, start] = [mainFace(a.lines, face), mainFace(b.lines, face)];
+    const alike = end?.bold === start?.bold && Math.abs((end?.size ?? 0) - (start?.size ?? 0)) <= 0.5;
+    return turned(a, b) && alike && page !== undefined && !endsBefore(a, page, b);
   }
   const { pitch, after } = spacing;
   return { blocks, body, title, subtitle, headings, pitch, after, space, tables };

@@ -14,14 +14,17 @@ export function columnEdge(page: PageModel, line: TextLine): number {
   return Math.max(line.rect.x1, ...near.map((l) => l.rect.x1));
 }
 
-/** Whether `line` ends with room left for `next`'s first word and a space: a break typed, not a wrap. */
-function endedShort(line: TextLine, next: TextLine, edge: number): boolean {
-  if (Math.abs(line.rect.x0 - next.rect.x0) > 2) return false;
+/** Whether `line` ends with room left for `next`'s first word and a space. */
+function roomFor(line: TextLine, next: TextLine, edge: number): boolean {
   const text = next.text.trim();
   const word = text.split(/\s/u)[0] ?? "";
   const each = (next.rect.x1 - next.rect.x0) / Math.max(1, text.length);
   return line.rect.x1 + 0.3 * sizeOf(line) + word.length * each < edge - 0.5 * sizeOf(line);
 }
+
+/** Whether a line under another at its left was started by hand: the one above had room for its first word. */
+const endedShort = (line: TextLine, next: TextLine, edge: number): boolean =>
+  Math.abs(line.rect.x0 - next.rect.x0) <= 2 && roomFor(line, next, edge);
 
 /** The baseline step most of the lines take one to the next; null for one line. */
 function usualStep(lines: readonly TextLine[]): number | null {
@@ -119,6 +122,12 @@ export function tabbed(rows: readonly (readonly Cell[])[]): { rows: string[][]; 
     return out;
   };
   return { rows: rows.map(place), stops: stands.slice(1).map((s) => s.stop) };
+}
+
+/** Whether a unit's last line had room on its page for the first word of the unit after it: it was not cut there. */
+export function endsBefore(a: Unit, page: PageModel, b: Unit): boolean {
+  const [end, next] = [a.lines.at(-1), b.lines[0]];
+  return end !== undefined && next !== undefined && roomFor(end, next, columnEdge(page, end));
 }
 
 /** Whether `b` starts where the reading turned from `a`: a later page, or above `a`'s end and to its right. */
