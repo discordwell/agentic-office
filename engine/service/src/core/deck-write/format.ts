@@ -274,9 +274,9 @@ export function planFormat(
 ): RefusalReason | null {
   const q = op.expect === undefined ? null : quote(op.expect, `ops[${index}].expect`);
   if (q !== null && !q.ok) return q.reason;
-  const t = textTarget(w, op.anchor, { expect: q?.text ?? "", occurrence: op.occurrence });
+  const t = textTarget(w, op.anchor, q?.text ?? "");
   if (!t.ok) return t.reason;
-  const { target, occurrence } = t.value;
+  const target = t.value;
   const body = claimBody(w, target.loc, index, target.anchor);
   if (body !== null) return body;
   const key = paraKey(target.loc, target.p);
@@ -287,7 +287,7 @@ export function planFormat(
     const picked = pickSpan(
       text,
       q.text,
-      { exact: op.exact === true, occurrence, anchor: target.anchor, index },
+      { exact: op.exact === true, occurrence: op.occurrence, anchor: target.anchor, index },
       w.bound,
     );
     if (!picked.ok) return picked.reason;

@@ -26,18 +26,6 @@ export interface TextTarget {
   readonly kind: DeckNodeKind;
 }
 
-/** The words an op quotes, and which of their occurrences in its unit it means. */
-export interface Quote {
-  readonly expect: string;
-  readonly occurrence: number | undefined;
-}
-
-/** The paragraph a quote is in, and which occurrence of it there the op means. */
-export interface Quoted {
-  readonly target: TextTarget;
-  readonly occurrence: number | undefined;
-}
-
 const WANTS = "a paragraph, a table cell, or a piece that holds one paragraph";
 
 const READ_ONLY: Readonly<
@@ -57,28 +45,15 @@ const READ_ONLY: Readonly<
 
 /**
  * A cell or piece of several paragraphs stands for the one of them that holds the quote, so each item of a call on it
- * writes the paragraph its own words are in. A quote in several is named by its occurrence, counted through the
- * paragraphs in order as through one text of them, which then counts within the paragraph that holds it. A quote in
- * none, or in several with no occurrence among them, is the wrong unit.
+ * writes the paragraph its own words are in. A quote in none or in several is the wrong unit.
  */
-function holding(w: DeckWork, u: Unit, loc: BodyLoc, q: Quote): Resolved<Quoted> {
-  const counts = loc.body.paragraphs.map((para) =>
-    q.expect === "" ? 0 : spansOf(plainText(para), q.expect, false).length,
+function holding(w: DeckWork, u: Unit, loc: BodyLoc, expect: string): Resolved<TextTarget> {
+  const hits = loc.body.paragraphs.flatMap((para, k) =>
+    expect !== "" && spansOf(plainText(para), expect, false).length > 0 ? [k] : [],
   );
-  const hits = counts.flatMap((n, k) => (n > 0 ? [k] : []));
-  const at = (p: number, occurrence: number | undefined): Resolved<Quoted> =>
-    ok({
-      target: { anchor: paragraphAnchor(w.bound, loc, p), loc, p, kind: "paragraph" },
-      occurrence,
-    });
   const [p, ...more] = hits;
-  if (p !== undefined && more.length === 0) return at(p, q.occurrence);
-  let left = q.occurrence ?? 0;
-  for (const [k, n] of counts.entries()) {
-    if (left >= 1 && left <= n) return at(k, left);
-    left -= n;
-  }
-  return no(wrongUnit(u, WANTS, null));
+  if (p === undefined || more.length > 0) return no(wrongUnit(u, WANTS, null));
+  return ok({ anchor: paragraphAnchor(w.bound, loc, p), loc, p, kind: "paragraph" });
 }
 
 /**
@@ -106,15 +81,13 @@ export function wrongUnit(
   };
 }
 
-export function textTarget(w: DeckWork, anchor: AnchorId, q: Quote): Resolved<Quoted> {
+export function textTarget(w: DeckWork, anchor: AnchorId, expect: string): Resolved<TextTarget> {
   const r = unitAt(w.bound, anchor);
   if (!r.ok) return r;
   const u = r.value;
-  const one = (target: TextTarget): Resolved<Quoted> => ok({ target, occurrence: q.occurrence });
-  if (u.kind === "paragraph")
-    return one({ anchor, loc: u.body, p: u.paragraph, kind: "paragraph" });
+  if (u.kind === "paragraph") return ok({ anchor, loc: u.body, p: u.paragraph, kind: "paragraph" });
   if (u.kind === "cell")
-    return u.body.body.paragraphs.length === 1 ? one(only(w, u.body, "cell")) : holding(w, u, u.body, q);
+    return u.body.body.paragraphs.length === 1 ? ok(only(w, u.body, "cell")) : holding(w, u, u.body, expect);
   if (u.kind !== "piece" && u.kind !== "member") {
     const tool =
       u.kind === "slide" ? "deck.slides" : u.kind === "bullet_group" ? "deck.bullets" : null;
@@ -127,6 +100,6 @@ export function textTarget(w: DeckWork, anchor: AnchorId, q: Quote): Resolved<Qu
     return no({ code: "read_only_piece", anchor, why: ro.why, capability: ro.capability });
   if (u.body === null)
     return no(wrongUnit(u, WANTS, u.piece.kind === "picture" ? "deck.picture" : null));
-  if (u.body.body.paragraphs.length === 1) return one(only(w, u.body, u.kind));
-  return holding(w, u, u.body, q);
+  if (u.body.body.paragraphs.length === 1) return ok(only(w, u.body, u.kind));
+  return holding(w, u, u.body, expect);
 }
