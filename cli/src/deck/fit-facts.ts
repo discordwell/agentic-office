@@ -43,10 +43,15 @@ export function placesOf(text: string): Map<string, Place> {
   return out;
 }
 
+/** A fault of two boxes one over the other: its size is read off the boxes the file holds, with no words measured. */
+const BOXES = /\boverlapping it by \d+\.\d\d × \d+\.\d\d in\b/u;
+
 /**
  * How far a fault that names the move clearing it can have grown by a save, its piece's words and box size as they
  * were in `was`: the distance the piece moved against that move (its words measured again change nothing else); null
- * where its fit facts changed or the fault names no move, so its whole growth counts.
+ * where its fit facts changed or the fault names no move, so its whole growth counts. It counts whole too for two
+ * boxes one over the other, whose overlap no measuring changes: a move across the side that cleared it, or of the
+ * other box, deepens it with no step against the move that clears it now.
  */
 export function moveAllowance(was: string, now: string): (key: string, text: string) => number | null {
   return allowanceFrom(fitsOf(was), placesOf(was), now);
@@ -65,7 +70,7 @@ export function allowanceFrom(
     const a = from.get(anchor);
     const b = to.get(anchor);
     const side = /\b(up|down|left|right) \d+\.\d\d in clears it/u.exec(text)?.[1];
-    if (a === undefined || b === undefined || side === undefined) return null;
+    if (a === undefined || b === undefined || side === undefined || BOXES.test(text)) return null;
     if (!before.has(anchor) || before.get(anchor) !== after.get(anchor)) return null;
     const against = { up: b.y - a.y, down: a.y - b.y, left: b.x - a.x, right: a.x - b.x }[side as "up"];
     return Math.max(0, against);
