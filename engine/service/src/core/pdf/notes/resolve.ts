@@ -18,6 +18,7 @@ import type { PdfModel } from "../read/index.ts";
 import { placeAnchored } from "./inside.ts";
 import { placeNamed } from "./names.ts";
 import { unprintable } from "./printed.ts";
+import { spotPoint } from "./printed-spot.ts";
 import { flat, quoted } from "./quotes.ts";
 import { stampOp } from "../stamp/resolve.ts";
 
@@ -266,12 +267,7 @@ function spotOn(
       "is not a page of the file",
       `a page from 1 to ${model.pages.length}`,
     );
-  const [x0, y0, x1, y1] = page.boxes.crop;
-  const turned = page.rotate === 90 || page.rotate === 270;
-  const [w, h] = turned ? [y1 - y0, x1 - x0] : [x1 - x0, y1 - y0];
-  // A mark at the very top or foot would cross the page's edge: the place keeps an icon's height clear of both.
-  const top = Math.min(h - 48, Math.max(24, spot.down * h));
-  return { page: page.key, x: Math.max(0, w - 44), top, words: [], quoted: "" };
+  return { page: page.key, ...spotPoint(page, spot.down), words: [], quoted: "" };
 }
 
 /**

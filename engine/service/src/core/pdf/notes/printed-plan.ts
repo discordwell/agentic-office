@@ -7,6 +7,7 @@ import { at, type PageModel, type PdfModel } from "../read/index.ts";
 import { insideOf, lineOf, type NoteStep, type Targeted } from "./marks.ts";
 import { boxNamed, NOTE_ON, placeNamed } from "./names.ts";
 import { placeSave, type PrintAsk, type PrintPlace } from "./printed-place.ts";
+import { freeSpot } from "./printed-spot.ts";
 import { LEAST_SIZE } from "./printed.ts";
 
 /** A printed note of the base whose text changes, which is placed again about what it marked. */
@@ -33,7 +34,7 @@ export function editedOf(model: PdfModel, ref: ObjRef, s: NoteStep): Edited | nu
 
 /**
  * A printed note the save could not place on the line it marks, or in the room of ruled lines that holds what it marks
- * nor beside it outside another (`room`): its op, and about how much of its text would fit.
+ * nor beside it outside another (`room`): its op, about how much of its text would fit, and where all of it would.
  */
 export interface Unplaced {
   readonly unplaced: {
@@ -41,6 +42,8 @@ export interface Unplaced {
     readonly fits: number;
     readonly of: number;
     readonly room: boolean;
+    /** Where on its page, counted from 1, a new note's whole text has room: so many percent down (printed-spot.ts). */
+    readonly spot: { readonly page: number; readonly percent: number } | null;
   };
 }
 
@@ -107,18 +110,19 @@ export function printedPlan(
       a.ask.target.x0 - b.ask.target.x0,
   );
   const others = { ...model, notes: model.notes.filter((n) => !gone.has(n.ref)) };
-  const plan = placeSave(
-    others,
-    doc,
-    asks.map((a) => a.ask),
-    keptSizes(doc, others),
-  );
+  const kept = keptSizes(doc, others);
+  const wanted = asks.map((a) => a.ask);
+  const plan = placeSave(others, doc, wanted, kept);
   const added = new Map<OpId, PrintPlace>();
   const changed = new Map<ObjRef, PrintPlace>();
   for (const [i, a] of asks.entries()) {
     const p = plan.placed[i];
     if (p === undefined) continue;
-    if ("fits" in p) return { unplaced: { op: a.op, fits: p.fits, of: p.of, room: p.room } };
+    if ("fits" in p) {
+      const percent = a.ref === null ? freeSpot(others, doc, wanted, i, kept) : null;
+      const spot = percent === null ? null : { page: at(a.ask.page) + 1, percent };
+      return { unplaced: { op: a.op, fits: p.fits, of: p.of, room: p.room, spot } };
+    }
     if (a.ref === null) added.set(a.op, p);
     else changed.set(a.ref, p);
   }

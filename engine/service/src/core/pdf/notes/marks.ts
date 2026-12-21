@@ -36,6 +36,7 @@ import {
 import { ownOf, type PrintPlace } from "./printed-place.ts";
 import type { PrintedLayout } from "./printed.ts";
 import { sideOf, type RoomSide } from "./printed-room.ts";
+import { pointRect } from "./printed-spot.ts";
 import { answeredBox, replyMark } from "./reply.ts";
 
 /**
@@ -106,7 +107,7 @@ function targetOf(model: PdfModel, n: AddStep["note"]): Target | null {
   if (place !== undefined)
     return { ...plain, page, target: place.rect, about: [place.rect], place };
   const box = on.box === undefined ? undefined : page.darkBoxes[on.box]?.rect;
-  const first = box ?? on.words[0] ?? { x0: on.x, top: on.top, x1: on.x + 1, bottom: on.top + 10 };
+  const first = box ?? on.words[0] ?? pointRect(on.x, on.top);
   const about = on.words.length > 0 ? on.words : [first];
   return { ...plain, page, target: first, words: on.words, about, box: box !== undefined };
 }
