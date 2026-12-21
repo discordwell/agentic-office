@@ -1,31 +1,14 @@
 // A table of a PDF's page read as a grid of rows and columns. Its words stand in columns: where the page draws rules
 // down the table, between them; else where the most of its lines part their words into as many cells (a gap wider than
 // most of a letter), and each word goes in the column it stands in, so figures set close together still part. Its
-// lines are rows: where the page draws rules across most of them, the lines between two rules are one row; else a line
-// closer to the one above than lines are pitched is that row's, as a cell's wrapped line or figures centred beside a
-// label of two lines. A table whose words do not fall into columns is no grid. Its look is the PDF's: each cell's
+// lines are rows as rows.ts parts them. A table whose words do not fall into columns is no grid. Its look is the PDF's: each cell's
 // fill, its first row its header row where it is set apart, its rules down the table dark, light or none, and its
 // columns' widths and the room beside their words (widths.ts).
 import type { Drawn, PageModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
+import { acrossOf, FIGURE, lineRowHeight, rowGroups, type Row, type Word } from "./rows.ts";
 import { charXs, partTokens, type LinePart } from "./text.ts";
 import type { Face, TableCell, TableLook } from "./types.ts";
 import { alignOf, cellAlign, tableWidths, type Span } from "./widths.ts";
-
-/** A word of a table's line: its characters in the line's text, and where it is drawn. */
-interface Word extends LinePart {
-  readonly x0: number;
-  readonly x1: number;
-  readonly size: number;
-}
-
-/** The words a table draws on one baseline, left to right. */
-interface Row {
-  readonly base: number;
-  readonly top: number;
-  readonly bottom: number;
-  readonly size: number;
-  readonly words: readonly Word[];
-}
 
 /** A table read as a grid: its rows of cells and its look, and where each column stands. */
 export interface Grid {
@@ -37,12 +20,8 @@ export interface Grid {
 const CELL_GAP = 0.8;
 /** A gap narrower than this share of the words' size is a word space, as one cell's words stand (inferred). */
 const WORD_SPACE = 0.4;
-/** Lines closer than this share of their size are one row: no row's text can stand so close to the next. */
-const TOUCHING = 0.8;
-/** A cell's next line follows at a line's pitch, no more than this share of its size (single to 1.15 spacing). */
-const PITCH = 1.3;
-/** A cell's next line follows closer than rows stand apart, by at least this share of its size (inferred). */
-const ROOM = 0.15;
+/** A rule within this many points of the table's words is the table's. */
+const NEAR = 12;
 
 /** A line's words, where its characters are drawn; a word no span draws stands where its line does. */
 function wordsOf(line: TextLine): Word[] {
@@ -90,6 +69,20 @@ function chunks(words: readonly Word[]): Span[] {
 }
 
 /**
+ * How far the table reaches across the page: its words, and the rules drawn across it from side to side, each beside
+ * or over the last, as cells' borders are. A last column of short words ends well inside its rule.
+ */
+function reachOf(words: Span, top: number, bottom: number, strokes: readonly Drawn[]): Span {
+  const flat = strokes
+    .filter((s) => s.bottom - s.top <= 3 && s.x1 - s.x0 > 6 && s.bottom >= top - NEAR && s.top <= bottom + NEAR)
+    .sort((a, b) => a.x0 - b.x0);
+  let [x0, x1] = [words.x0, words.x1];
+  for (const s of flat) if (s.x0 <= x1 + 2 && s.x1 >= x0 - 2) [x0, x1] = [Math.min(x0, s.x0), Math.max(x1, s.x1)];
+  for (const s of [...flat].reverse()) if (s.x0 <= x1 + 2 && s.x1 >= x0 - 2) [x0, x1] = [Math.min(x0, s.x0), Math.max(x1, s.x1)];
+  return { x0, x1 };
+}
+
+/**
  * Columns where the page draws rules down the table across at least half its height: the room between each two rules,
  * an empty column too. Null where it draws fewer than two, or a word stands across one or outside them.
  */
@@ -98,8 +91,12 @@ function ruledColumns(rows: readonly Row[], strokes: readonly Drawn[]): Span[] |
   const top = Math.min(...rows.map((r) => r.top));
   const bottom = Math.max(...rows.map((r) => r.bottom));
   const [x0, x1] = [Math.min(...words.map((w) => w.x0)), Math.max(...words.map((w) => w.x1))];
-  const downs = strokes.filter(
-    (s) => s.x1 - s.x0 <= 3 && s.bottom - s.top > 6 && s.x1 >= x0 - 12 && s.x0 <= x1 + 12,
+  const reach = reachOf({ x0, x1 }, top, bottom, strokes);
+  const upright = strokes.filter((s) => s.x1 - s.x0 <= 3 && s.bottom - s.top > 6);
+  const within = upright.filter((s) => s.x1 >= Math.min(reach.x0 - 2, x0 - NEAR) && s.x0 <= Math.max(reach.x1 + 2, x1 + NEAR));
+  // With no rule across, a side as high as the rules between the columns is the table's.
+  const downs = upright.filter(
+    (s) => within.includes(s) || within.some((o) => Math.abs(o.top - s.top) <= 2 && Math.abs(o.bottom - s.bottom) <= 2),
   );
   const xs: { at: number; length: number }[] = [];
   for (const s of [...downs].sort((a, b) => a.x0 - b.x0)) {
@@ -160,57 +157,11 @@ function placed(words: readonly Word[], spans: readonly Span[]): number[] | null
   return words.some((b, k) => k > 0 && out[k] !== out[k - 1] && runsOn(words[k - 1] as Word, b)) ? null : out;
 }
 
-/** A figure: digits, maybe grouped, signed, in brackets, with a decimal part, a currency sign or a percent. */
-const FIGURE = /^[-+−(]?\p{Sc}?\d[\d,.'\u00A0\u202F]*\)?[%\p{Sc}]?\)?$/u;
-
 /** Whether two words of a line run on as one cell's words: a word space apart, not both figures. */
 const runsOn = (a: Word, b: Word): boolean => {
   const text = (w: Word): string => w.line.text.slice(w.from, w.to);
   return b.x0 - a.x1 < WORD_SPACE * b.size && !(FIGURE.test(text(a)) && FIGURE.test(text(b)));
 };
-
-/**
- * Where the page draws rules across the table, at least half as wide as its columns, top down; rules within 2 pt of
- * each other are one, as two cells' edges drawn on one line.
- */
-function acrossOf(strokes: readonly Drawn[], spans: readonly Span[]): number[] {
-  const [x0, x1] = [spans[0]?.x0 ?? 0, spans.at(-1)?.x1 ?? 0];
-  const ys = strokes
-    .filter((s) => s.bottom - s.top <= 3 && Math.min(s.x1, x1) - Math.max(s.x0, x0) >= 0.5 * (x1 - x0))
-    .map((s) => (s.top + s.bottom) / 2)
-    .sort((a, b) => a - b);
-  const out: number[][] = [];
-  for (const y of ys) {
-    const last = out.at(-1);
-    if (last !== undefined && y - (last.at(-1) ?? y) <= 2) last.push(y);
-    else out.push([y]);
-  }
-  return out.map((g) => g.reduce((a, b) => a + b, 0) / g.length);
-}
-
-/** Rows of `rows`, each its lines: parted at a rule across the table (`across`), and as lines are pitched (see the head). */
-function rowGroups(rows: readonly Row[], across: readonly number[]): Row[][] {
-  const pairs = rows.slice(1).map((b, k) => ({ a: rows[k] as Row, b }));
-  const ruled = (a: Row, b: Row): boolean => across.some((y) => y > a.base && y <= b.top + 1);
-  const allRuled = pairs.length > 0 && pairs.filter((p) => ruled(p.a, p.b)).length >= 0.5 * pairs.length;
-  const steps = pairs.map((p) => p.b.base - p.a.base).filter((d, k) => d >= TOUCHING * (pairs[k]?.b.size ?? 10));
-  const sorted = [...steps].sort((a, b) => a - b);
-  const rowStep = sorted[Math.floor(0.75 * (sorted.length - 1))] ?? 0;
-  const sameRow = (a: Row, b: Row): boolean => {
-    if (ruled(a, b)) return false;
-    if (allRuled) return true;
-    const d = b.base - a.base;
-    return d < TOUCHING * b.size || (d <= PITCH * b.size && d <= rowStep - ROOM * b.size);
-  };
-  const out: Row[][] = [];
-  rows.forEach((r, k) => {
-    const prev = rows[k - 1];
-    const group = out.at(-1);
-    if (prev !== undefined && group !== undefined && sameRow(prev, r)) group.push(r);
-    else out.push([r]);
-  });
-  return out;
-}
 
 /** A cell's words as parts of their lines, a part a run of one line's words. */
 function partsOf(words: readonly Word[]): LinePart[] {
@@ -282,8 +233,9 @@ export function gridOf(
   const byLine = columns.map((_, j) => rows.flatMap((r) => spanAt(r, j)));
   const boxes = byLine.map((ls) => ({ x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)) }));
   const stands = byLine.map(alignOf);
-  const across = acrossOf(drawn.strokes, columns);
-  const groups = rowGroups(rows, across);
+  const shaded = drawn.fills.filter((f) => colourOf(f) !== null);
+  const across = acrossOf(drawn.strokes, shaded, columns);
+  const groups = rowGroups(rows, across, { spans: columns, ruled: ruled !== null, at });
   const cells = groups.map((group) => {
     const y = (Math.min(...group.map((r) => r.top)) + Math.max(...group.map((r) => r.bottom))) / 2;
     return columns.map(
@@ -296,8 +248,8 @@ export function gridOf(
   });
   // The columns' words on each line and the sides of the fills drawn over the table set its widths.
   const [top, bottom] = [Math.min(...rows.map((r) => r.top)), Math.max(...rows.map((r) => r.bottom))];
-  const sides = drawn.fills
-    .filter((f) => colourOf(f) !== null && f.bottom > top && f.top < bottom)
+  const sides = shaded
+    .filter((f) => f.bottom > top && f.top < bottom)
     .flatMap((f) => [f.x0, f.x1]);
   const { widths, gutter } = tableWidths(byLine, ruled, sides);
   const downs = drawn.strokes.filter(
@@ -306,26 +258,6 @@ export function gridOf(
   const rules = ruled === null ? "none" : darkest(downs) ? "dark" : "light";
   const height = lineRowHeight(groups, across);
   return { look: { rows: cells, header: headed(cells), widths, gutter, lines: rules, height }, columns };
-}
-
-/**
- * How high the table's rows of one line stand, in points, the median of them: from the rule across the table above
- * one to the rule below it, where both are drawn; else from one such row's baseline to the next's. Null where no such
- * row stands between two rules or after another.
- */
-function lineRowHeight(groups: readonly (readonly Row[])[], across: readonly number[]): number | null {
-  const heights = groups.flatMap((g, k): number[] => {
-    const [row] = g;
-    if (row === undefined || g.length > 1) return [];
-    const above = across.filter((y) => y <= row.top + 1).at(-1);
-    const below = across.find((y) => y >= row.bottom - 1);
-    if (above !== undefined && below !== undefined) return [below - above];
-    const prev = groups[k - 1];
-    return prev?.length === 1 && prev[0] !== undefined ? [row.base - prev[0].base] : [];
-  });
-  const sorted = heights.sort((a, b) => a - b);
-  const mid = sorted[Math.floor(sorted.length / 2)];
-  return mid === undefined ? null : Math.round(mid * 2) / 2;
 }
 
 /** Whether rules are drawn dark: their commonest colour darker than a mid grey (#909090). */
