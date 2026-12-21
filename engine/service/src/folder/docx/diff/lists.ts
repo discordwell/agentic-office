@@ -13,6 +13,8 @@ export type ListKind = "bullet" | "number";
 const LABEL = /^(?:\(?([0-9]{1,3}|[A-Za-z]|[ivxIVX]{2,4})[.)]|([•·◦▪–-]))(?= |$)/u;
 /** "1. " written as a line's marker, two spaces before it per level below the first: a numbered item. */
 const NUMBERED = /^((?: {2})*)[0-9]{1,3}[.)] /u;
+/** A heading's tag: a line so tagged is a heading as one written "# " is, and a number it starts with is its words. */
+const HEADING_TAG = /^Heading [1-9]$/u;
 
 /** A list's kind as its computed label shows it; null for no label. */
 export function kindOfLabel(label: string | null): ListKind | null {
@@ -70,10 +72,11 @@ const startOf = (text: readonly InlineToken[]): string =>
 /**
  * A plain line written with "1. " before its text, two spaces before it per level below the first, as a numbered item
  * at that level with the number taken off, or null. `base`: the line's base; one that starts with a typed number is
- * numbered by hand, so a number there is words.
+ * numbered by hand, so a number there is words. A heading, by its "# " or its tag, numbers its section by hand.
  */
 export function numberedLine(line: BlockLine, base: BlockLine | null): BlockLine | null {
   if (line.marker !== null || line.label !== null) return null;
+  if (line.meta.some((m) => HEADING_TAG.test(m))) return null;
   const start = startOf(line.text);
   const m = NUMBERED.exec(start);
   if (m === null) return null;
