@@ -11,7 +11,7 @@ import type { PartName, SlideKey } from "@agentic-office/types";
 import { relationshipsOf, type PartEdit } from "../opc/index.ts";
 import { hasText } from "../pieces/members.ts";
 import { plainText } from "../pieces/text.ts";
-import type { DeckModel, SlideModel } from "../pml/index.ts";
+import type { DeckModel, ParagraphModel, SlideModel } from "../pml/index.ts";
 import { EXT_PROPS, kid, kids } from "../pml/xml.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import { attributesOf, childElements, elementRange, textContent } from "../xml/access.ts";
@@ -24,17 +24,32 @@ import { insertLast, prefixed, setText } from "./xml-edits.ts";
 const VT = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
 export const UNTITLED = "PowerPoint Presentation";
 
-/** A slide's title: its title or centred title placeholder's text, its lines joined by spaces, or null. */
-export function titleText(slide: SlideModel): string | null {
+/** The paragraphs with words of a slide's title or centred title placeholder. */
+function titleLines(slide: SlideModel): readonly ParagraphModel[] {
   const t = slide.pieces.find(
     (p) => p.placeholder?.type === "title" || p.placeholder?.type === "ctrTitle",
   );
-  const words = t?.text?.paragraphs.filter(hasText).map(plainText) ?? [];
+  return t?.text?.paragraphs.filter(hasText) ?? [];
+}
+
+/** A slide's title: its title or centred title placeholder's text, its lines joined by spaces, or null. */
+export function titleText(slide: SlideModel): string | null {
+  const words = titleLines(slide).map(plainText);
   return words.length === 0 ? null : words.join(" ");
 }
 
-/** A slide's title as TitlesOfParts lists it. */
-export const titleOfSlide = (slide: SlideModel): string => titleText(slide) ?? UNTITLED;
+/** A paragraph as TitlesOfParts lists it: a line break in it is a space. */
+const listed = (p: ParagraphModel): string =>
+  p.runs.map((r) => (r.kind === "break" ? " " : plainText({ ...p, runs: [r] }))).join("");
+
+/**
+ * A slide's title as TitlesOfParts lists it, or PowerPoint's word for a slide with none. A line break in it is a
+ * space, as PowerPoint lists one (a saved deck whose title ends in a break lists it ending in a space).
+ */
+export function titleOfSlide(slide: SlideModel): string {
+  const lines = titleLines(slide).map(listed);
+  return lines.length === 0 ? UNTITLED : lines.join(" ");
+}
 
 /** The extended-properties part, when the package has one. */
 export function appPropsPart(doc: OpenDocument): PartName | null {
