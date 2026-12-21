@@ -1,7 +1,8 @@
 // Which changes a save keeps or holds together. A line that keeps its block is a place of its own. The new and
 // deleted lines between two kept lines are one place, since they are written as one stretch: a table typed in place
 // of tab lines, or a retyped paragraph. A moved line joins the place it left, so its deletion never saves without its
-// insertion. A save applies a place whole or not at all.
+// insertion. A line the parser refused is the place of the blocks it names. A save applies a place whole or not at
+// all.
 import type { FolderChange, FolderProblem, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
@@ -33,8 +34,11 @@ export class Places {
     if (x !== y) this.parent.set(y, x);
   }
 
-  /** One sequence's places, after its anchors, spine and repairs are settled. */
-  add(view: BaseView, seq: Seq): void {
+  /**
+   * One sequence's places, after its anchors, spine and repairs are settled. `parsed`: the parser's problems, whose
+   * lines are no entry of the sequence.
+   */
+  add(view: BaseView, seq: Seq, parsed: readonly FolderProblem[] = []): void {
     const g = seq.group;
     let gap = `${g}:G`;
     for (const e of seq.entries) {
@@ -55,9 +59,11 @@ export class Places {
       if (place !== undefined) this.ofLine.set(lineKey(a.at), place);
     }
     const kept = new Set(seq.entries.flatMap((e) => (e.base === null ? [] : [e.base.anchor])));
+    const named = this.unread(view, seq, parsed, kept, rank);
     let left = `${g}:G`;
     for (const b of view.groups.get(g) ?? []) {
       if (kept.has(b.anchor)) left = `${g}:G${b.anchor}`;
+      else if (named.has(b.anchor)) continue;
       else if (deletedAlone(b)) {
         // Deleted alone and refused (deletions.ts), it parts the deleted lines on either side.
         this.ofAnchor.set(b.anchor, `${g}:U${b.anchor}`);
@@ -69,6 +75,43 @@ export class Places {
       const to = this.ofLine.get(lineKey(e.line.at));
       if (e.moved && from !== undefined && to !== undefined) this.union(from, to);
     }
+  }
+
+  /**
+   * The parser's refused lines, which no entry stands for. One is the place of the blocks it names that no entry
+   * keeps, so that holding it takes them out of the folder the save lays out and the line goes back in their stead;
+   * one that names none goes with the new lines around it. The blocks they took.
+   */
+  private unread(
+    view: BaseView,
+    seq: Seq,
+    parsed: readonly FolderProblem[],
+    kept: ReadonlySet<AnchorId>,
+    rank: (at: LineAt) => number,
+  ): Set<AnchorId> {
+    const g = seq.group;
+    const taken = new Set<AnchorId>();
+    for (const p of parsed) {
+      const at = p.at;
+      if (at === null || rank(at) < 0 || this.ofLine.has(lineKey(at))) continue;
+      const names = [...(p.wrote ?? "").matchAll(/\{([0-9a-z]{6})\}/gu)].flatMap((m) => {
+        const a = m[1] as AnchorId;
+        return view.entries.get(a)?.group === g && !kept.has(a) ? [a] : [];
+      });
+      const above = seq.entries
+        .filter((e) => e.base !== null && rank(e.line.at) < rank(at))
+        .at(-1);
+      const place =
+        names[0] === undefined ? `${g}:G${above?.base?.anchor ?? ""}` : `${g}:L${names[0]}`;
+      this.ofLine.set(lineKey(at), place);
+      for (const a of names) {
+        const was = this.ofAnchor.get(a);
+        if (was === undefined) this.ofAnchor.set(a, place);
+        else this.union(was, place);
+        taken.add(a);
+      }
+    }
+    return taken;
   }
 
   /** A block moved into a cell saves with the row line it went to, or not at all. */

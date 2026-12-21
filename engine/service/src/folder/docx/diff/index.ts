@@ -146,7 +146,7 @@ export function diffFolder(
     checkSpine(view, seq, into);
     lastLineMoves(view, seq, into);
     const deleted = repairAnchors(view, seq, into);
-    places.add(view, seq);
+    places.add(view, seq, parsed);
     if (quotes !== null) typeQuotes(view, seq, quotes, into);
     readNoteRefs(seq, notes, used, into);
     walkSeq(view, seq, deleted, sw, elsewhere, into);
