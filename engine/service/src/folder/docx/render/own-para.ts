@@ -3,8 +3,8 @@
 import type { AnchorId, TabStop } from "@agentic-office/types";
 import { paraLookWords } from "@agentic-office/contracts/marks";
 import { attr, child, children, type Named, type WPara } from "../../../core/index.ts";
-import { ownAlignWord, ownLookWords } from "./look-words.ts";
-import type { StyleLook } from "./source.ts";
+import { cellSpaceWords, ownAlignWord, ownLookWords, type SharedSpace } from "./look-words.ts";
+import type { StyleLook } from "./style-look.ts";
 
 const pt = (twips: number | undefined): number | undefined =>
   twips === undefined ? undefined : twips / 20;
@@ -46,21 +46,30 @@ function ownParaWords(n: Named, para: WPara): string[] {
   return paraLookWords(indent, stops);
 }
 
+/** A cell paragraph's style's look, of which its [ ] shows its own where it differs, and its table's shared space. */
+export interface CellStyle {
+  readonly cell: StyleLook;
+  readonly shared: SharedSpace | undefined;
+}
+
 /**
  * A text block's own indent and tab words into `into`, where faces show; with its style's look, a body line's
- * own spacing, alignment, border and fill words too, and a cell paragraph's own alignment where its style gives another,
- * the one of them a cell's [ ] takes (parse/line.ts).
+ * own spacing, alignment, border and fill words too, and a cell paragraph's own space and alignment where its style
+ * gives another, those of them a cell's [ ] takes (parse/line.ts).
  */
 export function ownLooksInto(
   into: Map<AnchorId, readonly string[]>,
   anchor: AnchorId,
   named: Named | undefined,
   para: WPara,
-  style: StyleLook | { readonly cellAlign: string },
+  style: StyleLook | CellStyle,
 ): void {
   const own: (string | null)[] =
-    "cellAlign" in style
-      ? [ownAlignWord(para.para, style.cellAlign)]
+    "cell" in style
+      ? [
+          ...cellSpaceWords(para.para, style.cell, style.shared),
+          ownAlignWord(para.para, style.cell.align),
+        ]
       : ownLookWords(para.para, style);
   const words = [
     ...(named === undefined ? [] : ownParaWords(named, para)),

@@ -3,7 +3,7 @@
 // first when none is), each made as a new line elsewhere is (cell-form.ts partPlan), with its indent, tab and
 // alignment words and a comment on its words as operations once made, by "@j", its index in the insert.
 import type { InlineToken } from "@agentic-office/contracts";
-import type { AnchorId, DocOp, NewBlock, SetParagraph } from "@agentic-office/types";
+import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
 import {
   formKey,
   formOps,
@@ -17,7 +17,7 @@ import { withNumber } from "./cell-numbers.ts";
 import type { CellPlace, NewCell, ReadCell } from "./cells.ts";
 import type { CellPart, Collect } from "./collect.ts";
 import { facesOn } from "./faces.ts";
-import { cellLookFields } from "./own-look.ts";
+import { cellLookFields, NO_LOOK, type LookOff } from "./own-look.ts";
 import type { Refusal } from "./problems.ts";
 import { styleSpacing } from "./styles.ts";
 
@@ -45,11 +45,11 @@ export function flushRun(p: CellPlace, run: Run | null, key: number, out: Collec
   out.change(key, { c: "inserted", at: [p.at], after, before, blocks, formats });
 }
 
-/** A cell paragraph's style's alignment as styles.md says it, else left: what its alignment word taken off leaves. */
-export function styleAlign(p: CellPlace, anchor: AnchorId): NonNullable<SetParagraph["align"]> {
+/** A cell paragraph's style's look as styles.md says it: what its own look's words taken off leave. */
+export function styleOff(p: CellPlace, anchor: AnchorId): LookOff {
   const block = p.view.base.blocks.get(anchor)?.block;
   const style = block !== undefined && "style" in block ? block.style : null;
-  return (style === null ? null : styleSpacing(p.view.base, style)?.align) ?? "left";
+  return (style === null ? null : styleSpacing(p.view.base, style)) ?? NO_LOOK;
 }
 
 /**
@@ -129,8 +129,8 @@ export function addPart(
   for (const a of usedBy(plan)) out.copied.add(a);
   const like = plan.like ?? near?.anchor ?? null;
   const words = p.looks.now[n] ?? [];
-  const align = like === null || like.startsWith("@") ? "left" : styleAlign(p, like);
-  const fields = words.length === 0 ? {} : cellLookFields(p.looks.base[0] ?? [], words, align);
+  const off = like === null || like.startsWith("@") ? NO_LOOK : styleOff(p, like);
+  const fields = words.length === 0 ? {} : cellLookFields(p.looks.base[0] ?? [], words, off);
   run.blocks.push({
     text: made.text,
     ...(like === null ? {} : { like }),

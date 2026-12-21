@@ -59,7 +59,10 @@ export function ownLookWords(para: WPara["para"], style: SpacingLook): string[] 
 }
 
 /** Its own space before and after, and its line spacing where it is in lines. */
-function spaceWords(para: WPara["para"], style: SpacingLook): (string | null)[] {
+function spaceWords(
+  para: { readonly [K in "before" | "after" | "line" | "lineRule"]?: WPara["para"][K] | undefined },
+  style: Pick<SpacingLook, "before" | "after" | "line">,
+): (string | null)[] {
   const pt = (twips: number | undefined, base: number, word: string): string | null =>
     twips === undefined || twips / 20 === base ? null : `${sizeWords(twips / 20) ?? ""} pt ${word}`;
   const lines =
@@ -71,6 +74,24 @@ function spaceWords(para: WPara["para"], style: SpacingLook): (string | null)[] 
     pt(para.after, style.after, "after"),
     lines === null || lines === (style.line ?? 1) ? null : `line ${lines}`,
   ];
+}
+
+/** The space before and after and the lines, in w:spacing's units, a table's cell paragraphs share (table-look.ts). */
+export type SharedSpace = Pick<WPara["para"], "before" | "after" | "line">;
+
+/**
+ * A cell paragraph's own space words: where it states more than none, or lines other than single, that neither its
+ * style gives nor the paragraphs of its table share (`shared`), which would crowd each cell with one look.
+ */
+export function cellSpaceWords(
+  para: WPara["para"],
+  style: Pick<SpacingLook, "before" | "after" | "line">,
+  shared: SharedSpace | undefined,
+): (string | null)[] {
+  const own = (k: keyof SharedSpace, none: number): number | undefined =>
+    para[k] === none || para[k] === shared?.[k] ? undefined : para[k];
+  const space = { before: own("before", 0), after: own("after", 0), line: own("line", 240) };
+  return spaceWords({ ...space, lineRule: para.lineRule }, style);
 }
 
 /** Its own alignment's word where it differs from its style's, `styleAlign`; null where none does or no word says it. */

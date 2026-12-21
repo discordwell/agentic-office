@@ -8,7 +8,7 @@ import type { BaseView } from "./base.ts";
 import { nearOf, partPlan, usedBy, type Near, type PartRef } from "./cell-form.ts";
 import { facesOn } from "./faces.ts";
 import type { MadePart } from "./new-cells.ts";
-import { cellLookFields } from "./own-look.ts";
+import { cellLookFields, NO_LOOK } from "./own-look.ts";
 
 /** Where a new row's or table's cells start from. */
 export interface MadeAt {
@@ -126,8 +126,8 @@ function cellOps(
     const bare = empty ? (view.base.faces?.get(made)?.own ?? at.own) : undefined;
     const tokens = i === 0 ? ownFaced(part, at.own, bare) : part.tokens;
     out.formats.push(...plan.formats, ...(whole ? [] : facesOn(self, [], tokens)));
-    // Its own alignment, indent and tab stops, written in its [ ], over those the row or table gives it.
-    const own = whole || part.look.length === 0 ? {} : cellLookFields([], part.look, "left");
+    // Its own alignment, space, indent and tab stops, written in its [ ], over those the row or table gives it.
+    const own = whole || part.look.length === 0 ? {} : cellLookFields([], part.look, NO_LOOK);
     if (Object.keys(own).length > 0) out.formats.push({ op: "set_paragraph", anchor: self, ...own });
     if (i > 0) blocks.push(blockOf(part, plan.like, plan.copy));
     const src = source === null ? null : (view.base.blocks.get(source)?.block ?? null);

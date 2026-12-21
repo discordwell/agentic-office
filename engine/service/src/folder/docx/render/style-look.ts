@@ -1,0 +1,83 @@
+// A paragraph style's look as the folder says it: its face and its paragraph look (look-words.ts), its own languages.
+import type { Mark, RunLook } from "@agentic-office/contracts";
+import {
+  borderOf,
+  effectiveProps,
+  marksOf,
+  otherLanguages,
+  styleParaProps,
+  type LanguageSlot,
+  type StyleSheet,
+} from "../../../core/index.ts";
+import { alignOf, type SpacingLook } from "./look-words.ts";
+
+/** A style's face, then its paragraph look (look-words.ts). */
+export interface StyleLook extends SpacingLook {
+  readonly font: string | null;
+  /** Points. */
+  readonly size: number | null;
+  readonly marks: readonly Mark[];
+  /** Its text colour, upper-case hex; null when automatic. */
+  readonly color: string | null;
+  /** The languages it carries of its own besides the document's, in w:lang's slot order (styles.ts). */
+  readonly langs?: readonly string[];
+}
+
+/** The look of the style `id` gives, with every style it is based on; null for the document's defaults alone. */
+export function lookOf(sheet: StyleSheet, id: string | null): StyleLook {
+  const props = effectiveProps(sheet, id, null, {});
+  const size = props.sz === undefined ? NaN : Number(props.sz) / 2;
+  const para = styleParaProps(sheet, id);
+  const auto = (para.lineRule ?? "auto") === "auto";
+  const align = alignOf(para.align ?? "left");
+  return {
+    font: props.font ?? null,
+    size: Number.isFinite(size) ? size : null,
+    marks: marksOf(props),
+    color:
+      props.color === undefined || props.color.toLowerCase() === "auto"
+        ? null
+        : props.color.toUpperCase(),
+    before: (para.before ?? 0) / 20,
+    after: (para.after ?? 0) / 20,
+    line: auto ? Math.round(((para.line ?? 240) / 240) * 100) / 100 : null,
+    keep: para.keepNext === true,
+    pageBreak: para.pageBreak === true,
+    lines: para.keepLines === true,
+    align,
+    border: borderOf(para),
+    fill: para.fill ?? "none",
+  };
+}
+
+/** A paragraph style's face: its font, size, colour and language, auto left out. */
+export function styleFace(sheet: StyleSheet, id: string | null): RunLook {
+  const look = lookOf(sheet, id);
+  const lang = effectiveProps(sheet, id, null, {}).lang;
+  return {
+    ...(look.font === null ? {} : { font: look.font }),
+    ...(look.size === null ? {} : { size: look.size }),
+    ...(look.color === null ? {} : { color: look.color }),
+    ...(lang === undefined ? {} : { lang }),
+  };
+}
+
+/**
+ * A body style's look, read once per style name into `looks`, which styles.md shows, with the languages it carries of
+ * its own in the slots the text uses (`slots`).
+ */
+export function styleLook(
+  looks: Map<string, StyleLook>,
+  sheet: StyleSheet,
+  name: string,
+  id: string | null,
+  slots: readonly LanguageSlot[],
+): StyleLook {
+  const had = looks.get(name);
+  if (had !== undefined) return had;
+  const own = id === null ? undefined : sheet.byId.get(id)?.rPr;
+  const langs = own === undefined ? [] : [...otherLanguages(own, sheet.defaults, slots).values()];
+  const look = { ...lookOf(sheet, id), ...(langs.length === 0 ? {} : { langs }) };
+  looks.set(name, look);
+  return look;
+}

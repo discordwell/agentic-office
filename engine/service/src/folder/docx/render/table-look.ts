@@ -15,9 +15,33 @@ import {
   type WRow,
   type WTable,
 } from "../../../core/index.ts";
+import type { SharedSpace } from "./look-words.ts";
 
 const parasOf = (r: WRow): WPara[] =>
   r.cells.flatMap((c) => c.blocks.flatMap((b) => (b.k === "p" ? [b] : [])));
+
+/** A table of more cell paragraphs than this shows a space most of them state on none of them. */
+const FEW = 12;
+
+/**
+ * The space a table's cell paragraphs state alike, by each of them: what no one cell's [ ] shows. In a small table that
+ * is what they all state, in a larger one what more than half do, or most of its cells would show one look.
+ */
+export function sharedSpaces(t: WTable): (readonly [WPara, SharedSpace])[] {
+  const all = t.rows.flatMap(parasOf);
+  const need = all.length > FEW ? all.length / 2 : Math.max(1, all.length - 1);
+  const same = (k: keyof SharedSpace): SharedSpace => {
+    const count = new Map<number, number>();
+    for (const { para } of all) {
+      const x = para[k];
+      if (x !== undefined) count.set(x, (count.get(x) ?? 0) + 1);
+    }
+    const most = [...count].find(([, n]) => n > need);
+    return most === undefined ? {} : { [k]: most[0] };
+  };
+  const shared = { ...same("before"), ...same("after"), ...same("line") };
+  return all.map((p) => [p, shared]);
+}
 
 /** Twentieths of a point as points, to a tenth. */
 const points = (twips: number): string => String(Math.round(twips / 2) / 10);

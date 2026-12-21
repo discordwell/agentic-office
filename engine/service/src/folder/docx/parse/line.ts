@@ -22,6 +22,7 @@ import {
   unreadParaWord,
 } from "@agentic-office/contracts/marks";
 import type { CellForm } from "@agentic-office/contracts/folder";
+import { isSpaceWord } from "../diff/own-look.ts";
 import { ALIGNS, spacingWord } from "../diff/styles.ts";
 import { NESTED, nestedRead } from "./nested.ts";
 import { rowLead, withHeight } from "./table-words.ts";
@@ -200,7 +201,8 @@ function anchorHead(h: Head): Head {
 const isAlignWord = (w: string): boolean => Object.hasOwn(ALIGNS, w);
 
 const CELL_LIKE = /^like \{([0-9a-z]{6})\}$/u;
-const isLookWord = (w: string): boolean => isParaLookWord(w) || isAlignWord(w) || FILL_WORD.test(w);
+const isLookWord = (w: string): boolean =>
+  isParaLookWord(w) || isAlignWord(w) || isSpaceWord(w) || FILL_WORD.test(w);
 /** A word a cell's [ ] reads as its paragraph's style: none of a look, a face, spacing, a fact or a like. */
 const isTagWord = (w: string): boolean =>
   w !== "" &&
@@ -214,8 +216,8 @@ const isTagWord = (w: string): boolean =>
   w !== "other formatting";
 
 /**
- * Leading [look words] of `h.rest` read onto `h`, where it has none yet and every word is an indent, tab or alignment
- * word, a cell's fill, a [like {anchor}], or at most one style tag.
+ * Leading [look words] of `h.rest` read onto `h`, where it has none yet and every word is an indent, tab, alignment or
+ * space word, a cell's fill, a [like {anchor}], or at most one style tag.
  */
 function lookHead(h: Head): Head {
   const look = h.look.length === 0 && h.fill === null ? PART_LOOK.exec(h.rest) : null;
@@ -277,7 +279,7 @@ interface Cell {
   readonly above: boolean;
   readonly unclosed: string | null;
   readonly badLook: string | null;
-  /** A cell paragraph's leading [ ] of look words it takes no part of, such as [12 pt after]. */
+  /** A cell paragraph's leading [ ] of look words it takes no part of, such as [top rule]. */
   readonly cellLook: string | null;
   /** A word of a cell paragraph's leading [ ] that names an indent or tab stops in no form a save reads. */
   readonly unread: string | null;
@@ -412,7 +414,7 @@ function cellLookSlip(words: string): Slip {
       : ` To space or rule every cell's paragraph, write [${every}] on the table's ⟦table⟧ line.`;
   return {
     code: "line_unparsed",
-    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded RRGGBB], and its paragraph's alignment, indent and tab stops.${faced}${spaced} Or write \\[ for the sign itself.`,
+    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded RRGGBB], and its paragraph's alignment, its space as [6 pt before · 6 pt after · line 1.15], indent and tab stops.${faced}${spaced} Or write \\[ for the sign itself.`,
     instead: null,
   };
 }

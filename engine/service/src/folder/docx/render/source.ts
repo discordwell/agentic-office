@@ -18,7 +18,6 @@ import type { AnchorId, StoryScope } from "@agentic-office/types";
 import type { FieldSpan, OwnPages, Pointing, StyleGap } from "@agentic-office/contracts/folder";
 import { heightWord, type EquationPart } from "@agentic-office/contracts/marks";
 import {
-  borderOf,
   bordersText,
   cellFill,
   child,
@@ -28,8 +27,6 @@ import {
   storedPages,
   headingLevel,
   listIndent,
-  marksOf,
-  otherLanguages,
   paragraphStyleName,
   present,
   project,
@@ -38,7 +35,6 @@ import {
   styleParaProps,
   viewOf,
   type ContentsShown,
-  type LanguageSlot,
   type Named,
   type StyleSheet,
   type WDoc,
@@ -49,26 +45,16 @@ import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
 import { ownsFace, runLook } from "../../../core/projection/looks.ts";
 import { equationShapes } from "./equations.ts";
-import { alignOf, type SpacingLook } from "./look-words.ts";
+import type { SharedSpace } from "./look-words.ts";
 import { indentWords, ownLooksInto } from "./own-para.ts";
 import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
 import { shownLanguages, shownMarks, type Properties } from "./properties.ts";
 import { metricPage, sectionLines, type SectionLines } from "./sections.ts";
-import { tableLookWords } from "./table-look.ts";
+import { lookOf, styleFace, styleLook, type StyleLook } from "./style-look.ts";
+import { sharedSpaces, tableLookWords } from "./table-look.ts";
 import { styleGaps, unusedParagraphs, unusedStyles } from "./unused-styles.ts";
 
-/** A style's face, then its paragraph look (look-words.ts). */
-export interface StyleLook extends SpacingLook {
-  readonly font: string | null;
-  /** Points. */
-  readonly size: number | null;
-  readonly marks: readonly Mark[];
-  /** Its text colour, upper-case hex; null when automatic. */
-  readonly color: string | null;
-  /** The languages it carries of its own besides the document's, in w:lang's slot order (styles.ts). */
-  readonly langs?: readonly string[];
-}
 export interface FolderSource {
   readonly header: ProjectionHeader;
   /** Every block of every story, each story whole: the body, the headers and footers, the notes. */
@@ -151,44 +137,6 @@ export function storiesOf(state: DocState, view: ViewContext): Projection[] {
   );
 }
 
-function lookOf(sheet: StyleSheet, id: string | null): StyleLook {
-  const props = effectiveProps(sheet, id, null, {});
-  const size = props.sz === undefined ? NaN : Number(props.sz) / 2;
-  const para = styleParaProps(sheet, id);
-  const auto = (para.lineRule ?? "auto") === "auto";
-  const align = alignOf(para.align ?? "left");
-  return {
-    font: props.font ?? null,
-    size: Number.isFinite(size) ? size : null,
-    marks: marksOf(props),
-    color:
-      props.color === undefined || props.color.toLowerCase() === "auto"
-        ? null
-        : props.color.toUpperCase(),
-    before: (para.before ?? 0) / 20,
-    after: (para.after ?? 0) / 20,
-    line: auto ? Math.round(((para.line ?? 240) / 240) * 100) / 100 : null,
-    keep: para.keepNext === true,
-    pageBreak: para.pageBreak === true,
-    lines: para.keepLines === true,
-    align,
-    border: borderOf(para),
-    fill: para.fill ?? "none",
-  };
-}
-
-/** A paragraph style's face: its font, size, colour and language, auto left out. */
-function styleFace(sheet: StyleSheet, id: string | null): RunLook {
-  const look = lookOf(sheet, id);
-  const lang = effectiveProps(sheet, id, null, {}).lang;
-  return {
-    ...(look.font === null ? {} : { font: look.font }),
-    ...(look.size === null ? {} : { size: look.size }),
-    ...(look.color === null ? {} : { color: look.color }),
-    ...(lang === undefined ? {} : { lang }),
-  };
-}
-
 /**
  * A text block's words with their own faces, its style's face, and its paragraph mark's own face, which words typed
  * into it take, when the read matches the block.
@@ -208,26 +156,6 @@ function faced(
   return read.text === b.text
     ? { inline: read.inline, style: styleFace(wdoc.sheet, pStyle), mark: mark ?? {} }
     : null;
-}
-
-/**
- * A body style's look, read once per style name into `looks`, which styles.md shows, with the languages it carries of
- * its own in the slots the text uses (`slots`).
- */
-function styleLook(
-  looks: Map<string, StyleLook>,
-  sheet: StyleSheet,
-  name: string,
-  id: string | null,
-  slots: readonly LanguageSlot[],
-): StyleLook {
-  const had = looks.get(name);
-  if (had !== undefined) return had;
-  const own = id === null ? undefined : sheet.byId.get(id)?.rPr;
-  const langs = own === undefined ? [] : [...otherLanguages(own, sheet.defaults, slots).values()];
-  const look = { ...lookOf(sheet, id), ...(langs.length === 0 ? {} : { langs }) };
-  looks.set(name, look);
-  return look;
 }
 
 /**
@@ -251,6 +179,7 @@ export function folderSource(
   const emptyFaces = new Map<AnchorId, RunLook>();
   const inlines = new Map<AnchorId, readonly InlineToken[]>();
   const paraLooks = new Map<AnchorId, readonly string[]>();
+  const shared = new Map<WPara, SharedSpace>();
   const cellFills = new Map<AnchorId, string>();
   const rowHeights = new Map<AnchorId, string>();
   const bodyPart = view.wdoc.stories.find((s) => s.scope === "body")?.named;
@@ -290,6 +219,7 @@ export function folderSource(
           b.anchor,
           bordersText({ ...styleBorders(sheet, source.table.styleId), ...own }),
         );
+        for (const [p, space] of sharedSpaces(source.table)) shared.set(p, space);
         const words = tableLookWords(named, source.table, withFaces);
         if (words.length > 0) tableLooks.set(b.anchor, words);
       }
@@ -322,8 +252,8 @@ export function folderSource(
         inlines.set(b.anchor, face.inline);
         faces.set(b.anchor, face.style);
         if (b.inCell !== null && b.text === "") emptyFaces.set(b.anchor, face.mark);
-        const look = style ?? { cellAlign: alignOf(styleParaProps(sheet, id).align ?? "left") };
-        ownLooksInto(paraLooks, b.anchor, named, source.para, look);
+        const cell = { cell: lookOf(sheet, id), shared: shared.get(source.para) };
+        ownLooksInto(paraLooks, b.anchor, named, source.para, style ?? cell);
       }
       const kept = source.para.para.keepNext ?? styleParaProps(sheet, id).keepNext === true;
       if (b.style.toLowerCase() === "caption" && p.blocks[i + 1]?.kind === "table" && !kept)

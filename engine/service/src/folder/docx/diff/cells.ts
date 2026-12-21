@@ -15,7 +15,7 @@ import {
   flushRun,
   formPart,
   newRun,
-  styleAlign,
+  styleOff,
   type PartMaker,
   type Run,
 } from "./cell-new.ts";
@@ -191,7 +191,7 @@ export function commentCell(
   return at === undefined ? null : { anchor: at };
 }
 
-/** A cell paragraph's own indent, tab and alignment words, as its base line and the agent's line give them. */
+/** A cell paragraph's own indent, tab, alignment and space words, as its base line and the agent's line give them. */
 export interface CellLooks {
   readonly base: readonly (readonly string[])[];
   readonly now: readonly (readonly string[])[];
@@ -350,7 +350,7 @@ const written = (tokens: Part, print: FaceOf): Part =>
   });
 
 /**
- * A paired paragraph's indent, tab and alignment words changed: a set_paragraph of them on it. A part written with no
+ * A paired paragraph's own look words changed: a set_paragraph of them on it. A part written with no
  * head, neither its anchor nor words in [ ], is a cell's text written again and keeps its paragraph's look, unless its
  * words are the base's: then only its look words were taken off, and its own look goes, a hanging indent included.
  */
@@ -361,8 +361,12 @@ function lookPart(p: CellPlace, b: number, n: number, key: number, out: Collect)
   const anchor = p.ids[b] as AnchorId;
   const [had, form] = [p.forms.base[b] ?? null, p.forms.now[n] ?? null];
   const restyled = formKey(had) !== formKey(form);
-  const off = restyled || p.view.movedLooks?.has("align") === true ? null : styleAlign(p, anchor);
-  const fields = cellLookFields(p.looks.base[b] ?? [], words, off);
+  const fields = cellLookFields(
+    p.looks.base[b] ?? [],
+    words,
+    styleOff(p, anchor),
+    (k) => restyled || p.view.movedLooks?.has(k) === true,
+  );
   if (Object.keys(fields).length === 0) return;
   const style = formStyle(p.view, form);
   out.change(key, {

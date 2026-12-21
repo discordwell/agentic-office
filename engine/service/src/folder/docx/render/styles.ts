@@ -8,7 +8,7 @@ import type { AnchorId } from "@agentic-office/types";
 import { factsOf, markerKey } from "./lines.ts";
 import { ALIGNED, borderWords, sizeWords } from "./look-words.ts";
 import { propertiesLine, type Properties } from "./properties.ts";
-import type { StyleLook } from "./source.ts";
+import type { StyleLook } from "./style-look.ts";
 
 export interface StylesFacts {
   readonly blocks: readonly ProjectedBlock[];
