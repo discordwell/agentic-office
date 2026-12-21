@@ -12,6 +12,7 @@ import { outlineLevels, typedNumbers } from "../styles/typed-numbers.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
+import { toggleOn } from "../wml/names.ts";
 import { headLook, restyleTo, sheetWith, styleLines } from "./first-look.ts";
 import { itemStyle, joinStyle, newItemStyle } from "./item-style.ts";
 import { firstUse, withBuiltin } from "./first-use.ts";
@@ -39,6 +40,19 @@ const already = (index: number): RefusalReason => ({
   index,
   why: "already_formatted",
 });
+
+/**
+ * Whether list item `like` has contextual spacing of its own (w:contextualSpacing in its w:pPr): a paragraph that
+ * joins its list takes it as a new item beside it does (insert.ts likeOf), so one list has one spacing.
+ */
+function closeItem(c: Context, like: Target): boolean {
+  const source = like.block.source;
+  const n = namedOf(c, like);
+  if (source.k !== "p" || n === null) return false;
+  const pPr = child(n, source.para.at, "w:pPr");
+  const close = pPr < 0 ? -1 : child(n, pPr, "w:contextualSpacing");
+  return close >= 0 && toggleOn(n, close);
+}
 
 /** The story elements a target's paragraph is in. */
 export function namedOf(c: Context, t: Target): Named | null {
@@ -207,7 +221,7 @@ function resolveList(
       paragraph: {
         num: { numId: list.listId, ilvl: level },
         ...(style === null ? {} : { style: style.id }),
-        ...(style?.listParagraph === true ? { contextual: true as const } : {}),
+        ...(closeItem(c, like.value) ? { contextual: true as const } : {}),
       },
       declared: {
         what: "list",

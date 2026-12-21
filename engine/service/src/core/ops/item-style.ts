@@ -39,21 +39,13 @@ export function itemStyle(sheet: StyleSheet, p: WPara): ItemStyle | null {
 
 /**
  * The style a Normal paragraph takes as it joins the list of an item of style `like`: that item's, so it looks like
- * the items it joins (List Paragraph with its contextual spacing), unless that is the default or a heading's. Another
- * style stays.
+ * the items it joins, unless that is the default or a heading's. Another style stays.
  */
 export function joinStyle(sheet: StyleSheet, p: WPara, like: string | null): ItemStyle | null {
   const plain = sheet.defaultParagraph;
   if ((p.styleId ?? plain) !== plain || like === null || like === plain) return null;
   if (headingLevel(sheet, like, null) !== null) return null;
-  const listParagraph = findStyle(sheet, "List Paragraph", "paragraph");
-  return {
-    id: like,
-    shown: paragraphStyleName(sheet, like),
-    ...(listParagraph.ok && listParagraph.style.id === like
-      ? { listParagraph: true as const }
-      : {}),
-  };
+  return { id: like, shown: paragraphStyleName(sheet, like) };
 }
 
 /**
