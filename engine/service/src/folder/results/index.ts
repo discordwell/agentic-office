@@ -20,7 +20,7 @@ import {
 } from "@agentic-office/contracts/folder";
 import { foldMap } from "@agentic-office/contracts/fold";
 import { builtBody, differLine, openText, recordedAs } from "@agentic-office/contracts/results";
-import type { AnchorId, ChangeMode } from "@agentic-office/types";
+import type { AnchorId, ChangeMode, DocOp } from "@agentic-office/types";
 import { remarked } from "../docx/note-marks.ts";
 import { lineOf } from "../docx/plan/lines.ts";
 import { unshownOf, wholeSpans } from "./after.ts";
@@ -151,6 +151,35 @@ function counted(changes: readonly FolderChange[]): number {
   return changes.filter((c) => !(c.c === "format" && texts.has(c.anchor))).length;
 }
 
+const COMMENTS: ReadonlySet<DocOp["op"]> = new Set([
+  "add_comment",
+  "reply_comment",
+  "resolve_comment",
+  "delete_comment",
+  "review_revisions",
+]);
+const NUMBERING: ReadonlySet<string> = new Set(["op", "anchor", "pageNumbersFrom"]);
+
+/**
+ * An operation Word has no tracked form for: a style's look, the file's properties and language, and the number a
+ * section's pages start from where nothing else of its setup changes (core/ops/section.ts).
+ */
+const formless = (op: DocOp): boolean =>
+  op.op === "set_properties" ||
+  (op.op === "set_paragraph" && op.toStyle === true) ||
+  (op.op === "set_section" && Object.keys(op).every((k) => NUMBERING.has(k)));
+
+/** Whether every change a tracked save wrote, its comments and reviews aside, is one Word has no tracked form for. */
+function untracked(f: SaveFacts, receipts: readonly Applied[]): boolean {
+  const wrote = f.changes.filter((_, k) => (f.byChange[k] ?? []).length > 0);
+  const ops = wrote.flatMap((c) => (c.c === "format" ? c.ops : []));
+  return (
+    receipts.some((x) => x.mode === "tracked") &&
+    wrote.every((c) => c.c === "format" && c.ops.every((op) => formless(op) || COMMENTS.has(op.op))) &&
+    ops.some(formless)
+  );
+}
+
 /** What a save that wrote receipts says of its lines: each change's line, and the lines the folder now writes otherwise. */
 function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly LineAt[]) {
   const flat = receipts.flatMap((receipt) => receipt.asked.map((asked) => ({ asked, receipt })));
@@ -182,6 +211,9 @@ function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly L
   );
   const first = receipts[0];
   const last = receipts.at(-1);
+  const formOf = untracked(f, receipts)
+    ? { mode: "direct" as const, untracked: true as const }
+    : { mode: first?.mode ?? f.mode };
   return {
     facts,
     kinds: flat.map((x) => x.asked.kind),
@@ -191,7 +223,7 @@ function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly L
       before: first?.draft.before ?? f.base.draft,
       after: last?.draft.after ?? f.base.draft,
     },
-    mode: first?.mode ?? f.mode,
+    form: formOf,
     author: first?.actor.author ?? f.author,
   };
 }
@@ -272,7 +304,7 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
     replayed: r.replayed,
     changes: counted(f.changes) + refit.length,
     draft: w.draft,
-    mode: w.mode,
+    ...w.form,
     author: w.author,
     kinds: w.kinds,
     lines: [...f.changes.flatMap((c, k) => changeLines(w.facts, c, k)), ...refit],
@@ -364,7 +396,7 @@ function partialReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial"
     outcome: "partial",
     changes: counted(f.changes.filter((_, k) => done.has(k))) + refit.length,
     draft: w.draft,
-    mode: w.mode,
+    ...w.form,
     author: w.author,
     kinds: w.kinds,
     lines: [

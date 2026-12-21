@@ -139,7 +139,10 @@ export type SaveReport =
       readonly replayed: boolean;
       readonly changes: number;
       readonly draft: { readonly before: number; readonly after: number };
+      /** How the changes stand in the file: "direct" too for a tracked save's that Word has no tracked form for. */
       readonly mode: ChangeMode;
+      /** The save was to track its changes, and Word has a tracked form for none of them. */
+      readonly untracked?: true;
       readonly author: string;
       /** The kind of each operation the save wrote, which the first line's "tracked as" or "written as" follows. */
       readonly kinds: readonly DocOp["op"][];
@@ -166,7 +169,10 @@ export type SaveReport =
       readonly outcome: "partial";
       readonly changes: number;
       readonly draft: { readonly before: number; readonly after: number };
+      /** How the changes stand in the file: "direct" too for a tracked save's that Word has no tracked form for. */
       readonly mode: ChangeMode;
+      /** The save was to track its changes, and Word has a tracked form for none of them. */
+      readonly untracked?: true;
       readonly author: string;
       readonly kinds: readonly DocOp["op"][];
       readonly lines: readonly ChangeLine[];

@@ -466,7 +466,8 @@ export function aoReceipt(
         : `Fix those lines and run ao save again; to drop this save's edits instead, run ao open "${name}" --fresh (ao undo takes back the save before this one).`,
     ].join("\n");
   }
-  const how = writtenAs(r.kinds, r.mode, r.author);
+  const formless = r.untracked === true ? ", as Word has no tracked form for such a change" : "";
+  const how = `${writtenAs(r.kinds, r.mode, r.author)}${formless}`;
   const apart = r.outcome === "partial" ? movedApart(r) : { left: [], moved: [] };
   const notWritten = refusedLines(apart.left, lineOf);
   // A ↳ line a save puts back is laid out as the document has it, not left as the agent wrote it.
