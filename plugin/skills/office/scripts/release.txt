@@ -1,6 +1,6 @@
 # The ao executable for each platform: its SHA-256, then where the launcher takes it from, this repository's release
-# of the plugin's version. scripts/release.sh writes these lines; scripts/build-local.sh puts a local build in place
-# of this machine's line.
+# of the plugin's version. Where that is a .gz, the SHA-256 is the unpacked executable's. scripts/release.sh writes
+# these lines; scripts/build-local.sh puts a local build in place of this machine's line.
 darwin-arm64 d257cae6c0670f5a023a961d75326711f6a6b0a4ee17eb53c2408e8ae152e40a https://github.com/discordwell/agentic-office/releases/download/v0.1.30/ao-darwin-arm64
 darwin-x64 b8a8587ca39f20d852140483b15b3de9462262b662c030c09a1d43ca0a0ee2f7 https://github.com/discordwell/agentic-office/releases/download/v0.1.30/ao-darwin-x64
 linux-arm64 4913c6cf79aab2ab494a6db5c847639bdfba2a058691192457fc79f72d5cbf2e https://github.com/discordwell/agentic-office/releases/download/v0.1.30/ao-linux-arm64

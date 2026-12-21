@@ -1,9 +1,10 @@
 #!/bin/sh
 # Builds the release of the plugin's version into release/v<version>/: ao for each platform over Node's official
 # binaries (cli/build/build.ts --target, each archive checked against its SHA-256 in pnpm-lock.yaml), the two macOS
-# ones signed ad hoc, the notices a release carries beside them, the plugin's table of the executables' release URLs
-# and SHA-256s (written into plugin/skills/office/scripts/release.txt), the library package
-# (agentic-office-<version>.tgz, scripts/library.ts), and SHA256SUMS. Run after pnpm install.
+# ones signed ad hoc, each compressed to a .gz; the notices a release carries beside them, the plugin's table of the
+# .gz files' release URLs and the executables' own SHA-256s (written into plugin/skills/office/scripts/release.txt),
+# the library package (agentic-office-<version>.tgz, scripts/library.ts), and SHA256SUMS. The executables themselves
+# stay in release/build/. Run after pnpm install.
 # The signing tool is codesign on macOS; elsewhere rcodesign, fetched and checked against the SHA-256 pinned here.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -25,7 +26,6 @@ set --
 for p in $platforms; do set -- "$@" --target "$p"; done
 "$node" cli/build/build.ts "$build" "$@"
 mkdir -p "$out"
-for p in $platforms; do cp "$build/$(named "$p")" "$out/"; done
 
 # macOS runs an executable whose code changed only with a signature; an ad hoc one is enough.
 if [ "$(uname -s)" = Darwin ]; then
@@ -48,7 +48,10 @@ else
   tar -xzf "$build/$tool.tar.gz" -C "$build" "$tool/rcodesign"
   sign() { "$build/$tool/rcodesign" sign "$1"; }
 fi
-for p in darwin-arm64 darwin-x64; do sign "$out/ao-$p"; done
+for p in darwin-arm64 darwin-x64; do sign "$build/ao-$p"; done
+
+# With -n and from standard input, a .gz holds no name and no time: the same executable gives the same bytes.
+for p in $platforms; do gzip -n -6 < "$build/$(named "$p")" > "$out/$(named "$p").gz"; done
 
 # What NOTICE says a release carries beside the executables.
 v=$("$node" --version)
@@ -59,7 +62,7 @@ cp LICENSE NOTICE "$out/"
 release=plugin/skills/office/scripts/release.txt
 {
   grep '^#' "$release"
-  for p in $platforms; do echo "$p $(sha "$out/$(named "$p")") $url/$(named "$p")"; done
+  for p in $platforms; do echo "$p $(sha "$build/$(named "$p")") $url/$(named "$p").gz"; done
 } > "$release.new"
 mv "$release.new" "$release"
 # The library package, after the table, which it carries: built again from the commit that holds this table, it is

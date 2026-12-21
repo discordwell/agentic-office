@@ -69,10 +69,10 @@ The plugin brings the skill, `ao` on the Bash tool's PATH, `ao mcp` as an MCP se
 not end while an `ao` save runs on a document the session opened, saved or undid, nor, once, while such a document's
 folder holds edits no save took (`ao pending` names them to the model); the hook downloads nothing. The first time
 it runs, its launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the machine from this repository's
-release of the plugin's version. It checks the file's SHA-256 against the table that the plugin itself carries
-(`plugin/skills/office/scripts/release.txt`), never against one it downloads, and runs nothing whose SHA-256
-differs. It keeps the executable in the plugin's data folder, else in `~/.cache/agentic-office`, else in a folder of
-its own under the temporary folder, whichever it can write.
+release of the plugin's version, about 50 MB, and unpacks it with `gzip`. It checks the executable's SHA-256 against
+the table that the plugin itself carries (`plugin/skills/office/scripts/release.txt`), never against one it
+downloads, and runs nothing whose SHA-256 differs. It keeps the executable in the plugin's data folder, else in
+`~/.cache/agentic-office`, else in a folder of its own under the temporary folder, whichever it can write.
 
 ### In Claude Desktop
 
@@ -97,13 +97,15 @@ The client edits the folder's files with its own file tools.
 
 ### As an executable
 
-Each release has one executable a platform: `ao-darwin-arm64`, `ao-darwin-x64`, `ao-linux-arm64`, `ao-linux-x64`
-and `ao-win32-x64.exe`, with `SHA256SUMS`. It needs no Node.js. On Linux on x64, for example:
+Each release has one executable a platform, compressed with gzip: `ao-darwin-arm64.gz`, `ao-darwin-x64.gz`,
+`ao-linux-arm64.gz`, `ao-linux-x64.gz` and `ao-win32-x64.exe.gz`. `SHA256SUMS` names the compressed files. The
+executable needs no Node.js. On Linux on x64, for example:
 
 ```sh
 v=https://github.com/discordwell/agentic-office/releases/download/v0.1.30
-curl -fL -O "$v/ao-linux-x64" -O "$v/SHA256SUMS"
-grep ' ao-linux-x64$' SHA256SUMS | sha256sum -c
+curl -fL -O "$v/ao-linux-x64.gz" -O "$v/SHA256SUMS"
+grep ' ao-linux-x64.gz$' SHA256SUMS | sha256sum -c
+gzip -d ao-linux-x64.gz
 mkdir -p ~/.local/bin && chmod +x ao-linux-x64 && mv ao-linux-x64 ~/.local/bin/ao
 ```
 
@@ -113,6 +115,17 @@ in your shell's start-up file), or move the file to another folder on the PATH.
 On macOS, check it with `shasum -a 256 -c` in place of `sha256sum -c`. The macOS executables are signed ad hoc, so
 macOS runs one that `curl` downloaded; a file a browser downloaded is quarantined, and macOS opens it only after
 `xattr -d com.apple.quarantine <file>`.
+
+On Windows, download `ao-win32-x64.exe.gz` and `SHA256SUMS`. In the folder that holds them, this PowerShell prints
+the file's SHA-256, to compare with its line in `SHA256SUMS`, and unpacks it to `ao.exe`:
+
+```powershell
+(Get-FileHash ao-win32-x64.exe.gz).Hash
+$in = [IO.File]::OpenRead("$PWD/ao-win32-x64.exe.gz")
+$gz = [IO.Compression.GZipStream]::new($in, [IO.Compression.CompressionMode]::Decompress)
+$out = [IO.File]::Create("$PWD/ao.exe")
+$gz.CopyTo($out); $out.Close(); $gz.Close()
+```
 
 ### With Codex, by hand
 
