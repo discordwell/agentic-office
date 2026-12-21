@@ -19,7 +19,7 @@ const skein = pdfBytes([
   "<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>",
   stream("", "BT /F1 24 Tf 72 700 Td (Skein one) Tj ET"),
   stream("", "BT /F1 24 Tf 72 600 Td (Skein two) Tj ET"),
-  "<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>",
+  "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >>",
 ]);
 
 /** The page as ao draws it, by PDFium. */
@@ -60,7 +60,7 @@ const form = (name: string, font: string, base: string): Uint8Array =>
   );
 
 it("writes a value into a joined form's field in that form's own font", async () => {
-  const f = besides({ "betony.pdf": form("Betony", "Helv", "Helvetica"), "skein.pdf": form("Skein", "Cour", "Courier") });
+  const f = besides({ "betony.pdf": form("Betony", "Helv", "Helvetica"), "skein.pdf": form("Skein", "HeOb", "Helvetica-Oblique") });
   const [a = "", b = ""] = Object.values(f);
   const made = join(dirname(a), "forms.pdf");
   await runAo(["new", made, "--from", a, b], {});
@@ -68,9 +68,9 @@ it("writes a value into a joined form's field in that form's own font", async ()
   writeFileSync(path, readFileSync(path, "utf8").replace(/^(\{[^}]*\} Skein.*)$/mu, "$1 In stock"));
   expect((await runAo(["save", made], {})).text).toMatch(/Skein: "" → "In stock"/u);
   const text = readFileSync(made, "latin1");
-  const font = /\/Cour (\d+) 0 R/u.exec(text)?.[1] ?? "none";
-  expect(new RegExp(`(?:^|\\s)${font} 0 obj\\s*<<[^>]*>>`, "u").exec(text)?.[0]).toContain("/BaseFont /Courier");
-  expect(text).toMatch(/\/Cour 11 Tf[\s\S]{0,80}\(In stock\)/u);
+  const font = /\/HeOb (\d+) 0 R/u.exec(text)?.[1] ?? "none";
+  expect(new RegExp(`(?:^|\\s)${font} 0 obj\\s*<<[^>]*>>`, "u").exec(text)?.[0]).toContain("/BaseFont /Helvetica-Oblique");
+  expect(text).toMatch(/\/HeOb 11 Tf[\s\S]{0,80}\(In stock\)/u);
 });
 
 /** Three pages, labelled i to iii, with a named place on each of the last two; the file opens on its second. */
