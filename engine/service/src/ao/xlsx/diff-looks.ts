@@ -136,13 +136,15 @@ function wordsAsProps(
     if (y !== null) why.push(y);
   }
   const turned = (list: readonly string[], on: boolean): void => {
-    // An indent the line states no more is taken off as it stands: no cell is needed to copy its absence from.
+    // An indent or a border the line states no more is taken off as it stands: no cell is needed to copy its
+    // absence from.
     if (!on && list.some((w) => kindOf(w) === "indent")) props.indent = 0;
+    if (!on && list.some((w) => kindOf(w) === "border")) props.border = false;
     const unset = list.filter(
       (w) =>
         SHOWN_ONLY.test(w) &&
         !made.includes(w) &&
-        (on ? !shown.every(r.sheet, r.range, w) : kindOf(w) !== "indent"),
+        (on ? !shown.every(r.sheet, r.range, w) : !["indent", "border"].includes(kindOf(w))),
     );
     if (unset.length > 0) why.push(shown.why(r.sheet, r.range, unset, r.words, on));
     for (const w of list.filter((x) => !SHOWN_ONLY.test(x))) {

@@ -164,6 +164,12 @@ export class StyleWriter {
     return this.index(this.borders, el("border", {}, [...sides, el("diagonal")]));
   }
 
+  /** No line on any edge, as the workbook's first border is by Excel's convention; one is appended where it is not. */
+  private noBorder(): number {
+    const sides = ["left", "right", "top", "bottom", "diagonal"].map((side) => el(side));
+    return this.index(this.borders, el("border", {}, sides));
+  }
+
   private aligned(x: El, props: FormatProps): El {
     if (props.align === undefined && props.wrap === undefined && props.indent === undefined) return x;
     let a = x.kids.find((k) => k.name === "alignment") ?? el("alignment");
@@ -193,7 +199,8 @@ export class StyleWriter {
     if (FONT_PROPS.some((k) => props[k] !== undefined))
       set("fontId", "applyFont", this.fontWith(Number(x.attrs.get("fontId") ?? "0"), props));
     if (props.fill !== undefined) set("fillId", "applyFill", this.fillWith(props.fill));
-    if (props.border !== undefined) set("borderId", "applyBorder", this.thinBorder());
+    if (props.border !== undefined)
+      set("borderId", "applyBorder", props.border ? this.thinBorder() : this.noBorder());
     x = this.aligned(x, props);
     return this.index(this.xfs, x) as XfIndex;
   }

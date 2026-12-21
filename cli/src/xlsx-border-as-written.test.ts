@@ -56,3 +56,31 @@ it("draws a thin automatic line on each edge of a new workbook's cells, and says
   expect(borderOf(file, "A1").border).toBe(PLAIN);
   expect(readFileSync(format, "utf8")).toMatch(/^A3:B3: bold · border$/mu);
 });
+
+it("takes a border off cells whose line states it no more, and leaves the rest of their look", async () => {
+  const file = join(dirname(written("seed.txt", new Uint8Array())), "Scree bins.xlsx");
+  expect((await runAo(["new", file], NO_RENDERER)).exit).toBe(0);
+  const folder = `${file}.ao`;
+  writeFileSync(join(folder, "sheets/Sheet1.md"), "A1: Part\nB1: Count\nC1: Cost\nA2: Hinges\nB2: 12\nC2: 4.5\n");
+  const format = join(folder, "format.md");
+  const lines = "A1:C1: bold · border\nC2: number 0.00 · border\n";
+  writeFileSync(format, `${readFileSync(format, "utf8").trimEnd()}\n${lines}`);
+  expect((await runAo(["save", file], NO_RENDERER)).text).not.toMatch(/Not written/u);
+  expect([borderOf(file, "C1"), borderOf(file, "C2")].map((b) => b.border)).toEqual([THIN, THIN]);
+
+  // The header's line comes to name two cells, the third is called plain, and the cost's line drops the word.
+  const now = readFileSync(format, "utf8")
+    .replace(/^A1:C1: bold · border$/mu, "A1:B1: bold · border\nC1: plain")
+    .replace(/^C2: number 0\.00 · border$/mu, "C2: number 0.00");
+  writeFileSync(format, now);
+  const saved = await runAo(["save", file], NO_RENDERER);
+
+  expect(saved.text).not.toMatch(/Not written/u);
+  expect([borderOf(file, "A1"), borderOf(file, "B1")].map((b) => b.border)).toEqual([THIN, THIN]);
+  expect([borderOf(file, "C1"), borderOf(file, "C2")].map((b) => b.border)).toEqual([PLAIN, PLAIN]);
+  const laid = readFileSync(format, "utf8");
+  expect(laid).toMatch(/^A1:B1: bold · border$/mu);
+  expect(laid).toMatch(/^C2: number 0\.00$/mu);
+  expect(laid).not.toMatch(/^C1: /mu);
+});
+
