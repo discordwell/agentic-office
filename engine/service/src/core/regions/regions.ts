@@ -4,7 +4,8 @@
 import type { CellAt, RangeAt } from "@agentic-office/types";
 import { formatA1 } from "@agentic-office/types";
 import type { ColumnProfile, Region, RegionId, SheetModel, WorkbookModel } from "../sml/model.ts";
-import { DETECTION, typedAlike, type RegionShape, type Scope } from "./detect.ts";
+import { DETECTION, type RegionShape, type Scope } from "./detect.ts";
+import { typedAlike } from "./label-rows.ts";
 import { formShapes } from "./forms.ts";
 import { isFilled, textOf } from "./grid.ts";
 import { gridOf } from "./grid-rows.ts";
@@ -150,7 +151,7 @@ function regionOf(sheet: SheetModel, model: WorkbookModel, s: RegionShape, scope
   const rows = s.data.last - s.data.first + 1;
   const dataRows: number[] = [];
   for (let r = s.data.first; r <= s.data.last; r++) dataRows.push(r);
-  const alike = s.source === "excel_table" || typedAlike(scope, dataRows, s.left, s.right);
+  const alike = s.source === "excel_table" || typedAlike(scope, s.header, dataRows, s);
   return {
     id: (s.table?.name ?? formatA1(range, sheet.name)) as RegionId,
     sheet: sheet.key,

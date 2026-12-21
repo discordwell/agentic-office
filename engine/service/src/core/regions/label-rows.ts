@@ -2,10 +2,11 @@
 // "Dated: | 3 May": the label ends in a colon, or it is bold beside a plain text as the label of the row next to it is,
 // or what it labels is a year or a date among other values. Such a row heads no column. A row of headings whose cells
 // are bold or filled, as the cells under them are not, is a table's header whether or not it heads numbers, as a form's
-// empty table heads none yet.
+// empty table heads none yet. The rows under a header are its table's where their columns are typed alike, or most of
+// them are: a list may hold a column of house names and numbers.
 import type { CellModel } from "../sml/model.ts";
-import { DETECTION, rowsAfter, type Scope } from "./detect.ts";
-import { isHeading, textOf } from "./grid.ts";
+import { DETECTION, numbersBelow, rowsAfter, typingOf, type Cols, type Scope, type Span } from "./detect.ts";
+import { isHeading, isTextHeading, textOf } from "./grid.ts";
 import { allHeadings, typingKind } from "./grid-rows.ts";
 
 const colon = (c: CellModel | undefined): boolean => textOf(c)?.endsWith(":") === true;
@@ -49,18 +50,63 @@ export function labelRow(s: Scope, row: number): boolean {
   return yearLabel(s, row) || (boldLabel(s, row) && (boldLabel(s, row - 1) || boldLabel(s, row + 1)));
 }
 
+/** The rows a list has in a row before one more like them heads nothing. */
+const LIST_ROWS = 3;
+
+/** Whether the row is one more of a list: each of the rows right above it fills its columns, three or more, in its look. */
+export function listRow(s: Scope, row: number): boolean {
+  const line = (r: number): string => s.cells(r).map((c) => `${c.at.col} ${apart(s, c)}`).join(" | ");
+  const here = line(row);
+  if (s.cells(row).length < 3) return false;
+  return Array.from({ length: LIST_ROWS }, (_, k) => row - 1 - k).every((r) => line(r) === here);
+}
+
+/** What sets a cell apart: bold, and its fill. */
+function apart(s: Scope, c: CellModel): string {
+  const style = s.grid.styles.classOf(c.xf);
+  return `${style?.font.bold === true ? "bold" : ""} ${style?.fill ?? ""}`.trim();
+}
+
 /** The row's `cells` are headings, each bold or filled, and those of the row right under it look otherwise. */
 export function setApart(s: Scope, row: number, cells: readonly CellModel[]): boolean {
   if (!allHeadings(s.grid, cells, 2)) return false;
-  const look = (c: CellModel): string => {
-    const style = s.grid.styles.classOf(c.xf);
-    return `${style?.font.bold === true ? "bold" : ""} ${style?.fill ?? ""}`.trim();
-  };
-  const under = new Map(s.cells(row + 1).map((c) => [c.at.col, look(c)] as const));
+  const under = new Map(s.cells(row + 1).map((c) => [c.at.col, apart(s, c)] as const));
   const values = cells.slice(1).filter((c) => under.has(c.at.col));
   return (
-    cells.every((c) => look(c) !== "") &&
+    cells.every((c) => apart(s, c) !== "") &&
     values.length > 0 &&
-    values.every((c) => under.get(c.at.col) !== look(c))
+    values.every((c) => under.get(c.at.col) !== apart(s, c))
   );
+}
+
+/** A header row set apart by its look over a row with none: that row is the table's first. */
+const overPlain = (s: Scope, row: number): boolean =>
+  setApart(s, row, s.cells(row)) && s.cells(row + 1).every((c) => apart(s, c) === "");
+
+/** The header rows from `row`: it, then each next row of headings that heads numbers, but none under one set apart. */
+export function headerRows(s: Scope, row: number): Span {
+  let last = row;
+  const left = Math.min(...s.cells(row).map((c) => c.at.col));
+  while (last - row + 1 < DETECTION.headerRows && !overPlain(s, last)) {
+    const next = last + 1;
+    const here = s.cells(next);
+    const first = here[0];
+    if (first === undefined || !here.every((c) => isTextHeading(c, s.grid.styles))) break;
+    if (here.length === 1 && first.at.col <= left) break;
+    if (!numbersBelow(s, new Set(here.map((c) => c.at.col)), next)) break;
+    last = next;
+  }
+  return { first: row, last };
+}
+
+/**
+ * The rows' columns are each typed alike, or at least two of three are: three or more under any header, as a form of
+ * labels beside values has as many columns of either, and two under a header row set apart by its look.
+ */
+export function typedAlike(s: Scope, header: Span | null, rows: readonly number[], cols: Cols): boolean {
+  const { alike, mixed } = typingOf(s, rows, cols.left, cols.right);
+  if (mixed === 0) return true;
+  const within = (header === null ? [] : s.cells(header.last)).filter((c) => c.at.col >= cols.left && c.at.col <= cols.right);
+  const least = header !== null && setApart(s, header.last, within) ? 2 : 3;
+  return alike >= Math.max(least, 2 * mixed);
 }

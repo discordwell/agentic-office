@@ -3,7 +3,6 @@
 // that head numbers join it, as two-row headers do. Its columns are the header's, merges widened, and the data's
 // beside them. The thresholds are inferred.
 import type { CellModel, TableModel } from "../sml/model.ts";
-import { isTextHeading } from "./grid.ts";
 import { allHeadings, typingKind, type Grid } from "./grid-rows.ts";
 
 /** Inferred thresholds. */
@@ -75,7 +74,8 @@ export function rowsAfter(s: Scope, row: number, n: number): number[] {
   return out;
 }
 
-function numbersBelow(s: Scope, cols: ReadonlySet<number>, after: number): boolean {
+/** Whether one of the next rows holds a number, a date or a truth value in one of the columns. */
+export function numbersBelow(s: Scope, cols: ReadonlySet<number>, after: number): boolean {
   return rowsAfter(s, after, DETECTION.lookahead).some((r) =>
     s.cells(r).some((c) => cols.has(c.at.col) && NUMERIC.has(typingKind(c, s.grid.styles))),
   );
@@ -99,22 +99,6 @@ export function headsTable(s: Scope, row: number): boolean {
 /** A row of headings after an empty row, or after a total, that heads numbers: the next table's header. */
 export function headsNewTable(s: Scope, row: number, here: readonly CellModel[]): boolean {
   return allHeadings(s.grid, here, 2) && numbersBelow(s, new Set(here.map((c) => c.at.col)), row);
-}
-
-/** The header rows from `row`: it, then each next row of headings that heads numbers. */
-export function headerRows(s: Scope, row: number): Span {
-  let last = row;
-  const left = Math.min(...s.cells(row).map((c) => c.at.col));
-  while (last - row + 1 < DETECTION.headerRows) {
-    const next = last + 1;
-    const here = s.cells(next);
-    const first = here[0];
-    if (first === undefined || !here.every((c) => isTextHeading(c, s.grid.styles))) break;
-    if (here.length === 1 && first.at.col <= left) break;
-    if (!numbersBelow(s, new Set(here.map((c) => c.at.col)), next)) break;
-    last = next;
-  }
-  return { first: row, last };
 }
 
 function headerColumns(s: Scope, header: Span): Set<number> {
@@ -193,13 +177,14 @@ export function firstColumns(s: Scope, header: Span, runs: readonly Cols[]): Col
   return widened(s, all, rowsAfter(s, header.last, DETECTION.dataLookahead));
 }
 
-/** Each column's cells over the rows hold one kind in DETECTION.typedShare of them; marks and errors left out. */
-export function typedAlike(
-  s: Scope,
-  rows: readonly number[],
-  left: number,
-  right: number,
-): boolean {
+/** How many of the columns with two values or more over the rows hold one kind, and how many do not. */
+export interface Typing {
+  readonly alike: number;
+  readonly mixed: number;
+}
+
+/** A column holds one kind when DETECTION.typedShare of its cells over the rows do, marks and errors left out. */
+export function typingOf(s: Scope, rows: readonly number[], left: number, right: number): Typing {
   const kinds = new Map<number, Map<string, number>>();
   for (const r of rows)
     for (const c of s.cells(r)) {
@@ -210,9 +195,13 @@ export function typedAlike(
       m.set(k, (m.get(k) ?? 0) + 1);
       kinds.set(c.at.col, m);
     }
+  let mixed = 0;
+  let columns = 0;
   for (const m of kinds.values()) {
     const all = [...m.values()].reduce((a, b) => a + b, 0);
-    if (all >= 2 && Math.max(...m.values()) < DETECTION.typedShare * all) return false;
+    if (all < 2) continue;
+    columns++;
+    if (Math.max(...m.values()) < DETECTION.typedShare * all) mixed++;
   }
-  return true;
+  return { alike: columns - mixed, mixed };
 }

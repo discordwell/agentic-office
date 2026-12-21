@@ -2,27 +2,25 @@
 // single empty rows and section rows, and end at two empty rows or at the next table's header; the notes at its foot
 // are left out; and its total rows are its last block of rows when that block starts with a row a label names a total,
 // whose formulas aggregate the column above, or that alone among the rows with values is bold. A header whose rows
-// below are not typed alike is no header, and the scan moves on.
+// below are not typed alike, but for a column in three, is no header, and the scan moves on.
 import type { CellModel, TableModel } from "../sml/model.ts";
 import { textOf } from "./grid.ts";
 import { labelOnly, typingKind, type Grid } from "./grid-rows.ts";
 import {
   DETECTION,
   firstColumns,
-  headerRows,
   headerRuns,
   headsNewTable,
   headsTable,
   joined,
   tableShape,
-  typedAlike,
   widened,
   type Cols,
   type RegionShape,
   type Scope,
   type Span,
 } from "./detect.ts";
-import { labelRow, setApart } from "./label-rows.ts";
+import { headerRows, labelRow, listRow, setApart, typedAlike } from "./label-rows.ts";
 
 // A label that names a total or a summary row. "All TSPs" sums the carriers above it; "All other immigrants" is one
 // more category, so it is no total.
@@ -88,9 +86,9 @@ function nextTable(s: Scope, r: number, here: readonly CellModel[], cols: Cols, 
 
 /**
  * Past an empty row, rows as narrow as an outputs block under a table, at most half its widest row, are not its own,
- * nor are rows that hold typed values only in columns no row of it fills, `filled` being those they do.
+ * nor are rows whose typed values are mostly of a kind no row of it has in their columns, `kinds` being those it has.
  */
-function notItsOwn(s: Scope, r: number, cols: Cols, widest: number, filled: ReadonlySet<number>): boolean {
+function notItsOwn(s: Scope, r: number, cols: Cols, widest: number, kinds: ReadonlyMap<number, ReadonlySet<string>>): boolean {
   let row = r;
   for (let k = 0; k <= DETECTION.titleRows && labelOnly(within(s.cells(row), cols)); k++) {
     const next = s.rows.find((x) => x > row);
@@ -98,8 +96,11 @@ function notItsOwn(s: Scope, r: number, cols: Cols, widest: number, filled: Read
     row = next;
   }
   const [, ...values] = within(s.cells(row), cols);
-  const elsewhere = values.length > 0 && values.every((c) => c.formula === null && !filled.has(c.at.col));
-  return (values.length + 1) * 2 <= widest || elsewhere;
+  const strange = values.filter((c) => {
+    const k = typingKind(c, s.grid.styles);
+    return c.formula === null && k !== "missing" && k !== "error" && kinds.get(c.at.col)?.has(k) !== true;
+  });
+  return (values.length + 1) * 2 <= widest || strange.length * 2 > values.length;
 }
 
 /** The rows under the header that belong to it: they end at two empty rows; past an empty row, at the next table's
@@ -110,7 +111,7 @@ function dataRun(s: Scope, header: Span, cols: Cols): number[] {
   const rows: number[] = [];
   let prev = header.last;
   let widest = 0;
-  const filled = new Set<number>();
+  const kinds = new Map<number, Set<string>>();
   for (const r of s.rows) {
     if (r <= header.last) continue;
     const here = within(s.cells(r), cols);
@@ -121,9 +122,10 @@ function dataRun(s: Scope, header: Span, cols: Cols): number[] {
     // Past a total and an empty row, only a section heading carries the table on ("Retained surplus").
     if (afterTotal && gap > 0 && !labelOnly(here)) break;
     if ((gap > 0 || afterTotal || labelOnly(here)) && nextTable(s, r, here, cols, widest)) break;
-    if (gap > 0 && rows.length > 0 && notItsOwn(s, r, cols, widest, filled)) break;
+    if (gap > 0 && rows.length > 0 && notItsOwn(s, r, cols, widest, kinds)) break;
     rows.push(r);
-    for (const c of here) filled.add(c.at.col);
+    for (const c of here)
+      kinds.set(c.at.col, (kinds.get(c.at.col) ?? new Set()).add(typingKind(c, s.grid.styles)));
     widest = Math.max(widest, here.length);
     prev = r;
   }
@@ -213,7 +215,7 @@ function regionAt(s: Scope, row: number): RegionShape | null {
   const cols = widened(s, joined(s, runs, first), first);
   if (cols.right - cols.left < 1) return null;
   const rows = trimNotes(s, dataRun(s, header, cols), cols);
-  if (rows.length === 0 || !typedAlike(s, rows, cols.left, cols.right)) return null;
+  if (rows.length === 0 || !typedAlike(s, header, rows, cols)) return null;
   const used = filledSpan(s, header, rows, cols);
   const t = totalStart(s, rows, cols);
   const data = t < 0 ? rows : rows.slice(0, t);
@@ -257,7 +259,8 @@ export function regionShapes(g: Grid, tables: readonly TableModel[]): RegionShap
   let k = 0;
   while (k < scope.rows.length) {
     const row = scope.rows[k] ?? 0;
-    const region = headsTable(scope, row) && !labelRow(scope, row) ? regionAt(scope, row) : null;
+    const heads = headsTable(scope, row) && !labelRow(scope, row) && !listRow(scope, row);
+    const region = heads ? regionAt(scope, row) : null;
     if (region === null) {
       k++;
       continue;
