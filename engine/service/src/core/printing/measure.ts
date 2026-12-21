@@ -9,7 +9,7 @@ export const DIGIT_PX = 8;
  * rows print taller and can take a page more down.
  */
 export const NARROW_DIGIT_PX = 7;
-export const PT_PER_PX = 0.75;
+const PT_PER_PX = 0.75;
 /** Room Excel leaves around a cell's text, in points (fitted to the scales Excel prints at). */
 const TEXT_PAD = 2;
 

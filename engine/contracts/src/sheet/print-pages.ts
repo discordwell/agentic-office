@@ -20,15 +20,14 @@ export interface PrintPages {
   readonly mac?: { readonly tall: number; readonly scale: number };
   /** The columns of each page across, "A:D". */
   readonly columns: readonly string[];
-  /** At a scale below FAINT, the columns that take half the width: "E and F are 56 and 108 wide", "B is 200 wide". */
+  /** At a scale below FAINT, the columns that take half the width: "E and F are 56 and 108 wide". */
   readonly widest: string | null;
   /** Text that runs past the last value and sets the width: "A23's text runs to column V". */
   readonly spill: string | null;
   /**
    * That text as lines that keep within the sheet's other columns, where they fit in empty rows below it, with how the
    * sheet then prints: "written as lines of at most 46 characters, one a cell in A8 to A12, it keeps within columns A
-   * to D, so the sheet prints one page across at about 100%". Where such texts stand in many rows, or columns are very
-   * wide, the widths and the `wrap` that print it larger. Absent where neither is given.
+   * to D, so the sheet prints one page across at about 100%"; absent where none is given.
    */
   readonly split?: string;
   /**
@@ -96,13 +95,9 @@ export function printPagesText(p: PrintPages): string {
   return [
     `prints about ${wide} wide and ${p.tall} tall at about ${p.scale}% on ${p.paper}${mac}${cols}`,
     ...leftText(p),
-    ...(p.widest === null
-      ? []
-      : [`${p.widest.includes(" and ") ? "columns" : "column"} ${p.widest}`]),
+    ...(p.widest === null ? [] : [`columns ${p.widest}`]),
     ...(p.spill === null
-      ? p.split === undefined
-        ? []
-        : [p.split]
+      ? []
       : [`${p.spill} and sets the printed width${p.split === undefined ? "" : `: ${p.split}`}`]),
     ...p.charts,
     ...(p.lastRows === null
