@@ -152,6 +152,9 @@ const shownOn = (e: Entry): readonly string[] => {
 /**
  * A table's look as operations on its cells' paragraphs: each row kept with the next as the keep words the line shows
  * now ask, where the base line's (`was`) kept it otherwise, so a keep word taken off takes its keep off; cells spaced.
+ * `headed`: a direct save makes the first row a header row, which keeps with the row under it as a new table's does
+ * (core/revisions/write/table-insertion.ts), so it ends no page alone; a tracked one marks the row alone, not each of
+ * its cells too.
  */
 function tableOps(
   view: BaseView,
@@ -159,6 +162,7 @@ function tableOps(
   look: LineLook | null,
   was: readonly string[],
   now: readonly string[],
+  headed: boolean,
 ): DocOp[] {
   const rows = rowsOfTable(view.base, table);
   const n = rows.length;
@@ -171,10 +175,12 @@ function tableOps(
   const off = view.keptNow?.has(table) !== true;
   // A keep taken off takes off the paragraphs' own keeps only: a heading whose style keeps with next keeps so, and no
   // w:val 0 is left behind.
-  const rowKeep = (k: number): { keepWithNext?: true | null } =>
-    keeps(now, k) === keeps(was, k) || (!keeps(now, k) && !off)
+  const rowKeep = (k: number): { keepWithNext?: true | null } => {
+    if (headed && k === 0 && n > 1) return { keepWithNext: true };
+    return keeps(now, k) === keeps(was, k) || (!keeps(now, k) && !off)
       ? {}
       : { keepWithNext: keeps(now, k) ? true : null };
+  };
   // A cell's paragraphs, not a table its cell holds.
   return rows.flatMap((r, k) =>
     r.cells.flat().flatMap((a) => {
@@ -348,7 +354,8 @@ export function lookChange(
           },
         ]
       : [];
-  const ops: DocOp[] = [...styled, ...tableOps(view, b.anchor, fresh, was, now)];
+  const headed = header === true && view.tracked !== true;
+  const ops: DocOp[] = [...styled, ...tableOps(view, b.anchor, fresh, was, now, headed)];
   const cells = view.tracked === true ? "last" : "first";
   return ops.length === 0 ? null : { c: "format", anchor: b.anchor, at: e.line.at, ops, cells };
 }

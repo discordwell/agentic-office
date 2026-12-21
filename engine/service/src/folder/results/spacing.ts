@@ -207,11 +207,16 @@ export function tableLookWords(
   const sample = ops.find((op) => op.keepWithNext !== true) ?? ops[0];
   const { keepWithNext: _kept, ...cells } = sample ?? { op: "set_paragraph", anchor: c.anchor };
   // Keeps on one row's cells alone are the row before the last kept with the last (diff/table-keep.ts, looks.ts).
-  const kept = ops.flatMap((op) => (op.keepWithNext === true ? [op.anchor] : []));
-  const one = [...base.blocks.values()].some(
-    ({ block: b }) =>
-      b.kind === "row" && b.table === c.anchor && kept.every((a) => b.cells.flat().includes(a)),
+  const rows = [...base.blocks.values()].flatMap(({ block: b }) =>
+    b.kind === "row" && b.table === c.anchor ? [b.cells.flat()] : [],
   );
+  const keeps = ops.flatMap((op) => (op.keepWithNext === true ? [op.anchor] : []));
+  const headed = own.some((op) => op.headerRow === true) ? (rows[0] ?? []) : [];
+  // A header row's own keep is told with the row, but where the rows under it keep too.
+  const under = keeps.filter((a) => !headed.includes(a));
+  const one = rows.some((r) => under.every((a) => r.includes(a)));
+  const kept = under.length === 0 ? [] : keeps;
+  const headKept = kept.length === 0 && keeps.length > 0;
   // A keep word the line took off: its rows' keeps off (looks.ts tableOps), a heading's own keep too.
   const off = new Set(
     ops.flatMap((op) =>
@@ -224,6 +229,7 @@ export function tableLookWords(
   );
   const said = [
     ...own.map((op) => `${tableWords(op)}${tablePendingWords(op, receipts)}`),
+    headKept ? "its header row kept with the row under it" : null,
     kept.length === 0
       ? null
       : one

@@ -8,6 +8,7 @@ import { plural } from "@agentic-office/contracts/view";
 import { readJson, writeAtomic } from "@agentic-office/host/state";
 import { keptWhole } from "@agentic-office/service/core";
 import { inFolderOrder, NOTE_WORDS, PAPERS } from "@agentic-office/service/folder";
+import { loneHeads } from "./lone-head.ts";
 
 export interface PageText {
   readonly page: number;
@@ -108,6 +109,10 @@ export interface BodyLine {
   readonly anchor: string;
   readonly words: string;
   readonly row?: RowOf;
+  /** A row whose every cell of words is bold or filled, as a header row's are. */
+  readonly head?: true;
+  /** Kept with the next, by its own [ ] or its style's line in styles.md. */
+  readonly keeps?: true;
   /** A ⟦table⟧ line: whether its words keep the table whole on one page. */
   readonly table?: { readonly whole: boolean };
   /** A # heading line. */
@@ -161,6 +166,7 @@ const SPACING = /^[\d.]+ pt (?:before|after)$/u;
 
 interface StyleRow {
   readonly breaks: boolean;
+  readonly keeps: boolean;
   /** The line by its key, its style's name and spacing: `the "no marker" line of styles.md (Normal · 6 pt after)`. */
   readonly said: string;
   readonly spaced: boolean;
@@ -179,6 +185,7 @@ function styleRows(text: string): Map<string, StyleRow> {
     const words = [...(key.startsWith("[") ? [] : [items[0] ?? ""]), ...spacing].join(" · ");
     out.set(key, {
       breaks: items.includes("page break before"),
+      keeps: items.includes("keep with next"),
       said: `the "${key}" line of styles.md (${words})`,
       spaced: spacing.length > 0,
     });
@@ -200,6 +207,13 @@ function tableOf(anchor: string, raw: string): RowOf | null {
     repeats: head.includes(" · header row · "),
     layout: head.endsWith(" · Normal Table⟧") || words.includes("no header row"),
   };
+}
+
+/** A row's words, whose every cell that has some is bold or filled. */
+function isHead(row: string): boolean {
+  const cells = row.split(/(?<!\\)\|/u).map((c) => c.trim());
+  const some = cells.filter((c) => c !== "");
+  return some.length > 0 && some.every((c) => /^(?:\[[^\]]*\] )?\*\*.*\*\*$|^\[[^\]]*\bshaded /u.test(c));
 }
 
 /** The texts of the folder's body files, in order; none when the file has no folder. */
@@ -245,7 +259,9 @@ export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
       if (!goesOn) table = tableOf(anchor, raw) ?? (rest.startsWith("|") ? table : null);
       const row =
         table !== null && table.table !== anchor && (goesOn || rest.startsWith("|")) ? table : null;
-      const words = norm(rest.replace(/\]\{[^}]*\}/gu, ""));
+      // A cell's own [ ] is no words of its row.
+      const plain = row === null ? rest : rest.replace(/(?<=\| )\[[^\]]*\] /gu, "");
+      const words = norm(plain.replace(/\]\{[^}]*\}/gu, ""));
       const heading = !goesOn && /^#{1,9} /u.test(rest) ? { heading: true as const } : {};
       const item = !goesOn && /^ *- /u.test(rest) ? { item: true as const } : {};
       const breaks = BREAK.test(rest) ? { breaks: true as const } : {};
@@ -257,7 +273,7 @@ export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
       const line: BodyLine = {
         anchor,
         words,
-        ...(row === null ? {} : { row }),
+        ...(row === null ? {} : { row, ...(isHead(rest) ? { head: true as const } : {}) }),
         ...own,
         ...heading,
         ...item,
@@ -277,7 +293,7 @@ function styleFacts(
   rows: ReadonlyMap<string, StyleRow>,
   look: readonly string[],
   rest: string,
-): Pick<BodyLine, "pageBreak" | "spacing"> {
+): Pick<BodyLine, "pageBreak" | "spacing" | "keeps"> {
   const marker = /^(#{1,9}) /u.exec(rest)?.[1] ?? (/^ *- /u.test(rest) ? "-" : "no marker");
   const style = rows.get(`[${look[0] ?? ""}]`) ?? rows.get(marker);
   const own = look.filter((w) => SPACING.test(w));
@@ -291,6 +307,7 @@ function styleFacts(
     ...(look.includes("page break before") || style?.breaks === true
       ? { pageBreak: true as const }
       : {}),
+    ...(look.includes("keep with next") || style?.keeps === true ? { keeps: true as const } : {}),
     ...(spacing === undefined ? {} : { spacing }),
   };
 }
@@ -351,21 +368,42 @@ export function changedPages(
   return texts.map((t, i) => before !== null && before[i] !== t);
 }
 
+/** A page's opening and closing line are found by this many words of theirs at most. */
+const PROBE = 5;
+
 /**
- * The folder line from `from` on whose words hold `probe`'s first or last words, as whole words: a page that opens
- * with the one-letter heading "A" is not found inside "back" on the line before it. -1 for none.
+ * The folder line from `from` on whose words hold `key`, as whole words: a page that opens with the one-letter heading
+ * "A" is not found inside "back" on the line before it. -1 for none.
  */
-function lineOf(
+function lineWith(
   lines: readonly { readonly words: string }[],
-  probe: string,
+  key: readonly string[],
   from: number,
-  end: boolean,
 ): number {
-  const words = norm(probe).split(" ");
-  const key = (end ? words.slice(-5) : words.slice(0, 5)).join(" ");
-  if (key === "") return -1;
-  const at = lines.findIndex((l, i) => i >= from && ` ${l.words} `.includes(` ${key} `));
-  return at;
+  const words = ` ${key.join(" ")} `;
+  return words.trim() === ""
+    ? -1
+    : lines.findIndex((l, i) => i >= from && ` ${l.words} `.includes(words));
+}
+
+/**
+ * The folder line from `from` on that a page's drawn lines `ls` end on. A last line of a word or two, as a row's last
+ * cell is, is looked for with the words drawn before it first: alone, they may stand in a line further up.
+ */
+function closingLine(
+  lines: readonly { readonly words: string }[],
+  ls: readonly string[],
+  from: number,
+): number {
+  const wordsOf = (some: readonly string[]): string[] =>
+    norm(some.join(" ")).split(" ").slice(-PROBE);
+  const own = wordsOf(ls.slice(-1));
+  const tail = wordsOf(ls.slice(-PROBE));
+  for (let k = tail.length; k > own.length; k--) {
+    const at = lineWith(lines, tail.slice(-k), from);
+    if (at >= 0) return at;
+  }
+  return lineWith(lines, own, from);
 }
 
 /** The folder lines a page's words open and close with, by index; null when its first words are not found. */
@@ -381,9 +419,9 @@ export function pageSpans(
 ): (PageSpan | null)[] {
   let from = 0;
   return body.map((ls) => {
-    const first = lineOf(lines, ls[0] ?? "", from, false);
+    const first = lineWith(lines, norm(ls[0] ?? "").split(" ").slice(0, PROBE), from);
     if (first < 0) return null;
-    const last = lineOf(lines, ls.at(-1) ?? "", first, true);
+    const last = closingLine(lines, ls, first);
     from = last < 0 ? first : last;
     return { first, last: last < 0 ? first : last };
   });
@@ -426,15 +464,17 @@ const NAMED = 5;
 /**
  * Each table whose rows run from one drawn page onto the next where its first row does not repeat, with the moves its
  * line takes, so a model that sees the break can fix it; a table that lays out lines has no header row to repeat.
- * `pages`: each span's page number.
+ * `pages`: each span's page number; `told`: the spans another note names the break before.
  */
 export function headlessBreaks(
   pages: readonly number[],
   spans: readonly (PageSpan | null)[],
   lines: readonly BodyLine[],
+  told: ReadonlySet<number> = new Set(),
 ): string[] {
   const out: string[] = [];
   spans.forEach((s, i) => {
+    if (told.has(i)) return;
     const prev = spans[i - 1];
     const page = pages[i] ?? 0;
     if (s === null || prev === null || prev === undefined || pages[i - 1] !== page - 1) return;
@@ -632,14 +672,17 @@ const KEEP_LAST = "[last rows kept] on its ⟦table⟧ line keeps its last two r
 /**
  * Each page a table runs onto with one row of it alone, under the rows that repeat there: the row the page before ends
  * on is the table's last but one, and the page does not open past the last. A last row with no words is found on no
- * page, so the page before ends on the row above it wherever it is drawn. `pages`: each span's page number.
+ * page, so the page before ends on the row above it wherever it is drawn. `pages`: each span's page number; `told`:
+ * the spans another note names the break before.
  */
 export function loneRows(
   pages: readonly number[],
   spans: readonly (PageSpan | null)[],
   lines: readonly BodyLine[],
+  told: ReadonlySet<number> = new Set(),
 ): string[] {
   return spans.flatMap((s, i) => {
+    if (told.has(i)) return [];
     const prev = spans[i - 1];
     const page = pages[i] ?? 0;
     if (prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
@@ -712,9 +755,12 @@ export function wordPages(
 ): WordPages {
   const lines = folderLines(folder);
   const spans = pageSpans(body, lines);
+  const heads = loneHeads(pages, spans, lines);
+  const told = new Set(heads.map((h) => h.next));
   const tables = [
-    ...headlessBreaks(pages, spans, lines),
-    ...loneRows(pages, spans, lines),
+    ...heads.map((h) => h.said),
+    ...headlessBreaks(pages, spans, lines, told),
+    ...loneRows(pages, spans, lines, told),
     ...wholeGaps(pages, spans, lines, feet),
     ...strandedNotes(pages, spans, lines),
   ];
