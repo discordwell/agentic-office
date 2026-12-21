@@ -12,6 +12,7 @@ import {
   sizeOf,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
+import type { DeckNumbers } from "@agentic-office/types";
 import { change, q, sameInch, type Change, type Problem } from "./change.ts";
 
 /** A line of deck.md a save reads: the slide size, the three properties, the footer and the slide numbers. */
@@ -147,10 +148,15 @@ export function footerSet(base: string, now: string | undefined): string | null 
   return is === undefined || is === "" || is === was ? null : footerSaid(is);
 }
 
+/** What deck.md's `slide numbers:` line asks in this save; null where it is as it was, or none of its forms. */
+export function numbersSet(base: string, now: string | undefined): DeckNumbers | null {
+  const [was, is] = [readProps(base).get(NUMBERS_KEY) ?? "", readProps(now ?? "").get(NUMBERS_KEY)];
+  return is === undefined || is === was ? null : numbersAsked(is, was);
+}
+
 /** The footer and the slide number deck.md's lines put on the slides in this save, by a slide's line of each. */
 export function footSet(base: string, now: string | undefined): ReadonlySet<string> {
-  const [was, is] = [readProps(base).get(NUMBERS_KEY) ?? "", readProps(now ?? "").get(NUMBERS_KEY)];
-  const numbers = is === undefined || is === was ? null : numbersAsked(is, was);
+  const numbers = numbersSet(base, now);
   return new Set([
     ...(footerSet(base, now) === null ? [] : ["footer"]),
     ...(numbers === null || numbers === "off" ? [] : ["slide number"]),

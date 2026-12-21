@@ -4,11 +4,11 @@
 // one, which new pieces may take the place of, holds nothing to lose). Such a save wrote one part of an edit and not
 // another (a deletion beside a refused line that was to hold its words): its receipt names each, never that no fault
 // is left. A footer's line whose words deck.md's `footer:` changed in the save is no such line: the file laid out anew
-// gives it the new words.
+// gives it the new words. Nor is a slide number's that deck.md's `slide numbers: off` takes away.
 import { matchText } from "@agentic-office/contracts/marks";
 import { allPieces, parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { q } from "./change.ts";
-import { footerWords } from "./diff-props.ts";
+import { footerWords, numbersSet } from "./diff-props.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 
 interface Words {
@@ -46,10 +46,18 @@ const plain = (text: string): string => matchText(text).trim();
 const docsOf = (b: DeckBase): Map<string, SlideDoc> =>
   new Map(b.slides.map((s) => [s.anchor, parseSlide(b.files[s.file] ?? "", knownOf(b), b.layouts)]));
 
-/** Whether the line is a footer that stands in the file after the save, showing the words deck.md's `footer:` gives. */
-function setByDeck(p: PieceNode, after: SlideDoc | undefined, words: string): boolean {
+/** What deck.md's lines of the deck's foot leave: the footer's words, and whether the save turned the numbers off. */
+interface FootLeft {
+  readonly footer: string;
+  readonly off: boolean;
+}
+
+/** Whether the line is a footer that stands in the file with the words deck.md gives, or a number deck.md took away. */
+function setByDeck(p: PieceNode, after: SlideDoc | undefined, foot: FootLeft): boolean {
+  if (p.anchor === null) return false;
+  if (nameOf(p.label) === "slide number") return foot.off;
   const now = after?.pieces.find((x) => x.anchor === p.anchor);
-  return p.anchor !== null && nameOf(p.label) === "footer" && plain(now?.text ?? "") === plain(words);
+  return nameOf(p.label) === "footer" && plain(now?.text ?? "") === plain(foot.footer);
 }
 
 /** A receipt line for each thing `before` held, `mine` (the agent's files) holds, and `after` does not hold. */
@@ -62,7 +70,10 @@ export function lostIn(
   const texts = (docs: Map<string, SlideDoc>): Set<string> =>
     new Set([...docs.values()].flatMap((d) => wordsOf(d).map((w) => plain(w.text))));
   const [was, is] = [texts(had), texts(has)];
-  const footer = footerWords(after.files["deck.md"] ?? "", undefined);
+  const foot: FootLeft = {
+    footer: footerWords(after.files["deck.md"] ?? "", undefined),
+    off: numbersSet(before.files["deck.md"] ?? "", mine.get("deck.md")) === "off",
+  };
   const places = new Set(Object.values(before.layouts).flat());
   const named = (d: SlideDoc | undefined, empty: boolean): Set<string> =>
     new Set(
@@ -78,7 +89,7 @@ export function lostIn(
       const slide = doc.head?.anchor ?? "";
       const [held, holds] = [named(had.get(slide), false), named(has.get(slide), true)];
       return [
-        ...wordsOf({ ...doc, pieces: doc.pieces.filter((p) => !setByDeck(p, has.get(slide), footer)) })
+        ...wordsOf({ ...doc, pieces: doc.pieces.filter((p) => !setByDeck(p, has.get(slide), foot)) })
           .filter((w) => was.has(plain(w.text)) && !is.has(plain(w.text)))
           .map((w) => `- ${file} line ${w.line}: ${q(w.text)}`),
         ...doc.pieces
