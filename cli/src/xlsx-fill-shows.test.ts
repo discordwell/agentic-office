@@ -29,7 +29,9 @@ const AGAIN = 'D2:D7: =IF(COUNTIF(C$1:C1,C2)>0,"Again","")';
 
 it("says all the filled cells show one empty result", async () => {
   const line = await filled(["K1", "K2", "K3", "K4", "K5", "K6"], AGAIN);
-  expect(line).toMatch(/D2:D7 filled with =IF\(COUNTIF\(C\$1:C1,C2\)>0,"Again",""\), and all 6 show ""$/u);
+  expect(line).toMatch(
+    /D2:D7 filled with =IF\(COUNTIF\(C\$1:C1,C2\)>0,"Again",""\), reading C "Boat", and all 6 show ""$/u,
+  );
 });
 
 it("counts each result where there are few", async () => {
@@ -39,7 +41,9 @@ it("counts each result where there are few", async () => {
 
 it("quotes the first results and counts the others where there are many", async () => {
   const line = await filled(["K1", "K2", "K3", "K4", "K5", "K6"], "D2:D7: =B2*2");
-  expect(line).toMatch(/D2:D7 filled with =B2\*2, and they show "6", "12", "18" and 3 other results$/u);
+  expect(line).toMatch(
+    /D2:D7 filled with =B2\*2, reading B "Hours", and they show "6", "12", "18" and 3 other results$/u,
+  );
 });
 
 it("says one cell shows a result, and names each result where every cell shows its own", async () => {
@@ -48,7 +52,7 @@ it("says one cell shows a result, and names each result where every cell shows i
     /, and 4 show "", 1 shows "Again", 1 shows "Late"$/u,
   );
   expect(await filled(["K1", "K2", "K3", "K4", "K5", "K6"], "D2:D4: =B2*2")).toMatch(
-    /D2:D4 filled with =B2\*2, and they show "6", "12" and "18"$/u,
+    /D2:D4 filled with =B2\*2, reading B "Hours", and they show "6", "12" and "18"$/u,
   );
   expect(await filled(["K1", "K2", "K3", "K4", "K5", "K6"], "D2:D5: =B2*2")).toMatch(
     /, and they show "6", "12", "18" and 1 other result$/u,
