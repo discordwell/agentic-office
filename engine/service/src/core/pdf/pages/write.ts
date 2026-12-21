@@ -188,6 +188,9 @@ interface Run {
   readonly out: Map<number, Written>;
 }
 
+/** The parts a receipt tells of: each in the order of its first page, then the file's own when none of its pages stayed. */
+const told = (run: Run): Key[] => [...run.first, ...run.order.filter((k) => !run.first.includes(k))];
+
 const each = <T>(run: Run, keys: readonly Key[], f: (part: Part, b: Built) => T): T[] =>
   keys.flatMap((k) => {
     const part = run.parts.get(k);
@@ -213,7 +216,7 @@ function writeTree(run: Run, tree: ObjRef): ObjRef | null {
       ["Count", pdfNum(run.slots.length)],
     ]),
   );
-  each(run, run.first, (part, b) => {
+  each(run, told(run), (part, b) => {
     b.marks = bookmarksOf(part.src.doc, part.pages, b.copy);
   });
   const items = each(run, run.first, (_, b) => b.marks?.items ?? []).flat();
@@ -306,7 +309,7 @@ export function writePages(input: PagesInput): PagesWritten {
   const form = writeForm(run);
   const catalog = writeCatalog(run, { pages: tree, outline, form });
   const bytes = bytesOf(run, catalog);
-  const files = each(run, run.first, (part, b) => factsOf(part, b, run.same));
+  const files = each(run, told(run), (part, b) => factsOf(part, b, run.same));
   const anyTags = [...run.parts.values()].some((p) => hasTags(p.src.doc));
   const tags = run.tagged ? "kept" : anyTags ? "dropped" : "none";
   return { ok: true, bytes, facts: { count: run.slots.length, files, tags } };

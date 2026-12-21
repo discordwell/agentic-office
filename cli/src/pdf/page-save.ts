@@ -17,6 +17,7 @@ import {
 import { pageCountOf } from "@agentic-office/service/core/pdf/pages";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
 import { textIn } from "../laid.ts";
+import { spans } from "../limit.ts";
 import type { Ports } from "../ports.ts";
 import { openPdfTurn, type PdfTurn } from "./engine.ts";
 import type { PdfBase } from "./folder.ts";
@@ -101,6 +102,9 @@ function runsOf(list: readonly ListedLine[]): string[] {
   });
 }
 
+/** Pages taken out named one by one, with ao's finding; past these, by number. */
+const TOLD = 8;
+
 const TURNED: Readonly<Record<number, string>> = {
   90: "a quarter turn right",
   180: "half a turn",
@@ -117,10 +121,12 @@ function doneLines(order: PageOrder, entries: readonly PageEntry[]): string[] {
   const turned = order.list.flatMap((l, i) =>
     l.turn === 0 ? [] : [`page ${i + 1} (${wasAt(l)}) ${TURNED[l.turn] ?? ""}`],
   );
-  const taken = out.map(
+  const told = out.slice(0, TOLD).map(
     (e) =>
       `its page ${e.page}${e.from === null ? "" : ` (page ${e.from.page} of "${e.from.file}")`}, ${e.found}`,
   );
+  const more = out.slice(TOLD).map((e) => e.page);
+  const taken = more.length === 0 ? told : [...told, `and ${more.length} more: its pages ${spans(more)}`];
   return [
     `In order now: ${listed(runsOf(order.list))}.`,
     ...(taken.length === 0 ? [] : [`Taken out: ${taken.join("; ")}.`]),
