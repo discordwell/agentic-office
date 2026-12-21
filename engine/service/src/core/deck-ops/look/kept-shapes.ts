@@ -1,9 +1,10 @@
-// A sized group's members stretch with it through its transform, but one whose drawing a stretch distorts, a picture,
-// an ellipse or a freeform such as an icon, keeps its shape and its size, as the words in the group keep theirs. It
-// keeps its distance from the nearer edges of the member it lies on (centred there where it was centred), or, on none,
-// its centre where the stretch puts it; it shrinks only where what holds it gets too small for it and that distance.
-// Its own values are written through the inverse of its groups' new transforms, so the group's child space stays as
-// it was.
+// A sized group's members stretch with it through its transform, but a picture, an ellipse or a freeform that lies on
+// another member, as a badge or an icon lies on its card, keeps its shape and its size, as the words in the group keep
+// theirs. It keeps its distance from the nearer edges of the member it lies on (centred there where it was centred),
+// and shrinks only where that member gets too small for it and that distance. One that lies on no member is a part of
+// the drawing itself, a ring of a diagram or a photo of a pair, and takes the group's stretch as every other member
+// does. A kept member's own values are written through the inverse of its groups' new transforms, so the group's
+// child space stays as it was.
 import type { Box } from "@agentic-office/types";
 import type { PieceModel, Xfrm } from "../../pml/index.ts";
 import { forward, inside, ownOf, placedAt, sizedTo, turnedOff90, type Own } from "./frame.ts";
@@ -66,8 +67,8 @@ function along(a: Axis, len: number, s: number): number {
   return g.lead <= g.tail ? a.to[0] + g.lead * s : a.to[0] + a.to[1] - g.tail * s - len;
 }
 
-/** Each member that keeps its shape, with the own values that keep it, once the group went from `was` to `now`. */
-export function keptShapes(members: readonly Member[], was: Box, now: Box): Map<PieceModel, Own> {
+/** Each member that keeps its shape, with the own values that keep it, once its group is sized. */
+export function keptShapes(members: readonly Member[]): Map<PieceModel, Own> {
   const boxes = new Map(members.map((m) => [m.piece, m.box]));
   const solid = members.filter((m) => m.piece.kind !== "group");
   const out = new Map<PieceModel, Own>();
@@ -79,18 +80,20 @@ export function keptShapes(members: readonly Member[], was: Box, now: Box): Map<
     const on = solid
       .filter((h) => h !== m && area(h.piece.box) > area(b) && inside(b, h.piece.box))
       .sort((p, q) => area(p.piece.box) - area(q.piece.box))[0];
-    // On no member, it keeps its place in the group: centred on where the stretch puts its centre.
-    const from = on === undefined ? was : on.piece.box;
-    const to = on === undefined ? now : (boxes.get(on.piece) ?? on.box);
+    if (on === undefined) continue;
+    const from = on.piece.box;
+    const to = boxes.get(on.piece) ?? on.box;
     const x: Axis = { at: b.x, len: b.w, from: [from.x, from.w], to: [to.x, to.w] };
     const y: Axis = { at: b.y, len: b.h, from: [from.y, from.h], to: [to.y, to.h] };
     const s = Math.min(fit(x), fit(y));
     const w = b.w * s;
     const h = b.h * s;
-    const left = on === undefined ? m.box.x + (m.box.w - w) / 2 : along(x, w, s);
-    const top = on === undefined ? m.box.y + (m.box.h - h) / 2 : along(y, h, s);
     const sized = sizedTo({ own, groups: m.chain }, w, h);
-    const placed = placedAt({ own: sized, groups: m.chain }, Math.round(left), Math.round(top));
+    const placed = placedAt(
+      { own: sized, groups: m.chain },
+      Math.round(along(x, w, s)),
+      Math.round(along(y, h, s)),
+    );
     out.set(m.piece, placed);
     boxes.set(m.piece, forward({ own: placed, groups: m.chain }));
   }
