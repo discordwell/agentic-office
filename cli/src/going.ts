@@ -4,12 +4,20 @@
 // then answers with its receipt; one that does not goes on, the answer names its process, and the next ao call on the
 // file waits for it, again until its own limit, and gives its receipt first. The worker's own limit is CAP_S, so its
 // later batches and its evaluations finish. It writes the file by rename and has no signal handler, so a kill ends it
-// at once and leaves the file whole; a kill of the command that waits on it ends it too.
+// at once and leaves the file whole; a kill of the command that waits on it ends it too. What names a going save is
+// kept beside the document, under the document's path with its links resolved, so every process finds it: a shell
+// and a server often have temporary folders of their own, and one document can be named through a linked folder.
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { isSea } from "node:sea";
 import { z } from "zod";
 import { runAo } from "./cli.ts";
@@ -43,9 +51,25 @@ const AnswerSchema = z.strictObject({
 });
 const RunSchema = z.strictObject({ pid: z.number().int() });
 
-/** A file's going save: its process and its answer, apart from the folder, which a save with --close removes. */
-const dirOf = (file: string): string =>
-  join(tmpdir(), "ao-saves", createHash("sha256").update(resolve(file)).digest("hex").slice(0, 16));
+/**
+ * A file's going save: its process and its answer, in a folder beside the document, apart from the document's own
+ * folder, which a save with --close removes. The document's directory is taken with its links resolved, so the one
+ * document has the one place by whatever path a command names it.
+ */
+function dirOf(file: string): string {
+  const abs = resolve(file);
+  let dir = dirname(abs);
+  try {
+    dir = realpathSync(dir);
+  } catch {
+    // No such directory: the save says so.
+  }
+  return join(dir, `.${basename(abs)}.ao-save`);
+}
+
+/** Whether a folder is there already, as mkdir says of one another command made first. */
+const there = (error: unknown): boolean =>
+  error instanceof Error && "code" in error && error.code === "EEXIST";
 
 /** This program as a command: the single executable, or Node with its script. */
 export const self = (): string[] =>
@@ -156,12 +180,13 @@ export async function goingSave(
   command: readonly string[] = self(),
 ): Promise<Said> {
   const dir = dirOf(file);
-  mkdirSync(join(dir, ".."), { recursive: true });
   try {
     mkdirSync(dir);
-  } catch {
+  } catch (error) {
     // Another command on the file started a save just now.
-    return (await earlier(file, limit))?.said ?? said(2, `ao: ${dir} is in use`);
+    if (there(error)) return (await earlier(file, limit))?.said ?? said(2, `ao: ${dir} is in use`);
+    // A directory that takes no folder holds no document's folder either: the save says what is missing.
+    return runAo(args, env, limit);
   }
   const log = openSync(join(dir, "worker.log"), "w");
   const [program = "", ...first] = command;
