@@ -8,18 +8,19 @@ import {
   type PieceNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
-import { change, q, unanchored, type Change, type Problem } from "./change.ts";
+import { change, q, type Change, type Problem } from "./change.ts";
 import { keptInOrder } from "./diff-paras.ts";
 import { cellsOf, cellsUnder } from "./diff-table.ts";
 import { footerSet, footerWords, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
 import { themeChanges } from "./diff-theme.ts";
 import { parasOf, slideChanges, titleIn } from "./diff-slide.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
+import { slidesNow, type Now } from "./slides-now.ts";
 import { newSlideGets, shownOn, type InOrder } from "./comes.ts";
 import { newSlide, newToken } from "./new-slide.ts";
-import { anchorsUnder } from "./waits.ts";
+import { namedFor } from "./heads.ts";
+import { unitsOf } from "./waits.ts";
 import { copyChange } from "./copy.ts";
-import { comesBack } from "./placeholders.ts";
 import { kindsHeld } from "./kinds.ts";
 import { waitingElsewhere, type Staying } from "./replaces.ts";
 import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
@@ -34,15 +35,6 @@ export interface FolderDiff {
   readonly added: readonly string[];
 }
 
-interface Now {
-  readonly file: string;
-  readonly doc: SlideDoc;
-  /** The base slide the file holds, or null for a new slide. */
-  readonly slide: SlideBase | null;
-  /** For a second file of a slide: the slide it copies. */
-  readonly copyOf: SlideBase | null;
-}
-
 /** deck.md's line of a text piece's usual colours (departs.ts), which a piece line that names none has. */
 const USUAL = /^A text piece's words are (.+?)(, its own fill)?, unless its line names other colours\.$/mu;
 
@@ -53,48 +45,6 @@ const USUAL = /^A text piece's words are (.+?)(, its own fill)?, unless its line
 function behindOf(deckMd: string): string | null {
   const m = USUAL.exec(deckMd);
   return m === null || m[2] !== undefined ? null : (/ on (\S+)/u.exec(m[1] ?? "")?.[1] ?? null);
-}
-
-/** The slide files now, in name order, each with the base slide its head names. */
-function slidesNow(base: DeckBase, files: ReadonlyMap<string, string>, problems: Problem[]): Now[] {
-  const known = knownOf(base);
-  const byAnchor = new Map(base.slides.map((s) => [s.anchor, s] as const));
-  const seen = new Set<string>();
-  const out: Now[] = [];
-  for (const file of [...files.keys()].filter((f) => f.startsWith("slides/")).sort()) {
-    const text = files.get(file) ?? "";
-    const was = base.slides.find((s) => s.file === file);
-    // A slide's file emptied but not deleted, as a script that opened it and failed leaves it: the slide stays as it was.
-    if (text.trim() === "" && was !== undefined) {
-      problems.push({
-        at: { file, line: null },
-        why: `the file is empty, so slide {${was.anchor}} stays as it was: to delete the slide, delete its file; else write its lines`,
-      });
-      seen.add(was.anchor);
-      const doc = parseSlide(base.files[file] ?? "", known, base.layouts);
-      out.push({ file, doc, slide: was, copyOf: null });
-      continue;
-    }
-    const read = parseSlide(text, known, base.layouts);
-    const a = read.head?.anchor ?? null;
-    const slide = a === null ? null : (byAnchor.get(a) ?? null);
-    // The slide's number, date or footer written again with no anchor is its own (placeholders.ts comesBack).
-    const own = slide === null ? null : parseSlide(base.files[slide.file] ?? "", known);
-    const back = own === null ? text : comesBack(text, read, own, base.footers);
-    const doc = back === text ? read : parseSlide(back, known, base.layouts);
-    if (a !== null && slide === null) {
-      problems.push({
-        at: { file, line: 1 },
-        why: `{${a}} is no slide of this deck: a new slide's head line has no anchor: ${unanchored(a)}`,
-      });
-      continue;
-    }
-    // A second file of one slide is a copy of it (copy.ts).
-    const copy = a !== null && seen.has(a);
-    if (a !== null) seen.add(a);
-    out.push({ file, doc, slide: copy ? null : slide, copyOf: copy ? slide : null });
-  }
-  return out;
 }
 
 const titleOf = (s: SlideBase): string => s.title ?? "untitled";
@@ -149,7 +99,12 @@ function hides(now: readonly Now[], wasOf: WasOf): Change[] {
   });
 }
 
-export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): FolderDiff {
+/** `refused`: why each file refused whole is (heads.ts). */
+export function folderDiff(
+  base: DeckBase,
+  files: ReadonlyMap<string, string>,
+  refused: ReadonlyMap<string, string> = new Map(),
+): FolderDiff {
   const problems: Problem[] = [];
   const known = knownOf(base);
   const baseDocs = new Map(
@@ -158,7 +113,9 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
         [s.file, { slide: s.anchor, doc: parseSlide(base.files[s.file] ?? "", known) }] as const,
     ),
   );
-  const now = withoutRepeats(slidesNow(base, files, problems));
+  const read = withoutRepeats(slidesNow(base, files, refused, problems));
+  // A refused file of no slide's makes none; what stands on it still stands.
+  const now = read.filter((x) => x.slide !== null || !x.refused);
   const kept = new Set(now.flatMap((x) => (x.slide === null ? [] : [x.slide.anchor])));
   const deleted = new Set(base.slides.filter((s) => !kept.has(s.anchor)).map((s) => s.anchor));
   const staying = now.filter((x) => x.slide !== null);
@@ -171,7 +128,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
   );
   // Another slide's pieces whose lines stand on a new or a copied slide's file.
   const onNew = new Set(
-    now.flatMap((x) =>
+    read.flatMap((x) =>
       x.slide !== null
         ? []
         : allPieces(x.doc.pieces).flatMap((p) => {
@@ -205,7 +162,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     }),
   );
   const cells = cellsOf([...baseDocs].map(([file, d]) => ({ file, doc: d.doc })));
-  const cellsNow = cellsUnder(now.map((x) => x.doc));
+  const cellsNow = cellsUnder(read.map((x) => x.doc));
   const paras = parasOf(baseDocs, known.bullets);
   const gone = new Set(
     [...paras.keys()].filter((a) => !present.has(a) && !deleted.has(paras.get(a)?.slide ?? "")),
@@ -231,7 +188,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
   for (const x of staying) {
     const s = x.slide;
     const b = s === null ? undefined : baseDocs.get(s.file);
-    if (s === null || b === undefined) continue;
+    if (s === null || b === undefined || x.refused) continue;
     const ctx = {
       file: x.file,
       slide: s.anchor,
@@ -256,11 +213,14 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     changes.push(...slideChanges(ctx, was, x.doc, problems));
     sides.push({ file: x.file, base: was, now: x.doc });
   }
-  // A deleted slide's piece whose line stands on another file is not written there (elsewhere.ts): the slide waits.
+  // A deleted slide waits for the lines that hold its anchors on other files, and for a new slide written in its file.
+  const standing = new Set(read.flatMap((x) => unitsOf(x.doc)));
   for (const s of base.slides.filter((x) => deleted.has(x.anchor))) {
-    const away = allPieces(baseDocs.get(s.file)?.doc.pieces ?? []).flatMap((p) =>
-      p.anchor !== null && (piecesNow.has(p.anchor) || onNew.has(p.anchor)) ? [p.anchor] : [],
-    );
+    const was = baseDocs.get(s.file)?.doc;
+    const away = [
+      ...([...files.keys()].some((f) => namedFor(base, f) === s) ? [s.anchor] : []),
+      ...(was === undefined ? [] : unitsOf(was).filter((a) => standing.has(a))),
+    ];
     changes.push({
       ...change(
         { file: s.file, line: null },
@@ -326,11 +286,10 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
               : `, after the new slide ${q(before)}`;
     const placing = { ...base, gets, footer: footerNow, behind: behindOf(deckMd), held };
     const made = newSlide(x.file, x.doc, placing, problems, where);
-    // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add.
-    const onIt = [
-      ...anchorsUnder(x.doc.pieces),
-      ...(x.doc.notes?.paras ?? []).flatMap((p) => (p.anchor === null ? [] : [p.anchor])),
-    ];
+    // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add, as is the slide
+    // whose file it is written in.
+    const named = namedFor(base, x.file);
+    const onIt = [...unitsOf(x.doc), ...(named === undefined ? [] : [named.anchor])];
     if (made.add === null) {
       const refused = problems.splice(from).map((q) => ({ ...q, holds: onIt }));
       problems.push(...refused);
@@ -340,7 +299,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     added.set(x.file, made.title);
   });
   // A deletion whose words a new line on another slide holds waits for that line (replaces.ts).
-  const fresh = now.flatMap((x) => (x.slide === null && x.copyOf === null ? [{ file: x.file, now: x.doc }] : []));
+  const fresh = read.flatMap((x) => (x.slide === null && x.copyOf === null ? [{ file: x.file, now: x.doc }] : []));
   changes.splice(0, changes.length, ...waitingElsewhere(sides, fresh, changes, problems));
   const moved = new Set(moves.flatMap((m) => m.anchors));
   const placed = now.flatMap((x): Placed[] => {

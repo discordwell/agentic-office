@@ -32,6 +32,7 @@ import { withScratchNote } from "../working.ts";
 import { copiedOnto, type CopiedOnto } from "./copies.ts";
 import { withDepartures } from "./departs.ts";
 import { folderDiff, type FolderDiff } from "./diff-deck.ts";
+import { headed } from "./heads.ts";
 import { standing } from "./diff-table-box.ts";
 import { goneSlides } from "./gone.ts";
 import { DeckUnreadable, openDeckTurn, wholeProjection, type DeckTurn } from "./engine.ts";
@@ -226,8 +227,9 @@ async function saved(
     return once(1, changed);
   if (unsavedOf(p, base).length === 0)
     return once(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
-  const mine = folderNow(p);
-  const diff = folderDiff(base, mine);
+  const typed = folderNow(p);
+  const { files: mine, noted, refused } = headed(base, typed);
+  const diff = folderDiff(base, mine, refused);
   const holds = heldBy(diff.problems);
   // A new picture is made from an image file beside the deck.
   const ports = aoPorts(env, dirname(p.file), limit);
@@ -276,6 +278,7 @@ async function saved(
       layout,
       done,
       left.map((q) => q.at),
+      new Map([...refused.keys()].map((f) => [f, typed.get(f) ?? ""])),
     );
     writeLayout(p, layout, kept);
     // A slide the save was asked to change keeps no older drawing: the save draws it below, or nothing does.
@@ -304,6 +307,7 @@ async function saved(
       mine,
       then: first !== null,
       already,
+      noted,
     });
     const unmapped = onto.unmapped.map(
       (f) =>

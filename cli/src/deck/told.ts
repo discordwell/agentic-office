@@ -9,6 +9,7 @@ import { readUndos, type Paths } from "@agentic-office/host/state";
 import { UNSOURCED, unsourcedDates } from "../dates-said.ts";
 import type { Said } from "../verbs.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
+import type { Noted } from "./change.ts";
 import { chartFitLines } from "./chart-fit.ts";
 import type { FolderDiff } from "./diff-deck.ts";
 import { heldAtOpen } from "./faults.ts";
@@ -56,6 +57,7 @@ export function told(
     readonly mine: ReadonlyMap<string, string>;
     readonly then: boolean;
     readonly already: readonly Already[];
+    readonly noted: readonly Noted[];
   },
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
   const { sent } = x;
@@ -85,6 +87,7 @@ export function told(
     then: x.then,
     earlier: earlierSaves(p),
     already: x.already.map((a) => ({ ...a, at: a.change.at, what: a.change.what })),
+    noted: x.noted,
   });
   // A slide file the agent renamed whose move is not written is back under its own name: the list says where.
   const named = new Set(layout.base.slides.map((s) => s.file));

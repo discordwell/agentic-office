@@ -328,9 +328,13 @@ function inPlace(
   return fits(name) ? name : file;
 }
 
+/** The slide a file's head line names, by anchor. */
+const headIn = (text: string): string | undefined => /^#\s*\{([a-z0-9]+)\}/u.exec(text)?.[1];
+
 /**
  * The agent's files a save keeps lines of, laid onto the new layout's file of the same slide; `moved`, a new slide's
- * file named again (inPlace), by the name the agent gave it.
+ * file named again (inPlace), by the name the agent gave it. A file of `whole`, refused whole, and a slide's file
+ * written anew for a new slide the save did not add, stay as the agent wrote them.
  */
 export function keptFiles(
   now: ReadonlyMap<string, string>,
@@ -338,6 +342,7 @@ export function keptFiles(
   layout: Layout,
   sent: Sent,
   problemAts: readonly Change["at"][],
+  whole: ReadonlyMap<string, string> = new Map(),
 ): { files: Map<string, string>; moved: Map<string, string> } {
   const ats = [
     ...sent.refused.filter((r) => keepsLine(r.change)).map((r) => r.change.at),
@@ -347,7 +352,7 @@ export function keptFiles(
   const moved = new Map<string, string>();
   const fileOfSlide = new Map(layout.base.slides.map((s) => [s.anchor, s.file] as const));
   const laidOf = (f: string): string | undefined =>
-    fileOfSlide.get(sent.made.get(f) ?? /^#\s*\{([a-z0-9]+)\}/u.exec(now.get(f) ?? "")?.[1] ?? "");
+    fileOfSlide.get(sent.made.get(f) ?? headIn(now.get(f) ?? "") ?? "");
   const places = new Set(Object.values(base.layouts).flat());
   for (const [file, lines] of keptLinesOf(ats)) {
     const mine = now.get(file);
@@ -359,10 +364,15 @@ export function keptFiles(
       if (fresh !== undefined) out.set(file, withSettings(fresh, mine, lines));
       continue;
     }
-    // A slide's file whose head lost its anchor was a new slide's: its lines go to the slide the add made.
+    // A slide's file written anew was a new slide's: its lines go to the slide the add made.
     const made = sent.made.get(file);
     const was = made === undefined ? base.slides.find((s) => s.file === file)?.anchor : undefined;
-    const anchor = was ?? made ?? /^#\s*\{([a-z0-9]+)\}/u.exec(mine)?.[1];
+    const head = headIn(mine);
+    if (made === undefined && was !== undefined && fileOfSlide.get(head ?? "") === undefined) {
+      out.set(fileOfSlide.get(was) ?? file, mine);
+      continue;
+    }
+    const anchor = was ?? made ?? head;
     const to = anchor === undefined ? undefined : fileOfSlide.get(anchor);
     const fresh = out.get(to ?? "") ?? layout.files.get(to ?? "")?.text ?? "";
     if (to === undefined) {
@@ -382,5 +392,6 @@ export function keptFiles(
         ),
       );
   }
+  for (const [file, text] of whole) out.set(laidOf(file) ?? file, text);
   return { files: out, moved };
 }

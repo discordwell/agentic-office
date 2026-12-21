@@ -57,6 +57,12 @@ export interface Problem {
   readonly height?: { readonly table: string; readonly h: number };
 }
 
+/** Lines the save read otherwise than typed, which the receipt says. */
+export interface Noted {
+  readonly at: At;
+  readonly note: string;
+}
+
 /** Each tool's array of ops in its wire input; null for a tool that takes one op a call. */
 export const OPS_KEY: Readonly<Record<DeckTool, string | null>> = {
   "doc.edit": "edits",

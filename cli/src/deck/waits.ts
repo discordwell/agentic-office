@@ -4,7 +4,7 @@
 // anchors of the base's words on it: a refused line names them (Problem.holds), a refused change carries them
 // (Change.carries, or a paragraph's move its `move`). A change that waits for one held is not written (send.ts holds
 // it before each call), so the words stay where they were.
-import { allPieces, type PieceNode } from "@agentic-office/service/ao/deck";
+import { allPieces, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import type { At, Change, Problem } from "./change.ts";
 import type { Sent } from "./send.ts";
 
@@ -17,6 +17,12 @@ export const anchorsUnder = (ps: readonly PieceNode[]): string[] =>
       ...p.rows.flatMap((r) => r.cells.map((x) => x.anchor)),
     ])
     .flatMap((a) => (a === null ? [] : [a]));
+
+/** Every anchor on a slide's lines: its pieces', and its notes' paragraphs. */
+export const unitsOf = (doc: SlideDoc): string[] => [
+  ...anchorsUnder(doc.pieces),
+  ...(doc.notes?.paras ?? []).flatMap((x) => (x.anchor === null ? [] : [x.anchor])),
+];
 
 /** Each anchor a line not written holds, with that line. */
 export type Holds = ReadonlyMap<string, At>;
@@ -53,8 +59,10 @@ function whyHeld(c: Change, held: readonly string[], holds: Holds): string {
   }
   if (c.tool === "deck.slides" && "delete" in c.op) {
     const at = holds.get(held[0] ?? "");
-    const line = at === undefined ? "another slide's file" : where(at);
-    return `{${held[0] ?? ""}} of this slide stands on ${line}, which a save does not write there, so the slide stays and its file is back: write a new piece there as that line says, then delete this file again`;
+    const line = at === undefined ? "another file" : where(at);
+    return held[0] === c.op.delete
+      ? `the slide written in its file, ${line}, is not written, so this one stays: make that line right, then save again`
+      : `{${held[0] ?? ""}} of this slide stands on ${line}, which is not written, so the slide stays and its file is back: do as that line's refusal says, then delete this file again`;
   }
   if ("deleteRow" in c.op) {
     const at = holds.get(held[0] ?? "");

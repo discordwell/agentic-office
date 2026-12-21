@@ -2,7 +2,7 @@
 // reason, the ⚑ lines new on the slides the save changed, and what the engine proved unchanged.
 import type { DeckApplied } from "@agentic-office/contracts";
 import type { SlideSaid } from "./bands.ts";
-import type { At, Problem } from "./change.ts";
+import type { At, Noted, Problem } from "./change.ts";
 import type { Sent } from "./send.ts";
 
 /** At most this many written lines are listed; the rest are counted. */
@@ -82,6 +82,7 @@ export interface ReceiptOf {
     readonly mark: "b" | "i";
     readonly now: string;
   }[];
+  readonly noted: readonly Noted[];
 }
 
 /** A mark's word, and the sign a line marks it with. */
@@ -151,6 +152,9 @@ export function deckReceipt(x: ReceiptOf): string {
   return [
     ...head,
     ...shown,
+    ...(x.noted.length === 0
+      ? []
+      : ["Read otherwise than typed:", ...x.noted.map((n) => `- ${where(n.at)}: ${n.note}`)]),
     ...(already.length === 0
       ? []
       : ["Nothing to change, each line now as the file gives it:", ...already]),
