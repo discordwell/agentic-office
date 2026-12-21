@@ -87,7 +87,7 @@ export function atomEnd(text: string, from: number): number {
 }
 
 /** The index of the ] that closes the [ at `from`, skipping escapes and atoms, or -1. */
-function bracketEnd(text: string, from: number): number {
+export function bracketEnd(text: string, from: number): number {
   let depth = 0;
   for (let i = from; i < text.length; i++) {
     const ch = text[i];

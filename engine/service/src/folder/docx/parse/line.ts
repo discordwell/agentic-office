@@ -24,6 +24,7 @@ import {
 import type { CellForm } from "@agentic-office/contracts/folder";
 import { isSpaceWord } from "../diff/own-look.ts";
 import { ALIGNS, spacingWord } from "../diff/styles.ts";
+import { cellLead, lineLead } from "./lead.ts";
 import { NESTED, nestedRead } from "./nested.ts";
 import { rowLead, withHeight } from "./table-words.ts";
 
@@ -166,9 +167,6 @@ export function splitOutside(text: string, sep: string): string[] {
   return out;
 }
 
-/** One sign of a leading [ ]'s words: never an escaped bracket, which is text, as in [\[Issue\] \[Date\]]{colour 808080}. */
-const SIGN = String.raw`(?:[^\]\\]|\\(?![[\]]))`;
-const META = new RegExp(String.raw`^\[((?!\^)${SIGN}+)\](?= |$)`, "u");
 const HEADING = /^(#{1,9})(?: |$)/u;
 const ITEM = /^((?: {2})*)-(?: |$)/u;
 const LABEL = /^⟨([^⟩]*)⟩ ?/u;
@@ -179,7 +177,6 @@ export const MERGED_ABOVE = "⟨merged above⟩";
 const FILL_WORD = /^shaded ([0-9A-Fa-f]{6}|none)$/u;
 
 const PART_ANCHOR = /^\{([0-9a-z]{6})\}(?: |$)/u;
-const PART_LOOK = new RegExp(String.raw`^\[(${SIGN}+)\](?: |$)`, "u");
 
 interface Head {
   readonly id: AnchorId | null;
@@ -222,7 +219,7 @@ const isTagWord = (w: string): boolean =>
  * space word, a cell's fill, a [like {anchor}], or at most one style tag.
  */
 function lookHead(h: Head): Head {
-  const look = h.look.length === 0 && h.fill === null ? PART_LOOK.exec(h.rest) : null;
+  const look = h.look.length === 0 && h.fill === null ? cellLead(h.rest) : null;
   const words = look === null ? [] : (look[1] ?? "").split(" · ");
   const others = words.filter((w) => !isLookWord(w) && !CELL_LIKE.test(w));
   if (look === null || others.length > 1 || !others.every(isTagWord)) return h;
@@ -294,7 +291,7 @@ interface Cell {
  * words or none; else null, and a [ ] of other words is the cell's text.
  */
 function cellLookOf(rest: string): string | null {
-  const look = PART_LOOK.exec(rest);
+  const look = cellLead(rest);
   const words = look === null ? [] : (look[1] ?? "").split(" · ");
   const some = words.some(
     (w) => (spacingWord(w, {}) && !FILL_WORD.test(w) && !isAlignWord(w)) || isFaceWord(w),
@@ -345,7 +342,7 @@ function cellOf(text: string): Cell {
     if (i === 0) fill = head.fill;
     else strayFill ||= head.fill !== null;
     cellLook ??= cellLookOf(rest);
-    unread ??= PART_LOOK.exec(rest)?.[1]?.split(" · ").find(unreadParaWord) ?? null;
+    unread ??= cellLead(rest)?.[1]?.split(" · ").find(unreadParaWord) ?? null;
     const read = parseInline(rest, true);
     unclosed ??= read.unclosed;
     badLook ??= read.badLook ?? null;
@@ -481,7 +478,7 @@ export const newTableForm = (s: string): string =>
  * table's, and a section break's or the body's last line with its page setup in [ ], new or anchored.
  */
 function fixedOf(content: string, anchored: boolean): Content | null {
-  const meta = META.exec(content);
+  const meta = lineLead(content);
   const raw = meta === null ? content : content.slice(meta[0].length + 1);
   const words = meta === null ? {} : { meta: (meta[1] ?? "").split(" · ") };
   if (SECTION_LINE.test(raw) || (!anchored && raw === END_LINE))
@@ -502,7 +499,7 @@ function fixedOf(content: string, anchored: boolean): Content | null {
 function tableLook(content: string, table: (rest: string) => boolean): Content | null {
   const meta: string[] = [];
   let rest = content;
-  for (let m = META.exec(rest); m !== null; m = META.exec(rest)) {
+  for (let m = lineLead(rest); m !== null; m = lineLead(rest)) {
     meta.push(...(m[1] ?? "").split(" · "));
     rest = rest.slice(m[0].length + 1);
   }
@@ -535,7 +532,7 @@ function markerOf(text: string): { readonly marker: Marker | null; readonly rest
 function lookAfterMarker(
   text: string,
 ): { readonly words: readonly string[]; readonly rest: string } | null {
-  const m = META.exec(text);
+  const m = lineLead(text);
   const words = (m?.[1] ?? "").split(" · ");
   const look = (w: string): boolean =>
     isParaLookWord(w) || isAlignWord(w) || isLangWord(w) || spacingWord(w, {});
@@ -558,7 +555,7 @@ export function readContent(
     return lead.slip !== null ? lead : withHeight(rowContent(lead.rest), lead.height);
   const fixed = fixedOf(content, anchored);
   if (fixed !== null) return { content: fixed, slip: null };
-  const meta = META.exec(content);
+  const meta = lineLead(content);
   const { marker, rest: afterMarker } = markerOf(
     meta === null ? content : content.slice(meta[0].length + 1),
   );
@@ -594,7 +591,7 @@ export function readContent(
 export function readPlaced(content: string, anchored: boolean): ReturnType<typeof readContent> {
   const words: string[] = [];
   let rest = content;
-  for (let m = META.exec(rest); m !== null; m = META.exec(rest)) {
+  for (let m = lineLead(rest); m !== null; m = lineLead(rest)) {
     words.push(...(m[1] ?? "").split(" · "));
     rest = rest.slice(m[0].length + 1);
   }

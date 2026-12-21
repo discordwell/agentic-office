@@ -64,6 +64,7 @@ export { atomText, escapeAll, renderMarked, type FaceOf } from "./render.ts";
 export {
   atomEnd,
   atomKindOfToken,
+  bracketEnd,
   breaksOf,
   ESCAPABLE,
   NBSP,
