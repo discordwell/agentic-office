@@ -132,10 +132,10 @@ describe("a look line over rows a save inserts inside its range", () => {
 });
 
 describe("a look line over a block an insert only touches", () => {
-  it("stays on the block's rows where the rows go in right above it", async () => {
+  it("reaches the row put in right above it, under the header, which takes the look of the data below", async () => {
     const { file } = await saved({ under: { 1: [QUINOA] }, looks: BLOCK });
     const names = "Grist Quinoa Teff Emmer Fonio Durum Kamut Tally";
-    expect(looks(file, "italic")).toEqual(rowsWith(names, 3, 7, "italic"));
+    expect(looks(file, "italic")).toEqual(rowsWith(names, 2, 7, "italic"));
   });
 
   it("reaches the row put in right under it, which takes the look of the row above", async () => {
