@@ -8,7 +8,7 @@ import type { OutlineItem } from "@agentic-office/contracts";
 import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
 import { cellsOf, columnEdge, linesApart, stopsOf, turned, type Cell } from "./breaks.ts";
-import { gridOf } from "./grid.ts";
+import { goneOn, gridOf, type Grid } from "./grid.ts";
 import type { Unit } from "./read.ts";
 import { headingSpace, ownBefore, spacingOf } from "./spacing.ts";
 import { faceReader, joined, mainFace, plainText, unitTokens } from "./text.ts";
@@ -181,6 +181,8 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   let subtitle: Face | null = null;
   const tables: { page: number; rows: number }[] = [];
   const breaks = pageBreaks(units, body, model);
+  // The last table read as a grid, which one on the next page may go on.
+  let grid: Grid | null = null;
   units.forEach((u, k) => {
     const at = blocks.length;
     shapeOne(u, k);
@@ -201,10 +203,17 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     }
     if (u.k === "table") {
       const page = model.pages[u.page - 1];
-      const grid = page === undefined ? null : gridOf(u.lines, page, body ?? own, face);
+      const read = page === undefined ? null : gridOf(u.lines, page, body ?? own, face);
+      const last = blocks.at(-1);
+      const prior = units[k - 1];
+      // A table that goes on from the page before, nothing between, is one table with it.
+      const before = prior?.k === "table" && prior.page === u.page - 1 && last?.k === "table" ? grid : null;
+      const whole = read === null || before === null ? null : goneOn(before, read);
+      grid = whole ?? read;
       if (grid !== null) {
         const rows = grid.rows.map((r) => r.map((c) => c.text));
-        blocks.push({ k: "table", page: u.page, rows, header: grid.header });
+        if (whole !== null && last?.k === "table") blocks[blocks.length - 1] = { ...last, rows, header: grid.header };
+        else blocks.push({ k: "table", page: u.page, rows, header: grid.header });
         return;
       }
       const rows = rowsOf(u.lines);

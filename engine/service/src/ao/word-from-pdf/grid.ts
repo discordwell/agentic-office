@@ -276,3 +276,25 @@ export function gridOf(
   });
   return { rows: cells, columns, header: headed(cells) };
 }
+
+/** A row's words, their marks left out. */
+const rowWords = (r: readonly Cell[]): string =>
+  r.map((c) => c.text.map((t) => (t.t === "text" ? t.text : "")).join("").trim()).join("|");
+
+/**
+ * The table `table` with the rows of `next`, which starts the page after it, as one: where they have as many columns,
+ * each over the other's, or where `next` starts with `table`'s first row, which the PDF repeats as the head row of each
+ * page and which is left out, `table`'s first row then its head row. Null where `next` is another table.
+ */
+export function goneOn(table: Grid, next: Grid): Grid | null {
+  if (table.columns.length !== next.columns.length) return null;
+  const [head] = table.rows;
+  const [first, ...rest] = next.rows;
+  const repeated = head !== undefined && first !== undefined && rowWords(head) === rowWords(first);
+  const over = table.columns.every((c, j) => {
+    const o = next.columns[j];
+    return o !== undefined && Math.min(c.x1, o.x1) > Math.max(c.x0, o.x0);
+  });
+  if (!repeated && !over) return null;
+  return { ...table, rows: [...table.rows, ...(repeated ? rest : next.rows)], header: table.header || repeated };
+}

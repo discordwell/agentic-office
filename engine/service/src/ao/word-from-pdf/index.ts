@@ -9,7 +9,7 @@ import table from "../../core/fit/metrics.generated.json" with { type: "json" };
 import { readForm } from "../../core/pdf/form/index.ts";
 import { openPdfFile } from "../../core/pdf/objects/index.ts";
 import { readPdf, type PdfModel, type TextBlock } from "../../core/pdf/read/index.ts";
-import { pageUnits, runningBlocks, type Unit } from "./read.ts";
+import { pageUnits, runningBlocks, withoutRepeatedHeads, type Unit } from "./read.ts";
 import { saidOf } from "./said.ts";
 import { shapeUnits } from "./shape.ts";
 import { swapsOf, wordFont } from "./looks.ts";
@@ -117,8 +117,8 @@ export function wordFromPdf(
 ): FromPdf {
   const running = runningBlocks(model);
   const scans = model.pages.flatMap((p, k) => (p.text === "scanned" ? [k + 1] : []));
-  const units = model.pages.flatMap((p, k) =>
-    p.text === "scanned" ? [] : pageUnits(p, k + 1, running),
+  const units = withoutRepeatedHeads(
+    model.pages.flatMap((p, k) => (p.text === "scanned" ? [] : pageUnits(p, k + 1, running))),
   );
   const pages = model.pages.length;
   if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length) };
