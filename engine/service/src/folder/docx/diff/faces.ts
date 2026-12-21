@@ -13,7 +13,7 @@ import {
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { plainFace, spanOf } from "../render/faces.ts";
 import { spanOps, type Kept } from "./marks.ts";
-import { unitsOf } from "./units.ts";
+import { unitsOf, type Unit } from "./units.ts";
 
 /** The face words of a line's [ ], read as one face. */
 export function metaFace(meta: readonly string[]): RunLook {
@@ -94,6 +94,10 @@ export const newFaceOps = (
   j: number,
 ): DocOp[] => facesOn(`@${j}` as AnchorId, meta, tokens);
 
+/** Whether a unit of a line shows a face: a text, a tab, and a field, whose runs take that of the words around it. */
+const takesFace = (u: Unit): boolean =>
+  u.kind === "text" || u.kind === "tab" || (u.kind === "atom" && FACED.has(u.atom ?? "control"));
+
 /** The formats of newFaceOps on a block a save makes, by its pending anchor: a new cell paragraph's too. */
 export function facesOn(
   anchor: AnchorId,
@@ -103,7 +107,7 @@ export function facesOn(
   const units = unitsOf(shownFaces(tokens, metaFace(meta), {}));
   if (units.every((u) => u.look === undefined)) return [];
   const kept: Kept[] = units.flatMap((u, i) => {
-    if (u.kind !== "text" && u.kind !== "tab") return [];
+    if (!takesFace(u)) return [];
     const { look: _drop, ...plain } = u;
     return [{ at: i, slot: i, base: plain, now: u, fresh: true as const }];
   });
@@ -123,7 +127,7 @@ export function restoredOps(
 ): DocOp[] {
   const units = unitsOf(shownFaces(tokens, metaFace(meta), {}));
   const kept: Kept[] = units.flatMap((u, i) => {
-    if (u.kind !== "text" && u.kind !== "tab") return [];
+    if (!takesFace(u)) return [];
     const { look: _drop, ...plain } = u;
     return [{ at: i, slot: i, base: { ...plain, marks: [] }, now: u }];
   });

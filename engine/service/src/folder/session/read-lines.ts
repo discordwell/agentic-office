@@ -2,8 +2,9 @@
 // named with both readings; the style a new line's [like {anchor}] gives it; a ⟦table⟧ line against the rendering's;
 // where a fault is told and which anchor each line must have; the look words a new line took and did not write; a
 // number typed on a line that its saved line shows all the same.
+import type { InlineToken, RunLook } from "@agentic-office/contracts";
 import type { FolderBase, FolderLine, FolderNote, LineAt } from "@agentic-office/contracts/folder";
-import { shownWord } from "@agentic-office/contracts/marks";
+import { faceWord, shownWord } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import {
   FACTS,
@@ -123,6 +124,23 @@ export function inStoryOrder(
   return { wrote: w, expected: e };
 }
 
+/** The faces a line's own spans write, [words]{Calibri 8 pt · colour 7F7F7F}. */
+const spanFaces = (tokens: readonly InlineToken[]): RunLook[] =>
+  tokens.flatMap((t) =>
+    t.t === "link"
+      ? spanFaces(t.children)
+      : t.t === "text" || t.t === "tab" || t.t === "atom"
+        ? (t.look ?? [])
+        : [],
+  );
+
+/** Whether a word of a saved line's [ ] is a face a span of its line wrote, which the save shows for the line. */
+function inSpan(word: string, spans: readonly RunLook[]): boolean {
+  const face: { -readonly [K in keyof RunLook]: RunLook[K] } = {};
+  if (!faceWord(word, face)) return false;
+  return (Object.keys(face) as (keyof RunLook)[]).some((k) => spans.some((s) => s[k] === face[k]));
+}
+
 /**
  * A new line's look words that its rendering shows and its line did not write, its style tag and facts aside: a
  * look it took from the line beside it or from its style's lines, such as a cover's centring. A line written
@@ -134,7 +152,10 @@ export function noteTaken(wrote: Shown, now: Shown, sink: FolderNote[] | undefin
   if (wrote.meta.some((m) => LIKE.test(m))) return;
   const tag = tagOf(now.meta);
   const said = new Set(wrote.meta.map(shownWord));
-  const words = now.meta.filter((m) => m !== tag && !FACTS.has(m) && !said.has(m));
+  const spans = spanFaces(wrote.text);
+  const words = now.meta.filter(
+    (m) => m !== tag && !FACTS.has(m) && !said.has(m) && !inSpan(m, spans),
+  );
   if (words.length > 0) sink?.push({ note: "look_taken", at: now.at, words, wrote: wrote.at });
 }
 

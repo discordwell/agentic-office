@@ -32,6 +32,29 @@ it("gives every run of a line's fields the size and colour written over the line
   expect(footerOf(file)).toContain("· footer · Calibri 8 pt · colour 7F7F7F] Sheet ⟦field PAGE");
 });
 
+for (const track of [false, true])
+  it(`gives a new footer line's fields the face its one span writes over the line${track ? ", tracked" : ""}`, async () => {
+    const file = written("Hive tally.docx", new Uint8Array());
+    rmSync(file);
+    expect((await runAo(["new", file], {})).exit).toBe(0);
+    editBody(file, (ls) => ["Frames were checked.", ...ls.filter((l) => l.includes("⟦end of"))]);
+    expect((await runAo(["save", file], {})).exit).toBe(0);
+    writeFileSync(
+      `${file}.ao/header-footer.md`,
+      "[section 1 · footer] [Sheet ⟦field PAGE⟧ of ⟦field NUMPAGES⟧]{Calibri 8 pt · colour 7F7F7F}\n",
+    );
+    const out = await runAo(["save", file, ...(track ? ["--track"] : [])], {});
+    expect(out.exit, out.text).toBe(0);
+    const p = /<w:p>[\s\S]*?<\/w:p>/u.exec(mainXml(file, "/word/footer1.xml"))?.[0] ?? "";
+    const runs = [...p.matchAll(/<w:r>([\s\S]*?)<\/w:r>/gu)].map(([, r]) => r ?? "");
+    expect(runs.filter((r) => /w:fldChar|w:instrText/u.test(r)).length).toBe(8);
+    expect(runs.filter((r) => !/<w:sz w:val="16"\/>/u.test(r) || !/w:val="7F7F7F"/u.test(r))).toEqual(
+      [],
+    );
+    expect(footerOf(file)).toContain("· footer · Calibri 8 pt · colour 7F7F7F] Sheet ⟦field PAGE");
+    expect(out.text).not.toMatch(/did not write/u);
+  });
+
 /** A footer paragraph whose words are 8 pt grey and whose PAGE field's runs have no face of their own. */
 const FOOTER = [
   `<w:p><w:r>${LOOK}<w:t xml:space="preserve">Sheet </w:t></w:r>`,
