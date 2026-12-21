@@ -42,6 +42,7 @@ export interface Where {
   readonly classRef: ColorRef | null;
   readonly departure: boolean;
   readonly fontAsked: boolean;
+  readonly asSaid: boolean;
   /** The op again with `set` changed: one property's value, or a flag. */
   readonly call: (change: Record<string, unknown>) => CorrectedCall;
 }
@@ -94,6 +95,7 @@ function paint(w: LookWork, sent: string, what: "color" | "fill", at: Where): Re
     what,
     classRef: what === "color" ? at.classRef : null,
     departure: at.departure,
+    asSaid: at.asSaid,
     call: (slot) => at.call(slot === null ? { departure: true } : { [what]: slot }),
   });
 }

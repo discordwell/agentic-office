@@ -239,6 +239,11 @@ export type StyleOp =
       readonly set: LookProps;
       readonly departure: boolean;
       readonly fontAsked: boolean;
+      /**
+       * The colours as ao's folder says them: words their body gives the colour lose their own, and a hex is written
+       * as six hex digits, not as the theme colour it equals.
+       */
+      readonly asSaid: boolean;
       readonly targets: readonly (
         | { readonly class: ClassId }
         | { readonly anchor: AnchorId; readonly expect: string }

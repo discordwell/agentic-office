@@ -4,7 +4,7 @@
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./departs.ts";
-import { colourOf, WORDS_ON } from "./diff-colours.ts";
+import { colourOf, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
 
 /** The key a new piece is known by until its add has made it: its line in the agent's file. */
 export const pieceKey = (file: string, line: number): string => `${line}@${file}`;
@@ -107,6 +107,10 @@ export function boxFacts(
       at: where,
       why: `${q(other)} is no fact a new text box takes: it takes \`text N pt\` and \`words RRGGBB on RRGGBB\` (its words' colour and its fill); drop the rest`,
     });
+    return null;
+  }
+  if (p.facts.filter((f) => WORDS_ON.test(f)).length > 1) {
+    problems.push({ at: where, why: TWO_WORDS });
     return null;
   }
   const set = boxColours(p.facts.find((f) => WORDS_ON.test(f)), behind, where, problems);

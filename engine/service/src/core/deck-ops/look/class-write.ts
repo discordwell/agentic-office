@@ -263,6 +263,7 @@ export function classLook(
     classRef: cls.look.color?.ref ?? null,
     departure: op.departure,
     fontAsked: op.fontAsked,
+    asSaid: op.asSaid,
     call: (change) => styleCall(w, { ...op, set: { ...op.set, ...change } }, [{ class: klass }]),
   });
   if (!asked.ok) return asked.reason;

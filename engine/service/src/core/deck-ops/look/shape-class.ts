@@ -27,6 +27,7 @@ export function shapeClassLook(
     classRef: shape.look.color?.ref ?? null,
     departure: op.departure,
     fontAsked: op.fontAsked,
+    asSaid: op.asSaid,
     call: (change) => styleCall(w, { ...op, set: { ...op.set, ...change } }, [{ class: shape.id }]),
   });
   if (!asked.ok) return asked.reason;

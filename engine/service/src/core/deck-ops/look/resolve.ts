@@ -1,12 +1,13 @@
 // Colours and faces as a look write sends them. A slot or a mapped name is written as sent. A hex that is a theme
 // colour on the target's slide is written as a reference: the slot or mapped name the target's class uses when it
-// draws that colour there, else the first slot of that colour; any other hex is off_theme unless departure is true. The theme's heading or
+// draws that colour there, else the first slot of that colour; any other hex is off_theme unless departure is true. A
+// hex sent as said (asSaid) is written as sent, as ao's folder said it. The theme's heading or
 // body face is written as +mj-lt or +mn-lt; a face the deck does not use is font_not_in_deck unless fontAsked is
 // true, and then the receipt says what draws it here.
 import type { FontShown, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, ColorRef, ThemeSlot } from "@agentic-office/types";
 import { declaredFaces } from "../../pieces/faces.ts";
-import { layoutOf, masterOf, type SlideModel } from "../../pml/index.ts";
+import { drawColor, layoutOf, masterOf, type SlideModel } from "../../pml/index.ts";
 import type { Paint } from "./sets.ts";
 import type { LookWork } from "./work.ts";
 
@@ -48,6 +49,15 @@ function mapOf(w: LookWork, slide: SlideModel): Readonly<Record<string, ThemeSlo
   return slide.clrMapOvr ?? layoutOf(w.state.deck, slide)?.clrMapOvr ?? master?.clrMap ?? {};
 }
 
+/** The six hex digits a paint draws on the slide. */
+export function drawnOn(w: LookWork, slide: SlideModel, c: Paint): string {
+  if ("rgb" in c) return c.rgb.toUpperCase();
+  const master = masterOf(w.state.deck, slide);
+  if (master === null) return "";
+  const ctx = { theme: master.theme.colors, map: { ...master.clrMap, ...mapOf(w, slide) } };
+  return drawColor({ slot: c.ref as ColorRef, mods: [] }, ctx).rgb.toUpperCase();
+}
+
 export interface ColourAsk {
   readonly sent: string;
   readonly field: string;
@@ -57,6 +67,8 @@ export interface ColourAsk {
   /** The reference the target's class writes its colour as, which a hex that draws it becomes. */
   readonly classRef: ColorRef | null;
   readonly departure: boolean;
+  /** The colour as ao's folder says it: a hex stays six hex digits. */
+  readonly asSaid: boolean;
   /** The op again with this colour, or with departure: true. */
   readonly call: (colour: string | null) => CorrectedCall;
 }
@@ -74,7 +86,7 @@ export function resolveColour(w: LookWork, a: ColourAsk): Resolved<Paint> {
       ),
     };
   const rgb = a.sent.replace("#", "").toUpperCase();
-  if (!w.ctx.classes) return { ok: true, value: { rgb } };
+  if (!w.ctx.classes || a.asSaid) return { ok: true, value: { rgb } };
   const theme = masterOf(w.state.deck, a.slide)?.theme.colors;
   const map = mapOf(w, a.slide);
   // The class's own reference first, a slot or a mapped name: two slots of one hex draw alike, and the class's is

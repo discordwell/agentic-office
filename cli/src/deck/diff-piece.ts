@@ -207,7 +207,7 @@ function factChanges(
   problems.push(...unwrittenFacts(a, at, base, now));
   return [
     ...sizeChange(c, a, at, base, now, problems),
-    ...colourChanges(at, target, { base, now, usual: c.usual }, problems),
+    ...colourChanges(at, target, { base, now, usual: { words: c.usual, behind: c.behind } }, problems),
     ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),
   ];
 }

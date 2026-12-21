@@ -264,6 +264,7 @@ const LookOpSchemas = [
     set: lookProps,
     departure: z.boolean(),
     fontAsked: z.boolean(),
+    asSaid: z.boolean(),
     targets: z.array(z.union([z.strictObject({ class: ClassIdSchema }), target])).min(1),
   }),
   z.strictObject({

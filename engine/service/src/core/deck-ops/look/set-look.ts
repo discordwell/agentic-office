@@ -1,12 +1,14 @@
 // set_look on a piece, a paragraph, a cell or a bullet group: every paragraph of the unit takes the look, and a fill
 // goes on a shape or a cell (cell-fill.ts). A look that would make a paragraph differ from its class is refused with
 // would_depart, whose two calls are the class-wide change and the same call with departure: true; with departure it
-// applies. A value equal to a declared class value is written by dropping the paragraph's own, so it follows the class.
+// applies. A value equal to a declared class value is written by dropping the paragraph's own, so it follows the class;
+// an op sent asSaid drops a colour its body draws the same way.
 import type { ClassLook, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, LookProps, OpId, StyleOp } from "@agentic-office/types";
 import type { ClassInfo } from "../../pieces/classes.ts";
 import { hasText } from "../../pieces/members.ts";
 import { plainText } from "../../pieces/text.ts";
+import { bodyRun } from "../../pml/index.ts";
 import { classOfParagraph } from "../../deck-write/class-look.ts";
 import { holdsRun, mismatch, pieceExpectOk, pieceLabels } from "../../deck-write/expect.ts";
 import { wrongUnit } from "../../deck-write/target.ts";
@@ -15,6 +17,7 @@ import { writeCellFill } from "./cell-fill.ts";
 import { states, type PropKey } from "./class-sites.ts";
 import { askedLook, departsFrom, setValues, type Asked } from "./look-props.ts";
 import { paragraphUnit, writeParagraph } from "./paragraphs.ts";
+import { drawnOn } from "./resolve.ts";
 import type { LookSet, Paint } from "./sets.ts";
 import type { LookWork } from "./work.ts";
 
@@ -46,6 +49,7 @@ export function styleCall(
           targets: targets.map((t) => ("class" in t ? { class: t.class } : t)),
           ...(op.departure ? { departure: true } : {}),
           ...(op.fontAsked ? { fontAsked: true } : {}),
+          ...(op.asSaid ? { asSaid: true } : {}),
           ...extra,
         },
       ],
@@ -185,6 +189,17 @@ function forParagraph(set: LookSet, cls: ClassInfo | null, loc: BodyLoc, p: numb
   return { run, para };
 }
 
+/**
+ * The set as an op sent asSaid writes it on a paragraph: words their body draws in its colour lose their own, so they
+ * follow the body as the words beside them do, and ao's folder says their colour as it says those words'.
+ */
+function bodyDrawn(w: LookWork, set: LookSet, loc: BodyLoc, p: number): LookSet {
+  const c = set.run.color;
+  if (c == null) return set;
+  const body = bodyRun(w.state.deck, loc.slide, loc.at, p).color.rgb.toUpperCase();
+  return body === drawnOn(w, loc.slide, c) ? { ...set, run: { ...set.run, color: null } } : set;
+}
+
 /** The one property of a set, as a set. */
 export function pick(set: LookSet, prop: keyof ClassLook): LookSet {
   const k = KEYS[prop];
@@ -245,6 +260,7 @@ export function anchorLook(
     classRef: cls?.look.color?.ref ?? null,
     departure: op.departure,
     fontAsked: op.fontAsked,
+    asSaid: op.asSaid,
     call: (change) => {
       const flags = Object.fromEntries(
         Object.entries(change).filter(([key]) => key === "departure" || key === "fontAsked"),
@@ -264,9 +280,10 @@ export function anchorLook(
     const clash = w.d.claim(`look:${loc.key}:${p}`, index, unit.anchor);
     if (clash !== null) return clash;
     const cls = w.ctx.classes ? classOfParagraph(w.d, loc, p) : null;
-    const set = forParagraph(asked.value.set, cls, loc, p);
+    const classed = forParagraph(asked.value.set, cls, loc, p);
+    const set = op.asSaid ? bodyDrawn(w, classed, loc, p) : classed;
     if (writeParagraph(w, loc, p, set, id)) wrote = true;
-    const look = setValues(asked.value.set);
+    const look = setValues(op.asSaid ? set : asked.value.set);
     if (Object.keys(look).length > 0) w.wants.push({ op: id, anchor: unit.anchor, look });
   }
   const filled =

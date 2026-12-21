@@ -115,7 +115,17 @@ export const DECK_FIELDS: FieldTable = {
   },
   "deck.style": {
     "": WRITE,
-    "ops[]": ["match", "set", "targets", "theme", "expect", "departure", "fontAsked", "master"],
+    "ops[]": [
+      "match",
+      "set",
+      "targets",
+      "theme",
+      "expect",
+      "departure",
+      "fontAsked",
+      "asSaid",
+      "master",
+    ],
     set: ["font", "size", "bold", "italic", "underline", "color", "fill", "align", "bullet"],
     "targets[]": ["class", "anchor", "expect"],
   },

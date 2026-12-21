@@ -69,6 +69,7 @@ function styleOp(k: ParseKit, o: StyleItem, i: number): DeckOp {
       set: lookOf(o.set),
       departure: o.departure ?? false,
       fontAsked: o.fontAsked ?? false,
+      asSaid: o.asSaid ?? false,
       targets: need(o.targets, `ops[${i}].targets`, 'classes or pieces: [{"class":"title"}]').map(
         (t) =>
           "class" in t

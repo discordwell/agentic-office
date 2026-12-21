@@ -164,6 +164,8 @@ export interface DeckStyleInput {
     readonly expect?: DeckThemeInput;
     readonly departure?: boolean;
     readonly fontAsked?: boolean;
+    /** The colours as ao's folder says them (deck.ts set_look). */
+    readonly asSaid?: boolean;
     readonly master?: string;
     readonly file?: {
       readonly title?: string;
@@ -385,6 +387,7 @@ export const DeckStyleInputSchema: Schema<DeckStyleInput> = z.strictObject({
       expect: opt(themeKeys),
       departure: opt(z.boolean()),
       fontAsked: opt(z.boolean()),
+      asSaid: opt(z.boolean()),
       master: opt(z.string()),
       file: opt(fileKeys),
     }),
