@@ -8,8 +8,15 @@ import type {
   RecalcFacts,
 } from "@agentic-office/contracts";
 import { formatA1, type CellAt } from "@agentic-office/types";
-import { generalText, renderNumber, type CellModel, type WorkbookModel } from "../sml/index.ts";
+import {
+  generalText,
+  renderNumber,
+  type CellModel,
+  type FormulaInfo,
+  type WorkbookModel,
+} from "../sml/index.ts";
 import { keyOf } from "./cells.ts";
+import { pastMidnight } from "./clock-text.ts";
 import type { TextRead } from "./reading-pass.ts";
 import type { ReadAs } from "./text-reading.ts";
 
@@ -77,8 +84,24 @@ function unreadCause(i: FactsInput, c: CellModel): string | null {
   return `Excel reads no ${NOUN[t.as]} in "${t.text}"${from}${form}`;
 }
 
+/** A #VALUE! of TEXT by a time's code, whose cells all hold numbers: the time is below zero. */
+function belowZero(i: FactsInput, f: FormulaInfo, at: CellAt): string | null {
+  const numbers = f.refs.every((ref) => {
+    if (ref.kind !== "cell") return false;
+    const { top: row, left: col } = ref.range;
+    const sheet = ref.sheet ?? at.sheet;
+    const typed = i.model.sheets.find((s) => s.key === sheet)?.cells.get(row, col)?.cached;
+    const v = i.values.get(keyOf({ sheet, row, col })) ?? typed;
+    return v == null || v.kind === "blank" || v.kind === "number";
+  });
+  const form = numbers && f.refs.length > 0 ? pastMidnight(f.stored) : null;
+  return form === null
+    ? null
+    : `its time is below zero, which Excel shows as no time; for hours that end past midnight write ${form}`;
+}
+
 /**
- * The text a #VALUE! could not read, the cell a #DIV/0! divides by, or the #REF! reference, when the formula's text
+ * The text a #VALUE! could not read or the time below zero it is, the cell a #DIV/0! divides by, or the #REF! reference, when the formula's text
  * names one.
  */
 function causeOf(i: FactsInput, c: CellModel, error: ErrorValue): string | null {
@@ -87,6 +110,8 @@ function causeOf(i: FactsInput, c: CellModel, error: ErrorValue): string | null 
   if (error === "#VALUE!") {
     const unread = unreadCause(i, c);
     if (unread !== null) return unread;
+    const below = belowZero(i, f, c.at);
+    if (below !== null) return below;
   }
   if (error === "#REF!") {
     const broken = /(?:'[^']*'|[^\s(),+\-*/&=<>^!]+)?!?#REF!/u.exec(f.stored);

@@ -54,6 +54,7 @@ const CASES: readonly (readonly [input: string, code: string, shown: string])[] 
   ["=47980+86399.7/86400", "d mmm hh:mm:ss", "13 May 00:00:00"],
   ["", "hh:mm", "00:00"],
   ["'by hand", "hh:mm", "by hand"],
+  ["", "h:mm", "0:00"],
 ];
 
 describe("TEXT of a time", () => {
@@ -89,6 +90,21 @@ describe("TEXT of a time", () => {
     const { value } = await saved(["A1: 09:05", 'B1: =IFERROR(TEXT(0-A1,"hh:mm"),"below zero")']);
     expect(value(1, 2)).toBe("below zero");
   });
+
+  it.each(["h:mm", "h:mm:ss", "h:mm AM/PM", "h:mm am/pm", "[h]:mm:ss", "m/d/yyyy h:mm"])(
+    "of a time below zero is the error Excel gives by %s, and the receipt says how to write a night shift",
+    async (code) => {
+      const { value, text } = await saved([
+        "A1: 22:00",
+        "B1: 06:00",
+        `C1: =TEXT(B1-A1,"${code}")`,
+        'D1: =TEXT(MOD(B1-A1,1),"h:mm")',
+      ]);
+      expect(value(1, 3)).toBe(JSON.stringify({ kind: "error", e: "#VALUE!" }));
+      expect(value(1, 4)).toBe("8:00");
+      expect(text).toContain(`write TEXT(MOD(B1-A1,1),"${code}")`);
+    },
+  );
 
   it("by a code with tenths of a second is left for Excel, with what a time code may hold", async () => {
     const { value, text } = await saved(["A1: 09:05", 'B1: =TEXT(A1,"hh:mm:ss.0")']);

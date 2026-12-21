@@ -1,7 +1,10 @@
 // TEXT of a time by any code of its parts: "hh:mm", "[h]:mm", "dd/mm/yyyy hh:mm", "h:mm AM/PM", hh"h"mm. IronCalc 0.9.1
-// shows only Excel's built-in time codes as Excel does ("mm:ss" is the month and seconds to it), so ao hands it each
-// part worked out from the whole seconds of the value, which Excel rounds to before it shows a part, and joined. An m
-// is minutes next after an hour or next before a second, else the month (ECMA-376 part 1, 18.8.31).
+// takes "mm:ss" for the month and seconds, 07:00 stored a hair under for 6:59 and a time below zero for a text, "-16:00",
+// where Excel gives #VALUE!, so ao hands it each part worked out from the whole seconds of the value, which Excel rounds
+// to before it shows a part, and joined. An m is minutes next after an hour or next before a second, else the month
+// (ECMA-376 part 1, 18.8.31).
+import { soleToken } from "../formula/calls.ts";
+import { callsOf, functionName, tokenizeFormula } from "../formula/index.ts";
 import { dayPart, quoted } from "./early-dates.ts";
 
 type Piece =
@@ -28,8 +31,12 @@ const isHour = (p: Piece | undefined): boolean =>
 const isSecond = (p: Piece | undefined): boolean =>
   p?.k === "second" || (p?.k === "elapsed" && p.code.startsWith("s"));
 
+/** Excel's built-in codes of a half day, which it takes in any case. */
+const BUILT_IN_HALF = /^(h:mm(?::ss)? )am\/pm$/iu;
+
 /** The code's pieces, each m read as minutes or the month; null for a code of no time, or of anything else. */
-function piecesOf(code: string): readonly Piece[] | null {
+function piecesOf(written: string): readonly Piece[] | null {
+  const code = written.replace(BUILT_IN_HALF, "$1AM/PM");
   const raw: Piece[] = [];
   TOKEN.lastIndex = 0;
   while (TOKEN.lastIndex < code.length) {
@@ -81,4 +88,25 @@ export function clockText(x: string, code: string): string {
     }
   };
   return `IF((${x})<0,#VALUE!,${pieces.map(shown).join("&")})`;
+}
+
+/** The first TEXT of a time in a formula, written for a shift that ends past midnight; null for a formula of none. */
+export function pastMidnight(stored: string): string | null {
+  const tokenized = tokenizeFormula(stored);
+  if (!tokenized.ok) return null;
+  const { list, text } = tokenized.tokens;
+  for (const call of callsOf(list)) {
+    const func = list[call.func];
+    const [value, format] = call.args;
+    if (func?.kind !== "func" || functionName(func.name) !== "TEXT") continue;
+    if (value === undefined || format === undefined) continue;
+    const code = list[soleToken(list, format) ?? -1];
+    const [first, last] = [list[value[0]], list[value[1] - 1]];
+    if (code?.kind !== "string" || first === undefined || last === undefined) continue;
+    if (list.slice(...value).some((k) => k.kind === "string")) continue;
+    const written = text.slice(code.start, code.end);
+    if (!clockCode(written.slice(1, -1).replaceAll('""', '"'))) continue;
+    return `TEXT(MOD(${text.slice(first.start, last.end)},1),${written})`;
+  }
+  return null;
 }
