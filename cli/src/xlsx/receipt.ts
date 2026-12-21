@@ -1,19 +1,11 @@
 // A workbook save's receipt: each line written, in the folder's words; each line not written with its whole
-// reason; every cell that now shows an error, and each that showed nothing and now shows a value in a gap a fill
-// wrote (appeared.ts); each row it wrote that leaves empty a cell the rest of its table fills (unfilled.ts); each date
-// it wrote that the workbook gave nowhere (dates-said.ts); what an insert or a delete moved; text and numbers that
-// print cut off now and did not before; and what else the save did, each under its own heading. Short for a small
-// edit.
-import { FAINT, printPagesText, type PrintPages } from "@agentic-office/contracts";
+// reason; every cell that now
+// shows an error, and each that showed nothing and now shows a value in a gap a fill wrote (appeared.ts); each row
+// it wrote that leaves empty a cell the rest of its table fills (unfilled.ts); each date it wrote that the workbook
+// gave nowhere (dates-said.ts); what an insert or a delete moved; text and numbers that print cut off now and did
+// not before; how its sheets print (pages-said.ts); and what else the save did, each under its own heading. Short
+// for a small edit.
 import { plural } from "@agentic-office/contracts/view";
-import {
-  pastFirstPage,
-  printEstimate,
-  printPagesOf,
-  splitOf,
-  splitText,
-  type PrintEstimate,
-} from "@agentic-office/service/core/printing";
 import { narrowColumns } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
@@ -33,7 +25,7 @@ import {
   type Problem,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
-import { columnLetters, formatA1, parseA1, type XfIndex } from "@agentic-office/types";
+import { columnLetters, parseA1, type XfIndex } from "@agentic-office/types";
 import { UNSOURCED } from "../dates-said.ts";
 import { chartsCut } from "./charts-cut.ts";
 import { chartsOver } from "./charts-over.ts";
@@ -41,6 +33,7 @@ import { unsourcedLines } from "./dates.ts";
 import { frozenTall } from "./frozen-tall.ts";
 import type { Folders } from "./lines-now.ts";
 import { notWritten, sameLines, writtenLines } from "./lines-written.ts";
+import { pagesChanged } from "./pages-said.ts";
 import type { Sent } from "./send.ts";
 import { unwrittenReads } from "./unwritten-reads.ts";
 
@@ -176,129 +169,6 @@ function noValueLine(x: ReceiptInput, facts: Facts): string | null {
         ? ` (${why.join("; ")})`
         : "";
   return `${now.count} formula ${now.count === 1 ? "cell holds" : "cells hold"} no stored value now: ${areas}${because}. Excel works them out when it opens the file; a viewer that does not recalculate shows them empty.`;
-}
-
-/** How many columns tell a sheet's rows apart in print: those frozen at its left, else its first. */
-const keyCount = (s: SheetModel): number => Math.max(1, s.frozen?.cols ?? 0);
-
-/** Those columns in book.md's words. */
-const keyColumns = (s: SheetModel): string =>
-  keyCount(s) === 1 ? "column A" : `columns A to ${columnLetters(keyCount(s))}`;
-
-/** A default: below this one page wide is small type, so its key columns repeated are the fix. */
-const READABLE = 70;
-
-const listed = (xs: readonly string[]): string =>
-  xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
-
-/**
- * Text that sets the printed width, with what the sheet prints once that text keeps within the other columns: cut
- * into lines down its column where those columns are wider than its own and its lines' rows are empty, else wrapped
- * in its column.
- */
-function runsText(
-  after: WorkbookModel,
-  s: SheetModel,
-  spill: NonNullable<PrintEstimate["spill"]>,
-  wrapped: number,
-): string {
-  const { row, col } = spill.at;
-  const at = formatA1({ top: row, left: col, bottom: row, right: col }, null);
-  const pages = wrapped === 1 ? "one page" : `${wrapped} pages`;
-  const split = splitOf(after, s, spill);
-  const keep =
-    split === null
-      ? `\`wrap\` on a line for column ${columnLetters(col)}'s cells in format.md keeps it in its column`
-      : splitText(spill, split);
-  return `${at}'s text runs to column ${columnLetters(spill.to)} and sets that width: ${keep}, so the sheet prints ${pages} across`;
-}
-
-/**
- * The one fix that makes a sheet read on paper, where it prints more than one page across with no column repeated at
- * the left of the pages after the first, by what lies past its first page: to set without asking on a sheet the save
- * `made`; on a sheet the file had, whose set-up is the person's, the form to write if the person wants it. Rows of cells: one
- * page wide at the scale that comes to, turned when that scale is faint; where that scale is small type, its key
- * columns repeated on each page, said to cut a text that runs past them, as a title in A1 does. Only charts: a
- * repeated column does not help them, so one page wide, or a move onto the first page where that is faint. Where text
- * that runs past the last value sets the width, wrapping it comes first and the fix is for the sheet so wrapped. null
- * where it prints one page across, repeats columns, or nothing that shows lies past.
- */
-function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages, made: boolean): string | null {
-  if (now.wide === 1 || now.left !== undefined) return null;
-  const e = printEstimate(after, s);
-  const runs = e.spill === null ? null : runsText(after, s, e.spill, e.bare.wide);
-  const fit = (landscape: boolean): number => {
-    const f = printEstimate(after, { ...s, print: { ...s.print, fitWidth: true, landscape } });
-    return runs === null ? f.scale : f.bare.scale;
-  };
-  const one = fit(s.print.landscape);
-  const turned = !s.print.landscape && one < FAINT ? fit(true) : null;
-  const wide = turned === null ? "` · one page wide`" : "` · one page wide · landscape`";
-  const scale = turned ?? one;
-  const oneWide = `${wide} on its line in book.md prints it one page across at about ${scale}%`;
-  const set = (fix: string): string =>
-    `${made ? "set it without asking:" : "if the person wants it on paper,"} ${runs === null ? fix : `${runs}; after that, ${fix}`}`;
-  const past = pastFirstPage(after, s, keyCount(s));
-  const charts = past.charts.map((n) => `chart ${n}`);
-  if (!past.cells) {
-    if (charts.length === 0)
-      return runs === null ? null : `${s.name} prints ${now.wide} pages across because ${runs}`;
-    const first = (now.columns[0] ?? "").split(":");
-    const shows = first.length === 1 ? `column ${first[0]}` : `columns ${first.join(" to ")}`;
-    const [run, them] = charts.length === 1 ? ["runs", "it"] : ["run", "them"];
-    const move = `a new \`at\` on its line in charts.md, within those columns, moves ${them} onto the first page`;
-    return `${s.name} prints ${now.wide} pages across because ${listed(charts)} ${run} past the first page, which shows ${shows}; a repeated column does not help a chart, so ${set(scale >= FAINT ? oneWide : move)}`;
-  }
-  const key = keyColumns(s);
-  const cut = past.cut[0];
-  const cuts =
-    cut === undefined
-      ? ""
-      : `, though it cuts ${formatA1({ top: cut.row, left: cut.col, bottom: cut.row, right: cut.col }, null)}'s text, which runs past ${key}, at ${key === "column A" ? "its" : "their"} edge on the pages after the first`;
-  const repeat = `\` · prints ${key} at the left of each page\` repeats ${key} on each page${cuts}`;
-  const fix = scale < READABLE ? repeat : oneWide;
-  const also = charts.length === 0 ? "" : `, with ${listed(charts)}`;
-  return `${s.name} prints its rows across ${now.wide} pages${also}, and only the first shows ${key}; ${set(fix)}`;
-}
-
-/** Points of scale a sheet loses in one save before that is said, once it prints under FAINT. */
-const SHRUNK = 5;
-
-/**
- * Each sheet the save wrote that now prints on more or fewer pages, across or down, or a page of nothing, or in type
- * too small to read that it did not print in before, where no print set-up said so: else only ao look shows it, often
- * after the folder is closed. A sheet the save wrote that prints
- * more than one page across with nothing to tell its rows apart on the later pages is named with how to print it
- * readably, to set where the save made the sheet, offered where the file had it (by its key, a rename kept).
- */
-function pagesChanged(x: ReceiptInput, said: readonly string[]): string[] {
-  const named = nowNamed(x.before, x.after);
-  const wrote = new Set(
-    x.sent.applied.flatMap((a) => a.edits.map((e) => ("sheet" in e ? named(e.sheet) : ""))),
-  );
-  return x.after.sheets.flatMap((s) => {
-    if (s.kind !== "worksheet" || !wrote.has(s.name)) return [];
-    const b = x.before.sheets.find((y) => y.key === s.key);
-    const now = printPagesOf(x.after, s);
-    const readable = readableLine(x.after, s, now, b === undefined);
-    if (b === undefined) return readable === null ? [] : [readable];
-    const was = printPagesOf(x.before, b);
-    const paged = now.wide !== was.wide || now.tall !== was.tall;
-    const shrunk = now.scale < FAINT && was.scale - now.scale >= SHRUNK;
-    const changed = paged || shrunk || (now.blank !== undefined && was.blank === undefined);
-    const then = shrunk
-      ? `${was.wide} wide and ${was.tall} tall at about ${was.scale}%`
-      : `${was.wide} wide and ${was.tall} tall`;
-    const told = said.some((l) => l.startsWith(`${s.name} `));
-    return [
-      ...(told || !changed
-        ? []
-        : [
-            `${s.name} ${printPagesText(now)}; before this save, ${then}`,
-          ]),
-      ...(readable === null ? [] : [readable]),
-    ];
-  });
 }
 
 /** A heading and its lines, or nothing when it has none: every line under a heading is of that heading. */
