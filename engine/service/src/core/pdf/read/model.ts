@@ -116,7 +116,7 @@ export interface Drawn {
   readonly x1: number;
   readonly bottom: number;
   readonly color: string;
-  /** A side of the box around a stroked path that draws no box itself, as an arrow's head: no line stands there. */
+  /** The space strokes that draw no box take, or a side of it, as round an arrow's head: no line stands there. */
   readonly open?: true;
 }
 export interface PageModel {

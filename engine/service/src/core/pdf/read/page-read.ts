@@ -74,7 +74,7 @@ function drawsBox({ rect: r, outline }: PageObject): boolean {
 }
 
 /** A path's drawn lines, in the colour they are drawn: itself when it is thin, the four sides of its box when it
- * strokes a wider shape. */
+ * strokes a wider shape. A thick rule is one line, along its middle, in the space its ink takes. */
 function strokesOf(o: PageObject): Drawn[] {
   const { x0, top, x1, bottom } = o.rect;
   const seen = (c: string | null): c is string => c !== null && !isWhite(c);
@@ -85,6 +85,18 @@ function strokesOf(o: PageObject): Drawn[] {
   }
   if (!seen(o.stroke)) return [];
   const h = 0.75;
+  const line = o.outline?.line ?? null;
+  if (line !== null) {
+    const [x, y] = [(x0 + x1) / 2, (top + bottom) / 2];
+    const middle =
+      line === "across"
+        ? { x0, top: y - h, x1, bottom: y + h }
+        : { x0: x - h, top, x1: x + h, bottom };
+    return [
+      { ...o.rect, color: o.stroke, open: true },
+      { ...middle, color: o.stroke },
+    ];
+  }
   const as = { color: o.stroke, ...(drawsBox(o) ? {} : { open: true as const }) };
   return [
     { x0, top: top - h, x1, bottom: top + h, ...as },

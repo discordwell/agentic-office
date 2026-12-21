@@ -1,6 +1,6 @@
 // The outline a stroked path draws, run inside PDFium's worker: how much of each side of the path's own box its
-// straight lines draw, and whether it closes a curve. PDFium's page objects give a path's box alone, so an arrow's
-// head, an arc and a drawn box all look alike without it.
+// straight lines draw, whether it closes a curve, and whether it is one line across or down. PDFium's page objects give
+// a path's box alone, grown by its stroke, so an arrow's head, a thick rule and a drawn box all look alike without it.
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import type { DisplayMap } from "./pdfium-read.ts";
 import type { ObjectsAnswer } from "./pdfium-jobs.ts";
@@ -90,7 +90,9 @@ export function outlineOf(l: WrappedPdfiumModule, obj: number, map: DisplayMap):
       if (Math.abs((p[off] ?? 0) - at) > ON || Math.abs((q[off] ?? 0) - at) > ON) return [];
       return [[Math.min(p[k], q[k]), Math.max(p[k], q[k])] as const];
     });
+  const flat = across[1] - across[0] <= ON ? "down" : down[1] - down[0] <= ON ? "across" : null;
   return {
+    line: flat,
     sides: {
       top: share(across, on(0, down[0])),
       bottom: share(across, on(0, down[1])),
