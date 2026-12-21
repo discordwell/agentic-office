@@ -128,18 +128,25 @@ function emptyOwn(
   };
 }
 
-/** What each row's words and each column's below the first row, a head's, show; by the table and the number. */
+/**
+ * What each row's words and each column's below the first row, a head's, show; by the table and the number. Guidance in
+ * a row of one cell, as over or under a form's answer box, is no word of its column.
+ */
 function wordsByLine(
   blocks: readonly ProjectedBlock[],
   styles: ReadonlyMap<AnchorId, RunLook>,
 ): Map<string, RunLook[]> {
   const out = new Map<string, RunLook[]>();
-  for (const b of blocks) {
-    if (!("text" in b) || b.inCell === null) continue;
-    const { row, column } = lineKeys(b.inCell);
-    const words = setOf(b.inline, styles.get(b.anchor) ?? {});
-    for (const key of b.inCell.row > 1 ? [row, column] : [row])
-      out.set(key, [...(out.get(key) ?? []), ...words]);
+  const add = (key: string, words: readonly RunLook[]): void => {
+    out.set(key, [...(out.get(key) ?? []), ...words]);
+  };
+  const cells = blocks.flatMap((b) => ("text" in b && b.inCell !== null ? [{ b, at: b.inCell }] : []));
+  const shared = new Set(cells.filter((c) => c.at.column > 1).map((c) => lineKeys(c.at).row));
+  for (const { b, at } of cells) {
+    const { row, column } = lineKeys(at);
+    const style = styles.get(b.anchor) ?? {};
+    add(row, setOf(b.inline, style));
+    if (at.row > 1) add(column, setOf(shared.has(row) ? b.inline : b.inline.filter((t) => !guides(t)), style));
   }
   return out;
 }

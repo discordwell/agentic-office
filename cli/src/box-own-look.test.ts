@@ -81,6 +81,32 @@ it.each([
   expect(sizeOf(file, "It fills the tank.")).toBe(11);
 });
 
+it.each([
+  ["between a head and the box", (guide: string, box: string) => [guide, box]],
+  ["under the box", (guide: string, box: string) => [box, guide]],
+])("gives words typed into a box that came empty the style's size with the guidance %s", async (_, order) => {
+  const file = await opened(
+    table([cell(run("Use of the pump", "<w:b/>"))], ...order(cell(run("Say what the pump is for.", GUIDE)), cell("")).map((c) => [c])),
+  );
+  rewrite(file, EMPTY, "| It fills the tank. |");
+  expect(await save(file)).not.toContain("as the cells around it");
+  expect(sizeOf(file, "It fills the tank.")).toBe(11);
+});
+
+it("still gives an empty row of a table of coloured words the size of its column's", async () => {
+  const blue = `<w:color w:val="1F4E79"/>${size(8)}`;
+  const file = await opened(
+    table(
+      [cell(run("Item", "<w:b/>")), cell(run("Kept for", "<w:b/>"))],
+      [cell(run("Pump sheet", blue)), cell(run("two years", blue))],
+      [cell(""), cell("")],
+    ),
+  );
+  rewrite(file, /^(\{\w{6}\}) \|  \|  \|$/mu, "| Tank sheet | one year |");
+  await save(file);
+  expect(sizeOf(file, "Tank sheet")).toBe(8);
+});
+
 it("still gives a cell that came empty in a table of small words their size", async () => {
   const file = await opened(
     table(
