@@ -85,7 +85,7 @@ const markerOf = (l: string): string => /^(no marker|#+|-|\[[^\]]+\])\s/u.exec(l
 const styleOn = (lines: readonly string[], marker: string): string =>
   /^\S+(?: marker)?\s+([^·]+?) ·/u.exec(lines.find((l) => markerOf(l) === marker) ?? "")?.[1] ?? "";
 
-it("keeps a list line given another style's name and an edited style list as written, and no other line", async () => {
+it("keeps a list line given another style's name as written, and no other line: an edited list of unused styles is put back", async () => {
   const file = await memo();
   edited(file, "body.md", (ls) => ls.map((l) => l.replace("07.40", "07.55")));
   const before = linesOf(file, "styles.md");
@@ -102,12 +102,15 @@ it("keeps a list line given another style's name and an edited style list as wri
   );
   const changed = wrote.filter((l, k) => l !== before[k]);
   expect(changed).toHaveLength(2);
-  await keptAsWritten(file, { "styles.md": changed });
+  const refused = changed.filter((l) => markerOf(l) === "-");
+  await keptAsWritten(file, { "styles.md": refused });
   const now = linesOf(file, "styles.md");
+  const unused = (ls: readonly string[]) => ls.find((l) => l.includes("on no line yet:"));
+  expect(unused(now)).toBe(unused(before));
   expect(now.find((l) => markerOf(l) === "no marker")).toBe(
     before.find((l) => markerOf(l) === "no marker"),
   );
-  expect(now.filter((l) => markerOf(l) === "-")).toEqual(changed.filter((l) => markerOf(l) === "-"));
+  expect(now.filter((l) => markerOf(l) === "-")).toEqual(refused);
   expect(linesOf(file, "body.md").join("\n")).toContain("07.55");
 });
 
