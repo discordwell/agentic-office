@@ -43,14 +43,18 @@ export interface RuleGrowth {
 const covers = (a: RangeAt, at: CellAt): boolean =>
   at.row >= a.top && at.row <= a.bottom && at.col >= a.left && at.col <= a.right;
 
+/** The filled range goes on down the area: the same columns, from the row under it. */
+const under = (a: RangeAt, r: RangeAt): boolean =>
+  a.left === r.left && a.right === r.right && a.bottom + 1 === r.top;
+
+/** The filled range goes on right of the area: the same rows, from the column after it. */
+const after = (a: RangeAt, r: RangeAt): boolean =>
+  a.top === r.top && a.bottom === r.bottom && a.right + 1 === r.left;
+
 /** The areas with the filled range joined: an area it continues down or right takes it, else it is one more. */
 function joined(areas: readonly RangeAt[], r: RangeAt): RangeAt[] {
-  const below = areas.findIndex(
-    (a) => a.left === r.left && a.right === r.right && a.bottom + 1 === r.top,
-  );
-  const beside = areas.findIndex(
-    (a) => a.top === r.top && a.bottom === r.bottom && a.right + 1 === r.left,
-  );
+  const below = areas.findIndex((a) => under(a, r));
+  const beside = areas.findIndex((a) => after(a, r));
   const k = below >= 0 ? below : beside;
   const at = areas[k];
   if (at === undefined) return [...areas, r];
@@ -58,7 +62,11 @@ function joined(areas: readonly RangeAt[], r: RangeAt): RangeAt[] {
   return areas.map((a, i) => (i === k ? grown : a));
 }
 
-/** Whether the rule follows the fill: it covers the copied cell, or it ends just above or left of the filled range. */
+/**
+ * Whether the rule follows the fill: it covers the copied cell, or it ends just above the filled range, or just left
+ * of it where the rule runs across (several columns, or one row). A rule down one column stays there when a fill runs
+ * down the next column: that is a column of other content.
+ */
 function follows(areas: readonly RangeAt[], r: RangeAt, like: CellAt | null): boolean {
   if (
     areas.some(
@@ -67,7 +75,9 @@ function follows(areas: readonly RangeAt[], r: RangeAt, like: CellAt | null): bo
   )
     return false;
   if (like !== null && areas.some((a) => covers(a, like))) return true;
-  return joined(areas, r).length === areas.length;
+  return areas.some(
+    (a) => under(a, r) || (after(a, r) && (a.right > a.left || a.top === a.bottom)),
+  );
 }
 
 /** Each rule of the sheet a fill of `range` carries, grown; `held` is what earlier fills of the call grew. */
