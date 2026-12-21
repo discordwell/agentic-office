@@ -6,42 +6,29 @@
 // later batches and its evaluations finish. It writes the file by rename and has no signal handler, so a kill ends it
 // at once and leaves the file whole; a kill of the command that waits on it ends it too.
 //
-// What names a going save is a record beside the document, so every process finds it: a shell and a server often have
-// temporary folders of their own. The record is in the person's own directory and outlives a restart, so nothing in
-// it is trusted further than it proves. It is put in place whole, by one rename, and holds:
-// - `live`, a FIFO whose read end the save's process alone holds, handed to it as it starts. Opening a FIFO to write
-//   succeeds only while a reader holds it, and the kernel closes the reader when its process ends in any way. So a
-//   going save is proven by that alone, never by a process number, which another process may hold by then.
-// - `waiting`, a FIFO whose read end each command holds while it waits on the save. The record is removed once the
-//   save has ended and no other command waits on it, so every waiter reads the one result.
-// - run.json: the save's own name, by which a command knows a record whose result it holds already; the document's
-//   version before the save, which says whether the save wrote the file whatever became of the folder; and the
-//   save's process once it has one, named in a message only while `live` is held.
-// - answer.json, the save's answer, and worker.log, what its process printed.
-// A record with no reader on `live` and no answer that parses is a stale one, whatever its files hold: the save
-// ended, and the next command says so, from the file, and removes it.
-import { execFileSync, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import {
-  closeSync,
-  constants,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+// What names a going save, and gives its result to every command that waits on it, is its record (save-record.ts).
+import { spawn } from "node:child_process";
+import { closeSync, existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { isSea } from "node:sea";
-import { z } from "zod";
 import { namedBy, runAo } from "./cli.ts";
 import { endedMark } from "./ended.ts";
 import { versionAt } from "@agentic-office/host/door";
 import { LIMIT_VAR, type Limit } from "./limit.ts";
 import { pathsOf, writeAtomic } from "@agentic-office/host/state";
+import {
+  answerIn,
+  begun,
+  dirOf,
+  held,
+  holding,
+  LIVE,
+  logOf,
+  runIn,
+  WAITING,
+  type Begun,
+  type Run,
+} from "./save-record.ts";
 import type { Said } from "./verbs.ts";
 import { noteOwnWrite, readBase } from "./xlsx/folder.ts";
 
@@ -63,119 +50,11 @@ export const WAITS_FOR_SAVE: ReadonlySet<string> = new Set([
   "close",
 ]);
 
-const AnswerSchema = z.strictObject({
-  exit: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-  text: z.string(),
-});
-const RunSchema = z.strictObject({
-  id: z.string(),
-  version: z.string(),
-  pid: z.number().int().optional(),
-});
-type Run = z.infer<typeof RunSchema>;
-const LIVE = "live";
-const WAITING = "waiting";
-/** Where the program that makes a FIFO is, on Linux and on macOS; a command's PATH may be empty. */
-const MKFIFO = ["/usr/bin/mkfifo", "/bin/mkfifo"];
-
-/**
- * A file's going save: its record, in a folder beside the document, apart from the document's own folder, which a
- * save with --close removes. A document named through a linked folder has the same place.
- */
-const dirOf = (file: string): string => {
-  const abs = resolve(file);
-  return join(dirname(abs), `.${basename(abs)}.ao-save`);
-};
-
-/** Whether a rename found a record in its place already, one another command put there first. */
-const taken = (error: unknown): boolean =>
-  error instanceof Error &&
-  "code" in error &&
-  (error.code === "ENOTEMPTY" || error.code === "EEXIST");
-
 /** This program as a command: the single executable, or Node with its script. */
 export const self = (): string[] =>
   isSea() ? [process.execPath] : [process.execPath, ...process.execArgv, process.argv[1] ?? ""];
 
 const said = (exit: Said["exit"], text: string): Said => ({ exit, text });
-
-/** What a file of the record holds; null where it is not there or is not what ao writes, as one a crash cut short. */
-function recorded<T>(path: string, schema: z.ZodType<T>): T | null {
-  try {
-    const parsed = z.safeParse(schema, JSON.parse(readFileSync(path, "utf8")));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Whether a process holds the read end of the record's FIFO `name` now. A file of another kind proves nothing. */
-function held(dir: string, name: string): boolean {
-  const path = join(dir, name);
-  try {
-    if (!statSync(path).isFIFO()) return false;
-    closeSync(openSync(path, constants.O_WRONLY | constants.O_NONBLOCK));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** The read end of the record's FIFO `name`, held until closed; null where the record has none. */
-function holding(dir: string, name: string): number | null {
-  const path = join(dir, name);
-  try {
-    return statSync(path).isFIFO() ? openSync(path, constants.O_RDONLY | constants.O_NONBLOCK) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The record's two FIFOs made in `dir`; false where this system or this file system makes none. */
-function fifos(dir: string): boolean {
-  for (const program of MKFIFO) {
-    try {
-      execFileSync(program, [join(dir, LIVE), join(dir, WAITING)], { stdio: "ignore" });
-      return true;
-    } catch {
-      // The next place, or none.
-    }
-  }
-  return false;
-}
-
-/** A new record: the read end of its `live`, to hand to the save's process, its log, and what its run.json holds. */
-interface Begun {
-  readonly live: number;
-  readonly log: number;
-  readonly run: Run;
-}
-
-/**
- * A record for a save of `file` that starts now, made beside its place and put there whole by a rename, so no
- * command ever reads half of one. "taken": a record is there already. null: none can be made here (no such
- * directory, no such file, or no FIFO), so the save runs with no record.
- */
-function begun(file: string, dir: string): Begun | "taken" | null {
-  const temp = `${dir}.${process.pid}-${randomBytes(4).toString("hex")}`;
-  const open: number[] = [];
-  try {
-    mkdirSync(temp);
-    if (!fifos(temp)) throw new Error("no FIFO");
-    const run: Run = { id: randomBytes(6).toString("hex"), version: versionAt(resolve(file)) };
-    const live = openSync(join(temp, LIVE), constants.O_RDONLY | constants.O_NONBLOCK);
-    open.push(live);
-    writeFileSync(join(temp, "run.json"), `${JSON.stringify(run)}\n`);
-    const log = openSync(join(temp, "worker.log"), "w");
-    open.push(log);
-    renameSync(temp, dir);
-    return { live, log, run };
-  } catch (error) {
-    for (const fd of open) closeSync(fd);
-    rmSync(temp, { recursive: true, force: true });
-    return taken(error) ? "taken" : null;
-  }
-}
 
 /** Whether the file on disk is no longer the one the folder was laid out from. Writes no state. */
 function written(file: string): boolean {
@@ -242,15 +121,6 @@ function givenElsewhere(file: string, run: Run): Said {
   );
 }
 
-/** What the worker wrote as it ran, or nothing where it left no log. */
-function logOf(dir: string): string {
-  try {
-    return readFileSync(join(dir, "worker.log"), "utf8");
-  } catch {
-    return "";
-  }
-}
-
 /** What a wait on a record came to: the save's result, or that it still goes on at the limit; and the save's name. */
 type Outcome = (
   | { readonly going: false; readonly said: Said }
@@ -267,14 +137,14 @@ async function outcome(file: string, dir: string, limit: Limit): Promise<Outcome
   const leave = (): void => {
     if (waiting !== null) closeSync(waiting);
   };
-  const run = recorded(join(dir, "run.json"), RunSchema);
-  const answer = (): Said | null => recorded(join(dir, "answer.json"), AnswerSchema);
+  const run = runIn(dir);
+  const answer = (): Said | null => answerIn(dir);
   for (;;) {
     const a = answer();
     if (a === null && held(dir, LIVE)) {
       if (limit.left() <= MARGIN_MS) {
         leave();
-        return { going: true, run: recorded(join(dir, "run.json"), RunSchema) ?? run, id: run?.id ?? null };
+        return { going: true, run: runIn(dir) ?? run, id: run?.id ?? null };
       }
       await new Promise((r) => setTimeout(r, Math.min(POLL_MS, limit.left() - MARGIN_MS)));
       continue;
@@ -333,7 +203,7 @@ const READ_POLL_MS = 20;
  */
 async function begunAfter(file: string, dir: string, id: string): Promise<Begun | "taken" | null> {
   for (let waited = 0; waited < READ_MS; waited += READ_POLL_MS) {
-    if (recorded(join(dir, "run.json"), RunSchema)?.id !== id) break;
+    if (runIn(dir)?.id !== id) break;
     if (!held(dir, WAITING)) {
       rmSync(dir, { recursive: true, force: true });
       break;
