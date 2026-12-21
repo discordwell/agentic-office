@@ -26,7 +26,7 @@ const DIGIT_PX = 8;
  * Excel on Windows' Calibri 11 digit, and about LibreOffice's: a sheet set one page wide shrinks less there, so its
  * rows print taller and can take a page more down.
  */
-const NARROW_DIGIT_PX = 7;
+export const NARROW_DIGIT_PX = 7;
 const PT_PER_PX = 0.75;
 /** Room Excel leaves around a cell's text, in points (fitted to the scales Excel prints at). */
 const TEXT_PAD = 2;
@@ -59,8 +59,11 @@ export interface PrintEstimate {
    * rows; null when the last page shows something.
    */
   readonly blank: { readonly first: number; readonly page: number } | null;
-  /** The text that runs furthest past the last column holding a value, and the column it reaches. */
-  readonly spill: { readonly at: CellAt; readonly to: number } | null;
+  /**
+   * The text that runs furthest past the last column holding a value, the column it reaches, and the last column
+   * printed were it in its cell.
+   */
+  readonly spill: { readonly at: CellAt; readonly to: number; readonly within: number } | null;
   /**
    * Pages across and the scale were no text to run past its cell, as wrapped text prints: `across`'s length and
    * `scale` where spill is null.
@@ -93,7 +96,7 @@ export const columnPoints = (
 };
 
 /** A text's width in points in its cell's font, with Calibri's advances for a face the pack lacks. */
-function textPoints(model: WorkbookModel, c: CellModel, text: string): number {
+export function textPoints(model: WorkbookModel, c: CellModel, text: string): number {
   const font = model.styles.classOf(c.xf)?.font;
   const face = packFace(font?.name ?? "Calibri", font?.bold ?? false, font?.italic ?? false);
   const m = (face ?? packFace("Calibri", false, false))?.metrics;
@@ -181,7 +184,7 @@ function extentOf(model: WorkbookModel, sheet: SheetModel): Extent {
   let right = 1;
   let bottom = 1;
   let valued = 1;
-  let spill: PrintEstimate["spill"] = null;
+  let spill: { readonly at: CellAt; readonly to: number } | null = null;
   for (const r of sheet.cells.rowNumbers())
     for (const c of sheet.cells.row(r)) {
       right = Math.max(right, c.at.col);
@@ -202,7 +205,7 @@ function extentOf(model: WorkbookModel, sheet: SheetModel): Extent {
     right: far,
     bare: right,
     bottom,
-    spill: spill !== null && spill.to > valued && spill.to === far ? spill : null,
+    spill: spill !== null && spill.to > valued && spill.to === far ? { ...spill, within: right } : null,
   };
 }
 

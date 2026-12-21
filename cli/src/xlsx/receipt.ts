@@ -9,6 +9,8 @@ import {
   pastFirstPage,
   printEstimate,
   printPagesOf,
+  splitOf,
+  splitText,
   type PrintEstimate,
 } from "@agentic-office/service/core/printing";
 import { narrowColumns } from "@agentic-office/service/core/regions";
@@ -173,12 +175,26 @@ const READABLE = 70;
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
-/** Text that sets the printed width, with what the sheet prints once that text is wrapped in its column. */
-function runsText(spill: NonNullable<PrintEstimate["spill"]>, wrapped: number): string {
+/**
+ * Text that sets the printed width, with what the sheet prints once that text keeps within the other columns: cut
+ * into lines down its column where those columns are wider than its own and its lines' rows are empty, else wrapped
+ * in its column.
+ */
+function runsText(
+  after: WorkbookModel,
+  s: SheetModel,
+  spill: NonNullable<PrintEstimate["spill"]>,
+  wrapped: number,
+): string {
   const { row, col } = spill.at;
   const at = formatA1({ top: row, left: col, bottom: row, right: col }, null);
   const pages = wrapped === 1 ? "one page" : `${wrapped} pages`;
-  return `${at}'s text runs to column ${columnLetters(spill.to)} and sets that width: \`wrap\` on a line for column ${columnLetters(col)}'s cells in format.md keeps it in its column, so the sheet prints ${pages} across`;
+  const split = splitOf(after, s, spill);
+  const keep =
+    split === null
+      ? `\`wrap\` on a line for column ${columnLetters(col)}'s cells in format.md keeps it in its column`
+      : splitText(spill, split);
+  return `${at}'s text runs to column ${columnLetters(spill.to)} and sets that width: ${keep}, so the sheet prints ${pages} across`;
 }
 
 /**
@@ -194,7 +210,7 @@ function runsText(spill: NonNullable<PrintEstimate["spill"]>, wrapped: number): 
 function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages, made: boolean): string | null {
   if (now.wide === 1 || now.left !== undefined) return null;
   const e = printEstimate(after, s);
-  const runs = e.spill === null ? null : runsText(e.spill, e.bare.wide);
+  const runs = e.spill === null ? null : runsText(after, s, e.spill, e.bare.wide);
   const fit = (landscape: boolean): number => {
     const f = printEstimate(after, { ...s, print: { ...s.print, fitWidth: true, landscape } });
     return runs === null ? f.scale : f.bare.scale;
