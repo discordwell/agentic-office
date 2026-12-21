@@ -26,7 +26,7 @@ import { checkAnchors, seqOf } from "./seq.ts";
 import { lastLineMoves } from "./last.ts";
 import { holdSources } from "./sources.ts";
 import { HEADING_TAG } from "./block.ts";
-import { readLooks } from "./looks.ts";
+import { movedLooks, readLooks } from "./looks.ts";
 import { diffStyles, STYLES_FILE, type Given, type Into } from "./styles.ts";
 import { passNotes } from "./notes.ts";
 import { readNoteRefs, readNotes, unreferenced, type NotesRead } from "./new-notes.ts";
@@ -125,7 +125,8 @@ export function diffFolder(
   keptBefore: ReadonlySet<AnchorId> = new Set(),
   keptNow: ReadonlySet<AnchorId> = new Set(),
 ): FolderDiff {
-  const view = { ...baseView(base), tracked, keptBefore, keptNow };
+  const moved = movedLooks(base, styles);
+  const view = { ...baseView(base), tracked, keptBefore, keptNow, movedLooks: moved };
   const out = new Collect(base.files.map((f) => f.path));
   const spaced = base.files.some((f) => f.path === STYLES_FILE && f.writable === true);
   fence(view, now, out, new Set(spaced ? [STYLES_FILE] : []));

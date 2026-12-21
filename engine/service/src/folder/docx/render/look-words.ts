@@ -50,7 +50,7 @@ export const alignOf = (jc: string): string =>
 
 /**
  * A paragraph's own look words: each value its own properties set apart from its style's, which no word means. A
- * value no word says (left aligned under a centred style, no border under a boxed one) is not shown.
+ * value no word says (no border under a boxed style) is not shown.
  */
 export function ownLookWords(para: WPara["para"], style: SpacingLook): string[] {
   return [...spaceWords(para, style), ...markWords(para, style)].filter(
@@ -76,7 +76,8 @@ function spaceWords(para: WPara["para"], style: SpacingLook): (string | null)[] 
 /** Its own alignment's word where it differs from its style's, `styleAlign`; null where none does or no word says it. */
 export function ownAlignWord(para: WPara["para"], styleAlign: string): string | null {
   const align = para.align === undefined ? null : alignOf(para.align);
-  return align === null || align === styleAlign ? null : (ALIGNED[align] ?? null);
+  if (align === null || align === styleAlign) return null;
+  return align === "left" ? "left-aligned" : (ALIGNED[align] ?? null);
 }
 
 /** Its own keep with next, page break, alignment, border and fill. */

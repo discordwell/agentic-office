@@ -6,7 +6,7 @@ import { carried } from "./attach.ts";
 import { deletions } from "./deletions.ts";
 import { lookChange, newLookOps } from "./looks.ts";
 import type { BaseEntry, BaseView } from "./base.ts";
-import { diffBlock, tagOf, type BlockContext, type ListFields } from "./block.ts";
+import { diffBlock, styleTaken, tagOf, type BlockContext, type ListFields } from "./block.ts";
 import { copied } from "./faces.ts";
 import type { Collect } from "./collect.ts";
 import { copiesOf, madeIn, type Makes } from "./copies.ts";
@@ -162,12 +162,17 @@ class SeqWalk {
   run(): void {
     const outer = this.allRuns().filter((r) => r.nested !== true);
     this.replacing = replacements(this.view, this.seq, outer);
-    for (const e of this.seq.entries) {
+    for (const [k, e] of this.seq.entries.entries()) {
       const b = e.base?.block;
       if (b?.kind === "table" && this.replacing.has(b.anchor)) continue;
       // A section break's [ ] is its page setup (sections.ts).
       if (b?.kind === "section_mark" && isSectionLine(e.line)) continue;
-      const look = e.refused ? null : lookChange(this.view, e);
+      const was = e.base?.line;
+      const taken =
+        was?.kind === "block" && e.line.kind === "block"
+          ? styleTaken(was, e.line, this.ctx(k))
+          : null;
+      const look = e.refused ? null : lookChange(this.view, e, taken);
       if (look !== null) this.out.change(this.out.key(e.line.at), look);
     }
     this.plan = sectionPlan(this.view, this.seq, this.sw);

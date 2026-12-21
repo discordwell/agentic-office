@@ -27,6 +27,23 @@ const reviewed = (op: Of<"review_revisions">): unknown[] => {
   return [op.op, op.choice, s.by, by];
 };
 
+/** The looks of a paragraph whose own value a format may take off (null), which no default of an absent one says. */
+const OWN_LOOKS = [
+  "spaceBefore",
+  "spaceAfter",
+  "lineSpacing",
+  "keepWithNext",
+  "keepLines",
+  "align",
+  "pageBreakBefore",
+  "border",
+  "shade",
+] as const;
+const takenOff = (op: Of<"set_paragraph">): unknown[] => {
+  const off = OWN_LOOKS.filter((k) => op[k] === null);
+  return off.length === 0 ? [] : [["off", ...off]];
+};
+
 /** Every field in a fixed order, absent optionals as their defaults, so two spellings of one operation hash alike. */
 /** A paragraph format's own indent and tab stops, where it names them. */
 const ownKey = (op: Of<"set_paragraph">): unknown[] => [
@@ -79,6 +96,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     ...(op.keepLines === undefined ? [] : [["lines", op.keepLines]]),
     ...(op.language === undefined ? [] : [["language", op.language]]),
     ...ownKey(op),
+    ...takenOff(op),
   ],
   set_table: (op) => [
     op.op,

@@ -63,6 +63,7 @@ export interface Row {
 
 /** The alignment words a line says, by the alignment each sets; a cell paragraph's [ ] takes them too. */
 export const ALIGNS: Readonly<Record<string, Spacing["align"]>> = {
+  "left-aligned": "left",
   centered: "center",
   "right-aligned": "right",
   justified: "justify",
@@ -164,11 +165,13 @@ export function rowsOf(text: string): Row[] {
   });
 }
 
+/** styles.md as the base gives it; "" for a folder with none. */
+export const stylesText = (base: FolderBase): string =>
+  base.files.find((f) => f.path === STYLES_FILE)?.text ?? "";
+
 /** A style's paragraph look as the base styles.md says it; null for a style it does not list. */
-export function styleSpacing(base: FolderBase, style: string): Spacing | null {
-  const text = base.files.find((f) => f.path === STYLES_FILE)?.text ?? "";
-  return rowsOf(text).find((r) => r.style === style)?.spacing ?? null;
-}
+export const styleSpacing = (base: FolderBase, style: string): Spacing | null =>
+  rowsOf(stylesText(base)).find((r) => r.style === style)?.spacing ?? null;
 
 const SAID =
   "styles.md changes a style's look only: its font, size, bold and italic as <font> N bold, colour RRGGBB, lang xx-XX, N pt before, N pt after, line N, keep with next, keep lines together, centered, right-aligned or justified, boxed, top rule, bottom rule or left bar (with in RRGGBB), shaded RRGGBB on its line. Keep the rest as it was.";

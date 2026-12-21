@@ -2,6 +2,7 @@
 // (ECMA-376 17.3.1.33) and the indent, as one w:pPr states them and as a style chain resolves them over the document
 // defaults (styles.ts styleParaProps), each attribute on its own, the last level winning. The border's sides each on
 // its own too, and the fill.
+import type { ParaSetEffect } from "@agentic-office/contracts";
 import type { ParagraphBorder } from "@agentic-office/types";
 import { attr, child, intAttr, toggleOn, type Named } from "../wml/names.ts";
 import { readBorders, type Borders } from "./borders.ts";
@@ -128,47 +129,60 @@ const KINDS: Readonly<Record<string, ParagraphBorder>> = {
   left: "left",
 };
 
-/** A paragraph format's border and fill, which `holds` also checks. */
-export interface LookSet {
-  readonly border?: { readonly sides: ParagraphBorder; readonly color: string };
-  readonly shade?: string;
-}
+/** The looks a paragraph format names that `holds` checks; null: the paragraph's own taken off (ownLeft). */
+type LookSet = Pick<
+  ParaSetEffect,
+  "before" | "after" | "line" | "keepNext" | "keepLines" | "pageBreak" | "align" | "border" | "shade"
+>;
+/** Each look a paragraph format names, by the property its own value is. */
+const OWN: { readonly [K in keyof LookSet]-?: keyof ParaProps } = {
+  before: "before",
+  after: "after",
+  line: "line",
+  keepNext: "keepNext",
+  keepLines: "keepLines",
+  pageBreak: "pageBreak",
+  align: "align",
+  border: "borders",
+  shade: "fill",
+};
+
+/** True when a paragraph's own properties still state a look `set` takes off. */
+export const ownLeft = (own: ParaProps, set: LookSet): boolean =>
+  (Object.keys(OWN) as (keyof LookSet)[]).some((k) => set[k] === null && own[OWN[k]] !== undefined);
 
 /** True when `now` has the border and fill `set` names; a border of no sides has no colour to match. */
 function looksHold(now: ParaProps, set: LookSet): boolean {
   const border = borderOf(now);
-  const want = set.border;
+  const want = set.border ?? null;
   const bordered =
-    want === undefined ||
+    want === null ||
     (border.sides === want.sides &&
       (want.sides === "none" || border.color === want.color.toUpperCase()));
-  return bordered && (set.shade === undefined || (now.fill ?? "none") === set.shade);
+  const shade = set.shade ?? null;
+  return bordered && (shade === null || (now.fill ?? "none") === shade);
 }
 
 /** ST_Jc values a reader takes for left alignment. */
 const LEFT = new Set(["left", "start"]);
 
-/** True when `now` already has every value `set` names, `line` under rule auto; no alignment reads as left. */
-export function holds(
-  now: ParaProps,
-  set: Pick<ParaProps, "before" | "after" | "line" | "keepLines" | "pageBreak" | "align"> & {
-    readonly keepNext?: boolean | null;
-  } & LookSet,
-): boolean {
+/**
+ * True when `now` already has every value `set` names, `line` under rule auto; no alignment reads as left. A look
+ * taken off holds whatever the style gives: ownLeft asks the paragraph's own.
+ */
+export function holds(now: ParaProps, set: LookSet): boolean {
   const align = now.align === undefined || LEFT.has(now.align) ? "left" : now.align;
+  const has = <T>(want: T | null | undefined, is: T): boolean =>
+    want === undefined || want === null || is === want;
   return (
     looksHold(now, set) &&
-    (set.pageBreak === undefined || (now.pageBreak === true) === set.pageBreak) &&
-    (set.keepLines === undefined || (now.keepLines === true) === set.keepLines) &&
-    (set.before === undefined || (now.before ?? 0) === set.before) &&
-    (set.after === undefined || (now.after ?? 0) === set.after) &&
-    (set.line === undefined ||
-      ((now.lineRule ?? "auto") === "auto" && (now.line ?? 240) === set.line)) &&
-    // An own keep taken off holds whatever the style keeps: format-paragraph.ts asks the paragraph's own.
-    (set.keepNext === undefined ||
-      set.keepNext === null ||
-      (now.keepNext === true) === set.keepNext) &&
-    (set.align === undefined || align === set.align)
+    has(set.pageBreak, now.pageBreak === true) &&
+    has(set.keepLines, now.keepLines === true) &&
+    has(set.before, now.before ?? 0) &&
+    has(set.after, now.after ?? 0) &&
+    has(set.line, (now.lineRule ?? "auto") === "auto" ? (now.line ?? 240) : -1) &&
+    has(set.keepNext, now.keepNext === true) &&
+    has<string>(set.align, align)
   );
 }
 

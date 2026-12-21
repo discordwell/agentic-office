@@ -41,6 +41,8 @@ export interface BaseView {
   readonly keptBefore?: ReadonlySet<AnchorId>;
   /** Those of this turn's saves: their keep goes back with the change it was written with, not by a line (looks.ts). */
   readonly keptNow?: ReadonlySet<AnchorId>;
+  /** The looks this save changes on a line of styles.md, by a line's own field (looks.ts movedLooks). */
+  readonly movedLooks?: ReadonlySet<string>;
 }
 
 export const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");

@@ -133,13 +133,14 @@ const PPR_ORDER = [
   "w:pPrChange",
 ];
 
-/** The w:spacing with `set`'s values over `spacing`'s (-1: none); an autospacing flag would override a stated value. */
+const SPACES = ["before", "after", "line"] as const;
+
+/**
+ * The w:spacing with `set`'s values over `spacing`'s (-1: none), null for one left with none; an autospacing flag would
+ * override a stated value.
+ */
 function spacingXml(w: W, n: Named, spacing: number, set: ParaSet): string | null {
-  const asked = (["before", "after", "line"] as const).flatMap((k) =>
-    set[k] === undefined ? [] : [[k, set[k]] as const],
-  );
-  if (asked.length === 0) return null;
-  const drop = new Set<string>(asked.map(([k]) => k));
+  const drop = new Set<string>(SPACES.filter((k) => set[k] !== undefined));
   if (set.before !== undefined) ["beforeAutospacing", "beforeLines"].forEach((k) => drop.add(k));
   if (set.after !== undefined) ["afterAutospacing", "afterLines"].forEach((k) => drop.add(k));
   if (set.line !== undefined) drop.add("lineRule");
@@ -147,14 +148,16 @@ function spacingXml(w: W, n: Named, spacing: number, set: ParaSet): string | nul
     .filter((a) => !drop.has(a.name.slice(a.name.indexOf(":") + 1)))
     .map((a) => ` ${a.name}="${a.raw.replaceAll('"', "&quot;")}"`)
     .join("");
-  const values = asked.map(([k, v]) => ` ${w.el(k)}="${v}"`).join("");
-  const rule = set.line === undefined ? "" : ` ${w.el("lineRule")}="auto"`;
-  return `<${w.el("spacing")}${kept}${values}${rule}/>`;
+  const given = (k: (typeof SPACES)[number]): boolean => (set[k] ?? null) !== null;
+  const values = SPACES.filter(given).map((k) => ` ${w.el(k)}="${set[k]}"`);
+  const all = `${kept}${values.join("")}${given("line") ? ` ${w.el("lineRule")}="auto"` : ""}`;
+  return all === "" ? null : `<${w.el("spacing")}${all}/>`;
 }
 
 /**
  * `items`, a pPr's children, with `set` applied in schema order. `spacing`: their w:spacing element, or -1.
- * `inherited`: what the style gives, so turning keep with next off writes w:val 0, and no border or fill overrides.
+ * `inherited`: what the style gives, so turning keep with next off writes w:val 0, and no border or fill overrides. A
+ * look `set` gives as null leaves its element out, whatever the style gives.
  */
 export function withParagraph(
   w: W,
@@ -169,25 +172,30 @@ export function withParagraph(
     out = out.filter((x) => x.name !== name);
     if (xml !== null) out.push({ name, xml });
   };
-  const space = spacingXml(w, n, spacing, set);
-  if (space !== null) put("w:spacing", space);
-  if (set.keepNext !== undefined) {
-    const off = inherited.keep ? `<${w.el("keepNext")} ${w.el("val")}="0"/>` : null;
-    put(
-      "w:keepNext",
-      set.keepNext === true ? `<${w.el("keepNext")}/>` : set.keepNext === false ? off : null,
-    );
-  }
-  if (set.keepLines !== undefined) {
-    const off = inherited.lines === true ? `<${w.el("keepLines")} ${w.el("val")}="0"/>` : null;
-    put("w:keepLines", set.keepLines ? `<${w.el("keepLines")}/>` : off);
-  }
+  if (SPACES.some((k) => set[k] !== undefined)) put("w:spacing", spacingXml(w, n, spacing, set));
+  const toggle = (name: string, on: boolean | null, styled: boolean): string | null =>
+    on === true
+      ? `<${w.el(name)}/>`
+      : on === false && styled
+        ? `<${w.el(name)} ${w.el("val")}="0"/>`
+        : null;
+  if (set.keepNext !== undefined)
+    put("w:keepNext", toggle("keepNext", set.keepNext, inherited.keep));
+  if (set.keepLines !== undefined)
+    put("w:keepLines", toggle("keepLines", set.keepLines, inherited.lines === true));
   if (set.pageBreak !== undefined)
     put("w:pageBreakBefore", set.pageBreak ? `<${w.el("pageBreakBefore")}/>` : null);
-  if (set.border !== undefined) put("w:pBdr", borderXml(w, set.border, inherited.border));
-  if (set.shade !== undefined) put("w:shd", shadeXml(w, set.shade, inherited.shade));
+  if (set.border !== undefined)
+    put("w:pBdr", set.border === null ? null : borderXml(w, set.border, inherited.border));
+  if (set.shade !== undefined)
+    put("w:shd", set.shade === null ? null : shadeXml(w, set.shade, inherited.shade));
   if (set.align !== undefined)
-    put("w:jc", `<${w.el("jc")} ${w.el("val")}="${escapeAttribute(set.align)}"/>`);
+    put(
+      "w:jc",
+      set.align === null
+        ? null
+        : `<${w.el("jc")} ${w.el("val")}="${escapeAttribute(set.align)}"/>`,
+    );
   if (set.indent !== undefined) put("w:ind", indentXml(w, set.indent));
   if (set.tabs !== undefined)
     put("w:tabs", tabsXml(w, items.find((x) => x.name === "w:tabs")?.xml ?? "", set.tabs));

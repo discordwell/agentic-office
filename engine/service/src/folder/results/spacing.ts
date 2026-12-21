@@ -3,6 +3,7 @@ import type { Applied } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
 import type { DocOp, RowHeight, SetParagraph, SetTable } from "@agentic-office/types";
 import { heightWord, paraLookWords } from "@agentic-office/contracts/marks";
+import { andList } from "@agentic-office/contracts/pdf-view";
 import { plural } from "@agentic-office/contracts/view";
 import { STYLES_FILE } from "../docx/diff/index.ts";
 import { BORDER_WORDS } from "../docx/render/look-words.ts";
@@ -39,35 +40,52 @@ function ownWords(op: SetParagraph): string[] {
   return [...indent, ...tabs, ...none, ...paraLookWords(op.indent ?? null, op.tabs ?? [])];
 }
 
-/** "style spaced: 8 pt after, line 1.15": a paragraph format as a result line says it. */
-export function spacingWords(op: SetParagraph): string {
+/** Each look of a paragraph's own a save may take off, as a result line names it. */
+const OWN_LOOKS = {
+  spaceBefore: "space before",
+  spaceAfter: "space after",
+  lineSpacing: "line spacing",
+  keepWithNext: "keep with next",
+  keepLines: "keep lines together",
+  align: "alignment",
+  pageBreakBefore: "page break before",
+  border: "border",
+  shade: "shading",
+} as const;
+
+/** "its own alignment and space after taken off, so it follows the Title style": the looks a format takes off. */
+function offWords(op: SetParagraph, style: string | undefined): string[] {
+  const off = (Object.keys(OWN_LOOKS) as (keyof typeof OWN_LOOKS)[]).filter((k) => op[k] === null);
+  const names = off.map((k) => OWN_LOOKS[k]);
+  const follows = style === undefined ? "its style" : `the ${style} style`;
+  return names.length === 0 ? [] : [`its own ${andList(names)} taken off, so it follows ${follows}`];
+}
+
+/**
+ * "style spaced: 8 pt after, line 1.15": a paragraph format as a result line says it. `style`: the one the paragraph
+ * has after the save.
+ */
+export function spacingWords(op: SetParagraph, style?: string): string {
   const face = faceWords(op).filter((w): w is string => w !== null);
+  const say = <T>(v: T | null | undefined, words: (v: T) => string): string | null =>
+    v === undefined || v === null ? null : words(v);
   const said = [
     ...face,
-    op.spaceBefore === undefined ? null : `${op.spaceBefore} pt before`,
-    op.spaceAfter === undefined ? null : `${op.spaceAfter} pt after`,
-    op.lineSpacing === undefined ? null : `line ${op.lineSpacing}`,
-    op.keepWithNext === undefined
-      ? null
-      : op.keepWithNext
-        ? "keep with next"
-        : "not kept with next",
-    op.keepLines === undefined
-      ? null
-      : op.keepLines
-        ? "keep lines together"
-        : "lines not kept together",
-    op.align === undefined ? null : `aligned ${op.align}`,
-    op.pageBreakBefore === undefined
-      ? null
-      : op.pageBreakBefore
-        ? "page break before"
-        : "no page break before",
-    op.border === undefined
-      ? null
-      : `${BORDER_WORDS[op.border] ?? "no border"}${op.borderColor === undefined ? "" : ` in ${op.borderColor}`}`,
-    op.shade === undefined ? null : op.shade === "none" ? "no shading" : `shaded ${op.shade}`,
+    say(op.spaceBefore, (v) => `${v} pt before`),
+    say(op.spaceAfter, (v) => `${v} pt after`),
+    say(op.lineSpacing, (v) => `line ${v}`),
+    say(op.keepWithNext, (v) => (v ? "keep with next" : "not kept with next")),
+    say(op.keepLines, (v) => (v ? "keep lines together" : "lines not kept together")),
+    say(op.align, (v) => `aligned ${v}`),
+    say(op.pageBreakBefore, (v) => (v ? "page break before" : "no page break before")),
+    say(
+      op.border,
+      (v) =>
+        `${BORDER_WORDS[v] ?? "no border"}${op.borderColor === undefined ? "" : ` in ${op.borderColor}`}`,
+    ),
+    say(op.shade, (v) => (v === "none" ? "no shading" : `shaded ${v}`)),
     ...ownWords(op),
+    ...offWords(op, style),
   ].filter((w): w is string => w !== null);
   const head = face.length > 0 ? "style changed" : "style spaced";
   return `${op.toStyle === true ? `${head}, for all its paragraphs` : "spaced"}: ${said.join(", ")}`;

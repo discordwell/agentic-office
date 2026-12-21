@@ -50,6 +50,7 @@ export {
   borderOf,
   cellFill,
   holds,
+  ownLeft,
   indented,
   mergePara,
   readParaProps,

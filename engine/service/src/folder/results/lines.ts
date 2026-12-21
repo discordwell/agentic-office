@@ -191,7 +191,7 @@ const WORDED: ReadonlySet<DocOp["op"]> = new Set([
 ]);
 
 /** A format, link, comment or review operation as its receipt line says it; any other by its kind. */
-function opWords(op: DocOp, receipt: Applied | undefined): string {
+function opWords(op: DocOp, receipt: Applied | undefined, style?: string): string {
   if (op.op === "review_revisions") {
     const mine = op.select.by === "keys" ? new Set<string>(op.select.keys) : null; // reviews share a batch
     const own = (receipt?.decisions ?? []).filter((d) => mine === null || mine.has(d.key));
@@ -204,7 +204,7 @@ function opWords(op: DocOp, receipt: Applied | undefined): string {
         : [{ ...lead, with: own.flatMap((d) => (d === lead ? d.with : [d.key, ...d.with])) }];
     return told.map(decisionLine).join("; ") || `${op.choice}ed`;
   }
-  if (op.op === "set_paragraph") return spacingWords(op);
+  if (op.op === "set_paragraph") return spacingWords(op, style);
   if (op.op === "set_table")
     return `${tableWords(op)}${tablePendingWords(op, receipt === undefined ? [] : [receipt])}`;
   if (op.op === "fill_slot") return `form field filled: "${op.text ?? ""}"`;
@@ -551,7 +551,7 @@ export function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLin
           k: "op",
           at: c.at,
           anchor: "anchor" in op ? op.anchor : c.anchor,
-          words: `${opWords(op, asked?.receipt)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
+          words: `${opWords(op, asked?.receipt, c.style)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
           landed: landed !== null && landed.deleted + landed.inserted > 0 ? landed : null,
         };
       });

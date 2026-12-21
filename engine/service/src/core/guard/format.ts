@@ -7,6 +7,7 @@ import { sliceTokens } from "../projection/span.ts";
 import {
   holds,
   mergePara,
+  ownLeft,
   paragraphStyleName,
   styleParaProps,
   type StyleSheet,
@@ -27,8 +28,11 @@ function spacingProblem(f: FormatEffect, b: ViewBlock, sheet: StyleSheet): strin
   if (f.paragraph === undefined || b.source.k !== "p") return null;
   const para = b.source.para;
   const styled = styleParaProps(sheet, para.styleId);
-  const now = f.paragraph.toStyle === true ? styled : mergePara(styled, para.para);
-  return holds(now, f.paragraph) ? null : `spacing is ${JSON.stringify(now)}`;
+  const own = f.paragraph.toStyle === true ? null : para.para;
+  const now = own === null ? styled : mergePara(styled, own);
+  return holds(now, f.paragraph) && (own === null || !ownLeft(own, f.paragraph))
+    ? null
+    : `spacing is ${JSON.stringify(now)}`;
 }
 
 /** Why the block does not show what the format declared, or null when it does. */

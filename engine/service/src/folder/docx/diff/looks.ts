@@ -4,7 +4,7 @@
 // kept with the last alone, "rows not split", "header row", its first row repeated on each page, "no lines", no border
 // whatever its style draws, "rows 143.5 mm", every row's height, and "cells …" words, every cell's paragraph spaced, so
 // a table can be kept whole or end on two rows, and spaced from the text around it (parse/table-words.ts).
-import type { FolderChange } from "@agentic-office/contracts/folder";
+import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, RowHeight, SetParagraph, SetTable } from "@agentic-office/types";
 import {
   gutterOf,
@@ -20,12 +20,14 @@ import type { BaseView } from "./base.ts";
 import { newFaceOps } from "./faces.ts";
 import { rowsOfTable } from "../plan/ops.ts";
 import { SECTION_LINE } from "../parse/line.ts";
-import { spacingWord, styleSpacing, type Written } from "./styles.ts";
+import type { StyleTaken } from "./block.ts";
+import { rowsOf, spacingWord, stylesText, styleSpacing, type Written } from "./styles.ts";
 import type { Entry, Seq } from "./seq.ts";
 import { textAt } from "./row-new.ts";
 
+type OwnFields = Omit<SetParagraph, "op" | "anchor" | "toStyle" | "font" | "size">;
 /** A set_paragraph's fields, those the words wrote. */
-export type LookFields = Omit<SetParagraph, "op" | "anchor" | "toStyle" | "font" | "size">;
+export type LookFields = { readonly [K in keyof OwnFields]: NonNullable<OwnFields[K]> };
 
 /** What a line's look words ask for: its own paragraph's look, or a table's style, rows kept and cells spaced. */
 export interface LineLook {
@@ -138,7 +140,7 @@ export function readLooks(seq: Seq): void {
   }
 }
 
-const set = (anchor: AnchorId, f: LookFields): SetParagraph => ({
+const set = (anchor: AnchorId, f: OwnFields): SetParagraph => ({
   op: "set_paragraph",
   anchor,
   ...f,
@@ -241,34 +243,64 @@ const PLAIN: Written = {
 };
 
 /**
- * What a text line's look words change from its base line's: a word new or changed sets its value, and a word taken
- * off gives the paragraph its style's, as styles.md says it, since the line shows only what differs.
+ * The looks a save's styles.md changes on a style's line, by the field of a paragraph's own: a style's look may be the
+ * one it is based on's, so a change on any line counts for every style.
  */
-function paraChange(view: BaseView, e: Entry, style: string): LookFields {
+export function movedLooks(base: FolderBase, text: string | undefined): ReadonlySet<string> {
+  const had = text === undefined ? [] : rowsOf(stylesText(base));
+  const rows = rowsOf(text ?? "");
+  const moved = new Set<string>();
+  for (const row of had) {
+    const now = rows.find((r) => r.key === row.key && r.style === row.style);
+    const [a, b] = [fieldsOf(row.spacing) ?? {}, fieldsOf(now?.spacing ?? row.spacing) ?? {}];
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof LookFields>)
+      if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) moved.add(k);
+  }
+  return moved;
+}
+
+/**
+ * What a text line's look words change from its base line's: a word new or changed sets its value. A word taken off
+ * gives the paragraph its style's look, since the line shows only what differs: its own goes (null) where the save
+ * gives the line another style or changes that look on a line of styles.md, as the value to write by hand would be
+ * the old one; else the style's value, as styles.md says it.
+ */
+function paraChange(view: BaseView, e: Entry, style: string, restyled: boolean): OwnFields {
   const base = readLook(metaOf(e.base?.line), false).look?.para ?? {};
   const now = e.look?.para ?? {};
-  const off = fieldsOf({ ...PLAIN, ...styleSpacing(view.base, style) }) ?? {};
-  const out: { -readonly [K in keyof LookFields]: LookFields[K] } = {};
+  const styled = fieldsOf({ ...PLAIN, ...styleSpacing(view.base, style) }) ?? {};
+  const follows = (k: keyof LookFields): boolean =>
+    k !== "borderColor" && (restyled || view.movedLooks?.has(k) === true);
+  const out: { -readonly [K in keyof OwnFields]: OwnFields[K] } = {};
   const keys = new Set([...Object.keys(base), ...Object.keys(now)]) as Set<keyof LookFields>;
   for (const k of keys) {
-    const value = k in now ? now[k] : off[k];
+    const value = k in now ? now[k] : follows(k) ? null : styled[k];
     if (value !== undefined && JSON.stringify(value) !== JSON.stringify(base[k]))
       Object.assign(out, { [k]: value });
   }
   return out;
 }
 
-/** The change an entry's look asks for, on the block it is; null for none. A new line's goes on its insert (walk.ts). */
-export function lookChange(view: BaseView, e: Entry): FolderChange | null {
+/**
+ * The change an entry's look asks for, on the block it is; null for none. A new line's goes on its insert (walk.ts).
+ * `taken`: the style the save gives the line, null where it keeps its own.
+ */
+export function lookChange(
+  view: BaseView,
+  e: Entry,
+  taken: StyleTaken | null,
+): FolderChange | null {
   const b = e.base?.block;
   if (b === undefined) return null;
   if (b.kind !== "table") {
     const fields = {
-      ...("style" in b ? paraChange(view, e, b.style) : {}),
+      ...("style" in b ? paraChange(view, e, b.style, taken !== null) : {}),
       ...ownLookFields(metaOf(e.base?.line), metaOf(e.line)),
     };
     if (Object.keys(fields).length === 0) return null;
-    return { c: "format", anchor: b.anchor, at: e.line.at, ops: [set(b.anchor, fields)] };
+    const own = "style" in b ? { style: b.style } : {};
+    const style = taken ?? own;
+    return { c: "format", anchor: b.anchor, at: e.line.at, ops: [set(b.anchor, fields)], ...style };
   }
   const fresh = e.look === undefined ? null : added(e, e.look);
   // A table whose first row repeats shows it in its ⟦table⟧ line, so the word asks for nothing there.

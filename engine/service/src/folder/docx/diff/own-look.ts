@@ -34,12 +34,13 @@ const alignIn = (words: readonly string[]): Align | undefined =>
 
 /**
  * What a cell paragraph's `now` words change from `base`'s: its indent and tabs, and its alignment, which, taken off,
- * becomes `off`, its style's, since the [ ] shows only an alignment its style does not give.
+ * becomes `off`, its style's, since the [ ] shows only an alignment its style does not give; null where the save
+ * changes that style or its alignment, so its own goes.
  */
 export function cellLookFields(
   base: readonly string[],
   now: readonly string[],
-  off: Align,
+  off: Align | null,
 ): Pick<SetParagraph, "indent" | "tabs" | "align"> {
   const was = alignIn(base);
   const is = alignIn(now);

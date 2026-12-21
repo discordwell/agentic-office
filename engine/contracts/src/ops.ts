@@ -349,13 +349,13 @@ export const ShadeSchema: Schema<string> = z.string().regex(/^(?:[0-9A-Fa-f]{6}|
 export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
   op: z.literal("set_paragraph"),
   anchor: AnchorIdSchema,
-  spaceBefore: opt(z.number().min(0).max(1584)),
-  spaceAfter: opt(z.number().min(0).max(1584)),
-  lineSpacing: opt(z.number().min(0.5).max(5)),
-  keepWithNext: opt(z.nullable(z.boolean())),
-  keepLines: opt(z.boolean()),
-  align: opt(z.enum(["left", "center", "right", "justify"])),
-  pageBreakBefore: opt(z.boolean()),
+  spaceBefore: opt(z.number().min(0).max(1584).nullable()),
+  spaceAfter: opt(z.number().min(0).max(1584).nullable()),
+  lineSpacing: opt(z.number().min(0.5).max(5).nullable()),
+  keepWithNext: opt(z.boolean().nullable()),
+  keepLines: opt(z.boolean().nullable()),
+  align: opt(z.enum(["left", "center", "right", "justify"]).nullable()),
+  pageBreakBefore: opt(z.boolean().nullable()),
   toStyle: opt(z.boolean()),
   font: opt(z.string().min(1).max(64)),
   size: opt(z.number().min(1).max(1638)),
@@ -363,9 +363,9 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
   bold: opt(z.boolean()),
   italic: opt(z.boolean()),
   language: opt(z.string().regex(WRITTEN_TAGS).nullable()),
-  border: opt(ParagraphBorderSchema),
+  border: opt(z.nullable(ParagraphBorderSchema)),
   borderColor: opt(HexColorSchema),
-  shade: opt(ShadeSchema),
+  shade: opt(z.nullable(ShadeSchema)),
   indent: opt(
     z
       .strictObject({

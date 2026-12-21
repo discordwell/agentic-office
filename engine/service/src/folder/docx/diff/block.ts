@@ -79,6 +79,19 @@ function styleOf(p: BlockParts, ctx: BlockContext): string | undefined {
   return p.marker?.m === "heading" ? ctx.headingStyle(p.marker.level) : undefined;
 }
 
+/** The style a save gives a line; no name where the list it joins gives it one. */
+export interface StyleTaken {
+  readonly style?: string;
+}
+
+/** The style the save gives a line whose tag or marker it changes; null where the line keeps the one it had. */
+export function styleTaken(was: BlockLine, now: BlockLine, ctx: BlockContext): StyleTaken | null {
+  const style = styleOf(now, ctx);
+  const item = (l: BlockLine): boolean => l.marker?.m === "item";
+  if (style === styleOf(was, ctx) && item(was) === item(now)) return null;
+  return style === undefined || (item(now) && !item(was)) ? {} : { style };
+}
+
 /** The operations a changed tag or marker asks for: a style, then the list. */
 function partOps(a: AnchorId, was: BlockParts, now: BlockParts, ctx: BlockContext): DocOp[] | null {
   const ops: DocOp[] = [];

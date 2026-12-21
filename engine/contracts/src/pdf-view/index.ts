@@ -8,4 +8,4 @@ export { marked } from "./pages.ts";
 export { renderPdfProjection } from "./read.ts";
 export { annotatedRevision, pdfAppliedLines, WITHDRAWN_WORDS } from "./receipt.ts";
 export { renderPdfRender } from "./render.ts";
-export { choiceText, choiceWord, FB_VIEW, ONE_LAYER, plural } from "./words.ts";
+export { andList, choiceText, choiceWord, FB_VIEW, ONE_LAYER, plural } from "./words.ts";

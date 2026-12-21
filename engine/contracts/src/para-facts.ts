@@ -37,20 +37,20 @@ export const ParaFactsSchema: Schema<ParaFacts> = z.strictObject({
 
 /** The paragraph properties a paragraph format sets. */
 export interface ParaSetEffect {
-  readonly before?: number;
-  readonly after?: number;
-  readonly line?: number;
-  /** null: its own keep with next taken off, so its style's shows. */
+  /** Here and in every look below that takes null: null takes the paragraph's own off, so its style's shows. */
+  readonly before?: number | null;
+  readonly after?: number | null;
+  readonly line?: number | null;
   readonly keepNext?: boolean | null;
   /** Its lines stay on one page (w:keepLines). */
-  readonly keepLines?: boolean;
+  readonly keepLines?: boolean | null;
   /** The paragraph starts a new page. */
-  readonly pageBreak?: boolean;
-  readonly align?: "left" | "center" | "right" | "both";
+  readonly pageBreak?: boolean | null;
+  readonly align?: "left" | "center" | "right" | "both" | null;
   /** Its border's sides and their colour, six hex digits or "auto". */
-  readonly border?: { readonly sides: ParagraphBorder; readonly color: string };
+  readonly border?: { readonly sides: ParagraphBorder; readonly color: string } | null;
   /** Its fill, six upper-case hex digits, or "none". */
-  readonly shade?: string;
+  readonly shade?: string | null;
   /** Its own indent in twentieths of a point, `first` negative for hanging; null for none. */
   readonly indent?: {
     readonly left?: number;

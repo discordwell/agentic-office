@@ -13,6 +13,7 @@ import {
   effectiveProps,
   holds,
   mergePara,
+  ownLeft,
   paragraphStyleName,
   styleParaProps,
   type ParaProps,
@@ -32,14 +33,18 @@ const ALIGN = { left: "left", center: "center", right: "right", justify: "both" 
 /** The op's values as the file states them: twentieths of a point, 240ths of a line, w:jc's value. */
 export function paraSet(op: SetParagraph): ParaSet {
   const set: { -readonly [K in keyof ParaSet]: ParaSet[K] } = {};
-  if (op.spaceBefore !== undefined) set.before = Math.round(op.spaceBefore * 20);
-  if (op.spaceAfter !== undefined) set.after = Math.round(op.spaceAfter * 20);
-  if (op.lineSpacing !== undefined) set.line = Math.round(op.lineSpacing * 240);
+  const units = (v: number | null, one: number): number | null =>
+    v === null ? null : Math.round(v * one);
+  if (op.spaceBefore !== undefined) set.before = units(op.spaceBefore, 20);
+  if (op.spaceAfter !== undefined) set.after = units(op.spaceAfter, 20);
+  if (op.lineSpacing !== undefined) set.line = units(op.lineSpacing, 240);
   if (op.keepWithNext !== undefined) set.keepNext = op.keepWithNext;
   if (op.keepLines !== undefined) set.keepLines = op.keepLines;
   if (op.pageBreakBefore !== undefined) set.pageBreak = op.pageBreakBefore;
-  if (op.align !== undefined) set.align = ALIGN[op.align];
-  if (op.border !== undefined) set.border = { sides: op.border, color: op.borderColor ?? "auto" };
+  if (op.align !== undefined) set.align = op.align === null ? null : ALIGN[op.align];
+  if (op.border !== undefined)
+    set.border =
+      op.border === null ? null : { sides: op.border, color: op.borderColor ?? "auto" };
   if (op.shade !== undefined) set.shade = op.shade;
   const tw = (v: number | undefined): number | undefined =>
     v === undefined ? undefined : Math.round(v * 20);
@@ -59,10 +64,10 @@ export function paraSet(op: SetParagraph): ParaSet {
   return set;
 }
 
-/** The own indent and tab stops `set` names, which `p` already has, and no own keep where `set` takes it off. */
+/** The own indent and tab stops `set` names, which `p` already has, and none of its own of a look `set` takes off. */
 function ownHolds(n: Named, p: WPara, set: ParaSet): boolean {
   const own = p.para;
-  if (set.keepNext === null && own.keepNext !== undefined) return false;
+  if (ownLeft(own, set)) return false;
   const want = set.indent;
   const indent =
     want === undefined ||
@@ -89,21 +94,21 @@ function tabsXml(n: Named, p: WPara): string {
   return JSON.stringify(stops);
 }
 
-/** The properties `set` gives over `now`, as a style or a paragraph then reads them. */
+/** The properties `set` gives over `now`, as a style then reads them. */
 function applied(now: ParaProps, set: ParaSet): ParaProps {
-  const { border, shade, keepNext, ...rest } = set;
-  const spacing = { ...rest, ...(keepNext === null || keepNext === undefined ? {} : { keepNext }) };
-  const drawn = border === undefined ? [] : (SIDES_OF[border.sides] ?? []);
+  const { border, shade, ...rest } = set;
+  const spacing = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null));
+  const drawn = SIDES_OF[border?.sides ?? "none"] ?? [];
   const edge = { val: "single", sz: null, color: border?.color ?? null };
   const borders =
-    border === undefined
+    (border ?? null) === null
       ? {}
       : { borders: Object.fromEntries(EDGES.map((s) => [s, drawn.includes(s) ? edge : NIL])) };
   return mergePara(now, {
     ...spacing,
-    ...(set.line === undefined ? {} : { lineRule: "auto" as const }),
+    ...((set.line ?? null) === null ? {} : { lineRule: "auto" as const }),
     ...borders,
-    ...(shade === undefined ? {} : { fill: shade }),
+    ...((shade ?? null) === null ? {} : { fill: shade as string }),
   });
 }
 
@@ -276,7 +281,7 @@ export function resolveParagraph(
     ...set,
     ...(toStyle ? { toStyle: true as const } : {}),
   });
-  if (op.borderColor !== undefined && (op.border === undefined || op.border === "none"))
+  if (op.borderColor !== undefined && (op.border ?? "none") === "none")
     return { ok: false, reason: colorWithoutBorder(index) };
   if (op.toStyle !== true) {
     const face = FACE.find((f) => op[f] !== undefined);

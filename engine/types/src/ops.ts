@@ -313,17 +313,17 @@ export interface FormatRuns {
 export interface SetParagraph {
   readonly op: "set_paragraph";
   readonly anchor: AnchorId;
-  readonly spaceBefore?: number;
-  readonly spaceAfter?: number;
+  /** Here and in every look below that takes null: null takes the paragraph's own off, so its style's shows. */
+  readonly spaceBefore?: number | null;
+  readonly spaceAfter?: number | null;
   /** In lines: 1 single, 1.15, 1.5, 2 double. */
-  readonly lineSpacing?: number;
-  /** null: its own keep with next taken off, so it keeps as its style says. */
+  readonly lineSpacing?: number | null;
   readonly keepWithNext?: boolean | null;
   /** Its lines stay on one page (w:keepLines), Word's Keep lines together. */
-  readonly keepLines?: boolean;
-  readonly align?: "left" | "center" | "right" | "justify";
+  readonly keepLines?: boolean | null;
+  readonly align?: "left" | "center" | "right" | "justify" | null;
   /** The paragraph starts a new page (w:pageBreakBefore). */
-  readonly pageBreakBefore?: boolean;
+  readonly pageBreakBefore?: boolean | null;
   readonly toStyle?: boolean;
   /** With toStyle: the style's font face, as Word names it, and its size in points (one font). */
   readonly font?: string;
@@ -342,11 +342,11 @@ export interface SetParagraph {
    * Its border: a box, a line on its top or bottom, a bar at its left, or none. Consecutive paragraphs with the same
    * border and fill draw as one box, which makes a callout.
    */
-  readonly border?: ParagraphBorder;
+  readonly border?: ParagraphBorder | null;
   /** The border's colour, six hex digits; default the text colour. */
   readonly borderColor?: string;
   /** Its fill, six hex digits, or "none". */
-  readonly shade?: string;
+  readonly shade?: string | null;
   /** Its own indent, in place of the one it has; null takes its own off. Not with toStyle. */
   readonly indent?: ParaIndent | null;
   /** Its own tab stops, in place of those it has; null or none takes them off. Not with toStyle. */

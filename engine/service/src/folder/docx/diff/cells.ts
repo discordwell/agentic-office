@@ -9,7 +9,7 @@ import { readFace, tokensMatchText, type FaceOf } from "@agentic-office/contract
 import type { AnchorId, MarkSpan } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
-import type { PartRef } from "./cell-form.ts";
+import { formKey, formStyle, type PartRef } from "./cell-form.ts";
 import {
   addPart,
   flushRun,
@@ -334,12 +334,17 @@ function lookPart(p: CellPlace, b: number, n: number, key: number, out: Collect)
   const same = tokensMatchText(p.base[b] ?? []) === tokensMatchText(p.now[n] ?? []);
   if ((p.nowIds[n] ?? null) === null && words.length === 0 && !same) return;
   const anchor = p.ids[b] as AnchorId;
-  const fields = cellLookFields(p.looks.base[b] ?? [], words, styleAlign(p, anchor));
+  const [had, form] = [p.forms.base[b] ?? null, p.forms.now[n] ?? null];
+  const restyled = formKey(had) !== formKey(form);
+  const off = restyled || p.view.movedLooks?.has("align") === true ? null : styleAlign(p, anchor);
+  const fields = cellLookFields(p.looks.base[b] ?? [], words, off);
   if (Object.keys(fields).length === 0) return;
+  const style = formStyle(p.view, form);
   out.change(key, {
     c: "format",
     anchor,
     at: p.at,
     ops: [{ op: "set_paragraph", anchor, ...fields }],
+    ...(style === undefined ? {} : { style }),
   });
 }
