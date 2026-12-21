@@ -240,8 +240,8 @@ const BETWEEN = 8;
 
 /**
  * Each column of an insert's new rows between two formulas: "Sheet1!E5 takes the formula of E4 and E6", "Sheet1!O12
- * takes the formula of O11, over its own row", or "Sheet1!C5 left empty, as C4 and C6 hold different formulas"; the
- * cells that take one first.
+ * takes the formula of O11, over its own row", "Sheet1!O12 takes the formula of O11, as O10 does", or "Sheet1!C5 left
+ * empty, as C4 and C6 hold different formulas"; the cells that take one first.
  */
 function betweenFacts(after: WorkbookModel, cols: readonly Between[]): string[] {
   const text = cols.toSorted((x, y) => Number(y.took) - Number(x.took)).map((b) => {
@@ -251,6 +251,7 @@ function betweenFacts(after: WorkbookModel, cols: readonly Between[]): string[] 
     const one = b.last === b.at.row;
     const takes = `${formatA1(area, name)} ${one ? "takes" : "take"} the formula of ${up}`;
     if (b.took && b.above === "total") return `${takes}, as a row of the block ${down} totals`;
+    if (b.took && b.above === "run") return `${takes}, as ${columnLetters(b.at.col)}${b.at.row - 2} does`;
     if (b.took) return b.above === "row" ? `${takes}, over its own row` : `${takes} and ${down}`;
     const [a, z] = b.value === "above" ? ["value", "formula"] : ["formula", "value"];
     const why =

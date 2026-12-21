@@ -1,8 +1,9 @@
 // Phase 5 of a batch: what the new lines hold. Each new cell takes the xf of the cell before it, the row above or
 // the column to the left, as a plain insert does in every arm. Inside a region, a new row's formula columns fill
-// from the cells right above and below when they hold one form, else from their groups, translated to the row, as a
-// fill down writes them; a new column takes its header, its formula filled down the data rows, and its number
-// format. Anywhere else a new row's cell between two cells of one formula takes it (between.ts).
+// from the cells right above and below when they hold one form, else from the run of rows they end or start, else from
+// their groups, translated to the row, as a fill down writes them; a new column takes its header, its formula filled
+// down the data rows, and its number format. Anywhere else a new row's cell between two cells of one formula takes it
+// (between.ts).
 // The values an insert carries go through core/sheet-ops' set planning, so they meet its guards and its classes; a
 // value for a formula column is refused unless it is sent as a departure.
 import type { CellInput, RefusalReason } from "@agentic-office/contracts";
@@ -22,7 +23,7 @@ import type { CellChange } from "../sheet-write/index.ts";
 import { StyleWriter } from "../sheet-write/index.ts";
 import { addressAt, type CellWrite, type PlanContext } from "../sheet-ops/context.ts";
 import { planSet } from "../sheet-ops/set.ts";
-import { between, newAt, oneFormAround, type Between, type Source } from "./between.ts";
+import { between, newAt, oneFormAround, runBeside, type Between, type Source } from "./between.ts";
 import { invalid } from "./guards.ts";
 import { topOf } from "./widen.ts";
 import type { HolderBook } from "./types.ts";
@@ -166,13 +167,14 @@ function groupFirst(sheet: SheetModel, b: Block, g: NonNullable<Profile["group"]
 
 /**
  * A formula column's formula in a new row's cell, as stored: that of the cells right above and below the new rows when
- * they hold one form, as a fill down writes it, else the group's first, translated to the cell.
+ * they hold one form, as a fill down writes it, else that of the run of rows they are put at the end or the start of,
+ * as a column can hold one formula in one block and another in the next, else the group's first, translated to the cell.
  */
 function fillText(book: HolderBook, b: Block, p: Profile, row: number): string | undefined {
   const sheet = sheetOf(book, b);
   const col = b.place(p.col);
   if (col === null || p.group === null) return undefined;
-  const from = oneFormAround(sheet, b, col) ?? groupFirst(sheet, b, p.group);
+  const from = oneFormAround(sheet, b, col) ?? runBeside(sheet, b, col) ?? groupFirst(sheet, b, p.group);
   return from === null ? undefined : translateFormula(from.stored, from.at, { row, col })?.text;
 }
 
