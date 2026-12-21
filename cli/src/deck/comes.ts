@@ -3,11 +3,11 @@
 // on (the header's `comes`); and the footer or number the same save's deck.md line puts on the slides, before any is
 // added (the engine's deck-ops/slides/add.ts and footers.ts). A new slide's line of one it gets, with the words it gets,
 // asks nothing a save does not do: the slide's own line takes its place. A date line of other words is written, as the
-// date is typed on each slide. On a slide that stands, a `slide number` or `footer` line adds the slide's own
-// (placeholders.ts); a save adds no date.
+// date is typed on each slide, and so is a footer line of deck.md's words where the slide would get another slide's own.
+// On a slide that stands, a `slide number` or `footer` line adds the slide's own (placeholders.ts); a save adds no date.
 import type { PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
 import { q } from "./change.ts";
-import type { DeckBase } from "./folder.ts";
+import type { DeckBase, SlideBase } from "./folder.ts";
 
 /** The placeholders every new slide gets as its layout has them, which no line fills. */
 export const COMES: ReadonlySet<string> = new Set(["slide number", "date", "footer"]);
@@ -20,7 +20,7 @@ export type Shown = ReadonlyMap<string, string>;
 /** The base's layouts, and the number, date and footer the new slide gets (null: the base does not say). */
 export type Placing = Pick<DeckBase, "layouts" | "footers"> & {
   readonly gets: Shown | null;
-  /** The words a new slide's footer shows: deck.md's `footer:` as this save leaves it. */
+  /** The footer's words in deck.md, as this save leaves them; a new slide may get another slide's own. */
   readonly footer: string;
   /** What deck.md says is behind a text piece with no fill of its own, which a new line's fill is told from. */
   readonly behind: string | null;
@@ -38,25 +38,64 @@ export interface InOrder {
 const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
 const wordsOf = (p: PieceNode): string => p.text ?? p.paras.map((x) => x.text).join("\n");
 
-/** The number, date and footer a slide's file shows, in the words its lines have `now`, as this save leaves them. */
-export const shownOn = (doc: SlideDoc, now: SlideDoc = doc): Shown =>
-  new Map(
-    doc.pieces
-      .filter((p) => COMES.has(nameOf(p)))
-      .map((p) => [nameOf(p), wordsOf(now.pieces.find((x) => x.anchor === p.anchor) ?? p)]),
-  );
+/**
+ * The number, date and footer a slide's file shows as this save leaves them: in the words its lines have `now`, none
+ * where its line is deleted; a footer of one paragraph whose line stays as it was takes `footer`, the words deck.md's
+ * line sets in this save (null for none).
+ */
+export function shownOn(doc: SlideDoc, now: SlideDoc, footer: string | null): Shown {
+  const shows = new Map<string, string>();
+  for (const p of doc.pieces.filter((x) => COMES.has(nameOf(x)))) {
+    const is = now.pieces.find((x) => x.anchor === p.anchor);
+    if (is === undefined) continue;
+    const set = nameOf(p) === "footer" && p.paras.length < 2 && wordsOf(is) === wordsOf(p) ? footer : null;
+    shows.set(nameOf(p), set ?? wordsOf(is));
+  }
+  return shows;
+}
+
+/** What a new slide shows of `gets` once its own lines' words, in the `fill` of its add, are written. */
+export const shownWith = (gets: Shown | null, fill: Readonly<Record<string, unknown>>): Shown | null =>
+  gets === null
+    ? null
+    : new Map([...gets].map(([n, its]) => [n, typeof fill[n] === "string" ? fill[n] : its] as const));
+
+/**
+ * The deck's slides as the save's adds find them, and where each of `now` stands among them: in the save's order, with
+ * the slides it deletes still there, each before the slide it stood before and after any new one there, since a save
+ * adds before it deletes.
+ */
+export function asAdded<S extends Pick<SlideBase, "anchor">, N extends { readonly slide: S | null }>(
+  slides: readonly S[],
+  now: readonly N[],
+  deleted: ReadonlySet<string>,
+  stands: (s: S, x?: N) => InOrder,
+): { readonly order: InOrder[]; readonly at: readonly number[] } {
+  const goneBefore = (i: number): InOrder[] => {
+    const run = slides.slice(0, i);
+    return run.slice(run.findLastIndex((s) => !deleted.has(s.anchor)) + 1).map((s) => stands(s));
+  };
+  const order: InOrder[] = [];
+  const at = now.map((x) => {
+    if (x.slide === null) return order.push({ layout: null, shows: null, added: true }) - 1;
+    return order.push(...goneBefore(slides.indexOf(x.slide)), stands(x.slide, x)) - 1;
+  });
+  order.push(...goneBefore(slides.length));
+  return { order, at };
+}
 
 /** A title slide's layout by its placeholders, whose standing slides deck.md's footer and numbers leave as they are. */
 const titleLayout = (places: readonly string[]): boolean =>
   places.includes("subtitle") && !places.includes("content") && !places.includes("text");
 
-/** Placeholders no slide shows yet, with no words. */
-const none = (names: readonly string[]): [string, string][] => names.map((n) => [n, ""]);
+/** Placeholders no slide shows yet, with no words, or a footer with those this save sets. */
+const made = (names: readonly string[], footer = ""): [string, string][] =>
+  names.map((n) => [n, n === "footer" ? footer : ""]);
 
 /**
  * The number, date and footer the new slide at `i` of `order` gets on `layout`, by the base's `comes`; null where a
  * folder an older ao laid out does not say. `set` holds the footer and slide number deck.md's lines put on the slides
- * in this save.
+ * in this save, the footer in the words `footer`.
  */
 export function newSlideGets(
   order: readonly InOrder[],
@@ -64,6 +103,7 @@ export function newSlideGets(
   layout: string,
   base: Pick<DeckBase, "comes" | "footers" | "layouts">,
   set: ReadonlySet<string>,
+  footer: string,
 ): Shown | null {
   // The slides after it that stand when it is added: the new ones after it are added later.
   const beside = [...order.slice(0, i).reverse(), ...order.slice(i + 1).filter((x) => !x.added)];
@@ -72,13 +112,17 @@ export function newSlideGets(
   if (near !== undefined)
     return near.shows === null || titleLayout(base.layouts[layout] ?? [])
       ? near.shows
-      : new Map([...none(put), ...near.shows]);
-  return base.comes === null ? null : new Map(none([...(base.comes[layout] ?? []), ...put]));
+      : new Map([...made(put, footer), ...near.shows]);
+  return base.comes === null ? null : new Map([...made(base.comes[layout] ?? []), ...made(put, footer)]);
 }
 
 /** Why a footer line asks other words than every footer shows: deck.md's `footer:` sets them. */
 export const otherFooter = (words: string): string =>
   `the footer's words are deck.md's \`footer:\` line, now ${q(words)}: change them there, and delete this line`;
+
+/** Why a new slide's footer line of other words is not written, where the slide gets another slide's own footer. */
+const neitherFooter = (its: string, deck: string): string =>
+  `a new slide's footer is the nearest slide's, here ${q(its)}, or the words of deck.md's \`footer:\` line, ${q(deck)}: write one of these on this line, or leave it out; once the slide is saved, its own footer line takes other words`;
 
 /** A slide number's or date's words as a slide's own line shows them: a field, or none. */
 export const FIELD: RegExp = /^(?:⟦[^⟧]+⟧)?$/u;
@@ -98,23 +142,26 @@ const dateField = (its: string): string =>
 const FROM_NO_LINE =
   "a new slide's number, date and footer come from the nearest slide of its layout, or with none as the deck's master turns them on, never from a line: leave this line out; once the slide is saved, its file shows those it got";
 
-/** What a new slide's line of its number, date or footer asks: what comes with it, its date in other words, or why neither. */
-export type Asked = "comes" | { readonly date: string } | { readonly why: string };
+/** What a new slide's line of its number, date or footer asks: what comes with it, other words in it, or why neither. */
+export type Asked = "comes" | { readonly words: string } | { readonly why: string };
 
 /**
  * What a new slide's line of its number, date or footer asks. One the slide gets, in the words it gets (a copied
- * slide line's, a field, deck.md's footer) or none, comes with it; a date typed on the slides is written in the line's
- * own words, a field's stays the field. Else why it is not written: whether the slide gets one, and why not; where the
- * base does not say, neither.
+ * slide line's, a field) or none, comes with it; a date typed on the slides is written in the line's own words, a
+ * field's stays the field; a footer in deck.md's words is written where the slide gets other words, or words the base
+ * does not say. Else why it is not written: whether the slide gets one, and why not; where the base does not say,
+ * neither.
  */
 export function comesAsked(name: string, layout: string, base: Placing, words: string): Asked {
   const its = base.gets?.get(name);
   if (its !== undefined) {
-    const same = words === "" || words === its || (name === "footer" ? words === base.footer : FIELD.test(words));
-    if (same) return "comes";
-    if (name === "footer") return { why: otherFooter(base.footer) };
+    if (words === "" || words === its || (name !== "footer" && FIELD.test(words))) return "comes";
+    if (name === "footer") {
+      if (words === base.footer) return { words };
+      return { why: its === "" || its === base.footer ? otherFooter(base.footer) : neitherFooter(its, base.footer) };
+    }
     if (name === "slide number") return { why: NUMBER_WORDS };
-    return FIELD.test(its) && its !== "" ? { why: dateField(its) } : { date: words };
+    return FIELD.test(its) && its !== "" ? { why: dateField(its) } : { words };
   }
   if (base.footers !== null && !(base.footers[layout] ?? []).includes(name))
     return { why: `${noneOn(name, layout, base.layouts)}: leave this line out` };

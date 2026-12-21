@@ -15,7 +15,7 @@ import { themeChanges } from "./diff-theme.ts";
 import { parasOf, slideChanges, titleIn } from "./diff-slide.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
 import { slidesNow, type Now } from "./slides-now.ts";
-import { newSlideGets, shownOn, type InOrder } from "./comes.ts";
+import { asAdded, newSlideGets, shownOn, type InOrder } from "./comes.ts";
 import { newSlide, newToken } from "./new-slide.ts";
 import { namedFor } from "./heads.ts";
 import { unitsOf } from "./waits.ts";
@@ -248,11 +248,12 @@ export function folderDiff(
   const moves = orderOps(base, now, wasOf);
   changes.push(...moves, ...hides(now, wasOf));
   const added = new Map<string, string>();
-  // Each slide's number, date and footer in the save's order, a new slide's as it gets them once added (comes.ts).
-  const order: InOrder[] = now.map((x) => {
-    const was = x.slide === null ? undefined : baseDocs.get(x.slide.file)?.doc;
-    return { layout: x.slide?.layout ?? null, shows: was === undefined ? null : shownOn(was, x.doc), added: x.slide === null };
-  });
+  // Each slide's number, date and footer as the save's adds find them, a new slide's as it gets them (comes.ts).
+  const stands = (s: SlideBase, x?: { readonly doc: SlideDoc }): InOrder => {
+    const was = baseDocs.get(s.file)?.doc;
+    return { layout: s.layout, shows: was === undefined ? null : shownOn(was, x?.doc ?? was, footer), added: false };
+  };
+  const { order, at } = asAdded(base.slides, now, deleted, stands);
   now.forEach((x, i) => {
     if (x.slide !== null) return;
     const prev = now[i - 1];
@@ -267,7 +268,7 @@ export function folderDiff(
     // was: the copy's own changes then go onto the new slide in the save's second pass (copies.ts).
     const original = of === null ? undefined : baseDocs.get(of.file)?.doc;
     if (of !== null && original !== undefined) {
-      order[i] = { layout: of.layout, shows: shownOn(original), added: true };
+      order[at[i] ?? i] = { layout: of.layout, shows: shownOn(original, x.doc, footer), added: true };
       const title = titleIn(original, original, of.title);
       const dup = copyChange(x.file, { anchor: of.anchor, title }, original, x.doc);
       changes.push({
@@ -281,8 +282,7 @@ export function folderDiff(
     }
     const from = problems.length;
     const layout = x.doc.head?.layout ?? "";
-    const gets = newSlideGets(order, i, layout, base, foot);
-    order[i] = { layout, shows: gets, added: true };
+    const gets = newSlideGets(order, at[i] ?? i, layout, base, foot, footerNow);
     // A slide put among others is placed by its file's name alone: the receipt says after which slide it went.
     const before = prev?.slide === null ? added.get(prev.file) : undefined;
     const where =
@@ -297,6 +297,7 @@ export function folderDiff(
               : `, after the new slide ${q(before)}`;
     const placing = { ...base, gets, footer: footerNow, behind: behindOf(deckMd), held };
     const made = newSlide(x.file, x.doc, placing, problems, where);
+    order[at[i] ?? i] = { layout, shows: made.shows, added: true };
     // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add, as is the slide
     // whose file it is written in.
     const named = namedFor(base, x.file);

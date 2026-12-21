@@ -32,6 +32,12 @@ const HEAD =
   '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
   '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
 
+/** The words a new slide's own date and footer hold, by placeholder type. */
+export interface FootWords {
+  readonly dt?: string;
+  readonly ftr?: string;
+}
+
 export interface NewSlideInput {
   /** The layout's part tokens, for its placeholders' names and p:ph attributes. */
   readonly layoutTokens: XmlTokens;
@@ -41,8 +47,8 @@ export interface NewSlideInput {
   readonly habit: (ph: PlaceholderModel) => Box | null;
   /** The footer placeholders to carry: each piece with its slide part's tokens. */
   readonly carried: readonly { readonly piece: PieceModel; readonly t: XmlTokens }[];
-  /** The words of the carried date, where they are not the neighbour's. */
-  readonly date?: string | null;
+  /** The words of the carried date and footer, where they are not the neighbour's. */
+  readonly words?: FootWords;
   /** The layout's footer and slide-number placeholders to make when no neighbour carries them, and the slide's number. */
   readonly made: readonly PlaceholderModel[];
   /** Their places on the layout's master, whose look each takes where the layout states none. */
@@ -108,13 +114,13 @@ function wordsIn(c: NewSlideInput["carried"][number], words: string): Parameters
 
 /**
  * A carried footer placeholder's own XML with its p:cNvPr id set to `id`, each slidenum field's text the new slide's
- * `number`, not the number of the slide it was carried from (a carried piece is in the a: prefix), and a date's words
- * those of `date`, where given.
+ * `number`, not the number of the slide it was carried from (a carried piece is in the a: prefix), and a date's
+ * or footer's words those of `words`, where given.
  */
 function carriedXml(
   c: NewSlideInput["carried"][number],
   id: number,
-  { number, date }: Pick<NewSlideInput, "number" | "date">,
+  { number, words = {} }: Pick<NewSlideInput, "number" | "words">,
 ): string {
   const { t, piece } = c;
   const r = elementRange(t, piece.src.token);
@@ -125,8 +131,9 @@ function carriedXml(
     .filter((f) => attr(t, f, "type") === "slidenum")
     .flatMap((f) => descendants(t, f, "t", A))
     .map((x) => ({ ...elementRange(t, x), text: `<a:t>${number}</a:t>` }));
-  const words = piece.placeholder?.type === "dt" && typeof date === "string" ? wordsIn(c, date) : numbers;
-  return spliceXml(t.source.slice(0, r.to), [...ids, ...words]).slice(r.from);
+  const type = piece.placeholder?.type;
+  const own = type === "dt" || type === "ftr" ? words[type] : undefined;
+  return spliceXml(t.source.slice(0, r.to), [...ids, ...(own === undefined ? numbers : wordsIn(c, own))]).slice(r.from);
 }
 
 /** A slidenum field's id when the layout's gives none: any GUID serves, PowerPoint writes its own. */

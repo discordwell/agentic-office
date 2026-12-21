@@ -4,7 +4,7 @@
 import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOp, tableFacts } from "./blocks.ts";
-import { COMES, comesAsked, type Placing } from "./comes.ts";
+import { COMES, comesAsked, shownWith, type Placing, type Shown } from "./comes.ts";
 import { copyRoute } from "./kinds.ts";
 import { chartFill, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
@@ -21,6 +21,8 @@ export interface NewSlide {
   readonly follow: readonly Change[];
   /** Its title, as a later op's expect names the slide: "untitled" when it has none. */
   readonly title: string;
+  /** The number, date and footer it shows, in the words its lines give them. */
+  readonly shows: Shown | null;
 }
 
 export type FillPara = string | { text: string; level?: number; bullet?: "none" };
@@ -154,6 +156,12 @@ function comesSaid(lines: readonly string[]): string {
   return `; its ${list} ${one ? "comes" : "come"} with the layout, ${one ? "its line" : "their lines"} now the slide's own`;
 }
 
+/** The add's words for the date and footer whose words its lines give; "" for none. */
+const wordsSaid = (fill: Readonly<Record<string, FillValue>>): string =>
+  ["date", "footer"]
+    .flatMap((n) => (typeof fill[n] === "string" ? [`; its ${n} ${q(fill[n])}`] : []))
+    .join("");
+
 /**
  * A new slide's lines: its placeholders' fill, the pieces blocks that go with its content, its other new pieces, and
  * the number, date and footer it gets that its lines ask.
@@ -187,7 +195,7 @@ function linesOf(
     if (COMES.has(name)) {
       const asks = comesAsked(name, layout, base, piece.text ?? "");
       if (asks === "comes") out.comes.push(name);
-      else if ("date" in asks) out.fill[name] = plainOf(asks.date);
+      else if ("words" in asks) out.fill[name] = plainOf(asks.words);
       else problems.push({ at: { file, line: piece.line, lines: blockLines([piece]) }, why: asks.why });
       continue;
     }
@@ -274,12 +282,12 @@ export function newSlide(
       at,
       why: 'a new slide\'s file starts with its layout: `# slide · layout "Title and Content"` (theme.md lists them)',
     });
-    return { add: null, follow: [], title: "untitled" };
+    return { add: null, follow: [], title: "untitled", shows: base.gets };
   }
   const places = layouts[layout];
   if (places === undefined) {
     problems.push({ at, why: `no layout is named "${layout}": theme.md lists the layouts` });
-    return { add: null, follow: [], title: "untitled" };
+    return { add: null, follow: [], title: "untitled", shows: base.gets };
   }
   const token = newToken(file);
   const { fill, worded, pieces, others, unanchored, comes } = linesOf(file, doc, layout, base, problems);
@@ -291,7 +299,7 @@ export function newSlide(
   const fills = sizes.flatMap((x) => x.fills);
   const added = change(
     at,
-    `slide added from layout "${layout}"${named}${where}${foreignSaid(unanchored)}${comesSaid(comes)}${typeof fill.date === "string" ? `; its date ${q(fill.date)}` : ""}`,
+    `slide added from layout "${layout}"${named}${where}${foreignSaid(unanchored)}${comesSaid(comes)}${wordsSaid(fill)}`,
     "deck.slides",
     { add: layout, fill, ...(notes === "" ? {} : { notes }) },
     [],
@@ -324,5 +332,6 @@ export function newSlide(
       ...hide,
     ],
     title: title ?? "untitled",
+    shows: shownWith(base.gets, fill),
   };
 }

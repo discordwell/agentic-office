@@ -3,8 +3,9 @@
 // in the section of the slide before it, or the one `section` names, made new or beside it. Then each `fill` entry
 // is put into the placeholder of that name, and `notes` into the slide's notes, through core/deck-write's
 // insert_paragraphs, which gives new text its class's look, the habit's values stated where the class keeps one, so
-// a new slide matches the slides before it. A `date` of words goes into the date a neighbour gives the slide. No text
-// box is made. With classes off a new slide takes only the layout.
+// a new slide matches the slides before it. A `date` or `footer` of words goes into the one a neighbour gives the
+// slide, a footer into the one its layout gives it too. No text box is made. With classes off a new slide takes only the
+// layout.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type {
   AnchorId,
@@ -36,7 +37,7 @@ import type { XmlTokens } from "../../xml/tokenize.ts";
 import { fault, type SlideChain } from "./chain.ts";
 import { creationIdFor } from "./duplicate.ts";
 import { placeFrom } from "./footers.ts";
-import { FOOTERS, newSlideRels, newSlideXml, SLIDE_TYPE } from "./new-slide.ts";
+import { FOOTERS, newSlideRels, newSlideXml, SLIDE_TYPE, type FootWords } from "./new-slide.ts";
 import { landedAt, landingAfter, type Landing } from "./place.ts";
 import { insertSlideEntry, newSlideId } from "./pres.ts";
 import { invalid, layoutNamed, layoutNotFound, masterLabelled } from "./resolve.ts";
@@ -111,16 +112,18 @@ const langOf = (chain: SlideChain, n: SlideModel | null): string => {
   return /\slang="([^"]+)"/u.exec(t?.source ?? "")?.[1] ?? "en-US";
 };
 
-/** The fill without the words it gives the date the slide carries, and those words; null where it gives none. */
-function datedFill(
-  op: Add,
-  from: ReturnType<typeof carried>,
-): { readonly op: Add; readonly date: string | null } {
-  const dated = from.some((c) => c.piece.placeholder?.type === "dt");
-  const [key, words] = Object.entries(op.fill).find(([k]) => fold(k) === "date") ?? [];
-  if (!dated || typeof words !== "string") return { op, date: null };
-  const rest = Object.entries(op.fill).filter(([k]) => k !== key);
-  return { op: { ...op, fill: Object.fromEntries(rest) }, date: words };
+const FOOT_WORDS: Readonly<Record<string, "dt" | "ftr">> = { date: "dt", footer: "ftr" };
+
+/** The fill without the words it gives the date and footer the slide shows, `types` its placeholders', and those words. */
+function footFill(op: Add, types: readonly (string | undefined)[]): { readonly op: Add; readonly words: FootWords } {
+  const words: { dt?: string; ftr?: string } = {};
+  const fill = Object.entries(op.fill).filter(([k, v]) => {
+    const type = FOOT_WORDS[fold(k)];
+    if (type === undefined || typeof v !== "string" || !types.includes(type)) return true;
+    words[type] = v;
+    return false;
+  });
+  return { op: { ...op, fill: Object.fromEntries(fill) }, words };
 }
 
 /** The fill's keys checked against the layout's placeholder names. */
@@ -221,8 +224,9 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
   const near = nearest(chain, l);
   const n = near.find((s) => s.layout === layout.part) ?? null;
   const from = carried(chain, n);
-  const dated = datedFill(op, from);
-  const bad = fillProblem(dated.op, layout);
+  const made = madeFooters(chain, master, layout, n);
+  const foot = footFill(op, [...from.map((c) => c.piece.placeholder?.type), ...made.map((p) => p.type)]);
+  const bad = fillProblem(foot.op, layout);
   if (bad !== null) return bad;
   const section = landingSection(deck, l.prev, l.next, op.section);
   if (!section.ok) return section.reason;
@@ -244,11 +248,11 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
     lang: langOf(chain, n ?? prev),
     habit,
     carried: from,
-    date: dated.date,
-    made: madeFooters(chain, master, layout, n),
+    words: foot.words,
+    made,
     from: (ph) => placeFrom(plan, master, ph.type),
     // A master with no p:hf: a made footer says what the nearest footer says, as the layout's may say nothing.
-    footer: master.hf === null ? footerWords(near) : null,
+    footer: foot.words.ftr ?? (master.hf === null ? footerWords(near) : null),
     number: l.prev === null ? 1 : deck.slides.findIndex((s) => s.key === l.prev) + 2,
     creationId: prev?.creationId == null ? null : creationIdFor(chain, id, deck),
   });
@@ -291,5 +295,5 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
   chain.fitAll(key);
   landedAt(chain, anchor, l, true);
   chain.row(id, anchor, "added");
-  return filled(chain, dated.op, slide, { anchor, make: section.make }, id);
+  return filled(chain, foot.op, slide, { anchor, make: section.make }, id);
 }
