@@ -9,6 +9,9 @@ import type { Change, Problem } from "./change.ts";
 
 const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
 
+/** The placeholders of words alone, by the names a slide's lines give them (core/pml/names.ts), numbered or not. */
+const WORDS_ONLY = /^(?:subtitle|date|footer|slide number|header)(?: \d+)?$/u;
+
 /** Whether a piece holds nothing: no words, rows or chart. */
 export const isEmpty = (p: PieceNode): boolean =>
   (p.text ?? "") === "" &&
@@ -62,6 +65,11 @@ export function formFill(c: BlockCtx, p: PieceNode, at: FormPlace, problems: Pro
   };
   const { slot, gone, relaid } = at;
   const kind = form?.kind ?? "";
+  // A subtitle, a date, a footer or a slide number holds words alone: no table or pieces go in its place.
+  if (form !== null && kind !== "chart" && WORDS_ONLY.test(name))
+    return refuse(
+      `a ${name} holds words alone, not a ${kind}: write its words on the ${name}'s line, and the ${kind} on a slide whose layout has a content placeholder, \`content: ${p.text ?? ""}\` over the lines under it (theme.md names each layout's placeholders; a new file in slides/ is a new slide)`,
+    );
   if (slot?.anchor == null)
     return form !== null && gone?.anchor != null && isEmpty(gone) && !relaid
       ? refuse(
