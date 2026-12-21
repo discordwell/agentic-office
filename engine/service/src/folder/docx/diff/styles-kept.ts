@@ -7,7 +7,7 @@ import { LIST_ITEM, ROW, rowsOf, type Row } from "./styles.ts";
 
 export interface KeptStyles {
   readonly text: string;
-  /** Each line not written, by its number in the agent's file: its number now. */
+  /** Each line of a style and each not written, by its number in the agent's file: its number now. */
   readonly at: ReadonlyMap<number, number>;
   /** The numbers now of the lines put on their style's line under another marker than the agent wrote. */
   readonly moved: ReadonlySet<number>;
@@ -28,11 +28,17 @@ function placesOf(text: string): (string | null)[] {
 }
 
 /**
- * The place of the file's line each agent line in `refused` was edited from: its own, where the base has it, else
- * that of the base line it pairs with when the agent's file shows that place on no line; null for a line it added.
+ * The place of the file's line each agent line in `refused` was edited from: its own, where the base has it or the
+ * save wrote the first paragraph of its style, else that of the base line it pairs with when the agent's file shows
+ * that place on no line; null for a line it added.
  */
-function standIns(base: string, agent: string, refused: readonly number[]): Map<number, string | null> {
-  const [was, mine] = [placesOf(base), placesOf(agent)];
+function standIns(
+  base: string,
+  agent: string,
+  rendered: string,
+  refused: readonly number[],
+): Map<number, string | null> {
+  const [was, mine] = [[...placesOf(base), ...placesOf(rendered)], placesOf(agent)];
   const shown = new Set(mine);
   const pairs = pairParts(base.split("\n"), agent.split("\n"));
   return new Map(
@@ -121,7 +127,7 @@ export function keptStyles(
   const mine = agent.split("\n");
   const refused = [...unsaved].filter((n) => n >= 1 && n <= mine.length).sort((a, b) => a - b);
   if (refused.length === 0) return { text: rendered, at: new Map(), moved: new Set() };
-  const stands = standIns(base, agent, refused);
+  const stands = standIns(base, agent, rendered, refused);
   const moves = movesOf(rendered, agent, stands);
   const movedFrom = new Set([...moves.values()].map((m) => m.n));
   const places = placesOf(rendered);
@@ -150,7 +156,14 @@ export function keptStyles(
     ...tail.map((n) => ({ text: mine[n - 1] ?? "", n })),
     ...out.slice(end),
   ];
-  const at = new Map(lines.flatMap((l, k) => (l.n === null ? [] : [[l.n, k + 1] as const])));
+  const now = new Map(placesOf(lines.map((l) => l.text).join("\n")).map((p, k) => [p, k + 1]));
+  const at = new Map([
+    ...rowsOf(agent).flatMap((r) => {
+      const k = now.get(`${r.key}\u0000${r.style}`);
+      return k === undefined ? [] : [[r.line, k] as const];
+    }),
+    ...lines.flatMap((l, k) => (l.n === null ? [] : [[l.n, k + 1] as const])),
+  ]);
   return {
     text: lines.map((l) => l.text).join("\n"),
     at,

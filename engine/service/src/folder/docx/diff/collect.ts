@@ -17,6 +17,15 @@ export type CellPart =
   | { readonly anchor: AnchorId }
   | { readonly formats: DocOp[]; readonly self: AnchorId };
 
+/** A change with where it stands and its number among those gathered. */
+interface Placed {
+  readonly key: number;
+  readonly n: number;
+  readonly change: FolderChange;
+}
+const inOrder = (changes: readonly Placed[]): FolderChange[] =>
+  [...changes].sort((a, b) => a.key - b.key || a.n - b.n).map((c) => c.change);
+
 export class Collect {
   readonly problems: FolderProblem[] = [];
   readonly notes: FolderNote[] = [];
@@ -34,11 +43,7 @@ export class Collect {
   readonly copied: Set<AnchorId> = new Set();
   /** Each paragraph moved into a cell, and its row's line: saved together or not at all. */
   readonly follows: [AnchorId, LineAt][] = [];
-  private readonly changes: {
-    readonly key: number;
-    readonly n: number;
-    readonly change: FolderChange;
-  }[] = [];
+  private readonly changes: Placed[] = [];
   private readonly files: readonly string[];
 
   constructor(files: readonly string[]) {
@@ -96,19 +101,28 @@ export class Collect {
     return this.changes.some((c) => c.key === key);
   }
 
-  result(): {
+  /** The changes as gathered, in the folder's order. */
+  listed(): FolderChange[] {
+    return inOrder(this.changes);
+  }
+
+  /** `more`: changes beside those gathered; `now`: gathered changes with what each is in this result. */
+  result(
+    more: readonly Extract<FolderChange, { readonly at: LineAt }>[] = [],
+    now: ReadonlyMap<FolderChange, FolderChange> = new Map(),
+  ): {
     readonly changes: readonly FolderChange[];
     readonly problems: readonly FolderProblem[];
     readonly notes: readonly FolderNote[];
   } {
-    const changes = [...this.changes]
-      .sort((a, b) => a.key - b.key || a.n - b.n)
-      .map(({ change: c }) => {
-        // A new cell paragraph's operations that no comment filled are none (CellPart).
-        if (c.c !== "inserted" || c.formats?.length !== 0) return c;
-        const { formats: _none, ...rest } = c;
-        return rest;
-      });
+    const own = this.changes.map((c) => ({ ...c, change: now.get(c.change) ?? c.change }));
+    const beside = more.map((c, i) => ({ key: this.key(c.at), n: own.length + i, change: c }));
+    const changes = inOrder([...own, ...beside]).map((c) => {
+      // A new cell paragraph's operations that no comment filled are none (CellPart).
+      if (c.c !== "inserted" || c.formats?.length !== 0) return c;
+      const { formats: _none, ...rest } = c;
+      return rest;
+    });
     return { changes, problems: this.problems, notes: this.notes };
   }
 }

@@ -128,11 +128,11 @@ export class Places {
   }
 
   /**
-   * A line written through the line at `withLine`, a style's styles.md line through its new lines or a new note's
+   * A line written through the line at `on`, a style's styles.md line through its new lines or a new note's
    * notes.md line through the line that holds its [^N]: it saves with it or waits.
    */
-  ride(row: LineAt, withLine: LineAt): void {
-    this.ofLine.set(lineKey(row), this.line(withLine));
+  ride(row: LineAt, on: LineAt): void {
+    this.ofLine.set(lineKey(row), this.line(on));
   }
 
   private line(at: LineAt): string {

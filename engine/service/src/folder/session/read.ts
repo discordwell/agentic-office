@@ -23,6 +23,8 @@ import type { DocFolder, DocSave, SessionState } from "./types.ts";
 
 export interface ReadDoc extends DocSave {
   readonly problems: readonly FolderProblem[];
+  /** The changes with the looks of styles.md written through the lines of a save that holds these back. */
+  readonly without: FolderDiff["without"];
   /** Each file's lines as the save read them. */
   readonly lines: ReadonlyMap<string, readonly FolderLine[]>;
   /** Which changes and problems go together. */
@@ -86,6 +88,7 @@ export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDo
     agent,
     lines,
     changes: diff.changes,
+    without: diff.without,
     notes: [...noted, ...diff.notes],
     problems: [...parsed, ...diff.problems],
     places: diff.places,

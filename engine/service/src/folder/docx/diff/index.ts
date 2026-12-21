@@ -2,7 +2,7 @@
 // that refuse it, and the repairs with one right reading. Pure: the session reads the files, parses them, and
 // passes their lines.
 import type { InlineToken } from "@agentic-office/contracts";
-import type { AnchorId, DocOp } from "@agentic-office/types";
+import type { AnchorId } from "@agentic-office/types";
 import type {
   FolderBase,
   FolderChange,
@@ -26,9 +26,9 @@ import { checkSpine } from "./moves.ts";
 import { checkAnchors, seqOf } from "./seq.ts";
 import { lastLineMoves } from "./last.ts";
 import { holdSources } from "./sources.ts";
-import { HEADING_TAG } from "./block.ts";
+import { readStyles } from "./given.ts";
 import { movedLooks, readLooks } from "./looks.ts";
-import { diffStyles, STYLES_FILE, type Given, type Into } from "./styles.ts";
+import { STYLES_FILE } from "./styles.ts";
 import { passNotes } from "./notes.ts";
 import { readNoteRefs, readNotes, unreferenced, type NotesRead } from "./new-notes.ts";
 import { readOutlines, type Outlined } from "./outline.ts";
@@ -55,6 +55,8 @@ export { outlined } from "./outline.ts";
 
 export interface FolderDiff {
   readonly changes: readonly FolderChange[];
+  /** The changes with the looks of styles.md written through the lines of a save that holds these back (given.ts). */
+  readonly without: (held: ReadonlySet<string>) => readonly FolderChange[];
   readonly problems: readonly FolderProblem[];
   readonly notes: readonly FolderNote[];
   /** Which changes and problems go together. */
@@ -167,84 +169,22 @@ export function diffFolder(
   }
   ownMade(view, out);
   holdSources(view, now, out);
-  if (spaced) {
-    const body = out.result().changes;
-    const d = diffStyles(base, styles, restyled(body), givenStyles(base, body));
-    out.problems.splice(first, 0, ...d.problems);
-    out.notes.push(...(d.notes ?? []));
-    for (const c of d.changes) out.change(out.key(c.at), c);
-    withFormats(out, d.formats ?? []);
-    for (const f of d.formats ?? []) places.ride(f.at, f.insert.at[0] ?? f.at);
-  }
+  const looks = spaced ? readStyles(base, styles, out, places) : null;
+  out.problems.splice(first, 0, ...(looks?.diff.problems ?? []));
+  out.notes.push(...(looks?.diff.notes ?? []));
   for (const [p, a] of out.pinned) places.pinned.set(p, a);
   for (const ats of out.joined) places.join(ats);
   for (const [a, at] of out.follows) places.follow(a, at);
+  const { problems, notes: told, changes } = out.result();
+  const without = looks?.without ?? (() => changes);
   return {
-    ...out.result(),
+    changes: without(new Set()),
+    without,
+    problems,
+    notes: told,
     places,
     keeps: out.keeps,
     newNotes: { lines: notes.lines, dropped: notes.dropped },
     outlined: outlinedLines,
   };
-}
-
-/**
- * Each style a change of the body gives a paragraph, the first such paragraph: a base block a format change restyles,
- * or a new block of an insert, "@k", which a set_style gives its style, or else the paragraph it copies. One its change
- * also lists takes its style after the save's other styles (plan/cut.ts), so it is none, but for a heading's, which its
- * list keeps.
- */
-function givenStyles(base: FolderBase, changes: readonly FolderChange[]): Map<string, Given> {
-  const out = new Map<string, Given>();
-  const give = (style: string, given: Given): void => {
-    if (!out.has(style)) out.set(style, given);
-  };
-  for (const c of changes) {
-    const ops = c.c === "format" ? c.ops : c.c === "inserted" ? (c.formats ?? []) : [];
-    const listed = new Set(ops.flatMap((op) => (op.op === "set_list" ? [op.anchor] : [])));
-    for (const op of ops) {
-      if (op.op !== "set_style" || (listed.has(op.anchor) && !HEADING_TAG.test(op.style))) continue;
-      if (c.c === "format") give(op.style, { anchor: op.anchor });
-      else if (c.c === "inserted" && /^@\d+$/u.test(op.anchor))
-        give(op.style, { anchor: op.anchor, insert: c });
-    }
-    if (c.c !== "inserted") continue;
-    const styled = new Set(
-      ops.flatMap((op) => (op.op === "set_style" || op.op === "set_list" ? [op.anchor] : [])),
-    );
-    c.blocks.forEach((b, j) => {
-      const like = b.like === undefined ? undefined : base.blocks.get(b.like)?.block;
-      const anchor = `@${j}` as AnchorId;
-      if (b.text !== undefined && like !== undefined && "style" in like && !styled.has(anchor))
-        give(like.style, { anchor, insert: c });
-    });
-  }
-  return out;
-}
-
-/** Each insert with the style ops that name its new blocks after its own, and the styles.md lines they are of. */
-function withFormats(out: Collect, formats: readonly Into[]): void {
-  const by = new Map<Into["insert"], Into[]>();
-  for (const f of formats) by.set(f.insert, [...(by.get(f.insert) ?? []), f]);
-  for (const [insert, into] of by)
-    out.swap(insert, {
-      ...insert,
-      formats: [...(insert.formats ?? []), ...into.map((f) => f.op)],
-      rows: [...(insert.rows ?? []), ...into.map((f) => f.at)],
-    });
-}
-
-/** The blocks the body's changes delete, restyle or put in a list or out of one. */
-function restyled(changes: readonly FolderChange[]): Set<string> {
-  return new Set(
-    changes.flatMap((c) =>
-      c.c === "deleted"
-        ? c.anchors
-        : c.c === "format"
-          ? c.ops.flatMap((op) =>
-              (op.op === "set_style" || op.op === "set_list") && "anchor" in op ? [op.anchor] : [],
-            )
-          : [],
-    ),
-  );
 }

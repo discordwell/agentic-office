@@ -42,12 +42,15 @@ function together(k: Kept, c: number): number[] {
   return k.read.changes.flatMap((x, j) => (k.read.places.ofChange(x) === place ? [j] : []));
 }
 
-/** An operation of change c (its index in the document's full list) the trial found already in effect. */
-const doneKey = (c: number, op: DocOp): string => `${c}\u0000${JSON.stringify(op)}`;
+/** An operation of a change the trial found already in effect, by the change's line: its index moves between tries. */
+const doneKey = (c: ReadDoc["changes"][number] | undefined, op: DocOp): string => {
+  const at = c === undefined ? null : lineOf(c);
+  return `${at?.file}:${at?.line}\u0000${JSON.stringify(op)}`;
+};
 
 /**
  * The core's refusals, per document: each refused change's place is held, with its problems. Each operation already
- * in effect goes in `done`, by its change's index in the full list.
+ * in effect goes in `done`.
  */
 async function trial(
   st: SessionState,
@@ -74,7 +77,7 @@ async function trial(
       together: (c: number) => together(k, c),
     };
     const r = await trialOf(facts, placedOf(plan, k.draft));
-    for (const x of r.done) done[i]?.add(doneKey(k.idx[x.change] ?? -1, x.op));
+    for (const x of r.done) done[i]?.add(doneKey(k.read.changes[x.change], x.op));
     more ||= r.done.length > 0;
     found.push(r.problems);
   }
@@ -107,7 +110,9 @@ export async function write(
       taken
         ? (st.doc.drafts().find((x) => x.file === d.doc.file)?.draft ?? d.doc.base.draft)
         : d.doc.base.draft;
-    const kept = docs.map((d, i) => keptOf(d, held[i] ?? new Set(), now(d)));
+    // A style's look goes with a line this try writes, so the changes are asked again with the places held so far.
+    const full = docs.map((d, i): ReadDoc => ({ ...d, changes: d.without(held[i] ?? new Set()) }));
+    const kept = full.map((d, i) => keptOf(d, held[i] ?? new Set(), now(d)));
     if (kept.every((k) => k.idx.length === 0)) break;
     const plans = kept.map((k, i) =>
       planFolder(
@@ -115,7 +120,7 @@ export async function write(
         { ...k.read.doc.base, draft: k.draft },
         st.switches,
         { start: k.read.doc.start, ops: k.read.doc.ops },
-        (c, op) => done[i]?.has(doneKey(k.idx[c] ?? -1, op)) === true,
+        (c, op) => done[i]?.has(doneKey(k.read.changes[c], op)) === true,
         k.read.keeps,
       ),
     );
@@ -156,7 +161,7 @@ export async function write(
     const part: Part | null = !partial
       ? null
       : {
-          full: docs,
+          full,
           problems: problems.map((ps) => ps.map(leftOut)),
           kept: kept.map((k) => k.idx),
           lines: docs.map((d, i) => d.places.linesIn(held[i] ?? new Set())),

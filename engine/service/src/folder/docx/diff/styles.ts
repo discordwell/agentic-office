@@ -19,7 +19,8 @@ import { otherLines } from "./other-lines.ts";
 import { ownLines } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
-import { changeOf, faceChange, langSlip, languagesOf } from "./style-change.ts";
+import { changeOf, faceChange, langSlip } from "./style-change.ts";
+import { linesFor, lookKey, sameLine, TWO_LOOKS } from "./style-lines.ts";
 
 export const STYLES_FILE = "styles.md";
 
@@ -186,9 +187,10 @@ const SHOWN = (style: string, line: number): string =>
 type FormatChange = Extract<FolderChange, { c: "format" }>;
 type Inserted = Extract<FolderChange, { c: "inserted" }>;
 
-/** A paragraph this save gives a style: a base block's anchor, or a new block of `insert`, "@k". */
+/** A paragraph this save gives a style: a base block's anchor, or a new block of `insert`, "@k"; `at`: its line. */
 export interface Given {
   readonly anchor: AnchorId;
+  readonly at: LineAt;
   readonly insert?: Inserted;
 }
 /** A style's op that goes with the insert whose new block it names; `at`: the style's line in styles.md. */
@@ -198,13 +200,17 @@ export interface Into {
   readonly at: LineAt;
 }
 
-const lookKey = (r: Row): string => JSON.stringify([r.spacing, r.face, r.ink, languagesOf(r, r)]);
-
 export interface StylesDiff {
   readonly changes: readonly FormatChange[];
   readonly problems: readonly FolderProblem[];
   readonly notes?: readonly FolderNote[];
   readonly formats?: readonly Into[];
+  /** The styles.md lines written through a paragraph this save gives their style, each with that paragraph's line. */
+  readonly rides?: readonly Ride[];
+}
+interface Ride {
+  readonly at: LineAt;
+  readonly on: LineAt;
 }
 
 /** A body line's paragraph before a cell's, a cell's before a header's or footer's: the one a style's op names. */
@@ -253,6 +259,7 @@ interface Added {
   readonly problems: FolderProblem[];
   readonly changes: FormatChange[];
   readonly formats: Into[];
+  readonly rides: Ride[];
 }
 
 /**
@@ -260,6 +267,7 @@ interface Added {
  * (plan/cut.ts): a base paragraph's change names the style, a new paragraph's op goes with its insert.
  */
 function through(res: FormatChange, given: Given, style: string, out: Added): void {
+  out.rides.push({ at: res.at, on: given.at });
   if (given.insert === undefined) out.changes.push({ ...res, style });
   else
     for (const op of res.ops)
@@ -295,14 +303,9 @@ function addedRows(
   given: ReadonlyMap<string, Given>,
   out: Added,
 ): void {
-  const left = [...had];
   const typed = new Map<string, Row>();
   for (const r of now) {
-    const k = left.findIndex((h) => h.key === r.key && h.style === r.style);
-    if (k >= 0) {
-      left.splice(k, 1);
-      continue;
-    }
+    if (had.some((h) => sameLine(h, r))) continue;
     const at = { file: STYLES_FILE, line: r.line };
     // A style whose own line went: diffStyles refuses that line.
     const shown = had.some((h) => h.style === r.style)
@@ -334,7 +337,7 @@ export function diffStyles(
   if (was === undefined || text === undefined || text === was) return { changes: [], problems: [] };
   const nowRows = rowsOf(text);
   const spaced = new Map<string, Row>();
-  const out: Added = { problems: [], changes: [], formats: [] };
+  const out: Added = { problems: [], changes: [], formats: [], rides: [] };
   const texts = [...base.blocks.values()]
     .flatMap(({ block }) =>
       "text" in block && (block.scope === "body" || inMargin(block)) ? [block] : [],
@@ -342,8 +345,15 @@ export function diffStyles(
     .sort((a, b) => rank(a) - rank(b));
   const had = rowsOf(was);
   for (const row of had) {
-    const now = nowRows.find((r) => r.key === row.key && r.style === row.style);
+    const [now, ...others] = linesFor(row, nowRows);
     if (now?.text === row.text) continue;
+    if (now !== undefined && others.length > 0) {
+      for (const r of [now, ...others])
+        out.problems.push(
+          problem(readOnly(TWO_LOOKS(row.style)), { file: STYLES_FILE, line: r.line }, r.text, null),
+        );
+      continue;
+    }
     const held = heldOf(texts, row.style, touched);
     const via = held === null ? given.get(row.style) : undefined;
     const anchor = held === null ? (via?.anchor ?? null) : held?.anchor;
@@ -366,5 +376,6 @@ export function diffStyles(
     problems: [...out.problems, ...otherLines(was, text, had, nowRows)],
     notes: ownLines(was, text).notes,
     formats: out.formats,
+    rides: out.rides,
   };
 }
