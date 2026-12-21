@@ -33,15 +33,20 @@ export function fillShows(after: WorkbookModel, sheet: string, area: Area): stri
     }
   if (worked === 0) return "";
   const results = [...counts].toSorted((a, b) => b[1] - a[1]);
+  return `, and ${showsText(results, worked, left)}${left === 0 ? "" : `, ${left} left for Excel to work out`}`;
+}
+
+/** "all 6 show """, "4 show "", 1 shows "Again"", "they show "6", "12" and "18"", or the first and how many more. */
+function showsText(results: readonly [string, number][], worked: number, left: number): string {
   const [one] = results;
-  const shows =
-    results.length === 1 && one !== undefined
-      ? `${worked === 1 ? "it shows" : `${left === 0 ? "all " : ""}${worked} show`} ${quoted(one[0])}`
-      : results.length <= FEW
-        ? results.map(([v, n]) => `${n} show ${quoted(v)}`).join(", ")
-        : `they show ${results
-            .slice(0, FEW)
-            .map(([v]) => quoted(v))
-            .join(", ")} and ${results.length - FEW} other results`;
-  return `, and ${shows}${left === 0 ? "" : `, ${left} left for Excel to work out`}`;
+  if (results.length === 1 && one !== undefined)
+    return `${worked === 1 ? "it shows" : `${left === 0 ? "all " : ""}${worked} show`} ${quoted(one[0])}`;
+  const first = results.slice(0, FEW).map(([v]) => quoted(v));
+  if (results.length > FEW) {
+    const more = results.length - FEW;
+    return `they show ${first.join(", ")} and ${more} other ${more === 1 ? "result" : "results"}`;
+  }
+  if (results.every(([, n]) => n === 1))
+    return `they show ${first.slice(0, -1).join(", ")} and ${first.at(-1) ?? ""}`;
+  return results.map(([v, n]) => `${n} ${n === 1 ? "shows" : "show"} ${quoted(v)}`).join(", ");
 }
