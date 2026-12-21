@@ -150,6 +150,21 @@ describe("pages with no words", () => {
   }, MS);
 });
 
+describe("a scan with a text layer under it", () => {
+  it("carries the layer's words, says whose they are, and that the scan is not in the file", async () => {
+    const m = await made("ocr.pdf");
+    expect(m.out.text).toContain(
+      "Page 1 is a scan with a text layer under it: the Word file has the layer's words as the PDF holds them, which ao did not read from the picture and cannot check; the scan itself is not in it.",
+    );
+    expect(m.out.text).not.toContain("The pictures on page 1");
+    expect(m.words).toEqual(
+      wordsOf(
+        "Thank you for your letter of 9 December about the hedge that runs between my garden and the north lawn. I agree that it has grown too tall to cut from a step ladder.",
+      ),
+    );
+  }, MS);
+});
+
 describe("a PDF whose few words sit at the foot of its page, in a font it gives no name", () => {
   it("is made with room for its text and the style's own font, where the save refused the page", async () => {
     const crypt = join(import.meta.dirname, "../../engine/service/src/core/pdf/objects/crypt/testing/aes.pdf");

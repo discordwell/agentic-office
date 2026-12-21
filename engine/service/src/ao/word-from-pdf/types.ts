@@ -110,6 +110,8 @@ export interface NotCarried {
   /** The pages that print their number, and the words of the first such line ("Page 1 of 2"; null for a bare one). */
   readonly numbered: readonly number[];
   readonly numberedAs: string | null;
+  /** Pages that are scans with a text layer under them, whose words are the layer's. */
+  readonly layered: readonly number[];
   /** Pages that hold pictures (a scan aside). */
   readonly pictures: readonly number[];
   readonly fonts: readonly FontSwap[];

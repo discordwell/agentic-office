@@ -136,8 +136,9 @@ export function wordFromPdf(
     tables: shaped.tables,
     columns: columnPages(units),
     ...leftOut(model, running),
+    layered: model.pages.flatMap((p, k) => (p.text === "ocr_layer" ? [k + 1] : [])),
     pictures: model.pages.flatMap((p, k) =>
-      p.text !== "scanned" && p.images.length > 0 ? [k + 1] : [],
+      p.text !== "scanned" && p.text !== "ocr_layer" && p.images.length > 0 ? [k + 1] : [],
     ),
     fonts: swapsOf([shaped.body, shaped.title, ...shaped.headings.values()]),
     unseen: model.hidden.filter((h): h is UnseenText => "page" in h),

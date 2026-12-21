@@ -76,6 +76,12 @@ export function saidOf(
       `${pagesFirst(not.scans)} ${are} (${scans}): none of ${their} words are in the Word file, and the ${pages} not in it as ${pictures} either; reading them needs OCR, which ao does not do.`,
     );
   }
+  if (not.layered.length > 0)
+    out.push(
+      not.layered.length === 1
+        ? `${pagesFirst(not.layered)} is a scan with a text layer under it: the Word file has the layer's words as the PDF holds them, which ao did not read from the picture and cannot check; the scan itself is not in it.`
+        : `${pagesFirst(not.layered)} are scans with a text layer under them: the Word file has the layers' words as the PDF holds them, which ao did not read from the pictures and cannot check; the scans themselves are not in it.`,
+    );
   for (const t of not.tables)
     out.push(
       `The table on page ${t.page} (${plural(t.rows, "row")}) is written as paragraphs, a row a paragraph, its cells apart by tabs: rebuild it as a table in body.md.`,

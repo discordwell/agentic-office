@@ -1,7 +1,8 @@
 // The made-up PDFs of from-pdf/ for ao new --from's tests: each drawn by LibreOffice from a Word file whose body.md
 // lines stand beside it (name.txt), or, for the picture, from an HTML page; scan.pdf is the letter drawn as one
-// picture, mixed.pdf the table's page and that picture, scans.pdf mixed.pdf and scan.pdf joined, no-words.pdf two
-// pages of shapes only.
+// picture, ocr.pdf that picture over three lines of the letter as invisible text (the layer a scanner that reads its
+// scans writes), mixed.pdf the table's page and that picture, scans.pdf mixed.pdf and scan.pdf joined, no-words.pdf
+// two pages of shapes only.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { written } from "./files.ts";
