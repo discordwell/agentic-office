@@ -24,6 +24,18 @@ export interface NewPieceAt {
   readonly key: string;
 }
 
+/** The new piece put in the middle down the slide, at the height its add made it. */
+export const centredDown = (at: NewPieceAt, line: Change["at"]): Change =>
+  change(
+    line,
+    "centred down the slide",
+    "deck.place",
+    { targets: [{ anchor: pieceToken(at.key), expect: nameToken(at.key) }], align: "middle", to: "slide" },
+    [pieceToken(at.key)],
+    at.slide,
+    at.key,
+  );
+
 /** What a piece line shows of its fit and ink, which a save reads as nothing: `fits, 0.20 in free`, `words drawn at …`. */
 export const SHOWN: RegExp = /^(?:fits\b|(?:may need|needs) \d|words drawn at |drawn )/u;
 

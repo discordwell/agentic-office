@@ -15,11 +15,13 @@ export {
 } from "./foot.ts";
 export {
   axisRangeOf,
+  CENTRE,
   EMPTY_POINT,
   formatsOf,
   lineTail,
   nbsp,
   newKind,
+  noBoxWhy,
   pieceHeadOf,
   plainOf,
   STACK_LINES,
@@ -49,6 +51,7 @@ export {
   type RowNode,
   type SeriesNode,
   type SlideDoc,
+  type SlideSize,
   type Stray,
 } from "./tree.ts";
 export { paragraphEdits, wordEdit } from "./words.ts";

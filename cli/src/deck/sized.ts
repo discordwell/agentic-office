@@ -3,18 +3,12 @@
 // than it was, by its line, so the agent moves and sizes it with the lines it has.
 import {
   parseSlide,
-  SIZE_KEY,
-  sizeOf,
   type InchBox,
   type PieceNode,
+  type SlideSize,
 } from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
-import { knownOf, type DeckBase, type Layout } from "./folder.ts";
-
-interface Size {
-  readonly w: number;
-  readonly h: number;
-}
+import { knownOf, slideSizeIn, type DeckBase, type Layout } from "./folder.ts";
 
 /** Whether a written change set the slide size. */
 export const sizeWritten = (written: readonly Change[]): boolean =>
@@ -23,15 +17,10 @@ export const sizeWritten = (written: readonly Change[]): boolean =>
     return c.tool === "deck.style" && typeof file === "object" && file !== null && "size" in file;
   });
 
-function sizeIn(deckMd: string): Size | null {
-  const line = deckMd.split("\n").find((l) => l.startsWith(`${SIZE_KEY}:`));
-  return line === undefined ? null : sizeOf(line.slice(SIZE_KEY.length + 1));
-}
-
 const SIDES = ["left", "top", "right", "bottom"] as const;
 
 /** How far a box runs past each edge of a slide of size s; negative inside. */
-const beyond = (b: InchBox, s: Size): readonly number[] => [
+const beyond = (b: InchBox, s: SlideSize): readonly number[] => [
   -b.x,
   -b.y,
   b.x + b.w - s.w,
@@ -47,8 +36,8 @@ const inch = (v: number): string => v.toFixed(2);
 interface Sides {
   readonly was: ReadonlyMap<string, PieceNode>;
   readonly now: readonly PieceNode[];
-  readonly from: Size;
-  readonly to: Size;
+  readonly from: SlideSize;
+  readonly to: SlideSize;
 }
 
 /** What the new size did to one top-level piece: past an edge by more than before, smaller, over another. */
@@ -78,8 +67,8 @@ function factsOf(x: Sides, p: PieceNode): string[] {
 
 /** The receipt's lines for a save that changed the slide size; none for any other save. */
 export function sizedLines(base: DeckBase, disk: Layout, written: readonly Change[]): string[] {
-  const from = sizeIn(base.files["deck.md"] ?? "");
-  const to = sizeIn(disk.files.get("deck.md")?.text ?? "");
+  const from = slideSizeIn(base.files["deck.md"] ?? "");
+  const to = slideSizeIn(disk.files.get("deck.md")?.text ?? "");
   if (!sizeWritten(written) || from === null || to === null) return [];
   const lines = disk.base.slides.flatMap((s) => {
     const before = base.slides.find((b) => b.anchor === s.anchor);

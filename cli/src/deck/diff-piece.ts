@@ -1,6 +1,12 @@
 // One piece of a slide compared with the base: its own words, its box, its alt text, a departure's ⚑ line
 // deleted (match), its header row, then its paragraphs, rows and chart.
-import { plainOf, wordEdit, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
+import {
+  plainOf,
+  wordEdit,
+  type InchBox,
+  type PieceNode,
+  type SlideSize,
+} from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./departs.ts";
 import { unwrittenFacts } from "./unwritten-facts.ts";
@@ -24,6 +30,7 @@ export interface PieceCtx {
   readonly names: ReadonlyMap<string, string>;
   readonly paras: ReadonlyMap<string, ParaBase>;
   readonly gone: ReadonlySet<string>;
+  readonly size: SlideSize | null;
   /** Anchors of the pieces that are members of a group. */
   readonly members: ReadonlySet<string>;
   /** Each table cell of the base, by anchor. */

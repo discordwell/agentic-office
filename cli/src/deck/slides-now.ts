@@ -25,7 +25,7 @@ export function slidesNow(
   refused: ReadonlyMap<string, string>,
   problems: Problem[],
 ): Now[] {
-  const known = knownOf(base);
+  const known = knownOf(base, files.get("deck.md"));
   const byAnchor = new Map(base.slides.map((s) => [s.anchor, s] as const));
   const seen = new Set<string>();
   const out: Now[] = [];

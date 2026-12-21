@@ -5,7 +5,14 @@
 // above it at that box, nothing else moved (deck.place `copy`), in that member's look but for the size and colours the
 // line gives, set once the copy is made. A line that gives no words after its `: `, or a fact no save writes, is
 // refused before anything is written.
-import { pieceHeadOf, type InchBox, type PieceHead, type PieceNode } from "@agentic-office/service/ao/deck";
+import {
+  noBoxWhy,
+  pieceHeadOf,
+  type InchBox,
+  type PieceHead,
+  type PieceNode,
+  type SlideSize,
+} from "@agentic-office/service/ao/deck";
 import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { colourChanges } from "./diff-colours.ts";
 import { FACT, noColon } from "./last-words.ts";
@@ -20,6 +27,7 @@ interface RowCtx {
   readonly names: ReadonlyMap<string, string>;
   /** deck.md's usual colours of a text piece, `words X on Y`, which a line that names none has. */
   readonly usual: string | null;
+  readonly size: SlideSize | null;
 }
 
 /** The base's members of `m`'s size on its line, in order along it; empty when it has no neighbour so. */
@@ -49,8 +57,7 @@ export function wordsOf(text: string): string {
  * A new line's own box: one no member's line holds as the folder now shows it. A copy of a member's line whole joins
  * its row; a line moved with the rest of the save's boxes is judged on the boxes the save writes.
  */
-function ownBox(text: string, members: readonly PieceNode[]): InchBox | null {
-  const b = pieceHeadOf(text).box;
+function ownBox({ box: b }: PieceHead, members: readonly PieceNode[]): InchBox | null {
   if (b === null) return null;
   const copied = members.some(
     (m) =>
@@ -73,6 +80,7 @@ const holdsWords = (m: PieceNode): boolean =>
  * nowhere, where the member it copies holds some. Null for a line of words alone, and for a copy of a wordless member.
  */
 function wordless(head: PieceHead, above: PieceNode | undefined): string | null {
+  if (head.badBox !== null) return noBoxWhy(head.badBox);
   if (above === undefined || (head.box === null && kindOf(head.label) !== kindOf(above.label)))
     return null;
   const said = noColon(head);
@@ -132,13 +140,13 @@ function boxedCopy(
   c: RowCtx,
   group: PieceNode,
   above: PieceNode | undefined,
-  x: { readonly text: string; readonly line: number },
+  x: { readonly head: PieceHead; readonly line: number },
   box: InchBox,
   problems: Problem[],
 ): Change[] {
   const a = group.anchor ?? "";
   const at = { file: c.file, line: x.line };
-  const head = pieceHeadOf(x.text);
+  const { head } = x;
   const from = above?.anchor ?? null;
   if (above === undefined || from === null || kindOf(head.label) !== kindOf(above.label)) {
     problems.push({
@@ -194,15 +202,16 @@ export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Pr
     }
     boxed = null;
     const above = now.members.filter((m) => m.anchor !== null && m.line < x.line).at(-1);
-    const why = wordless(pieceHeadOf(x.text), above);
+    const head = pieceHeadOf(x.text, c.size ?? undefined);
+    const why = wordless(head, above);
     if (why !== null) {
       problems.push({ at: { file: c.file, line: x.line }, why });
       continue;
     }
-    const own = ownBox(x.text, now.members);
+    const own = ownBox(head, now.members);
     if (own !== null) {
       boxed = x;
-      copies.push(...boxedCopy(c, now, above, x, own, problems));
+      copies.push(...boxedCopy(c, now, above, { head, line: x.line }, own, problems));
       continue;
     }
     const was = base.members.find((m) => m.anchor === above?.anchor);

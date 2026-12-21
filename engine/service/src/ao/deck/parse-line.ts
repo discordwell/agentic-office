@@ -2,7 +2,7 @@
 // `-list of chart values, the `\n` a line writes for a line break, and a * that pairs with nothing, a literal star.
 import { readInline } from "@agentic-office/contracts/marks";
 import type { ChartStack } from "@agentic-office/types";
-import type { CellNode, InchBox, NewKind } from "./tree.ts";
+import type { CellNode, InchBox, NewKind, SlideSize } from "./tree.ts";
 
 /**
  * A line's words in the notation a save sends: `\n` a line break (↵), `\\n` a backslash and an n, a raw tab ⇥, a raw
@@ -133,24 +133,38 @@ export function unescapeCells(s: string): CellNode[] {
   });
 }
 
-const NUM = "(-?\\d+(?:\\.\\d+)?)";
+const NUM = "-?\\d+(?:\\.\\d+)?";
+/** The words that centre a piece on the slide where its x or y stands, any of them on either axis. */
+export const CENTRE = "center|centre|middle";
 const BOX = new RegExp(
-  `(?:^| · )x (-?\\d+(?:\\.\\d+)?|center) y (-?\\d+(?:\\.\\d+)?|middle) w ${NUM} h ${NUM}`,
+  `(?:^| · )x (${NUM}|${CENTRE}) y (${NUM}|${CENTRE}) w (${NUM}) h (${NUM})`,
   "u",
 );
+const CENTRED = new RegExp(`^(?:${CENTRE})$`, "u");
+/** A part of a piece's line meant as its box: sides named one after another, each with a word or a figure. */
+const SIDE = "[xywh] \\S+(?: (?:in|cm|mm|pt))?";
+const TRIED = new RegExp(`^(?:${SIDE}(?: ${SIDE})+|[xywh] (?:-?[\\d.,]+\\S*|${CENTRE})(?: in)?)$`, "u");
 
 /** Whether a line gives a box, as a piece's line does. */
 export const holdsBox = (s: string): boolean => BOX.test(s);
 
-/** The box a line writes, in inches, and where it sits in the line; `x center` and `y middle` centre it on the slide. */
+/** Where a side of `length` starts so that it sits in the middle of `whole`, to the hundredth a line writes. */
+const middle = (whole: number | undefined, length: number): number =>
+  whole === undefined ? 0 : Math.round(((whole - length) / 2) * 100 + 1e-6) / 100;
+
+/**
+ * The box a line writes, in inches, and where it sits in the line; `x center` and `y middle` give the figure that
+ * centres it on a slide of `size`, 0 where the size is not known.
+ */
 function boxIn(
   rest: string,
+  size?: SlideSize,
 ): { readonly box: InchBox; readonly from: number; readonly to: number } | null {
   const m = BOX.exec(rest);
   if (m === null) return null;
-  const [cx, cy] = [m[1] === "center", m[2] === "middle"];
-  const [x, y, w, h] = [cx ? 0 : m[1], cy ? 0 : m[2], m[3], m[4]].map(Number);
-  if (x === undefined || y === undefined || w === undefined || h === undefined) return null;
+  const [w, h] = [Number(m[3]), Number(m[4])];
+  const [cx, cy] = [CENTRED.test(m[1] ?? ""), CENTRED.test(m[2] ?? "")];
+  const [x, y] = [cx ? middle(size?.w, w) : Number(m[1]), cy ? middle(size?.h, h) : Number(m[2])];
   const centred = cx || cy ? { centred: { x: cx, y: cy } } : {};
   return { box: { x, y, w, h, ...centred }, from: m.index, to: m.index + m[0].length };
 }
@@ -173,9 +187,15 @@ export interface PieceHead {
   readonly label: string;
   readonly kind: NewKind | null;
   readonly box: InchBox | null;
+  /** The part meant as the box that gives no four figures, `x left y 5.00 w 3.00 h 0.60`; null with none. */
+  readonly badBox: string | null;
   readonly facts: readonly string[];
   readonly text: string | null;
 }
+
+/** Why a part meant as a box is none, with the form. */
+export const noBoxWhy = (badBox: string): string =>
+  `"${badBox}" is no box: a line gives its x, y, w and h in that order, as figures in inches from the slide's top left, \`x 1.00 y 2.00 w 3.00 h 1.00\`; \`x center\` and \`y middle\` centre the piece on the slide`;
 
 /** A line's leading `{anchor}`, and the rest of the line. */
 function anchorOf(s: string): { readonly anchor: string | null; readonly rest: string } {
@@ -190,14 +210,15 @@ function anchorOf(s: string): { readonly anchor: string | null; readonly rest: s
 const PLACED_FORM = /^[A-Za-z][\w ]*: ((?:table|chart|pieces|picture)\b.*)$/u;
 
 /**
- * A piece line: `{anchor} label · x … y … w … h … · facts: words`, or a new piece's line with no anchor. A line that
- * ends at the colon has its words, if any, on the lines below it.
+ * A piece line: `{anchor} label · x … y … w … h … · facts: words`, or a new piece's line with no anchor; `size`, the
+ * slide's, which `x center` and `y middle` are figured from. A line that ends at the colon has its words, if any, on
+ * the lines below it.
  */
-export function pieceHeadOf(s: string): PieceHead {
+export function pieceHeadOf(s: string, size?: SlideSize): PieceHead {
   const { anchor, rest: written } = anchorOf(s);
   const form = anchor === null && boxIn(written) !== null ? PLACED_FORM.exec(written) : null;
   const rest = form === null ? written : (form[1] ?? "");
-  const at = boxIn(rest);
+  const at = boxIn(rest, size);
   const before = at === null ? rest : rest.slice(0, at.from);
   const ended = at === null ? "" : rest.slice(at.to);
   const after = /^[^:]*:\s*$/u.test(ended) ? ended.replace(/:\s*$/u, "") : ended;
@@ -212,8 +233,9 @@ export function pieceHeadOf(s: string): PieceHead {
   // A picture's words are its image file's name.
   const words = kind === "picture" ? lineTail : wordsIn;
   const text = colon < 0 ? (bare ? "" : null) : words((at === null ? before : after).slice(colon + 2));
+  const badBox = at === null ? (segments.slice(1).find((x) => TRIED.test(x)) ?? null) : null;
   const facts = [
-    ...(at === null ? segments.slice(1) : []),
+    ...(at === null ? segments.slice(1).filter((x) => x !== badBox) : []),
     ...tailPart.split(" · ").filter((x) => x !== ""),
   ];
   return {
@@ -221,6 +243,7 @@ export function pieceHeadOf(s: string): PieceHead {
     label: label.trim(),
     kind,
     box: at?.box ?? null,
+    badBox,
     facts,
     text,
   };

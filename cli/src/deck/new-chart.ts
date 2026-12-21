@@ -4,6 +4,7 @@
 import { formatsOf, plainOf, type ChartNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { formatKind } from "@agentic-office/service/core/sml";
 import type { BlockCtx } from "./blocks.ts";
+import { centredSaid } from "./centred.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { valueOf } from "./diff-chart.ts";
 import { chartLookChanges } from "./diff-chart-look.ts";
@@ -129,7 +130,7 @@ export function newChart(
   const key = pieceKey(c.file, p.line);
   const add = change(
     at,
-    `a ${String(chart)} chart added`,
+    `a ${String(chart)} chart added${centredSaid(p.box)}`,
     "deck.chart",
     { add: chart, slide: c.slide, ...place, ...rest, ...alt },
     [c.slide],

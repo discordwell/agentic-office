@@ -7,6 +7,7 @@ import {
   FORMAT_KEY,
   holdsBox,
   lineTail,
+  noBoxWhy,
   pieceHeadOf,
   SIZES_KEY,
   splitList,
@@ -15,6 +16,7 @@ import {
   unescapeCells,
   wordsIn,
 } from "./parse-line.ts";
+import { allPieces } from "./tree.ts";
 import type {
   ChartNode,
   FlagNode,
@@ -268,7 +270,7 @@ function blockEnd(lines: readonly Line[], k: number): number {
 function pieceOf(block: readonly Line[], known: Known): PieceNode {
   const [first, ...rest] = block;
   if (first === undefined) throw new Error("an empty block");
-  const head = pieceHeadOf(first.s);
+  const head = pieceHeadOf(first.s, known.size);
   const draft: Draft = {
     paras: [],
     rows: [],
@@ -395,6 +397,17 @@ function notesWhy(block: readonly Line[], notes: SlideDoc["notes"], known: Known
   return `"${first.s}" is no form a slide takes here: ${form}`;
 }
 
+/**
+ * The lines of a piece and its members whose box is none: a new piece's whole, which then is not read as one; a line of
+ * the deck's own alone, whose piece stays where it is.
+ */
+const badBoxes = (piece: PieceNode, isNew: boolean): Stray[] =>
+  allPieces([piece]).flatMap((p) =>
+    p.badBox === null
+      ? []
+      : [{ line: p.line, why: noBoxWhy(p.badBox), ...(isNew && p === piece ? { piece } : {}) }],
+  );
+
 export function parseSlide(
   text: string,
   known: Known,
@@ -449,8 +462,12 @@ export function parseSlide(
           piece: pieceOf(block, known),
         });
       else {
+        const piece = pieceOf(block, known);
+        const isNew = m === null || head?.anchor == null;
+        strays.push(...badBoxes(piece, isNew));
+        if (isNew && piece.badBox !== null) continue;
         if (!mine) foreign.push(m?.[1] ?? "");
-        pieces.push(pieceOf(block, known));
+        pieces.push(piece);
         last = block;
       }
     }

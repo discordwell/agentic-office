@@ -3,10 +3,11 @@
 // (deck.shapes), on a slide that exists or on a new slide once it is added. Each maps to the typed tool's own wire
 // form.
 import { plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
+import { acrossSaid, centredSaid } from "./centred.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE, WIDTHS } from "./departs.ts";
 import { newChart } from "./new-chart.ts";
-import { boxFacts, pieceKey } from "./new-piece.ts";
+import { boxFacts, centredDown, pieceKey } from "./new-piece.ts";
 import { FIELD_WHY, typesNumber } from "./typed-field.ts";
 
 /** Where the blocks go: a slide's anchor, or a new slide's file whose anchor the slide's add gives. */
@@ -116,8 +117,43 @@ const NO_ITEMS =
 const BESIDE_NOTHING =
   "`· beside` puts a block beside the new pieces block written right above it, and there is none: drop `· beside` to draw it under the slide's pieces, or delete the lines of the pieces it goes beside and write them again as a pieces block right above it";
 
-/** Consecutive pieces blocks as one deck.shapes op: each block a row, a block marked `beside` a part of the row above. */
-export function shapesOp(
+/**
+ * What puts a new table or pieces whose line says `y middle` there once its add has made it: its rows or its words may
+ * give it another height than the line asks. Nothing for any other line.
+ */
+const downToMiddle = (c: BlockCtx, p: PieceNode, at: Change["at"]): Change[] =>
+  p.box?.centred?.y === true
+    ? [centredDown({ ...c, line: p.line, key: pieceKey(c.file, p.line) }, at)]
+    : [];
+
+const isBeside = (b: PieceNode): boolean =>
+  b.facts.includes("beside") || /\bbeside\b/u.test(b.label);
+
+/**
+ * Consecutive pieces blocks as one deck.shapes op each run that goes in one area: the slide's, or the box the run's
+ * first block gives, which the blocks beside it share.
+ */
+export function shapesOps(
+  c: BlockCtx,
+  blocks: readonly PieceNode[],
+  problems: Problem[],
+): Change[] {
+  const runs: PieceNode[][] = [];
+  for (const b of blocks) {
+    const run = runs.at(-1);
+    const apart = b.box !== null || (run?.[0]?.box != null && !isBeside(b));
+    if (run === undefined || apart) runs.push([b]);
+    else run.push(b);
+  }
+  return runs.flatMap((run) => {
+    const [add, first] = [shapesOp(c, run, problems), run[0]];
+    if (add === null || first?.box == null) return add ?? [];
+    return [{ ...add, makes: pieceKey(c.file, first.line) }, ...downToMiddle(c, first, add.at)];
+  });
+}
+
+/** One run of pieces blocks: each block a row, a block marked `beside` a part of the row above. */
+function shapesOp(
   c: BlockCtx,
   blocks: readonly PieceNode[],
   problems: Problem[],
@@ -126,7 +162,7 @@ export function shapesOp(
   // A block not written keeps all its lines, and those of the blocks it goes with.
   const lines = blockLines(blocks);
   for (const b of blocks) {
-    const beside = b.facts.includes("beside") || /\bbeside\b/u.test(b.label);
+    const beside = isBeside(b);
     const why = b.items.length === 0 ? NO_ITEMS : beside && rows.length === 0 ? BESIDE_NOTHING : "";
     if (why !== "") {
       problems.push({ at: { file: c.file, line: b.line, lines }, why });
@@ -147,11 +183,13 @@ export function shapesOp(
   }
   if (rows.length === 0) return null;
   const count = blocks.reduce((n, b) => n + b.items.length, 0);
+  const at = blocks[0] === undefined ? null : boxOf(blocks[0]);
+  const where = acrossSaid(blocks[0]?.box ?? null);
   return change(
     { file: c.file, line: blocks[0]?.line ?? null, lines },
-    `${count} pieces composed on the slide`,
+    `${count} pieces composed${where === "" ? " on the slide" : where}`,
     "deck.shapes",
-    { add: c.slide, rows },
+    { add: c.slide, rows, ...(at === null ? {} : { at }) },
     [c.slide],
     c.slide,
     c.after,
@@ -222,7 +260,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
     const pt = sizeOf(p);
     const add = change(
       at,
-      `a text box added: ${q(texts.join(" / "))}`,
+      `a text box added${centredSaid(p.box)}: ${q(texts.join(" / "))}`,
       "doc.insert",
       {
         anchor: c.slide,
@@ -253,7 +291,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
       {
         ...change(
           at,
-          `a table of ${rows.length} rows added${facts.size === undefined ? "" : ` at ${facts.size} pt`}`,
+          `a table of ${rows.length} rows added${facts.size === undefined ? "" : ` at ${facts.size} pt`}${acrossSaid(p.box)}`,
           "deck.table",
           {
             add: c.slide,
@@ -269,6 +307,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
         ),
         ...makes,
       },
+      ...downToMiddle(c, p, at),
     ];
   }
   if (p.kind === "chart") return newChart(c, at, p, box, problems);
@@ -304,7 +343,7 @@ function pictureChange(
   return [
     change(
       at,
-      `a picture added from ${image}`,
+      `a picture added from ${image}${centredSaid(p.box)}`,
       "deck.picture",
       { slide: c.slide, image, alt, at: box },
       [c.slide],
@@ -323,8 +362,7 @@ export function newBlocks(
   const out: Change[] = [];
   let run: PieceNode[] = [];
   const flush = (): void => {
-    const s = shapesOp(c, run, problems);
-    if (s !== null) out.push(s);
+    out.push(...shapesOps(c, run, problems));
     run = [];
   };
   for (const b of blocks) {

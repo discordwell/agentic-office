@@ -4,6 +4,7 @@
 // agent's where the agent changed them from the line the folder showed and the save did not, else the fresh line's.
 // The facts the folder only shows come from the fresh line, and so does a table's h, which a save refuses only where
 // its rows' text needs more. The only difference left is what the agent wrote that a save can write.
+import { CENTRE } from "@agentic-office/service/ao/deck";
 
 interface Parts {
   /** The indent, anchor and label: everything before the box. */
@@ -14,8 +15,11 @@ interface Parts {
   readonly words: string;
 }
 
-const LINE =
-  /^(\s*\{[a-z0-9]+\} .*?) · x (-?\d+(?:\.\d+)?|center) y (-?\d+(?:\.\d+)?|middle) w (\d+(?:\.\d+)?) h (\d+(?:\.\d+)?)(.*)$/u;
+const PLACE = `(-?\\d+(?:\\.\\d+)?|${CENTRE})`;
+const LINE = new RegExp(
+  `^(\\s*\\{[a-z0-9]+\\} .*?) · x ${PLACE} y ${PLACE} w (\\d+(?:\\.\\d+)?) h (\\d+(?:\\.\\d+)?)(.*)$`,
+  "u",
+);
 
 function partsOf(line: string): Parts | null {
   const m = LINE.exec(line);

@@ -115,7 +115,7 @@ export function folderDiff(
   copied: CopiedCells = new Map(),
 ): FolderDiff {
   const problems: Problem[] = [];
-  const known = knownOf(base);
+  const known = knownOf(base, files.get("deck.md"));
   const baseDocs = new Map(
     base.slides.map(
       (s) =>
@@ -209,6 +209,7 @@ export function folderDiff(
       names,
       paras,
       gone,
+      size: known.size ?? null,
       members,
       cells,
       cellsNow,

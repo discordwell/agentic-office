@@ -3,7 +3,7 @@
 // gives the slide its anchor.
 import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { blockLines, newBlocks, shapesOp, tableFacts } from "./blocks.ts";
+import { blockLines, newBlocks, shapesOps, tableFacts } from "./blocks.ts";
 import { COMES, comesAsked, shownWith, type Placing, type Shown } from "./comes.ts";
 import { copyRoute } from "./kinds.ts";
 import { chartFill, chartUnsent } from "./new-chart.ts";
@@ -187,7 +187,12 @@ function linesOf(
   const places = layouts[layout] ?? [];
   const out: Lines = { fill: {}, worded: [], pieces: [], others: [], unanchored: [], comes: [] };
   const foreign = new Set(doc.foreign);
-  for (const s of doc.strays) problems.push({ at: { file, line: s.line }, why: s.why });
+  for (const s of doc.strays)
+    problems.push({
+      at: { file, line: s.line, ...(s.piece === undefined ? {} : { lines: blockLines([s.piece]) }) },
+      why: s.why,
+      ...(s.piece === undefined ? {} : { holds: anchorsUnder([s.piece]) }),
+    });
   // Pieces blocks right after the content's are one op with it, as a run of them is on a slide that exists.
   let run = false;
   for (const piece of doc.pieces) {
@@ -307,7 +312,7 @@ export function newSlide(
   );
   const add = fills.length === 0 ? added : { ...added, fills };
   const ctx = { file, slide: token, after: file, behind: base.behind };
-  const shapes = pieces.length === 0 ? null : shapesOp(ctx, pieces, problems);
+  const shapes = shapesOps(ctx, pieces, problems);
   // An add takes no `hidden`: a head that says it hides the slide once it is added.
   const hide =
     doc.head?.hidden === true
@@ -327,7 +332,7 @@ export function newSlide(
     add,
     follow: [
       ...sizes.flatMap((x) => x.changes),
-      ...(shapes === null ? [] : [shapes]),
+      ...shapes,
       ...newBlocks(ctx, others, problems),
       ...hide,
     ],

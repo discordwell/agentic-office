@@ -271,7 +271,7 @@ function strayWhy(c: SlideCtx, doc: SlideDoc, s: Stray): string {
     : undefined;
   if (own !== undefined)
     return `${s.why}: this slide's own ${label} is {${own.anchor ?? ""}}, on line ${own.line}: delete this line`;
-  if (s.piece === undefined) return s.why;
+  if (s.piece === undefined || a === null) return s.why;
   if (para === undefined) return `${s.why}: a new piece's line has no anchor: ${unanchored(a ?? "")}`;
   const words = s.piece.text ?? s.piece.paras[0]?.text ?? para.text;
   const write = (c.layouts[doc.head?.layout ?? ""] ?? []).includes(label)
@@ -320,7 +320,7 @@ export function slideChanges(
   // A line not read holds the words on it, which a deletion of them waits for.
   for (const s of now.strays)
     problems.push({
-      at: { file: c.file, line: s.line },
+      at: { file: c.file, line: s.line, ...(s.piece?.anchor === null ? { lines: blockLines([s.piece]) } : {}) },
       why: strayWhy(c, now, s),
       ...(s.piece === undefined ? {} : { holds: anchorsUnder([s.piece]) }),
     });

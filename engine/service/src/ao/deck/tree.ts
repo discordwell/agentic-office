@@ -2,13 +2,19 @@
 // base's file against the agent's. Line numbers count from 1, as an editor shows them.
 import type { ChartStack } from "@agentic-office/types";
 
+/** A slide's width and height in inches. */
+export interface SlideSize {
+  readonly w: number;
+  readonly h: number;
+}
+
 /** A box in inches, as a piece line writes it. */
 export interface InchBox {
   readonly x: number;
   readonly y: number;
   readonly w: number;
   readonly h: number;
-  /** `x center` or `y middle` written: the piece goes to the slide's centre on that axis. */
+  /** `x center` or `y middle` written: the piece goes to the slide's centre on that axis, whose figure is given. */
   readonly centred?: { readonly x: boolean; readonly y: boolean };
 }
 
@@ -100,6 +106,8 @@ export interface PieceNode {
   /** For a line with no anchor: what it starts; null for an anchored piece. */
   readonly kind: NewKind | null;
   readonly box: InchBox | null;
+  /** The part of its line meant as its box that gives no four figures (parse-line.ts); null with none. */
+  readonly badBox: string | null;
   /** The ` · `-parts after the box, the fit among them. */
   readonly facts: readonly string[];
   /** A one-paragraph piece's words, after `: `; null when the line holds none. */
@@ -126,7 +134,10 @@ export interface HeadNode {
   readonly hidden: boolean;
 }
 
-/** A line no form reads, with why; a piece's line whose anchor the deck has for no piece, with the piece it reads as. */
+/**
+ * A line no form reads, with why; a piece's line whose anchor the deck has for no piece, or a new piece's whose box is
+ * none, with the piece it reads as.
+ */
 export interface Stray {
   readonly line: number;
   readonly why: string;
@@ -143,8 +154,12 @@ export interface SlideDoc {
   readonly foreign: readonly string[];
 }
 
-/** What the base knows of the anchors a file may name: which are pieces, and each paragraph's drawn bullet. */
+/**
+ * What the base knows of the anchors a file may name, which are pieces, and each paragraph's drawn bullet; and the
+ * slides' size, which a line's `x center` and `y middle` are figured from.
+ */
 export interface Known {
+  readonly size?: SlideSize;
   readonly pieces: ReadonlySet<string>;
   readonly bullets: ReadonlyMap<string, string>;
 }

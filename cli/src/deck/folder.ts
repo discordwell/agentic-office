@@ -8,11 +8,14 @@ import type { PieceView } from "@agentic-office/contracts";
 import {
   deckText,
   NUMBERS_KEY,
+  SIZE_KEY,
+  sizeOf,
   slidePath,
   slideText,
   themeText,
   type FolderDeck,
   type Known,
+  type SlideSize,
 } from "@agentic-office/service/ao/deck";
 import { z } from "zod";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
@@ -94,10 +97,21 @@ const basePath = (p: Paths): string => join(p.state, "deck-base.json");
 
 export const readBase = (p: Paths): DeckBase | null => readJson(basePath(p), BaseSchema);
 
-export const knownOf = (b: DeckBase): Known => ({
-  pieces: new Set(b.pieces),
-  bullets: new Map(b.bullets),
-});
+/** The slides' size as deck.md's line gives it; null for a text with no such line. */
+export function slideSizeIn(deckMd: string | undefined): SlideSize | null {
+  const line = deckMd?.split("\n").find((l) => l.startsWith(`${SIZE_KEY}:`));
+  return line === undefined ? null : sizeOf(line.slice(SIZE_KEY.length + 1));
+}
+
+/** `deckMd`: the deck.md whose slide size the lines are read by, the agent's where a save changes it. */
+export function knownOf(b: DeckBase, deckMd: string | undefined = b.files["deck.md"]): Known {
+  const size = slideSizeIn(deckMd);
+  return {
+    pieces: new Set(b.pieces),
+    bullets: new Map(b.bullets),
+    ...(size === null ? {} : { size }),
+  };
+}
 
 /** A file the agent may change: deck.md, theme.md's colours, and every slide file, new ones included. */
 export const isEditable = (path: string): boolean =>
