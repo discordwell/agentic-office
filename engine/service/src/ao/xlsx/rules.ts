@@ -3,6 +3,7 @@
 // more ranges on its line or on a second line with its words grow it, and its line removed removes it. A list's line
 // with other choices on the list's cells gives it those choices (lists.ts). A list's line on cells no validation has
 // makes a new list; a save makes no other new rule.
+import { translateFormula } from "../../core/formula/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import type { Problem, SheetEdit } from "./edits.ts";
@@ -155,6 +156,18 @@ function newRule(r: RuleLine, base: readonly RuleLine[], edits: SheetEdit[]): st
   return null;
 }
 
+/** What a rule whose test names its first cell's own column or row asks of a cell of another column; "" for any other. */
+function ownTest(b: RuleLine): string {
+  const test = /^.*\bwhen (.+)$/u.exec(b.words)?.[1];
+  const a = b.areas[0];
+  if (test === undefined || a === undefined) return "";
+  const beside = { row: a.top, col: a.right + 1 };
+  const moved = translateFormula(test, { row: a.top, col: a.left }, beside)?.text;
+  if (moved === undefined || moved === test) return "";
+  const at = a1({ top: beside.row, bottom: beside.row, left: beside.col, right: beside.col });
+  return `, each new cell tested by its own cells, ${at} by ${moved} and not by ${test}`;
+}
+
 /** A stray line read as rule `b` with its words changed: a list's new choices, else a problem that says what to do. */
 function rewordedEdit(r: RuleLine, b: RuleLine, edits: SheetEdit[]): string | null {
   const change = b.list === undefined ? null : listChange(b.list, r.words);
@@ -163,7 +176,7 @@ function rewordedEdit(r: RuleLine, b: RuleLine, edits: SheetEdit[]): string | nu
   else if (change?.kind === "same" && !same(r.areas, b.areas))
     edits.push(moveEdit(b, r.areas, [r.line]));
   if (change !== null && change.kind !== "refused") return null;
-  const back = `write the line back as \`${ruleText(b)}\`, with other ranges if you want`;
+  const back = `write the line back as \`${ruleText(b)}\`, with other ranges if you want${ownTest(b)}`;
   return change?.kind === "refused"
     ? change.why
     : b.list === undefined

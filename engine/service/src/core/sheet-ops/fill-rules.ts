@@ -3,8 +3,10 @@
 // filled cells, so a highlight does not stop at the row its rule ended on while the fill runs on. Rules in an extLst
 // (x14) are left as they are.
 import type { OpenDocument, SheetReceiptNote } from "@agentic-office/contracts";
+import { shownFormula } from "../formula/index.ts";
 import { formatA1, type CellAt, type RangeAt, type SheetKey } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
+import { elementFormula, ruleFormulas } from "../refs/rules.ts";
 import {
   attrAt,
   attrSplice,
@@ -18,6 +20,7 @@ import {
 } from "../refs/sheet-xml.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { filterNames, filterSplices, type FilterMove } from "./filter-move.ts";
+import { anchoredFirst, ruleFormulaAt } from "./rule-anchor.ts";
 import {
   elementRange,
   escapeText,
@@ -129,11 +132,27 @@ const sameAreas = (text: string, areas: readonly RangeAt[]): boolean => {
 const isRemoval = (r: RuleGrowth, kind: RuleGrowth["kind"]): boolean =>
   r.kind === kind && r.to.length === 0;
 
-/** The rule's element with its new areas and its list's new formula1, each only where it changed. */
+/** The formulas of a rule's element that its new first cell holds in another form (rule-anchor.ts). */
+function movedFormulas(t: XmlTokens, el: number, r: RuleGrowth): XmlSplice[] {
+  const held =
+    r.kind === "conditional"
+      ? childrenNamed(t, el, "cfRule").flatMap((rule) => ruleFormulas(t, rule))
+      : [...(r.list === undefined ? ["formula1"] : []), "formula2"].flatMap((name) => {
+          const f = childNamed(t, el, name);
+          return f === undefined ? [] : elementFormula(t, f);
+        });
+  return held.flatMap((f) => {
+    const now = ruleFormulaAt(f.text, r.from, r.to);
+    return now === f.text ? [] : [f.write(now)];
+  });
+}
+
+/** The rule's element with its new areas, its formulas at them and its list's new formula1, each where it changed. */
 function ruleSplices(t: XmlTokens, el: number, r: RuleGrowth): XmlSplice[] {
-  const out: XmlSplice[] = [];
-  if (!sameAreas(attrAt(t, el, "sqref")?.value ?? "", r.to))
-    out.push(attrSplice(t, el, "sqref", sqrefText(r.to)));
+  const out = movedFormulas(t, el, r);
+  const to = anchoredFirst(r.to);
+  if (!sameAreas(attrAt(t, el, "sqref")?.value ?? "", to))
+    out.push(attrSplice(t, el, "sqref", sqrefText(to)));
   const f = r.list === undefined ? undefined : childNamed(t, el, "formula1");
   if (r.list === undefined || f === undefined) return out;
   const held = textOf(t, f);
@@ -247,9 +266,22 @@ export function rulesEdits(
   return names === null ? out : [...out, names];
 }
 
+/** A conditional format's test as its new first cell holds it, "A2>0", where that is another than it was. */
+function testNow(sheet: SheetModel | undefined, r: RuleGrowth): string | undefined {
+  if (r.kind !== "conditional" || r.to.length === 0) return undefined;
+  const areas = sqrefText(r.from);
+  const tests = sheet?.conditional
+    .filter((c) => c.from === "main" && sqrefText(c.at) === areas)
+    .flatMap((c) => c.rules.flatMap((x) => x.formulas));
+  const moved = tests?.find((f) => ruleFormulaAt(f, r.from, r.to) !== f);
+  return moved === undefined ? undefined : shownFormula(ruleFormulaAt(moved, r.from, r.to));
+}
+
 /** The receipt's note of a rule a fill grew or a format moved; `to` is "" for one removed. */
 export const grownNote = (model: WorkbookModel, r: RuleGrowth): SheetReceiptNote => {
-  const name = model.sheets.find((s) => s.key === r.sheet)?.name ?? null;
-  const at = (areas: readonly RangeAt[]): string => areas.map((a) => formatA1(a, name)).join(" ");
-  return { note: "rule_extended", what: r.kind, from: at(r.from), to: at(r.to) };
+  const sheet = model.sheets.find((s) => s.key === r.sheet);
+  const at = (areas: readonly RangeAt[]): string => areas.map((a) => formatA1(a, sheet?.name ?? null)).join(" ");
+  const test = testNow(sheet, r);
+  const to = at(r.to.length === 0 ? r.to : anchoredFirst(r.to));
+  return { note: "rule_extended", what: r.kind, from: at(r.from), to, ...(test === undefined ? {} : { test }) };
 };

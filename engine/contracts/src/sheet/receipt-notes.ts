@@ -51,13 +51,15 @@ export type SheetReceiptNote =
     }
   /**
    * A conditional format or a validation a fill carried to the cells it filled, or a format moved; or filter buttons.
-   * `from` "": a new drop-down list.
+   * `from` "": a new drop-down list. `test`: a conditional format's formula as the new ranges' first cell holds it,
+   * where that cell is another than before.
    */
   | {
       readonly note: "rule_extended";
       readonly what: "conditional" | "validation" | "filter";
       readonly from: string;
       readonly to: string;
+      readonly test?: string | undefined;
     }
   /** A constant written where the cell's data validation does not take it; the write stands. */
   | {
@@ -137,6 +139,7 @@ export const SheetReceiptNoteSchema: Schema<SheetReceiptNote> = z.union([
     what: z.enum(["conditional", "validation", "filter"]),
     from: z.string(),
     to: z.string(),
+    test: z.string().optional(),
   }),
   z.strictObject({
     note: z.literal("outside_validation"),

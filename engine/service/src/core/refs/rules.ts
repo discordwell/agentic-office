@@ -81,6 +81,12 @@ function thresholds(t: XmlTokens, rule: number): RuleFormula[] {
     });
 }
 
+/** A cfRule's formulas and its thresholds that hold a value. */
+export const ruleFormulas = (t: XmlTokens, rule: number): RuleFormula[] => [
+  ...childrenNamed(t, rule, "formula").flatMap((el) => elementFormula(t, el)),
+  ...thresholds(t, rule),
+];
+
 /** The sqref after a line change on its sheet: its text, or null when the change deletes every cell of it. A tab
  * change moves no cell. */
 function movedSqref(p: RulePass, areas: readonly RefArea[], was: string): string | null {
@@ -195,10 +201,7 @@ export function ruleOf(
 
 function conditional(p: RulePass): RefusalReason | null {
   for (const cf of childrenNamed(p.t, p.t.root, "conditionalFormatting")) {
-    const fs = childrenNamed(p.t, cf, "cfRule").flatMap((rule) => [
-      ...childrenNamed(p.t, rule, "formula").flatMap((el) => elementFormula(p.t, el)),
-      ...thresholds(p.t, rule),
-    ]);
+    const fs = childrenNamed(p.t, cf, "cfRule").flatMap((rule) => ruleFormulas(p.t, rule));
     const r = ruleOf(p, sqrefAttr(p.t, cf), fs);
     if (r.refused !== null) return r.refused;
     if (!r.kept) p.out.splice(p.part, removal(p.t, cf));

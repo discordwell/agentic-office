@@ -5,7 +5,7 @@
 import type { SheetApplied } from "@agentic-office/contracts";
 import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
-import { columnNumber, formatA1, parseA1 } from "@agentic-office/types";
+import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/types";
 import { departedLines, type Asked } from "./departs.ts";
 import { heightLines } from "./heights.ts";
 import { printLine, type Looked } from "./print-line.ts";
@@ -91,7 +91,15 @@ function ruleLine(n: Extract<Note, { note: "rule_extended" }>): string {
   if (n.from === "") return `a new ${what} covers ${n.to}`;
   return n.to === ""
     ? `the ${what} of ${n.from} is removed`
-    : `the ${what} of ${n.from} now covers ${n.to}`;
+    : `the ${what} of ${n.from} now covers ${n.to}${testText(n)}`;
+}
+
+/** ", each cell tested by its own cells as before: its line reads `when A2>0`, …" for a test moved with its ranges; else "". */
+function testText(n: Extract<Note, { note: "rule_extended" }>): string {
+  const p = parseA1(n.to.split(" ")[0] ?? "");
+  if (n.test === undefined || !p.ok) return "";
+  const at = `${columnLetters(p.range.left)}${p.range.top}`;
+  return `, each cell tested by its own cells as before: its line reads \`when ${n.test}\`, the test of ${at}`;
 }
 
 /**
