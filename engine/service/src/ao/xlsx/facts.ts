@@ -5,7 +5,7 @@
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { narrowColumns } from "../../core/regions/index.ts";
 import type { SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
-import { cellText, typed } from "./text.ts";
+import { shownText, typed } from "./text.ts";
 
 /** A list's choices shown; past this many the rest are counted. */
 const CHOICES = 30;
@@ -39,8 +39,8 @@ function listCells(model: WorkbookModel, sheet: SheetModel, formula: string): st
   for (let row = target.area.top; row <= target.area.bottom && row <= target.area.top + 500; row++)
     for (let col = target.area.left; col <= target.area.right; col++) {
       const c = target.sheet.cells.get(row, col);
-      const t = c === undefined ? "" : cellText(c, model).replace(/^'/u, "");
-      if (t !== "") out.push(t.includes(" → ") ? t.slice(t.indexOf(" → ") + 3) : t);
+      const t = c === undefined ? "" : shownText(c, model).replace(/^'/u, "");
+      if (t !== "") out.push(t);
     }
   return out;
 }

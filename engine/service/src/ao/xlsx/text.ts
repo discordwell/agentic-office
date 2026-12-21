@@ -194,6 +194,13 @@ export function cellText(c: CellModel, model: WorkbookModel): string {
   return escaped(valueText(i, code, model.date1904));
 }
 
+/** What the cell shows, as the folder writes it: a formula's value, a constant itself. */
+export function shownText(c: CellModel, model: WorkbookModel): string {
+  if (c.input.kind !== "formula") return cellText(c, model);
+  const code = model.styles.xf(c.xf)?.code ?? "General";
+  return c.cached === null ? "" : escaped(valueText(c.cached, code, model.date1904));
+}
+
 export type Typed =
   | { readonly kind: "value"; readonly value: ValueInput }
   | { readonly kind: "text"; readonly value: string }
