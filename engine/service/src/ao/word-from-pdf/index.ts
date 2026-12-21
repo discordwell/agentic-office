@@ -8,8 +8,9 @@ import { mintPdfAnchors } from "../../core/anchors/index.ts";
 import table from "../../core/fit/metrics.generated.json" with { type: "json" };
 import { readForm } from "../../core/pdf/form/index.ts";
 import { openPdfFile } from "../../core/pdf/objects/index.ts";
-import { readPdf, type PdfModel, type TextBlock } from "../../core/pdf/read/index.ts";
-import { pageUnits, runningBlocks, withoutRepeatedHeads, type Unit } from "./read.ts";
+import { readPdf, type PdfModel } from "../../core/pdf/read/index.ts";
+import { pageUnits, withoutRepeatedHeads, type Unit } from "./read.ts";
+import { runningOf, type Running } from "./running.ts";
 import { saidOf } from "./said.ts";
 import { shapeUnits } from "./shape.ts";
 import { swapsOf, wordFont } from "./looks.ts";
@@ -61,42 +62,15 @@ function columnPages(units: readonly Unit[]): number[] {
   });
 }
 
-/** A word of a page's head or foot is its number: the line holds the page's number as a word of its own. */
-const holdsNumber = (text: string, page: number): boolean =>
-  new RegExp(`(?:^|\\D)${page}(?:\\D|$)`, "u").test(text);
-
-/**
- * The running heads and feet the body leaves out, each once, and the pages that print their number: the reader's
- * header, footer and page number blocks, those `running` adds, and the lines a tagged file marks as pagination (its
- * stamps). Lines alike but for their digits are one head; they number their pages where the digits change from page
- * to page and each holds its page's number ("Page 2 of 5"), and are a head that holds a number where they do not
- * ("Report 2026-14").
- */
-function leftOut(model: PdfModel, running: ReadonlySet<TextBlock>) {
-  const groups = new Map<string, { text: string; page: number; number: boolean }[]>();
-  const put = (text: string, page: number, number = false): void => {
-    const words = text.trim();
-    const key = words.replace(/\d+/gu, "#");
-    groups.set(key, [...(groups.get(key) ?? []), { text: words, page, number }]);
+/** The running heads and feet the body leaves out, each once by its words, and the pages that print their number. */
+function leftOut(running: Running): Pick<NotCarried, "running" | "numbered" | "numberedAs"> {
+  const numbers = running.parts.filter((p) => p.counts !== null).flatMap((p) => p.pieces);
+  const words = running.parts.filter((p) => p.counts === null).flatMap((p) => p.pieces.map((x) => x.text));
+  return {
+    running: [...new Set(words)],
+    numbered: [...new Set(numbers.map((p) => p.page))].sort((a, b) => a - b),
+    numberedAs: numbers.find((p) => /\p{L}/u.test(p.text))?.text ?? null,
   };
-  model.pages.forEach((p, k) => {
-    for (const b of p.blocks)
-      if (b.kind === "page_number") put(b.text, k + 1, true);
-      else if (b.kind === "header" || b.kind === "footer" || running.has(b)) put(b.text, k + 1);
-    for (const st of p.stamps) put(st.text, k + 1);
-  });
-  const heads: string[] = [];
-  const numbered = new Set<number>();
-  let numberedAs: string | null = null;
-  for (const all of groups.values()) {
-    const varies = new Set(all.map((e) => e.text)).size > 1;
-    const numbers = all.some((e) => e.number) || (varies && all.every((e) => holdsNumber(e.text, e.page)));
-    if (!numbers) heads.push(all[0]?.text ?? "");
-    else for (const e of all) numbered.add(e.page);
-    const named = all.find((e) => /\p{L}/u.test(e.text));
-    if (numbers && numberedAs === null && named !== undefined) numberedAs = named.text;
-  }
-  return { running: heads, numbered: [...numbered].sort((a, b) => a - b), numberedAs };
 }
 
 /** Why a PDF none of whose pages has words makes no Word file: a scan's words need OCR, which ao does not do. */
@@ -115,10 +89,10 @@ export function wordFromPdf(
   model: PdfModel,
   names: { readonly file: string; readonly source: string },
 ): FromPdf {
-  const running = runningBlocks(model);
+  const running = runningOf(model);
   const scans = model.pages.flatMap((p, k) => (p.text === "scanned" ? [k + 1] : []));
   const units = withoutRepeatedHeads(
-    model.pages.flatMap((p, k) => (p.text === "scanned" ? [] : pageUnits(p, k + 1, running))),
+    model.pages.flatMap((p, k) => (p.text === "scanned" ? [] : pageUnits(p, k + 1, running.lines))),
   );
   const pages = model.pages.length;
   if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length) };
@@ -139,7 +113,7 @@ export function wordFromPdf(
     scans,
     tables: shaped.tables,
     columns: columnPages(units),
-    ...leftOut(model, running),
+    ...leftOut(running),
     blank: model.pages.flatMap((p, k) => (p.blank ? [k + 1] : [])),
     layered: model.pages.flatMap((p, k) => (p.text === "ocr_layer" ? [k + 1] : [])),
     pictures: model.pages.flatMap((p, k) =>

@@ -10,6 +10,8 @@ import type { Run, Section } from "./walk.ts";
 const LEVEL = 0.3;
 /** A gap between two runs wider than this share of the size is a space between words. */
 const SPACE = 0.25;
+/** A gap wider than this share of the size parts what stands at a line's left from what stands at its middle or right. */
+const APART = 0.8;
 /** A stamp whose sides lie within this share of the page apart from its two edges is centred between them. */
 const CENTRED = 0.1;
 
@@ -79,10 +81,16 @@ function lineOf(page: PageNode, s: Section): Omit<PageStamp, "at" | "in"> | null
   if (shown.some((r) => Math.abs(r.base - base) > LEVEL * size)) return null;
   let text = "";
   let end = -Infinity;
+  const parts: { text: string; x0: number; x1: number }[] = [];
   for (const r of shown) {
     const gap = text !== "" && r.x0 - end > SPACE * size;
-    if (gap && !text.endsWith(" ") && !r.run.text.startsWith(" ")) text += " ";
-    text += r.run.text;
+    const space = gap && !text.endsWith(" ") && !r.run.text.startsWith(" ") ? " " : "";
+    text += space + r.run.text;
+    const last = parts.at(-1);
+    const blank = r.run.text.trim() === "";
+    if (last !== undefined && (blank || r.x0 - last.x1 <= APART * size))
+      parts[parts.length - 1] = { text: last.text + space + r.run.text, x0: last.x0, x1: blank ? last.x1 : r.x1 };
+    else if (!blank) parts.push({ text: r.run.text, x0: r.x0, x1: r.x1 });
     end = Math.max(end, r.x1);
   }
   const line = text.replace(/\s+/gu, " ").trim();
@@ -93,7 +101,8 @@ function lineOf(page: PageNode, s: Section): Omit<PageStamp, "at" | "in"> | null
     x1: end,
     bottom: base - Math.min(...shown.map((r) => r.run.descent * r.run.size)),
   };
-  return { text: line, rect, base, size: Math.round(size * 10) / 10, font: first.run.font };
+  const each = parts.map((p) => ({ ...p, text: p.text.replace(/\s+/gu, " ").trim() }));
+  return { text: line, parts: each, rect, base, size: Math.round(size * 10) / 10, font: first.run.font };
 }
 
 /** The stamps of a page whose content streams are `streams`, from its walked `sections`, in content order. */

@@ -171,6 +171,8 @@ export interface PageModel {
 export interface PageStamp {
   readonly at: StampAt;
   readonly text: string;
+  /** Its text where wide gaps part it, as a head's title at the left and its date at the right, left to right. */
+  readonly parts: readonly { readonly text: string; readonly x0: number; readonly x1: number }[];
   readonly size: number;
   readonly rect: Rect;
   readonly base: number;

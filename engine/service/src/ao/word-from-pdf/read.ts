@@ -1,10 +1,9 @@
 // A PDF's pages as units for a Word file, in the reader's reading order (core/pdf/read): headings, runs of text, list
-// items and tables, with what stays out of the body. Running heads and page numbers stay out; a bullet the PDF draws
+// items and tables. Running heads and page numbers (running.ts) stay out; a bullet the PDF draws
 // apart from its words, as Word's "o" in another font, is paired with the line on its baseline, so each item is one
 // unit whatever block the reader put its lines in.
-import type { PageModel, PdfModel, TextBlock, TextLine } from "../../core/pdf/read/index.ts";
+import type { PageModel, TextBlock, TextLine } from "../../core/pdf/read/index.ts";
 import { LIST_MARKER } from "../../core/pdf/read/kinds.ts";
-import { displaySize } from "../../core/pdf/read/pages.ts";
 import type { ListKind } from "./types.ts";
 
 /** An item's marker: the words it prints, where it starts, its kind, and how much of its line's text it takes. */
@@ -79,18 +78,13 @@ function inlineMarker(line: TextLine): Marker | null {
   };
 }
 
-/** The blocks that are no part of the body: running heads and page numbers, the reader's and those `running` adds. */
-const outOfBody = (b: TextBlock, running: ReadonlySet<TextBlock>): boolean =>
-  b.kind === "header" ||
-  b.kind === "footer" ||
-  b.kind === "page_number" ||
-  b.kind === "form_area" ||
-  running.has(b);
-
-/** A page's units in reading order; a scanned page has none. */
-export function pageUnits(page: PageModel, n: number, running: ReadonlySet<TextBlock>): Unit[] {
-  const blocks = page.blocks.filter((b) => !outOfBody(b, running));
-  const lineOf = (i: number): TextLine | undefined => page.lines[i];
+/** A page's units in reading order, without the lines of its running heads and feet; a scanned page has none. */
+export function pageUnits(page: PageModel, n: number, running: ReadonlySet<TextLine>): Unit[] {
+  const blocks = page.blocks.filter((b) => b.kind !== "form_area");
+  const lineOf = (i: number): TextLine | undefined => {
+    const line = page.lines[i];
+    return line === undefined || running.has(line) ? undefined : line;
+  };
   const all = blocks.flatMap((b) => b.lines.flatMap((i) => lineOf(i) ?? []));
   const paired = pairs(all);
   const used = new Set(paired.values());
@@ -130,32 +124,6 @@ function itemsOf(
     else cur.lines.push(line);
   });
   return out.map((u) => ({ ...u, page: n, tag: b.tag }));
-}
-
-/** A block's words with its digits as #, so "Page 1 of 2" and "Page 2 of 2" read as one. */
-const wordsOf = (b: TextBlock): string => b.text.toLowerCase().replace(/\d+/gu, "#").trim();
-
-/**
- * Blocks in the top or bottom tenth of the page whose words, digits aside, stand at one height on two pages or more:
- * a running head or foot of a file too short for the reader's own test (core/pdf/read/repeats.ts asks three pages).
- */
-export function runningBlocks(model: PdfModel): Set<TextBlock> {
-  const band = (p: PageModel, b: TextBlock): boolean => {
-    const { h } = displaySize(p);
-    return b.rect.bottom <= 0.1 * h || b.rect.top >= 0.9 * h;
-  };
-  const seen = new Map<string, { page: number; block: TextBlock }[]>();
-  model.pages.forEach((p, k) => {
-    for (const b of p.blocks) {
-      if (!band(p, b) || b.kind === "table") continue;
-      const key = `${wordsOf(b)}|${Math.round(b.rect.top / 3)}`;
-      seen.set(key, [...(seen.get(key) ?? []), { page: k, block: b }]);
-    }
-  });
-  const out = new Set<TextBlock>();
-  for (const hits of seen.values())
-    if (new Set(hits.map((h) => h.page)).size >= 2) for (const h of hits) out.add(h.block);
-  return out;
 }
 
 /** A unit's words, its lines' text split at spaces. */
