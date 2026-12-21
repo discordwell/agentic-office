@@ -30,6 +30,8 @@ export interface Handout {
 }
 
 const n2 = (n: number): string => (Math.round(n * 100) / 100).toString();
+/** A scale: a hundredth would leave a slide a thousand points wide up to 5 short of its outline. */
+const n6 = (n: number): string => (Math.round(n * 1e6) / 1e6).toString();
 const latin1 = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0) & 0xff);
 
 /** A page's drawing as one stream: its content streams decoded and joined; null when one will not decode. */
@@ -67,7 +69,7 @@ function sheetOps(placed: readonly Placed[], numbers: readonly number[], boxes: 
     const sy = p.box.h / (crop[3] - crop[1]);
     const tx = p.box.x - sx * crop[0];
     const ty = p.box.y - sy * crop[1];
-    ops.push(`q ${n2(sx)} 0 0 ${n2(sy)} ${n2(tx)} ${n2(ty)} cm /S${p.slide + 1} Do Q`);
+    ops.push(`q ${n6(sx)} 0 0 ${n6(sy)} ${n2(tx)} ${n2(ty)} cm /S${p.slide + 1} Do Q`);
     ops.push(`q 0.5 w 0.6 G ${n2(p.box.x)} ${n2(p.box.y)} ${n2(p.box.w)} ${n2(p.box.h)} re S Q`);
     const label = String(numbers[p.slide] ?? p.slide + 1);
     // Helvetica's digits are 0.556 em wide: the number ends 5 pt left of the slide, its top at the slide's.
