@@ -173,7 +173,10 @@ function placeWords(made: MarkSaid, printed: boolean, beside: string | null): st
 function farOutside(made: MarkSaid): string | null {
   const across = made.level !== null && made.level.row !== null && made.level.across <= BESIDE;
   if (made.printed?.outside !== true || made.gap <= BESIDE || across) return null;
-  return `⚑ it is ${(made.gap / INCH).toFixed(1)} in from what it marks, outside its box, where a reader may take it to be about what is near it: shorten it until it fits inside that box, or say it at words with room beside them`;
+  const holds = made.printed.holds ?? 0;
+  const shorter =
+    holds === 0 ? "" : `shorten it to about ${holds} characters, what fits inside that box, or `;
+  return `⚑ it is ${(made.gap / INCH).toFixed(1)} in from what it marks, outside its box, where a reader may take it to be about what is near it: ${shorter}say it at words with room beside them`;
 }
 
 /**
@@ -212,8 +215,11 @@ function printedWords(made: MarkSaid, p: NonNullable<MarkSaid["printed"]>): stri
   const at = `at ${p.size} pt on ${lines}`;
   if (made.where === "in_box") return `its text is printed in white inside the black box, ${at}`;
   const away = made.gap > BESIDE ? `, ${(made.gap / INCH).toFixed(1)} in away,` : "";
-  if (made.where === "in_room")
-    return `its text is printed inside the box of ruled lines that holds it${away} ${at}`;
+  if (made.where === "in_room") {
+    const side = p.side === null ? "" : `, ${p.side} ${made.after ? "those words" : "what it marks"}`;
+    const comma = side !== "" && away === "" ? "," : "";
+    return `its text is printed inside the box of ruled lines that holds it${side}${away}${comma} ${at}`;
+  }
   const held = p.held
     ? "the black box holds another note, so "
     : p.outside

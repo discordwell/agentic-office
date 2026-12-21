@@ -4,7 +4,7 @@
 import type { ObjRef, OpId, PageKey } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
 import { at, type PageModel, type PdfModel } from "../read/index.ts";
-import { insideOf, type NoteStep, type Targeted } from "./marks.ts";
+import { insideOf, lineOf, type NoteStep, type Targeted } from "./marks.ts";
 import { boxNamed, NOTE_ON, placeNamed } from "./names.ts";
 import { placeSave, type PrintAsk, type PrintPlace } from "./printed-place.ts";
 import { LEAST_SIZE } from "./printed.ts";
@@ -86,7 +86,13 @@ export function printedPlan(
             {
               op: s.op,
               ref: null,
-              ask: { page: t.page, target: t.target, text: s.note.text, box: t.box },
+              ask: {
+                page: t.page,
+                target: t.target,
+                line: lineOf(t),
+                text: s.note.text,
+                box: t.box,
+              },
             },
           ]
         : [],

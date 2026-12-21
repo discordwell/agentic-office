@@ -35,6 +35,7 @@ import {
 } from "./place.ts";
 import { ownOf, type PrintPlace } from "./printed-place.ts";
 import type { PrintedLayout } from "./printed.ts";
+import { sideOf, type RoomSide } from "./printed-room.ts";
 import { answeredBox, replyMark } from "./reply.ts";
 
 /**
@@ -165,8 +166,9 @@ export interface MarkSaid {
   } | null;
   /**
    * A printed note's text size and lines, how far its first line sits below the line it marks (above: less), whether
-   * it is beside its black box because the box holds another note, and whether it is outside the room of ruled lines
-   * that holds what it marks, which has no place for it.
+   * it is beside its black box because the box holds another note, whether it is outside the room of ruled lines that
+   * holds what it marks, which has no place for it but for about `holds` characters of it, and, inside that room,
+   * whether it is under or over the words' line.
    */
   readonly printed: {
     readonly size: number;
@@ -176,6 +178,8 @@ export interface MarkSaid {
     readonly shift: number;
     readonly held: boolean;
     readonly outside: boolean;
+    readonly holds: number | null;
+    readonly side: RoomSide;
   } | null;
 }
 export interface InsideSaid {
@@ -202,6 +206,9 @@ export interface Target {
   readonly field: FieldModel | null;
 }
 
+/** The words' line a note is about: what it is placed level with, or the words a note marks the place after. */
+export const lineOf = (t: Target): Rect => (t.after ? t.words.at(-1) : undefined) ?? t.target;
+
 /** Where one added note goes: what it is about, its mark's place, and a printed note's layout beside or inside. */
 export interface Placed {
   readonly t: Target;
@@ -212,6 +219,8 @@ export interface Placed {
   readonly shift: number;
   readonly held: boolean;
   readonly outside: boolean;
+  /** PrintPlace's holds. */
+  readonly holds: number | null;
   /** MarkSaid's clear. */
   readonly clear: string | null;
   /** MarkSaid's beside. */
@@ -260,6 +269,7 @@ function placeOne(
     shift: 0,
     held: false,
     outside: false,
+    holds: null,
     clear: null,
     beside: null,
   } as const;
@@ -286,6 +296,7 @@ function placeOne(
       shift: printed.shift,
       held: printed.held,
       outside: printed.outside,
+      holds: printed.holds,
     };
   const icon = { w: FOOT, h: FOOT };
   // An icon keeps clear of the words beside it, but one that marks the place after its words sits among them.
@@ -388,6 +399,8 @@ export const saidOf = (p: Placed): MarkSaid => ({
           shift: p.shift,
           held: p.held,
           outside: p.outside,
+          holds: p.holds,
+          side: p.place.where === "in_room" ? sideOf(p.place.box, lineOf(p.t)) : null,
         },
 });
 
@@ -417,6 +430,7 @@ export function movedSaid(
     shift: placed.shift,
     held: placed.held,
     outside: placed.outside,
+    holds: placed.holds,
     clear: null,
     beside: null,
   };

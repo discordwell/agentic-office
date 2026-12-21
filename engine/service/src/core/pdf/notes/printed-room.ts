@@ -1,11 +1,12 @@
 // A printed note about what a room of ruled lines holds, as a drawing's room holds its name, goes inside that room:
-// level with its line where it fits there, else beside, under or over what it marks, nearest first. On a drawing the
-// page's free space level with a name lies in the rooms beside it, and a note there reads as about them. A room is the
-// nearest box ruled on all four sides past what the note marks, or past the small box drawn around it, with no line
-// inside it from side to side, little text and under a quarter of the page; a table's column between two rules, which
-// holds a row of entries above and below what the note marks, is none. Where the note has no place inside, it goes
-// beside the room as any note goes beside its line, unless that place lies inside another room, where it would read as
-// about what that room holds (printed-place.ts). Display space.
+// level with its line where it fits there, else beside or under what it marks, nearest first, else over it. On a
+// drawing the page's free space level with a name lies in the rooms beside it, and a note there reads as about them. A
+// room is the nearest box ruled on all four sides past what the note marks, or past the small box drawn around it, with
+// no line inside it from side to side, little text and under a quarter of the page; a table's column between two rules,
+// which holds a row of entries above and below what the note marks, is none, and a tag's box beside a name, which holds
+// its number, is no wall. Where the note has no place inside, it goes beside the room as any note goes beside its line,
+// unless that place lies inside another room, where it would read as about what that room holds (printed-place.ts).
+// Display space.
 import type { Rect } from "@agentic-office/types";
 import type { DrawFont } from "../fill/fonts.ts";
 import { segmentsOf, SLACK, type PageModel, type Seg } from "../read/index.ts";
@@ -52,18 +53,64 @@ const gapOf = (a: Rect, b: Rect): number =>
     Math.max(0, b.top - a.bottom, a.top - b.bottom),
   );
 
-/** The nearest ruled lines past `r` on its four sides, each reaching across all of it; null where a side has none. */
+/** The box ruled on all four sides that `s`, a line lying `flat` or down, is one whole side of, on its `dir` side. */
+function boxOn(page: PageModel, s: Seg, flat: boolean, dir: 1 | -1): Rect | null {
+  const { h, v } = linesOf(page);
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= SLACK;
+  const leg = (at: number): Seg | undefined =>
+    (flat ? v : h).find((x) => near(x.at, at) && near(dir === 1 ? x.from : x.to, s.at));
+  const [a, b] = [leg(s.from), leg(s.to)];
+  if (a === undefined || b === undefined) return null;
+  const end = dir === 1 ? a.to : a.from;
+  const whole = (flat ? h : v).some(
+    (x) => near(x.at, end) && near(x.from, s.from) && near(x.to, s.to),
+  );
+  if (!whole || !near(end, dir === 1 ? b.to : b.from)) return null;
+  const [lo, hi] = [Math.min(s.at, end), Math.max(s.at, end)];
+  return flat
+    ? { x0: s.from, top: lo, x1: s.to, bottom: hi }
+    : { x0: lo, top: s.from, x1: hi, bottom: s.to };
+}
+
+/** `r`'s middle lies in `box`. */
+const centredIn = (box: Rect, r: Rect): boolean => {
+  const [x, y] = [(r.x0 + r.x1) / 2, (r.top + r.bottom) / 2];
+  return x > box.x0 && x < box.x1 && y > box.top && y < box.bottom;
+};
+
+/** Whether `s` is a side of a tag: a small box with words of its own that are not `r`, as a room's number stands in. */
+const tagSide = (page: PageModel, s: Seg, flat: boolean, r: Rect): boolean =>
+  ([1, -1] as const).some((dir) => {
+    const box = boxOn(page, s, flat, dir);
+    return box !== null && !centredIn(box, r) && page.lines.some((l) => centredIn(box, l.rect));
+  });
+
+/**
+ * The nearest ruled lines past `r` on its four sides, each reaching across all of it; null where a side has none. A
+ * tag's side that meets neither line across from it stands inside the box those lines make, and is passed over.
+ */
 function around(page: PageModel, r: Rect): Rect | null {
   const { h, v } = linesOf(page);
   const down = v.filter((s) => s.from <= r.top + SLACK && s.to >= r.bottom - SLACK);
   const across = h.filter((s) => s.from <= r.x0 + SLACK && s.to >= r.x1 - SLACK);
-  const left = Math.max(...down.filter((s) => s.at < r.x0 - SLACK).map((s) => s.at));
-  const right = Math.min(...down.filter((s) => s.at > r.x1 + SLACK).map((s) => s.at));
-  const top = Math.max(...across.filter((s) => s.at < r.top - SLACK).map((s) => s.at));
-  const bottom = Math.min(...across.filter((s) => s.at > r.bottom + SLACK).map((s) => s.at));
-  return [left, right, top, bottom].every(Number.isFinite)
-    ? { x0: left, top, x1: right, bottom }
-    : null;
+  const out = {
+    x0: down.filter((s) => s.at < r.x0 - SLACK).sort((a, b) => b.at - a.at),
+    x1: down.filter((s) => s.at > r.x1 + SLACK).sort((a, b) => a.at - b.at),
+    top: across.filter((s) => s.at < r.top - SLACK).sort((a, b) => b.at - a.at),
+    bottom: across.filter((s) => s.at > r.bottom + SLACK).sort((a, b) => a.at - b.at),
+  };
+  for (;;) {
+    const [left, right, top, bottom] = [out.x0[0], out.x1[0], out.top[0], out.bottom[0]];
+    if (left === undefined || right === undefined || top === undefined || bottom === undefined)
+      return null;
+    const floats = (s: Seg, lo: Seg, hi: Seg): boolean =>
+      s.from > lo.at + SLACK && s.to < hi.at - SLACK;
+    if (floats(left, top, bottom) && tagSide(page, left, false, r)) out.x0.shift();
+    else if (floats(right, top, bottom) && tagSide(page, right, false, r)) out.x1.shift();
+    else if (floats(top, left, right) && tagSide(page, top, true, r)) out.top.shift();
+    else if (floats(bottom, left, right) && tagSide(page, bottom, true, r)) out.bottom.shift();
+    else return { x0: left.at, top: top.at, x1: right.at, bottom: bottom.at };
+  }
 }
 
 /**
@@ -155,23 +202,40 @@ export interface RoomPlace {
   readonly d: number;
   /** Its first line is level with the line it marks, within that line's height. */
   readonly level: boolean;
+  /** Under or over the words' line; null where it is beside it. */
+  readonly side: RoomSide;
 }
 
-/** Whether place `a` is better than `b`: level with its line first, then nearer, then on fewer lines. */
+/** What a note in a room is about: what it marks, and the words' line, which for a place just after words is theirs. */
+export interface RoomAbout {
+  readonly target: Rect;
+  readonly line: Rect;
+}
+
+export type RoomSide = "under" | "over" | null;
+export const sideOf = (box: Rect, line: Rect): RoomSide =>
+  box.top >= line.bottom - 1 ? "under" : box.bottom <= line.top + 1 ? "over" : null;
+
+/**
+ * Whether place `a` is better than `b`: level with its line first, then not over it, as a reader looks for more about
+ * a name under it, then nearer, then on fewer lines.
+ */
 function better(a: RoomPlace, b: RoomPlace | null): boolean {
   if (b === null) return true;
   if (a.level !== b.level) return a.level;
+  if ((a.side === "over") !== (b.side === "over")) return b.side === "over";
   if (Math.abs(a.d - b.d) > 0.01) return a.d < b.d;
   return a.laid.lines.length < b.laid.lines.length;
 }
 
 /**
  * The note's best free place inside `room` at `size`, GAP inside its lines and clear of `ink`, the page's content and
- * the marks placed already: level with the line it marks where one is free, else the nearest. null where it has none.
+ * the marks placed already: level with the line it marks where one is free, else the best of the rest (`better`). null
+ * where it has none.
  */
 export function inRoom(
   room: Rect,
-  target: Rect,
+  { target, line }: RoomAbout,
   ink: readonly Rect[],
   font: DrawFont,
   text: string,
@@ -205,7 +269,7 @@ export function inRoom(
         const x0 = Math.min(Math.max(ideal, from), to - laid.w);
         const box = { x0, top, x1: x0 + laid.w, bottom: top + laid.h };
         const level = Math.abs(top - target.top) <= target.bottom - target.top;
-        const place = { box, laid, d: gapOf(box, target), level };
+        const place = { box, laid, d: gapOf(box, target), level, side: sideOf(box, line) };
         if (better(place, best)) best = place;
       }
     }

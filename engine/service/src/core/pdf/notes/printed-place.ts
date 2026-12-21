@@ -35,6 +35,8 @@ import {
 export interface PrintAsk {
   readonly page: PageModel;
   readonly target: Rect;
+  /** The line whose room of ruled lines is the note's, the words' for a place just after them; none, what it marks. */
+  readonly line?: Rect;
   readonly text: string;
   readonly box: boolean;
 }
@@ -54,6 +56,8 @@ export interface PrintPlace {
   readonly held: boolean;
   /** Beside what it marks outside the room of ruled lines that holds that, which has no place for it. */
   readonly outside: boolean;
+  /** Outside that room: about how many characters of its text would fit in it at the least size; else null. */
+  readonly holds: number | null;
 }
 /**
  * A note with no place on its line, or none in the room of ruled lines that holds what it marks nor beside it outside
@@ -268,7 +272,7 @@ function roomOf(model: PdfModel, doc: ObjectDoc, ask: PrintAsk, taken: readonly 
   const { page, target } = ask;
   const { line, below } = lineOf(page, target);
   const last = below.at(-1) ?? line;
-  const rooms = ask.box ? [] : roomsAround(page, target, bounds(page));
+  const rooms = ask.box ? [] : roomsAround(page, ask.line ?? target, bounds(page));
   // Only what a note within a line's height of its lines, or in a room around what it marks, could meet: a dense page
   // draws thousands of runs.
   const near = (r: Rect): boolean =>
@@ -305,13 +309,14 @@ function roomOf(model: PdfModel, doc: ObjectDoc, ask: PrintAsk, taken: readonly 
 }
 
 /**
- * How well a place keeps to what it marks, better first: running beside the fewest other rows, as a box beside a
- * table's row that runs down beside the rows under it reads as about them too; then starting beside the line it marks
- * rather than a later line of its paragraph (`down`, how many lines later); then the nearer span, by its own distance;
- * then on the line's baseline rather than shifted. The save's size keeps each note's best of these (`classWorse`);
- * among places of one size, the fewer lines then wins.
+ * How well a place keeps to what it marks, better first: not outside the room that holds that; then running beside the
+ * fewest other rows, as a box beside a table's row that runs down beside the rows under it reads as about them too;
+ * then starting beside the line it marks rather than a later line of its paragraph (`down`, how many lines later); then
+ * the nearer span, by its own distance; then on the line's baseline rather than shifted. The save's size keeps each
+ * note's best of these (`classWorse`); among places of one size, the fewer lines then wins.
  */
 interface Rank {
+  readonly outside: boolean;
   readonly d: number;
   readonly shifted: boolean;
   readonly beside: number;
@@ -319,7 +324,11 @@ interface Rank {
   readonly down: number;
 }
 const classWorse = (a: Rank, b: Rank): number =>
-  a.beside - b.beside || a.down - b.down || a.d - b.d || Number(a.shifted) - Number(b.shifted);
+  Number(a.outside) - Number(b.outside) ||
+  a.beside - b.beside ||
+  a.down - b.down ||
+  a.d - b.d ||
+  Number(a.shifted) - Number(b.shifted);
 const worse = (a: Rank, b: Rank): number => classWorse(a, b) || a.lines - b.lines;
 /**
  * Between two places in one margin, as where the page's notes part it, the one that holds the note on fewer lines, the
@@ -360,6 +369,7 @@ function inBox(room: Room, size: number): PrintPlace | null {
     shift: 0,
     held: false,
     outside: false,
+    holds: null,
   };
 }
 
@@ -412,11 +422,15 @@ function inSpan(room: Room, k: number, size: number): Found | null {
     if (room.rooms.length > 0 && inAnother(room.ask.page, box, room.rooms, bounds(room.ask.page)))
       continue;
     const beside = besideOf(room, box);
-    const rank = { d: s.d, shifted: Math.abs(d) > 0.01, beside, lines: laid.lines.length, down: 0 };
+    const shifted = Math.abs(d) > 0.01;
+    const rank = { outside: false, d: s.d, shifted, beside, lines: laid.lines.length, down: 0 };
     const where = s.margin === null ? "beside" : "margin";
     const shift = Math.round(d * 10) / 10;
     if (best === null || worse(rank, best.rank) < 0)
-      best = { place: { box, laid, where, shift, held: boxHeld(room), outside: false }, rank };
+      best = {
+        place: { box, laid, where, shift, held: boxHeld(room), outside: false, holds: null },
+        rank,
+      };
   }
   return best;
 }
@@ -464,6 +478,7 @@ function placeAt(room: Room, size: number): Found | null {
   if (room.ask.box) {
     const place = inBox(room, size);
     const rank = {
+      outside: false,
       d: -1,
       shifted: false,
       beside: 0,
@@ -472,17 +487,28 @@ function placeAt(room: Room, size: number): Found | null {
     };
     if (place !== null) return { place, rank };
   }
-  for (const r of room.rooms) {
-    const p = inRoom(r, room.ask.target, room.ink, room.font, room.ask.text, size);
-    if (p === null) continue;
-    const lines = p.laid.lines.length;
-    const where = "in_room" as const;
-    const place = { box: p.box, laid: p.laid, where, shift: 0, held: false, outside: false };
-    return { place, rank: { d: p.d, shifted: false, beside: 0, lines, down: 0 } };
-  }
+  const inside = insideRoom(room, size);
+  if (inside !== null) return inside;
   const found = besideLine(room, size);
   if (found === null || room.rooms.length === 0) return found;
-  return { ...found, place: { ...found.place, outside: true } };
+  return {
+    place: { ...found.place, outside: true },
+    rank: { ...found.rank, outside: true },
+  };
+}
+
+/** The note's best place at `size` in the nearest room of ruled lines around what it marks that has one. */
+function insideRoom(room: Room, size: number): Found | null {
+  const about = { target: room.ask.target, line: room.ask.line ?? room.ask.target };
+  for (const r of room.rooms) {
+    const p = inRoom(r, about, room.ink, room.font, room.ask.text, size);
+    if (p === null) continue;
+    const lines = p.laid.lines.length;
+    const as = { where: "in_room", shift: 0, held: false, outside: false, holds: null } as const;
+    const rank = { outside: false, d: p.d, shifted: false, beside: 0, lines, down: 0 };
+    return { place: { box: p.box, laid: p.laid, ...as }, rank };
+  }
+  return null;
 }
 
 /**
@@ -513,34 +539,40 @@ function besideLine(room: Room, size: number): Found | null {
     : best;
 }
 
-/** How many characters of the note's text, from its start and by whole words, have a place at the least size. */
-function fitting(room: Room): number {
+/** How many characters of the note's text, from its start and by whole words, have a place, `at`, at the least size. */
+function fitting(room: Room, at: (room: Room, size: number) => Found | null): number {
   const words = room.ask.text.split(/\s+/u);
   const least = SIZES.at(-1) ?? 6;
   let [lo, hi] = [0, words.length];
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
     const text = words.slice(0, mid).join(" ");
-    if (placeAt({ ...room, ask: { ...room.ask, text } }, least) === null) hi = mid - 1;
+    if (at({ ...room, ask: { ...room.ask, text } }, least) === null) hi = mid - 1;
     else lo = mid;
   }
   return words.slice(0, lo).join(" ").length;
 }
 
-/** At the largest size up to `most` at which the note has a place; null where it has none even at the least. */
+/**
+ * At the largest size up to `most` at which the note has a place, one outside its room only where the room has none at
+ * any size; null where it has none even at the least.
+ */
 function atMost(room: Room, most: number): PrintPlace | null {
+  let outside: PrintPlace | null = null;
   for (const size of SIZES.filter((s) => s <= most + 0.01)) {
-    const found = placeAt(room, size);
-    if (found !== null) return found.place;
+    const place = placeAt(room, size)?.place;
+    if (place?.outside === false) return place;
+    outside ??= place ?? null;
   }
-  return null;
+  return outside;
 }
 
 /**
  * The save's printed notes placed, each in turn clear of those before it on its page. A note on a page whose printed
  * notes of ao's the save keeps have a size, `kept`, takes that size where it has a place at it, and a smaller one only
  * where it has none. The others share one size: the largest at which each of them takes a place as good as its best at
- * any size. A note with no place at the least size is refused. `asks` in the order they are placed.
+ * any size, and none leaves its room for an earlier note there where a smaller size holds both. A note with no place at
+ * the least size is refused. `asks` in the order they are placed.
  */
 export function placeSave(
   model: PdfModel,
@@ -569,6 +601,7 @@ export function placeSave(
     }),
   );
   const start = Math.max(0, fit);
+  let crowded: (PrintPlace | PrintRefused)[] | null = null;
   for (const [i, size] of SIZES.entries()) {
     if (i < start) continue;
     const last = i === SIZES.length - 1;
@@ -583,14 +616,20 @@ export function placeSave(
           : best[n] === null
             ? null
             : (placeAt(room, size)?.place ?? null);
-      if (p !== null) taken.set(ask.page, [...own, p.box]);
+      if (p !== null) {
+        taken.set(ask.page, [...own, p.box]);
+        return p.outside ? { ...p, holds: fitting(room, insideRoom) } : p;
+      }
       const refused = last || best[n] === null || most !== undefined;
-      return (
-        p ??
-        (refused ? { fits: fitting(room), of: ask.text.length, room: room.rooms.length > 0 } : null)
-      );
+      const fits = refused ? fitting(room, placeAt) : 0;
+      return refused ? { fits, of: ask.text.length, room: room.rooms.length > 0 } : null;
     });
-    if (placed.every((p): p is PrintPlace | PrintRefused => p !== null)) return { placed };
+    if (!placed.every((p): p is PrintPlace | PrintRefused => p !== null)) continue;
+    // An earlier note may have taken a room at this size that holds both at a smaller one.
+    const lost = placed.some((p, n) => "box" in p && p.outside && best[n]?.outside === false);
+    if (!lost) return { placed };
+    crowded ??= placed;
   }
-  throw new Error("the least size placed no save");
+  if (crowded === null) throw new Error("the least size placed no save");
+  return { placed: crowded };
 }
