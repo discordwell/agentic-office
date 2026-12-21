@@ -23,14 +23,8 @@ export interface ItemStyle {
   readonly listParagraph?: true;
 }
 
-/**
- * The style a Normal paragraph takes as it becomes a list item, as Word's bullet and numbering buttons give it: List
- * Paragraph, with its definition when the document lacks it, and contextual spacing on the item itself, since a
- * document's own List Paragraph may lack it, and without it each item keeps Normal's space after. Another style
- * stays.
- */
-export function itemStyle(sheet: StyleSheet, p: WPara): ItemStyle | null {
-  if ((p.styleId ?? sheet.defaultParagraph) !== sheet.defaultParagraph) return null;
+/** List Paragraph as a new item takes it, with its definition when the document lacks it. */
+function listParagraph(sheet: StyleSheet): ItemStyle | null {
   const found = findStyle(sheet, "List Paragraph", "paragraph");
   if (found.ok)
     return {
@@ -44,12 +38,14 @@ export function itemStyle(sheet: StyleSheet, p: WPara): ItemStyle | null {
   return { id: built.id, shown: builtinShown(sheet, built), define, listParagraph: true };
 }
 
+/** Whether a style numbers its paragraphs itself, as List Bullet does. */
+const numbersItself = (sheet: StyleSheet, id: string): boolean =>
+  (styleNumbering(sheet, id)?.numId ?? null) !== null;
+
 /** Whether a style is one of lists, whichever their kind: List Paragraph, or one no heading's that numbers itself. */
-const ofLists = (sheet: StyleSheet, id: string | null): boolean =>
-  id !== null &&
+const ofLists = (sheet: StyleSheet, id: string): boolean =>
   headingLevel(sheet, id, null) === null &&
-  (paragraphStyleName(sheet, id) === "List Paragraph" ||
-    (styleNumbering(sheet, id)?.numId ?? null) !== null);
+  (paragraphStyleName(sheet, id) === "List Paragraph" || numbersItself(sheet, id));
 
 /** Whether a paragraph is an item of a list of the other kind than `kind`, which it leaves for one of `kind`. */
 export function turnedFrom(c: Context, t: Target, kind: ListKind | null): boolean {
@@ -59,28 +55,51 @@ export function turnedFrom(c: Context, t: Target, kind: ListKind | null): boolea
   return now !== null && now !== kind;
 }
 
+/** What makes a paragraph's own style give way to its new list's. */
+export interface Joins {
+  /** A new line, whose style is only that of the line it copied (SetList.fresh). */
+  readonly fresh: boolean;
+  /** An item of a list of the other kind (turnedFrom). */
+  readonly turned: boolean;
+}
+
+/** Whether a style gives way to a list's: the default one, any on a `fresh` line, one of lists on a `turned` item. */
+const givesWay = (sheet: StyleSheet, id: string | null, how: Joins): boolean =>
+  id === sheet.defaultParagraph || how.fresh || (how.turned && id !== null && ofLists(sheet, id));
+
 /**
- * The style a Normal paragraph takes as it joins the list of an item of style `like`: that item's, so it looks like
- * the items it joins, unless that is the default or a heading's. Another style stays, but for one of lists on an item
- * `turned` from the other kind.
+ * The style a Normal paragraph takes as it becomes a list item, as Word's bullet and numbering buttons give it: List
+ * Paragraph, with its definition when the document lacks it, and contextual spacing on the item itself, since a
+ * document's own List Paragraph may lack it, and without it each item keeps Normal's space after. Another style
+ * stays.
+ */
+export function itemStyle(sheet: StyleSheet, p: WPara): ItemStyle | null {
+  return (p.styleId ?? sheet.defaultParagraph) === sheet.defaultParagraph
+    ? listParagraph(sheet)
+    : null;
+}
+
+/**
+ * The style a paragraph takes as it joins the list of an item of style `like`: that item's, so it looks like the items
+ * it joins, unless that is a heading's, or the default on a line that is not `fresh`. A style that does not give way
+ * (givesWay) stays.
  */
 export function joinStyle(
   sheet: StyleSheet,
   p: WPara,
   like: string | null,
-  turned = false,
+  how: Joins,
 ): ItemStyle | null {
   const plain = sheet.defaultParagraph;
-  const id = p.styleId ?? plain;
-  if ((id !== plain && !(turned && ofLists(sheet, id))) || like === null) return null;
-  if (like === plain || like === id) return null;
-  if (headingLevel(sheet, like, null) !== null) return null;
-  return { id: like, shown: paragraphStyleName(sheet, like) };
+  const [id, to] = [p.styleId ?? plain, like ?? plain];
+  if (to === null || to === id || !givesWay(sheet, id, how)) return null;
+  if ((to === plain && !how.fresh) || headingLevel(sheet, to, null) !== null) return null;
+  return { id: to, shown: paragraphStyleName(sheet, to) };
 }
 
 /**
  * The style most of the story's list items of `kind` have (any kind for null), with `form` only those numbered in that
- * form (lists.ts formAt), by id; undefined with none.
+ * form (lists.ts formAt), by id; undefined with none. A numbered heading is no item.
  */
 function itemsStyle(
   c: Context,
@@ -96,6 +115,7 @@ function itemsStyle(
     if (kind !== null && kindAt(numbering, sheet, list.listId, list.level) !== kind) continue;
     if (form !== undefined && formAt(numbering, sheet, list.listId, list.level) !== form) continue;
     const id = b.source.para.styleId ?? sheet.defaultParagraph ?? "";
+    if (headingLevel(sheet, id, null) !== null) continue;
     count.set(id, (count.get(id) ?? 0) + 1);
   }
   let best: [string, number] | undefined;
@@ -103,14 +123,50 @@ function itemsStyle(
   return best?.[0];
 }
 
+/** Whether a paragraph with words of the story, outside its lists, has the default style. */
+const plainLines = (c: Context, t: Target): boolean =>
+  t.story.story.blocks.some(
+    (b) =>
+      b.source.k === "p" &&
+      b.body.k === "text" &&
+      b.body.list === null &&
+      b.body.text.trim() !== "" &&
+      (b.source.para.styleId ?? c.wdoc.sheet.defaultParagraph) === c.wdoc.sheet.defaultParagraph,
+  );
+
 /**
- * The style a Normal paragraph takes as it starts a new list: the look of the document's own lists of its kind, those
+ * The style a new list's item takes where the document has no item of its kind: the list style the file defines for it
+ * (List Bullet, List Number); else none where the document's other items have none; else Word's List Paragraph. A
+ * `fresh` line of another style than the default keeps that style, the body's own, where the file defines no list
+ * style and no line of the body has the default one. An item turned from the other kind takes a list style only for
+ * one that numbers itself: List Paragraph is of both kinds.
+ */
+function listedStyle(
+  c: Context,
+  t: Target,
+  id: string,
+  kind: ListKind,
+  fresh: boolean,
+): ItemStyle | null {
+  const sheet = c.wdoc.sheet;
+  const plain = sheet.defaultParagraph ?? "";
+  const turned = id !== plain && !fresh;
+  if (turned && !numbersItself(sheet, id)) return null;
+  const listed = findStyle(sheet, kind === "bullet" ? "List Bullet" : "List Number", "paragraph");
+  if (listed.ok) return { id: listed.style.id, shown: paragraphStyleName(sheet, listed.style.id) };
+  if (turned) return null;
+  if (itemsStyle(c, t, null) === plain) return { id: plain, shown: paragraphStyleName(sheet, plain) };
+  const word = listParagraph(sheet);
+  const body = id !== plain && !plainLines(c, t);
+  return body && word?.define !== undefined ? null : word;
+}
+
+/**
+ * The style a paragraph takes as it starts a new list: the look of the document's own lists of its kind, those
  * numbered in its `form` first (a list typed 1. looks as the document's 1. list, not as its R1 list), so the items it
  * has keep theirs (no style where theirs have none); with none of its kind, that of the items of `like`, the list of
- * the file the document was made like (list-beside.ts likeList), else the list style the file defines for it (List
- * Bullet, List Number); else none where the document's other items have none; else Word's
- * (itemStyle). Another style stays, but for one of lists on an item turned from the other kind: it takes the style of
- * the document's items of its new kind, or for a List Bullet with none, the file's List Number, else stays.
+ * the file the document was made like (list-beside.ts likeList), else the one its list styles give it (listedStyle).
+ * A style that does not give way (givesWay) stays, and the default is taken only by a `fresh` line.
  */
 export function newItemStyle(
   c: Context,
@@ -119,24 +175,22 @@ export function newItemStyle(
   kind: ListKind,
   form?: string,
   like: OwnList | null = null,
+  fresh = false,
 ): ItemStyle | null {
   const sheet = c.wdoc.sheet;
   const plain = sheet.defaultParagraph ?? "";
   const id = p.styleId ?? plain;
-  const listed = id !== plain && turnedFrom(c, t, kind) && ofLists(sheet, id);
-  if (id !== plain && !listed) return null;
+  if (!givesWay(sheet, id, { fresh, turned: turnedFrom(c, t, kind) })) return null;
   const own =
     (form === undefined ? undefined : itemsStyle(c, t, kind, form)) ??
     itemsStyle(c, t, kind) ??
     (like === null ? undefined : (like.style ?? plain));
-  const word = itemStyle(sheet, p);
-  if (own === id) return null;
-  if (own === undefined) {
-    if (listed && (styleNumbering(sheet, id)?.numId ?? null) === null) return null;
-    const style = findStyle(sheet, kind === "bullet" ? "List Bullet" : "List Number", "paragraph");
-    if (style.ok) return { id: style.style.id, shown: paragraphStyleName(sheet, style.style.id) };
-    return itemsStyle(c, t, null) === plain ? null : word;
-  }
-  if (own === plain) return null;
-  return own === word?.id ? word : { id: own, shown: paragraphStyleName(sheet, own) };
+  const word = listParagraph(sheet);
+  const style =
+    own === undefined
+      ? listedStyle(c, t, id, kind, fresh)
+      : own === word?.id
+        ? word
+        : { id: own, shown: paragraphStyleName(sheet, own) };
+  return style === null || style.id === id || (style.id === plain && !fresh) ? null : style;
 }

@@ -13,7 +13,9 @@ import {
   followsOn,
   headingTagged,
   kindOfLabel,
+  LIST_TAG,
   shownLabel,
+  tagKind,
   turns,
   typedForm,
   withoutTypedLabel,
@@ -33,21 +35,17 @@ const led = (l: BlockLine, cut: number, lead: string): BlockLine["text"] => {
     : [{ t: "text", text: lead, marks: [] }, ...l.text];
 };
 
-/** A list style's name as Word has them, List Bullet and List Number 2: the kind and the level it numbers. */
-const LIST_TAG = /^list (bullet|number)(?: ([2-5]))?$/iu;
-
 /** A line tagged with a list style the document lacks, as an item of that kind at that level; null for no such tag. */
 function tagged(l: BlockLine, styles: ReadonlySet<string>): BlockLine | null {
   const tag = tagOf(l.meta);
-  const m = tag === null ? null : LIST_TAG.exec(tag);
-  if (tag === null || m === null || styles.has(tag.toLowerCase())) return null;
+  const kind = tagKind(tag);
+  if (tag === null || kind === null || styles.has(tag.toLowerCase())) return null;
   if (l.marker?.m === "heading") return null;
-  const kind: ListKind = m[1]?.toLowerCase() === "number" ? "number" : "bullet";
   const typed = withoutTypedLabel(l.text);
   return {
     ...l,
     meta: l.meta.filter((x) => x !== tag),
-    marker: l.marker ?? { m: "item", level: Number(m[2] ?? 1) },
+    marker: l.marker ?? { m: "item", level: Number(LIST_TAG.exec(tag)?.[2] ?? 1) },
     label: null,
     text: typed?.kind === kind ? l.text : led(l, 0, kind === "number" ? "1. " : "• "),
   };

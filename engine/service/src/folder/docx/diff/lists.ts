@@ -6,6 +6,7 @@
 // whose base starts with a typed number keeps the one it is written with as words: the document numbers by hand there.
 import type { InlineToken } from "@agentic-office/contracts";
 import { typedNumbers } from "../../../core/styles/typed-numbers.ts";
+import { tagOf } from "./block.ts";
 import type { BlockLine } from "./line.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
 
@@ -21,6 +22,15 @@ const HEADING_TAG = /^Heading [1-9]$/u;
 /** Whether a line's [ ] names a heading style, whose typed number numbers its section by hand. */
 export const headingTagged = (line: { readonly meta: readonly string[] }): boolean =>
   line.meta.some((m) => HEADING_TAG.test(m));
+
+/** Word's own list styles, List Bullet and List Number 2: the kind each names, and the level it numbers. */
+export const LIST_TAG: RegExp = /^list (bullet|number)(?: ([2-5]))?$/iu;
+
+/** The kind of list a line's [ ] asks for by naming a List Bullet or List Number style; null for none. */
+export function tagKind(tag: string | null): ListKind | null {
+  const m = tag === null ? null : LIST_TAG.exec(tag);
+  return m === null ? null : m[1]?.toLowerCase() === "number" ? "number" : "bullet";
+}
 
 /** A list's kind as its computed label shows it, a lone "o" being Word's bullet one level in; null for no label. */
 export function kindOfLabel(label: string | null): ListKind | null {
@@ -246,8 +256,10 @@ export function readLists(seq: Seq, out: Sink): void {
     }
     // An item keeps its list's kind wherever its line goes; any other "- " line is bulleted.
     const own = shownLabel(e);
-    e.kind = kindOfLabel(own) ?? "bullet";
     const becomes = base === null || base.marker?.m !== "item";
+    const asked = becomes && e.from === undefined ? tagKind(tagOf(e.line.meta)) : null;
+    e.kind = asked ?? kindOfLabel(own) ?? "bullet";
+    if (asked === "bullet") e.bullet = true;
     const typed = typedOn(e);
     if (typed === null || (LETTER_DOT.test(typed.label) && !inRun(marks, k))) continue;
     e.line = { ...e.line, text: typed.text };

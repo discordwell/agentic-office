@@ -41,7 +41,7 @@ function fits(e: Entry | undefined, label: string | null): boolean {
  * An item of `level` in the line's run whose list it joins: none that leaves its list (`reform`), and for a line typed
  * with a number only one whose list is numbered in that form (fits).
  */
-function itemLike(
+export function itemLike(
   seq: readonly Entry[],
   index: number,
   level: number,

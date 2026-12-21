@@ -137,6 +137,9 @@ export function cutOf(op: DocOp): Cut {
   return start ? "start" : CUT_OF[op.op];
 }
 
+/** A new line's block, by the change that inserts it and its index there (pending.ts); no cell's paragraph. */
+const NEW_LINE = /^@\d+\.\d+$/u;
+
 /**
  * One batch alone for each of these: apply reads a revert as the batch's only operation. Reviews share batches of
  * MAX_OPS, which the core decides in one pass each, since a review alone in each batch is slow on a long document.
@@ -162,9 +165,14 @@ export function cutBatches(
   const batches: OpBatch[] = [];
   const placed: number[] = Array.from({ length: ops.length }, () => -1);
   const listed = new Set(ops.flatMap((op) => (op.op === "set_list" ? [op.anchor] : [])));
-  // A heading keeps its style in a list (core/ops/format.ts), so a numbered heading takes it before its number.
+  // A heading keeps its style in a list (core/ops/format.ts), so a numbered heading takes it before its number. So
+  // does a new item of the body its [tag]'s, whose own list the new one copies; but Normal, which a list's own style
+  // replaces.
   const styled = (op: DocOp): boolean =>
-    op.op === "set_style" && (!listed.has(op.anchor) || HEADING_TAG.test(op.style));
+    op.op === "set_style" &&
+    (!listed.has(op.anchor) ||
+      HEADING_TAG.test(op.style) ||
+      (NEW_LINE.test(op.anchor) && op.style !== "Normal"));
   const cutAt = (op: DocOp, i: number): Cut =>
     first.has(i)
       ? "decide"

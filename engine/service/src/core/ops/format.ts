@@ -222,13 +222,14 @@ function resolveList(
   const source = like.value.block.source;
   const kind = kindAt(c.wdoc.numbering, sheet, list.listId, list.level);
   const taken = source.k === "p" ? source.para.styleId : null;
-  const style = joinStyle(sheet, p, taken, turnedFrom(c, t, kind));
+  const fresh = op.fresh === true;
+  const style = joinStyle(sheet, p, taken, { fresh, turned: turnedFrom(c, t, kind) });
   return {
     ok: true,
     value: formatPlan(op, index, t, n, p, {
       paragraph: {
         num: { numId: list.listId, ilvl: level },
-        ...(style === null ? {} : { style: style.id }),
+        ...(style === null ? {} : { style: style.id, ...(fresh ? { clear: true } : {}) }),
         ...(closeItem(c, like.value) ? { contextual: true as const } : {}),
       },
       declared: {
@@ -301,7 +302,9 @@ function resolveNewList(
   // list of its own.
   const form = kind === "number" ? numberedForm(typed) : undefined;
   const like = outline === undefined ? likeList(c, kind, level, typed) : null;
-  const style = outline === undefined ? newItemStyle(c, t, p, kind, form, like) : itemStyle(sheet, p);
+  const fresh = op.fresh === true;
+  const style =
+    outline === undefined ? newItemStyle(c, t, p, kind, form, like, fresh) : itemStyle(sheet, p);
   const list = newList(
     numbering,
     listsShown(c),
@@ -310,7 +313,7 @@ function resolveNewList(
     typed,
     (typed === undefined ? null : listBeside(c, t, level)) ??
       like?.abstract ??
-      styleList(c, style?.id ?? null, kind, level),
+      styleList(c, style?.id ?? p.styleId, kind, level),
     outline,
   );
   const added = style?.define === undefined ? [] : [style.define];
@@ -319,7 +322,7 @@ function resolveNewList(
     value: formatPlan(op, index, t, n, p, {
       paragraph: {
         num: { numId: list.numId, ilvl: level },
-        ...(style === null ? {} : { style: style.id }),
+        ...(style === null ? {} : { style: style.id, ...(fresh ? { clear: true } : {}) }),
         ...(style?.listParagraph === true ? { contextual: true as const } : {}),
       },
       declared: {

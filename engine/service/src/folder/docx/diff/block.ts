@@ -27,7 +27,10 @@ import { spacingWord } from "./styles.ts";
 import { diffText, withTrail, type TextDiff } from "./text.ts";
 
 /** What set_list is told beside its anchor: a list to join, or a new list's kind and typed numbers, at a level. */
-export type ListFields = Pick<SetList, "like" | "kind" | "level" | "numbers" | "outline" | "form">;
+export type ListFields = Pick<
+  SetList,
+  "like" | "kind" | "level" | "numbers" | "outline" | "form" | "fresh"
+>;
 
 /** The words [META] holds that are facts the folder shows, not a style. */
 export const FACTS: ReadonlySet<string> = new Set(["all hidden", "other formatting"]);

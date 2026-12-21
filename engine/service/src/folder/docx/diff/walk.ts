@@ -18,6 +18,7 @@ import { markSpans } from "./marks.ts";
 import { blockText, type BlockLine } from "./line.ts";
 import { endsIn, isSectionLine, newBreak, sectionSetups, type LastSetup } from "./section-lines.ts";
 import { sectionPlan, type SectionPlan } from "./section-plan.ts";
+import { newItem, type ItemsIn } from "./new-item.ts";
 import { newProblems, refusedNew } from "./new-refusal.ts";
 import { noteOps } from "./new-notes.ts";
 import { problem, spacer, tableShape, type Refusal } from "./problems.ts";
@@ -43,6 +44,7 @@ class SeqWalk {
   private readonly view: BaseView;
   private readonly seq: Seq;
   private readonly sw: FolderSwitches;
+  private readonly items: ItemsIn;
   private readonly elsewhere: ReadonlySet<string>;
   private readonly copies: Makes;
   private readonly out: Collect;
@@ -60,11 +62,13 @@ class SeqWalk {
   constructor(
     view: BaseView,
     seq: Seq,
+    deleted: readonly BaseEntry[],
     sw: FolderSwitches,
     elsewhere: ReadonlySet<string>,
     out: Collect,
   ) {
     this.view = view;
+    this.items = { view, seq, deleted };
     this.seq = seq;
     this.sw = sw;
     // The body's fields a line may copy, as a copy stays in its part; one cut and typed elsewhere is a copy there. A
@@ -108,37 +112,6 @@ class SeqWalk {
       },
       ...(this.seq.entries[k]?.reform === true ? { reform: true } : {}),
     };
-  }
-
-  /**
-   * A new item line's list: NewBlock's `like` when it joins a list the document has; else the plain paragraph it
-   * copies and the set_list its new block takes once it exists, by "@" and its block's index (`slot`, by entry).
-   */
-  private newItem(
-    k: number,
-    level: number,
-    slot: ReadonlyMap<number, number>,
-  ): { readonly like: AnchorId | null; readonly set: ListFields | null } {
-    const p = listPlan(this.seq.entries, k, level, true);
-    if ("like" in p) return { like: p.like, set: null };
-    const plain = likeOf(this.seq.entries, k, { meta: [], marker: null, label: null, text: [] });
-    // A clause number typed under a numbered line joins its list; a level the list lacks numbers as it was typed.
-    const form = this.seq.entries[k]?.outline?.form;
-    const typed = form === undefined ? {} : { form };
-    if ("join" in p) return { like: plain, set: { like: p.join, level: level - 1, ...typed } };
-    if ("joinNew" in p) {
-      const heading = slot.get(p.joinNew);
-      const like = heading === undefined ? null : (`@${heading}` as AnchorId);
-      return { like: plain, set: like === null ? null : { like, level: level - 1, ...typed } };
-    }
-    if ("start" in p) return { like: plain, set: startFields(p, level) };
-    const starter = this.seq.entries[p.after]?.base?.anchor;
-    const j = slot.get(p.after);
-    const like = starter ?? (j === undefined ? undefined : (`@${j}` as AnchorId));
-    const kind = this.seq.entries[k]?.kind ?? "bullet";
-    return like === undefined
-      ? { like: plain, set: { kind, level: level - 1 } }
-      : { like: plain, set: { like, level: level - 1 } };
   }
 
   /** The end of the run of entries from `k` that `same` holds for. */
@@ -401,10 +374,12 @@ class SeqWalk {
     }
     const refused = newProblems(line, this.copies);
     const moved = this.keptFrom(k, line);
-    const own = moved ?? likeOf(this.seq.entries, k, line);
     const list =
-      own === null && line.marker?.m === "item" ? this.newItem(k, line.marker.level, slot) : null;
-    const style = own === null && list === null ? this.newStyle(k, line) : null;
+      moved === null && line.marker?.m === "item"
+        ? newItem(this.items, k, line, line.marker.level, slot)
+        : null;
+    const own = moved ?? (list === null ? likeOf(this.seq.entries, k, line) : null);
+    const style = list !== null ? list.style : own === null ? this.newStyle(k, line) : null;
     const plain = () =>
       likeOf(this.seq.entries, k, { meta: [], marker: null, label: null, text: [] });
     const like = list?.like ?? own ?? (style === null ? null : plain());
@@ -412,7 +387,7 @@ class SeqWalk {
     const outlined = this.seq.entries[k]?.outline;
     const heading =
       outlined !== undefined && line.marker?.m === "heading"
-        ? this.newItem(k, outlined.level, slot).set
+        ? newItem(this.items, k, line, outlined.level, slot).set
         : null;
     const set = list?.set ?? heading;
     // With nothing to copy, the block copies the list item it goes beside, in its list: a line with no - leaves it.
@@ -525,6 +500,6 @@ export function walkSeq(
   out: Collect,
 ): void {
   const taken = nestedLines(view, seq, deleted, out);
-  new SeqWalk(view, seq, sw, elsewhere, out).run();
+  new SeqWalk(view, seq, deleted, sw, elsewhere, out).run();
   deletions(view, seq, taken, out);
 }

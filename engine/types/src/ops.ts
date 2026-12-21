@@ -271,6 +271,11 @@ export interface SetList {
    * or that no paragraph shows, numbers in its form: the level above's text and ".%n", decimal from 1.
    */
   readonly form?: string;
+  /**
+   * With `like` or `kind`: the paragraph is a new line whose style and look are only those of the line it copied, so it
+   * takes the list's in their place.
+   */
+  readonly fresh?: boolean;
 }
 /** Run formatting on the span `expect` of the block (the whole block when absent), matched as replace_text matches. */
 /** The highlights Word names (ECMA-376 17.18.40, ST_HighlightColor). */
