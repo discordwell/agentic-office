@@ -13,6 +13,7 @@ import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { fillShows } from "./fill-shows.ts";
 import { goneLine, type Folders } from "./lines-now.ts";
+import { blocksOnce, readsText, type Blocks } from "./reads-columns.ts";
 import type { Sent } from "./send.ts";
 
 /** Lines written that the receipt names one by one; past this many it counts the rest. */
@@ -85,13 +86,11 @@ function writtenText(e: SheetEdit): string {
   }
 }
 
-type Fill = Extract<SheetEdit, { kind: "fill" }>;
-
 /**
- * Where a fill the save wrote is, as the file now numbers its lines: grown by the lines the save inserted inside it,
- * which take its formula; null where a delete took its first or last line.
+ * Where a fill or a cell the save wrote is, as the file now numbers its lines: a fill grown by the lines the save
+ * inserted inside it, which take its formula; null where a delete took its first or last line.
  */
-function fillNow(e: Fill, written: readonly SheetEdit[]): Area | null {
+function fillNow(e: { readonly sheet: string; readonly range: string }, written: readonly SheetEdit[]): Area | null {
   const moves = written.filter(
     (x) => (x.kind === "insert" || x.kind === "delete") && x.sheet === e.sheet,
   );
@@ -105,17 +104,22 @@ function fillNow(e: Fill, written: readonly SheetEdit[]): Area | null {
 }
 
 /**
- * A fill's place where the save's inserts or deletes moved it, ", on D3:D9 as the file now numbers it", and what its
- * cells show once worked out (fill-shows.ts); else "".
+ * A fill's place where the save's inserts or deletes moved it, ", on D3:D9 as the file now numbers it", the columns its
+ * formula reads (reads-columns.ts), and what its cells show once worked out (fill-shows.ts); a formula a cell line
+ * wrote, the columns it reads; else "".
  */
-function fillPlace(e: SheetEdit, written: readonly SheetEdit[], after: WorkbookModel): string {
+function fillPlace(e: SheetEdit, written: readonly SheetEdit[], after: WorkbookModel, blocks: Blocks): string {
+  if (e.kind === "set" && typeof e.value === "string" && e.value.startsWith("=")) {
+    const now = e.under === undefined ? fillNow({ sheet: e.sheet, range: e.at }, written) : null;
+    return now === null ? "" : readsText(after, blocks, e.sheet, now.top, now.left);
+  }
   if (e.kind !== "fill") return "";
   const now = fillNow(e, written);
   if (now === null) return "";
   const at = formatA1(now, null);
   const p = parseA1(e.range);
   const moved = p.ok && at === formatA1(p.range, null) ? "" : `, on ${at} as the file now numbers it`;
-  return moved + fillShows(after, e.sheet, now);
+  return moved + readsText(after, blocks, e.sheet, now.top, now.left) + fillShows(after, e.sheet, now);
 }
 
 const lines = (n: number, axis: "rows" | "cols"): string =>
@@ -132,9 +136,10 @@ export function writtenLines(
   named: (sheet: string) => string,
 ): string[] {
   const byLine = new Map<string, string[]>();
+  const blocks = blocksOnce(after);
   for (const e of edits) {
     const key = where(e.from);
-    const place = lookPlace(e, edits) + fillPlace(e, edits, after) + onSheet(e, many, named);
+    const place = lookPlace(e, edits) + fillPlace(e, edits, after, blocks) + onSheet(e, many, named);
     byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e) + place]);
   }
   // A line two edits wrote, a new sheet and its view, says its words once.

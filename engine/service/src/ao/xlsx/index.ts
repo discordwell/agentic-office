@@ -2,7 +2,7 @@
 // Node.
 export { appeared } from "./appeared.ts";
 export { batchesOf } from "./batches.ts";
-export { blockOf } from "./blocks.ts";
+export { blockOf, blocksOf, type Block } from "./blocks.ts";
 export { bookText, namesText, sheetLineOf, usedOf, type SheetLine } from "./book.ts";
 export { CELLS, chunks, item, readsSheet, withLooks, type Call, type Item } from "./calls.ts";
 export { mapped, placed, valuesChanged } from "./changed.ts";
