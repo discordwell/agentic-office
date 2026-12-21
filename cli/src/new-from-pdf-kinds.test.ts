@@ -176,10 +176,12 @@ describe("a PDF whose few words sit at the foot of its page, in a font it gives 
     const out = await runAo(["new", docx, "--from", pdf], { PATH: "" });
     expect(out.exit).toBe(0);
     expect(out.text.split("\n").slice(0, 2)).toEqual([
-      "Lone line.docx: made from Lone line.pdf (1 page): no headings, 1 paragraph, no lists.",
-      "Its page set-up is the PDF's: Letter portrait, margins 72 pt top, 0 pt right, 0 pt bottom, 0 pt left; body text 12 pt.",
+      "Lone line.docx: made from Lone line.pdf (1 page): no headings, 2 paragraphs, no lists.",
+      "Its page set-up is the PDF's: Letter portrait, margins 74 pt top, 0 pt right, 0 pt bottom, 0 pt left; body text 12 pt.",
     ]);
-    expect(bodyLines(docx)[0]).toMatch(/^\{[0-9a-z]{6}\} Hello, encrypted world$/u);
+    // The page's one form field holds a name, above the line.
+    expect(bodyLines(docx)[0]).toMatch(/^\{[0-9a-z]{6}\} Ada Lovelace$/u);
+    expect(bodyLines(docx)[1]).toMatch(/^\{[0-9a-z]{6}\} Hello, encrypted world$/u);
     expect(readFileSync(`${docx}.ao/styles.md`, "utf8")).toMatch(/^no marker +Normal · Calibri 12 · /mu);
   }, MS);
 });
