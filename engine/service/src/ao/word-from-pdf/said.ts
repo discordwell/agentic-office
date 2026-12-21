@@ -77,6 +77,22 @@ function besideSaid(notes: readonly number[], attachments: readonly string[]): s
   return parts.length === 0 ? [] : [`Not in the Word file: ${listed(parts)}.`];
 }
 
+/** A sentence about some pages, in its words for one page or for more; none where there are no pages. */
+const aboutPages = (pages: readonly number[], one: string, many: string): string[] =>
+  pages.length === 0 ? [] : [`${pagesFirst(pages)} ${pages.length === 1 ? one : many}`];
+
+/** The running heads and feet and the page numbers left out of the body. */
+function runningSaid(not: NotCarried): string[] {
+  if (not.running.length === 0 && not.numbered.length === 0) return [];
+  const heads = not.running.map((r) => `"${r}"`).join(", ");
+  const form = not.numberedAs === null ? "" : `"${not.numberedAs}", `;
+  const numbers = not.numbered.length > 0 ? `page numbers (${form}${pagesWords(not.numbered)})` : "";
+  const what = [heads === "" ? "" : `running heads and feet ${heads}`, numbers].filter((w) => w !== "");
+  return [
+    `Left out of the body: ${what.join(", and ")}; the Word file has no header or footer for them (header-footer.md makes one).`,
+  ];
+}
+
 /** The receipt's lines. */
 export function saidOf(
   names: { readonly file: string; readonly source: string; readonly pages: number },
@@ -87,49 +103,34 @@ export function saidOf(
 ): string[] {
   const count = (k: WordBlock["k"]): number => blocks.filter((b) => b.k === k).length;
   const title = count("title") > 0 ? "a title, " : "";
-  const out = [
+  const ocr = "reading them needs OCR, which ao does not do.";
+  return [
     `${names.file}: made from ${names.source} (${plural(names.pages, "page")}): ${title}${plural(count("heading"), "heading")}, ${plural(count("paragraph"), "paragraph")}, ${plural(listCount(blocks), "list")}.`,
     `Its page set-up is the PDF's: ${setupSaid(sections)}${body === null ? "" : `; body text ${body}`}.`,
+    ...aboutPages(
+      not.scans,
+      `is a picture of a page (a scan): none of its words are in the Word file, and the page is not in it as a picture either; ${ocr}`,
+      `are pictures of pages (scans): none of their words are in the Word file, and the pages are not in it as pictures either; ${ocr}`,
+    ),
+    ...aboutPages(not.blank, "is blank: the Word file has no page for it.", "are blank: the Word file has no pages for them."),
+    ...aboutPages(
+      not.layered,
+      "is a scan with a text layer under it: the Word file has the layer's words as the PDF holds them, which ao did not read from the picture and cannot check; the scan itself is not in it.",
+      "are scans with a text layer under them: the Word file has the layers' words as the PDF holds them, which ao did not read from the pictures and cannot check; the scans themselves are not in it.",
+    ),
+    ...not.tables.map(
+      (t) =>
+        `The table on page ${t.page} (${plural(t.rows, "row")}) is written as paragraphs, a row a paragraph, its cells apart by tabs: rebuild it as a table in body.md.`,
+    ),
+    ...aboutPages(
+      not.columns,
+      "is set in columns: read down each column and laid as one.",
+      "are set in columns: read down each column and laid as one.",
+    ),
+    ...runningSaid(not),
+    ...unseenSaid(not.unseen),
+    ...besideSaid(not.notes, not.attachments),
+    ...(not.pictures.length === 0 ? [] : [`The pictures on ${pagesWords(not.pictures)} are not in the Word file.`]),
+    ...not.fonts.map(fontSaid),
   ];
-  if (not.scans.length > 0) {
-    const [are, scans, their, pages, pictures] =
-      not.scans.length === 1
-        ? ["is a picture of a page", "a scan", "its", "page is", "a picture"]
-        : ["are pictures of pages", "scans", "their", "pages are", "pictures"];
-    out.push(
-      `${pagesFirst(not.scans)} ${are} (${scans}): none of ${their} words are in the Word file, and the ${pages} not in it as ${pictures} either; reading them needs OCR, which ao does not do.`,
-    );
-  }
-  if (not.blank.length > 0)
-    out.push(
-      `${pagesFirst(not.blank)} ${not.blank.length === 1 ? "is blank: the Word file has no page for it" : "are blank: the Word file has no pages for them"}.`,
-    );
-  if (not.layered.length > 0)
-    out.push(
-      not.layered.length === 1
-        ? `${pagesFirst(not.layered)} is a scan with a text layer under it: the Word file has the layer's words as the PDF holds them, which ao did not read from the picture and cannot check; the scan itself is not in it.`
-        : `${pagesFirst(not.layered)} are scans with a text layer under them: the Word file has the layers' words as the PDF holds them, which ao did not read from the pictures and cannot check; the scans themselves are not in it.`,
-    );
-  for (const t of not.tables)
-    out.push(
-      `The table on page ${t.page} (${plural(t.rows, "row")}) is written as paragraphs, a row a paragraph, its cells apart by tabs: rebuild it as a table in body.md.`,
-    );
-  if (not.columns.length > 0)
-    out.push(
-      `${pagesFirst(not.columns)} ${not.columns.length === 1 ? "is" : "are"} set in columns: read down each column and laid as one.`,
-    );
-  if (not.running.length > 0 || not.numbered.length > 0) {
-    const heads = not.running.map((r) => `"${r}"`).join(", ");
-    const form = not.numberedAs === null ? "" : `"${not.numberedAs}", `;
-    const numbers = not.numbered.length > 0 ? `page numbers (${form}${pagesWords(not.numbered)})` : "";
-    const what = [heads === "" ? "" : `running heads and feet ${heads}`, numbers].filter((w) => w !== "");
-    out.push(
-      `Left out of the body: ${what.join(", and ")}; the Word file has no header or footer for them (header-footer.md makes one).`,
-    );
-  }
-  out.push(...unseenSaid(not.unseen), ...besideSaid(not.notes, not.attachments));
-  if (not.pictures.length > 0)
-    out.push(`The pictures on ${pagesWords(not.pictures)} are not in the Word file.`);
-  out.push(...not.fonts.map(fontSaid));
-  return out;
 }
