@@ -10,9 +10,12 @@ import { displaySize } from "../../core/pdf/read/pages.ts";
 import { cellsOf, columnEdge, linesApart, stopsOf, turned, type Cell } from "./breaks.ts";
 import { goneOn, gridOf, type Grid } from "./grid.ts";
 import type { Unit } from "./read.ts";
-import { headingSpace, ownBefore, spacingOf } from "./spacing.ts";
+import { aboveTable, belowTable, headingSpace, ownBefore, spacingOf } from "./spacing.ts";
 import { faceReader, joined, mainFace, plainText, unitTokens } from "./text.ts";
 import type { Face, HeadingLevel, WordBlock } from "./types.ts";
+
+/** The blocks that take a space after of their own above a table. */
+const SPACED: ReadonlySet<WordBlock["k"]> = new Set(["title", "subtitle", "heading", "paragraph"]);
 
 export interface Shaped {
   readonly blocks: readonly WordBlock[];
@@ -175,6 +178,18 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   const levels = headingLevels(units, model, face);
   const items = itemLevels(units);
   const spacing = spacingOf(units, body);
+  const space = headingSpace(units, levels, spacing);
+  /** A line of body text, in points, as a table's words stand in its rows. */
+  const words = (spacing.pitch ?? 1.2) * (body?.size ?? 10);
+  /** The space the block has after it anyway: body text's, a heading's style's; null where no gap gave one. */
+  const usualAfter = (b: WordBlock): number | null =>
+    b.k === "paragraph"
+      ? b.tight === true
+        ? 0
+        : spacing.after
+      : b.k === "heading"
+        ? (space.get(b.level)?.after ?? null)
+        : null;
   const blocks: WordBlock[] = [];
   const headings = new Map<HeadingLevel, Face>();
   let title: Face | null = null;
@@ -212,7 +227,15 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
       grid = whole ?? read;
       if (grid !== null) {
         if (whole !== null && last?.k === "table") blocks[blocks.length - 1] = { ...last, ...grid.look };
-        else blocks.push({ k: "table", page: u.page, ...grid.look });
+        else {
+          // A table has no space before of its own: the room the PDF leaves above it is the block's above.
+          const above =
+            last !== undefined && SPACED.has(last.k) && prior?.page === u.page
+              ? aboveTable(u, spacing, grid.look.height, words, usualAfter(last))
+              : null;
+          if (last !== undefined && above !== null) blocks[blocks.length - 1] = { ...last, after: above };
+          blocks.push({ k: "table", page: u.page, ...grid.look });
+        }
         return;
       }
       const rows = rowsOf(u.lines);
@@ -242,13 +265,15 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     const last = blocks.at(-1);
     const before = units[k - 1];
     const cut = last?.k === "paragraph" && before !== undefined && turned(before, u);
-    const space = ownBefore(u, before, spacing);
+    const under = before?.k === "table" && last?.k === "table" && grid !== null;
+    const room = under
+      ? belowTable(u, spacing, grid?.look.height ?? null, words)
+      : ownBefore(u, before, spacing);
     if (head !== undefined && cut && goesOn(last, head))
       blocks[blocks.length - 1] = { ...head, page: last.page, text: joined(last.text, head.text) };
-    else if (head !== undefined) blocks.push(space === null ? head : { ...head, before: space });
+    else if (head !== undefined) blocks.push(room === null ? head : { ...head, before: room });
     blocks.push(...rest);
   }
   const { pitch, after } = spacing;
-  const space = headingSpace(units, levels, spacing);
   return { blocks, body, title, subtitle, headings, pitch, after, space, tables };
 }

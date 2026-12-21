@@ -71,11 +71,13 @@ function lineOf(b: Exclude<WordBlock, { k: "table" }>, left: number): string {
     return escaped(`${look([...tabs(b.stops, left), ...page])}${cells}`);
   }
   const text = renderMarked(b.text, []);
+  const after = b.after === undefined ? [] : [`${b.after} pt after`];
   if (b.k === "title" || b.k === "subtitle")
-    return escaped(`${look([b.k === "title" ? "Title" : "Subtitle", ...page])}${text}`);
-  if (b.k === "heading") return escaped(`${look([`Heading ${b.level}`, ...page])}${text}`);
+    return escaped(`${look([b.k === "title" ? "Title" : "Subtitle", ...after, ...page])}${text}`);
+  if (b.k === "heading") return escaped(`${look([`Heading ${b.level}`, ...after, ...page])}${text}`);
   if (b.k === "paragraph") {
-    const space = [...(b.before === undefined ? [] : [`${b.before} pt before`]), ...(b.tight ? ["0 pt after"] : [])];
+    const tight = b.tight && b.after === undefined ? ["0 pt after"] : [];
+    const space = [...(b.before === undefined ? [] : [`${b.before} pt before`]), ...after, ...tight];
     return escaped(`${look([...space, ...page])}${text}`);
   }
   return `${look(page)}${"  ".repeat(b.level - 1)}${escaped(`- ${labelOf(b)} ${text}`)}`;

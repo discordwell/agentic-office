@@ -59,6 +59,8 @@ export type WordBlock = (
 ) & {
   /** It starts a page, as in the PDF, where the page before ends well short of its foot. */
   readonly newPage?: boolean;
+  /** A title's, heading's or paragraph's own space after, in points, where a table follows it: a table has none before. */
+  readonly after?: number;
 };
 
 /** How a cell's lines stand in their column. */

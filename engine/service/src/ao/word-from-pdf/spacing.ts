@@ -25,6 +25,8 @@ export interface Spacing {
   readonly after: number | null;
   /** The space above each unit beyond its line's step, where the unit before it is on its page. */
   readonly gaps: ReadonlyMap<Unit, number>;
+  /** How far each unit's first baseline stands under the last of the unit before it on its page. */
+  readonly drops: ReadonlyMap<Unit, number>;
 }
 
 export function spacingOf(units: readonly Unit[], body: Face | null): Spacing {
@@ -33,13 +35,16 @@ export function spacingOf(units: readonly Unit[], body: Face | null): Spacing {
   const step = median(steps.filter((s) => s > 0 && s < 3 * size));
   const ratio = step === null ? 1.2 : step / size;
   const gaps = new Map<Unit, number>();
+  const drops = new Map<Unit, number>();
   units.forEach((u, k) => {
     const before = units[k - 1];
     const last = before?.lines.at(-1);
     const first = u.lines[0];
     if (before === undefined || before.page !== u.page || last === undefined || first === undefined) return;
     const own = median(stepsOf(u.lines)) ?? ratio * sizeOf(u);
-    if (first.base > last.base) gaps.set(u, first.base - last.base - own);
+    if (first.base <= last.base) return;
+    drops.set(u, first.base - last.base);
+    gaps.set(u, first.base - last.base - own);
   });
   const between = units.flatMap((u, k) => {
     const gap = gaps.get(u);
@@ -60,6 +65,7 @@ export function spacingOf(units: readonly Unit[], body: Face | null): Spacing {
     pitch: step === null || body === null ? null : Math.round(ratio * 100) / 100,
     after: after === null ? null : Math.round(after * 2) / 2,
     gaps,
+    drops,
   };
 }
 
@@ -103,4 +109,40 @@ export function ownBefore(u: Unit, prev: Unit | undefined, s: Spacing): number |
   const gap = s.gaps.get(u);
   if (gap === undefined || prev?.k !== "text" || s.after === null) return null;
   return gap - s.after >= 4 ? points(gap) : null;
+}
+
+/** A space this much off the one a block would have anyway is written as the block's own. */
+const OWN = 3;
+
+/**
+ * The room between a table's edge and the words beyond it, in points: how far apart their baselines stand less a line's
+ * step, and less the half of its spare height a row higher than its line stands past its words. `height`: the table's
+ * rows of one line, null where unread; `words`: a line of the table's words.
+ */
+const fromEdge = (drop: number, step: number, height: number | null, words: number): number =>
+  points(drop - step - Math.max(0, ((height ?? words) - words) / 2));
+
+/**
+ * The space after the block above a table, where the PDF's differs from `usual`, the space that block has anyway
+ * (null: unknown).
+ */
+export function aboveTable(
+  table: Unit,
+  s: Spacing,
+  height: number | null,
+  words: number,
+  usual: number | null,
+): number | null {
+  const drop = s.drops.get(table);
+  if (drop === undefined) return null;
+  const space = fromEdge(drop, words, height, words);
+  return usual !== null && Math.abs(space - usual) < OWN ? null : space;
+}
+
+/** A paragraph's own space before under a table, which gives it none: null under 3 pt, as one line sits under another. */
+export function belowTable(u: Unit, s: Spacing, height: number | null, words: number): number | null {
+  const drop = s.drops.get(u);
+  if (drop === undefined) return null;
+  const space = fromEdge(drop, (s.pitch ?? 1.2) * sizeOf(u), height, words);
+  return space < OWN ? null : space;
 }
