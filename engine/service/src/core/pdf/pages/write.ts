@@ -67,9 +67,7 @@ function build(
       .filter((s) => s.key === part.key)
       .flatMap((s) => annotsOf(doc, s.node).flatMap((a) => refOf(a) ?? [])),
   );
-  const widgets = new Set(
-    [...onPages].filter((w) => inTree(tree, w) && !tree.signedWidgets.has(w)),
-  );
+  const widgets = new Set([...onPages].filter((w) => inTree(tree, w)));
   const kept = keptFields(doc, tree, widgets, ctx.taken);
   const root = rootRef(doc);
   const pagesRoot = dictOf(catalogOf(doc))?.get("Pages") ?? null;

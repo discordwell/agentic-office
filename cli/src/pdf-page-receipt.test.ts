@@ -1,7 +1,7 @@
 // A page save's receipt says what went with the pages and names each thing that did not: a bookmark or a link to a
 // page taken out; an attached file's signature, scripts and attached files; the tags, where the file's structure
 // cannot hold the pages; a field renamed because another file's field has its name.
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -97,4 +97,6 @@ it("says the fields that came with their values and the one renamed, and names t
   expect(fields).toContain(": Teasel value");
   expect(fields).toContain(": Varrow value");
   expect(folderLines(f, "README.md").join("\n")).toContain("not tagged");
+  // The field the signature stood in is not in the file either, nor its box.
+  expect(readFileSync(f, "latin1")).not.toMatch(/\(Sealer\)|\/FT \/Sig/u);
 });

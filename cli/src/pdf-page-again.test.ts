@@ -57,3 +57,13 @@ it("brings in every page of two spans that overlap", async () => {
   expect([said.exit, said.text.split("\n")[0]]).toEqual([0, "chantry.pdf: 6 pages."]);
   expect(said.text).toContain('pages 3-4 are pages 1-2 of "teazle.pdf" and pages 5-6 are pages 2-3 of "teazle.pdf"');
 });
+
+it("takes the file's own page line once, by its line, and says which line brings a second copy of the page", async () => {
+  const twice = await saved(([one = "", two = ""]) => [one, two, one]);
+  expect(twice.exit).toBe(1);
+  expect(twice.text).toContain("page-order.md line 3 page 1: line 1 lists page 1 too: a page's own line goes in once");
+  expect(twice.text).toContain("a second copy of it is a line `page 1 of` with this file's name in quotes");
+  const copied = await saved((own) => [...own, 'page 1 of "chantry.pdf"']);
+  expect([copied.exit, copied.text.split("\n")[0]]).toEqual([0, "chantry.pdf: 3 pages."]);
+  expect(pageMd(copied.file, 3)).toContain("Chantry chapter one");
+});

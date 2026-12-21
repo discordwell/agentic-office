@@ -1,8 +1,8 @@
 // A PDF an owner password locks, which opens without one: a page save keeps its encryption and what it asks of a
 // reader, the pages brought in stored under its key too; where its permissions forbid page changes, the save says
-// that, never that the file is signed.
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+// that, never that the file is signed. A new file, which could keep neither, is not made from one.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { besides, folderLines, pageMd, removeFolders, textPdf } from "./testing/page-files.ts";
@@ -49,4 +49,13 @@ it("says that the file's own permissions forbid a page change, not that it is si
   );
   expect(said.text).not.toMatch(/signed|ao new/u);
   expect(readFileSync(f).equals(before)).toBe(true);
+});
+
+it("makes no new file from a locked one, as the copy would hold its pages without the lock", async () => {
+  const f = besides({ "ragstone.pdf": ragstone, "lychgate.pdf": lychgate("aes-pages") });
+  const [a = "", b = ""] = Object.values(f);
+  const made = join(dirname(a), "both.pdf");
+  const said = await runAo(["new", made, "--from", a, b], {});
+  expect([said.exit, existsSync(made)]).toEqual([2, false]);
+  expect(said.text).toContain("lychgate.pdf is encrypted");
 });
