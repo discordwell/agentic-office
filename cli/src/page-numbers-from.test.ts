@@ -1,6 +1,7 @@
 // A section that restarts its page numbers (the number its first page shows, w:pgNumType w:start, ECMA-376 17.6.12)
-// says so on its line, "page numbers from N", and a save takes the word: written in its section properties,
-// recorded as a change of them where the save tracks, taken off where the word is.
+// says so on its line, "page numbers from N", and a save takes the word: written in its section properties, taken off
+// where the word is. A tracked save writes it directly and says so: Word lists no change for a w:sectPrChange whose
+// earlier properties differ in w:pgNumType alone, and rejecting all changes leaves the numbering as written.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -52,17 +53,18 @@ it("page numbers from 1 on the last section's line restarts its numbers at 1", a
   expect(lineOf(file, "⟦end of the document⟧")).toContain("· page numbers from 1]");
 });
 
-it("a tracked save records the restart as a change of the section's properties", async () => {
+it("a tracked save writes the restart directly and says so, as Word shows and rejects no change of page numbering", async () => {
   const file = plover("");
   expect((await runAo(["open", file], {})).exit).toBe(0);
   editBody(file, numbered);
   const saved = await runAo(["save", file, "--track"], {});
   expect(saved.exit, saved.text).toBe(0);
-  const rest = sections(file)[1] ?? "";
-  const change = /<w:sectPrChange [^>]*>[\s\S]*<\/w:sectPrChange>/u.exec(rest)?.[0] ?? "";
-  expect(change).toContain("<w:pgSz ");
-  expect(change).not.toContain("pgNumType");
-  expect(rest.replace(change, "")).toContain('<w:pgNumType w:start="1"/>');
+  expect(sections(file)[1]).toContain('<w:pgNumType w:start="1"/>');
+  expect(mainXml(file)).not.toContain("sectPrChange");
+  expect(saved.text).not.toContain("format change");
+  expect(saved.text).toContain(
+    'Word cannot show or reject a change of page numbering, so it was written directly, not tracked: to take it back, take "page numbers from 1" off the section\'s line',
+  );
 });
 
 it("taking the word off lets the numbers go on, the numbers' format kept", async () => {
