@@ -3,7 +3,7 @@
 // twice the layout before). The lines of the calls not sent are not written: they stay in the folder as the agent
 // wrote them, and the receipt says a save again writes them.
 import { batchesOf, type Call, type Problem } from "@agentic-office/service/ao/xlsx";
-import type { DraftRev, FileId } from "@agentic-office/types";
+import type { DraftRev, FileId, SheetKey } from "@agentic-office/types";
 import type { Limit } from "../limit.ts";
 import type { SheetTurn } from "./engine.ts";
 import type { Sent } from "./send.ts";
@@ -36,6 +36,12 @@ function paceOf(limit: Limit, layoutMs: number): Pace {
   };
 }
 
+/** A call's items with the ops its sheet's key makes. */
+export const withKey = (call: Call, key: SheetKey): Call => ({
+  ...call,
+  items: call.items.map((i) => (i.keyed === undefined ? i : { ...i, op: i.keyed(key) })),
+});
+
 /**
  * A call's ops made by its sheet's key as the batches before leave the book, the sheets the save adds made; its lines
  * refused when the book holds no sheet of its name, as when the save could not add it.
@@ -55,8 +61,7 @@ async function keyed(
     refused.push(...call.items.map((i) => ({ edit: i.edit, reason })));
     return [];
   }
-  const items = call.items.map((i) => (i.keyed === undefined ? i : { ...i, op: i.keyed(key) }));
-  return [{ ...call, items }];
+  return [withKey(call, key)];
 }
 
 export async function sendWithin(

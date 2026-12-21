@@ -73,7 +73,7 @@ const chartRank = (i: Item): number => {
  * A sheet's moved, grown, removed and new rules as format ops in one batch at the folder's draft, each made by the
  * sheet's key once the sheets the save adds are made: a new sheet's list goes on it too.
  */
-function ruleCalls(sheet: string, edits: readonly SheetEdit[]): Call[] {
+export function ruleCalls(sheet: string, edits: readonly SheetEdit[]): Call[] {
   const items = edits.flatMap((e): Item[] => {
     if (e.kind !== "rule") return [];
     const keyed = (key: SheetKey): SheetOp => {
@@ -165,7 +165,7 @@ export function callsOf(model: WorkbookModel, edits: readonly SheetEdit[]): Call
         ];
   // Rules move first: a fill below a rule grows it, and the rule's line then names areas the file no longer holds.
   const perSheet = sheets.flatMap((sheet) => [
-    ...ruleCalls(sheet, of(sheet, "rule")),
+    ...ruleCalls(sheet, of(sheet, "rule").filter((e) => !goesLate(e))),
     ...chunks(
       "sheet.set",
       sheet,

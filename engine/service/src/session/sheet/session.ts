@@ -31,6 +31,7 @@ import type {
 } from "@agentic-office/types";
 import { renderFind } from "@agentic-office/contracts/sheet-view";
 import { findCells, projectWorkbook, type ReadContext } from "../../core/regions/index.ts";
+import type { SheetModel } from "../../core/sml/index.ts";
 import { claimFix } from "./fix.ts";
 import { SHEET_LOOK } from "./render.ts";
 import { renderOf } from "../render.ts";
@@ -81,6 +82,8 @@ export interface SheetSession {
    * turn added since by its name now; null when it names none. A batch in the core's terms names its sheet by key.
    */
   sheetKey(doc: FileId, name: string, base: DraftRev): Promise<SheetKey | null>;
+  /** The sheet of a key as the turn's writes so far leave it, where a line sent after them finds what it moves. */
+  sheetNow(doc: FileId, sheet: SheetKey): Promise<SheetModel | null>;
   /**
    * A batch already in the core's terms, at draft `batch.base`: the same one write path, as a replay sends it. `op`:
    * the op of the batch a refusal is about, when the core named one.
@@ -232,6 +235,10 @@ export function sheetDoors(
         const key = d === undefined ? null : sheetNamed(d, name, base);
         return typeof key === "number" ? key : null;
       }),
+    sheetNow: (doc, sheet) =>
+      k.serial((s) =>
+        Promise.resolve(s.docs.get(doc)?.state.model.sheets.find((x) => x.key === sheet) ?? null),
+      ),
     apply: (doc, batch, call) =>
       k.apply(
         doc,

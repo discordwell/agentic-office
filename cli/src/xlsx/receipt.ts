@@ -1,6 +1,7 @@
 // A workbook save's receipt: each line written, in the folder's words; each line not written with its whole
 // reason; each look line whose cells do not hold its look in the saved file (looks-held.ts); every cell that now
-// shows an error, and each that showed nothing and now shows a value in a gap a fill wrote (appeared.ts); each row
+// shows an error, and each that showed nothing and now shows a value in a gap a fill wrote (appeared.ts), or that
+// shows one past the last row with data (nothing-read.ts); each row
 // it wrote that leaves empty a cell the rest of its table fills (unfilled.ts); each date it wrote that the workbook
 // gave nowhere (dates-said.ts); what an insert or a delete moved; text and numbers that print cut off now and did
 // not before; how its sheets print (pages-said.ts); and what else the save did, each under its own heading. Short
@@ -16,6 +17,7 @@ import {
   faintLines,
   lookedCells,
   looksNotHeld,
+  nothingRead,
   nowNamed,
   offListLines,
   unfilledLines,
@@ -269,6 +271,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ),
     ...(errors.length === 0 ? [] : [`Cells that now show an error: ${errors.join("; ")}.`]),
     ...(shows === "" ? [] : [`Cells that showed nothing and now show a value: ${shows}.`]),
+    ...section("Formulas past the last row with data:", nothingRead(x.after, written, named)),
     ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
     ...section(UNSOURCED, unsourcedLines(written, x.before, x.after)),
     ...section(

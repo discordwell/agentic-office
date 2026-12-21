@@ -7,6 +7,7 @@ import {
   bookEdits,
   chartsEdits,
   lateLooks,
+  lateRules,
   looksEdits,
   plusFormulas,
   roundedOf,
@@ -169,7 +170,10 @@ export function collectEdits(
     });
   const kept = ready.filter((e) => e.kind === "tab" || !orphans.has(e.sheet));
   return {
-    edits: lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model),
+    edits: lateRules(
+      lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model),
+      layout.model,
+    ),
     problems,
     notes,
   };

@@ -122,7 +122,7 @@ function pastRows(
 }
 
 /** Whether a cell or fill edit writes a cell of rows `from` to the area's last, in its columns. */
-function writes(edits: readonly SheetEdit[], from: number, r: Area): boolean {
+export function writes(edits: readonly SheetEdit[], from: number, r: Area): boolean {
   return edits.some((x) => {
     const p = x.kind === "set" ? parseA1(x.at) : x.kind === "fill" ? parseA1(x.range) : null;
     if (p?.ok !== true) return false;
@@ -211,7 +211,7 @@ function linesNow(
  * A range as the save's moves leave it, each axis read as `read` says: by default as the folder laid it out, grown by
  * the lines inserted inside it; null: gone. Whole columns keep every row, and whole rows every column.
  */
-function grown(r: Area, moves: readonly SheetEdit[], read = LAID): Area | null {
+export function grown(r: Area, moves: readonly SheetEdit[], read: Readings = LAID): Area | null {
   const whole = wholeAxis(r);
   const [top, bottom] =
     whole === "cols" ? [r.top, r.bottom] : linesNow(r.top, r.bottom, "rows", read.rows, moves);

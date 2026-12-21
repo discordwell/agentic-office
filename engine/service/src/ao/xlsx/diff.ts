@@ -86,7 +86,12 @@ function onCell(c: Ctx, p: Extract<Parsed, { kind: "cell" }>): void {
 
 function onRange(c: Ctx, p: Extract<Parsed, { kind: "range" }>): void {
   const past = pastInserts(c, p);
-  if (past !== null) return readAsNew(c, p, past, onRange);
+  if (past === null) onLaidRange(c, p);
+  else readAsNew(c, p, past, onLaidRange);
+}
+
+/** A range line whose rows are those the folder shows. */
+function onLaidRange(c: Ctx, p: Extract<Parsed, { kind: "range" }>): void {
   const e = c.base.entries.get(p.key) as Of<"range"> | undefined;
   const before = e?.kind === "range" ? e.formula : "";
   if (e?.kind === "range" && same(before, p.text)) return;

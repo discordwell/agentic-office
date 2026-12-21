@@ -1,8 +1,8 @@
 // A save's writes after its inserts: the formulas it wrote that name the lines it inserted, written again as written,
-// the cells and notes of the new lines, written where the inserts made them, and the looks over the lines they add,
-// as one more core batch (whole.ts).
+// the cells and notes of the new lines, written where the inserts made them, and the looks and rules over the lines they
+// add, as one more core batch (whole.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { WorkbookModel } from "@agentic-office/service/core/sml";
+import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
   CELLS,
   chunks,
@@ -12,16 +12,18 @@ import {
   newLine,
   newLineFormula,
   placed,
+  ruleFrom,
   writtenAgain,
   type Call,
   type Item,
   type NewCell,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
-import { columnLetters, formatA1, parseA1, type FileId } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1, type FileId, type SheetKey } from "@agentic-office/types";
 import type { SheetTurn } from "./engine.ts";
-import type { Sent } from "./send.ts";
+import { ruleCalls, type Sent } from "./send.ts";
 import { ALWAYS, sendWhole } from "./whole.ts";
+import { withKey } from "./within.ts";
 
 type New = Extract<SheetEdit, { kind: "set" | "note" }>;
 
@@ -150,27 +152,40 @@ function newLines(
 }
 
 /**
- * The looks over lines the inserts add, by their ranges as the inserts leave each sheet. One on a sheet whose insert
- * was refused is refused for the same reason, as its range names lines the sheet does not have.
+ * The looks and rules over lines the inserts add, by their ranges as the inserts leave each sheet. One on a sheet whose
+ * insert was refused is refused for the same reason, as its range names lines the sheet does not have.
  */
-function lateLooks(
+async function lateOnes(
   model: WorkbookModel,
   edits: readonly SheetEdit[],
   sent: Sent,
-): Pick<Sent, "refused"> & { calls: Call[] } {
-  const inserts = sent.applied.flatMap((a) => a.edits).filter((x) => x.kind === "insert");
+  now: (sheet: SheetKey) => Promise<SheetModel | null>,
+): Promise<Pick<Sent, "refused" | "same"> & { calls: Call[] }> {
+  const moves = sent.applied.flatMap((a) => a.edits).filter((x) => x.kind === "insert" || x.kind === "delete");
   const refused: Sent["refused"][number][] = [];
-  const looks = new Map<string, SheetEdit[]>();
+  const late = new Map<string, SheetEdit[]>();
   for (const e of edits) {
-    if (e.kind !== "look" || e.late !== true) continue;
+    if ((e.kind !== "look" && e.kind !== "rule") || e.late !== true) continue;
     const no = sent.refused.find((r) => r.edit.kind === "insert" && r.edit.sheet === e.sheet);
     if (no !== undefined) refused.push({ edit: e, reason: no.reason });
-    else looks.set(e.sheet, [...(looks.get(e.sheet) ?? []), e]);
+    else late.set(e.sheet, [...(late.get(e.sheet) ?? []), e]);
   }
-  const calls = [...looks].flatMap(([sheet, xs]) =>
-    formatCalls(model, sheet, [...inserts.filter((x) => x.sheet === sheet), ...xs], true),
-  );
-  return { calls, refused };
+  const same: SheetEdit[] = [];
+  const calls: Call[] = [];
+  for (const [sheet, xs] of late) {
+    const key = model.sheets.find((s) => s.name === sheet)?.key;
+    const s = key === undefined || xs.every((x) => x.kind !== "rule") ? null : await now(key);
+    const rules = xs.flatMap((x): SheetEdit[] => {
+      const from = s === null || x.kind !== "rule" ? null : ruleFrom(x, moves, s);
+      if (x.kind === "rule" && from === null) same.push(x);
+      return x.kind !== "rule" || from === null ? [] : [{ ...x, rule: { ...x.rule, from } }];
+    });
+    const inserts = moves.filter((x) => x.sheet === sheet && x.kind === "insert");
+    const looks = xs.filter((x) => x.kind === "look");
+    if (key !== undefined) calls.push(...ruleCalls(sheet, rules).map((c) => withKey(c, key)));
+    calls.push(...formatCalls(model, sheet, [...inserts, ...looks], true));
+  }
+  return { calls, refused, same };
 }
 
 /**
@@ -190,10 +205,14 @@ export async function sendAgain(
     sent.applied.flatMap((a) => a.edits),
   );
   const fresh = newLines(model, edits, sent);
-  const looks = lateLooks(model, edits, sent);
-  const calls = [...again.calls, ...fresh.calls, ...looks.calls];
+  const late = await lateOnes(model, edits, sent, (sheet) => t.s.sheetNow(file, sheet));
+  const calls = [...again.calls, ...fresh.calls, ...late.calls];
   const draft = sent.applied.at(-1)?.result.draft.after;
-  const was = { ...sent, refused: [...sent.refused, ...fresh.refused, ...looks.refused] };
+  const was = {
+    ...sent,
+    refused: [...sent.refused, ...fresh.refused, ...late.refused],
+    same: [...sent.same, ...late.same],
+  };
   if (calls.length === 0 || draft === undefined) return was;
   const more = await sendWhole(t, file, draft, calls, ALWAYS);
   return {
@@ -203,6 +222,6 @@ export async function sendAgain(
     ],
     refused: [...was.refused, ...more.sent.refused],
     said: [...sent.said, ...again.said, ...fresh.said],
-    same: [...sent.same, ...more.sent.same],
+    same: [...was.same, ...more.sent.same],
   };
 }

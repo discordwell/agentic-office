@@ -5,7 +5,9 @@
 // never the total laid out as row 9. It is read so, and the receipt says so: the rows as laid out keep the line's
 // formula, the new rows take it, and the cells it would name as laid out keep what they hold. Onto a row the save
 // types there as laid out, in a column the formula reads and with the line's columns left empty, the line is read as
-// the folder numbers it: that row takes it.
+// the folder numbers it: that row takes it. A line the layout does not show is read so too where its end, as laid
+// out, runs onto rows that hold nothing for its formula to read and the new rows account for them: the file shows its
+// rows, the new ones among them, and names the last.
 import { columnNumber, formatA1, type Area } from "@agentic-office/types";
 import { arrowHolds, movedTo, rowCellText, same, type Ctx } from "./diff-ctx.ts";
 import type { SheetEdit } from "./edits.ts";
@@ -96,19 +98,46 @@ function readsOnRow(formula: string, row: number): Set<number> {
   );
 }
 
-/** The layout's range line `p` writes again with a later end, the one insert among its rows, and the rows past it. */
-interface Past {
-  readonly was: Area;
+/** The rows of an insert a line covers, `count` from its first, which the save leaves at `first`. */
+interface NewRows {
   readonly ins: RowInsert;
+  readonly first: number;
+  readonly count: number;
+}
+
+/** What a line written in the numbers after the save's row inserts covers: rows as laid out, and the new ones. */
+interface Past {
+  /** Its area over the rows as laid out. */
+  readonly was: Area;
+  readonly news: readonly NewRows[];
+}
+
+/** The rows the inserts among the area's rows, `among`, leave it over, its own numbers read as after them. */
+function afterInserts(a: Area, among: readonly RowInsert[]): Past | null {
+  let shift = 0;
+  const news = among.toSorted((x, y) => x.after - y.after).map((ins) => {
+    const first = ins.after + shift + 1;
+    shift += ins.count;
+    return { ins, first, count: Math.min(ins.count, a.bottom - first + 1) };
+  });
+  const by = (row: number): number =>
+    among.reduce((n, ins) => (ins.after < row ? n + ins.count : n), 0);
+  let bottom = a.bottom;
+  while (bottom >= a.top && bottom + by(bottom) > a.bottom) bottom--;
+  return bottom < a.top ? null : { was: { ...a, bottom }, news: news.filter((n) => n.count > 0) };
 }
 
 /**
  * The range line `p` read in the numbers after an insert: the layout's range line of its columns from its first row,
  * and the one insert among those rows, when the line ends past that one by exactly the rows it inserts, onto cells
  * that are empty or hold a formula of their own other than the line's, and onto no row the file types for the formula
- * to read; else null.
+ * to read; or, whatever line the layout holds, one that runs past its rows' data (pastData); else null.
  */
 export function pastInserts(c: Ctx, p: Range): Past | null {
+  return pastLine(c, p) ?? pastData(c, p.area, readsOnRow(writtenPart(p.text), p.area.top));
+}
+
+function pastLine(c: Ctx, p: Range): Past | null {
   const a = p.area;
   const was = [...c.base.entries.values()].find(
     (e) =>
@@ -138,62 +167,105 @@ export function pastInserts(c: Ctx, p: Range): Past | null {
       const other = t.startsWith("=") && !same(t, line);
       if (t !== "" && !other) return null;
     }
-  return { was: was.area, ins };
+  return afterInserts(a, among);
+}
+
+/** Whether row `row` holds something as laid out, or the file types it there: in a column of `reads`, or anywhere. */
+function holdsData(c: Ctx, row: number, reads: ReadonlySet<number>): boolean {
+  const typedThere = typedAnew(c, row);
+  if (reads.size > 0)
+    return [...reads].some((col) => typedThere.has(col) || shownAt(c, row, col) !== "");
+  const laid = [...c.base.entries.values()].some(
+    (e) => (e.kind === "row" || e.kind === "cell") && e.row === row,
+  );
+  return laid || typedThere.size > 0;
+}
+
+/**
+ * An area that ends, as laid out, on rows that hold nothing in the columns it `reads` (none: in any), read in the
+ * numbers after the inserts among its rows, when those account for every row past the last that holds something: the
+ * file shows its new rows there. Null for any other.
+ */
+function pastData(c: Ctx, a: Area, reads: ReadonlySet<number>): Past | null {
+  if (c.inserts.length === 0) return null;
+  let last = a.bottom;
+  while (last >= a.top && !holdsData(c, last, reads)) last--;
+  if (last < a.top || last === a.bottom) return null;
+  const among = c.inserts.filter((i) => i.after >= a.top - 1 && i.after <= last);
+  const rows = among.reduce((n, i) => n + i.count, 0);
+  return a.bottom > last + rows ? null : afterInserts(a, among);
+}
+
+/** What the receipt says of a line read so: the rows it covers, and those past them it would name as laid out. */
+function readNote(c: Ctx, p: Range, { was, news }: Past): string {
+  const key = formatA1(was, null);
+  const count = news.reduce((n, x) => n + x.count, 0);
+  const rows = count === 1 ? "row" : "rows";
+  const read = `${c.path} line ${p.line}: ${p.key} is read as the rows after the insert, ${key} and the new ${rows}`;
+  const beyond = { ...p.area, top: was.bottom + 1 };
+  let held = false;
+  for (let row = beyond.top; row <= beyond.bottom; row++)
+    for (let col = beyond.left; col <= beyond.right; col++) held ||= shownAt(c, row, col) !== "";
+  if (!held) return read;
+  const now = { ...beyond, top: beyond.top + count, bottom: beyond.bottom + count };
+  const one = beyond.top === beyond.bottom && beyond.left === beyond.right;
+  return `${read}, as its end runs past ${key} by the ${rows} this save inserts there; ${formatA1(beyond, null)} as laid out, ${formatA1(now, null)} now, ${one ? "keeps what it holds" : "keep what they hold"}`;
 }
 
 /**
  * The range line written in the numbers after the insert, as the edits that write it: the rows as laid out, its formula
- * read back into the layout's numbers, through `onRange`, and each new row's cell, once the insert has made it; a
+ * read back into the layout's numbers, through `asLaid`, and each new row's cell, once the insert has made it; a
  * cell a `+ |` line types keeps its value. The line is refused when its formula names a new row.
  */
 export function readAsNew(
   c: Ctx,
   p: Range,
   past: Past,
-  onRange: (c: Ctx, p: Range) => void,
+  asLaid: (c: Ctx, p: Range) => void,
 ): void {
-  const { was, ins } = past;
+  const { was, news } = past;
   const text = writtenPart(p.text);
   const formula = text.startsWith("=");
-  const [first, last] = [ins.after + 1, ins.after + ins.count];
-  const gone = { kind: "delete", axis: "rows", first, last } as const;
-  const back = formula ? shifted([gone], c.sheet)(unescaped(text).slice(1)) : text;
+  const on = (row: number, col: number): string =>
+    formula ? movedTo(unescaped(text), p.area, cellKey(row, col)) : text;
+  const gone = news.map(({ ins, first }) => ({
+    kind: "delete" as const,
+    axis: "rows" as const,
+    first,
+    last: first + ins.count - 1,
+  }));
+  // The first row as laid out is lower where rows go in above it.
+  const top = news.reduce((n, x) => (x.ins.after < was.top ? n + x.ins.count : n), was.top);
+  const back = formula ? shifted(gone, c.sheet)(on(top, was.left).slice(1)) : text;
+  const key = formatA1(was, null);
   if (back === null) {
     c.problems.push({
       file: c.path,
       line: p.line,
       text: `${p.key}: ${p.text}`,
-      why: `it runs past ${formatA1(was, null)} by the rows this save inserts there, and its formula names one of them: write it again after this save, when the folder shows the new rows`,
+      why: `it runs past ${key} by the rows this save inserts there, and its formula names one of them: write it again after this save, when the folder shows the new rows`,
     });
     return;
   }
-  const key = formatA1(was, null);
-  onRange(c, { ...p, key, area: was, text: formula ? `=${back}` : text });
-  const under = { axis: "rows", after: ins.after } as const;
+  asLaid(c, { ...p, key, area: was, text: formula ? `=${back}` : text });
   const from: SheetEdit["from"] = { file: c.path, lines: [p.line], before: "", after: p.text };
-  for (let k = 1; k <= ins.count; k++)
-    for (let col = p.area.left; col <= p.area.right; col++) {
-      if (ins.typed[k - 1]?.has(col) === true) continue;
-      const at = cellKey(ins.after + k, col);
-      const v = formula ? movedTo(unescaped(text), p.area, at) : text;
-      const t = typed(v);
-      if (t.kind === "problem") continue;
-      c.edits.push({
-        kind: "set",
-        sheet: c.sheet,
-        at,
-        value: t.value,
-        expect: null,
-        departure: !formula,
-        from,
-        under,
-      });
-    }
-  const beyond = { ...p.area, top: was.bottom + 1 };
-  const now = { ...beyond, top: beyond.top + ins.count, bottom: beyond.bottom + ins.count };
-  const one = beyond.top === beyond.bottom && beyond.left === beyond.right;
-  const rows = ins.count === 1 ? "row" : "rows";
-  c.notes.push(
-    `${c.path} line ${p.line}: ${p.key} is read as the rows after the insert, ${key} and the new ${rows}, as its end runs past ${key} by the ${rows} this save inserts there; ${formatA1(beyond, null)} as laid out, ${formatA1(now, null)} now, ${one ? "keeps what it holds" : "keep what they hold"}`,
-  );
+  for (const { ins, first, count } of news)
+    for (let k = 1; k <= count; k++)
+      for (let col = p.area.left; col <= p.area.right; col++) {
+        if (ins.typed[k - 1]?.has(col) === true) continue;
+        // A `+ |` line's row goes by the number the save leaves it at; an insert line's by its place in the insert.
+        const t = typed(on(ins.typed.length > 0 ? first + k - 1 : ins.after + k, col));
+        if (t.kind === "problem") continue;
+        c.edits.push({
+          kind: "set",
+          sheet: c.sheet,
+          at: cellKey(ins.after + k, col),
+          value: t.value,
+          expect: null,
+          departure: !formula,
+          from,
+          under: { axis: "rows", after: ins.after, ranged: true },
+        });
+      }
+  c.notes.push(readNote(c, p, past));
 }

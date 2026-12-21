@@ -28,6 +28,8 @@ export interface From {
 export interface Under {
   readonly axis: "rows" | "cols";
   readonly after: number;
+  /** One cell of a range line over old rows and new, which the receipt names as a whole. */
+  readonly ranged?: true;
 }
 
 export type SheetEdit =
@@ -130,6 +132,8 @@ export type SheetEdit =
         /** The list's new formula1 (lists.ts). */
         readonly list?: string;
       };
+      /** Its new range names the rows as the save's inserts leave them, so it goes after them (late-rules.ts). */
+      readonly late?: true;
       readonly from: From;
     };
 
@@ -150,9 +154,9 @@ export interface Problem {
 export const newLine = (e: SheetEdit): e is Extract<SheetEdit, { kind: "set" | "note" }> =>
   (e.kind === "set" || e.kind === "note") && e.under !== undefined;
 
-/** A new line's cell or note, or a look over lines an insert adds: each goes once the inserts are made. */
+/** A new line's cell or note, or a look or rule over lines an insert adds: each goes once the inserts are made. */
 export const goesLate = (e: SheetEdit): boolean =>
-  newLine(e) || (e.kind === "look" && e.late === true);
+  newLine(e) || ((e.kind === "look" || e.kind === "rule") && e.late === true);
 
 /** A file's reading: the edits it asks for, the lines no save writes, and what the receipt says besides. */
 export interface Collected {

@@ -4,6 +4,7 @@ import {
   linesMoved,
   lookPlace,
   mapped,
+  newLine,
   whyNot,
   type From,
   type Problem,
@@ -165,18 +166,18 @@ export function writtenLines(
 /**
  * The lines that asked for what the workbook held already, each once: a look widened over a new row, which took the
  * look of the row above it, sets nothing, and the line is read all the same; so does a table's line grown with the
- * rows the save added after it, which grew the table.
+ * rows the save added after it, which grew the table. A range line's cell on a new row is left to that line's words.
  */
 export function sameLines(same: readonly SheetEdit[], many = false): string[] {
-  const what = (e: SheetEdit): string =>
-    e.kind !== "look"
-      ? "the workbook holds that already"
-      : e.target.table === undefined
-        ? "its cells have that look already"
-        : `the table is on ${e.target.range} already`;
+  const what = (e: SheetEdit): string => {
+    if (e.kind === "rule") return "it grew to that range with the rows the save added";
+    if (e.kind !== "look") return "the workbook holds that already";
+    if (e.target.table !== undefined) return `the table is on ${e.target.range} already`;
+    return "its cells have that look already";
+  };
   const line = (e: SheetEdit): string =>
     `${where(e.from)}: ${writtenText(e)}${onSheet(e, many)}: no change, ${what(e)}`;
-  return [...new Set(same.map(line))];
+  return [...new Set(same.filter((e) => !(newLine(e) && e.under?.ranged === true)).map(line))];
 }
 
 /**
