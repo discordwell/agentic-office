@@ -421,6 +421,14 @@ function newLineOf(
     .asked(k)
     .flatMap((a) => a.receipt.changed)
     .findLast((u) => u.change === "format" && u.anchor === minted[i]);
+  // The language its line's [lang …] marks the whole new line with.
+  const lang = c.formats?.find(
+    (o) =>
+      o.op === "format_runs" &&
+      o.anchor === `@${i}` &&
+      (o.expect === undefined || o.expect === b.text) &&
+      typeof o.language === "string",
+  );
   return {
     k: "inserted",
     at: c.at[i] ?? c.at[0] ?? ({ file: "", line: 1 } satisfies LineAt),
@@ -437,6 +445,9 @@ function newLineOf(
             : null,
     like,
     look: set === undefined && took !== undefined && "look" in took ? (took.look ?? []) : [],
+    ...(lang?.op === "format_runs" && typeof lang.language === "string"
+      ? { language: lang.language }
+      : {}),
     landed: i === c.blocks.length - 1 ? landedOf(f.asked(k)) : null,
   };
 }

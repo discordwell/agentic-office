@@ -20,6 +20,7 @@ import { plural } from "@agentic-office/contracts/view";
 import { folderReason } from "./refusal.ts";
 import { saidOnce, where } from "./taken.ts";
 import { heldLines, movedApart, placed, restored, type LineOfAnchor } from "./held-lines.ts";
+import { movedOff, type MovedOff } from "./split-lines.ts";
 import type { ReviewCount } from "./track.ts";
 
 export type { LineOfAnchor } from "./held-lines.ts";
@@ -48,9 +49,13 @@ const OURS: readonly (readonly [RegExp, string])[] = [
 export const inOurWords = (text: string): string =>
   OURS.reduce((t, [from, to]) => t.replace(from, to), text);
 
-/** A moved line: the insert that copies the block a delete of this save took (diff/walk.ts keptFrom). */
+/**
+ * A moved line: the insert that copies the block a delete of this save took (diff/walk.ts keptFrom); a text line whose
+ * last words moved to the new lines after it (split-lines.ts).
+ */
 type Shown =
   | ChangeLine
+  | (Extract<ChangeLine, { k: "text" }> & { readonly movedOff: MovedOff })
   | {
       readonly k: "moved";
       readonly at: LineAt;
@@ -77,7 +82,12 @@ function withMoves(lines: readonly ChangeLine[], notes: readonly FolderNote[]): 
     moved.add(d.anchor);
     return { k: "moved", at: c.at, from: d.at.line, was: d.text, text: c.text };
   });
-  const kept = shown.filter((c) => c.k !== "deleted" || !moved.has(c.anchor));
+  const kept = shown
+    .filter((c) => c.k !== "deleted" || !moved.has(c.anchor))
+    .map((c, i, all): Shown => {
+      const off = c.k === "text" ? movedOff(c, all.slice(i + 1)) : null;
+      return off === null || c.k !== "text" ? c : { ...c, movedOff: off };
+    });
   const objects = (c: Shown): boolean =>
     (c.k === "deleted" || c.k === "text") && c.objects.length > 0;
   return [...kept.filter(objects), ...kept.filter((c) => !objects(c))];
@@ -242,16 +252,21 @@ function parted(was: string, now: string): string {
   return `${quoted(`${lead}${was.slice(from)}`)} → ${quoted(`${lead}${now.slice(from)}`)}`;
 }
 
+const newLines = (m: MovedOff): string =>
+  m.to === m.through ? `new line ${m.to}` : `new lines ${m.to} to ${m.through}`;
+
 function changeText(c: Shown): string {
   if (c.k === "text") {
     const under = c.where !== null && "under" in c.where ? ` under "${cut(c.where.under)}"` : "";
-    const spans = c.spans
-      .map((x) =>
+    const off = "movedOff" in c ? c.movedOff : null;
+    const spans = [
+      ...(off === null ? c.spans : c.spans.slice(0, -1)).map((x) =>
         x.whole === true
           ? `struck ${quoted(x.was)} and typed ${quoted(x.now)}, whole: one deletion and one insertion`
           : parted(x.was, x.now),
-      )
-      .join(", ");
+      ),
+      ...(off === null ? [] : [`moved ${quoted(off.words)} to ${newLines(off)}`]),
+    ].join(", ");
     const gone = c.objects.length === 0 ? "" : ` (deleted ${c.objects.join(", ")})`;
     return `${lineRef(c.at)}${under}: ${spans}${gone}`;
   }
@@ -266,7 +281,11 @@ function changeText(c: Shown): string {
     return `${lineRef(c.at)}: moved ${quoted(c.was)} here from line ${c.from}${now}`;
   }
   if (c.k === "inserted") {
-    const said = [...(c.style === null ? [] : [c.style]), ...lookSaid(c.look)];
+    const said = [
+      ...(c.style === null ? [] : [c.style]),
+      ...lookSaid(c.look),
+      ...(c.language === undefined ? [] : [`lang ${c.language}`]),
+    ];
     return `${lineRef(c.at)}: new line ${quoted(c.text)}${said.length === 0 ? "" : ` (${said.join(" · ")})`}`;
   }
   return `${lineRef(c.at)}: ${c.words}`;
