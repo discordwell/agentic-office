@@ -87,13 +87,14 @@ export function collectEdits(
     bookText === null ? null : bookEdits(layout.book, used, bookText, sheetFiles(layout, now));
   const known = new Set([...layout.sheets.values()].map((s) => s.name));
   const renamed = new Map([...renamesOf(book?.edits ?? [])].filter(([to]) => !known.has(to)));
-  // A renamed sheet's file under its new name, its old one removed: the old file's layout, by its new path.
+  // A renamed sheet's file under its new name, moved or copied there: the old file's layout, by its new path.
   const moved = new Map(
     [...renamed].flatMap(([to, was]) => {
       const old = `sheets/${was}.md`;
       const base = layout.sheets.get(old);
       const path = `sheets/${to}.md`;
-      return base !== undefined && changed.includes(old) && now(old) === null && now(path) !== null
+      const its = now(old) === null || !changed.includes(old);
+      return base !== undefined && its && now(path) !== null
         ? [[path, { old, base }] as const]
         : [];
     }),

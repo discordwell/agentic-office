@@ -17,7 +17,7 @@ import {
   type SheetOp,
 } from "@agentic-office/types";
 import type { SheetTurn } from "./engine.ts";
-import { inputOf, itemNamed, sendAll, sheetNamed, SPLIT, type Sent } from "./send.ts";
+import { inputOf, itemNamed, sendAll, sheetNamed, SPLIT, without, type Sent } from "./send.ts";
 
 /** When a pass over the book may start, and its time. */
 export interface Pace {
@@ -51,7 +51,7 @@ async function partsOf(t: SheetTurn, base: number, call: Call, refused: Refusals
     if (k !== null) {
       const gone = items[k];
       if (gone !== undefined) refused.push({ edit: gone.edit, reason: b.reason });
-      const rest = items.filter((_, j) => j !== k);
+      const rest = without(items, k);
       if (rest.length > 0) queue.unshift(rest);
     } else if (items.length === 1 || !SPLIT.has(b.reason.code))
       refused.push(...items.map((i) => ({ edit: i.edit, reason: b.reason })));
@@ -71,6 +71,8 @@ const CLASH = new Set([
 const clashes = (r: RefusalReason): boolean =>
   r.code === "invalid_input" && r.issues.some((i) => CLASH.has(i.expected));
 
+const ONE_FOR_ONE: ReadonlySet<Call["tool"]> = new Set(["batch", "sheet.chart", "sheet.tabs"]);
+
 /** The part the refused op came from, and its item the refusal names; null when it names neither. */
 function blamed(
   r: RefusalReason,
@@ -81,8 +83,8 @@ function blamed(
   for (const [k, p] of parts.entries()) {
     if (op !== null && op < first + p.ops.length) {
       const items = p.call.items;
-      // A batch's items, and a chart call's, are its ops one for one (withLooks): the op refused is its line.
-      if (p.call.tool === "batch" || p.call.tool === "sheet.chart")
+      // The items of a batch, a chart call and a call of sheet ops are its ops one for one: the op refused is its line.
+      if (ONE_FOR_ONE.has(p.call.tool))
         return { part: k, item: op - first };
       return { part: k, item: items.length === 1 ? 0 : itemNamed(r, items) };
     }
@@ -168,7 +170,7 @@ async function laid(
     const gone = part.call.items[at.item];
     const why = clashes(r.reason) ? itself(r.reason, part.call.items, at.item) : r.reason;
     if (gone !== undefined) refused.push({ edit: gone.edit, reason: why });
-    const rest = part.call.items.filter((_, j) => j !== at.item);
+    const rest = without(part.call.items, at.item);
     // The rest keeps its place: a look of a later call goes onto what this call writes.
     const again =
       rest.length === 0 ? [] : await partsOf(t, base, { ...part.call, items: rest }, refused);

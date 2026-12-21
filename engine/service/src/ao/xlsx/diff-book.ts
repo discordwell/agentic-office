@@ -7,7 +7,7 @@ import { columnLetters, parseA1 } from "@agentic-office/types";
 import { BOOK, from, linesOf, type Held, type Line, type Look } from "./book-lines.ts";
 import type { SheetLine } from "./book.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
-import { clashesOf, clashWhy, type Clash, type SheetFiles } from "./sheet-names.ts";
+import { clashesOf, clashWhy, nameFaults, type Clash, type SheetFiles } from "./sheet-names.ts";
 import type { Waiting } from "./waiting.ts";
 
 /** The moves that put the sheets in `want`'s order, from `now`. */
@@ -74,10 +74,10 @@ function rank(e: SheetEdit): number {
 /**
  * The lines with the number of the sheet each stands for, null for a new sheet. A line that names a sheet of the
  * layout is that sheet, wherever it stands; the first, when two do. A name the layout lacks renames the sheet whose
- * number the line carries, when no line names that sheet and no other new name carries its number; any other line is
- * a new sheet.
+ * number the line carries, when no line names that sheet and no other new name carries its number, and the name has no
+ * file of its own beside the sheet's; any other line is a new sheet.
  */
-function sheetsOf(base: readonly SheetLine[], read: readonly Line[]): Line[] {
+function sheetsOf(base: readonly SheetLine[], read: readonly Line[], files: SheetFiles): Line[] {
   const byName = new Map(base.map((b) => [b.name, b.n] as const));
   const gone = new Set(base.map((b) => b.n));
   const own = read.map((l) => {
@@ -86,9 +86,11 @@ function sheetsOf(base: readonly SheetLine[], read: readonly Line[]): Line[] {
     gone.delete(n);
     return n;
   });
-  const renames = read.flatMap((l) =>
-    l.n !== null && !byName.has(l.name) && gone.has(l.n) ? [l.n] : [],
-  );
+  const renames = read.flatMap((l) => {
+    const was = base.find((b) => b.n === l.n);
+    const its = was !== undefined && gone.has(was.n) && !byName.has(l.name);
+    return its && !files.beside(was.name, l.name) ? [was.n] : [];
+  });
   const renamed = (l: Line): number | null =>
     l.n !== null && !byName.has(l.name) && renames.filter((n) => n === l.n).length === 1
       ? l.n
@@ -128,9 +130,16 @@ export function bookEdits(
   const clashes = clashesOf(base, all, files);
   for (const c of clashes)
     problems.push({ file: BOOK, line: c.line.line, text: c.line.text, why: clashWhy(c) });
+  const clear = all.filter((l) => !clashes.some((c) => c.line === l));
+  const faults = nameFaults(base, clear);
+  for (const { line: l, why } of faults) {
+    refused.push(l);
+    problems.push({ file: BOOK, line: l.line, text: l.text, why });
+  }
   const lines = sheetsOf(
     base,
-    all.filter((l) => !clashes.some((c) => c.line === l)),
+    clear.filter((l) => !faults.some((f) => f.line === l)),
+    files,
   );
   const held = new Set([
     ...refused.map((r) => base.find((b) => b.name === r.name)?.n ?? r.n),
@@ -171,7 +180,7 @@ export function bookEdits(
       from: { file: BOOK, lines: [], before: "", after: `${item.move ?? ""} moved` },
     });
   // A refused line that would add a sheet: the lines that need the sheet wait for it (waiting.ts).
-  const names = new Set(base.map((b) => b.name));
+  const names = new Set([...base, ...lines].map((b) => b.name));
   const waits = refused.flatMap((r) => (names.has(r.name) ? [] : [{ name: r.name, line: r.line }]));
   return { edits: edits.toSorted((a, b) => rank(a) - rank(b)), problems, waits, clashes };
 }

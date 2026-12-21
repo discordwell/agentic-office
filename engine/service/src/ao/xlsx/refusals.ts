@@ -52,6 +52,8 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
   would_split_array: (r) => `it would cut through the array formula over ${r.array}`,
   kept_part_refers: (r) =>
     `${r.description}, and ao cannot move it${r.free === null ? "" : `: ${r.free} move none of the cells it reads`}`,
+  formula_unparsed: (r) =>
+    `ao cannot read the formula in ${r.cells.slice(0, 5).join(", ")}${r.cells.length > 5 ? ` and ${r.cells.length - 5} more` : ""}, which may name what this line moves or renames: write that formula anew and save, then this line`,
   three_d_reference: () => "it would change the sheets a formula reading across sheets spans",
   sheet_name_invalid: (r) =>
     `"${r.name}" cannot name a sheet (${r.why.replaceAll("_", " ")}); "${r.free}" can`,

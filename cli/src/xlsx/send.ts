@@ -289,6 +289,26 @@ export function tabNamed(r: RefusalReason, items: readonly Item[]): number | nul
 }
 
 /**
+ * The call's items without the one refused, `k`. The sheet ops after a sheet op refused name the book as it is without
+ * it: the sheet a refused rename would have named by its old name, and a sheet placed after one not added after the
+ * sheet that one was placed after.
+ */
+export function without(items: readonly Item[], k: number): Item[] {
+  const gone = items[k]?.edit;
+  const rest = items.filter((_, j) => j !== k);
+  if (gone?.kind !== "tab") return rest;
+  const { rename, to, add, after } = gone.item;
+  const [name, instead] = rename === undefined ? [add, after] : [to, rename];
+  if (name === undefined || instead === undefined) return rest;
+  const verbs = rename === undefined ? (["after"] as const) : TAB_VERBS;
+  return rest.map((i) => {
+    const named = verbs.filter((v) => i.wire[v] === name);
+    if (named.length === 0) return i;
+    return { ...i, wire: { ...i.wire, ...Object.fromEntries(named.map((v) => [v, instead])) } };
+  });
+}
+
+/**
  * One call's answer: a write by the tools' wire input, or a batch of core ops at the folder's draft. A chart line's
  * legend and labels, which the wire lacks, go on the ops its call parses to.
  */
@@ -326,6 +346,13 @@ function unchangedNamed(r: RefusalReason, items: readonly Item[]): number | null
   return one && r.index < items.length ? r.index : null;
 }
 
+/** The item of a call its refusal is about, by what the core names in one of its kind; null when it names none. */
+function lineNamed(tool: Call["tool"], r: RefusalReason, items: readonly Item[]): number | null {
+  if (tool !== "batch" && tool !== "sheet.tabs") return itemNamed(r, items);
+  const op = opNamed(r as RefusalReason & Record<string, unknown>, items.length);
+  return tool === "batch" ? op : (tabNamed(r, items) ?? op);
+}
+
 /**
  * Runs each call. A refused one goes again without the line it names; one of SPLIT that names none goes again in
  * halves, down to the line it is about. A line that asks for what the workbook holds already is no change.
@@ -348,19 +375,13 @@ export async function sendAll(
         continue;
       }
       const unchanged = unchangedNamed(out.reason, items);
-      const k =
-        unchanged ??
-        (call.tool === "batch"
-          ? opNamed(out.reason as RefusalReason & Record<string, unknown>, items.length)
-          : call.tool === "sheet.tabs"
-            ? tabNamed(out.reason, items)
-            : itemNamed(out.reason, items));
+      const k = unchanged ?? lineNamed(call.tool, out.reason, items);
       if (k !== null) {
         const gone = items[k];
         if (unchanged === null && gone !== undefined)
           refused.push({ edit: gone.edit, reason: out.reason });
         else if (gone !== undefined) same.push(gone.edit);
-        const rest = items.filter((_, j) => j !== k);
+        const rest = without(items, k);
         if (rest.length > 0) queue.unshift(rest);
       } else if (call.tool === "batch" || items.length === 1 || !SPLIT.has(out.reason.code))
         refused.push(...items.map((i) => ({ edit: i.edit, reason: out.reason })));

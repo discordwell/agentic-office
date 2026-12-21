@@ -18,11 +18,16 @@ const BAD = /[:\\/?*[\]]/u;
 const BAD_ALL = /[:\\/?*[\]]/gu;
 const MAX = 31;
 
-function taken(model: WorkbookModel, name: string): boolean {
+/** The names a workbook's sheets have. */
+export interface SheetsNamed {
+  readonly sheets: readonly { readonly name: string }[];
+}
+
+function taken(model: SheetsNamed, name: string): boolean {
   return model.sheets.some((s) => s.name.toLowerCase() === name.toLowerCase());
 }
 
-export function nameWhy(model: WorkbookModel, name: string): NameWhy | null {
+export function nameWhy(model: SheetsNamed, name: string): NameWhy | null {
   if (name.trim() === "") return "empty";
   if (name.length > MAX) return "too_long";
   if (BAD.test(name)) return "bad_character";
@@ -32,7 +37,7 @@ export function nameWhy(model: WorkbookModel, name: string): NameWhy | null {
 }
 
 /** A name the rules allow, as near the one sent as it can be. */
-export function freeName(model: WorkbookModel, name: string): string {
+export function freeName(model: SheetsNamed, name: string): string {
   const clean =
     name
       .replace(BAD_ALL, "")

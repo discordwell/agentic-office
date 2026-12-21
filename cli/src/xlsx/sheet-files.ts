@@ -33,4 +33,8 @@ export const sheetFiles = (layout: WorkbookLayout, now: Now): SheetFiles => ({
     const there = now(sheetPath(to));
     return there !== null && now(sheetPath(was)) === null && headed(there, was);
   },
+  beside(was, to) {
+    const [old, made] = [now(sheetPath(was)), now(sheetPath(to))];
+    return old !== null && headed(old, was) && made !== null && !holds(made, was, layout);
+  },
 });
