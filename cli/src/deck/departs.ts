@@ -31,7 +31,7 @@ import { q } from "./change.ts";
 import { hairOver, hairRoom, ontoNothing } from "./onto-nothing.ts";
 import { emptyBands } from "./bands.ts";
 import { colorFacts, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
-import { drawnFacts, slideFit } from "./drawn.ts";
+import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
 import { loneOf, type Before } from "./lone-words.ts";
 import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
 import { jpegMeans } from "./jpeg.ts";
@@ -316,6 +316,7 @@ export function withDepartures(
   );
   const hair = new Set(fits.flatMap((sf) => (sf === null ? [] : [...hairRoom(deck.model, sf)])));
   const models = new Map(pairs.map(([v, m]) => [v, m] as const));
+  const seen = inkSeen(deck.model, pairs, ink);
   // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save made the piece so. An
   // overflow within ao's measuring error that a hair's more room holds is none on any piece.
   const quiet = (v: PieceView): boolean => {
@@ -331,7 +332,8 @@ export function withDepartures(
     return {
       ...v,
       // Its fit is what the folder prints as the overflow's ⚑ (render.ts): a quiet one prints none.
-      ...(quiet(v) ? { fit: null, flags: v.flags.filter((f) => !OVERFLOWS.has(f.flag)) } : {}),
+      ...(quiet(v) ? { fit: null } : {}),
+      flags: v.flags.filter((f) => (!quiet(v) || !OVERFLOWS.has(f.flag)) && seen(v, f)),
       facts: [...withStyle(v.facts, styles.get(v)), ...(facts.get(v) ?? [])],
       children: v.children.map(grown),
       ...(title === undefined ? {} : { altTitle: title }),
@@ -365,8 +367,16 @@ export function withDepartures(
   }));
   const unseen = (ps: readonly FolderPiece[]): number =>
     ps.reduce((n, p) => n + (p.unseen === undefined ? 0 : 1) + unseen(p.children), 0);
+  const unseenInk = (ps: readonly PieceView[]): number =>
+    ps.reduce((n, p) => n + p.flags.filter((f) => !seen(p, f)).length + unseenInk(p.children), 0);
   const more = new Map(
-    slides.map((s) => [s.anchor, (untitled.has(s.anchor) ? 1 : 0) + unseen(s.pieces)] as const),
+    x.slides.map(
+      (s, i) =>
+        [
+          s.anchor,
+          (untitled.has(s.anchor) ? 1 : 0) + unseen(slides[i]?.pieces ?? []) - unseenInk(s.pieces),
+        ] as const,
+    ),
   );
   const lines = x.lines.map((l) => ({ ...l, flags: l.flags + (more.get(l.anchor) ?? 0) }));
   return { x: { ...x, slides, lines }, deckLines, bands };

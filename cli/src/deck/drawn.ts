@@ -2,6 +2,7 @@
 // their bullets, which its inset and its anchor move off its box, else a picture's, chart's or table's box. A piece
 // drawn within a quarter inch of a slide's edge, or past it, says so on its line in inches, so a margin can be kept
 // without measuring a drawing.
+import type { PieceView } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import { fitSlide, packMetrics, union, type PieceExtent } from "@agentic-office/service/core/fit";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
@@ -63,6 +64,12 @@ function inkOf(c: Ctx, p: PieceModel): Box | null {
 
 const sameAs = (a: Box, b: Box): boolean =>
   [a.x - b.x, a.y - b.y, a.w - b.w, a.h - b.h].every((d) => Math.abs(d) < 9_144);
+
+/** A picture's ink, where it is not its whole frame; null for any other piece, or one whose ink is unknown. */
+function inkApart(deck: DeckModel, ink: (part: string) => Columns | null, p: PieceModel): Box | null {
+  const box = inkOf({ deck, ink }, p);
+  return box === null || sameAs(box, p.box) ? null : box;
+}
 
 /** The fact a piece's line takes, or null when it is drawn a quarter inch or more inside every edge. */
 function factOf(c: Ctx, e: PieceExtent, p: PieceModel): string | null {
@@ -219,4 +226,35 @@ export function drawnFacts(
     if (facts.length > 0) out.set(p, facts);
   }
   return out;
+}
+
+const meets = (a: Box, b: Box): boolean =>
+  Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 9_144 &&
+  Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 9_144;
+
+/**
+ * Whether a piece's ⚑ is one a viewer sees: a picture's frame past an edge or over another piece is none where its ink
+ * lies inside the slide, or clear of the other piece (its ink, if a picture, else its frame).
+ */
+export function inkSeen(
+  deck: DeckModel,
+  pairs: readonly (readonly [PieceView, PieceModel, ...unknown[]])[],
+  ink: (part: string) => Columns | null,
+): (v: PieceView, f: PieceView["flags"][number]) => boolean {
+  const inks = new Map(
+    pairs.flatMap(([v, m]) => {
+      const b = inkApart(deck, ink, m);
+      return b === null ? [] : [[v.anchor, b] as const];
+    }),
+  );
+  const boxes = new Map(pairs.map(([v, m]) => [v.anchor, inks.get(v.anchor) ?? m.box] as const));
+  const { cx, cy } = deck.size;
+  return (v, f) => {
+    const own = inks.get(v.anchor);
+    if (f.flag === "off_slide")
+      return own === undefined || f.wholly || own.x < 0 || own.y < 0 || own.x + own.w > cx || own.y + own.h > cy;
+    if (f.flag !== "overlaps" || (own === undefined && !inks.has(f.other))) return true;
+    const [a, b] = [boxes.get(v.anchor), boxes.get(f.other)];
+    return a === undefined || b === undefined || meets(a, b);
+  };
 }
