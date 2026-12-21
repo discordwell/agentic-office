@@ -39,4 +39,4 @@ export {
   type SlideDoc,
   type Stray,
 } from "./tree.ts";
-export { wordEdit } from "./words.ts";
+export { paragraphEdits, wordEdit } from "./words.ts";

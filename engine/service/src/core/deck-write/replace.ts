@@ -64,7 +64,11 @@ function located(
   | { ok: true; t: TextTarget; occurrence: number | undefined }
   | { ok: false; reason: RefusalReason } {
   if (op.anchor !== null) {
-    const t = textTarget(w, op.anchor, { expect: op.expect, occurrence: op.occurrence });
+    const t = textTarget(w, op.anchor, {
+      expect: op.expect,
+      occurrence: op.occurrence,
+      exact: op.exact === true,
+    });
     return t.ok ? { ok: true, t: t.value.target, occurrence: t.value.occurrence } : t;
   }
   const f = findByText(w, op, index);

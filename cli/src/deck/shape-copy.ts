@@ -5,7 +5,7 @@
 // other bold or italic marks than its paragraphs', or with a fact the copied piece's line does not hold is named with
 // what to write. A connector or a group, or a slide with no such piece above the line, is left to shapeWhy's refusal:
 // a connector's copy would keep the ends it is glued to, and a group's its members' words.
-import { wordEdit, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { paragraphEdits, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { nameOf } from "./kinds.ts";
@@ -69,19 +69,11 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
     return fail(
       `its paragraph ${unlike + 1} takes the look of that piece's, ${q(own[unlike] ?? "")}: write it with the bold and italic marks that one has, and change them on the copy's own line after this save`,
     );
-  // An edit names its words by their place in the whole piece, as a cell's of several paragraphs does (diff-table.ts).
-  const count = (text: string, part: string): number => text.split(part).length - 1;
   const one = texts.length === 1 ? (texts[0] ?? "") : null;
-  const edits = (one === null ? texts : []).flatMap((t, i) => {
-    const e = wordEdit(was[i] ?? "", plain(t));
-    if (e === null) return [];
-    const total = count(was.join("\n"), e.expect);
-    const earlier = count(was.slice(0, i).join("\n"), e.expect);
-    return [{ i, t, e, ...(total < 2 ? {} : { occurrence: earlier + (e.occurrence ?? 1) }) }];
-  });
-  const blank = edits.find((x) => x.e.expect.trim() === "");
+  const edits = one === null ? paragraphEdits(was, texts.map(plain)) : [];
+  const blank = edits.findLast((x) => x.edit.expect.trim() === "");
   if (blank !== undefined)
-    return fail(`that piece's paragraph ${blank.i + 1} is empty, and an edit changes words it holds: write it empty`);
+    return fail(`that piece's paragraph ${blank.paragraph + 1} is empty, and an edit changes words it holds: write it empty`);
   const key = pieceKey(c.file, p.line);
   const where = `x ${b.x.toFixed(2)} y ${b.y.toFixed(2)} w ${b.w.toFixed(2)} h ${b.h.toFixed(2)}`;
   const copy = change(
@@ -98,14 +90,20 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
   const anchor = pieceToken(key);
   return [
     { ...copy, makes: key },
-    ...edits.map(({ i, t, e, ...occurrence }) => {
-      const op = { anchor, expect: e.expect, replace: e.replace, exact: true, ...occurrence };
-      const kept = `the copy holds {${from}}'s ${q(own[i] ?? "")} there`;
-      return {
-        ...change(at, `its paragraph ${i + 1} set to ${q(t)}`, "doc.edit", op, [anchor], c.slide, key),
-        kept,
-      };
-    }),
+    // The copy's own line of the receipt gives all its words, so each paragraph's edit is a quiet step of it.
+    ...edits.map(({ paragraph: i, edit }) => ({
+      ...change(
+        at,
+        `its paragraph ${i + 1} set to ${q(texts[i] ?? "")}`,
+        "doc.edit",
+        { anchor, ...edit },
+        [anchor],
+        c.slide,
+        key,
+      ),
+      kept: `the copy holds {${from}}'s ${q(own[i] ?? "")} there`,
+      quiet: true,
+    })),
     ...drawnWhereWritten({ ...c, at, key }, now, src, p),
   ];
 }

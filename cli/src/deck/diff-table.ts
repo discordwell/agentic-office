@@ -6,6 +6,7 @@
 import { matchText } from "@agentic-office/contracts/marks";
 import {
   allPieces,
+  paragraphEdits,
   wordEdit,
   type CellNode,
   type PieceNode,
@@ -186,11 +187,6 @@ function cellEdits(
 }
 
 const PARA = " ¶ ";
-const countOf = (text: string, part: string): number => {
-  let n = 0;
-  for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) n++;
-  return n;
-};
 
 /**
  * A cell's changed words: one edit, or in a cell of several paragraphs (` ¶ ` in its line) one edit a paragraph,
@@ -217,24 +213,9 @@ function cellEdit(
     });
     return [];
   }
-  return olds.flatMap((o, i) => {
-    const e = wordEdit(o, news[i] ?? "");
-    if (e === null || e.expect.trim() === "") return [];
-    const earlier = olds.slice(0, i).join(PARA);
-    const total = countOf(before, e.expect);
-    const occurrence =
-      total < 2 ? {} : { occurrence: countOf(earlier, e.expect) + (e.occurrence ?? 1) };
-    return [
-      change(
-        at,
-        what,
-        "doc.edit",
-        { anchor, expect: e.expect, replace: e.replace, exact: true, ...occurrence },
-        [anchor],
-        c.slide,
-      ),
-    ];
-  });
+  return paragraphEdits(olds, news)
+    .filter((x) => x.edit.expect.trim() !== "")
+    .map((x) => change(at, what, "doc.edit", { anchor, ...x.edit }, [anchor], c.slide));
 }
 
 function columnOps(

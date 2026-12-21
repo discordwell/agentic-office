@@ -274,7 +274,11 @@ export function planFormat(
 ): RefusalReason | null {
   const q = op.expect === undefined ? null : quote(op.expect, `ops[${index}].expect`);
   if (q !== null && !q.ok) return q.reason;
-  const t = textTarget(w, op.anchor, { expect: q?.text ?? "", occurrence: op.occurrence });
+  const t = textTarget(w, op.anchor, {
+    expect: q?.text ?? "",
+    occurrence: op.occurrence,
+    exact: op.exact === true,
+  });
   if (!t.ok) return t.reason;
   const { target, occurrence } = t.value;
   const body = claimBody(w, target.loc, index, target.anchor);

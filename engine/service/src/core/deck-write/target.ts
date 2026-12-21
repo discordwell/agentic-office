@@ -30,6 +30,8 @@ export interface TextTarget {
 export interface Quote {
   readonly expect: string;
   readonly occurrence: number | undefined;
+  /** The op's own: look-alike characters are told apart. */
+  readonly exact: boolean;
 }
 
 /** The paragraph a quote is in, and which occurrence of it there the op means. */
@@ -63,7 +65,7 @@ const READ_ONLY: Readonly<
  */
 function holding(w: DeckWork, u: Unit, loc: BodyLoc, q: Quote): Resolved<Quoted> {
   const counts = loc.body.paragraphs.map((para) =>
-    q.expect === "" ? 0 : spansOf(plainText(para), q.expect, false).length,
+    q.expect === "" ? 0 : spansOf(plainText(para), q.expect, q.exact).length,
   );
   const hits = counts.flatMap((n, k) => (n > 0 ? [k] : []));
   const at = (p: number, occurrence: number | undefined): Resolved<Quoted> =>

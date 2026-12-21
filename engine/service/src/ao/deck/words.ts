@@ -56,3 +56,25 @@ export function wordEdit(before: string, after: string): WordEdit | null {
   const occurrence = countOf(before.slice(0, at + expect.length), expect);
   return { expect, replace, occurrence, exact: true };
 }
+
+/** One changed paragraph of a unit that holds several, by its place among them, and its edit. */
+export interface ParagraphEdit {
+  readonly paragraph: number;
+  readonly edit: WordEdit & { readonly occurrence: number };
+}
+
+/**
+ * The edits that turn each paragraph of a unit, a cell or a piece, to the words of `after`. An edit names the unit, so
+ * its occurrence counts through the unit's paragraphs; and the last paragraph's goes first, since each edit is sent
+ * once the one before it is written, and the words written after an edit's own paragraph change no count of its.
+ */
+export function paragraphEdits(before: readonly string[], after: readonly string[]): ParagraphEdit[] {
+  return before
+    .flatMap((was, i) => {
+      const e = wordEdit(was, after[i] ?? "");
+      if (e === null) return [];
+      const earlier = before.slice(0, i).reduce((n, t) => n + countOf(t, e.expect), 0);
+      return [{ paragraph: i, edit: { ...e, occurrence: earlier + (e.occurrence ?? 1) } }];
+    })
+    .reverse();
+}
