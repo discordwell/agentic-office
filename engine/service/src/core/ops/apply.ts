@@ -289,6 +289,7 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
     parts: applyParts(ctx),
     literal: ctx.policy.literalText === true,
     drops: ctx.policy.dropBlocks === true,
+    ...(ctx.policy.ownLists === undefined ? {} : { ownLists: ctx.policy.ownLists }),
     ...(ctx.words === undefined ? {} : { words: ctx.words }),
   };
   const planned = planBatch(c, ops, ctx);

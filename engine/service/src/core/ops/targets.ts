@@ -4,6 +4,7 @@ import type {
   AnchorCandidate,
   DocState,
   Editability,
+  OwnList,
   PendingChange,
   ProtectedPart,
   RefusalReason,
@@ -42,6 +43,8 @@ export interface Context {
   readonly literal?: boolean;
   /** DocPolicy.dropBlocks: a deletion takes a block content control or a section break (drop.ts). */
   readonly drops?: boolean;
+  /** DocPolicy.ownLists: the lists of the file the document was made like, for a new list (list-beside.ts likeList). */
+  readonly ownLists?: readonly OwnList[];
   /** ApplyContext.words: a typed tool's call, whose refusals name tools and fields. */
   readonly words?: "tools";
   /** The batch's operations, which a heading style's first look reads together (first-look.ts). */

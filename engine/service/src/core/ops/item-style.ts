@@ -1,6 +1,7 @@
 // The style a paragraph takes as it becomes a list item, as Word's bullet and numbering buttons give it: List
 // Paragraph for a Normal paragraph (itemStyle), the style of the items whose list it joins (joinStyle), or the look of
 // the document's own lists of the new list's kind and form (newItemStyle).
+import type { OwnList } from "@agentic-office/contracts";
 import { findStyle, headingLevel, paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { Definition } from "../styles/define.ts";
 import { builtinShown, builtinStyle, builtinXml } from "../styles/builtins.ts";
@@ -76,8 +77,9 @@ function itemsStyle(
 /**
  * The style a Normal paragraph takes as it starts a new list: the look of the document's own lists of its kind, those
  * numbered in its `form` first (a list typed 1. looks as the document's 1. list, not as its R1 list), so the items it
- * has keep theirs (no style where theirs have none); with none of its kind, the list style the file
- * defines for it (List Bullet, List Number); else none where the document's other items have none; else Word's
+ * has keep theirs (no style where theirs have none); with none of its kind, that of the items of `like`, the list of
+ * the file the document was made like (list-beside.ts likeList), else the list style the file defines for it (List
+ * Bullet, List Number); else none where the document's other items have none; else Word's
  * (itemStyle). Another style stays.
  */
 export function newItemStyle(
@@ -86,11 +88,15 @@ export function newItemStyle(
   p: WPara,
   kind: ListKind,
   form?: string,
+  like: OwnList | null = null,
 ): ItemStyle | null {
   const sheet = c.wdoc.sheet;
   const plain = sheet.defaultParagraph ?? "";
   if ((p.styleId ?? plain) !== plain) return null;
-  const own = (form === undefined ? undefined : itemsStyle(c, t, kind, form)) ?? itemsStyle(c, t, kind);
+  const own =
+    (form === undefined ? undefined : itemsStyle(c, t, kind, form)) ??
+    itemsStyle(c, t, kind) ??
+    (like === null ? undefined : (like.style ?? plain));
   const word = itemStyle(sheet, p);
   if (own === undefined) {
     const listed = findStyle(sheet, kind === "bullet" ? "List Bullet" : "List Number", "paragraph");

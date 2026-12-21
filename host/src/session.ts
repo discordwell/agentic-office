@@ -21,6 +21,7 @@ import {
   surfaceFor,
   type DocPolicy,
   type DocSession,
+  type OwnList,
   type TurnStatement,
 } from "@agentic-office/contracts";
 import { expressibleOver, type FolderSwitches } from "@agentic-office/contracts/folder";
@@ -49,6 +50,7 @@ import { AO_AUTHOR, aoHost } from "./host.ts";
 import {
   readKeptTables,
   readLayout,
+  readOwnLists,
   readUndos,
   writeHost,
   writeLayout,
@@ -91,8 +93,11 @@ const SWITCHES: FolderSwitches = {
   notes: "edit",
 };
 
-/** Edits tracked or direct as `mode` says; no part is protected; the folder's texts are words (literalText). */
-const policyOf = (mode: ChangeMode): DocPolicy => ({
+/**
+ * Edits tracked or direct as `mode` says; no part is protected; the folder's texts are words (literalText). `lists`:
+ * those of the file the document was made like.
+ */
+const policyOf = (mode: ChangeMode, lists: readonly OwnList[]): DocPolicy => ({
   modeOf: () => mode,
   protectedParts: () => [],
   docArm: () => CONTROL_SWITCHES,
@@ -106,6 +111,7 @@ const policyOf = (mode: ChangeMode): DocPolicy => ({
   closing: "built",
   literalText: true,
   dropBlocks: true,
+  ...(lists.length === 0 ? {} : { ownLists: lists }),
 });
 
 export interface Turn {
@@ -179,7 +185,7 @@ export async function openTurn(
       sidecar,
       entropy: ENTROPY,
       clock: CLOCK,
-      policy: policyOf(by === undefined ? "direct" : "tracked"),
+      policy: policyOf(by === undefined ? "direct" : "tracked", readOwnLists(p)),
       limits: DEFAULT_LIMITS,
       regex: regexRunner,
       calculator: NO_CALCULATOR,

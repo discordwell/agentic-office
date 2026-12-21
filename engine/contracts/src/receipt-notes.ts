@@ -64,8 +64,16 @@ export type ReceiptNote =
       readonly from: AnchorId;
       readonly look?: readonly string[];
     }
-  /** A definition Word has no tracked form for, written directly: a new list's, or a built-in style's. */
-  | { readonly note: "definition_added"; readonly what: "list" | "style"; readonly name: string }
+  /**
+   * A definition Word has no tracked form for, written directly: a new list's, or a built-in style's. `own`: a new
+   * list's in a file made like another, taken from that file's list (DocPolicy.ownLists).
+   */
+  | {
+      readonly note: "definition_added";
+      readonly what: "list" | "style";
+      readonly name: string;
+      readonly own?: true;
+    }
   /**
    * A tracked save's change of a section's page numbering, written directly: Word lists no change for section
    * properties that differ in page numbering alone, and rejecting all changes leaves it. `was` and `now` are the
@@ -287,6 +295,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     note: z.literal("definition_added"),
     what: z.enum(["list", "style"]),
     name: z.string(),
+    own: opt(z.literal(true)),
   }),
   z.strictObject({
     note: z.literal("numbering_direct"),

@@ -3,7 +3,7 @@
 // temporary name beside it and renamed, so a reader or a kill sees the old file or the new one.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { FileIdSchema, VersionIdSchema } from "@agentic-office/contracts";
+import { FileIdSchema, VersionIdSchema, type OwnList } from "@agentic-office/contracts";
 import type { Layout } from "@agentic-office/service/folder";
 import type { AnchorId, FileId, SessionId, VersionId } from "@agentic-office/types";
 import { SessionIdSchema, type Schema } from "@agentic-office/tools";
@@ -168,6 +168,18 @@ export function keepTables(p: Paths, tables: readonly AnchorId[], save: VersionI
 export function forgetKept(p: Paths, save: VersionId): void {
   const all = Object.entries(keptOf(p)).filter(([, v]) => v !== save);
   writeAtomic(keptPath(p), `${JSON.stringify(Object.fromEntries(all))}\n`);
+}
+
+/** The lists the file this one was made like used (ao new --like), which its new lists take while the session lasts. */
+const OwnListsSchema = z.array(
+  z.strictObject({ abstract: z.string(), style: z.string().nullable() }),
+);
+const ownListsPath = (p: Paths): string => join(p.state, "own-lists.json");
+
+export const readOwnLists = (p: Paths): OwnList[] => readJson(ownListsPath(p), OwnListsSchema) ?? [];
+
+export function keepOwnLists(p: Paths, lists: readonly OwnList[]): void {
+  if (lists.length > 0) writeAtomic(ownListsPath(p), `${JSON.stringify(lists)}\n`);
 }
 
 /** A save ao undo can take back: the version on disk before it, and the one it wrote. */

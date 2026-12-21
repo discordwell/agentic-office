@@ -16,7 +16,7 @@ import { toggleOn } from "../wml/names.ts";
 import { headLook, restyleTo, sheetWith, styleLines } from "./first-look.ts";
 import { itemStyle, joinStyle, newItemStyle } from "./item-style.ts";
 import { firstUse, withBuiltin } from "./first-use.ts";
-import { levelShown, listBeside, listsShown, styleList } from "./list-beside.ts";
+import { levelShown, likeList, listBeside, listsShown, styleList } from "./list-beside.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import { resolveParagraph } from "./format-paragraph.ts";
 import { resolveRuns } from "./format-runs.ts";
@@ -292,7 +292,8 @@ function resolveNewList(
   // A multi-level list's items take List Paragraph, as Word's multi-level list button gives them; List Number holds a
   // list of its own.
   const form = kind === "number" ? numberedForm(typed) : undefined;
-  const style = outline === undefined ? newItemStyle(c, t, p, kind, form) : itemStyle(sheet, p);
+  const like = outline === undefined ? likeList(c, kind, level, typed) : null;
+  const style = outline === undefined ? newItemStyle(c, t, p, kind, form, like) : itemStyle(sheet, p);
   const list = newList(
     numbering,
     listsShown(c),
@@ -300,6 +301,7 @@ function resolveNewList(
     level,
     typed,
     (typed === undefined ? null : listBeside(c, t, level)) ??
+      like?.abstract ??
       styleList(c, style?.id ?? null, kind, level),
     outline,
   );
@@ -323,6 +325,7 @@ function resolveNewList(
           note: "definition_added",
           what: "list",
           name: kind === "bullet" ? "Bullets" : "Numbering",
+          ...(like === null ? {} : { own: true as const }),
         },
         ...(style === null || added.length === 0
           ? []

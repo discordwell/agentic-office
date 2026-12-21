@@ -1,9 +1,12 @@
 // The definition a new list copies from the document. One typed in a form of its own (a), (i)) copies that of the
 // numbered list its paragraph is in, else of the nearest numbered list among the list items beside it, so its items
 // stand where those items stand and only the number's form changes; the document's first plain definition can sit at
-// another indent. One in a list style, as List Bullet, takes that style's own numbering.
+// another indent. One in a file made like another takes the list of its kind that file used most; one in a list style,
+// as List Bullet, takes that style's own numbering.
+import type { OwnList } from "@agentic-office/contracts";
 import { levelsOf } from "../styles/numbering.ts";
-import { kindAt, type ListKind } from "../styles/lists.ts";
+import { kindAt, ownOf, type ListKind } from "../styles/lists.ts";
+import type { TypedNumbers } from "../styles/typed-numbers.ts";
 import { styleNumbering } from "../styles/index.ts";
 import type { WBlock } from "../wml/index.ts";
 import type { Context, Target } from "./targets.ts";
@@ -44,6 +47,22 @@ export function levelShown(c: Context): (abstract: string, level: number) => boo
         seen.add(`${levelsOf(numbering, sheet, num.abstract)}:${list.level}`);
     }
   return (abstract, level) => seen.has(`${abstract}:${level}`);
+}
+
+/**
+ * The list of the file the document was made like that a new list of `kind` at `level` is (DocPolicy.ownLists): the one
+ * that file used most of those numbered as the new list is, `numbers` its typed number; null for none.
+ */
+export function likeList(
+  c: Context,
+  kind: ListKind,
+  level: number,
+  numbers?: TypedNumbers,
+): OwnList | null {
+  const lists = c.ownLists ?? [];
+  const ids = lists.map((l) => l.abstract);
+  const id = ownOf(c.wdoc.numbering, ids, kind, level, numbers);
+  return lists.find((l) => l.abstract === id) ?? null;
 }
 
 /**

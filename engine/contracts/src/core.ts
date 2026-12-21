@@ -209,6 +209,11 @@ export interface DocPolicy {
    */
   readonly literalText?: boolean;
   /**
+   * The lists of the file the document was made like, the one its paragraphs used most first: a new list of a kind
+   * takes the first of that kind, for the document's body starts with no list to go by. Absent: none.
+   */
+  readonly ownLists?: readonly OwnList[];
+  /**
    * A workbook batch widens a column where text it wrote is cut off by a filled neighbour. Absent: true. The agentic
    * office's folder gives false: its receipt names the cells and the width that shows them, and the model decides.
    */
@@ -230,6 +235,11 @@ export interface DocPolicy {
    * items write is invalid input.
    */
   readonly wholeSave?: boolean;
+}
+/** A list a document's paragraphs use: its w:abstractNum's id, and the style most of its items have (null: none). */
+export interface OwnList {
+  readonly abstract: string;
+  readonly style: string | null;
 }
 /** A session with none makes no file. */
 export interface FileCreateDoor {

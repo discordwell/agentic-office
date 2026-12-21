@@ -150,23 +150,23 @@ export const numberedForm = (typed?: TypedNumbers): string =>
   typed === undefined ? "decimal %." : `${typed.fmt} ${typed.text}`;
 
 /**
- * The first definition of the kind among those the document's lists show (`shown`) that is plain enough to share: no
- * level tied to a style. A numbered one is in the new list's form (numberedForm): at its first level for a list typed
+ * The first definition of the kind among `ids` that is plain enough to share: no level tied to a style. A numbered one
+ * is in the new list's form (numberedForm): at its first level for a list typed
  * 1., so that one never takes an R1 or a 1) list's numbers; at `level` for one typed in a form of its own (`numbers`),
  * which where none is takes the first from a decimal first level, as the copy's level is then numbered as typed.
  */
-function ownOf(
+export function ownOf(
   numbering: Numbering,
-  shown: ReadonlySet<string>,
+  ids: readonly string[],
   kind: ListKind,
   level: number,
   numbers?: TypedNumbers,
 ): string | null {
   const only = (defs: readonly LevelDef[], bullet: boolean): boolean =>
     defs.every((d) => (d.fmt === "bullet") === bullet);
-  const plain = [...numbering.abstracts].filter(
+  const levelsIn = (id: string) => numbering.abstracts.get(id) ?? new Map<number, LevelDef>();
+  const plain = ids.map((id) => [id, levelsIn(id)] as const).filter(
     ([id, levels]) =>
-      shown.has(id) &&
       !numbering.links.has(id) &&
       levels.has(level) &&
       [...levels.values()].every((d) => d.pStyle === null),
@@ -183,7 +183,7 @@ function ownOf(
  * The new list of `kind` that a format at `level` makes: ids one above every id the numbering part uses, the same for
  * every new list of a batch, which ops/new-lists.ts then moves apart. `shown`: the definitions the document's lists
  * show (ops/list-beside.ts listsShown); `from`: the definition it takes, when the caller names one (listBeside,
- * styleList).
+ * likeList, styleList).
  */
 export function newList(
   numbering: Numbering,
@@ -195,13 +195,21 @@ export function newList(
   outline?: readonly OutlineLevel[],
 ): NewList {
   const numId = highest(numbering.nums.keys()) + 1;
+  const ids = [...numbering.abstracts.keys()];
   // A multi-level list copies only the document's own multi-level list, else takes Word's.
   const own =
     outline === undefined
-      ? (from ?? ownOf(numbering, shown, kind, level, numbers))
+      ? (from ??
+        ownOf(
+          numbering,
+          ids.filter((id) => shown.has(id)),
+          kind,
+          level,
+          numbers,
+        ))
       : outlineOf(numbering, shown);
   const fresh = String(
-    highest([...numbering.abstracts.keys()].map((id) => Number.parseInt(id, 10) || 0)) + 1,
+    highest(ids.map((id) => Number.parseInt(id, 10) || 0)) + 1,
   );
   // A bulleted list shares a definition of all of Word's levels; one of fewer, as a List Bullet's of one, is copied
   // with Word's levels below it, so an item typed one level in has a level to join.

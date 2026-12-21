@@ -14,6 +14,9 @@ import {
   savePackage,
   type PartEdit,
 } from "../opc/index.ts";
+import type { OwnList } from "@agentic-office/contracts";
+import { listsUsed } from "../styles/used-lists.ts";
+import { readDocument } from "../wml/index.ts";
 
 /** The last element of `body` when it is a section's properties, `<w:sectPr …>…</w:sectPr>` or `<w:sectPr …/>`. */
 function lastSection(body: string, prefix: string): string {
@@ -93,8 +96,10 @@ function editOf(name: string, text: string, main: string): string | null {
   return null;
 }
 
-/** The new file's bytes, or why the other file cannot give them. */
-export function docxLike(bytes: Uint8Array): Uint8Array | string {
+/** The new file's bytes and the lists the other file's body used, or why the other file cannot give them. */
+export function docxLike(
+  bytes: Uint8Array,
+): { readonly bytes: Uint8Array; readonly lists: readonly OwnList[] } | string {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
   if (!opened.ok) return opened.refusal.detail;
   const doc = opened.doc;
@@ -108,5 +113,7 @@ export function docxLike(bytes: Uint8Array): Uint8Array | string {
     if (next !== null && next !== read.xml.text) edits.push({ part: part.name, text: next });
   }
   const made = replaceParts(doc, edits);
-  return made.ok ? savePackage(made.doc) : made.refusal.detail;
+  return made.ok
+    ? { bytes: savePackage(made.doc), lists: listsUsed(readDocument(doc)) }
+    : made.refusal.detail;
 }

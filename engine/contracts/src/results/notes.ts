@@ -251,6 +251,8 @@ export function noteText(n: ReceiptNote): string {
     case "next_style":
       return `note: the new block took style "${n.style}", which Word gives a paragraph made after {${n.from}}${usualText(n.look)}`;
     case "definition_added":
+      if (n.own === true)
+        return `note: the new list is ${n.name === "Bullets" ? "bulleted" : "numbered"} as the document's own list; its definition was added directly: Word has no tracked form for it, and rejecting the change leaves it unused`;
       return `note: the ${n.what} definition "${n.name}" was added directly: Word has no tracked form for it, and rejecting the change leaves it unused`;
     case "numbering_direct":
       return numberingDirectText(`set pageNumbersFrom to ${n.was ?? "null"}`);
