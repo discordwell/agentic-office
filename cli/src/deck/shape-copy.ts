@@ -110,7 +110,7 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
         c.slide,
         key,
       ),
-      kept: `the copy holds {${from}}'s ${q(own[i] ?? "")} there`,
+      copied: { paragraph: i, holds: `the copy holds {${from}}'s ${q(own[i] ?? "")} there` },
       quiet: true,
     })),
   ];

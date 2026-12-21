@@ -116,6 +116,12 @@ function movedOf(before: string, after: string): Mark[] {
   return GIVEN.flatMap(([m, word]) => (named(was, word) === named(now, word) ? [] : [m]));
 }
 
+/** Whether a line's words are the ones the file read back after a save holds, as `words` compares them. */
+export function sameWords(base: DeckBase, disk: Layout): (mine: string, now: string) => boolean {
+  const moved = movedOf(base.files["theme.md"] ?? "", disk.files.get("theme.md")?.text ?? "");
+  return (mine, now) => words(mine, now, { moved, given: [] }).holds;
+}
+
 const anchorsIn = (texts: Iterable<string>): Set<string> =>
   new Set([...texts].flatMap((t) => [...t.matchAll(/\{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "")));
 
@@ -206,6 +212,17 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   // A new piece's line that names its form (`content: chart column`) holds none of its words.
   const form = isNew(s, p.anchor) && formLine(p) !== null;
   return p.text === null || p.text === "" || form ? HELD : words(p.text, wordsOf(d), s.unmarked);
+}
+
+/** A copied piece's one paragraph, or how many it has: the words of several are read line by line (copy-lines.ts). */
+function copyHeld(s: Sides, p: PieceNode): Found {
+  const textsOf = (x: PieceNode): string[] =>
+    [x.text ?? "", ...x.paras.map((y) => y.text)].filter((t) => t !== "");
+  const d = allPieces(s.disk.pieces).find((x) => x.anchor === p.anchor);
+  const [mine, now] = [textsOf(p), d === undefined ? [] : textsOf(d)];
+  if (d === undefined) return not(null);
+  if (mine.length !== now.length) return not(now.join(" / "));
+  return mine.length === 1 ? words(mine[0] ?? "", now[0], s.unmarked) : HELD;
 }
 
 /** A paragraph line: an anchored one's words, level and box; a new one among the paragraphs the file holds new. */
@@ -464,6 +481,8 @@ function heldOne(
   };
   const look = isChartLook(c) ? chartLookUnheld(sides.disk, c) : null;
   if (isChartLook(c)) return is(look === null, look);
+  const copy = "copy" in c.op ? sides.mine.pieces.find((p) => p.line === c.at.line) : undefined;
+  if (copy !== undefined) return copyHeld(sides, copy);
   const format = formatUnheld(sides.disk, c);
   return format === null ? lineHeld(sides, c.at.line) : not(format);
 }

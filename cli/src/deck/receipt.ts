@@ -73,7 +73,7 @@ export interface ReceiptOf {
   readonly unconfirmed: readonly string[];
   /** Written lines the file spells with no-break spaces where the line has spaces, or the other way. */
   readonly respelled: readonly { readonly at: At; readonly now: string }[];
-  /** The copied slides' files, in a save's second pass, after a first that wrote the copies; null in its first. */
+  /** The copied slides' files whose other lines a save's later pass writes, if any; null in its first. */
   readonly copies: ReadonlySet<string> | null;
   /** The folder's saves whose writes the file still holds, as its undo record keeps them. */
   readonly earlier: number;
@@ -150,7 +150,7 @@ export function deckReceipt(x: ReceiptOf): string {
     ...new Set([
       ...sent.refused.map(
         (r) =>
-          `- ${where(r.change.at)}: ${r.change.what}. Not written${r.change.kept === undefined ? "" : `, so ${r.change.kept}`}: ${r.why}`,
+          `- ${where(r.change.at)}: ${r.change.what}. Not written${r.change.copied === undefined ? "" : `, so ${r.change.copied.holds}`}: ${r.why}`,
       ),
       ...x.problems.map((p) => `- ${where(p.at)}: not written: ${p.why}`),
     ]),

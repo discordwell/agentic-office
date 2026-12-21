@@ -295,8 +295,12 @@ function keptLinesOf(ats: readonly At[]): Map<string, number[]> {
   return out;
 }
 
-/** A refused change whose line the agent wrote, which the new layout keeps; a refused deletion's line is the base's. */
+/**
+ * A refused change whose line the agent wrote, which the new layout keeps; a refused deletion's line is the base's, and
+ * a copy's paragraph goes onto the copy's own line for it (copy-lines.ts).
+ */
 const keepsLine = (c: Change): boolean =>
+  c.copied === undefined &&
   c.tool !== "doc.delete" &&
   !["delete", "deleteRow", "deleteColumn", "remove"].some((k) => k in c.op);
 

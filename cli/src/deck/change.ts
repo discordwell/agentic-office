@@ -43,8 +43,11 @@ export interface Change {
   readonly from?: Change;
   /** A move's or size's box as the base had it, `x 5.50 y 4.50`, which a refusal asks written back. */
   readonly was?: string;
-  /** What the file holds in its place when it is not written, which its refusal says: a copy's paragraph's words. */
-  readonly kept?: string;
+  /**
+   * The words of a copied piece's paragraph, by its place, and what the copy holds there when they are not written,
+   * which their refusal says; the paragraph's own line in the folder then asks for them (copy-lines.ts).
+   */
+  readonly copied?: { readonly paragraph: number; readonly holds: string };
 }
 
 /** A line no change came from: a form the save cannot write, with the whole reason and what to write instead. */

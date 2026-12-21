@@ -4,7 +4,8 @@
 // reads the file back (and puts it back as it was when it holds none of them, or writes it again without those it does
 // not hold when it holds others: outcome.ts), prints the receipt of what the file holds and lays the folder out from
 // it, with each line it did not write kept as the agent wrote it, then draws the slides it changed until the call's
-// limit; it refuses when the file changed since the layout.
+// limit; it refuses when the file changed since the layout. What the lines of a slide or shape it copied still ask, a
+// next pass of the same save writes.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { VersionId } from "@agentic-office/files";
@@ -31,7 +32,8 @@ import {
 import { withScratchNote } from "../working.ts";
 import { asRead } from "./as-read.ts";
 import type { At } from "./change.ts";
-import { copiedOnto, type CopiedOnto } from "./copies.ts";
+import { copiedOnto, nextOf, NO_COPIES, type CopiedOnto, type Next } from "./copies.ts";
+import { copyLines } from "./copy-lines.ts";
 import { withDepartures } from "./departs.ts";
 import { folderDiff, type FolderDiff } from "./diff-deck.ts";
 import { standing } from "./diff-table-box.ts";
@@ -62,19 +64,23 @@ import { beforeOf, type Before } from "./lone-words.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
 
+/** Passes of a save at most: copied slides' lines go in the second, those of the shapes it copies in the third. */
+const PASSES = 3;
+
 /**
- * One pass of a save: the copied slides' files a second pass must write, the faults its answer ends with, and the undo
- * record it left, which a second pass widens to both, so one undo takes the whole save back.
+/**
+ * One pass of a save: what the next pass must write, null where nothing is left; the faults its answer ends with; and
+ * the undo record it left, which the next pass widens to both, so one undo takes the whole save back.
  */
 type Pass = Said & {
-  readonly copies: ReadonlySet<string>;
+  readonly again: Next | null;
   readonly open: readonly string[];
   readonly wrote: Undo | null;
 };
 const once = (exit: Said["exit"], text: string): Pass => ({
   exit,
   text,
-  copies: new Set(),
+  again: null,
   open: [],
   wrote: null,
 });
@@ -180,42 +186,37 @@ export async function deckSave(
   close = false,
   limit: Limit = limitOf(env),
 ): Promise<Said> {
-  const first = await saved(file, author, env, close, null, limit);
-  // A copied slide's lines added or deleted, laid onto the new slide's file, are written by a second pass.
-  const next = first.copies.size > 0 ? await saved(file, author, env, close, first, limit) : null;
-  const last = next === null || next.text.startsWith("Nothing to") ? first : next;
-  const s: Said =
-    last === first
-      ? first
-      : {
-          ...said(
-            Math.max(first.exit, last.exit) as Said["exit"],
-            first.text,
-            "Then the copied slides' added and deleted lines:",
-            last.text,
-          ),
-          // Each pass replaces only the drawings of its own slides: an MCP answer carries both passes'.
-          drawn: {
-            paths: [...new Set([...(first.drawn?.paths ?? []), ...(last.drawn?.paths ?? [])])],
-            read: READ_ONE,
-          },
-        };
+  let last = await saved(file, author, env, close, null, limit);
+  let s: Said = last;
+  for (let n = 1; last.again !== null && n < PASSES; n++) {
+    const next = await saved(file, author, env, close, last, limit);
+    if (next.text.startsWith("Nothing to")) break;
+    s = {
+      ...said(Math.max(s.exit, next.exit) as Said["exit"], s.text, last.again.head, next.text),
+      // Each pass replaces only the drawings of its own slides: an MCP answer carries every pass's.
+      drawn: {
+        paths: [...new Set([...(s.drawn?.paths ?? []), ...(next.drawn?.paths ?? [])])],
+        read: READ_ONE,
+      },
+    };
+    last = next;
+  }
   // The faults come last, after the drawings, from the file as the last pass left it.
   const stays = close ? [] : beside(pathsOf(file));
   const ended = withScratchNote(file, { ...s, text: [s.text, ...stays, ...last.open].join("\n") });
   return close ? closedAfter(file, ended) : ended;
 }
 
-/** `first`: the first pass, when this is the second, which writes the copied slides' lines. */
+/** `prev`: the pass this one goes on from; null for a save's first. */
 async function saved(
   file: string,
   author: string | null,
   env: NodeJS.ProcessEnv,
   close: boolean,
-  first: Pass | null,
+  prev: Pass | null,
   limit: Limit,
 ): Promise<Pass> {
-  const copies = first?.copies ?? null;
+  const only = prev?.again?.files ?? null; // a pass before this wrote or refused every other line
   const p = pathsOf(file);
   if (!existsSync(p.file)) return once(2, `ao: no file ${p.file}`);
   const host = readHost(p);
@@ -228,7 +229,7 @@ async function saved(
     return once(1, changed);
   if (unsavedOf(p, base).length === 0)
     return once(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
-  const { mine, noted, refused, whole } = asRead(base, folderNow(p), copies);
+  const { mine, noted, refused, whole } = asRead(base, folderNow(p), only);
   const diff = folderDiff(base, mine, refused);
   const holds = heldBy(diff.problems);
   // A new picture is made from an image file beside the deck.
@@ -255,7 +256,7 @@ async function saved(
       mine,
       turned: await writes(t, diff.changes, diff.deleted, before, holds),
       before,
-      joins: first?.wrote ?? null,
+      joins: prev?.wrote ?? null,
       layOut: (keep) => laidOut(p, readHost(p) ?? host, ports, was, keep),
       // A deletion that waits for a line left out is held with it.
       again: (without, late) =>
@@ -280,7 +281,8 @@ async function saved(
       left.map((q) => q.at),
       whole,
     );
-    writeLayout(p, layout, kept);
+    const copied = copyLines(agent, base, layout, done, kept);
+    writeLayout(p, layout, new Map([...kept, ...copied.texts]));
     // A slide the save was asked to change keeps no older drawing: the save draws it below, or nothing does.
     clearDrawings(
       `${p.file}.pages`,
@@ -288,17 +290,17 @@ async function saved(
       layout.base.slides.map((s) => s.anchor),
     );
     const onto =
-      copies === null && !notSaved && !read.putBack
+      prev === null && !notSaved && !read.putBack
         ? layCopies(p, mine, base, layout, sent.made)
         : NO_COPIES;
     const unconfirmed = read.putBack ? [] : said;
-    // A refusal names a new slide's file by the name the layout gave it (keptFiles); a copy's line, in its second pass.
+    // A refusal names a new slide's file by the name the layout gave it (keptFiles); a copy's line, in the next pass.
     const problems = left.flatMap((q) => {
       if (onto.answered.has(q.at.file)) return [];
       const to = moved.get(q.at.file);
       return to === undefined ? [q] : [{ ...q, at: { ...q.at, file: to } }];
     });
-    const own = (at: At): boolean => copies?.has(at.file) ?? true; // the first pass said the others (as-read.ts)
+    const own = (at: At): boolean => only?.has(at.file) ?? true; // a pass before this said the others (as-read.ts)
     const receipt = told(p, base, layout, { ...diff, problems: problems.filter((q) => own(q.at)) }, {
       sent: { ...done, refused: done.refused.filter((r) => own(r.change.at)) },
       failed,
@@ -306,7 +308,7 @@ async function saved(
       touched,
       respelled,
       mine,
-      copies,
+      copies: prev?.again?.slides ?? null,
       already,
       noted,
     });
@@ -339,7 +341,7 @@ async function saved(
       exit: unmapped.length > 0 ? 1 : receipt.exit,
       text,
       drawn: drawn.drawn,
-      copies: new Set(onto.texts.keys()),
+      again: nextOf(onto, copied.again),
       open: stillOpen(p, base, layout.base, receipt.flagged, lostIn(base, mine, layout.base)),
       wrote,
     };
@@ -347,8 +349,6 @@ async function saved(
     await ports.close();
   }
 }
-
-const NO_COPIES: CopiedOnto = { texts: new Map(), answered: new Set(), unmapped: [] };
 
 /** The slides a save's lines ask to change, by anchor, written or not. */
 const askedOf = (diff: FolderDiff, base: DeckBase): string[] => [

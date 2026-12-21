@@ -56,7 +56,7 @@ export function told(
     readonly respelled: readonly Respelled[];
     /** The agent's files as the save read them. */
     readonly mine: ReadonlyMap<string, string>;
-    /** The copied slides' files, in a save's second pass, which writes their other lines; null in its first. */
+    /** The copied slides' files whose other lines a save's later pass writes, if any; null in its first. */
     readonly copies: ReadonlySet<string> | null;
     readonly already: readonly Already[];
     readonly noted: readonly Noted[];

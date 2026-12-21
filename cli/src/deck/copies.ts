@@ -66,6 +66,8 @@ export interface CopiedOnto {
   readonly unmapped: readonly string[];
 }
 
+export const NO_COPIES: CopiedOnto = { texts: new Map(), answered: new Set(), unmapped: [] };
+
 export function copiedOnto(
   mine: ReadonlyMap<string, string>,
   base: DeckBase,
@@ -104,4 +106,22 @@ export function copiedOnto(
     answered.add(file);
   }
   return { texts, answered, unmapped };
+}
+
+/** What a save's next pass writes: the files it reads alone, the copied slides' among them, and its receipt's head. */
+export interface Next {
+  readonly files: ReadonlySet<string>;
+  readonly slides: ReadonlySet<string>;
+  readonly head: string;
+}
+
+/** What the next pass writes: the copied slides' other lines, and what the lines of the pieces this one copied ask. */
+export function nextOf(onto: CopiedOnto, pieces: ReadonlySet<string>): Next | null {
+  const slides = new Set(onto.texts.keys());
+  const heads = [
+    ...(slides.size === 0 ? [] : ["the copied slides' added and deleted lines"]),
+    ...(pieces.size === 0 ? [] : ["what the lines of the pieces it copied ask besides their words"]),
+  ];
+  if (heads.length === 0) return null;
+  return { files: new Set([...slides, ...pieces]), slides, head: `Then ${heads.join(", and ")}:` };
 }
