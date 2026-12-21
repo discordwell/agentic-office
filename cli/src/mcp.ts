@@ -8,7 +8,7 @@ import { serveMcp, type McpAnswer, type McpService, type McpTool } from "@agenti
 import { z } from "zod";
 import { aoBring } from "./bring.ts";
 import { ANSWER_IMAGES, answerOf } from "./carried.ts";
-import { deckFind } from "./deck/find.ts";
+import { findWords } from "./find.ts";
 import { deckLook } from "./deck/look.ts";
 import { deckLookAt } from "./deck/look-at.ts";
 import { deckNear } from "./deck/near.ts";
@@ -114,7 +114,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   {
     name: "find",
     description:
-      "Name every place a deck holds some words: its folder's lines, then its charts' data and workbooks, its properties and its other parts.",
+      "Name every place a Word file or a deck holds some words: its folder's lines, then what no line shows, as alt text, a chart's data, its properties and its other parts.",
     inputSchema: toJsonSchema(FindInput),
   },
   {
@@ -362,9 +362,7 @@ async function closeFile(args: Readonly<Record<string, unknown>>): Promise<McpAn
 function findIn(args: Readonly<Record<string, unknown>>): McpAnswer {
   const find = z.safeParse(FindInput, args);
   if (!find.success) return answer("ao: find takes path and words");
-  if (!isDeck(find.data.path))
-    return answer(`ao: find searches a deck, and ${find.data.path} is not one`);
-  return said(deckFind(find.data.path, find.data.words));
+  return said(findWords(find.data.path, find.data.words));
 }
 
 /**

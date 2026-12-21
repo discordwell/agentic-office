@@ -18,4 +18,5 @@ export { trackedOutside, type Outside } from "./outside.ts";
 export { changedLines, LONG_SAVE_LINES, mostTaken, progress, progressTo } from "./progress.ts";
 export { aoReceipt, uncheckedLines } from "./receipt.ts";
 export { fileTracks, holdsRevisions, reviewCount, type ReviewCount } from "./track.ts";
+export { wordsOutside, wordsShown, type Held } from "./unseen.ts";
 export { LEFT_OVER } from "./words.ts";

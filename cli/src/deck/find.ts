@@ -15,32 +15,9 @@ import {
 } from "@agentic-office/service/core";
 import { readDeck } from "@agentic-office/service/core/pml";
 import { pathsOf } from "@agentic-office/host/state";
+import { ANCHOR, around, formsOf, hits } from "../find-words.ts";
 import type { Said } from "../verbs.ts";
 import { folderNow, readBase } from "./folder.ts";
-
-const spaced = (s: string): string => s.replace(/[⍽ ]/gu, " ").toLowerCase();
-
-const ANCHOR = /\{[a-z0-9]{6}\}/gu;
-
-/** The forms of the words a match is: as typed, and a figure's bare digits. */
-function formsOf(words: string): string[] {
-  const typed = spaced(words.trim());
-  const figure = /\d/u.test(typed) && /^[£$€¥]?\s*-?[\d.,\s]+%?$/u.test(typed);
-  const bare = typed.replace(/[£$€¥,\s%]/gu, "");
-  return figure && bare !== typed ? [typed, bare] : [typed];
-}
-
-const hits = (text: string, forms: readonly string[]): boolean =>
-  forms.some((f) => spaced(text).includes(f));
-
-/** A long text cut to the stretch around its first match. */
-function around(text: string, forms: readonly string[]): string {
-  const t = text.trim();
-  const at = Math.max(0, ...forms.map((f) => spaced(t).indexOf(f)));
-  if (t.length <= 100) return t;
-  const from = Math.max(0, at - 40);
-  return `${from > 0 ? "…" : ""}${t.slice(from, from + 100)}${from + 100 < t.length ? "…" : ""}`;
-}
 
 const ENTITY: Readonly<Record<string, string>> = {
   amp: "&",

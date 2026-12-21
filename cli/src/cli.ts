@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import type { AoFormat } from "@agentic-office/runtime/ao";
-import { deckFind } from "./deck/find.ts";
+import { findWords } from "./find.ts";
 import { deckLook } from "./deck/look.ts";
 import { deckLookAt } from "./deck/look-at.ts";
 import { deckNear } from "./deck/near.ts";
@@ -52,7 +52,7 @@ export const USAGE: string = [
   "       ao look <file.xlsx> [--sheet <name>] [--range <A1:H40>] [--pages <3-5>] [--zoom <2>]  a workbook's one sheet, one cell range of it alone, some pages, or larger images; it says how each sheet prints",
   '       ao look <file.pptx> [--pages <3-5>] [--zoom <2>] [--range "x 1 y 5 w 4 h 2"]  some slides, a hidden one too, larger, or one region of each in inches',
   "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
-  "       ao find <file.pptx> <words>                         every place a deck holds the words: the folder's lines, then its charts' data and workbooks, properties and other parts",
+  "       ao find <file.docx|file.pptx> <words>               every place a Word file or a deck holds the words: the folder's lines, then what no line shows, as alt text, a chart's data, properties and other parts",
   "       ao close <file> [--discard]                         remove the folder; refused while it holds edits no save took",
   "       ao pending [--session <id>] [--saving]              name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took; exit 1 when one is named",
   "       ao --version, ao version                            print ao's version",
@@ -156,9 +156,7 @@ export async function runAo(
     return alone ? { exit: 0, text: AO_VERSION } : usage;
   }
   if (verb === "find" && file !== undefined && rest.length > 0)
-    return /\.pptx$/iu.test(file)
-      ? deckFind(file, rest.join(" "))
-      : { exit: 2, text: `ao find: it searches a deck, and ${file} is not one` };
+    return findWords(file, rest.join(" "));
   if (verb === "bring") {
     const only = (parsed.values.only ?? []).map((w) => w.trim());
     const author = parsed.values.author?.trim() ?? null;
