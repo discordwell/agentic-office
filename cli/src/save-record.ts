@@ -7,6 +7,8 @@
 //   succeeds only while a reader holds it, and the kernel closes the reader when its process ends in any way. So a
 //   going save is proven by that alone, never by a process number, which another process may hold by then.
 // - `waiting`, a FIFO whose read end each command holds while it waits on the save.
+//   Where the document's file system makes no FIFO (FAT, some network folders) the two are in a folder of the
+//   temporary directory, which run.json names, so any process of this machine finds them.
 // - run.json: the save's own name, by which a command knows the record it waits on; the document's version before the
 //   save, which says whether the save wrote the file whatever became of the folder; and the save's process once it
 //   runs, named in a message only while `live` is held.
@@ -24,14 +26,17 @@ import {
   constants,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { versionAt } from "@agentic-office/host/door";
@@ -46,12 +51,15 @@ const RunSchema = z.strictObject({
   id: z.string().regex(/^[0-9a-f]+$/u),
   version: z.string(),
   pid: z.number().int().optional(),
+  fifos: z.string().optional(),
 });
 /** What a record's run.json holds. */
 export interface Run {
   readonly id: string;
   readonly version: string;
   readonly pid?: number | undefined;
+  /** The folder of the temporary directory the record's FIFOs are in, where its own can hold none. */
+  readonly fifos?: string | undefined;
 }
 const LIVE = "live";
 const WAITING = "waiting";
@@ -88,9 +96,13 @@ function recorded<T>(path: string, schema: z.ZodType<T>): T | null {
   }
 }
 
+/** The path of the record's FIFO `name`. */
+const fifoOf = (at: string, name: string): string =>
+  join(recorded(join(at, RUN), RunSchema)?.fifos ?? at, name);
+
 /** Whether a process holds the read end of the record's FIFO `name` now. A file of another kind proves nothing. */
 function held(at: string, name: string): boolean {
-  const path = join(at, name);
+  const path = fifoOf(at, name);
   try {
     if (!statSync(path).isFIFO()) return false;
     closeSync(openSync(path, constants.O_WRONLY | constants.O_NONBLOCK));
@@ -102,7 +114,7 @@ function held(at: string, name: string): boolean {
 
 /** The read end of the record's FIFO `name`, held until closed; null where the record has none. */
 function holding(at: string, name: string): number | null {
-  const path = join(at, name);
+  const path = fifoOf(at, name);
   try {
     return statSync(path).isFIFO() ? openSync(path, constants.O_RDONLY | constants.O_NONBLOCK) : null;
   } catch {
@@ -111,7 +123,7 @@ function holding(at: string, name: string): number | null {
 }
 
 /** The record's two FIFOs made in `at`; false where this system or this file system makes none. */
-function fifos(at: string): boolean {
+function madeIn(at: string): boolean {
   for (const program of MKFIFO) {
     try {
       execFileSync(program, [join(at, LIVE), join(at, WAITING)], { stdio: "ignore" });
@@ -121,6 +133,31 @@ function fifos(at: string): boolean {
     }
   }
   return false;
+}
+
+/** A folder of the temporary directory with the two FIFOs of a record whose own place makes none. */
+function fifosApart(): string {
+  const at = mkdtempSync(join(tmpdir(), "ao-save-"));
+  if (madeIn(at)) return at;
+  rmSync(at, { recursive: true, force: true });
+  throw new Error("no FIFO");
+}
+
+/** The record at `at` removed, its FIFOs with it. A folder it names elsewhere loses its two FIFOs and nothing else. */
+function remove(at: string): void {
+  const apart = recorded(join(at, RUN), RunSchema)?.fifos;
+  rmSync(at, { recursive: true, force: true });
+  if (apart !== undefined) removeFifos(apart);
+}
+
+function removeFifos(apart: string): void {
+  try {
+    for (const path of [join(apart, LIVE), join(apart, WAITING)])
+      if (statSync(path).isFIFO()) rmSync(path);
+    rmdirSync(apart);
+  } catch {
+    // They are gone, as after a restart, or not what ao made.
+  }
 }
 
 /**
@@ -150,7 +187,7 @@ export interface Begun extends Waited {
 /**
  * A record for a save of `file` that starts now, made beside its place and put there whole by a rename, so no
  * command ever reads half of one. "taken": a record is there already. null: none can be made here (no such
- * directory, no such file, or no FIFO), so the save runs with no record.
+ * directory, no such file, or no FIFO anywhere), so the save runs with no record.
  */
 export function begun(file: string, dir: string): Begun | "taken" | null {
   const temp = `${dir}.${process.pid}-${randomBytes(4).toString("hex")}`;
@@ -159,19 +196,22 @@ export function begun(file: string, dir: string): Begun | "taken" | null {
     open.push(fd);
     return fd;
   };
+  let apart: string | undefined;
   try {
+    const version = versionAt(resolve(file));
     mkdirSync(temp);
-    if (!fifos(temp)) throw new Error("no FIFO");
-    const run: Run = { id: randomBytes(6).toString("hex"), version: versionAt(resolve(file)) };
-    const live = opened(openSync(join(temp, LIVE), constants.O_RDONLY | constants.O_NONBLOCK));
-    const waiting = opened(openSync(join(temp, WAITING), constants.O_RDONLY | constants.O_NONBLOCK));
+    if (!madeIn(temp)) apart = fifosApart();
+    const run: Run = { id: randomBytes(6).toString("hex"), version, fifos: apart };
     writeFileSync(join(temp, RUN), `${JSON.stringify(run)}\n`);
+    const live = opened(openSync(fifoOf(temp, LIVE), constants.O_RDONLY | constants.O_NONBLOCK));
+    const waiting = opened(openSync(fifoOf(temp, WAITING), constants.O_RDONLY | constants.O_NONBLOCK));
     const log = opened(openSync(join(temp, "worker.log"), "w"));
     renameSync(temp, dir);
     return { dir, run, waiting, live, log };
   } catch (error) {
     for (const fd of open) closeSync(fd);
     rmSync(temp, { recursive: true, force: true });
+    if (apart !== undefined) removeFifos(apart);
     return taken(error) ? "taken" : null;
   }
 }
@@ -227,7 +267,7 @@ export function leave(w: Waited): void {
 /** The record at `at` removed, unless a command waits on it still. One that stays holds no save: sweep takes it. */
 function removeUnheld(at: string): void {
   try {
-    if (!held(at, WAITING)) rmSync(at, { recursive: true, force: true });
+    if (!held(at, WAITING)) remove(at);
   } catch {
     // Another command removes it at this moment, or it cannot be removed here.
   }
@@ -245,7 +285,7 @@ export function finish(w: Waited, result: Said): void {
       renameSync(w.dir, aside);
     } catch {
       // Another command set it aside first, or it cannot be renamed here: then it is removed, or the reason said.
-      if (isIt(w.dir, w)) rmSync(w.dir, { recursive: true, force: true });
+      if (isIt(w.dir, w)) remove(w.dir);
     }
   }
   // What became of a save that gave no answer is read from the file, which a later save writes.

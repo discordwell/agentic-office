@@ -13,7 +13,7 @@ import { isSea } from "node:sea";
 import { namedBy, runAo } from "./cli.ts";
 import { endedMark } from "./ended.ts";
 import { versionAt } from "@agentic-office/host/door";
-import { LIMIT_VAR, type Limit } from "./limit.ts";
+import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import {
   answerIn,
@@ -211,14 +211,15 @@ export async function goingSave(
     if (made === "taken")
       return said(1, `Another save of ${file} started just now: ao save "${file}" waits for it.`);
   }
-  // Where no record can be made, the save runs here and says what is missing; nothing is left that could hold a
-  // later command.
-  if (made === null) return runAo(args, env, limit);
+  const cap = { [LIMIT_VAR]: String(Math.max(CAP_S, limit.seconds)) };
+  // Where no record can be made, the save runs here, to its end though the call's limit passes, and says what is
+  // missing; nothing is left that could hold a later command.
+  if (made === null) return runAo(args, env, limitOf(cap));
   const [program = "", ...first] = command;
   const child = spawn(program, [...first, ...args], {
     detached: true,
     stdio: ["ignore", made.log, made.log, made.live],
-    env: { ...env, [WORKER_VAR]: dir, [LIMIT_VAR]: String(Math.max(CAP_S, limit.seconds)) },
+    env: { ...env, [WORKER_VAR]: dir, ...cap },
   });
   closeSync(made.log);
   // The save's process holds `live` from here on, and nothing else does.
