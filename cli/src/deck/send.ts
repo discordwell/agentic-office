@@ -6,7 +6,7 @@
 // is not sent once that line is refused (waits.ts).
 import type { DeckApplied, Refused, RefusalReason } from "@agentic-office/contracts";
 import { renderRefusal } from "@agentic-office/contracts/results";
-import { OPS_KEY, TOOL_ORDER, type Change } from "./change.ts";
+import { OPS_KEY, stepOf, TOOL_ORDER, type Change } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
 import { nameToken, pieceToken } from "./new-piece.ts";
 import { newToken } from "./new-slide.ts";
@@ -273,14 +273,15 @@ function rounds(changes: readonly Change[]): Change[][] {
 }
 
 async function byTool(t: DeckTurn, st: State, changes: readonly Change[], holds: Holds): Promise<void> {
-  for (const tool of TOOL_ORDER) {
+  for (const step of TOOL_ORDER) {
     // A change that waits for one an earlier call refused is not sent (waits.ts).
     const all = waitedOn(
       st,
-      changes.filter((c) => c.tool === tool),
+      changes.filter((c) => stepOf(c) === step),
       holds,
     );
-    if (all.length === 0) continue;
+    const tool = all[0]?.tool;
+    if (tool === undefined) continue;
     // An add that makes a new piece goes alone, so the anchor its call made is that piece's.
     const alone = (c: Change): boolean => OPS_KEY[tool] === null || c.makes !== undefined;
     for (const mine of [

@@ -70,19 +70,27 @@ export const OPS_KEY: Readonly<Record<DeckTool, string | null>> = {
   "deck.chart": "ops",
 };
 
+/** A step of a save's order: a tool's changes, but a new text box, doc.insert's add, is a step of its own. */
+export type Step = DeckTool | "new text box";
+
+export const stepOf = (c: Change): Step =>
+  c.tool === "doc.insert" && c.makes !== undefined ? "new text box" : c.tool;
+
 /**
- * The order a save sends its tools in: kept words' marks, then words, and slides and their new pieces last. A new
- * table goes before new text, as the empty content placeholder it covers goes with it, and new text is refused while
- * a slide has one.
+ * The order a save sends its changes in: kept words' marks, then words, and slides and their new pieces last. Words
+ * go into the pieces that hold them before any new piece, so a placeholder the save writes words into is not empty
+ * when a new piece's box covers it. A new table goes before a new text box, as the empty content placeholder it
+ * covers goes with it, and a text box is refused while a slide has one.
  */
-export const TOOL_ORDER: readonly DeckTool[] = [
+export const TOOL_ORDER: readonly Step[] = [
   "deck.style",
   "doc.format",
   "doc.edit",
   "doc.delete",
   "deck.bullets",
-  "deck.table",
   "doc.insert",
+  "deck.table",
+  "new text box",
   "deck.chart",
   "deck.picture",
   "deck.place",
