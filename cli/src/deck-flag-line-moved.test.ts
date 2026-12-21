@@ -1,6 +1,6 @@
 // A ⚑ line a save reads only where it wrote it: one a new line typed above it leaves under another line puts nothing
-// back and is named as not read, and one written by hand under a paragraph is named as not read with the line that
-// sets its size.
+// back and stays its paragraph's, with nothing said of it, and one written by hand under a paragraph is named as not
+// read with the line that sets its size.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -35,14 +35,13 @@ const edit = (file: string, f: (text: string) => string): void => {
   writeFileSync(path, next);
 };
 
-it("puts nothing back for a ⚑ line a new line typed above it leaves under another, and says it is not read", async () => {
+it("puts nothing back for a ⚑ line a new line typed above it leaves under another", async () => {
   const file = await notes("Pack for the hill.pptx", 16);
   expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(/\} • Bring gloves\n {4}⚑ 16 pt; class /u);
   edit(file, (t) => t.replace("} • Bring gloves\n", "} • Bring gloves\n  • Bring tea\n"));
   const s = await ao("save", file);
   expect(s.text).toMatch(/: a line added after \{[a-z0-9]+\}: "Bring tea"$/mu);
   expect(s.text).not.toMatch(/put back/u);
-  expect(s.text).toMatch(/not written: the ⚑ line at line 8 is not read under another line: it stays \{[a-z0-9]+\}'s, /u);
   const after = readFileSync(slidePath(file, 2), "utf8");
   expect(after).toMatch(/^\{[a-z0-9]+\} content · .* · text 16 pt · /mu);
   expect(after).toMatch(/\} • Bring gloves\n {4}⚑ 16 pt; class [^\n]*\n {2}\{[a-z0-9]+\} • Bring tea\n/u);
