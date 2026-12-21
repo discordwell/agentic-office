@@ -55,7 +55,7 @@ export interface ObjectPiece extends Leaf {
   readonly alt: "present" | "absent" | "n/a";
   /** For a note reference, or a note's own mark (own), the note it names. Its number is WDoc.noteNumbers'. */
   readonly note: { readonly kind: "fn" | "en"; readonly id: string; readonly own: boolean } | null;
-  /** A text box's paragraphs. They are counted, never shown or searched in v1. */
+  /** A text box's blocks, those of each box where a group of shapes holds several. Their words show on its line. */
   readonly inner: readonly WBlock[];
   /** The texts pending changes inside it hold, an equation's (math.ts), each with those changes. */
   readonly within?: readonly InnerText[];

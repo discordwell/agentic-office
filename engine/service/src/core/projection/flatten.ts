@@ -28,6 +28,7 @@ import {
   type WSdtBlock,
   type WTable,
 } from "../wml/index.ts";
+import { boxWords } from "./box-words.ts";
 import { headingOf, listOf, sectionFacts } from "./describe.ts";
 import { storyLock } from "./lock.ts";
 import type { HeldText, StoryView, ViewBlock, ViewBody, ViewSource, ViewText } from "./model.ts";
@@ -261,11 +262,13 @@ class Flattener implements TableHost {
   }
 
   private unit(u: ObjectPiece, p: WPara, path: BlockPath, ordinal: number, place: Place): number {
+    const words = boxWords(u.inner);
     const body: ViewBody = {
       k: "opaque",
       construct: u.construct,
       description: u.label,
       altText: u.alt,
+      ...(words.length === 0 ? {} : { words }),
     };
     const source: ViewSource = { k: "object", piece: u, para: p };
     return this.add(path, "opaque", ordinal, place, body, source, this.structural("opaque"));
@@ -301,15 +304,19 @@ class Flattener implements TableHost {
     const held = this.countLists(s.blocks, []);
     const ordinal = this.nextOrdinal(cell);
     const place = cell?.place ?? this.placeOf(ordinal);
-    const description = holdsContents(s)
+    const contents = holdsContents(s);
+    const description = contents
       ? "table of contents"
       : `block content control${s.tag === "" ? "" : ` "${s.tag}"`}`;
+    // A table of contents repeats the headings' words, which their own lines show.
+    const words = contents ? [] : boxWords(s.blocks);
     const body: ViewBody = {
       k: "opaque",
       construct: "control.block",
       description,
       altText: "n/a",
       ...(held.length === 0 ? {} : { held }),
+      ...(words.length === 0 ? {} : { words }),
     };
     return [
       this.add(

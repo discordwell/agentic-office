@@ -321,7 +321,7 @@ export class InlineReader {
   private object(c: number, s: RunState): void {
     const facts = objectFacts(this.ctx.n, c);
     if (facts === null) return;
-    const inner = facts.content < 0 ? [] : this.ctx.blocks(facts.content);
+    const inner = facts.contents.flatMap((c) => this.ctx.blocks(c));
     this.target.push({
       ...this.leaf(c, s),
       k: "object",

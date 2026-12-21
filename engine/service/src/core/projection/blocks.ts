@@ -239,6 +239,7 @@ export function projectedBlock(
         construct: body.construct,
         description: body.description,
         altText: body.altText,
+        ...(body.words === undefined ? {} : { words: body.words }),
       };
     case "section_mark":
       return { ...base, kind: "section_mark", facts: body.facts };

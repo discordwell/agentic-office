@@ -85,7 +85,7 @@ function nounOf(token: string): string {
   if (isEquation(token)) return "An equation";
   const kind = atomKindOfToken(token);
   if (kind !== "control" || /^⟦control[ "]/u.test(token)) return NOUN[kind];
-  const name = (token.slice(1, -1).split(/ · |"/u)[0] ?? "")
+  const name = (token.slice(1, -1).split(/ · |: |"/u)[0] ?? "")
     .replace(/[^\p{L}\p{N} ]+$/u, "")
     .trim();
   if (name === "") return "An object";

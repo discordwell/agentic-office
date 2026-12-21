@@ -84,6 +84,8 @@ export type ViewBody =
       readonly construct: ConstructId;
       readonly description: string;
       readonly altText: "present" | "absent" | "n/a";
+      /** A text box's words, a paragraph each (box-words.ts). */
+      readonly words?: readonly string[];
       /** A block content control's paragraphs, in reading order, which a table of contents collects. */
       readonly held?: readonly HeldText[];
     }

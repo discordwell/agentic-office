@@ -11,6 +11,7 @@ export { drawnLines } from "./drawn.ts";
 export { wordGiven } from "./given.ts";
 export { handHeadings } from "./hand-heading.ts";
 export { staleEquations } from "./stale-equations.ts";
+export { staleBoxes } from "./stale-boxes.ts";
 export { staleProperties } from "./stale-properties.ts";
 export { mergeLines, type Lost } from "./merge.ts";
 export { trackedOutside, type Outside } from "./outside.ts";

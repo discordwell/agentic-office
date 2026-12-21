@@ -198,6 +198,13 @@ function tableWords(t: TableBlock, nested: boolean): string {
     : `⟦table · ${parts.join(" · ")} · ${t.style}⟧`;
 }
 
+/** A text box's words on its line, each paragraph's in quotes, its ⟦ and ⟧, which would end the line's, as [ and ]. */
+const boxQuotes = (words: readonly string[]): string =>
+  words
+    .map((w) => `"${w.replace(/⟦/gu, "[").replace(/⟧/gu, "]").replace(/[\r\n\t]+/gu, " ")}"`)
+    .join(" · ");
+
+/** An object's line: what it is, a text box with its words, and that a save keeps it. */
 function opaqueWords(o: OpaqueBlock): string {
   const alt =
     o.altText === "present"
@@ -205,7 +212,8 @@ function opaqueWords(o: OpaqueBlock): string {
       : o.altText === "absent"
         ? " · no alt text"
         : "";
-  return `⟦${o.description}${alt} · kept as is⟧`;
+  const words = o.words === undefined ? "" : `: ${boxQuotes(o.words)}`;
+  return `⟦${o.description}${words}${alt} · kept as is⟧`;
 }
 
 /** A fixed line's content: a table's head, an opaque unit or a section break, read only. */

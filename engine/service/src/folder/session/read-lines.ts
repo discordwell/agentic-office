@@ -5,7 +5,15 @@
 import type { FolderBase, FolderLine, FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import { shownWord } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
-import { FACTS, headerAsked, LIKE, readLook, tableTag, tagOf } from "../docx/diff/index.ts";
+import {
+  FACTS,
+  headerAsked,
+  LIKE,
+  readLook,
+  tableTag,
+  tagOf,
+  withoutWords,
+} from "../docx/diff/index.ts";
 import { HEADER_FOOTER_FILE } from "../docx/parse/file.ts";
 import { SECTION_LINE } from "../docx/parse/line.ts";
 import { TABLE_LOOK } from "../docx/parse/table-words.ts";
@@ -31,8 +39,9 @@ function headerMissed(wrote: Fixed, now: Fixed, was: Shown | undefined): boolean
 
 /**
  * An object's line against the rendering's. Of a table's, whose counts, merged cells and header row its rows give, its
- * style is compared, but one its [ ] named, which shows there once saved, and a header row its tag asked. `was`: its
- * line in the base.
+ * style is compared, but one its [ ] named, which shows there once saved, and a header row its tag asked. The words an
+ * object holds can differ after a save that wrote none of them, as a field's stored result does. `was`: its line in
+ * the base.
  */
 export function fixedDiffers(wrote: Fixed, now: Fixed, was?: Shown): string | null {
   // A section break reads as written when it starts its next section as its line says, if it says: its [ ] is the
@@ -42,7 +51,8 @@ export function fixedDiffers(wrote: Fixed, now: Fixed, was?: Shown): string | nu
   if (a !== null && b !== null)
     return a[1] === undefined || a[1].trim() === b[1]?.trim() ? null : "the section break";
   const [tag, shown] = [tableTag(wrote.raw), tableTag(now.raw)];
-  if (tag === null || shown === null) return wrote.raw === now.raw ? null : "the object line";
+  if (tag === null || shown === null)
+    return withoutWords(wrote.raw) === withoutWords(now.raw) ? null : "the object line";
   const named = readLook(wrote.meta ?? [], true).look?.style ?? null;
   const same = named !== null || tag.rest.join(" · ") === shown.rest.join(" · ");
   return same && !headerMissed(wrote, now, was) ? null : "the object line";

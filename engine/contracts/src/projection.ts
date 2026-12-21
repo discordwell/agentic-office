@@ -168,6 +168,8 @@ export interface OpaqueBlock extends BlockBase {
   readonly construct: ConstructId;
   readonly description: string;
   readonly altText: "present" | "absent" | "n/a";
+  /** A text box's words, a paragraph each, in reading order. */
+  readonly words?: readonly string[];
 }
 export interface SectionMark extends BlockBase {
   readonly kind: "section_mark";
@@ -392,6 +394,7 @@ export const OpaqueBlockSchema: Schema<OpaqueBlock> = z.strictObject({
   construct: ConstructIdSchema,
   description: z.string(),
   altText: z.enum(["present", "absent", "n/a"]),
+  words: opt(z.array(z.string())),
 });
 export const SectionMarkSchema: Schema<SectionMark> = z.strictObject({
   ...blockBase,

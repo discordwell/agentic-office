@@ -11,8 +11,8 @@ export interface ObjectFacts {
   readonly construct: ConstructId;
   readonly label: string;
   readonly alt: "present" | "absent" | "n/a";
-  /** The w:txbxContent of a text box, or -1. */
-  readonly content: number;
+  /** The w:txbxContent of each text box in it: a group of shapes holds several; none where it is no text box. */
+  readonly contents: readonly number[];
   /** What the pending changes inside an equation hold. */
   readonly within?: readonly InnerText[];
 }
@@ -24,13 +24,29 @@ export function descendant(n: Named, i: number, name: string): number {
   return -1;
 }
 
+/**
+ * The elements named `name` inside element i, in order, but those inside another of them. Of an mc:AlternateContent
+ * only the mc:Choice is read, as everywhere here: what stands beside it holds the same words in another form.
+ */
+function outermost(n: Named, i: number, name: string): number[] {
+  const end = n.t.kind[i] === TOKEN.start ? (n.t.pair[i] ?? i) : i;
+  const out: number[] = [];
+  for (let j = i + 1; j < end; j++) {
+    const other = n.name[n.t.parent[j] ?? -1] === "mc:AlternateContent" && n.name[j] !== "mc:Choice";
+    if (n.name[j] === name) out.push(j);
+    else if (!other) continue;
+    if (n.t.kind[j] === TOKEN.start) j = n.t.pair[j] ?? j;
+  }
+  return out;
+}
+
 function quoted(s: string): string {
   return `"${s.replace(/\s+/g, " ").trim()}"`;
 }
 
 /** A w:drawing: an inline picture, a floating one, or a text box (ECMA-376 20.4). */
 function drawing(n: Named, i: number): ObjectFacts {
-  const content = descendant(n, i, "w:txbxContent");
+  const contents = outermost(n, i, "w:txbxContent");
   const docPr = descendant(n, i, "wp:docPr");
   const name = docPr < 0 ? "" : (attr(n, docPr, "", "name") ?? "");
   const alt =
@@ -38,25 +54,27 @@ function drawing(n: Named, i: number): ObjectFacts {
       ? ""
       : (attr(n, docPr, "", "descr") ?? "").trim() || (attr(n, docPr, "", "title") ?? "").trim();
   const altText = alt === "" ? "absent" : "present";
-  if (content >= 0) return { construct: "textbox", label: "text box", alt: "n/a", content };
+  if (contents.length > 0)
+    return { construct: "textbox", label: "text box", alt: "n/a", contents };
   const floating = descendant(n, i, "wp:anchor") >= 0;
   const shown = name === "" ? "" : ` ${quoted(name)}`;
   return floating
-    ? { construct: "drawing.floating", label: `floating picture${shown}`, alt: altText, content }
-    : { construct: "drawing.inline", label: `picture${shown}`, alt: altText, content };
+    ? { construct: "drawing.floating", label: `floating picture${shown}`, alt: altText, contents }
+    : { construct: "drawing.inline", label: `picture${shown}`, alt: altText, contents };
 }
 
 /** A VML w:pict: a text box when it holds one, otherwise a picture. */
 function pict(n: Named, i: number): ObjectFacts {
-  const content = descendant(n, i, "w:txbxContent");
-  if (content >= 0) return { construct: "textbox", label: "text box", alt: "n/a", content };
+  const contents = outermost(n, i, "w:txbxContent");
+  if (contents.length > 0)
+    return { construct: "textbox", label: "text box", alt: "n/a", contents };
   const shape = descendant(n, i, "v:shape");
   const alt = shape < 0 ? "" : (attr(n, shape, "", "alt") ?? "").trim();
   return {
     construct: "drawing.inline",
     label: "picture",
     alt: alt === "" ? "absent" : "present",
-    content,
+    contents,
   };
 }
 
@@ -67,7 +85,7 @@ function symbol(n: Named, i: number): ObjectFacts {
     construct: "symbol",
     label: `symbol ${char}${font === "" ? "" : ` ${font}`}`,
     alt: "n/a",
-    content: -1,
+    contents: [],
   };
 }
 
@@ -76,13 +94,13 @@ function equation(n: Named, i: number): ObjectFacts {
   const read = mathRead(n, i);
   const label = equationLabel(read === null ? null : formOf(read.parts));
   const within = read === null || read.changed.length === 0 ? {} : { within: read.changed };
-  return { construct: "symbol", label, alt: "n/a", content: -1, ...within };
+  return { construct: "symbol", label, alt: "n/a", contents: [], ...within };
 }
 const EMBEDDED: ObjectFacts = {
   construct: "drawing.inline",
   label: "embedded object",
   alt: "n/a",
-  content: -1,
+  contents: [],
 };
 const OBJECTS: Readonly<Record<string, (n: Named, i: number) => ObjectFacts>> = {
   "w:drawing": drawing,

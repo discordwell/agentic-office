@@ -141,11 +141,18 @@ function tableCut(
   return out;
 }
 
-/** The text box's size and insets in points, when its shape keeps a fixed size; null when it grows or shrinks to fit. */
+/** Whether a drawing is a group of shapes or a canvas. */
+const grouped = (n: Named, el: number): boolean =>
+  descendant(n, el, "wpg:wgp") >= 0 || descendant(n, el, "wpc:wpc") >= 0;
+
+/**
+ * The text box's size and insets in points, when its shape keeps a fixed size; null when it grows or shrinks to fit, or
+ * is one of several in a group, whose extent is the group's.
+ */
 function boxOf(n: Named, el: number): { readonly width: number; readonly height: number } | null {
   const extent = descendant(n, el, "wp:extent");
   const body = descendant(n, el, "wps:bodyPr");
-  if (extent < 0 || body < 0) return null;
+  if (extent < 0 || body < 0 || grouped(n, el)) return null;
   const fits = children(n, body).some(
     (c) => n.name[c] === "a:spAutoFit" || n.name[c] === "a:normAutofit",
   );

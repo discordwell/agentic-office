@@ -44,6 +44,7 @@ export { likeness, RESTORE_AT, AMBIGUOUS_WITHIN } from "./repair.ts";
 export { blockContent, blockText, lineText, rowText } from "./line.ts";
 export { headerAsked, tableTag } from "./table-tag.ts";
 export { FACTS, tagOf } from "./block.ts";
+export { withoutWords } from "./kinds.ts";
 export { LIKE, withoutFaces } from "./faces.ts";
 export { readLook } from "./looks.ts";
 export { normalizedText, readFolderFile } from "./read.ts";
