@@ -15,9 +15,18 @@ type RowLine = Extract<Parsed, { kind: "row" | "new_row" }>;
 const countOf = (cells: readonly string[]): number =>
   cells.findLastIndex((t) => t.trim() !== "") + 1;
 
-/** The block a row line at `row` belongs to: the one its row is in, or right above it. One further up is another table. */
-const blockAt = (c: Ctx, row: number): Block | undefined =>
-  blockOf(c.base.blocks, row) ?? blockAbove(c, row);
+/**
+ * The block a row line at `row` belongs to: the one its row is in, or right above it; one further up is another table. A
+ * heading over rows no block holds, as a second table's under the first, makes them a block of their own, as wide as
+ * they are.
+ */
+function blockAt(c: Ctx, row: number): Block | undefined {
+  const left = c.under.get(row);
+  const own = c.headed.find((a) => a.left === left && a.top <= row && row <= a.bottom);
+  if (own !== undefined && !c.base.blocks.some((b) => b.left === left && b.top <= own.bottom && own.top <= b.bottom))
+    return undefined;
+  return blockOf(c.base.blocks, row) ?? blockAbove(c, row);
+}
 
 /** Whether all the line holds past the block's last column are formulas, and that column has none in the row next to it. */
 function formulasBeside(c: Ctx, p: RowLine, row: number, b: Block): boolean {

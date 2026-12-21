@@ -100,11 +100,26 @@ describe("a row line its block has room for", () => {
     expect(filled(file, 6)).toEqual(["B6 H4", "C6 Bex", "D6 8", "E6 11"]);
   });
 
-  it("is written as a new table's where rows stand empty between it and the block, under a heading of its own", async () => {
+  it("is written as a new table's where rows stand empty between it and the block, whatever heads them", async () => {
     const { file, sheet } = await opened();
-    appendFileSync(sheet, "\n## B9:F10: a row a line\n9 | Hive | Minder | May | June | July\n10 | H1 | Odo | 3 | 4 | 5\n");
+    appendFileSync(sheet, "\n9 | Hive | Minder | May | June | July\n10 | H1 | Odo | 3 | 4 | 5\n");
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit, saved.text).toBe(0);
-    expect(filled(file, 6)).toEqual(["B9 Hive", "C9 Minder", "D9 May", "E9 June", "F9 July", "B10 H1", "C10 Odo", "D10 3", "E10 4", "F10 5"]);
+    expect(filled(file, 6)).toHaveLength(10);
+  });
+
+  it.each([
+    ["right under it", 6],
+    ["with empty rows between", 9],
+  ])("is written as a second table under the first, wider than it, where a heading of its own names its rows: %s", async (_, at) => {
+    const { file, sheet } = await opened();
+    const second = [`## B${at}:F${at + 1}: a row a line`, `${at} | Hive | Minder | Supers | Kilos | Queen`, `${at + 1} | H1 | Odo | 9 | 11 | marked`];
+    appendFileSync(sheet, `${second.join("\n")}\n`);
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(filled(file, 6)).toEqual([
+      ...["B", "C", "D", "E", "F"].map((c, k) => `${c}${at} ${["Hive", "Minder", "Supers", "Kilos", "Queen"][k]}`),
+      ...["B", "C", "D", "E", "F"].map((c, k) => `${c}${at + 1} ${["H1", "Odo", "9", "11", "marked"][k]}`),
+    ]);
   });
 });
