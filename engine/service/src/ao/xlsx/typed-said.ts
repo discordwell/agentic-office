@@ -1,11 +1,12 @@
 // What the receipt says of a typed number the saved cell does not show as it was typed: a sign the cell's own number
-// format leaves out or shows another for, £20 in a column of dollars, and text that may mean an amount,
+// format leaves out or shows another for, £20 in a column of dollars, and text that may mean a number, 1 200 or
 // €1.200, which is stored as text and which a sum leaves out.
 import { columnLetters } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { SheetEdit } from "./edits.ts";
 import { moneyMeant } from "./money.ts";
 import { shownText, valueText } from "./text.ts";
+import { numberMeant } from "./typed-number.ts";
 import { writtenCells, type WrittenCell } from "./written-cells.ts";
 
 /** Cells named one by one; past this many the rest are counted. */
@@ -46,7 +47,7 @@ function signsKept(after: WorkbookModel, s: SheetModel, cells: readonly WrittenC
 function numbersAsText(s: SheetModel, cells: readonly WrittenCell[]): string[] {
   const all = cells.flatMap((w) => {
     if (typeof w.value !== "string" || s.cells.get(w.row, w.col)?.input.kind !== "text") return [];
-    const meant = moneyMeant(w.value.trim());
+    const meant = numberMeant(w.value.trim()) ?? moneyMeant(w.value.trim());
     return meant === null ? [] : [`${place(s, w)} ${w.value.trim()} (as a number: ${meant})`];
   });
   return all.length === 0
