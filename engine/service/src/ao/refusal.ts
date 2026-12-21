@@ -26,6 +26,27 @@ const TAKEN =
 const missed = (r: Of<"expected_text_mismatch">): string =>
   `"${r.expect}" is not in the paragraph as the rest of this save leaves it${r.closest === null ? "" : ` (nearest: "${r.closest.text}")`}: quote words it holds, or write this change in a save of its own.`;
 
+type Found = Of<"ambiguous_occurrence">["matches"][number];
+const WORD_BEFORE = /[\p{L}\p{N}]+[^\p{L}\p{N}]*$/u;
+const WORD_AFTER = /^[^\p{L}\p{N}]*[\p{L}\p{N}]+/u;
+
+/**
+ * A quote that names the first of several places words are found: the words with the word before them, else with
+ * the word after, else with both, whichever no other place reads the same; the words alone where the line shows
+ * no word beside them.
+ */
+function longerQuote(expect: string, matches: readonly Found[]): string {
+  const [one, ...rest] = matches;
+  if (one === undefined) return expect;
+  const forms: ((m: Found) => string)[] = [
+    (m) => `${WORD_BEFORE.exec(m.before)?.[0] ?? ""}${m.match}`,
+    (m) => `${m.match}${WORD_AFTER.exec(m.after)?.[0] ?? ""}`,
+    (m) => `${WORD_BEFORE.exec(m.before)?.[0] ?? ""}${m.match}${WORD_AFTER.exec(m.after)?.[0] ?? ""}`,
+  ];
+  const own = forms.find((f) => f(one) !== one.match && rest.every((m) => f(m) !== f(one)));
+  return (own ?? forms[2] ?? (() => expect))(one).trim();
+}
+
 const MARKUP: { readonly [K in Of<"markup_in_text">["found"]]: string } = {
   anchor:
     "its text holds an anchor such as {abc123}: an anchor goes only first on its line, before any - or [ ]; take it out of the text.",
@@ -127,10 +148,7 @@ const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
     `the change is too large (${words(r.limit)} ${r.got}, at most ${r.max}): save it in parts.`,
   ambiguous_occurrence: (r) => {
     const at = r.matches.map((m) => `"…${m.before}${m.match}${m.after}…"`).join(" and ");
-    const one = r.matches[0];
-    const longer =
-      one === undefined ? r.expect : `${one.before.split(" ").at(-1) ?? ""}${one.match}`;
-    return `"${r.expect}" is in this line ${r.matches.length} times, ${at}: quote more of the words around the one you mean, as comment on "${longer.trim()}".`;
+    return `"${r.expect}" is in this line ${r.matches.length} times, ${at}: quote more of the words around the one you mean, as comment on "${longerQuote(r.expect, r.matches)}".`;
   },
   stale_target: () => TAKEN,
   expected_text_mismatch: missed,
