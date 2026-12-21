@@ -1,9 +1,10 @@
-// What a write takes from the class: a value written into a cell with an xf other than 0 keeps
-// it, and one written into a cell with xf 0 inside a region's data rows takes its column's dominant xf, unless the
-// nearest value of its column in the data rows, above it or else below it, has xf 0. A cell the part does not hold
-// starts from its row's style, then its column's, as Excel's typing does (inferred). Arm wb-noclass keeps the cell's
-// own xf.
+// What a write takes from the class: a value written into a cell with an xf other than 0 keeps it, as one written
+// over a value does whatever its xf, and one written into an empty cell with xf 0 inside a region's data rows takes
+// its column's dominant xf, unless the nearest value of its column in the data rows, above it or else below it, has
+// xf 0. A cell the part does not hold starts from its row's style, then its column's, as Excel's typing does
+// (inferred). Arm wb-noclass keeps the cell's own xf.
 import type { CellAt, XfIndex } from "@agentic-office/types";
+import { isFilled } from "../regions/grid.ts";
 import { formatKind, type CellModel, type SheetModel } from "../sml/index.ts";
 import { addressAt, type Column, type PlanContext } from "./context.ts";
 
@@ -15,7 +16,8 @@ export function startXf(sheet: SheetModel, at: CellAt): XfIndex {
 
 export function writtenXf(ctx: PlanContext, sheet: SheetModel, at: CellAt, col: Column): XfIndex {
   const xf = startXf(sheet, at);
-  if (!ctx.classes || xf !== 0 || !col.data || col.profile === undefined) return xf;
+  const held = isFilled(sheet.cells.get(at.row, at.col));
+  if (!ctx.classes || xf !== 0 || held || !col.data || col.profile === undefined) return xf;
   return plainBeside(sheet, at, col) ? xf : col.profile.dominantXf;
 }
 

@@ -19,7 +19,7 @@ type Line = [string, number, number];
 const EAST: Line[] = [
   ["nettle", 12, 3.5],
   ["comfrey", 8, 2],
-  ["yarrow", 3, 0.5],
+  ["comfrey", 3, 0.5],
 ];
 const WEST: Line[] = [
   ["tansy", 5, 1.25],
@@ -132,7 +132,7 @@ describe("a column whose header the save replaces", () => {
         .replace(/^2 \| Herb \| Bunches \| Ounces$/mu, "2 | Herb | Bunches | Part")
         .replace(/^3 \| nettle \| 12 \| 3\.5$/mu, "3 | nettle | 12 | leaf")
         .replace(/^4 \| comfrey \| 8 \| 2$/mu, "4 | comfrey | 8 | root")
-        .replace(/^5 \| yarrow \| 3 \| 0\.5$/mu, "5 | yarrow | 3 | flower"),
+        .replace(/^5 \| comfrey \| 3 \| 0\.5$/mu, "5 | comfrey | 3 | flower"),
     );
     const cells = saved(file);
     expect([cells.C2, cells.C3, cells.C4, cells.C5]).toEqual(["Part", "leaf", "root", "flower"]);

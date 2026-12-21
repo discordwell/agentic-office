@@ -20,7 +20,7 @@ function skep(): XSheet {
     ["umbel", 4, 20],
     ["vetch", 5, 35],
     ["woad", 2, 18],
-    ["yarrow", 3, 21],
+    ["comfrey", 3, 21],
   ];
   lots.forEach(([lot, n, cost], k) => s.line(2 + k, 1, [{ v: lot }, { v: n }, { v: cost }]));
   return s;
