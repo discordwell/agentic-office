@@ -7,6 +7,15 @@ import { childrenOf, literalValue, Places, type CallNode, type Source } from "./
 
 /** A call as the engine is handed it, or null for the call as it stands. */
 export type Rule = (call: CallNode, r: Rewriting) => string | null;
+export type OperatorNode = Exclude<FormulaNode, { readonly kind: "leaf" | "array" | "group" | "call" }>;
+/** An operator and its sides as the engine is handed them, or null for them as they stand. */
+export type OperatorRule = (n: OperatorNode, r: Rewriting) => string | null;
+export interface Rules {
+  readonly calls: ReadonlyMap<string, Rule>;
+  readonly operator: OperatorRule;
+}
+/** The operators that give TRUE or FALSE. */
+export const COMPARES: ReadonlySet<string> = new Set(["=", "<>", "<", ">", "<=", ">="]);
 
 const inBraces = (v: CellValue): string => {
   if (v.kind === "number") return String(v.n).toUpperCase();
@@ -20,7 +29,7 @@ export class Rewriting {
   readonly at: CellAt;
   /** Whether the formula is a dynamic array, in which a function of one value takes each of several. */
   readonly array: boolean;
-  readonly #rules: ReadonlyMap<string, Rule>;
+  readonly #rules: Rules;
   #names = 0;
   #refused: string | null = null;
 
@@ -29,7 +38,7 @@ export class Rewriting {
     t: Tokens,
     at: CellAt,
     array: boolean,
-    rules: ReadonlyMap<string, Rule>,
+    rules: Rules,
   ) {
     this.places = places;
     this.t = t;
@@ -40,7 +49,7 @@ export class Rewriting {
 
   /** The node's text, each call in it as the engine is handed it. */
   text(n: FormulaNode): string {
-    const own = n.kind === "call" ? this.#rules.get(functionName(n.name))?.(n, this) : null;
+    const own = this.#own(n);
     if (own != null) return own;
     let out = "";
     let at = this.#start(n);
@@ -49,6 +58,12 @@ export class Rewriting {
       at = this.#end(c);
     }
     return out + this.t.text.slice(at, this.#end(n));
+  }
+
+  #own(n: FormulaNode): string | null | undefined {
+    if (n.kind === "call") return this.#rules.calls.get(functionName(n.name))?.(n, this);
+    const operator = n.kind === "binary" || n.kind === "postfix" || n.kind === "prefix";
+    return operator ? this.#rules.operator(n, this) : null;
   }
 
   #start(n: FormulaNode): number {

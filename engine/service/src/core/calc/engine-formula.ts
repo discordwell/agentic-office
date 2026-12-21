@@ -8,22 +8,25 @@ import { criteriaRules } from "./criteria-engine.ts";
 import { LookupRules } from "./lookup-engine.ts";
 import { LookupReader } from "./lookups.ts";
 import { xlookup, xmatch } from "./next-lookup.ts";
-import { Rewriting, type Rule } from "./rewriting.ts";
+import { operator } from "./operators.ts";
+import { Rewriting, type Rule, type Rules } from "./rewriting.ts";
 import { Places } from "./sources.ts";
 
-/** Only a formula whose text could hold a call of a rule is read. */
-const MAY_HOLD = /MATCH|LOOKUP|IFS?\s*\(/iu;
+/** An operator that a bracket beside it may be handed otherwise for. */
+const OPERATORS = String.raw`[&%]|\)\s*[<>=]|[<>=]\s*\(`;
 
 export class EngineFormulas {
   readonly #places: Places;
-  readonly #rules: ReadonlyMap<string, Rule>;
+  readonly #rules: Rules;
+  /** Only a formula whose text could hold what a rule knows is read. */
+  readonly #mayHold: RegExp;
   /** The cells whose value is left for Excel, each with why. */
   readonly refused: Map<string, string> = new Map();
 
   constructor(model: WorkbookModel) {
     this.#places = new Places(model);
     const lookup = new LookupRules(new LookupReader(this.#places)).rule;
-    this.#rules = new Map<string, Rule>([
+    const calls = new Map<string, Rule>([
       ...criteriaRules(new Date().getUTCFullYear(), model.date1904),
       ["MATCH", lookup],
       ["LOOKUP", lookup],
@@ -32,11 +35,13 @@ export class EngineFormulas {
       ["XMATCH", xmatch],
       ["XLOOKUP", xlookup],
     ]);
+    this.#rules = { calls, operator };
+    this.#mayHold = new RegExp(`${OPERATORS}|\\b(?:${[...calls.keys()].join("|")})\\s*\\(`, "iu");
   }
 
   /** The formula the engine computes for this one, which stands at `at`, as a dynamic array or as one value. */
   formula(stored: string, at: CellAt, array = false): string {
-    if (!MAY_HOLD.test(stored)) return stored;
+    if (!this.#mayHold.test(stored)) return stored;
     const tokenized = tokenizeFormula(stored);
     const root = tokenized.ok ? expressionOf(tokenized.tokens) : null;
     if (!tokenized.ok || root === null) return stored;
