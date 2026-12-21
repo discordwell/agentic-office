@@ -1,7 +1,8 @@
 // A slide's file copied with words changed on its lines and nothing else: the save copies the slide with the new words
 // and says no more, though the new slide's file shows the copied title in another form than the original's (its
 // words on the title's line, not on a paragraph's line under it), so the two files do not match anchor for anchor. A
-// copy with a line added is still told that line is not written.
+// line the copy adds is written too, since its pieces still match one for one; where they do not, as with its note
+// emptied in the same save, the receipt still says that line is not written.
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -52,9 +53,20 @@ it("copies a slide with one word changed and says nothing of lines it did not wr
   }).toEqual({ exit: 0, copied: true, said: false, files: 3, copy: true, original: true });
 });
 
+const boxAdded = (t: string): string =>
+  t.replace("raku pieces", "raku tiles").replace(/^(notes \{)/mu, "text box · x 0.60 y 5.40 w 6.00 h 0.80: saggar stack\n$1");
+
+it("writes a text box line a copy adds where the line says, and keeps the slide's number", async () => {
+  const { file, exit, text } = await copiedWith(boxAdded);
+  expect({ exit, said: text.includes(NOT_WRITTEN) }).toEqual({ exit: 0, said: false });
+  const copy = readFileSync(slidePath(file, 3), "utf8");
+  expect(copy).toMatch(/^\{[a-z0-9]+\} text box · x 0\.60 y 5\.40 w 6\.00 h 0\.80 · .*: saggar stack$/mu);
+  expect(copy).toMatch(/^\{[a-z0-9]+\} slide number · /mu);
+  expect(readFileSync(slidePath(file, 2), "utf8")).not.toContain("saggar stack");
+});
+
 it("still names the line a copy adds that its save does not write", async () => {
-  const { text } = await copiedWith((t) =>
-    t.replace("raku pieces", "raku tiles").replace(/^(notes \{)/mu, "text box · x 0.60 y 5.40 w 6.00 h 0.80: saggar stack\n$1"),
-  );
+  const { file, text } = await copiedWith((t) => boxAdded(t).replace("name the cone first.", ""));
   expect(text).toMatch(new RegExp(`^- slides/02a\\.md: the slide was copied .*${NOT_WRITTEN}`, "mu"));
+  expect(readFileSync(slidePath(file, 3), "utf8")).not.toContain("saggar stack");
 });
