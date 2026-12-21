@@ -11,7 +11,7 @@ import { fixtureWords, fromPdfFixture } from "./testing/from-pdf.ts";
 import { wordFactsOf, wordsOf } from "./testing/pdf-word.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
 import { addNotes, letterPage } from "./testing/pdf-written.ts";
-import { HELVETICA } from "./testing/stamp-pages.ts";
+import { HELVETICA, pages } from "./testing/stamp-pages.ts";
 
 const MS = 120_000;
 
@@ -259,5 +259,17 @@ describe("a PDF's notes and attachments", () => {
     await runAo(["close", pdf], { PATH: "" });
     const out = await runAo(["new", pdf.replace(/\.pdf$/u, ".docx"), "--from", pdf], { PATH: "" });
     expect(out.text).toContain('Not in the Word file: the PDF\'s note (page 1) and its attachment "tally.csv".');
+  }, MS);
+});
+
+describe("a blank page between pages of words", () => {
+  it("is named, as the Word file has no page for it", async () => {
+    const line = (words: string): string => `BT /F1 12 Tf 72 700 Td (${words}) Tj ET`;
+    const pdf = written(
+      "hut-rota.pdf",
+      pages([line("The hut is swept on the first day of the month."), "", line("The hut is aired on the last day.")]),
+    );
+    const out = await runAo(["new", pdf.replace(/\.pdf$/u, ".docx"), "--from", pdf], { PATH: "" });
+    expect(out.text).toContain("Page 2 is blank: the Word file has no page for it.");
   }, MS);
 });

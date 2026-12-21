@@ -136,6 +136,7 @@ export function wordFromPdf(
     tables: shaped.tables,
     columns: columnPages(units),
     ...leftOut(model, running),
+    blank: model.pages.flatMap((p, k) => (p.blank ? [k + 1] : [])),
     layered: model.pages.flatMap((p, k) => (p.text === "ocr_layer" ? [k + 1] : [])),
     pictures: model.pages.flatMap((p, k) =>
       p.text !== "scanned" && p.text !== "ocr_layer" && p.images.length > 0 ? [k + 1] : [],

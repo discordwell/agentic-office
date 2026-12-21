@@ -86,6 +86,10 @@ export function saidOf(
       `${pagesFirst(not.scans)} ${are} (${scans}): none of ${their} words are in the Word file, and the ${pages} not in it as ${pictures} either; reading them needs OCR, which ao does not do.`,
     );
   }
+  if (not.blank.length > 0)
+    out.push(
+      `${pagesFirst(not.blank)} ${not.blank.length === 1 ? "is blank: the Word file has no page for it" : "are blank: the Word file has no pages for them"}.`,
+    );
   if (not.layered.length > 0)
     out.push(
       not.layered.length === 1
