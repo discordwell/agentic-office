@@ -1,7 +1,10 @@
 // Made-up files to draw as PDF pages: a deck of seven slides with speaker notes, its fourth slide hidden; a workbook
-// with a wide sheet, a hidden one, an empty one and formulas whose values it does not store.
+// with a wide sheet, a hidden one, an empty one and formulas whose values it does not store; a Word file with
+// tracked changes and a comment.
+import { readFileSync } from "node:fs";
 import { writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
+import { withComments, wordFile } from "./word.ts";
 
 const TOPICS = [
   "Tide gauge survey",
@@ -90,4 +93,25 @@ export function soundingsBook(): Uint8Array {
     names: [{ name: "_xlnm.Print_Titles", formula: "Soundings!$1:$1", local: 1 }],
     date1904: false,
   });
+}
+
+const BY = 'w:author="Wenna Thorle" w:date="2026-11-24T10:00:00Z"';
+const run = (t: string): string => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
+
+/**
+ * A Word file of four paragraphs whose second holds a tracked deletion, "first light", and insertion, "dusk"; its
+ * third paragraph holds a comment, "Say which floats." Written in a folder of its own: removeCopies takes it away.
+ */
+export function surveyReport(): Uint8Array {
+  const file = wordFile(
+    "survey.docx",
+    [
+      `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run("Float survey")}</w:p>`,
+      `<w:p>${run("The floats were checked at ")}<w:del w:id="1" ${BY}><w:r><w:delText xml:space="preserve">first light</w:delText></w:r></w:del><w:ins w:id="2" ${BY}>${run("dusk")}</w:ins>${run(" by two divers.")}</w:p>`,
+      `<w:p><w:commentRangeStart w:id="5"/>${run("Three floats need new tethers.")}<w:commentRangeEnd w:id="5"/><w:r><w:commentReference w:id="5"/></w:r></w:p>`,
+      `<w:p>${run("The rest can wait a year.")}</w:p>`,
+    ].join(""),
+  );
+  withComments(file, `<w:comment w:id="5" ${BY}><w:p>${run("Say which floats.")}</w:p></w:comment>`);
+  return new Uint8Array(readFileSync(file));
 }

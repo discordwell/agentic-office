@@ -1,7 +1,7 @@
 // What a receipt says of a Word file, workbook or deck drawn as pages: what its pages hold in a reader's words, what
 // was left out and how to take it in, and what drew it, with each face drawn with another.
 import type { Brought } from "@agentic-office/service/ao/pdf";
-import type { DeckDrawn, Drawn, WorkbookDrawn } from "@agentic-office/service/print";
+import type { DeckDrawn, Drawn, WordDrawn, WorkbookDrawn } from "@agentic-office/service/print";
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
@@ -14,7 +14,9 @@ const PROGRAM = { deck: "PowerPoint", workbook: "Excel", word: "Word" } as const
 
 /** What the pages of a drawn file hold: `the 6 slides of "talk.pptx", 3 to a page, 9 ruled lines beside each`. */
 export function drawnWhat(name: string, d: Drawn): string {
-  return d.facts.kind === "deck" ? deckWhat(name, d.facts) : sheetsWhat(name, d.facts);
+  const f = d.facts;
+  if (f.kind === "deck") return deckWhat(name, f);
+  return f.kind === "workbook" ? sheetsWhat(name, f) : wordWhat(name, f);
 }
 
 function deckWhat(name: string, f: DeckDrawn): string {
@@ -40,13 +42,61 @@ function sheetsWhat(name: string, f: WorkbookDrawn): string {
   return `${of}${n === 1 ? "" : " in tab order"}: ${and(each)}`;
 }
 
+/** The changes a Word file holds, "2 tracked changes (1 insertion and 1 deletion)"; null for none. */
+function changesSaid(f: WordDrawn): string | null {
+  const r = f.review;
+  if (r === null) return null;
+  const kinds: [number, string][] = [
+    [r.insertions, "insertion"],
+    [r.deletions, "deletion"],
+    [r.moves, "move"],
+    [r.formats, "format change"],
+  ];
+  const all = kinds.reduce((n, [k]) => n + k, 0);
+  if (all === 0) return null;
+  const each = kinds.filter(([k]) => k > 0).map(([k, what]) => plural(k, what));
+  return `${plural(all, "tracked change")}${each.length > 1 ? ` (${and(each)})` : ""}`;
+}
+
+/** "1 comment and 2 replies"; null for none. */
+function commentsSaid(f: WordDrawn): string | null {
+  const r = f.review;
+  if (r === null || r.comments + r.replies === 0) return null;
+  return r.replies === 0 ? plural(r.comments, "comment") : `${plural(r.comments, "comment")} and ${plural(r.replies, "reply", "replies")}`;
+}
+
+/** `"report.docx" as it prints, its 2 tracked changes shown as accepted and its comment not drawn`. */
+function wordWhat(name: string, f: WordDrawn): string {
+  const changes = changesSaid(f);
+  const comments = commentsSaid(f);
+  if (f.review !== null && changes === null && comments === null)
+    return `"${name}" as it prints; it holds no tracked change or comment`;
+  const not = comments === null ? "" : `its ${comments} not drawn`;
+  if (f.withChanges && changes !== null)
+    return `"${name}" with its ${changes} marked${not === "" ? "" : ` and ${not}`}`;
+  const told = [...(changes === null ? [] : [`its ${changes} shown as accepted`]), ...(not === "" ? [] : [not])];
+  return `"${name}" as it prints${told.length === 0 ? "" : `, ${and(told)}`}`;
+}
+
+function wordLines(f: WordDrawn): string[] {
+  const marked = f.withChanges
+    ? "Marked as LibreOffice marks a change: an insertion underlined, a deletion struck through, in colour, a bar beside each changed line."
+    : "Accepted as Word prints the final document; `· with changes` after its name draws them marked.";
+  const comment = f.withChanges
+    ? "No comment is drawn: LibreOffice here draws no comment balloon."
+    : "No comment is drawn, as Word prints the final document.";
+  return [...(changesSaid(f) === null ? [] : [marked]), ...(commentsSaid(f) === null ? [] : [comment])];
+}
+
 /** A handout's paper and why: "Letter portrait". */
 export const paperOf = (d: Drawn): string | null =>
   d.facts.kind !== "deck" || d.facts.paper === null ? null : `${d.facts.paper} portrait`;
 
 /** What else a reader of the receipt must know of the drawing, a line each. */
 export function drawnLines(name: string, d: Drawn): string[] {
-  const own = d.facts.kind === "deck" ? deckLines(name, d.facts) : sheetLines(name, d.facts);
+  const f = d.facts;
+  const own =
+    f.kind === "deck" ? deckLines(name, f) : f.kind === "workbook" ? sheetLines(name, f) : wordLines(f);
   return [...own, drawnBy(d)];
 }
 
@@ -123,6 +173,7 @@ function slidesSaid(xs: readonly number[]): string {
 export function drawnFrom(name: string, d: Drawn): Brought[] {
   const f = d.facts;
   if (f.kind === "workbook") return sheetsFrom(name, f, d.pages);
+  if (f.kind === "word") return Array.from({ length: d.pages }, (_, k) => ({ file: name, page: k + 1 }));
   const p = f.pages;
   const per = p.as === "handout" ? p.perPage : 1;
   return Array.from({ length: d.pages }, (_, k) => {

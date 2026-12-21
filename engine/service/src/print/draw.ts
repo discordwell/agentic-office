@@ -11,8 +11,9 @@ import type { DrawRefused, Drew } from "./convert.ts";
 import { drawDeck, type DeckDrawn } from "./deck.ts";
 import { faceSwaps, facesDrawn, facesNamed, type FaceSwap } from "./fonts.ts";
 import { drawWorkbook, type WorkbookDrawn } from "./sheet.ts";
+import { drawWord, type WordDrawn } from "./word.ts";
 
-export type KindDrawn = DeckDrawn | WorkbookDrawn;
+export type KindDrawn = DeckDrawn | WorkbookDrawn | WordDrawn;
 
 export interface Drawn {
   readonly pdf: Uint8Array;
@@ -33,7 +34,7 @@ async function kindDrawn(
 ): Promise<Drew<KindDrawn>> {
   if (settings.kind === "deck") return drawDeck(source, settings, converter, deadlineMs);
   if (settings.kind === "workbook") return drawWorkbook(source, settings, converter, deadlineMs);
-  return { ok: false as const, why: "refused" as const, detail: `ao does not draw a ${settings.kind} yet` };
+  return drawWord(source, settings, converter, deadlineMs);
 }
 
 export async function drawSource(
