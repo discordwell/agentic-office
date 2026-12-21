@@ -1,5 +1,6 @@
-// A new line headed by an anchor no piece or slide of the deck has is refused with what to do: a new line has no
-// anchor, so deleting the made-up one lets the save make the piece or slide and give it its own.
+// A new piece's line headed by an anchor no piece of the deck has is refused with what to do: a new line has no
+// anchor, so deleting the made-up one lets the save make the piece and give it its own. A new slide's head line with
+// one is read without it.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -33,15 +34,11 @@ it("tells a new piece's line headed by a made-up anchor to delete it, and the li
   expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(/^\{[a-z0-9]+\} text box · .*: Kittiwakes nested/mu);
 });
 
-it("tells a new slide's head line with a made-up anchor the same", async () => {
+it("adds a new slide whose head line has a made-up anchor", async () => {
   const file = await deck("Seabird colony two.pptx");
   const path = join(`${file}.ao`, "slides", "03-fulmars.md");
   writeFileSync(path, '# {qv7kx3} slide · layout "Title Only"\ntitle: Fulmars and razorbills\n');
-  const refused = await ao("save", file);
-  expect(refused.text).toContain(
-    "not written: {qv7kx3} is no slide of this deck: a new slide's head line has no anchor: delete `{qv7kx3} ` and the save gives it one",
-  );
-  writeFileSync(path, readFileSync(path, "utf8").replace("{qv7kx3} ", ""));
   const saved = await ao("save", file);
   expect(saved.text).toContain('slide added from layout "Title Only": "Fulmars and razorbills"');
+  expect(saved.text).toMatch(/\{qv7kx3\} is no slide of this deck: read as a new slide, now \{[a-z0-9]+\}/u);
 });

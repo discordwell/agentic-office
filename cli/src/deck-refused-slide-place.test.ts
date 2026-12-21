@@ -32,16 +32,16 @@ it("keeps a refused new slide's file after the slide it followed when the files 
     ),
   );
   expect((await ao("save", file)).exit).toBe(0);
-  // A new slide meant to follow the treads, its head carrying an anchor no slide has; and the footings deleted.
+  // A new slide meant to follow the treads, its head naming a layout the deck does not have; and the footings deleted.
   const treads = slidePath(file, 3).split("/").at(-1) ?? "";
   const mine = `${treads.slice(0, 2)}b-rungs.md`;
   writeFileSync(
     join(`${file}.ao`, "slides", mine),
-    `# {qqqqqq} slide 3 · layout "${layout}"\ntitle: Rungs\ncontent:\n  Rungs are set a foot apart\n`,
+    `# slide 3 · layout "Rungs and rails"\ntitle: Rungs\ncontent:\n  Rungs are set a foot apart\n`,
   );
   rmSync(slidePath(file, 2));
   const refused = await ao("save", file);
-  expect(refused.text).toMatch(/line 1: not written: \{qqqqqq\} is no slide of this deck/u);
+  expect(refused.text).toMatch(/line 1: not written: no layout is named "Rungs and rails"/u);
   const names = slideFiles(file);
   const at = names.findIndex((n) =>
     readFileSync(join(`${file}.ao`, "slides", n), "utf8").includes("Rungs are set"),
@@ -52,7 +52,7 @@ it("keeps a refused new slide's file after the slide it followed when the files 
     named: true,
   });
   const path = join(`${file}.ao`, "slides", names[at] ?? "");
-  writeFileSync(path, readFileSync(path, "utf8").replace(/^# \{qqqqqq\} slide 3/u, "# slide"));
+  writeFileSync(path, readFileSync(path, "utf8").replace('"Rungs and rails"', `"${layout}"`));
   const added = await ao("save", file);
   expect(listed(file).map(([, t]) => t).slice(1)).toEqual(["Treads", "Rungs", "Braces", "Hinges"]);
   expect(added.text).toMatch(/slide added from layout "[^"]+": "Rungs", after \{[a-z0-9]{6}\} "Treads"/u);
