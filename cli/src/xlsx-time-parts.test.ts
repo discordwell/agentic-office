@@ -105,8 +105,8 @@ describe("the parts of a time typed into a sheet", () => {
     expect(parts).toEqual(["0:1:0", "1:0:0", "0:0:0", "0:1:6", "0:1:5"]);
   });
 
-  it("shown by TEXT in minutes and seconds alone are left for Excel, as the engine shows the month there", async () => {
-    const value = await saved(["A1: 2031-05-12 07:00:00", 'B1: =TEXT(A1,"mm:ss")']);
+  it("shown by TEXT with tenths of a second are left for Excel, as the engine shows none", async () => {
+    const value = await saved(["A1: 2031-05-12 07:00:00", 'B1: =TEXT(A1,"mmss.0")']);
     expect(value(1, 2)).toBe("(none)");
   });
 });
