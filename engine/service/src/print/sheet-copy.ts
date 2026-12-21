@@ -1,11 +1,13 @@
-// The copy of a workbook LibreOffice draws: only the sheets that print visible, a wide one set one page wide, and the
-// cells whose formula it cannot be trusted with holding their stored values (sheet-values.ts). The file is never changed.
+// The copy of a workbook LibreOffice draws: only the sheets that print visible, a wide one set one page wide, the cells
+// whose formula it cannot be trusted with holding their stored values (sheet-values.ts), and the columns whose numbers
+// it drew as ### wider (sheet-widths.ts). The file is never changed.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { replaceParts, savePackage, type PartEdit } from "../core/opc/index.ts";
 import { printingOnly } from "../core/sheet-write/index.ts";
 import { printEdits, type PrintAsk } from "../core/sheet-write/print.ts";
 import type { CellModel, WorkbookModel } from "../core/sml/index.ts";
 import { storedEdits } from "./sheet-values.ts";
+import { widthEdits, type Widths } from "./sheet-widths.ts";
 
 export interface CopyAsk {
   /** The places of the sheets that print. */
@@ -13,6 +15,8 @@ export interface CopyAsk {
   readonly fits: readonly PrintAsk[];
   /** The cells handed over as their stored value alone. */
   readonly stored: readonly CellModel[];
+  /** The columns drawn wider than the file sets them (sheet-widths.ts). */
+  readonly widths: Widths;
 }
 
 /** The copy, `bytes` itself when nothing is to change, or why it cannot be written. */
@@ -25,6 +29,7 @@ export function sheetCopy(
   // Each step edits the parts the one before it wrote.
   const steps: ((d: OpenDocument) => PartEdit[])[] = [
     (d) => storedEdits(d, model, ask.stored),
+    (d) => widthEdits(d, model, ask.widths),
     (d) => {
       const shown = printingOnly(d, model, ask.printing, null);
       return [...printEdits(d, model, ask.fits, []), ...(shown === null ? [] : [shown])];

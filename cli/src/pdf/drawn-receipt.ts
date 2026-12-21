@@ -155,12 +155,24 @@ const TOLD = 6;
 const cellsSaid = (cells: readonly string[]): string =>
   cells.length <= 4 ? and(cells) : `${cells.slice(0, 3).join(", ")} and ${cells.length - 3} more`;
 
-/** The cells drawn as an error the file does not store. */
+/** The cells drawn as an error the file does not store, those drawn as ###, and the columns made wider against it. */
 function wrongLines(f: WorkbookDrawn): string[] {
-  if (f.wrong.length === 0) return [];
-  const each = f.wrong.map((w) => `${w.mark} in ${cellsSaid(w.cells)} of "${w.sheet}"`);
+  const narrow = f.wrong.filter((w) => /^#+$/u.test(w.mark));
+  const errors = f.wrong.filter((w) => !narrow.includes(w)).map((w) => `${w.mark} in ${cellsSaid(w.cells)} of "${w.sheet}"`);
+  const hashes = narrow.map((w) => `${cellsSaid(w.cells)} of "${w.sheet}"`);
+  const wider = f.wider.map((w) => `${and(w.columns)} of "${w.sheet}"`);
   return [
-    `Drawn as an error where the file stores no such value: ${each.join("; ")}, as LibreOffice worked them out. Once Excel has opened and saved the workbook, Excel's values are drawn.`,
+    ...(errors.length === 0
+      ? []
+      : [
+          `Drawn as an error where the file stores no such value: ${errors.join("; ")}, as LibreOffice worked them out. Once Excel has opened and saved the workbook, Excel's values are drawn.`,
+        ]),
+    ...(hashes.length === 0
+      ? []
+      : [`Drawn as ###, a number wider than its column: ${hashes.join("; ")}. Wider columns in the workbook show them.`]),
+    ...(wider.length === 0
+      ? []
+      : [`Columns drawn wider than the file sets them, so that their numbers show: ${wider.join("; ")}.`]),
   ];
 }
 

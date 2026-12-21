@@ -5,7 +5,7 @@
 // titled with its name, which gives each sheet's pages. A formula's cell shows the value the file stores (sheet-values.ts);
 // LibreOffice works out those with none stored, and each it shows as an error is named.
 import type { OpenDocument } from "@agentic-office/contracts";
-import type { PrintSettings } from "@agentic-office/types";
+import { columnLetters, type PrintSettings } from "@agentic-office/types";
 import { DEFAULT_LIMITS, openPackage } from "../core/opc/index.ts";
 import { printEstimate } from "../core/printing/index.ts";
 import type { PrintAsk } from "../core/sheet-write/print.ts";
@@ -15,9 +15,10 @@ import type { Lacking } from "./held.ts";
 import { readPages } from "./pages-read.ts";
 import { cellName } from "./sheet-cells.ts";
 import { sheetCopy, type CopyAsk } from "./sheet-copy.ts";
-import { faultsOf, type Fault } from "./sheet-faults.ts";
+import { faultsOf, isHashes, type Fault } from "./sheet-faults.ts";
 import { sheetSpans, type SheetSpan } from "./sheet-pages.ts";
 import { storedCells } from "./sheet-values.ts";
+import { widened } from "./sheet-widths.ts";
 import { sheetLacks, type SheetDrawn } from "./sheet-words.ts";
 import type { DrawTools } from "./tools.ts";
 
@@ -55,8 +56,10 @@ export interface WorkbookDrawn {
   /** The sheets that print but gave no page, holding nothing to print. */
   readonly empty: readonly string[];
   readonly unstored: readonly Unstored[];
-  /** The cells drawn as an error the file does not store. */
+  /** The cells drawn as an error the file does not store, or a number as ###. */
   readonly wrong: readonly DrawnWrong[];
+  /** The columns drawn wider than the file sets them, so that their numbers show. */
+  readonly wider: readonly { readonly sheet: string; readonly columns: readonly string[] }[];
   /** The cells with words the drawing lacks. */
   readonly lacks: readonly Lacking[];
 }
@@ -135,19 +138,39 @@ async function round(book: Book, ask: CopyAsk, tools: DrawTools): Promise<(Round
   return { ok: true, pdf: pdf.pdf, spans, sheets, faults: faultsOf(model, sheets, ask.stored) };
 }
 
-/** What the copy asks for once more where a drawing showed an error in a cell the file stores a value for. */
-function mended(ask: CopyAsk, faults: readonly Fault[]): CopyAsk | null {
-  const more = faults.map((f) => f.cell).filter((c) => c.cached !== null && c.formula !== null && !ask.stored.includes(c));
-  return more.length === 0 ? null : { ...ask, stored: [...ask.stored, ...more] };
+/** What the copy asks for once more, by what a drawing did not show as the file holds it; null for nothing more. */
+function mended(model: WorkbookModel, ask: CopyAsk, faults: readonly Fault[]): CopyAsk | null {
+  const narrow = faults.filter((f) => isHashes(f.mark));
+  const stored = faults
+    .filter((f) => !narrow.includes(f))
+    .map((f) => f.cell)
+    .filter((c) => c.cached !== null && c.formula !== null && !ask.stored.includes(c));
+  if (narrow.length + stored.length === 0) return null;
+  return { ...ask, stored: [...ask.stored, ...stored], widths: widened(model, ask.widths, narrow) };
 }
 
-async function rounds(book: Book, ask: CopyAsk, tools: DrawTools): Promise<(Round & { readonly ok: true }) | DrawRefused> {
+/** Whether every sheet still prints on as many pages: a wider column can push another off its page. */
+const keepsPages = (a: Round, b: Round): boolean =>
+  a.spans === null || b.spans === null || b.spans.every((s, i) => s.count <= (a.spans?.[i]?.count ?? 0));
+
+type Drawn = Round & { readonly ok: true; readonly ask: CopyAsk };
+
+/**
+ * The workbook drawn, and drawn once more where the first drawing shows an error the file does not store, or a number
+ * as ###. The columns made wider stay so only where each sheet keeps its pages. The drawing before stands where the
+ * next one fails: the receipt names what it does not show.
+ */
+async function rounds(book: Book, ask: CopyAsk, tools: DrawTools): Promise<Drawn | DrawRefused> {
   const first = await round(book, ask, tools);
-  const next = first.ok ? mended(ask, first.faults) : null;
-  if (!first.ok || next === null) return first;
+  if (!first.ok) return first;
+  const next = mended(book.model, ask, first.faults);
+  if (next === null) return { ...first, ask };
   const second = await round(book, next, tools);
-  // The drawing before it stands: the receipt names what it does not show.
-  return second.ok ? second : first;
+  if (second.ok && keepsPages(first, second)) return { ...second, ask: next };
+  if (!second.ok || next.stored.length === ask.stored.length) return { ...first, ask };
+  const plain = { ...next, widths: ask.widths };
+  const third = await round(book, plain, tools);
+  return third.ok ? { ...third, ask: plain } : { ...first, ask };
 }
 
 /** The faults of a drawing by sheet and by what is shown in a cell's place. */
@@ -158,6 +181,16 @@ function drawnWrong(faults: readonly Fault[]): DrawnWrong[] {
     return one === undefined
       ? []
       : [{ sheet: one.sheet.name, mark: one.mark, cells: fs.map((f) => cellName(f.cell.at)) }];
+  });
+}
+
+/** The columns made wider whose numbers now show. */
+function widerOf(model: WorkbookModel, drawn: Drawn): WorkbookDrawn["wider"] {
+  const still = (sheet: SheetModel, col: number): boolean =>
+    drawn.faults.some((f) => isHashes(f.mark) && f.sheet === sheet && f.cell.at.col === col);
+  return model.sheets.flatMap((s) => {
+    const cols = [...(drawn.ask.widths.get(s.key)?.keys() ?? [])].filter((c) => !still(s, c));
+    return cols.length === 0 ? [] : [{ sheet: s.name, columns: cols.sort((a, b) => a - b).map(columnLetters) }];
   });
 }
 
@@ -180,7 +213,12 @@ export async function drawWorkbook(
       return fit === null ? [] : [[i, fit] as const];
     }),
   );
-  const ask = { printing, fits: [...fits.values()].map((f) => f.ask), stored: storedCells(model) };
+  const ask = {
+    printing,
+    fits: [...fits.values()].map((f) => f.ask),
+    stored: storedCells(model),
+    widths: new Map(),
+  };
   const drawn = await rounds({ ...source, doc: opened.doc, model }, ask, tools);
   if (!drawn.ok) return drawn;
   const sheets = printing.map((i, k) => ({
@@ -200,6 +238,7 @@ export async function drawWorkbook(
       empty: sheets.filter((s) => s.pages === 0).map((s) => s.name),
       unstored: unstoredOf(model, printing),
       wrong: drawnWrong(drawn.faults),
+      wider: widerOf(model, drawn),
       lacks: sheetLacks(model, drawn.sheets),
     },
   };

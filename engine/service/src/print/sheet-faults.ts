@@ -15,6 +15,8 @@ export interface Fault {
 }
 
 const HASHES = /^#+$/u;
+/** Whether the mark is the ### of a number wider than its column. */
+export const isHashes = (mark: string): boolean => HASHES.test(mark);
 const ERROR = /^(?:#(?:NAME\?|VALUE!|REF!|DIV\/0!|NUM!|NULL!|N\/A)|Err:\d{3})$/u;
 
 const bare = (text: string): string => text.replace(/\s+/gu, "");
@@ -36,6 +38,15 @@ class Texts {
         map.set(n, set.add(text));
       }
     }
+  }
+
+  /** The cells whose text is not drawn as often as cells hold it: one that shows a mark is among them. */
+  undrawn(pages: readonly ReadPage[]): ReadonlySet<CellModel> {
+    const left = new Map<string, number>();
+    const add = (text: string, n: number): void => void left.set(text, (left.get(text) ?? 0) + n);
+    for (const { text } of this.cells) add(text, 1);
+    for (const page of pages) for (const p of page.pieces) add(bare(p.text), -1);
+    return new Set(this.cells.filter((c) => c.text === "" || (left.get(c.text) ?? 0) > 0).map((c) => c.cell));
   }
 
   /** How many of the texts drawn beside and above a mark are of the cell's row and column. */
@@ -88,8 +99,9 @@ function sheetFaults(
   const texts = new Texts(model, sheet);
   /** The mark each cell is to show: an error, or ### itself, that the file stores. */
   const own = new Map(texts.cells.map(({ cell, text }) => [cell, ERROR.test(text) || HASHES.test(text) ? text : null]));
+  const missing = texts.undrawn(pages);
   const able = (is: (c: CellModel) => boolean): CellModel[] =>
-    texts.cells.map((c) => c.cell).filter((c) => own.get(c) !== null || is(c));
+    texts.cells.map((c) => c.cell).filter((c) => own.get(c) !== null || (missing.has(c) && is(c)));
   const drawn = [
     ...placed(hashes, able((c) => isNumber(c) || (c.formula !== null && c.cached === null)), texts),
     ...placed(errors, able((c) => c.formula !== null && !stored.has(c)), texts),
