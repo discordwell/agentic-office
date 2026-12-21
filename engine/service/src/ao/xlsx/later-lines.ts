@@ -4,6 +4,7 @@
 // and a cell line's value for one cell go the same way: `C2:C6: =B2*3` and then `C4: =B4*5` fill C2:C3 and C5:C6,
 // whether or not the C4 line changed since the folder was laid out, so the same lines saved twice write nothing.
 import { parseA1, type Area, type ValueInput } from "@agentic-office/types";
+import { renderNumber } from "../../core/sml/index.ts";
 import { keepEdits, movedTo, type Ctx } from "./diff-ctx.ts";
 import type { SheetEdit } from "./edits.ts";
 import { newKey } from "./new-lines.ts";
@@ -19,12 +20,15 @@ const keyOf = (e: Write): string => (e.under === undefined ? e.at : newKey(e.und
 const nameOf = (e: Write): string =>
   e.under === undefined ? e.at : `${e.at} (new ${e.under.axis === "cols" ? "column" : "row"})`;
 
-/** A value as a line gives it. */
+/** A value as a line gives it: a number typed in a form, a time or an amount of money, in that form. */
 function shown(v: ValueInput): string {
   if (v === null) return "empty";
   if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
-  if (typeof v === "object") return "text" in v ? v.text : "date" in v ? v.date : String(v.number);
-  return String(v);
+  if (typeof v !== "object") return String(v);
+  if ("text" in v) return v.text;
+  if ("date" in v) return v.date;
+  const r = renderNumber({ kind: "number", n: v.number }, v.format ?? "General", false);
+  return "shown" in r ? r.shown : String(v.number);
 }
 
 /** Cells named one by one in a note; past this many the rest are counted. */

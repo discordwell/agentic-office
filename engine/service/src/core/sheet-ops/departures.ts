@@ -16,7 +16,7 @@ export function departuresAt(model: WorkbookModel, cells: readonly CellAt[]): Se
       for (const p of r.columns)
         for (const d of p.departures)
           if (want.has(`${String(s.key)}!${d.at.row},${d.at.col}`))
-            out.add(`${quoteSheet(s.name)}!${departureText(d)}`);
+            out.add(`${quoteSheet(s.name)}!${departureText(d, model)}`);
   }
   return out;
 }

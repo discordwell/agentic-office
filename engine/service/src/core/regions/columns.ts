@@ -19,16 +19,21 @@ function typedRaw(d: Typed): string {
 }
 
 const KIND_WORDS = { number: "number", text: "text", bool: "logical", error: "error" } as const;
-function valueText(d: Typed): string {
+/** `model` tells the number format of the cell: a typed date or time is said as the cell shows it. */
+function valueText(d: Typed, model?: WorkbookModel): string {
+  const c = model?.sheets.find((s) => s.key === d.at.sheet)?.cells.get(d.at.row, d.at.col);
+  const kind = c === undefined ? undefined : model?.styles.classOf(c.xf)?.numberFormat.kind;
+  if (c !== undefined && model !== undefined && (kind === "date" || kind === "time"))
+    return `the typed ${kind} ${shownText(c, model).shown}`;
   return `the typed ${KIND_WORDS[d.value.kind]} ${typedRaw(d)}`;
 }
 
 /** "F87 holds the typed number 0.042": a departure as its column line names it. */
-export function departureText(d: Departure): string {
+export function departureText(d: Departure, model?: WorkbookModel): string {
   const at = at1(d.at);
   switch (d.kind) {
     case "typed_in_formula_column":
-      return `${at} holds ${valueText(d)}`;
+      return `${at} holds ${valueText(d, model)}`;
     case "formula_differs":
       return `${at} holds ${d.formula}`;
     case "empty_in_formula_column":
@@ -180,7 +185,7 @@ export function columnLine(ctx: ColumnContext, p: ColumnProfile): ColumnLine {
     formula: g?.firstFormula ?? (spill?.input.kind === "formula" ? spill.input.text : null),
     fills: g === null ? null : `${col}${g.first.row}, same to ${col}${g.last.row}`,
     facts: [...(anchor === null ? [] : [`spilled from ${anchor}`]), ...facts(ctx, p)],
-    departures: p.departures.map(departureText),
+    departures: p.departures.map((d) => departureText(d, ctx.model)),
     rules: rulesOn(ctx, p.col),
   };
 }
