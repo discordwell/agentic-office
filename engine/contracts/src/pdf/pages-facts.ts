@@ -51,6 +51,8 @@ export interface PagesFacts {
   readonly files: readonly PagesFileFacts[];
   /** "dropped": a file had tags that the result cannot keep, so it has none. */
   readonly tags: "kept" | "dropped" | "none";
+  /** A new file's title and author, its first file's; null for a file that keeps its own. */
+  readonly about: { readonly title: string | null; readonly author: string | null } | null;
 }
 
 const n = z.number().int().min(0);
@@ -75,4 +77,5 @@ export const PagesFactsSchema: Schema<PagesFacts> = z.strictObject({
   count: z.number().int().min(1),
   files: z.array(PagesFileFactsSchema),
   tags: z.enum(["kept", "dropped", "none"]),
+  about: z.nullable(z.strictObject({ title: z.nullable(z.string()), author: z.nullable(z.string()) })),
 });

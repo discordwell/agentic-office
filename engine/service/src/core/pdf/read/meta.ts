@@ -2,6 +2,7 @@
 // XMP, and the PDF/A and PDF/UA claims the XMP makes. XMP is read for these few properties only, as text.
 import type { ObjectDoc } from "../objects/index.ts";
 import type { PdfMeta } from "./model.ts";
+import { decodeAttribute, decodeText } from "../../xml/index.ts";
 import { at, catalogOf, nameAt, textAt } from "./values.ts";
 
 /** "%PDF-1.7", or the catalog's /Version when it is later than the header's. */
@@ -13,15 +14,20 @@ export function headerOf(doc: ObjectDoc): string {
   return `%PDF-${later ? catalogVersion : found}`;
 }
 
-/** One XMP property, as an attribute or as an element, its first rdf:li when it is a list. */
-export function xmpProperty(xmp: string, name: string): string | null {
+/** One XMP property's values, as an attribute or as an element, each rdf:li when it is a list. */
+function xmpValues(xmp: string, name: string): string[] {
   const attr = new RegExp(`${name}\\s*=\\s*"([^"]*)"`, "u").exec(xmp);
-  if (attr?.[1] !== undefined) return attr[1];
+  if (attr?.[1] !== undefined) return [decodeAttribute(attr[1])];
   const element = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "u").exec(xmp)?.[1];
-  if (element === undefined) return null;
-  const li = /<rdf:li(?:\s[^>]*)?>([\s\S]*?)<\/rdf:li>/u.exec(element)?.[1];
-  return (li ?? element).replace(/<[^>]+>/gu, "").trim() || null;
+  if (element === undefined) return [];
+  const items = [...element.matchAll(/<rdf:li(?:\s[^>]*)?>([\s\S]*?)<\/rdf:li>/gu)].map((m) => m[1] ?? "");
+  return (items.length === 0 ? [element] : items)
+    .map((v) => decodeText(v.replace(/<[^>]+>/gu, "")).trim())
+    .filter((v) => v !== "");
 }
+
+/** One XMP property: its first value, as a title's first language is. */
+const xmpProperty = (xmp: string, name: string): string | null => xmpValues(xmp, name)[0] ?? null;
 
 export function readMeta(doc: ObjectDoc): PdfMeta {
   const info = at(doc, doc.trailer, "Info");
@@ -37,7 +43,7 @@ export function readMeta(doc: ObjectDoc): PdfMeta {
   const conformance = xmpProperty(xmp, "pdfaid:conformance");
   return {
     title: textAt(doc, info, "Title") ?? xmpProperty(xmp, "dc:title"),
-    author: textAt(doc, info, "Author") ?? xmpProperty(xmp, "dc:creator"),
+    author: textAt(doc, info, "Author") ?? (xmpValues(xmp, "dc:creator").join(", ") || null),
     subject: textAt(doc, info, "Subject") ?? xmpProperty(xmp, "dc:description"),
     keywords: textAt(doc, info, "Keywords") ?? xmpProperty(xmp, "pdf:Keywords"),
     producer: textAt(doc, info, "Producer") ?? xmpProperty(xmp, "pdf:Producer"),

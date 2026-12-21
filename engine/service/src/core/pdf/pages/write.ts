@@ -20,6 +20,7 @@ import {
   type PdfValue,
 } from "../objects/index.ts";
 import { at, catalogOf, pageTree, resolve, type PageNode } from "../read/index.ts";
+import { aboutOf, infoOf, type About } from "./about.ts";
 import { catalogLeft, formOf, langOf, newCatalog, ownCatalog } from "./catalog.ts";
 import { copier, numbersFrom, type Copier, type Numbers, type Written } from "./copy.ts";
 import { layerFacts, layersOf, type LayerPart } from "./layers.ts";
@@ -296,18 +297,27 @@ function writeCatalog(run: Run, made: Parameters<typeof newCatalog>[0]): ObjRef 
   return ref;
 }
 
-/** The whole file: the highest header of its parts, every object, and the file's own /Info and /ID. */
-function bytesOf(run: Run, catalog: ObjRef): Uint8Array {
-  const trailer = run.own === null ? null : dictOf(run.own.src.doc.trailer);
+/** The /Info the result names: the file's own, or a new file's of what `about` says. */
+function infoRef(run: Run, about: About | null): ObjRef | null {
+  const info = run.own === null ? undefined : dictOf(run.own.src.doc.trailer)?.get("Info");
   const copy = run.built.get("own")?.copy;
-  const info = trailer?.get("Info");
-  const infoRef = info === undefined || copy === undefined ? null : refOf(copy.value(info));
-  const id = trailer?.get("ID");
+  if (info !== undefined && copy !== undefined) return refOf(copy.value(info));
+  const made = about === null ? null : infoOf(about);
+  if (made === null) return null;
+  const ref = run.numbers.next();
+  put(run.out, ref, made);
+  return ref;
+}
+
+/** The whole file: the highest header of its parts, every object, its /Info, and the file's own /ID. */
+function bytesOf(run: Run, catalog: ObjRef, about: About | null): Uint8Array {
+  const info = infoRef(run, about);
+  const id = run.own === null ? undefined : dictOf(run.own.src.doc.trailer)?.get("ID");
   const version = Math.max(...[...run.parts.values()].map((p) => headerOf(p.src.doc)));
   const head = Uint8Array.from(`%PDF-${version.toFixed(1)}`, (c) => c.charCodeAt(0));
   return wholeFile(head, [...run.out.values()], [
     ["Root", pdfRef(catalog)],
-    ...(infoRef === null ? [] : [["Info", pdfRef(infoRef)] as const]),
+    ...(info === null ? [] : [["Info", pdfRef(info)] as const]),
     ...(id === undefined ? [] : [["ID", id] as const]),
   ]);
 }
@@ -346,9 +356,10 @@ export function writePages(input: PagesInput): PagesWritten {
   const outline = writeTree(run, tree);
   const form = writeForm(run);
   const catalog = writeCatalog(run, { pages: tree, outline, form });
-  const bytes = bytesOf(run, catalog);
+  const about = run.own === null ? (each(run, run.first.slice(0, 1), (p) => aboutOf(p.src.doc))[0] ?? null) : null;
+  const bytes = bytesOf(run, catalog, about);
   const files = each(run, told(run), (part, b) => factsOf(part, b, run.same, run.names));
   const anyTags = [...run.parts.values()].some((p) => hasTags(p.src.doc));
   const tags = run.tagged ? "kept" : anyTags ? "dropped" : "none";
-  return { ok: true, bytes, facts: { count: run.slots.length, files, tags } };
+  return { ok: true, bytes, facts: { count: run.slots.length, files, tags, about } };
 }

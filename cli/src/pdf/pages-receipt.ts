@@ -115,6 +115,18 @@ export function carriedLines(facts: PagesFacts, result: string): string[] {
   ];
 }
 
+/** Where a new PDF's title and author, shown in a viewer's window and its document properties, are from. */
+function aboutLines(facts: PagesFacts, first: string, only: boolean): string[] {
+  if (facts.about === null) return [];
+  const { title, author } = facts.about;
+  const from = `${quoted(first)}${only ? "" : ", the first file"}`;
+  if (title !== null && author !== null)
+    return [`Its title ${quoted(title)} and its author ${quoted(author)} are those of ${from}.`];
+  if (title !== null) return [`Its title ${quoted(title)} is that of ${from}. It names no author, as that file names none.`];
+  if (author !== null) return [`Its author ${quoted(author)} is that of ${from}. It has no title, as that file has none.`];
+  return [`It has no title or author in its document properties, as ${from}${only ? "" : ","} has none.`];
+}
+
 /** The receipt of a new PDF made of every page of each source in turn; `what` says what a drawn file's pages hold. */
 export function madeLines(
   name: string,
@@ -131,6 +143,7 @@ export function madeLines(
   return [
     countLine(name, facts.count),
     `Made of other files' pages, in the order given: ${listed(runs)}. Those files are as they were.`,
+    ...aboutLines(facts, sources[0]?.name ?? "", sources.length === 1),
     ...carriedLines(facts, name),
   ];
 }
