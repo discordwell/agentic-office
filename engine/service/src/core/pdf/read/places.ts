@@ -6,6 +6,7 @@
 import type { Rect } from "@agentic-office/types";
 import { cellsOf, SLACK } from "./cells.ts";
 import type { LineInfo, PlacedChar } from "./lines.ts";
+import type { Drawn } from "./model.ts";
 
 export interface PlaceFound {
   readonly kind: "box" | "boxes" | "square";
@@ -39,6 +40,8 @@ const SQUARES: ReadonlySet<string> = new Set([
   "",
   "",
 ]);
+/** The least side of a box a word goes in: the least size an answer is set at, 6 pt, with its leading and its room. */
+const BOX_LEAST = 8.9;
 /** A tick square's sides, in points. */
 const SQUARE_SIDE = { least: 5, most: 16 } as const;
 /** The widest box of a row of character boxes, and the fewest boxes in such a row. */
@@ -269,7 +272,7 @@ const named = (x: Named): Named => ({ label: short(x.label), size: x.size, level
 
 /** The page's places for answers, top to bottom and left to right. */
 export function placesOf(
-  strokes: readonly Rect[],
+  strokes: readonly Drawn[],
   lines: readonly LineInfo[],
   body: number,
 ): PlaceFound[] {
@@ -297,7 +300,7 @@ export function placesOf(
   ];
   const out: PlaceFound[] = [
     ...boxes
-      .filter((b) => !inRow.has(b))
+      .filter((b) => !inRow.has(b) && Math.min(b.x1 - b.x0, b.bottom - b.top) >= BOX_LEAST)
       .map((rect) => ({ kind: "box" as const, rect, cells: [], ...named(boxLabel(pg, rect)) })),
     ...rows.map((r) => rowPlace(pg, r)),
     ...squares.map((rect) => ({

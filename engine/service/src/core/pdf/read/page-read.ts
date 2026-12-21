@@ -53,6 +53,26 @@ const holds = (stamp: Rect, c: Rect): boolean => {
 /** Thinner than this, a path is a line; a table's grid lines are often separate paths 1 point thick. */
 const THIN = 3;
 
+/** The share of each side of a path's box that its lines draw to be a box: one with its corners cut is one. */
+const WHOLE = 0.75;
+/** The share of two sides across from each other that a box with round ends draws straight. */
+const ROUND = 0.3;
+/** The largest circle to tick, in points across. */
+const CIRCLE = 16;
+
+/**
+ * Whether a stroked path draws a box, whole on its four sides or with its corners or ends round, or a small circle to
+ * tick: strokes that meet at a point, an arc or a triangle close none. One whose outline is not read counts as one.
+ */
+function drawsBox({ rect: r, outline }: PageObject): boolean {
+  if (outline === undefined) return true;
+  const { top, right, bottom, left } = outline.sides;
+  if (Math.min(top, right, bottom, left) >= WHOLE) return true;
+  const small = Math.max(r.x1 - r.x0, r.bottom - r.top) <= CIRCLE;
+  const round = Math.min(top, bottom) >= ROUND || Math.min(left, right) >= ROUND;
+  return outline.closedCurve && (small || round);
+}
+
 /** A path's drawn lines, in the colour they are drawn: itself when it is thin, the four sides of its box when it
  * strokes a wider shape. */
 function strokesOf(o: PageObject): Drawn[] {
@@ -64,12 +84,13 @@ function strokesOf(o: PageObject): Drawn[] {
     return Math.max(x1 - x0, bottom - top) >= THIN ? [{ ...o.rect, color }] : [];
   }
   if (!seen(o.stroke)) return [];
-  const [h, color] = [0.75, o.stroke];
+  const h = 0.75;
+  const as = { color: o.stroke, ...(drawsBox(o) ? {} : { open: true as const }) };
   return [
-    { x0, top: top - h, x1, bottom: top + h, color },
-    { x0, top: bottom - h, x1, bottom: bottom + h, color },
-    { x0: x0 - h, top, x1: x0 + h, bottom, color },
-    { x0: x1 - h, top, x1: x1 + h, bottom, color },
+    { x0, top: top - h, x1, bottom: top + h, ...as },
+    { x0, top: bottom - h, x1, bottom: bottom + h, ...as },
+    { x0: x0 - h, top, x1: x0 + h, bottom, ...as },
+    { x0: x1 - h, top, x1: x1 + h, bottom, ...as },
   ];
 }
 

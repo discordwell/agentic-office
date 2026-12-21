@@ -3,6 +3,7 @@
 // whole; one path that draws many lines reaches the reader as its outer box only (PDFium's objects give a path's
 // bounds), so its inner lines are not seen.
 import type { Rect } from "@agentic-office/types";
+import type { Drawn } from "./model.ts";
 
 /** How far apart two lines' positions may be and still be one, in points. */
 export const SLACK = 1.6;
@@ -111,9 +112,12 @@ function regions(h: Lines, v: Lines, ys: number[], xs: number[]): number[][] {
 /** More grid squares than this is a drawing, a chart's, not a form's boxes: none are read. */
 const MOST = 20_000;
 
-/** The closed boxes the page's drawn lines make, in display space, top to bottom and left to right. */
-export function cellsOf(strokes: readonly Rect[]): Rect[] {
-  const segs = segmentsOf(strokes);
+/**
+ * The closed boxes the page's drawn lines make, in display space, top to bottom and left to right. The box around
+ * strokes that close none, as an arrow's head, is not of its lines.
+ */
+export function cellsOf(strokes: readonly (Rect & Pick<Drawn, "open">)[]): Rect[] {
+  const segs = segmentsOf(strokes.filter((s) => s.open !== true));
   const ys = distinct(segs.h.map((s) => s.at));
   const xs = distinct(segs.v.map((s) => s.at));
   if (ys.length < 2 || xs.length < 2 || ys.length * xs.length > MOST) return [];

@@ -4,6 +4,7 @@
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import type { Rect } from "@agentic-office/types";
 import type { AnnotsAnswer, CharsAnswer, FieldsAnswer, ObjectsAnswer } from "./pdfium-jobs.ts";
+import { outlineOf } from "./pdfium-path.ts";
 
 /** One open document in the worker: the bytes PDFium reads from stay allocated until it closes. */
 export interface OpenDoc {
@@ -262,11 +263,14 @@ export function objects(l: WrappedPdfiumModule, page: number): ObjectsAnswer {
       const [left, bottom, right, top] = [0, 4, 8, 12].map(
         (k) => l.pdfium.getValue(box + k, "float") as number,
       );
+      const paint = kind === "path" ? pathPaint(l, obj) : { fill: null, stroke: null };
+      const outline = paint.stroke === null ? null : outlineOf(l, obj, map);
       out.push({
         index: i,
         kind,
         rect: map.rect(left ?? 0, bottom ?? 0, right ?? 0, top ?? 0),
-        ...(kind === "path" ? pathPaint(l, obj) : { fill: null, stroke: null }),
+        ...paint,
+        ...(outline === null ? {} : { outline }),
         opaque: !l.FPDFPageObj_HasTransparency(obj),
         px: kind === "image" ? imagePx(l, obj) : null,
       });

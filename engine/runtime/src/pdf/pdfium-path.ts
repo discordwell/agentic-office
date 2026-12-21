@@ -1,0 +1,102 @@
+// The outline a stroked path draws, run inside PDFium's worker: how much of each side of the path's own box its
+// straight lines draw, and whether it closes a curve. PDFium's page objects give a path's box alone, so an arrow's
+// head, an arc and a drawn box all look alike without it.
+import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
+import type { DisplayMap } from "./pdfium-read.ts";
+import type { ObjectsAnswer } from "./pdfium-jobs.ts";
+
+type Outline = NonNullable<ObjectsAnswer[number]["outline"]>;
+type Point = readonly [number, number];
+type Span = readonly [number, number];
+
+/** A path of more pieces than this is a drawing or a chart, not a box: it is not read. */
+const MOST = 2_000;
+/** A line lies on a side of the path's box within this many points of it. */
+const ON = 0.75;
+/** PDFium's segment types: a line, a curve's point (three a curve), a new start. */
+const LINE = 0;
+const CURVE = 1;
+
+interface Pieces {
+  readonly points: Point[];
+  readonly lines: (readonly [Point, Point])[];
+  readonly closedCurve: boolean;
+}
+
+const near = (a: Point, b: Point): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) <= ON;
+
+/** The path's points in display space, its straight lines, and whether a part of it with a curve ends where it starts. */
+function piecesOf(l: WrappedPdfiumModule, obj: number, n: number, map: DisplayMap): Pieces | null {
+  const at = l.pdfium.wasmExports.malloc(24);
+  const float = (k: number): number => l.pdfium.getValue(at + 4 * k, "float") as number;
+  try {
+    if (!l.FPDFPageObj_GetMatrix(obj, at)) return null;
+    const [a, b, c, d, e, f] = [0, 1, 2, 3, 4, 5].map(float) as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    const points: Point[] = [];
+    const lines: (readonly [Point, Point])[] = [];
+    let [start, last, curved, closedCurve] = [null as Point | null, null as Point | null, false, false];
+    for (let i = 0; i < n; i++) {
+      const s = l.FPDFPath_GetPathSegment(obj, i);
+      if (s === 0 || !l.FPDFPathSegment_GetPoint(s, at, at + 4)) return null;
+      const [x, y] = [float(0), float(1)];
+      const p = map.point(a * x + c * y + e, b * x + d * y + f);
+      points.push(p);
+      const type = l.FPDFPathSegment_GetType(s);
+      if (type === LINE && last !== null) lines.push([last, p]);
+      else if (type !== LINE && type !== CURVE) [start, curved] = [p, false];
+      if (type === CURVE) curved = true;
+      last = p;
+      const closes = l.FPDFPathSegment_GetClose(s);
+      if (closes && start !== null) lines.push([p, start]);
+      if (curved && start !== null && (closes || near(p, start))) closedCurve = true;
+    }
+    return { points, lines, closedCurve };
+  } finally {
+    l.pdfium.wasmExports.free(at);
+  }
+}
+
+/** How much of `side`, a stretch, the spans cover together, 0 to 1; a side of no length is covered. */
+function share(side: Span, spans: readonly Span[]): number {
+  const length = side[1] - side[0];
+  if (length <= ON) return 1;
+  let [covered, to] = [0, side[0]];
+  for (const [a, b] of [...spans].sort((p, q) => p[0] - q[0])) {
+    covered += Math.max(0, b - Math.max(a, to));
+    to = Math.max(to, b);
+  }
+  return Math.min(1, covered / length);
+}
+
+/** A path's outline as its lines draw it on the display; null for one of too many pieces, or that PDFium cannot read. */
+export function outlineOf(l: WrappedPdfiumModule, obj: number, map: DisplayMap): Outline | null {
+  const n = l.FPDFPath_CountSegments(obj);
+  const drawn = n < 1 || n > MOST ? null : piecesOf(l, obj, n, map);
+  if (drawn === null) return null;
+  const [xs, ys] = [drawn.points.map((p) => p[0]), drawn.points.map((p) => p[1])];
+  const across: Span = [Math.min(...xs), Math.max(...xs)];
+  const down: Span = [Math.min(...ys), Math.max(...ys)];
+  // `k` is the axis a side runs along: 0 for the top and the bottom, 1 for the left and the right.
+  const on = (k: 0 | 1, at: number): Span[] =>
+    drawn.lines.flatMap(([p, q]) => {
+      const off = 1 - k;
+      if (Math.abs((p[off] ?? 0) - at) > ON || Math.abs((q[off] ?? 0) - at) > ON) return [];
+      return [[Math.min(p[k], q[k]), Math.max(p[k], q[k])] as const];
+    });
+  return {
+    sides: {
+      top: share(across, on(0, down[0])),
+      bottom: share(across, on(0, down[1])),
+      left: share(down, on(1, across[0])),
+      right: share(down, on(1, across[1])),
+    },
+    closedCurve: drawn.closedCurve,
+  };
+}

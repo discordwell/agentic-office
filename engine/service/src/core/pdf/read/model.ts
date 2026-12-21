@@ -116,6 +116,8 @@ export interface Drawn {
   readonly x1: number;
   readonly bottom: number;
   readonly color: string;
+  /** A side of the box around a stroked path that draws no box itself, as an arrow's head: no line stands there. */
+  readonly open?: true;
 }
 export interface PageModel {
   readonly key: PageKey;
