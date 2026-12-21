@@ -4,19 +4,9 @@
 // small print. No drawing holds a hidden sheet's print area, which LibreOffice draws and Excel does not print.
 import { readFileSync } from "node:fs";
 import { printPagesText, type OpenDocument } from "@agentic-office/contracts";
-import {
-  attributesOf,
-  childElements,
-  escapeText,
-  localName,
-  partXml,
-  replaceParts,
-  savePackage,
-  spliceXml,
-  tagName,
-  type XmlSplice,
-} from "@agentic-office/service/core";
+import { escapeText, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
 import { printPagesOf } from "@agentic-office/service/core/printing";
+import { printingOnly } from "@agentic-office/service/core/sheet-write";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
 import { limitOf, type Limit } from "../limit.ts";
@@ -47,83 +37,6 @@ export function pagesOf(text: string): number[] | null {
     for (let p = a; p <= z; p++) out.push(p);
   }
   return out;
-}
-
-/**
- * A copy of the workbook with only `only` printing, the others hidden, and `range` as the first one's print area when
- * given; with none named, its visible sheets. Either way no sheet that does not print keeps its print area. null when
- * that copy is the file as it is.
- */
-function printingOnly(
-  doc: OpenDocument,
-  model: WorkbookModel,
-  only: readonly SheetModel[] | null,
-  range: string | null,
-): Uint8Array | null {
-  const read = partXml(doc, model.part);
-  if (read === undefined || !read.ok) throw new Error(`${model.part} does not read`);
-  const t = read.xml.tokens;
-  const kids = (parent: number, local: string): number[] =>
-    childElements(t, parent).filter((k) => localName(tagName(t, k)) === local);
-  const attr = (el: number, name: string) => attributesOf(t, el).find((a) => a.name === name);
-  const set = (el: number, name: string, value: string): XmlSplice => {
-    const a = attr(el, name);
-    if (a !== undefined) return { from: a.valueStart, to: a.valueEnd, text: value };
-    const at = t.nameEnd[el] ?? 0;
-    return { from: at, to: at, text: ` ${name}="${value}"` };
-  };
-  const printed = new Set((only ?? []).map((s) => String(model.sheets.indexOf(s))));
-  const index = only?.[0] === undefined ? -1 : model.sheets.indexOf(only[0]);
-  const splices: XmlSplice[] = [];
-  const sheets = kids(t.root, "sheets")[0] ?? -1;
-  if (only !== null) {
-    kids(sheets, "sheet").forEach((el, k) => {
-      if (printed.has(String(k))) splices.push(set(el, "state", "visible"));
-      else if (attr(el, "state")?.raw !== "veryHidden") splices.push(set(el, "state", "hidden"));
-    });
-    const views = kids(t.root, "bookViews")[0];
-    for (const view of views === undefined ? [] : kids(views, "workbookView"))
-      splices.push(set(view, "activeTab", String(index)), set(view, "firstSheet", String(index)));
-    // With no view, the first sheet is the active one, which LibreOffice shows and draws though it is hidden.
-    if (views === undefined) {
-      const at = t.start[sheets] ?? 0;
-      const view = `<bookViews><workbookView activeTab="${index}" firstSheet="${index}"/></bookViews>`;
-      splices.push({ from: at, to: at, text: view });
-    }
-  }
-  const names = kids(t.root, "definedNames")[0];
-  const areas = (names === undefined ? [] : kids(names, "definedName")).filter(
-    (el) => attr(el, "name")?.raw === "_xlnm.Print_Area",
-  );
-  const whole = (el: number) => ({
-    from: t.start[el] ?? 0,
-    to: t.start[(t.pair[el] ?? el) + 1] ?? 0,
-  });
-  const own = (el: number): boolean => attr(el, "localSheetId")?.raw === String(index);
-  const prints = (el: number): boolean => {
-    const k = attr(el, "localSheetId")?.raw;
-    return (
-      k === undefined || (only === null ? model.sheets[Number(k)]?.state === "visible" : printed.has(k))
-    );
-  };
-  // LibreOffice draws a hidden sheet's print area.
-  for (const el of areas.filter((a) => !prints(a))) splices.push({ ...whole(el), text: "" });
-  if (range !== null) {
-    const area = `<definedName name="_xlnm.Print_Area" localSheetId="${index}">${range}</definedName>`;
-    const old = areas.find(own);
-    const close = (el: number): number => t.start[t.pair[el] ?? el] ?? 0;
-    if (old !== undefined) splices.push({ ...whole(old), text: area });
-    else if (names !== undefined)
-      splices.push({ from: close(names), to: close(names), text: area });
-    else {
-      const after = t.start[(t.pair[sheets] ?? sheets) + 1] ?? 0;
-      splices.push({ from: after, to: after, text: `<definedNames>${area}</definedNames>` });
-    }
-  }
-  if (splices.length === 0) return null;
-  const edited = replaceParts(doc, [{ part: model.part, text: spliceXml(t.source, splices) }]);
-  if (!edited.ok) throw new Error(edited.refusal.detail);
-  return savePackage(edited.doc);
 }
 
 /**
@@ -217,6 +130,26 @@ const printArea = (range: string): string =>
     ),
   );
 
+/** The workbook with only `only` printing and `range` the first one's print area, or its visible sheets; null: as it is. */
+function copyOf(
+  doc: OpenDocument,
+  model: WorkbookModel,
+  only: readonly SheetModel[] | null,
+  range: string | null,
+): Uint8Array | null {
+  const printed = only === null ? null : only.map((s) => model.sheets.indexOf(s));
+  const edit = printingOnly(
+    doc,
+    model,
+    printed,
+    range === null ? null : { index: printed?.[0] ?? -1, text: range },
+  );
+  if (edit === null) return null;
+  const edited = replaceParts(doc, [edit]);
+  if (!edited.ok) throw new Error(edited.refusal.detail);
+  return savePackage(edited.doc);
+}
+
 export async function xlsxLook(
   file: string,
   out: string | null,
@@ -250,7 +183,7 @@ export async function xlsxLook(
           `The book prints more than ${FIRST_PAGES} pages, and a look that names no sheet and no pages draws those this session's saves changed: --pages 1-${FIRST_PAGES} draws the book from its first page.`,
         ];
   const view: LookView = {
-    bytes: printingOnly(doc, model, only, range === null ? null : printArea(range)),
+    bytes: copyOf(doc, model, only, range === null ? null : printArea(range)),
     pages,
     zoom,
     of: alone === null ? "" : ` (${alone} alone${changed.length === 0 ? "" : ", which this session's saves changed"})`,
