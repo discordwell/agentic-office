@@ -1,0 +1,151 @@
+// The count that proves a Word file made from a PDF whole: every word a person sees on the PDF's pages, taken from
+// PDFium's characters and not from the lines the file was read from, is a word of the finished file or is named in the
+// receipt. What is in neither is lost, and is named with its page.
+import type { EngineDoc } from "@agentic-office/contracts";
+import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "../../core/opc/index.ts";
+import { coveredChars, hasScan, unseen } from "../../core/pdf/read/hidden.ts";
+import type { PdfModel } from "../../core/pdf/read/index.ts";
+import { placedChars, type PlacedChar } from "../../core/pdf/read/lines.ts";
+import { displaySize } from "../../core/pdf/read/pages.ts";
+
+/** Words on a page of the PDF, from 1. */
+export interface OnPage {
+  readonly page: number;
+  readonly text: string;
+}
+
+/** What the count holds the finished file against. */
+export interface Count {
+  /** Every word the pages show, in the order the file draws them. */
+  readonly printed: readonly OnPage[];
+  /** Words the receipt names as left out, or that Word repeats for itself, on their page, each time they stand there. */
+  readonly named: readonly OnPage[];
+  /** The bullets the PDF prints before the file's list items, which Word draws in a sign of its own. */
+  readonly bullets: readonly string[];
+}
+
+/** Whether a character starts a word after the last: a blank or a line's end between, or a gap. */
+function starts(last: PlacedChar, p: PlacedChar): boolean {
+  const size = Math.max(last.c.size, p.c.size);
+  return p.i !== last.i + 1 || p.dir !== last.dir || Math.abs(p.from - last.to) > 0.8 * size || Math.abs(p.base - last.base) > size;
+}
+
+/** The words a person sees on each page: none that is invisible, white on white, under a box or off the page. */
+export async function printedWords(engine: EngineDoc, model: PdfModel): Promise<OnPage[]> {
+  const out: OnPage[] = [];
+  for (const [k, page] of model.pages.entries()) {
+    if (k >= engine.pageCount) break;
+    const [chars, objects] = [await engine.chars(k), await engine.objects(k)];
+    const { w, h } = displaySize(page);
+    const scan = hasScan(objects, w, h);
+    const covered = coveredChars({ page: k + 1, chars, objects, w, h });
+    let word = "";
+    let last: PlacedChar | null = null;
+    const end = (): void => {
+      if (word !== "") out.push({ page: k + 1, text: word });
+      word = "";
+    };
+    for (const p of placedChars(chars, { w, h, rotate: page.rotate })) {
+      if (covered.has(p.i) || unseen(p, objects, scan)) continue;
+      if (last !== null && starts(last, p)) end();
+      word += p.c.ch;
+      last = p;
+    }
+    end();
+  }
+  return out;
+}
+
+/** Marks no reader sees as part of a word, signs of a bullet font, and the ways one hyphen or quotation mark is written. */
+const plain = (s: string): string =>
+  s
+    .normalize("NFKC")
+    .replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ue000-\uf8ff]/gu, "")
+    .replace(/[\u2010\u2011]/gu, "-")
+    .replace(/[\u2018\u2019\u201a\u2032]/gu, "'")
+    .replace(/[\u201c\u201d\u201e\u2033]/gu, '"');
+
+const wordsIn = (s: string): string[] => plain(s).split(/\s+/u).filter((w) => w !== "");
+
+const ENTITIES: Readonly<Record<string, string>> = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
+
+/** The words a part of a Word file holds, a paragraph, a tab and a line break each ending one. */
+function partWords(xml: string): string[] {
+  const text = xml.replace(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:noBreakHyphen\/>|<\/w:p>|<w:tab\/>|<w:(?:br|cr)[ /][^>]*>|<[^>]*>/gu, (tag, t: string | undefined) =>
+    t !== undefined ? t : tag === "<w:noBreakHyphen/>" ? "-" : /^<(?:\/w:p>|w:tab\/|w:br|w:cr)/u.test(tag) ? " " : "",
+  );
+  return wordsIn(
+    text
+      .replace(/&#x([0-9a-f]+);/giu, (_, n: string) => String.fromCodePoint(Number.parseInt(n, 16)))
+      .replace(/&#(\d+);/gu, (_, n: string) => String.fromCodePoint(Number(n)))
+      .replace(/&(lt|gt|quot|apos|amp);/gu, (_, e: string) => ENTITIES[e] ?? ""),
+  );
+}
+
+const STORY = /(?:^|\/)(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml$/u;
+
+/** The words of a Word file: its body's, its headers' and footers', its notes'. */
+function fileWords(bytes: Uint8Array): string[] {
+  const opened = openPackage(bytes, DEFAULT_LIMITS);
+  if (!opened.ok) return [];
+  const names = packageParts(opened.doc).flatMap((p) => (STORY.test(p.name) ? [p.name] : []));
+  return names.flatMap((n) => {
+    const read = partXml(opened.doc, n);
+    return read?.ok === true ? partWords(read.xml.text) : [];
+  });
+}
+
+/** `words` without one of each of `taken`, a word that stands there twice taken twice. */
+function without(words: readonly string[], taken: readonly string[]): string[] {
+  const left = new Map<string, number>();
+  for (const w of taken) left.set(w, (left.get(w) ?? 0) + 1);
+  return words.filter((w) => {
+    const n = left.get(w) ?? 0;
+    if (n > 0) left.set(w, n - 1);
+    return n === 0;
+  });
+}
+
+/** Where a word that is there fewer times than printed is lost: the places whose neighbours the file does not have beside it. */
+function lostPlaces(printed: readonly OnPage[], file: readonly string[], lost: readonly string[]): number[] {
+  const pairs = new Set(file.map((w, k) => `${w} ${file[k + 1] ?? ""}`));
+  const kept = (k: number): number => {
+    const [a, w, b] = [printed[k - 1]?.text ?? "", printed[k]?.text ?? "", printed[k + 1]?.text ?? ""];
+    return Number(pairs.has(`${a} ${w}`)) + Number(pairs.has(`${w} ${b}`));
+  };
+  const counts = new Map<string, number>();
+  for (const w of lost) counts.set(w, (counts.get(w) ?? 0) + 1);
+  return [...counts].flatMap(([w, n]) =>
+    printed
+      .flatMap((p, k) => (p.text === w ? [k] : []))
+      .sort((a, b) => kept(a) - kept(b) || a - b)
+      .slice(0, n),
+  ).sort((a, b) => a - b);
+}
+
+/**
+ * The PDF's words that are neither in the Word file nor named in the receipt, by page, in the order it draws them.
+ * `numbers`: the numbers and letters Word writes before the file's list items, as the file numbers them.
+ */
+export function lostWords(count: Count, file: Uint8Array, numbers: readonly string[]): OnPage[] {
+  const printed = count.printed.flatMap((p) => wordsIn(p.text).map((text) => ({ page: p.page, text })));
+  const named = new Map<number, string[]>();
+  for (const n of count.named) named.set(n.page, [...(named.get(n.page) ?? []), ...wordsIn(n.text)]);
+  const pages = [...new Set(printed.map((p) => p.page))];
+  const asked = pages.flatMap((page) => {
+    const words = printed.filter((p) => p.page === page).map((p) => p.text);
+    return without(words, named.get(page) ?? []).map((text) => ({ page, text }));
+  });
+  const words = asked.map((p) => p.text);
+  const held = [...fileWords(file), ...[...count.bullets, ...numbers].flatMap(wordsIn)];
+  // One word on the page may be two in the file, or two one: a word a line's end cuts, a figure and its raised mark.
+  let spare = without(held, words).join("");
+  const lost = without(words, held)
+    .sort((a, b) => b.length - a.length)
+    .filter((w) => {
+      const at = spare.indexOf(w);
+      if (at >= 0) spare = `${spare.slice(0, at)}\u0000${spare.slice(at + w.length)}`;
+      return at < 0;
+    });
+  return lostPlaces(asked, held, lost).flatMap((k) => asked[k] ?? []);
+}

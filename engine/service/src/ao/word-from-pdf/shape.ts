@@ -8,7 +8,7 @@ import type { OutlineItem } from "@agentic-office/contracts";
 import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
 import { cellsOf, columnEdge, endsBefore, linesApart, tabbed, turned, type Cell } from "./breaks.ts";
-import { goneOn, gridOf, type Grid } from "./grid.ts";
+import { goneOn, gridOf, repeatsHead, type Grid } from "./grid.ts";
 import type { Unit } from "./read.ts";
 import { aboveTable, belowTable, headingSpace, ownBefore, spacingOf } from "./spacing.ts";
 import { faceReader, joined, mainFace, plainText, unitTokens } from "./text.ts";
@@ -31,6 +31,8 @@ export interface Shaped {
   readonly space: ReadonlyMap<HeadingLevel | "title" | "subtitle", { before: number | null; after: number | null }>;
   /** The tables not read as grids, written a row a paragraph, by page and row count. */
   readonly tables: readonly { readonly page: number; readonly rows: number }[];
+  /** The head rows a table repeats on its later pages, their words and pages: Word repeats the first. */
+  readonly repeated: readonly { readonly page: number; readonly text: string }[];
 }
 
 const norm = (s: string): string => s.toLowerCase().replace(/\s+/gu, " ").trim();
@@ -195,9 +197,12 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   let title: Face | null = null;
   let subtitle: Face | null = null;
   const tables: { page: number; rows: number }[] = [];
+  const repeated: { page: number; text: string }[] = [];
   const breaks = pageBreaks(units, body, model);
   // The last table read as a grid, which one on the next page may go on.
   let grid: Grid | null = null;
+  // The unit of its head row repeated alone, with the table's rows in the next unit of the page.
+  let headAlone: Unit | null = null;
   units.forEach((u, k) => {
     const at = blocks.length;
     shapeOne(u, k);
@@ -218,13 +223,17 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     }
     if (u.k === "table") {
       const page = model.pages[u.page - 1];
-      const read = page === undefined ? null : gridOf(u.lines, page, body ?? own, face);
       const last = blocks.at(-1);
       const prior = units[k - 1];
       // A table that goes on from the page before, nothing between, is one table with it.
-      const before = prior?.k === "table" && prior.page === u.page - 1 && last?.k === "table" ? grid : null;
+      const over = prior?.k === "table" && (prior.page === u.page - 1 || prior === headAlone);
+      const before = over && last?.k === "table" ? grid : null;
+      const read = page === undefined ? null : gridOf(u.lines, page, body ?? own, face, before);
       const whole = read === null || before === null ? null : goneOn(before, read);
       grid = whole ?? read;
+      if (whole !== null && read !== null && repeatsHead(before, read))
+        repeated.push({ page: u.page, text: (read.look.rows[0] ?? []).map((c) => plainText(c.text)).join(" ") });
+      headAlone = whole !== null && read?.look.rows.length === 1 ? u : null;
       if (grid !== null) {
         if (whole !== null && last?.k === "table") blocks[blocks.length - 1] = { ...last, ...grid.look };
         else {
@@ -281,5 +290,5 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     return turned(a, b) && alike && page !== undefined && !endsBefore(a, page, b);
   }
   const { pitch, after } = spacing;
-  return { blocks, body, title, subtitle, headings, pitch, after, space, tables };
+  return { blocks, body, title, subtitle, headings, pitch, after, space, tables, repeated };
 }

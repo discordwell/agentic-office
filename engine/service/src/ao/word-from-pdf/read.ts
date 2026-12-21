@@ -125,36 +125,3 @@ function itemsOf(
   });
   return out.map((u) => ({ ...u, page: n, tag: b.tag }));
 }
-
-/** A unit's words, its lines' text split at spaces. */
-const unitWords = (u: Unit): string[] => u.lines.flatMap((l) => l.text.split(/\s+/u)).filter((w) => w !== "");
-
-/** A table unit's first line of words: those on its top baseline, left to right. */
-function headWords(u: Unit): string[] {
-  const top = Math.min(...u.lines.map((l) => l.base));
-  const first = u.lines.filter((l) => l.base - top <= 2).sort((a, b) => a.rect.x0 - b.rect.x0);
-  return first.flatMap((l) => l.text.split(/\s+/u)).filter((w) => w !== "");
-}
-
-/**
- * The units without the head row a table repeats where it goes on over a page end, when the PDF sets it apart from
- * the table (a tagged file marks it as a page's artifact): the lines on the next page, above the table that goes on
- * there and nothing else between, whose words are the table's first line's.
- */
-export function withoutRepeatedHeads(units: readonly Unit[]): Unit[] {
-  const out: Unit[] = [];
-  for (let k = 0; k < units.length; k++) {
-    const u = units[k] as Unit;
-    out.push(u);
-    if (u.k !== "table") continue;
-    let j = k + 1;
-    while (units[j] !== undefined && units[j]?.k !== "table" && units[j]?.page === u.page + 1) j++;
-    const next = units[j];
-    if (j === k + 1 || next === undefined || next.k !== "table" || next.page !== u.page + 1) continue;
-    const between = units.slice(k + 1, j);
-    const top = Math.min(...next.lines.map((l) => l.rect.top));
-    const above = between.every((b) => b.lines.every((l) => l.rect.bottom <= top + 1));
-    if (above && between.flatMap(unitWords).join(" ") === headWords(u).join(" ")) k = j - 1;
-  }
-  return out;
-}

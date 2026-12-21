@@ -176,6 +176,7 @@ export function withValues(model: PdfModel): { readonly model: PdfModel; readonl
   if (fields.length === 0) return { model, form: null };
   const edits = model.pages.map((p): PageEdit => ({ lines: [...p.lines], blocks: [...p.blocks] }));
   const unplaced: { name: string; value: string; page: number }[] = [];
+  const words: { page: number; text: string }[] = [];
   let [values, boxes] = [0, 0];
   for (const f of fields)
     for (const w of f.widgets) {
@@ -186,11 +187,12 @@ export function withValues(model: PdfModel): { readonly model: PdfModel; readonl
       const placed =
         page !== undefined && edit !== undefined && w.visible === "yes" && page.text !== "scanned" &&
         put(edit, f, w, text, labelsOf(page, edit, f));
+      if (placed) words.push({ page: n + 1, text });
       if (!placed) unplaced.push({ name: nameOf(f), value: text === TICKED ? "ticked" : text, page: n + 1 });
       else if (isBox(f)) boxes += 1;
       else values += 1;
     }
   const empty = fields.filter((f) => !isBox(f) && f.widgets.every((w) => shownIn(f, w) === null)).map(nameOf);
   const pages = model.pages.map((p, k) => ({ ...p, ...edits[k] }));
-  return { model: { ...model, pages }, form: { values, boxes, empty, unplaced } };
+  return { model: { ...model, pages }, form: { values, boxes, words, empty, unplaced } };
 }

@@ -205,19 +205,20 @@ function headed(rows: readonly (readonly TableCell[])[]): boolean {
 /**
  * A table's lines read as a grid, its cells' words marked bold or italic against `own`, the body text's face, and
  * each cell's fill as the page draws it; null where its words do not fall into columns, a word stands across two, or a
- * line is turned.
+ * line is turned. `before`: the table it goes on from over a page's end, whose columns one row alone takes.
  */
 export function gridOf(
   lines: readonly TextLine[],
   drawn: Pick<PageModel, "strokes" | "fills">,
   own: Face,
   face: (s: TextSpan) => Face,
+  before: Grid | null = null,
 ): Grid | null {
   if (lines.some((l) => l.dir !== 0)) return null;
   const rows = baselines(lines);
-  if (rows.length < 2) return null;
+  if (rows.length < 2 && before === null) return null;
   const ruled = ruledColumns(rows, drawn.strokes);
-  const columns = ruled ?? textColumns(rows);
+  const columns = ruled ?? textColumns(rows) ?? before?.columns ?? null;
   if (columns === null) return null;
   const at = new Map<Word, number>();
   for (const r of rows) {
@@ -273,6 +274,12 @@ function darkest(rules: readonly Drawn[]): boolean {
 const rowWords = (r: readonly TableCell[]): string =>
   r.map((c) => c.text.map((t) => (t.t === "text" ? t.text : "")).join("").trim()).join("|");
 
+/** Whether `next` starts with the first row of `table`, as a head row a PDF repeats on each page does. */
+export function repeatsHead(table: Grid | null, next: Grid): boolean {
+  const [head, first] = [table?.look.rows[0], next.look.rows[0]];
+  return head !== undefined && first !== undefined && rowWords(head) === rowWords(first);
+}
+
 /**
  * The table `table` with the rows of `next`, which starts the page after it, as one: where they have as many columns,
  * each over the other's, or where `next` starts with `table`'s first row, which the PDF repeats as the head row of each
@@ -280,9 +287,8 @@ const rowWords = (r: readonly TableCell[]): string =>
  */
 export function goneOn(table: Grid, next: Grid): Grid | null {
   if (table.columns.length !== next.columns.length) return null;
-  const [head] = table.look.rows;
-  const [first, ...rest] = next.look.rows;
-  const repeated = head !== undefined && first !== undefined && rowWords(head) === rowWords(first);
+  const [, ...rest] = next.look.rows;
+  const repeated = repeatsHead(table, next);
   const over = table.columns.every((c, j) => {
     const o = next.columns[j];
     return o !== undefined && Math.min(c.x1, o.x1) > Math.max(c.x0, o.x0);

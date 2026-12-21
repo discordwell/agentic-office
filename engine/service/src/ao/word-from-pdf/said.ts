@@ -109,6 +109,23 @@ function formSaid(form: FormSaid | null): string[] {
   ];
 }
 
+/** At most this many lost words are named one by one. */
+const NAMED = 60;
+
+/** The PDF's words that neither the Word file nor the receipt has, by page; none where there are none. */
+export function lostSaid(lost: readonly { readonly page: number; readonly text: string }[]): string[] {
+  if (lost.length === 0) return [];
+  const shown = lost.slice(0, NAMED);
+  const pages = [...new Set(shown.map((l) => l.page))].map(
+    (page) => `page ${page} ${listed(shown.filter((l) => l.page === page).map((l) => `"${l.text}"`))}`,
+  );
+  const more = lost.length - shown.length;
+  const rest = more === 0 ? "" : `; and ${more} more on ${pagesWords(lost.slice(NAMED).map((l) => l.page))}`;
+  return [
+    `Lost: ${plural(lost.length, "word")} of the PDF ${lost.length === 1 ? "is" : "are"} not in the Word file, and ao left ${lost.length === 1 ? "it" : "them"} out by a fault of its own: ${pages.join("; ")}${rest}. Read ${lost.length === 1 ? "that place" : "those places"} in the PDF and put the words in.`,
+  ];
+}
+
 /** The receipt's lines. */
 export function saidOf(
   names: { readonly file: string; readonly source: string; readonly pages: number },

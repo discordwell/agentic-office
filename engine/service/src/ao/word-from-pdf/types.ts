@@ -133,6 +133,8 @@ export interface FontSwap {
 export interface FormSaid {
   readonly values: number;
   readonly boxes: number;
+  /** The values and signs put in, each on its page. */
+  readonly words: readonly { readonly page: number; readonly text: string }[];
   /** The names of fields with no value, as the page or the field names them. */
   readonly empty: readonly string[];
   /** Values the page does not show, or shows on a scan: each field's name and value. */

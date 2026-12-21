@@ -9,17 +9,20 @@ import table from "../../core/fit/metrics.generated.json" with { type: "json" };
 import { readForm } from "../../core/pdf/form/index.ts";
 import { openPdfFile } from "../../core/pdf/objects/index.ts";
 import { readPdf, type PdfModel } from "../../core/pdf/read/index.ts";
+import { printedWords, type Count, type OnPage } from "./count.ts";
 import { withValues } from "./fields.ts";
-import { pageUnits, withoutRepeatedHeads, type Unit } from "./read.ts";
+import { pageUnits, type Unit } from "./read.ts";
 import { runningOf, type Running } from "./running.ts";
 import { saidOf } from "./said.ts";
 import { shapeUnits } from "./shape.ts";
 import { swapsOf, wordFont } from "./looks.ts";
 import { sectioned } from "./sections.ts";
+import { withoutRepeatedHeads, withRowsOver } from "./table-ends.ts";
 import type { NotCarried, PageSetup, StyleLook, UnseenText, WordBlock } from "./types.ts";
 
 export { bodyText, pageText, setupWords, stylesText } from "./folder.ts";
-export { pagesWords } from "./said.ts";
+export { lostWords } from "./count.ts";
+export { lostSaid, pagesWords } from "./said.ts";
 export type { NotCarried, PageSetup, StyleLook, WordBlock } from "./types.ts";
 
 export type FromPdf =
@@ -32,6 +35,8 @@ export type FromPdf =
       /** Each style's look by its name: Normal, Title, Heading 1 to 3. */
       readonly looks: ReadonlyMap<string, StyleLook>;
       readonly said: readonly string[];
+      /** What lostWords holds the finished file against. */
+      readonly count: Count;
     };
 
 /**
@@ -89,13 +94,15 @@ function noWords(source: string, pages: number, scans: number): string {
 export function wordFromPdf(
   read: PdfModel,
   names: { readonly file: string; readonly source: string },
+  words: readonly OnPage[] = [],
 ): FromPdf {
   const { model, form } = withValues(read);
   const running = runningOf(model);
   const scans = model.pages.flatMap((p, k) => (p.text === "scanned" ? [k + 1] : []));
-  const units = withoutRepeatedHeads(
+  const { units: headed, repeated } = withoutRepeatedHeads(
     model.pages.flatMap((p, k) => (p.text === "scanned" ? [] : pageUnits(p, k + 1, running.lines))),
   );
+  const units = withRowsOver(headed);
   const pages = model.pages.length;
   if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length) };
   const shaped = shapeUnits(units, model);
@@ -130,7 +137,20 @@ export function wordFromPdf(
   const body =
     shaped.body === null ? null : [wordFont(shaped.body.font).to, `${shaped.body.size} pt`].filter((w) => w !== "").join(" ");
   const said = saidOf({ ...names, pages }, blocks, sections, body, not);
-  return { ok: true, blocks, setup, looks, said };
+  const count: Count = {
+    printed: [...words, ...(form?.words ?? [])],
+    named: [...namedIn(running, not, said), ...repeated, ...shaped.repeated],
+    bullets: blocks.flatMap((b) => (b.k === "item" && b.list === "bullet" ? [b.label] : [])),
+  };
+  return { ok: true, blocks, setup, looks, said, count };
+}
+
+/** The running heads and feet the receipt names, each as it stands on each of its pages. */
+function namedIn(running: Running, not: NotCarried, said: readonly string[]): OnPage[] {
+  const text = said.join("\n");
+  return running.parts.flatMap((part) =>
+    part.pieces.filter((p) => (part.counts === null ? text.includes(`"${p.text}"`) : not.numbered.includes(p.page))),
+  );
 }
 
 /** A PDF's bytes read and made a Word file's text form; a PDF that will not open says why, as ao open does. */
@@ -152,7 +172,8 @@ export async function wordFromPdfBytes(
     };
   }
   try {
-    return wordFromPdf(await readPdf(opened, { anchors: mintPdfAnchors(entropy), form: readForm }), names);
+    const model = await readPdf(opened, { anchors: mintPdfAnchors(entropy), form: readForm });
+    return wordFromPdf(model, names, await printedWords(opened.engine, model));
   } finally {
     opened.engine.close();
   }

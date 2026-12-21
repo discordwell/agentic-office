@@ -1,12 +1,13 @@
 // ao new <file.docx> --from <file.pdf>: a Word file made from a PDF's words. The PDF reader gives the text form
 // (service ao/word-from-pdf); a new document's body.md takes its page set-up in one save, its words in a second, and
 // its styles.md the PDF's look in a third, so the Word writer of any save writes the file. The PDF is not changed. The file is whole or not made: a
-// save that does not write every line takes the file and its folder away, and says why.
+// save that does not write every line takes the file and its folder away, and says why. The PDF's words are then counted
+// against the finished file's: one that is in neither the file nor the receipt is named, and the command ends as a fault does.
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
-import { bodyText, pageText, stylesText, wordFromPdfBytes } from "@agentic-office/service/ao/word-from-pdf";
+import { bodyText, lostSaid, lostWords, pageText, stylesText, wordFromPdfBytes } from "@agentic-office/service/ao/word-from-pdf";
 import { pathsOf } from "@agentic-office/host/state";
 import { aoNew } from "./new.ts";
 import { aoSave, laidOutLines, type Asked, type Said } from "./verbs.ts";
@@ -33,6 +34,13 @@ const notWritten = (s: Said): string | null =>
 async function savedAs(file: string, name: string, text: string, asked: Asked, env: NodeJS.ProcessEnv) {
   writeFileSync(join(pathsOf(file).folder, name), text);
   return notWritten(await aoSave(file, asked, false, env));
+}
+
+/** The numbers the file's list items have in Word, as its folder shows them: one body.md, or a long file's parts in body/. */
+function listNumbers(folder: string): string[] {
+  const parts = join(folder, "body");
+  const files = existsSync(parts) ? readdirSync(parts).map((f) => join(parts, f)) : [join(folder, "body.md")];
+  return files.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/\u27e8([^\u27e9]*)\u27e9/gu)].map((m) => m[1] ?? ""));
 }
 
 export async function newFromPdf(
@@ -71,5 +79,8 @@ export async function newFromPdf(
       text: `ao: ${basename(file)} was not made: the Word writer did not take every line read from ${basename(source)}, so no file is left. Its words:\n${styles}`,
     };
   }
-  return { exit: 0, text: [...read.said, "", ...laidOutLines(p)].join("\n") };
+  // The proof that nothing is lost without a word: the PDF's words against the finished file's and the receipt's.
+  const lost = lostSaid(lostWords(read.count, new Uint8Array(readFileSync(p.file)), listNumbers(p.folder)));
+  const [head = "", ...rest] = read.said;
+  return { exit: lost.length === 0 ? 0 : 1, text: [head, ...lost, ...rest, "", ...laidOutLines(p)].join("\n") };
 }
