@@ -21,7 +21,18 @@ export interface NewSlide {
   readonly title: string;
 }
 
-type FillValue = string | (string | { text: string; level: number })[] | Record<string, unknown>;
+export type FillPara = string | { text: string; level?: number; bullet?: "none" };
+type FillValue = string | FillPara[] | Record<string, unknown>;
+
+/** A new slide's line as its placeholder's fill: its words, its level past the first, no bullet where it has none. */
+const fillPara = (x: PieceNode["paras"][number]): FillPara =>
+  x.level === 1 && !x.unbulleted
+    ? x.text
+    : {
+        text: x.text,
+        ...(x.level > 1 ? { level: x.level } : {}),
+        ...(x.unbulleted ? { bullet: "none" as const } : {}),
+      };
 
 /** A placeholder's fill, or a pieces block that follows the add. */
 export function fillOf(
@@ -52,7 +63,7 @@ export function fillOf(
     return {
       fill: [
         ...lead,
-        ...p.paras.map((x) => (x.level > 1 ? { text: x.text, level: x.level } : x.text)),
+        ...p.paras.map(fillPara),
       ],
     };
   }

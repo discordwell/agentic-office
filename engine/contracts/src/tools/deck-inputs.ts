@@ -66,7 +66,10 @@ export type DeckFill = Readonly<
   Record<
     string,
     | string
-    | readonly (string | { readonly text: string; readonly level?: number })[]
+    | readonly (
+        | string
+        | { readonly text: string; readonly level?: number; readonly bullet?: "none" }
+      )[]
     | DeckFillTable
     | DeckChartFill
   >
@@ -253,7 +256,10 @@ export const DeckPlaceInputExpectOptionalSchema: Schema<
     readonly targets: readonly { readonly anchor: string; readonly expect?: string }[];
   }
 > = placeSchema(looseTarget);
-const fillItem = z.union([z.string(), z.strictObject({ text: z.string(), level: opt(level) })]);
+const fillItem = z.union([
+  z.string(),
+  z.strictObject({ text: z.string(), level: opt(level), bullet: opt(z.literal("none")) }),
+]);
 export const DeckSlidesInputSchema: Schema<DeckSlidesInput> = z.strictObject({
   doc,
   base,

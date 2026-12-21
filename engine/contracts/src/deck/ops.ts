@@ -80,6 +80,7 @@ const NewParagraphSchema: Schema<NewParagraph> = z.strictObject({
   text: z.string(),
   level: opt(level),
   like: opt(AnchorIdSchema),
+  bullet: opt(z.literal("none")),
 });
 const swap = z.strictObject({ expect: z.string(), to: z.string() });
 const lookProps = z.strictObject({

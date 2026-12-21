@@ -3,8 +3,10 @@
 // paragraph takes its class's value from the chain. Proofing marks go from the runs a write rewrites, as deck-write's
 // writes drop them.
 import type { AnchorId, DeckNodeKind, OpId } from "@agentic-office/types";
+import { bulletIndents } from "../../deck-write/bullet-off.ts";
 import { newEl, writeEl } from "../../deck-write/el.ts";
 import type { Item, Para } from "../../deck-write/para.ts";
+import { levelOf } from "../../deck-write/para.ts";
 import { paragraphAnchor, type BodyLoc } from "../../deck-write/units.ts";
 import { proofed } from "../../deck-write/words.ts";
 import { setPara, setRun, type LookSet } from "./sets.ts";
@@ -87,7 +89,14 @@ export function writeParagraph(
 ): boolean {
   const body = w.d.body(loc);
   const slot = body.at(p);
-  const next = withSet(slot.para, set);
+  // A bullet the set takes off, or the indents of one it gives, its own or its class's (null): bullet-off.ts.
+  const b = set.para.bullet;
+  const { pPr, pfx } = slot.para;
+  const level = levelOf(slot.para);
+  const indented =
+    b === undefined ? pPr : bulletIndents(w.d.state.deck, loc, level, pPr, pfx, b === "none");
+  const start = indented === pPr ? slot.para : { ...slot.para, pPr: indented };
+  const next = withSet(start, set) ?? (start === slot.para ? null : start);
   if (next === null) return false;
   body.write(slot, next, id);
   const u = paragraphUnit(w, loc, p);

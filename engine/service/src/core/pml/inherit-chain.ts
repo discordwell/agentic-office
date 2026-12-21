@@ -294,10 +294,11 @@ export function tailOf(
   };
 }
 
+/** Step 2: the body's own list style at a level. */
+export const bodyLevels = (body: TextBody, level: number): Level[] =>
+  listLevels("shape", body.lstStyle, level);
+
 /** Steps 1 and 2: the run or paragraph itself, then the body's own list style at the paragraph's level. */
 export function headOf(body: TextBody, p: ParagraphModel, run: RunProps | null): Level[] {
-  return [
-    { source: "run", para: p.props, ...(run === null ? {} : { run }) },
-    ...listLevels("shape", body.lstStyle, p.level),
-  ];
+  return [{ source: "run", para: p.props, ...(run === null ? {} : { run }) }, ...bodyLevels(body, p.level)];
 }

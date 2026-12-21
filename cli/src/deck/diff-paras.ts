@@ -2,7 +2,8 @@
 // (doc.format), a changed indent (deck.bullets level), a line moved within the box or in from another (deck.bullets
 // move), new lines (doc.insert, one call a run of them) and lines gone from the whole folder (doc.delete). The bullet
 // the folder writes, typed at the start of a line whose words did not start with it, is the line's bullet: a line that
-// drew none is given it (deck.style), as a new line written so is drawn with it.
+// drew none is given it (deck.style), as a new line written so is drawn with it; a line written with no bullet where
+// its deck draws one (ParaNode.unbulleted) has it taken off, and a new one is written with none.
 import { wordEdit, type ParaNode } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
@@ -39,12 +40,18 @@ const first = (s: string): string => s.split(/\s+/u).slice(0, 8).join(" ");
 export const BULLET = "•";
 const MARK = `${BULLET} `;
 
-/** The line a change gives that bullet, by its anchor; null for any other change. */
-export function bulletGiven(c: Change): string | null {
+/** The line a change sets the bullet of to `to` and nothing else, by its anchor; null for any other change. */
+function bulletSet(c: Change, to: string): string | null {
   const set = c.op["set"] as Readonly<Record<string, unknown>> | undefined;
-  const only = set !== undefined && set["bullet"] === BULLET && Object.keys(set).length === 1;
+  const only = set !== undefined && set["bullet"] === to && Object.keys(set).length === 1;
   return c.tool === "deck.style" && only ? (c.anchors[0] ?? null) : null;
 }
+
+/** The line a change gives that bullet, by its anchor; null for any other change. */
+export const bulletGiven = (c: Change): string | null => bulletSet(c, BULLET);
+
+/** The line a change takes its bullet off, by its anchor; null for any other change. */
+export const bulletTaken = (c: Change): string | null => bulletSet(c, "none");
 
 /** Whether a line's words start with the bullet the folder writes where its words before the save did not. */
 const marked = (x: ParaNode, b: ParaBase | undefined): boolean =>
@@ -116,14 +123,15 @@ function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, bullet: boolean, out
       ]),
     );
   // A bullet, a level and a move run after the save's word edits, so they expect the words as the line leaves them.
-  if (bullet && !b.drawn)
+  const to = bullet && !b.drawn ? BULLET : x.unbulleted && b.drawn ? "none" : null;
+  if (to !== null)
     out.push({
       ...change(
         at,
-        `{${a}} given its bullet`,
+        to === BULLET ? `{${a}} given its bullet` : `{${a}} drawn with no bullet`,
         "deck.style",
         {
-          set: { bullet: BULLET },
+          set: { bullet: to },
           targets: [{ anchor: a, expect: first(x.text) }],
           departure: true,
         },
@@ -182,7 +190,11 @@ function inserts(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
     const run = now.slice(k, end);
     const p = placeOf(now, k, c.box);
     const where = p.where === "into" ? "end" : p.where;
-    const blocks = run.map((x) => ({ text: x.text, level: x.level }));
+    const blocks = run.map((x) => ({
+      text: x.text,
+      level: x.level,
+      ...(x.unbulleted && !c.notes ? { bullet: "none" } : {}),
+    }));
     const line = run[0]?.line ?? null;
     const lines = run.map((x) => x.line);
     const what = `${run.length === 1 ? "a line" : `${run.length} lines`} added ${p.where === "into" ? "to its box" : `${p.where} {${p.to}}`}: ${q(run.map((x) => x.text).join(" / "))}`;

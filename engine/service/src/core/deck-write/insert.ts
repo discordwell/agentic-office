@@ -1,13 +1,15 @@
 // insert_paragraphs: new paragraphs before or after a paragraph, or at the start or end of a box, a cell or the notes,
 // which also fills an empty placeholder or empty notes. A title or one-paragraph cell named where a paragraph is wanted
 // is repaired to its paragraph, a slide with one content placeholder to that placeholder, and a bullet character typed
-// into a level that draws one is stripped. With `box`, a new text box.
+// into a level that draws one is stripped; a paragraph with `bullet: "none"` draws none (bullet-off.ts). With `box`, a
+// new text box.
 import type { DeckNote, Mark, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, InsertParagraphs, NewParagraph, OpId } from "@agentic-office/types";
 import { markupIn } from "../ops/text.ts";
 import { effectivePara, type PieceModel } from "../pml/index.ts";
 import { carryRelationships } from "../deck-refs/run-rels.ts";
 import { classFor, whereOf } from "./class-look.ts";
+import { bulletIndents } from "./bullet-off.ts";
 import { claimBody } from "./claims.ts";
 import type { Slot } from "./body.ts";
 import { givenAt, written } from "./marks.ts";
@@ -274,7 +276,8 @@ export function madeSlot(
     likePart = like.value.part;
   }
   const para = newParagraph(w, w.body(loc).prefix, text, marks, level, src, given);
-  return ok(slotOf(w, loc, para, likePart, id));
+  const pPr = np.bullet === "none" ? bulletIndents(w.state.deck, loc, level, para.pPr, para.pfx, true) : para.pPr;
+  return ok(slotOf(w, loc, pPr === para.pPr ? para : { ...para, pPr }, likePart, id));
 }
 
 function slotOf(

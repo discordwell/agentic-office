@@ -8,6 +8,7 @@ import { NO_FONT_LANG, resolveThemeFont } from "../styles/theme.ts";
 import { drawColor } from "./color.ts";
 import {
   APPLICATION,
+  bodyLevels,
   headOf,
   pieceAt,
   tailOf,
@@ -252,6 +253,17 @@ export function effectivePara(
   });
   if (r === null) throw new RangeError(`no paragraph ${paragraph} at ${JSON.stringify(at)}`);
   return r;
+}
+
+/** The paragraph facts a paragraph at `level` of the body at `at` takes when it states none of its own. */
+export function levelPara(
+  deck: DeckModel,
+  slide: SlideModel,
+  at: TextAt,
+  level: number,
+): EffectivePara | null {
+  const t = tailOf(deck, slide, at, level);
+  return t === null ? null : paraFrom([...bodyLevels(t.body, level), ...t.tail]);
 }
 
 /** declaredRun's paragraph facts: alignment, indents, spacing and bullet with slide and shape overrides removed. */

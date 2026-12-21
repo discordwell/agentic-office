@@ -11,7 +11,7 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { COMES, STANDS } from "./comes.ts";
 import { TEXT_SIZE } from "./departs.ts";
 import { copyRoute } from "./kinds.ts";
-import { fillOf } from "./new-slide.ts";
+import { fillOf, type FillPara } from "./new-slide.ts";
 
 export interface PlaceCtx {
   readonly file: string;
@@ -101,15 +101,14 @@ function bare(text: string): string {
   return markedText(tokens, dropOf(tokens, ["b", "i"]));
 }
 
-type Para = string | { readonly text: string; readonly level: number };
-const textOf = (x: Para): string => (typeof x === "string" ? x : x.text);
+const textOf = (x: FillPara): string => (typeof x === "string" ? x : x.text);
 
 /** The line of a new table, chart or pieces on a slide that stands: `table`, `chart column`, `pieces · row`. */
 const formOf = (p: PieceNode): string =>
   p.rows.length > 0 && !/^(?:pieces|chart)\b/u.test(p.text ?? "") ? "table" : (p.text ?? "");
 
 /** A line's words as a placeholder op's fill; null, with the problem named, for a table, chart or pieces. */
-function wordsOf(c: PlaceCtx, p: PieceNode, own: boolean, problems: Problem[]): Para[] | null {
+function wordsOf(c: PlaceCtx, p: PieceNode, own: boolean, problems: Problem[]): FillPara[] | null {
   const f = fillOf(p, c.file, problems);
   const fill = f !== null && "fill" in f ? f.fill : null;
   const list = typeof fill === "string" ? [fill] : Array.isArray(fill) ? fill : null;
@@ -133,7 +132,7 @@ function op(
   c: PlaceCtx,
   now: SlideDoc,
   p: PieceNode,
-  words: readonly Para[],
+  words: readonly FillPara[],
   going: ReadonlySet<string>,
 ): Readonly<Record<string, unknown>> {
   const before = nextOf(now, p, going);
@@ -250,7 +249,7 @@ export function comesBack(
  */
 export function asWritten(c: Change, doc: SlideDoc): SlideDoc {
   const box = c.op.replaces;
-  const fill = Object.entries((c.op.fill ?? {}) as Record<string, readonly Para[]>)[0];
+  const fill = Object.entries((c.op.fill ?? {}) as Record<string, readonly FillPara[]>)[0];
   if (typeof box !== "string" || fill === undefined) return doc;
   const [label, words] = fill;
   const text = textOf(words[0] ?? "");

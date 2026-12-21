@@ -17,6 +17,12 @@ export interface ParaNode {
   readonly level: number;
   readonly text: string;
   readonly line: number;
+  /**
+   * Written with no bullet: a line whose deck draws a bullet (not a number) written without it or the folder's `•`,
+   * or a new line written with no bullet glyph in a box with a line written with one, outside a numbered list. Such a
+   * line draws none.
+   */
+  readonly unbulleted: boolean;
 }
 
 export interface CellNode {

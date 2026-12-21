@@ -69,6 +69,9 @@ export function headOf(s: string): HeadNode {
   };
 }
 
+/** A bullet glyph typed before a new line's words. */
+const GLYPH = /^[•◦▪▫‣⁃–—*●○■□➢✓-]\s+/u;
+
 /**
  * The bullet a paragraph's words start with: the one the base drew for its anchor, or a common glyph on a new line. A
  * paragraph the base drew no bullet for keeps its words whole: "9. " typed in the file is its words. A number typed on
@@ -78,17 +81,38 @@ function withoutBullet(s: string, anchor: string | null, known: Known): string {
   const drawn = anchor === null ? undefined : known.bullets.get(anchor);
   if (drawn !== undefined && s.startsWith(`${drawn} `)) return s.slice(drawn.length + 1);
   if (anchor !== null) return s;
-  return s.replace(/^[•◦▪▫‣⁃–—*●○■□➢✓-]\s+/u, "");
+  return s.replace(GLYPH, "");
 }
 
 /** A number the deck draws before a paragraph: `3.`, `b)`, `iv.`. */
 const NUMBER = /^(?:\d{1,3}|[a-z]{1,4})[.)]$/iu;
 
+/**
+ * How a line's start marks its bullet: with one (the one the deck draws for it, the folder's `•`, or a glyph on a new
+ * line); with none, on a line whose deck draws a bullet (not a number) or a new line; or neither, on a line the deck
+ * draws nothing or a number for, written without it.
+ */
+function markOf(s: string, anchor: string | null, known: Known): "bullet" | "none" | "kept" {
+  if (anchor === null) return GLYPH.test(s) ? "bullet" : "none";
+  const drawn = known.bullets.get(anchor);
+  if ((drawn !== undefined && s.startsWith(`${drawn} `)) || s.startsWith("• ")) return "bullet";
+  return drawn === undefined || NUMBER.test(drawn) ? "kept" : "none";
+}
+
+/**
+ * A box's lines as written: a new line with no bullet draws none only in a box with a line written with one, since
+ * a list written with no bullet at all is the deck's own list (numbered() reads a numbered list's new lines).
+ */
+const bulletsRead = (paras: readonly ParaNode[], marked: boolean): ParaNode[] =>
+  marked ? [...paras] : paras.map((p) => (p.anchor === null ? { ...p, unbulleted: false } : p));
+
 /** The new paragraphs of a piece whose paragraphs the deck numbers, each without the number typed before its words. */
 function numbered(paras: readonly ParaNode[], known: Known): ParaNode[] {
   const draws = paras.some((p) => p.anchor !== null && NUMBER.test(known.bullets.get(p.anchor) ?? ""));
   return paras.map((p) =>
-    draws && p.anchor === null ? { ...p, text: p.text.replace(/^\d{1,2}[.)]\s+/u, "") } : p,
+    draws && p.anchor === null
+      ? { ...p, text: p.text.replace(/^\d{1,2}[.)]\s+/u, ""), unbulleted: false }
+      : p,
   );
 }
 
@@ -162,6 +186,8 @@ interface Draft {
   items: { fields: { key: string; value: string; line: number }[]; line: number }[];
   /** A pieces block, whose children are its items. */
   readonly pieces: boolean;
+  /** A paragraph line is written with a bullet. */
+  marked: boolean;
 }
 
 const isChart = (label: string): boolean => /^chart\b|· chart\b|^\S+ · chart/u.test(label);
@@ -203,11 +229,14 @@ function child(draft: Draft, lines: readonly Line[], k: number, d: number, known
   }
   const anchor = m === null ? null : (m[1] ?? null);
   const words = m === null ? l.s : (m[2] ?? "");
+  const mark = markOf(words, anchor, known);
+  draft.marked ||= mark === "bullet";
   draft.paras.push({
     anchor,
     level: Math.max(1, l.depth - d),
     text: wordsIn(withoutBullet(words, anchor, known)),
     line: l.n,
+    unbulleted: mark === "none",
   });
   return 1;
 }
@@ -267,6 +296,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
     items: [],
     pieces:
       head.kind === "pieces" || (head.kind === "placeholder" && /^pieces\b/u.test(head.text ?? "")),
+    marked: false,
   };
   for (let k = 0; k < rest.length;) k += child(draft, rest, k, first.depth, known);
   const c = draft.chart;
@@ -278,7 +308,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
     line: first.n,
     last: block.at(-1)?.n ?? first.n,
     depth: first.depth,
-    paras: numbered(draft.paras, known),
+    paras: numbered(bulletsRead(draft.paras, draft.marked), known),
     rows: draft.rows,
     chart,
     alt: draft.alt,
@@ -302,13 +332,17 @@ function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
     members: [],
     items: [],
     pieces: false,
+    marked: false,
   };
   for (let k = 0; k < rest.length;) k += child(draft, rest, k, 0, known);
   const inline = /^notes(?: \{[a-z0-9]+\})?: ?(.+)$/u.exec(first?.s ?? "")?.[1];
   const paras =
     inline === undefined || inline === "none"
       ? draft.paras
-      : [{ anchor: null, level: 1, text: wordsIn(inline), line: first?.n ?? 0 }, ...draft.paras];
+      : [
+          { anchor: null, level: 1, text: wordsIn(inline), line: first?.n ?? 0, unbulleted: false },
+          ...draft.paras,
+        ];
   return { anchor, paras };
 }
 

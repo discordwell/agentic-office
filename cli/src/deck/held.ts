@@ -24,7 +24,7 @@ import { wordsOf as lineWords } from "./diff-row.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
 import { asWritten } from "./placeholders.ts";
 import { formLine } from "./placeholder-form.ts";
-import { BULLET, bulletGiven } from "./diff-paras.ts";
+import { BULLET, bulletGiven, bulletTaken } from "./diff-paras.ts";
 
 /** Where the save's lines are read: the agent's files, the base they were laid out from, the file laid out now. */
 export interface ReadBack {
@@ -428,6 +428,8 @@ function heldOne(
   if (c.at.line === null || "match" in c.op) return HELD;
   const bullet = bulletGiven(c);
   if (bullet !== null) return is(knownOf(r.disk.base).bullets.has(bullet), "no bullet");
+  const taken = bulletTaken(c);
+  if (taken !== null) return is(!knownOf(r.disk.base).bullets.has(taken), "its bullet");
   if (c.at.file === "deck.md") return propsHeld(r, c.at.line);
   if (c.at.file === "theme.md") return themeHeld(r, c);
   const text = r.agent.get(c.at.file);

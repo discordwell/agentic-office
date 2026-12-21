@@ -45,7 +45,11 @@ function oneLine(c: PieceCtx, base: PieceNode, now: PieceNode): PieceNode {
     return now;
   const first = base.paras.find((x) => x.anchor !== null && c.gone.has(x.anchor));
   const para = { anchor: first?.anchor ?? null, level: first?.level ?? 0 };
-  return { ...now, text: null, paras: [{ ...para, text: now.text, line: now.line }] };
+  return {
+    ...now,
+    text: null,
+    paras: [{ ...para, text: now.text, line: now.line, unbulleted: false }],
+  };
 }
 
 /**

@@ -122,6 +122,8 @@ export interface NewParagraph {
   readonly text: string;
   readonly level?: number;
   readonly like?: AnchorId;
+  /** "none": no bullet where its level draws one, its first line where the bullet stood. */
+  readonly bullet?: "none";
 }
 export interface InsertParagraphs {
   readonly op: "insert_paragraphs";

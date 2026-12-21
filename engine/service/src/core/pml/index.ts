@@ -11,6 +11,7 @@ export {
   effectivePara,
   effectiveRun,
   faceOf,
+  levelPara,
   pieceAt,
   type DeclaredFrom,
   type EffectivePara,

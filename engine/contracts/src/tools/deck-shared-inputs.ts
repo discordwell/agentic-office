@@ -22,6 +22,8 @@ export interface DeckEditInput {
 }
 export interface DeckInsertItem extends InsertItem {
   readonly level?: number;
+  /** "none": no bullet where its level draws one. */
+  readonly bullet?: "none";
 }
 export interface DeckInsertInput {
   readonly doc?: string;
@@ -94,7 +96,12 @@ export const DeckInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
   where: z.enum(["before", "after", "start", "end"]),
   anchor: z.string(),
   blocks: z.array(
-    z.strictObject({ text: opt(z.string()), level: opt(level), like: opt(z.string()) }),
+    z.strictObject({
+      text: opt(z.string()),
+      level: opt(level),
+      like: opt(z.string()),
+      bullet: opt(z.literal("none")),
+    }),
   ),
   box: opt(boxSchema),
   note,
@@ -114,6 +121,7 @@ export const MixedInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
       widths: opt(z.array(z.number().positive())),
       tableStyle: opt(z.string()),
       level: opt(level),
+      bullet: opt(z.literal("none")),
     }),
   ),
   box: opt(boxSchema),
