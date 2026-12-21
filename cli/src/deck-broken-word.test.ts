@@ -33,3 +33,39 @@ it("names a word a narrow card breaks inside itself, with what gives it room", a
   expect(saved).not.toMatch(/"ring the chimneysweepers first" leaves /u);
   expect(saved).toMatch(/⚑ "they know the paths" leaves "the paths" alone on its last line/u);
 });
+
+/** A new deck with a second slide of these lines under its title; the save's text. */
+async function saved(name: string, lines: readonly string[]): Promise<string> {
+  const file = written(name, new Uint8Array());
+  rmSync(file);
+  expect((await ao("new", file)).exit).toBe(0);
+  const theme = readFileSync(join(`${file}.ao`, "theme.md"), "utf8");
+  const layout = /^- "([^"]+)": title, content · /mu.exec(theme)?.[1] ?? "";
+  writeFileSync(
+    join(`${file}.ao`, "slides/02a.md"),
+    [`# slide · layout "${layout}"`, "title: what the lamp room holds", ...lines, ""].join("\n"),
+  );
+  const s = await ao("save", file);
+  expect(s.exit).toBe(0);
+  return s.text;
+}
+
+it("flags no word where the words hold their own line break and both lines fit", async () => {
+  const text = await saved("lamp room.pptx", [
+    "content:",
+    "- five wicks↵iron hood",
+    "- a brass key",
+    "text box · x 9.00 y 5.00 w 2.00 h 0.80 · text 14 pt: five wicks↵iron hood",
+  ]);
+  expect(text).toMatch(/a text box added: "five wicks↵iron hood"/u);
+  expect(text).not.toMatch(/inside the word/u);
+});
+
+it("names the word a narrow box breaks inside itself on a line after a written line break", async () => {
+  const text = await saved("lamp guild.pptx", [
+    "content:",
+    "- a brass key",
+    "text box · x 9.00 y 4.00 w 2.00 h 1.60 · text 14 pt: iron hood↵the lamplightersandchimneysweepers meet",
+  ]);
+  expect(text).toMatch(/breaks "lamplightersandchimneysweepers" inside the word, which is wider than its box/u);
+});
