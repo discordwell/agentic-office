@@ -2,7 +2,7 @@
 // One flat object at the root; unknown fields are refused.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { ChartStack, ChartTextPart } from "@agentic-office/types";
+import type { ChartSizePart, ChartStack, ChartTextPart } from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 
 /** The chart texts a size is set on, as ChartTextPart names them. */
@@ -19,6 +19,8 @@ export const CHART_TEXT_PARTS: readonly ChartTextPart[] = [
   "data labels",
   "legend",
 ];
+/** What a size is set on, as ChartSizePart names it. */
+export const CHART_SIZE_PARTS: readonly ChartSizePart[] = [...CHART_TEXT_PARTS, "all"];
 
 /** A number is inches; "2.5cm", "72pt" and "1.5in" are converted. */
 type Length = number | string;
@@ -72,8 +74,8 @@ export interface DeckChartInput {
     readonly colours?: "position" | "series";
     readonly alt?: string;
     readonly numberFormat?: string;
-    /** Each text's size in points, by the part of the chart it is. */
-    readonly sizes?: readonly { readonly part: ChartTextPart; readonly pt: number }[];
+    /** Each text's size in points, by the part of the chart it is; `all` sizes every text not named beside it. */
+    readonly sizes?: readonly { readonly part: ChartSizePart; readonly pt: number }[];
     /** A series' colour by its name: a theme colour such as accent1, or six hex digits. */
     readonly seriesColours?: readonly { readonly series: string; readonly colour: string }[];
     /** Where the value axis starts and ends, null for an end the application sets. */
@@ -113,7 +115,7 @@ export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
       colours: opt(z.enum(["position", "series"])),
       alt: opt(z.string()),
       numberFormat: opt(z.string().min(1)),
-      sizes: opt(z.array(z.strictObject({ part: z.enum(CHART_TEXT_PARTS), pt: z.number() }))),
+      sizes: opt(z.array(z.strictObject({ part: z.enum(CHART_SIZE_PARTS), pt: z.number() }))),
       seriesColours: opt(z.array(z.strictObject({ series: z.string(), colour: z.string() }))),
       valueAxis: opt(z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) })),
       stack: opt(z.nullable(z.enum(["stacked", "percent"]))),

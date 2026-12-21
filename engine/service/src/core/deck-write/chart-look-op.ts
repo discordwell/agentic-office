@@ -35,7 +35,10 @@ const invalid = (path: string, problem: string, expected: string): RefusalReason
   issues: [{ path, problem, expected, didYouMean: null }],
 });
 
-/** Each part's size the op asks for, the last for a part named twice; one equal to its size now writes nothing. */
+/**
+ * Each part's size the op asks for, the last for a part named twice, `all` every part's the op does not name; one equal
+ * to its size now writes nothing.
+ */
 function sizeSplices(
   t: XmlTokens,
   read: ChartRead,
@@ -44,7 +47,12 @@ function sizeSplices(
 ): XmlSplice[] | RefusalReason {
   const have = chartTextSizes(t, read);
   const asked = new Map<ChartTextPart, { pt: number; j: number }>();
-  op.sizes.forEach((s, j) => asked.set(s.part, { pt: s.pt, j }));
+  op.sizes.forEach((s, j) => {
+    if (s.part === "all") for (const h of have) asked.set(h.part, { pt: s.pt, j });
+  });
+  op.sizes.forEach((s, j) => {
+    if (s.part !== "all") asked.set(s.part, { pt: s.pt, j });
+  });
   const out: XmlSplice[] = [];
   for (const [part, { pt, j }] of asked) {
     const at = have.find((h) => h.part === part);

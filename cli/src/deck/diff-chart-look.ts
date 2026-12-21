@@ -1,5 +1,5 @@
 // A chart's look on its lines: its `text size:` line, each of its texts' size in points by part (title, an axis, an
-// axis title, data labels, legend), and a series line's `· colour X`, a theme colour such as accent1 or six hex
+// axis title, data labels, legend), a size with no part every text's not named beside it, and a series line's `· colour X`, a theme colour such as accent1 or six hex
 // digits, its `value axis:` line, its start and end, each a number or auto, and its `stacked` or `100% stacked` line,
 // none for side by side. A changed size, colour, end or stack goes as deck.chart's look op, which PowerPoint's own font
 // size, series fill, axis bounds and chart type write. A new slide size leaves a chart's text at its size: only this
@@ -11,6 +11,7 @@ import {
   type ChartNode,
   type SeriesNode,
 } from "@agentic-office/service/ao/deck";
+import { CHART_SIZE_PARTS } from "@agentic-office/contracts/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { colourOf } from "./diff-colours.ts";
 
@@ -21,7 +22,11 @@ interface ChartCtx {
   readonly expect: string;
 }
 
-const PART = /^(.+?) (\d+(?:\.\d+)?) ?pt$/u;
+const PART = /^(?:(.+?) )?(\d+(?:\.\d+)?)(?: ?pt)?$/u;
+/** The part of a size that names none: every text of the chart the line does not name. */
+const ALL = "all";
+/** The texts a new chart may draw, as its line names them. */
+const NEW_TEXTS = "title, category axis, value axis, data labels or legend";
 
 /** A `text size:` line's sizes by part, or the first part that is no size. */
 export function sizesOf(text: string): Map<string, number> | { readonly bad: string } {
@@ -30,12 +35,15 @@ export function sizesOf(text: string): Map<string, number> | { readonly bad: str
     if (part === "") continue;
     const m = PART.exec(part);
     if (m === null) return { bad: part };
-    out.set((m[1] ?? "").trim(), Number(m[2]));
+    out.set((m[1] ?? ALL).trim(), Number(m[2]));
   }
   return out;
 }
 
-/** Each part whose size the line changed, or why one is not written. */
+/**
+ * Each part whose size the line changed, or why one is not written. With no `text size:` line in the base, as under a
+ * new chart, each part the line names goes as it is: the engine says which texts the chart draws.
+ */
 function sizeAsks(
   c: ChartCtx,
   base: ChartNode,
@@ -48,20 +56,31 @@ function sizeAsks(
   if ("bad" in is) {
     problems.push({
       at,
-      why: `${q(is.bad)} is no text size: write each part with its size in points, as \`legend 18 pt\``,
+      why: `${q(is.bad)} is no text size: write each part with its size in points, as \`legend 18 pt\`, or one size for every text, as \`16 pt\``,
     });
     return [];
   }
-  const had = "bad" in was ? new Map<string, number>() : was;
-  const unknown = [...is.keys()].filter((p) => !had.has(p));
+  const had = base.sizes === null || "bad" in was ? null : was;
+  const parts: readonly string[] = had === null ? CHART_SIZE_PARTS : [...had.keys(), ALL];
+  const unknown = [...is.keys()].filter((p) => !parts.includes(p));
   if (unknown.length > 0) {
+    const none = unknown.join(" and no ");
     problems.push({
       at,
-      why: `{${c.chart}} draws no ${unknown.join(" and no ")}: its texts are ${[...had.keys()].join(", ")}`,
+      why:
+        had === null
+          ? `a chart has no text named ${none}: name its ${NEW_TEXTS}, or give one size for every text, as \`16 pt\``
+          : `{${c.chart}} draws no ${none}: its texts are ${parts.filter((p) => p !== ALL).join(", ")}`,
     });
     return [];
   }
-  return [...is].filter(([p, pt]) => had.get(p) !== pt).map(([part, pt]) => ({ part, pt }));
+  const asks = [...is].map(([part, pt]) => ({ part, pt }));
+  if (had === null) return asks;
+  const all = is.get(ALL);
+  return [...had].flatMap(([part, pt]) => {
+    const asked = is.get(part) ?? all ?? pt;
+    return asked === pt ? [] : [{ part, pt: asked }];
+  });
 }
 
 /** The base's series a line stands for: by place when the count is the same, else by name. */
@@ -132,7 +151,7 @@ export function chartLookChanges(
   const what = [
     ...(sizes.length === 0
       ? []
-      : [`text size set: ${sizes.map((s) => `${s.part} ${s.pt} pt`).join(", ")}`]),
+      : [`text size set: ${sizes.map((s) => `${s.part === ALL ? "" : `${s.part} `}${s.pt} pt`).join(", ")}`]),
     ...colours.map((x) => `series "${x.series}" coloured ${x.colour}`),
     ...(axis === null ? [] : [`value axis set: ${axis.min ?? "auto"} to ${axis.max ?? "auto"}`]),
     ...(stack === undefined

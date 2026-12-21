@@ -8,6 +8,7 @@ import {
   type SlideSize,
 } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
+import { chartParas } from "./chart-strays.ts";
 import { noSize, TEXT_SIZE } from "./departs.ts";
 import { unwrittenFacts } from "./unwritten-facts.ts";
 import { charts } from "./chart-piece.ts";
@@ -385,7 +386,12 @@ export function pieceChanges(
     // A group holds no paragraphs: its new lines add pieces to a row of its members.
     ...(base.members.length > 0
       ? rowAdds(c, base, now, problems)
-      : boxChanges(boxCtx, base.paras, now.paras, problems)),
+      : boxChanges(
+          boxCtx,
+          base.paras,
+          base.chart === null ? now.paras : chartParas(c.file, now, problems),
+          problems,
+        )),
     ...(base.rows.length > 0
       ? tableChanges({ ...c, table: a, piece: base, now }, base.rows, now.rows, problems)
       : []),

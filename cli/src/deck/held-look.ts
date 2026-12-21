@@ -28,10 +28,12 @@ export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
   if (chart === null) return "no chart";
   const now = sizesOf(chart.sizes?.text ?? "");
   const sizes = "bad" in now ? new Map<string, number>() : now;
-  const offSize = listOf(c.op.sizes).some((s) => {
-    const pt = field(s, "pt");
-    const has = sizes.get(String(field(s, "part")));
-    return typeof pt !== "number" || has === undefined || Math.abs(has - pt) > 0.005;
+  const asked = listOf(c.op.sizes).map((s) => ({ part: String(field(s, "part")), pt: field(s, "pt") }));
+  const named = new Set(asked.map((s) => s.part));
+  const offSize = asked.some(({ part, pt }) => {
+    const has =
+      part === "all" ? [...sizes].flatMap(([p, v]) => (named.has(p) ? [] : [v])) : [sizes.get(part)];
+    return has.some((v) => typeof pt !== "number" || v === undefined || Math.abs(v - pt) > 0.005);
   });
   const offColour = listOf(c.op.seriesColours).some((s) => {
     const series = chart.series.find((x) => x.name === field(s, "series"));

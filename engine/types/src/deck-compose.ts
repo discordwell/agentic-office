@@ -77,6 +77,8 @@ export type ChartTextPart =
   | "series axis title"
   | "data labels"
   | "legend";
+/** What a size in a chart's look is set on: one of its texts, or `all` of them but those the look names. */
+export type ChartSizePart = ChartTextPart | "all";
 
 /** A comparison table in a part: its rows, the first its header, and the column or row emphasised with a badge. */
 export interface PartTable {

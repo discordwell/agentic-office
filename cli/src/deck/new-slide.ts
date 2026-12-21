@@ -6,7 +6,7 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOps, tableFacts } from "./blocks.ts";
 import { COMES, comesAsked, shownWith, type Placing, type Shown } from "./comes.ts";
 import { copyRoute } from "./kinds.ts";
-import { chartFill, chartUnsent } from "./new-chart.ts";
+import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
 import { boxSize, pieceKey } from "./new-piece.ts";
 import { anchorsUnder } from "./waits.ts";
@@ -54,7 +54,7 @@ export function fillOf(
       problems.push({ at, why: f.why });
       return null;
     }
-    chartUnsent(file, p.chart, problems);
+    chartUnsent(file, p, problems);
     return { fill: { ...f.fill, ...alt } };
   }
   if (p.rows.length > 0) {
@@ -170,6 +170,8 @@ interface Lines {
   readonly fill: Record<string, FillValue>;
   /** The lines whose words the add writes, by placeholder: their text size is set once the slide is there. */
   readonly worded: PieceNode[];
+  /** The lines whose chart the add makes in a placeholder: its look is set once the slide is there. */
+  readonly charted: PieceNode[];
   readonly pieces: PieceNode[];
   readonly others: PieceNode[];
   readonly unanchored: Unanchored[];
@@ -185,7 +187,7 @@ function linesOf(
 ): Lines {
   const { layouts } = base;
   const places = layouts[layout] ?? [];
-  const out: Lines = { fill: {}, worded: [], pieces: [], others: [], unanchored: [], comes: [] };
+  const out: Lines = { fill: {}, worded: [], charted: [], pieces: [], others: [], unanchored: [], comes: [] };
   const foreign = new Set(doc.foreign);
   for (const s of doc.strays)
     problems.push({
@@ -241,6 +243,7 @@ function linesOf(
     } else if (f !== null) {
       out.fill[p.label] = f.fill;
       if (typeof f.fill === "string" || Array.isArray(f.fill)) out.worded.push(p);
+      else if ("chart" in f.fill) out.charted.push(p);
     }
   }
   return out;
@@ -256,7 +259,7 @@ function sizeOf(
   p: PieceNode,
   fill: FillValue | undefined,
   problems: Problem[],
-): { readonly fills: NonNullable<Change["fills"]>; readonly changes: readonly Change[] } {
+): Filled {
   const size = p.facts.find((f) => /^text \d/u.test(f));
   if (size === undefined) return { fills: [], changes: [] };
   const key = pieceKey(file, p.line);
@@ -267,6 +270,20 @@ function sizeOf(
       ? `${q(size)} has no words to size: write the words with it, as \`${p.label} · ${size}: words\``
       : own[0]?.why;
   if (why !== undefined) problems.push({ at: { file, line: null }, why: `the ${p.label} placeholder's ${why}` });
+  return { fills: changes.length === 0 ? [] : [{ name: p.label, key }], changes };
+}
+
+/** A placeholder's line whose facts are set once the slide's add has filled it, and their ops. */
+interface Filled {
+  readonly fills: NonNullable<Change["fills"]>;
+  readonly changes: readonly Change[];
+}
+
+/** The look of a placeholder's chart: its text sizes, its series' colours and its value axis. */
+function lookOf(file: string, slide: string, p: PieceNode, problems: Problem[]): Filled {
+  const key = pieceKey(file, p.line);
+  const at = { file, line: p.line, slide, key };
+  const changes = p.chart === null ? [] : chartLook(at, p.chart, problems);
   return { fills: changes.length === 0 ? [] : [{ name: p.label, key }], changes };
 }
 
@@ -295,13 +312,16 @@ export function newSlide(
     return { add: null, follow: [], title: "untitled", shows: base.gets };
   }
   const token = newToken(file);
-  const { fill, worded, pieces, others, unanchored, comes } = linesOf(file, doc, layout, base, problems);
+  const { fill, worded, charted, pieces, others, unanchored, comes } = linesOf(file, doc, layout, base, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
   // Its section is set with the deck's others once every slide is in place (sections.ts).
   const named = title === null ? "" : `: ${q(title)}`;
-  const sizes = worded.map((p) => sizeOf(file, token, p, fill[p.label], problems));
-  const fills = sizes.flatMap((x) => x.fills);
+  const filled = [
+    ...worded.map((p) => sizeOf(file, token, p, fill[p.label], problems)),
+    ...charted.map((p) => lookOf(file, token, p, problems)),
+  ];
+  const fills = filled.flatMap((x) => x.fills);
   const added = change(
     at,
     `slide added from layout "${layout}"${named}${where}${foreignSaid(unanchored)}${comesSaid(comes)}${wordsSaid(fill)}`,
@@ -331,7 +351,7 @@ export function newSlide(
   return {
     add,
     follow: [
-      ...sizes.flatMap((x) => x.changes),
+      ...filled.flatMap((x) => x.changes),
       ...shapes,
       ...newBlocks(ctx, others, problems),
       ...hide,

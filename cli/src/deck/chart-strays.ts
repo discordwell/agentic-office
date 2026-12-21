@@ -1,0 +1,32 @@
+// A line under a chart that is none of a chart's lines. A chart holds no words of its own, so no save writes one: a
+// size typed as a line of its own (`labels 16 pt`) is told the `text size:` line that sets it, and other words the
+// text box that holds them.
+import { CHART_TEXT_PARTS } from "@agentic-office/contracts/deck";
+import type { ParaNode, PieceNode } from "@agentic-office/service/ao/deck";
+import { q, type Problem } from "./change.ts";
+
+/** A size in points at a line's end, `labels 16 pt`, or a bare number after a word for it, `font size: 16`. */
+const SIZE = /(?:^|\s)(\d+(?:\.\d+)?) ?pt$|\b(?:size|text|font|labels?|legend)\b.*\s(\d+(?:\.\d+)?)$/iu;
+
+/** The chart's text a line's words name, the longest name first: a category axis title before a category axis. */
+const PARTS = [...CHART_TEXT_PARTS].sort((a, b) => b.length - a.length);
+const partOf = (words: string): string | undefined =>
+  PARTS.find((p) => words.includes(p)) ?? (/\blabels?\b/u.test(words) ? "data labels" : undefined);
+
+function why(text: string): string {
+  const m = SIZE.exec(text);
+  const pt = m?.[1] ?? m?.[2];
+  if (pt === undefined)
+    return `${q(text)} is no line of a chart, which holds no words of its own: write them in a new \`text box\` line`;
+  const part = partOf(text.toLowerCase());
+  const all = `\`text size: ${pt} pt\``;
+  const form = part === undefined ? all : `\`text size: ${part} ${pt} pt\`, or ${all} for every text of the chart`;
+  return `${q(text)} is no line of a chart: its texts' sizes go on its text size line, ${form}`;
+}
+
+/** A piece's paragraphs without the new lines under a chart, each of those named with what to write. */
+export function chartParas(file: string, p: PieceNode, problems: Problem[]): readonly ParaNode[] {
+  const isNew = (x: ParaNode): boolean => x.anchor === null;
+  problems.push(...p.paras.filter(isNew).map((x) => ({ at: { file, line: x.line }, why: why(x.text) })));
+  return p.paras.filter((x) => !isNew(x));
+}

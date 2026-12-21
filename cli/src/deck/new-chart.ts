@@ -1,11 +1,13 @@
 // A new chart written as lines with no anchor: its add (deck.chart add) with its kind, title, data, number format,
-// stacking and alt text, then, once the add has made it, its series' colours and value axis as the chart's look op
-// (new-piece.ts). What no save writes of a new chart is named with why.
+// stacking and alt text, then, once the add has made it, its text sizes, its series' colours and its value axis as the
+// chart's look op (new-piece.ts), whether it is a piece of its own line or a new slide's placeholder. What no save
+// writes of a new chart is named with why.
 import { formatsOf, plainOf, type ChartNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { formatKind } from "@agentic-office/service/core/sml";
 import type { BlockCtx } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
+import { chartParas } from "./chart-strays.ts";
 import { valueOf } from "./diff-chart.ts";
 import { chartLookChanges } from "./diff-chart-look.ts";
 import { nameToken, pieceKey, pieceToken, type NewPieceAt } from "./new-piece.ts";
@@ -53,17 +55,10 @@ export function chartFill(
   };
 }
 
-/**
- * The lines under a new chart that no save writes, each named with why; its title, data and alt text are written.
- * `look`: whether the save writes its series' colours and value axis once it is made, which it does for a chart of
- * its own line, not for one a new slide's add makes in a placeholder.
- */
-export function chartUnsent(
-  file: string,
-  c: ChartNode | null,
-  problems: Problem[],
-  look = false,
-): void {
+/** The lines under a new chart that no save writes, each named with why. */
+export function chartUnsent(file: string, p: PieceNode, problems: Problem[]): void {
+  const c = p.chart;
+  chartParas(file, p, problems);
   const named = (line: number, why: string): void => {
     problems.push({ at: { file, line }, why });
   };
@@ -76,30 +71,15 @@ export function chartUnsent(
       c.legend.line,
       "a save sets no chart's legend: a new chart's legend is its look's, which its line shows after the save",
     );
-  const later =
-    "a new chart is made in the deck's look: once it is made, change this on its line and save again";
-  if (c?.sizes != null) named(c.sizes.line, later);
-  // A series line's values are the chart's data, which the save writes: only its colour waits.
-  for (const s of look ? [] : (c?.series ?? []))
-    if (s.colour !== null)
-      named(
-        s.line,
-        "its values are written, its colour not: a new chart is made in the deck's look: once it is made, write the colour on this line again and save",
-      );
-  if (c?.valueAxis != null && !look)
-    named(
-      c.valueAxis.line,
-      "a new chart is made with its value axis as the application sets it: once it is made, write this line under it and save again",
-    );
 }
 
 /**
- * A new chart's series' colours and value axis, set once its add has made it in the deck's look, which names neither;
- * none where no line does.
+ * A new chart's text sizes, series' colours and value axis, set once its add has made it in the deck's look, which
+ * names none of them; none where no line does.
  */
-function chartLook(at: NewPieceAt, chart: ChartNode, problems: Problem[]): Change[] {
+export function chartLook(at: NewPieceAt, chart: ChartNode, problems: Problem[]): Change[] {
   const series = chart.series.map((s) => ({ ...s, colour: null }));
-  const made = { ...chart, series, valueAxis: null };
+  const made = { ...chart, series, sizes: null, valueAxis: null };
   const ctx = {
     file: at.file,
     slide: at.slide,
@@ -109,7 +89,7 @@ function chartLook(at: NewPieceAt, chart: ChartNode, problems: Problem[]): Chang
   return chartLookChanges(ctx, made, chart, problems).map((c) => ({ ...c, after: at.key }));
 }
 
-/** A new chart's add, at its box or in the slide's empty content placeholder, then its series' colours and axis. */
+/** A new chart's add, at its box or in the slide's empty content placeholder, then its look. */
 export function newChart(
   c: BlockCtx,
   at: At,
@@ -122,7 +102,7 @@ export function newChart(
     problems.push({ at, why: f.why });
     return [];
   }
-  chartUnsent(c.file, p.chart, problems, true);
+  chartUnsent(c.file, p, problems);
   const { chart, ...rest } = f.fill;
   // With no box the engine takes the slide's empty content placeholder, else where its layout has one.
   const place = box ?? {};
