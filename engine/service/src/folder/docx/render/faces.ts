@@ -43,10 +43,20 @@ const inline = (b: ProjectedBlock): readonly InlineToken[] => ("text" in b ? b.i
 const alike = (a: string | number | undefined, b: string | number | undefined): boolean =>
   typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
 
-/** `face` less each field some of `marks` does not share, since a cell with no words shows no span to say so. */
+/** The fields an empty cell takes from the cells around it where its own mark states none: how its words are set. */
+const TAKEN: ReadonlySet<(typeof FIELDS)[number]> = new Set(["font", "size"]);
+
+/**
+ * `face` less each field some of `marks` does not share, since a cell with no words shows no span to say so. A mark
+ * that states no font or size of its own shares the table's: a table written by a tool carries them on its words'
+ * runs alone, and words typed into its empty cells are set as the cells around them. A colour or a highlight is
+ * never taken so: a form's grey prompt is no look for the figures typed beside it.
+ */
 function sharedBy(face: RunLook, marks: readonly RunLook[]): RunLook {
   const out: Face = { ...face };
-  for (const k of FIELDS) if (marks.some((m) => !alike(m[k], face[k]))) delete out[k];
+  for (const k of FIELDS)
+    if (marks.some((m) => !(TAKEN.has(k) && m[k] === undefined) && !alike(m[k], face[k])))
+      delete out[k];
   return out;
 }
 

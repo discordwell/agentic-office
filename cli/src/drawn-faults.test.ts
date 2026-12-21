@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, inserted, removeCopies } from "./testing/files.ts";
-import { editStyles, wordFile } from "./testing/word.ts";
+import { editStyles, mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -48,6 +48,24 @@ const lineOf = (file: string, words: string): number =>
   bodyLines(file).findIndex((l) => l.includes(words)) + 1;
 const rowAt = (file: string, time: string): number =>
   bodyLines(file).findIndex((l) => timeIn(l, time)) + 1;
+
+describe("a timetable whose font sits on its words' runs", () => {
+  it("sets a word typed into an empty cell in the font and size of the cells around it, and says so", async () => {
+    const file = wordFile("Timetable.docx", TIMETABLE);
+    await runAo(["open", file], {});
+    expect(bodyLines(file).find((l) => l.includes("⟦table"))).toMatch(/Arial 7\.5 pt\] ⟦table/u);
+    editBody(file, roomAt("18:30", "Chess club"));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    expect(saved.text).toContain('"Chess club" made Arial, 7.5 pt, as the cells around it');
+    const typed =
+      [...mainXml(file).matchAll(/<w:r>(?:(?!<\/w:r>)[\s\S])*<\/w:r>/gu)]
+        .map((m) => m[0])
+        .find((r) => r.includes(">Chess club</w:t>")) ?? "";
+    expect(typed).toContain('w:ascii="Arial"');
+    expect(typed).toContain('<w:sz w:val="15"/>');
+  });
+});
 
 describe("a row of an exact height", () => {
   it("names a cell whose two lines need more than its one row gives, and not the merged block that holds its own", async () => {

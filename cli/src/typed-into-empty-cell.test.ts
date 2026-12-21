@@ -104,3 +104,35 @@ it("writes a word typed into an empty cell grey where the whole table, empty cel
   expect(saved.exit, saved.text).toBe(0);
   expect(colours(file, ["210", "180"])).toEqual(["808080", "808080"]);
 });
+
+const GEORGIA = '<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="18"/>';
+/** A form a tool wrote: every word's run carries Georgia 9 pt, the prompts grey too, the empty cells' marks nothing. */
+const SET_FORM = table(
+  `${row(cell(run("Kestrow bells", GEORGIA)), cell(run("sum", GEORGIA)), cell(run("grant", GEORGIA)))}${[1, 2]
+    .map(() => row(cell(run("name the bell part here", `${GEORGIA}${GREY}`)), cell(""), cell("")))
+    .join("")}${row(cell(run("together", GEORGIA)), cell(""), cell(""))}`,
+);
+
+it("sets figures typed into empty cells in the font and size the table's words share, never in the prompts' grey, and says so", async () => {
+  const file = wordFile("bells.docx", SET_FORM);
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  const opened = lines(file);
+  expect(opened.find((l) => l.includes("⟦table"))).toMatch(/Georgia 9 pt\] ⟦table/u);
+  expect(opened.find((l) => l.includes("⟦table"))).not.toContain("colour");
+  expect(opened).toContain("| [name the bell part here]{colour 808080} |  |  |");
+  const md = join(`${file}.ao`, "body.md");
+  const text = readFileSync(md, "utf8");
+  const filled = text.replace("| [name the bell part here]{colour 808080} |  |  |", "| Clapper | 210 | 180 |");
+  expect(filled).not.toBe(text);
+  writeFileSync(md, filled);
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  expect(saved.text).toContain('"210" made Georgia, 9 pt, as the cells around it');
+  expect(colours(file, ["Clapper", "210", "180"])).toEqual(["none", "none", "none"]);
+  const runs = [...mainXml(file).matchAll(/<w:r>(?:(?!<\/w:r>)[\s\S])*<\/w:r>/gu)].map((m) => m[0]);
+  for (const figure of ["210", "180"]) {
+    const r = runs.find((x) => x.includes(`>${figure}</w:t>`)) ?? "";
+    expect(r).toContain('w:ascii="Georgia"');
+    expect(r).toContain('<w:sz w:val="18"/>');
+  }
+});

@@ -164,6 +164,20 @@ const rowNumber = (base: FolderBase, row: RowBlock): number =>
     .filter((b) => b.block.kind === "row" && b.block.table === row.table)
     .findIndex((b) => b.block.anchor === row.anchor) + 1;
 
+/**
+ * ", as the cells around it" for the font or size words typed into a cell that had none took from its table's cells
+ * (render/faces.ts): a look the line did not write, so the receipt says where it is from.
+ */
+function asCells(base: FolderBase, op: DocOp): string {
+  if (op.op !== "format_runs" || (op.font === undefined && op.size === undefined)) return "";
+  const cell = base.blocks.get(op.anchor)?.block;
+  if (cell === undefined || !("text" in cell) || cell.inCell === null || cell.text !== "") return "";
+  const own = base.faces?.get(cell.inCell.table)?.own ?? {};
+  const same = (a: string | number | null | undefined, b: string | number | undefined): boolean =>
+    a === undefined || (typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b);
+  return same(op.font, own.font) && same(op.size, own.size) ? ", as the cells around it" : "";
+}
+
 type Worded = Exclude<FormatOp, SetParagraph> | CommentOp | SetLink;
 const WORDED: ReadonlySet<DocOp["op"]> = new Set([
   "set_style",
@@ -537,7 +551,7 @@ export function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLin
           k: "op",
           at: c.at,
           anchor: "anchor" in op ? op.anchor : c.anchor,
-          words: `${opWords(op, asked?.receipt)}${now.map((l) => ` · now: ${l}`).join("")}`,
+          words: `${opWords(op, asked?.receipt)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
           landed: landed !== null && landed.deleted + landed.inserted > 0 ? landed : null,
         };
       });
