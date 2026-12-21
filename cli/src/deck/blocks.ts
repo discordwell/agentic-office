@@ -7,6 +7,7 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE, WIDTHS } from "./departs.ts";
 import { newChart } from "./new-chart.ts";
 import { boxFacts, pieceKey } from "./new-piece.ts";
+import { FIELD_WHY, typesNumber } from "./typed-field.ts";
 
 /** Where the blocks go: a slide's anchor, or a new slide's file whose anchor the slide's add gives. */
 export interface BlockCtx {
@@ -202,6 +203,10 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
         at,
         why: "a new text box gives its box: `text box · x 1.00 y 6.40 w 11.00 h 0.50: words`",
       });
+      return [];
+    }
+    if (typesNumber(p, null)) {
+      problems.push({ at, why: FIELD_WHY });
       return [];
     }
     const key = pieceKey(c.file, p.line);

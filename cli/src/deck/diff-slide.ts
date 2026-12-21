@@ -13,6 +13,7 @@ import { formFill, isEmpty } from "./placeholder-form.ts";
 import { nameOf } from "./kinds.ts";
 import { shapeCopy } from "./shape-copy.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
+import { FIELD_WHY, typesNumber, wordsKept } from "./typed-field.ts";
 import { anchorsUnder } from "./waits.ts";
 import { elsewhere, type Homes } from "./elsewhere.ts";
 
@@ -332,7 +333,11 @@ export function slideChanges(
     (p) => own.some((q) => q.at.line === p.line) && !blocks.some((x) => x.at.line === p.line),
   );
   const changes = [
-    ...staying.flatMap(([b, n]) => pieceChanges(c, b, n, problems)),
+    ...staying.flatMap(([b, n]) => {
+      if (!typesNumber(n, b)) return pieceChanges(c, b, n, problems);
+      problems.push({ at: { file: c.file, line: n.line, lines: blockLines([n]) }, why: FIELD_WHY });
+      return pieceChanges(c, b, wordsKept(n, b), problems);
+    }),
     ...heldBack(c.file, base, deletions(c, base), refused, problems),
     ...notesChanges(c, base, now, problems),
     ...boxes.changes,

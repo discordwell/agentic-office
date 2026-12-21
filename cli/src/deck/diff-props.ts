@@ -115,6 +115,11 @@ function footChanges(
       at: line(FOOTER_KEY),
       why: "a save writes a footer's words, and takes none away: delete a slide's footer line in its file to take its footer out",
     });
+  else if (footer?.includes("⟦slide number⟧") === true)
+    problems.push({
+      at: line(FOOTER_KEY),
+      why: "a number is a field in the deck's number place, beside the footer's: write `slide numbers: on` on the line under this one, and the words alone here",
+    });
   else if (footer !== undefined) {
     const words = plainOf(footerSaid(footer));
     const op = { footers: { footer: words } };
