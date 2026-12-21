@@ -1,10 +1,22 @@
 // The look a new paragraph of a style takes: the direct spacing, indent and alignment, and the first text run's
-// font, colour and size, that most of the story's paragraphs of that style with words carry where it goes (in a table
-// cell or not); on a tie the look of the nearest such paragraph above. An empty paragraph gives none. A line that
-// holds a tab takes tab stops and its tabs' look from the nearest tabbed line of its style (tabLook).
+// font, colour and size, of the paragraphs beside it where two of them look alike, else that most of the story's
+// paragraphs of that style with words carry where it goes (in a table cell or not); on a tie the look of the nearest
+// such paragraph above. An empty paragraph gives none. A plain paragraph takes no look of a numbered one, whose
+// hanging indent holds its number, nor a paragraph with a number typed in it that of a plain one, where the style has
+// its own kind. A line that holds a tab takes tab stops and its tabs' look from the nearest tabbed line of its style
+// (tabLook).
 import type { PartName } from "@agentic-office/types";
-import { attr, child, children, type Named, type WBlock, type WDoc } from "../wml/index.ts";
+import {
+  attr,
+  child,
+  children,
+  type Named,
+  type WBlock,
+  type WDoc,
+  type WPara,
+} from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
+import { clauseNumber, typedNumbers } from "../styles/typed-numbers.ts";
 
 /** A paragraph's direct look as markup in its part's prefix, in schema order, and in words. */
 export interface UsualLook {
@@ -40,9 +52,27 @@ export function firstRun(n: Named, p: number): number {
   return -1;
 }
 
+/**
+ * Whether words start with a number typed as a clause's: one a tab follows, or with `hangs`, a hanging indent, one with
+ * its dot or bracket a space follows. "\t" is a tab.
+ */
+export function typedNumber(words: string, hangs: boolean): boolean {
+  const tabbed = /^\s*([^\t]{1,20})\t/u.exec(words)?.[1];
+  const label = tabbed ?? (hangs ? /^\s*(\S+[.)]) /u.exec(words)?.[1] : undefined) ?? "";
+  return typedNumbers(label) !== null || clauseNumber(label) !== null;
+}
+
+/** Whether paragraph `b` is numbered, in a list or by a number typed at its start. */
+function isNumbered(b: WPara): boolean {
+  if (b.numPr !== null && b.numPr.numId !== 0) return true;
+  const words = b.pieces.map((x) => (x.k === "text" ? x.text : x.k === "tab" ? "\t" : "")).join("");
+  return typedNumber(words, (b.para.first ?? 0) < 0);
+}
+
 /** One paragraph of the style: where it is, and its look's elements. */
 interface Sample {
   readonly at: number;
+  readonly numbered: boolean;
   readonly para: readonly number[];
   /** The first text run's look. */
   readonly run: readonly number[];
@@ -64,6 +94,7 @@ function samplesOf(
         if (run < 0) continue;
         out.push({
           at: b.at,
+          numbered: isNumbered(b),
           para: picked(n, child(n, b.at, "w:pPr"), PARA),
           run: picked(n, child(n, run, "w:rPr"), RUN),
         });
@@ -72,6 +103,26 @@ function samplesOf(
   };
   walk(blocks, false);
   return out;
+}
+
+/**
+ * The look of the paragraphs beside a new one at `at` that look alike: those above and below it, else the two above;
+ * null where they differ or one is no sample.
+ */
+function beside(
+  n: Named,
+  blocks: readonly WBlock[],
+  samples: readonly Sample[],
+  spot: Pick<NewSpot, "at" | "after">,
+): Sample | null {
+  const k = blocks.findIndex((b) => b.at === spot.at);
+  if (k < 0) return null;
+  const at = (j: number): Sample | undefined => samples.find((s) => s.at === blocks[j]?.at);
+  const key = (s: Sample): string => [...s.para, ...s.run].map((el) => source(n, el)).join("");
+  const top = spot.after ? k : k - 1;
+  const [above, below, over] = [at(top), at(top + 1), at(top - 1)];
+  if (above === undefined) return null;
+  return [below, over].some((s) => s !== undefined && key(s) === key(above)) ? above : null;
 }
 
 /** The sample whose look is the most common, the nearest above `at` on a tie (below when none is above). */
@@ -198,32 +249,45 @@ export function tabLook(
   return { tabs: source(n, pick.tabs), run: runLookOf(n, pick.run) };
 }
 
+/** Where a new paragraph goes: beside the block at token `at` of its part, after it or before it; and its kind. */
+export interface NewSpot {
+  readonly at: number;
+  readonly after: boolean;
+  /** A number is typed at its start. */
+  readonly numbered: boolean;
+}
+
 /**
  * The usual look of style `style`'s paragraphs in part `part`, in a table cell or not as `inCell`, for a new paragraph
- * at token `at`: none when the story has no paragraph of that style, or most of them carry none.
+ * at `spot`: none when the story has no paragraph of that style, or most of them carry none.
  */
 export function usualLook(
   wdoc: WDoc,
   part: PartName,
   style: string | null,
   inCell: boolean,
-  at: number,
+  spot: NewSpot,
 ): UsualLook {
   const story = wdoc.stories.find((s) => s.part === part);
   if (story === undefined) return { pPr: "", run: [], words: [] };
   const n = story.named;
   const def = wdoc.sheet.defaultParagraph;
-  const found = samplesOf(n, story.blocks, (id, cell) => cell === inCell && (id ?? def) === style);
-  const para = usual(
-    n,
-    found.map((s) => ({ at: s.at, els: s.para })),
-    at,
-  );
-  const run = usual(
-    n,
-    found.map((s) => ({ at: s.at, els: s.run })),
-    at,
-  );
+  const all = samplesOf(n, story.blocks, (id, cell) => cell === inCell && (id ?? def) === style);
+  const kind = all.filter((s) => s.numbered === spot.numbered);
+  // Where every line of the style is numbered, a plain one takes their look less the indent that holds the number.
+  const bare = (s: Sample): Sample => ({ ...s, para: s.para.filter((el) => n.name[el] !== "w:ind") });
+  const found = kind.length > 0 ? kind : spot.numbered ? all : all.map(bare);
+  const near = inCell ? null : beside(n, story.blocks, found, spot);
+  // After the block at `at`, that block is the nearest above.
+  const at = spot.after ? spot.at + 1 : spot.at;
+  const most = (els: (s: Sample) => readonly number[]): readonly number[] =>
+    usual(
+      n,
+      (near === null ? found : [near]).map((s) => ({ at: s.at, els: els(s) })),
+      at,
+    );
+  const para = most((s) => s.para);
+  const run = most((s) => s.run);
   const words = (els: readonly number[]): string[] =>
     els.flatMap((el) => WORDS[n.name[el] ?? ""]?.((local) => attr(n, el, "w", local)) ?? []);
   return {

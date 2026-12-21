@@ -39,14 +39,21 @@ export function where(ats: readonly LineAt[]): string {
 const atKey = (at: LineAt): string => `${at.file}:${at.line}`;
 const ABOVE = /^[\d.]+ pt before$/u;
 
-/** Each set of words with its lines: "[centered] on body.md lines 4-5". */
+/** Each set of words with its lines, and the line that has them: "[centered] on body.md lines 4-5, as line 2 has". */
 function byWords(notes: readonly Taken[]): string[] {
-  const by = new Map<string, LineAt[]>();
+  const by = new Map<string, { readonly ats: LineAt[]; readonly like: LineAt | undefined }>();
   for (const n of notes) {
-    const key = `[${n.words.join(" · ")}]`;
-    if (n.words.length > 0) by.set(key, [...(by.get(key) ?? []), n.at]);
+    const like = n.like === undefined ? "" : atKey(n.like);
+    const key = `[${n.words.join(" · ")}] ${like}`;
+    if (n.words.length > 0)
+      by.set(key, { ats: [...(by.get(key)?.ats ?? []), n.at], like: n.like });
   }
-  return [...by].map(([words, ats]) => `${words} on ${where(ats)}`);
+  return [...by].map(([key, { ats, like }]) => {
+    const words = key.slice(0, key.lastIndexOf("]") + 1);
+    if (like === undefined) return `${words} on ${where(ats)}`;
+    const same = ats.every((a) => a.file === like.file);
+    return `${words} on ${where(ats)}, as ${same ? `line ${like.line}` : where([like])} has`;
+  });
 }
 
 /** The note lines for the save's look_taken notes: the looks taken, and the space a line under a new table was given. */
@@ -58,13 +65,16 @@ function takenLines(notes: readonly FolderNote[]): string[] {
     all.map((n) => ({ ...n, words: n.words.filter((w) => !(spaced(n) && ABOVE.test(w))) })),
   );
   const space = byWords(
-    all.filter(spaced).map((n) => ({ ...n, words: n.words.filter((w) => ABOVE.test(w)) })),
+    all.filter(spaced).map(({ like: _like, ...n }) => ({
+      ...n,
+      words: n.words.filter((w) => ABOVE.test(w)),
+    })),
   );
   return [
     ...(taken.length === 0
       ? []
       : [
-          `- note: new lines took look words you did not write, from the lines beside them: ${taken.join("; ")}. Delete a word from a line's [ ] to take it off.`,
+          `- note: new lines took look words you did not write, from the document's lines like them: ${taken.join("; ")}. Delete a word from a line's [ ] to take it off.`,
         ]),
     ...(space.length === 0
       ? []

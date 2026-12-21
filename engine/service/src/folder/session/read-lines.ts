@@ -141,13 +141,29 @@ function inSpan(word: string, spans: readonly RunLook[]): boolean {
   return (Object.keys(face) as (keyof RunLook)[]).some((k) => spans.some((s) => s[k] === face[k]));
 }
 
+/** The nearest line the document had, above line `at` of `lines` else below, whose [ ] shows all of `words`. */
+function lineLike(
+  words: readonly string[],
+  had: { readonly lines: readonly Shown[]; readonly at: number; readonly was: ReadonlyMap<string, Shown> },
+): LineAt | null {
+  const shows = (l: Shown): boolean =>
+    l.kind === "block" && had.was.has(l.anchor) && words.every((w) => l.meta.includes(w));
+  const near = had.lines.slice(0, had.at).findLast(shows) ?? had.lines.slice(had.at + 1).find(shows);
+  return near?.at ?? null;
+}
+
 /**
  * A new line's look words that its rendering shows and its line did not write, its style tag and facts aside: a
  * look it took from the line beside it or from its style's lines, such as a cover's centring. A line written
  * [like {anchor}] asked for its look. The note goes to
  * `sink` where the caller collects them.
  */
-export function noteTaken(wrote: Shown, now: Shown, sink: FolderNote[] | undefined): void {
+export function noteTaken(
+  wrote: Shown,
+  now: Shown,
+  sink: FolderNote[] | undefined,
+  had: { readonly lines: readonly Shown[]; readonly at: number; readonly was: ReadonlyMap<string, Shown> },
+): void {
   if (wrote.kind !== "block" || now.kind !== "block" || wrote.anchor !== "new") return;
   if (wrote.meta.some((m) => LIKE.test(m))) return;
   const tag = tagOf(now.meta);
@@ -156,7 +172,15 @@ export function noteTaken(wrote: Shown, now: Shown, sink: FolderNote[] | undefin
   const words = now.meta.filter(
     (m) => m !== tag && !FACTS.has(m) && !said.has(m) && !inSpan(m, spans),
   );
-  if (words.length > 0) sink?.push({ note: "look_taken", at: now.at, words, wrote: wrote.at });
+  if (words.length === 0) return;
+  const like = lineLike(words, had);
+  sink?.push({
+    note: "look_taken",
+    at: now.at,
+    words,
+    wrote: wrote.at,
+    ...(like === null ? {} : { like }),
+  });
 }
 
 /**

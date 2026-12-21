@@ -426,6 +426,8 @@ export type FolderNote =
       readonly words: readonly string[];
       /** The line as it was written, before the save laid the folder out. */
       readonly wrote?: LineAt;
+      /** The nearest line of the document that shows these words. */
+      readonly like?: LineAt;
     };
 /** Where an operation's line is. A list, not a map, because the result crosses the socket as JSON. */
 export interface OpLine {
@@ -571,6 +573,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
     at: LineAtSchema,
     words: z.array(z.string()),
     wrote: opt(LineAtSchema),
+    like: opt(LineAtSchema),
   }),
 ]);
 export const SaveResultSchema: Schema<SaveResult> = z.union([

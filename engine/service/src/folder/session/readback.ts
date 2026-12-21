@@ -396,7 +396,7 @@ export function readsAsFolder(
       problems.push(
         readFault(at, d, a, r, { lines, at: i, was: wasBy, indents: rendered.listIndents }),
       );
-    noteTaken(a, r, o.taken);
+    noteTaken(a, r, o.taken, { lines, at: i, was: wasBy });
     noteHeaderGone(a, r, o.taken);
     labelShown(a, r, o.typed);
   }

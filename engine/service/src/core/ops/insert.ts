@@ -28,7 +28,7 @@ import {
 import { markupIn } from "./text.ts";
 import { PARAGRAPH_BREAK } from "./diff.ts";
 import { copiesOf, type FieldCopy } from "./field-copy.ts";
-import { tabLook, usualLook, type UsualLook } from "./usual.ts";
+import { tabLook, typedNumber, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
 import { breaksAt } from "./section.ts";
 import { blocksProblem, isTableBlock } from "./table-blocks.ts";
@@ -120,6 +120,7 @@ interface Spot {
   readonly part: PartName;
   readonly inCell: boolean;
   readonly at: number;
+  readonly after: boolean;
 }
 
 /**
@@ -139,7 +140,11 @@ function likeOf(
 ): Found<Like> {
   const sheet = c.wdoc.sheet;
   const usual = (id: string | null): UsualLook =>
-    usualLook(c.wdoc, spot.part, id, spot.inCell, spot.at);
+    usualLook(c.wdoc, spot.part, id, spot.inCell, {
+      at: spot.at,
+      after: spot.after,
+      numbered: typedNumber((block.text ?? "").replaceAll("⇥", "\t"), true),
+    });
   const like = block.like;
   const anchor = like ?? (t.block.source.k === "p" ? t.anchor : null);
   if (anchor === null)
@@ -252,6 +257,7 @@ function newBlocks(
     part: t.story.story.part,
     inCell: body.k === "text" && body.cell !== null,
     at: element,
+    after: op.where === "after",
   };
   for (const [k, b] of op.blocks.entries()) {
     if (b.section !== undefined) {
