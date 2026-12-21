@@ -8,7 +8,7 @@ import {
   type PieceNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
-import { change, q, type Change, type Problem } from "./change.ts";
+import { change, q, unanchored, type Change, type Problem } from "./change.ts";
 import { keptInOrder } from "./diff-paras.ts";
 import { cellsOf, cellsUnder } from "./diff-table.ts";
 import { footerSet, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
@@ -84,7 +84,7 @@ function slidesNow(base: DeckBase, files: ReadonlyMap<string, string>, problems:
     if (a !== null && slide === null) {
       problems.push({
         at: { file, line: 1 },
-        why: `{${a}} is no slide of this deck: a new slide's head line has no anchor`,
+        why: `{${a}} is no slide of this deck: a new slide's head line has no anchor: ${unanchored(a)}`,
       });
       continue;
     }

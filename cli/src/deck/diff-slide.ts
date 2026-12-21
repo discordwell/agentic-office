@@ -2,7 +2,7 @@
 // whole folder (doc.delete), new blocks (blocks.ts), the order of its pieces' lines (the slide's reading order,
 // deck.place order), its notes, and a new layout with where its placeholders go.
 import { allPieces, type PieceNode, type SlideDoc, type Stray } from "@agentic-office/service/ao/deck";
-import { change, q, type Change, type Problem } from "./change.ts";
+import { change, q, unanchored, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks } from "./blocks.ts";
 import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
@@ -253,7 +253,8 @@ function placeholderFill(
 
 /**
  * Why a line is not read: one a paragraph's anchor heads says so, with the line to write for its words; a slide
- * number, date or footer line of another slide's, beside this slide's own, is to delete.
+ * number, date or footer line of another slide's, beside this slide's own, is to delete; one any other anchor the deck
+ * lacks heads is a new piece's, whose anchor is to delete.
  */
 function strayWhy(c: SlideCtx, doc: SlideDoc, s: Stray): string {
   const a = s.piece?.anchor ?? null;
@@ -264,7 +265,8 @@ function strayWhy(c: SlideCtx, doc: SlideDoc, s: Stray): string {
     : undefined;
   if (own !== undefined)
     return `${s.why}: this slide's own ${label} is {${own.anchor ?? ""}}, on line ${own.line}: delete this line`;
-  if (s.piece === undefined || para === undefined) return s.why;
+  if (s.piece === undefined) return s.why;
+  if (para === undefined) return `${s.why}: a new piece's line has no anchor: ${unanchored(a ?? "")}`;
   const words = s.piece.text ?? s.piece.paras[0]?.text ?? para.text;
   const write = (c.layouts[doc.head?.layout ?? ""] ?? []).includes(label)
     ? `write \`${label}: ${words}\` with no anchor in its place`

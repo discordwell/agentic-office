@@ -114,6 +114,9 @@ export function q(s: string): string {
   return `"${one.length > 80 ? `${one.slice(0, 77)}…` : one}"`;
 }
 
+/** What a new line headed by an anchor the deck lacks is told: a new slide or piece is given its anchor by its save. */
+export const unanchored = (a: string): string => `delete \`{${a}} \` and the save gives it one`;
+
 /** Words kept before a change in a long text's before-and-after, so both sides show where they differ. */
 const LEAD = 24;
 
