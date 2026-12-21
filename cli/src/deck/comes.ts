@@ -111,10 +111,10 @@ export const NUMBER_WORDS =
 /**
  * Why the number, date or footer line of a slide whose head names a new layout that places none is not written: the
  * slide's own goes with the layout it leaves, as the save writes the new one; with none of its own, none comes. A
- * later save's line adds a footer or a number.
+ * later save's line adds a footer or a number, which the new layout takes from its master where that has the place.
  */
 export function relaidWhy(name: string, layout: string, layouts: Layouts, own: boolean): string {
   if (!own) return standsWhy(name);
-  const later = FOOT.has(name) ? `; once this is saved, a \`${name}\` line adds one` : "";
+  const later = FOOT.has(name) ? `; once this is saved, a \`${name}\` line adds one, if the slide's master has a place for it` : "";
   return `${noneOn(name, layout, layouts)}, so the slide's own goes with the layout it leaves: leave this line out${later}`;
 }

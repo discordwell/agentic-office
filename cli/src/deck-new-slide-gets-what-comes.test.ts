@@ -125,7 +125,7 @@ it("a slide's own number line written again without its anchor, its head naming 
   expect(notWritten(saved.text)).toEqual([
     expect.stringMatching(
       new RegExp(
-        `: not written: "slide number" is no placeholder of the layout "${divider}", whose placeholders are title, content, so the slide's own goes with the layout it leaves: leave this line out; once this is saved, a \`slide number\` line adds one$`,
+        `: not written: "slide number" is no placeholder of the layout "${divider}", whose placeholders are title, content, so the slide's own goes with the layout it leaves: leave this line out; once this is saved, a \`slide number\` line adds one, if the slide's master has a place for it$`,
         "u",
       ),
     ),
