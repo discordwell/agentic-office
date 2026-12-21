@@ -100,7 +100,7 @@ describe("ao new --from refuses", () => {
     const { pdf, docx } = source("survey.pdf");
     const asked = async (...args: string[]) => (await runAo(["new", ...args], { PATH: "" })).text;
     expect(await asked(docx.replace(/docx$/u, "xlsx"), "--from", pdf)).toBe(
-      `ao: --from makes a Word file from a PDF: give ${docx.replace(/docx$/u, "xlsx")} a name that ends in .docx`,
+      `ao: --from makes a Word file (.docx) from a PDF, or a PDF (.pdf) from PDFs, Word files, workbooks and decks: ${docx.replace(/docx$/u, "xlsx")} is neither`,
     );
     expect(await asked(docx, "--from", pdf, "--from", pdf)).toBe("ao: --from takes one PDF for a Word file");
     expect(await asked(docx, "--from", join(FROM_PDF, "survey.txt"))).toBe(
@@ -111,9 +111,7 @@ describe("ao new --from refuses", () => {
     );
     expect(await asked(docx, "--from", `${pdf}.gone.pdf`)).toBe(`ao: no file ${pdf}.gone.pdf`);
     expect(existsSync(docx)).toBe(false);
-    expect(await asked(pdf, "--from", pdf)).toBe(
-      `ao: --from makes a Word file from a PDF: give ${pdf} a name that ends in .docx`,
-    );
+    expect(await asked(pdf, "--from", pdf)).toBe(`ao: ${pdf} is there already: ao open opens it`);
   });
 
   it("a Word file that is there already, as ao new does", async () => {
