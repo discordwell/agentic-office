@@ -96,13 +96,17 @@ export async function pdfLook(
     const lines = x.pages
       .filter((pg) => shown.has(pg.page))
       .map((pg) => `page ${pg.page}: ${firstWords(pg.firstLine)}`);
+    const outlined =
+      (x.facts.form?.fields ?? 0) === 0
+        ? ""
+        : ", each form field outlined with its anchor of fields.md";
     const all = `${count} ${count === 1 ? "page" : "pages"} of ${p.name}`;
     const head =
       asked === undefined
-        ? `${all}, each form field outlined with its anchor of fields.md:`
+        ? `${all}${outlined}:`
         : asked.length === 0
           ? `No page drawn of the ${all}:`
-          : `${listed(asked)} of the ${all}, each form field outlined with its anchor of fields.md:`;
+          : `${listed(asked)} of the ${all}${outlined}:`;
     const lacking = (pages ?? []).filter((n) => n > count);
     const none =
       lacking.length === 0
