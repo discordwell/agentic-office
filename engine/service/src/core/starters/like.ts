@@ -19,33 +19,65 @@ import {
 import type { OpenDocument, OwnList } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { listsUsed } from "../styles/used-lists.ts";
-import { attr, namedPart, readDocument, relTypeIs } from "../wml/index.ts";
+import {
+  attr,
+  child,
+  namedPart,
+  nameElements,
+  readDocument,
+  referencesOf,
+  relTypeIs,
+  sectionProps,
+  type Named,
+} from "../wml/index.ts";
 import {
   attribute,
   childElements,
   elementRange,
   namespaceOf,
+  prefixOf,
   spliceXml,
+  tagName,
   textContent,
+  tokenText,
   type XmlTokens,
 } from "../xml/index.ts";
 
-/** The last element of `body` when it is a section's properties, `<w:sectPr …>…</w:sectPr>` or `<w:sectPr …/>`. */
-function lastSection(body: string, prefix: string): string {
-  const at = body.lastIndexOf(`<${prefix}sectPr`);
-  if (at < 0) return "";
-  const tail = body.slice(at).trimEnd();
-  return tail.endsWith(`</${prefix}sectPr>`) || /^<[^>]*\/>$/u.test(tail) ? tail : "";
+const sourceOf = (t: XmlTokens, el: number): string => {
+  const { from, to } = elementRange(t, el);
+  return t.source.slice(from, to);
+};
+
+/**
+ * The last section's properties as the new file's only ones, "" when the body ends without any: each header and
+ * footer it shows is named in it, also one it takes from a section before (Same as Previous), and a tracked change of
+ * its set-up is gone, which names who made it and when, as are the marks of the sessions that wrote it.
+ */
+function onlySection(n: Named, body: number): string {
+  const sect = childElements(n.t, body).at(-1) ?? -1;
+  if (n.name[sect] !== "w:sectPr") return "";
+  const shown = new Map<string, string>();
+  for (const el of sectionProps(n).flatMap((s) => (s > sect ? [] : referencesOf(n, s))))
+    shown.set(`${n.name[el] ?? ""} ${attr(n, el, "w", "type") ?? "default"}`, sourceOf(n.t, el));
+  const own = childElements(n.t, sect).filter(
+    (el) => n.name[el] !== "w:sectPrChange" && !referencesOf(n, sect).includes(el),
+  );
+  const tag = tokenText(n.t, sect)
+    .replace(/\s[\w.-]+:rsid\w*="[^"]*"/gu, "")
+    .replace(/\s*\/?>$/u, ">");
+  const held = [...shown.values(), ...own.map((el) => sourceOf(n.t, el))].join("");
+  return `${tag}${held}</${tagName(n.t, sect)}>`;
 }
 
 /** The main part with one empty paragraph and its last section's properties in its body. */
-function emptiedBody(text: string): string | null {
-  const m = /<((?:[\w.-]+:)?)body(\s[^>]*)?>([\s\S]*)<\/\1body>/u.exec(text);
-  if (m === null) return null;
-  const prefix = m[1] ?? "";
-  const open = `<${prefix}body${m[2] ?? ""}>`;
-  const body = `${open}<${prefix}p/>${lastSection(m[3] ?? "", prefix)}</${prefix}body>`;
-  return `${text.slice(0, m.index)}${body}${text.slice(m.index + m[0].length)}`;
+function emptiedBody(n: Named): string | null {
+  const body = child(n, n.t.root, "w:body");
+  if (body < 0) return null;
+  const name = tagName(n.t, body);
+  const { from, to } = elementRange(n.t, body);
+  const open = tokenText(n.t, body).replace(/\s*\/?>$/u, ">");
+  const text = `${open}<${prefixOf(name) === "" ? "" : `${prefixOf(name)}:`}p/>${onlySection(n, body)}</${name}>`;
+  return spliceXml(n.t.source, [{ from, to, text }]);
 }
 
 /** A part with its root element kept and all it held gone. */
@@ -118,7 +150,7 @@ function editOf(
 ): string | null {
   const local = name.toLowerCase();
   const text = t.source;
-  if (local === main.toLowerCase()) return emptiedBody(text);
+  if (local === main.toLowerCase()) return emptiedBody(nameElements(t));
   if (/\/comments(extended|ids|extensible)?\.xml$/u.test(local)) return emptiedRoot(text);
   if (local.endsWith("/footnotes.xml")) return separatorsOnly(text, "footnote");
   if (local.endsWith("/endnotes.xml")) return separatorsOnly(text, "endnote");
