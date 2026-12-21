@@ -182,15 +182,16 @@ function runsText(spill: NonNullable<PrintEstimate["spill"]>, wrapped: number): 
 }
 
 /**
- * The one fix that makes a sheet read on paper, to set without asking, where it prints more than one page across with
- * no column repeated at the left of the pages after the first, by what lies past its first page. Rows of cells: one
+ * The one fix that makes a sheet read on paper, where it prints more than one page across with no column repeated at
+ * the left of the pages after the first, by what lies past its first page: to set without asking on a sheet the save
+ * `made`; on a sheet the file had, whose set-up is the person's, the form to write if the person wants it. Rows of cells: one
  * page wide at the scale that comes to, turned when that scale is faint; where that scale is small type, its key
  * columns repeated on each page, said to cut a text that runs past them, as a title in A1 does. Only charts: a
  * repeated column does not help them, so one page wide, or a move onto the first page where that is faint. Where text
  * that runs past the last value sets the width, wrapping it comes first and the fix is for the sheet so wrapped. null
  * where it prints one page across, repeats columns, or nothing that shows lies past.
  */
-function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): string | null {
+function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages, made: boolean): string | null {
   if (now.wide === 1 || now.left !== undefined) return null;
   const e = printEstimate(after, s);
   const runs = e.spill === null ? null : runsText(e.spill, e.bare.wide);
@@ -204,7 +205,7 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): str
   const scale = turned ?? one;
   const oneWide = `${wide} on its line in book.md prints it one page across at about ${scale}%`;
   const set = (fix: string): string =>
-    `set it without asking: ${runs === null ? fix : `${runs}; after that, ${fix}`}`;
+    `${made ? "set it without asking:" : "if the person wants it on paper,"} ${runs === null ? fix : `${runs}; after that, ${fix}`}`;
   const past = pastFirstPage(after, s, keyCount(s));
   const charts = past.charts.map((n) => `chart ${n}`);
   if (!past.cells) {
@@ -232,17 +233,20 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages): str
  * Each sheet the save wrote that now prints on more or fewer pages, across or down, or a page of nothing, where no
  * print set-up said so: else only ao look shows it, often after the folder is closed. A sheet the save wrote that prints
  * more than one page across with nothing to tell its rows apart on the later pages is named with how to print it
- * readably.
+ * readably, to set where the save made the sheet, offered where the file had it (by its key, a rename kept).
  */
 function pagesChanged(x: ReceiptInput, said: readonly string[]): string[] {
+  const named = nowNamed(x.before, x.after);
   const wrote = new Set(
-    x.sent.applied.flatMap((a) => a.edits.map((e) => ("sheet" in e ? e.sheet : ""))),
+    x.sent.applied.flatMap((a) => a.edits.map((e) => ("sheet" in e ? named(e.sheet) : ""))),
   );
   return x.after.sheets.flatMap((s) => {
-    const b = x.before.sheets.find((y) => y.name === s.name);
-    if (s.kind !== "worksheet" || b === undefined || !wrote.has(s.name)) return [];
-    const [was, now] = [printPagesOf(x.before, b), printPagesOf(x.after, s)];
-    const readable = readableLine(x.after, s, now);
+    if (s.kind !== "worksheet" || !wrote.has(s.name)) return [];
+    const b = x.before.sheets.find((y) => y.key === s.key);
+    const now = printPagesOf(x.after, s);
+    const readable = readableLine(x.after, s, now, b === undefined);
+    if (b === undefined) return readable === null ? [] : [readable];
+    const was = printPagesOf(x.before, b);
     const changed =
       now.wide !== was.wide ||
       now.tall !== was.tall ||
