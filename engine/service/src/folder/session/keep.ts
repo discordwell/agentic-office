@@ -87,7 +87,8 @@ const renamed = (g: Group, numbers: ReadonlyMap<string, string>): Group => ({
 
 /**
  * The agent's groups the save did not write, each with the line it goes before: the next one the rendering draws,
- * by its anchor or by the block a saved new line made (`made`, by "file:line").
+ * by its anchor or by the block a saved line stands for (`made`, by "file:line"): one a new line made, or one a line
+ * written with no anchor was paired with.
  */
 function unsavedOf(
   text: string,
@@ -141,7 +142,8 @@ function keptAt(file: string, out: readonly Group[], mine: ReadonlySet<Group>): 
 /**
  * `rendered`: the draft's folder after the save. `agent`: each file as the agent left it. `lines`: the agent's lines
  * the save did not write, as "file:line". `held`: the blocks those lines stand for, which leave the rendering.
- * `made`: the block each saved new line made (madeBlocks). `numbers`: each thread's new number (renumbered).
+ * `made`: the block each saved line with no anchor stands for (madeBlocks, and the diff's pairings). `numbers`: each
+ * thread's new number (renumbered).
  */
 export function keepUnsaved(
   rendered: readonly FolderFile[],

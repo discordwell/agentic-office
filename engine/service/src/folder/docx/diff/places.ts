@@ -141,6 +141,11 @@ export class Places {
     return this.line(c.at);
   }
 
+  /** The block each line that keeps one stands for, by "file:line": its anchor's, or the one it was paired with. */
+  get kept(): ReadonlyMap<string, AnchorId> {
+    return this.keeps;
+  }
+
   /** The agent's lines in these places, as "file:line": what a save that holds them did not write. */
   linesIn(held: ReadonlySet<string>): Set<string> {
     return new Set(

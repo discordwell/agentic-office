@@ -63,7 +63,7 @@ function keptFolder(
     d.agent,
     lines,
     anchors,
-    madeBlocks(w.read.changes, w.plan.byChange, w.applied.receipts),
+    new Map([...d.places.kept, ...madeBlocks(w.read.changes, w.plan.byChange, w.applied.receipts)]),
     renumbered(w.before, w.rendered.base),
   );
   const at = new Map(kept.at);

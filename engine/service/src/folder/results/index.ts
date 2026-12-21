@@ -287,9 +287,25 @@ function heldOf(f: SaveFacts, outcomes: readonly ChangeOutcome[]): Held[] {
   });
 }
 
+/** "line 12" or "styles.md line 4" in a problem's words, but "was line 3", the base's; none in quotes. */
+const LINE_SAID = /(was )?(?:(\S+\.md) )?line (\d+)\b/gu;
+
+/** A problem's words with each line they name of the agent's files at the line `now` gives it. */
+function saidNow(said: string, file: string, now: (at: LineAt) => LineAt): string {
+  const line = (all: string, was?: string, named?: string, n?: string): string => {
+    if (was !== undefined) return all;
+    const at = now({ file: named ?? file, line: Number(n) });
+    return `${named === undefined ? "" : `${named} `}line ${at.line}`;
+  };
+  return said
+    .split('"')
+    .map((part, k) => (k % 2 === 1 ? part : part.replace(LINE_SAID, line)))
+    .join('"');
+}
+
 /**
- * A partial save's problems and held lines at the lines the folder now holds them on (keptAt); a refused deletion's
- * problem names the base's line, which the folder no longer shows, and stays.
+ * A partial save's problems and held lines at the lines the folder now holds them on (keptAt), with the lines their
+ * words name; a refused deletion's problem names the base's line, which the folder no longer shows, and stays.
  */
 function nowAt(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial" }>) {
   const now = (at: LineAt): LineAt => {
@@ -303,7 +319,9 @@ function nowAt(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial" }>) {
   );
   return {
     problems: r.problems.map((p, k) =>
-      p.at === null || deletions.has(k) ? p : { ...p, at: now(p.at) },
+      p.at === null || deletions.has(k)
+        ? p
+        : { ...p, at: now(p.at), said: saidNow(p.said, p.at.file, now) },
     ),
     held: heldOf(f, r.changes).map((h) => ("lines" in h ? { lines: h.lines.map(now) } : h)),
   };

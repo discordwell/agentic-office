@@ -1,7 +1,8 @@
 // One candidate at least 0.5 alike by the core's `similarity`, with no other within 0.05, gets its anchor back
 // (`anchor_restored`); two within 0.05 are `anchor_dropped`, refused with both and the line given the best candidate's
-// anchor to write; anything else stays a delete and an insert. Every block still missing is deleted. A row under a new
-// table's line is that table's, so it takes back no old row's anchor, however alike their words.
+// anchor to write, but two lines next to each other alike one block: that paragraph split, whose first line keeps its
+// anchor. Anything else stays a delete and an insert. Every block still missing is deleted. A row under a new table's
+// line is that table's, so it takes back no old row's anchor, however alike their words.
 import type { AnchorId } from "@agentic-office/types";
 import { bagOf, similarity } from "../../../core/compare/align.ts";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
@@ -32,6 +33,8 @@ const sameClass = (a: Anchored, b: Anchored): boolean => (a.kind === "row") === 
 interface Gap {
   readonly lines: readonly Entry[];
   readonly missing: readonly BaseEntry[];
+  /** Every line of the sequence, in order. */
+  readonly all: readonly Entry[];
 }
 
 /** The rows under a new table's line, up to the first line that is no row. */
@@ -68,7 +71,7 @@ function gapsOf(view: BaseView, seq: Seq, present: ReadonlySet<AnchorId>): Gap[]
       .filter(
         (b) => !present.has(b.anchor) && !seq.movedAway.has(b.anchor) && b.line.kind !== "fixed",
       );
-    if (lines.length > 0 && missing.length > 0) out.push({ lines, missing });
+    if (lines.length > 0 && missing.length > 0) out.push({ lines, missing, all: seq.entries });
   }
   return out;
 }
@@ -77,6 +80,16 @@ interface Scored {
   readonly line: Entry;
   readonly block: BaseEntry;
   readonly score: number;
+}
+
+/**
+ * Two lines next to each other, each as like the one block: that paragraph split in two, whose first line is the
+ * paragraph's and the second a new one after it. False for any other rival.
+ */
+function splitOf(all: readonly Entry[], s: Scored, rival: Scored): Entry | false {
+  if (rival.block !== s.block) return false;
+  const [k, j] = [all.indexOf(s.line), all.indexOf(rival.line)];
+  return Math.abs(k - j) === 1 ? (k < j ? s.line : rival.line) : false;
 }
 
 /** Pairs one gap; returns the blocks an ambiguous line could be, which stay where they are. */
@@ -106,13 +119,17 @@ function pairGap(gap: Gap, out: Sink): AnchorId[] {
         s.score - o.score <= AMBIGUOUS_WITHIN &&
         !alike(o, s),
     );
-    taken.add(s.line);
-    taken.add(s.block);
-    if (rival === undefined) {
-      s.line.base = s.block;
-      out.notes.push({ note: "anchor_restored", at: s.line.line.at });
+    const split = rival === undefined ? false : splitOf(gap.all, s, rival);
+    if (rival === undefined || split !== false) {
+      const line = split === false ? s.line : split;
+      taken.add(line);
+      taken.add(s.block);
+      line.base = s.block;
+      out.notes.push({ note: "anchor_restored", at: line.line.at });
       continue;
     }
+    taken.add(s.line);
+    taken.add(s.block);
     const other = rival.line === s.line ? rival.block : s.block;
     taken.add(rival.line === s.line ? rival.block : rival.line);
     spared.push(s.block.anchor, other.anchor);
