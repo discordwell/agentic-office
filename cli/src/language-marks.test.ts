@@ -176,13 +176,15 @@ describe("changing the document's language", () => {
     );
   });
 
-  it("says nothing more of a file whose every mark followed the old default", async () => {
+  it("says only what it re-marked of a file whose every mark followed the old default", async () => {
     const file = wordFile("Plain.docx", para(null, run("One tongue only.", 'w:val="en-US"')));
     await runAo(["open", file], {});
     editLine(file, (l) => l.replace('language "en-US"', 'language "en-GB"'));
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(0);
-    expect(saved.text).not.toContain("note:");
+    expect(saved.text.split("\n").filter((l) => l.includes("note:"))).toEqual([
+      "- note: the default and 1 run that named en-US now name en-GB",
+    ]);
     expect(langs(mainXml(file))).toEqual(['<w:lang w:val="en-GB"/>']);
   });
 });
