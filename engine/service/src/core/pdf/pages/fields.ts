@@ -1,7 +1,8 @@
 // A file's form fields as a page list carries them: the field tree under /AcroForm /Fields, kept where a widget of it
 // sits on a kept page, each kept field with only its kept kids. A signed signature covers its own file only, so a
 // signed field goes with its widgets and is named; an unsigned one is a place to sign and comes as any field. A root
-// field whose name another file of the result already has is renamed, as the receipt says.
+// field whose name another file of the result already has is renamed (result-names.ts), as the receipt says, and so is
+// its name in the file's scripts (names.ts).
 import type { ObjRef } from "@agentic-office/types";
 import {
   dictOf,
@@ -16,7 +17,10 @@ import {
   type PdfValue,
 } from "../objects/index.ts";
 import { textBytes } from "../fill/text-bytes.ts";
+import { fieldScripts } from "../form/actions.ts";
 import { at, catalogOf, resolve, textString } from "../read/index.ts";
+import { nameNow, namesIn, scriptNow, scriptsOn, type Renames } from "./names.ts";
+import { renamesOf, type TakenNames } from "./result-names.ts";
 
 interface Node {
   readonly ref: ObjRef;
@@ -82,15 +86,64 @@ export interface KeptFields {
   /** Field nodes not kept, which read as null in the result. */
   readonly cut: ReadonlySet<ObjRef>;
   /** A kept field written with its kept kids only, or under a new name. */
-  instead(doc: ObjectDoc, ref: ObjRef): PdfValue | null;
+  instead(ref: ObjRef): PdfValue | null;
   readonly renamed: readonly { readonly was: string; readonly now: string }[];
+  /** The names the file's scripts change (result-names.ts). */
+  readonly renames: Renames;
+  /** The kept fields, by their names in the result, with a script that may name a renamed field in a way ao does not read. */
+  readonly unread: readonly string[];
+  /** The kept fields, by their names in the result, computed from fields that did not come: those names, and now. */
+  readonly apart: readonly {
+    readonly field: string;
+    readonly of: readonly { readonly was: string; readonly now: string }[];
+  }[];
 }
 
-/** The fields a widget of which is on a kept page; a root named as one in `taken` is renamed, and `taken` grows. */
+/** The fields of the file that a script's strings name and that did not come. */
+function namedGone(tree: FieldTree, here: ReadonlySet<string>): (js: string) => string[] {
+  const gone = new Set([...tree.nodes.values()].map((n) => n.name).filter((n) => n !== "" && !here.has(n)));
+  return (js) => [...new Set(namesIn(js).filter((n) => gone.has(n)))];
+}
+
+/** What the kept fields and their scripts are named in the result, beside what `taken` holds, which grows. */
+function namesInResult(
+  doc: ObjectDoc,
+  tree: FieldTree,
+  nodes: readonly Node[],
+  taken: TakenNames,
+): Pick<KeptFields, "renamed" | "renames" | "unread" | "apart"> {
+  const kept = new Set(nodes.map((n) => n.ref));
+  const fields = new Set(nodes.map((n) => n.name));
+  const own = (refs: readonly ObjRef[]): Set<string> =>
+    new Set(refs.flatMap((r) => tree.nodes.get(r)?.own ?? []));
+  const names = own(tree.roots.filter((r) => kept.has(r)));
+  const scripts = nodes.map((n) => ({
+    field: n.name,
+    js: scriptsOn(doc, dictOf(doc.get(n.ref)) ?? new Map()),
+  }));
+  const gone = namedGone(tree, fields);
+  const reads = scripts.flatMap(({ field, js }) => js.flatMap(gone).map((of) => ({ field, of })));
+  const renames = renamesOf({ kept: names, roots: own(tree.roots), fields, reads }, taken);
+  const now = (name: string): string => nameNow(name, renames);
+  for (const f of fields) taken.fields.add(now(f));
+  const unread = scripts.filter(({ js }) => js.some((x) => !scriptNow(x, renames).sure));
+  return {
+    renamed: [...names].flatMap((was) => (now(was) === was ? [] : [{ was, now: now(was) }])),
+    renames,
+    unread: [...new Set(unread.map(({ field }) => now(field)))],
+    apart: nodes.flatMap((n) => {
+      const of = gone(fieldScripts(doc, pdfRef(n.ref)).c ?? "").map((was) => ({ was, now: now(was) }));
+      return of.length === 0 ? [] : [{ field: now(n.name), of }];
+    }),
+  };
+}
+
+/** The fields a widget of which is on a kept page, named beside those in `taken`, which grows. */
 export function keptFields(
+  doc: ObjectDoc,
   tree: FieldTree,
   widgets: ReadonlySet<ObjRef>,
-  taken: Set<string>,
+  taken: TakenNames,
 ): KeptFields {
   const kept = new Map<ObjRef, boolean>();
   const isKept = (ref: ObjRef, depth: number): boolean => {
@@ -109,43 +162,31 @@ export function keptFields(
   const roots = tree.roots.filter((r) => isKept(r, 0));
   const terminal = (n: Node): boolean =>
     n.kids.every((k) => tree.nodes.get(k)?.own === null || !tree.nodes.has(k));
-  const count = [...tree.nodes.values()].filter(
-    (n) => kept.get(n.ref) === true && n.own !== null && terminal(n),
-  ).length;
-  const renames = new Map<ObjRef, string>();
-  const renamed: { was: string; now: string }[] = [];
-  for (const r of roots) {
-    const own = tree.nodes.get(r)?.own ?? null;
-    if (own === null) continue;
-    let now = own;
-    for (let k = 2; taken.has(now); k++) now = `${own} ${k}`;
-    if (now !== own) {
-      renames.set(r, now);
-      renamed.push({ was: own, now });
-    }
-    taken.add(now);
-  }
+  const nodes = [...tree.nodes.values()].filter((n) => kept.get(n.ref) === true);
+  const count = nodes.filter((n) => n.own !== null && terminal(n)).length;
+  const names = namesInResult(doc, tree, nodes, taken);
   const cut = new Set([...tree.nodes.keys()].filter((r) => kept.get(r) !== true));
   return {
     roots,
     count,
     cut,
-    renamed,
-    instead(doc, ref) {
+    ...names,
+    instead(ref) {
       const node = tree.nodes.get(ref);
       if (node === undefined || kept.get(ref) !== true) return null;
       let value = doc.get(ref);
       if (value === null || dictOf(value) === null) return null;
       const kids = node.kids.filter((k) => kept.get(k) === true);
       if (kids.length !== node.kids.length) value = withKey(value, "Kids", pdfArray(kids.map(pdfRef)));
-      const name = renames.get(ref);
+      const name = roots.includes(ref) ? names.renames.get(node.own ?? "") : undefined;
       return name === undefined ? value : withKey(value, "T", pdfStr(textBytes(name)));
     },
   };
 }
 
 /** Whether a widget belongs to the field tree at all: a widget outside it is only an annotation. */
-export const inTree = (tree: FieldTree, ref: ObjRef): boolean => tree.nodes.has(ref);
+export const inTree = (tree: FieldTree, ref: ObjRef | null): boolean =>
+  ref !== null && tree.nodes.has(ref);
 
 /** /AcroForm's own entries a result keeps: the default look, resources and appearance flag. */
 export function formDefaults(doc: ObjectDoc): ReadonlyMap<string, PdfValue> {

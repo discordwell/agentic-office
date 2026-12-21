@@ -16,13 +16,16 @@ import {
   wholeFile,
   withKey,
   type ObjectDoc,
+  type PdfDict,
   type PdfValue,
 } from "../objects/index.ts";
-import { at, catalogOf, pageTree, type PageNode } from "../read/index.ts";
+import { at, catalogOf, pageTree, resolve, type PageNode } from "../read/index.ts";
 import { catalogLeft, formOf, langOf, newCatalog, ownCatalog } from "./catalog.ts";
 import { copier, numbersFrom, type Copier, type Numbers, type Written } from "./copy.ts";
 import { layerFacts, layersOf, type LayerPart } from "./layers.ts";
+import { entriesNow, scriptNow, scriptsOn } from "./names.ts";
 import { fieldTree, hasXfa, inTree, keptFields, type KeptFields } from "./fields.ts";
+import { noNames, type TakenNames } from "./result-names.ts";
 import { bookmarksOf, writeBookmarks, type Bookmarks } from "./outline.ts";
 import { annotsOf, keptAnnots, linkInstead, pageDict, treeNodes, type PageCount } from "./page.ts";
 
@@ -80,6 +83,7 @@ interface Built {
   readonly kept: KeptFields;
   readonly dropped: ReadonlySet<ObjRef>;
   readonly signed: PagesFileFacts["signatures"];
+  readonly unread: PagesFileFacts["unread"];
   readonly count: PageCount;
   marks: Bookmarks | null;
 }
@@ -127,7 +131,7 @@ const headerOf = (doc: ObjectDoc): number =>
 function build(
   part: Part,
   slots: readonly Slot[],
-  ctx: { readonly numbers: Numbers; readonly out: Map<number, Written>; readonly taken: Set<string> },
+  ctx: { readonly numbers: Numbers; readonly out: Map<number, Written>; readonly taken: TakenNames },
 ): Built {
   const doc = part.src.doc;
   const tree = fieldTree(doc);
@@ -139,18 +143,28 @@ function build(
   const widgets = new Set(
     [...onPages].filter((w) => inTree(tree, w) && !tree.signedWidgets.has(w)),
   );
-  const kept = keptFields(tree, widgets, ctx.taken);
+  const kept = keptFields(doc, tree, widgets, ctx.taken);
   const root = rootRef(doc);
   const pagesRoot = dictOf(catalogOf(doc))?.get("Pages") ?? null;
   const cut = new Set([...treeNodes(doc, pagesRoot), ...kept.cut, ...(root === null ? [] : [root])]);
-  const instead = (r: ObjRef): PdfValue | null => kept.instead(doc, r) ?? linkInstead(doc, r);
+  const instead = (r: ObjRef): PdfValue | null => kept.instead(r) ?? linkInstead(doc, r);
+  const entries = (d: PdfDict): PdfDict => entriesNow(doc, d, kept.renames);
   const own = part.key === "own";
-  const copy = copier({ doc, own, pages: part.pages, cut, instead }, ctx.numbers, ctx.out);
+  const copy = copier({ doc, own, pages: part.pages, cut, instead, entries }, ctx.numbers, ctx.out);
   const signed = tree.signed
     .filter((f) => f.widgets.some((w) => onPages.has(w)))
     .map(({ field, signer }) => ({ field, signer }));
   const count = { notes: 0, links: 0, droppedLinks: 0 };
-  return { copy, kept, dropped: tree.signedWidgets, signed, count, marks: null };
+  // The scripts of a page and of its annotations that are no field's: a link's, a page's own.
+  const unreadOn = (s: Slot): boolean =>
+    [{ t: "dict", v: s.node.dict } as const, ...annotsOf(doc, s.node).filter((a) => !inTree(tree, refOf(a)))]
+      .flatMap((v) => scriptsOn(doc, dictOf(resolve(doc, v)) ?? new Map()))
+      .some((js) => !scriptNow(js, kept.renames).sure);
+  const pages = slots.flatMap((s) =>
+    s.key === part.key && unreadOn(s) ? [part.nodes.indexOf(s.node) + 1] : [],
+  );
+  const unread = { fields: kept.unread, pages };
+  return { copy, kept, dropped: tree.signedWidgets, signed, unread, count, marks: null };
 }
 
 /** A part for its layers; a file brought in does not run what it runs on opening. */
@@ -160,7 +174,8 @@ const layerPart = (part: Part, b: Built): LayerPart => ({
   opens: part.key === "own" ? null : at(part.src.doc, catalogOf(part.src.doc), "OpenAction"),
 });
 
-function factsOf(part: Part, b: Built, same: boolean): PagesFileFacts {
+/** `names`: the full names of the result's fields. */
+function factsOf(part: Part, b: Built, same: boolean, names: ReadonlySet<string>): PagesFileFacts {
   const own = part.key === "own";
   const left = own ? { scripts: false, attachments: 0 } : catalogLeft(part.src.doc);
   return {
@@ -170,6 +185,13 @@ function factsOf(part: Part, b: Built, same: boolean): PagesFileFacts {
     links: b.count.links,
     bookmarks: b.marks?.kept ?? 0,
     renamed: b.kept.renamed,
+    unread: b.unread,
+    apart: b.kept.apart.flatMap(({ field, of }) => {
+      const read = (found: boolean): string[] => of.filter((n) => names.has(n.now) === found).map((n) => n.was);
+      return [false, true].flatMap((found) =>
+        read(found).length === 0 ? [] : [{ field, of: read(found), found }],
+      );
+    }),
     signatures: b.signed,
     droppedBookmarks: b.marks?.dropped ?? [],
     droppedLinks: b.count.droppedLinks,
@@ -196,6 +218,8 @@ interface Run {
   readonly tagged: boolean;
   readonly numbers: Numbers;
   readonly out: Map<number, Written>;
+  /** The full names of the result's fields. */
+  readonly names: ReadonlySet<string>;
 }
 
 /** The parts a receipt tells of: each in the order of its first page, then the file's own when none of its pages stayed. */
@@ -303,7 +327,7 @@ function runOf(input: PagesInput): Run | PagesRefusal {
     own !== null && slots.every((s) => s.key === "own") && slots.length === own.nodes.length;
   const same = whole && slots.every((s, i) => s.node.ref === own.nodes[i]?.ref);
   const out = new Map<number, Written>();
-  const ctx = { numbers, out, taken: new Set<string>() };
+  const ctx = { numbers, out, taken: noNames() };
   const first = [...new Set(slots.map((s) => s.key))];
   const order = [...(own === null ? [] : ["own" as Key]), ...first.filter((k) => k !== "own")];
   const built = new Map<Key, Built>();
@@ -312,7 +336,7 @@ function runOf(input: PagesInput): Run | PagesRefusal {
     if (part !== undefined) built.set(k, build(part, slots, ctx));
   }
   const tagged = whole && own !== null && hasTags(own.src.doc);
-  return { own, parts, slots, built, first, order, same, tagged, numbers, out };
+  return { own, parts, slots, built, first, order, same, tagged, numbers, out, names: ctx.taken.fields };
 }
 
 export function writePages(input: PagesInput): PagesWritten {
@@ -323,7 +347,7 @@ export function writePages(input: PagesInput): PagesWritten {
   const form = writeForm(run);
   const catalog = writeCatalog(run, { pages: tree, outline, form });
   const bytes = bytesOf(run, catalog);
-  const files = each(run, told(run), (part, b) => factsOf(part, b, run.same));
+  const files = each(run, told(run), (part, b) => factsOf(part, b, run.same, run.names));
   const anyTags = [...run.parts.values()].some((p) => hasTags(p.src.doc));
   const tags = run.tagged ? "kept" : anyTags ? "dropped" : "none";
   return { ok: true, bytes, facts: { count: run.slots.length, files, tags } };

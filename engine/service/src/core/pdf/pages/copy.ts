@@ -41,6 +41,8 @@ export interface CopyPlan {
   readonly cut: ReadonlySet<ObjRef>;
   /** An object written with another value than its own: a field with only its kept kids, a link made explicit. */
   readonly instead: (ref: ObjRef) => PdfValue | null;
+  /** A dictionary's entries as the result has them: an action's with the names the fields have there. */
+  readonly entries: (dict: PdfDict) => PdfDict;
 }
 
 export interface Copier {
@@ -80,7 +82,7 @@ export function copier(plan: CopyPlan, numbers: Numbers, out: Map<number, Writte
       case "array":
         return { t: "array", v: v.v.map((x) => translate(x, depth + 1)) };
       case "dict":
-        return { t: "dict", v: dictTranslated(v.v, depth) };
+        return { t: "dict", v: dictTranslated(plan.entries(v.v), depth) };
       case "stream":
         return { t: "stream", v: { dict: dictTranslated(v.v.dict, depth), raw: v.v.raw } };
       default:

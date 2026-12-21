@@ -52,6 +52,26 @@ function leftOut(f: PagesFileFacts, of: string, result: string): string[] {
   ];
 }
 
+/** The scripts that may not go on as they did in their own file, each with the field or page it sits on. */
+function scriptLines(f: PagesFileFacts, of: string, result: string): string[] {
+  const on = [
+    ...f.unread.fields.map((n) => `the field ${quoted(n)}`),
+    ...f.unread.pages.map((n) => `page ${n}`),
+  ];
+  return [
+    ...f.apart.map(({ field, of: read, found }) =>
+      found
+        ? `Check its value: the field ${quoted(field)} ${of} is computed from ${listed(read.map(quoted))}, and ${result} has only another file's ${read.length === 1 ? "field of that name" : "fields of those names"}.`
+        : `No longer computed: the field ${quoted(field)} ${of}, as the ${listed(read.map(quoted))} it reads ${read.length === 1 ? "is" : "are"} not in ${result} with it. It keeps the value it has.`,
+    ),
+    ...(on.length === 0
+      ? []
+      : [
+          `Check in Acrobat: a script on ${listed(on)} ${of} names fields in a way ao does not read, so it may still name fields by their old names, now another file's. ao computes no value from it.`,
+        ]),
+  ];
+}
+
 /**
  * What went with the pages and what did not: a line each. `result` is the file's name; a fact of the file itself
  * names it so.
@@ -90,6 +110,7 @@ export function carriedLines(facts: PagesFacts, result: string): string[] {
           `Switched off as before: ${off.join("; ")}. What they hold does not show or print, but it is in ${result}, and anyone can switch it on in a viewer's list of layers.`,
         ]),
     ...renamed.map((r) => `Renamed: ${r}.`),
+    ...facts.files.flatMap((f) => scriptLines(f, of(f), result)),
     ...(left.length === 0 ? [] : [`Not carried: ${left.join("; ")}.`]),
   ];
 }

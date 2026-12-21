@@ -91,7 +91,7 @@ function formsOf(
   const pagesRoot = dictOf(catalogOf(doc))?.get("Pages") ?? null;
   const cut = new Set([...treeNodes(doc, pagesRoot)]);
   const pages = new Map<ObjRef, ObjRef | null>(nodes.map((n) => [n.ref, null]));
-  const copy = copier({ doc, own: false, pages, cut, instead: () => null }, numbers, out);
+  const copy = copier({ doc, own: false, pages, cut, instead: () => null, entries: (d) => d }, numbers, out);
   const forms: ObjRef[] = [];
   for (const node of nodes) {
     const drawing = drawingOf(doc, node);

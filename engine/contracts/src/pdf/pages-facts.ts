@@ -14,6 +14,20 @@ export interface PagesFileFacts {
   readonly bookmarks: number;
   /** A field renamed because another file of the result has a field of that name. */
   readonly renamed: readonly { readonly was: string; readonly now: string }[];
+  /**
+   * Where a script may name a renamed field in a way ao does not read, so that it may still name another file's: the
+   * fields by their names in the result, and the file's pages whose own script or a link's does.
+   */
+  readonly unread: { readonly fields: readonly string[]; readonly pages: readonly number[] };
+  /**
+   * Fields computed from fields of the file that did not come, by their names there; `found`: the result has fields
+   * of those names, another file's.
+   */
+  readonly apart: readonly {
+    readonly field: string;
+    readonly of: readonly string[];
+    readonly found: boolean;
+  }[];
   /** Signature fields left out: a signature covers its own file only. */
   readonly signatures: readonly { readonly field: string; readonly signer: string | null }[];
   /** The titles of bookmarks whose page was taken out. */
@@ -47,6 +61,8 @@ const PagesFileFactsSchema: Schema<PagesFileFacts> = z.strictObject({
   links: n,
   bookmarks: n,
   renamed: z.array(z.strictObject({ was: z.string(), now: z.string() })),
+  unread: z.strictObject({ fields: z.array(z.string()), pages: z.array(z.number().int().min(1)) }),
+  apart: z.array(z.strictObject({ field: z.string(), of: z.array(z.string()), found: z.boolean() })),
   signatures: z.array(z.strictObject({ field: z.string(), signer: z.nullable(z.string()) })),
   droppedBookmarks: z.array(z.string()),
   droppedLinks: n,
