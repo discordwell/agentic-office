@@ -47,6 +47,7 @@ export {
   type Colour,
   type Palette,
 } from "./colours.ts";
+export { paintOf, type Paint } from "./paint.ts";
 export { idxOf, keptColour, perPoint } from "./series-look.ts";
 export { GROUPING, stackSplices } from "./stack.ts";
 export { chartTextSizes, textSizeSplices, type ChartTextSize } from "./text-sizes.ts";
@@ -64,8 +65,6 @@ export {
   NEW_SHEET,
   seriesXml,
   axisTitleXml,
-  paintOf,
-  type Paint,
   nameXml,
   catXml,
   valXml,

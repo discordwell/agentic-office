@@ -7,8 +7,8 @@
 // gridlines empty.
 import { columnLetters, type ChartKind, type ChartStack } from "@agentic-office/types";
 import { XML_DECLARATION } from "../opc/edits.ts";
-import { OFFICE_THEME } from "../starters/theme.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
+import { paintOf, type Paint } from "./paint.ts";
 import { A, CHART } from "./read.ts";
 import { GROUPING } from "./stack.ts";
 import type { AxisLook, TakenLook, TextLook } from "./taken-look.ts";
@@ -68,6 +68,8 @@ export interface NewChart {
   readonly stack?: ChartStack | null;
   /** A bar chart's end for its first category; absent: the top. */
   readonly firstAt?: "top" | "bottom";
+  /** On a dark slide, the theme colour its texts are in, as the slide's own are; absent: greys of the text colour. */
+  readonly ink?: string;
 }
 type Answer = Pick<NewChart, "marked" | "labels" | "numberFormat"> & {
   /** The labels' size in hundredths of a point when they carry the values alone; absent: the chart's text. */
@@ -80,37 +82,6 @@ export const NEW_SHEET = "Sheet1";
 const x = (s: string): string => escapeText(s);
 const attr = (s: string): string => escapeAttribute(s, '"');
 const accent = (i: number): string => `accent${(i % 6) + 1}`;
-/** The Office theme's colours, for a file with no theme of its own. */
-const OFFICE: Readonly<Record<string, string>> = {
-  ...Object.fromEntries(OFFICE_THEME.colors),
-  bg1: "FFFFFF",
-};
-
-/** How a part names a colour and a face: through the theme, or by value. */
-export interface Paint {
-  readonly fill: (slot: string) => string;
-  /** The text colour at `lum` thousandths of a percent of its luminance, as tx1 with lumMod. */
-  readonly grey: (lum: number) => string;
-  readonly face: string;
-}
-const hex2 = (n: number): string => n.toString(16).toUpperCase().padStart(2, "0");
-export const paintOf = (themed: boolean, a = "a:"): Paint =>
-  themed
-    ? {
-        fill: (slot) => `<${a}solidFill><${a}schemeClr val="${slot}"/></${a}solidFill>`,
-        grey: (lum) =>
-          `<${a}solidFill><${a}schemeClr val="tx1"><${a}lumMod val="${lum}"/><${a}lumOff val="${100_000 - lum}"/></${a}schemeClr></${a}solidFill>`,
-        face: `<${a}latin typeface="+mn-lt"/><${a}ea typeface="+mn-ea"/><${a}cs typeface="+mn-cs"/>`,
-      }
-    : {
-        fill: (slot) =>
-          `<${a}solidFill><${a}srgbClr val="${OFFICE[slot] ?? "000000"}"/></${a}solidFill>`,
-        grey: (lum) => {
-          const v = hex2(Math.round((255 * (100_000 - lum)) / 100_000));
-          return `<${a}solidFill><${a}srgbClr val="${v}${v}${v}"/></${a}solidFill>`;
-        },
-        face: "",
-      };
 
 /** The block a slide's chart reads in its own workbook: categories, and each series' name and values. */
 export function newRefs(n: number, k: number): { cats: string; names: string[]; values: string[] } {
@@ -138,7 +109,7 @@ const inkOf = (paint: Paint, look: TextLook, a = "a:"): string =>
 
 /** Text in the body face, at `sz` hundredths of a point in a 65% grey, or at the size and colour `look` gives. */
 const txPr = (paint: Paint, sz: number, look: TextLook | null = null): string =>
-  `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${look?.sz ?? sz}" b="0">${look === null ? paint.grey(65_000) : inkOf(paint, look)}${paint.face}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
+  `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${look?.sz ?? sz}" b="0">${look === null ? paint.text(65_000) : inkOf(paint, look)}${paint.face}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
 
 /** A series' name, categories and values, each with its reference and its cache, in prefix `p`. */
 export const nameXml = (p: string, n: NewSeries["name"]): string =>
@@ -229,7 +200,7 @@ function answerXml(
     `<${p}txPr><${a}bodyPr/><${a}lstStyle/><${a}p><${a}pPr><${a}defRPr sz="${sz}" b="${b}">${ink}${paint.face}</${a}defRPr></${a}pPr><${a}endParaRPr lang="en-US"/></${a}p></${p}txPr>`;
   const text =
     c.labelSz !== undefined
-      ? run(c.labelSz, "1", paint.grey(85_000))
+      ? run(c.labelSz, "1", paint.text(85_000))
       : c.labelLook === undefined
         ? ""
         : run(c.labelLook.sz, "0", inkOf(paint, c.labelLook, a));
@@ -247,7 +218,12 @@ export function seriesXml(
   i: number,
   s: NewSeries,
   categories: NewCategories | null,
-  paint: { readonly themed: boolean; readonly p: string; readonly a: string | null },
+  paint: {
+    readonly themed: boolean;
+    readonly p: string;
+    readonly a: string | null;
+    readonly ink?: string | undefined;
+  },
   answer: Answer = {},
 ): string {
   const { p } = paint;
@@ -265,7 +241,7 @@ export function seriesXml(
     `<${p}ser${paint.a === null ? ` xmlns:a="${A}"` : ""}><${p}idx val="${i}"/><${p}order val="${i}"/>`,
     nameXml(p, s.name),
     look,
-    answerXml(kind, answer, i, paintOf(paint.themed, a), p, a),
+    answerXml(kind, answer, i, paintOf(paint.themed, a, paint.ink), p, a),
     kind === "scatter"
       ? `${xValXml(p, categories)}${yValXml(p, s.values)}`
       : `${catXml(p, categories)}${valXml(p, s.values)}`,
@@ -297,7 +273,7 @@ function plotXml(c: NewChart, sers: string): string {
 /** An axis's title, turned to read upward on an axis at the left. */
 export function axisTitleXml(text: string, paint: Paint, sz: number, left: boolean): string {
   const body = left ? `<a:bodyPr rot="-5400000" vert="horz"/>` : `<a:bodyPr/>`;
-  return `<c:title><c:tx><c:rich>${body}<a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="0">${paint.grey(65_000)}${paint.face}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${sz}" b="0"/><a:t>${x(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  return `<c:title><c:tx><c:rich>${body}<a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="0">${paint.text(65_000)}${paint.face}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${sz}" b="0"/><a:t>${x(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
 }
 
 /**
@@ -392,7 +368,7 @@ function titleXml(c: NewChart, paint: Paint, sz: number): string {
   const face = typeface === null ? "" : `<a:latin typeface="${attr(typeface)}"/>`;
   const size = like?.sz ?? sz;
   const b = like?.bold === true ? "1" : "0";
-  const fill = like === null ? paint.grey(65_000) : inkOf(paint, like);
+  const fill = like === null ? paint.text(65_000) : inkOf(paint, like);
   return `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}" b="${b}">${fill}${face}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${size}" b="${b}"/><a:t>${x(c.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
 }
 
@@ -413,7 +389,7 @@ function frameLine(c: NewChart, paint: Paint): string {
 
 /** The chart part's text. */
 export function newChartXml(c: NewChart): string {
-  const paint = paintOf(c.themed);
+  const paint = paintOf(c.themed, "a:", c.ink);
   const sz = sizes(c.height);
   const taken = c.like?.labelText ?? null;
   const answer: Answer =
@@ -424,7 +400,14 @@ export function newChartXml(c: NewChart): string {
         : { ...c, labelLook: taken };
   const sers = c.series
     .map((s, i) =>
-      seriesXml(c.kind, i, s, c.categories, { themed: c.themed, p: "c:", a: "a:" }, answer),
+      seriesXml(
+        c.kind,
+        i,
+        s,
+        c.categories,
+        { themed: c.themed, p: "c:", a: "a:", ink: c.ink },
+        answer,
+      ),
     )
     .join("");
   const at =

@@ -1,10 +1,16 @@
 // A new shape's colours: a theme slot or mapped name is written as sent, "none" draws nothing, a hex the slide's
 // theme holds is written as that slot, and any other hex is off_theme with the nearest slots. Text on a fill takes the
 // slide's text or background colour, whichever has the higher contrast on the fill drawn, so it reads on every theme.
-import type { RefusalReason } from "@agentic-office/contracts";
+import type { ColorValue, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, ThemeSlot } from "@agentic-office/types";
 import { contrast } from "../../checks/sheet-look.ts";
-import { layoutOf, masterOf, type SlideModel } from "../../pml/index.ts";
+import {
+  drawColor,
+  layoutOf,
+  masterOf,
+  type ColorMap,
+  type SlideModel,
+} from "../../pml/index.ts";
 import type { DeckWork } from "../work.ts";
 
 /** A theme colour, drawn as it is or, for a composed piece's quiet text and hairlines, lighter. */
@@ -79,14 +85,17 @@ export function paintOf(
   return { code: "off_theme", anchor, what, sent, nearest, options: [] };
 }
 
+/** The slide's colour map: its own, else its layout's, else its master's. */
+const mapOf = (w: DeckWork, slide: SlideModel): ColorMap | null =>
+  slide.clrMapOvr ??
+  layoutOf(w.state.deck, slide)?.clrMapOvr ??
+  masterOf(w.state.deck, slide)?.clrMap ??
+  null;
+
 /** The colour a paint draws on the slide, through its colour map. */
 function rgbOf(w: DeckWork, slide: SlideModel, p: Paint): string | null {
   if (p === "none") return null;
-  const map =
-    slide.clrMapOvr ??
-    layoutOf(w.state.deck, slide)?.clrMapOvr ??
-    masterOf(w.state.deck, slide)?.clrMap ??
-    null;
+  const map = mapOf(w, slide);
   const slot = (MAPPED.has(p.ref) ? map?.[p.ref as "tx1"] : p.ref) as ThemeSlot | undefined;
   return slot === undefined ? null : (theme(w, slide)?.[slot] ?? null);
 }
@@ -132,6 +141,23 @@ export function textOn(w: DeckWork, slide: SlideModel, fill: Paint): Paint {
   const back = rgbOf(w, slide, { ref: "bg1" });
   if (rgb === null || text === null || back === null) return { ref: "tx1" };
   return { ref: contrast(back, rgb) > contrast(text, rgb) ? "bg1" : "tx1" };
+}
+
+/**
+ * Whether words of `pt` points in a colour as the file writes it read on the slide's background; true where that is no
+ * one colour.
+ */
+export function readsOnSlide(
+  w: DeckWork,
+  slide: SlideModel,
+  c: ColorValue,
+  pt: number,
+  bold: boolean,
+): boolean {
+  const [colors, map] = [theme(w, slide), mapOf(w, slide)];
+  const under = backgroundOf(w, slide);
+  if (colors === null || map === null || under === null) return true;
+  return contrast(drawColor(c, { theme: colors, map }).rgb, under) >= leastFor(pt, bold);
 }
 
 /** WCAG 2's least contrast for text: 3 to 1 at 18 pt and over, or 14 pt and over in bold; 4.5 to 1 under that. */

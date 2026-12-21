@@ -24,6 +24,7 @@ import { A, P } from "../pml/xml.ts";
 import { readWorkbook } from "../sml/index.ts";
 import { xlsxStarter } from "../starters/xlsx.ts";
 import { escapeAttribute } from "../xml/escape.ts";
+import { darkInk, readable } from "./chart-ink.ts";
 import { likeChart, type LikeChart } from "./chart-like.ts";
 import { chartLook, drawable, type ChartLook } from "./chart-look.ts";
 import { CLEAR, crowdedBy, freeParts } from "./content-area.ts";
@@ -218,6 +219,7 @@ function chartXml(
   height: number,
   book: string,
   like: LikeChart | null,
+  ink: string | null,
 ): string {
   const refs = newRefs(op.categories.length, op.series.length);
   const axis = like?.valueAxis === true;
@@ -242,6 +244,7 @@ function chartXml(
     stack: op.stack ?? null,
     ...(like?.legend == null ? {} : { legendAt: like.legend }),
     ...(like === null ? {} : { like: like.look }),
+    ...(ink === null ? {} : { ink }),
   });
 }
 
@@ -345,8 +348,10 @@ export function planAddChart(
       if (gone !== null) return gone;
     }
   }
-  const like = likeChart(w, slide.slide, words);
-  w.plan.add(chartPart, chartXml(op, look, place.box.h, bookRid, like), CHART_TYPE);
+  const held = likeChart(w, slide.slide, words);
+  const like = held === null ? null : readable(w, slide.slide, held);
+  const ink = darkInk(w, slide.slide);
+  w.plan.add(chartPart, chartXml(op, look, place.box.h, bookRid, like, ink), CHART_TYPE);
   w.plan.copy(bookPart, book, BOOK_TYPE);
   const anchor = w.mint(id);
   w.pieces.push({ op: id, slide: slide.slide, xml, anchor, paragraphs: [], id: shapeId });
