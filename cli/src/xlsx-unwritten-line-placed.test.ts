@@ -1,5 +1,5 @@
-// A line of format.md a save does not write, when the save lays format.md out anew: the receipt quotes the line whole
-// with the sheet it was under, since its number in the file as written names another line, or none, in the file now.
+// A line of format.md a save does not write, when the save lays format.md out anew, stays in it as written, under its
+// sheet, so that the next save reads it again; the receipt quotes it whole with its sheet and its number there.
 // A line of a file the folder keeps as written is named as before.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -37,7 +37,7 @@ function withLooks(text: string, looks: Readonly<Record<string, readonly string[
 }
 
 describe("a format.md line not written by a save that lays format.md out anew", () => {
-  it("is quoted whole with its sheet, and a sheet file's line kept as written is not", async () => {
+  it("stays under its sheet, and is quoted whole with its number there", async () => {
     const file = book();
     await runAo(["open", file], NO_RENDERER);
     const looks = withLooks(read(file, "format.md"), {
@@ -47,11 +47,13 @@ describe("a format.md line not written by a save that lays format.md out anew", 
     writeFileSync(at(file, "format.md"), looks);
     const cells = `${read(file, "sheets/Corbel.md")}C1: =SUMM(B1)\n`;
     writeFileSync(at(file, "sheets/Corbel.md"), cells);
-    const n = looks.split("\n").indexOf("B1: like Quoin!B5") + 1;
     const saved = await runAo(["save", file], NO_RENDERER);
-    expect(read(file, "format.md")).not.toContain("Quoin");
+    const now = read(file, "format.md");
+    expect(now).not.toBe(looks);
+    expect(now).toMatch(/^## Soffit\n(?:(?!##).*\n)*B1: like Quoin!B5$/mu);
+    const n = now.split("\n").indexOf("B1: like Quoin!B5") + 1;
     expect(saved.text).toContain(
-      `- format.md line ${n} as you wrote it, under ## Soffit: B1: like Quoin!B5: not written, since no sheet Quoin`,
+      `- format.md line ${n}, under ## Soffit: B1: like Quoin!B5: not written, since no sheet Quoin`,
     );
     const m = cells.split("\n").indexOf("C1: =SUMM(B1)") + 1;
     expect(read(file, "sheets/Corbel.md")).toContain("C1: =SUMM(B1)");
