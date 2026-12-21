@@ -342,6 +342,25 @@ function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
   return v.kind === "text" ? { kind: "text", s: v.s, from: null } : NONE;
 }
 
+/**
+ * Whether the formula reaches the site: "no" where an IF around it takes the other branch, by its condition worked
+ * out at the cell; "pending" where a condition is not worked out yet. A condition ao cannot work out on its own, or
+ * one that gives no truth value or number, leaves the site reached, as a formula with no IF is.
+ */
+function reached(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): "yes" | "no" | "pending" {
+  let pending = false;
+  for (const [k, g] of s.guards.entries()) {
+    if (!probeable(x.b, c, t, g.node)) continue;
+    const gid = `${id}?${k}`;
+    x.needs.push({ id: gid, cell: c, t, node: g.node });
+    const v = x.probe(gid);
+    if (v === undefined) pending = true;
+    else if (v.kind === "bool" ? v.b !== g.want : v.kind === "number" && (v.n !== 0) !== g.want)
+      return "no";
+  }
+  return pending ? "pending" : "yes";
+}
+
 /** Each site's text and Excel's reading of it, and what the next evaluation needs. */
 export function decidePass(
   b: BookReading,
@@ -359,7 +378,10 @@ export function decidePass(
     if (p === null) continue;
     for (const s of p.plan.sites) {
       const id = `${key}@${s.span[0]}-${s.span[1]}`;
+      const way = reached(x, c, p.plan.tokens, s, id);
+      // The text is asked for with its IF, so one evaluation more gives both; a site not reached says nothing.
       const f = found(x, c, p.plan.tokens, s, id);
+      if (way !== "yes") continue;
       if (f.kind === "not") notComputed.set(key, f.why);
       if (f.kind !== "text") continue;
       // A why names no text, so the receipt counts the cells of one cause together.

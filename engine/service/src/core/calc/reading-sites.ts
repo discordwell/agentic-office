@@ -24,6 +24,11 @@ export type Operand =
   | { readonly kind: "text"; readonly s: string }
   | { readonly kind: "ref"; readonly start: number }
   | { readonly kind: "expression"; readonly node: FormulaNode; readonly builds: boolean };
+/** An IF the site sits under: its condition, and the truth of it that reaches the site's branch. */
+export interface Guard {
+  readonly node: FormulaNode;
+  readonly want: boolean;
+}
 export interface Site {
   readonly as: SiteAs;
   /** The function whose argument it is: null but for an argument. */
@@ -31,6 +36,8 @@ export interface Site {
   /** The characters Excel's reading takes the place of: the call of TIMEVALUE, DATEVALUE or VALUE, else the operand. */
   readonly span: readonly [number, number];
   readonly operand: Operand;
+  /** Each IF around the site, outermost first: the formula converts the text only where every one holds. */
+  readonly guards: readonly Guard[];
 }
 export interface Plan {
   readonly tokens: Tokens;
@@ -121,35 +128,49 @@ function sitesIn(root: FormulaNode, t: Tokens): Site[] {
     t.list[n.from]?.start ?? 0,
     t.list[n.to - 1]?.end ?? 0,
   ];
-  const site = (as: SiteAs, n: FormulaNode, fn: string | null, at = span(n)): void => {
+  const site = (
+    as: SiteAs,
+    n: FormulaNode,
+    fn: string | null,
+    guards: readonly Guard[],
+    at = span(n),
+  ): void => {
     const operand = operandOf(n, t);
-    if (operand !== null) out.push({ as, fn, span: at, operand });
+    if (operand !== null) out.push({ as, fn, span: at, operand, guards });
   };
-  const walk = (n: FormulaNode | null): void => {
+  const walk = (n: FormulaNode | null, guards: readonly Guard[]): void => {
     if (n === null) return;
-    if (n.kind === "group") walk(n.inner);
+    if (n.kind === "group") walk(n.inner, guards);
     else if (n.kind === "prefix" || n.kind === "postfix") {
-      if (n.op === "-" || n.op === "%") site("number", n.arg, null);
-      walk(n.arg);
+      if (n.op === "-" || n.op === "%") site("number", n.arg, null, guards);
+      walk(n.arg, guards);
     } else if (n.kind === "binary") {
-      if (ARITHMETIC.has(n.op)) for (const side of [n.left, n.right]) site("number", side, null);
-      walk(n.left);
-      walk(n.right);
+      if (ARITHMETIC.has(n.op))
+        for (const side of [n.left, n.right]) site("number", side, null, guards);
+      walk(n.left, guards);
+      walk(n.right, guards);
     } else if (n.kind === "call") {
       const name = nameOf(n);
       const explicit = EXPLICIT[name];
       // SUM and COUNT pass over a text a reference reaches, or a pick: only a text written or made in counts.
       const straight = TOTALS.has(name) || name === "COUNT";
+      const test = name === "IF" ? (n.args[0] ?? null) : null;
       n.args.forEach((arg, i) => {
         if (arg === null) return;
+        // IF works out only the branch its condition takes: the second where it holds, the third where it does not.
+        const under =
+          test !== null && (i === 1 || i === 2)
+            ? [...guards, { node: test, want: i === 1 }]
+            : guards;
         const as = explicit === undefined ? argumentAs(name, i) : null;
-        if (explicit !== undefined && n.args.length === 1) site(explicit, arg, null, span(n));
-        else if (as !== null && (!straight || made(arg, t))) site(as, arg, name);
-        walk(arg);
+        if (explicit !== undefined && n.args.length === 1)
+          site(explicit, arg, null, under, span(n));
+        else if (as !== null && (!straight || made(arg, t))) site(as, arg, name, under);
+        walk(arg, under);
       });
     }
   };
-  walk(root);
+  walk(root, []);
   return out;
 }
 
